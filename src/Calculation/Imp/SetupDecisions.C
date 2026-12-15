@@ -60,17 +60,31 @@ SCFAccelerators::AcceleratorParams ResolveAcceleratorParams(const AcceleratorOpt
 // THE ACCELERATOR RECIPES, one per kind (OOD-SOLID-Cleanup G4 "Per-kind defaults", item 3, controller ruling 2026-12-03): the library's
 // AcceleratorParams holds none, so these are the only places a chain's knobs come from when a run states nothing.
 
-// The molecule's and the atom's tuning constants (the chain they always ran).
-constexpr size_t kMolecularDIISNproj    = 4;      // the short history a few-block molecular Fock needs
-constexpr double kMolecularGDMTrust     = 0.1;    // standalone GDM and the Ladder rung alike: a molecule descends from further away than a restart
+// HARMONIZED ACROSS THE KINDS (OOD-SOLID G4 "Per-kind defaults", lane A 2026-12-15; each measured by two short sweeps on main 66957e43c,
+// scripts/anchordiff; mover tables in the shared notes, laneA-g4-*-movers.md, data ~/Code/qchem6-runs/anchors/lane-a-g4/):
+//  - the DIIS DEPTH is 8 for every kind (user ruling 2026-12-15, "DIIS depth (A) 8, matching solids").  Measured NEUTRAL on the molecule and the
+//    atom: 4 -> 8 moved no energy past 1.02e-10 Ha and the summed iterations of the 45 tests it moved 1586 -> 1575 (22 down, 20 up).  It is
+//    a free choice, not physics; 8 is also PySCF 2.14's SCF default (scf/hf.py diis_space, scf/diis.py CDIIS.space).
+//  - the Ladder's GDM rung trust is 0.5 for every kind: the molecule's 0.1 -> 0.5 moved NOTHING (0 movers of 2407), because at the default
+//    hand-off the rung's steps sit inside either radius (a clip counter saw none in any molecule or atom test, panel included).  Where it binds,
+//    a rung entered at the seed (gate DZVP_H2O.HF_Ladder_ARungEnteredAtTheSeedStepsInsideItsTrustToTheDIISAnswer), it is a wash: H2O, O2, N2
+//    HF and H2O LDA, 100 -> 103 summed iterations, every energy unchanged.  The rung polishes a tail DIIS brought close (the solid's recipe).
+constexpr size_t kDIISDepth             = 8;
+constexpr double kLadderGdmTrust        = 0.5;
+// The molecule's and the atom's own tuning constants.
+// The ABSOLUTE SV prune stays OFF on a molecule and an atom (the solid prunes at 1e-9): MEASURED 2026-12-15, the solid's 1e-9 here moved 132
+// tests and cost +41% summed iterations (4078 -> 5733; the d/f-shell dfPin self-pins x1.5-2): a molecule's DIIS history needs its small
+// singular directions.  The RELATIVE prune (1e-4) is every kind's.
+constexpr double kMolecularDIISSVTol    = 0.0;
+constexpr double kMolecularGDMTrust     = 0.1;    // standalone GDM: a molecule descends from further away than a restart
 constexpr double kMolecularLadderGdmGate= 1e10;   // the Ladder's GDM rung always steps once it is the active one
 
 SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double diisGate, double gdmGate)
 {
     SCFAccelerators::AcceleratorParams p;
-    p.diis      = SCFAccelerators::DIISParams{.Nproj=kMolecularDIISNproj, .EngageBelowFD=diisGate, .SVTol=0.0, .SVTolRel=1e-4};
+    p.diis      = SCFAccelerators::DIISParams{.Nproj=kDIISDepth, .EngageBelowFD=diisGate, .SVTol=kMolecularDIISSVTol, .SVTolRel=1e-4};
     p.gdm       = SCFAccelerators::GDMParams{.EngageBelowFD=gdmGate, .Trust=kMolecularGDMTrust};
-    p.ladderGdm = SCFAccelerators::GDMParams{.EngageBelowFD=kMolecularLadderGdmGate, .Trust=kMolecularGDMTrust};
+    p.ladderGdm = SCFAccelerators::GDMParams{.EngageBelowFD=kMolecularLadderGdmGate, .Trust=kLadderGdmTrust};
     p.ladderEThresh=1e-8; p.ladderStall=5; p.ladderFloor=1e-8; p.ladderSwitchAt=1e-6;
     p.ladderSignal=SCFAccelerators::ScheduleSignal::EnergyChange;
     return p;
@@ -83,11 +97,11 @@ SCFAccelerators::AcceleratorParams SolidAcceleratorDefaults()
     SCFAccelerators::AcceleratorParams p;
     // Nproj, the [F,D] gate, the absolute SV prune, and -- ON for solids (see DIISParams::SVTolRel; the MnO run-32 dependent-history
     // blow-up) -- the RELATIVE conditioning prune at 1e-4.
-    p.diis = SCFAccelerators::DIISParams{.Nproj=8, .EngageBelowFD=0.1, .SVTol=1e-9, .SVTolRel=1e-4};
+    p.diis = SCFAccelerators::DIISParams{.Nproj=kDIISDepth, .EngageBelowFD=0.1, .SVTol=1e-9, .SVTolRel=1e-4};
     p.gdm  = SCFAccelerators::GDMParams{.EngageBelowFD=1.0, .Trust=0.1};            // standalone GDM
     // The Ladder's GDM rung takes a larger trust radius than standalone, because it is polishing a tail DIIS has already brought
     // close rather than descending from far away.
-    p.ladderGdm = SCFAccelerators::GDMParams{.EngageBelowFD=1.0, .Trust=0.5};
+    p.ladderGdm = SCFAccelerators::GDMParams{.EngageBelowFD=1.0, .Trust=kLadderGdmTrust};
     p.ladderEThresh  = 1e-8;   // STALL trigger: energy still moving by more than this...
     p.ladderStall    = 5;      // ...for this many non-improving steps
     p.ladderFloor    = 1e-8;   // low backstop on the stall trigger

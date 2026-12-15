@@ -423,6 +423,23 @@ TEST(DZVP_H2O, HF_GDM_eqDIIS)
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
 }
 
+// THE LADDER'S GDM RUNG TRUST IN PLAY ON A MOLECULE (OOD-SOLID G4 "Per-kind defaults", lane A 2026-12-15): the rung trust is 0.5 for every
+// kind.  At the default hand-off (|dE/E| < 1e-6) the rung enters so close to the answer that no step reaches either radius (no molecule or
+// atom test clipped one at 0.1 or 0.5), so this run hands off at the SEED ([F,D] < 10, signal Error), where the trust binds.  Measured with a
+// temporary clip counter: H2O HF 42 clipped steps / 54 iterations at 0.1, 6 / 59 at 0.5; the same energy to 1e-10.  Claim: a rung entered
+// that far out still reaches the DIIS answer, inside a budget sized on the 59 (+5 for a thread-count path change).
+TEST(DZVP_H2O, HF_Ladder_ARungEnteredAtTheSeedStepsInsideItsTrustToTheDIISAnswer)
+{
+    const Molecule water=qchem::StructureData::GetMolecule("H2O");
+    auto diis=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue();
+    ASSERT_TRUE(diis->Converge());
+    qchem::AcceleratorOptions a; a.ladder.switchAt=10.0; a.ladder.signal=qchem::SCFAccelerators::ScheduleSignal::Error;
+    auto ladder=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}}, a)).TakeValue();
+    ASSERT_TRUE(ladder->Converge());
+    EXPECT_NEAR(ladder->Energy(), diis->Energy(), 1e-8) << "the rung from the seed lands on another state";
+    EXPECT_LE(ladder->IterationCount(), 64u) << "the rung's trust-clipped walk from the seed took longer than measured";
+}
+
 //====================================================================================================
 //  SAVE / RESTART (V-FACADE-STATE, lane A 2026-11-09)
 //====================================================================================================

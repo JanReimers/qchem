@@ -48,6 +48,10 @@ inline const qcMesh::MeshParams kMolecularMeshDefault = {.radial = qcMesh::Radia
 //! controller: "molecules default to PBE0"; atoms keep HF, solids LDA -- a solid has no exact exchange).  Gated against PySCF before
 //! the flip (M_GGA.*_PBE0_PySCF, H2O and the O2 triplet to 1e-7).  The deck writer reads it too, so a record reloads to the same run.
 inline constexpr Hamiltonian::Model kMoleculeDefaultModel = Hamiltonian::Model::PBE0;
+//! The molecule's ORTHOGONALISATION: Auto, and NOT a user option (policy ForeignOption refuses ortho / orthoTol): a molecule's basis is not
+//! vetted at setup, so the solver keeps its own guard against near-null overlap modes (the atom's reason, \c kAtomDefaultOrtho; on the
+//! short tier's molecules Auto and Cholesky gave the same numbers, 0 movers, 2026-12-15).  \c MoleculeCalculation::FramesOrtho applies it.
+inline constexpr qchem::Ortho kMoleculeDefaultOrtho = qchem::Auto;
 //! THE MOLECULE'S VIEW of the options tree: \a asked with the molecule's defaults filled (\c kMoleculeDefaultModel, all-electron, \c kMolecularMeshDefault)
 //! and what a molecule does not consume REFUSED (policy ForeignOption): the `solid` block, Nelec / charge, ortho, spins, the top-level
 //! accelerator / recipe.

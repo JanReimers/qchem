@@ -136,9 +136,9 @@ TEST(MoleculeSetup, AnAcceleratorAMoleculeCannotRunIsRefusedAtResolve)
 TEST(MoleculeSetup, EveryAcceleratorKnobReachesTheFactoryDoor)
 {
     const SCFAccelerators::AcceleratorParams def=ResolveAcceleratorParams(AcceleratorOptions{}, MolecularAcceleratorDefaults(0.3, 0.2));
-    EXPECT_EQ(def.diis->Nproj, 4u); EXPECT_EQ(def.diis->EngageBelowFD, 0.3); EXPECT_EQ(def.diis->SVTol, 0.0); EXPECT_EQ(def.diis->SVTolRel, 1e-4);
+    EXPECT_EQ(def.diis->Nproj, 8u) << "every kind's depth (G4, user 2026-12-15)"; EXPECT_EQ(def.diis->EngageBelowFD, 0.3); EXPECT_EQ(def.diis->SVTol, 0.0); EXPECT_EQ(def.diis->SVTolRel, 1e-4);
     EXPECT_EQ(def.gdm->EngageBelowFD, 0.2) << "the standalone GDM gate is its OWN (a DFT molecule's DIIS engages at 100, GDM keeps the Z-scaled gate)";
-    EXPECT_EQ(def.gdm->Trust, 0.1); EXPECT_EQ(def.ladderGdm->EngageBelowFD, 1e10) << "the Ladder's GDM rung always steps";
+    EXPECT_EQ(def.gdm->Trust, 0.1); EXPECT_EQ(def.ladderGdm->Trust, 0.5) << "every kind's rung trust (G4)"; EXPECT_EQ(def.ladderGdm->EngageBelowFD, 1e10) << "the Ladder's GDM rung always steps";
     EXPECT_EQ(def.ladderEThresh, 1e-8); EXPECT_EQ(def.ladderStall, 5); EXPECT_EQ(def.ladderFloor, 1e-8); EXPECT_EQ(def.ladderSwitchAt, 1e-6);
     EXPECT_EQ(def.ladderSignal, SCFAccelerators::ScheduleSignal::EnergyChange);
     AcceleratorOptions a; a.diis.nProj=6; a.ladder.gdm.trust=0.25; a.ladder.eThresh=2e-8; a.ladder.stall=7; a.ladder.floor=3e-8; a.ladder.switchAt=1e-6;

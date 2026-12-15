@@ -726,9 +726,11 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         if (!(o.solid.grid.vlocRoutingEta>0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.vlocRouting' is V_loc long's routing calibration eta = delivered/bound, > 0 "
                                      "(a stated 'solid.tolerances.vlocEps' wins over it)");
-        if (!(o.solid.grid.etaTailEnergy>0.0 && o.solid.grid.etaTailMatrix>0.0))
+        if (!(o.solid.grid.etaTailEnergy>=0.0 && o.solid.grid.etaTailMatrix>=0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.imageTailEnergy' / 'imageTailMatrix' are the image-tail screen's calibrations "
-                                     "eta = delivered/bound (η_tail,E for an energy run, η_tail,H for a geometry run), > 0 (a stated 'solid.tolerances.imageTailEps' wins over them)");
+                                     "eta = delivered/bound (η_tail,E for an energy run, η_tail,H for a geometry run): > 0 replaces the formula in "
+                                     "alpha_min (and, for η_tail,E, a Gamma-only sampling), 0 = the formula; a stated 'solid.tolerances.imageTailEps' "
+                                     "wins over them");
         if (etaStated) o.solid.grid.eta=eta;
     }
     if (j.contains("policy"))     FromJson(f.At("policy"),o.solid.policy);         else f.At("policy");
