@@ -816,6 +816,28 @@ const Blocked_LASolver& CalculationImp::Frames() const
     return *itsFrames;
 }
 
+template <class T> void tCalculation<T>::AdoptHamiltonian(std::unique_ptr<ham_t> h)
+{
+    itsScf.reset();          // the iterator over the previous Hamiltonian dies first
+    itsHam=std::move(h);
+}
+template <class T> void tCalculation<T>::AdoptIterator(std::unique_ptr<accel_t> accel, const MakeIterator& make, const HandOff& handOff)
+{
+    if (!itsHam) throw std::logic_error(Tag()+": AdoptIterator before AdoptHamiltonian -- an iterator needs the run's Hamiltonian");
+    auto prevScf  =std::move(itsScf);                       // alive until the hand-off has read it
+    auto prevAccel=SwapAccelerator(std::move(accel));       // alive while prevScf (and its wave function) still point at it
+    itsScf=make(itsHam.get(), Accelerator());
+    if (handOff && prevScf) handOff(*itsScf, *prevScf);
+    prevScf.reset();                                        // the previous iterator first,
+    prevAccel.reset();                                      // then the accelerator it pointed at
+}
+template <class T> void tCalculation<T>::TearDownGraph()
+{
+    itsScf.reset();
+    itsHam.reset();
+    SwapAccelerator(nullptr);
+}
+
 template class tCalculation<double>;   // the atom and the molecule
 template class tCalculation<dcmplx>;   // the solid's Bloch blocks
 

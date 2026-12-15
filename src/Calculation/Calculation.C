@@ -25,6 +25,7 @@ import qchem.ScalarFunction;    // ScalarFunction<double> (the spin density's fa
 import qchem.ChargeDensity;     // tDM_CD<T> (the converged density)
 import qchem.SCFIterator;       // IterationRow: the last iterate every kind keeps (KeepingLastRow)
 import qchem.SCFAccelerator;    // SCFAccelerator: the run's accelerator, owned by CalculationImp (V-CALC-IMP step B)
+import qchem.Hamiltonian;       // tHamiltonian<T>: the run's Hamiltonian, owned by tCalculation<T> (V-CALC-IMP step C)
 import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis usage, kept beside the last row
 export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
 import qchem.Reporting;         // report::TimingWindow: the run's own timing breakdown at the end of each Converge
@@ -313,8 +314,13 @@ struct ZeroField : public virtual DifferentiableFunction<double>
 //!
 //! Its first tenant is the run's frames.  Later tenants (the basis handle, the Hamiltonian, the iterator, the saved-state paths) are
 //! sequenced by the user from lane B's survey.
+template <class T> class tCalculation;
+
 class CalculationImp : public virtual Calculation
 {
+    // The graph calls (tCalculation<T>::AdoptIterator, TearDownGraph) are the only ones that swap or free the accelerator: they order it
+    // after the iterator that points at it.
+    template <class> friend class tCalculation;
 public:
     //! \brief THE COMMANDS this calculation polls at each SCF iteration's end (qchem.RunControl: stop, save-and-stop, checkpoint, threads).
     //! A front end (rundeck, the GUI) ALWAYS hands its own; with none, the calculation polls the process's write-once default (a test
@@ -356,11 +362,8 @@ protected:
     //!@{
     //! \brief THE ACCELERATOR the kind's iterator is built on.  OWNED here, so it outlives every member of the kind: the iterator holds a
     //! raw \c SCFAccelerator*, and a base member is destroyed after the derived ones (the safe order without a \c delete FIRST).
+    //! A kind ADOPTS one only with the iterator built on it (\c tCalculation::AdoptIterator), which keeps the order safe.
     SCFAccelerators::SCFAccelerator* Accelerator() const {return itsAccel.get();}
-    //! Take ownership of a newly built accelerator (the previous one, if any, is freed; rebuild the iterator on the new one).
-    void AdoptAccelerator(SCFAccelerators::SCFAccelerator* a) {itsAccel.reset(a);}
-    //! Free the accelerator now, where a kind tears its graph down in a stated order (the solid: spin, iterator, accelerator, ...).
-    void ResetAccelerator() {itsAccel.reset();}
     //! \brief The accelerator type AS ASKED: the setup's until a schedule stage admits its own (\c EnterStage); \c Auto is resolved by the
     //! factory, and what a rebuild (an FD or +U stage, a conditioning restart) asks for again.
     SCFAccelerators::Type AskedAccelerator() const {return itsAccelAsked;}
@@ -467,6 +470,13 @@ protected:
     bool AttemptLeftDensity() const override {return itsAttempted && HoldsDensity();}
     //!@}
 private:
+    //! Take ownership of \a a and hand the previous accelerator BACK, so the caller frees it after the iterator that points at it
+    //! (\c tCalculation::AdoptIterator).  Private: only the graph calls swap it.
+    std::unique_ptr<SCFAccelerators::SCFAccelerator> SwapAccelerator(std::unique_ptr<SCFAccelerators::SCFAccelerator> a)
+    {
+        std::swap(itsAccel, a);
+        return a;
+    }
     //! The lazily built frames: \c mutable because \c Frames() is a cached \c Get on a const calculation (a pure function of the basis
     //! and the choice, CLAUDE.md "lazy caching only for what never changes"; \c ForgetFrames is the one invalidation, at a basis reset).
     //! Holds its own shares of the spectrum, so it may outlive the basis it was built on.
@@ -563,6 +573,42 @@ protected:
     virtual void FinishSchedule(const SCFParams& last) {(void)last;}
     //!@}
 
+    //! \name THE RUN'S GRAPH: THE HAMILTONIAN AND THE ITERATOR OVER IT (OOD-SOLID V-CALC-IMP step C)
+    //! One owner and ONE ORDER for every kind.  The iterator (and its wave function) holds raw pointers to the Hamiltonian and to
+    //! \c CalculationImp's accelerator, so an iterator always dies BEFORE what it points at: a new Hamiltonian first frees the iterator over
+    //! the old one; a new accelerator is freed only after the iterator over the old one; \c TearDownGraph frees iterator, Hamiltonian,
+    //! accelerator, in that order.
+    //!
+    //! ⚠ A STEPPING STONE (user ruling 2026-12-15 on lane B's Q1: "We know N is the end target.  If there is good reason to do T
+    //! temporarily then that is fine for now.").  The TARGET is placement N: the owners live in the non-template \c CalculationImp, which
+    //! needs a non-template base under \c tHamiltonian<T> (a tier-1 hub change, proposal with the user) and one under \c tSCFIterator<T>.
+    //! Lifting it then moves \c AdoptHamiltonian, \c AdoptIterator and \c TearDownGraph into \c CalculationImp with their bodies as they
+    //! are (the base types in their signatures); \c Ham() and \c Iterator() stay here as the typed views, set where the owners adopt.
+    //! The kinds call only these five, never the members, so nothing in a kind changes with the lift.
+    //!@{
+    using ham_t = Hamiltonian::tHamiltonian<T>;
+    using scf_t = SCFIterator::tSCFIterator<T>;
+    using accel_t = SCFAccelerators::SCFAccelerator;
+    //! Builds the kind's iterator over the ADOPTED Hamiltonian and accelerator (its seed, its role, its wave function: the kind's own).
+    using MakeIterator = std::function<std::unique_ptr<scf_t>(ham_t*, accel_t*)>;
+    //! What a stage hand-off carries from the iterator being replaced to the new one (the solid's MOM reference), while both are alive.
+    using HandOff = std::function<void(scf_t& next, const scf_t& prev)>;
+    //! The run's Hamiltonian; null before the first \c AdoptHamiltonian and after \c TearDownGraph.  Non-const through a const
+    //! calculation, as the owners always were: a const query still refreshes the terms for a density.
+    ham_t* Ham() const {return itsHam.get();}
+    //! The run's iterator; null before the first \c AdoptIterator, after \c AdoptHamiltonian and after \c TearDownGraph.
+    scf_t* Iterator() const {return itsScf.get();}
+    //! Take ownership of the run's Hamiltonian.  The iterator over the previous one dies FIRST, so adopt an iterator next.
+    void AdoptHamiltonian(std::unique_ptr<ham_t> h);
+    //! \brief Adopt the accelerator \a accel and the iterator \a make builds over (\c Ham(), \a accel).  The previous iterator and the
+    //! previous accelerator stay alive until the new iterator is built and \a handOff (if any) has read the previous one; then the previous
+    //! iterator dies, then the accelerator it pointed at.  THROWS when no Hamiltonian is adopted (a broken invariant).
+    void AdoptIterator(std::unique_ptr<accel_t> accel, const MakeIterator& make, const HandOff& handOff={});
+    //! Free the graph: iterator, Hamiltonian, accelerator, in that order.  EVERY kind's destructor calls it first: the iterator points at
+    //! the kind's basis and electron configuration too, which are the kind's members and die before this base's.
+    void TearDownGraph();
+    //!@}
+
     //! \name WHAT EACH KIND ANSWERS (read only through a \c Converged, so only after a converged attempt; the scalar-free \c MakeFailure,
     //! \c ProofIterations and \c HoldsDensity are \c CalculationImp's)
     //!@{
@@ -571,6 +617,9 @@ protected:
     //! The base's \c ProofDensity, narrowed (covariant) to the density the kind's scalar type makes.
     const ChargeDensity::tDM_CD<T>& ProofDensity() const override = 0;
     //!@}
+private:
+    std::unique_ptr<ham_t> itsHam;   //!< see \c Ham
+    std::unique_ptr<scf_t> itsScf;   //!< see \c Iterator.  AFTER \c itsHam, so a plain destruction frees it first too
 };
 
 

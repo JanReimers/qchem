@@ -156,7 +156,7 @@ AtomCalculation::AtomCalculation(BuildOnly, std::shared_ptr<const AtomSetup> set
 
 AtomCalculation::~AtomCalculation()
 {
-    delete itsScf;     // FIRST: the iterator references itsHam and the base's accelerator, which are freed after this body (R2.22)
+    TearDownGraph();   // FIRST: the iterator points at itsBasis and itsEC, which die with this kind (V-CALC-IMP step C)
     delete itsBasis;
 }
 
@@ -218,7 +218,7 @@ void AtomCalculation::BuildGraph()
     }
     // Three DFT/HF routes: a pseudopotential (PP front door, valence electrons = itsSetup->Ne), an explicit XC functional
     // override (the public selector, e.g. libxc), or the model's built-in Hamiltonian/functional.
-    decltype(itsHam.get()) ham=nullptr;
+    ham_t* ham=nullptr;   // adopted below (AdoptHamiltonian)
     {
         rpt::Scope hamiltonian("hamiltonian");
         if (itsDFT)
@@ -238,38 +238,37 @@ void AtomCalculation::BuildGraph()
             qchem::BasisSet::ReportConditioning(*itsBasis);
         }   // THE BASIS SECTION CLOSES HERE, as the molecule's does (D-REPORT-TREE-REVIEW B2): the seed the iterator builds next is the
             // RUN's, filed at the run's level, not under basis.
-        // R2.22: the iterator no longer deletes what it is handed, so this facade adopts the pair.  Order is
-        // deliberate -- the PREVIOUS iterator dies first, then the previous Hamiltonian/accelerator it pointed
-        // at are freed by these resets, which is exactly when `delete itsScf` used to free them.
-        delete itsScf; itsScf = nullptr;
-        itsHam.reset(ham);
-        AdoptAccelerator(accel);
+        // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the
+        // accelerator it pointed at.
+        AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
         SeededIterator(!itsCarried && !itsRestored.empty() && itsRestoredExact);   // the exact-resume Pulay policy's first-stage bit
         FileSeed(itsCarried ? "WorkingDensity" : itsRestored.empty() ? "Guess" : itsRestoredExact ? "ExactResume" : "WorkingDensity",
                  !itsCarried && !itsRestored.empty());   // a pilot's carry is not a restore
-        if (itsCarried)   // the atom pilot's re-convergence on raised grids: the converged D drives the first Fock
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), Accelerator(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, Accelerator(), itsSetup->densityMaker, Frames())),
-                                 itsCarried.release(), itsSetup->structure.get(), qchem::SCFIterator::SeedRole::WorkingDensity);
-        else if (itsRestored.empty())
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), Accelerator(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, Accelerator(), itsSetup->densityMaker, Frames())), itsSetup->densityMaker,
-                                 seed, itsSetup->structure.get(), *itsSetup->opts.quadratureMesh,
-                                 itsSetup->meshMaker, itsSetup->seedKey,   // a stated SAD seed reads the run's own atom (the setup's key)
-                                 SeedSibling(itsSetup->structure, itsSetup->PseudoAtom() ? thePeriodicTable().GetSymbol(itsSetup->Z) : std::string(),
-                                             itsSetup->PseudoAtom() ? itsSetup->pp->Valence(thePeriodicTable().GetSymbol(itsSetup->Z)) : 0,
-                                             *itsSetup->opts.quadratureMesh, itsSetup->meshMaker, itsBasis));   // an HF SAD seed's sibling: the run's mesh
-        else
+        AdoptIterator(std::unique_ptr<accel_t>(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
+            auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(h, itsBasis, itsEC, a, itsSetup->densityMaker, Frames())); };
+            if (itsCarried)   // the atom pilot's re-convergence on raised grids: the converged D drives the first Fock
+                return std::unique_ptr<scf_t>(new SCFIter(itsBasis, itsEC, h, a, wf(),
+                                     itsCarried.release(), itsSetup->structure.get(), qchem::SCFIterator::SeedRole::WorkingDensity));
+            if (itsRestored.empty())
+                return std::unique_ptr<scf_t>(new SCFIter(itsBasis, itsEC, h, a, wf(), itsSetup->densityMaker,
+                                     seed, itsSetup->structure.get(), *itsSetup->opts.quadratureMesh,
+                                     itsSetup->meshMaker, itsSetup->seedKey,   // a stated SAD seed reads the run's own atom (the setup's key)
+                                     SeedSibling(itsSetup->structure, itsSetup->PseudoAtom() ? thePeriodicTable().GetSymbol(itsSetup->Z) : std::string(),
+                                                 itsSetup->PseudoAtom() ? itsSetup->pp->Valence(thePeriodicTable().GetSymbol(itsSetup->Z)) : 0,
+                                                 *itsSetup->opts.quadratureMesh, itsSetup->meshMaker, itsBasis)));   // an HF SAD seed's sibling: the run's mesh
             // A RESTORED state (PrepareRestart), consumed here once: an exact resume drives the first Fock from the saved D.
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), Accelerator(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, Accelerator(), itsSetup->densityMaker, Frames())),
-                                 RestoredDensity().release(), itsSetup->structure.get(),
-                                 itsRestoredExact ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity);
+            std::unique_ptr<scf_t> it(new SCFIter(itsBasis, itsEC, h, a, wf(),
+                                     RestoredDensity().release(), itsSetup->structure.get(),
+                                     itsRestoredExact ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity));
             itsGraphStart=std::move(itsRestored);   // kept until the graph iterates (EnterStage's rebuild from the same start)
             itsGraphStartExact=itsRestoredExact;
             itsRestored={};
             itsRestoredExact=false;
-        }
+            return it;
+        });
     }
-    ReportBasisFunctions(itsScf->MakeBasisLabels());   // basis.functions, once, where the basis is built (D-USAGE-LABELS)
+    ReportBasisFunctions(Iterator()->MakeBasisLabels());   // basis.functions, once, where the basis is built (D-USAGE-LABELS)
     // (A GDM accelerator's WantsLineSearch() drives the direct-min loop -- no SetDirectMin needed.)
 }
 
@@ -284,7 +283,7 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
                                   : itsSetup->AdmitAccelerator(stage.accelerator, "qchem::AtomCalculation, schedule stage "+std::to_string(index));
     const SCFAccelerators::Type built=AskedAccelerator();
     AskAccelerator(t);
-    if (index==0 && !itsScf) return;   // nothing built yet: RunStage builds on t
+    if (index==0 && !Iterator()) return;   // nothing built yet: RunStage builds on t
     if (index==0 && itsPrepared)
     {
         if (t==built) return;   // the Prepare'd graph, from its start
@@ -296,7 +295,7 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
         itsPrepared=false;
         return;
     }
-    itsCarried=itsScf->GetWaveFunction()->MakeChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
+    itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
 }
 
 bool AtomCalculation::RunStage(const SCFParams& params)
@@ -312,30 +311,30 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     AttachObserver();
 
     RecordSmearing(params.SmearingFunction());
-    bool ok = itsScf->Iterate(ExactResumeMixing(params, itsScf->ResolveMixing(params, AutoMixingRecipe())));   // the exact-resume Pulay policy
+    bool ok = Iterator()->Iterate(ExactResumeMixing(params, Iterator()->ResolveMixing(params, AutoMixingRecipe())));   // the exact-resume Pulay policy
     itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
-    policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
-    itsIterations=itsScf->GetIterationCount();
+    policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
+    itsIterations=Iterator()->GetIterationCount();
     size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)
-    if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) { RebuildSampling(); pilotIterations=PilotGrids(params); ok=itsScf->Converged(); }
+    if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) { RebuildSampling(); pilotIterations=PilotGrids(params); ok=Iterator()->Converged(); }
     itsIterations+=pilotIterations;
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
-    ReportResult(Tag(), ok, itsIterations, itsDensity->GetTotalCharge(), itsScf->GetEnergy(), LastRow(), 0.0, pilotIterations);
+    ReportResult(Tag(), ok, itsIterations, itsDensity->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(), 0.0, pilotIterations);
     ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     return true;
 }
 
 std::optional<SCFFailure> AtomCalculation::MakeFailure() const
 {
-    if (itsScf && itsScf->Converged()) return std::nullopt;
+    if (Iterator() && Iterator()->Converged()) return std::nullopt;
     SCFFailure f;   // the atom's detectors, the molecule's: the iterator's own refusal, else a run out of iterations
-    if (!itsScf) { f.details="the atom has not run an SCF yet (Prepare'd, not converged)"; return f; }
-    const bool refused=!itsScf->UnphysicalStop().empty();
+    if (!Iterator()) { f.details="the atom has not run an SCF yet (Prepare'd, not converged)"; return f; }
+    const bool refused=!Iterator()->UnphysicalStop().empty();
     f.why        = refused ? SCFFailure::Why::UnphysicalEnergy : SCFFailure::Why::NotConverged;
     f.iterations = itsIterations;
-    f.lastEnergy = itsScf->GetEnergy().GetTotalEnergy();
-    f.details    = refused ? itsScf->UnphysicalStop() : "the SCF did not converge in "+std::to_string(f.iterations)+" iterations";
+    f.lastEnergy = Iterator()->GetEnergy().GetTotalEnergy();
+    f.details    = refused ? Iterator()->UnphysicalStop() : "the SCF did not converge in "+std::to_string(f.iterations)+" iterations";
     if (!refused) f.details += LastIterateGates();
     return f;
 }
@@ -343,35 +342,35 @@ std::optional<SCFFailure> AtomCalculation::MakeFailure() const
 void AtomCalculation::AttachObserver()
 {
     ForgetLastRow();
-    itsScf->SetObserver(KeepingLastRow([this](const qchem::SCFIterator::IterationRow& row){ if (IterationObserver()) IterationObserver()(row); }));
-    itsScf->SetBoundaryHook(RunControlHook());   // run control (qchem.RunControl): stop / save / threads at each iteration's end (the pilot's too)
+    Iterator()->SetObserver(KeepingLastRow([this](const qchem::SCFIterator::IterationRow& row){ if (IterationObserver()) IterationObserver()(row); }));
+    Iterator()->SetBoundaryHook(RunControlHook());   // run control (qchem.RunControl): stop / save / threads at each iteration's end (the pilot's too)
 }
 
-EnergyBreakdown AtomCalculation::ProofEnergyTerms() const {return itsScf->GetEnergy();}
+EnergyBreakdown AtomCalculation::ProofEnergyTerms() const {return Iterator()->GetEnergy();}
 double          AtomCalculation::ProofCharge()      const {assert(itsDensity); return itsDensity->GetTotalCharge();}
 size_t          AtomCalculation::ProofIterations()  const {return itsIterations;}
 const ChargeDensity::tDM_CD<double>& AtomCalculation::ProofDensity() const {assert(itsDensity); return *itsDensity;}
 
 std::unique_ptr<ChargeDensity::ρ> AtomCalculation::MakeIterateDensity() const
 {
-    if (!itsScf || itsScf->GetIterationCount()==0)
+    if (!Iterator() || Iterator()->GetIterationCount()==0)
         throw std::logic_error("AtomCalculation::MakeIterateDensity: no iteration has run yet (a prepared run samples from its first "
                                "observer row on)");
-    return itsScf->GetWaveFunction()->MakeChargeDensity();
+    return Iterator()->GetWaveFunction()->MakeChargeDensity();
 }
 
 std::unique_ptr<DifferentiableFunction<double>> AtomCalculation::MakeIterateSpinDensity() const
 {
-    if (!itsScf || itsScf->GetIterationCount()==0)
+    if (!Iterator() || Iterator()->GetIterationCount()==0)
         throw std::logic_error("AtomCalculation::MakeIterateSpinDensity: no iteration has run yet");
-    const auto* wf=itsScf->GetWaveFunction();
+    const auto* wf=Iterator()->GetWaveFunction();
     if (wf->GetSpinGroup()==SpinGroup::Polarized) return OwnDifferentiable(wf->GetSpinDensity(), "AtomCalculation::MakeIterateSpinDensity");
     return std::make_unique<ZeroField>();
 }
 
 void AtomCalculation::RebuildSampling()
 {
-    const auto* wf = itsScf->GetWaveFunction();
+    const auto* wf = Iterator()->GetWaveFunction();
     itsDensity = wf->MakeChargeDensity();               // it BUILDS the density and hands ownership over
     KeepSpinDensity(*wf, "AtomCalculation");          // m(r): the NEW attempt's, built beside its density
 
@@ -388,13 +387,13 @@ void AtomCalculation::RebuildSampling()
 }
 
 
-double                 AtomCalculation::Energy()      const {return itsScf->GetEnergy().GetTotalEnergy();}
-qchem::EnergyBreakdown AtomCalculation::EnergyTerms() const {return itsScf->GetEnergy();}
+double                 AtomCalculation::Energy()      const {return Iterator()->GetEnergy().GetTotalEnergy();}
+qchem::EnergyBreakdown AtomCalculation::EnergyTerms() const {return Iterator()->GetEnergy();}
 double                 AtomCalculation::TotalCharge() const
 {
     // V1.25: this LEAKED before -- MakeChargeDensity BUILDS a whole composite density, and the raw pointer
     // was dropped after reading one number off it.  The owning return makes the temporary free itself.
-    return itsScf->GetWaveFunction()->MakeChargeDensity()->GetTotalCharge();
+    return Iterator()->GetWaveFunction()->MakeChargeDensity()->GetTotalCharge();
 }
 
 const AtomCalculation::sf_t& AtomCalculation::HOMO()    const {assert(!itsOccupied.empty()); return *itsOccupied.back().second;}
@@ -403,11 +402,11 @@ size_t                       AtomCalculation::NumOccupied() const {return itsOcc
 
 const AtomCalculation::orbitals_t* AtomCalculation::Orbitals(const Irrep& qns) const
 {
-    return itsScf->GetWaveFunction()->GetOrbitals(qns);
+    return Iterator()->GetWaveFunction()->GetOrbitals(qns);
 }
 
 size_t AtomCalculation::IterationCount() const {return itsIterations;}
-bool   AtomCalculation::IsConverged()    const {return itsScf->Converged();}
+bool   AtomCalculation::IsConverged()    const {return Iterator()->Converged();}
 
 BasisSet::irrepv_t AtomCalculation::GetIrreps(const Spin& ms) const
 {
@@ -418,7 +417,7 @@ const AtomCalculation::orbital_t* AtomCalculation::GetOrbital(size_t index, cons
 {
     // Iterate<orbital_t>() yields the concrete orbitals in level order (matches the old QchemTester
     // accessor) -- the plain Iterate() order is not the per-irrep level order the Dirac diagnostics want.
-    const auto* orbs = itsScf->GetWaveFunction()->GetOrbitals(qns);
+    const auto* orbs = Iterator()->GetWaveFunction()->GetOrbitals(qns);
     for (const auto* o : orbs->template Iterate<orbital_t>())
         if (index-- == 0) return o;
     return nullptr;
@@ -441,7 +440,7 @@ std::string AtomCalculation::FunctionalName() const
 std::vector<StateBlock> AtomCalculation::StateBlocks(bool withOrbitals) const
 {
     if (!itsBasis) throw std::logic_error("AtomCalculation: no basis yet (a saved state needs the graph)");
-    const auto* wf = withOrbitals && itsScf ? itsScf->GetWaveFunction() : nullptr;
+    const auto* wf = withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
     if (withOrbitals && !wf) throw std::logic_error("AtomCalculation: no wave function yet (a saved state needs a Converge)");
     std::vector<StateBlock> out;   // spin irreps outer, basis blocks inner (the order the composite wave function builds)
     for (Spin s : SpinIrreps(StateSpin()))
@@ -459,11 +458,11 @@ std::vector<StateBlock> AtomCalculation::StateBlocks(bool withOrbitals) const
 
 StateSummary AtomCalculation::MakeStateSummary() const
 {
-    if (!itsScf || !itsScf->GetWaveFunction()) throw std::logic_error("AtomCalculation: no wave function yet");
-    StateSummary s{.label=Tag(), .converged=itsScf->Converged(), .iterations=itsIterations,
-                   .energy=itsScf->GetEnergy().GetTotalEnergy(), .charge=itsDensity ? itsDensity->GetTotalCharge() : 0.0,
+    if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("AtomCalculation: no wave function yet");
+    StateSummary s{.label=Tag(), .converged=Iterator()->Converged(), .iterations=itsIterations,
+                   .energy=Iterator()->GetEnergy().GetTotalEnergy(), .charge=itsDensity ? itsDensity->GetTotalCharge() : 0.0,
                    .recipe="model "+FunctionalName()+", basis "+AtomTypeName(itsSetup->opts.atom.type)+", accelerator "+AcceleratorTag()};
-    RecordResidual(s, itsHam ? itsHam->DeltaRhoLabel() : std::string("Δρ"));
+    RecordResidual(s, Ham() ? Ham()->DeltaRhoLabel() : std::string("Δρ"));
     return s;
 }
 
@@ -880,8 +879,8 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         auto key=[](const Grids& g){return std::to_string(g.xcRadial)+"/"+std::to_string(g.coulomb.nRadial)+"/"+std::to_string(g.fitRung);};
         std::map<std::string, std::vector<double>> probes;   // each grid sampled once at this D: every term's energy
         auto sample=[&](const H::rHamiltonian& h){ std::vector<double> E; for (const auto& te : h.MakeTermEnergies(d)) E.push_back(te.E); return E; };
-        itsHam->RefreshForDensity(itsBasis, d);
-        probes.emplace(key(itsGrids), sample(*itsHam));
+        Ham()->RefreshForDensity(itsBasis, d);
+        probes.emplace(key(itsGrids), sample(*Ham()));
         auto probe=[&](const Grids& g) -> const std::vector<double>&
         {
             if (auto it=probes.find(key(g)); it!=probes.end()) return it->second;
@@ -964,14 +963,14 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         // Raised: rebuild on the raised grids (a fresh fit slot when the rung moved) and re-converge ONCE from the carried D.
         if (next.fitRung!=itsGrids.fitRung) itsCoulombFit=std::make_unique<H::CoulombFitSlot<double>>();
         itsGrids=next;
-        itsCarried=itsScf->GetWaveFunction()->MakeChargeDensity();
+        itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();
         BuildGraph();
         AttachObserver();
-        itsScf->Iterate(PilotWarmStart(params));
-        policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());
-        reconverged+=itsScf->GetIterationCount();
+        Iterator()->Iterate(PilotWarmStart(params));
+        policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
+        reconverged+=Iterator()->GetIterationCount();
         RebuildSampling();
-        if (!itsScf->Converged()) { std::cout<<tag<<"WARNING: the re-convergence on the raised grids did not converge"<<std::endl; break; }
+        if (!Iterator()->Converged()) { std::cout<<tag<<"WARNING: the re-convergence on the raised grids did not converge"<<std::endl; break; }
         if (round+1==kAtomPilotRounds) break;
     }
     return reconverged;

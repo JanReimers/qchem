@@ -66,8 +66,8 @@ using ChargeDensity::TransitionDensity;
 class ResponseFacadeTests
 {
 public:
-    static Hamiltonian::rHamiltonian&                   Ham  (MoleculeCalculation& c)       {return *c.itsHam;}
-    static const WaveFunction::tWaveFunction<double>&   WF   (const MoleculeCalculation& c) {return *c.itsScf->GetWaveFunction();}
+    static Hamiltonian::rHamiltonian&                   Ham  (MoleculeCalculation& c)       {return *c.Ham();}
+    static const WaveFunction::tWaveFunction<double>&   WF   (const MoleculeCalculation& c) {return *c.Iterator()->GetWaveFunction();}
     static const BasisSet::Real_BS*                     Basis(const MoleculeCalculation& c) {return c.itsBasis;}
     static const Structure&                             St   (const MoleculeCalculation& c) {return *c.itsStructure;}
     // The periodic facade (R2): its Hamiltonian and wave function, through its private door.
