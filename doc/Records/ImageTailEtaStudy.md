@@ -168,3 +168,100 @@ unshifted k point (`IsGammaOnly`).
 What moves: every energy run with an accuracy target.  At ε 1e-5 the energy τ goes from 2ε to ε/η_E: a k mesh at α_min 0.03-0.25 gets τ 4-16ε
 (a looser screen, fewer images); a Γ-only cell with diffuse functions (LiCoO₂ Γ 1.04) gets τ ≈ ε (tighter).
 
+
+## 9. The second factor: hypotheses (written 2026-12-15, BEFORE any new run or fit)
+
+The task (OpenWork 3A, the second-factor row): α_min explains half of η_tail,H's variance and, off Γ, little of η_tail,E's.  Find what else
+sets them.  The controller's candidates: α_min·L² (shortest lattice vector, or V^(1/3)); the number of images inside τ; the k-mesh density or
+the nearest image under the k-sum; Z_ion / hardness; the raster spacing.
+
+**⚠ Honesty about independence.**  These hypotheses were formed AFTER the §4 survey table was published, so the survey cannot test them
+independently: it is a consistency check only.  The test is the factorial in §9.3, whose points are new.
+
+### 9.0 A data correction first (not a hypothesis)
+
+**LiF's α_min is 0.0857, not 0.03.**  The deck autoTrims: the vet stage removed Li l=0 {0.03} (`s_lif.log`, "[basis trim] vet stage:
+trimmed Li l=0 {0.03}"), and `analyze.py` took the first `alpha_min=` line, which is printed before the trim.  No other survey deck trims.
+The landed formulas still cover the corrected point (η_H 0.21·0.0857^−0.76 = 1.36 ≥ 0.61; η_E 0.025·0.0857^−0.65 = 0.124 ≥ 0.015).  Every
+refit below uses 0.0857.  Inputs gathered without fitting: every survey basis's most diffuse function is an s shell (Li 0.03, Mn 0.10,
+Ni 0.06, O 0.39, ...), so the angular momentum of the diffuse function has no contrast here and is dropped as a candidate.
+
+### 9.1 Hypotheses for η_tail,E (off Γ)
+
+**H6 (primary): the Born–von Kármán supercell, measured in diffuse decay lengths, replaces the Γ flag.**
+- WHY.  A k mesh n₁×n₂×n₃ makes every real-space quantity periodic on the BvK supercell.  A dropped image at R therefore aliases onto
+  R mod (BvK lattice), where it meets D(R) at that short vector.  At Γ every image aliases onto R = 0, where D is largest.  So the energy
+  error is set by how far the nearest aliased image lies, in decay lengths of the diffuse function, not by "Γ or not".
+- REGRESSOR.  x_BvK = d_BvK √α_min, with d_BvK the shortest vector of the BvK supercell (Γ: the cell's own shortest vector).  This is the
+  controller's "nearest image under the k-sum", and it subsumes α_min·L².
+- PREDICTIONS.
+  - log η_E ≈ c + p log α_min + q x_BvK (or q log x_BvK), with q < 0.  It fits better than the Γ flag (R² ≥ 0.80 against 0.70), and the Γ flag
+    adds nothing beside it (|coefficient| < 1 SE).
+  - **The identity (§9.3 F1)**: Si16 at Γ and Si k222 have the same BvK supercell, so at the same D their ΔE per atom must AGREE.  If they
+    do not, H6 is wrong, or the screen treats a supercell and a Bloch sum differently, which would be a defect to chase.  (The survey's
+    Si16 and Si points are separately converged decks, not the same D, so they do not decide this.)
+  - η_E falls with n at fixed material: NaF k111 > k222 > k333 > k444.
+- FALSIFIED if q ≥ 0 or |q| < 2 SE, or if F1 differs beyond the SCF noise of the two D's.
+
+**H6b (secondary): metals alias more than insulators.**
+- WHY.  D(R) decays exponentially in an insulator and only algebraically in a metal, so an aliased image at a given x_BvK meets a larger D
+  in a metal.
+- PREDICTIONS.  At fixed x_BvK, the metals (Al, Li) sit above the H6 fit and the wide-gap insulators (NaF, LiF, MnO, NiO) below it.  In F2,
+  Al's η_E falls with n more slowly than NaF's.
+- REGRESSOR.  A metal flag (a gap regressor is better if the logs give one).
+- FALSIFIED if the metal coefficient is < 2 SE, or if Al's and NaF's slopes in n agree within their scatter.
+
+### 9.2 Hypotheses for η_tail,H
+
+Background.  η_H is a max over blocks, and every k mesh here contains Γ, where all images are coherent.  So the BvK supercell should NOT
+set η_H (H2 held: the Γ flag gives +0.05 ± 0.16).  The scatter is in what the coherent tail is integrated against.
+
+**H7 (primary): the XC KERNEL term grows at low density.**
+- WHY.  ΔH_ij = ∫ w v_xc (δχ_i χ_j + χ_i δχ_j) + ∫ w χ_i χ_j f_xc δρ.  The first term scales as |v_xc| ~ n^(1/3); the second as
+  f_xc ~ n^(−2/3).  Diffuse tails live in low density (interstitial, vacuum), where the kernel term dominates.  This is consistent with the
+  largest points (Li bcc metal, n̄ ≈ 0.007; the H₂O box, mostly vacuum).
+- REGRESSOR.  log n̄ with n̄ = N_val/V, the mean valence density (a low quantile of ρ on the mesh is better if the run can print it).
+- PREDICTIONS.
+  - Negative slope in log n̄, near −2/3 if the kernel term dominates, after α_min.
+  - **The box arm (§9.3 F3)**: the same H₂O molecule in a 12 and a 16 bohr box (α_min, D and molecule all fixed, more vacuum) gives a
+    LARGER η_H in the bigger box.  The slack reading (H4: a bigger cell makes the bound looser) predicts the OPPOSITE, so F3 separates the two.
+- FALSIFIED if the slope is > −0.2 or within 2 SE of 0, or if F3's 16 bohr box reads η_H ≤ the 12 bohr box's.
+
+**H8 (alternative to H7): the neighbour cores, i.e. Z_ion / hardness** (controller: lane A found η_H(V_long) tracks Z_ion).
+- WHY.  The dropped tail of a diffuse function reaches neighbouring atoms, where v_xc follows their (semi)core density.
+- REGRESSOR.  log of the largest Z_ion in the cell; as a check, log α_max (the hardest exponent, a proxy for core density).
+- PREDICTION.  A positive slope.
+- FALSIFIED if |coefficient| < 2 SE beside α_min.  H7 and H8 predict OPPOSITE signs for a dense transition-metal oxide against a light
+  metal, so at most one of them can hold.
+
+### 9.3 Expected nulls, kept as checks
+
+- **H9: the number of images inside τ does not matter beyond α_min.**  N_img ∝ (ln(1/τ)/α_min)^(3/2)/V grows ×2.8 from τ = 1e-3 to 1e-6.
+  r_H(τ) and r_E(τ) are already logged per τ, so the within-material check needs no runs.  PREDICTION: r_H varies ≤ ×1.3 across τ at fixed
+  material.  FALSIFIED if r_H tracks N_img (a slope ≥ 0.5 in log N_img within materials).
+- **H10: the XC mesh (raster spacing) does not matter.**  The audit compares at a fixed mesh, and the dropped tail is smooth on it.  The
+  survey's meshes differ: NaF (nR 20, L 24), H₂O (30, 17), LiCoO₂ (50, 23), the rest (40, 29).  PREDICTION: NaF re-audited at (40, 29)
+  gives η_H and η_E within ×1.2 of (20, 24).  FALSIFIED beyond ×1.5.
+
+### 9.4 The design
+
+Every arm is a fixed-D `gpwprobe routing-audit DECK i:1e-6 i:1e-5 i:1e-4 i:1e-3 --run-eps 0` with the run at imageTailEps 1e-12, on the
+Becke mesh, as in §4.  Each point is a converged state.  All arms are small cells, minutes each, through the heavy slots, and run only
+after land89 is in.
+
+| arm | points | isolates | tests |
+|---|---|---|---|
+| F1 identity | Si k222 and Si16 Γ, same grids per atom, both converged to [F,D] ≤ 1e-8 | BvK supercell fixed, cell vs k sum | H6 (equal η_E), and a possible screen defect |
+| F2 BvK scan | NaF and Al at k111 / k222 / k333 / k444 | x_BvK at fixed material; insulator vs metal | H6 (slope q), H6b (slopes differ) |
+| F3 box | H₂O in 12 and 16 bohr boxes, Γ | vacuum (n̄) at fixed molecule and α_min | H7 vs the slack reading |
+| F4 trim | Li bcc k444 with and without Li s 0.03 (as LiF's vet removes it) | α_min within one material | that α_min is not a proxy for the material |
+| F5 mesh | NaF k222 at Becke (20, 24) and (40, 29) | mesh at fixed everything | H10 |
+
+**Decision rule.**  A candidate WINS if all of these hold:
+1. added to α_min (for η_E: in place of the Γ flag), it raises R² on the corrected survey plus the new points by ≥ 0.15;
+2. its coefficient exceeds 2 SE, with the same sign in every leave-one-out refit;
+3. the arm that isolates it moves r in the predicted direction by ≥ ×1.5.
+
+Then both formulas are refit with the winner, each kept as a named calibration with its record at the declaration, and the user's three
+unconvincing plots (η_H against α_min, η_H coloured by Γ, η_E on k meshes) are redrawn against it: the collapsed η/α_min^p against the
+winner's regressor, beside the residuals.  If no candidate wins, the covers stay and the row records which candidates the data ruled out.
