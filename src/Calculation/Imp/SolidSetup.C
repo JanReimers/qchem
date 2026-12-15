@@ -704,9 +704,14 @@ static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientCo
             vac ? "VACUUM" : "FILLED", v.voidRadius, v.Ratio(), vac ? "above" : "within", kVacuumCellVoidRatio,
             vac ? "a molecule in a box, its own measured curve" : "the crystals' measured curve");
         const std::string calibration = stated ? std::format("{:.3g} (stated)", t.imageTailEta)
-            : onH ? std::format("{:.3g} = {:.3g} max(x_delta, {:.3g})^-{:.3g} at x_delta = delta sqrt(alpha_min) = {:.4g} x sqrt({:.4g}) = {:.3g}, for {}",
-                                t.imageTailEta, vac ? a.etaTailMatrixVacuumCoef : a.etaTailMatrixCoef, vac ? a.etaTailMatrixVacuumXMin : a.etaTailMatrixXMin,
-                                vac ? a.etaTailMatrixVacuumPower : a.etaTailMatrixPower, in.cellRadius, in.alphaMin, in.XDelta(), regime)
+            : onH ? std::format("{:.3g} = max(eta_tail,H, eta_tail,E): eta_tail,H {:.3g} = {:.3g} max(x_delta, {:.3g})^-{:.3g} at x_delta = delta sqrt(alpha_min) "
+                                "= {:.4g} x sqrt({:.4g}) = {:.3g}, for {}; eta_tail,E {:.3g}{}",
+                                t.imageTailEta, a.EtaTailMatrix(in), vac ? a.etaTailMatrixVacuumCoef : a.etaTailMatrixCoef,
+                                vac ? a.etaTailMatrixVacuumXMin : a.etaTailMatrixXMin, vac ? a.etaTailMatrixVacuumPower : a.etaTailMatrixPower,
+                                in.cellRadius, in.alphaMin, in.XDelta(), regime, a.EtaTailEnergy(in.alphaMin, in.gammaOnly),
+                                a.EtaTailEnergy(in.alphaMin, in.gammaOnly)>a.EtaTailMatrix(in)
+                                    ? " -- the ENERGY calibration binds: a geometry run also consumes its energy, so its screen is never looser than an "
+                                      "energy run's (the user's rule, 2026-12-14)" : "")
             : std::format("{:.3g} = {:.3g} alpha_min^-{:.3g}{} at the basis's most diffuse exponent alpha_min {:.4g}, {} (provisional{}; the same in either regime)",
                           t.imageTailEta, a.etaTailEnergyCoef, a.etaTailEnergyPower,
                           in.gammaOnly ? std::format(" x {:.3g}", a.etaTailEnergyGammaFactor) : std::string(),

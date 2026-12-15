@@ -400,7 +400,9 @@ struct GridAccuracy : AccuracyTarget
     }
     //! The calibration for what the run's client consumes: η_tail,E(alpha_min, Γ) for an energy; for MATRIX ELEMENTS the larger of η_tail,H(x_delta,
     //! regime) and η_tail,E, because a geometry run consumes its energy too and must meet both gates (tau = eps / max), so its screen is never
-    //! looser than an energy run's (user 2026-12-14: "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition.").
+    //! looser than an energy run's -- the user's existing rule (2026-12-14: "I thought η_E < η_H in order to account for the much tougher
+    //! max|ΔH_ij| ≤ ε. condition."), enforced here, not a new ruling (controller 2026-12-15).  The setup files it on the ImageTailScreen row
+    //! whenever the max picks η_tail,E.
     //! The max binds on η_tail,E only where the x_delta law has fallen under the Γ-only energy cover: a large cell sampled at Γ (Na bcc at
     //! a = 20 bohr, x_delta ~4: 0.37 against 0.54).  η_tail,H's max over blocks does not read the sampling; η_tail,E reads no regime (§9.8).
     double ImageTailEta(ClientConsumes c, const ImageTailInputs& in) const
