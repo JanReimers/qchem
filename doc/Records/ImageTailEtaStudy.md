@@ -311,3 +311,34 @@ not (η_H is k-independent, F2, so the k mesh is the BvK-equivalent one for conv
 
 CONFIRMED if all four ratios fall inside their bands and Al and NaF (new materials for this test) both move ≥ ×1.5 (rule 3).  FALSIFIED if
 either 2×2×2 reads above ×0.78.
+
+### 9.6 F6 CONFIRMS: η_H is set by the bound's slack, δ√α_min (2026-12-15)
+
+The four pre-registered supercells (§9.5), η_H(super)/η_H(prim), measured against predicted (2 SE band):
+
+| point | predicted | measured | in band |
+|---|---|---|---|
+| Si 2×1×1 | ×0.73 (0.90..0.59) | ×0.60 (0.072) | yes |
+| Si 2×2×1 | ×0.58 (0.83..0.41) | ×0.66 (0.079) | yes |
+| Al 2×2×2 | ×0.49 (0.78..0.30) | ×0.58 (0.272 against 0.465) | yes, moves ×1.7 |
+| NaF 2×2×2 | ×0.49 (0.78..0.30) | ×0.47 (0.079 against 0.168) | yes, moves ×2.1 |
+
+All four in band, both new materials move ≥ ×1.5: the decision rule's three conditions hold.  Refit on 19 points (one per
+material/basis/cell, `fit4.py`): **η_H = 1.54 x_δ^−1.41 (±0.20), x_δ = δ√α_min, R² 0.74** against 0.53 for α_min alone; beside x_δ, α_min adds
+nothing (−0.20 ± 0.24).  The largest residual is the O₂ box (+0.52 dex), the only spin-polarised molecule.  The Γ colour no longer separates
+(the user's second plot), and the supercells sit on the line with the primitive cells.
+
+η_E (the user's third plot): no candidate wins; F2 shows a STEP between Γ-only and any k mesh (NaF flat k222..k444), so the landed Γ factor is
+the right shape.  x_δ beside the Γ flag adds nothing to η_E (1.0 SE).
+
+Plots: `doc/diagrams/ImageTailEta_SecondFactor.svg` (η_H against α_min, before; η_H against x_δ coloured by Γ, after; η_E across k meshes).
+
+**What it means, stated plainly.**  The delivered max|ΔH| per τ falls as the CELL grows in diffuse decay lengths, at fixed material, basis
+and D (F6).  Nothing physical shrinks with the cell; the bound's slack grows with it (every point is assumed anywhere within δ of the
+centre, each image read at |R| − δ).  So x_δ is the RIGOROUS side's looseness, not a calibration of the physics.  Two ways to use it, a
+design choice for the user:
+1. TIGHTEN THE BOUND: reduce each mesh point into its own site's region (the Becke mesh is site-centred) so δ becomes a per-site radius,
+   then re-measure η_H, which should lose most of its x_δ dependence and scatter.  Rigorous stays rigorous; the calibration shrinks.
+2. CALIBRATE ON IT: η_tail,H(x_δ) = 1.54 x_δ^−1.41 with a cover at the max residual (×3.3 → 5.07 x_δ^−1.41).  Cheaper, but it folds a known
+   bound slack into the empirical side, which the house rule (CLAUDE.md, rigorous vs empirical) argues against.
+The landed covers stay until that choice is made: η_tail,H = 0.21 α_min^−0.76 covers every F2–F6 point (e.g. NaF 2×2×2 0.079 ≤ 0.61).
