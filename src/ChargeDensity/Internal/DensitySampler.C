@@ -222,13 +222,13 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! \brief MY FITTER'S PROJECTION FACE -- what a density projects itself onto (2026-08-24).
     //! The fitter holds the fit basis's \f$\Phi\f$ handles, so the \f$\rho\f$ FORWARD and the
     //! \f$H_{xc}\f$ ADJOINT come off one object instead of two callers asking the basis separately.
-    //! On EITHER fit axis (the real one since 2026-11-12); null only for a fitter without the forward, which then samples pointwise.
-    const BasisSet::PairProjector<T>* MatrixProjector() const;
+    //! On EITHER fit axis (the real one since 2026-11-12).  A REQUIRED face since 2026-12-14 (OOD V-INTERFACE-TIERS R7a): every δ
+    //! fitter vends it, so the constructor checks it once (\c RequireFace) and a fitter without it is a wiring defect, not a slower route.
+    const BasisSet::PairProjector<T>& MatrixProjector() const [[clang::lifetimebound]] {return *itsForward;}
     //! The FIELD projection face every δ fitter carries, on either fit axis -- the pointwise route.
     const Fitting::FieldProjector& FieldProjection() const [[clang::lifetimebound]];
-    //! \f$\rho\f$ of a density-matrix density over my points: contracted through the fitter's matrix-forward handles when it has
-    //! them (every δ fitter since 2026-11-12), else evaluated pointwise as a field.  Either way it is \f$\rho[D]\f$ (pin 28), equal
-    //! to roundoff (\c UTChargeDensity's \c SinglesSampler gates).  CAPABILITY decides, never T.
+    //! \f$\rho\f$ of a density-matrix density over my points, contracted through the fitter's matrix-forward handles
+    //! (\c MatrixProjector): \f$\rho[D]\f$ (pin 28).  The pointwise fallback is gone (R7a, 2026-12-14): no δ fitter lacked the forward.
     rvec_t ProjectDM(const tDM_CD<T>& dm) const;
 
     // R2.9(i): the four accessors above are CONST and everything they touch is a lazily-built cache, so the
@@ -255,6 +255,7 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! the same two calls on either representation -- so this strategy no longer performs a quadrature
     //! itself, it composes one.
     std::unique_ptr<Fitting::DeltaScalarFit<T>> itsScalarFitter;   //!< the PROJECTION face only (holds no field)
+    const BasisSet::PairProjector<T>* itsForward=nullptr;            //!< itsScalarFitter's matrix forward, checked once in the ctor
     //! The FIELD fits \c MatrixT contracts against: one fitter per distinct v (an iteration asks with v_up and v_dn), so
     //! concurrent Fock blocks (OOD V1.41 / doc/KAxisPlan.md P2) never refit a fitter another block is reading.  A slot is
     //! recycled only when no block holds its fitter; v is compared exactly (the fit is re-done only when v CHANGES).

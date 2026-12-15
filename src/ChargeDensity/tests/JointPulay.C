@@ -286,3 +286,14 @@ TEST(JointPulay, PrimingToHistoryIsReportedOnceAsAHandOff)
     auto now=MakePulay(recip, t.seedUp, 8.0, /*relax*/0.4, /*start*/0);
     for (const auto& f : t.up) { Step(*now, f); EXPECT_FALSE(now->TakeHandOff()); }
 }
+
+// R7b (2026-12-14): a raw raster handed to a channel whose G-space has no raster filter is a WIRING defect and throws; it used to switch
+// the shadow off silently.  The hand-field G-space has no filter, so the first raw answer is refused.
+TEST(JointPulay, ARawRasterWithoutAFilterIsAWiringDefect)
+{
+    const ReciprocalLattice recip=Recip(10.0);
+    const Trajectory t;
+    auto m=MakeKerker(recip, t.seedUp, 8.0);
+    EXPECT_THROW(m->MixFields({GField{t.up[0], rvec_t{1.0, 2.0, 3.0}}}), std::logic_error);
+    EXPECT_NO_THROW(m->MixFields({GField{t.up[0], rvec_t{}}})) << "no raster: the plain ρ̃ step";
+}

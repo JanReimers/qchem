@@ -5,6 +5,7 @@ import qchem.ChargeDensity.Internal.LinearMixer;
 import qchem.ChargeDensity.Internal.FieldMixer;
 import qchem.BasisSet.GSpaceDensityProjector;   // the ρ̃ projector factory
 import qchem.BasisSet.RasterDensityProjector;   // the raw ρ_DM projector factory + the lineage face that decides it (R1.0n/o)
+import qchem.FaceMissing;   // RequireFace: the raw shadow's filter is a required face (R7b)
 import qchem.ChargeDensity.Internal.GSpaceMixer;          // the ρ̃ mixer: per-channel filters + ONE extrapolator (D9)
 import qchem.ChargeDensity.Internal.FieldExtrapolators;   // NoExtrapolation (Kerker), PulayExtrapolation
 import qchem.BasisSet.Orbital_DFT_IBS;             // cFIT_CD_ABS (the density fit the mixer's G-space is read off) + the periodic face
@@ -63,11 +64,17 @@ std::unique_ptr<tDensityMixer<dcmplx>> ComposePeriodic(
     auto densityFit=[&]{ qchem::report::Scope here("densityMixer");   // the mixer's G-space grid reports one level in
                          return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(basis->CreateCDFitBasisSet(&cell)); }();
     const auto sf=BasisSet::ProjectionFaceOf(densityFit);
-    const auto* filter=dynamic_cast<const BasisSet::G_SpectralFilter*>(sf.get());   // abstract -> abstract: the raster's Kerker face
+    // THE RAW SHADOW NEEDS ITS FILTER (R7b, 2026-12-14): with a raw route the shadow is stepped by the raster's Kerker face, so the
+    // density fit MUST answer it -- a wiring invariant (the fit's projection face is the plane-wave evaluator, which always does), never
+    // a shadow silently switched off.  With no raw route the filter is never read.
+    const bool rawRoute=HasRawRasterRoute(*basis);
+    const BasisSet::G_SpectralFilter* filter=rawRoute
+        ? &RequireFace<BasisSet::G_SpectralFilter>(*sf, "DensityMixer (G-space)", "the density fit's projection face, for the raw-XC shadow's Kerker step")
+        : nullptr;
     const DensityGSpace g{
         .rho   =BasisSet::MakeGSpaceDensityProjector(sf, kMixerStarAverageBucket),   // ρ̃ (V-ONE-OF-N 3c), ONE for every channel
-        .raster=HasRawRasterRoute(*basis) ? std::shared_ptr<const BasisSet::PairProjector<dcmplx>>(BasisSet::MakeRasterDensityProjector(sf))
-                                          : nullptr,
+        .raster=rawRoute ? std::shared_ptr<const BasisSet::PairProjector<dcmplx>>(BasisSet::MakeRasterDensityProjector(sf))
+                         : nullptr,
         .filter=filter ? std::shared_ptr<const BasisSet::G_SpectralFilter>(sf, filter) : nullptr,   // co-owned through the fit
         .recip =ReciprocalLattice(cell.MakeReciprocal())};
     auto field=[&](const ρ& cd){return FieldOf(cd, *g.rho, g.raster.get());};

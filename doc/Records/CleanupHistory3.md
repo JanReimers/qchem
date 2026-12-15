@@ -2307,7 +2307,7 @@ entry rung is a calibration (`XCPolicy.C`, `solid.beckeLadder`), and changing it
 The row (verbatim):
 
 | [G2] **The Lebedev table skips the rung LiF needs** (lane B 2026-11-07, radial-rule batch) | degrees 41 and 47 are built as 53 (974 directions), 59 as 65 (1454), so a ladder asking for them gets a repeat.  On LiF max\|ΔH\| is Lebedev 53 3.0e-5, 65 5.6e-6, and **GL 47 (1152 directions) 5.8e-6**, the H of Lebedev 65 with 21% fewer directions.  The GL ladder is not monotone (41: 1.8e-5, 47: 5.8e-6, 53: 1.05e-5) | add the missing Lebedev orders (41, 47, 59) and re-walk LiF's L ladder; then choose Lebedev or GL per rung from data · `src/Mesh/`, `doc/Records/RadialRuleReport.md` §4 |
-## V-HAM-COMPOSE ✅ (lane G 2026-12-12, lane-g-pwcompose 9780b4119)
+## V-HAM-COMPOSE ✅ (lane G 2026-12-12, lane-g-pwcompose b5416db6c)
 
 The row as it stood:
 
@@ -2330,7 +2330,7 @@ One visible change: the report SEQUENCE.  The Hartree fit basis is now built aft
 **Sweep.**  Short tier 2319/2319; `anchordiff --tol 1e-10` vs lane G's eri4sph short log: 0 moved of 2295.  RelChecked allTests rc 0.
 Log `~/Code/qchem6-runs/anchors/lane-g-pwcompose_short.log`.
 
-## V-NO-SHELL ✅ (lane G 2026-12-12, lane-g-pwcompose 62b9ec633)
+## V-NO-SHELL ✅ (lane G 2026-12-12, lane-g-pwcompose f394ca9cc)
 
 The row as it stood:
 
@@ -2338,7 +2338,7 @@ The row as it stood:
 
 **What landed.**  The identifiers went first (lane G 2026-12-07/08, V-NO-SHELL 5/n..15/n, `BasisShells` -> `BasisContractions`,
 `GeneralContractions` -> `LContractionGroups`, `RelL` -> `RelativisticLPair`), with `scripts/audit-no-shell` as ctest `NoShellAudit`
-(identifiers only, comments and strings exempt, no other exemption).  Lane S then did the PG_LibCint prose (97f859653).  62b9ec633 did
+(identifiers only, comments and strings exempt, no other exemption).  Lane S then did the PG_LibCint prose (97f859653).  f394ca9cc did
 the remaining PROSE, ~1100 lines in 226 files, each "shell" read in context and named for its concept:
 - LMultiplet: the AO layouts, LMultiplet pairs / quartets in the evaluators and the symmetry reps;
 - Contraction: basis-file entries, the conditioning what-if (`ContractionConditioning`), core "shells" of a .bsd;
@@ -2357,7 +2357,7 @@ OpenWork row titles, the D-CONTRACTED-SHELL tag, and the data names in the remai
 **Sweep.**  Short tier 2319/2319; `anchordiff --tol 1e-10` vs the pwcompose short log: 0 moved of 2295.  RelChecked allTests rc 0.
 Log `~/Code/qchem6-runs/anchors/lane-g-noshell_short.log`.
 
-## D9 ✅ (lane G 2026-12-12, lane-g-pwcompose 2c21e2f26 + 96c6a89a0)
+## D9 ✅ (lane G 2026-12-12, lane-g-pwcompose 4672cb2e0 + 6baacd2f6)
 
 The row as it stood:
 
