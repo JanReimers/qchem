@@ -869,7 +869,7 @@ std::string MeshName(const qcMesh::MeshParams& m)
 //! Does the Hartree term's error FALL as the mesh rises, so a climb can size it?  The δ-ρ direct sum's does not: a Becke mesh is a poor rule
 //! for the singular kernel near each point, and its J error sits at about 1e-2 on every rung tried (TeF₆: no better at 80 radial points than
 //! at 50; Fitting/Internal/DirectSumCoulomb.C).  Chasing it raised water to the ladder's top at O(N²) per reference and per re-convergence
-//! iteration (lane B, 2026-11-08: M_DFT.WaterLDA_DeltaCoulomb_Long ran ~10 h where its entry rung takes 196 s).  Every other route's
+//! iteration (lane B, 2026-11-08: DZVP_H2O.DeltaFit_DirectSum_LDA_Anchor_Long ran ~10 h where its entry rung takes 196 s).  Every other route's
 //! mesh-borne Hartree (δ-ρ by radial Poisson, the multipole channels) converges with the mesh and is climbed.
 bool HartreeConvergesWithMesh(const Hamiltonian::CoulombRoute& c)
 {
