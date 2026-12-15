@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Compare two ctest LastTest.log files test by test: the LAST printed total energy (Etot=, or 'Etot = ' from rundeck;
-a test that prints neither -- the molecular / atom gates -- falls back to the Etotal of its LAST SCF trace row)
+"""Compare two ctest LastTest.log files test by test: EVERY printed total energy (Etot=, or 'Etot = ' from rundeck;
+a test that prints neither -- the molecular / atom gates -- falls back to the Etotal of each SCF run's FINAL trace row), run by
+run, so an earlier run of a multi-run test (a session, a relax, a staged solid) cannot move unseen behind its last one
+(CleanCode, lane G 2026-12-15; ~200 short-tier tests print more than one); the reported dE is the run's largest move, and a
+changed run COUNT is a mover
 and two iteration counts: the summed iters= and the number of SCF trace rows.  They are not the same count, so both are
 compared: the PW prototypes print no trace, and the rows also count a solid's seed and pseudo-atom SCFs.  Atoms and molecules
 print iters= since V-FACADE-RESULT-LINE (2026-11-04), so a log older than that reads as moved on iters= alone for them.  Prints only the tests whose energy moved by more than --tol (Ha) or whose iteration count changed, sorted by |dE|; the
@@ -14,11 +17,12 @@ import re, sys
 def parse(path):
     # per test: (E, iters, rows, state), with state 'none' (no scope), 'scoped' (every scope closed: the values are the outside
     # ones) or 'open' (a scope never closed, e.g. a log from before the closing marker: the outside values cannot be trusted)
-    out = {}; name = None; E = None; Et = None; iters = 0; rows = 0; opened = depth = 0
+    # Es: EVERY printed Etot, in order; Ets: every SCF run's FINAL trace row (a run ends where the iteration number stops rising)
+    out = {}; name = None; Es = []; Ets = []; last_it = None; iters = 0; rows = 0; opened = depth = 0
     head = re.compile(r'^\d+/\d+ Testing: (.+)$')
     etot = re.compile(r'Etot\s*=\s*(-?\d+\.\d+)')
     it   = re.compile(r'iters=(\d+)')
-    row  = re.compile(r'^\s*\d+\s+(-?\d+\.\d{8,})\s')   # an SCF trace row: iteration, Etotal
+    row  = re.compile(r'^\s*(\d+)\s+(-?\d+\.\d{8,})\s')   # an SCF trace row: iteration, Etotal
     stage = re.compile(r' stage \d+/\d+\] ')
     mark, close = '[bounded SCF] ', '[bounded SCF end]'
     def state(): return 'none' if not opened else ('open' if depth else 'scoped')
@@ -26,20 +30,32 @@ def parse(path):
         for line in f:
             m = head.match(line.rstrip('\n'))
             if m:
-                if name is not None: out[name] = (E if E is not None else Et, iters, rows, state())
-                name, E, Et, iters, rows, opened, depth = m.group(1).strip(), None, None, 0, 0, 0, 0
+                if name is not None: out[name] = (Es or Ets, iters, rows, state())
+                name, Es, Ets, last_it, iters, rows, opened, depth = m.group(1).strip(), [], [], None, 0, 0, 0, 0
                 continue
             if name is None: continue
             if close in line: depth = max(depth-1, 0); continue
             if mark in line: opened += 1; depth += 1; continue
             if depth: continue
-            for v in etot.findall(line): E = float(v)
-            if (r := row.match(line)): Et = float(r.group(1)); rows += 1
+            for v in etot.findall(line): Es.append(float(v))
+            if (r := row.match(line)):
+                k = int(r.group(1))
+                if last_it is not None and k > last_it: Ets[-1] = float(r.group(2))   # the same run, one iteration on
+                else: Ets.append(float(r.group(2)))                                     # a new run starts
+                last_it = k; rows += 1
             # a solid stage's summary line repeats the iteration count its result line already printed (MnO2 resume read 5 -> 10)
             if not stage.search(line):
                 for v in it.findall(line): iters += int(v)
-    if name is not None: out[name] = (E if E is not None else Et, iters, rows, state())
+    if name is not None: out[name] = (Es or Ets, iters, rows, state())
     return out
+
+def energy_move(Eb, En):
+    """The worst move over EVERY run's final energy (a multi-run test: a session, a staged solid), and whether the run COUNT
+    changed.  Returns (dE, nb, nn): dE the signed move of largest magnitude over the runs both logs print (None if either
+    prints none)."""
+    if not Eb or not En: return None, len(Eb), len(En)
+    d = [n - b for b, n in zip(Eb, En)]
+    return max(d, key=abs), len(Eb), len(En)
 
 def main():
     a = sys.argv[1:]
@@ -50,20 +66,21 @@ def main():
     for t in sorted(common):
         (Eb, ib, rb, sb), (En, i_n, rn, sn) = base[t], new[t]
         if sb != 'none' or sn != 'none':
-            if sb != 'scoped' or sn != 'scoped' or (Eb is None and En is None and not (ib or i_n or rb or rn)):
+            if sb != 'scoped' or sn != 'scoped' or (not Eb and not En and not (ib or i_n or rb or rn)):
                 bounded.append(t); continue
             kept.append(t)
-        dE = None if Eb is None or En is None else En - Eb
+        dE, nb, nn = energy_move(Eb, En)
         seenE += dE is not None
         seenI += bool(ib or i_n or rb or rn)
-        if (dE is not None and abs(dE) > tol) or ib != i_n or rb != rn:
-            rows.append((abs(dE) if dE is not None else -1, t, dE, ib, i_n, rb, rn))
+        if (dE is not None and abs(dE) > tol) or ib != i_n or rb != rn or nb != nn:
+            rows.append((abs(dE) if dE is not None else -1, t, dE, ib, i_n, rb, rn, nb, nn))
     rows.sort(reverse=True)
     print(f"{len(rows)} tests moved (|dE|>{tol:g} Ha or iteration count changed) of {len(common)-len(bounded)} compared "
           f"({seenE} carry an energy, {seenI} an iteration count)")
-    for _, t, dE, ib, i_n, rb, rn in rows:
+    for _, t, dE, ib, i_n, rb, rn, nb, nn in rows:
         es = f"{dE:+.3e}" if dE is not None else "   n/a   "
-        print(f"  {es}  iters {ib:>4} -> {i_n:<4}  rows {rb:>4} -> {rn:<4}  {t}")
+        runs = f"  runs {nb} -> {nn}" if nb != nn else ""
+        print(f"  {es}  iters {ib:>4} -> {i_n:<4}  rows {rb:>4} -> {rn:<4}  {t}{runs}")
     if kept: print(f"bounded scope skipped, compared outside it ({len(kept)}):", ", ".join(kept))
     if bounded: print(f"bounded, not compared ({len(bounded)}):", ", ".join(bounded))
     only = sorted(set(base) ^ set(new))
