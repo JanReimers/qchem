@@ -380,3 +380,35 @@ IrrepBasisSet.C`), no face change, proof unchanged.  A2/A2': `ToleranceBinding::
 LatticeSum1E.C`, not a tier-1 hub) must also take the sites and their region radii from the mesh, and `PG_Cart_MnD::ImageTailBound` sums over
 the shifted lattice |A − B − R|; the reach can stay per function (the max over sites), so the XC table builders are untouched.  A2 also needs a
 strict partition (SSF) or a stated weight floor in the bound.  `GPWTolerances` itself only carries τ and is not touched by either.
+
+### 9.8 The ruling, and what landed (2026-12-15)
+
+The user, on the §9.7 figure: *"The A2 graph does not look as good as the B graph (as also indicated R).  I am not why reducing the spread
+matters, we have a slop variable to soak up some of that.  I am thinking for now we should treat molecules in big boxes separately."*  So B, in
+two regimes; A is not pursued (§9.7 is the record of why).
+
+**η_tail,H(x_δ, regime)**, `GridAccuracy::EtaTailMatrix` (fit × largest positive residual × 1.5 margin, as §6):
+
+| regime | points | fit | R² | × max residual | landed | held flat below |
+|---|---|---|---|---|---|---|
+| FILLED (crystals) | 16 | 1.905 x_δ^−1.66 (±0.20) | 0.83 | ×2.00 (LiCoO₂) | **5.7 x_δ^−1.66** | x_δ 0.94 (Li bcc) |
+| VACUUM (molecules in boxes) | 6 | 1.025 x_δ^−0.76 (±0.13) | 0.90 | ×1.22 (O₂) | **1.88 x_δ^−0.76** | x_δ 1.53 (H₂O 12 bohr) |
+
+Dropping the molecules from the crystal fit takes R² 0.74 → 0.83 and the cover ×3.3 → ×2.0 (the O₂ residual set the old one).  Below the
+smallest measured x_δ the law would loosen the screen past anything measured, so it is held flat there; above the largest it keeps tightening.
+
+**The selector** (`ImageTailRegimeOf`, policy ImageTailScreen, reported on its row): the cell's largest empty sphere over its nearest-neighbour
+distance (`MeasureCellVoid`: a 24³ fractional scan, images ±2), VACUUM above `kVacuumCellVoidRatio` = 2.5.  Measured on every survey cell:
+crystals 0.64 (Li bcc) .. 1.00 (Si supercells), molecules 4.8 (F₂) .. 6.8 (H₂O, 16 bohr).  A misread is one-sided: at large x_δ the filled curve
+is the lower, so a vacuum cell read as filled is screened tighter (time, not accuracy); a lone atom in a box (its neighbour is its own image,
+ratio 0.87) reads FILLED on purpose.  Unmeasured: a slab with a vacuum gap.
+
+**A geometry client takes max(η_tail,H, η_tail,E)** (`GridAccuracy::ImageTailEta`): it consumes its energy too, so its screen is never
+looser than an energy run's.  The max binds on η_tail,E only where the x_δ law has fallen under the Γ-only energy cover (a large cell at Γ: a
+bcc Na test cell at a = 20 bohr, 0.37 against 0.54); in the survey the energy cover binds on the three large Γ supercells (Si16, Si 2×2×1, NaF 2×2×2: x_δ ≥ 6, 0.20-0.29 against 0.29-0.37).
+
+**η_tail,E is unchanged** and does not read the regime: the molecules are covered by the Γ branch (H₂O 0.41 / 0.32 against 1.37, F₂ 0.16
+against 0.26, the tightest at ×1.6, O₂ 0.031 and N₂ 0.010 against 0.21 / 0.25).
+
+**What B leaves** (OpenWork §3): with the slack removed per site (§9.7 A2) the delivered η still spans ×18 across materials (LiCoO₂ 4.3, NiO
+2.4, Li 2.3 against Si 0.24, NaF 0.31), unexplained by α_min.  B soaks it into the cover; its cause is open.
