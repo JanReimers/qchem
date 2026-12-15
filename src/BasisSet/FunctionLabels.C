@@ -8,7 +8,7 @@
 export module qchem.BasisSet.FunctionLabels;
 import std.compat;
 export import qchem.Types;                     // rvec3_t
-export import qchem.BasisSet.AoLMultipletSource;    // AoLMultipletSource + Symmetry::Molecule::AoLMultiplet (the shell-built blocks' labels)
+export import qchem.BasisSet.AoLMultipletSource;    // AoLMultipletSource + Symmetry::Molecule::AoLMultiplet (the LMultiplet-built blocks' labels)
 
 export namespace qchem::BasisSet
 {
@@ -17,8 +17,8 @@ export namespace qchem::BasisSet
 struct FunctionLabel
 {
     std::vector<rvec3_t> centres;    //!< the atom(s) it lives on (Cartesian a.u.): one for an AO or a Bloch sum, the orbit for a SALC
-    int                  l=-1;       //!< its angular momentum; -1 = mixed (a SALC over shells of different l) or none
-    std::string          component;  //!< its angular component in the shell ("x", "xy", a spherical shell's "Y3"); "" = the block IS one l
+    int                  l=-1;       //!< its angular momentum; -1 = mixed (a SALC over LMultiplets of different l) or none
+    std::string          component;  //!< its angular component in the LMultiplet ("x", "xy", a spherical LMultiplet's "Y3"); "" = the block IS one l
     std::vector<double>  exponents;  //!< its radial primitive exponent(s) (a contraction lists them all); empty when not exponent-built
     std::string          radial;     //!< the radial part when it is not exponents (a B-spline: "B-spline 4/15"); "" otherwise
 };
@@ -33,11 +33,11 @@ public:
     virtual std::vector<FunctionLabel> MakeFunctionLabels() const = 0;
 };
 
-//! The labels of a block built from atom-centred shells, one per component, in the block's order (each shell at its \c offset).
+//! The labels of a block built from atom-centred LMultiplets, one per component, in the block's order (each LMultiplet at its \c offset).
 std::vector<FunctionLabel> LabelsFromAoLMultiplets(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets);
 
 //! \brief THE MIXIN for every block that already answers \c GetAoLMultiplets (the molecular Gaussian blocks, the GPW Bloch blocks over them):
-//! its labels ARE its shells.  The \c AoLMultipletRepresentation pattern: a data-free face implemented once from the shells.
+//! its labels ARE its LMultiplets.  The \c AoLMultipletRepresentation pattern: a data-free face implemented once from the LMultiplets.
 class AoLMultipletLabels
     : public virtual FunctionLabels_IBS
     , public virtual AoLMultipletSource

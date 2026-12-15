@@ -99,7 +99,7 @@ void RadialPoissonSolver::Solve(const std::vector<double>& Q, int l, std::vector
     const size_t nR=itsR.size(), nm=2*l+1, c0=size_t(l)*l;
     std::vector<double> h((nR+2)*nm,0.0);
     for (size_t i=0; i<nR; i++) for (size_t m=0; m<nm; m++) h[(i+1)*nm+m]=Q[i*itsNLM+c0+m];
-    const qcMesh::ColumnSplines index(itsIndex,qcMesh::ColumnSplines::End::ZeroSlope);   // see ColumnSplines: each shell keeps its charge
+    const qcMesh::ColumnSplines index(itsIndex,qcMesh::ColumnSplines::End::ZeroSlope);   // see ColumnSplines: each RadialSphere keeps its charge
     const std::vector<double> hm=index.SecondDerivatives(h,nm);
     // The charge b_q at each Gauss point.
     const std::vector<double>& rq=itsRq;
@@ -123,9 +123,9 @@ void RadialPoissonSolver::Solve(const std::vector<double>& Q, int l, std::vector
         }
     }
     // The last index interval (nR to nR+1: r_(nR-1) to infinity) holds the charge spline's tail past the last node: half the last
-    // shell's charge, by the trapezoid's end weight.  It is placed AT the last node, so it is counted, and its potential is exact from
+    // RadialSphere's charge, by the trapezoid's end weight.  It is placed AT the last node, so it is counted, and its potential is exact from
     // there in (the same r^-(l+1) Synthesize continues with past the table).  Dropping it was harmless forward (rho is ~0 there) but
-    // halved the TRANSPOSE's potential at the outermost shells (0.086 Ha on a Gaussian, lane S 2026-11-23).  The cubic's exact integral.
+    // halved the TRANSPOSE's potential at the outermost RadialSpheres (0.086 Ha on a Gaussian, lane S 2026-11-23).  The cubic's exact integral.
     const double rLast=itsR[nR-1];
     for (size_t m=0; m<nm; m++) T[(nR-1)*nm+m]=(0.5*h[nR*nm+m]-(hm[nR*nm+m]+hm[(nR+1)*nm+m])/24.0)/rLast;
     for (size_t i=nR-1; i>=1; i--)   // interval i runs r_(i-1) to r_i, so T at node i-1 takes it in
@@ -201,7 +201,7 @@ rvec_t RadialPoissonCoulomb::Potential(const rvec_t& q) const
     const rvec_t Kq =itsSites->Synthesize(itsSolver.Solve(itsSites->Moments(q)));
     const rvec_t KTq=itsSites->MomentsAdjoint(itsSolver.SolveAdjoint(itsSites->SynthesizeAdjoint(q)));
     rvec_t v(Kq.size());
-    // A point on no shell (the rule's zero-weight node at a nucleus) carries no charge, so K has no column for it: its potential is Kq.
+    // A point on no RadialSphere (the rule's zero-weight node at a nucleus) carries no charge, so K has no column for it: its potential is Kq.
     for (size_t g=0; g<v.size(); g++) v[g]=itsSites->OnRadialSphere(g) ? 0.5*(Kq[g]+KTq[g]) : Kq[g];
     return v;
 }
@@ -279,7 +279,7 @@ rvec_t MultipoleCoulomb::Potential(const rvec_t& q) const
     for (size_t a=0; a<dSdQ.size(); a++) for (size_t c=0; c<dSdQ[a].size(); c++) dSdQ[a][c]+=fromV[a][c];
     const rvec_t dSdq=itsSites->MomentsAdjoint(dSdQ);
     rvec_t v(Kq.size());
-    for (size_t g=0; g<v.size(); g++) v[g]=Kq[g]+KTq[g]-0.5*dSdq[g];   // a point on no shell: Kq (its K^T q and dS/dq are zero)
+    for (size_t g=0; g<v.size(); g++) v[g]=Kq[g]+KTq[g]-0.5*dSdq[g];   // a point on no RadialSphere: Kq (its K^T q and dS/dq are zero)
     return v;
 }
 
@@ -287,7 +287,7 @@ double MultipoleCoulomb::SelfRepulsion(const rvec_t& q, const rvec_t& /*v*/) con
 {
     typedef qcMesh::SiteMultipoles::channels_t channels_t;
     const channels_t Q=itsSites->Moments(q);
-    // The expansion's channels: each shell's moments over its shell weight r_i^2 dr_i, f^A_lm(r_i).
+    // The expansion's channels: each RadialSphere's moments over its RadialSphere weight r_i^2 dr_i, f^A_lm(r_i).
     channels_t C=Q;
     const auto& W=itsSites->RadialSphereWeights();
     const size_t nLM=itsSites->NumLM();

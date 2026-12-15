@@ -48,7 +48,7 @@ void JudgeBasisKind(const std::string& bsdFile, const std::string& basisName, co
     Report("BasisKind", basisName+(kind.kind==BasisKind::Unstated ? " states no KIND" : " is "+kindName), Verdict::Choose,
            kind.kind==BasisKind::Unstated ? "a user's own file: nothing to judge (no shipped file is unstated)"
            : ppSet.empty() ? "an all-electron basis for an all-electron run"
-           : "an all-electron basis under "+ppSet+": PPBasisCoreMismatch judges its core shells per species");
+           : "an all-electron basis under "+ppSet+": PPBasisCoreMismatch judges its core Contractions per species");
 }
 
 } // namespace qchem::policy

@@ -418,7 +418,7 @@ TEST(GPW, AnalyticCollocationConservesCharge)
 // (doc/GPWPlan.md 0.5(b)) -- together with the release and self-heal machinery that fixed it.  The
 // per-point VALUE cache all of that served is gone: the separable-contraction kernel made re-evaluating
 // cheaper than the 3.9 GB it cost, so there is no budget, no residency, no starvation and no self-heal
-// left to gate.  Its replacement, the (shell pair, offset) TASK LIST, is ~0.2 MB of pure geometry with
+// left to gate.  Its replacement, the (LMultiplet pair, offset) TASK LIST, is ~0.2 MB of pure geometry with
 // nothing to compete for, and it is unit-tested where the testing-level pin says it belongs:
 // src/BasisSet/Gaussian/tests/M_PG_BoxWalk.C, TaskListIsExactlyTheEnumerationItReplaces.
 
@@ -614,7 +614,7 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     // ★ THE TIER THESE GATES SIT IN DEPENDS ON k, and the reason is the D-AWARE BOX (2026-08-27, when the
     // stream cache went away and the separable contraction became the default).  Until then BOTH arms
     // REPLAYED the same per-pair streams, so the truncation was frozen at build time and shared, and
-    // reduced==full held BITWISE.  Now each arm sizes ONE union box per (shell pair, offset) from the
+    // reduced==full held BITWISE.  Now each arm sizes ONE union box per (LMultiplet pair, offset) from the
     // tolerances eps_ij = eps/|c_ij| of ITS OWN live pair set, and the contracted cube -- unlike the walk it
     // replaced -- carries no per-component |v|<eps_ij screen to undo the difference (doc/CollocationRewrite
     // Plan.md steps 5+6: that screen is a truncation the cube does not need).  So:
@@ -713,7 +713,7 @@ TEST(GPW, StreamFoldReducedMatchesFull_SiFCC_Symmorphic)
 
 // Non-symmorphic gate: Si diamond (Fd-3m, 48 ops, half with the quarter glide) on a 4|N grid so the glide
 // tau is an exact voxel shift for the test projector.  Exercises: 2-atom pair orbits (atom interchange),
-// glide offsets in the (pair, R) action, and the Cartesian-monomial signs on the shell components.
+// glide offsets in the (pair, R) action, and the Cartesian-monomial signs on the LMultiplet components.
 TEST(GPW, StreamFoldReducedMatchesFull_SiDiamond_NonSymmorphic)
 {
     FCCUnitCell cell(14.0);
@@ -910,10 +910,10 @@ TEST(GPW, TRIM_RealBlockMatchesComplexBitwise)
 }
 
 // (c4) THE ATOM-CENTRED OVERLAP (doc/HubbardProjectorPlan.md D2): B_{i,(M,m)} = <chi_i^k | R_M Y_lm>.  The
-// brute-force oracle is a set whose functions ARE basis functions: build one manifold per shell from the
-// shell's own raw radial (AoLMultiplet exponents/coefficients), and every column of B must be +-ONE column of S
+// brute-force oracle is a set whose functions ARE basis functions: build one manifold per LMultiplet from the
+// LMultiplet's own raw radial (AoLMultiplet exponents/coefficients), and every column of B must be +-ONE column of S
 // (Hermitian-consistent with MakeOverlap: chi_{M,m} = chi_j => B[:,c] = S[:,j]) -- the sign is the harmonic
-// table's, the column the shell's ordering of the same component.  s and p on a Cartesian basis (the
+// table's, the column the LMultiplet's ordering of the same component.  s and p on a Cartesian basis (the
 // Cartesian p IS the real l=1 set), d on the spherical view; Gamma and a complex k=(1/4,0,0); the real TRIM
 // block is the complex block's real part bitwise.
 namespace
@@ -934,7 +934,7 @@ qchem::BasisSet::GaussianAtomCentredSet SetFromLMultiplets(const std::vector<Sym
     }
     return set;
 }
-// Max over the set's columns of min over the shell's columns j and signs of |B[:,c] -+ S[:,j]|, relative to
+// Max over the set's columns of min over the LMultiplet's columns j and signs of |B[:,c] -+ S[:,j]|, relative to
 // |S[:,j]|; \a match receives each column's best (j, sign).
 template <class T> double WorstColumnMatch(const mat_t<T>& B, const hmat_t<T>& S, const qchem::BasisSet::AtomCentredSet& set,
                                            const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const std::vector<size_t>& picked,
@@ -1030,7 +1030,7 @@ TEST(GPW, AtomCentredOverlapDChannelOnSphericalView)
         std::vector<size_t> picked;
         const auto set=SetFromLMultiplets(lMultiplets, 2, picked);
         size_t nd=0; for (size_t M=0;M<set.Count();M++) if (set.L(M)==2) nd++;
-        ASSERT_GT(nd, 0u) << "the view must expose 5-component d shells";
+        ASSERT_GT(nd, 0u) << "the view must expose 5-component d LMultiplets";
         const Complex_OIBS& g=gpw;
         std::vector<std::pair<size_t,double>> match;
         const double w=WorstColumnMatch(gpw.MakeAtomCentredOverlap(set), g.MakeOverlap(), set, lMultiplets, picked, &match);
@@ -1604,7 +1604,7 @@ TEST(GPW, MagneticSymmetryDefectsSeparateMirrorKeepersFromBreakers)
 //     h_ij = (Omega/N^3) Sum_r chi_i(r) chi_j(r) V_long(r)
 // with chi the explicitly image-summed Bloch functions and V_long the explicit G-sum of the GTH
 // erf-Coulomb form factor f_long(G) = -4 pi Z e^{-G^2 rloc^2/2} / G^2 (Mn q7 has NO C terms: the
-// local PP is PURE erf, V_short == 0 -- the whole E_loc rides V_long).  Basis: s+p+d shells at
+// local PP is PURE erf, V_short == 0 -- the whole E_loc rides V_long).  Basis: s+p+d LMultiplets at
 // {0.18, 0.38, 24.0} -- the convicted diffuse d, the healthy-control d, and a tight exponent so the
 // multigrid ladder is DEEP (the failing runs' routing conditions).  DISABLED: ~2-4 min hand gate.
 // THE METRIC DIAGONAL OF EACH SCALAR FIT BASIS, against its definition -- the gate behind the
@@ -1935,7 +1935,7 @@ TEST(GPW, DiffuseDVlongSharpFieldOracle)   // RE-ENABLED 2026-09-15 (TE phase 5)
         chi=0.0;
         for (const auto& R : images)
             if (norm(r-R-tauMn)<=reach || norm(r-R-srcs[1].tau)<=reach)
-                chi+=(*obs)(r-R);                                     // shells sit on BOTH atoms -- screen on both centres
+                chi+=(*obs)(r-R);                                     // LMultiplets sit on BOTH atoms -- screen on both centres
         double V=0.0;
         for (const auto& g : gs)
         {
@@ -1985,7 +1985,7 @@ TEST(GPW, DiffuseDVshortMixedSpeciesOracle)
     cell.AddAtom( 8, {0.25,0.25,0.25});
     cell.AddAtom( 8, {0.75,0.75,0.75});
     auto* cbs=new BasisSet::Gaussian::PG_Cart::BasisSet;
-    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), rvec_t{0.18,0.38,1.2}, 1, &cell));   // s+p; shells on every atom
+    cbs->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cbs->BlockCache(), rvec_t{0.18,0.38,1.2}, 1, &cell));   // s+p; LMultiplets on every atom
     std::shared_ptr<const Real_BS> mol(cbs);
     GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, /*densityEcut*/48.0);
     const GPW_Evaluator& ev=gpw;
@@ -2014,7 +2014,7 @@ TEST(GPW, DiffuseDVshortMixedSpeciesOracle)
         if (norm(R)<=wellReach+cellDiag) wellImages.push_back(R);
         if (norm(R)<=orbReach+cellDiag)  orbImages.push_back(R);
     }
-    // The atom each function sits on (shells are inserted on every atom of the cell, in atom order): read it off the orbital's own
+    // The atom each function sits on (LMultiplets are inserted on every atom of the cell, in atom order): read it off the orbital's own
     // value pattern -- the function peaks at its centre -- rather than assuming a layout.
     const rvec3_t centres[4]={cell.ToCartesian(rvec3_t(0,0,0)), cell.ToCartesian(rvec3_t(0.5,0.5,0.5)), tauO[0], tauO[1]};
     std::vector<int> onO(n,0);
@@ -2617,7 +2617,7 @@ TEST(GPW, PointSetGradientIsThePointwiseOneAndTheDerivativeOfPhi)
         for (size_t a=0;a<3;a++) for (size_t q=0;q<sub.size();q++) for (size_t i=0;i<Gr[a].columns();i++)
             ASSERT_EQ(Gr[a](q,i), std::real(Gc[a](q,i))) << "(3) the real TRIM block's gradient must narrow the complex one exactly";
     }
-    {   // Mn, VALENCE_LOWQ_SR through the SPHERICAL view (d shells: the transform is not the identity), k=(1/4,0,0)
+    {   // Mn, VALENCE_LOWQ_SR through the SPHERICAL view (d LMultiplets: the transform is not the identity), k=(1/4,0,0)
         const double a=8.40;
         FCCUnitCell cell(a);
         cell.AddAtom(25, {0,0,0});
@@ -2904,8 +2904,8 @@ TEST(GPW, RasterAliasCalibration)
 //       group then moves k, so every target block is a different one);
 //   (2) it is a REPRESENTATION, phases included: M(g2; k') M(g1; k) == M(g2 g1; k), with g2 g1 = {W2 W1 | W2 tau1 + tau2};
 //   (3) an op that is NOT a symmetry of the cell is refused.
-// A non-symmorphic group (diamond, rutile) makes the shell images wrap by lattice vectors t, so the Bloch phase
-// e^{-2 pi i k'.t} is exercised; Cartesian AND spherical (the view) shells.
+// A non-symmorphic group (diamond, rutile) makes the LMultiplet images wrap by lattice vectors t, so the Bloch phase
+// e^{-2 pi i k'.t} is exercised; Cartesian AND spherical (the view) LMultiplets.
 namespace
 {
 using qchem::Symmetry::SymOp;
@@ -2989,7 +2989,7 @@ TEST(GPW, OrbitalImage_SiDiamond_Cartesian_GeneralK)
     OrbitalImageGate(cell, {{14,{0,0,0}},{14,{0.25,0.25,0.25}}}, mol, ivec3_t(4,4,4), ivec3_t(1,2,0), 48, "diamond Si");
 }
 
-//! Rutile beta-MnO2 (P4_2/mnm, 16 ops, half with the (1/2,1/2,1/2) glide): Mn d shells, Cartesian and on the spherical view.
+//! Rutile beta-MnO2 (P4_2/mnm, 16 ops, half with the (1/2,1/2,1/2) glide): Mn d LMultiplets, Cartesian and on the spherical view.
 TEST(GPW, OrbitalImage_RutileMnO2_CartesianAndSpherical_GeneralK)
 {
     UnitCell cell=BravaisCell(Bravais::TetragonalP, {.a=8.31, .c=5.42});

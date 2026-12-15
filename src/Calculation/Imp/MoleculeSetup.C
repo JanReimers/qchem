@@ -462,11 +462,11 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         policy::JudgeBasisKind(basisFile, opts.molecule.basis, s->pp ? s->pp->Name() : std::string(),
                                s->pp ? s->pp->Species(*point) : std::vector<std::pair<std::string,int>>{});
     // POLICY PPBasisCoreMismatch (a WARN, pin 31; it replaced ValenceBasisUnderPP, a list of registered all-electron names, 2026-12-01): a
-    // basis whose core shells describe electrons the pseudopotential removed is computable (the core shells sit high and empty), but it
+    // basis whose core Contractions describe electrons the pseudopotential removed is computable (the core Contractions sit high and empty), but it
     // is not the valence calculation the PP was generated for.  MEASURED per species off the file, so any file is judged, not a list.
     if (s->pp && !basisFile.empty())
         policy::ReportPPBasisCoreMismatch(basisFile, opts.molecule.basis, s->pp->Species(*point), s->pp->Functional(),
-            "the core shells add functions and steep exponents (a larger basis, a worse-conditioned overlap, finer XC grids)");
+            "the core Contractions add functions and steep exponents (a larger basis, a worse-conditioned overlap, finer XC grids)");
 
     // The multiplicity 2S+1 -> (nUp, nDown): THE rule every structure shares (qchem.SetupDecisions), refusing an unrealisable one.
     // A molecule has no shared Fermi level to offer (nullopt).

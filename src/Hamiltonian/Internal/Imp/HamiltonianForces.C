@@ -10,6 +10,7 @@ import std.compat;
 import qchem.Hamiltonian.Internal.GeometryGradient;
 import qchem.ChargeDensity;
 import qchem.Structure;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Hamiltonian
 {
@@ -84,7 +85,7 @@ template <class T> rvec3vec_t tHamiltonianImp<T>::MakeForces(const tbs_t<T>* bs,
         throw std::logic_error("Hamiltonian::Forces: asked of a Hamiltonian that cannot give one (MissingGradients() says so):"+why);
     }
     rvec3vec_t F(st->GetNumAtoms(), rvec3_t(0,0,0));
-    auto add=[&](const auto& t){ dynamic_cast<const tGeometryGradient_HT<T>&>(t).AddForces(F, D, st); };
+    auto add=[&](const auto& t){ RequireFace<tGeometryGradient_HT<T>>(t, "Hamiltonian forces / virial", "a term").AddForces(F, D, st); };
     for (const auto& t : itsSHTs)   add(*t);
     for (const auto& t : itsDHTs)   add(*t);
     for (const auto& t : itsHF_HTs) add(*t);
@@ -145,7 +146,7 @@ template <class T> rmat3d_t tHamiltonianImp<T>::MakeVirial(const tbs_t<T>* bs, c
         throw std::logic_error("Hamiltonian::Stress: asked of a Hamiltonian that cannot give one (MissingVirials() says so):"+why);
     }
     rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
-    auto add=[&](const auto& t){ dynamic_cast<const tStrainGradient_HT<T>&>(t).AddVirial(V, D, st); };
+    auto add=[&](const auto& t){ RequireFace<tStrainGradient_HT<T>>(t, "Hamiltonian forces / virial", "a term").AddVirial(V, D, st); };
     for (const auto& t : itsSHTs)   add(*t);
     for (const auto& t : itsDHTs)   add(*t);
     for (const auto& t : itsHF_HTs) add(*t);

@@ -1,4 +1,4 @@
-// File: BasisSet/Imp/FunctionLabels.C  The labels of a block built from atom-centred shells.
+// File: BasisSet/Imp/FunctionLabels.C  The labels of a block built from atom-centred LMultiplets.
 module qchem.BasisSet.FunctionLabels;
 import std.compat;
 

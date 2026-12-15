@@ -2,18 +2,18 @@
 // construction, born on the MatrixForward/MatrixAdjoint pair.  Programme step 5 (doc/OpenWork.md section 1);
 // the ruling is doc/Pins.md pin 23.
 //
-// WHAT IT IS.  For each Hubbard MANIFOLD M -- the 2l+1 functions of shell l on one atom, an INPUT list on
-// the run (never "the transition metal's d shell" by assumption) -- and each spin channel sigma, the
+// WHAT IT IS.  For each Hubbard MANIFOLD M -- the 2l+1 functions of the l NLManifold on one atom, an INPUT list on
+// the run (never "the transition metal's d NLManifold" by assumption) -- and each spin channel sigma, the
 // Loewdin occupation matrix
 //     n^sigma_M = Sum_k T_k^dagger D^sigma_k T_k ,      T_k = S_k^{1/2}[:, M]   (n x m, m = 2l+1)
 // is eigen-decomposed, n = Sum_i lambda_i v_i v_i^T, and the Dudarev functional in that eigenbasis is
 //     E_U = Sum_{sigma,M} Sum_i (U_i/2) lambda_i (1 - lambda_i)                (Macke et al. 2024, eq 6)
 //     W^sigma_M = Sum_i U_i (1/2 - lambda_i) v_i v_i^T,   V^sigma_k = T_k W^sigma_M T_k^dagger.
-// Increment 1 carried ONE U per manifold (U_i == U: the shell-averaged special case, exactly what CP2K's
+// Increment 1 carried ONE U per manifold (U_i == U: the manifold-averaged special case, exactly what CP2K's
 // &DFT_PLUS_U computes).  Increment 2 (2026-09-21) is the per-site-irrep U_i: the SlotTable (below) names
 // every eigenvector of the density's OWN n by a (site irrep, chemical parent irrep) SLOT -- a1g<t2g,
 // e_g<e_g, e_g<t2g on an AFM-II Mn -- and HubbardManifold::Uirrep is one U per slot.  n is never
-// symmetrised; equal Uirrep is bit-identical with the shell-averaged run (gates: UTSymmetry
+// symmetrised; equal Uirrep is bit-identical with the manifold-averaged run (gates: UTSymmetry
 // IsotypicDecomposition.*, UTHamiltonian SlotTable.*, UTStructure SiteGroups.*, gpwprobe mno MNO_U_IRREP).
 //
 // ★ BORN ON THE PAIR (user, 2026-09-11).  The occupation-matrix FORWARD (D -> n) and the potential ADJOINT
@@ -72,8 +72,8 @@ template <class U> class LowdinProjector
     , public virtual qcMesh::MatrixAdjoint<U>
 {
 public:
-    //! CP2K's LOWDIN pair (a SITE-SHELL manifold): \a S is the block's overlap, \a columns[M] the block's function
-    //! indices of manifold M -- every \f$l\f$-shell on the site -- and \f$T=S^{1/2}[:,M]\f$.  (The site-shell
+    //! CP2K's LOWDIN pair (a SITE-LMULTIPLET manifold): \a S is the block's overlap, \a columns[M] the block's function
+    //! indices of manifold M -- every \f$l\f$ LMultiplet on the site -- and \f$T=S^{1/2}[:,M]\f$.  (The site-LMultiplet
     //! CONTRACTION that used to ride here, \c radial / \c atomicRadial, retired at HubbardProjectorPlan increment 5:
     //! an atomic projector is \c Atomic below.)
     LowdinProjector(const hmat_t<U>& S, const std::vector<std::vector<size_t>>& columns);
@@ -106,10 +106,10 @@ public:
     size_t Size(size_t M) const {return itsT[M].columns();}   //!< \f$m_M=2l+1\f$
     const mat_t<U>& T(size_t M) const {return itsT[M];}       //!< the manifold's \f$T\f$ (the ACBN0 estimator's Löwdin coefficients \f$\ell=T^\dagger c\f$)
     //! THE COEFFICIENT MAP \f$Q_M\f$ (\f$m\times n\f$): an orbital's AO coefficients \f$c\f$ → its coefficients on the
-    //! manifold's functions, \f$Q_Mc\f$.  Site-shell manifold: the selector (the raw coefficients on those columns --
+    //! manifold's functions, \f$Q_Mc\f$.  Site-LMultiplet manifold: the selector (the raw coefficients on those columns --
     //! the ACBN0 paper's eq 9); atomic set: \f$T^\dagger\f$.
     const mat_t<U>& Coefficients(size_t M) const {return itsQ[M];}
-    //! A site-shell manifold's block columns (its functions); EMPTY for an atomic-set manifold.
+    //! A site-LMultiplet manifold's block columns (its functions); EMPTY for an atomic-set manifold.
     const std::vector<size_t>& Columns(size_t M) const {return itsCols[M];}
 private:
     std::vector<mat_t<U>> itsT;   //!< per manifold: \f$T\f$, \f$n\times m\f$
@@ -144,7 +144,7 @@ std::ostream& WriteSlots(std::ostream&, const SlotTable&, double U, const std::v
 //! \brief Dudarev in the occupation eigenbasis with ONE U PER SLOT (Macke et al. 2024 eq 6):
 //! \f$E_U=\sum_i\tfrac{U_i}2\lambda_i(1-\lambda_i)\f$, \f$W=\sum_iU_i(\tfrac12-\lambda_i)v_iv_i^T\f$
 //! rotated back to the manifold's own basis.  \f$U_i\f$ is \a Uirrep[slot[i]] when \a Uirrep is filled
-//! (and \a slot names the eigenvector), else \a U -- the shell-averaged special case.  Returns \f$E_U\f$.
+//! (and \a slot names the eigenvector), else \a U -- the manifold-averaged special case.  Returns \f$E_U\f$.
 double DudarevInEigenbasis(const rvec_t& lam, const rmat_t& v, const std::vector<size_t>& slot,
                            const std::vector<double>& Uirrep, double U, rmat_t& W);
 
@@ -199,7 +199,7 @@ public:
     //! \f$dE=\mathrm{Re}\sum\overline{G}\,dT\f$ with \f$G=2DTW\f$.  On the PSEUDO-ATOMIC projector \f$T=B\f$, the block's overlap with the
     //! set, so the block's \c AtomCentredOverlapSource pullback / virial at that G is the whole answer (the set rides its atoms; an
     //! overlap has no explicit cell dependence).  An unpolarized run's \f$E=2E_\sigma(n_{tot}/2)\f$ gives the same G on the total D.
-    //! The site-shell (LOWDIN, \f$T=S^{1/2}[:,M]\f$) and ORTHO-ATOMIC (\f$T=BO^{-1/2}\f$) projectors need the derivative of a matrix
+    //! The site-LMultiplet (LOWDIN, \f$T=S^{1/2}[:,M]\f$) and ORTHO-ATOMIC (\f$T=BO^{-1/2}\f$) projectors need the derivative of a matrix
     //! square root: not implemented, so \c MissingGradient / \c MissingVirial NAME them (never a silent zero).
     //!@{
     virtual std::string MissingGradient(const tbs_t<dcmplx>* bs, const Structure* st) const override;
@@ -220,7 +220,7 @@ public:
     virtual std::unique_ptr<const TermLinearisation<dcmplx>> Linearise(const cbs_t* wholeBasis, const ρ* D0) const override;
     //!@}
     //! What a manifold is on a block: its column indices (from the AoLMultipletSource face; throws on a Cartesian
-    //! d) and the shells that carry its angular rep (ALL the selected shells: a LOWDIN manifold is every l-shell).
+    //! d) and the LMultiplets that carry its angular rep (ALL the selected ones: a LOWDIN manifold is every l LMultiplet).
     struct Selection
     {
         std::vector<std::vector<size_t>>                      cols;
@@ -311,7 +311,7 @@ private:
 
     //! \name THE PSEUDO-ATOMIC ROUTE (doc/HubbardProjectorPlan.md D4/D6): the manifolds' functions are an
     //! atom-centred set, not basis functions.  The pair comes from the block's overlaps with the set; the site
-    //! group acts on the set's own real harmonics (one synthetic shell per manifold).
+    //! group acts on the set's own real harmonics (one synthetic LMultiplet per manifold).
     //!@{
     bool PseudoAtomic() const {return bool(itsSet);}
     template <class U> LowdinProjector<U> AtomicProjector(const BasisSet::Orbital_DFT_IBS<U,dcmplx>&) const;
@@ -323,7 +323,7 @@ private:
     template <class U> mat_t<U> DerivativeWeight(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D) const;   //!< \f$G=2DBW\f$
     std::vector<size_t> CentreAtoms() const;   //!< per manifold, the atom its projector rides (the manifold's site)
     //!@}
-    //! Build \c itsSym[M] from the manifold's shells and its \c siteOps / \c greyOps (once, in BuildBlocks),
+    //! Build \c itsSym[M] from the manifold's LMultiplets and its \c siteOps / \c greyOps (once, in BuildBlocks),
     //! and say the slot table once (pin 17).
     void BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets) const;
 

@@ -2307,3 +2307,80 @@ entry rung is a calibration (`XCPolicy.C`, `solid.beckeLadder`), and changing it
 The row (verbatim):
 
 | [G2] **The Lebedev table skips the rung LiF needs** (lane B 2026-11-07, radial-rule batch) | degrees 41 and 47 are built as 53 (974 directions), 59 as 65 (1454), so a ladder asking for them gets a repeat.  On LiF max\|ΔH\| is Lebedev 53 3.0e-5, 65 5.6e-6, and **GL 47 (1152 directions) 5.8e-6**, the H of Lebedev 65 with 21% fewer directions.  The GL ladder is not monotone (41: 1.8e-5, 47: 5.8e-6, 53: 1.05e-5) | add the missing Lebedev orders (41, 47, 59) and re-walk LiF's L ladder; then choose Lebedev or GL per rung from data · `src/Mesh/`, `doc/Records/RadialRuleReport.md` §4 |
+## V-HAM-COMPOSE ✅ (lane G 2026-12-12, lane-g-pwcompose 9780b4119)
+
+The row as it stood:
+
+> | [G3] **V-HAM-COMPOSE** (user 2026-11-25: *"Why not create new hybrid Hamiltonian types: Vee_HF/Vxc_DFT and Vee_DFT/Vxc_HF?"*; *"What we want to avoid  is lots of if statements inside those Hamiltonian constructors.  Ideally they are a succinct set of easily readable Add(new XXX) calls.   I see the import list for src/Hamiltonian/Internal/Imp/Hamiltonians.C is enormous!!  So maybe we have already migrated away from simple ham constructors."*; *"So for the mixed bybrid, you can make a generic linear mixer term that mixes *any* two H terms."*; *"some cases will need special handling."*) | `Hamiltonians.C` 829 lines, 26 imports, 45 ifs: `Ham_HF` is five Adds (the model); `Ham_DFT`'s Add arguments came from inline mini-factories (`MolecularHartreeTerm` ~100 lines of route branching / XCMeshShare / fold / report): the concrete wiring had drifted into the constructors | (1) term factories per axis (Coulomb route, XC route), XCMeshShare their shared context, a pure move, bit-identical; (2) constructors = Add lists; Ham_HF/Ham_DFT presets, the hybrid corners (exact-J DFT, RI-J HF) are route choices named by their literature names in the policy row; RequiresDensityMatrix from the terms; Ham_PP too; (3) a Composite term Σ w_i T_i (weights fixed at construction; E/Fock/forces weighted sums; any-child RequiresDensityMatrix, all-child IsVirialValid; children report in own scopes) -- DFT+DFT on one mesh stays `CompositeExFunctional` (one gather), range-separated hybrids need a new erfc term.  Molecular real first; PW/DHF later.  No hub change (lane S check).  STATUS 2026-11-27: (1)+(2) on lane-s-ijdelta at 76536bd2f (landing queued); (3) BUILT on the same branch as `Mix` (`Internal/Mixed.C`), with its first client the molecular LDA hybrid (`xc.exactExchange`, OpenWork §2 "Hybrid functionals: the remainder") · lane S |
+
+**What landed (the PW / DHF remainder).**  The molecular pieces (1)-(3) landed with lane S (76536bd2f and its landing).  The plane-wave
+constructor still resolved its XC route inline (~200 lines in `Ham_PW_DFT::BuildTerms`: fit resolution, quadrature build or hand-in,
+the A1 / plane-wave rho-axis refusals, LDA vs GGA sampler).  That wiring moved UNCHANGED to the new
+`qchem.Hamiltonian.Internal.PWTermFactories` (twin of the molecular `TermFactories`), with a `PWTermContext` (structure, basis, Nelec,
+mesh maker, symmetry, XC mesh recipe; references only, it builds nothing):
+- `MakePWPPTerms(ctx, loc, nl)`: `Ven_PP_Short` + `Ven_PP_Long` + (given nl) `Ven_PP_NonLocal` -- where PAW's on-site and D_ij terms join;
+- `MakePWCoulombTerm(ctx, slot)`: `Vee_Fit` on the run's one plane-wave Coulomb fit;
+- `MakePWXCTerm(ctx, XCChoice, route, ...)`: the XC term with its nonlinear mesh in the `cTerm` record (a hybrid throws: no periodic exact exchange);
+- `MakePWIonIonTerm(ctx, loc)`: the Zion Ewald sum.
+`BuildTerms` is now `Add(new Kinetic)`, the four factory Adds and the `Hubbard_U` Add, in the old term order.  `Ham_DHF` / `Ham_DHF_1E`
+were already pure Add lists: nothing to do there.  No hub change (all files under `Hamiltonian/Internal`); pybind untouched.
+One visible change: the report SEQUENCE.  The Hartree fit basis is now built after the PP term ctors, inside the
+"setup: hamiltonian term ctors" bucket (it used to be built before that bucket opened); the golden console traces are unchanged.
+
+**Sweep.**  Short tier 2319/2319; `anchordiff --tol 1e-10` vs lane G's eri4sph short log: 0 moved of 2295.  RelChecked allTests rc 0.
+Log `~/Code/qchem6-runs/anchors/lane-g-pwcompose_short.log`.
+
+## V-NO-SHELL ✅ (lane G 2026-12-12, lane-g-pwcompose 62b9ec633)
+
+The row as it stood:
+
+> | **V-NO-SHELL** (user 2026-12-07, after asking what "shell" means in "routing works per shell, not per primitive": *"Today the one word 'shell' covers both.' right that is why I had to ask for a definition.  SO the highest priority is to get two (or three?) clear and distinct names ... If 'shell' means 2 or more different things in other codes and the literature ... then maybe we refuse to use that term at all!"*; names RULED the same day: *"yes those are exactly what I was looking for.  They are very clear to me."*) | "Shell" means at least four things (libcint: one contraction of one l on one site, all m; Pople/Gaussian "SP shell" = CP2K "set": an exponent set shared across l; atomic physics: an n shell; "closed/open shell": a spin state), and our code uses it for several at once.  The cost: the GPW collocation routed by SHELL pair (its sharpest primitives) where the grid unit is the PRIMITIVE pair, so every contracted MOLOPT pair landed on the finest level (LiCoO₂: 291,132 cubes on 60³, 18× the points; lane S 2026-12-07, fixed separately). **THE FIVE NAMES (ruled):** `Primitive` (one Gaussian r^l e^{−αr²}: grids, screening); `PrimitivePair` (product of two, p = α+β: grid level routing and collocation); `ExponentSet` (one α_k list shared by several contractions on a site: grid batching, basis files); `Contraction` (one radial function Σ c_k e^{−α_k r²}: basis files, an integral evaluator's internal batching); `LMultiplet` (the 2l+1 / Cartesian functions of one l and one radial function on one site: symmetry, angular algebra).  **A SIXTH (user 2026-12-07, *"I like 'NLManifold' it is very specific."*):** `NLManifold` (the orbitals of one (n,l) on one site, an occupation manifold: atomic configurations, Hubbard sites, shell occupations / subshell capacities).  **SEVENTH and EIGHTH (user 2026-12-07, *"Yes those names are fine."*):** `RadialSphere` (the mesh points at one radius about a site: Mesh `OnShell`, RasterPilotBall `LnShell`) and `CoordinationSphere` (the neighbours of a site at one distance: Lattice `GetDistances(NumShells)`, `SiteEnvironmentRotations`).  "Shell" is REFUSED in identifiers; "closed-/open-shell" may stay in prose only (code says `Unpolarized` / `Polarized`). | Rename campaign, mechanical, ONE concept per commit (readers, libcint glue `ShellDesc`, `ShellTrim`, symmetry `AoShell`, the lattice basis, PG_Cart `ContractedShell`, tests; ~100 files, some on the BasisSet hub: snapshot commits cite this ruling); a lint (ctest) that fails on a new identifier containing "Shell"; new code uses the five names now.  Owner lane G after the ReadOnly batches · this row |
+
+**What landed.**  The identifiers went first (lane G 2026-12-07/08, V-NO-SHELL 5/n..15/n, `BasisShells` -> `BasisContractions`,
+`GeneralContractions` -> `LContractionGroups`, `RelL` -> `RelativisticLPair`), with `scripts/audit-no-shell` as ctest `NoShellAudit`
+(identifiers only, comments and strings exempt, no other exemption).  Lane S then did the PG_LibCint prose (97f859653).  62b9ec633 did
+the remaining PROSE, ~1100 lines in 226 files, each "shell" read in context and named for its concept:
+- LMultiplet: the AO layouts, LMultiplet pairs / quartets in the evaluators and the symmetry reps;
+- Contraction: basis-file entries, the conditioning what-if (`ContractionConditioning`), core "shells" of a .bsd;
+- ExponentSet: valgen's and the Gaussian94 importer's shared-exponent sets;
+- NLManifold: atomic configurations ("subshell" too), Hubbard physics ("shell-averaged U" -> "manifold-averaged U");
+- RadialSphere / CoordinationSphere / "image layer": the mesh radii, neighbour distances, the lattice-sum layers.
+"ATOM SHELL CONVENTION" (the BlochQN degeneracy rule) reads "ATOM NLMANIFOLD CONVENTION" in all five places.  Stale code names in prose
+were fixed on the way (`Shells()`, `scatterShell`, `Dshell()`, `MakeShellConditioning`, `AddShells`).  A token check confirmed no code
+changed outside comments and string literals; messages that a test matches moved with the test (ForceFacade's "site-LMultiplet").
+KEPT on purpose: closed-/open-shell states, the Unix shell, quoted libcint / Gaussian94 vocabulary ("SP shell", "shell header"), quoted
+OpenWork row titles, the D-CONTRACTED-SHELL tag, and the data names in the remainder.
+
+**Remainder (in the stub).**  Names that are DATA, so a rename needs an alias or a re-bank: the saved-state fingerprint keys `basis.shell*`
+(the vendored states in `decks/states/` carry them), the report keys `shellPairs` / `shells` and the `"shell what-if"` run id, `valgen --shell`.
+
+**Sweep.**  Short tier 2319/2319; `anchordiff --tol 1e-10` vs the pwcompose short log: 0 moved of 2295.  RelChecked allTests rc 0.
+Log `~/Code/qchem6-runs/anchors/lane-g-noshell_short.log`.
+
+## D9 ✅ (lane G 2026-12-12, lane-g-pwcompose 2c21e2f26 + 96c6a89a0)
+
+The row as it stood:
+
+> | [G6] **D9** (`KerkerPreconditioner` is split out, B3 R1.4 `02de08b2`) | ρ̃ mixer still pairs preconditioner with extrapolator inside one class (`PulayMixer` holds a `KerkerPreconditioner` and the history; `PolarizedDensityMixer` is a `tDensityMixer`).  End state: residual → per-channel preconditioner → ONE joint extrapolator | Lands WITH N3 / +U; Broyden drop-in; re-measure run 11's (ρ,m) verdict · H2 D9 |
+
+**What landed.**  `ChargeDensity/Internal/GSpaceMixer` is THE ρ̃ mixer: one channel (unpolarized) or two (`ChannelBasis`
+(ρ↑,ρ↓) / (ρ,m)), each a `KerkerPreconditioner` and the running field it owns, and ONE `FieldExtrapolator` over all of them.
+- One step: per-channel residual → the extrapolator (one B summed over channels, one c) → each channel's filter on the pair it
+  was handed → the presentation (`FourierMixCD`, or `PolarizedMixCD` over the channels / the rebuilt (ρ±m)/2 pair).
+- Realizations: `NoExtrapolation` (= Kerker; G0 = 0 plain linear), `PulayExtrapolation(depth, start, nChannels)`.  A Broyden
+  is a third realization; PAW's compensation charge would be another channel with its own filter.
+- Gone: `KerkerMixer`, `PulayMixer`, `PolarizedDensityMixer`, `tFieldMixer`, `tFieldExtrapolator`, `StagedResidual`, `MixJointly`
+  and the leaf casts (`History()`).  The files moved by `git mv` (KerkerMixer.C → FieldExtrapolators.C, PulayMixer.C →
+  GSpaceMixer.C, PolarizedDensityMixer.C → PolarizedMixCD.C, which keeps the presentation and gains `ChannelBasis::Single`).
+- N4 (pin 28) is formed by the mixer for every recipe as ρ̃_mix − ρ̃_out(latest), which is exactly `KerkerStep`'s old per-G form,
+  so `KerkerStep` lost its cusp argument.
+No hub change (`tDensityMixer` untouched).
+
+**Gate.**  `MixerParity` (UTChargeDensity) keeps the pre-D9 mixers verbatim in a test-only namespace and drives both on one
+trajectory (G-set growth, priming, depth pruning, the raw shadow on/off/on via a fake spectral filter, a mid-run re-seat, the
+hand-off), comparing fields, raster, residual, presented density, N4 correction, α_eff, hand-off and tag EXACTLY, in all three
+bases × three recipes × N4 on/off.  Mutation check: forming N4 against the extrapolated out* fails it.  It may be retired with
+the controller's OK once D9 has soaked.
+
+**Sweep.**  Short tier 2319/2319; `anchordiff --tol 1e-10` vs the noshell short log: 0 moved of 2294.  RelChecked allTests rc 0;
+0 warnings.  Log `~/Code/qchem6-runs/anchors/lane-g-d9_short.log`.  The landing runs `-L "panel|periodic"` (it touches the mixers).

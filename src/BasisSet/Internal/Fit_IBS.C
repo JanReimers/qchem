@@ -63,7 +63,7 @@ protected:
 
 public:
     //! \f$1/\sqrt{\langle f_a|f_a\rangle}\f$ of the functions as \c op(r) evaluates them: ANALYTIC, from the metric's
-    //! diagonal (1 to roundoff for the analytically normalised Gaussian/Slater/BSpline shells).  It was a mesh quadrature,
+    //! diagonal (1 to roundoff for the analytically normalised Gaussian/Slater/BSpline LMultiplets).  It was a mesh quadrature,
     //! keyed by the mesh in the cache after a coarse-mesh value leaked into a fine run (a 585 ppm drift); a norm is a
     //! property of the function, so it has no mesh to key on.
     const rvec_t& Norm   ()           const [[clang::lifetimebound]] override;

@@ -4,7 +4,7 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Symmetry.Molecule.CartesianRep;   // CartesianLMultipletRep (the concrete LMultipletRep this basis produces)
-import qchem.Blaze;                   // blazem::VecBuilder (accumulate the per-shell norms into an rvec_t)
+import qchem.Blaze;                   // blazem::VecBuilder (accumulate the per-LMultiplet norms into an rvec_t)
 
 namespace qchem::BasisSet::Gaussian::PG_Cart
 {
@@ -14,8 +14,8 @@ using Symmetry::Molecule::SymPoint;
 using Symmetry::Molecule::IVec3;
 using Symmetry::Molecule::CartesianLMultipletRep;
 
-// A center-independent id for a radial shell (L + exponents + coefficients): symmetry-
-// equivalent shells on different atoms share it, so the center permutation can match them.
+// A center-independent id for an LMultiplet (L + exponents + coefficients): symmetry-
+// equivalent LMultiplets on different atoms share it, so the center permutation can match them.
 static int LMultipletTypeId(const GaussianRF* r, std::map<std::string,int>& types)
 {
     const std::string& key = r->TypeID();
@@ -48,7 +48,7 @@ std::vector<AoLMultiplet> ExtractAoLMultiplets(const PGData& pg)
             monomials.push_back(IVec3{p.n, p.l, p.m});
             norm.Append(pg.ns[j]);
         }
-        sh.rep  = std::make_shared<CartesianLMultipletRep>(std::move(monomials));  // this shell's Cartesian rep
+        sh.rep  = std::make_shared<CartesianLMultipletRep>(std::move(monomials));  // this LMultiplet's Cartesian rep
         sh.norm = norm.take();
         sh.exponents=r->GetExponents(); sh.coefficients=r->GetCoeffs();        // the radial, for recognition
         lMultiplets.push_back(std::move(sh));

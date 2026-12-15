@@ -24,7 +24,7 @@ import qchem.BasisSet.Internal.IrrepBasisSetImp;  // IrrepBasisSetImp<T>: GetSym
 export import qchem.BasisSet.Orbital_DFT_IBS;          // Orbital_DFT_IBS<T,dcmplx> (the DFT capability; Create*FitBasisSet)
 export import qchem.BasisSet.Orbital_PP_IBS;          // the species-field integral service (V1.2)
 export import qchem.BasisSet;                      // Real_BS (the molecular Gaussian basis handed to the ctor)
-export import qchem.BasisSet.AoLMultipletSource;          // the shell-layout face this block forwards to its molecular block
+export import qchem.BasisSet.AoLMultipletSource;          // the LMultiplet-layout face this block forwards to its molecular block
 export import qchem.BasisSet.PointImages;            // BlochImageSource: my images, shared by every k-block over my molecular basis (shared Φ)
 export import qchem.BasisSet.RasterDensityProjector; // RasterPairCollocation: my pair products collocate RAW on a fit raster (R1.0n/o)
 export import qchem.BasisSet.OrbitalImageSource;     // the image of this block's orbitals under a crystal op (KAxisPlan P4)
@@ -38,6 +38,7 @@ export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // GpwRasterLadder 
 import qchem.Symmetry;                            // sym_t (the Bloch irrep)
 import qchem.Structure;                           // Structure (Create*FitBasisSet arg)
 import qchem.Types;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 export namespace qchem::BasisSet::Gaussian
 {
@@ -63,8 +64,8 @@ template <class T> class tGPW_IBS
     , public BasisSet::IrrepBasisSetImp<T>          // supplies GetSymmetry/GetSymt/GetIrrep + itsSymmetry
     , public Orbital_PP_IBS<T>                     // species-field assembly (real-space); PW_Pseudo casts ACROSS to this
     , public GPW_Evaluator                          // the shared Gaussian evaluator (Cast() target for the mixins)
-    , public virtual BasisSet::AoLMultipletSource        // built from the molecular block's shells, same order (+U, 2026-09-19)
-    , public virtual BasisSet::AoLMultipletLabels        // its functions' labels ARE those shells' (a Bloch sum per AO; the usage heat map)
+    , public virtual BasisSet::AoLMultipletSource        // built from the molecular block's LMultiplets, same order (+U, 2026-09-19)
+    , public virtual BasisSet::AoLMultipletLabels        // its functions' labels ARE those LMultiplets' (a Bloch sum per AO; the usage heat map)
     , public virtual BasisSet::OrbitalImageSource   // C_{gk} = M C_k under a crystal op (KAxisPlan P4)
     , public virtual BasisSet::BlochImageSource     // the k-independent images of my functions on a point set (the δ fit's shared Φ)
     , public virtual BasisSet::RasterPairCollocation   // my pair products collocate RAW on a fit raster: the raw XC/mixer route (R1.0n/o)
@@ -76,9 +77,9 @@ template <class T> class tGPW_IBS
     , public virtual BasisSet::IrrepFoldAdjoint<T>  // the irrep fold of my centre adjoint: one walk for every k-block of my basis (D-KFOLDABLE-CAST)
 {
 protected:
-    //! \f$M_g\f$ = \c OrbitalImage(g) -- the shell permutation × angular rep × Bloch phase -- when \a g maps k onto itself
+    //! \f$M_g\f$ = \c OrbitalImage(g) -- the LMultiplet permutation × angular rep × Bloch phase -- when \a g maps k onto itself
     //! (mod a reciprocal lattice vector); THROWS otherwise (g carries this block into the block at gk: no single-block rep).
-    //! Built in the block's OWN functions (its shells and its exact ±1 TRIM phases), then the one exact narrow
+    //! Built in the block's OWN functions (its LMultiplets and its exact ±1 TRIM phases), then the one exact narrow
     //! (\c Lattice::ToScalar) -- so a real TRIM block, at Γ or not, is a Representation<double> with no TRIM-specific code here.
     virtual mat_t<T> MakeRepMatrix(const Symmetry::SymOp& g) const override;
 public:
@@ -98,14 +99,14 @@ public:
                                                 const cvec_t& v, const rvec3_t& q) const override;
     //!@}
     //! \copydoc BasisSet::AoLMultipletSource::GetAoLMultiplets
-    //! A Bloch sum per AO keeps the AO's shell layout, so the molecular block's answer IS this block's.
+    //! A Bloch sum per AO keeps the AO's LMultiplet layout, so the molecular block's answer IS this block's.
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override
     {
-        const auto& src=dynamic_cast<const BasisSet::AoLMultipletSource&>(GPW_Evaluator::MolecularBlock());
+        const auto& src=RequireFace<BasisSet::AoLMultipletSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS::MolecularBlock", "its molecular block");
         return src.GetAoLMultiplets();
     }
     //! \copydoc BasisSet::OrbitalImageSource::OrbitalImage
-    //! The Bloch sum keeps the molecular block's shells, so the image is that shell list's, on this block's cell and k.
+    //! The Bloch sum keeps the molecular block's LMultiplets, so the image is that LMultiplet list's, on this block's cell and k.
     virtual mat_t<dcmplx> OrbitalImage(const Symmetry::SymOp& g) const override;
     //! \name BasisSet::BlochImageSource: the evaluator's split of \c EvalMany at the phase (the molecular block's images, my k's phases).
     //!@{
@@ -120,7 +121,7 @@ public:
     //! is the molecular block's integral, so forward -- the Bloch phase and the image sum are deliberately absent.
     virtual BasisSet::ERI4Block BareCoulomb(const std::vector<size_t>& cols) const override
     {
-        const auto& src=dynamic_cast<const BasisSet::BareCoulombSource&>(GPW_Evaluator::MolecularBlock());
+        const auto& src=RequireFace<BasisSet::BareCoulombSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS::MolecularBlock", "its molecular block");
         return src.BareCoulomb(cols);
     }
     //! \copydoc BasisSet::AtomCentredOverlapSource::MakeAtomCentredOverlap

@@ -28,13 +28,20 @@ import qchem.BasisSet.Internal.PrimitiveStore;   // Make3C's fill-scoped scratch
 import qchem.BasisSet.Gaussian.Evaluators;      // concepts + generic 1E matrix builders
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;   // NR_Evaluator: the evaluator whose own MnD kernels give the geometry pullbacks (Enzyme)
 export import qchem.BasisSet.AoLMultipletSource;              // the GetAoLMultiplets face (+ Symmetry::Molecule::AoLMultiplet)
-export import qchem.BasisSet.FunctionLabels;             // AoLMultipletLabels: the blocks' function labels, from their shells
+export import qchem.BasisSet.FunctionLabels;             // AoLMultipletLabels: the blocks' function labels, from their LMultiplets
 export import qchem.BasisSet.BareCoulombSource;          // the BareCoulomb face (+ ERI4Block) -- ACBN0 (+U increment 3)
 import qchem.Structure;
 import qchem.Symmetry.Representation;               // DenseRepresentation (AoLMultipletRepresentation, S3)
 import qchem.Symmetry.Molecule.OperationRep;         // BuildOperationRep (the Cartesian SymOp overload)
 import qchem.Types;
 import qchem.Reporting;   // report::Timed: the fit-tensor builds are named buckets
+import qchem.FaceMissing;   // RequireFace: a partner of another family is said, naming the method
+
+namespace qchem::BasisSet::Gaussian
+{
+//! The remedy a user can state when a Gaussian basis meets a pseudopotential with no closed-Gaussian form (refusal wording).
+inline constexpr const char* kNeedsGaussianPP="state a pseudopotential with a closed-Gaussian form (HGH/GTH), or a plane-wave orbital basis";
+}
 
 export namespace qchem::BasisSet::Gaussian
 {
@@ -53,10 +60,10 @@ class Orbital_1E_IBS
 {
 };
 
-//! \brief A molecular Gaussian AO block's REPRESENTATION (V-BS-SYMMETRY S3): \f$M_g\f$ is the shell permutation times each
-//! shell's angular rep, built from the block's own shells (\c GetAoLMultiplets) for an op \f$\{W|\tau\}\f$ in the Cartesian frame
+//! \brief A molecular Gaussian AO block's REPRESENTATION (V-BS-SYMMETRY S3): \f$M_g\f$ is the LMultiplet permutation times each
+//! LMultiplet's angular rep, built from the block's own LMultiplets (\c GetAoLMultiplets) for an op \f$\{W|\tau\}\f$ in the Cartesian frame
 //! -- the molecular twin of a GPW block at Γ.  Dense (n_AO is small); built per op on first use and cached by the base.
-//! THROWS for an op that maps a shell onto no shell (not a symmetry of the molecule's basis).
+//! THROWS for an op that maps an LMultiplet onto no LMultiplet (not a symmetry of the molecule's basis).
 class AoLMultipletRepresentation
     : public virtual Symmetry::DenseRepresentation<double>
     , public virtual ::qchem::BasisSet::AoLMultipletSource
@@ -78,7 +85,7 @@ template <class E> requires (Evaluators::is1E_Evaluator<E> || Evaluators::isM_1E
 class EOrbital_1E_IBS
     : public virtual Orbital_1E_IBS         // the molecule 1E interface (IS-A Real_OIBS + GetAoLMultiplets)
     , public virtual AoLMultipletRepresentation  // every molecular Gaussian AO block states its representation (S3)
-    , public virtual ::qchem::BasisSet::AoLMultipletLabels   // ... and names its functions from the same shells (the usage heat map's labels)
+    , public virtual ::qchem::BasisSet::AoLMultipletLabels   // ... and names its functions from the same LMultiplets (the usage heat map's labels)
 {
 protected:
     virtual rsmat_t MakeOverlap() const override
@@ -101,6 +108,8 @@ protected:
         else { const E& e=Cast(); rsmat_t S(e.size());
                for (auto i:e.indices()) for (auto j:e.indices(i)) S(i,j)=e.Nuclear(i,j,cl); return S; }
     }
+    //! A SIDECAST to the sibling evaluator, not CRTP: the leaf derives from this mixin AND from E, so static_cast cannot reach E
+    //! (lane G 2026-12-12 tried); it cannot fail for a leaf of this family.
     const E& Cast() const {return dynamic_cast<const E&>(*this);}
 
 public:
@@ -170,8 +179,8 @@ public:
     virtual rsmat_t MakeSpeciesFieldMatrix(const Structure* st, const SpeciesRadialField& f, FieldRange range) const override
     {
         const E& e=dynamic_cast<const E&>(*this);
-        const auto& gs=dynamic_cast<const SpeciesRadialField_Gaussian&>(f);
-        const auto& gc=dynamic_cast<const SpeciesRadialField_GaussianCharge&>(f);
+        const auto& gs=RequireFace<SpeciesRadialField_Gaussian>(f, "Gaussian IrrepBasisSet::MakeSpeciesFieldMatrix", "the species field", kNeedsGaussianPP);
+        const auto& gc=RequireFace<SpeciesRadialField_GaussianCharge>(f, "Gaussian IrrepBasisSet::MakeSpeciesFieldMatrix", "the species field", kNeedsGaussianPP);
         rsmat_t V(e.size());
         for (const Site& a : st->Sites())
         {
@@ -195,7 +204,7 @@ public:
     virtual rsmat_t MakeProjectorMatrix(const Structure* st, const SpeciesProjectorSet& ps) const override
     {
         const E& e=dynamic_cast<const E&>(*this);
-        const auto& gp=dynamic_cast<const SpeciesProjectorSet_Gaussian&>(ps);
+        const auto& gp=RequireFace<SpeciesProjectorSet_Gaussian>(ps, "Gaussian IrrepBasisSet::MakeProjectorMatrix", "the projector set", kNeedsGaussianPP);
         const size_t n=e.size();
         rsmat_t V(n);
         for (const Site& a : st->Sites())
@@ -234,8 +243,8 @@ public:
             if (!st) throw std::invalid_argument("Gaussian EOrbital_PP_IBS::MakeSpeciesFieldPullback: needs the structure");
             const E& e=dynamic_cast<const E&>(*this);
             const rmat_t Dd=Dense(D, e.size());
-            const auto& gs=dynamic_cast<const SpeciesRadialField_Gaussian&>(f);
-            const auto& gc=dynamic_cast<const SpeciesRadialField_GaussianCharge&>(f);
+            const auto& gs=RequireFace<SpeciesRadialField_Gaussian>(f, "Gaussian IrrepBasisSet::species-field pullback", "the species field", kNeedsGaussianPP);
+            const auto& gc=RequireFace<SpeciesRadialField_GaussianCharge>(f, "Gaussian IrrepBasisSet::species-field pullback", "the species field", kNeedsGaussianPP);
             rvec3vec_t F(st->GetNumAtoms(), rvec3_t(0,0,0));
             auto add=[&](const auto& g, double s){ for (size_t A=0;A<g.size();A++) F[A]+=s*g[A]; };
             for (size_t A=0;A<st->GetNumAtoms();A++)
@@ -263,7 +272,7 @@ public:
             const E& e=dynamic_cast<const E&>(*this);
             const size_t n=e.size();
             if (D.rows()!=n) throw std::invalid_argument("Gaussian EOrbital_PP_IBS::MakeProjectorPullback: D is "+std::to_string(D.rows())+" square for "+std::to_string(n)+" functions");
-            const auto& gp=dynamic_cast<const SpeciesProjectorSet_Gaussian&>(ps);
+            const auto& gp=RequireFace<SpeciesProjectorSet_Gaussian>(ps, "Gaussian IrrepBasisSet::projector pullback", "the projector set", kNeedsGaussianPP);
             rvec3vec_t F(st->GetNumAtoms(), rvec3_t(0,0,0));
             // E = Σ_{a,p,m} w_p bᵀ D b, b_i = Σ_t <i|g_t>: so F[A] = Σ_{a,p,m} 2 w_p Σ_t Σ_i (D b)_i ∂<i|g_t>/∂R_A.
             for (size_t A=0;A<st->GetNumAtoms();A++)
@@ -321,7 +330,7 @@ protected:
     virtual PairProjection<double> MakeOverlap3C  (const rFIT_SF_ABS& c) const override
     {
         if constexpr (Evaluators::isM_DFT_Evaluator<E>)
-            return dynamic_cast<const E&>(*this).OverlapThreeC_Matrix(dynamic_cast<const E&>(c));
+            return dynamic_cast<const E&>(*this).OverlapThreeC_Matrix(RequireFace<E>(c, "Gaussian IrrepBasisSet::MakeOverlap3C", "the partner block (an evaluator of this family)"));
         else if constexpr (Evaluators::isLMultipletBlock_DFT_Evaluator<E>)
         {
             qchem::report::Timed timed("setup: Dunlap <ab|c> Vxc-fit overlap tensor (group blocks)");   // a named bucket, not graph-build residue
@@ -334,7 +343,7 @@ protected:
     virtual PairProjection<double> MakeRepulsion3C(const rFIT_CD_ABS& c) const override
     {
         if constexpr (Evaluators::isM_DFT_Evaluator<E>)
-            return dynamic_cast<const E&>(*this).RepulsionThreeC_Matrix(dynamic_cast<const E&>(c));
+            return dynamic_cast<const E&>(*this).RepulsionThreeC_Matrix(RequireFace<E>(c, "Gaussian IrrepBasisSet::MakeRepulsion3C", "the partner block (an evaluator of this family)"));
         else if constexpr (Evaluators::isLMultipletBlock_DFT_Evaluator<E>)
         {
             // A NAMED BUCKET (lane S L3, 2026-12-10): on TeF6 spherical this build was ~10 s of a 23 s run, all of it in the facade's
@@ -364,7 +373,7 @@ public:
             if (!st) throw std::invalid_argument("Gaussian Orbital_DFT_IBS: a geometry pullback needs the structure");
             const E& e=dynamic_cast<const E&>(*this);
             const rmat_t Dd(D);   // both triangles; the evaluator checks the size
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(e.RepulsionThreeCPullback(dynamic_cast<const E&>(c), Dd, a, st));
+            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(e.RepulsionThreeCPullback(RequireFace<E>(c, "Gaussian IrrepBasisSet::PullbackRepulsion3C", "the partner block (an evaluator of this family)"), Dd, a, st));
         }
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", "3-centre repulsion pullback");
     }
@@ -376,7 +385,7 @@ private:
     PairProjection<double> Make3C(const Real_IBS& _c, Kernel kernel) const   // _c is either fit face (shared Real_IBS base)
     {
         const E& aE=dynamic_cast<const E&>(*this);
-        const E& cE=dynamic_cast<const E&>(_c);
+        const E& cE=RequireFace<E>(_c, "Gaussian IrrepBasisSet::Make3C", "the partner block (an evaluator of this family)");
         size_t Na=aE.size(), Nc=cE.size();
         // The fit's primitives are another owner's: this fill's lookups go to ONE scratch store that dies with the fill (S5), so the
         // reuse across the fill's elements stays and nothing of the fit's lands in the parent's store.
@@ -395,7 +404,7 @@ private:
     //! The same tensor, walked as L-CONTRACTION GROUP triples (lane H 2026-11-11, OpenWork §4): each group pair ga <= gb of this
     //! block against each fit group, every member triple from one \a block call (the primitive integrals once per group triple).  Each
     //! value is the per-element kernel's bit for bit (tests/M_ThreeCBlocks.C), so this is \c Make3C's tensor exactly.  Groups are
-    //! consecutive shells, so a member pair sa <= sb visits every function pair ia <= ib once.
+    //! consecutive LMultiplets, so a member pair sa <= sb visits every function pair ia <= ib once.
     //! THREADED (QCHEM_OPENMP_THREADS; serial by default): each group triple writes only its own (fit function, function pair) entries, so
     //! the fill is bit-identical at any thread count; \a block runs on workers and so must touch no global cache -- the orbital group
     //! pairs' Ω it may need (\a needsΩ) are collected HERE, serially (OpenWork §3).
@@ -403,7 +412,7 @@ private:
     PairProjection<double> Make3CGroups(const Real_IBS& _c, bool needsΩ, Block block) const
     {
         const E& aE=dynamic_cast<const E&>(*this);
-        const E& cE=dynamic_cast<const E&>(_c);
+        const E& cE=RequireFace<E>(_c, "Gaussian IrrepBasisSet::Make3CGroups", "the partner block (an evaluator of this family)");
         const size_t Na=aE.size(), Nc=cE.size();
         PairProjection<double> s3;
         s3.dense.assign(Nc, rsmat_t(Na));
@@ -469,8 +478,8 @@ private:
 // The intricate ERI loop + symmetry packing is unchanged (hoisting it further is plan Goal D); the
 // per-element integral goes through the evaluator's FourC kernel (which folds in all four norms).
 // The HF CONTRACTION face (Accumulate*) is inherited from BasisSet::Orbital_ERI4_IBS -- see R1.7.
-//! \brief THE UNIQUE SHELL QUARTETS of one block against itself (lane H 2026-11-11, OpenWork §4): every (ab|cd) with the 8-fold
-//! permutational symmetry used ONCE, as whole shell-quartet blocks (\c FourCBlock), so the Direct (aa|cc) and the Exchange (ab|ab)
+//! \brief THE UNIQUE LMULTIPLET QUARTETS of one block against itself (lane H 2026-11-11, OpenWork §4): every (ab|cd) with the 8-fold
+//! permutational symmetry used ONCE, as whole LMultiplet-quartet blocks (\c FourCBlock), so the Direct (aa|cc) and the Exchange (ab|ab)
 //! tensors read one set instead of evaluating 0.75 N⁴ quartets between them against N⁴/8 unique.  A value is FourC at the CANONICAL
 //! permutation, so it agrees with another permutation's to roundoff (measured ≤ 1e-14 relative; tests/M_ERI4Blocks.C).  Geometry-fixed,
 //! so it may be built lazily and kept (CLAUDE.md: lazy caching only for what never changes).
@@ -506,9 +515,9 @@ template <class E, class Task, class Fill> void RunGroupTasks(const std::vector<
 
 struct UniqueQuartets
 {
-    std::vector<std::pair<size_t,size_t>> S;          //!< the shells, [begin, end)
-    std::vector<size_t> lMultipletOf, offIn;               //!< per function: its shell and its place in it
-    std::vector<size_t> rank;                         //!< per shell pair Pair(s,t): its place in the GROUP-MAJOR pair order
+    std::vector<std::pair<size_t,size_t>> S;          //!< the LMultiplets, [begin, end)
+    std::vector<size_t> lMultipletOf, offIn;               //!< per function: its LMultiplet and its place in it
+    std::vector<size_t> rank;                         //!< per LMultiplet pair Pair(s,t): its place in the GROUP-MAJOR pair order
     std::vector<size_t> blockOff;                     //!< per canonical quartet: its block's start in v
     std::vector<double> v;
     static size_t Pair(size_t s, size_t t) {return t*(t+1)/2+s;}   //!< s <= t
@@ -518,15 +527,15 @@ struct UniqueQuartets
         S=e.LMultipletRanges();
         lMultipletOf.assign(e.size(),0); offIn.assign(e.size(),0);
         for (size_t k=0;k<S.size();k++) for (size_t f=S[k].first;f<S[k].second;f++) { lMultipletOf[f]=k; offIn[f]=f-S[k].first; }
-        // THE PAIR ORDER is GROUP-MAJOR (LContractionGroups, OpenWork §4): shell pairs ranked by their group pair first, then by
+        // THE PAIR ORDER is GROUP-MAJOR (LContractionGroups, OpenWork §4): LMultiplet pairs ranked by their group pair first, then by
         // themselves.  A canonical quartet is one whose bra pair ranks no higher than its ket pair, so a group quartet with bra group
         // pair < ket group pair holds only canonical members, one with > holds none, and the canonical group quartets cover every
-        // canonical shell quartet ONCE -- no group quartet is evaluated in both orientations.
+        // canonical LMultiplet quartet ONCE -- no group quartet is evaluated in both orientations.
         const auto& G=e.LContractionGroups();
         std::vector<size_t> groupOf(S.size());
         for (size_t g=0;g<G.size();g++) for (size_t k=G[g].first;k<G[g].second;k++) groupOf[k]=g;
         const size_t nP=S.size()*(S.size()+1)/2;
-        std::vector<std::pair<size_t,size_t>> order;   // (group pair, shell pair)
+        std::vector<std::pair<size_t,size_t>> order;   // (group pair, LMultiplet pair)
         for (size_t t=0;t<S.size();t++) for (size_t s=0;s<=t;s++) order.push_back({Pair(groupOf[s],groupOf[t]), Pair(s,t)});
         std::sort(order.begin(), order.end());
         rank.assign(nP,0);
@@ -633,7 +642,7 @@ private:
         {
             if (!CanPullbackERI4(other)) return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block against a partner of another family", what);
             const E& a=dynamic_cast<const E&>(*this);
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(a.ERI4Pullback(dynamic_cast<const E&>(*other), Da, Db, exchange, st));
+            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(a.ERI4Pullback(RequireFace<E>(*other, "Gaussian IrrepBasisSet::PullbackERI4", "the partner block (an evaluator of this family)"), Da, Db, exchange, st));
         }
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", what);
     }
@@ -666,11 +675,11 @@ protected:
     virtual ERI4 MakeDirect(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& _c) const override
     {
         if constexpr (Evaluators::isM_HF_Evaluator<E>)
-            return dynamic_cast<const E&>(*this).DirectMatrix(dynamic_cast<const E&>(_c));
+            return dynamic_cast<const E&>(*this).DirectMatrix(RequireFace<E>(_c, "Gaussian IrrepBasisSet::MakeDirect", "the partner block (an evaluator of this family)"));
         else if constexpr (Evaluators::isLMultipletBlock_HF_Evaluator<E>)
         {
             const E& aE=dynamic_cast<const E&>(*this);
-            const E& cE=dynamic_cast<const E&>(_c);
+            const E& cE=RequireFace<E>(_c, "Gaussian IrrepBasisSet::MakeDirect", "the partner block (an evaluator of this family)");
             if (&aE==&cE)   // THE BLOCK AGAINST ITSELF: read the unique quartets (each computed once for J and K together)
             {
                 const auto held=Unique(aE); const UniqueQuartets& u=*held;
@@ -684,7 +693,7 @@ protected:
                 Release(/*direct*/true);
                 return J;
             }
-            // SHELL-BLOCKED against another block: the same entries, the same values (FourCBlock = FourC element for element).
+            // LMULTIPLET-BLOCKED against another block: the same entries, the same values (FourCBlock = FourC element for element).
             // GROUP-BLOCKED against another block (OpenWork §4): the same entries, the same values (a member of FourCGroupBlock = FourC).
             // THREADED (lane H 2026-11-16; QCHEM_OPENMP_THREADS, serial by default): one task per bra group pair (ga <= gb) writes only
             // its own J(a,b), so the fill is bit-identical at any thread count; the pairs' Ω are looked up HERE, serially, through aE's
@@ -728,7 +737,7 @@ protected:
         }
         else {
         const E& aE=dynamic_cast<const E&>(*this);
-        const E& cE=dynamic_cast<const E&>(_c);
+        const E& cE=RequireFace<E>(_c, "Gaussian IrrepBasisSet::MakeDirect", "the partner block (an evaluator of this family)");
         size_t Na=aE.size(), Nc=cE.size();
         ERI4 J(Na,Nc);
         for (size_t ia:iv_t(0,Na))
@@ -746,11 +755,11 @@ protected:
     virtual ERI4 MakeExchange(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& _b) const override
     {
         if constexpr (Evaluators::isM_HF_Evaluator<E>)
-            return dynamic_cast<const E&>(*this).ExchangeMatrix(dynamic_cast<const E&>(_b));
+            return dynamic_cast<const E&>(*this).ExchangeMatrix(RequireFace<E>(_b, "Gaussian IrrepBasisSet::MakeExchange", "the partner block (an evaluator of this family)"));
         else if constexpr (Evaluators::isLMultipletBlock_HF_Evaluator<E>)
         {
             const E& aE=dynamic_cast<const E&>(*this);
-            const E& bE=dynamic_cast<const E&>(_b);
+            const E& bE=RequireFace<E>(_b, "Gaussian IrrepBasisSet::MakeExchange", "the partner block (an evaluator of this family)");
             if (&aE==&bE)   // THE BLOCK AGAINST ITSELF: the unique quartets, the packing below exactly
             {
                 const auto held=Unique(aE); const UniqueQuartets& u=*held;
@@ -770,7 +779,7 @@ protected:
                 Release(/*direct*/false);
                 return K;
             }
-            // SHELL-BLOCKED against another block, the packing below exactly (each K entry receives at most two halves).
+            // LMULTIPLET-BLOCKED against another block, the packing below exactly (each K entry receives at most two halves).
             // GROUP-BLOCKED (OpenWork §4): a member quartet of FourCGroupBlock is FourCBlock's, so the packing below is unchanged.
             // THREADED (lane H 2026-11-16): one task per (ga <= gc) writes only its own K(a,c), and inside a task the (gb, gd) order is the
             // serial one, so each entry's halves are added in the same order: bit-identical at any thread count.  The (a,b) group pairs'
@@ -820,7 +829,7 @@ protected:
         }
         else {
         const E& aE=dynamic_cast<const E&>(*this);
-        const E& bE=dynamic_cast<const E&>(_b);
+        const E& bE=RequireFace<E>(_b, "Gaussian IrrepBasisSet::MakeExchange", "the partner block (an evaluator of this family)");
         size_t Na=aE.size(), Nb=bE.size();
         ERI4 K(Na,Nb);
         for (size_t ia:iv_t(0,Na))

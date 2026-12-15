@@ -37,7 +37,7 @@ using RasterVoxelMapT = std::array<std::array<long,3>,3>;
 RasterVoxelMapT RasterVoxelMap(const Matrix3D<double>& W, const ivec3_t& N);
 
 //! \brief Plane-wave auxiliary fit basis: BOTH \c cFIT_CD_ABS (density) and \c cFIT_SF_ABS (potential) over a
-//! plane-wave grid, sharing the orbital basis's PW_Evaluator.  A thin shell -- all evaluation comes from the
+//! plane-wave grid, sharing the orbital basis's PW_Evaluator.  A thin wrapper -- all evaluation comes from the
 //! evaluator via the mixin.
 class PlaneWaveFit_IBS
     : public virtual BasisSet::cFIT_CD_ABS            // FIT_CD_ABS<dcmplx> : IrrepBasisSet<dcmplx> (density-fit face)

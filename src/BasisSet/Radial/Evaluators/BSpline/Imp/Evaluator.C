@@ -45,7 +45,7 @@ template <size_t K> Evaluator<K>::Evaluator(size_t Ngrid, double rmin, double rm
 , NR_Angular(ylm)
 {
     // The s..f boundary fix: the last splines have B(R) != 0, which violates the B(R)=0 boundary condition for the 1/r prefactor;
-    // drop 4-l of them for l <= 3 and NONE for l >= 4 (a g shell: user 2026-12-03, "we want the loop not to run at all if l>3").
+    // drop 4-l of them for l <= 3 and NONE for l >= 4 (a g LMultiplet: user 2026-12-03, "we want the loop not to run at all if l>3").
     // Signed on purpose: the old size_t counter against the int 3-l wrapped to SIZE_MAX for l > 3 (-Wsign-compare caught it).
     const int drop=std::max(0, 4-Getl());
     for (int n=0;n<drop;n++) splines.pop_back();

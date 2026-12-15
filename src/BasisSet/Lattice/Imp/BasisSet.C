@@ -15,7 +15,7 @@ import qchem.Symmetry.Lattice_3D.BZReduction;  // ReduceToIBZ / IBZMesh (fold th
 import qchem.UnitCell;                          // UnitCell::GetCellMatrix / ToFractional (the space-group input)
 import qchem.Structure;                         // Atom (itsZ / itsR -- the fractional basis for SpaceGroup)
 import qchem.LASolver;                         // PivotedCholeskyDrops (the conditioning detector)
-import qchem.BasisSet.AoLMultipletSource;           // the shells a Bloch block is built from (VetStageTrim)
+import qchem.BasisSet.AoLMultipletSource;           // the LMultiplets a Bloch block is built from (VetStageTrim)
 import qchem.Blaze;                            // blazem::eigen (grid-free overlap conditioning)
 import qchem.Matrix3D;                          // Matrix3D (space-group cell matrix)
 import qchem.Types;
@@ -255,7 +255,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                            const std::function<std::shared_ptr<const BasisSet::Real_BS>(const Gaussian::LMultipletTrim&)>& make,
                            const GPWParams& p, double orthoTol)
 {
-    // The cell's sites, to name a shell's element from its centre.
+    // The cell's sites, to name an LMultiplet's element from its centre.
     std::vector<std::pair<int,rvec3_t>> sites;
     lat.GetUnitCell().ForEachSite([&](int Z, const rvec3_t& R, bool){ sites.push_back({Z,R}); });
     auto elementAt=[&](const rvec3_t& c)
@@ -265,7 +265,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
             const rvec3_t d=c-R;
             if (d.x*d.x+d.y*d.y+d.z*d.z < 1e-12) return Z;
         }
-        throw std::logic_error("VetStageTrim: a basis shell whose centre is no site of the cell");
+        throw std::logic_error("VetStageTrim: a basis LMultiplet whose centre is no site of the cell");
     };
     GPWParams full=p;
     full.imposeSymmetry=false;                 // the rank decision is the BASIS's: every k of the mesh, no fold
@@ -282,7 +282,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         r.mol=make(r.trim);
         GPW_BasisSet bs(lat, r.mol, meshMaker, full);
         const Complex_BS& cbs=bs;                  // the public face (GetNumIBS is protected on the Imp)
-        // Per pass: every implicated (element, l), and the most diffuse shell of each (its exponents).
+        // Per pass: every implicated (element, l), and the most diffuse LMultiplet of each (its exponents).
         struct Candidate { int Z; int l; rvec_t exponents; double alphaMin; };
         std::vector<Candidate> hits;
         size_t nDrops=0;
@@ -301,7 +301,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                 if (drops.empty()) return;
                 nDrops+=drops.size();
                 const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b.get());   // abstract -> abstract
-                if (!src) throw std::logic_error("VetStageTrim: a Bloch block that cannot name its shells (no AoLMultipletSource)");
+                if (!src) throw std::logic_error("VetStageTrim: a Bloch block that cannot name its LMultiplets (no AoLMultipletSource)");
                 const auto lMultiplets=src->GetAoLMultiplets();
                 for (size_t idx : drops)
                     for (const auto& sh : lMultiplets)
@@ -309,11 +309,11 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                         if (idx<sh.offset || idx>=sh.offset+sh.nComponents()) continue;
                         const int l=sh.rep->L();
                         if (l>=2 && sh.nComponents()!=size_t(2*l+1))
-                            throw std::runtime_error("VetStageTrim: a CARTESIAN l>=2 shell is implicated -- its l-2 "
-                                "contaminants make 'the most diffuse shell of that l' the wrong cut (doc/Pins.md pin 22 (a)); "
+                            throw std::runtime_error("VetStageTrim: a CARTESIAN l>=2 LMultiplet is implicated -- its l-2 "
+                                "contaminants make 'the most diffuse LMultiplet of that l' the wrong cut (doc/Pins.md pin 22 (a)); "
                                 "run the spherical view (GPW_SPHERICAL) for a vet-stage trim");
                         const int Z=elementAt(sh.center);
-                        // The most diffuse shell of this (element, l) among ALL the block's shells.
+                        // The most diffuse LMultiplet of this (element, l) among ALL the block's LMultiplets.
                         Candidate best{Z,l,{},1e300};
                         for (const auto& t : lMultiplets)
                         {
@@ -346,15 +346,15 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
             std::cout << std::endl;
             return r;
         }
-        if (hits.empty()) throw std::logic_error("VetStageTrim: drops that map to no nameable shell");
-        // THE cut of this pass: the globally most diffuse implicated shell.
+        if (hits.empty()) throw std::logic_error("VetStageTrim: drops that map to no nameable LMultiplet");
+        // THE cut of this pass: the globally most diffuse implicated LMultiplet.
         const Candidate* cut=&hits[0];
         for (const auto& h : hits) if (h.alphaMin<cut->alphaMin) cut=&h;
         if (r.trim.Removes(cut->Z, cut->l, cut->exponents))
-            throw std::logic_error("VetStageTrim: the trimmed shell is still in the basis (the reader ignored the trim)");
+            throw std::logic_error("VetStageTrim: the trimmed LMultiplet is still in the basis (the reader ignored the trim)");
         r.trim.removed.push_back({cut->Z, cut->l, cut->exponents});
         {
-            qchem::report::Row row("passes");                      // one per pass: why it cut, and the shell it cut
+            qchem::report::Row row("passes");                      // one per pass: why it cut, and the LMultiplet it cut
             std::ostringstream text; Gaussian::LMultipletTrim one; one.removed.push_back(r.trim.removed.back()); one.Write(text);
             qchem::report::Set("lambdaMin", lmin.value);
             qchem::report::Set("at", lmin.k);
@@ -369,10 +369,10 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         Gaussian::LMultipletTrim one; one.removed.push_back(r.trim.removed.back()); one.Write(std::cout);
         std::cout << " from EVERY site of that element, every k" << std::endl;
     }
-    throw std::runtime_error("VetStageTrim: 64 passes without a clean basis -- something other than diffuse shells is near-dependent");
+    throw std::runtime_error("VetStageTrim: 64 passes without a clean basis -- something other than diffuse LMultiplets is near-dependent");
 }
 
-//--------------------------------------------------------------------------------------------- THE SHELL WHAT-IF
+//--------------------------------------------------------------------------------------------- THE CONTRACTION WHAT-IF
 ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
                                      std::shared_ptr<const BasisSet::Real_BS> untrimmed, const GPWParams& p)
 {
@@ -385,7 +385,7 @@ ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat,
             const rvec3_t d=c-R;
             if (d.x*d.x+d.y*d.y+d.z*d.z < 1e-12) return Z;
         }
-        throw std::logic_error("ContractionConditioning: a basis shell whose centre is no site of the cell");
+        throw std::logic_error("ContractionConditioning: a basis Contraction whose centre is no site of the cell");
     };
     auto contractionIndex=[&](int Z, int l, const rvec_t& e)       // one entry per (element, l, exponents): a basis fact, pin 22
     {
@@ -413,7 +413,7 @@ ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat,
             using U=typename decltype(b->MakeOverlap())::ElementType;   // the block scalar (unevaluated)
             itsS.push_back(cbs.GetOverlap().template Of<U>()[SpatialIrrep(b->GetSymt())].Ref());   // the block's own scalar, as the vet stage factorizes it
             const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b.get());   // abstract -> abstract
-            if (!src) throw std::logic_error("ContractionConditioning: a Bloch block that cannot name its shells (no AoLMultipletSource)");
+            if (!src) throw std::logic_error("ContractionConditioning: a Bloch block that cannot name its Contractions (no AoLMultipletSource)");
             std::vector<std::vector<size_t>> aos(itsContractions.size());
             for (const auto& sh : src->GetAoLMultiplets())
             {
@@ -423,7 +423,7 @@ ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat,
             }
             itsAOs.push_back(std::move(aos));
         }, bs.GetChild(i));
-    for (auto& aos : itsAOs) aos.resize(itsContractions.size());     // a shell first met in a later block: empty in the earlier ones
+    for (auto& aos : itsAOs) aos.resize(itsContractions.size());     // a Contraction first met in a later block: empty in the earlier ones
     if (!itsAOs.empty()) for (size_t k=0;k<itsContractions.size();++k) itsContractions[k].nAO=itsAOs[0][k].size();
 }
 
@@ -436,7 +436,7 @@ std::vector<bool> ContractionConditioning::KeptBy(const Gaussian::LMultipletTrim
 
 namespace
 {
-//! The AOs of the \a kept shells of one block, ascending (the trimmed basis keeps the untrimmed order).
+//! The AOs of the \a kept Contractions of one block, ascending (the trimmed basis keeps the untrimmed order).
 std::vector<size_t> KeptAOs(const std::vector<std::vector<size_t>>& aos, const std::vector<bool>& kept)
 {
     std::vector<size_t> idx;
@@ -444,7 +444,7 @@ std::vector<size_t> KeptAOs(const std::vector<std::vector<size_t>>& aos, const s
     std::sort(idx.begin(), idx.end());
     return idx;
 }
-//! S restricted to \a idx: exactly the overlap of the basis without the other shells.
+//! S restricted to \a idx: exactly the overlap of the basis without the other Contractions.
 template <class M> M Restricted(const M& S, const std::vector<size_t>& idx)   // M: hmat_t<T> (an alias T cannot be deduced through)
 {
     M R(idx.size());
@@ -473,7 +473,7 @@ ContractionConditioning::Spectrum ContractionConditioning::Measure(size_t block,
 ContractionConditioning::Answer ContractionConditioning::Analyze(const std::vector<bool>& kept, double floor) const
 {
     if (kept.size()!=itsContractions.size())
-        throw std::invalid_argument("ContractionConditioning::Analyze: "+std::to_string(kept.size())+" flags for "+std::to_string(itsContractions.size())+" shells");
+        throw std::invalid_argument("ContractionConditioning::Analyze: "+std::to_string(kept.size())+" flags for "+std::to_string(itsContractions.size())+" Contractions");
     if (!(floor>0.0)) throw std::invalid_argument("ContractionConditioning::Analyze: the floor must be > 0 (an orthoTol)");
     Answer a;
     size_t worst=0;
@@ -488,7 +488,7 @@ ContractionConditioning::Answer ContractionConditioning::Analyze(const std::vect
         a.nFunctions=blk.nFunctions;
         a.blocks.push_back(blk);
     }
-    // the near-null space at the worst k, and each shell's share of it
+    // the near-null space at the worst k, and each Contraction's share of it
     a.participation.assign(itsContractions.size(), 0.0);
     if (!itsS.empty())
     {
@@ -508,7 +508,7 @@ ContractionConditioning::Answer ContractionConditioning::Analyze(const std::vect
                             for (size_t v=0;v<use;++v) a.participation[k]+=std::norm(V(pos[ao],v))/double(use);
             }, itsS[worst]);
     }
-    // what toggling each shell ALONE does, worst over k
+    // what toggling each Contraction ALONE does, worst over k
     a.lambdaMinToggled.assign(itsContractions.size(), std::numeric_limits<double>::infinity());
     a.condToggled.assign(itsContractions.size(), 0.0);
     a.aoDropsToggled.assign(itsContractions.size(), 0);
@@ -523,7 +523,7 @@ ContractionConditioning::Answer ContractionConditioning::Analyze(const std::vect
             a.aoDropsToggled[k]+=sp.aoDrops;
         }
     }
-    // THE RECORD, one level in (the caller opened the scope): the verdict, then a row per k and a row per shell.
+    // THE RECORD, one level in (the caller opened the scope): the verdict, then a row per k and a row per Contraction.
     qchem::report::Set("floor", floor);
     qchem::report::Set("healthy", a.Healthy());
     qchem::report::Set("lambdaMin", a.lambdaMin);

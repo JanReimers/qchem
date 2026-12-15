@@ -16,7 +16,7 @@ SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBas
     // Iterate the evaluator-neutral molecular orbital interface directly: the iterator does the (encapsulated)
     // cast, and because Orbital_1E_IBS IS-A Real_OIBS we also get the raw IBS for the decorator with no
     // cast-back.  No client dynamic_cast, no PGData/SphData knowledge, no per-delivery branch.  A delivery
-    // that can't honour a correct AO-shell layout (e.g. libcint-spherical, S3b) throws from GetAoLMultiplets.
+    // that can't honour a correct AO-LMultiplet layout (e.g. libcint-spherical, S3b) throws from GetAoLMultiplets.
     const ::qchem::BasisSet::Real_OIBS*  rawIBS = nullptr;
     std::vector<Symmetry::Molecule::AoLMultiplet>       lMultiplets;
     for (auto src : rawBasis->Iterate<const Gaussian::Orbital_1E_IBS>())

@@ -321,7 +321,7 @@ TEST(SolidSession, RefusalsAreOutcomesAndAWrongCountThrows)
 }
 
 // Q3 (doc/CalcNetworkReview.md §7): the trim is decided ONCE, at the reference, and frozen.  A step that pushes the frozen basis
-// out of the conditioning window it was trimmed in -- here one Si squeezed to a quarter of the bond, where its diffuse shells and
+// out of the conditioning window it was trimmed in -- here one Si squeezed to a quarter of the bond, where its diffuse LMultiplets and
 // its neighbour's become near-dependent -- is REFUSED, never run on a silently re-trimmed (different) basis: a per-step re-trim
 // would make the surface discontinuous.  A modest step inside the window still converges.
 TEST(SolidSession, AStepOutOfTheTrimWindowIsRefusedAsBasisConditioning)

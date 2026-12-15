@@ -38,7 +38,7 @@ using BP=SolidCalculation::BandPath;
 using Why=SolidCalculation::BandRefusal::Why;
 
 //! Diamond Si, SIPP_SR on MnD, 8 electrons, densityEcut 20, k222, converged tightly (CrystalOrbitals' Si).  \a U_eV > 0 puts a +U on
-//! site 0's p shell: a +U term over a multi-k basis, the short tier's twin of the vendored MnO magnet (IntegrationTests/GPW/MnO.C).
+//! site 0's p NLManifold: a +U term over a multi-k basis, the short tier's twin of the vendored MnO magnet (IntegrationTests/GPW/MnO.C).
 struct SiRun
 {
     std::unique_ptr<Lattice_3D>               lat;

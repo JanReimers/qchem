@@ -16,7 +16,7 @@
 
 import qchem.ChargeDensity.FourierMixCD;         // FourierMixCD, ΔG_Map
 import qchem.ChargeDensity.Internal.FieldMixer;  // KerkerStep (tests may import Internal)
-import qchem.ChargeDensity.Internal.PolarizedDensityMixer;   // the composed per-channel mixer (the factory's polarized product)
+import qchem.ChargeDensity.Internal.GSpaceMixer;   // the ρ̃ mixer: its channel count is the factory's polarized product
 import qchem.ChargeDensity.DensityMixer;         // KerkerMixerFactory, KerkerParams
 import qchem.BasisSet.GSpaceDensityProjector;    // ρ̃ through the one projection face
 import qchem.ChargeDensity.SeedCD;               // PolarizedSeedCD (the spin-SAD seed, no SCF)
@@ -42,6 +42,13 @@ ReciprocalLattice Recip(double a) { UnitCell cell(a); return ReciprocalLattice(c
 
 // G=0 MIXES fully (f_K=1) -- NOT frozen.  The total charge N is carried explicitly (the diagonalization conserves
 // it), so the mix leaves GetTotalCharge unchanged even though rho-tilde(0) itself evolves.
+//! How many ρ̃ channels the factory's G-space mixer carries (0: not a G-space mixer).  Tests may cast to a concrete.
+static size_t PerChannel(const tDensityMixer<dcmplx>* m)
+{
+    const auto* g=dynamic_cast<const GSpaceMixer*>(m);
+    return g ? g->NumChannels() : 0;
+}
+
 TEST(KerkerMix, GZeroMixesFullyChargeCarriedExplicitly)
 {
     const double a=10.0, N=8.0, alpha=0.7;
@@ -265,7 +272,7 @@ TEST(CompositeChannels, ViewsFilterByIrrepSpin)
 //  The MnO AFM-II collapse (2026-08-07): a ρ̃ mixer carried ONE FourierMixCD -- the ↑+↓ total -- and
 //  drove every Fock from it, so the spin-native XC engine found no channels, took its ρ↑=ρ↓=ρ/2 branch,
 //  and a polarized run was silently unpolarized from iteration 1.  The cure is in the factory: handed a
-//  seed that RESOLVES spin, it composes one leaf PER CHANNEL (PolarizedDensityMixer) and the density it
+//  seed that RESOLVES spin, it builds one field PER CHANNEL (GSpaceMixer's ChannelBasis) and the density it
 //  presents to the Fock carries the channels.  That is what these tests pin -- on a plane-wave Mn box with
 //  the library's Hund pair, no SCF, no pseudopotential, no Hamiltonian.  They replace
 //  GPW_SCF.PolarizedRunKeepsItsSpin (12 Mn-sextet SCF iterations on a Becke mesh, 217 s, 27% of the whole
@@ -364,7 +371,7 @@ TEST(KerkerMix, PolarizedSeedComposesPerChannel)
     ASSERT_GT(seed.GetTotalSpin(), 4.0) << "the instrument itself: the Mn Hund pair must carry its 2S=5";
 
     auto mixer=KerkerMixerFactory(KerkerParams{.relax=0.5, .G0=1.0, .mixRhoM=false}, box.bs.get(), box.lat.GetUnitCell(), &seed);
-    ASSERT_NE(dynamic_cast<PolarizedDensityMixer*>(mixer.get()), nullptr)
+    ASSERT_EQ(PerChannel(mixer.get()), 2u)
         << "a polarized seed must compose the per-channel mixer, never a single-map one";
 
     tComposite_CD<dcmplx> untouched;             // iteration 0: FockDensity runs before any Mix and reads nothing
@@ -412,7 +419,7 @@ TEST(KerkerMix, PolarizedStepMovesEachChannelAtAlpha)
     PolarizedSeedCD seed(box.fitCD, box.lat.GetUnitCell(), box.key);
     const double alpha=0.5, delta=0.4;
     auto mixer=KerkerMixerFactory(KerkerParams{.relax=alpha, .G0=1.0, .mixRhoM=false}, box.bs.get(), box.lat.GetUnitCell(), &seed);
-    ASSERT_NE(dynamic_cast<PolarizedDensityMixer*>(mixer.get()), nullptr);
+    ASSERT_EQ(PerChannel(mixer.get()), 2u);
 
     const ΔG_Map up0=RhoTildeOf(ChannelOf(&seed, Spin::Up  ), *box.fitSF);
     const ΔG_Map dn0=RhoTildeOf(ChannelOf(&seed, Spin::Down), *box.fitSF);
@@ -451,7 +458,7 @@ TEST(KerkerMix, PolarizedStepInRhoMBasisMovesTheMomentLinearly)
     PolarizedSeedCD seed(box.fitCD, box.lat.GetUnitCell(), box.key);
     const double alpha=0.5, delta=0.4;
     auto mixer=KerkerMixerFactory(KerkerParams{.relax=alpha, .G0=1.0, .mixRhoM=true}, box.bs.get(), box.lat.GetUnitCell(), &seed);
-    ASSERT_NE(dynamic_cast<PolarizedDensityMixer*>(mixer.get()), nullptr);
+    ASSERT_EQ(PerChannel(mixer.get()), 2u);
 
     const ΔG_Map up0=RhoTildeOf(ChannelOf(&seed, Spin::Up  ), *box.fitSF);
     const ΔG_Map dn0=RhoTildeOf(ChannelOf(&seed, Spin::Down), *box.fitSF);
@@ -484,7 +491,7 @@ TEST(KerkerMix, SpinBlindValveCollapsesTheChannels)
     MnBox box;
     PolarizedSeedCD seed(box.fitCD, box.lat.GetUnitCell(), box.key);
     auto mixer=KerkerMixerFactory(KerkerParams{.relax=0.5, .G0=1.0, .spinBlind=true}, box.bs.get(), box.lat.GetUnitCell(), &seed);
-    EXPECT_EQ(dynamic_cast<PolarizedDensityMixer*>(mixer.get()), nullptr) << "the valve must select the single-map path";
+    EXPECT_EQ(PerChannel(mixer.get()), 1u) << "the valve must select the single-map path";
 
     tComposite_CD<dcmplx> untouched;
     const ρ* fock=mixer->FockDensity(untouched);

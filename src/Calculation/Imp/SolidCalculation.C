@@ -11,7 +11,7 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;   // tGPW_IBS<double>: the real Gamma block over it
 import qchem.BasisSet.Fit_Types;                  // BasisSet::Forces: what the A1 family forces in the cell's frame
-import qchem.BasisSet.AoLMultipletSource;           // FunctionName: the audit's largest element, by atom, shell and l
+import qchem.BasisSet.AoLMultipletSource;           // FunctionName: the audit's largest element, by atom, LMultiplet and l
 import qchem.BasisSet.Conditioning;            // ReportConditioning, MinOverlapEigenvalue
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform: the XC sampler audit evaluates rho[D] at L0's own voxels
 import qchem.RasterPilotXC;                    // UniformXCDemand: the uniform XC term's two-arm demand (L0 / rho)
@@ -54,6 +54,7 @@ import qchem.DegenerateFillReport;                   // the `choose` row for a k
 import qchem.Hamiltonian.Factory;
 import qchem.RunPolicy;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem
 {
@@ -590,8 +591,8 @@ static void EmitRunBanner(const RunOptions& o, const RunPolicy& policy, const qc
         // (it prints the "[+U] site s l=..: U slots" line when it builds the table, pin 17), so the banner
         // states what the RUN asked for: the U vector and the two groups it is resolved under.
         bool resolved=false; for (const auto& M : hubbard) resolved|=!M.Uirrep.empty();
-        std::cout<<"["<<o.label<<" run] +U: LOWDIN (CP2K's all-l-shells manifold), "
-                 <<(resolved ? "ORBITAL-RESOLVED* (one U per site-irrep slot, see the [+U] slot table)" : "shell-averaged")<<", "
+        std::cout<<"["<<o.label<<" run] +U: LOWDIN (CP2K's every-l-LMultiplet manifold), "
+                 <<(resolved ? "ORBITAL-RESOLVED* (one U per site-irrep slot, see the [+U] slot table)" : "manifold-averaged")<<", "
                  <<(policy.HubbardEigen() ? "eigenvalue form (Dudarev)" : "DIAGONAL populations (CP2K's form)")
                  <<", occupations from D_out*;  manifolds:";
         for (const auto& M : hubbard)             // the list AS HANDED to the Hamiltonian (site groups filled)
@@ -606,7 +607,7 @@ static void EmitRunBanner(const RunOptions& o, const RunPolicy& policy, const qc
             if (M.projector==qchem::Hamiltonian::HubbardProjectorKind::PseudoAtomic)
                 std::cout<<", projector: PSEUDO-ATOMIC* ("<<(M.orthoAtomic ? "ORTHO-atomic" : "atomic")<<", independent of the orbital basis)";
             else
-                std::cout<<", projector: site shells (CP2K's LOWDIN, every shell)";
+                std::cout<<", projector: site LMultiplets (CP2K's LOWDIN, every LMultiplet)";
             std::cout
                      <<", site group "<<(M.siteOps.empty() ? 1 : M.siteOps.size())<<" ops / grey "
                      <<(M.greyOps.empty() ? (M.siteOps.empty() ? 1 : M.siteOps.size()) : M.greyOps.size())<<")";
@@ -623,7 +624,7 @@ static void EmitSCFBanner(const std::string& label, const SCFParams& p, bool xcF
     // ⚠ THE PRECONDITIONER AND THE HISTORY ARE INDEPENDENT, AND THE BANNER USED TO HIDE IT (2026-08-28).
     // It printed "Pulay(depth 8, start 5)" whenever PulayDepth>0 and never mentioned Kerker, so a reader
     // of a benchmark row would conclude the G-space preconditioner had been swapped OUT.  It has not:
-    // PulayParams carries G0 into PulayMixer, so the two COMPOSE -- which matters
+    // PulayParams carries G0 into the Pulay mixer's filters, so the two COMPOSE -- which matters
     // because that composition is exactly CP2K's own recipe (its &MIXING BETA is the Kerker damping
     // denominator, applied alongside BROYDEN_MIXING).  This line is the one doc/Benchmark.md tells people
     // to copy beside a row, so it has to say both.
@@ -724,7 +725,7 @@ static void RefuseASingularOverlapOnANonTruncatingOrtho(const BasisSet::tBasisSe
       <<"), and the run's ortho keeps every direction";
     policy::Refuse("BasisConditioning", "this basis on this cell",
                    os.str()+" -- To fix this, please state basis.autoTrim true with an orthoTol > 0 (e.g. 1e-6: the vet trim drops the "
-                   "near-dependent shells), or ortho CholeskyPivoted with an orthoTol > 0 (the solver drops the directions)");
+                   "near-dependent Contractions), or ortho CholeskyPivoted with an orthoTol > 0 (the solver drops the directions)");
 }
 
 Outcome<std::unique_ptr<SolidCalculation>, BuildRefusal> SolidCalculation::PrepareGeometryPoint(std::shared_ptr<const SolidSetup> setup, Observer onIteration)
@@ -942,7 +943,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
 static ChargeDensity::LatticeSummedSet PeriodicA1Set(const RunOptions& o, const Structure& st)
 {
     if (o.vxcFit!=Hamiltonian::VxcFit::Auxiliary) return {};
-    const auto& cell=dynamic_cast<const UnitCell&>(st);   // the facade's concrete wiring: a solid's structure IS its cell
+    const auto& cell=RequireFace<UnitCell>(st, "SolidCalculation PeriodicA1Set", "the solid's structure");   // the facade's concrete wiring: a solid's structure IS its cell
     std::shared_ptr<const BasisSet::Real_BS> a1mol;
     try { a1mol.reset(BasisSet::Gaussian::FactoryFromFile("A1_exch.bsd", &cell)); }
     catch (const std::exception& e)
@@ -2331,13 +2332,13 @@ catch (const policy::Refused& r)   // a policy refused to BUILD this run from a 
 
 qchem::EnergyBreakdown SolidCalculation::LastIterateTerms()  const {return itsImp->scf->GetEnergy();}
 double                 SolidCalculation::LastIterateCharge() const {return itsImp->charge;}
-// WHY A COMPLETE POOL (found 2026-09-21, when the projector was still contracted onto the site's shells -- the route
+// WHY A COMPLETE POOL (found 2026-09-21, when the projector was still contracted onto the site's LMultiplets -- the route
 // HubbardProjectorPlan increment 5 retired).  A solid's valence basis is trimmed for the SOLID: the MnO VA span dropped
-// the diffuse 0.18 d shell, and the free 4s2 3d5 atom run in those shells has eps(3d) 77 mHa too shallow and a too-compact
+// the diffuse 0.18 d LMultiplet, and the free 4s2 3d5 atom run in those LMultiplets has eps(3d) 77 mHa too shallow and a too-compact
 // "3d".  In a 16+16 even-tempered pool the same pseudo-atom reproduces CP2K's ATOM code to 3 / 0.3 / 0.1 mHa (E, eps 4s,
 // eps 3d; UTCalculation ValenceBasisGen.MnQ7PseudoAtomInALargePool) -- so the projector is the pool's orbital, as is.
 // THE PSEUDO-ATOMIC +U PROJECTOR (HubbardProjectorPlan D5/D6): the site species' pseudo-atom l orbital in its OWN
-// pool, handed over as is -- no projection onto the site's shells, no knowledge of the orbital basis.
+// pool, handed over as is -- no projection onto the site's LMultiplets, no knowledge of the orbital basis.
 static std::vector<Math::Gaussian> PseudoAtomicFunction(const Structure& st, size_t site, int l,
                                                         const Pseudopotential::PseudopotentialSet& pp)
 {
@@ -2420,7 +2421,7 @@ qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, doub
         j["mesh"]={{"cellKind","Uniform"},{"eCut",m.eCut}};
     return j;
 }
-//! One function of a block as a human reads it: its atom, its shell and l.  The shells' order is the block's function order (\c AoLMultipletSource).
+//! One function of a block as a human reads it: its atom, its LMultiplet and l.  The LMultiplets' order is the block's function order (\c AoLMultipletSource).
 std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const Structure& st, size_t f)
 {
     for (size_t s=0;s<lMultiplets.size();s++)
@@ -2429,7 +2430,7 @@ std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lM
         if (f<sh.offset || f>=sh.offset+sh.nComponents()) continue;
         size_t atom=0, a=0; int z=0; double best=std::numeric_limits<double>::max();
         for (const Site& site : st.Sites()) { const double d=norm(site.R-sh.center); if (d<best) {best=d; atom=a; z=site.Z;} a++; }
-        std::ostringstream os; os<<"atom "<<atom<<" Z="<<z<<" shell "<<s<<" l="<<sh.rep->L()<<" component "<<f-sh.offset;
+        std::ostringstream os; os<<"atom "<<atom<<" Z="<<z<<" LMultiplet "<<s<<" l="<<sh.rep->L()<<" component "<<f-sh.offset;
         if (sh.exponents.size()>0)
         {
             double lo=sh.exponents[0], hi=lo;
@@ -2438,7 +2439,7 @@ std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lM
         }
         return os.str();
     }
-    throw std::logic_error("GridAudit: function "+std::to_string(f)+" is in no shell");
+    throw std::logic_error("GridAudit: function "+std::to_string(f)+" is in no LMultiplet");
 }
 //! The SCF's [F,D] measure (\c OrbitalGradient's Frobenius norm) of \a Xp against \a Dp, both already in the orthonormal frame.
 double FrameCommutator(const hmat_t<dcmplx>& Xp, const hmat_t<dcmplx>& Dp)
@@ -4103,7 +4104,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             else                                    fold(itsImp->ham->MakeTermMatrices(run,s,dRun), hamRef->MakeTermMatrices(ref,s,dRef));
             ++channel;
         });
-    {   // the largest element of each term, named: block 0's shells speak for every block (AoLMultipletSource's contract)
+    {   // the largest element of each term, named: block 0's LMultiplets speak for every block (AoLMultipletSource's contract)
         const BasisSet::AoLMultipletSource* src=nullptr;
         itsImp->bs->ForEachBlock([&](size_t i, const auto* b) {if (i==0) src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b);});
         if (src)

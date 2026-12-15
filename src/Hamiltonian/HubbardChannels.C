@@ -22,7 +22,7 @@ export namespace qchem::Hamiltonian
 struct HubbardChannel
 {
     size_t site=0;   //!< the manifold's cell site (Structure order)
-    int    l=2;      //!< its shell
+    int    l=2;      //!< its NLManifold's l
     //! Does the manifold carry a +U potential (U != 0 in some slot)?  The rest are PROJECTOR SPECTATORS -- in
     //! the set only so the ortho-atomic projectors are orthogonalised against them (QE's ortho-atomic block).
     //! A linear-response U perturbs the carrying set by default: hp.x's "Hubbard sites" (LinearResponsePlan Q10).

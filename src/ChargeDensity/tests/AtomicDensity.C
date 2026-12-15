@@ -184,8 +184,8 @@ const nlohmann::json& ValenceLibrary()
     static const nlohmann::json lib=ReadJson(std::filesystem::path(CHARGEDENSITY_DATA_PATH)/"atomic_valence_densities.json");
     return lib;
 }
-//! Hund's 2S of a configuration text ("[Ar] 3d^5 4s^1"): each partly filled subshell of 2l+1 orbitals holds min(n, 2(2l+1)-n) unpaired
-//! electrons (the noble-gas core is closed, so only the explicit subshells can be open).
+//! Hund's 2S of a configuration text ("[Ar] 3d^5 4s^1"): each partly filled NLManifold of 2l+1 orbitals holds min(n, 2(2l+1)-n) unpaired
+//! electrons (the noble-gas core is closed, so only the explicit NLManifolds can be open).
 int HundUnpaired(const std::string& config)
 {
     int unpaired=0;

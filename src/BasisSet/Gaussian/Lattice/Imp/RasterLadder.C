@@ -313,7 +313,7 @@ std::vector<GpwRasterLadder::Decision> GpwRasterLadder::Decisions() const
                    stated ? "densityEcut as stated"
                           : "cutoffFactor "+num(itsInputs.cutoffFactor)+" x alpha_max "+num(amax)+" (the basis's tightest exponent at its resolution eps)",
                    {{"cutoffFactor",itsInputs.cutoffFactor},{"densityEcut",itsInputs.densityEcut},{"alphaMax",amax},{"ecutL0",itsL0Ecut}}});
-    // 2. THE COMPLETION LEVEL: where the density's top G shell is, beside the ball stated.
+    // 2. THE COMPLETION LEVEL: where the density's top |G| layer is, beside the ball stated.
     {
         Decision d{"LadderCompletionLevel", "", "", {{"statedBall",stated ? itsInputs.densityEcut : itsInputs.cutoffFactor},{"ecutL0",itsL0Ecut},
                    {"rungGateEcut",gate},{"relCutoffSafety",s},{"rungGateC",C},{"finestEcut",finest},{"effectiveCutoffFactor",finest/amax}}};

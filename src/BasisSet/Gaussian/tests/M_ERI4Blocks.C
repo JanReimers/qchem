@@ -1,12 +1,12 @@
-// File: BasisSet/Gaussian/tests/M_ERI4Blocks.C  THE SHELL-BLOCKED ERI4 (lane H 2026-11-11; OpenWork §4, the molecular geometry point's
-// ERI4 cost): the MnD evaluator's FourCBlock walks a shell quartet once (per primitive quartet: one Ω pair, one RNLM table, one λ)
+// File: BasisSet/Gaussian/tests/M_ERI4Blocks.C  THE LMultiplet-BLOCKED ERI4 (lane H 2026-11-11; OpenWork §4, the molecular geometry point's
+// ERI4 cost): the MnD evaluator's FourCBlock walks an LMultiplet quartet once (per primitive quartet: one Ω pair, one RNLM table, one λ)
 // instead of once per Cartesian component quartet, and the Gaussian IBS's Direct / Exchange loops take it when the evaluator offers it
-// (isLMultipletBlock_HF_Evaluator); a block against itself reads the UNIQUE shell quartets (UniqueQuartets: the 8-fold symmetry used once,
+// (isLMultipletBlock_HF_Evaluator); a block against itself reads the UNIQUE LMultiplet quartets (UniqueQuartets: the 8-fold symmetry used once,
 // shared by J and K).  THE CLAIM: every J and K entry is the per-element FourC loops' to 1e-14 of the largest integral -- each value is
 // FourC at its canonical permutation (bit-identical there: FourCBlock is FourC's sum and arithmetic), so a permuted one differs by
 // roundoff only -- checked element by element against those loops written out here, and EXACTLY at each canonical entry.  Since the
 // LContractionGroups (2026-11-11), the blocks are filled a group quartet at a time (FourCGroupBlock: each primitive quartet once for
-// every member quartet), so a DZVP-MOLOPT fixture (every shell of an O on one exponent set) joins.  Fixtures: H2O2 dzvp (the relaxation's molecule: contracted s/p, d on O) and TiH dzvp (contracted d shells).
+// every member quartet), so a DZVP-MOLOPT fixture (every LMultiplet of an O on one ExponentSet) joins.  Fixtures: H2O2 dzvp (the relaxation's molecule: contracted s/p, d on O) and TiH dzvp (contracted d LMultiplets).
 #include "gtest/gtest.h"
 #include <chrono>
 #include <cmath>
@@ -42,7 +42,7 @@ Molecule Make(const std::vector<Atom>& atoms)
     return m;
 }
 
-//! \a file empty: the registered DZVP; else a basis file (a GENERAL-CONTRACTION one, MOLOPT, puts several shells on one exponent set).
+//! \a file empty: the registered DZVP; else a basis file (a GENERAL-CONTRACTION one, MOLOPT, puts several Contractions on one ExponentSet).
 void BlockedIsElementwise(const std::vector<Atom>& atoms, const char* what, const std::string& file="", bool expectGroups=false, bool packing=true)
 {
     const Molecule mol=Make(atoms);
@@ -58,14 +58,14 @@ void BlockedIsElementwise(const std::vector<Atom>& atoms, const char* what, cons
         const auto t0=std::chrono::steady_clock::now();
         const ERI4 J=hf->Direct(*hf), K=hf->Exchange(*hf);
         const double blocked=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
-        // THE REFERENCE: the per-element loops and packing the shell-blocked route replaced (Point/IrrepBasisSet.C's else branches).
-        // BIT FOR BIT at the canonical orientation: a J entry whose shell quartet is canonical (shells sa <= sb, sc <= sd, pair (sa,sb)
+        // THE REFERENCE: the per-element loops and packing the LMultiplet-blocked route replaced (Point/IrrepBasisSet.C's else branches).
+        // BIT FOR BIT at the canonical orientation: a J entry whose LMultiplet quartet is canonical (LMultiplets sa <= sb, sc <= sd, pair (sa,sb)
         // <= pair (sc,sd) in the group-major order) is stored straight from the group block, so it IS FourC there -- the LContractionGroups (OpenWork §4)
         // change no number.
         const auto S=e->LMultipletRanges();
         std::vector<size_t> lMultipletOf(N);
         for (size_t k=0;k<S.size();k++) for (size_t f=S[k].first;f<S[k].second;f++) lMultipletOf[f]=k;
-        // the GROUP-MAJOR pair order UniqueQuartets uses (group pair first, then shell pair)
+        // the GROUP-MAJOR pair order UniqueQuartets uses (group pair first, then LMultiplet pair)
         const auto& G=e->LContractionGroups();
         std::vector<size_t> groupOf(S.size());
         for (size_t g=0;g<G.size();g++) for (size_t k=G[g].first;k<G[g].second;k++) groupOf[k]=g;
@@ -242,13 +242,13 @@ void SphericalBlockedIsElementwise(const std::vector<Atom>& atoms, const char* w
 
 TEST(M_ERI4Blocks, TheLMultipletBlockedJAndKAreTheElementwiseOnes_H2O2) {BlockedIsElementwise({{8,{-1.322808,0,0}}, {8,{1.322808,0,0}}, {1,{-0.949557,1.520749,0.878005}}, {1,{0.949557,-1.520749,0.878005}}}, "H2O2 dzvp");}
 TEST(M_ERI4Blocks, TheLMultipletBlockedJAndKAreTheElementwiseOnes_ContractedD) {BlockedIsElementwise({{22,{0,0,0}}, {1,{0,0,3.3}}}, "TiH dzvp");}
-//! A GENERAL CONTRACTION (DZVP-MOLOPT: O's two s, two p and one d shell on ONE exponent set): the group blocks evaluate each primitive
+//! A GENERAL CONTRACTION (DZVP-MOLOPT: O's two s, two p and one d Contraction on ONE ExponentSet): the group blocks evaluate each primitive
 //! quartet once for every member quartet, and every value is still FourC's.  OH (N 19), canonical entries only, to keep the per-element reference affordable.
 TEST(M_ERI4Blocks, TheGroupBlockedJAndKAreTheElementwiseOnes_GeneralContraction)
 {
     BlockedIsElementwise({{8,{0,0,0}}, {1,{0,0,1.832}}}, "OH molopt", "dzvp_molopt_gth.bsd", true, /*packing*/false);
 }
-//! The threaded unique-quartet fill IS the serial one, bit for bit: segmented (H2O2 dzvp, one shell per group) and general (k > 1)
+//! The threaded unique-quartet fill IS the serial one, bit for bit: segmented (H2O2 dzvp, one LMultiplet per group) and general (k > 1)
 //! groups (OH DZVP-MOLOPT), at 4 workers.
 TEST(M_ERI4Blocks, TheThreadedFillIsTheSerialOne)
 {

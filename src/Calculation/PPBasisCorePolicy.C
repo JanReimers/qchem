@@ -1,8 +1,8 @@
 // File: Calculation/PPBasisCorePolicy.C  A pseudopotential meets a basis that describes the core it removed: WARN, never refuse.
 //
 // A GTH pseudopotential replaces an element's core by a smooth local field of radius r_loc; a basis built for the valence electrons
-// of that PP has no function much steeper than 1/r_loc^2.  An ALL-ELECTRON basis keeps its core shells (Si DZVP: alpha_max 17,269 against
-// Si q4's r_loc 0.44), and the run computes them anyway: the core shells sit high and empty, so the energy is a valid valence
+// of that PP has no function much steeper than 1/r_loc^2.  An ALL-ELECTRON basis keeps its core Contractions (Si DZVP: alpha_max 17,269 against
+// Si q4's r_loc 0.44), and the run computes them anyway: the core Contractions sit high and empty, so the energy is a valid valence
 // calculation, but the steepest exponent sets the GPW density raster's floor (densityEcut ~ alpha_max), and a 625^3 raster swapped a
 // 14 GB box to death (lane S, Si diamond DZVP under gth-pbe-valence, 2026-12-01).  It is a MODEL choice (pin 31): the run goes on, and
 // the row names the cost it causes.  Policy PPBasisCoreMismatch, filed by SolidSetup (the recipe's basis file) and MoleculeSetup.

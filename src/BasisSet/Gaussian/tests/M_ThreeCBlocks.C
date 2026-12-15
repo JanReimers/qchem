@@ -1,9 +1,9 @@
 // File: BasisSet/Gaussian/tests/M_ThreeCBlocks.C  THE GROUP-BLOCKED 3-CENTRE INTEGRALS (lane H 2026-11-11; OpenWork §4, McMurchie-Davidson
 // "evaluation in blocks"): the Gaussian IBS builds the Dunlap <ab|c> tensors (Repulsion3C for the Coulomb fit, Overlap3C for the Vxc fit)
 // an L-CONTRACTION GROUP triple at a time (NR_Evaluator::RepulsionThreeCGroupBlock: per primitive triple one Ω and one RNLM lookup,
-// the component integrals once for every member shell triple) instead of one per-element kernel call per (ia, ib, ic).  THE CLAIM: every
+// the component integrals once for every member LMultiplet triple) instead of one per-element kernel call per (ia, ib, ic).  THE CLAIM: every
 // entry is the per-element kernel's value BIT FOR BIT -- the same primitive values, coefficient products and accumulation order -- checked
-// element by element against those kernels (the reference seam), on a general contraction (DZVP-MOLOPT: O's s, p and d shells on ONE
+// element by element against those kernels (the reference seam), on a general contraction (DZVP-MOLOPT: O's s, p and d Contractions on ONE
 // exponent set) and a segmented basis (DZVP).
 #include "gtest/gtest.h"
 #include <chrono>
@@ -34,7 +34,7 @@ struct Atom { int Z; rvec3_t R; };
 const std::vector<Atom> theH2O2{{8,{-1.322808,0,0}}, {8,{1.322808,0,0}}, {1,{-0.949557,1.520749,0.878005}}, {1,{0.949557,-1.520749,0.878005}}};
 
 //! Every <ab|c> of both fit tensors against the per-element kernels, exactly.  \a file empty = the registered DZVP.
-//! The largest l among a block's shells (Cartesian: a shell of l holds (l+1)(l+2)/2 functions).
+//! The largest l among a block's LMultiplets (Cartesian: an LMultiplet of l holds (l+1)(l+2)/2 functions).
 int MaxL(const MnD& e)
 {
     int L=0;
@@ -76,7 +76,7 @@ void GroupedIsElementwise(const char* what, const std::string& file, bool expect
         for (size_t ic=0;ic<esf->size();ic++) for (size_t ia=0;ia<N;ia++) for (size_t ib=ia;ib<N;ib++, ++checked)
             if (O.dense[ic](ia,ib)!=e->OverlapThreeC(ia, *e, ib, *esf, ic)) ++badO;
         const double elementwise=std::chrono::duration<double>(std::chrono::steady_clock::now()-t1).count();
-        std::printf("  [3C blocks] %-12s N %zu, fits %zu + %zu: %zu entries; %zu shells in %zu groups; grouped %.2f s, per-element %.2f s\n",
+        std::printf("  [3C blocks] %-12s N %zu, fits %zu + %zu: %zu entries; %zu LMultiplets in %zu groups; grouped %.2f s, per-element %.2f s\n",
                     what, N, ecd->size(), esf->size(), checked, e->LMultipletRanges().size(), e->LContractionGroups().size(), grouped, elementwise);
         EXPECT_EQ(badR, 0u) << what << ": Repulsion3C entries not the per-element kernel's bit for bit";
         EXPECT_EQ(badO, 0u) << what << ": Overlap3C entries not the per-element kernel's bit for bit";
@@ -131,7 +131,7 @@ void ThreadedIsSerial(const char* what, const std::string& file, int workers)
 } // namespace
 
 TEST(M_ThreeCBlocks, TheGroupBlockedFitTensorsAreTheElementwiseOnes_GeneralContraction) {GroupedIsElementwise("H2O2 molopt", "dzvp_molopt_gth.bsd", true);}
-//! The TeF6 test's own basis (lane S L3, 2026-12-10, the c-side contraction hoisted per (triple, pc)): Te's DZVP-MOLOPT-SR d shells
+//! The TeF6 test's own basis (lane S L3, 2026-12-10, the c-side contraction hoisted per (triple, pc)): Te's DZVP-MOLOPT-SR d LMultiplets
 //! against its Coulomb fit (to d), F's p, on one Te-F bond.
 TEST(M_ThreeCBlocks, TheGroupBlockedFitTensorsAreTheElementwiseOnes_TeF)
 {

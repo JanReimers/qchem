@@ -42,7 +42,7 @@ template <class T> size_t ReportConditioning(const tBasisSet<T>& bs)
             rpt::Set("cond",       c.cond);
         }
         // REDUNDANT AOs, a REPORT: what a pivoted Cholesky would drop (empty on a healthy basis).  Nothing is removed here -- the
-        // trim that removes shells is the vet stage (basis.autoTrim); the key said "removed" once and was read as a removal.
+        // trim that removes LMultiplets is the vet stage (basis.autoTrim); the key said "removed" once and was read as a removal.
         for (size_t idx : PivotedCholeskyDrops(sp))
         {
             rpt::Row r("redundant");

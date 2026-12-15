@@ -1,7 +1,7 @@
 // File: Symmetry/tests/M_SphericalRep.C  Real-spherical-harmonic operation reps (S1 of the spherical-SALC plan).
 //
 // SphericalLMultipletRep projects the Cartesian rep through the harmonics' c2s expansion.  These tests pin the
-// math independently of any basis: a p-shell in (x,y,z) order must reproduce R exactly, and the d-shell
+// math independently of any basis: a p LMultiplet in (x,y,z) order must reproduce R exactly, and the d LMultiplet
 // must be a faithful representation D(R1)D(R2)=D(R1R2) with the right C2(z) parities.
 #include <gtest/gtest.h>
 #include <vector>
@@ -31,7 +31,7 @@ static HarmonicC2S DMultiplet()
     };
 }
 
-// p-shell in (x,y,z) order: D_sph(R) == R for every operation.
+// p LMultiplet in (x,y,z) order: D_sph(R) == R for every operation.
 TEST(SphericalRep, p_multiplet_equals_R)
 {
     rvec3_t z(0,0,1), y(0,1,0), d(1,1,0);
@@ -50,7 +50,7 @@ TEST(SphericalRep, d_multiplet_identity_is_I)
         EXPECT_NEAR(D(i,j), (i==j)?1.0:0.0, 1e-12);
 }
 
-// Faithful representation on the d-shell: D(R1) D(R2) = D(R1 R2).
+// Faithful representation on the d LMultiplet: D(R1) D(R2) = D(R1 R2).
 TEST(SphericalRep, homomorphism_d_multiplet)
 {
     rvec3_t z(0,0,1), x(1,0,0);
@@ -69,7 +69,7 @@ TEST(SphericalRep, d_multiplet_C2z_parities)
 {
     rvec3_t z(0,0,1);
     rmat_t D = SphericalLMultipletRep(DMultiplet()).Rep(Op::Cn(z,2).W);
-    std::vector<double> diag = {1,-1,1,-1,1};            // m = -2..+2 order of Dshell()
+    std::vector<double> diag = {1,-1,1,-1,1};            // m = -2..+2 order of DMultiplet()
     for (size_t i=0;i<5;i++) for (size_t j=0;j<5;j++)
         EXPECT_NEAR(D(i,j), (i==j)?diag[i]:0.0, 1e-12);
 }

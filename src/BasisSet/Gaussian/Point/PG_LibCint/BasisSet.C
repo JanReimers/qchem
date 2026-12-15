@@ -43,7 +43,7 @@ class IrrepBasisSet
         virtual ~IrrepBasisSet();
 
         // The number of functions is the evaluator's delivered count (Cartesian (l+1)(l+2)/2 or spherical
-        // 2l+1 per shell), NOT the raw Cartesian PGData count -- in spherical mode they differ.
+        // 2l+1 per LMultiplet), NOT the raw Cartesian PGData count -- in spherical mode they differ.
         virtual size_t  GetNumFunctions() const override {return NR_Evaluator::size();}
         virtual size_t  size() const override {return NR_Evaluator::size();}
         virtual rvec_t     operator() (const rvec3_t&) const override;
@@ -82,11 +82,11 @@ public:
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, Reader*, const Structure*, bool spherical=false);
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L, const Structure*, bool spherical=false);
 
-    //! AO shells for SALC.  Cartesian mode delegates to the Cartesian ExtractAoLMultiplets (libcint's Cartesian
+    //! AO LMultiplets for SALC.  Cartesian mode delegates to the Cartesian ExtractAoLMultiplets (libcint's Cartesian
     //! PGData layout matches PG_Cart's); spherical mode throws -- libcint's own real-harmonic order/norm is
     //! not yet convention-matched (S3b), so it must NOT be silently read as Cartesian.
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
-    //! Its shells' labels in Cartesian mode; NONE (empty) in spherical mode, for the reason \c GetAoLMultiplets throws there: libcint's
+    //! Its LMultiplets' labels in Cartesian mode; NONE (empty) in spherical mode, for the reason \c GetAoLMultiplets throws there: libcint's
     //! real-harmonic component order is not ours, and naming its functions by ours would be the silent trap.
     virtual std::vector<FunctionLabel> MakeFunctionLabels() const override;
 };

@@ -8,6 +8,7 @@ import qchem.ReciprocalLattice;        // ReciprocalLattice + CellGeometry::Make
 import qchem.BasisSet.G_FieldEvaluator; // G_StructureFactor: the fit basis's analytic MakeFourierDensity
 import qchem.Matrix3D;                 // Invert/Transpose (the periodic image window: (A^T A)^-1 diagonals)
 import qchem.Parallel;                 // WorkerThreads (QCHEM_OPENMP_THREADS -- the batched seed sampling)
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::ChargeDensity
 {
@@ -139,8 +140,7 @@ SeedCD::SeedCD(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fitBasis, const Unit
         (*memo)[key]=ff;
         return s*ff;
     };
-    auto* ge=dynamic_cast<const BasisSet::G_StructureFactor*>(itsFitBasis.get());
-    assert(ge && "SeedCD's density-fit basis must be a G_StructureFactor (plane-wave grid engine)");
+    auto* ge=&RequireFace<BasisSet::G_StructureFactor>(itsFitBasis.get(), "SeedCD", "its density-fit basis (a plane-wave grid engine)");
     return ge->MakeFourierDensity(cell, formFactor);
 }
 
@@ -170,7 +170,7 @@ SeedCD::SeedCD(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fitBasis, const Unit
 // iteration-1 m_stag collapse -- doc/SymmetryUpgradePlan.md; gate GPW_SCF.MnOSeedVxcMirrorOnBeckeMesh).
 // Each radial table has compact support [0, Rmax] (RadialDensity clamps to 0 beyond its last node), so the
 // lattice-image sum is FINITE and EXACT: the per-axis image window is |f_j - n_j| <= Rmax*sqrt((A^T A)^-1_jj)
-// (the interplanar-spacing relation MakePeriodicBeckeMesh's shell floor uses), and the only truncation is
+// (the interplanar-spacing relation MakePeriodicBeckeMesh's image-layer floor uses), and the only truncation is
 // the table's own support -- no distance cut.
 //
 // The per-image visitor: every lattice image of atom \a i whose support ball reaches \a r.

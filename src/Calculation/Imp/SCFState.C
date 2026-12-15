@@ -4,7 +4,7 @@ module qchem.SCFState;
 import std.compat;
 
 import qchem.HDF5;
-import qchem.BasisSet.AoLMultipletSource;    // the orbital shells (the basis half of the fingerprint)
+import qchem.BasisSet.AoLMultipletSource;    // the orbital LMultiplets (the basis half of the fingerprint)
 import qchem.Blaze;                     // blazem::eigen (the Löwdin carry's S^{±1/2})
 
 namespace qchem
@@ -93,7 +93,7 @@ void AddLMultipletList(StateFingerprint& fp, const std::vector<std::vector<Symme
 template <class T> std::vector<Symmetry::Molecule::AoLMultiplet> LMultipletsOf(const BasisSet::Orbital_1E_IBS<T>& b)
 {
     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(&b);
-    if (!src) throw std::logic_error("SCFState: a basis block does not report its AO shells (AoLMultipletSource) -- a saved state "
+    if (!src) throw std::logic_error("SCFState: a basis block does not report its AO LMultiplets (AoLMultipletSource) -- a saved state "
                                      "cannot identify this basis");
     return src->GetAoLMultiplets();
 }
@@ -101,7 +101,7 @@ template <class T> std::vector<Symmetry::Molecule::AoLMultiplet> LMultipletsOf(c
 
 void AddLMultiplets(StateFingerprint& fp, const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks)
 {
-    if (blocks.empty()) throw std::logic_error("SCFState::AddShells: no blocks");
+    if (blocks.empty()) throw std::logic_error("SCFState::AddLMultiplets: no blocks");
     std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lists;
     for (const auto* b : blocks) lists.push_back(LMultipletsOf(*b));
     AddLMultipletList(fp, lists);
@@ -458,7 +458,7 @@ void RecordOnlyLegacy(StateFingerprint& fp)
     }
     for (const char* k : {"accuracy.eps", "gpw.accuracyEps"})
         if (auto it=fp.warmNum.find(k); it!=fp.warmNum.end()) { fp.recordNum["accuracy.eps"]=std::move(it->second); fp.warmNum.erase(it); }
-    // basis.name and basis.fileChecksum were REFUSE; they are a label wherever the shells are reported (basis.shellL present).
+    // basis.name and basis.fileChecksum were REFUSE; they are a label wherever the LMultiplets are reported (basis.shellL present).
     if (fp.refuseNum.count("basis.shellL"))
         for (const char* k : {"basis.name", "basis.fileChecksum"})
             if (auto it=fp.refuseStr.find(k); it!=fp.refuseStr.end()) { fp.recordStr[k]=std::move(it->second); fp.refuseStr.erase(it); }

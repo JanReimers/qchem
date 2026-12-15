@@ -37,7 +37,7 @@ namespace qchem::BasisSet
 //
 // Two granularities, because the mesh already carries BOTH batchings and neither had to be built:
 //   SITE   -- the per-atom blocks the Becke build records (Mesh::NSites/SiteBegin/SiteEnd);
-//   BATCH  -- contiguous runs of points, which INSIDE a site are radial-shell groups, because a site's
+//   BATCH  -- contiguous runs of points, which INSIDE a site are RadialSphere groups, because a site's
 //             points are laid out radial-outer x angular-inner by ProductMesh.
 // The reported ratio is the CEILING on the GEMM win: sum_b npts_b n_sig_b^2 against npts n^2.
 template <class U> static void ReportPhiSparsity(const mat_t<U>& P, const qcMesh::Mesh& mesh)

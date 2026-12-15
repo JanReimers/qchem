@@ -160,7 +160,7 @@ TEST(PP_ClosedForm, RefusesAFieldWithNoClosedForm)
 }
 
 // THE PULLBACKS (GeometryOptimizationPlan §13.2; lane B 2026-11-08): PG_Cart's MakeSpeciesFieldPullback (each range) and
-// MakeProjectorPullback, libcint's derivative integrals with each field Gaussian an auxiliary shell, against the central difference of
+// MakeProjectorPullback, libcint's derivative integrals with each field Gaussian an auxiliary LMultiplet, against the central difference of
 // Tr(D M) of the SAME closed-form matrices (our M&D engine) at displaced atoms, the block rebuilt on the moved sites.  Every term of the
 // test field is reached (r^0..r^6 short-range monomials, the erf long part, l = 0..2 projectors, a two-term radial), on a two-species
 // pair with no symmetry axis.  Step h = 1e-4: the truncation error h²/6 |f‴| is ~2e-9 |f‴|, and with a random ±1 D over the block

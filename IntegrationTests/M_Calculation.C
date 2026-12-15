@@ -104,7 +104,7 @@ TEST(DZVP_H2O, HF_Imp_ReportsItsBasisSchema)
         for (const char* k : { "irrep", "nFunctions", "lambdaMin", "lambdaMax", "cond" })
             EXPECT_TRUE(row.contains(k)) << "perIrrep row missing key: " << k;   // cond came from the LASolver
 
-    // basis.elements: the file's shells per element, filed by the reader as it builds (OpenWork "The basis report has nFunctions per
+    // basis.elements: the file's Contractions per element, filed by the reader as it builds (OpenWork "The basis report has nFunctions per
     // irrep but no shells per element", lane B 2026-11-18) -- one row per element, even through the SALC route, and the rows' functions
     // times atoms are the basis.
     ASSERT_TRUE(basis->contains("elements") && (*basis)["elements"].is_array()) << "no basis.elements rows";
@@ -227,7 +227,7 @@ TEST(M_Calculation, WaterLDA)
     // bootstrap's coarse seed mesh poisoned the production run); fixed by mesh-keying Fit_IBS::Norm().
     // So the anchor can stay tight (1e-5) -- if it moves, something regressed.
     // THE LDA MOLECULE ANCHOR AT A CONVERGED MESH (2026-10-31): the default mesh is MHL 80 / Lebedev 29, the default Vxc fit the
-    // δ basis (user ruling "δ default, A1 kept"), and the fit bases keep their D shells.  Was -75.9324615507 on the 30/5 mesh
+    // δ basis (user ruling "δ default, A1 kept"), and the fit bases keep their d LMultiplets.  Was -75.9324615507 on the 30/5 mesh
     // (60 mHa LOW) and -75.8726517 on the A1 Vxc fit with a d-less Coulomb fit.  Independent route: PySCF with the SAME A1_coul
     // Coulomb fit and exact XC, -75.879447 (8 μHa); PySCF exact J -75.877299 (the Coulomb fit itself lowers 2.1 mHa).
     // RE-JUDGED 2026-11-22 (pin 10, lane S; user ruling "Yes, δ default"): the Hartree is the δ fit.  From -75.8794551388 (the A1_coul
@@ -311,7 +311,7 @@ TEST(DZVP_H2O, HF_SamplesItsDensityAndOrbitals)
 
 // ===== The GDM/Ladder molecular path, stressed with BORON (feedback pin: B, not Be) =================
 // Boron's open 2p^1 doublet is the light-atom SCF stress case: plain aufbau+DIIS limit-cycles on the
-// degenerate p shell, which is exactly the regime the DIIS->GDM ladder exists for -- and until this
+// degenerate p NLManifold, which is exactly the regime the DIIS->GDM ladder exists for -- and until this
 // test the molecular GDM/Ladder path had NO gtest coverage at all (it was reachable only through the
 // facade's accelerator option).  Runs UHF (multiplicity=2 promotes to Polarized) on dzvp through the
 // public front door with {.type="Ladder"}, and pins the converged energy as a did-E-move anchor.
@@ -562,9 +562,9 @@ TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)
     EXPECT_LE((*r)->IterationCount(), 2u);
 }
 
-// CLAIM (lane A, 2026-11-10): a SALC state identifies its basis by the SHELLS, as an AO state does.  A SALC block is a combination of
-// the shells and cannot report them, so the state used to record only the basis name, irreps and sizes: a .bsd edited under the same
-// name with the same block sizes restarted without a refusal.  Now the facade records its unsymmetrized basis's shells, the very keys
+// CLAIM (lane A, 2026-11-10): a SALC state identifies its basis by its LMultiplets, as an AO state does.  A SALC block is a combination of
+// the LMultiplets and cannot report them, so the state used to record only the basis name, irreps and sizes: a .bsd edited under the same
+// name with the same block sizes restarted without a refusal.  Now the facade records its unsymmetrized basis's LMultiplets, the very keys
 // that refuse an edited basis on an AO run -- so the two states of one basis carry them EQUAL.
 TEST(DZVP_H2O, HF_ASymmetryBlockedStateIdentifiesItsBasisByItsLMultiplets)
 {
@@ -650,7 +650,7 @@ TEST(DZVP_H2O, HF_ASavedStateIsJudgedByClass)
     auto otherBasis=MoleculeCalculation::Restart(path, MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp2"}}));
     ASSERT_FALSE(otherBasis);
     EXPECT_EQ(otherBasis.Error().why, qchem::RestartRefusal::Why::Mismatch);
-    EXPECT_NE(otherBasis.Error().details.find("basis.exponents"), std::string::npos) << otherBasis.Error().details;   // the shells ARE the basis; its name is a label (2026-12-03)
+    EXPECT_NE(otherBasis.Error().details.find("basis.exponents"), std::string::npos) << otherBasis.Error().details;   // the LMultiplets ARE the basis; its name is a label (2026-12-03)
 
     auto otherModel=MoleculeCalculation::PrepareRestart(path, MoleculeSetup::Resolve(water, {.model=qchem::Model::LDA, .molecule={.basis="dzvp"}}));
     ASSERT_TRUE(otherModel) << otherModel.Error().details;

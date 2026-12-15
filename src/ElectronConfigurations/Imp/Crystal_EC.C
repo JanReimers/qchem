@@ -23,7 +23,7 @@ Crystal_EC::Crystal_EC(const std::vector<Irrep>& irreps, int nUp, int nDown, boo
     for (const auto& irr : irreps) itsSyms.insert(irr.sym);
 }
 
-// ATOM SHELL CONVENTION (BlochQN doc, user design 2026-08-04): an IBZ wedge block carries its k-star
+// ATOM NLMANIFOLD CONVENTION (BlochQN doc, user design 2026-08-04): an IBZ wedge block carries its k-star
 // multiplicity as its SPATIAL degeneracy (one stored representative per star), so in insulator mode the
 // block fills star x Nval electrons -- every star copy's electrons flow through the one block, each band
 // holding star x 2.  An unfolded mesh point (star = 1) is unchanged.  Metal (global-mu) mode instead asks

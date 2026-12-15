@@ -1,7 +1,7 @@
 // File: TRIMRepresentationUT.C  A REAL TRIM block away from Γ is a Representation<double> too (V-BS-SYMMETRY S3, user 2026-11-03):
 // on Si k222 the X-type block exists twice -- complex (a forced-complex build) and real (the exact narrow) -- over the same functions.
 // The complex block answers its little group exactly (the trace pairing; a symmetrized D is reproduced).  The real block is AUTOMATIC
-// (user, 2026-11-03): its M is built in its own functions -- shells and exact ±1 TRIM phases -- and narrowed by the one exact narrow
+// (user, 2026-11-03): its M is built in its own functions -- LMultiplets and exact ±1 TRIM phases -- and narrowed by the one exact narrow
 // (Lattice::ToScalar), so it answers EVERY little-group op, exactly as the complex block over the same functions does.
 #include "gtest/gtest.h"
 #include <cmath>

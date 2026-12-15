@@ -61,7 +61,7 @@ TEST(M_LibCint, matrix_1E_matches_scalar)
 }
 
 // Cartesian g (LMax=4) through the M&D engine vs libcint (OpenWork §3 "l=4 (g) shells", 2026-10-21): the g row is
-// the first one no CP2K/QE gate exercises, so libcint is its oracle before a g shell is trusted in a lattice run.
+// the first one no CP2K/QE gate exercises, so libcint is its oracle before a g LMultiplet is trusted in a lattice run.
 TEST(M_LibCint, matrix_1E_matches_scalar_g)
 {
     Molecule* h2o = MakeWater();
@@ -112,7 +112,7 @@ TEST(M_LibCint, matrix_3C_4C_match_scalar)
 // (<grad i|grad j> = <-nabla^2>) matrices -- that pins the cart->sph map, the order and the normalization together, with no
 // convention-matching of our own.  ONE off-origin atom, so every product is a polynomial of degree <= 6 on one centre and
 // Lebedev 35 is exact: the residual is radial quadrature only (on water the Becke partition of the cross-centre products
-// leaves ~1e-6, which would hide a small convention error).  LMax=3: f is the first shell whose cart->sph map is not a
+// leaves ~1e-6, which would hide a small convention error).  LMax=3: f is the first LMultiplet whose cart->sph map is not a
 // relabelling of a few monomials.
 TEST(M_LibCint, spherical_grid_eval_matches_matrices)
 {

@@ -56,7 +56,7 @@ struct CartTerm
 };
 
 //! \brief A "Cartesian-to-spherical" map: a list of harmonics, each expressed as its Cartesian-monomial
-//! expansion.  \c c2s[m] is the m-th harmonic of a shell, ordered by the basis's own m-convention.
+//! expansion.  \c c2s[m] is the m-th harmonic of an LMultiplet, ordered by the basis's own m-convention.
 using HarmonicC2S = std::vector<std::vector<CartTerm>>;
 
 //! \brief The \f$2l+1\f$ real regular solid harmonics \f$R_{l,m}\f$ of ANY \a l, generated (not tabulated):
@@ -103,9 +103,9 @@ inline HarmonicC2S GenerateSolidHarmonics(int l)
 }
 
 //! \brief The \f$2l+1\f$ real regular solid harmonics \f$R_{l,m}\f$ (homogeneous degree-\f$l\f$ harmonic
-//! polynomials, \f$\nabla^2 R=0\f$) for shell \a l, ordered \f$m=-l..+l\f$, each as its Cartesian-monomial
+//! polynomials, \f$\nabla^2 R=0\f$) for an LMultiplet of \a l, ordered \f$m=-l..+l\f$, each as its Cartesian-monomial
 //! expansion (\c l=0..3 = s,p,d,f tabulated; \c l>=4 = \c GenerateSolidHarmonics -- until 2026-10-21 an assert,
-//! compiled out in Release, so a g shell came back EMPTY and broke the spherical lattice view three ways).  RAW coefficients: only the RELATIVE weights within
+//! compiled out in Release, so a g LMultiplet came back EMPTY and broke the spherical lattice view three ways).  RAW coefficients: only the RELATIVE weights within
 //! each \f$m\f$ matter (the overall per-harmonic scale is fixed elsewhere by unit self-overlap).  Shared by
 //! the spherical-Gaussian basis evaluator (which folds in normalisation) and the qcSymmetry spherical
 //! operation-rep builder (which projects the Cartesian rep through this map).

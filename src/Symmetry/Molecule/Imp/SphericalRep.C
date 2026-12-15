@@ -1,4 +1,4 @@
-// File: Symmetry/Imp/SphericalRep.C  Implementation of the real-spherical shell representation.
+// File: Symmetry/Imp/SphericalRep.C  Implementation of the real-spherical LMultiplet representation.
 module;
 #include <cassert>
 module qchem.Symmetry.Molecule.SphericalRep;
@@ -7,7 +7,7 @@ import std.compat;
 namespace qchem::Symmetry::Molecule
 {
 
-// Tiny dense helpers (shells are <= 7 wide); hand-rolled so this stays independent of which free-function
+// Tiny dense helpers (LMultiplets are <= 7 wide); hand-rolled so this stays independent of which free-function
 // Blaze ops the module surface re-exports.
 static rmat_t transpose(const rmat_t& A)
 {
@@ -59,7 +59,7 @@ rmat_t SphericalLMultipletRep::Rep(const rmat3d_t& R) const
     const HarmonicC2S& c2s = itsC2S;
     const size_t nSph = c2s.size();
 
-    // Collect the distinct Cartesian monomials appearing across the harmonics -> the Cartesian shell.
+    // Collect the distinct Cartesian monomials appearing across the harmonics -> the Cartesian LMultiplet.
     std::map<IVec3, size_t> index;
     std::vector<IVec3>      exps;
     for (const auto& h : c2s)

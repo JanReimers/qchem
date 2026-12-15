@@ -1,4 +1,4 @@
-// File: Symmetry/Imp/OperationRep.C  Whole-basis operation rep: center permutation + per-shell angular rep.
+// File: Symmetry/Imp/OperationRep.C  Whole-basis operation rep: center permutation + per-LMultiplet angular rep.
 module;
 #include <cassert>
 module qchem.Symmetry.Molecule.OperationRep;
@@ -17,17 +17,17 @@ rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const rma
     double tol2 = tol*tol;
     for (const auto& B : lMultiplets)
     {
-        rvec3_t img = origin + R*(B.center - origin);     // where this shell's center maps to
-        const AoLMultiplet* Bp = nullptr;                      // the image shell (same type, at img)
+        rvec3_t img = origin + R*(B.center - origin);     // where this LMultiplet's center maps to
+        const AoLMultiplet* Bp = nullptr;                      // the image LMultiplet (same type, at img)
         for (const auto& C : lMultiplets)
             if (C.lMultipletType==B.lMultipletType)
             {
                 rvec3_t d = C.center - img;
                 if (d*d <= tol2) { Bp = &C; break; }
             }
-        assert(Bp && "BuildOperationRep: no image shell -- R is not a symmetry of the basis");
+        assert(Bp && "BuildOperationRep: no image LMultiplet -- R is not a symmetry of the basis");
 
-        // The shell's own angular rep D(b,a) -- Cartesian or spherical, the builder does not distinguish.
+        // The LMultiplet's own angular rep D(b,a) -- Cartesian or spherical, the builder does not distinguish.
         rmat_t D = B.rep->Rep(R);
         size_t nc = B.nComponents();
         for (size_t a=0;a<nc;a++) for (size_t b=0;b<nc;b++)
@@ -54,7 +54,7 @@ rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const ::q
                 rvec3_t d = C.center - img;
                 if (d*d <= tol2) { Bp = &C; break; }
             }
-        if (!Bp) throw std::logic_error("BuildOperationRep: a shell has no image under the op -- it is not a symmetry of this basis");
+        if (!Bp) throw std::logic_error("BuildOperationRep: an LMultiplet has no image under the op -- it is not a symmetry of this basis");
         rmat_t D = B.rep->Rep(R);
         size_t nc = B.nComponents();
         for (size_t a=0;a<nc;a++) for (size_t b=0;b<nc;b++)
@@ -74,7 +74,7 @@ std::vector<rmat_t> BuildOnSiteRep(const std::vector<AoLMultiplet>& lMultiplets,
         for (const auto& sh : lMultiplets)
         {
             const rmat_t b=sh.rep->Rep(r); const size_t k=sh.nComponents();
-            if (sh.norm.size()!=k) throw std::logic_error("BuildOnSiteRep: a shell without its per-component norms");
+            if (sh.norm.size()!=k) throw std::logic_error("BuildOnSiteRep: an LMultiplet without its per-component norms");
             // normalised rep (BuildOperationRep's convention): phi_a(R^-1 r) = Sum_b (N_a/N_b) Rep(b,a) phi_b(r)
             for (size_t bb=0;bb<k;bb++) for (size_t a=0;a<k;a++) d(at+bb,at+a)=(sh.norm[a]/sh.norm[bb])*b(bb,a);
             at+=k;

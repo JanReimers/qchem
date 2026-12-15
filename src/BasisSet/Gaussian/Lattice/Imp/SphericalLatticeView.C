@@ -9,37 +9,38 @@ module qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;
 import std.compat;
 import qchem.BasisSet;                        // Real_BS / tBasisSet<double>
 import qchem.BasisSet.Orbital_1E_IBS;         // Real_OIBS faces (IDs, 1E integrals, VectorFunction)
-import qchem.BasisSet.Gaussian.Point.IBS;           // Gaussian::Orbital_1E_IBS (GetAoLMultiplets -- the inner shell source)
+import qchem.BasisSet.Gaussian.Point.IBS;           // Gaussian::Orbital_1E_IBS (GetAoLMultiplets -- the inner LMultiplet source)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;  // the periodic capability the view answers
 import qchem.BasisSet.Internal.BasisSetImp;   // the one-block Real_BS container
 import qchem.BasisSet.Internal.IrrepBasisSetImp;   // the view block's cache, index and token (S3a)
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
 import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet (+ LMultipletRep::Monomials soft capability)
-import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep -- the view's own shell reps (GetAoLMultiplets)
+import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep -- the view's own LMultiplet reps (GetAoLMultiplets)
 import qchem.BasisSet.AoLMultipletSource;          // the face the inner block answers and this view forwards
 import qchem.BasisSet.BareCoulombSource;      // idem, TRANSFORMED through T (ACBN0, +U increment 3)
 import qchem.Math.Angular;                    // Math::SphericalLMultiplet / Monomial (the C_l source of truth)
 import qchem.Structure;
 import qchem.UnitCell;
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::BasisSet::Gaussian::PG_Spherical
 {
 using Symmetry::Molecule::AoLMultiplet;
 
 //--------------------------------------------------------------------------------------------------
-// The cart->sphere transform T (nCart x nSph), block-diagonal per shell.  A shell whose monomial
+// The cart->sphere transform T (nCart x nSph), block-diagonal per LMultiplet.  An LMultiplet whose monomial
 // degree is <=1 (s, p) passes through as identity -- a Cartesian s/p IS a spherical s/p (kept in the
-// basis's own component order).  A degree-L>=2 Cartesian shell ((L+1)(L+2)/2 components) maps to its
+// basis's own component order).  A degree-L>=2 Cartesian LMultiplet ((L+1)(L+2)/2 components) maps to its
 // 2L+1 real solid harmonics: column coefficients c_t/N_c from Math::SphericalLMultiplet's RAW expansion
 // (the code's single source of truth for the m-convention), then each column is normalised against
-// the INNER shell's own overlap block -- so the normalisation convention is measured, not re-derived.
+// the INNER LMultiplet's own overlap block -- so the normalisation convention is measured, not re-derived.
 // \a colNorm receives each view column's normalisation N in the AoLMultiplet convention (AO = N x raw):
 // the inner N_c for a pass-through s/p component, 1/nrm for a harmonic -- what the view's OWN AoLMultiplet
 // table reports, so BuildOperationRep's N_a/N_b ratio turns the RAW harmonic rep into the rep on the
 // view's unit-normalised functions.  (2026-09-21: the table used to say "all ones", which is false for the
 // raw harmonics -- their angular norms differ 1 : 3 : 4 across m -- and made the +U site-group rep
-// non-orthogonal: a d shell under O_h came out as THREE irreps.)
+// non-orthogonal: a d LMultiplet under O_h came out as THREE irreps.)
 static rmat_t BuildCartToSphere(const std::vector<AoLMultiplet>& lMultiplets, const hmat_t<double>& S, size_t nCart, rvec_t& colNorm)
 {
     // Pass 1: the spherical column count.
@@ -49,20 +50,20 @@ static rmat_t BuildCartToSphere(const std::vector<AoLMultiplet>& lMultiplets, co
     {
         const auto monos=lMultiplets[s].rep->Monomials();
         if (monos.empty())
-            throw std::runtime_error("SphericalLatticeView: inner shell "+std::to_string(s)
+            throw std::runtime_error("SphericalLatticeView: inner LMultiplet "+std::to_string(s)
                 +" does not expose Cartesian monomials (LMultipletRep::Monomials) -- only a Cartesian-monomial "
                  "basis can be viewed spherically");
         const int L=monos.front().n+monos.front().l+monos.front().m;
         for (const auto& m : monos)
             if (m.n+m.l+m.m != L)
-                throw std::runtime_error("SphericalLatticeView: mixed-degree shell (not a pure-L Cartesian shell)");
+                throw std::runtime_error("SphericalLatticeView: mixed-degree LMultiplet (not a pure-L Cartesian LMultiplet)");
         lMultipletL[s]=L;
         if (L<=1) nSph+=monos.size();
         else
         {
             if (size_t((L+1)*(L+2)/2)!=monos.size())
                 throw std::runtime_error("SphericalLatticeView: degree-"+std::to_string(L)
-                    +" shell with "+std::to_string(monos.size())+" components is not a full Cartesian shell");
+                    +" LMultiplet with "+std::to_string(monos.size())+" components is not a full Cartesian LMultiplet");
             nSph+=size_t(2*L+1);
         }
     }
@@ -89,9 +90,9 @@ static rmat_t BuildCartToSphere(const std::vector<AoLMultiplet>& lMultiplets, co
             rvec_t v(nc,0.0);
             for (const auto& t : harmonic)
             {
-                size_t c=nc;                                       // find the term's component in THIS shell's order
+                size_t c=nc;                                       // find the term's component in THIS LMultiplet's order
                 for (size_t i=0;i<nc;i++) if (monos[i]==t.p) { c=i; break; }
-                if (c==nc) throw std::runtime_error("SphericalLatticeView: harmonic monomial missing from shell");
+                if (c==nc) throw std::runtime_error("SphericalLatticeView: harmonic monomial missing from LMultiplet");
                 v[c]=t.c/sh.norm[c];                               // AO_c = N_c (mono_c radial)  =>  mono_c radial = AO_c/N_c
             }
             double nrm2=0.0;                                       // S-block normalisation: nrm^2 = v^T S_block v
@@ -129,8 +130,8 @@ public:
     {
         for (size_t i=0;i<itsT.rows();i++)
             for (size_t j=0;j<itsT.columns();j++) itsTc(i,j)=dcmplx(itsT(i,j),0.0);
-        // T's NONZEROS, per spherical function (2026-08-20).  T is block-diagonal per shell and IDENTITY
-        // for every s/p shell, so a dense trans(T)*v does ~nCart*nSph flops to compute what is, per output,
+        // T's NONZEROS, per spherical function (2026-08-20).  T is block-diagonal per LMultiplet and IDENTITY
+        // for every s/p LMultiplet, so a dense trans(T)*v does ~nCart*nSph flops to compute what is, per output,
         // a 1-to-6 term sum.  On the GPW mesh path that dense product ran once per LATTICE IMAGE per mesh
         // point -- ~150x more often than the physics needs, and it was 10.6% of the whole run's cycles.
         // Ascending c, so the accumulation order matches the dense product's exactly (the skipped terms
@@ -153,8 +154,8 @@ public:
         os << "Spherical lattice view ("<<GetNumFunctions()<<" of "<<itsT.rows()<<" Cartesian) over: ";
         return itsObs->Write(os);
     }
-    //! SALC over the view is doc/SphericalLatticePlan.md I4 (needs spherical AoShells); loud until then.
-    //! The view's OWN shell table (2026-09-19 -- it used to throw "plan I4"): one shell per inner shell, same
+    //! SALC over the view is doc/SphericalLatticePlan.md I4 (needs spherical AoLMultiplets); loud until then.
+    //! The view's OWN LMultiplet table (2026-09-19 -- it used to throw "plan I4"): one LMultiplet per inner LMultiplet, same
     //! centre and lMultipletType, offset in the VIEW's column order (the order BuildCartToSphere assigns), and the
     //! rep that describes what the view's functions ARE -- the inner Cartesian rep for \f$l\le1\f$ (those
     //! columns are the inner functions unchanged) and the \f$2l+1\f$ real solid harmonics above it.  Every
@@ -169,7 +170,7 @@ public:
     //! columns touch, carried through \f$T\f$ on all four indices (exact -- no fit, no lattice sum).
     virtual BasisSet::ERI4Block BareCoulomb(const std::vector<size_t>& cols) const override
     {
-        const auto& src=dynamic_cast<const BasisSet::BareCoulombSource&>(*itsObs);
+        const auto& src=RequireFace<BasisSet::BareCoulombSource>(*itsObs, "SphericalLatticeView", "the viewed orbital block");
         std::vector<size_t> cart;                                   // the inner components these columns touch
         for (size_t s : cols) for (const auto& [c,t] : itsTnz[s]) if (std::find(cart.begin(),cart.end(),c)==cart.end()) cart.push_back(c);
         rmat_t Tsub(cart.size(), cols.size(), 0.0);
@@ -180,7 +181,7 @@ public:
     }
     virtual std::vector<AoLMultiplet> GetAoLMultiplets() const override
     {
-        const auto& src=dynamic_cast<const BasisSet::AoLMultipletSource&>(*itsObs);
+        const auto& src=RequireFace<BasisSet::AoLMultipletSource>(*itsObs, "SphericalLatticeView", "the viewed orbital block");
         const std::vector<AoLMultiplet> inner=src.GetAoLMultiplets();
         std::vector<AoLMultiplet> out; out.reserve(inner.size());
         size_t col=0;
@@ -261,7 +262,7 @@ public:
     // on the MnO benchmark cell).  This override is only expressible because the inner basis does the
     // image sum: with the sum in the periodic CALLER, the caller holds an abstract basis and cannot know
     // a transform is hiding inside it (doc/OpenWork.md Step 3).  Same nonzero-only contraction as
-    // operator() -- T is block-diagonal per shell and IDENTITY for every s/p shell.
+    // operator() -- T is block-diagonal per LMultiplet and IDENTITY for every s/p LMultiplet.
     virtual void BlochPointValues(const rvec3vec_t& pts, const cellphase_t& phase, const UnitCell& A,
                                   mat_t<dcmplx>& Phi) const override
     {
@@ -401,7 +402,7 @@ public:
                                                       fieldSharpness,relFieldSharp,staticField,fold));
     }
     //! Through T: Tr(D_sph h_sph) = Tr(D_cart h_cart) with D_cart = T D_sph T^T, and T is geometry-free (a fixed cart->sphere map on
-    //! each shell), so the pullback is the inner block's at the expanded density.
+    //! each LMultiplet), so the pullback is the inner block's at the expanded density.
     virtual rvec3vec_t IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                                   const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                   const std::vector<double>& ecut_L, const LatticeScreener& screener,
@@ -438,8 +439,8 @@ public:
         for (size_t b=0;b<terms.size();b++) cart.push_back({&expanded[b], terms[b].second});
         return itsLat->IntegratePotentialVirialFolded(V_L,cart,A,N_L,ecut_L,screener,relFieldSharp,staticField);
     }
-    //! A view function's level is its Cartesian shell's (\c itsTnz[s] lists one shell's components): the inner assignment read at one
-    //! component of each view function's shell.
+    //! A view function's level is its Cartesian LMultiplet's (\c itsTnz[s] lists one LMultiplet's components): the inner assignment read at one
+    //! component of each view function's LMultiplet.
     virtual std::vector<size_t> DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const override
     {
         const std::vector<size_t> inner=itsLat->DensityPairLevels(ecut_L,relFieldSharp);

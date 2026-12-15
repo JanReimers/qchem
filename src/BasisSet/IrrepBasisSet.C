@@ -124,7 +124,7 @@ public:
     //! while still (pre-Step-3) storing \c dcmplx.
     bool IsReal() const {return GetSymmetry().IsReal();}
     virtual size_t GetNumFunctions() const=0;
-    // (No Emit*() on this face -- V1.14: a basis that has something to report (an exponent shell) announces it
+    // (No Emit*() on this face -- V1.14: a basis that has something to report (an ExponentSet) announces it
     //  at its own construction; a class is never told by another WHEN to report.)
     // The single bridge that supplies DBCacheClient::CacheDim() for EVERY concrete cache client (they
     // are all IrrepBasisSet<T>); the abstract integral mixins stay CacheDim()-pure.

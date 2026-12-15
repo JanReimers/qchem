@@ -147,7 +147,7 @@ GaussianRF* Gaussian94Reader::ReadNext(const Site& atom)
         {
             throw std::runtime_error("Gaussian94Reader::ReadNext: the number of primitives in a "
                 "contraction is "+std::to_string(nCont)+"; it must be positive.  The file is malformed at "
-                "this shell, or the previous shell consumed too many lines.");
+                "this ExponentSet, or the previous one consumed too many lines.");
         }
         if (nCont == 1)                //Read in a primative.
             ret = ReadPrimative(MaxL, atom);
@@ -183,7 +183,7 @@ GaussianRF* Gaussian94Reader::ReadContracted(int nCont, int maxL, const Site& at
     if (itsLs.size()>1 && blazem::column(coeff,0) != blazem::column(coeff,1))
     {
         throw std::runtime_error("Gaussian94Reader::ReadContracted: this is a shared-radial (SP/\"L\") "
-            "shell -- its contraction coefficients differ between the L values sharing one exponent set -- "
+            "ExponentSet -- its contraction coefficients differ between the L values sharing one exponent set -- "
             "and the reader does not build those yet (doc/CleanupCandidates.md R1.0b).  It is a MISSING "
             "FEATURE, not a corrupt file: the basis is legal Gaussian94.");
     }

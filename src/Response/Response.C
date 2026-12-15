@@ -70,7 +70,7 @@ AmplitudeProbe MakeHubbardProbe(const Reference& ref, const WaveFunction::cWaveF
 //! \f$\chi_{MM}=\sum_{cc'}\chi_{cc'}\f$ over a manifold's channels.
 enum class HubbardResolution
 {
-    Manifold,   //!< one channel per manifold: hp.x's shell-averaged U
+    Manifold,   //!< one channel per manifold: hp.x's manifold-averaged U
     Slot,       //!< one per U SLOT of the +U term (site irrep x grey parent; an irrep occurring k times is ONE k x dim channel)
     Eigen,      //!< one per occupation EIGEN-ORBITAL inside each slot (the spin-summed n; a multi-dimensional irrep's
                 //!< partners grouped) -- QE's orbital_resolved / Macke et al. JCTC 20, 4824 (2024)

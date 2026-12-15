@@ -21,13 +21,13 @@ import std.compat;
 
 export namespace qchem
 {
-    //! A valence Gaussian basis to GENERATE for one element under its GTH pseudopotential.  The \c shells are
-    //! per-l exponent lists (l, exponents): the atomic pseudo-atom SCF is run in EXACTLY these shells to
+    //! A valence Gaussian basis to GENERATE for one element under its GTH pseudopotential.  The \c exponentSets are
+    //! per-l exponent lists (l, exponents): the atomic pseudo-atom SCF is run in EXACTLY these ExponentSets to
     //! validate them (single source of truth -- validate what you emit), then they are emitted verbatim.  The
     //! atomic solver occupies only the l's the CHARGE STATE fills (\c electrons: F- 8, neutral F 7, Na 1), so
-    //! higher-l polarization shells ride along un-validated (as intended).  Exponents MAY be SHARED across l (an
+    //! higher-l polarization ExponentSets ride along un-validated (as intended).  Exponents MAY be SHARED across l (an
     //! SP-style set): the Gaussian94 reader keeps every l of a shared exponent (e7cd6cab, 2026-10-26; the old "keep them
-    //! disjoint" rule worked around a reader bug since fixed).  Sharing is supported, and is what the shell-block integrals
+    //! disjoint" rule worked around a reader bug since fixed).  Sharing is supported, and is what the ExponentSet-block integrals
     //! can exploit (OpenWork §4, shared-exponent superblocks; not yet measured).
     struct ValenceBasisRecipe
     {
@@ -40,8 +40,8 @@ export namespace qchem
         //! back NEUTRAL.
         int          electrons   = -1;
         std::string  functional  = "LDA";   //!< GTH parameter set (the GPW/PP stack is LDA today)
-        //! The per-l shells: (l, exponents), one uncontracted primitive each.  Validated AND emitted verbatim.
-        //! Exponents may be shared across l (see the class note).  Higher-l polarization shells go here too.
+        //! The per-l ExponentSets: (l, exponents), one uncontracted primitive each.  Validated AND emitted verbatim.
+        //! Exponents may be shared across l (see the class note).  Higher-l polarization ExponentSets go here too.
         std::vector<std::pair<int,std::vector<double>>> exponentSets;
         std::string  name;                  //!< reserved for future per-recipe naming (file title set at assembly)
         //! SPIN-RESOLVED seed density (doc/SCFSeedingPlan.md sec 10, GenerateSeedDensity only): run the
@@ -63,7 +63,7 @@ export namespace qchem
     };
 
     //! The outcome: the atomic pseudo-atom energy in the generated basis (the validation number) and the
-    //! Gaussian94 element BLOCK (` El 0 <shells> ****`).  \c converged reports the density gate; the energy is
+    //! Gaussian94 element BLOCK (` El 0 <Contractions> ****`).  \c converged reports the density gate; the energy is
     //! stable regardless (the degenerate open-shell density need not settle -- see doc/GPWPlan.md).  Following
     //! the BasisSetData convention, a .bsd file is organised by basis-set TYPE (not element): one file holds
     //! many element blocks -- so callers ASSEMBLE the per-element blocks with AssembleBasisFile().
@@ -77,7 +77,7 @@ export namespace qchem
     //! accuracy-pool Gaussian basis (\c BasisSetAccuracy::High) -- the ~complete-basis energy this PP can reach.
     //! A recipe's window is judged by how close its energy sits to this floor (the gap is the incompleteness).
     //! Returns NaN if the reference SCF fails (e.g. pool ill-conditioning for that element).  Only \c element,
-    //! \c Zion, \c electrons and \c functional of the recipe are used (the \c shells are ignored -- the pool
+    //! \c Zion, \c electrons and \c functional of the recipe are used (the \c exponentSets are ignored -- the pool
     //! basis is used instead).
     double GenerateFloorEnergy(const ValenceBasisRecipe&);
 

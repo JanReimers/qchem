@@ -23,7 +23,7 @@ using namespace qchem::BasisSet::Gaussian::PG_Cart;
 using SymmetryAdapted_IBS      = ::qchem::BasisSet::SymmetryAdapted_IBS;          // ::BasisSet (the class clashes)
 using SymmetryAdaptedBasisSet  = ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet;
 
-// Build a real Cartesian-Gaussian basis on H2O, extract its shells, and run the full
+// Build a real Cartesian-Gaussian basis on H2O, extract its LMultiplets, and run the full
 // symmetry pipeline (detect -> abelian group -> SALCs).  Validates the bridge end to end.
 TEST(PGSymmetry, water_extract_and_SALCs)
 {
@@ -33,12 +33,12 @@ TEST(PGSymmetry, water_extract_and_SALCs)
     h2o.Insert(Site{1, rvec3_t(0,-0.757, -0.467)});   // H
 
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);                          // s + p shells, 2 exponents each
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);                          // s + p LMultiplets, 2 exponents each
 
     auto lMultiplets = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
 
-    // nAO = 3 atoms * (2 s-functions + 2 p-shells * 3) = 3 * 8 = 24.
+    // nAO = 3 atoms * (2 s-functions + 2 p-LMultiplets * 3) = 3 * 8 = 24.
     size_t nAO = 0;
     for (const auto& s : lMultiplets) nAO = std::max(nAO, s.offset + s.nComponents());
     EXPECT_EQ(nAO, 24u);

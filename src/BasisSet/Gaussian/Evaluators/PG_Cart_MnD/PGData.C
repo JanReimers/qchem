@@ -40,7 +40,7 @@ struct PGData
     //! WHY IT EXISTS: this is the pointwise sweep behind every mesh quadrature (the atom-centred XC mesh's
     //! Phi tables, molecular Becke grids), and under a PERIODIC Bloch sum it runs once per LATTICE IMAGE
     //! per mesh point -- hundreds of image evaluations of which only the few nearby ones carry anything.
-    //! Unscreened, the sweep pays a contracted exp() per shell for every one of them.
+    //! Unscreened, the sweep pays a contracted exp() per Contraction for every one of them.
     //! Lazily built and cached (geometry-fixed, like the radials themselves).
     //! Built EAGERLY by \c Init (never lazily): the pointwise sweep runs inside \c MakePhi 's OpenMP
     //! region when \c QCHEM_OPENMP_THREADS is set, so a lazy first call would arrive on several threads at

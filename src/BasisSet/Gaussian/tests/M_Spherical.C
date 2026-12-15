@@ -3,7 +3,7 @@
 // Increment-1 guard for PG_Spherical_MnD: the real-solid-harmonic transform must produce mutually
 // orthogonal spherical functions.  We assemble the raw spherical self-overlap <chi_m|chi_m'> from the
 // trusted Cartesian overlap (GaussianRF::Overlap2C) and the transform coefficients, and require it to be
-// diagonal -- which is exactly the statement that the 2l+1 functions of a shell are orthogonal.  This
+// diagonal -- which is exactly the statement that the 2l+1 functions of an LMultiplet are orthogonal.  This
 // validates the transform end to end against already-oracle-verified Cartesian integrals.
 #include "gtest/gtest.h"
 #include <algorithm>   // std::sort (the ordering-invariant spectra in the view gates)
@@ -34,7 +34,7 @@ using qchem::Math::SphericalLMultiplet;
 using PG_Spherical_MnD::NR_Evaluator;
 using PG_Cart_MnD::GaussianRF;
 
-// Raw <chi_i | chi_j> over a single-primitive shell of total angular momentum l, centred at the origin.
+// Raw <chi_i | chi_j> over a single-primitive LMultiplet of total angular momentum l, centred at the origin.
 static void check_orthogonal(int l)
 {
     GaussianRF rf(1.3, rvec3_t(0,0,0), l);     // one exponent
@@ -99,7 +99,7 @@ TEST(M_Spherical, generated_harmonics_match_tables_and_are_harmonic)
 }
 
 // --- Increment 2: the 1E spherical evaluator ------------------------------------------------------
-// Two centres on the z-axis, each carrying one s shell and one d shell.  Building the evaluator's
+// Two centres on the z-axis, each carrying one s LMultiplet and one d LMultiplet.  Building the evaluator's
 // Overlap/Grad2 through the transform-on-Cartesian kernels must give: a normalised diagonal (=1), an
 // orthonormal block per centre (s vs d on one centre -> 0, the 5 d's mutually -> 0), and symmetry.
 TEST(M_Spherical, evaluator_1E)
@@ -136,7 +136,7 @@ TEST(M_Spherical, evaluator_1E)
 }
 
 // --- Increment 3: the 3-centre (DFT) and 4-centre (HF) kernels ------------------------------------
-// Two d shells on two centres (10 components).  The transform-summed 3C/4C must obey the standard
+// Two d LMultiplets on two centres (10 components).  The transform-summed 3C/4C must obey the standard
 // integral permutation symmetries -- (ab|c)=(ba|c) and (ab|cd)=(ba|cd)=(ab|dc)=(cd|ab) -- which the
 // Cartesian kernels (oracle-verified) already satisfy and the spherical transform must preserve.
 TEST(M_Spherical, evaluator_3C4C_symmetry)
@@ -168,8 +168,8 @@ TEST(M_Spherical, evaluator_3C4C_symmetry)
 // --- Increment 5: the DFT fit-basis kernels (Charge + 2-centre Coulomb metric) --------------------
 // The defining property of a spherical fit basis: every l>0 real solid harmonic is contaminant-free, so
 // its monopole charge integral is exactly zero -- only the s components carry charge.  (This is what makes
-// the spherical fit smaller than the Cartesian one: the Cartesian d-shell's xx+yy+zz is an l=0 charge-
-// carrying function the spherical shell drops.)  Plus the Coulomb metric is symmetric + positive.
+// the spherical fit smaller than the Cartesian one: the Cartesian d-LMultiplet's xx+yy+zz is an l=0 charge-
+// carrying function the spherical LMultiplet drops.)  Plus the Coulomb metric is symmetric + positive.
 TEST(M_Spherical, fit_kernels)
 {
     std::vector<GaussianRF> radials; radials.reserve(2);
@@ -198,7 +198,7 @@ TEST(M_Spherical, fit_kernels)
 // faces alone (engine-blind).  Two gates:
 //  (1) NULL TEST: an s/p-only basis has NO contaminants, so the view must reproduce the inner
 //      matrices EXACTLY (T = identity).
-//  (2) NATIVE-FAMILY ORACLE: a d shell viewed spherically must match the NATIVE PG_Spherical
+//  (2) NATIVE-FAMILY ORACLE: a d LMultiplet viewed spherically must match the NATIVE PG_Spherical
 //      family (same exponents) matrix-for-matrix -- the m-ordering and normalisation conventions
 //      agree end to end, or this fails loudly.
 TEST(M_SphericalView, sp_null_test)
@@ -302,11 +302,11 @@ static void check_view_matches_native(size_t LMax)
 
 TEST(M_SphericalView, d_matches_native_family) { check_view_matches_native(2); }
 // l=4 (OpenWork §3 "l=4 (g) shells in a lattice basis", 2026-10-21): SphericalLMultiplet(4) was EMPTY in Release, so
-// the view built 9 all-zero columns per g shell (CholeskyPivoted dropped all 18 Ti g on TiO2) and a 0-component
-// shell table (the vet's "drops that map to no nameable shell", +U's "different component counts").
+// the view built 9 all-zero columns per g LMultiplet (CholeskyPivoted dropped all 18 Ti g on TiO2) and a 0-component
+// LMultiplet table (the vet's "drops that map to no nameable LMultiplet", +U's "different component counts").
 TEST(M_SphericalView, g_matches_native_family) { check_view_matches_native(4); }
 
-// The view's OWN shell table and normalisation for a g shell: 9 components, every view function unit-normalised.
+// The view's OWN LMultiplet table and normalisation for a g LMultiplet: 9 components, every view function unit-normalised.
 TEST(M_SphericalView, g_multiplet_keeps_nine_unit_components)
 {
     Molecule mol;

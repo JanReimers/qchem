@@ -423,13 +423,16 @@ const char* why_name(qchem::RestartRefusal::Why w)
         case W::Kind:       return "kind";
         case W::Mismatch:   return "mismatch";
         case W::Realness:   return "realness";
+        case W::RunRefused: return "runRefused";   // the state is usable; a policy refused to build the run (r.policy names the row)
     }
     return "unknown";
 }
 
 nlohmann::ordered_json refusal_json(const qchem::RestartRefusal& r)
 {
-    return {{"refused", {{"why", why_name(r.why)}, {"details", r.details}}}};
+    nlohmann::ordered_json refused={{"why", why_name(r.why)}, {"details", r.details}};
+    if (!r.policy.empty()) refused["policy"]=r.policy;   // RunRefused: the refusing policy row's name
+    return {{"refused", refused}};
 }
 
 //! A facade's RestartedFrom as JSON: null for a fresh run.
@@ -543,6 +546,14 @@ bool band_codes(int kind, double lo, double hi, int spin, qchem::BandFields::Ban
     w=BW{.kind=kinds[kind], .lo=lo, .hi=hi};
     ch=spins[spin];
     return true;
+}
+//! qcb_post's kind as a RunCommand (THROWS on an unknown kind: the caller passed a wrong integer).
+qchem::RunCommand posted(int kind, const char* path)
+{
+    using K = qchem::RunCommand::Kind;
+    const K k = kind == 0 ? K::Stop : kind == 1 ? K::SaveAndStop : kind == 2 ? K::Checkpoint
+              : throw std::invalid_argument("qchem_py: unknown run-control kind " + std::to_string(kind) + " (0 stop, 1 save-and-stop, 2 checkpoint)");
+    return qchem::RunCommand{.kind = k, .path = path ? path : ""};
 }
 } // namespace
 
@@ -685,17 +696,6 @@ int qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, 
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
     return -1;
 }
-
-namespace {
-//! qcb_post's kind as a RunCommand (THROWS on an unknown kind: the caller passed a wrong integer).
-qchem::RunCommand posted(int kind, const char* path)
-{
-    using K = qchem::RunCommand::Kind;
-    const K k = kind == 0 ? K::Stop : kind == 1 ? K::SaveAndStop : kind == 2 ? K::Checkpoint
-              : throw std::invalid_argument("qchem_py: unknown run-control kind " + std::to_string(kind) + " (0 stop, 1 save-and-stop, 2 checkpoint)");
-    return qchem::RunCommand{.kind = k, .path = path ? path : ""};
-}
-} // namespace
 
 int qcb_post(qcb_calc* h, int kind, const char* path, char* err, int errlen)
 {

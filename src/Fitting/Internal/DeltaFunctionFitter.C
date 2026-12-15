@@ -31,6 +31,7 @@ import qchem.Fitting.FitOperations;           // OrthogonalFit -- this library's
 import qchem.Blaze;                           // hmat_t<U>
 import qchem.Parallel;                        // LazyLock -- the per-block caches' guard
 import qchem.SlotMap;                         // InstanceSlotMap -- the per-block caches, keyed by the block's instance
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 export namespace qchem::Fitting
 {
@@ -165,7 +166,7 @@ private:
         // derived-to-virtual-base cast that cannot fail.  Asked ONCE per block per run, here.
         return cache.GetOrFill(orb.Instance(), [&]
         {
-            const auto& face=dynamic_cast<const BasisSet::Integrals_Overlap3C<U,T>&>(*itsFitBasis);
+            const auto& face=RequireFace<BasisSet::Integrals_Overlap3C<U,T>>(*itsFitBasis, "DeltaFunctionFitter", "the fit basis");
             return face.Overlap3C(orb);   // shallow: closures, not the table
         });
     }

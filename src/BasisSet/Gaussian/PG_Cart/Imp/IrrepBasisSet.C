@@ -12,7 +12,7 @@ import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoLMultiplets(const
 import qchem.stl_io;
 import qchem.Streamable;
 import qchem.Blaze;
-import qchem.Constants;   // Pi: the contracted shell's primitive norms
+import qchem.Constants;   // Pi: the Contraction's primitive norms
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
 import qchem.Reporting;       // report::Timed (the point-set pullback's bucket)
 import qchem.Parallel;        // InnerThreads (QCHEM_OPENMP_THREADS): the molecular point-set pullback is per-point-chunk parallel
@@ -56,7 +56,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* b
 {
     //
     //  Read in all the radial functions (contracted or single Gaussians) and their l-sets (ReadContractions: a shared-exponent
-    //  shell of another l is its own block, for orbital and fit bases alike).
+    //  LMultiplet of another l is its own block, for orbital and fit bases alike).
     //
     std::vector<ReadContraction> contractions=ReadContractions(*bsr, *cl, false);
     std::vector<std::unique_ptr<GaussianRF>> radials;
@@ -108,7 +108,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rve
     for (auto& bl:itsBlocks) bls.push_back(bl.get());
     PGData::Init(bls, this->Cache().Primitives());   // the parent's primitive store (S5)
 }
-// Contracted shells from code (D-CONTRACTED-SHELL).  GaussianRF's contracted constructor takes a basis file's coefficients, on
+// Contracted LMultiplets from code (D-CONTRACTED-SHELL).  GaussianRF's contracted constructor takes a basis file's coefficients, on
 // primitives normalised as x^l e^{-alpha r^2}, and folds that norm back in; so a RAW coefficient c_i enters as c_i / N_i with
 //   N_i^{-2} = \int x^{2l} e^{-2 alpha r^2} d^3r = (pi/(2 alpha))^{3/2} (2l-1)!! / (4 alpha)^l.
 IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets)
@@ -117,7 +117,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std
     for (const ContractedLMultiplet& sh : lMultiplets)
     {
         if (sh.l<0 || sh.exponents.size()==0 || sh.coefficients.size()!=sh.exponents.size())
-            throw std::invalid_argument("PG_Cart::IrrepBasisSet: a contracted shell needs l >= 0 and one coefficient per exponent (l="
+            throw std::invalid_argument("PG_Cart::IrrepBasisSet: a Contraction needs l >= 0 and one coefficient per exponent (l="
                                         +std::to_string(sh.l)+", "+std::to_string(sh.exponents.size())+" exponents, "
                                         +std::to_string(sh.coefficients.size())+" coefficients)");
         double dfact=1.0; for (int k=2*sh.l-1;k>1;k-=2) dfact*=k;   // (2l-1)!!
@@ -125,7 +125,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std
         for (size_t i=0;i<c.size();i++)
         {
             const double a=sh.exponents[i];
-            if (!(a>0.0)) throw std::invalid_argument("PG_Cart::IrrepBasisSet: a contracted shell's exponent "+std::to_string(a)+" is not positive");
+            if (!(a>0.0)) throw std::invalid_argument("PG_Cart::IrrepBasisSet: a Contraction's exponent "+std::to_string(a)+" is not positive");
             const double inv2=std::pow(Pi/(2.0*a),1.5)*dfact/std::pow(4.0*a,sh.l);   // N_i^{-2}
             c[i]=sh.coefficients[i]*std::sqrt(inv2);
         }
@@ -158,7 +158,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rve
 }
 //----------------------------------------------------------------
 //
-//  SUBSET / prune constructor: copy \a bs's symmetry state, but take a SUBSET of its shells (\a theBlocks).
+//  SUBSET / prune constructor: copy \a bs's symmetry state, but take a SUBSET of its LMultiplets (\a theBlocks).
 //  Deep-copies (Clone) the passed blocks so the new basis owns them, then re-flattens via PGData::Init -- so
 //  the new basis has fewer functions (a vetted basis; doc/GPWPlan1.md §4a).  The blocks are Cloned, not moved,
 //  so \a theBlocks may alias \a bs's own itsBlocks.
@@ -178,17 +178,17 @@ IrrepBasisSet::~IrrepBasisSet() {};
 rvec_t IrrepBasisSet::operator() (const rvec3_t& r) const
 {
     rvec_t ret(size(), 0.0);   // ZERO-FILLED: a screened-out function is left at its exact value, 0
-    // SHELL HOIST: the flattened (radial x polarization) layout stores a shell's components
+    // LMULTIPLET HOIST: the flattened (radial x polarization) layout stores an LMultiplet's components
     // CONSECUTIVELY over the SAME GaussianRF (PGData::Init), so the contracted radial -- the exp
-    // calls, the whole cost of this loop -- is evaluated ONCE per shell instead of once per
-    // component (6x on a d shell, 10x on an f).  Pure hoist: identical value, identical order.
+    // calls, the whole cost of this loop -- is evaluated ONCE per LMultiplet instead of once per
+    // component (6x on a d LMultiplet, 10x on an f).  Pure hoist: identical value, identical order.
     // This is THE pointwise basis sweep behind the atom-centred XC mesh's Phi tables (and every
     // molecular Becke-grid evaluation), so it is on the hot path of every mesh-quadrature run.
     //
     // MAGNITUDE SCREEN (2026-08-20): skip a function whose bound |chi_i| < 1e-10 at this distance
     // (PGData::Reaches -- one-time, geometry-fixed).  It matters because the PERIODIC caller
     // (GPW_Evaluator::Eval) runs this sweep ONCE PER LATTICE IMAGE per mesh point: the image list
-    // reaches as far as the MOST diffuse function, so an alpha=36 Mn d shell was paying a contracted
+    // reaches as far as the MOST diffuse function, so an alpha=36 Mn d LMultiplet was paying a contracted
     // exp() at 20+ bohr, where its value is ~e^-14000.  The test is a squared distance against a
     // cached radius; the skipped work is exp() and intpow().  This is the project's own discipline --
     // the magnitude screen is the only truncation, and 1e-10 sits far below the ~1e-4 quadrature error
@@ -312,7 +312,7 @@ std::vector<Symmetry::Molecule::AoLMultiplet> Orbital_IBS::GetAoLMultiplets() co
 
 // Gaussian::LatticeSum1E: the orbital IBS IS-A NR_Evaluator, which owns the radials/pols/ns and the shifted
 // two-centre kernels; forward the lattice sums straight to it (the GPW periodic-1E seam; the offsets are
-// enumerated internally per shell pair -- there is no cut in R).
+// enumerated internally per LMultiplet pair -- there is no cut in R).
 // The Bloch orbitals on a point set: Phi(q,i) = chi^k_i(pts[q]) = Sum_R phase(R) chi_i(pts[q]-R).
 // The image sum lives HERE, not in the periodic caller, for the two reasons LatticeSum1E documents --
 // a TRANSFORMED view can then transform once per POINT instead of once per IMAGE, and the reach data

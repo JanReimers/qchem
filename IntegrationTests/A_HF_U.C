@@ -25,7 +25,7 @@ namespace {
 //! lowerBound adds the BSpline "not too far below" guard (EXPECT_GT(error, -1e-4)).
 struct HFCase { AtomType type; BasisSetAccuracy acc; int Z; double tol; bool lowerBound = false; };
 
-// Closed-(sub)shell "full l-shell" atoms: the well-defined spherical UNpolarized ground states -- He, Be,
+// Closed-(sub)shell "full NLManifold" atoms: the well-defined spherical UNpolarized ground states -- He, Be,
 // Ne, Mg, Ar, Ca, Zn, Kr, Sr, Pd, Cd, Xe, Ba, Hg, Rn, Ra.  The de-noised version of the old commented
 // Z-lists; converges across the periodic table at the standard Slater/Medium grade.  (Yb(70) 4f¹⁴ and the
 // actinides/No(102)/Og(118) need a finer basis grade -- add them to a High sweep, not here.)

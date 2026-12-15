@@ -33,7 +33,7 @@ using namespace qchem::BasisSet::Gaussian;
 
 namespace
 {
-UnitCell MnOCell()   // rocksalt MnO, FCC primitive: Mn d shells, so the spherical view's transform drops real contaminants
+UnitCell MnOCell()   // rocksalt MnO, FCC primitive: Mn d LMultiplets, so the spherical view's transform drops real contaminants
 {
     UnitCell c(Matrix3D<double>(0.0,4.20,4.20, 4.20,0.0,4.20, 4.20,4.20,0.0));
     c.AddAtom(25, {0.0,0.0,0.0});

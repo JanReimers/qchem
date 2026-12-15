@@ -246,7 +246,7 @@ TEST(Gaussian94Import, WhatTheLibraryCannotRepresentIsRefusedByName)
     EXPECT_NE(why(h+h).find("appears twice"), std::string::npos);
     EXPECT_NE(why("H     0\nS    1   1.00\n      1.0   1.0\n").find("terminator"), std::string::npos);
     EXPECT_NE(why("Xx     0\n").find("not an element"), std::string::npos);
-    EXPECT_NE(why("H     0\nS    2   1.00\n      1.0   1.0\n****\n").find("needs 2 numbers"), std::string::npos) << "a short shell is named";
+    EXPECT_NE(why("H     0\nS    2   1.00\n      1.0   1.0\n****\n").find("needs 2 numbers"), std::string::npos) << "a short Contraction is named";
     EXPECT_NE(why("! only comments\n").find("no element block"), std::string::npos);
     EXPECT_EQ(why(h), "ACCEPTED");
 }

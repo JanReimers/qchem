@@ -20,6 +20,7 @@ export import qchem.Fitting.FunctionFitter;  // FunctionFitter_Scalar + FitContr
 import qchem.BasisSet.Orbital_DFT_IBS;                // cFIT_SF_ABS (the held fit basis)
 import qchem.BasisSet.G_FieldEvaluator;       // the DIP seam: inverse-transform itsMap to real space (op(r))
 import qchem.Blaze;                           // hmat_t<dcmplx>
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 export namespace qchem::Fitting
 {
@@ -120,16 +121,12 @@ private:
     //! The fit basis's RASTER TRANSFORMS -- the FFT half, which only a raster-backed basis can answer.
     const BasisSet::G_RasterTransform& FitRaster() const
     {
-        auto* ge=dynamic_cast<const BasisSet::G_RasterTransform*>(itsFitBasis.get());
-        assert(ge && "OrthoNormalScalarFitter: the {G} fit basis must provide the G_RasterTransform FFT pair");
-        return *ge;
+        return RequireFace<BasisSet::G_RasterTransform>(itsFitBasis.get(), "OrthoNormalScalarFitter", "the {G} fit basis (its FFT pair)");
     }
     //! The evaluate face for op(r)/Gradient -- the same engine, the narrower ask.
     const BasisSet::G_FieldEvaluator& FieldEval() const
     {
-        auto* fe=dynamic_cast<const BasisSet::G_FieldEvaluator*>(itsFitBasis.get());
-        assert(fe && "OrthoNormalScalarFitter: the {G} fit basis must provide G_FieldEvaluator to evaluate v_xc,fit(r)");
-        return *fe;
+        return RequireFace<BasisSet::G_FieldEvaluator>(itsFitBasis.get(), "OrthoNormalScalarFitter", "the {G} fit basis (to evaluate v_xc,fit(r))");
     }
     fbs_t      itsFitBasis;   //!< the {G} fit basis -- owns the (possibly denser) quadrature grid
     cvec_t     itsVt;         //!< v_xc forward-FFT'd on the fit grid (full raster grid), for the operator assembly

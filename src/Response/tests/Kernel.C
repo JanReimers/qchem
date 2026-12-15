@@ -356,7 +356,7 @@ rmat_t FD_Polarizability(MoleculeCalculation& calc, double h)
     const auto frame=Response::MakeOrbitalFrame(ref, wf, ResponseFacadeTests::Basis(calc)->GetOverlap());
     const auto probe=Response::MakeDipoleProbe(ref, frame, wf, MakeMesh(dynamic_cast<const Molecule&>(ResponseFacadeTests::St(calc)), dipoleMesh));
     FD_ResponseKernel<double> fd(ResponseFacadeTests::Ham(calc), ResponseFacadeTests::Basis(calc), GroundDensity(wf), h);
-    // tol 1e-8 (2026-10-31): the FD kernel's noise floor at h = 1e-4 sits just above 1e-9 once the fit bases carry their D shells
+    // tol 1e-8 (2026-10-31): the FD kernel's noise floor at h = 1e-4 sits just above 1e-9 once the fit bases carry their d LMultiplets
     // (GMRES stalled at ~1.1e-9); the analytic HF arm and h = 1e-3 are unaffected, and alpha moves < 1e-6 relative between the two.
     auto r=Response::LinearResponse(ref, frame, fd, probe, std::make_shared<Symmetry::Invariant>(), {.tol=1e-8});
     EXPECT_TRUE(r.IsOk()) << (r ? "" : r.Error().detail);
@@ -762,7 +762,7 @@ TEST(ResponsePolarizability, GPW_Si_HubbardLinearResponse_Screened)
 }
 
 //! ORBITAL-RESOLVED CHANNELS (OpenWork §2 "Response: REPORT orbital-resolved channels", 2026-10-21).  Si with ONE added
-//! d shell (spherical view) and a U = 0 manifold on site 0's d: at the Td site d -> E + T2, the e_g / t2g pair.  Gates
+//! d LMultiplet (spherical view) and a U = 0 manifold on site 0's d: at the Td site d -> E + T2, the e_g / t2g pair.  Gates
 //! needing no oracle: (1) the slot channels are the +U term's two U slots, with the e_g / t2g COMPOSITIONS on the cubic
 //! axes; (2) they SPAN the manifold, so chi_MM = Sum_cc' chi_cc' over them, for chi0 AND chi; (3) each irrep occurs once,
 //! so the eigen channels are the slot channels; (4) the resolved chi0 and chi are NEGATIVE DEFINITE (a physical response;
@@ -770,13 +770,13 @@ TEST(ResponsePolarizability, GPW_Si_HubbardLinearResponse_Screened)
 namespace {
 std::unique_ptr<SolidCalculation> ConvergedSiWithD()
 {
-    // sipp_sr.bsd + one d shell on Si, as a scratch file.
+    // sipp_sr.bsd + one d LMultiplet on Si, as a scratch file.
     const std::string src=BasisSet::Gaussian::BasisFile("sipp_sr.bsd");
     std::ifstream in(src); std::stringstream all; all<<in.rdbuf();
     std::string txt=all.str();
     const size_t si=txt.find(" SI "); const size_t end=txt.find(" ****", si);
     EXPECT_NE(si, std::string::npos); EXPECT_NE(end, std::string::npos);
-    txt.insert(end, " D   1  1.00\n      0.55000000      1.00000000\n");   // a d shell on its own exponent (sharing a p exponent would be fine too: the reader keeps every l since e7cd6cab)
+    txt.insert(end, " D   1  1.00\n      0.55000000      1.00000000\n");   // a d LMultiplet on its own exponent (sharing a p exponent would be fine too: the reader keeps every l since e7cd6cab)
     const std::string path=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_sipp_sr_plus_d.bsd")).string();
     std::ofstream(path)<<txt;
     FCCUnitCell cell(10.26);
@@ -970,7 +970,7 @@ TEST(ResponsePolarizability, GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel)
 //=====================================================================================================
 //  THE SLOT-RESOLVED alpha*P (2026-10-27, beta-MnO2 orbital-channel probe): alphaSlot puts alpha_k on each U slot's
 //  FIXED isotypic projector P_k.  The slots partition the manifold (Sum_k P_k = 1), so every slot at the same a IS
-//  alpha = a -- on Si's p (3 site shells) under T_d that is ONE slot of dim 9; and a count that does not match the [+U]
+//  alpha = a -- on Si's p (3 site LMultiplets) under T_d that is ONE slot of dim 9; and a count that does not match the [+U]
 //  slot table throws.  W agrees with alpha's to roundoff, but a 1e-16 difference in W walks a different SCF path: the
 //  two energies agree to the SCF's convergence floor (~4e-9 Ha measured), not digit-for-digit -- hence a = 1e-4
 //  (unpolarized Si is linear there; the 1e-3 jump is a polarized-run one) and a 1e-4 relative tolerance.

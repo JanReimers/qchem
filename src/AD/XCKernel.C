@@ -9,7 +9,7 @@
 // Pulay part (D's own response) is not in it.  dE/dD is the term's Kohn-Sham matrix, H_ij = Sum_g w_g v_xc(rho_g) phi_i phi_j: the
 // pin 32 identity (a term's H is the gradient of its own E).
 //
-// SCOPE (a spike): UNPOLARIZED (D is the total density), Cartesian shells (the unblocked molecular DZVP), Dirac + VWN5 paramagnetic.
+// SCOPE (a spike): UNPOLARIZED (D is the total density), Cartesian LMultiplets (the unblocked molecular DZVP), Dirac + VWN5 paramagnetic.
 // The data is plain arrays, copied out of a converged run by the caller (a test), so the kernel depends on no library object: Enzyme
 // differentiates only bodies it can see (src/AD/CMakeLists.txt).
 export module qchem.AD.XCKernel;
@@ -19,7 +19,7 @@ export import qchem.Types;     // rvec_t, rmat_t, rvec3_t
 export namespace qchem::AD
 {
 
-//! One Cartesian Gaussian shell: phi_c(r) = norms[c] (x-X)^px (y-Y)^py (z-Z)^pz Sum_k coefficients[k] exp(-exponents[k] |r-R_atom|^2),
+//! One Cartesian Gaussian LMultiplet: phi_c(r) = norms[c] (x-X)^px (y-Y)^py (z-Z)^pz Sum_k coefficients[k] exp(-exponents[k] |r-R_atom|^2),
 //! basis functions offset .. offset+powers.size()-1.
 struct XCLMultiplet
 {

@@ -71,10 +71,10 @@ json ToJson(const RunOptions&);                    void FromJson(const json&, Ru
 struct RunSpec
 {
     //! The basis the GPW basis is built over: WHICH data file (a file stem, any case, e.g. "VALENCE_LOWQ_VA"), and whether
-    //! it is wrapped in the spherical lattice view (contaminant-free d/f).  (Shell trims are not in the deck yet.)
+    //! it is wrapped in the spherical lattice view (contaminant-free d/f).  (LMultiplet trims are not in the deck yet.)
     struct Basis
     {
-        //! One shell removed from the basis (pin 22): element, the angular momentum dropped, and the shell's (single) exponent that names it.
+        //! One LMultiplet removed from the basis (pin 22): element, the angular momentum dropped, and the LMultiplet's (single) exponent that names it.
         struct Trim { int Z=0; int l=0; double alpha=0.0; };
         //! The basis NAME: a file stem in the shipped BasisSetData directory, any case (D-BASIS-REGISTRY: every .bsd there is
         //! usable by name, registered or not; a name that is not there THROWS when the deck is read, listing the names).
@@ -92,7 +92,7 @@ struct RunSpec
         //! old bool "spherical" is read as its earlier spelling, so a record written before 2026-11-12 still runs.
         BasisSet::Gaussian::Angular angular=BasisSet::Gaussian::Angular::Cartesian;
         std::vector<Trim> trim;     //!< a STATED trim (built once, no vet loop)
-        bool autoTrim=false;        //!< the vet-stage trim at \c orthoTol: near-dependent diffuse shells removed ONCE on the full k-mesh (exclusive with \c trim)
+        bool autoTrim=false;        //!< the vet-stage trim at \c orthoTol: near-dependent diffuse LMultiplets removed ONCE on the full k-mesh (exclusive with \c trim)
         //! The orbital basis FAMILY ("gaussian" | "planeWave", OpenWork §2 PW-1); copied into \c solid at run time.  A plane-wave run still
         //! builds the Gaussian \c data basis (the facade takes one; nothing in a plane-wave run reads it).
         RunOptions::Solid::OrbitalBasis family = RunOptions::Solid::OrbitalBasis::GPW;
@@ -277,17 +277,17 @@ struct VetReport
 };
 VetReport Vet(RunSpec spec, const std::filesystem::path& outDir);
 
-//! \brief THE SHELL WHAT-IF of a deck's basis (the user 2026-11-11, the GUI's conditioning table): the deck's setup, resolved as
-//! \c Build resolves it, and its UNTRIMMED basis as a \c ShellConditioning (analytic S on the full k-mesh, no grids, no SCF).  THROWS
+//! \brief THE CONTRACTION WHAT-IF of a deck's basis (the user 2026-11-11, the GUI's conditioning table): the deck's setup, resolved as
+//! \c Build resolves it, and its UNTRIMMED basis as a \c ContractionConditioning (analytic S on the full k-mesh, no grids, no SCF).  THROWS
 //! what \c Build would, and for a plane-wave deck.
 struct BasisContractions
 {
     std::shared_ptr<const SolidSetup>                      setup;
     std::unique_ptr<BasisSet::Lattice::ContractionConditioning> table;
-    std::vector<bool> deckKept;       //!< the shells the deck's trim keeps: its stated basis.trim, or its autoTrim's frozen choice
+    std::vector<bool> deckKept;       //!< the Contractions the deck's trim keeps: its stated basis.trim, or its autoTrim's frozen choice
     std::vector<bool> autoTrimKept;   //!< the REFERENCE: what the vet-stage trim keeps at \c floor
     double            floor=0.0;      //!< orthoTol when stated, else the conditioning report's floor
-    //! One question, \a kept a flag per shell (empty: the deck's own trim).  WRITES ITS RECORD one level in -- the driver opens
+    //! One question, \a kept a flag per Contraction (empty: the deck's own trim).  WRITES ITS RECORD one level in -- the driver opens
     //! the run (the GUI bridge: \c basisTrimAnalysis): the analysis, then \c floor, \c deckKept and the \c autoTrimKept reference.
     BasisSet::Lattice::ContractionConditioning::Answer Analyze(std::vector<bool> kept) const;
 };
@@ -336,7 +336,7 @@ std::unique_ptr<SolidCalculation> Build(const RunSpec& spec, SolidCalculation::O
 //! sentence, as in \c Build.  The first stage's SCF settings are the setup's, as in \c Build.
 std::shared_ptr<const SolidSetup> Setup(const RunSpec& spec);
 //! \brief A RESOLVED SETUP AS DATA: every input a \c SolidSetup carries into the run -- \c opts (\c ToJson(RunOptions)), the accelerator
-//! resolved, the pp, the cell and its sites, the k mesh, the electrons and spins, the XC mesh, the basis shells (exponents, coefficients,
+//! resolved, the pp, the cell and its sites, the k mesh, the electrons and spins, the XC mesh, the basis Contractions (exponents, coefficients,
 //! centres), the recipe, the route flags -- with every double at FULL precision, so two setups are the same inputs exactly when their
 //! records are \c == (the deck-vs-by-hand twin compares setups, not SCF energies; user 2026-12-08).  A field added to \c SolidSetup that
 //! changes the run belongs here too.

@@ -503,7 +503,7 @@ public:
     //! label/entries: \c TermEnergy's.  \c bound / \c eta: the term's RIGOROUS alias bound at the COARSE side's x (GPWTolerances.C
     //! \c AliasTail) and the measured eta = delivered / bound -- on max|dH_ij| for V_loc long (what forces see), on |dE|/|E| for Hartree;
     //! \c etaOn names which ("H", "E"), or "measured" for the XC raster (no rigorous bound: v_xc[rho] is nonlinear), or "" (analytic).
-    //! WHERE a term's max|ΔH_ij| sits: its (spin, block), its two functions as "atom, shell, l", and D_ij there (does the density even see it?).
+    //! WHERE a term's max|ΔH_ij| sits: its (spin, block), its two functions as "atom, LMultiplet, l", and D_ij there (does the density even see it?).
     struct GridAuditElement { std::string spin, functionI, functionJ; size_t block=0, i=0, j=0; double absD=0.0; };
     //! One term's row.  Beside max|ΔH_ij|, never instead of it, and never a screen (doc/Pins.md pins 19/20; OpenWork ε row step 0b):
     //! \c trDdH = the BZ-weighted Re Tr(D ΔH) of each (spin, block) channel, in canonical block order, at the converged D.  SIGNED, so it
@@ -670,7 +670,7 @@ public:
     //! ⚠ A FINITE q-MESH ALIASES V: each entry is the SUM over every image of \c to that differs by a q-mesh SUPERCELL translation;
     //! \c R and \c distance name its NEAREST member.  So an entry is one bond only when the supercell is large enough to separate the
     //! neighbours -- measured on Si 2x1x1 (2026-10-05): three of site 0's four equivalent nearest bonds fold onto ONE entry (1.28 eV)
-    //! and the fourth is alone (-0.016 eV), both at d = 4.44 bohr.  Read V on a mesh whose supercell separates the shell you care about.
+    //! and the fourth is alone (-0.016 eV), both at d = 4.44 bohr.  Read V on a mesh whose supercell separates the CoordinationSphere you care about.
     struct InterSiteV
     {
         size_t  from=0, to=0;   //!< channel indices of the response's labels (= manifold indices when one channel per manifold; from = home cell)

@@ -574,7 +574,7 @@ void FromJson(const json& j, Hamiltonian::HubbardManifold& h, const std::string&
     double au=h.alphaUp*kHaToEV;   f.Get("alphaUp_eV",au);   h.alphaUp=au/kHaToEV;     // spin-resolved parts, ADDED to alpha_eV
     double ad=h.alphaDown*kHaToEV; f.Get("alphaDown_eV",ad); h.alphaDown=ad/kHaToEV;
     std::vector<double> as=ToEV(h.alphaSlot); f.Get("alphaSlot_eV",as); h.alphaSlot=FromEV(as);   // per U slot, ADDED to alpha_eV
-    // RETIRED 2026-10-25 (HubbardProjectorPlan increment 5): the site-shell contraction.  A record written before then
+    // RETIRED 2026-10-25 (HubbardProjectorPlan increment 5): the site-LMultiplet contraction.  A record written before then
     // carries the inert defaults ("radial": [], "atomicRadial": false), which still load; asking for a contraction does not.
     std::vector<double> radial; bool atomicRadial=false;
     f.Get("radial",radial); f.Get("atomicRadial",atomicRadial);
@@ -3038,12 +3038,12 @@ Outcome<std::unique_ptr<StateView>, RestartRefusal> View(const RunSpec& specIn, 
     return SolidCalculation::ViewState(statePath, SetupOf(spec, mat, ScheduleToRun(spec)));
 }
 
-//=== The shell what-if: the deck's setup, its UNTRIMMED basis, and the shells its trim keeps =======================================
+//=== The Contraction what-if: the deck's setup, its UNTRIMMED basis, and the Contractions its trim keeps ============================
 BasisContractions MakeBasisContractions(RunSpec spec)
 {
     if (const RunKind kind=KindOf(spec); kind!=RunKind::Solid)
-        throw std::runtime_error("deck: the basis-shell analysis of "+std::string(kind==RunKind::Molecule ? "a molecule" : "an atom")+" ('"+spec.structure
-                                 +"') -- it is a CELL's: each shell's conditioning on the lattice-summed overlap over the k-mesh, and the vet-stage "
+        throw std::runtime_error("deck: the basis-Contraction analysis of "+std::string(kind==RunKind::Molecule ? "a molecule" : "an atom")+" ('"+spec.structure
+                                 +"') -- it is a CELL's: each Contraction's conditioning on the lattice-summed overlap over the k-mesh, and the vet-stage "
                                  "trim it drives; a molecule's conditioning is in its run's [basis trim] line");
     const Materials::Material mat=Resolve(spec);
     spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build: the basis block names the family

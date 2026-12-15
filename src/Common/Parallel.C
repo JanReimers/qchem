@@ -67,7 +67,7 @@ inline int WorkerThreads()
 //  ONE LEVEL OF THREADS AT A TIME (doc/KAxisPlan.md §5 ruling 2, 2026-10-27).
 //
 //  An OUTER loop runs independent items (k-blocks, block pairs) concurrently when it is at least as wide as the thread
-//  count; otherwise it runs serially and the INNER loops (shell pairs, mesh points) keep the threads, as before.  Never
+//  count; otherwise it runs serially and the INNER loops (LMultiplet pairs, mesh points) keep the threads, as before.  Never
 //  both: a worker thread of an outer loop is marked (OuterLoopScope), and every inner region asks InnerThreads(), which
 //  answers 1 there.  Explicit rather than left to the OpenMP runtime's nesting default.
 //
@@ -204,7 +204,7 @@ void FixBlasThreads();
 //! -- same shape, same reason: a process-wide runtime setting belongs in the source where it can be read, not in someone's shell.
 //!
 //! ⛔ WHY (measured 2026-09-04).  LLVM's libomp spins for **200 ms** after every parallel region before
-//! letting a thread sleep (`KMP_BLOCKTIME`, default 200).  Our regions are PER SHELL PAIR -- short and
+//! letting a thread sleep (`KMP_BLOCKTIME`, default 200).  Our regions are PER LMULTIPLET PAIR -- short and
 //! very numerous -- so the threads spend most of their life spinning on a barrier, and every spun cycle
 //! is billed as CPU.  On NaF SR2 Γ at 12 threads:
 //!

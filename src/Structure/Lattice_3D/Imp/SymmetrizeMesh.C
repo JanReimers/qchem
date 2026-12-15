@@ -498,7 +498,7 @@ Outcome<qcMesh::Mesh, std::string> TryInvariantAngularMesh(const std::vector<Mat
 }
 
 
-// Each stabilizer op's PERMUTATION of the directions, matched on the unit sphere (so tol is relative to the radius, whatever the shell).
+// Each stabilizer op's PERMUTATION of the directions, matched on the unit sphere (so tol is relative to the radius, whatever the RadialSphere).
 // Throws, naming the nearest miss, when the set is not invariant.
 static std::vector<std::vector<size_t>> StabilizerPermutations(const rvec3vec_t& dirs, const std::vector<Matrix3D<double>>& stab, double tol,
                                                               const char* who)

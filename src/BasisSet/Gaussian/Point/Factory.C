@@ -11,7 +11,7 @@
 //      code) or LibCint (the external library).  Same physics, different machinery -- a cross-check /
 //      performance axis.  (LibCint is HF-only today: no DFT 3-centre fit.)
 //   3. Angular      -- the ANGULAR representation of the in-code basis functions: Cartesian Gaussians
-//      ((l+1)(l+2)/2 per shell, carrying l>0 contaminants) or real Spherical harmonics (2l+1 per shell).
+//      ((l+1)(l+2)/2 per LMultiplet, carrying l>0 contaminants) or real Spherical harmonics (2l+1 per LMultiplet).
 //
 // A basis named by its file STEM (any .bsd in the data directory, e.g. a deck's "dzvp") is
 // FactoryFromFile(BasisFileOfName(stem), ...).  The library takes no json: a deck's names are read in the
@@ -55,7 +55,7 @@ export namespace qchem::BasisSet::Gaussian
 
     //! THE ANGULAR VIEW A BLOCK NEEDS (2026-11-14, OpenWork "The deck's basis.spherical refusal reads basis.data"): a file may declare, in
     //! its preamble, the elements whose block is CARTESIAN-ONLY -- the line `CARTESIAN-ONLY Mn` -- because that block's s span lives in
-    //! the s-type contaminants r^2 e^{-a r^2} of its Cartesian d shells, which the spherical view removes (valence_lowq_sr's Mn: 2 s
+    //! the s-type contaminants r^2 e^{-a r^2} of its Cartesian d LMultiplets, which the spherical view removes (valence_lowq_sr's Mn: 2 s
     //! functions, the d contaminants doing the mid-s work).  Returns those symbols upper-cased; empty = nothing declared.  The property is
     //! the FILE's, so a caller judges the file a run reads, never the name it is labelled with.  Pure parse of the preamble (before the
     //! first lone `!`), as \c CheckPPProvenance's.
@@ -76,7 +76,7 @@ export namespace qchem::BasisSet::Gaussian
     enum class Angular { Cartesian, Spherical };
 
     // C++ entry point (compile-time typo-proof).  The three axes are independent; all combinations are valid.
-    //! \a trim: shells to read the file WITHOUT (doc/Pins.md pin 22's vet-stage trim) -- empty = the file as
+    //! \a trim: LMultiplets to read the file WITHOUT (doc/Pins.md pin 22's vet-stage trim) -- empty = the file as
     //! written.  Applied by a Reader decorator, so every engine/angular combination honours it alike.
     Real_BS* Factory(BasisSetData data, const Structure* cl,
                      Engine engine = Engine::MnD, Angular angular = Angular::Cartesian,

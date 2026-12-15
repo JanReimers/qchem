@@ -180,7 +180,7 @@ void Check(const XCKernelData& d, const std::vector<double>& R)
         throw std::invalid_argument("XCKernel: inconsistent data (R, D, mesh template or block count)");
     for (const XCLMultiplet& s : d.lMultiplets)
         if (s.atom>=d.natom || s.offset+s.powers.size()>d.nbf || s.norms.size()!=s.powers.size() || s.coefficients.size()!=s.exponents.size())
-            throw std::invalid_argument("XCKernel: a shell does not fit the basis");
+            throw std::invalid_argument("XCKernel: an LMultiplet does not fit the basis");
 }
 } // namespace
 

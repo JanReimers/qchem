@@ -74,14 +74,14 @@ struct RateTail
 };
 
 //! \brief The rate model through two readings \a lo, \a hi (\a hi further out), or nothing when they give no positive rate: \a hi not
-//! smaller than \a lo, either at roundoff, or not further out.  b solves d_lo/d_hi = shell(lo)/shell(hi) by bisection (the ratio is
-//! monotone in b for nested or disjoint shells).
+//! smaller than \a lo, either at roundoff, or not further out.  b solves d_lo/d_hi = annulus(lo)/annulus(hi) by bisection (the ratio is
+//! monotone in b for nested or disjoint annuli).
 std::optional<RateTail> FitRateTail(const RateReading& lo, const RateReading& hi);
 
 //! The rate model through the two LATEST readings that give one (the rate this run measured at this D), or nothing.
 std::optional<RateTail> LatestRateTail(const std::vector<RateReading>& readings);
 
-//! \brief The tail beyond \a r's lower point from its shell reading: d / (1 - e^{-b (c2 - c1)}) with the measured rate \a b; with no rate
+//! \brief The tail beyond \a r's lower point from its annulus reading: d / (1 - e^{-b (c2 - c1)}) with the measured rate \a b; with no rate
 //! (b <= 0), the reading itself.
 double RateTailEstimate(const RateReading& r, double b);
 

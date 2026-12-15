@@ -13,6 +13,7 @@ import qchem.Symmetry.Lattice_3D.SpaceGroup; // DirectOp {W|τ} (the ctor's IBZ 
                                             // (qcMolecule_BS is BasisSet-family, so it may peek at qcBasisSet Internal)
 import qchem.BasisSet.PlaneWave.Evaluators;  // PlaneWave::PW_Grid_Evaluator (the fit basis IS-A one; cross-cast target)
 import qchem.BasisSet.PlaneWave.PlaneWaveFit_IBS;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::BasisSet::Gaussian
 {
@@ -50,7 +51,7 @@ template <class T> mat_t<T> tGPW_IBS<T>::MakeRepMatrix(const Symmetry::SymOp& g)
     const rvec3_t d =Symmetry::Lattice_3D::ImageOfK(g, k)-k;
     if (std::fabs(d.x-std::round(d.x))+std::fabs(d.y-std::round(d.y))+std::fabs(d.z-std::round(d.z))>1e-10)
         throw std::logic_error("tGPW_IBS::MakeRepMatrix: the op maps k onto another k -- it is not in this block's little group");
-    // M in the block's OWN functions: its shells and its Bloch phases in the form they were built with (exact ±1 at a TRIM k,
+    // M in the block's OWN functions: its LMultiplets and its Bloch phases in the form they were built with (exact ±1 at a TRIM k,
     // the irrep's exact fact) -- so a real TRIM block's M is real, and the project's ONE exact narrow takes it to T.
     try
     {
@@ -224,8 +225,8 @@ template <class T> std::map<int,hmat_t<T>> tGPW_IBS<T>::MakeProjectorMatrixByL(c
 {
     // Diagnostic face (doc/SphericalLatticePlan.md I0): built on demand, uncached like its siblings -- its consumer
     // (the Ven_PP_NonLocal per-l energy print) caches the result term-side for the run's lifetime.
-    auto* sepR=dynamic_cast<const SpeciesProjectorSet_R*>(&nl);
-    assert(sepR && "GPW MakeProjectorMatrixByL: the projector set must provide the real-space radial face (SpeciesProjectorSet_R)");
+    auto* sepR=&RequireFace<SpeciesProjectorSet_R>(nl, "GPW MakeProjectorMatrixByL", "the projector set",
+                                                    "state a pseudopotential with a real-space projector form (HGH/GTH)");
     std::map<int,hmat_t<T>> out;
     for (auto& [l,m] : GPW_Evaluator::MakeSeparablePPByL(cl, *sepR)) out.emplace(l, Lattice::ToScalar<T>(m));
     return out;
@@ -259,12 +260,12 @@ template <class T> hmat_t<T> tGPW_IBS<T>::MakeSetOverlap(const BasisSet::AtomCen
 // the seam is what lets the fit grid diverge (the deferred GGA Vxc densification) without touching these.
 template <class T> PairProjection<dcmplx> tGPW_IBS<T>::MakeRepulsion3C(const cFIT_CD_ABS& c) const
 {
-    const auto& grid = dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);   // throws bad_cast on a non-grid fit basis (loud)
+    const auto& grid = RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");   // throws bad_cast on a non-grid fit basis (loud)
     return GPW_Evaluator::Repulsion3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
 }
 template <class T> PairProjection<dcmplx> tGPW_IBS<T>::MakeOverlap3C(const cFIT_SF_ABS& c) const
 {
-    const auto& grid = dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);
+    const auto& grid = RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
     return GPW_Evaluator::Overlap3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
 }
 
@@ -284,28 +285,28 @@ template <class T> ΔGq_Map tGPW_IBS<T>::TransitionRepulsion(const cFIT_CD_ABS& 
                                                             const mat_t<dcmplx>& dD, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, dD.rows(), dD.columns());
-    const auto& grid=dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);   // as MakeRepulsion3C (throws: loud)
+    const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");   // as MakeRepulsion3C (throws: loud)
     return GPW_Evaluator::TransitionRepulsionField("R|"+c.BasisSetID(), grid, dD, q);
 }
 template <class T> mat_t<dcmplx> tGPW_IBS<T>::TransitionPotential(const cFIT_CD_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
                                                                   const ΔGq_Map& V) const
 {
     CheckTransitionPair(bra, this->GetNumFunctions(), this->GetNumFunctions());
-    const auto& grid=dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);
+    const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
     return GPW_Evaluator::TransitionPotentialField("R|"+c.BasisSetID(), grid, V);
 }
 template <class T> cvec_t tGPW_IBS<T>::TransitionOnGrid(const cFIT_SF_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
                                                         const mat_t<dcmplx>& dD, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, dD.rows(), dD.columns());
-    const auto& grid=dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);
+    const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
     return GPW_Evaluator::TransitionRawField("O|"+c.BasisSetID(), grid, dD, q);
 }
 template <class T> mat_t<dcmplx> tGPW_IBS<T>::TransitionGridAdjoint(const cFIT_SF_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
                                                                     const cvec_t& v, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, this->GetNumFunctions(), this->GetNumFunctions());
-    const auto& grid=dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);
+    const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
     return GPW_Evaluator::TransitionRawAdjoint("O|"+c.BasisSetID(), grid, v, q);
 }
 

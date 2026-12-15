@@ -8,6 +8,7 @@ import qchem.ChargeDensity;
 import qchem.Energy;
 import qchem.Constants;
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Hamiltonian
 {
@@ -16,8 +17,7 @@ rsmat_t RestMass::MakeMatrix(const robs_t* bs,const Spin&) const
 {
     static const double f=-2.0*c_light*c_light;
     // std::cout << "Rest mass/c^2=" << bs->GetRestMass() << std::endl;
-    auto sbs=dynamic_cast<const orkbbs_t*>(bs);
-    assert(sbs);
+    auto sbs=&RequireFace<orkbbs_t>(bs, "RestMass", "basis "+bs->GetID(), "state a Dirac (RKB) basis for a relativistic model");
     return f*sbs->RestMass();
 }
 

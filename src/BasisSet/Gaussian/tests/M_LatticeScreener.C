@@ -116,7 +116,7 @@ TEST(M_LatticeScreener, DAwareUnionIsTheTightestSurvivor)
     EXPECT_TRUE(p.Keeps(0,0)); EXPECT_TRUE(p.Keeps(0,1)); EXPECT_TRUE(p.Keeps(1,1));
 }
 
-// CLAMPED AT THE FLOOR.  A |c|>1 must never widen a box BEYOND the geometry screen: the (shell pair,
+// CLAMPED AT THE FLOOR.  A |c|>1 must never widen a box BEYOND the geometry screen: the (LMultiplet pair,
 // offset) task list is enumerated once at the floor, so a tolerance below it would want boxes -- and
 // offsets -- that were never built.  The walks assert Floor()>=kDensityEps for the same reason.
 TEST(M_LatticeScreener, DAwareNeverAnswersBelowItsFloor)
@@ -176,7 +176,7 @@ TEST(M_LatticeScreener, UnitWeightsAgreeAcrossBothRules)
         for (size_t j=0;j<3;j++) EXPECT_EQ(g.Keeps(i,j), d.Keeps(i,j));
 }
 
-// The plan is REUSED across a shell pair's offsets, so a stale mask bit from the previous offset would be
+// The plan is REUSED across an LMultiplet pair's offsets, so a stale mask bit from the previous offset would be
 // a silent extra term in the box.  Reset must clear it -- and must survive a shape change.
 TEST(M_LatticeScreener, PlanReuseDoesNotLeakTheLastOffsetsMask)
 {

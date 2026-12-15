@@ -21,7 +21,7 @@ export namespace qchem::BasisSet
 //! spectrum a \f$G^l\f$) prefactor, so its tail at the returned distance sits ABOVE eps by at most \f$(2eL/l)^{l/2}\f$,
 //! \f$L=\ln(1/\epsilon)\f$ (the peak of \f$r^le^{-\alpha r^2}\f$ is at \f$r_0^2=l/2\alpha\f$) -- a few decades for d at
 //! \f$\epsilon=10^{-10}\f$, i.e. ~10-20% more cutoff.  Folding it in needs each exponent's l, which the grid builders have not
-//! asked for (UTGaussian_BS GridResolution.AnLShellsTailStaysWithinItsPrefactorMargin pins the bound).
+//! asked for (UTGaussian_BS GridResolution.AnLMultipletsTailStaysWithinItsPrefactorMargin pins the bound).
 struct Resolution
 {
     //! \f$\tfrac12G^2\f$ beyond which the basis's DENSITY -- its pair products, so twice the sharpest exponent -- has Fourier

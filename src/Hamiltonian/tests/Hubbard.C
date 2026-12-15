@@ -5,7 +5,7 @@
 // an idempotent density (projected onto a manifold that spans it) are exactly 0 or 1.
 //
 // INCREMENT 2 (the SlotTable gate): a (U_eg, U_t2g) Uirrep reproduces E_U and W by hand, and equal Uirrep is
-// bit-identical with the shell-averaged U.  The group theory under the slots (irreps, branching, labelling)
+// bit-identical with the manifold-averaged U.  The group theory under the slots (irreps, branching, labelling)
 // is gated in UTSymmetry IsotypicDecomposition.* (OOD-SOLID-Cleanup V1.40).
 #include "gtest/gtest.h"
 #include <algorithm>
@@ -15,7 +15,7 @@
 #include <stdexcept>
 #include <vector>
 import qchem.Hamiltonian.Internal.Hubbard;   // LowdinProjector, SlotTable (unit tests may import Internal)
-import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep (a d shell's operation rep)
+import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep (a d LMultiplet's operation rep)
 import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet
 import qchem.Math.Angular;                    // Math::SphericalLMultiplet(2)
 import qchem.Types;
@@ -224,7 +224,7 @@ namespace
 using Symmetry::Molecule::AoLMultiplet;
 using Symmetry::Molecule::SphericalLMultipletRep;
 
-//! ONE d shell as a basis reports it: the raw real harmonics' rep, and per-component norms N = 1/|chi_m|
+//! ONE d LMultiplet as a basis reports it: the raw real harmonics' rep, and per-component norms N = 1/|chi_m|
 //! (angular norms^2 of xy, yz, z^2-(x^2+y^2)/2, xz, x^2-y^2 are 4pi/15, 4pi/15, 4pi/5, 4pi/15, 16pi/15 --
 //! the ratio 1 : 3 : 4 that makes the RAW rep non-orthogonal and the normalised one orthogonal).
 AoLMultiplet DMultiplet(size_t offset=0)
@@ -284,7 +284,7 @@ TEST(SlotTable, AnOhSymmetricOccupationGetsATwoSlotUirrepEnergyAndPotentialByHan
     EXPECT_NEAR(EU, Ueg*b*(1-b) + 1.5*Ut2g*a*(1-a), 1e-13);
     const rmat_t Whand=Ueg*(0.5-b)*sym.Projector(0)+Ut2g*(0.5-a)*sym.Projector(1);
     EXPECT_NEAR(MaxAbs(W-Whand), 0.0, 1e-12);
-    // Equal Uirrep IS the shell-averaged U, bit for bit.
+    // Equal Uirrep IS the manifold-averaged U, bit for bit.
     rmat_t W1, W2;
     const double E1=DudarevInEigenbasis(lam, v, L.branch, {0.147, 0.147}, 0.0, W1);
     const double E2=DudarevInEigenbasis(lam, v, {},     {},             0.147, W2);

@@ -394,7 +394,7 @@ public:
 //! ISP (user, 2026-08-08).  \c LinearMixer uses exactly \c GetChangeFrom, \c MixIn and \c GetTotalCharge,
 //! yet it used to take a \c tDM_CD -- dragging in \c DM_Contract, \c DM_ContractBlocks, \c ProjectOnto
 //! and the four HF J/K accumulators, none of which mixing has any business knowing about.  This is the
-//! sibling of the \c GField / \c tFieldMixer split on the G-space side: each mixer family now names the
+//! sibling of the \c GField subject on the G-space side (\c GSpaceMixer): each mixer family now names the
 //! narrowest subject that supports its arithmetic.
 //!
 //! NB the two operations are BINARY, so they dispatch on both operands -- which C++ cannot do (single

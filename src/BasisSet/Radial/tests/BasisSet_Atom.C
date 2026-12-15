@@ -466,7 +466,7 @@ public:
 };
 
 TEST_F(BasisSet_BS,Overlap) {TestOverlap(3e-11);}
-// A g shell (l = 4) works, not just builds (D-WARNINGS 2026-12-03: the old boundary-drop loop wrapped for l > 3 and aborted; user:
+// A g LMultiplet (l = 4) works, not just builds (D-WARNINGS 2026-12-03: the old boundary-drop loop wrapped for l > 3 and aborted; user:
 // "an excited state calculation could require g functions").  Independent value: the analytic overlap of the l = 4 block against a
 // quadrature of the same functions on the atom mesh, as TestOverlap does for s..f.
 TEST_F(BasisSet_BS,AGaussianContractionOverlapMatchesItsQuadrature)
@@ -552,7 +552,7 @@ TEST(RadialHandGradient, EveryRadialFamilysGradientIsTheFiniteDifferenceOfItsVal
 }
 
 // OpenWork §3 "valgen's usage heat map shows Gaussian exponents DOUBLED" (2026-11-02; closed 2026-11-11): the heat map labels its rows
-// from basis.exponents, which each exponential shell ANNOUNCES as it is built.  The announced values must be the exponents the caller
+// from basis.exponents, which each exponential ExponentSet ANNOUNCES as it is built.  The announced values must be the exponents the caller
 // stated (alpha in exp(-alpha r^2) / exp(-zeta r)), for every l of a Gaussian and a Slater basis -- so the heat map's labels are the .bsd's.
 TEST(BasisSet_Atom, EachExponentSetAnnouncesTheExponentsItWasGiven)
 {
@@ -562,7 +562,7 @@ TEST(BasisSet_Atom, EachExponentSetAnnouncesTheExponentsItWasGiven)
         qchem::report::Begin("announce test");
         {
             qchem::report::Scope basis("basis");
-            std::unique_ptr<Real_BS> bs(Factory(Spec{.type=t, .exponents=ExponentList{given, 0}}, size_t{18}));   // Ar: s and p shells
+            std::unique_ptr<Real_BS> bs(Factory(Spec{.type=t, .exponents=ExponentList{given, 0}}, size_t{18}));   // Ar: s and p ExponentSets
             const auto& rows=qchem::report::CurrentRunReport().at("basis").at("exponents");
             size_t n=0;
             for (const auto& r : rows)
@@ -570,7 +570,7 @@ TEST(BasisSet_Atom, EachExponentSetAnnouncesTheExponentsItWasGiven)
                 EXPECT_EQ(r.at("values").get<std::vector<double>>(), given) << r.at("irrep").get<std::string>() << " type " << int(t);
                 ++n;
             }
-            EXPECT_GE(n, 2u) << "an s and a p shell announced";
+            EXPECT_GE(n, 2u) << "an s and a p ExponentSet announced";
         }
         qchem::report::End();
     }

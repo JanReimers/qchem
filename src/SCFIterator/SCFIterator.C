@@ -18,6 +18,7 @@ import qchem.LASolver;   // qchem::Ortho (the basis-overlap orthogonalisation kn
 import qchem.BasisSet.Orbital_DFT_IBS;   // BasisSet::FIT_SF_ABS<T> (the G-space fit basis for Kerker rho-tilde extraction)
 export import qchem.ChargeDensity.DensityMixer;   // tDensityMixer<T> (the density-face of SCF convergence)
 import qchem.SCFIterator.LoopDriver;   // tLoopDriver<T> + Fixed/DirectMin concretes (the loop-face seam)
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 export using qchem::EnergyBreakdown;
 using qchem::ChargeDensity::tDM_CD;
@@ -345,8 +346,7 @@ public:
         for (const auto& q : itsWaveFunction->GetQNs())
         {
             // Cross-cast to the policy's OrbitalView (abstract->abstract; TOrbitals implements it).
-            auto* v=dynamic_cast<const qchem::OrbitalView<T>*>(from.GetOrbitals(q));
-            assert(v && "AdoptMOMReference: the source orbitals must implement OrbitalView");
+            auto* v=&RequireFace<qchem::OrbitalView<T>>(from.GetOrbitals(q), "AdoptMOMReference", "the source orbitals");
             itsOccState.AdoptReference(q, *v);   // R2.21: a reference is the STATE's memory, not the policy's
         }
     }

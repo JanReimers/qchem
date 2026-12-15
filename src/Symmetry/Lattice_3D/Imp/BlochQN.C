@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.Symmetry.Lattice_3D.BlochQN;
 import std.compat;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Symmetry::Lattice_3D {
 
@@ -12,7 +13,7 @@ BlochQN::BlochQN(ivec3_t _N, ivec3_t _ik, double _weight, rvec3_t _shift)
     , k((ik.x+_shift.x)/static_cast<double>(N.x),(ik.y+_shift.y)/static_cast<double>(N.y),
         (ik.z+_shift.z)/static_cast<double>(N.z))    // k=(ik+shift)/N: shift=0 Γ-centred, shift=½ classic MP
     , shift(_shift)
-    , star([&]{ const double s=_weight*double(_N.x)*double(_N.y)*double(_N.z);   // w_k·N_mesh (atom shell convention)
+    , star([&]{ const double s=_weight*double(_N.x)*double(_N.y)*double(_N.z);   // w_k·N_mesh (atom NLManifold convention)
                 assert(fabs(s-double(lround(s)))<1e-9 && "BZ weight is not an integer star multiple of 1/N_mesh");
                 return size_t(lround(s)); }())
     // TRIM ⇔ N_i | 2(ik_i+shift_i) per component.  2(ik+shift) is evaluated in doubles but the test is
@@ -104,14 +105,14 @@ bool MeshShift::Couples(const qchem::Symmetry::Symmetry& bra, const qchem::Symme
 
 bool IsShiftOf(const qchem::Symmetry::Symmetry& kq, const qchem::Symmetry::Symmetry& k, const MeshShift& q)
 {
-    return dynamic_cast<const BlochQN&>(kq).IsShiftOf(dynamic_cast<const BlochQN&>(k), q);
+    return RequireFace<BlochQN>(kq, "BlochQN", "the k-point label").IsShiftOf(RequireFace<BlochQN>(k, "BlochQN", "the k-point label"), q);
 }
 Outcome<std::vector<MeshShift>,std::string> CommensurateShifts(const qchem::Symmetry::Symmetry& anyK, ivec3_t Nq)
 {
-    return dynamic_cast<const BlochQN&>(anyK).CommensurateShifts(Nq);
+    return RequireFace<BlochQN>(anyK, "BlochQN", "the k-point label").CommensurateShifts(Nq);
 }
 
 rvec3_t Getk(const sym_t& s)                     {return Getk(*s.get());}
-rvec3_t Getk(const qchem::Symmetry::Symmetry& s) {return dynamic_cast<const BlochQN&>(s).Getk();}
+rvec3_t Getk(const qchem::Symmetry::Symmetry& s) {return RequireFace<BlochQN>(s, "BlochQN", "the k-point label").Getk();}
 
 } // namespace qchem::Symmetry::Lattice_3D

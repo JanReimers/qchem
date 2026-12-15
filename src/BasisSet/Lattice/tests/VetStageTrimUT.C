@@ -1,13 +1,13 @@
 // File: BasisSet/Lattice/tests/VetStageTrimUT.C  The VET-STAGE basis trim (doc/Pins.md pin 22).
 //
 // What these pin, each a ruling of pin 22:
-//  * THE READER DECORATOR removes exactly the named shell -- (element, l, exponents) -- and nothing else.
+//  * THE READER DECORATOR removes exactly the named LMultiplet -- (element, l, exponents) -- and nothing else.
 //  * THE RANK DECISION DEPENDS ON LATTICE SPACING (pin 22 (b)): the SAME basis on a DILUTE cell needs no trim,
 //    on a COMPRESSED one it does -- so a spacing axis, not a single geometry.
-//  * A TRIM IS PER ELEMENT, so it removes the shell from EVERY equivalent site (ruling (c)) and holds for EVERY
+//  * A TRIM IS PER ELEMENT, so it removes the LMultiplet from EVERY equivalent site (ruling (c)) and holds for EVERY
 //    k-block of the full mesh (ruling (b)); after it, the ortho step at the same orthoTol has nothing left to
 //    drop in any block -- the ortho path's "shut up and work".
-//  * The cut is the MOST DIFFUSE implicated shell -- deterministic, unlike a greedy pivot's choice.
+//  * The cut is the MOST DIFFUSE implicated LMultiplet -- deterministic, unlike a greedy pivot's choice.
 #include "gtest/gtest.h"
 #include <memory>
 #include <vector>
@@ -71,7 +71,7 @@ TEST(VetStageTrim, ReaderRemovesExactlyTheNamedContraction)
     const size_t n0=NaBasis(one)->GetNumFunctions();
     LMultipletTrim s;  s.removed.push_back({11,0,{0.15}});
     LMultipletTrim p;  p.removed.push_back({11,1,{0.09}});
-    LMultipletTrim no; no.removed.push_back({11,0,{0.1234}});   // no such shell: nothing happens
+    LMultipletTrim no; no.removed.push_back({11,0,{0.1234}});   // no such LMultiplet: nothing happens
     LMultipletTrim f;  f.removed.push_back({9,0,{0.15}});       // wrong element: nothing happens
     EXPECT_EQ(NaBasis(one,s )->GetNumFunctions(), n0-1);
     EXPECT_EQ(NaBasis(one,p )->GetNumFunctions(), n0-3);
@@ -97,11 +97,11 @@ TEST(VetStageTrim, CompressedCellTrimsWholeElementMostDiffuseFirstAndLeavesNothi
     auto make=[&](const LMultipletTrim& t){ return NaBasis(cell,t); };
     auto r=BasisSet::Lattice::VetStageTrim(lat, MakeMeshMaker(lat.GetUnitCell()), make, {}, kTol);
     ASSERT_FALSE(r.trim.empty());
-    // The first cut is the most diffuse shell in the block: Na p alpha=0.09.
+    // The first cut is the most diffuse LMultiplet in the block: Na p alpha=0.09.
     EXPECT_EQ(r.trim.removed[0].Z, 11);
     EXPECT_EQ(r.trim.removed[0].l, 1);
     EXPECT_NEAR(r.trim.removed[0].exponents[0], 0.09, 1e-12);
-    // Every trimmed shell leaves BOTH sites: the count drops by 2 sites x (2l+1) per shell.
+    // Every trimmed LMultiplet leaves BOTH sites: the count drops by 2 sites x (2l+1) per LMultiplet.
     size_t removed=0;
     for (const auto& s : r.trim.removed) removed+=2*(2*s.l+1);
     EXPECT_EQ(r.mol->GetNumFunctions(), NaBasis(cell)->GetNumFunctions()-removed);

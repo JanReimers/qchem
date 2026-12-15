@@ -13,6 +13,7 @@ import std.compat;
 import qchem.ChargeDensity;   // cDM_CD
 import qchem.BasisSet.AtomCentredSet;
 import qchem.Blaze;           // the matrix products of G = 2 D B W
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Hamiltonian
 {
@@ -37,7 +38,7 @@ std::vector<size_t> Hubbard_U::CentreAtoms() const
 std::string Hubbard_U::MissingDerivative(const tbs_t<dcmplx>* bs, const char* what) const
 {
     if (!PseudoAtomic())
-        return std::string("Hubbard_U: no ")+what+" on the site-shell (LOWDIN) projector: T = S^{1/2}[:,M] needs the derivative of S^{1/2}, "
+        return std::string("Hubbard_U: no ")+what+" on the site-LMultiplet (LOWDIN) projector: T = S^{1/2}[:,M] needs the derivative of S^{1/2}, "
                "not implemented (the pseudo-atomic projector, the default, has one)";
     for (const HubbardManifold& M : itsManifolds)
         if (M.orthoAtomic)
@@ -58,7 +59,7 @@ std::string Hubbard_U::MissingVirial  (const tbs_t<dcmplx>* bs, const Structure*
 
 template <class U> mat_t<U> Hubbard_U::DerivativeWeight(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D) const
 {
-    if (!PseudoAtomic()) throw std::logic_error("Hubbard_U: a derivative on the site-shell projector (MissingGradients() names it first)");
+    if (!PseudoAtomic()) throw std::logic_error("Hubbard_U: a derivative on the site-LMultiplet projector (MissingGradients() names it first)");
     const Spin chan = (itsGroup==SpinGroup::UnPolarized) ? Spin::None : s;   // as MakeMatrix
     auto it=itsChannels.find(chan);
     if (it==itsChannels.end()) throw std::logic_error("Hubbard_U: a derivative asked for a spin block this term was not built for (SpinIrreps(g))");
@@ -95,22 +96,22 @@ template <class T> T Value(const Outcome<T,AD::NoGradient>& r, const char* what)
 
 rvec3vec_t Hubbard_U::Pullback(const cobs_t* bs, const Spin& s, const chmat_t& D, const Structure* st) const
 {
-    const auto& src=dynamic_cast<const BasisSet::AtomCentredOverlapSource<dcmplx>&>(*bs);
+    const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<dcmplx>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
     return Value(src.MakeAtomCentredOverlapPullback(st, *itsSet, CentreAtoms(), DerivativeWeight<dcmplx>(bs, s, D)), "Pullback");
 }
 rvec3vec_t Hubbard_U::Pullback(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const
 {
-    const auto& src=dynamic_cast<const BasisSet::AtomCentredOverlapSource<double>&>(*bs);
+    const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<double>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
     return Value(src.MakeAtomCentredOverlapPullback(st, *itsSet, CentreAtoms(), DerivativeWeight<double>(bs, s, D)), "Pullback");
 }
 rmat3d_t Hubbard_U::Virial(const cobs_t* bs, const Spin& s, const chmat_t& D, const Structure* st) const
 {
-    const auto& src=dynamic_cast<const BasisSet::AtomCentredOverlapSource<dcmplx>&>(*bs);
+    const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<dcmplx>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
     return Value(src.MakeAtomCentredOverlapVirial(st, *itsSet, CentreAtoms(), DerivativeWeight<dcmplx>(bs, s, D)), "Virial");
 }
 rmat3d_t Hubbard_U::Virial(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const
 {
-    const auto& src=dynamic_cast<const BasisSet::AtomCentredOverlapSource<double>&>(*bs);
+    const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<double>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
     return Value(src.MakeAtomCentredOverlapVirial(st, *itsSet, CentreAtoms(), DerivativeWeight<double>(bs, s, D)), "Virial");
 }
 

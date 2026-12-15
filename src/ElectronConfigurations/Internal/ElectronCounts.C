@@ -13,8 +13,8 @@ export struct ElCounts
     int GetNv(int l, Spin s) const;
 
     int N [LMax+1]; //Total N[l]
-    int Nf[LMax+1]; //Full shell or core, N[l]
-    int Nv[LMax+1]; //Valance shell N[l].  He is considered to have no valance electrons ... all are core.
+    int Nf[LMax+1]; //Full NLManifold or core, N[l]
+    int Nv[LMax+1]; //Valance NLManifold N[l].  He is considered to have no valance electrons ... all are core.
     int Nu[LMax+1]; //# of unpaired electrons for a given l.
 };
 

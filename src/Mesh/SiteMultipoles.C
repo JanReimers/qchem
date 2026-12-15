@@ -1,8 +1,8 @@
 // File: Mesh/SiteMultipoles.C  A field on an atom-centred mesh as radial channels per (site, l, m), and back at the points.
 //
 // An atom-centred mesh's weights already carry the partition, so a field weighted by them is split into per-site shares, and
-// each share's moments shell by shell need no solve and no separate partition function:
-//     Q_lm(i) = sum over shell i of q_g Y_lm(direction of g).
+// each share's moments RadialSphere by RadialSphere need no solve and no separate partition function:
+//     Q_lm(i) = sum over RadialSphere i of q_g Y_lm(direction of g).
 // Two clients share this: the radial Poisson solve (Becke & Dickson 1988) and the multipole fit basis.  Synthesize carries the
 // channels of every site to every point, by a cubic spline in log r, at N_pts N_sites (l+1)^2 cost.
 //
@@ -23,8 +23,8 @@ export namespace qchem::qcMesh
 //! Two end conditions.  NATURAL (m = 0 at the ends) for a field read between nodes.  ZERO SLOPE (clamped, y' = 0 at the ends) for a quantity
 //! the caller INTEGRATES: a clamped spline's exact integral is the trapezoid sum of its nodes plus \f$h^2(y'_a-y'_b)/12\f$, so with zero end
 //! slopes it is EXACTLY the trapezoid sum, for any data.  The radial Poisson solve needs that: it re-integrates the charge per unit node index,
-//! and the rule's own charge is that trapezoid sum, so each shell carries exactly its own charge, in K's columns as in its rows.  A natural
-//! spline gave the innermost shell 1.13 of its charge (invisible forward, where \f$r^2\rho\to0\f$; the transpose read it, lane S 2026-11-23).
+//! and the rule's own charge is that trapezoid sum, so each RadialSphere carries exactly its own charge, in K's columns as in its rows.  A natural
+//! spline gave the innermost RadialSphere 1.13 of its charge (invisible forward, where \f$r^2\rho\to0\f$; the transpose read it, lane S 2026-11-23).
 class ColumnSplines
 {
 public:
@@ -51,7 +51,7 @@ private:
     End itsEnd;
 };
 
-//! \brief The site/shell structure of an atom-centred mesh, and the transforms between point values and radial channels.
+//! \brief The site/RadialSphere structure of an atom-centred mesh, and the transforms between point values and radial channels.
 class SiteMultipoles
 {
 public:
@@ -59,7 +59,7 @@ public:
 
     //! \a centres are the mesh's site centres in block order, and \a radial / \a angular the rules every site was built from (a caller
     //! holding the recipe builds them with \c MakeRadial / \c MakeAngular: this class sees BUILT meshes only, V-MESH-FACTORY step 5).
-    //! THROWS when the mesh has no site blocks, or a point sits on no shell: the transforms mean nothing on such a mesh.
+    //! THROWS when the mesh has no site blocks, or a point sits on no RadialSphere: the transforms mean nothing on such a mesh.
     SiteMultipoles(const Mesh& mesh, const rvec3vec_t& centres, const RadialMesh& radial, const AngularMesh& angular, int lMax);
 
     size_t NumSites   () const {return itsCentres.size();}
@@ -71,17 +71,17 @@ public:
     const std::vector<double>& Radii       () const [[clang::lifetimebound]] {return itsR;}
     const std::vector<double>& RadialSphereWeights() const [[clang::lifetimebound]] {return itsW;}   //!< \f$r_i^2dr_i\f$ on those nodes
 
-    //! Is point \a g on a shell of its site, so that a charge there has moments?  Only the rule's zero-weight node AT a nucleus is not.
+    //! Is point \a g on a RadialSphere of its site, so that a charge there has moments?  Only the rule's zero-weight node AT a nucleus is not.
     //! CLIENT: the δ operator's symmetrization, which has no column for such a point (\c RadialPoissonCoulomb::Potential).
     bool OnRadialSphere(size_t g) const {return itsItem[g]!=theNoRadialSphere;}
 
-    //! \f$Q_{lm}(i)=\sum_{g\in\text{shell }i}q_gY_{lm}(\Omega_g)\f$ for each site, of \a q, one entry per mesh point.
+    //! \f$Q_{lm}(i)=\sum_{g\in\text{RadialSphere }i}q_gY_{lm}(\Omega_g)\f$ for each site, of \a q, one entry per mesh point.
     channels_t Moments(const rvec_t& q) const;
 
     //! \f$f(r_g)=\sum_{A,lm}V^A_{lm}(|r_g-R_A|)Y_{lm}\f$: the channels of every site at every mesh point.
     rvec_t Synthesize(const channels_t& V) const;
 
-    //! \brief THE TRANSPOSE of \c Moments: \f$w_g=\sum_{lm}G^A_{lm}(i)Y_{lm}(\Omega_g)\f$ for g on shell i of site A, zero at a point on no shell.
+    //! \brief THE TRANSPOSE of \c Moments: \f$w_g=\sum_{lm}G^A_{lm}(i)Y_{lm}(\Omega_g)\f$ for g on RadialSphere i of site A, zero at a point on no RadialSphere.
     //! With \c SynthesizeAdjoint and the radial solve's adjoint it builds \f$K^T\f$ (the δ Coulomb operator's symmetrization, user ruling
     //! 2026-11-23: \f$H=\partial E_H/\partial D\f$ exactly).
     rvec_t MomentsAdjoint(const channels_t& G) const;
@@ -127,7 +127,7 @@ public:
     //! \brief THE CROSS-SITE PULLBACK of a synthesis: \f$\partial/\partial R_C\sum_h q_h\sum_{A\ne b(h)}V_A(r_h-R_A)\f$ for each site C, the
     //! channels \a V HELD and every point riding its owner b(h) (\f$r_h=R_{b(h)}+u_h\f$).
     //!
-    //! WHY ONLY CROSS SITES.  Within its own site everything is rigid: its shells, the directions on them and so its moments and their
+    //! WHY ONLY CROSS SITES.  Within its own site everything is rigid: its RadialSpheres, the directions on them and so its moments and their
     //! radial solve move with the site, and a point's own-site channels are read at its own (fixed) offset.  Only a point read by ANOTHER
     //! site moves relative to that site, through \f$d=r_h-R_A\f$, by \f$dR_{b(h)}-dR_A\f$.  So each (A, h) pair adds \f$+q_h\nabla V_A(d)\f$
     //! to h's owner and \f$-q_h\nabla V_A(d)\f$ to A, and the sum over sites is zero (translation invariance) by construction.
@@ -138,20 +138,20 @@ public:
     rvec3vec_t CrossSitePullback(const channels_t& V, const rvec_t& q) const;
 
     //! \f$\langle f|g\rangle\f$ for the expansion \a F and the field whose channels are \a G, with \f$f\f$ evaluated ONLY on each site's
-    //! own shells: \f$\sum_A\sum_iW_i\sum_da_df_A(r_i,\Omega_d)\,g(r_i,\Omega_d)\f$, on complete shells and without the partition.
+    //! own RadialSpheres: \f$\sum_A\sum_iW_i\sum_da_df_A(r_i,\Omega_d)\,g(r_i,\Omega_d)\f$, on complete RadialSpheres and without the partition.
     //!
     //! NEVER SYNTHESIZE \a F TO THE MESH INSTEAD.  A density's site shares \f$p_A\rho\f$ have a sharp edge at the Becke boundary, so
     //! their channels are not smooth in r, and a spline to the other sites' points loses charge: 30x the mesh's own error on TeF₆ PP
     //! 80/29, in the bonds, unmoved by the angular rule, and it stalls at 1e-4 with the radial count.  That made Eee 6.4 mHa wrong.
     //! Here \f$Y_{lm}\f$ is orthonormal, so \f$f\f$ keeps its charge exactly; \f$g\f$, the smooth one, is the one that travels.
     double OwnRadialSphereOverlap(const channels_t& F, const channels_t& G) const;
-    //! \brief \f$\partial/\partial F\f$ of \c OwnRadialSphereOverlap(F, G): each site's OWN-SHELL projection of the field whose channels are \a G,
+    //! \brief \f$\partial/\partial F\f$ of \c OwnRadialSphereOverlap(F, G): each site's OWN-RADIALSPHERE projection of the field whose channels are \a G,
     //! \f$P_{A,lm}(i)=W_i\sum_da_dY_{lm}(\Omega_d)\,g(R_A+r_i\Omega_d)\f$, so \c OwnRadialSphereOverlap(F,G) = F . P.  CLIENT: the multipole Hartree's
-    //! exact Fock (X-a-2, \c MultipoleCoulomb).  Threaded over (site, shell), each item its own: the same bits at any thread count.
+    //! exact Fock (X-a-2, \c MultipoleCoulomb).  Threaded over (site, RadialSphere), each item its own: the same bits at any thread count.
     channels_t OwnRadialSphereProjection(const channels_t& G) const;
-    //! \brief \f$\partial/\partial G\f$ of \c OwnRadialSphereOverlap(F, G): the shell grid's synthesis read BACKWARDS, every site's channels from the
-    //! weights \f$W_ia_df_A(r_i,\Omega_d)\f$ at each site's shell points (\c AtPointAdjoint, as \c SynthesizeAdjoint at the mesh points).
-    //! Threaded over (site, chunk of shell points) with a FIXED chunk count, each chunk's sums reduced in chunk order: the same bits at any
+    //! \brief \f$\partial/\partial G\f$ of \c OwnRadialSphereOverlap(F, G): the RadialSphere grid's synthesis read BACKWARDS, every site's channels from the
+    //! weights \f$W_ia_df_A(r_i,\Omega_d)\f$ at each site's RadialSphere points (\c AtPointAdjoint, as \c SynthesizeAdjoint at the mesh points).
+    //! Threaded over (site, chunk of RadialSphere points) with a FIXED chunk count, each chunk's sums reduced in chunk order: the same bits at any
     //! thread count.  CLIENT: the multipole Hartree's exact Fock (X-a-2).
     channels_t OwnRadialSphereProjectionAdjoint(const channels_t& F) const;
 
@@ -195,10 +195,10 @@ private:
     int    itsLMax;
     size_t itsNLM;
     std::vector<double> itsLogR;
-    std::vector<std::vector<size_t>> itsRadialSpheres;   //!< point indices per (site, shell)
+    std::vector<std::vector<size_t>> itsRadialSpheres;   //!< point indices per (site, RadialSphere)
     std::vector<size_t> itsOwner;                //!< each point's site block (\c NumSites() for none)
     static constexpr size_t theNoRadialSphere=size_t(-1);
-    std::vector<size_t> itsItem;                 //!< each point's (site, shell) item \f$a\,n_R+i\f$, \c theNoRadialSphere for none (\c OnRadialSphere)
+    std::vector<size_t> itsItem;                 //!< each point's (site, RadialSphere) item \f$a\,n_R+i\f$, \c theNoRadialSphere for none (\c OnRadialSphere)
     std::vector<size_t> All() const;             //!< every point, in order: the full transforms' \a idx
     std::vector<double> itsPmm, itsA, itsB;      //!< the \f$Y_{lm}\f$ recursion's constants
 };

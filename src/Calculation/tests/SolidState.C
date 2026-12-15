@@ -375,7 +375,7 @@ TEST(SolidState, AFunctionalChangeAndAMovedAtomAreWarmAndSayHowFar)
     EXPECT_NE((*warm)[1].find("max displacement 0.05"), std::string::npos) << (*warm)[1];
 }
 
-// ...and a state written under the OLD schema (functional, positions and shell centres filed under REFUSE, no pp.set) still loads.
+// ...and a state written under the OLD schema (functional, positions and LMultiplet centres filed under REFUSE, no pp.set) still loads.
 TEST(SolidState, AStateFromBeforeStep5StillLoads)
 {
     auto st=ReadSolidState(SavedState(0, false).path);
@@ -773,7 +773,7 @@ TEST(SolidState, RefusedOnAnotherKMesh_OrSpinGroup_OrMissingFile)
 }
 
 //! A PLANE-WAVE state (OpenWork §3 "PW states cannot be saved (or restarted)", 2026-10-30): saved through the same fingerprint and
-//! block path as a Gaussian one, the cutoff standing in for the shells.  \a numBands > 0 is the partial eigensolve a production
+//! block path as a Gaussian one, the cutoff standing in for the LMultiplets.  \a numBands > 0 is the partial eigensolve a production
 //! PW run uses, whose restored stage starts on DIIS (GDM needs every virtual).
 RunOptions PWOptions(size_t numBands, const std::string& save)
 {

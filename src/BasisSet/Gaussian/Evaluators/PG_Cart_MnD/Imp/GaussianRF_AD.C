@@ -9,7 +9,7 @@
 // (qchem_enzyme_sources in ../../CMakeLists.txt), so the integral kernels in GaussianRF.C keep the tree's flags.
 //
 // The derivative keeps its finite-difference gates, as every Enzyme derivative does (EnzymeAD/Enzyme#3747, a silently wrong
-// reverse-mode gradient, was fixed only at the cdd0d1c2 pin): tests/M_GeometryDerivatives.C, every shell type, near and far, on and off
+// reverse-mode gradient, was fixed only at the cdd0d1c2 pin): tests/M_GeometryDerivatives.C, every LMultiplet type, near and far, on and off
 // the axes through the centre.  #3747's trigger, a callee
 // filling a loop-local array through an inner loop with a data-dependent trip count, is absent here: both loops accumulate a scalar.
 module;
@@ -25,7 +25,7 @@ import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Triangle3D;    // the lay
 namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
 {
 
-// Enzyme's entry takes the value as a function of the point alone (active) and the shell as a constant context.  Struct and kernel have
+// Enzyme's entry takes the value as a function of the point alone (active) and the LMultiplet as a constant context.  Struct and kernel have
 // module linkage, not internal: the entry is a template declared and never defined, and an internal-linkage argument type makes that
 // ill-formed (as in qcMesh's BeckePartition.C).
 struct PolarizedRadialCtx { const GaussianRF* rf; Polarization p; };
@@ -115,7 +115,7 @@ void GaussianRF::SetPointGradients(const SetPointInput& s, const rvec3_t& r, dou
 // PairGrad2 of the module interface contract them.  So the energy series and its derivative are the same formula, MnD's, and libcint is
 // out of the force path.  The Hermite block is the trigger shape of EnzymeAD/Enzyme#3747 (a loop-local array filled through inner loops
 // with data-dependent trip counts), fixed at the cdd0d1c2 pin; the derivative keeps its finite-difference gates (tests/M_LatticePullback.C:
-// every atom along every axis, all nine virial components, on uncontracted, contracted and d shells).
+// every atom along every axis, all nine virial components, on uncontracted, contracted and d LMultiplets).
 struct KetPairCtx
 {
     GaussianRF::TwoCentre K;

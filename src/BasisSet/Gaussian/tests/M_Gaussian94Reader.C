@@ -53,7 +53,7 @@ struct ScratchFile
     operator const std::filesystem::path&() const {return path;}
 };
 
-//! A one-element (H) Gaussian-94 file: the "!" title block the reader seeks, one s shell, the "****" terminator.
+//! A one-element (H) Gaussian-94 file: the "!" title block the reader seeks, one s Contraction, the "****" terminator.
 ScratchFile HydrogenOnlyFile()
 {
     return {"qchem_UT_Gaussian94Reader_H_only", "header text the reader skips\n!\nBASIS=\"UT: hydrogen only\"\n H   0\n S   1  1.00\n      1.0   1.0\n****\n"};
@@ -67,7 +67,7 @@ TEST(Gaussian94Reader, AnElementThatIsInTheFileIsFoundAndRead)
     const Site H{1, Vector3D(0,0,0)};
     reader.FindAtom(H);
     std::unique_ptr<GaussianRF> rf{reader.ReadNext(H)};
-    EXPECT_TRUE(rf) << "the H s shell";
+    EXPECT_TRUE(rf) << "the H s Contraction";
 }
 
 TEST(Gaussian94Reader, AnElementThatIsNotInTheFileThrowsNamingTheElementAndTheFile)
@@ -89,7 +89,7 @@ TEST(Gaussian94Reader, AnElementThatIsNotInTheFileThrowsNamingTheElementAndTheFi
 }
 
 
-// TWO SHELLS OF DIFFERENT l SHARING ONE EXPONENT ON ONE ATOM (OpenWork §3, fixed 2026-10-26).  GaussianRF::operator== ignores L, so
+// TWO CONTRACTIONS OF DIFFERENT l SHARING ONE EXPONENT ON ONE ATOM (OpenWork §3, fixed 2026-10-26).  GaussianRF::operator== ignores L, so
 // the s and the p below are "the same radial"; the historical merge (kept for the density-fit bases) never added the new l and
 // loaded ONE function where an orbital basis needs four.  Bit NiO's scan the same day: Ni p 0.30 beside the Ni d window starting
 // at 0.30 loaded +2 functions, not +12.
@@ -112,10 +112,10 @@ TEST(Gaussian94Reader, ReadContractionsKeepsEachLOfASharedExponent)
     EXPECT_EQ(sh[1].Ls, std::vector<int>{1});
 }
 
-// THE FIT BASES READ EVERY SHELL (2026-10-31, OpenWork "The molecular FIT bases drop their D shells"): every A1 file puts SP and D
-// shells on the SAME exponents, and the fit bases' old merge never added the new l -- N2's A1_coul loaded 32 functions, not 68, and
+// THE FIT BASES READ EVERY CONTRACTION (2026-10-31, OpenWork "The molecular FIT bases drop their D shells"): every A1 file puts SP and D
+// Contractions on the SAME exponents, and the fit bases' old merge never added the new l -- N2's A1_coul loaded 32 functions, not 68, and
 // the Coulomb fit sat 4-62 mHa low against PySCF's own A1_coul density fit.  Invariant: the fit basis has exactly the Cartesian
-// functions of the file's shells for each atom, counted here from the file through the reader, independently of the basis.
+// functions of the file's Contractions for each atom, counted here from the file through the reader, independently of the basis.
 TEST(Gaussian94Reader, TheFitBasesCarryEveryContractionOfTheirFile)
 {
     Molecule n2;
@@ -133,16 +133,16 @@ TEST(Gaussian94Reader, TheFitBasesCarryEveryContractionOfTheirFile)
     std::unique_ptr<BasisSet::rFIT_CD_ABS> cd(bs->CreateCDFitBasisSet(&n2));
     const BasisSet::FitQuadrature quad=MakeMeshMaker(n2)->Make(mp, qcMesh::NoSymmetry());
     std::unique_ptr<BasisSet::rFIT_SF_ABS> sf(bs->CreateVxcFitBasisSet(&n2, BasisSet::VxcFit::Auto, &quad));
-    EXPECT_EQ(cd->GetNumFunctions(), cartesianCount("A1_coul.bsd")) << "the Coulomb fit basis dropped shells of its file";
-    EXPECT_EQ(sf->GetNumFunctions(), cartesianCount("A1_exch.bsd")) << "the Vxc fit basis dropped shells of its file";
-    // ...and the d shells are really there: a d shell on a shared exponent adds 6 Cartesian functions per atom
+    EXPECT_EQ(cd->GetNumFunctions(), cartesianCount("A1_coul.bsd")) << "the Coulomb fit basis dropped Contractions of its file";
+    EXPECT_EQ(sf->GetNumFunctions(), cartesianCount("A1_exch.bsd")) << "the Vxc fit basis dropped Contractions of its file";
+    // ...and the d LMultiplets are really there: a d LMultiplet on a shared exponent adds 6 Cartesian functions per atom
     Gaussian94Reader reader(BasisFile("A1_coul.bsd"));
     size_t nd=0; for (const auto& sh : ReadContractions(reader, n2, false)) for (int l : sh.Ls) if (l==2) ++nd;
-    EXPECT_GT(nd, 0u) << "A1_coul N has d shells (on the SP exponents) -- else this test tests nothing";
+    EXPECT_GT(nd, 0u) << "A1_coul N has d LMultiplets (on the SP exponents) -- else this test tests nothing";
 }
 
 // THE COULOMB (ρ) FIT IS 100% ANALYTIC (user 2026-11-11, "The rho fit should be 100% analytic, no grid"): its factory takes no mesh,
-// its Norm is the analytic metric diagonal's (1 to roundoff: the shells are analytically normalised), and it has no points to project a
+// its Norm is the analytic metric diagonal's (1 to roundoff: the LMultiplets are analytically normalised), and it has no points to project a
 // field on, so that refuses with a reason.  A Gaussian fit has no OverlapDiagonal (R1.0: deleted, not corrected).  The Vxc fit
 // keeps its projection mesh and answers <f_a|f> there.
 TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
@@ -163,7 +163,7 @@ TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
     for (size_t a=0; a<n.size(); a++)
     {
         EXPECT_EQ(n[a], 1.0/std::sqrt(S(a,a))) << "function " << a << ": the norm is the analytic metric's";
-        EXPECT_NEAR(n[a], 1.0, 1e-12) << "function " << a << ": the shells are analytically normalised";
+        EXPECT_NEAR(n[a], 1.0, 1e-12) << "function " << a << ": the LMultiplets are analytically normalised";
     }
     EXPECT_THROW((void)asSF.Overlap(one), std::logic_error) << "a Coulomb fit owns no mesh to project a field on";
     // R1.0: a non-orthogonal fit has NO diagonal-only metric to ask for: its metric dispatch lands on the solve, and the admission a
@@ -394,9 +394,9 @@ TEST(Gaussian94Reader, EveryShippedFileReadsEveryBlockItHolds)
     }
 }
 
-// THE BASIS REPORT'S PER-ELEMENT SHELLS (OpenWork "The basis report has nFunctions per irrep but no shells per element", lane B
+// THE BASIS REPORT'S PER-ELEMENT CONTRACTIONS (OpenWork "The basis report has nFunctions per irrep but no shells per element", lane B
 // 2026-11-18): an orbital basis built inside a "basis" section files one basis.elements row per element.  Invariants over EVERY row
-// (no count pins): its atoms are the structure's count of that element, its shells string agrees with its per-atom function count
+// (no count pins): its atoms are the structure's count of that element, its contractions string agrees with its per-atom function count
 // under the basis's angular kind, and the rows' functions times atoms add up to the basis the factory built; built OUTSIDE a "basis"
 // section (a fit basis under "hamiltonian", a bare unit test) the same loop files nothing.
 TEST(Gaussian94Reader, AnOrbitalBuildFilesItsContractionsPerElement)
@@ -489,7 +489,7 @@ TEST(Gaussian94Reader, NearEqualExponentListsOnOneSiteBecomeOneSetInEveryBasisFi
     }
     EXPECT_GT(files, 0u);
     std::printf("  [exponent sets] %zu basis files, %zu element entries checked\n", files, elements);
-    // THE KNOWN DATA DEFECT (OpenWork §3 "dzvp2.bsd sulfur", found by this census 2026-12-08): S's P shells carry exponents 0.0 and
+    // THE KNOWN DATA DEFECT (OpenWork §3 "dzvp2.bsd sulfur", found by this census 2026-12-08): S's P Contractions carry exponents 0.0 and
     // -0.2794 (misaligned columns), so the library refuses the element.  Asserted as ITS specific failure: a fix, or a second broken
     // entry, turns this red.
     EXPECT_EQ(unreadable, (std::set<std::string>{"dzvp2.bsd S"})) << "FIXED or a new defect: the basis entries the library refuses changed";

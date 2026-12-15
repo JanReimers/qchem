@@ -104,13 +104,13 @@ public:
     virtual double G0Background     (const std::function<double(int Z)>& f) const;
 
     //! \brief A RADIAL SUM AROUND SITE \a a over every OTHER site and periodic image, \f$\sum_{(b,R)\ne(a,0)} g(Z_b,|\tau_b+R-\tau_a|)\f$:
-    //! the other sites of a finite structure; every lattice image too on a \c UnitCell, summed shell by shell until a whole shell adds
+    //! the other sites of a finite structure; every lattice image too on a \c UnitCell, summed layer by layer until a whole layer adds
     //! below 1e-16 of the total (an eps-converged series, never a radius: doc/Pins.md pin 1).  \a g must DECAY with \a d (a rigorous
     //! envelope, e.g. the quotient range audit's PP bounds, \c Ven_PP_Short / \c Ven_PP_NonLocal); a sum that does not converge THROWS.
     virtual double SumAroundSite    (size_t a, const std::function<double(int Z, double d)>& g) const;
 
     //! \brief A SUM OVER THE RECIPROCAL LATTICE PER CELL VOLUME, \f$\frac1\Omega\sum_{\mathbf G\ne0}g(\mathbf G)\f$, for a periodic
-    //! structure; EMPTY for a finite one (it has no reciprocal lattice).  Summed shell by shell until a whole shell adds below 1e-16 of
+    //! structure; EMPTY for a finite one (it has no reciprocal lattice).  Summed layer by layer until a whole layer adds below 1e-16 of
     //! the total (an eps-converged series, never a cutoff: doc/Pins.md pin 1).  \a g must DECAY with \f$|\mathbf G|\f$ (a rigorous bound,
     //! e.g. V_long's \f$|\tilde V(\mathbf G)|\f$ for the quotient range audit, \c Ven_PP_Long); a sum that does not converge THROWS.
     //! (User ruling 2026-11-27: "do what we need, to get things working for now"; the Structure network's lattice-sum faces get an

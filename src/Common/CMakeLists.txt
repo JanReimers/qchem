@@ -2,11 +2,12 @@
 #   clang++-20 -std=c++23 -stdlib=libc++     -Wno-reserved-identifier -Wno-reserved-module-identifier     --precompile -o std.pcm /usr/lib/llvm-20/share/libc++/v1/std.cppm
 # qcCommon: the non-math residue (pure utility/data).  All math lives in qcMath now (../Math).
 add_library(qcCommon)
-target_sources(qcCommon PRIVATE  Imp/PeriodicTable.C Imp/Reporting.C Imp/Parallel.C Imp/Diagnostics.C Imp/Environment.C Imp/RunPolicy.C Imp/HDF5.C Imp/SCFCap.C Imp/RunControl.C Imp/Strings.C Imp/Climb.C)
+target_sources(qcCommon PRIVATE  Imp/FaceMissing.C Imp/PeriodicTable.C Imp/Reporting.C Imp/Parallel.C Imp/Diagnostics.C Imp/Environment.C Imp/RunPolicy.C Imp/HDF5.C Imp/SCFCap.C Imp/RunControl.C Imp/Strings.C Imp/Climb.C)
 target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     PeriodicTable.C
     Iterators.C
     Outcome.C
+    FaceMissing.C                         # RequireFace<To>(from, who, context): the checked cross-cast and its typed exception
     stl_io.C
     stream.C
     Strings.C

@@ -222,6 +222,6 @@ TEST(ShubnikovPair, EveryLatticeBlockIsARepresentationAdjointUnderTheTracePairin
             EXPECT_LT(std::abs(lhs-rhs), 1e-10*std::max(1.0,std::abs(lhs)));
         }
         EXPECT_THROW((void)rep.Image(Symmetry::SymOp{Matrix3D<double>(1,1,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}, O), std::logic_error)
-            << "a shear is no symmetry of the cell (GPW: a shell with no image; PW: a wave out of the ball)";
+            << "a shear is no symmetry of the cell (GPW: an LMultiplet with no image; PW: a wave out of the ball)";
     }
 }
