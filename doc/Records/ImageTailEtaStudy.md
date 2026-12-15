@@ -123,3 +123,26 @@ already used:
 Costs and risks: a smaller τ grows the images tables (+10–13% bytes from 2ε to ε/1.5 on LiCoO₂ / CoO₂, land84); a larger τ shrinks them.
 The envelope is set by ONE point each (MnO₂ dD for η_H, Al for η_E), with 15 points; the fit's own scatter (×1.9) is the uncertainty.
 The alternative is a constant cover: η_tail,H 1.84 × 1.5 ≈ 2.8 and η_tail,E 0.41 × 1.5 ≈ 0.6 (molecule-driven) or 0.15 × 1.5 ≈ 0.25 (solids).
+
+## 7. The ruling and the SCF-pair check (2026-12-15)
+
+User ruling, relayed by the controller: *land η_tail,H(α_min) = 0.21 α_min^−0.76 now; keep η_tail,E at ½ and first check it with full
+SCF-to-SCF pairs on NaF k222 and LiCoO₂ k222, the measure that set ½*.  **η_tail,H LANDED** as `GridAccuracy::EtaTailMatrix(alpha_min)`
+(constants `etaTailMatrixCoef` 0.21 / `etaTailMatrixPower` 0.76, this record at the declaration; a stated `imageTailMatrix` > 0 replaces
+it).  A geometry run's re-bind (`SolidSetup::ImageTailScreenFor`) reads α_min off the built basis (`MakeResolution(1e-10).coarseCutoff`,
+as the setup reads α_max) and its `ImageTailScreen` policy row prints rigorous ε, the formula, α_min, η and τ.
+
+**The SCF pairs** (|E(τ) − E(1e-12)| / (τ N_atoms), each E a CONVERGED SCF on the same grids, beside the fixed-D first-order audit):
+
+| case | τ 1e-6 | 1e-5 | 1e-4 | 1e-3 |
+|---|---|---|---|---|
+| NaF k222 LDA, SCF pairs (land84, `NaF/lane-s-imagecut/naf_k222_t*.log`) | 0.024 | 0.023 | 0.0009 | 0.0078 |
+| NaF k222, fixed D (`naf_k222_dhaudit.log`) | 0.024 | 0.023 | 0.0010 | 0.0077 |
+| LiCoO₂ k222 PBE, SCF pairs (`anchors/lane-s-etatail/licoo2_k222_scf_t*.log`, warm from r007, 6 iterations each) | 0.022 | 0.0084 | **0.050** | 0.0005 |
+| LiCoO₂ k222, fixed D at r007's D (`licoo2_k222_conv.log`) | 0.022 | 0.0084 | 0.050 | 0.0003 |
+
+At a converged D the two measures AGREE (to < 1% wherever ΔE stands above the SCF noise), as the variational principle says: the SCF
+relaxation of D is second order.  The ~2× of §1 was the land84 LiCoO₂ Γ "SCF" points: ONE-iteration runs from the seed D (NMaxIter 1,
+[F,D] 4.3), where D_1 itself depends on H(τ) and the energy is not stationary -- not a measure any energy client sees.  So the fixed-D
+survey is the right measure for η_tail,E, and the provisional ½ rests on a non-converged point: the converged k222 solids deliver
+0.024-0.050, 10-20× under it.
