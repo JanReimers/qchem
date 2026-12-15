@@ -86,7 +86,7 @@ public:
         typename LoopContext<T>::cd_t fresh;
         {
             qchem::report::Phase censusPhase("install"); qchem::report::Timed timed("scf: new density from D (install + lineage)");
-            fresh=typename LoopContext<T>::cd_t(c.wf->GetChargeDensity());
+            fresh=typename LoopContext<T>::cd_t(c.wf->MakeChargeDensity());
         }
         // BOTH DENSITIES LIVE AND ACTIVE: D_in (the working density, or the mixer's own copy) before installNew supersedes it and
         // before Mix replaces it; and before the residual, which samples D_out on the XC mesh -- that sampler caches one density,

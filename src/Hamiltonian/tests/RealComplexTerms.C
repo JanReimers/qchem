@@ -49,7 +49,7 @@ import qchem.Hamiltonian.Internal.GeometryGradient;   // tStatic_PC (the force-w
 import qchem.Pseudopotential.GTH_Potentials;       // GetGTH (Si GTH-LDA-q4)
 import qchem.Pseudopotential.LocalPotential;       // GaussianSmearedNucleus (a local field with no closed-Gaussian form)
 import qchem.ChargeDensity.Imp.IrrepCD;            // PeriodicIrrepCD (the periodic leaf -- 3c-2b)
-import qchem.CompositeCD;                          // tComposite_CD<dcmplx> (the run-shaped density)
+import qchem.Blocked_CD;                          // tBlocked_CD<dcmplx> (the run-shaped density)
 import qchem.Mesh;                                 // qcMesh::MeshParams
 import qchem.Mesh.XCPolicy;                        // BeckeXCParams (the Becke fold gate)
 import qchem.Fitting.FunctionFitter;               // DeltaScalarFit
@@ -83,7 +83,7 @@ struct Rig
         re=std::make_unique<tGPW_IBS<double>>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, /*densityEcut*/20.0);
         cx=std::make_unique<tGPW_IBS<dcmplx>>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, /*densityEcut*/20.0);
     }
-    //! A one-block complex density in the run's shape (tComposite_CD<dcmplx>): D(0,0)=2 -- two electrons
+    //! A one-block complex density in the run's shape (tBlocked_CD<dcmplx>): D(0,0)=2 -- two electrons
     //! in the first orbital.  Enough to make V_H / rho genuinely nonzero; the terms never see past the
     //! composite face.
     std::unique_ptr<ChargeDensity::cDM_CD> MakeDensity() const
@@ -91,7 +91,7 @@ struct Rig
         using namespace qchem::ChargeDensity;
         chmat_t D(cx->GetNumFunctions());
         D(0,0)=2.0;
-        auto cd=std::make_unique<tComposite_CD<dcmplx>>();
+        auto cd=std::make_unique<tBlocked_CD<dcmplx>>();
         cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(
         new PeriodicIrrepCD<dcmplx>(D, cx.get(), ReadOnly<hmat_t<dcmplx>>(cx->MakeOverlap()), cx->GetIrrep(Spin::None))), cx->GetIrrep(Spin::None));
         return cd;
@@ -105,7 +105,7 @@ struct Rig
         using namespace qchem::ChargeDensity;
         rsmat_t D(re->GetNumFunctions());
         D(0,0)=2.0;
-        auto cd=std::make_unique<tComposite_CD<dcmplx>>();
+        auto cd=std::make_unique<tBlocked_CD<dcmplx>>();
         cd->Insert(std::unique_ptr<tDM_CD<double>>(
         new PeriodicIrrepCD<double>(D, re.get(), ReadOnly<hmat_t<double>>(re->MakeOverlap()), re->GetIrrep(Spin::None))), re->GetIrrep(Spin::None));
         return cd;
@@ -502,9 +502,9 @@ TEST(RealComplexTerms, SeedDensityTrioMatches_FccDiamond)
 
     // ...and the SAME through the run-shaped COMPOSITES (the exact seed objects the two arms feed the
     // raw XC route): a mixed composite's rho visit must reach the real child identically.
-    tComposite_CD<dcmplx> mixed;  mixed.Insert(std::unique_ptr<tDM_CD<double>>(
+    tBlocked_CD<dcmplx> mixed;  mixed.Insert(std::unique_ptr<tDM_CD<double>>(
         new PeriodicIrrepCD<double>(Dr, rig.re.get(), ReadOnly<hmat_t<double>>(rig.re->MakeOverlap()), rig.re->GetIrrep(Spin::None))), rig.re->GetIrrep(Spin::None));
-    tComposite_CD<dcmplx> cplx;   cplx.Insert(std::unique_ptr<tDM_CD<dcmplx>>(
+    tBlocked_CD<dcmplx> cplx;   cplx.Insert(std::unique_ptr<tDM_CD<dcmplx>>(
         new PeriodicIrrepCD<dcmplx>(Dc, rig.cx.get(), ReadOnly<hmat_t<dcmplx>>(rig.cx->MakeOverlap()), rig.cx->GetIrrep(Spin::None))), rig.cx->GetIrrep(Spin::None));
     const rvec_t cgr=mixed.Project(*raster).Vector(), cgc=cplx.Project(*raster).Vector();
     ASSERT_EQ(cgr.size(), cgc.size());
@@ -540,9 +540,9 @@ TEST(RealComplexTerms, TheRasterProjectorIsTheBlocksRawCollocationBitForBit)
     same(cdr.Project(*raster).Vector(), rawR, "real TRIM leaf");
     same(cdc.Project(*raster).Vector(), rawC, "Bloch leaf");
 
-    tComposite_CD<dcmplx> mixed;  mixed.Insert(std::unique_ptr<tDM_CD<double>>(
+    tBlocked_CD<dcmplx> mixed;  mixed.Insert(std::unique_ptr<tDM_CD<double>>(
         new PeriodicIrrepCD<double>(Dr, rig.re.get(), ReadOnly<hmat_t<double>>(rig.re->MakeOverlap()), rig.re->GetIrrep(Spin::None))), rig.re->GetIrrep(Spin::None));
-    tComposite_CD<dcmplx> cplx;   cplx.Insert(std::unique_ptr<tDM_CD<dcmplx>>(
+    tBlocked_CD<dcmplx> cplx;   cplx.Insert(std::unique_ptr<tDM_CD<dcmplx>>(
         new PeriodicIrrepCD<dcmplx>(Dc, rig.cx.get(), ReadOnly<hmat_t<dcmplx>>(rig.cx->MakeOverlap()), rig.cx->GetIrrep(Spin::None))), rig.cx->GetIrrep(Spin::None));
     same(mixed.Project(*raster).Vector(), rawR, "mixed composite");
     same(cplx .Project(*raster).Vector(), rawC, "complex composite");
@@ -647,10 +647,10 @@ TEST(RealComplexTerms, MixedCompositeEnergyAndRhoMatchComplex)
     rsmat_t Dr(n); Dr(0,0)=2.0;
     chmat_t Dc(n); Dc(0,0)=2.0;
 
-    tComposite_CD<dcmplx> mixed;   // complex face, REAL child (the 3c-3 shape)
+    tBlocked_CD<dcmplx> mixed;   // complex face, REAL child (the 3c-3 shape)
     mixed.Insert(std::unique_ptr<tDM_CD<double>>(
         new PeriodicIrrepCD<double>(Dr, rig.re.get(), ReadOnly<hmat_t<double>>(rig.re->MakeOverlap()), rig.re->GetIrrep(Spin::None))), rig.re->GetIrrep(Spin::None));
-    tComposite_CD<dcmplx> cplx;    // the all-complex twin
+    tBlocked_CD<dcmplx> cplx;    // the all-complex twin
     cplx.Insert(std::unique_ptr<tDM_CD<dcmplx>>(
         new PeriodicIrrepCD<dcmplx>(Dc, rig.cx.get(), ReadOnly<hmat_t<dcmplx>>(rig.cx->MakeOverlap()), rig.cx->GetIrrep(Spin::None))), rig.cx->GetIrrep(Spin::None));
 
@@ -716,15 +716,17 @@ struct RealChildRig
         for (size_t i=0;i<n;i++) for (size_t j=0;j<=i;j++) D(i,j)=D(j,i)=std::sin(1.0+i+2.0*j)/(1.0+i+j);   // symmetric, every entry nonzero
     }
     Irrep Q() const {return blk->GetIrrep(Spin::None);}
-    std::unique_ptr<ChargeDensity::tComposite_CD<dcmplx>> Mixed() const
+    //! D as a W (the Pulay sum's matrix): the real block in the real map, as a complex run's wave function files a TRIM block.
+    BlockedMatrix W() const {BlockedMatrix w; w.Of<double>()[Q()]=hmat_t<double>(D); return w;}
+    std::unique_ptr<ChargeDensity::tBlocked_CD<dcmplx>> Mixed() const
     {
-        auto cd=std::make_unique<ChargeDensity::tComposite_CD<dcmplx>>();
+        auto cd=std::make_unique<ChargeDensity::tBlocked_CD<dcmplx>>();
         cd->Insert(std::unique_ptr<ChargeDensity::tDM_CD<double>>(new ChargeDensity::PeriodicIrrepCD<double>(D, blk, ReadOnly<hmat_t<double>>(blk->MakeOverlap()), Q())), Q());
         return cd;
     }
-    std::unique_ptr<ChargeDensity::tComposite_CD<double>> Real() const
+    std::unique_ptr<ChargeDensity::tBlocked_CD<double>> Real() const
     {
-        auto cd=std::make_unique<ChargeDensity::tComposite_CD<double>>();
+        auto cd=std::make_unique<ChargeDensity::tBlocked_CD<double>>();
         cd->Insert(std::unique_ptr<ChargeDensity::tDM_CD<double>>(new ChargeDensity::PeriodicIrrepCD<double>(D, blk, ReadOnly<hmat_t<double>>(blk->MakeOverlap()), Q())), Q());
         return cd;
     }
@@ -766,8 +768,8 @@ TEST(RealComplexTerms, TheForceWalksARealTRIMBlockThroughItsRealPullbackFace)
     MixedHam hc; hc.Add(new Kinetic<dcmplx>);
     RealHam  hr; hr.Add(new Kinetic<double>);
     EXPECT_TRUE(hc.MissingGradients(&mixedBS, &rig.cell).empty());
-    ExpectSameForces(hc.MakeForces(&mixedBS, mixed.get(), mixed.get(), &rig.cell),
-                     hr.MakeForces(&realBS,  real.get(),  real.get(),  &rig.cell), "Kinetic + Pulay");
+    ExpectSameForces(hc.MakeForces(&mixedBS, mixed.get(), rig.W(), &rig.cell),
+                     hr.MakeForces(&realBS,  real.get(),  rig.W(), &rig.cell), "Kinetic + Pulay");
 
     // The PW PP terms' real face: the walk hands the real child to the block's own species-field / projector pullback.
     const auto gth=Pseudopotential::GetGTH("Si","LDA",4);
@@ -806,11 +808,14 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     rsmat_t Dr(n); chmat_t Dc(n);
     for (size_t i=0;i<n;i++) for (size_t j=0;j<=i;j++) { const double d=std::sin(1.0+i+2.0*j)/(1.0+i+j); Dr(i,j)=Dr(j,i)=d; Dc(j,i)=dcmplx(d,0.0); }
     using namespace qchem::ChargeDensity;
-    auto cdc=std::make_unique<tComposite_CD<dcmplx>>();
+    auto cdc=std::make_unique<tBlocked_CD<dcmplx>>();
     cdc->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(Dc, &cx, ReadOnly<hmat_t<dcmplx>>(cx.MakeOverlap()), cx.GetIrrep(Spin::None))), cx.GetIrrep(Spin::None));
-    auto cdr=std::make_unique<tComposite_CD<dcmplx>>();
+    auto cdr=std::make_unique<tBlocked_CD<dcmplx>>();
     cdr->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(Dr, &re, ReadOnly<hmat_t<double>>(re.MakeOverlap()), re.GetIrrep(Spin::None))), re.GetIrrep(Spin::None));
     const qchem::tests::pw::OneBlockBS<dcmplx> cxBS(&cx), reBS(&re);
+    BlockedMatrix Wc, Wr;   // W = D (the Pulay sum's matrix), in each block's scalar map
+    Wc.Of<dcmplx>()[cx.GetIrrep(Spin::None)]=hmat_t<dcmplx>(Dc);
+    Wr.Of<double>()[re.GetIrrep(Spin::None)]=hmat_t<double>(Dr);
 
     const auto gth=Pseudopotential::GetGTH("Si","LDA",4);
     const double N=4.0*st->GetNumAtoms();
@@ -836,8 +841,8 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     EXPECT_TRUE(ham.MissingVirials  (&cxBS, st.get()).empty()) << "Kinetic + PP + Pulay virials: nothing missing on a Bloch GPW block";
     EXPECT_TRUE(ham.MissingVirials  (&reBS, st.get()).empty()) << "Kinetic + PP + Pulay virials: nothing missing on a real TRIM GPW block";
 
-    const rvec3vec_t Fc=ham.MakeForces(&cxBS, cdc.get(), cdc.get(), st.get()), Fr=ham.MakeForces(&reBS, cdr.get(), cdr.get(), st.get());
-    const rmat3d_t   Vc=ham.MakeVirial(&cxBS, cdc.get(), cdc.get(), st.get()), Vr=ham.MakeVirial(&reBS, cdr.get(), cdr.get(), st.get());
+    const rvec3vec_t Fc=ham.MakeForces(&cxBS, cdc.get(), Wc, st.get()), Fr=ham.MakeForces(&reBS, cdr.get(), Wr, st.get());
+    const rmat3d_t   Vc=ham.MakeVirial(&cxBS, cdc.get(), Wc, st.get()), Vr=ham.MakeVirial(&reBS, cdr.get(), Wr, st.get());
     double bigF=0.0, dF=0.0, bigV=0.0, dV=0.0;
     for (size_t A=0;A<2;A++)
     {
@@ -855,10 +860,10 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     // only the weekly TSan run (threaded) saw it; this gate runs in every (serial) sweep.
     {
         rvec3vec_t F1, F4; rmat3d_t V1, V4;
-        { qchem::ScopedWorkerThreads one(1);  F1=ham.MakeForces(&cxBS, cdc.get(), cdc.get(), st.get()); V1=ham.MakeVirial(&cxBS, cdc.get(), cdc.get(), st.get()); }
+        { qchem::ScopedWorkerThreads one(1);  F1=ham.MakeForces(&cxBS, cdc.get(), Wc, st.get()); V1=ham.MakeVirial(&cxBS, cdc.get(), Wc, st.get()); }
         { qchem::ScopedWorkerThreads four(4);
           ASSERT_EQ(qchem::WorkerThreads(), 4) << "the threaded walk would not run at 4 workers (a vacuous gate)";
-          F4=ham.MakeForces(&cxBS, cdc.get(), cdc.get(), st.get()); V4=ham.MakeVirial(&cxBS, cdc.get(), cdc.get(), st.get()); }
+          F4=ham.MakeForces(&cxBS, cdc.get(), Wc, st.get()); V4=ham.MakeVirial(&cxBS, cdc.get(), Wc, st.get()); }
         for (size_t A=0;A<2;A++)
         {
             EXPECT_EQ(F4[A].x, F1[A].x) << "atom " << A << ": the 4-worker force is not the serial one bit for bit";
@@ -870,7 +875,7 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     }
 
     // The STRESS is the virial over the cell volume, unsymmetrised (CellHalf_Design §5); with a term that has no virial it REFUSES, naming it.
-    const rmat3d_t σ=ham.RefreshFor(&cxBS, cdc.get()).Stress(cdc.get(), cell);
+    const rmat3d_t σ=ham.RefreshFor(&cxBS, cdc.get()).Stress(Wc, cell);
     const double Ω=cell.GetCellVolume();
     for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) EXPECT_DOUBLE_EQ(σ(a,b), Vc(a,b)/Ω) << "Stress = MakeVirial / Ω, component " << a << b;
     // A local field WITHOUT the closed-Gaussian form (a Gaussian-smeared nucleus) takes GPW's grid sweep, which has no derivative: the term
@@ -881,7 +886,7 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     ASSERT_EQ(mv.size(), 1u) << "exactly the grid-swept short PP has no virial";
     EXPECT_NE(mv[0].find("Ven_PP_Short"), std::string::npos) << mv[0];
     EXPECT_NE(mv[0].find("virial"), std::string::npos) << mv[0];
-    try { (void)withPP.RefreshFor(&cxBS, cdc.get()).Stress(cdc.get(), cell); FAIL() << "a Stress with a missing virial must throw"; }
+    try { (void)withPP.RefreshFor(&cxBS, cdc.get()).Stress(Wc, cell); FAIL() << "a Stress with a missing virial must throw"; }
     catch (const std::logic_error& e) { EXPECT_NE(std::string(e.what()).find("MissingVirials"), std::string::npos) << e.what(); }
 }
 
@@ -915,9 +920,9 @@ TEST(RealComplexTerms, TheGPWHartreeForceWalksBothBlockScalarsAndSumsToTheEggBox
     rsmat_t Dr(n); chmat_t Dc(n);
     for (size_t i=0;i<n;i++) for (size_t j=0;j<=i;j++) { const double d=std::sin(1.0+i+2.0*j)/(1.0+i+j); Dr(i,j)=Dr(j,i)=d; Dc(j,i)=dcmplx(d,0.0); }
     using namespace qchem::ChargeDensity;
-    auto cdc=std::make_unique<tComposite_CD<dcmplx>>();
+    auto cdc=std::make_unique<tBlocked_CD<dcmplx>>();
     cdc->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(Dc, &cx, ReadOnly<hmat_t<dcmplx>>(cx.MakeOverlap()), cx.GetIrrep(Spin::None))), cx.GetIrrep(Spin::None));
-    auto cdr=std::make_unique<tComposite_CD<dcmplx>>();
+    auto cdr=std::make_unique<tBlocked_CD<dcmplx>>();
     cdr->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(Dr, &re, ReadOnly<hmat_t<double>>(re.MakeOverlap()), re.GetIrrep(Spin::None))), re.GetIrrep(Spin::None));
 
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(cx.CreateCDFitBasisSet(&cell));
@@ -1055,7 +1060,7 @@ TEST(RealComplexTerms, TheGPWHartreePullbackFoldsTheKBlocksOfOneLatticeBasisToTh
         D2(j,i)=dcmplx(1.1*d, i==j ? 0.0 : -0.2*std::sin(2.0+i-j)/(1.0+i+j));
     }
     using namespace qchem::ChargeDensity;
-    auto cd=std::make_unique<tComposite_CD<dcmplx>>();
+    auto cd=std::make_unique<tBlocked_CD<dcmplx>>();
     cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D1, &cx1, ReadOnly<hmat_t<dcmplx>>(cx1.MakeOverlap()), cx1.GetIrrep(Spin::None))), cx1.GetIrrep(Spin::None));
     cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D2, &cx2, ReadOnly<hmat_t<dcmplx>>(cx2.MakeOverlap()), cx2.GetIrrep(Spin::None))), cx2.GetIrrep(Spin::None));
     cd->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(Dr, &re, ReadOnly<hmat_t<double>>(re.MakeOverlap()),  re .GetIrrep(Spin::None))), re .GetIrrep(Spin::None));

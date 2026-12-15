@@ -184,10 +184,9 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
 Outcome<SavedState, RestartRefusal> ReadState(const std::string& path);
 
 //! \brief The IN-MEMORY half of \c WriteState: every block's D and S, exactly as a restore reads them.  The fingerprint and summary
-//! are left empty (the caller built both points from one setup, which is the comparison a file's fingerprint stands in for).
-//! \a energyWeighted: each block's D slot holds the ENERGY-WEIGHTED density W = Σ f ε c c^† instead (the Pulay term of a force or a
-//! stress), so the same restore path that rebuilds a density from a snapshot rebuilds W on any basis.
-SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind, bool energyWeighted=false);
+//! are left empty (the caller built both points from one setup, which is the comparison a file's fingerprint stands in for).  (The
+//! energy-weighted W is the wave function's own, \c tWaveFunction::MakeEnergyWeightedDensity, since 2026-12-14.)
+SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind);
 //! \brief A BAND-RESOLVED snapshot: block b's D slot holds \f$\sum_i w_{bi}\,c_i c_i^\dagger\f$ over the block's orbitals in their own
 //! order, \a weights[b][i] in place of the occupation (a crystal's band density, \c SolidCalculation::MakeBandDensity), so the restore
 //! path that builds ρ from a snapshot builds it too.  THROWS when \a weights does not match the blocks' orbital counts.

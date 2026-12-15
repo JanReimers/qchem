@@ -1,13 +1,13 @@
-// File: CompositeWF.H  Wave function as a list of Irrep wave functions.
+// File: Blocked_WF.H  Wave function as a list of Irrep wave functions.
 module;
 #include <cassert>
 #include "tabulate/table.hpp"
-module qchem.WaveFunction.Internal.CompositeWF;
+module qchem.WaveFunction.Internal.Blocked_WF;
 import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.WaveFunction.Types;
 import qchem.SCFAccelerator;
-import qchem.CompositeCD;
+import qchem.Blocked_CD;
 import qchem.ElectronConfiguration;
 import qchem.LASolver;
 import qchem.Orbitals;          // Orbital (eigen-energy, degeneracy) for the aufbau
@@ -33,7 +33,7 @@ using SCFAccelerators::tSCFIrrepAccelerator;
 // WITHIN-irrep MOM in tIrrepWF::FillOrbitals; this file's cross-irrep aufbau MOM is the parked molecular one.
 
 
-template <class T> tCompositeWF<T>::tCompositeWF(const tbs_t<T>* bs,const ElectronConfiguration* ec,SpinGroup g,
+template <class T> tBlocked_WF<T>::tBlocked_WF(const tbs_t<T>* bs,const ElectronConfiguration* ec,SpinGroup g,
                                                  SCFAccelerator* acc, const ChargeDensity::DensityMaker& maker,
                                                  const Blocked_LASolver& frames)
     : itsBS(bs)
@@ -59,7 +59,7 @@ template <class T> tCompositeWF<T>::tCompositeWF(const tbs_t<T>* bs,const Electr
 };
 
 
-// ---- Child-slot access (Step 2b; same pattern as tComposite_CD's 2a) --------------------------------
+// ---- Child-slot access (Step 2b; same pattern as tBlocked_CD's 2a) --------------------------------
 // Scalar-independent views, single-source generic lambdas over both alternatives:
 static iwf_ref_t     RefOf     (const iwf_child_t& c) {return std::visit([](const auto& p){return iwf_ref_t(p.get());}, c);}
 static const Irrep&  IrrepOf   (const iwf_ref_t&   w) {return std::visit([](auto p)->const Irrep&{return p->GetIrrep();}, w);}
@@ -70,13 +70,13 @@ static Orbitals*     OrbitalsOf(const iwf_ref_t&   w) {return std::visit([](auto
 template <class T> static tIrrepWF<T>& SameT(const iwf_child_t& c)
 {
     if (auto* p=std::get_if<std::unique_ptr<tIrrepWF<T>>>(&c)) return **p;
-    throw std::logic_error("tCompositeWF: a child block's scalar differs from the composite face -- "
+    throw std::logic_error("tBlocked_WF: a child block's scalar differs from the composite face -- "
                            "T-typed operations cannot cross scalars until RealComplexPlan Step 2c/3 land");
 }
 template <class T> static tIrrepWF<T>& SameT(const iwf_ref_t& c)
 {
     if (auto* p=std::get_if<tIrrepWF<T>*>(&c)) return **p;
-    throw std::logic_error("tCompositeWF: a child block's scalar differs from the composite face -- "
+    throw std::logic_error("tBlocked_WF: a child block's scalar differs from the composite face -- "
                            "T-typed operations cannot cross scalars until RealComplexPlan Step 2c/3 land");
 }
 // The Fock-build dispatch over the child slot (Step 3c-2): a same-scalar child reads its native block from the value; a
@@ -90,7 +90,7 @@ template <class T> static void CalcH(const iwf_child_t& w, const qchem::Hamilton
         if constexpr (std::is_same_v<WT,tIrrepWF<T>> || std::is_same_v<T,dcmplx>)
             p->CalculateH(H);
         else
-            throw std::logic_error("tCompositeWF: a complex child inside a real-faced run is impossible");
+            throw std::logic_error("tBlocked_WF: a complex child inside a real-faced run is impossible");
     }, w);
 }
 
@@ -124,7 +124,7 @@ template <class T> static EnergyLevels FillChild(const iwf_ref_t& w, OccupationP
             return p->FillOrbitals(*v,ne);
         }
         else
-            throw std::logic_error("tCompositeWF: a complex child inside a real-faced run is impossible");
+            throw std::logic_error("tBlocked_WF: a complex child inside a real-faced run is impossible");
     }, w);
 }
 template <class T> static EnergyLevels FillChildAtMu(const iwf_ref_t& w, OccupationPolicy<T>& pol, double mu)
@@ -139,14 +139,14 @@ template <class T> static EnergyLevels FillChildAtMu(const iwf_ref_t& w, Occupat
             return p->FillOrbitalsAtMu(*v,mu);
         }
         else
-            throw std::logic_error("tCompositeWF: a complex child inside a real-faced run is impossible");
+            throw std::logic_error("tBlocked_WF: a complex child inside a real-faced run is impossible");
     }, w);
 }
 
 // The mixed walk (Step 3c-2): the cross-scalar view first (a real TRIM block inside a complex-faced
 // set -- non-null only after the 3c-3 factory decision), the same-scalar face otherwise.  A homogeneous
 // set takes the second branch for every block, bit-identical to the pre-3c behaviour.
-template <class T> void tCompositeWF<T>::MakeIrrepWFs(Spin s)
+template <class T> void tBlocked_WF<T>::MakeIrrepWFs(Spin s)
 {
     itsBS->ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>* b)
     {
@@ -155,7 +155,7 @@ template <class T> void tCompositeWF<T>::MakeIrrepWFs(Spin s)
     });
 }
 
-template <class T> template <class U> void tCompositeWF<T>::MakeOneIrrepWF(const tobs_t<U>* b, Spin s)
+template <class T> template <class U> void tBlocked_WF<T>::MakeOneIrrepWF(const tobs_t<U>* b, Spin s)
 {
     {
         // The block's S: a share of the basis's ONE cached S (tBasisSet::GetOverlap, user ruling Q1 2026-12-13), which the block's wave
@@ -164,7 +164,7 @@ template <class T> template <class U> void tCompositeWF<T>::MakeOneIrrepWF(const
         const ReadOnly<hmat_t<U>> Sh = itsBS->GetOverlap().template Of<U>()[g];
         const LASolver<U>& las = itsFrames.template Of<U>(g);   // THROWS if the frames hold no such block (another basis's frames)
         if (itsFrames.Spectrum().template Of<U>(g).size()!=b->GetNumFunctions())
-            throw std::logic_error("tCompositeWF: the run's frames for block "+g.Label()+" are "+std::to_string(itsFrames.Spectrum().template Of<U>(g).size())
+            throw std::logic_error("tBlocked_WF: the run's frames for block "+g.Label()+" are "+std::to_string(itsFrames.Spectrum().template Of<U>(g).size())
                                    +" square, the block has "+std::to_string(b->GetNumFunctions())+" functions: frames built on another basis");
         Irrep qns(b->GetIrrep(s));
 
@@ -177,7 +177,7 @@ template <class T> template <class U> void tCompositeWF<T>::MakeOneIrrepWF(const
     }
 }
 
-template <class T> tCompositeWF<T>::~tCompositeWF()
+template <class T> tBlocked_WF<T>::~tBlocked_WF()
 {
     // itsAccelerator is NOT ours: the composition root owns it (R2.22) -- we only borrowed it to Create()
     // one tSCFIrrepAccelerator per irrep at construction.
@@ -206,7 +206,7 @@ template <class T> tCompositeWF<T>::~tCompositeWF()
 //     lazy cache reachable from this loop takes a qchem::LazyLock; the warm-up is an optimisation, never the guard.
 // The outer loop engages only when the remaining blocks are at least as many as the worker threads; otherwise the inner
 // loops keep the threads, as before (QCHEM_OPENMP_THREADS; serial by default).
-template <class T> void tCompositeWF<T>::AssembleFock(const qchem::Hamiltonian::tHamiltonianAt<T>& H)
+template <class T> void tBlocked_WF<T>::AssembleFock(const qchem::Hamiltonian::tHamiltonianAt<T>& H)
 {
     assert(itsBlockOf.size()==itsIWFs.size());
     const size_t nb=itsBS->GetNumIBS();
@@ -234,7 +234,7 @@ template <class T> void tCompositeWF<T>::AssembleFock(const qchem::Hamiltonian::
 // MnO run had ~59 s of its 128 s in no bucket at all -- more than every known NON-scaling bucket combined.
 // The term/box-walk buckets nest INSIDE the Fock one (report::Timed is exclusive), so "Fock assembly" reads
 // as the assembly overhead around them, and "next orbitals" is the eigensolve that nothing was measuring.
-template <class T> void tCompositeWF<T>::DoSCFIteration(tHamiltonian<T>& ham,const ρ* cd)
+template <class T> void tBlocked_WF<T>::DoSCFIteration(tHamiltonian<T>& ham,const ρ* cd)
 {
     std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
     {
@@ -293,19 +293,19 @@ template <class T> void tCompositeWF<T>::DoSCFIteration(tHamiltonian<T>& ham,con
 }
 
 // Iteration-0 seed: build the Fock from \a seed, diagonalize, fill, and hand back the first real density.
-template <class T> std::unique_ptr<tDM_CD<T>> tCompositeWF<T>::Init(tHamiltonian<T>& ham,const ρ* seed,
+template <class T> std::unique_ptr<tDM_CD<T>> tBlocked_WF<T>::Init(tHamiltonian<T>& ham,const ρ* seed,
                                                                     OccupationPolicy<T>& pol, double mergeTol)
 {
     DoSCFIteration(ham, seed);
     FillOrbitals(pol, mergeTol);
-    return GetChargeDensity();
+    return MakeChargeDensity();
 }
 
 // Build the Fock and have each irrep accelerator compute its (un-taken) step.  Returns true
 // only if every irrep produced a geodesic step; false means at least one wants to diagonalize
 // (the seed step) -- the caller should fall back to DoSCFIteration().
 // The caller hands in the Hamiltonian AT the orbitals' density, refreshed or read (tSCFWaveFunction::BuildFockAndComputeSteps).
-template <class T> bool tCompositeWF<T>::BuildFockAndComputeSteps(const qchem::Hamiltonian::tHamiltonianAt<T>& H)
+template <class T> bool tBlocked_WF<T>::BuildFockAndComputeSteps(const qchem::Hamiltonian::tHamiltonianAt<T>& H)
 {
     {
         qchem::report::Phase censusPhase("fock"); qchem::report::Timed timed("scf: Fock assembly (its term buckets are children)");
@@ -320,7 +320,7 @@ template <class T> bool tCompositeWF<T>::BuildFockAndComputeSteps(const qchem::H
 // The line-search trial's [F,D]: at the Hamiltonian the caller refreshed AT the trial density, read every child's Fock and measure it against the
 // child's current D' -- no accelerator is fed, nothing stored (tSCFWaveFunction::GradientNormAt).  The children run in parallel
 // like the Fock loop; the reduction is a MAX, exact in any order.
-template <class T> double tCompositeWF<T>::GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<T>& H)
+template <class T> double tBlocked_WF<T>::GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<T>& H)
 {
     qchem::report::Timed timed("scf: line-search [F,D] trial (every block's Fock)");
     std::vector<double> g(itsIWFs.size(), 0.0);
@@ -332,7 +332,7 @@ template <class T> double tCompositeWF<T>::GradientNormAt(const qchem::Hamiltoni
             if constexpr (std::is_same_v<WT,tIrrepWF<T>> || std::is_same_v<T,dcmplx>)
                 return p->GradientNormAt(H);
             else
-                throw std::logic_error("tCompositeWF: a complex child inside a real-faced run is impossible");
+                throw std::logic_error("tBlocked_WF: a complex child inside a real-faced run is impossible");
         }, itsIWFs[c]);
     });
     double worst=0.0;
@@ -341,8 +341,8 @@ template <class T> double tCompositeWF<T>::GradientNormAt(const qchem::Hamiltoni
 }
 
 // Move every irrep's orbitals to geodesic fraction t (commit=false for a line-search trial)
-// and refill, so GetChargeDensity() reflects the trial/updated orbitals.
-template <class T> void tCompositeWF<T>::MoveOrbitals(OccupationPolicy<T>& pol, double t, bool commit,
+// and refill, so MakeChargeDensity() reflects the trial/updated orbitals.
+template <class T> void tBlocked_WF<T>::MoveOrbitals(OccupationPolicy<T>& pol, double t, bool commit,
                                                       double mergeTol)
 {
     // The line search's per-TRIAL cost lands here (commit=false), which is what makes the direct-min
@@ -369,7 +369,7 @@ template <class T> std::shared_ptr<const Symmetry::StarGroup> DensityGroup(const
 // other-spin twin under the basis's imposition (Symmetry::ProjectSpinPair over the block's Representation; a no-op without a spin-pair group): a flip op
 // relates the two channels, so only here -- where both are in hand -- can the full Shubnikov group be imposed.
 // The twins are positional: both spin lists are built by one itsBS->Iterate, so block i of ↑ IS block i of ↓.
-template <class T> void InsertDensities(qchem::ChargeDensity::tComposite_CD<T>& cd, Spin s,
+template <class T> void InsertDensities(qchem::ChargeDensity::tBlocked_CD<T>& cd, Spin s,
                                         const std::map<Spin,std::vector<iwf_ref_t>>& wfs,
                                         SpinGroup group, const tbs_t<T>& bs)
 {
@@ -377,7 +377,7 @@ template <class T> void InsertDensities(qchem::ChargeDensity::tComposite_CD<T>& 
     assert(i!=wfs.end());
     if (group!=SpinGroup::Polarized)
     {
-        for (auto& w:i->second) std::visit([&](auto p){cd.Insert(p->GetChargeDensity(), p->GetIrrep());}, w);
+        for (auto& w:i->second) std::visit([&](auto p){cd.Insert(p->MakeChargeDensity(), p->GetIrrep());}, w);
         return;
     }
     const Spin other = s==Spin::Up ? Spin::Down : Spin::Up;
@@ -396,10 +396,10 @@ template <class T> void InsertDensities(qchem::ChargeDensity::tComposite_CD<T>& 
         }, i->second[b]);
 }
 
-template <class T> std::unique_ptr<tDM_CD<T>> tCompositeWF<T>::GetChargeDensity() const
+template <class T> std::unique_ptr<tDM_CD<T>> tBlocked_WF<T>::MakeChargeDensity() const
 {
-    using qchem::ChargeDensity::tComposite_CD;
-    auto cd = std::make_unique<tComposite_CD<T>>(DensityGroup(*itsBS));
+    using qchem::ChargeDensity::tBlocked_CD;
+    auto cd = std::make_unique<tBlocked_CD<T>>(DensityGroup(*itsBS));
     for (Spin s:SpinIrreps(itsSpinGroup)) InsertDensities(*cd, s, itsSpinWFs, itsSpinGroup, *itsBS);
     return cd;
 }
@@ -407,43 +407,43 @@ template <class T> std::unique_ptr<tDM_CD<T>> tCompositeWF<T>::GetChargeDensity(
 
 
 // One spin irrep's density on its own -- the same shape as one CHANNEL of the whole-system composite.
-template <class T> std::unique_ptr<tDM_CD<T>> tCompositeWF<T>::GetChargeDensity(Spin s) const
+template <class T> std::unique_ptr<tDM_CD<T>> tBlocked_WF<T>::MakeChargeDensity(Spin s) const
 {
-    using qchem::ChargeDensity::tComposite_CD;
+    using qchem::ChargeDensity::tBlocked_CD;
     auto i = itsSpinWFs.find(s);
     if (i==itsSpinWFs.end())
-        throw std::logic_error("tCompositeWF::GetChargeDensity(Spin): this wave function was built under the "
+        throw std::logic_error("tBlocked_WF::MakeChargeDensity(Spin): this wave function was built under the "
                                "other imposed spin subgroup and has no such spin irrep");
-    auto cd = std::make_unique<tComposite_CD<T>>(DensityGroup(*itsBS));
+    auto cd = std::make_unique<tBlocked_CD<T>>(DensityGroup(*itsBS));
     InsertDensities(*cd, s, itsSpinWFs, itsSpinGroup, *itsBS);
     return cd;
 }
 
-template <class T> std::unique_ptr<typename tCompositeWF<T>::sf_t> tCompositeWF<T>::GetSpinDensity() const
+template <class T> std::unique_ptr<typename tBlocked_WF<T>::sf_t> tBlocked_WF<T>::GetSpinDensity() const
 {
     if (itsSpinGroup!=SpinGroup::Polarized)
-        throw std::logic_error("tCompositeWF::GetSpinDensity: m(r) is identically zero under imposed SU(2) "
+        throw std::logic_error("tBlocked_WF::GetSpinDensity: m(r) is identically zero under imposed SU(2) "
                                "(an unpolarized run) -- ask GetSpinGroup() before asking for it");
-    return std::make_unique<qchem::ChargeDensity::tSpinDensity<T>>(GetChargeDensity(Spin::Up),GetChargeDensity(Spin::Down));
+    return std::make_unique<qchem::ChargeDensity::tSpinDensity<T>>(MakeChargeDensity(Spin::Up),MakeChargeDensity(Spin::Down));
 }
 
-template <class T> EnergyLevels tCompositeWF<T>::GetEnergyLevels (Spin s) const
+template <class T> EnergyLevels tBlocked_WF<T>::GetEnergyLevels (Spin s) const
 {
     auto i = itsSpin_ELevels.find(s);
     assert(i!=itsSpin_ELevels.end());
     return i->second;
 }
 
-template <class T> const Orbitals* tCompositeWF<T>::GetOrbitals(const Irrep& qns) const
+template <class T> const Orbitals* tBlocked_WF<T>::GetOrbitals(const Irrep& qns) const
 {
-    return const_cast<tCompositeWF*>(this)->GetOrbitals(qns);
+    return const_cast<tBlocked_WF*>(this)->GetOrbitals(qns);
 }
-template <class T> Orbitals* tCompositeWF<T>::GetOrbitals(const Irrep& qns)
+template <class T> Orbitals* tBlocked_WF<T>::GetOrbitals(const Irrep& qns)
 {
     auto i=itsQNWFs.find(qns);
     if (i==itsQNWFs.end())
     {
-        cerr << "CompositeWF::GetOrbitals cannot find orbital: " << qns << endl;
+        cerr << "Blocked_WF::GetOrbitals cannot find orbital: " << qns << endl;
         cerr << "  Known orbitals are:" << endl;
         for (auto i:itsQNWFs ) cerr << "    " << i.first << endl;
         assert(false);
@@ -453,11 +453,20 @@ template <class T> Orbitals* tCompositeWF<T>::GetOrbitals(const Irrep& qns)
 
 }
 
-template <class T> typename tCompositeWF<T>::iqns_t tCompositeWF<T>::GetQNs() const
+template <class T> std::vector<OrbitalBlock> tBlocked_WF<T>::OrbitalBlocks() const
 {
-    iqns_t iqns;
-    for (auto q:itsQNWFs) iqns.push_back(q.first);
-    return iqns;
+    std::vector<OrbitalBlock> out;
+    out.reserve(itsQNWFs.size());
+    for (const auto& [irr, w] : itsQNWFs) out.push_back({irr, *OrbitalsOf(w)});
+    return out;
+}
+
+template <class T> BlockedMatrix tBlocked_WF<T>::MakeEnergyWeightedDensity() const
+{
+    BlockedMatrix W;
+    for (const auto& w : std::views::values(itsQNWFs))
+        std::visit([&]<class U>(const tIrrepWF<U>* p){ W.template Of<U>()[p->GetIrrep()]=p->MakeEnergyWeightedDensity(); }, w);
+    return W;
 }
 
 // The basis usage of this fill (the face's note says what and why).  Per block P_i = (DS)_ii; a crystal's k-blocks fold into ONE
@@ -468,7 +477,7 @@ template <class T> typename tCompositeWF<T>::iqns_t tCompositeWF<T>::GetQNs() co
 // The labels of the blocks MakeBasisUsage reports, keyed by the SPATIAL label: the spin channels of one block share its functions, and a
 // crystal's k-blocks share the cell's (each Bloch block is the Bloch sum of the same molecular functions, in the same order), so a k-sum
 // is labelled once as "Σk".  A block that does not name its functions is filed with no labels (the report writes "none").
-template <class T> BasisLabels tCompositeWF<T>::MakeBasisLabels() const
+template <class T> BasisLabels tBlocked_WF<T>::MakeBasisLabels() const
 {
     BasisLabels labels;
     std::set<std::string> seen;
@@ -483,7 +492,7 @@ template <class T> BasisLabels tCompositeWF<T>::MakeBasisLabels() const
     return labels;
 }
 
-template <class T> BasisUsage tCompositeWF<T>::MakeBasisUsage() const
+template <class T> BasisUsage tBlocked_WF<T>::MakeBasisUsage() const
 {
     BasisUsage usage;
     std::map<std::pair<Spin,size_t>,size_t> kSum;   // (spin, block size) -> its summed block in usage
@@ -512,7 +521,7 @@ template <class T> BasisUsage tCompositeWF<T>::MakeBasisUsage() const
 
 // (SetMOM/SetSmearing/GetEntropyTerm/AdoptMOMReference/ReleaseMOMReference bodies are GONE -- the
 // SCFIterator's OccupationPolicy slot owns that configuration and state, V1.11 inc 3.  The iterator's
-// AdoptMOMReference loops this WF's GetQNs() against the source's GetOrbitals(irrep), feeding the policy.)
+// AdoptMOMReference walks this WF's OrbitalBlocks() against the source's GetOrbitals(irrep), feeding the policy.)
 
 void RequireReservoirCharge(double n, double N, const std::string& where)
 {
@@ -536,7 +545,7 @@ void RequireReservoirCharge(double n, double N, const std::string& where)
 //    Iterate (SetSmearing) while the seed fill runs in the CONSTRUCTOR -- the two-phase hazard V1.11
 //    increment 3 closes (the policy will exist before the WF does).  Filling the prescribed per-block
 //    counts is also what a seed SHOULD do: there is no self-consistent spectrum yet to redistribute over.
-template <class T> void tCompositeWF<T>::FillOrbitals(OccupationPolicy<T>& pol, double mergeTol)
+template <class T> void tBlocked_WF<T>::FillOrbitals(OccupationPolicy<T>& pol, double mergeTol)
 {
     qchem::report::Timed timed("scf: fill orbitals (occupations + smearing)");
     itsELevels.clear();
@@ -577,7 +586,7 @@ template <class T> void tCompositeWF<T>::FillOrbitals(OccupationPolicy<T>& pol, 
                 {
                     auto i=itsLastBlockN.find(IrrepOf(w));
                     if (i==itsLastBlockN.end())
-                        throw std::logic_error("CompositeWF: a HELD fill before any fill -- the direct minimiser holds the occupations a previous fill left");
+                        throw std::logic_error("Blocked_WF: a HELD fill before any fill -- the direct minimiser holds the occupations a previous fill left");
                     ne=i->second;
                 }
                 EnergyLevels els=FillChild<T>(w, pol, ne);
@@ -629,7 +638,7 @@ template <class T> void tCompositeWF<T>::FillOrbitals(OccupationPolicy<T>& pol, 
 //     occupied subspace, so a near-degenerate cross-irrep pair on the (non-physical) extrapolated Fock
 //     cannot flip the configuration.
 // Either way the per-irrep references are re-captured at the end for the next iteration's MOM.
-template <class T> void tCompositeWF<T>::FillReservoirRanked(OccupationPolicy<T>& pol,
+template <class T> void tBlocked_WF<T>::FillReservoirRanked(OccupationPolicy<T>& pol,
                                                              const std::vector<iwf_ref_t>& wfs, double mergeTol,
                                                              bool useMOM)
 {
@@ -705,7 +714,7 @@ template <class T> void tCompositeWF<T>::FillReservoirRanked(OccupationPolicy<T>
 // that is exactly when GetN is a whole-mesh total rather than a per-block count.  The SAME unweighted
 // qchem::Orbitals::FermiLevel bisector serves every case, and one block with w=1 reduces to the per-block
 // Fermi exactly.
-template <class T> void tCompositeWF<T>::FillReservoirAtSharedMu(OccupationPolicy<T>& pol,
+template <class T> void tBlocked_WF<T>::FillReservoirAtSharedMu(OccupationPolicy<T>& pol,
                                                                  const std::vector<iwf_ref_t>& wfs, double mergeTol)
 {
     const double kT=pol.SmearingkT();
@@ -764,13 +773,13 @@ template <class T> void tCompositeWF<T>::FillReservoirAtSharedMu(OccupationPolic
 //
 using namespace tabulate;
 
-template <class T> void tCompositeWF<T>::DisplayEigen() const
+template <class T> void tBlocked_WF<T>::DisplayEigen() const
 {
     if (itsSpinGroup==SpinGroup::Polarized) DisplayEigenPolarized();
     else                                    DisplayEigenUnPolarized();
 }
 
-template <class T> void tCompositeWF<T>::DisplayEigenPolarized() const
+template <class T> void tBlocked_WF<T>::DisplayEigenPolarized() const
 {
     Table eigen_table;
     eigen_table.add_row({"Occ/Degen ↑","ϵ↑ (au)","n,Symmetry","Occ/Degen ↓","ϵ↓ (au)","ϵ↑-ϵ↓ (au)"});
@@ -799,7 +808,7 @@ template <class T> void tCompositeWF<T>::DisplayEigenPolarized() const
     std::cout << eigen_table << std::endl;
 }
 
-template <class T> void tCompositeWF<T>::DisplayEigenUnPolarized() const
+template <class T> void tBlocked_WF<T>::DisplayEigenUnPolarized() const
 {
     Table eigen_table;
     eigen_table.add_row({"Occ/Degen","ϵ (au)","Symmetry"});
@@ -822,7 +831,7 @@ template <class T> void tCompositeWF<T>::DisplayEigenUnPolarized() const
     std::cout << eigen_table << std::endl;
 }
 
-template class tCompositeWF<double>;
-template class tCompositeWF<dcmplx>;
+template class tBlocked_WF<double>;
+template class tBlocked_WF<dcmplx>;
 
 } //namespace

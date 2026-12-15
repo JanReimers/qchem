@@ -363,7 +363,7 @@ FwResult RunFrameworkGamma(const Lattice_3D& lat, double Ecut, int Nelec,
     par.DegenerateLevels=SCFParams::DegenerateLevelFill::Shared;
     scf.Iterate(par);
     const qchem::WaveFunction::cWaveFunction* wf=scf.GetWaveFunction();
-    auto cd=wf->GetChargeDensity();
+    auto cd=wf->MakeChargeDensity();
     double charge=cd->GetTotalCharge();
     qchem::EnergyBreakdown E=scf.GetEnergy();
     std::cout << "["<<label<<"] nPW="<<n<<" iters="<<scf.GetIterationCount()<<" charge="<<charge

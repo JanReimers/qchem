@@ -12,14 +12,14 @@ import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // PG::SymmetryAdapt (the SALC builder)
 import qchem.ElectronConfiguration.Molecule;        // Molecule_EC (global aufbau)
 import qchem.SCFAccelerator.Factory;                // SCFAccelerators::Type, Factory
-import qchem.WaveFunction;                           // WaveFunction (GetChargeDensity/GetOrbitals/GetQNs)
+import qchem.WaveFunction;                           // WaveFunction (MakeChargeDensity/GetOrbitals/OrbitalBlocks)
 import qchem.Orbitals;                               // Orbital, Orbitals
 import qchem.Reporting;                              // report:: run sink + the scf-section writer
 import qchem.SCFRecipeReport;                        // ReportSCFRecipe: the `scf` header every facade files (V-FACADE-PARITY)
 import qchem.SCFRecipe;                              // ReportRecipe: the recipe policy's row
 import qchem.DegenerateFillReport;                   // the `choose` row for a kT = 0 fill that shared a degenerate level
 import qchem.BasisSet.Orbital_1E_IBS;                // Real_OIBS -- the per-irrep blocks a carry is re-homed onto
-import qchem.CompositeCD;                            // tComposite_CD (the carried density's shape)
+import qchem.Blocked_CD;                            // tBlocked_CD (the carried density's shape)
 import qchem.ChargeDensity.Factory;                  // IrrepCD_Factory
 import qchem.Symmetry.Molecule.PointGroup;           // DetectPointGroup (a session step must keep the SALC group)
 import qchem.Hamiltonian.Factory;
@@ -255,7 +255,7 @@ void MoleculeCalculation::BuildGraph()
                                  seed, itsStructure.get(), itsSetup->quadratureMesh, itsMeshMaker, itsSetup->seedKey,
                                  SeedSibling(itsStructure, itsSetup->pp, itsSetup->quadratureMesh, itsMeshMaker, itsBasis, itsNuclear));   // an HF SAD seed's sibling: the run's mesh and model
             // The fit's error BEFORE the SCF (warn and run): on D0, the seed's first matrix density (the iteration-0 Fock's fill).
-            const auto D0=itsScf->GetWaveFunction()->GetChargeDensity();
+            const auto D0=itsScf->GetWaveFunction()->MakeChargeDensity();
             CheckCoulombFit(D0.get(), "seed");
         }
         else
@@ -424,11 +424,11 @@ Outcome<rmat_t,Response::ResponseFailure> MoleculeCalculation::StaticPolarizabil
 void MoleculeCalculation::RebuildSampling()
 {
     const auto* wf = itsScf->GetWaveFunction();
-    itsDensity = wf->GetChargeDensity();               // it BUILDS the density and hands ownership over
+    itsDensity = wf->MakeChargeDensity();               // it BUILDS the density and hands ownership over
 
     itsOccupied.clear();
-    for (const Irrep& irr : wf->GetQNs())
-        for (const auto* o : wf->GetOrbitals(irr)->Iterate())   // Iterate() yields const Orbital*
+    for (const auto& [irr, os] : wf->OrbitalBlocks())
+        for (const auto* o : os.Iterate())   // Iterate() yields const Orbital*
             if (o->IsOccupied())
             {
                 // An Orbital IS a DifferentiableFunction<double> (cast between abstract faces, per CLAUDE.md).
@@ -456,7 +456,7 @@ void MoleculeCalculation::RebuildSampling()
 
 void MoleculeCalculation::OnIteration(Observer obs) {itsObserver = std::move(obs);}
 
-tBlockedMatrix<double> MoleculeCalculation::BlockDensities(bool energyWeighted) const
+tBlockedMatrix<double> MoleculeCalculation::BlockDensities() const
 {
     const auto* wf = itsScf ? itsScf->GetWaveFunction() : nullptr;
     if (!wf) throw std::logic_error("qchem::MoleculeCalculation: no wave function yet (a block density needs a Converge)");
@@ -471,8 +471,8 @@ tBlockedMatrix<double> MoleculeCalculation::BlockDensities(bool energyWeighted) 
             for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) D(a,b)=0.0;
             for (const auto* o : os->Iterate<qchem::Orbitals::TOrbital<double>>())
             {
-                const double f=o->GetOccupation()*(energyWeighted ? o->GetEigenEnergy() : 1.0);
-                if (o->GetOccupation()==0.0) continue;
+                const double f=o->GetOccupation();
+                if (f==0.0) continue;
                 const auto& v=o->GetCoeff();
                 for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) D(a,b)+=f*v[a]*v[b];
             }
@@ -481,7 +481,7 @@ tBlockedMatrix<double> MoleculeCalculation::BlockDensities(bool energyWeighted) 
     return out;
 }
 
-MoleculeCalculation::Carry MoleculeCalculation::MakeCarry() const {return Carry{BlockDensities(false)};}
+MoleculeCalculation::Carry MoleculeCalculation::MakeCarry() const {return Carry{BlockDensities()};}
 MoleculeCalculation::Carry MoleculeCalculation::MakeMovedCarry(double displacement) const
 {
     return Carry{.D={}, .moved=SnapshotState(StateBlocks(true), StateKind()), .displacement=displacement};
@@ -508,7 +508,12 @@ MoleculeCalculation::Carry MoleculeCalculation::CarryOntoThisBasis(const Carry& 
              <<" electrons on this basis"<<std::endl;
     return out;
 }
-tBlockedMatrix<double> MoleculeCalculation::MakeEnergyWeightedDensity() const {return BlockDensities(true);}
+BlockedMatrix MoleculeCalculation::MakeEnergyWeightedDensity() const
+{
+    const auto* wf = itsScf ? itsScf->GetWaveFunction() : nullptr;
+    if (!wf) throw std::logic_error("qchem::MoleculeCalculation::MakeEnergyWeightedDensity: no wave function yet (W needs a Converge)");
+    return wf->MakeEnergyWeightedDensity();
+}
 
 std::vector<std::string> MoleculeCalculation::MissingGradients() const
 {
@@ -522,14 +527,13 @@ rvec3vec_t MoleculeCalculation::MakeForces() const
 {
     if (!itsScf || !itsHam) throw std::logic_error("MoleculeCalculation::MakeForces: no converged point yet");
     const auto D=MakeCarriedDensity(MakeCarry());
-    const auto W=MakeCarriedDensity(Carry{MakeEnergyWeightedDensity()});
-    return itsHam->RefreshFor(itsBasis, D.get()).Forces(W.get(), itsStructure.get());
+    return itsHam->RefreshFor(itsBasis, D.get()).Forces(MakeEnergyWeightedDensity(), itsStructure.get());
 }
 
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeCarriedDensity(const Carry& carry) const
 {
     using namespace qchem::ChargeDensity;
-    auto cd=std::make_unique<tComposite_CD<double>>(itsBasis->GetImposition() ? itsBasis->GetImposition()->DensityGroup() : nullptr);
+    auto cd=std::make_unique<tBlocked_CD<double>>(itsBasis->GetImposition() ? itsBasis->GetImposition()->DensityGroup() : nullptr);
     size_t b=0;
     for (Spin s : SpinIrreps(StateSpin()))
         for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
@@ -584,7 +588,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
     if (!wf || !itsDensity) throw std::logic_error(std::string("qchem::MoleculeCalculation: ")+title+" before a converged density (the audit runs at a fixed D)");
     const RunOptions& opts=itsSetup->opts;
     const qchem::ChargeDensity::rDM_CD* d=itsDensity.get();
-    const tBlockedMatrix<double> D=BlockDensities(false);
+    const tBlockedMatrix<double> D=BlockDensities();
     GridAuditResult R;
     std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultipletsOf;   // per basis block: its AO shells, empty for a SALC block
     R.reference = referenceName;
@@ -1457,7 +1461,7 @@ std::unique_ptr<ChargeDensity::ρ> MoleculeCalculation::MakeIterateDensity() con
     if (!itsScf || itsScf->GetIterationCount()==0)
         throw std::logic_error("MoleculeCalculation::MakeIterateDensity: no iteration has run yet (a prepared run samples from "
                                "its first observer row on)");
-    return itsScf->GetWaveFunction()->GetChargeDensity();
+    return itsScf->GetWaveFunction()->MakeChargeDensity();
 }
 
 std::unique_ptr<DifferentiableFunction<double>> MoleculeCalculation::MakeIterateSpinDensity() const

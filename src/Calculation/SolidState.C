@@ -92,7 +92,7 @@ struct RunIdentity
 //! \a id (+U, grids, GPW tolerances, policy routes).
 void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& A, const BasisSet::Complex_BS& bs, SpinGroup g, const RunIdentity& id);
 
-//! \brief The solid's blocks in the canonical order (spin irreps outer, basis blocks inner -- the order tCompositeWF builds its
+//! \brief The solid's blocks in the canonical order (spin irreps outer, basis blocks inner -- the order tBlocked_WF builds its
 //! children in), each with its k as the block extra "k" and its BZ weight; with their orbitals from \a wf when given.
 std::vector<StateBlock> SolidStateBlocks(const BasisSet::Complex_BS& bs, SpinGroup g, const WaveFunction::cWaveFunction* wf=nullptr);
 
@@ -103,9 +103,13 @@ StateFingerprint MigrateSolidFingerprint(StateFingerprint saved, const StateFing
 //! \c CompareFingerprints under \c MigrateSolidFingerprint: every solid comparison goes through here, so an old state keeps loading.
 Outcome<std::vector<std::string>, RestartRefusal> CompareSolidFingerprints(const StateFingerprint& saved, const StateFingerprint& now);
 
-//! The solid's in-memory snapshot (\c SnapshotState over \c SolidStateBlocks): the carry a geometry step seeds its next point with;
-//! with \a energyWeighted, every block's W = Σ f ε c c^† in the D slot (\c RestoreDensity then builds W as it builds D).
-SavedState SnapshotState(const BasisSet::Complex_BS& bs, const WaveFunction::cWaveFunction& wf, bool energyWeighted=false);
+//! The solid's in-memory snapshot (\c SnapshotState over \c SolidStateBlocks): the carry a geometry step seeds its next point with.
+SavedState SnapshotState(const BasisSet::Complex_BS& bs, const WaveFunction::cWaveFunction& wf);
+//! \brief THE SHUBNIKOV PAIR PROJECTION of every spin pair of \a D, in place: each Up block and its Down twin (the SAME spatial irrep,
+//! found by key) projected under \a bs's magnetic group.  A no-op unless \a g is \c Polarized and \a bs carries an imposition.
+//! \c RestoreDensity applies it to a restored D (the density the run used, \c tBlocked_WF::MakeChargeDensity), and the facade to its W
+//! (composed as its D is).
+void ProjectSpinPairs(BlockedMatrix& D, const BasisSet::Complex_BS& bs, SpinGroup g);
 //! \c LowdinCarry over the solid's blocks.
 void LowdinCarry(SavedState& carry, const BasisSet::Complex_BS& bs, SpinGroup g);
 

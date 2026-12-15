@@ -30,7 +30,7 @@ public:
     virtual size_t    GetNumOrbitals     (               ) const override;
     virtual size_t    GetNumOccOrbitals  (               ) const override;
     virtual double    GetEigenValueChange(const Orbitals&) const override;
-    virtual std::unique_ptr<tDM_CD<T>> GetChargeDensity() const override;   //!< BUILDS it (V1.25: owning return)
+    virtual std::unique_ptr<tDM_CD<T>> MakeChargeDensity() const override;   //!< BUILDS it (V1.25: owning return)
     virtual const hmat_t<T>& GetDensityMatrix() const [[clang::lifetimebound]] override {return itsD;}
     virtual std::unique_ptr<tDM_CD<T>> MakeChargeDensity(const hmat_t<T>& D) const override;
     virtual rvec_t    GetBasisPopulations(const hmat_t<T>& S) const override;

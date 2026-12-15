@@ -34,7 +34,7 @@ import qchem.Symmetry.Factory;                      // BlochFactory
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.DensitySampler;          // MakeDensityGradientSampler (the raster takes the pair strategy)
 import qchem.ChargeDensity.Imp.IrrepCD;             // PeriodicIrrepCD
-import qchem.CompositeCD;                           // tComposite_CD<dcmplx>
+import qchem.Blocked_CD;                           // tBlocked_CD<dcmplx>
 import qchem.Tests.PW_Fields;                       // OneBlockBS: a one-block whole basis for the refresh
 import qchem.Mesh;
 import qchem.Types;
@@ -86,7 +86,7 @@ struct Rig
     template <class U> std::unique_ptr<ChargeDensity::cDM_CD> Density(const hmat_t<U>& D) const
     {
         using namespace qchem::ChargeDensity;
-        auto cd=std::make_unique<tComposite_CD<dcmplx>>();
+        auto cd=std::make_unique<tBlocked_CD<dcmplx>>();
         if constexpr (std::is_same_v<U,dcmplx>)
             cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, cx.get(), ReadOnly<hmat_t<dcmplx>>(cx->MakeOverlap()), cx->GetIrrep(Spin::None))), cx->GetIrrep(Spin::None));
         else

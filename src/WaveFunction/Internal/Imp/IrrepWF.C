@@ -163,7 +163,7 @@ template <class T> const EnergyLevels& tIrrepWF<T>::FillOrbitals(OccupationPolic
     // previous iteration), occupy by MAX OVERLAP onto it instead of lowest-energy -- so a diving diffuse
     // virtual cannot be aufbau-captured (the NaF Γ occupation swap).  The crystal fills each k-block via
     // THIS path (fixed per-irrep EC), so this is where its MOM lives (the molecular cross-irrep aufbau is
-    // in tCompositeWF::FillReservoirRanked).  Reference is (re)captured at the end for the next iteration.
+    // in tBlocked_WF::FillReservoirRanked).  Reference is (re)captured at the end for the next iteration.
     // Delayed IMOM (SCFParams::UseMOM/MOMStartIter, on the policy): use MOM only AFTER a reference
     // has been locked (past the settling delay); before that, plain aufbau so the SCF descends to the fixed point.
     // FERMI SMEARING (doc/GPWPlan1.md 4b) takes precedence when on: solve μ per block by bisection on
@@ -252,10 +252,40 @@ template <class T> const EnergyLevels& tIrrepWF<T>::FillOrbitalsAtMu(OccupationP
 // (MOMScores / CaptureMOMReference / AdoptMOMReference moved to OccupationPolicy -- V1.11 inc 3: the
 //  policy owns the reference state, so it owns the operations that touch it.)
 
-template <class T> std::unique_ptr<tDM_CD<T>> tIrrepWF<T>::GetChargeDensity() const
+template <class T> std::unique_ptr<tDM_CD<T>> tIrrepWF<T>::MakeChargeDensity() const
 {
     assert(itsOrbitals);
-    return itsOrbitals->GetChargeDensity();
+    return itsOrbitals->MakeChargeDensity();
+}
+
+// W = w Σ_i f_i ε_i c_i c_i^† on the upper triangle, orbital by orbital (the molecular facade's loop, which this replaces, bit for bit).  The
+// diagonal of a complex block is the real part of the same product (a Hermitian matrix holds a real diagonal).  An orbital with f ε = 0
+// adds nothing.
+template <class T> hmat_t<T> tIrrepWF<T>::MakeEnergyWeightedDensity() const
+{
+    assert(itsOrbitals);
+    const size_t n=itsBasisSet->GetNumFunctions();
+    hmat_t<T> W(n);
+    for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) W(a,b)=T(0.0);
+    for (const auto* o : itsOrbitals->template Iterate<qchem::Orbitals::TOrbital<T>>())
+    {
+        const double f=o->GetOccupation()*o->GetEigenEnergy();
+        if (f==0.0) continue;
+        const vec_t<T>& c=o->GetCoeff();
+        if (c.size()!=n) throw std::logic_error("tIrrepWF::MakeEnergyWeightedDensity: an orbital's coefficient count differs from its block's size");
+        for (size_t a=0;a<n;a++)
+        {
+            if constexpr (std::is_same_v<T,double>) { for (size_t b=a;b<n;b++) W(a,b)+=f*c[a]*c[b]; }
+            else
+            {
+                W(a,a)+=std::real(f*c[a]*std::conj(c[a]));
+                for (size_t b=a+1;b<n;b++) W(a,b)+=f*c[a]*std::conj(c[b]);
+            }
+        }
+    }
+    const double w=itsIrrep.sym->GetWeight();   // as TOrbitals::MakeChargeDensity weights the density matrix
+    if (w!=1.0) W=hmat_t<T>(w*W);
+    return W;
 }
 
 template <class T> const Orbitals* tIrrepWF<T>::GetOrbitals() const

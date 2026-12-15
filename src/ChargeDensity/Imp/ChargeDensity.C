@@ -9,8 +9,8 @@ namespace qchem::ChargeDensity
 {
 
 // (The polarized CONTAINER -- tPolarized_CD, its Fourier/HF CRTP mixins and the Up/Down partner guard --
-//  is gone: V1.37.  A polarized density is ONE tComposite_CD over full Irreps whose channels are VIEWS;
-//  see Imp/CompositeCD.C, where the ↑/↓ summation tree those bodies expressed lives on as the
+//  is gone: V1.37.  A polarized density is ONE tBlocked_CD over full Irreps whose channels are VIEWS;
+//  see Imp/Blocked_CD.C, where the ↑/↓ summation tree those bodies expressed lives on as the
 //  per-channel grouping.)
 
 //----------------------------------------------------------------------------------

@@ -1752,9 +1752,9 @@ void ReportBandSlotWeights(const std::string& label, const qchem::WaveFunction::
             bySpin[s].push_back(std::move(b));
         }
     };
-    for (const qchem::Irrep& ir : wf.GetQNs())
+    for (const auto& [ir, blockOrbitals] : wf.OrbitalBlocks())
     {
-        const qchem::Orbitals::Orbitals* os=wf.GetOrbitals(ir);
+        const qchem::Orbitals::Orbitals* os=&blockOrbitals;
         if (const auto* c=dynamic_cast<const qchem::Orbitals::TOrbitals<dcmplx>*>(os)) walk(*c, ir);
         else if (const auto* r=dynamic_cast<const qchem::Orbitals::TOrbitals<double>*>(os)) walk(*r, ir);
         else throw std::logic_error("ReportBandSlotWeights: an orbital set of unknown scalar");
@@ -1861,7 +1861,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
                               .fallback  = DescribeDeclinedFallback(itsImp->scf->ResolveMixing(asked, AutoMixingRecipe()))});
     itsImp->degenerateRuleReported=true;
     // ★ THE CONVERGE RESIDUE (doc/ParallelAndOraclePlan.md 1.1(a)).  The work AFTER Iterate returns is not
-    // bookkeeping: GetChargeDensity() builds a fresh composite density and GetSpinDensity() rasters BOTH
+    // bookkeeping: MakeChargeDensity() builds a fresh composite density and GetSpinDensity() rasters BOTH
     // spin channels, once per stage -- and an annealed run has a stage per schedule entry.
     qchem::report::Timed residue("scf: converge (residue -- final density + m(r) extraction)");
     ++itsImp->dGeneration;   // this stage moves D: no earlier audit measured the D it ends on
@@ -1903,7 +1903,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     itsImp->diag.itsConverged = itsImp->converged;
     // Take the density OUT of the wave function: it stays valid after the iterator's state moves on
     // because its basis block is `bs`, which this object owns and outlives it.
-    auto cd = itsImp->scf->GetWaveFunction()->GetChargeDensity();   // BUILT for us; we take it
+    auto cd = itsImp->scf->GetWaveFunction()->MakeChargeDensity();   // BUILT for us; we take it
     itsImp->charge = cd->GetTotalCharge();
     itsImp->cd = std::move(cd);
     // m(r): only a run under the POLARIZED spin subgroup has one -- under imposed SU(2) it is identically
@@ -4251,9 +4251,9 @@ ManifoldWalk WalkManifolds(const qchem::WaveFunction::cWaveFunction& wf, const q
             else { W.up[M]+=0.5*n; W.dn[M]+=0.5*n; }        // the folded doublet: half in each channel
         }
     };
-    for (const qchem::Irrep& ir : wf.GetQNs())
+    for (const auto& [ir, blockOrbitals] : wf.OrbitalBlocks())
     {
-        const qchem::Orbitals::Orbitals* os=wf.GetOrbitals(ir);
+        const qchem::Orbitals::Orbitals* os=&blockOrbitals;
         if (const auto* c=dynamic_cast<const qchem::Orbitals::TOrbitals<dcmplx>*>(os)) walk(*c, ir);
         else if (const auto* r=dynamic_cast<const qchem::Orbitals::TOrbitals<double>*>(os)) walk(*r, ir);
         else throw std::logic_error("SolidCalculation::WalkManifolds: an orbital set of unknown scalar");
@@ -4388,7 +4388,7 @@ std::unique_ptr<ChargeDensity::ρ> SolidCalculation::MakeIterateDensity() const
 {
     if (!itsImp->scf || itsImp->scf->GetIterationCount()==0)
         throw std::logic_error("SolidCalculation::MakeIterateDensity: no iteration has run yet (sample from the first observer row on)");
-    return itsImp->scf->GetWaveFunction()->GetChargeDensity();
+    return itsImp->scf->GetWaveFunction()->MakeChargeDensity();
 }
 
 std::unique_ptr<DifferentiableFunction<double>> SolidCalculation::MakeIterateSpinDensity() const
@@ -4484,7 +4484,7 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
         for (size_t c=0;c<hp.manifold.size();c++)
             std::cout << "[response] channel " << c << ": " << hp.probe.Label(c) << "  [" << hp.composition[c] << "]"
                       << (std::find(channels.begin(), channels.end(), c)!=channels.end() ? "  perturbed" : "") << std::endl;
-    const auto D0=wf->GetChargeDensity();
+    const auto D0=wf->MakeChargeDensity();
     const auto kernel=itsImp->ham->MakeResponseKernel(itsImp->bs.get(), D0.get());
     // Each q's table is printed as that q finishes; the supercell summary (real-space blocks, U) once all are in.
     // U is printed, never consumed here (R4 owns consumption).
@@ -4622,9 +4622,9 @@ SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFPa
             {.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi}, std::numeric_limits<double>::quiet_NaN());
         const auto probe=qchem::Response::MakeHubbardProbe(ref, *wf, *hub);
         qchem::Response::BlockPairs D;                      // the state in its own MO basis: diag(occupation)
-        for (const Irrep& ir : wf->GetQNs())
+        for (const auto& [ir, blockOrbitals] : wf->OrbitalBlocks())
         {
-            const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(wf->GetOrbitals(ir));
+            const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&blockOrbitals);
             if (!os) throw std::logic_error("SolidCalculation::HubbardFiniteDifferenceChi: a real TRIM block slipped past the entry check");
             qchem::Response::cmat_t X(os->GetNumOrbitals(), os->GetNumOrbitals(), dcmplx(0.0));
             size_t i=0;
@@ -4725,9 +4725,9 @@ std::vector<std::string> SolidCalculation::ForceMissingVirials() const
 rmat3d_t SolidCalculation::ForceVirial() const
 {
     if (!itsImp->ham || !itsImp->cd) throw std::logic_error("SolidCalculation::ForceVirial: no converged run");
-    const auto W=MakeEnergyWeightedDensity();
+    const BlockedMatrix W=MakeEnergyWeightedDensity();
     itsImp->ham->RefreshForDensity(itsImp->bs.get(), itsImp->cd.get());
-    return itsImp->ham->MakeVirial(itsImp->bs.get(), itsImp->cd.get(), W.get(), itsImp->st.get());
+    return itsImp->ham->MakeVirial(itsImp->bs.get(), itsImp->cd.get(), W, itsImp->st.get());
 }
 std::vector<Hamiltonian::TermEnergy> SolidCalculation::FrozenTermEnergiesAt(const UnitCell& cell) const
 {
@@ -4887,30 +4887,29 @@ std::vector<std::string> SolidCalculation::MissingGradients() const
     return missing;
 }
 
-std::unique_ptr<ChargeDensity::cDM_CD> SolidCalculation::MakeEnergyWeightedDensity() const
+BlockedMatrix SolidCalculation::MakeEnergyWeightedDensity() const
 {
     const auto* wf=itsImp->scf ? itsImp->scf->GetWaveFunction() : nullptr;
     if (!wf || !itsImp->cd) throw std::logic_error("SolidCalculation::MakeEnergyWeightedDensity: no converged run");
-    auto W=RestoreDensity(SnapshotState(*itsImp->bs, *wf, /*energyWeighted*/true), *itsImp->bs, wf->GetSpinGroup(), itsImp->setup->densityMaker);
-    // The snapshot is of this run's own basis, so a refusal is a broken invariant, not a caller's choice.
-    if (!W) throw std::logic_error("SolidCalculation::MakeEnergyWeightedDensity: W does not fit this run's basis: "+W.Error().details);
-    return W.TakeValue();
+    BlockedMatrix W=wf->MakeEnergyWeightedDensity();
+    ProjectSpinPairs(W, *itsImp->bs, wf->GetSpinGroup());   // composed as the run's D is (a magnetic group's pairs)
+    return W;
 }
 
 rvec3vec_t SolidCalculation::MakeForces() const
 {
     if (!itsImp->ham || !itsImp->cd) throw std::logic_error("SolidCalculation::MakeForces: no converged run");
-    const auto W=MakeEnergyWeightedDensity();
+    const BlockedMatrix W=MakeEnergyWeightedDensity();
     itsImp->ham->RefreshForDensity(itsImp->bs.get(), itsImp->cd.get());   // the terms' density state (a post-SCF audit may have moved it)
-    return itsImp->ham->RefreshFor(itsImp->bs.get(), itsImp->cd.get()).Forces(W.get(), itsImp->st.get());
+    return itsImp->ham->RefreshFor(itsImp->bs.get(), itsImp->cd.get()).Forces(W, itsImp->st.get());
 }
 
 rmat3d_t SolidCalculation::MakeStress(const UnitCell& cell) const
 {
     if (!itsImp->ham || !itsImp->cd) throw std::logic_error("SolidCalculation::MakeStress: no converged run");
-    const auto W=MakeEnergyWeightedDensity();
+    const BlockedMatrix W=MakeEnergyWeightedDensity();
     itsImp->ham->RefreshForDensity(itsImp->bs.get(), itsImp->cd.get());
-    return itsImp->ham->RefreshFor(itsImp->bs.get(), itsImp->cd.get()).Stress(W.get(), cell);
+    return itsImp->ham->RefreshFor(itsImp->bs.get(), itsImp->cd.get()).Stress(W, cell);
 }
 
 SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const

@@ -17,6 +17,15 @@ export using qchem::ChargeDensity::tDM_CD;
 export using qchem::Orbitals::EnergyLevels;
 using Orbitals::Orbitals; //Keep this one last, otherwise it interferes with the two previous declarations!
 
+//! \brief ONE BLOCK of a wave function, as its keyed walk hands it out (user ruling Q7 2026-12-14, replacing \c GetQNs: "Good idea,
+//! GetQNs was a bad name anyway"): the block's FULL irrep (spatial ⊗ spin) and its orbitals, a reference the wave function keeps (valid
+//! while it lives, until its next SCF step).  Read it with a structured binding: \c for (const auto& [irr, os] : wf.OrbitalBlocks()).
+export struct OrbitalBlock
+{
+    Irrep           irrep;
+    const Orbitals& orbitals;
+};
+
 // The const, queryable interface to a wave function: "what is the electronic state".
 // Every client (testers, persistence, future property/post-HF code) depends on this.
 // The mutating, SCF-loop-driving methods live in SCFWaveFunction (see SCFWaveFunction.C),
@@ -29,14 +38,23 @@ export template <class T> class tWaveFunction
 {
 public:
     typedef ScalarFunction<double> sf_t;
-    typedef std::vector<Irrep> iqns_t;
     virtual ~tWaveFunction() {};
 
     virtual const Orbitals* GetOrbitals     (const Irrep&         ) const=0;
-    //! \brief BUILDS the whole-system density -- ALLOCATES, hence the owning return (V1.25).
-    virtual std::unique_ptr<tDM_CD<T>> GetChargeDensity() const=0;
+    //! \brief THE KEYED WALK over every block, in \c Irrep order (user ruling Q7 2026-12-14): each block's irrep beside its orbitals, so a
+    //! client never pairs a list of labels with a second lookup.  \c GetOrbitals(irr) stays for a client that holds one label.
+    virtual std::vector<OrbitalBlock> OrbitalBlocks() const=0;
+    //! \brief BUILDS the whole-system density -- ALLOCATES, hence the owning return (V1.25); a Make, not a Get (user ruling 2026-12-14: "I
+    //! agree GetChargeDensity should be renamed MakeChargeDensity()").
+    virtual std::unique_ptr<tDM_CD<T>> MakeChargeDensity() const=0;
+    //! \brief BUILDS the ENERGY-WEIGHTED density matrix W = Σ_i f_i ε_i c_i c_i^† of every block, keyed by its irrep (user ruling
+    //! 2026-12-14: "I agree 'WaveFunction::MakeEnergyWeightedDensity(), returning a BlockedMatrix' and it is distinct from D or charge
+    //! densities").  The force's and the stress's Pulay term, Tr(W ∂S/∂R), take it (\c tHamiltonianAt::Forces / \c Stress).  Each block
+    //! carries its irrep's weight (1 for a molecule or an atom, w_k for a Bloch block), exactly as the density matrix the charge density
+    //! holds does, and a real TRIM block of a complex run sits in the real map.  It is a MATRIX, not a density: it has no field, no
+    //! charge and no mixing.
+    virtual BlockedMatrix MakeEnergyWeightedDensity() const=0;
     virtual EnergyLevels    GetEnergyLevels () const=0;
-    virtual iqns_t          GetQNs          () const=0;
     virtual void            DisplayEigen    () const=0;
     //! \brief THE IMPOSED SPIN SUBGROUP this state was built under (V1.37) -- a property of the run, like
     //! the point group, not of a type: \c UnPolarized = one folded doublet per spatial irrep (Spin::None),

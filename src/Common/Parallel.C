@@ -183,7 +183,7 @@ std::string ThreadSummary();
 //! The standing rule was "one level of parallelism, ours": flat OpenMP regions above (pair loops,
 //! XC-mesh tables), BLAS pinned underneath.  But at the site that motivated this -- the XC-mesh
 //! quadrature \f$H_{xc}=\Phi^\dagger\mathrm{diag}(wv)\Phi\f$ -- **there is no level above.**
-//! `CompositeWF`'s Fock assembly walks the irrep blocks in a PLAIN SERIAL `for`, and there is no
+//! `Blocked_WF`'s Fock assembly walks the irrep blocks in a PLAIN SERIAL `for`, and there is no
 //! `#pragma omp` anywhere in `WaveFunction` or `Hamiltonian`.  So the dispatched `zgemm` runs on one
 //! core with eleven idle, and letting BLAS have them oversubscribes nothing: our OpenMP regions and
 //! this GEMM never overlap in TIME.  (doc/Benchmark.md §7c read the same 1.21× as "the level above is

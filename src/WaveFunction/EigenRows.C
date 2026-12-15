@@ -8,7 +8,7 @@
 //! hole, with the exchange splitting printing exactly 0.00000000).  Every one is a property of the ROWS; every
 //! one was found by reading a run log.  These builders take the \c EnergyLevels and return the cell strings a
 //! reader sees, so the next one is a unit test (src/WaveFunction/tests/EigenRowsUT.C).  The renderer
-//! (tCompositeWF::DisplayEigen*) only draws them.
+//! (tBlocked_WF::DisplayEigen*) only draws them.
 //!
 //! Polarized rows PAIR the two channels' levels by rank in energy within a (symmetry label, degeneracy) class, not by
 //! \c n: \c n indexes a DEGENERATE GROUP, and the exchange splitting reorders levels between the channels (D10's

@@ -199,7 +199,7 @@ template <class T> rvec_t TOrbitalsImp<T>::GetBasisPopulations(const hmat_t<T>& 
     return P;
 }
 
-template <class T> std::unique_ptr<tDM_CD<T>> TOrbitalsImp<T>::GetChargeDensity() const
+template <class T> std::unique_ptr<tDM_CD<T>> TOrbitalsImp<T>::MakeChargeDensity() const
 {
     return MakeChargeDensity(itsD);
 }

@@ -1,6 +1,6 @@
 // File: Hamiltonian/tests/DensityProjectionMemo.C  A density keeps its own projections (lane G option A, user ruling 2026-12-05).
 //
-// tComposite_CD::Project answers a projector with a ContentKey from the density's own memo after the first projection, so the residual,
+// tBlocked_CD::Project answers a projector with a ContentKey from the density's own memo after the first projection, so the residual,
 // the mixer and the energy, which all ask the current iteration's density, project its D's once (this replaced the GPW evaluator's
 // CollocMemo / FoldMemo).  The gates: a cached answer is bit-identical to a fresh one; concurrent asks from many threads over a k-blocked
 // density (a Bloch block and a real TRIM block) all get that answer and the memo stays consistent; a mutation (ReScale) empties it; a
@@ -25,7 +25,7 @@ import qchem.Fitting.FunctionFitter;               // MakeDeltaScalarFitter (a P
 import qchem.Symmetry.Factory;                     // BlochFactory
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.Imp.IrrepCD;            // PeriodicIrrepCD
-import qchem.CompositeCD;                          // tComposite_CD<dcmplx>
+import qchem.Blocked_CD;                          // tBlocked_CD<dcmplx>
 import qchem.Mesh;
 import qchem.Mesh.XCPolicy;                        // BeckeXCParams
 import qchem.Types;
@@ -102,10 +102,10 @@ struct Rig
         fitter=Fitting::MakeDeltaScalarFitter(fb);
     }
     //! A k-blocked density: the Bloch block and the real TRIM block, one composite.
-    std::unique_ptr<ChargeDensity::tComposite_CD<dcmplx>> Density() const
+    std::unique_ptr<ChargeDensity::tBlocked_CD<dcmplx>> Density() const
     {
         using namespace qchem::ChargeDensity;
-        auto cd=std::make_unique<tComposite_CD<dcmplx>>();
+        auto cd=std::make_unique<tBlocked_CD<dcmplx>>();
         cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(SomeD<dcmplx>(cx->GetNumFunctions()), cx.get(), ReadOnly<hmat_t<dcmplx>>(cx->MakeOverlap()), cx->GetIrrep(Spin::None))), cx->GetIrrep(Spin::None));
         cd->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(SomeD<double>(re->GetNumFunctions()), re.get(), ReadOnly<hmat_t<double>>(re->MakeOverlap()), re->GetIrrep(Spin::None))), re->GetIrrep(Spin::None));
         return cd;
@@ -233,7 +233,7 @@ TEST(DensityProjectionMemo, RhoTildeAndTheRawRasterFinishOneLevelCollocation)
 
     auto density=[&]
     {
-        auto cd=std::make_unique<tComposite_CD<dcmplx>>();
+        auto cd=std::make_unique<tBlocked_CD<dcmplx>>();
         cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(Dc, rig.cx.get(), ReadOnly<hmat_t<dcmplx>>(rig.cx->MakeOverlap()), rig.cx->GetIrrep(Spin::None))), rig.cx->GetIrrep(Spin::None));
         cd->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(Dr, rig.re.get(), ReadOnly<hmat_t<double>>(rig.re->MakeOverlap()), rig.re->GetIrrep(Spin::None))), rig.re->GetIrrep(Spin::None));
         return cd;
@@ -272,7 +272,7 @@ TEST(DensityProjectionMemo, RhoTildeAndTheRawRasterFinishOneLevelCollocation)
     EXPECT_EQ(MaxDiff(density()->Project(*rawP).Vector(), gotRaw), 0.0);
 
     // ONE block (the k-fold's case: one collocation of the summed density): the finish of the kept levels IS the direct answer, bit for bit.
-    tComposite_CD<dcmplx> one;
+    tBlocked_CD<dcmplx> one;
     one.Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(Dc, rig.cx.get(), ReadOnly<hmat_t<dcmplx>>(rig.cx->MakeOverlap()), rig.cx->GetIrrep(Spin::None))), rig.cx->GetIrrep(Spin::None));
     const ΔG_Map oneRho=one.Project(*rhoP).GMap(), direct=gc.apply(Dc);
     ASSERT_EQ(oneRho.size(), direct.size());

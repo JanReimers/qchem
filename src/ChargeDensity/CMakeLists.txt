@@ -1,7 +1,7 @@
 add_library(qcChargeDensity) 
 target_sources(qcChargeDensity PRIVATE 
     Imp/ChargeDensity.C  
-    Imp/CompositeCD.C  
+    Imp/Blocked_CD.C  
     Imp/TransitionDensity.C
     Imp/Factory.C
     Internal/Imp/IrrepCD.C
@@ -20,7 +20,7 @@ target_sources(qcChargeDensity PRIVATE
 )
 target_sources(qcChargeDensity PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     ChargeDensity.C
-    CompositeCD.C
+    Blocked_CD.C
     DensityMatrixDistance.C
     TransitionDensity.C
     Factory.C

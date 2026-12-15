@@ -145,7 +145,7 @@ public:
     //! is **k-INDEPENDENT**: one object, correct for every Bloch block of the iteration.  But it is filled
     //! LAZILY, on whichever block asks first, which turns a read-only shared resource into a
     //! **write-on-first-touch**.  That is the single thing standing between the per-block loop in
-    //! \c tCompositeWF::DoSCFIteration and running its blocks concurrently -- the k-point / irrep parallel
+    //! \c tBlocked_WF::DoSCFIteration and running its blocks concurrently -- the k-point / irrep parallel
     //! axis every other code has (CP2K's \c PARALLEL_GROUP_SIZE, QE's pools, VASP's \c KPAR).
     //!
     //! ⚠ **THIS DOES NOT REPLACE THE LAZY FILL, IT PRE-WARMS IT.**  Every memo keeps its own density-serial
@@ -203,7 +203,7 @@ public:
 //!
 //! The call flow, from the SCF driver down into the ERI bra-ket-symmetry scatter (\c ScatterBoth that banks
 //! \f$J(i,j)=J(j,i)^{\mathsf T}\f$ by scattering one canonical block into both Fock sub-blocks):
-//! \image html scf_hf_call_flow.svg "SCF iteration + HF Fock-build: CompositeWF::DoSCFIteration inward" width=520
+//! \image html scf_hf_call_flow.svg "SCF iteration + HF Fock-build: Blocked_WF::DoSCFIteration inward" width=520
 //! (source: doc/diagrams/scf_hf_call_flow.svg; doc/diagrams is on the Doxyfile IMAGE_PATH.  Full rationale:
 //! doc/ERI4Rework.md \S5.4.)
 template <class T> class tDynamic_HF_HT
@@ -387,7 +387,7 @@ template <class T> class tHamiltonian;
 //! \brief THE HAMILTONIAN AT ONE DENSITY (OOD V1.41 stage 1): what the SCF consumes -- the Fock/KS blocks and the energy
 //! at that density -- as a VALUE, made by \c tHamiltonian::RefreshFor (which runs the refresh).  The block query is \c (bs, spin):
 //! everything density-derived was built before the value existed, so every query is a READ and blocks may be assembled
-//! concurrently (\c tCompositeWF's Fock loop).
+//! concurrently (\c tBlocked_WF's Fock loop).
 //!
 //! ⚠ STAGE 1 IS AN ADAPTER over today's refreshed + stamped term caches: its identity IS the stamp, so making a value at
 //! ANOTHER density invalidates this one (a block query then throws, the stamp contract of doc/KAxisPlan.md P2).  Stage 2
@@ -404,15 +404,16 @@ public:
     EnergyBreakdown GetTotalEnergy() const;
     //! \brief −dE/dR_A for every atom of \a st, Ha/bohr, in its site order (doc/GeometryOptimizationPlan.md §13, approved 2026-11-07): Σ over
     //! the terms of their own derivative at this density, plus the orthonormality (Pulay) term +Tr(W ∂S/∂R_A).  \a W is the energy-weighted
-    //! density Σ f ε c cᵀ, in the same blocks and spin channels as this value's density.  THROWS when MissingGradients() is not empty: a
-    //! caller that did not ask first is a defect, not an outcome (the Outcome was the session's, before the optimization).
-    rvec3vec_t Forces(const tDM_CD<T>* W, const Structure* st) const;
+    //! density MATRIX Σ f ε c c^† keyed by irrep (\c tWaveFunction::MakeEnergyWeightedDensity; a matrix, not a density, user ruling
+    //! 2026-12-14: "yes that is fine"), in the same blocks, spin channels and weights as this value's density.  THROWS when MissingGradients()
+    //! is not empty: a caller that did not ask first is a defect, not an outcome (the Outcome was the session's, before the optimization).
+    rvec3vec_t Forces(const BlockedMatrix& W, const Structure* st) const;
     //! \brief The STRESS beside the forces (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10: "H just sums the term
     //! contributions"): σ = (1/Ω) ∂E/∂ε at this density and fractional k, Ha/bohr³, tensile positive, = (1/Ω)(Σ_terms V_term − V_S(W)), the
     //! last the overlap's virial at the energy-weighted density (the Pulay term, entering as in the forces).  UNSYMMETRISED: the
     //! antisymmetric part is a rotation and must vanish at a converged density (the client's gate).  Takes the CELL, so a molecule cannot
     //! ask (no cell, no stress, at compile time).  THROWS when MissingVirials() is not empty, as Forces does.
-    rmat3d_t   Stress(const tDM_CD<T>* W, const UnitCell& cell) const;
+    rmat3d_t   Stress(const BlockedMatrix& W, const UnitCell& cell) const;
     DensityID ID() const {return itsID;}   //!< by value: one serial, and RefreshFor() returns this view by value (user 2026-12-04, D-WARNINGS 2c)
 private:
     friend class tHamiltonian<T>;
@@ -425,7 +426,7 @@ private:
 };
 
 //! \brief The assembled Hamiltonian: owns its term lists and assembles the per-irrep Fock/KS matrix the SCF
-//! diagonalizes.  Built by the \c Factory; driven by \c CompositeWF / \c IrrepWF (see the \ref tDynamic_HF_HT
+//! diagonalizes.  Built by the \c Factory; driven by \c Blocked_WF / \c IrrepWF (see the \ref tDynamic_HF_HT
 //! call-flow diagram).
 template <class T> class tHamiltonian
     : public virtual Streamable
@@ -436,7 +437,7 @@ public:
     virtual void            Add             (  tDynamic_HT<T>*)=0;   //!< take ownership of a per-irrep dynamic term
     virtual void            Add             (tDynamic_HF_HT<T>*)=0;  //!< take ownership of a whole-system HF term
     //! Assemble the Fock/Hamiltonian for one irrep \a bs, given \a wholeBasis (the composite basis, threaded
-    //! to the dynamic terms as the cross-irrep view).  This is the primary form the SCF (CompositeWF/IrrepWF)
+    //! to the dynamic terms as the cross-irrep view).  This is the primary form the SCF (Blocked_WF/IrrepWF)
     //! drives.
     virtual hmat_t<T>       MakeMatrix(const tobs_t<T>*,const Spin&,const ρ*,const tbs_t<T>* wholeBasis) const=0;
     //! Convenience for callers with no cross-irrep view (e.g. stand-alone tests): null whole-basis, so every
@@ -501,17 +502,17 @@ public:
     //! first SCF of an optimization and refuses with NoGradient listing them.  Folded over the terms like IsVirialValid.
     virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
     //! The force sum behind tHamiltonianAt::Forces: every term's own derivative at the density matrix \a D, plus the Pulay term from \a W.
-    virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const=0;
+    virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const=0;
     //! \brief The terms that cannot give their virial (tStrainGradient_HT), each as "<term>: <what is missing>", and the Pulay term's need
     //! (the overlap virial): EMPTY = Stress is available (CellHalf_Design §5).  Asked before a cell optimization, as MissingGradients.
     virtual std::vector<std::string> MissingVirials(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
     //! The virial sum behind tHamiltonianAt::Stress: Σ_terms ∂E_term/∂ε at \a D minus the overlap's virial at \a W, gradient sign, Ha.
-    virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const=0;
+    virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const=0;
     //! \brief Run the EAGER REFRESH PHASE over every term: fill the k-independent density-dependent memos
     //! ONCE, before any Bloch block is assembled.
     //!
     //! Folded over the term lists exactly as \c IsVirialValid and \c SiteMoments are, so the caller never
-    //! sees the term list.  The SCF drives it from \c tCompositeWF::DoSCFIteration immediately before the
+    //! sees the term list.  The SCF drives it from \c tBlocked_WF::DoSCFIteration immediately before the
     //! per-block Fock loop.  See \c tDynamic_HT::RefreshForDensity for what it is for and -- importantly --
     //! for what it does not promise.
     //! ⚠ IT TAKES THE BASIS since 2026-09-09 (R1.0h): the second duty below -- pre-creating this
@@ -570,13 +571,13 @@ template <class T> hmat_t<double> tHamiltonianAt<T>::MakeMatrix(const tobs_t<dou
 {
     return static_cast<const Ham_RealBlock&>(*itsH).MakeMatrix(bs, s, itsCD, itsWholeBasis);
 }
-template <class T> rvec3vec_t tHamiltonianAt<T>::Forces(const tDM_CD<T>* W, const Structure* st) const
+template <class T> rvec3vec_t tHamiltonianAt<T>::Forces(const BlockedMatrix& W, const Structure* st) const
 {
     auto* dm=dynamic_cast<const tDM_CD<T>*>(itsCD);   // abstract -> abstract
     if (!dm) throw std::logic_error("tHamiltonianAt::Forces: a force needs a density-MATRIX density (this one is a seed or a fit)");
     return itsH->MakeForces(itsWholeBasis, dm, W, st);
 }
-template <class T> rmat3d_t tHamiltonianAt<T>::Stress(const tDM_CD<T>* W, const UnitCell& cell) const
+template <class T> rmat3d_t tHamiltonianAt<T>::Stress(const BlockedMatrix& W, const UnitCell& cell) const
 {
     auto* dm=dynamic_cast<const tDM_CD<T>*>(itsCD);   // abstract -> abstract
     if (!dm) throw std::logic_error("tHamiltonianAt::Stress: a stress needs a density-MATRIX density (this one is a seed or a fit)");

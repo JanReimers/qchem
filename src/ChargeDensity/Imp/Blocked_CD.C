@@ -1,7 +1,7 @@
-// File: Imp/CompositeCD.C  Composite charge density: ONE set of irrep block densities over the full Irrep.
+// File: Imp/Blocked_CD.C  Composite charge density: ONE set of irrep block densities over the full Irrep.
 module;
 #include <cassert>
-module qchem.CompositeCD;
+module qchem.Blocked_CD;
 import std.compat;
 import qchem.BasisSet.G_RasterStarField; // the raster as a field my group star-averages
 import qchem.Blaze;
@@ -16,27 +16,27 @@ namespace qchem::ChargeDensity
 //
 //  Construction zone.
 //
-template <class T> tComposite_CD<T>::tComposite_CD(std::shared_ptr<const Symmetry::StarGroup> group)
+template <class T> tBlocked_CD<T>::tBlocked_CD(std::shared_ptr<const Symmetry::StarGroup> group)
     : itsGroup(std::move(group))
 {};
 
 // The VIEW ctor (V1.37): the parent's blocks, filtered by the caller, nothing owned.  Private -- only
 // GetChannel builds one, and only over its own blocks, so a view can never outlive what it views.
-template <class T> tComposite_CD<T>::tComposite_CD(std::vector<Block> blocks,
+template <class T> tBlocked_CD<T>::tBlocked_CD(std::vector<Block> blocks,
                                                    std::shared_ptr<const Symmetry::StarGroup> group)
     : itsBlocks(std::move(blocks))
     , itsGroup(std::move(group))
 {};
 
-template <class T> tComposite_CD<T>::~tComposite_CD() {}
+template <class T> tBlocked_CD<T>::~tBlocked_CD() {}
 
-template <class T> void tComposite_CD<T>::Insert(std::unique_ptr<tDM_CD<double>> cd, const Irrep& qns)
+template <class T> void tBlocked_CD<T>::Insert(std::unique_ptr<tDM_CD<double>> cd, const Irrep& qns)
 {
     itsBlocks.push_back(Block{qns, cd_ref_t(cd.get())});
     itsOwned.push_back(cd_child_t(std::move(cd)));
     RebuildChannels();
 }
-template <class T> void tComposite_CD<T>::Insert(std::unique_ptr<tDM_CD<dcmplx>> cd, const Irrep& qns)
+template <class T> void tBlocked_CD<T>::Insert(std::unique_ptr<tDM_CD<dcmplx>> cd, const Irrep& qns)
 {
     itsBlocks.push_back(Block{qns, cd_ref_t(cd.get())});
     itsOwned.push_back(cd_child_t(std::move(cd)));
@@ -47,7 +47,7 @@ template <class T> void tComposite_CD<T>::Insert(std::unique_ptr<tDM_CD<dcmplx>>
 // its blocks one spin irrep at a time (SpinIrreps(g) order: Up then Down, or just None), so a polarized
 // composite has exactly two groups and a spin-agnostic one exactly one.  Only the HF sweep needs them
 // (exchange is same-spin, and its Fock blocks are per SPATIAL irrep); everything else is a plain sum.
-template <class T> std::vector<typename tComposite_CD<T>::Group> tComposite_CD<T>::Groups() const
+template <class T> std::vector<typename tBlocked_CD<T>::Group> tBlocked_CD<T>::Groups() const
 {
     std::vector<Group> gs;
     for (size_t i=0;i<itsBlocks.size();++i)
@@ -59,7 +59,7 @@ template <class T> std::vector<typename tComposite_CD<T>::Group> tComposite_CD<T
 // The channel views: one per polarized spin present, and only when there is something to filter OUT --
 // a composite whose blocks all share one spin IS that channel and answers itself (see GetChannel), which
 // is also what keeps a view from building views of its own.
-template <class T> void tComposite_CD<T>::RebuildChannels()
+template <class T> void tBlocked_CD<T>::RebuildChannels()
 {
     itsChannels.clear();
     const std::vector<Group> gs=Groups();
@@ -69,13 +69,13 @@ template <class T> void tComposite_CD<T>::RebuildChannels()
         if (!IsPolarized(g.s)) continue;
         std::vector<Block> mine;
         for (const Block& b:itsBlocks) if (b.qns.ms==g.s) mine.push_back(b);
-        itsChannels[g.s].reset(new tComposite_CD(std::move(mine), itsGroup));
+        itsChannels[g.s].reset(new tBlocked_CD(std::move(mine), itsGroup));
     }
 }
 
-template <class T> const ρ* tComposite_CD<T>::GetChannel(const Spin& s) const
+template <class T> const ρ* tBlocked_CD<T>::GetChannel(const Spin& s) const
 {
-    assert(IsPolarized(s) && "tComposite_CD::GetChannel: ask for Up or Down, not the total");
+    assert(IsPolarized(s) && "tBlocked_CD::GetChannel: ask for Up or Down, not the total");
     const std::vector<Group> gs=Groups();
     if (gs.size()==1 && gs.front().s==s) return this;          // a single-spin set IS its channel
     auto i=itsChannels.find(s);
@@ -90,7 +90,7 @@ template <class T> const ρ* tComposite_CD<T>::GetChannel(const Spin& s) const
 template <class T> static tDM_CD<T>& SameT(const cd_ref_t& c)
 {
     if (auto* p=std::get_if<tDM_CD<T>*>(&c)) return **p;
-    throw std::logic_error("tComposite_CD: a child block's scalar differs from the composite face -- "
+    throw std::logic_error("tBlocked_CD: a child block's scalar differs from the composite face -- "
                            "T-typed operations cannot cross scalars until RealComplexPlan Step 3 lands");
 }
 
@@ -100,11 +100,11 @@ template <class T> static tDM_CD<T>& SameT(const cd_ref_t& c)
 //
 
 // Whole-system Coulomb via ERI4 bra-ket symmetry (doc/ERI4Rework.md §4/§5.4).  Within ONE SPIN GROUP the
-// composite holds one block per spatial irrep in the SAME order as Jall (both come from itsBS->Iterate, see
-// CompositeWF::MakeIrrepWFs), so block k of the group <-> Jall[k].  ONE uniform loop over canonical pairs
+// composite holds one block per spatial irrep, and block k scatters into Jall[ITS SPATIAL IRREP] -- by key
+// (SweepGroup), never by position.  ONE uniform loop over canonical pairs
 // k<=l calls AccumulateDirectBoth, which handles the diagonal (k==l, self-pair -> single localized
-// contraction) and the off-diagonal (ONE pass over the canonical J(k,l) scatters into BOTH Jall[k] and
-// Jall[l], so J(l,k) is never fetched/built/cached) -- see IrrepCD::AccumulateDirectBoth.  Densities stay
+// contraction) and the off-diagonal (ONE pass over the canonical J(k,l) scatters into BOTH k's and
+// l's Fock blocks, so J(l,k) is never fetched/built/cached) -- see IrrepCD::AccumulateDirectBoth.  Densities stay
 // encapsulated in the IrrepCD leaves (the pair helper reaches its partner by a same-class cast, as
 // MixIn/GetChangeFrom already do).  A POLARIZED composite runs the sweep once per spin group into the same
 // Fock blocks -- Coulomb sees the TOTAL density; exchange is SAME-SPIN, so a pair never crosses a group.
@@ -152,7 +152,7 @@ template <class T, class Blocks> static bool WholeSystemAll(const Blocks& cds, s
 // One spin group's sweep (Coulomb or exchange): the whole-system route if the basis has it, else the
 // canonical-pair loop.  Density block k of the group scatters into Fall[its SPATIAL irrep] -- by key, never by position
 // (V-BLOCKED-MATRIX step B): the caller's block order need not match this walk's, and a missing block THROWS.
-template <class Comp> void Composite_HFSystem<Comp>::SweepGroup(size_t begin, size_t end,
+template <class Comp> void Blocked_HFSystem<Comp>::SweepGroup(size_t begin, size_t end,
                                                                 tBlockedMatrixBuilder<double>& Fall, bool exchange) const
 {
     const auto& cds=self().itsBlocks;
@@ -169,7 +169,7 @@ template <class Comp> void Composite_HFSystem<Comp>::SweepGroup(size_t begin, si
         }
 }
 
-template <class Comp> void Composite_HFSystem<Comp>::AccumulateDirectAll(tBlockedMatrixBuilder<double>& Jall) const
+template <class Comp> void Blocked_HFSystem<Comp>::AccumulateDirectAll(tBlockedMatrixBuilder<double>& Jall) const
 {
     for (const auto& g:self().Groups()) SweepGroup(g.begin, g.end, Jall, false);
 }
@@ -177,7 +177,7 @@ template <class Comp> void Composite_HFSystem<Comp>::AccumulateDirectAll(tBlocke
 // Exchange counterpart of AccumulateDirectAll (same canonical-pair structure; K(i,j)=K(j,i)^T).  Driven on
 // ONE spin's channel by the polarized exchange term (exchange is same-spin), on the total by the RHF one --
 // where the two groups of a polarized total sum into the same blocks (= K[D_total], then the term's -1/2).
-template <class Comp> void Composite_HFSystem<Comp>::AccumulateExchangeAll(tBlockedMatrixBuilder<double>& Kall) const
+template <class Comp> void Blocked_HFSystem<Comp>::AccumulateExchangeAll(tBlockedMatrixBuilder<double>& Kall) const
 {
     for (const auto& g:self().Groups()) SweepGroup(g.begin, g.end, Kall, true);
 }
@@ -194,12 +194,12 @@ template <class Blocks> static bool WholeSystemPullback(const Blocks& cds, const
     for (const auto& b:cds)
     {
         if (!SameT<double>(b.cd).WholeSystemFock())
-            throw std::logic_error("Composite_HFSystem: mixed whole-system and pair bases in one composite density");
+            throw std::logic_error("Blocked_HFSystem: mixed whole-system and pair bases in one composite density");
         SameT<double>(b.cd).AddAODensity(Dao);
     }
     const auto r=ws0->MakeAOPullback(Dao, exchange, st);    // the ONE pullback
-    if (!r) throw std::logic_error("Composite_HFSystem: "+r.Error().why+" (the HF term's MissingGradients() names it before a force is asked)");
-    if (r->size()!=F.size()) throw std::logic_error("Composite_HFSystem: the whole-system pullback differs in atom count");
+    if (!r) throw std::logic_error("Blocked_HFSystem: "+r.Error().why+" (the HF term's MissingGradients() names it before a force is asked)");
+    if (r->size()!=F.size()) throw std::logic_error("Blocked_HFSystem: the whole-system pullback differs in atom count");
     F=*r;
     return true;
 }
@@ -207,9 +207,9 @@ template <class Blocks> static bool WholeSystemPullback(const Blocks& cds, const
 // The sweeps' pullbacks (GeometryOptimizationPlan §13.2): ∂Tr(D X[D])/∂R over EVERY ordered pair of blocks, whatever their group -- the
 // energy contracts the whole density against blocks every group summed into, so no pair is left out.  A whole-system basis (a SALC
 // decorator) takes the one-pullback route above instead.
-template <class Comp> rvec3vec_t Composite_HFSystem<Comp>::PairPullback(const Structure* st, bool exchange) const
+template <class Comp> rvec3vec_t Blocked_HFSystem<Comp>::PairPullback(const Structure* st, bool exchange) const
 {
-    if (!st) throw std::invalid_argument("Composite_HFSystem: a geometry pullback needs the structure");
+    if (!st) throw std::invalid_argument("Blocked_HFSystem: a geometry pullback needs the structure");
     const auto& cds=self().itsBlocks;
     if (rvec3vec_t W(st->GetNumAtoms(), rvec3_t(0,0,0)); WholeSystemPullback(cds, st, exchange, W)) return W;
     rvec3vec_t F(st->GetNumAtoms(), rvec3_t(0,0,0));
@@ -219,15 +219,15 @@ template <class Comp> rvec3vec_t Composite_HFSystem<Comp>::PairPullback(const St
             const tHF_Pair_CD<double>& pk=PairOf(SameT<double>(cds[k].cd));
             const tHF_Pair_CD<double>& pl=PairOf(SameT<double>(cds[l].cd));
             const rvec3vec_t g = exchange ? pk.ExchangePullbackWith(pl, st) : pk.DirectPullbackWith(pl, st);
-            if (g.size()!=F.size()) throw std::logic_error("Composite_HFSystem: a pair pullback differs in atom count");
+            if (g.size()!=F.size()) throw std::logic_error("Blocked_HFSystem: a pair pullback differs in atom count");
             for (size_t A=0;A<F.size();++A) F[A]+=g[A];
         }
     return F;
 }
-template <class Comp> rvec3vec_t Composite_HFSystem<Comp>::DirectPullback  (const Structure* st) const {return PairPullback(st, false);}
-template <class Comp> rvec3vec_t Composite_HFSystem<Comp>::ExchangePullback(const Structure* st) const {return PairPullback(st, true);}
+template <class Comp> rvec3vec_t Blocked_HFSystem<Comp>::DirectPullback  (const Structure* st) const {return PairPullback(st, false);}
+template <class Comp> rvec3vec_t Blocked_HFSystem<Comp>::ExchangePullback(const Structure* st) const {return PairPullback(st, true);}
 
-template <class T> double tComposite_CD<T>::DM_ContractBlocks(const tBlockedMatrix<T>& blocks) const
+template <class T> double tBlocked_CD<T>::DM_ContractBlocks(const tBlockedMatrix<T>& blocks) const
 {
     double ret=0.0;
     for (const Block& b:itsBlocks) ret+=SameT<T>(b.cd).DM_ContractBlocks(blocks);
@@ -239,13 +239,13 @@ template <class T> double tComposite_CD<T>::DM_ContractBlocks(const tBlockedMatr
 // (3c-3): each child asks the quadrature with its OWN scalar and gets the matching table back, which is
 // what replaced the two threaded table maps.  A cross-scalar (real) child inside a complex run is served
 // by the same call it would make in a real run.
-template <class T> Projections tComposite_CD<T>::Project(const BasisSet::PairProjector<double>& p) const
+template <class T> Projections tBlocked_CD<T>::Project(const BasisSet::PairProjector<double>& p) const
 {
     Projections ro;   // the additive identity: the blocks' sum adopts their realization
     for (const Block& b:itsBlocks) std::visit([&](const auto* c){ ro+=c->Project(p); }, b.cd);
     return ro;
 }
-template <class T> std::vector<size_t> tComposite_CD<T>::BlockVersions() const
+template <class T> std::vector<size_t> tBlocked_CD<T>::BlockVersions() const
 {
     std::vector<size_t> v;
     v.reserve(itsBlocks.size());
@@ -254,7 +254,7 @@ template <class T> std::vector<size_t> tComposite_CD<T>::BlockVersions() const
 }
 // THE CACHED PROJECTION (ProjectionMemo, user ruling 2026-12-05).  A hit returns the kept answer; a miss projects outside the lock and
 // keeps the answer only if the density did not move meanwhile and no other thread filed the same key first.
-template <class T> Projections tComposite_CD<T>::Project(const BasisSet::PairProjector<dcmplx>& p) const
+template <class T> Projections tBlocked_CD<T>::Project(const BasisSet::PairProjector<dcmplx>& p) const
 {
     const std::optional<BasisSet::ProjectionKey> key=p.ContentKey();
     if (!key) return ProjectNow(p);
@@ -272,7 +272,7 @@ template <class T> Projections tComposite_CD<T>::Project(const BasisSet::PairPro
     if (stillMine) itsProjectionMemo.entries.emplace_back(*key, ro);
     return ro;
 }
-template <class T> Projections tComposite_CD<T>::ProjectNow(const BasisSet::PairProjector<dcmplx>& p) const
+template <class T> Projections tBlocked_CD<T>::ProjectNow(const BasisSet::PairProjector<dcmplx>& p) const
 {
     // THE WHOLE DENSITY PROJECTS ITSELF (the k-FOLD, user ruling 2026-11-22 "I agree A"): the blocks that can join hand the projector
     // their orbital blocks, it vends ONE forward for them, and I apply it to their D's -- so a basis whose k-blocks collocate the same
@@ -307,7 +307,7 @@ template <class T> Projections tComposite_CD<T>::ProjectNow(const BasisSet::Pair
 // child inside a complex run contracts through the term's real-block contract clients -- the static one
 // IS a tStatic_CC<double> (same signature), the dynamic one a tDynamic_CC<double> asked for the RUN's density (V1.35), which
 // the real periodic leaf consumes via its RealBlockEnergy_CD capability.
-template <class T> double tComposite_CD<T>::DM_Contract(const tStatic_CC<T>* v) const
+template <class T> double tBlocked_CD<T>::DM_Contract(const tStatic_CC<T>* v) const
 {
     double ret=0.0;
     for (const Block& blk:itsBlocks)
@@ -318,11 +318,11 @@ template <class T> double tComposite_CD<T>::DM_Contract(const tStatic_CC<T>* v) 
             else if constexpr (std::is_same_v<T,dcmplx>)
             {
                 auto* rc=dynamic_cast<const tStatic_CC<double>*>(v);
-                if (!rc) throw std::logic_error("tComposite_CD: a real child needs the term's real-block "
+                if (!rc) throw std::logic_error("tBlocked_CD: a real child needs the term's real-block "
                                                 "contract client (tStatic_CC<double>, RealComplexPlan 3c-1)");
                 return b->DM_Contract(rc);
             }
-            else throw std::logic_error("tComposite_CD: a complex child inside a real-faced run is impossible");
+            else throw std::logic_error("tBlocked_CD: a complex child inside a real-faced run is impossible");
         }, blk.cd);
     return ret;
 }
@@ -331,13 +331,13 @@ template <class T> double tComposite_CD<T>::DM_Contract(const tStatic_CC<T>* v) 
 // 2026-11-22 "yes"): the blocks that join (FoldableBlock::JoinPullback, a leaf's (basis, spin, D)) go to the term's PullbackBlocks in one
 // list, so a term whose blocks share one real-space walk does it once; a block that declines answers through its own DM_Pullback.  MIXED-AWARE
 // as DM_Contract is: a REAL child inside a complex run joins the list's real part (the term's tStatic_PC<double> face, in its default).
-template <class T> rvec3vec_t tComposite_CD<T>::DM_Pullback(const tStatic_PC<T>* v, const Structure* st) const
+template <class T> rvec3vec_t tBlocked_CD<T>::DM_Pullback(const tStatic_PC<T>* v, const Structure* st) const
 {
     rvec3vec_t F;
     auto add=[&](const rvec3vec_t& f)
     {
         if (F.size()==0) { F=f; return; }
-        if (f.size()!=F.size()) throw std::logic_error("tComposite_CD::DM_Pullback: two blocks answered for different atom counts");
+        if (f.size()!=F.size()) throw std::logic_error("tBlocked_CD::DM_Pullback: two blocks answered for different atom counts");
         for (size_t A=0;A<F.size();A++) F[A]+=f[A];
     };
     DensityBlocks<T> joined;
@@ -350,18 +350,18 @@ template <class T> rvec3vec_t tComposite_CD<T>::DM_Pullback(const tStatic_PC<T>*
             else if constexpr (std::is_same_v<T,dcmplx>)
             {
                 auto* rv=dynamic_cast<const tStatic_PC<double>*>(v);
-                if (!rv) throw std::logic_error("tComposite_CD::DM_Pullback: a real child needs the term's real-block pullback client "
+                if (!rv) throw std::logic_error("tBlocked_CD::DM_Pullback: a real child needs the term's real-block pullback client "
                                                 "(tStatic_PC<double>, GeometryOptimizationPlan §13.2)");
                 add(b->DM_Pullback(rv, st));
             }
-            else throw std::logic_error("tComposite_CD::DM_Pullback: a complex child inside a real-faced run is impossible");
+            else throw std::logic_error("tBlocked_CD::DM_Pullback: a complex child inside a real-faced run is impossible");
         }, blk.cd);
     if (!joined.blocks.empty() || !joined.real.empty()) add(v->PullbackBlocks(joined, st));
     return F;
 }
 
 // THE VIRIAL TWIN (CellHalf_Design §5): the blocks' virial, asked once through VirialBlocks as DM_Pullback asks PullbackBlocks.
-template <class T> rmat3d_t tComposite_CD<T>::DM_Virial(const tStatic_VC<T>* v, const Structure* st) const
+template <class T> rmat3d_t tBlocked_CD<T>::DM_Virial(const tStatic_VC<T>* v, const Structure* st) const
 {
     rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
     DensityBlocks<T> joined;
@@ -374,17 +374,17 @@ template <class T> rmat3d_t tComposite_CD<T>::DM_Virial(const tStatic_VC<T>* v, 
             else if constexpr (std::is_same_v<T,dcmplx>)
             {
                 auto* rv=dynamic_cast<const tStatic_VC<double>*>(v);
-                if (!rv) throw std::logic_error("tComposite_CD::DM_Virial: a real child needs the term's real-block virial client "
+                if (!rv) throw std::logic_error("tBlocked_CD::DM_Virial: a real child needs the term's real-block virial client "
                                                 "(tStatic_VC<double>, CellHalf_Design §5)");
                 V+=b->DM_Virial(rv, st);
             }
-            else throw std::logic_error("tComposite_CD::DM_Virial: a complex child inside a real-faced run is impossible");
+            else throw std::logic_error("tBlocked_CD::DM_Virial: a complex child inside a real-faced run is impossible");
         }, blk.cd);
     if (!joined.blocks.empty() || !joined.real.empty()) V+=v->VirialBlocks(joined, st);
     return V;
 }
 
-template <class T> double tComposite_CD<T>::DM_Contract(const tDynamic_CC<T>* v,const tDM_CD<T>* cd) const
+template <class T> double tBlocked_CD<T>::DM_Contract(const tDynamic_CC<T>* v,const tDM_CD<T>* cd) const
 {
     double ret=0.0;
     for (const Block& blk:itsBlocks)
@@ -395,29 +395,29 @@ template <class T> double tComposite_CD<T>::DM_Contract(const tDynamic_CC<T>* v,
             else if constexpr (std::is_same_v<T,dcmplx>)
             {
                 auto* rcv=dynamic_cast<const tDynamic_CC<double>*>(v);
-                if (!rcv) throw std::logic_error("tComposite_CD: a real child needs the term's real-block "
+                if (!rcv) throw std::logic_error("tBlocked_CD: a real child needs the term's real-block "
                                                  "energy client (tDynamic_CC<double>, RealComplexPlan 3c-2b)");
                 auto* rb=dynamic_cast<const RealBlockEnergy_CD*>(b);
-                if (!rb) throw std::logic_error("tComposite_CD: a real child density must carry the "
+                if (!rb) throw std::logic_error("tBlocked_CD: a real child density must carry the "
                                                 "RealBlockEnergy_CD capability (PeriodicIrrepCD<double>)");
                 return rb->DM_ContractE(rcv, DensityID(cd));
             }
-            else throw std::logic_error("tComposite_CD: a complex child inside a real-faced run is impossible");
+            else throw std::logic_error("tBlocked_CD: a complex child inside a real-faced run is impossible");
         }, blk.cd);
     return ret;
 }
 
-template <class T> bool tComposite_CD<T>::HasNoFitComponent() const
+template <class T> bool tBlocked_CD<T>::HasNoFitComponent() const
 {
     if (itsBlocks.empty()) return false;
     const bool first=std::visit([](const auto* c){return c->HasNoFitComponent();}, itsBlocks.front().cd);
     for (const Block& b:itsBlocks)
         if (std::visit([](const auto* c){return c->HasNoFitComponent();}, b.cd)!=first)
-            throw std::logic_error("tComposite_CD::HasNoFitComponent: my irrep blocks disagree on whether they are rho[D] (pin 28)");
+            throw std::logic_error("tBlocked_CD::HasNoFitComponent: my irrep blocks disagree on whether they are rho[D] (pin 28)");
     return first;
 }
 
-template <class T> double tComposite_CD<T>::GetTotalCharge() const
+template <class T> double tBlocked_CD<T>::GetTotalCharge() const
 {
     double ret=0.0;
     for (const Block& b:itsBlocks) ret+=std::visit([](const auto* c){return c->GetTotalCharge();}, b.cd);
@@ -429,7 +429,7 @@ template <class T> double tComposite_CD<T>::GetTotalCharge() const
 //
 //  SCF convergence stuff.
 //
-template <class T> void tComposite_CD<T>::ReScale(double factor)
+template <class T> void tBlocked_CD<T>::ReScale(double factor)
 {
     if (factor==1.0) return;   // exact identity: no mutation, no version bump
     for (const Block& b:itsBlocks) std::visit([&](auto* c){c->ReScale(factor);}, b.cd);
@@ -444,9 +444,9 @@ template <class T> void tComposite_CD<T>::ReScale(double factor)
 // contract -- one mixer, one density family -- that the message names.  A throw rather than an assert
 // because an assert is compiled out under NDEBUG, i.e. in every production run and benchmark -- exactly
 // where a mixer fed the wrong lineage would actually happen.  Abstract->abstract, the intended idiom.
-template <class T> static const tComposite_CD<T>& RequireCompositePartner(const tMixableDensity<T>& cd, const char* who)
+template <class T> static const tBlocked_CD<T>& RequireBlockedPartner(const tMixableDensity<T>& cd, const char* who)
 {
-    const tComposite_CD<T>* ecd=dynamic_cast<const tComposite_CD<T>*>(&cd);
+    const tBlocked_CD<T>* ecd=dynamic_cast<const tBlocked_CD<T>*>(&cd);
     if (!ecd)
         throw std::runtime_error(std::string(who)+": the partner density is not a COMPOSITE density.  Mixing "
             "and convergence are BINARY operations -- both operands must be the same representation before "
@@ -456,12 +456,12 @@ template <class T> static const tComposite_CD<T>& RequireCompositePartner(const 
     return *ecd;
 }
 
-template <class T> void tComposite_CD<T>::Axpy(double f, const tMixableDensity<T>& cd)
+template <class T> void tBlocked_CD<T>::Axpy(double f, const tMixableDensity<T>& cd)
 {
     if (f==0.0) return;   // exact identity: no mutation, no version bump
-    const tComposite_CD& ecd=RequireCompositePartner<T>(cd, "tComposite_CD::Axpy");
+    const tBlocked_CD& ecd=RequireBlockedPartner<T>(cd, "tBlocked_CD::Axpy");
     if (itsBlocks.size()!=ecd.itsBlocks.size())
-        throw std::runtime_error("tComposite_CD::Axpy: the two composites hold different block counts -- "
+        throw std::runtime_error("tBlocked_CD::Axpy: the two composites hold different block counts -- "
                                  "not the same irrep set (or the same imposed spin subgroup)");
     for (size_t i=0;i<itsBlocks.size();++i)
         std::visit([&](auto* mine, auto* theirs)
@@ -469,16 +469,16 @@ template <class T> void tComposite_CD<T>::Axpy(double f, const tMixableDensity<T
             if constexpr (std::is_same_v<std::decay_t<decltype(mine)>,std::decay_t<decltype(theirs)>>)
                 mine->Axpy(f,*theirs);
             else
-                throw std::logic_error("tComposite_CD::Axpy: the two composites' child scalars differ per block");
+                throw std::logic_error("tBlocked_CD::Axpy: the two composites' child scalars differ per block");
         }, itsBlocks[i].cd, ecd.itsBlocks[i].cd);
     this->AdvanceHead();   // mutated in place -> Version() moved; keep this density the lineage head
 }
 
-template <class T> double tComposite_CD<T>::Dot(const tMixableDensity<T>& cd) const
+template <class T> double tBlocked_CD<T>::Dot(const tMixableDensity<T>& cd) const
 {
-    const tComposite_CD& ecd=RequireCompositePartner<T>(cd, "tComposite_CD::Dot");
+    const tBlocked_CD& ecd=RequireBlockedPartner<T>(cd, "tBlocked_CD::Dot");
     if (itsBlocks.size()!=ecd.itsBlocks.size())
-        throw std::runtime_error("tComposite_CD::Dot: the two composites hold different block counts -- "
+        throw std::runtime_error("tBlocked_CD::Dot: the two composites hold different block counts -- "
                                  "not the same irrep set (or the same imposed spin subgroup)");
     double ret=0;
     for (size_t i=0;i<itsBlocks.size();++i)
@@ -487,32 +487,32 @@ template <class T> double tComposite_CD<T>::Dot(const tMixableDensity<T>& cd) co
             if constexpr (std::is_same_v<std::decay_t<decltype(mine)>,std::decay_t<decltype(theirs)>>)
                 return mine->Dot(*theirs);
             else
-                throw std::logic_error("tComposite_CD::Dot: the two composites' child scalars differ per block");
+                throw std::logic_error("tBlocked_CD::Dot: the two composites' child scalars differ per block");
         }, itsBlocks[i].cd, ecd.itsBlocks[i].cd);
     return ret;
 }
 
-template <class T> std::unique_ptr<tMixableDensity<T>> tComposite_CD<T>::MakeCopy() const
+template <class T> std::unique_ptr<tMixableDensity<T>> tBlocked_CD<T>::MakeCopy() const
 {
-    auto c=std::make_unique<tComposite_CD<T>>(itsGroup);
+    auto c=std::make_unique<tBlocked_CD<T>>(itsGroup);
     for (const Block& b : itsBlocks)
         std::visit([&](const auto* child)
         {
             using child_t = std::remove_cvref_t<decltype(*child)>;          // tDM_CD<U>
             auto copy=child->MakeCopy();                                     // unique_ptr<tMixableDensity<U>>
             auto* dm=dynamic_cast<child_t*>(copy.get());                     // abstract -> abstract
-            if (!dm) throw std::logic_error("tComposite_CD::MakeCopy: a block's copy is not a density-matrix density");
+            if (!dm) throw std::logic_error("tBlocked_CD::MakeCopy: a block's copy is not a density-matrix density");
             copy.release();
             c->Insert(std::unique_ptr<child_t>(dm), b.qns);
         }, b.cd);
     return c;
 }
 
-template <class T> double tComposite_CD<T>::GetChangeFrom(const tMixableDensity<T>& cd) const
+template <class T> double tBlocked_CD<T>::GetChangeFrom(const tMixableDensity<T>& cd) const
 {
-    const tComposite_CD& ecd=RequireCompositePartner<T>(cd, "tComposite_CD::GetChangeFrom");
+    const tBlocked_CD& ecd=RequireBlockedPartner<T>(cd, "tBlocked_CD::GetChangeFrom");
     if (itsBlocks.size()!=ecd.itsBlocks.size())
-        throw std::runtime_error("tComposite_CD::GetChangeFrom: the two composites hold different block counts "
+        throw std::runtime_error("tBlocked_CD::GetChangeFrom: the two composites hold different block counts "
                                  "-- not the same irrep set (or the same imposed spin subgroup)");
     double ret=0;
     for (size_t i=0;i<itsBlocks.size();++i)
@@ -521,17 +521,17 @@ template <class T> double tComposite_CD<T>::GetChangeFrom(const tMixableDensity<
             if constexpr (std::is_same_v<std::decay_t<decltype(mine)>,std::decay_t<decltype(theirs)>>)
                 return mine->GetChangeFrom(*theirs);
             else
-                throw std::logic_error("tComposite_CD::GetChangeFrom: the two composites' child scalars differ per block");
+                throw std::logic_error("tBlocked_CD::GetChangeFrom: the two composites' child scalars differ per block");
         }, itsBlocks[i].cd, ecd.itsBlocks[i].cd);
     return ret;
 }
 
 // CP2K's measure: the LARGEST element change anywhere, so blocks (and spins) combine by max, not sum.
-template <class T> double tComposite_CD<T>::GetMaxChangeFrom(const tMixableDensity<T>& cd) const
+template <class T> double tBlocked_CD<T>::GetMaxChangeFrom(const tMixableDensity<T>& cd) const
 {
-    const tComposite_CD& ecd=RequireCompositePartner<T>(cd, "tComposite_CD::GetMaxChangeFrom");
+    const tBlocked_CD& ecd=RequireBlockedPartner<T>(cd, "tBlocked_CD::GetMaxChangeFrom");
     if (itsBlocks.size()!=ecd.itsBlocks.size())
-        throw std::runtime_error("tComposite_CD::GetMaxChangeFrom: the two composites hold different block counts "
+        throw std::runtime_error("tBlocked_CD::GetMaxChangeFrom: the two composites hold different block counts "
                                  "-- not the same irrep set (or the same imposed spin subgroup)");
     double ret=0;
     for (size_t i=0;i<itsBlocks.size();++i)
@@ -540,7 +540,7 @@ template <class T> double tComposite_CD<T>::GetMaxChangeFrom(const tMixableDensi
             if constexpr (std::is_same_v<std::decay_t<decltype(mine)>,std::decay_t<decltype(theirs)>>)
                 return mine->GetMaxChangeFrom(*theirs);
             else
-                throw std::logic_error("tComposite_CD::GetMaxChangeFrom: the two composites' child scalars differ per block");
+                throw std::logic_error("tBlocked_CD::GetMaxChangeFrom: the two composites' child scalars differ per block");
         }, itsBlocks[i].cd, ecd.itsBlocks[i].cd));
     return ret;
 }
@@ -549,16 +549,16 @@ template <class T> double tComposite_CD<T>::GetMaxChangeFrom(const tMixableDensi
 template <class U> static double BlockSquaredDistance(const tDM_CD<U>& mine, const tDM_CD<U>& theirs)
 {
     const auto* d=dynamic_cast<const tDensityMatrixDistance<U>*>(&mine);
-    if (!d) throw std::logic_error("tComposite_CD::SquaredDistanceTo: a density block has no S-metric distance");
+    if (!d) throw std::logic_error("tBlocked_CD::SquaredDistanceTo: a density block has no S-metric distance");
     return d->SquaredDistanceTo(theirs);
 }
 
 // Block-diagonal D and S: the blocks' (and spins') squares add.
-template <class T> double tComposite_CD<T>::SquaredDistanceTo(const tMixableDensity<T>& cd) const
+template <class T> double tBlocked_CD<T>::SquaredDistanceTo(const tMixableDensity<T>& cd) const
 {
-    const tComposite_CD& ecd=RequireCompositePartner<T>(cd, "tComposite_CD::SquaredDistanceTo");
+    const tBlocked_CD& ecd=RequireBlockedPartner<T>(cd, "tBlocked_CD::SquaredDistanceTo");
     if (itsBlocks.size()!=ecd.itsBlocks.size())
-        throw std::runtime_error("tComposite_CD::SquaredDistanceTo: the two composites hold different block counts "
+        throw std::runtime_error("tBlocked_CD::SquaredDistanceTo: the two composites hold different block counts "
                                  "-- not the same irrep set (or the same imposed spin subgroup)");
     double ret=0;
     for (size_t i=0;i<itsBlocks.size();++i)
@@ -567,7 +567,7 @@ template <class T> double tComposite_CD<T>::SquaredDistanceTo(const tMixableDens
             if constexpr (std::is_same_v<std::decay_t<decltype(mine)>,std::decay_t<decltype(theirs)>>)
                 return BlockSquaredDistance(*mine, *theirs);
             else
-                throw std::logic_error("tComposite_CD::SquaredDistanceTo: the two composites' child scalars differ per block");
+                throw std::logic_error("tBlocked_CD::SquaredDistanceTo: the two composites' child scalars differ per block");
         }, itsBlocks[i].cd, ecd.itsBlocks[i].cd);
     return ret;
 }
@@ -576,7 +576,7 @@ template <class T> double tComposite_CD<T>::SquaredDistanceTo(const tMixableDens
 //
 //  Real space function stuff.
 //
-template <class T> double tComposite_CD<T>::operator()(const rvec3_t& r) const
+template <class T> double tBlocked_CD<T>::operator()(const rvec3_t& r) const
 {
     double ret=0.0;
     for (const Block& b:itsBlocks) ret+=std::visit([&](const auto* c){return c->operator()(r);}, b.cd);
@@ -585,7 +585,7 @@ template <class T> double tComposite_CD<T>::operator()(const rvec3_t& r) const
 
 // The batch op(): the pointwise op() above (every block at one point), threaded over the points -- bit-identical to it.  Points OUTER,
 // blocks inner, as pointwise: block-outer (each block's own batch over all points) ran 1.7x slower serial on GPW NaF (lane G 2026-12-01).
-template <class T> rvec_t tComposite_CD<T>::operator()(const rvec3vec_t& rs) const
+template <class T> rvec_t tBlocked_CD<T>::operator()(const rvec3vec_t& rs) const
 {
     rvec_t ret(rs.size());
 #ifdef QCHEM_OPENMP
@@ -595,7 +595,7 @@ template <class T> rvec_t tComposite_CD<T>::operator()(const rvec3vec_t& rs) con
     return ret;
 }
 
-template <class T> rvec3_t tComposite_CD<T>::Gradient  (const rvec3_t& r) const
+template <class T> rvec3_t tBlocked_CD<T>::Gradient  (const rvec3_t& r) const
 {
     // No UT coverage
     rvec3_t ret(0,0,0);
@@ -603,8 +603,8 @@ template <class T> rvec3_t tComposite_CD<T>::Gradient  (const rvec3_t& r) const
     return ret;
 }
 
-template class Composite_HFSystem<tComposite_CD<double>>;
-template class tComposite_CD<double>;
-template class tComposite_CD<dcmplx>;
+template class Blocked_HFSystem<tBlocked_CD<double>>;
+template class tBlocked_CD<double>;
+template class tBlocked_CD<dcmplx>;
 
 } //namespace

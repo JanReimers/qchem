@@ -808,10 +808,10 @@ private:
                                                         std::shared_ptr<RunControl> control, bool needForces=false, bool needStress=false);
     SavedState Carry() const;   //!< the last iterate's per-block D, for the next point
     //! THE ENERGY-WEIGHTED DENSITY W = Σ f ε c c^† over the Bloch blocks, weighted and composed exactly as the converged density (the
-    //! wave function's orbitals snapshot with f -> f ε, rebuilt by \c RestoreDensity): the Pulay term's input, Tr(W ∂S/∂R) in a force
-    //! and Tr(W ∂S/∂ε) in a stress, on ANY solid basis (a plane wave's overlap derivatives are zero; a Bloch Gaussian's are not).
-    //! THROWS before a converged run.
-    std::unique_ptr<qchem::ChargeDensity::cDM_CD> MakeEnergyWeightedDensity() const;
+    //! wave function's \c MakeEnergyWeightedDensity, user ruling 2026-12-14, its spin pairs projected as \c RestoreDensity projects a
+    //! D): the Pulay term's input, Tr(W ∂S/∂R) in a force and Tr(W ∂S/∂ε) in a stress, on ANY solid basis (a plane wave's overlap
+    //! derivatives are zero; a Bloch Gaussian's are not).  THROWS before a converged run.
+    BlockedMatrix MakeEnergyWeightedDensity() const;
     //! THE POINT'S FORCE, −dE/dR (Ha/bohr) in the structure's atom order: every term's force plus the Pulay sum, at the converged D and W
     //! (\c tHamiltonianAt::Forces).  For the session's forces request.  THROWS (the Hamiltonian's) while \c MissingGradients is not empty.
     rvec3vec_t MakeForces() const;

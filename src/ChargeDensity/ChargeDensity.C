@@ -85,7 +85,7 @@ public:
 
 //! \brief The PAIR-PARTNER face: the composite<->leaf collaboration protocol for ONE canonical irrep pair.
 //! Only a leaf is a pair partner, and this is the whole of what the composite needs from one -- it was never
-//! public-face business (its only callers are the two loops in Imp/CompositeCD.C).
+//! public-face business (its only callers are the two loops in Imp/Blocked_CD.C).
 template <class T> class tHF_Pair_CD
 {
 public:
@@ -128,7 +128,7 @@ struct NoHF_Pair   {};
 //! The HF faces on the finite path (T=double), empty bases on the periodic path (T=dcmplx) -- the same
 //! idiom as the periodic composite's conditional base.
 // (No HF_SystemBase alias: the whole-system density carries its sweep in a CRTP mixin of its own --
-// Composite_HFSystem -- so the face is inherited there, real path only.)
+// Blocked_HFSystem -- so the face is inherited there, real path only.)
 template <class T> using HF_PairBase   = std::conditional_t<std::is_same_v<T,double>, tHF_Pair_CD<double>,   NoHF_Pair>;
 
 //
@@ -208,7 +208,7 @@ public:
 };
 
 //! The default: block by block.  A REAL block inside a complex run goes through the term's real-block face (an abstract -> abstract
-//! cross-cast, as \c tComposite_CD's per-block loop did); a real run has only its own blocks.
+//! cross-cast, as \c tBlocked_CD's per-block loop did); a real run has only its own blocks.
 template <class T> rvec3vec_t tStatic_PC<T>::PullbackBlocks(const DensityBlocks<T>& b, const Structure* st) const
 {
     rvec3vec_t F;
@@ -361,7 +361,7 @@ public:
     //! \brief PIN 28's QUESTION (user ruling 2026-11-15): is this density \f$\rho[D]\f$ of a density matrix and nothing else -- no fitted,
     //! mixed, seeded or numeric component?  FAIL CLOSED: the default is false, so \c SeedCD / \c PolarizedSeedCD, \c NumericCD,
     //! \c FourierMixCD, \c PolarizedMixCD, and any density added later that does not override it, count as fitted.  \c IrrepCD_Core<T> is the
-    //! ONE override (true, "D is only in one place"); \c tComposite_CD<T> forwards to its irreps and THROWS if they disagree.  A mixer that can
+    //! ONE override (true, "D is only in one place"); \c tBlocked_CD<T> forwards to its irreps and THROWS if they disagree.  A mixer that can
     //! REACH a D (\c tDM_Sourced_CD) still answers false: reaching D is not being D.
     //! Client: the XC term at its \f$V_{xc}\f$ build, so the SCF's \c RequirePin28 throws past the seed on a density that is not \f$\rho[D]\f$.
     virtual bool HasNoFitComponent() const {return false;}
@@ -370,7 +370,7 @@ public:
 inline DensityID::DensityID(const ρ* cd) : itsVersion(cd ? cd->Version() : kNone) {}
 
 //! Mixin that makes a versioned density track its SCF lineage head (see Lineage).  Mixed into the top-level
-//! density the SCFIterator hands the Hamiltonian (tComposite_CD).  A tracked density starts
+//! density the SCFIterator hands the Hamiltonian (tBlocked_CD).  A tracked density starts
 //! with NO lineage (isActive() still true); JoinLineage makes it the head; MixIn/ReScale call AdvanceHead so
 //! the mutated density stays the head (its Version() moved, so the head must move with it).
 //! Non-template (V-RHO-UNTEMPLATE): it tracks \c ρ's serial, which no T touches.

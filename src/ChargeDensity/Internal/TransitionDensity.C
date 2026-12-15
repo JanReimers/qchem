@@ -7,7 +7,7 @@
 //
 // TWO PATHS, ONE REPRESENTATION (a list of (k+q, k) block pairs with δD on each; doc/LinearResponsePlan.md §3d C1):
 //  * REAL (T = double, the molecular q = 0 path, R1): COMPOSITION, NOT INHERITANCE.  It OWNS an ordinary
-//    tComposite_CD of δD leaves and forwards the one face a linear operator needs -- the HF sweep -- to it, so
+//    tBlocked_CD of δD leaves and forwards the one face a linear operator needs -- the HF sweep -- to it, so
 //    J[δD] and K[δD] run through exactly the ground-state sweep code and no tDM_CD face is ever handed out.
 //    ⚠ THE LEAVES TAKE RhoRoute::Direct: the factory's default route is the pivoted-Cholesky factor, which
 //    assumes D positive semi-definite; δD is traceless and INDEFINITE.
@@ -24,7 +24,7 @@ import std.compat;
 export import qchem.ChargeDensity.TransitionDensity;
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.Factory;   // IrrepCD_Factory, RhoRoute
-import qchem.CompositeCD;
+import qchem.Blocked_CD;
 import qchem.BasisSet.Transition_DFT_IBS;     // the KET block's B2 pair capability (Hartree), cross-cast to
 import qchem.Parallel;                // OuterFor (the pair loops run concurrently, KAxisPlan P1)
 
@@ -32,7 +32,7 @@ export namespace qchem::ChargeDensity
 {
 
 //! The HF sweep face, real path only: forward to the composite (or its channel view) this density wraps.
-//! CRTP for the same reason as Composite_HFSystem: the complex instantiation must not even DECLARE members
+//! CRTP for the same reason as Blocked_HFSystem: the complex instantiation must not even DECLARE members
 //! for an operation the periodic path never has.
 template <class Self> class Transition_HFSystem : public virtual tHF_System_CD<double>
 {
@@ -140,12 +140,12 @@ public:
         if constexpr (std::is_same_v<T,double>)
         {
             // The HF sweep path: q = 0 leaves over a composite, exactly the ground-state sweep.
-            itsOwned=std::make_unique<tComposite_CD<T>>();
+            itsOwned=std::make_unique<tBlocked_CD<T>>();
             for (const auto& b : itsBlocks)
                 itsOwned->Insert(std::unique_ptr<tDM_CD<T>>(IrrepCD_Factory<T>(HermitianBlock(b), b.ketBs, b.ketS, b.ket, RhoRoute::Direct)), b.ket);
             itsCD=itsOwned.get();
         }
-        // Eager, so a const reader never races on a lazy build (the CompositeCD channel-view rule).
+        // Eager, so a const reader never races on a lazy build (the Blocked_CD channel-view rule).
         for (Spin s : {Spin::Up, Spin::Down})
         {
             pairs_t sub;
@@ -203,7 +203,7 @@ private:
 
     friend class ::TransitionDensityTests;        //!< the FD oracle reads itsBlocks (src/forward.H, D6)
     std::vector<TransitionBlock<T>>   itsBlocks;  //!< THE representation: δD per pair (empty in a view)
-    std::unique_ptr<tComposite_CD<T>> itsOwned;   //!< real path: the same δD as IrrepCD leaves (the HF sweep); null in a view
+    std::unique_ptr<tBlocked_CD<T>> itsOwned;   //!< real path: the same δD as IrrepCD leaves (the HF sweep); null in a view
     const ρ*          itsCD;      //!< real path: the composite, or the channel view of it
     rule_t                            itsRule;
     Spin                              itsSpin;    //!< a view's channel (None for the whole density)

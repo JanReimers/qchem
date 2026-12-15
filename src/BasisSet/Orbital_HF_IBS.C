@@ -68,7 +68,7 @@ public:
 //! \brief CAPABILITY FACE (cross-cast; absence means "not me") for a basis whose Fock is built ONCE from
 //! the WHOLE-SYSTEM density and then SLICED per irrep -- instead of contracted per irrep PAIR.
 //!
-//! The pair loop in \c tComposite_CD::Accumulate*All exists for bases with real per-irrep-pair ERI4 blocks.
+//! The pair loop in \c tBlocked_CD::Accumulate*All exists for bases with real per-irrep-pair ERI4 blocks.
 //! A SALC decorator has none (R1.7): every one of its \c AccumulateDirect calls rebuilds the SAME
 //! whole-molecule AO Fock from one block's density and slices it, so the loop costs ~N whole-AO builds where
 //! ONE would do -- \f$J\f$ is LINEAR in \f$D\f$, hence

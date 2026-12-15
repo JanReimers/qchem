@@ -12,14 +12,14 @@ import qchem.Policy;                                  // policy::PPFittedFunctio
 import qchem.XCRhoPolicy;                            // ReportXCRho: the XC ρ-axis policy row
 import qchem.PeriodicTable;                          // thePeriodicTable().GetSymbol(Z) (the PP element)
 import qchem.SCFAccelerator.Factory;                // SCFAccelerators::Type, Factory
-import qchem.WaveFunction;                           // WaveFunction (GetChargeDensity/GetOrbitals/GetQNs)
+import qchem.WaveFunction;                           // WaveFunction (MakeChargeDensity/GetOrbitals/OrbitalBlocks)
 import qchem.Orbitals;                               // Orbital, Orbitals
 import qchem.Types;                                  // Vector3D / rvec3_t
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.Reporting;                              // report:: run sink + the scf-section writer
 import qchem.SCFRecipeReport;                        // ReportSCFRecipe: the `scf` header every facade files (V-FACADE-PARITY)
 import qchem.BasisSet.Orbital_1E_IBS;                // Real_OIBS -- the per-irrep blocks a saved state walks
-import qchem.CompositeCD;                            // tComposite_CD (a restored density's shape)
+import qchem.Blocked_CD;                            // tBlocked_CD (a restored density's shape)
 import qchem.ChargeDensity.Factory;                  // IrrepCD_Factory
 import qchem.BasisSet.Radial.Factory;                // CoulombFitLadder: the Dunlap fit's rungs (the pilot's third axis)
 import qchem.Climb;                                  // ClimbTailEstimate: a rung's error from its difference to the rung above
@@ -295,7 +295,7 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
         itsPrepared=false;
         return;
     }
-    itsCarried=itsScf->GetWaveFunction()->GetChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
+    itsCarried=itsScf->GetWaveFunction()->MakeChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
 }
 
 bool AtomCalculation::RunStage(const SCFParams& params)
@@ -363,7 +363,7 @@ std::unique_ptr<ChargeDensity::ρ> AtomCalculation::MakeIterateDensity() const
     if (!itsScf || itsScf->GetIterationCount()==0)
         throw std::logic_error("AtomCalculation::MakeIterateDensity: no iteration has run yet (a prepared run samples from its first "
                                "observer row on)");
-    return itsScf->GetWaveFunction()->GetChargeDensity();
+    return itsScf->GetWaveFunction()->MakeChargeDensity();
 }
 
 std::unique_ptr<DifferentiableFunction<double>> AtomCalculation::MakeIterateSpinDensity() const
@@ -378,12 +378,12 @@ std::unique_ptr<DifferentiableFunction<double>> AtomCalculation::MakeIterateSpin
 void AtomCalculation::RebuildSampling()
 {
     const auto* wf = itsScf->GetWaveFunction();
-    itsDensity = wf->GetChargeDensity();               // it BUILDS the density and hands ownership over
+    itsDensity = wf->MakeChargeDensity();               // it BUILDS the density and hands ownership over
     itsSpin.reset();                                   // m(r) is the NEW attempt's, built on first use
 
     itsOccupied.clear();
-    for (const Irrep& irr : wf->GetQNs())
-        for (const auto* o : wf->GetOrbitals(irr)->Iterate())
+    for (const auto& [irr, os] : wf->OrbitalBlocks())
+        for (const auto* o : os.Iterate())
             if (o->IsOccupied())
             {
                 const auto* phi = dynamic_cast<const sf_t*>(o);
@@ -400,9 +400,9 @@ double                 AtomCalculation::Energy()      const {return itsScf->GetE
 qchem::EnergyBreakdown AtomCalculation::EnergyTerms() const {return itsScf->GetEnergy();}
 double                 AtomCalculation::TotalCharge() const
 {
-    // V1.25: this LEAKED before -- GetChargeDensity BUILDS a whole composite density, and the raw pointer
+    // V1.25: this LEAKED before -- MakeChargeDensity BUILDS a whole composite density, and the raw pointer
     // was dropped after reading one number off it.  The owning return makes the temporary free itself.
-    return itsScf->GetWaveFunction()->GetChargeDensity()->GetTotalCharge();
+    return itsScf->GetWaveFunction()->MakeChargeDensity()->GetTotalCharge();
 }
 
 const AtomCalculation::sf_t& AtomCalculation::HOMO()    const {assert(!itsOccupied.empty()); return *itsOccupied.back().second;}
@@ -510,7 +510,7 @@ const std::optional<RestartSummary>& AtomCalculation::RestartedFrom() const {ret
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> AtomCalculation::RestoredDensity() const
 {
     using namespace qchem::ChargeDensity;
-    auto cd=std::make_unique<tComposite_CD<double>>(itsBasis->GetImposition() ? itsBasis->GetImposition()->DensityGroup() : nullptr);
+    auto cd=std::make_unique<tBlocked_CD<double>>(itsBasis->GetImposition() ? itsBasis->GetImposition()->DensityGroup() : nullptr);
     size_t b=0;
     for (Spin s : SpinIrreps(StateSpin()))
         for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
@@ -973,7 +973,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         // Raised: rebuild on the raised grids (a fresh fit slot when the rung moved) and re-converge ONCE from the carried D.
         if (next.fitRung!=itsGrids.fitRung) itsCoulombFit=std::make_unique<H::CoulombFitSlot<double>>();
         itsGrids=next;
-        itsCarried=itsScf->GetWaveFunction()->GetChargeDensity();
+        itsCarried=itsScf->GetWaveFunction()->MakeChargeDensity();
         BuildGraph();
         AttachObserver();
         itsScf->Iterate(PilotWarmStart(params));
