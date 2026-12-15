@@ -1,5 +1,5 @@
 // File: AD/tests/XCKernelAD.C  The XC kernel's AD gradients against its own finite differences, on a small synthetic system (two atoms,
-// two s shells and a p shell, a few mesh points): dE/dR and dE/dD.  The facade-level checks against the library's term are in
+// two s LMultiplets and a p LMultiplet, a few mesh points): dE/dR and dE/dD.  The facade-level checks against the library's term are in
 // src/Calculation/tests/ForceFacade.C.
 #include <gtest/gtest.h>
 #include <cmath>

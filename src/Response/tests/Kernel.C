@@ -33,7 +33,7 @@ import qchem.Hamiltonian.Factory;
 import qchem.Hamiltonian.Internal.Terms;   // Vee_HF: the two-δ gate asks one term directly (tests may cheat)
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.ChargeDensity.Factory;                   // IrrepCD_Factory, RhoRoute
-import qchem.CompositeCD;
+import qchem.Blocked_CD;
 import qchem.ChargeDensity.Internal.TransitionDensity; // the concrete the friend reads (tests may cheat)
 import qchem.Structure;
 import qchem.MoleculeCalculation;
@@ -140,9 +140,9 @@ public:
         return dF;
     }
 private:
-    std::unique_ptr<ChargeDensity::tComposite_CD<T>> Displaced(const std::vector<TransitionBlock<T>>& dD, double h) const
+    std::unique_ptr<ChargeDensity::tBlocked_CD<T>> Displaced(const std::vector<TransitionBlock<T>>& dD, double h) const
     {
-        auto cd=std::make_unique<ChargeDensity::tComposite_CD<T>>();
+        auto cd=std::make_unique<ChargeDensity::tBlocked_CD<T>>();
         for (size_t b=0;b<itsD0.size();b++)
         {
             if (dD[b].ket<itsD0[b].irrep || itsD0[b].irrep<dD[b].ket)
@@ -201,7 +201,7 @@ void AnalyticHF_EqualsFD(SpinGroup g)
     auto D0=Blocks(*bs, g, [&](size_t n){return RandomSymmetric(n, rng, 0.3);});
     auto dD=Blocks(*bs, g, [&](size_t n){return RandomSymmetric(n, rng, 1.0);});
 
-    auto D0cd=std::make_unique<ChargeDensity::rComposite_CD>();
+    auto D0cd=std::make_unique<ChargeDensity::rBlocked_CD>();
     for (const auto& b : D0)
         D0cd->Insert(std::unique_ptr<ChargeDensity::rDM_CD>(
             ChargeDensity::IrrepCD_Factory<double>(b.D, b.bs, bs->GetOverlap().Of<double>()[SpatialIrrep(b.bs->GetSymt())], b.irrep, ChargeDensity::RhoRoute::Direct)), b.irrep);
@@ -244,7 +244,7 @@ TEST(ResponseKernel, TwoDeltasInFlightEqualTheSerialPair)
         auto D0=Blocks(*bs, g, [&](size_t n){return RandomSymmetric(n, rng, 0.3);});
         auto dD1=Blocks(*bs, g, [&](size_t n){return RandomSymmetric(n, rng, 1.0);});
         auto dD2=Blocks(*bs, g, [&](size_t n){return RandomSymmetric(n, rng, 1.0);});
-        auto D0cd=std::make_unique<ChargeDensity::rComposite_CD>();
+        auto D0cd=std::make_unique<ChargeDensity::rBlocked_CD>();
         for (const auto& b : D0)
             D0cd->Insert(std::unique_ptr<ChargeDensity::rDM_CD>(
                 ChargeDensity::IrrepCD_Factory<double>(b.D, b.bs, bs->GetOverlap().Of<double>()[SpatialIrrep(b.bs->GetSymt())], b.irrep, ChargeDensity::RhoRoute::Direct)), b.irrep);
@@ -328,9 +328,9 @@ const qcMesh::MeshParams dipoleMesh={.radial=qcMesh::RadialKind::MHL, .nRadial=8
 std::vector<GroundBlock<double>> GroundDensity(const WaveFunction::tWaveFunction<double>& wf)
 {
     std::vector<GroundBlock<double>> out;
-    for (const Irrep& ir : wf.GetQNs())
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
     {
-        const auto* os=dynamic_cast<const Orbitals::TOrbitals<double>*>(wf.GetOrbitals(ir));
+        const auto* os=dynamic_cast<const Orbitals::TOrbitals<double>*>(&blk);
         const auto* bs=dynamic_cast<const Hamiltonian::robs_t*>(os->GetBasisSet());
         const size_t n=bs->GetNumFunctions();
         rsmat_t D(n);
@@ -356,7 +356,7 @@ rmat_t FD_Polarizability(MoleculeCalculation& calc, double h)
     const auto frame=Response::MakeOrbitalFrame(ref, wf, ResponseFacadeTests::Basis(calc)->GetOverlap());
     const auto probe=Response::MakeDipoleProbe(ref, frame, wf, MakeMesh(dynamic_cast<const Molecule&>(ResponseFacadeTests::St(calc)), dipoleMesh));
     FD_ResponseKernel<double> fd(ResponseFacadeTests::Ham(calc), ResponseFacadeTests::Basis(calc), GroundDensity(wf), h);
-    // tol 1e-8 (2026-10-31): the FD kernel's noise floor at h = 1e-4 sits just above 1e-9 once the fit bases carry their D shells
+    // tol 1e-8 (2026-10-31): the FD kernel's noise floor at h = 1e-4 sits just above 1e-9 once the fit bases carry their d LMultiplets
     // (GMRES stalled at ~1.1e-9); the analytic HF arm and h = 1e-3 are unaffected, and alpha moves < 1e-6 relative between the two.
     auto r=Response::LinearResponse(ref, frame, fd, probe, std::make_shared<Symmetry::Invariant>(), {.tol=1e-8});
     EXPECT_TRUE(r.IsOk()) << (r ? "" : r.Error().detail);
@@ -488,9 +488,9 @@ TEST(ResponseKernel, GPW_Si_U_APilotRebuildLeavesNoHandleOnTheOldTerm)
 std::vector<GroundBlock<dcmplx>> GroundDensity(const WaveFunction::cWaveFunction& wf)
 {
     std::vector<GroundBlock<dcmplx>> out;
-    for (const Irrep& ir : wf.GetQNs())
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
     {
-        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(wf.GetOrbitals(ir));
+        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&blk);
         if (!os) throw std::logic_error("GroundDensity: a real block -- the ground state must plan a response (responseQMeshes)");
         const auto* bs=dynamic_cast<const Hamiltonian::cobs_t*>(os->GetBasisSet());
         const size_t n=bs->GetNumFunctions();
@@ -529,7 +529,7 @@ void PeriodicAnalyticEqualsFD(SpinGroup g)
         for (size_t i=0;i<n;i++) {X(i,i)=u(rng); for (size_t j=i+1;j<n;j++) X(i,j)=dcmplx(u(rng),u(rng));}
         dD.push_back({b.irrep, b.bs, X});
     }
-    const auto D0cd=wf.GetChargeDensity();
+    const auto D0cd=wf.MakeChargeDensity();
     auto analytic=H.MakeResponseKernel(&calc->Basis(), D0cd.get());
     FD_ResponseKernel<dcmplx> fd(H, &calc->Basis(), D0, h);      // 4-point stencil (h: see above)
     auto delta=ChargeDensity::AO_TransitionDensity_Factory<dcmplx>(AsTransition(dD, calc->Basis().GetOverlap()), std::make_shared<Symmetry::Invariant>());
@@ -575,9 +575,9 @@ std::vector<GroundBlock<dcmplx>> OccupiedRotation(const WaveFunction::cWaveFunct
 {
     std::uniform_real_distribution<double> u(-amp, amp);
     std::vector<GroundBlock<dcmplx>> out;
-    for (const Irrep& ir : wf.GetQNs())
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
     {
-        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(wf.GetOrbitals(ir));
+        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&blk);
         const auto* bs=dynamic_cast<const Hamiltonian::cobs_t*>(os->GetBasisSet());
         std::vector<cvec_t> occ;
         for (const auto* o : os->Iterate<Orbitals::TOrbital<dcmplx>>()) if (o->GetOccupation()>0.0) occ.push_back(o->GetCoeff());
@@ -604,7 +604,7 @@ void PBEAnalyticEqualsFD(SpinGroup g)
     const auto D0=GroundDensity(wf);
     std::mt19937 rng(20261130);
     const auto dD=OccupiedRotation(wf, rng, 0.05);
-    const auto D0cd=wf.GetChargeDensity();
+    const auto D0cd=wf.MakeChargeDensity();
     auto analytic=H.MakeResponseKernel(&calc->Basis(), D0cd.get());
     auto delta=ChargeDensity::AO_TransitionDensity_Factory<dcmplx>(AsTransition(dD, calc->Basis().GetOverlap()), std::make_shared<Symmetry::Invariant>());
     auto A=analytic->InducedFock(*delta);
@@ -648,7 +648,7 @@ TEST(ResponseKernel, GPW_Si_k211_KernelIsLinear_AtEveryScale)
     auto& H=ResponseFacadeTests::Ham(*calc);
     ResponseFacadeTests::Hub(*calc).target->FreezeOccupations(true);
     const auto D0=GroundDensity(wf);
-    const auto D0cd=wf.GetChargeDensity();
+    const auto D0cd=wf.MakeChargeDensity();
     auto K=H.MakeResponseKernel(&calc->Basis(), D0cd.get());
     std::mt19937 rng(20260929);
     std::uniform_real_distribution<double> u(-0.05, 0.05);
@@ -762,7 +762,7 @@ TEST(ResponsePolarizability, GPW_Si_HubbardLinearResponse_Screened)
 }
 
 //! ORBITAL-RESOLVED CHANNELS (OpenWork §2 "Response: REPORT orbital-resolved channels", 2026-10-21).  Si with ONE added
-//! d shell (spherical view) and a U = 0 manifold on site 0's d: at the Td site d -> E + T2, the e_g / t2g pair.  Gates
+//! d LMultiplet (spherical view) and a U = 0 manifold on site 0's d: at the Td site d -> E + T2, the e_g / t2g pair.  Gates
 //! needing no oracle: (1) the slot channels are the +U term's two U slots, with the e_g / t2g COMPOSITIONS on the cubic
 //! axes; (2) they SPAN the manifold, so chi_MM = Sum_cc' chi_cc' over them, for chi0 AND chi; (3) each irrep occurs once,
 //! so the eigen channels are the slot channels; (4) the resolved chi0 and chi are NEGATIVE DEFINITE (a physical response;
@@ -770,13 +770,13 @@ TEST(ResponsePolarizability, GPW_Si_HubbardLinearResponse_Screened)
 namespace {
 std::unique_ptr<SolidCalculation> ConvergedSiWithD()
 {
-    // sipp_sr.bsd + one d shell on Si, as a scratch file.
+    // sipp_sr.bsd + one d LMultiplet on Si, as a scratch file.
     const std::string src=BasisSet::Gaussian::BasisFile("sipp_sr.bsd");
     std::ifstream in(src); std::stringstream all; all<<in.rdbuf();
     std::string txt=all.str();
     const size_t si=txt.find(" SI "); const size_t end=txt.find(" ****", si);
     EXPECT_NE(si, std::string::npos); EXPECT_NE(end, std::string::npos);
-    txt.insert(end, " D   1  1.00\n      0.55000000      1.00000000\n");   // a d shell on its own exponent (sharing a p exponent would be fine too: the reader keeps every l since e7cd6cab)
+    txt.insert(end, " D   1  1.00\n      0.55000000      1.00000000\n");   // a d LMultiplet on its own exponent (sharing a p exponent would be fine too: the reader keeps every l since e7cd6cab)
     const std::string path=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_sipp_sr_plus_d.bsd")).string();
     std::ofstream(path)<<txt;
     FCCUnitCell cell(10.26);
@@ -859,9 +859,9 @@ double ManifoldOccupation(const SolidCalculation& calc)
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {}, std::numeric_limits<double>::quiet_NaN());
     const auto probe=Response::MakeHubbardProbe(ref, wf, *hub);
     Response::BlockPairs D;                                    // the ground state in its own MO basis: diag(occupation)
-    for (const Irrep& ir : wf.GetQNs())
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
     {
-        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(wf.GetOrbitals(ir));
+        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&blk);
         const size_t n=os->GetNumOrbitals();
         Response::cmat_t X(n, n, dcmplx(0.0));
         size_t i=0;
@@ -970,7 +970,7 @@ TEST(ResponsePolarizability, GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel)
 //=====================================================================================================
 //  THE SLOT-RESOLVED alpha*P (2026-10-27, beta-MnO2 orbital-channel probe): alphaSlot puts alpha_k on each U slot's
 //  FIXED isotypic projector P_k.  The slots partition the manifold (Sum_k P_k = 1), so every slot at the same a IS
-//  alpha = a -- on Si's p (3 site shells) under T_d that is ONE slot of dim 9; and a count that does not match the [+U]
+//  alpha = a -- on Si's p (3 site LMultiplets) under T_d that is ONE slot of dim 9; and a count that does not match the [+U]
 //  slot table throws.  W agrees with alpha's to roundoff, but a 1e-16 difference in W walks a different SCF path: the
 //  two energies agree to the SCF's convergence floor (~4e-9 Ha measured), not digit-for-digit -- hence a = 1e-4
 //  (unpolarized Si is linear there; the 1e-3 jump is a polarized-run one) and a 1e-4 relative tolerance.
@@ -1094,7 +1094,7 @@ void KernelIsHermitianAtNonTrimQ(qcMesh::UnitCellKind xc, SpinGroup g, bool pbe=
     auto calc=SiState(ivec3_t(3,1,1), xc, g, false, pbe);
     const auto& wf=ResponseFacadeTests::WF(*calc);
     auto& H=ResponseFacadeTests::Ham(*calc);
-    const auto D0cd=wf.GetChargeDensity();
+    const auto D0cd=wf.MakeChargeDensity();
     auto K=H.MakeResponseKernel(&calc->Basis(), D0cd.get());
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
                                                           std::numeric_limits<double>::quiet_NaN());
@@ -1106,9 +1106,9 @@ void KernelIsHermitianAtNonTrimQ(qcMesh::UnitCellKind xc, SpinGroup g, bool pbe=
     // The (k+q, k) pairs over the wave function's blocks, and two random δD sets on them.
     struct Blk {Irrep ir; const Hamiltonian::cobs_t* bs;};
     std::vector<Blk> blocks;
-    for (const Irrep& ir : wf.GetQNs())
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
     {
-        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(wf.GetOrbitals(ir));
+        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&blk);
         blocks.push_back({ir, dynamic_cast<const Hamiltonian::cobs_t*>(os->GetBasisSet())});
     }
     std::mt19937 rng(20260929);
@@ -1165,7 +1165,7 @@ void KernelIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
     auto calc=SiState(ivec3_t(3,1,1), xc, g);
     const auto& wf=ResponseFacadeTests::WF(*calc);
     auto& H=ResponseFacadeTests::Ham(*calc);
-    const auto D0cd=wf.GetChargeDensity();
+    const auto D0cd=wf.MakeChargeDensity();
     auto K=H.MakeResponseKernel(&calc->Basis(), D0cd.get());
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
                                                           std::numeric_limits<double>::quiet_NaN());
@@ -1177,8 +1177,8 @@ void KernelIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
     std::mt19937 rng(20261027);
     std::uniform_real_distribution<double> u(-0.05, 0.05);
     std::vector<TransitionBlock<dcmplx>> X;
-    for (const Irrep& ket : wf.GetQNs())
-        for (const Irrep& bra : wf.GetQNs())
+    for (const auto& [ket, kblk] : wf.OrbitalBlocks())
+        for (const auto& [bra, bblk] : wf.OrbitalBlocks())
         {
             if (bra.ms!=ket.ms || !rule->Couples(*bra.sym, *ket.sym)) continue;
             auto bs=[&](const Irrep& ir){return dynamic_cast<const Hamiltonian::cobs_t*>(
@@ -1222,7 +1222,7 @@ TEST(ResponseKernel, GPW_Si_k311_q13_KernelIsBitIdenticalAcrossThreads_Raster_Po
 TEST(ResponseKernel, GPW_Si_k311_q13_KernelIsBitIdenticalAcrossThreads_Becke_UnPol) {KernelIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind::Becke,   SpinGroup::UnPolarized);}
 //=====================================================================================================
 //  doc/KAxisPlan.md P2 / OOD V1.41 stage 1: THE SCF FOCK LOOP THREADED OVER ITS BASIS BLOCKS IS BIT-IDENTICAL TO SERIAL.  The
-//  loop of tCompositeWF::AssembleFock, read through the Hamiltonian AT a density (H.RefreshFor): one task per basis block with its spin
+//  loop of tBlocked_WF::AssembleFock, read through the Hamiltonian AT a density (H.RefreshFor): one task per basis block with its spin
 //  children together, the first block alone (it makes the density's shared projections), the rest an OUTER loop.  A FRESH
 //  density per pass: its projections and the terms' per-block caches refill.  Compared with ==: a race, or a memo freed under a
 //  reader, shows up as a differing bit.
@@ -1234,9 +1234,9 @@ void FockIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
     const auto& wf=ResponseFacadeTests::WF(*calc);
     const auto& H=ResponseFacadeTests::Ham(*calc);
     std::vector<std::vector<std::pair<const Hamiltonian::cobs_t*,Spin>>> blocks;   // per basis block: (block, spin) per child
-    for (const Irrep& ir : wf.GetQNs())
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
     {
-        auto* bs=dynamic_cast<const Hamiltonian::cobs_t*>(dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(wf.GetOrbitals(ir))->GetBasisSet());
+        auto* bs=dynamic_cast<const Hamiltonian::cobs_t*>(dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&blk)->GetBasisSet());
         ASSERT_TRUE(bs);
         auto it=std::find_if(blocks.begin(), blocks.end(), [&](const auto& b){return b.front().first==bs;});
         if (it==blocks.end()) blocks.push_back({{bs, ir.ms}}); else it->push_back({bs, ir.ms});
@@ -1252,7 +1252,7 @@ void FockIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
     auto fock=[&](int workers)
     {
         qchem::ScopedWorkerThreads first(width);
-        const auto cd=wf.GetChargeDensity();
+        const auto cd=wf.MakeChargeDensity();
         const auto At=H.RefreshFor(&calc->Basis(), cd.get());
         std::vector<std::vector<chmat_t>> F(blocks.size());
         auto block=[&](size_t b){for (const auto& [bs,s] : blocks[b]) F[b].push_back(At.MakeMatrix(bs, s));};
@@ -1315,12 +1315,12 @@ BlockAudit AuditReference(const SolidCalculation& calc)
 {
     const auto& wf=ResponseFacadeTests::WF(calc);
     auto& H=ResponseFacadeTests::Ham(calc);
-    const auto D=wf.GetChargeDensity();
+    const auto D=wf.MakeChargeDensity();
     H.RefreshForDensity(&calc.Basis(), D.get());   // the contract (KAxisPlan P2)
     BlockAudit a;
-    for (const Irrep& ir : wf.GetQNs())
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
     {
-        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(wf.GetOrbitals(ir));
+        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&blk);
         const auto* bs=dynamic_cast<const Hamiltonian::cobs_t*>(os->GetBasisSet());
         const size_t n=bs->GetNumFunctions();
         std::vector<const Orbitals::TOrbital<dcmplx>*> orbs;
@@ -1391,13 +1391,13 @@ CarryOver SiK222BeckeCarryOver(bool impose)
 
     const auto& wf=ResponseFacadeTests::WF(*calc);
     auto& H=ResponseFacadeTests::Ham(*calc);
-    const auto cd=wf.GetChargeDensity();
+    const auto cd=wf.MakeChargeDensity();
     H.RefreshForDensity(&calc->Basis(), cd.get());
     struct Block { rvec3_t k; const BasisSet::OrbitalImageSource* img; mat_t<dcmplx> F, D; };
     std::vector<Block> blocks;
-    for (const Irrep& ir : wf.GetQNs())
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
     {
-        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(wf.GetOrbitals(ir));
+        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&blk);
         const auto* bs=dynamic_cast<const Hamiltonian::cobs_t*>(os->GetBasisSet());
         const size_t n=bs->GetNumFunctions();
         mat_t<dcmplx> D(n, n, dcmplx(0.0));

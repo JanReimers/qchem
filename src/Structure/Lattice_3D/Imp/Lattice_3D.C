@@ -103,8 +103,8 @@ std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t c
     std::vector<Pt> cell; rvec3_t site;
     { size_t i=0; for (const Site& a : st.Sites()) { cell.push_back({a.Z, a.R}); if (i==atom) site=a.R; i++; } }
     const Matrix3D<double>& A=itsUnitCell.GetCellMatrix();
-    // Every image within a generous radius -- the images of the (shells) nearest distances are certainly
-    // inside 3 cells in each direction for any sane cell; the shell cut below is what actually selects.
+    // Every image within a generous radius -- the images of the (coordinationSpheres) nearest distances are certainly
+    // inside 3 cells in each direction for any sane cell; the CoordinationSphere cut below is what actually selects.
     std::vector<Pt> env;
     for (int i=-3;i<=3;i++) for (int j=-3;j<=3;j++) for (int k=-3;k<=3;k++)
     {
@@ -115,7 +115,7 @@ std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t c
             if (norm(d)>tol) env.push_back({p.Z, d});
         }
     }
-    // The first (shells) distinct distances.
+    // The first (coordinationSpheres) distinct distances.
     std::vector<double> dist; for (const Pt& p : env) dist.push_back(norm(p.r));
     std::sort(dist.begin(), dist.end());
     std::vector<double> distinct;
@@ -123,8 +123,8 @@ std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t c
     const double rcut = (coordinationSpheres<=distinct.size() ? distinct[coordinationSpheres-1] : distinct.back()) * (1.0+tol);
     std::vector<Pt> cl; for (const Pt& p : env) if (norm(p.r)<=rcut) cl.push_back(p);
     std::vector<Pt> firstSphere; for (const Pt& p : cl) if (norm(p.r)<=distinct[0]*(1.0+tol)) firstSphere.push_back(p);
-    // A non-coplanar reference triple from the first shell (fall back to the whole cluster if the first
-    // shell is planar or too small -- a linear/planar coordination).
+    // A non-coplanar reference triple from the first CoordinationSphere (fall back to the whole cluster if the first
+    // CoordinationSphere is planar or too small -- a linear/planar coordination).
     auto triple=[&](const std::vector<Pt>& pts, size_t& a, size_t& b, size_t& c)
     {
         for (a=0;a<pts.size();a++) for (b=a+1;b<pts.size();b++) for (c=b+1;c<pts.size();c++)
@@ -139,7 +139,7 @@ std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t c
     if (!fromFirstSphere && !triple(cl, ia, ib, ic))
     {
         // A PLANAR environment still has a finite point group (rutile O: its three Ti and its nearest O all lie in
-        // one (1-10) mirror plane, so every one of the first three shells is coplanar -- found 2026-10-21 on the
+        // one (1-10) mirror plane, so every one of the first three CoordinationSpheres is coplanar -- found 2026-10-21 on the
         // ortho-atomic O 2p spectators).  Every symmetry of a planar set maps the plane onto itself, hence its
         // normal n onto +-n: two MARKER points at +-n (Z = -1, never an atom) make the cluster non-coplanar
         // without adding or removing a symmetry.  Only a COLLINEAR environment (an infinite group) has no answer.

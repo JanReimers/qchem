@@ -1230,7 +1230,7 @@ TEST(GPW_Si, Γ_U_ZeroUIsExactlyAbsent)
     RunOptions o=OptionsFor(si, "Si SR Gamma (free)");
     o.solid.densityEcut=20.0;
     o.scf=ProductionGates(); auto plain=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)plain->Converge();
-    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,0.0), HubbardU_SiteLMultiplets(1,1,0.0)};   // the term is BUILT, with U=0 on both Si p shells
+    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,0.0), HubbardU_SiteLMultiplets(1,1,0.0)};   // the term is BUILT, with U=0 on both Si p LMultiplets
     o.label="Si SR Gamma (free, U=0)";
     o.scf=ProductionGates(); auto withU=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)withU->Converge();
     auto a=plain->Result(), b=withU->Result();
@@ -1317,7 +1317,7 @@ TEST(GPW_Si, Γ_U_ACBN0_Imp_Pol_eqUnpol)
         // gate only pins that the renormalisation can never RAISE the average (N-bar <= 1 per orbital).
         EXPECT_GE(a[M].UbarBare+1e-9, a[M].Ubar) << "the renormalisation cannot raise the average";
         EXPECT_NEAR(a[M].UbarBare, a[M].Ubar, 1e-6) << "at Γ the Si p charge per occupied orbital is 0 or 1 by symmetry";
-        EXPECT_LT(a[M].chargeUp+a[M].chargeDn, 6.0) << "renormalised p charge below the 6 the shell could hold";
+        EXPECT_LT(a[M].chargeUp+a[M].chargeDn, 6.0) << "renormalised p charge below the 6 the NLManifold could hold";
         EXPECT_GT(a[M].chargeUp, 1.0) << "a half-filled p carries real charge in each channel";
         EXPECT_NEAR(a[M].chargeUp, a[M].chargeDn, 1e-9) << "an unpolarized run splits evenly";
         // The polarized singlet twin: same orbitals, same numbers.
@@ -1334,7 +1334,7 @@ TEST(GPW_Si, Γ_U_ACBN0_Imp_Pol_eqUnpol)
 // THE PSEUDO-ATOMIC PROJECTOR through ACBN0 (doc/HubbardProjectorPlan.md increments 4-5): the DEFAULT projector, the
 // pseudo-atom 3p as an ATOM-CENTRED FUNCTION in its own 16 exponents, so the bare (m1m2|m3m4) come from the set's own
 // one-centre closed form and the coefficients from B = <chi|set>.  (It replaced Γ_U_Atomic3p_Imp_Pol_eqUnpol, the same
-// orbital CONTRACTED onto the SR p shells -- bare U 23.6 eV there against 10.6 here: the truncation the plan removed.)  Claims: the run carries U, ACBN0 on it is finite and sane (0 < J < U, bare charge at most
+// orbital CONTRACTED onto the SR p LMultiplets -- bare U 23.6 eV there against 10.6 here: the truncation the plan removed.)  Claims: the run carries U, ACBN0 on it is finite and sane (0 < J < U, bare charge at most
 // 3 per site per channel), and the polarized singlet twin gives the same E, E_U and estimate (pin 5).
 TEST(GPW_Si, Γ_U_PseudoAtomic3p_Imp_Pol_eqUnpol)
 {

@@ -72,8 +72,8 @@ TEST(SolidSetup, ARecipeFreezesTheTrimTheVetLoopDecides)
     EXPECT_EQ(setup->recipe->Make(*setup->structure, setup->lattice.GetUnitCell(), *setup->pp)->GetNumFunctions(), twin.mol->GetNumFunctions());
 }
 
-// THE SHELL WHAT-IF measures as the vet stage does (one metric): the trim autoTrim froze, asked of the UNTRIMMED basis's shell table,
-// gives the vet stage's own verdict -- its lambda_min AFTER, at the same k, and no AO drop at its orthoTol; with every shell kept, its
+// THE CONTRACTION WHAT-IF measures as the vet stage does (one metric): the trim autoTrim froze, asked of the UNTRIMMED basis's Contraction table,
+// gives the vet stage's own verdict -- its lambda_min AFTER, at the same k, and no AO drop at its orthoTol; with every Contraction kept, its
 // lambda_min BEFORE and drops.  The table's autoTrim reference is the same trim, and its record is filed one level in.
 TEST(SolidSetup, TheContractionWhatIfMeasuresTheFrozenTrimAsTheVetStageDid)
 {
@@ -97,7 +97,7 @@ TEST(SolidSetup, TheContractionWhatIfMeasuresTheFrozenTrimAsTheVetStageDid)
     EXPECT_FALSE(untrimmed.Healthy());
     EXPECT_EQ(table->KeptBy(setup->MakeVetTrim(kNa2.orthoTol)), kept) << "the reference trim is the loop Resolve ran";
     double share=0.0; for (double p : trimmed.participation) share+=p;
-    EXPECT_NEAR(share, 1.0, 1e-10) << "the near-null space is shared out over the kept shells";
+    EXPECT_NEAR(share, 1.0, 1e-10) << "the near-null space is shared out over the kept Contractions";
     const auto rec=report::CurrentRunReport().at("trimmed");
     EXPECT_EQ(rec.at("contractions").size(), table->Contractions().size());
     EXPECT_EQ(rec.at("blocks").size(), trimmed.blocks.size());

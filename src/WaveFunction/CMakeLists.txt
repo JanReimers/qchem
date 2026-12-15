@@ -1,12 +1,12 @@
 add_library(qcWaveFunction) 
-target_sources(qcWaveFunction PRIVATE Imp/Factory.C Imp/EigenRows.C   Internal/Imp/CompositeWF.C  Internal/Imp/IrrepWF.C )
+target_sources(qcWaveFunction PRIVATE Imp/Factory.C Imp/EigenRows.C   Internal/Imp/Blocked_WF.C  Internal/Imp/IrrepWF.C )
 target_sources(qcWaveFunction PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     WaveFunction.C
     SCFWaveFunction.C
     Factory.C
     EigenRows.C
     Types.C
-    Internal/CompositeWF.C  
+    Internal/Blocked_WF.C  
     Internal/IrrepWF.C   
 )
 target_include_directories(qcWaveFunction PRIVATE 

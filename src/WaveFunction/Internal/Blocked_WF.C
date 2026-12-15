@@ -1,5 +1,5 @@
-// File: CompositeWF.H  Wave function as a list of Irrep wave functions.
-export module qchem.WaveFunction.Internal.CompositeWF;
+// File: Blocked_WF.H  Wave function as a list of Irrep wave functions.
+export module qchem.WaveFunction.Internal.Blocked_WF;
 import std.compat;
 export import qchem.WaveFunction.SCF;
 import qchem.SCFAccelerator;
@@ -22,10 +22,10 @@ using ChargeDensity::ρ;
 void RequireReservoirCharge(double n, double N, const std::string& where);
 
 //! \brief THE WF CHILD SLOT (doc/RealComplexPlan.md §4, Step 2b): one per-irrep wave function, typed by
-//! ITS block's scalar rather than the composite's face -- the WF twin of tComposite_CD's cd_child_t, so a
+//! ITS block's scalar rather than the composite's face -- the WF twin of tBlocked_CD's cd_child_t, so a
 //! real TRIM block's eigensolve/C/D can live beside general-k complex blocks on a mixed mesh.  Aggregation
 //! stays single-source: scalar-signature calls (GetIrrep, GetOrbitals -- the Orbitals base is non-template,
-//! DoSCFIteration, ComputeStep, MoveOrbitals, GetChargeDensity -- 2a's typed Inserts take either) visit with
+//! DoSCFIteration, ComputeStep, MoveOrbitals, MakeChargeDensity -- 2a's typed Inserts take either) visit with
 //! ONE generic lambda; the T-typed calls (CalculateH's Hamiltonian, the fills' OccupationPolicy) forward to
 //! the same-scalar alternative, with the cross arm throwing until Step 2c/3 land the narrowing.
 using iwf_child_t = std::variant<std::unique_ptr<tIrrepWF<double>>, std::unique_ptr<tIrrepWF<dcmplx>>>;
@@ -33,8 +33,8 @@ using iwf_child_t = std::variant<std::unique_ptr<tIrrepWF<double>>, std::unique_
 using iwf_ref_t   = std::variant<tIrrepWF<double>*, tIrrepWF<dcmplx>*>;
 
 // THE wave function: ONE composite of per-irrep wave functions over the FULL Irrep (spatial ⊗ Spin) --
-// doc/CleanupCandidates.md V1.37.  Templated on the matrix element type T (rX/cX); CompositeWF is the
-// <double> alias (atoms/molecules), cCompositeWF the <dcmplx> (plane-wave / single-k Bloch-irrep)
+// doc/CleanupCandidates.md V1.37.  Templated on the matrix element type T (rX/cX); Blocked_WF is the
+// <double> alias (atoms/molecules), cBlocked_WF the <dcmplx> (plane-wave / single-k Bloch-irrep)
 // instantiation.
 //
 // Pol/UnPol is the IMPOSED SPIN SUBGROUP (qchem::SpinGroup), a ctor argument like the point group is a
@@ -44,11 +44,10 @@ using iwf_ref_t   = std::variant<tIrrepWF<double>*, tIrrepWF<dcmplx>*>;
 // LABEL) or Spin::Up + Spin::Down.  Everything else -- the fills, the density, the levels -- is one code
 // path over the children.  The subgroup shows in exactly two places: the level DISPLAY (a side-by-side
 // ↑/↓ table vs. one column) and GetSpinDensity (m ≡ 0 under SU(2), so it is not built).
-template <class T> class tCompositeWF
+template <class T> class tBlocked_WF
     : public virtual tSCFWaveFunction<T>
 {
 public:
-    typedef typename tWaveFunction<T>::iqns_t iqns_t;
     typedef typename tWaveFunction<T>::sf_t   sf_t;
 
     //! \a g is the imposed spin subgroup (see the class note).
@@ -58,9 +57,9 @@ public:
     //! run built two identical ones per block until stage c1), and the run's ortho choice (Cholesky / Eigen / SVD / Auto, its truncation,
     //! a partial eigensolve) is the frames', stated once by the facade.  A block of \a bs the frames do not hold, or hold at another size,
     //! THROWS.
-    tCompositeWF(const tbs_t<T>*,const ElectronConfiguration*,SpinGroup g,SCFAccelerator*, const ChargeDensity::DensityMaker& maker,
+    tBlocked_WF(const tbs_t<T>*,const ElectronConfiguration*,SpinGroup g,SCFAccelerator*, const ChargeDensity::DensityMaker& maker,
                  const Blocked_LASolver& frames);
-    ~tCompositeWF();
+    ~tBlocked_WF();
 
     virtual void            DoSCFIteration  (tHamiltonian<T>&,const ρ*   )      ;
     //! Iteration-0 seed.  BUILDS and hands over the first real density (V1.25: owning return).
@@ -77,17 +76,20 @@ public:
     virtual BasisLabels     MakeBasisLabels () const;
     // (SetMOM/SetSmearing/GetEntropyTerm/AdoptMOMReference/ReleaseMOMReference are GONE -- the
     //  SCFIterator's OccupationPolicy slot owns that configuration and state, V1.11 inc 3.)
-    virtual iqns_t          GetQNs          () const;
+    virtual std::vector<OrbitalBlock> OrbitalBlocks() const;   //!< every child, in Irrep order (itsQNWFs')
     virtual void            DisplayEigen    () const;
     virtual SpinGroup       GetSpinGroup    () const {return itsSpinGroup;}
 
-    //! BUILDS the whole-system density (V1.25): ONE tComposite_CD over EVERY child block, in the order
+    //! BUILDS the whole-system density (V1.25): ONE tBlocked_CD over EVERY child block, in the order
     //! they were built (spin irrep by spin irrep) -- a polarized run's Up blocks then its Down blocks, and
     //! the composite's channel views are what a spin-native consumer reads.
-    virtual std::unique_ptr<tDM_CD<T>> GetChargeDensity() const;
+    virtual std::unique_ptr<tDM_CD<T>> MakeChargeDensity() const;
     //! BUILDS one spin irrep's density alone (V1.25) -- the channel as a composite of its own, for the
     //! spin density and for tests; the SCF consumes the whole-system one above.
-    virtual std::unique_ptr<tDM_CD<T>> GetChargeDensity(Spin) const;
+    virtual std::unique_ptr<tDM_CD<T>> MakeChargeDensity(Spin) const;
+    //! \copydoc tWaveFunction::MakeEnergyWeightedDensity
+    //! Each child makes its own block (\c tIrrepWF::MakeEnergyWeightedDensity), filed under its irrep in its scalar's map.
+    virtual BlockedMatrix MakeEnergyWeightedDensity() const;
     //! \copydoc tWaveFunction::GetSpinDensity
     virtual std::unique_ptr<sf_t> GetSpinDensity() const;
     virtual EnergyLevels    GetEnergyLevels (Spin) const;
@@ -135,7 +137,7 @@ private:
     std::map<Spin,std::vector<iwf_ref_t>>   itsSpinWFs; //Sort by spin.
 };
 
-using CompositeWF  = tCompositeWF<double>;
-using cCompositeWF = tCompositeWF<dcmplx>;
+using Blocked_WF  = tBlocked_WF<double>;
+using cBlocked_WF = tBlocked_WF<dcmplx>;
 
 } //namespace

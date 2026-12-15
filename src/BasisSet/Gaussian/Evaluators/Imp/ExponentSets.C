@@ -53,7 +53,7 @@ double ExponentSetMismatch(const rvec_t& a, const rvec_t& b)
 
 bool SameExponentSet(const rvec_t& a, const rvec_t& b)
 {
-    // The 0.1 % rule GaussianRF::operator== has always applied to a duplicate shell (|a-b| / mean < 1e-3), now the set rule too.
+    // The 0.1 % rule GaussianRF::operator== has always applied to a duplicate LMultiplet (|a-b| / mean < 1e-3), now the set rule too.
     return a.size()==b.size() && ExponentSetMismatch(a,b)<1e-3;
 }
 

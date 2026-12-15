@@ -1,6 +1,6 @@
 // File: BasisSet/Gaussian/tests/M_KetGradient.C  THE 2-CENTRE KERNELS' KET-CENTRE DERIVATIVE, Enzyme's (GaussianRF::KetGradient, lane B
 // 2026-11-13), against the central difference of the CACHED kernels it differentiates (GaussianRF::Overlap2C / Grad2 / Repulsion2C with the ket radial
-// placed at B ± h), per shell pair and weight set, on every Cartesian shell pair through d and on contracted radials.  This is the gate
+// placed at B ± h), per LMultiplet pair and weight set, on every Cartesian LMultiplet pair through d and on contracted radials.  This is the gate
 // at the kernel itself: the lattice pullback (M_LatticePullback) sums it over images and atoms, where a wrong per-image derivative can
 // cancel in a gradient and show only in the virial.
 #include "gtest/gtest.h"
@@ -85,7 +85,7 @@ TEST(KetGradient, IsTheFiniteDifferenceOfTheCachedKernelForEveryLMultipletPairTh
 
 // THE NUCLEAR TWIN (GaussianRF::NuclearGradient), every centre moving, against the central difference of the CACHED Nuclear: the bra, the
 // ket and each nucleus displaced in turn.  Two nuclei, one on the bra-ket axis (values vanishing by symmetry: the trap a zero-value skip
-// falls into) and one off it; every Cartesian shell pair through d, contracted and not.
+// falls into) and one off it; every Cartesian LMultiplet pair through d, contracted and not.
 TEST(KetGradient, TheNuclearTwinIsTheFiniteDifferenceOfTheCachedKernelWithEveryCentreMoving)
 {
     const rvec3_t A0(0.13,-0.21,0.34), B0(A0.x+1.3,A0.y,A0.z);
@@ -195,7 +195,7 @@ TEST(KetGradient, TheThreeCentreTwinsAreTheFiniteDifferenceOfTheCachedKernelsWit
 }
 
 // THE 4-CENTRE TWIN (GaussianRF::FourCentreGradient, lane B 2026-11-14) against the Richardson central difference of the CACHED
-// Repulsion4C, moving each of A, B, C, D in turn: shells through d on the bra and the ket (not every combination: (La,Lb,Lc,Ld) over a
+// Repulsion4C, moving each of A, B, C, D in turn: LMultiplets through d on the bra and the ket (not every combination: (La,Lb,Lc,Ld) over a
 // set that has every L in every slot), contracted and not, with the ket pair coincident with the bra, on the A-B axis, and generic.
 TEST(KetGradient, TheFourCentreTwinIsTheFiniteDifferenceOfTheCachedKernelWithEveryCentreMoving)
 {

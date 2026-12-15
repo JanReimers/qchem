@@ -5,7 +5,7 @@
 // `ManifoldSymmetry` and has no Hubbard concept in it.  The +U term keeps only the word "U slot", the U per slot
 // and the printed slot table (Hamiltonian/Internal/Hubbard.C).
 //
-// WHY CLUSTERING, NOT A TABLE.  The molecular character tables are abelian-only, and a d shell on a cubic or
+// WHY CLUSTERING, NOT A TABLE.  The molecular character tables are abelian-only, and a d LMultiplet on a cubic or
 // trigonal site carries 3-D / 2-D irreps.  So a generic symmetric matrix is averaged over the group and
 // eigen-decomposed: a degenerate cluster IS an irrep copy, and its character vector \f$\chi(g)=\mathrm{Tr}(P D(g))\f$
 // names it (two clusters with equal characters are the same irrep).  This needs a symmetric eigensolver
@@ -25,7 +25,7 @@ export namespace qchem::Symmetry
 //! \f$p\f$, \f$\dim=\mathrm{Tr}(P_kP'_p)\f$ (the two commute because \f$G\f$ is a subgroup), fixed by group
 //! theory alone.  Pass the same list twice for no parent; then the branches are the irreps themselves.
 //!
-//! Example (AFM-II MnO, the DFT+U client): a d shell on a Mn site, \f$G=D_{3d}\f$ (the magnetic decoration's
+//! Example (AFM-II MnO, the DFT+U client): a d LMultiplet on a Mn site, \f$G=D_{3d}\f$ (the magnetic decoration's
 //! stabiliser) inside \f$G'=O_h\f$, has three branches \f$a_{1g}<t_{2g}\f$, \f$e_g<e_g\f$, \f$e_g<t_{2g}\f$ of
 //! dimensions {1, 2, 2}.
 class IsotypicDecomposition

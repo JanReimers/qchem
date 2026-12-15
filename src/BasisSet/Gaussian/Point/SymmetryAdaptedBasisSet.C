@@ -36,7 +36,7 @@ private:
     std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> itsRawBasis;  //!< raw AO basis (kept alive)
 };
 
-// The SymmetryAdapt(rawBasis, cl) factory is basis-specific (it extracts AO shells from the concrete
+// The SymmetryAdapt(rawBasis, cl) factory is basis-specific (it extracts AO LMultiplets from the concrete
 // PGData) and lives in the basis tree: PG_Cart::SymmetryAdapt builds this same
 // Molecule-general SymmetryAdaptedBasisSet.
 

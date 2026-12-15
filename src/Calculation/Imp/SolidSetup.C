@@ -663,7 +663,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     ResolveImageTailScreen(opts, /*recipeBuilds=*/true, ClientConsumes::Energy);   // before the basis is built: the recipe binds it; a geometry client re-binds (ImageTailScreenFor)
     const Lattice_3D lat=SizedForStrain(SnappedToSymmetry(lat0, opts, /*basisBuilt=*/false), opts);   // snapped before anything is built   // the vet loop's Bloch blocks are sized as every later point's will be
     const auto pp=Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species);
-    // POLICY PPBasisCoreMismatch (a WARN, pin 31): a basis with core shells the PP removed is computable, but its steepest exponent sets the
+    // POLICY PPBasisCoreMismatch (a WARN, pin 31): a basis with core Contractions the PP removed is computable, but its steepest exponent sets the
     // raster floor.  Once per setup, before the basis is built (the recipe's Make runs again at every geometry point and vet pass).
     {
         const std::string name=recipe.file.empty() ? BasisSet::Gaussian::BasisName(recipe.data) : recipe.file;
@@ -687,7 +687,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
             policy::RefuseAs("BasisTrim", "basis.autoTrim beside a stated basis.trim: they are exclusive -- To fix this, please state one");
         if (opts.orthoTol<=0.0)
             policy::RefuseAs("BasisTrim", "basis.autoTrim with orthoTol 0: at 0 it would drop nothing -- To fix this, please state orthoTol > 0 to trim at");
-        // THE VET-STAGE TRIM, ONCE, at the reference geometry (pin 22); frozen below so a geometry step rebuilds the SAME shells.
+        // THE VET-STAGE TRIM, ONCE, at the reference geometry (pin 22); frozen below so a geometry step rebuilds the SAME LMultiplets.
         auto make=[&](const BasisSet::Gaussian::LMultipletTrim& t){ GaussianBasisRecipe r=rec; r.trim=t; return r.Make(*cell, lat.GetUnitCell(), pp); };
         BasisSet::Lattice::VetTrimResult r;
         {
@@ -1150,7 +1150,7 @@ std::vector<Symmetry::SymOp> SolidSetup::DetectedOps(const Lattice_3D& at) const
 //! The recipe with its trim cleared: the basis every what-if question starts from.
 static GaussianBasisRecipe Untrimmed(const std::optional<GaussianBasisRecipe>& recipe, bool planeWave, const char* who)
 {
-    if (planeWave) throw std::invalid_argument(std::string(who)+": a plane-wave setup has no Gaussian shells to trim");
+    if (planeWave) throw std::invalid_argument(std::string(who)+": a plane-wave setup has no Gaussian LMultiplets to trim");
     if (!recipe)   throw std::invalid_argument(std::string(who)+": a setup from a pre-built basis has no recipe to clear the trim of");
     GaussianBasisRecipe bare=*recipe;
     bare.trim={};
@@ -1160,7 +1160,7 @@ static GaussianBasisRecipe Untrimmed(const std::optional<GaussianBasisRecipe>& r
 
 std::unique_ptr<BasisSet::Lattice::ContractionConditioning> SolidSetup::MakeContractionConditioning() const
 {
-    const GaussianBasisRecipe bare=Untrimmed(recipe, planeWave, "SolidSetup::MakeShellConditioning");
+    const GaussianBasisRecipe bare=Untrimmed(recipe, planeWave, "SolidSetup::MakeContractionConditioning");
     return std::make_unique<BasisSet::Lattice::ContractionConditioning>(lattice, MakeMeshMaker(lattice.GetUnitCell()), bare.Make(*structure, lattice.GetUnitCell(), *pp),
                                                                   BasisSet::Lattice::GPWParams{.images=opts.solid.images, .kShift=opts.solid.kShift, .rasterFields=rasterFields,
                                                                                               .tol=bare.tolerances,

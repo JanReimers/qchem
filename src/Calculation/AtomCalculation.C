@@ -78,7 +78,6 @@ public:
     static Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>
         PrepareRestart(const std::string& path, std::shared_ptr<const AtomSetup> setup, const SCFParams& params = {},
                        Observer onIteration = nullptr);
-    const std::optional<RestartSummary>& RestartedFrom() const [[clang::lifetimebound]] override;   //!< \c PrepareRestart's judgement; empty for a fresh run
     //!@}
 
     //! \brief A SAVED STATE, DRAWN (\c StateView, lane G 2026-11-13): the state at \a path on the basis \a setup builds (as
@@ -89,7 +88,6 @@ public:
 
     //! \c Converge(edit) is the base's template method (V-FACADE-PARITY P3): the setup's \c opts.scf, edited by a one-field override
     //! (R10); the first call reuses a \c Prepare'd graph.  \c Result() (the base's) re-reads its outcome.
-    void OnIteration(Observer obs);
     //! THE CURRENT ITERATE (\c Calculation::MakeIterateDensity): this iteration's output density, an owned copy
     std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const override;   //!< see \c Calculation
     std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const override;
@@ -154,7 +152,7 @@ private:
     AtomCalculation(BuildOnly, std::shared_ptr<const AtomSetup> setup, Observer onIteration);
     //! The accelerator, the basis (first time), the Hamiltonian and the SCF iterator -- inside the caller's open report run.
     void BuildGraph();
-    std::string AcceleratorTag() const;   //!< the accelerator type the graph is built on (\c itsAccelType), as the scf header names it
+    std::string AcceleratorTag() const;   //!< the accelerator type the graph is built on (\c AskedAccelerator), as the scf header names it
     bool itsPrepared = false;             //!< \c Prepare built the graph: the next Converge reuses it instead of rebuilding
     void RebuildSampling();
     //! Hands the iterator the base's row keeper (\c KeepingLastRow), forwarding to the caller's observer: at every iterator built
@@ -179,10 +177,8 @@ private:
     const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
     OrthoChoice                           FramesOrtho()      const override;
     const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
-    const DifferentiableFunction<double>& ProofSpinDensity() const override;
     bool                                  HoldsDensity()     const override {return itsDensity && itsScf;}
     //!@}
-    mutable std::unique_ptr<const sf_t>   itsSpin;   //!< m(r) of a polarized attempt, built on first use (reset by \c RebuildSampling)
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
     //!@{
     void                    RecordState(StateRecord&, std::optional<Smearing> smearing) const override;   //!< the base's keys + the radial basis, model, mesh
@@ -190,7 +186,6 @@ private:
     const Structure&        StateStructure() const override {return *itsSetup->structure;}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override;
-    Smearing                StateSmearing() const override;
     std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     //!@}
@@ -200,14 +195,10 @@ private:
     std::string FunctionalName() const;                                        //!< the model as the fingerprint and summary name it
     bool                          itsRestoredExact = false;
     bool                          itsStartOnGDM    = false;   //!< the next accelerator is a Ladder started on its GDM rung, once
-    //! The accelerator the graph is (or will be) built on: the setup's until a schedule stage admits its own (\c EnterStage).
-    SCFAccelerators::Type         itsAccelType = SCFAccelerators::Type::Auto;
     //! THE GRAPH'S START, kept until the graph has iterated: the restored density \c BuildGraph consumed (empty: the setup's seed), so a
     //! first stage whose accelerator differs from the one \c Prepare built on can rebuild from the same start.
     tBlockedMatrix<double>        itsGraphStart;
     bool                          itsGraphStartExact = false;
-    Smearing                      itsLastSmearing;
-    std::optional<RestartSummary> itsRestartedFrom;
 
     std::shared_ptr<const AtomSetup>     itsSetup;       //!< every decision resolved once: Z, Ne, the options, the accelerator, the seed (its structure the Hamiltonian shares)
     const ElectronConfiguration*         itsEC    = nullptr;  //!< the setup's (\c AtomSetup::ec), not owned: the setup outlives the calculation
@@ -244,11 +235,9 @@ private:
     //! that stays as it was; assigning here frees the previous pair at exactly the old moment.  Declared
     //! BEFORE itsScf so they outlive the iterator built over them.
     std::unique_ptr<qchem::Hamiltonian::rHamiltonian>       itsHam;
-    std::unique_ptr<qchem::SCFAccelerators::SCFAccelerator> itsAccel;
     qchem::SCFIterator::SCFIterator*     itsScf   = nullptr;  //!< owned (the Hamiltonian/accelerator are NOT its)
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsDensity;
     std::vector<occ_t>                   itsOccupied;
-    Observer                             itsObserver;
 };
 
 } // namespace qchem

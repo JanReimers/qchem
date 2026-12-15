@@ -8,6 +8,7 @@ import qchem.ChargeDensity.Factory;
 import qchem.Symmetry;
 import qchem.stl_io;
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Orbitals
 {
@@ -199,7 +200,7 @@ template <class T> rvec_t TOrbitalsImp<T>::GetBasisPopulations(const hmat_t<T>& 
     return P;
 }
 
-template <class T> std::unique_ptr<tDM_CD<T>> TOrbitalsImp<T>::GetChargeDensity() const
+template <class T> std::unique_ptr<tDM_CD<T>> TOrbitalsImp<T>::MakeChargeDensity() const
 {
     return MakeChargeDensity(itsD);
 }
@@ -223,8 +224,7 @@ template <class T>  Irrep TOrbitalsImp<T>::GetQNs() const
 // OrbitalView: the orthonormal-basis coefficient column, for the OccupationPolicy's MOM scores/capture.
 template <class T> vec_t<T> TOrbitalsImp<T>::CoeffPrime(size_t i) const
 {
-    auto* o=dynamic_cast<const TOrbital<T>*>(itsOrbitals[i].get());
-    assert(o && "TOrbitalsImp::CoeffPrime: orbital is not a TOrbital<T>");
+    auto* o=&RequireFace<TOrbital<T>>(itsOrbitals[i].get(), "TOrbitalsImp::CoeffPrime", "orbital "+std::to_string(i));
     return o->GetCoeffPrime();
 }
 

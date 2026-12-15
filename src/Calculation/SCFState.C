@@ -21,7 +21,7 @@
 //           geometry step: the density is carried through the Löwdin frame, so Tr(D S') = N on the moved basis).  No difference at
 //           all = an EXACT RESUME, which starts AT the saved answer.
 // and a third, RECORDED, that is written and read but NEVER compared: a fact a reader or a later run uses whose difference says
-// nothing about the saved D -- a label beside the content that IS compared (basis.name, basis.fileChecksum when the shells are
+// nothing about the saved D -- a label beside the content that IS compared (basis.name, basis.fileChecksum when the LMultiplets are
 // reported), or a target whose effect other entries judge (accuracy.eps: the grids.* entries; SizedBySavedState reads it).  (OOD row
 // "fingerprint entries that classify REPRESENTATION, not physics", ruled 2026-12-03 from the user's blocks.real ruling.)
 export module qchem.SCFState;
@@ -149,9 +149,9 @@ void AddElectrons(StateFingerprint&, int Nelec, SpinGroup, int multiplicity, con
 //! REFUSE blocks.ms, blocks.n, blocks.irrep (the spatial labels, joined).  No entry for a block's working type: representation, not
 //! physics (a real block widens exactly; a complex one narrows only when Im D is zero to round-off, judged on load).
 void AddBlocks(StateFingerprint&, const std::vector<StateBlock>&);
-//! The orbital SHELLS of an atom-centred Gaussian basis (\c AoLMultipletSource), in the order given: REFUSE basis.shellL / Components /
+//! The orbital LMULTIPLETS of an atom-centred Gaussian basis (\c AoLMultipletSource), in the order given: REFUSE basis.shellL / Components /
 //! Primitives / exponents / coefficients, WARM basis.shellCenters (they follow the atoms).  THROWS if \a blocks is empty or a
-//! block does not report its shells.
+//! block does not report its LMultiplets.
 void AddLMultiplets(StateFingerprint&, const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks);
 void AddLMultiplets(StateFingerprint&, const BasisSet::Orbital_1E_IBS<dcmplx>& block);
 //!@}
@@ -184,10 +184,9 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
 Outcome<SavedState, RestartRefusal> ReadState(const std::string& path);
 
 //! \brief The IN-MEMORY half of \c WriteState: every block's D and S, exactly as a restore reads them.  The fingerprint and summary
-//! are left empty (the caller built both points from one setup, which is the comparison a file's fingerprint stands in for).
-//! \a energyWeighted: each block's D slot holds the ENERGY-WEIGHTED density W = Σ f ε c c^† instead (the Pulay term of a force or a
-//! stress), so the same restore path that rebuilds a density from a snapshot rebuilds W on any basis.
-SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind, bool energyWeighted=false);
+//! are left empty (the caller built both points from one setup, which is the comparison a file's fingerprint stands in for).  (The
+//! energy-weighted W is the wave function's own, \c tWaveFunction::MakeEnergyWeightedDensity, since 2026-12-14.)
+SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind);
 //! \brief A BAND-RESOLVED snapshot: block b's D slot holds \f$\sum_i w_{bi}\,c_i c_i^\dagger\f$ over the block's orbitals in their own
 //! order, \a weights[b][i] in place of the occupation (a crystal's band density, \c SolidCalculation::MakeBandDensity), so the restore
 //! path that builds ρ from a snapshot builds it too.  THROWS when \a weights does not match the blocks' orbital counts.

@@ -41,7 +41,7 @@ inline Hamiltonian::HubbardManifold HubbardU(size_t site, int l, double U_eV)
 {
     return Hamiltonian::HubbardManifold{site, l, U_eV/27.211386245988};
 }
-//! CP2K's LOWDIN manifold, NAMED: every shell of angular momentum \a l on the site, \f$T=S^{1/2}[:,M]\f$ (the block's
+//! CP2K's LOWDIN manifold, NAMED: every LMultiplet of angular momentum \a l on the site, \f$T=S^{1/2}[:,M]\f$ (the block's
 //! own columns).  The CP2K-parity route (the CP2K-gated +U tests and the CrossCode decks name it).
 inline Hamiltonian::HubbardManifold HubbardU_SiteLMultiplets(size_t site, int l, double U_eV)
 {
@@ -108,7 +108,7 @@ struct GaussianBasisRecipe
 {
     BasisSet::Gaussian::BasisSetData data = BasisSet::Gaussian::BasisSetData::VALENCE_LOWQ_SR;   //!< the registered basis file
     std::string                       file;   //!< a .bsd path (or a bare name in the shipped directory) used INSTEAD of \c data; empty = \c data
-    BasisSet::Gaussian::LMultipletTrim     trim;   //!< shells read the file WITHOUT (element, l, exponent); empty = the file as written
+    BasisSet::Gaussian::LMultipletTrim     trim;   //!< LMultiplets read the file WITHOUT (element, l, exponent); empty = the file as written
     //! Decide \c trim by the vet-stage loop at the run's \c orthoTol on the reference geometry's full k-mesh -- EXCLUSIVE with a
     //! stated \c trim.  \c SolidSetup::Resolve runs it once and stores the frozen result (\c autoTrim false, \c trim filled).
     //! Needs an \c orthoTol > 0, which it trims at; \c orthoTol alone never trims (user ruling 2026-11-04).
@@ -233,9 +233,9 @@ struct SolidSetup : Setup
     //! \c KeptOps is this on an imposed setup and P1 on a free one; the deck's \c gradient action projects on it whatever the
     //! imposition (a free run at a symmetric geometry keeps the group up to its own noise, reported as the off-group residual).
     std::vector<Symmetry::SymOp> DetectedOps(const Lattice_3D& at) const;
-    //! \brief THE SHELL WHAT-IF of this setup's basis (the user 2026-11-11, the GUI's conditioning table): its recipe with the trim
-    //! CLEARED, built at the reference geometry and analysed on the full k-mesh (\c ShellConditioning).  THROWS for a plane-wave setup
-    //! (no shells) and for one built from a pre-built basis (no recipe to clear the trim of).
+    //! \brief THE CONTRACTION WHAT-IF of this setup's basis (the user 2026-11-11, the GUI's conditioning table): its recipe with the trim
+    //! CLEARED, built at the reference geometry and analysed on the full k-mesh (\c ContractionConditioning).  THROWS for a plane-wave setup
+    //! (no Contractions) and for one built from a pre-built basis (no recipe to clear the trim of).
     std::unique_ptr<BasisSet::Lattice::ContractionConditioning> MakeContractionConditioning() const;
     //! \brief What the vet-stage trim removes from the UNTRIMMED recipe at \a orthoTol -- the same loop \c Resolve runs for autoTrim,
     //! for any tolerance (the what-if's reference: "autoTrim would remove these").  Writes its passes one level in, as in \c Resolve.

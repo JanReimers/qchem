@@ -1,4 +1,4 @@
-// File: IntegrationTests/GPW/Al.C  Al FCC -- the degenerate-shell / Fermi-surface metal (3s2 3p1, a=7.653): smearing, annealing, global mu, IBZ.
+// File: IntegrationTests/GPW/Al.C  Al FCC -- the degenerate-NLManifold / Fermi-surface metal (3s2 3p1, a=7.653): smearing, annealing, global mu, IBZ.
 //
 // THE GRID (doc/TestSuitePlan.md §3): TEST(<Basis>_<Material>, <k>_[Grid]_[Fit]_[Sym]_[Spin]_[Occ]_[Machinery]_[Ansatz]_[Seed]_<Claim>)
 // -- axis tokens in fixed order, the facade's defaults elided (k always named); the claim is CP2K (oracle anchor),

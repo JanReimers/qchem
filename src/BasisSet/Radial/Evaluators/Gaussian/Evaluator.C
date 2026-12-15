@@ -15,6 +15,7 @@ import qchem.BasisSet.Internal.Cache4;
 import qchem.Symmetry.Atom.Spherical;
 import qchem.IntPow;
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 
 export namespace qchem::BasisSet::Radial::Evaluators::Gaussian
@@ -226,8 +227,7 @@ public:
     virtual void Register(Cache4_Client * eval)
     {
         assert(eval);
-        auto hfeval=dynamic_cast<HF_Evaluator*>(eval);
-        assert(hfeval);
+        auto hfeval=&RequireFace<HF_Evaluator>(eval, "Gaussian Cache4 Register", "an evaluator of the cache's family");
         hfeval->Register(&grouper); //Look for new exponents and get indies for exponents in geval.
         //
         //  At this point we need sweep through all Cacheable4* (Rks) in Cache4::cache_t

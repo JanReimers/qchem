@@ -5,7 +5,7 @@
 #include <map>
 #include <memory>
 import qchem.Symmetry.Molecule.SALC;          // BuildSALCs, SALCs, AoLMultiplet, BuildOperationRep
-import qchem.Symmetry.Molecule.CartesianRep;  // CartesianLMultipletRep, IVec3 (to build the test shells)
+import qchem.Symmetry.Molecule.CartesianRep;  // CartesianLMultipletRep, IVec3 (to build the test LMultiplets)
 import qchem.Symmetry.Molecule.AbelianGroup;  // BuildAbelianGroup
 import qchem.Symmetry.Molecule.PointGroup;    // SymPoint
 import qchem.Blaze;
@@ -15,7 +15,7 @@ using namespace qchem::Symmetry;
 using namespace qchem::Symmetry::Molecule;
 
 // Water, C2 along z, molecule in the yz-plane.  AO basis: O s [0], O p [1,2,3], H1 s [4],
-// H2 s [5].  Centers shared between the nuclear point set and the basis shells.
+// H2 s [5].  Centers shared between the nuclear point set and the basis LMultiplets.
 static rvec3_t O_(0,0,0.117), H1_(0,0.757,-0.467), H2_(0,-0.757,-0.467);
 
 static std::vector<SymPoint> WaterPts()

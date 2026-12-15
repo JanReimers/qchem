@@ -2,7 +2,7 @@
 #include "gtest/gtest.h"
 #include <cmath>
 #include <stdexcept>
-import qchem.WaveFunction.Internal.CompositeWF;   // RequireReservoirCharge (unit tests may import internals)
+import qchem.WaveFunction.Internal.Blocked_WF;   // RequireReservoirCharge (unit tests may import internals)
 
 using qchem::WaveFunction::RequireReservoirCharge;
 

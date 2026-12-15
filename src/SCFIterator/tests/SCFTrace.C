@@ -289,7 +289,7 @@ std::string TraceDifferences(const std::string& got, const std::string& golden)
 // RE-BANKED 2026-11-11 (lane A, the molecular DIIS prune scale-free + no downward mixer move while DIIS extrapolates; user ruling "Yes,
 // both"): iterations 1-9 unchanged; at 10 the old ABSOLUTE prune (svTol 5e-9) purged DIIS and the tail ran Lin 0.50 to 20 iterations,
 // now DIIS keeps extrapolating to 16.  E_tot identical to 1e-13; orbital energies move <= 2e-8 (the gate's level); one [handoff] line.
-// Regenerated on the tree merged with main b621dbf4 (lane H's ERI4 shell-block re-bank): rows 1-9 are main's, byte for byte.
+// Regenerated on the tree merged with main b621dbf4 (lane H's ERI4 LMultiplet-block re-bank): rows 1-9 are main's, byte for byte.
 // RE-BANKED 2026-11-11 (lane A, a damped step under DIIS starts from the EXTRAPOLATED input, SCFAccelerator::ExtrapolationWeights):
 // rows 1-4 unchanged; DIIS engages at a step 0.97 and 0.99, so rows 5-16 move in the 4th digit (the base was this step's D_in);
 // still 16 iterations, E_tot identical, the breakdown terms <= 2e-10; the [handoff] line names the extrapolated base.

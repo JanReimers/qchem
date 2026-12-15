@@ -65,7 +65,7 @@ void EnergyLevels::merge(const EnergyLevels& els, double tol)
         // Scan the WHOLE ±tol window for a mergeable host (the old code tested only the FIRST level in
         // the window -- an order-dependent miss).  A host is: the SAME irrep (the historical rule), or --
         // when BOTH symmetries opt in (Symmetry::MergeAcrossIrreps, i.e. crystal k-points) -- any level of
-        // the same spin channel: a k-STAR of band levels is one degenerate shell of the crystal group, and
+        // the same spin channel: a k-STAR of band levels is one degenerate multiplet of the crystal group, and
         // MergeTol's contract is to fuse it (display/cfg layer; the occupation decisions are per-block,
         // upstream in tIrrepWF::FillOrbitals).
         auto il=itsELevels.lower_bound(el.first-tol);

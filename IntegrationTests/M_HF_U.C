@@ -79,7 +79,7 @@ TEST(DZVP_H2O, LibCint_Sph_HF_eqMnD)
 TEST(DZVP_H2O, Sph_HF_Anchor)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
-    const double E_cart = -76.022903;          // the Cartesian-DZVP anchor (water has one O d shell)
+    const double E_cart = -76.022903;          // the Cartesian-DZVP anchor (water has one O d LMultiplet)
     const double E_sph  = calc->Energy();
     EXPECT_GT(E_sph, E_cart);                  // variational subset: dropping the d contaminant raises E
     EXPECT_LT(E_sph - E_cart, 0.05);           // ... but only slightly (the contaminant is a minor fn)

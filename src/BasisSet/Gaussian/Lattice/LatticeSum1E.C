@@ -41,7 +41,7 @@
 //
 // THERE IS NO CUT IN r SPACE -- Gibbs ringing is like a wrecking ball (user pin; doc/Pins.md pin 1).  A
 // lattice sum is a CONVERGENT SERIES, summed to eps by the magnitude screen; it is never truncated at a
-// radius.  The ENUMERATION therefore lives HERE, per shell pair (the integrand's owner enumerates: which
+// radius.  The ENUMERATION therefore lives HERE, per LMultiplet pair (the integrand's owner enumerates: which
 // offsets matter is a function of the Gaussian tails -- data only this side owns), exactly as
 // CollocateDensity/IntegratePotential already do.  No radius, no translation list, no weighted point set
 // crosses any of these interfaces: the caller hands the cell geometry + a Bloch-phase ORACLE
@@ -132,7 +132,7 @@ public:
     //! a pair product of exponent \f$p\f$ has spectrum \f$e^{-G^2/4p}\f$, so its amplitude falls below eps past
     //! \f$\tfrac12G^2=2pL\f$; the sharpest pair is \f$p=2\alpha_{\max}\f$ (cutoff \f$4\alpha_{\max}L\f$), the most diffuse
     //! \f$p=2\alpha_{\min}\f$ (coarse cutoff \f$4\alpha_{\min}L\f$), and \f$e^{-\alpha_{\min}r^2}<\epsilon\f$ past
-    //! \f$r=\sqrt{L/\alpha_{\min}}\f$.  The shells' polynomial prefactors are ignored (a tolerance, not a bound).
+    //! \f$r=\sqrt{L/\alpha_{\min}}\f$.  The LMultiplets' polynomial prefactors are ignored (a tolerance, not a bound).
     virtual BasisSet::Resolution MakeResolution(double eps) const override
     {
         const double L=std::log(1.0/eps);
@@ -176,7 +176,7 @@ public:
 
 //! \brief The periodic (lattice-summed) 1-electron capability of a molecular Gaussian basis: the general-k
 //! Bloch matrices \f$M_{ij}(k)=\sum_R e^{ik\cdot R}\langle\chi_i|\,\hat O\,|\chi_j(\cdot-R)\rangle\f$.
-//! The series is summed to \f$\varepsilon\f$ INTERNALLY, per shell pair (magnitude screening -- THERE IS NO
+//! The series is summed to \f$\varepsilon\f$ INTERNALLY, per LMultiplet pair (magnitude screening -- THERE IS NO
 //! CUT); the caller supplies only the cell \a A and the Bloch-phase oracle \a phase.  Hermitian
 //! (\c chmat_t); real at \f$\Gamma\f$ (all phases 1 \f$\Rightarrow\f$ zero imaginary part).
 //!
@@ -201,7 +201,7 @@ public:
     using cellphase_t = std::function<dcmplx(const ivec3_t& n)>;
 
     //! \f$S_{ij}=\sum_R e^{ik\cdot R}\langle\chi_i|\chi_j(\cdot-R)\rangle\f$ (normalised), summed to
-    //! \f$\varepsilon\f$ internally per shell pair.
+    //! \f$\varepsilon\f$ internally per LMultiplet pair.
     //! The family of scalar functions a Gaussian basis can integrate analytically (\c Math::CartGaussian).
     using GaussianFunction=Math::CartGaussian;
 
@@ -587,7 +587,7 @@ public:
     //! cache must include it (the GPW \c IDFragment does).
     //! A \c Make, not a \c Get (the Get/Make rule): it COMPUTES, O(ops x pairs), and returns by value.  WHY THE CLIENT HOLDS THE FOLD
     //! instead of asking the basis on each call: (1) the fold belongs to the BLOCK (its k, its imposition), not to the molecular basis,
-    //! which k-blocks, the raster pilot's reference and the shell-conditioning pass all share -- held on the basis, one block's fold
+    //! which k-blocks, the raster pilot's reference and the Contraction-conditioning pass all share -- held on the basis, one block's fold
     //! leaked into every other user (the A/B replay bug); (2) building it is the cost, collocating with it is the loop -- a per-call
     //! ask would rebuild it every SCF iteration or need a cache keyed on (ops, k), a hidden key; (3) the holder's identity carries it
     //! (\c IDFragment), so a folded and a free block of one basis can never share a cached closure.

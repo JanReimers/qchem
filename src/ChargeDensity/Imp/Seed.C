@@ -7,7 +7,7 @@ import std.compat;
 import qchem.PeriodicTable;                   // thePeriodicTable -> GetElectronegativity (the ionic heuristic)
 import qchem.ChargeDensity.Factory;          // IrrepCD_Factory<T>
 import qchem.ChargeDensity.Types;            // tobs_t<T>
-import qchem.CompositeCD;                    // tComposite_CD<dcmplx> (the mixed Uniform seed's run-shaped wrap)
+import qchem.Blocked_CD;                    // tBlocked_CD<dcmplx> (the mixed Uniform seed's run-shaped wrap)
 import qchem.ChargeDensity.NumericCD;// NumericCD (the molecular SAD seed, double only)
 import qchem.ChargeDensity.SeedCD;    // SeedCD (the plane-wave SAD seed, dcmplx only)
 import qchem.ChargeDensity.AtomicDensity;    // GetAtomicDensity, RadialDensity, RecentredAtomicDensity
@@ -131,7 +131,7 @@ template <class T> static ρ* UniformSeed(const BasisSet::tBasisSet<T>* bs, cons
             // under it.  Before 2026-11-09 this composite held no ops, yet its raster was averaged anyway (the fit basis carried
             // them) while its ρ̃ was not -- one density, two symmetries (V-SYM-SEQUESTER-OPS).
             const auto* imp=bs->GetImposition();
-            auto* comp=new tComposite_CD<dcmplx>(imp ? imp->DensityGroup() : nullptr);
+            auto* comp=new tBlocked_CD<dcmplx>(imp ? imp->DensityGroup() : nullptr);
             comp->Insert(maker.Make<double>(D0, rb, bs->GetOverlap().template Of<double>()[SpatialIrrep(rb->GetSymt())], irr), irr);
             return comp;
         }

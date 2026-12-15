@@ -9,8 +9,8 @@
 // sitting at E ~ -61.25, m_stag ~ 0.35 thrown to -49 with the moment collapsed, then climbing back.
 //
 // The cure is one B summed over the channels and ONE coefficient vector -- spin is just another irrep,
-// exactly as the Fock-space DIIS already sums its B over spatial irreps.  These tests drive PulayMixer
-// through both paths on a hand-built trajectory and check it against an INDEPENDENT reference written here
+// exactly as the Fock-space DIIS already sums its B over spatial irreps.  These tests drive GSpaceMixer with a
+// PulayExtrapolation (D9: ONE extrapolator over every channel) on a hand-built trajectory and check it against an INDEPENDENT reference written here
 // (its own map arithmetic, its own DIIS calls), so a change to the mixer's algebra cannot silently drag the
 // oracle with it.
 //
@@ -22,8 +22,8 @@
 #include <memory>
 #include <vector>
 
-import qchem.ChargeDensity.Internal.PulayMixer;    // PulayMixer (+ GField, MixJointly via FieldMixer) -- tests may import Internal
-import qchem.ChargeDensity.Internal.KerkerMixer;   // KerkerMixer
+import qchem.ChargeDensity.Internal.GSpaceMixer;          // GSpaceMixer, ChannelSpec (+ GField via FieldMixer) -- tests may import Internal
+import qchem.ChargeDensity.Internal.FieldExtrapolators;   // NoExtrapolation, PulayExtrapolation
 import qchem.ChargeDensity.FourierMixCD;   // FourierMixCD
 import qchem.UnitCell;                     // UnitCell + MakeReciprocal
 import qchem.ReciprocalLattice;            // ReciprocalLattice
@@ -132,14 +132,31 @@ struct Reference
     }
 };
 
-std::unique_ptr<PulayMixer> MakePulay(const ReciprocalLattice& r, const ΔG_Map& seed, double charge)
-{   // alpha=1, G0=0 (filter == 1), depth 8, start 0 (no priming); no fit basis => no raw-raster shadow.
-    return std::make_unique<PulayMixer>(KerkerPreconditioner(1.0, 0.0, DensityGSpace{.recip=r}), 8, 0, GField{seed, rvec_t{}}, charge);
+//! A hand-field mixer: no ρ̃ projector (the G-space is just the lattice), so it is driven through MixFields / ReseatFields.
+DensityGSpace Hand(const ReciprocalLattice& r) { return DensityGSpace{.recip=r}; }
+ChannelSpec Spec(const ReciprocalLattice& r, double relax, double G0, const ΔG_Map& seed, double charge)
+{ return ChannelSpec{KerkerPreconditioner(relax, G0, Hand(r)), GField{seed, rvec_t{}}, charge}; }
+
+std::unique_ptr<GSpaceMixer> MakeMixer(std::vector<ChannelSpec> ch, std::unique_ptr<FieldExtrapolator> x, const ReciprocalLattice& r)
+{
+    const ChannelBasis b = ch.size()==1 ? ChannelBasis::Single : ChannelBasis::SpinChannels;
+    return std::make_unique<GSpaceMixer>(std::move(ch), std::move(x), Hand(r), b);
 }
+std::unique_ptr<GSpaceMixer> MakePulay(const ReciprocalLattice& r, const ΔG_Map& seed, double charge, double relax=1.0, int start=0)
+{   // alpha=relax, G0=0 (filter == 1), depth 8, no priming by default; no raw-raster shadow.
+    std::vector<ChannelSpec> ch; ch.push_back(Spec(r, relax, 0.0, seed, charge));
+    return MakeMixer(std::move(ch), std::make_unique<PulayExtrapolation>(8, start, 1), r);
+}
+std::unique_ptr<GSpaceMixer> MakeKerker(const ReciprocalLattice& r, const ΔG_Map& seed, double charge)
+{
+    std::vector<ChannelSpec> ch; ch.push_back(Spec(r, 0.4, 1.0, seed, charge));
+    return MakeMixer(std::move(ch), std::make_unique<NoExtrapolation>(), r);
+}
+double Step(GSpaceMixer& m, const ΔG_Map& f) { return m.MixFields({GField{f, rvec_t{}}}); }
 
 } //namespace
 
-// The CURE: staged through MixJointly, the two channels are extrapolated with ONE coefficient vector solved
+// The CURE: ONE extrapolator over both channels extrapolates them with ONE coefficient vector solved
 // from the SUMMED B -- so the mixed pair is Sum c_i (rho_up_i, rho_dn_i), a point in the affine span of the
 // PAIRS the trajectory actually visited, and its moment is Sum c_i m_i with the same weights.
 TEST(JointPulay, OneHistoryOverBothChannels)
@@ -147,24 +164,26 @@ TEST(JointPulay, OneHistoryOverBothChannels)
     const ReciprocalLattice recip=Recip(10.0);
     const Trajectory t;
     const Reference  ref(t,/*joint*/true);
-    auto up=MakePulay(recip,t.seedUp,8.0), dn=MakePulay(recip,t.seedDn,6.0);
+    std::vector<ChannelSpec> ch;
+    ch.push_back(Spec(recip,1.0,0.0,t.seedUp,8.0)); ch.push_back(Spec(recip,1.0,0.0,t.seedDn,6.0));
+    auto pair=MakeMixer(std::move(ch), std::make_unique<PulayExtrapolation>(8, 0, 2), recip);
 
     for (size_t k=0;k<t.Steps();++k)
     {
-        MixJointly({up.get(),dn.get()}, {GField{t.up[k],rvec_t{}}, GField{t.dn[k],rvec_t{}}});
-        EXPECT_LT(MaxDiff(up->Field().tilde, ref.mixedUp[k]), 1e-12) << "up channel, step " << k;
-        EXPECT_LT(MaxDiff(dn->Field().tilde, ref.mixedDn[k]), 1e-12) << "dn channel, step " << k;
+        pair->MixFields({GField{t.up[k],rvec_t{}}, GField{t.dn[k],rvec_t{}}});
+        EXPECT_LT(MaxDiff(pair->Field(0).tilde, ref.mixedUp[k]), 1e-12) << "up channel, step " << k;
+        EXPECT_LT(MaxDiff(pair->Field(1).tilde, ref.mixedDn[k]), 1e-12) << "dn channel, step " << k;
     }
     // The moment of the extrapolated state is the SAME combination of history moments as the density.
     const rvec_t& c=ref.cUp.back();
     ASSERT_EQ(c.size(), t.Steps());
     std::vector<ΔG_Map> moments;
     for (size_t i=0;i<t.Steps();++i) moments.push_back(Sub(t.up[i],t.dn[i]));
-    EXPECT_LT(MaxDiff(Sub(up->Field().tilde, dn->Field().tilde), Combine(moments,c)), 1e-12);
+    EXPECT_LT(MaxDiff(Sub(pair->Field(0).tilde, pair->Field(1).tilde), Combine(moments,c)), 1e-12);
 }
 
-// THE DEFECT, kept measurable: one PulayMixer per channel driven independently (MixField, the single-channel
-// path) fits two DIFFERENT coefficient vectors, and the moment it synthesises is off the trajectory.  The
+// THE DEFECT, kept measurable: one single-channel Pulay mixer per channel, each with its OWN extrapolator, fits two
+// DIFFERENT coefficient vectors, and the moment it synthesises is off the trajectory.  The
 // first half of this test is also the regression that the single-channel path itself is unchanged.
 TEST(JointPulay, SplitHistoryFitsDifferentCoefficientsAndMovesTheMoment)
 {
@@ -175,10 +194,10 @@ TEST(JointPulay, SplitHistoryFitsDifferentCoefficientsAndMovesTheMoment)
 
     for (size_t k=0;k<t.Steps();++k)
     {
-        up->MixField(GField{t.up[k],rvec_t{}});          // the single-channel path: stage, solve MY B, apply
-        dn->MixField(GField{t.dn[k],rvec_t{}});
-        EXPECT_LT(MaxDiff(up->Field().tilde, split.mixedUp[k]), 1e-12) << "up channel, step " << k;
-        EXPECT_LT(MaxDiff(dn->Field().tilde, split.mixedDn[k]), 1e-12) << "dn channel, step " << k;
+        Step(*up, t.up[k]);                              // two histories: each solves its OWN B
+        Step(*dn, t.dn[k]);
+        EXPECT_LT(MaxDiff(up->Field(0).tilde, split.mixedUp[k]), 1e-12) << "up channel, step " << k;
+        EXPECT_LT(MaxDiff(dn->Field(0).tilde, split.mixedDn[k]), 1e-12) << "dn channel, step " << k;
     }
     // The two fits genuinely disagree on this trajectory...
     const rvec_t &cu=split.cUp.back(), &cd=split.cDn.back();
@@ -186,21 +205,32 @@ TEST(JointPulay, SplitHistoryFitsDifferentCoefficientsAndMovesTheMoment)
     double dc=0.0; for (size_t i=0;i<cu.size();++i) dc=std::max(dc,std::fabs(cu[i]-cd[i]));
     EXPECT_GT(dc, 1e-3) << "the trajectory is not asymmetric enough to exercise the defect";
     // ...and the moment they synthesise is NOT the one a single fit gives -- the ejection, in miniature.
-    const ΔG_Map mSplit=Sub(up->Field().tilde, dn->Field().tilde);
+    const ΔG_Map mSplit=Sub(up->Field(0).tilde, dn->Field(0).tilde);
     const ΔG_Map mJoint=Sub(joint.mixedUp.back(), joint.mixedDn.back());
     EXPECT_GT(MaxDiff(mSplit,mJoint), 1e-4);
 }
 
-// The property the composite branches on: an extrapolator ANSWERS with its staging face, a memoryless filter
-// does not.  This is what makes "one leaf per channel" legitimate for Kerker and illegitimate for Pulay.
-TEST(JointPulay, OnlyExtrapolatorsCarryHistory)
+// The other half of D9: a memoryless FILTER is channel-diagonal, so with NO extrapolator a two-channel mixer is exactly two
+// one-channel mixers -- splitting the filter is free, only the history must be shared.  (And the trace names the recipe.)
+TEST(JointPulay, AMemorylessFilterSplitsFreely)
 {
     const ReciprocalLattice recip=Recip(10.0);
-    const ΔG_Map seed=Field(0.5,0.3,0.1,0.05);
-    auto pulay=MakePulay(recip,seed,8.0);
-    KerkerMixer kerker(KerkerPreconditioner(0.4, 1.0, DensityGSpace{.recip=recip}), GField{seed, rvec_t{}}, 8.0);
-    EXPECT_NE(pulay->History(),  nullptr);
-    EXPECT_EQ(kerker.History(),  nullptr);
+    const Trajectory t;
+    std::vector<ChannelSpec> ch;
+    ch.push_back(Spec(recip,0.4,1.0,t.seedUp,8.0)); ch.push_back(Spec(recip,0.4,1.0,t.seedDn,6.0));
+    auto pair=MakeMixer(std::move(ch), std::make_unique<NoExtrapolation>(), recip);
+    auto up=MakeKerker(recip,t.seedUp,8.0), dn=MakeKerker(recip,t.seedDn,6.0);
+    for (size_t k=0;k<t.Steps();++k)
+    {
+        pair->MixFields({GField{t.up[k],rvec_t{}}, GField{t.dn[k],rvec_t{}}});
+        Step(*up, t.up[k]); Step(*dn, t.dn[k]);
+        EXPECT_EQ(MaxDiff(pair->Field(0).tilde, up->Field(0).tilde), 0.0) << "up channel, step " << k;
+        EXPECT_EQ(MaxDiff(pair->Field(1).tilde, dn->Field(0).tilde), 0.0) << "dn channel, step " << k;
+    }
+    EXPECT_STREQ(pair->Tag(), "Ker");
+    EXPECT_STREQ(MakePulay(recip,t.seedUp,8.0)->Tag(), "Pul");            // G0 = 0: an unpreconditioned history
+    std::vector<ChannelSpec> k1; k1.push_back(Spec(recip,0.4,1.0,t.seedUp,8.0));
+    EXPECT_STREQ(MakeMixer(std::move(k1), std::make_unique<PulayExtrapolation>(8,0,1), recip)->Tag(), "Pul+K");
 }
 
 // RE-SEAT (OpenWork §3, 2026-10-27): GDM moves D without passing through Mix, so before its mixed fallback step the loop
@@ -213,23 +243,23 @@ TEST(JointPulay, ReseatFieldMakesAFreshMixerAtTheCurrentDensity)
     const Trajectory t;
     const ΔG_Map current=t.up[2], next=t.dn[0];   // any two fields: where GDM left D, and the fallback's fresh output
 
-    PulayMixer used(KerkerPreconditioner(0.4, 0.0, DensityGSpace{.recip=recip}), 8, 0, GField{t.seedUp, rvec_t{}}, 8.0);
-    used.MixField(GField{t.up[0],rvec_t{}});
-    used.MixField(GField{t.up[1],rvec_t{}});       // two steps: a history Pulay WOULD extrapolate through
-    used.ReseatField(GField{current,rvec_t{}});
-    EXPECT_LT(MaxDiff(used.Field().tilde, current), 1e-15) << "the running field is the current density";
-    PulayMixer fresh(KerkerPreconditioner(0.4, 0.0, DensityGSpace{.recip=recip}), 8, 0, GField{current, rvec_t{}}, 8.0);
-    used.MixField(GField{next,rvec_t{}});
-    fresh.MixField(GField{next,rvec_t{}});
-    EXPECT_LT(MaxDiff(used.Field().tilde, fresh.Field().tilde), 1e-15) << "the next step ignores the dropped history";
+    auto used=MakePulay(recip, t.seedUp, 8.0, /*relax*/0.4);
+    Step(*used, t.up[0]);
+    Step(*used, t.up[1]);                          // two steps: a history Pulay WOULD extrapolate through
+    used->ReseatFields({GField{current,rvec_t{}}});
+    EXPECT_LT(MaxDiff(used->Field(0).tilde, current), 1e-15) << "the running field is the current density";
+    auto fresh=MakePulay(recip, current, 8.0, /*relax*/0.4);
+    Step(*used, next);
+    Step(*fresh, next);
+    EXPECT_LT(MaxDiff(used->Field(0).tilde, fresh->Field(0).tilde), 1e-15) << "the next step ignores the dropped history";
 
-    KerkerMixer k(KerkerPreconditioner(0.4, 1.0, DensityGSpace{.recip=recip}), GField{t.seedUp, rvec_t{}}, 8.0);
-    k.MixField(GField{t.up[0],rvec_t{}});
-    k.ReseatField(GField{current,rvec_t{}});
-    KerkerMixer kFresh(KerkerPreconditioner(0.4, 1.0, DensityGSpace{.recip=recip}), GField{current, rvec_t{}}, 8.0);
-    k.MixField(GField{next,rvec_t{}});
-    kFresh.MixField(GField{next,rvec_t{}});
-    EXPECT_LT(MaxDiff(k.Field().tilde, kFresh.Field().tilde), 1e-15);
+    auto k=MakeKerker(recip, t.seedUp, 8.0);
+    Step(*k, t.up[0]);
+    k->ReseatFields({GField{current,rvec_t{}}});
+    auto kFresh=MakeKerker(recip, current, 8.0);
+    Step(*k, next);
+    Step(*kFresh, next);
+    EXPECT_LT(MaxDiff(k->Field(0).tilde, kFresh->Field(0).tilde), 1e-15);
 }
 
 // R1.3 (doc/SCFRobustnessPlan.md): Pulay's priming steps giving way to its history is a HAND-OFF, decided inside the mixer and
@@ -239,20 +269,31 @@ TEST(JointPulay, PrimingToHistoryIsReportedOnceAsAHandOff)
 {
     const ReciprocalLattice recip=Recip(10.0);
     const Trajectory t;
-    PulayMixer p(KerkerPreconditioner(0.4, 0.0, DensityGSpace{.recip=recip}), 8, /*start*/2, GField{t.seedUp, rvec_t{}}, 8.0);
-    p.MixField(GField{t.up[0],rvec_t{}});
-    EXPECT_FALSE(p.TakeHandOff()) << "priming step 1";
-    p.MixField(GField{t.up[1],rvec_t{}});
-    EXPECT_FALSE(p.TakeHandOff()) << "priming step 2";
-    p.MixField(GField{t.up[2],rvec_t{}});
-    const auto h=p.TakeHandOff();
+    auto p=MakePulay(recip, t.seedUp, 8.0, /*relax*/0.4, /*start*/2);
+    Step(*p, t.up[0]);
+    EXPECT_FALSE(p->TakeHandOff()) << "priming step 1";
+    Step(*p, t.up[1]);
+    EXPECT_FALSE(p->TakeHandOff()) << "priming step 2";
+    Step(*p, t.up[2]);
+    const auto h=p->TakeHandOff();
     ASSERT_TRUE(h) << "the first history step hands off";
     EXPECT_EQ(h->from, "Kerker priming");
     EXPECT_NE(h->to.find("Pulay history"), std::string::npos);
-    EXPECT_FALSE(p.TakeHandOff()) << "taking it clears it";
-    p.MixField(GField{t.dn[0],rvec_t{}});
-    EXPECT_FALSE(p.TakeHandOff()) << "once per regime change, not per step";
+    EXPECT_FALSE(p->TakeHandOff()) << "taking it clears it";
+    Step(*p, t.dn[0]);
+    EXPECT_FALSE(p->TakeHandOff()) << "once per regime change, not per step";
 
-    PulayMixer now(KerkerPreconditioner(0.4, 0.0, DensityGSpace{.recip=recip}), 8, /*start*/0, GField{t.seedUp, rvec_t{}}, 8.0);
-    for (const auto& f : t.up) { now.MixField(GField{f,rvec_t{}}); EXPECT_FALSE(now.TakeHandOff()); }
+    auto now=MakePulay(recip, t.seedUp, 8.0, /*relax*/0.4, /*start*/0);
+    for (const auto& f : t.up) { Step(*now, f); EXPECT_FALSE(now->TakeHandOff()); }
+}
+
+// R7b (2026-12-14): a raw raster handed to a channel whose G-space has no raster filter is a WIRING defect and throws; it used to switch
+// the shadow off silently.  The hand-field G-space has no filter, so the first raw answer is refused.
+TEST(JointPulay, ARawRasterWithoutAFilterIsAWiringDefect)
+{
+    const ReciprocalLattice recip=Recip(10.0);
+    const Trajectory t;
+    auto m=MakeKerker(recip, t.seedUp, 8.0);
+    EXPECT_THROW(m->MixFields({GField{t.up[0], rvec_t{1.0, 2.0, 3.0}}}), std::logic_error);
+    EXPECT_NO_THROW(m->MixFields({GField{t.up[0], rvec_t{}}})) << "no raster: the plain ρ̃ step";
 }

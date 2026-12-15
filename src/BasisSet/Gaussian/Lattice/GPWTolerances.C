@@ -3,7 +3,7 @@
 //!
 //! These were environment variables read inside the evaluator (a different process-wide static each).  They are tier-2
 //! numerical-method policy: sensible defaults, almost never touched, but a CP2K-parity run or a convergence study sets them,
-//! so they must be reproducible from a run description and not from a shell.  The facade carries one of these in its options
+//! so they must be reproducible from a run description and not from the environment.  The facade carries one of these in its options
 //! and hands it to the evaluator at construction.  The environment is NOT a way to set them (D-ENV step 6a): the input deck is
 //! (`solid.tolerances.*`, or `--set`); the old GPW_* variables are retired, ignored and reported (qchem::WarnRetiredEnvironment).
 export module qchem.BasisSet.Gaussian.Lattice.GPWTolerances;
@@ -140,7 +140,7 @@ struct GPWTolerances
     //! Forces the ABSOLUTE pair->level rule at this kappa (Ha) when > 0 (CP2K REL_CUTOFF matching); 0 = the evaluator's own
     //! rule.
     double relCutoff = 0.0;
-    //! The COLLOCATION tolerance floor: sizes the (shell pair, offset) task list and is the lowest any screener may answer.
+    //! The COLLOCATION tolerance floor: sizes the (LMultiplet pair, offset) task list and is the lowest any screener may answer.
     //! DECOUPLED from \c screenEps -- a collocated density and an analytic lattice sum are not converged by one tolerance.
     double densityEps = 1.0e-10;
     //! \brief THE IMAGE-TAIL SCREEN (lane S 2026-12-14; user 2026-12-13: "I agree that image cutoff should be derived from ε. Again this
@@ -302,9 +302,9 @@ struct GridAccuracy : AccuracyTarget
     //!       NaF rocksalt LDA k222, converged SCF: 0.024 (tau 1e-6), 0.023 (1e-5), 0.008 (1e-3);
     //!       Si diamond LDA k222, converged SCF:   0.032 (1e-6), 0.025 (1e-5), 0.018 (1e-4), 0.009 (1e-3);
     //!       LiCoO2 R-3m PBE Gamma, AT THE SEED D (one iteration; Gamma's equal phases are the bound's worst case, Li's alpha 0.0326 the
-    //!       most diffuse shell): 0.29 (1e-5), 0.31 (1e-4), 0.35 (1e-3) -- ten times the small cells, and it sets the default;
+    //!       most diffuse Contraction): 0.29 (1e-5), 0.31 (1e-4), 0.35 (1e-3) -- ten times the small cells, and it sets the default;
     //!   - times a 1.5 x margin: 0.52, rounded to 1/2.
-    //! So tau = 2 eps.  Calibrate on runs like LiCoO2's (diffuse shells, Gamma), never on the small cells alone.  1 = rigorous map.  A
+    //! So tau = 2 eps.  Calibrate on runs like LiCoO2's (diffuse Contractions, Gamma), never on the small cells alone.  1 = rigorous map.  A
     //! STATED \c GPWTolerances::imageTailEps wins over both pieces.
     double etaTailEnergy = 0.5;
     //! \brief EMPIRICAL η_tail,H: the image-tail calibration eta = delivered / bound for a client that consumes MATRIX ELEMENTS (a geometry run,

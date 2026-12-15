@@ -82,7 +82,7 @@ TEST(XCQuadratureHandIn, AMovedAtomOrAStrainedCellThrows)
     EXPECT_THROW(BuildOn(Si(0.5, 8.0+1e-12), Becke(), {.xcQuadrature=q}), std::logic_error) << "a strained cell";
 }
 
-// Another recipe (one more radial shell) is another mesh: the factory throws, naming the recipe.
+// Another recipe (one more RadialSphere) is another mesh: the factory throws, naming the recipe.
 TEST(XCQuadratureHandIn, AnotherMeshRecipeThrows)
 {
     const UnitCell cell=Si();

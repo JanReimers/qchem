@@ -1,7 +1,7 @@
-// File: CompositeCD.C  Composite charge density: ONE set of irrep block densities over the FULL Irrep (spatial ⊗ Spin).
+// File: Blocked_CD.C  Composite charge density: ONE set of irrep block densities over the FULL Irrep (spatial ⊗ Spin).
 module;
-#include "forward.H"   // CompositeDensityTests -- the run-policy leak test's friend
-export module qchem.CompositeCD;
+#include "forward.H"   // BlockedDensityTests -- the run-policy leak test's friend
+export module qchem.Blocked_CD;
 import std.compat;
 import qchem.Structure;   // DM_Pullback (GeometryOptimizationPlan §13.2)
 export import qchem.ChargeDensity;
@@ -32,10 +32,10 @@ using cd_ref_t   = std::variant<tDM_CD<double>*, tDM_CD<dcmplx>*>;
 //! \brief The whole-system exact-exchange sweep for a COMPOSITE -- real path only (V1.6, completing it).
 //! CRTP, for the same reason the LEAF's pair face is: inheriting the
 //! \c tHF_System_CD face conditionally but DECLARING its two methods unconditionally left
-//! \c tComposite_CD<dcmplx> carrying exact-exchange members that override nothing and can only throw --
+//! \c tBlocked_CD<dcmplx> carrying exact-exchange members that override nothing and can only throw --
 //! the very "denial the other half of the hierarchy must write" this item set out to remove, surviving
 //! one level above the leaf.  Declared here, the complex composite grows nothing at all.
-template <class Comp> class Composite_HFSystem : public virtual tHF_System_CD<double>
+template <class Comp> class Blocked_HFSystem : public virtual tHF_System_CD<double>
 {
 public:
     virtual void AccumulateDirectAll  (tBlockedMatrixBuilder<double>& Jall) const;
@@ -50,8 +50,8 @@ private:
     void SweepGroup(size_t begin, size_t end, tBlockedMatrixBuilder<double>& Fall, bool exchange) const;
 };
 
-template <class T, class Comp> using CompositeHFBase =
-    std::conditional_t<std::is_same_v<T,double>, Composite_HFSystem<Comp>, NoHF_System>;
+template <class T, class Comp> using BlockedHFBase =
+    std::conditional_t<std::is_same_v<T,double>, Blocked_HFSystem<Comp>, NoHF_System>;
 
 //! \brief ONE composite over FULL Irreps (spatial ⊗ Spin) -- the SCF density of every run, polarized or not
 //! (doc/CleanupCandidates.md V1.37).
@@ -70,18 +70,19 @@ template <class T, class Comp> using CompositeHFBase =
 //! per-channel mixer) reads a channel exactly as a spin-agnostic one (Hartree, 1E) reads the total.  A
 //! composite that resolves no such spin answers null (the R2.4 probe idiom).
 //!
-//! THE WALK ORDER IS THE BASIS ORDER.  Blocks are kept in insertion order -- the order \c tCompositeWF
-//! builds them, i.e. \c itsBS->Iterate per spin irrep -- because the whole-system HF sweep pairs block k
-//! of a SPIN GROUP with Fock block \c Jall[k] positionally (exchange is same-spin; the Fock blocks are per
-//! spatial irrep).  Every other aggregation is a plain sum over all blocks.  (V1.37 first landed with the
+//! THE WALK ORDER IS THE BASIS ORDER.  Blocks are kept in insertion order -- the order \c tBlocked_WF
+//! builds them, i.e. \c itsBS->Iterate per spin irrep -- so each SPIN GROUP is one contiguous run of blocks,
+//! the whole-system HF sweep's unit (exchange is same-spin).  Inside a group the sweep scatters each block
+//! into the Fock block of ITS SPATIAL IRREP, by key, never by position.  Every other aggregation is a plain
+//! sum over all blocks, in this order.  (V1.37 first landed with the
 //! sums grouped by spin to reproduce the old ↑-sum + ↓-sum tree bit for bit; user ruling 2026-09-14: clean
 //! code over a 1e-16 reordering -- the flat sum stayed, totals unchanged at printed precision, 857/857.)
-template <class T> class tComposite_CD
+template <class T> class tBlocked_CD
     : public virtual tDM_CD<T>
     , public virtual tDensityMatrixDistance<T>
     , public virtual LineageTracked // Layer-2: this top-level density tracks its SCF lineage head
     , public virtual SpinResolved_CD // the channel VIEW face (V1.37)
-    , public CompositeHFBase<T,tComposite_CD<T>>        // whole-system exact exchange: real path only (V1.6)
+    , public BlockedHFBase<T,tBlocked_CD<T>>        // whole-system exact exchange: real path only (V1.6)
 {
 public:
     //! \a group = the point group for IBZ density symmetrization (doc/GPWPlan1.md item 3), which I ASK to star-average
@@ -90,8 +91,8 @@ public:
     //! sum).  Default null = trivial group {E} = exact no-op -- molecules / Γ / unreduced crystals pass through untouched
     //! (the general form; "no symmetry" = trivial).  It is a ctor argument, not a setter: the symmetry is a fixed property
     //! of the density, set once at build.
-    explicit tComposite_CD(std::shared_ptr<const Symmetry::StarGroup> group = nullptr);
-    ~tComposite_CD();
+    explicit tBlocked_CD(std::shared_ptr<const Symmetry::StarGroup> group = nullptr);
+    ~tBlocked_CD();
     //! TAKES OWNERSHIP of \a cd (V1.25), labelled by its FULL irrep \a qns (spatial ⊗ ms -- the spin is
     //! what the channel views filter on).  TWO overloads, one per child scalar (doc/RealComplexPlan.md
     //! Step 2): the child slot is typed by the BLOCK, not by this composite's face, so either alternative
@@ -104,8 +105,8 @@ public:
     //! \c None's own channel) IS its channel and answers itself.
     virtual const ρ* GetChannel(const Spin& s) const override;
 
-    // The whole-system J/K sweep is NOT declared here (V1.6 ISP): it lives in Composite_HFSystem, which
-    // only the REAL instantiation inherits -- so tComposite_CD<dcmplx> declares nothing and defines nothing
+    // The whole-system J/K sweep is NOT declared here (V1.6 ISP): it lives in Blocked_HFSystem, which
+    // only the REAL instantiation inherits -- so tBlocked_CD<dcmplx> declares nothing and defines nothing
     // for an operation the periodic path never has (Ham_PW_DFT adds Vee_Hartree, never exact exchange).
     virtual double DM_Contract(const tStatic_CC<T>*) const override;
     virtual double DM_Contract(const tDynamic_CC<T>*,const tDM_CD<T>*) const override;
@@ -147,14 +148,14 @@ public:
     virtual rvec3_t  Gradient  (const rvec3_t&) const override;
 
 private:
-    friend class Composite_HFSystem<tComposite_CD<T>>;  // drives the canonical-pair sweep over the blocks
-    friend class ::CompositeDensityTests;               // which ρ route built each block (src/forward.H; the run-policy leak test)
-    tComposite_CD(const tComposite_CD&);
+    friend class Blocked_HFSystem<tBlocked_CD<T>>;  // drives the canonical-pair sweep over the blocks
+    friend class ::BlockedDensityTests;               // which ρ route built each block (src/forward.H; the run-policy leak test)
+    tBlocked_CD(const tBlocked_CD&);
 
     //! One block: its full label and the (non-owning) block density.
     struct Block { Irrep qns; cd_ref_t cd; };
     //! A VIEW: non-owning, over \a blocks, sharing the parent's group.  Only GetChannel builds one.
-    tComposite_CD(std::vector<Block> blocks, std::shared_ptr<const Symmetry::StarGroup> group);
+    tBlocked_CD(std::vector<Block> blocks, std::shared_ptr<const Symmetry::StarGroup> group);
     //! One contiguous run of same-spin blocks in the walk (the HF sweep's unit; also what the views filter on).
     struct Group { Spin s; size_t begin, end; };
     std::vector<Group> Groups() const;
@@ -164,7 +165,7 @@ private:
     std::vector<cd_child_t> itsOwned;    // ownership (EMPTY in a view); the §4 child slot, per-block scalar
     std::vector<Block>      itsBlocks;   // the walk order: insertion == the basis order, per spin irrep
     std::shared_ptr<const Symmetry::StarGroup> itsGroup;          //!< the IBZ star-average group (null = {E})
-    std::map<Spin,std::unique_ptr<tComposite_CD>> itsChannels;     //!< the channel views (empty in a view / single-spin set)
+    std::map<Spin,std::unique_ptr<tBlocked_CD>> itsChannels;     //!< the channel views (empty in a view / single-spin set)
 
     //! \brief MY OWN PROJECTIONS, KEPT (lane G option A, user ruling 2026-12-05; the replay moved here from the GPW evaluator's memos).
     //! A projection is a pure function of this density's D's and the projector's content, so it may be cached for as long as the D's
@@ -190,6 +191,6 @@ private:
     Projections ProjectNow(const BasisSet::PairProjector<dcmplx>&) const;
 };
 
-using rComposite_CD = tComposite_CD<double>;   using cComposite_CD = tComposite_CD<dcmplx>;
+using rBlocked_CD = tBlocked_CD<double>;   using cBlocked_CD = tBlocked_CD<dcmplx>;
 
 } //namespace

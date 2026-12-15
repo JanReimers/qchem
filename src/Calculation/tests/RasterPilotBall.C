@@ -17,7 +17,7 @@ constexpr double kHartree=1e2;   // the Hartree term's magnitude on these cells 
 RateReading R(double c1, double c2, double d) {return {c1, c2, d, BallClimb::AtRoundoff(d, kHartree)};}
 }
 
-// The model recovers the rate it was built from: two doubling shells of T(C) = A e^{-bC}.
+// The model recovers the rate it was built from: two doubling annuli of T(C) = A e^{-bC}.
 TEST(BallClimb, TheTailModelRecoversAKnownRate)
 {
     const double A=7.0, b=2.5;
@@ -26,7 +26,7 @@ TEST(BallClimb, TheTailModelRecoversAKnownRate)
     ASSERT_TRUE(m);
     EXPECT_NEAR(m->b, b, 1e-9*b);
     EXPECT_NEAR(m->A, A, 1e-8*A);
-    // ... and from a non-doubling probe inside the last shell (B2's second reading)
+    // ... and from a non-doubling probe inside the last annulus (B2's second reading)
     const auto m2=FitRateTail(annulus(4,8), annulus(5.75,8));
     ASSERT_TRUE(m2);
     EXPECT_NEAR(m2->b, b, 1e-8*b);
@@ -91,7 +91,7 @@ TEST(BallClimb, AReadingAtRoundoffFitsNoRate)
     EXPECT_FALSE(ProposeRate({R(4,8,9.11e-4), R(8,16,1.4e-14)}, 4.0, BallClimb::Rules(4e-5)).model);
 }
 
-// The tail estimate from one shell and a rate: the geometric tail over the doubling rungs, in the model's form.
+// The tail estimate from one annulus and a rate: the geometric tail over the doubling rungs, in the model's form.
 TEST(BallClimb, TheTailEstimateCompletesTheAnnulus)
 {
     const double A=3.0, b=1.0;
@@ -102,8 +102,8 @@ TEST(BallClimb, TheTailEstimateCompletesTheAnnulus)
 
 namespace
 {
-//! A fake reference builder over T(C) = A e^{-bC}: LiCoO2 U = 0's round-0 shell (C 2 -> 4: 4.056e-1, ~/Code/qchem6-runs/LiCoO2/
-//! pbe_U0_k222_mainb6feda59.log line 738) and its C 4 -> 8 shell (9.681e-5, line 1377), rate 4.17.  It REFUSES (as the audit RSS policy
+//! A fake reference builder over T(C) = A e^{-bC}: LiCoO2 U = 0's round-0 annulus (C 2 -> 4: 4.056e-1, ~/Code/qchem6-runs/LiCoO2/
+//! pbe_U0_k222_mainb6feda59.log line 738) and its C 4 -> 8 annulus (9.681e-5, line 1377), rate 4.17.  It REFUSES (as the audit RSS policy
 //! does when a reference does not fit) from the \a refuseFrom'th read on.  Each probe reads against twice itself; a proposal is its own ball.
 struct FakeBallReferences
 {
@@ -171,7 +171,7 @@ TEST(BallClimb, ARefusedFirstProbeDoubles)
 }
 
 // AN EMPTY CERTIFICATE IS NEVER A READING (controller ruling 2026-12-11, A): two balls reaching the SAME finest density cutoff (Li bcc's
-// cutoffFactor 8 and 16 both reach 16 under the ladder's completion level) have no G shell between them.  LiCoO2 r007 read 8.5 vs 17 as
+// cutoffFactor 8 and 16 both reach 16 under the ladder's completion level) have no |G| layer between them.  LiCoO2 r007 read 8.5 vs 17 as
 // exactly 0 and certified 8.5.  The climb refuses such a pair, from the round or from a probe.
 TEST(BallClimb, APairReachingOneGSetIsRefused)
 {

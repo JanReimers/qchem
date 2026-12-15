@@ -372,7 +372,7 @@ TEST(Shubnikov, SignedFoldFixesTheStaggeredPatternAndGreyErasesIt)
 //  against the accessors it claims to mirror.  This gate is the check: the two group accessors must agree
 //  through it, on a NON-SYMMORPHIC group, where a dropped tau would show.
 //---------------------------------------------------------------------------------------
-//  NEAREST, NOT FIRST (2026-11-01): the match tolerance is absolute, and an atom-centred mesh's innermost shell
+//  NEAREST, NOT FIRST (2026-11-01): the match tolerance is absolute, and an atom-centred mesh's innermost RadialSphere
 //  holds DISTINCT points closer than it (O2 box: a mirror pair across y=z 7.5e-9 apart in fractional units, tol
 //  1e-8).  First-hit matching sent E of one point onto its twin -- 9-member orbits under 16 ops and a rep with
 //  no mapping op, which the Shubnikov star-average then asserted on.  Here: E and the y<->z mirror on such a pair.

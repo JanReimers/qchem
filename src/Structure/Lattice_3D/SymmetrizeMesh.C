@@ -105,13 +105,13 @@ Outcome<qcMesh::Mesh, std::string> TryInvariantAngularMesh(const std::vector<Mat
 
 //! \brief EACH DIRECTION'S STABILIZER-ORBIT REPRESENTATIVE: the lowest direction index its site group maps it onto (lane S 2026-12-11).
 //! The partition weight of an atom-centred point R_a + r d_j is invariant under the site's stabilizer (a symmetry of the structure fixing
-//! R_a), so a representative site's build computes it once per (shell, orbit) and copies it to the orbit's other directions: |orbit| x
+//! R_a), so a representative site's build computes it once per (RadialSphere, orbit) and copies it to the orbit's other directions: |orbit| x
 //! cheaper (NaF's O_h site: 15168 points in 446 orbits), and the weights and keep decisions are orbit-consistent BY CONSTRUCTION.  (A
 //! build computing every point gets weights equal only to ROUNDOFF across an orbit, so a threshold can keep a point and drop its image;
 //! lane B's 2026-12-08 closure of the keep set cured that after the fact, and was deleted 2026-12-12 once no build needed it.)  The copied
 //! weight differs from the per-point one by roundoff only (BeckeMeshUT gates it on NaF's O_h Na and beta-MnO2's D_2h Mn).  The DIRECTIONS
-//! are matched, on the unit sphere, so no radius reaches the match: matching POINTS at an absolute tolerance failed at the outer shells
-//! (a GaussLegendre direction's ~1e-16 roundoff is 1.05e-8 bohr on TeF6's (300, GL77, MHL m 3) outermost shell at 5.3e7 bohr; lane B 2026-12-09).
+//! are matched, on the unit sphere, so no radius reaches the match: matching POINTS at an absolute tolerance failed at the outer RadialSpheres
+//! (a GaussLegendre direction's ~1e-16 roundoff is 1.05e-8 bohr on TeF6's (300, GL77, MHL m 3) outermost RadialSphere at 5.3e7 bohr; lane B 2026-12-09).
 //! \param dirs the site's angular set (CARTESIAN unit vectors).
 //! \param stab the stabilizer's Cartesian orthogonal matrices about the site (a GROUP, the identity included); an empty one is the identity.
 //! \param tol  the match tolerance on the unit sphere: a direction with no image within it is a broken invariant, and throws.

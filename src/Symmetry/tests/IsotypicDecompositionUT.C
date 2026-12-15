@@ -2,8 +2,8 @@
 // parent group, and the labelling of a symmetric matrix's eigenvectors (OOD-SOLID-Cleanup V1.40: moved here
 // from UTHamiltonian ManifoldSymmetry.*, where it was the DFT+U term's site symmetry).
 //
-// A d shell under O_h splits {2, 3} = e_g + t2g with the textbook characters; under the D_3d site group of an
-// AFM-II MnO Mn inside O_h it branches {1, 2, 2} = a1g < t2g, e_g < e_g, e_g < t2g (seven shells: {7, 14, 14},
+// A d LMultiplet under O_h splits {2, 3} = e_g + t2g with the textbook characters; under the D_3d site group of an
+// AFM-II MnO Mn inside O_h it branches {1, 2, 2} = a1g < t2g, e_g < e_g, e_g < t2g (seven LMultiplets: {7, 14, 14},
 // the +U slot table's finish line); and a zero matrix (one big degenerate cluster) is still named with purity
 // 1 -- the eigensolver's basis is rotated inside the cluster, never trusted.
 #include "gtest/gtest.h"
@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <vector>
 import qchem.Symmetry.IsotypicDecomposition;
-import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep (a d shell's operation rep)
+import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep (a d LMultiplet's operation rep)
 import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet, BuildOnSiteRep
 import qchem.Math.Angular;                    // Math::SphericalLMultiplet(2)
 import qchem.Vector3D;                        // norm(rvec3_t)
@@ -28,7 +28,7 @@ namespace
 using Symmetry::Molecule::AoLMultiplet;
 using Symmetry::Molecule::SphericalLMultipletRep;
 
-//! ONE d shell as a basis reports it: the raw real harmonics' rep, and per-component norms N = 1/|chi_m|
+//! ONE d LMultiplet as a basis reports it: the raw real harmonics' rep, and per-component norms N = 1/|chi_m|
 //! (angular norms^2 of xy, yz, z^2-(x^2+y^2)/2, xz, x^2-y^2 are 4pi/15, 4pi/15, 4pi/5, 4pi/15, 16pi/15 --
 //! the ratio 1 : 3 : 4 that makes the RAW rep non-orthogonal and the normalised one orthogonal).
 AoLMultiplet DMultiplet(size_t offset=0)
@@ -157,7 +157,7 @@ TEST(IsotypicDecomposition, ADMultipletOnAD3dSiteInsideOhHasThreeBranches_1_2_2_
     const rmat_t& Pa=sym.Projector(0);
     EXPECT_NEAR(Trace(Pa), 1.0, 1e-10);
     EXPECT_NEAR(MaxAbs(sym.ParentProjector(1)*Pa-Pa), 0.0, 1e-10);
-    // Eight d shells: the branch dimensions scale, the table does not change shape.
+    // Eight d LMultiplets: the branch dimensions scale, the table does not change shape.
     std::vector<AoLMultiplet> eight; for (size_t k=0;k<8;k++) eight.push_back(DMultiplet(5*k));
     const IsotypicDecomposition sym8(BuildOnSiteRep(eight, site), BuildOnSiteRep(eight, Oh()));
     ASSERT_EQ(sym8.Branches().size(), 3u);
@@ -193,7 +193,7 @@ TEST(IsotypicDecomposition, AZeroMatrixIsOneDegenerateClusterAndIsStillNamedWith
     EXPECT_EQ(count2[0], 1); EXPECT_EQ(count2[1]+count2[2], 4);
 }
 
-//! THE MnO FINISH LINE (OOD-SOLID-Cleanup V1.40): seven d shells on an AFM-II Mn site, D_3d inside grey O_h,
+//! THE MnO FINISH LINE (OOD-SOLID-Cleanup V1.40): seven d LMultiplets on an AFM-II Mn site, D_3d inside grey O_h,
 //! branch {7, 14, 14} = a1g < t2g, e_g < e_g, e_g < t2g, and the grey O_h characters are the textbook e_g / t2g
 //! ones times seven -- the slot table the +U term printed before the group theory moved here.
 TEST(IsotypicDecomposition, SevenDMultipletsOnAnAFM2MnSiteBranch_7_14_14_WithTheOhCharacters)

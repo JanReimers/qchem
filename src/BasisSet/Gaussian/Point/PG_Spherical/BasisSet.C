@@ -2,7 +2,7 @@
 //
 // The spherical-Gaussian molecular orbital basis -- the IBS tree parallel to PG_Cart, but built on the
 // transform-on-Cartesian PG_Spherical_MnD evaluator.  The ONLY divergence from PG_Cart is how the data is
-// built (each shell expands into its 2l+1 real solid harmonics, not the (l+1)(l+2)/2 Cartesian monomials);
+// built (each LMultiplet expands into its 2l+1 real solid harmonics, not the (l+1)(l+2)/2 Cartesian monomials);
 // every integral, the cache and the SCF machinery are inherited unchanged.  HF (1E + 4-centre) only for
 // now; the DFT 3-centre fit (a spherical EFit_IBS) is the next increment.
 export module qchem.BasisSet.Gaussian.Point.PG_Spherical;
@@ -75,7 +75,7 @@ public:
     virtual rFIT_CD_ABS* CreateCDFitBasisSet (const Structure*) const override;
     virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure*, const FitQuadrature* quad, double fitCutoffFactor) const override;
 
-    //! This basis's AO shells in real-solid-harmonic form (delegates to ExtractAoLMultiplets on its own SphData).
+    //! This basis's AO LMultiplets in real-solid-harmonic form (delegates to ExtractAoLMultiplets on its own SphData).
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
 };
 // The spherical fit (auxiliary) basis: same IBS tree, exposing the Coulomb-fit metric + charges.  E prefix
@@ -92,7 +92,7 @@ public:
     EFit_IBS(const std::shared_ptr<BasisCache>& cache, Reader*, const Structure*, const std::string& name);                            //!< the Coulomb fit: no mesh
     EFit_IBS(const std::shared_ptr<BasisCache>& cache, Reader*, const Structure*, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name); //!< the Vxc fit: the run's quadrature mesh
 
-    //! The run report's name for this fit.  Not the cache identity: \c BasisSetID stays the shells' own.
+    //! The run report's name for this fit.  Not the cache identity: \c BasisSetID stays the LMultiplets' own.
     virtual std::string Name() const override {return itsName;}
     //! Atom-centred Gaussians of every l on the structure's sites: no group of their own ({e}, doc/Pins.md pin 30).
     virtual Symmetry::GroupPtr      Forces () const override {return BasisSet::Forces(VxcFit::Auxiliary, {}).Value();}   //!< the molecular A1 set: {e}

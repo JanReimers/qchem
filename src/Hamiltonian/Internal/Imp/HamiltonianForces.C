@@ -10,6 +10,7 @@ import std.compat;
 import qchem.Hamiltonian.Internal.GeometryGradient;
 import qchem.ChargeDensity;
 import qchem.Structure;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Hamiltonian
 {
@@ -42,6 +43,35 @@ public:
         return *r;
     }
 };
+//! \brief W's blocks in the BASIS's order, as the Pulay client takes them: spin channel by spin channel (None, or Up then Down -- the order a
+//! wave function builds its blocks in), the basis's own walk inside each; a real TRIM block of a complex run goes to the real list.  This is
+//! the order the energy-weighted DENSITY walked its blocks in before W became a matrix (user ruling 2026-12-14: "yes that is fine"), so the
+//! Pulay sum is unchanged bit for bit.  Every block of \a W must be one of the basis's: a block left over is a W of another run, and THROWS.
+//! The pointers are into \a W, valid while it lives.
+template <class T> ChargeDensity::DensityBlocks<T> PulayBlocks(const tbs_t<T>* bs, const BlockedMatrix& W, const char* who)
+{
+    std::map<Irrep, const hmat_t<double>*> real;
+    std::map<Irrep, const hmat_t<dcmplx>*> cplx;
+    for (const auto& [irr, b] : W.Of<double>()) real[irr]=&b.Ref();
+    for (const auto& [irr, b] : W.Of<dcmplx>()) cplx[irr]=&b.Ref();
+    ChargeDensity::DensityBlocks<T> out;
+    size_t used=0;
+    for (Spin s : {Spin::None, Spin::Up, Spin::Down})
+        ForEachBlock(bs, [&]<class U>(const tobs_t<U>* b)
+        {
+            const Irrep irr=b->GetIrrep(s);
+            const auto& map=[&]() -> const auto& {if constexpr (std::is_same_v<U,double>) return real; else return cplx;}();
+            const auto i=map.find(irr);
+            if (i==map.end()) return;
+            if constexpr (std::is_same_v<U,T>) out.blocks.push_back({b, s, i->second});
+            else                               out.real  .push_back({b, s, i->second});   // U = double inside a complex run
+            ++used;
+        });
+    if (used!=W.size())
+        throw std::logic_error(std::string(who)+": W holds "+std::to_string(W.size())+" blocks, of which only "+std::to_string(used)
+                               +" are blocks of this basis (a W of another run?)");
+    return out;
+}
 //! A term's name: the first non-blank line of its Write, trimmed.
 template <class Term> std::string NameOf(const Term& t)
 {
@@ -73,10 +103,10 @@ template <class T> std::vector<std::string> tHamiltonianImp<T>::MissingGradients
     return out;
 }
 
-template <class T> rvec3vec_t tHamiltonianImp<T>::MakeForces(const tbs_t<T>* bs, const tDM_CD<T>* D, const tDM_CD<T>* W,
+template <class T> rvec3vec_t tHamiltonianImp<T>::MakeForces(const tbs_t<T>* bs, const tDM_CD<T>* D, const BlockedMatrix& W,
                                                              const Structure* st) const
 {
-    if (!st || !D || !W) throw std::invalid_argument("Hamiltonian::Forces: needs the structure, the density matrix and W");
+    if (!st || !D) throw std::invalid_argument("Hamiltonian::Forces: needs the structure and the density matrix");
     if (const auto missing=MissingGradients(bs, st); !missing.empty())
     {
         std::string why;
@@ -84,12 +114,12 @@ template <class T> rvec3vec_t tHamiltonianImp<T>::MakeForces(const tbs_t<T>* bs,
         throw std::logic_error("Hamiltonian::Forces: asked of a Hamiltonian that cannot give one (MissingGradients() says so):"+why);
     }
     rvec3vec_t F(st->GetNumAtoms(), rvec3_t(0,0,0));
-    auto add=[&](const auto& t){ dynamic_cast<const tGeometryGradient_HT<T>&>(t).AddForces(F, D, st); };
+    auto add=[&](const auto& t){ RequireFace<tGeometryGradient_HT<T>>(t, "Hamiltonian forces / virial", "a term").AddForces(F, D, st); };
     for (const auto& t : itsSHTs)   add(*t);
     for (const auto& t : itsDHTs)   add(*t);
     for (const auto& t : itsHF_HTs) add(*t);
     const OverlapPullback<T> pulay;
-    const rvec3vec_t g=W->DM_Pullback(&pulay, st);
+    const rvec3vec_t g=static_cast<const tStatic_PC<T>&>(pulay).PullbackBlocks(PulayBlocks(bs, W, "Hamiltonian::Forces"), st);   // the run-scalar face (a real list rides it)
     if (g.size()!=F.size()) throw std::logic_error("Hamiltonian::Forces: the Pulay sum and the force array differ in atom count");
     for (size_t A=0;A<F.size();A++) F[A]+=g[A];
     return F;
@@ -135,9 +165,9 @@ template <class T> std::vector<std::string> tHamiltonianImp<T>::MissingVirials(c
     return out;
 }
 
-template <class T> rmat3d_t tHamiltonianImp<T>::MakeVirial(const tbs_t<T>* bs, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const
+template <class T> rmat3d_t tHamiltonianImp<T>::MakeVirial(const tbs_t<T>* bs, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const
 {
-    if (!st || !D || !W) throw std::invalid_argument("Hamiltonian::Stress: needs the cell, the density matrix and W");
+    if (!st || !D) throw std::invalid_argument("Hamiltonian::Stress: needs the cell and the density matrix");
     if (const auto missing=MissingVirials(bs, st); !missing.empty())
     {
         std::string why;
@@ -145,12 +175,12 @@ template <class T> rmat3d_t tHamiltonianImp<T>::MakeVirial(const tbs_t<T>* bs, c
         throw std::logic_error("Hamiltonian::Stress: asked of a Hamiltonian that cannot give one (MissingVirials() says so):"+why);
     }
     rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
-    auto add=[&](const auto& t){ dynamic_cast<const tStrainGradient_HT<T>&>(t).AddVirial(V, D, st); };
+    auto add=[&](const auto& t){ RequireFace<tStrainGradient_HT<T>>(t, "Hamiltonian forces / virial", "a term").AddVirial(V, D, st); };
     for (const auto& t : itsSHTs)   add(*t);
     for (const auto& t : itsDHTs)   add(*t);
     for (const auto& t : itsHF_HTs) add(*t);
     const OverlapVirial<T> pulay;
-    const rmat3d_t vs=W->DM_Virial(&pulay, st);
+    const rmat3d_t vs=static_cast<const tStatic_VC<T>&>(pulay).VirialBlocks(PulayBlocks(bs, W, "Hamiltonian::Stress"), st);
     for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)-=vs(a,b);
     return V;
 }
@@ -177,14 +207,14 @@ template <class T> std::vector<TermVirial> tHamiltonianImp<T>::MakeTermVirials(c
 // would be a duplicate definition).
 template std::vector<std::string> tHamiltonianImp<double>::MissingGradients(const tbs_t<double>*, const Structure*) const;
 template std::vector<std::string> tHamiltonianImp<dcmplx>::MissingGradients(const tbs_t<dcmplx>*, const Structure*) const;
-template rvec3vec_t tHamiltonianImp<double>::MakeForces(const tbs_t<double>*, const tDM_CD<double>*, const tDM_CD<double>*, const Structure*) const;
-template rvec3vec_t tHamiltonianImp<dcmplx>::MakeForces(const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*, const tDM_CD<dcmplx>*, const Structure*) const;
+template rvec3vec_t tHamiltonianImp<double>::MakeForces(const tbs_t<double>*, const tDM_CD<double>*, const BlockedMatrix&, const Structure*) const;
+template rvec3vec_t tHamiltonianImp<dcmplx>::MakeForces(const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*, const BlockedMatrix&, const Structure*) const;
 template std::vector<TermForce> tHamiltonianImp<double>::MakeTermForces(const tbs_t<double>*, const tDM_CD<double>*, const Structure*) const;
 template std::vector<TermForce> tHamiltonianImp<dcmplx>::MakeTermForces(const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*, const Structure*) const;
 template std::vector<std::string> tHamiltonianImp<double>::MissingVirials(const tbs_t<double>*, const Structure*) const;
 template std::vector<std::string> tHamiltonianImp<dcmplx>::MissingVirials(const tbs_t<dcmplx>*, const Structure*) const;
-template rmat3d_t tHamiltonianImp<double>::MakeVirial(const tbs_t<double>*, const tDM_CD<double>*, const tDM_CD<double>*, const Structure*) const;
-template rmat3d_t tHamiltonianImp<dcmplx>::MakeVirial(const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*, const tDM_CD<dcmplx>*, const Structure*) const;
+template rmat3d_t tHamiltonianImp<double>::MakeVirial(const tbs_t<double>*, const tDM_CD<double>*, const BlockedMatrix&, const Structure*) const;
+template rmat3d_t tHamiltonianImp<dcmplx>::MakeVirial(const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*, const BlockedMatrix&, const Structure*) const;
 template std::vector<TermVirial> tHamiltonianImp<double>::MakeTermVirials(const tbs_t<double>*, const tDM_CD<double>*, const Structure*) const;
 template std::vector<TermVirial> tHamiltonianImp<dcmplx>::MakeTermVirials(const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*, const Structure*) const;
 

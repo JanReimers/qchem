@@ -25,6 +25,7 @@ import qchem.ChargeDensity.Seed;   // SeedStrategy / MakeSeedDensity
 // that factory (CleanupCandidates V1.10b retires even that, by building the mixer above the iterator).
 
 import qchem.ElectronConfiguration;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 using std::cout;
 using std::endl;
@@ -58,7 +59,7 @@ constexpr double kSameDensityRoundoff = 1e4*std::numeric_limits<double>::epsilon
 // ALL unoccupied levels, NOT just those above ε_HOMO (doc/GPWPlan 0h: the old above-the-HOMO-index scan
 // printed gap=0.67 while a −0.36 Ha virtual sat BELOW the occupied set -- it MASKED the hole that is the
 // whole diagnostic).  A NON-AUFBAU configuration (ε_LUMO < ε_HOMO) is flagged as \c hole and the gap goes
-// honestly negative.  \c metallic flags a partially-occupied frontier level (occ not near a full shell) --
+// honestly negative.  \c metallic flags a partially-occupied frontier level (occ not near its full degeneracy) --
 // a genuine (near-)degenerate crossing where "the gap" is ill-defined; itself the finding for NaF at Γ.
 struct GapInfo { double eHomo=0, eLumo=0, gap=0; bool haveHomo=false, haveLumo=false, metallic=false, hole=false; };
 
@@ -72,7 +73,7 @@ template <class T> static GapInfo HomoLumo(const qchem::WaveFunction::tWaveFunct
     {
         const auto& lvl=it->second;
         if (lvl.occ>occTol) { g.eHomo=lvl.e; g.haveHomo=true;
-                              g.metallic = lvl.occ < (double)lvl.degen - occTol; }   // shell not full => crossing
+                              g.metallic = lvl.occ < (double)lvl.degen - occTol; }   // level not full => crossing
     }
     // Second pass: ε_LUMO = the FIRST empty level in energy order, wherever it sits.
     for (auto it=els.begin(); it!=els.end(); ++it)
@@ -99,7 +100,7 @@ template <class T> static std::string FrontierWindow(const qchem::WaveFunction::
 {
     const double occTol=1e-6;
     // {energy, occupation, DEGENERACY}.  The degeneracy is shown because it is half of the `metallic`
-    // predicate (occ < degen => the shell did not fill), so a frontier flagged 'm' is unreadable without
+    // predicate (occ < degen => the level did not fill), so a frontier flagged 'm' is unreadable without
     // it: "0.4794(2.0)" is a full doublet or a half-filled quartet depending on a number that was not
     // printed.  Cheap, and it is the first thing wanted whenever the 'm' flag fires.
     struct Lvl { double e, occ; double degen; };
@@ -124,10 +125,10 @@ template <class T> static std::string FrontierWindow(const qchem::WaveFunction::
 template <class T> static OccupiedConfiguration OccupationsByBlock(const qchem::WaveFunction::tWaveFunction<T>* wf)
 {
     OccupiedConfiguration cfg;
-    for (const qchem::Irrep& irr : wf->GetQNs())
+    for (const auto& [irr, os] : wf->OrbitalBlocks())
     {
         std::vector<double> occ;
-        for (const auto* o : wf->GetOrbitals(irr)->Iterate()) occ.push_back(o->GetOccupation());
+        for (const auto* o : os.Iterate()) occ.push_back(o->GetOccupation());
         cfg.emplace_back(irr.SequenceIndex(), std::move(occ));
     }
     return cfg;
@@ -445,7 +446,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (ipar.SmearingkT<=0.0 && !ipar.UseMOM && ipar.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared)
         {
             itsWaveFunction->FillOrbitals(*itsOccPolicy, ipar.MergeTol);
-            SetWorkingCD(cd_t(itsWaveFunction->GetChargeDensity()));
+            SetWorkingCD(cd_t(itsWaveFunction->MakeChargeDensity()));
         }
         itsFreshSeedFill=false;
     }
@@ -467,7 +468,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         else if (ipar.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared)
         {
             itsWaveFunction->FillOrbitals(*itsOccPolicy, ipar.MergeTol);
-            SetWorkingCD(cd_t(itsWaveFunction->GetChargeDensity()));
+            SetWorkingCD(cd_t(itsWaveFunction->MakeChargeDensity()));
         }
         if (itsCarriedIsWorking) { SetWorkingCD(itsCarried); exactResumeRow=true; }   // EXACT RESUME: the saved state itself drives the first Fock
         itsCarried.reset();
@@ -938,7 +939,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         RecordNextFockInput();
         itsWaveFunction->DoSCFIteration(*itsHamiltonian, itsMixer->FockDensity(*itsCD));
         itsWaveFunction->FillOrbitals(*itsOccPolicy, mergeTol);
-        cd_t fresh(itsWaveFunction->GetChargeDensity());
+        cd_t fresh(itsWaveFunction->MakeChargeDensity());
         itsMixer->Mix(*fresh, *itsCD);                   // fold ρ_out into ρ_in (itsCD drove this Fock)
         SeatDMSource(*itsMixer, fresh);                  // the exact rho_out, for XC (see LoopDriver)
         return fresh;
@@ -946,7 +947,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // THE GRADIENT IS F AT THE GEODESIC'S OWN START (OpenWork [G7] "An EXACT RESUME of an unconverged state onto the GDM rung starts
     // with a zero gradient", lane A 2026-12-05).  The line search below moves the ORBITALS from t = 0, whose own density D(0) is the
     // wave function's; the step direction must be F[D(0)] read in those orbitals.  The working density is that D(0) after a geodesic
-    // commit or a mixed fallback (both install GetChargeDensity()), but NOT after an exact resume (the saved D_in, while the orbitals
+    // commit or a mixed fallback (both install MakeChargeDensity()), but NOT after an exact resume (the saved D_in, while the orbitals
     // diagonalise F[D_in]: F[D_in] in its own eigenbasis is a gradient of ZERO by construction -- LiCoO2 ball 4: [F,D] 3.7e-14 against
     // a true 1.44e-4, the energy floor switched on, 24 rejected trials, a STALLED mixed step) nor after a fixed-point step (the mixed /
     // extrapolated density, the Ladder's hand-off).  So the Fock is built from D(0) itself, which becomes the working density: on the
@@ -956,7 +957,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // the energy floor"; user ruling 2026-12-07 on the face): the trial refreshed the Hamiltonian over the whole basis AT the committed
     // density, and D(0) is that density bit for bit (the same orbitals, before ComputeStep rotates them), so the committed object stays
     // the working density and the Fock is a Read -- one collocation and one integrate-back saved.  Anything else refreshes.
-    cd_t d0(itsWaveFunction->GetChargeDensity());
+    cd_t d0(itsWaveFunction->MakeChargeDensity());
     const bool readFock = itsHeldE0 && itsHeldE0->fockRefreshed && d0->GetChangeFrom(*itsHeldE0->cd)==0.0;
     SetWorkingCD(readFock ? itsHeldE0->cd : std::move(d0));
     bool stepped=false;
@@ -965,7 +966,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         if (readFock)
             H.emplace(itsHamiltonian->Read(itsBS, itsCD.get()));
         else
-        {   // the same eager refresh the fixed-point path runs -- see tCompositeWF::DoSCFIteration for why
+        {   // the same eager refresh the fixed-point path runs -- see tBlocked_WF::DoSCFIteration for why
             qchem::report::Phase censusPhase("refresh"); qchem::report::Timed timed("scf: eager refresh (density-derived, k-independent)");
             H.emplace(itsHamiltonian->RefreshFor(itsBS, itsCD.get()));
         }
@@ -1015,7 +1016,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // unitary within the block that leaves D unchanged in exact arithmetic and moves it by a few ε‖D‖ in floating point (MEASURED, Si
     // k222 resume: ‖ΔD‖_F 2.1-3.1e-15 on every carried step, so an exact == never carries).  A re-pick moves a whole orbital: ‖ΔD‖_F
     // ≥ √2 × its occupation, O(1).  The gate sits between the two, sized to the roundoff of the rotation (kSameDensityRoundoff).
-    cd_t cd0(itsWaveFunction->GetChargeDensity());
+    cd_t cd0(itsWaveFunction->MakeChargeDensity());
     const double dD0 = itsHeldE0 ? cd0->GetChangeFrom(*itsHeldE0->cd) : 0.0;
     const bool carryE0 = itsHeldE0 && dD0 <= kSameDensityRoundoff*std::sqrt(cd0->Dot(*cd0));
     if (qchem::Diagnostics::Enabled("gdm_trace") && itsHeldE0)
@@ -1039,7 +1040,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     auto lineEnergy=[&]
     {
         qchem::report::Phase censusPhase("linesearch"); qchem::report::Timed timed("scf: line-search energy E(t) (density build + all terms)");
-        cd_t cdt(itsWaveFunction->GetChargeDensity());                //std-managed (no freed-address reuse)
+        cd_t cdt(itsWaveFunction->MakeChargeDensity());                //std-managed (no freed-address reuse)
         lastRefreshed=cdt; lastWithBasis=false;
         return itsHamiltonian->RefreshFor(nullptr, cdt.get()).GetTotalEnergy().GetTotalEnergy()+itsOccPolicy->EntropyTerm();
     };
@@ -1086,7 +1087,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     const bool onFD = G0>0.0 && (G0<=floorFD || (itsENoiseLimited && sigmaE>0.0));
     auto trialFD=[&]
     {
-        cd_t cdt(itsWaveFunction->GetChargeDensity());
+        cd_t cdt(itsWaveFunction->MakeChargeDensity());
         lastRefreshed=cdt;
         lastWithBasis=true;
         return GradientNormRefreshedAt(cdt.get());
@@ -1334,7 +1335,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             itsWaveFunction->MoveOrbitals(held,t,true,mergeTol);    //commit at t
             itsGeodesicTaken=true;
             qchem::report::Timed timed("scf: line-search commit density");
-            cd_t committed(itsWaveFunction->GetChargeDensity());
+            cd_t committed(itsWaveFunction->MakeChargeDensity());
             // The committed t was the last trial: hand back THAT density object, whose refresh the row's energy then reads.  Exact
             // equality of the two D's is the condition, so a commit that moved the orbitals differently never reads a stale refresh.
             if (lastRefreshed && committed->GetChangeFrom(*lastRefreshed)==0.0)
@@ -1391,7 +1392,7 @@ template <class T> void tSCFIterator<T>::DisplayEigen() const
 
 template <class T> bool tSCFIterator<T>::EnergyDensityIsTheOutput() const
 {
-    const auto out=itsWaveFunction->GetChargeDensity();
+    const auto out=itsWaveFunction->MakeChargeDensity();
     const double N=std::max(1.0, std::fabs(itsCD->GetTotalCharge()));
     return itsCD->GetChangeFrom(*out) <= 1e-10*N;
 }
@@ -1480,7 +1481,7 @@ template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(
     auto dD=out.MakeCopy();
     dD->Axpy(-1.0, *din);
     const FockAtDensity<T> F(H);
-    const double first=dynamic_cast<const tDM_CD<T>&>(*dD).DM_Contract(static_cast<const qchem::ChargeDensity::tStatic_CC<T>*>(&F));
+    const double first=RequireFace<tDM_CD<T>>(*dD, "SCFIterator (the first-order energy)", "the density step").DM_Contract(static_cast<const qchem::ChargeDensity::tStatic_CC<T>*>(&F));
     eb.Add("FirstOrder", first, EnergyRole::Potential);   // NAMED: the Taylor step from E[D_in] to E_T, never a term of E_KS
     eb.AddDiagnostic("TaylorStep", std::sqrt(dD->Dot(*dD)));   // ‖D_out - D_in‖_F: the expansion step the remainder is second order in
     return eb;
@@ -1895,7 +1896,7 @@ template <class T> double tSCFIterator<T>::AdoptConvergedOrbitals(const std::vec
 {
     if (!itsAdopting) throw std::logic_error("SCFIterator::AdoptConvergedOrbitals: this iterator was not built to adopt a state (SeedRole::Adopted)");
     if (params.UseMOM) throw std::invalid_argument("SCFIterator::AdoptConvergedOrbitals: a MOM run's fill depends on a reference the saved state does not carry");
-    const auto qns=itsWaveFunction->GetQNs();
+    const auto qns=itsWaveFunction->OrbitalBlocks();
     if (blocks.size()!=qns.size())
         throw std::invalid_argument("SCFIterator::AdoptConvergedOrbitals: "+std::to_string(blocks.size())+" blocks for a wave function of "
                                     +std::to_string(qns.size()));
@@ -1907,8 +1908,9 @@ template <class T> double tSCFIterator<T>::AdoptConvergedOrbitals(const std::vec
         os.UpdateOrbitals(C, Cp, e);
         if (os.GetNumOrbitals()!=m) throw std::logic_error("SCFIterator::AdoptConvergedOrbitals: the block did not take the orbitals it was given");
     };
-    for (const Irrep& ir : qns)
+    for (const auto& blk : qns)
     {
+        const Irrep& ir=blk.irrep;
         const AdoptedBlock* b=nullptr;
         for (const auto& x : blocks)
             if (x.irrep.SequenceIndex()==ir.SequenceIndex())
@@ -1947,14 +1949,14 @@ template <class T> double tSCFIterator<T>::AdoptConvergedOrbitals(const std::vec
          .levelTol=params.MergeTol}, itsOccState);
     itsWaveFunction->FillOrbitals(*itsOccPolicy, params.MergeTol);
     double worst=0.0;
-    for (const Irrep& ir : qns)
+    for (const auto& [ir, blockOrbitals] : qns)
     {
         const AdoptedBlock* b=nullptr;
         for (const auto& x : blocks) if (x.irrep.SequenceIndex()==ir.SequenceIndex()) b=&x;
         size_t i=0;
         for (const auto* o : static_cast<const scfwf_t&>(*itsWaveFunction).GetOrbitals(ir)->Iterate()) worst=std::max(worst, std::fabs(o->GetOccupation()-b->f[i++]));
     }
-    SetWorkingCD(cd_t(itsWaveFunction->GetChargeDensity().release()));   // the adopted orbitals' own D: what GetEnergy and the response read
+    SetWorkingCD(cd_t(itsWaveFunction->MakeChargeDensity().release()));   // the adopted orbitals' own D: what GetEnergy and the response read
     return worst;
 }
 

@@ -9,7 +9,7 @@
 // occupation state at all.  This also makes the seed fill's occupation EXPLICIT: Init receives the
 // iterator's policy in its DEFAULT state (prescribed integer fill, kT=0, no MOM) -- which is what a seed
 // fill SHOULD do, and what the old two-phase configuration did implicitly while losing charge on metals
-// when anyone assumed otherwise (the D11 lesson, see tCompositeWF::FillOrbitals).
+// when anyone assumed otherwise (the D11 lesson, see tBlocked_WF::FillOrbitals).
 //
 // R2.21 (2026-08-17) SPLIT THE SEAM IN TWO, which is what this file now holds:
 //
@@ -95,7 +95,7 @@ public:
     void CountFill(const Irrep& q);   //!< one per block fill
     int  FillCount(const Irrep& q) const;
 
-    // ---- cross-irrep (molecular, parked) MOM arming -- ex tCompositeWF::itsMOMActive ----
+    // ---- cross-irrep (molecular, parked) MOM arming -- ex tBlocked_WF::itsMOMActive ----
     bool CrossIrrepMOMArmed() const;
     void ArmCrossIrrepMOM();
 

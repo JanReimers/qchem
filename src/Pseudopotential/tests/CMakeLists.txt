@@ -3,6 +3,7 @@
 add_executable(UTPseudopotential ../../Common/tests/gtestmain.C
    SeparableViews.C
    PseudopotentialSet.C
+   MissingFace.C   # V-INTERFACE-TIERS R1/R2 gate: a species model without the asked view is a FaceMissing naming its Z
 )
 
 target_compile_definitions(UTPseudopotential PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})

@@ -278,7 +278,7 @@ TEST(Deck, NonDefaultValuesSurviveTheRoundTrip)
 }
 
 // HubbardProjectorPlan D7 + increment 5: a manifold names its projector kind; the DEFAULT is pseudo-atomic, siteLMultiplets
-// is said, the name round-trips, and a misspelled kind is refused.  The retired site-shell contraction: an old record's
+// is said, the name round-trips, and a misspelled kind is refused.  The retired site-LMultiplet contraction: an old record's
 // inert defaults ("radial": [], "atomicRadial": false) still load; asking for a contraction is refused, naming the fix.
 TEST(Deck, AHubbardManifoldNamesItsProjectorKind)
 {

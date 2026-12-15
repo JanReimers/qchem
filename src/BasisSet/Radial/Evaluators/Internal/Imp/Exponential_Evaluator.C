@@ -11,7 +11,7 @@ import qchem.Reporting;   // serialize the exponents into the run report (a repo
 namespace qchem::BasisSet::Radial::Evaluators
 {
 
-// Announce this shell's exponents as a basis.exponents row {irrep, values}.  The irrep label is the SPATIAL
+// Announce this ExponentSet's exponents as a basis.exponents row {irrep, values}.  The irrep label is the SPATIAL
 // one ("s"/"p"/...): exponents know nothing of spin, so a polarized consumer (CLIapps/valgen) strips the
 // spin suffix off its usage rows to join.  Silent unless a "basis" section is open -- the orchestrator's
 // choice of context (the same gate the LASolver's conditioning write uses), so a basis built outside any

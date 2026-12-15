@@ -8,6 +8,7 @@ import std.compat;
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.SplineGrouper;
 import qchem.Symmetry.Atom.Spherical;
 import qchem.Vector3D;   // KeyString: the exact key form of a double (RadialID)
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::BasisSet::Radial::Evaluators::BSpline::Internal
 {
@@ -111,8 +112,7 @@ template <size_t K> const GridData<K>& Cache4<K>::gridFor(const bspline::Grid<do
 template <size_t K> void Cache4<K>::Register(Cache4_Client * eval)
 {
     assert(eval);
-    auto geval=dynamic_cast<Internal::EvaluatorCommon<K>*>(eval);
-    assert(geval);
+    auto geval=&RequireFace<Internal::EvaluatorCommon<K>>(eval, "BSpline Cache4 Register", "an evaluator of the cache's family");
     geval->Register(&grouper); //insert this eval's splines (lossless keying across grids)
     if (size_t(geval->Getl())>itsMaxl) itsMaxl=geval->Getl();
     GridData<K>& gd=ensureGrid(geval->GetGrid());
@@ -133,7 +133,7 @@ template <size_t K> Rk*  Cache4<K>::Create (size_t ia,size_t ic,size_t ib,size_t
 {
     const bspline::Grid<double>& g=grouper.unique_spv[ia].getSupport().getGrid(); //all four share a grid
     const GridData<K>& gd=gridFor(g);
-    if (!gd.rkcache) //lazy first build: itsMaxl is final now (all shells registered before any lookup)
+    if (!gd.rkcache) //lazy first build: itsMaxl is final now (all LMultiplets registered before any lookup)
         gd.rkcache=std::make_unique<::qchem::BSpline::RkCache<K>>(grouper.unique_spv,gd.gl1,itsMaxl,wp,wm,g);
     size_t lmax=grouper.LMax(ia,ib,ic,id);
     return new ::qchem::BSpline::RkEngine(grouper.unique_spv,ia,ib,ic,id,lmax,gd.gl1,gd.gl2,*gd.rkcache,wp,wm);

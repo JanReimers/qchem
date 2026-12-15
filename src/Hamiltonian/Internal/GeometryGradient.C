@@ -53,7 +53,7 @@ template <class T, class F> void ForEachBlock(const tbs_t<T>* bs, F&& f)
 }
 
 //! \brief THE REAL-BLOCK PULLBACK of a T-templated static term's complex instantiation (the force twin of \c Static_HT_RealBlock_Of): a
-//! real TRIM block inside a complex run is walked through the term's \c tStatic_PC<double> face (\c tComposite_CD::DM_Pullback's
+//! real TRIM block inside a complex run is walked through the term's \c tStatic_PC<double> face (\c tBlocked_CD::DM_Pullback's
 //! cross-cast, as \c DM_Contract reaches \c tStatic_CC<double>).  The term writes ONE \c template<class U> PullbackBlock body and this
 //! mixin, present on the \c dcmplx instantiation only, routes the real block to it (a virtual cannot carry a \c requires clause).
 template <class D> class tStatic_PC_RealBlock_Of : public virtual tStatic_PC<double>

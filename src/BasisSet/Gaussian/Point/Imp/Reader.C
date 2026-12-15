@@ -1,4 +1,4 @@
-// File: BasisSet/Gaussian/Point/Imp/Reader.C  The one shell-reading loop of the Gaussian IrrepBasisSet readers, and its report rows.
+// File: BasisSet/Gaussian/Point/Imp/Reader.C  The one Contraction-reading loop of the Gaussian IrrepBasisSet readers, and its report rows.
 module qchem.BasisSet.Gaussian.Point.Reader;
 import std.compat;
 import qchem.PeriodicTable;   // the element symbol of a row
@@ -80,12 +80,12 @@ std::vector<ReadContraction> ReadContractions(Reader& bsr, const Structure& cl, 
             }
             bool duplicate=false;
             for (auto& s : out)
-                if (*s.rf==*rf && s.Ls==newLs) { duplicate=true; break; }   // the same shell twice: drop the repeat
+                if (*s.rf==*rf && s.Ls==newLs) { duplicate=true; break; }   // the same Contraction twice: drop the repeat
             if (!duplicate) out.push_back({std::move(rf), newLs});          // another l on a shared radial: its own block
         }
         if (!report || reported[site.Z]) continue;
         reported[site.Z]=true;
-        std::map<int,size_t> perL;                 // l -> contracted shells carrying it on this atom
+        std::map<int,size_t> perL;                 // l -> Contractions carrying it on this atom
         size_t nFunctions=0;
         for (size_t i=first; i<out.size(); ++i)
             for (int l : out[i].Ls)

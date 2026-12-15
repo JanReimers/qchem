@@ -22,6 +22,7 @@ import qchem.BasisSet.Transition_DFT_IBS;    // the (k+q, k) pair faces the tran
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
 import qchem.Reporting;                       // Timed (the setup/scf timing ledger)
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 
 namespace qchem::ChargeDensity
@@ -56,6 +57,10 @@ template <class T> tSinglesDensitySampler<T>::tSinglesDensitySampler(fit_t fit, 
     // reference, as its siblings do.
     std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fb=itsFit;
     itsScalarFitter=Fitting::MakeDeltaScalarFitter(fb);
+    // THE MATRIX FORWARD IS REQUIRED (R7a, 2026-12-14): every δ fitter vends it, on both axes (since 2026-11-12), so a fitter
+    // without it is a broken wiring, said here once -- never a silent pointwise route that costs 45 % of an LDA single point.
+    itsForward=&RequireFace<BasisSet::PairProjector<T>>(*itsScalarFitter, "SinglesDensitySampler",
+                                                        "the δ fitter's matrix forward (what a density projects itself onto)");
     assert(itsFit && "SinglesDensitySampler: the delta fit basis IS the quadrature -- it cannot be null");
     // The bundle's own invariants (fold partitions the mesh, sigmas need a fold, flags cover it) are
     // checked where the bundle becomes an object -- in the basis's ctor -- and the star-average announces
@@ -71,22 +76,15 @@ template <class T> tSinglesDensitySampler<T>::tSinglesDensitySampler(fit_t fit, 
 // qcFitting's operation, and this strategy holds a fitter that already owns the fit basis's Phi handles
 // for the adjoint direction (user).  So both directions of the SAME tensor now come off ONE object, which
 // is the invariant this class's own header argues for one level up.
-// CAPABILITY, not T (2026-11-12, lane H): the δ fitter's forward face, asked of the fitter itself.  An abstract -> abstract
-// cross-cast on the real axis (the hub face \c DeltaScalarFit<double> does not name \c PairProjector<double>; the concrete
-// fitter does), an up-cast on the complex one.  The real axis returned null here until then, so a molecule sampled ρ POINTWISE:
-// every basis function at every mesh point on every sampling, 45 % of an LDA single point (OpenWork §4).
-template <class T> const BasisSet::PairProjector<T>* tSinglesDensitySampler<T>::MatrixProjector() const
-{
-    return dynamic_cast<const BasisSet::PairProjector<T>*>(itsScalarFitter.get());
-}
+// The forward is checked once in the ctor (R7a); before 2026-11-12 the real axis lacked it and a molecule sampled ρ POINTWISE,
+// 45 % of an LDA single point (OpenWork §4) -- the reason a missing forward now throws instead of falling back.
 template <class T> const Fitting::FieldProjector& tSinglesDensitySampler<T>::FieldProjection() const
 {
     return *itsScalarFitter;
 }
 template <class T> rvec_t tSinglesDensitySampler<T>::ProjectDM(const tDM_CD<T>& dm) const
 {
-    if (const BasisSet::PairProjector<T>* sp=MatrixProjector()) return dm.Project(*sp).Vector();   // the paired sampler: a delta fit's values
-    return ProjectField(dm);
+    return dm.Project(MatrixProjector()).Vector();   // the paired sampler: a delta fit's values
 }
 template <class T> rvec_t tSinglesDensitySampler<T>::ProjectField(const ScalarFunction<double>& f) const
 {
@@ -290,8 +288,8 @@ public:
     DeltaTransitionProjector(const BasisSet::Transition_Overlap3C& f, size_t n) : itsF(f), itsN(n) {}
     virtual cvec_t Forward(const cobs_t& bra, const cobs_t& ket, const mat_t<dcmplx>& dD, const rvec3_t&) const override
     {
-        return itsF.TransitionForward(dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(bra),
-                                      dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(ket), dD);
+        return itsF.TransitionForward(RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(bra, "SinglesDensitySampler", "the orbital block"),
+                                      RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(ket, "SinglesDensitySampler", "the orbital block"), dD);
     }
     virtual size_t NumCoefficients() const override {return itsN;}
 private:
@@ -318,8 +316,8 @@ cvec_t SinglesDensitySampler::Sample(const TransitionDensity<dcmplx>& delta, con
 
 mat_t<dcmplx> SinglesDensitySampler::Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const rvec3_t&) const
 {
-    return TransitionFace(*itsFit).TransitionAdjoint(dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(*bra),
-                                                     dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(*ket), v);
+    return TransitionFace(*itsFit).TransitionAdjoint(RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*bra, "SinglesDensitySampler", "the orbital block"),
+                                                     RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*ket, "SinglesDensitySampler", "the orbital block"), v);
 }
 
 // The real-block ensure siblings (3c-3): build the real block's OWN typed table first (PhiR), then the
@@ -347,8 +345,7 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const ρ* cd,
         const ρ* dn=ChannelOf(cd, Spin::Down);
         if (auto* dmUp=dynamic_cast<const tDM_CD<T>*>(up))
         {
-            auto* dmDn=dynamic_cast<const tDM_CD<T>*>(dn);
-            assert(dmDn && "a D-backed Up channel beside a matrix-free Down channel");
+            auto* dmDn=&RequireFace<tDM_CD<T>>(dn, "SinglesDensitySampler", "the Down channel beside a D-backed Up channel");
             itsRhoUp=ProjectDM(*dmUp);
             itsRhoDn=ProjectDM(*dmDn);
             NoteRoute("DM(up)", XCRhoSource::DM);
@@ -508,7 +505,7 @@ template <class T> template <class U> hmat_t<U> tSinglesDensitySampler<T>::Matri
     // strategy holds is the run's periodic one, so the fit axis is dcmplx for both.  <U> alone would name
     // <U,U>, which for a real TRIM block is a face no fitter in the tree declares.  And the DFT cross-cast
     // is the XC strategy's, for the reason given on FitContraction: this layer is DFT by construction.
-    const auto& orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,T>&>(*bs);
+    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<U,T>>(*bs, "SinglesDensitySampler", "basis "+bs->GetID());
     const Fitting::FitContraction<U,T>& contraction=*fitter;   // a block scalar this fit lacks does not compile (V1.34)
     return contraction.Overlap(orb);
 }
@@ -902,7 +899,7 @@ hmat_t<U> tSinglesGradientSampler<T,Base>::MatrixVW(const tobs_t<U>* bs, const r
     if (v.size()!=n || w.size()!=n) throw std::invalid_argument("tSinglesGradientSampler::Matrix: v and w must be one entry per point");
     rvec_t c(3*n);
     for (size_t g=0; g<n; g++) {c[g]=w[g].x; c[n+g]=w[g].y; c[2*n+g]=w[g].z;}
-    const auto& orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,T>&>(*bs);   // the DFT tier, as the LDA Matrix asks it
+    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<U,T>>(*bs, "SinglesDensitySampler", "basis "+bs->GetID());   // the DFT tier, as the LDA Matrix asks it
     hmat_t<U> H=this->template MatrixT<U>(bs, v);                                // v chi_i chi_j, through the LDA path
     H+=itsGrad.template Integrator<U>(orb).Adjoint(c);                           // + w . grad(chi_i chi_j), through the gradient tensor
     return H;
@@ -1002,8 +999,8 @@ public:
     DeltaTransitionGradProjector(const BasisSet::Transition_GradOverlap3C& f, size_t n) : itsF(f), itsN(n) {}
     virtual cvec_t Forward(const cobs_t& bra, const cobs_t& ket, const mat_t<dcmplx>& dD, const rvec3_t&) const override
     {
-        return itsF.TransitionGradForward(dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(bra),
-                                          dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(ket), dD);
+        return itsF.TransitionGradForward(RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(bra, "SinglesDensitySampler", "the orbital block"),
+                                          RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(ket, "SinglesDensitySampler", "the orbital block"), dD);
     }
     virtual size_t NumCoefficients() const override {return 3*itsN;}
 private:
@@ -1039,8 +1036,8 @@ mat_t<dcmplx> SinglesGradientSampler::Matrix(const cobs_t* bra, const cobs_t* ke
         throw std::invalid_argument("SinglesGradientSampler::Matrix: v and the three components of W must be one entry per point");
     cvec_t c(3*n);
     for (size_t a=0; a<3; a++) blazem::subvector(c, a*n, n)=W[a];
-    const auto& b=dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(*bra);
-    const auto& k=dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(*ket);
+    const auto& b=RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*bra, "SinglesDensitySampler", "the orbital block");
+    const auto& k=RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*ket, "SinglesDensitySampler", "the orbital block");
     return mat_t<dcmplx>(SinglesDensitySampler::Matrix(bra, ket, v, q)+TransitionGradFace(*itsFit).TransitionGradAdjoint(b, k, c));
 }
 

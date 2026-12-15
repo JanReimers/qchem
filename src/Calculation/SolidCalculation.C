@@ -270,7 +270,6 @@ public:
     //! basis report, and the view's, land one level in, under the scope its caller opened (a \c report::Section "view").
     static Outcome<std::unique_ptr<StateView>, RestartRefusal> ViewState(const std::string& path, std::shared_ptr<const SolidSetup> setup);
 
-    const std::optional<RestartSummary>& RestartedFrom() const [[clang::lifetimebound]] override;   //!< \c PrepareRestart's judgement; empty for a fresh run
     //! SaveState(path) and JudgeState(path) are the base's (\c Calculation, V-FACADE-STATE): the LAST ITERATE's state -- every (k,σ)
     //! block's D, C, ε, f, S, the fingerprint and the run summary -- in "qchem-state 2.0", kind "solid".
 
@@ -283,7 +282,7 @@ public:
     using tCalculation<dcmplx>::Converge;
     //! \c Result() (the base's): the outcome of the last attempt ("did not converge in 0 iterations" before the first Converge).
     //! Live per-iteration telemetry, REPLACING the one handed to \c Prepare.  Set BEFORE a Converge() call to observe it.
-    void OnIteration(Observer obs);
+    void OnIteration(Observer obs) override;   //!< the base's, then the facade's own probes re-attached in front of it
 
     //! Did it converge?  A cheap STATUS question, kept because reporting and tests ask it without wanting
     //! the answers.  It is NOT the gate on the results any more -- \c Converge()/\c Result() are.
@@ -503,7 +502,7 @@ public:
     //! label/entries: \c TermEnergy's.  \c bound / \c eta: the term's RIGOROUS alias bound at the COARSE side's x (GPWTolerances.C
     //! \c AliasTail) and the measured eta = delivered / bound -- on max|dH_ij| for V_loc long (what forces see), on |dE|/|E| for Hartree;
     //! \c etaOn names which ("H", "E"), or "measured" for the XC raster (no rigorous bound: v_xc[rho] is nonlinear), or "" (analytic).
-    //! WHERE a term's max|ΔH_ij| sits: its (spin, block), its two functions as "atom, shell, l", and D_ij there (does the density even see it?).
+    //! WHERE a term's max|ΔH_ij| sits: its (spin, block), its two functions as "atom, LMultiplet, l", and D_ij there (does the density even see it?).
     struct GridAuditElement { std::string spin, functionI, functionJ; size_t block=0, i=0, j=0; double absD=0.0; };
     //! One term's row.  Beside max|ΔH_ij|, never instead of it, and never a screen (doc/Pins.md pins 19/20; OpenWork ε row step 0b):
     //! \c trDdH = the BZ-weighted Re Tr(D ΔH) of each (spin, block) channel, in canonical block order, at the converged D.  SIGNED, so it
@@ -670,7 +669,7 @@ public:
     //! ⚠ A FINITE q-MESH ALIASES V: each entry is the SUM over every image of \c to that differs by a q-mesh SUPERCELL translation;
     //! \c R and \c distance name its NEAREST member.  So an entry is one bond only when the supercell is large enough to separate the
     //! neighbours -- measured on Si 2x1x1 (2026-10-05): three of site 0's four equivalent nearest bonds fold onto ONE entry (1.28 eV)
-    //! and the fourth is alone (-0.016 eV), both at d = 4.44 bohr.  Read V on a mesh whose supercell separates the shell you care about.
+    //! and the fourth is alone (-0.016 eV), both at d = 4.44 bohr.  Read V on a mesh whose supercell separates the CoordinationSphere you care about.
     struct InterSiteV
     {
         size_t  from=0, to=0;   //!< channel indices of the response's labels (= manifold indices when one channel per manifold; from = home cell)
@@ -808,10 +807,10 @@ private:
                                                         std::shared_ptr<RunControl> control, bool needForces=false, bool needStress=false);
     SavedState Carry() const;   //!< the last iterate's per-block D, for the next point
     //! THE ENERGY-WEIGHTED DENSITY W = Σ f ε c c^† over the Bloch blocks, weighted and composed exactly as the converged density (the
-    //! wave function's orbitals snapshot with f -> f ε, rebuilt by \c RestoreDensity): the Pulay term's input, Tr(W ∂S/∂R) in a force
-    //! and Tr(W ∂S/∂ε) in a stress, on ANY solid basis (a plane wave's overlap derivatives are zero; a Bloch Gaussian's are not).
-    //! THROWS before a converged run.
-    std::unique_ptr<qchem::ChargeDensity::cDM_CD> MakeEnergyWeightedDensity() const;
+    //! wave function's \c MakeEnergyWeightedDensity, user ruling 2026-12-14, its spin pairs projected as \c RestoreDensity projects a
+    //! D): the Pulay term's input, Tr(W ∂S/∂R) in a force and Tr(W ∂S/∂ε) in a stress, on ANY solid basis (a plane wave's overlap
+    //! derivatives are zero; a Bloch Gaussian's are not).  THROWS before a converged run.
+    BlockedMatrix MakeEnergyWeightedDensity() const;
     //! THE POINT'S FORCE, −dE/dR (Ha/bohr) in the structure's atom order: every term's force plus the Pulay sum, at the converged D and W
     //! (\c tHamiltonianAt::Forces).  For the session's forces request.  THROWS (the Hamiltonian's) while \c MissingGradients is not empty.
     rvec3vec_t MakeForces() const;
@@ -838,7 +837,6 @@ private:
     const Structure&        StateStructure() const [[clang::lifetimebound]] override;
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return RunOptions{}.label;}   //!< the solid's default label ("gpw") is its name
-    Smearing                StateSmearing() const override;
     std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     FingerprintMigration    StateMigration() const override {return MigrateSolidFingerprint;}
@@ -879,7 +877,6 @@ private:
     //! Replace the run's basis (null: drop it), forgetting the frames built on the old one: every basis reset goes through here.
     void                                  ResetBasis(BasisSet::Complex_BS* b);
     const ChargeDensity::tDM_CD<dcmplx>&  ProofDensity()     const [[clang::lifetimebound]] override;
-    const DifferentiableFunction<double>& ProofSpinDensity() const override;
     bool                                  HoldsDensity()     const override;
     //!@}
     //! Install the composed order probe + observer on the current iterator (see the .C for why the

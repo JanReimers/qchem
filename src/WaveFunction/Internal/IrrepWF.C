@@ -42,7 +42,7 @@ public:
     //! Read this block's Fock from the Hamiltonian AT the iteration's density (OOD V1.41) and feed (F, D') to the
     //! accelerator.  \a TRun is the RUN's scalar: \c T for the native path; \c dcmplx for a REAL child inside a complex
     //! run (Step 3c-2: the value's real-block query; itsF comes back real).  Touches only this block's state, so the
-    //! blocks of one iteration may run concurrently (tCompositeWF).
+    //! blocks of one iteration may run concurrently (tBlocked_WF).
     template <class TRun> void CalculateH(const qchem::Hamiltonian::tHamiltonianAt<TRun>&);
     //! This block's [F',D'] at \a H, measured as the accelerators measure it (\c GradientNorm of \c OrbitalGradient) against the
     //! block's CURRENT D', with no side effect: neither itsF nor the accelerator is touched (a line-search trial's gradient).
@@ -57,7 +57,10 @@ public:
     //!@}
     bool                ComputeStep     ()      ; //direct-min: accelerator computes its step
     void                MoveOrbitals    (double t, bool commit)      ; //move to geodesic fraction t
-    std::unique_ptr<tDM_CD<T>> GetChargeDensity() const;   //!< BUILDS it (V1.25: owning return)
+    std::unique_ptr<tDM_CD<T>> MakeChargeDensity() const;   //!< BUILDS it (V1.25: owning return)
+    //! BUILDS this block's energy-weighted density W = w Σ_i f_i ε_i c_i c_i^† (\c tWaveFunction::MakeEnergyWeightedDensity), with the
+    //! block's irrep weight w, as its charge density carries it.
+    hmat_t<T> MakeEnergyWeightedDensity() const;
     const Orbitals*     GetOrbitals     () const;
           Orbitals*     GetOrbitals     ()      ;
     //! Occupy with a given electron count: the POLICY decides the fill (DecideBlockFill -- occupancy rule +

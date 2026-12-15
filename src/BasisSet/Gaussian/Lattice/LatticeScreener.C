@@ -32,7 +32,7 @@ export namespace qchem::BasisSet::Gaussian
 
 //! \brief THE COLLOCATION TOLERANCE FLOOR, in ONE place.
 //!
-//! Every screener is built at it, no screener may answer below it, and the (shell pair, offset) task list
+//! Every screener is built at it, no screener may answer below it, and the (LMultiplet pair, offset) task list
 //! is enumerated at it -- which is what makes that list a strict SUPERSET of any iteration's live set.
 //! It lives here, with the screening policy, rather than in the walk: two copies of this number is exactly
 //! the drift the seam exists to prevent.  (The walk's \c kDensityEps() delegates to it.)
@@ -41,10 +41,10 @@ export namespace qchem::BasisSet::Gaussian
 //! step 5); this is only the DEFAULT, for callers (tests) that build a screener without a run.
 inline constexpr double CollocationEps() { return 1e-10; }
 
-//! \brief The screen's verdict for ONE (shell pair, offset) task: how big the shared box must be, and
-//! which of the shell pair's component terms ride it.
+//! \brief The screen's verdict for ONE (LMultiplet pair, offset) task: how big the shared box must be, and
+//! which of the LMultiplet pair's component terms ride it.
 //!
-//! Caller-owned and REUSED across the offsets of a shell pair, so screening a task allocates nothing
+//! Caller-owned and REUSED across the offsets of an LMultiplet pair, so screening a task allocates nothing
 //! after the first.  The mask reads as boolean through \c Keeps(); \c char is only how it is stored --
 //! see the note on \c itsKeep.
 class ScreenPlan
@@ -79,7 +79,7 @@ private:
     double            itsEps=0.0;
 };
 
-//! \brief The tolerance rule for one (shell pair, offset) collocation task.  STATELESS and RUN-LIFETIME;
+//! \brief The tolerance rule for one (LMultiplet pair, offset) collocation task.  STATELESS and RUN-LIFETIME;
 //! see the file header for why it holds no density.
 class LatticeScreener
 {
@@ -89,9 +89,9 @@ public:
     //! \brief Screen one task's component terms and size the ONE box they must share.
     //!
     //! \param n     the integer cell offset -- a key; neither of today's two rules reads it.
-    //! \param pf    the pair prefactor exponent (screen 1), a shell-pair property of this offset: the
+    //! \param pf    the pair prefactor exponent (screen 1), an LMultiplet-pair property of this offset: the
     //!              whole box is below \f$\varepsilon\f$ when \f$pf\ge-\ln\varepsilon\f$.
-    //! \param cij   the \f$n_I\times n_J\f$ block of screening weights over the shell pair's components.
+    //! \param cij   the \f$n_I\times n_J\f$ block of screening weights over the LMultiplet pair's components.
     //!              ⚠ \b NOT \f$D_{ij}\f$.  It is \f$c_{ij}=\mathrm{fold}\cdot\mathrm{Re}[D_{ij}e^{-ikR}]\f$
     //!              collocating and \f$\mathrm{fold}\cdot|D_{ij}|\f$ gathering (ScreeningPlan.md §1) --
     //!              the two directions screen on DIFFERENT quantities, deliberately and documented, see
@@ -100,7 +100,7 @@ public:
     //! \param plan  OUT.  \c Tolerance() is the UNION tolerance -- the TIGHTEST survivor's, i.e. the
     //!              LARGEST box -- or 0.0 when nothing survives.
     //!
-    //! \note THE UNION IS THE SCREENER'S DECISION, not the caller's.  One box must serve a whole shell
+    //! \note THE UNION IS THE SCREENER'S DECISION, not the caller's.  One box must serve a whole LMultiplet
     //! pair, so it is sized by the tightest \f$\varepsilon\f$ present and each survivor rides a box at
     //! least as large as its own rule asked for.  That only ever ADDS sub-eps terms, never drops one, so
     //! it keeps the no-cut discipline (doc/Pins.md pin 1).  It was open-coded identically at both call
@@ -109,7 +109,7 @@ public:
     virtual void Screen(const ivec3_t& n, double pf, const rmat_t& cij, ScreenPlan& plan) const = 0;
 
     //! \brief The global floor: no \c Screen may return a tolerance below it, so the STATICALLY screened
-    //! (shell pair, offset) task list stays a strict SUPERSET of every iteration's live set.  Asserted at
+    //! (LMultiplet pair, offset) task list stays a strict SUPERSET of every iteration's live set.  Asserted at
     //! the walk (see \c NR_Evaluator::BoxTasks, whose list is built at this floor).
     virtual double Floor() const = 0;
 };

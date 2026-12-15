@@ -33,7 +33,7 @@ std::ostream& LMultipletTrim::Write(std::ostream& os) const
     return os;
 }
 
-// Read the next shell the TRIM keeps.  A multi-l shell (SP) survives with its untrimmed Ls; a shell whose
+// Read the next Contraction the TRIM keeps.  A multi-l one (SP) survives with its untrimmed Ls; one whose
 // every l is trimmed is skipped whole (the caller never sees it, so it is as if the file never held it).
 GaussianRF* TrimmingReader::ReadNext(const Site& atom)
 {

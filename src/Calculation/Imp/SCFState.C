@@ -4,7 +4,7 @@ module qchem.SCFState;
 import std.compat;
 
 import qchem.HDF5;
-import qchem.BasisSet.AoLMultipletSource;    // the orbital shells (the basis half of the fingerprint)
+import qchem.BasisSet.AoLMultipletSource;    // the orbital LMultiplets (the basis half of the fingerprint)
 import qchem.Blaze;                     // blazem::eigen (the Löwdin carry's S^{±1/2})
 
 namespace qchem
@@ -93,7 +93,7 @@ void AddLMultipletList(StateFingerprint& fp, const std::vector<std::vector<Symme
 template <class T> std::vector<Symmetry::Molecule::AoLMultiplet> LMultipletsOf(const BasisSet::Orbital_1E_IBS<T>& b)
 {
     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(&b);
-    if (!src) throw std::logic_error("SCFState: a basis block does not report its AO shells (AoLMultipletSource) -- a saved state "
+    if (!src) throw std::logic_error("SCFState: a basis block does not report its AO LMultiplets (AoLMultipletSource) -- a saved state "
                                      "cannot identify this basis");
     return src->GetAoLMultiplets();
 }
@@ -101,7 +101,7 @@ template <class T> std::vector<Symmetry::Molecule::AoLMultiplet> LMultipletsOf(c
 
 void AddLMultiplets(StateFingerprint& fp, const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks)
 {
-    if (blocks.empty()) throw std::logic_error("SCFState::AddShells: no blocks");
+    if (blocks.empty()) throw std::logic_error("SCFState::AddLMultiplets: no blocks");
     std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lists;
     for (const auto* b : blocks) lists.push_back(LMultipletsOf(*b));
     AddLMultipletList(fp, lists);
@@ -261,8 +261,7 @@ template <class U> const Orbitals::TOrbitals<U>* Typed(const StateBlock& r)
 }
 
 // One block's Σ_i w_i c_i c_i^†, held complex (a real block's promotes exactly), \a weight(i, orbital) giving w_i in the block's own
-// orbital order: the physical D (w = f, exactly as TOrbital::AddDensityMatrix), the energy-weighted W (w = f ε, the force's and the
-// stress's Pulay term), or a band-resolved D (w = the caller's).
+// orbital order: the physical D (w = f, exactly as TOrbital::AddDensityMatrix) or a band-resolved D (w = the caller's).
 template <class U, class Weight> mat_t<dcmplx> BlockD(const Orbitals::TOrbitals<U>& os, size_t n, Weight weight)
 {
     mat_t<dcmplx> D(n,n);
@@ -289,9 +288,9 @@ template <class Weight> mat_t<dcmplx> BlockD(const StateBlock& r, Weight weight)
     if (const auto* co=Typed<dcmplx>(r); co && r.cplx) return BlockD(*co, r.n(), weight);
     throw std::logic_error("SCFState: a block's orbitals are not of its basis block's scalar");
 }
-mat_t<dcmplx> BlockD(const StateBlock& r, bool energyWeighted=false)
+mat_t<dcmplx> BlockD(const StateBlock& r)
 {
-    return BlockD(r, [energyWeighted](size_t, const Orbitals::Orbital& o){ return o.GetOccupation()*(energyWeighted ? o.GetEigenEnergy() : 1.0); });
+    return BlockD(r, [](size_t, const Orbitals::Orbital& o){ return o.GetOccupation(); });
 }
 
 //! \f$S^p\f$ of a Hermitian positive (semi)definite S, through its eigenpairs.  An eigenvalue below 1e-12 of the largest is a null
@@ -458,7 +457,7 @@ void RecordOnlyLegacy(StateFingerprint& fp)
     }
     for (const char* k : {"accuracy.eps", "gpw.accuracyEps"})
         if (auto it=fp.warmNum.find(k); it!=fp.warmNum.end()) { fp.recordNum["accuracy.eps"]=std::move(it->second); fp.warmNum.erase(it); }
-    // basis.name and basis.fileChecksum were REFUSE; they are a label wherever the shells are reported (basis.shellL present).
+    // basis.name and basis.fileChecksum were REFUSE; they are a label wherever the LMultiplets are reported (basis.shellL present).
     if (fp.refuseNum.count("basis.shellL"))
         for (const char* k : {"basis.name", "basis.fileChecksum"})
             if (auto it=fp.refuseStr.find(k); it!=fp.refuseStr.end()) { fp.recordStr[k]=std::move(it->second); fp.refuseStr.erase(it); }
@@ -579,9 +578,9 @@ template <class BlockDOf> SavedState Snapshot(const std::vector<StateBlock>& blo
 }
 } // anonymous namespace
 
-SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind, bool energyWeighted)
+SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind)
 {
-    return Snapshot(blocks, kind, [energyWeighted](size_t, const StateBlock& r){ return BlockD(r, energyWeighted); });
+    return Snapshot(blocks, kind, [](size_t, const StateBlock& r){ return BlockD(r); });
 }
 
 SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind, const std::vector<rvec_t>& weights)

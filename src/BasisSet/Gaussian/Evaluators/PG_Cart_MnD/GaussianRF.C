@@ -117,7 +117,7 @@ public:
     static double Repulsion4C(const PrimitiveStore& s, const Ω& ab, const Ω& cd,
                               const Polarization& pa, const Polarization& pb,
                               const Polarization& pc, const Polarization& pd);
-    //! The same with the primitive quartet's RNLM table and prefactor \f$\lambda\f$ (\c Lambda4C) handed in: what a SHELL-QUARTET block
+    //! The same with the primitive quartet's RNLM table and prefactor \f$\lambda\f$ (\c Lambda4C) handed in: what an LMultiplet-QUARTET block
     //! (\c GaussianRF::Repulsion4CBlock) calls once per component quartet, having looked the table up ONCE per primitive quartet.
     static double Repulsion4C(const Ω& ab, const Ω& cd, const RNLM& rnlm, double lambda,
                               const Polarization& pa, const Polarization& pb,
@@ -125,7 +125,7 @@ public:
     //! \f$\lambda=2\pi^{5/2}E_{ab}E_{cd}/(p\,q\sqrt{p+q})\f$ of a primitive quartet (M&D 3.31, 2.25): ONE definition.
     static double Lambda4C(const Ω& ab, const Ω& cd);
     //! The same sum with both Hermite expansions TABULATED (\a hab over the Hermite triples of \a Pab = pa + pb, \a hcd over those of
-    //! \a Pcd, each in the (n, l, m) loop order of \c Repulsion4C): what the shell-quartet block calls, its tables built once per primitive
+    //! \a Pcd, each in the (n, l, m) loop order of \c Repulsion4C): what the LMultiplet-quartet block calls, its tables built once per primitive
     //! pair.  The loops, the zero skips and the arithmetic are \c Repulsion4C's, so the value is bit-identical to it.
     static double Repulsion4CTab(const double* hab, const Polarization& Pab, const double* hcd, const Polarization& Pcd,
                                  const RNLM& rnlm, double lambda);
@@ -491,14 +491,14 @@ public:
     double Grad2      (const PrimitiveStore& s, rf_t& rb, po_t& pa, po_t& pb                ) const;   // <p^2> block, no 1/2
     //! The three 2-centre kernels \c KetGradient differentiates: Overlap2C, Grad2 and Repulsion2C.
     enum class TwoCentre {Overlap, Grad2, Repulsion};
-    //! \brief The derivative w.r.t. the KET CENTRE \a B of a weighted shell-pair block of the 2-centre kernel \a K:
+    //! \brief The derivative w.r.t. the KET CENTRE \a B of a weighted LMultiplet-pair block of the 2-centre kernel \a K:
     //! \f$\partial_B \sum_{p<n_a,\,q<n_b} W_{pq}\,K(\text{this}, p_a[p];\ rb@B, p_b[q])\f$, \a W row-major \a na x \a nb, the bra at this
     //! radial's centre and the ket on \a rb's primitives placed at \a B (rb's own centre is not read).  Enzyme's reverse mode over the
-    //! cache-free kernel (Imp/GaussianRF_AD.C): one pass per shell pair and weight set, which is what a pullback contracts.
+    //! cache-free kernel (Imp/GaussianRF_AD.C): one pass per LMultiplet pair and weight set, which is what a pullback contracts.
     //! CLIENTS: the MnD S / T geometry pullbacks, lattice and molecular, and the Coulomb metric's (PG_Cart_MnD NR_Evaluator).
     rvec3_t KetGradient(TwoCentre K, rf_t& rb, const rvec3_t& B, const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
                         const double* W) const;
-    //! \brief The geometry derivative of a weighted shell-pair block of the NUCLEAR attraction, every centre moving: with
+    //! \brief The geometry derivative of a weighted LMultiplet-pair block of the NUCLEAR attraction, every centre moving: with
     //! \f$f=\sum_{pq}W_{pq}\langle a\,p_a[p]|\sum_C -Z_C/|r-R_C|\,|b\,p_b[q]\rangle\f$ (bra at this radial's centre A, ket at \a rb's centre B),
     //! \a gA = ∂f/∂A, \a gB = ∂f/∂B and \a gC[k] = ∂f/∂C_k for the nuclei \a C with charges \a Z.  Enzyme's reverse mode over the cache-free
     //! twin of \c Nuclear (Imp/GaussianRF_AD.C), one pass.  CLIENT: the molecular nuclear pullback (PG_Cart_MnD NR_Evaluator).
@@ -512,7 +512,7 @@ public:
     //! twins (Imp/GaussianRF_AD.C).  CLIENT: the molecular PP field pullbacks (PG_Cart_MnD NR_Evaluator).
     void ThreeCentreGradient(ThreeCentre K, rf_t& ra, rf_t& rb, const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
                              const Polarization* pt, const double* ct, size_t nt, const double* W, rvec3_t& gA, rvec3_t& gB, rvec3_t& gC) const;
-    //! \brief The geometry derivative of a weighted shell QUARTET of the 4-centre Coulomb, every centre moving (THIS radial is centre D, as in
+    //! \brief The geometry derivative of a weighted LMultiplet QUARTET of the 4-centre Coulomb, every centre moving (THIS radial is centre D, as in
     //! \c Repulsion4C): \f$f=\sum_{abcd}W_{abcd}\,(ra\,p_a[a],\ rb\,p_b[b]\,|\,rc\,p_c[c],\ \text{this}\ p_d[d])\f$, \a W at
     //! ((a*nb+b)*nc+c)*nd+d, the four radials at their own centres; \a gA .. \a gD the derivatives w.r.t. ra's, rb's, rc's and this radial's
     //! centre.  Enzyme's reverse mode over the cache-free twin of Repulsion4C (Imp/GaussianRF_AD.C), one pass.  CLIENT: the molecular HF
@@ -524,15 +524,15 @@ public:
     double Overlap3C  (const PrimitiveStore& s, rf_t& ra, rf_t& rb, po_t& pa, po_t& pb, po_t& pc) const; // this is centre C
     double Repulsion3C(const PrimitiveStore& s, rf_t& ra, rf_t& rb, po_t& pa, po_t& pb, po_t& pc) const; // this is centre C
     double Repulsion4C(const PrimitiveStore& s, rf_t& ra, rf_t& rb, rf_t& rc, po_t& pa, po_t& pb, po_t& pc, po_t& pd) const; // this is D
-    //! \brief A SHELL QUARTET at once (this is D): \a out[((a*nb+b)*nc+c)*nd+d] = \c Repulsion4C for components pa[a], pb[b], pc[c],
-    //! pd[d] of the four shells (each shell shares its radial).  Per primitive quartet the Ω pair, the RNLM table and \f$\lambda\f$ are
+    //! \brief An LMultiplet QUARTET at once (this is D): \a out[((a*nb+b)*nc+c)*nd+d] = \c Repulsion4C for components pa[a], pb[b], pc[c],
+    //! pd[d] of the four LMultiplets (each LMultiplet shares its radial).  Per primitive quartet the Ω pair, the RNLM table and \f$\lambda\f$ are
     //! looked up ONCE (the per-component call looked them up per component quartet: 6⁴ times on a d quartet).  Each component's sum runs
     //! over the primitive quartets in the per-component call's order with its arithmetic, so the values are BIT-IDENTICAL to it.
     void   Repulsion4CBlock(const PrimitiveStore& s, rf_t& ra, rf_t& rb, rf_t& rc, const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
                             const Polarization* pc, size_t nc, const Polarization* pd, size_t nd, double* out) const;
 
     //! \brief Whether \a o is built on EXACTLY this radial's primitives (the same centre, L and exponents, in order; the contraction
-    //! coefficients may differ): two shells of one GENERAL CONTRACTION (MOLOPT's two s shells on one exponent set), whose primitive
+    //! coefficients may differ): two LMultiplets of one GENERAL CONTRACTION (MOLOPT's two s Contractions on one ExponentSet), whose primitive
     //! integrals are the same numbers.
     bool SharesPrimitivesWith(const GaussianRF& o) const;
     //! \brief A GENERAL-CONTRACTION GROUP QUARTET at once (McMurchie-Davidson "evaluation in blocks"; OpenWork §4, lane H 2026-11-11).
@@ -572,7 +572,7 @@ public:
                                       const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
                                       const Polarization* pc, size_t nc, const PrimitivePairTable& abΩ, double* out);
     //! \brief THE POINT-CHARGE COULOMB GROUP BLOCK (lane S 2026-11-25, the δ-projection Hartree): \f$(ab|\delta_r)=\int\phi_a\phi_b(r')
-    //! /|r'-r|\,dr'\f$ for every member pair of two shell groups and ONE point \a r: \a out[m*n+q] with m=ia*mb+ib, q=a*nb+b, the
+    //! /|r'-r|\,dr'\f$ for every member pair of two LMultiplet groups and ONE point \a r: \a out[m*n+q] with m=ia*mb+ib, q=a*nb+b, the
     //! per-member radial coefficients applied, the norms NOT (the evaluator's).  It is \c Repulsion3CGroupBlock with the fit function a
     //! unit point charge (the reduced exponent \f$p\alpha/(p+\alpha)\to p\f$), i.e. \c Nuclear's kernel (\c PairNuclear) at a single unit
     //! positive charge, so the sign is +.  WORKER-SAFE: the ab Ω come in, \a R and \a t are the caller's scratch (one per worker).
@@ -616,7 +616,7 @@ public:
     virtual double  operator()(const rvec3_t&) const;
     //! \f$\nabla_r g\f$ (the ScalarFunction face): the polarized gradient below with \f$p=(0,0,0)\f$.
     virtual rvec3_t Gradient  (const rvec3_t&) const;
-    //! \f$\nabla_r[\,p(r-C)\,g(r)\,]\f$, one Cartesian component of this shell: Enzyme's reverse-mode derivative of exactly the
+    //! \f$\nabla_r[\,p(r-C)\,g(r)\,]\f$, one Cartesian component of this LMultiplet: Enzyme's reverse-mode derivative of exactly the
     //! value operator()(r) and Polarization::operator() compute (GeometryOptimizationPlan, "DERIVATIVES ARE ENZYME'S"; registered in
     //! Imp/GaussianRF_AD.C, gated against the central difference of the values in tests/M_GeometryDerivatives.C).  Every Cartesian
     //! evaluator (PG_Cart, PG_LibCint, PG_Spherical) takes its basis gradient from here; there is no hand derivative.

@@ -67,7 +67,7 @@ inline int WorkerThreads()
 //  ONE LEVEL OF THREADS AT A TIME (doc/KAxisPlan.md §5 ruling 2, 2026-10-27).
 //
 //  An OUTER loop runs independent items (k-blocks, block pairs) concurrently when it is at least as wide as the thread
-//  count; otherwise it runs serially and the INNER loops (shell pairs, mesh points) keep the threads, as before.  Never
+//  count; otherwise it runs serially and the INNER loops (LMultiplet pairs, mesh points) keep the threads, as before.  Never
 //  both: a worker thread of an outer loop is marked (OuterLoopScope), and every inner region asks InnerThreads(), which
 //  answers 1 there.  Explicit rather than left to the OpenMP runtime's nesting default.
 //
@@ -183,7 +183,7 @@ std::string ThreadSummary();
 //! The standing rule was "one level of parallelism, ours": flat OpenMP regions above (pair loops,
 //! XC-mesh tables), BLAS pinned underneath.  But at the site that motivated this -- the XC-mesh
 //! quadrature \f$H_{xc}=\Phi^\dagger\mathrm{diag}(wv)\Phi\f$ -- **there is no level above.**
-//! `CompositeWF`'s Fock assembly walks the irrep blocks in a PLAIN SERIAL `for`, and there is no
+//! `Blocked_WF`'s Fock assembly walks the irrep blocks in a PLAIN SERIAL `for`, and there is no
 //! `#pragma omp` anywhere in `WaveFunction` or `Hamiltonian`.  So the dispatched `zgemm` runs on one
 //! core with eleven idle, and letting BLAS have them oversubscribes nothing: our OpenMP regions and
 //! this GEMM never overlap in TIME.  (doc/Benchmark.md §7c read the same 1.21× as "the level above is
@@ -204,7 +204,7 @@ void FixBlasThreads();
 //! -- same shape, same reason: a process-wide runtime setting belongs in the source where it can be read, not in someone's shell.
 //!
 //! ⛔ WHY (measured 2026-09-04).  LLVM's libomp spins for **200 ms** after every parallel region before
-//! letting a thread sleep (`KMP_BLOCKTIME`, default 200).  Our regions are PER SHELL PAIR -- short and
+//! letting a thread sleep (`KMP_BLOCKTIME`, default 200).  Our regions are PER LMULTIPLET PAIR -- short and
 //! very numerous -- so the threads spend most of their life spinning on a barrier, and every spun cycle
 //! is billed as CPU.  On NaF SR2 Γ at 12 threads:
 //!

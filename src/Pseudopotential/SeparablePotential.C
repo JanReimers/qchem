@@ -22,6 +22,7 @@ export module qchem.Pseudopotential.SeparablePotential;
 import std.compat;
 export import qchem.BasisSet.Orbital_PP_IBS;   // SpeciesProjectorSet(+_R,+_Gaussian), Math::Gaussian
 import qchem.Math;   // Pi, FourPi
+import qchem.FaceMissing;   // RequireFace: a species model without the view the basis needs is said loudly, with its Z
 
 export namespace qchem::Pseudopotential
 {
@@ -292,31 +293,36 @@ public:
     //! via the shared SpeciesProjectorSet core) -- a dual-view model (HGH) is-a SeparablePotential_R too.
     virtual double RadialR(int Z, size_t p, double r) const override
     {
-        const auto* rface=dynamic_cast<const SeparablePotential_R*>(&Get(Z));
-        assert(rface && "MultiSpecies_SeparablePotential::RadialR: sub-model has no real-space view");
-        return rface->RadialR(Z,p,r);
+        return RequireFace<SeparablePotential_R>(Get(Z), "MultiSpecies_SeparablePotential::RadialR", Species(Z), kNeedsRealSpace)
+            .RadialR(Z,p,r);
     }
     virtual double SharpnessR(int Z, size_t p) const override
     {
-        const auto* rface=dynamic_cast<const SeparablePotential_R*>(&Get(Z));
-        assert(rface && "MultiSpecies_SeparablePotential::SharpnessR: sub-model has no real-space view");
-        return rface->SharpnessR(Z,p);
+        return RequireFace<SeparablePotential_R>(Get(Z), "MultiSpecies_SeparablePotential::SharpnessR", Species(Z), kNeedsRealSpace)
+            .SharpnessR(Z,p);
     }
     //! The closed-Gaussian view: forwarded the same way (every species model must supply it for the router
     //! to; today HGH and the Gaussian demonstrator both do).
     virtual std::vector<Math::Gaussian> AsGaussians(int Z, size_t p) const override
     {
-        const auto* gface=dynamic_cast<const SeparablePotential_Gaussian*>(&Get(Z));
-        assert(gface && "MultiSpecies_SeparablePotential::AsGaussians: sub-model has no closed-Gaussian view");
-        return gface->AsGaussians(Z,p);
+        return RequireFace<SeparablePotential_Gaussian>(Get(Z), "MultiSpecies_SeparablePotential::AsGaussians", Species(Z),
+                                                        kNeedsGaussianForm).AsGaussians(Z,p);
     }
 private:
+    //! The species' model; an unregistered Z throws (a broken wiring invariant: the factory registers every species).
     const SeparablePotential& Get(int Z) const
     {
         auto it=itsByZ.find(Z);
-        assert(it!=itsByZ.end() && "MultiSpecies_SeparablePotential: no model registered for this species Z");
+        if (it==itsByZ.end())
+            throw std::logic_error("MultiSpecies_SeparablePotential: no projector model registered for "+Species(Z)
+                                   +" (the factory registers every species of the structure, even a purely local one)");
         return *it->second;
     }
+    static std::string Species(int Z) { return "species Z="+std::to_string(Z); }
+    //! The two remedies a user can state when a species' model lacks a view the basis needs (refusal wording).
+    static constexpr const char* kNeedsRealSpace   ="state a pseudopotential with a real-space projector form for this species (HGH/GTH)";
+    static constexpr const char* kNeedsGaussianForm="state a pseudopotential with a closed-Gaussian projector form for this species "
+                                                    "(HGH/GTH), or a plane-wave orbital basis";
     std::map<int, std::shared_ptr<const SeparablePotential>> itsByZ;   //!< atomic number -> that species' projector model
 };
 

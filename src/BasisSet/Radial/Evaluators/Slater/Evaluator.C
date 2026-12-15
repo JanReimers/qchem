@@ -15,6 +15,7 @@ import qchem.BasisSet.Internal.Cache4;
 import qchem.Symmetry.Atom.Spherical;
 import qchem.IntPow;
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 export namespace qchem::BasisSet::Radial::Evaluators::Slater
 {
@@ -33,7 +34,7 @@ public:
         , l(Symmetry::Atom::Getl(ir))
         {ns=norms();}
     //! \brief A COULOMB-FIT block whose functions are spherical charge distributions of their own radial power:
-    //! \f$f_i(r) = n_i\, r^{2 m_i} e^{-\zeta_i r}\f$ (\a ms[i] = m_i).  An l-shell's density is \f$r^{2l} e^{-(\zeta_a+\zeta_b) r}\f$, so the fit
+    //! \f$f_i(r) = n_i\, r^{2 m_i} e^{-\zeta_i r}\f$ (\a ms[i] = m_i).  An l LMultiplet's density is \f$r^{2l} e^{-(\zeta_a+\zeta_b) r}\f$, so the fit
     //! of a heavy atom wants m = l: an s-only set (m = 0, the classic fit) builds that shape only from near-dependent exponents (Slater U:
     //! the s block x 2 costs 32 mHa, and a densified s set stalls 1.5 mHa out; lane B 2026-11-14).  \a ir must be an s (l = 0) irrep: the
     //! functions are spherical whatever their power.  With no \a ms every formula below is the classic one, to the bit.
@@ -257,8 +258,7 @@ public:
     virtual void Register(Cache4_Client * eval)
     {
         assert(eval);
-        auto hfeval=dynamic_cast<HF_Evaluator*>(eval);
-        assert(hfeval);
+        auto hfeval=&RequireFace<HF_Evaluator>(eval, "Slater Cache4 Register", "an evaluator of the cache's family");
         hfeval->Register(&grouper);
         //
         //  At this point we need sweep through all Cacheable4* (Rks) in Cache4::cache_t

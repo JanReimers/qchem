@@ -1,10 +1,10 @@
 // File: M_BareCoulomb.C  The BareCoulombSource face (DFT+U increment 3, ACBN0): the raw (m1 m2|m3 m4) tensor
-// over a chosen function subset, against the textbook shell averages of ONE normalised d Gaussian shell.
+// over a chosen function subset, against the textbook NLManifold averages of ONE normalised d Gaussian LMultiplet.
 //
 // For a single radial function R(r) and the five real d harmonics, every two-electron integral is a
 // combination of three Slater integrals F^0, F^2, F^4 -- and three averages are exactly known:
-//     (1/25) Sum_ij (ii|jj)        = F^0                  (the shell-averaged Coulomb U_bare; basis-invariant)
-//     (1/20) Sum_{i!=j} (ij|ij)    = (5/98)(F^2 + F^4)    (the shell-averaged exchange J_bare in the REAL basis)
+//     (1/25) Sum_ij (ii|jj)        = F^0                  (the NLManifold-averaged Coulomb U_bare; basis-invariant)
+//     (1/20) Sum_{i!=j} (ij|ij)    = (5/98)(F^2 + F^4)    (the NLManifold-averaged exchange J_bare in the REAL basis)
 //     (ii|ii) = F^0 + 4F^2/49 + 36F^4/441, the same for all five real d orbitals.
 // ⚠ The often-quoted J = (F^2+F^4)/14 is a DIFFERENT average (Anisimov's, over complex-harmonic pairs with
 // U_mm' - J_mm' combined); the real-basis pair average is (5/7) of it -- verified 2026-09-21 by an
@@ -56,7 +56,7 @@ const BasisSet::Real_OIBS& FirstBlock(const std::shared_ptr<const BasisSet::Real
     for (auto b : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) return *b;
     throw std::logic_error("no block");
 }
-//! The columns of every l=\a L shell in the block (the (exponents, LMax) ctor builds EVERY shell 0..LMax).
+//! The columns of every l=\a L LMultiplet in the block (the (exponents, LMax) ctor builds EVERY LMultiplet 0..LMax).
 std::vector<size_t> LMultipletColumns(const BasisSet::Real_OIBS& blk, int L)
 {
     std::vector<size_t> c;
@@ -75,7 +75,7 @@ TEST(BareCoulomb, OneDMultipletReproducesTheSlaterAveragesF0And5F2F4Over98)
     std::shared_ptr<const BasisSet::Real_BS> cbs(cart);
     auto view=BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);
     const auto& sph=FirstBlock(view);
-    const std::vector<size_t> d=LMultipletColumns(sph, 2);             // the FIVE harmonics of the one d shell
+    const std::vector<size_t> d=LMultipletColumns(sph, 2);             // the FIVE harmonics of the one d LMultiplet
     ASSERT_EQ(d.size(), 5u);
     const BasisSet::ERI4Block eri=dynamic_cast<const BasisSet::BareCoulombSource&>(sph).BareCoulomb(d);
     ASSERT_EQ(eri.Size(), 5u);
@@ -90,8 +90,8 @@ TEST(BareCoulomb, OneDMultipletReproducesTheSlaterAveragesF0And5F2F4Over98)
         EXPECT_GE(eri(i,j,i,j), -1e-12);
     }
     U/=25.0; J/=20.0;
-    EXPECT_NEAR(U, F0, 2e-6*F0)            << "the shell-averaged Coulomb is F^0";
-    EXPECT_NEAR(J, 5.0*(F2+F4)/98.0, 2e-6*F0)  << "the real-basis shell-averaged exchange is (5/98)(F^2+F^4)";
+    EXPECT_NEAR(U, F0, 2e-6*F0)            << "the NLManifold-averaged Coulomb is F^0";
+    EXPECT_NEAR(J, 5.0*(F2+F4)/98.0, 2e-6*F0)  << "the real-basis NLManifold-averaged exchange is (5/98)(F^2+F^4)";
     for (size_t i=0;i<5;i++) EXPECT_NEAR(eri(i,i,i,i), F0+4*F2/49+36*F4/441, 2e-6*F0) << "orbital " << i;
     // The 8-fold symmetry survives the transform.
     for (size_t a1=0;a1<5;a1++) for (size_t b=0;b<5;b++) for (size_t c=0;c<5;c++) for (size_t d=0;d<5;d++)
@@ -132,7 +132,7 @@ TEST(BareCoulomb, TheCartesianBlockAnswersDirectlyAndASubsetIsASubTensor)
 // as basis functions and carried to the set's functions on all four indices.
 namespace
 {
-//! The engine's spherical-view block over \a exps with every shell 0..\a LMax at the origin.
+//! The engine's spherical-view block over \a exps with every LMultiplet 0..\a LMax at the origin.
 std::shared_ptr<const BasisSet::Real_BS> EngineView(const rvec_t& exps, int LMax)
 {
     static Molecule mol; static bool once=false;
@@ -142,8 +142,8 @@ std::shared_ptr<const BasisSet::Real_BS> EngineView(const rvec_t& exps, int LMax
     std::shared_ptr<const BasisSet::Real_BS> cbs(cart);
     return BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);
 }
-//! The view's columns of the l=\a L shell with exponent \a alpha, in the SET's m order (p: y,z,x; the view keeps a
-//! pass-through p shell in its Cartesian x,y,z order).
+//! The view's columns of the l=\a L LMultiplet with exponent \a alpha, in the SET's m order (p: y,z,x; the view keeps a
+//! pass-through p LMultiplet in its Cartesian x,y,z order).
 std::vector<size_t> ViewLMultiplet(const BasisSet::Real_OIBS& blk, int L, double alpha)
 {
     for (const auto& sh : dynamic_cast<const BasisSet::AoLMultipletSource&>(blk).GetAoLMultiplets())
@@ -154,7 +154,7 @@ std::vector<size_t> ViewLMultiplet(const BasisSet::Real_OIBS& blk, int L, double
             if (L==1) c={c[1],c[2],c[0]};
             return c;
         }
-    throw std::logic_error("ViewShell: no such shell");
+    throw std::logic_error("ViewLMultiplet: no such LMultiplet");
 }
 void ExpectSameTensor(const BasisSet::ERI4Block& a, const BasisSet::ERI4Block& b, double tol)
 {
@@ -178,8 +178,8 @@ TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOnOnePrimitiveDMultiplet)
 
 TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOnAContractedDMultiplet)
 {
-    // R = 0.6 r^2 e^{-0.9 r^2} + 0.4 r^2 e^{-2.5 r^2} (normalised by the set); the engine's two unit-normalised d shells
-    // carry it through T(s m, m) = c_s / (N_s Nset), N_s the shell's own radial norm.
+    // R = 0.6 r^2 e^{-0.9 r^2} + 0.4 r^2 e^{-2.5 r^2} (normalised by the set); the engine's two unit-normalised d LMultiplets
+    // carry it through T(s m, m) = c_s / (N_s Nset), N_s the Contraction's own radial norm.
     const rvec_t al{0.9, 2.5}, c{0.6, 0.4};
     BasisSet::GaussianAtomCentredSet set; set.Add(rvec3_t{0,0,0}, 2, {Math::Gaussian{c[0],0,al[0]}, Math::Gaussian{c[1],0,al[1]}});
     const double nset=std::sqrt(BasisSet::GaussianAtomCentredSet::RadialNorm2(2, {Math::Gaussian{c[0],0,al[0]}, Math::Gaussian{c[1],0,al[1]}}));
@@ -198,15 +198,15 @@ TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOnAContractedDMultiplet)
 
 TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOverTheContractedLMultipletItself)
 {
-    // D-CONTRACTED-SHELL: the engine built over the CONTRACTED d shell (6 Cartesian functions, 5 in the view) from the set's own
-    // record -- no per-primitive shells and no hand transform.  Three primitives, signs mixed, as a pseudo-atomic radial has.
+    // D-CONTRACTED-SHELL: the engine built over the CONTRACTED d LMultiplet (6 Cartesian functions, 5 in the view) from the set's own
+    // record -- no per-primitive LMultiplets and no hand transform.  Three primitives, signs mixed, as a pseudo-atomic radial has.
     const rvec_t al{0.4, 1.1, 3.7}, c{0.5, -0.3, 0.8};
     std::vector<Math::Gaussian> radial; for (size_t i=0;i<al.size();i++) radial.push_back(Math::Gaussian{c[i],0,al[i]});
     BasisSet::GaussianAtomCentredSet set; set.Add(rvec3_t{0,0,0}, 2, radial);
 
     auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet;
     auto* oibs=new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedLMultiplet{rvec3_t{0,0,0}, 2, al, c}});
-    EXPECT_EQ(oibs->GetNumFunctions(), 6u) << "one contracted d shell: six Cartesian components, not 6 per primitive";
+    EXPECT_EQ(oibs->GetNumFunctions(), 6u) << "one contracted d LMultiplet: six Cartesian components, not 6 per primitive";
     cart->Insert(oibs);
     std::shared_ptr<const BasisSet::Real_BS> cbs(cart);
     auto view=BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);

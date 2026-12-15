@@ -25,6 +25,7 @@ import qchem.BasisSet.Gaussian.Point.Factory;   // Gaussian::Factory
 import qchem.Structure;
 import qchem.Types;
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 using namespace qchem;
 
@@ -79,7 +80,7 @@ rsmat_t WaterRepulsion(int k)
     using namespace BasisSet::Gaussian;
     std::unique_ptr<BasisSet::Real_BS> bs(Factory(BasisSetData::DZVP, &m, Engine::MnD, Angular::Cartesian));
     std::unique_ptr<const BasisSet::rFIT_CD_ABS> fit(bs->CreateCDFitBasisSet(&m));
-    return dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit).Repulsion().Ref();   // the hub accessor (a ReadOnly since batch 1), copied once
+    return RequireFace<BasisSet::FIT_CD_NonOrtho>(*fit, "readonlybench", "the density fit").Repulsion().Ref();   // the hub accessor (a ReadOnly since batch 1), copied once
 }
 
 void Bench(const std::string& name, const rsmat_t& G)

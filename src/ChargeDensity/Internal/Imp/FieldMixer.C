@@ -9,8 +9,7 @@ import qchem.Reporting;                       // FormatGuard
 namespace qchem::ChargeDensity
 {
 
-KerkerStepResult KerkerStep(const ΔG_Map& in, const ΔG_Map& out, double alpha, double G0,
-                            const ReciprocalLattice& recip, bool withCuspCorrection)
+KerkerStepResult KerkerStep(const ΔG_Map& in, const ΔG_Map& out, double alpha, double G0, const ReciprocalLattice& recip)
 {
     const double G0sq = G0*G0;
     // f_K(dm) = |G|^2 / (|G|^2 + G0^2): damps the low-G (charge-transfer) update, ->1 at large |G|.  UNLIKE the
@@ -53,18 +52,12 @@ KerkerStepResult KerkerStep(const ΔG_Map& in, const ΔG_Map& out, double alpha,
         binPow[b]+=d2; binF[b]+=fk*d2; gPow+=g*d2;
     };
     // rho_mix = rho_in + alpha*f_K*(rho_out - rho_in), over the union of {G} in `in` and `out`.
-    // THE CUSP-DEFICIT CORRECTION (doc/OpenWork.md N4), formed HERE because both terms are already in hand:
-    // corr = rho_mix - rho_out = (alpha*f(G) - 1) * delta.  XC samples rho[D]_exact + IFT[corr], whose
-    // band-limited content is IDENTICALLY rho_mix -- so Kerker's f(G) reaches XC unmodified and there is no
-    // alpha_eff to choose.  One subtraction per G; the map is deposited below.
-    ΔG_Map corr;
     for (const auto& [dm, rin] : in)
     {
         auto io = out.find(dm);
         const dcmplx rout = (io!=out.end()) ? dcmplx(io->second) : dcmplx(0.0);
         const double f=fK(dm);
         mix[dm] = dcmplx(rin) + alpha*f*(rout - dcmplx(rin));
-        if (withCuspCorrection) corr[dm]= dcmplx(mix[dm]) - rout;    // rho_out absent => rho[D] = 0 there
         accum(f, rout - dcmplx(rin), recip.GetGLength(dm));
     }
     for (const auto& [dm, rout] : out)
@@ -72,10 +65,9 @@ KerkerStepResult KerkerStep(const ΔG_Map& in, const ΔG_Map& out, double alpha,
         {
             const double f=fK(dm);
             mix[dm] = alpha*f*dcmplx(rout);
-            if (withCuspCorrection) corr[dm]= dcmplx(mix[dm]) - dcmplx(rout);   // = (alpha*f - 1) * rho_out
             accum(f, dcmplx(rout), recip.GetGLength(dm));      // delta = rho_out - 0
         }
-    KerkerStepResult r{std::move(mix), std::move(corr), (den>0.0) ? std::sqrt(num/den) : 0.0};   // den==0 => converged
+    KerkerStepResult r{std::move(mix), (den>0.0) ? std::sqrt(num/den) : 0.0};   // den==0 => converged
     if (spectrum && den>0.0)
     {
         // Power FRACTION per bin (not absolute power): the shape is the question, and the residual's

@@ -25,7 +25,7 @@ Cache4::~Cache4()
 //  (client.l <= Rk.LMax), so we keep those and erase the rest.
 //
 //  NB: erasing on the WRONG side here (evicting the supported entries) silently wipes the whole cache on
-//  every new basis -- the registering basis's l=0 shell is <= every LMax -- destroying all cross-element
+//  every new basis -- the registering basis's l=0 LMultiplet is <= every LMax -- destroying all cross-element
 //  Rk reuse (a heavy atom can no longer warm the pool for its lighter, subset-exponent siblings).
 void Cache4::Register(Cache4_Client* client)
 {

@@ -1,5 +1,5 @@
 // File: M_SALCRepresentation.C  A molecular SALC block end to end (V-BS-SYMMETRY S3): every IBS is a Representation, and on water
-// the two molecular realizations are checked against each other.  The raw AO block carries the DENSE rep (shell permutation x
+// the two molecular realizations are checked against each other.  The raw AO block carries the DENSE rep (LMultiplet permutation x
 // angular rep); each SALC block carries IDENTITY on the C2v ops it was adapted under.  Identity is exact there because
 // M_g O_Γ = χ_Γ(g) O_Γ with |χ|² = 1 -- so the SALC block's image of O_Γ^T A O_Γ must equal O_Γ^T (raw image of A) O_Γ, and the
 // raw image of a block density O_Γ X O_Γ^T must be that density, for every op, checked against the independent Dense rep.  The trace pairing holds on both blocks with S ≠ 1, and the raw block's
@@ -42,7 +42,7 @@ TEST(SALCRepresentation, WaterSALCBlocksAreIdentityExactlyWhereTheRawDenseRepSay
     h2o.Insert(Site{1, rvec3_t(0, 0.757, -0.467)});
     h2o.Insert(Site{1, rvec3_t(0,-0.757, -0.467)});
     rvec_t exps{1.0, 0.25};
-    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);                          // s + p shells
+    Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);                          // s + p LMultiplets
     auto lMultiplets=ExtractAoLMultiplets(ibs);
     auto pts   =StructureToSymPoints(h2o);
     auto g     =Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);
@@ -61,7 +61,7 @@ TEST(SALCRepresentation, WaterSALCBlocksAreIdentityExactlyWhereTheRawDenseRepSay
         EXPECT_NEAR(Trace(raw.AdjointImage(op,X)*rmat_t(A)), Trace(rmat_t(X)*raw.Image(op,A)), 1e-11);
     }
     EXPECT_THROW((void)raw.Image(Symmetry::SymOp{Matrix3D<double>(0,-1,0, 1,0,0, 0,0,1), rvec3_t(0,0,0)}, A), std::logic_error)
-        << "a C4 about z maps the H shells onto no shell";
+        << "a C4 about z maps the H LMultiplets onto no LMultiplet";
 
     // Each SALC block: Identity on the group, exact against the raw Dense rep; refused off the group.
     size_t col=0, nBlocks=0;

@@ -69,7 +69,7 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell&, 
 //! The mesh \c MakeMesh(cell, mp, ops) builds, ORBIT-FOLDED: the orbit partition (fractional, torus-metric point matching), and on a
 //! Shubnikov op set the per-op spin actions and the flip-fixed points (m = 0 there exactly).
 qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops);
-//! An atom's radial-only mesh: one direction per shell, so every orbit is a single point -- the trivial fold.
+//! An atom's radial-only mesh: one direction per RadialSphere, so every orbit is a single point -- the trivial fold.
 qcMesh::FoldedMesh MakeFoldedMesh(const Atom&,     const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops);
 //! A molecule's: the orbit partition under \a ops about its centroid; no Shubnikov tags (a spin action throws).  Folded from the image
 //! table \c MakeMesh(Molecule, ops) searches to verify the mesh, so every point is matched under every op once, not twice.

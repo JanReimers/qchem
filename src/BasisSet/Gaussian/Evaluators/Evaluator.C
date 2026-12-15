@@ -6,7 +6,7 @@
 // up front is what we are deliberately avoiding.
 //
 // Known divergences from the atom version so far:
-//  - NO Getl():  an atom radial carries a single l; a molecular Cartesian shell spreads over components
+//  - NO Getl():  an atom radial carries a single l; a molecular Cartesian LMultiplet spreads over components
 //    each with its own (lx,ly,lz), so "the l" is not a property of the evaluator.
 //  - NO Angular / DirectAk / ExchangeAk:  that is the atomic angular (Ak) factorization of the ERI.
 //    Molecular HF uses the 4-centre McMurchie-Davidson integrals instead.
@@ -72,7 +72,7 @@ template <class E> concept is1E_Evaluator = std::derived_from<E, Evaluator> && r
 // --- Matrix-delivery 1E evaluators (isM_*) --------------------------------------------------------
 // The SECOND evaluator-customer category: an "opaque assembler" that produces whole 1E matrices itself
 // rather than per-element kernels -- a disk / external-code source, or a block-oriented integral library
-// (libcint/libint) that computes shell blocks.  The IBS mixin FORWARDS these instead of running the i,j
+// (libcint/libint) that computes LMultiplet blocks.  The IBS mixin FORWARDS these instead of running the i,j
 // loop (and such an evaluator opts OUT of the shared Omega/RNLM cache -- it owns its own assembly).  An
 // evaluator satisfies is1E_Evaluator (cheap per-element kernels, we loop) OR this (it hands us the matrix);
 // the 1E mixin dispatches on which.  KineticMatrix is the <p^2>=<-nabla^2> block (no 1/2), like Grad2.
@@ -121,8 +121,8 @@ template <class E> concept isM_DFT_Evaluator = std::derived_from<E, Evaluator>
     {e.OverlapThreeC_Matrix  (fit)} -> std::same_as<PairProjection<double>>;
     {e.RepulsionThreeC_Matrix(fit)} -> std::same_as<PairProjection<double>>;
 };
-//! A scalar HF evaluator (\c isHF_Evaluator) that ALSO delivers a whole shell quartet of \c FourC at once, each value the one FourC
-//! gives: the ERI4 loops then walk shell quartets and do the per-primitive-quartet work once per quartet, not once per component
+//! A scalar HF evaluator (\c isHF_Evaluator) that ALSO delivers a whole LMultiplet quartet of \c FourC at once, each value the one FourC
+//! gives: the ERI4 loops then walk LMultiplet quartets and do the per-primitive-quartet work once per quartet, not once per component
 //! quartet (lane H 2026-11-11, the molecular geometry point's ERI4 cost).  Additive: the per-element FourC stays (BareCoulomb, oracles).
 //! It also delivers whole L-CONTRACTION GROUP quartets (\c LContractionGroups: consecutive contractions of one l on the same primitives; \c FourCGroupBlock),
 //! each primitive quartet evaluated once for every member quartet (McMurchie-Davidson's evaluation in blocks; OpenWork §4).

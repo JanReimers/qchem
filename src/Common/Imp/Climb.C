@@ -40,7 +40,7 @@ double SumRoundoff(double nTerms, double scale)
 
 namespace
 {
-//! ln of a shell reading under the rate model, less ln A: ln(e^{-b c1} - e^{-b c2}) = -b c1 + ln(1 - e^{-b (c2 - c1)}).
+//! ln of an annulus reading under the rate model, less ln A: ln(e^{-b c1} - e^{-b c2}) = -b c1 + ln(1 - e^{-b (c2 - c1)}).
 double LnAnnulus(const RateReading& r, double b) {return -b*r.c1+std::log(-std::expm1(-b*(r.c2-r.c1)));}
 }
 
@@ -50,7 +50,7 @@ std::optional<RateTail> FitRateTail(const RateReading& lo, const RateReading& hi
     if (lo.atRoundoff || hi.atRoundoff) return std::nullopt;
     if (!(hi.d<lo.d)) return std::nullopt;
     const double want=std::log(lo.d/hi.d);
-    auto f=[&](double b){return LnAnnulus(lo,b)-LnAnnulus(hi,b)-want;};   // increasing in b: the further shell falls faster
+    auto f=[&](double b){return LnAnnulus(lo,b)-LnAnnulus(hi,b)-want;};   // increasing in b: the further annulus falls faster
     double a=1e-9, z=1e3;
     if (f(a)>=0.0 || f(z)<=0.0) return std::nullopt;   // the ratio is under what any positive rate gives, or beyond any sane rate
     for (int i=0;i<200 && z-a>1e-12*z;i++) { const double m=0.5*(a+z); (f(m)<0.0 ? a : z)=m; }

@@ -11,7 +11,7 @@
 #include <vector>
 
 import qchem.ChargeDensity;                     // Lineage / LineagePtr (the Layer-2 SCF-lineage head)
-import qchem.CompositeCD;                       // tComposite_CD<double> (a top-level, lineage-tracked density)
+import qchem.Blocked_CD;                       // tBlocked_CD<double> (a top-level, lineage-tracked density)
 import qchem.ChargeDensity.Imp.IrrepCD;        // FiniteIrrepCD (tests may import Internal)
 import qchem.ChargeDensity.NumericCD;  // NumericCD (molecular SAD seed)
 import qchem.ChargeDensity.SeedCD;      // SeedCD (plane-wave SAD seed)
@@ -58,8 +58,8 @@ TEST(DensityVersion, DistinctAndMonotonicAcrossKinds)
 TEST(DensityLineage, SupersededHeadIsInactive)
 {
     auto lineage = std::make_shared<Lineage>();
-    tComposite_CD<double> A; A.Insert(std::make_unique<FiniteIrrepCD>(), Irrep());   // A.Version() = its front leaf's serial
-    tComposite_CD<double> B; B.Insert(std::make_unique<FiniteIrrepCD>(), Irrep());   // B constructed later -> higher serial
+    tBlocked_CD<double> A; A.Insert(std::make_unique<FiniteIrrepCD>(), Irrep());   // A.Version() = its front leaf's serial
+    tBlocked_CD<double> B; B.Insert(std::make_unique<FiniteIrrepCD>(), Irrep());   // B constructed later -> higher serial
 
     EXPECT_TRUE(A.isActive()) << "an un-tracked density (no lineage) is trivially active";
     EXPECT_TRUE(B.isActive());
@@ -88,7 +88,7 @@ TEST(DensityPin28, OnlyADensityMatrixHasNoFitComponent)
 
     FiniteIrrepCD a;
     EXPECT_TRUE(a.HasNoFitComponent()) << "IrrepCD_Core: the one place D lives";
-    tComposite_CD<double> composite;
+    tBlocked_CD<double> composite;
     EXPECT_FALSE(composite.HasNoFitComponent()) << "an empty composite has no D";
     composite.Insert(std::make_unique<FiniteIrrepCD>(), Irrep());
     composite.Insert(std::make_unique<FiniteIrrepCD>(), Irrep());

@@ -167,21 +167,21 @@ Gaussian::RasterLadderSizes PredictRasterLadderSizes(const ::qchem::Lattice_3D& 
 //! (it rode in the imposition until V-MESH-FACTORY step 4: an imposition supplies ops, never geometry).
 void EmitGpwGrids(const Gaussian::GpwRasterLadder& ladder, const BasisSet::Real_BS& mol, const CrystalImposition& imp, const UnitCell& cell);
 
-//! \brief THE VET-STAGE TRIM (doc/Pins.md pin 22): the cell basis with its near-dependent diffuse shells
+//! \brief THE VET-STAGE TRIM (doc/Pins.md pin 22): the cell basis with its near-dependent diffuse LMultiplets
 //! removed ONCE, per element, BEFORE anything downstream is built -- so that the ortho step at \a orthoTol has
 //! nothing left to drop in ANY k-block.
 //!
 //! THE LOOP.  Build the Bloch blocks of \a make(trim) on \a lat's FULL k-mesh (analytic overlaps only -- no
-//! grids); ask every block which AOs a pivoted Cholesky at \a orthoTol would drop; map each to its shell
-//! (\c AoLMultipletSource: centre -> element, rep -> l); trim the MOST DIFFUSE shell of the implicated (element, l)
+//! grids); ask every block which AOs a pivoted Cholesky at \a orthoTol would drop; map each to its LMultiplet
+//! (\c AoLMultipletSource: centre -> element, rep -> l); trim the MOST DIFFUSE LMultiplet of the implicated (element, l)
 //! -- the conventional choice, and deterministic, unlike which member of a near-dependent pair a greedy pivot
-//! happens to discard -- and repeat until no block drops anything.  One shell per pass, because removing
-//! the most diffuse shell usually cures the rest of the near-dependence it was part of.
-//! \param make   builds the cell basis read WITHOUT the given shells (\c Gaussian::Factory's \c trim).
+//! happens to discard -- and repeat until no block drops anything.  One LMultiplet per pass, because removing
+//! the most diffuse LMultiplet usually cures the rest of the near-dependence it was part of.
+//! \param make   builds the cell basis read WITHOUT the given LMultiplets (\c Gaussian::Factory's \c trim).
 //! \param p      the GPW knobs of the run (images, kShift); imposition is ignored -- the vet always sees
 //!               the full mesh, because the rank decision is a property of the BASIS, not of a fold.
-//! THROWS on a CARTESIAN shell with l >= 2 in the implicated set: its l-2 contaminants (s inside d) make
-//! "the most diffuse shell of that l" the wrong cut (pin 22 (a)); spherical bases only, for now.
+//! THROWS on a CARTESIAN LMultiplet with l >= 2 in the implicated set: its l-2 contaminants (s inside d) make
+//! "the most diffuse LMultiplet of that l" the wrong cut (pin 22 (a)); spherical bases only, for now.
 //! Reports its decision as a BASIS (element, l, exponents), never as AO indices (pin 17 / pin 22).
 struct VetTrimResult
 {
@@ -194,11 +194,11 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                            const std::function<std::shared_ptr<const BasisSet::Real_BS>(const Gaussian::LMultipletTrim&)>& make,
                            const GPWParams& p, double orthoTol);
 
-//! \brief THE SHELL WHAT-IF (the user 2026-11-11, the GUI's basis-conditioning table): which SHELL to switch off, judged by what
+//! \brief THE CONTRACTION WHAT-IF (the user 2026-11-11, the GUI's basis-conditioning table): which CONTRACTION to switch off, judged by what
 //! switching it off DOES.  Built once from the UNTRIMMED cell basis: the analytic overlap S of every Bloch block on \a lat's FULL
 //! k-mesh (no fold, no grids -- exactly as \c VetStageTrim sees it, in each block's NATIVE scalar) and, per block, the AO indices of
-//! every shell.  A shell is a basis fact (element, l, exponents; pin 22), so it is switched off at EVERY site of its element and every
-//! k, never one AO.  Switching shells off is deleting their rows and columns of S -- the overlap of the trimmed basis -- so a question
+//! every Contraction.  A Contraction is a basis fact (element, l, exponents; pin 22), so it is switched off at EVERY site of its element and every
+//! k, never one AO.  Switching Contractions off is deleting their rows and columns of S -- the overlap of the trimmed basis -- so a question
 //! is a handful of factorizations, never a rebuild.  ONE METRIC with the vet stage: lambda_min and cond from S's spectrum, and HEALTHY
 //! = no k-block drops an AO under \c PivotedCholeskyDrops at the floor (the vet stage's own stopping test at its orthoTol).
 class ContractionConditioning
@@ -206,30 +206,30 @@ class ContractionConditioning
 public:
     struct Contraction { int Z; int l; rvec_t exponents; size_t nAO; };   //!< nAO: its functions in ONE k-block (every site of Z)
     struct Block { std::string k; size_t nFunctions; double lambdaMin, cond; size_t aoDrops; };
-    //! The conditioning of the basis with only the \a kept shells, and per shell what TOGGLING it alone would do.
+    //! The conditioning of the basis with only the \a kept Contractions, and per Contraction what TOGGLING it alone would do.
     struct Answer
     {
         std::vector<Block> blocks;                 //!< per k of the full mesh
         double             lambdaMin=0, cond=0;    //!< worst over k
         std::string        worstK;                 //!< where lambdaMin is
         size_t             aoDrops=0;              //!< PivotedCholeskyDrops at the floor, summed over k: 0 = healthy
-        size_t             nFunctions=0;           //!< per k-block, the kept shells' functions
-        //! Per shell, with this ONE shell toggled (a kept one removed, a removed one restored): lambda_min and cond (worst over k),
+        size_t             nFunctions=0;           //!< per k-block, the kept Contractions' functions
+        //! Per Contraction, with this ONE toggled (a kept one removed, a removed one restored): lambda_min and cond (worst over k),
         //! and the AO drops at the floor (summed over k).
         std::vector<double> lambdaMinToggled, condToggled;
         std::vector<size_t> aoDropsToggled;
-        //! Per shell: its share of the near-null space at the worst k -- the sum over its AOs of |v|^2 over the eigenvectors under
-        //! the floor (the lowest one when none is), divided by their number: a fraction in [0,1] summing to 1 over the kept shells.
+        //! Per Contraction: its share of the near-null space at the worst k -- the sum over its AOs of |v|^2 over the eigenvectors under
+        //! the floor (the lowest one when none is), divided by their number: a fraction in [0,1] summing to 1 over the kept Contractions.
         std::vector<double> participation;
         bool Healthy() const {return aoDrops==0;}
     };
     ContractionConditioning(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,   //!< \a meshMaker as VetStageTrim's
                       std::shared_ptr<const BasisSet::Real_BS> untrimmed, const GPWParams& p);
     const std::vector<Contraction>& Contractions() const [[clang::lifetimebound]] {return itsContractions;}
-    //! \a kept: one flag per \c Shells() entry.  \a floor: the pivot floor (an orthoTol) and the near-null eigenvalue bound.
-    //! WRITES ITS RECORD one level in (the caller opens the scope): the verdict, a \c blocks row per k, a \c shells row per shell.
+    //! \a kept: one flag per \c Contractions() entry.  \a floor: the pivot floor (an orthoTol) and the near-null eigenvalue bound.
+    //! WRITES ITS RECORD one level in (the caller opens the scope): the verdict, a \c blocks row per k, a \c shells row per Contraction.
     Answer Analyze(const std::vector<bool>& kept, double floor) const;
-    //! The \c Shells() flags a stated \a trim leaves on.
+    //! The \c Contractions() flags a stated \a trim leaves on.
     std::vector<bool> KeptBy(const Gaussian::LMultipletTrim& trim) const;
 private:
     struct Spectrum { double lambdaMin, cond; size_t aoDrops, nFunctions; };
@@ -237,7 +237,7 @@ private:
     std::vector<Contraction>                                         itsContractions;
     std::vector<std::string>                                   itsK;      //!< per block
     std::vector<std::variant<hmat_t<double>,hmat_t<dcmplx>>>   itsS;      //!< per block, its native scalar (real at a real k)
-    std::vector<std::vector<std::vector<size_t>>>              itsAOs;    //!< [block][shell] -> AO indices
+    std::vector<std::vector<std::vector<size_t>>>              itsAOs;    //!< [block][contraction] -> AO indices
 };
 
 } //namespace

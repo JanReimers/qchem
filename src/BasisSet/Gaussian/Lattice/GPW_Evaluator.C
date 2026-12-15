@@ -72,7 +72,7 @@ public:
     //!              molecule's; KB bra = the raw home orbital) -- the molecule-in-a-periodic-box configuration
     //!              the finite==lattice gates compare against.  A MODE, not a radius: in the periodic mode
     //!              (default) every lattice sum is an \f$\varepsilon\f$-CONVERGED SERIES enumerated internally
-    //!              per shell pair -- THERE IS NO CUT in r SPACE, and no radius parameter exists
+    //!              per LMultiplet pair -- THERE IS NO CUT in r SPACE, and no radius parameter exists
     //!              (user pin; doc/Pins.md pin 1).
     //! \param group  the run's IMPOSED density group (\f$\{W|\tau\}\f$) -- §3 policy-gated (doc/SymmetryUpgradePlan.md):
     //!              \c GPW_IBS passes it only when the caller asserted imposition (imposeSymmetry); null -- stated -- on a free run,
@@ -271,7 +271,7 @@ public:
     //! The direct cell (geometry accessor -- the XC-quadrature factory needs the cell matrix the
     //! crystal ops act in).
     const UnitCell& Cell() const [[clang::lifetimebound]] {return itsCell;}
-    //! The molecular block these Bloch sums are built over -- for a consumer that needs its SHELL layout
+    //! The molecular block these Bloch sums are built over -- for a consumer that needs its LMULTIPLET layout
     //! (the AoLMultipletSource face on the Bloch block forwards here; +U manifolds, 2026-09-19).
     const BasisSet::Real_OIBS& MolecularBlock() const [[clang::lifetimebound]] {return *itsOrb;}
 
@@ -362,7 +362,7 @@ private:
     //! (No collocation memos since lane G's option A, user ruling 2026-12-05.  CollocMemo, FoldMemo and the rung memos replayed a
     //! density's per-level rho by EXACT equality of D, here on a basis-side object (D-COLLOCMEMO-DENSITY-STATE).  The census showed every
     //! replay was the current iteration's density re-asked by a second consumer, so the replay now lives ON THE DENSITY, keyed by its
-    //! own Version() and the projector's ContentKey (tComposite_CD's ProjectionMemo).  The GPW_COLLOC_MEMO knob went with them.)
+    //! own Version() and the projector's ContentKey (tBlocked_CD's ProjectionMemo).  The GPW_COLLOC_MEMO knob went with them.)
     //! The summed blocks' level densities: ONE \c CollocateDensityFolded on \a lat (every term in \a domain).
     static std::vector<rvec_t> FoldedLevels(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>& terms,
                                             const std::array<uint64_t,2>& domain, const Gaussian::Periodic_Gaussian_IBS* lat, const UnitCell& A,

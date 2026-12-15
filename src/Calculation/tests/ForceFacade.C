@@ -38,7 +38,7 @@ import qchem.Hamiltonian;
 import qchem.Symmetry.Spin;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
-import qchem.BasisSet.AoLMultipletSource;   // the AD kernel's shells
+import qchem.BasisSet.AoLMultipletSource;   // the AD kernel's LMultiplets
 import qchem.Mesh.Product;             // the AD kernel's one-centre mesh template
 import qchem.AD.XCKernel;              // the Enzyme AD spike's kernel
 import qchem.Deck;                     // the Li bcc ball-pair gate's inline deck
@@ -79,7 +79,7 @@ public:
     {
         // The basis's ONE spin-free S (user ruling Q5): the mixed Tr pairs every spin block of W with its spatial symmetry's S block,
         // and THROWS on a W block with no S block or a size mismatch -- the shape check the old per-spin copy made by hand.
-        return Tr(c.MakeEnergyWeightedDensity(), c.itsBasis->GetOverlap().Of<double>());
+        return Tr(c.MakeEnergyWeightedDensity().Of<double>(), c.itsBasis->GetOverlap().Of<double>());
     }
     static MoleculeCalculation::Carry Carry(const MoleculeCalculation& c) {return c.MakeCarry();}
     static rvec3vec_t Forces(const MoleculeCalculation& c) {return c.MakeForces();}
@@ -97,10 +97,9 @@ public:
         f.averages=!c.itsMeshSymmetry->AveragesDensityOverOrbits();
         const std::unique_ptr<Hamiltonian::rHamiltonian> h(c.MakeHamiltonianOn(c.itsSetup->quadratureMesh, f));
         const auto D=c.MakeCarriedDensity(c.MakeCarry());
-        const auto W=c.MakeCarriedDensity(MoleculeCalculation::Carry{c.MakeEnergyWeightedDensity()});
         const auto missing=h->MissingGradients(c.itsBasis, c.itsStructure.get());
         EXPECT_TRUE(missing.empty()) << (missing.empty() ? std::string() : missing.front());
-        return h->RefreshFor(c.itsBasis, D.get()).Forces(W.get(), c.itsStructure.get());
+        return h->RefreshFor(c.itsBasis, D.get()).Forces(c.MakeEnergyWeightedDensity(), c.itsStructure.get());
     }
     //! The setup's point at the POSITIONS of \a at (V-MESH-FACTORY: a point comes out of the setup's typed builder, with its mesh maker).
     static MoleculeSetup::Point PointAt(const MoleculeSetup& setup, const Structure& at)
@@ -147,10 +146,17 @@ public:
     //! positions.
     static const Structure& Structure_(const MoleculeCalculation& c) {return *c.itsSetup->structure;}
     //! THE HAMILTONIAN'S FORCE (GeometryOptimizationPlan §13) at the carried density \a D with the energy-weighted density \a W.
+    static rvec3vec_t Forces(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const BlockedMatrix& W)
+    {
+        const auto cd=c.MakeCarriedDensity(D);
+        return c.itsHam->RefreshFor(c.itsBasis, cd.get()).Forces(W, c.itsStructure.get());
+    }
+    //! The same with a test's own W blocks (a zero W, or D itself): a molecule's real blocks, keyed as the carry's.
     static rvec3vec_t Forces(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const MoleculeCalculation::Carry& W)
     {
-        const auto cd=c.MakeCarriedDensity(D), wd=c.MakeCarriedDensity(W);
-        return c.itsHam->RefreshFor(c.itsBasis, cd.get()).Forces(wd.get(), c.itsStructure.get());
+        BlockedMatrix Wm;
+        Wm.Of<double>()=W.D;
+        return Forces(c, D, Wm);
     }
     static std::vector<std::string> MissingGradients(const MoleculeCalculation& c) {return c.itsHam->MissingGradients(c.itsBasis, c.itsStructure.get());}
     static size_t NumBlocks(const MoleculeCalculation& c) {return c.itsBasis->GetNumIBS();}
@@ -173,7 +179,7 @@ public:
         c.itsHam->RefreshForDensity(c.itsBasis, cd.get());
         return c.itsHam->MakeTermForces(c.itsBasis, cd.get(), c.itsStructure.get());
     }
-    static MoleculeCalculation::Carry EnergyWeighted(const MoleculeCalculation& c) {return {c.MakeEnergyWeightedDensity()};}
+    static BlockedMatrix EnergyWeighted(const MoleculeCalculation& c) {return c.MakeEnergyWeightedDensity();}
     static std::vector<StateBlock> Blocks(const MoleculeCalculation& c) {return c.StateBlocks(true);}
     //! The whole energy breakdown at structure \a at with \a D frozen: for terms MakeTermEnergies leaves out (the whole-system HF ones).
     static EnergyBreakdown TotalEnergyAt(std::shared_ptr<const MoleculeSetup> setup, const Structure& at, const MoleculeCalculation::Carry& D)
@@ -186,7 +192,7 @@ public:
     }
     //! THE PULAY SUM, Σ_blocks Tr(W ∂S/∂R) by each block's overlap pullback, in Forces' sign (added to F): for a model whose Forces()
     //! refuses on a term that is identically zero (Xα at α = 0).
-    static rvec3vec_t Pulay(const MoleculeCalculation& c, const MoleculeCalculation::Carry& W)
+    static rvec3vec_t Pulay(const MoleculeCalculation& c, const BlockedMatrix& W)
     {
         rvec3vec_t F(c.itsStructure->GetNumAtoms(), rvec3_t(0,0,0));
         size_t b=0;
@@ -194,11 +200,11 @@ public:
             for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
             {
                 ++b;
-                const auto g=ibs->MakeOverlapPullback(W.D[ibs->GetIrrep(s)].Ref(), c.itsStructure.get());
+                const auto g=ibs->MakeOverlapPullback(W.Of<double>()[ibs->GetIrrep(s)].Ref(), c.itsStructure.get());
                 EXPECT_TRUE(bool(g));
                 if (g) for (size_t A=0;A<F.size();A++) F[A]+=(*g)[A];
             }
-        EXPECT_EQ(b, W.D.size());
+        EXPECT_EQ(b, W.size());
         return F;
     }
     static MoleculeCalculation::Carry Zero(const MoleculeCalculation::Carry& like)
@@ -296,7 +302,7 @@ public:
         return out;
     }
     //! The AD kernel's data copied out of the converged point \a c: its positions' order, the (sized) mesh's one-centre template, the
-    //! Cartesian shells of its single block, and the carried total D.
+    //! Cartesian LMultiplets of its single block, and the carried total D.
     static AD::XCKernelData XCData(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D)
     {
         AD::XCKernelData d;
@@ -318,10 +324,10 @@ public:
                 AD::XCLMultiplet x;
                 double best=1e300;
                 for (size_t A=0;A<R.size();A++) if (norm(R[A]-sh.center)<best) { best=norm(R[A]-sh.center); x.atom=A; }
-                EXPECT_LT(best, 1e-12) << "a shell sits on an atom";
+                EXPECT_LT(best, 1e-12) << "an LMultiplet sits on an atom";
                 x.offset=sh.offset;
                 const auto mono=sh.rep->Monomials();
-                EXPECT_EQ(mono.size(), sh.nComponents()) << "a Cartesian shell (the kernel's scope)";
+                EXPECT_EQ(mono.size(), sh.nComponents()) << "a Cartesian LMultiplet (the kernel's scope)";
                 for (const auto& m : mono) x.powers.push_back({m.n, m.l, m.m});
                 for (size_t k=0;k<sh.norm.size();k++) x.norms.push_back(sh.norm[k]);
                 for (size_t k=0;k<sh.exponents.size();k++) { x.exponents.push_back(sh.exponents[k]); x.coefficients.push_back(sh.coefficients[k]); }
@@ -1001,16 +1007,16 @@ TEST(HamiltonianForces, OnRealTRIMBlocksAtK222EachTermsForceAndVirialAtFixedDAre
 }
 
 // THE +U TERM AT FIXED D (lane A 2026-12-01; OpenWork 3I "+U has no force and no stress", lane H: every battery cathode is PBE+U).  The
-// pseudo-atomic projector (the default) on both Si 3p shells, U 4 eV, on the sheared, distorted Si cell and 2 % allowance of the raster
+// pseudo-atomic projector (the default) on both Si 3p NLManifolds, U 4 eV, on the sheared, distorted Si cell and 2 % allowance of the raster
 // gates, at k311: the Γ block is a real TRIM block and the k = ±1/3 blocks are complex Bloch blocks, so both pullback routes run.  The +U
 // term's force (one atom, three axes, h 1e-4) and virial (six components) against the finite difference of ITS OWN energy, D frozen on the
 // remade basis -- E_U moves only through the projector B = <chi|phi_U>, so the derivative is the basis's overlap pullback at G = 2 D B W.
 // Unpolarized: E = 2 E_sigma(n_tot/2).  Polarized: a spin-resolved alpha on site 0 splits D_up from D_dn (the run stays a singlet
 // insulator) and puts the alpha shift into W, so a spin or factor-2 slip shows.  Every other term is gated elsewhere; only E_U here.
-// The d shell (l = 2) is the NiO gate's (_Long); the pullback is generic in l (the KB walk's per-(l,m) Gaussian terms).
+// The d NLManifold (l = 2) is the NiO gate's (_Long); the pullback is generic in l (the KB walk's per-(l,m) Gaussian terms).
 namespace
 {
-//! \a dShell: site 1's manifold is l = 2 with a STATED two-Gaussian radial (the facade fills atomicFunction only when it is empty; Si's
+//! \a dMultiplet: site 1's manifold is l = 2 with a STATED two-Gaussian radial (the facade fills atomicFunction only when it is empty; Si's
 //! pseudo-atom has no d), so the d expansion's multi-term Gaussian Y_lm (x²-y², 3z²-r²) and mixed manifold sizes (3 + 5 columns) are gated
 //! on the same cheap cell.  The derivative never asks what the radial is.
 void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool dMultiplet=false)
@@ -1082,7 +1088,7 @@ void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool 
 } // namespace
 TEST(HamiltonianForces, OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDifference)          {ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(false);}
 TEST(HamiltonianForces, OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDifference_Pol)      {ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(true);}
-// The two +U projectors WITHOUT a derivative yet (a matrix square root: S^{1/2} for the site shells, O^{-1/2} for ortho-atomic) are NAMED by
+// The two +U projectors WITHOUT a derivative yet (a matrix square root: S^{1/2} for the site LMultiplets, O^{-1/2} for ortho-atomic) are NAMED by
 // MissingGradients / MissingVirials, never a silent zero force: a relax on them is refused before its first SCF.  Prepared, not converged.
 TEST(HamiltonianForces, TheUProjectorsWithNoDerivativeAreNamedNotZero)
 {
@@ -1095,7 +1101,7 @@ TEST(HamiltonianForces, TheUProjectorsWithNoDerivativeAreNamedNotZero)
         o.scf=PWStressParams(); o.scf.NMaxIter=1;
         const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
         auto c=SolidCalculation::Prepare(setup).TakeValue();
-        const std::string want = ortho ? "ORTHO-ATOMIC" : "site-shell";
+        const std::string want = ortho ? "ORTHO-ATOMIC" : "site-LMultiplet";
         for (const auto& list : {ForceFacadeTests::MissingGradients(*c), ForceFacadeTests::MissingVirials(*c)})
         {
             bool named=false;
@@ -1320,9 +1326,10 @@ TEST(HamiltonianForces, OnPlaneWavesTheSessionsForceIsTheFiniteDifferenceOfItsEn
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small";
 }
 
-// THE SHARED ENERGY-WEIGHTED SNAPSHOT (qchem.SCFState: SnapshotState(..., energyWeighted), what the solid's W is built from) is the
-// molecular facade's own W, block for block: RHF and UHF water, free and SALC-blocked (several blocks, both spins).
-TEST(ForceFacade, TheSharedEnergyWeightedSnapshotIsTheFacadesW)
+// THE WAVE FUNCTION'S W (tWaveFunction::MakeEnergyWeightedDensity, user ruling 2026-12-14) is the band-resolved snapshot with weights f ε
+// (qchem.SCFState: SnapshotState(..., weights), an independent loop: the full matrix, held complex), block for block: RHF and UHF water,
+// free and SALC-blocked (several blocks, both spins).
+TEST(ForceFacade, TheWaveFunctionsWIsTheSnapshotWeightedByFEps)
 {
     const std::vector<RunOptions> cases{{.model=Model::HF, .molecule={.basis="dzvp"}}, {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}},
                                         {.spin=SpinGroup::Polarized, .model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}}};
@@ -1330,14 +1337,23 @@ TEST(ForceFacade, TheSharedEnergyWeightedSnapshotIsTheFacadesW)
     {
         o.scf=Tight(); auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), o)).TakeValue(); (void)c->Converge();
         ASSERT_TRUE(c->IsConverged());
-        const auto W=ForceFacadeTests::EnergyWeighted(*c);
-        const SavedState snap=SnapshotState(ForceFacadeTests::Blocks(*c), "molecule", /*energyWeighted*/true);
+        const BlockedMatrix W=ForceFacadeTests::EnergyWeighted(*c);
         const std::vector<StateBlock> blocks=ForceFacadeTests::Blocks(*c);
-        ASSERT_EQ(snap.blocks.size(), W.D.size());
+        std::vector<rvec_t> fe;
+        for (const StateBlock& r : blocks)
+        {
+            rvec_t w(r.orbitals->GetNumOrbitals());
+            size_t i=0;
+            for (const auto* o : r.orbitals->Iterate()) w[i++]=o->GetOccupation()*o->GetEigenEnergy();
+            fe.push_back(std::move(w));
+        }
+        const SavedState snap=SnapshotState(blocks, "molecule", fe);
+        ASSERT_EQ(snap.blocks.size(), W.size());
+        EXPECT_EQ(W.Of<dcmplx>().size(), 0u) << "a molecule's W is real";
         double largest=0.0;
         for (size_t b=0;b<blocks.size();b++)
         {
-            const ReadOnly<hmat_t<double>> Wb=W.D[blocks[b].irrep];   // the snapshot is in the run's block order, W keyed by irrep
+            const ReadOnly<hmat_t<double>> Wb=W.Of<double>()[blocks[b].irrep];   // the snapshot is in the run's block order, W keyed by irrep
             const size_t n=Wb.rows();
             ASSERT_EQ(snap.blocks[b].D.rows(), n);
             for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
@@ -2256,7 +2272,7 @@ TEST(HamiltonianForces, TheFoldedXCForceIsTheUnfoldedOne_O2Triplet_Long)
 
 // THE DENSITY BALL PAIR ON Li bcc (controller ruling 2026-12-11, A; lane B's ~/Code/qchem6-runs/laneB-ballladder/probe_li_*.log): under the
 // raster ladder's rung gate (L0 below relCutoffSafety x rungGateC x alpha_max, cutoffFactor < 16) a completion level at 2 x L0 carries the
-// density's top G shell, so cutoffFactor 8 reaches effective 16 -- exactly what cutoffFactor 16 (no completion level) reaches.  Measured at a
+// density's top |G| layer, so cutoffFactor 8 reaches effective 16 -- exactly what cutoffFactor 16 (no completion level) reaches.  Measured at a
 // converged D: 8 vs 16 read 3.7e-9 (one G set), 16 vs 32 with the level everywhere 3.6e-8, 8 vs 16 with it nowhere 4.7e-6.  So the pair
 // (8, 16) is REFUSED as a reading, and the round at cutoffFactor 8 reads against 32 (effective 16 vs 32).  No SCF: the ladder's sizes only.
 TEST(DensityBallPair, LiBccCutoffFactor8And16ReachOneGSetSoTheRoundReadsAgainst32)

@@ -26,7 +26,7 @@ export namespace qchem
 //! One reading of the density ball at a fixed D: the Hartree term's distance between the balls \a c1 < \a c2, as the pilot measures it
 //! (max|dH| for a run that consumes H, |dE| otherwise).  Each ball is the EFFECTIVE one, in cutoffFactor units: the finest cutoff the
 //! density reaches over alpha_max (controller ruling 2026-12-11, lane B, option A).  Below the raster ladder's rung gate a completion level at
-//! relCutoffSafety x the ball (2x) carries the density's top G shell, so cutoffFactor 8 reaches 16 -- the same as cutoffFactor 16, which has
+//! relCutoffSafety x the ball (2x) carries the density's top |G| layer, so cutoffFactor 8 reaches 16 -- the same as cutoffFactor 16, which has
 //! no such level.  The climb reads, models and proposes in this coordinate; the policy layer maps a proposal back to a cutoffFactor.
 struct BallReading
 {
@@ -53,7 +53,7 @@ public:
     static constexpr double kClimbOver=25.0;
     //! \brief The margin on the predicted ball (B2): probe kMargin x Need(target).  CALIBRATION, not derived: the model is log-linear in C
     //! and the measured rate ACCELERATES with C (r004: 3.05 over C 2 -> 4, steeper after), so the prediction errs toward a bigger ball; the
-    //! margin covers a rate read across a coarser shell than the next.  The controller's cap bounds it: never more than ONE DOUBLING past the
+    //! margin covers a rate read across a coarser annulus than the next.  The controller's cap bounds it: never more than ONE DOUBLING past the
     //! measured need (kMargin <= 2, asserted below; the engine throws outside (1, 2]).
     static constexpr double kMargin=1.25;
     //! The smallest step a probe takes past the last ball read OVER (a probe at the same ball would re-read it).

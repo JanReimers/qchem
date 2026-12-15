@@ -9,14 +9,14 @@ import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // kRungGateC: what a st
 import qchem.Symmetry.Irrep;                    // Irrep, Spin, SpinIrreps
 import qchem.Symmetry.Lattice_3D.BlochQN;       // Getk (the block's crystal momentum)
 import qchem.BasisSet.Orbital_1E_IBS;           // the per-block bases (real and complex)
-import qchem.CompositeCD;                       // tComposite_CD (the restored density's shape)
+import qchem.Blocked_CD;                       // tBlocked_CD (the restored density's shape)
 import qchem.ChargeDensity.Factory;             // IrrepCD_Factory
 
 namespace qchem
 {
 
 //---------------------------------------------------------------------------------------------------
-//  The canonical BLOCK WALK -- spin irreps outer, basis blocks inner: the order tCompositeWF builds its
+//  The canonical BLOCK WALK -- spin irreps outer, basis blocks inner: the order tBlocked_WF builds its
 //  children in.  Every writer, reader and restorer walks it, so "block b" means one thing in a state.
 //---------------------------------------------------------------------------------------------------
 std::vector<StateBlock> SolidStateBlocks(const BasisSet::Complex_BS& bs, SpinGroup g, const WaveFunction::cWaveFunction* wf)
@@ -79,12 +79,12 @@ void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& M, const BasisSet::Compl
     }
     fp.refuseStr["basis.family"]=id.orbitalBasis;
     if (id.orbitalBasis=="planeWave")
-        // A PLANE-WAVE basis has no shells: its functions are the G-vectors with |k+G|^2/2 < Ecut, so the cutoff -- with the cell
+        // A PLANE-WAVE basis has no LMultiplets: its functions are the G-vectors with |k+G|^2/2 < Ecut, so the cutoff -- with the cell
         // and each block's k and size, all REFUSE -- names them.  (OpenWork §3 "PW states cannot be saved", 2026-10-30.)
         fp.refuseNum["basis.planeWaveEcut"]={id.planeWaveEcut};
     else
     {
-        // The ORBITAL basis, shell by shell: every Bloch block is the Bloch sum of these shells (AoLMultipletSource's own contract), so
+        // The ORBITAL basis, LMultiplet by LMultiplet: every Bloch block is the Bloch sum of these (AoLMultipletSource's own contract), so
         // block 0 speaks for all of them.
         bs.ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>* b)
         {
@@ -140,7 +140,7 @@ void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& M, const BasisSet::Compl
     for (const auto& [knob,on] : id.policy)    fp.warmStr[knob]=on ? "on" : "off";
 }
 
-//! A state written before C4 step 5 filed the functional, the atom positions and the shell centres under REFUSE and had no
+//! A state written before C4 step 5 filed the functional, the atom positions and the LMultiplet centres under REFUSE and had no
 //! pp.set (nor, before 2026-10-30, basis.family): move them to the class they belong to now, and take the run's pp.set for a state that never recorded one (its
 //! species string, still REFUSE, carries the q per element).  Additive: an old file keeps loading.
 StateFingerprint MigrateSolidFingerprint(StateFingerprint s, const StateFingerprint& now)
@@ -197,9 +197,23 @@ Outcome<std::vector<std::string>, RestartRefusal> CompareSolidFingerprints(const
     return CompareFingerprints(saved, now, MigrateSolidFingerprint);
 }
 
-SavedState SnapshotState(const BasisSet::Complex_BS& bs, const WaveFunction::cWaveFunction& wf, bool energyWeighted)
+SavedState SnapshotState(const BasisSet::Complex_BS& bs, const WaveFunction::cWaveFunction& wf)
 {
-    return SnapshotState(SolidStateBlocks(bs, wf.GetSpinGroup(), &wf), "solid", energyWeighted);
+    return SnapshotState(SolidStateBlocks(bs, wf.GetSpinGroup(), &wf), "solid");
+}
+
+void ProjectSpinPairs(BlockedMatrix& D, const BasisSet::Complex_BS& bs, SpinGroup g)
+{
+    if (g!=SpinGroup::Polarized) return;
+    const auto* imp=bs.GetImposition();
+    if (!imp) return;
+    for (const StateBlock& r : SolidStateBlocks(bs, g))
+    {
+        if (r.irrep.ms!=Spin::Up) continue;
+        const Irrep dn(Spin::Down, r.irrep.sym);
+        if (r.real) ProjectPair(*imp, *r.real, D.Of<double>(), r.irrep, dn);
+        else        ProjectPair(*imp, *r.cplx, D.Of<dcmplx>(), r.irrep, dn);
+    }
 }
 
 void LowdinCarry(SavedState& carry, const BasisSet::Complex_BS& bs, SpinGroup g) {LowdinCarry(carry, SolidStateBlocks(bs, g));}
@@ -236,21 +250,13 @@ RestoreDensity(const SavedState& st, const BasisSet::Complex_BS& bs, SpinGroup g
             throw std::logic_error("RestoreDensity: block "+std::to_string(b)+" is not at this run's k -- the fingerprint should have refused");
     }
     // Pass 2: THE DENSITY THE RUN USED.  A polarized run's density is the Shubnikov PAIR projection of each block's
-    // (D_up, D_dn) (tCompositeWF::GetChargeDensity, 3b2a163a), but the file holds the ORBITALS' D (Sigma f c c^dag).  At a
+    // (D_up, D_dn) (tBlocked_WF::MakeChargeDensity, 3b2a163a), but the file holds the ORBITALS' D (Sigma f c c^dag).  At a
     // converged imposed state the two agree (beta-MnO2 A1AFM r015: E[D_saved] reproduced the saved E(internal) to 1e-10 with
     // and without this), so this is the contract, not a measured repair: the restored density is the projected one, as every
     // later density is.  A block's twin is the SAME spatial irrep at the other spin (found by key, not at b + N).  A no-op without
     // a magnetic group.
-    if (g==SpinGroup::Polarized)
-        if (const auto* imp=bs.GetImposition())
-            for (const StateBlock& r : refs)
-            {
-                if (r.irrep.ms!=Spin::Up) continue;
-                const Irrep dn(Spin::Down, r.irrep.sym);
-                if (r.real) ProjectPair(*imp, *r.real, D.Of<double>(), r.irrep, dn);
-                else        ProjectPair(*imp, *r.cplx, D.Of<dcmplx>(), r.irrep, dn);
-            }
-    auto cd=std::make_unique<tComposite_CD<dcmplx>>(bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr);
+    ProjectSpinPairs(D, bs, g);
+    auto cd=std::make_unique<tBlocked_CD<dcmplx>>(bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr);
     for (const StateBlock& r : refs)
     {
         if (r.real) cd->Insert(maker.Make<double>(std::as_const(D).Of<double>()[r.irrep].Ref(), r.real, r.Overlap<double>(), r.irrep), r.irrep);

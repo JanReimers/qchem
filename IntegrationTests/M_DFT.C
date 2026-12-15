@@ -12,7 +12,7 @@
 //
 // RE-ANCHORED TWICE on 2026-10-31 (lane B), each move judged per pin 10 against PySCF (scripts/pyscf_molecule_oracle.py):
 //   1. the CONVERGED default XC mesh (MHL 80 / Lebedev 29; 30 / 5 was 20 mHa/atom low on water);
-//   2. the fit bases keep their D shells (they dropped them: the Coulomb fit 4-62 mHa low) AND the Vxc default is the δ basis
+//   2. the fit bases keep their d LMultiplets (they dropped them: the Coulomb fit 4-62 mHa low) AND the Vxc default is the δ basis
 //      (user ruling "δ default, A1 kept").  The INDEPENDENT ROUTE is PySCF with the SAME A1_coul Coulomb fit and exact XC: the
 //      default (δ) anchors sit on it to 6-16 μHa.  The A1 Vxc fit (VxcFit::Auxiliary) keeps its own gates below, 1-6 mHa off.
 #include "gtest/gtest.h"
@@ -180,7 +180,7 @@ TEST(M_DFT, OxygenTripletLDA_TheSpinResolvedSeedReachesTheCoreGuessState)
     SpinResolvedSeedReachesTheCoreGuessState({.multiplicity=3, .model=Model::LDA, .molecule={.basis="dzvp"}}, "all-electron");
 }
 
-// REGRESSION for the O2-HF-triplet SEGV: the polarized level display (tCompositeWF::DisplayEigenPolarized) crashed on
+// REGRESSION for the O2-HF-triplet SEGV: the polarized level display (tBlocked_WF::DisplayEigenPolarized) crashed on
 // an open-shell level present in only ONE spin channel (find() is UB-in-Release on a miss).  Fixed via
 // EnergyLevels::FindOrNull + labelling from the always-valid combined el.qns.  This runs it with Verbose ON
 // (the crash path) and pins the converged HF triplet energy.  "Did E move" + no-crash.
@@ -202,7 +202,7 @@ TEST(M_DFT, OxygenTripletBelowSinglet_Panel)   // PANEL case 11: a degenerate pa
     // flips them between the two every iteration and never converged (2026-10-29, the cap guard).  A smearing occupies the
     // pair EVENLY -- the symmetric closed-shell singlet, still above the triplet by the exchange the triplet gains.  kT 1e-2,
     // NOT a fudge (2026-10-31): an exactly degenerate open shell has no integer-aufbau fixed point, and kT must exceed the
-    // splitting the anisotropic Hartree re-opens -- kT 1e-4 converged only while the fit basis lacked its D shells (a spherical
+    // splitting the anisotropic Hartree re-opens -- kT 1e-4 converged only while the fit basis lacked its d LMultiplets (a spherical
     // Hartree); with them it sloshes at kT 1e-4 and 1e-3 under DIIS, GDM and Ladder alike ("smear wider than the splitting you
     // are curing", GPW_SiBox).  Compared on the INTERNAL energy E = A - (-TS), the free energy's entropy left out.
     // Integer occupations for the triplet (pi*x up, pi*y up: no tie).
@@ -627,7 +627,7 @@ TEST(MOLOPT_H2O, HF_MatchesPySCF)
 {
     EXPECT_NEAR(HFUnderPP(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp_molopt_gth"}}, "H2O"), -16.9711900825, kHFPPvsPySCF);
 }
-// SPHERICAL, the one angular form with d shells here (valence_lowq_vb has none).  Short since the spherical ERI4 group blocks (lane G
+// SPHERICAL, the one angular form with d LMultiplets here (valence_lowq_vb has none).  Short since the spherical ERI4 group blocks (lane G
 // 2026-12-12, OpenWork §4 "The spherical ERI4 build"): water's J + K went 640 s -> 7.7 s, the same tensors to roundoff.
 TEST(MOLOPT_Hydroxide, Sph_HF_MatchesPySCF)
 {

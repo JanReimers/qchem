@@ -5,7 +5,7 @@
 // from this same GTH pseudo-atom).  So the projector is built here, once per species, in the pseudo-atom's OWN
 // exponents -- a complete 16-exponent even-tempered pool, LDA, unpolarized -- and handed to the +U term as a
 // closed Gaussian radial.  Nothing here knows the solid's orbital basis: that independence is the point (the
-// site-shell projection it replaces changed U with the basis, doc/Records/HubbardUHistory.md 2026-10-24).
+// site-LMultiplet projection it replaces changed U with the basis, doc/Records/HubbardUHistory.md 2026-10-24).
 //
 // The pool reproduces CP2K's ATOM code to 3 / 0.3 / 0.1 mHa on Mn (E, eps 4s, eps 3d;
 // UTCalculation ValenceBasisGen.MnQ7PseudoAtomInALargePool).
@@ -33,7 +33,7 @@ struct PseudoAtomOrbital
 
 //! \brief The pseudo-atom orbital of \a element at valence \a Zion (0 = the GTH default) and angular momentum
 //! \a l, cached per (element, Zion, l, pool).  \a lmaxPool: the highest l the pool carries; < 0 = the default,
-//! \f$\max(l,2)\f$ (\f$\max(l,3)\f$ from La on) -- every channel an occupied valence shell can need; an empty
+//! \f$\max(l,2)\f$ (\f$\max(l,3)\f$ from La on) -- every channel an occupied valence NLManifold can need; an empty
 //! channel changes nothing in a spherical unpolarized atom.  THROWS if the atom does not converge or has no
 //! occupied \f$l\f$ orbital.
 const PseudoAtomOrbital& PseudoAtomOrbitalOf(const std::string& element, int Zion, int l, int lmaxPool=-1);

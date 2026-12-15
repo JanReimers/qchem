@@ -1,6 +1,6 @@
 // File: Mesh/Internal/RadialPoissonCoulomb.C  The Coulomb potential of a mesh's charges, by a radial Poisson solve per (site, l, m).
 //
-// Becke & Dickson 1988.  qchem.Mesh.SiteMultipoles turns the charges into each site's shell moments Q_lm(i) and carries channels
+// Becke & Dickson 1988.  qchem.Mesh.SiteMultipoles turns the charges into each site's RadialSphere moments Q_lm(i) and carries channels
 // back to the points; what is here is the solve between the two.  Each (A,l,m) channel has the 1-D potential
 //     v_lm(r) = 4 pi/(2l+1) [ r^-(l+1) int_0^r h r'^l dr' + r^l int_r^inf h r'^-(l+1) dr' ],       h dr = the channel's charge,
 // and v(r_g) sums the channels of every site at every point.
@@ -104,7 +104,7 @@ private:
 //! \brief The same radial solve with the MULTIPOLE route's two-leg energy: charges at the mesh points in, the potential at those points out.
 //!
 //! THE SECOND LEG IS THE ONE THING THIS ROUTE ADDS OVER \f$\delta\f$ x Poisson.  The charges' site expansion is a function, so
-//! \f$\langle\tilde\rho|\tilde\rho\rangle\f$ is available, taken on each site's own shells (\c SiteMultipoles::OwnRadialSphereOverlap), and the
+//! \f$\langle\tilde\rho|\tilde\rho\rangle\f$ is available, taken on each site's own RadialSpheres (\c SiteMultipoles::OwnRadialSphereOverlap), and the
 //! two-leg \f$\mathrm{Tr}(DV)-\tfrac12\langle\tilde\rho|\tilde\rho\rangle\f$ cancels the \f$l\f$ truncation to second order.  The mesh's own
 //! charge error stays, first order, so at a given rung this matches \f$\delta\f$ and does not beat it.  What it buys is a lower \f$l\f$: at
 //! fixed density, all-electron TeF₆ 150/47 is -6.6e-5 at l = 8, where \f$\delta\f$ needs l = 20 for -7.0e-5.
@@ -114,10 +114,10 @@ private:
 //!
 //! ITS POTENTIAL IS THE EXACT GRADIENT \f$\partial E/\partial q\f$ OF ITS OWN TWO-LEG ENERGY (X-a-2, lane B 2026-12-06; user "Do the known fix for
 //! #2? For the Hartree, yes"), so H = dE/dD to roundoff and the SCF stops where the energy it reports is stationary.  The energy is
-//! \f$E(q)=q^TKq-\tfrac12S(q)\f$, \f$K\f$ = Synthesize o Solve o Moments, and \f$S\f$ the own-shell leg, bilinear in the expansion's channels
+//! \f$E(q)=q^TKq-\tfrac12S(q)\f$, \f$K\f$ = Synthesize o Solve o Moments, and \f$S\f$ the own-RadialSphere leg, bilinear in the expansion's channels
 //! \f$C=Q/W\f$ and the potential's \f$V=\mathrm{Solve}\,Q\f$ (\f$Q\f$ = Moments\f$(q)\f$):
 //! \f[ \partial E/\partial q=(K+K^T)q-\tfrac12\,\mathrm{Moments}^T\big[(\partial S/\partial C)/W+\mathrm{Solve}^T\,\partial S/\partial V\big], \f]
-//! \f$\partial S/\partial C\f$ the own-shell projection of the synthesized field and \f$\partial S/\partial V\f$ its adjoint
+//! \f$\partial S/\partial C\f$ the own-RadialSphere projection of the synthesized field and \f$\partial S/\partial V\f$ its adjoint
 //! (\c SiteMultipoles::OwnRadialSphereProjection / \c OwnRadialSphereProjectionAdjoint).  WHY NOT \f$Kq\f$ OR \f$\bar Kq\f$ (MEASURED before this, worst of 3
 //! random dD scaled by \f$\|J\|\|dD\|\f$): \f$Kq\f$ missed dE/dD by 6.9e-8 on water and by the radial solve's own asymmetry on one site (Ne
 //! as a molecule 7.0e-8, the l = 0 atom 4.5e-10); \f$\bar Kq\f$ is exact on one site but missed by 1.4e-7 on water, where the cross-site
@@ -131,7 +131,7 @@ public:
     //! \copydoc CoulombOperator::Potential
     //! \f$\partial E/\partial q\f$, see the class.
     rvec_t Potential(const rvec_t& q) const override;
-    //! \f$\langle\tilde\rho|\tilde\rho\rangle=S(q)\f$ on each site's own shells, from \a q's own channels (\a v is not read).
+    //! \f$\langle\tilde\rho|\tilde\rho\rangle=S(q)\f$ on each site's own RadialSpheres, from \a q's own channels (\a v is not read).
     double SelfRepulsion(const rvec_t& q, const rvec_t& v) const override;
     //! \copydoc CoulombOperator::HartreeEnergy
     //! \f$q^TKq-\tfrac12S(q)\f$ from \a q alone (\a v, the gradient, is not \f$Kq\f$).  The second leg cancels the \f$l\f$ truncation: first

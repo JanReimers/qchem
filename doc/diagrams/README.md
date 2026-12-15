@@ -29,3 +29,11 @@ redraws both pair-routing plots from their `.json`.
 - `pair_routing_eta_round2.png`: 2026-12-12, round 2, 13 cases (round 1 plus Si16, LiF and TiO₂).  y as round 1.  x: α_max (bohr⁻²),
   nominal ionic charge per atom, and the trace gap.  Grey line: the least-squares fit; dashed line: the envelope the routing rule uses
   (η_E/atom ≤ 0.072 α_max^0.83, η_H ≤ 0.45 α_max^1.06).
+- `pair_routing_eta_factorial.png`: 2026-12-13, round 3, a 2³ factorial at fixed D on TiO₂ and MnO₂: cutoffFactor 2/4 × raster x 0/16 ×
+  basis standard/dense-d (same α_max, more tight d-d pairs).  Top: main effects and two-way interactions on log₁₀ η (bars: the max over
+  ε_route, which the envelope bounds; rings: the median).  Bottom: η_H at each ε_route, per arm.  The basis and C carry η_H; raster x does
+  not.  `python3 -I doc/diagrams/pair_routing_eta_factorial.py` redraws it from `pair_routing_eta_factorial.json`.
+- `vlong_eta.png`: 2026-12-14, lane A's η_vlong study (`doc/Records/VLongEtaStudy.md`), 13 cases at a fixed D with the V_long raster stated.
+  Left: η_H = max|ΔH| / vlocEps against the hardest species' Z_ion, with the fit and the envelope 1.5 × (fit + largest positive residual).
+  Right: η_E per atom, which no X carries (dashed: 1.5 × its largest point).  Hollow markers are molecules in a box; a triangle is a
+  censored upper bound.  `python3 -I doc/diagrams/vlong_eta.py` redraws it from `vlong_eta.json`.

@@ -175,7 +175,7 @@ public:
     //! \f$\int w_A f\f$ per site over the INJECTED quadrature's mesh; empty when none was injected (or it
     //! has no site blocks -- a uniform grid has no atomic basins).  Ask, do not assume.  The MnO campaign's
     //! point probe (\f$m(r)\f$ 0.7 bohr off the nucleus, a spin DENSITY along one direction of an anisotropic
-    //! d shell) is what the integrated moment built on this replaced -- doc/OpenWork.md Step 0a.
+    //! d NLManifold) is what the integrated moment built on this replaced -- doc/OpenWork.md Step 0a.
     //! PARTITION CAVEAT: Becke fuzzy basins are a CHOICE; the partition-free definition is R. F. W. Bader's
     //! QTAIM zero-flux basin, a wanted future feature.  The consumer reports which partition produced it.
     rvec_t SiteIntegrals(const rvec_t& f) const override;
@@ -222,13 +222,13 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! \brief MY FITTER'S PROJECTION FACE -- what a density projects itself onto (2026-08-24).
     //! The fitter holds the fit basis's \f$\Phi\f$ handles, so the \f$\rho\f$ FORWARD and the
     //! \f$H_{xc}\f$ ADJOINT come off one object instead of two callers asking the basis separately.
-    //! On EITHER fit axis (the real one since 2026-11-12); null only for a fitter without the forward, which then samples pointwise.
-    const BasisSet::PairProjector<T>* MatrixProjector() const;
+    //! On EITHER fit axis (the real one since 2026-11-12).  A REQUIRED face since 2026-12-14 (OOD V-INTERFACE-TIERS R7a): every δ
+    //! fitter vends it, so the constructor checks it once (\c RequireFace) and a fitter without it is a wiring defect, not a slower route.
+    const BasisSet::PairProjector<T>& MatrixProjector() const [[clang::lifetimebound]] {return *itsForward;}
     //! The FIELD projection face every δ fitter carries, on either fit axis -- the pointwise route.
     const Fitting::FieldProjector& FieldProjection() const [[clang::lifetimebound]];
-    //! \f$\rho\f$ of a density-matrix density over my points: contracted through the fitter's matrix-forward handles when it has
-    //! them (every δ fitter since 2026-11-12), else evaluated pointwise as a field.  Either way it is \f$\rho[D]\f$ (pin 28), equal
-    //! to roundoff (\c UTChargeDensity's \c SinglesSampler gates).  CAPABILITY decides, never T.
+    //! \f$\rho\f$ of a density-matrix density over my points, contracted through the fitter's matrix-forward handles
+    //! (\c MatrixProjector): \f$\rho[D]\f$ (pin 28).  The pointwise fallback is gone (R7a, 2026-12-14): no δ fitter lacked the forward.
     rvec_t ProjectDM(const tDM_CD<T>& dm) const;
 
     // R2.9(i): the four accessors above are CONST and everything they touch is a lazily-built cache, so the
@@ -255,6 +255,7 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! the same two calls on either representation -- so this strategy no longer performs a quadrature
     //! itself, it composes one.
     std::unique_ptr<Fitting::DeltaScalarFit<T>> itsScalarFitter;   //!< the PROJECTION face only (holds no field)
+    const BasisSet::PairProjector<T>* itsForward=nullptr;            //!< itsScalarFitter's matrix forward, checked once in the ctor
     //! The FIELD fits \c MatrixT contracts against: one fitter per distinct v (an iteration asks with v_up and v_dn), so
     //! concurrent Fock blocks (OOD V1.41 / doc/KAxisPlan.md P2) never refit a fitter another block is reading.  A slot is
     //! recycled only when no block holds its fitter; v is compared exactly (the fit is re-done only when v CHANGES).
@@ -890,7 +891,7 @@ private:
 };
 
 //! \brief THE MULTIPOLE CHANNELS as a fit space (FittedVxc's retirement, lane S 2026-11-15): the site multipole expansion on the atom-centred
-//! XC mesh it was built from (the transforms the retired \c MultipoleFit_IBS had, without the basis): coefficients c = moments(w x) / shell weight,
+//! XC mesh it was built from (the transforms the retired \c MultipoleFit_IBS had, without the basis): coefficients c = moments(w x) / RadialSphere weight,
 //! and back at the points by the radial splines, R x = Synthesize(c).  A dual pair, not an orthogonal projection, so R is NOT self-adjoint
 //! in w: it serves the fitted-potential cell (Matrix = inner.Matrix(R v), target W) and refuses the projected one (\c AtPoints throws:
 //! multipole x P rho is an open X cell of VxcProductSpace).
@@ -906,7 +907,7 @@ public:
 private:
     std::shared_ptr<const qcMesh::SiteMultipoles> itsSites;
     BasisSet::FitQuadrature itsPoints;
-    rvec_t itsDiagonal;   //!< each channel's shell weight
+    rvec_t itsDiagonal;   //!< each channel's RadialSphere weight
 };
 
 //! \brief THE FITTED-POTENTIAL CELL on a point set (target W; V-XC-ONE-TERM step 6, and FittedVxc's retirement): XC of rho[D] at the inner

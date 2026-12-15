@@ -111,10 +111,10 @@ export namespace qchem::Hamiltonian
                                                       const std::vector<int>& runIDs);
 
     //=== Hubbard +U manifolds (programme step 5; doc/Pins.md pin 23) ===============================
-    //! \brief ONE Hubbard manifold: the \f$2l+1\f$ functions of shell \a l on atom \a site of the cell, and
+    //! \brief ONE Hubbard manifold: the \f$2l+1\f$ functions of the \a l NLManifold on atom \a site of the cell, and
     //! the on-site \f$U\f$ (Hartree) applied to them.  A run carries a LIST of these -- the manifold is an
     //! INPUT, never an assumption: Mn-d is one entry, O-p can be another (pin 23: the decisive correction in
-    //! β-MnO₂ was O-p_z).  Increment 1 carries the SHELL-AVERAGED \f$U\f$ (Dudarev); the per-site-irrep
+    //! β-MnO₂ was O-p_z).  Increment 1 carries the MANIFOLD-AVERAGED \f$U\f$ (Dudarev); the per-site-irrep
     //! vector (Macke et al. 2024, the orbital-resolved form) grows out of the same field.
     //! The FORM of the functional (Dudarev on the block's eigenvalues, or CP2K's diagonal populations) is not
     //! here: it is a process-wide CP2K-parity deviation, \c RunPolicy::HubbardEigen (knob \c QCHEM_U_EIGEN).
@@ -129,16 +129,16 @@ export namespace qchem::Hamiltonian
     //! own occupation block and LABELS each eigenvector by the (site irrep, grey parent) SLOT whose isotypic
     //! projectors carry most of it; the slot table is fixed by group theory (\f$\dim=\mathrm{Tr}\,P_{site}P_{grey}\f$)
     //! and printed once ("[+U] site s l=..: U slots").  \c Uirrep is one \f$U\f$ per slot in that printed
-    //! order -- EMPTY = every slot takes \c U (shell-averaged, increment 1); a wrong count throws.  Three
+    //! order -- EMPTY = every slot takes \c U (manifold-averaged, increment 1); a wrong count throws.  Three
     //! levels are three levels: a1g + eg + eg on a D_3d Mn are LISTED separately even when their U's come
     //! out equal (user, 2026-09-20).
     //! \brief WHAT A +U MANIFOLD PROJECTS ONTO (doc/HubbardProjectorPlan.md D7).  \c PseudoAtomic (THE DEFAULT since
     //! increment 5, 2026-10-25): the GTH pseudo-atom's own \f$l\f$ orbital in its own exponents (\c atomicFunction),
     //! NOT projected onto the basis -- the projector QE/hp.x use, independent of the orbital basis (an
     //! \c BasisSet::AtomCentredSet; the block supplies only overlaps with it).  \c SiteLMultiplets: CP2K's LOWDIN manifold,
-    //! every \f$l\f$-shell of the orbital basis on the site, \f$T=S^{1/2}[:,M]\f$ -- the CP2K-parity route, named
-    //! explicitly where it is meant (a MECHANISM manifold: 7 d shells ⇒ 35 functions, whose ACBN0 U is near-bare
-    //! because the KS d states live entirely inside it).  The site-shell CONTRACTION (\c radial / \c atomicRadial,
+    //! every \f$l\f$ LMultiplet of the orbital basis on the site, \f$T=S^{1/2}[:,M]\f$ -- the CP2K-parity route, named
+    //! explicitly where it is meant (a MECHANISM manifold: 7 d LMultiplets ⇒ 35 functions, whose ACBN0 U is near-bare
+    //! because the KS d states live entirely inside it).  The site-LMultiplet CONTRACTION (\c radial / \c atomicRadial,
     //! 2026-09-21 .. 10-25) is retired: the pseudo-atomic set is the same pseudo-atom orbital without the basis truncation.
     enum class HubbardProjectorKind { SiteLMultiplets, PseudoAtomic };
 
@@ -157,7 +157,7 @@ export namespace qchem::Hamiltonian
     struct HubbardManifold
     {
         size_t              site = 0;     //!< atom index in the cell (the order Structure::ForEachSite walks)
-        int                 l    = 2;     //!< the shell's angular momentum -- said, never inferred
+        int                 l    = 2;     //!< the NLManifold's angular momentum -- said, never inferred
         double              U    = 0.0;   //!< \f$U_{eff}=U-J\f$ in HARTREE (the facade converts from eV)
         std::vector<double> Uirrep;       //!< per U SLOT (Hartree), in the term's printed slot order; empty = \c U everywhere
         //! \brief A STATIC potential shift \f$\alpha\hat P\f$ on this manifold's projector (HARTREE), in every spin
@@ -181,7 +181,7 @@ export namespace qchem::Hamiltonian
         //! \f$U(\tfrac12-n_{m\sigma})\f$ is orbital-resolved; β-MnO₂ 2026-10-27).  EMPTY = none (the default); a wrong
         //! count throws, as does a manifold with no site symmetry (no slots to address).
         std::vector<double> alphaSlot;
-        //! ORTHO-ATOMIC (QE's `ortho-atomic`, hp.x's preferred projector; pseudo-atomic manifolds only -- a site-shell
+        //! ORTHO-ATOMIC (QE's `ortho-atomic`, hp.x's preferred projector; pseudo-atomic manifolds only -- a site-LMultiplet
         //! manifold is Löwdin over the whole block already): this manifold's functions are Löwdin-orthogonalised in
         //! their TRUE overlap AMONG every ortho-atomic manifold in the run before projecting -- the
         //! two Mn 3d sets against each other, and against any SPECTATOR listed at U=0 (O 2p, O 2s, Mn 4s:

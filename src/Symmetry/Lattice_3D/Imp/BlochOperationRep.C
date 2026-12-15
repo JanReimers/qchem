@@ -1,4 +1,4 @@
-// File: Symmetry/Lattice_3D/Imp/BlochOperationRep.C  Shell permutation x angular rep x Bloch phase.
+// File: Symmetry/Lattice_3D/Imp/BlochOperationRep.C  LMultiplet permutation x angular rep x Bloch phase.
 module qchem.Symmetry.Lattice_3D.BlochOperationRep;
 import std.compat;
 import qchem.Matrix3D;
@@ -48,7 +48,7 @@ mat_t<dcmplx> BuildBlochOperationRep(const std::vector<Molecule::AoLMultiplet>& 
             const rvec3_t r=A*(d-n);                // Cartesian miss, modulo the lattice
             if (r*r<=tol*tol) {Bp=&C; t=n; break;}
         }
-        if (!Bp) throw std::runtime_error("BuildBlochOperationRep: a shell has no image under the op -- it is not a "
+        if (!Bp) throw std::runtime_error("BuildBlochOperationRep: an LMultiplet has no image under the op -- it is not a "
                                           "symmetry of this basis on this cell");
         // e^{-2 pi i k'.t}: exact parity at a TRIM block (its functions' own realification), the transcendental form elsewhere.
         const dcmplx phase=trim ? BlochPhase(kp, ivec3_t(-std::lround(t.x), -std::lround(t.y), -std::lround(t.z)), true)

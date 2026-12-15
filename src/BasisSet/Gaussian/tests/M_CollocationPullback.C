@@ -4,7 +4,7 @@
 // the basis rebuilt on displaced atoms.
 //
 // THREE fixtures, each a different arm of the kernel: Si SIPP_SR (uncontracted Cartesian, FCC, off-origin atoms), H3 dzvp in a box
-// (CONTRACTED shells: the radial's r²-derivative sums over primitives), MnO through the SPHERICAL lattice view (d shells, D expanded
+// (CONTRACTED LMultiplets: the radial's r²-derivative sums over primitives), MnO through the SPHERICAL lattice view (d LMultiplets, D expanded
 // through T).  All at a NON-TRIM k (complex phases: a sign or conjugation slip cannot hide), on the two-level ladder.  The FD runs on
 // the PRODUCTION gather (the contracted cube), the pullback on the walk: the two agree to the walk-vs-cube tier (1e-10 relative,
 // M_TransitionCollocation.WalkAndContractionRoutesAgree), well inside this gate.
@@ -154,7 +154,7 @@ void PullbackIsTheFiniteDifference(const Fixture& x)
         const Block bb=Make(x, c);   // a FRESH basis: no memo carries across geometries
         return ReTr(D, bb.lc->IntegratePotential(V, PhaseOf(kNonTRIM), c, L.N, L.ecut, screen));
     };
-    // RICHARDSON on the central difference (h, h/2): the d shells (alpha 36) and the contracted H core (alpha 51) are narrow enough that
+    // RICHARDSON on the central difference (h, h/2): the d LMultiplets (alpha 36) and the contracted H core (alpha 51) are narrow enough that
     // the plain O(h^2) truncation would sit at the gate.
     const double h=1e-3;
     auto central=[&](size_t a, int c, double s)
@@ -175,11 +175,11 @@ void PullbackIsTheFiniteDifference(const Fixture& x)
 Fixture Si()   // FCC primitive, a = 10.26, the atoms OFF the origin (no corner atom: the displaced cell must not re-wrap one)
 { return {"Si SIPP_SR cartesian", Matrix3D<double>(0.0,5.13,5.13, 5.13,0.0,5.13, 5.13,5.13,0.0), {{14,{0.1,0.05,0.12}},{14,{0.35,0.3,0.37}}},
           BasisSetData::SIPP_SR, false}; }
-Fixture H3()   // CONTRACTED dzvp shells (H 1s: 4 primitives, alpha <= 51) in an orthorhombic box.  Not O: its all-electron 1s (alpha 5223,
+Fixture H3()   // CONTRACTED dzvp LMultiplets (H 1s: 4 primitives, alpha <= 51) in an orthorhombic box.  Not O: its all-electron 1s (alpha 5223,
                // width 0.01 bohr) is beyond any finite-difference step, and beyond the grid's resolution too.
 { return {"H3 dzvp (contracted)", Matrix3D<double>(9.0,0.0,0.0, 0.0,9.5,0.0, 0.0,0.0,10.0),
           {{1,{0.50,0.50,0.50}},{1,{0.60,0.52,0.50}},{1,{0.47,0.59,0.53}}}, BasisSetData::DZVP, false}; }
-Fixture MnO()   // rocksalt, d shells through the spherical view's T
+Fixture MnO()   // rocksalt, d LMultiplets through the spherical view's T
 { return {"MnO VA spherical view", Matrix3D<double>(0.0,4.20,4.20, 4.20,0.0,4.20, 4.20,4.20,0.0), {{25,{0.1,0.1,0.1}},{8,{0.6,0.58,0.62}}},
           BasisSetData::VALENCE_LOWQ_VA, true}; }
 

@@ -31,7 +31,7 @@ export namespace qchem
 
     //! \brief BASIS-NEUTRAL linear-dependence detector: which basis functions are redundant in overlap S.
     //! Eigen-analyses S to find the near-null/physical spectral GAP -> the exact COUNT k of redundant
-    //! dimensions (the "block", defined by the overlap numbers alone -- not by shells/polarization); then a
+    //! dimensions (the "block", defined by the overlap numbers alone -- not by LMultiplets/polarization); then a
     //! rank-revealing pivoted Cholesky gives the ORDERING, and the k LEAST-independent functions are returned
     //! (ascending original indices).  Empty when S is well-conditioned (no gap).  Pure LA -- no basis-type
     //! knowledge; the vetting driver feeds these indices to IrrepBasisSet::Prune (doc/GPWPlan1.md §4a).

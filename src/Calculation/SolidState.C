@@ -23,7 +23,7 @@
 //
 // THE FINGERPRINT has two classes, and the split IS the design:
 //   REFUSE  the saved D is a matrix over THESE functions at THESE k-points for THIS many electrons: the
-//           cell, the atom kinds, the species/PP (set + q per element), the orbital basis's shells, the k-mesh
+//           cell, the atom kinds, the species/PP (set + q per element), the orbital basis's LMultiplets, the k-mesh
 //           blocks, Nelec, the spin group.  Any difference and the state means nothing here -- a REFUSED
 //           Outcome, never a silently wrong start.
 //   WARM    a restart ACROSS these is exactly what the mechanism is for: +U (the SCU loop), the density
@@ -31,7 +31,7 @@
 //           (anneals), a block's real/complex working type, the FUNCTIONAL (LDA -> PBE), and the atom POSITIONS
 //           with the basis centres that follow them (a geometry step; the max displacement is printed).
 //           No difference at all = an EXACT RESUME.
-//   (C4 step 5: positions, shell centres and the functional used to be REFUSE; a state written under that
+//   (C4 step 5: positions, LMultiplet centres and the functional used to be REFUSE; a state written under that
 //   schema is migrated on comparison, so it still loads.)
 //
 // The file is read in Python by h5py (the Viz plan's carrier): complex arrays arrive as complex128, and the
@@ -65,7 +65,7 @@ struct RunIdentity
     int                                          ortho = 0;
     double                                       orthoTol = 0.0;
     //! The orbital basis FAMILY, "gaussian" or "planeWave" (REFUSE: D is a matrix over one family's functions).  A Gaussian
-    //! basis is identified by its shells (AoLMultipletSource); a plane-wave basis by \c planeWaveEcut -- with the cell and each
+    //! basis is identified by its LMultiplets (AoLMultipletSource); a plane-wave basis by \c planeWaveEcut -- with the cell and each
     //! block's k and size (both already REFUSE) that fixes its G-set.
     std::string                                  orbitalBasis = "gaussian";
     double                                       planeWaveEcut = 0.0;   //!< Ha, the plane-wave orbital cutoff (planeWave only)
@@ -88,24 +88,28 @@ struct RunIdentity
 
 //! The SOLID's own fingerprint keys, beside the shared ones \c Calculation::RecordState writes (structure, electrons, blocks, scf.kT):
 //! the cell matrix \a A (columns = lattice vectors), the species and PP set, the orbital basis of the built Bloch basis \a bs (the
-//! shells off the AoLMultipletSource face, or a plane-wave cutoff), each block's k and BZ weight under spin group \a g, and the facade's
+//! LMultiplets off the AoLMultipletSource face, or a plane-wave cutoff), each block's k and BZ weight under spin group \a g, and the facade's
 //! \a id (+U, grids, GPW tolerances, policy routes).
 void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& A, const BasisSet::Complex_BS& bs, SpinGroup g, const RunIdentity& id);
 
-//! \brief The solid's blocks in the canonical order (spin irreps outer, basis blocks inner -- the order tCompositeWF builds its
+//! \brief The solid's blocks in the canonical order (spin irreps outer, basis blocks inner -- the order tBlocked_WF builds its
 //! children in), each with its k as the block extra "k" and its BZ weight; with their orbitals from \a wf when given.
 std::vector<StateBlock> SolidStateBlocks(const BasisSet::Complex_BS& bs, SpinGroup g, const WaveFunction::cWaveFunction* wf=nullptr);
 
 //! \brief The solid's schema history, applied to a SAVED fingerprint before it is compared with this run's \a now: a state written
-//! before C4 step 5 filed the functional, the atom positions and the shell centres under REFUSE; keys added since (pp.set,
+//! before C4 step 5 filed the functional, the atom positions and the LMultiplet centres under REFUSE; keys added since (pp.set,
 //! basis.family, the numerics, the rung gate, the raster demands, the policy routes, the block irrep labels) take this run's value.
 StateFingerprint MigrateSolidFingerprint(StateFingerprint saved, const StateFingerprint& now);
 //! \c CompareFingerprints under \c MigrateSolidFingerprint: every solid comparison goes through here, so an old state keeps loading.
 Outcome<std::vector<std::string>, RestartRefusal> CompareSolidFingerprints(const StateFingerprint& saved, const StateFingerprint& now);
 
-//! The solid's in-memory snapshot (\c SnapshotState over \c SolidStateBlocks): the carry a geometry step seeds its next point with;
-//! with \a energyWeighted, every block's W = Σ f ε c c^† in the D slot (\c RestoreDensity then builds W as it builds D).
-SavedState SnapshotState(const BasisSet::Complex_BS& bs, const WaveFunction::cWaveFunction& wf, bool energyWeighted=false);
+//! The solid's in-memory snapshot (\c SnapshotState over \c SolidStateBlocks): the carry a geometry step seeds its next point with.
+SavedState SnapshotState(const BasisSet::Complex_BS& bs, const WaveFunction::cWaveFunction& wf);
+//! \brief THE SHUBNIKOV PAIR PROJECTION of every spin pair of \a D, in place: each Up block and its Down twin (the SAME spatial irrep,
+//! found by key) projected under \a bs's magnetic group.  A no-op unless \a g is \c Polarized and \a bs carries an imposition.
+//! \c RestoreDensity applies it to a restored D (the density the run used, \c tBlocked_WF::MakeChargeDensity), and the facade to its W
+//! (composed as its D is).
+void ProjectSpinPairs(BlockedMatrix& D, const BasisSet::Complex_BS& bs, SpinGroup g);
 //! \c LowdinCarry over the solid's blocks.
 void LowdinCarry(SavedState& carry, const BasisSet::Complex_BS& bs, SpinGroup g);
 

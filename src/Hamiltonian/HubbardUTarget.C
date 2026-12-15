@@ -20,7 +20,7 @@ class HubbardUTarget
 {
 public:
     virtual ~HubbardUTarget() = default;
-    //! Set manifold \a M's \f$U\f$ (Hartree; a filled \c Uirrep is set to it throughout, shell-averaged) -- the
+    //! Set manifold \a M's \f$U\f$ (Hartree; a filled \c Uirrep is set to it throughout, manifold-averaged) -- the
     //! outer loop's write (ACBN0 today, linear response at R4).
     virtual void SetU(size_t M, double U) = 0;
     //! \brief Set the STATIC perturbation \f$\alpha\hat P_M\f$ on manifold \a M (Hartree; QE's \c Hubbard_alpha):

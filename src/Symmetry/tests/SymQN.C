@@ -203,7 +203,7 @@ TEST_F(SymQNTests, Orbital_QNs_set)
 // default true; BlochQN answers the TRIM question by EXACT integer arithmetic (no float-k tolerance).
 TEST_F(SymQNTests, IsReal)
 {
-    EXPECT_TRUE(Y(0)->IsReal());                     // atomic shells: real by default
+    EXPECT_TRUE(Y(0)->IsReal());                     // atomic NLManifolds: real by default
     EXPECT_TRUE(Y(2,make_mls(-2,2))->IsReal());
 
     ivec3_t N(4,4,4);

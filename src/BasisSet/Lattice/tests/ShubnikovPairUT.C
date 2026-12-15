@@ -78,7 +78,7 @@ double Rho(const BasisSet::Orbital_1E_IBS<dcmplx>& b, const chmat_t& D, const rv
     return std::real(s);
 }
 
-//! The production route (CompositeWF::InsertDensities): the basis's imposition, projected over its Γ block's representation.
+//! The production route (Blocked_WF::InsertDensities): the basis's imposition, projected over its Γ block's representation.
 void Project(const BasisSet::Complex_BS& bs, chmat_t& Du, chmat_t& Dd)
 {
     if (const auto* imp=bs.GetImposition()) Symmetry::ProjectSpinPair(*imp, Fixture::BlockOf(bs), Du, Dd);
@@ -222,6 +222,6 @@ TEST(ShubnikovPair, EveryLatticeBlockIsARepresentationAdjointUnderTheTracePairin
             EXPECT_LT(std::abs(lhs-rhs), 1e-10*std::max(1.0,std::abs(lhs)));
         }
         EXPECT_THROW((void)rep.Image(Symmetry::SymOp{Matrix3D<double>(1,1,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}, O), std::logic_error)
-            << "a shear is no symmetry of the cell (GPW: a shell with no image; PW: a wave out of the ball)";
+            << "a shear is no symmetry of the cell (GPW: an LMultiplet with no image; PW: a wave out of the ball)";
     }
 }

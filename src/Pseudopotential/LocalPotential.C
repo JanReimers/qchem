@@ -23,6 +23,7 @@ export module qchem.Pseudopotential.LocalPotential;
 import std.compat;
 export import qchem.BasisSet.Orbital_PP_IBS;   // SpeciesRadialField(+_Gaussian), FieldRange, Math::Gaussian
 import qchem.Math; // FourPi, Pi
+import qchem.FaceMissing;   // RequireFace: a species model without the view the basis needs is said loudly, with its Z
 
 export namespace qchem::Pseudopotential
 {
@@ -316,23 +317,26 @@ public:
     //! -- mirrors \c MultiSpecies_SeparablePotential::AsGaussians.
     virtual std::vector<Math::Gaussian> AsGaussians(int Z, FieldRange rng) const override
     {
-        const auto* gface=dynamic_cast<const SpeciesRadialField_Gaussian*>(&Get(Z));
-        assert(gface && "MultiSpecies_LocalPotential::AsGaussians: sub-model has no closed-Gaussian view");
-        return gface->AsGaussians(Z,rng);
+        return RequireFace<SpeciesRadialField_Gaussian>(Get(Z), "MultiSpecies_LocalPotential::AsGaussians", Species(Z),
+            "state a pseudopotential with a closed-Gaussian local form for this species (HGH/GTH), or a plane-wave orbital basis")
+            .AsGaussians(Z,rng);
     }
     virtual BasisSet::GaussianCharge AsGaussianCharge(int Z) const override
     {
-        const auto* gface=dynamic_cast<const SpeciesRadialField_GaussianCharge*>(&Get(Z));
-        if (!gface) throw std::runtime_error("MultiSpecies_LocalPotential::AsGaussianCharge: sub-model's long range is not a Gaussian charge");
-        return gface->AsGaussianCharge(Z);
+        return RequireFace<SpeciesRadialField_GaussianCharge>(Get(Z), "MultiSpecies_LocalPotential::AsGaussianCharge", Species(Z),
+            "state a pseudopotential whose long range is a Gaussian charge for this species (HGH/GTH)").AsGaussianCharge(Z);
     }
 private:
+    //! The species' model; an unregistered Z throws (a broken wiring invariant: the factory registers every species).
     const LocalPotential& Get(int Z) const
     {
         auto it=itsByZ.find(Z);
-        assert(it!=itsByZ.end() && "MultiSpecies_LocalPotential: no model registered for this species Z");
+        if (it==itsByZ.end())
+            throw std::logic_error("MultiSpecies_LocalPotential: no local model registered for "+Species(Z)
+                                   +" (the factory registers every species of the structure)");
         return *it->second;
     }
+    static std::string Species(int Z) { return "species Z="+std::to_string(Z); }
     std::map<int, std::shared_ptr<const LocalPotential>> itsByZ;   //!< atomic number -> that species' local model
 };
 

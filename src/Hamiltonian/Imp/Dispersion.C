@@ -23,7 +23,7 @@ namespace qchem::Hamiltonian
 
     // THE RADIUS CONVERGENCE (doc/Pins.md pin 1: no cut is a model choice; the sum is converged to eps).
     // THE LAW: beyond a radius r_c every pair term is its undamped dispersion -s6 C6/r^6 (the damping (a1 R0 + a2)^6 is ~1e-6 of r^6 at
-    // 60 bohr), so in a solid the shells past r_c sum to a continuum T(r_c) = -(2π/3) Σ_A Σ_B n_B s6 C6^AB / r_c^3 (+ the r^-8 term's r^-5 and
+    // 60 bohr), so in a solid the CoordinationSpheres past r_c sum to a continuum T(r_c) = -(2π/3) Σ_A Σ_B n_B s6 C6^AB / r_c^3 (+ the r^-8 term's r^-5 and
     // the lattice's discreteness, both faster): the leading tail falls as r_c^-3.  MEASURED on CoO2 (PBE, 2026-12-02): the step differences
     // E(q r) - E(r) fall by 0.511 per step at q = 1.25 (q^-3 = 0.512) from 75 to 1700 bohr, and the tail at simple-dftd3's default 60 bohr is
     // ~6e-6 Ha/atom (8e-6 in tr V) -- far above an eps of 1e-7, and reaching 1e-9 by direct summation needs > 2000 bohr.
@@ -33,7 +33,7 @@ namespace qchem::Hamiltonian
     // forces stay consistent with its energy).  What is left falls faster than r^-3 (measured: 7e-9 Ha/atom at 94 bohr, 1e-9 at 146).
     // THE STOP: one more step changes the extrapolated E, every virial component and every gradient component by <= eps/2 per atom.  A
     // finite structure stops as soon as both radii pass its diameter (the differences are then 0 and the extrapolation adds nothing).
-    // The pairs are switched off smoothly over the outer fifth of each radius (Dispersion_dftd3.C says why); the law holds for the shells the
+    // The pairs are switched off smoothly over the outer fifth of each radius (Dispersion_dftd3.C says why); the law holds for the CoordinationSpheres the
     // step adds whatever the switch, since both radii carry the same switch shape.  The three-body radius (s9 != 0) moves with the two-body
     // one at the library's default ratio 40/60: its r^-9 tail is the faster one, and the stop measures it too.
     namespace

@@ -9,7 +9,7 @@ namespace qchem {
 //! \brief An \c Irrep plus a principal quantum number \a n -- the third and outermost level of the
 //! orbital-QN hierarchy (\c Symmetry ⊂ \c Irrep ⊂ \c Orbital_QNs).  Fully identifies one orbital block of an
 //! atom/molecule/lattice: (principal \a n, spin \a ms, spatial \a sym).  Orbitals sort LEXICOGRAPHICALLY, the
-//! \c Irrep key first and then \a n, so they sort in shell order within a block; degeneracy is inherited from
+//! \c Irrep key first and then \a n, so they sort in NLManifold order within a block; degeneracy is inherited from
 //! \c Irrep unchanged.
 //!
 //! ⚠ \a n is UNBOUNDED (lane H, 2026-11-12).  The key used to be the radix pack Irrep*300+(n-1) behind an assert,

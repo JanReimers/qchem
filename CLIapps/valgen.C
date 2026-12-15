@@ -43,9 +43,9 @@ using std::endl;
 using std::string;
 namespace rpt = qchem::report;
 
-// Parse a "l:N:emin:emax" shell spec into an even-tempered window (l, exponents).  N exponents geometric
+// Parse a "l:N:emin:emax" ExponentSet spec into an even-tempered window (l, exponents).  N exponents geometric
 // from emin to emax inclusive.  A SHARED window names several l, "0,1:N:emin:emax": every l gets the SAME exponents
-// (an SP-style shell set; the reader keeps every l of a shared exponent since e7cd6cab).  Exits with a message on a
+// (an SP-style ExponentSet; the reader keeps every l of a shared exponent since e7cd6cab).  Exits with a message on a
 // malformed spec.
 static std::vector<std::pair<int,std::vector<double>>> ParseExponentSet(const string& spec)
 {
@@ -99,7 +99,7 @@ static void RenderUsageHeatMap()
     const rpt::json& basis=(*run)["basis"];                       // the build's: the exponents
     const rpt::json& usage=(*run)["scf"]["basisUsage"]["usage"];  // the SCF's, one level in under its scf (D-REPORT-TREE-REVIEW)
 
-    // basis.exponents is announced by each SHELL at its own construction (V1.14), so its irrep label is the
+    // basis.exponents is announced by each ExponentSet at its own construction (V1.14), so its irrep label is the
     // SPATIAL one ("s"/"p"/...); the WF's usage rows carry the spin suffix (" " unpolarized, "↑"/"↓" polarized).
     // Strip the suffix to join.
     auto spatial=[](string irr)->string{
@@ -128,9 +128,9 @@ static void RenderUsageHeatMap()
     cout << "\nbasis usage  (occupation-weighted Mulliken population per primitive; Sum = electron count)\n";
     rpt::RenderConsole(rows, cout, rpt::Detail::Verbose);   // grouped table (rule between irreps), not gated here
 
-    // ---- ADVICE (rules 1-3): per-shell verdicts, translated to the even-tempered knobs the user actually has
+    // ---- ADVICE (rules 1-3): per-irrep verdicts, translated to the even-tempered knobs the user actually has
     //      (emin/emax/N/β) -- diffuse end must be well-populated; sharp low-pop is fine (shape fns); NEVER
-    //      alternating ±.  Also surfaces the pivoted-Cholesky redundant list + the per-shell condition number. ----
+    //      alternating ±.  Also surfaces the pivoted-Cholesky redundant list + the per-irrep condition number. ----
     struct IrrepExponents { string irrep; std::vector<std::pair<double,double>> ep; double cond=0; std::vector<size_t> redund; };
     std::vector<IrrepExponents> sh;
     auto irrepOf=[&](const string& irr)->IrrepExponents&{ for (auto& s:sh) if (s.irrep==irr) return s; sh.push_back({irr,{},0,{}}); return sh.back(); };
@@ -221,7 +221,7 @@ int main(int argc, char** argv)
         "                       N exponents geometric from emin to emax, e.g. --shell 0:8:0.12:40\n"
         "                       SHARED across l: l1,l2:N:emin:emax gives every listed l the SAME exponents\n"
         "                       (e.g. 0,1:6:0.1:10, an SP set).  Sharing is supported, and is what the\n"
-        "                       shell-block integrals can exploit (OpenWork §4, shared-exponent superblocks)\n"
+        "                       ExponentSet-block integrals can exploit (OpenWork §4, shared-exponent superblocks)\n"
         "\n"
         " Seed density (optional):\n"
         "  --seed             also generate the seed valence density (reports charge + <r> diffuseness)\n"

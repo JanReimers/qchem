@@ -143,7 +143,7 @@ public:
  
     
 
-    // Trigger every 4-index Rk Create() for a basis by evaluating Direct+Exchange over all shell pairs (into the basis's own Rk table).
+    // Trigger every 4-index Rk Create() for a basis by evaluating Direct+Exchange over all LMultiplet pairs (into the basis's own Rk table).
     void ExerciseAllRkOf(const BasisSet::Real_BS& bs)
     {
         using BasisSet::Real_ERI4_OIBS;

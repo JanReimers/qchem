@@ -8,6 +8,7 @@ import qchem.Fitting.Internal.OrthoNormalFunctionFitter; // OrthoNormalScalarFit
 import qchem.Fitting.Internal.DeltaFunctionFitter;       // DeltaScalarFitter (the delta/identity potential fit)
 import qchem.BasisSet.Orbital_DFT_IBS;                     // FIT_CD_NonOrtho (the Coulomb metric-solve face)
 import qchem.BasisSet.G_FieldEvaluator;            // G_FieldEvaluator / G_RasterTransform (the raster half of the contract)
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Fitting
 {
@@ -35,9 +36,8 @@ Factory(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& bs)
 {
     if (dynamic_cast<const BasisSet::G_RasterTransform*>(bs.get()))
     {
-        assert(dynamic_cast<const BasisSet::G_FieldEvaluator*>(bs.get())
-               && "Fitting::Factory: a raster fit basis must provide G_FieldEvaluator so the "
-                  "fitted v_xc,fit(r) stays evaluatable (GUI / fit-residual)");
+        // A raster fit basis must stay evaluatable (the fitted v_xc,fit(r): GUI / fit residual).
+        (void)RequireFace<BasisSet::G_FieldEvaluator>(bs.get(), "Fitting::Factory", "a raster fit basis");
         // The raster fitter is reciprocal-space -- complex -- BY ITS FACE, not by a choice made here: a REAL basis claiming a
         // raster transform has no fitter to go to, and that is a design defect to name, not an input to refuse quietly.
         if constexpr (std::is_same_v<T,dcmplx>) return std::make_unique<OrthoNormalScalarFitter>(BasisSet::RequireDiagonalMetric(bs, "Fitting::Factory (a raster fit basis)"));

@@ -30,7 +30,7 @@ struct SALCs
     std::vector<::qchem::Symmetry::SymOp> ops;
 };
 
-//! \brief Build the SALC transform \f$O\f$ for an AO basis (described by \a shells) under the abelian
+//! \brief Build the SALC transform \f$O\f$ for an AO basis (described by \a lMultiplets) under the abelian
 //! group \a g, about \a origin (the point set centroid), matching centres to a tolerance \a tol.
 SALCs BuildSALCs(const std::vector<AoLMultiplet>& lMultiplets, const AbelianGroup& g,
                  const rvec3_t& origin, double tol);

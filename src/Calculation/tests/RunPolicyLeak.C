@@ -28,22 +28,22 @@ import qchem.BasisSet.Gaussian.Point.Factory;     // BasisSetData
 import qchem.SCFParams;
 import qchem.Mesh;
 import qchem.Types;
-import qchem.CompositeCD;
+import qchem.Blocked_CD;
 import qchem.Reporting;                           // report::Run / GlobalReport: the setup's DensityRoute row
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.ChargeDensity.Imp.IrrepCD;          // FactoredRho / FiniteIrrepCD (tests may cheat: abstract -> concrete)
 using namespace qchem;
 
-//! THE FRIEND of tComposite_CD (src/forward.H): which concrete block densities a converged composite holds.  The composite's face never
+//! THE FRIEND of tBlocked_CD (src/forward.H): which concrete block densities a converged composite holds.  The composite's face never
 //! names its blocks' realization; a test asking WHICH ρ route was built has to look.
-class CompositeDensityTests
+class BlockedDensityTests
 {
 public:
     //! The number of blocks of \a cd, and how many of them are the factored (pivoted-Cholesky) finite leaf.
     static std::pair<size_t,size_t> FactoredBlocks(const ChargeDensity::tDM_CD<double>& cd)
     {
-        auto* comp=dynamic_cast<const ChargeDensity::tComposite_CD<double>*>(&cd);
-        if (!comp) throw std::logic_error("CompositeDensityTests: a molecule's density is a composite");
+        auto* comp=dynamic_cast<const ChargeDensity::tBlocked_CD<double>*>(&cd);
+        if (!comp) throw std::logic_error("BlockedDensityTests: a molecule's density is a composite");
         size_t n=0, factored=0;
         for (const auto& b : comp->itsBlocks)
             std::visit([&](const auto* d)
@@ -67,7 +67,7 @@ std::pair<size_t,size_t> MoleculeBlocks()
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(m, {.model=Hamiltonian::Model::HF, .scf=p, .molecule={.basis="dzvp"}})).TakeValue();
     auto proof=calc->Converge();
     if (!proof) {ADD_FAILURE()<<"H2 HF/DZVP did not converge"; return {0,0};}
-    return CompositeDensityTests::FactoredBlocks(proof.Value().Density());
+    return BlockedDensityTests::FactoredBlocks(proof.Value().Density());
 }
 //! The DensityRoute policy rows of the last filed run named \a runName (as GGARoute.C reads its own rows).
 std::vector<report::json> DensityRouteRows(const std::string& runName)

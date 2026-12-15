@@ -5,6 +5,7 @@ module;
 module qchem.BasisSet.Gaussian.Point.PG_Spherical;
 import std.compat;
 import qchem.Blaze;   // blazem:: in the asserts: invisible to an NDEBUG build
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::BasisSet::Gaussian::PG_Spherical
 {
@@ -21,8 +22,8 @@ rvec_t EFit_IBS::MakeCharge() const
 // Cross fit-fit Coulomb repulsion (this fit x another fit), through the evaluator's cross Repulsion2C.
 rmat_t EFit_IBS::MakeRepulsion(const rFIT_CD_ABS& _b) const
 {
-    const Sph::NR_Evaluator* b=dynamic_cast<const Sph::NR_Evaluator*>(&_b);
-    assert(b);
+    // A cross fit-fit repulsion needs the partner's spherical evaluator: a fit of another family has none.
+    const Sph::NR_Evaluator* b=&RequireFace<Sph::NR_Evaluator>(_b, "PG_Spherical EFit_IBS::MakeRepulsion", "the partner fit");
     size_t Na=size(),Nb=b->size();
     rmat_t s(Na,Nb);
     for (size_t ia=0;ia<Na;ia++)
