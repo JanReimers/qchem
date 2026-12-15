@@ -21,7 +21,7 @@ export struct ReservoirPartition
     //! kT=0 (integer) fills only: a spatial-spanning reservoir RANKS (cross-block count-down aufbau --
     //! molecular, unit capacities) instead of filling each block at its prescribed \c GetN.  Crystals never
     //! rank: BZ-weighted capacities make cross-block integer ranking ill-defined, and the SEED fill needs
-    //! prescribed counts (the D11 charge-loss lesson, see tCompositeWF::FillOrbitals).  Irrelevant under
+    //! prescribed counts (the D11 charge-loss lesson, see tBlocked_WF::FillOrbitals).  Irrelevant under
     //! kT>0 (the μ-solve serves every partition).  TRANSITIONAL: this flag is the aufbau-vs-prescribed
     //! distinction's temporary home; it moves into the Integer occupancy policy at V1.11 increment 3.
     bool ranksIntegerFill=false;

@@ -4,7 +4,7 @@ import qchem.SCFAccelerator;
 
 module qchem.WaveFunction.Factory;
 import std.compat;
-import qchem.WaveFunction.Internal.CompositeWF;
+import qchem.WaveFunction.Internal.Blocked_WF;
 
 namespace qchem::WaveFunction
 {
@@ -20,7 +20,7 @@ namespace qchem::WaveFunction
         // ONE wave-function class (V1.37), built under the SAME imposed spin subgroup as the Hamiltonian,
         // for both lineages (SymmetryUpgradePlan §4 tier 4b: a polarized Ham_PW_DFT gets the two-channel
         // Bloch composite just like the molecular path).
-        return new tCompositeWF<T>(bs,ec,h->GetSpinGroup(),acc,maker,frames);
+        return new tBlocked_WF<T>(bs,ec,h->GetSpinGroup(),acc,maker,frames);
     }
 
     template tSCFWaveFunction<double>* Factory(const qchem::Hamiltonian::tHamiltonian<double>*,

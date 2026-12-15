@@ -7,7 +7,7 @@
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.DensityMatrixDistance;
 import qchem.ChargeDensity.Factory;             // IrrepCD_Factory<T>
-import qchem.CompositeCD;                       // tComposite_CD<double>
+import qchem.Blocked_CD;                       // tBlocked_CD<double>
 import qchem.BasisSet;                          // Real_BS, Complex_BS
 import qchem.BasisSet.Gaussian.Point.Factory;   // Gaussian::Factory
 import qchem.BasisSet.Lattice.BasisSet;         // L3::Factory(PW,...)
@@ -105,7 +105,7 @@ TEST(DensityMatrixDistance, ACompositesBlocksAddTheirSquares)
     const size_t n=block->GetNumFunctions();
     const auto up=bs->GetIrreps(Spin::Up)[0], dn=bs->GetIrreps(Spin::Down)[0];
     auto leaf=[&](double seed, const Irrep& q){ return std::unique_ptr<tDM_CD<double>>(IrrepCD_Factory<double>(SomeD<double>(n,seed), block, bs->GetOverlap().Of<double>()[SpatialIrrep(block->GetSymt())], q, qchem::ChargeDensity::RhoRoute::PivotedCholesky)); };
-    tComposite_CD<double> a, b;
+    tBlocked_CD<double> a, b;
     a.Insert(leaf(0.3,up), up); a.Insert(leaf(1.1,dn), dn);
     b.Insert(leaf(1.9,up), up); b.Insert(leaf(2.7,dn), dn);
 

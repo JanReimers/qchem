@@ -78,7 +78,7 @@ double Rho(const BasisSet::Orbital_1E_IBS<dcmplx>& b, const chmat_t& D, const rv
     return std::real(s);
 }
 
-//! The production route (CompositeWF::InsertDensities): the basis's imposition, projected over its Γ block's representation.
+//! The production route (Blocked_WF::InsertDensities): the basis's imposition, projected over its Γ block's representation.
 void Project(const BasisSet::Complex_BS& bs, chmat_t& Du, chmat_t& Dd)
 {
     if (const auto* imp=bs.GetImposition()) Symmetry::ProjectSpinPair(*imp, Fixture::BlockOf(bs), Du, Dd);

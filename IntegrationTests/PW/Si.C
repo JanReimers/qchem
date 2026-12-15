@@ -285,7 +285,7 @@ TEST(PW_Si, Γ_Anchor)
         par.Verbose       =false;
         scf.Iterate(par);
 
-        auto cd=scf.GetWaveFunction()->GetChargeDensity();   // BUILT for us; the unique_ptr owns it
+        auto cd=scf.GetWaveFunction()->MakeChargeDensity();   // BUILT for us; the unique_ptr owns it
         double charge=cd->GetTotalCharge();
         return Run{scf.GetIterationCount(), scf.Converged(), charge, scf.GetEnergy()};
     };
@@ -428,7 +428,7 @@ TEST(PW_Si, k222_Anchor)
     scf.Iterate(par);
 
     const qchem::WaveFunction::cWaveFunction* wf=scf.GetWaveFunction();
-    auto cd=wf->GetChargeDensity();
+    auto cd=wf->MakeChargeDensity();
     double charge=cd->GetTotalCharge();
     qchem::EnergyBreakdown E=scf.GetEnergy();
 

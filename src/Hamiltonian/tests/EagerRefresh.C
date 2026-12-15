@@ -4,7 +4,7 @@
 // \f$V_H\f$ field, \f$\rho\f$ on the XC quadrature's points -- is k-INDEPENDENT: one object, correct for
 // every Bloch block of an SCF iteration.  It used to be filled LAZILY by whichever block asked first,
 // which makes a read-only shared resource into a WRITE-ON-FIRST-TOUCH and is the one thing standing
-// between `tCompositeWF::DoSCFIteration`'s per-block loop and running its blocks concurrently.
+// between `tBlocked_WF::DoSCFIteration`'s per-block loop and running its blocks concurrently.
 //
 // `tHamiltonian::RefreshForDensity` hoists that fill into an explicit phase before the loop.  THIS FILE
 // TESTS THE PLUMBING, which is the part that can silently rot: that the Hamiltonian folds the call over

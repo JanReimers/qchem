@@ -24,7 +24,7 @@ class CentreJetsTests;          // src/BasisSet/Gaussian/tests/M_GeometryDerivat
                                 // (GeometryOptimizationPlan §13.2: Forward's gradient source awaits the user's ruling).
 class CollocationRouteTests;    // src/BasisSet/Gaussian/tests/M_TransitionCollocation.C + M_CollocationPullback.C -- the collocation
                                 // KERNEL A/B (separable cube vs box walk, exp recurrence vs direct exp) sets the MnD evaluator's private route.
-class CompositeDensityTests;    // src/Calculation/tests/RunPolicyLeak.C -- WHICH ρ route built a converged composite's blocks (factored or
+class BlockedDensityTests;    // src/Calculation/tests/RunPolicyLeak.C -- WHICH ρ route built a converged composite's blocks (factored or
                                 // direct): the composite's face never names its blocks' realization (D-MUTABLE-STATICS-RUNPOLICY leak).
 class BandsTests;               // src/Calculation/tests/Bands.C -- the band pass at the mesh's own k against the run's own basis and
                                 // Hamiltonian at the converged density (SolidCalculation keeps both private).

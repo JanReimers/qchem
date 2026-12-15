@@ -3838,7 +3838,7 @@ public:
         // A miss builds into a PRIVATE memo, published (under the lock, evicting the oldest) only once complete -- so no
         // reader ever sees a half-built one, and a throw mid-sweep leaves nothing behind.  Two blocks missing on the same
         // field concurrently both build it (correct, duplicated work); the SCF's Fock loop avoids that by assembling its
-        // first block alone (CompositeWF::AssembleFock).
+        // first block alone (Blocked_WF::AssembleFock).
         std::shared_ptr<IntegrateMemo> built;
         IntegrateMemo* memo=nullptr;
         auto publish=[&]()

@@ -13,7 +13,7 @@ export namespace qchem::Hamiltonian
 //! \brief The REAL-BLOCK assembly (Step 3c-2) of a COMPLEX-run Hamiltonian: fold the terms' real block faces
 //! (tStatic_CC<double> / tDynamic_CC<double>) into one real Fock/KS block for a real TRIM basis block -- the
 //! \c Ham_RealBlock face the real WF children drive.  CRTP on the implementation (\a Imp, whose term lists it reads),
-//! the shape of \c Composite_HFSystem (ChargeDensity/CompositeCD.C): the face exists on \c tHamiltonian<dcmplx> only,
+//! the shape of \c Blocked_HFSystem (ChargeDensity/Blocked_CD.C): the face exists on \c tHamiltonian<dcmplx> only,
 //! so its implementation is a base of \c tHamiltonianImp<dcmplx> only, and the real Hamiltonian declares nothing it
 //! cannot override (it once carried this member unconditionally, overriding nothing on <double>).
 template <class Imp> class HamiltonianImp_RealBlock : public virtual tHamiltonian<dcmplx>
@@ -96,9 +96,9 @@ public:
                                                                   const ρ* D0) const override;
     // The force fold (GeometryOptimizationPlan §13): Imp/HamiltonianForces.C.
     virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const override;
-    virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const override;
+    virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
     virtual std::vector<std::string> MissingVirials(const tbs_t<T>* wholeBasis, const Structure* st) const override;
-    virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const override;
+    virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
     virtual std::vector<TermForce> MakeTermForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const override;
     virtual std::vector<TermVirial> MakeTermVirials(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const override;
     //! THE EAGER REFRESH PHASE (doc/OpenWork.md item **KP**): pre-warm every term's k-independent,

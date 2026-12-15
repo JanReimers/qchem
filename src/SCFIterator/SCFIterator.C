@@ -343,8 +343,9 @@ public:
     //! at the frontier even at the physical density, so the occupied-subspace reference must transfer too.
     void AdoptMOMReference(const wf_t& from)
     {
-        for (const auto& q : itsWaveFunction->GetQNs())
+        for (const auto& b : itsWaveFunction->OrbitalBlocks())
         {
+            const Irrep& q=b.irrep;
             // Cross-cast to the policy's OrbitalView (abstract->abstract; TOrbitals implements it).
             auto* v=&RequireFace<qchem::OrbitalView<T>>(from.GetOrbitals(q), "AdoptMOMReference", "the source orbitals");
             itsOccState.AdoptReference(q, *v);   // R2.21: a reference is the STATE's memory, not the policy's

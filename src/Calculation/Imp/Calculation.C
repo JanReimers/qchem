@@ -586,7 +586,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
     return Result();
 }
 
-template <class T> void tCalculation<T>::ReportTiming()
+void CalculationImp::ReportTiming()
 {
     const size_t it=ProofIterations();
     const size_t n = it>=itsTimedIterations ? it-itsTimedIterations : it;   // a rebuilt iterator restarts its count
@@ -598,17 +598,7 @@ template <class T> void tCalculation<T>::ReportTiming()
 template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCalculation<T>::Result() const
 {
     using O=Outcome<Converged, SCFFailure>;
-    if (itsStopped)   // FIRST: a stopped SCF is unconverged too, but WHY is the stop (resumable), not the physics
-    {
-        SCFFailure f; f.why=SCFFailure::Why::StoppedByUser; f.iterations=ProofIterations(); f.details=*itsStopped;
-        return O::Fail(std::move(f));
-    }
-    if (std::optional<SCFFailure> f=MakeFailure()) return O::Fail(std::move(*f));
-    if (!itsSaveFailure.empty())
-    {
-        SCFFailure f; f.why=SCFFailure::Why::StateNotSaved; f.iterations=ProofIterations(); f.details=itsSaveFailure;
-        return O::Fail(std::move(f));
-    }
+    if (std::optional<SCFFailure> f=AttemptFailure()) return O::Fail(std::move(*f));
     return O::Ok(Converged(this));
 }
 
@@ -616,15 +606,37 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
 {
     if (Stopped()) return Result();   // sticky: a stopped calculation runs no further SCF (its drivers' later stages end here)
     const report::Phase censusPhase("scf");   // the cost census's phase (report::Phase): a stage's calls read "scf/...", the build's "setup"
-    if (RunStage(params)) { itsAttempted=true; itsSaveFailure=Checkpoint(Options().saveStateTo, Tag()); }
+    if (RunStage(params)) StageRan();
     return Result();
+}
+
+void CalculationImp::StageRan()
+{
+    itsAttempted=true;
+    itsSaveFailure=Checkpoint(Options().saveStateTo, Tag());
+}
+
+std::optional<SCFFailure> CalculationImp::AttemptFailure() const
+{
+    if (itsStopped)   // FIRST: a stopped SCF is unconverged too, but WHY is the stop (resumable), not the physics
+    {
+        SCFFailure f; f.why=SCFFailure::Why::StoppedByUser; f.iterations=ProofIterations(); f.details=*itsStopped;
+        return f;
+    }
+    if (std::optional<SCFFailure> f=MakeFailure()) return f;
+    if (!itsSaveFailure.empty())
+    {
+        SCFFailure f; f.why=SCFFailure::Why::StateNotSaved; f.iterations=ProofIterations(); f.details=itsSaveFailure;
+        return f;
+    }
+    return std::nullopt;
 }
 
 //----------------------------------------------------------------------------------------------------
 //  RUN CONTROL (qchem.RunControl; OpenWork "Run control", user 2026-11-25; design laneG-runcontrol-design.md): the policy layer owns
 //  what each command means.  The iterator calls the hook at the end of every iteration and only stops when it says so.
 //----------------------------------------------------------------------------------------------------
-template <class T> std::function<bool(size_t)> tCalculation<T>::RunControlHook()
+std::function<bool(size_t)> CalculationImp::RunControlHook()
 {
     return [this](size_t iteration) -> bool
     {
@@ -642,7 +654,7 @@ template <class T> std::function<bool(size_t)> tCalculation<T>::RunControlHook()
     };
 }
 
-template <class T> bool tCalculation<T>::ApplyRunCommand(const RunCommand& c, size_t iteration)
+bool CalculationImp::ApplyRunCommand(const RunCommand& c, size_t iteration)
 {
     const std::string at="at the end of SCF iteration "+std::to_string(iteration);
     const std::string tag="["+Tag()+" run control] ";
@@ -695,7 +707,7 @@ template <class T> bool tCalculation<T>::ApplyRunCommand(const RunCommand& c, si
 // priming only hands a soft mode five undamped-ish steps: beta-MnO2 A1AFM r015 walked 0.29 Ha away and took 23 iterations back with
 // pulayStart 5, 4 with 0.  The history itself is NOT saved (qchem.SolidState: a WARM restart's old residuals extrapolate onto the old
 // fixed point); an exact resume rebuilds it in two steps.  It lived in tSCFIterator::Iterate until 2026-11-19 (a policy inside a library).
-template <class T> SCFParams tCalculation<T>::ExactResumeMixing(const SCFParams& params, const SCFParams& resolved)
+SCFParams CalculationImp::ExactResumeMixing(const SCFParams& params, const SCFParams& resolved)
 {
     const bool first=itsExactResumePending;
     itsExactResumePending=false;
@@ -714,7 +726,7 @@ template <class T> SCFParams tCalculation<T>::ExactResumeMixing(const SCFParams&
     return r;
 }
 
-template <class T> typename tCalculation<T>::RowObserver tCalculation<T>::KeepingLastRow(RowObserver forward)
+CalculationImp::RowObserver CalculationImp::KeepingLastRow(RowObserver forward)
 {
     return [this, forward=std::move(forward)](const SCFIterator::IterationRow& row)
     {
@@ -760,7 +772,7 @@ static report::json FunctionsJson(const WaveFunction::BasisLabels& labels, const
     return out;
 }
 
-template <class T> void tCalculation<T>::ReportBasisUsage()
+void CalculationImp::ReportBasisUsage()
 {
     itsUsageHistory.ReportThinning();   // the policy row, at the caller's cursor (beside the stage's other policy rows)
     report::Scope scf("scf");           // the SCF's own fact, one level in, as its result (D-REPORT-TREE-REVIEW, controller 2026-12-03)
@@ -768,22 +780,30 @@ template <class T> void tCalculation<T>::ReportBasisUsage()
     itsUsageHistory.File();
 }
 
-template <class T> void tCalculation<T>::ReportBasisFunctions(const WaveFunction::BasisLabels& labels)
+void CalculationImp::ReportBasisFunctions(const WaveFunction::BasisLabels& labels)
 {
     report::Scope basis("basis");   // merges into the build's basis (a Scope renders only what it adds)
     report::Set("functions", FunctionsJson(labels, StateStructure()));
 }
 
-template <class T> std::string tCalculation<T>::LastIterateGates() const
+std::string CalculationImp::LastIterateGates() const
 {
     return itsLastRow ? "; the last iterate: "+itsLastRow->GatesText() : std::string();
 }
 
-template <class T> void tCalculation<T>::RecordResidual(StateSummary& s, const std::string& densityLabel) const
+void CalculationImp::RecordResidual(StateSummary& s, const std::string& densityLabel) const
 {
     if (!itsLastRow) return;
     s.commutator   =itsLastRow->ValueOf("[F,D]");
     s.densityChange=itsLastRow->ValueOf(densityLabel);
+}
+
+CalculationImp::~CalculationImp() = default;
+
+const DifferentiableFunction<double>& CalculationImp::ProofSpinDensity() const
+{
+    if (!itsSpinDensity) throw std::logic_error("["+Tag()+"] ProofSpinDensity: no SCF stage has kept an m(r) yet (KeepSpinDensity)");
+    return *itsSpinDensity;
 }
 
 const Blocked_LASolver& CalculationImp::Frames() const

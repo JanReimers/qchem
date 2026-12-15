@@ -27,7 +27,7 @@ import qchem.Mesh;                 // qcMesh::MeshParams (the DFT integration gr
 import qchem.ElectronConfiguration;// ElectronConfiguration
 import qchem.SCFIterator;          // SCFIterator, SCFParams, IterationRow, EnergyBreakdown
 import qchem.Symmetry.Irrep;       // Irrep
-export import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix: the carry's and W's blocks, keyed by irrep (MakeEnergyWeightedDensity)
+export import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix / BlockedMatrix: the carry's and W's blocks, keyed by irrep (MakeEnergyWeightedDensity)
 import qchem.ChargeDensity;        // rDM_CD
 import qchem.ChargeDensity.Seed;   // SeedStrategy
 export import qchem.Response.Reference;   // ResponseFailure: StaticPolarizability's failure
@@ -89,9 +89,8 @@ public:
     static Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>
         PrepareRestart(const std::string& path, std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf = {},
                        Observer onIteration = nullptr);
-    //! \c PrepareRestart's judgement, or a \c MoleculeSession point's carry from the previous point (path "(previous geometry
-    //! point)", warm, its displacement and the electrons the carried D holds there); empty for a fresh run.
-    const std::optional<RestartSummary>& RestartedFrom() const [[clang::lifetimebound]] override;
+    //! \c RestartedFrom (the base's): \c PrepareRestart's judgement, or a \c MoleculeSession point's carry from the previous point (path
+    //! "(previous geometry point)", warm, its displacement and the electrons the carried D holds there); empty for a fresh run.
     //!@}
 
     //! \brief A SAVED STATE, DRAWN (\c StateView, lane G 2026-11-13): the state at \a path on THIS setup's basis -- the basis built
@@ -105,8 +104,7 @@ public:
     //! rebuilt -- and any \c Converged from an earlier attempt.
     //! \c Result() (the base's): the outcome of the last attempt ("did not converge in 0 iterations" before the first Converge).
 
-    //! Live per-iteration telemetry, REPLACING the one handed to \c Prepare.  Set BEFORE a Converge() call to observe it.
-    void OnIteration(Observer obs);
+    //! \c OnIteration (the base's): live per-iteration telemetry, REPLACING the one handed to \c Prepare.  Set BEFORE a Converge() call.
 
     double                 Energy()      const;   //!< total energy E (hartree)
     qchem::EnergyBreakdown EnergyTerms() const;   //!< the per-term breakdown
@@ -146,11 +144,11 @@ public:
         const KrylovParams& krylov = {.tol=1e-10}) const;
     const Structure& GetStructure()   const [[clang::lifetimebound]] {return *itsStructure;}
     //! \brief THE ENERGY-WEIGHTED DENSITY W = Σ f ε c cᵀ of the converged point, one block per basis block, keyed by its irrep (spin
-    //! included), so Σ_blocks Tr(W S) = Σ_levels f ε.  PUBLIC, and why (CLAUDE.md: say why at the declaration): its client is the
-    //! analytic force's orthonormality (Pulay) term +Tr(W ∂S/∂R), which the force assembly needs above the wave function
-    //! (doc/GeometryOptimizationPlan.md §13: W is the facade's, WaveFunction gains nothing); a cached Get would hold matrices no other
-    //! client wants.  THROWS before a Converge (no wave function).
-    tBlockedMatrix<double> MakeEnergyWeightedDensity() const;
+    //! included), so Σ_blocks Tr(W S) = Σ_levels f ε: the wave function's (\c tWaveFunction::MakeEnergyWeightedDensity, user ruling
+    //! 2026-12-14).  PUBLIC, and why (CLAUDE.md: say why at the declaration): its client is the analytic force's orthonormality (Pulay)
+    //! term +Tr(W ∂S/∂R), and the force gates read it beside the facade's other converged quantities; a cached Get would hold matrices no
+    //! other client wants.  THROWS before a Converge (no wave function).
+    BlockedMatrix MakeEnergyWeightedDensity() const;
     //! \brief THE XC-MESH AUDIT (doc/GeometryOptimizationPlan.md §14.3; pin 31): the run against a Hamiltonian rebuilt on the SAME basis
     //! with every mesh-borne term on \a reference (the XC mesh, and a δ-ρ Hartree rung that rides it), at the converged D, term by term.
     //! A molecule's basis does not depend on its mesh, so nothing is restored: the one density serves both sides.  Terms the mesh does not
@@ -268,10 +266,10 @@ private:
     //! The carry a session hands the NEXT point: this point's blocks (\c SnapshotState), carried there by \c CarryOntoThisBasis.
     Carry MakeMovedCarry(double displacement) const;
     //! \a carry's \c moved state taken onto THIS point's basis (\c CarryToMovedAtoms), as an AO carry; files what it did in
-    //! \c itsRestartedFrom (a warm start from the previous point, with the electrons it holds here).
+    //! \c RestartedFrom (a warm start from the previous point, with the electrons it holds here).
     Carry CarryOntoThisBasis(const Carry& carry);
-    //! Σ f c cᵀ (or Σ f ε c cᵀ, \a energyWeighted) per block, keyed by the block's irrep: one loop for the carry and for W.
-    tBlockedMatrix<double> BlockDensities(bool energyWeighted) const;
+    //! Σ f c cᵀ per block, keyed by the block's irrep: the carry's D.
+    tBlockedMatrix<double> BlockDensities() const;
     //! \a carry's blocks as a density on THIS point's basis (throws when the blocks do not match): the carry's WorkingDensity, and the
     //! frozen D of a fixed-D finite difference.
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> MakeCarriedDensity(const Carry& carry) const;
@@ -290,20 +288,15 @@ private:
     const Structure&        StateStructure() const [[clang::lifetimebound]] override {return *itsStructure;}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return "molecule";}
-    Smearing                StateSmearing() const override;
     std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     //!@}
-    std::optional<RestartSummary> itsRestartedFrom;   //!< what PrepareRestart (or a session's moved carry) did, empty for a fresh run
     bool   itsCarryExact = false;   //!< \c itsCarry is an EXACT RESUME (\c PrepareRestart): the first Fock is built from it
     bool   itsStartOnGDM = false;   //!< the next accelerator built is a Ladder started on its GDM rung (an exact resume at kT = 0), once
-    //! The accelerator the graph is (or will be) built on: the setup's until a schedule stage admits its own (\c EnterStage).
-    SCFAccelerators::Type itsAccelType = SCFAccelerators::Type::Auto;
     //! THE GRAPH'S START, kept until the graph has iterated: the carry \c BuildGraph consumed (null: the setup's seed), so a first stage
     //! whose accelerator differs from the one \c Prepare built on can rebuild from the same start (a restored state, exact or not).
     std::unique_ptr<const Carry> itsGraphStart;
     bool                         itsGraphStartExact = false;
-    Smearing itsLastSmearing;       //!< the last Converge's smearing (the saved state's scf.kT)
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{
     const Setup& GetSetup() const [[clang::lifetimebound]] override;
@@ -324,7 +317,6 @@ private:
     const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
     OrthoChoice                           FramesOrtho()      const override;
     const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
-    const DifferentiableFunction<double>& ProofSpinDensity() const override;
     bool                                  HoldsDensity()     const override {return itsDensity!=nullptr;}
     //!@}
     typedef std::pair<double, const df_t*> occ_t;   //!< (eigen-energy, orbital) for HOMO/Orbital(i)
@@ -360,13 +352,10 @@ private:
     //! that stays as it was; assigning here frees the previous pair at exactly the old moment.  Declared
     //! BEFORE itsScf so they outlive the iterator built over them.
     std::unique_ptr<qchem::Hamiltonian::rHamiltonian>       itsHam;
-    std::unique_ptr<qchem::SCFAccelerators::SCFAccelerator> itsAccel;
     qchem::SCFIterator::SCFIterator*     itsScf   = nullptr;  //!< owned (the Hamiltonian/accelerator are NOT its)
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsDensity;  //!< owned converged rho(r)
-    std::unique_ptr<const sf_t>          itsSpinDensity;       //!< owned converged m(r), the zero field when unpolarized
     std::vector<Level>                   itsLevels;            //!< every MO, ascending; phi into the wave function
     std::vector<occ_t>                   itsOccupied;          //!< non-owning, into the wave function
-    Observer                             itsObserver;          //!< optional live-progress sink (the last iterate's row is the base's: KeepingLastRow)
 };
 
 //! \brief THE MOLECULAR POTENTIAL ENERGY SURFACE (doc/CalcNetworkReview.md §3.1, §7; step 8): one fixed \c MoleculeSetup,

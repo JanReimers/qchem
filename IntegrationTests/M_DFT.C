@@ -180,7 +180,7 @@ TEST(M_DFT, OxygenTripletLDA_TheSpinResolvedSeedReachesTheCoreGuessState)
     SpinResolvedSeedReachesTheCoreGuessState({.multiplicity=3, .model=Model::LDA, .molecule={.basis="dzvp"}}, "all-electron");
 }
 
-// REGRESSION for the O2-HF-triplet SEGV: the polarized level display (tCompositeWF::DisplayEigenPolarized) crashed on
+// REGRESSION for the O2-HF-triplet SEGV: the polarized level display (tBlocked_WF::DisplayEigenPolarized) crashed on
 // an open-shell level present in only ONE spin channel (find() is UB-in-Release on a miss).  Fixed via
 // EnergyLevels::FindOrNull + labelling from the always-valid combined el.qns.  This runs it with Verbose ON
 // (the crash path) and pins the converged HF triplet energy.  "Did E move" + no-crash.

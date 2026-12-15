@@ -6,7 +6,7 @@
 // calls.  A wave function that is not produced by an SCF loop (e.g. deserialized from disk,
 // or a future post-HF result) implements WaveFunction but NOT SCFWaveFunction.
 //
-// Virtual inheritance: CompositeWF reaches WaveFunction along more than one path, so
+// Virtual inheritance: Blocked_WF reaches WaveFunction along more than one path, so
 // SCFWaveFunction inherits it virtually to keep a single shared WaveFunction subobject.
 export module qchem.WaveFunction.SCF;
 import std.compat;
@@ -54,7 +54,7 @@ public:
 
     virtual void       DoSCFIteration  (tHamiltonian<T>&,const ρ*)      =0;
     //! Iteration-0 seed step: build the Fock from a \a seed density, diagonalize, fill, and return the FIRST
-    //! real (matrix-backed) density.  Bundles the DoSCFIteration+FillOrbitals+GetChargeDensity the SCFIterator
+    //! real (matrix-backed) density.  Bundles the DoSCFIteration+FillOrbitals+MakeChargeDensity the SCFIterator
     //! used to do by hand; the tDM_CD return makes explicit that a numeric/fit seed yields a genuine density
     //! matrix (the seam where a ScalarFunction seed / HF-bootstrap will land -- see project_numericcd_refactor).
     //! Iteration-0 seed: build the Fock from \a seed, diagonalize, fill, and hand back the first real

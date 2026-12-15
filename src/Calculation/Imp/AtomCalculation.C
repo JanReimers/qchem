@@ -12,14 +12,14 @@ import qchem.Policy;                                  // policy::PPFittedFunctio
 import qchem.XCRhoPolicy;                            // ReportXCRho: the XC ρ-axis policy row
 import qchem.PeriodicTable;                          // thePeriodicTable().GetSymbol(Z) (the PP element)
 import qchem.SCFAccelerator.Factory;                // SCFAccelerators::Type, Factory
-import qchem.WaveFunction;                           // WaveFunction (GetChargeDensity/GetOrbitals/GetQNs)
+import qchem.WaveFunction;                           // WaveFunction (MakeChargeDensity/GetOrbitals/OrbitalBlocks)
 import qchem.Orbitals;                               // Orbital, Orbitals
 import qchem.Types;                                  // Vector3D / rvec3_t
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.Reporting;                              // report:: run sink + the scf-section writer
 import qchem.SCFRecipeReport;                        // ReportSCFRecipe: the `scf` header every facade files (V-FACADE-PARITY)
 import qchem.BasisSet.Orbital_1E_IBS;                // Real_OIBS -- the per-irrep blocks a saved state walks
-import qchem.CompositeCD;                            // tComposite_CD (a restored density's shape)
+import qchem.Blocked_CD;                            // tBlocked_CD (a restored density's shape)
 import qchem.ChargeDensity.Factory;                  // IrrepCD_Factory
 import qchem.BasisSet.Radial.Factory;                // CoulombFitLadder: the Dunlap fit's rungs (the pilot's third axis)
 import qchem.Climb;                                  // ClimbTailEstimate: a rung's error from its difference to the rung above
@@ -141,14 +141,14 @@ Outcome<std::unique_ptr<AtomCalculation>, BuildRefusal> AtomCalculation::Prepare
 
 AtomCalculation::AtomCalculation(BuildOnly, std::shared_ptr<const AtomSetup> setup, Observer onIteration)
     : itsSetup(std::move(setup))
-    , itsObserver(std::move(onIteration))
 {
     if (!itsSetup) throw std::invalid_argument("AtomCalculation: a null setup (build one with AtomSetup::Resolve or Admit)");
     itsEC = itsSetup->ec.get();   // the configuration the setup resolved (policy AtomConfiguration, AtomSetup::Resolve)
     if (!itsEC) throw std::logic_error("AtomCalculation: the setup carries no electron configuration");
     itsDFT = itsSetup->DensityFock();
     itsSizesAMesh = itsDFT || itsSetup->PseudoAtom();
-    itsAccelType = itsSetup->accelerator;   // until a schedule stage admits its own
+    AskAccelerator(itsSetup->accelerator);   // until a schedule stage admits its own
+    CalculationImp::OnIteration(std::move(onIteration));
     ResolveGrids();
     // The basis is NOT built here: BuildGraph builds it INSIDE an open run report's "basis" scope, so the ExponentSets'
     // exponents are announced by the ExponentSets themselves as they are constructed (V1.14).
@@ -156,7 +156,7 @@ AtomCalculation::AtomCalculation(BuildOnly, std::shared_ptr<const AtomSetup> set
 
 AtomCalculation::~AtomCalculation()
 {
-    delete itsScf;     // FIRST: the iterator references itsHam/itsAccel, which are freed after this body (R2.22)
+    delete itsScf;     // FIRST: the iterator references itsHam and the base's accelerator, which are freed after this body (R2.22)
     delete itsBasis;
 }
 
@@ -173,7 +173,7 @@ const SpatialBlockedSpectrum& AtomCalculation::FramesSpectrum() const {return it
 std::string AtomCalculation::AcceleratorTag() const
 {
     using AType = qchem::SCFAccelerators::Type;
-    return itsAccelType==AType::GDM ? "GDM" : itsAccelType==AType::Ladder ? "Ladder" : "DIIS";
+    return AskedAccelerator()==AType::GDM ? "GDM" : AskedAccelerator()==AType::Ladder ? "Ladder" : "DIIS";
 }
 
 // THE GRAPH, built inside the caller's open report run (if any: with none, every report write is a no-op).
@@ -185,7 +185,7 @@ void AtomCalculation::BuildGraph()
     qchem::SCFAccelerators::AcceleratorParams params = itsSetup->accParams;
     if (itsStartOnGDM) { params.ladderStartOnGDM=true; itsStartOnGDM=false; }   // the restored stage only (PrepareRestart)
     using AType = qchem::SCFAccelerators::Type;
-    const AType atype = itsAccelType;   // the setup's, or the stage's (EnterStage)
+    const AType atype = AskedAccelerator();   // the setup's, or the stage's (EnterStage)
     // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
     // accelerator built in this run (a solid rebuilds one per stage), its Ladder rungs one level further in.
     qchem::SCFAccelerators::SCFAccelerator* accel=nullptr;
@@ -243,15 +243,15 @@ void AtomCalculation::BuildGraph()
         // at are freed by these resets, which is exactly when `delete itsScf` used to free them.
         delete itsScf; itsScf = nullptr;
         itsHam.reset(ham);
-        itsAccel.reset(accel);
+        AdoptAccelerator(accel);
         SeededIterator(!itsCarried && !itsRestored.empty() && itsRestoredExact);   // the exact-resume Pulay policy's first-stage bit
         FileSeed(itsCarried ? "WorkingDensity" : itsRestored.empty() ? "Guess" : itsRestoredExact ? "ExactResume" : "WorkingDensity",
                  !itsCarried && !itsRestored.empty());   // a pilot's carry is not a restore
         if (itsCarried)   // the atom pilot's re-convergence on raised grids: the converged D drives the first Fock
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, Frames())),
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), Accelerator(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, Accelerator(), itsSetup->densityMaker, Frames())),
                                  itsCarried.release(), itsSetup->structure.get(), qchem::SCFIterator::SeedRole::WorkingDensity);
         else if (itsRestored.empty())
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, Frames())), itsSetup->densityMaker,
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), Accelerator(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, Accelerator(), itsSetup->densityMaker, Frames())), itsSetup->densityMaker,
                                  seed, itsSetup->structure.get(), *itsSetup->opts.quadratureMesh,
                                  itsSetup->meshMaker, itsSetup->seedKey,   // a stated SAD seed reads the run's own atom (the setup's key)
                                  SeedSibling(itsSetup->structure, itsSetup->PseudoAtom() ? thePeriodicTable().GetSymbol(itsSetup->Z) : std::string(),
@@ -260,7 +260,7 @@ void AtomCalculation::BuildGraph()
         else
         {
             // A RESTORED state (PrepareRestart), consumed here once: an exact resume drives the first Fock from the saved D.
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, Frames())),
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), Accelerator(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, Accelerator(), itsSetup->densityMaker, Frames())),
                                  RestoredDensity().release(), itsSetup->structure.get(),
                                  itsRestoredExact ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity);
             itsGraphStart=std::move(itsRestored);   // kept until the graph iterates (EnterStage's rebuild from the same start)
@@ -282,8 +282,8 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
     // the setup's own admission (Null, pin 32), so no stage runs a type nobody vetted.
     const SCFAccelerators::Type t = stage.accelerator==SCFAccelerators::Type::Auto ? itsSetup->accelerator
                                   : itsSetup->AdmitAccelerator(stage.accelerator, "qchem::AtomCalculation, schedule stage "+std::to_string(index));
-    const SCFAccelerators::Type built=itsAccelType;
-    itsAccelType=t;
+    const SCFAccelerators::Type built=AskedAccelerator();
+    AskAccelerator(t);
     if (index==0 && !itsScf) return;   // nothing built yet: RunStage builds on t
     if (index==0 && itsPrepared)
     {
@@ -296,7 +296,7 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
         itsPrepared=false;
         return;
     }
-    itsCarried=itsScf->GetWaveFunction()->GetChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
+    itsCarried=itsScf->GetWaveFunction()->MakeChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
 }
 
 bool AtomCalculation::RunStage(const SCFParams& params)
@@ -311,7 +311,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     else             BuildGraph();
     AttachObserver();
 
-    itsLastSmearing=params.SmearingFunction();
+    RecordSmearing(params.SmearingFunction());
     bool ok = itsScf->Iterate(ExactResumeMixing(params, itsScf->ResolveMixing(params, AutoMixingRecipe())));   // the exact-resume Pulay policy
     itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
     policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
@@ -343,7 +343,7 @@ std::optional<SCFFailure> AtomCalculation::MakeFailure() const
 void AtomCalculation::AttachObserver()
 {
     ForgetLastRow();
-    itsScf->SetObserver(KeepingLastRow([this](const qchem::SCFIterator::IterationRow& row){ if (itsObserver) itsObserver(row); }));
+    itsScf->SetObserver(KeepingLastRow([this](const qchem::SCFIterator::IterationRow& row){ if (IterationObserver()) IterationObserver()(row); }));
     itsScf->SetBoundaryHook(RunControlHook());   // run control (qchem.RunControl): stop / save / threads at each iteration's end (the pilot's too)
 }
 
@@ -351,20 +351,13 @@ EnergyBreakdown AtomCalculation::ProofEnergyTerms() const {return itsScf->GetEne
 double          AtomCalculation::ProofCharge()      const {assert(itsDensity); return itsDensity->GetTotalCharge();}
 size_t          AtomCalculation::ProofIterations()  const {return itsIterations;}
 const ChargeDensity::tDM_CD<double>& AtomCalculation::ProofDensity() const {assert(itsDensity); return *itsDensity;}
-const DifferentiableFunction<double>& AtomCalculation::ProofSpinDensity() const
-{
-    const auto* wf=itsScf->GetWaveFunction();
-    if (wf->GetSpinGroup()!=SpinGroup::Polarized) return TheZeroField();
-    if (!itsSpin) itsSpin=wf->GetSpinDensity();
-    return AsDifferentiable(*itsSpin, "AtomCalculation::ProofSpinDensity");
-}
 
 std::unique_ptr<ChargeDensity::ρ> AtomCalculation::MakeIterateDensity() const
 {
     if (!itsScf || itsScf->GetIterationCount()==0)
         throw std::logic_error("AtomCalculation::MakeIterateDensity: no iteration has run yet (a prepared run samples from its first "
                                "observer row on)");
-    return itsScf->GetWaveFunction()->GetChargeDensity();
+    return itsScf->GetWaveFunction()->MakeChargeDensity();
 }
 
 std::unique_ptr<DifferentiableFunction<double>> AtomCalculation::MakeIterateSpinDensity() const
@@ -379,12 +372,12 @@ std::unique_ptr<DifferentiableFunction<double>> AtomCalculation::MakeIterateSpin
 void AtomCalculation::RebuildSampling()
 {
     const auto* wf = itsScf->GetWaveFunction();
-    itsDensity = wf->GetChargeDensity();               // it BUILDS the density and hands ownership over
-    itsSpin.reset();                                   // m(r) is the NEW attempt's, built on first use
+    itsDensity = wf->MakeChargeDensity();               // it BUILDS the density and hands ownership over
+    KeepSpinDensity(*wf, "AtomCalculation");          // m(r): the NEW attempt's, built beside its density
 
     itsOccupied.clear();
-    for (const Irrep& irr : wf->GetQNs())
-        for (const auto* o : wf->GetOrbitals(irr)->Iterate())
+    for (const auto& [irr, os] : wf->OrbitalBlocks())
+        for (const auto* o : os.Iterate())
             if (o->IsOccupied())
             {
                 const auto* phi = &RequireFace<sf_t>(o, "AtomCalculation occupied orbitals", "an orbital");
@@ -394,15 +387,14 @@ void AtomCalculation::RebuildSampling()
               [](const occ_t& a, const occ_t& b){ return a.first < b.first; });
 }
 
-void AtomCalculation::OnIteration(Observer obs) {itsObserver = std::move(obs);}
 
 double                 AtomCalculation::Energy()      const {return itsScf->GetEnergy().GetTotalEnergy();}
 qchem::EnergyBreakdown AtomCalculation::EnergyTerms() const {return itsScf->GetEnergy();}
 double                 AtomCalculation::TotalCharge() const
 {
-    // V1.25: this LEAKED before -- GetChargeDensity BUILDS a whole composite density, and the raw pointer
+    // V1.25: this LEAKED before -- MakeChargeDensity BUILDS a whole composite density, and the raw pointer
     // was dropped after reading one number off it.  The owning return makes the temporary free itself.
-    return itsScf->GetWaveFunction()->GetChargeDensity()->GetTotalCharge();
+    return itsScf->GetWaveFunction()->MakeChargeDensity()->GetTotalCharge();
 }
 
 const AtomCalculation::sf_t& AtomCalculation::HOMO()    const {assert(!itsOccupied.empty()); return *itsOccupied.back().second;}
@@ -437,7 +429,7 @@ const AtomCalculation::orbital_t* AtomCalculation::GetOrbital(size_t index, cons
 //====================================================================================================
 std::string AtomCalculation::StateFunctional() const {return FunctionalName();}
 std::string AtomCalculation::KindTag()         const {return "atom "+thePeriodicTable().GetSymbol(itsSetup->Z);}
-Smearing      AtomCalculation::StateSmearing()         const {return itsLastSmearing;}
+
 
 std::string AtomCalculation::FunctionalName() const
 {
@@ -505,12 +497,11 @@ void AtomCalculation::RecordState(StateRecord& r, std::optional<Smearing> smeari
     fp.warmNum["ortho.kind"]={double(int(*o.ortho))};
 }
 
-const std::optional<RestartSummary>& AtomCalculation::RestartedFrom() const {return itsRestartedFrom;}
 
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> AtomCalculation::RestoredDensity() const
 {
     using namespace qchem::ChargeDensity;
-    auto cd=std::make_unique<tComposite_CD<double>>(itsBasis->GetImposition() ? itsBasis->GetImposition()->DensityGroup() : nullptr);
+    auto cd=std::make_unique<tBlocked_CD<double>>(itsBasis->GetImposition() ? itsBasis->GetImposition()->DensityGroup() : nullptr);
     size_t b=0;
     for (Spin s : SpinIrreps(StateSpin()))
         for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
@@ -634,7 +625,7 @@ try
     c->itsRestored=D->AllReal();
     c->itsRestoredExact=judged->exact;
     c->itsStartOnGDM=judged->exact && params.SmearingkT==0.0 && c->AcceleratorTag()=="Ladder";
-    c->itsRestartedFrom=*judged;
+    c->RecordRestart(*judged);
     c->BuildGraph();
     c->itsPrepared=true;
     return O::Ok(std::move(c));
@@ -973,7 +964,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         // Raised: rebuild on the raised grids (a fresh fit slot when the rung moved) and re-converge ONCE from the carried D.
         if (next.fitRung!=itsGrids.fitRung) itsCoulombFit=std::make_unique<H::CoulombFitSlot<double>>();
         itsGrids=next;
-        itsCarried=itsScf->GetWaveFunction()->GetChargeDensity();
+        itsCarried=itsScf->GetWaveFunction()->MakeChargeDensity();
         BuildGraph();
         AttachObserver();
         itsScf->Iterate(PilotWarmStart(params));

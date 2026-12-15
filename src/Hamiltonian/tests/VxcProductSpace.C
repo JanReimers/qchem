@@ -53,7 +53,7 @@ import qchem.Symmetry.Factory;                    // BlochFactory (the Γ irrep 
 import qchem.ChargeDensity.DensitySampler;        // MakeDensitySampler: the strategy chosen by capability
 import qchem.Symmetry.Group;                       // Forces / TranslationGroup (Group face step 3a)
 import qchem.ChargeDensity.Imp.IrrepCD;           // PeriodicIrrepCD
-import qchem.CompositeCD;                         // tComposite_CD<dcmplx>
+import qchem.Blocked_CD;                         // tBlocked_CD<dcmplx>
 import qchem.Streamable;
 import qchem.Types;
 import qchem.Blaze;                                // D + s*Delta, rvec_t *= (the A1 Pρ derivative gate)
@@ -456,7 +456,7 @@ SamplerPair SampleBoth(double densityEcut, double rasterX)
     // Two electrons spread over the block's first two functions: a density with structure, not one Gaussian
     chmat_t D(cx.GetNumFunctions());
     D(0,0)=1.0; D(1,1)=1.0; D(0,1)=D(1,0)=0.25;
-    auto cd=std::make_unique<tComposite_CD<dcmplx>>();
+    auto cd=std::make_unique<tBlocked_CD<dcmplx>>();
     cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &cx, ReadOnly<hmat_t<dcmplx>>(cx.MakeOverlap()), cx.GetIrrep(Spin::None))), cx.GetIrrep(Spin::None));
 
     // PAIR: the plane-wave fit's raster, through the production factory
@@ -602,7 +602,7 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         chmat_t D(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)= i==j ? dcmplx(4.0/double(n),0.0) : dcmplx(0.004*((3*i+5*j)%7)-0.012, 0.0);
         const Irrep irr=cx.GetIrrep(Spin::None);
-        auto cd=std::make_unique<tComposite_CD<dcmplx>>();
+        auto cd=std::make_unique<tBlocked_CD<dcmplx>>();
         cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &cx, ReadOnly<hmat_t<dcmplx>>(cx.MakeOverlap()), irr)), irr);
 
         {   // THE PAIR RASTER at a raster that resolves every pair: measured 2026-11-15, its rho sits 3.9e-3 / 3.2e-3 (relative, at the nucleus)
@@ -610,7 +610,7 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
             // "the GPW pair raster's rho at the nuclei"), so the certificate is checked where the raster is converged.
             BasisSet::Gaussian::tGPW_IBS<dcmplx> fine(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, 48.0,
                                                       BasisSet::Gaussian::CellImages::Periodic, 2.0, 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, {});
-            auto cdFine=std::make_unique<tComposite_CD<dcmplx>>();
+            auto cdFine=std::make_unique<tBlocked_CD<dcmplx>>();
             cdFine->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &fine, ReadOnly<hmat_t<dcmplx>>(fine.MakeOverlap()), fine.GetIrrep(Spin::None))), fine.GetIrrep(Spin::None));
             std::shared_ptr<const BasisSet::cFIT_SF_ABS> pwRaster(fine.CreateVxcFitBasisSet(st.get(), nullptr, 1.0));
             add("GPW: pair raster (densityEcut 48)", *MakeDensitySampler(pwRaster, {}), cdFine.get(),
@@ -636,7 +636,7 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         chmat_t D(n);
         D(0,0)=1.0; D(1,1)=1.0; D(0,1)=D(1,0)=0.25;
         const Irrep irr=pw.GetIrrep(Spin::None);
-        auto cd=std::make_unique<tComposite_CD<dcmplx>>();
+        auto cd=std::make_unique<tBlocked_CD<dcmplx>>();
         cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr)), irr);
         std::shared_ptr<const BasisSet::cFIT_SF_ABS> ball(pw.CreateVxcFitBasisSet(st.get(), nullptr, 1.0));
         add("PW orbitals: ball raster", *MakeDensitySampler(ball, {}), cd.get(),
@@ -694,7 +694,7 @@ TEST(VxcProductSpace, ThePairRastersInterpolationPumpedThroughVxcIsBoundedAndCon
         chmat_t D(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)= i==j ? dcmplx(4.0/double(n),0.0) : dcmplx(0.004*((3*i+5*j)%7)-0.012, 0.0);
         const Irrep irr=bs.GetIrrep(Spin::None);
-        auto cd=std::make_unique<tComposite_CD<dcmplx>>();
+        auto cd=std::make_unique<tBlocked_CD<dcmplx>>();
         cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &bs, ReadOnly<hmat_t<dcmplx>>(bs.MakeOverlap()), irr)), irr);
         std::shared_ptr<const BasisSet::cFIT_SF_ABS> pw(bs.CreateVxcFitBasisSet(st.get(), nullptr, 1.0));
         const auto& raster=dynamic_cast<const BasisSet::G_RasterTransform&>(*pw);

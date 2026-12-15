@@ -19,9 +19,9 @@ namespace {
 // TRIM block inside a complex run is TOrbitals<double>); the visitor hands each branch its native type.
 template <class T, class Visit> void ForEachBlock(const WaveFunction::tWaveFunction<T>& wf, Visit&& visit)
 {
-    for (const Irrep& ir : wf.GetQNs())
+    for (const auto& [ir, blockOrbitals] : wf.OrbitalBlocks())
     {
-        const Orbitals::Orbitals* os=wf.GetOrbitals(ir);
+        const Orbitals::Orbitals* os=&blockOrbitals;
         if (const auto* c=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(os)) visit(ir, *c);
         else if (const auto* r=dynamic_cast<const Orbitals::TOrbitals<double>*>(os)) visit(ir, *r);
         else throw std::logic_error("Response: an orbital block of unknown scalar");
@@ -87,7 +87,7 @@ template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>&
     {
         std::vector<std::string> keys;
         size_t b=0;
-        for (const Irrep& ir : wf.GetQNs())
+        for (const Irrep& ir : wf.OrbitalBlocks() | std::views::transform(&WaveFunction::OrbitalBlock::irrep))
         {
             std::ostringstream key;
             if (!res.acrossK)    key << ir.sym->SequenceIndex() << ":";
@@ -177,7 +177,7 @@ OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveF
 double EigenpairResidual(const WaveFunction::cWaveFunction& wf, Hamiltonian::cHamiltonian& H,
                          const BasisSet::tBasisSet<dcmplx>* wholeBasis)
 {
-    const auto D=wf.GetChargeDensity();
+    const auto D=wf.MakeChargeDensity();
     H.RefreshForDensity(wholeBasis, D.get());   // the contract: refresh before any GetMatrix (KAxisPlan P2)
     double worst=0.0;
     ForEachBlock(wf, [&]<class U>(const Irrep& ir, const Orbitals::TOrbitals<U>& os)

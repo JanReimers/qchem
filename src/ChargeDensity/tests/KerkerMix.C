@@ -20,7 +20,7 @@ import qchem.ChargeDensity.Internal.GSpaceMixer;   // the ρ̃ mixer: its channe
 import qchem.ChargeDensity.DensityMixer;         // KerkerMixerFactory, KerkerParams
 import qchem.BasisSet.GSpaceDensityProjector;    // ρ̃ through the one projection face
 import qchem.ChargeDensity.SeedCD;               // PolarizedSeedCD (the spin-SAD seed, no SCF)
-import qchem.CompositeCD;                   // tComposite_CD -- the SCF density (one composite over full Irreps, V1.37)
+import qchem.Blocked_CD;                   // tBlocked_CD -- the SCF density (one composite over full Irreps, V1.37)
 import qchem.ChargeDensity.Imp.IrrepCD;     // FiniteIrrepCD -- a mixable density that is NOT a composite
 import qchem.BasisSet.Lattice.BasisSet;     // BasisSet::Lattice::Factory(PW) -- the cheapest periodic basis with a fit factory
 import qchem.Lattice_3D;                    // Lattice_3D
@@ -208,7 +208,7 @@ TEST(MixerLineage, CompositeRefusesALeafPartner)
 {
     Irrep up; up.ms=Spin::Up;
     Irrep dn; dn.ms=Spin::Down;
-    tComposite_CD<double> pol;                    // a polarized density: one Up block, one Down block
+    tBlocked_CD<double> pol;                    // a polarized density: one Up block, one Down block
     pol.Insert(std::make_unique<FiniteIrrepCD>(), up);
     pol.Insert(std::make_unique<FiniteIrrepCD>(), dn);
     FiniteIrrepCD plain;                          // mixable, but NOT a composite
@@ -217,7 +217,7 @@ TEST(MixerLineage, CompositeRefusesALeafPartner)
     EXPECT_THROW(pol.GetChangeFrom(plain), std::runtime_error);
 
     // ...nor a composite built under the OTHER imposed spin subgroup (one Spin::None block)...
-    tComposite_CD<double> unpol;
+    tBlocked_CD<double> unpol;
     unpol.Insert(std::make_unique<FiniteIrrepCD>(), Irrep());
     EXPECT_THROW(pol.GetChangeFrom(unpol), std::runtime_error);
 
@@ -233,7 +233,7 @@ TEST(MixerLineage, CompositeRefusesALeafPartner)
     ASSERT_TRUE(ftbs);
     const size_t n=ftbs->GetNumFunctions();
     auto block=[&](const Irrep& q) {return std::make_unique<PeriodicIrrepCD<dcmplx>>(hmat_t<dcmplx>(n), ftbs, ReadOnly<hmat_t<dcmplx>>(ftbs->MakeOverlap()), q);};
-    tComposite_CD<dcmplx> polK, other;
+    tBlocked_CD<dcmplx> polK, other;
     polK .Insert(block(up), up); polK .Insert(block(dn), dn);
     other.Insert(block(up), up); other.Insert(block(dn), dn);
     EXPECT_NO_THROW(polK.GetChangeFrom(other));
@@ -245,7 +245,7 @@ TEST(CompositeChannels, ViewsFilterByIrrepSpin)
 {
     Irrep up; up.ms=Spin::Up;
     Irrep dn; dn.ms=Spin::Down;
-    tComposite_CD<double> pol;
+    tBlocked_CD<double> pol;
     pol.Insert(std::make_unique<FiniteIrrepCD>(), up);
     pol.Insert(std::make_unique<FiniteIrrepCD>(), dn);
     const auto* cu=pol.GetChannel(Spin::Up);
@@ -259,7 +259,7 @@ TEST(CompositeChannels, ViewsFilterByIrrepSpin)
     ASSERT_TRUE(cuSR);
     EXPECT_EQ(cuSR->GetChannel(Spin::Up), cu) << "a single-spin composite IS its channel";
 
-    tComposite_CD<double> unpol;
+    tBlocked_CD<double> unpol;
     unpol.Insert(std::make_unique<FiniteIrrepCD>(), Irrep());
     EXPECT_EQ(unpol.GetChannel(Spin::Up),   nullptr) << "imposed SU(2): no Up channel to hand out";
     EXPECT_EQ(unpol.GetChannel(Spin::Down), nullptr);
@@ -374,7 +374,7 @@ TEST(KerkerMix, PolarizedSeedComposesPerChannel)
     ASSERT_EQ(PerChannel(mixer.get()), 2u)
         << "a polarized seed must compose the per-channel mixer, never a single-map one";
 
-    tComposite_CD<dcmplx> untouched;             // iteration 0: FockDensity runs before any Mix and reads nothing
+    tBlocked_CD<dcmplx> untouched;             // iteration 0: FockDensity runs before any Mix and reads nothing
     const ρ* fock=mixer->FockDensity(untouched);
     ASSERT_NE(fock, nullptr);
     const ρ* up=ChannelOf(fock, Spin::Up);
@@ -397,7 +397,7 @@ TEST(KerkerMix, TheMixersGSpaceIsTheDensityFits)
     MnBox box;
     PolarizedSeedCD seed(box.fitCD, box.lat.GetUnitCell(), box.key);
     auto mixer=KerkerMixerFactory(KerkerParams{.relax=0.5, .G0=1.0, .mixRhoM=false}, box.bs.get(), box.lat.GetUnitCell(), &seed);
-    tComposite_CD<dcmplx> untouched;
+    tBlocked_CD<dcmplx> untouched;
     const ρ* fock=mixer->FockDensity(untouched);
     ASSERT_NE(fock, nullptr);
     const auto rhoFace=BasisSet::ProjectionFaceOf(box.fitCD);
@@ -493,7 +493,7 @@ TEST(KerkerMix, SpinBlindValveCollapsesTheChannels)
     auto mixer=KerkerMixerFactory(KerkerParams{.relax=0.5, .G0=1.0, .spinBlind=true}, box.bs.get(), box.lat.GetUnitCell(), &seed);
     EXPECT_EQ(PerChannel(mixer.get()), 1u) << "the valve must select the single-map path";
 
-    tComposite_CD<dcmplx> untouched;
+    tBlocked_CD<dcmplx> untouched;
     const ρ* fock=mixer->FockDensity(untouched);
     ASSERT_NE(fock, nullptr);
     EXPECT_EQ(ChannelOf(fock, Spin::Up),   nullptr) << "spin-blind: the Fock sees a total with no channels";
@@ -569,7 +569,7 @@ TEST(LinearMixer, ARetractionNeverShrinksTheStepBelowTheFloor)
     const auto* ftbs = dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx>*>((*bs)[0]);
     ASSERT_TRUE(ftbs);
     const size_t n=ftbs->GetNumFunctions();
-    auto density=[&]{auto c=std::make_unique<tComposite_CD<dcmplx>>(); c->Insert(std::make_unique<PeriodicIrrepCD<dcmplx>>(hmat_t<dcmplx>(n), ftbs, ReadOnly<hmat_t<dcmplx>>(ftbs->MakeOverlap()), Irrep()), Irrep()); return c;};
+    auto density=[&]{auto c=std::make_unique<tBlocked_CD<dcmplx>>(); c->Insert(std::make_unique<PeriodicIrrepCD<dcmplx>>(hmat_t<dcmplx>(n), ftbs, ReadOnly<hmat_t<dcmplx>>(ftbs->MakeOverlap()), Irrep()), Irrep()); return c;};
     auto relaxAfterRetractions=[&](double floor, int k)
     {
         auto m=LinearMixerFactory<dcmplx>(0.5, 1.0, floor);
