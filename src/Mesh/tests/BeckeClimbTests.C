@@ -390,7 +390,7 @@ TEST(BeckeClimb, ABadArgumentThrows)
     EXPECT_THROW(qcMesh::ClimbBeckeLadder(Rung(40,29), 0.0,  cal, zero, 0),  std::invalid_argument);
 }
 
-//! A CONFIRMING ROUND CARRIES THE RATIO (lane S 2026-12-04; the MnO shape: GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long).  Round 0 settles
+//! A CONFIRMING ROUND CARRIES THE RATIO (lane S 2026-12-04; the MnO shape: GPW_MnO.Γ_Becke_U_LMult_Shub_Pol_Smear_CP2K_Long).  Round 0 settles
 //! L47 on a ratio (L41 -> L47 over, L47 -> L53 under it).  The confirming round, at a D one re-convergence away, measures L47 -> L53 again
 //! with no difference below it this round; the site has no rule past 53, so without the carried ratio the axis ends UNAUDITED (AxisEnd).
 //! With round 0's steps it re-forms the ratio against round 0's L41 -> L47 and settles, measuring nothing past 53.

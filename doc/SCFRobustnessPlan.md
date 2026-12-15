@@ -386,15 +386,15 @@ GREEN budget = ⌈1.25 × baseline⌉.  A budget counts every SCF stage inside t
 | 2 | `GPW_NaF.Γ_Imp_eqColdStart_Panel` (the fine stage only) | 3 (4 on the re-check) | 5 | GREEN |
 | 3 | `SolidState.ExactResume_{Pulay,KerkerPulay}_Null_StartsAtTheSavedState_Panel` | 2, 2 | 3 | GREEN |
 | 4 | `GPW_O2Box.Γ_Imp_M3_Pulay_Anchor_Panel` | 25 | 32 | GREEN |
-| 5 | `GPW_Si.Γ_U_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel` | 36 (15+3+2+16) | 45 | GREEN |
-| 6 | `GPW_Si.Γ_U_Ladder_LinearResponseUIsAFixedPoint_Panel` | 100 (cold 79 + 11 + 10) | 125 | **GREEN — RED claim not reproduced**: outer = 3, U_SC 1.2399 (= the DIIS route); the row closes |
+| 5 | `GPW_Si.Γ_U_LMult_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel` | 36 (15+3+2+16) | 45 | GREEN |
+| 6 | `GPW_Si.Γ_U_LMult_Ladder_LinearResponseUIsAFixedPoint_Panel` | 100 (cold 79 + 11 + 10) | 125 | **GREEN — RED claim not reproduced**: outer = 3, U_SC 1.2399 (= the DIIS route); the row closes |
 | 7 | `GPW_Si.Γ_Null_Linear_Converges_Panel` (now under `policy.cp2kCompat`, the row's condition) | 17 | 22 | **GREEN — RED claim not reproduced**: the re-damp holds (α 0.89 ↔ 0.50); the row's Mn–O dimer witness stays open |
 | 8 | `GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel` | 38 = cap, unconverged (E 3e-6 above the twin) | 38 | RED |
 | 9 | `GPW_Na2Box.Γ_Becke_Shub_Pol_OrderLostThrows_Panel` | 232 | 290 | GREEN |
 | 10 | `ResponsePolarizability.GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel` (UTResponse) | Si-p moment 0.191 e (jumped) | 1 run | RED (built 2026-10-30, B2: readout `SolidCalculation::MakeHubbardMoments`) |
 | 11 | `M_DFT.OxygenTripletBelowSinglet_Panel` (the B atom arm not built) | 26 | 33 | GREEN |
 | 12 | `GPW_Al.Γ_Imp_Anneal_Anchor_Panel` | 15 (13+1+1) | 19 | GREEN |
-| 13 | `GPW_MnO.Γ_Shub_Pol_Smear_Anchor_Panel_Long` | 14 | 18 | GREEN |
+| 13 | `GPW_MnO.Γ_Shub_Pol_Smear_SAD_Anchor_Panel_Long` | 14 | 18 | GREEN |
 | 14 | `GPW_MnO.Γ_Pol_Smear_Kerker_Pulay_Converges_Panel_Long` | 15 | 19 | GREEN (E −61.3032807797) |
 | 15 | `GPW_MnOBox.Γ_M6_GDM_Converges_Panel` | 15 = cap, Δρ/N 6.7e-2 | 15 (provisional: ruling 7, the CP2K OT state comparison first) | RED |
 | 16 | `GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long` | 40 = cap, Δρ/N 5.2e-2 | 40 | RED |
@@ -454,7 +454,7 @@ a hole (imposition silently partial on the CP2K-parity route) is the first quest
 |---|---|---|
 | `GPW_NaBox.Γ_Imp_M2_eqFinite` | Becke singles, Pulay-D | 2e-15 … 7.6e-15 |
 | `GPW_O2Box.Γ_Imp_M3_Pulay_Anchor_Panel` (#4) | Becke singles, Pulay-D | 1.6e-15 … 1.9e-15, **one 7.6e-11 at iteration 12** |
-| `GPW_MnO.Γ_Shub_Pol_Smear_Anchor_Panel_Long` (#13) | Becke singles, Kerker+Pulay field | 4e-15 (it. 1), **3.15e-10 (it. 2)**, then decaying with the step to 1.5e-12 |
+| `GPW_MnO.Γ_Shub_Pol_Smear_SAD_Anchor_Panel_Long` (#13) | Becke singles, Kerker+Pulay field | 4e-15 (it. 1), **3.15e-10 (it. 2)**, then decaying with the step to 1.5e-12 |
 | `GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Converges_Panel_Long` (#9) | Becke singles, Kerker field | 2.5e-12 … 9.9e-11 throughout (143 SCF iterations; the 122 pseudo-atom solves report "not measured") |
 | `GPW_Si.Γ_Imp_Pol_eqUnpol` | raster | not measured (the route does not project) |
 

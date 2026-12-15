@@ -10,7 +10,7 @@
 //   GPW_MnO.Γ_Shub_Pol_SeedDecoration
 //   GPW_MnO.Γ_Shub_Pol_SeedReadsTheStatedOrdering
 //   GPW_MnO.Γ_Shub_Pol_Smear_Anchor_Long      (LONG: ~2.5 min; `ctest -L long` -- the converged AFM-II gate)
-//   GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long      (LONG: two ~6 min arms; the manifold-averaged DFT+U oracle gate, VA span)
+//   GPW_MnO.Γ_Becke_U_LMult_Shub_Pol_Smear_CP2K_Long      (LONG: two ~6 min arms; the manifold-averaged DFT+U oracle gate, VA span)
 //   GPW_MnO.Γ_Uni_Shub_Pol_Smear_CP2K_Long    (LONG: two ~7 min arms; FM - AFM-II against CP2K on its own model: VA, uniform XC)
 
 #include "gtest/gtest.h"
@@ -512,7 +512,7 @@ std::pair<RunOptions,SCFParams> ShubAnchorRecipe(const Material& mno, qchem::Cha
     return {o,par};
 }
 
-TEST(GPW_MnO, Γ_Shub_Pol_Smear_Anchor_Panel_Long)   // PANEL case 13 (regime 2, imposed)
+TEST(GPW_MnO, Γ_Shub_Pol_Smear_SAD_Anchor_Panel_Long)   // PANEL case 13 (regime 2, imposed)
 {
     qchem::IterationBudget budget(18, "MnO AFM-II imposed, smeared (regime 2; 14 measured, 2026-10-29 panel baseline)");
     const Material mno=qchem::Materials::Get("MnO_AFM2");   // Mn +m at 0, Mn -m at 1/2 (the decoration), O at 1/4, 3/4
@@ -538,7 +538,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_Smear_Anchor_Panel_Long)   // PANEL case 13 (regime 2,
 // -60.97043 Ha non-magnetic (OpenWork §3 "The polarized IonicSAD seed loses its spin").  Re-measured 2026-10-27 on the fixed code
 // (pin 29, per-site targets): seed 4.79, iterate 1 m 1.06, 15 iterations to -61.3032807795, m 4.459 -- SAD's state to 1e-10.
 // This gate holds that.  LONG for the anchor's reason.
-TEST(GPW_MnO, Γ_Shub_Pol_Smear_IonicSAD_eqSAD_Long)
+TEST(GPW_MnO, Γ_Shub_Pol_Smear_eqSAD_Long)
 {
     const Material mno=qchem::Materials::Get("MnO_AFM2");
     const Lattice_3D lat=LatticeOf(mno);
@@ -676,7 +676,7 @@ TEST(GPW_MnO, k222_Becke_Shub_Pol_Smear_CP2K_Long)
     EXPECT_NEAR(R->Energy(), -61.332954361, 5e-4) << "ORACLE: CP2K, the same VA basis and deck, Γ-centred 2x2x2 (measured 0.42 mHa apart, delivered energy)";
 }
 
-TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_CP2K_Long)
+TEST(GPW_MnO, Γ_Becke_U_LMult_Shub_Pol_Smear_CP2K_Long)
 {
     const Material mno=qchem::Materials::Get("MnO_AFM2");   // sites 0,1 = Mn (+m, -m); 2,3 = O
     const Lattice_3D lat=LatticeOf(mno);
@@ -719,7 +719,7 @@ TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_CP2K_Long)
 // gate's own business.  STALENESS is caught, not assumed: a vendored D is a fixed point only of the Hamiltonian that wrote it, so
 // a changed operator shows up as the resume's first iterate leaving the answer (and as a blown budget) -- re-judge the anchor
 // (pin 10), run the cold gate, copy the state it prints.
-TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long)   // ~5.5 min serial: ~150 s of setup per arm (the cold gate: ~22 min)
+TEST(GPW_MnO, Γ_Becke_U_LMult_Shub_Pol_Smear_Saved_CP2K_Long)   // ~5.5 min serial: ~150 s of setup per arm (the cold gate: ~22 min)
 {
     const Material mno=qchem::Materials::Get("MnO_AFM2");
     const Lattice_3D lat=LatticeOf(mno);
@@ -765,7 +765,7 @@ public:
 // project the run's D, never re-derive n.  So at the run's own k (Γ, the vendored U = 4 eV AFM-II state, resumed exactly) the path pass
 // equals the run's basis and Hamiltonian at the converged density, in BOTH spin channels, to roundoff.  Fixed D after the resume: the
 // resume's own iterations are the Saved_CP2K twin's claim.
-TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_Saved_BandsKeepTheRunsOccupations_Long)   // ~3 min serial: one arm of the Saved twin + a path Hamiltonian
+TEST(GPW_MnO, Γ_Becke_U_LMult_Shub_Pol_Smear_Saved_BandsKeepTheRunsOccupations_Long)   // ~3 min serial: one arm of the Saved twin + a path Hamiltonian
 {
     const Material mno=qchem::Materials::Get("MnO_AFM2");
     auto [o,par]=CP2KPlusURecipe(mno, 4.0, "MnO AFM-II VA sph Gamma (imposed, U=4 eV on Mn d, vendored): bands");
@@ -889,7 +889,7 @@ TEST(GPW_MnO, Γ_Uni_Shub_Pol_Smear_CP2K_Long)
 
 // PANEL case 14 (regime 2, FREE): the banked free MnO AFM-II recipe, `decks/MnO_AFM2_free.json` (Kerker + Pulay 8/5, Null
 // accelerator, kT 5e-3, no MOM; CLAUDE.md).  Converged means the order SURVIVED (an OrderLost run hands back no energy), and the
-// fixed point is the imposed arm's (`Γ_Shub_Pol_Smear_IonicSAD_eqSAD_Long`; re-banked 2026-11-02 with the density ball judged: -61.3031131432,
+// fixed point is the imposed arm's (`Γ_Shub_Pol_Smear_eqSAD_Long`; re-banked 2026-11-02 with the density ball judged: -61.3031131432,
 // this free run 1.2e-9 from it, was -61.3032807795 on the unjudged cf-2 ball; re-banked again 2026-11-25 with D-BECKE-ENERGY-AUDIT's climb
 // (40,L29) -> (80,L35): -61.3031842856, 3e-10 from the imposed arm's -61.3031842859, so the twin claim holds; the imposed arm carries the pin-10
 // judgement, see its comment).  RE-JUDGED 2026-11-26 (main d47000ac4's panel, OpenWork §3 "Six SCF-panel anchors moved by grid

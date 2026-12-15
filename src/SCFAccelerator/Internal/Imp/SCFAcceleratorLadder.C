@@ -73,7 +73,7 @@ bool SCFAcceleratorLadder::CalculateProjections()
     // header) and (d) the error is above an absolute noise floor.  NOT gated on Exhausted() (user ruling
     // 2026-11-10, "yes that sounds like a good exit policy"): a DIIS LIMIT CYCLE extrapolates fine every step
     // and goes nowhere, so it is never Exhausted (B singular), and the tail signal fires on it only by luck.
-    // MEASURED on GPW_Si.Γ_U_Ladder_LinearResponseUIsAFixedPoint_Panel (Si +U, DIIS period ~20, [F,D] floor
+    // MEASURED on GPW_Si.Γ_U_LMult_Ladder_LinearResponseUIsAFixedPoint_Panel (Si +U, DIIS period ~20, [F,D] floor
     // 1.3e-3): the |ΔE/E| tail fired on a lucky tie at iteration 66 and GDM met the 100 cap; this exit hands
     // off at iteration 8 and the run converges in 68 (all three SCFs 90 vs 136, the same U fixed point).  On
     // 12 other Ladder cases it changed nothing or saved one iteration.  The alternatives measured there --

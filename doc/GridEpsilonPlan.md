@@ -361,7 +361,7 @@ Both routes remove the term with the largest measured alias error (GridSharpTerm
    - Not in this step (follow-ups): the thread-count invariance of the collocation scatter (named above: it rides this re-bank only if
      it lands in the same window); the ball/vlocEps/κ derivations (step 4); the XC raster model proper (step 5, lane B's area).
    - **M5 (folded in, 2026-10-31): the R1.0r re-bank set** -- the banked tests on an anisotropic mesh: `GPW_Si.k211_Imp_Anchor`,
-     `k311_eqCplx`, `k311_Uni_MOM_eqCplx`, `k211_Uni_Cplx_ChiRealSpaceEqSupercell_Long`, and the k211 lattices of `src/Response/tests/Kernel.C`
+     `k311_eqCplx`, `k311_Uni_MOM_eqCplx`, `k211_Uni_U_LMult_Cplx_ChiRealSpaceEqSupercell_Long`, and the k211 lattices of `src/Response/tests/Kernel.C`
      (their `ResponseKernel` cases).  They move in step 6, not here.
    **Also here (controller, 2026-10-30): thread-COUNT invariance of the collocation scatter** -- a FIXED accumulator count
    independent of `QCHEM_OPENMP_THREADS` (5ec26b06 made it reproducible at a fixed count only; OpenWork §3 "The short tier is NOT
