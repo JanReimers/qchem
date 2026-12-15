@@ -29,6 +29,7 @@ import qchem.Blocked_CD;                          // tBlocked_CD<dcmplx>
 import qchem.Mesh;
 import qchem.Mesh.XCPolicy;                        // BeckeXCParams
 import qchem.Types;
+import qchem.Reporting;                            // report::Run, the memo's peak bytes
 import qchem.Blaze;                                 // 2.0*ref
 import qchem.Structure.MeshFactory;                // MakeMeshMaker
 import qchem.BasisSet.GSpaceDensityProjector;      // ρ̃ (the stage gate)
@@ -162,6 +163,32 @@ TEST(DensityProjectionMemo, AKeyedProjectionIsProjectedOnceAndServedBitIdentical
     const int beforeCopy=keyed.forwards.load();
     (void)dynamic_cast<const ChargeDensity::cDM_CD&>(*copy).Project(keyed);
     EXPECT_EQ(keyed.forwards.load(), beforeCopy+perProjection) << "a copy does not inherit its source's memo";
+}
+
+// RAM ACCOUNTING (CleanCode D-CACHE-BYTES-MATRIXFREE, controller ruling 2026-12-15 option B): the memo files its PEAK held bytes at
+// store time, under `cachePeak` (beside `cache`) in the scope open then; a pure read files nothing new, and a run's peak is the largest the memo held.
+TEST(DensityProjectionMemo, TheMemoFilesThePeakBytesItHoldsAtStoreTime)
+{
+    const Rig rig;
+    const auto cd=rig.Density();
+    const CountingProjector keyed(*rig.fitter, true);
+    report::ClearGlobal();
+    double one=0.0;
+    {
+        const report::Run run("memo peak");
+        const Projections p=cd->Project(keyed);
+        one=p.HeldBytes();
+        ASSERT_GT(one, 0.0);
+        (void)cd->Project(keyed);                            // a hit: nothing new kept
+        cd->ReScale(2.0);                                    // a new density state: the memo empties ...
+        (void)cd->Project(keyed);                            // ... and holds one answer again
+    }
+    const report::json& r=report::GlobalReport();
+    double peak=-1.0;
+    for (auto it=r.begin(); it!=r.end(); ++it)
+        if (it.key().rfind("memo peak",0)==0) peak=it.value().at("cachePeak").at("densityProjectionBytes").get<double>();
+    EXPECT_EQ(peak, one) << "one answer held at a time: the peak is one record's bytes, not the sum of the stores";
+    report::ClearGlobal();
 }
 
 namespace

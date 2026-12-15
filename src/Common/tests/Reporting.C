@@ -715,6 +715,26 @@ TEST(Reporting, AnOnCloseRowRendersWhereverItWasFiledAndOnlyOnce)
     ClearGlobal();
 }
 
+// CleanCode D-CACHE-BYTES-MATRIXFREE (controller ruling 2026-12-15, option B): a PEAK keeps the largest value filed in a scope; a
+// smaller one later does not lower it, a scope of its own keeps its own, and nothing is filed when no run is open.
+TEST(Reporting, MaxKeepsThePeakFiledInItsScope)
+{
+    ClearGlobal();
+    Max("cache", "peakBytes", 5.0);   // no run open: a no-op
+    Begin("peak", "t0");
+    Max("cache", "peakBytes", 3.0);
+    Max("cache", "peakBytes", 7.0);
+    Max("cache", "peakBytes", 4.0);
+    { const Scope s("scf"); Max("cache", "peakBytes", 2.0); }
+    Accumulate("cache", "totalBytes", 1.0);
+    End();
+    const json& run=Filed("peak@t0");
+    EXPECT_EQ(run.at("cache").at("peakBytes"), 7.0) << "the peak, not the last or the sum";
+    EXPECT_EQ(run.at("scf").at("cache").at("peakBytes"), 2.0) << "a scope keeps its own peak";
+    EXPECT_EQ(run.at("cache").at("totalBytes"), 1.0) << "beside a running total";
+    ClearGlobal();
+}
+
 // OpenWork "the densityFactor health counters are json-only": an AtRunEnd tally renders ONCE, in its final count, when its run ends,
 // headed by its path; a Section on its path renders it instead; a JsonOnly tally and a nested run's tally stay off the console.
 TEST(Reporting, AnAtRunEndTallyRendersOnceInItsFinalCount)

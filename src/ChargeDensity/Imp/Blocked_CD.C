@@ -6,6 +6,7 @@ import std.compat;
 import qchem.BasisSet.G_RasterStarField; // the raster as a field my group star-averages
 import qchem.Blaze;
 import qchem.Parallel;                    // InnerThreads(): the batch op() threads over its points
+import qchem.Reporting;                   // report::Max: the projection memo's peak bytes
 import qchem.ChargeDensity.Types;
 import qchem.ChargeDensity.Internal.FoldableBlock;   // the k-fold: which blocks join one forward
 
@@ -266,10 +267,22 @@ template <class T> Projections tBlocked_CD<T>::Project(const BasisSet::PairProje
             if (k==*key) return proj;
     }
     Projections ro=ProjectNow(p);
-    std::lock_guard<std::mutex> lock(itsProjectionMemo.mutex);
-    const bool stillMine=itsProjectionMemo.versions==v
-        && std::none_of(itsProjectionMemo.entries.begin(), itsProjectionMemo.entries.end(), [&](const auto& e){return e.first==*key;});
-    if (stillMine) itsProjectionMemo.entries.emplace_back(*key, ro);
+    double held=0.0;   // what the memo holds once this answer is kept (0: not kept)
+    {
+        std::lock_guard<std::mutex> lock(itsProjectionMemo.mutex);
+        const bool stillMine=itsProjectionMemo.versions==v
+            && std::none_of(itsProjectionMemo.entries.begin(), itsProjectionMemo.entries.end(), [&](const auto& e){return e.first==*key;});
+        if (stillMine)
+        {
+            itsProjectionMemo.entries.emplace_back(*key, ro);
+            for (const auto& [k,proj] : itsProjectionMemo.entries) held+=proj.HeldBytes();
+        }
+    }
+    // RAM ACCOUNTING (CleanCode D-CACHE-BYTES-MATRIXFREE, controller ruling 2026-12-15 option B): the memo is density-sized and dies
+    // with its density, so it is a PEAK, not a cache total: filed at STORE time in the scope open now, never at destruction.  Its own
+    // object `cachePeak`, beside `cache`: a reader totals `cache` over the places it was filed (the GUI's cache line does), and a peak
+    // summed that way would be wrong -- `cachePeak` is read as the MAX over places.
+    if (held>0.0) report::Max("cachePeak", "densityProjectionBytes", held);
     return ro;
 }
 template <class T> Projections tBlocked_CD<T>::ProjectNow(const BasisSet::PairProjector<dcmplx>& p) const

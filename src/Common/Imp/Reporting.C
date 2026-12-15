@@ -494,6 +494,15 @@ void Accumulate(const std::string& object, const std::string& key, double delta,
     if (std::none_of(tallies.begin(), tallies.end(), same)) tallies.push_back(std::move(path));
 }
 
+void Max(const std::string& object, const std::string& key, double value)
+{
+    std::lock_guard<std::mutex> lock(g_accumulateMutex);
+    json* n = cursorNode();
+    if (!n) return;
+    json& v = (*n)[object][key];
+    if (!v.is_number() || value > v.get<double>()) v = value;
+}
+
 // ONE format for every fold site (see the header).  Goes to std::cout unconditionally -- a fold that only
 // shows up in a json nobody opens is still invisible -- and into the run record under folds.<site> when a
 // run is open.  Idempotent (run-scoped, below), so a site that re-announces the same fold prints once.

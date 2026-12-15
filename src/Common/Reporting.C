@@ -285,6 +285,12 @@ void Set(const std::string& key, json value);
 //! \c Section on that path renders it (as \c RowConsole::OnClose does for a row).
 enum class TallyConsole { JsonOnly, AtRunEnd };
 void Accumulate(const std::string& object, const std::string& key, double delta, TallyConsole console=TallyConsole::JsonOnly);
+//! RAISE the number \a object.key at the current cursor node to \a value if \a value is larger (creating it first): a PEAK, for a
+//! quantity that comes and goes and so cannot be a running total -- a density's projection memo, which dies with its density
+//! (CleanCode D-CACHE-BYTES-MATRIXFREE, controller ruling 2026-12-15 option B).  Filed by the holder at STORE time, in the scope
+//! open then: nothing is ever filed at destruction, so there is no side channel into whatever scope happens to be open when the
+//! holder dies.  Same lock and thread-safety as \c Accumulate; a no-op when no run is open.  JSON only.
+void Max(const std::string& object, const std::string& key, double value);
 
 
 //! \brief PEAK resident set size of this process, in MB (Linux \c VmHWM: the high-water mark, not the
