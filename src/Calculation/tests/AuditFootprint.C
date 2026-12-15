@@ -105,7 +105,7 @@ TEST(AuditFootprint, TheRefusalReadsTheFixedRoomAndTheLiveFigureOnlyWarns)
     EXPECT_EQ(Judge(f, Room(200.0, 40.0, 200.0)), FootprintVerdict::Fits)  << "160 left in the fixed room (the high end 150), the live figure clear";
     EXPECT_EQ(Judge(f, Room(200.0, 60.0, 200.0)), FootprintVerdict::Warn)  << "140 left: the high end 150 is over the fixed room";
     EXPECT_DOUBLE_EQ(Room(10.0, 20.0, 5.0).Fixed(), 0.0) << "the room is never negative";
-    // Lane S, 2026-11-27: GPW_MnO.Γ_Shub_Pol_Smear_IonicSAD_eqSAD_Long under `memsafe -H 3G` alone in its scope, peak RSS 1.40 GB, was
+    // Lane S, 2026-11-27: GPW_MnO.Γ_Shub_Pol_Smear_eqSAD_Long under `memsafe -H 3G` alone in its scope, peak RSS 1.40 GB, was
     // refused its pilot's round-1 reference (0.66-1.27 GB) at "0.00 GB is available": the scope's page cache.  3 - 1.4 = 1.6 GB holds it.
     const double GB=1.0e9;
     AuditFootprint mno; mno.estimate=1.0*GB; mno.cal={.eta=1.0, .kappa=0.0, .bandLow=0.66, .bandHigh=1.27};

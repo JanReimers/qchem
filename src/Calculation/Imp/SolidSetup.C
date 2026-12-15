@@ -886,8 +886,9 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         int sumQ=0;
         lat.GetUnitCell().ForEachSite([&](int Z, const rvec3_t&, bool){ sumQ+=s->pp->Valence(thePeriodicTable().GetSymbol(Z)); });
         const int derived=sumQ-opts.charge;
-        if (opts.Nelec==0) s->opts.Nelec=derived;
-        else if (opts.Nelec!=derived)
+        // ONE HOME (OOD G4 "The common Setup", 2026-12-15): the resolved count is Setup::Ne; opts.Nelec stays as STATED (0 = derive).
+        if (opts.Nelec==0 || opts.Nelec==derived) s->Ne=derived;
+        else
             policy::RefuseAs("ElectronCount", "Nelec "+std::to_string(opts.Nelec)+" disagrees with the species: the cell's valence "
                                         "sums to "+std::to_string(sumQ)+(opts.charge!=0 ? " and the stated charge is "+std::to_string(opts.charge) : "")
                                         +", so a neutral"+(opts.charge!=0 ? "-at-that-charge" : "")+" cell holds "+std::to_string(derived)
@@ -1068,9 +1069,8 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
 
     // DECISION 2 -- the spin bookkeeping.  multiplicity -> (nUp,nDown), with the parity check that catches
     // a singlet asked of an odd electron count BEFORE integer division silently empties a channel.
-    const int nel  = s->opts.Nelec;   // the RESOLVED count (above)
+    const int nel  = s->Ne;   // the RESOLVED count (above)
     s->opts.spin = ResolveSpinGroup(opts.spin, opts.multiplicity);   // THE rule, every structure (R6), resolved in place
-    s->Ne=nel;
     std::tie(s->nUp, s->nDown)=SpinChannelCounts(opts, nel);
     // A partial eigensolve must leave EMPTY bands above the fuller channel (smearing and the gap need them).
     if (opts.solid.numBands>0 && opts.solid.numBands<=size_t(s->nUp))

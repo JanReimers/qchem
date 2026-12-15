@@ -177,7 +177,7 @@ private:
     const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
     OrthoChoice                           FramesOrtho()      const override;
     const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
-    bool                                  HoldsDensity()     const override {return itsDensity && itsScf;}
+    bool                                  HoldsDensity()     const override {return itsDensity && Iterator();}
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
     //!@{
@@ -230,12 +230,8 @@ private:
     SCFParams PilotWarmStart(const SCFParams& params) const;   //!< the pilot re-convergence's SCF parameters (policy AtomPilotWarmStart)
     //! A Hamiltonian on \a g, its Coulomb fit from \a slot (filled here with \a g's rung when it is above 0).
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const Grids& g, const Hamiltonian::CoulombFitSlot<double>& slot) const;
-    //! R2.22: the iterator no longer deletes what it is handed, so this facade owns the Hamiltonian and
-    //! the accelerator.  Both are still REBUILT per Converge() -- a molecular Hamiltonian is cheap, so
-    //! that stays as it was; assigning here frees the previous pair at exactly the old moment.  Declared
-    //! BEFORE itsScf so they outlive the iterator built over them.
-    std::unique_ptr<qchem::Hamiltonian::rHamiltonian>       itsHam;
-    qchem::SCFIterator::SCFIterator*     itsScf   = nullptr;  //!< owned (the Hamiltonian/accelerator are NOT its)
+    //! The Hamiltonian, the iterator and the accelerator are owned by the graph calls (tCalculation, V-CALC-IMP step C); a molecular
+    //! Hamiltonian is cheap, so both are still REBUILT per Converge().
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsDensity;
     std::vector<occ_t>                   itsOccupied;
 };
