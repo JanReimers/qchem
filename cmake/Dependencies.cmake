@@ -16,7 +16,7 @@
 #   QCHEM_BLAZE_DIR         blaze sources (headers; its cmake/ holds Blaze_Import)
 #   QCHEM_JSON_INCLUDE      nlohmann/json single_include
 #   QCHEM_BSPLINE_INCLUDE   BSplinebasis include
-#   QCHEM_TABULATE_INCLUDE  tabulate include
+#   QCHEM_TABULATE_INCLUDE  tabulate include (our width-probe override first, then tabulate's)
 #   QCHEM_POCKETFFT_DIR     pocketfft (pocketfft_hdronly.h)
 #   QCHEM_GTEST_INCLUDE     googletest include; targets gtest / gtest_main (built here: a PIN, never the distro's -- ruling 2)
 #   QCHEM_LIBXC_BUILD       libxc's BUILD dir (its generated headers); target xc
@@ -102,7 +102,16 @@ FetchContent_MakeAvailable(blaze json BSplinebasis tabulate pocketfft)
 set(QCHEM_BLAZE_DIR        ${blaze_SOURCE_DIR})
 set(QCHEM_JSON_INCLUDE     ${json_SOURCE_DIR}/single_include)
 set(QCHEM_BSPLINE_INCLUDE  ${bsplinebasis_SOURCE_DIR}/include)
-set(QCHEM_TABULATE_INCLUDE ${tabulate_SOURCE_DIR}/include)
+#! tabulate's width probe is OURS (cmake/tabulate-override/tabulate/utf8.hpp: display width from the code points, no global locale
+#! swap per cell; doc/Records/CleanupHistory3.md, lane G 2026-12-15).  Its directory comes FIRST, so tabulate's own
+#! `#include <tabulate/utf8.hpp>` resolves to it.  The override was read against ONE pin: a pin move stops here until it is re-read.
+set(_qchemTabulateOverridePin b9026bf1e31dd561680e20cfda2a37716161aac1)
+if(NOT QCHEM_PIN_tabulate STREQUAL _qchemTabulateOverridePin)
+    message(FATAL_ERROR "tabulate moved to ${QCHEM_PIN_tabulate}, but cmake/tabulate-override/tabulate/utf8.hpp replaces the "
+                        "utf8.hpp of ${_qchemTabulateOverridePin}.  -- To fix this, please re-read the new pin's include/tabulate/utf8.hpp "
+                        "(and its callers of get_sequence_length) against the override, then move _qchemTabulateOverridePin.")
+endif()
+set(QCHEM_TABULATE_INCLUDE ${PROJECT_SOURCE_DIR}/cmake/tabulate-override ${tabulate_SOURCE_DIR}/include)
 set(QCHEM_POCKETFFT_DIR    ${pocketfft_SOURCE_DIR})
 
 # googletest: built here, at the pin (ruling 2: test discovery broke once on a googletest/CMake change -- never the distro's).
