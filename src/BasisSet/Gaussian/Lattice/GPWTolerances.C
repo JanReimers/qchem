@@ -295,18 +295,41 @@ struct GridAccuracy : AccuracyTarget
     //! identity and the calibrations \c etaTailEnergy / \c etaTailMatrix carry the rest, MEASURED -- one per client measure, as the grid
     //! pilot's target is (user 2026-12-14: "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition.").
     double RigorousImageTailEps() const {return eps;}
-    //! \brief EMPIRICAL η_tail,E: the image-tail calibration eta = delivered / bound for an ENERGY run (expert `solid.accuracyCalibration.imageTailEnergy`;
-    //! `imageTail` reads as its alias), the energy error per atom the screen delivers per unit of its per-orbital tail tau.  The default
-    //! decomposes, like \c vlocRoutingEta, as (measured max delivered/bound) x (margin):
-    //!   - measured 2026-12-14 (lane S, ~/Code/qchem6-runs/{NaF,Si,LiCoO2}/lane-s-imagecut), |E(tau) - E(1e-12)| per atom over tau:
-    //!       NaF rocksalt LDA k222, converged SCF: 0.024 (tau 1e-6), 0.023 (1e-5), 0.008 (1e-3);
-    //!       Si diamond LDA k222, converged SCF:   0.032 (1e-6), 0.025 (1e-5), 0.018 (1e-4), 0.009 (1e-3);
-    //!       LiCoO2 R-3m PBE Gamma, AT THE SEED D (one iteration; Gamma's equal phases are the bound's worst case, Li's alpha 0.0326 the
-    //!       most diffuse Contraction): 0.29 (1e-5), 0.31 (1e-4), 0.35 (1e-3) -- ten times the small cells, and it sets the default;
-    //!   - times a 1.5 x margin: 0.52, rounded to 1/2.
-    //! So tau = 2 eps.  Calibrate on runs like LiCoO2's (diffuse Contractions, Gamma), never on the small cells alone.  1 = rigorous map.  A
-    //! STATED \c GPWTolerances::imageTailEps wins over both pieces.
-    double etaTailEnergy = 0.5;
+    //! \brief EMPIRICAL η_tail,E: the image-tail calibration eta = delivered / bound for an ENERGY run, the energy error per atom the screen
+    //! delivers per unit of its per-orbital tail tau, a PROVISIONAL FORMULA in the basis's most diffuse exponent alpha_min and the k sampling
+    //! (user ruling 2026-12-15 on doc/Records/ImageTailEtaStudy.md §7, relayed by the controller: "The gamma plot for E looks good. The
+    //! other 3, H/Gamma and multi k plots still do not look very convincing. Clearly something other than alpha_min is causing all the scatter."):
+    //!     η_tail,E(alpha_min, Γ) = etaTailEnergyCoef x alpha_min^(-etaTailEnergyPower) x etaTailEnergyGammaFactor^[Γ only].
+    //! HOW FAR TO TRUST IT: the Γ-only branch is the convincing fit; the k-mesh branch is a COVER over scatter alpha_min does not explain
+    //! (x1.9 rms about the fit), pending the second factor (OpenWork 3A, the image-tail second-factor row).
+    //! WHY Γ (the record's H2): the bound is tight only where every image's phase is equal; ΔE AVERAGES over k, so a k mesh's non-Γ points
+    //! cancel part of it (x4.6 across materials, x6.5-110 by design at a fixed D); the per-element max of η_tail,H does not see it.
+    //! The constants decompose as (fit) x (largest positive residual) x (margin):
+    //!   - measured 2026-12-14/15 (lane S, the same 15-point fixed-D survey as \c etaTailMatrixCoef; ~/Code/qchem6-runs/anchors/lane-s-etatail/
+    //!     survey.json): η_E = max over tau of |ΔE_xc|/(tau N_atoms).  Γ only: H2O box 0.41 (alpha_min 0.022), LiCoO2 seed 0.153 (0.033), MnO2
+    //!     dD / r015 0.118 / 0.106 (0.100), Si16 0.069 (0.160), O2 box 0.031 (0.391).  k meshes: LiF 0.015 (0.030), Li bcc k444 0.061 (0.030),
+    //!     LiCoO2 k222 converged 0.050 (0.033), NiO 0.022 (0.060), MnO 0.015, TiO2 0.035, Al 0.074 (0.100), Si 0.031 (0.160), NaF 0.005 (0.245).
+    //!     The fixed-D measure IS the energy client's: SCF-to-SCF pairs on converged NaF k222 and LiCoO2 k222 agree with it to < 1% (record §7);
+    //!   - fit log10 η_E = -2.31 - 0.65 log10 alpha_min + 0.66 [Γ only] (R^2 0.70, rms 0.25 dex), times the largest positive residual 10^0.53
+    //!     (Al k222): 0.0167 alpha_min^-0.65 x 4.55^[Γ only], the envelope of every point;
+    //!   - times a 1.5 x margin: 0.025 alpha_min^-0.65 x 4.55^[Γ only].  Γ only: LiCoO2 1.04, MnO2 0.51, Si16 0.37; k meshes 0.06-0.24.
+    //! It replaces the PROVISIONAL constant 1/2, set on one-iteration LiCoO2 Γ seed energies (not stationary, record §7).  A STATED
+    //! \c etaTailEnergy (> 0, expert `solid.accuracyCalibration.imageTailEnergy`; `imageTail` reads as its alias) replaces the formula; a
+    //! STATED \c GPWTolerances::imageTailEps wins over both.
+    double etaTailEnergyCoef        = 0.025;
+    double etaTailEnergyPower       = 0.65;   //!< see \c etaTailEnergyCoef
+    double etaTailEnergyGammaFactor = 4.55;   //!< see \c etaTailEnergyCoef: the Γ-only factor
+    //! STATED η_tail,E (expert `solid.accuracyCalibration.imageTailEnergy`): > 0 replaces the formula; 0 (the default) = the formula.
+    double etaTailEnergy = 0.0;
+    //! η_tail,E at the basis's most diffuse exponent \a alphaMin and sampling \a gammaOnly (the stated constant when there is one).
+    //! \pre alphaMin > 0 unless stated.
+    double EtaTailEnergy(double alphaMin, bool gammaOnly) const
+    {
+        if (etaTailEnergy>0.0) return etaTailEnergy;
+        if (!(alphaMin>0.0)) throw std::invalid_argument("GridAccuracy::EtaTailEnergy: eta_tail,E is a formula in the basis's most diffuse exponent, "
+                                                         "and alpha_min was not given (> 0)");
+        return etaTailEnergyCoef*std::pow(alphaMin, -etaTailEnergyPower)*(gammaOnly ? etaTailEnergyGammaFactor : 1.0);
+    }
     //! \brief EMPIRICAL η_tail,H: the image-tail calibration eta = delivered / bound for a client that consumes MATRIX ELEMENTS (a geometry run,
     //! whose pilot holds max|ΔH_ij| <= eps per element, with no atom count), a FORMULA in the basis's most diffuse exponent alpha_min (user
     //! ruling 2026-12-15 on doc/Records/ImageTailEtaStudy.md §6, relayed by the controller: land η_tail,H(alpha_min) = 0.21 alpha_min^-0.76):
@@ -324,6 +347,8 @@ struct GridAccuracy : AccuracyTarget
     //!     0.143 alpha_min^-0.763, the envelope of every point;
     //!   - times a 1.5 x margin: 0.21 alpha_min^-0.76.  At alpha_min 0.03 (Li, LiF, LiCoO2) 3.0 (tau = eps/3); 0.10 (MnO2, TiO2, Al) 1.21; 0.245
     //!     (NaF) 0.61.  The tightest point against it is MnO2 dD, 1.46x under.
+    //! HOW FAR TO TRUST IT (user 2026-12-15, the H plot "still do[es] not look very convincing"): a PROVISIONAL COVER over scatter alpha_min
+    //! does not explain (x1.9 rms about the fit), pending the second factor (OpenWork 3A, the image-tail second-factor row).
     //! The PROVISIONAL constant it replaces (1.5, three points) was exceeded by Li bcc k444 (1.84).  A STATED \c etaTailMatrix (> 0, expert
     //! `solid.accuracyCalibration.imageTailMatrix`) replaces the formula; a STATED \c GPWTolerances::imageTailEps wins over both.
     double etaTailMatrixCoef  = 0.21;
@@ -338,10 +363,12 @@ struct GridAccuracy : AccuracyTarget
                                                          "and alpha_min was not given (> 0)");
         return etaTailMatrixCoef*std::pow(alphaMin, -etaTailMatrixPower);
     }
-    //! The calibration for what the run's client consumes: η_tail,H(\a alphaMin) for matrix elements, η_tail,E for an energy (\a alphaMin unread).
-    double ImageTailEta(ClientConsumes c, double alphaMin) const {return c==ClientConsumes::MatrixElements ? EtaTailMatrix(alphaMin) : etaTailEnergy;}
+    //! The calibration for what the run's client consumes: η_tail,H(\a alphaMin) for matrix elements, η_tail,E(\a alphaMin, \a gammaOnly) for an
+    //! energy (η_tail,H's max over blocks does not read the sampling).
+    double ImageTailEta(ClientConsumes c, double alphaMin, bool gammaOnly) const
+    {return c==ClientConsumes::MatrixElements ? EtaTailMatrix(alphaMin) : EtaTailEnergy(alphaMin, gammaOnly);}
     //! The image-tail bound the facade derives for client \a c: the rigorous piece over that client's calibration -- the ONE place they meet.
-    double ImageTailEps(ClientConsumes c, double alphaMin) const {return RigorousImageTailEps()/ImageTailEta(c, alphaMin);}
+    double ImageTailEps(ClientConsumes c, double alphaMin, bool gammaOnly) const {return RigorousImageTailEps()/ImageTailEta(c, alphaMin, gammaOnly);}
     double rungGateC = kRungGateC;   //!< EMPIRICAL: see \c kRungGateC
     double relCutoffSafety = kRelCutoffSafety;   //!< EMPIRICAL: see \c kRelCutoffSafety
     //! \brief EMPIRICAL: the rho-tilde sampler's NUFFT calibration eta = delivered / bound (expert `solid.accuracyCalibration.samplerEta`),

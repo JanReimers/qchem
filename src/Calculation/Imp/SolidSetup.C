@@ -579,6 +579,24 @@ Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> SolidSetup::Admit(const
     return AdmitBy([&]{ return Resolve(lat, recipe, opts, acc); });
 }
 
+//! The image-tail calibrations' alpha_min: the most diffuse exponent of the basis FILE AS WRITTEN (\a r with its trim cleared), read off its
+//! grid-resolution answer as GatherSharpness reads alpha_max.  Untrimmed because a trim drops LMultiplets, so the file's alpha_min is the
+//! smaller (the tighter screen), and because it is then the SAME number before the vet decides the trim (\c Resolve) and after
+//! (\c ImageTailScreenFor).  The build is a probe, unscreened: binding is cheap (the lattice-point norms).
+static double ImageTailAlphaMin(GaussianBasisRecipe r, const Structure& cell, const CellGeometry& box,
+                                const Pseudopotential::PseudopotentialSet& pp)
+{
+    r.trim={}; r.autoTrim=false; r.tolerances.imageTailEps=0.0;
+    const double resEps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
+    return BasisSet::Gaussian::ExponentAtCutoff(r.Make(cell, box, pp)->MakeResolution(resEps).coarseCutoff, resEps);
+}
+
+//! A Γ-only k sampling (one k point, unshifted): the image-tail energy calibration's second variable (doc/Records/ImageTailEtaStudy.md H2).
+static bool IsGammaOnly(const Lattice_3D& lat, const RunOptions& o)
+{
+    return o.solid.kShift==rvec3_t(0,0,0) && lat.MakeKMesh(o.solid.kShift).size()==1;
+}
+
 //! \brief POLICY ImageTailScreen (lane S 2026-12-14; user 2026-12-13: "I agree that image cutoff should be derived from ε. Again this
 //! keeps things 'balanced'"): the bound each orbital's dropped lattice images are held to in the XC tables (\c GPWTolerances::imageTailEps;
 //! the bound at \c PG_Cart_MnD::ImageTailBound).  Resolved BEFORE the basis is built, since the recipe binds it (GaussianBasisRecipe::Make):
@@ -586,9 +604,10 @@ Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> SolidSetup::Admit(const
 //! 2026-12-14, "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition."); otherwise, or on a PRE-BUILT
 //! basis (which carries the screen it was built with and cannot be re-bound), the pointwise 1e-10 floor.  \a derivedOnly: a re-bind for
 //! another client (\c SolidSetup::ImageTailScreenFor) touches only a DERIVED screen.  Returns whether it changed the tolerances; files
-//! its row when it decides.  \a alphaMin: the built basis's most diffuse exponent, which η_tail,H is a formula in (user ruling 2026-12-15,
-//! doc/Records/ImageTailEtaStudy.md); a matrix-element client is only ever re-bound on a BUILT basis, so it always has one.
-static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientConsumes c, bool derivedOnly=false, double alphaMin=0.0)
+//! its row when it decides.  \a alphaMin: the basis's most diffuse exponent, and \a gammaOnly: a Γ-only k sampling, which the calibrations are
+//! formulas in (η_tail,H(alpha_min), η_tail,E(alpha_min, Γ): user rulings 2026-12-15, doc/Records/ImageTailEtaStudy.md §6-7).  Read only when
+//! the screen is derived, which needs a recipe, so the caller reads them off a basis built from it.
+static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientConsumes c, bool derivedOnly, double alphaMin, bool gammaOnly)
 {
     if (opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave) return false;
     BasisSet::Gaussian::GPWTolerances& t=opts.solid.tolerances;
@@ -604,18 +623,23 @@ static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientCo
                                 "a GaussianBasisRecipe can be bound to the eps-derived screen";
     else
     {
-        if (!(a.ImageTailEta(c, alphaMin)>0.0))
+        if (!(a.ImageTailEta(c, alphaMin, gammaOnly)>0.0))
             policy::RefuseAs("AccuracyTarget", std::string("solid.accuracyCalibration.")+(onH ? "imageTailMatrix" : "imageTailEnergy")
                                                +" (delivered / bound) must be > 0 -- To fix this, please state a positive calibration");
-        const double tau=a.ImageTailEps(c, alphaMin);
+        const double tau=a.ImageTailEps(c, alphaMin, gammaOnly);
         if (derivedOnly && tau==t.imageTailEps) return false;
         t.imageTailEps=tau;
         t.imageTailEpsRigorous=a.RigorousImageTailEps();   // the two pieces, report-only
-        t.imageTailEta=a.ImageTailEta(c, alphaMin);
-        const std::string calibration = !onH ? std::format("{:.3g}", t.imageTailEta)
-            : a.etaTailMatrix>0.0 ? std::format("{:.3g} (stated)", t.imageTailEta)
-            : std::format("{:.3g} = {:.3g} alpha_min^-{:.3g} at the basis's most diffuse exponent alpha_min {:.4g}",
-                          t.imageTailEta, a.etaTailMatrixCoef, a.etaTailMatrixPower, alphaMin);
+        t.imageTailEta=a.ImageTailEta(c, alphaMin, gammaOnly);
+        const bool stated = onH ? a.etaTailMatrix>0.0 : a.etaTailEnergy>0.0;
+        const std::string calibration = stated ? std::format("{:.3g} (stated)", t.imageTailEta)
+            : onH ? std::format("{:.3g} = {:.3g} alpha_min^-{:.3g} at the basis's most diffuse exponent alpha_min {:.4g} (a provisional cover)",
+                                t.imageTailEta, a.etaTailMatrixCoef, a.etaTailMatrixPower, alphaMin)
+            : std::format("{:.3g} = {:.3g} alpha_min^-{:.3g}{} at the basis's most diffuse exponent alpha_min {:.4g}, {} (provisional{})",
+                          t.imageTailEta, a.etaTailEnergyCoef, a.etaTailEnergyPower,
+                          gammaOnly ? std::format(" x {:.3g}", a.etaTailEnergyGammaFactor) : std::string(),
+                          alphaMin, gammaOnly ? "a Gamma-only sampling" : "a k mesh",
+                          gammaOnly ? "" : ": the k-mesh branch is a cover over unexplained scatter");
         why=std::format("derived for {}: rigorous {:.3g} (= eps) / calibration {}; the images each orbital drops from the XC tables "
                         "add to at most that, every point and every k (all phases equal, the Gamma case, is the worst)",
                         client, t.imageTailEpsRigorous, calibration);
@@ -630,10 +654,9 @@ std::shared_ptr<SolidSetup> SolidSetup::ImageTailScreenFor(ClientConsumes c) con
 {
     if (planeWave || !recipe) return nullptr;
     RunOptions o=opts;
-    // η_tail,H reads the built basis's most diffuse exponent, off its grid-resolution answer as GatherSharpness reads alpha_max.
-    const double resEps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
-    const double alphaMin=BasisSet::Gaussian::ExponentAtCutoff(mol->MakeResolution(resEps).coarseCutoff, resEps);
-    if (!ResolveImageTailScreen(o, /*recipeBuilds=*/true, c, /*derivedOnly=*/true, alphaMin)) return nullptr;
+    const double alphaMin=ImageTailAlphaMin(*recipe, *structure, lattice.GetUnitCell(), *pp);
+    const bool gammaOnly=IsGammaOnly(lattice, opts);
+    if (!ResolveImageTailScreen(o, /*recipeBuilds=*/true, c, /*derivedOnly=*/true, alphaMin, gammaOnly)) return nullptr;
     auto s=std::make_shared<SolidSetup>(*this);
     s->opts.solid.tolerances=o.solid.tolerances;
     s->recipe->tolerances.imageTailEps        =o.solid.tolerances.imageTailEps;   // frozen with the recipe: every later geometry binds it
@@ -649,7 +672,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, st
 {
     RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);
-    ResolveImageTailScreen(opts, /*recipeBuilds=*/false, ClientConsumes::Energy);
+    ResolveImageTailScreen(opts, /*recipeBuilds=*/false, ClientConsumes::Energy, /*derivedOnly=*/false, /*alphaMin=*/0.0, /*gammaOnly=*/false);   // pre-built: never derived
     const Lattice_3D lat1=SnappedToSymmetry(lat0, opts, /*basisBuilt=*/true);
     return Decide(SizedForStrain(lat1, opts), std::move(mol), opts, acc);
 }
@@ -660,7 +683,6 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
 {
     RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);      // before the basis is built: nothing is spent on a run that cannot go
-    ResolveImageTailScreen(opts, /*recipeBuilds=*/true, ClientConsumes::Energy);   // before the basis is built: the recipe binds it; a geometry client re-binds (ImageTailScreenFor)
     const Lattice_3D lat=SizedForStrain(SnappedToSymmetry(lat0, opts, /*basisBuilt=*/false), opts);   // snapped before anything is built   // the vet loop's Bloch blocks are sized as every later point's will be
     const auto pp=Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species);
     // POLICY PPBasisCoreMismatch (a WARN, pin 31): a basis with core Contractions the PP removed is computable, but its steepest exponent sets the
@@ -673,13 +695,21 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
             "the GPW density raster's floor follows the steepest exponent (densityEcut ~ alpha_max), so the rasters and their memory grow "
             "with it -- the run's own raster admission (RunRastersAndTablesMemory) names the floor if it cannot fit");
     }
+    const std::shared_ptr<const Structure> cell=lat.GetStructure();
+    // POLICY ImageTailScreen, before the basis is built (the recipe binds it; a geometry client re-binds, ImageTailScreenFor).  Its calibration
+    // reads alpha_min off a probe build of the file as written (ImageTailAlphaMin), only when the screen will be derived.
+    {
+        const bool derives = opts.solid.tolerances.imageTailEps<=0.0 && opts.solid.grid.eps>0.0;
+        GaussianBasisRecipe probe=recipe; probe.tolerances=opts.solid.tolerances;
+        const double alphaMin = derives ? ImageTailAlphaMin(probe, *cell, lat.GetUnitCell(), pp) : 0.0;
+        ResolveImageTailScreen(opts, /*recipeBuilds=*/true, ClientConsumes::Energy, /*derivedOnly=*/false, alphaMin, IsGammaOnly(lat, opts));
+    }
     // THE BASIS, made over a structure the setup will hold (Decide's setup keeps its own copy of the same cell, and the basis is
     // built over THAT copy below so it cannot outlive its atoms).
     GaussianBasisRecipe rec=recipe;
     rec.tolerances=opts.solid.tolerances;   // the options are the one source of the run's tolerances; the recipe binds them on every build
     rec.tolerances.relCutoffSafety=opts.solid.grid.relCutoffSafety;   // the pair rule's stiffness is a calibration: Decide writes the same value
     GaussianBasisRecipe frozen=rec;
-    const std::shared_ptr<const Structure> cell=lat.GetStructure();
     std::shared_ptr<const BasisSet::Real_BS> mol;
     if (recipe.autoTrim)
     {
