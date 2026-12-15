@@ -4,7 +4,7 @@
 doc/Records/TestSuitePlan.md §3 + CLAUDE.md (molecules and atoms entered the grammar 2026-11-29, user: "the a naming
 convention is very useful.  Especially with 2x10^3 tests."): every SCF test is a POINT, named
     solid     <Basis>_<Material>.<k>[_<Grid>][_<Fit>][_<Model>][_<Sym>][_<Spin>][_<Occ>][_<Reservoir>][_<Machinery>...][_<Ansatz>][_<Seed>]_<Claim>
-    molecule  <Basis>_<Molecule>.[<Engine>_][<Angular>_][<Grid>_][<Fit>_][<Model>_][<Sym>_][<Spin>_][<Occ>_][<Machinery>..._][<Seed>_]<Claim>
+    molecule  <Basis>_<Molecule>.[<Engine>_][<Angular>_][<Grid>_][<Fit>_][<Solver>_][<VxcFit>_][<Model>_][<Sym>_][<Spin>_][<Occ>_][<Machinery>..._][<Seed>_]<Claim>
     atom      <Basis>_<Atom>.[<Grid>_][<Model>_][<Spin>_][<Occ>_][<Machinery>..._][<Seed>_]<Claim>
 with the axis tokens in that FIXED ORDER, the KIND's defaults elided (k always named for a solid; a molecule has no k), and
 the claim one of CP2K (oracle anchor) | Anchor (did-E-move) | eq<Token> (a one-axis twin) | a property verb.  The <Basis>
@@ -43,7 +43,12 @@ K      = ("k",        KMesh(),                                                  
 ENGINE = ("engine",   {"LibCint":"libcint integrals"},                                        "M&D")
 ANG    = ("angular",  {"Sph":"spherical"},                                                    "Cartesian")
 GRID   = ("grid",     {"Uni":"uniform", "Becke":"Becke"},                                     "Auto")
-FIT    = ("fit",      {"PWFit":"PW fit", "DeltaFit":"delta fit", "RIJ":"Gaussian Coulomb fit (RI-J)"}, "Auto")
+FIT    = ("fit",      {"PWFit":"PW fit", "DeltaFit":"delta fit", "RIJ":"Gaussian Coulomb fit (RI-J)",
+                       "ExactJ":"exact four-centre J, stated", "MultipoleJ":"multipole Coulomb"}, "Auto")
+# THE MOLECULE'S OTHER FIT AXES (lane G 2026-12-15, with the M_* suites' entry): a molecule's `fit` is its HARTREE route (RIJ, the δ
+# Coulomb fit DeltaFit, ExactJ, MultipoleJ), so the δ route's SOLVER and the v_xc FIT are axes of their own after it.
+SOLVER = ("solver",   {"DirectSum":"direct-sum δ Coulomb", "Analytic":"analytic δ Coulomb"},  "radial Poisson")
+VXCFIT = ("vxcfit",   {"AuxVxc":"auxiliary Gaussian v_xc fit", "MultipoleVxc":"multipole v_xc fit"}, "δ v_xc fit")
 SYM    = ("sym",      {"Imp":"imposed", "Shub":"Shubnikov", "Grey":"grey (control)"},         "free")
 SPIN   = ("spin",     {"Pol":"2-channel singlet", "M2":"doublet", "M3":"triplet", "M4":"quartet", "M6":"sextet"}, "unpolarized")
 OCC    = ("occ",      {"Smear":"smeared", "Anneal":"annealed", "Shared":"shared degenerate fill"}, "kT=0 aufbau")
@@ -67,9 +72,10 @@ KINDS = {
     "solid":    {"bases": {"GPW", "PW", "LAPW"}, "k": True, "modelDefault": "LDA", "seedDefault": "IonicSAD",
                  "axes": [K, GRID, FIT, MODEL("LDA", {"U":"DFT+U"}), PLUSU, SYM, SPIN, OCC, RES, MACH, ANSATZ,
                           ("seed", {"SAD":"neutral SAD seed", "UniSeed":"uniform seed", "SpinSeed":"spin-SAD seed", "Saved":"a vendored converged state (decks/states/)"}, "IonicSAD")]},
-    "molecule": {"bases": {"DZVP", "DZVP2", "TZVP", "SIPP", "ORB", "MOLOPT", "LOWQVB"}, "k": False, "modelDefault": "PBE0",
-                 "axes": [ENGINE, ANG, GRID, FIT, MODEL("PBE0"), SYM, SPIN, OCC, MACH,
-                          ("seed", {"SAD":"SAD seed", "UniSeed":"uniform seed", "Saved":"a saved state"}, "core guess")]},
+    "molecule": {"bases": {"DZVP", "DZVP2", "TZVP", "SIPP", "ORB", "MOLOPT", "MOLOPTSR", "LOWQVB"}, "k": False, "modelDefault": "PBE0",
+                 # seed default Auto, what the facade does: SAD for a density model or a PP, core guess for all-electron HF
+                 "axes": [ENGINE, ANG, GRID, FIT, SOLVER, VXCFIT, MODEL("PBE0"), SYM, SPIN, OCC, MACH,
+                          ("seed", {"SAD":"SAD seed", "CoreGuess":"core-guess seed", "UniSeed":"uniform seed", "Saved":"a saved state"}, "Auto")]},
     "atom":     {"bases": {"SL", "SG", "BS", "BSR", "SLRKB", "SGRKB"}, "k": False, "modelDefault": "HF",
                  "axes": [GRID, MODEL("HF"), SPIN, OCC, MACH, ("seed", {"SAD":"SAD seed"}, "core guess")]},
 }

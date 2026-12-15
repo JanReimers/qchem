@@ -467,7 +467,7 @@ TEST(GPW_Si, Γ_Imp_Smear_eqAufbau)
 // unpolarized anchor.  Same gapped Si/Γamma cell + recipe as GPW_Si.Γ_Imp_Smear_eqAufbau, but multiplicity=1 drives
 // the polarized pipeline (the dcmplx composite WF under SpinGroup::Polarized, Crystal_EC(4,4), the spin-native XC term) with
 // nUp=nDn=4 -- v^σ(ρ/2,ρ/2)=v^P(ρ) pointwise, so the total must land on the SAME −7.11506 anchor.  The
-// periodic sibling of the molecular WaterPolarizedLDA-vs-LDA check; catches any polarized-path divergence
+// periodic sibling of the molecular DZVP_H2O.LDA_Pol_eqUnPol check; catches any polarized-path divergence
 // (channel bookkeeping, shared-engine caching, the collocation memo screen) on known ground.
 TEST(GPW_Si, Γ_Imp_Pol_eqUnpol)
 {

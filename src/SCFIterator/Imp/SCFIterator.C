@@ -462,7 +462,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         }
         // A stated Shared fill at kT = 0 is not the default either: a carried shared D' (boron's 2p at 1/3 each) refilled orbital by
         // orbital came back idempotent, GDM engaged, and the re-convergence after a mesh-pilot raise left the shared state for the
-        // integer one, 2.3 mHa lower (M_Calculation.BoronLDASharedLevelGDMDeclines, lane S 2026-12-03).  Only the FILL is redone, as for a
+        // integer one, 2.3 mHa lower (DZVP_B.LDA_M2_Shared_GDM_DeclinesAndMatchesTheLadder, lane S 2026-12-03).  Only the FILL is redone, as for a
         // fresh seed above: the orbitals are already the carried Fock's, and an Init here would rebuild that Fock into the accelerator's
         // history a second time (SolidSession's pilot re-convergence 5 -> 12 iterations on a closed shell, where the fill is unchanged).
         else if (ipar.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared)

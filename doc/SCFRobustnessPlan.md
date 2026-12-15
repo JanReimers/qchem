@@ -392,7 +392,7 @@ GREEN budget = ⌈1.25 × baseline⌉.  A budget counts every SCF stage inside t
 | 8 | `GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel` | 38 = cap, unconverged (E 3e-6 above the twin) | 38 | RED |
 | 9 | `GPW_Na2Box.Γ_Becke_Shub_Pol_OrderLostThrows_Panel` | 232 | 290 | GREEN |
 | 10 | `ResponsePolarizability.GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel` (UTResponse) | Si-p moment 0.191 e (jumped) | 1 run | RED (built 2026-10-30, B2: readout `SolidCalculation::MakeHubbardMoments`) |
-| 11 | `M_DFT.OxygenTripletBelowSinglet_Panel` (the B atom arm not built) | 26 | 33 | GREEN |
+| 11 | `DZVP_O2.LDA_M3_LiesBelowTheSinglet_Panel` (the B atom arm not built) | 26 | 33 | GREEN |
 | 12 | `GPW_Al.Γ_Imp_Anneal_Anchor_Panel` | 15 (13+1+1) | 19 | GREEN |
 | 13 | `GPW_MnO.Γ_Shub_Pol_Smear_SAD_Anchor_Panel_Long` | 14 | 18 | GREEN |
 | 14 | `GPW_MnO.Γ_Pol_Smear_Kerker_Pulay_Converges_Panel_Long` | 15 | 19 | GREEN (E −61.3032807797) |
