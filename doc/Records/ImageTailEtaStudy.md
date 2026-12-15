@@ -146,3 +146,25 @@ relaxation of D is second order.  The ~2× of §1 was the land84 LiCoO₂ Γ "SC
 [F,D] 4.3), where D_1 itself depends on H(τ) and the energy is not stationary -- not a measure any energy client sees.  So the fixed-D
 survey is the right measure for η_tail,E, and the provisional ½ rests on a non-converged point: the converged k222 solids deliver
 0.024-0.050, 10-20× under it.
+
+## 8. The η_tail,E ruling, and the landing (2026-12-15)
+
+User, on the four plots of §4 (relayed verbatim by the controller): *"The gamma plot for E looks good. The other 3, H/Gamma and multi k plots
+still do not look very convincing. Clearly something other than alpha_min is causing all the scatter."*  The controller's reading: land both
+§6 formulas now as PROVISIONAL covers (the user's earlier "Nothing wrong provisional values until we get a better handle on what X and Y
+are" still holds), and find the second factor next.
+
+**η_tail,E LANDED** as `GridAccuracy::EtaTailEnergy(alpha_min, gammaOnly)` = 0.025 α_min^−0.65 × 4.55^[Γ only] (constants
+`etaTailEnergyCoef` / `etaTailEnergyPower` / `etaTailEnergyGammaFactor`, this record at the declaration: fit 10^−2.31, largest residual
+10^0.53 (Al k222), margin 1.5).  A stated `imageTailEnergy` > 0 replaces the formula, which retires the ½ default.  Both declarations
+now say which fit convinces (E at Γ) and which are covers over unexplained scatter, and they point to the second-factor row (OpenWork 3A).
+
+**Where α_min is read**: from the basis FILE AS WRITTEN (the recipe with its trim cleared, `ImageTailAlphaMin` in SolidSetup.C), by a
+probe build.  The energy screen is resolved BEFORE the run basis exists (the recipe binds it), so a probe is needed there anyway.  Reading
+the untrimmed file gives the same α_min before the vet decides the trim (`Resolve`) and after it (`ImageTailScreenFor`).  It is the smaller
+α_min, so the tighter screen.  The survey's α_min were read off the run bases, and only trimmed decks can differ.  **Γ only** = one
+unshifted k point (`IsGammaOnly`).
+
+What moves: every energy run with an accuracy target.  At ε 1e-5 the energy τ goes from 2ε to ε/η_E: a k mesh at α_min 0.03-0.25 gets τ 4-16ε
+(a looser screen, fewer images); a Γ-only cell with diffuse functions (LiCoO₂ Γ 1.04) gets τ ≈ ε (tighter).
+
