@@ -33,3 +33,7 @@ redraws both pair-routing plots from their `.json`.
   basis standard/dense-d (same α_max, more tight d-d pairs).  Top: main effects and two-way interactions on log₁₀ η (bars: the max over
   ε_route, which the envelope bounds; rings: the median).  Bottom: η_H at each ε_route, per arm.  The basis and C carry η_H; raster x does
   not.  `python3 -I doc/diagrams/pair_routing_eta_factorial.py` redraws it from `pair_routing_eta_factorial.json`.
+- `vlong_eta.png`: 2026-12-14, lane A's η_vlong study (`doc/Records/VLongEtaStudy.md`), 13 cases at a fixed D with the V_long raster stated.
+  Left: η_H = max|ΔH| / vlocEps against the hardest species' Z_ion, with the fit and the envelope 1.5 × (fit + largest positive residual).
+  Right: η_E per atom, which no X carries (dashed: 1.5 × its largest point).  Hollow markers are molecules in a box; a triangle is a
+  censored upper bound.  `python3 -I doc/diagrams/vlong_eta.py` redraws it from `vlong_eta.json`.
