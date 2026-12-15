@@ -530,11 +530,11 @@ static const char* SeedName(qchem::ChargeDensity::SeedStrategy s)
 
 static const char* AccelName(SCFAccelerators::Type t) {return qchem::NameOf(t);}   // qchem.SCFRecipe
 // WHAT THE RUN IS MADE OF: system, grids, symmetry, threads, deviations.  Emitted once, from the ctor.
-static void EmitRunBanner(const RunOptions& o, const RunPolicy& policy, const qcMesh::MeshParams& xc, bool xcMeshBuilt, size_t nAtoms,
+static void EmitRunBanner(const RunOptions& o, int Ne, const RunPolicy& policy, const qcMesh::MeshParams& xc, bool xcMeshBuilt, size_t nAtoms,
                           bool imposed, const std::vector<qchem::Hamiltonian::HubbardManifold>& hubbard)
 {
     const char* omp=std::getenv("OMP_NUM_THREADS");
-    std::cout<<"["<<o.label<<" run] system: "<<nAtoms<<" atoms, "<<o.Nelec<<" valence e, multiplicity "
+    std::cout<<"["<<o.label<<" run] system: "<<nAtoms<<" atoms, "<<Ne<<" valence e, multiplicity "
              <<o.multiplicity<<(ResolveSpinGroup(o.spin, o.multiplicity)==SpinGroup::Polarized ? " (POLARIZED)" : " (unpolarized)")
              <<", seed="<<SeedName(o.seed)<<std::endl;
     std::cout<<"["<<o.label<<" run] grids: densityEcut="
@@ -1134,7 +1134,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         route.phiTables.store=itsImp->phiStore;   // the tables on these points: built once, shared by every fit on them (stage 3 (2))
         auto builtHam=qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
-            itsImp->st, itsImp->bs.get(), itsImp->coulombFit, double(itsImp->setup->opts.Nelec), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
+            itsImp->st, itsImp->bs.get(), itsImp->coulombFit, double(itsImp->setup->Ne), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
             xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat));
         AdoptHamiltonian(std::move(builtHam.hamiltonian));   // the iterator over the previous one dies first
         itsImp->hubbardHandle=std::move(builtHam.hubbard);   // WITH ham: the handle co-owns ham's +U term
@@ -1305,7 +1305,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
     // (T2's gate -- itsImp->setup->imposed -- was resolved by SolidSetup::Resolve: an imposition is an ASSERTION about the answer,
     // and only then is losing the order a contradiction rather than physics.)
 
-    EmitRunBanner(opts, itsImp->setup->policy, itsImp->setup->quadratureMesh, itsImp->setup->xcMeshBuilt, itsImp->st->GetNumAtoms(), imposed, hubbard);
+    EmitRunBanner(opts, itsImp->setup->Ne, itsImp->setup->policy, itsImp->setup->quadratureMesh, itsImp->setup->xcMeshBuilt, itsImp->st->GetNumAtoms(), imposed, hubbard);
     itsImp->hubbard = hubbard;        // RESOLVED (groups, radials): what the Hamiltonian carries and a save records
 }
 
@@ -4027,7 +4027,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
                                        "the reference '"+referenceName+"'");
         if (sharesTables) routeRef.phiTables.store=ptsRef.store;
         retain.emplace(RetainAtEnd{*itsImp, ptsRef.quadrature.get(), "the reference '"+referenceName+"'", opts.solid.xcPointsRetention});
-        hamRef=qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.opts.Nelec), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, *p.imposition,
+        hamRef=qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.Ne), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, *p.imposition,
                                                  routeRef,
                                                  itsImp->hubbard,
                                                  qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *stRef),
@@ -5579,7 +5579,7 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
         route.phiTables.store=itsImp->phiStore;   // the run's tables: the same molecular basis on the same points
         hamPath=qchem::Hamiltonian::Factory(
             S.Polarized() ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
-            itsImp->st, bsPath.get(), coulombFitPath, double(opts.Nelec), *S.pp, itsImp->xcMesh, *itsImp->meshMaker, *itsImp->symmetry, route,
+            itsImp->st, bsPath.get(), coulombFitPath, double(S.Ne), *S.pp, itsImp->xcMesh, *itsImp->meshMaker, *itsImp->symmetry, route,
             itsImp->hubbard, qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *itsImp->st),
             {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat)).hamiltonian;   // a band path reads no +U handle
     }

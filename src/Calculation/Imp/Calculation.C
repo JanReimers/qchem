@@ -198,8 +198,8 @@ void Calculation::CheckPPFunctional(const Structure& run) const
 
 Calculation::StateIdentity Calculation::MakeStateIdentity() const
 {
-    // An atom's multiplicity is 0 always (its setup refuses a stated one: the configuration decides its spin); a solid's opts.Nelec and
-    // Setup::Ne are the one resolved count (SolidSetup's decision 2).
+    // An atom's multiplicity is 0 always (its setup refuses a stated one: the configuration decides its spin); every kind's resolved
+    // count is Setup::Ne (a solid's opts.Nelec stays as stated, 0 = derive).
     const Setup& S=GetSetup();
     return {.Nelec=S.Ne, .spin=StateSpin(), .multiplicity=S.opts.multiplicity, .functional=StateFunctional(), .smearing=StateSmearing()};
 }

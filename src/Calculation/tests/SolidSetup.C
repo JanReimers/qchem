@@ -328,11 +328,11 @@ TEST(SolidSetup, AnElectronCountThatDisagreesWithTheSpeciesIsRefused)
     }
     EXPECT_THROW((void)SolidSetup::Resolve(lat, q9, old), std::invalid_argument) << "the code door throws the same refusal";
     EXPECT_TRUE(SolidSetup::Admit(lat, q9, semicore)) << "a count the species agree with is admitted";
-    EXPECT_EQ(SolidSetup::Resolve(lat, q9, semicore)->opts.Nelec, 16) << "unstated: derived from the species";
+    EXPECT_EQ(SolidSetup::Resolve(lat, q9, semicore)->Ne, 16) << "unstated: derived from the species";
     RunOptions stated=semicore; stated.Nelec=16;
     EXPECT_NO_THROW((void)SolidSetup::Resolve(lat, q9, stated)) << "a stated count that agrees";
     RunOptions cation=semicore; cation.charge=2;
-    EXPECT_EQ(SolidSetup::Resolve(lat, q9, cation)->opts.Nelec, 14) << "a STATED charge is a legal charged cell";
+    EXPECT_EQ(SolidSetup::Resolve(lat, q9, cation)->Ne, 14) << "a STATED charge is a legal charged cell";
     cation.Nelec=14;
     EXPECT_NO_THROW((void)SolidSetup::Resolve(lat, q9, cation));
 }
