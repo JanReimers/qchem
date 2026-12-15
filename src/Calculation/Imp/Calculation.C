@@ -798,6 +798,14 @@ void CalculationImp::RecordResidual(StateSummary& s, const std::string& densityL
     s.densityChange=itsLastRow->ValueOf(densityLabel);
 }
 
+CalculationImp::~CalculationImp() = default;
+
+const DifferentiableFunction<double>& CalculationImp::ProofSpinDensity() const
+{
+    if (!itsSpinDensity) throw std::logic_error("["+Tag()+"] ProofSpinDensity: no SCF stage has kept an m(r) yet (KeepSpinDensity)");
+    return *itsSpinDensity;
+}
+
 const Blocked_LASolver& CalculationImp::Frames() const
 {
     if (!itsFrames)

@@ -24,6 +24,7 @@ export import qchem.Outcome;    // Outcome<Converged, SCFFailure>
 import qchem.ScalarFunction;    // ScalarFunction<double> (the spin density's face)
 import qchem.ChargeDensity;     // tDM_CD<T> (the converged density)
 import qchem.SCFIterator;       // IterationRow: the last iterate every kind keeps (KeepingLastRow)
+import qchem.SCFAccelerator;    // SCFAccelerator: the run's accelerator, owned by CalculationImp (V-CALC-IMP step B)
 import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis usage, kept beside the last row
 export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
 import qchem.Reporting;         // report::TimingWindow: the run's own timing breakdown at the end of each Converge
@@ -322,6 +323,17 @@ public:
     void Control(std::shared_ptr<RunControl> control) {itsControl=std::move(control);}
     //! Whether a run-control command stopped this calculation (\c Result then says where its state went).
     bool Stopped() const {return itsStopped.has_value();}
+    //! \brief THE CALLER'S PER-ITERATION TELEMETRY (the console's own cells): replaces the constructor's (or a \c Restart's) observer.
+    //! The last-iterate row is kept either way (\c KeepingLastRow); a kind that composes its own detectors in front of the caller's
+    //! (the solid's probes) re-attaches them here.
+    using RowObserver = std::function<void(const SCFIterator::IterationRow&)>;
+    virtual void OnIteration(RowObserver obs) {itsObserver=std::move(obs);}
+    //! \c PrepareRestart's judgement (or a session's moved carry); empty for a fresh run.
+    const std::optional<RestartSummary>& RestartedFrom() const [[clang::lifetimebound]] final {return itsRestartedFrom;}
+    //! The last stage's smearing (the saved state's scf.kT).
+    Smearing StateSmearing() const final {return itsLastSmearing;}
+
+    virtual ~CalculationImp();   //!< out of line: the accelerator's type is this module's import, not its importers'
 
 protected:
     //! \brief THE RUN'S SOLVERS on its basis, one per spatial block, both spins on each (user ruling Q4 2026-12-14: "calculation builds it
@@ -338,6 +350,41 @@ protected:
     //! The kind's ortho choice: the atom Cholesky for Dirac, else its stated ortho; the molecule Auto; the solid its deck's ortho with
     //! \c numBands (the partial eigensolve).
     virtual OrthoChoice FramesOrtho() const=0;
+    //!@}
+
+    //! \name THE RUN'S COMMON HANDLES (V-CALC-IMP step B): what every kind held alike, once
+    //!@{
+    //! \brief THE ACCELERATOR the kind's iterator is built on.  OWNED here, so it outlives every member of the kind: the iterator holds a
+    //! raw \c SCFAccelerator*, and a base member is destroyed after the derived ones (the safe order without a \c delete FIRST).
+    SCFAccelerators::SCFAccelerator* Accelerator() const {return itsAccel.get();}
+    //! Take ownership of a newly built accelerator (the previous one, if any, is freed; rebuild the iterator on the new one).
+    void AdoptAccelerator(SCFAccelerators::SCFAccelerator* a) {itsAccel.reset(a);}
+    //! Free the accelerator now, where a kind tears its graph down in a stated order (the solid: spin, iterator, accelerator, ...).
+    void ResetAccelerator() {itsAccel.reset();}
+    //! \brief The accelerator type AS ASKED: the setup's until a schedule stage admits its own (\c EnterStage); \c Auto is resolved by the
+    //! factory, and what a rebuild (an FD or +U stage, a conditioning restart) asks for again.
+    SCFAccelerators::Type AskedAccelerator() const {return itsAccelAsked;}
+    void AskAccelerator(SCFAccelerators::Type t) {itsAccelAsked=t;}
+    //! The caller's observer (may be empty): a kind composes it behind \c KeepingLastRow or its own detectors.
+    const RowObserver& IterationObserver() const [[clang::lifetimebound]] {return itsObserver;}
+    //! Record \c PrepareRestart's judgement (or a session's moved carry) for \c RestartedFrom.
+    void RecordRestart(RestartSummary r) {itsRestartedFrom=std::move(r);}
+    //! Record the stage's smearing for \c StateSmearing (each stage, as it starts iterating).
+    void RecordSmearing(const Smearing& s) {itsLastSmearing=s;}
+    //! \brief THE STAGE'S m(r), BUILT WHERE THE STAGE'S DENSITY IS (V-CALC-IMP step B; CLAUDE.md "lazy caching only for what never
+    //! changes", 2026-11-07): each kind calls it at the very point it takes its converged density out of \a wf, so \c ProofSpinDensity
+    //! is a pure read of the same attempt's field.  The wave function's m(r) under the POLARIZED subgroup, the ZERO FIELD under imposed
+    //! SU(2) (a field, not an absence).  It replaced a lazy, \c mutable build on the first ask in the atom and the solid: measured on the
+    //! short tier's largest solid (GPW_MnO k222, serial) the build is 0.4 ms against a 19.4 s one-iteration stage, with no RSS change.
+    template <class T> void KeepSpinDensity(const WaveFunction::tWaveFunction<T>& wf, const char* who)
+    {
+        if (wf.GetSpinGroup()==SpinGroup::Polarized) itsSpinDensity=OwnDifferentiable(wf.GetSpinDensity(), who);
+        else                                         itsSpinDensity=std::make_unique<ZeroField>();
+    }
+    //! The kind tore its graph (and its density) down: no m(r) until the next stage keeps one.
+    void ForgetSpinDensity() {itsSpinDensity.reset();}
+    //! The proof's m(r): the one \c KeepSpinDensity kept; throws when no stage has kept one.
+    const DifferentiableFunction<double>& ProofSpinDensity() const [[clang::lifetimebound]] final;
     //!@}
 
     //! The control handed to \c Control (null when none was): a SESSION that adopts this calculation as its first point hands the same
@@ -369,7 +416,6 @@ protected:
     //! saved state records the residual it was saved at (\c RecordResidual, in \c MakeStateSummary; without it every restart printed
     //! "saved residual not recorded").  It lived in the molecule and the solid only; the atom kept none.
     //!@{
-    using RowObserver = std::function<void(const SCFIterator::IterationRow&)>;
     //! The observer a kind hands its iterator: it keeps the row here, then calls \a forward (the caller's own, may be empty).  A kind that
     //! needs the row for its own detectors (the solid's) calls \c KeepLastRow from its own observer instead.
     RowObserver KeepingLastRow(RowObserver forward);
@@ -435,6 +481,12 @@ private:
     report::TimingWindow itsTiming{"calculation", /*driver*/false};
     size_t               itsTimedIterations=0;   //!< ProofIterations() at the previous report
     bool itsAttempted=false;   //!< an SCF stage has run (\c ConvergeStage, \c RunStage answered TRUE): \c LastAttempt* may draw
+    std::unique_ptr<SCFAccelerators::SCFAccelerator> itsAccel;   //!< see \c Accelerator
+    SCFAccelerators::Type          itsAccelAsked=SCFAccelerators::Type::Auto;   //!< see \c AskedAccelerator
+    RowObserver                    itsObserver;        //!< see \c OnIteration (may be empty)
+    std::optional<RestartSummary>  itsRestartedFrom;   //!< see \c RestartedFrom
+    Smearing                       itsLastSmearing;    //!< see \c StateSmearing
+    std::unique_ptr<const DifferentiableFunction<double>> itsSpinDensity;   //!< see \c KeepSpinDensity
 };
 
 template <class T> class tCalculation : public virtual CalculationImp
@@ -519,8 +571,6 @@ protected:
     //! The base's \c ProofDensity, narrowed (covariant) to the density the kind's scalar type makes.
     const ChargeDensity::tDM_CD<T>& ProofDensity() const override = 0;
     //!@}
-    //! The one zero field every unpolarized kind hands out (stateless, so one instance serves every run).
-    static const DifferentiableFunction<double>& TheZeroField() {static const ZeroField z; return z;}
 };
 
 
