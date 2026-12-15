@@ -1382,7 +1382,7 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
     // partition weights.  Those agree to ROUNDOFF, and roundoff here grows with the distance: the Becke cell variable is a difference of two
     // distances to the point over the atoms' separation, so at distance r from the nuclei it carries ~eps r / R_min, and the cell polynomial
     // amplifies that.  Measured: ~3e-14 relative near the nuclei (MolecularPointGroupMesh tests), 9e-9 on water's outermost RadialSphere
-    // at r = 1e6 bohr (M_Calculation.WaterLDA_eqRotated, 2026-11-23), i.e. ~1.7e-14 per unit of r / R_min.  So the spread is NORMALIZED
+    // at r = 1e6 bohr (DZVP_H2O.LDA_eqRotated, 2026-11-23), i.e. ~1.7e-14 per unit of r / R_min.  So the spread is NORMALIZED
     // by max(1, r / R_min) before it is judged: a wrong frame or a mismatched edge op gives O(1) spreads at every r; past 1e-10 normalized
     // it is a broken invariant, not roundoff.  The normalized spread is reported.
     // The spread is that of the PARTITION, |ΔP| = |Δw| / (w_q), not |Δw| / w (lane H 2026-11-24): P ∈ [0,1] is what carries absolute

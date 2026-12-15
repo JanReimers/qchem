@@ -2460,3 +2460,55 @@ header-only pins (system headers) and `pybind/` (nanobind's sources, added later
 (UTCommon, rundeck, ITMain carry it; gtest-all and qchem_py's TUs do not).  A warning we disagree with is turned off BY NAME in THE
 WARNING SET (the one place, with its reason), never a source pragma.  `-DQCHEM_WERROR=OFF` is the escape for a user on a compiler
 whose new warnings we have not seen.  Proof: a full Release and RelChecked rebuild under it (READY 6).
+
+
+## Stale row closed 2026-12-15: D-XCROUTES-GROWTH (lane G, the CleanCode burn-down)
+
+The row, verbatim:
+
+| [G1] **D-XCROUTES-GROWTH** (found 2026-10-05; console half DONE 2026-10-23/24) | `scf ▸ xcRhoRoutes` re-rendered its whole growing route list on every Fock build.  DONE: the console shows it only at `Detail::Verbose` (`d3a87097`), and the per-iteration answer is now the trace column **`XC ρ`** (pin 28 audit, 2026-10-24: DM / cusp / DMsrc / shadow / fitted, `fitted!` after iteration 1 = a violation; `ChargeBreakdown::xcRho` from the XC term's latest V_xc build via `DensitySampler::RhoSource()`).  REMAINDER: the json still appends the sequence on every route CHANGE (unbounded on a long Kerker run) | record the routes as a SET with run-length counts (the two `GPW_Si.Γ_Becke_Imp_Kerker{,_FitXC}_CP2K`-family gates only need "which routes were exercised"); or retire it for the per-iteration `xcRho` in the json trace · `src/ChargeDensity/Internal/Imp/DensitySampler_Singles.C` |
+
+**Already done by 92a4e71f4** (D-EMITAT-LOOP (b), lane B): the run-long `scf.xcRhoRoutes` sequence was deleted with EmitAt; the
+iteration row carries each iterate's `xcRho` label and the facade files the last one.  `CalculationFacade` asserts the sequence is gone
+(`EXPECT_FALSE(FindKey(*filed, "xcRhoRoutes"))`), and `DensitySampler::NoteRoute`'s comment records the change.  The row's remainder
+(an unbounded json sequence) no longer exists.  No code change.
+
+
+## Row closed 2026-12-15: ninja and the umbrella module's importer (lane G, the CleanCode burn-down)
+
+The row, verbatim:
+
+· [G9] **ninja does not rebuild an importer of the umbrella module `qchem` when a module it re-exports changes** (lane B 2026-11-08).  `MoleculeCalculation` grew members; `allTests` rebuilt `qchem.pcm` (src/Umbrella) but not `IntegrationTests/M_Umbrella.C.o`, its only importer (object 00:05, umbrella BMI 00:24), so `M_Umbrella.FrontDoorViaUmbrella` built the facade on the stack at the OLD size and SEGFAULTED in the sweep.  Touching the file fixed it.  A layout change through the umbrella is a silent stale object: the test then reads as a code crash.  Next action: check the dyndep / `.ddi` entries of an umbrella importer against `qcUmbrella`'s BMI (`reference_ninja_dyndep_recovery` memory has the ladder); until fixed, touch `IntegrationTests/M_Umbrella.C` after an exported class's layout changes.
+
+**Not reproducible on today's toolchain, and the mechanism is verified.**  Probe (lane-g-ninja tree, reverted): an exported constant
+added to `qchem.PeriodicTable` (re-exported by the umbrella `qchem`), then `ninja -d explain IntegrationTests/.../M_Umbrella.C.o`.  ninja
+rebuilt PeriodicTable's BMI, its importers up the chain, the umbrella (`qchem.pcm` "is dirty") and then `M_Umbrella.C.o`; the umbrella BMI's
+md5 CHANGED (afa140a7… -> 93c68c93…).  With FULL BMIs (`-fno-modules-reduced-bmi`, the clang 23 switch of 2026-11-24, after this row's
+2026-11-08 sighting) a module's BMI records its dependencies' signatures, so an umbrella of only `export import` lines is rewritten when a
+re-exported module changes, and its importer's dyndep input (the umbrella BMI; CMake lists only DIRECT imports there, `restat = 1`) is newer.
+The row's precondition, a byte-identical umbrella BMI, does not arise now.
+
+**A narrower hazard found on the way (kept here; a CLAUDE.md line proposed to the controller):** after an interface unit FAILS to compile,
+clang deletes its BMI, and a later `ninja <one object>` downstream of it (here `M_Umbrella.C.o`, or the umbrella's `qchem.pcm`) answers
+"no work to do" while the BMI is missing and the source still broken.  An EXECUTABLE target sees it (`ninja -n IntegrationTests/ITMain`,
+`UTCommon`, `allTests` all re-run the failed compile).  So after a failed build, rebuild an executable or `allTests`, never a single object.
+
+
+## D-MUTABLE-STATICS ✅ (lane G 2026-12-15, the CleanCode burn-down; closed on a re-scan)
+
+The row, verbatim:
+
+| D-MUTABLE-STATICS (user 2026-11-22: *"a static bool use of static variables requires careful justification"*; CLAUDE.md Memory & ownership) | REMAINDER after lane B 78e621788 (the audit's 34 sites: constexpr / removed / justified / four caches guarded, H3 §"D-MUTABLE-STATICS"): (a) `Structure/Imp/MeshFactory.C` `static bool warned` (warn-once, lane H's file); (b) ✅ IrrepCD `prevU` / `nWarned` (lane B f800a7093, H3); (c) ✅ `Diagnostics::Scoped` KEPT by the user's ruling 2026-11-23 (diagnostics never change a number), justified at `Overrides()`; (d) RunPolicy: its own row below | (a) after lane H's step 4/5 lands: move it into its owner (a warn-once rides the run report's policy scope, or warns per owner object as IrrepCD's canary now does), 0 movers · H3 §"D-MUTABLE-STATICS" |
+
+**Every remainder had already closed.**  (a) MeshFactory's warn-once `static bool warned` was deleted by c85c12f51 (2026-11-29, the
+site-adapted NNLS work); (b) and (c) were ✅ on the row; (d) D-MUTABLE-STATICS-RUNPOLICY closed with the retire step (H3 above).
+
+**Re-scan of src/ and CLIapps/ (non-test TUs), every `static` / `static thread_local` object that is not const/constexpr:**
+- caches of pure functions of fixed inputs, each mutex-guarded and justified at the declaration: PointSampling's bound cache,
+  PseudoAtomOrbital's pseudo-atom cache, AtomicDensity's data-file cache, StructureData's two data-file caches (one keyed by mtime);
+- monotonic ID counters: `NextDensityVersion`'s `theClock`, `InstanceToken`'s `theSerial`;
+- `Environment`'s `std::once_flag`, Diagnostics' table (`Diagnostics::Scoped` kept by the user's 2026-11-23 ruling);
+- PG_Cart_MnD's `static thread_local` per-thread SCRATCH (wrap index tables, a MomentCube), each rewritten before every use and
+  commented as such: no state survives a call and no thread shares it, so none of the listed hazards (leak between runs, race,
+  routing around an interface) applies.  Not on CLAUDE.md's acceptable list by name; a candidate line for it if the controller wants one.
+No warn-once flags, knobs, test overrides or previous-iteration state remain.  No code change.

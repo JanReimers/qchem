@@ -2,7 +2,7 @@
 # The independent route for HARTREE-FOCK UNDER A GTH PSEUDOPOTENTIAL on molecules (pin 10; OpenWork "HF with a pseudopotential on
 # molecules", lane G 2026-12-11).  PySCF RHF/UHF with the SAME GTH-PADE entries our gth-lda-valence set resolves (the smallest q per
 # element), the SAME basis file our facade reads, EXACT J and K: no grid anywhere, so both codes are analytic and should agree to the
-# SCF's own convergence.  The LDA row checks the import against the banked LDA+PP anchor (M_DFT.F2_PP).
+# SCF's own convergence.  The LDA row checks the import against the banked LDA+PP anchor (LOWQVB_F2.LDA_MatchesPySCF).
 #
 #     ~/Code/pyscf-env/bin/python scripts/pyscf_hf_pp_oracle.py
 import os, re
@@ -55,7 +55,7 @@ oh  = mol(OH, 'dzvp_molopt_gth.bsd', charge=-1, pseudo={'O': 'gth-pade-q6', 'H':
 h2o = mol(WATER, 'dzvp_molopt_gth.bsd', pseudo={'O': 'gth-pade-q6', 'H': 'gth-pade-q1'})
 ohs = mol(OH, 'dzvp_molopt_gth.bsd', charge=-1, pseudo={'O': 'gth-pade-q6', 'H': 'gth-pade-q1'}, cart=False)
 h2os= mol(WATER, 'dzvp_molopt_gth.bsd', pseudo={'O': 'gth-pade-q6', 'H': 'gth-pade-q1'}, cart=False)
-print('F2   LDA  GTH q7  valence_lowq_vb cart   %.10f   (ours M_DFT.F2_PP -48.2005468142, import check)' % ks(f2, 'lda,vwn'))
+print('F2   LDA  GTH q7  valence_lowq_vb cart   %.10f   (ours LOWQVB_F2.LDA_MatchesPySCF -48.2005468142, import check)' % ks(f2, 'lda,vwn'))
 print('F2   RHF  GTH q7  valence_lowq_vb cart   %.10f' % run(scf.RHF(f2)))
 print('O2   UHF  GTH q6  valence_lowq_vb cart   %.10f   (triplet)' % run(scf.UHF(o2)))
 print('OH-  RHF  GTH q6/q1 dzvp_molopt_gth cart %.10f' % run(scf.RHF(oh)))

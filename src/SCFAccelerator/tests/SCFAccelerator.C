@@ -477,7 +477,7 @@ TEST(SCFAcceleratorLadder, HandOffIsVetoedAndRetreatsOnANonEngageableRung)
 
 // ===== The STALL exit: a rung that stops beating its own best error hands off (user ruling 2026-11-10) =========
 // A DIIS LIMIT CYCLE extrapolates every step and goes nowhere: never Exhausted (B is not singular), and the |ΔE/E|
-// tail fires on it only by a lucky tie (GPW_Si.Γ_U_Ladder_LinearResponseUIsAFixedPoint_Panel: iteration 66, then the
+// tail fires on it only by a lucky tie (GPW_Si.Γ_U_LMult_Ladder_LinearResponseUIsAFixedPoint_Panel: iteration 66, then the
 // 100 cap).  The stall exit sees it: `stall` steps without a better error, the energy still moving.
 namespace
 {

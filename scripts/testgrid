@@ -4,7 +4,7 @@
 doc/Records/TestSuitePlan.md §3 + CLAUDE.md (molecules and atoms entered the grammar 2026-11-29, user: "the a naming
 convention is very useful.  Especially with 2x10^3 tests."): every SCF test is a POINT, named
     solid     <Basis>_<Material>.<k>[_<Grid>][_<Fit>][_<Model>][_<Sym>][_<Spin>][_<Occ>][_<Reservoir>][_<Machinery>...][_<Ansatz>][_<Seed>]_<Claim>
-    molecule  <Basis>_<Molecule>.[<Engine>_][<Angular>_][<Grid>_][<Fit>_][<Model>_][<Sym>_][<Spin>_][<Occ>_][<Machinery>..._][<Seed>_]<Claim>
+    molecule  <Basis>_<Molecule>.[<Engine>_][<Angular>_][<Grid>_][<Fit>_][<Solver>_][<VxcFit>_][<Model>_][<Sym>_][<Spin>_][<Occ>_][<Machinery>..._][<Seed>_]<Claim>
     atom      <Basis>_<Atom>.[<Grid>_][<Model>_][<Spin>_][<Occ>_][<Machinery>..._][<Seed>_]<Claim>
 with the axis tokens in that FIXED ORDER, the KIND's defaults elided (k always named for a solid; a molecule has no k), and
 the claim one of CP2K (oracle anchor) | Anchor (did-E-move) | eq<Token> (a one-axis twin) | a property verb.  The <Basis>
@@ -16,7 +16,8 @@ Two checks, both naming defects (exit 1):
   * the NAME parses (a suite whose basis token is a known kind);
   * the SOURCE agrees with the name: a test body (IntegrationTests/**/*.C) that states a model (`Model::X`, or a deck's
     "model" key) must state the NAME's model among them (its token, else the kind's default); a partner model beside it is a
-    twin's or a restart's.  It sees what the TEST body states, not a
+    twin's or a restart's.  For a SOLID also: a body that puts U on the basis's own LMultiplets carries LMult (and one on the
+    pseudo-atomic default does not), and a body that seeds SAD alone carries SAD (lane G 2026-12-15).  It sees what the TEST body states, not a
     helper it calls (a model set inside a helper is invisible), and it skips a parameterized (TEST_P) body.
 Suites whose first token is no known basis are NOT in the grammar yet: --census lists them (not a failure).
 
@@ -28,16 +29,36 @@ Usage:
 import argparse, re, subprocess, sys, os
 
 # ---- the vocabulary (doc/Records/TestSuitePlan.md §1), in axis order.  A token appears under exactly one axis per kind. ----
-K      = ("k",        {"Γ":"Γ", "k211":"2x1x1", "k222":"2x2x2", "k222s":"2x2x2 shifted", "k311":"3x1x1", "k444":"4x4x4", "k666":"6x6x6"}, "Γ")
+class KMesh(dict):
+    """The k axis: Γ, or ANY Monkhorst-Pack mesh spelled k<n1><n2><n3>, an 's' suffix for a shifted one (k411, k333, k222s; CleanCode
+    "the test grammar", lane G 2026-12-15) -- a vocabulary, not a list to extend per mesh."""
+    _re = re.compile(r"^k([1-9])([1-9])([1-9])(s?)$")
+    def __contains__(self, t): return t == "Γ" or bool(self._re.match(t))
+    def __getitem__(self, t):
+        if t == "Γ": return "Γ"
+        a, b, c, s = self._re.match(t).groups()
+        return f"{a}x{b}x{c}" + (" shifted" if s else "")
+    def __iter__(self): return iter(["Γ", "k<n1><n2><n3>[s]"])
+K      = ("k",        KMesh(),                                                                "Γ")
 ENGINE = ("engine",   {"LibCint":"libcint integrals"},                                        "M&D")
 ANG    = ("angular",  {"Sph":"spherical"},                                                    "Cartesian")
 GRID   = ("grid",     {"Uni":"uniform", "Becke":"Becke"},                                     "Auto")
-FIT    = ("fit",      {"PWFit":"PW fit", "DeltaFit":"delta fit", "RIJ":"Gaussian Coulomb fit (RI-J)"}, "Auto")
+FIT    = ("fit",      {"PWFit":"PW fit", "DeltaFit":"delta fit", "RIJ":"Gaussian Coulomb fit (RI-J)",
+                       "ExactJ":"exact four-centre J, stated", "MultipoleJ":"multipole Coulomb"}, "Auto")
+# THE MOLECULE'S OTHER FIT AXES (lane G 2026-12-15, with the M_* suites' entry): a molecule's `fit` is its HARTREE route (RIJ, the δ
+# Coulomb fit DeltaFit, ExactJ, MultipoleJ), so the δ route's SOLVER and the v_xc FIT are axes of their own after it.
+SOLVER = ("solver",   {"DirectSum":"direct-sum δ Coulomb", "Analytic":"analytic δ Coulomb"},  "radial Poisson")
+VXCFIT = ("vxcfit",   {"AuxVxc":"auxiliary Gaussian v_xc fit", "MultipoleVxc":"multipole v_xc fit"}, "δ v_xc fit")
 SYM    = ("sym",      {"Imp":"imposed", "Shub":"Shubnikov", "Grey":"grey (control)"},         "free")
 SPIN   = ("spin",     {"Pol":"2-channel singlet", "M2":"doublet", "M3":"triplet", "M4":"quartet", "M6":"sextet"}, "unpolarized")
 OCC    = ("occ",      {"Smear":"smeared", "Anneal":"annealed", "Shared":"shared degenerate fill"}, "kT=0 aufbau")
 RES    = ("reservoir",{"GlobalMu":"one μ over k", "ShFermi":"one μ over spin"},               "per block/channel")
 MACH   = ("machinery",{"GDM":"GDM", "Ladder":"Ladder", "Kerker":"Kerker", "FitXC":"XC on the fitted ρ̃ (pre-pin-28 control)", "Pulay":"Pulay", "MOM":"MOM", "SeedMOM":"seed MOM", "Prototype":"prototype loop", "Null":"no Fock accelerator", "Linear":"linear D-mixing"}, "DIIS")
+# THE +U SUB-AXIS (controller ruling 2026-12-15, lane G): right after the model, only with the U token, each slot elided at its default.
+#   projector: LMult = the orbital basis's own LMultiplets (HubbardU_SiteLMultiplets / deck "projector":"siteLMultiplets"); default the
+#              pseudo-atomic projector (HubbardU);
+#   U source : ACBN0 = an ACBN0 estimate taken on the point (EstimateHubbardU / the ACBN0 outer loop); default a stated U.
+PLUSU  = ("plusU",    {"LMult":"the basis's own LMultiplets", "ACBN0":"ACBN0 estimate"},       "pseudo-atomic projector, stated U")
 ANSATZ = ("ansatz",   {"Cplx":"complex"},                                                     "real TRIM")
 
 # the models by the code's own enum names (Hamiltonian::Model): the name token IS the enum name; the kind's default is elided
@@ -49,11 +70,12 @@ def MODEL(default, extra={}):
 
 KINDS = {
     "solid":    {"bases": {"GPW", "PW", "LAPW"}, "k": True, "modelDefault": "LDA", "seedDefault": "IonicSAD",
-                 "axes": [K, GRID, FIT, MODEL("LDA", {"U":"DFT+U"}), SYM, SPIN, OCC, RES, MACH, ANSATZ,
-                          ("seed", {"UniSeed":"uniform seed", "SpinSeed":"spin-SAD seed", "Saved":"a vendored converged state (decks/states/)"}, "IonicSAD")]},
-    "molecule": {"bases": {"DZVP", "DZVP2", "TZVP", "SIPP", "ORB", "MOLOPT", "LOWQVB"}, "k": False, "modelDefault": "PBE0",
-                 "axes": [ENGINE, ANG, GRID, FIT, MODEL("PBE0"), SYM, SPIN, OCC, MACH,
-                          ("seed", {"SAD":"SAD seed", "UniSeed":"uniform seed", "Saved":"a saved state"}, "core guess")]},
+                 "axes": [K, GRID, FIT, MODEL("LDA", {"U":"DFT+U"}), PLUSU, SYM, SPIN, OCC, RES, MACH, ANSATZ,
+                          ("seed", {"SAD":"neutral SAD seed", "UniSeed":"uniform seed", "SpinSeed":"spin-SAD seed", "Saved":"a vendored converged state (decks/states/)"}, "IonicSAD")]},
+    "molecule": {"bases": {"DZVP", "DZVP2", "TZVP", "SIPP", "ORB", "MOLOPT", "MOLOPTSR", "LOWQVB"}, "k": False, "modelDefault": "PBE0",
+                 # seed default Auto, what the facade does: SAD for a density model or a PP, core guess for all-electron HF
+                 "axes": [ENGINE, ANG, GRID, FIT, SOLVER, VXCFIT, MODEL("PBE0"), SYM, SPIN, OCC, MACH,
+                          ("seed", {"SAD":"SAD seed", "CoreGuess":"core-guess seed", "UniSeed":"uniform seed", "Saved":"a saved state"}, "Auto")]},
     "atom":     {"bases": {"SL", "SG", "BS", "BSR", "SLRKB", "SGRKB"}, "k": False, "modelDefault": "HF",
                  "axes": [GRID, MODEL("HF"), SPIN, OCC, MACH, ("seed", {"SAD":"SAD seed"}, "core guess")]},
 }
@@ -64,7 +86,7 @@ def kind_of(suite):
         if head in k["bases"]: return name
     return None
 
-MULTI    = {"machinery"}                     # axes that may carry more than one token
+MULTI    = {"machinery", "plusU"}                     # axes that may carry more than one token
 CLAIM_RE = re.compile(r"^(CP2K|Anchor|eq[A-Z]\w*|[A-Z]\w*)$")
 
 def parse(suite, name):
@@ -99,7 +121,13 @@ def parse(suite, name):
         pos = i
         if ax in MULTI: row[ax].append(t)
         else: row[ax] = t
+    if row.get("plusU") and row.get("model") != "U":
+        return None, f"'{suite}.{name}': a +U token ({', '.join(row['plusU'])}) needs the U model token before it"
+    if row.get("plusU") and row["plusU"] != sorted(row["plusU"], key=["LMult", "ACBN0"].index):
+        return None, f"'{suite}.{name}': the +U tokens are out of order (LMult, then ACBN0)"
     row["modelToken"] = row.get("model")
+    row["plusUTokens"] = list(row.get("plusU") or [])
+    row["seedToken"] = row.get("seed")
     for ax, vocab, default in axes:
         v = row[ax]
         row[ax] = (", ".join(vocab[t] for t in v) if v else default) if ax in MULTI else (vocab[v] if v else default)
@@ -130,8 +158,19 @@ def brace_body(text, i):
         out.append(c); j += 1
     return "".join(out)
 
+# What a solid body states about the +U projector and the seed (the source check's other two axes, lane G 2026-12-15): the
+# basis-LMultiplet projector (the C++ helper or a deck's "projector":"siteLMultiplets"), the pseudo-atomic default (HubbardU(...)),
+# and a stated SAD / IonicSAD seed (SeedStrategy::X, or a deck's "seed" key).
+LMULT_RE = re.compile(r'\bHubbardU_SiteLMultiplets\(|"projector"\s*,\s*"siteLMultiplets"')
+PSEUDO_RE = re.compile(r'\bHubbardU\(')
+SEED_RE  = re.compile(r'SeedStrategy::(\w+)|"seed"\s*[,:]\s*"(\w+)"')
+
+def source_facts(body):
+    seeds = {a or b for a, b in SEED_RE.findall(body)}
+    return {"lmult": bool(LMULT_RE.search(body)), "pseudo": bool(PSEUDO_RE.search(body)), "seeds": seeds}
+
 def source_models(src):
-    """-> {suite.name: (path, line, {models the body states}, parameterized)} for every TEST in src/**/*.C."""
+    """-> {suite.name: (path, line, {models the body states}, parameterized, facts)} for every TEST in src/**/*.C."""
     out = {}
     for root, _, files in os.walk(src):
         for f in sorted(files):
@@ -141,7 +180,8 @@ def source_models(src):
             for m in TEST_RE.finditer(text):
                 body = brace_body(text, m.end())
                 stated = {a or b for a, b in MODEL_RE.findall(body)}
-                out[f"{m.group(2)}.{m.group(3)}"] = (path, text.count("\n", 0, m.start())+1, stated, m.group(1) == "_P")
+                out[f"{m.group(2)}.{m.group(3)}"] = (path, text.count("\n", 0, m.start())+1, stated, m.group(1) == "_P",
+                                                     source_facts(body))
     return out
 
 def source_error(test, row, src):
@@ -150,7 +190,30 @@ def source_error(test, row, src):
     only other models is a point the name does not describe."""
     hit = src.get(test)
     if not hit or hit[3]: return None
-    path, line, stated, _ = hit
+    path, line, stated, _, facts = hit
+    if row["kind"] == "solid":
+        named = row.get("plusUTokens") or []
+        if facts["lmult"] and not facts["pseudo"] and "LMult" not in named:
+            return f"'{test}' ({path}:{line}): the body puts U on the basis's own LMultiplets but the name has no LMult"
+        if facts["pseudo"] and not facts["lmult"] and "LMult" in named:
+            return f"'{test}' ({path}:{line}): the name carries LMult but the body uses the pseudo-atomic projector (the default)"
+    return source_model_error(test, row, src)
+
+def source_seed_note(test, row, src):
+    """A solid body that seeds SAD alone (no IonicSAD partner) should carry SAD (or SpinSeed, the spin-resolved SAD; a Saved point names
+    its restored state, the SAD seeding only its producer arm).  LISTED, not
+    failed: the tests seeded SAD before the seed axis named it are a CleanCode remainder (controller 2026-12-15), renamed by group."""
+    hit = src.get(test)
+    if not hit or hit[3] or row["kind"] != "solid": return None
+    path, line, _, _, facts = hit
+    if facts["seeds"] & {"SAD", "IonicSAD"} == {"SAD"} and row.get("seedToken") not in ("SAD", "SpinSeed", "Saved"):
+        return f"'{test}' ({path}:{line}): seeds SAD, the name does not say so"
+    return None
+
+def source_model_error(test, row, src):
+    hit = src.get(test)
+    if not hit or hit[3]: return None
+    path, line, stated, _, facts = hit
     kind = row["kind"]; default = KINDS[kind]["modelDefault"]
     stated = {s for s in stated if s in MODELS}
     if not stated or stated == {default}: return None
@@ -194,7 +257,7 @@ def main():
     a = ap.parse_args()
     cost = read_cost(a.cost)
     src = source_models(a.src) if os.path.isdir(a.src) else {}
-    rows, errors, outside = [], [], {}
+    rows, errors, notes, outside = [], [], [], {}
     for suite, name in list_tests(a.exe):
         if kind_of(suite) is None:
             outside[suite] = outside.get(suite, 0) + 1; continue
@@ -203,6 +266,8 @@ def main():
         row["test"] = f"{suite}.{name}"
         serr = source_error(row["test"], row, src)
         if serr: errors.append(serr)
+        note = source_seed_note(row["test"], row, src)
+        if note: notes.append(note)
         row["s"] = cost.get(row["test"])
         rows.append(row)
     if not a.check:
@@ -225,6 +290,7 @@ def main():
     if a.census:
         print("NOT IN THE GRAMMAR YET (suite: tests):")
         for s in sorted(outside): print(f"  {s}: {outside[s]}")
+    for n in notes: print("SEED NOT NAMED (listed, not failed; CleanCode \"the test grammar\" remainder):", n, file=sys.stderr)
     for e in errors: print("NAMING VIOLATION:", e, file=sys.stderr)
     return 1 if errors else 0
 
