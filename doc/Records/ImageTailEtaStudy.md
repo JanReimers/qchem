@@ -176,7 +176,7 @@ sets them.  The controller's candidates: α_min·L² (shortest lattice vector, o
 the nearest image under the k-sum; Z_ion / hardness; the raster spacing.
 
 **⚠ Honesty about independence.**  These hypotheses were formed AFTER the §4 survey table was published, so the survey cannot test them
-independently: it is a consistency check only.  The test is the factorial in §9.3, whose points are new.
+independently: it is a consistency check only.  The test is the factorial in §9.4, whose points are new.
 
 ### 9.0 A data correction first (not a hypothesis)
 
@@ -197,7 +197,7 @@ Ni 0.06, O 0.39, ...), so the angular momentum of the diffuse function has no co
 - PREDICTIONS.
   - log η_E ≈ c + p log α_min + q x_BvK (or q log x_BvK), with q < 0.  It fits better than the Γ flag (R² ≥ 0.80 against 0.70), and the Γ flag
     adds nothing beside it (|coefficient| < 1 SE).
-  - **The identity (§9.3 F1)**: Si16 at Γ and Si k222 have the same BvK supercell, so at the same D their ΔE per atom must AGREE.  If they
+  - **The identity (§9.4 F1)**: Si16 at Γ and Si k222 have the same BvK supercell, so at the same D their ΔE per atom must AGREE.  If they
     do not, H6 is wrong, or the screen treats a supercell and a Bloch sum differently, which would be a defect to chase.  (The survey's
     Si16 and Si points are separately converged decks, not the same D, so they do not decide this.)
   - η_E falls with n at fixed material: NaF k111 > k222 > k333 > k444.
@@ -223,7 +223,7 @@ set η_H (H2 held: the Γ flag gives +0.05 ± 0.16).  The scatter is in what the
 - REGRESSOR.  log n̄ with n̄ = N_val/V, the mean valence density (a low quantile of ρ on the mesh is better if the run can print it).
 - PREDICTIONS.
   - Negative slope in log n̄, near −2/3 if the kernel term dominates, after α_min.
-  - **The box arm (§9.3 F3)**: the same H₂O molecule in a 12 and a 16 bohr box (α_min, D and molecule all fixed, more vacuum) gives a
+  - **The box arm (§9.4 F3)**: the same H₂O molecule in a 12 and a 16 bohr box (α_min, D and molecule all fixed, more vacuum) gives a
     LARGER η_H in the bigger box.  The slack reading (H4: a bigger cell makes the bound looser) predicts the OPPOSITE, so F3 separates the two.
 - FALSIFIED if the slope is > −0.2 or within 2 SE of 0, or if F3's 16 bohr box reads η_H ≤ the 12 bohr box's.
 
