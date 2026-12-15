@@ -200,12 +200,13 @@ def source_error(test, row, src):
     return source_model_error(test, row, src)
 
 def source_seed_note(test, row, src):
-    """A solid body that seeds SAD alone (no IonicSAD partner) should carry SAD (or SpinSeed, the spin-resolved SAD).  LISTED, not
+    """A solid body that seeds SAD alone (no IonicSAD partner) should carry SAD (or SpinSeed, the spin-resolved SAD; a Saved point names
+    its restored state, the SAD seeding only its producer arm).  LISTED, not
     failed: the tests seeded SAD before the seed axis named it are a CleanCode remainder (controller 2026-12-15), renamed by group."""
     hit = src.get(test)
     if not hit or hit[3] or row["kind"] != "solid": return None
     path, line, _, _, facts = hit
-    if facts["seeds"] & {"SAD", "IonicSAD"} == {"SAD"} and row.get("seedToken") not in ("SAD", "SpinSeed"):
+    if facts["seeds"] & {"SAD", "IonicSAD"} == {"SAD"} and row.get("seedToken") not in ("SAD", "SpinSeed", "Saved"):
         return f"'{test}' ({path}:{line}): seeds SAD, the name does not say so"
     return None
 

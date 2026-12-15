@@ -89,7 +89,7 @@ using namespace qchem::tests::gpw;   // the harness: Materials cells, gates, rec
 //  per-channel ρ̃ mixer, never a single-map one.  It is now pinned with no SCF at all by
 //  src/ChargeDensity/tests/KerkerMix.C -- PolarizedSeedComposesPerChannel, PolarizedStepMovesEachChannelAtAlpha
 //  and the QCHEM_SPINBLIND_KERKER negative control -- in 41 ms.  What else it asserted is covered by
-//  GPW_MnBox.Γ_M6_Smear_eqFinite above (same cell, the polarized energy) and GPW_Mn2Box.Γ_Becke_Shub_Pol_Smear_KeepsOrder
+//  GPW_MnBox.Γ_M6_Smear_eqFinite above (same cell, the polarized energy) and GPW_Mn2Box.Γ_Becke_Shub_Pol_Smear_SAD_KeepsOrder
 //  below (order SUSTAINED through an SCF).)
 
 // ============================ MnO rocksalt AFM-II (SymmetryUpgradePlan §7 step 7) ============================

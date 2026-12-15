@@ -5,7 +5,7 @@
 //
 //   PW_Si.Γ_Prototype_Converges
 //   PW_Si.Γ_eqPrototype
-//   PW_Si.Γ_Anchor
+//   PW_Si.Γ_SAD_Anchor
 //   PW_Si.k222_Prototype_Converges
 //   PW_Si.k222_Anchor
 
@@ -238,7 +238,7 @@ TEST(PW_Si, Γ_eqPrototype)
 // -> IrrepWF) -> SCFAcceleratorNull's <dcmplx> diagonalize -> TOrbitals<dcmplx> fill -> PeriodicIrrepCD<dcmplx>,
 // with the cHamiltonianImp summing the PW terms.  This is the milestone that retires the "k-loop
 // in the IBS": single-k plane-wave DFT IS now Hamiltonian = Sum terms + SCFIterator, like atoms/molecules.
-TEST(PW_Si, Γ_Anchor)
+TEST(PW_Si, Γ_SAD_Anchor)
 {
     using namespace qchem::Hamiltonian;
     const double a=10.26;                       // Si conventional cubic lattice constant (a.u.)

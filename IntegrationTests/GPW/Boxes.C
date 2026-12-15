@@ -12,8 +12,8 @@
 //   GPW_O2Box.Γ_Imp_M3_eqFinite
 //   GPW_O2Box.Γ_Imp_M3_Pulay_Anchor
 //   GPW_MnBox.Γ_M6_Smear_eqFinite
-//   GPW_Mn2Box.Γ_Becke_Shub_Pol_Smear_KeepsOrder
-//   GPW_Mn2Box.Γ_Becke_Shub_Pol_Smear_RowMomentsAreTheIterates
+//   GPW_Mn2Box.Γ_Becke_Shub_Pol_Smear_SAD_KeepsOrder
+//   GPW_Mn2Box.Γ_Becke_Shub_Pol_Smear_SAD_RowMomentsAreTheIterates
 //   GPW_Na2Box.Γ_Becke_Shub_Pol_OrderLostThrows
 //   GPW_Na2Box.Γ_Uni_Shub_Pol_OrderLostThrows
 
@@ -660,7 +660,7 @@ TEST(GPW_MnBox, Γ_M6_Smear_eqFinite)
 // second.  Bounded iterations (this gate tests SYMMETRY through the live SCF loop, not convergence).
 // The through-SCF GREY negative control lives on MnO (MNO_IMPOSE=2): THIS cell's detected grey group is
 // all site-preserving (every cubic W admits tau=0), so grey imposition here would be a vacuous control.
-TEST(GPW_Mn2Box, Γ_Becke_Shub_Pol_Smear_KeepsOrder)
+TEST(GPW_Mn2Box, Γ_Becke_Shub_Pol_Smear_SAD_KeepsOrder)
 {
     const Material box=qchem::Materials::Get("Mn2_box7");     // Mn +m at 0, Mn -m at 1/2 (the AFM flip), a=7
     const Lattice_3D lat=LatticeOf(box);
@@ -705,8 +705,8 @@ TEST(GPW_Mn2Box, Γ_Becke_Shub_Pol_Smear_KeepsOrder)
 // THE IMPOSED GGA UNDER A MAGNETIC (SHUBNIKOV) GROUP (lane S 2026-12-02): grad m is ODD under the flip ops -- its star average carries the
 // character chi on every edge and the stabiliser projector P_H^chi, and it is NOT zeroed at the flip-fixed points (m is, its slope need
 // not be).  Claim: PBE imposed reproduces PBE free on the same invariant mesh, converged in the same AFM basin, with the same moments,
-// and the adjoint's health reads roundoff.  The cheapest staggered crystal (Γ_Becke_Shub_Pol_Smear_KeepsOrder's fixture).
-TEST(GPW_Mn2Box, Γ_Becke_PBE_Shub_Pol_Smear_eqFree)
+// and the adjoint's health reads roundoff.  The cheapest staggered crystal (Γ_Becke_Shub_Pol_Smear_SAD_KeepsOrder's fixture).
+TEST(GPW_Mn2Box, Γ_Becke_PBE_Shub_Pol_Smear_SAD_eqFree)
 {
     const Material box=qchem::Materials::Get("Mn2_box7");     // Mn +m at 0, Mn -m at 1/2 (the AFM flip), a=7
     const Lattice_3D lat=LatticeOf(box);
@@ -755,7 +755,7 @@ TEST(GPW_Mn2Box, Γ_Becke_PBE_Shub_Pol_Smear_eqFree)
 // D_out's.  NiO iteration 1 then read m_site 2.48 under D-Pulay and 0.076 under Kerker from the SAME D_out (0.0761 on both), which
 // was reported as "Kerker erases the magnetization".  The claim: on D-space Pulay and on Kerker+Pulay alike, the last row's
 // moments are exactly the final iterate's (the facade's exact E_KS[D_out] refresh).  Bounded: a reporting gate, not convergence.
-TEST(GPW_Mn2Box, Γ_Becke_Shub_Pol_Smear_RowMomentsAreTheIterates)
+TEST(GPW_Mn2Box, Γ_Becke_Shub_Pol_Smear_SAD_RowMomentsAreTheIterates)
 {
     const Material box=qchem::Materials::Get("Mn2_box7");
     const Lattice_3D lat=LatticeOf(box);
@@ -881,7 +881,7 @@ TEST(GPW_Mn2Box, Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long)   // ~3 mi
 // BeckeMesh.FreeSupercellMeshIsThePrimitiveMeshReplicated), the same stated recipe on both sides, and a CONVERGED density grid: the
 // supercell's raster is not the primitive's replicated (an isotropic N from the longest edge), and at the auto 72 Ha the two cells'
 // discretizations differ by 1.4 mHa -- which is all the 0.35 mHa NiO supercell gap of 2026-11-13 was.
-TEST(GPW_Mn2Box, k211_Becke_Pol_Smear_EqualsItsSupercellAtGamma_Long)   // ~4.5 min serial, 2.8 GB (the 288 Ha rasters)
+TEST(GPW_Mn2Box, k211_Becke_Pol_Smear_SAD_EqualsItsSupercellAtGamma_Long)   // ~4.5 min serial, 2.8 GB (the 288 Ha rasters)
 {
     const Material box=qchem::Materials::Get("Mn2_box7");     // Mn +m at 0, Mn -m at 1/2 (B2 AFM), a=7
     auto recipe=[&](const std::string& label, std::vector<int> spins, int nelec)
@@ -947,7 +947,7 @@ TEST(GPW_Mn2Box, k211_Becke_Pol_Smear_EqualsItsSupercellAtGamma_Long)   // ~4.5 
 //   - The XC mesh STATED, on BOTH routes.  The postcondition reads the INTEGRATED site moment: on a Becke mesh its site blocks, on the
 //     uniform raster the structure's site partition read at the voxels (since 2026-11-28, controller ruling: before it the raster had
 //     none, SiteMoments returned empty and the check silently skipped).  So the gate runs twice, one arm per route.
-// The mirror-image gate is GPW_Mn2Box.Γ_Becke_Shub_Pol_Smear_KeepsOrder above: same shape, real magnet,
+// The mirror-image gate is GPW_Mn2Box.Γ_Becke_Shub_Pol_Smear_SAD_KeepsOrder above: same shape, real magnet,
 // order SURVIVES.  The two together say the detector discriminates rather than always firing.
 namespace {
 void Na2OrderLostGate(bool uniform)
@@ -1098,7 +1098,7 @@ TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel)
 // an UNSTATED grid converges, its raster pilot raises the XC raster and re-converges.  The report must keep the two SCFs apart: the run's own
 // at the root, each re-convergence (with the basis, grids and Hamiltonian it rebuilt) under `rasterPilot.reconvergences[i]` -- one writer
 // per key, the nesting the run sequence.  Before, the rebuild wrote at the root and the re-converged `result` overwrote the first.
-TEST(GPW_Na2Box, Γ_Null_Linear_PilotNestsItsReconvergence)
+TEST(GPW_Na2Box, Γ_Null_Linear_SAD_PilotNestsItsReconvergence)
 {
     const Material box=qchem::Materials::Get("Na2_box16");
     const Lattice_3D lat=LatticeOf(box);
