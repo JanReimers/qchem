@@ -2528,3 +2528,18 @@ the count.  The deck fills `spec.opts.Nelec` itself, unaffected.  Gate: `UTCalcu
 
 **Sweep.**  Short tier 2431/2431; `anchordiff --tol 1e-10` vs the step C sweep (`~/Code/qchem6-runs/laneB-blocked/LastTest.short.stepC.log`):
 0 moved of 2407.  RelChecked allTests: 0 errors, 0 warnings.
+
+## R1.0b closed as SUPERSEDED (lane G 2026-12-15; controller ruling, the user may reopen)
+
+The row, verbatim:
+
+| **R1.0b** | Shared-radial (SP/L-shell) support in Gaussian94 reader (cure for Cartesian-d s-contaminant) | UNBLOCKED (the same-exponent shell-merge bug fixed e7cd6cab, 2026-10-26; marked in H2 by 5366b7d84); NEXT = the measurement via `GPW_SCF.MnAtomInBoxDChannel` · H2 R1.0b |
+
+**The feature landed; the experiment lost its reason.**  The reader keeps every l of a shared exponent (e7cd6cab, 2026-10-26) and valgen
+emits shared windows (`--shell 0,1:N:emin:emax`, lane H bf2e2904f, 2026-11-11).  What remained was a measurement: does sharing radials
+improve the conditioning of a CARTESIAN Mn basis in a box?  Its motive was the Cartesian-d s-contaminant r²e^(−αr²), and both of the
+row's cures have since come in from other directions: spherical GPW (`MakeSphericalLatticeView`; the MnO +U CP2K gates run spherical)
+has no s-contaminant at all, and `basis.autoTrim` handles what conditioning trouble a Cartesian basis still has.  The instrument
+(`GPW_SCF.MnAtomInBoxDChannel`) was deleted in the 2026-09-15 split.
+If the Cartesian number is ever wanted: about 1-2 h (a valgen disjoint-vs-shared Mn window pair, a Cartesian Mn_box16 deck, the
+`[basis trim]` λmin / cond readout).

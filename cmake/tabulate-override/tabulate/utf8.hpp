@@ -74,7 +74,7 @@ inline int DisplayWidth(const std::string &s) {
     size_t n;
     if (b < 0x80)      { c = b;        n = 1; }
     else if (b >= 0xF0 && b < 0xF5) { c = b & 0x07u; n = 4; }
-    else if (b >= 0xE0) { c = b & 0x0Fu; n = 3; }
+    else if (b >= 0xE0 && b < 0xF0) { c = b & 0x0Fu; n = 3; }
     else if (b >= 0xC2 && b < 0xE0) { c = b & 0x1Fu; n = 2; }
     else return -1;
     if (i + n > s.size()) return -1;

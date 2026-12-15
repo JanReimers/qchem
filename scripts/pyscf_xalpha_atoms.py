@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The Slater-Xalpha atom ORACLE (OpenWork "A_PG_DFT asserts the SIGNED relative error", lane A 2026-10-31).
 #
-# The Xalpha atom gates (IntegrationTests/A_DFT.C: A_DFT_atom SG/SL, A_PG_DFT) used to compare against NIST's LSDA
+# The Xalpha atom gates (IntegrationTests/A_DFT.C: SG|SL/Xalpha[_Pol].MatchesPySCF, DZVP/Xalpha_*_CoreGuess.MatchesPySCF) used to compare against NIST's LSDA
 # (Dirac + VWN) -- a DIFFERENT functional -- and passed only because the assertion was signed.  This script computes the
 # independent reference (doc/Pins.md pin 10): PySCF with the SAME functional, E_x scaled by alpha/(2/3) (xc = "1.5*alpha*SLATER",
 # the convention our Xalpha matches: B at alpha 0.78744 agrees to the basis gap), at the SAME per-Z Schwarz alpha

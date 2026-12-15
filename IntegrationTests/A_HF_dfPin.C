@@ -41,26 +41,19 @@ static SCFParams HFParams(const PinCase& c)
 }
 
 static std::string FamilyName(AtomType t)
-{ return t==AtomType::Gaussian ? "SG" : t==AtomType::Slater ? "SL" : "BSpline"; }
-
-static std::string CaseName(const testing::TestParamInfo<PinCase>& i)
-{ return FamilyName(i.param.type) + "_Z" + std::to_string(i.param.Z); }
-// What ctest NAMES the case: CMake's pretty values take the printed parameter, and a struct prints as its raw bytes without this.
-static void PrintTo(const PinCase& c, std::ostream* os) { *os << CaseName({c, 0}); }
-
+{ return t==AtomType::Gaussian ? "SG" : t==AtomType::Slater ? "SL" : "BS"; }
+static std::string CaseName(const PinCase& c)
+{ return FamilyName(c.type) + "_" + thePeriodicTable().GetSymbol(c.Z); }
 } // anonymous namespace
 
-class A_HF_dfPin : public ::testing::TestWithParam<PinCase> {};
-TEST_P(A_HF_dfPin, SelfPin)
+//! The self-pin: converge, then hold the code's own energy to atol (pin==0.0: harvest mode, print only).
+static void SelfPin(const PinCase& c)
 {
-    const PinCase c = GetParam();
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::Polarized, .model=Model::HF, .scf=HFParams(c), .atom={.type=c.type, .basisPool=c.acc}})).TakeValue(); (void)calc->Converge();
     const double E = calc->Energy();
-
     std::cout.precision(12);
-    std::cout << "[df-pin] " << CaseName({c, 0}) << "  E = " << E << "  ";
+    std::cout << "[df-pin] " << CaseName(c) << "  E = " << E << "  ";
     RelativeHFError(E, c.Z);                            // prints signed rel. error vs Saito (context only)
-
     EXPECT_TRUE(calc->IsConverged());
     if (c.pin != 0.0) EXPECT_NEAR(E, c.pin, c.atol);   // tight regression guard (skipped while harvesting)
 }
@@ -70,32 +63,29 @@ TEST_P(A_HF_dfPin, SelfPin)
 // bit-stably -- the crude basis makes these physically inaccurate, but that is irrelevant to a drift guard).
 // U(92) on Slater is OMITTED: the Slater-Low basis is too crude to converge Z=92 (IsConverged() fails); the
 // BSpline/SG anchors cover U.  Physical validation vs Saito is the opt-in Accuracy=High job (see note below).
-INSTANTIATE_TEST_SUITE_P(d_Sc, A_HF_dfPin, ::testing::Values(
-    PinCase{AtomType::BSpline6, Low, 21,   -759.732835713717, 1e-8},
-    PinCase{AtomType::Gaussian, Low, 21,   -759.488546501283, 1e-8},
-    PinCase{AtomType::Slater,   Low, 21,   -758.357843165290, 1e-8}), CaseName);
-INSTANTIATE_TEST_SUITE_P(f_Eu, A_HF_dfPin, ::testing::Values(
-    PinCase{AtomType::BSpline6, Low, 63, -10423.363067460416, 1e-8},
-    PinCase{AtomType::Gaussian, Low, 63, -10422.598808202592, 1e-8},
-    PinCase{AtomType::Slater,   Low, 63, -10391.314921936011, 1e-8}), CaseName);
-INSTANTIATE_TEST_SUITE_P(f_U,  A_HF_dfPin, ::testing::Values(
-    PinCase{AtomType::BSpline6, Low, 92, -25663.352928188484, 1e-8},
-    PinCase{AtomType::Gaussian, Low, 92, -25661.494406485683, 1e-8},
-    PinCase{AtomType::Slater  , Low, 92, -25465.307086748297, 1e-8}), CaseName);
+// NAMED AS PLAIN <Basis>_<Element> TESTS (the test grammar, lane G 2026-12-15): their axis point is the same as A_HF_P's `Pol` fixture,
+// and gtest keys a parameterized fixture by NAME across ITMain, so a second case list at one point is written out, one test per case.
+TEST(BS_Sc, Pol_Anchor) { SelfPin({AtomType::BSpline6, Low, 21,   -759.732835713717, 1e-8}); }
+TEST(SG_Sc, Pol_Anchor) { SelfPin({AtomType::Gaussian, Low, 21,   -759.488546501283, 1e-8}); }
+TEST(SL_Sc, Pol_Anchor) { SelfPin({AtomType::Slater,   Low, 21,   -758.357843165290, 1e-8}); }
+TEST(BS_Eu, Pol_Anchor) { SelfPin({AtomType::BSpline6, Low, 63, -10423.363067460416, 1e-8}); }
+TEST(SG_Eu, Pol_Anchor) { SelfPin({AtomType::Gaussian, Low, 63, -10422.598808202592, 1e-8}); }
+TEST(SL_Eu, Pol_Anchor) { SelfPin({AtomType::Slater,   Low, 63, -10391.314921936011, 1e-8}); }
+TEST(BS_U,  Pol_Anchor) { SelfPin({AtomType::BSpline6, Low, 92, -25663.352928188484, 1e-8}); }
+TEST(SG_U,  Pol_Anchor) { SelfPin({AtomType::Gaussian, Low, 92, -25661.494406485683, 1e-8}); }
+TEST(SL_U,  Pol_Anchor) { SelfPin({AtomType::Slater  , Low, 92, -25465.307086748297, 1e-8}); }
 
 // Opt-in physical validation (expensive): build with -DHIGH to re-run these elements at Accuracy=High and
 // bound the error vs the Saito near-HF-limit table (the A_HF_U/A_HF_P idiom).  Kept OFF by default so the
 // always-on tier stays fast; the tight Low self-pins above are what guard against code drift day to day.
 #ifdef HIGH
-class A_HF_dfPin_HighValidation : public ::testing::TestWithParam<PinCase> {};
-TEST_P(A_HF_dfPin_HighValidation, VsSaito)
+static void VsSaito(const PinCase& c)
 {
-    const PinCase c = GetParam();
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::Polarized, .model=Model::HF, .scf=HFParams(c), .atom={.type=c.type, .basisPool=High}})).TakeValue(); (void)calc->Converge();
     EXPECT_TRUE(calc->IsConverged());
     EXPECT_LT(RelativeHFError(calc->Energy(), c.Z), c.atol);   // atol here is the Saito relative-error bound
 }
-INSTANTIATE_TEST_SUITE_P(dfHigh, A_HF_dfPin_HighValidation, ::testing::Values(
-    PinCase{AtomType::BSpline6, High, 21, 0.0, 5e-6}, PinCase{AtomType::BSpline6, High, 63, 0.0, 5e-6},
-    PinCase{AtomType::BSpline6, High, 92, 0.0, 5e-6}), CaseName);
+TEST(BS_Sc, Pol_MatchesSaito) { VsSaito({AtomType::BSpline6, High, 21, 0.0, 5e-6}); }
+TEST(BS_Eu, Pol_MatchesSaito) { VsSaito({AtomType::BSpline6, High, 63, 0.0, 5e-6}); }
+TEST(BS_U,  Pol_MatchesSaito) { VsSaito({AtomType::BSpline6, High, 92, 0.0, 5e-6}); }
 #endif

@@ -13,7 +13,10 @@
 import qchem.AtomCalculation;        // AtomCalculation, AtomType, BasisSetAccuracy, Model, SpinGroup
 import qchem.SCFIterator;            // SCFParams
 import qchem.PeriodicTable;          // RelativeHFError
-using namespace qchem;
+// Named using-declarations, not `using namespace qchem`: the fixture is `Atom` (the test grammar's all-default axis point), which the
+// directive would make ambiguous with qchem::Atom (the one-atom structure).
+using qchem::AtomCalculation; using qchem::AtomSetup; using qchem::AtomType; using qchem::BasisSetAccuracy; using qchem::SCFParams;
+using qchem::SpinGroup; using qchem::Model; using qchem::RelativeHFError;
 using enum BasisSetAccuracy;         // High, Medium, Low
 
 // File-local test helpers in an anonymous namespace: HFCase/the struct vocabulary are intentionally
@@ -64,15 +67,17 @@ static SCFParams HFParams(const HFCase& c)
     }
 }
 
-// Name each case by element (so test ids read .../Z2, .../Z88 instead of .../0, .../1).
-static std::string CaseName(const testing::TestParamInfo<HFCase>& i) { return "Z" + std::to_string(i.param.Z); }
+// Name each case by its element symbol (the test grammar's parameter: .../He, .../Ra).
+static std::string CaseName(const testing::TestParamInfo<HFCase>& i) { return thePeriodicTable().GetSymbol(i.param.Z); }
 // What ctest NAMES the case: CMake's pretty values take the printed parameter, and a struct prints as its raw bytes without this.
 static void PrintTo(const HFCase& c, std::ostream* os) { *os << CaseName({c, 0}); }
 
 } // anonymous namespace
 
-class A_HF_U : public ::testing::TestWithParam<HFCase> {};
-TEST_P(A_HF_U, Energy)
+// THE TEST GRAMMAR (CLAUDE.md, the parameterized atom form <Basis>[_<Tier>]/<Axes or Atom>.<Claim>/<Element>, user 2026-12-15): the
+// fixture names the axis point (HF unpolarized, every axis the atom default, so `Atom`), the instance prefix the basis and pool tier.
+class Atom : public ::testing::TestWithParam<HFCase> {};
+TEST_P(Atom, MatchesSaito)
 {
     const HFCase c = GetParam();
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::UnPolarized, .model=Model::HF, .scf=HFParams(c), .atom={.type=c.type, .basisPool=c.acc}})).TakeValue(); (void)calc->Converge();
@@ -87,7 +92,7 @@ TEST_P(A_HF_U, Energy)
 // "a cation runs" checked Li+ to 1 mHa.  Li+ 1s^2, UnPolarized HF, every other option the facade's default (what a user gets, and
 // what the GUI's radial atom runs).  Independent route (pin 10): the Clementi-Roetti HF limit -7.2364152 Ha.  Measured 2026-11-26
 // -7.2364150850, 1.2e-7 Ha above it: a variational basis lands ABOVE the limit, so the gate is one-sided at the eps scale.
-TEST(A_HF_U_Cation, LiPlus_DefaultsLandJustAboveTheHFLimit)
+TEST(SL_Li_q1, LandsJustAboveTheHFLimit)
 {
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(3, 1, {.spin=SpinGroup::UnPolarized, .model=Model::HF})).TakeValue();
     ASSERT_TRUE(calc->Converge());
@@ -105,27 +110,27 @@ TEST(A_HF_U_Cation, LiPlus_DefaultsLandJustAboveTheHFLimit)
 #endif
 
 #ifdef HIGH
-INSTANTIATE_TEST_SUITE_P(BSpline_High,  A_HF_U, ::testing::ValuesIn(Cases(AtomType::BSpline6, High,1e-9,true,{2,88})), CaseName);
-INSTANTIATE_TEST_SUITE_P(BSpliner_High, A_HF_U, ::testing::ValuesIn(Cases(AtomType::BSpliner6,High,1e-9,true,{2,88})), CaseName);
-INSTANTIATE_TEST_SUITE_P(Gaussian_High, A_HF_U, ::testing::ValuesIn(Cases(AtomType::Gaussian, High,2e-6,false,{2,36})), CaseName);
-INSTANTIATE_TEST_SUITE_P(Slater_High,   A_HF_U, ::testing::ValuesIn(Cases(AtomType::Slater,   High,1e-6,false,{2,88})), CaseName);
+INSTANTIATE_TEST_SUITE_P(BS_High, Atom, ::testing::ValuesIn(Cases(AtomType::BSpline6, High,1e-9,true,{2,88})), CaseName);
+INSTANTIATE_TEST_SUITE_P(BSR_High, Atom, ::testing::ValuesIn(Cases(AtomType::BSpliner6,High,1e-9,true,{2,88})), CaseName);
+INSTANTIATE_TEST_SUITE_P(SG_High, Atom, ::testing::ValuesIn(Cases(AtomType::Gaussian, High,2e-6,false,{2,36})), CaseName);
+INSTANTIATE_TEST_SUITE_P(SL_High, Atom, ::testing::ValuesIn(Cases(AtomType::Slater,   High,1e-6,false,{2,88})), CaseName);
 #endif
 
 #ifdef MEDIUM
 // Slater/Medium is the cheap, robust grade.  Regular runs spot-check light/mid/heavy; uncomment the
 // UnpolarizedZs line for the full periodic sweep (fun, but ~10 s).
-INSTANTIATE_TEST_SUITE_P(Slater_Medium,   A_HF_U, ::testing::ValuesIn(Cases(AtomType::Slater,   Medium,20e-6,false,{2,18,88})), CaseName);
-// INSTANTIATE_TEST_SUITE_P(Slater_sweep,  A_HF_U, ::testing::ValuesIn(Cases(AtomType::Slater,   Medium,20e-6,false,UnpolarizedZs)), CaseName);
-INSTANTIATE_TEST_SUITE_P(Gaussian_Medium, A_HF_U, ::testing::ValuesIn(Cases(AtomType::Gaussian, Medium,2e-4,false,{2,4})), CaseName);
-INSTANTIATE_TEST_SUITE_P(BSpline_Medium,  A_HF_U, ::testing::ValuesIn(Cases(AtomType::BSpline6, Medium,1e-6,true,{2,4})), CaseName);
-INSTANTIATE_TEST_SUITE_P(BSpliner_Medium, A_HF_U, ::testing::ValuesIn(Cases(AtomType::BSpliner6,Medium,1e-6,true,{2,4})), CaseName);
+INSTANTIATE_TEST_SUITE_P(SL_Medium, Atom, ::testing::ValuesIn(Cases(AtomType::Slater,   Medium,20e-6,false,{2,18,88})), CaseName);
+// INSTANTIATE_TEST_SUITE_P(SL_sweep, Atom, ::testing::ValuesIn(Cases(AtomType::Slater,   Medium,20e-6,false,UnpolarizedZs)), CaseName);
+INSTANTIATE_TEST_SUITE_P(SG_Medium, Atom, ::testing::ValuesIn(Cases(AtomType::Gaussian, Medium,2e-4,false,{2,4})), CaseName);
+INSTANTIATE_TEST_SUITE_P(BS_Medium, Atom, ::testing::ValuesIn(Cases(AtomType::BSpline6, Medium,1e-6,true,{2,4})), CaseName);
+INSTANTIATE_TEST_SUITE_P(BSR_Medium, Atom, ::testing::ValuesIn(Cases(AtomType::BSpliner6,Medium,1e-6,true,{2,4})), CaseName);
 #endif
 
 #ifdef LOW
-INSTANTIATE_TEST_SUITE_P(BSpline_Low, A_HF_U, ::testing::ValuesIn(Cases(AtomType::BSpline6, Low,40e-6,true,{2,4})), CaseName);
+INSTANTIATE_TEST_SUITE_P(BS_Low, Atom, ::testing::ValuesIn(Cases(AtomType::BSpline6, Low,40e-6,true,{2,4})), CaseName);
 #ifdef DEBUG
-INSTANTIATE_TEST_SUITE_P(Slater_Low,  A_HF_U, ::testing::ValuesIn(Cases(AtomType::Slater, Low,0.01,false,{2,4,10})), CaseName);
+INSTANTIATE_TEST_SUITE_P(SL_Low, Atom, ::testing::ValuesIn(Cases(AtomType::Slater, Low,0.01,false,{2,4,10})), CaseName);
 #else
-INSTANTIATE_TEST_SUITE_P(Slater_Low,  A_HF_U, ::testing::ValuesIn(Cases(AtomType::Slater, Low,0.01,false,{2,88})), CaseName);
+INSTANTIATE_TEST_SUITE_P(SL_Low, Atom, ::testing::ValuesIn(Cases(AtomType::Slater, Low,0.01,false,{2,88})), CaseName);
 #endif
 #endif

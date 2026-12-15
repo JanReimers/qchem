@@ -5,12 +5,20 @@ doc/Records/TestSuitePlan.md §3 + CLAUDE.md (molecules and atoms entered the gr
 convention is very useful.  Especially with 2x10^3 tests."): every SCF test is a POINT, named
     solid     <Basis>_<Material>.<k>[_<Grid>][_<Fit>][_<Model>][_<Sym>][_<Spin>][_<Occ>][_<Reservoir>][_<Machinery>...][_<Ansatz>][_<Seed>]_<Claim>
     molecule  <Basis>_<Molecule>.[<Engine>_][<Angular>_][<Grid>_][<Fit>_][<Solver>_][<VxcFit>_][<Model>_][<Sym>_][<Spin>_][<Occ>_][<Machinery>..._][<Seed>_]<Claim>
-    atom      <Basis>_<Atom>.[<Grid>_][<Model>_][<Spin>_][<Occ>_][<Machinery>..._][<Seed>_]<Claim>
+    atom      <Basis>_<Atom>.[<Grid>_][<PP>_][<Fit>_][<Model>_][<XC>_][<Spin>_][<Occ>_][<Machinery>..._][<Seed>_]<Claim>
 with the axis tokens in that FIXED ORDER, the KIND's defaults elided (k always named for a solid; a molecule has no k), and
 the claim one of CP2K (oracle anchor) | Anchor (did-E-move) | eq<Token> (a one-axis twin) | a property verb.  The <Basis>
 token says the kind: GPW / PW / LAPW a solid; a molecular basis file (DZVP, DZVP2, TZVP, ...) a molecule; a radial family
 (SL Slater, SG Gaussian, BS B-spline, BSR B-spliner, SLRKB / SGRKB Dirac) an atom.  The MODEL default is per kind: a solid
-LDA, a molecule PBE0, an atom HF.
+LDA, a molecule PBE0, an atom HF (a PSEUDO-atom LDA, what the facade builds when a pp is stated, so its HF is a token).  An atom is its
+element symbol, an ion adds _q<charge> (SL_Li_q1).
+
+A PARAMETERIZED test (TEST_P; the atom form, user 2026-12-15) reads
+    <Basis>[_<Tier>]/<Axes or Atom>.<Claim>/<Atom>[_<Axes>]
+the instance prefix the basis (and for a stock radial pool its tier, High | Medium | Low: the run's own tolerance, not an axis), the
+fixture the axis tokens every instance shares (`Atom` when all are defaults), the parameter the atom and any axis that varies within the
+instance.  gtest keys a fixture by NAME across the binary, so one axis point holds ONE case list; a second list at the same point is
+written as plain <Basis>_<Atom> tests.
 
 Two checks, both naming defects (exit 1):
   * the NAME parses (a suite whose basis token is a known kind);
@@ -77,11 +85,15 @@ KINDS = {
                  "axes": [ENGINE, ANG, GRID, FIT, SOLVER, VXCFIT, MODEL("PBE0"), SYM, SPIN, OCC, MACH,
                           ("seed", {"SAD":"SAD seed", "CoreGuess":"core-guess seed", "UniSeed":"uniform seed", "Saved":"a saved state"}, "Auto")]},
     "atom":     {"bases": {"SL", "SG", "BS", "BSR", "SLRKB", "SGRKB"}, "k": False, "modelDefault": "HF",
-                 "axes": [GRID, MODEL("HF"), SPIN, OCC, MACH, ("seed", {"SAD":"SAD seed"}, "core guess")]},
+                 # HF is a token too: it is NOT the default under a pp (the pseudo-atom's is LDA); stated on an all-electron atom it is refused
+                 "axes": [GRID, ("pp", {"PP":"GTH pseudopotential"}, "all-electron"),
+                          ("fit", {"RIJ":"Dunlap auxiliary Coulomb fit"}, "radial-Poisson multipole Hartree"),
+                          MODEL("HF", {"HF":"Hartree-Fock"}), ("xc", {"Libxc":"the functional through libxc"}, "in-house functional"),
+                          SPIN, OCC, MACH, ("seed", {"SAD":"SAD seed"}, "core guess")]},
 }
+TIERS = {"High", "Medium", "Low"}                     # a stock radial pool's tier: the parameterized prefix's one non-axis suffix
 def kind_of(suite):
-    if "/" in suite: return None               # a parameterized instance (Prefix/Suite): not in the grammar yet
-    head = suite.split("_", 1)[0]
+    head = suite.split("/", 1)[0].split("_", 1)[0]     # a parameterized instance (Prefix/Fixture) by its prefix's basis
     for name, k in KINDS.items():
         if head in k["bases"]: return name
     return None
@@ -90,7 +102,29 @@ MULTI    = {"machinery", "plusU"}                     # axes that may carry more
 CLAIM_RE = re.compile(r"^(CP2K|Anchor|eq[A-Z]\w*|[A-Z]\w*)$")
 
 def parse(suite, name):
-    """-> (row dict, error or None)."""
+    """-> (row dict, error or None).  A parameterized instance is unfolded into the plain form first."""
+    if "/" in suite: return parse_instance(suite, name)
+    return parse_plain(suite, name)
+
+def parse_instance(suite, name):
+    """<Basis>[_<Tier>]/<Axes or Atom> + <Claim>/<Atom>[_<Axes>] -> the plain <Basis>_<Atom>.<Axes>_<Claim>, parsed as one."""
+    prefix, fixture = suite.split("/", 1)
+    if "/" not in name: return None, f"'{suite}.{name}': a parameterized test needs a parameter (<Claim>/<Atom>)"
+    claim, param = name.split("/", 1)
+    ptoks = prefix.split("_")
+    basis, tier = ptoks[0], None
+    if len(ptoks) == 2 and ptoks[1] in TIERS: tier = ptoks[1]
+    elif len(ptoks) != 1: return None, f"'{suite}.{name}': the prefix '{prefix}' is not <Basis>[_<Tier>] (tier High | Medium | Low)"
+    m = re.match(r"^([A-Z][a-z]?)((?:_q\d+)?)((?:_\w+)?)$", param)
+    if not m: return None, f"'{suite}.{name}': the parameter '{param}' is not <Atom>[_q<charge>][_<Axes>]"
+    atom = m.group(1) + m.group(2)
+    axes = ([] if fixture == "Atom" else fixture.split("_")) + [t for t in m.group(3).split("_") if t]
+    row, err = parse_plain(f"{basis}_{atom}", "_".join(axes + [claim]))
+    if err: return None, f"'{suite}.{name}' (read as {basis}_{atom}.{'_'.join(axes + [claim])}): " + err
+    row["tier"] = tier
+    return row, None
+
+def parse_plain(suite, name):
     kind = kind_of(suite)
     K_ = KINDS[kind]; axes = K_["axes"]
     disabled = name.startswith("DISABLED_")
@@ -125,12 +159,16 @@ def parse(suite, name):
         return None, f"'{suite}.{name}': a +U token ({', '.join(row['plusU'])}) needs the U model token before it"
     if row.get("plusU") and row["plusU"] != sorted(row["plusU"], key=["LMult", "ACBN0"].index):
         return None, f"'{suite}.{name}': the +U tokens are out of order (LMult, then ACBN0)"
+    if kind == "atom" and row.get("model") == "HF" and not row.get("pp"):
+        return None, f"'{suite}.{name}': HF is an all-electron atom's default model: elide it (it is a token only under PP)"
     row["modelToken"] = row.get("model")
+    row["modelDefault"] = "LDA" if kind == "atom" and row.get("pp") else K_["modelDefault"]
     row["plusUTokens"] = list(row.get("plusU") or [])
     row["seedToken"] = row.get("seed")
     for ax, vocab, default in axes:
         v = row[ax]
         row[ax] = (", ".join(vocab[t] for t in v) if v else default) if ax in MULTI else (vocab[v] if v else default)
+    if row["modelDefault"] != K_["modelDefault"] and not row["modelToken"]: row["model"] = f"{row['modelDefault']} (the pseudo-atom default)"
     return row, None
 
 # ---- the SOURCE check: what each TEST body states about its model ----
@@ -199,6 +237,49 @@ def source_error(test, row, src):
             return f"'{test}' ({path}:{line}): the name carries LMult but the body uses the pseudo-atomic projector (the default)"
     return source_model_error(test, row, src)
 
+# THE INSTANTIATE CHECK (the parameterized form's source check, lane G 2026-12-15): a TEST_P body is shared by every instance, so the point
+# lives in the INSTANTIATE_TEST_SUITE_P arguments.  What they state must match the name: each AtomType the basis token of the prefix,
+# a SpinGroup the fixture's Pol (Polarized: present; UnPolarized: absent), a Model the fixture's model token (or the kind's default).
+INST_RE = re.compile(r"^INSTANTIATE_TEST_SUITE_P\(\s*(\w+)\s*,\s*(\w+)\s*,", re.M)
+ATOMTYPE = {"Slater":"SL", "Gaussian":"SG", "BSpline6":"BS", "BSpliner6":"BSR", "Slater_RKB":"SLRKB", "Gaussian_RKB":"SGRKB"}
+def paren_call(text, i):
+    """The text of the parenthesized call whose '(' is the first at or after \a i."""
+    i = text.find("(", i); depth = 0
+    for j in range(i, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[j], 0)
+        if depth == 0: return text[i:j+1]
+    return text[i:]
+
+def instantiate_errors(src):
+    errors = []
+    for root, _, files in os.walk(src):
+        for f in sorted(files):
+            if not f.endswith(".C"): continue
+            path = os.path.join(root, f); text = open(path, encoding="utf-8").read()
+            for m in INST_RE.finditer(text):
+                line = text.count("\n", 0, m.start())+1
+                if text.rfind("//", text.rfind("\n", 0, m.start())+1, m.start()) >= 0: continue
+                prefix, fixture = m.group(1), m.group(2)
+                kind = kind_of(prefix)
+                if kind is None: continue
+                call = paren_call(text, m.start())
+                basis = prefix.split("_")[0]
+                ftoks = [] if fixture == "Atom" else fixture.split("_")
+                where = f"INSTANTIATE {prefix}/{fixture} ({path}:{line})"
+                types = {ATOMTYPE.get(t, t) for t in re.findall(r"AtomType::(\w+)", call)}
+                if types and types != {basis}:
+                    errors.append(f"{where}: states AtomType {', '.join(sorted(types))}, the prefix says {basis}")
+                spins = set(re.findall(r"SpinGroup::(\w+)", call))
+                if "Polarized" in spins and "Pol" not in ftoks:
+                    errors.append(f"{where}: its cases are Polarized but the fixture has no Pol")
+                if spins == {"UnPolarized"} and "Pol" in ftoks:
+                    errors.append(f"{where}: its cases are UnPolarized but the fixture carries Pol")
+                models = set(re.findall(r"Model::(\w+)", call))
+                own = next((t for t in ftoks if t in MODELS), KINDS[kind]["modelDefault"])
+                if models and models != {own}:
+                    errors.append(f"{where}: its cases state model {', '.join(sorted(models))}, the fixture names {own}")
+    return errors
+
 def source_seed_note(test, row, src):
     """A solid body that seeds SAD alone (no IonicSAD partner) should carry SAD (or SpinSeed, the spin-resolved SAD; a Saved point names
     its restored state, the SAD seeding only its producer arm).  LISTED, not
@@ -214,7 +295,7 @@ def source_model_error(test, row, src):
     hit = src.get(test)
     if not hit or hit[3]: return None
     path, line, stated, _, facts = hit
-    kind = row["kind"]; default = KINDS[kind]["modelDefault"]
+    kind = row["kind"]; default = row.get("modelDefault") or KINDS[kind]["modelDefault"]
     stated = {s for s in stated if s in MODELS}
     if not stated or stated == {default}: return None
     own = row["modelToken"] or default
@@ -290,6 +371,7 @@ def main():
     if a.census:
         print("NOT IN THE GRAMMAR YET (suite: tests):")
         for s in sorted(outside): print(f"  {s}: {outside[s]}")
+    if os.path.isdir(a.src): errors += ["the parameterized form: " + e for e in instantiate_errors(a.src)]
     for n in notes: print("SEED NOT NAMED (listed, not failed; CleanCode \"the test grammar\" remainder):", n, file=sys.stderr)
     for e in errors: print("NAMING VIOLATION:", e, file=sys.stderr)
     return 1 if errors else 0

@@ -130,6 +130,13 @@ Rules:
 6. **`_UT`/`UT` suffixes go.**  The directory says integration; the suite says the point.
 7. Unit tests under `src/<lib>/tests` keep their class-named suites (`KerkerMix`, `BeckeMesh`) — the product
    grammar is for SCF tests, whose subject IS a point in the product.  (§9 moves the misfiled ones.)
+8. **A parameterized test (TEST_P) unfolds into the same point** (the atom form, user 2026-12-15, lane G's three picks):
+   `<Basis>[_<Tier>]/<Axes or Atom>.<Claim>/<Atom>[_<Axes>]` -- the INSTANTIATE prefix the basis (a stock radial pool adds its tier,
+   High | Medium | Low: the run's own tolerance, not an axis), the FIXTURE the axis tokens every instance shares (`Atom` when all are
+   defaults), the parameter the element symbol (an ion `_q<charge>`) and any axis that varies within the instance.  `SL_Low/Pol.MatchesSaito/Kr`
+   reads as `SL_Kr.Pol_MatchesSaito`.  gtest keys a fixture by NAME across the binary, so one axis point holds ONE case list; a second list
+   at the same point is written as plain `<Basis>_<Atom>` tests.  testgrid checks the INSTANTIATE arguments against the name (the AtomType,
+   SpinGroup and Model they state), since the shared TEST_P body cannot say which point it runs.
 
 ### 3a. The grid AS BUILT (2026-09-15) — `scripts/testgrid` renders it from the binary; this is the record
 
