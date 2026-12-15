@@ -18,6 +18,10 @@ TEST(ConsoleWidth, DisplayWidthCountsColumnsNotBytes)
     EXPECT_EQ(DisplayWidth("é"), 1) << "a combining accent takes no column";
     EXPECT_EQ(DisplayWidth("中文"), 4)    << "East Asian wide: two columns each";
     EXPECT_EQ(DisplayWidth("\xff"), -1)   << "not UTF-8";
+    EXPECT_EQ(DisplayWidth("\xff\x80\x80"), -1) << "0xF5..0xFF never lead a sequence, even with continuation bytes after them";
+    EXPECT_EQ(DisplayWidth("\xf8\x88\x80\x80"), -1) << "nor a 5-byte form";
+    EXPECT_EQ(DisplayWidth("\x80"), -1)   << "a stray continuation byte";
+    EXPECT_EQ(DisplayWidth("\xc0\x80"), -1) << "an overlong two-byte form";
     EXPECT_EQ(DisplayWidth("\xce"), -1)   << "a truncated sequence";
     EXPECT_EQ(DisplayWidth("a\tb"), -1)   << "a control character: wcswidth's -1, so tabulate falls back";
 }
