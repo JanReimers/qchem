@@ -342,3 +342,41 @@ design choice for the user:
 2. CALIBRATE ON IT: η_tail,H(x_δ) = 1.54 x_δ^−1.41 with a cover at the max residual (×3.3 → 5.07 x_δ^−1.41).  Cheaper, but it folds a known
    bound slack into the empirical side, which the house rule (CLAUDE.md, rigorous vs empirical) argues against.
 The landed covers stay until that choice is made: η_tail,H = 0.21 α_min^−0.76 covers every F2–F6 point (e.g. NaF 2×2×2 0.079 ≤ 0.61).
+
+### 9.7 A against B, measured (2026-12-15; user: "Would it make sense to look at graphs for A and B and then decide?")
+
+Measurement only, no production code.  `boundA.py` re-evaluates the bound for the same points from the banked max|ΔH| (only the denominator
+changes): at each run's reaches ρ_f(τ) (set by the landed δ bound) it computes the guarantee a tighter bound gives, τ_A = max over functions f
+and mesh sites A of n_f T_A(ρ_f), η_H,A = max_τ max|ΔH|/τ_A.  Reconstruction check: the landed denominator re-computed this way gives η within
+3-12% of the banked η_H (the discreteness of the reach).  Three tightenings:
+- **A1, δ → the lattice's Wigner-Seitz radius**: the same proof with s reduced into the WS cell instead of the centred parallelepiped.
+- **A2, per site, Voronoi region**: a point on site A is within u_A of A, each image read at |A − B − R| − u_A.  Valid only for a STRICT
+  partition (the mesh does not have one).
+- **A2', per site, today's Becke kept region** (w ≥ 1e-15): u_A ≈ 5.5-7.7 bohr, larger than A2's 3.2-4.4 (the floor keeps points nearly to the
+  neighbour).
+
+19 points (as `fit4.py`), `fitAB.py`, figure `doc/diagrams/ImageTailEta_AvsB.svg`:
+
+| | spread max/min | best one-factor fit | R² | cover (max residual) |
+|---|---|---|---|---|
+| B: landed bound | ×30 | 1.54 x_δ^−1.41 | 0.74 (α_min 0.53) | ×3.3 |
+| A1: WS radius | ×28 | 0.072 α_min^−0.84 | 0.52 (x_δ 0.59) | ×3.2 |
+| A2: per-site Voronoi | ×18 | 0.135 α_min^−0.71 | 0.47 | ×3.3 |
+| A2': per-site Becke kept | ×19 | 0.072 α_min^−0.80 | 0.56 | ×2.6 |
+
+**A does not collapse the scatter.**  Per site, the supercell dependence goes, as §9.6 predicted (Si prim/2×1×1/2×2×1/16: 0.24/0.27/0.34/0.28;
+NaF 0.31/0.35; Al 0.87/1.07).  But a material spread of ×18 remains, and it does not follow α_min well (R² 0.47): LiCoO₂ 4.3, NiO 2.4, Li 2.3
+against NaF 0.31 and Si 0.24.  So the slack x_δ was measuring is removed, and what is left is a second, material-dependent looseness that this
+survey does not explain.  On these points B's x_δ law is the better single-factor description (R² 0.74), with the same ×3.3 cover.
+
+**O₂ in a box (the user: "a trouble maker"), the §9.6 largest residual (+0.52 dex).**  Probes (`fac3/`, same box, audit as the survey):
+O₂ UNPOLARISED 0.229 against the triplet's 0.239 (so not spin); F₂ (same basis file, closed shell) 0.228, +0.39 dex; N₂ (VALENCE_LOWQ_ALN) 0.148,
++0.22 dex.  Every compact closed-shell molecule in the 16-bohr box sits above B's line, so the cause is the MOLECULE-IN-BOX regime at large x_δ
+(x_δ 7-9, where no crystal point lies: the δ slack there is vacuum, not images), not spin.  Under A the molecules do not move (their sites'
+regions reach the box edge: u_A 12.8 against δ 13.9).
+
+**Code cost.**  A1: one line plus a covering-radius routine in `Orbital_IBS::BindImageScreen` (`src/BasisSet/Gaussian/PG_Cart/Imp/
+IrrepBasisSet.C`), no face change, proof unchanged.  A2/A2': `ToleranceBinding::BindImageScreen(cell, tau)` (`src/BasisSet/Gaussian/Lattice/
+LatticeSum1E.C`, not a tier-1 hub) must also take the sites and their region radii from the mesh, and `PG_Cart_MnD::ImageTailBound` sums over
+the shifted lattice |A − B − R|; the reach can stay per function (the max over sites), so the XC table builders are untouched.  A2 also needs a
+strict partition (SSF) or a stated weight floor in the bound.  `GPWTolerances` itself only carries τ and is not touched by either.
