@@ -6,20 +6,14 @@ using namespace tabulate;
 export module qchem.Strings;
 import std.compat;
 
-//! \brief The locale every console table measures a cell's DISPLAY width in (tabulate's multi_byte_characters(true) runs wcswidth under
-//! \c std::locale(this)).  STATED, so the console's bytes do not depend on the user's environment: unstated it is "", the environment's,
-//! and under LANG=C the eigenvalue tables' Greek / arrow headers measured one width when the columns were sized and another when they
-//! were printed -- the padding underflowed and the table printed spaces without end (lane G 2026-12-01; ctest
-//! SCFTrace.GoldenTracesUnderThePOSIXLocale).  Width, not bytes: a byte count prints a UTF-8 key (ΔE/E, Δρ) a column or two short.
-//! C.UTF-8 is built into glibc (>= 2.35), so it exists on any box we run on.
-//! KNOWN COST: tabulate's width probe swaps \c std::locale::global around every cell (glibc has no wcswidth_l), so a table printed while
-//! another thread formats text can race it -- doc/CleanCode.md; avoiding it needs a patched tabulate.
-export constexpr const char* kConsoleWidthLocale="C.UTF-8";
-
-//! \brief MEASURE A TABLE'S CELLS IN DISPLAY WIDTH, AND ONLY WHERE A BYTE COUNT IS NOT ONE (lane S 2026-12-11).  Sets the table's
-//! multi-byte width probe under \c kConsoleWidthLocale, then turns it OFF cell by cell for every all-ASCII cell, whose byte count IS
-//! its display width.  Same widths, same bytes; but the probe's global locale swap (two std::locale constructions a call, several calls a
-//! cell) now runs only on the cells that hold a UTF-8 key (ΔE/E, Δρ).  It was 6.4% of GPW_NaF.Γ_Imp_Anchor's samples (serial perf).
+//! \brief MEASURE A TABLE'S CELLS IN DISPLAY WIDTH, AND ONLY WHERE A BYTE COUNT IS NOT ONE (lane S 2026-12-11).  Turns tabulate's
+//! multi-byte width probe on for the table, then OFF cell by cell for every all-ASCII cell, whose byte count IS its display width.
+//! Width, not bytes: a byte count prints a UTF-8 key (ΔE/E, Δρ) a column or two short.
+//! The probe is OURS (cmake/tabulate-override/tabulate/utf8.hpp, lane G 2026-12-15): it reads the code points alone, so it neither
+//! reads nor sets a locale.  tabulate's own swapped \c std::locale::global around every cell (glibc has no wcswidth_l): a race with
+//! any thread formatting text, and under an unstated locale (LANG=C) the eigenvalue tables' Greek / arrow headers sized one way and
+//! printed another, so the padding underflowed and the table printed spaces without end (lane G 2026-12-01; ctest
+//! SCFTrace.GoldenTracesUnderThePOSIXLocale, which still guards it).
 //! Call it after the last row is added: a cell added later inherits the table's probe.
 export void MeasureDisplayWidth(tabulate::Table& t);
 

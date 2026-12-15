@@ -6,7 +6,7 @@ import std.compat;
 
 void MeasureDisplayWidth(tabulate::Table& t)
 {
-    t.format().multi_byte_characters(true).locale(kConsoleWidthLocale);
+    t.format().multi_byte_characters(true);
     for (auto& row : t)
         for (auto& cell : row)
         {
@@ -15,6 +15,6 @@ void MeasureDisplayWidth(tabulate::Table& t)
             // Stated on EVERY cell: tabulate snapshots a row's format the first time it is touched (a font colour, a border), so a row
             // styled before this call keeps the table's earlier multi_byte setting unless the cell states its own.
             if (ascii) cell.format().multi_byte_characters(false);
-            else       cell.format().multi_byte_characters(true).locale(kConsoleWidthLocale);
+            else       cell.format().multi_byte_characters(true);
         }
 }
