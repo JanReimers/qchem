@@ -4964,7 +4964,7 @@ SolidSession::SolidSession(std::unique_ptr<SolidCalculation> converged, std::vec
 {
     if (!converged->Result())
         throw std::invalid_argument("SolidSession: the run to adopt has not converged -- it would seed the next point with a density that is not one");
-    itsControl=converged->GetControl();   // the adopted run's control reaches every later point (the deck's relax: rundeck's runctl)
+    Control(converged->GetControl());   // the adopted run's control reaches every later point (the deck's relax: rundeck's runctl)
     auto point=std::make_unique<Point>();
     point->cell=itsSetup->lattice.GetStructure();
     point->mol=converged->SizedSetup()->mol;   // the ADOPTED run's own basis (an energy run binds eps / η_tail,E; the session's later points, eps / η_tail,H)
@@ -5192,7 +5192,7 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
     if (itsPoint) carry=itsPoint->calc->Carry();
     itsPoint.reset();
     point->calc=SolidCalculation::AtGeometry(itsSetup, latR, point->mol, carry ? &*carry : nullptr, itsSchedule, itsCarry==Carry::Lowdin,
-                                         itsObserver, itsControl, want.forces, want.stress);
+                                         itsObserver, GetControl(), want.forces, want.stress);
     // unconverged when it names a gap: never held, so it never seeds the next point
     if (want.forces)
         if (auto missing=point->calc->MissingGradients(); !missing.empty()) return missingForces(missing);

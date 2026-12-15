@@ -10,6 +10,7 @@ import std.compat;
 export import qchem.Outcome;     // Outcome<T,E>
 export import qchem.Types;       // rvec3_t, rmat3d_t
 export import qchem.SCFFailure;  // the SCF's own failure, carried by Why::SCF
+export import qchem.RunControl;  // RunControl: PotentialEnergySurfaceImp::Control's parameter, so re-exported
 
 export namespace qchem
 {
@@ -85,6 +86,24 @@ public:
 //!               imposed setup's group does not survive them (a lower group is a NEW setup, ruling Q4).
     virtual Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
                                                      const PESRequest& want = {}) = 0;
+};
+
+//! \brief THE STATE EVERY SESSION HOLDS FOR ALL ITS POINTS (OOD-SOLID V-CALC-IMP, the sessions' run control; the same pattern as
+//! \c CalculationImp under \c Calculation): the face above stays data-free, and \c MoleculeSession / \c SolidSession keep only what is
+//! their own.  Its one tenant is the run control: the session holds it from before its first point and hands it to every point it
+//! builds, before that point's SCF polls it.
+class PotentialEnergySurfaceImp : public virtual PotentialEnergySurface
+{
+public:
+    //! THE RUN CONTROL every point of this session polls (qchem.RunControl; lane G 2026-12-12, OpenWork "Run control" remainder 2),
+    //! handed to each point before its SCF.  A stopped point fails its \c ConvergeAt (\c SCFFailure::StoppedByUser), which ends a
+    //! relaxation there.  Null (none handed) = the process's write-once default, as for any calculation.
+    void Control(std::shared_ptr<RunControl> control) {itsControl=std::move(control);}
+protected:
+    //! The control a session hands to the point it builds (\c Control's, or an adopted run's).
+    const std::shared_ptr<RunControl>& GetControl() const [[clang::lifetimebound]] {return itsControl;}
+private:
+    std::shared_ptr<RunControl> itsControl;   //!< see \c Control
 };
 
 } // namespace qchem

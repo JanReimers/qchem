@@ -987,7 +987,7 @@ private:
 //! allowance, or one stretched beyond it (\c CellChange); forces (stress) while the point's Hamiltonian names a term without its
 //! geometry (cell) gradient (\c NoGradient lists them, \c MissingGradients / \c MissingVirials, from the session's current point before any
 //! SCF, or the first point once built).  Otherwise a converged point carries −dE/dR and σ at its D and energy-weighted W.  +U is held at the setup's values along the surface (ruling Q5).
-class SolidSession : public virtual PotentialEnergySurface
+class SolidSession : public virtual PotentialEnergySurfaceImp
 {
 public:
     //! HOW the previous point's density reaches the next point's basis (the same recipe, its centres moved).  \c AO hands D over
@@ -1021,14 +1021,10 @@ public:
     //! The current point (the last \c ConvergeAt's), for a caller that wants its rich answers; null before the first.  Replaced
     //! by the next \c ConvergeAt.
     const SolidCalculation* Current() const;
-    //! THE RUN CONTROL every point of this session polls (qchem.RunControl; lane G 2026-12-12, OpenWork "Run control" remainder 2): handed
-    //! to each point before its SCF.  A session built from a converged calculation takes THAT calculation's control; a front end that
-    //! builds one from a setup hands its own here.  A stopped point fails its \c ConvergeAt (\c SCFFailure::StoppedByUser), which ends a
-    //! relaxation there.
-    void Control(std::shared_ptr<RunControl> control) {itsControl=std::move(control);}
+    // The run control every point polls: PotentialEnergySurfaceImp::Control.  A session built from a converged calculation takes THAT
+    // calculation's control; a front end that builds one from a setup hands its own there.
 private:
     struct Point;
-    std::shared_ptr<RunControl>       itsControl;   //!< see \c Control (null = the process's default, as for any calculation)
     std::shared_ptr<const SolidSetup> itsSetup;
     std::vector<SCFStage>             itsSchedule;
     SolidCalculation::Observer        itsObserver;

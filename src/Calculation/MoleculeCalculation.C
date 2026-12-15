@@ -368,7 +368,7 @@ private:
 //! no cell).  A forces request otherwise carries −dE/dR (the terms' forces and the Pulay sum at the converged D and W) at every point.
 //! The molecular basis is neither trimmed nor given an ortho tolerance by this facade, so it has no conditioning window to leave (Q3 is
 //! solid-only today).
-class MoleculeSession : public virtual PotentialEnergySurface
+class MoleculeSession : public virtual PotentialEnergySurfaceImp
 {
 public:
     //! \a onIteration observes every point's SCF (each \c ConvergeAt), from its first iteration.
@@ -380,11 +380,8 @@ public:
                                              const PESRequest& want = {}) override;
     //! The current point (the last \c ConvergeAt's); null before the first.  Replaced by the next \c ConvergeAt.
     const MoleculeCalculation* Current() const {return itsPoint.get();}
-    //! THE RUN CONTROL every point of this session polls (qchem.RunControl; lane G 2026-12-12, OpenWork "Run control" remainder 2), handed
-    //! to each point before its SCF; a stopped point fails its \c ConvergeAt (\c SCFFailure::StoppedByUser).
-    void Control(std::shared_ptr<RunControl> control) {itsControl=std::move(control);}
+    // The run control every point polls: PotentialEnergySurfaceImp::Control.
 private:
-    std::shared_ptr<RunControl>          itsControl;   //!< see \c Control (null = the process's default, as for any calculation)
     std::shared_ptr<const MoleculeSetup> itsSetup;
     SCFParams                            itsSCF;
     MoleculeCalculation::Observer                itsObserver;
