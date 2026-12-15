@@ -80,7 +80,7 @@ static void CheckWaterHF(SpinGroup pol)
     EXPECT_NEAR(ebRef.GetVirial(), -2.0, 0.02) << "virial 2+V/K should be ~0 at the HF minimum";
 }
 
-TEST(DZVP_H2O, HF_Imp_MatchesTheFreeRunAndItsVirial) { CheckWaterHF(SpinGroup::UnPolarized); }
+TEST(DZVP_H2O, HF_Imp_eqFree) { CheckWaterHF(SpinGroup::UnPolarized); }
 TEST(DZVP_H2O, HF_Imp_Pol_eqFree)   { CheckWaterHF(SpinGroup::Polarized); }
 
 // SPHERICAL SALC end-to-end (OpenWork A, S3a-S5): the in-house MnD-spherical basis (real solid harmonics;

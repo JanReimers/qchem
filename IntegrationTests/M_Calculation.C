@@ -263,16 +263,8 @@ TEST(DZVP_H2O, LDA_eqRotated)
     EXPECT_NEAR(b->Energy(), a->Energy(), 1e-8);
 }
 
-// {.imposeSymmetry=true} SALC-blocks the (Cartesian PG) basis + does global aufbau across irreps.  The
-// converged total energy must match the un-blocked run -- the M_Sym invariant, now through the facade.
-TEST(DZVP_H2O, HF_Imp_eqFree)
-{
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
-
-    const double E_ref = -76.022903;                       // identical to the un-blocked DZVP_H2O.HF_Anchor
-    EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
-    EXPECT_GT(calc->IterationCount(), 0u);
-}
+// (The imposed-vs-free water HF claim lives in M_Sym.C as DZVP_H2O.HF_Imp_eqFree: in process, at 1e-6, with its virial.  The facade
+// copy here, against the stored anchor at 1e-5, was the same point and claim: deleted 2026-12-15, lane G, the test grammar.)
 
 // engine=LibCint + {.imposeSymmetry=true}: the libcint-Cartesian orbital IBS is ALSO symmetry-adaptable (it
 // implements GetAoLMultiplets via Gaussian::Orbital_1E_IBS, like the MnD bases), so this must converge to the
@@ -283,7 +275,7 @@ TEST(DZVP_H2O, LibCint_HF_Imp_eqMnD)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
 
-    const double E_ref = -76.022903;                       // same anchor as WaterSymmetry (MnD)
+    const double E_ref = -76.022903;                       // the MnD anchor, DZVP_H2O.HF_Anchor
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
     EXPECT_GT(calc->IterationCount(), 0u);
 }
@@ -427,7 +419,7 @@ TEST(DZVP_H2O, HF_GDM_eqDIIS)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::GDM, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
-    const double E_ref = -76.022903;                       // same anchor as WaterSymmetry
+    const double E_ref = -76.022903;                       // the MnD anchor, DZVP_H2O.HF_Anchor
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
 }
 
