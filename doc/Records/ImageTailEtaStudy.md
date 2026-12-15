@@ -265,3 +265,49 @@ after land89 is in.
 Then both formulas are refit with the winner, each kept as a named calibration with its record at the declaration, and the user's three
 unconvincing plots (η_H against α_min, η_H coloured by Γ, η_E on k meshes) are redrawn against it: the collapsed η/α_min^p against the
 winner's regressor, beside the residuals.  If no candidate wins, the covers stay and the row records which candidates the data ruled out.
+
+### 9.5 The arms' results, and a POST-HOC candidate pre-registered for confirmation (written 2026-12-15, before F6 runs)
+
+Run data: `~/Code/qchem6-runs/anchors/lane-s-etatail/fac2/` (decks, `run.sh`, `s_*.log`); fits `fit2.py` (all 24 points), `fit3.py` (η_H,
+one point per material/basis/cell), `h9.py`.  Every arm converged; LiF at α_min 0.0857 throughout.
+
+| arm | result | verdict |
+|---|---|---|
+| F1 identity | Si16 Γ and Si k222 share D (Etot/atom equal to 1e-10 Ha) and the mesh per atom, yet ΔE/atom differs ×1.4–2.3 at every τ.  Not a screen defect: the bound is pointwise PER LATTICE SUM, a supercell function sums over 8× fewer images, so its reach is shorter and the two drop different images.  Si16 at τ/2 matches Si k222 at τ within 0.98–1.16; at τ/N_cell = τ/8 it reads 0.30–0.48 (log-log interpolation in τ) | H6's identity cannot hold exactly; the per-primitive-cell renormalisation (controller check (i)) over-corrects ×3 |
+| F2 BvK scan | max\|ΔH\| is k-INDEPENDENT (NaF 1.675e-4 at τ = 1e-3 for k111..k444; Al 4.6–5.6e-4).  η_E: NaF k111 0.090, k222 0.0053, k333 0.0055, k444 0.0056 (FLAT past k222); Al k111 0.25, k222 0.074, k333 0.007, k444 0.028 (non-monotone, smeared metal, ΔE sign-changing) | H6 FALSIFIED: η_E does not fall with n past k222; the Γ effect is a STEP (Γ-only against any mesh), not a smooth function of x_BvK.  Controller check (ii): neither N_k nor 1/w_min (both predict ×27 / ×64 at k333 / k444).  H6b: metal coefficient 0.0 ± 0.2, falsified |
+| F3 box | H₂O 12 → 16 bohr: η_H 0.759 → 0.597 (×0.79) | H7 FALSIFIED (it predicted a rise); direction of the slack reading |
+| F4 trim | Li bcc α_min 0.03 → 0.0857: η_H 1.84 → 0.47 (×3.9), η_E 0.061 → 0.016 | α_min moves η within one material, so it is not a material proxy; Li's high η_H is its α_min |
+| F5 mesh | NaF k222 Becke (20, 24) → (40, 29): η_H 0.167 → 0.166; η_E 0.0053 → 0.0026 | H10 holds for η_H.  η_E moves ×0.49, but NaF k222's ΔE is sign-changing at the 1e-7 Ha level (cancellation noise), so this is noise, not a mesh law |
+| H9 | within material, slope of log r_H on log N_img: median −0.37 (falsifier ≥ +0.5); the ≤ ×1.3 spread prediction failed for 8/15 (NaF ×2.25, O₂ box ×9.7) | the null holds in direction; the spread prediction was too tight |
+
+Fits (24 points; for η_H the replicas are dropped, see `fit3.py`):
+- η_E: the Γ flag stays (ΔR² +0.45, 7.2 SE).  log x_BvK alone passes rules 1–2 (ΔR² +0.19, 3.1 SE) but fails rule 3 (F2 flat), and beside the
+  Γ flag it adds nothing (1.3 SE).  log n̄ (H7) 1.0 SE, log Z_max (H8) 0.1 SE.  **No candidate wins for η_E; the landed Γ factor stands.**
+- η_H (15 points, one per material/basis/cell): every PRE-REGISTERED candidate fails rule 1 (n̄ +0.01, Z_max +0.01, α_max +0.02, metal +0.05).
+
+**The post-hoc candidate (NOT pre-registered: found in `Orbital_IBS::BindImageScreen` after the arms were in).**  The bound places every
+mesh point anywhere within δ, the centred cell's circumradius, and evaluates each image's envelope at |R| − δ.  Its slack should then
+grow with δ√α_min, the cell in diffuse decay lengths.  On the 15 points:
+log η_H = −0.15 − 0.20 log α_min − 1.04 (±0.34) log(δ√α_min): R² 0.48 → 0.70, max|res| 0.62 → 0.43 dex, sign stable under leave-one-out.
+α_min itself drops out (−0.20 ± 0.24): ONE dimensionless number carries η_H.  It reproduces the two arms that changed the cell: Si16/Si
+(δ ×2.00, predicted ×0.49, measured ×0.51) and the H₂O box (δ ×1.33, predicted ×0.76, measured ×0.79).  Both were in the fit, so they
+are consistency, not confirmation.
+
+⚠ **If it confirms, it is a RIGOROUS-side finding, not a calibration** (controller, 2026-12-15).  η_H ∝ 1/δ says the delivered error does not
+grow with the cell while the bound's slack does: the bound, not the physics, carries δ.  The fix it points to is a TIGHTER BOUND (reduce each
+point into its own atom's region instead of the whole cell's circumradius), with η_H then re-measured, not a δ term folded into η_H.  The
+rigorous/empirical split in `GridAccuracy` moves, and the record must say so.
+
+**F6, pre-registered confirmation (predictions written before the runs).**  Supercells, where δ changes and the material, basis and D do
+not (η_H is k-independent, F2, so the k mesh is the BvK-equivalent one for convenience).  Prediction η_H(super)/η_H(prim) = (δ_s/δ_p)^−1.04,
+2 SE band from the slope ±0.68:
+
+| point | δ_p → δ_s (bohr) | predicted η_H | ratio (2 SE band) |
+|---|---|---|---|
+| Si 2×1×1, k(1,2,2) | 8.89 → 12.03 | 0.088 | ×0.73 (0.90..0.59) |
+| Si 2×2×1, k(1,1,2) | 8.89 → 14.96 | 0.070 | ×0.58 (0.83..0.41) |
+| Al 2×2×2, Γ | 6.63 → 13.26 | 0.226 | ×0.49 (0.78..0.30) |
+| NaF 2×2×2, Γ | 7.56 → 15.12 | 0.082 | ×0.49 (0.78..0.30) |
+
+CONFIRMED if all four ratios fall inside their bands and Al and NaF (new materials for this test) both move ≥ ×1.5 (rule 3).  FALSIFIED if
+either 2×2×2 reads above ×0.78.
