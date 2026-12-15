@@ -24,6 +24,7 @@ import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.BasisSet.Lattice.BasisSet;   // VetStageTrim, LMultipletTrim
 import qchem.Types;
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // GaussianSharpness::Tolerances (what the built basis computes at)
+import qchem.BasisSet.Gaussian.Lattice.RasterLadder;   // ExponentAtCutoff, kResolutionEps: alpha_min off the basis, as the setup reads it
 import qchem.Materials;   // Si_diamond (the xc.rho policy case)
 import qchem.Mesh;        // UnitCellKind
 import qchem.Mesh.XCPolicy;   // BeckeXCParams
@@ -190,7 +191,7 @@ TEST(SolidSetup, ARecipeBindsTheEpsDerivedImageTailScreenAndAPreBuiltBasisKeepsI
     UnitCell cell=TwoNa(20.0);
     Lattice_3D lat(cell, ivec3_t(1,1,1));
     RunOptions o=kNa2; o.solid.grid.eps=1e-5;
-    const double tau=o.solid.grid.ImageTailEps(ClientConsumes::Energy);
+    const double tau=o.solid.grid.ImageTailEps(ClientConsumes::Energy, 0.0);   // η_tail,E reads no alpha_min
     ASSERT_GT(tau, 0.0);
     auto screenReach=[](const BasisSet::Real_BS& bs)
     {
@@ -216,7 +217,7 @@ TEST(SolidSetup, ARecipeBindsTheEpsDerivedImageTailScreenAndAPreBuiltBasisKeepsI
 }
 
 // η_tail,E < η_tail,H (user 2026-12-14: "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition."): an ENERGY run
-// keeps the setup's eps / η_tail,E (2 eps), a run whose client consumes MATRIX ELEMENTS (a geometry point) re-binds eps / η_tail,H (eps / 1.5) on its
+// keeps the setup's eps / η_tail,E (2 eps), a run whose client consumes MATRIX ELEMENTS (a geometry point) re-binds eps / η_tail,H(alpha_min) on its
 // recipe and its basis, with a longer reach; a stated screen is the user's and neither client moves it.
 TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverEtaE)
 {
@@ -224,10 +225,17 @@ TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverE
     Lattice_3D lat(cell, ivec3_t(1,1,1));
     RunOptions o=kNa2; o.solid.grid.eps=1e-5;
     const auto& g=o.solid.grid;
-    ASSERT_LT(g.etaTailEnergy, g.etaTailMatrix) << "the per-element measure is the tougher one";
-    const double tauE=g.ImageTailEps(ClientConsumes::Energy), tauH=g.ImageTailEps(ClientConsumes::MatrixElements);
+    // η_tail,H is a formula in the basis's most diffuse exponent (user ruling 2026-12-15): read alpha_min off the run's basis as the setup does.
+    const auto setup0=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, o);
+    const double resEps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
+    const double alphaMin=BasisSet::Gaussian::ExponentAtCutoff(setup0->mol->MakeResolution(resEps).coarseCutoff, resEps);
+    ASSERT_GT(alphaMin, 0.0);
+    const double etaH=g.EtaTailMatrix(alphaMin);
+    EXPECT_DOUBLE_EQ(etaH, g.etaTailMatrixCoef*std::pow(alphaMin, -g.etaTailMatrixPower));
+    ASSERT_LT(g.etaTailEnergy, etaH) << "the per-element measure is the tougher one";
+    const double tauE=g.ImageTailEps(ClientConsumes::Energy, alphaMin), tauH=g.ImageTailEps(ClientConsumes::MatrixElements, alphaMin);
     EXPECT_DOUBLE_EQ(tauE, g.eps/g.etaTailEnergy);
-    EXPECT_DOUBLE_EQ(tauH, g.eps/g.etaTailMatrix);
+    EXPECT_DOUBLE_EQ(tauH, g.eps/etaH);
     auto screenReach=[](const BasisSet::Real_BS& bs)
     {
         double r=-1.0;
@@ -241,7 +249,7 @@ TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverE
     const auto h=setup->ImageTailScreenFor(ClientConsumes::MatrixElements);
     ASSERT_TRUE(h);
     EXPECT_EQ(h->opts.solid.tolerances.imageTailEps, tauH);
-    EXPECT_EQ(h->opts.solid.tolerances.imageTailEta, g.etaTailMatrix) << "the report names the calibration it used";
+    EXPECT_EQ(h->opts.solid.tolerances.imageTailEta, etaH) << "the report names the calibration it used";
     EXPECT_EQ(h->recipe->tolerances.imageTailEps, tauH) << "frozen with the recipe: every later geometry's basis binds it";
     EXPECT_GT(screenReach(*h->mol), screenReach(*setup->mol)) << "a tighter screen keeps more images";
     EXPECT_FALSE(h->ImageTailScreenFor(ClientConsumes::MatrixElements)) << "a re-bound setup is a fixed point";
@@ -262,6 +270,25 @@ TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverE
     const auto s=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, stated);
     EXPECT_FALSE(s->ImageTailScreenFor(ClientConsumes::MatrixElements));
     EXPECT_EQ(SolidCalculation::PrepareGeometryPoint(s).TakeValue()->SizedSetup()->opts.solid.tolerances.imageTailEps, 3e-6);
+}
+
+// η_tail,H(alpha_min) = 0.21 alpha_min^-0.76 (user ruling 2026-12-15 on doc/Records/ImageTailEtaStudy.md §6): the formula COVERS every point
+// of the study's survey (η_H = max over tau of max|ΔH_xc,ij|/tau at a fixed D; the record's §3 table, alpha_min and η_H as measured), a stated
+// constant replaces it, and asking it without an alpha_min is a broken invariant.
+TEST(SolidSetup, EtaTailHFormulaCoversTheMeasuredSurveyAndAStatedConstantReplacesIt)
+{
+    const BasisSet::Gaussian::GridAccuracy g;
+    const std::vector<std::pair<double,double>> survey{   // {alpha_min, measured η_H}
+        {0.022,0.76}, {0.030,0.61}, {0.030,1.84}, {0.033,0.89}, {0.033,0.94}, {0.060,0.50}, {0.100,0.21}, {0.100,0.83},
+        {0.100,0.69}, {0.100,0.49}, {0.160,0.12}, {0.160,0.061}, {0.245,0.17}, {0.391,0.24}};
+    for (const auto& [alphaMin, measured] : survey)
+        EXPECT_GE(g.EtaTailMatrix(alphaMin), measured) << "alpha_min " << alphaMin << ": the calibration must cover what was delivered";
+    EXPECT_GT(g.EtaTailMatrix(0.03), g.EtaTailMatrix(0.245)) << "a more diffuse basis gets the tighter screen";
+    EXPECT_THROW((void)g.EtaTailMatrix(0.0), std::invalid_argument);
+    BasisSet::Gaussian::GridAccuracy stated; stated.etaTailMatrix=1.5;
+    EXPECT_EQ(stated.EtaTailMatrix(0.03), 1.5);
+    EXPECT_EQ(stated.EtaTailMatrix(0.0), 1.5) << "a stated constant needs no alpha_min";
+    EXPECT_EQ(g.ImageTailEta(ClientConsumes::Energy, 0.0), g.etaTailEnergy) << "η_tail,E reads no alpha_min";
 }
 
 // D-ENV-TOL option A (2026-10-31): the recipe BINDS the run's pair-loop tolerances on the basis it builds -- at the reference and

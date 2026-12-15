@@ -586,8 +586,9 @@ Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> SolidSetup::Admit(const
 //! 2026-12-14, "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition."); otherwise, or on a PRE-BUILT
 //! basis (which carries the screen it was built with and cannot be re-bound), the pointwise 1e-10 floor.  \a derivedOnly: a re-bind for
 //! another client (\c SolidSetup::ImageTailScreenFor) touches only a DERIVED screen.  Returns whether it changed the tolerances; files
-//! its row when it decides.
-static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientConsumes c, bool derivedOnly=false)
+//! its row when it decides.  \a alphaMin: the built basis's most diffuse exponent, which η_tail,H is a formula in (user ruling 2026-12-15,
+//! doc/Records/ImageTailEtaStudy.md); a matrix-element client is only ever re-bound on a BUILT basis, so it always has one.
+static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientConsumes c, bool derivedOnly=false, double alphaMin=0.0)
 {
     if (opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave) return false;
     BasisSet::Gaussian::GPWTolerances& t=opts.solid.tolerances;
@@ -603,17 +604,21 @@ static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientCo
                                 "a GaussianBasisRecipe can be bound to the eps-derived screen";
     else
     {
-        if (!(a.ImageTailEta(c)>0.0))
+        if (!(a.ImageTailEta(c, alphaMin)>0.0))
             policy::RefuseAs("AccuracyTarget", std::string("solid.accuracyCalibration.")+(onH ? "imageTailMatrix" : "imageTailEnergy")
                                                +" (delivered / bound) must be > 0 -- To fix this, please state a positive calibration");
-        const double tau=a.ImageTailEps(c);
+        const double tau=a.ImageTailEps(c, alphaMin);
         if (derivedOnly && tau==t.imageTailEps) return false;
         t.imageTailEps=tau;
         t.imageTailEpsRigorous=a.RigorousImageTailEps();   // the two pieces, report-only
-        t.imageTailEta=a.ImageTailEta(c);
-        why=std::format("derived for {}: rigorous {:.3g} (= eps) / calibration {:.3g}; the images each orbital drops from the XC tables "
+        t.imageTailEta=a.ImageTailEta(c, alphaMin);
+        const std::string calibration = !onH ? std::format("{:.3g}", t.imageTailEta)
+            : a.etaTailMatrix>0.0 ? std::format("{:.3g} (stated)", t.imageTailEta)
+            : std::format("{:.3g} = {:.3g} alpha_min^-{:.3g} at the basis's most diffuse exponent alpha_min {:.4g}",
+                          t.imageTailEta, a.etaTailMatrixCoef, a.etaTailMatrixPower, alphaMin);
+        why=std::format("derived for {}: rigorous {:.3g} (= eps) / calibration {}; the images each orbital drops from the XC tables "
                         "add to at most that, every point and every k (all phases equal, the Gamma case, is the worst)",
-                        client, t.imageTailEpsRigorous, t.imageTailEta);
+                        client, t.imageTailEpsRigorous, calibration);
     }
     policy::Report("ImageTailScreen", t.imageTailEps>0.0 ? std::format("image tail <= {:.3g} per orbital", t.imageTailEps)
                                                          : std::string("pointwise 1e-10 floor"),
@@ -625,7 +630,10 @@ std::shared_ptr<SolidSetup> SolidSetup::ImageTailScreenFor(ClientConsumes c) con
 {
     if (planeWave || !recipe) return nullptr;
     RunOptions o=opts;
-    if (!ResolveImageTailScreen(o, /*recipeBuilds=*/true, c, /*derivedOnly=*/true)) return nullptr;
+    // η_tail,H reads the built basis's most diffuse exponent, off its grid-resolution answer as GatherSharpness reads alpha_max.
+    const double resEps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
+    const double alphaMin=BasisSet::Gaussian::ExponentAtCutoff(mol->MakeResolution(resEps).coarseCutoff, resEps);
+    if (!ResolveImageTailScreen(o, /*recipeBuilds=*/true, c, /*derivedOnly=*/true, alphaMin)) return nullptr;
     auto s=std::make_shared<SolidSetup>(*this);
     s->opts.solid.tolerances=o.solid.tolerances;
     s->recipe->tolerances.imageTailEps        =o.solid.tolerances.imageTailEps;   // frozen with the recipe: every later geometry binds it
