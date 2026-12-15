@@ -37,14 +37,15 @@ static std::vector<HFCase> Cases(AtomType t, BasisSetAccuracy a, double tol, Kno
     return v;
 }
 
-static std::string CaseName(const testing::TestParamInfo<HFCase>& i) { return "Z" + std::to_string(i.param.Z); }
+static std::string CaseName(const testing::TestParamInfo<HFCase>& i) { return thePeriodicTable().GetSymbol(i.param.Z); }
 // What ctest NAMES the case: CMake's pretty values take the printed parameter, and a struct prints as its raw bytes without this.
 static void PrintTo(const HFCase& c, std::ostream* os) { *os << CaseName({c, 0}); }
 
 } // anonymous namespace
 
-class A_HF_P : public ::testing::TestWithParam<HFCase> {};
-TEST_P(A_HF_P, Energy)
+// The test grammar's parameterized atom form: fixture = the axis point (HF polarized: `Pol`), prefix = basis and pool tier.
+class Pol : public ::testing::TestWithParam<HFCase> {};
+TEST_P(Pol, MatchesSaito)
 {
     const HFCase c = GetParam();
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::Polarized, .model=Model::HF, .scf=MakeParams(c), .atom={.type=c.type, .basisPool=c.acc}})).TakeValue(); (void)calc->Converge();
@@ -61,17 +62,17 @@ TEST_P(A_HF_P, Energy)
 #endif
 
 #ifdef HIGH
-INSTANTIATE_TEST_SUITE_P(Gaussian_High, A_HF_P, ::testing::ValuesIn(Cases(AtomType::Gaussian, High,2.5e-6,{50,1e-5,1e-7,1e-5,1e-6},   {5,21,92})), CaseName);
-INSTANTIATE_TEST_SUITE_P(Slater_High,   A_HF_P, ::testing::ValuesIn(Cases(AtomType::Slater,   High,2.5e-6,{32,1e-5,1e-7,1e-6,1e-6},   {5,21,92})), CaseName);
-INSTANTIATE_TEST_SUITE_P(BSpline_High,  A_HF_P, ::testing::ValuesIn(Cases(AtomType::BSpline6, High,2.5e-6,{50,1e-7,1e-7,2.5e-12,1e-7},{5,21})),    CaseName);
-INSTANTIATE_TEST_SUITE_P(BSpliner_High, A_HF_P, ::testing::ValuesIn(Cases(AtomType::BSpliner6,High,2.5e-6,{50,1e-7,1e-6,5e-12,1e-7},  {5,21})),    CaseName);
+INSTANTIATE_TEST_SUITE_P(SG_High, Pol, ::testing::ValuesIn(Cases(AtomType::Gaussian, High,2.5e-6,{50,1e-5,1e-7,1e-5,1e-6},   {5,21,92})), CaseName);
+INSTANTIATE_TEST_SUITE_P(SL_High, Pol, ::testing::ValuesIn(Cases(AtomType::Slater,   High,2.5e-6,{32,1e-5,1e-7,1e-6,1e-6},   {5,21,92})), CaseName);
+INSTANTIATE_TEST_SUITE_P(BS_High, Pol, ::testing::ValuesIn(Cases(AtomType::BSpline6, High,2.5e-6,{50,1e-7,1e-7,2.5e-12,1e-7},{5,21})),    CaseName);
+INSTANTIATE_TEST_SUITE_P(BSR_High, Pol, ::testing::ValuesIn(Cases(AtomType::BSpliner6,High,2.5e-6,{50,1e-7,1e-6,5e-12,1e-7},  {5,21})),    CaseName);
 #endif
 
 #ifdef MEDIUM
-INSTANTIATE_TEST_SUITE_P(Gaussian_Medium, A_HF_P, ::testing::ValuesIn(Cases(AtomType::Gaussian, Medium,60e-6,{50,1e-5,1e-7,5e-2,1e-6}, {3,5})),   CaseName);
-INSTANTIATE_TEST_SUITE_P(Slater_Medium,   A_HF_P, ::testing::ValuesIn(Cases(AtomType::Slater,   Medium,20e-6,{22,1e-4,1e-5,5e-4,1e-6}, {3,5,21})), CaseName);
-INSTANTIATE_TEST_SUITE_P(BSpline_Medium,  A_HF_P, ::testing::ValuesIn(Cases(AtomType::BSpline6, Medium,20e-6,{40,1e-7,1e-7,2.5e-7,1e-7},{3,5})),   CaseName);
-INSTANTIATE_TEST_SUITE_P(BSpliner_Medium, A_HF_P, ::testing::ValuesIn(Cases(AtomType::BSpliner6,Medium,20e-6,{40,1e-7,1e-7,2.5e-7,1e-7},{3,5})),   CaseName);
+INSTANTIATE_TEST_SUITE_P(SG_Medium, Pol, ::testing::ValuesIn(Cases(AtomType::Gaussian, Medium,60e-6,{50,1e-5,1e-7,5e-2,1e-6}, {3,5})),   CaseName);
+INSTANTIATE_TEST_SUITE_P(SL_Medium, Pol, ::testing::ValuesIn(Cases(AtomType::Slater,   Medium,20e-6,{22,1e-4,1e-5,5e-4,1e-6}, {3,5,21})), CaseName);
+INSTANTIATE_TEST_SUITE_P(BS_Medium, Pol, ::testing::ValuesIn(Cases(AtomType::BSpline6, Medium,20e-6,{40,1e-7,1e-7,2.5e-7,1e-7},{3,5})),   CaseName);
+INSTANTIATE_TEST_SUITE_P(BSR_Medium, Pol, ::testing::ValuesIn(Cases(AtomType::BSpliner6,Medium,20e-6,{40,1e-7,1e-7,2.5e-7,1e-7},{3,5})),   CaseName);
 #endif
 
 #ifdef LOW
@@ -79,8 +80,8 @@ INSTANTIATE_TEST_SUITE_P(BSpliner_Medium, A_HF_P, ::testing::ValuesIn(Cases(Atom
 // fully-polarized ONE-electron atom (nUp=1, nDown=0): the empty-minority-channel anchor (V3.1 class --
 // UHF H is exact, E=-0.5, so any regression there is structural, not numerical).
 #ifdef DEBUG
-INSTANTIATE_TEST_SUITE_P(Slater_Low, A_HF_P, ::testing::ValuesIn(Cases(AtomType::Slater, Medium,12e-6,{14,1e-4,1e-4,1.1e-4,1e-5}, {1,3,5,21})),    CaseName);
+INSTANTIATE_TEST_SUITE_P(SL_Low, Pol, ::testing::ValuesIn(Cases(AtomType::Slater, Medium,12e-6,{14,1e-4,1e-4,1.1e-4,1e-5}, {1,3,5,21})),    CaseName);
 #else
-INSTANTIATE_TEST_SUITE_P(Slater_Low, A_HF_P, ::testing::ValuesIn(Cases(AtomType::Slater, Medium,12e-6,{14,1e-4,1e-4,1.1e-4,1e-5}, {1,3,5,21,92})), CaseName);
+INSTANTIATE_TEST_SUITE_P(SL_Low, Pol, ::testing::ValuesIn(Cases(AtomType::Slater, Medium,12e-6,{14,1e-4,1e-4,1.1e-4,1e-5}, {1,3,5,21,92})), CaseName);
 #endif
 #endif

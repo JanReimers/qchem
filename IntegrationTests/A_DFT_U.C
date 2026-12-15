@@ -30,14 +30,16 @@ static std::vector<DFTCase> Cases(AtomType t, double tol, Knobs k, const std::ve
     for (int Z : Zs) v.push_back({t, Z, tol, k});
     return v;
 }
-static std::string CaseName(const testing::TestParamInfo<DFTCase>& i) { return "Z" + std::to_string(i.param.Z); }
+static std::string CaseName(const testing::TestParamInfo<DFTCase>& i) { return thePeriodicTable().GetSymbol(i.param.Z); }
 // What ctest NAMES the case: CMake's pretty values take the printed parameter, and a struct prints as its raw bytes without this.
 static void PrintTo(const DFTCase& c, std::ostream* os) { *os << CaseName({c, 0}); }
 
 } // anonymous namespace
 
-class A_DFT_U : public ::testing::TestWithParam<DFTCase> {};
-TEST_P(A_DFT_U, Libxc)
+// The test grammar's parameterized atom form: fixture = the axis point (LDA through libxc: `LDA_Libxc`), prefix = basis and pool tier;
+// the claim names the oracle (NIST's LDA totals, RelativeDFTError).
+class LDA_Libxc : public ::testing::TestWithParam<DFTCase> {};
+TEST_P(LDA_Libxc, MatchesNIST)
 {
     const DFTCase c = GetParam();
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::UnPolarized, .model=Model::Xalpha, .scf=MakeParams(c), .atom={.type=c.type, .basisPool=High, .xc=XCFunctional{.kind = XC::LibXC, .libxcId = 7}}})).TakeValue(); (void)calc->Converge();
@@ -49,7 +51,7 @@ TEST_P(A_DFT_U, Libxc)
 // (SlaterExchange + VWN_Correlation) are the SAME functional with the SAME correct correlation-energy
 // treatment (both FittedVxc + FittedVcorr now), so on one atom/basis they must agree to the ~1e-9 functional
 // implementation gap (LDA_XC_UT), NOT the ~100 ppm the old lumped-energy libxc path differed by.  Kr/Slater.
-TEST(A_DFT_U_Consistency, LibxcSVWN5MatchesInHouseDiracVWN)
+TEST(SL_Kr, LDA_Libxc_eqInHouse)
 {
     const DFTCase c{AtomType::Slater, 36, 0.0, {50,1e-5,1e-7,2e-2,1e-6}};
     auto libxc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.model=Model::Xalpha, .scf=MakeParams(c), .atom={.type=c.type, .basisPool=High, .xc=XCFunctional{.kind = XC::LibXC, .libxcId = 7}}})).TakeValue(); (void)libxc->Converge();
@@ -58,7 +60,7 @@ TEST(A_DFT_U_Consistency, LibxcSVWN5MatchesInHouseDiracVWN)
 }
 // The same statement SPIN-POLARIZED (2026-10-21, when Libxc_LDA gained its XC_POLARIZED face): open-shell N
 // (quartet), so zeta != 0 almost everywhere and the libxc two-channel contract is what is exercised.
-TEST(A_DFT_U_Consistency, PolarizedLibxcSVWN5MatchesInHouseDiracVWN)
+TEST(SL_N, LDA_Libxc_Pol_eqInHouse)
 {
     const DFTCase c{AtomType::Slater, 7, 0.0, {50,1e-5,1e-7,2e-2,1e-6}};
     auto libxc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::Polarized, .model=Model::Xalpha, .scf=MakeParams(c), .atom={.type=c.type, .basisPool=High, .xc=XCFunctional{.kind = XC::LibXC, .libxcId = 7}}})).TakeValue(); (void)libxc->Converge();
@@ -77,5 +79,5 @@ TEST(A_DFT_U_Consistency, PolarizedLibxcSVWN5MatchesInHouseDiracVWN)
 // one FittedVxc).  Splitting it into FittedVxc(Dirac-X) + FittedVcorr(libxc-C), so E_c = integral eps_c rho,
 // dropped the error ~140x to ~1 ppm -- honestly, and it now generalises off Z=36 (the fudge did not).  The
 // functional itself is exact vs libxc (LDA_XC_UT); the residual is the true grid/Vxc-fit floor at High basis.
-INSTANTIATE_TEST_SUITE_P(Gaussian_High, A_DFT_U, ::testing::ValuesIn(Cases(AtomType::Gaussian, 5e-6, {50,1e-5,1e-5,1e-1,1e-6}, {36})), CaseName);
-INSTANTIATE_TEST_SUITE_P(Slater_High,   A_DFT_U, ::testing::ValuesIn(Cases(AtomType::Slater,   5e-6, {50,1e-5,1e-7,2e-2,1e-6}, {36})), CaseName);
+INSTANTIATE_TEST_SUITE_P(SG_High, LDA_Libxc, ::testing::ValuesIn(Cases(AtomType::Gaussian, 5e-6, {50,1e-5,1e-5,1e-1,1e-6}, {36})), CaseName);
+INSTANTIATE_TEST_SUITE_P(SL_High, LDA_Libxc, ::testing::ValuesIn(Cases(AtomType::Slater,   5e-6, {50,1e-5,1e-7,2e-2,1e-6}, {36})), CaseName);

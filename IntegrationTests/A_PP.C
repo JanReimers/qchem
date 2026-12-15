@@ -36,7 +36,7 @@ using enum BasisSetAccuracy;
 // NOW ORACLE-MATCHED (2026-08-06, the KB radial-assembly fix): CP2K's numerically-exact ATOM code gives
 // -3.747045 for this pseudo-atom (deck ~/Code/cp2k-runs/si_atom_q4.inp) -- we land 33 uHa away in a
 // Slater/Medium basis.  The OLD pin -3.336910601 was the broken 3-D-mesh KB route (see PerLKleinmanBylanderOracle).
-TEST(Si_PP_U, Medium)
+TEST(SL_Si, PP_CP2K)
 {
     const int Z=14, val=4;
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, {.pp="gth-lda-valence", .species={{"Si",val}}, .scf={.NMaxIter = 120, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();  // virial off (N/A to PP)
@@ -122,7 +122,7 @@ TEST(OSi_PP_U, MultiSpeciesRouting)
 // separable BASIS-CONDITIONING issue (use a well-conditioned basis -- Slater/High), not a solver bug.
 // NOW ORACLE-MATCHED (2026-08-06, the KB radial-assembly fix): CP2K ATOM gives -15.748119 (deck
 // ~/Code/cp2k-runs/o_atom_q6.inp) -- we land 255 uHa away.  Old pin -13.967 was the broken KB route.
-TEST(O_PP_U, SlaterHigh)
+TEST(SL_O, PP_CP2K)
 {
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(8, 0, {.pp="gth-lda-valence", .species={{"O",6}}, .scf={.NMaxIter = 150, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7,
          .StartingRelaxRo = 0.5, .MergeTol = 1e-7},.atom={.type=AtomType::Slater, .basisPool=High}})).TakeValue(); (void)calc->Converge();
@@ -139,7 +139,7 @@ TEST(O_PP_U, SlaterHigh)
 // FittedVcorrPol); the default unpolarized run is the zeta=0 collapse.  Two checks: it CONVERGES cleanly
 // (Slater/High, well-conditioned) and is VARIATIONAL vs the unpolarized run (E_pol <= E_unpol -- the open
 // shell gains from spin polarization).  Confirms the polarized PP path is sound, not merely compiled.
-TEST(Si_PP_U, Polarized)
+TEST(SL_Si, PP_Pol_LiesAtOrBelowUnPol)
 {
     const int Z=14, val=4;
     RunOptions opt{.spin=SpinGroup::Polarized, .pp="gth-lda-valence", .species={{"Si",val}}, .atom={.type=AtomType::Slater, .basisPool=High}};
@@ -164,20 +164,17 @@ TEST(Si_PP_U, Polarized)
 // 4f^7 5s^2 5p^6 5d^1 6s^2 (Hund, the periodic table's ground state; the GTH entry was fitted in 4f^8), I 5s^2 5p^5 -- and lands on CP2K
 // ATOM at the same GTH-PADE-q, configuration and multiplicity (GRID_POINTS 3000, 60 GTOs per l: scripts/gen-valence-seeds) to < 0.1 mHa
 // in the Gaussian High pool.  A wrong configuration or spin state misses by tens to hundreds of mHa.
-TEST(A_PP, AHeavyCorePseudoAtomIsItsCP2KAtom)
+// One test per pseudo-atom (the test grammar: <Basis>_<Element>.PP[_Pol]_CP2K, lane G 2026-12-15).
+static void HeavyCorePseudoAtom(int Z, int q, const char* el, SpinGroup spin, double cp2k)
 {
-    struct Case { int Z, q; const char* el; SpinGroup spin; double cp2k; };
-    for (const Case& c : {Case{36,  8, "Kr", SpinGroup::UnPolarized, -18.436585},    // Kr q8 over [Ar] 3d^10
-                          Case{64, 18, "Gd", SpinGroup::Polarized,  -108.028903},    // Gd q18 over [Kr] 4d^10, 4f^7 5d^1 high spin
-                          Case{53,  7, "I",  SpinGroup::Polarized,   -11.479589}})   // I q7 over [Kr] 4d^10 (rule B)
-    {
-        SCOPED_TRACE("Z="+std::to_string(c.Z)+" q="+std::to_string(c.q));
-        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=c.spin, .pp="gth-lda-valence", .species={{c.el,c.q}}, .scf={.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-6, .MergeTol = 1e-7}, .atom={.type=AtomType::Gaussian, .basisPool=High}})).TakeValue(); (void)calc->Converge();
-        EXPECT_TRUE(calc->IsConverged());
-        EXPECT_NEAR(calc->TotalCharge(), double(c.q), 1e-9);
-        EXPECT_NEAR(calc->Energy(), c.cp2k, 3e-4);   // ORACLE: CP2K ATOM (ours within 0.07 mHa)
-    }
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, {.spin=spin, .pp="gth-lda-valence", .species={{el,q}}, .scf={.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-6, .MergeTol = 1e-7}, .atom={.type=AtomType::Gaussian, .basisPool=High}})).TakeValue(); (void)calc->Converge();
+    EXPECT_TRUE(calc->IsConverged());
+    EXPECT_NEAR(calc->TotalCharge(), double(q), 1e-9);
+    EXPECT_NEAR(calc->Energy(), cp2k, 3e-4);   // ORACLE: CP2K ATOM (ours within 0.07 mHa)
 }
+TEST(SG_Kr, PP_CP2K)     { HeavyCorePseudoAtom(36,  8, "Kr", SpinGroup::UnPolarized, -18.436585); }   // Kr q8 over [Ar] 3d^10
+TEST(SG_Gd, PP_Pol_CP2K) { HeavyCorePseudoAtom(64, 18, "Gd", SpinGroup::Polarized,  -108.028903); }   // Gd q18 over [Kr] 4d^10, 4f^7 5d^1 high spin
+TEST(SG_I,  PP_Pol_CP2K) { HeavyCorePseudoAtom(53,  7, "I",  SpinGroup::Polarized,   -11.479589); }   // I q7 over [Kr] 4d^10 (rule B)
 
 // ---- THE PER-l KB ORACLE (the decisive unit-level measurement; s/p/d/f) ----
 // Compares the ATOMIC route's KB matrix (PP_NonLocal, mesh quadrature) against the analytic radial
@@ -279,6 +276,6 @@ double PseudoAtomHF(int Z, const char* el, int q, std::vector<int> ls, SpinGroup
     return calc->Energy();
 }
 } //anon
-TEST(SG_Ne, PseudoAtomHFMatchesPySCF)    { EXPECT_NEAR(PseudoAtomHF(10, "Ne", 8, {0,1}, SpinGroup::UnPolarized), -34.6948619496, kHFPPEps); }
-TEST(SG_Mg, PseudoAtomHFMatchesPySCF)    { EXPECT_NEAR(PseudoAtomHF(12, "Mg", 2, {0},   SpinGroup::UnPolarized), -0.8058825798,  kHFPPEps); }
-TEST(SG_N,  M4_PseudoAtomHFMatchesPySCF) { EXPECT_NEAR(PseudoAtomHF(7,  "N",  5, {0,1}, SpinGroup::Polarized),   -9.6919050983,  kHFPPEps); }
+TEST(SG_Ne, PP_HF_MatchesPySCF)    { EXPECT_NEAR(PseudoAtomHF(10, "Ne", 8, {0,1}, SpinGroup::UnPolarized), -34.6948619496, kHFPPEps); }
+TEST(SG_Mg, PP_HF_MatchesPySCF)    { EXPECT_NEAR(PseudoAtomHF(12, "Mg", 2, {0},   SpinGroup::UnPolarized), -0.8058825798,  kHFPPEps); }
+TEST(SG_N,  PP_HF_M4_MatchesPySCF) { EXPECT_NEAR(PseudoAtomHF(7,  "N",  5, {0,1}, SpinGroup::Polarized),   -9.6919050983,  kHFPPEps); }
