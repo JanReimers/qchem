@@ -2419,3 +2419,24 @@ is the largest move over the runs, and a changed run COUNT is a mover.  202 shor
 | land60 → land70 | 180 | 180 | yes; `Molecule_RunControlStopsAndSaves` 0 → −0.26 Ha (its stopped run, 14 → 10 iterations, already a mover) |
 
 So no new noise: the same tests move, and an earlier run's larger move is now the one reported.
+
+
+## Console tables: tabulate's global locale ✅ (lane G 2026-12-15, lane-g-tabulate 08e754348)
+
+The row, verbatim:
+
+| **Console tables: tabulate's width probe sets the GLOBAL locale** (lane G 2026-12-01; REMAINDER of the console-tables row, whose byte-count half is ✅ → H3 §"CONSOLE-WIDTH") | every console table now measures DISPLAY width under the stated `kConsoleWidthLocale` (qchem.Strings), and tabulate's `get_wcswidth` does it by swapping `std::locale::global` around every cell: process-global, so a table printed while another thread formats text (a GUI back end, a threaded report) can race it.  glibc has no `wcswidth_l`, so no contained fix exists inside tabulate's API | patch the pinned tabulate (cmake/Dependencies.cmake) to measure with a code-point width function and no global locale, or render our tables ourselves · lane G, when sequenced.  ALSO A COST (lane S 2026-12-05, the molecular cost census, bucket `report: console table render`): a locale built per cell (302 `newlocale` in one H₂O HF run) is **0.7 s, 86-90% of a sub-second H₂O HF or B atom run**, and ~2 s (2-11%) of the CH₄, H₂O LDA and SF₆ runs.  It dominates every fast molecular test.  COST CUT (lane S 2026-12-11, `MeasureDisplayWidth`): the probe now runs on the UTF-8 cells only (NaF's bucket 1.61 -> 0.35 s); the global swap, and so the race, remains on those cells |
+
+**Fix (the row's first option, as a contained override rather than a fork).**  `cmake/tabulate-override/tabulate/utf8.hpp` replaces
+tabulate's one width header: the same `get_sequence_length`, measured from the UTF-8 code points alone (0 for a combining mark or a
+zero-width format character, 2 for East Asian wide / fullwidth and emoji, 1 otherwise; invalid UTF-8 or a control character takes
+tabulate's own fallback, as wcswidth's -1 did).  No locale is read or set, so a table has no process-global side effect and its bytes
+cannot depend on the environment.  `QCHEM_TABULATE_INCLUDE` lists the override BEFORE tabulate's include dir, so tabulate's own
+`#include <tabulate/utf8.hpp>` resolves to it; `cmake/Dependencies.cmake` STOPS configure if the tabulate pin moves, until the
+override is re-read against the new pin.  `kConsoleWidthLocale` is gone; `MeasureDisplayWidth` keeps its ASCII shortcut; the cost
+census bucket is now `report: console table render (tabulate)`.  A fork (JanReimers/tabulate, like blaze and libxc) would carry the
+same file; it is not needed while the override is one header.
+
+**Gates.**  UTCommon `ConsoleWidth.DisplayWidthCountsColumnsNotBytes` (Greek, sub/superscripts, arrows, a combining accent, CJK,
+invalid and truncated UTF-8, a control character) and `ConsoleWidth.ATableIsAlignedUnderThePOSIXLocaleAndLeavesTheLocaleAlone`;
+`SCFTrace.GoldenTracesUnderThePOSIXLocale` and the golden traces still pin the console bytes.  Release and RelChecked: 0 warnings.
