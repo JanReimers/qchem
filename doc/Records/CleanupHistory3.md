@@ -2630,3 +2630,32 @@ The row's mechanism (vendored states, the `Saved` token, the periodic tier) land
 The short tier's own over-budget list closed the same day (H3 "Two G9 test-tier rows").  The verbatim row:
 
 | [G9] **Every `_Long` test re-proves its CLAIM at the cheapest resolution that can fail it** (user 2026-10-30) | the routine long tier is ~60 min CPU serial (MnO +U CP2K 1347 s, MnO anchor 637 s, IonicSAD twin 680 s, little-group q222 370 s / Uniform 200 s, χ real-space = supercell 296 s); the panel is hours.  Most claims do not need the expensive part: an IDENTITY (reduced = full, χ(R) = supercell) holds at any basis/cutoff -- run it at the smallest that still exercises every operator; an ENERGY anchor tests the Hamiltonian, not the SCF -- evaluate it at a VENDORED converged D (one Fock build + an exact-resume ≤ 3 iterations, the NaF eqExactResume pattern; panel #19 needs the same vendored-state mechanism); a seed-equivalence claim (IonicSAD = SAD) can compare the two runs' iterate-1 decorations plus a short run on a smaller cell.  Panel convergence cases are the exception: the slow pathology IS the claim -- shrink only where the failure reproduces | per test: write its claim, name the short twin that fails when the claim does (break the operator, watch the twin go red), then retire or keep the long one as a periodic check.  **DONE 2026-10-30 (lane A):** the vendored-state mechanism (`decks/states/`, `qchem::panel::VendoredState`/`RefreshPath`/`PrintRefresh`, the `Saved` seed token, a relative `.h5` `restartFrom` in a panel deck); MnO +U CP2K → `Γ_Becke_U_LMult_Shub_Pol_Smear_Saved_CP2K_Long` (334 s vs 1310 s serial, 1 iteration per arm; red under the Dudarev form: E_U 0.064, budget 9/3, first iterate off); panel #19 built on it; the cold CP2K gate and the two little-group q222 / Uniform gates moved to the `periodic` tier (labels `long;periodic`, run with the panel; the q211 Becke short twin carries the claim -- response cost is per q per solve, a 2x2x1 mesh or a looser Krylov tol barely helps).  **REMAINING:** `IonicSAD_eqSAD_Long` (639 s; a seed-decoration twin still pays ~150 s of setup, see §4 "An imposed MnO setup"), `ChiRealSpaceEqSupercell_Long` (328 s, already SIPP_SR / Ecut 20 / the smallest supercell), `FrozenChi_eqFiniteDifferenceLRT_Long` (51 s) · `IntegrationTests/GPW/MnO.C`, `IntegrationTests/GPW/Si.C`, `src/Response/tests/Kernel.C` |
+
+## D-IRREP-INDEX-COLLIDE ✅ (lane H 2026-12-16, the G3 burn-down; lane-h-irrepkey 32377af26)
+
+Rulings (user 2026-12-16): "Yes.  A lot rests on those keys."; "Yes, go with the defaulted <=> struct key.  OK built into c++, even
+better."  Through the controller, no first-seen intern table (a process-wide static whose order depends on which thread saw a family
+first) and no double in the key (a partial order).
+
+Verdict:
+- `Symmetry::Space()` answers an `IndexSpaceKey` {Family, point-group id, Bloch N, Bloch shift} under a defaulted `<=>`: a
+  `std::strong_ordering`, unique by construction.  `IndexSpace()` is now only its printable name.
+- `Symmetry::Compare` orders by (SequenceIndex, Space()); `Irrep` by (index, spin, space).  `SymMap`, `SpatialIrrep` and the
+  configuration set use it.  The space is compared LAST and lazily: index first keeps the hot path one virtual call, and within one
+  space the order is exactly the old one, so nothing moves.
+- Molecular irreps carry their abelian group (`SALCs::group`; `PointGroupId` over the 8 abelian groups).
+- The Bloch shift is an `ExactShift` ordered by `std::strong_order`.  It is not twice the shift as an integer, because a general-k
+  probe states 0.249.  -0 becomes +0; NaN and inf throw at construction.
+- The step-B2 guard retires.
+
+Timing (in-process A/B, loaded box):
+- map<Irrep> find: 69-82 ns, against the old 108-131.
+- SymMap find: 47-66, against 35-58 ns.
+- Key copies at other addresses: 147-178 ns.
+
+Gates: IrrepKey.EqualIndicesInTwoSpacesAreTwoKeys, BlockedMatrix.IrrepsOfTwoFamiliesOrMeshesAreTwoKeys.  Short 2449/2449; RelChecked
+UTSymmetry 138/138.
+
+The row as filed:
+
+| [G3] **D-IRREP-INDEX-COLLIDE** (user 2026-12-12: *"Maybe a new CleanCode item would be to resolve 'Indices from different families can collide'.  I am hoping to make more and more code structure neutral, and this could bite ... and take a long time to debug and figure out."*) | `Irrep::operator<` (so every `std::map<Irrep,…>`, `SlotMap<Irrep,…>`, `SymMap` key, `tBlockedMatrix`) compares `SequenceIndex` alone (`sym->SequenceIndex()*ms_max + spin`).  Indices from different symmetry FAMILIES collide (a point-group irrep 1, `UnitQN`'s 1, an atom's l = 1), and a `BlochQN`'s index depends on its mesh N (and ignores its shift), so one map holding two families or two meshes silently merges two different irreps into one key.  Also within one family: `Molecule::Irrep` does not know its point group, so C2v and D2h irreps share indices.  No run mixes them today (a run's blocks share one family); the risk is structure-neutral code to come.  STOPGAP: V-BLOCKED-MATRIX step B2's family/mesh guard in `tBlockedMatrix` and its builder, on the new pure-virtual `Symmetry::IndexSpace()` (the family's name plus every parameter the index depends on: "PointGroup", "Unit", "Spherical" (Yl + Ylm, one index scheme), "SphericalSpinor" (Ωκ + Ωκmj), "Bloch N=(..) shift=(..)"; controller OK 2026-12-12, qchem.Symmetry is not tier-1) | THE REAL FIX (the user's design call): `Irrep`'s comparison becomes a `<=>` over (`IndexSpace()`, `SequenceIndex()`, spin), and `SymmetryOrder` likewise, everywhere `Irrep` / `sym_t` is a key.  `IndexSpace()` is the natural key; close the "PointGroup" gap first by giving `Molecule::Irrep` its group's name.  Then the B2 guard retires · `src/Symmetry/Irrep.C`, `src/Symmetry/Symmetry.C` |
