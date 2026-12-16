@@ -3646,16 +3646,13 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         SolidSetup::GridEdit edit{.tolerances=t, .why="the raster pilot's round "+std::to_string(round)+" found a grid over eps"};
         if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only quadratureMesh / the ball rising leaves the rasters' source
         if (ballNext) edit.cutoffFactor=*ballNext;
-        auto sized=itsImp->setup->Regridded(edit);
-        // The XC-mesh rung and the XC route are still patched on the regridded copy here: GridEdit now carries them (quadratureMesh,
-        // xcUniformFirst, reRoute), and this site moves onto it after OpenWork row 290 (lane S's restored-stage cap, in this function) lands.
-        if (quadratureMeshNext) sized->quadratureMesh=*quadratureMeshNext;
+        if (quadratureMeshNext) edit.quadratureMesh=*quadratureMeshNext;   // the XC-mesh rung (or the Becke entry a switch climbs from)
         if (switchNow)
         {   // the route changed after the setup: the raster now serves V_H alone, as a setup that chose Becke routes it
-            sized->xcUniformFirst=false;
-            ResolveRasterRouting(*sized, sized->opts.vxcFit);
-            ResolveInvariantAngularRule(*sized);   // policy InvariantAngularRule: the switched-to Becke mesh, if invariant, says its angular rule
+            edit.xcUniformFirst=false;
+            edit.reRoute=true;   // RasterRouting + InvariantAngularRule re-run on the edited mesh
         }
+        auto sized=itsImp->setup->Regridded(edit);
         const Lattice_3D lat=*itsImp->lat;
         const auto mol=itsImp->mol;
         // A restart's accelerator (CLAUDE.md: restarts run GDM or the DIIS->GDM Ladder at kT = 0): an Auto stage would resolve a restored
