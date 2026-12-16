@@ -250,7 +250,7 @@ TEST(SL_Rn, LDA_GDM_eqDIIS)
 // D, which is already at the answer in energy.  Its first iterate must sit within 1e-8 Ha of the re-converged energy (measured 2.3e-9), and
 // the re-convergence must take at most 6 iterations (measured 5; 21 when it restarted the linear step at the cold-start relax 0.1).  Each
 // SCF the observer sees starts again at iteration 1, so the rows split into the entry SCF and one segment per re-convergence.
-TEST(A_DFT_pilot, SG_Xe_TheReconvergenceStartsAtTheAnswer)
+TEST(SG_Xe, RIJ_LDA_ThePilotsReconvergenceStartsAtTheAnswer)
 {
     RunOptions o{.spin=SpinGroup::UnPolarized, .model=Model::LDA, .atom={.type=AtomType::Gaussian, .basisPool=BasisSetAccuracy::High}};
     o.coulomb.fit=Hamiltonian::CoulombFit::Auxiliary;
