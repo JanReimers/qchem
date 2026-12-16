@@ -80,6 +80,12 @@ FAMILY boundary), `V1.37` (Pol/UnPol are imposed subgroups).
 - 02851144d: `CalculationImp` owns the accelerator, the Hamiltonian and the iterator, holding the one order in its private graph calls; `tCalculation<T>` keeps typed views and typed calls, with no cast and no kind changes.
 - All 0 movers.
 - Left in the kinds: the solid's own `IterateStage` iterate (its banner needs the resolved mixer first) and `ReportResult`'s per-kind arguments.
+**C/D, the part with no hub change (lane B, 434831789, 0 movers)**:
+- `CalculationImp` keeps the start's T-free bookkeeping (`ArmStart`, `KeepGraphStart`, `ReturnToGraphStart`, `ConsumeGDMStart`: the Ladder-on-GDM rule written once) and the restore core (`RestoreStart`), which the atom's and the molecule's `PrepareRestart` share.
+- The molecule's second D path (`BlockDensities`, its own Σ f c c† and cast) reads the shared SCFState path.
+- The typed payloads (the atom's blocked D, the molecule's `Carry`) wait for V-STATE-SELF-SAVE's density faces.
+- OPEN QUESTION: the solid arms the GDM rung at kT = 0 for a WARM start too, while the atom and the molecule arm it for an exact resume only.
+**The basis handle**: proposal in lane B's note lane-b-calc-imp-basis-hub-PROPOSAL.md (a non-template `BasisSet::BasisSet`; options (a) minimal / (b) every T-free query, recommendation (b)).
 Suggested order: A → B non-template → iterator/Hamiltonian adoption (hub talk) → basis handle (hub talk) → C/D · this row + V-STATE-SELF-SAVE + lane B note lane-b-calculationimp-survey.md |
 
 ## Moved from `doc/OpenWork.md` on 2026-12-01 (controller regroup, user OK)
