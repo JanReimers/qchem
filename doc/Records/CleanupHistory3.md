@@ -2566,4 +2566,10 @@ mirror.console / mirror.log / tsan-weekly.console / archive.log).  31 files move
 `LOG.tsv`): the lane B / H build and sweep logs of 2026-11-15..19, seven cron-script / crontab `.bak` copies, and `long-daily` (retired:
 not in the crontab since the long tier moved to `scripts/nightly`).  KEPT: `tsan-weekly.bak-2026-12-07`, the one backup of an
 unversioned script that `OpenWork_History5.md` cites.
+**Second follow-up (controller ruling 2026-12-15).**  The 13 run outputs at the top of the runs folders moved into their `<Material>/`
+folders (D-RUNDATA): `qchem6-runs/{AlN,NaF ×2,Si ×2,TiO2}/` the six `GPW_*_Long.out` cell / relax runs, `Si/becke_gate_{coarse,timing}.out`
+(the Si free-Becke force gate), `MnO2/` and `MnO/` the two `fixedD_*_seedrow.log`, `O2/O2Box_foldfix.log`, `Ar/Ar_probe_fdlm.log`, and
+`qe-runs/LiCoO2/chainE.log` (lane H's LiCoO₂ voltage chain; `chainE.sh` stays at the top as a helper).  No repo file cited any of
+them by path (grep of doc/, scripts/, src/, IntegrationTests/, CLAUDE.md).  Check (a) also whitelists a folder's `README.md` and
+`tsan-weekly.bak-2026-12-07` (kept: the one backup OpenWork_History5 cites).  The audit now lists only the three QE `tmp/` scratch dirs.
 
