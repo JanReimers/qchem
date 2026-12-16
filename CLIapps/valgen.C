@@ -34,7 +34,7 @@
 
 import qchem.ValenceBasisGen;   // ValenceBasisRecipe, GenerateValenceBasis/GenerateSeedDensity/AssembleBasisFile
 import qchem.PeriodicTable;     // thePeriodicTable(): symbol <-> Z (for the recipe report)
-import qchem.Reporting;         // report::SetConsole / Begin / EmitSection -- the console output framework
+import qchem.Reporting;         // report::SetConsole / Begin / Section / Set -- the console output framework
 import qchem.Pseudopotential.GTH_Potentials;   // GetGTHValences (enumerate valence/semicore PP variants)
 
 using namespace qchem;
@@ -381,20 +381,25 @@ int main(int argc, char** argv)
         {
             rpt::Begin("valgen " + element + " result");
             struct RunScope { ~RunScope() { rpt::End(); } } runScope;
-            rpt::json result;
-            result["energy"]     = g.energy;
-            result["converged"]  = g.converged;
-            long nExp = 0; for (const auto& [l, es] : exponentSets) nExp += (long)es.size();
-            result["nExponents"] = nExp;
-            if (floor)   // the complete-basis (accuracy-pool) reference + how far this window sits above it
+            // The floor SCF runs first, as its own nested run: the result section then holds only what this run decided.
+            double ef=0.0;
+            if (floor)   // the complete-basis (accuracy-pool) reference
             {
                 rpt::Log("valgen: computing the complete-basis energy floor (pool reference)...");
-                double ef=0.0;
-                { rpt::Run quiet("valgen " + element + " floor SCF"); ef = GenerateFloorEnergy(r); }   // nested (depth 2): console-quiet
-                result["Efloor"]  = ef;                          // ~complete-basis PP energy
-                result["gap_mHa"] = 1000.0 * (g.energy - ef);    // this window's incompleteness (positive = above floor)
+                rpt::Run quiet("valgen " + element + " floor SCF"); ef = GenerateFloorEnergy(r);   // nested (depth 2): console-quiet
             }
-            rpt::EmitSection("result", result);
+            {
+                rpt::Section section("result");
+                rpt::Set("energy",    g.energy);
+                rpt::Set("converged", g.converged);
+                long nExp = 0; for (const auto& [l, es] : exponentSets) nExp += (long)es.size();
+                rpt::Set("nExponents", nExp);
+                if (floor)
+                {
+                    rpt::Set("Efloor",  ef);                           // ~complete-basis PP energy
+                    rpt::Set("gap_mHa", 1000.0 * (g.energy - ef));     // this window's incompleteness (positive = above floor)
+                }
+            }
 
             // seed density (optional): the SAME pseudo-atom SCF, sampled to a spherical rho(r).  Its own SCF
             // gets a nested run (depth 2, quiet) -- we only want the charge/⟨r⟩ metrics, not a second SCF report.
@@ -402,15 +407,14 @@ int main(int argc, char** argv)
             {
                 rpt::Log("valgen: sampling the seed valence density...");
                 { rpt::Run quiet("valgen " + element + " seed SCF"); s = GenerateSeedDensity(r, ngrid, rmin, rmax); }
-                rpt::json sj;
-                sj["charge"]    = s->charge;
-                sj["meanR"]     = s->meanR;     // <r> diffuseness (an anion's exceeds the neutral atom's)
-                sj["converged"] = s->converged;
-                if (spin) sj["moment"] = s->moment;   // 4pi int r^2 (rho_up-rho_dn) dr ~ 2S (Hund)
-                sj["ngrid"]     = ngrid;
-                sj["rmin"]      = rmin;
-                sj["rmax"]      = rmax;
-                rpt::EmitSection("seed", sj);
+                rpt::Section section("seed");
+                rpt::Set("charge",    s->charge);
+                rpt::Set("meanR",     s->meanR);     // <r> diffuseness (an anion's exceeds the neutral atom's)
+                rpt::Set("converged", s->converged);
+                if (spin) rpt::Set("moment", s->moment);   // 4pi int r^2 (rho_up-rho_dn) dr ~ 2S (Hund)
+                rpt::Set("ngrid",     ngrid);
+                rpt::Set("rmin",      rmin);
+                rpt::Set("rmax",      rmax);
             }
         }
     }
