@@ -83,7 +83,7 @@ public:
     //!              factory gathers the group, so a caller that forgets it is a compile error, never a silently free evaluator.
     //! \param meshMaker  builds the separable PP's fallback quadrature over \a cell (a projector model with no closed-Gaussian face, at the
     //!              recipe only this evaluator knows, \c PPMeshParams).  DEMANDED, never null (V-MESH-FACTORY §4.4 (ii), user 2026-11-21).
-    GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
+    GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
                   std::shared_ptr<const GpwRasterLadder> ladder, const rvec3_t& kFrac, bool kIsReal,
                   bool homeCellOnly,
                   std::shared_ptr<const Symmetry::StarGroup> group,   // NO default: a forgotten one must not build a free evaluator
@@ -116,9 +116,9 @@ public:
     //!@{
     bool CanMakePointImages() const {return !itsHomeOnly;}
     const InstanceToken& ImageSource() const;
-    BasisSet::PointImages MakePointImages(const rvec3vec_t& pts) const;   //!< THROWS in the home-only mode (no images)
-    std::array<BasisSet::PointImages,3> MakePointGradientImages(const rvec3vec_t& pts) const;   //!< the gradient's, one record per direction
-    cvec_t ImagePhases(const BasisSet::PointImages& images) const;
+    PointImages MakePointImages(const rvec3vec_t& pts) const;   //!< THROWS in the home-only mode (no images)
+    std::array<PointImages,3> MakePointGradientImages(const rvec3vec_t& pts) const;   //!< the gradient's, one record per direction
+    cvec_t ImagePhases(const PointImages& images) const;
     //!@}
     chmat_t    OverlapMatrix()                 const;   //!< \f$\sum_R\langle i|j(\cdot-R)\rangle\f$
     chmat_t    KineticMatrix()                 const;   //!< \f$\sum_R\langle i|-\nabla^2|j(\cdot-R)\rangle\f$ (no 1/2)
@@ -140,11 +140,11 @@ public:
     //! \c PointSetPullback for SEVERAL blocks of my fold domain at once (\c LatticeCollocation::BlochPointPullbackFolded, each term's
     //! own phase).  THROWS if a term is outside my domain: the caller groups by domain.
     Gaussian::LatticeCollocation::PointPullback PointSetPullbackFolded(const rvec3vec_t& pts, const rvec_t& c,
-                                                                       const std::vector<BasisSet::KFoldTerm>& terms, const Structure* st) const;
+                                                                       const std::vector<KFoldTerm>& terms, const Structure* st) const;
     //! \c PointSetPullbackGGA for several blocks of my fold domain at once (\c LatticeCollocation::BlochPointPullbackGGAFolded), at one
     //! field {\a c, \a b}.  THROWS as \c PointSetPullbackFolded.
     Gaussian::LatticeCollocation::PointPullback PointSetPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
-                                                                          const std::vector<BasisSet::KFoldTerm>& terms, const Structure* st) const;
+                                                                          const std::vector<KFoldTerm>& terms, const Structure* st) const;
     Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> OneElectronPullback(int which, const chmat_t& Abar, const Structure* st) const;
 
     // --- isLattice_DFT_Evaluator surface: the DFT tier by COLLOCATION on the density grid (the genuinely-new GPW
@@ -273,7 +273,7 @@ public:
     const UnitCell& Cell() const [[clang::lifetimebound]] {return itsCell;}
     //! The molecular block these Bloch sums are built over -- for a consumer that needs its LMULTIPLET layout
     //! (the AoLMultipletSource face on the Bloch block forwards here; +U manifolds, 2026-09-19).
-    const BasisSet::Real_OIBS& MolecularBlock() const [[clang::lifetimebound]] {return *itsOrb;}
+    const Real_OIBS& MolecularBlock() const [[clang::lifetimebound]] {return *itsOrb;}
 
     // --- THE TRANSITION PAIR (doc/LinearResponsePlan.md §3d B2): the (k+q, k) siblings of the four ground-state
     //     closures, over the fit grid \a grid (its ladder cached under \a key, the fit basis's content ID).  This
@@ -302,10 +302,10 @@ private:
     //! The fold's terms as the lattice face takes them (each D with its own block's phase, into \a phases); THROWS on a term outside my
     //! fold domain.  \a who names the caller in the message.
     std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>>
-        LatticeFoldTerms(const std::vector<BasisSet::KFoldTerm>& terms, std::vector<Gaussian::LatticeSum1E::cellphase_t>& phases, const char* who) const;
+        LatticeFoldTerms(const std::vector<KFoldTerm>& terms, std::vector<Gaussian::LatticeSum1E::cellphase_t>& phases, const char* who) const;
     std::shared_ptr<const Symmetry::StarGroup> itsGroup;   //!< the imposed density group (never null: {E} on a free run -- §3)
-    std::shared_ptr<const BasisSet::Real_BS> itsMol;   //!< owns the molecular Gaussian basis (lifetime)
-    const BasisSet::Real_OIBS*          itsOrb = nullptr; //!< its single orbital block (op()/Gradient/size)
+    std::shared_ptr<const Real_BS> itsMol;   //!< owns the molecular Gaussian basis (lifetime)
+    const Real_OIBS*          itsOrb = nullptr; //!< its single orbital block (op()/Gradient/size)
     const Gaussian::Periodic_Gaussian_IBS* itsLat = nullptr; //!< the same block's periodic-1E capability (cross-cast)
     //! \brief THE COLLOCATION TOLERANCE POLICY (doc/OldPlans/ScreeningPlan.md), chosen by the run's setup (its policy, a declared
     //! CP2K deviation) and INJECTED at construction (V-SCREENER-ON-BASIS, lane B 2026-12-03), and handed to every

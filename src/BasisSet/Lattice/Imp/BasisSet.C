@@ -27,7 +27,7 @@ namespace qchem::BasisSet::Lattice
 // interface they pulled qchem.BasisSet.Internal.BasisSetImp (and through it BasisCache) into every importer of the factory, so a
 // BasisCache extension rebuilt SolidSetup / SolidCalculation / Deck and their tests.  Every client already holds the abstract Complex_BS.
 //! A tBasisSet<dcmplx> holding the plane-wave Bloch block(s); owns the IBS list (deleted with the basis).
-class PW_BasisSet : public BasisSet::BasisSetImp<dcmplx>
+class PW_BasisSet : public BasisSetImp<dcmplx>
 {
 public:
     //! Build one PlaneWave::PlaneWave_IBS per Brillouin-zone k-point of \a lat at cutoff \a Ecut (a single Gamma block
@@ -41,10 +41,10 @@ public:
 
 //! A tBasisSet<dcmplx> holding ONE \f$\Gamma\f$ GPW block (periodic Gaussians), built from a molecular
 //! Gaussian basis over the cell's atoms + a density-collocation cutoff.  The GPW sibling of PW_BasisSet.
-class GPW_BasisSet : public BasisSet::BasisSetImp<dcmplx>
+class GPW_BasisSet : public BasisSetImp<dcmplx>
 {
 public:
-    GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol,
+    GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                  std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const GPWParams& p);
     // The density star ops and the Shubnikov pair group are the imposition's (\c GetImposition, V-BS-SYMMETRY S3); the pair
     // projection is \c Symmetry::ProjectSpinPair over each block's \c DenseRepresentation.
@@ -147,7 +147,7 @@ static std::vector<KBlock> BuildKBlocks(const ::qchem::Lattice_3D& lat, const GP
     return blocks;
 }
 
-GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol,
+GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                            std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const GPWParams& p)
 {
     const rvec3_t kShift=p.kShift;
@@ -204,8 +204,8 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
             if (ops.magneticDirect.empty()) streamOps = ops.directDensity;
             else for (const auto& op : ops.magneticDirect)
                 if (op.sigma==SL::SpinAction::None) streamOps.push_back({op.W, op.tau});
-            const BasisSet::Real_OIBS* orb=nullptr;
-            for (auto ibs : mol->Iterate<BasisSet::Real_OIBS>()) { orb=ibs; break; }
+            const Real_OIBS* orb=nullptr;
+            for (auto ibs : mol->Iterate<Real_OIBS>()) { orb=ibs; break; }
             // THE NARROW FACE (ISP split 2026-09-08): building the fold is all this does, so it names the
             // StreamFoldable capability rather than the whole periodic aggregate.  The build is PURE (V-SYMOPS-ON-BASIS): the shared
             // molecular basis is not touched; the fold goes to the Γ block, which holds it and passes it to every collocation call.
@@ -255,33 +255,33 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
 // Compact irrep label for the report (symmetry symbol + spin arrow), via the Streamable Write().
 
 
-std::shared_ptr<const Gaussian::GpwRasterLadder> MakeRasterLadder(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol,
+std::shared_ptr<const Gaussian::GpwRasterLadder> MakeRasterLadder(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                                                                   const GPWParams& p, double ppSharpness)
 {
     if (!mol) throw std::invalid_argument("MakeRasterLadder: no molecular basis");
     return Gaussian::MakeRasterLadder(lat.GetUnitCell(), *mol, LadderInputs(p), ppSharpness);
 }
 
-Gaussian::RasterLadderSizes PredictRasterLadderSizes(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol, const GPWParams& p)
+Gaussian::RasterLadderSizes PredictRasterLadderSizes(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol, const GPWParams& p)
 {
     if (!mol) throw std::invalid_argument("PredictRasterLadderSizes: no molecular basis");
     return Gaussian::PredictRasterLadderSizes(lat.GetUnitCell(), *mol, LadderInputs(p));
 }
 
-void EmitGpwGrids(const Gaussian::GpwRasterLadder& ladder, const BasisSet::Real_BS& mol, const CrystalImposition& imp, const UnitCell& cell)
+void EmitGpwGrids(const Gaussian::GpwRasterLadder& ladder, const Real_BS& mol, const CrystalImposition& imp, const UnitCell& cell)
 {
     if (report::Depth()==0) return;
     ladder.ReportGrids(imp.densityGroup.get());
     // The lattice-sum economy readout (grids.latticeSums + the [lattice sums] console line): the numbers that JUMP when diffuse
     // functions are added -- the owner of the screens (the molecular basis's orbital block) reports them.
-    for (auto ibs : mol.Iterate<BasisSet::Real_OIBS>())
+    for (auto ibs : mol.Iterate<Real_OIBS>())
         if (const auto* lat=dynamic_cast<const Gaussian::LatticeSum1E*>(ibs)) { lat->EmitLatticeSumReport(cell); break; }   // abstract -> abstract
 }
 
 // ------------------------------------------------------------------ the VET-STAGE TRIM (pin 22)
 
 VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
-                           const std::function<std::shared_ptr<const BasisSet::Real_BS>(const Gaussian::LMultipletTrim&)>& make,
+                           const std::function<std::shared_ptr<const Real_BS>(const Gaussian::LMultipletTrim&)>& make,
                            const GPWParams& p, double orthoTol)
 {
     // The cell's sites, to name an LMultiplet's element from its centre.
@@ -329,7 +329,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                 const std::vector<size_t> drops=qchem::PivotedCholeskyDrops<U>(S, orthoTol);
                 if (drops.empty()) return;
                 nDrops+=drops.size();
-                const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b.get());   // abstract -> abstract
+                const auto* src=dynamic_cast<const AoLMultipletSource*>(b.get());   // abstract -> abstract
                 if (!src) throw std::logic_error("VetStageTrim: a Bloch block that cannot name its LMultiplets (no AoLMultipletSource)");
                 const auto lMultiplets=src->GetAoLMultiplets();
                 for (size_t idx : drops)
@@ -403,7 +403,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
 
 //--------------------------------------------------------------------------------------------- THE CONTRACTION WHAT-IF
 ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
-                                     std::shared_ptr<const BasisSet::Real_BS> untrimmed, const GPWParams& p)
+                                     std::shared_ptr<const Real_BS> untrimmed, const GPWParams& p)
 {
     std::vector<std::pair<int,rvec3_t>> sites;
     lat.GetUnitCell().ForEachSite([&](int Z, const rvec3_t& R, bool){ sites.push_back({Z,R}); });
@@ -441,7 +441,7 @@ ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat,
             itsK.push_back(os.str());
             using U=typename decltype(b->MakeOverlap())::ElementType;   // the block scalar (unevaluated)
             itsS.push_back(cbs.GetOverlap().template Of<U>()[SpatialIrrep(b->GetSymt())].Ref());   // the block's own scalar, as the vet stage factorizes it
-            const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b.get());   // abstract -> abstract
+            const auto* src=dynamic_cast<const AoLMultipletSource*>(b.get());   // abstract -> abstract
             if (!src) throw std::logic_error("ContractionConditioning: a Bloch block that cannot name its Contractions (no AoLMultipletSource)");
             std::vector<std::vector<size_t>> aos(itsContractions.size());
             for (const auto& sh : src->GetAoLMultiplets())
@@ -587,12 +587,12 @@ ContractionConditioning::Answer ContractionConditioning::Analyze(const std::vect
     return a;
 }
 
-Complex_BS* GPWFactory(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol,
+Complex_BS* GPWFactory(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                        std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const GPWParams& p)
 {
     return new GPW_BasisSet(lat, std::move(mol), std::move(meshMaker), p);
 }
-Complex_BS* GPWFactory(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol,
+Complex_BS* GPWFactory(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                        std::shared_ptr<const qcMesh::MeshMaker> meshMaker, double densityEcut, rvec3_t kShift,
                        Gaussian::CellImages images, double cutoffFactor)
 {

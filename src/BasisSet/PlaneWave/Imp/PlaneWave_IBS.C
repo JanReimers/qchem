@@ -49,13 +49,13 @@ PlaneWave_IBS::Monomial PlaneWave_IBS::MakeMonomial(const Symmetry::SymOp& g) co
 }
 
 
-PlaneWave_IBS::PlaneWave_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const ReciprocalLattice& recip, const sym_t& irrep, double Ecut)
-    : BasisSet::IrrepBasisSetImp<dcmplx>(irrep, cache)
+PlaneWave_IBS::PlaneWave_IBS(const std::shared_ptr<BasisCache>& cache, const ReciprocalLattice& recip, const sym_t& irrep, double Ecut)
+    : ::qchem::BasisSet::IrrepBasisSetImp<dcmplx>(irrep, cache)
     , PW_Evaluator(recip, Symmetry::Lattice_3D::Getk(irrep), Ecut) // the Bloch irrep IS the k-label; pry it out
 {}
 
 // Convenience: build the Bloch irrep from BZ-grid indices and delegate to the primary constructor.
-PlaneWave_IBS::PlaneWave_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const ReciprocalLattice& recip, const ivec3_t& N,
+PlaneWave_IBS::PlaneWave_IBS(const std::shared_ptr<BasisCache>& cache, const ReciprocalLattice& recip, const ivec3_t& N,
                              const ivec3_t& kIndex, double Ecut)
     : PlaneWave_IBS(cache, recip, Symmetry::BlochFactory(N,kIndex), Ecut)
 {}
@@ -346,9 +346,9 @@ struct SetManifold
         }
     }
 };
-std::vector<SetManifold> Manifolds(const BasisSet::AtomCentredSet& set)
+std::vector<SetManifold> Manifolds(const AtomCentredSet& set)
 {
-    const auto* g=dynamic_cast<const BasisSet::AtomCentredSet_Gaussian*>(&set);
+    const auto* g=dynamic_cast<const AtomCentredSet_Gaussian*>(&set);
     if (!g) throw std::invalid_argument("PlaneWave_IBS: the +U set must carry the closed-Gaussian face (AtomCentredSet_Gaussian)");
     std::vector<SetManifold> f;
     for (size_t M=0;M<set.Count();M++)
@@ -446,13 +446,13 @@ chmat_t PlaneWave_IBS::MakeSetOverlap(const AtomCentredSet& set) const
 BasisSet::cFIT_CD_ABS* PlaneWave_IBS::CreateCDFitBasisSet(const Structure*) const
 {
     PW_Grid_Evaluator gamma(Recip(), rvec3_t(0.0,0.0,0.0), Ecut()*4.0);
-    return new PlaneWaveFit_IBS(std::make_shared<BasisSet::BasisCache>(), gamma, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "densityFit", /*holdsOrbitalPairs*/true);
+    return new PlaneWaveFit_IBS(std::make_shared<BasisCache>(), gamma, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "densityFit", /*holdsOrbitalPairs*/true);
 }
 
 // The overlap-metric (Vxc) sibling: a DISTINCT fit-basis instance (same k=0 Gamma grid as the CD one when
 // relCutoff matches; a GGA's denser Vxc grid diverges them via a larger GridCutoffFactor()).
 // PlaneWaveFit_IBS IS-A cFIT_SF_ABS.
-BasisSet::cFIT_SF_ABS* PlaneWave_IBS::CreateVxcFitBasisSet(const Structure*, const BasisSet::FitQuadrature*, double fitCutoffFactor) const
+BasisSet::cFIT_SF_ABS* PlaneWave_IBS::CreateVxcFitBasisSet(const Structure*, const FitQuadrature*, double fitCutoffFactor) const
 {
     // A BLOCK builds only its OWN fitted representation (see the GPW sibling): delta-vs-fitted is the
     // whole-set tBasisSet factory's decision.
@@ -460,7 +460,7 @@ BasisSet::cFIT_SF_ABS* PlaneWave_IBS::CreateVxcFitBasisSet(const Structure*, con
     // Ecut_fit = 4 Ecut -- the density ball, as the CD fit above and QE's density grid.  At relCutoff 1 (every LDA) this ball was
     // the WAVEFUNCTION ball: XC saw rho[D] with its G_max..2 G_max layer cut off (the PW harness anchors; RequirePin28 caught it).
     PW_Grid_Evaluator gamma(Recip(), rvec3_t(0.0,0.0,0.0), Ecut()*std::max(4.0, fitCutoffFactor));
-    return new PlaneWaveFit_IBS(std::make_shared<BasisSet::BasisCache>(), gamma, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "vxcFitGrid", /*holdsOrbitalPairs*/true);
+    return new PlaneWaveFit_IBS(std::make_shared<BasisCache>(), gamma, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "vxcFitGrid", /*holdsOrbitalPairs*/true);
 }
 
 std::string PlaneWave_IBS::BasisSetID() const

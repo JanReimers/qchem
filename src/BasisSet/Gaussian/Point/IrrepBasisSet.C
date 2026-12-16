@@ -389,7 +389,7 @@ private:
         size_t Na=aE.size(), Nc=cE.size();
         // The fit's primitives are another owner's: this fill's lookups go to ONE scratch store that dies with the fill (S5), so the
         // reuse across the fill's elements stays and nothing of the fit's lands in the parent's store.
-        const BasisSet::PrimitiveStore scratch;
+        const PrimitiveStore scratch;
         PairProjection<double> s3;
         for (size_t ic=0; ic<Nc; ic++)
         {

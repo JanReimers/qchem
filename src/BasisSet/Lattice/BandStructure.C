@@ -20,7 +20,7 @@ export namespace qchem::BasisSet::Lattice
 //! Returns the band energies (LASolver order, ascending).  Works for any Orbital_1E_IBS<dcmplx> -- the
 //! k lives inside \a ibs.  Vext is whatever external potential the caller chose (a nuclear structure
 //! factor, a model cosine via MakeOverlap, a pseudopotential, ...).
-inline rvec_t SolveBands(const BasisSet::Orbital_1E_IBS<dcmplx>& ibs, const chmat_t& Vext)
+inline rvec_t SolveBands(const ::qchem::BasisSet::Orbital_1E_IBS<dcmplx>& ibs, const chmat_t& Vext)
 {
     chmat_t O=ibs.MakeOverlap();
     chmat_t H=0.5*ibs.MakeKinetic() + Vext;
@@ -31,7 +31,7 @@ inline rvec_t SolveBands(const BasisSet::Orbital_1E_IBS<dcmplx>& ibs, const chma
 }
 
 //! Convenience: the external potential is the nuclear attraction of the atoms in \a cl.
-inline rvec_t SolveBands(const BasisSet::Orbital_1E_IBS<dcmplx>& ibs, const Structure* cl)
+inline rvec_t SolveBands(const ::qchem::BasisSet::Orbital_1E_IBS<dcmplx>& ibs, const Structure* cl)
 {
     return SolveBands(ibs, ibs.MakeNuclear(cl));
 }

@@ -104,7 +104,7 @@ double ExponentAtCutoff(double cutoff, double eps)
     return cutoff/(4.0*std::log(1.0/eps));
 }
 
-GpwRasterLadder::GpwRasterLadder(PlanOnly, const UnitCell& cell, const BasisSet::Resolution& res, double resEps, double densityEcut,
+GpwRasterLadder::GpwRasterLadder(PlanOnly, const UnitCell& cell, const Resolution& res, double resEps, double densityEcut,
                                  double cutoffFactor, double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol,
                                  double ppSharpness)
     : itsInputs{densityEcut, cutoffFactor, ladderFactor, rasterFields, tol}
@@ -121,7 +121,7 @@ GpwRasterLadder::GpwRasterLadder(PlanOnly, const UnitCell& cell, const BasisSet:
     itsL0Rung = itsTol.mgridEcuts.empty() && itsL0Ecut < RungGateEcut(itsRelCutoffSafety, itsTol.rungGateC, itsAlphaMax);
 }
 
-GpwRasterLadder::GpwRasterLadder(const UnitCell& cell, const BasisSet::Resolution& res, double resEps, double densityEcut, double cutoffFactor,
+GpwRasterLadder::GpwRasterLadder(const UnitCell& cell, const Resolution& res, double resEps, double densityEcut, double cutoffFactor,
                                  double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol, double ppSharpness)
     : GpwRasterLadder(PlanOnly{}, cell, res, resEps, densityEcut, cutoffFactor, ladderFactor, rasterFields, tol, ppSharpness)
 {
@@ -136,7 +136,7 @@ GpwRasterLadder::GpwRasterLadder(const UnitCell& cell, const BasisSet::Resolutio
     itsLevels=MakeLevels(itsGrid);
 }
 
-RasterLadderSizes GpwRasterLadder::PredictSizes(const UnitCell& cell, const BasisSet::Resolution& res, double resEps, double densityEcut,
+RasterLadderSizes GpwRasterLadder::PredictSizes(const UnitCell& cell, const Resolution& res, double resEps, double densityEcut,
                                                 double cutoffFactor, double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol)
 {
     const GpwRasterLadder rules(PlanOnly{}, cell, res, resEps, densityEcut, cutoffFactor, ladderFactor, rasterFields, tol, 0.0);
@@ -436,21 +436,21 @@ RasterLevels GpwRasterLadder::MakeVlocLongLevels(double beta, double lnE) const
     return L;
 }
 
-std::shared_ptr<const GpwRasterLadder> MakeRasterLadder(const UnitCell& cell, const BasisSet::Real_BS& mol, const RasterLadderInputs& in,
+std::shared_ptr<const GpwRasterLadder> MakeRasterLadder(const UnitCell& cell, const Real_BS& mol, const RasterLadderInputs& in,
                                                         double ppSharpness)
 {
     size_t nOrb=0;                               // the single orbital block of the raw molecular basis (the evaluator's itsOrb)
-    for ([[maybe_unused]] auto ibs : mol.Iterate<BasisSet::Real_OIBS>()) nOrb++;
+    for ([[maybe_unused]] auto ibs : mol.Iterate<Real_OIBS>()) nOrb++;
     if (nOrb!=1) throw std::logic_error("MakeRasterLadder: a molecular basis with "+std::to_string(nOrb)+" orbital blocks (one expected)");
     const double eps=GpwRasterLadder::kResolutionEps;
     return std::make_shared<const GpwRasterLadder>(cell, mol.MakeResolution(eps), eps, in.densityEcut, in.cutoffFactor, in.ladderFactor,
                                                    in.rasterFields, in.tol, ppSharpness);
 }
 
-RasterLadderSizes PredictRasterLadderSizes(const UnitCell& cell, const BasisSet::Real_BS& mol, const RasterLadderInputs& in)
+RasterLadderSizes PredictRasterLadderSizes(const UnitCell& cell, const Real_BS& mol, const RasterLadderInputs& in)
 {
     size_t nOrb=0;                               // the one orbital block MakeRasterLadder demands
-    for ([[maybe_unused]] auto ibs : mol.Iterate<BasisSet::Real_OIBS>()) nOrb++;
+    for ([[maybe_unused]] auto ibs : mol.Iterate<Real_OIBS>()) nOrb++;
     if (nOrb!=1) throw std::logic_error("PredictRasterLadderSizes: a molecular basis with "+std::to_string(nOrb)+" orbital blocks (one expected)");
     const double eps=GpwRasterLadder::kResolutionEps;
     return GpwRasterLadder::PredictSizes(cell, mol.MakeResolution(eps), eps, in.densityEcut, in.cutoffFactor, in.ladderFactor, in.rasterFields, in.tol);

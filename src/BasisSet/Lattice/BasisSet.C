@@ -47,7 +47,7 @@ Complex_BS* Factory(Type type, const ::qchem::Lattice_3D& lat, double Ecut, cons
 //!        \f$=0\f$ = 1E-only; \f$>0\f$ = explicit Hartree cutoff (\c cerr warning if under-resolved).
 //! \param images  the lattice-image MODE (\c Gaussian::CellImages::Periodic default; \c HomeCellOnly = the box gates).
 //! \param cutoffFactor  \f$C\ge4\f$ in the density-grid floor \f$C\cdot\alpha_{\max}\f$ (default 4).
-Complex_BS* GPWFactory(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol,
+Complex_BS* GPWFactory(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                        std::shared_ptr<const qcMesh::MeshMaker> meshMaker, double densityEcut, rvec3_t kShift={0,0,0},
                        Gaussian::CellImages images=Gaussian::CellImages::Periodic, double cutoffFactor=2.0);
 
@@ -143,7 +143,7 @@ struct GPWParams
 //! The struct-parameter factory (preferred surface; the positional overload above forwards here).
 //! \a meshMaker: the maker over \a lat's cell (the point's \c StructureMeshMaker<UnitCell>, V-MESH-FACTORY §4.4), shared by every k-block
 //! like \a mol and the ladder; each block's PP fallback quadrature is built by it.  DEMANDED, never null.
-Complex_BS* GPWFactory(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol,
+Complex_BS* GPWFactory(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                        std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const GPWParams& p = {});
 
 //! \brief THE ONE BUILDER of a GPW point's raster ladder (V-BS-RASTER): the density grid and its multigrid levels from the k-independent
@@ -152,18 +152,18 @@ Complex_BS* GPWFactory(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Bas
 //! STEP 1 states the PP's demand as that one number; step 2 replaces it with the PP set's own resolution answer, combined with the
 //! basis's \c MakeResolution.  The facade calls it per geometry point and holds the result; \c GPWFactory calls it (with no PP) when
 //! the caller handed no ladder in.  Throws if \a mol has no Gaussian orbital block (nothing to size a raster from).
-std::shared_ptr<const Gaussian::GpwRasterLadder> MakeRasterLadder(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol,
+std::shared_ptr<const Gaussian::GpwRasterLadder> MakeRasterLadder(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                                                                   const GPWParams& p = {}, double ppSharpness = 0.0);
 //! \brief The SIZES \c MakeRasterLadder would build from the same params (\c Gaussian::PredictRasterLadderSizes), building no level:
 //! what the facade's resource policy admits before the ladder's G spheres are paid for (lane B 2026-12-01).
-Gaussian::RasterLadderSizes PredictRasterLadderSizes(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol, const GPWParams& p);
+Gaussian::RasterLadderSizes PredictRasterLadderSizes(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol, const GPWParams& p);
 
 //! \brief The GPW `grids` facts of one geometry point, written CURSOR-RELATIVE into the caller's open scope (the facade opens "grids"):
 //! the \a ladder's own (its levels, settings and audit rows, the {G}-star column under \a imp's density ops) and then \a mol's
 //! lattice-sum economy.  Each piece is asked of its owner -- no basis block is consulted.  Call it AFTER the conditioning pre-flight,
 //! so a singular basis aborts first.  No-op if a run is not open.  \a cell is the point's cell, which the lattice sums are reported over
 //! (it rode in the imposition until V-MESH-FACTORY step 4: an imposition supplies ops, never geometry).
-void EmitGpwGrids(const Gaussian::GpwRasterLadder& ladder, const BasisSet::Real_BS& mol, const CrystalImposition& imp, const UnitCell& cell);
+void EmitGpwGrids(const Gaussian::GpwRasterLadder& ladder, const Real_BS& mol, const CrystalImposition& imp, const UnitCell& cell);
 
 //! \brief THE VET-STAGE TRIM (doc/Pins.md pin 22): the cell basis with its near-dependent diffuse LMultiplets
 //! removed ONCE, per element, BEFORE anything downstream is built -- so that the ortho step at \a orthoTol has
@@ -183,13 +183,13 @@ void EmitGpwGrids(const Gaussian::GpwRasterLadder& ladder, const BasisSet::Real_
 //! Reports its decision as a BASIS (element, l, exponents), never as AO indices (pin 17 / pin 22).
 struct VetTrimResult
 {
-    std::shared_ptr<const BasisSet::Real_BS> mol;    //!< the trimmed cell basis (== make(trim))
+    std::shared_ptr<const Real_BS> mol;    //!< the trimmed cell basis (== make(trim))
     Gaussian::LMultipletTrim                      trim;   //!< what was removed; empty when nothing was
 };
 //! \a meshMaker: the maker over \a lat's cell, which every GPW basis the vet builds demands (V-MESH-FACTORY §4.4); the vet's analytic
 //! overlaps build no mesh.
 VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
-                           const std::function<std::shared_ptr<const BasisSet::Real_BS>(const Gaussian::LMultipletTrim&)>& make,
+                           const std::function<std::shared_ptr<const Real_BS>(const Gaussian::LMultipletTrim&)>& make,
                            const GPWParams& p, double orthoTol);
 
 //! \brief THE CONTRACTION WHAT-IF (the user 2026-11-11, the GUI's basis-conditioning table): which CONTRACTION to switch off, judged by what
@@ -222,7 +222,7 @@ public:
         bool Healthy() const {return aoDrops==0;}
     };
     ContractionConditioning(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,   //!< \a meshMaker as VetStageTrim's
-                      std::shared_ptr<const BasisSet::Real_BS> untrimmed, const GPWParams& p);
+                      std::shared_ptr<const Real_BS> untrimmed, const GPWParams& p);
     const std::vector<Contraction>& Contractions() const [[clang::lifetimebound]] {return itsContractions;}
     //! \a kept: one flag per \c Contractions() entry.  \a floor: the pivot floor (an orthoTol) and the near-null eigenvalue bound.
     //! WRITES ITS RECORD one level in (the caller opens the scope): the verdict, a \c blocks row per k, a \c shells row per Contraction.
