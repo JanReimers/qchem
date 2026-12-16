@@ -9,6 +9,7 @@ target_sources(qcMath PRIVATE
     Imp/PointSampling.C
     Imp/GaussianSlater.C
     Imp/Smearing.C
+    Imp/Projections.C   # the projections record's out-of-line bodies (HeldBytes)
     )
 target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Constants.cpp

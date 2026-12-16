@@ -33,7 +33,7 @@ static EnergyBreakdown Run(const Molecule& mol, Model model, SpinGroup pol, bool
                            Angular angular = Angular::Cartesian)
 {
     // The facade's default seed (auto SAD for DFT, CoreGuess for HF) -- the SAD polarized-DFT path is now
-    // robust (FittedVxcPol handles the spin-agnostic seed; see M_DFT.WaterPolarizedSAD).  This is an
+    // robust (FittedVxcPol handles the spin-agnostic seed; see DZVP_H2O.Xalpha_Pol_eqUnPol).  This is an
     // invariance test anyway, so the converged energy is seed-independent.
     RunOptions o{.spin=pol, .model=model, .imposeSymmetry=symmetry, .scf=tight, .molecule={.basis="dzvp", .angular=angular}};
     // The claim is symmetric == non-symmetric ON ONE MESH, so it needs no converged mesh: the DFT runs keep the old 12-direction
@@ -59,11 +59,11 @@ static void CheckWaterDFT(SpinGroup pol, double tol)
     EXPECT_NEAR(ebSym.GetTotalEnergy(), ebRef.GetTotalEnergy(), tol) << "DFT symmetric == non-symmetric";
 }
 
-TEST(M_Sym, water_DFT_unpolarized) { CheckWaterDFT(SpinGroup::UnPolarized, 1e-5); }
+TEST(DZVP_H2O, RIJ_Xalpha_Imp_eqFree) { CheckWaterDFT(SpinGroup::UnPolarized, 1e-5); }
 // Polarized (unrestricted) Xalpha: with DIIS driving from the start the non-symmetric and SALC runs
 // converge to the SAME stationary point to ~12 digits -- the SALC transform is exact.  (See
 // memory project_msym_layout_ub: the old loose 1e-3 was masking a non-convergent run.)
-TEST(M_Sym, water_DFT_polarized)   { CheckWaterDFT(SpinGroup::Polarized, 1e-6); }
+TEST(DZVP_H2O, RIJ_Xalpha_Imp_Pol_eqFree)   { CheckWaterDFT(SpinGroup::Polarized, 1e-6); }
 
 // Symmetry-adapted water HF (real DZVP basis) must equal the non-symmetric run, both for the closed-shell
 // unpolarized and (since water is closed shell) the polarized Hamiltonian -- and the absolute energy /
@@ -80,15 +80,15 @@ static void CheckWaterHF(SpinGroup pol)
     EXPECT_NEAR(ebRef.GetVirial(), -2.0, 0.02) << "virial 2+V/K should be ~0 at the HF minimum";
 }
 
-TEST(M_Sym, water_HF_unpolarized) { CheckWaterHF(SpinGroup::UnPolarized); }
-TEST(M_Sym, water_HF_polarized)   { CheckWaterHF(SpinGroup::Polarized); }
+TEST(DZVP_H2O, HF_Imp_eqFree) { CheckWaterHF(SpinGroup::UnPolarized); }
+TEST(DZVP_H2O, HF_Imp_Pol_eqFree)   { CheckWaterHF(SpinGroup::Polarized); }
 
 // SPHERICAL SALC end-to-end (OpenWork A, S3a-S5): the in-house MnD-spherical basis (real solid harmonics;
 // water/dzvp carries the O d LMultiplet, so the harmonic path is genuinely exercised) symmetry-adapted must
 // equal the un-adapted spherical run.  This drives ExtractAoLMultiplets(SphData) + SphericalLMultipletRep through the
 // SALC pipeline and the SymmetryAdapt SphData dispatch.  We assert only adapted == un-adapted (the SALC
 // invariant); the spherical absolute energy differs from Cartesian by the dropped d s-contaminant (see
-// M_DFT.WaterSpherical), so we bound it loosely for physical sanity.
+// DZVP_H2O.Sph_Xalpha_MatchesPySCF), so we bound it loosely for physical sanity.
 static void CheckWaterHFSpherical(SpinGroup pol)
 {
     const Molecule water = qchem::StructureData::GetMolecule("H2O");
@@ -97,8 +97,8 @@ static void CheckWaterHFSpherical(SpinGroup pol)
     EXPECT_NEAR(ebSym.GetTotalEnergy(), ebRef.GetTotalEnergy(), 1e-6) << "spherical: symmetric == non-symmetric";
     EXPECT_NEAR(ebRef.GetTotalEnergy(), -76.0, 0.5) << "physical sanity (water HF ~ -76 Ha)";
 }
-TEST(M_Sym, water_HF_spherical_unpolarized) { CheckWaterHFSpherical(SpinGroup::UnPolarized); }
-TEST(M_Sym, water_HF_spherical_polarized)   { CheckWaterHFSpherical(SpinGroup::Polarized); }
+TEST(DZVP_H2O, Sph_HF_Imp_eqFree) { CheckWaterHFSpherical(SpinGroup::UnPolarized); }
+TEST(DZVP_H2O, Sph_HF_Imp_Pol_eqFree)   { CheckWaterHFSpherical(SpinGroup::Polarized); }
 
 // Rotate v by Euler (Rz(a) Ry(b) Rx(c)) -- a generic, non-axis-aligned orientation.
 static Vector3D<double> Rotate(const Vector3D<double>& v, double a, double b, double c)
@@ -135,6 +135,6 @@ static void CheckMovedWaterHF(const Molecule& mol)
     EXPECT_NEAR(ebSym.GetTotalEnergy(), -76.022903, 1e-4) << "invariant under rigid rotation/translation";
 }
 
-TEST(M_Sym, water_translated)         { CheckMovedWaterHF(MakeWaterMoved(0,0,0,      Vector3D<double>(2.0,-3.0,1.5))); }
-TEST(M_Sym, water_rotated)            { CheckMovedWaterHF(MakeWaterMoved(0.7,1.1,0.3, Vector3D<double>(0,0,0)));       }
-TEST(M_Sym, water_rotated_translated) { CheckMovedWaterHF(MakeWaterMoved(0.7,1.1,0.3, Vector3D<double>(2.0,-3.0,1.5)));}
+TEST(DZVP_H2O, HF_Imp_eqTranslated)         { CheckMovedWaterHF(MakeWaterMoved(0,0,0,      Vector3D<double>(2.0,-3.0,1.5))); }
+TEST(DZVP_H2O, HF_Imp_eqRotated)            { CheckMovedWaterHF(MakeWaterMoved(0.7,1.1,0.3, Vector3D<double>(0,0,0)));       }
+TEST(DZVP_H2O, HF_Imp_eqRotatedTranslated) { CheckMovedWaterHF(MakeWaterMoved(0.7,1.1,0.3, Vector3D<double>(2.0,-3.0,1.5)));}

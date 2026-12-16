@@ -276,7 +276,7 @@ include(GoogleTest)
 #      2026-10-30): the routine long tier is `ctest -j3 -L long -LE "panel|periodic"` (item 5), and a landing adds `-L panel` only when it
 #      touches the SCF path (SCFAccelerator / SCFIterator / mixers / Calculation's SCF).  The `_Panel_Long` passes carry TIMEOUT
 #      14400 (4 h): serial `GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Converges_Panel_Long` outran 7200 s (4268 s at 4 threads).  The
-#      plain `_Long` pass carries TIMEOUT 3600: its slowest case, `GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long`, took 1294-1347 s serial,
+#      plain `_Long` pass carries TIMEOUT 3600: its slowest case, `GPW_MnO.Γ_Becke_U_LMult_Shub_Pol_Smear_CP2K_Long`, took 1294-1347 s serial,
 #      too close to ctest's 1500 s default -- an explicit margin until the cheap twins replace these (OpenWork §3 "Every `_Long`
 #      test re-proves its claim at the cheapest resolution").
 #   5. THE PERIODIC TIER (OpenWork §3 "Every `_Long` test re-proves its claim at the cheapest resolution", controller ruling
@@ -318,8 +318,8 @@ set(QCHEM_NIGHTLY
     "GPW_TiO2.k222_RelaxesToCP2KsCell_Long"                                  # the same row (controller ruling 2026-11-28): u +2.6e-4 and E -163 uHa off CP2K on the stated mesh, routing converged
 )
 set(QCHEM_PERIODIC
-    "GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long"                                   # twin: GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long (vendored states)
-    "GPW_MnO.k222_Becke_Shub_Pol_Smear_CP2K_Long"                                  # cold k-mesh oracle (~2 h serial); twin: GPW_Mn2Box.k211_Becke_Pol_Smear_EqualsItsSupercellAtGamma_Long (the k-phase identity)
+    "GPW_MnO.Γ_Becke_U_LMult_Shub_Pol_Smear_CP2K_Long"                                   # twin: GPW_MnO.Γ_Becke_U_LMult_Shub_Pol_Smear_Saved_CP2K_Long (vendored states)
+    "GPW_MnO.k222_Becke_Shub_Pol_Smear_CP2K_Long"                                  # cold k-mesh oracle (~2 h serial); twin: GPW_Mn2Box.k211_Becke_Pol_Smear_SAD_EqualsItsSupercellAtGamma_Long (the k-phase identity)
     "ResponseLittleGroup.GPW_Si_k222_q222_Becke_ReducedEqualsFull_Long"     # twin: ResponseLittleGroup.GPW_Si_k222_q211_Becke_ReducedEqualsFull
     "ResponseLittleGroup.GPW_Si_k222_q211_ReducedEqualsFull_Long"           # (uniform raster) same twin: the cost is per q per solve
     "GPW_TiO2.k222_RelaxesToCP2KsCell_Long"                                 # cold rutile relaxation (55 min, 4 threads); twin: GPW_TiO2.k222_CP2KsCellIsStationary_Long (one point)
@@ -356,7 +356,7 @@ list(JOIN QCHEM_KNOWNRED_SHORT ":" _qchemKnownRedShort)
 # the case still FAILS as a Timeout, but its state is saved and the failure names where.  THE GRACE must cover one iteration plus the
 # save, but ctest REFUSES a grace of 60 s or more (measured, ctest 4.2.3: "TIMEOUT_SIGNAL_GRACE_PERIOD "300" is not less than the maximum
 # of "60" seconds" -- and the case is then Not Run), so 59 s, ctest's ceiling.  The slowest per-iteration walls in the banked logs are up
-# to ~193 s (an upper bound, setup included: test time / SCF iterations; GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long, MnO eqSAD 177 s in
+# to ~193 s (an upper bound, setup included: test time / SCF iterations; GPW_MnO.Γ_Becke_U_LMult_Shub_Pol_Smear_Saved_CP2K_Long, MnO eqSAD 177 s in
 # main-5cbd0f67_long.log), so on THOSE gates the kill can land before the iteration ends and nothing is saved: the case fails as a plain
 # Timeout, exactly as before.  The fix for them is a watchdog that signals at (TIMEOUT - one iteration) -- an OpenWork row, not this one.
 set(QCHEM_ITMAIN_TIMEOUT_GRACE 59)
@@ -656,8 +656,9 @@ set(CMAKE_CXX_FLAGS_DEBUG   "-g -O0")
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror=inconsistent-missing-override>)
 
 # THE WARNING SET (D-WARNINGS; user rulings 2026-12-03: "(a) the proposed set (recommended)" and, for -Woverloaded-virtual, "(i) silence
-# it with a comment and fix the 6 outliers").  -Wall -Wextra on every qchem target (third-party headers arrive as system headers), NOT
-# -Werror: warnings are visible, not fatal.  The four -Wno- are measured choices, not noise-hiding:
+# it with a comment and fix the 6 outliers").  -Wall -Wextra on every qchem target (third-party headers arrive as system headers), and
+# -Werror on our own sources since 2026-12-15 (below, at add_subdirectory(src)).  THIS is the one place a warning is turned off, by name,
+# with its reason.  The four -Wno- are measured choices, not noise-hiding:
 #   missing-designated-field-initializers / missing-field-initializers: they fight the house idiom `{.why="..."}` (designated init that
 #     relies on member defaults) -- 113 of the ~180 sites the first count found;
 #   unused-parameter: an override that ignores an argument is normal under the abstract faces;
@@ -683,9 +684,24 @@ endif()
 
 target_compile_definitions(qchem PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 target_link_libraries(qchem qcOptimize qcResponse qcWaveFunction qcSCFAccelerator qcOrbitals qcHamiltonian qcChargeDensity qcFitting qcFactory qcGaussian_BS qcRadial_BS qcLattice_BS qcPlaneWave_BS qcBasisSet qcLASolver qcStructure qcMesh qcSymmetry lapack blas)
+# WARNINGS ARE ERRORS IN OUR OWN CODE (D-WARNINGS step 3; user 2026-12-15: "yes that is fine.  I suspect that if we simply disagree
+# with a certain warning, we can just disable it.").  -Werror rides the directory property for exactly src/, IntegrationTests/ and
+# CLIapps/ (a subdirectory copies its parent's options when it is added), then leaves it, so no third-party code gets it: the pinned
+# libraries (googletest, libxc, libcint) are added before this point, the header-only ones arrive as system headers, and pybind/
+# (nanobind's own sources) after it.  A warning we DISAGREE with is turned off BY NAME in THE WARNING SET above, with its reason
+# there -- never a pragma in the source.  -DQCHEM_WERROR=OFF is for a user on another compiler whose new warnings we have not seen.
+option(QCHEM_WERROR "Treat warnings in qchem's own sources (src/, IntegrationTests/, CLIapps/) as errors" ON)
+if(QCHEM_WERROR)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror>)
+endif()
 add_subdirectory(src)
 add_subdirectory(./IntegrationTests)
 add_subdirectory(./CLIapps)
+if(QCHEM_WERROR)
+    get_property(_qchemDirOpts DIRECTORY PROPERTY COMPILE_OPTIONS)
+    list(REMOVE_ITEM _qchemDirOpts "$<$<COMPILE_LANGUAGE:CXX>:-Werror>")
+    set_property(DIRECTORY PROPERTY COMPILE_OPTIONS "${_qchemDirOpts}")
+endif()
 
 # The CLI apps ride every sweep build: a stale rundeck/valgen against a rebuilt libqchem segfaulted (lane G) or silently dropped
 # its report (lane H, 2026-11-11), because no sweep or nightly relinked them.  A new app in CLIapps/ joins this list.

@@ -76,7 +76,8 @@ static Pool PoolFor(AtomType type, SpinGroup pol, int Z)
 struct AtomDFTCase { AtomType type; int Z; SpinGroup spin; Model model; double tol; };   // exponent-pool atom DFT
 struct PGCase      { int Z; SpinGroup spin; double tol; };                               // molecular basis on an atom
 
-template <class T> std::string ZName(const testing::TestParamInfo<T>& i) { return "Z" + std::to_string(i.param.Z); }
+// The test grammar's parameter is the element symbol (.../Kr, not .../Z36).
+template <class T> std::string ZName(const testing::TestParamInfo<T>& i) { return thePeriodicTable().GetSymbol(i.param.Z); }
 // What ctest NAMES the case: CMake's pretty values take the printed parameter, and a struct prints as its raw bytes without this.
 static void PrintTo(const AtomDFTCase& c, std::ostream* os) { *os << ZName<AtomDFTCase>({c, 0}); }
 static void PrintTo(const PGCase& c, std::ostream* os)      { *os << ZName<PGCase>({c, 0}); }
@@ -92,10 +93,10 @@ template <class T> static std::vector<T> WithZ(const std::vector<int>& Zs, T pro
 
 //---------------------------------------------------------------------------------------------------------------
 //  A single atom in its own exponent-pool basis (Slater-Xα with per-Z alpha, or parameter-free LSDA).
-class A_DFT_atom : public ::testing::TestWithParam<AtomDFTCase> {};
-TEST_P(A_DFT_atom, Energy)
+// THE TEST GRAMMAR (the parameterized atom form <Basis>[_<Tier>]/<Axes or Atom>.<Claim>/<Element>, user 2026-12-15): one fixture per
+// axis point -- Xalpha, Xalpha polarized, LDA -- each instanced per basis (SG / SL, the hand-built pools of PoolFor: no tier).
+static void CheckAtomDFT(const AtomDFTCase& c)
 {
-    const AtomDFTCase c = GetParam();
     const auto& pt = thePeriodicTable();
     const Pool p = PoolFor(c.type, c.spin, c.Z);
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=c.spin, .model=c.model, .xalpha=pt.GetSlaterAlpha(c.Z), .scf=dft_scf_params(c.Z), .atom={.type=c.type, .N=p.N, .emin=p.emin, .emax=p.emax}})).TakeValue(); (void)calc->Converge();
@@ -105,20 +106,26 @@ TEST_P(A_DFT_atom, Energy)
     if (c.model==Model::LDA) printf("LSDA(Dirac+VWN) Z=%2d  RelativeDFTError = %.3e\n", c.Z, err);
     EXPECT_LT(std::fabs(err), c.tol);
 }
+class Xalpha     : public ::testing::TestWithParam<AtomDFTCase> {};
+class Xalpha_Pol : public ::testing::TestWithParam<AtomDFTCase> {};
+class LDA        : public ::testing::TestWithParam<AtomDFTCase> {};
+TEST_P(Xalpha,     MatchesPySCF) { CheckAtomDFT(GetParam()); }
+TEST_P(Xalpha_Pol, MatchesPySCF) { CheckAtomDFT(GetParam()); }
+TEST_P(LDA,        MatchesNIST)  { CheckAtomDFT(GetParam()); }
 // Slater-Xalpha (un/polarized) and the parameter-free LSDA (Dirac X + VWN5, Model::LDA).
-INSTANTIATE_TEST_SUITE_P(SG_U,  A_DFT_atom, ::testing::ValuesIn(WithZ({2,4,10,18,36,54}, AtomDFTCase{AtomType::Gaussian,0,SpinGroup::UnPolarized,Model::Xalpha,1e-4})),  ZName<AtomDFTCase>);   // vs PySCF Xalpha: worst 18 ppm (2026-10-31)
-INSTANTIATE_TEST_SUITE_P(SL_U,  A_DFT_atom, ::testing::ValuesIn(WithZ({2,4,10,18,36,54}, AtomDFTCase{AtomType::Slater,  0,SpinGroup::UnPolarized,Model::Xalpha,1.5e-3})), ZName<AtomDFTCase>);   // worst Ar 603 ppm (the Slater pool)
-INSTANTIATE_TEST_SUITE_P(LSDA,  A_DFT_atom, ::testing::ValuesIn(WithZ({2,10,18,36},      AtomDFTCase{AtomType::Slater,  0,SpinGroup::UnPolarized,Model::LDA,   2.5e-3})), ZName<AtomDFTCase>);
-INSTANTIATE_TEST_SUITE_P(SG_P,  A_DFT_atom, ::testing::ValuesIn(WithZ({1,3,7,37,53},     AtomDFTCase{AtomType::Gaussian,0,SpinGroup::Polarized,  Model::Xalpha,3e-4})),  ZName<AtomDFTCase>);   // worst I 121 ppm
-INSTANTIATE_TEST_SUITE_P(SL_P,  A_DFT_atom, ::testing::ValuesIn(WithZ({1,3,7,37,53},     AtomDFTCase{AtomType::Slater,  0,SpinGroup::Polarized,  Model::Xalpha,1e-3})),  ZName<AtomDFTCase>);   // worst I 357 ppm
+INSTANTIATE_TEST_SUITE_P(SG, Xalpha,     ::testing::ValuesIn(WithZ({2,4,10,18,36,54}, AtomDFTCase{AtomType::Gaussian,0,SpinGroup::UnPolarized,Model::Xalpha,1e-4})),  ZName<AtomDFTCase>);   // vs PySCF Xalpha: worst 18 ppm (2026-10-31)
+INSTANTIATE_TEST_SUITE_P(SL, Xalpha,     ::testing::ValuesIn(WithZ({2,4,10,18,36,54}, AtomDFTCase{AtomType::Slater,  0,SpinGroup::UnPolarized,Model::Xalpha,1.5e-3})), ZName<AtomDFTCase>);   // worst Ar 603 ppm (the Slater pool)
+INSTANTIATE_TEST_SUITE_P(SL, LDA,        ::testing::ValuesIn(WithZ({2,10,18,36},      AtomDFTCase{AtomType::Slater,  0,SpinGroup::UnPolarized,Model::LDA,   2.5e-3})), ZName<AtomDFTCase>);
+INSTANTIATE_TEST_SUITE_P(SG, Xalpha_Pol, ::testing::ValuesIn(WithZ({1,3,7,37,53},     AtomDFTCase{AtomType::Gaussian,0,SpinGroup::Polarized,  Model::Xalpha,3e-4})),  ZName<AtomDFTCase>);   // worst I 121 ppm
+INSTANTIATE_TEST_SUITE_P(SL, Xalpha_Pol, ::testing::ValuesIn(WithZ({1,3,7,37,53},     AtomDFTCase{AtomType::Slater,  0,SpinGroup::Polarized,  Model::Xalpha,1e-3})),  ZName<AtomDFTCase>);   // worst I 357 ppm
 
 //---------------------------------------------------------------------------------------------------------------
 //  The same atom in the molecular dzvp/PolarizedGaussian basis.  CoreGuess seed + Z-scaled DIIS gate +
 //  dft_scf_params reproduce the scaffold recipe.
-class A_PG_DFT : public ::testing::TestWithParam<PGCase> {};
-TEST_P(A_PG_DFT, Energy)
+//  Named in the MOLECULE kind (basis token DZVP; the parameterized form, prefix = basis): Xalpha, a CoreGuess seed (a density model's
+//  facade default is SAD), and for an open shell Pol with its kT 1e-4 smearing (Smear).
+static void CheckDZVPAtom(const PGCase& c)
 {
-    const PGCase c = GetParam();
     const auto& pt = thePeriodicTable();
     Molecule atom;
     atom.Insert(Site{c.Z, Vector3D<double>(0,0,0)});
@@ -136,8 +143,12 @@ TEST_P(A_PG_DFT, Energy)
     EXPECT_GT(calc->Energy(), Eref-1e-5*std::fabs(Eref)) << "dzvp below the near-complete reference: variationally impossible";
     EXPECT_LT(std::fabs(RelativeError(calc->Energy(), Eref)), c.tol);
 }
-INSTANTIATE_TEST_SUITE_P(U, A_PG_DFT, ::testing::ValuesIn(WithZ({2,4,10,18,36}, PGCase{0,SpinGroup::UnPolarized,1e-3})),   ZName<PGCase>);   // dzvp above PySCF Xalpha: worst Kr 381 ppm (was 3e-3 vs NIST LSDA)
-INSTANTIATE_TEST_SUITE_P(P, A_PG_DFT, ::testing::ValuesIn(WithZ({3,5,11,37},   PGCase{0,SpinGroup::Polarized,  1e-3})),   ZName<PGCase>);   // worst ~250 ppm; Z=51 slow -> omitted
+class Xalpha_CoreGuess            : public ::testing::TestWithParam<PGCase> {};
+class Xalpha_Pol_Smear_CoreGuess  : public ::testing::TestWithParam<PGCase> {};
+TEST_P(Xalpha_CoreGuess,           MatchesPySCF) { CheckDZVPAtom(GetParam()); }
+TEST_P(Xalpha_Pol_Smear_CoreGuess, MatchesPySCF) { CheckDZVPAtom(GetParam()); }
+INSTANTIATE_TEST_SUITE_P(DZVP, Xalpha_CoreGuess,           ::testing::ValuesIn(WithZ({2,4,10,18,36}, PGCase{0,SpinGroup::UnPolarized,1e-3})),   ZName<PGCase>);   // dzvp above PySCF Xalpha: worst Kr 381 ppm (was 3e-3 vs NIST LSDA)
+INSTANTIATE_TEST_SUITE_P(DZVP, Xalpha_Pol_Smear_CoreGuess, ::testing::ValuesIn(WithZ({3,5,11,37},   PGCase{0,SpinGroup::Polarized,  1e-3})),   ZName<PGCase>);   // worst ~250 ppm; Z=51 slow -> omitted
 
 //---------------------------------------------------------------------------------------------------------------
 //  HEAVY ATOMS AGAINST NIST, ONE HARTREE ROUTE AT A TIME (lane B 2026-11-14, the atom-below-NIST row; user: "do both, and have integration
@@ -148,7 +159,6 @@ INSTANTIATE_TEST_SUITE_P(P, A_PG_DFT, ::testing::ValuesIn(WithZ({3,5,11,37},   P
 //  routes must agree with each other to eps: that cross-check is what makes either one trustworthy.
 //  The oracle: NIST's LDA total for a closed shell, its LSD total for an open shell (src/Common/Data/nist{LDA,LSD}.json), the same functional.
 struct HeavyCase { const char* name; AtomType type; int Z; SpinGroup spin; double nist, margin; };
-static void PrintTo(const HeavyCase& c, std::ostream* os) { *os << c.name; }
 static double HeavyEnergy(const HeavyCase& c, Hamiltonian::CoulombFit route)
 {
     RunOptions o{.spin=c.spin, .model=Model::LDA, .atom={.type=c.type, .basisPool=BasisSetAccuracy::High}};
@@ -160,36 +170,38 @@ static double HeavyEnergy(const HeavyCase& c, Hamiltonian::CoulombFit route)
 // The worst a term may deliver is eps (the pilot's target); two sized terms (XC and Hartree), so 2 eps, plus the SCF's own stop.
 static constexpr double kHeavyEps=1e-5, kHeavySlack=3*kHeavyEps;
 
-class A_DFT_heavy : public ::testing::TestWithParam<HeavyCase> {};
-TEST_P(A_DFT_heavy, MultipoleHartreeLandsAboveNIST)
+// NAMED AS PLAIN <Basis>_<Element> TESTS (the test grammar, lane G 2026-12-15): the default (radial-Poisson multipole) route carries no
+// fit token, the Dunlap route carries RIJ, and the cross-check is the RIJ run's twin of the multipole one (eqMultipoleJ).  Written out
+// rather than parameterized because the unpolarized LDA axis point is the LDA fixture's above, and gtest keys a fixture by name.
+static void LandsAboveNIST(const HeavyCase& c, Hamiltonian::CoulombFit route, const char* what)
 {
-    const HeavyCase c=GetParam();
-    const double dE=HeavyEnergy(c, Hamiltonian::CoulombFit::Multipole)-c.nist;
-    printf("%s radial-Poisson Hartree: E - E_NIST = %+.6f mHa (margin %.1f)\n", c.name, dE*1e3, c.margin*1e3);
+    const double dE=HeavyEnergy(c, route)-c.nist;
+    printf("%s %s Hartree: E - E_NIST = %+.6f mHa (margin %.1f)\n", c.name, what, dE*1e3, c.margin*1e3);
     EXPECT_GT(dE, -kHeavySlack) << "below NIST: an approximation is not meeting eps";
     EXPECT_LT(dE, c.margin) << "further above NIST than the pool's measured incompleteness";
 }
-TEST_P(A_DFT_heavy, DunlapHartreeLandsAboveNIST)
+static void TheTwoHartreeRoutesAgree(const HeavyCase& c)
 {
-    const HeavyCase c=GetParam();
-    const double dE=HeavyEnergy(c, Hamiltonian::CoulombFit::Auxiliary)-c.nist;
-    printf("%s Dunlap Hartree: E - E_NIST = %+.6f mHa (margin %.1f)\n", c.name, dE*1e3, c.margin*1e3);
-    EXPECT_GT(dE, -kHeavySlack) << "below NIST: an approximation is not meeting eps";
-    EXPECT_LT(dE, c.margin) << "further above NIST than the pool's measured incompleteness";
-}
-TEST_P(A_DFT_heavy, TheTwoHartreeRoutesAgreeToEps)
-{
-    const HeavyCase c=GetParam();
     const double a=HeavyEnergy(c, Hamiltonian::CoulombFit::Multipole), b=HeavyEnergy(c, Hamiltonian::CoulombFit::Auxiliary);
     printf("%s radial Poisson - Dunlap = %+.3e Ha\n", c.name, a-b);
     EXPECT_NEAR(a, b, kHeavySlack);
 }
-INSTANTIATE_TEST_SUITE_P(Heavy, A_DFT_heavy, ::testing::Values(
-    HeavyCase{"SL_Xe", AtomType::Slater,   54, SpinGroup::UnPolarized, -7228.856107,  0.5e-3},
-    HeavyCase{"SG_Xe", AtomType::Gaussian, 54, SpinGroup::UnPolarized, -7228.856107,  5.0e-3},
-    HeavyCase{"SL_U",  AtomType::Slater,   92, SpinGroup::Polarized,   -25658.474515, 3.0e-3},
-    HeavyCase{"SG_U",  AtomType::Gaussian, 92, SpinGroup::Polarized,   -25658.474515, 5.0e-3}),
-    [](const testing::TestParamInfo<HeavyCase>& i){ return std::string(i.param.name); });
+constexpr HeavyCase kSL_Xe{"SL_Xe", AtomType::Slater,   54, SpinGroup::UnPolarized, -7228.856107,  0.5e-3};
+constexpr HeavyCase kSG_Xe{"SG_Xe", AtomType::Gaussian, 54, SpinGroup::UnPolarized, -7228.856107,  5.0e-3};
+constexpr HeavyCase kSL_U {"SL_U",  AtomType::Slater,   92, SpinGroup::Polarized,   -25658.474515, 3.0e-3};
+constexpr HeavyCase kSG_U {"SG_U",  AtomType::Gaussian, 92, SpinGroup::Polarized,   -25658.474515, 5.0e-3};
+TEST(SL_Xe, LDA_LandsAboveNIST)         { LandsAboveNIST(kSL_Xe, Hamiltonian::CoulombFit::Multipole, "radial-Poisson"); }
+TEST(SL_Xe, RIJ_LDA_LandsAboveNIST)     { LandsAboveNIST(kSL_Xe, Hamiltonian::CoulombFit::Auxiliary, "Dunlap"); }
+TEST(SL_Xe, RIJ_LDA_eqMultipoleJ)       { TheTwoHartreeRoutesAgree(kSL_Xe); }
+TEST(SG_Xe, LDA_LandsAboveNIST)         { LandsAboveNIST(kSG_Xe, Hamiltonian::CoulombFit::Multipole, "radial-Poisson"); }
+TEST(SG_Xe, RIJ_LDA_LandsAboveNIST)     { LandsAboveNIST(kSG_Xe, Hamiltonian::CoulombFit::Auxiliary, "Dunlap"); }
+TEST(SG_Xe, RIJ_LDA_eqMultipoleJ)       { TheTwoHartreeRoutesAgree(kSG_Xe); }
+TEST(SL_U,  LDA_Pol_LandsAboveNIST)     { LandsAboveNIST(kSL_U, Hamiltonian::CoulombFit::Multipole, "radial-Poisson"); }
+TEST(SL_U,  RIJ_LDA_Pol_LandsAboveNIST) { LandsAboveNIST(kSL_U, Hamiltonian::CoulombFit::Auxiliary, "Dunlap"); }
+TEST(SL_U,  RIJ_LDA_Pol_eqMultipoleJ)   { TheTwoHartreeRoutesAgree(kSL_U); }
+TEST(SG_U,  LDA_Pol_LandsAboveNIST)     { LandsAboveNIST(kSG_U, Hamiltonian::CoulombFit::Multipole, "radial-Poisson"); }
+TEST(SG_U,  RIJ_LDA_Pol_LandsAboveNIST) { LandsAboveNIST(kSG_U, Hamiltonian::CoulombFit::Auxiliary, "Dunlap"); }
+TEST(SG_U,  RIJ_LDA_Pol_eqMultipoleJ)   { TheTwoHartreeRoutesAgree(kSG_U); }
 
 // THE MULTIPOLE HARTREE TO HIGH PRECISION ON EASY ATOMS (lane B 2026-12-06, the user's multipole plan step 2: "get multipole working to high
 // precision for easy atoms").  The atom facade's unstated Hartree is the radial-Poisson multipole route, whose H is its energy's exact
@@ -199,20 +211,18 @@ INSTANTIATE_TEST_SUITE_P(Heavy, A_DFT_heavy, ::testing::Values(
 // sits +7.9 / +19.9 μHa above (its incompleteness).  Rn's high-precision DFT limit is the BASIS POOL: it stays +0.25..0.75 mHa above NIST
 // on every Slater pool tried (an even-tempered 48 loses its conditioning first).  The B-splines, which would reach it, are HF-only BY
 // DESIGN (user, 2026-12-06), and a DFT atom on them is refused (policy AtomBasisDFT).
-TEST(A_DFT_precise, NeAndArOnTheMultipoleHartreeReachNIST)
+static void ReachesNIST(int Z, double nist, double tol)
 {
-    struct Case {int Z; double nist, tol;};
-    for (const Case& c : {Case{10,-128.233481,1e-6}, Case{18,-525.946195,3e-6}})
-    {
-        RunOptions o{.model=Model::LDA, .atom={.type=AtomType::Slater, .N=24, .emin=0.1, .emax=4.0*c.Z}};
-        o.accuracy.eps=1e-7;
-        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, o)).TakeValue();
-        (void)calc->Converge();
-        ASSERT_TRUE(calc->IsConverged()) << "Z=" << c.Z;
-        printf("Z=%d multipole Hartree, Slater ET24, eps 1e-7: E - E_NIST = %+.3f μHa\n", c.Z, (calc->Energy()-c.nist)*1e6);
-        EXPECT_NEAR(calc->Energy(), c.nist, c.tol) << "Z=" << c.Z << ": ORACLE NIST LDA (a converged numerical radial code)";
-    }
+    RunOptions o{.model=Model::LDA, .atom={.type=AtomType::Slater, .N=24, .emin=0.1, .emax=4.0*Z}};
+    o.accuracy.eps=1e-7;
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, o)).TakeValue();
+    (void)calc->Converge();
+    ASSERT_TRUE(calc->IsConverged()) << "Z=" << Z;
+    printf("Z=%d multipole Hartree, Slater ET24, eps 1e-7: E - E_NIST = %+.3f μHa\n", Z, (calc->Energy()-nist)*1e6);
+    EXPECT_NEAR(calc->Energy(), nist, tol) << "Z=" << Z << ": ORACLE NIST LDA (a converged numerical radial code)";
 }
+TEST(SL_Ne, LDA_MatchesNISTToMicroHartrees) { ReachesNIST(10, -128.233481, 1e-6); }
+TEST(SL_Ar, LDA_MatchesNISTToMicroHartrees) { ReachesNIST(18, -525.946195, 3e-6); }
 
 // STANDALONE GDM FROM A COLD START ON A HEAVY ATOM (OpenWork §3D "Standalone GDM: two atom findings", lane B's case 2; lane A 2026-12-06).
 // Rn LDA from SAD: GDM waits behind its Z-scaled engage gate (Z^2*0.08/32 = 18.5) on linear steps capped at relax 0.25.  The gate is read at
@@ -275,8 +285,9 @@ TEST(A_DFT_pilot, SG_Xe_TheReconvergenceStartsAtTheAnswer)
 //  +0.04 mHa, Gaussian +1.6 / +1.7 / +1.9 mHa (Fe / V / Co); PySCF (unc-ano-rcc, the same spherical high-spin occupations) Fe+ +0.62.
 struct IonCase { const char* name; AtomType type; int Z; const char* configuration; double nist, margin; };
 static void PrintTo(const IonCase& c, std::ostream* os) { *os << c.name; }
-class A_DFT_ion : public ::testing::TestWithParam<IonCase> {};
-TEST_P(A_DFT_ion, AFirstCationInNISTsConfigurationLandsAboveNIST)
+// The test grammar's parameterized form: fixture = the axis point (LDA polarized), prefix = basis and pool tier, parameter = the ion.
+class LDA_Pol : public ::testing::TestWithParam<IonCase> {};
+TEST_P(LDA_Pol, InNISTsConfigurationLandsAboveNIST)
 {
     const IonCase c=GetParam();
     RunOptions o{.spin=SpinGroup::Polarized, .model=Model::LDA, .atom={.type=c.type, .basisPool=BasisSetAccuracy::High}};
@@ -288,11 +299,13 @@ TEST_P(A_DFT_ion, AFirstCationInNISTsConfigurationLandsAboveNIST)
     EXPECT_GT(dE, -kHeavySlack) << "below NIST: an approximation is not meeting eps";
     EXPECT_LT(dE, c.margin) << "further above NIST than the pool's measured incompleteness -- or another configuration";
 }
-INSTANTIATE_TEST_SUITE_P(Cation, A_DFT_ion, ::testing::Values(
-    IonCase{"SL_Fe", AtomType::Slater,   26, "[Ar] 3d^6 4s^1", -1260.927746, 0.5e-3},
-    IonCase{"SG_Fe", AtomType::Gaussian, 26, "[Ar] 3d^6 4s^1", -1260.927746, 4.0e-3},
-    IonCase{"SL_V",  AtomType::Slater,   23, "[Ar] 3d^4",      -941.523838,  0.5e-3},
-    IonCase{"SG_V",  AtomType::Gaussian, 23, "[Ar] 3d^4",      -941.523838,  4.0e-3},
-    IonCase{"SL_Co", AtomType::Slater,   27, "[Ar] 3d^8",      -1379.896444, 0.5e-3},
-    IonCase{"SG_Co", AtomType::Gaussian, 27, "[Ar] 3d^8",      -1379.896444, 4.0e-3}),
+INSTANTIATE_TEST_SUITE_P(SL_High, LDA_Pol, ::testing::Values(
+    IonCase{"Fe_q1", AtomType::Slater,   26, "[Ar] 3d^6 4s^1", -1260.927746, 0.5e-3},
+    IonCase{"V_q1",  AtomType::Slater,   23, "[Ar] 3d^4",      -941.523838,  0.5e-3},
+    IonCase{"Co_q1", AtomType::Slater,   27, "[Ar] 3d^8",      -1379.896444, 0.5e-3}),
+    [](const testing::TestParamInfo<IonCase>& i){ return std::string(i.param.name); });
+INSTANTIATE_TEST_SUITE_P(SG_High, LDA_Pol, ::testing::Values(
+    IonCase{"Fe_q1", AtomType::Gaussian, 26, "[Ar] 3d^6 4s^1", -1260.927746, 4.0e-3},
+    IonCase{"V_q1",  AtomType::Gaussian, 23, "[Ar] 3d^4",      -941.523838,  4.0e-3},
+    IonCase{"Co_q1", AtomType::Gaussian, 27, "[Ar] 3d^8",      -1379.896444, 4.0e-3}),
     [](const testing::TestParamInfo<IonCase>& i){ return std::string(i.param.name); });

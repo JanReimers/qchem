@@ -5,7 +5,7 @@ Coefficients as CP2K states them (normalized primitives); one shell per CP2K con
 CP2K runs every basis SPHERICAL: compare against it with basis.spherical true.
 
 GATE (lane B, 2026-11-12, Te F): TeF6 octahedron (Te-F 1.82 A), LDA, GTH-LDA Te q6 / F q7, SPHERICAL, core seed, DIIS:
-M_DFT.TeF6_PP_Spherical_Converges_Long.  The OpenWork row 'a spherical molecular PP run dies on its first H at radial meshes
+MOLOPTSR_TeF6.Sph_RIJ_LDA_CoreGuess_Converges_Long.  The OpenWork row 'a spherical molecular PP run dies on its first H at radial meshes
 of 50 points or more' was filed on this basis (2026-11-05); every rung converges at HEAD in 11 iterations: (50,17) -153.4149661,
 (50,29) -153.4146408, (80,29) -153.4141074, (150,29) -153.4140891, (200,35) -153.4140874.
 !

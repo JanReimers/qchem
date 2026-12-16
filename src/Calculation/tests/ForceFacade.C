@@ -115,8 +115,8 @@ public:
         MoleculeCalculation c(MoleculeCalculation::BuildOnly{}, setup, PointAt(*setup, at), nullptr, nullptr);
         c.BuildGraph();
         const auto cd=c.MakeCarriedDensity(D);
-        c.itsHam->RefreshForDensity(c.itsBasis, cd.get());
-        return c.itsHam->MakeTermEnergies(cd.get());
+        c.Ham()->RefreshForDensity(c.itsBasis, cd.get());
+        return c.Ham()->MakeTermEnergies(cd.get());
     }
     //! Σ_ij D_ij dM_ij/dR_A by libcint on the converged point's (single, Cartesian) block: \a which 0 = kinetic, 1 = nuclear.
     static std::vector<rvec3_t> Contracted(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, int which)
@@ -149,7 +149,7 @@ public:
     static rvec3vec_t Forces(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const BlockedMatrix& W)
     {
         const auto cd=c.MakeCarriedDensity(D);
-        return c.itsHam->RefreshFor(c.itsBasis, cd.get()).Forces(W, c.itsStructure.get());
+        return c.Ham()->RefreshFor(c.itsBasis, cd.get()).Forces(W, c.itsStructure.get());
     }
     //! The same with a test's own W blocks (a zero W, or D itself): a molecule's real blocks, keyed as the carry's.
     static rvec3vec_t Forces(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const MoleculeCalculation::Carry& W)
@@ -158,7 +158,7 @@ public:
         Wm.Of<double>()=W.D;
         return Forces(c, D, Wm);
     }
-    static std::vector<std::string> MissingGradients(const MoleculeCalculation& c) {return c.itsHam->MissingGradients(c.itsBasis, c.itsStructure.get());}
+    static std::vector<std::string> MissingGradients(const MoleculeCalculation& c) {return c.Ham()->MissingGradients(c.itsBasis, c.itsStructure.get());}
     static size_t NumBlocks(const MoleculeCalculation& c) {return c.itsBasis->GetNumIBS();}
     //! The solid's: its Hamiltonian's refusals over the Bloch basis (the Pulay sum included), and every term's force or refusal.
     static std::vector<std::string>        MissingGradients(const SolidCalculation& c) {return c.ForceMissingGradients();}
@@ -176,8 +176,8 @@ public:
         MoleculeCalculation c(MoleculeCalculation::BuildOnly{}, setup, PointAt(*setup, at), nullptr, nullptr);
         c.BuildGraph();
         const auto cd=c.MakeCarriedDensity(D);
-        c.itsHam->RefreshForDensity(c.itsBasis, cd.get());
-        return c.itsHam->MakeTermForces(c.itsBasis, cd.get(), c.itsStructure.get());
+        c.Ham()->RefreshForDensity(c.itsBasis, cd.get());
+        return c.Ham()->MakeTermForces(c.itsBasis, cd.get(), c.itsStructure.get());
     }
     static BlockedMatrix EnergyWeighted(const MoleculeCalculation& c) {return c.MakeEnergyWeightedDensity();}
     static std::vector<StateBlock> Blocks(const MoleculeCalculation& c) {return c.StateBlocks(true);}
@@ -187,8 +187,8 @@ public:
         MoleculeCalculation c(MoleculeCalculation::BuildOnly{}, setup, PointAt(*setup, at), nullptr, nullptr);
         c.BuildGraph();
         const auto cd=c.MakeCarriedDensity(D);
-        c.itsHam->RefreshForDensity(c.itsBasis, cd.get());
-        return c.itsHam->GetTotalEnergy(cd.get());
+        c.Ham()->RefreshForDensity(c.itsBasis, cd.get());
+        return c.Ham()->GetTotalEnergy(cd.get());
     }
     //! THE PULAY SUM, Σ_blocks Tr(W ∂S/∂R) by each block's overlap pullback, in Forces' sign (added to F): for a model whose Forces()
     //! refuses on a term that is identically zero (Xα at α = 0).
@@ -218,12 +218,12 @@ public:
         MoleculeCalculation b(MoleculeCalculation::BuildOnly{}, c.itsSetup, PointAt(*c.itsSetup, *c.itsStructure), nullptr, nullptr);
         b.BuildGraph();
         const auto cd=b.MakeCarriedDensity(D);
-        b.itsHam->RefreshForDensity(b.itsBasis, cd.get());
-        const auto es=b.itsHam->MakeTermEnergies(cd.get());
+        b.Ham()->RefreshForDensity(b.itsBasis, cd.get());
+        const auto es=b.Ham()->MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(b.itsSetup->opts.spin).front();
         for (auto ibs : b.itsBasis->Iterate<BasisSet::Real_OIBS>())
         {
-            const auto Hs=b.itsHam->MakeTermMatrices(ibs, s, cd.get());
+            const auto Hs=b.Ham()->MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());   // Blaze zero-initialises
             for (size_t t=0;t<es.size();t++) if (es[t].entries==entries) H+=Hs[t];
             return H;   // one block (checked by the caller against the kernel's nbf)
@@ -239,9 +239,9 @@ public:
         for (const auto& D : Ds)
         {
             const auto cd=b.MakeCarriedDensity(D);
-            b.itsHam->RefreshForDensity(b.itsBasis, cd.get());
+            b.Ham()->RefreshForDensity(b.itsBasis, cd.get());
             double e=0.0; bool found=false;
-            for (const auto& t : b.itsHam->MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) { e+=t.E; found=true; }
+            for (const auto& t : b.Ham()->MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) { e+=t.E; found=true; }
             EXPECT_TRUE(found) << "no " << entries << " term";
             E.push_back(e);
         }
@@ -259,9 +259,9 @@ public:
     {
         c.itsRestored=D;
         const auto cd=c.RestoredDensity();
-        c.itsHam->RefreshForDensity(c.itsBasis, cd.get());
+        c.Ham()->RefreshForDensity(c.itsBasis, cd.get());
         double e=0.0;
-        for (const auto& t : c.itsHam->MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) e+=t.E;
+        for (const auto& t : c.Ham()->MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) e+=t.E;
         return e;
     }
     //! An atom's term \a entries' matrix on every block (the first spin: an unpolarized atom), at \a D.
@@ -269,13 +269,13 @@ public:
     {
         c.itsRestored=D;
         const auto cd=c.RestoredDensity();
-        c.itsHam->RefreshForDensity(c.itsBasis, cd.get());
-        const auto es=c.itsHam->MakeTermEnergies(cd.get());
+        c.Ham()->RefreshForDensity(c.itsBasis, cd.get());
+        const auto es=c.Ham()->MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(c.StateSpin()).front();
         tBlockedMatrix<double> out;
         for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
         {
-            const auto Hs=c.itsHam->MakeTermMatrices(ibs, s, cd.get());
+            const auto Hs=c.Ham()->MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());
             for (size_t t=0;t<es.size();t++) if (entries=="*" || es[t].entries==entries) H+=Hs[t];
             out[ibs->GetIrrep(s)]=std::move(H);
@@ -288,13 +288,13 @@ public:
         MoleculeCalculation b(MoleculeCalculation::BuildOnly{}, c.itsSetup, PointAt(*c.itsSetup, *c.itsStructure), nullptr, nullptr);
         b.BuildGraph();
         const auto cd=b.MakeCarriedDensity(D);
-        b.itsHam->RefreshForDensity(b.itsBasis, cd.get());
-        const auto es=b.itsHam->MakeTermEnergies(cd.get());
+        b.Ham()->RefreshForDensity(b.itsBasis, cd.get());
+        const auto es=b.Ham()->MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(b.itsSetup->opts.spin).front();
         tBlockedMatrix<double> out;
         for (auto ibs : b.itsBasis->Iterate<BasisSet::Real_OIBS>())
         {
-            const auto Hs=b.itsHam->MakeTermMatrices(ibs, s, cd.get());
+            const auto Hs=b.Ham()->MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());
             for (size_t t=0;t<es.size();t++) if (entries=="*" || es[t].entries==entries) H+=Hs[t];
             out[ibs->GetIrrep(s)]=std::move(H);

@@ -162,6 +162,10 @@ public:
     }
     //! True for the additive identity (no realization yet: e.g. the sum over a density's blocks when every block is zero).
     bool IsEmpty() const {return itsKind==Kind::None;}
+    //! The bytes this record HOLDS: its populated realization's payload (an rvec_t's values; a ΔG_Map's nodes, each its (G, value)
+    //! pair plus the tree node's header; a ladder collocation's level and rung rasters).  NOT counted: the \c LevelFinish a ladder
+    //! record points at (the basis's closures own it, shared).  For RAM accounting (CleanCode D-CACHE-BYTES-MATRIXFREE).
+    double HeldBytes() const;
     //! The ∞-norm, \f$\max_a|c_a|\f$ (0 for an empty record).
     double MaxAbs() const
     {

@@ -347,12 +347,8 @@ private:
     //! A SALC run's UNSYMMETRIZED basis (the adapted one keeps it alive too; null without symmetry): its LMultiplets identify a saved
     //! state (RecordState), which a SALC block, a combination of them, cannot report.
     std::shared_ptr<const BasisSet::Real_BS> itsAoBasis;
-    //! R2.22: the iterator no longer deletes what it is handed, so this facade owns the Hamiltonian and
-    //! the accelerator.  Both are still REBUILT per Converge() -- a molecular Hamiltonian is cheap, so
-    //! that stays as it was; assigning here frees the previous pair at exactly the old moment.  Declared
-    //! BEFORE itsScf so they outlive the iterator built over them.
-    std::unique_ptr<qchem::Hamiltonian::rHamiltonian>       itsHam;
-    qchem::SCFIterator::SCFIterator*     itsScf   = nullptr;  //!< owned (the Hamiltonian/accelerator are NOT its)
+    //! The Hamiltonian, the iterator and the accelerator are owned by the graph calls (tCalculation, V-CALC-IMP step C); a molecular
+    //! Hamiltonian is cheap, so both are still REBUILT per Converge().
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsDensity;  //!< owned converged rho(r)
     std::vector<Level>                   itsLevels;            //!< every MO, ascending; phi into the wave function
     std::vector<occ_t>                   itsOccupied;          //!< non-owning, into the wave function

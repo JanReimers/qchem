@@ -40,10 +40,10 @@ double Enk(int n, int κ, int Z, double alpha)
 //
 //  Slater functions: non-relativistic hydrogenic ion (single electron) -- exact E = -Z^2/2.
 //
-class A_SL_HF_ion : public ::testing::TestWithParam<size_t> {};
-TEST_P(A_SL_HF_ion,A)
+// NAMED AS PLAIN <Basis>_<Ion> TESTS (the test grammar, lane G 2026-12-15): HF polarized is A_HF_P's `Pol` fixture, and gtest keys a
+// fixture by name, so these one-electron ions (Z, charge Z-1: the element symbol with _q<charge>) are written out.
+static void HydrogenicIon(int Z)
 {
-    int Z=GetParam();
     int N=21;
     if (Z>12) N=35;
     if (Z>50) N=40;
@@ -57,19 +57,19 @@ TEST_P(A_SL_HF_ion,A)
     ASSERT_TRUE(calc->IsConverged());
     EXPECT_LT(RelativeError(calc->Energy(), -0.5*Z*Z), 4e-12);
 }
-#ifdef DEBUG
-INSTANTIATE_TEST_SUITE_P(A,A_SL_HF_ion,::testing::Values(1));
-#else
-INSTANTIATE_TEST_SUITE_P(A,A_SL_HF_ion,::testing::Values(1,20,60,86,100));
+TEST(SL_H, Pol_IsHydrogenic) { HydrogenicIon(1); }
+#ifndef DEBUG
+TEST(SL_Ca_q19, Pol_IsHydrogenic)  { HydrogenicIon(20); }
+TEST(SL_Nd_q59, Pol_IsHydrogenic)  { HydrogenicIon(60); }
+TEST(SL_Rn_q85, Pol_IsHydrogenic)  { HydrogenicIon(86); }
+TEST(SL_Fm_q99, Pol_IsHydrogenic)  { HydrogenicIon(100); }
 #endif
 
 //
 //  Dirac-E1 hydrogenic ion: lowest 1s1/2 eigenvalue and total energy vs the analytic Dirac Enk.
 //
-class A_SL_DE1 : public ::testing::TestWithParam<size_t> {};
-TEST_P(A_SL_DE1,A)
+static void DiracLevel_SLRKB(int Z)
 {
-    int Z=GetParam();
     int N=23;
     if (Z>12) N=26;
     if (Z>50) N=40;
@@ -91,15 +91,12 @@ TEST_P(A_SL_DE1,A)
     EXPECT_LT(e0_expected,Etotal);
     EXPECT_LT(et_rel,2e-7);
 }
-INSTANTIATE_TEST_SUITE_P(A,A_SL_DE1,::testing::Values(1,20,60,86,100));
 
 //
 //  Gaussian functions: relativistic hydrogenic ion.
 //
-class A_SG_DE1 : public ::testing::TestWithParam<size_t> {};
-TEST_P(A_SG_DE1,A)
+static void DiracLevel_SGRKB(int Z)
 {
-    int Z=GetParam();
     int N=32;
     double alpha=0.01,beta=1.8;
     if (Z>=20) { N=38; beta=2; }
@@ -119,7 +116,23 @@ TEST_P(A_SG_DE1,A)
     EXPECT_LT(e0_expected,Etotal);
     EXPECT_LT(et_rel,4e-7);
 }
-INSTANTIATE_TEST_SUITE_P(A,A_SG_DE1,::testing::Values(1,20,60,86,100));
+// The test grammar's parameterized atom form: fixture = the axis point (DE1 polarized), prefix = the kinetically balanced basis,
+// parameter = the one-electron ion (its element symbol, _q<charge> for Z > 1).  Each basis keeps its own even-tempered pool.
+struct DE1Case { AtomType type; int Z; };
+static std::string IonName(const testing::TestParamInfo<DE1Case>& i)
+{ return thePeriodicTable().GetSymbol(i.param.Z) + (i.param.Z>1 ? "_q"+std::to_string(i.param.Z-1) : std::string()); }
+// What ctest NAMES the case: CMake's pretty values take the printed parameter, and a struct prints as its raw bytes without this.
+static void PrintTo(const DE1Case& c, std::ostream* os) { *os << IonName({c, 0}); }
+static std::vector<DE1Case> DE1Ions(AtomType t)
+{ std::vector<DE1Case> v; for (int Z : {1,20,60,86,100}) v.push_back({t, Z}); return v; }
+class DE1_Pol : public ::testing::TestWithParam<DE1Case> {};
+TEST_P(DE1_Pol, MatchesTheDiracLevel)
+{
+    const DE1Case c=GetParam();
+    if (c.type==AtomType::Slater_RKB) DiracLevel_SLRKB(c.Z); else DiracLevel_SGRKB(c.Z);
+}
+INSTANTIATE_TEST_SUITE_P(SLRKB, DE1_Pol, ::testing::ValuesIn(DE1Ions(AtomType::Slater_RKB)),   IonName);
+INSTANTIATE_TEST_SUITE_P(SGRKB, DE1_Pol, ::testing::ValuesIn(DE1Ions(AtomType::Gaussian_RKB)), IonName);
 
 //
 //  Orbital-shape diagnostics: sample the 1s orbital on a fine mesh and compare to the analytic shape.
@@ -166,7 +179,7 @@ std::tuple<double,double,double> Integrate(const qchem::Orbitals::Orbital* o, co
     return std::make_tuple(n1,n_expected,idphi);
 }
 
-TEST(A_SG_E1,Phir)
+TEST(SG_H, E1_TheOrbitalIsHydrogenic)
 {
     int N=40;
     double alpha=0.010,beta=1.6;
@@ -182,7 +195,7 @@ TEST(A_SG_E1,Phir)
     EXPECT_NEAR(calc->TotalCharge(),1.0,1e-14);
 }
 
-TEST(DE1_P1,Gaussian_Phir)
+TEST(SGRKB_H, DE1_Pol_TheOrbitalIsDiracHydrogenic)
 {
     int Z=1;
     int N=32;
@@ -199,7 +212,7 @@ TEST(DE1_P1,Gaussian_Phir)
     EXPECT_NEAR(calc->TotalCharge(),1.0,1e-12);   // ~machine-eps; 1e-12 tolerates BLAS-impl roundoff (OpenBLAS vs netlib)
 }
 
-TEST(DE1_P1,Slater_Phir)
+TEST(SLRKB_H, DE1_Pol_TheOrbitalIsDiracHydrogenic)
 {
     size_t N=37;
     double alpha=.04,beta=1.32;
@@ -218,31 +231,29 @@ TEST(DE1_P1,Slater_Phir)
 //
 // Neutral closed-shell atom DHF ground state (spin unpolarized) vs the periodic-table total energy.
 //
-class A_SL_DHF : public ::testing::TestWithParam<size_t> {};
-TEST_P(A_SL_DHF,Energy)
+// The test grammar's parameterized atom form: fixture = the axis point (DHF), prefix = the kinetically balanced basis and its pool tier.
+// The Slater pool keeps its virial gate; the Gaussian one has none (on a finite RKB basis the virial measures completeness).
+struct DHFCase { AtomType type; BasisSetAccuracy acc; int Z; std::optional<double> virial; };
+static std::string DHFName(const testing::TestParamInfo<DHFCase>& i) { return thePeriodicTable().GetSymbol(i.param.Z); }
+static void PrintTo(const DHFCase& c, std::ostream* os) { *os << DHFName({c, 0}); }
+static std::vector<DHFCase> DHFAtoms(AtomType t, BasisSetAccuracy a, std::optional<double> virial)
+{ std::vector<DHFCase> v; for (int Z : {2,4,10}) v.push_back({t, a, Z, virial}); return v; }
+class DHF : public ::testing::TestWithParam<DHFCase> {};
+TEST_P(DHF, MatchesTheDHFTable)
 {
-    int Z=GetParam();
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, {.spin=SpinGroup::UnPolarized, .model=Model::DHF, .scf={.NMaxIter = 50, .MinΔρPerElectron = 1e-5, .MinVirial = 3e-5, .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Slater_RKB, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
-    EXPECT_LT(fabs(RelativeDHFError(calc->Energy(), Z)), 5e-3); // Low-accuracy basis; Ne (Z=10) known gap
-}
-INSTANTIATE_TEST_SUITE_P(A,A_SL_DHF,::testing::Values(2,4,10));
-
-class A_SG_DHF : public ::testing::TestWithParam<size_t> {};
-TEST_P(A_SG_DHF,Energy)
-{
-    int Z=GetParam();
-    // Virial gate OFF: on a Low-accuracy RKB basis the virial ratio measures basis completeness, not SCF convergence.
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, {.spin=SpinGroup::UnPolarized, .model=Model::DHF, .scf={.NMaxIter = 50, .MinΔρPerElectron = 1e-5, .MinVirial = std::nullopt, .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Gaussian_RKB, .basisPool=Low}})).TakeValue(); (void)calc->Converge();
+    const DHFCase c=GetParam();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::UnPolarized, .model=Model::DHF, .scf={.NMaxIter = 50, .MinΔρPerElectron = 1e-5, .MinVirial = c.virial, .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=c.type, .basisPool=c.acc}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->IsConverged());
-    EXPECT_LT(fabs(RelativeDHFError(calc->Energy(), Z)), 5e-3); // Low-accuracy basis; Ne (Z=10) known gap
+    EXPECT_LT(fabs(RelativeDHFError(calc->Energy(), c.Z)), 5e-3); // Low-accuracy basis; Ne (Z=10) known gap
 }
-INSTANTIATE_TEST_SUITE_P(A,A_SG_DHF,::testing::Values(2,4,10));
+INSTANTIATE_TEST_SUITE_P(SLRKB_Medium, DHF, ::testing::ValuesIn(DHFAtoms(AtomType::Slater_RKB,   Medium, 3e-5)),         DHFName);
+INSTANTIATE_TEST_SUITE_P(SGRKB_Low,    DHF, ::testing::ValuesIn(DHFAtoms(AtomType::Gaussian_RKB, Low,    std::nullopt)), DHFName);
 
 //
 // Diagnostic: Boron 2p^1 polarized DHF -- the lone valence electron occupies 2p1/2 (κ=+1).
 // Reference 2p1/2 = -0.30979.  (See the κ>0 exchange/kinetic notes in git history.)
 //
-TEST(DHF_B_Pol,P2p)
+TEST(SLRKB_B, DHF_Pol_Its2pHalfLevelMatchesTheTable)
 {
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(5, 0, {.spin=SpinGroup::Polarized, .model=Model::DHF, .scf={.NMaxIter = 50, .MinΔρPerElectron = 1e-5, .MinVirial = 3e-5, .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Slater_RKB, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
 
@@ -261,7 +272,7 @@ TEST(DHF_B_Pol,P2p)
 // Fine-structure: Xe 5p1/2 vs 5p3/2 splitting (κ>0 small-component nuclear term).
 // reference 5p1/2=-0.4923, 5p3/2=-0.4395 (split 0.0528).
 //
-TEST(DHF_Xe,P5pSplit)
+TEST(SLRKB_Xe, DHF_Its5pSpinOrbitSplitMatchesTheTable)
 {
 #ifdef DEBUG
     GTEST_SKIP() << "Xe DHF (54 electrons) is too slow for Debug; runs in Release only.";

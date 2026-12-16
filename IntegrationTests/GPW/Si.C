@@ -27,7 +27,7 @@
 //   GPW_Si.k222_Imp_CP2K
 //   GPW_Si.k222_Becke_Imp_eqFree
 //   GPW_Si.k222_Uni_U_Imp_eqFree
-//   GPW_Si.k222_Uni_U_Imp_Pol_Smear_eqFree
+//   GPW_Si.k222_Uni_U_Imp_Pol_Smear_eqFree_Long
 //   GPW_Si.k222s_Imp_CP2K
 //   GPW_Si.k222s_Becke_eqImages
 //   GPW_Si.k311_eqCplx
@@ -467,7 +467,7 @@ TEST(GPW_Si, Γ_Imp_Smear_eqAufbau)
 // unpolarized anchor.  Same gapped Si/Γamma cell + recipe as GPW_Si.Γ_Imp_Smear_eqAufbau, but multiplicity=1 drives
 // the polarized pipeline (the dcmplx composite WF under SpinGroup::Polarized, Crystal_EC(4,4), the spin-native XC term) with
 // nUp=nDn=4 -- v^σ(ρ/2,ρ/2)=v^P(ρ) pointwise, so the total must land on the SAME −7.11506 anchor.  The
-// periodic sibling of the molecular WaterPolarizedLDA-vs-LDA check; catches any polarized-path divergence
+// periodic sibling of the molecular DZVP_H2O.LDA_Pol_eqUnPol check; catches any polarized-path divergence
 // (channel bookkeeping, shared-engine caching, the collocation memo screen) on known ground.
 TEST(GPW_Si, Γ_Imp_Pol_eqUnpol)
 {
@@ -1052,7 +1052,8 @@ static void ExpectFoldedHubbardEqFull(bool ferro)
     }
 }
 TEST(GPW_Si, k222_Uni_U_Imp_eqFree)               { ExpectFoldedHubbardEqFull(false); }
-TEST(GPW_Si, k222_Uni_U_Imp_Pol_Smear_eqFree)     { ExpectFoldedHubbardEqFull(true); }
+TEST(GPW_Si, k222_Uni_U_Imp_Pol_Smear_eqFree_Long)   // 74 s solo (2026-12-15); the unpolarized twin above keeps the fold claim short
+{ ExpectFoldedHubbardEqFull(true); }
 
 
 // THE IMPOSED GGA (lane S 2026-12-02; design side-session-notes lane-s-gradrho-fold-DESIGN.md): with imposed symmetry the run keeps the
@@ -1223,7 +1224,7 @@ TEST(GPW_Si, k311_Uni_MOM_eqCplx)
 //  components = the 3 real harmonics), so no spherical view is needed for l=1.
 //====================================================================================================
 
-TEST(GPW_Si, Γ_U_ZeroUIsExactlyAbsent)
+TEST(GPW_Si, Γ_U_LMult_ZeroUIsExactlyAbsent)
 {
     const Material si=qchem::Materials::Get("Si_diamond");
     const Lattice_3D lat=LatticeOf(si);
@@ -1240,7 +1241,7 @@ TEST(GPW_Si, Γ_U_ZeroUIsExactlyAbsent)
     EXPECT_NEAR(b->EnergyTerms()["E_U"], 0.0, 1e-14);
 }
 
-TEST(GPW_Si, Γ_U_IsAPositiveSelfConsistentFunctional)
+TEST(GPW_Si, Γ_U_LMult_IsAPositiveSelfConsistentFunctional)
 {
     const Material si=qchem::Materials::Get("Si_diamond");
     const Lattice_3D lat=LatticeOf(si);
@@ -1263,7 +1264,7 @@ TEST(GPW_Si, Γ_U_IsAPositiveSelfConsistentFunctional)
 // real D_out (the trace read n=0 on alternate refreshes; E_U was off by 8 mHa and the relaxation part by 2x).
 // Twin: the explicit two-channel singlet on Kerker must reproduce the unpolarized U run exactly (zeta=0
 // collapse) -- with the defect it cannot, because the two runs see different V_U.  Fast (two ~2 s runs).
-TEST(GPW_Si, Γ_U_Imp_Pol_Kerker_eqUnpol)
+TEST(GPW_Si, Γ_U_LMult_Imp_Pol_Kerker_eqUnpol)
 {
     const Material si=qchem::Materials::Get("Si_diamond");
     const Lattice_3D lat=LatticeOf(si);
@@ -1290,7 +1291,7 @@ TEST(GPW_Si, Γ_U_Imp_Pol_Kerker_eqUnpol)
 // per-channel charge is the term's own manifold occupation -- 3 p electrons per site per channel on the
 // half-filled p, up to the Löwdin leakage into s and the partner site), and the polarized singlet twin gives
 // the SAME numbers as the unpolarized run (both channels carry the folded doublet's half; pin 5).
-TEST(GPW_Si, Γ_U_ACBN0_Imp_Pol_eqUnpol)
+TEST(GPW_Si, Γ_U_LMult_ACBN0_Imp_Pol_eqUnpol)
 {
     const Material si=qchem::Materials::Get("Si_diamond");
     const Lattice_3D lat=LatticeOf(si);
@@ -1336,7 +1337,7 @@ TEST(GPW_Si, Γ_U_ACBN0_Imp_Pol_eqUnpol)
 // one-centre closed form and the coefficients from B = <chi|set>.  (It replaced Γ_U_Atomic3p_Imp_Pol_eqUnpol, the same
 // orbital CONTRACTED onto the SR p LMultiplets -- bare U 23.6 eV there against 10.6 here: the truncation the plan removed.)  Claims: the run carries U, ACBN0 on it is finite and sane (0 < J < U, bare charge at most
 // 3 per site per channel), and the polarized singlet twin gives the same E, E_U and estimate (pin 5).
-TEST(GPW_Si, Γ_U_PseudoAtomic3p_Imp_Pol_eqUnpol)
+TEST(GPW_Si, Γ_U_ACBN0_Imp_Pol_eqUnpol)
 {
     const Material si=qchem::Materials::Get("Si_diamond");
     const Lattice_3D lat=LatticeOf(si);
@@ -1374,7 +1375,7 @@ TEST(GPW_Si, Γ_U_PseudoAtomic3p_Imp_Pol_eqUnpol)
 // the new U (E_U > 0 where the U=0 start had none -- this is the cache-invalidation contract: SetU must drop
 // the +U blocks cached for the unchanged density serial), the re-converged run is converged, the trajectory
 // is recorded per step, and the loop terminates (converged or at maxOuter) without throwing.
-TEST(GPW_Si, Γ_U_ACBN0_OuterLoopFeelsTheNewU)
+TEST(GPW_Si, Γ_U_LMult_ACBN0_OuterLoopFeelsTheNewU)
 {
     const Material si=qchem::Materials::Get("Si_diamond");
     const Lattice_3D lat=LatticeOf(si);
@@ -1623,7 +1624,7 @@ TEST(GPW_Si, Γ_EggBoxLeavesTheAnalyticTermsInvariant)
 // Channels: the Si-p manifold of every atom at U = 0, so every channel is perturbed.  Index map: supercell atom a = (primitive site I, image R)
 // with a = r*2 + I (Si_diamond_2x1x1 lists (0,R0) (1,R0) (0,R1) (1,R1)) -- exactly ToRealSpace's row layout, so the matrices compare as they stand.
 // Both arms are deck specs that differ ONLY in structure, kmesh, the manifold list and nq (InputDeck rule 6: a gate calls deck::Run).
-TEST(GPW_Si, k211_Uni_Cplx_ChiRealSpaceEqSupercell_Long)   // ~3.5 min CPU
+TEST(GPW_Si, k211_Uni_U_LMult_Cplx_ChiRealSpaceEqSupercell_Long)   // ~3.5 min CPU
 {
     namespace fs=std::filesystem;
     auto run=[](const std::string& structure, nlohmann::json kmesh, size_t nAtoms, nlohmann::json nq)
@@ -1727,7 +1728,7 @@ TEST(GPW_Si, k211_Uni_Cplx_ChiRealSpaceEqSupercell_Long)   // ~3.5 min CPU
 //   (1) step 1 IS U_0: the loop's first estimate == a stand-alone hubbardLinearResponse on the same converged U = 0 state;
 //   (2) the loop MOVED U (a loop whose SetU did nothing would "converge" at step 2 with U_SC = U_0);
 //   (3) U_SC is a FIXED POINT: a second deck, started from the SEED at U_in = U_SC, answers U_out = U_SC.
-TEST(GPW_Si, Γ_U_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel)   // PANEL case 5 (regime 5, the +U loop)
+TEST(GPW_Si, Γ_U_LMult_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel)   // PANEL case 5 (regime 5, the +U loop)
 {
     // RE-BASELINED 2026-11-27 (lane A pilotxc, controller ruling): 36 -> 47 measured under the EXACT rung sampling of the XC feed
     // (XCRungPolicy; B and C give the same trace to 1e-12).  ONE stage takes it all: the first carried stage after U 0 -> U_0 opens at
@@ -1788,7 +1789,7 @@ TEST(GPW_Si, Γ_U_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel)   // PAN
 // block complex), which ADOPTS it -- the saved orbitals promoted, verified by one Fock build, no SCF iteration (SolidCalculation::Adopt).
 // The claims: U is the one-complex-run control's (the same state, so equal to the two SCFs' convergence); run #2 ran NO SCF iteration; its
 // energy is run #1's; its eigenpair residual meets the response's reference gate; and both decisions are filed as policy rows.
-TEST(GPW_Si, Γ_U_LinearResponseAdoptsTheRealGroundState)
+TEST(GPW_Si, Γ_U_LMult_LinearResponseAdoptsTheRealGroundState)
 {
     namespace fs=std::filesystem;
     struct Ran { double U=0.0, E=0.0; std::vector<qchem::report::json> split, adopt, run2; };
@@ -1866,7 +1867,7 @@ TEST(GPW_Si, Γ_U_LinearResponseAdoptsTheRealGroundState)
 // and since forceComplex was retired (OpenWork G4, 2026-11-19) nothing states that but the deck's own plan: PlannedResponseQMeshes
 // counts it as a q = 0 response, so the setup builds every block complex, and the deck runs as ONE run (the
 // +-alpha SCFs cannot be adopted).  Before the rule a Γ deck would have built REAL blocks and the probe would have thrown.
-TEST(GPW_Si, Γ_U_FiniteDifferencePlansComplexBlocks)
+TEST(GPW_Si, Γ_U_LMult_FiniteDifferencePlansComplexBlocks)
 {
     namespace fs=std::filesystem;
     const nlohmann::json scf={{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minDeltaE",1e-10},{"minDeltaFD",1e-7},{"minVirial","off"},
@@ -1907,11 +1908,11 @@ TEST(GPW_Si, Γ_U_FiniteDifferencePlansComplexBlocks)
 }
 
 // PANEL case 6 (OpenWork §3 "GDM false-converges on a carried stage whose Hamiltonian CHANGED", CLOSED 2026-10-29): the loop arm
-// of Γ_U_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel under an EXPLICIT Ladder (DIIS -> GDM).  On 2026-10-26 a carried stage
+// of Γ_U_LMult_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel under an EXPLICIT Ladder (DIIS -> GDM).  On 2026-10-26 a carried stage
 // started at [F,D] ~5e-7, GDM's drho gate passed with the state unmoved, and the loop ran 12 outer steps NOT converged.  The first
 // panel baseline (2026-10-29) runs 3 outer steps to U_SC 1.2399 (consistent with 1e0b2069: [F,D] in the default gate); GREEN, kept
 // so a gate change that lets a direct minimiser pass on its own step goes red here.
-TEST(GPW_Si, Γ_U_Ladder_LinearResponseUIsAFixedPoint_Panel)
+TEST(GPW_Si, Γ_U_LMult_Ladder_LinearResponseUIsAFixedPoint_Panel)
 {
     namespace fs=std::filesystem;
     qchem::IterationBudget budget(125, "Si +U linear-response loop under an explicit Ladder (regime 5; 100 = cold 79 + carried 11 + 10, 2026-10-29 panel baseline)");

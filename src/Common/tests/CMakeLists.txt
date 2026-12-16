@@ -19,6 +19,7 @@ add_executable(UTCommon gtestmain.C
     ReadOnly.C   # qchem.Math.ReadOnly (qcMath): the owning read-only matrix a cached or a direct accessor returns (V-CACHED-TABLE-RETURN)
     RunControl.C   # qchem.RunControl: the queued control a GUI thread posts to while the SCF polls (lane G 2026-12-12)
     Climb.C   # qchem.Climb: the one climb engine's shared rules (V-PILOT-CLIMB; its parity with the old loops is UTCalculation's ClimbParity)
+    ConsoleWidth.C   # the console tables' display-width probe (cmake/tabulate-override): columns, not bytes, and no locale
     Hardening.C   # RelChecked: an overrun of a C-array member or a std::array TRAPS (the hardening canary)
 )
 
@@ -29,7 +30,7 @@ target_include_directories(UTCommon PRIVATE
     # ${QCHEM_BLAZE_DIR}
     ${QCHEM_JSON_INCLUDE}
     ${QCHEM_GTEST_INCLUDE}
-    # ${QCHEM_TABULATE_INCLUDE}
+    ${QCHEM_TABULATE_INCLUDE}   # ConsoleWidth: the width probe it gates
 )
 
 target_link_libraries(UTCommon PRIVATE qcMath qcCommon gtest)

@@ -198,8 +198,8 @@ void Calculation::CheckPPFunctional(const Structure& run) const
 
 Calculation::StateIdentity Calculation::MakeStateIdentity() const
 {
-    // An atom's multiplicity is 0 always (its setup refuses a stated one: the configuration decides its spin); a solid's opts.Nelec and
-    // Setup::Ne are the one resolved count (SolidSetup's decision 2).
+    // An atom's multiplicity is 0 always (its setup refuses a stated one: the configuration decides its spin); every kind's resolved
+    // count is Setup::Ne (a solid's opts.Nelec stays as stated, 0 = derive).
     const Setup& S=GetSetup();
     return {.Nelec=S.Ne, .spin=StateSpin(), .multiplicity=S.opts.multiplicity, .functional=StateFunctional(), .smearing=StateSmearing()};
 }
@@ -814,6 +814,28 @@ const Blocked_LASolver& CalculationImp::Frames() const
         if (itsFrames->DroppedModes()>0) { report::Scope ortho("ortho"); itsFrames->ReportConditioning(); }   // conditioning, ONCE
     }
     return *itsFrames;
+}
+
+template <class T> void tCalculation<T>::AdoptHamiltonian(std::unique_ptr<ham_t> h)
+{
+    itsScf.reset();          // the iterator over the previous Hamiltonian dies first
+    itsHam=std::move(h);
+}
+template <class T> void tCalculation<T>::AdoptIterator(std::unique_ptr<accel_t> accel, const MakeIterator& make, const HandOff& handOff)
+{
+    if (!itsHam) throw std::logic_error(Tag()+": AdoptIterator before AdoptHamiltonian -- an iterator needs the run's Hamiltonian");
+    auto prevScf  =std::move(itsScf);                       // alive until the hand-off has read it
+    auto prevAccel=SwapAccelerator(std::move(accel));       // alive while prevScf (and its wave function) still point at it
+    itsScf=make(itsHam.get(), Accelerator());
+    if (handOff && prevScf) handOff(*itsScf, *prevScf);
+    prevScf.reset();                                        // the previous iterator first,
+    prevAccel.reset();                                      // then the accelerator it pointed at
+}
+template <class T> void tCalculation<T>::TearDownGraph()
+{
+    itsScf.reset();
+    itsHam.reset();
+    SwapAccelerator(nullptr);
 }
 
 template class tCalculation<double>;   // the atom and the molecule

@@ -2431,3 +2431,115 @@ So no new noise: the same tests move, and an earlier run's larger move is now th
 Of its REMAINDER: the `coulomb` route IS a shared deck key (checked on main 66957e43c: `Imp/Deck.C` reads `coulomb.route` / `fit` / `auxBasis` / `solver` for any kind, an atom refusing `auxBasis` and a solid any of it, policy ForeignOption) -- stale; folding `deck::Build` into `deck::Prepare` changes the GUI binding's door (`pybind/qchem_py.cpp`, `pybind/qcb_api.h` bind `deck::Build`), so it moved to OpenWork §3H as lane G's row.  The row, verbatim:
 
 | [G4] **Deck: Run / Vet / View for a molecule or an atom** (lane S, 2026-11-17, from V-FACADE-PARITY P0c) | P0c taught the deck to READ, WRITE and PREPARE a molecule (`molecules.json`) and an atom (a one-atom entry): `deck::KindOf`, `deck::Prepare`.  Still cell-only: `deck::Run` (so `rundeck` and the revision record), `Vet` (`--check`), `View`, `MakeBasisShells`, which all go through the solid's `Resolve` and refuse a molecule naming this row.  Also not yet deck keys: the molecule's `coulomb` route (`CoulombRoute`), and the accelerator TYPE for a molecule or an atom (the deck's `accelerator` / stage `accelerator` are the solid's enum; the molecule names its type in `AcceleratorOptions::type`, the atom in its json hatch), so a molecule or atom deck runs its kind's default accelerator with the stated knobs | **DONE on lane-a-ood11** (lane A 2026-12-04, 5704b96c1; short sweep on main 191735698 2113/2113, 0 movers vs land-batch-1204c; framework review: the shared notes' laneA-ood11-deck-run-review.md -- the framework held, no hub change; the deck function was the monolith): `deck::Run` keeps ONE kind-neutral skeleton (record, revision, state names, schedule, run control, verdict) and switches on `KindOf` at its top: the cell's prepare and postSCF unchanged; a molecule's or an atom's `Admit` + `Prepare` / `PrepareRestart`, a refusal filed in the record, `results` with the verdict and energy, the molecule's basis file + checksum in the provenance.  `View` takes every kind; `Vet` refuses what Run would; `MakeBasisShells` refuses a molecule or an atom by name (a cell's analysis).  A postSCF action on a molecule or atom is refused PER ACTION before anything is claimed, "not yet" or "a cell's" (OpenWork "Molecule and atom postSCF actions in the deck").  Gates: `UTCalculation Deck.AMolecule*` / `Deck.AnAtomDeck*` (deck == facade bit for bit; a DIIS -> GDM schedule saved, a stem restart at the answer, its View exact; refusals leave no record).  **(a) DONE on lane-a-ood12** (lane A 2026-12-04, a7ea69d62; short sweep 2114/2114, 0 movers of its own: the one mover vs land-g-hub-s-ratio, MeshPilot, is main's Becke ratio and reads 0 after the merge): every kind's run summary (`results.run`, rundeck's `RUN` line: setup / SCF walls, iterations, peak RSS; a molecule's mesh, pilot rounds, E_ee), a molecule's postSCF `coulombAudit` (default reference Exact), q2probe RETIRED (its one mode `q2probe <deck> [--audit]` = `rundeck <deck>` + `coulombAudit`; lane S confirmed no user).  REMAINDER: the `coulomb` route as a shared deck key; `Build` (the GUI's solid door) folding into `Prepare` · `src/Calculation/Imp/Deck.C` |
+
+
+## Console tables: tabulate's global locale ✅ (lane G 2026-12-15, lane-g-tabulate 08e754348)
+
+The row, verbatim:
+
+| **Console tables: tabulate's width probe sets the GLOBAL locale** (lane G 2026-12-01; REMAINDER of the console-tables row, whose byte-count half is ✅ → H3 §"CONSOLE-WIDTH") | every console table now measures DISPLAY width under the stated `kConsoleWidthLocale` (qchem.Strings), and tabulate's `get_wcswidth` does it by swapping `std::locale::global` around every cell: process-global, so a table printed while another thread formats text (a GUI back end, a threaded report) can race it.  glibc has no `wcswidth_l`, so no contained fix exists inside tabulate's API | patch the pinned tabulate (cmake/Dependencies.cmake) to measure with a code-point width function and no global locale, or render our tables ourselves · lane G, when sequenced.  ALSO A COST (lane S 2026-12-05, the molecular cost census, bucket `report: console table render`): a locale built per cell (302 `newlocale` in one H₂O HF run) is **0.7 s, 86-90% of a sub-second H₂O HF or B atom run**, and ~2 s (2-11%) of the CH₄, H₂O LDA and SF₆ runs.  It dominates every fast molecular test.  COST CUT (lane S 2026-12-11, `MeasureDisplayWidth`): the probe now runs on the UTF-8 cells only (NaF's bucket 1.61 -> 0.35 s); the global swap, and so the race, remains on those cells |
+
+**Fix (the row's first option, as a contained override rather than a fork).**  `cmake/tabulate-override/tabulate/utf8.hpp` replaces
+tabulate's one width header: the same `get_sequence_length`, measured from the UTF-8 code points alone (0 for a combining mark or a
+zero-width format character, 2 for East Asian wide / fullwidth and emoji, 1 otherwise; invalid UTF-8 or a control character takes
+tabulate's own fallback, as wcswidth's -1 did).  No locale is read or set, so a table has no process-global side effect and its bytes
+cannot depend on the environment.  `QCHEM_TABULATE_INCLUDE` lists the override BEFORE tabulate's include dir, so tabulate's own
+`#include <tabulate/utf8.hpp>` resolves to it; `cmake/Dependencies.cmake` STOPS configure if the tabulate pin moves, until the
+override is re-read against the new pin.  `kConsoleWidthLocale` is gone; `MeasureDisplayWidth` keeps its ASCII shortcut; the cost
+census bucket is now `report: console table render (tabulate)`.  A fork (JanReimers/tabulate, like blaze and libxc) would carry the
+same file; it is not needed while the override is one header.
+
+**Gates.**  UTCommon `ConsoleWidth.DisplayWidthCountsColumnsNotBytes` (Greek, sub/superscripts, arrows, a combining accent, CJK,
+invalid and truncated UTF-8, a control character) and `ConsoleWidth.ATableIsAlignedUnderThePOSIXLocaleAndLeavesTheLocaleAlone`;
+`SCFTrace.GoldenTracesUnderThePOSIXLocale` and the golden traces still pin the console bytes.  Release and RelChecked: 0 warnings.
+
+**D-WARNINGS step 3 (-Werror) done (lane G 2026-12-15, lane-g-werror; user 2026-12-15: "yes that is fine.  I suspect that if we
+simply disagree with a certain warning, we can just disable it.").**  The root CMakeLists adds `-Werror` (C++ only) to the directory
+options for exactly `src/`, `IntegrationTests/` and `CLIapps/`, then removes it: googletest / libxc / libcint (added earlier), the
+header-only pins (system headers) and `pybind/` (nanobind's sources, added later) never see it -- checked in the generated commands
+(UTCommon, rundeck, ITMain carry it; gtest-all and qchem_py's TUs do not).  A warning we disagree with is turned off BY NAME in THE
+WARNING SET (the one place, with its reason), never a source pragma.  `-DQCHEM_WERROR=OFF` is the escape for a user on a compiler
+whose new warnings we have not seen.  Proof: a full Release and RelChecked rebuild under it (READY 6).
+
+
+## Stale row closed 2026-12-15: D-XCROUTES-GROWTH (lane G, the CleanCode burn-down)
+
+The row, verbatim:
+
+| [G1] **D-XCROUTES-GROWTH** (found 2026-10-05; console half DONE 2026-10-23/24) | `scf ▸ xcRhoRoutes` re-rendered its whole growing route list on every Fock build.  DONE: the console shows it only at `Detail::Verbose` (`d3a87097`), and the per-iteration answer is now the trace column **`XC ρ`** (pin 28 audit, 2026-10-24: DM / cusp / DMsrc / shadow / fitted, `fitted!` after iteration 1 = a violation; `ChargeBreakdown::xcRho` from the XC term's latest V_xc build via `DensitySampler::RhoSource()`).  REMAINDER: the json still appends the sequence on every route CHANGE (unbounded on a long Kerker run) | record the routes as a SET with run-length counts (the two `GPW_Si.Γ_Becke_Imp_Kerker{,_FitXC}_CP2K`-family gates only need "which routes were exercised"); or retire it for the per-iteration `xcRho` in the json trace · `src/ChargeDensity/Internal/Imp/DensitySampler_Singles.C` |
+
+**Already done by 92a4e71f4** (D-EMITAT-LOOP (b), lane B): the run-long `scf.xcRhoRoutes` sequence was deleted with EmitAt; the
+iteration row carries each iterate's `xcRho` label and the facade files the last one.  `CalculationFacade` asserts the sequence is gone
+(`EXPECT_FALSE(FindKey(*filed, "xcRhoRoutes"))`), and `DensitySampler::NoteRoute`'s comment records the change.  The row's remainder
+(an unbounded json sequence) no longer exists.  No code change.
+
+
+## Row closed 2026-12-15: ninja and the umbrella module's importer (lane G, the CleanCode burn-down)
+
+The row, verbatim:
+
+· [G9] **ninja does not rebuild an importer of the umbrella module `qchem` when a module it re-exports changes** (lane B 2026-11-08).  `MoleculeCalculation` grew members; `allTests` rebuilt `qchem.pcm` (src/Umbrella) but not `IntegrationTests/M_Umbrella.C.o`, its only importer (object 00:05, umbrella BMI 00:24), so `M_Umbrella.FrontDoorViaUmbrella` built the facade on the stack at the OLD size and SEGFAULTED in the sweep.  Touching the file fixed it.  A layout change through the umbrella is a silent stale object: the test then reads as a code crash.  Next action: check the dyndep / `.ddi` entries of an umbrella importer against `qcUmbrella`'s BMI (`reference_ninja_dyndep_recovery` memory has the ladder); until fixed, touch `IntegrationTests/M_Umbrella.C` after an exported class's layout changes.
+
+**Not reproducible on today's toolchain, and the mechanism is verified.**  Probe (lane-g-ninja tree, reverted): an exported constant
+added to `qchem.PeriodicTable` (re-exported by the umbrella `qchem`), then `ninja -d explain IntegrationTests/.../M_Umbrella.C.o`.  ninja
+rebuilt PeriodicTable's BMI, its importers up the chain, the umbrella (`qchem.pcm` "is dirty") and then `M_Umbrella.C.o`; the umbrella BMI's
+md5 CHANGED (afa140a7… -> 93c68c93…).  With FULL BMIs (`-fno-modules-reduced-bmi`, the clang 23 switch of 2026-11-24, after this row's
+2026-11-08 sighting) a module's BMI records its dependencies' signatures, so an umbrella of only `export import` lines is rewritten when a
+re-exported module changes, and its importer's dyndep input (the umbrella BMI; CMake lists only DIRECT imports there, `restat = 1`) is newer.
+The row's precondition, a byte-identical umbrella BMI, does not arise now.
+
+**A narrower hazard found on the way (kept here; a CLAUDE.md line proposed to the controller):** after an interface unit FAILS to compile,
+clang deletes its BMI, and a later `ninja <one object>` downstream of it (here `M_Umbrella.C.o`, or the umbrella's `qchem.pcm`) answers
+"no work to do" while the BMI is missing and the source still broken.  An EXECUTABLE target sees it (`ninja -n IntegrationTests/ITMain`,
+`UTCommon`, `allTests` all re-run the failed compile).  So after a failed build, rebuild an executable or `allTests`, never a single object.
+
+
+## D-MUTABLE-STATICS ✅ (lane G 2026-12-15, the CleanCode burn-down; closed on a re-scan)
+
+The row, verbatim:
+
+| D-MUTABLE-STATICS (user 2026-11-22: *"a static bool use of static variables requires careful justification"*; CLAUDE.md Memory & ownership) | REMAINDER after lane B 78e621788 (the audit's 34 sites: constexpr / removed / justified / four caches guarded, H3 §"D-MUTABLE-STATICS"): (a) `Structure/Imp/MeshFactory.C` `static bool warned` (warn-once, lane H's file); (b) ✅ IrrepCD `prevU` / `nWarned` (lane B f800a7093, H3); (c) ✅ `Diagnostics::Scoped` KEPT by the user's ruling 2026-11-23 (diagnostics never change a number), justified at `Overrides()`; (d) RunPolicy: its own row below | (a) after lane H's step 4/5 lands: move it into its owner (a warn-once rides the run report's policy scope, or warns per owner object as IrrepCD's canary now does), 0 movers · H3 §"D-MUTABLE-STATICS" |
+
+**Every remainder had already closed.**  (a) MeshFactory's warn-once `static bool warned` was deleted by c85c12f51 (2026-11-29, the
+site-adapted NNLS work); (b) and (c) were ✅ on the row; (d) D-MUTABLE-STATICS-RUNPOLICY closed with the retire step (H3 above).
+
+**Re-scan of src/ and CLIapps/ (non-test TUs), every `static` / `static thread_local` object that is not const/constexpr:**
+- caches of pure functions of fixed inputs, each mutex-guarded and justified at the declaration: PointSampling's bound cache,
+  PseudoAtomOrbital's pseudo-atom cache, AtomicDensity's data-file cache, StructureData's two data-file caches (one keyed by mtime);
+- monotonic ID counters: `NextDensityVersion`'s `theClock`, `InstanceToken`'s `theSerial`;
+- `Environment`'s `std::once_flag`, Diagnostics' table (`Diagnostics::Scoped` kept by the user's 2026-11-23 ruling);
+- PG_Cart_MnD's `static thread_local` per-thread SCRATCH (wrap index tables, a MomentCube), each rewritten before every use and
+  commented as such: no state survives a call and no thread shares it, so none of the listed hazards (leak between runs, race,
+  routing around an interface) applies.  Not on CLAUDE.md's acceptable list by name; a candidate line for it if the controller wants one.
+No warn-once flags, knobs, test overrides or previous-iteration state remain.  No code change.
+
+## G4 common Setup ✅ (lane A seams 2026-12-03; remainder lane A's patch, compiled in lane B 2026-12-15, 5f53d9ff7)
+
+The row as it stood:
+
+> | [G4] **The common `Setup`: what P1 left to each kind** (lane S, 2026-11-17, from V-FACADE-PARITY P1) | P1 put the shared decisions on ONE base (`qchem.Setup`: opts resolved in place, acc + accParams, accelerator, pp, structure, Ne / nUp / nDown, seedKey, xcMesh, imposed, spins) and gave the atom its `AtomSetup`.  Three seams stay per kind: (1) the ATOM's configuration is still built and judged by `AtomCalculation` (policy AtomConfiguration throws from Prepare, not from `AtomSetup::Admit`, and the atom's `nUp` / `nDown` stay 0 on its setup); (2) the atom's pseudo-atom is the `atom` block's GTH-LDA at `valence`, not a `PseudopotentialSet` in `Setup::pp`; (3) the accelerator TYPE has two homes: the solid's top-level `RunOptions::accelerator` (enum, `Auto` per stage) and the molecule's / atom's `AcceleratorOptions::type` (a name) -- P1 made each kind REFUSE the other's (the solid now refuses a stated block type it used to ignore).  Also: the solid writes its resolved count to both `opts.Nelec` and `Setup::Ne` | **(1) DONE on lane-a-ood6** (lane A 2026-12-03): the configuration policy (AtomConfiguration) moved verbatim from `AtomCalculation`'s constructor into `AtomSetup::Resolve`; the setup holds it (`AtomSetup::ec`, `shared_ptr<const ElectronConfiguration>`, borrowed by the calculation), so `Admit` returns a configuration that cannot run as a `SetupRefusal` before any calculation is built, and `nUp` / `nDown` are its spin channels (0 for a j-coupled Dirac one).  Short sweep 2087/2087 on main 723419afe, 0 moved of 2063 (anchordiff vs LastTest.short.land-batch-1203b).  Gates `AtomConfiguration.*`.  **(2) DONE on lane-a-ood7** (lane A 2026-12-03): a pseudo-atom's `Setup::pp` is `kAtomPseudoAtomSet` ("gth-lda-valence") with its element at the stated valence; the seed key, the PP / functional match (the set overload of `PPFunctionalChecks`), the pseudo-atom's Hamiltonian and the fingerprint's `pp.valence` read it.  The atom block's `pseudopotential` + `valence` keys stay (the "Atom options" row retires them).  Short sweep 2087/2087, 0 moved of 2063 (anchordiff vs the seam (1) sweep).  Gate `AtomSetup.ThePseudoAtomKeysTheSeedLibraryAtItsValence`.  **(3) DONE on lane-a-ood8** (lane A 2026-12-03): the TYPE's one home, `RunOptions::accelerator` (the deck's top-level `accelerator`), was already every kind's since V-FACADE-PARITY P2 (390e64b0b, 2026-11-18); the one second home left was the atom block's json escape hatch, whose `type` key (and its `directmin` alias) is now RETIRED, refused by name (policy `AcceleratorType`, the message naming the new home; `directmin` = `accelerator` GDM with the knob `EngageBelowFD` 1e10, the same two gates).  Callers moved: `ValenceBasisGen` (its `accelerator` name through `AcceleratorTypeByName`), `scfrun --accel` (directmin mapped as above).  Decks touched: none (no repo deck, and not the GUI's writer, states `atom.accelerator.type`).  Short sweep 2095/2095 on main 41779c269, 0 moved of 2070 (anchordiff vs LastTest.short.land-g-warnings); 0 qchem warnings under -Wall -Wextra; RelChecked allTests rc 0 on the branch before that merge.  Gate `AtomSetup.TheAcceleratorTypeHasOneHomeAndTheHatchNoLongerNamesOne`.  REMAINDER: the solid writes its resolved count to both `opts.Nelec` and `Setup::Ne` (SolidSetup: lane S's); the hatch's KNOB keys and the pseudo-atom bool are the "Atom options" row · `src/Calculation/Setup.C`, `AtomSetup.C` |
+
+**What closed it.**  The remainder, "the solid writes its resolved count to both `opts.Nelec` and `Setup::Ne`", is gone: lane A's
+`laneA-g4-setup-Ne.patch` (shared notes), applied and compiled in lane B's V-CALC-IMP step C.  `SolidSetup::Resolve` writes the
+resolved count only to `Setup::Ne` (a stated `opts.Nelec` other than the derived count is still refused); `opts.Nelec` stays as
+stated, 0 = derive.  `SolidCalculation` reads `setup->Ne` at its three Factory calls and `EmitRunBanner` takes `Ne` as a parameter.
+Visible effect: a direct facade caller's setup record shows `options.Nelec` 0 when it stated none, while `electrons.Ne` carries
+the count.  The deck fills `spec.opts.Nelec` itself, unaffected.  Gate: `UTCalculation SolidSetup.*` (the two EXPECTs read `Ne`).
+
+**Sweep.**  Short tier 2431/2431; `anchordiff --tol 1e-10` vs the step C sweep (`~/Code/qchem6-runs/laneB-blocked/LastTest.short.stepC.log`):
+0 moved of 2407.  RelChecked allTests: 0 errors, 0 warnings.
+
+## R1.0b closed as SUPERSEDED (lane G 2026-12-15; controller ruling, the user may reopen)
+
+The row, verbatim:
+
+| **R1.0b** | Shared-radial (SP/L-shell) support in Gaussian94 reader (cure for Cartesian-d s-contaminant) | UNBLOCKED (the same-exponent shell-merge bug fixed e7cd6cab, 2026-10-26; marked in H2 by 5366b7d84); NEXT = the measurement via `GPW_SCF.MnAtomInBoxDChannel` · H2 R1.0b |
+
+**The feature landed; the experiment lost its reason.**  The reader keeps every l of a shared exponent (e7cd6cab, 2026-10-26) and valgen
+emits shared windows (`--shell 0,1:N:emin:emax`, lane H bf2e2904f, 2026-11-11).  What remained was a measurement: does sharing radials
+improve the conditioning of a CARTESIAN Mn basis in a box?  Its motive was the Cartesian-d s-contaminant r²e^(−αr²), and both of the
+row's cures have since come in from other directions: spherical GPW (`MakeSphericalLatticeView`; the MnO +U CP2K gates run spherical)
+has no s-contaminant at all, and `basis.autoTrim` handles what conditioning trouble a Cartesian basis still has.  The instrument
+(`GPW_SCF.MnAtomInBoxDChannel`) was deleted in the 2026-09-15 split.
+If the Cartesian number is ever wanted: about 1-2 h (a valgen disjoint-vs-shared Mn window pair, a Cartesian Mn_box16 deck, the
+`[basis trim]` λmin / cond readout).

@@ -10,7 +10,7 @@ module;
 
 module qchem.Reporting;
 import std.compat;
-import qchem.Strings;   // kConsoleWidthLocale: the tables measure display width under a stated locale
+import qchem.Strings;   // MeasureDisplayWidth: the tables measure display width, not bytes
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 using namespace tabulate;
@@ -321,9 +321,9 @@ void renderKeyValue(const std::vector<std::pair<std::string, const json*>>& rows
         t.add_row(Table::Row_t{ k, fmtScalar(k, *v, /*withUnit*/ true) });
     t.format().hide_border();                       // key/value reads better without a grid
     MeasureDisplayWidth(t);   // DISPLAY width where a cell holds UTF-8 (ΔE/E is one column a character); the byte count elsewhere
-    // The molecular cost census (2026-12-05): tabulate measures a multi-byte cell's width by swapping the GLOBAL locale (std::locale::global,
-    // twice a cell), ~40% of a sub-second H2O HF run when every cell was probed.  Named so a run's console cost is visible beside its physics.
-    std::istringstream in([&]{ Timed timed("report: console table render (tabulate, a global locale swap per cell)"); return t.str(); }());
+    // Named so a run's console cost is visible beside its physics (the molecular cost census, 2026-12-05: tabulate's old width probe
+    // swapped the GLOBAL locale twice a cell, ~40% of a sub-second H2O HF run; the probe is ours now, cmake/tabulate-override).
+    std::istringstream in([&]{ Timed timed("report: console table render (tabulate)"); return t.str(); }());
     for (std::string line; std::getline(in, line); ) os << pad(indent) << line << "\n";
 }
 
@@ -370,9 +370,9 @@ void renderTable(const json& arr, std::ostream& os, int indent)
     }
 
     MeasureDisplayWidth(t);   // DISPLAY width where a cell holds UTF-8 (Δρ is one column a character); the byte count elsewhere
-    // The molecular cost census (2026-12-05): tabulate measures a multi-byte cell's width by swapping the GLOBAL locale (std::locale::global,
-    // twice a cell), ~40% of a sub-second H2O HF run when every cell was probed.  Named so a run's console cost is visible beside its physics.
-    std::istringstream in([&]{ Timed timed("report: console table render (tabulate, a global locale swap per cell)"); return t.str(); }());
+    // Named so a run's console cost is visible beside its physics (the molecular cost census, 2026-12-05: tabulate's old width probe
+    // swapped the GLOBAL locale twice a cell, ~40% of a sub-second H2O HF run; the probe is ours now, cmake/tabulate-override).
+    std::istringstream in([&]{ Timed timed("report: console table render (tabulate)"); return t.str(); }());
     for (std::string line; std::getline(in, line); ) os << pad(indent) << line << "\n";
 }
 
@@ -492,6 +492,15 @@ void Accumulate(const std::string& object, const std::string& key, double delta,
                           [](const PathSeg& a, const PathSeg& b){ return a.isIndex==b.isIndex && a.key==b.key && a.idx==b.idx; });
     };
     if (std::none_of(tallies.begin(), tallies.end(), same)) tallies.push_back(std::move(path));
+}
+
+void Max(const std::string& object, const std::string& key, double value)
+{
+    std::lock_guard<std::mutex> lock(g_accumulateMutex);
+    json* n = cursorNode();
+    if (!n) return;
+    json& v = (*n)[object][key];
+    if (!v.is_number() || value > v.get<double>()) v = value;
 }
 
 // ONE format for every fold site (see the header).  Goes to std::cout unconditionally -- a fold that only

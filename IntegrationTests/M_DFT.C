@@ -49,7 +49,7 @@ static Molecule MakeO2()         // O2 at the experimental bond length ~1.208 An
 
 // Anchors are the converged Xalpha total energies (deterministic regression sentinels -- "did E
 // move", NOT the physical energy; exchange-only Xalpha at these alphas is not calibrated to it).
-TEST(M_DFT, N2)
+TEST(DZVP_N2, Xalpha_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeN2(), {.model=Model::Xalpha, .xalpha=0.75197, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     // RE-JUDGED 2026-11-22 (pin 10, lane S; user ruling "Yes, δ default"): the Hartree is the δ fit now, not A1_coul.  From -109.2281129068
@@ -62,7 +62,7 @@ TEST(M_DFT, N2)
     EXPECT_NEAR(calc->Energy(), -109.22719891, 2e-5) << "ORACLE: PySCF, exact J and XC";
 }
 
-TEST(M_DFT, Water)
+TEST(DZVP_H2O, Xalpha_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::Xalpha, .xalpha=0.74000, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     // CONVERGED Xalpha total energy (the facade's auto DIIS-from-start): [F,D] and Δρ reach ~1e-13 by
@@ -84,7 +84,7 @@ TEST(M_DFT, Water)
 // also goes spherical (contaminant-free -> fewer auxiliary functions -> a different, poorer density fit).
 // That gap is a genuine basis difference, not an error: the fit kernels are validated correct by
 // M_Spherical.fit_kernels.  So this is purely a "did E move" regression anchor, with a loose sanity bound.
-TEST(M_DFT, WaterSpherical)
+TEST(DZVP_H2O, Sph_Xalpha_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::Xalpha, .xalpha=0.74000, .molecule={.basis="dzvp", .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
     EXPECT_NEAR(calc->Energy(), -76.1069880486, 0.05);                 // sanity: same ballpark as Cartesian
@@ -109,7 +109,7 @@ static const SCFParams kTightHF_Verbose = {.NMaxIter = 80, .MinΔρPerElectron =
 // spin-unpolarized seed (rho_up=rho_down=rho/2) maps each channel's iteration-0 Vxc to the unpolarized Vxc
 // of the total density.  Water is closed shell, so with the SAME alpha the polarized run must converge to
 // the SAME energy as the unpolarized anchor -- and it does, to ~1e-11 (confirming a correct seed Fock).
-TEST(M_DFT, WaterPolarizedSAD)
+TEST(DZVP_H2O, Xalpha_Pol_eqUnPol)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.spin=SpinGroup::Polarized, .model=Model::Xalpha, .xalpha=0.74000, .scf=kTight60, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     // Polarized water Xalpha is the oscillatory case (commutator ~2-4; see M_Sym RunDFT) -- it needs more
@@ -122,9 +122,9 @@ TEST(M_DFT, WaterPolarizedSAD)
 // Spin-native (polarized) parameter-free LDA water (Dirac exchange + spin-native VWN5 correlation) through
 // the facade's auto SAD seed -- OpenWork B2: Ham_DFTcorr_P + FittedVcorrPol.  Water is closed shell, so at
 // convergence zeta=0 everywhere and the polarized run must collapse to the UNPOLARIZED LDA anchor
-// (M_Calculation.WaterLDA = -75.8794551).  This exercises the new polarized correlation term end to end:
+// (DZVP_H2O.LDA_Anchor = -75.8794551).  This exercises the new polarized correlation term end to end:
 // the SAD-seed fallback (rho_up=rho_down=rho/2), the per-spin v_c^sigma fit, and the two-channel E_c.
-TEST(M_DFT, WaterPolarizedLDA)
+TEST(DZVP_H2O, LDA_Pol_eqUnPol)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.spin=SpinGroup::Polarized, .model=Model::LDA, .scf=kTight60, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());
@@ -136,7 +136,7 @@ TEST(M_DFT, WaterPolarizedLDA)
 // runs spin-native LDA.  The spin texture is real here (the half-filled pi* gives the triplet), so this
 // genuinely exercises zeta!=0 -- not the closed-shell collapse the WaterPolarized tests hit.  "Did E move"
 // regression sentinel (converged spin-native LDA total energy).
-TEST(M_DFT, OxygenTripletLDA)
+TEST(DZVP_O2, LDA_M3_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeO2(), {.multiplicity=3, .model=Model::LDA, .scf=kTight80, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());
@@ -171,11 +171,11 @@ static void SpinResolvedSeedReachesTheCoreGuessState(const RunOptions& base, con
     }
     EXPECT_NEAR(E[0], E[1], 1e-7) << what << ": the spin-resolved seed reaches the core guess's triplet";
 }
-TEST(M_DFT, OxygenTripletPP_TheSpinResolvedSeedReachesTheCoreGuessState)
+TEST(LOWQVB_O2, LDA_M3_TheSpinResolvedSeedReachesTheCoreGuessState)
 {
     SpinResolvedSeedReachesTheCoreGuessState({.multiplicity=3, .model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="valence_lowq_vb"}}, "PP");
 }
-TEST(M_DFT, OxygenTripletLDA_TheSpinResolvedSeedReachesTheCoreGuessState)
+TEST(DZVP_O2, LDA_M3_TheSpinResolvedSeedReachesTheCoreGuessState)
 {
     SpinResolvedSeedReachesTheCoreGuessState({.multiplicity=3, .model=Model::LDA, .molecule={.basis="dzvp"}}, "all-electron");
 }
@@ -184,7 +184,7 @@ TEST(M_DFT, OxygenTripletLDA_TheSpinResolvedSeedReachesTheCoreGuessState)
 // an open-shell level present in only ONE spin channel (find() is UB-in-Release on a miss).  Fixed via
 // EnergyLevels::FindOrNull + labelling from the always-valid combined el.qns.  This runs it with Verbose ON
 // (the crash path) and pins the converged HF triplet energy.  "Did E move" + no-crash.
-TEST(M_DFT, OxygenTripletHF_VerboseDisplay)
+TEST(DZVP_O2, HF_M3_DisplaysItsOneChannelLevels)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeO2(), {.multiplicity=3, .model=Model::HF, .scf=kTightHF_Verbose, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());   // Verbose => DisplayEigen (the crash path)
@@ -194,7 +194,7 @@ TEST(M_DFT, OxygenTripletHF_VerboseDisplay)
 // Physics check that the spin channel is doing real work: the triplet ground state must lie BELOW the
 // closed-shell singlet (Hund's rule).  A flat/zero gap would mean the open-shell occupation silently
 // collapsed to closed shell -- the failure mode B3/B4 exist to prevent.
-TEST(M_DFT, OxygenTripletBelowSinglet_Panel)   // PANEL case 11: a degenerate partly filled level (smeared singlet)
+TEST(DZVP_O2, LDA_M3_LiesBelowTheSinglet_Panel)   // PANEL case 11: a degenerate partly filled level (smeared singlet)
 {
     qchem::IterationBudget budget(55, "O2 triplet + smeared singlet (molecular, degenerate pi*; 46 measured at kT 1e-2, 2026-10-31 -- "
                                       "was 26 at kT 1e-4 with the d-less Coulomb fit)");
@@ -224,7 +224,7 @@ TEST(M_DFT, OxygenTripletBelowSinglet_Panel)   // PANEL case 11: a degenerate pa
 // electrons (even), so a doublet (multiplicity 2 => 2S=1, odd) is impossible.  Refused at the setup's user door (B4 validation).
 // (Until 2026-11-14 this asked for basis "sto-3g", which is not registered, so it passed on the BASIS lookup's throw and never reached
 // the multiplicity check.)
-TEST(M_DFT, BadMultiplicityIsRefused)
+TEST(DZVP_H2O, LDA_M2_IsRefused)
 {
     const auto refused=MoleculeSetup::Admit(qchem::StructureData::GetMolecule("H2O"), {.multiplicity=2, .model=Model::LDA, .molecule={.basis="dzvp"}});
     ASSERT_FALSE(refused);
@@ -258,7 +258,7 @@ static Molecule MakeTeF6()   // octahedron, Te-F 1.82 Angstrom (the 2026-11-05 r
         m.Insert(Site{9, r});
     return m;
 }
-TEST(M_DFT, TeF6_PP_Spherical_Converges_Long)
+TEST(MOLOPTSR_TeF6, Sph_RIJ_LDA_CoreGuess_Converges_Long)
 {
     RunOptions o{.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp_molopt_sr_gth"}};
     o.species = {{"Te", 6}};                                    // the basis's Te block is q6 (its PP-PROVENANCE line)
@@ -295,10 +295,10 @@ static void ExpectSADMatchesCoreGuess(const Molecule& mol, const std::string& ba
     ASSERT_TRUE(b->Result()) << "the core-guess start converges";
     EXPECT_NEAR(a->Energy(), b->Energy(), tol) << "one converged state from either start";
 }
-TEST(M_DFT, H2S_AllElectron_SADSeed_eqCoreGuess)    { ExpectSADMatchesCoreGuess(MakeH2S(),  "dzvp", 1e-6); }
-TEST(M_DFT, TeF6_AllElectron_SADSeed_eqCoreGuess_Long) { ExpectSADMatchesCoreGuess(MakeTeF6(), "dzvp", 1e-6); }
+TEST(DZVP_H2S, LDA_eqCoreGuess)    { ExpectSADMatchesCoreGuess(MakeH2S(),  "dzvp", 1e-6); }
+TEST(DZVP_TeF6, LDA_eqCoreGuess_Long) { ExpectSADMatchesCoreGuess(MakeTeF6(), "dzvp", 1e-6); }
 
-TEST(M_DFT, WaterLDA_AuxiliaryFit)
+TEST(DZVP_H2O, RIJ_AuxVxc_LDA_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Auxiliary, .coulomb={.auxBasis="A1_coul"}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -314,7 +314,7 @@ TEST(M_DFT, WaterLDA_AuxiliaryFit)
 // V-FIT-AXES step 1 (lane S 2026-11-25): the deck's charge-constraint axis reaches the run's Hartree fit.  Unconstrained, the Coulomb
 // least-squares fit has (ρ|ρ̃) = (ρ̃|ρ̃) at EVERY density, so the run's diagnostics EeeFit and EeeFitFit agree to roundoff; under the
 // default (Dunlap's charge constraint) they part.  Neither run pins an energy: this gate is that the stated axis is the one that ran.
-TEST(M_DFT, WaterLDA_AuxiliaryFit_TheChargeConstraintAxisReachesTheRun)
+TEST(DZVP_H2O, RIJ_LDA_TheChargeConstraintAxisReachesTheRun)
 {
     auto run=[](Hamiltonian::ChargeConstraint con)
     {
@@ -333,19 +333,19 @@ TEST(M_DFT, WaterLDA_AuxiliaryFit_TheChargeConstraintAxisReachesTheRun)
     EXPECT_GT(std::fabs(cFit-cFitFit), 1e-8) << "the default (constrained) fit is not the unconstrained one";
 }
 
-TEST(M_DFT, OxygenTripletLDA_AuxiliaryFit)
+TEST(DZVP_O2, RIJ_AuxVxc_LDA_M3_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeO2(), {.multiplicity=3, .model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Auxiliary, .coulomb={.auxBasis="A1_coul"}, .scf=kTight80, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());
-    // RE-JUDGED 2026-11-15 (pin 10, lane S): FittedVxc retired (see WaterLDA_AuxiliaryFit).  From -149.3018824495.  Independent routes: our δ cell
-    // (OxygenTripletLDA) -149.3006843397, 7.5 μHa BELOW (the variational minimum: the fitted v only perturbs D), and PySCF 2.2 μHa away.
+    // RE-JUDGED 2026-11-15 (pin 10, lane S): FittedVxc retired (see DZVP_H2O.RIJ_AuxVxc_LDA_MatchesPySCF).  From -149.3018824495.  Independent routes: our δ cell
+    // (DZVP_O2.LDA_M3_MatchesPySCF) -149.3006843397, 7.5 μHa BELOW (the variational minimum: the fitted v only perturbs D), and PySCF 2.2 μHa away.
     EXPECT_NEAR(calc->Energy(), -149.3006768238, 1e-4);   // anchor
     EXPECT_NEAR(calc->Energy(), -149.30067460, 2e-5) << "ORACLE: PySCF UKS A1_coul J-fit route, exact XC; the gap is the A1 fit of v in H (second order)";
 }
 
 // F2 GTH q7 (the case the "Molecular PP route is 4 mHa/atom off CP2K" row was filed on) on BOTH routes: the δ default is CP2K's
 // number to 1.4 mHa (PySCF's own A1_coul J-fit route to 57 μHa) -- the PP route was never the defect.
-TEST(M_DFT, F2_PP)
+TEST(LOWQVB_F2, LDA_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeF2(), {.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="valence_lowq_vb"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -357,12 +357,12 @@ TEST(M_DFT, F2_PP)
     EXPECT_NEAR(calc->Energy(), -48.2005468142, 1e-5);   // anchor (the route heuristic's exact J)
     EXPECT_NEAR(calc->Energy(), -48.20054460, 2e-5) << "ORACLE: PySCF, exact J and XC (CP2K -48.20058)";
 }
-TEST(M_DFT, F2_PP_AuxiliaryFit)
+TEST(LOWQVB_F2, RIJ_AuxVxc_LDA_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeF2(), {.model=Model::LDA, .pp="gth-lda-valence", .vxcFit=Hamiltonian::VxcFit::Auxiliary, .coulomb={.auxBasis="A1_coul"}, .molecule={.basis="valence_lowq_vb"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
-    // RE-JUDGED 2026-11-15 (pin 10, lane S): FittedVxc retired (see WaterLDA_AuxiliaryFit).  From -48.1970563871 (+4.8 mHa off PySCF: the eps fit
-    // of a PP valence density).  Independent route: our δ cell (F2_PP) -48.2018945557, 93 μHa BELOW (variational); PySCF 78 μHa away.  The
+    // RE-JUDGED 2026-11-15 (pin 10, lane S): FittedVxc retired (see DZVP_H2O.RIJ_AuxVxc_LDA_MatchesPySCF).  From -48.1970563871 (+4.8 mHa off PySCF: the eps fit
+    // of a PP valence density).  Independent route: our δ cell (LOWQVB_F2.LDA_MatchesPySCF) -48.2018945557, 93 μHa BELOW (variational); PySCF 78 μHa away.  The
     // larger second-order gap than water's is A1_exch's poorer fit of v on a pseudo-valence density (its P-rho is 29% negative, OpenWork).
     EXPECT_NEAR(calc->Energy(), -48.2018018561, 1e-5);   // anchor
     EXPECT_NEAR(calc->Energy(), -48.20187971, 1e-4) << "ORACLE: PySCF A1_coul J-fit route, exact XC; the gap is the A1 fit of v in H (second order)";
@@ -372,7 +372,7 @@ TEST(M_DFT, F2_PP_AuxiliaryFit)
 // of 10 electrons; F₂'s PP valence density went negative over 29% of the points).  Its last anchors (water -75.8990130799, F₂ PP
 // -48.2067928423) and their PySCF first-order Pρ oracle (scripts/pyscf_prho_oracle.py) are in doc/OOD-SOLID-Cleanup.md V-XC-ONE-TERM.
 // The setup now refuses the cell by name; the unit gate CalculationFacade.TheGaussianDeltaXCCellWarnsAndRefusesGDM holds the refusal.
-TEST(M_DFT, F2_PP_AuxiliaryFitProjectedIsRefused)
+TEST(LOWQVB_F2, AuxVxc_LDA_FitXC_IsRefused)
 {
     try
     {
@@ -384,7 +384,7 @@ TEST(M_DFT, F2_PP_AuxiliaryFitProjectedIsRefused)
 
 // THE δ HARTREE ROUTE (CoulombFit::Delta): ρ on the XC mesh, the direct Coulomb sum, first-order energy, through the same FittedVee.
 // The direct sum is coarse, by measurement (TeF₆ prototype: J to about 1e-2), so the oracle tolerance says so.
-TEST(M_DFT, WaterLDA_DeltaCoulomb_Long)
+TEST(DZVP_H2O, DeltaFit_DirectSum_LDA_Anchor_Long)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit = Hamiltonian::CoulombFit::Delta, .solver = Hamiltonian::CoulombSolver::DirectSum}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -399,7 +399,7 @@ TEST(M_DFT, WaterLDA_DeltaCoulomb_Long)
 // to exact J than the Gaussian A1 fit does (-2.1 mHa, the PySCF A1_coul row).  RE-JUDGED 2026-11-08 (pin 10, lane B): the unstated mesh
 // now climbs to eps (GeometryOptimizationPlan §14): δ-ρ Hartree rides it and misses eps x N at (80, 29), so the pilot raises it to
 // (100, 29), and the energy moves -39.9 μHa, from +30.6 to -9.3 μHa off the exact-J oracle.
-TEST(M_DFT, WaterLDA_DeltaCoulomb_Poisson)
+TEST(DZVP_H2O, DeltaFit_LDA_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit = Hamiltonian::CoulombFit::Delta}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -410,7 +410,7 @@ TEST(M_DFT, WaterLDA_DeltaCoulomb_Poisson)
 // ...and with the ANALYTIC potential (lane S 2026-11-25, the Q2 arm; coulomb.solver Analytic): ṽ_g = Σ D_kl (kl|δ_g) at the same points,
 // E = ½(ρ|ρ̃), so the operator's error is gone and one leg of the mesh's is left, in the charges.  Same oracle as the Poisson twin.
 // A SAD seed has no D, so the term RequiresDensityMatrix and the SCF's matrix-free-seed bootstrap (the HF path) hands it D0.
-TEST(M_DFT, WaterLDA_DeltaCoulomb_Analytic_Long)   // 90 s alone: every iteration builds (kl|delta_g) on all mesh points (the Q2 cost)
+TEST(DZVP_H2O, DeltaFit_Analytic_LDA_MatchesPySCF_Long)   // 90 s alone: every iteration builds (kl|delta_g) on all mesh points (the Q2 cost)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit = Hamiltonian::CoulombFit::Delta, .solver = Hamiltonian::CoulombSolver::Analytic}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -421,7 +421,7 @@ TEST(M_DFT, WaterLDA_DeltaCoulomb_Analytic_Long)   // 90 s alone: every iteratio
 // THE EXACT FOUR-CENTRE J in the density model (coulomb.route Exact; lane S 2026-11-25, the Q2 accuracy oracle): HF's Vee in the LDA
 // Hamiltonian, no fit and no Hartree mesh, so the only gap to PySCF's exact-J LDA is the XC mesh's.  A SAD seed has no D: the term is a
 // whole-system one, so the SCF bootstraps D0 as an HF run does.  The policy row ExactCoulomb warns on every use.
-TEST(M_DFT, WaterLDA_ExactCoulomb)
+TEST(DZVP_H2O, ExactJ_LDA_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.route = Hamiltonian::HartreeRoute::Exact}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -432,7 +432,7 @@ TEST(M_DFT, WaterLDA_ExactCoulomb)
 // THE LDA HYBRID (xc.exactExchange; V-HAM-COMPOSE step 3, the mixer term): a K_HF + (1-a) E_x^Slater + E_c^VWN5.  On the exact J, so the
 // Hartree route's own error is out of the comparison and what is left is the XC mesh's (-0.43 uHa for pure LDA above).  ORACLE: PySCF RKS,
 // xc "a*HF + (1-a)*LDA, VWN", the same DZVP file, Cartesian, XC grid (200, 590) (~/Code/qchem6-runs/Q2/xcheck/hybrid.py, 2026-11-26).
-TEST(M_DFT, WaterLDAHybrid_ExactCoulomb)
+TEST(DZVP_H2O, ExactJ_LDA_TheHybridMatchesPySCF)
 {
     for (const auto& [a, oracle] : {std::pair{0.25, -76.0785074238}, std::pair{1.0, -76.6866235640}})
     {
@@ -447,7 +447,7 @@ TEST(M_DFT, WaterLDAHybrid_ExactCoulomb)
 
 // The hybrid on the delta Hartree route (radial Poisson, STATED: the route policy picks exact J for water): the same functional, its J the fitted one, so it sits within
 // the Poisson route's own J error of the exact-J hybrid above (the audit gate below bounds that at 3e-5 on water).
-TEST(M_DFT, WaterLDAHybrid_DeltaCoulomb)
+TEST(DZVP_H2O, DeltaFit_LDA_TheHybridMatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
         {.model=Model::LDA, .exactExchange=0.25, .coulomb={.fit=Hamiltonian::CoulombFit::Delta}, .molecule={.basis="dzvp"}})).TakeValue();   // δ STATED
@@ -458,7 +458,7 @@ TEST(M_DFT, WaterLDAHybrid_DeltaCoulomb)
 
 // THE COULOMB AUDIT (MoleculeCalculation::CoulombAudit; the Q2 fixed-D column): at the converged D of a Poisson run, the run against itself
 // is zero to the bit (the reference is the same Hamiltonian rebuilt), and against the exact J it is the Poisson route's own J error.
-TEST(M_DFT, WaterLDA_DeltaCoulomb_CoulombAuditAgainstExactJ)
+TEST(DZVP_H2O, DeltaFit_LDA_eqExactJAtFixedD)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit = Hamiltonian::CoulombFit::Delta}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -475,7 +475,7 @@ TEST(M_DFT, WaterLDA_DeltaCoulomb_CoulombAuditAgainstExactJ)
 // The multipole operator on the δ fit: δ x Poisson's unsymmetrized potential Kq (the δ route answers ½(K + Kᵀ)q since 2026-11-23, so the
 // two SCFs differ at 1e-6) and the energy's second leg.  Re-judged with the δ case above (2026-11-08): the pilot's (100, 29) moves it
 // -39.5 μHa, from +32 to -7.9 μHa off the oracle.  X-a (2026-12-06) moved it from a fit basis to an operator: the same numbers.
-TEST(M_DFT, WaterLDA_MultipoleCoulomb)
+TEST(DZVP_H2O, MultipoleJ_LDA_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit = Hamiltonian::CoulombFit::Multipole}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -484,7 +484,7 @@ TEST(M_DFT, WaterLDA_MultipoleCoulomb)
 }
 
 // The multipole route's energy depends less on the l cut than δ's: at 150/35, 11 μHa between l = 12 and 16 where δ moves 35.
-TEST(M_DFT, WaterLDA_MultipoleCoulomb_eqLCut_Long)
+TEST(DZVP_H2O, MultipoleJ_LDA_IsConvergedInItsLCut_Long)
 {
     auto energy=[](int lMax)
     {
@@ -506,7 +506,7 @@ TEST(M_DFT, WaterLDA_MultipoleCoulomb_eqLCut_Long)
 // 2026-12-07 ("[F,D] floors at 3.4e-6..1.8e-5"), a MIS-MEASUREMENT: built AT 44dda599c the case converges (the final stage reaches
 // [F,D] 6e-9 in 14 GDM iterations), so the floor was measured on an intermediate tree, never the committed one (lane B 2026-12-07; the
 // first nightly that ran it, 4ce5d986, printed FIXED).  The H error itself is still open (§3B).  ~80-190 s serial: the long tier.
-TEST(M_DFT, WaterLDA_MultipoleVxc_GDM_ReachesTightFD_Long)
+TEST(DZVP_H2O, DeltaFit_MultipoleVxc_LDA_GDM_ReachesTightFD_Long)
 {
     SCFParams scf; scf.MinFD=1e-8; scf.NMaxIter=50;
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
@@ -522,7 +522,7 @@ TEST(M_DFT, WaterLDA_MultipoleVxc_GDM_ReachesTightFD_Long)
 // (-75.87729931); this run sits -9.3 μHa off it (it sat -2.14 mHa off it, i.e. on the A1_coul J-fit value, before the flip).
 // RE-JUDGED 2026-11-08 (pin 10, lane B): the gap was the MESH's, not the multipole Vxc's.  At (80, 29) this run sat -140 μHa off the
 // A1-Hartree value; the mesh pilot (GeometryOptimizationPlan §14) climbs it to (100, 41 GL), and it sits -5.1 μHa off, inside eps x N.
-TEST(M_DFT, WaterLDA_MultipoleVxc)
+TEST(DZVP_H2O, MultipoleVxc_LDA_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Multipole, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -567,9 +567,9 @@ void IonicSADReachesTheSADState(const Molecule& mol, const char* what)
     EXPECT_NEAR(E[1], E[0], 1e-7) << what << ": the ionic seed must reach the SAD state";
 }
 }
-TEST(M_DFT, WaterLDA_IonicSADReachesTheSADState)     { IonicSADReachesTheSADState(qchem::StructureData::GetMolecule("H2O"), "H2O"); }
-TEST(M_DFT, LiF_LDA_IonicSADReachesTheSADState)      { IonicSADReachesTheSADState(MakeLiF(), "LiF"); }
-TEST(M_DFT, HydroxideLDA_IonicSADReachesTheSADState) { IonicSADReachesTheSADState(MakeHydroxide(), "OH-"); }
+TEST(DZVP_H2O, LDA_IonicSADReachesTheSADState)     { IonicSADReachesTheSADState(qchem::StructureData::GetMolecule("H2O"), "H2O"); }
+TEST(DZVP_LiF, LDA_IonicSADReachesTheSADState)      { IonicSADReachesTheSADState(MakeLiF(), "LiF"); }
+TEST(DZVP_Hydroxide, LDA_IonicSADReachesTheSADState) { IonicSADReachesTheSADState(MakeHydroxide(), "OH-"); }
 
 // A CHARGED molecule under a PSEUDOPOTENTIAL keeps its charge (lane G, 2026-11-21): MoleculeSetup's point structure REPLACED each site's
 // stated net charge with Z - Zion, so OH- with GTH ran as NEUTRAL OH (7 valence electrons), silently.  The oracle is PySCF 2.14 on the same
@@ -577,7 +577,7 @@ TEST(M_DFT, HydroxideLDA_IonicSADReachesTheSADState) { IonicSADReachesTheSADStat
 // OH- (8 e) -16.5335495587; the uncharged run (7 e) landed at -16.4651900 on today's code before the fix.  The Hartree term runs the
 // DELTA route (rho on the mesh, 150/47) because the default A1 Coulomb fit is too small for this basis, 1.9 mHa LOW (4.4 on H2O; OpenWork
 // row "The Coulomb-fit default is a hidden policy"); on the delta route ours is 0.4 uHa from PySCF (H2O at the same settings: 1.3 uHa).
-TEST(M_DFT, Hydroxide_PP_KeepsItsChargeVsPySCF)
+TEST(MOLOPT_Hydroxide, Sph_DeltaFit_LDA_KeepsItsChargeVsPySCF)
 {
     RunOptions o{.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp_molopt_gth"}};
     o.molecule.angular=Angular::Spherical;
@@ -595,7 +595,7 @@ TEST(M_DFT, Hydroxide_PP_KeepsItsChargeVsPySCF)
 // PP door takes the model: the pseudized one-electron part (kinetic, Zion ion-ion, V_loc, KB projectors) with HF's own exact J and K.
 // THE ORACLE: PySCF 2.14 RHF/UHF on the SAME GTH-PADE entries gth-lda-valence resolves (smallest q), the SAME basis file, exact J and K
 // (`scripts/pyscf_hf_pp_oracle.py`, conv_tol 1e-12).  No grid in either code (a Gaussian block assembles both PP terms in closed form), so
-// the two agree to the SCF's own convergence; its LDA row reproduces M_DFT.F2_PP to 2.2 uHa (grid), which checks the import.
+// the two agree to the SCF's own convergence; its LDA row reproduces LOWQVB_F2.LDA_MatchesPySCF to 2.2 uHa (grid), which checks the import.
 // Cartesian valence_lowq_vb (F2 q7, O2 q6 triplet) and DZVP-MOLOPT-GTH (OH- and water, O q6 / H q1): closed and open shells, a charged
 // molecule; OH- and water also spherical.  The O2 triplet needs the SAD seed: its core guess lands on an excited UHF state
 // 0.245 Ha high (PySCF's '1e' guess lands on it too).

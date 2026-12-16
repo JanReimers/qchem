@@ -174,7 +174,7 @@ TEST(DZVP_H2O, HF_ReportsItsCacheSchema)
 // every orbital block's Φ (npts x n) was filled and held twice.  The factory now shares one: the run's deltaPhiBytes with BOTH terms on
 // δ equal the Vxc-only run's (Gaussian Hartree), and a Hartree mesh of its own (a different nRadial) still builds its own, more.
 // The mesh is STATED, so the pilot does not climb it and all three runs fill on one (or, for the third, two) meshes.
-TEST(M_Calculation, OneDeltaFitPerHamiltonianHoldsEachBlocksPhiOnce)
+TEST(DZVP_H2O, DeltaFit_LDA_HoldsEachBlocksPhiOnce)
 {
     const qcMesh::MeshParams mesh{.radial=qcMesh::RadialKind::MHL, .nRadial=40, .mhl_m=3, .mhl_alpha=2.0,
                                   .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2};
@@ -218,7 +218,7 @@ TEST(M_Calculation, OneDeltaFitPerHamiltonianHoldsEachBlocksPhiOnce)
 // Parameter-free LDA molecular DFT through the facade (Dirac exchange + VWN5 correlation).  The facade
 // auto-selects the SAD seed and DIIS-from-start for DFT; RunOptions.mesh defaults to molecular values.
 // "Did E move" regression sentinel, like the HF anchor (NOT a physical-accuracy claim).
-TEST(M_Calculation, WaterLDA)
+TEST(DZVP_H2O, LDA_Anchor)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=qchem::Model::LDA, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     // Converged parameter-free LDA total energy (Dirac exchange + VWN5 correlation), with the facade's
@@ -234,7 +234,7 @@ TEST(M_Calculation, WaterLDA)
     // Coulomb fit); PySCF EXACT J and XC -75.87729931, 9.3 μHa away.
     // RE-JUDGED 2026-11-28 (pin 10, lane S; user ruling 2026-11-27, policy CoulombRoute): nothing stated now takes the route heuristic's pick, exact J.
     // From -75.8773086479 (δ): +8.92 μHa = -ΔE_H(δ audit) +9.53 + the XC mesh ((100, 29) -> (80, 29)) -0.61; PySCF exact J 0.43 μHa away,
-    // the XC mesh's alone (== M_DFT.WaterLDA_ExactCoulomb's anchor, to the bit).
+    // the XC mesh's alone (== DZVP_H2O.ExactJ_LDA_MatchesPySCF's anchor, to the bit).
     const double E_ref = -75.8772997308;
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
     EXPECT_NEAR(calc->Energy(), -75.87729931, 3e-5) << "ORACLE: PySCF lda,vwn/dzvp, exact J and XC";
@@ -245,7 +245,7 @@ TEST(M_Calculation, WaterLDA)
 // is rotated into the point group's frame, so water turned through an arbitrary rotation (and moved off the origin) converges to the
 // unrotated run's energy.  Before, each orientation carried its own lab-frame mesh error.  The twin agrees to the SCF's stop, not to
 // roundoff: the two runs start from SAD seeds sampled on the plain (lab-frame) seed mesh, so their iterates differ before convergence.
-TEST(M_Calculation, WaterLDA_eqRotated)
+TEST(DZVP_H2O, LDA_eqRotated)
 {
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
     const double c=std::cos(0.9), sn=std::sin(0.9);
@@ -263,16 +263,8 @@ TEST(M_Calculation, WaterLDA_eqRotated)
     EXPECT_NEAR(b->Energy(), a->Energy(), 1e-8);
 }
 
-// {.imposeSymmetry=true} SALC-blocks the (Cartesian PG) basis + does global aufbau across irreps.  The
-// converged total energy must match the un-blocked run -- the M_Sym invariant, now through the facade.
-TEST(DZVP_H2O, HF_Imp_eqFree)
-{
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
-
-    const double E_ref = -76.022903;                       // identical to the un-blocked DZVP_H2O.HF_Anchor
-    EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
-    EXPECT_GT(calc->IterationCount(), 0u);
-}
+// (The imposed-vs-free water HF claim lives in M_Sym.C as DZVP_H2O.HF_Imp_eqFree: in process, at 1e-6, with its virial.  The facade
+// copy here, against the stored anchor at 1e-5, was the same point and claim: deleted 2026-12-15, lane G, the test grammar.)
 
 // engine=LibCint + {.imposeSymmetry=true}: the libcint-Cartesian orbital IBS is ALSO symmetry-adaptable (it
 // implements GetAoLMultiplets via Gaussian::Orbital_1E_IBS, like the MnD bases), so this must converge to the
@@ -283,7 +275,7 @@ TEST(DZVP_H2O, LibCint_HF_Imp_eqMnD)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
 
-    const double E_ref = -76.022903;                       // same anchor as WaterSymmetry (MnD)
+    const double E_ref = -76.022903;                       // the MnD anchor, DZVP_H2O.HF_Anchor
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
     EXPECT_GT(calc->IterationCount(), 0u);
 }
@@ -402,7 +394,7 @@ TEST(DZVP_O2, HF_Shared_ReachesTheSharedStateFromBothSeedsOffAxis)
 // electron, 1/3 per orbital), so D' is not idempotent and GDM must decline it.  The Ladder then stays on its DIIS rung; standalone
 // GDM's every step becomes a mixed fixed-point step, and its linear mixer runs under the declined ceiling (0.25, CLAUDE.md: never
 // the 1.0 passthrough).  Both reach the SAME shared state -- the energy is the claim that the decline is harmless.
-TEST(M_Calculation, BoronLDASharedLevelGDMDeclines)
+TEST(DZVP_B, LDA_M2_Shared_GDM_DeclinesAndMatchesTheLadder)
 {
     // The facade converges in its constructor, so the capture brackets the construction.
     testing::internal::CaptureStdout();
@@ -427,7 +419,7 @@ TEST(DZVP_H2O, HF_GDM_eqDIIS)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::GDM, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
-    const double E_ref = -76.022903;                       // same anchor as WaterSymmetry
+    const double E_ref = -76.022903;                       // the MnD anchor, DZVP_H2O.HF_Anchor
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
 }
 
@@ -534,7 +526,7 @@ TEST(DZVP_B, HF_M2_Ladder_AnExactResumeStartsAtTheSavedAnswer)
 }
 
 // The same claim for a closed shell under DFT on a symmetry-blocked (SALC) basis: H2O LDA/dzvp, C2v.
-TEST(M_Calculation, WaterLDASymmetryExactResumeStartsAtTheSavedAnswer)
+TEST(DZVP_H2O, LDA_Imp_AnExactResumeStartsAtTheSavedAnswer)
 {
     const std::string path=StatePath("h2o_lda_c2v.h5");
     const auto setup=[]{ return MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),

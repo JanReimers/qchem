@@ -29,6 +29,7 @@ import qchem.Blocked_CD;                          // tBlocked_CD<dcmplx>
 import qchem.Mesh;
 import qchem.Mesh.XCPolicy;                        // BeckeXCParams
 import qchem.Types;
+import qchem.Reporting;                            // report::Run, the memo's peak bytes
 import qchem.Blaze;                                 // 2.0*ref
 import qchem.Structure.MeshFactory;                // MakeMeshMaker
 import qchem.BasisSet.GSpaceDensityProjector;      // ρ̃ (the stage gate)
@@ -59,11 +60,11 @@ template <class U> hmat_t<U> SomeD(size_t n)
 }
 
 //! A real projector seen through a COUNTER: every face forwards to \a inner, and each forward it vends is counted, so the test sees how
-//! often the density really projected.  \a keyed decides whether it offers a ContentKey.
+//! often the density really projected.  \a keyed decides whether it offers a ContentKey, \a id which one (two ids: two memo entries).
 class CountingProjector : public virtual BasisSet::PairProjector<dcmplx>
 {
 public:
-    CountingProjector(const BasisSet::PairProjector<dcmplx>& inner, bool keyed) : itsInner(inner), itsKeyed(keyed) {}
+    CountingProjector(const BasisSet::PairProjector<dcmplx>& inner, bool keyed, uint64_t id=1) : itsInner(inner), itsKeyed(keyed), itsId(id) {}
     const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
     const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
     Projections ProjectField(const DifferentiableFunction<double>& f) const override {return itsInner.ProjectField(f);}
@@ -73,11 +74,12 @@ public:
     std::unique_ptr<BasisSet::MultiBlockForward> ForwardBlocks(std::vector<BasisSet::FoldBlockRef> blocks) const override
         {++forwards; return itsInner.ForwardBlocks(std::move(blocks));}
     std::optional<BasisSet::ProjectionKey> ContentKey() const override
-        {return itsKeyed ? std::optional<BasisSet::ProjectionKey>(BasisSet::ProjectionKey{"counting test", 1}) : std::nullopt;}
+        {return itsKeyed ? std::optional<BasisSet::ProjectionKey>(BasisSet::ProjectionKey{"counting test", itsId}) : std::nullopt;}
     mutable std::atomic<int> forwards{0};
 private:
     const BasisSet::PairProjector<dcmplx>& itsInner;
     bool itsKeyed;
+    uint64_t itsId;
 };
 
 struct Rig
@@ -162,6 +164,33 @@ TEST(DensityProjectionMemo, AKeyedProjectionIsProjectedOnceAndServedBitIdentical
     const int beforeCopy=keyed.forwards.load();
     (void)dynamic_cast<const ChargeDensity::cDM_CD&>(*copy).Project(keyed);
     EXPECT_EQ(keyed.forwards.load(), beforeCopy+perProjection) << "a copy does not inherit its source's memo";
+}
+
+// RAM ACCOUNTING (CleanCode D-CACHE-BYTES-MATRIXFREE, controller ruling 2026-12-15 option B): the memo files its PEAK held bytes at
+// store time, under `cachePeak` (beside `cache`) in the scope open then; a pure read files nothing new, and a run's peak is the largest the memo held.
+TEST(DensityProjectionMemo, TheMemoFilesThePeakBytesItHoldsAtStoreTime)
+{
+    const Rig rig;
+    const auto cd=rig.Density();
+    const CountingProjector keyed(*rig.fitter, true), other(*rig.fitter, true, 2);
+    report::ClearGlobal();
+    double one=0.0;
+    {
+        const report::Run run("memo peak");
+        const Projections p=cd->Project(keyed);
+        one=p.HeldBytes();
+        ASSERT_GT(one, 0.0);
+        (void)cd->Project(keyed);                            // a hit: nothing new kept
+        (void)cd->Project(other);                            // a second key: the memo holds two answers, the PEAK
+        cd->ReScale(2.0);                                    // a new density state: the memo empties ...
+        (void)cd->Project(keyed);                            // ... and holds one answer again, the LAST value filed
+    }
+    const report::json& r=report::GlobalReport();
+    double peak=-1.0;
+    for (auto it=r.begin(); it!=r.end(); ++it)
+        if (it.key().rfind("memo peak",0)==0) peak=it.value().at("cachePeak").at("densityProjectionBytes").get<double>();
+    EXPECT_EQ(peak, 2.0*one) << "the peak is the two answers held together: not the last value filed (one), nor the sum of the stores (4x)";
+    report::ClearGlobal();
 }
 
 namespace
