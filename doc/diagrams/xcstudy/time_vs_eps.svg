@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="540" font-family="sans-serif" font-size="12">
+<rect width="820" height="540" fill="white"/>
+<text x="80" y="22" font-size="14">LiCoO2 PBE k222 (T8 wall): time vs eps</text>
+<line x1="580.0" y1="40" x2="580.0" y2="420" stroke="#ddd"/><text x="580.0" y="438" text-anchor="middle">1e-7</text>
+<line x1="480.0" y1="40" x2="480.0" y2="420" stroke="#ddd"/><text x="480.0" y="438" text-anchor="middle">1e-6</text>
+<line x1="380.0" y1="40" x2="380.0" y2="420" stroke="#ddd"/><text x="380.0" y="438" text-anchor="middle">1e-5</text>
+<line x1="280.0" y1="40" x2="280.0" y2="420" stroke="#ddd"/><text x="280.0" y="438" text-anchor="middle">1e-4</text>
+<line x1="180.0" y1="40" x2="180.0" y2="420" stroke="#ddd"/><text x="180.0" y="438" text-anchor="middle">1e-3</text>
+<line x1="80.0" y1="40" x2="80.0" y2="420" stroke="#ddd"/><text x="80.0" y="438" text-anchor="middle">1e-2</text>
+<line x1="80" y1="420.0" x2="580" y2="420.0" stroke="#ddd"/><text x="74" y="424.0" text-anchor="end">1e2</text>
+<line x1="80" y1="230.0" x2="580" y2="230.0" stroke="#ddd"/><text x="74" y="234.0" text-anchor="end">1e3</text>
+<line x1="80" y1="40.0" x2="580" y2="40.0" stroke="#ddd"/><text x="74" y="44.0" text-anchor="end">1e4</text>
+<text x="330.0" y="462" text-anchor="middle">accuracy target eps (Ha/atom), tighter to the right</text>
+<text x="18" y="230.0" transform="rotate(-90 18 230.0)" text-anchor="middle">s</text>
+<polyline fill="none" stroke="#1f77b4" stroke-width="2" points="380.0,241.9 280.0,279.7 180.0,299.1 80.0,289.6"/>
+<circle cx="380.0" cy="241.9" r="4" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"/>
+<circle cx="280.0" cy="279.7" r="4" fill="#1f77b4" stroke="#1f77b4" stroke-width="2"/>
+<circle cx="180.0" cy="299.1" r="4" fill="white" stroke="#1f77b4" stroke-width="2"/>
+<circle cx="80.0" cy="289.6" r="4" fill="white" stroke="#1f77b4" stroke-width="2"/>
+<rect x="592" y="40" width="12" height="12" fill="#1f77b4"/><text x="610" y="51">Becke stored</text>
+<polyline fill="none" stroke="#2ca02c" stroke-width="2" points="380.0,92.2 280.0,194.1 180.0,221.6 80.0,242.6"/>
+<circle cx="380.0" cy="92.2" r="4" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"/>
+<circle cx="280.0" cy="194.1" r="4" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"/>
+<circle cx="180.0" cy="221.6" r="4" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"/>
+<circle cx="80.0" cy="242.6" r="4" fill="#2ca02c" stroke="#2ca02c" stroke-width="2"/>
+<rect x="592" y="58" width="12" height="12" fill="#2ca02c"/><text x="610" y="69">Becke no tables (est.)</text>
+<path d="M389.8,352.0 l6,-6 l6,6 l-6,6 z" fill="#000"/><text x="403.8" y="346.0">CP2K prod (serial)</text>
+<path d="M574.0,219.8 l6,-6 l6,6 l-6,6 z" fill="#555"/><text x="588.0" y="213.8">CP2K tight (serial)</text>
+<path d="M374.0,219.1 l6,-6 l6,6 l-6,6 z" fill="#d62728"/><text x="388.0" y="213.1">uniform, stated grid (serial)</text>
+<text x="20" y="486" font-size="11" fill="#444">uniform via the pilot: eps 1e-2 too coarse (L0 20.8 Ha, E 1.8 Ha off); eps 1e-3 = the pilot's restart step 1.0, uncapped (OpenWork)</text>
+<text x="20" y="501" font-size="11" fill="#444">hollow: two runs shared the box (memory bandwidth); T8 walls vs CP2K serial; the stated-grid uniform point is SERIAL (threading-limited: one-group pair scatter, single-thread FFT)</text>
+<text x="20" y="516" font-size="11" fill="#444">no-tables (c): estimated from (a)'s census -- each read pass rebuilds the tables at the run mesh's first-build cost</text>
+</svg>
