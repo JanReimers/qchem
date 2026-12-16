@@ -117,6 +117,12 @@ SCFAccelerators::Type MolecularAcceleratorType(SCFAccelerators::Type asked, cons
 //! <= 5.5e-8 through their in-test pseudo-atom projectors; the Xe pilot re-convergence went 8 -> 9.  The Kr libxc chaos did not recur.
 //! DISCOVERED BEST PRACTICE, scoped to our atom set (core-guess seeds), not a law: the literature habit of holding DIIS until [F,D] < ~0.1,
 //! to keep junk error vectors out of the subspace, did not pay on these atoms.  A seed far from the answer may still favour a gate.
+//!
+//! THE HF / DFT SPLIT IN THE DIIS START IS A HISTORICAL FLUKE, NOT PHYSICS (user 2026-12-15: "Can we just add a comment that the HF/DFT
+//! DIIS start distinction is a historical fluke, and leave at that?").  The Z-scaled gate was tuned on HF atoms first, and DIIS from
+//! iteration 0 was later measured on DFT only.  The reason given for it ("DIIS extrapolates harmlessly from far away") does not depend on
+//! the model, and HF has never been measured from iteration 0.  Left as is by the user's choice (atom convergence is low priority).
+//! GDM's separate gate is NOT this fluke: its reason is real (\c MolecularAcceleratorDefaults).
 double DIISEngageGate(double stated, int Z, bool densityFock);
 
 //=== THE Vxc ADMISSION (pin 30) =========================================================================================================
