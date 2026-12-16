@@ -13,27 +13,15 @@ import qchem.StructureData;        // GetMolecule("H2O") -- the shared water geo
 import qchem.Types;        // Vector3D
 import qchem.SCFParams;
 import qchem.Mesh;   // RadialKind
+import qchem.Tests.MoleculeHarness;   // alphaPySCF, kResponseTight, CheckedPolarizability
 using namespace qchem;
-
-
-// PySCF RHF/dzvp(cart) CPHF, scripts/r1_h2o_polarizability.py: diag(3.19770284, 7.11975051, 5.54545175) bohr^3.
-static const double alphaPySCF[3]={3.19770284, 7.11975051, 5.54545175};
-
-// A response linearises about a CONVERGED state (§4c): tight enough that the gates below measure the response.
-static const SCFParams tight = {.NMaxIter=80, .MinΔρPerElectron=1e-9, .MinΔFD=1e-10, .MinVirial=1e2};
-
-static rmat_t Alpha(const MoleculeCalculation& calc)
-{
-    auto a=calc.StaticPolarizability();
-    EXPECT_TRUE(a.IsOk()) << (a ? "" : a.Error().detail);
-    return a ? a.Value() : rmat_t(3,3,0.0);
-}
+using namespace qchem::tests;
 
 TEST(DZVP_H2O, HF_PolarizabilityIsPySCF)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=kResponseTight, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());   // on the setup's tight scf
-    const rmat_t a=Alpha(*calc);
+    const rmat_t a=CheckedPolarizability(*calc);
     for (size_t i=0;i<3;i++)
     {
         EXPECT_NEAR(a(i,i), alphaPySCF[i], 1e-6*alphaPySCF[i]) << "alpha_" << i << i;
@@ -45,11 +33,11 @@ TEST(DZVP_H2O, HF_PolarizabilityIsPySCF)
 //! spin-resolved transition density -- must give the same polarisability as the folded doublet.
 TEST(DZVP_H2O, HF_Pol_eqUnPol)
 {
-    auto unpol=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
-    auto pol=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.spin=SpinGroup::Polarized, .model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
+    auto unpol=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=kResponseTight, .molecule={.basis="dzvp"}})).TakeValue();
+    auto pol=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.spin=SpinGroup::Polarized, .model=Model::HF, .scf=kResponseTight, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(unpol->Converge());
     ASSERT_TRUE(pol  ->Converge());
-    const rmat_t a=Alpha(*unpol), b=Alpha(*pol);
+    const rmat_t a=CheckedPolarizability(*unpol), b=CheckedPolarizability(*pol);
     for (size_t i=0;i<3;i++) for (size_t j=0;j<3;j++) EXPECT_NEAR(a(i,j), b(i,j), 1e-8) << "alpha_" << i << j;
 }
 
@@ -65,9 +53,9 @@ TEST(DZVP_H2O, HF_Pol_eqUnPol)
 //! a bigger mesh.
 TEST(DZVP_H2O, HF_PolarizabilityIsDipoleMeshConverged)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=kResponseTight, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());   // on the setup's tight scf
-    const rmat_t a=Alpha(*calc);
+    const rmat_t a=CheckedPolarizability(*calc);
     auto fine=calc->StaticPolarizability({.radial=qcMesh::RadialKind::MHL, .nRadial=120, .mhl_m=3, .mhl_alpha=2.0,
                                          .angular=qcMesh::AngularKind::GaussLegendre, .angularDegree=47, .beckeOrder=3});
     ASSERT_TRUE(fine.IsOk()) << fine.Error().detail;

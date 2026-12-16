@@ -18,45 +18,10 @@
 import qchem.AtomCalculation;        // AtomCalculation, AtomType, BasisSetAccuracy, Model, SpinGroup
 import qchem.SCFIterator;            // SCFParams
 import qchem.PeriodicTable;          // RelativeHFError (Saito oracle)
+import qchem.Tests.AtomHarness;      // PinCase, SelfPin, VsSaito
 using namespace qchem;
 using enum BasisSetAccuracy;         // High, Medium, Low
-
-namespace {
-
-//! One open-shell HF self-pin case: family + accuracy + element + pinned converged energy + abs tolerance.
-//! pin==0.0 == "harvest mode": only prints E (no regression assert), so the pin can be read off a run.
-struct PinCase { AtomType type; BasisSetAccuracy acc; int Z; double pin; double atol; };
-
-//! Robust SCF knobs for the (heavy, open-shell f) atoms at Low grade.  Z-scaled thresholds, generous iter
-//! budget + slow relaxation for the Z>40 f-block atoms (near-degenerate, oscillation-prone).
-//! ⚠ THE GATES MUST RESOLVE THE PIN (2026-10-29): a 1e-8 Ha pin needs the FIXED POINT, and the energy is only good to
-//! ~[F,D]^2 x the Fock scale.  At the old [F,D] < Z*1e-5 the U/BSpline energy depended on which iteration crossed the gate
-//! (1.4e-8 off its pin after the [F,D] worst-irrep change); at Z*1e-9 every case sits on its fixed point and all nine
-//! pins stand as written (worst 4.7e-9, Eu).  The Δ[F,D] gate is gone (retired: a stagnation measure).
-static SCFParams HFParams(const PinCase& c)
-{
-    const bool heavy = c.Z >= 40;
-    return {.NMaxIter = 400, .MinΔρPerElectron = c.Z*1e-8, .MinVirial = 4e-2,
-            .MinFD = c.Z*1e-9, .StartingRelaxRo = heavy ? 0.2 : 0.5, .MergeTol = 1e-7, .Verbose = true};
-}
-
-static std::string FamilyName(AtomType t)
-{ return t==AtomType::Gaussian ? "SG" : t==AtomType::Slater ? "SL" : "BS"; }
-static std::string CaseName(const PinCase& c)
-{ return FamilyName(c.type) + "_" + thePeriodicTable().GetSymbol(c.Z); }
-} // anonymous namespace
-
-//! The self-pin: converge, then hold the code's own energy to atol (pin==0.0: harvest mode, print only).
-static void SelfPin(const PinCase& c)
-{
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::Polarized, .model=Model::HF, .scf=HFParams(c), .atom={.type=c.type, .basisPool=c.acc}})).TakeValue(); (void)calc->Converge();
-    const double E = calc->Energy();
-    std::cout.precision(12);
-    std::cout << "[df-pin] " << CaseName(c) << "  E = " << E << "  ";
-    RelativeHFError(E, c.Z);                            // prints signed rel. error vs Saito (context only)
-    EXPECT_TRUE(calc->IsConverged());
-    if (c.pin != 0.0) EXPECT_NEAR(E, c.pin, c.atol);   // tight regression guard (skipped while harvesting)
-}
+using namespace qchem::tests;
 
 // --- Low tier (always on): tight self-pins on the code's own converged Accuracy=Low energies -----------
 // Values harvested on this build; atol 1e-8 (HF is deterministic, so a converged Low run reproduces
@@ -79,12 +44,6 @@ TEST(SL_U,  Pol_Anchor) { SelfPin({AtomType::Slater  , Low, 92, -25465.307086748
 // bound the error vs the Saito near-HF-limit table (the A_HF_U/A_HF_P idiom).  Kept OFF by default so the
 // always-on tier stays fast; the tight Low self-pins above are what guard against code drift day to day.
 #ifdef HIGH
-static void VsSaito(const PinCase& c)
-{
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::Polarized, .model=Model::HF, .scf=HFParams(c), .atom={.type=c.type, .basisPool=High}})).TakeValue(); (void)calc->Converge();
-    EXPECT_TRUE(calc->IsConverged());
-    EXPECT_LT(RelativeHFError(calc->Energy(), c.Z), c.atol);   // atol here is the Saito relative-error bound
-}
 TEST(BS_Sc, Pol_MatchesSaito) { VsSaito({AtomType::BSpline6, High, 21, 0.0, 5e-6}); }
 TEST(BS_Eu, Pol_MatchesSaito) { VsSaito({AtomType::BSpline6, High, 63, 0.0, 5e-6}); }
 TEST(BS_U,  Pol_MatchesSaito) { VsSaito({AtomType::BSpline6, High, 92, 0.0, 5e-6}); }

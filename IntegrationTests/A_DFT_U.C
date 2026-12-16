@@ -2,7 +2,7 @@
 //
 // One parameterized fixture: RunOptions.xc = XCFunctional{.kind=XC::LibXC, .libxcId=7} routes the DFT
 // Hamiltonian through libxc (functional id 7).  Each (basis) variant is an INSTANTIATE_TEST_SUITE_P; the
-// per-group SCF knobs ride at the call site.  Helpers anon-namespaced (per-file vocabulary, no ODR clash).
+// per-group SCF knobs ride at the call site.  The helpers live in qchem.Tests.AtomHarness (Atom/Harness.C).
 #include "gtest/gtest.h"
 #include <string>
 #include <vector>
@@ -10,39 +10,16 @@ import qchem.AtomCalculation;        // AtomCalculation, AtomType, Model, SpinGr
 import qchem.Hamiltonian.Factory;    // XCFunctional, XC (the exchange-functional selector)
 import qchem.SCFIterator;            // SCFParams
 import qchem.PeriodicTable;          // RelativeDFTError
+import qchem.Tests.AtomHarness;      // DFTCase, LibxcDFTParams, LibxcDFTCases, LibxcDFTCaseName, the `LDA_Libxc` fixture
 using namespace qchem;
 using enum BasisSetAccuracy;         // High
 using namespace qchem::Hamiltonian;  // XCFunctional, XC
+using namespace qchem::tests;
 
-namespace {
-
-struct Knobs { std::size_t nmax; double droScale, dfd, vir, fdScale; };
-struct DFTCase { AtomType type; int Z; double tol; Knobs k; };
-
-static SCFParams MakeParams(const DFTCase& c)
-{
-    return {.NMaxIter = c.k.nmax, .MinΔρPerElectron = c.Z*c.k.droScale, .MinΔFD = c.k.dfd, .MinVirial = c.k.vir,
-            .MinFD = c.Z*c.k.fdScale, .StartingRelaxRo = c.Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = true};
-}
-static std::vector<DFTCase> Cases(AtomType t, double tol, Knobs k, const std::vector<int>& Zs)
-{
-    std::vector<DFTCase> v; v.reserve(Zs.size());
-    for (int Z : Zs) v.push_back({t, Z, tol, k});
-    return v;
-}
-static std::string CaseName(const testing::TestParamInfo<DFTCase>& i) { return thePeriodicTable().GetSymbol(i.param.Z); }
-// What ctest NAMES the case: CMake's pretty values take the printed parameter, and a struct prints as its raw bytes without this.
-static void PrintTo(const DFTCase& c, std::ostream* os) { *os << CaseName({c, 0}); }
-
-} // anonymous namespace
-
-// The test grammar's parameterized atom form: fixture = the axis point (LDA through libxc: `LDA_Libxc`), prefix = basis and pool tier;
-// the claim names the oracle (NIST's LDA totals, RelativeDFTError).
-class LDA_Libxc : public ::testing::TestWithParam<DFTCase> {};
 TEST_P(LDA_Libxc, MatchesNIST)
 {
     const DFTCase c = GetParam();
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::UnPolarized, .model=Model::Xalpha, .scf=MakeParams(c), .atom={.type=c.type, .basisPool=High, .xc=XCFunctional{.kind = XC::LibXC, .libxcId = 7}}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::UnPolarized, .model=Model::Xalpha, .scf=LibxcDFTParams(c), .atom={.type=c.type, .basisPool=High, .xc=XCFunctional{.kind = XC::LibXC, .libxcId = 7}}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(RelativeDFTError(calc->Energy(), c.Z), c.tol);
     EXPECT_TRUE(calc->IsConverged());
 }
@@ -54,8 +31,8 @@ TEST_P(LDA_Libxc, MatchesNIST)
 TEST(SL_Kr, LDA_Libxc_eqInHouse)
 {
     const DFTCase c{AtomType::Slater, 36, 0.0, {50,1e-5,1e-7,2e-2,1e-6}};
-    auto libxc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.model=Model::Xalpha, .scf=MakeParams(c), .atom={.type=c.type, .basisPool=High, .xc=XCFunctional{.kind = XC::LibXC, .libxcId = 7}}})).TakeValue(); (void)libxc->Converge();
-    auto dirac=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.model=Model::LDA, .scf=MakeParams(c), .atom={.type=c.type, .basisPool=High}})).TakeValue(); (void)dirac->Converge();
+    auto libxc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.model=Model::Xalpha, .scf=LibxcDFTParams(c), .atom={.type=c.type, .basisPool=High, .xc=XCFunctional{.kind = XC::LibXC, .libxcId = 7}}})).TakeValue(); (void)libxc->Converge();
+    auto dirac=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.model=Model::LDA, .scf=LibxcDFTParams(c), .atom={.type=c.type, .basisPool=High}})).TakeValue(); (void)dirac->Converge();
     EXPECT_NEAR(libxc->Energy(), dirac->Energy(), 1e-4);   // same SVWN5 + same correct E_c => agree (Kr ~ -2750)
 }
 // The same statement SPIN-POLARIZED (2026-10-21, when Libxc_LDA gained its XC_POLARIZED face): open-shell N
@@ -63,8 +40,8 @@ TEST(SL_Kr, LDA_Libxc_eqInHouse)
 TEST(SL_N, LDA_Libxc_Pol_eqInHouse)
 {
     const DFTCase c{AtomType::Slater, 7, 0.0, {50,1e-5,1e-7,2e-2,1e-6}};
-    auto libxc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::Polarized, .model=Model::Xalpha, .scf=MakeParams(c), .atom={.type=c.type, .basisPool=High, .xc=XCFunctional{.kind = XC::LibXC, .libxcId = 7}}})).TakeValue(); (void)libxc->Converge();
-    auto dirac=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::Polarized, .model=Model::LDA, .scf=MakeParams(c), .atom={.type=c.type, .basisPool=High}})).TakeValue(); (void)dirac->Converge();
+    auto libxc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::Polarized, .model=Model::Xalpha, .scf=LibxcDFTParams(c), .atom={.type=c.type, .basisPool=High, .xc=XCFunctional{.kind = XC::LibXC, .libxcId = 7}}})).TakeValue(); (void)libxc->Converge();
+    auto dirac=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::Polarized, .model=Model::LDA, .scf=LibxcDFTParams(c), .atom={.type=c.type, .basisPool=High}})).TakeValue(); (void)dirac->Converge();
     EXPECT_TRUE(libxc->IsConverged());
     EXPECT_TRUE(dirac->IsConverged());
     // MEASURED 2026-10-21: 4.23e-6 Ha, unchanged under a 1000x tighter SCF gate (so not convergence) and SMALLER
@@ -79,5 +56,5 @@ TEST(SL_N, LDA_Libxc_Pol_eqInHouse)
 // one FittedVxc).  Splitting it into FittedVxc(Dirac-X) + FittedVcorr(libxc-C), so E_c = integral eps_c rho,
 // dropped the error ~140x to ~1 ppm -- honestly, and it now generalises off Z=36 (the fudge did not).  The
 // functional itself is exact vs libxc (LDA_XC_UT); the residual is the true grid/Vxc-fit floor at High basis.
-INSTANTIATE_TEST_SUITE_P(SG_High, LDA_Libxc, ::testing::ValuesIn(Cases(AtomType::Gaussian, 5e-6, {50,1e-5,1e-5,1e-1,1e-6}, {36})), CaseName);
-INSTANTIATE_TEST_SUITE_P(SL_High, LDA_Libxc, ::testing::ValuesIn(Cases(AtomType::Slater,   5e-6, {50,1e-5,1e-7,2e-2,1e-6}, {36})), CaseName);
+INSTANTIATE_TEST_SUITE_P(SG_High, LDA_Libxc, ::testing::ValuesIn(LibxcDFTCases(AtomType::Gaussian, 5e-6, {50,1e-5,1e-5,1e-1,1e-6}, {36})), LibxcDFTCaseName);
+INSTANTIATE_TEST_SUITE_P(SL_High, LDA_Libxc, ::testing::ValuesIn(LibxcDFTCases(AtomType::Slater,   5e-6, {50,1e-5,1e-7,2e-2,1e-6}, {36})), LibxcDFTCaseName);
