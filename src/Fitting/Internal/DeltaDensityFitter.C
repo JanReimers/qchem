@@ -29,7 +29,7 @@
 export module qchem.Fitting.Internal.DeltaDensityFitter;
 import std.compat;
 export import qchem.Fitting.CoulombOperator;
-import qchem.BasisSet.CoulombDeltaFit_IBS;   // PointCoulombIntegrals (the basis answers its Coulomb integrals)
+import qchem.BasisSet.PointCoulombIntegrals;   // the basis answers its Coulomb integrals (the face alone: not the concrete family, which drags BasisCache)
 import qchem.Fitting.Types;           // robs_t
 import qchem.Fitting.FitOperations;   // OrthogonalFit: a matrix-free seed samples itself
 import qchem.BasisSet.Orbital_DFT_IBS;

@@ -13,27 +13,13 @@ import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.Mesh.CoulombOperator;
+export import qchem.BasisSet.PointCoulombIntegrals;   // the face this decorator answers (its own module: V-RUNOPTIONS-BLAST (c))
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
 import qchem.Symmetry;
 import qchem.Symmetry.Group;   // Symmetry::GroupPtr / TrivialGroup (Forces, Group face step 3)
 import qchem.Types;
 export namespace qchem::BasisSet
 {
-
-//! \brief A point set's COULOMB INTEGRALS, asked of the basis (the physics round of a fitted Hartree term).  \a q are the projections
-//! \f$\langle f_a|\rho\rangle\f$ on the basis's functions; the answers are on the same functions.  Data-free.
-class PointCoulombIntegrals
-{
-public:
-    virtual ~PointCoulombIntegrals() = default;
-    virtual rvec_t Potential    (const rvec_t& q) const=0;                               //!< the potential's coefficients
-    virtual double SelfRepulsion(const rvec_t& q, const rvec_t& v) const=0;              //!< \f$\langle\tilde\rho|\tilde\rho\rangle\f$
-    virtual double HartreeEnergy(const rvec_t& q, const rvec_t& v) const=0;              //!< \f$E_H(q)\f$, whose gradient \c Potential is
-    //! \copydoc qcMesh::CoulombOperator::MakeSelfRepulsionPullback
-    virtual bool       CanPullbackSelfRepulsion() const {return false;}
-    virtual rvec3vec_t MakeSelfRepulsionPullback(const rvec_t&) const
-    {throw std::logic_error("PointCoulombIntegrals: these Coulomb integrals give no self-repulsion pullback (ask CanPullbackSelfRepulsion first)");}
-};
 
 //! \brief The δ basis \a delta with the Coulomb operator \a op over its points.
 class CoulombDeltaFit_IBS

@@ -4,6 +4,7 @@ module;
 module qchem.BasisSet.Lattice.BasisSet;
 import std.compat;
 import qchem.BasisSet.Internal.BasisSetImp;   // BasisSetImp<dcmplx> (the generic list-of-IBS container)
+import qchem.BasisSet.PlaneWave.PlaneWave_IBS; // PlaneWave::PlaneWave_IBS: PW_BasisSet's per-k block (an implementation detail, NOT re-exported: V-RUNOPTIONS-BLAST (b))
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;     // Gaussian::GPW_IBS (the periodic-Gaussian block GPW_BasisSet owns)
 import qchem.BasisSet.Orbital_1E_IBS;         // Real_OIBS (the molecular orbital block -- the stream-fold cross-cast)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;  // StreamFoldable::MakeStreamFold (the T3 route (b) stream fold, §6b)
@@ -22,6 +23,34 @@ import qchem.Types;
 
 namespace qchem::BasisSet::Lattice
 {
+// THE CONCRETE BASES (V-RUNOPTIONS-BLAST, lane A 2026-12-16): declared HERE, behind Factory / GPWFactory, not in the interface.  In the
+// interface they pulled qchem.BasisSet.Internal.BasisSetImp (and through it BasisCache) into every importer of the factory, so a
+// BasisCache extension rebuilt SolidSetup / SolidCalculation / Deck and their tests.  Every client already holds the abstract Complex_BS.
+//! A tBasisSet<dcmplx> holding the plane-wave Bloch block(s); owns the IBS list (deleted with the basis).
+class PW_BasisSet : public BasisSet::BasisSetImp<dcmplx>
+{
+public:
+    //! Build one PlaneWave::PlaneWave_IBS per Brillouin-zone k-point of \a lat at cutoff \a Ecut (a single Gamma block
+    //! for an N=(1,1,1) mesh).  The basis ctor is the sole place that enumerates k -- the framework's
+    //! per-irrep loop then IS the BZ sum \f$\sum_k w_k\f$.
+    //! \a siteSpins: a magnetic decoration to impose as a Shubnikov group (Γ only; {} = free) -- see \c Factory.
+    PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, const std::vector<int>& siteSpins={});
+    // The pair projection is \c Symmetry::ProjectSpinPair over the Γ block's \c MonomialRepresentation (V-BS-SYMMETRY S3); this set
+    // only records the imposition it built the block under (\c GetImposition).
+};
+
+//! A tBasisSet<dcmplx> holding ONE \f$\Gamma\f$ GPW block (periodic Gaussians), built from a molecular
+//! Gaussian basis over the cell's atoms + a density-collocation cutoff.  The GPW sibling of PW_BasisSet.
+class GPW_BasisSet : public BasisSet::BasisSetImp<dcmplx>
+{
+public:
+    GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol,
+                 std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const GPWParams& p);
+    // The density star ops and the Shubnikov pair group are the imposition's (\c GetImposition, V-BS-SYMMETRY S3); the pair
+    // projection is \c Symmetry::ProjectSpinPair over each block's \c DenseRepresentation.
+};
+
+
 
 // ONE plane-wave block per Brillouin-zone k-point: the basis ctor is the single place that enumerates k, so
 // the framework's per-irrep loop (each k IS a Bloch irrep) becomes the BZ sum Sum_k w_k.  The KMesh carries
