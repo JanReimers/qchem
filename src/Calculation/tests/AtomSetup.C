@@ -45,6 +45,18 @@ TEST(AtomSetup, TheAcceleratorIsStatedWhereEveryKindStatesIt)
     EXPECT_EQ(s->accParams.diis->EngageBelowFD, 8.0*8.0*0.08/32) << "DIIS keeps its Z-scaled gate: a stated GDM gate does not move it";
 }
 
+// THE DIIS ENGAGE GATE IS THE MOLECULE'S RULE (user ruling 2026-12-15, OOD G4 "Per-kind defaults"; measured at DIISEngageGate): a
+// density-functional atom engages DIIS from iteration 0, an HF atom keeps the Z-scaled gate, and GDM keeps the Z-scaled gate on both.
+TEST(AtomSetup, ADensityFunctionalAtomEngagesDIISFromTheStartAsAMoleculeDoes)
+{
+    const auto hf=AtomSetup::Resolve(10, 0, RunOptions{});
+    const auto lda=AtomSetup::Resolve(10, 0, {.model=Model::LDA});
+    ASSERT_TRUE(hf->accParams.diis && lda->accParams.diis && hf->accParams.gdm && lda->accParams.gdm);
+    EXPECT_DOUBLE_EQ(hf->accParams.diis->EngageBelowFD, 10.0*10.0*0.08/32) << "an HF atom: the Z-scaled gate";
+    EXPECT_EQ(lda->accParams.diis->EngageBelowFD, 100.0) << "a density Fock: DIIS from iteration 0";
+    EXPECT_EQ(lda->accParams.gdm->EngageBelowFD, hf->accParams.gdm->EngageBelowFD) << "GDM's gate is its own: Z-scaled on every model";
+}
+
 TEST(AtomSetup, ThePseudoAtomKeysTheSeedLibraryAtItsValence)
 {
     // A pseudo-atom is stated as every kind states its pseudopotentials: the `pp` set (OOD row "Atom options", 2026-12-03; was the atom

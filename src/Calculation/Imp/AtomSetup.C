@@ -291,13 +291,14 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
         s->ec.reset(ec);
         std::tie(s->nUp, s->nDown)=SpinChannelsOf(*s->ec, IsDirac(*o.model));
     }
-    // The stated knobs (the typed block every kind reads) over the molecular defaults.  Atoms keep the proven Z-scaled DIIS engage gate
-    // unless the caller pins one (DFT too: \c DIISEngageGate's density-Fock rule is the molecule's).
-    // GDM's gate is its own, as on a molecule (lane B's review 2026-12-07): a stated diis.engageBelowFD moves DIIS only.
-    const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), s->Z, /*the atom keeps the Z-scaled gate, DFT too*/false);
+    // The stated knobs (the typed block every kind reads) over the molecular defaults.  The DIIS engage gate is the molecule's rule: a
+    // density-functional atom engages DIIS from iteration 0, an HF atom keeps the Z-scaled gate (user ruling 2026-12-15, OOD G4 "Per-kind
+    // defaults"; the measurement is at \c DIISEngageGate).  GDM's gate is its own, as on a molecule (lane B's review 2026-12-07): a stated
+    // diis.engageBelowFD moves DIIS only.
+    const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), s->Z, densityFock);
     const double gdmGate=DIISEngageGate(0.0, s->Z, /*Z-scaled*/false);
     s->accParams=ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax, gdmGate));
-    ReportEngageGates("atom", s->accParams.diis->EngageBelowFD, s->accParams.gdm->EngageBelowFD, acc, /*the atom: Z-scaled, DFT too*/false);
+    ReportEngageGates("atom", s->accParams.diis->EngageBelowFD, s->accParams.gdm->EngageBelowFD, acc, densityFock);
     return s;
 }
 

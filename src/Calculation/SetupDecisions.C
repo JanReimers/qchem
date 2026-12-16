@@ -110,6 +110,13 @@ SCFAccelerators::Type MolecularAcceleratorType(SCFAccelerators::Type asked, cons
 //! to a non-converged snapshot (the "M_Sym layout UB" mechanism, M_DFT).  Otherwise the proven Z-scaled gate \f$Z^2\cdot 0.08/32\f$
 //! (0.08, was 0.1: the [F,D] it compares against changed UNIT on 2026-10-29 to the worst irrep, and on Kr the two differ by ~0.8 at
 //! the engage step -- unrescaled, DIIS engaged one step early and the Kr libxc run went chaotic).
+//!
+//! THE ATOM TAKES THE SAME RULE (user ruling 2026-12-15, OOD G4 "Per-kind defaults"; it kept the Z-scaled gate on DFT until then).  MEASURED
+//! (lane A, two short sweeps + \c scripts/anchordiff): summed SCF iterations 3131 -> 2282 (-27%), 79 tests down, 3 up (the worst,
+//! ValenceBasisGen fluorine +5: an unbound 2p on a limit-cycling linear mixer), no atom energy moved past 3e-10; solid +U energies moved
+//! <= 5.5e-8 through their in-test pseudo-atom projectors; the Xe pilot re-convergence went 8 -> 9.  The Kr libxc chaos did not recur.
+//! DISCOVERED BEST PRACTICE, scoped to our atom set (core-guess seeds), not a law: the literature habit of holding DIIS until [F,D] < ~0.1,
+//! to keep junk error vectors out of the subspace, did not pay on these atoms.  A seed far from the answer may still favour a gate.
 double DIISEngageGate(double stated, int Z, bool densityFock);
 
 //=== THE Vxc ADMISSION (pin 30) =========================================================================================================

@@ -271,9 +271,9 @@ TEST(A_DFT_pilot, SG_Xe_TheReconvergenceStartsAtTheAnswer)
         const auto& E=scfs[s];
         printf("SG_Xe pilot re-convergence %zu: %zu iterations, E1 - E_final = %+.2e Ha\n", s, E.size(), E.front()-E.back());
         EXPECT_NEAR(E.front(), E.back(), 1e-8) << "re-convergence " << s << ": the carried D is not at the answer";
-        // 8, not 6, since the DIIS depth went 4 -> 8 (user ruling 2026-12-15, G4 "Per-kind defaults"): the same start at the answer
-        // (E1 - E_final +2.1e-9) takes 8 (mover table: the shared notes' laneA-g4-diis-depth-movers.md).
-        EXPECT_LE(E.size(), 8u) << "re-convergence " << s << ": the warm start did not take";
+        // 9: the DIIS depth went 4 -> 8 (6 -> 8 here) and the DFT atom's DIIS now engages from iteration 0 (8 -> 9; both user rulings
+        // 2026-12-15, G4 "Per-kind defaults").  The start is still at the answer (E1 - E_final +2.17e-9, was +2.14e-9); measured 9.
+        EXPECT_LE(E.size(), 9u) << "re-convergence " << s << ": the warm start did not take";
     }
 }
 
