@@ -880,6 +880,8 @@ private:
     //! Install the composed order probe + observer on the current iterator (see the .C for why the
     //! facade takes both hooks and hands the caller's back through them).
     void AttachProbes();
+    //! A Becke XC mesh's name as the pilot prints a rung: the rule THIS run's mesh builds (site-adapted on an invariant mesh).
+    std::string BeckeName(const qcMesh::MeshParams& m) const;
     //! The ONE comparison under both audits: the run against a reference built on \a raster at the atoms shifted by \a shift (zero
     //! for the raster audit), at the same D, term by term, in a reference run (\c report::SubRun) started \a by the operation that asked
     //! ("gridAudit" | "gridPilot" | "meshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a quadratureMesh: the reference's XC

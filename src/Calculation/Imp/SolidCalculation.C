@@ -2423,12 +2423,6 @@ std::string RasterName(const BasisSet::Gaussian::GPWTolerances& t)
     std::ostringstream os; os<<std::setprecision(4)<<"x(density, V_long, XC L0)=("<<t.rasterX<<", "<<t.vlocRasterX<<", "<<t.xcRasterX<<")";
     return os.str();
 }
-//! A Becke XC mesh as the pilot names a rung.
-std::string BeckeName(const qcMesh::MeshParams& m)
-{
-    return "Becke (nR="+std::to_string(m.nRadial)+", L="+std::to_string(m.angularDegree)
-           +(m.angular==qcMesh::AngularKind::Lebedev ? " Lebedev" : " GL")+(m.angRot!=0.0 ? " rotated)" : ")");
-}
 //! The grids the pilot settled, spelled as the deck keys that restate them (with \c accuracy 0, so no pilot runs again).  A deck that
 //! copies only the rasters is not the same run: \c vlocEps falls back to the no-target routing without a target, 5.8 uHa on MnO VA
 //! (lane A, 2026-11-06).  So every grid the pilot's choice depends on is here, at full precision.
@@ -2526,6 +2520,9 @@ hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const
     return frame.Transform(h);
 }
 } //anon
+
+//! \c BeckeName for THIS run's mesh: site-adapted when the setup builds the invariant mesh (\c SolidSetup::InvariantQuadratureMesh).
+std::string SolidCalculation::BeckeName(const qcMesh::MeshParams& m) const {return qcMesh::BeckeRungName(m, itsImp->setup->InvariantQuadratureMesh());}
 
 BasisSet::Gaussian::RasterExponents SolidCalculation::Imp::DeliveredAtBall(double ballScale) const
 {
@@ -2735,7 +2732,7 @@ std::optional<ResourceRefusal> SolidCalculation::PilotPreflight(bool runTablesHe
         xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, S.opts.solid.beckeLadder);
         xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
     }
-    auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};   // the round's names
+    auto withRung=[this](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};   // the round's names
     const std::string when="before the first SCF";
     // THE RUN'S OWN TABLES, reserved (lane S 2026-12-12): before BuildRun the run holds none of its XC orbital tables, so the live "own"
     // figure is ~0 and a reference that fits beside the bare run would not fit beside the run at round 0.  LiCoO2 PBE k222: the preflight
@@ -2934,7 +2931,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, itsImp->setup->opts.solid.beckeLadder);
             xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
         }
-        auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};
+        auto withRung=[this](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};
         // The two rungs' XC H_run - H_rung (the Becke climb's first cache entries) and the ball reference's Hartree H_run - H_2C (the ball
         // climb's first, qchem.RasterPilotBall): keyed by the term's energy entries, as CompareAtFixedD fills them.
         TermΔH ΔHangular, ΔHradial;
@@ -3070,7 +3067,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             // 12-op site has no invariant rung past L53, so without it every imposed MnO run's confirming audit ended unaudited on the L47 round 0
             // had confirmed with r 0.07, and NaF rebuilt its L77 look-ahead reference.
             const bool stated=itsImp->setup->opts.quadratureMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.quadratureMeshKindOnly;   // the kind alone: sized
-            auto key=[](const qcMesh::MeshParams& m)
+            auto key=[this](const qcMesh::MeshParams& m)
             {
                 std::ostringstream os; os<<BeckeName(m)<<" rot "<<std::setprecision(17)<<m.angRot<<" kind "<<int(m.angular);
                 return os.str();
@@ -4832,12 +4829,12 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
                 becke=becke->Regridded({.quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder),
                                         .why="a geometry run's first point enters the Becke ladder at the rung the target needs"});
             const auto& b=setup->opts.solid.beckeLadder;
-            std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<BeckeName(becke->quadratureMesh)
+            std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<qcMesh::BeckeRungName(becke->quadratureMesh, becke->InvariantQuadratureMesh())
                      <<"  (no rigorous bound; calibrated entry: angular "<<b.angularError53*std::pow(b.angularFactor, (becke->quadratureMesh.angularDegree-53)/6.0)
                      <<", radial "<<b.radialError100*std::pow(b.radialFactor, (becke->quadratureMesh.nRadial-100)/20.0)<<", target "<<target<<")"<<std::endl;
             {
                 qchem::report::Scope here("beckeEntry");
-                qchem::report::Set("mesh", BeckeName(becke->quadratureMesh));
+                qchem::report::Set("mesh", qcMesh::BeckeRungName(becke->quadratureMesh, becke->InvariantQuadratureMesh()));
                 qchem::report::Set("target", target);
             }
             setup=std::move(becke);

@@ -144,6 +144,10 @@ struct BeckeLadderCalibration
 //! settle (2026-11-05).  The same rung on a plain and a site-adapted (invariant) mesh: the ladder is one ladder (lane S 2026-12-03, the NaF PBE
 //! tier escape: a site-adapted entry held one rung below a fixed top, L47, settled 31 uHa short of the L65 F needs under PBE).
 MeshParams BeckeEntryRung(const MeshParams& from, double target, const BeckeLadderCalibration& cal);
+//! \brief A Becke XC mesh named by the rule it BUILDS, as the pilot and the grid choice print a rung.  A \a siteAdapted (invariant) mesh takes
+//! only the DEGREE from \a m -- each site's own invariant angular set (MakeMesh(cell, ops)) -- so it prints neither scheme nor rotation (OpenWork
+//! "A site-adapted audit's label names a rule it does not use", lane A 2026-11-06: an imposed run's reference read "GL rotated").
+std::string BeckeRungName(const MeshParams& m, bool siteAdapted);
 //! \brief THE LADDER'S RUNG named by its (\a nRadial, \a degree) on \a from's recipe: exactly the mesh the entry rung and the climbs build at
 //! that pair (the angular scheme the degree takes, the calibration's rotation).  A restart of a saved geometry point rebuilds the rung its pilot
 //! settled from the two numbers its state recorded (SolidCalculation's geometry restart).
