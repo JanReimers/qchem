@@ -4,7 +4,7 @@
 // A pseudo-atom is the all-electron-basis atom with (a) the nuclear attraction replaced by the GTH local +
 // KB-separable nonlocal pseudopotential, (b) only the Zion valence electrons (PseudoAtom_EC).  Migrated off
 // QchemTester onto qchem::AtomCalculation via {.pp="gth-lda-valence", .species={{el, q}}} (the atom block's pseudopotential bool and
-// valence until 2026-12-03): valence electrons = q - charge, the element is looked up from Z.  The molecular tests (Si2_PP_U, OSi_PP_U)
+// valence until 2026-12-03): valence electrons = q - charge, the element is looked up from Z.  The molecular tests (SIPP_Si, SIPP_Si2, SIPP_OSi)
 // ride qchem::MoleculeCalculation with the same `pp`.  "Did the physics move" anchors (no oracle / Converged() guard -- the virial
 // criterion does not apply to a PP and the absolute value is basis/fitting-limited).
 #include "gtest/gtest.h"
@@ -60,9 +60,10 @@ TEST(SL_Si, PP_CP2K)
 //   - the dimer's ADDITIVITY claim (E(Si2) ~ 2E(Si) at R = 20) is an OPEN ROW: no recipe converges the separated pair (singlet or
 //     quintet, any kT, DIIS / GDM / Ladder, the point group imposed -- nor PySCF, in any variant).  The old 0.10 mHa "additivity"
 //     compared two artefacts of the d-less fit.
-TEST(Si2_PP_U, LargeSeparation)
+// NAMED AS TWO MOLECULE POINTS (the test grammar, lane G 2026-12-15; one claim per test): the one-atom run against PySCF, and the dimer's
+// ion-ion routing.  The valence-only SIPP basis is the molecule's basis token (its pp rides with it).
+TEST(SIPP_Si, LDA_Smear_MatchesPySCF)
 {
-    const double R = 20.0;   // bohr -- large separation (near-isolated atoms)
     RunOptions opt{.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="sipp"}};
     SCFParams par{.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-8, .MinFD = 1e-7};
     // kT 1e-2 is the stated recipe until the open row doc/OpenWork.md §3 "Molecular SCF cannot converge a DEGENERATE open-shell density at small kT" lands a finite-kT method
@@ -75,7 +76,11 @@ TEST(Si2_PP_U, LargeSeparation)
     EXPECT_NEAR(c1->Energy(), -3.7818599100, 1e-5);                      // anchor: the free energy A = E - TS at kT 1e-2
     EXPECT_NEAR(e1.GetTotalEnergy()-e1["MinusTS"], -3.74366840, 1e-4)   // ORACLE: PySCF's smeared singlet (A1_coul J-fit, exact XC)
         << "the internal energy vs PySCF (kT 1e-4 there; the internal energy is kT-insensitive at this level)";
-
+}
+TEST(SIPP_Si2, LDA_RoutesTheIonIonTermOnZion)
+{
+    const double R = 20.0;   // bohr -- large separation (near-isolated atoms)
+    RunOptions opt{.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="sipp"}};
     Molecule si2;
     si2.Insert(Site{14, Vector3D<double>(0,0,0)});
     si2.Insert(Site{14, Vector3D<double>(0,0,R)});
@@ -94,7 +99,7 @@ TEST(Si2_PP_U, LargeSeparation)
 // O->Zion6 and Si->Zion4 are routed independently (and the local/nonlocal potentials use the SAME per-Z map).
 // NOTE: absolute hetero-molecule ENERGIES are NOT asserted -- a good value needs GTH-optimized valence bases (the
 // ad-hoc "sipp" O valence basis over-binds).  The run is the separated atoms' high-spin state (see below).
-TEST(OSi_PP_U, MultiSpeciesRouting)
+TEST(SIPP_OSi, LDA_M5_Smear_RoutesEachSpeciesOwnZion)
 {
     const double R = 20.0;   // bohr
     Molecule osi;
@@ -107,7 +112,7 @@ TEST(OSi_PP_U, MultiSpeciesRouting)
     // exactly degenerate triple and integer aufbau flips it every iteration (cap at 100, Δρ/N 1e-2): a tiny smearing occupies
     // the triple evenly, as for the B atom (A_PG_DFT).  The routing claim does not care which p the electron is in.
     // kT 1e-2 (2026-10-31): with the fit bases' d LMultiplets back the Hartree is anisotropic and kT 1e-4 / 1e-3 slosh under every
-    // accelerator; an exactly degenerate open shell needs kT above the splitting it re-opens (as GPW_SiBox and Si2_PP_U state).
+    // accelerator; an exactly degenerate open shell needs kT above the splitting it re-opens (as GPW_SiBox and SIPP_Si state).
     // open row: doc/OpenWork.md §3 "Molecular SCF cannot converge a DEGENERATE open-shell density at small kT"
     auto cOSi=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(osi, {.multiplicity=5, .model=Model::LDA, .pp="gth-lda-valence", .scf=SCFParams{.SmearingkT = 1e-2}, .molecule={.basis="sipp"}})).TakeValue(); (void)cOSi->Converge();
 
