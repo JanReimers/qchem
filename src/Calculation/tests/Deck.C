@@ -1618,6 +1618,53 @@ TEST(Deck, EveryShippedDeckVets)
     EXPECT_GE(n,1u);
 }
 
+// --check REFUSES WHAT THE RUN REFUSES (OpenWork G4, lane S 2026-11-20): a solid deck's Vet runs the setup's own Admit, the entry Prepare
+// uses, so each solid setup refusal fires in both with the same policy name.  Before, Vet hand-picked GGARoute and the pin-30 pre-flight,
+// and `rundeck --check` printed OK on every deck below.
+TEST(Deck, VetRefusesEverySolidSetupRefusalThatPrepareDoes)
+{
+    const json si={{"structure","Si_diamond"},{"basis",{{"data","SIPP_SR"}}},{"solid",{{"densityEcut",20.0}}}};
+    // atSetup false: the deck's own reader refuses it first (a setup check passed through unclipped, 49830931c), in the setup's words
+    auto refusedByBoth=[](const json& deckJson, const std::string& name, bool atSetup=true)
+    {
+        SCOPED_TRACE(name+": "+deckJson.dump());
+        deck::RunSpec spec; ASSERT_NO_THROW(deck::FromJson(deckJson, spec)) << "the deck itself reads (the refusal is the setup's)";
+        auto refusal=[&](auto&& call) -> std::string
+        {
+            try { call(); } catch (const std::exception& e) { return e.what(); }
+            return {};
+        };
+        const std::string byVet    =refusal([&]{ (void)deck::Vet(spec, fs::temp_directory_path()); });
+        const std::string byPrepare=refusal([&]{ (void)deck::Prepare(spec); });
+        ASSERT_FALSE(byPrepare.empty()) << "Prepare admitted it";
+        EXPECT_EQ(byVet, byPrepare) << "Vet and Prepare refuse it in the same words";
+        if (atSetup) EXPECT_NE(byVet.find("(policy "+name+")"), std::string::npos) << byVet;
+    };
+    auto with=[&](std::initializer_list<std::pair<const char*, json>> edits)
+    {
+        json j=si;
+        for (const auto& [k,v] : edits)
+        {
+            const std::string key=k;
+            if (const auto dot=key.find('.'); dot!=std::string::npos) j[key.substr(0,dot)][key.substr(dot+1)]=v; else j[key]=v;
+        }
+        return j;
+    };
+    refusedByBoth(with({{"model","HF"}}),                                         "SolidFunctional");
+    refusedByBoth(with({{"basis.family","planeWave"}}),                            "PlaneWaveEcut");
+    refusedByBoth(with({{"basis.family","planeWave"},{"basis.ecut",10.0},{"kmesh",{2,2,2}}}), "PlaneWaveGammaOnly");
+    refusedByBoth(with({{"spins",{1}}}),                                           "SiteSpins", false);
+    refusedByBoth(with({{"solid.siteCharges",{1,1}}}),                             "SiteCharges", false);
+    refusedByBoth(with({{"Nelec",7}}),                                             "ElectronCount");
+    refusedByBoth(with({{"solid.numBands",12}}),                                   "NumBands");
+    refusedByBoth(with({{"solid.cellStrainAllowance",0.5}}),                       "CellStrainAllowance");
+    refusedByBoth(with({{"basis.autoTrim",true},{"orthoTol",0.0}}),                "BasisTrim", false);
+    {
+        json ball=si; ball["solid"].erase("densityEcut"); ball["accuracy"]=0.0;
+        refusedByBoth(ball, "DensityBall");
+    }
+}
+
 // ---- an INLINE structure (2026-10-31, the GUI's door): the deck states the cell instead of naming it ----
 //! THE FRIEND (src/forward.H): the restart fingerprint a built calculation would save -- what "the same run" means to a restart.
 class DeckTests
