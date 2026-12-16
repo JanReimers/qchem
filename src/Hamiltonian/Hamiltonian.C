@@ -425,26 +425,17 @@ private:
     DensityID                itsID;
 };
 
-//! \brief The assembled Hamiltonian: owns its term lists and assembles the per-irrep Fock/KS matrix the SCF
-//! diagonalizes.  Built by the \c Factory; driven by \c Blocked_WF / \c IrrepWF (see the \ref tDynamic_HF_HT
-//! call-flow diagram).
-template <class T> class tHamiltonian
-    : public virtual Streamable
-    , public HamRealBlockBase<T>   // the real-block assembly face, dcmplx instantiation only (Step 3c-2)
+//! \brief THE HAMILTONIAN'S SCALAR-FREE FACE (V-CALC-IMP placement N; the user's ruling 2026-12-15 on lane B's hub proposal: "(b) All
+//! six").  What a client asks of ANY run's Hamiltonian, real or complex: the run's spin group and the questions folded over its terms,
+//! each answered without a basis, a block or a density matrix.  So the structure-neutral \c CalculationImp can own the run's
+//! Hamiltonian (the iterator beside it, through \c SCFIterator::SCFIterator), and \c tHamiltonian<T> below keeps everything typed: the
+//! refresh, the blocks, the energy, the derivatives.  Data-free.  The six were MOVED here from \c tHamiltonian<T>, unchanged.
+//! The class shares its namespace's name, as \c SCFIterator::SCFIterator and \c Calculation do: clients name it
+//! \c Hamiltonian::Hamiltonian (inside \c qchem) and the typed hub \c tHamiltonian<T>, \c rHamiltonian, \c cHamiltonian as before.
+class Hamiltonian
 {
 public:
-    virtual void            Add             (   tStatic_HT<T>*)=0;   //!< take ownership of a static term
-    virtual void            Add             (  tDynamic_HT<T>*)=0;   //!< take ownership of a per-irrep dynamic term
-    virtual void            Add             (tDynamic_HF_HT<T>*)=0;  //!< take ownership of a whole-system HF term
-    //! Assemble the Fock/Hamiltonian for one irrep \a bs, given \a wholeBasis (the composite basis, threaded
-    //! to the dynamic terms as the cross-irrep view).  This is the primary form the SCF (Blocked_WF/IrrepWF)
-    //! drives.
-    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>*,const Spin&,const ρ*,const tbs_t<T>* wholeBasis) const=0;
-    //! Convenience for callers with no cross-irrep view (e.g. stand-alone tests): null whole-basis, so every
-    //! dynamic term takes its default (context-ignoring) path.
-    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>* bs,const Spin& s,const ρ* cd) const
-    { return MakeMatrix(bs,s,cd,nullptr); }
-    virtual EnergyBreakdown GetTotalEnergy  (  const tDM_CD<T>*    ) const=0;
+    virtual ~Hamiltonian() = default;
     //! \brief THE IMPOSED SPIN SUBGROUP this Hamiltonian was built for (V1.37 step 3).  A property of the
     //! RUN, fixed at construction like the point group -- not a fold over term types (no term declares a
     //! polarization any more; the XC terms are built FOR the group and ask the density for its channels).
@@ -468,6 +459,31 @@ public:
     //! through a DFT sibling to manufacture a D0).  tHamiltonianImp DERIVES this from the term lists (holds an
     //! HF term, or is relativistic) -- no concrete Hamiltonian declares it.  See project_numericcd_refactor.
     virtual bool            RequiresDensityMatrix() const {return false;}
+    //! \brief What \c DeltaRho measures on this Hamiltonian, as a column title.
+    virtual std::string     DeltaRhoLabel() const=0;
+};
+
+//! \brief The assembled Hamiltonian: owns its term lists and assembles the per-irrep Fock/KS matrix the SCF
+//! diagonalizes.  Built by the \c Factory; driven by \c Blocked_WF / \c IrrepWF (see the \ref tDynamic_HF_HT
+//! call-flow diagram).
+template <class T> class tHamiltonian
+    : public virtual Hamiltonian   // the scalar-free face (the six run-wide queries)
+    , public virtual Streamable
+    , public HamRealBlockBase<T>   // the real-block assembly face, dcmplx instantiation only (Step 3c-2)
+{
+public:
+    virtual void            Add             (   tStatic_HT<T>*)=0;   //!< take ownership of a static term
+    virtual void            Add             (  tDynamic_HT<T>*)=0;   //!< take ownership of a per-irrep dynamic term
+    virtual void            Add             (tDynamic_HF_HT<T>*)=0;  //!< take ownership of a whole-system HF term
+    //! Assemble the Fock/Hamiltonian for one irrep \a bs, given \a wholeBasis (the composite basis, threaded
+    //! to the dynamic terms as the cross-irrep view).  This is the primary form the SCF (Blocked_WF/IrrepWF)
+    //! drives.
+    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>*,const Spin&,const ρ*,const tbs_t<T>* wholeBasis) const=0;
+    //! Convenience for callers with no cross-irrep view (e.g. stand-alone tests): null whole-basis, so every
+    //! dynamic term takes its default (context-ignoring) path.
+    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>* bs,const Spin& s,const ρ* cd) const
+    { return MakeMatrix(bs,s,cd,nullptr); }
+    virtual EnergyBreakdown GetTotalEnergy  (  const tDM_CD<T>*    ) const=0;
     //! \brief The INTEGRATED per-site spin moments of \a cd, \f$\mu_A=\int w_A(\rho_\uparrow-\rho_\downarrow)\f$, on the Hamiltonian's
     //! NONLINEAR INTEGRATION MESH (V-NONLINEAR-MESH): its site blocks, or (a uniform raster) the structure's site partition read at its
     //! points.  EMPTY when it holds no mesh, its quadrature answers no partition, or the run resolves no spin.
@@ -485,10 +501,8 @@ public:
     //! The Hamiltonian answers because only it knows how: holding a nonlinear integration mesh, this is the L1 distance
     //! on that mesh; without one (HF, 1-electron, an auxiliary Vxc fit) it is the S-metric size of \f$\Delta D\f$,
     //! \f$\sqrt{\mathrm{Tr}(\Delta D\,S\,\Delta D\,S)}/N\f$, and no mesh exists for the sake of this number (user 2026-11-04).
-    //! The two are not comparable, so a client that prints one prints \c DeltaRhoLabel beside it.
+    //! The two are not comparable, so a client that prints one prints \c DeltaRhoLabel (the base's) beside it.
     virtual double          DeltaRho(const ρ* in, const ρ* out) const=0;
-    //! \brief What \c DeltaRho measures on this Hamiltonian, as a column title.
-    virtual std::string     DeltaRhoLabel() const=0;
     // The +U capabilities (projectors, writes, ACBN0) are NOT here: the factory returns them beside the Hamiltonian, in a
     // HubbardHandle (qchem.Hamiltonian.HubbardHandle; user ruling 2026-12-12).
     //! \brief The linearisation of this Hamiltonian about \a D0, over \a wholeBasis (the composite basis:
@@ -594,8 +608,8 @@ template <class T> EnergyBreakdown tHamiltonianAt<T>::GetTotalEnergy() const
     return itsH->GetTotalEnergy(dm);
 }
 
-// r* = <double>, c* = <dcmplx> (mirrors rsmat_t/chmat_t).  No bare (prefix-less) alias: it would shadow the
-// enclosing qchem::Hamiltonian namespace -- clients name the type rHamiltonian / cHamiltonian / tHamiltonian<T>.
+// r* = <double>, c* = <dcmplx> (mirrors rsmat_t/chmat_t).  No bare (prefix-less) alias: the bare name is the scalar-free face
+// \c Hamiltonian above -- clients name the typed hub rHamiltonian / cHamiltonian / tHamiltonian<T>.
 using rStatic_HT    = tStatic_HT<double>;    using cStatic_HT    = tStatic_HT<dcmplx>;
 using rDynamic_HT   = tDynamic_HT<double>;   using cDynamic_HT   = tDynamic_HT<dcmplx>;
 using rDynamic_HF_HT= tDynamic_HF_HT<double>;using cDynamic_HF_HT= tDynamic_HF_HT<dcmplx>;

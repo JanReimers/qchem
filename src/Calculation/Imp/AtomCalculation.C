@@ -308,12 +308,11 @@ bool AtomCalculation::RunStage(const SCFParams& params)
             : std::string(kNoAccuracyConsumerYet)); }   // the "what recipe am I running" header
     if (itsPrepared) itsPrepared=false;                // Prepare built the graph (in its caller's run): reuse it, once
     else             BuildGraph();
-    AttachObserver();
+    WireIteratorToCaller();
 
     RecordSmearing(params.SmearingFunction());
-    bool ok = Iterator()->Iterate(ExactResumeMixing(params, Iterator()->ResolveMixing(params, AutoMixingRecipe())));   // the exact-resume Pulay policy
+    bool ok = IterateGraph(params);   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
     itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
-    policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     itsIterations=Iterator()->GetIterationCount();
     size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)
     if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) { RebuildSampling(); pilotIterations=PilotGrids(params); ok=Iterator()->Converged(); }
@@ -325,26 +324,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     return true;
 }
 
-std::optional<SCFFailure> AtomCalculation::MakeFailure() const
-{
-    if (Iterator() && Iterator()->Converged()) return std::nullopt;
-    SCFFailure f;   // the atom's detectors, the molecule's: the iterator's own refusal, else a run out of iterations
-    if (!Iterator()) { f.details="the atom has not run an SCF yet (Prepare'd, not converged)"; return f; }
-    const bool refused=!Iterator()->UnphysicalStop().empty();
-    f.why        = refused ? SCFFailure::Why::UnphysicalEnergy : SCFFailure::Why::NotConverged;
-    f.iterations = itsIterations;
-    f.lastEnergy = Iterator()->GetEnergy().GetTotalEnergy();
-    f.details    = refused ? Iterator()->UnphysicalStop() : "the SCF did not converge in "+std::to_string(f.iterations)+" iterations";
-    if (!refused) f.details += LastIterateGates();
-    return f;
-}
-
-void AtomCalculation::AttachObserver()
-{
-    ForgetLastRow();
-    Iterator()->SetObserver(KeepingLastRow([this](const qchem::SCFIterator::IterationRow& row){ if (IterationObserver()) IterationObserver()(row); }));
-    Iterator()->SetBoundaryHook(RunControlHook());   // run control (qchem.RunControl): stop / save / threads at each iteration's end (the pilot's too)
-}
+std::optional<SCFFailure> AtomCalculation::MakeFailure() const {return IteratorFailure(itsIterations);}   // the iterator's own refusal, else a run out of iterations
 
 EnergyBreakdown AtomCalculation::ProofEnergyTerms() const {return Iterator()->GetEnergy();}
 double          AtomCalculation::ProofCharge()      const {assert(itsDensity); return itsDensity->GetTotalCharge();}
@@ -965,7 +945,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         itsGrids=next;
         itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();
         BuildGraph();
-        AttachObserver();
+        WireIteratorToCaller();
         Iterator()->Iterate(PilotWarmStart(params));
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         reconverged+=Iterator()->GetIterationCount();

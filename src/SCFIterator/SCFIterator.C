@@ -241,7 +241,56 @@ struct TraceColumns
                                   //!< false: the optional QCHEM_DIAGNOSTICS=frontier block
 };
 
-template <class T> class tSCFIterator
+//! \brief THE ITERATOR'S SCALAR-FREE FACE (V-CALC-IMP, lane B 2026-12-15; the user's N ruling 2026-12-15, the iterator half: "(i) the
+//! non-template SCFIterator::SCFIterator face").  What a calculation asks of ANY run's iterator, real or complex: drive it, wire its
+//! telemetry, read how it ended.  So the structure-neutral \c CalculationImp owns the run's iterator through this face and runs the
+//! common stage tail (\c Iterate, the observer and run-control wiring, the failure it reads), and only what carries the scalar \c T
+//! (the wave function, the MOM reference, an adopted converged state) stays on \c tSCFIterator<T>.  Data-free; not a tier-1 hub.
+//! The name was an alias for \c tSCFIterator<double> until then, used only for its \c Observer.
+class SCFIterator
+{
+public:
+    // Watch convergence live: the observer (if set) fires once per SCF iteration with that iteration's
+    // IterationRow -- the console's own cells.  Read-only telemetry -- the observer must not drive the loop.
+    using Observer = std::function<void(const IterationRow&)>;
+    //! \brief THE RUN-CONTROL POLL (qchem.RunControl): called once at the END of every iteration -- the one safe point, nothing
+    //! mid-build -- and TRUE ends this Iterate there (unconverged, NOT a cap hit: no cap report).  The facade installs it and owns what
+    //! a command means (save, stop, threads); the iterator only stops.
+    using BoundaryHook = std::function<bool(size_t iteration)>;   //!< \a iteration: the one that just ended (this Iterate's count)
+
+    virtual ~SCFIterator() = default;
+    //! Iterate resolves \c ipar.Mixer first (\c ResolveMixing), so \c Mixing::Auto becomes this run's mixer.
+    virtual bool Iterate(const SCFParams& ipar) = 0;
+    //! \a p with \c Mixer resolved for THIS run (never \c Auto): the mixer \c Iterate will build.  Public for the
+    //! facade, which prints the mixer on its banner and caps a restart's LINEAR step -- both must see the resolved
+    //! mixer, not the caller's \c Auto.  \a autoRecipe = what \c Auto becomes where it is not linear: the facade's POLICY
+    //! (\c qchem::AutoMixingRecipe, OOD-SOLID-Cleanup G4 item 3), stated by every caller -- the library picks no recipe here.
+    virtual SCFParams ResolveMixing(const SCFParams& p, const MixingRecipe& autoRecipe) const = 0;
+    virtual void SetObserver(Observer obs) = 0;
+    virtual void SetBoundaryHook(BoundaryHook hook) = 0;
+    //! The trace's optional columns (\c TraceColumns), stated by the facade that builds this iterator, before \c Iterate (the header is
+    //! printed there).  A setter like \c SetObserver: display wiring, never physics.  Unstated = the plain molecular layout.
+    virtual void SetTraceColumns(const TraceColumns& c) = 0;
+    //! Whether the last Iterate was ended by its boundary hook (a run-control stop), not by convergence or the cap.
+    virtual bool StoppedByControl() const = 0;
+    //! The labels of the basis blocks its rows' usage reports (the heat map's rows; \c tSCFWaveFunction::MakeBasisLabels), for the facade
+    //! that files them once, as the build's \c basis.functions (the keys of every \c scf.basisUsage.usage block).
+    virtual qchem::WaveFunction::BasisLabels MakeBasisLabels() const = 0;
+    virtual EnergyBreakdown GetEnergy() const = 0;
+    virtual size_t          GetIterationCount() const = 0;
+    virtual bool            Converged() const = 0;
+    //! \brief Why the last \c Iterate STOPPED on a physically impossible first energy instead of iterating (empty = it did not).
+    //! The first iterate, the seed's Hamiltonian diagonalized once, lies close to the answer on any working Hamiltonian, so a first
+    //! energy past the layout's bound (\c FirstEnergyRefusal) names a broken Hamiltonian (2026-11-01, beta-MnO2 on a dense-d basis:
+    //! +4.19e4 Ha, an aliased raster amplified by an ill-conditioned S), and iterating it only turns the defect into a
+    //! plausible-looking non-convergence.  The facade turns it into its failed Outcome.
+    virtual const std::string& UnphysicalStop() const = 0;
+    //! \brief What the last \c Iterate's line search did at GDM's energy floor (\c EnergyFloorRecord; \c fired false = never reached it).
+    //! The facade, which owns policy, files it as policy GDMEnergyFloor after the stage.
+    virtual const EnergyFloorRecord& EnergyFloor() const = 0;
+};
+
+template <class T> class tSCFIterator : public virtual SCFIterator
 {
 public:
     typedef qchem::Hamiltonian::tHamiltonian<T>  ham_t;
@@ -299,31 +348,17 @@ private:
                  const Structure* st, seed_sibling_t seedSibling, SeedRole role);
 public:
     virtual ~tSCFIterator();
-    //! Iterate resolves \c ipar.Mixer first (\c ResolveMixing), so \c Mixing::Auto becomes this run's mixer.
-    virtual bool Iterate(const SCFParams& ipar);
-    //! \a p with \c Mixer resolved for THIS run (never \c Auto): the mixer \c Iterate will build.  Public for the
-    //! facade, which prints the mixer on its banner and caps a restart's LINEAR step -- both must see the resolved
-    //! mixer, not the caller's \c Auto.  \a autoRecipe = what \c Auto becomes where it is not linear: the facade's POLICY
-    //! (\c qchem::AutoMixingRecipe, OOD-SOLID-Cleanup G4 item 3), stated by every caller -- the library picks no recipe here.
-    SCFParams ResolveMixing(const SCFParams& p, const MixingRecipe& autoRecipe) const;
+    bool Iterate(const SCFParams& ipar) override;
+    SCFParams ResolveMixing(const SCFParams& p, const MixingRecipe& autoRecipe) const override;
     //! R1.3: print \a h in the one hand-off format; \a reseat re-seats the field mixer on the current D (history dropped).
     //! Returns whether anything was re-seated.
     bool HandOff(const HandOffRequest& h, bool reseat);
 
-    // Watch convergence live: the observer (if set) fires once per SCF iteration with that iteration's
-    // IterationRow -- the console's own cells.  Read-only telemetry -- the observer must not drive the loop.
-    using Observer = std::function<void(const IterationRow&)>;
-    void SetObserver(Observer obs) {itsObserver=std::move(obs);}
-    //! \brief THE RUN-CONTROL POLL (qchem.RunControl): called once at the END of every iteration -- the one safe point, nothing
-    //! mid-build -- and TRUE ends this Iterate there (unconverged, NOT a cap hit: no cap report).  The facade installs it and owns what
-    //! a command means (save, stop, threads); the iterator only stops.
-    using BoundaryHook = std::function<bool(size_t iteration)>;   //!< \a iteration: the one that just ended (this Iterate's count)
-    void SetBoundaryHook(BoundaryHook hook) {itsBoundaryHook=std::move(hook);}
-    //! The trace's optional columns (\c TraceColumns), stated by the facade that builds this iterator, before \c Iterate (the header is
-    //! printed there).  A setter like \c SetObserver: display wiring, never physics.  Unstated = the plain molecular layout.
-    void SetTraceColumns(const TraceColumns& c) {itsTraceColumns=c;}
-    //! Whether the last Iterate was ended by its boundary hook (a run-control stop), not by convergence or the cap.
-    bool StoppedByControl() const {return itsStoppedByControl;}
+    // The face's telemetry wiring (\c SCFIterator): display and run control, never physics.
+    void SetObserver(Observer obs) override {itsObserver=std::move(obs);}
+    void SetBoundaryHook(BoundaryHook hook) override {itsBoundaryHook=std::move(hook);}
+    void SetTraceColumns(const TraceColumns& c) override {itsTraceColumns=c;}
+    bool StoppedByControl() const override {return itsStoppedByControl;}
 
     // (No SetOrderParameter any more -- 2026-09-14.  The order parameter is the INTEGRATED site moment the
     //  spin-native XC term writes into every iteration's EnergyBreakdown (R1.0h); the m_site column reads it
@@ -332,9 +367,8 @@ public:
     // SCFIterator drives the mutable SCFWaveFunction, but only ever hands clients the const
     // read view (they can query the converged state, never drive someone else's SCF loop).
     const wf_t* GetWaveFunction() const {return itsWaveFunction.get();}
-    //! The labels of the basis blocks its rows' usage reports (the heat map's rows; \c tSCFWaveFunction::MakeBasisLabels), for the facade
-    //! that files them once, as the build's \c basis.functions (the keys of every \c scf.basisUsage.usage block).  Forwarded: the row's usage comes from the SCF wave function, which only the iterator holds.
-    qchem::WaveFunction::BasisLabels MakeBasisLabels() const {return itsWaveFunction->MakeBasisLabels();}
+    //! Forwarded: the row's usage comes from the SCF wave function, which only the iterator holds.
+    qchem::WaveFunction::BasisLabels MakeBasisLabels() const override {return itsWaveFunction->MakeBasisLabels();}
     //! Grid-continuation MOM (doc/GPWPlan §0e): adopt \a from's converged occupied subspace as this run's FIXED
     //! MOM reference.  Call AFTER construction and BEFORE Iterate; takes effect with SCFParams::UseMOM (the
     //! reference is then held from iteration 1, never re-captured).  \a from must be a converged WF on the SAME
@@ -364,18 +398,11 @@ public:
     //! fill depends on a reference the state does not carry), or an iterator not built with SeedRole::Adopted.  The caller (the
     //! facade) also VERIFIES the result against its own Fock (\c Response::EigenpairResidual) before it is used.
     double AdoptConvergedOrbitals(const std::vector<AdoptedBlock>& blocks, const SCFParams& params);
-    EnergyBreakdown     GetEnergy() const;
-    size_t              GetIterationCount() const {return itsIterationCount;}
-    bool                Converged() const {return itsConverged;}
-    //! \brief Why the last \c Iterate STOPPED on a physically impossible first energy instead of iterating (empty = it did not).
-    //! The first iterate, the seed's Hamiltonian diagonalized once, lies close to the answer on any working Hamiltonian, so a first
-    //! energy past the layout's bound (\c FirstEnergyRefusal) names a broken Hamiltonian (2026-11-01, beta-MnO2 on a dense-d basis:
-    //! +4.19e4 Ha, an aliased raster amplified by an ill-conditioned S), and iterating it only turns the defect into a
-    //! plausible-looking non-convergence.  The facade turns it into its failed Outcome.
-    const std::string&  UnphysicalStop() const [[clang::lifetimebound]] {return itsUnphysicalStop;}
-    //! \brief What the last \c Iterate's line search did at GDM's energy floor (\c EnergyFloorRecord; \c fired false = never reached it).
-    //! The facade, which owns policy, files it as policy GDMEnergyFloor after the stage.
-    const EnergyFloorRecord& EnergyFloor() const [[clang::lifetimebound]] {return itsEnergyFloor;}
+    EnergyBreakdown     GetEnergy() const override;
+    size_t              GetIterationCount() const override {return itsIterationCount;}
+    bool                Converged() const override {return itsConverged;}
+    const std::string&  UnphysicalStop() const [[clang::lifetimebound]] override {return itsUnphysicalStop;}
+    const EnergyFloorRecord& EnergyFloor() const [[clang::lifetimebound]] override {return itsEnergyFloor;}
 
 protected:
     // --- PER-SYSTEM iteration display (doc/GPWPlan1.md item 2) -------------------------------------------
@@ -582,7 +609,6 @@ private:
     DirectMinDriver<T>  itsDirectDriver;
 };
 
-using SCFIterator  = tSCFIterator<double>;
 using cSCFIterator = tSCFIterator<dcmplx>;
 
 //! The SOLID / pseudopotential (GPW / plane-wave) SCF driver (doc/GPWPlan1.md item 2): the periodic BEHAVIOUR -- the G-space

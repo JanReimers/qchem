@@ -254,8 +254,6 @@ private:
     bool HasQuadratureMesh() const;
     //! THE MESH PILOT (§14.2): climb at the converged D, rebuild + re-converge once per raise, freeze into \c itsSetup.  From \c Converge.
     void PilotMesh(const SCFParams& params);
-    //! Point the new iterator's observer at this facade (the last row, and the caller's sink).
-    void AttachObserver();
     bool          itsGeometryPoint = false;   //!< built by a MoleculeSession: answers MatrixElements (\c Consumes)
     bool          itsPiloted       = false;   //!< the pilot ran (once per calculation: a later Converge keeps its mesh)
     bool          itsFitConfirmed  = false;   //!< the Coulomb-fit check ran on a converged density (once per calculation)
