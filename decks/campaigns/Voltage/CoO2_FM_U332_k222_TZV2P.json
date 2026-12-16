@@ -85,6 +85,10 @@
  "state": {
   "save": "auto"
  },
- "label": "CoO2 O1 FM PBE+U 3.32, imposed, k222 at QE's FM relax cell; voltage step, rung TZV2P (UZH TZV2P-MOLOPT-PBE-GTH).  QE k444 E -354.86241906 Ry (sigma->0 -354.86241883).  k222 BASIS-OFFSET RUNG (controller 2026-12-13): E(TZV2P)-E(DZVP) at k222; the k444 deck of one end member confirms the offset's k-dependence is small; no QE match at k222",
- "imposeSymmetry": true
+ "label": "CoO2 O1 FM PBE+U 3.32, imposed, k222 at QE's FM relax cell; voltage step, rung TZV2P (UZH TZV2P-MOLOPT-PBE-GTH).  QE k444 E -354.86241906 Ry (sigma->0 -354.86241883).  k222 BASIS-OFFSET RUNG (controller 2026-12-13): E(TZV2P)-E(DZVP) at k222; the k444 deck of one end member confirms the offset's k-dependence is small; no QE match at k222.  Route (controller 2026-12-16, lane S XC study doc/diagrams/xcstudy): Becke at eps 1e-4",
+ "imposeSymmetry": true,
+ "accuracy": 0.0001,
+ "mesh": {
+  "cellKind": "Becke"
+ }
 }

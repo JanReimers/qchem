@@ -54,5 +54,9 @@
  "state": {
   "save": "auto"
  },
- "label": "Li bcc PBE, FD kT 0.0025 Ha (QE degauss 0.005 Ry, read at sigma->0), imposed, k12, at QE's relaxed cell (~/Code/qe-runs/D3/li_mv0.01_k24_vcr.out).  Voltage step, rung DZVP"
+ "label": "Li bcc PBE, FD kT 0.0025 Ha (QE degauss 0.005 Ry, read at sigma->0), imposed, k12, at QE's relaxed cell (~/Code/qe-runs/D3/li_mv0.01_k24_vcr.out).  Voltage step, rung DZVP.  Route (controller 2026-12-16, lane S XC study doc/diagrams/xcstudy): Becke at eps 1e-4",
+ "accuracy": 0.0001,
+ "mesh": {
+  "cellKind": "Becke"
+ }
 }

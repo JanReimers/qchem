@@ -85,6 +85,10 @@
  "state": {
   "save": "auto"
  },
- "label": "CoO2 O1 FM PBE+U 3.32, imposed, k444 at QE's FM relax cell; voltage step, rung DZVP (= decks/campaigns/CoO2 gate deck).  QE k444 E -354.86241906 Ry (sigma->0 -354.86241883)",
- "imposeSymmetry": true
+ "label": "CoO2 O1 FM PBE+U 3.32, imposed, k444 at QE's FM relax cell; voltage step, rung DZVP (= decks/campaigns/CoO2 gate deck).  QE k444 E -354.86241906 Ry (sigma->0 -354.86241883).  Route (controller 2026-12-16, lane S XC study doc/diagrams/xcstudy): Becke at eps 1e-4",
+ "imposeSymmetry": true,
+ "accuracy": 0.0001,
+ "mesh": {
+  "cellKind": "Becke"
+ }
 }

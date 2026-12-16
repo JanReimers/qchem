@@ -76,10 +76,14 @@
   ],
   "meshSymmetric": false
  },
- "label": "LiCoO2 R-3m PBE+U (U_Co3d 3.32 eV), NM, fixed occupations, imposed, k444, at QE's U=3.32 k666 vc-relax cell (~/Code/qe-runs/LiCoO2/vconv/lco_k4.in: QE k444 E -370.08003588 Ry, k8 -370.08063771 Ry).  Voltage step, rung DZVP",
+ "label": "LiCoO2 R-3m PBE+U (U_Co3d 3.32 eV), NM, fixed occupations, imposed, k444, at QE's U=3.32 k666 vc-relax cell (~/Code/qe-runs/LiCoO2/vconv/lco_k4.in: QE k444 E -370.08003588 Ry, k8 -370.08063771 Ry).  Voltage step, rung DZVP.  Route (controller 2026-12-16, lane S XC study doc/diagrams/xcstudy): Becke at eps 1e-4",
  "spin": "UnPolarized",
  "imposeSymmetry": true,
  "state": {
   "save": "auto"
+ },
+ "accuracy": 0.0001,
+ "mesh": {
+  "cellKind": "Becke"
  }
 }
