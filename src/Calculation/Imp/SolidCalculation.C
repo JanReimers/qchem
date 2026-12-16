@@ -1821,7 +1821,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
         RecipeKnobs cold=FillRecipeKnobs(itsImp->stageRecipe, SCFStageKind::Carried, params);   // the cold recipe: Null + the Auto mixer
         cold.params.NMaxIter = params.NMaxIter>n ? params.NMaxIter-n : 1;   // the run's NMaxIter holds over both stages
         BuildStage("policy RestoredOffDirectMinManifold: the restored stage left GDM's manifold at iteration "+std::to_string(n),
-                   SCFAccelerators::Type::Null, itsImp->stageRecipe, std::move(itsImp->cd), cold.params);
+                   SCFAccelerators::Type::Null, itsImp->stageRecipe, ReleaseStageDensity(), cold.params);
         itsImp->stageAskedBy="policy RestoredOffDirectMinManifold (the restored stage left GDM's integer-occupation manifold)";
         itsImp->stageDeviations=std::move(cold.deviations);
         (void)IterateStage(cold.params);
