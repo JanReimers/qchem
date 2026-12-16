@@ -318,8 +318,8 @@ template <class T> class tCalculation;
 
 class CalculationImp : public virtual Calculation
 {
-    // The graph calls (tCalculation<T>::AdoptHamiltonian, AdoptIterator, TearDownGraph) are the only ones that swap or free the accelerator
-    // and the iterator: they order the iterator before what it points at.
+    // The typed graph calls (tCalculation<T>::AdoptHamiltonian, AdoptIterator, TearDownGraph) are the only clients of the owner's: they
+    // keep the typed views in step with what is owned here.
     template <class> friend class tCalculation;
 public:
     //! \brief THE COMMANDS this calculation polls at each SCF iteration's end (qchem.RunControl: stop, save-and-stop, checkpoint, threads).
@@ -500,13 +500,22 @@ private:
         std::swap(itsAccel, a);
         return a;
     }
-    //! Take ownership of \a s and hand the previous iterator BACK, so the caller decides when it dies (\c tCalculation::AdoptIterator:
-    //! after the new one has read it).  Private: only the graph calls swap it.
-    std::unique_ptr<SCFIterator::SCFIterator> SwapIterator(std::unique_ptr<SCFIterator::SCFIterator> s)
-    {
-        std::swap(itsScf, s);
-        return s;
-    }
+    //! \name THE RUN'S GRAPH, OWNED (OOD-SOLID V-CALC-IMP placement N): the Hamiltonian, the iterator over it, the accelerator it drives.
+    //! One owner and ONE ORDER for every kind.  The iterator (and its wave function) holds raw pointers to the Hamiltonian and the
+    //! accelerator, so an iterator always dies BEFORE what it points at: a new Hamiltonian first frees the iterator over the old one; a new
+    //! accelerator is freed only after the iterator over the old one; \c TearDownGraph frees iterator, Hamiltonian, accelerator, in that
+    //! order (and so does a plain destruction: see the members' order).  PRIVATE: only \c tCalculation<T>'s typed calls reach them, which
+    //! keep its typed views in step.
+    //!@{
+    //! Take ownership of the run's Hamiltonian.  The iterator over the previous one dies FIRST.
+    void AdoptHamiltonian(std::unique_ptr<Hamiltonian::Hamiltonian> h);
+    //! Adopt \a accel and the iterator \a make builds over it; \a handOff (if any) runs while the previous iterator is still alive, then
+    //! the previous iterator dies, then the accelerator it pointed at.  THROWS when no Hamiltonian is adopted (a broken invariant).
+    void AdoptIterator(std::unique_ptr<SCFAccelerators::SCFAccelerator> accel,
+                       const std::function<std::unique_ptr<SCFIterator::SCFIterator>(SCFAccelerators::SCFAccelerator*)>& make,
+                       const std::function<void()>& handOff);
+    void TearDownGraph();   //!< iterator, Hamiltonian, accelerator, in that order
+    //!@}
     //! The lazily built frames: \c mutable because \c Frames() is a cached \c Get on a const calculation (a pure function of the basis
     //! and the choice, CLAUDE.md "lazy caching only for what never changes"; \c ForgetFrames is the one invalidation, at a basis reset).
     //! Holds its own shares of the spectrum, so it may outlive the basis it was built on.
@@ -521,8 +530,10 @@ private:
     report::TimingWindow itsTiming{"calculation", /*driver*/false};
     size_t               itsTimedIterations=0;   //!< ProofIterations() at the previous report
     bool itsAttempted=false;   //!< an SCF stage has run (\c ConvergeStage, \c RunStage answered TRUE): \c LastAttempt* may draw
+    // THE GRAPH, in its destruction order reversed: a plain destruction frees the iterator, then the Hamiltonian, then the accelerator.
     std::unique_ptr<SCFAccelerators::SCFAccelerator> itsAccel;   //!< see \c Accelerator
-    std::unique_ptr<SCFIterator::SCFIterator>        itsScf;     //!< see \c IteratorFace.  AFTER \c itsAccel, so a plain destruction frees it first
+    std::unique_ptr<Hamiltonian::Hamiltonian>        itsHam;     //!< the run's Hamiltonian (\c tCalculation::Ham is its typed view)
+    std::unique_ptr<SCFIterator::SCFIterator>        itsScf;     //!< see \c IteratorFace
     SCFAccelerators::Type          itsAccelAsked=SCFAccelerators::Type::Auto;   //!< see \c AskedAccelerator
     RowObserver                    itsObserver;        //!< see \c OnIteration (may be empty)
     std::optional<RestartSummary>  itsRestartedFrom;   //!< see \c RestartedFrom
@@ -604,19 +615,11 @@ protected:
     virtual void FinishSchedule(const SCFParams& last) {(void)last;}
     //!@}
 
-    //! \name THE RUN'S GRAPH: THE HAMILTONIAN AND THE ITERATOR OVER IT (OOD-SOLID V-CALC-IMP step C)
-    //! One owner and ONE ORDER for every kind.  The iterator (and its wave function) holds raw pointers to the Hamiltonian and to
-    //! \c CalculationImp's accelerator, so an iterator always dies BEFORE what it points at: a new Hamiltonian first frees the iterator over
-    //! the old one; a new accelerator is freed only after the iterator over the old one; \c TearDownGraph frees iterator, Hamiltonian,
-    //! accelerator, in that order.
-    //!
-    //! ⚠ A STEPPING STONE (user ruling 2026-12-15 on lane B's Q1: "We know N is the end target.  If there is good reason to do T
-    //! temporarily then that is fine for now.").  The TARGET is placement N: the owners live in the non-template \c CalculationImp, which
-    //! needs a non-template base under \c tHamiltonian<T> (a tier-1 hub change: RULED "(b) All six", user 2026-12-15) and one under
-    //! \c tSCFIterator<T>.  The ITERATOR HALF IS DONE (step D): \c CalculationImp owns the iterator through its face, and \c Iterator() here
-    //! is the typed view, set where it adopts.  Lifting the Hamiltonian's owner, once its base exists, moves \c AdoptHamiltonian,
-    //! \c AdoptIterator and \c TearDownGraph into \c CalculationImp with their bodies as they are (the base types in their signatures);
-    //! \c Ham() stays here as the typed view.  The kinds call only these five, never the members, so nothing in a kind changes with the lift.
+    //! \name THE RUN'S GRAPH, TYPED: THE HAMILTONIAN AND THE ITERATOR OVER IT (OOD-SOLID V-CALC-IMP placement N)
+    //! \c CalculationImp OWNS the graph through its scalar-free faces (\c Hamiltonian::Hamiltonian, the user's ruling 2026-12-15 "(b) All
+    //! six"; \c SCFIterator::SCFIterator) and keeps its ONE ORDER (see \c CalculationImp's graph calls).  This class keeps the TYPED VIEWS a
+    //! kind works with, \c Ham() and \c Iterator(), set by the typed graph calls below, which forward to the owner's: no cast anywhere.
+    //! The kinds call only these five, never the owner's.
     //!@{
     using ham_t = Hamiltonian::tHamiltonian<T>;
     using scf_t = SCFIterator::tSCFIterator<T>;
@@ -625,9 +628,9 @@ protected:
     using MakeIterator = std::function<std::unique_ptr<scf_t>(ham_t*, accel_t*)>;
     //! What a stage hand-off carries from the iterator being replaced to the new one (the solid's MOM reference), while both are alive.
     using HandOff = std::function<void(scf_t& next, const scf_t& prev)>;
-    //! The run's Hamiltonian; null before the first \c AdoptHamiltonian and after \c TearDownGraph.  Non-const through a const
-    //! calculation, as the owners always were: a const query still refreshes the terms for a density.
-    ham_t* Ham() const {return itsHam.get();}
+    //! The run's Hamiltonian, TYPED: a view of the one \c CalculationImp owns; null before the first \c AdoptHamiltonian and after
+    //! \c TearDownGraph.  Non-const through a const calculation, as the owners always were: a const query still refreshes the terms.
+    ham_t* Ham() const {return itsHamView;}
     //! The run's iterator, TYPED: a view of the one \c CalculationImp owns (\c IteratorFace); null before the first \c AdoptIterator,
     //! after \c AdoptHamiltonian and after \c TearDownGraph.
     scf_t* Iterator() const {return itsScfView;}
@@ -638,11 +641,8 @@ protected:
     //! iterator dies, then the accelerator it pointed at.  THROWS when no Hamiltonian is adopted (a broken invariant).
     void AdoptIterator(std::unique_ptr<accel_t> accel, const MakeIterator& make, const HandOff& handOff={});
     //! Free the graph: iterator, Hamiltonian, accelerator, in that order.  EVERY kind's destructor calls it first: the iterator points at
-    //! the kind's basis and electron configuration too, which are the kind's members and die before this base's.  This class's
-    //! destructor calls it again (a no-op then): the iterator lives in \c CalculationImp, which a plain destruction frees AFTER the
-    //! Hamiltonian here, so the order never rests on a kind remembering.
+    //! the kind's basis and electron configuration too, which are the kind's members and die before this base's.
     void TearDownGraph();
-    ~tCalculation() override {TearDownGraph();}
     //!@}
 
     //! \name WHAT EACH KIND ANSWERS (read only through a \c Converged, so only after a converged attempt; the scalar-free \c MakeFailure,
@@ -654,8 +654,8 @@ protected:
     const ChargeDensity::tDM_CD<T>& ProofDensity() const override = 0;
     //!@}
 private:
-    std::unique_ptr<ham_t> itsHam;              //!< see \c Ham
-    scf_t*                 itsScfView=nullptr;  //!< see \c Iterator: the typed view of \c CalculationImp's iterator, never an owner
+    ham_t* itsHamView=nullptr;   //!< see \c Ham: the typed view of \c CalculationImp's Hamiltonian, never an owner
+    scf_t* itsScfView=nullptr;   //!< see \c Iterator: the typed view of \c CalculationImp's iterator, never an owner
 };
 
 

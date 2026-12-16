@@ -859,33 +859,58 @@ std::optional<SCFFailure> CalculationImp::IteratorFailure(size_t iterations) con
     return f;
 }
 
-template <class T> void tCalculation<T>::AdoptHamiltonian(std::unique_ptr<ham_t> h)
+void CalculationImp::AdoptHamiltonian(std::unique_ptr<Hamiltonian::Hamiltonian> h)
 {
-    SwapIterator(nullptr);   // the iterator over the previous Hamiltonian dies first
-    itsScfView=nullptr;
+    itsScf.reset();          // the iterator over the previous Hamiltonian dies first
     itsHam=std::move(h);
 }
-template <class T> void tCalculation<T>::AdoptIterator(std::unique_ptr<accel_t> accel, const MakeIterator& make, const HandOff& handOff)
+void CalculationImp::AdoptIterator(std::unique_ptr<SCFAccelerators::SCFAccelerator> accel,
+                                   const std::function<std::unique_ptr<SCFIterator::SCFIterator>(SCFAccelerators::SCFAccelerator*)>& make,
+                                   const std::function<void()>& handOff)
 {
     if (!itsHam) throw std::logic_error(Tag()+": AdoptIterator before AdoptHamiltonian -- an iterator needs the run's Hamiltonian");
-    scf_t* const prevView=itsScfView;
-    auto prevScf  =SwapIterator(nullptr);                   // alive until the hand-off has read it
-    itsScfView=nullptr;
+    // Declared accelerator FIRST, so an unwinding (\a make throws) frees them in the graph's order too: the iterator, then its accelerator.
     auto prevAccel=SwapAccelerator(std::move(accel));       // alive while prevScf (and its wave function) still point at it
-    std::unique_ptr<scf_t> next=make(itsHam.get(), Accelerator());
-    scf_t* const nextView=next.get();
-    SwapIterator(std::move(next));                          // CalculationImp owns it (through its face); this keeps the typed view
-    itsScfView=nextView;
-    if (handOff && prevView) handOff(*nextView, *prevView);
+    auto prevScf  =std::move(itsScf);                       // alive until the hand-off has read it
+    itsScf=make(Accelerator());
+    if (handOff) handOff();
     prevScf.reset();                                        // the previous iterator first,
     prevAccel.reset();                                      // then the accelerator it pointed at
 }
-template <class T> void tCalculation<T>::TearDownGraph()
+void CalculationImp::TearDownGraph()
 {
-    SwapIterator(nullptr);
-    itsScfView=nullptr;
+    itsScf.reset();
     itsHam.reset();
     SwapAccelerator(nullptr);
+}
+
+// The typed graph calls: forward to the owner's, keeping the typed views in step (no cast: each view is the pointer as it was made).
+template <class T> void tCalculation<T>::AdoptHamiltonian(std::unique_ptr<ham_t> h)
+{
+    itsScfView=nullptr;
+    itsHamView=h.get();
+    CalculationImp::AdoptHamiltonian(std::move(h));
+}
+template <class T> void tCalculation<T>::AdoptIterator(std::unique_ptr<accel_t> accel, const MakeIterator& make, const HandOff& handOff)
+{
+    scf_t* const prev=itsScfView;
+    scf_t*       next=nullptr;
+    itsScfView=nullptr;   // the previous iterator dies in the owner's call: never a dangling view, even if \a make throws
+    auto build=[&](accel_t* a) -> std::unique_ptr<SCFIterator::SCFIterator>
+    {
+        std::unique_ptr<scf_t> s=make(itsHamView, a);
+        next=s.get();
+        return s;
+    };
+    auto carry=[&]{ if (handOff && prev) handOff(*next, *prev); };
+    CalculationImp::AdoptIterator(std::move(accel), build, carry);
+    itsScfView=next;
+}
+template <class T> void tCalculation<T>::TearDownGraph()
+{
+    itsScfView=nullptr;
+    itsHamView=nullptr;
+    CalculationImp::TearDownGraph();
 }
 
 template class tCalculation<double>;   // the atom and the molecule
