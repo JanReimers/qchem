@@ -572,7 +572,7 @@ TEST(RealComplexTerms, RawRouteXcServesTheRealBlockBitwise)
 // native complex assembly's real part BITWISE -- each term's block already does (the 3c-1 gates), and the
 // fold accumulates them elementwise in the same order.  This is the exact matrix a tIrrepWF<double> child
 // receives from its CalculateH inside a complex run.
-namespace { struct MixedHam : Hamiltonian::tHamiltonianImp<dcmplx> { MixedHam() : tHamiltonianImp<dcmplx>(SpinGroup::UnPolarized) {} }; }
+namespace { struct MixedHam : tHamiltonianImp<dcmplx> { MixedHam() : tHamiltonianImp<dcmplx>(SpinGroup::UnPolarized) {} }; }
 
 TEST(RealComplexTerms, HamiltonianAssemblyServesTheRealBlockBitwise)
 {
@@ -594,7 +594,7 @@ TEST(RealComplexTerms, HamiltonianAssemblyServesTheRealBlockBitwise)
     const qchem::tests::pw::OneBlockBS<dcmplx> cxBS(rig.cx.get()), reBS(rig.re.get());   // the block each arm reads: BuildBlocks builds it (V1.41 stage 3)
     ham.RefreshForDensity(&cxBS, cd.get());    // the contract (KAxisPlan P2): each arm refreshed for ITS density
     const chmat_t Hc = ham.MakeMatrix(rig.cx.get(), Spin::None, cd.get(), nullptr);
-    auto& rb = dynamic_cast<Hamiltonian::Ham_RealBlock&>(ham);   // the face a real WF child drives
+    auto& rb = dynamic_cast<Ham_RealBlock&>(ham);   // the face a real WF child drives
     ham.RefreshForDensity(&reBS, cdr.get());
     const rsmat_t Hr = rb.MakeMatrix(rig.re.get(), Spin::None, cdr.get(), nullptr);
     ExpectBitwiseEqual(Hr, Hc, "Ham_RealBlock fold");
@@ -731,7 +731,7 @@ struct RealChildRig
         return cd;
     }
 };
-struct RealHam : Hamiltonian::tHamiltonianImp<double> { RealHam() : tHamiltonianImp<double>(SpinGroup::UnPolarized) {} };
+struct RealHam : tHamiltonianImp<double> { RealHam() : tHamiltonianImp<double>(SpinGroup::UnPolarized) {} };
 void ExpectSameForces(const rvec3vec_t& a, const rvec3vec_t& b, const char* what)
 {
     ASSERT_EQ(a.size(), b.size()) << what;

@@ -532,7 +532,17 @@ namespace qchem::Hamiltonian {
         const ρ* itsCD;
         DensityID itsID;
     };
-    template <class T> class tHamiltonian : public virtual Streamable , public HamRealBlockBase<T> {
+    class Hamiltonian {
+    public:
+        virtual ~Hamiltonian() = default;
+        virtual SpinGroup GetSpinGroup () const=0;
+        virtual bool IsRelativistic() const=0;
+        virtual bool IsVirialValid () const=0;
+        virtual bool PreservesReal () const=0;
+        virtual bool RequiresDensityMatrix() const;
+        virtual std::string DeltaRhoLabel() const=0;
+    };
+    template <class T> class tHamiltonian : public virtual Hamiltonian , public virtual Streamable , public HamRealBlockBase<T> {
     public:
         virtual void Add ( tStatic_HT<T>*)=0;
         virtual void Add ( tDynamic_HT<T>*)=0;
@@ -540,14 +550,8 @@ namespace qchem::Hamiltonian {
         virtual hmat_t<T> MakeMatrix(const tobs_t<T>*,const Spin&,const ρ*,const tbs_t<T>* wholeBasis) const=0;
         virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs,const Spin& s,const ρ* cd) const;
         virtual EnergyBreakdown GetTotalEnergy ( const tDM_CD<T>* ) const=0;
-        virtual SpinGroup GetSpinGroup () const=0;
-        virtual bool IsRelativistic() const=0;
-        virtual bool IsVirialValid () const=0;
-        virtual bool PreservesReal () const=0;
-        virtual bool RequiresDensityMatrix() const;
         virtual rvec_t SiteMoments(const ρ*) const;
         virtual double DeltaRho(const ρ* in, const ρ* out) const=0;
-        virtual std::string DeltaRhoLabel() const=0;
         virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis, const ρ* D0) const=0;
         virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
         virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const=0;
