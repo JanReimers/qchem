@@ -5422,3 +5422,51 @@ The row as last filed (lane-h-coo2 a1dfabc51, never landed on main):
 Ruled 2026-12-15: B in two regimes (η_tail,H = 5.7 x_δ^−1.66 filled, 1.88 x_δ^−0.76 vacuum); the remainder is the live row "η_tail,H's MATERIAL looseness".  The row as last filed:
 
 | **The image-tail calibrations' SECOND FACTOR: η_tail,H is set by the bound's slack x_δ = δ√α_min (F6 CONFIRMED); η_tail,E keeps its Γ step** (lane S 2026-12-15; user, on the record's four plots: *"The gamma plot for E looks good. The other 3, H/Gamma and multi k plots still do not look very convincing. Clearly something other than alpha_min is causing all the scatter."*) | Designed experiment DONE (§9): hypotheses first, arms F1–F5, then a post-hoc candidate pre-registered and confirmed by F6 (4 supercells, all in band).  η_H = 1.54 x_δ^−1.41, R² 0.74 (α_min alone 0.53), α_min drops out beside it; δ = the centred cell's circumradius in `Orbital_IBS::BindImageScreen`.  η_E: no winner; the Γ factor is a STEP (NaF flat k222..k444), so the landed shape stands.  Falsified: BvK size (H6), metal (H6b), mean density (H7), Z_ion (H8); mesh (H10) and image count (H9) are nulls.  NEXT (user's call): x_δ is the RIGOROUS bound's slack, so either TIGHTEN THE BOUND (reduce each point into its site's region, δ per site, re-measure η_H) or calibrate η_H on x_δ (folds a known slack into the empirical side).  The landed covers stay meanwhile (they cover every new point) | lane S · `doc/Records/ImageTailEtaStudy.md` §9, plot `doc/diagrams/ImageTailEta_SecondFactor.svg`, run data `~/Code/qchem6-runs/anchors/lane-s-etatail/{fac2/,fit2.py,fit4.py}` |
+
+## ✅ Row 290: the raster pilot's restored stage ran linear step 1.0 uncapped (closed 2026-12-16, lane S, c129bead5)
+
+Verdict: CLOSED by policy RestoredOffDirectMinManifold.
+- **The rule (user ruling 2026-12-16, "(A) go with the cold recipe.  Follow the data."):** a restored kT = 0 stage on the Ladder that
+  leaves GDM's integer-occupation manifold ends at that iteration boundary and restarts on the cold recipe (Null + Pulay on D).
+  - The trigger is the Ladder's retreat off GDM on a shared, partly filled degenerate level, read off the accelerator's fact `RetreatedOffDirectMin`.
+  - The controller's constraint was "correct only at the next SCF boundary", so nothing is swapped inside Iterate.
+  - The stopped stage files its health (scope `restoredStageStopped`, console line "the restored kT = 0 stage STOPPED at the end of
+    iteration N").  Lane G's anchordiff keys on that wording.
+  - The new stage files the `choose` row.
+- **Measured** (decks and logs: `~/Code/qchem6-runs/LiCoO2/lane-s-restorecap/`):
+  - LiCoO2 PBE k222 at the ε 1e-3 pilot's round-1 grids, restored from round 0:
+    | run | outcome |
+    |---|---|
+    | Ladder, uncapped | limit cycle at the 80 cap |
+    | the 0.3 restored cap alone | NOT converged at 80 |
+    | the 0.25 cap after the retreat | converged, 45 |
+    | 0.25 from iteration 1 | converged, 48 |
+    | cold recipe from iteration 1 | converged, 47 |
+    | the boundary stop | converged, 2 + 41, E −185.384292718 |
+  - Short sweep 2444/2444, the stop firing 11 times.  The movers against land97 moved in iterations only (every final energy identical):
+    | test | land97 | boundary stop |
+    |---|---|---|
+    | GPW_SiBox.Γ_Uni_Imp_eqUnfolded | 56 | 40 |
+    | GPW_SiBox.Γ_Uni_Imp_eqFinite | 41 | 33 |
+    | GPW_Al.Γ_Imp_EverySeedReachesTheSameAufbauState | 92 | 44 |
+- **Rejected routes, each measured:**
+  - The two step caps (fix (1) the restored 0.3 for the pilot's own Ladder, fix (2) the 0.25 after a retreat).  The cap is necessary but
+    not sufficient: on the pilot's own path LiCoO2 sat on a −185.28…−185.35 plateau at 80, and the cap cost SiBox / Al about 2× per
+    restored round.  Archived as tag `archive/lane-s-restorecap-retreatcap` (7fc1b66d1).
+  - A stage-entry decision from the SAVED D (GDM's own idempotency test on D and S) fired on SiBox / Al.  It could not see LiCoO2: every
+    saved occupation in its round-0 state is an integer.
+  - A stage-entry decision from the FIRST FILL (the run's Shared rule on Init's orbitals) failed the same way.  LiCoO2's first fill is
+    integer too, and so is the Si-box gate's (the occupied p sits 2.5 mHa below an empty degenerate pair).  The shared level appears in
+    iteration 2's Fock.  Patch: `~/Code/qchem6-runs/LiCoO2/lane-s-restorecap/option2_firstfill.patch`.
+- **Gates:**
+  - `GPW_SiBox.Γ_Uni_Pol_RestoredStageThatLeavesGDMsManifoldGoesCold`: an integer saved triplet restored as a polarized singlet stops at
+    iteration 2, and the cold stage converges.
+  - The Ladder's `RetreatedOffDirectMin` asserts in `SCFAcceleratorLadder.HandOffIsVetoedAndRetreatsOnANonEngageableRung`.
+- **Note:** `IterationCount()` / `ProofIterations` count the final stage's iterator, as for an annealed schedule.  The rundeck line reads
+  LiCoO2's "iterations=41", while the pilot's re-convergence cost and the panel budgets count both stages.
+- **Remainder:** the live 3A row "A restored stage's entry decision from the SAVED FRONTIER GAP" (the user's option 4), and the option-3
+  experiment named in it.
+
+The row as last filed:
+
+| [G2][G7] **The raster pilot's restored stage runs linear step 1.0 UNCAPPED: it states its own Ladder, so the restart cap never fires** (lane S 2026-12-13, the XC study's uniform ε 1e-2 divergence and ε 1e-3 limit cycle; controller/user: *"I worry about things like rho mixing factor, accelerators and other convergence parameters causing the problem"*) | **It is the RECIPE, not the grid.**  Local diagnostic at the ε 1e-3 pilot's round-1 grids (cutoffFactor 4, raster x 0 / 12.99 / 8.69, LiCoO₂ PBE k222, restored from the box's round-0 state; decks and logs `~/Code/qchem6-runs/LiCoO2/lane-s-recipe/`): (a) the same restart with the linear relax CAPPED at 0.25 converges, 48 iterations, E −185.384331105; (c) a FRESH kT 0 start (cold-stage policy: Pulay-D 0.45, Null) converges, 27 iterations, the same E; the pilot's own recipe (step 1.0, ceiling 1) limit-cycled on the box (ε 1e-3) and diverged at ε 1e-2, and locally (ctl) cycles E −187.4 ↔ −191.9 at relax 0.77-0.91 to the 80 cap; (b) the same restart on Kerker + Pulay (the MnO recipe: 0.45, depth 8, start 5, G0 1) does NOT converge either, wandering at −185.26…−185.30 (82-120 mHa above the answer) at the 80 cap -- on this restored, shared-degenerate kT 0 D the small LINEAR step is what works, not a density history.  **The rule it bypasses**: a restart's linear step is capped at 0.2-0.3 (CLAUDE.md, `DeclinedDirectMinRelax` 0.25; `theRestoredLinearStep` 0.3).  **Where, two holes**: (1) `SolidCalculation::CalibrateRasters` (`Imp/SolidCalculation.C` ~3578) turns an Auto accelerator into a STATED Ladder, and `CapRestoredStep` (`SCFRecipe.C:188`) caps only an Auto one ("a stated accelerator keeps the caller's step"), so the stage runs SCFParams' 1.0 / 1.0 -- the code even labels it "a restored kT = 0 stage with no step cap"; (2) the iterator's own net (`SCFIterator.C:541`) fires only while the accelerator `WantsLineSearch()`; here the Ladder starts on GDM, finds the restored D' non-idempotent (Tr D' 32 vs Tr D'² 62: a `SharedDegenerateOccupancy` fill) and RETREATS to DIIS at iteration 2, after which nothing caps the linear step behind DIIS. | (1) the pilot passes its Ladder as the POLICY's choice (cap applies), not as the caller's; (2) a Ladder retreat off GDM for an occupation outside its manifold takes the same `DeclinedDirectMinRelax` cap as a standalone GDM decline.  Gate: the ε 1e-3 round-1 restore above converges on the pilot's own path; the ε-ladder row in 3D carries the general claim.  Touches the SCF path: `-L "panel|periodic"` at landing |
