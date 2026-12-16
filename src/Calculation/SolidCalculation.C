@@ -763,6 +763,12 @@ private:
     std::vector<std::string>                ForceMissingVirials  () const;
     rmat3d_t                                ForceVirial          () const;   //!< MakeVirial at the converged D and its energy-weighted W
     std::vector<Hamiltonian::TermEnergy>    FrozenTermEnergiesAt (const UnitCell& cell) const;
+    //! THE PIN-32a DOOR (lane S 2026-12-16): every term's energy, and its matrix on every (spin, block) channel in the snapshot's order
+    //! (spin outer, blocks inner; \c H[channel][term]), at \a state's per-block D restored on this run's basis and Hamiltonian, no SCF.
+    //! \a state is \c FixedD with its blocks' D moved: the finite difference of the energies along a dD is what Tr(H dD) must equal
+    //! (doc/Pins.md pin 32a).  It refreshes the run's Hamiltonian on that D, so it is for a finished run only.
+    struct TermsAtD { std::vector<Hamiltonian::TermEnergy> E; std::vector<std::vector<hmat_t<dcmplx>>> H; };
+    TermsAtD                                ForceTermsAt         (const SavedState& state) const;
     //!@}
     //! \name THE BUILD, in the two halves Restart needs a gap between (the fingerprint is judged against
     //! the BUILT basis, before anything expensive that depends on the seed)

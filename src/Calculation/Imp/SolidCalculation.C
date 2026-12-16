@@ -4741,6 +4741,36 @@ rmat3d_t SolidCalculation::ForceVirial() const
     Ham()->RefreshForDensity(itsImp->bs.get(), StageDensity());
     return Ham()->MakeVirial(itsImp->bs.get(), StageDensity(), W, itsImp->st.get());
 }
+SolidCalculation::TermsAtD SolidCalculation::ForceTermsAt(const SavedState& state) const
+{
+    const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
+    auto cd=RestoreDensity(state, *itsImp->bs, g, itsImp->setup->densityMaker);
+    if (!cd) throw std::logic_error("SolidCalculation::ForceTermsAt: the stated D does not restore onto the run's basis: "+cd.Error().details);
+    const qchem::ChargeDensity::cDM_CD* d=cd->get();
+    Ham()->RefreshForDensity(itsImp->bs.get(), d);
+    TermsAtD R{Ham()->MakeTermEnergies(d), {}};
+    const std::vector<Spin> spins = g==SpinGroup::Polarized ? std::vector<Spin>{Spin::Up,Spin::Down} : std::vector<Spin>{Spin::None};
+    for (Spin s : spins)
+        itsImp->bs->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* run)
+        {
+            std::vector<hmat_t<dcmplx>> hs;
+            auto take=[&](const auto& ms)
+            {
+                for (const auto& m : ms)
+                {
+                    const size_t n=m.rows();
+                    hmat_t<dcmplx> h(n);
+                    for (size_t r=0;r<n;r++) for (size_t c=r;c<n;c++) h(r,c)=dcmplx(m(r,c));
+                    hs.push_back(std::move(h));
+                }
+            };
+            if constexpr (std::is_same_v<U,double>) take(RealBlockOf(*Ham()).MakeTermMatrices(run,s,d));
+            else                                    take(Ham()->MakeTermMatrices(run,s,d));
+            R.H.push_back(std::move(hs));
+        });
+    return R;
+}
+
 std::vector<Hamiltonian::TermEnergy> SolidCalculation::FrozenTermEnergiesAt(const UnitCell& cell) const
 {
     const SavedState D=Carry();
