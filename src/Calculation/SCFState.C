@@ -232,6 +232,7 @@ struct RestartSummary
     bool                     exact = false;
     std::vector<std::string> warm;                  //!< empty = an exact resume
     double                   maxDisplacement = 0.0; //!< bohr
+    bool                     moved = false;         //!< an atom moved (the judge carried D onto the moved basis); false = same geometry
     double                   electrons = 0.0;       //!< Σ_b w_b Re Tr(D_b S'_b) of the restored density, on this run's basis
 };
 
