@@ -1066,7 +1066,7 @@ public:
         // LMultiplet quartet per orbit -- i <= j, k <= l, the pair (i,j) <= the pair (k,l) -- weighted by the orbit's size: the 8-fold walk,
         // half the Coulomb quartets of the 4-fold walk below and a quarter of the exchange quartets of the 2-fold one (lane B 2026-12-16,
         // OpenWork §4 "HF force").  A different density object with equal values takes the general walk: correct, only slower.
-        if (&other==this && &Da==&Db && !exchange)   // exchange: step 2
+        if (&other==this && &Da==&Db)
         {
             const NR_Evaluator* const e[4]={this, this, this, this};
             const std::vector<size_t>* const at[4]={&atomA, &atomA, &atomA, &atomA};
