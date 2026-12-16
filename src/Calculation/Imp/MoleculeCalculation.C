@@ -164,12 +164,7 @@ void MoleculeCalculation::BuildGraph()
     rpt::Timed timed("setup: molecule graph build (basis, Hamiltonian, iterator; residue)");   // the cost census: the builds it calls nest
     const RunOptions& opts=itsSetup->opts;
     // The setup's accelerator block resolved over the molecular defaults: the TYPED door, as the solid's (V-FACADE-PARITY P0b-1).
-    // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
-    // accelerator built in this run (a solid rebuilds one per stage), its Ladder rungs one level further in.
-    qchem::SCFAccelerators::AcceleratorParams params = itsSetup->accParams;
-    ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the base's start rule
-    qchem::SCFAccelerators::SCFAccelerator* accel=nullptr;
-    { rpt::Row built("accelerators"); accel = qchem::SCFAccelerators::Factory(AskedAccelerator(), params); }   // the setup's, or the stage's (EnterStage)
+    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
     const auto seed = itsSetup->opts.seed;
 
     // The `basis` section is ASSEMBLED across layers, and since V1.14 it spans the basis's whole LIFE in this
@@ -243,12 +238,11 @@ void MoleculeCalculation::BuildGraph()
         // accelerator it pointed at.
         AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
         if (itsCarry && itsCarry->moved) itsCarry=std::make_unique<const Carry>(CarryOntoThisBasis(*itsCarry));   // a session step
-        SeededIterator(itsCarry && StartExact());   // the exact-resume Pulay policy's first-stage bit
         // The seed's role, filed one level in; a carry is a RESTORE when PrepareRestart judged one (a session's moved carry files its
         // move there too: RestartedFrom is the carry's own summary).
-        FileSeed(!itsCarry ? "Guess" : StartExact() ? "ExactResume" : "WorkingDensity", itsCarry && RestartedFrom().has_value());
         const bool fromSeed=!itsCarry;
-        AdoptIterator(std::unique_ptr<accel_t>(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
+        const auto role=StartIterator(fromSeed ? qchem::SCFIterator::SeedRole::Guess : CarriedRole(), itsCarry && RestartedFrom().has_value());
+        AdoptIterator(std::move(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
             auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(h, itsBasis, itsEC, a, itsSetup->densityMaker, Frames())); };
             if (fromSeed)
@@ -258,9 +252,7 @@ void MoleculeCalculation::BuildGraph()
             // THE CARRY (a MoleculeSession step, or a restored state): the D, block for block, onto THIS point's basis -- a
             // WorkingDensity of the moved Hamiltonian, or an EXACT RESUME of a state saved by this very run, consumed here once.
             std::unique_ptr<scf_t> it(new SCFIter(itsBasis, itsEC, h, a, wf(),
-                                     MakeCarriedDensity(*itsCarry).release(), itsStructure.get(),
-                                     StartExact() ? qchem::SCFIterator::SeedRole::ExactResume
-                                                  : qchem::SCFIterator::SeedRole::WorkingDensity));
+                                     MakeCarriedDensity(*itsCarry).release(), itsStructure.get(), role));
             itsGraphStart=std::move(itsCarry);   // kept until the graph iterates (EnterStage's rebuild from the same start)
             KeepGraphStart();
             return it;

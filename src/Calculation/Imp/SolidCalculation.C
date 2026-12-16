@@ -1231,11 +1231,11 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
     // time Init hands its density back, which is below any honest floor and made the postcondition
     // silently skip.  Measured before it is consumed, the baseline is the seed's own.
     const bool polarizedHam = Ham()->GetSpinGroup()==SpinGroup::Polarized;
-    const auto seedRole = !seed       ? qchem::SCFIterator::SeedRole::Guess
-                        : adopt       ? qchem::SCFIterator::SeedRole::Adopted
-                        : exactResume ? qchem::SCFIterator::SeedRole::ExactResume
-                        :               qchem::SCFIterator::SeedRole::WorkingDensity;   // restored = carried
-    FileSeed(!seed ? "Guess" : adopt ? "Adopted" : exactResume ? "ExactResume" : "WorkingDensity", restored);
+    const auto seedRole = StartIterator(!seed       ? qchem::SCFIterator::SeedRole::Guess
+                                      : adopt       ? qchem::SCFIterator::SeedRole::Adopted
+                                      : exactResume ? qchem::SCFIterator::SeedRole::ExactResume
+                                      :               qchem::SCFIterator::SeedRole::WorkingDensity,   // restored = carried
+                                        restored);
     if (!seed)   // a RESTORED state arrives pre-built (Restart); otherwise the strategy the options name
     {
         qchem::report::Scope here("seed");   // the seed files what it builds one level in (FileSeed opened it for the role)
@@ -1271,7 +1271,6 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         });
     }
     ReportBasisFunctions(Iterator()->MakeBasisLabels());   // basis.functions, once, where the basis is built (D-USAGE-LABELS)
-    SeededIterator(seedRole==qchem::SCFIterator::SeedRole::ExactResume);   // the exact-resume Pulay policy's first-stage bit
 
     // THE QUOTIENT RANGE AUDIT AT THE SEED (v2 §3, user ruling 2026-11-27: "The earlier we detect and warn about problems the better. And
     // checking individual H terms is much better that looking surprises in E_total").  The iterator's Init built the first Fock from the seed,

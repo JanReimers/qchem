@@ -274,11 +274,6 @@ protected:
     //! A schedule stage's setup edit this kind cannot apply: REFUSED naming the edit (the policy row \c StageSetup, doc/OpenWork.md
     //! "Setup-changing schedule stage").  THROWS \c policy::Refused, which \c Converge answers as an \c SCFFailure.
     [[noreturn]] void RefuseSetupEdit(const SetupEdit& edit, size_t index) const;
-    //! \brief THE SEED'S ROLE, filed as the kind builds its iterator (doc/OpenWork.md "The run report never files the SEED a run took"):
-    //! opens `seed` one level into the kind's scope and sets \a role (the \c SeedRole's name: Guess, ExactResume, WorkingDensity,
-    //! Adopted) and, when \a restored (the seed IS the state \c RestartedFrom judged, not a pilot's or a stage's carry), `restoredFrom`.
-    //! A Guess's strategy and per-site facts are filed by the seed itself, inside the same `seed` scope its caller opens.
-    void FileSeed(std::string_view role, bool restored) const;
     //! A molecule's or an atom's schedule stage runs under the recipe its SETUP states (a molecular recipe has one column: Auto |
     //! Insulator); a stage naming another is REFUSED by name (the policy row \c StageRecipe).  The stage's ACCELERATOR is its own: each
     //! kind admits it per stage through its setup's door (\c MoleculeSetup::AdmitAccelerator, \c AtomSetup::AdmitAccelerator).
@@ -393,6 +388,18 @@ protected:
     //! difference from this run).  Called at EVERY construction, so the bit always describes the iterator the kind holds (a stage 0
     //! rebuilt from the seed, or a conditioning restart, is not a resume).
     void SeededIterator(bool exactResume) {itsExactResumePending=exactResume;}
+    //! \brief THE ITERATOR'S START, decided ONCE per construction, every kind alike (OOD-SOLID V-FACADE-HOIST (7)): files the seed (doc/
+    //! OpenWork.md "The run report never files the SEED a run took": `seed` one level into the kind's scope, \a role's name -- Guess,
+    //! ExactResume, WorkingDensity, Adopted -- and, when \a restored (the seed IS the state \c RestartedFrom judged, not a pilot's or a
+    //! stage's carry), `restoredFrom`) and remembers an exact resume for the first iterate (\c SeededIterator).  A Guess's strategy and
+    //! per-site facts are filed by the seed itself, inside the same `seed` scope its caller opens.  Answers \a role, which the kind hands
+    //! its iterator: the role filed is the role run.
+    SCFIterator::SeedRole StartIterator(SCFIterator::SeedRole role, bool restored);
+    //! The role a carried or restored D starts as: an exact resume when the start is one (\c StartExact), else a working density.
+    SCFIterator::SeedRole CarriedRole() const
+    {
+        return StartExact() ? SCFIterator::SeedRole::ExactResume : SCFIterator::SeedRole::WorkingDensity;
+    }
     //! \brief THE RULE: the FIRST Iterate of an exactly resumed iterator starts its Pulay history at once (pulayStart -> 0) when the
     //! mixer, as \a resolved by the iterator, keeps one (depth > 0, start > 0); a STATED start is overridden, and the policy row says so.
     //! Answers the params to iterate: \a resolved with start 0 when the rule fires, else \a params untouched.  Consumes the bit.
@@ -492,6 +499,11 @@ protected:
     void ReturnToGraphStart(double kT, SCFAccelerators::Type t) {ArmStart(itsGraphStartExact, kT, t);}
     //! The accelerator about to be built (its params \a p): a Ladder starts on its GDM rung when the start armed one, ONCE.
     void ConsumeGDMStart(SCFAccelerators::AcceleratorParams& p) { if (itsStartOnGDM) { p.ladderStartOnGDM=true; itsStartOnGDM=false; } }
+    //! \brief THE GRAPH'S ACCELERATOR, as the atom and the molecule build it (OOD-SOLID V-FACADE-HOIST (7)): \a params (the setup's
+    //! resolved block) with the start's GDM rung (\c ConsumeGDMStart), of the asked type (\c AskedAccelerator: the setup's, or the stage's),
+    //! filed as one `accelerators` row (THE RUN REPORT: one row per accelerator built, its Ladder rungs one level further in).  Adopted
+    //! with its iterator (\c tCalculation::AdoptIterator).
+    std::unique_ptr<SCFAccelerators::SCFAccelerator> MakeGraphAccelerator(SCFAccelerators::AcceleratorParams params);
     //! \brief THE RESTORE CORE (the atom's and the molecule's \c PrepareRestart): judge \a state against this run (\c JudgeRestart), check
     //! its D against this run's blocks (\c StateBlocks), record the restart and arm the start for the asked accelerator at \a params' kT.
     //! Answers the D the next \c BuildGraph starts from, or the refusal (printed under \a tag, naming \a path).

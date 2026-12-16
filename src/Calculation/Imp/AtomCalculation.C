@@ -182,14 +182,7 @@ void AtomCalculation::BuildGraph()
     namespace H = qchem::Hamiltonian;
     // The accelerator the setup resolved (its type, its stated knobs over the molecular defaults at the atom's Z-scaled engage gate): the
     // TYPED door, as the molecule's and the solid's (V-JSON-AT-THE-EDGE).
-    qchem::SCFAccelerators::AcceleratorParams params = itsSetup->accParams;
-    ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the base's start rule
-    using AType = qchem::SCFAccelerators::Type;
-    const AType atype = AskedAccelerator();   // the setup's, or the stage's (EnterStage)
-    // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
-    // accelerator built in this run (a solid rebuilds one per stage), its Ladder rungs one level further in.
-    qchem::SCFAccelerators::SCFAccelerator* accel=nullptr;
-    { qchem::report::Row built("accelerators"); accel = qchem::SCFAccelerators::Factory(atype, params); }
+    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
     const auto seed = itsSetup->opts.seed;   // resolved by the setup: the core guess unless stated
 
     namespace rpt = qchem::report;
@@ -241,16 +234,16 @@ void AtomCalculation::BuildGraph()
         // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the
         // accelerator it pointed at.
         AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
-        SeededIterator(!itsCarried && !itsRestored.empty() && StartExact());   // the exact-resume Pulay policy's first-stage bit
-        FileSeed(itsCarried ? "WorkingDensity" : itsRestored.empty() ? "Guess" : StartExact() ? "ExactResume" : "WorkingDensity",
-                 !itsCarried && !itsRestored.empty());   // a pilot's carry is not a restore
-        AdoptIterator(std::unique_ptr<accel_t>(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
+        using SR=qchem::SCFIterator::SeedRole;
+        const bool restoring=!itsCarried && !itsRestored.empty();   // a pilot's carry is not a restore
+        const SR role=StartIterator(itsCarried ? SR::WorkingDensity : restoring ? CarriedRole() : SR::Guess, restoring);
+        AdoptIterator(std::move(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
             auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(h, itsBasis, itsEC, a, itsSetup->densityMaker, Frames())); };
             if (itsCarried)   // the atom pilot's re-convergence on raised grids: the converged D drives the first Fock
                 return std::unique_ptr<scf_t>(new SCFIter(itsBasis, itsEC, h, a, wf(),
-                                     itsCarried.release(), itsSetup->structure.get(), qchem::SCFIterator::SeedRole::WorkingDensity));
-            if (itsRestored.empty())
+                                     itsCarried.release(), itsSetup->structure.get(), role));
+            if (role==SR::Guess)
                 return std::unique_ptr<scf_t>(new SCFIter(itsBasis, itsEC, h, a, wf(), itsSetup->densityMaker,
                                      seed, itsSetup->structure.get(), *itsSetup->opts.quadratureMesh,
                                      itsSetup->meshMaker, itsSetup->seedKey,   // a stated SAD seed reads the run's own atom (the setup's key)
@@ -259,8 +252,7 @@ void AtomCalculation::BuildGraph()
                                                  *itsSetup->opts.quadratureMesh, itsSetup->meshMaker, itsBasis)));   // an HF SAD seed's sibling: the run's mesh
             // A RESTORED state (PrepareRestart), consumed here once: an exact resume drives the first Fock from the saved D.
             std::unique_ptr<scf_t> it(new SCFIter(itsBasis, itsEC, h, a, wf(),
-                                     RestoredDensity().release(), itsSetup->structure.get(),
-                                     StartExact() ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity));
+                                     RestoredDensity().release(), itsSetup->structure.get(), role));
             itsGraphStart=std::move(itsRestored);   // kept until the graph iterates (EnterStage's rebuild from the same start)
             itsRestored={};
             KeepGraphStart();

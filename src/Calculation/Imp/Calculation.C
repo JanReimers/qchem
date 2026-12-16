@@ -232,14 +232,39 @@ Outcome<std::vector<std::string>, RestartRefusal> Calculation::JudgeState(const 
     return CompareFingerprints(saved->fingerprint, now.fp, StateMigration());
 }
 
-void Calculation::FileSeed(std::string_view role, bool restored) const
+namespace
 {
+std::string SeedRoleName(SCFIterator::SeedRole r)
+{
+    using R=SCFIterator::SeedRole;
+    switch (r)
+    {
+        case R::Guess:          return "Guess";
+        case R::WorkingDensity: return "WorkingDensity";
+        case R::ExactResume:    return "ExactResume";
+        case R::Adopted:        return "Adopted";
+    }
+    throw std::logic_error("SeedRoleName: a SeedRole with no name");
+}
+} // namespace
+
+SCFIterator::SeedRole CalculationImp::StartIterator(SCFIterator::SeedRole role, bool restored)
+{
+    SeededIterator(role==SCFIterator::SeedRole::ExactResume);   // the exact-resume Pulay policy's first-stage bit
     report::Scope seed("seed");
-    report::Set("role", std::string(role));
-    if (!restored) return;
-    if (const auto& r=RestartedFrom())
-        report::Set("restoredFrom", report::json{{"path",r->path},{"exact",r->exact},{"warm",r->warm},{"maxDisplacement",r->maxDisplacement},
-                                                 {"electrons",r->electrons}});
+    report::Set("role", SeedRoleName(role));
+    if (restored)
+        if (const auto& r=RestartedFrom())
+            report::Set("restoredFrom", report::json{{"path",r->path},{"exact",r->exact},{"warm",r->warm},{"maxDisplacement",r->maxDisplacement},
+                                                     {"electrons",r->electrons}});
+    return role;
+}
+
+std::unique_ptr<SCFAccelerators::SCFAccelerator> CalculationImp::MakeGraphAccelerator(SCFAccelerators::AcceleratorParams params)
+{
+    ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the start rule
+    report::Row built("accelerators");
+    return std::unique_ptr<SCFAccelerators::SCFAccelerator>(SCFAccelerators::Factory(AskedAccelerator(), params));
 }
 
 Outcome<RestartSummary, RestartRefusal> Calculation::JudgeView(const SavedState& saved) const
