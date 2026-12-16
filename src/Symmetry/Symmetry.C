@@ -103,7 +103,8 @@ public:
 //! two keys.  Index FIRST is the hot-path choice: almost every comparison in a map walk is decided by one virtual \c SequenceIndex,
 //! and \c Space() (a 48-byte key behind a second virtual) is built only on an index tie -- in a \c find, about once, at the final
 //! equality test.  Within one space this is exactly the old \c SequenceIndex order; across spaces it is fixed by the key, the same
-//! in every run and on every thread.
+//! in every run and on every thread.  DO NOT move the space first: measured 2026-12-16, a space-first key took a map<Irrep> find
+//! from 95 to 331 ns (every comparison built the key); index first, 69-82 ns.
 //! The same OBJECT is equal to itself without building a key: an identity shortcut, not a pointer key (equal objects at two
 //! addresses still compare through their keys).  Real maps mostly meet the basis block's own \c sym_t, so a \c find's final
 //! equality test is usually this.

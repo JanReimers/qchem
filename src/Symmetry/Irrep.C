@@ -24,7 +24,7 @@ export struct Irrep
     //! \brief THE KEY ORDER: spatial index, then spin, then the index space -- a strong lexicographic order (CleanCode
     //! D-IRREP-INDEX-COLLIDE; user ruling 2026-12-16).  Two families' or two meshes' irreps never merge, however their indices
     //! collide.  Within one space it is the old \c SequenceIndex order exactly; the space is compared LAST and lazily, so a map walk
-    //! pays for it only on a tie (\c Symmetry::Compare says why).
+    //! pays for it only on a tie.  DO NOT move the space first: it cost 95 -> 331 ns per map find (\c Symmetry::Compare has the record).
     friend std::strong_ordering Compare(const Irrep& a, const Irrep& b)
     {
         if (const auto c=qchem::SequenceIndex(a.ms)<=>qchem::SequenceIndex(b.ms); a.sym==b.sym) return c;   // one object: spin decides
