@@ -12,14 +12,6 @@ template <class K> bool BlockedMatrixOf<K>::Has(const K& irr) const
 // Called by either base's Insert after it has checked its own map: so asking both is asking the other.
 template <class K> bool BlockedMatrixOf<K>::HeldInTheOtherScalar(const K& irr) const {return Has(irr);}
 
-// Both bases ask this; each needs the OTHER map's own space (its own is checked first by IndexSpace()).  Whichever map holds blocks
-// recorded the space; the other's own is then empty, so returning the non-empty one of the two serves both callers.
-template <class K> std::string BlockedMatrixOf<K>::OtherScalarsIndexSpace() const
-{
-    const std::string& r=tBlockedMatrix<double,K>::OwnIndexSpace();
-    return !r.empty() ? r : tBlockedMatrix<dcmplx,K>::OwnIndexSpace();
-}
-
 template <class K> size_t BlockedMatrixOf<K>::size () const {return tBlockedMatrix<double,K>::size()+tBlockedMatrix<dcmplx,K>::size();}
 template <class K> bool   BlockedMatrixOf<K>::empty() const {return size()==0;}
 

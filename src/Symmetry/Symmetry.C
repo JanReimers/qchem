@@ -9,6 +9,42 @@ export import qchem.Types;
 
 export namespace qchem::Symmetry
 {
+//! \brief The symmetry FAMILY a \c SequenceIndex counts in.  The first field of \c IndexSpaceKey, so keys of different families never
+//! compare equal, and their order is fixed by this enum, never by which family a run saw first.
+enum class Family : std::uint8_t { Unit, PointGroup, Spherical, SphericalSpinor, Bloch };
+
+//! \brief A Bloch mesh shift as an ORDERED KEY FIELD: the shift's exact value, ordered by \c std::strong_order (IEEE totalOrder),
+//! so \c IndexSpaceKey's defaulted \c <=> stays a \c std::strong_ordering (a bare \c double member would make it partial: NaN is
+//! unordered).  Not "twice the shift as an integer": a general-k probe states shifts like 0.249 (GPW.GeneralK_*), and the key must
+//! hold any finite shift exactly.  −0 is normalised to +0 (one mesh, one key); NaN and ±∞ THROW at construction, naming the value.
+struct ExactShift
+{
+    ExactShift() = default;              //!< +0
+    explicit ExactShift(double s) : value(s+0.0) {if (!std::isfinite(s)) Unkeyable(s);}   //!< s + 0.0: −0 becomes +0
+    [[noreturn]] static void Unkeyable(double s);   //!< THROWS std::invalid_argument naming \a s
+    double value=0.0;
+    friend std::strong_ordering operator<=>(const ExactShift& a, const ExactShift& b) {return std::strong_order(a.value,b.value);}
+    friend bool operator==(const ExactShift& a, const ExactShift& b) {return std::strong_order(a.value,b.value)==0;}
+};
+
+//! \brief THE INDEX SPACE a \c SequenceIndex counts in, as an ORDERED KEY (CleanCode D-IRREP-INDEX-COLLIDE; user ruling 2026-12-16:
+//! "Yes.  A lot rests on those keys." and "Yes, go with the defaulted <=> struct key.  OK built into c++, even better.").
+//!
+//! Indices from different families collide (a point-group irrep 1, \c UnitQN's 1, an atom's l = 1), and a \c BlochQN's index depends
+//! on its mesh N and shift.  So the key is the family, then every parameter the index depends on: for \c PointGroup the group's id
+//! (\c Molecule::PointGroupId), for \c Bloch the mesh N and the shift.  Unused fields stay zero.  The defaulted \c <=> is the
+//! lexicographic order of the fields: a strong order, unique by construction, the same in every run and on every thread (no
+//! first-seen table, no strings).  \c Symmetry::IndexSpace() renders it for messages and reports.
+struct IndexSpaceKey
+{
+    Family                family=Family::Unit;
+    int                   group=0;                    //!< \c PointGroup: the abelian group's id; 0 otherwise
+    std::array<int,3>     N{0,0,0};                   //!< \c Bloch: the k-mesh divisions; zero otherwise
+    std::array<ExactShift,3> shift{};                 //!< \c Bloch: the mesh shift; zero otherwise
+    auto operator<=>(const IndexSpaceKey&) const = default;
+};
+static_assert(std::is_same_v<decltype(IndexSpaceKey{}<=>IndexSpaceKey{}), std::strong_ordering>);
+
 //! \brief Abstract SPATIAL symmetry label of an orbital/irrep -- the base of the quantum-number hierarchy
 //! (spin is added on top by \c Irrep).  Pure quantum-number identity: the concretes (\c Molecule::Irrep for
 //! point-group irreps, \c Yl / \c Ylm and \c Ωκ / \c Ωκmj for atomic/Dirac NLManifolds, \c BlochQN for crystal
@@ -21,13 +57,14 @@ class Symmetry
 public:
     virtual ~Symmetry() {};
     virtual size_t SequenceIndex() const=0;         //!< monotone ordering key (defines \c operator< on irreps)
-    //! \brief THE INDEX SPACE \c SequenceIndex counts in: two symmetries' indices may be COMPARED only when their index spaces are
-    //! equal.  Indices from different families collide (a point-group irrep 1, \c UnitQN's 1, an atom's l = 1), and a \c BlochQN's
-    //! index depends on its mesh N (and ignores its shift).  The family's name plus every parameter the index depends on; a family may
-    //! span several concretes that share one index scheme (\c Yl and \c Ylm are one space, "Spherical").  Its client:
-    //! \c tBlockedMatrix's guard against one map merging two families' irreps (V-BLOCKED-MATRIX step B2; controller OK 2026-12-12); the
-    //! natural key for \c Irrep's own comparison later (CleanCode D-IRREP-INDEX-COLLIDE).  Pure virtual: a new concrete must answer.
-    virtual std::string IndexSpace() const=0;
+    //! \brief THE INDEX SPACE \c SequenceIndex counts in, as an ordered key: two symmetries' indices are COMPARED only when their spaces
+    //! are equal, and every irrep / symmetry key orders by (space, index[, spin]) (\c SymmetryOrder, \c Irrep, \c SpatialIrrep).  A family
+    //! may span several concretes that share one index scheme (\c Yl and \c Ylm are one space, "Spherical").  Pure virtual: a new
+    //! concrete must answer.
+    virtual IndexSpaceKey Space() const=0;
+    //! The index space's printable name ("PointGroup C2v", "Bloch N=(4,4,4) shift=(0,0,0)"), built from \c Space(), for messages and
+    //! reports only -- never a key.  A family that knows a better name for one of its parameters overrides it (the point group's symbol).
+    virtual std::string IndexSpace() const;
     //! Spatial degeneracy of the block.  Does NOT include spin degeneracy -- that is handled by \c Irrep/\c Spin.
     virtual size_t GetDegeneracy     () const=0;
     virtual size_t GetPrincipleOffset() const=0;    //!< offset added to the principal QN (for atoms this is \a l)
@@ -61,16 +98,33 @@ public:
     std::string    GetLabel          () const;      //!< human-readable label (streams \c Write to a string)
 };
 
+//! \brief THE STRONG ORDER of two symmetries (CleanCode D-IRREP-INDEX-COLLIDE, user ruling 2026-12-16): \c SequenceIndex, then the
+//! \c IndexSpaceKey.  Unique by construction: two families' or two meshes' equal indices differ in the second field, so they are
+//! two keys.  Index FIRST is the hot-path choice: almost every comparison in a map walk is decided by one virtual \c SequenceIndex,
+//! and \c Space() (a 48-byte key behind a second virtual) is built only on an index tie -- in a \c find, about once, at the final
+//! equality test.  Within one space this is exactly the old \c SequenceIndex order; across spaces it is fixed by the key, the same
+//! in every run and on every thread.  DO NOT move the space first: measured 2026-12-16, a space-first key took a map<Irrep> find
+//! from 95 to 331 ns (every comparison built the key); index first, 69-82 ns.
+//! The same OBJECT is equal to itself without building a key: an identity shortcut, not a pointer key (equal objects at two
+//! addresses still compare through their keys).  Real maps mostly meet the basis block's own \c sym_t, so a \c find's final
+//! equality test is usually this.
+inline std::strong_ordering Compare(const Symmetry& a, const Symmetry& b)
+{
+    if (&a==&b) return std::strong_ordering::equal;
+    if (const auto c=a.SequenceIndex()<=>b.SequenceIndex(); c!=0) return c;
+    return a.Space()<=>b.Space();
+}
+
 } //namespace
 //! Polymorphic handle for any concrete \c Symmetry (shared, const) -- the spatial part of an \c Irrep.
 export using sym_t=std::shared_ptr<const qchem::Symmetry::Symmetry>;
 
-//! \brief Ordering of SPATIAL symmetries by \c SequenceIndex -- the comparator behind \c SymMap.
+//! \brief Ordering of SPATIAL symmetries by \c Symmetry::Compare (index, then index space) -- the comparator behind \c SymMap.
 //! Compares the SYMMETRY, never the pointer (CLAUDE.md: no keying off pointers), exactly as \c Irrep's
 //! \c operator< does one level up.
 export struct SymmetryOrder
 {
-    bool operator()(const sym_t& a, const sym_t& b) const {return a->SequenceIndex()<b->SequenceIndex();}
+    bool operator()(const sym_t& a, const sym_t& b) const {return qchem::Symmetry::Compare(*a,*b)<0;}
 };
 //! \brief A map keyed by the SPATIAL symmetry of a basis block (V1.37 step 3).  This is the key for
 //! anything that is a property of the BLOCK'S FUNCTIONS and shared by every spin channel over them -- a

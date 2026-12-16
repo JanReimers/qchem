@@ -22,7 +22,7 @@ SymmetryAdaptedBasisSet::SymmetryAdaptedBasisSet(const ::qchem::BasisSet::Orbita
         if (dG==0) continue;                                 // skip irreps absent from this basis
         rmat_t            Or    = blazem::submatrix(salc.O, 0, start, nAO, dG);
         const std::string label = salc.irrep[start];         // all columns of the block share it
-        sym_t             sym(new Symmetry::Molecule::Irrep(label, r));
+        sym_t             sym(new Symmetry::Molecule::Irrep(label, r, salc.group));
         this->Insert(new ::qchem::BasisSet::SymmetryAdapted_IBS(this->BlockCache(), raw, rawS, rawT, Or, label, sym, group));
     }
 }
