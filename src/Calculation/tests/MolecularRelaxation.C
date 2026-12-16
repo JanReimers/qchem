@@ -75,23 +75,28 @@ OptimizedGeometry Relax(const Molecule& m, OptimizerOptions::Algorithm algorithm
 }
 } // namespace
 
-// H2O, HF/DZVP, from the experimental geometry.  PySCF: E -76.0232244736, r(OH) 1.788807 bohr, HOH 106.4775 degrees.
-TEST(MolecularRelaxation, HFWaterReachesPySCFsMinimum)
+// H2O, HF/DZVP, from the experimental geometry.  PySCF: E -76.0232244736, r(OH) 1.788807 bohr, HOH 106.4775 degrees.  ONE ALGORITHM PER
+// TEST (lane B 2026-12-15, the controller's slow-test pass: both in one test were 67 s serial, 6 HF points each): BFGS-RFO, the one
+// Algorithm::Auto picks for a molecule this size, rides the short tier; L-BFGS on the same water is the _Long twin (L-BFGS's own unit
+// gates are GeometryOptimizer.* and WyckoffMap.*).
+namespace
+{
+void ExpectWaterReachesPySCFsMinimum(OptimizerOptions::Algorithm alg)
 {
     const Molecule h2o=StructureData::GetMolecule("H2O");
-    for (auto alg : {OptimizerOptions::Algorithm::BFGS_RFO, OptimizerOptions::Algorithm::L_BFGS})
-    {
-        const auto r=Relax(h2o, alg, "H2O");
-        const auto& R=r.geometry.R;
-        ASSERT_FALSE(R.empty()) << "H2O: the relaxation failed (above), so there is no geometry to measure";
-        std::cout<<"[relax]   E "<<std::setprecision(12)<<r.value<<" (PySCF -76.0232244736)  r(OH) "<<Distance(R,0,1)<<" "<<Distance(R,0,2)
-                 <<" (1.788807)  HOH "<<Angle(R,1,0,2)<<" (106.4775)"<<std::endl;
-        EXPECT_NEAR(r.value, -76.0232244736, 1e-7);
-        EXPECT_NEAR(Distance(R,0,1), 1.788807, 1e-4);
-        EXPECT_NEAR(Distance(R,0,2), 1.788807, 1e-4);
-        EXPECT_NEAR(Angle(R,1,0,2), 106.4775, 0.05);
-    }
+    const auto r=Relax(h2o, alg, "H2O");
+    const auto& R=r.geometry.R;
+    ASSERT_FALSE(R.empty()) << "H2O: the relaxation failed (above), so there is no geometry to measure";
+    std::cout<<"[relax]   E "<<std::setprecision(12)<<r.value<<" (PySCF -76.0232244736)  r(OH) "<<Distance(R,0,1)<<" "<<Distance(R,0,2)
+             <<" (1.788807)  HOH "<<Angle(R,1,0,2)<<" (106.4775)"<<std::endl;
+    EXPECT_NEAR(r.value, -76.0232244736, 1e-7);
+    EXPECT_NEAR(Distance(R,0,1), 1.788807, 1e-4);
+    EXPECT_NEAR(Distance(R,0,2), 1.788807, 1e-4);
+    EXPECT_NEAR(Angle(R,1,0,2), 106.4775, 0.05);
 }
+} // namespace
+TEST(MolecularRelaxation, HFWaterReachesPySCFsMinimum)            {ExpectWaterReachesPySCFsMinimum(OptimizerOptions::Algorithm::BFGS_RFO);}
+TEST(MolecularRelaxation, HFWaterReachesPySCFsMinimumByLBFGS_Long) {ExpectWaterReachesPySCFsMinimum(OptimizerOptions::Algorithm::L_BFGS);}
 
 // H2O2, HF/DZVP, the SOFT TORSION: started at HOOH 60 degrees (O-O 1.40 A, OOH 102), relaxed to PySCF's E -150.7819917055, r(OO) 2.636291,
 // r(OH) 1.792327 bohr, OOH 102.7434, HOOH 113.7064 degrees.  The molecular family's ONE end-to-end relaxation (user 2026-11-10, the test

@@ -33,7 +33,10 @@ enum class LevelField
     Signed      //!< the real orbital \f$\mathrm{Re}(e^{-i\theta}\psi)\f$, at Γ or a time-reversal-invariant k only, where one phase θ makes ψ real
 };
 
-//! Which levels a band density sums.
+//! Which levels a band density sums.  Each picked level counts FULL (its capacity, whatever its occupation: VASP PARCHG's convention),
+//! so a window shows band CHARACTER, not the occupied density: it is the run's density only when it picks exactly the occupied levels
+//! and each is full (an insulator).  A part-filled level (smearing, a fixed moment) enters the occupied density at its occupation, which
+//! a window cannot state: that client weights the level's own field (\c LevelField) by it.
 struct BandWindow
 {
     enum class Kind

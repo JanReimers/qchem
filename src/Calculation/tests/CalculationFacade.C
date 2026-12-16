@@ -773,7 +773,7 @@ TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndThePilotsShareIsFiled)
 // with no pilot, at the saved energy, in at most 3 iterations, and the state must name the grids it was converged on.
 // ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4): every facade's grid pilot files `gridPilot` (was atomPilot / xcMeshPilot / rasterPilot)
 // with `sizes` naming its grid, `rounds` the ARRAY of its round rows (the molecule's count overwrote it; the count is `auditRounds`).
-// The solid's is gated with its re-convergence nesting (GPW_Na2Box.Γ_Null_Linear_PilotNestsItsReconvergence).
+// The solid's is gated with its re-convergence nesting (GPW_Na2Box.Γ_Null_Linear_SAD_PilotNestsItsReconvergence).
 TEST(AtomPilot, EveryFacadesGridPilotFilesUnderOneName)
 {
     auto pilotOf=[](const std::string& prefix) -> const qchem::report::json*
