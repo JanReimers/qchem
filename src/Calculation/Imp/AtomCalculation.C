@@ -285,7 +285,11 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
     if (index==0 && !Iterator()) return;   // nothing built yet: RunStage builds on t
     if (index==0 && Prepared())
     {
-        if (t==built) return;   // the Prepare'd graph, from its start
+        // The Prepare'd graph, from its start.  kT is NOT compared (the solid's EnterStage compares it): a PrepareRestart armed at kT 0
+        // (an exact resume) may run a smeared stage on the Ladder's GDM rung.  Safe today: the Ladder's occupation-manifold guard retreats
+        // to DIIS at iteration 1 and the stage lands on the cold smeared answer (gate CalculationFacade.APreparedRestartArmedAtKT0Then
+        // ASmearedConvergeLandsOnTheSmearedAnswer).  One standing-graph rule for every kind waits on the OpenWork §3H ruling.
+        if (t==built) return;
         // Prepare built on another accelerator: rebuild on t from the SAME start (the seed, or the restored state, still unconsumed).
         itsRestored=std::move(itsGraphStart);
         itsGraphStart={};

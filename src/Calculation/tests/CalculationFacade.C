@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <unistd.h>    // getpid: a per-process state file (ctest runs cases in parallel)
 import qchem.MoleculeCalculation;
 import qchem.AtomCalculation;   // AtomCalculation::Prepare (the atom's Build -> Run)
@@ -1287,4 +1288,60 @@ TEST(BlockedSCFStep, ASymmetryBlockedPolarizedRunIsBitIdenticalAtOneAndFourThrea
         EXPECT_EQ(std::bit_cast<std::uint64_t>(threaded.FD[i]), std::bit_cast<std::uint64_t>(serial.FD[i])) << "iterate " << i << " [F,D]";
     }
     EXPECT_EQ(std::bit_cast<std::uint64_t>(threaded.Etot), std::bit_cast<std::uint64_t>(serial.Etot));
+}
+
+// A PREPARED RESTART ARMED AT kT 0, THEN A SMEARED CONVERGE (OpenWork §3H, lane B 2026-12-16).  An atom's or a molecule's PrepareRestart
+// arms the Ladder's GDM rung at ITS params' kT (an exact resume at kT 0), and the first stage then runs on that prepared graph without
+// comparing kT: through the C++ facade, PrepareRestart's default params ({}: kT 0) under a smeared setup, or a schedule whose stage 0 is
+// smeared on the same accelerator.  (A deck arms at stage 0's own params; the GUI arms and converges on the setup's opts.scf.)  GDM must
+// not minimise a smeared stage on integer occupations (the solid's 6 mHa, SolidState.LadderRestart_Smeared_StartsOnDIIS).  THE CLAIM: both
+// routes land on the cold smeared answer; when the armed rung starts, the Ladder's own occupation-manifold guard retreats it to DIIS.
+TEST(CalculationFacade, APreparedRestartArmedAtKT0ThenASmearedConvergeLandsOnTheSmearedAnswer)
+{
+    using SCFAccelerators::Type;
+    auto setup=[](double kT, const std::string& save)
+    {
+        RunOptions o{.model=Model::LDA, .pp="gth-lda-valence", .accelerator=Type::Ladder, .saveStateTo=save, .molecule={.basis="dzvp"}};
+        o.scf.SmearingkT=kT;
+        return MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), o);
+    };
+    const double kT=0.05;   // H2O's gap is ~0.25 Ha: at 0.05 the smeared answer lies 12.6 mHa below the integer one (measured)
+    const std::string path=(std::filesystem::path(testing::TempDir())/("prepared_kt0_"+std::to_string(::getpid())+".h5")).string();
+    double E0=0.0, Eref=0.0;
+    { auto c=MoleculeCalculation::Prepare(setup(0.0, path)).TakeValue(); ASSERT_TRUE(c->Converge()); E0=c->Energy(); }
+    { auto c=MoleculeCalculation::Prepare(setup(kT, "")).TakeValue(); ASSERT_TRUE(c->Converge()) << "the cold smeared reference"; Eref=c->Energy(); }
+    ASSERT_GT(std::fabs(E0-Eref), 1e-3) << "the smearing must move the answer, or the gate below sees nothing";
+    auto check=[&](const char* route, auto&& run)
+    {
+        testing::internal::CaptureStdout();
+        auto [c, r]=run();
+        const std::string out=testing::internal::GetCapturedStdout();
+        ASSERT_TRUE(c) << route;
+        ASSERT_TRUE(c->RestartedFrom() && c->RestartedFrom()->exact) << route << ": the kT 0 state at kT 0 params is an exact resume (the rung arms)";
+        ASSERT_TRUE(r) << route << ": the smeared stage must converge";
+        EXPECT_NEAR(r->Energy(), Eref, 1e-8) << route << ": the cold smeared answer, not the integer one (" << E0 << ")";
+        if (out.find("starting on rung 1 (GDM)")!=std::string::npos)
+            EXPECT_NE(out.find("ladder RETREAT"), std::string::npos) << route << ": the armed GDM start on a smeared stage must retreat to DIIS";
+    };
+    check("PrepareRestart's default params, then the setup's smeared Converge", [&]
+    {
+        auto R=MoleculeCalculation::PrepareRestart(path, setup(kT, ""));
+        std::unique_ptr<MoleculeCalculation> c=R ? R.TakeValue() : nullptr;
+        std::optional<Outcome<MoleculeCalculation::Converged, SCFFailure>> r;
+        if (c) r.emplace(c->Converge());
+        return std::pair{std::move(c), r ? *r : Outcome<MoleculeCalculation::Converged, SCFFailure>::Fail(SCFFailure{})};
+    });
+    check("PrepareRestart at kT 0, then a schedule whose stage 0 is smeared", [&]
+    {
+        auto R=MoleculeCalculation::PrepareRestart(path, setup(0.0, ""), SCFParams{});
+        std::unique_ptr<MoleculeCalculation> c=R ? R.TakeValue() : nullptr;
+        std::optional<Outcome<MoleculeCalculation::Converged, SCFFailure>> r;
+        if (c)
+        {
+            SCFStage st; st.params=setup(0.0, "")->opts.scf; st.params.SmearingkT=kT; st.accelerator=Type::Ladder;
+            r.emplace(c->Converge(std::vector<SCFStage>{st}));
+        }
+        return std::pair{std::move(c), r ? *r : Outcome<MoleculeCalculation::Converged, SCFFailure>::Fail(SCFFailure{})};
+    });
+    std::filesystem::remove(path);
 }
