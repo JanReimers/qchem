@@ -860,6 +860,7 @@ bool CalculationImp::IterateGraph(const SCFParams& params)
     SCFIterator::SCFIterator* it=IteratorFace();
     if (!it) throw std::logic_error(Tag()+": IterateGraph with no iterator built");
     const bool ok=it->Iterate(ExactResumeMixing(params, it->ResolveMixing(params, AutoMixingRecipe())));   // the exact-resume Pulay policy
+    itsGraphIterations=it->GetIterationCount();   // the stage's own; a pilot adds its re-convergences (CountPilotIterations)
     policy::ReportGDMEnergyFloor(it->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     return ok;
 }
@@ -905,6 +906,22 @@ void CalculationImp::TearDownGraph()
 }
 
 // The typed graph calls: forward to the owner's, keeping the typed views in step (no cast: each view is the pointer as it was made).
+template <class T> std::unique_ptr<ChargeDensity::ρ> tCalculation<T>::MakeIterateDensity() const
+{
+    if (!Iterator() || Iterator()->GetIterationCount()==0)
+        throw std::logic_error(Tag()+": MakeIterateDensity: no iteration has run yet (a prepared run samples from its first observer row on)");
+    return Iterator()->GetWaveFunction()->MakeChargeDensity();
+}
+
+template <class T> std::unique_ptr<DifferentiableFunction<double>> tCalculation<T>::MakeIterateSpinDensity() const
+{
+    if (!Iterator() || Iterator()->GetIterationCount()==0)
+        throw std::logic_error(Tag()+": MakeIterateSpinDensity: no iteration has run yet");
+    const auto* wf=Iterator()->GetWaveFunction();
+    if (wf->GetSpinGroup()==SpinGroup::Polarized) return OwnDifferentiable(wf->GetSpinDensity(), "tCalculation::MakeIterateSpinDensity");
+    return std::make_unique<ZeroField>();
+}
+
 template <class T> void tCalculation<T>::AdoptHamiltonian(std::unique_ptr<ham_t> h)
 {
     itsScfView=nullptr;

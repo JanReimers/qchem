@@ -4375,22 +4375,6 @@ namespace
 //! m(r) of an unpolarized run: a field, not an absence (the molecular facade's ZeroField twin).
 }
 
-std::unique_ptr<ChargeDensity::ρ> SolidCalculation::MakeIterateDensity() const
-{
-    if (!Iterator() || Iterator()->GetIterationCount()==0)
-        throw std::logic_error("SolidCalculation::MakeIterateDensity: no iteration has run yet (sample from the first observer row on)");
-    return Iterator()->GetWaveFunction()->MakeChargeDensity();
-}
-
-std::unique_ptr<DifferentiableFunction<double>> SolidCalculation::MakeIterateSpinDensity() const
-{
-    if (!Iterator() || Iterator()->GetIterationCount()==0)
-        throw std::logic_error("SolidCalculation::MakeIterateSpinDensity: no iteration has run yet");
-    const auto* wf=Iterator()->GetWaveFunction();
-    if (wf->GetSpinGroup()==SpinGroup::Polarized) return OwnDifferentiable(wf->GetSpinDensity(), "SolidCalculation::MakeIterateSpinDensity");
-    return std::make_unique<ZeroField>();
-}
-
 Outcome<qchem::Response::ChannelResponse,qchem::Response::ResponseFailure>
 SolidCalculation::IndependentResponse(ivec3_t Nq) const
 {

@@ -308,9 +308,6 @@ public:
     const qchem::ChargeDensity::cDM_CD* LastIterateDensity() const;
     //!@}
 
-    //! THE CURRENT ITERATE (\c Calculation::MakeIterateDensity): this iteration's output density, an owned copy
-    std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const override;   //!< see \c Calculation
-    std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const override;
 
     //! \name CRYSTAL ORBITALS IN THE 3D VIEW (OpenWork §2; lane G design note lane-g-crystal-orbitals-DESIGN.md, the user's picks
     //! 2026-12-09: |ψ|² of a level, the band density of a window in total / up / down / up − down, the signed orbital at Γ and the
