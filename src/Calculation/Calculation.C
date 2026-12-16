@@ -466,6 +466,34 @@ protected:
     std::optional<SCFFailure> IteratorFailure(size_t iterations) const;
     //!@}
 
+    //! \name THE START (OOD-SOLID V-CALC-IMP §C/§D, lane B 2026-12-15): what every kind that starts a graph from a D tracks beside it.
+    //! The D itself stays the kind's (a blocked D, a carry with its moved snapshot: the payload is typed until V-STATE-SELF-SAVE makes it
+    //! the density's); THIS is the T-free half: whether the start is an EXACT RESUME, the same bit kept with the graph's start (so a first
+    //! stage that rebuilds on another accelerator returns to it), and the one-shot rule that starts a Ladder on its GDM rung.
+    //!@{
+    //! A start is set: \a exact = an exact resume.  THE RULE (user 2026-10-21, OpenWork §3 "Ladder restart starts on the DIIS+Kerker
+    //! rung"): an EXACT start at kT = 0 starts a Ladder (\a t) on its GDM rung -- a smeared stage restored from an integer state would let
+    //! GDM engage and never apply the smearing.  (The solid's restore arms the rung at kT = 0 for a warm start too: SolidCalculation.)
+    void ArmStart(bool exact, double kT, SCFAccelerators::Type t)
+    {
+        itsStartExact=exact;
+        itsStartOnGDM=exact && kT==0.0 && t==SCFAccelerators::Type::Ladder;
+    }
+    bool StartExact() const {return itsStartExact;}   //!< the start the next \c BuildGraph consumes is an exact resume
+    void StartNotExact() {itsStartExact=false;}       //!< a new start that is not a resume (a stage's carried density)
+    //! The iterator was built from the start: its exactness is kept with the graph's start until the graph iterates.
+    void KeepGraphStart() {itsGraphStartExact=itsStartExact; itsStartExact=false;}
+    //! A first stage rebuilds on another accelerator \a t from the graph's start: the start again, exact as it was, the rule re-armed.
+    void ReturnToGraphStart(double kT, SCFAccelerators::Type t) {ArmStart(itsGraphStartExact, kT, t);}
+    //! The accelerator about to be built (its params \a p): a Ladder starts on its GDM rung when the start armed one, ONCE.
+    void ConsumeGDMStart(SCFAccelerators::AcceleratorParams& p) { if (itsStartOnGDM) { p.ladderStartOnGDM=true; itsStartOnGDM=false; } }
+    //! \brief THE RESTORE CORE (the atom's and the molecule's \c PrepareRestart): judge \a state against this run (\c JudgeRestart), check
+    //! its D against this run's blocks (\c StateBlocks), record the restart and arm the start for the asked accelerator at \a params' kT.
+    //! Answers the D the next \c BuildGraph starts from, or the refusal (printed under \a tag, naming \a path).
+    Outcome<BlockedMatrix, RestartRefusal> RestoreStart(SavedState& state, const SCFParams& params, const std::string& tag,
+                                                        const std::string& path);
+    //!@}
+
     //! \brief THE RUN'S TIMING BREAKDOWN (user 2026-11-22: "we used to have exactly this breakdown at end of every run"): opened when the
     //! calculation is constructed, reported at the end of each \c Converge (its share of the ledger since construction or the previous
     //! \c Converge, and its SCF iterations), unless a driver window (a geometry point, a geometry run, a deck) is open around it.
@@ -523,6 +551,9 @@ private:
     std::optional<SCFIterator::IterationRow> itsLastRow;   //!< see \c KeepingLastRow
     policy::BasisUsageHistory                itsUsageHistory;   //!< every row's basis usage, under its cap (\c ReportBasisUsage)
     bool itsExactResumePending=false;   //!< see \c SeededIterator
+    bool itsStartExact=false;           //!< see \c ArmStart
+    bool itsGraphStartExact=false;      //!< see \c KeepGraphStart
+    bool itsStartOnGDM=false;           //!< see \c ArmStart / \c ConsumeGDMStart
     std::string itsSaveFailure;          //!< the last \c Checkpoint's failure ("" after a save that succeeded); see \c Checkpoint
     std::shared_ptr<RunControl> itsControl;   //!< see \c Control (null = the process's default, if any)
     std::optional<std::string>  itsStopped;   //!< set by a run-control stop: what stopped it, at which iteration, where the state went

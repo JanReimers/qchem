@@ -819,6 +819,26 @@ const Blocked_LASolver& CalculationImp::Frames() const
 }
 
 //====================================================================================================
+//  THE START (V-CALC-IMP §C/§D): the restore core the atom and the molecule share
+//====================================================================================================
+Outcome<BlockedMatrix, RestartRefusal> CalculationImp::RestoreStart(SavedState& state, const SCFParams& params, const std::string& tag,
+                                                                    const std::string& path)
+{
+    using O=Outcome<BlockedMatrix, RestartRefusal>;
+    auto judged=JudgeRestart(state, params.SmearingFunction(), tag);
+    if (!judged) return O::Fail(judged.Error());
+    auto D=CheckedBlockedDensity(state, StateBlocks(false));
+    if (!D)
+    {
+        std::cout<<tag<<"REFUSED ("<<path<<"): "<<D.Error().details<<std::endl;
+        return O::Fail(D.Error());
+    }
+    ArmStart(judged->exact, params.SmearingkT, AskedAccelerator());
+    RecordRestart(*judged);
+    return O::Ok(D.TakeValue());
+}
+
+//====================================================================================================
 //  THE STAGE TAIL (V-CALC-IMP step D): what every kind did on its iterator alike, through its scalar-free face
 //====================================================================================================
 void CalculationImp::WireIterator(RowObserver observer)

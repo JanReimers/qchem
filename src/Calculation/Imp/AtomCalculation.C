@@ -183,7 +183,7 @@ void AtomCalculation::BuildGraph()
     // The accelerator the setup resolved (its type, its stated knobs over the molecular defaults at the atom's Z-scaled engage gate): the
     // TYPED door, as the molecule's and the solid's (V-JSON-AT-THE-EDGE).
     qchem::SCFAccelerators::AcceleratorParams params = itsSetup->accParams;
-    if (itsStartOnGDM) { params.ladderStartOnGDM=true; itsStartOnGDM=false; }   // the restored stage only (PrepareRestart)
+    ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the base's start rule
     using AType = qchem::SCFAccelerators::Type;
     const AType atype = AskedAccelerator();   // the setup's, or the stage's (EnterStage)
     // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
@@ -241,8 +241,8 @@ void AtomCalculation::BuildGraph()
         // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the
         // accelerator it pointed at.
         AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
-        SeededIterator(!itsCarried && !itsRestored.empty() && itsRestoredExact);   // the exact-resume Pulay policy's first-stage bit
-        FileSeed(itsCarried ? "WorkingDensity" : itsRestored.empty() ? "Guess" : itsRestoredExact ? "ExactResume" : "WorkingDensity",
+        SeededIterator(!itsCarried && !itsRestored.empty() && StartExact());   // the exact-resume Pulay policy's first-stage bit
+        FileSeed(itsCarried ? "WorkingDensity" : itsRestored.empty() ? "Guess" : StartExact() ? "ExactResume" : "WorkingDensity",
                  !itsCarried && !itsRestored.empty());   // a pilot's carry is not a restore
         AdoptIterator(std::unique_ptr<accel_t>(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
@@ -260,11 +260,10 @@ void AtomCalculation::BuildGraph()
             // A RESTORED state (PrepareRestart), consumed here once: an exact resume drives the first Fock from the saved D.
             std::unique_ptr<scf_t> it(new SCFIter(itsBasis, itsEC, h, a, wf(),
                                      RestoredDensity().release(), itsSetup->structure.get(),
-                                     itsRestoredExact ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity));
+                                     StartExact() ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity));
             itsGraphStart=std::move(itsRestored);   // kept until the graph iterates (EnterStage's rebuild from the same start)
-            itsGraphStartExact=itsRestoredExact;
             itsRestored={};
-            itsRestoredExact=false;
+            KeepGraphStart();
             return it;
         });
     }
@@ -289,9 +288,8 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
         if (t==built) return;   // the Prepare'd graph, from its start
         // Prepare built on another accelerator: rebuild on t from the SAME start (the seed, or the restored state, still unconsumed).
         itsRestored=std::move(itsGraphStart);
-        itsRestoredExact=itsGraphStartExact;
         itsGraphStart={};
-        itsStartOnGDM=itsRestoredExact && stage.params.SmearingkT==0.0 && t==SCFAccelerators::Type::Ladder;
+        ReturnToGraphStart(stage.params.SmearingkT, t);
         itsPrepared=false;
         return;
     }
@@ -593,18 +591,9 @@ try
         c->itsBasis=BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC);   // BuildGraph reuses it
     }
     SavedState state=saved.TakeValue();
-    auto judged=c->JudgeRestart(state, params.SmearingFunction(), tag);
-    if (!judged) return O::Fail(judged.Error());
-    auto D=CheckedBlockedDensity(state, c->StateBlocks(false));
-    if (!D)
-    {
-        std::cout<<tag<<"REFUSED ("<<path<<"): "<<D.Error().details<<std::endl;
-        return O::Fail(D.Error());
-    }
+    auto D=c->RestoreStart(state, params, tag, path);   // the base's restore core: judged, checked, recorded, the start armed
+    if (!D) return O::Fail(D.Error());
     c->itsRestored=D->AllReal();
-    c->itsRestoredExact=judged->exact;
-    c->itsStartOnGDM=judged->exact && params.SmearingkT==0.0 && c->AcceleratorTag()=="Ladder";
-    c->RecordRestart(*judged);
     c->BuildGraph();
     c->itsPrepared=true;
     return O::Ok(std::move(c));

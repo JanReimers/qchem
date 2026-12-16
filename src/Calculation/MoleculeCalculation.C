@@ -289,12 +289,10 @@ private:
     std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     //!@}
-    bool   itsCarryExact = false;   //!< \c itsCarry is an EXACT RESUME (\c PrepareRestart): the first Fock is built from it
-    bool   itsStartOnGDM = false;   //!< the next accelerator built is a Ladder started on its GDM rung (an exact resume at kT = 0), once
     //! THE GRAPH'S START, kept until the graph has iterated: the carry \c BuildGraph consumed (null: the setup's seed), so a first stage
-    //! whose accelerator differs from the one \c Prepare built on can rebuild from the same start (a restored state, exact or not).
+    //! whose accelerator differs from the one \c Prepare built on can rebuild from the same start (a restored state, exact or not: its
+    //! exactness is the base's \c KeepGraphStart).
     std::unique_ptr<const Carry> itsGraphStart;
-    bool                         itsGraphStartExact = false;
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{
     const Setup& GetSetup() const [[clang::lifetimebound]] override;
