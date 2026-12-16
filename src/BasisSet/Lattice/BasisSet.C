@@ -9,7 +9,6 @@ import std.compat;
 export import qchem.BasisSet;                          // Complex_BS (= tBasisSet<dcmplx>)
 export import qchem.Lattice_3D;                        // Lattice_3D (the crystal structure + BZ grid)
 export import qchem.Lattice_3D.Imposition;             // CrystalImposition (GPWParams::imposition, V-BS-SYMMETRY)
-export import qchem.BasisSet.PlaneWave.PlaneWave_IBS; // PlaneWave::PlaneWave_IBS (+ the Orbital_PP_IBS service it implements)
 export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // GPWParams::tol (D-ENV step 5)
 export import qchem.BasisSet.Gaussian.Lattice.CellImages;    // Gaussian::CellImages (the GPWFactory mode argument).  NOT GPW_IBS: the concrete
                                                               // basis stays behind the factory (D-BUILD-BLAST: it put GPW_IBS in 132 TUs' rebuild)
@@ -17,7 +16,6 @@ export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // Gaussian::GpwRas
 export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;  // GPWParams::screener + MakeLatticeScreener (V-SCREENER-ON-BASIS)
 export import qchem.BasisSet.PlaneWave.Evaluators; // PlaneWave::RasterFields (GPWParams::rasterFields)
 export import qchem.BasisSet.Gaussian.Point.LMultipletTrim;   // LMultipletTrim (VetStageTrim's decision, pin 22)
-import qchem.BasisSet.Internal.BasisSetImp;            // BasisSetImp<dcmplx> (the PW_BasisSet base; NOT re-exported)
 import qchem.Types;                                    // dcmplx
 
 export namespace qchem::BasisSet::Lattice
@@ -242,34 +240,5 @@ private:
 
 } //namespace
 
-// NOT exported: the concrete containers are an implementation detail (callers use Factory/GPWFactory's
-// abstract Complex_BS).  Named here rather than anonymous in Imp/ so they are first-class types -- the home
-// for the shared density-grid PeriodicGridEvaluator, GPW_BasisSet sitting beside PW_BasisSet.  Ctors in Imp/BasisSet.C.
-namespace qchem::BasisSet::Lattice
-{
-
-//! A tBasisSet<dcmplx> holding the plane-wave Bloch block(s); owns the IBS list (deleted with the basis).
-class PW_BasisSet : public BasisSet::BasisSetImp<dcmplx>
-{
-public:
-    //! Build one PlaneWave::PlaneWave_IBS per Brillouin-zone k-point of \a lat at cutoff \a Ecut (a single Gamma block
-    //! for an N=(1,1,1) mesh).  The basis ctor is the sole place that enumerates k -- the framework's
-    //! per-irrep loop then IS the BZ sum \f$\sum_k w_k\f$.
-    //! \a siteSpins: a magnetic decoration to impose as a Shubnikov group (Γ only; {} = free) -- see \c Factory.
-    PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, const std::vector<int>& siteSpins={});
-    // The pair projection is \c Symmetry::ProjectSpinPair over the Γ block's \c MonomialRepresentation (V-BS-SYMMETRY S3); this set
-    // only records the imposition it built the block under (\c GetImposition).
-};
-
-//! A tBasisSet<dcmplx> holding ONE \f$\Gamma\f$ GPW block (periodic Gaussians), built from a molecular
-//! Gaussian basis over the cell's atoms + a density-collocation cutoff.  The GPW sibling of PW_BasisSet.
-class GPW_BasisSet : public BasisSet::BasisSetImp<dcmplx>
-{
-public:
-    GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol,
-                 std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const GPWParams& p);
-    // The density star ops and the Shubnikov pair group are the imposition's (\c GetImposition, V-BS-SYMMETRY S3); the pair
-    // projection is \c Symmetry::ProjectSpinPair over each block's \c DenseRepresentation.
-};
-
-} //namespace
+// The concrete containers PW_BasisSet / GPW_BasisSet live in Imp/BasisSet.C (V-RUNOPTIONS-BLAST): callers hold Factory/GPWFactory's
+// abstract Complex_BS, and the interface no longer imports BasisSetImp (nor, through it, BasisCache).

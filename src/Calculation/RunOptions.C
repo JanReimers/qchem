@@ -9,7 +9,8 @@ export import qchem.Symmetry.Spin;              // SpinGroup
 export import qchem.Hamiltonian.Model;          // Model, VxcFit, XCρ, CoulombRoute, HubbardManifold
 export import qchem.Mesh;                       // qcMesh::MeshParams
 export import qchem.Mesh.XCPolicy;              // qcMesh::BeckeLadderCalibration, QuadratureMeshDefault
-export import qchem.BasisSet.Lattice.BasisSet;  // CellImages, GPWTolerances, GridAccuracy
+export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // GPWTolerances, GridAccuracy (V-RUNOPTIONS-BLAST (a): not Lattice.BasisSet, which drags the PW block + BasisCache)
+export import qchem.BasisSet.Gaussian.Lattice.CellImages;      // CellImages
 export import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSet::Gaussian::Angular
 export import qchem.RunPolicy;                  // RunPolicySpec
 export import qchem.AuditFootprint;             // AuditFootprintCalibration
