@@ -9,8 +9,8 @@ namespace qchem {
 
 //! \brief A spatial \c Symmetry plus a \c Spin -- the second level of the orbital-QN hierarchy
 //! (\c Symmetry ⊂ \c Irrep ⊂ \c Orbital_QNs, each adding one quantum number).  Value type: it holds the
-//! spin channel \a ms and a polymorphic spatial-symmetry handle \a sym.  Ordered by a combined
-//! \c SequenceIndex (spatial index interleaved with spin) so irreps sort/deduplicate; degeneracy folds the
+//! spin channel \a ms and a polymorphic spatial-symmetry handle \a sym.  Ordered by \c Compare (spatial index, spin, index
+//! space) so irreps sort/deduplicate; degeneracy folds the
 //! spatial degeneracy with the spin degeneracy.
 export struct Irrep
     : public virtual Streamable
@@ -21,10 +21,18 @@ export struct Irrep
 
     virtual size_t  SequenceIndex() const;      //!< combined (spatial, spin) ordering key
 
-    friend bool operator<(const Irrep& a, const Irrep& b)
+    //! \brief THE KEY ORDER: spatial index, then spin, then the index space -- a strong lexicographic order (CleanCode
+    //! D-IRREP-INDEX-COLLIDE; user ruling 2026-12-16).  Two families' or two meshes' irreps never merge, however their indices
+    //! collide.  Within one space it is the old \c SequenceIndex order exactly; the space is compared LAST and lazily, so a map walk
+    //! pays for it only on a tie (\c Symmetry::Compare says why).
+    friend std::strong_ordering Compare(const Irrep& a, const Irrep& b)
     {
-        return a.SequenceIndex()<b.SequenceIndex();
+        if (const auto c=qchem::SequenceIndex(a.ms)<=>qchem::SequenceIndex(b.ms); a.sym==b.sym) return c;   // one object: spin decides
+        if (const auto c=a.sym->SequenceIndex()<=>b.sym->SequenceIndex(); c!=0) return c;
+        if (const auto c=qchem::SequenceIndex(a.ms)<=>qchem::SequenceIndex(b.ms); c!=0) return c;
+        return a.sym->Space()<=>b.sym->Space();
     }
+    friend bool operator<(const Irrep& a, const Irrep& b) {return Compare(a,b)<0;}
     virtual size_t GetDegeneracy() const;       //!< spatial degeneracy times the spin degeneracy
 
     std::ostream& Write(std::ostream&) const;   //!< the CONSOLE form: an unpolarized block prints a blank where the spin arrow goes (column alignment)
@@ -48,13 +56,13 @@ export struct Irrep
 //! \c Irrep at all, and the mixed \c Tr(D, S) is the one place a density block {ms, Γ} meets its spatial block Γ.  A per-block client
 //! indexes with its basis block's OWN symmetry (\c SpatialIrrep(ibs->GetSymt())), never by taking the spin off a density's irrep.
 //!
-//! Ordered by \c Symmetry::SequenceIndex (the symmetry, never the pointer: CLAUDE.md), as \c SymmetryOrder does for \c SymMap.
+//! Ordered by \c Symmetry::Compare (index, then index space: the symmetry, never the pointer: CLAUDE.md), as \c SymmetryOrder does for \c SymMap.
 export struct SpatialIrrep
 {
     explicit SpatialIrrep(sym_t s);
     size_t      SequenceIndex() const {return sym->SequenceIndex();}
     std::string Label() const;                  //!< the spatial label, as \c Irrep::Label() prints it with no spin
-    friend bool operator<(const SpatialIrrep& a, const SpatialIrrep& b) {return a.SequenceIndex()<b.SequenceIndex();}
+    friend bool operator<(const SpatialIrrep& a, const SpatialIrrep& b) {return Symmetry::Compare(*a.sym,*b.sym)<0;}   //!< (index, space)
     sym_t sym;                                  //!< spatial symmetry (polymorphic \c Symmetry handle, never null)
 };
 

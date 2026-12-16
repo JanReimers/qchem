@@ -31,10 +31,7 @@ export class ElectronConfiguration
 {
 public:
     // Define how symmetries are to be ordered
-    static constexpr auto cmp = [](sym_t a, sym_t b) 
-    {
-            return a->SequenceIndex() < b->SequenceIndex();
-    }; 
+    static constexpr auto cmp = [](sym_t a, sym_t b) {return SymmetryOrder{}(a,b);};   // (index space, index): D-IRREP-INDEX-COLLIDE
     using syms_t=std::set<sym_t,decltype(cmp)>;
 
     virtual ~ElectronConfiguration() {};

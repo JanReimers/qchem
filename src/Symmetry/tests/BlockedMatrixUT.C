@@ -224,37 +224,39 @@ TEST(BlockedMatrix, ItIsARangeOfIrrepBlockPairsInIrrepOrder)
     EXPECT_EQ(std::move(w).Freeze()[s_up](0,0), 7.0);
 }
 
-// ONE INDEX SPACE PER MATRIX (step B2 guard; CleanCode D-IRREP-INDEX-COLLIDE): Irrep compares SequenceIndex alone, so UnitQN's 1
-// and the atom's l = 1 are ONE key, and a k-point's index depends on its mesh.  Every write and read from another space throws.
-TEST(BlockedMatrix, AnIrrepFromAnotherFamilyOrMeshThrows)
+// TWO FAMILIES, TWO KEYS (CleanCode D-IRREP-INDEX-COLLIDE, user ruling 2026-12-16): UnitQN's 1 and the atom's l = 1, two point
+// groups' column 1, and two k-meshes' equal indices are DIFFERENT keys, so one map holds them all apart.  (Until the ruling the
+// step-B2 guard threw on the mix; the key itself now carries the index space.)
+TEST(BlockedMatrix, IrrepsOfTwoFamiliesOrMeshesAreTwoKeys)
 {
     const Irrep unit(Spin::Up, std::make_shared<const UnitQN>());
-    ASSERT_FALSE(unit<p_up || p_up<unit);                         // the collision the guard exists for: one key, two families
+    ASSERT_EQ(unit.sym->SequenceIndex(), p_up.sym->SequenceIndex());   // the collision: equal indices, two families
+    EXPECT_TRUE(unit<p_up || p_up<unit);
     tBlockedMatrix<double> m;
     m[p_up]=Block(2, 1.0);
-    EXPECT_THROW(m[unit]=Block(2, 9.0), std::logic_error);        // would silently REBIND p's block
-    EXPECT_THROW(std::as_const(m)[unit], std::logic_error);       // would silently READ p's block
-    EXPECT_THROW((void)m.Has(unit), std::logic_error);
-    EXPECT_EQ(std::as_const(m)[p_up](0,0), 1.0);
-    const Irrep p_m1(Spin::Up, Symmetry::YFactory(1, {-1}));     // Ylm beside Yl: ONE space by design (an open-shell atom has both)
-    m[p_m1]=Block(1, 2.0);
+    m[unit]=Block(3, 9.0);                                        // a NEW key, not a rebind of p's block
     EXPECT_EQ(m.size(), 2u);
-    BlockedMatrix both;                                           // one space across both scalars' maps
+    EXPECT_EQ(std::as_const(m)[p_up](0,0), 1.0);
+    EXPECT_EQ(std::as_const(m)[unit](0,0), 9.0);
+    const Irrep p_m1(Spin::Up, Symmetry::YFactory(1, {-1}));     // Ylm beside Yl: one space, two keys (an open-shell atom has both)
+    m[p_m1]=Block(1, 2.0);
+    EXPECT_EQ(m.size(), 3u);
+    BlockedMatrix both;                                           // the one-map invariant still holds per key
     both.Of<dcmplx>()[p_up]=CBlock(2, 1.0);
-    EXPECT_THROW(both.Of<double>()[unit]=Block(2, 9.0), std::logic_error);
+    both.Of<double>()[unit]=Block(2, 9.0);
+    EXPECT_THROW(both.Of<double>()[p_up]=Block(2, 9.0), std::logic_error);
     tBlockedMatrixBuilder<double> w;
     w.Insert(p_up, blazem::zeroH<double>(2));
-    EXPECT_THROW(w.Insert(unit, blazem::zeroH<double>(2)), std::logic_error);
-    EXPECT_THROW(w[unit], std::logic_error);
+    w.Insert(unit, blazem::zeroH<double>(3));
+    EXPECT_EQ(w.size(), 2u);
 
-    const Irrep k222(Spin::Up, std::make_shared<const Symmetry::Lattice_3D::BlochQN>(ivec3_t(2,2,2), ivec3_t(0,0,0)));
+    const Irrep k222(Spin::Up, std::make_shared<const Symmetry::Lattice_3D::BlochQN>(ivec3_t(2,2,2), ivec3_t(1,0,0)));
     const Irrep k444(Spin::Up, std::make_shared<const Symmetry::Lattice_3D::BlochQN>(ivec3_t(4,4,4), ivec3_t(1,0,0)));
-    const Irrep k222b(Spin::Up, std::make_shared<const Symmetry::Lattice_3D::BlochQN>(ivec3_t(2,2,2), ivec3_t(1,0,0)));
     tBlockedMatrix<dcmplx> k;
     k[k222]=CBlock(2, 1.0);
-    k[k222b]=CBlock(2, 2.0);                                      // the same mesh: fine
-    EXPECT_THROW(k[k444]=CBlock(2, 9.0), std::logic_error);       // another mesh
+    k[k444]=CBlock(2, 9.0);                                       // another mesh: another key
     EXPECT_EQ(k.size(), 2u);
+    EXPECT_EQ(std::as_const(k)[k222](0,0), 1.0);
 }
 
 // TOOLCHAIN CANARY (user 2026-12-12: "Have lane B check enumerate under modules too.  We should start using these more as we add
