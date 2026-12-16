@@ -2543,3 +2543,21 @@ has no s-contaminant at all, and `basis.autoTrim` handles what conditioning trou
 (`GPW_SCF.MnAtomInBoxDChannel`) was deleted in the 2026-09-15 split.
 If the Cartesian number is ever wanted: about 1-2 h (a valgen disjoint-vs-shared Mn window pair, a Cartesian Mn_box16 deck, the
 `[basis trim]` λmin / cond readout).
+
+## Snapshots leave the runs folder ✅ (lane G 2026-12-15, the CleanCode burn-down; the code half)
+
+The row, verbatim:
+
+| **Source and build trees do not belong in the runs folder** (user 2026-11-06) | `~/Code/qchem6-runs/snap/` (9.1 GB of build snapshots) and `import-probe/` (3.4 GB) sit beside run data, so D-RUNDATA's one home for run data also holds trees, and the nightly mirror has to exclude them by name | after the reboot, with no sweep running: give snapshots their own root outside `*-runs` (`scripts/snaprun` and whatever else names the path), delete or move `import-probe`, drop the two excludes from `mirror-pull`, and have `scripts/rundir --audit` flag a source tree in a runs folder · `scripts/`, `~/Code/qchem6-runs/mirror-pull` |
+
+**What changed.**  `scripts/snaprun` takes its hard-link snapshots in `~/Code/snapshots`, beside the source trees, and checks that
+root is on the build tree's filesystem (`cp -al` cannot hard-link across one).  `scripts/rundir --audit` gains a check (d): a source or
+build tree (a `.git`, `CMakeCache.txt` or `CMakeLists.txt`, 4 levels deep) inside any `*-runs` folder is listed as `TREE <size> <dir>`,
+outermost directory only, and fails the audit (proven on a planted tree, then clean once it was removed).
+
+**What the 2026-11-06 numbers had become.**  The 9.1 GB under `snap/` were live snapshots of the day: snaprun deletes its own on exit,
+so by 2026-12-15 `snap/` held only six lane S sweep logs (2026-12-01/02, 2.9 MB), moved to `~/Code/trash/2026-12-15/qchem6-runs-snap/`
+(`~/Code/trash/LOG.tsv`), and the directory was removed.  `import-probe/` (656 KB) now holds only the 2026-11-03 import-probe RESULTS
+(tsv / md), run data, so it stays; its `snap/` is gone.  The audit's one TREE on the box is lane B's `lane-b-scratch-20261105/modtoy`.
+REMAINDER (the `mirror-pull` excludes, modtoy) stays in `doc/CleanCode.md`.
+

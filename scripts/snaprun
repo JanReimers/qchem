@@ -6,7 +6,7 @@
 # per test for an hour, a queued rundeck starts when a heavy slot frees, and mid-build an exe can load a half-updated
 # set of .so files.  snaprun takes the snapshot at launch, so the whole run sees one build.
 #
-# How: `cp -al` makes a hard-link farm of the build tree (no data copied; same filesystem as ~/Code/qchem6-runs).  A
+# How: `cp -al` makes a hard-link farm of the build tree in ~/Code/snapshots (no data copied; same filesystem as the tree).  A
 # relink replaces the live file's inode, so the snapshot keeps the old binaries.  The ctest files and the RUNPATH carry
 # absolute build-tree paths, so the ctest *.cmake files are rewritten to the snapshot and LD_LIBRARY_PATH (which
 # overrides RUNPATH) points at the snapshot's .so directories.  Testing/ is a real copy (ctest rewrites its logs in
@@ -43,7 +43,11 @@ case " $* " in
         fi ;;
 esac
 
-R="$HOME/Code/qchem6-runs/snap"; mkdir -p "$R"
+# The snapshots live in their OWN root, beside the source trees and outside every `*-runs` folder (CleanCode row, user 2026-11-06):
+# a runs folder holds run data only (D-RUNDATA), so the nightly mirror copies it whole and `scripts/rundir --audit` can flag
+# any tree found there.  It must sit on the build tree's filesystem, or `cp -al` cannot hard-link it (checked below).
+R="$HOME/Code/snapshots"; mkdir -p "$R"
+[ "$(stat -c %d "$R")" = "$(stat -c %d "$B")" ] || { echo "snaprun: $R is not on the filesystem of $B, so cp -al cannot hard-link it" >&2; exit 1; }
 S="$R/$(basename "$(dirname "$(dirname "$B")")")-$(basename "$B")-$(date +%Y%m%d-%H%M%S)-$$"
 cleanup() { rm -rf "$S"; }
 trap cleanup EXIT
