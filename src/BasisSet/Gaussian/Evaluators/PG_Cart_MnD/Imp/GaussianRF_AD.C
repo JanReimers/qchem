@@ -132,7 +132,7 @@ double KetPairAt(const double* x, const KetPairCtx* c)
         for (size_t j=0;j<c->nprimB;j++)
         {
             const GaussProduct gp(c->ea[i],A,c->eb[j],B);
-            const Hermite2 H2(gp.p,gp.PA,gp.PB,c->LA+1,c->LB+1);   // as Ω's: one order up for <p^2>
+            const HeapHermite2 H2(gp.p,gp.PA,gp.PB,c->LA+1,c->LB+1);   // as Ω's: one order up for <p^2>
             double t=0.0;
             for (size_t p=0;p<c->na;p++)
                 for (size_t q=0;q<c->nb;q++)
@@ -269,7 +269,7 @@ double NucPairAt(const double* x, const NucPairCtx* c)
         for (size_t j=0;j<c->nprimB;j++)
         {
             const GaussProduct gp(c->ea[i],A,c->eb[j],B);
-            const Hermite2 H2(gp.p,gp.PA,gp.PB,c->LA+1,c->LB+1);   // as Ω's
+            const HeapHermite2 H2(gp.p,gp.PA,gp.PB,c->LA+1,c->LB+1);   // as Ω's
             for (double& r : Rsum) r=0.0;
             for (size_t k=0;k<c->nC;k++)
             {
@@ -368,7 +368,7 @@ double ThreeCAt(const double* x, const ThreeCCtx* c)
         for (size_t j=0;j<c->nB;j++)
         {
             const GaussProduct gp(c->ea[i],A,c->eb[j],B);
-            const Hermite2 H2(gp.p,gp.PA,gp.PB,c->LA+1,c->LB+1);   // as Ω's
+            const HeapHermite2 H2(gp.p,gp.PA,gp.PB,c->LA+1,c->LB+1);   // as Ω's
             for (size_t k=0;k<c->nCp;k++)
             {
                 const double alpha=gp.p*c->ec[k]/(gp.p+c->ec[k]);   // as findRNLM
@@ -428,79 +428,134 @@ void GaussianRF::ThreeCentreGradient(ThreeCentre K, rf_t& ra, rf_t& rb, const Po
 
 
 // THE 4-CENTRE COULOMB'S GEOMETRY DERIVATIVE, every centre moving (lane B 2026-11-14; it replaced libcint's int2e_ip1 for the molecular HF
-// J and K pullbacks).  The cache-free twin of PrimGaussian::Repulsion4C: per primitive pair the Gaussian product and its Hermite2 (as Ω
-// builds them), per primitive quartet F_j(alpha |P-Q|^2) with alpha = pq/(p+q) and the Hermite-Coulomb recursion at P-Q on a flat store
-// (what findRNLM caches), contracted by the shared PairRepulsion4C with the shared QuartetLambda.  x = [A, B, C, D]: one reverse pass
-// gives all four centres.  The cd pair's product is rebuilt per ab pair (no table of Hermite2 objects inside the differentiated
-// function).  Gated by tests/M_KetGradient.C (the FD of the cached kernel) and tests/M_GeometryDerivatives.C (the FD of the J / K
+// J and K pullbacks).  The cache-free twin of PrimGaussian::Repulsion4C: per primitive pair the Gaussian product and its Hermite2 block
+// (as Ω builds them), per primitive quartet F_j(alpha |P-Q|^2) with alpha = pq/(p+q) and the Hermite-Coulomb recursion at P-Q on a flat
+// table (what findRNLM caches), contracted by the shared PairRepulsion4C with the shared QuartetLambda.  x = [A, B, C, D]: the two
+// stages below give all four centres.  Gated by tests/M_KetGradient.C (the FD of the cached kernel) and tests/M_GeometryDerivatives.C (the FD of the J / K
 // contractions; libcint's ERI4Gradient as an oracle).
+//
+// NO HEAP INSIDE THE REVERSE PASS: TWO STAGES ON THE CALLER'S SCRATCH (lane B 2026-12-16, OpenWork §4 "HF force"; measured on HF/DZVP
+// water's forces, MoleculeSession.AForcesRequestOnHFCarriesTheForceAtEveryPoint).  The old kernel looped over the primitive quartets
+// INSIDE one differentiated function and rebuilt both Hermite blocks and the Hermite-Coulomb table in std::vectors per quartet: memory
+// each quartet overwrote, so Enzyme kept a heap tape of every value its reverse pass needed, per inner-loop iteration, and malloc/free
+// took ~65% of the force's time.  Now:
+//   STAGE 1, per primitive quartet: \c FourCAt reads the two pairs' Hermite blocks as INPUTS (built once per primitive pair, before
+//   any quartet, into a table the caller owns, passed with an adjoint table beside it), and writes only its own R table and F_j into
+//   scratch \p s, each entry once.  Its reverse pass gives the quartet's explicit dE/dx (P, Q, E_ab, E_cd) and ADDS dE/dH into the
+//   adjoint tables, so they collect every quartet's share.
+//   STAGE 2, per primitive pair: \c HermiteAt rebuilds the pair's block, and its reverse pass, seeded by the summed adjoint, adds
+//   dH/dx . dE/dH to the centres.  Each Hermite recursion is differentiated once per PAIR, not once per quartet.
+// x = [A, B, C, D]: the quartet's contraction coefficient is a constant factor, so the stages' gradients sum (Enzyme ADDS into the
+// shadow of x, and into a shadow table).
 struct FourCCtx
 {
-    const double* e[4]; const double* c[4]; size_t np[4]; int L[4];
-    const Polarization* p[4]; size_t n[4];
-    const double* W;
+    double e[4]; int L[4];                         // this quartet's four exponents; the four radials' L
+    const Polarization* p[4]; size_t n[4];         // the components
+    const double* W;                               // n0 x n1 x n2 x n3 weights, row-major
+    double coef;                                   // c_i c_j c_k c_l, the quartet's contraction coefficient
     const Internal::Boys::AuxillaryFJ* Fj;
+    size_t rTable;                                 // the scratch layout: [R table | F_j]
 };
-double FourCAt(const double* x, const FourCCtx* c)
+//! The doubles of a Hermite-Coulomb table of order \a m, layers j = 0..m of tri(m-j) each: C(m+4, 4) (\c FourCAt's layout).
+constexpr size_t TetrahedralCount(int m) {return m<0 ? 0 : size_t(m+1)*(m+2)*(m+3)*(m+4)/24;}
+double FourCAt(const double* x, double* s, double* hab, double* hcd, const FourCCtx* c)
 {
     using Internal::MnD::Triangle3D;
     const rvec3_t A(x[0],x[1],x[2]), B(x[3],x[4],x[5]), C(x[6],x[7],x[8]), D(x[9],x[10],x[11]);
     const int Lr=c->L[0]+c->L[1]+c->L[2]+c->L[3];   // as findRNLM: Ltotal(ab) + Ltotal(cd)
-    auto tri=[](int n){return size_t(n+1)*(n+2)*(n+3)/6;};
-    std::vector<size_t> off(Lr+2,0);
-    for (int j=0;j<=Lr;j++) off[j+1]=off[j]+tri(Lr-j);
-    std::vector<double> store(off[Lr+1],0.0), Fj(Lr+1,0.0);
-    auto at=[&store,&off,Lr](int j, int N, int L, int M) -> double&
-    {   const int n=Lr-j; return store[off[j]+Triangle3D::Layer(n-N)+Triangle3D::Row(n-N-L)+size_t(n-N-L-M)]; };
-    auto R=[&store,Lr](int N, int L, int M){ return store[Triangle3D::Layer(Lr-N)+Triangle3D::Row(Lr-N-L)+size_t(Lr-N-L-M)]; };
+    double* const R0=s;                              // layer j starts at tet(Lr) - tet(Lr-j)
+    double* const fj=s+c->rTable;
+    const GaussProduct ab(c->e[0],A,c->e[1],B);
+    const Hermite2 Hab(Hermite2::Built{},c->L[0]+1,c->L[1]+1,hab);   // as Ω's, built by stage 2's function
+    const GaussProduct cd(c->e[2],C,c->e[3],D);
+    const Hermite2 Hcd(Hermite2::Built{},c->L[2]+1,c->L[3]+1,hcd);
+    // Captured BY VALUE (a pointer and an int): a by-reference capture makes Enzyme warn "Mismatched activity" (CLAUDE.md).
+    auto at=[R0,Lr](int j, int N, int L, int M) -> double&
+    {   const int n=Lr-j; return R0[TetrahedralCount(Lr)-TetrahedralCount(n)+Triangle3D::Layer(n-N)+Triangle3D::Row(n-N-L)+size_t(n-N-L-M)]; };
+    auto R=[R0,Lr](int N, int L, int M){ return R0[Triangle3D::Layer(Lr-N)+Triangle3D::Row(Lr-N-L)+size_t(Lr-N-L-M)]; };
+    struct Span { double* v; size_t n; size_t size() const {return n;} double& operator[](size_t i) const {return v[i];} } Fj{fj, size_t(Lr+1)};
+    const double alpha=ab.p*cd.p/(ab.p+cd.p);   // as findRNLM
+    const rvec3_t dR=ab.P-cd.P;
+    c->Fj->GetFjAt(alpha*(dR*dR), Fj);
+    Internal::MnD::HermiteCoulomb(Lr, alpha, dR, Fj, at);
+    const double lambda=QuartetLambda(ab.p,ab.Eij,cd.p,cd.Eij);
     const size_t na=c->n[0], nb=c->n[1], nc=c->n[2], nd=c->n[3];
-    double s=0.0;
-    for (size_t i=0;i<c->np[0];i++)
-        for (size_t j=0;j<c->np[1];j++)
-        {
-            const GaussProduct ab(c->e[0][i],A,c->e[1][j],B);
-            const Hermite2 Hab(ab.p,ab.PA,ab.PB,c->L[0]+1,c->L[1]+1);   // as Ω's
-            for (size_t k=0;k<c->np[2];k++)
-                for (size_t l=0;l<c->np[3];l++)
+    double t=0.0;
+    for (size_t a=0;a<na;a++)
+        for (size_t b=0;b<nb;b++)
+            for (size_t q=0;q<nc;q++)
+                for (size_t d=0;d<nd;d++)
                 {
-                    const GaussProduct cd(c->e[2][k],C,c->e[3][l],D);
-                    const Hermite2 Hcd(cd.p,cd.PA,cd.PB,c->L[2]+1,c->L[3]+1);
-                    const double alpha=ab.p*cd.p/(ab.p+cd.p);   // as findRNLM
-                    const rvec3_t dR=ab.P-cd.P;
-                    c->Fj->GetFjAt(alpha*(dR*dR), Fj);
-                    Internal::MnD::HermiteCoulomb(Lr, alpha, dR, Fj, at);
-                    const double lambda=QuartetLambda(ab.p,ab.Eij,cd.p,cd.Eij);
-                    double t=0.0;
-                    for (size_t a=0;a<na;a++)
-                        for (size_t b=0;b<nb;b++)
-                            for (size_t q=0;q<nc;q++)
-                                for (size_t d=0;d<nd;d++)
-                                {
-                                    const double w=c->W[((a*nb+b)*nc+q)*nd+d];
-                                    if (w==0.0) continue;   // a constant weight
-                                    t += w*PairRepulsion4C(Hab,c->p[0][a],c->p[1][b],Hcd,c->p[2][q],c->p[3][d],lambda,R);
-                                }
-                    s += c->c[0][i]*c->c[1][j]*c->c[2][k]*c->c[3][l]*t;
+                    const double w=c->W[((a*nb+b)*nc+q)*nd+d];
+                    if (w==0.0) continue;   // a constant weight
+                    t += w*PairRepulsion4C(Hab,c->p[0][a],c->p[1][b],Hcd,c->p[2][q],c->p[3][d],lambda,R);
                 }
-        }
-    return s;
+    return c->coef*t;
+}
+//! STAGE 2's function: one primitive pair's Hermite block (as Ω builds it) into \p out, from its two centres \p x = [A, B].
+struct HermiteCtx { double a, b; int LA, LB; };
+void HermiteAt(const double* x, double* out, const HermiteCtx* c)
+{
+    const GaussProduct gp(c->a,rvec3_t(x[0],x[1],x[2]),c->b,rvec3_t(x[3],x[4],x[5]));
+    const Hermite2 built(gp.p,gp.PA,gp.PB,c->LA,c->LB,out);
+    (void)built;   // the block IS its storage: \p out
 }
 
 void GaussianRF::FourCentreGradient(rf_t& ra, rf_t& rb, rf_t& rc, const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
                                     const Polarization* pc, size_t nc, const Polarization* pd, size_t nd, const double* W,
                                     rvec3_t& gA, rvec3_t& gB, rvec3_t& gC, rvec3_t& gD) const
 {
-    auto exps=[](const GaussianRF& r){ std::vector<double> e(r.itsPrims.size()); for (size_t i=0;i<e.size();i++) e[i]=r.itsPrims[i]->GetExponent(); return e; };
-    const std::vector<double> ea=exps(ra), eb=exps(rb), ec=exps(rc), ed=exps(*this);
-    const Internal::Boys::AuxillaryFJ Fj(ra.itsL+rb.itsL+rc.itsL+itsL);   // throws past the Boys table, before the AD call
-    const FourCCtx c{{ea.data(), eb.data(), ec.data(), ed.data()},
-                     {ra.itsCoeff.data(), rb.itsCoeff.data(), rc.itsCoeff.data(), itsCoeff.data()},
-                     {ea.size(), eb.size(), ec.size(), ed.size()}, {ra.itsL, rb.itsL, rc.itsL, itsL},
-                     {pa, pb, pc, pd}, {na, nb, nc, nd}, W, &Fj};
+    const GaussianRF* r[4]={&ra, &rb, &rc, this};
+    size_t np[4]; for (size_t u=0;u<4;u++) np[u]=r[u]->itsPrims.size();
+    auto e=[&r](size_t u, size_t i){ return r[u]->itsPrims[i]->GetExponent(); };
+    const int Lr=ra.itsL+rb.itsL+rc.itsL+itsL;
+    const Internal::Boys::AuxillaryFJ Fj(Lr);   // throws past the Boys table, before the AD call
     double x[12]={ra.itsCenter.x,ra.itsCenter.y,ra.itsCenter.z, rb.itsCenter.x,rb.itsCenter.y,rb.itsCenter.z,
                   rc.itsCenter.x,rc.itsCenter.y,rc.itsCenter.z, itsCenter.x,itsCenter.y,itsCenter.z};
     double g[12]={0,0,0,0,0,0,0,0,0,0,0,0};
-    __enzyme_autodiff<void>(reinterpret_cast<void*>(FourCAt), enzyme_dup, x, g, enzyme_const, &c);
+    // THE PAIR TABLES (this call's own: one allocation each per LMultiplet quartet, none per primitive): every pair's Hermite block, built
+    // once, and its adjoint, which stage 1 fills and stage 2 consumes (its reverse pass zeroes what it reads).
+    const HermiteCtx abCtx{0,0,ra.itsL+1,rb.itsL+1}, cdCtx{0,0,rc.itsL+1,itsL+1};
+    const size_t nab=Hermite2::StorageSize(abCtx.LA,abCtx.LB), ncd=Hermite2::StorageSize(cdCtx.LA,cdCtx.LB);
+    std::vector<double> Hab(np[0]*np[1]*nab), dHab(Hab.size(), 0.0), Hcd(np[2]*np[3]*ncd), dHcd(Hcd.size(), 0.0);
+    for (size_t i=0;i<np[0];i++) for (size_t j=0;j<np[1];j++)
+    {
+        const HermiteCtx h{e(0,i),e(1,j),abCtx.LA,abCtx.LB};
+        HermiteAt(x, &Hab[(i*np[1]+j)*nab], &h);
+    }
+    for (size_t k=0;k<np[2];k++) for (size_t l=0;l<np[3];l++)
+    {
+        const HermiteCtx h{e(2,k),e(3,l),cdCtx.LA,cdCtx.LB};
+        HermiteAt(x+6, &Hcd[(k*np[3]+l)*ncd], &h);
+    }
+    // STAGE 1: per primitive quartet, on scratch FourCAt writes every entry of before reading it; its shadow is zeroed before every pass.
+    FourCCtx c{{0,0,0,0}, {ra.itsL, rb.itsL, rc.itsL, itsL}, {pa, pb, pc, pd}, {na, nb, nc, nd}, W, 0.0, &Fj, TetrahedralCount(Lr)};
+    std::vector<double> s(c.rTable+size_t(Lr+1), 0.0), ds(s.size(), 0.0);
+    for (size_t i=0;i<np[0];i++)
+        for (size_t j=0;j<np[1];j++)
+            for (size_t k=0;k<np[2];k++)
+                for (size_t l=0;l<np[3];l++)
+                {
+                    c.e[0]=e(0,i); c.e[1]=e(1,j); c.e[2]=e(2,k); c.e[3]=e(3,l);
+                    c.coef=r[0]->itsCoeff[i]*r[1]->itsCoeff[j]*r[2]->itsCoeff[k]*r[3]->itsCoeff[l];
+                    std::fill(ds.begin(), ds.end(), 0.0);
+                    const size_t ab=(i*np[1]+j)*nab, cd=(k*np[3]+l)*ncd;
+                    __enzyme_autodiff<void>(reinterpret_cast<void*>(FourCAt), enzyme_dup, x, g, enzyme_dup, s.data(), ds.data(),
+                                            enzyme_dup, &Hab[ab], &dHab[ab], enzyme_dup, &Hcd[cd], &dHcd[cd], enzyme_const, &c);
+                }
+    // STAGE 2: per primitive pair, the summed adjoint of its block back to its two centres.
+    for (size_t i=0;i<np[0];i++) for (size_t j=0;j<np[1];j++)
+    {
+        const HermiteCtx h{e(0,i),e(1,j),abCtx.LA,abCtx.LB};
+        const size_t ab=(i*np[1]+j)*nab;
+        __enzyme_autodiff<void>(reinterpret_cast<void*>(HermiteAt), enzyme_dup, x, g, enzyme_dup, &Hab[ab], &dHab[ab], enzyme_const, &h);
+    }
+    for (size_t k=0;k<np[2];k++) for (size_t l=0;l<np[3];l++)
+    {
+        const HermiteCtx h{e(2,k),e(3,l),cdCtx.LA,cdCtx.LB};
+        const size_t cd=(k*np[3]+l)*ncd;
+        __enzyme_autodiff<void>(reinterpret_cast<void*>(HermiteAt), enzyme_dup, x+6, g+6, enzyme_dup, &Hcd[cd], &dHcd[cd], enzyme_const, &h);
+    }
     gA=rvec3_t(g[0],g[1],g[2]); gB=rvec3_t(g[3],g[4],g[5]); gC=rvec3_t(g[6],g[7],g[8]); gD=rvec3_t(g[9],g[10],g[11]);
 }
 

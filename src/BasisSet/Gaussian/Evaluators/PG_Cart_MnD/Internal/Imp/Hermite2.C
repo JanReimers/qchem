@@ -118,10 +118,5 @@ std::ostream& Hermite2::Write(std::ostream& os) const
 }
 
 
-Hermite2* Hermite2::Clone() const
-{
-    return new Hermite2(*this);
-}
-
 
 } //namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
