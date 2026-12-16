@@ -475,7 +475,7 @@ void SolidCalculation::Imp::DecideReferenceRetention(const qchem::Hamiltonian::X
     double held=0.0;
     for (const auto& e : xcPoints) if (e.quadrature.get()!=q) held+=e.store->HeldBytes();
     if (qchem::policy::XCPointsRetentionPolicy(stated, name+" on "+std::to_string(q->quadrature.size())+" points", held, it->store->HeldBytes(),
-                                               QueryMemoryBudget()))
+                                               QueryResourceRoom(setup->opts.solid.memorySources)))   // the one ledger AdmitReference reads
         return;
     Retire(*it);              // freed as soon as the reference's Hamiltonian lets go of it (as before the registry)
     xcPoints.erase(it);
@@ -2686,6 +2686,24 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitReference(const AuditRefer
 {
     const AuditFootprint  f=EstimateAuditFootprint(size, itsImp->setup->opts.solid.auditFootprint);
     ResourceRoom          a=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);   // refuse on the FIXED room, warn on the live figure (user ruling 2026-11-27, option B)
+    // POLICY XCPointsReleasedForReference (OpenWork row 287; was the Becke climb's alone, controller 2026-12-12): the point sets retention kept
+    // across rounds are a CACHE held in this run's own bytes.  A reference that would RUN ON THE SWAP beside them takes their room first, at
+    // EVERY admission door, so retention and admission read one ledger and a cache never pushes a measurement onto the swap.
+    if (const double retained=itsImp->RetainedXCPointsBytes(); qchem::policy::ReleaseRetainedForReference(f.estimate+reserveBytes, a, retained))
+    {
+        const double swapBefore=ExpectSwap(f.estimate+reserveBytes, a).bytes;
+        const double freed=itsImp->ReleaseRetainedXCPoints();
+        a.ownBytes=std::max(0.0, a.ownBytes-freed);   // judged on the room they leave (an RSS re-read lags: the allocator keeps freed pages a while)
+        a.ownSource+=std::format(" - {:.2f} GB of retained point sets released", freed/1.0e9);
+        const double swapAfter=ExpectSwap(f.estimate+reserveBytes, a).bytes;
+        constexpr double GB=1.0e9;   // decimal GB, as DescribeRoom
+        const std::string why=std::format("the {} would swap {:.2f} GB beside {:.2f} GB of retained point sets; released, it swaps {:.2f} GB (the retained "
+                                          "sets are a cache: rebuilt next round if room allows)", size.name, swapBefore/GB, freed/GB, swapAfter/GB);
+        std::cout<<"["<<Tag()<<" audit memory] "<<why<<std::endl;
+        policy::Report("XCPointsReleasedForReference", "the retained XC point sets are released before the "+size.name+" ("+when+")",
+                       policy::Verdict::Choose, why, policy::Cost{.memoryBytes=freed},
+                       report::json{{"freedBytes",freed},{"swapBeforeBytes",swapBefore},{"swapAfterBytes",swapAfter},{"estimateBytes",f.estimate}});
+    }
     if (reserveBytes>0.0)
     {   // what the run WILL hold beside the reference and does not hold yet (its own XC tables, before BuildRun): counted as its own
         a.ownBytes+=reserveBytes;
@@ -3089,27 +3107,6 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             auto ΔHat=[&](const qcMesh::MeshParams& m) -> const std::vector<hmat_t<dcmplx>>*
             {
                 if (auto it=ΔHof.find(key(m)); it!=ΔHof.end()) return &it->second;
-                {   // POLICY XCPointsReleasedForClimb: a climb reference that would run on the swap first takes the retained point sets' room
-                    const AuditFootprint f=EstimateAuditFootprint(SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m),
-                                                                  itsImp->setup->opts.solid.auditFootprint);
-                    const ResourceRoom room=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);
-                    const double retained=itsImp->RetainedXCPointsBytes();
-                    if (qchem::policy::ReleaseRetainedForClimb(f.estimate, room, retained))
-                    {
-                        const double swapBefore=ExpectSwap(f.estimate, room).bytes;
-                        const double freed=itsImp->ReleaseRetainedXCPoints();
-                        ResourceRoom after=room; after.ownBytes=std::max(0.0, room.ownBytes-freed);
-                        const double swapAfter=ExpectSwap(f.estimate, after).bytes;
-                        constexpr double GB=1073741824.0;
-                        const std::string why=std::format("the Becke climb's {} reference would swap {:.2f} GB beside {:.2f} GB of retained point sets; released, "
-                                                          "it swaps {:.2f} GB (the retained sets are a cache: rebuilt next round if room allows)",
-                                                          BeckeName(m), swapBefore/GB, freed/GB, swapAfter/GB);
-                        std::cout<<tag<<"round "<<round<<"  "<<why<<std::endl;
-                        policy::Report("XCPointsReleasedForClimb", "the retained XC point sets are released before the "+BeckeName(m)+" climb reference",
-                                       policy::Verdict::Choose, why, policy::Cost{.memoryBytes=freed},
-                                       report::json{{"freedBytes",freed},{"swapBeforeBytes",swapBefore},{"swapAfterBytes",swapAfter},{"estimateBytes",f.estimate}});
-                    }
-                }
                 if (auto r=AdmitReference(SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m),
                                           "Becke climb, pilot round "+std::to_string(round), kPilotEscape))
                 {

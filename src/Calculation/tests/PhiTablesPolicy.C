@@ -124,17 +124,21 @@ TEST(PhiTablesPolicy, TablesThatFitOnlyInSwapAreBuiltAndThoseBeyondItAreRefused)
         << "the CHOICE reads RAM: the dense tables that would run on the swap are not picked";
 }
 
-// THE XC POINTS RETENTION RULE (hub option B stage 3 (2); controller 2026-12-01, the RAM condition): auto keeps a reference's points across
-// pilot rounds only while everything held fits within kPhiPeakHeadroom of the budget; a stated value wins either way.
-TEST(PhiTablesPolicy, AReferencesPointsAreKeptOnlyWhileEverythingHeldFitsTheBudget)
+// THE XC POINTS RETENTION RULE on THE ONE LEDGER (OpenWork row 287, controller 2026-12-16): auto keeps a reference's points across pilot
+// rounds while the run -- every point set it holds counted in its own bytes -- sits inside its RAM room, so a cache never lives on the swap;
+// a stated value wins either way.  (Was: within 50% of a separate memory budget, which the admissions never read.)
+TEST(PhiTablesPolicy, AReferencesPointsAreKeptWhileTheRunSitsInsideItsRAMRoom)
 {
     using namespace qchem::policy;
-    const double GB=1024.0*1024.0*1024.0, budget=6.0*GB;   // the LiCoO2 run's cap
-    EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Auto, 1.0*GB, 1.0*GB, budget)) << "2 GB held of 3 GB allowed";
-    EXPECT_FALSE(DecideXCPointsRetention(XCPointsRetention::Auto, 2.0*GB, 1.5*GB, budget)) << "3.5 GB exceeds half of 6 GB: the budget forces a rebuild";
-    EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Auto, 1.5*GB, 1.5*GB, budget)) << "exactly the headroom fits";
-    EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Keep, 9.0*GB, 9.0*GB, budget)) << "a stated keep wins";
-    EXPECT_FALSE(DecideXCPointsRetention(XCPointsRetention::Rebuild, 0.0, 1.0, budget))    << "a stated rebuild wins";
+    constexpr double G=1.0e9;
+    ResourceRoom box; box.limit={29.63*G, "test"}; box.live={16.44*G, "test"}; box.swap={16.0*GB, "test"};
+    box.ownBytes=13.19*G;   // LiCoO2 U0's day-23 run with 7.84 GB retained: inside its 29.63 GB RAM
+    EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Auto, box)) << "inside the RAM room: kept (released later only if a reference needs it)";
+    box.ownBytes=31.0*G;    // already beyond RAM: on the swap
+    EXPECT_FALSE(DecideXCPointsRetention(XCPointsRetention::Auto, box)) << "beyond the RAM room: a cache is not held on the swap";
+    EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Keep, box))    << "a stated keep wins";
+    box.ownBytes=1.0*G;
+    EXPECT_FALSE(DecideXCPointsRetention(XCPointsRetention::Rebuild, box)) << "a stated rebuild wins";
 }
 
 // A GGA's tables (lane S 2026-12-01, OpenWork §4 "GGA XC-mesh cost" item 3): Φ and its three ∂Φ take ONE realization and every byte of
@@ -168,15 +172,15 @@ TEST(PhiTablesPolicy, TablesTheStoreAlreadyHoldsAreNotJudgedAsNew)
 // RELEASE ON DEMAND, replayed on LiCoO2 U0's day-23 box (controller 2026-12-12): RAM room 16.44 GB, 16 GiB of swap, 7.84 GB of retained
 // point sets.  L77 (estimate 19.70 GB) would swap 3.26 GB: release, and it fits in RAM (the run's own falls by the 7.84 GB freed).  L89
 // (26.23 GB) still swaps after the release, but less.  Nothing retained, or a reference that fits in RAM: nothing released.
-TEST(PhiTablesPolicy, RetainedPointSetsAreReleasedOnlyBeforeAClimbReferenceThatWouldSwap)
+TEST(PhiTablesPolicy, RetainedPointSetsAreReleasedOnlyBeforeAReferenceThatWouldSwap)
 {
     constexpr double G=1.0e9;
     ResourceRoom box; box.limit={29.63*G, "test"}; box.ownBytes=13.19*G; box.live={16.44*G, "test"}; box.swap={16.0*GB, "test"};
-    EXPECT_TRUE(policy::ReleaseRetainedForClimb(19.70*G, box, 7.84*G));
+    EXPECT_TRUE(policy::ReleaseRetainedForReference(19.70*G, box, 7.84*G));
     ResourceRoom released=box; released.ownBytes-=7.84*G;
     EXPECT_FALSE(ExpectSwap(19.70*G, released).Swaps()) << "L77 fits in RAM once the retained sets are released";
-    EXPECT_TRUE(policy::ReleaseRetainedForClimb(26.23*G, box, 7.84*G));
+    EXPECT_TRUE(policy::ReleaseRetainedForReference(26.23*G, box, 7.84*G));
     EXPECT_LT(ExpectSwap(26.23*G, released).bytes, ExpectSwap(26.23*G, box).bytes) << "L89 still swaps, less";
-    EXPECT_FALSE(policy::ReleaseRetainedForClimb(19.70*G, box, 0.0)) << "nothing retained, nothing to release";
-    EXPECT_FALSE(policy::ReleaseRetainedForClimb(10.0*G, box, 7.84*G)) << "a reference that fits in RAM keeps the cache";
+    EXPECT_FALSE(policy::ReleaseRetainedForReference(19.70*G, box, 0.0)) << "nothing retained, nothing to release";
+    EXPECT_FALSE(policy::ReleaseRetainedForReference(10.0*G, box, 7.84*G)) << "a reference that fits in RAM keeps the cache";
 }
