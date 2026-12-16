@@ -163,14 +163,10 @@ private:
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks)
     //!@{
     std::optional<SCFFailure>             MakeFailure()      const override;
-    EnergyBreakdown                       ProofEnergyTerms() const override;
-    double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
     //! The frames' hooks (\c CalculationImp): \c itsBasis's overlap spectrum and this kind's ortho choice.
     const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
     OrthoChoice                           FramesOrtho()      const override;
-    const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
-    bool                                  HoldsDensity()     const override {return itsDensity && Iterator();}
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
     //!@{
@@ -222,7 +218,6 @@ private:
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const Grids& g, const Hamiltonian::CoulombFitSlot<double>& slot) const;
     //! The Hamiltonian, the iterator and the accelerator are owned by the graph calls (tCalculation, V-CALC-IMP step C); a molecular
     //! Hamiltonian is cheap, so both are still REBUILT per Converge().
-    std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsDensity;
     std::vector<occ_t>                   itsOccupied;
 };
 

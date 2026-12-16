@@ -304,7 +304,8 @@ struct ZeroField : public virtual DifferentiableFunction<double>
 //! invisible in Release.  Here there is no check to forget and nothing to compile out: \b the \b answers \b do \b not \b exist
 //! \b without \b the \b proof.  (CLAUDE.md: give capabilities only to types that have them.)
 //!
-//! Each kind answers the protected \c Proof* hooks and \c MakeFailure; \c Converged and \c Result are written ONCE, here.
+//! Each kind answers \c MakeFailure and \c ProofIterations; the energy terms, the charge and the density the proof reads are the stage's,
+//! kept once (\c CalculationImp, \c KeepStageDensity); \c Converged and \c Result are written ONCE, here.
 //! Its member bodies live in Imp/Calculation.C, instantiated there for the two scalar types every kind runs on (\c double, \c dcmplx).
 //! \brief THE COMMON DATA LAYER of every kind (user 2026-12-14, on lane B's stage c1: "As usual I think this should be structure neutral.
 //! The Blocked_LASolver should live (maybe protected instead of private) at base class Calculation level.  If Calculation is pure abstract
@@ -374,19 +375,7 @@ protected:
     void RecordRestart(RestartSummary r) {itsRestartedFrom=std::move(r);}
     //! Record the stage's smearing for \c StateSmearing (each stage, as it starts iterating).
     void RecordSmearing(const Smearing& s) {itsLastSmearing=s;}
-    //! \brief THE STAGE'S m(r), BUILT WHERE THE STAGE'S DENSITY IS (V-CALC-IMP step B; CLAUDE.md "lazy caching only for what never
-    //! changes", 2026-11-07): each kind calls it at the very point it takes its converged density out of \a wf, so \c ProofSpinDensity
-    //! is a pure read of the same attempt's field.  The wave function's m(r) under the POLARIZED subgroup, the ZERO FIELD under imposed
-    //! SU(2) (a field, not an absence).  It replaced a lazy, \c mutable build on the first ask in the atom and the solid: measured on the
-    //! short tier's largest solid (GPW_MnO k222, serial) the build is 0.4 ms against a 19.4 s one-iteration stage, with no RSS change.
-    template <class T> void KeepSpinDensity(const WaveFunction::tWaveFunction<T>& wf, const char* who)
-    {
-        if (wf.GetSpinGroup()==SpinGroup::Polarized) itsSpinDensity=OwnDifferentiable(wf.GetSpinDensity(), who);
-        else                                         itsSpinDensity=std::make_unique<ZeroField>();
-    }
-    //! The kind tore its graph (and its density) down: no m(r) until the next stage keeps one.
-    void ForgetSpinDensity() {itsSpinDensity.reset();}
-    //! The proof's m(r): the one \c KeepSpinDensity kept; throws when no stage has kept one.
+    //! The proof's m(r): the one \c tCalculation::KeepStageDensity kept; throws when no stage has kept one.
     const DifferentiableFunction<double>& ProofSpinDensity() const [[clang::lifetimebound]] final;
     //!@}
 
@@ -532,9 +521,20 @@ protected:
     //! Why the last attempt has no answer, its detectors ranked by the kind; EMPTY when it converged.
     virtual std::optional<SCFFailure> MakeFailure()     const = 0;
     virtual size_t                    ProofIterations() const = 0;
-    //! Whether the kind holds a density now (its last attempt's; it may move between stages).  \c AttemptLeftDensity adds "and an SCF ran".
-    virtual bool HoldsDensity() const = 0;
+    //!@}
+
+    //! \name THE STAGE'S DENSITIES, OWNED (V-CALC-IMP step F): rho(r) and m(r), built together where a stage ends
+    //! (\c tCalculation::KeepStageDensity), freed with the graph (\c TearDownGraph): both read the run's basis, as the iterator does.
+    //! rho(r) is owned through its scalar-free face (\c ChargeDensity::ρ); \c tCalculation<T> keeps the typed view, as for the Hamiltonian.
+    //!@{
+    //! Whether a stage left its density here, over a live graph (the solid hands it to its next stage, \c ReleaseStageDensity).
+    //! \c AttemptLeftDensity adds "and an SCF ran".
+    bool HoldsDensity() const {return itsDensity && itsScf;}
     bool AttemptLeftDensity() const override {return itsAttempted && HoldsDensity();}
+    //! The proof's electron count: the stage density's.  THROWS with no density (a broken invariant: a \c Converged is minted beside one).
+    double          ProofCharge()      const;
+    //! The proof's energy terms: the run's iterator's.  THROWS with no iterator (a broken invariant, as \c ProofCharge).
+    EnergyBreakdown ProofEnergyTerms() const;
     //!@}
 private:
     //! Take ownership of \a a and hand the previous accelerator BACK, so the caller frees it after the iterator that points at it
@@ -558,8 +558,18 @@ private:
     void AdoptIterator(std::unique_ptr<SCFAccelerators::SCFAccelerator> accel,
                        const std::function<std::unique_ptr<SCFIterator::SCFIterator>(SCFAccelerators::SCFAccelerator*)>& make,
                        const std::function<void()>& handOff);
-    void TearDownGraph();   //!< iterator, Hamiltonian, accelerator, in that order
+    void TearDownGraph();   //!< iterator, Hamiltonian, accelerator, in that order; then the stage's densities
     //!@}
+    //! \brief THE STAGE'S m(r), BUILT WHERE THE STAGE'S DENSITY IS (V-CALC-IMP step B; CLAUDE.md "lazy caching only for what never
+    //! changes", 2026-11-07): \c tCalculation::KeepStageDensity calls it as it takes rho(r) out of \a wf, so \c ProofSpinDensity is a pure
+    //! read of the same attempt's field.  The wave function's m(r) under the POLARIZED subgroup, the ZERO FIELD under imposed SU(2) (a
+    //! field, not an absence).  It replaced a lazy, \c mutable build on the first ask in the atom and the solid: measured on the short
+    //! tier's largest solid (GPW_MnO k222, serial) the build is 0.4 ms against a 19.4 s one-iteration stage, with no RSS change.
+    template <class T> void KeepSpinDensity(const WaveFunction::tWaveFunction<T>& wf, const char* who)
+    {
+        if (wf.GetSpinGroup()==SpinGroup::Polarized) itsSpinDensity=OwnDifferentiable(wf.GetSpinDensity(), who);
+        else                                         itsSpinDensity=std::make_unique<ZeroField>();
+    }
     //! The lazily built frames: \c mutable because \c Frames() is a cached \c Get on a const calculation (a pure function of the basis
     //! and the choice, CLAUDE.md "lazy caching only for what never changes"; \c ForgetFrames is the one invalidation, at a basis reset).
     //! Holds its own shares of the spectrum, so it may outlive the basis it was built on.
@@ -588,6 +598,7 @@ private:
     std::optional<RestartSummary>  itsRestartedFrom;   //!< see \c RestartedFrom
     Smearing                       itsLastSmearing;    //!< see \c StateSmearing
     std::unique_ptr<const DifferentiableFunction<double>> itsSpinDensity;   //!< see \c KeepSpinDensity
+    std::unique_ptr<ChargeDensity::ρ>                     itsDensity;       //!< see \c HoldsDensity (\c tCalculation::StageDensity is its typed view)
 };
 
 template <class T> class tCalculation : public virtual CalculationImp
@@ -694,22 +705,35 @@ protected:
     //! previous accelerator stay alive until the new iterator is built and \a handOff (if any) has read the previous one; then the previous
     //! iterator dies, then the accelerator it pointed at.  THROWS when no Hamiltonian is adopted (a broken invariant).
     void AdoptIterator(std::unique_ptr<accel_t> accel, const MakeIterator& make, const HandOff& handOff={});
-    //! Free the graph: iterator, Hamiltonian, accelerator, in that order.  EVERY kind's destructor calls it first: the iterator points at
-    //! the kind's basis and electron configuration too, which are the kind's members and die before this base's.
+    //! Free the graph: iterator, Hamiltonian, accelerator, in that order, then the stage's densities (which read the basis too).  EVERY
+    //! kind's destructor calls it first: the iterator points at the kind's basis and electron configuration, which are the kind's members
+    //! and die before this base's; a kind that drops its basis mid-run (the solid's raster rebuilds) calls it before the drop.
     void TearDownGraph();
     //!@}
 
-    //! \name WHAT EACH KIND ANSWERS (read only through a \c Converged, so only after a converged attempt; the scalar-free \c MakeFailure,
-    //! \c ProofIterations and \c HoldsDensity are \c CalculationImp's)
+    //! \name THE STAGE'S DENSITY, TYPED (V-CALC-IMP step F): a view of the rho(r) \c CalculationImp owns
     //!@{
-    virtual EnergyBreakdown                 ProofEnergyTerms() const = 0;
-    virtual double                          ProofCharge()      const = 0;
-    //! The base's \c ProofDensity, narrowed (covariant) to the density the kind's scalar type makes.
-    const ChargeDensity::tDM_CD<T>& ProofDensity() const override = 0;
+    using cd_t = ChargeDensity::tDM_CD<T>;
+    //! \brief A stage ENDED: take its rho(r) out of \a wf (built for us: it outlives the iterator's state, reading the run's basis) and
+    //! its m(r) beside it (\c KeepSpinDensity), replacing the previous stage's.  \a who names the kind in m(r)'s face check.
+    void KeepStageDensity(const WaveFunction::tWaveFunction<T>& wf, const char* who);
+    //! The last stage's rho(r): null before the first stage ends, after \c ReleaseStageDensity and after \c TearDownGraph.
+    const cd_t* StageDensity() const {return itsDensityView;}
+    //! Hand the last stage's rho(r) over (the solid seeds its next stage with it): this calculation holds none until the next stage ends.
+    std::unique_ptr<cd_t> ReleaseStageDensity();
+    //!@}
+
+    //! \name WHAT THE PROOF READS, TYPED (only through a \c Converged, so only after a converged attempt; the scalar-free \c MakeFailure,
+    //! \c ProofIterations, \c ProofCharge and \c ProofEnergyTerms are \c CalculationImp's)
+    //!@{
+    //! The base's \c ProofDensity, narrowed (covariant) to the density the kind's scalar type makes: \c StageDensity.  THROWS with none
+    //! (a broken invariant: a \c Converged is only minted beside one).
+    const cd_t& ProofDensity() const [[clang::lifetimebound]] final;
     //!@}
 private:
     ham_t* itsHamView=nullptr;   //!< see \c Ham: the typed view of \c CalculationImp's Hamiltonian, never an owner
     scf_t* itsScfView=nullptr;   //!< see \c Iterator: the typed view of \c CalculationImp's iterator, never an owner
+    cd_t*  itsDensityView=nullptr;   //!< see \c StageDensity: the typed view of \c CalculationImp's rho(r), never an owner
 };
 
 

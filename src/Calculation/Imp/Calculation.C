@@ -802,6 +802,17 @@ void CalculationImp::RecordResidual(StateSummary& s, const std::string& densityL
 
 CalculationImp::~CalculationImp() = default;
 
+double CalculationImp::ProofCharge() const
+{
+    if (!itsDensity) throw std::logic_error("["+Tag()+"] ProofCharge: no stage has kept a density (KeepStageDensity)");
+    return itsDensity->GetTotalCharge();
+}
+EnergyBreakdown CalculationImp::ProofEnergyTerms() const
+{
+    if (!itsScf) throw std::logic_error("["+Tag()+"] ProofEnergyTerms: no iterator");
+    return itsScf->GetEnergy();
+}
+
 const DifferentiableFunction<double>& CalculationImp::ProofSpinDensity() const
 {
     if (!itsSpinDensity) throw std::logic_error("["+Tag()+"] ProofSpinDensity: no SCF stage has kept an m(r) yet (KeepSpinDensity)");
@@ -903,6 +914,8 @@ void CalculationImp::TearDownGraph()
     itsScf.reset();
     itsHam.reset();
     SwapAccelerator(nullptr);
+    itsDensity.reset();       // the stage's rho(r) and m(r) read the basis the kind is about to drop, as the iterator did
+    itsSpinDensity.reset();
 }
 
 // The typed graph calls: forward to the owner's, keeping the typed views in step (no cast: each view is the pointer as it was made).
@@ -947,7 +960,29 @@ template <class T> void tCalculation<T>::TearDownGraph()
 {
     itsScfView=nullptr;
     itsHamView=nullptr;
+    itsDensityView=nullptr;
     CalculationImp::TearDownGraph();
+}
+
+// The stage's density, typed: the view is the pointer as it was made, and the owner's is the same object (no cast).
+template <class T> void tCalculation<T>::KeepStageDensity(const WaveFunction::tWaveFunction<T>& wf, const char* who)
+{
+    std::unique_ptr<cd_t> d=wf.MakeChargeDensity();   // BUILT for us; we take it
+    itsDensityView=d.get();
+    itsDensity=std::move(d);
+    KeepSpinDensity(wf, who);   // m(r): the same attempt's, built beside it
+}
+template <class T> auto tCalculation<T>::ReleaseStageDensity() -> std::unique_ptr<cd_t>
+{
+    std::unique_ptr<cd_t> d(std::exchange(itsDensityView, nullptr));
+    const ChargeDensity::ρ* const owned=itsDensity.release();   // the same object as the view: ownership moves to d
+    if (owned!=d.get()) throw std::logic_error(Tag()+": ReleaseStageDensity: the typed view and the owner disagree");
+    return d;
+}
+template <class T> auto tCalculation<T>::ProofDensity() const -> const cd_t&
+{
+    if (!itsDensityView) throw std::logic_error(Tag()+": ProofDensity: no stage has kept a density (KeepStageDensity)");
+    return *itsDensityView;
 }
 
 template class tCalculation<double>;   // the atom and the molecule

@@ -319,23 +319,19 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     CountPilotIterations(pilotIterations);
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
-    ReportResult(Tag(), ok, GraphIterations(), itsDensity->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(), 0.0, pilotIterations);
+    ReportResult(Tag(), ok, GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(), 0.0, pilotIterations);
     ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     return true;
 }
 
 std::optional<SCFFailure> AtomCalculation::MakeFailure() const {return IteratorFailure(GraphIterations());}   // the iterator's own refusal, else a run out of iterations
 
-EnergyBreakdown AtomCalculation::ProofEnergyTerms() const {return Iterator()->GetEnergy();}
-double          AtomCalculation::ProofCharge()      const {assert(itsDensity); return itsDensity->GetTotalCharge();}
 size_t          AtomCalculation::ProofIterations()  const {return GraphIterations();}
-const ChargeDensity::tDM_CD<double>& AtomCalculation::ProofDensity() const {assert(itsDensity); return *itsDensity;}
 
 void AtomCalculation::RebuildSampling()
 {
     const auto* wf = Iterator()->GetWaveFunction();
-    itsDensity = wf->MakeChargeDensity();               // it BUILDS the density and hands ownership over
-    KeepSpinDensity(*wf, "AtomCalculation");          // m(r): the NEW attempt's, built beside its density
+    KeepStageDensity(*wf, "AtomCalculation");   // rho(r) and m(r), the NEW attempt's, built together (the base owns them)
 
     itsOccupied.clear();
     for (const auto& [irr, os] : wf->OrbitalBlocks())
@@ -423,7 +419,7 @@ StateSummary AtomCalculation::MakeStateSummary() const
 {
     if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("AtomCalculation: no wave function yet");
     StateSummary s{.label=Tag(), .converged=Iterator()->Converged(), .iterations=GraphIterations(),
-                   .energy=Iterator()->GetEnergy().GetTotalEnergy(), .charge=itsDensity ? itsDensity->GetTotalCharge() : 0.0,
+                   .energy=Iterator()->GetEnergy().GetTotalEnergy(), .charge=StageDensity() ? StageDensity()->GetTotalCharge() : 0.0,
                    .recipe="model "+FunctionalName()+", basis "+AtomTypeName(itsSetup->opts.atom.type)+", accelerator "+AcceleratorTag()};
     RecordResidual(s, Ham() ? Ham()->DeltaRhoLabel() : std::string("Δρ"));
     return s;
@@ -829,7 +825,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
     for (int round=0; round<kAtomPilotRounds; round++)
     {
         rpt::Row row("rounds");
-        const qchem::ChargeDensity::rDM_CD* d=itsDensity.get();
+        const qchem::ChargeDensity::rDM_CD* d=StageDensity();
         auto key=[](const Grids& g){return std::to_string(g.xcRadial)+"/"+std::to_string(g.coulomb.nRadial)+"/"+std::to_string(g.fitRung);};
         std::map<std::string, std::vector<double>> probes;   // each grid sampled once at this D: every term's energy
         auto sample=[&](const H::rHamiltonian& h){ std::vector<double> E; for (const auto& te : h.MakeTermEnergies(d)) E.push_back(te.E); return E; };
