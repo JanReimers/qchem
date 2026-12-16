@@ -25,6 +25,7 @@ import qchem.ScalarFunction;    // ScalarFunction<double> (the spin density's fa
 import qchem.ChargeDensity;     // tDM_CD<T> (the converged density)
 import qchem.SCFIterator;       // IterationRow: the last iterate every kind keeps (KeepingLastRow)
 import qchem.SCFAccelerator;    // SCFAccelerator: the run's accelerator, owned by CalculationImp (V-CALC-IMP step B)
+import qchem.BasisSet;          // BasisSet::BasisSet: the run's basis, owned by CalculationImp; tBasisSet<T>: its typed view
 import qchem.Hamiltonian;       // tHamiltonian<T>: the run's Hamiltonian, owned by tCalculation<T> (V-CALC-IMP step C)
 import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis usage, kept beside the last row
 export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
@@ -339,16 +340,14 @@ public:
 
 protected:
     //! \brief THE RUN'S SOLVERS on its basis, one per spatial block, both spins on each (user ruling Q4 2026-12-14: "calculation builds it
-    //! and owns it"), lent to every wave function the run builds.  Built on the first ask from the kind's \c FramesSpectrum and
+    //! and owns it"), lent to every wave function the run builds.  Built on the first ask from the run's basis's overlap spectrum and the kind's
     //! \c FramesOrtho, and its conditioning reported ONCE then, under an \c ortho scope at the caller's cursor, only when a frame drops
     //! near-null overlap modes.  A pure function of the basis and the choice, so cached until \c ForgetFrames.
     const Blocked_LASolver& Frames() const;
     //! The kind REPLACED its basis: the next \c Frames() builds on the new one.  Call it wherever the basis handle is reset.
     void ForgetFrames() {itsFrames.reset();}
-    //! \name WHAT EACH KIND ANSWERS for its frames
+    //! \name WHAT EACH KIND ANSWERS for its frames (the spectrum is the run's basis's own, \c BasisSet::GetOverlapSpectrum)
     //!@{
-    //! The overlap spectrum of the kind's CURRENT basis (\c tBasisSet::GetOverlapSpectrum).
-    virtual const SpatialBlockedSpectrum& FramesSpectrum() const=0;
     //! The kind's ortho choice: the atom Cholesky for Dirac, else its stated ortho; the molecule Auto; the solid its deck's ortho with
     //! \c numBands (the partial eigensolve).
     virtual OrthoChoice FramesOrtho() const=0;
@@ -581,6 +580,11 @@ private:
                        const std::function<std::unique_ptr<SCFIterator::SCFIterator>(SCFAccelerators::SCFAccelerator*)>& make,
                        const std::function<void()>& handOff);
     void TearDownGraph();   //!< iterator, Hamiltonian, accelerator, in that order; then the stage's densities
+    //! \brief Take ownership of the run's BASIS (OOD-SOLID V-CALC-IMP; the user's ruling of 2026-12-16 on the basis handle, "4. (b) this looks
+    //! similar to the recent Hamiltonian base question"), replacing the previous one (\a b null: dropped).  The frames on the old basis are
+    //! forgotten with it.  THROWS while a graph or a stage density stands (they point at the basis): the kind tears the graph down first
+    //! (\c TearDownGraph), a broken invariant otherwise.
+    void AdoptBasis(std::unique_ptr<BasisSet::BasisSet> b);
     //!@}
     //! \brief THE STAGE'S m(r), BUILT WHERE THE STAGE'S DENSITY IS (V-CALC-IMP step B; CLAUDE.md "lazy caching only for what never
     //! changes", 2026-11-07): \c tCalculation::KeepStageDensity calls it as it takes rho(r) out of \a wf, so \c ProofSpinDensity is a pure
@@ -595,6 +599,9 @@ private:
     //! The lazily built frames: \c mutable because \c Frames() is a cached \c Get on a const calculation (a pure function of the basis
     //! and the choice, CLAUDE.md "lazy caching only for what never changes"; \c ForgetFrames is the one invalidation, at a basis reset).
     //! Holds its own shares of the spectrum, so it may outlive the basis it was built on.
+    //! THE RUN'S BASIS, OWNED (see \c AdoptBasis; \c tCalculation::BasisView is its typed view).  Declared BEFORE everything built on it
+    //! (the frames, the graph, the stage's densities), so a plain destruction frees them first and the basis last.
+    std::unique_ptr<BasisSet::BasisSet> itsBasis;
     mutable std::unique_ptr<const Blocked_LASolver> itsFrames;
     std::optional<SCFIterator::IterationRow> itsLastRow;   //!< see \c KeepingLastRow
     policy::BasisUsageHistory                itsUsageHistory;   //!< every row's basis usage, under its cap (\c ReportBasisUsage)
@@ -730,9 +737,19 @@ protected:
     //! iterator dies, then the accelerator it pointed at.  THROWS when no Hamiltonian is adopted (a broken invariant).
     void AdoptIterator(std::unique_ptr<accel_t> accel, const MakeIterator& make, const HandOff& handOff={});
     //! Free the graph: iterator, Hamiltonian, accelerator, in that order, then the stage's densities (which read the basis too).  EVERY
-    //! kind's destructor calls it first: the iterator points at the kind's basis and electron configuration, which are the kind's members
-    //! and die before this base's; a kind that drops its basis mid-run (the solid's raster rebuilds) calls it before the drop.
+    //! kind's destructor calls it first: the iterator points at the kind's electron configuration, a kind's member that dies before this
+    //! base's; a kind that drops its basis mid-run (the solid's raster rebuilds) calls it before \c AdoptBasis.
     void TearDownGraph();
+    //!@}
+
+    //! \name THE RUN'S BASIS, TYPED (OOD-SOLID V-CALC-IMP; the user's ruling of 2026-12-16, "4. (b)"): \c CalculationImp OWNS it through the
+    //! scalar-free face \c BasisSet::BasisSet; this class keeps the TYPED VIEW a kind works with, \c BasisView(), set by \c AdoptBasis: no cast.
+    //!@{
+    using bs_t = BasisSet::tBasisSet<T>;
+    //! The run's basis, TYPED: a view of the one \c CalculationImp owns; null before the kind builds it and after it is dropped.
+    bs_t* BasisView() const {return itsBasisView;}
+    //! Take ownership of the run's basis \a b (null: drop it).  THROWS while a graph stands (\c CalculationImp::AdoptBasis).
+    void AdoptBasis(std::unique_ptr<bs_t> b);
     //!@}
 
     //! \name THE STAGE'S DENSITY, TYPED (V-CALC-IMP step F): a view of the rho(r) \c CalculationImp owns
@@ -755,6 +772,7 @@ protected:
     const cd_t& ProofDensity() const [[clang::lifetimebound]] final;
     //!@}
 private:
+    bs_t*  itsBasisView=nullptr;   //!< see \c BasisView: the typed view of \c CalculationImp's basis, never an owner
     ham_t* itsHamView=nullptr;   //!< see \c Ham: the typed view of \c CalculationImp's Hamiltonian, never an owner
     scf_t* itsScfView=nullptr;   //!< see \c Iterator: the typed view of \c CalculationImp's iterator, never an owner
     cd_t*  itsDensityView=nullptr;   //!< see \c StageDensity: the typed view of \c CalculationImp's rho(r), never an owner

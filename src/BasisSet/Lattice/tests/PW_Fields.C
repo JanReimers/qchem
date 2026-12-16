@@ -335,6 +335,13 @@ public:
         }
         return *itsSpectrum;
     }
+    //! The one block's own resolution (a block without the \c GridResolution face throws, as \c BasisSetImp's walk does).
+    virtual qchem::BasisSet::Resolution MakeResolution(double eps) const override
+    {
+        const auto* g=itsB ? dynamic_cast<const qchem::BasisSet::GridResolution*>(itsB) : dynamic_cast<const qchem::BasisSet::GridResolution*>(itsR);
+        if (!g) throw std::logic_error("OneBlockBS::MakeResolution: the block has no GridResolution face");
+        return g->MakeResolution(eps);
+    }
 protected:
     virtual const qchem::BasisSet::Orbital_1E_IBS<T>* GetIBS(size_t) const override {return itsB;}
     virtual const qchem::BasisSet::Orbital_1E_IBS<double>* GetRealIBS(size_t) const override

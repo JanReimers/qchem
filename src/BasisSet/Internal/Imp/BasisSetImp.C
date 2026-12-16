@@ -102,6 +102,24 @@ template <class T> size_t BasisSetImp<T>::NuclearBuilds(const Structure& st) con
     return it==itsNuclearCalls.end() ? 0 : it->calls;
 }
 
+template <class T> Resolution BasisSetImp<T>::MakeResolution(double eps) const
+{
+    if (!(eps>0.0 && eps<1.0)) throw std::invalid_argument("BasisSetImp::MakeResolution: eps must lie in (0,1), got "+std::to_string(eps));
+    if (itsBasisSets.empty()) throw std::logic_error("BasisSetImp::MakeResolution: a basis with no blocks has no resolution");
+    Resolution r{.cutoff=0.0, .coarseCutoff=std::numeric_limits<double>::infinity(), .radius=0.0};
+    for (auto&& [i, c] : std::views::enumerate(itsBasisSets))
+    {
+        // the child by its OWN scalar (a real TRIM block inside a complex set answers as itself): abstract -> abstract
+        const GridResolution* g=std::visit([](const auto& b){return dynamic_cast<const GridResolution*>(b.get());}, c);
+        if (!g) throw std::logic_error("BasisSetImp::MakeResolution: block "+std::to_string(i)+" has no GridResolution face");
+        const Resolution b=g->MakeResolution(eps);
+        r.cutoff      =std::max(r.cutoff,       b.cutoff);
+        r.coarseCutoff=std::min(r.coarseCutoff, b.coarseCutoff);
+        r.radius      =std::max(r.radius,       b.radius);
+    }
+    return r;
+}
+
 template class BasisSetImp<double>;
 template class BasisSetImp<dcmplx>;
 

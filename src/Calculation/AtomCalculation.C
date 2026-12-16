@@ -164,8 +164,7 @@ private:
     //!@{
     std::optional<SCFFailure>             MakeFailure()      const override;
     size_t                                ProofIterations()  const override;
-    //! The frames' hooks (\c CalculationImp): \c itsBasis's overlap spectrum and this kind's ortho choice.
-    const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
+    //! The frames' hook (\c CalculationImp): this kind's ortho choice (the spectrum is the run's basis's own).
     OrthoChoice                           FramesOrtho()      const override;
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
@@ -189,7 +188,6 @@ private:
 
     std::shared_ptr<const AtomSetup>     itsSetup;       //!< every decision resolved once: Z, Ne, the options, the accelerator, the seed (its structure the Hamiltonian shares)
     const ElectronConfiguration*         itsEC    = nullptr;  //!< the setup's (\c AtomSetup::ec), not owned: the setup outlives the calculation
-    BasisSet::Real_BS*                   itsBasis = nullptr;  //!< owned
     //! The run's Coulomb-fit slot (doc/IntegralCacheOwnershipPlan.md S2b): every Hamiltonian builder demands one.  A slot fills ONCE, so the
     //! atom pilot replaces it when it raises the Dunlap fit's rung (a unique_ptr for that reason, never for sharing).
     std::unique_ptr<Hamiltonian::CoulombFitSlot<double>> itsCoulombFit=std::make_unique<Hamiltonian::CoulombFitSlot<double>>();

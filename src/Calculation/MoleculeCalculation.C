@@ -302,8 +302,7 @@ private:
     //!@{
     std::optional<SCFFailure>             MakeFailure()      const override;
     size_t                                ProofIterations()  const override;
-    //! The frames' hooks (\c CalculationImp): \c itsBasis's overlap spectrum and this kind's ortho choice.
-    const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
+    //! The frames' hook (\c CalculationImp): this kind's ortho choice (the spectrum is the run's basis's own).
     OrthoChoice                           FramesOrtho()      const override;
     //!@}
     typedef std::pair<double, const df_t*> occ_t;   //!< (eigen-energy, orbital) for HOMO/Orbital(i)
@@ -316,8 +315,7 @@ private:
     std::shared_ptr<const qcMesh::MeshMaker> itsMeshMaker;  //!< builds meshes over \c itsStructure (StructureMeshMaker of its concrete type)
     std::shared_ptr<const qcMesh::SymmetrySource> itsMeshSymmetry;  //!< what \c itsStructure's meshes respect (the point's, policy MeshSymmetry)
     ElectronConfiguration*               itsEC    = nullptr;  //!< owned
-    BasisSet::Real_BS*                   itsBasis = nullptr;  //!< owned
-    //! The run's ONE Coulomb (Dunlap) fit on \c itsBasis (doc/IntegralCacheOwnershipPlan.md S2b): the Hartree term of the first Hamiltonian
+    //! The run's ONE Coulomb (Dunlap) fit on \c BasisView() (doc/IntegralCacheOwnershipPlan.md S2b): the Hartree term of the first Hamiltonian
     //! fills it and every later one (the pilot ladder's rungs, the final build, an audit reference) reads it, so they share its metric
     //! and inverse.  It owns no mesh, and this point's structure and basis never change, so it is a pure function of fixed inputs.
     qchem::Hamiltonian::CoulombFitSlot<double> itsCoulombFit;
@@ -329,7 +327,7 @@ private:
     //! The point's ONE nuclear matrix (lane B 2026-12-13; user ruling Q2, "make sure that basisSet.MakeNuclear does not accidentally get
     //! called many time"): every all-electron Hamiltonian this point builds -- the run's, the seed's sibling, and the mesh
     //! pilot's, the audits' and the Coulomb-fit check's references -- hands its Ven term this share, so V is built once per point (H2O LDA
-    //! dzvp built it 5 times before).  Made with the point: \c itsBasis and \c itsStructure never change after construction.
+    //! dzvp built it 5 times before).  Made with the point: \c BasisView() and \c itsStructure never change after construction.
     std::shared_ptr<qchem::Hamiltonian::NuclearShare> itsNuclear=std::make_shared<qchem::Hamiltonian::NuclearShare>();
     //! A SALC run's UNSYMMETRIZED basis (the adapted one keeps it alive too; null without symmetry): its LMultiplets identify a saved
     //! state (RecordState), which a SALC block, a combination of them, cannot report.
