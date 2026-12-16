@@ -175,7 +175,7 @@ public:
                double ladderSwitchAt, double gateFD, double gateDrho, double gateDE, double gateDFD,
                const std::string& mixer, double smearingkT, const std::string& restartFrom, bool buildOnly,
                const std::string& basisFile, const std::string& seed, const std::string& angular,
-               const std::vector<double>& netCharges, nb::object onIteration)
+               const std::vector<double>& netCharges, const std::string& options, nb::object onIteration)
     {
         if (pos.size() != 3*Z.size()) throw std::invalid_argument("positions must be flat 3N (bohr)");
         CheckNetCharges(netCharges, Z.size());
@@ -184,7 +184,7 @@ public:
                               meshRadial, meshAngular, relaxStart, relaxMax, diisDepth, diisSVTol, diisEngageFD,
                               mom ? 1 : 0, momStart, relaxMin, ladderSwitchAt,
                               gateFD, gateDrho, gateDE, gateDFD, mixer.c_str(), smearingkT, basisFile.c_str(),
-                              seed.c_str(), angular.c_str(), netCharges.empty() ? nullptr : netCharges.data()};
+                              seed.c_str(), angular.c_str(), netCharges.empty() ? nullptr : netCharges.data(), options.c_str()};
         qcb_sink sink{onIteration, std::nullopt};
         const bool stream = !onIteration.is_none();
         char err[errlen] = {0};
@@ -643,7 +643,7 @@ NB_MODULE(qchem_py, mod)
                       bool, bool, int, int, const std::string&, const std::string&, int, int, double, double,
                       int, double, double, bool, int, double, double, double, double, double, double,
                       const std::string&, double, const std::string&, bool, const std::string&, const std::string&,
-                      const std::string&, const std::vector<double>&, nb::object>(),
+                      const std::string&, const std::vector<double>&, const std::string&, nb::object>(),
              nb::arg("numbers"), nb::arg("positions"), nb::arg("basis") = "dzvp", nb::arg("model") = "HF",
              nb::arg("symmetry") = false, nb::arg("polarized") = false, nb::arg("multiplicity") = 0, nb::arg("max_iter") = 100,
              nb::arg("pp") = "", nb::arg("accelerator") = "DIIS", nb::arg("mesh_radial") = 0, nb::arg("mesh_angular") = 0,
@@ -652,7 +652,7 @@ NB_MODULE(qchem_py, mod)
              nb::arg("relax_min") = 0.0, nb::arg("ladder_switch_at") = -1.0,
              nb::arg("gate_fd") = -1.0, nb::arg("gate_drho") = -1.0, nb::arg("gate_de") = -1.0, nb::arg("gate_dfd") = -1.0,
              nb::arg("mixer") = "Auto", nb::arg("smearing_kT") = 0.0, nb::arg("restart_from") = "", nb::arg("build_only") = false, nb::arg("basis_file") = "",
-             nb::arg("seed") = "", nb::arg("angular") = "", nb::arg("net_charges") = std::vector<double>{},
+             nb::arg("seed") = "", nb::arg("angular") = "", nb::arg("net_charges") = std::vector<double>{}, nb::arg("options") = "",
              nb::arg("on_iteration") = nb::none(),
              "MoleculeSetup::Resolve + converge.  Atomic numbers + flat 3N bohr positions.  on_iteration(iter, E, cells), "
              "if given, streams the SCF live (the GIL is released during the solve); cells = [(title, value, text, "
@@ -670,7 +670,10 @@ NB_MODULE(qchem_py, mod)
              "shipped file `basis` names (RunOptions::molecule.basisFile; `basis` is then its label).  seed / angular: the STRUCTURE-NEUTRAL "
              "options by the deck's names (a crystal's deck: solid.seed, basis.angular): seed Default (the Auto rule) | CoreGuess | Uniform | "
              "SAD | IonicSAD, angular cartesian | spherical ('' = Default / cartesian); the facade refuses a combination it cannot build.  "
-             "net_charges: each site's net charge (Site::netCharge; OH- = [-1, 0]), [] = neutral -- a molecule's charge is its structure's.")
+             "net_charges: each site's net charge (Site::netCharge; OH- = [-1, 0]), [] = neutral -- a molecule's charge is its structure's.  "
+             "options: more options as JSON in the DECK's spelling (schema 2, as atom()'s): read into RunOptions before the arguments above, "
+             "its `scf` block over them (e.g. {\"scf\": {\"smearing\": {\"kind\": \"mv\", \"width\": 0.01}}}); the setup refuses what a molecule "
+             "cannot run (solid.hubbard, a G-space mixer) with a policy row.")
         .def_static("atom", &Calculator::Atom, nb::arg("Z"), nb::arg("charge") = 0, nb::arg("options") = "", nb::arg("restart_from") = "",
                     nb::arg("build_only") = false, nb::arg("on_iteration") = nb::none(), nb::rv_policy::take_ownership,
                     "THE RADIAL ATOM (AtomSetup::Admit + AtomCalculation): the lone atom Z with net charge `charge`, its options as JSON in the "

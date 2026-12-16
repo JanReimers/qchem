@@ -92,6 +92,11 @@ typedef struct qcb_request
     //! null = every site neutral.  A molecule's charge is its STRUCTURE's (MoleculeSetup refuses a run-level charge); the total
     //! sets the electron count, the split shapes only the SAD seed.
     const double* netCharge;
+    //! MORE OPTIONS in the DECK's spelling (a JSON object, schema 2, as an atom's are): read by the deck's own readers into
+    //! RunOptions BEFORE the fields above are applied, and its one-stage `scf` block into SCFParams AFTER them (a smearing flavour).
+    //! So the GUI states a molecule's option the way a deck does, and the setup refuses what a molecule cannot run (solid.hubbard,
+    //! a G-space mixer) in its own words.  null/"" = none.
+    const char*   options;
 } qcb_request;
 
 //! Admit + converge.  `step`/`sink` may be null; when given, the trace streams live.  Null on failure (`err`).

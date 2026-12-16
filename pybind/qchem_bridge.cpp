@@ -359,11 +359,19 @@ struct MoleculeRequest
     qchem::Molecule           mol;
     qchem::RunOptions         opts;
     qchem::AcceleratorOptions acc;
+    nlohmann::json            scf;   //!< the deck-spelled `scf` block of req->options, applied over scf_params(req) by the caller
 };
 
 MoleculeRequest molecule_request(const qcb_request* req)
 {
     MoleculeRequest r;
+    if (req->options && *req->options)   // the deck-spelled options first, so the request's own fields below override nothing of theirs
+    {
+        nlohmann::json j = nlohmann::json::parse(req->options);
+        if (!j.contains("schema")) j["schema"] = 2;
+        if (j.contains("scf")) { r.scf = j["scf"]; j.erase("scf"); }
+        qchem::deck::FromJson(j, r.opts);
+    }
     for (int a = 0; a < req->nat; ++a)
         r.mol.Insert(qchem::Site{req->Z[a], rvec3_t(req->pos3[3*a], req->pos3[3*a+1], req->pos3[3*a+2]),
                                  req->netCharge ? req->netCharge[a] : 0.0});
@@ -581,6 +589,7 @@ qcb_calc* qcb_start(const qcb_request* req, const char* path, int buildOnly, qcb
         h->id     = r.mol.ID();
         const qchem::report::Run run(buildOnly ? h->id + " build" : h->id);
         r.opts.scf = scf_params(*req);   // the run's SCF settings live in the setup (R10); a re-run edits only NMaxIter
+        if (!r.scf.is_null()) qchem::deck::FromJson(r.scf, r.opts.scf);   // the deck-spelled scf block (a smearing flavour), the deck's reader
         auto admitted = qchem::MoleculeSetup::Admit(r.mol, r.opts, r.acc);       // deep-copies mol
         if (!admitted) { setup_refused(admitted.Error(), refused, err, errlen); return nullptr; }
         const auto setup = admitted.TakeValue();
