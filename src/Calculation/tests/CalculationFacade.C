@@ -1290,6 +1290,85 @@ TEST(BlockedSCFStep, ASymmetryBlockedPolarizedRunIsBitIdenticalAtOneAndFourThrea
     EXPECT_EQ(std::bit_cast<std::uint64_t>(threaded.Etot), std::bit_cast<std::uint64_t>(serial.Etot));
 }
 
+// A SAME-GEOMETRY WARM RESTORE STARTS THE LADDER ON ITS GDM RUNG (OpenWork §3H; the user's ruling of 2026-12-16, "(a)"; lane B).  A molecule's
+// or an atom's restore at kT 0 whose atoms did not move -- exact, or WARM by a finer mesh -- arms the rung, as the solid's does; a restore
+// after an atom moved stays on the Ladder's first rung.  Lane A's measured cases (~/Code/qchem6-runs/anchors/lane-a-3h/): H2O and the O2
+// triplet, LDA/DZVP, saved on a 50/17 mesh and restored on 70/23; the O atom, LDA, radial 30 -> 120.  Armed, each ran GDM from iteration 2
+// and converged in 3, 3 and 4 iterations (unarmed: DIIS at 2, then 3, 3 and 5).  THE CLAIM: GDM at iteration 2 within those budgets, landing
+// on the cold answer at the restore's own mesh; and H2O with its O moved 0.02 bohr is NOT on GDM at iteration 2.
+TEST(CalculationFacade, ASameGeometryWarmRestoreStartsTheLadderOnItsGDMRung)
+{
+    using SCFAccelerators::Type;
+    auto accelAt=[](const std::vector<SCFIterator::IterationRow>& rows, size_t it) -> std::string
+    {
+        for (const auto& r : rows)
+            if (r.iteration==it)
+                for (const auto& c : r.cells) if (c.title.find("acc")!=std::string::npos) return c.text;
+        return "(no such iteration)";
+    };
+    auto path=[](const char* tag){ return (std::filesystem::path(testing::TempDir())/(std::string(tag)+"_"+std::to_string(::getpid())+".h5")).string(); };
+    auto water=[](double dz)
+    {
+        Molecule w;
+        w.Insert(Site{8, Vector3D<double>(0.0, 0.0, dz)});
+        w.Insert(Site{1, Vector3D<double>(0.0, 1.431, 1.107)});
+        w.Insert(Site{1, Vector3D<double>(0.0, -1.431, 1.107)});
+        return w;
+    };
+    auto molOpts=[](int mult, int nR, int L)
+    {
+        RunOptions o{.model=Model::LDA, .accelerator=Type::Ladder, .molecule={.basis="dzvp"}};
+        o.multiplicity=mult;
+        qcMesh::MeshParams m=kMolecularMeshDefault; m.nRadial=nR; m.angularDegree=L; o.quadratureMesh=m;
+        o.accuracy.eps=0.0;   // the stated mesh, never climbed: the warm difference IS the mesh
+        return o;
+    };
+    struct MolCase { const char* name; Molecule save, restore; int mult; size_t budget; bool onGDM; };
+    const Molecule o2=StructureData::GetMolecule("O2");
+    for (const MolCase& c : std::vector<MolCase>{{"H2O warm (mesh)", water(0.0), water(0.0), 1, 3, true},
+                                                 {"O2 triplet warm (mesh)", o2, o2, 3, 3, true},
+                                                 {"H2O moved O 0.02 bohr", water(0.0), water(0.02), 1, 6, false}})
+    {
+        const std::string file=path("warm_gdm_mol");
+        { auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(c.save, molOpts(c.mult, 50, 17))).TakeValue(); ASSERT_TRUE(calc->Converge()) << c.name; calc->SaveState(file); }
+        const int nR = c.onGDM ? 70 : 50, L = c.onGDM ? 23 : 17;
+        double Ecold=0.0;
+        { auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(c.restore, molOpts(c.mult, nR, L))).TakeValue(); ASSERT_TRUE(calc->Converge()) << c.name << " cold"; Ecold=calc->Energy(); }
+        std::vector<SCFIterator::IterationRow> rows;
+        auto R=MoleculeCalculation::Restart(file, MoleculeSetup::Resolve(c.restore, molOpts(c.mult, nR, L)), {}, [&rows](const SCFIterator::IterationRow& r){ rows.push_back(r); });
+        std::filesystem::remove(file);
+        ASSERT_TRUE(R) << c.name << ": " << R.Error().details;
+        ASSERT_TRUE((*R)->RestartedFrom() && !(*R)->RestartedFrom()->exact) << c.name << ": a WARM start (the mesh or the geometry differs)";
+        EXPECT_EQ((*R)->RestartedFrom()->moved, !c.onGDM) << c.name;
+        ASSERT_TRUE((*R)->IsConverged()) << c.name;
+        EXPECT_LE((*R)->IterationCount(), c.budget) << c.name;
+        EXPECT_NEAR((*R)->Energy(), Ecold, 1e-8) << c.name << ": the cold answer at the restore's own mesh";
+        if (c.onGDM) EXPECT_EQ(accelAt(rows, 2), "GDM") << c.name << ": a same-geometry warm restore runs GDM from iteration 2";
+        else         EXPECT_NE(accelAt(rows, 2), "GDM") << c.name << ": a restore after an atom moved stays on the Ladder's first rung";
+    }
+    // THE ATOM: O (open-shell triplet), LDA, Gaussian pool; warm by its radial mesh.
+    auto atomOpts=[](int nR)
+    {
+        RunOptions o{.model=Model::LDA, .accelerator=Type::Ladder, .atom={.type=AtomType::Gaussian}};
+        qcMesh::MeshParams m=kAtomMeshDefault; m.nRadial=nR; o.quadratureMesh=m;
+        o.accuracy.eps=0.0;
+        return o;
+    };
+    const std::string file=path("warm_gdm_atom");
+    { auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(8, 0, atomOpts(30))).TakeValue(); ASSERT_TRUE(calc->Converge()); calc->SaveState(file); }
+    double Ecold=0.0;
+    { auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(8, 0, atomOpts(120))).TakeValue(); ASSERT_TRUE(calc->Converge()); Ecold=calc->Energy(); }
+    std::vector<SCFIterator::IterationRow> rows;
+    auto R=AtomCalculation::Restart(file, AtomSetup::Resolve(8, 0, atomOpts(120)), {}, [&rows](const SCFIterator::IterationRow& r){ rows.push_back(r); });
+    std::filesystem::remove(file);
+    ASSERT_TRUE(R) << R.Error().details;
+    ASSERT_TRUE((*R)->RestartedFrom() && !(*R)->RestartedFrom()->exact) << "the O atom: a WARM start (the radial mesh differs)";
+    ASSERT_TRUE((*R)->IsConverged());
+    EXPECT_LE((*R)->IterationCount(), 4u);
+    EXPECT_NEAR((*R)->Energy(), Ecold, 1e-8) << "the O atom: the cold answer at the restore's own mesh";
+    EXPECT_EQ(accelAt(rows, 2), "GDM") << "the O atom, radial 30 -> 120: a same-geometry warm restore runs GDM from iteration 2";
+}
+
 // A PREPARED RESTART ARMED AT kT 0, THEN A SMEARED CONVERGE (OpenWork §3H, lane B 2026-12-16).  An atom's or a molecule's PrepareRestart
 // arms the Ladder's GDM rung at ITS params' kT (an exact resume at kT 0), and the first stage then runs on that prepared graph without
 // comparing kT: through the C++ facade, PrepareRestart's default params ({}: kT 0) under a smeared setup, or a schedule whose stage 0 is

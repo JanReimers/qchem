@@ -483,20 +483,30 @@ protected:
     //! the density's); THIS is the T-free half: whether the start is an EXACT RESUME, the same bit kept with the graph's start (so a first
     //! stage that rebuilds on another accelerator returns to it), and the one-shot rule that starts a Ladder on its GDM rung.
     //!@{
-    //! A start is set: \a exact = an exact resume.  THE RULE (user 2026-10-21, OpenWork §3 "Ladder restart starts on the DIIS+Kerker
-    //! rung"): an EXACT start at kT = 0 starts a Ladder (\a t) on its GDM rung -- a smeared stage restored from an integer state would let
-    //! GDM engage and never apply the smearing.  (The solid's restore arms the rung at kT = 0 for a warm start too: SolidCalculation.)
-    void ArmStart(bool exact, double kT, SCFAccelerators::Type t)
+    //! A start is set: \a exact = an exact resume, \a sameGeometry = no atom moved since the state was saved (an exact resume always).
+    //! THE RULE (user 2026-10-21, OpenWork §3 "Ladder restart starts on the DIIS+Kerker rung"; widened by the user's ruling of 2026-12-16 on
+    //! OpenWork §3H, "(a)"): a SAME-GEOMETRY start at kT = 0, exact or warm (a finer mesh, a warm-class setting), starts a Ladder (\a t) on its
+    //! GDM rung.  CLAUDE.md: "All same geometry restarts should either use GDM accelerator, or a DIIS->GDM ladder".  Lane A's measurement
+    //! (H2O and O2 triplet LDA, mesh 50/17 -> 70/23; the O atom, radial 30 -> 120): GDM from iteration 2 in the same or fewer iterations.
+    //! A start after an atom MOVED stays on the Ladder's first rung (the guidelines after a move are work in progress); a smeared stage
+    //! restored from an integer state would let GDM engage and never apply the smearing, so kT > 0 never arms it.  (The solid's restore
+    //! arms the rung at kT = 0 for any start, moved atoms included: SolidCalculation.)
+    void ArmStart(bool exact, bool sameGeometry, double kT, SCFAccelerators::Type t)
     {
         itsStartExact=exact;
-        itsStartOnGDM=exact && kT==0.0 && t==SCFAccelerators::Type::Ladder;
+        itsStartSameGeometry=sameGeometry;
+        itsStartOnGDM=sameGeometry && kT==0.0 && t==SCFAccelerators::Type::Ladder;
     }
     bool StartExact() const {return itsStartExact;}   //!< the start the next \c BuildGraph consumes is an exact resume
-    void StartNotExact() {itsStartExact=false;}       //!< a new start that is not a resume (a stage's carried density)
+    void StartNotExact() {itsStartExact=false; itsStartSameGeometry=false;}   //!< a new start that is not a resume (a stage's carried density)
     //! The iterator was built from the start: its exactness is kept with the graph's start until the graph iterates.
-    void KeepGraphStart() {itsGraphStartExact=itsStartExact; itsStartExact=false;}
+    void KeepGraphStart()
+    {
+        itsGraphStartExact=itsStartExact; itsGraphStartSameGeometry=itsStartSameGeometry;
+        itsStartExact=false; itsStartSameGeometry=false;
+    }
     //! A first stage rebuilds on another accelerator \a t from the graph's start: the start again, exact as it was, the rule re-armed.
-    void ReturnToGraphStart(double kT, SCFAccelerators::Type t) {ArmStart(itsGraphStartExact, kT, t);}
+    void ReturnToGraphStart(double kT, SCFAccelerators::Type t) {ArmStart(itsGraphStartExact, itsGraphStartSameGeometry, kT, t);}
     //! The accelerator about to be built (its params \a p): a Ladder starts on its GDM rung when the start armed one, ONCE.
     void ConsumeGDMStart(SCFAccelerators::AcceleratorParams& p) { if (itsStartOnGDM) { p.ladderStartOnGDM=true; itsStartOnGDM=false; } }
     //! \brief THE GRAPH'S ACCELERATOR, as the atom and the molecule build it (OOD-SOLID V-FACADE-HOIST (7)): \a params (the setup's
@@ -591,6 +601,8 @@ private:
     bool itsExactResumePending=false;   //!< see \c SeededIterator
     bool itsStartExact=false;           //!< see \c ArmStart
     bool itsGraphStartExact=false;      //!< see \c KeepGraphStart
+    bool itsStartSameGeometry=false;    //!< see \c ArmStart: no atom moved since the state was saved
+    bool itsGraphStartSameGeometry=false;   //!< see \c KeepGraphStart
     bool itsStartOnGDM=false;           //!< see \c ArmStart / \c ConsumeGDMStart
     bool itsPrepared=false;             //!< see \c MarkPrepared
     size_t itsGraphIterations=0;        //!< see \c GraphIterations

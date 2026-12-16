@@ -455,7 +455,7 @@ MoleculeCalculation::Carry MoleculeCalculation::CarryOntoThisBasis(const Carry& 
     std::ostringstream moved;
     moved<<"structure.positions: the atoms moved by up to "<<std::setprecision(6)<<carry.displacement<<" bohr from the previous point";
     RecordRestart(RestartSummary{.path="(previous geometry point)", .exact=false, .warm={moved.str()},
-                                 .maxDisplacement=carry.displacement, .electrons=Electrons(st, now)});
+                                 .maxDisplacement=carry.displacement, .moved=true, .electrons=Electrons(st, now)});
     report::FormatGuard keep(std::cout);
     std::cout<<"[molecule session] the previous point's density is carried as AO coefficients (atoms moved up to "
              <<std::setprecision(6)<<carry.displacement<<" bohr): "<<std::setprecision(12)<<RestartedFrom()->electrons

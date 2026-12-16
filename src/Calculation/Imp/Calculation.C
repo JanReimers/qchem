@@ -513,7 +513,7 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& sa
     const double moved=MaxDisplacement(migrate ? migrate(saved.fingerprint, now.fp) : saved.fingerprint, now.fp);
     if (moved>1e-10) CarryToMovedAtoms(saved, now.blocks);
     RestartSummary R{.path=saved.path, .exact=warm.empty(), .warm=std::move(warm), .maxDisplacement=std::max(0.0, moved),
-                     .electrons=Electrons(saved, now.blocks)};
+                     .moved=moved>1e-10, .electrons=Electrons(saved, now.blocks)};
     std::ostringstream os;
     os<<tag<<(R.exact ? "EXACT RESUME" : "WARM START")<<" from "<<saved.path<<" (saved by '"<<saved.summary.label<<"', "
       <<(saved.summary.converged ? "converged" : "NOT converged")<<" after "<<saved.summary.iterations
@@ -869,7 +869,7 @@ Outcome<BlockedMatrix, RestartRefusal> CalculationImp::RestoreStart(SavedState& 
         std::cout<<tag<<"REFUSED ("<<path<<"): "<<D.Error().details<<std::endl;
         return O::Fail(D.Error());
     }
-    ArmStart(judged->exact, params.SmearingkT, AskedAccelerator());
+    ArmStart(judged->exact, !judged->moved, params.SmearingkT, AskedAccelerator());
     RecordRestart(*judged);
     return O::Ok(D.TakeValue());
 }
