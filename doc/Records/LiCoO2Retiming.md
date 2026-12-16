@@ -87,7 +87,7 @@ are the levers at our own grids.
 
 - **The run.** Deck job `licoo2-ret` on the cpx62 box: 16 vCPU AMD EPYC Genoa, 30 GB RAM plus a 16 GB swapfile.
   - Run at 8 threads, one run at a time.
-  - Commit 771689446 = lane-s-climb 2e10bc1e9 plus these decks (archived as tag `lane-s-retmeasure`; the climb itself is on main).
+  - Commit 771689446 = lane-s-climb 2e10bc1e9 plus these decks (archived as tag `archive/lane-s-retmeasure`; the climb itself is on main).
   - Records: `~/Code/qchem6-runs/cloud/20261212-184558/licoo2-ret/`.
 - **Why it now finishes.** Rule (A) holds the open angular chain at L53.  Under the RAM + swap ceiling, the L77 and L89 look-past
   references are BUILT, with a Swaps WARN, instead of refusing the run.
@@ -119,7 +119,7 @@ are the levers at our own grids.
     earn their keep: they are reused unbuilt in rounds 1 and 2.
   - Expected U0 wall after both: ~1300 s.  To be re-measured on the next box day: wall and swap episodes.
 
-**Re-measured with both fixes** (licoo2-ret2, commit 5011377cf = e9f022acb (main 96cd1355e) + these decks, archived as tag `lane-s-retmeasure2`; U0, T8, same box, 2026-12-13):
+**Re-measured with both fixes** (licoo2-ret2, commit 5011377cf = e9f022acb (main 96cd1355e) + these decks, archived as tag `archive/lane-s-retmeasure2`; U0, T8, same box, 2026-12-13):
 
 | U = 0, T8 | before (771689446) | after (5011377cf) |
 |---|---|---|
