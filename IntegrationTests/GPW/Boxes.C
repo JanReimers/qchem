@@ -224,6 +224,64 @@ TEST(GPW_SiBox, Γ_Uni_Imp_eqUnfolded)
 }
 
 
+// POLICY RestoredOffDirectMinManifold, THE BOUNDARY STOP (OpenWork 3A [G2][G7]; user ruling 2026-12-16, "(A) go with the cold recipe.
+// Follow the data."; controller: correct only at the next SCF boundary).  A restored density can be INTEGER, with an integer first fill,
+// and still leave GDM's manifold one step later: LiCoO2's raster-pilot round 1.  Here the change is the spin state, a WARM difference: the
+// Si atom's integer TRIPLET restarts as a polarized SINGLET.  Init's levels put one occupied p 2.5 mHa below an empty degenerate pair (the
+// first fill is integer), and iteration 2's Fock brings the up p level together, so its fill shares 1 electron over two orbitals
+// (Tr D'^2 1.5 of 2).  The Ladder retreats off GDM there; the restored stage must END at that boundary (its health row) and a NEW stage
+// run on the COLD recipe (accelerator Null, Pulay on D; the policy row) and converge.
+TEST(GPW_SiBox, Γ_Uni_Pol_RestoredStageThatLeavesGDMsManifoldGoesCold)
+{
+    const Material box=qchem::Materials::Get("Si_box16");
+    const Lattice_3D lat=LatticeOf(box);
+    auto options=[&](const std::string& label, int multiplicity, SCFParams::DegenerateLevelFill fill)
+    {
+        RunOptions o=OptionsFor(box, label);
+        o.solid.densityEcut=10.0;
+        o.solid.images=BasisSet::Gaussian::CellImages::HomeCellOnly;
+        SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+        o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;
+        o.spin=SpinGroup::Polarized; o.multiplicity=multiplicity;
+        SCFParams par=TightGates(60); par.SmearingkT=0.0; par.DegenerateLevels=fill;
+        o.scf=par;
+        return o;
+    };
+    const std::string path=(std::filesystem::path(testing::TempDir())/("si_triplet."+std::to_string(::getpid())+".h5")).string();
+    {
+        RunOptions o=options("Si atom-in-box triplet, integer fill, saved", 3, SCFParams::DegenerateLevelFill::OrbitalByOrbital);
+        o.saveStateTo=path;
+        o.accelerator=qchem::SCFAccelerators::Type::Ladder;   // an integer open shell: GDM's manifold (the cold Pulay recipe flips p orbitals)
+        o.scf.NMaxIter=20;
+        GpwReport report("Si "+o.label, false);
+        // The saved state need only be INTEGER, not converged: this degenerate open shell on the uniform raster crawls at [F,D] ~1e-4
+        // (the rotating-density quadrature note above), and the claim is the restore's.
+        qchem::BoundedSCF bounded("the integer triplet is only the restore's input: its D must be integer-filled, not converged");
+        auto c=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(*box.cell), o)).TakeValue(); (void)c->Converge();
+    }
+    {   // the saved D is INTEGER: every occupation empty or full, so no fact of the saved D alone sends this restore cold
+        auto st=qchem::ReadState(path);
+        ASSERT_TRUE(st);
+        for (const auto& b : st->blocks)
+            for (double f : b.f) EXPECT_TRUE(std::fabs(f)<1e-8 || std::fabs(f-1.0)<1e-8) << "saved occupation " << f;
+    }
+    RunOptions o=options("Si atom-in-box singlet, restored from the integer triplet", 1, SCFParams::DegenerateLevelFill::Shared);
+    GpwReport report("Si "+o.label, false);
+    const auto setup=SolidSetup::Resolve(lat, MakeBasis(*box.cell), o);
+    // Gates the cold stage can meet: E settles to 1e-8 by its iteration 16, while drho wanders in 1e-5..3e-4 (the rotating degenerate density
+    // on the uniform raster, as above); the claim is the stop and the cold stage, not this shell's tight density.
+    SCFParams gates=ProductionGates(); gates.SmearingkT=0.0; gates.DegenerateLevels=SCFParams::DegenerateLevelFill::Shared;
+    auto c=qchem::SolidCalculation::Restart(path, setup, gates);
+    ASSERT_TRUE(c) << c.Error().details;
+    const auto rows=qchem::policy::Rows(qchem::report::CurrentRunReport(), "RestoredOffDirectMinManifold");
+    ASSERT_EQ(rows.size(), 1u) << "the restored stage left GDM's manifold: one cold stage, once";
+    EXPECT_EQ(rows.front()["verdict"], "choose");
+    EXPECT_NE(qchem::report::CurrentRunReport().dump().find("restoredStageStopped"), std::string::npos) << "the stopped stage files its health";
+    auto r=(*c)->Result();
+    ASSERT_TRUE(r) << Why(r);
+    EXPECT_NEAR(r->TotalCharge(), 4.0, 1e-6);
+}
+
 // (tier 4b, gate a) THE POLARIZED SOLID PIPELINE: Na pseudo-atom in a box, DOUBLET (doc/SymmetryUpgradePlan.md
 // §4).  The minimal end-to-end TWO-CHANNEL GPW run: Na q1 GTH PP, S=1/2, moment 1 -- spin-resolved D through
 // Crystal_EC(nUp=1,nDown=0), the dcmplx composite WF under SpinGroup::Polarized (two Bloch channels), and the spin-native Becke XC

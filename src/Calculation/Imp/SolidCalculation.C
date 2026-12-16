@@ -322,6 +322,11 @@ struct SolidCalculation::Imp
     bool                                        stageIterated = false;  //!< the current stage's graph has iterated (a schedule's stage 0 then rebuilds)
     SCFStageKind                                stageKind = SCFStageKind::Cold; //!< what the CURRENT stage starts from
     std::string                                 stageAskedBy;                   //!< who stated a non-Auto accelerator when it was not the caller ("" = the caller)
+    //! POLICY RestoredOffDirectMinManifold's boundary stop: the iteration at whose end a restored kT = 0 Ladder stage was ended because its
+    //! Ladder retreated off GDM (set by the stage's boundary hook, consumed by RunStage), and the iterations such stopped stages ran in this
+    //! RunStage (the run's cost counts them: the pilot's re-convergence total; the panel budgets count every Iterate already).
+    std::optional<size_t>                       retreatStopAt;
+    size_t                                      stoppedStageIterations=0;
     std::vector<std::string>                    stageDeviations;                //!< the stated knobs beside a named recipe (its report)
     bool                                        stageRestored = false;  //!< the CURRENT stage starts from a RESTORED state (Restart: same Hamiltonian)
     //! An EXACT RESUME's saved energy, until the first Converge reports the resumed one beside it (then cleared): the line
@@ -1784,7 +1789,43 @@ bool SolidCalculation::RunStage(const SCFParams& params)
     itsImp->stageDeviations=std::move(knobs.deviations);
     const SCFParams own=CapRestoredStep(itsImp->stageKind, AskedAccelerator(), knobs.params,
                                         Iterator()->ResolveMixing(knobs.params, AutoMixingRecipe()).Mixer==SCFParams::Mixing::Linear);
+    itsImp->stoppedStageIterations=0;
     (void)IterateStage(own);
+    // POLICY RestoredOffDirectMinManifold (OpenWork 3A [G2][G7]; user ruling 2026-12-16, "(A) go with the cold recipe.  Follow the data.";
+    // controller: correct only at the next SCF boundary).  A restored kT = 0 density whose fill left GDM's integer-occupation manifold (a shared
+    // partly filled degenerate level) cannot use GDM's warm start: the Ladder retreats to DIIS, which beside a linear step limit-cycled or
+    // crawled.  No reading at stage entry sees it -- LiCoO2's saved D and its first fill on the raised rasters are both integer; the shared
+    // level appears in iteration 2's Fock -- so the stage's watch (IterateStage) ENDS the stage at that boundary, and a NEW stage starts here
+    // on the COLD recipe (accelerator Null, the Auto mixer's Pulay on D) from the stopped stage's density.  MEASURED (lane S 2026-12-16):
+    // LiCoO2 PBE k222's eps 1e-3 pilot round-1 restore, the Ladder not converged at 80, the cold recipe 47; the raster pilot's restored rounds
+    // on GPW_SiBox Γ and GPW_Al Γ (Unfolded 56 -> 44, Finite 41 -> 35, Al 92 -> 59 iterations in all; the energies unmoved).
+    if (itsImp->retreatStopAt)
+    {
+        const size_t n=*itsImp->retreatStopAt;
+        itsImp->retreatStopAt.reset();
+        itsImp->stoppedStageIterations+=Iterator()->GetIterationCount();
+        const std::string health="the restored kT = 0 stage STOPPED at the end of iteration "+std::to_string(n)+": its Ladder retreated off "
+                                 "GDM (the fill shares a partly filled degenerate level, outside GDM's integer-occupation manifold)";
+        std::cout<<"["<<Tag()<<"] "<<health<<std::endl;
+        {
+            qchem::report::Scope stopped("restoredStageStopped");   // the stopped stage's HEALTH, beside its scf record
+            qchem::report::Set("iteration", (long)n);
+            qchem::report::Set("why", health);
+        }
+        policy::Report("RestoredOffDirectMinManifold",
+                       "a NEW stage on the COLD recipe (accelerator Null, Pulay on D) from the stopped stage's density, not the Ladder",
+                       policy::Verdict::Choose,
+                       "the restored density left GDM's integer-occupation manifold at iteration "+std::to_string(n)+", so GDM's warm start "
+                       "cannot use it: the Ladder retreated to DIIS, which limit-cycled or crawled beside a linear step (LiCoO2 PBE k222: not "
+                       "converged at 80; the cold recipe 47)");
+        RecipeKnobs cold=FillRecipeKnobs(itsImp->stageRecipe, SCFStageKind::Carried, params);   // the cold recipe: Null + the Auto mixer
+        cold.params.NMaxIter = params.NMaxIter>n ? params.NMaxIter-n : 1;   // the run's NMaxIter holds over both stages
+        BuildStage("policy RestoredOffDirectMinManifold: the restored stage left GDM's manifold at iteration "+std::to_string(n),
+                   SCFAccelerators::Type::Null, itsImp->stageRecipe, std::move(itsImp->cd), cold.params);
+        itsImp->stageAskedBy="policy RestoredOffDirectMinManifold (the restored stage left GDM's integer-occupation manifold)";
+        itsImp->stageDeviations=std::move(cold.deviations);
+        (void)IterateStage(cold.params);
+    }
     // THE PILOT'S START, CONDITIONING-AWARE (2026-11-01, beta-MnO2 on a dense-d basis, lambda_min(S) 6.75e-7).  An unresolved run starts on
     // the ball's own rasters (cheap; the pilot raises what the converged D shows it needs) -- but the orthonormal frame amplifies a
     // matrix-element error by up to 1/lambda_min, and there a cheap start's alias (x 8: e^-8 = 3e-4) wrecked the first diagonalization
@@ -1863,6 +1904,21 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
                        + " MOM="+(params.UseMOM?"on":"off")+" KerkerG0="+std::to_string(resolved.KerkerG0)
                        + " PulayDepth="+std::to_string(resolved.PulayDepth)+" NMaxIter="+std::to_string(params.NMaxIter);
     itsImp->samplingScfWorst=0.0; itsImp->samplingScfFirstOver=0;
+    // POLICY RestoredOffDirectMinManifold's WATCH (OpenWork 3A [G2][G7]): a restored kT = 0 stage on the Ladder ends at the boundary of the
+    // iteration whose Ladder retreated off GDM for the manifold reason (the accelerator's read-only fact), and RunStage starts a NEW stage
+    // on the cold recipe.  Nothing is swapped inside Iterate: the stop is the run-control hook's (composed, so run control keeps working).
+    itsImp->retreatStopAt.reset();
+    if (itsImp->stageRestored && params.SmearingkT==0.0 && itsImp->stageAccel==SCFAccelerators::Type::Ladder)
+    {
+        const SCFAccelerators::SCFAccelerator* acc=Accelerator();
+        Iterator()->SetBoundaryHook([this, acc, runControl=RunControlHook()](size_t iteration) -> bool
+        {
+            if (runControl(iteration)) return true;
+            if (!acc->RetreatedOffDirectMin()) return false;
+            itsImp->retreatStopAt=iteration;
+            return true;
+        });
+    }
     Iterator()->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy (here: only the kind holds these params)
     qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")
     policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
@@ -3612,7 +3668,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             qchem::AuditSCF audit;   // the pilot's re-convergence: a panel budget prints it apart and does not gate on it (qchem.SCFCap)
             (void)ConvergeStage(params);
         }
-        itsImp->pilotCost.reconvergeIterations+=Iterator()->GetIterationCount();
+        itsImp->pilotCost.reconvergeIterations+=Iterator()->GetIterationCount()+itsImp->stoppedStageIterations;   // a stopped stage's too
         if (!itsImp->converged)
         {
             std::cout<<tag<<"the re-convergence on the raised rasters FAILED: the run's result is that failure"<<std::endl;
@@ -4721,6 +4777,7 @@ const WaveFunction::cWaveFunction& SolidCalculation::ResponseWaveFunction() cons
 void   SolidCalculation::OnIteration(Observer obs)      { CalculationImp::OnIteration(std::move(obs)); AttachProbes(); }
 bool   SolidCalculation::DidConverge()    const         { return itsImp->converged; }
 size_t SolidCalculation::IterationCount() const         { return Iterator()->GetIterationCount(); }
+size_t SolidCalculation::StoppedStageIterations() const { return itsImp->stoppedStageIterations; }
 
 const RunDiagnostics& SolidCalculation::Diagnostics() const { return itsImp->diag; }
 

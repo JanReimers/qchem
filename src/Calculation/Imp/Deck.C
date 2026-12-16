@@ -2400,6 +2400,12 @@ static void FileRefusal(RunOutcome& out, const std::string& policy, const std::s
 template <class Calc> static json RunSummary(const Calc& calc, double setupSeconds, double scfSeconds)
 {
     json j={{"setupSeconds",setupSeconds},{"scfSeconds",scfSeconds},{"iterations",calc.IterationCount()},{"peakRSS_MB",qchem::report::PeakRSS_MB()}};
+    if constexpr (std::is_same_v<Calc, SolidCalculation>)   // a restored stage STOPPED before the final one (RestoredOffDirectMinManifold): its cost
+        if (const size_t s=calc.StoppedStageIterations(); s>0)
+        {
+            j["iterationsTotal"]=calc.IterationCount()+s;
+            j["stages"]=2;
+        }
     if constexpr (std::is_same_v<Calc, MoleculeCalculation>)
     {
         const auto S=calc.SizedSetup();
@@ -2418,7 +2424,12 @@ static std::string RunSummaryLine(const RunOutcome& out)
     const json& r=out.run;
     if (r.is_object())
     {
-        os<<" iterations="<<r.value("iterations",0L)   // not `iters=`: the result line already prints that, and scripts/anchordiff sums every one<<std::setprecision(4)<<" setup_s="<<r.value("setupSeconds",0.0)<<" scf_s="<<r.value("scfSeconds",0.0)
+        // `iterations=`, not `iters=`: the result line already prints that, and scripts/anchordiff sums every one.  (The setup_s / scf_s
+        // inserts used to sit INSIDE this comment's line, so the line never printed them.)
+        os<<" iterations="<<r.value("iterations",0L);
+        if (r.contains("iterationsTotal"))   // a stopped restored stage before the final one: the run's total, key=value as the rest
+            os<<" iterationsTotal="<<r["iterationsTotal"].get<long>()<<" stages="<<r["stages"].get<long>();
+        os<<std::setprecision(4)<<" setup_s="<<r.value("setupSeconds",0.0)<<" scf_s="<<r.value("scfSeconds",0.0)
           <<" peakRSS_MB="<<r.value("peakRSS_MB",0.0);
         if (r.contains("mesh")) os<<" mesh="<<r["mesh"]["nRadial"].get<int>()<<"/"<<r["mesh"]["angularDegree"].get<int>();
         if (r.contains("pilotRounds")) os<<" pilotRounds="<<r["pilotRounds"].get<int>();
