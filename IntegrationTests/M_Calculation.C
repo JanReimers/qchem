@@ -29,7 +29,9 @@ import qchem.Reporting;    // report:: -- the run report the facade emits (scf s
 import qchem.Hamiltonian.Types;   // CoulombRoute / CoulombFit (the δ-fit sharing gate)
 import qchem.Mesh;                // qcMesh::MeshParams
 import qchem.Diagnostics;         // Diagnostics::Scoped (the GDM trace, DZVP_Si repick gate)
+import qchem.Tests.MoleculeHarness;   // MakeBoron, MakeO2Along, ExpectO2SharedFromBothSeeds, StatePath, Iterates
 using namespace qchem;
+using namespace qchem::tests;
 
 using qchem::MoleculeCalculation;
 
@@ -309,13 +311,6 @@ TEST(DZVP_H2O, HF_SamplesItsDensityAndOrbitals)
 // public front door with {.type="Ladder"}, and pins the converged energy as a did-E-move anchor.
 // This is ALSO the behavioural anchor for the scalar-agnostic accelerator-manager face
 // (doc/RealComplexPlan.md §6): one non-template manager driving the real molecular path.
-static Molecule MakeBoron()
-{
-    Molecule b;
-    b.Insert(Site{5, Vector3D<double>(0, 0, 0)});
-    return b;
-}
-
 TEST(DZVP_B, HF_M2_Ladder_Anchor)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
@@ -362,25 +357,6 @@ TEST(DZVP_B, HF_M2_Shared_SAD_TakesTheSharedState)
 //     degree 29, grid rotated 0.37    split 0.002 mHa  -> -149.2962220
 // Both orientations are gated: aligned with z (symmetry-blocked, pi_g split over b2g/b3g) and along a generic axis (one block), where no
 // finite angular rule is symmetric and only a fine one keeps the split far inside MergeTol.
-static Molecule MakeO2Along(const Vector3D<double>& axis)
-{
-    const Vector3D<double> u=axis/norm(axis);
-    Molecule m;
-    m.Insert(Site{8, u* 1.141});
-    m.Insert(Site{8, u*-1.141});
-    return m;
-}
-static void ExpectO2SharedFromBothSeeds(const Molecule& o2, bool symmetry)
-{
-    SCFParams shared; shared.DegenerateLevels=SCFParams::DegenerateLevelFill::Shared;
-    for (auto seed : {qchem::ChargeDensity::SeedStrategy::SAD, qchem::ChargeDensity::SeedStrategy::CoreGuess})
-    {
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.model=Model::HF, .imposeSymmetry=symmetry, .seed=seed, .scf=shared, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
-        ASSERT_TRUE(calc->Result());
-        EXPECT_NEAR(calc->Energy(), -149.2962220, 1e-6)
-            << (seed==qchem::ChargeDensity::SeedStrategy::SAD ? "SAD" : "core") << " seed: the shared state, not the broken -149.5438874";
-    }
-}
 TEST(DZVP_O2, HF_Imp_Shared_ReachesTheSharedStateFromBothSeeds)
 {
     ExpectO2SharedFromBothSeeds(MakeO2Along(Vector3D<double>(0, 0, 1)), true);
@@ -443,18 +419,6 @@ TEST(DZVP_H2O, HF_Ladder_ARungEnteredAtTheSeedStepsInsideItsTrustToTheDIISAnswer
 //====================================================================================================
 //  SAVE / RESTART (V-FACADE-STATE, lane A 2026-11-09)
 //====================================================================================================
-static std::string StatePath(const std::string& leaf)
-{
-    return (std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_"+leaf)).string();
-}
-
-//! A restart's iterates, as its observer sees them (the first one is the claim: CLAUDE.md, pin a restart's FIRST iterate).
-struct Iterates
-{
-    std::vector<double> E;
-    MoleculeCalculation::Observer Sink() {return [this](const qchem::SCFIterator::IterationRow& r){ E.push_back(r.eb.GetTotalEnergy()); };}
-};
-
 // THE SPIN WIDENING, molecule (OOD-SOLID G4 spinGroup row; user ruling 2026-12-03; structure neutral, controller 2026-12-03): the stretched
 // H2 bond, saved RESTRICTED (RHF, both spins sharing each orbital), restored into a polarized run seeded up on one H and down on the other
 // -- the broken-symmetry singlet, the state the bond really dissociates to.  Opposite site signs, which a triplet seed would not test.

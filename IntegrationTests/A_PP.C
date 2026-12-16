@@ -27,9 +27,11 @@ import qchem.Types;                  // Vector3D
 import qchem.SCFIterator;            // SCFParams
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
 import qchem.Mesh.Radial;   // MakeRadial (V-MESH-FACTORY step 5: qchem.Mesh.Quadrature no longer re-exports the radial factory)
+import qchem.Tests.AtomHarness;      // HeavyCorePseudoAtom, PseudoAtomHF, kHFPPEps
 using namespace qchem;
 using namespace qchem::Pseudopotential;
 using enum BasisSetAccuracy;
+using namespace qchem::tests;
 
 // Silicon, 4 valence electrons (GTH-LDA q4).  The KB nonlocal projectors lift the over-bound local-only s
 // state back toward the all-electron valence; total energy + valence charge pinned (Slater/Medium).
@@ -170,13 +172,6 @@ TEST(SL_Si, PP_Pol_LiesAtOrBelowUnPol)
 // ATOM at the same GTH-PADE-q, configuration and multiplicity (GRID_POINTS 3000, 60 GTOs per l: scripts/gen-valence-seeds) to < 0.1 mHa
 // in the Gaussian High pool.  A wrong configuration or spin state misses by tens to hundreds of mHa.
 // One test per pseudo-atom (the test grammar: <Basis>_<Element>.PP[_Pol]_CP2K, lane G 2026-12-15).
-static void HeavyCorePseudoAtom(int Z, int q, const char* el, SpinGroup spin, double cp2k)
-{
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, {.spin=spin, .pp="gth-lda-valence", .species={{el,q}}, .scf={.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-6, .MergeTol = 1e-7}, .atom={.type=AtomType::Gaussian, .basisPool=High}})).TakeValue(); (void)calc->Converge();
-    EXPECT_TRUE(calc->IsConverged());
-    EXPECT_NEAR(calc->TotalCharge(), double(q), 1e-9);
-    EXPECT_NEAR(calc->Energy(), cp2k, 3e-4);   // ORACLE: CP2K ATOM (ours within 0.07 mHa)
-}
 TEST(SG_Kr, PP_CP2K)     { HeavyCorePseudoAtom(36,  8, "Kr", SpinGroup::UnPolarized, -18.436585); }   // Kr q8 over [Ar] 3d^10
 TEST(SG_Gd, PP_Pol_CP2K) { HeavyCorePseudoAtom(64, 18, "Gd", SpinGroup::Polarized,  -108.028903); }   // Gd q18 over [Kr] 4d^10, 4f^7 5d^1 high spin
 TEST(SG_I,  PP_Pol_CP2K) { HeavyCorePseudoAtom(53,  7, "I",  SpinGroup::Polarized,   -11.479589); }   // I q7 over [Kr] 4d^10 (rule B)
@@ -265,22 +260,6 @@ TEST(A_PP, PerLKleinmanBylanderOracle)
 // exponent per occupied l (scripts/pyscf_hf_pp_atom_oracle.py).  Spherical states only, so PySCF's integer state is the radial atom's:
 // closed shells and the high-spin half-filled 2p3.  The gate is the run's eps: the PP quadrature is the only difference (PySCF's are
 // analytic).
-namespace
-{
-const std::vector<double> kHFPPExponents=[]{ std::vector<double> e; for (int k=0;k<12;k++) e.push_back(0.04*std::pow(2.2,k)); return e; }();
-constexpr double kHFPPEps=1e-6;   // Ha: the run's accuracy target, which sizes its radial mesh (the PP quadrature)
-double PseudoAtomHF(int Z, const char* el, int q, std::vector<int> ls, SpinGroup spin)
-{
-    RunOptions o{.spin=spin, .model=Model::HF, .pp="gth-lda-valence", .species={{el,q}}};
-    o.accuracy.eps=kHFPPEps;
-    for (int l : ls) o.atom.exponentsByL.push_back({l, kHFPPExponents});
-    o.atom.type=AtomType::Gaussian;
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, o)).TakeValue(); (void)calc->Converge();
-    EXPECT_TRUE(calc->IsConverged()) << el << " HF under the PP must converge";
-    std::cout << "[HF+PP atom] " << el << " q" << q << " E = " << std::setprecision(12) << calc->Energy() << std::endl;
-    return calc->Energy();
-}
-} //anon
 TEST(SG_Ne, PP_HF_MatchesPySCF)    { EXPECT_NEAR(PseudoAtomHF(10, "Ne", 8, {0,1}, SpinGroup::UnPolarized), -34.6948619496, kHFPPEps); }
 TEST(SG_Mg, PP_HF_MatchesPySCF)    { EXPECT_NEAR(PseudoAtomHF(12, "Mg", 2, {0},   SpinGroup::UnPolarized), -0.8058825798,  kHFPPEps); }
 TEST(SG_N,  PP_HF_M4_MatchesPySCF) { EXPECT_NEAR(PseudoAtomHF(7,  "N",  5, {0,1}, SpinGroup::Polarized),   -9.6919050983,  kHFPPEps); }

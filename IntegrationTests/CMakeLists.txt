@@ -47,8 +47,10 @@ add_executable(ITMain gtestmain.C
 
 target_compile_definitions(ITMain PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
 target_compile_definitions(ITMain PRIVATE ${BasisDataPath})
-# THE CONVERGENCE PANEL's deck runner (doc/SCFRobustnessPlan.md §4): a module of ITMain itself (it needs BASISSET_DATA_PATH).
-target_sources(ITMain PRIVATE FILE_SET panel_modules TYPE CXX_MODULES FILES GPW/Panel.C GPW/FixedD.C)   # FixedD: the short tier's fixed-D probe (tier escapes)
+# ITMain's own modules: THE CONVERGENCE PANEL's deck runner (doc/SCFRobustnessPlan.md §4; it needs BASISSET_DATA_PATH), FixedD (the
+# short tier's fixed-D probe, tier escapes), and the molecule / atom harnesses (qchem.Tests.MoleculeHarness / AtomHarness: every helper
+# of the flat M_* / A_* test files, so a test can move between files; they use gtest, so they live in ITMain, not a harness library).
+target_sources(ITMain PRIVATE FILE_SET panel_modules TYPE CXX_MODULES FILES GPW/Panel.C GPW/FixedD.C Molecule/Harness.C Atom/Harness.C)
 set_property(TARGET ITMain PROPERTY CXX_STANDARD 23)
 
 target_include_directories(ITMain PRIVATE

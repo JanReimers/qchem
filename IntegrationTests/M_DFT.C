@@ -30,22 +30,9 @@ import qchem.Structure;              // Molecule, Atom
 import qchem.Types;                  // Vector3D
 import qchem.Hamiltonian.Types;   // VxcFit
 import qchem.ChargeDensity.Seed;   // SeedStrategy (the Ionic SAD gates)
+import qchem.Tests.MoleculeHarness;   // the molecule makers, kTight60/80, and the run-and-compare drivers
 using namespace qchem;
-
-static Molecule MakeN2()
-{
-    Molecule m;
-    m.Insert(Site{7, Vector3D<double>(-1.03, 0, 0)});
-    m.Insert(Site{7, Vector3D<double>( 1.04, 0, 0)});
-    return m;
-}
-static Molecule MakeO2()         // O2 at the experimental bond length ~1.208 Ang = 2.282 bohr, along z
-{
-    Molecule m;
-    m.Insert(Site{8, Vector3D<double>(0, 0,  1.141)});
-    m.Insert(Site{8, Vector3D<double>(0, 0, -1.141)});
-    return m;
-}
+using namespace qchem::tests;
 
 // Anchors are the converged Xalpha total energies (deterministic regression sentinels -- "did E
 // move", NOT the physical energy; exchange-only Xalpha at these alphas is not calibrated to it).
@@ -96,12 +83,6 @@ TEST(DZVP_H2O, Sph_Xalpha_MatchesPySCF)
     EXPECT_NEAR(calc->Energy(), -76.1041047565, 1e-5);
     EXPECT_NEAR(calc->Energy(), -76.10410443, 3e-5) << "ORACLE: PySCF spherical, exact J and XC";
 }
-
-// THE TIGHT RE-CONVERGE these tests run after the constructor's default one.  It lives in the SETUP (\c RunOptions::scf, R10) and
-// \c Converge() runs it: a whole SCFParams handed to Converge would reset every unnamed field to its library default.
-static const SCFParams kTight60 = {.NMaxIter = 60, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-9, .MinVirial = 1e2, .MinFD = 1e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = false};
-static const SCFParams kTight80 = {.NMaxIter = 80, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-9, .MinVirial = 1e2, .MinFD = 1e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = false};
-static const SCFParams kTightHF_Verbose = {.NMaxIter = 80, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-8, .MinVirial = 1e2, .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = true};   // Verbose => DisplayEigen
 
 // Polarized Xalpha water through the facade's DEFAULT (auto SAD) seed.  This used to SEGFAULT: the SAD seed
 // is a spin-agnostic total density, and the polarized Vxc null-derefed when its dynamic_cast<Polarized_CD>
@@ -154,23 +135,6 @@ TEST(DZVP_O2, LDA_M3_MatchesPySCF)
 // each seed library carries its Hund pair (moment 2): the valence O q6 under the GTH pseudopotential, the all-electron O since the light
 // open-shell neutrals were regenerated with their pairs (the same day).  So the polarized run's Auto seed (SAD) plants each O's triplet, scaled
 // by one factor to the run's moment nUp - nDown = 2 (two O triplets plant 4).  The claim: it reaches the triplet the core guess reaches.
-static void SpinResolvedSeedReachesTheCoreGuessState(const RunOptions& base, const char* what)
-{
-    double E[2]={0,0};
-    const ChargeDensity::SeedStrategy seeds[2]={ChargeDensity::SeedStrategy::Default, ChargeDensity::SeedStrategy::CoreGuess};
-    for (int i=0;i<2;i++)
-    {
-        RunOptions o=base;
-        o.seed=seeds[i];
-        o.scf=kTight80;
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeO2(), o)).TakeValue();
-        ASSERT_TRUE(calc->Converge()) << what << (i ? ": core guess" : ": spin-resolved SAD");
-        E[i]=calc->Energy();
-        std::cout << "[O2 triplet, " << what << "] " << (i ? "core guess" : "spin-resolved SAD") << ": E " << std::setprecision(12) << E[i]
-                  << ", " << calc->IterationCount() << " iterations" << std::endl;
-    }
-    EXPECT_NEAR(E[0], E[1], 1e-7) << what << ": the spin-resolved seed reaches the core guess's triplet";
-}
 TEST(LOWQVB_O2, LDA_M3_TheSpinResolvedSeedReachesTheCoreGuessState)
 {
     SpinResolvedSeedReachesTheCoreGuessState({.multiplicity=3, .model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="valence_lowq_vb"}}, "PP");
@@ -231,33 +195,11 @@ TEST(DZVP_H2O, LDA_M2_IsRefused)
     EXPECT_EQ(refused.Error().policy, "SpinMultiplicity");
 }
 
-// THE AUXILIARY Vxc FIT (VxcFit::Auxiliary -- the Gaussian A1 set), kept as a strategy since δ became the default (user ruling
-// "δ default, A1 kept"; pin 30: it keeps the ONE XC term honest over every fit basis).  At xc.rho exact (the W cell) the one XC term
-// runs it as the fitted-potential sampler: E is the exact XC of rho[D], H the A1 fit of v.  Until FittedVxc's retirement (2026-11-15)
-// eps was fitted for E as well, 1-6 mHa off PySCF with the SAME A1_coul Coulomb fit and exact XC; now 2-80 μHa, second order.
-static Molecule MakeF2()   // ~/Code/cp2k-runs/F2 geometry (bohr)
-{
-    Molecule m;
-    m.Insert(Site{9, Vector3D<double>(0, 0, -1.3343)});
-    m.Insert(Site{9, Vector3D<double>(0, 0,  1.3343)});
-    return m;
-}
-
 // TeF6 SPHERICAL under a pseudopotential -- the case the OpenWork row "a spherical molecular PP run dies on its first H at radial
 // meshes of 50 points or more" was filed on (lane B, 2026-11-05: "Invalid setup of symmetric matrix" at the first diagonalisation for
 // (50,17) (50,29) (80,29) (150,29) (200,35); (30..40,17) ran, Cartesian ran every rung).  FIXED AT HEAD, CAUSE UNIDENTIFIED (lane B,
 // 2026-11-12, doc/Records/OpenWork_History5.md): every rung converges in 11 iterations, and no spherical orbital or A1 fit function is
 // non-finite at any mesh point or at a nucleus.  This is the crash recipe itself: the core seed, DIIS, the first failing mesh, stated.
-static Molecule MakeTeF6()   // octahedron, Te-F 1.82 Angstrom (the 2026-11-05 runs' geometry)
-{
-    const double d=1.82/0.529177210903;
-    Molecule m;
-    m.Insert(Site{52, Vector3D<double>(0,0,0)});
-    for (const Vector3D<double>& r : {Vector3D<double>(d,0,0), Vector3D<double>(-d,0,0), Vector3D<double>(0,d,0), Vector3D<double>(0,-d,0),
-                                      Vector3D<double>(0,0,d), Vector3D<double>(0,0,-d)})
-        m.Insert(Site{9, r});
-    return m;
-}
 TEST(MOLOPTSR_TeF6, Sph_RIJ_LDA_CoreGuess_Converges_Long)
 {
     RunOptions o{.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp_molopt_sr_gth"}};
@@ -276,28 +218,13 @@ TEST(MOLOPTSR_TeF6, Sph_RIJ_LDA_CoreGuess_Converges_Long)
 // seed library held Z 1-10 only, so these took the core guess with a WARN (before 3afed2228 they died on an uncaught throw).  The library
 // now holds every element NIST tabulates (scripts/gen-ae-seeds), and the Auto seed reads it: the SAD start reaches the SAME converged
 // state as the core guess -- a seed changes the path, never the answer.
-static Molecule MakeH2S()   // C2v, S-H 1.336 Angstrom, H-S-H 92.1 degrees (experimental)
-{
-    const double r=1.336/0.529177210903, h=0.5*92.1*3.14159265358979323846/180.0;
-    Molecule m;
-    m.Insert(Site{16, Vector3D<double>(0,0,0)});
-    m.Insert(Site{1, Vector3D<double>(0, r*std::sin(h), r*std::cos(h))});
-    m.Insert(Site{1, Vector3D<double>(0,-r*std::sin(h), r*std::cos(h))});
-    return m;
-}
-static void ExpectSADMatchesCoreGuess(const Molecule& mol, const std::string& basis, double tol)
-{
-    const auto sad=MoleculeSetup::Resolve(mol, {.model=Model::LDA, .molecule={.basis=basis}});
-    ASSERT_EQ(sad->opts.seed, ChargeDensity::SeedStrategy::SAD) << "every element is in the all-electron library, so the Auto rule seeds from SAD";
-    auto a=MoleculeCalculation::Prepare(sad).TakeValue(); (void)a->Converge();
-    auto b=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(mol, {.model=Model::LDA, .seed=ChargeDensity::SeedStrategy::CoreGuess, .molecule={.basis=basis}})).TakeValue(); (void)b->Converge();
-    ASSERT_TRUE(a->Result()) << "the SAD start converges";
-    ASSERT_TRUE(b->Result()) << "the core-guess start converges";
-    EXPECT_NEAR(a->Energy(), b->Energy(), tol) << "one converged state from either start";
-}
 TEST(DZVP_H2S, LDA_eqCoreGuess)    { ExpectSADMatchesCoreGuess(MakeH2S(),  "dzvp", 1e-6); }
 TEST(DZVP_TeF6, LDA_eqCoreGuess_Long) { ExpectSADMatchesCoreGuess(MakeTeF6(), "dzvp", 1e-6); }
 
+// THE AUXILIARY Vxc FIT (VxcFit::Auxiliary -- the Gaussian A1 set), kept as a strategy since δ became the default (user ruling
+// "δ default, A1 kept"; pin 30: it keeps the ONE XC term honest over every fit basis).  At xc.rho exact (the W cell) the one XC term
+// runs it as the fitted-potential sampler: E is the exact XC of rho[D], H the A1 fit of v.  Until FittedVxc's retirement (2026-11-15)
+// eps was fitted for E as well, 1-6 mHa off PySCF with the SAME A1_coul Coulomb fit and exact XC; now 2-80 μHa, second order.
 TEST(DZVP_H2O, RIJ_AuxVxc_LDA_MatchesPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Auxiliary, .coulomb={.auxBasis="A1_coul"}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
@@ -534,39 +461,6 @@ TEST(DZVP_H2O, MultipoleVxc_LDA_MatchesPySCF)
 // A seed is a starting point, so the claim is that it reaches the SAME state as the neutral SAD seed: a closed-shell covalent molecule
 // (water: the rule makes it H+ O2-, the hardest case for a seed), an ionic one (LiF: Li+ F-), and a charged one (OH-, whose extra
 // electron only the fit's charge constraint carries).  The iteration counts print, so a seed that converges slower is visible.
-namespace
-{
-Molecule MakeLiF()    // Li-F 1.564 Angstrom = 2.9555 bohr, along z
-{
-    Molecule m;
-    m.Insert(Site{3, Vector3D<double>(0, 0, 0)});
-    m.Insert(Site{9, Vector3D<double>(0, 0, 2.9555)});
-    return m;
-}
-Molecule MakeHydroxide()    // OH-: O-H 0.97 Angstrom = 1.8330 bohr; the anion's extra electron on the O site
-{
-    Molecule m;
-    m.Insert(Site{8, Vector3D<double>(0, 0, 0), -1.0});
-    m.Insert(Site{1, Vector3D<double>(0, 0, 1.8330)});
-    return m;
-}
-void IonicSADReachesTheSADState(const Molecule& mol, const char* what)
-{
-    using qchem::ChargeDensity::SeedStrategy;
-    double E[2]={0,0};
-    const SeedStrategy seeds[2]={SeedStrategy::SAD, SeedStrategy::IonicSAD};
-    for (int i=0;i<2;i++)
-    {
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(mol, {.model=Model::LDA, .seed=seeds[i], .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
-        const auto r=calc->Result();
-        ASSERT_TRUE(r) << what << (i ? " IonicSAD" : " SAD") << " did not converge";
-        E[i]=r->Energy();
-        std::cout << "[ionic seed] " << what << (i ? " IonicSAD: " : " SAD:       ") << r->IterationCount() << " iterations, E = "
-                  << std::setprecision(12) << E[i] << std::endl;
-    }
-    EXPECT_NEAR(E[1], E[0], 1e-7) << what << ": the ionic seed must reach the SAD state";
-}
-}
 TEST(DZVP_H2O, LDA_IonicSADReachesTheSADState)     { IonicSADReachesTheSADState(qchem::StructureData::GetMolecule("H2O"), "H2O"); }
 TEST(DZVP_LiF, LDA_IonicSADReachesTheSADState)      { IonicSADReachesTheSADState(MakeLiF(), "LiF"); }
 TEST(DZVP_Hydroxide, LDA_IonicSADReachesTheSADState) { IonicSADReachesTheSADState(MakeHydroxide(), "OH-"); }
@@ -599,18 +493,6 @@ TEST(MOLOPT_Hydroxide, Sph_DeltaFit_LDA_KeepsItsChargeVsPySCF)
 // Cartesian valence_lowq_vb (F2 q7, O2 q6 triplet) and DZVP-MOLOPT-GTH (OH- and water, O q6 / H q1): closed and open shells, a charged
 // molecule; OH- and water also spherical.  The O2 triplet needs the SAD seed: its core guess lands on an excited UHF state
 // 0.245 Ha high (PySCF's '1e' guess lands on it too).
-namespace
-{
-double HFUnderPP(const Molecule& m, RunOptions o, const char* what)
-{
-    o.model=Model::HF; o.pp="gth-lda-valence";
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(m, o)).TakeValue(); (void)calc->Converge();
-    EXPECT_TRUE(calc->Result()) << what << ": HF under the PP must converge";
-    std::cout << "[HF+PP] " << what << " E = " << std::setprecision(12) << calc->Energy() << std::endl;
-    return calc->Energy();
-}
-constexpr double kHFPPvsPySCF=1e-7;   // Ha: both analytic; this is the two SCFs' convergence, not a model difference
-} //anon
 TEST(LOWQVB_F2, HF_MatchesPySCF)
 {
     EXPECT_NEAR(HFUnderPP(MakeF2(), {.molecule={.basis="valence_lowq_vb"}}, "F2"), -47.7851419195, kHFPPvsPySCF);
