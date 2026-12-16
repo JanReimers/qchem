@@ -5,7 +5,8 @@
 #     ~/Code/qchem6-runs/<Material>/states/          saved SCF states (SolidCalculation::SaveState, *.h5)
 #
 #   scripts/rundir <app> <Material> [subdir]   create + print the directory (use it as WORK in a job script)
-#   scripts/rundir --audit                     list what is NOT where the convention puts it; exit 1 if anything
+#   scripts/rundir --audit                     list what is NOT where the convention puts it (strays, ungraduated
+#                                              batch work, big scratch, a source or build tree); exit 1 if anything
 #
 # A queued job script says   WORK=$(/home/janr/Code/qchem6/scripts/rundir qe FeS2)   instead of a batch/work/<job> dir, so
 # the outputs never need graduating.  Give the files a self-describing prefix (mno_ckalpha_a0.out, not run1.out): several
@@ -22,7 +23,16 @@ if [ "${1:-}" = "--audit" ]; then
         # (a) loose files directly under <app>-runs (a Material directory is expected there)
         for f in "$d"/*; do
             [ -f "$f" ] || continue
-            case "$f" in *-BASIS|*.py|*.sh) continue;; esac          # shared inputs / helper scripts are allowed at the top
+            case "$f" in *-BASIS|*.py|*.sh|*/README.md) continue;; esac   # shared inputs / helper scripts / the folder's README
+            # The box's scheduled jobs live at the top of qchem6-runs and stay there: the user's crontab names them by path
+            # (controller ruling 2026-12-15).  The entry points, the slot runner, and the files the jobs write beside them.
+            [ "$app" = qchem6 ] && case "${f##*/}" in
+                relchecked-daily|mirror-stage|panel-weekly|tsan-weekly) continue;;     # janr2 crontab entry points
+                mirror-pull) continue;;                                                # janr1's crontab runs it over NFS
+                heavy) continue;;                                                      # the heavy-slot runner (symlink)
+                mirror.console|mirror.log|tsan-weekly.console|archive.log) continue;;  # what those jobs write
+                tsan-weekly.bak-2026-12-07) continue;;   # the ONLY backup of the unversioned tsan-weekly; OpenWork_History5 cites it
+            esac
             echo "STRAY  $f   (a file at the top of $app-runs; belongs in $app-runs/<Material>/)"; bad=1
         done
     done
@@ -38,6 +48,16 @@ if [ "${1:-}" = "--audit" ]; then
     for t in "$ROOT"/*-runs/*/tmp "$ROOT"/*-runs/*/*/tmp; do
         [ -d "$t" ] || continue
         s=$(du -sm "$t" | cut -f1); [ "$s" -ge 500 ] && echo "SCRATCH  ${s} MB  $t   (delete deliberately when the run is banked)"
+    done
+    # (d) a source or build tree inside a runs folder (user 2026-11-06): run data only there.  Build snapshots belong in
+    #     ~/Code/snapshots (scripts/snaprun), checkouts in ~/Code itself.  A marker file finds them: a git checkout, a CMake
+    #     source or build tree.  A snapshot an OLDER snaprun took under qchem6-runs/snap/ shows here while its run is live.
+    for app in $APPS; do
+        d="$ROOT/$app-runs"; [ -d "$d" ] || continue
+        find "$d" -maxdepth 4 \( -name .git -o -name CMakeCache.txt -o -name CMakeLists.txt \) -printf '%h\n' 2>/dev/null | sort -u |
+        awk 'top == "" || index($0, top "/") != 1 { top = $0; print }' |   # the outermost directory of a nested tree only
+        while read -r t; do echo "TREE  $(du -sh "$t" | cut -f1)  $t   (a source or build tree; belongs outside $app-runs)"; done |
+        grep . && bad=1
     done
     exit $bad
 fi
