@@ -167,7 +167,7 @@ void MoleculeCalculation::BuildGraph()
     // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
     // accelerator built in this run (a solid rebuilds one per stage), its Ladder rungs one level further in.
     qchem::SCFAccelerators::AcceleratorParams params = itsSetup->accParams;
-    if (itsStartOnGDM) { params.ladderStartOnGDM=true; itsStartOnGDM=false; }   // the restored stage only (PrepareRestart)
+    ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the base's start rule
     qchem::SCFAccelerators::SCFAccelerator* accel=nullptr;
     { rpt::Row built("accelerators"); accel = qchem::SCFAccelerators::Factory(AskedAccelerator(), params); }   // the setup's, or the stage's (EnterStage)
     const auto seed = itsSetup->opts.seed;
@@ -243,10 +243,10 @@ void MoleculeCalculation::BuildGraph()
         // accelerator it pointed at.
         AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
         if (itsCarry && itsCarry->moved) itsCarry=std::make_unique<const Carry>(CarryOntoThisBasis(*itsCarry));   // a session step
-        SeededIterator(itsCarry && itsCarryExact);   // the exact-resume Pulay policy's first-stage bit
+        SeededIterator(itsCarry && StartExact());   // the exact-resume Pulay policy's first-stage bit
         // The seed's role, filed one level in; a carry is a RESTORE when PrepareRestart judged one (a session's moved carry files its
         // move there too: RestartedFrom is the carry's own summary).
-        FileSeed(!itsCarry ? "Guess" : itsCarryExact ? "ExactResume" : "WorkingDensity", itsCarry && RestartedFrom().has_value());
+        FileSeed(!itsCarry ? "Guess" : StartExact() ? "ExactResume" : "WorkingDensity", itsCarry && RestartedFrom().has_value());
         const bool fromSeed=!itsCarry;
         AdoptIterator(std::unique_ptr<accel_t>(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
@@ -259,11 +259,10 @@ void MoleculeCalculation::BuildGraph()
             // WorkingDensity of the moved Hamiltonian, or an EXACT RESUME of a state saved by this very run, consumed here once.
             std::unique_ptr<scf_t> it(new SCFIter(itsBasis, itsEC, h, a, wf(),
                                      MakeCarriedDensity(*itsCarry).release(), itsStructure.get(),
-                                     itsCarryExact ? qchem::SCFIterator::SeedRole::ExactResume
-                                                   : qchem::SCFIterator::SeedRole::WorkingDensity));
+                                     StartExact() ? qchem::SCFIterator::SeedRole::ExactResume
+                                                  : qchem::SCFIterator::SeedRole::WorkingDensity));
             itsGraphStart=std::move(itsCarry);   // kept until the graph iterates (EnterStage's rebuild from the same start)
-            itsGraphStartExact=itsCarryExact;
-            itsCarryExact=false;
+            KeepGraphStart();
             return it;
         });
         if (fromSeed)
@@ -294,13 +293,12 @@ void MoleculeCalculation::EnterStage(const SCFStage& stage, size_t index)
         if (t==built) return;   // the Prepare'd graph, from its start
         // Prepare built on another accelerator: rebuild on t from the SAME start (the seed, or the restored state, still unconsumed).
         itsCarry=std::move(itsGraphStart);
-        itsCarryExact=itsGraphStartExact;
-        itsStartOnGDM=itsCarryExact && stage.params.SmearingkT==0.0 && t==SCFAccelerators::Type::Ladder;
+        ReturnToGraphStart(stage.params.SmearingkT, t);
         itsPrepared=false;
         return;
     }
     itsCarry=std::make_unique<const Carry>(MakeCarry());   // the density reached, block for block onto the same basis
-    itsCarryExact=false;
+    StartNotExact();
 }
 
 bool MoleculeCalculation::RunStage(const SCFParams& asked)
@@ -438,27 +436,13 @@ void MoleculeCalculation::RebuildSampling()
 
 tBlockedMatrix<double> MoleculeCalculation::BlockDensities() const
 {
-    const auto* wf = Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (!wf) throw std::logic_error("qchem::MoleculeCalculation: no wave function yet (a block density needs a Converge)");
-    tBlockedMatrix<double> out;
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
-        {
-            const size_t n=ibs->GetNumFunctions();
-            const auto* os=dynamic_cast<const qchem::Orbitals::TOrbitals<double>*>(wf->GetOrbitals(ibs->GetIrrep(s)));
-            if (!os) throw std::logic_error("qchem::MoleculeCalculation: a block's orbitals are not real");
-            hmat_t<double> D(n);
-            for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) D(a,b)=0.0;
-            for (const auto* o : os->Iterate<qchem::Orbitals::TOrbital<double>>())
-            {
-                const double f=o->GetOccupation();
-                if (f==0.0) continue;
-                const auto& v=o->GetCoeff();
-                for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) D(a,b)+=f*v[a]*v[b];
-            }
-            out[ibs->GetIrrep(s)]=std::move(D);
-        }
-    return out;
+    // THE SHARED PATH (qchem.SCFState: the snapshot's D = Σ f c c† per block, then the checked blocked D), not a second copy of it with
+    // its own cast to the concrete orbitals (OOD V-STATE-SELF-SAVE: "duplication, not physics"; lane B 2026-12-15).  Bit for bit the same
+    // sum, in the same order, on this run's own blocks (weight 1).
+    const std::vector<StateBlock> blocks=StateBlocks(true);   // throws with no wave function yet (a block density needs a Converge)
+    auto D=CheckedBlockedDensity(SnapshotState(blocks, StateKind()), blocks);
+    if (!D) throw std::logic_error("qchem::MoleculeCalculation: the run's own D does not fit its own blocks: "+D.Error().details);
+    return D->AllReal();
 }
 
 MoleculeCalculation::Carry MoleculeCalculation::MakeCarry() const {return Carry{BlockDensities()};}
@@ -1255,20 +1239,9 @@ try
         c->itsBasis=BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis);   // BuildGraph reuses it
     }
     SavedState state=saved.TakeValue();
-    auto judged=c->JudgeRestart(state, scf.SmearingFunction(), tag);
-    if (!judged) return O::Fail(judged.Error());
-    auto D=CheckedBlockedDensity(state, c->StateBlocks(false));
-    if (!D)
-    {
-        std::cout<<tag<<"REFUSED ("<<path<<"): "<<D.Error().details<<std::endl;
-        return O::Fail(D.Error());
-    }
+    auto D=c->RestoreStart(state, scf, tag, path);   // the base's restore core: judged, checked, recorded, the start armed (its GDM rule)
+    if (!D) return O::Fail(D.Error());
     c->itsCarry=std::make_unique<const Carry>(Carry{.D=D->AllReal()});
-    c->itsCarryExact=judged->exact;
-    // At the answer: a Ladder starts on its GDM rung (kT = 0 only: a smeared stage restored from an integer state would let GDM
-    // engage and never apply the smearing -- the solid's rule, SolidCalculation::PrepareRestart).
-    c->itsStartOnGDM=judged->exact && scf.SmearingkT==0.0 && c->AskedAccelerator()==SCFAccelerators::Type::Ladder;
-    c->RecordRestart(*judged);
     c->BuildGraph();
     c->itsPrepared=true;
     return O::Ok(std::move(c));

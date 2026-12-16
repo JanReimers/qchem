@@ -190,12 +190,10 @@ private:
     tBlockedMatrix<double>        itsRestored;   //!< keyed by irrep (never by position)
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> RestoredDensity() const;   //!< \c itsRestored as a density on this basis
     std::string FunctionalName() const;                                        //!< the model as the fingerprint and summary name it
-    bool                          itsRestoredExact = false;
-    bool                          itsStartOnGDM    = false;   //!< the next accelerator is a Ladder started on its GDM rung, once
     //! THE GRAPH'S START, kept until the graph has iterated: the restored density \c BuildGraph consumed (empty: the setup's seed), so a
-    //! first stage whose accelerator differs from the one \c Prepare built on can rebuild from the same start.
+    //! first stage whose accelerator differs from the one \c Prepare built on can rebuild from the same start (its exactness: the base's
+    //! \c KeepGraphStart).
     tBlockedMatrix<double>        itsGraphStart;
-    bool                          itsGraphStartExact = false;
 
     std::shared_ptr<const AtomSetup>     itsSetup;       //!< every decision resolved once: Z, Ne, the options, the accelerator, the seed (its structure the Hamiltonian shares)
     const ElectronConfiguration*         itsEC    = nullptr;  //!< the setup's (\c AtomSetup::ec), not owned: the setup outlives the calculation
