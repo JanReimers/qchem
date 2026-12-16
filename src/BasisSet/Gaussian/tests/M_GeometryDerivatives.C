@@ -650,21 +650,40 @@ TEST(GeometryDerivatives, PG_CartsERI4PullbacksAreTheFiniteDifferenceOfItsOwnCon
     // The two blocks of a cross pair share ONE parent cache (an ERI4 pair of two parents throws, plan S3a).
     auto even=[](const Structure* st, std::shared_ptr<::qchem::BasisSet::BasisCache> cache){ return std::make_unique<Orbital_IBS>(cache, rvec_t{1.0,0.25}, 1, st); };
     double worstJ=0.0, worstK=0.0;
-    for (bool cross : {false, true})
+    // Three pairings: the block with itself (two densities), the cross pair, and the block with itself on ONE density object -- the self
+    // pair, which the evaluator walks 8-fold (bra <-> ket; lane B 2026-12-16).  A two-density self pair takes the 4-fold walk.
+    enum class Pairing {Self, Cross, OneDensity};
+    for (Pairing pairing : {Pairing::Self, Pairing::Cross, Pairing::OneDensity})
     {
+        const bool cross = pairing==Pairing::Cross;
+        const char* const label = cross ? "cross " : pairing==Pairing::Self ? "self " : "one-density ";
         const auto parent=std::make_shared<::qchem::BasisSet::BasisCache>();
         const auto a=Dzvp(h2o.get(), parent);
         const auto bOwn=even(h2o.get(), parent);
         const BasisSet::Orbital_HF_IBS<double>& A=*a;
         const BasisSet::Orbital_HF_IBS<double>& B=cross ? static_cast<const BasisSet::Orbital_HF_IBS<double>&>(*bOwn) : A;
         const size_t na=a->GetNumFunctions(), nb=cross ? bOwn->GetNumFunctions() : na;
-        std::mt19937 rng(cross ? 17 : 13); std::uniform_real_distribution<double> U(-1,1);
-        rsmat_t Da(na), Db(nb);
+        std::mt19937 rng(cross ? 17 : pairing==Pairing::Self ? 13 : 29); std::uniform_real_distribution<double> U(-1,1);
+        rsmat_t Da(na), DbOwn(nb);
         for (size_t i=0;i<na;i++) for (size_t j=i;j<na;j++) Da(i,j)=U(rng);
-        for (size_t i=0;i<nb;i++) for (size_t j=i;j<nb;j++) Db(i,j)=U(rng);
+        for (size_t i=0;i<nb;i++) for (size_t j=i;j<nb;j++) DbOwn(i,j)=U(rng);
+        const rsmat_t& Db = pairing==Pairing::OneDensity ? Da : DbOwn;
         ASSERT_TRUE(A.CanPullbackERI4(&B));
         const auto FJ=A.MakeDirectPullback(Da, Db, &B, h2o.get()), FK=A.MakeExchangePullback(Da, Db, &B, h2o.get());
         ASSERT_TRUE(FJ && FK);
+        if (cross)
+        {   // THE SWAP the composite's block-pair sweep folds on (it walks k <= l and doubles): (A,Da) against (B,Db) is (B,Db) against (A,Da),
+            // every atom's share included -- the bra <-> ket image of every integral, so equal to summation-order roundoff.
+            const BasisSet::Orbital_HF_IBS<double>& Bh=*bOwn;
+            const auto GJ=Bh.MakeDirectPullback(Db, Da, &A, h2o.get()), GK=Bh.MakeExchangePullback(Db, Da, &A, h2o.get());
+            ASSERT_TRUE(GJ && GK);
+            for (size_t at=0;at<R.size();at++)
+                for (int k=0;k<3;k++)
+                {
+                    EXPECT_NEAR(C((*GJ)[at],k), C((*FJ)[at],k), 1e-11*std::max(1.0,std::fabs(C((*FJ)[at],k)))) << "swapped Coulomb, atom " << at << " axis " << k;
+                    EXPECT_NEAR(C((*GK)[at],k), C((*FK)[at],k), 1e-11*std::max(1.0,std::fabs(C((*FK)[at],k)))) << "swapped exchange, atom " << at << " axis " << k;
+                }
+        }
         auto contractions=[&](const Structure* st)
         {
             const auto parent1=std::make_shared<::qchem::BasisSet::BasisCache>();
@@ -692,8 +711,8 @@ TEST(GeometryDerivatives, PG_CartsERI4PullbacksAreTheFiniteDifferenceOfItsOwnCon
                 auto at_=[&](double s){ auto Rs=R; C(Rs[at],k)+=s; std::shared_ptr<Structure> st=h2o->Clone(); st->MoveSites(Rs); return contractions(st.get()); };
                 const auto p=at_(h), m=at_(-h);
                 const double fJ=(p[0]-m[0])/(2*h), fK=(p[1]-m[1])/(2*h);
-                EXPECT_NEAR(C((*FJ)[at],k), fJ, 2e-6*std::max(1.0,std::fabs(fJ))) << (cross ? "cross " : "self ") << "Coulomb, atom " << at << " axis " << k;
-                EXPECT_NEAR(C((*FK)[at],k), fK, 2e-6*std::max(1.0,std::fabs(fK))) << (cross ? "cross " : "self ") << "exchange, atom " << at << " axis " << k;
+                EXPECT_NEAR(C((*FJ)[at],k), fJ, 2e-6*std::max(1.0,std::fabs(fJ))) << label << "Coulomb, atom " << at << " axis " << k;
+                EXPECT_NEAR(C((*FK)[at],k), fK, 2e-6*std::max(1.0,std::fabs(fK))) << label << "exchange, atom " << at << " axis " << k;
                 largest=std::max({largest, std::fabs(fJ), std::fabs(fK)});
                 worstJ=std::max(worstJ, std::fabs(C((*FJ)[at],k)-fJ)); worstK=std::max(worstK, std::fabs(C((*FK)[at],k)-fK));
             }
@@ -719,18 +738,21 @@ TEST(GeometryDerivatives, PG_CartsERI4PullbacksAgreeWithLibcintsGradients)
     using PGD=BasisSet::Gaussian::Evaluators::PG_Cart_MnD::PGData;
     using LC=BasisSet::Gaussian::Evaluators::PG_LibCint::NR_Evaluator;
     double worst[2]={0.0,0.0};
-    for (bool cross : {false, true})
+    enum class Pairing {Self, Cross, OneDensity};   // OneDensity: the same density object twice, the 8-fold self-pair walk
+    for (Pairing pairing : {Pairing::Self, Pairing::Cross, Pairing::OneDensity})
     {
+        const bool cross = pairing==Pairing::Cross;
         const auto parent=std::make_shared<::qchem::BasisSet::BasisCache>();   // the cross pair shares ONE parent cache (plan S3a)
         const auto a=Dzvp(h2o.get(), parent);
         const auto bOwn=std::make_unique<Orbital_IBS>(parent, rvec_t{1.0,0.25}, 1, h2o.get());
         const BasisSet::Orbital_HF_IBS<double>& A=*a;
         const BasisSet::Orbital_HF_IBS<double>& B=cross ? static_cast<const BasisSet::Orbital_HF_IBS<double>&>(*bOwn) : A;
         const size_t na=a->GetNumFunctions(), nb=cross ? bOwn->GetNumFunctions() : na;
-        std::mt19937 rng(cross ? 23 : 19); std::uniform_real_distribution<double> U(-1,1);
-        rsmat_t Da(na), Db(nb);
+        std::mt19937 rng(cross ? 23 : pairing==Pairing::Self ? 19 : 31); std::uniform_real_distribution<double> U(-1,1);
+        rsmat_t Da(na), DbOwn(nb);
         for (size_t i=0;i<na;i++) for (size_t j=i;j<na;j++) Da(i,j)=U(rng);
-        for (size_t i=0;i<nb;i++) for (size_t j=i;j<nb;j++) Db(i,j)=U(rng);
+        for (size_t i=0;i<nb;i++) for (size_t j=i;j<nb;j++) DbOwn(i,j)=U(rng);
+        const rsmat_t& Db = pairing==Pairing::OneDensity ? Da : DbOwn;
         const auto FJ=A.MakeDirectPullback(Da, Db, &B, h2o.get()), FK=A.MakeExchangePullback(Da, Db, &B, h2o.get());
         ASSERT_TRUE(FJ && FK);
         const LC la(dynamic_cast<const PGD&>(*a), h2o.get());
@@ -741,8 +763,8 @@ TEST(GeometryDerivatives, PG_CartsERI4PullbacksAgreeWithLibcintsGradients)
         for (size_t at=0;at<gJ.size();at++)
             for (int k=0;k<3;k++)
             {
-                EXPECT_NEAR(C((*FJ)[at],k), C(gJ[at],k), 1e-9*std::max(1.0,std::fabs(C(gJ[at],k)))) << (cross ? "cross " : "self ") << "Coulomb, atom " << at << " axis " << k;
-                EXPECT_NEAR(C((*FK)[at],k), C(gK[at],k), 1e-9*std::max(1.0,std::fabs(C(gK[at],k)))) << (cross ? "cross " : "self ") << "exchange, atom " << at << " axis " << k;
+                EXPECT_NEAR(C((*FJ)[at],k), C(gJ[at],k), 1e-9*std::max(1.0,std::fabs(C(gJ[at],k)))) << int(pairing) << " (0 self, 1 cross, 2 one density) Coulomb, atom " << at << " axis " << k;
+                EXPECT_NEAR(C((*FK)[at],k), C(gK[at],k), 1e-9*std::max(1.0,std::fabs(C(gK[at],k)))) << int(pairing) << " (0 self, 1 cross, 2 one density) exchange, atom " << at << " axis " << k;
                 worst[0]=std::max(worst[0], std::fabs(C((*FJ)[at],k)-C(gJ[at],k))); worst[1]=std::max(worst[1], std::fabs(C((*FK)[at],k)-C(gK[at],k)));
             }
     }
