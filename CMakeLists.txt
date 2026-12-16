@@ -331,6 +331,7 @@ set(QCHEM_PERIODIC
     "GPW_MnO2.Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long"          # fixed-D probe of a panel state (~6 min): with the panel, the tier of grid / routing / screen landings (controller 2026-11-29)
     "GPW_NiO.k222_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long"               # same, NiO k222 (~15 min: the Becke Phi tables, OpenWork §4); short twin: GPW_MnO.k222_Uni_..._FixedDHoldsItsAnchor
     "GPW_AlN.k222_CP2KsCellIsStationary_Long"                               # NOT a cheap twin: ONE point on stated grids is 3205 s on 4 threads (lane B 2026-11-22), 89% of the long TIMEOUT; no cold k222 gate (OpenWork §3 AlN row)
+    "GPW_SiBox.Γ_Uni_M3_SavesAnIntegerFill_Long"                              # cold owner of decks/states/SiBox16_triplet_integer_bounded20.h5 (~6 s; refresh SERIALLY); twin: GPW_SiBox.Γ_Uni_Pol_RestoredStageThatLeavesGDMsManifoldGoesCold (short)
 )
 set(_qchemPeriodicOnly ${QCHEM_PERIODIC})
 list(REMOVE_ITEM _qchemPeriodicOnly ${QCHEM_NIGHTLY})
