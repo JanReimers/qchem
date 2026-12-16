@@ -8,6 +8,8 @@ import qchem.SCFCap;             // ReportSCFStopped: a stop fails the running t
 import qchem.Policy;             // policy::Refuse: a schedule stage a kind cannot run as stated
 import qchem.BasisSet.FunctionLabels; // FunctionSites: which site each function sits on (the spin widening)
 import qchem.PeriodicTable;      // GetSymbol: basis.functions names each label's sites by element; the spin widening's messages
+import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row IterateGraph files when a stage's line search reached E's floor
+import qchem.SCFRecipe;             // AutoMixingRecipe: what Mixing::Auto becomes (IterateGraph)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
 
 namespace qchem
@@ -816,24 +818,72 @@ const Blocked_LASolver& CalculationImp::Frames() const
     return *itsFrames;
 }
 
+//====================================================================================================
+//  THE STAGE TAIL (V-CALC-IMP step D): what every kind did on its iterator alike, through its scalar-free face
+//====================================================================================================
+void CalculationImp::WireIterator(RowObserver observer)
+{
+    SCFIterator::SCFIterator* it=IteratorFace();
+    if (!it) throw std::logic_error(Tag()+": WireIterator with no iterator built");
+    it->SetObserver(std::move(observer));
+    it->SetBoundaryHook(RunControlHook());   // run control (qchem.RunControl): stop / save / threads at each iteration's end (the pilot's too)
+}
+
+void CalculationImp::WireIteratorToCaller()
+{
+    ForgetLastRow();
+    WireIterator(KeepingLastRow([this](const SCFIterator::IterationRow& row){ if (IterationObserver()) IterationObserver()(row); }));
+}
+
+bool CalculationImp::IterateGraph(const SCFParams& params)
+{
+    SCFIterator::SCFIterator* it=IteratorFace();
+    if (!it) throw std::logic_error(Tag()+": IterateGraph with no iterator built");
+    const bool ok=it->Iterate(ExactResumeMixing(params, it->ResolveMixing(params, AutoMixingRecipe())));   // the exact-resume Pulay policy
+    policy::ReportGDMEnergyFloor(it->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
+    return ok;
+}
+
+std::optional<SCFFailure> CalculationImp::IteratorFailure(size_t iterations) const
+{
+    const SCFIterator::SCFIterator* it=IteratorFace();
+    if (it && it->Converged()) return std::nullopt;
+    SCFFailure f;
+    if (!it) { f.details=Tag()+": no SCF has run yet (Prepare'd, not converged)"; return f; }
+    const bool refused=!it->UnphysicalStop().empty();
+    f.why        = refused ? SCFFailure::Why::UnphysicalEnergy : SCFFailure::Why::NotConverged;
+    f.iterations = iterations;
+    f.lastEnergy = it->GetEnergy().GetTotalEnergy();
+    f.details    = refused ? it->UnphysicalStop() : "the SCF did not converge in "+std::to_string(f.iterations)+" iterations";
+    if (!refused) f.details += LastIterateGates();
+    return f;
+}
+
 template <class T> void tCalculation<T>::AdoptHamiltonian(std::unique_ptr<ham_t> h)
 {
-    itsScf.reset();          // the iterator over the previous Hamiltonian dies first
+    SwapIterator(nullptr);   // the iterator over the previous Hamiltonian dies first
+    itsScfView=nullptr;
     itsHam=std::move(h);
 }
 template <class T> void tCalculation<T>::AdoptIterator(std::unique_ptr<accel_t> accel, const MakeIterator& make, const HandOff& handOff)
 {
     if (!itsHam) throw std::logic_error(Tag()+": AdoptIterator before AdoptHamiltonian -- an iterator needs the run's Hamiltonian");
-    auto prevScf  =std::move(itsScf);                       // alive until the hand-off has read it
+    scf_t* const prevView=itsScfView;
+    auto prevScf  =SwapIterator(nullptr);                   // alive until the hand-off has read it
+    itsScfView=nullptr;
     auto prevAccel=SwapAccelerator(std::move(accel));       // alive while prevScf (and its wave function) still point at it
-    itsScf=make(itsHam.get(), Accelerator());
-    if (handOff && prevScf) handOff(*itsScf, *prevScf);
+    std::unique_ptr<scf_t> next=make(itsHam.get(), Accelerator());
+    scf_t* const nextView=next.get();
+    SwapIterator(std::move(next));                          // CalculationImp owns it (through its face); this keeps the typed view
+    itsScfView=nextView;
+    if (handOff && prevView) handOff(*nextView, *prevView);
     prevScf.reset();                                        // the previous iterator first,
     prevAccel.reset();                                      // then the accelerator it pointed at
 }
 template <class T> void tCalculation<T>::TearDownGraph()
 {
-    itsScf.reset();
+    SwapIterator(nullptr);
+    itsScfView=nullptr;
     itsHam.reset();
     SwapAccelerator(nullptr);
 }

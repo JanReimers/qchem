@@ -346,10 +346,9 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     if (itsPrepared) itsPrepared=false;                       // Prepare built the graph (in its caller's run): reuse it, once
     else             BuildGraph();
     RecordSmearing(params.SmearingFunction());
-    AttachObserver();
-    (void)Iterator()->Iterate(ExactResumeMixing(params, Iterator()->ResolveMixing(params, AutoMixingRecipe())));   // the outcome is the iterator's Converged(), minted below
+    WireIteratorToCaller();
+    (void)IterateGraph(params);   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
     itsGraphStart.reset();   // the graph has iterated: no stage rebuilds from its start
-    policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     itsIterations=Iterator()->GetIterationCount();
     RebuildSampling();
     // The pilot builds a fresh iterator per raised mesh, so its re-convergences are counted here (OpenWork row, the atom's twin 00dcde5b0).
@@ -369,18 +368,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     return true;
 }
 
-std::optional<SCFFailure> MoleculeCalculation::MakeFailure() const
-{
-    if (Iterator()->Converged()) return std::nullopt;
-    SCFFailure f;   // the molecular facade's detectors: the iterator's own refusal, else a run out of iterations
-    const bool refused=!Iterator()->UnphysicalStop().empty();
-    f.why        = refused ? SCFFailure::Why::UnphysicalEnergy : SCFFailure::Why::NotConverged;
-    f.iterations = itsIterations;
-    f.lastEnergy = Iterator()->GetEnergy().GetTotalEnergy();
-    f.details    = refused ? Iterator()->UnphysicalStop() : "the SCF did not converge in "+std::to_string(f.iterations)+" iterations";
-    if (!refused) f.details += LastIterateGates();
-    return f;
-}
+std::optional<SCFFailure> MoleculeCalculation::MakeFailure() const {return IteratorFailure(itsIterations);}   // the iterator's own refusal, else a run out of iterations
 
 EnergyBreakdown MoleculeCalculation::ProofEnergyTerms() const {return Iterator()->GetEnergy();}
 double          MoleculeCalculation::ProofCharge()      const {assert(itsDensity); return itsDensity->GetTotalCharge();}
@@ -853,13 +841,6 @@ bool MoleculeCalculation::HasQuadratureMesh() const {return qchem::Hamiltonian::
 
 ClientConsumes MoleculeCalculation::Consumes() const {return itsGeometryPoint ? ClientConsumes::MatrixElements : ClientConsumes::Energy;}
 
-void MoleculeCalculation::AttachObserver()
-{
-    ForgetLastRow();   // the base keeps the last row (a failure states its gates); the caller's observer is read at each row
-    Iterator()->SetObserver(KeepingLastRow([this](const qchem::SCFIterator::IterationRow& row){ if (IterationObserver()) IterationObserver()(row); }));
-    Iterator()->SetBoundaryHook(RunControlHook());   // run control (qchem.RunControl): stop / save / threads at each iteration's end
-}
-
 namespace
 {
 std::string MeshName(const qcMesh::MeshParams& m)
@@ -1063,7 +1044,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         itsSetup=next;
         itsCarry=std::make_unique<const Carry>(MakeCarry());
         BuildGraph();
-        AttachObserver();
+        WireIteratorToCaller();
         (void)Iterator()->Iterate(params);
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         itsPilotCost.reconvergeIterations+=Iterator()->GetIterationCount();

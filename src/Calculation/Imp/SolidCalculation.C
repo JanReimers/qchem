@@ -1646,7 +1646,7 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
 void SolidCalculation::AttachProbes()
 {
     auto userObs = IterationObserver();
-    Iterator()->SetObserver([this,userObs](const qchem::SCFIterator::IterationRow& row)
+    WireIterator([this,userObs](const qchem::SCFIterator::IterationRow& row)
     {
         // The detectors read the observable off the breakdown the iteration produced (R1.0h) -- the same
         // number the trace reported, not a second pull.
@@ -1664,8 +1664,7 @@ void SolidCalculation::AttachProbes()
             if (*r>1.0 && itsImp->samplingScfFirstOver==0) itsImp->samplingScfFirstOver=row.iteration;
         }
         if (userObs) userObs(row);
-    });
-    Iterator()->SetBoundaryHook(RunControlHook());   // run control (qchem.RunControl): stop / save / threads at each iteration's end
+    });   // the base wires run control too (qchem.RunControl): stop / save / threads at each iteration's end
 }
 
 void SolidCalculation::EnterStage(const SCFStage& stage, size_t index)
