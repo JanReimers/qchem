@@ -339,8 +339,8 @@ do not "fix" pybind/ yourself. (Built only under `-DQCHEM_PYBIND=ON`.)
   - **WHY: the console report is then an accurate trace of the run SEQUENCE.  Unexpected nesting shows a
     peculiar run sequence at once.**  The first catch: Calculation built the Hamiltonian inside its `basis`
     scope, which root-anchored calls had hidden.
-  - Root-anchored `report::EmitAt` / `EmitSection` are the pattern being RETIRED (about 17 calls left in
-    2026-11), so add no new ones.  When a report nests oddly, fix the run sequence, never the path.
+  - Root-anchored `report::EmitAt` / `EmitSection` are RETIRED: both are gone from `qchem.Reporting` (the last caller,
+    `valgen`, moved to scopes 2026-12-16, lane G ff08ca4a8); do not bring a root-anchored writer back.  When a report nests oddly, fix the run sequence, never the path.
 
 ## Style
 
