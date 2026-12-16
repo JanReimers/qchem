@@ -46,7 +46,7 @@ namespace {
 //! THE MOLECULAR RUN'S ORTHO CHOICE (Auto: no molecular deck key states one): the run's frames (\c CalculationImp::Frames) are built on
 //! it, and every wave function and the mesh audit solve on them (user ruling Q4 2026-12-14: the calculation builds the run's solver and
 //! owns it).  The mesh audit used plain Cholesky until 2026-12-14, another frame than the SCF's wherever Auto drops a near-null mode.
-OrthoChoice MoleculeCalculation::FramesOrtho() const {return {.ortho=Auto};}
+OrthoChoice MoleculeCalculation::FramesOrtho() const {return {.ortho=kMoleculeDefaultOrtho};}
 const SpatialBlockedSpectrum& MoleculeCalculation::FramesSpectrum() const {return itsBasis->GetOverlapSpectrum();}
 
 //! THE SAD BOOTSTRAP'S SIBLING (\c SCFIterator::seed_sibling_t; lane G 2026-12-11): Dirac exchange (alpha 2/3) on the run's mesh, over the
