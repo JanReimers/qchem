@@ -128,6 +128,7 @@ public:
     virtual bool   ExtrapolatesFock() const //ANY rung: a ladder started on GDM can still retreat to DIIS
     { for (const auto& r : itsRungs) if (r->ExtrapolatesFock()) return true; return false; }
     virtual bool   CanLineSearch() const;   //delegates to the active rung's readiness
+    virtual bool   RetreatedOffDirectMin() const {return itsRetreatedOffDirectMin;}
     //! Bail-out: the ACTIVE rung proposed the step, so it is the one that must degrade or declare itself
     //! exhausted.  A rung that cannot retry leaves ITSELF forced-to-diagonalize; the ladder does not hand
     //! off on a rejected step (a hand-off is an ENERGY-progress decision, made in SetEnergy, not a
@@ -159,6 +160,7 @@ private:
     int                          itsNoImprove=0;   //consecutive steps without beating itsBestErr
     bool                         itsSeedRow=false; //!< the next CalculateProjections reads roundoff: no best, no hand-off (SeedRow)
     bool                         itsVetoAnnounced=false; //hand-off veto printed once (reset on any rung change)
+    bool                         itsRetreatedOffDirectMin=false; //!< a RETREAT left a direct-min rung that could not engage; latched
     std::optional<HandOffRequest> itsHandOff;            //a rung change not yet taken by the owner (R1.3)
     double                       itsLastE=0.0, itsPrevE=0.0; //last two reported total energies
 };

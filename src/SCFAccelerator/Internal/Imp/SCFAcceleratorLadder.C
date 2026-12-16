@@ -124,6 +124,7 @@ bool SCFAcceleratorLadder::CalculateProjections()
     {
         itsHandOff=HandOffRequest{Active()->Tag(), itsRungs[itsActive-1]->Tag(),
                                   "ladder RETREAT: rung "+std::to_string(itsActive)+" can no longer engage (occupation structure outside its manifold)"};
+        if (Active()->MayLineSearch()) itsRetreatedOffDirectMin=true;   // the fact RetreatedOffDirectMin reports (latched)
         itsActive--;
         itsBestErr=1e300; itsNoImprove=0; itsVetoAnnounced=false;
     }

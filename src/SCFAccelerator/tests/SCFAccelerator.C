@@ -448,6 +448,7 @@ TEST(SCFAcceleratorLadder, HandOffIsVetoedAndRetreatsOnANonEngageableRung)
     lad.CalculateProjections();
     EXPECT_STREQ(lad.Tag(), "Null") << "the tail hand-off must be VETOED onto a non-engageable rung";
     EXPECT_FALSE(lad.TakeHandOff()) << "a vetoed advance is not a hand-off (R1.3)";
+    EXPECT_FALSE(lad.RetreatedOffDirectMin()) << "a VETOED advance never ran the minimiser: nothing retreated";
 
     // Integer occupations restore the precondition: the same trigger may now advance.
     irrep->UseFD(MakeFock(), MakeDPrime(rmat_t(Identity(N))));
@@ -472,6 +473,13 @@ TEST(SCFAcceleratorLadder, HandOffIsVetoedAndRetreatsOnANonEngageableRung)
         EXPECT_EQ(h->from, "GDM"); EXPECT_EQ(h->to, "Null");
         EXPECT_NE(h->why.find("RETREAT"), std::string::npos);
     }
+    // THE RETREAT IS REPORTED (OpenWork 3A [G2][G7]): the facade ends a restored stage on it and starts a cold one.  Latched: the occupation
+    // structure that made GDM decline can come back.
+    EXPECT_TRUE(lad.RetreatedOffDirectMin()) << "a retreat off a non-engageable GDM rung must be reported";
+    irrep->UseFD(MakeFock(), MakeDPrime(rmat_t(Identity(N))));
+    lad.SetEnergy(-1.0-4e-9);
+    lad.CalculateProjections();
+    EXPECT_TRUE(lad.RetreatedOffDirectMin()) << "latched";
     delete las;
 }
 
