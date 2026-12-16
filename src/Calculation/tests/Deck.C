@@ -1596,11 +1596,14 @@ TEST(Deck, KeysStartingWithAnUnderscoreAreCommentsAndShippedDecksLoad)
 // Every shipped deck VETS: it resolves (postSCF pre-flight included) and its lattice and basis build -- no SCF.  The campaign decks
 // (decks/campaigns, reconstructed from the old logs) are the reason: a stale key, a basis file with no block for an element, or a
 // postSCF the run could not honour is caught by ctest, not by the first hour of the re-run.
-TEST(Deck, EveryShippedDeckVets)
+//! Vets every shipped deck whose path under decks/ (generic form, e.g. "campaigns/NiO/x.json") \a in accepts; returns how many.  The set is
+//! split across several TESTs by folder (the controller, 2026-12-16): Vet runs the solid setup's Admit, so one test over all 82 decks took
+//! 36 s under ctest -j4 load; split, the scheduler spreads it.  The five filters below partition decks/: every deck is vetted exactly once.
+static size_t VetShippedDecks(const std::function<bool(const std::string&)>& in)
 {
     size_t n=0;
     for (const auto& e : fs::recursive_directory_iterator(fs::path(DECKS_DIR)))
-        if (e.path().extension()==".json")
+        if (e.path().extension()==".json" && in(fs::relative(e.path(), fs::path(DECKS_DIR)).generic_string()))
         {
             json j=deck::LoadDeck(e.path(),"x");
             // a panel deck vendors its basis beside itself (decks/panel/, resolved by IntegrationTests/GPW/Panel.C the same way)
@@ -1609,13 +1612,31 @@ TEST(Deck, EveryShippedDeckVets)
                 const fs::path f=j["basis"]["file"].get<std::string>(), beside=e.path().parent_path()/f;
                 if (f.is_relative() && fs::exists(beside)) j["basis"]["file"]=beside.string();
             }
-            deck::RunSpec d; ASSERT_NO_THROW(deck::FromJson(j,d)) << e.path();
+            deck::RunSpec d; EXPECT_NO_THROW(deck::FromJson(j,d)) << e.path();
             deck::VetReport v;
-            ASSERT_NO_THROW(v=deck::Vet(d, fs::temp_directory_path())) << e.path();
+            EXPECT_NO_THROW(v=deck::Vet(d, fs::temp_directory_path())) << e.path();
             EXPECT_FALSE(v.summary.empty()) << e.path();
             ++n;
         }
-    EXPECT_GE(n,1u);
+    return n;
+}
+static bool Under(const std::string& rel, const std::string& dir) {return rel.starts_with(dir+"/");}
+TEST(Deck, EveryShippedDeckVets)   // everything outside decks/campaigns (the top level, bench, ladder, panel, probes)
+{ EXPECT_GE(VetShippedDecks([](const std::string& r){ return !Under(r,"campaigns"); }), 1u); }
+// NiO in two (32 s as one test under -j4 load): its four free frozen-chi decks, the heaviest, apart from the rest
+TEST(Deck, EveryShippedNiOFrozenChiCampaignDeckVets)
+{ EXPECT_GE(VetShippedDecks([](const std::string& r){ return r.starts_with("campaigns/NiO/nio_free_frozen_chi"); }), 1u); }
+TEST(Deck, EveryOtherShippedNiOCampaignDeckVets)
+{
+    EXPECT_GE(VetShippedDecks([](const std::string& r)
+                              { return Under(r,"campaigns/NiO") && !r.starts_with("campaigns/NiO/nio_free_frozen_chi"); }), 1u);
+}
+TEST(Deck, EveryShippedSrVO3CampaignDeckVets)
+{ EXPECT_GE(VetShippedDecks([](const std::string& r){ return Under(r,"campaigns/SrVO3"); }), 1u); }
+TEST(Deck, EveryOtherShippedCampaignDeckVets)
+{
+    EXPECT_GE(VetShippedDecks([](const std::string& r)
+                              { return Under(r,"campaigns") && !Under(r,"campaigns/NiO") && !Under(r,"campaigns/SrVO3"); }), 1u);
 }
 
 // --check REFUSES WHAT THE RUN REFUSES (OpenWork G4, lane S 2026-11-20): a solid deck's Vet runs the setup's own Admit, the entry Prepare
