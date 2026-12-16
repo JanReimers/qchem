@@ -2573,3 +2573,29 @@ folders (D-RUNDATA): `qchem6-runs/{AlN,NaF ×2,Si ×2,TiO2}/` the six `GPW_*_Lon
 them by path (grep of doc/, scripts/, src/, IntegrationTests/, CLAUDE.md).  Check (a) also whitelists a folder's `README.md` and
 `tsan-weekly.bak-2026-12-07` (kept: the one backup OpenWork_History5 cites).  The audit now lists only the three QE `tmp/` scratch dirs.
 
+## V-RUNOPTIONS-BLAST ✅ (lane A 2026-12-16, the OOD burn-down)
+
+The row, verbatim:
+
+| [G3] **V-RUNOPTIONS-BLAST** (controller 2026-12-13, from the user's rule *"a huge rebuild on EXTENSION signals a misplaced dependency"*; lane B measured it during BasisSet stage 3) | Adding one member template to `qchem.BasisSet.BasisCache` (`ReportedFill`, 38cb3ee97) rebuilds **215 of 997** compiled objects (`touch` + `ninja allTests rundeck`: 91 BasisSet, 37 ITMain, 33 Calculation, 26 umbrella, 11 Hamiltonian, 6 ChargeDensity, 4 CLIapps, 3 Fitting).  It is an extension and a template, so moving a body to `Imp/` does not help: the IMPORTERS are the defect.  Two chains: (1) **`qchem.RunOptions` → `qchem.BasisSet.Lattice.BasisSet` → `qchem.BasisSet.PlaneWave.PlaneWave_IBS` → `BasisCache`**, all `export import`.  RunOptions wants only `CellImages`, `GPWTolerances`, `GridAccuracy` (its own comment), and Lattice.BasisSet calls the per-k `PlaneWave_IBS` "an implementation detail" yet re-exports it "(+ the Orbital_PP_IBS service it implements)".  So every Calculation / Setup / Deck / StateView importer sees the concrete PW block and the cache.  (2) The concrete fit families `CoulombDeltaFit_IBS` / `DeltaFit_IBS` re-export `BasisCache` (a block's constructor takes its parent's cache), and `qchem.Fitting.Internal.DeltaDensityFitter` plus Hamiltonian / ChargeDensity TUs import those concrete families.  Also 16 concrete-family interfaces `export import` BasisCache for the constructor argument alone. | **(a) DONE (lane A 2026-12-16)**: RunOptions imports `GPWTolerances` (which carries `GridAccuracy` through `qchem.Accuracy`) and `CellImages` directly; no importer needed a new import.  Re-measured with the same touch: **216 -> 171** (Calculation 33 -> 25, ITMain 37 -> 22, umbrella 26 -> 7, CLIapps 4 -> 2; BasisSet 92, Hamiltonian 11, ChargeDensity 6, Fitting 3 unchanged -- they are (b) and (c)'s).  REMAINDER: (b) `Lattice.BasisSet` stops re-exporting `PlaneWave_IBS` (the client wanting `Orbital_PP_IBS` imports that face); (c) a forward-declared `BasisCache` handle in the families' constructor signatures, so the full class leaves their interfaces.  Re-measure with the same touch; done when an extension of BasisCache stays inside src/BasisSet. · this row |
+
+**How it closed.**  Measured each time with the row's own touch (`touch src/BasisSet/BasisCache.C; ninja allTests rundeck`, objects compiled):
+
+| step | commit | objects | Calculation | ITMain | umbrella | Fitting |
+|---|---|---|---|---|---|---|
+| before | -- | 216 | 33 | 37 | 26 | 3 |
+| (a) RunOptions imports GPWTolerances + CellImages directly | 4557bf02d | 171 | 25 | 22 | 7 | 3 |
+| (b)+(c) | b53feddc9 | 120 | 1 | 13 | 2 | 1 |
+
+(b) as written (drop the `PlaneWave_IBS` re-export) saved nothing on its own: a NON-exported import still rebuilds every importer's
+BMI, so the cut that mattered was `Lattice.BasisSet`'s own `import qchem.BasisSet.Internal.BasisSetImp`, needed only because the
+concrete `PW_BasisSet` / `GPW_BasisSet` were declared in the interface.  They moved into `Imp/BasisSet.C` behind `Factory` /
+`GPWFactory` (every client already held the abstract `Complex_BS`).  (c) as written (a forward-declared `BasisCache` handle) is not
+available under C++ modules: a class cannot be forward-declared from another module.  The cut instead: the data-free face
+`PointCoulombIntegrals` got its own module (`qchem.BasisSet.PointCoulombIntegrals`), which `CoulombDeltaFit_IBS` re-exports, and the δ
+density fitter imports the face alone.  What still rebuilds outside src/BasisSet is concrete wiring by design (`TermFactories`,
+`Fitting/Imp/CoulombOperator`, the Solid/Molecule Calculation Imp units, `gpwprobe`) and tests (13 ITMain TUs through the PW / GPW
+test harnesses, which import internals on purpose; Hamiltonian / ChargeDensity unit tests).  The 89 objects inside src/BasisSet (the
+16 concrete families take the cache in their constructors) are the library's own business.  Release + RelChecked clean, short
+2441/2441.
+
