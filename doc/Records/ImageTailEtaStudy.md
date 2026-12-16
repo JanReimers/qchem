@@ -168,3 +168,247 @@ unshifted k point (`IsGammaOnly`).
 What moves: every energy run with an accuracy target.  At ε 1e-5 the energy τ goes from 2ε to ε/η_E: a k mesh at α_min 0.03-0.25 gets τ 4-16ε
 (a looser screen, fewer images); a Γ-only cell with diffuse functions (LiCoO₂ Γ 1.04) gets τ ≈ ε (tighter).
 
+
+## 9. The second factor: hypotheses (written 2026-12-15, BEFORE any new run or fit)
+
+The task (OpenWork 3A, the second-factor row): α_min explains half of η_tail,H's variance and, off Γ, little of η_tail,E's.  Find what else
+sets them.  The controller's candidates: α_min·L² (shortest lattice vector, or V^(1/3)); the number of images inside τ; the k-mesh density or
+the nearest image under the k-sum; Z_ion / hardness; the raster spacing.
+
+**⚠ Honesty about independence.**  These hypotheses were formed AFTER the §4 survey table was published, so the survey cannot test them
+independently: it is a consistency check only.  The test is the factorial in §9.4, whose points are new.
+
+### 9.0 A data correction first (not a hypothesis)
+
+**LiF's α_min is 0.0857, not 0.03.**  The deck autoTrims: the vet stage removed Li l=0 {0.03} (`s_lif.log`, "[basis trim] vet stage:
+trimmed Li l=0 {0.03}"), and `analyze.py` took the first `alpha_min=` line, which is printed before the trim.  No other survey deck trims.
+The landed formulas still cover the corrected point (η_H 0.21·0.0857^−0.76 = 1.36 ≥ 0.61; η_E 0.025·0.0857^−0.65 = 0.124 ≥ 0.015).  Every
+refit below uses 0.0857.  Inputs gathered without fitting: every survey basis's most diffuse function is an s shell (Li 0.03, Mn 0.10,
+Ni 0.06, O 0.39, ...), so the angular momentum of the diffuse function has no contrast here and is dropped as a candidate.
+
+### 9.1 Hypotheses for η_tail,E (off Γ)
+
+**H6 (primary): the Born–von Kármán supercell, measured in diffuse decay lengths, replaces the Γ flag.**
+- WHY.  A k mesh n₁×n₂×n₃ makes every real-space quantity periodic on the BvK supercell.  A dropped image at R therefore aliases onto
+  R mod (BvK lattice), where it meets D(R) at that short vector.  At Γ every image aliases onto R = 0, where D is largest.  So the energy
+  error is set by how far the nearest aliased image lies, in decay lengths of the diffuse function, not by "Γ or not".
+- REGRESSOR.  x_BvK = d_BvK √α_min, with d_BvK the shortest vector of the BvK supercell (Γ: the cell's own shortest vector).  This is the
+  controller's "nearest image under the k-sum", and it subsumes α_min·L².
+- PREDICTIONS.
+  - log η_E ≈ c + p log α_min + q x_BvK (or q log x_BvK), with q < 0.  It fits better than the Γ flag (R² ≥ 0.80 against 0.70), and the Γ flag
+    adds nothing beside it (|coefficient| < 1 SE).
+  - **The identity (§9.4 F1)**: Si16 at Γ and Si k222 have the same BvK supercell, so at the same D their ΔE per atom must AGREE.  If they
+    do not, H6 is wrong, or the screen treats a supercell and a Bloch sum differently, which would be a defect to chase.  (The survey's
+    Si16 and Si points are separately converged decks, not the same D, so they do not decide this.)
+  - η_E falls with n at fixed material: NaF k111 > k222 > k333 > k444.
+- FALSIFIED if q ≥ 0 or |q| < 2 SE, or if F1 differs beyond the SCF noise of the two D's.
+
+**H6b (secondary): metals alias more than insulators.**
+- WHY.  D(R) decays exponentially in an insulator and only algebraically in a metal, so an aliased image at a given x_BvK meets a larger D
+  in a metal.
+- PREDICTIONS.  At fixed x_BvK, the metals (Al, Li) sit above the H6 fit and the wide-gap insulators (NaF, LiF, MnO, NiO) below it.  In F2,
+  Al's η_E falls with n more slowly than NaF's.
+- REGRESSOR.  A metal flag (a gap regressor is better if the logs give one).
+- FALSIFIED if the metal coefficient is < 2 SE, or if Al's and NaF's slopes in n agree within their scatter.
+
+### 9.2 Hypotheses for η_tail,H
+
+Background.  η_H is a max over blocks, and every k mesh here contains Γ, where all images are coherent.  So the BvK supercell should NOT
+set η_H (H2 held: the Γ flag gives +0.05 ± 0.16).  The scatter is in what the coherent tail is integrated against.
+
+**H7 (primary): the XC KERNEL term grows at low density.**
+- WHY.  ΔH_ij = ∫ w v_xc (δχ_i χ_j + χ_i δχ_j) + ∫ w χ_i χ_j f_xc δρ.  The first term scales as |v_xc| ~ n^(1/3); the second as
+  f_xc ~ n^(−2/3).  Diffuse tails live in low density (interstitial, vacuum), where the kernel term dominates.  This is consistent with the
+  largest points (Li bcc metal, n̄ ≈ 0.007; the H₂O box, mostly vacuum).
+- REGRESSOR.  log n̄ with n̄ = N_val/V, the mean valence density (a low quantile of ρ on the mesh is better if the run can print it).
+- PREDICTIONS.
+  - Negative slope in log n̄, near −2/3 if the kernel term dominates, after α_min.
+  - **The box arm (§9.4 F3)**: the same H₂O molecule in a 12 and a 16 bohr box (α_min, D and molecule all fixed, more vacuum) gives a
+    LARGER η_H in the bigger box.  The slack reading (H4: a bigger cell makes the bound looser) predicts the OPPOSITE, so F3 separates the two.
+- FALSIFIED if the slope is > −0.2 or within 2 SE of 0, or if F3's 16 bohr box reads η_H ≤ the 12 bohr box's.
+
+**H8 (alternative to H7): the neighbour cores, i.e. Z_ion / hardness** (controller: lane A found η_H(V_long) tracks Z_ion).
+- WHY.  The dropped tail of a diffuse function reaches neighbouring atoms, where v_xc follows their (semi)core density.
+- REGRESSOR.  log of the largest Z_ion in the cell; as a check, log α_max (the hardest exponent, a proxy for core density).
+- PREDICTION.  A positive slope.
+- FALSIFIED if |coefficient| < 2 SE beside α_min.  H7 and H8 predict OPPOSITE signs for a dense transition-metal oxide against a light
+  metal, so at most one of them can hold.
+
+### 9.3 Expected nulls, kept as checks
+
+- **H9: the number of images inside τ does not matter beyond α_min.**  N_img ∝ (ln(1/τ)/α_min)^(3/2)/V grows ×2.8 from τ = 1e-3 to 1e-6.
+  r_H(τ) and r_E(τ) are already logged per τ, so the within-material check needs no runs.  PREDICTION: r_H varies ≤ ×1.3 across τ at fixed
+  material.  FALSIFIED if r_H tracks N_img (a slope ≥ 0.5 in log N_img within materials).
+- **H10: the XC mesh (raster spacing) does not matter.**  The audit compares at a fixed mesh, and the dropped tail is smooth on it.  The
+  survey's meshes differ: NaF (nR 20, L 24), H₂O (30, 17), LiCoO₂ (50, 23), the rest (40, 29).  PREDICTION: NaF re-audited at (40, 29)
+  gives η_H and η_E within ×1.2 of (20, 24).  FALSIFIED beyond ×1.5.
+
+### 9.4 The design
+
+Every arm is a fixed-D `gpwprobe routing-audit DECK i:1e-6 i:1e-5 i:1e-4 i:1e-3 --run-eps 0` with the run at imageTailEps 1e-12, on the
+Becke mesh, as in §4.  Each point is a converged state.  All arms are small cells, minutes each, through the heavy slots, and run only
+after land89 is in.
+
+| arm | points | isolates | tests |
+|---|---|---|---|
+| F1 identity | Si k222 and Si16 Γ, same grids per atom, both converged to [F,D] ≤ 1e-8 | BvK supercell fixed, cell vs k sum | H6 (equal η_E), and a possible screen defect |
+| F2 BvK scan | NaF and Al at k111 / k222 / k333 / k444 | x_BvK at fixed material; insulator vs metal | H6 (slope q), H6b (slopes differ) |
+| F3 box | H₂O in 12 and 16 bohr boxes, Γ | vacuum (n̄) at fixed molecule and α_min | H7 vs the slack reading |
+| F4 trim | Li bcc k444 with and without Li s 0.03 (as LiF's vet removes it) | α_min within one material | that α_min is not a proxy for the material |
+| F5 mesh | NaF k222 at Becke (20, 24) and (40, 29) | mesh at fixed everything | H10 |
+
+**Decision rule.**  A candidate WINS if all of these hold:
+1. added to α_min (for η_E: in place of the Γ flag), it raises R² on the corrected survey plus the new points by ≥ 0.15;
+2. its coefficient exceeds 2 SE, with the same sign in every leave-one-out refit;
+3. the arm that isolates it moves r in the predicted direction by ≥ ×1.5.
+
+Then both formulas are refit with the winner, each kept as a named calibration with its record at the declaration, and the user's three
+unconvincing plots (η_H against α_min, η_H coloured by Γ, η_E on k meshes) are redrawn against it: the collapsed η/α_min^p against the
+winner's regressor, beside the residuals.  If no candidate wins, the covers stay and the row records which candidates the data ruled out.
+
+### 9.5 The arms' results, and a POST-HOC candidate pre-registered for confirmation (written 2026-12-15, before F6 runs)
+
+Run data: `~/Code/qchem6-runs/anchors/lane-s-etatail/fac2/` (decks, `run.sh`, `s_*.log`); fits `fit2.py` (all 24 points), `fit3.py` (η_H,
+one point per material/basis/cell), `h9.py`.  Every arm converged; LiF at α_min 0.0857 throughout.
+
+| arm | result | verdict |
+|---|---|---|
+| F1 identity | Si16 Γ and Si k222 share D (Etot/atom equal to 1e-10 Ha) and the mesh per atom, yet ΔE/atom differs ×1.4–2.3 at every τ.  Not a screen defect: the bound is pointwise PER LATTICE SUM, a supercell function sums over 8× fewer images, so its reach is shorter and the two drop different images.  Si16 at τ/2 matches Si k222 at τ within 0.98–1.16; at τ/N_cell = τ/8 it reads 0.30–0.48 (log-log interpolation in τ) | H6's identity cannot hold exactly; the per-primitive-cell renormalisation (controller check (i)) over-corrects ×3 |
+| F2 BvK scan | max\|ΔH\| is k-INDEPENDENT (NaF 1.675e-4 at τ = 1e-3 for k111..k444; Al 4.6–5.6e-4).  η_E: NaF k111 0.090, k222 0.0053, k333 0.0055, k444 0.0056 (FLAT past k222); Al k111 0.25, k222 0.074, k333 0.007, k444 0.028 (non-monotone, smeared metal, ΔE sign-changing) | H6 FALSIFIED: η_E does not fall with n past k222; the Γ effect is a STEP (Γ-only against any mesh), not a smooth function of x_BvK.  Controller check (ii): neither N_k nor 1/w_min (both predict ×27 / ×64 at k333 / k444).  H6b: metal coefficient 0.0 ± 0.2, falsified |
+| F3 box | H₂O 12 → 16 bohr: η_H 0.759 → 0.597 (×0.79) | H7 FALSIFIED (it predicted a rise); direction of the slack reading |
+| F4 trim | Li bcc α_min 0.03 → 0.0857: η_H 1.84 → 0.47 (×3.9), η_E 0.061 → 0.016 | α_min moves η within one material, so it is not a material proxy; Li's high η_H is its α_min |
+| F5 mesh | NaF k222 Becke (20, 24) → (40, 29): η_H 0.167 → 0.166; η_E 0.0053 → 0.0026 | H10 holds for η_H.  η_E moves ×0.49, but NaF k222's ΔE is sign-changing at the 1e-7 Ha level (cancellation noise), so this is noise, not a mesh law |
+| H9 | within material, slope of log r_H on log N_img: median −0.37 (falsifier ≥ +0.5); the ≤ ×1.3 spread prediction failed for 8/15 (NaF ×2.25, O₂ box ×9.7) | the null holds in direction; the spread prediction was too tight |
+
+Fits (24 points; for η_H the replicas are dropped, see `fit3.py`):
+- η_E: the Γ flag stays (ΔR² +0.45, 7.2 SE).  log x_BvK alone passes rules 1–2 (ΔR² +0.19, 3.1 SE) but fails rule 3 (F2 flat), and beside the
+  Γ flag it adds nothing (1.3 SE).  log n̄ (H7) 1.0 SE, log Z_max (H8) 0.1 SE.  **No candidate wins for η_E; the landed Γ factor stands.**
+- η_H (15 points, one per material/basis/cell): every PRE-REGISTERED candidate fails rule 1 (n̄ +0.01, Z_max +0.01, α_max +0.02, metal +0.05).
+
+**The post-hoc candidate (NOT pre-registered: found in `Orbital_IBS::BindImageScreen` after the arms were in).**  The bound places every
+mesh point anywhere within δ, the centred cell's circumradius, and evaluates each image's envelope at |R| − δ.  Its slack should then
+grow with δ√α_min, the cell in diffuse decay lengths.  On the 15 points:
+log η_H = −0.15 − 0.20 log α_min − 1.04 (±0.34) log(δ√α_min): R² 0.48 → 0.70, max|res| 0.62 → 0.43 dex, sign stable under leave-one-out.
+α_min itself drops out (−0.20 ± 0.24): ONE dimensionless number carries η_H.  It reproduces the two arms that changed the cell: Si16/Si
+(δ ×2.00, predicted ×0.49, measured ×0.51) and the H₂O box (δ ×1.33, predicted ×0.76, measured ×0.79).  Both were in the fit, so they
+are consistency, not confirmation.
+
+⚠ **If it confirms, it is a RIGOROUS-side finding, not a calibration** (controller, 2026-12-15).  η_H ∝ 1/δ says the delivered error does not
+grow with the cell while the bound's slack does: the bound, not the physics, carries δ.  The fix it points to is a TIGHTER BOUND (reduce each
+point into its own atom's region instead of the whole cell's circumradius), with η_H then re-measured, not a δ term folded into η_H.  The
+rigorous/empirical split in `GridAccuracy` moves, and the record must say so.
+
+**F6, pre-registered confirmation (predictions written before the runs).**  Supercells, where δ changes and the material, basis and D do
+not (η_H is k-independent, F2, so the k mesh is the BvK-equivalent one for convenience).  Prediction η_H(super)/η_H(prim) = (δ_s/δ_p)^−1.04,
+2 SE band from the slope ±0.68:
+
+| point | δ_p → δ_s (bohr) | predicted η_H | ratio (2 SE band) |
+|---|---|---|---|
+| Si 2×1×1, k(1,2,2) | 8.89 → 12.03 | 0.088 | ×0.73 (0.90..0.59) |
+| Si 2×2×1, k(1,1,2) | 8.89 → 14.96 | 0.070 | ×0.58 (0.83..0.41) |
+| Al 2×2×2, Γ | 6.63 → 13.26 | 0.226 | ×0.49 (0.78..0.30) |
+| NaF 2×2×2, Γ | 7.56 → 15.12 | 0.082 | ×0.49 (0.78..0.30) |
+
+CONFIRMED if all four ratios fall inside their bands and Al and NaF (new materials for this test) both move ≥ ×1.5 (rule 3).  FALSIFIED if
+either 2×2×2 reads above ×0.78.
+
+### 9.6 F6 CONFIRMS: η_H is set by the bound's slack, δ√α_min (2026-12-15)
+
+The four pre-registered supercells (§9.5), η_H(super)/η_H(prim), measured against predicted (2 SE band):
+
+| point | predicted | measured | in band |
+|---|---|---|---|
+| Si 2×1×1 | ×0.73 (0.90..0.59) | ×0.60 (0.072) | yes |
+| Si 2×2×1 | ×0.58 (0.83..0.41) | ×0.66 (0.079) | yes |
+| Al 2×2×2 | ×0.49 (0.78..0.30) | ×0.58 (0.272 against 0.465) | yes, moves ×1.7 |
+| NaF 2×2×2 | ×0.49 (0.78..0.30) | ×0.47 (0.079 against 0.168) | yes, moves ×2.1 |
+
+All four in band, both new materials move ≥ ×1.5: the decision rule's three conditions hold.  Refit on 19 points (one per
+material/basis/cell, `fit4.py`): **η_H = 1.54 x_δ^−1.41 (±0.20), x_δ = δ√α_min, R² 0.74** against 0.53 for α_min alone; beside x_δ, α_min adds
+nothing (−0.20 ± 0.24).  The largest residual is the O₂ box (+0.52 dex), the only spin-polarised molecule.  The Γ colour no longer separates
+(the user's second plot), and the supercells sit on the line with the primitive cells.
+
+η_E (the user's third plot): no candidate wins; F2 shows a STEP between Γ-only and any k mesh (NaF flat k222..k444), so the landed Γ factor is
+the right shape.  x_δ beside the Γ flag adds nothing to η_E (1.0 SE).
+
+Plots: `doc/diagrams/ImageTailEta_SecondFactor.svg` (η_H against α_min, before; η_H against x_δ coloured by Γ, after; η_E across k meshes).
+
+**What it means, stated plainly.**  The delivered max|ΔH| per τ falls as the CELL grows in diffuse decay lengths, at fixed material, basis
+and D (F6).  Nothing physical shrinks with the cell; the bound's slack grows with it (every point is assumed anywhere within δ of the
+centre, each image read at |R| − δ).  So x_δ is the RIGOROUS side's looseness, not a calibration of the physics.  Two ways to use it, a
+design choice for the user:
+1. TIGHTEN THE BOUND: reduce each mesh point into its own site's region (the Becke mesh is site-centred) so δ becomes a per-site radius,
+   then re-measure η_H, which should lose most of its x_δ dependence and scatter.  Rigorous stays rigorous; the calibration shrinks.
+2. CALIBRATE ON IT: η_tail,H(x_δ) = 1.54 x_δ^−1.41 with a cover at the max residual (×3.3 → 5.07 x_δ^−1.41).  Cheaper, but it folds a known
+   bound slack into the empirical side, which the house rule (CLAUDE.md, rigorous vs empirical) argues against.
+The landed covers stay until that choice is made: η_tail,H = 0.21 α_min^−0.76 covers every F2–F6 point (e.g. NaF 2×2×2 0.079 ≤ 0.61).
+
+### 9.7 A against B, measured (2026-12-15; user: "Would it make sense to look at graphs for A and B and then decide?")
+
+Measurement only, no production code.  `boundA.py` re-evaluates the bound for the same points from the banked max|ΔH| (only the denominator
+changes): at each run's reaches ρ_f(τ) (set by the landed δ bound) it computes the guarantee a tighter bound gives, τ_A = max over functions f
+and mesh sites A of n_f T_A(ρ_f), η_H,A = max_τ max|ΔH|/τ_A.  Reconstruction check: the landed denominator re-computed this way gives η within
+3-12% of the banked η_H (the discreteness of the reach).  Three tightenings:
+- **A1, δ → the lattice's Wigner-Seitz radius**: the same proof with s reduced into the WS cell instead of the centred parallelepiped.
+- **A2, per site, Voronoi region**: a point on site A is within u_A of A, each image read at |A − B − R| − u_A.  Valid only for a STRICT
+  partition (the mesh does not have one).
+- **A2', per site, today's Becke kept region** (w ≥ 1e-15): u_A ≈ 5.5-7.7 bohr, larger than A2's 3.2-4.4 (the floor keeps points nearly to the
+  neighbour).
+
+19 points (as `fit4.py`), `fitAB.py`, figure `doc/diagrams/ImageTailEta_AvsB.svg`:
+
+| | spread max/min | best one-factor fit | R² | cover (max residual) |
+|---|---|---|---|---|
+| B: landed bound | ×30 | 1.54 x_δ^−1.41 | 0.74 (α_min 0.53) | ×3.3 |
+| A1: WS radius | ×28 | 0.072 α_min^−0.84 | 0.52 (x_δ 0.59) | ×3.2 |
+| A2: per-site Voronoi | ×18 | 0.135 α_min^−0.71 | 0.47 | ×3.3 |
+| A2': per-site Becke kept | ×19 | 0.072 α_min^−0.80 | 0.56 | ×2.6 |
+
+**A does not collapse the scatter.**  Per site, the supercell dependence goes, as §9.6 predicted (Si prim/2×1×1/2×2×1/16: 0.24/0.27/0.34/0.28;
+NaF 0.31/0.35; Al 0.87/1.07).  But a material spread of ×18 remains, and it does not follow α_min well (R² 0.47): LiCoO₂ 4.3, NiO 2.4, Li 2.3
+against NaF 0.31 and Si 0.24.  So the slack x_δ was measuring is removed, and what is left is a second, material-dependent looseness that this
+survey does not explain.  On these points B's x_δ law is the better single-factor description (R² 0.74), with the same ×3.3 cover.
+
+**O₂ in a box (the user: "a trouble maker"), the §9.6 largest residual (+0.52 dex).**  Probes (`fac3/`, same box, audit as the survey):
+O₂ UNPOLARISED 0.229 against the triplet's 0.239 (so not spin); F₂ (same basis file, closed shell) 0.228, +0.39 dex; N₂ (VALENCE_LOWQ_ALN) 0.148,
++0.22 dex.  Every compact closed-shell molecule in the 16-bohr box sits above B's line, so the cause is the MOLECULE-IN-BOX regime at large x_δ
+(x_δ 7-9, where no crystal point lies: the δ slack there is vacuum, not images), not spin.  Under A the molecules do not move (their sites'
+regions reach the box edge: u_A 12.8 against δ 13.9).
+
+**Code cost.**  A1: one line plus a covering-radius routine in `Orbital_IBS::BindImageScreen` (`src/BasisSet/Gaussian/PG_Cart/Imp/
+IrrepBasisSet.C`), no face change, proof unchanged.  A2/A2': `ToleranceBinding::BindImageScreen(cell, tau)` (`src/BasisSet/Gaussian/Lattice/
+LatticeSum1E.C`, not a tier-1 hub) must also take the sites and their region radii from the mesh, and `PG_Cart_MnD::ImageTailBound` sums over
+the shifted lattice |A − B − R|; the reach can stay per function (the max over sites), so the XC table builders are untouched.  A2 also needs a
+strict partition (SSF) or a stated weight floor in the bound.  `GPWTolerances` itself only carries τ and is not touched by either.
+
+### 9.8 The ruling, and what landed (2026-12-15)
+
+The user, on the §9.7 figure: *"The A2 graph does not look as good as the B graph (as also indicated R).  I am not why reducing the spread
+matters, we have a slop variable to soak up some of that.  I am thinking for now we should treat molecules in big boxes separately."*  So B, in
+two regimes; A is not pursued (§9.7 is the record of why).
+
+**η_tail,H(x_δ, regime)**, `GridAccuracy::EtaTailMatrix` (fit × largest positive residual × 1.5 margin, as §6):
+
+| regime | points | fit | R² | × max residual | landed | held flat below |
+|---|---|---|---|---|---|---|
+| FILLED (crystals) | 16 | 1.905 x_δ^−1.66 (±0.20) | 0.83 | ×2.00 (LiCoO₂) | **5.7 x_δ^−1.66** | x_δ 0.94 (Li bcc) |
+| VACUUM (molecules in boxes) | 6 | 1.025 x_δ^−0.76 (±0.13) | 0.90 | ×1.22 (O₂) | **1.88 x_δ^−0.76** | x_δ 1.53 (H₂O 12 bohr) |
+
+Dropping the molecules from the crystal fit takes R² 0.74 → 0.83 and the cover ×3.3 → ×2.0 (the O₂ residual set the old one).  Below the
+smallest measured x_δ the law would loosen the screen past anything measured, so it is held flat there; above the largest it keeps tightening.
+
+**The selector** (`ImageTailRegimeOf`, policy ImageTailScreen, reported on its row): the cell's largest empty sphere over its nearest-neighbour
+distance (`MeasureCellVoid`: a 24³ fractional scan, images ±2), VACUUM above `kVacuumCellVoidRatio` = 2.5.  Measured on every survey cell:
+crystals 0.64 (Li bcc) .. 1.00 (Si supercells), molecules 4.8 (F₂) .. 6.8 (H₂O, 16 bohr).  A misread is one-sided: at large x_δ the filled curve
+is the lower, so a vacuum cell read as filled is screened tighter (time, not accuracy); a lone atom in a box (its neighbour is its own image,
+ratio 0.87) reads FILLED on purpose.  Unmeasured: a slab with a vacuum gap.
+
+**A geometry client takes max(η_tail,H, η_tail,E)** (`GridAccuracy::ImageTailEta`): it consumes its energy too, so its screen is never
+looser than an energy run's.  The max binds on η_tail,E only where the x_δ law has fallen under the Γ-only energy cover (a large cell at Γ: a
+bcc Na test cell at a = 20 bohr, 0.37 against 0.54); in the survey the energy cover binds on the three large Γ supercells (Si16, Si 2×2×1, NaF 2×2×2: x_δ ≥ 6, 0.20-0.29 against 0.29-0.37).
+
+**η_tail,E is unchanged** and does not read the regime: the molecules are covered by the Γ branch (H₂O 0.41 / 0.32 against 1.37, F₂ 0.16
+against 0.26, the tightest at ×1.6, O₂ 0.031 and N₂ 0.010 against 0.21 / 0.25).
+
+**What B leaves** (OpenWork §3): with the slack removed per site (§9.7 A2) the delivered η still spans ×18 across materials (LiCoO₂ 4.3, NiO
+2.4, Li 2.3 against Si 0.24, NaF 0.31), unexplained by α_min.  B soaks it into the cover; its cause is open.

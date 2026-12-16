@@ -257,6 +257,24 @@ struct AccuracyCalibration
 //! clients have always spelt it.
 using ::qchem::ClientConsumes;
 
+//! \brief Which of the two MEASURED η_tail,H curves a cell reads (user ruling 2026-12-15 on doc/Records/ImageTailEtaStudy.md §9.7: "I am
+//! thinking for now we should treat molecules in big boxes separately").  The bound's slack is the cell circumradius delta (\c
+//! PG_Cart_MnD::ImageTailBound); in a FILLED cell atoms sit all through it, in a VACUUM cell most of it is empty space, and the two delivered
+//! different η at the same delta sqrt(alpha_min) (§9.7: O2, F2, N2 in a 16-bohr box sat +0.2..+0.5 dex above the crystals' law).  Chosen by the
+//! setup's policy (\c ImageTailRegimeOf, a void measure of the structure), never by a library.
+enum class ImageTailRegime { FilledCell, VacuumCell };
+
+//! What the image-tail calibrations are formulas in, read off the run by the setup: the basis's most diffuse exponent, the bound's slack
+//! (the circumradius of the centred cell, the delta \c Orbital_IBS::BindImageScreen binds), the k sampling, and the regime.
+struct ImageTailInputs
+{
+    double          alphaMin  =0.0;   //!< bohr^-2; 0 = not read (only a stated calibration may then be asked)
+    double          cellRadius=0.0;   //!< delta, bohr
+    bool            gammaOnly =false;
+    ImageTailRegime regime    =ImageTailRegime::FilledCell;
+    double XDelta() const {return cellRadius*std::sqrt(alphaMin);}   //!< delta in diffuse decay lengths, the η_tail,H regressor
+};
+
 //! \brief The ONE accuracy target (\c AccuracyTarget, deck `accuracy`) and the GPW raster calibration (`solid.accuracyCalibration`,
 //! expert).  C2 step 3: the raster demands (\c GPWTolerances::rasterX ...) are DERIVED from it -- by the stated calibration when there
 //! is one (eta = 1 is the rigorous mode), else by the run's own PILOT audit (self-calibrated: M2c found eta not flat across materials).
@@ -313,6 +331,9 @@ struct GridAccuracy : AccuracyTarget
     //!   - fit log10 η_E = -2.31 - 0.65 log10 alpha_min + 0.66 [Γ only] (R^2 0.70, rms 0.25 dex), times the largest positive residual 10^0.53
     //!     (Al k222): 0.0167 alpha_min^-0.65 x 4.55^[Γ only], the envelope of every point;
     //!   - times a 1.5 x margin: 0.025 alpha_min^-0.65 x 4.55^[Γ only].  Γ only: LiCoO2 1.04, MnO2 0.51, Si16 0.37; k meshes 0.06-0.24.
+    //! BOTH REGIMES (\c ImageTailRegime, record §9.7): the molecules in boxes are covered by the same formula (Γ only: H2O 0.41 / 0.32 against
+    //! 1.37, F2 0.16 against 0.26 -- the tightest, x1.6 --, O2 triplet 0.031 / unpolarised 0.031 and N2 0.010 against 0.21 / 0.25), so η_tail,E
+    //! does not read the regime.
     //! It replaces the PROVISIONAL constant 1/2, set on one-iteration LiCoO2 Γ seed energies (not stationary, record §7).  A STATED
     //! \c etaTailEnergy (> 0, expert `solid.accuracyCalibration.imageTailEnergy`; `imageTail` reads as its alias) replaces the formula; a
     //! STATED \c GPWTolerances::imageTailEps wins over both.
@@ -331,44 +352,66 @@ struct GridAccuracy : AccuracyTarget
         return etaTailEnergyCoef*std::pow(alphaMin, -etaTailEnergyPower)*(gammaOnly ? etaTailEnergyGammaFactor : 1.0);
     }
     //! \brief EMPIRICAL η_tail,H: the image-tail calibration eta = delivered / bound for a client that consumes MATRIX ELEMENTS (a geometry run,
-    //! whose pilot holds max|ΔH_ij| <= eps per element, with no atom count), a FORMULA in the basis's most diffuse exponent alpha_min (user
-    //! ruling 2026-12-15 on doc/Records/ImageTailEtaStudy.md §6, relayed by the controller: land η_tail,H(alpha_min) = 0.21 alpha_min^-0.76):
-    //!     η_tail,H(alpha_min) = etaTailMatrixCoef x alpha_min^(-etaTailMatrixPower).
-    //! WHY alpha_min (the record's H1, written before the survey): a dropped tail |δχ_i| <= s tau enters ΔH_ij through ∫ v_xc δχ_i χ_j, i.e.
-    //! times the partner's ∫|χ_j|, which for a normalised Gaussian grows as alpha^-3/4 -- the predicted slope; the survey measured -0.76 +- 0.21.
-    //! The k mesh (x1.07-1.10), the functional (LDA/PBE x0.96-1.20), seed vs converged D (<= x1.09) and the cell size do not move it (record §4-5).
+    //! whose pilot holds max|ΔH_ij| <= eps per element, with no atom count), a FORMULA in x_delta = delta sqrt(alpha_min), the bound's slack
+    //! (the cell circumradius delta, \c PG_Cart_MnD::ImageTailBound) in the basis's most diffuse decay lengths, ONE CURVE PER REGIME (user
+    //! ruling 2026-12-15 on doc/Records/ImageTailEtaStudy.md §9.7: "The A2 graph does not look as good as the B graph (as also indicated R).
+    //! I am not why reducing the spread matters, we have a slop variable to soak up some of that.  I am thinking for now we should treat
+    //! molecules in big boxes separately."):
+    //!     η_tail,H = coef(regime) x max(x_delta, xMin(regime))^(-power(regime)).
+    //! WHY x_delta (record §9.5-9.6, pre-registered arm F6 confirmed 4/4): at a FIXED material, basis and D, the delivered max|ΔH|/tau falls
+    //! as the cell grows, x0.47-0.66 per supercell doubling -- nothing physical shrinks, the bound's slack (each image read at |R| - delta)
+    //! grows.  So x_delta measures how LOOSE the rigorous bound is; the bound itself stays as proved, and this calibration carries the slack
+    //! (tightening the bound per site, option A, was measured in §9.7 and left a x18 material spread with R^2 0.47: not pursued).
+    //! WHY xMin: below the smallest measured x_delta the power law would keep growing, i.e. LOOSEN the screen past anything measured; the
+    //! curve is held flat there (the tighter side).  Above the largest measured x_delta it keeps falling (tighter): safe.
     //! The constants decompose as (fit) x (largest positive residual) x (margin):
     //!   - measured 2026-12-14/15 (lane S, `gpwprobe routing-audit DECK i:1e-6 i:1e-5 i:1e-4 i:1e-3 --run-eps 0` with the run at imageTailEps
-    //!     1e-12, every deck on the Becke XC mesh; ~/Code/qchem6-runs/anchors/lane-s-etatail/{survey.json,s_*.log}): η_H = max over tau of
-    //!     max_ij|ΔH_xc,ij|/tau at a FIXED D, 15 points, alpha_min 0.022-0.39: H2O box 0.76 (0.022), LiF 0.61 (0.030), Li bcc k444 1.84 (0.030),
-    //!     LiCoO2 k222 converged 0.89 / Gamma seed 0.94 (0.033), NiO 0.50 (0.060), MnO 0.21, MnO2 0.83 / 0.83, TiO2 0.69, Al 0.49 (0.100),
-    //!     Si 0.12, Si16 0.061 (0.160), NaF 0.17 (0.245), O2 box 0.24 (0.391);
-    //!   - fit log10 η_H = log10 0.065 - 0.763 log10 alpha_min (R^2 0.50, rms 0.28 dex), times the largest positive residual 10^0.34 (MnO2 dD):
-    //!     0.143 alpha_min^-0.763, the envelope of every point;
-    //!   - times a 1.5 x margin: 0.21 alpha_min^-0.76.  At alpha_min 0.03 (Li, LiF, LiCoO2) 3.0 (tau = eps/3); 0.10 (MnO2, TiO2, Al) 1.21; 0.245
-    //!     (NaF) 0.61.  The tightest point against it is MnO2 dD, 1.46x under.
-    //! HOW FAR TO TRUST IT (user 2026-12-15, the H plot "still do[es] not look very convincing"): a PROVISIONAL COVER over scatter alpha_min
-    //! does not explain (x1.9 rms about the fit), pending the second factor (OpenWork 3A, the image-tail second-factor row).
-    //! The PROVISIONAL constant it replaces (1.5, three points) was exceeded by Li bcc k444 (1.84).  A STATED \c etaTailMatrix (> 0, expert
+    //!     1e-12, every deck on the Becke XC mesh; ~/Code/qchem6-runs/anchors/lane-s-etatail/{survey2.json,boundA.json,s_*.log,fac2,fac3},
+    //!     script fitAB.py): η_H = max over tau of max_ij|ΔH_xc,ij|/tau at a FIXED D, {x_delta: η_H}:
+    //!       FILLED, 16 crystal points: Li bcc k444 {0.94: 1.84}, Li trimmed {1.58: 0.47}, LiF {1.93: 0.61}, MnO2 dD {2.05: 0.83}, Al {2.10: 0.49},
+    //!       TiO2 {2.13: 0.69}, LiCoO2 k222 {2.39: 0.89}, NiO {3.34: 0.50}, Si {3.55: 0.12}, NaF {3.74: 0.17}, Al 2x2x2 {4.20: 0.27},
+    //!       MnO {4.60: 0.21}, Si 2x1x1 {4.81: 0.072}, Si 2x2x1 {5.98: 0.079}, Si16 {7.11: 0.061}, NaF 2x2x2 {7.48: 0.079};
+    //!       VACUUM, 6 molecules in boxes: H2O 12 bohr {1.53: 0.76}, H2O 16 {2.04: 0.60}, F2 16 {7.27: 0.23}, N2 16 {7.59: 0.15}, O2 16
+    //!       triplet {8.66: 0.24} and unpolarised {8.66: 0.23} (the same: the O2 outlier is the regime, not spin);
+    //!   - FILLED: fit 1.905 x_delta^-1.66 (+-0.20, R^2 0.83), times the largest positive residual 10^0.30 (LiCoO2): 3.80 x_delta^-1.66;
+    //!     VACUUM: fit 1.025 x_delta^-0.76 (+-0.13, R^2 0.90), times 10^0.08 (O2): 1.25 x_delta^-0.76;
+    //!   - times a 1.5 x margin: FILLED 5.7 x_delta^-1.66, x_delta >= 0.94; VACUUM 1.88 x_delta^-0.76, x_delta >= 1.53.  The tightest point
+    //!     against them: LiCoO2 1.5 x under (filled), O2 triplet 1.5 x under (vacuum).
+    //! It replaces 0.21 alpha_min^-0.76 (record §6), the cover whose scatter x_delta explained.  A STATED \c etaTailMatrix (> 0, expert
     //! `solid.accuracyCalibration.imageTailMatrix`) replaces the formula; a STATED \c GPWTolerances::imageTailEps wins over both.
-    double etaTailMatrixCoef  = 0.21;
-    double etaTailMatrixPower = 0.76;   //!< see \c etaTailMatrixCoef
-    //! STATED η_tail,H (expert `solid.accuracyCalibration.imageTailMatrix`): > 0 replaces the alpha_min formula; 0 (the default) = the formula.
+    double etaTailMatrixCoef         = 5.7;    //!< FILLED: see the brief above
+    double etaTailMatrixPower        = 1.66;
+    double etaTailMatrixXMin         = 0.94;   //!< the smallest measured x_delta (Li bcc k444)
+    double etaTailMatrixVacuumCoef   = 1.88;   //!< VACUUM: see the brief above
+    double etaTailMatrixVacuumPower  = 0.76;
+    double etaTailMatrixVacuumXMin   = 1.53;   //!< the smallest measured x_delta (H2O, 12-bohr box)
+    //! STATED η_tail,H (expert `solid.accuracyCalibration.imageTailMatrix`): > 0 replaces the formula; 0 (the default) = the formula.
     double etaTailMatrix = 0.0;
-    //! η_tail,H at the basis's most diffuse exponent \a alphaMin (the stated constant when there is one).  \pre alphaMin > 0 unless stated.
-    double EtaTailMatrix(double alphaMin) const
+    //! η_tail,H for the run's \a in (the stated constant when there is one).  \pre alpha_min > 0 and delta > 0 unless stated.
+    double EtaTailMatrix(const ImageTailInputs& in) const
     {
         if (etaTailMatrix>0.0) return etaTailMatrix;
-        if (!(alphaMin>0.0)) throw std::invalid_argument("GridAccuracy::EtaTailMatrix: eta_tail,H is a formula in the basis's most diffuse exponent, "
-                                                         "and alpha_min was not given (> 0)");
-        return etaTailMatrixCoef*std::pow(alphaMin, -etaTailMatrixPower);
+        if (!(in.alphaMin>0.0 && in.cellRadius>0.0))
+            throw std::invalid_argument("GridAccuracy::EtaTailMatrix: eta_tail,H is a formula in delta sqrt(alpha_min), and alpha_min or the "
+                                        "cell radius delta was not given (> 0)");
+        const bool vac = in.regime==ImageTailRegime::VacuumCell;
+        const double x=std::max(in.XDelta(), vac ? etaTailMatrixVacuumXMin : etaTailMatrixXMin);
+        return vac ? etaTailMatrixVacuumCoef*std::pow(x, -etaTailMatrixVacuumPower) : etaTailMatrixCoef*std::pow(x, -etaTailMatrixPower);
     }
-    //! The calibration for what the run's client consumes: η_tail,H(\a alphaMin) for matrix elements, η_tail,E(\a alphaMin, \a gammaOnly) for an
-    //! energy (η_tail,H's max over blocks does not read the sampling).
-    double ImageTailEta(ClientConsumes c, double alphaMin, bool gammaOnly) const
-    {return c==ClientConsumes::MatrixElements ? EtaTailMatrix(alphaMin) : EtaTailEnergy(alphaMin, gammaOnly);}
+    //! The calibration for what the run's client consumes: η_tail,E(alpha_min, Γ) for an energy; for MATRIX ELEMENTS the larger of η_tail,H(x_delta,
+    //! regime) and η_tail,E, because a geometry run consumes its energy too and must meet both gates (tau = eps / max), so its screen is never
+    //! looser than an energy run's -- the user's existing rule (2026-12-14: "I thought η_E < η_H in order to account for the much tougher
+    //! max|ΔH_ij| ≤ ε. condition."), enforced here, not a new ruling (controller 2026-12-15).  The setup files it on the ImageTailScreen row
+    //! whenever the max picks η_tail,E.
+    //! The max binds on η_tail,E only where the x_delta law has fallen under the Γ-only energy cover: a large cell sampled at Γ (Na bcc at
+    //! a = 20 bohr, x_delta ~4: 0.37 against 0.54).  η_tail,H's max over blocks does not read the sampling; η_tail,E reads no regime (§9.8).
+    double ImageTailEta(ClientConsumes c, const ImageTailInputs& in) const
+    {
+        const double etaE=EtaTailEnergy(in.alphaMin, in.gammaOnly);
+        return c==ClientConsumes::MatrixElements ? std::max(EtaTailMatrix(in), etaE) : etaE;
+    }
     //! The image-tail bound the facade derives for client \a c: the rigorous piece over that client's calibration -- the ONE place they meet.
-    double ImageTailEps(ClientConsumes c, double alphaMin, bool gammaOnly) const {return RigorousImageTailEps()/ImageTailEta(c, alphaMin, gammaOnly);}
+    double ImageTailEps(ClientConsumes c, const ImageTailInputs& in) const {return RigorousImageTailEps()/ImageTailEta(c, in);}
     double rungGateC = kRungGateC;   //!< EMPIRICAL: see \c kRungGateC
     double relCutoffSafety = kRelCutoffSafety;   //!< EMPIRICAL: see \c kRelCutoffSafety
     //! \brief EMPIRICAL: the rho-tilde sampler's NUFFT calibration eta = delivered / bound (expert `solid.accuracyCalibration.samplerEta`),
