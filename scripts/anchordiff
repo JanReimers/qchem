@@ -11,33 +11,42 @@ summary line says how many tests each comparison could see.  A qchem::BoundedSCF
 `[bounded SCF] <why>` ... `[bounded SCF end]`) is not an anchor (CleanCode D-BOUNDED-ANCHOR, user 2026-11-17): the energies and
 iteration counts printed INSIDE it are skipped, and the test keeps its anchor from what it prints outside.  When both logs close
 their scopes, those outside values are compared; a test left with none, or whose scope only ONE log marks (a baseline that
-predates the markers cannot say which of its lines were inside), is listed as "bounded, not compared", never as a mover.  Usage: anchordiff.py BASE.log NEW.log [--tol 1e-9]"""
+predates the markers cannot say which of its lines were inside), is listed as "bounded, not compared", never as a mover.  A restored stage the SCF STOPS early and replaces with a fresh one
+(OpenWork row 290's boundary stop: `[<who>] the restored kT = 0 stage STOPPED at the end of iteration N`, after that stage's own
+`NOT converged ... Etot=` line) is not a run of the test: its energy and trace run are dropped, so the runs after it pair with
+the baseline's; its iterations still count.  A run-control stop (`STOPPED by run control`) is a real run and is kept.  Usage: anchordiff.py BASE.log NEW.log [--tol 1e-9]"""
 import re, sys
 
 def parse(path):
     # per test: (E, iters, rows, state), with state 'none' (no scope), 'scoped' (every scope closed: the values are the outside
     # ones) or 'open' (a scope never closed, e.g. a log from before the closing marker: the outside values cannot be trusted)
     # Es: EVERY printed Etot, in order; Ets: every SCF run's FINAL trace row (a run ends where the iteration number stops rising)
-    out = {}; name = None; Es = []; Ets = []; last_it = None; iters = 0; rows = 0; opened = depth = 0
+    out = {}; name = None; Es = []; Ets = []; last_it = None; iters = 0; rows = 0; opened = depth = 0; unconv = False
     head = re.compile(r'^\d+/\d+ Testing: (.+)$')
     etot = re.compile(r'Etot\s*=\s*(-?\d+\.\d+)')
     it   = re.compile(r'iters=(\d+)')
     row  = re.compile(r'^\s*(\d+)\s+(-?\d+\.\d{8,})\s')   # an SCF trace row: iteration, Etotal
     stage = re.compile(r' stage \d+/\d+\] ')
     mark, close = '[bounded SCF] ', '[bounded SCF end]'
+    stopped = re.compile(r'^\[[^]]*\] .*\bstage STOPPED at the end of iteration \d+')   # a stage the SCF replaced (row 290)
     def state(): return 'none' if not opened else ('open' if depth else 'scoped')
     with open(path, encoding='utf-8', errors='replace') as f:
         for line in f:
             m = head.match(line.rstrip('\n'))
             if m:
                 if name is not None: out[name] = (Es or Ets, iters, rows, state())
-                name, Es, Ets, last_it, iters, rows, opened, depth = m.group(1).strip(), [], [], None, 0, 0, 0, 0
+                name, Es, Ets, last_it, iters, rows, opened, depth, unconv = m.group(1).strip(), [], [], None, 0, 0, 0, 0, False
                 continue
             if name is None: continue
             if close in line: depth = max(depth-1, 0); continue
             if mark in line: opened += 1; depth += 1; continue
             if depth: continue
-            for v in etot.findall(line): Es.append(float(v))
+            if stopped.match(line):
+                # the stopped stage printed a NOT converged result line, then this: drop its energy and its trace run
+                if unconv and Es: Es.pop()
+                if Ets: Ets.pop()
+                last_it = None; unconv = False; continue
+            for v in etot.findall(line): Es.append(float(v)); unconv = 'NOT converged' in line
             if (r := row.match(line)):
                 k = int(r.group(1))
                 if last_it is not None and k > last_it: Ets[-1] = float(r.group(2))   # the same run, one iteration on
