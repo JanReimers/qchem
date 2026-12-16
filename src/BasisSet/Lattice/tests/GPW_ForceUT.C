@@ -26,6 +26,9 @@ import qchem.Pseudopotential.GTH_Potentials;          // GetGTH (the Si GTH-LDA-
 import qchem.Vector3D;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.Symmetry.Factory;                         // BlochFactory (the shared-KB gate's blocks through the primary ctor)
+import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // MakeRasterLadder (ditto: one ladder per block, different balls)
+import qchem.BasisSet.Gaussian.Lattice.SeparablePPStore; // the run's shared KB matrices (OpenWork row 288)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -282,4 +285,45 @@ TEST(GPW_Force, TheRawRasterGathersPullbackAndVirialAreItsFiniteDifference)
         }
     ASSERT_GT(big, 1e-3) << "a vanishing derivative cannot show the walk is wired";
     EXPECT_LT(worst, 1e-6*big) << "the raw gather's pullback / virial at fixed v and D is not its finite difference";
+}
+
+// THE SHARED KB MATRICES (OpenWork row 288): a pilot reference keeps the run's molecular basis at the run's geometry, and only its rasters
+// and ball differ, so its separable PP is the run's.  Two blocks over one molecular basis with DIFFERENT balls share a store: the second
+// builds nothing, and both read exactly the matrices a block without a store builds (the lumped one and the channels).
+TEST(GPW_Force, ABlockOverTheRunsMolecularBasisReadsTheRunsKBMatricesFromTheStore)
+{
+    const auto gth=Pseudopotential::GetGTH("Si","LDA",4);
+    const UnitCell cell=CellOf();
+    const auto mol=Mol(cell);
+    const auto store=std::make_shared<BasisSet::Gaussian::SeparablePPStore>();
+    const auto irrep=Symmetry::BlochFactory(kMesh, kIndex);
+    auto block=[&](double ecut, std::shared_ptr<BasisSet::Gaussian::SeparablePPStore> s)
+    {
+        return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol,
+                                         BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=ecut}),
+                                         BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
+                                         nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{}, s);
+    };
+    const auto run=block(6.0, store), ref=block(12.0, store), own=block(12.0, nullptr);
+    const BasisSet::Orbital_PP_IBS<dcmplx>& runPP=*run;
+    const BasisSet::Orbital_PP_IBS<dcmplx>& refPP=*ref;
+    const BasisSet::Orbital_PP_IBS<dcmplx>& ownPP=*own;
+    const chmat_t Hrun=runPP.MakeProjectorMatrix(&cell, gth.nonlocal);
+    EXPECT_EQ(store->Builds(), 1u) << "the run's block fills the store";
+    const chmat_t Href=refPP.MakeProjectorMatrix(&cell, gth.nonlocal);
+    const auto byL=refPP.MakeProjectorMatrixByL(&cell, gth.nonlocal);
+    EXPECT_EQ(store->Builds(), 1u) << "the reference block, on another ball, builds no KB matrix of its own";
+    EXPECT_EQ(store->Asks(), 3u);
+    const chmat_t Hown=ownPP.MakeProjectorMatrix(&cell, gth.nonlocal);
+    const size_t n=Hown.rows();
+    ASSERT_EQ(Href.rows(), n);
+    for (size_t i=0;i<n;i++)
+        for (size_t j=i;j<n;j++)
+        {
+            EXPECT_EQ(dcmplx(Href(i,j)), dcmplx(Hown(i,j))) << "the stored matrix is the one a block builds: bit-identical (" << i << "," << j << ")";
+            EXPECT_EQ(dcmplx(Hrun(i,j)), dcmplx(Hown(i,j))) << "the KB matrices do not read the ball";
+        }
+    chmat_t sum=blazem::zeroH<dcmplx>(n);
+    for (const auto& [l,m] : byL) sum+=m;
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) EXPECT_EQ(dcmplx(sum(i,j)), dcmplx(Href(i,j))) << "lumped == the sum of the stored channels";
 }

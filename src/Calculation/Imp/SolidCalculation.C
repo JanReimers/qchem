@@ -874,6 +874,9 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             }
         itsImp->meshMaker =MakeMeshMaker(lat.GetUnitCell());
         itsImp->symmetry  =p.imposition;
+        // THE POINT'S SHARED KB MATRICES (OpenWork row 288): one store per geometry point, filled by the run's blocks and read by every pilot
+        // reference that keeps the run's molecular basis here (CompareAtFixedD), so a reference builds no separable PP of its own.
+        p.kbStore=std::make_shared<BasisSet::Gaussian::SeparablePPStore>();
         ResetBasis(L3::GPWFactory(lat, mol, itsImp->meshMaker, p));
         itsImp->gpwParams=p;   // the RESOLVED recipe (imposition, ladder, screener, rung feed): a band path's basis is this one over other k
     }
@@ -4036,6 +4039,9 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         ResolveGpwPoint(latRef, molRef, *S.pp, p, S.opts.solid.xcRungFeed, S.xcFitOnRaster);   // the reference's own ladder (its rasters / ball differ), sized for the same PP
         ladderRef=p.ladder;
         const auto makerRef=MakeMeshMaker(latRef.GetUnitCell());
+        // The run's KB matrices (OpenWork row 288) when this reference keeps the run's molecular basis at the run's geometry: they do not read
+        // the rasters, the ball or the XC mesh.  Not at moved atoms (the egg-box), nor over a remade molecular basis.
+        if (!eggBox && molRef==itsImp->mol && itsImp->gpwParams) p.kbStore=itsImp->gpwParams->kbStore;
         bsRef.reset(L3::GPWFactory(latRef, molRef, makerRef, p));
         if (rpt::Depth()>0)   // the reference's grids + verdicts, as setup files the run's
         {

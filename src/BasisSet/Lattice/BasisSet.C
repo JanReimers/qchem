@@ -14,6 +14,7 @@ export import qchem.BasisSet.Gaussian.Lattice.CellImages;    // Gaussian::CellIm
                                                               // basis stays behind the factory (D-BUILD-BLAST: it put GPW_IBS in 132 TUs' rebuild)
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // Gaussian::GpwRasterLadder (MakeRasterLadder, V-BS-RASTER)
 export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;  // GPWParams::screener + MakeLatticeScreener (V-SCREENER-ON-BASIS)
+export import qchem.BasisSet.Gaussian.Lattice.SeparablePPStore; // GPWParams::kbStore (OpenWork row 288)
 export import qchem.BasisSet.PlaneWave.Evaluators; // PlaneWave::RasterFields (GPWParams::rasterFields)
 export import qchem.BasisSet.Gaussian.Point.LMultipletTrim;   // LMultipletTrim (VetStageTrim's decision, pin 22)
 import qchem.Types;                                    // dcmplx
@@ -139,6 +140,11 @@ struct GPWParams
     //! pass, never an SCF.  Empty (the default): the lattice's Monkhorst-Pack mesh, as before.  Each label must lie in [-N, N].
     std::vector<ivec3_t> kList = {};
     ivec3_t              kListMesh = ivec3_t(1,1,1);   //!< the grid \c kList is labelled on
+    //! \brief The run's SHARED separable-PP (KB) channel matrices (OpenWork row 288): handed to every block, so a basis over the same molecular
+    //! basis at the same geometry -- the raster pilot's references -- builds none of its own.  The caller's contract: one store per geometry
+    //! point, never handed to a basis over a remade molecular basis or moved atoms (the key's molecular-basis serial makes those miss).  Unset
+    //! (the default): each block builds its own, as before.
+    std::shared_ptr<Gaussian::SeparablePPStore> kbStore = {};
 };
 //! The struct-parameter factory (preferred surface; the positional overload above forwards here).
 //! \a meshMaker: the maker over \a lat's cell (the point's \c StructureMeshMaker<UnitCell>, V-MESH-FACTORY §4.4), shared by every k-block
