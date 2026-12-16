@@ -83,6 +83,20 @@ struct MoleculeSetup : Setup
     bool meshStated   = false;   //!< the caller stated \c *opts.quadratureMesh (either number): audited against eps, never raised (pin 31 rule 3)
     bool meshResolved = false;   //!< a pilot settled \c quadratureMesh already (a session's later points): no climb, no audit
 
+    //! \brief A MESH EDIT of a running calculation's setup (OOD-SOLID-Cleanup row "Setup edits by copy-and-patch move onto SetupEdit", the
+    //! XC-mesh remainder, lane A 2026-12-16): the molecular twin of \c SolidSetup::GridEdit.  The XC-mesh pilot's rung, its freeze and a
+    //! saved state's adopted mesh ask \c Remeshed instead of copying the setup and patching fields.
+    struct MeshEdit
+    {
+        std::optional<qcMesh::MeshParams> quadratureMesh;   //!< the XC mesh the point's Hamiltonian is built on (a pilot's rung, a saved state's)
+        std::optional<bool>               meshResolved;     //!< the mesh is final (no pilot to come)
+        std::string                       why;              //!< the caller's reason, filed with the edit
+        bool Empty() const {return !quadratureMesh && !meshResolved;}
+    };
+    //! \brief THIS SETUP WITH \a edit APPLIED (policy SetupRegrid, filed here, as the solid's \c Regridded): an empty edit THROWS (a caller
+    //! defect); a STATED mesh is the user's, so a mesh edit on it THROWS too.  Never re-runs the basis, the routes or the symmetry.
+    std::shared_ptr<MoleculeSetup> Remeshed(const MeshEdit& edit) const;
+
     //! \brief ONE GEOMETRY POINT: the structure it is built over and the mesh maker over THAT structure (V-MESH-FACTORY §8 step 2).
     //! The structure is the reference's atoms (moved, for \c MakePoint(R)), each ADDING its core charge Z - Zion to the net charge it
     //! states under a pseudopotential (so the electron count is the valence count, an ion's charge kept), or as is when all-electron.

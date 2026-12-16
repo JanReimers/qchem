@@ -1024,11 +1024,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         if (climb.raises==0) { itsPilotCost.settled = climb.end==ClimbResult::End::Settled; break; }
         if (round+1>=kPilotRounds) { itsPilotCost.settled=false; endWhy="the pilot's round cap ("+std::to_string(kPilotRounds)+")"; break; }
         // RAISED: rebuild the point on the settled rung and re-converge ONCE from this D (the carry: same basis, block for block).
-        // An XC-mesh edit, not a GridEdit: lane S takes it with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
-        // copy-and-patch move onto SetupEdit", split 2026-12-02).
-        auto next=std::make_shared<MoleculeSetup>(*itsSetup);
-        next->quadratureMesh=climbed.Stop();
-        itsSetup=next;
+        itsSetup=itsSetup->Remeshed({.quadratureMesh=climbed.Stop(), .why="the XC-mesh pilot's round "+std::to_string(round)+" raised the mesh to the target"});
         itsCarry=std::make_unique<const Carry>(MakeCarry());
         BuildGraph();
         WireIteratorToCaller();
@@ -1041,11 +1037,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     // FREEZE (§2 rule 4): a session steps every later point on this mesh.  A stated mesh stays stated (it was never the pilot's to move).
     if (!stated)
     {
-        // An XC-mesh edit, not a GridEdit: lane S takes it with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
-        // copy-and-patch move onto SetupEdit", split 2026-12-02).
-        auto sized=std::make_shared<MoleculeSetup>(*itsSetup);
-        sized->meshResolved=true;
-        itsSetup=sized;
+        itsSetup=itsSetup->Remeshed({.meshResolved=true, .why="the XC-mesh pilot settled the mesh: every later point runs on it"});
     }
     // the round COUNT is `auditRounds` (the solid's spelling): `rounds` is the array of round rows above, which this Set used to OVERWRITE
     rpt::Set("auditRounds", itsPilotCost.rounds); rpt::Set("referencesBuilt", itsPilotCost.referencesBuilt);
@@ -1190,16 +1182,13 @@ std::shared_ptr<const MoleculeSetup> SizedBySavedState(const std::shared_ptr<con
     };
     const auto nR=one("grids.meshRadial"), L=one("grids.meshDegree"), eps=one("accuracy.eps");
     if (!(nR && L && eps && *eps==setup->opts.accuracy.eps)) return nullptr;
-    // An XC-mesh edit, not a GridEdit: lane S takes it with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
-    // copy-and-patch move onto SetupEdit", split 2026-12-02).
-    auto adopted=std::make_shared<MoleculeSetup>(*setup);
-    adopted->quadratureMesh.nRadial=int(*nR);
-    adopted->quadratureMesh.angularDegree=int(*L);
-    adopted->meshResolved=true;
     std::ostringstream os;
     os<<"the saved state's XC mesh ("<<int(*nR)<<" radial, degree "<<int(*L)<<") was sized for this accuracy (eps "<<*eps<<")";
     why=os.str();
-    return adopted;
+    qcMesh::MeshParams m=setup->quadratureMesh;
+    m.nRadial=int(*nR);
+    m.angularDegree=int(*L);
+    return setup->Remeshed({.quadratureMesh=m, .meshResolved=true, .why=why});
 }
 } //anonymous namespace
 

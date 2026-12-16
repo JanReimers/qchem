@@ -257,20 +257,26 @@ struct SolidSetup : Setup
     //! by copy-and-patch move onto SetupEdit", lane A 2026-12-02).  The raster pilot, a conditioning restart, a saved state's adoption and
     //! a geometry client's start each change these mid-run; they ask \c Regridded instead of copying the setup and patching fields, so
     //! every such change is one door that re-checks what it may and files its policy row.  Pilot-internal: NOT the schedule's public
-    //! \c SetupEdit.  The XC mesh rung and the XC route are NOT here (lane S, its QuadratureMeshInvariance policy): their sites still patch a copy.
+    //! \c SetupEdit.  Its XC-MESH half (lane A 2026-12-16, the row's remainder): the mesh's rung or kind, the uniform-first fallback, and the
+    //! re-routing a switch of the XC route to the Becke mesh needs -- applied AFTER the rasters and the ball, in that order.
     struct GridEdit
     {
         std::optional<BasisSet::Gaussian::GPWTolerances> tolerances;   //!< the raster demands (rasterX, vlocRasterX, xcRasterX) and the rest as carried
         std::optional<double>       cutoffFactor;                      //!< the density ball (solid.cutoffFactor); refused beside a STATED densityEcut
         std::optional<bool>         rastersResolved;                   //!< the demands are final (no pilot to come)
         std::optional<RasterSource> source;                            //!< who set the demands (written beside a tolerances edit)
+        std::optional<qcMesh::MeshParams> quadratureMesh;              //!< the XC mesh: a Becke rung, or the switch to the Becke recipe
+        std::optional<bool>         xcUniformFirst;                    //!< the energy run's uniform-first XC fallback (false: the route is Becke)
+        //! the XC route moved to the Becke mesh after the setup: re-run its raster routing (the raster serves V_H alone, policy RasterRouting)
+        //! and its angular-rule row (policy InvariantAngularRule) on the edited mesh, as a setup that chose Becke does
+        bool                        reRoute=false;
         std::string                 why;                               //!< the caller's reason, filed with the edit
-        bool Empty() const {return !tolerances && !cutoffFactor && !rastersResolved;}
+        bool Empty() const {return !tolerances && !cutoffFactor && !rastersResolved && !quadratureMesh && !xcUniformFirst && !reRoute;}
     };
     //! \brief THIS SETUP WITH \a edit APPLIED, re-admitted for what a grid edit can change (policy SetupRegrid, filed here): a plane-wave
     //! setup has no raster (THROWS: a caller defect), a ball edit beside a STATED densityEcut THROWS (the user's ball is never the pilot's),
     //! a negative raster demand or a non-positive ball THROWS.  It never re-runs the basis trim, the vet or the symmetry snap: a grid
-    //! cannot move them.  Returns a fresh setup; the caller may still patch the XC-mesh half (lane S's) on it.
+    //! cannot move them.  Returns a fresh setup.
     std::shared_ptr<SolidSetup> Regridded(const GridEdit& edit) const;
     //! \brief THIS SETUP FOR A CLIENT that consumes \a c (policies ImageTailScreen and PairRoutingEps, filed here): a setup derives its
     //! eps-derived tolerances for an ENERGY client (|dE| <= eps per atom), before it knows who will consume it; a geometry client

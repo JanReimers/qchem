@@ -2064,11 +2064,8 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
     why=os.str();
     SolidSetup::GridEdit edit{.tolerances=t, .rastersResolved=true, .source=SolidSetup::RasterSource::SavedState, .why=why};
     if (adoptBall) edit.cutoffFactor=*cf;
-    auto adopted=setup->Regridded(edit);
-    // The XC-mesh rung is NOT a GridEdit field: lane S takes the rung and route sites with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup
-    // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so it is still patched here.
-    if (rungMesh) adopted->quadratureMesh=*rungMesh;
-    return adopted;
+    if (rungMesh) edit.quadratureMesh=*rungMesh;   // the XC-mesh half of the same edit
+    return setup->Regridded(edit);
 }
 } //anonymous namespace
 
@@ -3600,8 +3597,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only quadratureMesh / the ball rising leaves the rasters' source
         if (ballNext) edit.cutoffFactor=*ballNext;
         auto sized=itsImp->setup->Regridded(edit);
-        // The XC-mesh rung and the XC route are NOT GridEdit fields: lane S takes them with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup
-        // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so they are still patched on the regridded copy.
+        // The XC-mesh rung and the XC route are still patched on the regridded copy here: GridEdit now carries them (quadratureMesh,
+        // xcUniformFirst, reRoute), and this site moves onto it after OpenWork row 290 (lane S's restored-stage cap, in this function) lands.
         if (quadratureMeshNext) sized->quadratureMesh=*quadratureMeshNext;
         if (switchNow)
         {   // the route changed after the setup: the raster now serves V_H alone, as a setup that chose Becke routes it
@@ -4783,17 +4780,16 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
         const bool toBecke=setup->quadratureMesh.cellKind!=qcMesh::UnitCellKind::Becke;
         if (toBecke || !setup->rastersResolved)
         {
-            // NOT a GridEdit (the XC mesh rung and route): lane S takes this site with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row
-            // "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02).
-            auto becke=std::make_shared<SolidSetup>(*setup);
-            if (toBecke) becke->quadratureMesh=qcMesh::BeckeXCParams(setup->quadratureMesh.partition);
-            becke->xcUniformFirst=false;   // the geometry run's route is Becke: no uniform-first fallback (selector A is an energy run's)
-            // The raster then serves V_H alone, as a setup that chose Becke routes it (lane A's RasterRouting): until 2026-11-26 a mesh switched
-            // here kept the uniform route's HartreeXC field floor.
-            if (toBecke) ResolveRasterRouting(*becke, becke->opts.vxcFit);
-            if (toBecke) ResolveInvariantAngularRule(*becke);   // policy InvariantAngularRule: the switched-to Becke mesh, if invariant, says its angular rule
+            // Through the setup's one grid door (SolidSetup::Regridded, policy SetupRegrid): the route to Becke first -- no uniform-first
+            // fallback (selector A is an energy run's), and the raster then serves V_H alone, as a setup that chose Becke routes it (lane A's
+            // RasterRouting; until 2026-11-26 a mesh switched here kept the uniform route's HartreeXC field floor) -- then the entry rung.
+            SolidSetup::GridEdit route{.xcUniformFirst=false, .why="a geometry run's XC mesh must follow the atoms: the Becke route"};
+            if (toBecke) { route.quadratureMesh=qcMesh::BeckeXCParams(setup->quadratureMesh.partition); route.reRoute=true; }
+            std::shared_ptr<SolidSetup> becke=setup->Regridded(route);
             const double target=setup->opts.accuracy.eps;   // per matrix element on this consumer (GridAccuracy::Target)
-            if (!setup->rastersResolved) becke->quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder);
+            if (!setup->rastersResolved)
+                becke=becke->Regridded({.quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder),
+                                        .why="a geometry run's first point enters the Becke ladder at the rung the target needs"});
             const auto& b=setup->opts.solid.beckeLadder;
             std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<BeckeName(becke->quadratureMesh)
                      <<"  (no rigorous bound; calibrated entry: angular "<<b.angularError53*std::pow(b.angularFactor, (becke->quadratureMesh.angularDegree-53)/6.0)

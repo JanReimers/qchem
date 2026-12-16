@@ -1280,6 +1280,30 @@ std::shared_ptr<SolidSetup> SolidSetup::Regridded(const GridEdit& edit) const
         if (*edit.rastersResolved!=rastersResolved) {what<<sep<<(*edit.rastersResolved ? "rasters final" : "rasters to be measured"); sep="; ";}
         s->rastersResolved=*edit.rastersResolved;
     }
+    // THE XC-MESH HALF, after the rasters and the ball (the order its callers patched in).
+    if (edit.quadratureMesh)
+    {
+        auto name=[](const qcMesh::MeshParams& m)
+        {
+            std::ostringstream o;
+            o<<(m.cellKind==qcMesh::UnitCellKind::Becke ? "Becke" : m.cellKind==qcMesh::UnitCellKind::Uniform ? "uniform" : "Auto")
+             <<" (nR "<<m.nRadial<<", L "<<m.angularDegree<<")";
+            return o.str();
+        };
+        if (!(*edit.quadratureMesh==quadratureMesh)) {what<<sep<<"XC mesh "<<name(quadratureMesh)<<" -> "<<name(*edit.quadratureMesh); sep="; ";}
+        s->quadratureMesh=*edit.quadratureMesh;
+    }
+    if (edit.xcUniformFirst)
+    {
+        if (*edit.xcUniformFirst!=xcUniformFirst) {what<<sep<<(*edit.xcUniformFirst ? "uniform-first XC fallback on" : "no uniform-first XC fallback"); sep="; ";}
+        s->xcUniformFirst=*edit.xcUniformFirst;
+    }
+    if (edit.reRoute)
+    {
+        what<<sep<<"the XC route re-routed on the edited mesh"; sep="; ";
+        ResolveRasterRouting(*s, s->opts.vxcFit);
+        ResolveInvariantAngularRule(*s);   // policy InvariantAngularRule: the switched-to Becke mesh, if invariant, says its angular rule
+    }
     const std::string decided=what.str().empty() ? std::string("no grid change") : what.str();
     policy::Report("SetupRegrid", decided, policy::Verdict::Choose, edit.why);
     return s;

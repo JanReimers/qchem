@@ -586,6 +586,33 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     return s;
 }
 
+std::shared_ptr<MoleculeSetup> MoleculeSetup::Remeshed(const MeshEdit& edit) const
+{
+    if (edit.Empty()) throw std::logic_error("MoleculeSetup::Remeshed: an empty mesh edit ("+edit.why+")");
+    if (edit.quadratureMesh && meshStated)
+        throw std::logic_error("MoleculeSetup::Remeshed: the XC mesh is STATED: a mesh edit would override the user's ("+edit.why+")");
+    auto s=std::make_shared<MoleculeSetup>(*this);
+    std::ostringstream what;
+    const char* sep="";
+    if (edit.quadratureMesh)
+    {
+        const auto& m=*edit.quadratureMesh;
+        if (!(m==quadratureMesh))
+        {
+            what<<sep<<"XC mesh (nR "<<quadratureMesh.nRadial<<", L "<<quadratureMesh.angularDegree<<") -> (nR "<<m.nRadial<<", L "<<m.angularDegree<<")";
+            sep="; ";
+        }
+        s->quadratureMesh=m;
+    }
+    if (edit.meshResolved)
+    {
+        if (*edit.meshResolved!=meshResolved) {what<<sep<<(*edit.meshResolved ? "XC mesh final" : "XC mesh to be measured"); sep="; ";}
+        s->meshResolved=*edit.meshResolved;
+    }
+    policy::Report("SetupRegrid", what.str().empty() ? std::string("no grid change") : what.str(), policy::Verdict::Choose, edit.why);
+    return s;
+}
+
 SCFAccelerators::Type MoleculeSetup::AdmitAccelerator(SCFAccelerators::Type asked, const std::string& who) const
 {
     const SCFAccelerators::Type t=MolecularAcceleratorType(asked, who);   // Auto = DIIS; Null refused
