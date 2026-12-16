@@ -88,9 +88,6 @@ public:
 
     //! \c Converge(edit) is the base's template method (V-FACADE-PARITY P3): the setup's \c opts.scf, edited by a one-field override
     //! (R10); the first call reuses a \c Prepare'd graph.  \c Result() (the base's) re-reads its outcome.
-    //! THE CURRENT ITERATE (\c Calculation::MakeIterateDensity): this iteration's output density, an owned copy
-    std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const override;   //!< see \c Calculation
-    std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const override;
 
     //! \name ATOMIC ORBITALS IN THE 3D VIEW (OpenWork §2 "an honest atomic op(r)"; lane G 2026-12-11, the user's 2026-11-14 "Homo lumo would be
     //! fed by op(r) as for mol. Solids.")  An atom block stores one RADIAL function per l: the m partners are carried by the irrep, and its
@@ -153,7 +150,6 @@ private:
     //! The accelerator, the basis (first time), the Hamiltonian and the SCF iterator -- inside the caller's open report run.
     void BuildGraph();
     std::string AcceleratorTag() const;   //!< the accelerator type the graph is built on (\c AskedAccelerator), as the scf header names it
-    bool itsPrepared = false;             //!< \c Prepare built the graph: the next Converge reuses it instead of rebuilding
     void RebuildSampling();
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{
@@ -217,7 +213,6 @@ private:
     //! integrates its PP terms on the radial mesh too, lane G 2026-12-12).
     bool  itsSizesAMesh=false;
     bool  itsPiloted=false;   //!< the atom pilot ran (once per calculation)
-    size_t itsIterations=0;   //!< the last Converge's SCF iterations, the pilot's re-convergences included (the iterator counts only its own)
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsCarried;   //!< the converged D the pilot carries into its re-convergence, consumed by \c BuildGraph
     void ResolveGrids();
     //! \return the SCF iterations its re-convergences on raised grids spent (0 when nothing was raised).

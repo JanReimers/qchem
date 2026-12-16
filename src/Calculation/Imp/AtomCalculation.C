@@ -135,7 +135,7 @@ Outcome<std::unique_ptr<AtomCalculation>, BuildRefusal> AtomCalculation::Prepare
         c->BuildGraph();
     }
     catch (const policy::Refused& r) { return Outcome<std::unique_ptr<AtomCalculation>, BuildRefusal>::Fail(BuildRefusal{r.Name(), r.what()}); }   // its policy row is filed
-    c->itsPrepared=true;
+    c->MarkPrepared();
     return Outcome<std::unique_ptr<AtomCalculation>, BuildRefusal>::Ok(std::move(c));
 }
 
@@ -283,14 +283,14 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
     const SCFAccelerators::Type built=AskedAccelerator();
     AskAccelerator(t);
     if (index==0 && !Iterator()) return;   // nothing built yet: RunStage builds on t
-    if (index==0 && itsPrepared)
+    if (index==0 && Prepared())
     {
         if (t==built) return;   // the Prepare'd graph, from its start
         // Prepare built on another accelerator: rebuild on t from the SAME start (the seed, or the restored state, still unconsumed).
         itsRestored=std::move(itsGraphStart);
         itsGraphStart={};
         ReturnToGraphStart(stage.params.SmearingkT, t);
-        itsPrepared=false;
+        DropPrepared();
         return;
     }
     itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
@@ -304,47 +304,28 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     { rpt::Section scf("scf"); ReportSCFRecipe(params, AcceleratorTag(), AtomRecipeKeys(itsSetup->opts, itsSetup->Ne, itsSetup->PseudoValence())); ReportAccuracy(itsSetup->opts.accuracy, itsSizesAMesh && itsSetup->opts.accuracy.eps>0.0
             ? std::string("the XC radial mesh and the Hartree route's mesh or Coulomb fit (the atom pilot, at the converged density)")
             : std::string(kNoAccuracyConsumerYet)); }   // the "what recipe am I running" header
-    if (itsPrepared) itsPrepared=false;                // Prepare built the graph (in its caller's run): reuse it, once
-    else             BuildGraph();
+    if (!TakePrepared()) BuildGraph();   // Prepare built the graph (in its caller's run): reuse it, once
     WireIteratorToCaller();
 
     RecordSmearing(params.SmearingFunction());
     bool ok = IterateGraph(params);   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
     itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
-    itsIterations=Iterator()->GetIterationCount();
     size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)
     if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) { RebuildSampling(); pilotIterations=PilotGrids(params); ok=Iterator()->Converged(); }
-    itsIterations+=pilotIterations;
+    CountPilotIterations(pilotIterations);
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
-    ReportResult(Tag(), ok, itsIterations, itsDensity->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(), 0.0, pilotIterations);
+    ReportResult(Tag(), ok, GraphIterations(), itsDensity->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(), 0.0, pilotIterations);
     ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     return true;
 }
 
-std::optional<SCFFailure> AtomCalculation::MakeFailure() const {return IteratorFailure(itsIterations);}   // the iterator's own refusal, else a run out of iterations
+std::optional<SCFFailure> AtomCalculation::MakeFailure() const {return IteratorFailure(GraphIterations());}   // the iterator's own refusal, else a run out of iterations
 
 EnergyBreakdown AtomCalculation::ProofEnergyTerms() const {return Iterator()->GetEnergy();}
 double          AtomCalculation::ProofCharge()      const {assert(itsDensity); return itsDensity->GetTotalCharge();}
-size_t          AtomCalculation::ProofIterations()  const {return itsIterations;}
+size_t          AtomCalculation::ProofIterations()  const {return GraphIterations();}
 const ChargeDensity::tDM_CD<double>& AtomCalculation::ProofDensity() const {assert(itsDensity); return *itsDensity;}
-
-std::unique_ptr<ChargeDensity::ρ> AtomCalculation::MakeIterateDensity() const
-{
-    if (!Iterator() || Iterator()->GetIterationCount()==0)
-        throw std::logic_error("AtomCalculation::MakeIterateDensity: no iteration has run yet (a prepared run samples from its first "
-                               "observer row on)");
-    return Iterator()->GetWaveFunction()->MakeChargeDensity();
-}
-
-std::unique_ptr<DifferentiableFunction<double>> AtomCalculation::MakeIterateSpinDensity() const
-{
-    if (!Iterator() || Iterator()->GetIterationCount()==0)
-        throw std::logic_error("AtomCalculation::MakeIterateSpinDensity: no iteration has run yet");
-    const auto* wf=Iterator()->GetWaveFunction();
-    if (wf->GetSpinGroup()==SpinGroup::Polarized) return OwnDifferentiable(wf->GetSpinDensity(), "AtomCalculation::MakeIterateSpinDensity");
-    return std::make_unique<ZeroField>();
-}
 
 void AtomCalculation::RebuildSampling()
 {
@@ -383,7 +364,7 @@ const AtomCalculation::orbitals_t* AtomCalculation::Orbitals(const Irrep& qns) c
     return Iterator()->GetWaveFunction()->GetOrbitals(qns);
 }
 
-size_t AtomCalculation::IterationCount() const {return itsIterations;}
+size_t AtomCalculation::IterationCount() const {return GraphIterations();}
 bool   AtomCalculation::IsConverged()    const {return Iterator()->Converged();}
 
 BasisSet::irrepv_t AtomCalculation::GetIrreps(const Spin& ms) const
@@ -437,7 +418,7 @@ std::vector<StateBlock> AtomCalculation::StateBlocks(bool withOrbitals) const
 StateSummary AtomCalculation::MakeStateSummary() const
 {
     if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("AtomCalculation: no wave function yet");
-    StateSummary s{.label=Tag(), .converged=Iterator()->Converged(), .iterations=itsIterations,
+    StateSummary s{.label=Tag(), .converged=Iterator()->Converged(), .iterations=GraphIterations(),
                    .energy=Iterator()->GetEnergy().GetTotalEnergy(), .charge=itsDensity ? itsDensity->GetTotalCharge() : 0.0,
                    .recipe="model "+FunctionalName()+", basis "+AtomTypeName(itsSetup->opts.atom.type)+", accelerator "+AcceleratorTag()};
     RecordResidual(s, Ham() ? Ham()->DeltaRhoLabel() : std::string("Δρ"));
@@ -595,7 +576,7 @@ try
     if (!D) return O::Fail(D.Error());
     c->itsRestored=D->AllReal();
     c->BuildGraph();
-    c->itsPrepared=true;
+    c->MarkPrepared();
     return O::Ok(std::move(c));
 }
 catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)

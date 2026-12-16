@@ -124,9 +124,6 @@ public:
     //! run), so index i here is index i there.  Cached by each Converge; the vector and every \c Level::phi are valid until the NEXT Converge.
     const std::vector<Level>& GetLevels() const [[clang::lifetimebound]];
 
-    //! THE CURRENT ITERATE (\c Calculation::MakeIterateDensity): this iteration's output density, an owned copy
-    std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const override;   //!< see \c Calculation
-    std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const override;
 
     size_t           IterationCount() const;
     bool             IsConverged()    const;
@@ -229,7 +226,6 @@ private:
                 Observer onIteration, bool geometryPoint=false);
     //! The accelerator, the basis (first time), the Hamiltonian and the SCF iterator -- inside the caller's open report run.
     void BuildGraph();
-    bool itsPrepared = false;   //!< \c Prepare built the graph: the next Converge reuses it instead of rebuilding
     //! The point's Hamiltonian on \a mesh (the setup's model or pseudopotential, this basis): the graph's, and every audit reference's.
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh) const;
     //! The same with the mesh source \a symmetry in place of the point's (the fold audit's reference).
@@ -259,7 +255,6 @@ private:
     bool          itsFitConfirmed  = false;   //!< the Coulomb-fit check ran on a converged density (once per calculation)
     double        itsFitResidual   = -1.0;    //!< the latest Coulomb-fit check's J error (Ha); < 0 = not measured.  The mesh pilot's line cites it
     MeshPilotCost itsPilotCost;
-    size_t itsIterations=0;   //!< the last Converge's SCF iterations, the pilot's re-convergences included (the iterator counts only its own)
     Carry MakeCarry() const;
     //! The carry a session hands the NEXT point: this point's blocks (\c SnapshotState), carried there by \c CarryOntoThisBasis.
     Carry MakeMovedCarry(double displacement) const;

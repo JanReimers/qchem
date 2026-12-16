@@ -128,7 +128,7 @@ Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal> MoleculeCalculation:
         c->BuildGraph();
     }
     catch (const policy::Refused& r) { return Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal>::Fail(BuildRefusal{r.Name(), r.what()}); }   // its policy row is filed
-    c->itsPrepared=true;
+    c->MarkPrepared();
     return Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal>::Ok(std::move(c));
 }
 
@@ -288,13 +288,13 @@ void MoleculeCalculation::EnterStage(const SCFStage& stage, size_t index)
     const SCFAccelerators::Type built=AskedAccelerator();
     AskAccelerator(t);
     if (index==0 && !Iterator()) return;   // nothing built yet: RunStage builds on t
-    if (index==0 && itsPrepared)
+    if (index==0 && Prepared())
     {
         if (t==built) return;   // the Prepare'd graph, from its start
         // Prepare built on another accelerator: rebuild on t from the SAME start (the seed, or the restored state, still unconsumed).
         itsCarry=std::move(itsGraphStart);
         ReturnToGraphStart(stage.params.SmearingkT, t);
-        itsPrepared=false;
+        DropPrepared();
         return;
     }
     itsCarry=std::make_unique<const Carry>(MakeCarry());   // the density reached, block for block onto the same basis
@@ -341,13 +341,11 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
                                               : itsSetup->meshStated   ? std::string("the Becke XC mesh (stated: audited, never raised)")
                                               :                          std::string("the Becke XC mesh (climbed at the converged density)"));
     }
-    if (itsPrepared) itsPrepared=false;                       // Prepare built the graph (in its caller's run): reuse it, once
-    else             BuildGraph();
+    if (!TakePrepared()) BuildGraph();   // Prepare built the graph (in its caller's run): reuse it, once
     RecordSmearing(params.SmearingFunction());
     WireIteratorToCaller();
     (void)IterateGraph(params);   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
     itsGraphStart.reset();   // the graph has iterated: no stage rebuilds from its start
-    itsIterations=Iterator()->GetIterationCount();
     RebuildSampling();
     // The pilot builds a fresh iterator per raised mesh, so its re-convergences are counted here (OpenWork row, the atom's twin 00dcde5b0).
     const size_t pilotBefore=itsPilotCost.reconvergeIterations;
@@ -355,22 +353,22 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     const bool aPilotSizesThisMesh = HasQuadratureMesh() && !itsSetup->meshResolved && itsSetup->opts.accuracy.eps>0.0;
     if (!itsPiloted && aPilotSizesThisMesh && Iterator()->Converged()) PilotMesh(params);
     const size_t pilotIterations=itsPilotCost.reconvergeIterations-pilotBefore;
-    itsIterations+=pilotIterations;
+    CountPilotIterations(pilotIterations);
     if (!itsFitConfirmed && Iterator()->Converged()) { itsFitConfirmed=true; CheckCoulombFit(itsDensity.get(), "converged"); }   // the seed's estimate, confirmed
 
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
 
-    ReportResult(Tag(), Iterator()->Converged(), itsIterations, itsDensity->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(),
+    ReportResult(Tag(), Iterator()->Converged(), GraphIterations(), itsDensity->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(),
                  itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()), pilotIterations);
     ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     return true;
 }
 
-std::optional<SCFFailure> MoleculeCalculation::MakeFailure() const {return IteratorFailure(itsIterations);}   // the iterator's own refusal, else a run out of iterations
+std::optional<SCFFailure> MoleculeCalculation::MakeFailure() const {return IteratorFailure(GraphIterations());}   // the iterator's own refusal, else a run out of iterations
 
 EnergyBreakdown MoleculeCalculation::ProofEnergyTerms() const {return Iterator()->GetEnergy();}
 double          MoleculeCalculation::ProofCharge()      const {assert(itsDensity); return itsDensity->GetTotalCharge();}
-size_t          MoleculeCalculation::ProofIterations()  const {return itsIterations;}
+size_t          MoleculeCalculation::ProofIterations()  const {return GraphIterations();}
 const ChargeDensity::tDM_CD<double>& MoleculeCalculation::ProofDensity() const {assert(itsDensity); return *itsDensity;}
 
 // The linear response of the converged state: Reference (R0, orbital basis) + frame (AO <-> MO) + the
@@ -1105,7 +1103,7 @@ std::vector<StateBlock> MoleculeCalculation::StateBlocks(bool withOrbitals) cons
 StateSummary MoleculeCalculation::MakeStateSummary() const
 {
     if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("qchem::MoleculeCalculation: no wave function yet");
-    StateSummary s{.label=Tag(), .converged=Iterator()->Converged(), .iterations=itsIterations,
+    StateSummary s{.label=Tag(), .converged=Iterator()->Converged(), .iterations=GraphIterations(),
                    .energy=Iterator()->GetEnergy().GetTotalEnergy(), .charge=itsDensity ? itsDensity->GetTotalCharge() : 0.0};
     s.recipe="model "+MoleculeModelName(*itsSetup)+", basis "+itsSetup->opts.molecule.basis+", accelerator "+std::string(NameOf(AskedAccelerator()));
     RecordResidual(s, Ham() ? Ham()->DeltaRhoLabel() : std::string("Δρ"));
@@ -1243,7 +1241,7 @@ try
     if (!D) return O::Fail(D.Error());
     c->itsCarry=std::make_unique<const Carry>(Carry{.D=D->AllReal()});
     c->BuildGraph();
-    c->itsPrepared=true;
+    c->MarkPrepared();
     return O::Ok(std::move(c));
 }
 catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
@@ -1401,23 +1399,6 @@ const MoleculeCalculation::df_t& MoleculeCalculation::HOMO() const
 
 const std::vector<MoleculeCalculation::Level>& MoleculeCalculation::GetLevels() const {return itsLevels;}
 
-std::unique_ptr<ChargeDensity::ρ> MoleculeCalculation::MakeIterateDensity() const
-{
-    if (!Iterator() || Iterator()->GetIterationCount()==0)
-        throw std::logic_error("MoleculeCalculation::MakeIterateDensity: no iteration has run yet (a prepared run samples from "
-                               "its first observer row on)");
-    return Iterator()->GetWaveFunction()->MakeChargeDensity();
-}
-
-std::unique_ptr<DifferentiableFunction<double>> MoleculeCalculation::MakeIterateSpinDensity() const
-{
-    if (!Iterator() || Iterator()->GetIterationCount()==0)
-        throw std::logic_error("MoleculeCalculation::MakeIterateSpinDensity: no iteration has run yet");
-    const auto* wf=Iterator()->GetWaveFunction();
-    if (wf->GetSpinGroup()==SpinGroup::Polarized) return OwnDifferentiable(wf->GetSpinDensity(), "MoleculeCalculation::MakeIterateSpinDensity");
-    return std::make_unique<ZeroField>();
-}
-
 const MoleculeCalculation::df_t& MoleculeCalculation::Orbital(size_t i) const
 {
     assert(i < itsOccupied.size());
@@ -1431,7 +1412,7 @@ const MoleculeCalculation::orbitals_t* MoleculeCalculation::Orbitals(const Irrep
     return Iterator()->GetWaveFunction()->GetOrbitals(qns);
 }
 
-size_t MoleculeCalculation::IterationCount() const {return itsIterations;}
+size_t MoleculeCalculation::IterationCount() const {return GraphIterations();}
 bool   MoleculeCalculation::IsConverged()    const {return Iterator()->Converged();}
 
 } // namespace qchem

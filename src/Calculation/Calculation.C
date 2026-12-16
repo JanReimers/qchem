@@ -464,6 +464,22 @@ protected:
     //! has run"; else its refusal of a broken first energy (\c UnphysicalStop), or a run out of \a iterations (the kind's count: a pilot's
     //! re-convergences included) with the last iterate's gates.
     std::optional<SCFFailure> IteratorFailure(size_t iterations) const;
+    //! \brief THE RUN'S SCF ITERATIONS (the atom, the molecule; V-CALC-IMP step E, lane B 2026-12-16): \c IterateGraph sets them to its
+    //! iterator's count; a pilot that re-converges on iterators of its own adds theirs (\c CountPilotIterations), so the count is the
+    //! run's, a pilot's included.  (The solid iterates through its own \c IterateStage and counts on its iterator: its raster pilot's
+    //! re-convergences are NOT in its count; OOD-SOLID V-CALC-IMP.)
+    size_t GraphIterations() const {return itsGraphIterations;}
+    void CountPilotIterations(size_t n) {itsGraphIterations+=n;}   //!< a pilot's re-convergences, beside the stage's own
+    //!@}
+
+    //! \name THE PREPARED GRAPH (the atom, the molecule; V-CALC-IMP step E): \c Prepare built the graph in its CALLER'S run, so the first
+    //! stage runs on it instead of building one, ONCE.  (The solid's stage stands on its own record: \c SolidCalculation::EnterStage.)
+    //!@{
+    void MarkPrepared() {itsPrepared=true;}            //!< \c Prepare built the graph
+    bool Prepared() const {return itsPrepared;}        //!< \c Prepare's graph stands and nothing has run on it
+    void DropPrepared() {itsPrepared=false;}           //!< a first stage on another accelerator rebuilds from the graph's start
+    //! The stage about to run takes \c Prepare's graph: TRUE once (it builds nothing), FALSE after (it builds its own).
+    bool TakePrepared() {return std::exchange(itsPrepared, false);}
     //!@}
 
     //! \name THE START (OOD-SOLID V-CALC-IMP §C/§D, lane B 2026-12-15): what every kind that starts a graph from a D tracks beside it.
@@ -554,6 +570,8 @@ private:
     bool itsStartExact=false;           //!< see \c ArmStart
     bool itsGraphStartExact=false;      //!< see \c KeepGraphStart
     bool itsStartOnGDM=false;           //!< see \c ArmStart / \c ConsumeGDMStart
+    bool itsPrepared=false;             //!< see \c MarkPrepared
+    size_t itsGraphIterations=0;        //!< see \c GraphIterations
     std::string itsSaveFailure;          //!< the last \c Checkpoint's failure ("" after a save that succeeded); see \c Checkpoint
     std::shared_ptr<RunControl> itsControl;   //!< see \c Control (null = the process's default, if any)
     std::optional<std::string>  itsStopped;   //!< set by a run-control stop: what stopped it, at which iteration, where the state went
@@ -621,6 +639,11 @@ public:
     //! \brief The outcome of the LAST attempt (a Prepare'd run that never converged says "did not converge in 0 iterations"): the
     //! answers, or the reason there are none.  \c [[nodiscard]] via \c Outcome.
     Outcome<Converged, SCFFailure> Result() const;
+
+    //! THE CURRENT ITERATE (\c Calculation::MakeIterateDensity), every kind alike: the run's wave function's density, an owned copy.
+    //! THROWS before the first iteration (a \c Prepare'd run samples from its first observer row on).
+    std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const final;
+    std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const final;   //!< m(r); the zero field when unpolarized
 
 protected:
     //! \brief ONE STAGE, the same steps on every kind: the kind runs it (\c RunStage), the base checkpoints it (CK-1: after every
