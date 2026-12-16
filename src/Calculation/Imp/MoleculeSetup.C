@@ -72,8 +72,11 @@ RunOptions MoleculeOptions(const RunOptions& asked)
     if (asked.dispersion!=def.dispersion)
         refuse("dispersion "+Hamiltonian::Name(asked.dispersion), "the D3 term is wired into the SOLID Hamiltonian only so far (OpenWork §2 D3 row) -- drop it");
     if (!(asked.atom==def.atom))   refuse("the `atom` block", "it holds the radial atom's options (its exponent pool, its pseudo-atom) -- drop it");
+    if (!asked.solid.hubbard.empty())   // the GUI's copy (lane G's survey #17) named it; so does the library (OOD-SOLID G5 (b))
+        refuse("DFT+U (solid.hubbard)", "the Hubbard +U term is built on the periodic Hamiltonian only (no molecular DFT+U yet) -- "
+                                        "To fix this, please drop solid.hubbard, or run the system as a cell (a structure with a lattice)");
     if (!(asked.solid==def.solid))
-        refuse("the `solid` block", "it holds periodic-only options a molecule cannot run -- drop it");
+        refuse("the `solid` block", "it holds periodic-only options a molecule cannot run -- To fix this, please drop it");
     if (asked.Nelec!=0)     refuse("Nelec", "a molecule counts its electrons from the structure and its charge -- drop it");
     if (asked.charge!=0)    refuse("charge", "a molecule's charge is its structure's -- state it on the structure");
     if (asked.ortho || asked.orthoTol!=0.0) refuse("ortho / orthoTol", "the molecular solver picks its own orthogonalisation (Auto)");

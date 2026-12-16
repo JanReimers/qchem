@@ -1483,6 +1483,48 @@ TEST(Deck, ARefusalWhileReadingOrResolvingTheDeckFilesOneDeckRowInTheOpenRun)
     }
 }
 
+// THE GUI'S SIX COPIED REFUSALS ARE THE LIBRARY'S, FROM A DECK (OOD-SOLID G5 (b); lane G's survey #15, #17-#21): each combination the GUI
+// refused with its own copy is refused by the library's setup when the deck is prepared, with ONE policy row in the open run worded
+// "what is wrong -- To fix this, please ...", so the GUI can drop its copy and show the library's.  Two of the six are NOT refusals in the
+// library -- molecular HF with a pseudopotential (the molecular PP route builds LDA, PADE or HF) and molecular smearing (the fill is
+// structure-neutral) -- nor is molecular Pulay on the density matrix: those GUI copies refuse runs the library takes, so they PREPARE here.
+TEST(Deck, TheGuisCopiedRefusalsAreTheLibrarysFromADeck)
+{
+    auto refusedBy=[](const json& deckJson, const std::string& name)
+    {
+        SCOPED_TRACE(name+": "+deckJson.dump());
+        const report::Run run("gui copy "+name);
+        deck::RunSpec spec; deck::FromJson(deckJson, spec);
+        std::string what;
+        try { (void)deck::Prepare(spec); }
+        catch (const std::exception& e) { what=e.what(); }
+        ASSERT_FALSE(what.empty()) << "the library prepared it";
+        const auto rows=policy::Rows(report::CurrentRunReport(), name);
+        ASSERT_EQ(rows.size(), 1u) << "refused, but not by " << name << ": " << what;
+        EXPECT_EQ(rows[0].at("verdict"), "refuse");
+        const std::string sentence=rows[0].at("decided").get<std::string>()+" -- "+rows[0].at("reason").get<std::string>();
+        EXPECT_NE(sentence.find("To fix this, please"), std::string::npos) << sentence;
+    };
+    const json hub={{{"site",0},{"l",2},{"U_eV",4.0}},{{"site",1},{"l",2},{"U_eV",4.0}}};
+    // #15 polarized +U with no stated magnetic ordering
+    refusedBy({{"structure","MnO_AFM2"},{"kmesh",{1,1,1}},{"basis",{{"data","VALENCE_LOWQ_SR"}}},{"spin","Polarized"},{"solid",{{"hubbard",hub}}}},
+              "StatedMagneticOrdering");
+    // #17 molecular DFT+U
+    refusedBy({{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"solid",{{"hubbard",{{{"site",0},{"l",1},{"U_eV",4.0}}}}}}}, "ForeignOption");
+    // #19 molecular Kerker (G-space) mixing
+    refusedBy({{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"scf",{{"mixer","Pulay"},{"kerkerG0",1.0}}}}, "DensityMixerGSpace");
+    // #21 a basis without every element
+    refusedBy({{"structure","TeF6"},{"basis",{{"data","valence_lowq_vb"}}},{"model","LDA"},{"pp","gth-lda-valence"}}, "BasisCoverage");
+    // ... and the GUI copies that refuse what the library runs: #18 molecular smearing, #19 molecular Pulay on D, #20 molecular HF + PP
+    for (const json& ok : {json{{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"model","LDA"},{"scf",{{"smearing",{{"kind","fd"},{"width",0.005}}}}}},
+                           json{{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"model","LDA"},{"scf",{{"mixer","Pulay"},{"kerkerG0",0.0}}}},
+                           json{{"structure","O2"},{"basis",{{"data","valence_lowq_vb"}}},{"model","HF"},{"pp","gth-lda-valence"}}})
+    {
+        deck::RunSpec spec; deck::FromJson(ok, spec);
+        EXPECT_NO_THROW((void)deck::Prepare(spec)) << ok.dump() << ": the library runs it, so the GUI's copy is a stale refusal";
+    }
+}
+
 TEST(Deck, KeysStartingWithAnUnderscoreAreCommentsAndShippedDecksLoad)
 {
     deck::RunSpec r;
