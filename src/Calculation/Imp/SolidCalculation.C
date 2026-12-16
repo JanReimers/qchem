@@ -607,7 +607,7 @@ static void EmitRunBanner(const RunOptions& o, int Ne, const RunPolicy& policy, 
 }
 // WHAT THE SCF IS DOING: the mixer, the accelerator, the occupation machinery.  Emitted per Converge,
 // because that is where these take effect -- and an anneal changes them stage by stage.
-//! \a p is RESOLVED (\c tSCFIterator::ResolveMixing); \a autoMixer = the caller left \c Mixer at \c Auto.
+//! \a p is RESOLVED (\c SolidStageMixer); \a autoMixer = the caller left \c Mixer at \c Auto.
 static void EmitSCFBanner(const std::string& label, const SCFParams& p, bool xcFromDM, SCFAccelerators::Type acc, bool autoMixer, bool autoAccel)
 {
     using M = SCFParams::Mixing;
@@ -1521,8 +1521,18 @@ std::optional<SCFFailure> SolidCalculation::MakeFailure() const
 }
 
 
-// THE ACCELERATOR: the caller's, or the Auto policy's (RunOptions::accelerator).  The iterator then resolves an Auto mixer
-// against the accelerator built here (tSCFIterator::ResolveMixing asks ExtrapolatesFock()), so the two halves cannot disagree.
+// THE STAGE'S MIXER (policy StageMixer, qchem.SCFRecipe ResolveStageMixer): a cell's density mixes in G space, beside the accelerator
+// type this stage CHOSE (MakeAccelerator's t, kept as stageAccel; never the asked type, which may be Auto).  Refuses what cannot run.
+static SCFParams SolidStageMixer(const SCFParams& p, SCFAccelerators::Type chosen)
+{
+    return ResolveStageMixer(p, /*gSpace: a cell's density*/true, chosen, AutoMixingRecipe(), "a periodic run");
+}
+
+// THE ACCELERATOR: the caller's, or the Auto policy's (RunOptions::accelerator).  The stage's mixer is resolved against the type chosen
+// here (kept as stageAccel) where the stage ITERATES (RunStage, IterateStage), so the two halves cannot disagree.  NOT here: a stage built
+// only to ADOPT a saved state never iterates, and its params' mixer is never run (GPW_Si.Γ_U_LMult_LinearResponseAdoptsTheRealGroundState
+// adopts a ground state saved under Auto + pulayDepth onto the restored stage's Ladder).  The deck refuses a cold or carried stage's mixer
+// at resolve (deck::Resolve).
 std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerator(SCFAccelerators::Type asked, SCFRecipe recipe, const SCFParams& params, SCFStageKind kind)
 {
     using T=SCFAccelerators::Type;
@@ -1788,7 +1798,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
     RecipeKnobs knobs=FillRecipeKnobs(itsImp->stageRecipe, itsImp->stageKind, params);
     itsImp->stageDeviations=std::move(knobs.deviations);
     const SCFParams own=CapRestoredStep(itsImp->stageKind, AskedAccelerator(), knobs.params,
-                                        Iterator()->ResolveMixing(knobs.params, AutoMixingRecipe()).Mixer==SCFParams::Mixing::Linear);
+                                        SolidStageMixer(knobs.params, itsImp->stageAccel).Mixer==SCFParams::Mixing::Linear);
     itsImp->stoppedStageIterations=0;
     (void)IterateStage(own);
     // POLICY RestoredOffDirectMinManifold (OpenWork 3A [G2][G7]; user ruling 2026-12-16, "(A) go with the cold recipe.  Follow the data.";
@@ -1879,15 +1889,15 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
         "its density does not depend on the eigensolver's rotation inside the level", !itsImp->degenerateRuleReported,
         // A GDM stage (user 2026-11-08: guide the user; GDM works only on integer occupations): the fallback is the stage's own mixer.
         DegenerateFillContext{.directMin = itsImp->stageAccel==SCFAccelerators::Type::GDM,
-                              .fallback  = DescribeDeclinedFallback(Iterator()->ResolveMixing(asked, AutoMixingRecipe()))});
+                              .fallback  = DescribeDeclinedFallback(SolidStageMixer(asked, itsImp->stageAccel))});
     itsImp->degenerateRuleReported=true;
     // ★ THE CONVERGE RESIDUE (doc/ParallelAndOraclePlan.md 1.1(a)).  The work AFTER Iterate returns is not
     // bookkeeping: MakeChargeDensity() builds a fresh composite density and GetSpinDensity() rasters BOTH
     // spin channels, once per stage -- and an annealed run has a stage per schedule entry.
     qchem::report::Timed residue("scf: converge (residue -- final density + m(r) extraction)");
     ++itsImp->dGeneration;   // this stage moves D: no earlier audit measured the D it ends on
-    // The banner and the recipe say what the iterator WILL build: SCFParams::Mixing::Auto resolved by the iterator itself.
-    const SCFParams resolved=Iterator()->ResolveMixing(params, AutoMixingRecipe());
+    // The banner, the recipe and the iterate share ONE resolve: the stage's mixer (policy StageMixer), never Auto past here.
+    const SCFParams resolved=SolidStageMixer(params, itsImp->stageAccel);
     EmitSCFBanner(Tag(), resolved, itsImp->setup->policy.XCFromDM(), itsImp->stageAccel, params.Mixer==SCFParams::Mixing::Auto,
                   AskedAccelerator()==SCFAccelerators::Type::Auto);
     {   // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model, pol, nElectrons, as the atom and the molecule file them.
@@ -4666,7 +4676,7 @@ SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFPa
     // NOT at 0.3 -- measured 2026-10-21).
     assert(Iterator());
     SCFParams restart=params;   // the caller's Mixer is kept (an Auto one is resolved per stage, against that stage's accelerator)
-    if (Iterator()->ResolveMixing(params, AutoMixingRecipe()).Mixer==SCFParams::Mixing::Linear)
+    if (SolidStageMixer(params, itsImp->stageAccel).Mixer==SCFParams::Mixing::Linear)
     {   // the START and the CEILING: capping only the start let the adaptive step grow back to 1.0 (SCFParams::MaxRelaxRo)
         restart.StartingRelaxRo=std::min(restart.StartingRelaxRo, 0.3);
         restart.MaxRelaxRo     =std::min(restart.MaxRelaxRo,      0.3);

@@ -81,9 +81,9 @@ inline const char* NameOf(SCFStageKind k)
 //! (`decks/MnO_AFM2_free.json`, CLAUDE.md; doc/Benchmark.md the CP2K-LOOP rows).  ⚠ Metal's G0 1.0 is PROVISIONAL: the K+P decks'
 //! value, UNMEASURED on a large metallic cell (§3 row 3) until Q4's Al measurement (Pulay-D vs K+P).
 //! THE POLICY'S AUTO MIXER (Insulator, and an unstated recipe): Pulay on D at \c theAutoMixing's knobs (\c qchem.SCFParams, the measured
-//! defaults and their record).  Every facade hands this to \c ResolveMixing BY NAME (OOD-SOLID-Cleanup G4 item 3, 2026-12-03), so the
-//! recipe an Auto mixer becomes is chosen here, in the policy layer; the library keeps \c theAutoMixing only as the fallback a DIRECT
-//! driver of the iterator (a library unit test) gets.
+//! defaults and their record).  Every facade hands this to \c ResolveStageMixer BY NAME (OOD-SOLID-Cleanup G4 item 3, 2026-12-03), so the
+//! recipe an Auto mixer becomes is chosen here, in the policy layer; the library keeps \c theAutoMixing as this recipe's DATA only (the
+//! iterator resolves nothing: a direct driver states its mixer).
 inline constexpr const MixingRecipe& AutoMixingRecipe() { return theAutoMixing; }
 inline constexpr MixingRecipe theKerkerPulayRecipe{.relax=0.45, .G0=1.0, .depth=8, .start=5};
 //! Row 4's linear step on a restored density: a converged density wants a restart's step, not the ground state's (relax 1.0 diverged a
@@ -147,6 +147,30 @@ inline RecipeAccelerator ChooseAccelerator(SCFRecipe r, SCFStageKind k, SCFAccel
     return {T::DIIS};
 }
 
+//! \brief Does an accelerator of type \a t keep a FOCK history?  DIIS yes; the Ladder yes (\c SCFAcceleratorLadder::ExtrapolatesFock is
+//! "ANY rung", so a Ladder started on its GDM rung answers true from iteration 1); GDM and Null no.  A fact of the TYPE, which the stage
+//! policy has chosen before anything is built; the unit test \c SCFRecipe.ExtrapolatesFockIsTheBuiltAcceleratorsTypeByType holds it to
+//! \c SCFAccelerator::ExtrapolatesFock on every built instance.  \c Auto is not a type yet: THROWS (resolve the accelerator first).
+bool ExtrapolatesFock(SCFAccelerators::Type t);
+
+//! \brief THE MIXER'S ARITHMETIC: \a p with \c p.Mixer resolved to a concrete mode and its knobs filled (the result's \c Mixer is never
+//! \c Auto).  \a gSpace = the run's density mixes in G space (a cell); \a fockExtrapolates = the stage's accelerator keeps a Fock history,
+//! beside which \c Auto stays LINEAR (a density history next to a Fock history fights, measured 2026-10-22); \a recipe = what \c Auto
+//! becomes otherwise.  A hand-set knob is kept under \c Auto (\c PulayDepth > 0 -> Pulay, \c KerkerG0 > 0 -> Kerker) on a cell; a
+//! molecule or an atom mixes LINEAR.  Idempotent.  THROWS \c std::invalid_argument on a mixer that cannot run (an explicit G-space mode
+//! without its knob or without \a gSpace; a density history beside a Fock history, R1.1): \c ResolveStageMixer refuses each of these
+//! first, by policy, so a facade never meets the throw.  It moved here from the library (qchem.SCFParams) with OOD-SOLID G5, unchanged.
+SCFParams ResolveMixing(const SCFParams& p, bool gSpace, bool fockExtrapolates, const MixingRecipe& recipe);
+
+//! \brief POLICY StageMixer: the concrete mixer a stage runs, from what was \a stated, whether the run mixes in G space (\a gSpace: a cell
+//! yes, a molecule or an atom no -- known by STRUCTURE) and the accelerator type the stage CHOSE (\a chosen, never \c Auto).  REFUSES, by
+//! name, what cannot run: policy DensityMixerGSpace (a G-space mixer, or a G-space knob \c Auto would drop, on a run with no G space) and
+//! policy DensityMixer (Kerker with no G0, Pulay with no depth, a density history beside a Fock history).  Then \c ResolveMixing.  The
+//! choice itself is reported where the stage files its recipe (\c ReportRecipe's row carries the resolved mixer).  \a where names the run
+//! and the stage for the refusal ("a molecule, schedule stage 1").  Every facade calls it at stage entry, and the setups at Admit.
+SCFParams ResolveStageMixer(const SCFParams& stated, bool gSpace, SCFAccelerators::Type chosen, const MixingRecipe& autoRecipe,
+                            const std::string& where);
+
 //! A stage's SCF parameters with the recipe's mixer knobs filled, and the stated knobs that differ from the recipe (the DEVIATIONS).
 struct RecipeKnobs
 {
@@ -154,7 +178,7 @@ struct RecipeKnobs
     std::vector<std::string> deviations;
 };
 //! \brief THE MIXER KNOBS (§3's mixer column) a NAMED regime fills on a cold or carried stage.  Insulator (and so Auto) fills nothing:
-//! its Pulay-D is \c theAutoMixing, which \c ResolveMixing applies to an Auto mixer with no Fock history.  MagneticInsulator and Metal
+//! its Pulay-D is \c theAutoMixing, which \c ResolveStageMixer applies to an Auto mixer with no Fock history.  MagneticInsulator and Metal
 //! fill \c theKerkerPulayRecipe into every knob left at its \c SCFParams default; a knob the caller stated WINS and is a deviation.  The
 //! \c Mixer stays as stated (Auto keeps resolving through \c ResolveMixing, which keeps a hand-set history), so a deck that moves its
 //! K+P knobs into `scf.recipe` runs bit-identically.  A RESTORED stage: Insulator (and Auto) fills nothing (its row 4 is DIIS / the
@@ -183,7 +207,7 @@ inline RecipeKnobs FillRecipeKnobs(SCFRecipe r, SCFStageKind k, const SCFParams&
 }
 
 //! \brief ROW 4's STEP: an Auto accelerator on a RESTORED density pairs with a LINEAR mixer (beside its Fock history), whose START
-//! and CEILING are capped at \c theRestoredLinearStep.  \a resolvesLinear = the stage's mixer resolves to linear (the iterator's \c ResolveMixing).
+//! and CEILING are capped at \c theRestoredLinearStep.  \a resolvesLinear = the stage's mixer resolves to linear (\c ResolveStageMixer).
 //! A stated accelerator keeps the caller's step.
 inline SCFParams CapRestoredStep(SCFStageKind k, SCFAccelerators::Type asked, const SCFParams& p, bool resolvesLinear)
 {
@@ -229,7 +253,7 @@ inline std::string DescribeMixer(const SCFParams& p)
 
 //! \brief THE POLICY'S REPORT, one per Converge (CLAUDE.md "every policy reports itself"): one `policy` row at the caller's report cursor,
 //! which the console renders where it was filed (\c report::RowConsole::OnClose).  \a built = the accelerator \c ChooseAccelerator gave; \a resolved = the
-//! stage's parameters as the iterator resolved them; \a statedBy = who stated a non-Auto accelerator ("" = the caller, a deviation).
+//! stage's parameters as \c ResolveStageMixer resolved them; \a statedBy = who stated a non-Auto accelerator ("" = the caller, a deviation).
 inline void ReportRecipe(const std::string& label, SCFRecipe r, SCFStageKind k, SCFAccelerators::Type asked, SCFAccelerators::Type built,
                          const SCFParams& resolved, const std::vector<std::string>& deviations, const std::string& statedBy={},
                          const std::string& rowOverride={})

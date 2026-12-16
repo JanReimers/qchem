@@ -31,7 +31,9 @@ struct Choice
 // A Ladder keeps a DIIS rung, and DIIS is one: they extrapolate the Fock (SCFAccelerator::ExtrapolatesFock).
 bool Fock(T t) {return t==T::DIIS || t==T::Ladder;}
 
-SCFParams Resolve(const SCFParams& p, bool gSpace, T t) {return ResolveMixing(p, gSpace, Fock(t));}
+// The mixer's arithmetic (qchem.SCFRecipe ResolveMixing, moved unchanged from qchem.SCFParams with OOD-SOLID G5); the stage policy
+// ResolveStageMixer answers the same wherever it refuses nothing (tests/StageMixer.C AnUnrefusedStageResolvesAsTheArithmeticDoes).
+SCFParams Resolve(const SCFParams& p, bool gSpace, T t) {return ResolveMixing(p, gSpace, Fock(t), AutoMixingRecipe());}
 
 //! ⚠ VERBATIM, the pre-B5 policy (SolidCalculation.C at 17ef37e6e): MakeAccelerator's Auto branch, then Converge's restored cap, then
 //! the iterator's ResolveMixing.  Do not "tidy" it: it is the record the new chooser is held to.

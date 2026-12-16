@@ -16,6 +16,7 @@ import qchem.Structure;
 import qchem.UnitCell;
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.SCFParams;
+import qchem.SCFRecipe;   // ResolveStageMixer: the stage's mixer, as the solid resolves it
 import qchem.SCFAccelerator.Factory;
 import qchem.SCFCap;
 import qchem.Mesh;
@@ -77,8 +78,9 @@ TEST(DegenerateFillPolicy, TheDeclinedFallbackIsNamedWithTheRelaxItRunsAt)
     EXPECT_EQ(DescribeDeclinedFallback(p), "linear D-mixing at relax 0.25") << "under the DeclinedDirectMinRelax ceiling";
     p.Mixer=SCFParams::Mixing::Pulay; p.KerkerG0=0.0; p.PulayDepth=8;
     EXPECT_EQ(DescribeDeclinedFallback(p), "Pulay D-mixing (depth 8) at relax 0.5") << "a history mixer is not capped (measured)";
-    SCFParams a;    // the periodic Auto mixer: what a solid GDM run falls back to, at the relax the iterator resolves
-    EXPECT_EQ(DescribeDeclinedFallback(ResolveMixing(a, /*gSpace*/true)), "Pulay D-mixing (depth 8) at relax 0.45");
+    SCFParams a;    // the periodic Auto mixer: what a solid GDM run falls back to, at the relax the stage policy resolves
+    EXPECT_EQ(DescribeDeclinedFallback(ResolveStageMixer(a, /*gSpace*/true, SCFAccelerators::Type::GDM, AutoMixingRecipe(), "a test")),
+              "Pulay D-mixing (depth 8) at relax 0.45");
 }
 
 TEST(DegenerateFillPolicy, AMoleculeWithGDMAndTheFillUnstatedTakesTheIntegerFillAndSaysWhy)
@@ -167,6 +169,26 @@ TEST(DegenerateFillPolicy, AnAtomWithTheFillUnstatedFilesItsRuleAndItsRecipe)
     ASSERT_EQ(recipe.size(), 1u);
     EXPECT_TRUE(Has(recipe[0], "decided", "the atom's column")) << recipe[0].dump(1);
     EXPECT_TRUE(Has(recipe[0], "decided", "accelerator DIIS")) << "Auto = DIIS, as a molecule's: "+recipe[0].dump(1);
+    EXPECT_TRUE(Has(recipe[0], "decided", "linear D-mixing")) << "the mixer the stage resolved and iterated: "+recipe[0].dump(1);
+}
+
+//! THE MOLECULE'S RECIPE ROW NAMES THE MIXER IT RAN (OOD-SOLID G5, lane B's report-line check, 2026-12-16): at its default DIIS a molecule's
+//! stage resolves its mixer ONCE (policy StageMixer) and both the recipe row and the iterate read that one resolve: linear D-mixing.
+TEST(DegenerateFillPolicy, AMoleculeAtItsDefaultDIISReportsTheLinearMixerItRuns)
+{
+    {
+        report::Run run("degen molecule diis");
+        BoundedSCF bounded("the policy rows are filed before the first iteration; the SCF is not the subject");
+        Molecule b; b.Insert(Site{5, Vector3D<double>(0,0,0)});
+        auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(b, {.multiplicity=2, .model=Model::LDA, .scf=Bounded(Fill::Auto),
+                                                                       .molecule={.basis="dzvp"}})).TakeValue();
+        (void)c->Converge();
+    }
+    const auto recipe=policy::Rows(FiledRun("degen molecule diis@"), "SCFRecipe");
+    ASSERT_EQ(recipe.size(), 1u);
+    EXPECT_TRUE(Has(recipe[0], "decided", "accelerator DIIS")) << recipe[0].dump(1);
+    EXPECT_TRUE(Has(recipe[0], "decided", "linear D-mixing")) << recipe[0].dump(1);
+    EXPECT_EQ(recipe[0]["detail"]["mixer"].get<std::string>().rfind("linear D-mixing", 0), 0u) << recipe[0].dump(1);
 }
 
 TEST(DegenerateFillPolicy, AnAtomWithGDMAndSharedStatedIsWarnedWhatWillRun)
