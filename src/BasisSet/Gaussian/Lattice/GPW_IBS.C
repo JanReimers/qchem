@@ -13,6 +13,7 @@
 export module qchem.BasisSet.Gaussian.Lattice.GPW_IBS;
 import std.compat;
 export import qchem.BasisSet.Gaussian.Lattice.CellImages;   // CellImages: the lattice-image mode the ctor takes (its own module, D-BUILD-BLAST)
+export import qchem.BasisSet.Gaussian.Lattice.SeparablePPStore;   // the run's shared KB channel matrices (the primary ctor's kbStore)
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.FunctionLabels;   // AoLMultipletLabels (the usage heat map's function labels)
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;  // GPW_Evaluator (base subobject) -- NOT re-exported (internal)
@@ -153,7 +154,8 @@ public:
             std::shared_ptr<const StreamFold> streamFold,                 //!< the T3 stream fold (an imposed Γ-only run's, from the factory); null = free
             CellImages images = CellImages::Periodic,
             std::shared_ptr<const Symmetry::StarGroup> group = nullptr,   //!< the imposed density group the T1 {G}-star fold asks (null = {E})
-            const GPWTolerances& tol = {});                               //!< the typed numerical tolerances (D-ENV step 5)
+            const GPWTolerances& tol = {},                                //!< the typed numerical tolerances (D-ENV step 5)
+            std::shared_ptr<SeparablePPStore> kbStore = nullptr);         //!< the run's shared KB matrices (\c GPWParams::kbStore); null = this block's own
 
     //! \brief A block built BARE (the unit tests): its OWN ladder from \a densityEcut (\f$<0\f$ AUTO floor
     //! \a cutoffFactor\f$\cdot\alpha_{\max}\f$, \f$0\f$ DFT tier off, \f$>0\f$ explicit Ha) and the other grid settings, by the same
@@ -254,6 +256,12 @@ protected:
 private:
     //! THROWS unless \a bra is built over my molecular AOs and \a rows x \a cols is bra x ket (finding 6).
     void CheckTransitionPair(const Transition_DFT_IBS& bra, size_t rows, size_t cols) const;
+private:
+    //! The separable PP's channel matrices, through the run's \c SeparablePPStore when one was handed in (a pilot reference over the run's
+    //! molecular basis builds none of its own; OpenWork row 288), else built here.  Complex, as the evaluator assembles them.
+    std::shared_ptr<const SeparablePPStore::Channels> KBChannels(const Structure* cl, const SpeciesProjectorSet_R& sep) const;
+    std::shared_ptr<SeparablePPStore> itsKBStore;
+
 };
 
 //! Every pre-Step-3 spelling: the general-k complex block.  A TRIM block is tGPW_IBS<double>.

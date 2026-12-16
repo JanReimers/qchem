@@ -170,7 +170,7 @@ double GpwRasterLadder::PairCap(double ecut, double ecutRef, bool finest) const
     // calibration) is measured against that cap.  Only the COARSE levels below it serve their own pairs alone.
     if (itsTol.relCutoff>0.0) return std::min(pmax, ecut/itsTol.relCutoff);
     if (ecut>=ecutRef)        return std::min(pmax, ecut*2.0*amax/(itsRelCutoffSafety*ecutRef));
-    return std::min(pmax, ecut/PairRoutingEcut(1.0, itsTol.pairRoutingEps));
+    return std::min(pmax, ecut/PairRoutingEcut(1.0, PairRoutingEps(itsTol)));
 }
 
 std::shared_ptr<const PlaneWave::PW_Grid_Evaluator>
@@ -224,7 +224,7 @@ std::vector<GpwRasterLadder::LevelPlan> GpwRasterLadder::PlanLevels(const Recipr
     // The coarsest level that can hold a pair: the most diffuse product (exponent 2 amin) under the routing's bound -- the absolute rule
     // seats it at 2 (2 amin) ln(1/eps), so a level below that receives no pair (lane A 2026-12-11; was the relative rule's efine amin/amax).
     // A grid-matching kappa (relCutoff) keeps the relative floor.
-    const double ecoarse=itsTol.relCutoff>0.0 ? efine*amin/amax : PairRoutingEcut(2.0*amin, itsTol.pairRoutingEps);
+    const double ecoarse=itsTol.relCutoff>0.0 ? efine*amin/amax : PairRoutingEcut(2.0*amin, PairRoutingEps(itsTol));
     const double f=itsLadderFactor>1.0 ? itsLadderFactor : 4.0;
     double e=efine;
     while (e/f>=ecoarse)                                // factor-f coarsening down to the diffuse floor
@@ -522,12 +522,14 @@ void GpwRasterLadder::ReportGrids(const Symmetry::StarGroup* group) const
     // the raster).  The RESULT: the pair exponent above which the bound outruns the finest level (those pairs sit there), and the tail
     // the finest level leaves on the tightest pair, 2 alpha_max -- the ladder's completeness, which the charge calibration owns.
     {
-        const double eps=itsTol.pairRoutingEps;
+        const double eps=PairRoutingEps(itsTol);
         const double beta=itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*itsAlphaMax;
         rpt::json rule={ {"bound", "ecut >= 2 p ln(1/eps)"}, {"eps", eps},
-                         {"epsSource", eps==kPairRoutingEps ? "calibration kPairRoutingEps" : "stated"},
+                         {"epsSource", itsTol.PairRoutingEpsDerived() ? "derived" : itsTol.pairRoutingEps>0.0 ? "stated" : "calibration kPairRoutingEps (no target)"},
                          {"fieldFloor", beta>0.0 ? "ecut >= relCutoffSafety * ecut_ref * beta / (2 alpha_max)" : "none"}, {"beta", beta},
                          {"relCutoffSafety", itsRelCutoffSafety}, {"alphaMax", itsAlphaMax}, {"alphaMin", itsAlphaMin} };
+        if (itsTol.PairRoutingEpsDerived())   // the two pieces the derived eps came from (report-only; the policy row PairRoutingEps decided it)
+            rule["derived"]={{"rigorous", itsTol.pairRoutingEpsRigorous}, {"eta", itsTol.pairRoutingEta}, {"alphaMax", itsTol.pairRoutingAlphaMax}};
         if (itsGrid)
         {
             const double eFine=itsLevels.ecut[FinestLevel(itsLevels)];
@@ -611,7 +613,7 @@ void GpwRasterLadder::PrintGrids(std::ostream& os, size_t nFunctions, const Symm
       <<" raster x(density, V_long, XC L0)=("<<itsTol.rasterX<<", "<<itsTol.vlocRasterX<<", "<<itsTol.xcRasterX<<")"
       <<" routing="<<(itsRelFieldSharp>=0.0?"HartreeOnly beta=":"HartreeXC beta=2/3*alpha_max=")
       <<(itsRelFieldSharp>=0.0?itsRelFieldSharp:itsTol.fieldSharp*itsAlphaMax)<<" Ha-exp"
-      <<" pairs at ecut >= 2 p ln(1/"<<itsTol.pairRoutingEps<<")"
+      <<" pairs at ecut >= 2 p ln(1/"<<PairRoutingEps(itsTol)<<")"
       <<" (auto density floor Ecut="<<itsInputs.cutoffFactor*itsAlphaMax<<" Ha)"<<std::endl;
     if (!itsGrid)
     {

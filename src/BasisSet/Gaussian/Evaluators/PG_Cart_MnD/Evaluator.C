@@ -1060,7 +1060,31 @@ public:
                                                   &e[1]->pols[o1], n1, &e[2]->pols[o2], n2, &e[3]->pols[o3], n3, W.data(), g0, g1, g2, g3);
             F[(*at[0])[o0]]+=g0; F[(*at[1])[o1]]+=g1; F[(*at[2])[o2]]+=g2; F[(*at[3])[o3]]+=g3;
         };
-        if (!exchange)
+        // THE SELF PAIR (the same block, the same density OBJECT: a pair sweep's diagonal, the whole-system route's one call): f is then
+        // Σ w(P,Q,R,S) (PQ|RS) with one D, and (PQ|RS) is invariant under its 8 index permutations, so f is unchanged when w is replaced by
+        // its average over them: Coulomb D_PQ D_RS (already invariant), exchange ½(D_PR D_QS + D_PS D_QR).  The walk then keeps one
+        // LMultiplet quartet per orbit -- i <= j, k <= l, the pair (i,j) <= the pair (k,l) -- weighted by the orbit's size: the 8-fold walk,
+        // half the Coulomb quartets of the 4-fold walk below and a quarter of the exchange quartets of the 2-fold one (lane B 2026-12-16,
+        // OpenWork §4 "HF force").  A different density object with equal values takes the general walk: correct, only slower.
+        if (&other==this && &Da==&Db)
+        {
+            const NR_Evaluator* const e[4]={this, this, this, this};
+            const std::vector<size_t>* const at[4]={&atomA, &atomA, &atomA, &atomA};
+            const rsmat_t& D=Da;
+            const size_t n=SA.size();
+            for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
+                for (size_t k=i;k<n;k++) for (size_t l=k;l<n;l++)
+                {
+                    const size_t ij=i*n+j, kl=k*n+l;
+                    if (kl<ij) continue;
+                    const LMultiplet* const sh[4]={&SA[i], &SA[j], &SA[k], &SA[l]};
+                    const double orbit=(i<j ? 2.0 : 1.0)*(k<l ? 2.0 : 1.0)*(ij<kl ? 2.0 : 1.0);
+                    if (!exchange) quartet(e, sh, at, orbit, [&D](size_t P, size_t Q, size_t R, size_t S){ return double(D(P,Q))*double(D(R,S)); });
+                    else           quartet(e, sh, at, orbit, [&D](size_t P, size_t Q, size_t R, size_t S)
+                                           { return 0.5*(double(D(P,R))*double(D(Q,S))+double(D(P,S))*double(D(Q,R))); });
+                }
+        }
+        else if (!exchange)
         {
             const NR_Evaluator* const e[4]={this, this, &other, &other};
             const std::vector<size_t>* const at[4]={&atomA, &atomA, &atomB, &atomB};
@@ -1382,7 +1406,7 @@ public:
         const double floor = beta>0.0 ? kRelSafety()*ecut_L[0]*beta/(2.0*MaxExponent()) : 0.0;
         const double req = kappa>0.0
             ? kappa*std::max(p, fieldSharpness)
-            : std::max(PairRoutingEcut(p, itsPGTol.pairRoutingEps), floor);
+            : std::max(PairRoutingEcut(p, PairRoutingEps(itsPGTol)), floor);
         size_t L=0;
         for (size_t l=1; l<ecut_L.size(); l++) if (ecut_L[l]>ecut_L[L]) L=l;          // fallback: finest present
         bool sat=false;
@@ -1434,7 +1458,7 @@ public:
         assert(f.beta>0.0 && f.lnEps>0.0);
         size_t Lf=0;                                                       // finest present (the fallback)
         for (size_t l=1; l<ecut_L.size(); l++) if (ecut_L[l]>ecut_L[Lf]) Lf=l;
-        const double req=std::max(PairRoutingEcut(p, itsPGTol.pairRoutingEps),      // the pair's own quadrature (the density route's bound)
+        const double req=std::max(PairRoutingEcut(p, PairRoutingEps(itsPGTol)),      // the pair's own quadrature (the density route's bound)
                                   2.0*f.lnEps*p*f.beta/(p+f.beta));             // static-field truncation
         size_t L=Lf;
         bool sat=false;

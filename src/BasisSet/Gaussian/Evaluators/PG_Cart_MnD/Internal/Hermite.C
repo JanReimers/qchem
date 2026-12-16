@@ -47,26 +47,31 @@ private:
 //  d   e   f
 //   N   L   M
 //!
-//! The constructor and \c operator() are INLINE (explicitly: a module's in-class body is not importable otherwise): the cache-free
-//! 2-centre kernels in GaussianRF.C build a Hermite2 per primitive pair, and Enzyme differentiates them through it (the lattice S / T
-//! pullback, Imp/GaussianRF_AD.C), so it must see these bodies.
+//! THE BLOCK OWNS NO MEMORY (lane B 2026-12-16, OpenWork §4 "HF force"): it writes its d, e, f coefficients into the caller's
+//! \a storage (\c StorageSize doubles, back to back), so a kernel Enzyme differentiates can hand it scratch it owns and the reverse
+//! pass allocates nothing per primitive pair.  A holder that keeps the block (Ω, the cache) uses \c HeapHermite2, which owns the
+//! storage.  The constructor and \c operator() are INLINE (explicitly: a module's in-class body is not importable otherwise): the
+//! cache-free kernels in Imp/GaussianRF_AD.C build a block per primitive pair, and Enzyme must see these bodies.
 class Hermite2
 {
 public:
-    inline Hermite2(double αₚ, const rvec3_t& PA, const rvec3_t& PB, int LA, int LB);
-    inline ~Hermite2() {}
+    //! The doubles a block of orders (\a LA, \a LB) writes: its d, e and f arrays.
+    static constexpr size_t StorageSize(int LA, int LB) {return 3*Size(LA,LB);}
+    //! Builds the block into \a storage: at least \c StorageSize(LA, LB) doubles, the caller's, outliving this block.
+    inline Hermite2(double αₚ, const rvec3_t& PA, const rvec3_t& PB, int LA, int LB, double* storage);
+    struct Built {};   //!< the tag of the view constructor
+    //! A VIEW of a block already built into \a storage (by the constructor above, with the same \a LA, \a LB): computes nothing.  For
+    //! a kernel that builds each pair's block once and reads it from many quartets (GaussianRF::FourCentreGradient).
+    inline Hermite2(Built, int LA_, int LB_, double* storage)
+        : LA(LA_), LB(LB_), LAB((LA_+1)*(LB_+1)), LB1(LB_+1), d(storage), e(storage+Size(LA_,LB_)), f(storage+2*Size(LA_,LB_)) {}
+    Hermite2(const Hermite2&) = delete;
+    Hermite2& operator=(const Hermite2&) = delete;
     inline double operator()(const Polarization& P,const Polarization& Pa,const Polarization& Pb) const;
 
-    //! Heap bytes owned by this block (the d/e/f coefficient vectors) -- for the Cache2 RAM accounting;
-    //! the fixed sizeof(Hermite2) is added by the owner (Ω).
-    size_t HeapBytes() const {return (d.size()+e.size()+f.size())*sizeof(double);}
-
-    std::ostream&  Write(std::ostream&) const;   // not virtual: no class derives, and a vtable in an Enzyme-differentiated object is a hazard
-    Hermite2* Clone(        ) const;
+    std::ostream&  Write(std::ostream&) const;   // not virtual: a vtable in an Enzyme-differentiated object is a hazard
 
 private:
-    Hermite2(const Hermite2&) {};
-    Hermite2& operator=(const Hermite2&) {return *this;}
+    static constexpr size_t Size(int LA, int LB) {return size_t((LA+LB)*(LA+1)*(LB+1)+LA*(LB+1)+LB+1);}
     inline rvec3_t Get(int N,int na,int nb) const
     {
         size_t index=GetIndex(N,na,nb);
@@ -96,11 +101,10 @@ private:
         assert(N<=na+nb);
         return N*LAB+na*LB1+nb;
     }
-    inline size_t GetSize() const {return (LA+LB)*(LA+1)*(LB+1)+LA*(LB+1)+LB+1;}
 
     int LA, LB;
     int LAB,LB1;
-    std::vector<double> d,e,f;
+    double *d,*e,*f;   //!< the caller's storage: three arrays of Size(LA, LB)
     //#define USE_CACHE   // debug toggle: cache the (N,na,nb) -> index map
     #ifdef USE_CACHE
     std::map<Polarization,size_t> indexCache;
@@ -109,14 +113,14 @@ private:
 
 // The Hermite2 bodies (moved from Imp/Hermite2.C, 2026-11-13; McMurchie and Davidson, J. Comp. Phys. 26, 218 (1978); the storage
 // layout is described there).
-inline Hermite2::Hermite2(double αₚ, const rvec3_t& PA, const rvec3_t& PB, int _LA, int _LB)
+inline Hermite2::Hermite2(double αₚ, const rvec3_t& PA, const rvec3_t& PB, int _LA, int _LB, double* storage)
     : LA(_LA)
     , LB(_LB)
     , LAB((LA+1)*(LB+1))
     , LB1(LB+1)
-    , d(GetSize())
-    , e(GetSize())
-    , f(GetSize())
+    , d(storage)
+    , e(storage+Size(_LA,_LB))
+    , f(storage+2*Size(_LA,_LB))
 {
     assert(_LA>=0);
     assert(_LB>=0);
@@ -176,6 +180,22 @@ inline double Hermite2::operator()(const Polarization& P,const Polarization& Pa,
     #endif
     return d[GetIndex(P.n,Pa.n,Pb.n)]*e[GetIndex(P.l,Pa.l,Pb.l)]*f[GetIndex(P.m,Pa.m,Pb.m)];
 }
+
+//! The heap storage of a \c HeapHermite2: a base listed BEFORE the block, so it is built first (doc: non-public bases first).
+struct Hermite2Heap
+{
+    std::vector<double> itsStorage;
+};
+//! \brief A Hermite2 that OWNS its storage, on the heap: for a holder that keeps the block (Ω, the cache), never for a kernel Enzyme
+//! differentiates (that one hands \c Hermite2 its own scratch).
+class HeapHermite2 : private Hermite2Heap, public Hermite2
+{
+public:
+    inline HeapHermite2(double αₚ, const rvec3_t& PA, const rvec3_t& PB, int LA, int LB)   // INLINE: the 2- and 3-centre AD kernels build one
+        : Hermite2Heap{std::vector<double>(StorageSize(LA,LB))}, Hermite2(αₚ, PA, PB, LA, LB, itsStorage.data()) {}
+    //! Heap bytes owned (the d/e/f arrays) -- for the Cache2 RAM accounting; the fixed sizeof is added by the owner (Ω).
+    size_t HeapBytes() const {return itsStorage.size()*sizeof(double);}
+};
 
 //    _=
 //   nnn          3-function block (concrete, like Hermite1/Hermite2).  No storage optimization

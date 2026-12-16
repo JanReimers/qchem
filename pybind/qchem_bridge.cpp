@@ -359,14 +359,32 @@ struct MoleculeRequest
     qchem::Molecule           mol;
     qchem::RunOptions         opts;
     qchem::AcceleratorOptions acc;
+    nlohmann::json            scf;   //!< the deck-spelled `scf` block of req->options, applied over scf_params(req) by the caller
 };
 
-MoleculeRequest molecule_request(const qcb_request* req)
+//! The request's molecule alone: its ID names the run the bridge opens BEFORE the options are read (molecule_request), so a refusal
+//! while reading them files its Deck row in that run.
+qchem::Molecule molecule_of(const qcb_request* req)
+{
+    qchem::Molecule mol;
+    for (int a = 0; a < req->nat; ++a)
+        mol.Insert(qchem::Site{req->Z[a], rvec3_t(req->pos3[3*a], req->pos3[3*a+1], req->pos3[3*a+2]),
+                               req->netCharge ? req->netCharge[a] : 0.0});
+    return mol;
+}
+
+//! The request's options for `mol` (molecule_of's): call it inside the open run, since reading the deck-spelled options can refuse.
+MoleculeRequest molecule_request(const qcb_request* req, qchem::Molecule mol)
 {
     MoleculeRequest r;
-    for (int a = 0; a < req->nat; ++a)
-        r.mol.Insert(qchem::Site{req->Z[a], rvec3_t(req->pos3[3*a], req->pos3[3*a+1], req->pos3[3*a+2]),
-                                 req->netCharge ? req->netCharge[a] : 0.0});
+    r.mol = std::move(mol);
+    if (req->options && *req->options)   // the deck-spelled options first, so the request's own fields below override nothing of theirs
+    {
+        nlohmann::json j = nlohmann::json::parse(req->options);
+        if (!j.contains("schema")) j["schema"] = 2;
+        if (j.contains("scf")) { r.scf = j["scf"]; j.erase("scf"); }
+        qchem::deck::FromJson(j, r.opts);
+    }
     r.opts.molecule.basis     = req->basis;
     r.opts.model        = parse_model(req->model);
     r.opts.pp           = req->pp ? req->pp : "";
@@ -573,14 +591,16 @@ qcb_calc* qcb_start(const qcb_request* req, const char* path, int buildOnly, qcb
     {
         auto h = std::make_unique<qcb_calc>();
         h->positions.assign(req->pos3, req->pos3 + 3*req->nat);
-        auto r = molecule_request(req);
+        auto mol = molecule_of(req);
 
         // The bridge is the DRIVER (user ruling D): it opens the run the facade writes into -- "<ID>", as for a Converge --
-        // BEFORE the setup's checks, so a refusal there files its record (its policy rows) too.
+        // BEFORE the options are read and the setup checks them, so a refusal at either files its record (its Deck / policy rows) too.
         // A BUILD (no SCF) files "<ID> build", as a crystal's deck build does; its first qcb_converge reuses the graph.
-        h->id     = r.mol.ID();
+        h->id     = mol.ID();
         const qchem::report::Run run(buildOnly ? h->id + " build" : h->id);
+        auto r = molecule_request(req, std::move(mol));
         r.opts.scf = scf_params(*req);   // the run's SCF settings live in the setup (R10); a re-run edits only NMaxIter
+        if (!r.scf.is_null()) qchem::deck::FromJson(r.scf, r.opts.scf);   // the deck-spelled scf block (a smearing flavour), the deck's reader
         auto admitted = qchem::MoleculeSetup::Admit(r.mol, r.opts, r.acc);       // deep-copies mol
         if (!admitted) { setup_refused(admitted.Error(), refused, err, errlen); return nullptr; }
         const auto setup = admitted.TakeValue();
@@ -626,10 +646,11 @@ qcb_calc* qcb_start_atom(int Z, int charge, const char* optionsJson, const char*
     {
         auto h = std::make_unique<qcb_calc>();
         h->positions = {0.0, 0.0, 0.0};                 // the radial atom sits at the origin
-        auto r = atom_request(Z, charge, optionsJson);
-        // The bridge is the DRIVER: it opens the run (its build run, as a molecule's) before the setup's checks, so a refusal files its record.
-        h->id = r.atom.ID();
+        // The bridge is the DRIVER: it opens the run (its build run, as a molecule's) before the options are read and the setup checks
+        // them, so a refusal at either files its record.  The run is named by the atom alone.
+        h->id = qchem::Atom(Z, double(charge)).ID();
         const qchem::report::Run run(buildOnly ? h->id + " build" : h->id);
+        auto r = atom_request(Z, charge, optionsJson);
         auto admitted = qchem::AtomSetup::Admit(r.atom, r.opts, r.acc);
         if (!admitted) { setup_refused(admitted.Error(), refused, err, errlen); return nullptr; }
         const auto setup = admitted.TakeValue();
@@ -1036,9 +1057,10 @@ qcb_view* qcb_view_molecule(const qcb_request* req, const char* path, int* refus
     {
         auto h = std::make_unique<qcb_view>();
         h->positions.assign(req->pos3, req->pos3 + 3*req->nat);
-        auto r = molecule_request(req);
-        // The bridge is the DRIVER: it opens the run, and the "view" section the view reports into (one level in).
-        const qchem::report::Run     run(r.mol.ID() + " view");
+        auto mol = molecule_of(req);
+        // The bridge is the DRIVER: it opens the run before the options are read, and the "view" section the view reports into (one level in).
+        const qchem::report::Run     run(mol.ID() + " view");
+        auto r = molecule_request(req, std::move(mol));
         const qchem::report::Section section("view");
         auto admitted = qchem::MoleculeSetup::Admit(r.mol, r.opts, r.acc);
         if (!admitted) { setup_refused(admitted.Error(), refused, err, errlen); return nullptr; }
@@ -1060,8 +1082,8 @@ qcb_view* qcb_view_atom(int Z, int charge, const char* optionsJson, const char* 
     {
         auto h = std::make_unique<qcb_view>();
         h->positions = {0.0, 0.0, 0.0};
+        const qchem::report::Run     run(qchem::Atom(Z, double(charge)).ID() + " view");   // open before the options are read
         auto r = atom_request(Z, charge, optionsJson);
-        const qchem::report::Run     run(r.atom.ID() + " view");
         const qchem::report::Section section("view");
         auto admitted = qchem::AtomSetup::Admit(r.atom, r.opts, r.acc);
         if (!admitted) { setup_refused(admitted.Error(), refused, err, errlen); return nullptr; }

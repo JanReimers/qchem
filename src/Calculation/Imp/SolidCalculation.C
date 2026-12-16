@@ -321,6 +321,11 @@ struct SolidCalculation::Imp
     bool                                        stageIterated = false;  //!< the current stage's graph has iterated (a schedule's stage 0 then rebuilds)
     SCFStageKind                                stageKind = SCFStageKind::Cold; //!< what the CURRENT stage starts from
     std::string                                 stageAskedBy;                   //!< who stated a non-Auto accelerator when it was not the caller ("" = the caller)
+    //! POLICY RestoredOffDirectMinManifold's boundary stop: the iteration at whose end a restored kT = 0 Ladder stage was ended because its
+    //! Ladder retreated off GDM (set by the stage's boundary hook, consumed by RunStage), and the iterations such stopped stages ran in this
+    //! RunStage (the run's cost counts them: the pilot's re-convergence total; the panel budgets count every Iterate already).
+    std::optional<size_t>                       retreatStopAt;
+    size_t                                      stoppedStageIterations=0;
     std::vector<std::string>                    stageDeviations;                //!< the stated knobs beside a named recipe (its report)
     bool                                        stageRestored = false;  //!< the CURRENT stage starts from a RESTORED state (Restart: same Hamiltonian)
     //! An EXACT RESUME's saved energy, until the first Converge reports the resumed one beside it (then cleared): the line
@@ -469,7 +474,7 @@ void SolidCalculation::Imp::DecideReferenceRetention(const qchem::Hamiltonian::X
     double held=0.0;
     for (const auto& e : xcPoints) if (e.quadrature.get()!=q) held+=e.store->HeldBytes();
     if (qchem::policy::XCPointsRetentionPolicy(stated, name+" on "+std::to_string(q->quadrature.size())+" points", held, it->store->HeldBytes(),
-                                               QueryMemoryBudget()))
+                                               QueryResourceRoom(setup->opts.solid.memorySources)))   // the one ledger AdmitReference reads
         return;
     Retire(*it);              // freed as soon as the reference's Hamiltonian lets go of it (as before the registry)
     xcPoints.erase(it);
@@ -868,6 +873,9 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             }
         itsImp->meshMaker =MakeMeshMaker(lat.GetUnitCell());
         itsImp->symmetry  =p.imposition;
+        // THE POINT'S SHARED KB MATRICES (OpenWork row 288): one store per geometry point, filled by the run's blocks and read by every pilot
+        // reference that keeps the run's molecular basis here (CompareAtFixedD), so a reference builds no separable PP of its own.
+        p.kbStore=std::make_shared<BasisSet::Gaussian::SeparablePPStore>();
         AdoptBasis(std::unique_ptr<BasisSet::Complex_BS>(L3::GPWFactory(lat, mol, itsImp->meshMaker, p)));
         itsImp->gpwParams=p;   // the RESOLVED recipe (imposition, ladder, screener, rung feed): a band path's basis is this one over other k
     }
@@ -1206,7 +1214,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
                      "target and let the run choose the rasters";
             else if (onARaster)
                 fix<<(stalled ? "(the last rung did not halve the excess: the raster is no longer the term's error) " : "")<<"tighten the term's routing tolerances (for V_long solid.tolerances.vlocEps, here "<<opts.solid.tolerances.vlocEps
-                   <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<opts.solid.tolerances.pairRoutingEps
+                   <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<BasisSet::Gaussian::PairRoutingEps(opts.solid.tolerances)
                    <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term is still outside at the rigorous x = "
                      "ln(1/lambda_min) = "<<xRig<<", so a finer raster does not cure it";
             else
@@ -1771,7 +1779,43 @@ bool SolidCalculation::RunStage(const SCFParams& params)
     itsImp->stageDeviations=std::move(knobs.deviations);
     const SCFParams own=CapRestoredStep(itsImp->stageKind, AskedAccelerator(), knobs.params,
                                         Iterator()->ResolveMixing(knobs.params, AutoMixingRecipe()).Mixer==SCFParams::Mixing::Linear);
+    itsImp->stoppedStageIterations=0;
     (void)IterateStage(own);
+    // POLICY RestoredOffDirectMinManifold (OpenWork 3A [G2][G7]; user ruling 2026-12-16, "(A) go with the cold recipe.  Follow the data.";
+    // controller: correct only at the next SCF boundary).  A restored kT = 0 density whose fill left GDM's integer-occupation manifold (a shared
+    // partly filled degenerate level) cannot use GDM's warm start: the Ladder retreats to DIIS, which beside a linear step limit-cycled or
+    // crawled.  No reading at stage entry sees it -- LiCoO2's saved D and its first fill on the raised rasters are both integer; the shared
+    // level appears in iteration 2's Fock -- so the stage's watch (IterateStage) ENDS the stage at that boundary, and a NEW stage starts here
+    // on the COLD recipe (accelerator Null, the Auto mixer's Pulay on D) from the stopped stage's density.  MEASURED (lane S 2026-12-16):
+    // LiCoO2 PBE k222's eps 1e-3 pilot round-1 restore, the Ladder not converged at 80, the cold recipe 47; the raster pilot's restored rounds
+    // on GPW_SiBox Γ and GPW_Al Γ (Unfolded 56 -> 44, Finite 41 -> 35, Al 92 -> 59 iterations in all; the energies unmoved).
+    if (itsImp->retreatStopAt)
+    {
+        const size_t n=*itsImp->retreatStopAt;
+        itsImp->retreatStopAt.reset();
+        itsImp->stoppedStageIterations+=Iterator()->GetIterationCount();
+        const std::string health="the restored kT = 0 stage STOPPED at the end of iteration "+std::to_string(n)+": its Ladder retreated off "
+                                 "GDM (the fill shares a partly filled degenerate level, outside GDM's integer-occupation manifold)";
+        std::cout<<"["<<Tag()<<"] "<<health<<std::endl;
+        {
+            qchem::report::Scope stopped("restoredStageStopped");   // the stopped stage's HEALTH, beside its scf record
+            qchem::report::Set("iteration", (long)n);
+            qchem::report::Set("why", health);
+        }
+        policy::Report("RestoredOffDirectMinManifold",
+                       "a NEW stage on the COLD recipe (accelerator Null, Pulay on D) from the stopped stage's density, not the Ladder",
+                       policy::Verdict::Choose,
+                       "the restored density left GDM's integer-occupation manifold at iteration "+std::to_string(n)+", so GDM's warm start "
+                       "cannot use it: the Ladder retreated to DIIS, which limit-cycled or crawled beside a linear step (LiCoO2 PBE k222: not "
+                       "converged at 80; the cold recipe 47)");
+        RecipeKnobs cold=FillRecipeKnobs(itsImp->stageRecipe, SCFStageKind::Carried, params);   // the cold recipe: Null + the Auto mixer
+        cold.params.NMaxIter = params.NMaxIter>n ? params.NMaxIter-n : 1;   // the run's NMaxIter holds over both stages
+        BuildStage("policy RestoredOffDirectMinManifold: the restored stage left GDM's manifold at iteration "+std::to_string(n),
+                   SCFAccelerators::Type::Null, itsImp->stageRecipe, ReleaseStageDensity(), cold.params);
+        itsImp->stageAskedBy="policy RestoredOffDirectMinManifold (the restored stage left GDM's integer-occupation manifold)";
+        itsImp->stageDeviations=std::move(cold.deviations);
+        (void)IterateStage(cold.params);
+    }
     // THE PILOT'S START, CONDITIONING-AWARE (2026-11-01, beta-MnO2 on a dense-d basis, lambda_min(S) 6.75e-7).  An unresolved run starts on
     // the ball's own rasters (cheap; the pilot raises what the converged D shows it needs) -- but the orthonormal frame amplifies a
     // matrix-element error by up to 1/lambda_min, and there a cheap start's alias (x 8: e^-8 = 3e-4) wrecked the first diagonalization
@@ -1850,6 +1894,21 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
                        + " MOM="+(params.UseMOM?"on":"off")+" KerkerG0="+std::to_string(resolved.KerkerG0)
                        + " PulayDepth="+std::to_string(resolved.PulayDepth)+" NMaxIter="+std::to_string(params.NMaxIter);
     itsImp->samplingScfWorst=0.0; itsImp->samplingScfFirstOver=0;
+    // POLICY RestoredOffDirectMinManifold's WATCH (OpenWork 3A [G2][G7]): a restored kT = 0 stage on the Ladder ends at the boundary of the
+    // iteration whose Ladder retreated off GDM for the manifold reason (the accelerator's read-only fact), and RunStage starts a NEW stage
+    // on the cold recipe.  Nothing is swapped inside Iterate: the stop is the run-control hook's (composed, so run control keeps working).
+    itsImp->retreatStopAt.reset();
+    if (itsImp->stageRestored && params.SmearingkT==0.0 && itsImp->stageAccel==SCFAccelerators::Type::Ladder)
+    {
+        const SCFAccelerators::SCFAccelerator* acc=Accelerator();
+        Iterator()->SetBoundaryHook([this, acc, runControl=RunControlHook()](size_t iteration) -> bool
+        {
+            if (runControl(iteration)) return true;
+            if (!acc->RetreatedOffDirectMin()) return false;
+            itsImp->retreatStopAt=iteration;
+            return true;
+        });
+    }
     Iterator()->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy (here: only the kind holds these params)
     qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")
     policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
@@ -1958,7 +2017,7 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
         id.ladderFactor=o.solid.ladderFactor;
         id.gpwTolerances={{"vlocEps",{t.vlocEps}}, {"localPPRelCutoff",{t.localPPRelCutoff}}, {"relFieldSharp",{t.relFieldSharp}},
                           {"screenEps",{t.screenEps}}, {"fieldSharp",{t.fieldSharp}}, {"relCutoff",{t.relCutoff}},
-                          {"densityEps",{t.densityEps}}, {"mgridEcuts",t.mgridEcuts}, {"rungGateC",{t.rungGateC}}, {"relCutoffSafety",{t.relCutoffSafety}}, {"pairRoutingEps",{t.pairRoutingEps}},
+                          {"densityEps",{t.densityEps}}, {"mgridEcuts",t.mgridEcuts}, {"rungGateC",{t.rungGateC}}, {"relCutoffSafety",{t.relCutoffSafety}}, {"pairRoutingEps",{BasisSet::Gaussian::PairRoutingEps(t)}},   // the value the pairs are ROUTED at (0 reads the calibration)
                           {"rasterX",{t.rasterX}}, {"vlocRasterX",{t.vlocRasterX}}, {"xcRasterX",{t.xcRasterX}}};
         if (t.imageTailEps>0.0) id.gpwTolerances["imageTailEps"]={t.imageTailEps};   // only when set: a pointwise-floor state stays EXACT
     }
@@ -2035,11 +2094,8 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
     why=os.str();
     SolidSetup::GridEdit edit{.tolerances=t, .rastersResolved=true, .source=SolidSetup::RasterSource::SavedState, .why=why};
     if (adoptBall) edit.cutoffFactor=*cf;
-    auto adopted=setup->Regridded(edit);
-    // The XC-mesh rung is NOT a GridEdit field: lane S takes the rung and route sites with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup
-    // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so it is still patched here.
-    if (rungMesh) adopted->quadratureMesh=*rungMesh;
-    return adopted;
+    if (rungMesh) edit.quadratureMesh=*rungMesh;   // the XC-mesh half of the same edit
+    return setup->Regridded(edit);
 }
 } //anonymous namespace
 
@@ -2357,12 +2413,6 @@ std::string RasterName(const BasisSet::Gaussian::GPWTolerances& t)
     std::ostringstream os; os<<std::setprecision(4)<<"x(density, V_long, XC L0)=("<<t.rasterX<<", "<<t.vlocRasterX<<", "<<t.xcRasterX<<")";
     return os.str();
 }
-//! A Becke XC mesh as the pilot names a rung.
-std::string BeckeName(const qcMesh::MeshParams& m)
-{
-    return "Becke (nR="+std::to_string(m.nRadial)+", L="+std::to_string(m.angularDegree)
-           +(m.angular==qcMesh::AngularKind::Lebedev ? " Lebedev" : " GL")+(m.angRot!=0.0 ? " rotated)" : ")");
-}
 //! The grids the pilot settled, spelled as the deck keys that restate them (with \c accuracy 0, so no pilot runs again).  A deck that
 //! copies only the rasters is not the same run: \c vlocEps falls back to the no-target routing without a target, 5.8 uHa on MnO VA
 //! (lane A, 2026-11-06).  So every grid the pilot's choice depends on is here, at full precision.
@@ -2460,6 +2510,9 @@ hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const
     return frame.Transform(h);
 }
 } //anon
+
+//! \c BeckeName for THIS run's mesh: site-adapted when the setup builds the invariant mesh (\c SolidSetup::InvariantQuadratureMesh).
+std::string SolidCalculation::BeckeName(const qcMesh::MeshParams& m) const {return qcMesh::BeckeRungName(m, itsImp->setup->InvariantQuadratureMesh());}
 
 BasisSet::Gaussian::RasterExponents SolidCalculation::Imp::DeliveredAtBall(double ballScale) const
 {
@@ -2623,6 +2676,24 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitReference(const AuditRefer
 {
     const AuditFootprint  f=EstimateAuditFootprint(size, itsImp->setup->opts.solid.auditFootprint);
     ResourceRoom          a=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);   // refuse on the FIXED room, warn on the live figure (user ruling 2026-11-27, option B)
+    // POLICY XCPointsReleasedForReference (OpenWork row 287; was the Becke climb's alone, controller 2026-12-12): the point sets retention kept
+    // across rounds are a CACHE held in this run's own bytes.  A reference that would RUN ON THE SWAP beside them takes their room first, at
+    // EVERY admission door, so retention and admission read one ledger and a cache never pushes a measurement onto the swap.
+    if (const double retained=itsImp->RetainedXCPointsBytes(); qchem::policy::ReleaseRetainedForReference(f.estimate+reserveBytes, a, retained))
+    {
+        const double swapBefore=ExpectSwap(f.estimate+reserveBytes, a).bytes;
+        const double freed=itsImp->ReleaseRetainedXCPoints();
+        a.ownBytes=std::max(0.0, a.ownBytes-freed);   // judged on the room they leave (an RSS re-read lags: the allocator keeps freed pages a while)
+        a.ownSource+=std::format(" - {:.2f} GB of retained point sets released", freed/1.0e9);
+        const double swapAfter=ExpectSwap(f.estimate+reserveBytes, a).bytes;
+        constexpr double GB=1.0e9;   // decimal GB, as DescribeRoom
+        const std::string why=std::format("the {} would swap {:.2f} GB beside {:.2f} GB of retained point sets; released, it swaps {:.2f} GB (the retained "
+                                          "sets are a cache: rebuilt next round if room allows)", size.name, swapBefore/GB, freed/GB, swapAfter/GB);
+        std::cout<<"["<<Tag()<<" audit memory] "<<why<<std::endl;
+        policy::Report("XCPointsReleasedForReference", "the retained XC point sets are released before the "+size.name+" ("+when+")",
+                       policy::Verdict::Choose, why, policy::Cost{.memoryBytes=freed},
+                       report::json{{"freedBytes",freed},{"swapBeforeBytes",swapBefore},{"swapAfterBytes",swapAfter},{"estimateBytes",f.estimate}});
+    }
     if (reserveBytes>0.0)
     {   // what the run WILL hold beside the reference and does not hold yet (its own XC tables, before BuildRun): counted as its own
         a.ownBytes+=reserveBytes;
@@ -2669,7 +2740,7 @@ std::optional<ResourceRefusal> SolidCalculation::PilotPreflight(bool runTablesHe
         xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, S.opts.solid.beckeLadder);
         xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
     }
-    auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};   // the round's names
+    auto withRung=[this](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};   // the round's names
     const std::string when="before the first SCF";
     // THE RUN'S OWN TABLES, reserved (lane S 2026-12-12): before BuildRun the run holds none of its XC orbital tables, so the live "own"
     // figure is ~0 and a reference that fits beside the bare run would not fit beside the run at round 0.  LiCoO2 PBE k222: the preflight
@@ -2868,7 +2939,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, itsImp->setup->opts.solid.beckeLadder);
             xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
         }
-        auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};
+        auto withRung=[this](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};
         // The two rungs' XC H_run - H_rung (the Becke climb's first cache entries) and the ball reference's Hartree H_run - H_2C (the ball
         // climb's first, qchem.RasterPilotBall): keyed by the term's energy entries, as CompareAtFixedD fills them.
         TermΔH ΔHangular, ΔHradial;
@@ -3004,7 +3075,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             // 12-op site has no invariant rung past L53, so without it every imposed MnO run's confirming audit ended unaudited on the L47 round 0
             // had confirmed with r 0.07, and NaF rebuilt its L77 look-ahead reference.
             const bool stated=itsImp->setup->opts.quadratureMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.quadratureMeshKindOnly;   // the kind alone: sized
-            auto key=[](const qcMesh::MeshParams& m)
+            auto key=[this](const qcMesh::MeshParams& m)
             {
                 std::ostringstream os; os<<BeckeName(m)<<" rot "<<std::setprecision(17)<<m.angRot<<" kind "<<int(m.angular);
                 return os.str();
@@ -3026,27 +3097,6 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             auto ΔHat=[&](const qcMesh::MeshParams& m) -> const std::vector<hmat_t<dcmplx>>*
             {
                 if (auto it=ΔHof.find(key(m)); it!=ΔHof.end()) return &it->second;
-                {   // POLICY XCPointsReleasedForClimb: a climb reference that would run on the swap first takes the retained point sets' room
-                    const AuditFootprint f=EstimateAuditFootprint(SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m),
-                                                                  itsImp->setup->opts.solid.auditFootprint);
-                    const ResourceRoom room=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);
-                    const double retained=itsImp->RetainedXCPointsBytes();
-                    if (qchem::policy::ReleaseRetainedForClimb(f.estimate, room, retained))
-                    {
-                        const double swapBefore=ExpectSwap(f.estimate, room).bytes;
-                        const double freed=itsImp->ReleaseRetainedXCPoints();
-                        ResourceRoom after=room; after.ownBytes=std::max(0.0, room.ownBytes-freed);
-                        const double swapAfter=ExpectSwap(f.estimate, after).bytes;
-                        constexpr double GB=1073741824.0;
-                        const std::string why=std::format("the Becke climb's {} reference would swap {:.2f} GB beside {:.2f} GB of retained point sets; released, "
-                                                          "it swaps {:.2f} GB (the retained sets are a cache: rebuilt next round if room allows)",
-                                                          BeckeName(m), swapBefore/GB, freed/GB, swapAfter/GB);
-                        std::cout<<tag<<"round "<<round<<"  "<<why<<std::endl;
-                        policy::Report("XCPointsReleasedForClimb", "the retained XC point sets are released before the "+BeckeName(m)+" climb reference",
-                                       policy::Verdict::Choose, why, policy::Cost{.memoryBytes=freed},
-                                       report::json{{"freedBytes",freed},{"swapBeforeBytes",swapBefore},{"swapAfterBytes",swapAfter},{"estimateBytes",f.estimate}});
-                    }
-                }
                 if (auto r=AdmitReference(SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m),
                                           "Becke climb, pilot round "+std::to_string(round), kPilotEscape))
                 {
@@ -3571,8 +3621,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only quadratureMesh / the ball rising leaves the rasters' source
         if (ballNext) edit.cutoffFactor=*ballNext;
         auto sized=itsImp->setup->Regridded(edit);
-        // The XC-mesh rung and the XC route are NOT GridEdit fields: lane S takes them with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup
-        // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so they are still patched on the regridded copy.
+        // The XC-mesh rung and the XC route are still patched on the regridded copy here: GridEdit now carries them (quadratureMesh,
+        // xcUniformFirst, reRoute), and this site moves onto it after OpenWork row 290 (lane S's restored-stage cap, in this function) lands.
         if (quadratureMeshNext) sized->quadratureMesh=*quadratureMeshNext;
         if (switchNow)
         {   // the route changed after the setup: the raster now serves V_H alone, as a setup that chose Becke routes it
@@ -3602,7 +3652,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             qchem::AuditSCF audit;   // the pilot's re-convergence: a panel budget prints it apart and does not gate on it (qchem.SCFCap)
             (void)ConvergeStage(params);
         }
-        itsImp->pilotCost.reconvergeIterations+=Iterator()->GetIterationCount();
+        itsImp->pilotCost.reconvergeIterations+=Iterator()->GetIterationCount()+itsImp->stoppedStageIterations;   // a stopped stage's too
         if (!itsImp->converged)
         {
             std::cout<<tag<<"the re-convergence on the raised rasters FAILED: the run's result is that failure"<<std::endl;
@@ -3976,6 +4026,9 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         ResolveGpwPoint(latRef, molRef, *S.pp, p, S.opts.solid.xcRungFeed, S.xcFitOnRaster);   // the reference's own ladder (its rasters / ball differ), sized for the same PP
         ladderRef=p.ladder;
         const auto makerRef=MakeMeshMaker(latRef.GetUnitCell());
+        // The run's KB matrices (OpenWork row 288) when this reference keeps the run's molecular basis at the run's geometry: they do not read
+        // the rasters, the ball or the XC mesh.  Not at moved atoms (the egg-box), nor over a remade molecular basis.
+        if (!eggBox && molRef==itsImp->mol && itsImp->gpwParams) p.kbStore=itsImp->gpwParams->kbStore;
         bsRef.reset(L3::GPWFactory(latRef, molRef, makerRef, p));
         if (rpt::Depth()>0)   // the reference's grids + verdicts, as setup files the run's
         {
@@ -4711,6 +4764,7 @@ const WaveFunction::cWaveFunction& SolidCalculation::ResponseWaveFunction() cons
 void   SolidCalculation::OnIteration(Observer obs)      { CalculationImp::OnIteration(std::move(obs)); AttachProbes(); }
 bool   SolidCalculation::DidConverge()    const         { return itsImp->converged; }
 size_t SolidCalculation::IterationCount() const         { return Iterator()->GetIterationCount(); }
+size_t SolidCalculation::StoppedStageIterations() const { return itsImp->stoppedStageIterations; }
 
 const RunDiagnostics& SolidCalculation::Diagnostics() const { return itsImp->diag; }
 
@@ -4725,10 +4779,11 @@ const BasisSet::Complex_BS& SolidCalculation::Basis() const { return *BasisView(
 //! pilot's rigorous start and the XC mesh that follows the atoms.  Shared so the two build the SAME point.
 static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<const SolidSetup> setup)
 {
-    // ITS IMAGE-TAIL SCREEN IS THE MATRIX-ELEMENT CLIENT'S (policy ImageTailScreen, user 2026-12-14): eps / η_tail,H, tighter than the energy
-    // run's eps / η_tail,E the setup resolved, since this client holds max|ΔH_ij| <= eps per element.  It re-binds the frozen recipe and remakes the
-    // reference basis, so it comes before anything reads setup->mol.  A no-op on a stated or floor screen, and on a setup already re-bound.
-    if (auto h=setup->ImageTailScreenFor(BasisSet::Gaussian::ClientConsumes::MatrixElements)) setup=std::move(h);
+    // ITS IMAGE-TAIL SCREEN AND PAIR ROUTING ARE THE MATRIX-ELEMENT CLIENT'S (policies ImageTailScreen, user 2026-12-14, and PairRoutingEps,
+    // user 2026-12-12): eps / η_tail,H and eps / η_H(alpha_max), tighter than the energy run's the setup resolved, since this client holds
+    // max|ΔH_ij| <= eps per element.  It re-binds the frozen recipe and remakes the reference basis, so it comes before anything reads
+    // setup->mol.  A no-op on stated or target-free tolerances, and on a setup already re-bound.
+    if (auto h=setup->ForClient(BasisSet::Gaussian::ClientConsumes::MatrixElements)) setup=std::move(h);
     // ITS PILOT STARTS AT THE BOUND (the controller's condition 2): a geometry run settles near the rigorous L(eps) (eta = 1) anyway --
     // NaF's path settled at x 17.1 / 16.7 against 19.4 / 21.6 -- so starting there replaces a ball-raster SCF plus a re-convergence by one
     // SCF the audit usually just confirms (it can still raise; it never lowers).  An energy run keeps the ball start: it settles at x 0-7,
@@ -4753,24 +4808,23 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
         const bool toBecke=setup->quadratureMesh.cellKind!=qcMesh::UnitCellKind::Becke;
         if (toBecke || !setup->rastersResolved)
         {
-            // NOT a GridEdit (the XC mesh rung and route): lane S takes this site with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row
-            // "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02).
-            auto becke=std::make_shared<SolidSetup>(*setup);
-            if (toBecke) becke->quadratureMesh=qcMesh::BeckeXCParams(setup->quadratureMesh.partition);
-            becke->xcUniformFirst=false;   // the geometry run's route is Becke: no uniform-first fallback (selector A is an energy run's)
-            // The raster then serves V_H alone, as a setup that chose Becke routes it (lane A's RasterRouting): until 2026-11-26 a mesh switched
-            // here kept the uniform route's HartreeXC field floor.
-            if (toBecke) ResolveRasterRouting(*becke, becke->opts.vxcFit);
-            if (toBecke) ResolveInvariantAngularRule(*becke);   // policy InvariantAngularRule: the switched-to Becke mesh, if invariant, says its angular rule
+            // Through the setup's one grid door (SolidSetup::Regridded, policy SetupRegrid): the route to Becke first -- no uniform-first
+            // fallback (selector A is an energy run's), and the raster then serves V_H alone, as a setup that chose Becke routes it (lane A's
+            // RasterRouting; until 2026-11-26 a mesh switched here kept the uniform route's HartreeXC field floor) -- then the entry rung.
+            SolidSetup::GridEdit route{.xcUniformFirst=false, .why="a geometry run's XC mesh must follow the atoms: the Becke route"};
+            if (toBecke) { route.quadratureMesh=qcMesh::BeckeXCParams(setup->quadratureMesh.partition); route.reRoute=true; }
+            std::shared_ptr<SolidSetup> becke=setup->Regridded(route);
             const double target=setup->opts.accuracy.eps;   // per matrix element on this consumer (GridAccuracy::Target)
-            if (!setup->rastersResolved) becke->quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder);
+            if (!setup->rastersResolved)
+                becke=becke->Regridded({.quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder),
+                                        .why="a geometry run's first point enters the Becke ladder at the rung the target needs"});
             const auto& b=setup->opts.solid.beckeLadder;
-            std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<BeckeName(becke->quadratureMesh)
+            std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<qcMesh::BeckeRungName(becke->quadratureMesh, becke->InvariantQuadratureMesh())
                      <<"  (no rigorous bound; calibrated entry: angular "<<b.angularError53*std::pow(b.angularFactor, (becke->quadratureMesh.angularDegree-53)/6.0)
                      <<", radial "<<b.radialError100*std::pow(b.radialFactor, (becke->quadratureMesh.nRadial-100)/20.0)<<", target "<<target<<")"<<std::endl;
             {
                 qchem::report::Scope here("beckeEntry");
-                qchem::report::Set("mesh", BeckeName(becke->quadratureMesh));
+                qchem::report::Set("mesh", qcMesh::BeckeRungName(becke->quadratureMesh, becke->InvariantQuadratureMesh()));
                 qchem::report::Set("target", target);
             }
             setup=std::move(becke);
@@ -4912,10 +4966,10 @@ SolidSession::SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<
     : itsSetup(std::move(setup)), itsSchedule(std::move(schedule)), itsObserver(std::move(onIteration)), itsCarry(carry)
 {
     if (itsSchedule.empty()) throw std::invalid_argument("SolidSession: an EMPTY schedule has no meaning -- pass at least one stage.");
-    // A SESSION'S POINTS ARE GEOMETRY CLIENTS (they consume H): their image-tail screen is eps / η_tail,H (policy ImageTailScreen), bound HERE
+    // A SESSION'S POINTS ARE GEOMETRY CLIENTS (they consume H): their image-tail screen and pair routing are the matrix-element calibrations (policies ImageTailScreen, PairRoutingEps), bound HERE
     // so every point's basis, made from this setup's frozen recipe (or the reference basis itself), carries it.  AtGeometry's
     // GeometryClientSetup then finds it already re-bound.
-    if (auto h=itsSetup->ImageTailScreenFor(BasisSet::Gaussian::ClientConsumes::MatrixElements)) itsSetup=std::move(h);
+    if (auto h=itsSetup->ForClient(BasisSet::Gaussian::ClientConsumes::MatrixElements)) itsSetup=std::move(h);
     if (!itsSetup->imposed && !itsSetup->planeWave && itsSetup->opts.solid.quadratureMeshSymmetric.value())
         throw std::invalid_argument("SolidSession: a FREE setup with meshSymmetric=true builds its XC mesh invariant under the group "
                                     "detected at EACH geometry, so the mesh switches as the atoms move and the surface jumps -- resolve "

@@ -17,15 +17,10 @@ import qchem.Structure;              // Molecule, Atom
 import qchem.Types;                  // Vector3D
 import qchem.ChargeDensity.Seed;     // SeedStrategy
 import qchem.PeriodicTable;          // RelativeError
+import qchem.Tests.MoleculeHarness;  // MakeN2
 using namespace qchem;
+using namespace qchem::tests;
 
-static Molecule MakeN2()
-{
-    Molecule m;
-    m.Insert(Site{7, Vector3D<double>(-1.03, 0, 0)});
-    m.Insert(Site{7, Vector3D<double>( 1.04, 0, 0)});
-    return m;
-}
 #ifndef DEBUG
 // Anchors are the converged HF/DZVP total energies (pinned to catch movement -- "did E move",
 // not a physical-accuracy claim).

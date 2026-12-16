@@ -144,6 +144,10 @@ struct BeckeLadderCalibration
 //! settle (2026-11-05).  The same rung on a plain and a site-adapted (invariant) mesh: the ladder is one ladder (lane S 2026-12-03, the NaF PBE
 //! tier escape: a site-adapted entry held one rung below a fixed top, L47, settled 31 uHa short of the L65 F needs under PBE).
 MeshParams BeckeEntryRung(const MeshParams& from, double target, const BeckeLadderCalibration& cal);
+//! \brief A Becke XC mesh named by the rule it BUILDS, as the pilot and the grid choice print a rung.  A \a siteAdapted (invariant) mesh takes
+//! only the DEGREE from \a m -- each site's own invariant angular set (MakeMesh(cell, ops)) -- so it prints neither scheme nor rotation (OpenWork
+//! "A site-adapted audit's label names a rule it does not use", lane A 2026-11-06: an imposed run's reference read "GL rotated").
+std::string BeckeRungName(const MeshParams& m, bool siteAdapted);
 //! \brief THE LADDER'S RUNG named by its (\a nRadial, \a degree) on \a from's recipe: exactly the mesh the entry rung and the climbs build at
 //! that pair (the angular scheme the degree takes, the calibration's rotation).  A restart of a saved geometry point rebuilds the rung its pilot
 //! settled from the two numbers its state recorded (SolidCalculation's geometry restart).
@@ -244,9 +248,10 @@ double RadialResolutionRatio(const MeshParams&, double alphaMax);
 inline constexpr double kRadialRatioFloor = 3.0;
 
 //! \brief AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): under \c cellKind Auto a grid field set beside it would be
-//! IGNORED (Auto resolves to a calibrated recipe), so a set field THROWS \c std::invalid_argument naming it.  "Not set" = equal to the
-//! facade default (\c QuadratureMeshDefault) or to the bare struct default.  A kind other than Auto passes.  A fact about the recipe, so it
-//! stays in the library; its clients are the selector (\c qchem::policy::ResolveQuadratureMesh) and the deck's resolve-time check.
-void RequireNoRecipeUnderAuto(const MeshParams&);
+//! IGNORED (Auto resolves to a calibrated recipe).  The FACT, for the policy layer: the names of the recipe fields \a mp sets under Auto,
+//! comma-separated, or empty when none is set or the kind is not Auto.  "Not set" = equal to the facade default (\c QuadratureMeshDefault)
+//! or to the bare struct default.  The REFUSAL is the policy layer's (\c qchem::policy::RefuseRecipeUnderAuto, a `MeshRecipeUnderAuto`
+//! row; OOD-SOLID G5 (c): it threw from here, with no row).
+std::string RecipeFieldsSetUnderAuto(const MeshParams&);
 
 } //export namespace qchem::qcMesh

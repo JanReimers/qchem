@@ -316,7 +316,17 @@ TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnoredA
     EXPECT_DOUBLE_EQ((Accuracy(1e-5, 2.0)).VlocEps(), 5e-6) << "a non-default calibration reaches VlocEps";
     EXPECT_EQ(t.localPPRelCutoff, 30.0);
     EXPECT_EQ(t.relFieldSharp, 0.0) << "no beta floor under the pair routing (2026-11-24): the absolute bound replaces it";
-    EXPECT_EQ(t.pairRoutingEps, kPairRoutingEps) << "the pair routing's named calibration";
+    EXPECT_EQ(t.pairRoutingEps, 0.0) << "0 = derived from the target (2026-12-12)";
+    EXPECT_EQ(PairRoutingEps(t), kPairRoutingEps) << "with no target: the pair routing's named calibration";
+    // THE alpha_max RULE (user ruling 2026-12-12): eps_route = eps / eta(alpha_max), the rigorous per-pair map the identity, eta the
+    // measured envelope per client; a stated pairRoutingEps wins (PairRoutingEps(t) reads it as is).
+    EXPECT_EQ(Accuracy(1e-5).RigorousPairRoutingEps(), 1e-5);
+    EXPECT_DOUBLE_EQ(Accuracy(1e-5).PairRoutingEta(ClientConsumes::Energy, 2.0), 0.072*std::pow(2.0, 0.83));
+    EXPECT_DOUBLE_EQ(Accuracy(1e-5).PairRoutingEta(ClientConsumes::MatrixElements, 36.0), 0.45*std::pow(36.0, 1.06));
+    EXPECT_DOUBLE_EQ(Accuracy(1e-5).PairRoutingEps(ClientConsumes::Energy, 2.0), 1e-5/(0.072*std::pow(2.0, 0.83)));
+    EXPECT_GE(kPairRoutingEtaEnergy.At(40.0), 1.517903) << "the envelope bounds LiF's measured eta_E/atom";
+    EXPECT_GE(kPairRoutingEtaMatrix.At(36.0), 19.726)   << "the envelope bounds MnO2 dD's measured eta_H";
+    { GPWTolerances s; s.pairRoutingEps=1e-9; EXPECT_EQ(PairRoutingEps(s), 1e-9) << "stated wins"; }
     EXPECT_DOUBLE_EQ(PairRoutingEcut(1.0, 1e-7), 2.0*std::log(1e7)) << "the rigorous bound: ecut >= 2 p ln(1/eps)";
     EXPECT_TRUE(t.mgridEcuts.empty());
     EXPECT_EQ(t.screenEps, 1e-10);  EXPECT_EQ(t.densityEps, 1e-10);  EXPECT_EQ(t.relCutoff, 0.0);

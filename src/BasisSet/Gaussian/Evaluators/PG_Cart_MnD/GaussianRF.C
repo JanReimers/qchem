@@ -166,7 +166,7 @@ struct Ω : public Cacheable2
     double   ab,αₚ;    // a*b, a+b
     rvec3_t  AB,P;         // A-B, new centre
     double   Eij;          // scale factor
-    Hermite2 H2;           // Hermite coefficients
+    HeapHermite2 H2;       // Hermite coefficients (the block owns its storage: Ω keeps it)
 
     //! All (n,l,m) with n+l+m <= LMax, for LMax 0..10: a FIXED table, built once on first use (thread-safe) and const after.
     static const std::vector<Polarization>& GetNMLs(int LMax);

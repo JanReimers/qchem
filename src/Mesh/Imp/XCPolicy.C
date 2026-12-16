@@ -164,9 +164,9 @@ MeshParams QuadratureMeshDefault()
 // the Becke recipe's, so "honour what was set" cannot tell a stated field from a default: a set field THROWS instead, naming it.
 // "Not set" = equal to the facade default (QuadratureMeshDefault) OR to the bare struct default: records written before 2026-11-01 carry the
 // struct values under Auto (ToJson writes every field), and library callers default-construct one -- neither ever stated a recipe.
-void RequireNoRecipeUnderAuto(const MeshParams& mp)
+std::string RecipeFieldsSetUnderAuto(const MeshParams& mp)
 {
-    if (mp.cellKind!=UnitCellKind::Auto) return;
+    if (mp.cellKind!=UnitCellKind::Auto) return {};
     const MeshParams d, f=QuadratureMeshDefault();
     std::string set;
     auto note=[&set](bool differs, const char* name){ if (differs) set+=(set.empty()?"":", ")+std::string(name); };
@@ -179,9 +179,14 @@ void RequireNoRecipeUnderAuto(const MeshParams& mp)
     note(mp.angRot!=d.angRot && mp.angRot!=f.angRot,"angRot");           note(mp.beckeOrder!=d.beckeOrder && mp.beckeOrder!=f.beckeOrder,"beckeOrder");
     note(mp.nUniform!=d.nUniform && mp.nUniform!=f.nUniform,"nUniform");     note(mp.eCut!=d.eCut && mp.eCut!=f.eCut,"eCut");
     note(mp.beckeEps!=d.beckeEps && mp.beckeEps!=f.beckeEps,"beckeEps");
-    if (!set.empty())
-        throw std::invalid_argument("mesh: cellKind Auto picks the grid KIND and its calibrated recipe, so the grid field(s) set here ("
-                                    +set+") would be IGNORED.  State cellKind Becke or Uniform to set a recipe.");
+    return set;
+}
+
+std::string BeckeRungName(const MeshParams& m, bool siteAdapted)
+{
+    const std::string head="Becke (nR="+std::to_string(m.nRadial)+", L="+std::to_string(m.angularDegree);
+    if (siteAdapted) return head+" site-adapted)";
+    return head+(m.angular==AngularKind::Lebedev ? " Lebedev" : " GL")+(m.angRot!=0.0 ? " rotated)" : ")");
 }
 
 } //namespace qchem::qcMesh

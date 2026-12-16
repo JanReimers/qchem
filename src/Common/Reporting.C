@@ -246,18 +246,6 @@ private:
 // (2) slow-section responsiveness -- fast sections appear without blocking on a
 // slow grid build.
 //============================================================================
-//! Emit a completed section: a DATA PROVIDER builds the section json itself (the
-//! report IS json -- no mediating C++ struct) and hands it here key-free.  Providers
-//! own WHEN + WHAT (the keys); this leaf owns HOW it is filed + rendered.  The
-//! provider facet is exactly {CurrentRunReport(), EmitSection()} -- fully generic,
-//! no per-section methods, so `qchem.Reporting` carries no domain vocabulary.  Typo
-//! safety is recovered by a per-section schema-check test on the emitted json.
-//! \note Every emitted item is STAMPED with \c RunElapsed() -- in the console heading and in the run
-//! record's chronological \c timeline array.  See \c RunElapsed for why.
-//! \note Inert outside a run (a no-op), like every write here: a FACADE never opens a run (user ruling D, 2026-11-02), it writes
-//! into its caller's, so a facade driven by a caller that opened none must not need to ask \c Depth() first.
-void EmitSection(const std::string& name, json section);
-
 //----------------------------------------------------------------------------
 // Section cursor -- the SINK holds WHERE the next write lands, so a deep provider
 // writes CONTEXT-FREE: no run key, no section path, no `report&` threaded through
@@ -326,7 +314,7 @@ void EmitFold(const std::string& site, size_t nOps, size_t raw, size_t reps,
 //! RAII: open a TOP-LEVEL section `name` (cursor descends into it) and RENDER it to
 //! the console once, complete, when the scope closes (the incremental unit -- a crash
 //! mid-assembly still renders what completed).  Use for a section ASSEMBLED across
-//! code layers (basis); use EmitSection for one a single provider builds whole (scf).
+//! code layers (basis), or filed whole by a caller that holds its values (one Set per key).
 class Section
 {
 public:

@@ -115,9 +115,9 @@ inline void RequireBasisCovers(const std::string& bsdFile, const std::string& ba
         : " ("+ecp+": its source pairs it with an effective core potential, which the library cannot apply yet, so the import left it out)";
     const std::string alternatives = BasesCovering(elements);
     policy::Refuse("BasisCoverage", "basis "+basisName+" has no block for "+what+why,
-                   alternatives.empty() ? std::string("no registered basis covers every element of this structure -- state a basis "
-                                                      "file (basis.file) that does")
-                                        : "state a basis that covers every element: "+alternatives);
+                   alternatives.empty() ? std::string("no registered basis covers every element of this structure -- To fix this, please state "
+                                                      "a basis file (basis.file) that does")
+                                        : "To fix this, please state a basis that covers every element: "+alternatives);
 }
 
 } // namespace qchem

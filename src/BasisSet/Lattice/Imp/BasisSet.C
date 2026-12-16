@@ -238,7 +238,8 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                                     streamFold,           // the T3 stream fold (only the single Γ block of an imposed run has one)
                                     p.images,
                                     ops.densityGroup,     // the imposed density group (null = {E}): the T1 {G}-star fold asks it
-                                    p.tol);               // the typed GPW tolerances (D-ENV step 5)
+                                    p.tol,                // the typed GPW tolerances (D-ENV step 5)
+                                    p.kbStore);           // the run's shared KB matrices (null = each block's own)
             Insert(b);
         };
         if (p.hamPreservesReal && irrep->IsReal()) build.template operator()<double>();

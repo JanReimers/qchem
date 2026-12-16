@@ -46,7 +46,7 @@ qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& mp, const qcM
                             : "the Becke mesh is vetoed by the run policy (policy.beckeXC / policy.cp2kCompat): the uniform mesh is sized from the basis");
         return u;
     }
-    qcMesh::RequireNoRecipeUnderAuto(mp);
+    RefuseRecipeUnderAuto(mp);
     if (!s.Known()) return mp.cellKind==UnitCellKind::Auto ? qcMesh::BeckeXCParams(mp.partition) : mp;   // no sharpness: the safe grid, or what was stated
 
     const MeshParams becke =qcMesh::BeckeXCParams(mp.partition);
@@ -98,6 +98,15 @@ UniformXCJudgement JudgeUniformXC(bool over, bool demandStalled, bool pilotEnds,
     if (demandStalled) return {UniformXCVerdict::Stalled,  reading+" and raising L0, the uniform XC demand's one knob, did not reduce it"};
     if (pilotEnds)     return {UniformXCVerdict::EndsOver, reading+" and the pilot would end here NOT SETTLED on the uniform route"};
     return {};
+}
+
+void RefuseRecipeUnderAuto(const qcMesh::MeshParams& mp)
+{
+    const std::string set=qcMesh::RecipeFieldsSetUnderAuto(mp);
+    if (set.empty()) return;
+    Refuse("MeshRecipeUnderAuto", "mesh: the grid field(s) "+set+" stated beside cellKind Auto",
+           "Auto picks the grid KIND and its calibrated recipe, so they would be IGNORED -- To fix this, please state cellKind Becke or "
+           "Uniform to set a recipe, or drop the field(s)");
 }
 
 } // namespace qchem::policy

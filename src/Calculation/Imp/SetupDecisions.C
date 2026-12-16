@@ -2,6 +2,7 @@
 module qchem.SetupDecisions;
 import std.compat;
 import qchem.Policy;                         // policy::Refuse / RefuseAs: each refusal files its row
+import qchem.Mesh.Angular;                   // LebedevMenu: the tabulated angular rules (policy AngularRule)
 import qchem.PeriodicTable;                  // GetZ: the seed library is keyed by Z
 
 namespace qchem
@@ -152,6 +153,17 @@ RunSeed ResolveRunSeed(ChargeDensity::SeedStrategy stated, const Structure& st, 
     return r;
 }
 
+void RefuseUntabulatedAngularRule(const qcMesh::MeshParams& mesh, const std::string& where)
+{
+    if (mesh.angular!=qcMesh::AngularKind::Lebedev) return;
+    const qcMesh::LebedevRule top=qcMesh::LebedevMenu().back();
+    if (mesh.angularDegree<=top.degree) return;
+    policy::Refuse("AngularRule", std::format("mesh.angularDegree {} on a Lebedev rule for {}", mesh.angularDegree, where),
+                   std::format("the Lebedev menu is tabulated to degree {} ({} directions); higher orders exist in the literature but are not "
+                               "built here -- To fix this, please state an angularDegree <= {}, or mesh.angular GaussLegendre for any degree",
+                               top.degree, top.nDir, top.degree));
+}
+
 void RefuseGSpaceMixing(const SCFParams& p, const std::string& where)
 {
     using M=SCFParams::Mixing;
@@ -164,6 +176,23 @@ void RefuseGSpaceMixing(const SCFParams& p, const std::string& where)
     policy::Refuse("DensityMixerGSpace", what+" on "+where,
                    "Kerker screens the density in G space, which only a periodic run has; a molecule or an atom mixes its density matrix -- "
                    "To fix this, please state scf.mixer Linear, or scf.mixer Pulay with scf.kerkerG0 0 (Pulay on D)");
+}
+
+void RefuseUnrunnableDensityMixer(const SCFParams& p, SCFAccelerators::Type accel, const std::string& where)
+{
+    if (p.Mixer!=SCFParams::Mixing::Pulay) return;
+    using T=SCFAccelerators::Type;
+    if (p.PulayDepth<=0)
+        policy::Refuse("DensityMixer", "scf.mixer Pulay with no scf.pulayDepth on "+where,
+                       "Pulay mixes over a HISTORY of densities, and its length was not stated -- To fix this, please state scf.pulayDepth "
+                       "(8 is the periodic default), or scf.mixer Linear");
+    const bool fockHistory = accel==T::DIIS || accel==T::Ladder || accel==T::Auto;
+    if (fockHistory)
+        policy::Refuse("DensityMixer", "scf.mixer Pulay beside the "+std::string(accel==T::Ladder ? "Ladder" : "DIIS")+" accelerator"
+                       +(accel==T::Auto ? " (the default)" : "")+" on "+where,
+                       "Pulay keeps a density history and DIIS a Fock history, and two extrapolators each extrapolate the other's output: at "
+                       "most one may be live (doc/SCFRobustnessPlan.md R1.1) -- To fix this, please state accelerator GDM beside Pulay, or "
+                       "scf.mixer Linear beside DIIS");
 }
 
 void RefuseMatrixFreeSeedUnderDirac(Hamiltonian::Model model, ChargeDensity::SeedStrategy seed)

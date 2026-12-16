@@ -35,7 +35,8 @@ import qchem.XCRhoPolicy;                   // RefuseUnroutedGradient: Vet refus
 import qchem.SetupDecisions;                // RequireVxcAdmitted: Vet refuses a pin-30 cell as the setup will
 import qchem.SolidSetup;                    // SolidQuadratureMesh: the cell's XC mesh, defaulted as the setup does
 import qchem.SCFState;                      // AddLMultiplets: the basis as a saved state identifies it
-import qchem.Mesh.XCPolicy;                 // RequireNoRecipeUnderAuto (a recipe field under cellKind Auto is refused at resolve)
+import qchem.Mesh.XCPolicy;                 // QuadratureMeshDefault
+import qchem.XCRoutePolicy;                 // policy::RefuseRecipeUnderAuto (a recipe field under cellKind Auto is refused at resolve)
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.StructureData;   // KindOf
 import qchem.MoleculeSetup;        // MoleculeSetup::Admit, MoleculeQuadratureMesh: a molecule deck's setup (P0c)
@@ -45,6 +46,29 @@ import qchem.GeometryOptimizer;    // GeometryOptimizer, OptimizerOptions: the r
 
 namespace qchem::deck
 {
+
+//! \brief A DECK REFUSED WHILE IT IS READ OR RESOLVED (OOD-SOLID G5 (a), lane A 2026-12-16): a key that does not parse, an unknown structure,
+//! a restart that names no state.  The driver opens its run BEFORE the deck is read (the GUI bridge's `<name> build`, \c Run's
+//! `<structure> resolve`), so the refusal files ONE `Deck` policy row at the cursor -- a refused deck's record says why, as a refused
+//! setup's does -- then travels on as a \c std::runtime_error with the same text (what every caller and test already reads).  A
+//! \c DeckRefused is already filed; a nested reader passes it through.  A \c policy::Refused (a setup's refusal) has its own row and is
+//! not a runtime_error, so it is never filed twice.  Outside any run the row is inert, as every report write is.
+class DeckRefused : public std::runtime_error { public: using std::runtime_error::runtime_error; };
+
+[[noreturn]] static void RefuseDeck(const std::string& message)
+{
+    policy::Report("Deck", "refused", policy::Verdict::Refuse, message);
+    throw DeckRefused(message);
+}
+
+//! \a read, with a deck refusal (a runtime_error, or the json library's type or range error on a malformed value) filed as a `Deck` row.
+template<class F> static decltype(auto) FilingDeckRefusals(F&& read)
+{
+    try { return read(); }
+    catch (const DeckRefused&) { throw; }
+    catch (const std::runtime_error& e) { RefuseDeck(e.what()); }
+    catch (const json::exception& e)    { RefuseDeck(std::string("deck: ")+e.what()); }
+}
 namespace
 {
 
@@ -238,7 +262,7 @@ json ToJson(const BasisSet::Gaussian::GPWTolerances& t)
             {"pairRoutingEps",t.pairRoutingEps},{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},
             {"imageTailEps",t.imageTailEps}};
 }
-void FromJson(const json& j, BasisSet::Gaussian::GPWTolerances& t)
+static void FromJsonUnfiled(const json& j, BasisSet::Gaussian::GPWTolerances& t)
 {
     Fields f(j,"tolerances");
     f.Get("vlocEps",t.vlocEps); f.Get("localPPRelCutoff",t.localPPRelCutoff); f.Get("relFieldSharp",t.relFieldSharp);
@@ -304,7 +328,7 @@ static void SmearingFromJson(Fields& f, SCFParams& p)
     p.SmearingkT=width;
     p.SmearingOrder= order>=0 ? order : 1;
 }
-void FromJson(const json& j, SCFParams& p)
+static void FromJsonUnfiled(const json& j, SCFParams& p)
 {
     Fields f(j,"scf");
     if (j.contains("minDeltaRho"))           // RETIRED 2026-10-22 (D-MINDRHO): never silently re-read with a new meaning
@@ -370,7 +394,7 @@ json ToJson(const SCFAccelerators::AcceleratorParams& o)
     if (!l.empty()) j["ladder"]=l;
     return j;
 }
-void FromJson(const json& j, SCFAccelerators::AcceleratorParams& o)
+static void FromJsonUnfiled(const json& j, SCFAccelerators::AcceleratorParams& o)
 {
     // A stated sub-record lands on what \a o holds, or on a value-initialized record where it holds none.
     auto at=[](auto& opt) -> auto& { if (!opt) opt.emplace(); return *opt; };
@@ -425,7 +449,7 @@ static void GdmOptFromJson(const json& j, AcceleratorOptions::GDM& g, const std:
     GetOpt(f,j,"pcFloor",g.pcFloor); GetOpt(f,j,"aufbauTol",g.aufbauTol); GetOpt(f,j,"aufbauMaxRepicks",g.aufbauMaxRepicks);
     f.Done();
 }
-void FromJson(const json& j, AcceleratorOptions& o)
+static void FromJsonUnfiled(const json& j, AcceleratorOptions& o)
 {
     Fields f(j,"acceleratorOptions");
     if (j.contains("diis"))
@@ -498,7 +522,7 @@ static void PartitionFromJson(const json& j, qcMesh::PartitionRecipe& p)
     f.Done();
     if (!(p.laquaRCut>0.0)) throw std::runtime_error("deck: 'mesh.partition.laquaRCut' must be > 0 (bohr), got "+std::to_string(p.laquaRCut));
 }
-void FromJson(const json& j, qcMesh::MeshParams& m)
+static void FromJsonUnfiled(const json& j, qcMesh::MeshParams& m)
 {
     Fields f(j,"mesh");
     f.GetEnum("radial",m.radial,kRadial); f.Get("nRadial",m.nRadial); f.Get("mhlM",m.mhl_m); f.Get("mhlAlpha",m.mhl_alpha);
@@ -527,7 +551,7 @@ json ToJson(const RunPolicySpec& p)
     put("imposeSymmetry",p.imposeSymmetry); put("beckeXC",p.beckeXC); put("dAwareScreen",p.dAwareScreen); put("hubbardEigen",p.hubbardEigen); put("prefactorTaskList",p.prefactorTaskList);
     return j;
 }
-void FromJson(const json& j, RunPolicySpec& p)
+static void FromJsonUnfiled(const json& j, RunPolicySpec& p)
 {
     Fields f(j,"policy");
     f.Get("cp2kCompat",p.cp2kCompat);
@@ -615,6 +639,10 @@ json ToJson(const RunOptions& o)
     if (o.solid.grid.etaTailEnergy!=BasisSet::Gaussian::GridAccuracy{}.etaTailEnergy) solid["accuracyCalibration"]["imageTailEnergy"]=o.solid.grid.etaTailEnergy;
     if (o.solid.grid.etaTailMatrix!=BasisSet::Gaussian::GridAccuracy{}.etaTailMatrix) solid["accuracyCalibration"]["imageTailMatrix"]=o.solid.grid.etaTailMatrix;
     if (o.solid.grid.rungGateC!=BasisSet::Gaussian::GridAccuracy{}.rungGateC) solid["accuracyCalibration"]["rungGateC"]=o.solid.grid.rungGateC;
+    if (o.solid.grid.pairRoutingEtaE.coefficient!=BasisSet::Gaussian::kPairRoutingEtaEnergy.coefficient)
+        solid["accuracyCalibration"]["pairRoutingE"]=o.solid.grid.pairRoutingEtaE.coefficient;
+    if (o.solid.grid.pairRoutingEtaH.coefficient!=BasisSet::Gaussian::kPairRoutingEtaMatrix.coefficient)
+        solid["accuracyCalibration"]["pairRoutingH"]=o.solid.grid.pairRoutingEtaH.coefficient;
     if (o.solid.grid.relCutoffSafety!=BasisSet::Gaussian::GridAccuracy{}.relCutoffSafety) solid["accuracyCalibration"]["relCutoffSafety"]=o.solid.grid.relCutoffSafety;
     if (o.solid.grid.samplerEta!=BasisSet::Gaussian::GridAccuracy{}.samplerEta) solid["accuracyCalibration"]["samplerEta"]=o.solid.grid.samplerEta;
     if (o.solid.grid.samplerResidualMargin!=BasisSet::Gaussian::GridAccuracy{}.samplerResidualMargin)
@@ -696,7 +724,8 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         const json& cj=j.at("accuracyCalibration");
         bool onlyNonRaster=cj.is_object() && !cj.empty();
         if (cj.is_object()) for (auto it=cj.begin(); it!=cj.end(); ++it)
-            if (it.key()!="vlocRouting" && it.key()!="imageTail" && it.key()!="imageTailEnergy" && it.key()!="imageTailMatrix" && it.key()!="rungGateC" && it.key()!="relCutoffSafety" && it.key()!="samplerEta" && it.key()!="samplerResidualMargin") onlyNonRaster=false;
+            if (it.key()!="vlocRouting" && it.key()!="imageTail" && it.key()!="imageTailEnergy" && it.key()!="imageTailMatrix" && it.key()!="rungGateC" && it.key()!="relCutoffSafety" && it.key()!="samplerEta" && it.key()!="samplerResidualMargin"
+                && it.key()!="pairRoutingE" && it.key()!="pairRoutingH") onlyNonRaster=false;
         const bool etaStated=!onlyNonRaster;
         BasisSet::Gaussian::AccuracyCalibration eta;
         Fields c(f.At("accuracyCalibration"),"solid.accuracyCalibration");
@@ -712,7 +741,12 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         c.Get("relCutoffSafety",o.solid.grid.relCutoffSafety);
         c.Get("samplerEta",o.solid.grid.samplerEta);
         c.Get("samplerResidualMargin",o.solid.grid.samplerResidualMargin);
+        c.Get("pairRoutingE",o.solid.grid.pairRoutingEtaE.coefficient);   // the eta(alpha_max) laws' coefficients; the exponents are the fit's
+        c.Get("pairRoutingH",o.solid.grid.pairRoutingEtaH.coefficient);
         c.Done();
+        if (!(o.solid.grid.pairRoutingEtaE.coefficient>0.0 && o.solid.grid.pairRoutingEtaH.coefficient>0.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.pairRoutingE' / 'pairRoutingH' are the pair routing's eta = coefficient x alpha_max^b "
+                                     "coefficients (delivered / bound), > 0 (a stated 'solid.tolerances.pairRoutingEps' wins over them)");
         if (!(o.solid.grid.rungGateC>=0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.rungGateC' is the C of the ladder's rung gate, >= 0 (0 = no completion rung)");
         if (!(o.solid.grid.relCutoffSafety>0.0))
@@ -944,7 +978,7 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     else f.At("mesh");
 }
 
-void FromJson(const json& jIn, RunOptions& o)
+static void FromJsonUnfiled(const json& jIn, RunOptions& o)
 {
     const json j=RequireSchema2(jIn);
     Fields f(j,"options");
@@ -1288,7 +1322,7 @@ json ToJson(const RunSpec& r)
     return j;
 }
 static void RefuseCellOnly(const RunSpec& spec, RunKind kind, const std::string& what);   // below, beside Vet
-void FromJson(const json& jIn, RunSpec& r)
+static void FromJsonUnfiled(const json& jIn, RunSpec& r)
 {
     const json j=RequireSchema2(jIn);   // schema 2 only: a schema-1 deck is refused by name
     Fields f(j,"run");
@@ -1373,7 +1407,7 @@ void FromJson(const json& jIn, RunSpec& r)
     else f.At("schedule");
     f.Done();
 }
-Materials::Material Resolve(RunSpec& spec)
+static Materials::Material ResolveUnfiled(RunSpec& spec)
 {
     if (!spec.inlineStructure.is_null() && !spec.structure.empty())
         throw std::runtime_error("deck: a structure NAME ("+spec.structure+") AND an inline structure -- state one, not both");
@@ -1445,13 +1479,14 @@ Materials::Material Resolve(RunSpec& spec)
         }
     }
     // THE MAGNETIC ORDERING IS STATED (OpenWork §3, 2026-10-26): the facade's own check, run here so a deck is refused BEFORE a revision is claimed.
+    // Each refusal names its own deck key (OOD [G5] (d)) and has filed its policy row: it travels on as a filed DeckRefused (no Deck row too).
     try { RequireStatedMagneticOrdering(spec.opts, *m.cell); }
-    catch (const std::invalid_argument& e) { throw std::runtime_error("deck: "+std::string(e.what())); }   // the refusal names its own deck key (OOD [G5] (d))
+    catch (const policy::Refused& e) { throw DeckRefused("deck: "+std::string(e.what())); }
     try { RequireConsistentSiteCharges(spec.opts, *m.cell); }
-    catch (const std::invalid_argument& e) { throw std::runtime_error("deck: "+std::string(e.what())); }   // the refusal names its own deck key (OOD [G5] (d))
+    catch (const policy::Refused& e) { throw DeckRefused("deck: "+std::string(e.what())); }
     // AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): the mesh policy's own refusal, run here so --check catches it too.
-    try { qcMesh::RequireNoRecipeUnderAuto(spec.opts.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault())); }
-    catch (const std::invalid_argument& e) { const std::string w=e.what(); throw std::runtime_error("deck: "+(w.rfind("mesh:",0)==0 ? w : "mesh: "+w)); }
+    try { policy::RefuseRecipeUnderAuto(spec.opts.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault())); }
+    catch (const policy::Refused& e) { throw DeckRefused("deck: "+std::string(e.what())); }
 
     // PRE-FLIGHT of the postSCF list (each message names the action and what to change): the old probes found these out AFTER the SCF.
     {
@@ -2365,6 +2400,12 @@ static void FileRefusal(RunOutcome& out, const std::string& policy, const std::s
 template <class Calc> static json RunSummary(const Calc& calc, double setupSeconds, double scfSeconds)
 {
     json j={{"setupSeconds",setupSeconds},{"scfSeconds",scfSeconds},{"iterations",calc.IterationCount()},{"peakRSS_MB",qchem::report::PeakRSS_MB()}};
+    if constexpr (std::is_same_v<Calc, SolidCalculation>)   // a restored stage STOPPED before the final one (RestoredOffDirectMinManifold): its cost
+        if (const size_t s=calc.StoppedStageIterations(); s>0)
+        {
+            j["iterationsTotal"]=calc.IterationCount()+s;
+            j["stages"]=2;
+        }
     if constexpr (std::is_same_v<Calc, MoleculeCalculation>)
     {
         const auto S=calc.SizedSetup();
@@ -2383,7 +2424,12 @@ static std::string RunSummaryLine(const RunOutcome& out)
     const json& r=out.run;
     if (r.is_object())
     {
-        os<<" iterations="<<r.value("iterations",0L)   // not `iters=`: the result line already prints that, and scripts/anchordiff sums every one<<std::setprecision(4)<<" setup_s="<<r.value("setupSeconds",0.0)<<" scf_s="<<r.value("scfSeconds",0.0)
+        // `iterations=`, not `iters=`: the result line already prints that, and scripts/anchordiff sums every one.  (The setup_s / scf_s
+        // inserts used to sit INSIDE this comment's line, so the line never printed them.)
+        os<<" iterations="<<r.value("iterations",0L);
+        if (r.contains("iterationsTotal"))   // a stopped restored stage before the final one: the run's total, key=value as the rest
+            os<<" iterationsTotal="<<r["iterationsTotal"].get<long>()<<" stages="<<r["stages"].get<long>();
+        os<<std::setprecision(4)<<" setup_s="<<r.value("setupSeconds",0.0)<<" scf_s="<<r.value("scfSeconds",0.0)
           <<" peakRSS_MB="<<r.value("peakRSS_MB",0.0);
         if (r.contains("mesh")) os<<" mesh="<<r["mesh"]["nRadial"].get<int>()<<"/"<<r["mesh"]["angularDegree"].get<int>();
         if (r.contains("pilotRounds")) os<<" pilotRounds="<<r["pilotRounds"].get<int>();
@@ -2414,7 +2460,7 @@ template <class Calc, class SetupT> static void ConvergeNonPeriodic(const std::f
     else
     {
         auto P=Calc::PrepareRestart(spec.state.restartFrom, setup.Value(), stages.front().params);
-        if (!P) throw std::runtime_error("deck: state.restartFrom "+spec.state.restartFrom+" refused: "+P.Error().details);   // never a silent re-seed
+        if (!P) RefuseDeck("deck: state.restartFrom "+spec.state.restartFrom+" refused: "+P.Error().details);   // never a silent re-seed
         calc=P.TakeValue();
     }
     const auto t1=clock::now();
@@ -2511,7 +2557,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         const std::string r=spec.state.restartFrom;
         const bool isPath = r.find('/')!=std::string::npos || (r.size()>3 && r.substr(r.size()-3)==".h5");
         restartPath = isPath ? r : (outDir/"states"/(r+".h5")).string();
-        if (!fs::exists(restartPath)) throw std::runtime_error("deck: state.restartFrom '"+r+"': no saved state at "+restartPath);
+        if (!fs::exists(restartPath)) RefuseDeck("deck: state.restartFrom '"+r+"': no saved state at "+restartPath);
         if (!isPath) prov.restartedFrom=r+".json";
     }
 
@@ -2978,9 +3024,9 @@ static Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const 
     if (!r.empty())
     {
         const bool isPath = r.find('/')!=std::string::npos || (r.size()>3 && r.substr(r.size()-3)==".h5");
-        if (!isPath) throw std::runtime_error("deck: state.restartFrom '"+r+"' is a revision STEM, which only Run (with its outDir) can resolve; "
+        if (!isPath) RefuseDeck("deck: state.restartFrom '"+r+"' is a revision STEM, which only Run (with its outDir) can resolve; "
                                               "Build takes the saved state's path");
-        if (!fs::exists(r)) throw std::runtime_error("deck: state.restartFrom '"+r+"': no saved state there");
+        if (!fs::exists(r)) RefuseDeck("deck: state.restartFrom '"+r+"': no saved state there");
     }
     const std::vector<SCFStage> stages=ScheduleToRun(spec);
     auto admitted=AdmitSetup(spec, mat, stages, part);
@@ -3000,7 +3046,7 @@ static Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const 
     bool relaxes=false; for (const auto& a : spec.postSCF) relaxes = relaxes || a.kind==PostAction::Kind::Relax;
     auto P= relaxes ? SolidCalculation::PrepareGeometryRestart(r, setup, stages.front().params, std::move(onIteration))
                     : SolidCalculation::PrepareRestart(r, setup, stages.front().params, std::move(onIteration));
-    if (!P) throw std::runtime_error("deck: state.restartFrom "+r+" refused: "+P.Error().details);
+    if (!P) RefuseDeck("deck: state.restartFrom "+r+" refused: "+P.Error().details);
     return R::Ok(P.TakeValue());
 }
 
@@ -3066,5 +3112,16 @@ BasisSet::Lattice::ContractionConditioning::Answer BasisContractions::Analyze(st
     report::Set("autoTrimKept", autoTrimKept);
     return a;
 }
+
+//=== The public readers: each files a deck refusal (FilingDeckRefusals) ==========================================================
+void FromJson(const json& j, BasisSet::Gaussian::GPWTolerances& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, SCFParams& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, SCFAccelerators::AcceleratorParams& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, AcceleratorOptions& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, qcMesh::MeshParams& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, RunPolicySpec& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, RunOptions& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, RunSpec& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+Materials::Material Resolve(RunSpec& spec) { return FilingDeckRefusals([&]{ return ResolveUnfiled(spec); }); }
 
 } // namespace qchem::deck

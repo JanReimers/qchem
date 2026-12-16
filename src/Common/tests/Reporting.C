@@ -41,6 +41,14 @@ static bool IsFiled(const std::string& nameAtStamp)
     return false;
 }
 
+//! A section filed whole by a caller that holds its json: a Section scope and one Set per key.  It stands in for the retired
+//! root-anchored EmitSection (lane G 2026-12-16) in the tests whose claim is about runs, nesting or the timeline, not about it.
+static void FileSection(const std::string& name, const json& section)
+{
+    Section s(name);
+    for (auto it=section.begin(); it!=section.end(); ++it) Set(it.key(), it.value());
+}
+
 // -- schema shape -----------------------------------------------------------
 
 TEST(Reporting, SchemaShape)
@@ -111,7 +119,7 @@ TEST(Reporting, BeginEndKeysAndFilesTheRun)
     EXPECT_EQ(Depth(), 0);
     Begin("H2O", "2026-07-26T10:00:00");
     EXPECT_EQ(Depth(), 1);
-    EmitSection("meta", { { "title", "H2O" } });
+    FileSection("meta", { { "title", "H2O" } });
     EXPECT_TRUE(CurrentRunReport().contains("meta"));
     End();
     EXPECT_EQ(Depth(), 0);
@@ -127,7 +135,7 @@ TEST(Reporting, BeginAutoStampsTimestamp)
 {
     ClearConsole();
     Begin("Auto");                                  // no timestamp supplied
-    EmitSection("meta", { { "k", "v" } });
+    FileSection("meta", { { "k", "v" } });
     End();
     // Exactly one key "Auto@<something-nonempty>" exists.
     bool found = false;
@@ -204,12 +212,12 @@ TEST(Reporting, NestedRunsDoNotClobber)
 {
     ClearConsole();
     Begin("outer", "t1");
-    EmitSection("meta", { { "which", "outer" } });
+    FileSection("meta", { { "which", "outer" } });
     EXPECT_EQ(Depth(), 1);
 
     Begin("innerSAD", "t2");                       // the HF/DHF SAD-bootstrap shape
     EXPECT_EQ(Depth(), 2);
-    EmitSection("meta", { { "which", "inner" } });
+    FileSection("meta", { { "which", "inner" } });
     EXPECT_EQ(CurrentRunReport()["meta"]["which"].get<std::string>(), "inner");
     End();
 
@@ -226,9 +234,9 @@ TEST(Reporting, ConsoleRendersOnlyAtDepth1)
     std::ostringstream os;
     SetConsole(os, Detail::Normal);
     Begin("outer", "t1");
-    EmitSection("a", { { "x", 1 } });               // depth 1 -> renders
+    FileSection("a", { { "x", 1 } });               // depth 1 -> renders
     Begin("inner", "t2");
-    EmitSection("b", { { "y", 2 } });               // depth 2 -> silent on console...
+    FileSection("b", { { "y", 2 } });               // depth 2 -> silent on console...
     End();
     End();
     ClearConsole();
@@ -252,28 +260,6 @@ TEST(Reporting, RowsSetInAScopeAreRecordedNotRendered)
     ClearConsole();
     EXPECT_EQ(doc["basis"]["usage"], block);                   // recorded, at full precision
     EXPECT_EQ(os.str().find("usage"), std::string::npos);      // and not on the console, even at Verbose
-}
-
-// -- a provider-built section round-trips through EmitSection ----------------
-// (The provider owns the keys -- here we stand in for one: build the section json,
-// emit it, and confirm the sink stored exactly what was built.  The REAL scf-schema
-// check lives with its provider, in IntegrationTests/M_Calculation.C.)
-
-TEST(Reporting, ProviderBuildsSectionJsonDirectly)
-{
-    ClearConsole();
-    Begin("scfTest", "t");
-    json scf;                                     // a provider building json by hand
-    scf["standard"]["nMaxIter"] = 50;
-    scf["standard"]["mixer"]    = "Ker";
-    scf["advanced"]["guard"]["maxReleases"] = 2;
-    EmitSection("scf", scf);
-    const json& stored = CurrentRunReport()["scf"];
-    End();
-
-    EXPECT_EQ(stored, scf);                       // stored verbatim, no struct in between
-    EXPECT_EQ(stored["standard"]["nMaxIter"].get<long>(), 50);
-    EXPECT_EQ(stored["advanced"]["guard"]["maxReleases"].get<int>(), 2);
 }
 
 // -- the section cursor (context-free deep writes) --------------------------
@@ -385,7 +371,7 @@ TEST(Reporting, EveryEmittedItemLandsInTheTimelineInOrder)
 {
     ClearConsole();
     Begin("tl", "t");
-    EmitSection("first", { { "x", 1 } });
+    FileSection("first", { { "x", 1 } });
     { Scope grids("grids"); Scope q("xcQuadrature"); Set("kind", "Becke"); }   // a scope stamps at its close, headed by its path
     {
         Section s("assembled");                     // renders (and stamps) at scope CLOSE, not here
@@ -404,10 +390,9 @@ TEST(Reporting, EveryEmittedItemLandsInTheTimelineInOrder)
     for (std::size_t i = 1; i < doc["timeline"].size(); ++i)
         EXPECT_GE(doc["timeline"][i]["t"].get<double>(), doc["timeline"][i-1]["t"].get<double>());
     // A SCOPED section carries its whole SPAN (t0 = open), which is the half that answers "when was it
-    // built" as opposed to "when was it printed".  A one-shot Emit has no span, so it carries none.
+    // built" as opposed to "when was it printed".
     ASSERT_TRUE(doc["timeline"][2].contains("t0"));
     EXPECT_LE(doc["timeline"][2]["t0"].get<double>(), doc["timeline"][2]["t"].get<double>());
-    EXPECT_FALSE(doc["timeline"][0].contains("t0"));
 }
 
 // ⚠ REGRESSION (2026-09-06): a scoped Section that closes as the run's FIRST emitted item.  Its stamp is
@@ -437,7 +422,7 @@ TEST(Reporting, ConsoleHeadingsCarryTheStamp)
     std::ostringstream os;
     SetConsole(os, Detail::Normal);
     Begin("stamped", "t");
-    EmitSection("meta", { { "title", "H2O" } });
+    FileSection("meta", { { "title", "H2O" } });
     { Scope grids("grids"); Scope q("xcQuadrature"); Set("kind", "Becke"); }
     { Section s("assembled"); Set("k", 7); }
     End();
@@ -455,10 +440,10 @@ TEST(Reporting, TimelineIsRunScoped)
 {
     ClearConsole();
     Begin("outerTL", "t1");
-    EmitSection("a", { { "x", 1 } });
+    FileSection("a", { { "x", 1 } });
     Begin("innerTL", "t2");
-    EmitSection("b", { { "y", 2 } });
-    EmitSection("c", { { "z", 3 } });
+    FileSection("b", { { "y", 2 } });
+    FileSection("c", { { "z", 3 } });
     End();
     End();
     EXPECT_EQ(Filed("outerTL@t1")["timeline"].size(), 1u);
@@ -483,7 +468,7 @@ TEST(Reporting, TheConsoleRendersEveryValueOfASampleRunWholeAndSectionBySection)
     std::ostringstream inc;
     SetConsole(inc, Detail::Normal);
     Begin("H2O", "2026-07-26T10:00:00");
-    for (auto it = run.begin(); it != run.end(); ++it) EmitSection(it.key(), it.value());
+    for (auto it = run.begin(); it != run.end(); ++it) FileSection(it.key(), it.value());
     End();
     ClearConsole();
     for (const std::string want : {"H2O / LDA", "valence_lowq", "A1", "B2", "12.3", "4.5", "Ker"})
@@ -492,7 +477,7 @@ TEST(Reporting, TheConsoleRendersEveryValueOfASampleRunWholeAndSectionBySection)
         EXPECT_NE(inc.str().find(want),   std::string::npos) << "the section-by-section rendering lost " << want << ":\n" << inc.str();
     }
     std::cout << "\n===== whole-run RenderConsole =====\n" << whole.str()
-              << "\n===== incremental EmitSection (console) =====\n" << inc.str();
+              << "\n===== section by section (console) =====\n" << inc.str();
 }
 
 // THE NESTED-OBJECT SCOPE (user ruling 2026-11-02: the caller sets the context, the callee reports one level in).  Purely
@@ -503,7 +488,7 @@ TEST(Reporting, AScopeDescendsOneLevelAndRendersOnlyWhatItChanged)
     std::ostringstream os;
     SetConsole(os);
     Begin("scope", "t");
-    EmitSection("grids", { { "densityEcut", 22.9 } });   // an existing section the scope descends into
+    FileSection("grids", { { "densityEcut", 22.9 } });   // an existing section the scope descends into
     {
         Scope grids("grids");
         {

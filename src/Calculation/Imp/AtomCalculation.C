@@ -272,6 +272,7 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
     // the setup's own admission (Null, pin 32), so no stage runs a type nobody vetted.
     const SCFAccelerators::Type t = stage.accelerator==SCFAccelerators::Type::Auto ? itsSetup->accelerator
                                   : itsSetup->AdmitAccelerator(stage.accelerator, "qchem::AtomCalculation, schedule stage "+std::to_string(index));
+    RefuseUnrunnableDensityMixer(stage.params, t, "an atom, schedule stage "+std::to_string(index));   // policy DensityMixer, per stage
     const SCFAccelerators::Type built=AskedAccelerator();
     AskAccelerator(t);
     if (index==0 && !Iterator()) return;   // nothing built yet: RunStage builds on t

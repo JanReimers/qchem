@@ -288,6 +288,10 @@ public:
     //! the answers.  It is NOT the gate on the results any more -- \c Converge()/\c Result() are.
     bool                   DidConverge()    const;
     size_t                 IterationCount() const;
+    //! The iterations of the restored stages the last stage's run STOPPED before it (policy RestoredOffDirectMinManifold: a Ladder that
+    //! left GDM's manifold, restarted cold), beside \c IterationCount (the final stage's), so a summary can say what the stop cost.  0 when
+    //! nothing stopped.
+    size_t                 StoppedStageIterations() const;
 
     //! \brief What the OUTCOME DETECTORS saw (doc/OpenWork.md N1/T3-T4).  Available whether the run
     //! succeeded or failed -- on a failure it is the evidence behind \c SCFFailure::details, and on a
@@ -874,6 +878,8 @@ private:
     //! Install the composed order probe + observer on the current iterator (see the .C for why the
     //! facade takes both hooks and hands the caller's back through them).
     void AttachProbes();
+    //! A Becke XC mesh's name as the pilot prints a rung: the rule THIS run's mesh builds (site-adapted on an invariant mesh).
+    std::string BeckeName(const qcMesh::MeshParams& m) const;
     //! The ONE comparison under both audits: the run against a reference built on \a raster at the atoms shifted by \a shift (zero
     //! for the raster audit), at the same D, term by term, in a reference run (\c report::SubRun) started \a by the operation that asked
     //! ("gridAudit" | "gridPilot" | "meshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a quadratureMesh: the reference's XC

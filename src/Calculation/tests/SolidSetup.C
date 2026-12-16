@@ -258,14 +258,14 @@ TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverE
     };
     const auto setup=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, o);
     EXPECT_EQ(setup->opts.solid.tolerances.imageTailEps, tauE);
-    EXPECT_FALSE(setup->ImageTailScreenFor(ClientConsumes::Energy)) << "already the energy client's screen: nothing to re-bind";
-    const auto h=setup->ImageTailScreenFor(ClientConsumes::MatrixElements);
+    EXPECT_FALSE(setup->ForClient(ClientConsumes::Energy)) << "already the energy client's screen: nothing to re-bind";
+    const auto h=setup->ForClient(ClientConsumes::MatrixElements);
     ASSERT_TRUE(h);
     EXPECT_DOUBLE_EQ(h->opts.solid.tolerances.imageTailEps, tauH);
     EXPECT_DOUBLE_EQ(h->opts.solid.tolerances.imageTailEta, etaGeometry) << "the report names the calibration it used";
     EXPECT_DOUBLE_EQ(h->recipe->tolerances.imageTailEps, tauH) << "frozen with the recipe: every later geometry's basis binds it";
     EXPECT_GT(screenReach(*h->mol), screenReach(*setup->mol)) << "a tighter screen keeps more images";
-    EXPECT_FALSE(h->ImageTailScreenFor(ClientConsumes::MatrixElements)) << "a re-bound setup is a fixed point";
+    EXPECT_FALSE(h->ForClient(ClientConsumes::MatrixElements)) << "a re-bound setup is a fixed point";
     // THROUGH THE FACADE'S TWO DOORS: Prepare is an energy run, PrepareGeometryPoint a matrix-element client.  The rasters are stated
     // (a rigorous calibration) so each run's setup is final before any SCF (SizedSetup answers; an unconverged pilot's would not).
     RunOptions oR=o; oR.solid.grid.eta=BasisSet::Gaussian::AccuracyCalibration{};
@@ -281,8 +281,48 @@ TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverE
     // A STATED screen is the user's: no client re-binds it.
     RunOptions stated=oR; stated.solid.tolerances.imageTailEps=3e-6;
     const auto s=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, stated);
-    EXPECT_FALSE(s->ImageTailScreenFor(ClientConsumes::MatrixElements));
+    const auto sH=s->ForClient(ClientConsumes::MatrixElements);   // the pair routing is still derived: it re-binds, the screen does not
+    EXPECT_EQ((sH ? sH : s)->opts.solid.tolerances.imageTailEps, 3e-6);
     EXPECT_EQ(SolidCalculation::PrepareGeometryPoint(s).TakeValue()->SizedSetup()->opts.solid.tolerances.imageTailEps, 3e-6);
+}
+
+// POLICY PairRoutingEps (user ruling 2026-12-12, the alpha_max rule): with an accuracy target the pair routing is eps / eta(alpha_max), eta the
+// measured envelope law for what the client consumes, alpha_max the basis file's steepest primitive; an energy run resolves eta_E, a geometry
+// client re-binds to eta_H (never looser: it also consumes its energy); a stated value, or no target, is never re-derived.
+TEST(SolidSetup, PairRoutingIsDerivedFromTheTargetOverTheAlphaMaxLawPerClient)
+{
+    RunOptions o=kNa2; o.solid.grid.eps=1e-5;
+    Lattice_3D lat(TwoNa(10.0), ivec3_t(1,1,1));
+    const BasisSet::Gaussian::GridAccuracy& g=o.solid.grid;
+    const auto setup=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, o);
+    const auto& t=setup->opts.solid.tolerances;
+    ASSERT_TRUE(t.PairRoutingEpsDerived());
+    const double alphaMax=t.pairRoutingAlphaMax;
+    ASSERT_GT(alphaMax, 0.0);
+    EXPECT_DOUBLE_EQ(t.pairRoutingEps, g.eps/g.PairRoutingEta(ClientConsumes::Energy, alphaMax));
+    EXPECT_EQ(t.pairRoutingEpsRigorous, g.eps) << "the rigorous per-pair map is the identity; eta carries the rest";
+    EXPECT_EQ(setup->recipe->tolerances.pairRoutingEps, t.pairRoutingEps) << "the recipe binds it on every build";
+    EXPECT_FALSE(setup->ForClient(ClientConsumes::Energy)) << "already the energy client's: nothing to re-bind";
+    const auto h=setup->ForClient(ClientConsumes::MatrixElements);
+    ASSERT_TRUE(h);
+    const double etaH=g.PairRoutingEta(ClientConsumes::MatrixElements, alphaMax);
+    EXPECT_GE(etaH, g.PairRoutingEta(ClientConsumes::Energy, alphaMax)) << "a geometry client is never routed looser than an energy run";
+    EXPECT_DOUBLE_EQ(h->opts.solid.tolerances.pairRoutingEps, g.eps/etaH);
+    EXPECT_DOUBLE_EQ(h->recipe->tolerances.pairRoutingEps, g.eps/etaH) << "frozen with the recipe: every later geometry's basis binds it";
+    EXPECT_LT(h->opts.solid.tolerances.pairRoutingEps, t.pairRoutingEps);
+    EXPECT_FALSE(h->ForClient(ClientConsumes::MatrixElements)) << "a re-bound setup is a fixed point";
+    // STATED wins, for every client.
+    RunOptions stated=o; stated.solid.tolerances.pairRoutingEps=3e-9;
+    const auto s=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, stated);
+    EXPECT_EQ(s->opts.solid.tolerances.pairRoutingEps, 3e-9);
+    const auto sH=s->ForClient(ClientConsumes::MatrixElements);   // the image-tail screen is still derived: it re-binds, the routing does not
+    EXPECT_EQ((sH ? sH : s)->opts.solid.tolerances.pairRoutingEps, 3e-9);
+    // NO TARGET: nothing derived, the calibration kPairRoutingEps is what the pairs are routed at.
+    RunOptions none=kNa2; none.accuracy.eps=0.0; none.solid.densityEcut=20.0;   // accuracy 0 states its density ball
+    const auto n=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, none);
+    EXPECT_EQ(n->opts.solid.tolerances.pairRoutingEps, 0.0);
+    EXPECT_EQ(BasisSet::Gaussian::PairRoutingEps(n->opts.solid.tolerances), BasisSet::Gaussian::kPairRoutingEps);
+    EXPECT_FALSE(n->ForClient(ClientConsumes::MatrixElements));
 }
 
 // THE REGIME SELECTOR (policy ImageTailScreen, kVacuumCellVoidRatio): the same two Na atoms in a 12-bohr box, as a bcc lattice (void / nearest
@@ -297,7 +337,7 @@ TEST(SolidSetup, AMoleculeInABoxReadsTheVacuumEtaTailHCurveAndACrystalTheFilledO
         Lattice_3D lat(cell, ivec3_t(1,1,1));
         const auto setup=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, o);
         const double alphaMin=BasisSet::Gaussian::ExponentAtCutoff(setup->mol->MakeResolution(resEps).coarseCutoff, resEps);
-        const auto h=setup->ImageTailScreenFor(ClientConsumes::MatrixElements);
+        const auto h=setup->ForClient(ClientConsumes::MatrixElements);
         return std::pair{(h ? h : setup)->opts.solid.tolerances.imageTailEta, alphaMin};
     };
     UnitCell dimer(12.0); dimer.AddAtom(11,{0.4,0.5,0.5}); dimer.AddAtom(11,{0.6,0.5,0.5});

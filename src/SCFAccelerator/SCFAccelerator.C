@@ -152,6 +152,11 @@ public:
     //! un-converged the run to a -60.49 limit cycle).  Default true: fixed-point accelerators have no such
     //! precondition.
     virtual bool Engageable() const {return true;}
+    //! Has this accelerator RETREATED off a direct minimiser whose standing precondition failed (a Ladder stepping down from GDM to DIIS
+    //! because D' left the integer-occupation manifold: a shared partly filled degenerate level)?  LATCHED.  A read-only FACT for the
+    //! facade, whose policy ends a restored stage on it (OpenWork 3A [G2][G7], RestoredOffDirectMinManifold).  Default false: an
+    //! accelerator with no rungs never retreats.
+    virtual bool RetreatedOffDirectMin() const {return false;}
 
     //! STEP REJECTION -- the BAIL-OUT callback.  An accelerator PROPOSES a step; only the CALLER can judge
     //! it, because only the caller can evaluate the energy (the accelerator sits BELOW the wavefunction /
