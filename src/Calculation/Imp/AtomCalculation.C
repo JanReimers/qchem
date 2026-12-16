@@ -18,6 +18,8 @@ import qchem.Types;                                  // Vector3D / rvec3_t
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.Reporting;                              // report:: run sink + the scf-section writer
 import qchem.SCFRecipeReport;                        // ReportSCFRecipe: the `scf` header every facade files (V-FACADE-PARITY)
+import qchem.SCFRecipe;                              // ReportRecipe: the recipe policy's row
+import qchem.DegenerateFillReport;                   // the `choose` row for a kT = 0 fill of a partly filled degenerate level
 import qchem.BasisSet.Orbital_1E_IBS;                // Real_OIBS -- the per-irrep blocks a saved state walks
 import qchem.Blocked_CD;                            // tBlocked_CD (a restored density's shape)
 import qchem.ChargeDensity.Factory;                  // IrrepCD_Factory
@@ -292,14 +294,36 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
     itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
 }
 
-bool AtomCalculation::RunStage(const SCFParams& params)
+bool AtomCalculation::RunStage(const SCFParams& asked)
 {
     // The atomic SCF writes into the CALLER'S report run, as every facade does (user ruling D, 2026-11-02): scfrun, valgen, the
     // valence-basis generator and the tests that read the report open it.  With no run open every write is a no-op.
     namespace rpt = qchem::report;
-    { rpt::Section scf("scf"); ReportSCFRecipe(params, AcceleratorTag(), AtomRecipeKeys(itsSetup->opts, itsSetup->Ne, itsSetup->PseudoValence())); ReportAccuracy(itsSetup->opts.accuracy, itsSizesAMesh && itsSetup->opts.accuracy.eps>0.0
+    // An atom mixes as a molecule does: the stated accelerator beside linear D-mixing (no G space).
+    const SCFParams mixing=ResolveMixing(asked, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe());
+    // THE DEGENERATE-LEVEL RULE (D-DEGEN-FILL, user 2026-11-08; filed by the atom since OOD-SOLID V-FACADE-HOIST (6)): a stated rule
+    // passes; Auto is THIS facade's policy, orbital by orbital, which is what an atom always ran (the library's fill when nothing is
+    // shared), and it changes nothing an atom can meet: the configuration PRESCRIBES every block's count (policy AtomConfiguration: an
+    // atom never pools electrons across blocks, as a molecule's aufbau does), and a shell's 2l+1 m partners are ONE radial orbital of
+    // its block, or each its own block with its own prescribed count, so a partly filled shell is never chosen among.
+    const SCFParams params=ResolveDegenerateLevelFill(asked, SCFParams::DegenerateLevelFill::OrbitalByOrbital,
+        "an atom: its configuration prescribes every block's electron count (policy AtomConfiguration), and a shell's m partners are one "
+        "radial orbital of its block (or each their own block, with its own count), so no partly filled shell is chosen among: the rule "
+        "orders only a block's own radial levels", true,
+        // A GDM run (user 2026-11-08: guide the user; GDM works only on integer occupations): the fallback is the atom's D-mixing.
+        DegenerateFillContext{.directMin=AskedAccelerator()==SCFAccelerators::Type::GDM, .fallback=DescribeDeclinedFallback(mixing)});
+    {   // the "what recipe am I running" header
+        rpt::Section scf("scf");
+        ReportSCFRecipe(params, AcceleratorTag(), AtomRecipeKeys(itsSetup->opts, itsSetup->Ne, itsSetup->PseudoValence()));
+        // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe; filed by the atom since OOD-SOLID V-FACADE-HOIST (6)): an atom's Auto / Insulator
+        // is the molecular column -- the stated accelerator (DIIS by default) beside linear D-mixing.
+        const SCFStageKind kind = !RestartedFrom() ? SCFStageKind::Cold : RestartedFrom()->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
+        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), mixing,
+                     {}, "accelerator (Auto = DIIS)", "the atom's column, the molecular one: the accelerator + linear D-mixing");
+        ReportAccuracy(itsSetup->opts.accuracy, itsSizesAMesh && itsSetup->opts.accuracy.eps>0.0
             ? std::string("the XC radial mesh and the Hartree route's mesh or Coulomb fit (the atom pilot, at the converged density)")
-            : std::string(kNoAccuracyConsumerYet)); }   // the "what recipe am I running" header
+            : std::string(kNoAccuracyConsumerYet));
+    }
     if (!TakePrepared()) BuildGraph();   // Prepare built the graph (in its caller's run): reuse it, once
     WireIteratorToCaller();
 
