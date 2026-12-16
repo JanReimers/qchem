@@ -67,7 +67,7 @@ inline constexpr double kUniformMargin = 2.0;
 //! - \a allowBecke false (\c RunPolicy::BeckeXC, \c CP2K_COMPAT): the uniform grid, sized from the basis, whatever was asked
 //!   (\c SolidQuadratureMeshVetoed): CP2K evaluates V_xc on its uniform realspace grid, so a head-to-head row must too.
 //!
-//! THROWS \c std::invalid_argument for a grid field set beside Auto (\c qcMesh::RequireNoRecipeUnderAuto).
+//! REFUSES a grid field set beside Auto (\c RefuseRecipeUnderAuto).
 //! \a planeWaveFit: the run's Vxc fit is (or resolves on a uniform mesh to) the plane-wave fit, so a uniform route samples v_xc on the density's
 //! own L0 raster and builds NO uniform cell mesh: the vetoed row then says so instead of naming a cutoff nothing uses (lane S 2026-12-10).
 qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& asked, const qcMesh::QuadratureMeshSharpness& s, bool allowBecke=true,
@@ -121,5 +121,10 @@ struct UniformXCJudgement
 //! ended NOT SETTLED at the round cap on uniform.  So "stalled" must be the demand's own verdict over the knobs it raised, and the end of
 //! the pilot over eps is a switch in its own right.
 UniformXCJudgement JudgeUniformXC(bool over, bool demandStalled, bool pilotEnds, double delivered, double target);
+
+//! \brief POLICY MeshRecipeUnderAuto (OpenWork §3, 2026-10-26; moved out of the Mesh library, OOD-SOLID G5 (c)): under \c cellKind Auto
+//! the run picks the grid KIND and its calibrated recipe, so a recipe field stated beside it would be IGNORED -- REFUSED with its row,
+//! naming the field(s) (\c qcMesh::RecipeFieldsSetUnderAuto).  A kind other than Auto, or nothing set, passes.
+void RefuseRecipeUnderAuto(const qcMesh::MeshParams& mp);
 
 } // namespace qchem::policy

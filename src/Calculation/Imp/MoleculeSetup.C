@@ -72,8 +72,11 @@ RunOptions MoleculeOptions(const RunOptions& asked)
     if (asked.dispersion!=def.dispersion)
         refuse("dispersion "+Hamiltonian::Name(asked.dispersion), "the D3 term is wired into the SOLID Hamiltonian only so far (OpenWork §2 D3 row) -- drop it");
     if (!(asked.atom==def.atom))   refuse("the `atom` block", "it holds the radial atom's options (its exponent pool, its pseudo-atom) -- drop it");
+    if (!asked.solid.hubbard.empty())   // the GUI's copy (lane G's survey #17) named it; so does the library (OOD-SOLID G5 (b))
+        refuse("DFT+U (solid.hubbard)", "the Hubbard +U term is built on the periodic Hamiltonian only (no molecular DFT+U yet) -- "
+                                        "To fix this, please drop solid.hubbard, or run the system as a cell (a structure with a lattice)");
     if (!(asked.solid==def.solid))
-        refuse("the `solid` block", "it holds periodic-only options a molecule cannot run -- drop it");
+        refuse("the `solid` block", "it holds periodic-only options a molecule cannot run -- To fix this, please drop it");
     if (asked.Nelec!=0)     refuse("Nelec", "a molecule counts its electrons from the structure and its charge -- drop it");
     if (asked.charge!=0)    refuse("charge", "a molecule's charge is its structure's -- state it on the structure");
     if (asked.ortho || asked.orthoTol!=0.0) refuse("ortho / orthoTol", "the molecular solver picks its own orthogonalisation (Auto)");
@@ -98,6 +101,7 @@ RunOptions MoleculeOptions(const RunOptions& asked)
         filled.push_back({"mesh", "Becke MHL x Lebedev", "both counts unstated: the mesh climbs to eps from its entry rung"});
     }
     policy::ReportKindDefaults("molecule", filled);
+    if (o.quadratureMesh) RefuseUntabulatedAngularRule(*o.quadratureMesh, "molecule");   // policy AngularRule
     ResolveHybrid(o);
     return o;
 }
@@ -574,10 +578,38 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     AdmitRecipe(opts.recipe, /*kT: not read for a molecule*/0.0, /*molecule*/true);   // Auto | Insulator only (R4.1 ruling (c))
     RefuseGSpaceMixing(opts.scf, "a molecule");   // policy DensityMixerGSpace: no G-space density to screen
     s->accelerator = s->AdmitAccelerator(opts.accelerator, "qchem::MoleculeCalculation");   // Auto = DIIS; Null refused; pin 32
+    RefuseUnrunnableDensityMixer(opts.scf, s->accelerator, "a molecule");   // policy DensityMixer: what ResolveMixing would throw at Iterate
     const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), point->GetNuclearCharge(), dft);   // DIIS from the start on a density Fock
     const double gdmGate=DIISEngageGate(0.0, point->GetNuclearCharge(), /*GDM keeps the Z-scaled gate, DFT too*/false);
     s->accParams = ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax, gdmGate));   // a stated gdm.engageBelowFD still wins
     ReportEngageGates("molecule", s->accParams.diis->EngageBelowFD, s->accParams.gdm->EngageBelowFD, acc, dft);
+    return s;
+}
+
+std::shared_ptr<MoleculeSetup> MoleculeSetup::Remeshed(const MeshEdit& edit) const
+{
+    if (edit.Empty()) throw std::logic_error("MoleculeSetup::Remeshed: an empty mesh edit ("+edit.why+")");
+    if (edit.quadratureMesh && meshStated)
+        throw std::logic_error("MoleculeSetup::Remeshed: the XC mesh is STATED: a mesh edit would override the user's ("+edit.why+")");
+    auto s=std::make_shared<MoleculeSetup>(*this);
+    std::ostringstream what;
+    const char* sep="";
+    if (edit.quadratureMesh)
+    {
+        const auto& m=*edit.quadratureMesh;
+        if (!(m==quadratureMesh))
+        {
+            what<<sep<<"XC mesh (nR "<<quadratureMesh.nRadial<<", L "<<quadratureMesh.angularDegree<<") -> (nR "<<m.nRadial<<", L "<<m.angularDegree<<")";
+            sep="; ";
+        }
+        s->quadratureMesh=m;
+    }
+    if (edit.meshResolved)
+    {
+        if (*edit.meshResolved!=meshResolved) {what<<sep<<(*edit.meshResolved ? "XC mesh final" : "XC mesh to be measured"); sep="; ";}
+        s->meshResolved=*edit.meshResolved;
+    }
+    policy::Report("SetupRegrid", what.str().empty() ? std::string("no grid change") : what.str(), policy::Verdict::Choose, edit.why);
     return s;
 }
 

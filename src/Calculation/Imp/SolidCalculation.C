@@ -1207,7 +1207,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
                      "target and let the run choose the rasters";
             else if (onARaster)
                 fix<<(stalled ? "(the last rung did not halve the excess: the raster is no longer the term's error) " : "")<<"tighten the term's routing tolerances (for V_long solid.tolerances.vlocEps, here "<<opts.solid.tolerances.vlocEps
-                   <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<opts.solid.tolerances.pairRoutingEps
+                   <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<BasisSet::Gaussian::PairRoutingEps(opts.solid.tolerances)
                    <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term is still outside at the rigorous x = "
                      "ln(1/lambda_min) = "<<xRig<<", so a finer raster does not cure it";
             else
@@ -1971,7 +1971,7 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
         id.ladderFactor=o.solid.ladderFactor;
         id.gpwTolerances={{"vlocEps",{t.vlocEps}}, {"localPPRelCutoff",{t.localPPRelCutoff}}, {"relFieldSharp",{t.relFieldSharp}},
                           {"screenEps",{t.screenEps}}, {"fieldSharp",{t.fieldSharp}}, {"relCutoff",{t.relCutoff}},
-                          {"densityEps",{t.densityEps}}, {"mgridEcuts",t.mgridEcuts}, {"rungGateC",{t.rungGateC}}, {"relCutoffSafety",{t.relCutoffSafety}}, {"pairRoutingEps",{t.pairRoutingEps}},
+                          {"densityEps",{t.densityEps}}, {"mgridEcuts",t.mgridEcuts}, {"rungGateC",{t.rungGateC}}, {"relCutoffSafety",{t.relCutoffSafety}}, {"pairRoutingEps",{BasisSet::Gaussian::PairRoutingEps(t)}},   // the value the pairs are ROUTED at (0 reads the calibration)
                           {"rasterX",{t.rasterX}}, {"vlocRasterX",{t.vlocRasterX}}, {"xcRasterX",{t.xcRasterX}}};
         if (t.imageTailEps>0.0) id.gpwTolerances["imageTailEps"]={t.imageTailEps};   // only when set: a pointwise-floor state stays EXACT
     }
@@ -2048,11 +2048,8 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
     why=os.str();
     SolidSetup::GridEdit edit{.tolerances=t, .rastersResolved=true, .source=SolidSetup::RasterSource::SavedState, .why=why};
     if (adoptBall) edit.cutoffFactor=*cf;
-    auto adopted=setup->Regridded(edit);
-    // The XC-mesh rung is NOT a GridEdit field: lane S takes the rung and route sites with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup
-    // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so it is still patched here.
-    if (rungMesh) adopted->quadratureMesh=*rungMesh;
-    return adopted;
+    if (rungMesh) edit.quadratureMesh=*rungMesh;   // the XC-mesh half of the same edit
+    return setup->Regridded(edit);
 }
 } //anonymous namespace
 
@@ -3584,8 +3581,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only quadratureMesh / the ball rising leaves the rasters' source
         if (ballNext) edit.cutoffFactor=*ballNext;
         auto sized=itsImp->setup->Regridded(edit);
-        // The XC-mesh rung and the XC route are NOT GridEdit fields: lane S takes them with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup
-        // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so they are still patched on the regridded copy.
+        // The XC-mesh rung and the XC route are still patched on the regridded copy here: GridEdit now carries them (quadratureMesh,
+        // xcUniformFirst, reRoute), and this site moves onto it after OpenWork row 290 (lane S's restored-stage cap, in this function) lands.
         if (quadratureMeshNext) sized->quadratureMesh=*quadratureMeshNext;
         if (switchNow)
         {   // the route changed after the setup: the raster now serves V_H alone, as a setup that chose Becke routes it
@@ -4738,10 +4735,11 @@ const BasisSet::Complex_BS& SolidCalculation::Basis() const { return *itsImp->bs
 //! pilot's rigorous start and the XC mesh that follows the atoms.  Shared so the two build the SAME point.
 static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<const SolidSetup> setup)
 {
-    // ITS IMAGE-TAIL SCREEN IS THE MATRIX-ELEMENT CLIENT'S (policy ImageTailScreen, user 2026-12-14): eps / η_tail,H, tighter than the energy
-    // run's eps / η_tail,E the setup resolved, since this client holds max|ΔH_ij| <= eps per element.  It re-binds the frozen recipe and remakes the
-    // reference basis, so it comes before anything reads setup->mol.  A no-op on a stated or floor screen, and on a setup already re-bound.
-    if (auto h=setup->ImageTailScreenFor(BasisSet::Gaussian::ClientConsumes::MatrixElements)) setup=std::move(h);
+    // ITS IMAGE-TAIL SCREEN AND PAIR ROUTING ARE THE MATRIX-ELEMENT CLIENT'S (policies ImageTailScreen, user 2026-12-14, and PairRoutingEps,
+    // user 2026-12-12): eps / η_tail,H and eps / η_H(alpha_max), tighter than the energy run's the setup resolved, since this client holds
+    // max|ΔH_ij| <= eps per element.  It re-binds the frozen recipe and remakes the reference basis, so it comes before anything reads
+    // setup->mol.  A no-op on stated or target-free tolerances, and on a setup already re-bound.
+    if (auto h=setup->ForClient(BasisSet::Gaussian::ClientConsumes::MatrixElements)) setup=std::move(h);
     // ITS PILOT STARTS AT THE BOUND (the controller's condition 2): a geometry run settles near the rigorous L(eps) (eta = 1) anyway --
     // NaF's path settled at x 17.1 / 16.7 against 19.4 / 21.6 -- so starting there replaces a ball-raster SCF plus a re-convergence by one
     // SCF the audit usually just confirms (it can still raise; it never lowers).  An energy run keeps the ball start: it settles at x 0-7,
@@ -4766,17 +4764,16 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
         const bool toBecke=setup->quadratureMesh.cellKind!=qcMesh::UnitCellKind::Becke;
         if (toBecke || !setup->rastersResolved)
         {
-            // NOT a GridEdit (the XC mesh rung and route): lane S takes this site with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row
-            // "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02).
-            auto becke=std::make_shared<SolidSetup>(*setup);
-            if (toBecke) becke->quadratureMesh=qcMesh::BeckeXCParams(setup->quadratureMesh.partition);
-            becke->xcUniformFirst=false;   // the geometry run's route is Becke: no uniform-first fallback (selector A is an energy run's)
-            // The raster then serves V_H alone, as a setup that chose Becke routes it (lane A's RasterRouting): until 2026-11-26 a mesh switched
-            // here kept the uniform route's HartreeXC field floor.
-            if (toBecke) ResolveRasterRouting(*becke, becke->opts.vxcFit);
-            if (toBecke) ResolveInvariantAngularRule(*becke);   // policy InvariantAngularRule: the switched-to Becke mesh, if invariant, says its angular rule
+            // Through the setup's one grid door (SolidSetup::Regridded, policy SetupRegrid): the route to Becke first -- no uniform-first
+            // fallback (selector A is an energy run's), and the raster then serves V_H alone, as a setup that chose Becke routes it (lane A's
+            // RasterRouting; until 2026-11-26 a mesh switched here kept the uniform route's HartreeXC field floor) -- then the entry rung.
+            SolidSetup::GridEdit route{.xcUniformFirst=false, .why="a geometry run's XC mesh must follow the atoms: the Becke route"};
+            if (toBecke) { route.quadratureMesh=qcMesh::BeckeXCParams(setup->quadratureMesh.partition); route.reRoute=true; }
+            std::shared_ptr<SolidSetup> becke=setup->Regridded(route);
             const double target=setup->opts.accuracy.eps;   // per matrix element on this consumer (GridAccuracy::Target)
-            if (!setup->rastersResolved) becke->quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder);
+            if (!setup->rastersResolved)
+                becke=becke->Regridded({.quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder),
+                                        .why="a geometry run's first point enters the Becke ladder at the rung the target needs"});
             const auto& b=setup->opts.solid.beckeLadder;
             std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<BeckeName(becke->quadratureMesh)
                      <<"  (no rigorous bound; calibrated entry: angular "<<b.angularError53*std::pow(b.angularFactor, (becke->quadratureMesh.angularDegree-53)/6.0)
@@ -4925,10 +4922,10 @@ SolidSession::SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<
     : itsSetup(std::move(setup)), itsSchedule(std::move(schedule)), itsObserver(std::move(onIteration)), itsCarry(carry)
 {
     if (itsSchedule.empty()) throw std::invalid_argument("SolidSession: an EMPTY schedule has no meaning -- pass at least one stage.");
-    // A SESSION'S POINTS ARE GEOMETRY CLIENTS (they consume H): their image-tail screen is eps / η_tail,H (policy ImageTailScreen), bound HERE
+    // A SESSION'S POINTS ARE GEOMETRY CLIENTS (they consume H): their image-tail screen and pair routing are the matrix-element calibrations (policies ImageTailScreen, PairRoutingEps), bound HERE
     // so every point's basis, made from this setup's frozen recipe (or the reference basis itself), carries it.  AtGeometry's
     // GeometryClientSetup then finds it already re-bound.
-    if (auto h=itsSetup->ImageTailScreenFor(BasisSet::Gaussian::ClientConsumes::MatrixElements)) itsSetup=std::move(h);
+    if (auto h=itsSetup->ForClient(BasisSet::Gaussian::ClientConsumes::MatrixElements)) itsSetup=std::move(h);
     if (!itsSetup->imposed && !itsSetup->planeWave && itsSetup->opts.solid.quadratureMeshSymmetric.value())
         throw std::invalid_argument("SolidSession: a FREE setup with meshSymmetric=true builds its XC mesh invariant under the group "
                                     "detected at EACH geometry, so the mesh switches as the atoms move and the surface jumps -- resolve "

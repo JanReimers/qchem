@@ -5422,3 +5422,19 @@ The row as last filed (lane-h-coo2 a1dfabc51, never landed on main):
 Ruled 2026-12-15: B in two regimes (η_tail,H = 5.7 x_δ^−1.66 filled, 1.88 x_δ^−0.76 vacuum); the remainder is the live row "η_tail,H's MATERIAL looseness".  The row as last filed:
 
 | **The image-tail calibrations' SECOND FACTOR: η_tail,H is set by the bound's slack x_δ = δ√α_min (F6 CONFIRMED); η_tail,E keeps its Γ step** (lane S 2026-12-15; user, on the record's four plots: *"The gamma plot for E looks good. The other 3, H/Gamma and multi k plots still do not look very convincing. Clearly something other than alpha_min is causing all the scatter."*) | Designed experiment DONE (§9): hypotheses first, arms F1–F5, then a post-hoc candidate pre-registered and confirmed by F6 (4 supercells, all in band).  η_H = 1.54 x_δ^−1.41, R² 0.74 (α_min alone 0.53), α_min drops out beside it; δ = the centred cell's circumradius in `Orbital_IBS::BindImageScreen`.  η_E: no winner; the Γ factor is a STEP (NaF flat k222..k444), so the landed shape stands.  Falsified: BvK size (H6), metal (H6b), mean density (H7), Z_ion (H8); mesh (H10) and image count (H9) are nulls.  NEXT (user's call): x_δ is the RIGOROUS bound's slack, so either TIGHTEN THE BOUND (reduce each point into its site's region, δ per site, re-measure η_H) or calibrate η_H on x_δ (folds a known slack into the empirical side).  The landed covers stay meanwhile (they cover every new point) | lane S · `doc/Records/ImageTailEtaStudy.md` §9, plot `doc/diagrams/ImageTailEta_SecondFactor.svg`, run data `~/Code/qchem6-runs/anchors/lane-s-etatail/{fac2/,fit2.py,fit4.py}` |
+
+## ✅ The pair routing's ε derived from the accuracy target: the α_max rule (closed 2026-12-16, lane A, `lane-a-alphamax` f74edfa58)
+
+User ruling 2026-12-12 ("Yes, have lane A code the alpha_max rule"), held until lane S's η_tail landed (land97).  Policy PairRoutingEps in
+`SolidSetup` (filed per run): ε_route = ε / η(α_max), the rigorous per-pair map the identity (`GridAccuracy::RigorousPairRoutingEps`), η the
+measured ENVELOPE law per client (`kPairRoutingEtaEnergy` 0.072 α_max^0.83 per atom, `kPairRoutingEtaMatrix` 0.45 α_max^1.06 per element;
+a geometry client takes max(η_H, η_E)), α_max the basis file's steepest primitive over the run's species.  Expert keys
+`solid.accuracyCalibration.pairRoutingE` / `pairRoutingH`; a stated `solid.tolerances.pairRoutingEps` wins; accuracy 0 keeps
+`kPairRoutingEps` 1e-7.  `SolidSetup::ForClient(c)` (was lane S's `ImageTailScreenFor`) re-binds BOTH client-split tolerances with one basis
+rebuild.  Short sweep against land97: 32 anchors moved, every one a targeted run and inside its target (Si deck defaults −8.1e-7; Si
+sessions at ε 1e-5 −1.3..−1.8e-5 per 2-atom cell; the relax gate at ε 1e-3 +7.9e-5); accuracy-0 anchors did not move.  A saved state now
+records the routing the run USED (`PairRoutingEps(t)`), so target-free vendored states still restore EXACT.
+
+The row as last filed:
+
+| [G2] **The pair routing's ε is a calibration, not derived from the accuracy target** (lane A, 2026-11-24) | `kPairRoutingEps` = 1e-7 (`GPWTolerances.C`, record there: TiO2 converged at 1e-7, 12 μHa at 1e-4) is fixed; pin 31 wants it from ε, like `GridAccuracy::VlocEps` | USER 2026-12-11: derive it ("one user adjustable knob, ε"): ε_route = ε/η, η_E per ATOM for energy runs, η_H per H element for SCF + forces / response / geometry, accuracy 0 keeps 1e-7; a data campaign over the panel materials looks for a chemical X with η(X) on a line (C++ rule if X is known at setup, a skill table if not).  First measurements (fixed D, Si / NaF / 2 MnO₂ / NiO): η_cell ≤ 1.6, max\|ΔH\|/ε ≤ 20, `gpwprobe routing-audit`, side-session-notes `lane-a-pairrouting-measurements.md` | was: derive it from the target (a per-pair tail × pair count bound, then a measured η as for vlocRoutingEta) and calibrate on real runs · `src/BasisSet/Gaussian/Lattice/GPWTolerances.C`, `PG_Cart_MnD/Evaluator.C` PairLevel |

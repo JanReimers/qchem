@@ -1406,7 +1406,7 @@ public:
         const double floor = beta>0.0 ? kRelSafety()*ecut_L[0]*beta/(2.0*MaxExponent()) : 0.0;
         const double req = kappa>0.0
             ? kappa*std::max(p, fieldSharpness)
-            : std::max(PairRoutingEcut(p, itsPGTol.pairRoutingEps), floor);
+            : std::max(PairRoutingEcut(p, PairRoutingEps(itsPGTol)), floor);
         size_t L=0;
         for (size_t l=1; l<ecut_L.size(); l++) if (ecut_L[l]>ecut_L[L]) L=l;          // fallback: finest present
         bool sat=false;
@@ -1458,7 +1458,7 @@ public:
         assert(f.beta>0.0 && f.lnEps>0.0);
         size_t Lf=0;                                                       // finest present (the fallback)
         for (size_t l=1; l<ecut_L.size(); l++) if (ecut_L[l]>ecut_L[Lf]) Lf=l;
-        const double req=std::max(PairRoutingEcut(p, itsPGTol.pairRoutingEps),      // the pair's own quadrature (the density route's bound)
+        const double req=std::max(PairRoutingEcut(p, PairRoutingEps(itsPGTol)),      // the pair's own quadrature (the density route's bound)
                                   2.0*f.lnEps*p*f.beta/(p+f.beta));             // static-field truncation
         size_t L=Lf;
         bool sat=false;

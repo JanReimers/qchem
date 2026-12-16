@@ -158,19 +158,19 @@ TEST(XCPolicy, RadialRatioFloorSeparatesProductionFromTheMeasuredInadequateClass
 //================================================================================================
 
 // AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): a grid field set beside Auto used to be DROPPED (a β-MnO₂ mesh-
-// convergence run came back bit-identical).  It now throws, naming the field; a stated kind passes.
-TEST(XCPolicy, AGridFieldSetUnderAutoThrowsNamingIt)
+// convergence run came back bit-identical).  The library names the fields set under Auto; the refusal is the policy layer's
+// (qchem::policy::RefuseRecipeUnderAuto, src/Calculation/tests/XCRoutePolicy.C).
+TEST(XCPolicy, TheRecipeFieldsSetUnderAutoAreNamed)
 {
     MeshParams a; a.cellKind=UnitCellKind::Auto; a.nRadial=60;
-    try { RequireNoRecipeUnderAuto(a); FAIL() << "nRadial under Auto must throw"; }
-    catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find("nRadial"), std::string::npos) << e.what(); }
+    EXPECT_EQ(RecipeFieldsSetUnderAuto(a), "nRadial");
     MeshParams u; u.cellKind=UnitCellKind::Auto; u.eCut=50.0;
-    EXPECT_THROW(RequireNoRecipeUnderAuto(u), std::invalid_argument) << "a uniform recipe field is dropped by Auto as well";
+    EXPECT_EQ(RecipeFieldsSetUnderAuto(u), "eCut") << "a uniform recipe field is dropped by Auto as well";
     MeshParams b=a; b.cellKind=CellKind::RecipeStated(UnitCellKind::Becke);
-    EXPECT_NO_THROW(RequireNoRecipeUnderAuto(b)) << "stating the kind: the field is honoured";
+    EXPECT_EQ(RecipeFieldsSetUnderAuto(b), "") << "stating the kind: the field is honoured";
     MeshParams d; d.cellKind=UnitCellKind::Auto;
-    EXPECT_NO_THROW(RequireNoRecipeUnderAuto(d)) << "nothing set";
-    EXPECT_NO_THROW(RequireNoRecipeUnderAuto(QuadratureMeshDefault())) << "the facade default";
+    EXPECT_EQ(RecipeFieldsSetUnderAuto(d), "") << "nothing set";
+    EXPECT_EQ(RecipeFieldsSetUnderAuto(QuadratureMeshDefault()), "") << "the facade default";
 }
 
 // When the selector IS armed it must SIZE the uniform mesh it hands back -- returning a bare cellKind would
