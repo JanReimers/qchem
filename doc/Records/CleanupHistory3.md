@@ -2560,4 +2560,10 @@ so by 2026-12-15 `snap/` held only six lane S sweep logs (2026-12-01/02, 2.9 MB)
 (`~/Code/trash/LOG.tsv`), and the directory was removed.  `import-probe/` (656 KB) now holds only the 2026-11-03 import-probe RESULTS
 (tsv / md), run data, so it stays; its `snap/` is gone.  The audit's one TREE on the box is lane B's `lane-b-scratch-20261105/modtoy`.
 REMAINDER (the `mirror-pull` excludes, modtoy) stays in `doc/CleanCode.md`.
+**Follow-up (controller ruling 2026-12-15).**  Check (a) WHITELISTS the scheduled jobs at the top of qchem6-runs, which the crontab
+names by path (relchecked-daily, mirror-stage, panel-weekly, tsan-weekly; janr1's mirror-pull; the `heavy` slot runner; their outputs
+mirror.console / mirror.log / tsan-weekly.console / archive.log).  31 files moved to `~/Code/trash/2026-12-15/qchem6-runs-top/` (35 MB,
+`LOG.tsv`): the lane B / H build and sweep logs of 2026-11-15..19, seven cron-script / crontab `.bak` copies, and `long-daily` (retired:
+not in the crontab since the long tier moved to `scripts/nightly`).  KEPT: `tsan-weekly.bak-2026-12-07`, the one backup of an
+unversioned script that `OpenWork_History5.md` cites.
 

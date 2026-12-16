@@ -24,6 +24,14 @@ if [ "${1:-}" = "--audit" ]; then
         for f in "$d"/*; do
             [ -f "$f" ] || continue
             case "$f" in *-BASIS|*.py|*.sh) continue;; esac          # shared inputs / helper scripts are allowed at the top
+            # The box's scheduled jobs live at the top of qchem6-runs and stay there: the user's crontab names them by path
+            # (controller ruling 2026-12-15).  The entry points, the slot runner, and the files the jobs write beside them.
+            [ "$app" = qchem6 ] && case "${f##*/}" in
+                relchecked-daily|mirror-stage|panel-weekly|tsan-weekly) continue;;     # janr2 crontab entry points
+                mirror-pull) continue;;                                                # janr1's crontab runs it over NFS
+                heavy) continue;;                                                      # the heavy-slot runner (symlink)
+                mirror.console|mirror.log|tsan-weekly.console|archive.log) continue;;  # what those jobs write
+            esac
             echo "STRAY  $f   (a file at the top of $app-runs; belongs in $app-runs/<Material>/)"; bad=1
         done
     done
