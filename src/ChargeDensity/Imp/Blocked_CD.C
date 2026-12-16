@@ -213,15 +213,18 @@ template <class Comp> rvec3vec_t Blocked_HFSystem<Comp>::PairPullback(const Stru
     if (!st) throw std::invalid_argument("Blocked_HFSystem: a geometry pullback needs the structure");
     const auto& cds=self().itsBlocks;
     if (rvec3vec_t W(st->GetNumAtoms(), rvec3_t(0,0,0)); WholeSystemPullback(cds, st, exchange, W)) return W;
+    // The ordered pairs (k,l) and (l,k) give the SAME pullback: Σ D^k D^l over (ij|kl) and over its bra <-> ket image (Coulomb), or over
+    // (ik|jl) and (ki|lj) (exchange), so the sweep visits k <= l and counts an off-diagonal pair twice (lane B 2026-12-16, OpenWork §4).
     rvec3vec_t F(st->GetNumAtoms(), rvec3_t(0,0,0));
     for (size_t k=0;k<cds.size();++k)
-        for (size_t l=0;l<cds.size();++l)
+        for (size_t l=k;l<cds.size();++l)
         {
             const tHF_Pair_CD<double>& pk=PairOf(SameT<double>(cds[k].cd));
             const tHF_Pair_CD<double>& pl=PairOf(SameT<double>(cds[l].cd));
             const rvec3vec_t g = exchange ? pk.ExchangePullbackWith(pl, st) : pk.DirectPullbackWith(pl, st);
             if (g.size()!=F.size()) throw std::logic_error("Blocked_HFSystem: a pair pullback differs in atom count");
-            for (size_t A=0;A<F.size();++A) F[A]+=g[A];
+            const double twice = k<l ? 2.0 : 1.0;
+            for (size_t A=0;A<F.size();++A) F[A]+=twice*g[A];
         }
     return F;
 }
