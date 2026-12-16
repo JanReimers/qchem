@@ -97,6 +97,12 @@ SCFAccelerators::AcceleratorParams SolidAcceleratorDefaults()
     SCFAccelerators::AcceleratorParams p;
     // Nproj, the [F,D] gate, the absolute SV prune, and -- ON for solids (see DIISParams::SVTolRel; the MnO run-32 dependent-history
     // blow-up) -- the RELATIVE conditioning prune at 1e-4.
+    // THE ENGAGE GATES ARE FIXED HERE, NOT THE MOLECULE'S Z-SCALED RULE (OOD G4 "Per-kind defaults", 2026-12-15, not measured -- a solid sweep
+    // and the panel would be the measurement): DIISEngageGate's Z^2*0.08/32 reads the structure's TOTAL nuclear charge, which on a periodic
+    // cell is the valence charge of whatever cell was chosen (a 2x supercell quadruples Z^2 at the same physics), while the [F,D] it gates
+    // is the worst irrep's of one k block.  A structure-neutral form would need an INTENSIVE scale: Z^2 per atom (or per valence electron),
+    // or the [F,D] normalized the same way, then calibrated on both kinds.  Until then: DIIS 0.1, standalone GDM 1.0 (the GPW production
+    // recipe, moved verbatim 2026-12-03, provenance unmeasured).
     p.diis = SCFAccelerators::DIISParams{.Nproj=kDIISDepth, .EngageBelowFD=0.1, .SVTol=1e-9, .SVTolRel=1e-4};
     p.gdm  = SCFAccelerators::GDMParams{.EngageBelowFD=1.0, .Trust=0.1};            // standalone GDM
     // The Ladder's GDM rung takes a larger trust radius than standalone, because it is polishing a tail DIIS has already brought
