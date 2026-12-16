@@ -1448,6 +1448,41 @@ TEST(Deck, OrthoTolIsTheTrimFloorAndReachesTheSolverOnlyWhenItTruncates)
     EXPECT_EQ(rec["basis"]["orthoTol"], (json{{"value",1e-6},{"solverTruncates",false}}));
 }
 
+// A DECK REFUSED WHILE IT IS READ OR RESOLVED FILES ITS ROW (OOD-SOLID G5 (a)): the driver opens its run before the deck is read (the GUI
+// bridge's `<name> build`), so an unknown key, a malformed value or an unknown structure leaves ONE `Deck` refuse row in the run -- the
+// refused record says why -- and the caller still sees the std::runtime_error it always did.  A key refused deep in a nested block (the
+// RunSpec reader -> the solid block -> its tolerances) is filed once, where it fired, not again at each reader on the way out.
+TEST(Deck, ARefusalWhileReadingOrResolvingTheDeckFilesOneDeckRowInTheOpenRun)
+{
+    auto refusedRows=[](const json& deckJson, bool resolve)
+    {
+        const report::Run run("deck refused");
+        deck::RunSpec spec;
+        std::string what;
+        try { deck::FromJson(deckJson, spec); if (resolve) (void)deck::Resolve(spec); }
+        catch (const std::runtime_error& e) { what=e.what(); }
+        EXPECT_FALSE(what.empty()) << deckJson.dump() << ": the deck should have been refused";
+        const auto rows=policy::Rows(report::CurrentRunReport(), "Deck");
+        for (const auto& r : rows)
+        {
+            EXPECT_EQ(r.at("verdict"), "refuse");
+            EXPECT_EQ(r.at("reason"), what) << "the row says what the caller was told";
+        }
+        return rows.size();
+    };
+    EXPECT_EQ(refusedRows(json{{"structure","Si_diamond"},{"noSuchKey",1}}, false), 1u) << "an unknown top-level key";
+    EXPECT_EQ(refusedRows(json{{"structure","Si_diamond"},{"solid",{{"tolerances",{{"noSuchTolerance",1e-6}}}}}}, false), 1u)
+        << "a key refused three readers deep is filed once";
+    EXPECT_EQ(refusedRows(json{{"structure","Si_diamond"},{"Nelec","eight"}}, false), 1u) << "a malformed value (the json library's type error)";
+    EXPECT_EQ(refusedRows(json{{"structure","NoSuchCrystal"}}, true), 1u) << "an unknown structure, at resolve";
+    // A deck that reads and resolves files no Deck row.
+    {
+        const report::Run run("deck accepted");
+        deck::RunSpec spec; deck::FromJson(json{{"structure","Si_diamond"}}, spec); (void)deck::Resolve(spec);
+        EXPECT_TRUE(policy::Rows(report::CurrentRunReport(), "Deck").empty());
+    }
+}
+
 TEST(Deck, KeysStartingWithAnUnderscoreAreCommentsAndShippedDecksLoad)
 {
     deck::RunSpec r;

@@ -190,6 +190,10 @@ TEST(SolidState, ExactResume_Unconverged_GDMStartsFromTheTrueGradient)
 // energy afresh (each did, before).  And a step whose committed density was a floor trial's, refreshed over the basis, BUILDS ITS FOCK
 // FROM THAT REFRESH (a Read; tSCFWaveFunction::BuildFockAndComputeSteps(tHamiltonianAt), user ruling 2026-12-07): fewer eager refreshes
 // than rows (each row had one, before; measured 16 of 19).
+// ITS ROW COUNT VARIES WITH THE THREAD COUNT, BY DESIGN (controller 2026-12-16; CleanCode [G9] D-THREAD-VARIANT-COUNT): gated on [F,D] 1e-10
+// alone, the run spends its last steps BELOW the energy's roundoff floor, where the line search's path is set by the last bits of a threaded
+// sum -- 25 / 22 / 18 rows at 1 / 4 / all threads (each repeatable, main the same).  So it asserts NO count, only the read-vs-build
+// structure, which holds on any path.
 TEST(SolidState, GDMResumeReadsTheRowEnergyItsLineSearchJustBuilt)
 {
     SiRun si=Si(ivec3_t(2,2,2));

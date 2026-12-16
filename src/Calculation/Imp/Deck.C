@@ -45,6 +45,29 @@ import qchem.GeometryOptimizer;    // GeometryOptimizer, OptimizerOptions: the r
 
 namespace qchem::deck
 {
+
+//! \brief A DECK REFUSED WHILE IT IS READ OR RESOLVED (OOD-SOLID G5 (a), lane A 2026-12-16): a key that does not parse, an unknown structure,
+//! a restart that names no state.  The driver opens its run BEFORE the deck is read (the GUI bridge's `<name> build`, \c Run's
+//! `<structure> resolve`), so the refusal files ONE `Deck` policy row at the cursor -- a refused deck's record says why, as a refused
+//! setup's does -- then travels on as a \c std::runtime_error with the same text (what every caller and test already reads).  A
+//! \c DeckRefused is already filed; a nested reader passes it through.  A \c policy::Refused (a setup's refusal) has its own row and is
+//! not a runtime_error, so it is never filed twice.  Outside any run the row is inert, as every report write is.
+class DeckRefused : public std::runtime_error { public: using std::runtime_error::runtime_error; };
+
+[[noreturn]] static void RefuseDeck(const std::string& message)
+{
+    policy::Report("Deck", "refused", policy::Verdict::Refuse, message);
+    throw DeckRefused(message);
+}
+
+//! \a read, with a deck refusal (a runtime_error, or the json library's type or range error on a malformed value) filed as a `Deck` row.
+template<class F> static decltype(auto) FilingDeckRefusals(F&& read)
+{
+    try { return read(); }
+    catch (const DeckRefused&) { throw; }
+    catch (const std::runtime_error& e) { RefuseDeck(e.what()); }
+    catch (const json::exception& e)    { RefuseDeck(std::string("deck: ")+e.what()); }
+}
 namespace
 {
 
@@ -238,7 +261,7 @@ json ToJson(const BasisSet::Gaussian::GPWTolerances& t)
             {"pairRoutingEps",t.pairRoutingEps},{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},
             {"imageTailEps",t.imageTailEps}};
 }
-void FromJson(const json& j, BasisSet::Gaussian::GPWTolerances& t)
+static void FromJsonUnfiled(const json& j, BasisSet::Gaussian::GPWTolerances& t)
 {
     Fields f(j,"tolerances");
     f.Get("vlocEps",t.vlocEps); f.Get("localPPRelCutoff",t.localPPRelCutoff); f.Get("relFieldSharp",t.relFieldSharp);
@@ -304,7 +327,7 @@ static void SmearingFromJson(Fields& f, SCFParams& p)
     p.SmearingkT=width;
     p.SmearingOrder= order>=0 ? order : 1;
 }
-void FromJson(const json& j, SCFParams& p)
+static void FromJsonUnfiled(const json& j, SCFParams& p)
 {
     Fields f(j,"scf");
     if (j.contains("minDeltaRho"))           // RETIRED 2026-10-22 (D-MINDRHO): never silently re-read with a new meaning
@@ -370,7 +393,7 @@ json ToJson(const SCFAccelerators::AcceleratorParams& o)
     if (!l.empty()) j["ladder"]=l;
     return j;
 }
-void FromJson(const json& j, SCFAccelerators::AcceleratorParams& o)
+static void FromJsonUnfiled(const json& j, SCFAccelerators::AcceleratorParams& o)
 {
     // A stated sub-record lands on what \a o holds, or on a value-initialized record where it holds none.
     auto at=[](auto& opt) -> auto& { if (!opt) opt.emplace(); return *opt; };
@@ -425,7 +448,7 @@ static void GdmOptFromJson(const json& j, AcceleratorOptions::GDM& g, const std:
     GetOpt(f,j,"pcFloor",g.pcFloor); GetOpt(f,j,"aufbauTol",g.aufbauTol); GetOpt(f,j,"aufbauMaxRepicks",g.aufbauMaxRepicks);
     f.Done();
 }
-void FromJson(const json& j, AcceleratorOptions& o)
+static void FromJsonUnfiled(const json& j, AcceleratorOptions& o)
 {
     Fields f(j,"acceleratorOptions");
     if (j.contains("diis"))
@@ -498,7 +521,7 @@ static void PartitionFromJson(const json& j, qcMesh::PartitionRecipe& p)
     f.Done();
     if (!(p.laquaRCut>0.0)) throw std::runtime_error("deck: 'mesh.partition.laquaRCut' must be > 0 (bohr), got "+std::to_string(p.laquaRCut));
 }
-void FromJson(const json& j, qcMesh::MeshParams& m)
+static void FromJsonUnfiled(const json& j, qcMesh::MeshParams& m)
 {
     Fields f(j,"mesh");
     f.GetEnum("radial",m.radial,kRadial); f.Get("nRadial",m.nRadial); f.Get("mhlM",m.mhl_m); f.Get("mhlAlpha",m.mhl_alpha);
@@ -527,7 +550,7 @@ json ToJson(const RunPolicySpec& p)
     put("imposeSymmetry",p.imposeSymmetry); put("beckeXC",p.beckeXC); put("dAwareScreen",p.dAwareScreen); put("hubbardEigen",p.hubbardEigen); put("prefactorTaskList",p.prefactorTaskList);
     return j;
 }
-void FromJson(const json& j, RunPolicySpec& p)
+static void FromJsonUnfiled(const json& j, RunPolicySpec& p)
 {
     Fields f(j,"policy");
     f.Get("cp2kCompat",p.cp2kCompat);
@@ -954,7 +977,7 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     else f.At("mesh");
 }
 
-void FromJson(const json& jIn, RunOptions& o)
+static void FromJsonUnfiled(const json& jIn, RunOptions& o)
 {
     const json j=RequireSchema2(jIn);
     Fields f(j,"options");
@@ -1298,7 +1321,7 @@ json ToJson(const RunSpec& r)
     return j;
 }
 static void RefuseCellOnly(const RunSpec& spec, RunKind kind, const std::string& what);   // below, beside Vet
-void FromJson(const json& jIn, RunSpec& r)
+static void FromJsonUnfiled(const json& jIn, RunSpec& r)
 {
     const json j=RequireSchema2(jIn);   // schema 2 only: a schema-1 deck is refused by name
     Fields f(j,"run");
@@ -1383,7 +1406,7 @@ void FromJson(const json& jIn, RunSpec& r)
     else f.At("schedule");
     f.Done();
 }
-Materials::Material Resolve(RunSpec& spec)
+static Materials::Material ResolveUnfiled(RunSpec& spec)
 {
     if (!spec.inlineStructure.is_null() && !spec.structure.empty())
         throw std::runtime_error("deck: a structure NAME ("+spec.structure+") AND an inline structure -- state one, not both");
@@ -2424,7 +2447,7 @@ template <class Calc, class SetupT> static void ConvergeNonPeriodic(const std::f
     else
     {
         auto P=Calc::PrepareRestart(spec.state.restartFrom, setup.Value(), stages.front().params);
-        if (!P) throw std::runtime_error("deck: state.restartFrom "+spec.state.restartFrom+" refused: "+P.Error().details);   // never a silent re-seed
+        if (!P) RefuseDeck("deck: state.restartFrom "+spec.state.restartFrom+" refused: "+P.Error().details);   // never a silent re-seed
         calc=P.TakeValue();
     }
     const auto t1=clock::now();
@@ -2521,7 +2544,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         const std::string r=spec.state.restartFrom;
         const bool isPath = r.find('/')!=std::string::npos || (r.size()>3 && r.substr(r.size()-3)==".h5");
         restartPath = isPath ? r : (outDir/"states"/(r+".h5")).string();
-        if (!fs::exists(restartPath)) throw std::runtime_error("deck: state.restartFrom '"+r+"': no saved state at "+restartPath);
+        if (!fs::exists(restartPath)) RefuseDeck("deck: state.restartFrom '"+r+"': no saved state at "+restartPath);
         if (!isPath) prov.restartedFrom=r+".json";
     }
 
@@ -2988,9 +3011,9 @@ static Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const 
     if (!r.empty())
     {
         const bool isPath = r.find('/')!=std::string::npos || (r.size()>3 && r.substr(r.size()-3)==".h5");
-        if (!isPath) throw std::runtime_error("deck: state.restartFrom '"+r+"' is a revision STEM, which only Run (with its outDir) can resolve; "
+        if (!isPath) RefuseDeck("deck: state.restartFrom '"+r+"' is a revision STEM, which only Run (with its outDir) can resolve; "
                                               "Build takes the saved state's path");
-        if (!fs::exists(r)) throw std::runtime_error("deck: state.restartFrom '"+r+"': no saved state there");
+        if (!fs::exists(r)) RefuseDeck("deck: state.restartFrom '"+r+"': no saved state there");
     }
     const std::vector<SCFStage> stages=ScheduleToRun(spec);
     auto admitted=AdmitSetup(spec, mat, stages, part);
@@ -3010,7 +3033,7 @@ static Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const 
     bool relaxes=false; for (const auto& a : spec.postSCF) relaxes = relaxes || a.kind==PostAction::Kind::Relax;
     auto P= relaxes ? SolidCalculation::PrepareGeometryRestart(r, setup, stages.front().params, std::move(onIteration))
                     : SolidCalculation::PrepareRestart(r, setup, stages.front().params, std::move(onIteration));
-    if (!P) throw std::runtime_error("deck: state.restartFrom "+r+" refused: "+P.Error().details);
+    if (!P) RefuseDeck("deck: state.restartFrom "+r+" refused: "+P.Error().details);
     return R::Ok(P.TakeValue());
 }
 
@@ -3076,5 +3099,16 @@ BasisSet::Lattice::ContractionConditioning::Answer BasisContractions::Analyze(st
     report::Set("autoTrimKept", autoTrimKept);
     return a;
 }
+
+//=== The public readers: each files a deck refusal (FilingDeckRefusals) ==========================================================
+void FromJson(const json& j, BasisSet::Gaussian::GPWTolerances& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, SCFParams& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, SCFAccelerators::AcceleratorParams& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, AcceleratorOptions& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, qcMesh::MeshParams& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, RunPolicySpec& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, RunOptions& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, RunSpec& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+Materials::Material Resolve(RunSpec& spec) { return FilingDeckRefusals([&]{ return ResolveUnfiled(spec); }); }
 
 } // namespace qchem::deck
