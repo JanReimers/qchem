@@ -8,6 +8,7 @@
 #include <vector>
 import qchem.DegenerateFillReport;
 import qchem.MoleculeCalculation;
+import qchem.AtomCalculation;
 import qchem.SolidCalculation;
 import qchem.Materials;
 import qchem.Lattice_3D;
@@ -52,6 +53,11 @@ std::shared_ptr<const MoleculeSetup> BoronGDM(Fill f)
     Molecule b; b.Insert(Site{5, Vector3D<double>(0,0,0)});
     return MoleculeSetup::Resolve(b, {.multiplicity=2, .model=Model::LDA, .accelerator=qchem::SCFAccelerators::Type::GDM,
                                       .scf=Bounded(f), .molecule={.basis="dzvp"}});
+}
+//! The Boron atom (2p^1) under LDA on the stated accelerator: its configuration prescribes every block's count.
+std::shared_ptr<const AtomSetup> BoronAtom(Fill f, SCFAccelerators::Type acc)
+{
+    return AtomSetup::Resolve(5, 0, {.model=Model::LDA, .accelerator=acc, .scf=Bounded(f), .atom={.type=AtomType::Gaussian}});
 }
 //! Si Γ, small, stated grids (no pilot), GDM.
 std::shared_ptr<const SolidSetup> SiGammaGDM(const char* label, Fill f)
@@ -139,6 +145,46 @@ TEST(DegenerateFillPolicy, ASolidWithGDMAndSharedStatedIsWarnedWhatWillRun)
     EXPECT_EQ(warn[0]["verdict"], "warn");
     EXPECT_TRUE(Has(warn[0], "decided", "GDM will DECLINE")) << warn[0].dump(1);
     EXPECT_TRUE(Has(warn[0], "decided", "instead")) << warn[0].dump(1);
+}
+
+//! THE ATOM FILES BOTH ROWS (OOD-SOLID V-FACADE-HOIST (6)), as the molecule and the solid do: the degenerate-level rule it takes and
+//! why (its configuration prescribes every block's count), and the recipe policy's row (the molecular column).
+TEST(DegenerateFillPolicy, AnAtomWithTheFillUnstatedFilesItsRuleAndItsRecipe)
+{
+    {
+        report::Run run("degen atom auto");
+        BoundedSCF bounded("the policy rows are filed before the first iteration; the SCF is not the subject");
+        auto c=AtomCalculation::Prepare(BoronAtom(Fill::Auto, SCFAccelerators::Type::Auto)).TakeValue(); (void)c->Converge();
+    }
+    const auto& R=FiledRun("degen atom auto@");
+    const auto rows=policy::Rows(R, "DegenerateLevelFill");
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0]["verdict"], "choose");
+    EXPECT_TRUE(Has(rows[0], "decided", "IntegerOccupancy")) << rows[0].dump(1);
+    EXPECT_TRUE(Has(rows[0], "reason", "configuration prescribes every block's electron count")) << rows[0].dump(1);
+    EXPECT_TRUE(policy::Rows(R, "DegenerateLevelFillUnderGDM").empty());
+    const auto recipe=policy::Rows(R, "SCFRecipe");
+    ASSERT_EQ(recipe.size(), 1u);
+    EXPECT_TRUE(Has(recipe[0], "decided", "the atom's column")) << recipe[0].dump(1);
+    EXPECT_TRUE(Has(recipe[0], "decided", "accelerator DIIS")) << "Auto = DIIS, as a molecule's: "+recipe[0].dump(1);
+}
+
+TEST(DegenerateFillPolicy, AnAtomWithGDMAndSharedStatedIsWarnedWhatWillRun)
+{
+    {
+        report::Run run("degen gdm atom shared");
+        BoundedSCF bounded("the policy rows are filed before the first iteration; the SCF is not the subject");
+        auto c=AtomCalculation::Prepare(BoronAtom(Fill::Shared, SCFAccelerators::Type::GDM)).TakeValue(); (void)c->Converge();
+    }
+    const auto& R=FiledRun("degen gdm atom shared@");
+    const auto choose=policy::Rows(R, "DegenerateLevelFill");
+    ASSERT_EQ(choose.size(), 1u);
+    EXPECT_TRUE(Has(choose[0], "decided", "SharedDegenerateOccupancy"));
+    EXPECT_TRUE(Has(choose[0], "reason", "stated by the caller"));
+    const auto warn=policy::Rows(R, "DegenerateLevelFillUnderGDM");
+    ASSERT_EQ(warn.size(), 1u);
+    EXPECT_EQ(warn[0]["verdict"], "warn");
+    EXPECT_TRUE(Has(warn[0], "decided", "linear D-mixing at relax 0.25")) << "the atom's fallback, the molecule's: "+warn[0].dump(1);
 }
 
 //! Without GDM nothing changes: the facade's own default and no warning.

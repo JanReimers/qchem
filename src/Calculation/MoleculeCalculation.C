@@ -301,14 +301,10 @@ private:
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks): the one place a failure is ranked, so \c Converge() and \c Result() cannot drift
     //!@{
     std::optional<SCFFailure>             MakeFailure()      const override;
-    EnergyBreakdown                       ProofEnergyTerms() const override;
-    double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
     //! The frames' hooks (\c CalculationImp): \c itsBasis's overlap spectrum and this kind's ortho choice.
     const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
     OrthoChoice                           FramesOrtho()      const override;
-    const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
-    bool                                  HoldsDensity()     const override {return itsDensity!=nullptr;}
     //!@}
     typedef std::pair<double, const df_t*> occ_t;   //!< (eigen-energy, orbital) for HOMO/Orbital(i)
     void RebuildSampling();   //!< after a Converge: own a fresh density + sort the occupied MOs
@@ -340,7 +336,6 @@ private:
     std::shared_ptr<const BasisSet::Real_BS> itsAoBasis;
     //! The Hamiltonian, the iterator and the accelerator are owned by the graph calls (tCalculation, V-CALC-IMP step C); a molecular
     //! Hamiltonian is cheap, so both are still REBUILT per Converge().
-    std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsDensity;  //!< owned converged rho(r)
     std::vector<Level>                   itsLevels;            //!< every MO, ascending; phi into the wave function
     std::vector<occ_t>                   itsOccupied;          //!< non-owning, into the wave function
 };

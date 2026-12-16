@@ -18,6 +18,8 @@ import qchem.Types;                                  // Vector3D / rvec3_t
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.Reporting;                              // report:: run sink + the scf-section writer
 import qchem.SCFRecipeReport;                        // ReportSCFRecipe: the `scf` header every facade files (V-FACADE-PARITY)
+import qchem.SCFRecipe;                              // ReportRecipe: the recipe policy's row
+import qchem.DegenerateFillReport;                   // the `choose` row for a kT = 0 fill of a partly filled degenerate level
 import qchem.BasisSet.Orbital_1E_IBS;                // Real_OIBS -- the per-irrep blocks a saved state walks
 import qchem.Blocked_CD;                            // tBlocked_CD (a restored density's shape)
 import qchem.ChargeDensity.Factory;                  // IrrepCD_Factory
@@ -182,14 +184,7 @@ void AtomCalculation::BuildGraph()
     namespace H = qchem::Hamiltonian;
     // The accelerator the setup resolved (its type, its stated knobs over the molecular defaults at the atom's Z-scaled engage gate): the
     // TYPED door, as the molecule's and the solid's (V-JSON-AT-THE-EDGE).
-    qchem::SCFAccelerators::AcceleratorParams params = itsSetup->accParams;
-    ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the base's start rule
-    using AType = qchem::SCFAccelerators::Type;
-    const AType atype = AskedAccelerator();   // the setup's, or the stage's (EnterStage)
-    // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
-    // accelerator built in this run (a solid rebuilds one per stage), its Ladder rungs one level further in.
-    qchem::SCFAccelerators::SCFAccelerator* accel=nullptr;
-    { qchem::report::Row built("accelerators"); accel = qchem::SCFAccelerators::Factory(atype, params); }
+    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
     const auto seed = itsSetup->opts.seed;   // resolved by the setup: the core guess unless stated
 
     namespace rpt = qchem::report;
@@ -241,16 +236,16 @@ void AtomCalculation::BuildGraph()
         // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the
         // accelerator it pointed at.
         AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
-        SeededIterator(!itsCarried && !itsRestored.empty() && StartExact());   // the exact-resume Pulay policy's first-stage bit
-        FileSeed(itsCarried ? "WorkingDensity" : itsRestored.empty() ? "Guess" : StartExact() ? "ExactResume" : "WorkingDensity",
-                 !itsCarried && !itsRestored.empty());   // a pilot's carry is not a restore
-        AdoptIterator(std::unique_ptr<accel_t>(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
+        using SR=qchem::SCFIterator::SeedRole;
+        const bool restoring=!itsCarried && !itsRestored.empty();   // a pilot's carry is not a restore
+        const SR role=StartIterator(itsCarried ? SR::WorkingDensity : restoring ? CarriedRole() : SR::Guess, restoring);
+        AdoptIterator(std::move(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
             auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(h, itsBasis, itsEC, a, itsSetup->densityMaker, Frames())); };
             if (itsCarried)   // the atom pilot's re-convergence on raised grids: the converged D drives the first Fock
                 return std::unique_ptr<scf_t>(new SCFIter(itsBasis, itsEC, h, a, wf(),
-                                     itsCarried.release(), itsSetup->structure.get(), qchem::SCFIterator::SeedRole::WorkingDensity));
-            if (itsRestored.empty())
+                                     itsCarried.release(), itsSetup->structure.get(), role));
+            if (role==SR::Guess)
                 return std::unique_ptr<scf_t>(new SCFIter(itsBasis, itsEC, h, a, wf(), itsSetup->densityMaker,
                                      seed, itsSetup->structure.get(), *itsSetup->opts.quadratureMesh,
                                      itsSetup->meshMaker, itsSetup->seedKey,   // a stated SAD seed reads the run's own atom (the setup's key)
@@ -259,8 +254,7 @@ void AtomCalculation::BuildGraph()
                                                  *itsSetup->opts.quadratureMesh, itsSetup->meshMaker, itsBasis)));   // an HF SAD seed's sibling: the run's mesh
             // A RESTORED state (PrepareRestart), consumed here once: an exact resume drives the first Fock from the saved D.
             std::unique_ptr<scf_t> it(new SCFIter(itsBasis, itsEC, h, a, wf(),
-                                     RestoredDensity().release(), itsSetup->structure.get(),
-                                     StartExact() ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity));
+                                     RestoredDensity().release(), itsSetup->structure.get(), role));
             itsGraphStart=std::move(itsRestored);   // kept until the graph iterates (EnterStage's rebuild from the same start)
             itsRestored={};
             KeepGraphStart();
@@ -300,14 +294,36 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
     itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
 }
 
-bool AtomCalculation::RunStage(const SCFParams& params)
+bool AtomCalculation::RunStage(const SCFParams& asked)
 {
     // The atomic SCF writes into the CALLER'S report run, as every facade does (user ruling D, 2026-11-02): scfrun, valgen, the
     // valence-basis generator and the tests that read the report open it.  With no run open every write is a no-op.
     namespace rpt = qchem::report;
-    { rpt::Section scf("scf"); ReportSCFRecipe(params, AcceleratorTag(), AtomRecipeKeys(itsSetup->opts, itsSetup->Ne, itsSetup->PseudoValence())); ReportAccuracy(itsSetup->opts.accuracy, itsSizesAMesh && itsSetup->opts.accuracy.eps>0.0
+    // An atom mixes as a molecule does: the stated accelerator beside linear D-mixing (no G space).
+    const SCFParams mixing=ResolveMixing(asked, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe());
+    // THE DEGENERATE-LEVEL RULE (D-DEGEN-FILL, user 2026-11-08; filed by the atom since OOD-SOLID V-FACADE-HOIST (6)): a stated rule
+    // passes; Auto is THIS facade's policy, orbital by orbital, which is what an atom always ran (the library's fill when nothing is
+    // shared), and it changes nothing an atom can meet: the configuration PRESCRIBES every block's count (policy AtomConfiguration: an
+    // atom never pools electrons across blocks, as a molecule's aufbau does), and a shell's 2l+1 m partners are ONE radial orbital of
+    // its block, or each its own block with its own prescribed count, so a partly filled shell is never chosen among.
+    const SCFParams params=ResolveDegenerateLevelFill(asked, SCFParams::DegenerateLevelFill::OrbitalByOrbital,
+        "an atom: its configuration prescribes every block's electron count (policy AtomConfiguration), and a shell's m partners are one "
+        "radial orbital of its block (or each their own block, with its own count), so no partly filled shell is chosen among: the rule "
+        "orders only a block's own radial levels", true,
+        // A GDM run (user 2026-11-08: guide the user; GDM works only on integer occupations): the fallback is the atom's D-mixing.
+        DegenerateFillContext{.directMin=AskedAccelerator()==SCFAccelerators::Type::GDM, .fallback=DescribeDeclinedFallback(mixing)});
+    {   // the "what recipe am I running" header
+        rpt::Section scf("scf");
+        ReportSCFRecipe(params, AcceleratorTag(), AtomRecipeKeys(itsSetup->opts, itsSetup->Ne, itsSetup->PseudoValence()));
+        // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe; filed by the atom since OOD-SOLID V-FACADE-HOIST (6)): an atom's Auto / Insulator
+        // is the molecular column -- the stated accelerator (DIIS by default) beside linear D-mixing.
+        const SCFStageKind kind = !RestartedFrom() ? SCFStageKind::Cold : RestartedFrom()->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
+        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), mixing,
+                     {}, "accelerator (Auto = DIIS)", "the atom's column, the molecular one: the accelerator + linear D-mixing");
+        ReportAccuracy(itsSetup->opts.accuracy, itsSizesAMesh && itsSetup->opts.accuracy.eps>0.0
             ? std::string("the XC radial mesh and the Hartree route's mesh or Coulomb fit (the atom pilot, at the converged density)")
-            : std::string(kNoAccuracyConsumerYet)); }   // the "what recipe am I running" header
+            : std::string(kNoAccuracyConsumerYet));
+    }
     if (!TakePrepared()) BuildGraph();   // Prepare built the graph (in its caller's run): reuse it, once
     WireIteratorToCaller();
 
@@ -319,23 +335,19 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     CountPilotIterations(pilotIterations);
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
-    ReportResult(Tag(), ok, GraphIterations(), itsDensity->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(), 0.0, pilotIterations);
+    ReportResult(Tag(), ok, GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(), 0.0, pilotIterations);
     ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     return true;
 }
 
 std::optional<SCFFailure> AtomCalculation::MakeFailure() const {return IteratorFailure(GraphIterations());}   // the iterator's own refusal, else a run out of iterations
 
-EnergyBreakdown AtomCalculation::ProofEnergyTerms() const {return Iterator()->GetEnergy();}
-double          AtomCalculation::ProofCharge()      const {assert(itsDensity); return itsDensity->GetTotalCharge();}
 size_t          AtomCalculation::ProofIterations()  const {return GraphIterations();}
-const ChargeDensity::tDM_CD<double>& AtomCalculation::ProofDensity() const {assert(itsDensity); return *itsDensity;}
 
 void AtomCalculation::RebuildSampling()
 {
     const auto* wf = Iterator()->GetWaveFunction();
-    itsDensity = wf->MakeChargeDensity();               // it BUILDS the density and hands ownership over
-    KeepSpinDensity(*wf, "AtomCalculation");          // m(r): the NEW attempt's, built beside its density
+    KeepStageDensity(*wf, "AtomCalculation");   // rho(r) and m(r), the NEW attempt's, built together (the base owns them)
 
     itsOccupied.clear();
     for (const auto& [irr, os] : wf->OrbitalBlocks())
@@ -423,7 +435,7 @@ StateSummary AtomCalculation::MakeStateSummary() const
 {
     if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("AtomCalculation: no wave function yet");
     StateSummary s{.label=Tag(), .converged=Iterator()->Converged(), .iterations=GraphIterations(),
-                   .energy=Iterator()->GetEnergy().GetTotalEnergy(), .charge=itsDensity ? itsDensity->GetTotalCharge() : 0.0,
+                   .energy=Iterator()->GetEnergy().GetTotalEnergy(), .charge=StageDensity() ? StageDensity()->GetTotalCharge() : 0.0,
                    .recipe="model "+FunctionalName()+", basis "+AtomTypeName(itsSetup->opts.atom.type)+", accelerator "+AcceleratorTag()};
     RecordResidual(s, Ham() ? Ham()->DeltaRhoLabel() : std::string("Δρ"));
     return s;
@@ -829,7 +841,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
     for (int round=0; round<kAtomPilotRounds; round++)
     {
         rpt::Row row("rounds");
-        const qchem::ChargeDensity::rDM_CD* d=itsDensity.get();
+        const qchem::ChargeDensity::rDM_CD* d=StageDensity();
         auto key=[](const Grids& g){return std::to_string(g.xcRadial)+"/"+std::to_string(g.coulomb.nRadial)+"/"+std::to_string(g.fitRung);};
         std::map<std::string, std::vector<double>> probes;   // each grid sampled once at this D: every term's energy
         auto sample=[&](const H::rHamiltonian& h){ std::vector<double> E; for (const auto& te : h.MakeTermEnergies(d)) E.push_back(te.E); return E; };
