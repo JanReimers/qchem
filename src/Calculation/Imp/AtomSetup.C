@@ -73,6 +73,7 @@ RunOptions AtomOptions(const RunOptions& asked)
                                                "(AutoSeed: the SAD superposition) reads a structure the atom's options do not see"});
     }
     policy::ReportKindDefaults("atom", filled);
+    if (o.quadratureMesh) RefuseUntabulatedAngularRule(*o.quadratureMesh, "atom");   // policy AngularRule
     return o;
 }
 
@@ -272,6 +273,7 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     if (o.atom.xc) RefuseUnroutedGradient(*o.atom.xc, "an atom (atom.xc)");
     s->accelerator=s->AdmitAccelerator(o.accelerator, "qchem::AtomCalculation");   // Auto = DIIS; Null refused; pin 32
     RefuseGSpaceMixing(o.scf, "an atom");   // policy DensityMixerGSpace: no G-space density to screen
+    RefuseUnrunnableDensityMixer(o.scf, s->accelerator, "an atom");   // policy DensityMixer: what ResolveMixing would throw at Iterate
     const bool densityFock = s->DensityFock();
     // THE RADIAL BASIS'S DFT FACE (policy AtomBasisDFT, lane B 2026-12-06): a basis family may support the integrals of only some theories,
     // BY DESIGN (user, 2026-12-06: the B-splines are HF-only).  A density run needs the DFT integrals face (the three-centre integrals its

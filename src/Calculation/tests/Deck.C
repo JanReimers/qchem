@@ -1483,6 +1483,7 @@ TEST(Deck, ARefusalWhileReadingOrResolvingTheDeckFilesOneDeckRowInTheOpenRun)
     }
 }
 
+import qchem.MoleculeCalculation;   // the Pulay-on-D gate converges the prepared molecule
 // THE GUI'S SIX COPIED REFUSALS ARE THE LIBRARY'S, FROM A DECK (OOD-SOLID G5 (b); lane G's survey #15, #17-#21): each combination the GUI
 // refused with its own copy is refused by the library's setup when the deck is prepared, with ONE policy row in the open run worded
 // "what is wrong -- To fix this, please ...", so the GUI can drop its copy and show the library's.  Two of the six are NOT refusals in the
@@ -1517,12 +1518,61 @@ TEST(Deck, TheGuisCopiedRefusalsAreTheLibrarysFromADeck)
     refusedBy({{"structure","TeF6"},{"basis",{{"data","valence_lowq_vb"}}},{"model","LDA"},{"pp","gth-lda-valence"}}, "BasisCoverage");
     // ... and the GUI copies that refuse what the library runs: #18 molecular smearing, #19 molecular Pulay on D, #20 molecular HF + PP
     for (const json& ok : {json{{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"model","LDA"},{"scf",{{"smearing",{{"kind","fd"},{"width",0.005}}}}}},
-                           json{{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"model","LDA"},{"scf",{{"mixer","Pulay"},{"kerkerG0",0.0}}}},
                            json{{"structure","O2"},{"basis",{{"data","valence_lowq_vb"}}},{"model","HF"},{"pp","gth-lda-valence"}}})
     {
         deck::RunSpec spec; deck::FromJson(ok, spec);
         EXPECT_NO_THROW((void)deck::Prepare(spec)) << ok.dump() << ": the library runs it, so the GUI's copy is a stale refusal";
     }
+    // Molecular Pulay on D RUNS, to convergence -- beside GDM, its one partner on a molecule (Null is refused, pin 32; DIIS is a second
+    // extrapolator, policy DensityMixer).  Preparing it was not enough: lane G's re-run found the two forms that prepared and then threw at
+    // the first Iterate (TheLibrariesOwnRefusalsFireInThePolicyLayerFromADeck gates those).
+    {
+        deck::RunSpec spec;
+        deck::FromJson(json{{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"model","LDA"},{"accelerator","GDM"},
+                            {"scf",{{"mixer","Pulay"},{"kerkerG0",0.0},{"pulayDepth",8}}}}, spec);
+        auto calc=deck::Prepare(spec);
+        auto* m=dynamic_cast<MoleculeCalculation*>(calc.get());   // a test may cast to the concrete facade (CLAUDE.md)
+        ASSERT_TRUE(m);
+        EXPECT_TRUE(m->Converge()) << "molecular Pulay on D beside GDM converges";
+    }
+}
+
+// THE LIBRARIES' OWN REFUSALS NOW FIRE IN THE POLICY LAYER (OOD-SOLID G5 (c)): three combinations a deck could reach were refused only by a
+// library throw with no row -- a partial eigensolve on a non-orthonormal basis (LASolver::Factory), a Lebedev degree past the tabulated
+// menu (ResolveLebedev), a mesh recipe field beside cellKind Auto (the Mesh library's check).  Each is now a setup policy, so the deck's
+// run files EXACTLY ONE refuse row, the policy's own, worded "... -- To fix this, please ..."; and a setup refusal the deck's resolve
+// re-throws (StatedMagneticOrdering) is not filed a second time as a Deck row.
+TEST(Deck, TheLibrariesOwnRefusalsFireInThePolicyLayerFromADeck)
+{
+    auto oneRefusal=[](const json& deckJson, const std::string& name, bool prepare)
+    {
+        SCOPED_TRACE(name+": "+deckJson.dump());
+        const report::Run run("library refusal "+name);
+        std::string what;
+        try { deck::RunSpec spec; deck::FromJson(deckJson, spec); if (prepare) (void)deck::Prepare(spec); else (void)deck::Resolve(spec); }
+        catch (const std::exception& e) { what=e.what(); }
+        ASSERT_FALSE(what.empty()) << "it was not refused";
+        std::vector<report::json> refusals;
+        for (const auto& r : policy::Rows(report::CurrentRunReport())) if (r.at("verdict")=="refuse") refusals.push_back(r);
+        ASSERT_EQ(refusals.size(), 1u) << what;
+        EXPECT_EQ(refusals[0].at("name"), name) << what;
+        const std::string sentence=refusals[0].at("decided").get<std::string>()+" -- "+refusals[0].at("reason").get<std::string>();
+        EXPECT_NE(sentence.find("To fix this, please"), std::string::npos) << sentence;
+    };
+    const json si={{"structure","Si_diamond"},{"basis",{{"data","SIPP_SR"}}},{"solid",{{"densityEcut",20.0}}}};
+    json bands=si; bands["solid"]["numBands"]=12;
+    oneRefusal(bands, "NumBands", true);
+    oneRefusal({{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"model","LDA"},{"mesh",{{"angularDegree",9999}}}}, "AngularRule", true);
+    json auto_=si; auto_["mesh"]={{"nRadial",60}};
+    oneRefusal(auto_, "MeshRecipeUnderAuto", false);
+    const json hub={{{"site",0},{"l",2},{"U_eV",4.0}},{{"site",1},{"l",2},{"U_eV",4.0}}};
+    oneRefusal({{"structure","MnO_AFM2"},{"kmesh",{1,1,1}},{"basis",{{"data","VALENCE_LOWQ_SR"}}},{"spin","Polarized"},{"solid",{{"hubbard",hub}}}},
+               "StatedMagneticOrdering", false);
+    // The iterator's own mixer resolve (ResolveMixing) threw these at the FIRST ITERATE with no row (lane G's GUI re-run, 2026-12-16): now
+    // policy DensityMixer at prepare -- Pulay with no depth, and Pulay beside the molecule's default DIIS (R1.1, one extrapolator).
+    oneRefusal({{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"model","LDA"},{"scf",{{"mixer","Pulay"}}}}, "DensityMixer", true);
+    oneRefusal({{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"model","LDA"},{"scf",{{"mixer","Pulay"},{"pulayDepth",8}}}}, "DensityMixer", true);
+    oneRefusal({{"structure","B"},{"model","LDA"},{"scf",{{"mixer","Pulay"},{"pulayDepth",8}}}}, "DensityMixer", true);
 }
 
 TEST(Deck, KeysStartingWithAnUnderscoreAreCommentsAndShippedDecksLoad)

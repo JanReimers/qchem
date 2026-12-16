@@ -563,6 +563,7 @@ RunOptions SolidOptions(const RunOptions& asked)
                            "imposed star average has no closed G set to act on.  CP2K imposes no symmetry: drop policy.imposeSymmetry, or drop "
                            "policy.cp2kCompat");
     }
+    RefuseUntabulatedAngularRule(*o.quadratureMesh, "a cell");   // policy AngularRule (the default is filled above)
     return o;
 }
 
@@ -1208,6 +1209,13 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     s->opts.spin = ResolveSpinGroup(opts.spin, opts.multiplicity);   // THE rule, every structure (R6), resolved in place
     std::tie(s->nUp, s->nDown)=SpinChannelCounts(opts, nel);
     // A partial eigensolve must leave EMPTY bands above the fuller channel (smearing and the gap need them).
+    // The partial eigensolve is built for an ORTHONORMAL basis only (LASolver::Factory, which keeps a guard): decided here, with its row
+    // (OOD-SOLID G5 (c): the library's throw was the only refusal, reachable from a deck with no row).
+    if (opts.solid.numBands>0 && s->opts.ortho!=qchem::Orthonormal)
+        policy::RefuseAs("NumBands", "solid.numBands "+std::to_string(opts.solid.numBands)+" asks a partial eigensolve, which is built for an "
+                                    "orthonormal basis (ortho Orthonormal: a plane-wave basis) only, and this run solves with ortho "
+                                    +std::string(s->opts.ortho==qchem::Cholesky ? "Cholesky" : "other than Orthonormal")
+                                    +" -- To fix this, please state numBands 0 (every band), or a plane-wave basis (basis.family planeWave)");
     if (opts.solid.numBands>0 && opts.solid.numBands<=size_t(s->nUp))
         policy::RefuseAs("NumBands", "solid.numBands "+std::to_string(opts.solid.numBands)+" must exceed the larger spin channel's "
                                     +std::to_string(s->nUp)+" electrons -- To fix this, please state more bands, or 0 for every band");

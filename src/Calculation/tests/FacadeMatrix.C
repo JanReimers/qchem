@@ -1007,10 +1007,13 @@ public:
         why+=RefusedBy("the Null accelerator", "AcceleratorType", [&]{ RunOptions d=o; d.accelerator=SCFAccelerators::Type::Null; return MoleculeSetup::Admit(h2o, d); });
         why+=RefusedBy("Kerker-preconditioned Pulay", "DensityMixerGSpace", [&]{ RunOptions d=o; d.scf.Mixer=SCFParams::Mixing::Pulay; d.scf.KerkerG0=0.8; d.scf.PulayDepth=8; return MoleculeSetup::Admit(h2o, d); });
         why+=RefusedBy("an Auto mixer with a Pulay depth it would drop", "DensityMixerGSpace", [&]{ RunOptions d=o; d.scf.PulayDepth=8; return MoleculeSetup::Admit(h2o, d); });
-        {   // Pulay on D (KerkerG0 0) runs on a molecule: admitted
-            RunOptions d=o; d.scf.Mixer=SCFParams::Mixing::Pulay; d.scf.PulayDepth=8;
-            if (!MoleculeSetup::Admit(h2o, d)) why+="Pulay on D (KerkerG0 0) was refused on a molecule; ";
+        {   // Pulay on D (KerkerG0 0) runs on a molecule beside GDM: admitted.  Beside the default DIIS it is two extrapolators (R1.1), which the
+            // iterator threw at its first Iterate until policy DensityMixer (2026-12-16; lane G's GUI re-run): refused, as is Pulay with no depth.
+            RunOptions d=o; d.scf.Mixer=SCFParams::Mixing::Pulay; d.scf.PulayDepth=8; d.accelerator=SCFAccelerators::Type::GDM;
+            if (!MoleculeSetup::Admit(h2o, d)) why+="Pulay on D (KerkerG0 0) beside GDM was refused on a molecule; ";
         }
+        why+=RefusedBy("Pulay on D beside the default DIIS", "DensityMixer", [&]{ RunOptions d=o; d.scf.Mixer=SCFParams::Mixing::Pulay; d.scf.PulayDepth=8; return MoleculeSetup::Admit(h2o, d); });
+        why+=RefusedBy("Pulay with no depth", "DensityMixer", [&]{ RunOptions d=o; d.scf.Mixer=SCFParams::Mixing::Pulay; d.accelerator=SCFAccelerators::Type::GDM; return MoleculeSetup::Admit(h2o, d); });
         why+=RefusedBy("a doublet on 8 valence electrons", "SpinMultiplicity", [&]{ RunOptions d=o; d.multiplicity=2; return MoleculeSetup::Admit(h2o, d); });
         why+=RefusedBy("a stated Nelec", "ForeignOption", [&]{ RunOptions d=o; d.Nelec=8; return MoleculeSetup::Admit(h2o, d); });
         return why;

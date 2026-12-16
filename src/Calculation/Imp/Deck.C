@@ -35,7 +35,8 @@ import qchem.XCRhoPolicy;                   // RefuseUnroutedGradient: Vet refus
 import qchem.SetupDecisions;                // RequireVxcAdmitted: Vet refuses a pin-30 cell as the setup will
 import qchem.SolidSetup;                    // SolidQuadratureMesh: the cell's XC mesh, defaulted as the setup does
 import qchem.SCFState;                      // AddLMultiplets: the basis as a saved state identifies it
-import qchem.Mesh.XCPolicy;                 // RequireNoRecipeUnderAuto (a recipe field under cellKind Auto is refused at resolve)
+import qchem.Mesh.XCPolicy;                 // QuadratureMeshDefault
+import qchem.XCRoutePolicy;                 // policy::RefuseRecipeUnderAuto (a recipe field under cellKind Auto is refused at resolve)
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.StructureData;   // KindOf
 import qchem.MoleculeSetup;        // MoleculeSetup::Admit, MoleculeQuadratureMesh: a molecule deck's setup (P0c)
@@ -1478,13 +1479,14 @@ static Materials::Material ResolveUnfiled(RunSpec& spec)
         }
     }
     // THE MAGNETIC ORDERING IS STATED (OpenWork §3, 2026-10-26): the facade's own check, run here so a deck is refused BEFORE a revision is claimed.
+    // Each refusal names its own deck key (OOD [G5] (d)) and has filed its policy row: it travels on as a filed DeckRefused (no Deck row too).
     try { RequireStatedMagneticOrdering(spec.opts, *m.cell); }
-    catch (const std::invalid_argument& e) { throw std::runtime_error("deck: "+std::string(e.what())); }   // the refusal names its own deck key (OOD [G5] (d))
+    catch (const policy::Refused& e) { throw DeckRefused("deck: "+std::string(e.what())); }
     try { RequireConsistentSiteCharges(spec.opts, *m.cell); }
-    catch (const std::invalid_argument& e) { throw std::runtime_error("deck: "+std::string(e.what())); }   // the refusal names its own deck key (OOD [G5] (d))
+    catch (const policy::Refused& e) { throw DeckRefused("deck: "+std::string(e.what())); }
     // AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): the mesh policy's own refusal, run here so --check catches it too.
-    try { qcMesh::RequireNoRecipeUnderAuto(spec.opts.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault())); }
-    catch (const std::invalid_argument& e) { const std::string w=e.what(); throw std::runtime_error("deck: "+(w.rfind("mesh:",0)==0 ? w : "mesh: "+w)); }
+    try { policy::RefuseRecipeUnderAuto(spec.opts.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault())); }
+    catch (const policy::Refused& e) { throw DeckRefused("deck: "+std::string(e.what())); }
 
     // PRE-FLIGHT of the postSCF list (each message names the action and what to change): the old probes found these out AFTER the SCF.
     {

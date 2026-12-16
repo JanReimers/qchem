@@ -244,9 +244,10 @@ double RadialResolutionRatio(const MeshParams&, double alphaMax);
 inline constexpr double kRadialRatioFloor = 3.0;
 
 //! \brief AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): under \c cellKind Auto a grid field set beside it would be
-//! IGNORED (Auto resolves to a calibrated recipe), so a set field THROWS \c std::invalid_argument naming it.  "Not set" = equal to the
-//! facade default (\c QuadratureMeshDefault) or to the bare struct default.  A kind other than Auto passes.  A fact about the recipe, so it
-//! stays in the library; its clients are the selector (\c qchem::policy::ResolveQuadratureMesh) and the deck's resolve-time check.
-void RequireNoRecipeUnderAuto(const MeshParams&);
+//! IGNORED (Auto resolves to a calibrated recipe).  The FACT, for the policy layer: the names of the recipe fields \a mp sets under Auto,
+//! comma-separated, or empty when none is set or the kind is not Auto.  "Not set" = equal to the facade default (\c QuadratureMeshDefault)
+//! or to the bare struct default.  The REFUSAL is the policy layer's (\c qchem::policy::RefuseRecipeUnderAuto, a `MeshRecipeUnderAuto`
+//! row; OOD-SOLID G5 (c): it threw from here, with no row).
+std::string RecipeFieldsSetUnderAuto(const MeshParams&);
 
 } //export namespace qchem::qcMesh
