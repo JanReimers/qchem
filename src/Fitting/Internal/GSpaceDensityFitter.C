@@ -21,6 +21,29 @@ import qchem.Blaze;                             // blazem::NarrowExact
 import qchem.Reporting;                         // report::Timed
 import qchem.Structure;                         // the pullbacks' atoms
 
+namespace qchem::Fitting
+{
+//! THE HARTREE FORCE/VIRIAL FOLD reads each block's lent D here, and only here: a \c FoldBorrower (OOD-SOLID V-PAIRPROJECTOR-D-BORROW,
+//! user ruling 2026-12-17).  Adds block \a c's term to a folded group: its D on the complex face, a real TRIM block's widened into
+//! \a widened (reserved by the caller: the terms point into it).
+struct FoldedRepulsionTerms : private BasisSet::FoldBorrower
+{
+    using Terms=std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>;
+    static void Add(const BasisSet::FoldBlockD& D, const PairProjection<dcmplx>* g, std::vector<chmat_t>& widened, Terms& terms,
+                    const char* what, size_t c)
+    {
+        const Lent d=LentD(D);
+        if (d.bloch) { terms.push_back({d.bloch, g}); return; }
+        if (!d.real) throw std::logic_error(std::string("GSpaceDensityFitter: ")+what+": block "+std::to_string(c)+" has no density matrix");
+        const hmat_t<double>& r=*d.real;
+        chmat_t w(r.rows());
+        for (size_t i=0;i<r.rows();i++) for (size_t j=i;j<r.rows();j++) w(i,j)=dcmplx(r(i,j),0.0);
+        widened.push_back(std::move(w));
+        terms.push_back({&widened.back(), g});
+    }
+};
+} //namespace
+
 export namespace qchem::Fitting
 {
 
@@ -206,17 +229,8 @@ private:
                     if (!done[c] && g[c]->foldDomain==g[b]->foldDomain && canFold(*g[c])) { grp.push_back(c); done[c]=true; }
             if (grp.size()==1) { const R r=single(b); if (!r) return r; add(total, *r); continue; }
             std::vector<chmat_t> widened; widened.reserve(grp.size());   // reserved: the terms point into it
-            std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>> terms;
-            for (size_t c : grp)
-            {
-                if (Ds[c].bloch) { terms.push_back({Ds[c].bloch, g[c]}); continue; }
-                if (!Ds[c].real) throw std::logic_error(std::string("GSpaceDensityFitter: ")+what+": block "+std::to_string(c)+" has no density matrix");
-                const hmat_t<double>& d=*Ds[c].real;
-                chmat_t w(d.rows());
-                for (size_t i=0;i<d.rows();i++) for (size_t j=i;j<d.rows();j++) w(i,j)=dcmplx(d(i,j),0.0);
-                widened.push_back(std::move(w));
-                terms.push_back({&widened.back(), g[c]});
-            }
+            FoldedRepulsionTerms::Terms terms;
+            for (size_t c : grp) FoldedRepulsionTerms::Add(Ds[c], g[c], widened, terms, what, c);
             add(total, fold(*g[b], f, terms));
         }
         return R::Ok(std::move(total));

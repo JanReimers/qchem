@@ -25,7 +25,7 @@ chmat_t Widen(const hmat_t<double>& d)
     return c;
 }
 
-class FoldedForward : public MultiBlockForward
+class FoldedForward : public MultiBlockForward, private FoldBorrower   // the projection fold reads the lent D (V-PAIRPROJECTOR-D-BORROW)
 {
 public:
     FoldedForward(Route r, size_t nBlocks, std::vector<const PairProjection<dcmplx>*> g, std::vector<std::vector<size_t>> groups,
@@ -44,7 +44,7 @@ public:
             Terms terms;
             for (size_t b : grp)
             {
-                const FoldBlockD& d=Ds[b];
+                const Lent d=LentD(Ds[b]);
                 if      (d.bloch) terms.push_back({d.bloch, itsG[b]});
                 else if (d.real ) { widened.push_back(Widen(*d.real)); terms.push_back({&widened.back(), itsG[b]}); }
                 else throw std::logic_error("FoldedForward: block "+std::to_string(b)+" has no density matrix");
