@@ -335,6 +335,9 @@ public:
     const std::optional<RestartSummary>& RestartedFrom() const [[clang::lifetimebound]] final {return itsRestartedFrom;}
     //! The last stage's smearing (the saved state's scf.kT).
     Smearing StateSmearing() const final {return itsLastSmearing;}
+    //! The run's SCF iterations (\c GraphIterations: the final stage's own, a policy-stopped stage before it, a pilot's re-convergences),
+    //! every kind alike (V-FACADE-HOIST, lane B 2026-12-17: it was three identical per-kind bodies).
+    size_t IterationCount() const {return GraphIterations();}
 
     virtual ~CalculationImp();   //!< out of line: the accelerator's type is this module's import, not its importers'
 

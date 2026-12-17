@@ -135,7 +135,6 @@ public:
     BasisSet::irrepv_t GetIrreps(const Spin& ms) const;
     const orbital_t*   GetOrbital(size_t index, const Irrep& qns) const;
 
-    size_t           IterationCount() const;   //!< the run's SCF iterations: the entry SCF plus every atom-pilot re-convergence
     bool             IsConverged()    const;
     int              GetZ()           const {return itsSetup->Z;}
     const Structure& GetStructure()   const {return *itsSetup->structure;}

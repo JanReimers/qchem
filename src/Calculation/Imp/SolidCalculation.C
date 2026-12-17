@@ -4891,7 +4891,6 @@ const WaveFunction::cWaveFunction& SolidCalculation::ResponseWaveFunction() cons
 // attaching telemetry late cannot silently disarm the outcome detectors.
 void   SolidCalculation::OnIteration(Observer obs)      { CalculationImp::OnIteration(std::move(obs)); AttachProbes(); }
 bool   SolidCalculation::DidConverge()    const         { return itsImp->converged; }
-size_t SolidCalculation::IterationCount() const         { return GraphIterations(); }   // the run's, a pilot's re-convergences included
 size_t SolidCalculation::StoppedStageIterations() const { return itsImp->stoppedStageIterations; }
 
 const RunDiagnostics& SolidCalculation::Diagnostics() const { return itsImp->diag; }

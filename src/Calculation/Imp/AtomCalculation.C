@@ -388,7 +388,6 @@ const AtomCalculation::orbitals_t* AtomCalculation::Orbitals(const Irrep& qns) c
     return Iterator()->GetWaveFunction()->GetOrbitals(qns);
 }
 
-size_t AtomCalculation::IterationCount() const {return GraphIterations();}
 bool   AtomCalculation::IsConverged()    const {return Iterator()->Converged();}
 
 BasisSet::irrepv_t AtomCalculation::GetIrreps(const Spin& ms) const

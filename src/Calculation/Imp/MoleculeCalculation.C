@@ -1414,7 +1414,6 @@ const MoleculeCalculation::orbitals_t* MoleculeCalculation::Orbitals(const Irrep
     return Iterator()->GetWaveFunction()->GetOrbitals(qns);
 }
 
-size_t MoleculeCalculation::IterationCount() const {return GraphIterations();}
 bool   MoleculeCalculation::IsConverged()    const {return Iterator()->Converged();}
 
 } // namespace qchem

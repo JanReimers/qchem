@@ -125,7 +125,6 @@ public:
     const std::vector<Level>& GetLevels() const [[clang::lifetimebound]];
 
 
-    size_t           IterationCount() const;
     bool             IsConverged()    const;
     //! \brief The static dipole POLARIZABILITY tensor \f$\alpha_{ij}=-\partial^2E/\partial F_i\partial F_j\f$
     //! (bohr³) of the converged state, by a SELF-CONSISTENT linear response on the Hamiltonian's analytic kernel
