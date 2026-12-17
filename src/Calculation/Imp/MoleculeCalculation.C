@@ -1252,26 +1252,18 @@ catch (const policy::Refused& r)   // a policy refused to BUILD this run from a 
 //  THE MOLECULAR SESSION (doc/CalcNetworkReview.md §7, step 8)
 //====================================================================================================
 MoleculeSession::MoleculeSession(std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, MoleculeCalculation::Observer onIteration)
-    : itsSetup(std::move(setup)), itsSCF(scf), itsObserver(std::move(onIteration)) {}
+    : itsModel(std::make_unique<MoleculeGeometryModel>(std::move(setup))), itsSCF(scf), itsObserver(std::move(onIteration)) {}
 MoleculeSession::~MoleculeSession() = default;
 
-PESGeometry MoleculeSession::Reference() const
-{
-    PESGeometry g;   // no cell
-    itsSetup->structure->ForEachSite([&](int Z, const rvec3_t& r, bool){ g.R.push_back(r); g.Z.push_back(Z); });
-    return g;
-}
+PESGeometry MoleculeSession::Reference() const {return itsModel->Reference();}
 
 Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
                                                          const PESRequest& want)
 {
     using O=Outcome<PESPoint, PESFailure>;
     using Why=PESFailure::Why;
-    if (cell) throw std::invalid_argument("MoleculeSession::ConvergeAt: a molecule has no cell -- pass an empty one (Reference().cell)");
-    const Structure& ref=*itsSetup->structure;
-    const size_t nAtoms=ref.GetNumAtoms();
-    if (R.size()!=nAtoms)
-        throw std::invalid_argument("MoleculeSession::ConvergeAt: "+std::to_string(R.size())+" positions for "+std::to_string(nAtoms)+" atoms");
+    itsModel->CheckGeometry(cell, R);   // a cell, or the wrong number of positions: THROWS before anything is spent
+    const std::shared_ptr<const MoleculeSetup> setup=itsModel->Setup();
     if (want.stress) return O::Fail({Why::NoGradient, "stress: a molecule has no cell to strain"});
     // THE POINT'S TIMING BREAKDOWN (the solid's rule): build + SCF + forces of THIS point, one level into the caller's row, and printed.
     size_t pointIterations=0;
@@ -1279,25 +1271,10 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
     {
         report::TimingWindow w; const size_t& it;
         ~PointTiming() { w.Report(it); }
-    } timing{report::TimingWindow((itsSetup->opts.label.empty() ? std::string("molecule") : itsSetup->opts.label)+" point "+std::to_string(++itsPointsRun)), pointIterations};
+    } timing{report::TimingWindow((setup->opts.label.empty() ? std::string("molecule") : setup->opts.label)+" point "+std::to_string(++itsPointsRun)), pointIterations};
 
-    const MoleculeSetup::Point at=itsSetup->MakePoint(R);   // the setup's TYPED point builder: the moved structure and the mesh maker over it
-
-    // THE IMPOSED GROUP must survive (Q4): the SALC blocks are built on the abelian point group, so a step that changes it changes
-    // the blocks the carry and the energy surface are written in -- a NEW setup, the user's choice.  A THROW: every driver that moves
-    // atoms off the group runs a lower-group setup, so an off-group R here is a wiring defect (PotentialEnergySurface.C).
-    if (itsSetup->imposed)
-    {
-        auto abelian=[&](const Structure& st)
-        {
-            std::vector<qchem::Symmetry::Molecule::SymPoint> pts;
-            st.ForEachSite([&](int Z, const rvec3_t& r, bool){ pts.push_back({Z, r}); });
-            return qchem::Symmetry::Molecule::DetectPointGroup(pts, itsSetup->opts.symmetryTol).abelian;
-        };
-        if (const std::string now=abelian(*at.structure), was=abelian(ref); now!=was)
-            throw std::invalid_argument("MoleculeSession::ConvergeAt: these positions lower the imposed abelian group "+was+" to "+now
-                                        +" -- step through a map given the group's operations (CartesianMap), or resolve a new setup without the symmetry");
-    }
+    // THE POINT'S GEOMETRY (the MODEL's, V-PES-ISP step 2a): the moved structure and its mesh maker, the imposed group kept.
+    const MoleculeSetup::Point at=itsModel->At(cell, R);
 
     // FORCES: the point's own Hamiltonian names what it lacks (GeometryOptimizationPlan §13), and NO SCF is spent finding out (the solid's
     // rule): the term set is the SETUP's, the same at every point, so a session that holds a point asks THAT one; the first point's
@@ -1309,7 +1286,7 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
         else
         {
             report::SubRun run("forces probe", "forcesProbe");   // the probe's build files as a build run does (its basis, its hamiltonian)
-            MoleculeCalculation probe(MoleculeCalculation::BuildOnly{}, itsSetup, at, nullptr, nullptr, /*geometryPoint*/true);
+            MoleculeCalculation probe(MoleculeCalculation::BuildOnly{}, setup, at, nullptr, nullptr, /*geometryPoint*/true);
             probe.BuildGraph();
             missing=probe.MissingGradients();
         }
@@ -1333,13 +1310,13 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
         carry=std::make_unique<const MoleculeCalculation::Carry>(itsPoint->MakeMovedCarry(dmax));
     }
     itsPoint.reset();   // one point's memory at a time
-    itsPoint.reset(new MoleculeCalculation(MoleculeCalculation::BuildOnly{}, itsSetup, at, std::move(carry), itsObserver, /*geometryPoint*/true));
+    itsPoint.reset(new MoleculeCalculation(MoleculeCalculation::BuildOnly{}, setup, at, std::move(carry), itsObserver, /*geometryPoint*/true));
     itsPoint->Control(GetControl());             // the session's run control, before the point's SCF polls it
     (void)itsPoint->ConvergeStage(itsSCF);   // the point's SCF on the session's settings; Result() below is its outcome
     itsPoint->ReportRunSCF();                // the point's run total (scfTotal), as Converge files it
     auto out=itsPoint->Result();
     if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});
-    itsSetup=itsPoint->SizedSetup();   // the first point's pilot froze the mesh: every later point steps on it (§2 rule 4)
+    itsModel->AdoptSizing(itsPoint->SizedSetup());   // the first point's pilot froze the mesh: every later point steps on it (§2 rule 4)
     PESPoint p{.energy=out->Energy(), .forces={}, .iterations=out->IterationCount()};
     pointIterations=p.iterations;
     if (want.forces)

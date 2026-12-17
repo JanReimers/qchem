@@ -51,6 +51,7 @@ import qchem.Reporting;                      // report::json: the numbers a reso
 export import qchem.SolidState;               // RestartRefusal (Restart's failure), the saved-state layer (CK-1)
 export import qchem.SolidSetup;               // RunOptions + the resolved SolidSetup a run is built from (step 6)
 export import qchem.PotentialEnergySurface;   // the face SolidSession implements (step 8)
+import qchem.SolidGeometryModel;              // SolidGeometryModel: the session's model (V-PES-ISP step 2a)
 export import qchem.WyckoffMap;               // WyckoffMap, CoordinateMap: the map MakeSolidGeometryRun pairs with a session
 export import qchem.SCFFailure;               // SCFFailure: why an attempt has no answer (shared with the molecular facade)
 export import qchem.Calculation;              // the abstract base of the three facades
@@ -1029,7 +1030,7 @@ public:
     // calculation's control; a front end that builds one from a setup hands its own there.
 private:
     struct Point;
-    std::shared_ptr<const SolidSetup> itsSetup;
+    std::unique_ptr<SolidGeometryModel> itsModel;   //!< THE MODEL (V-PES-ISP step 2a): the setup, the geometry rules, the frozen sizing
     std::vector<SCFStage>             itsSchedule;
     SolidCalculation::Observer        itsObserver;
     Carry                             itsCarry;
