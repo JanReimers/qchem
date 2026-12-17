@@ -311,6 +311,47 @@ TEST(GPW_SiBox, Γ_Uni_Pol_RestoredStageThatLeavesGDMsManifoldGoesCold)
     EXPECT_NEAR(r->TotalCharge(), 4.0, 1e-6);
 }
 
+// THE WAITING-GDM CAP ON A CARRIED STAGE'S FIRST STEP (lane S 2026-12-16, controller; CLAUDE.md restart rule: "If GDM is declined ... or is
+// WAITING to engage ([F,D] above its gate) ... the linear relax is capped at 0.2-0.3").  The iterator's top-of-loop WAITING test skips
+// iteration 1, a cold stage's seed; a CARRIED stage's iteration 1 is not a seed, and the voltage box's LiCoO2 PBE+U k222 TZV2P restored stage
+// read [F,D] 122 there and stepped 1.0 (E -185.02 -> -173.6 -> -227.6).  Here: the Si atom-in-box triplet saved after ONE cold iteration,
+// restored WARM (densityEcut 10 -> 11, as the pilot moves the grids) at kT 0 onto the Ladder's GDM rung.  Its first output reads [F,D] ~1e-2,
+// under the solid rung's gate of 1.0, so the gate is STATED below that reading: the claim is the rule's mechanics (above the gate at a
+// restored stage's first output -> the capped step), which the TZV2P case reaches at 122 against 1.0.  The plain Restart's own linear step is
+// 0.30, so the cap reads 0.25.
+TEST(GPW_SiBox, Γ_Uni_M3_RestoredAboveTheGDMGateTakesACappedFirstStep)
+{
+    const Material box=qchem::Materials::Get("Si_box16");
+    const Lattice_3D lat=LatticeOf(box);
+    const std::string path=(std::filesystem::path(testing::TempDir())/("si_triplet_iter1."+std::to_string(::getpid())+".h5")).string();
+    {
+        RunOptions o=SiBoxRestoreOptions(box, "Si atom-in-box triplet, one iteration, saved", 3, SCFParams::DegenerateLevelFill::OrbitalByOrbital);
+        o.saveStateTo=path;
+        o.scf.NMaxIter=1;
+        GpwReport report("Si "+o.label, false);
+        qchem::BoundedSCF bounded("the restore's input is one cold iteration: far from converged by design");
+        auto c=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(*box.cell), o)).TakeValue(); (void)c->Converge();
+    }
+    RunOptions o=SiBoxRestoreOptions(box, "Si atom-in-box triplet, restored from one iteration", 3, SCFParams::DegenerateLevelFill::OrbitalByOrbital);
+    o.solid.densityEcut=11.0;   // a WARM restore (the raster pilot's case: the grids moved), not an exact resume
+    GpwReport report("Si "+o.label, false);
+    AcceleratorOptions acc; acc.ladder.gdm.engageBelowFD=1e-3;   // below the restored stage's first-output [F,D] (~1e-2): GDM WAITS there
+    const auto setup=SolidSetup::Resolve(lat, MakeBasis(*box.cell), o, acc);
+    SCFParams gates=ProductionGates(); gates.SmearingkT=0.0; gates.DegenerateLevels=SCFParams::DegenerateLevelFill::OrbitalByOrbital;
+    std::string console;
+    {
+        qchem::BoundedSCF bounded("the claim is the restored stage's FIRST step, not its convergence");
+        gates.NMaxIter=3;
+        testing::internal::CaptureStdout();
+        auto c=qchem::SolidCalculation::Restart(path, setup, gates);
+        console=testing::internal::GetCapturedStdout();
+        ASSERT_TRUE(c) << c.Error().details;
+    }
+    std::cout << console;
+    EXPECT_NE(console.find("a RESTORED stage's first output reads [F,D]"), std::string::npos)
+        << "the restored stage's first step waited above GDM's gate uncapped";
+}
+
 // (tier 4b, gate a) THE POLARIZED SOLID PIPELINE: Na pseudo-atom in a box, DOUBLET (doc/SymmetryUpgradePlan.md
 // §4).  The minimal end-to-end TWO-CHANNEL GPW run: Na q1 GTH PP, S=1/2, moment 1 -- spin-resolved D through
 // Crystal_EC(nUp=1,nDown=0), the dcmplx composite WF under SpinGroup::Polarized (two Bloch channels), and the spin-native Becke XC
