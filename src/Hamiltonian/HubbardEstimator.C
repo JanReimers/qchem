@@ -59,6 +59,20 @@ struct ACBN0Estimate
                                      //!< screening the renormalisation supplied is the ratio
 };
 
+//! \brief HOW ACBN0 RENORMALISES THE MANIFOLD'S DENSITY MATRIX (user ruling 2026-12-17, OpenWork 3E: "OK let's try a ... ACBN0 as written
+//! is clearly defective for this situation").  The paper (Agapito, Curtarolo, Buongiorno Nardelli 2015, eq 10a) weights each occupied
+//! orbital by its own charge on the manifold's equivalence set, N-bar_i = <psi_i|Pi|psi_i>: \c PerOrbital, the published form (AFLOW,
+//! PAOFLOW).  That weight depends on the EIGENVECTORS, not only on D: a symmetry break at 1e-6 mixes occupied orbitals with each other
+//! (delta over their gap), which D never sees and N-bar_i does, so two equivalent sites of one free run differ by 2e-5 Ha in U (Si k222,
+//! `side-session-notes/.../lane-h-acbn0-multiplet-FINDING.md`).  \c Matrix keeps the whole matrix N_ij = <psi_i|Pi|psi_j> and weights
+//! with W_ij = (f_i+f_j)/2 N_ij: its diagonal is the paper's f_i N-bar_i, and it is invariant to any rotation among equal-f orbitals
+//! (for one site at integer filling the renormalised occupation matrix is n.n), so U depends on the density alone.
+enum class ACBN0Occupancy
+{
+    Matrix,       //!< N_ij in full, weighted (f_i+f_j)/2: a function of D (rotation-invariant among equal f)
+    PerOrbital,   //!< the paper's eq 10a: each orbital by its own N-bar_i (depends on the eigenvector pick)
+};
+
 //! \brief ACBN0's INPUT face: FEED me the occupied orbitals of every irrep block, then ask.  Occupations \a f are the block's
 //! PHYSICAL ones (2 per spatial orbital under Spin::None, the folded doublet -- the estimator halves them into both channels);
 //! \a w is the block's BZ weight; \a C holds one coefficient column per entry of \a f, in the block's own AO basis

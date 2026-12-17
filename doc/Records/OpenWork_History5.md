@@ -5547,3 +5547,59 @@ The rows as last filed:
 The row as last filed:
 
 | [G4] **`deck::Vet` skips the setup refusals other than GGARoute** (lane S, 2026-11-20, from GGA stage 1) | `deck::Vet` (`--check`) claims to refuse what the run would, but only `RefuseUnroutedGradient` was wired into it (GGA stage 1, because Vet admitted a PBE deck); the setups' other `Admit` refusals (e.g. SolidFunctional) fire only at Prepare, so `rundeck --check` can print OK for a deck the run then refuses | have Vet run the solid setup's `Admit` (or the same refusal list) instead of a hand-picked call, one test per refusal that Vet and Prepare agree · `src/Calculation/Imp/Deck.C` |
+## ✅ +U on a folded k mesh: the occupations, ACBN0 and the [U table] walk (closed 2026-12-16, lane H; lane-h-ufold 392d3032f)
+
+- The occupations themselves were fixed by the magnetic fold (land67): `Hubbard_U::CompleteKSum` averages n over the fold group's images.
+- The remainder is now done through ONE completion, `HubbardChannels::CompleteKSum` (controller: "in ONE place").  The term's n, ACBN0's
+  four sums and the [U table] walk's occupation matrices all call it.
+- `EstimateHubbardU` no longer refuses a folded run.
+
+Gates: GPW_Si.k222_Uni_U_Imp_eqFree and its FM _Long twin.
+- Bare ACBN0 U is exact.
+- The bare charge is held to the spectra's floor.
+- The renormalised U is held to the free run's own equivalent-site spread: N-bar_i is not invariant to the orbital pick inside a degenerate
+  multiplet, so the method itself is ambiguous at ~2e-5 Ha on Si.
+
+The linear response on a folded run is refused as an Outcome (`GPW_Si_k222_Imposed_RefusesByName`).  Unfolding it is the open remainder row.
+
+The row as filed:
+
+| [G3] **+U occupations are WRONG on an imposed, folded k mesh** (lane H, 2026-12-11; confirmed on main 91fa344e8) | +U's n is a k-SUM of per-block projections (`tComposite_CD::Project`, a plain weighted sum), and the density's star-average never reaches it, so an imposed k-mesh run sums only the IBZ blocks: Σ_IBZ w_k n_k, not Σ_star = (\|star\|/\|G\|) Σ_g D(g) n_k D(g)ᵀ.  Si diamond k222, +U 2 eV on both Si p (pseudo-atomic), one stated uniform grid, `rundeck` on main: free E −7.71098896, E_U +0.06554, max λ 0.818; imposed E **−7.77595621** (65 mHa low), E_U **−0.00546**, max λ **1.377** (an occupation above 1).  Reachable today by any NONMAGNETIC imposed +U deck at k ≠ Γ (none banked: every imposed +U deck is magnetic, and a magnetic run kept its full mesh, `Imposition.C` "k-fold: Γ-only"); the magnetic k-fold (CoO₂ k444 needs it) would have exposed every imposed NiO k222 deck.  Not reached: Γ (one block), free runs. | Lane H fixes it with the magnetic fold (branch lane-h-magfold): the facade fills each manifold's `kSumImages` (one per fold op), the term averages n over them (`Hubbard_U::CompleteKSum`), gates `GPW_Si.k222_Uni_U_Imp_eqFree` / `_Pol_Smear_eqFree`.  Still open after it: ACBN0 (`FeedOccupiedOrbitals` walks the IBZ blocks; `EstimateHubbardU` REFUSES a folded run until it completes the same sum), the Hubbard linear response and the [U table] manifold walk on a folded ground state (unchecked).
+
+## ✅ CoO₂ FM +U: qchem's k222 → k444 step 19 mHa against QE's 0.9 mHa (closed 2026-12-16, lane H): QE's k222 run was in a METASTABLE spin state
+
+**VERDICT.** No qchem defect: the QE k222 reference was the outlier.  QE's k222 run (FD 0.005 Ry, `tot_magnetization=1`, cold start) settled at
+absolute magnetization 1.07 with its up/down Fermi levels 1 eV apart; a wider width (FD 0.02 Ry), k333, k444 and k12 all land at absolute
+magnetization 1.48-1.58 with near-equal Fermi levels.  Restarted from the wide-width state at the SAME width (FD 0.005 Ry), QE k222 reads
+E(σ→0) −354.90085295 Ry, 18.30 mHa below the metastable −354.86424605.  qchem − QE is then flat in k: k222 +37.13 (FD 0.0025 Ha) and +37.18
+(FD 0.01 Ha), k333 +36.96, k444 +37.0 mHa, beside LiCoO₂ k222 +38.2: the DZVP-vs-PW offset.  qchem found the low state at k222 at both widths
+(−177.413300 / −177.412519 σ→0) and moved only 0.8 mHa between them.  The k222 → k444 step is ~18.5 mHa in BOTH codes: a 4-IBZ-point metal.
+Voltage: QE V(k222) 3.8147 → **3.3166 eV**; qchem DZVP k222 3.3607 eV, now **+44 meV** (was −454 meV).  QE's k222 → converged-k correction is
++347.6 meV (converged V 3.6642 eV, whose k12 CoO₂ was already in the low state).  Lesson for an oracle with a FIXED moment on a coarse-k metal:
+read its absolute magnetization and the up/down Fermi split, and check the state at a second width or a restart.  Records
+`~/Code/qe-runs/Voltage/k222/RECORD.md` (correction section); qchem runs `~/Code/qchem6-runs/Voltage/coo2-k222-twin/{fd0.01,k333}/`.
+
+The row as it stood:
+
+| **CoO₂ FM +U: qchem's k222 → k444 step is 19 mHa where QE's is 0.9 mHa** (lane H 2026-12-16, voltage box 20261216-222306; a possible wrong number in the imposed magnetic k-fold) | CoO₂ O1 FM PBE+U 3.32, DZVP, imposed (magnetic k-fold), FD 0.0025 Ha, Becke ε 1e-4, at QE's FM relax cell.  qchem E(σ→0): k222 −177.413276265, k444 −177.394223254 (+19.05 mHa); QE: −354.86424605 / −354.86241883 Ry (+0.91 mHa).  qchem − QE per phase: CoO₂ k444 +37.0, CoO₂ k222 **+18.9**, LiCoO₂ k222 +38.2, Li k12 +2.7 mHa.  A DZVP basis offset is nearly k-independent (Li's TZV2P − DZVP moves 0.8 meV k6 → k12), so the k222 CoO₂ run is the outlier, and it alone makes V(k222) 454 meV low against QE.  Same FM state in both runs (site moment 1.25 / 1.20, +U N↑ 4.41 / 4.37, N↓ 3.21 / 3.22, E_U 0.0649 / 0.0665); the 19 mHa sits in Een and Eee. **NOT THE FOLD** (lane H 2026-12-16, local twin on one build, `~/Code/qchem6-runs/Voltage/coo2-k222-twin/`): unimposed k222 −177.413300195 (38 iterations) against imposed −177.413276265, a 24 μHa difference, same state (N↑ 4.4108 / 4.4109, E_U 0.064872 / 0.064870).  The local imposed run reproduces the box's −177.413276265 to 1e-9.  **NOT THE GRIDS**: both settle density ball 2 → 8 and V_long raster x 15.9, and each run's own grid audit at its converged D reads |ΔE| ≤ 2.8e-5 Ha against every reference, three decades under 19 mHa; their Becke rungs differ (k222 nR 80 L35, k444 nR 100 L35) at that 1e-5 class.  **NOT A T·S MISMATCH** (controller's check, from the logs): both codes are compared at σ→0, and the entropy is tiny.  qchem E vs E(σ→0) is −177.413276266 / −177.413276265 at k222 and −177.394223396 / −177.394223254 at k444; QE's −TS is −0.00008196 Ry at k222 (0.04 mHa), and E −354.86241906 vs σ→0 −354.86241883 Ry at k444.  So at most ~0.04 mHa of quantity difference against the 19 mHa gap: CoO₂ FM is nearly gapped in one channel, so TS stays small even at k222.  **Next suspect: the coarse-k METAL** (occupations and FD 0.0025 Ha smearing at k222).  The test: qchem and QE both at k222 with a WIDER smearing (0.01 Ha), plus qchem at k333.  If the k222 gap between the codes closes with the width, it is the occupation treatment on few k; if not, compare the per-k band energies at the Fermi level against QE's k222 output · decks `decks/campaigns/Voltage/CoO2_FM_U332_k{222,444}_DZVP.json`; box records `~/Code/qchem6-runs/cloud/20261216-222306/`; side-session notes `lane-h-voltage-plan.md` §RESULTS |
+
+## ✅ ACBN0's renormalised N-bar and the orbital pick (closed 2026-12-17, lane H; 234f551ad; user rulings 2026-12-17)
+
+**VERDICT.**  The row's premise was wrong.  The free Si k222 run's 2.0e-5 Ha site spread was NOT a pick ambiguity inside degenerate
+multiplets: by Schur's lemma N-bar is equal across an irrep multiplet (a symmetric fixture's U moved 1.7e-17 under a rotation inside one),
+and option (b), the multiplet average, merged every split multiplet of that run (splits up to 5.1e-6, real gaps >= 2.7e-2) and moved the
+spread only 2.01e-5 -> 1.98e-5.  The cause: the per-orbital weight N-bar_i follows the EIGENVECTORS, not D; the atom-centred raster's ~1e-6
+site asymmetry mixes occupied orbitals over their gaps, which D never sees and N-bar_i does.  (b) was dropped (user: *"OK let's try a ...
+ACBN0 as written is clearly defective for this situation, so (c) should be our last resort."*).  Option (a), the MATRIX form
+W_ij = (f_i+f_j)/2 N_ij, is D-only: fixed-D rotation of every occupied orbital leaves it unmoved (the paper's form moves 4-10%); the Si
+spread drops to 1.3e-6 (the ground state's own asymmetry, bare charge 9e-7).  But on the oracle (vendored MnO AFM-II Γ U = 4 eV, Mn d):
+per-orbital 8.88, matrix 13.43, bare 14.47, published ACBN0 4.67 eV.  The matrix form IS the per-orbital form in N's eigenbasis, where a
+filled d shell has weight ~1: the published screening IS the eigenvector dependence, so no D-only form keeps it.  Ruled (user 2026-12-17,
+*""ACBN0: I recommend (1)" ok, for me ACBN0 is low priority, as we realized early on the physics behind this approach is not really
+correct."*): PerOrbital stays the default, Matrix an option (deck `"occupancy": "matrix"`), the Si fold gates state Matrix and gate to the
+ground states' floor.  Remainder: one low-priority OpenWork row.  Record: side-session note `lane-h-acbn0-multiplet-FINDING.md`; option (b)'s
+patch `lane-h-acbn0-optionB.patch` beside it.
+
+The row as it stood:
+
+| **ACBN0's renormalised N-bar depends on the orbital pick inside a degenerate multiplet: a MODEL ambiguity, not roundoff** (lane H 2026-12-16, found by the folded-mesh gates, lane-h-ufold 392d3032f; a DESIGN QUESTION for the user) | ACBN0 (paper eq 10a; `Hamiltonian/Internal/Imp/ACBN0.C`) weights each occupied orbital i by its own N-bar_i = sum over the manifold's equivalence set of |T^dagger c_i|^2, then sums f_i N-bar_i ell_i ell_i^dagger.  Inside a degenerate multiplet the orbitals are any unitary mix, so a diagonal per-orbital weight is NOT invariant to the pick.  Measured on Si diamond k222 +U 2 eV p, the FREE run alone: its two equivalent Si sites differ in the renormalised U by 2.0e-5 Ha (NM) and 1.8e-5 (FM, smeared); the bare (unweighted) sums agree to 1e-12.  So the folded gate `GPW_Si.k222_Uni_U_Imp_eqFree` / `_Pol_Smear_eqFree_Long` holds the renormalised U only to twice that spread, and the FM twin sits at 3.5e-5 against its 4.0e-5: a gate absorbing a model ambiguity, which the thread rule forbids (gates absorb roundoff only).  The ambiguity is in every ACBN0 U (free, imposed, any degenerate frontier): at the 1e-5 Ha level here, unmeasured on a d manifold with an open-shell multiplet (MnO, NiO, CoO2). | Options for the user: (a) **the matrix form**: replace the diagonal weight by the matrix N_ij = sum over the equivalence set of <psi_i|P|psi_j> and sum ell f^{1/2} N f^{1/2} ell^dagger.  It is exactly invariant to any rotation among equal-f orbitals, with no degeneracy tolerance, but it is a DIFFERENT model from the paper's even away from degeneracy: it keeps the off-diagonal N_ij between any two occupied orbitals at one k.  So it moves every ACBN0 U, and needs an oracle check against published values (MnO, NiO) before adoption; restricting N to equal-(f, eps) blocks recovers the paper but reintroduces (b)'s tolerance.  (b) **the multiplet average**: group each k's orbitals by |delta eps| < tol and give every member the multiplet's mean N-bar; invariant for a true degeneracy, but the tolerance is a new knob, and a near-degeneracy stays pick-dependent.  (c) **keep the paper's form** (what AFLOW's ACBN0 prints) and declare the ambiguity (lane H's lean: (b) where a degeneracy is exact by symmetry, since it keeps the published model): gates then compare only the bare sums, and the renormalised U is a reported number, never gated to better than its own site spread.  Then: implement the pick, and gate the renormalised U free vs imposed to the ground states' floor (5e-6) · `src/Hamiltonian/Internal/Imp/ACBN0.C` (AccumulateT), the gate in `IntegrationTests/GPW/Si.C` (ExpectFoldedHubbardEqFull) |

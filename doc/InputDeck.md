@@ -167,7 +167,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
     "ladder": {"gdm":{...same keys, trust 0.5...}, "eThresh":1e-8, "stall":5, "floor":1e-8, "switchAt":1e-6, "signal":"EnergyChange|Error"} },
   "state":   { "save": "auto", "restartFrom": "NiO_AFM2.r003" },       // CK-1: auto = <outDir>/states/<stem>.h5; a bare NAME (no '/', no .h5) = <outDir>/states/<name>.h5 for save and restartFrom alike (restartFrom's revision stem keeps its lineage); anything else is a path; runs the FINAL stage only.  A shipped deck names its states, never an absolute path: run it with `--out $(scripts/rundir qchem6 <Material>)`
   "postSCF": [                            // post-convergence actions on the converged calculation, IN ORDER; each reports itself; results go in the revision
-    {"estimateHubbardU": {}},                                            // ACBN0 (U,J) from the last iterate
+    {"estimateHubbardU": {}},                                            // ACBN0 (U,J) from the last iterate; "occupancy": "matrix" | "perOrbital" (eq 10a)
     {"hubbardLoop": {"maxOuter":8, "tolU_eV":1e-3}},                     // ACBN0 outer loop
     {"independentResponse": {"nq":2}},                                   // chi0 on an nq^3 q-mesh (nq must divide every kmesh division)
     {"hubbardLinearResponse": {"nq":2, "perturb":[0,1], "tol":1e-8, "maxIter":200, "restart":40}},   // the self-consistent chi on an nq^3 q-mesh (default 1 = q=0 of this cell; complex is never stated -- `solid.forceComplex` is RETIRED, refused by name (2026-11-19): the deck runs the ground state on real TRIM blocks and the response as a second, complex run that adopts the state -- the `ResponseSplit` / `AdoptState` policy rows); U over the q-mesh's supercell

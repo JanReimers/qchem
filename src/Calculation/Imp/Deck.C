@@ -191,6 +191,8 @@ const auto kOrtho  = NAMES(Ortho, {"Cholesky",Cholesky}, {"Eigen",Eigen}, {"SVD"
 const auto kCell   = NAMES(UnitCellKind, {"Uniform",UnitCellKind::Uniform}, {"Becke",UnitCellKind::Becke}, {"Auto",UnitCellKind::Auto});
 const auto kResolution = NAMES(Response::HubbardResolution, {"manifold",Response::HubbardResolution::Manifold},
                                {"slot",Response::HubbardResolution::Slot}, {"eigen",Response::HubbardResolution::Eigen});
+const auto kACBN0Occupancy = NAMES(Hamiltonian::ACBN0Occupancy, {"matrix",Hamiltonian::ACBN0Occupancy::Matrix},
+                                   {"perOrbital",Hamiltonian::ACBN0Occupancy::PerOrbital});
 const auto kLoopEstimator = NAMES(SolidCalculation::HubbardLoop::Estimator, {"ACBN0",SolidCalculation::HubbardLoop::Estimator::ACBN0},
                                   {"linearResponse",SolidCalculation::HubbardLoop::Estimator::LinearResponse});
 const auto kProjector = NAMES(Hamiltonian::HubbardProjectorKind, {"siteLMultiplets",Hamiltonian::HubbardProjectorKind::SiteLMultiplets},
@@ -1031,9 +1033,10 @@ json PostJson(const PostAction& a)
     json p=json::object();
     switch (a.kind)
     {
-    case PostAction::Kind::EstimateHubbardU: break;
+    case PostAction::Kind::EstimateHubbardU: if (a.occupancy) p["occupancy"]=NameOf(*a.occupancy,kACBN0Occupancy); break;
     case PostAction::Kind::HubbardLoop:
         p={{"maxOuter",a.maxOuter},{"tolU_eV",a.tolU_eV},{"estimator",NameOf(a.estimator,kLoopEstimator)}};
+        if (a.occupancy) p["occupancy"]=NameOf(*a.occupancy,kACBN0Occupancy);
         if (a.estimator==SolidCalculation::HubbardLoop::Estimator::LinearResponse)
         { p["nq"]=QMeshJson(a.nq); p["perturb"]=a.perturb; p["tol"]=a.tol; p["maxIter"]=a.maxIter; p["restart"]=a.restart; }
         break;
@@ -1071,10 +1074,13 @@ PostAction PostFromJson(const json& j, const std::string& path)
     const json& body=j.begin().value();
     PostAction a;
     Fields f(body,path+"."+name);
-    if (name=="estimateHubbardU")        a.kind=PostAction::Kind::EstimateHubbardU;
+    // ACBN0's renormalisation, read only where an ACBN0 estimate runs (elsewhere it is an unknown key: Done() throws).
+    auto occupancy=[&]{ if (body.contains("occupancy")) { Hamiltonian::ACBN0Occupancy o{}; f.GetEnum("occupancy",o,kACBN0Occupancy); a.occupancy=o; } };
+    if (name=="estimateHubbardU")        { a.kind=PostAction::Kind::EstimateHubbardU; occupancy(); }
     else if (name=="hubbardLoop")
     {
         a.kind=PostAction::Kind::HubbardLoop; f.Get("maxOuter",a.maxOuter); f.Get("tolU_eV",a.tolU_eV); f.GetEnum("estimator",a.estimator,kLoopEstimator);
+        if (a.estimator==SolidCalculation::HubbardLoop::Estimator::ACBN0) occupancy();
         // The response keys only with the estimator that reads them: under ACBN0 they are unknown keys (Done() throws), never silently ignored.
         if (a.estimator==SolidCalculation::HubbardLoop::Estimator::LinearResponse)
         { GetQMesh(f,a.nq,path+"."+name); f.Get("perturb",a.perturb); f.Get("tol",a.tol); f.Get("maxIter",a.maxIter); f.Get("restart",a.restart); }
@@ -2690,7 +2696,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         case K::EstimateHubbardU:
         {
             json est=json::array(); std::ostringstream os;
-            for (const auto& e : calc->EstimateHubbardU())
+            for (const auto& e : calc->EstimateHubbardU(a.occupancy))
             {
                 est.push_back({{"site",e.site},{"l",e.l},{"Ubar_eV",e.Ubar*kHaToEV},{"Jbar_eV",e.Jbar*kHaToEV},{"Ueff_eV",e.Ueff()*kHaToEV}});
                 os<<" site"<<e.site<<" l="<<e.l<<" Ueff="<<e.Ueff()*kHaToEV<<" eV;";
@@ -2699,7 +2705,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         }
         case K::HubbardLoop:
         {
-            SolidCalculation::HubbardLoop lp; lp.maxOuter=a.maxOuter; lp.tolU_eV=a.tolU_eV; lp.estimator=a.estimator;
+            SolidCalculation::HubbardLoop lp; lp.maxOuter=a.maxOuter; lp.tolU_eV=a.tolU_eV; lp.estimator=a.estimator; lp.acbn0Occupancy=a.occupancy;
             lp.nq=a.nq; lp.krylov=KrylovParams{.tol=a.tol}; lp.krylov.maxIter=a.maxIter; lp.krylov.restart=a.restart; lp.perturbed=a.perturb;
             auto L=calc->ConvergeHubbardU(stages.back().params, lp);
             rj["estimator"]=NameOf(a.estimator,kLoopEstimator);

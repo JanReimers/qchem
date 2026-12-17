@@ -116,6 +116,9 @@ struct RunSpec
         double              tolU_eV  = 1e-4;      //!< hubbardLoop: |dU| convergence per manifold (eV)
         //! hubbardLoop: the U estimator (`"ACBN0"` | `"linearResponse"`); linearResponse also reads nq / perturb / tol / maxIter / restart below
         SolidCalculation::HubbardLoop::Estimator estimator = SolidCalculation::HubbardLoop::Estimator::ACBN0;
+        //! estimateHubbardU / an ACBN0 hubbardLoop: `"occupancy"`, ACBN0's renormalisation, `"matrix"` | `"perOrbital"` (the paper's eq 10a);
+        //! unstated = the facade's default (SolidCalculation::kACBN0Occupancy)
+        std::optional<Hamiltonian::ACBN0Occupancy> occupancy;
         ivec3_t             nq{1,1,1};            //!< independentResponse / hubbardLinearResponse: the q-mesh, `n` (cubic) or `[n1,n2,n3]` in the file (must divide the k-mesh; 1 = q = 0 of this cell)
         std::vector<size_t> perturb;              //!< hubbardLinearResponse / an LR hubbardLoop (empty = the manifolds carrying +U, else all) / hubbardFiniteDifference (empty = {0}): manifold indices
         double              tol      = 1e-8;      //!< hubbardLinearResponse / LR hubbardLoop: Krylov relative residual

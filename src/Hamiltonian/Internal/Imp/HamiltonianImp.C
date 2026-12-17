@@ -46,7 +46,7 @@ template <class T> std::optional<HubbardHandle> tHamiltonianImp<T>::MakeHubbardH
             h.channels=std::shared_ptr<const HubbardChannels>(t, ch);
             h.target  =std::shared_ptr<HubbardUTarget>(t, target);
             std::shared_ptr<HubbardProjection> p(t, proj);
-            h.makeACBN0=[p]{return std::unique_ptr<ACBN0Estimator>(std::make_unique<ACBN0>(p));};
+            h.makeACBN0=[p](ACBN0Occupancy occ){return std::unique_ptr<ACBN0Estimator>(std::make_unique<ACBN0>(p, occ));};
             return h;
         }
     return std::nullopt;
