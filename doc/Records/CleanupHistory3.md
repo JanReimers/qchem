@@ -2693,3 +2693,53 @@ its own row, V-PAIRPROJECTOR-D-BORROW, whose fold-saving measurement is on it (7
 The row as filed:
 
 | [G3] **V-PAIRPROJECTOR-HOME** (user 2026-11-22, a QUESTION to look into, not a known defect: *"Since IrrepCD is passing D into PairProjector, I consider these classes as tightly coupled, which is fine.  But then I want to know where PairProjector lives?  If it is outside qcChargeDensity then we should have design discussion."*; later: *"It might be a non-issue"*) | `PairProjector` is `qchem.BasisSet.PairProjector` (`src/BasisSet/PairProjector.C`), in the BasisSet library, outside ChargeDensity. Born of the user's one-of-N ruling 2026-11-08 (`doc/Records/VOneOfN_D2Design.md` §2): it replaced `Fitting::ScalarProjector`/`DensityProjector` so the density hub names no Fitting type. Implementers: Fitting's fitters, Hubbard_U, BasisSet's GPW/δ views; consumer: ChargeDensity (composite + irrep blocks); passed in by the Hamiltonian terms (`cd->Project(p)`). Today the projector does NOT receive D: it vends a per-block forward, and the density applies it to its own D. The fold-k work (lane A, user ruling (A) 2026-11-22) keeps that direction: `ForwardBlocks` VENDS a multi-block forward, and D stays in ChargeDensity. | a design discussion when this row comes up in the queue; not blocking anything · `src/BasisSet/PairProjector.C`, `src/ChargeDensity/Imp/CompositeCD.C:240` |
+
+## D-DECK-SRP ✅ (lane A 2026-12-17, lane-a-decksrp; plan in the notes folder, laneA-deck-srp-PLAN.md; user ruling (2) on the shared helpers)
+
+`src/Calculation/Imp/Deck.C` (3191 lines, five jobs) is now one unit of `module qchem.Deck` per job, each moved verbatim:
+- `DeckJson.C`: the schema, plus `ToJson(SolidSetup)`.
+- `DeckResolve.C`: a structure becomes a Material.
+- `DeckFiles.C`: --set, revisions, LoadDeck.
+- `DeckFactory.C`: the public Vet, Setup, Prepare, Build, View and the Contraction what-if.
+- `DeckRun.C`: Run.
+
+What the jobs share is the module `qchem.Deck.Internal`.  Its interface `Internal/Deck.C` holds declarations, the two name tables and
+the constants; the only bodies there are the two templates.  Its bodies live in `Internal/Imp/`:
+- `DeckHelpers.C`: the refusal, eV, postSCF names, q-meshes, gates and the basis block.
+- `DeckAdmission.C`: the factories' and Run's shared steps (AdmitSetup, SetupOf, PrepareOf, AdoptOf, ForBuild, SplitsAtResponse).
+- `DeckRelax.C`: relax and displace.
+
+Only the deck's Imp units import Internal; qchem.Deck's interface never does.  So a helper edit recompiles the Imp units and no importer.
+
+The first cut used an internal module PARTITION, `qchem.Deck:Shared`.  The user ruled (2) instead, 2026-12-17: "Yes I think (2) is the
+right way to go. ... my pattern is all non-inline definitions stay out of the module interface file."  The branch was rewritten
+before landing, so no partition reaches main.  Why the shared job STEPS are Internal and not only the small helpers: a function two modules share must be declared
+and defined in ONE module (attachment).  No helper needed a non-exported Deck name.  Each unit imports only what it uses: imports were
+dropped one at a time under RelChecked, 278 lines in all.
+
+Measured (CPU seconds for one compile, one at a time, at load ~9): the old `Deck.C` took 26.9 s (20.0 s at load ~3).  The new units:
+
+| Unit | CPU s |
+|---|---|
+| DeckJson | 12.6 |
+| DeckRun | 9.7 |
+| DeckRelax | 4.9 |
+| DeckFiles | 4.1 |
+| DeckFactory | 3.7 |
+| DeckResolve | 2.4 |
+| DeckAdmission | 2.1 |
+| DeckHelpers | 1.9 |
+| Internal/Deck | 0.2 |
+
+An edit to one job recompiles 2-13 s instead of 27 s.
+
+Checks:
+- `rundeck --check` and `--resolved` on all 82 decks in `decks/`: output identical before and after.
+- SERIAL short sweep 2487/2487.
+- anchordiff against lane B's serial `statedensity` sweep of the base: 0 movers of 2458.
+- RelChecked `allTests` builds.
+- A FRESH build directory builds `rundeck` and `UTCalculation` with 0 warnings.
+
+The row as filed:
+
+| [G4] **D-DECK-SRP: `Imp/Deck.C` is one 3125-line TU with five jobs** (lane A 2026-12-16, controller: file it, split later) | `src/Calculation/Imp/Deck.C` mixes the deck's JSON reading and writing (~1400 lines: SCF, accelerator, mesh, run options, postSCF, basis), the materials and inline-structure resolve, path and revision I/O (`LoadDeck`, `WriteRevision`, `ResolveBasisFile`), `Vet`, the relax / displace drivers (`RunRelax`, `Displace`) and `Run` / `Prepare` / `View`.  Any edit recompiles all of it, and a reader hunting the run sequence wades through the I/O.  Split into TUs of the one module: `Imp/DeckJson.C` (FromJson / ToJson), `Imp/DeckRun.C` (Resolve, Vet, Run, Prepare, View, the setup admission), `Imp/DeckRelax.C` (relax, displace); mechanical, 0 movers | when nothing else is in flight in Deck.C · this row |
