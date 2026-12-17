@@ -6,7 +6,7 @@
 // never decides; it is printed beside the measurement.  A smooth ΔH gives ⟨u|ΔH|u⟩ ~ λ_u (no amplification); an alias does not, and it is.
 //
 // TWO COMPARISONS, one row:
-//   STABILITY  max_u |δε_u| against the frontier scale / kConditioningStabilityMargin (the gap, or the smearing width of a smeared run): a
+//   STABILITY  max_u |δε_u| against the frontier scale / kConditioningStabilityMargin (the gap; the smearing width for a metal): a
 //              level that moves by a sizeable part of the gap can reorder the frontier, which is how a coarse raster wrecks a first iterate.
 //   ACCURACY   Σ_u n_u |δε_u| against the run's energy target: a first-order energy error on the near-null directions (no calibration).
 // Each reading comes from BOTH rung kinds the pilot builds at its fixed D: the ALIAS pair (the run's rasters against x + 8) and the BALL pair
@@ -47,8 +47,8 @@ export namespace qchem::policy
         NearNullReading alias, ball;     //!< the two rung kinds (ball empty when the pilot built no ball pair)
         double xRun=0.0;                 //!< the run's raster exponent (the density / V_long raster the alias pair measured)
         std::optional<std::pair<double,double>> before;   //!< the previous round's (x, alias maxShift): two pairs give a slope
-        double frontier=0.0;             //!< the gap (Ha), or the smearing width on a smeared run; <= 0: no frontier to hold (a hole, a metal)
-        bool   smeared=false;            //!< \a frontier is the smearing width
+        double frontier=0.0;             //!< the gap (Ha), or the smearing width where a smeared run's gap closes below it; <= 0: none (a hole, a kT 0 metal)
+        bool   smeared=false;            //!< \a frontier is the smearing width (the gap closed: a metal)
         double target=0.0;               //!< the run's energy target (eps x atoms)
         bool   rasterStated=false, ballStated=false;
         double lambdaMin=0.0;            //!< the basis's smallest S eigenvalue, for the refusal (and the [basis trim] floor, cited)
@@ -62,6 +62,14 @@ export namespace qchem::policy
     //! scale and the decision, and returns what the pilot must do.  A REFUSAL (a stated raster that breaches, or the cap) THROWS policy::Refused
     //! with "-- To fix this, please ...": the run is not this basis's answer.
     ConditioningDecision JudgeConditioning(const ConditioningInputs& in);
+    //! \brief A STATED raster judged ON FAILURE (user ruling 2026-12-17, "(A) on failure"): the run's first iterate was REFUSED (UnphysicalStop) on
+    //! rasters the user stated, so the refusal becomes this policy's.  \a r5 / \a r10 are the alias pair readings at that D against x + 5 and x + 10
+    //! (V_loc long + Hartree); \a frontier as \c ConditioningInputs (0: none -- the prediction then asks for x + 10, the finest measured).  Files the
+    //! REFUSE row and RETURNS the run failure's sentence ("policy ConditioningVerdict: ..."), naming lambda_min, the measured shifts, the predicted x
+    //! and the keys to state -- the stage's UnphysicalEnergy failure carries it (an Outcome, as the bare first-energy refusal was).  A stated run that converges is
+    //! never judged (zero cost); (C), a warning for one that converges on lambda_min < 1e-6, is OpenWork's possible next step.
+    std::string JudgeStatedRasterOnFailure(const NearNullReading& r5, const NearNullReading& r10, double x, double frontier, bool smeared,
+                                                  double lambdaMin, const std::string& unphysical);
     //! The raster x that brings \a shift (measured at \a x) under \a limit: \a x + ln(shift/limit)/c, c the slope from \a before when it shows
     //! decay (>= the floor), else the floor; at least one plateau step when a pair shows the plateau.  0 when \a shift already meets \a limit.
     double PredictConditioningRaster(double shift, double x, double limit, const std::optional<std::pair<double,double>>& before);

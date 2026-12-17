@@ -21,21 +21,29 @@ ConditioningInputs Inputs(double aliasShift, double x, double frontier, bool sme
 }
 }
 
-// beta-MnO2 dense-d (its deck smears at kT 1e-3, so the frontier is the width): at x 14 the alias pair reads 2.0e-3 against 2.5e-4; the floor
-// slope (0.7) predicts x 16.95.  The sweep's own decay from x 14 (c 0.77 to x 22) puts the shift there at 2.1e-4: it meets 2.5e-4.
-TEST(ConditioningVerdict, DenseDPredictsARasterThatMeetsTheFrontier)
+// beta-MnO2 dense-d end to end (decks/panel/MnO2_dD_Default.json, lane S 2026-12-17, its pilot's three rounds): the frontier is the GAP
+// (64 mHa: the deck's kT 1e-3 stands in only for a metal), so the limit is 1.61e-2.  Round 0 at x 4.0 read 0.1316 -> x 7.0 (delivered 8.1);
+// round 1 at x 8.1 read 6.61e-2, a sub-floor slope from round 0 (the plateau) -> one plateau step, x 13.1 (delivered 16.0); round 2 at x 16.0
+// read 3.99e-3: MET.  The run converged at -93.4407315 (the vendored state's -93.4407483).
+TEST(ConditioningVerdict, DenseDClimbsToARasterThatMeetsItsGap)
 {
     report::Run run("ConditioningVerdict dense-d");
-    const ConditioningDecision d=JudgeConditioning(Inputs(1.97e-3, 14.0, 1e-3, true));
-    EXPECT_GE(d.xRaster, 16.5);
-    EXPECT_LE(d.xRaster, kConditioningXCap);
-    EXPECT_LT(1.97e-3*std::exp(-0.77*(d.xRaster-14.0)), 1e-3/kConditioningStabilityMargin) << "the measured decay meets the frontier there";
-    EXPECT_FALSE(d.ballUp);
-    // With the sweep's two pairs (x 9: 6.3e-2, x 14: 1.97e-3; slope 0.69, under the floor: the plateau step), still in range.
-    ConditioningInputs two=Inputs(1.97e-3, 14.0, 1e-3, true); two.before=std::pair{9.0, 6.3e-2};
-    const double x2=JudgeConditioning(two).xRaster;
-    EXPECT_GE(x2, 16.5);
-    EXPECT_LE(x2, kConditioningXCap);
+    const double gap=0.0643;
+    const ConditioningDecision r0=JudgeConditioning(Inputs(0.1316, 4.0, gap));
+    EXPECT_GT(r0.xRaster, 4.0);
+    EXPECT_LT(r0.xRaster, 9.0) << "from the floor slope: ln(0.1316 / 0.0161) / 0.7 = 3.0 above x 4";
+    ConditioningInputs i1=Inputs(6.61e-2, 8.1, gap); i1.before=std::pair{4.0, 0.1316};
+    EXPECT_NEAR(JudgeConditioning(i1).xRaster, 8.1+kConditioningPlateauStep, 1e-9) << "the plateau: one step";
+    ConditioningInputs i2=Inputs(3.99e-3, 16.0, gap); i2.before=std::pair{8.1, 6.61e-2};
+    const ConditioningDecision r2=JudgeConditioning(i2);
+    EXPECT_EQ(r2.xRaster, 0.0) << "met at x 16";
+    EXPECT_FALSE(r2.ballUp);
+    // Held to the smearing width instead (a metal), the same x 14 reading of the sweep (2.0e-3 against 2.5e-4) would ask for x ~17: still
+    // under the cap, and the sweep's own decay (c 0.77) meets it there.
+    const ConditioningDecision metal=JudgeConditioning(Inputs(1.97e-3, 14.0, 1e-3, true));
+    EXPECT_GE(metal.xRaster, 16.5);
+    EXPECT_LE(metal.xRaster, kConditioningXCap);
+    EXPECT_LT(1.97e-3*std::exp(-0.77*(metal.xRaster-14.0)), 1e-3/kConditioningStabilityMargin);
 }
 
 // From the plateau (x 4: 0.136) the floor slope predicts a raster past the plateau, never one inside it.

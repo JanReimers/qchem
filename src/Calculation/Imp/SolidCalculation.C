@@ -402,6 +402,9 @@ struct SolidCalculation::Imp
     size_t pilotLastAuditGeneration = 0;
     //! The pilot's start rasters were already raised once for the overlap's conditioning (\c Converge): never a second time.
     bool startRaisedForConditioning = false;
+    //! A STATED raster's refused first iterate, judged by policy ConditioningVerdict ("(A) on failure"): the failure's sentence (the stage's
+    //! UnphysicalEnergy failure carries it instead of the bare first-energy refusal).  Empty = not judged.
+    std::string statedConditioningFailure;
     //! The setup ladder's last excess (v2 quotient range audit, BuildRun): a rung that does not at least HALVE it has stopped helping --
     //! the term's error is no longer the raster's (beta-MnO2 at vlocEps 1e-3: 2.9e-5 -> 6.1e-7 -> 5.9e-7, the routing floor) -- so the
     //! ladder stops and refuses with the routing tolerance named.  Empty outside a ladder.
@@ -1499,7 +1502,8 @@ std::optional<SCFFailure> SolidCalculation::MakeFailure() const
     // way to the answer can raise Eee a long way (Na2: 1.71x, converged and correct).  Confining the
     // detector to runs that already failed means a mistake here costs a LABEL, never a good answer.
     if (!itsImp->converged && !Iterator()->UnphysicalStop().empty())
-        return fail(SCFFailure::Why::UnphysicalEnergy, Iterator()->UnphysicalStop());
+        return fail(SCFFailure::Why::UnphysicalEnergy, itsImp->statedConditioningFailure.empty() ? Iterator()->UnphysicalStop()
+                                                                                                : itsImp->statedConditioningFailure);
     if (!itsImp->converged)
         return d.ChargeSloshed()
              ? fail(SCFFailure::Why::ChargeSlosh,
@@ -1826,6 +1830,7 @@ void ReportBandSlotWeights(const std::string& label, const qchem::WaveFunction::
 
 const Setup& SolidCalculation::GetSetup() const {return *itsImp->setup;}
 
+namespace { std::string RasterName(const BasisSet::Gaussian::GPWTolerances& t); }   // below, beside the grid audit
 bool SolidCalculation::RunStage(const SCFParams& params)
 {
     assert(Iterator());
@@ -1889,6 +1894,36 @@ bool SolidCalculation::RunStage(const SCFParams& params)
     // whose first iterate was REFUSED (UnphysicalStop) is rebuilt ONCE on rasters whose alias e^-x does not exceed lambda_min
     // (x = ln(1/lambda_min), never below what it had) and run again; the pilot then audits as always.  Only a refused run pays: every
     // healthy start is untouched.  A STATED raster (accuracy 0) is the user's and keeps its refusal.
+    // A STATED RASTER, JUDGED ON FAILURE (policy ConditioningVerdict; user ruling 2026-12-17, "(A) on failure"): rasters the user stated
+    // (accuracy 0) keep their refusal, which becomes the conditioning verdict's -- the alias pair at the refused iterate's D against x + 5 and
+    // x + 10 (V_loc long + Hartree), naming lambda_min, the shifts, the predicted x and the keys.  A stated run that converges is never judged.
+    if (!itsImp->converged && !Iterator()->UnphysicalStop().empty() && !itsImp->setup->planeWave && itsImp->setup->rastersResolved)
+    {
+        const BasisSet::Gaussian::RasterExponents had=itsImp->ladder->DeliveredRasterExponents();
+        const double x=std::max(had.density, had.vlocLong);
+        auto at=[&](double dx)
+        {
+            BasisSet::Gaussian::GPWTolerances t=itsImp->setup->opts.solid.tolerances;
+            t.rasterX=std::max(t.rasterX, x+dx); t.vlocRasterX=std::max(t.vlocRasterX, x+dx);
+            const GridAuditResult A=CompareAtFixedD("conditioningVerdict", MakeFixedDPoint(), t, rvec3_t(0,0,0), RasterName(t));
+            policy::NearNullReading r;
+            for (const auto& row : A.nearNull)
+            {
+                double v=0.0;
+                for (size_t k=0;k<row.byTerm.size() && k<A.terms.size();k++)
+                    if (A.terms[k].entries=="Eee" || A.terms[k].label.find("LONG-range")!=std::string::npos) v+=row.byTerm[k];
+                if (std::fabs(v)>r.maxShift) { r.maxShift=std::fabs(v); r.lambda=row.lambda; r.weyl=row.weyl; r.where="spin "+row.spin+", block "+std::to_string(row.block); }
+            }
+            return r;
+        };
+        const policy::NearNullReading r5=at(5.0), r10=at(10.0);
+        const SCFIterator::IterationRow* last=LastRow();
+        const double gap=last ? last->ValueOf("gap") : 0.0;
+        const double g = gap>0.0 && gap<1e10 ? gap : 0.0;
+        const bool smeared=own.SmearingkT>0.0 && g<own.SmearingkT;   // the width stands in only where the gap closes (a metal)
+        itsImp->statedConditioningFailure=policy::JudgeStatedRasterOnFailure(r5, r10, x, smeared ? own.SmearingkT : g, smeared,
+                                                                            BasisSet::MinOverlapEigenvalue(*BasisView()), Iterator()->UnphysicalStop());
+    }
     if (!itsImp->converged && !Iterator()->UnphysicalStop().empty() && !itsImp->setup->planeWave
         && !itsImp->setup->rastersResolved && !itsImp->rastersSettled && !itsImp->startRaisedForConditioning)
     {
@@ -3158,7 +3193,11 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
             in.smeared=params.SmearingkT>0.0;
             const SCFIterator::IterationRow* last=LastRow();
             const double gap=last ? last->ValueOf("gap") : 0.0;
-            in.frontier = in.smeared ? params.SmearingkT : (gap>0.0 && gap<1e10 ? gap : 0.0);
+            // THE FRONTIER: the gap; the smearing width only when the gap closes below it (a metal) -- a smeared run with a real gap
+            // (beta-MnO2 dense-d: kT 1e-3 beside a 64 mHa gap) is held to its gap, as the ruling's "the gap (kT for a metal)".
+            const double g = gap>0.0 && gap<1e10 ? gap : 0.0;
+            in.smeared = in.smeared && g<params.SmearingkT;
+            in.frontier = in.smeared ? params.SmearingkT : g;
             in.target=target;
             in.ballStated=itsImp->setup->opts.solid.densityEcut>0.0;
             in.lambdaMin=BasisSet::MinOverlapEigenvalue(*BasisView());

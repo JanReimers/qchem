@@ -275,6 +275,23 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_RefusesAnAliasedVlongAtSetup_Lon
     EXPECT_NE(why.find("raise solid.tolerances.vlocRasterX"), std::string::npos) << why;
 }
 
+// A STATED raster JUDGED ON FAILURE (policy ConditioningVerdict; user ruling 2026-12-17, "(A) on failure"): the same stated x 4 with the
+// setup audit's allowance opened (solid.quotientAllowance 1e3, so the run reaches iteration 1) has its first iterate refused (+2.3e4 Ha), and the
+// refusal is the verdict's: the alias pair at that D against x + 5 / x + 10 (measured 1.35e3 / 1.23e3 Ha on the near-null direction, lambda 7.0e-7),
+// naming lambda_min and the keys to state.  Measured lane S 2026-12-17 (~/Code/qchem6-runs/MnO2/lane-s-verdict/dD_statedx4_q.log).
+TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_StatedRasterIsJudgedOnFailure_Long)
+{
+    auto deck=qchem::panel::LoadDeck("MnO2_dD_StatedX4.json");
+    deck["solid"]["quotientAllowance"]=1e3;
+    const auto o=qchem::panel::Run(deck, 2, "beta-MnO2 dense-d at a stated x 4, setup audit opened: the first iterate's refusal is the conditioning verdict's");
+    EXPECT_FALSE(o.run.converged);
+    const std::string& why=o.run.summary;
+    EXPECT_NE(why.find("ConditioningVerdict"), std::string::npos) << why;
+    EXPECT_NE(why.find("near-null"), std::string::npos) << why;
+    EXPECT_NE(why.find("solid.tolerances.rasterX >="), std::string::npos) << "names the key: " << why;
+    EXPECT_NE(why.find("1e-6"), std::string::npos) << "cites the [basis trim] floor: " << why;
+}
+
 // The SETUP LADDER (quotient range audit v2, user ruling 2026-11-27 "Yes, at setup"): at the default accuracy the run chose the rasters, so a
 // V_long outside its range is rebuilt one rung finer and audited again; when a rung stops halving the excess (here the loose vlocEps 1e-3 sets the
 // floor: 2.9e-5 -> 6.1e-7 -> 5.9e-7), the ladder stops and the run is refused before iteration 1 with the routing tolerance named.

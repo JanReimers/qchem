@@ -82,4 +82,26 @@ ConditioningDecision JudgeConditioning(const ConditioningInputs& in)
     return d;
 }
 
+std::string JudgeStatedRasterOnFailure(const NearNullReading& r5, const NearNullReading& r10, double x, double frontier, bool smeared,
+                                 double lambdaMin, const std::string& unphysical)
+{
+    // r10 ~ de(x) (x + 10 is near converged on the decay); r10 - r5 ~ de(x + 5): the pair the prediction fits.
+    const double at5=std::fabs(r10.maxShift-r5.maxShift);
+    const double limit=frontier>0.0 ? frontier/kConditioningStabilityMargin : 0.0;
+    double want = limit>0.0 ? PredictConditioningRaster(std::max(at5, 1e-300), x+5.0, limit, std::pair{x, r10.maxShift}) : 0.0;
+    if (want<=0.0) want=x+10.0;   // nothing to compare against at a wrecked iterate: the finest raster measured
+    want=std::min(std::max(want, x+5.0), kConditioningXCap);
+    const std::string why=std::format("the first iterate was refused on the STATED rasters (x {:.3g}: {}); at that D a near-null overlap direction "
+        "(lambda_u {:.3e}; the basis's smallest overlap eigenvalue {:.3e}, the [basis trim] report floor 1e-6) moves {:.3e} Ha against x + 5 and "
+        "{:.3e} Ha against x + 10 (the rigorous bound ||dH||/lambda_u there {:.3e}){} -- To fix this, please state solid.tolerances.rasterX >= {:.3g} "
+        "and solid.tolerances.vlocRasterX >= {:.3g} (or leave the rasters and accuracy unstated: the pilot sizes them)",
+        x, unphysical, r10.lambda, lambdaMin, r5.maxShift, r10.maxShift, r10.weyl,
+        frontier>0.0 ? std::format(", against {} {:.3e} Ha / {}", smeared ? "the smearing width" : "the gap", frontier, kConditioningStabilityMargin) : std::string(),
+        want, want);
+    Report("ConditioningVerdict", "REFUSE: the stated rasters cannot hold the basis's near-null directions", Verdict::Refuse, why, std::nullopt,
+           qchem::report::json{{"x",x},{"shiftAt5",r5.maxShift},{"shiftAt10",r10.maxShift},{"lambda",r10.lambda},{"lambdaMin",lambdaMin},
+                               {"weyl",r10.weyl},{"frontier",frontier},{"predictedX",want}});
+    return "policy ConditioningVerdict: the stated rasters cannot hold the basis's near-null directions -- "+why;
+}
+
 } // namespace qchem::policy
