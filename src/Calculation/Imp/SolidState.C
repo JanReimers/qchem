@@ -4,6 +4,7 @@ module;
 #include <cassert>
 module qchem.SolidState;
 import std.compat;
+import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // kRungGateC: what a state with no gpw.rungGateC was built on
 import qchem.Symmetry.Irrep;                    // Irrep, Spin, SpinIrreps
@@ -261,13 +262,8 @@ RestoreDensity(const SavedState& st, const BasisSet::Complex_BS& bs, SpinGroup g
     // later density is.  A block's twin is the SAME spatial irrep at the other spin (found by key, not at b + N).  A no-op without
     // a magnetic group.
     ProjectSpinPairs(D, bs, g);
-    auto cd=std::make_unique<tBlocked_CD<dcmplx>>(bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr);
-    for (const StateBlock& r : refs)
-    {
-        if (r.real) cd->Insert(maker.Make<double>(std::as_const(D).Of<double>()[r.irrep].Ref(), r.real, r.Overlap<double>(), r.irrep), r.irrep);
-        else        cd->Insert(maker.Make<dcmplx>(std::as_const(D).Of<dcmplx>()[r.irrep].Ref(), r.cplx, r.Overlap<dcmplx>(), r.irrep), r.irrep);
-    }
-    return O::Ok(std::unique_ptr<cDM_CD>(std::move(cd)));
+    return O::Ok(std::unique_ptr<cDM_CD>(DensityOnBlocks<dcmplx>(D, refs, bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr,
+                                                                 maker, "RestoreDensity")));
 }
 
 } //namespace qchem

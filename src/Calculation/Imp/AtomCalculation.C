@@ -4,6 +4,7 @@ module;
 module qchem.AtomCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
+import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.SetupDecisions;   // DIISEngageGate: the engage gate every setup shares (V-FACADE-SETUP)
@@ -461,20 +462,9 @@ void AtomCalculation::RecordState(StateRecord& r, std::optional<Smearing> smeari
 
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> AtomCalculation::RestoredDensity() const
 {
-    using namespace qchem::ChargeDensity;
-    auto cd=std::make_unique<tBlocked_CD<double>>(BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr);
-    size_t b=0;
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
-        {
-            const Irrep irr=ibs->GetIrrep(s);
-            if (!itsRestored.Has(irr) || itsRestored[irr].rows()!=ibs->GetNumFunctions())
-                throw std::logic_error("AtomCalculation: the restored density has no block for irrep "+irr.Label()+" of this basis");
-            cd->Insert(itsSetup->densityMaker.Make<double>(itsRestored[irr].Ref(), ibs, BasisView()->GetOverlap().Of<double>()[SpatialIrrep(ibs->GetSymt())], irr), irr);
-            ++b;
-        }
-    if (b!=itsRestored.size()) throw std::logic_error("AtomCalculation: the restored density has more blocks than this basis");
-    return cd;
+    BlockedMatrix D; D.Of<double>()=itsRestored;   // a share of every block, no element copied
+    return DensityOnBlocks<double>(D, StateBlocks(false), BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr,
+                                   itsSetup->densityMaker, "AtomCalculation: the restored density");
 }
 
 namespace

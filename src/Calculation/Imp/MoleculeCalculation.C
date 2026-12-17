@@ -4,6 +4,7 @@ module;
 module qchem.MoleculeCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
+import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Gaussian.Point.Factory;             // BasisSet::Gaussian::Factory
@@ -501,21 +502,9 @@ rvec3vec_t MoleculeCalculation::MakeForces() const
 
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeCarriedDensity(const Carry& carry) const
 {
-    using namespace qchem::ChargeDensity;
-    auto cd=std::make_unique<tBlocked_CD<double>>(BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr);
-    size_t b=0;
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
-        {
-            const Irrep irr=ibs->GetIrrep(s);
-            if (!carry.D.Has(irr) || carry.D[irr].rows()!=ibs->GetNumFunctions())
-                throw std::logic_error("qchem::MoleculeCalculation: the carried density has no block for irrep "+irr.Label()+" of this point's basis");
-            cd->Insert(itsSetup->densityMaker.Make<double>(carry.D[irr].Ref(), ibs, BasisView()->GetOverlap().Of<double>()[SpatialIrrep(ibs->GetSymt())], irr), irr);
-            ++b;
-        }
-    if (b!=carry.D.size())
-        throw std::logic_error("qchem::MoleculeCalculation: the carried density has more blocks than this point's basis");
-    return cd;
+    BlockedMatrix D; D.Of<double>()=carry.D;   // a share of every block, no element copied
+    return DensityOnBlocks<double>(D, StateBlocks(false), BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr,
+                                   itsSetup->densityMaker, "qchem::MoleculeCalculation: the carried density");
 }
 
 GridAuditResult MoleculeCalculation::MeshAudit(const qcMesh::MeshParams& reference) const
