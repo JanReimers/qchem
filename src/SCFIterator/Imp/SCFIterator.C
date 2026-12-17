@@ -396,9 +396,21 @@ template <class T> bool tSCFIterator<T>::HandOff(const HandOffRequest& h, bool r
     return reseated;
 }
 
-template <class T> SCFParams tSCFIterator<T>::ResolveMixing(const SCFParams& p, const MixingRecipe& autoRecipe) const
+// THE ITERATOR'S DEMAND (broken invariants, never a user's choice: the policy layer refuses each of these before anything is built).
+template <class T> void tSCFIterator<T>::RequireResolvedMixer(const SCFParams& p) const
 {
-    return qchem::ResolveMixing(p, MixesInGSpace(itsBS, itsCD.get()), itsAccelerator->ExtrapolatesFock(), autoRecipe);
+    using M=SCFParams::Mixing;
+    if (p.Mixer==M::Auto)
+        throw std::logic_error("SCFIterator::Iterate: Mixing::Auto reached the iterator -- the policy layer resolves the mixer (qchem.SCFRecipe "
+                               "ResolveStageMixer); a direct driver states Linear, Kerker or Pulay");
+    const bool gMixer = p.Mixer==M::Kerker || (p.Mixer==M::Pulay && p.KerkerG0>0.0);
+    if (gMixer && !MixesInGSpace(itsBS, itsCD.get()))
+        throw std::logic_error("SCFIterator::Iterate: a G-space mixer (Kerker, or Pulay with KerkerG0 > 0) on a run that cannot mix in G space");
+    if ((p.Mixer==M::Kerker && p.KerkerG0<=0.0) || (p.Mixer==M::Pulay && p.PulayDepth<=0))
+        throw std::logic_error("SCFIterator::Iterate: a mixer with its knob unfilled (Kerker with KerkerG0 <= 0, or Pulay with PulayDepth <= 0)");
+    if (p.Mixer==M::Pulay && itsAccelerator->ExtrapolatesFock())
+        throw std::logic_error("SCFIterator::Iterate: a Pulay density history beside an accelerator that keeps a Fock history (R1.1, "
+                               "doc/SCFRobustnessPlan.md A1, A2)");
 }
 
 template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
@@ -407,11 +419,10 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         throw std::logic_error("SCFIterator::Iterate: an iterator built to ADOPT a converged state (SeedRole::Adopted) never iterates -- "
                                "a state that fails its check is restarted on a fresh iterator");
     itsIterationCount=0;
-    // Mixing::Auto -> this run's mixer (CreateMixer reads the result).  A restart's mixing policy (the exact resume's pulayStart -> 0)
-    // is the facade's, applied before it calls in (tCalculation::ExactResumeMixing).
-    // A facade hands in a RESOLVED mixer (its own policy's recipe), so Auto reaches here only from a direct library driver (a unit test),
-    // which gets the library's named fallback.
-    const SCFParams ipar=ResolveMixing(callerParams, theAutoMixing);
+    // THE MIXER IS RESOLVED ABOVE (policy StageMixer, qchem.SCFRecipe ResolveStageMixer; OOD-SOLID G5, 2026-12-16): CreateMixer builds it
+    // as given.  A restart's mixing policy (the exact resume's pulayStart -> 0) is the facade's too (tCalculation::ExactResumeMixing).
+    RequireResolvedMixer(callerParams);
+    const SCFParams& ipar=callerParams;
     itsStageParams=ipar;
     // ★ THE RESIDUE BUCKET (doc/ParallelAndOraclePlan.md 1.1(a)).  report::Timed is EXCLUSIVE, so an outer
     // scope around the whole loop charges itself precisely what its children do NOT -- i.e. this bucket IS
@@ -1926,7 +1937,7 @@ template <class T> void tSCFIterator<T>::DisplayColumns(std::ostream& os, const 
 template <class T> std::unique_ptr<qchem::ChargeDensity::tDensityMixer<T>>
 tSCFIterator<T>::CreateMixer(const SCFParams& ipar, const tbs_t<T>*, const tDM_CD<T>*) const
 {
-    if (ipar.Mixer==SCFParams::Mixing::Pulay)   // ResolveMixing let it through only at KerkerG0 = 0: Pulay on D
+    if (ipar.Mixer==SCFParams::Mixing::Pulay)   // the policy (ResolveStageMixer) lets it through only at KerkerG0 = 0: Pulay on D
         return qchem::ChargeDensity::PulayDMixerFactory<T>(ipar.StartingRelaxRo, ipar.PulayDepth, ipar.PulayStart);
     return qchem::ChargeDensity::LinearMixerFactory<T>(ipar.StartingRelaxRo, ipar.MaxRelaxRo, ipar.MinRelaxRo);
 }
@@ -2067,7 +2078,7 @@ SolidSCFIterator::CreateMixer(const SCFParams& ipar, const tbs_t<dcmplx>* bs, co
 {
     namespace CD = qchem::ChargeDensity;
     using M = SCFParams::Mixing;
-    assert(ipar.Mixer!=M::Auto && "CreateMixer: Iterate resolves SCFParams::Mixer first");
+    assert(ipar.Mixer!=M::Auto && "CreateMixer: Iterate demands a resolved SCFParams::Mixer (RequireResolvedMixer)");
     switch (ipar.Mixer)
     {
     case M::Pulay:

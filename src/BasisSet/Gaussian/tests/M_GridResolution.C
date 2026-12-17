@@ -1,5 +1,5 @@
 // File: M_GridResolution.C  The grid builders' question asked of a Gaussian basis (V-BS-RASTER, user 2026-11-02): GridResolution on
-// every molecular Gaussian block and its whole-basis reduction tBasisSet::MakeResolution.
+// every molecular Gaussian block and its whole-basis reduction BasisSet::MakeResolution.
 //
 // Each tail is checked against its DEFINITION, evaluated independently of the formula that produced it: the spectrum of the sharpest
 // pair product (a Gaussian of exponent 2*alpha_max) at the returned cutoff, and the most diffuse primitive at the returned radius,

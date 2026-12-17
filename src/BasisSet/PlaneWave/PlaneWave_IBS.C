@@ -42,7 +42,7 @@ class PlaneWave_IBS
     , public Lattice::Orbital_DFT_IBS<PW_Evaluator>   // G-space DFT: MakeRepulsion3C/MakeOverlap3C (IS-A Orbital_DFT_IBS<dcmplx>)
     , public virtual Orbital_PP_IBS<dcmplx>              // G-space species-field assembly (a local field + a projector set)
     , public virtual AtomCentredOverlapSource<dcmplx>    // <k+G | an atom-centred function> (+U pseudo-atomic projectors)
-    , public         BasisSet::IrrepBasisSetImp<dcmplx> // supplies GetSymmetry/GetSymt/GetIrrep + itsSymmetry
+    , public         IrrepBasisSetImp<dcmplx> // supplies GetSymmetry/GetSymt/GetIrrep + itsSymmetry
     , public         PW_Evaluator                     // the shared grid engine (Cast() target for the mixins)
     , public         Symmetry::MonomialRepresentation // M_g = a phased permutation of the G list (S3; never a dense matrix)
 {
@@ -88,13 +88,13 @@ public:
     //! \param recip   the reciprocal lattice (its UnitCell matrix is \f$B=2\pi A^{-\top}\f$).
     //! \param irrep   the Bloch irrep (a BlochQN); \f$k\f$ = Symmetry::Lattice_3D::Getk(irrep).
     //! \param Ecut    plane-wave energy cutoff (Hartree): keep \f$G\f$ with \f$\tfrac12|k+G|^2<E_{cut}\f$.
-    PlaneWave_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const ReciprocalLattice& recip, const sym_t& irrep, double Ecut);
+    PlaneWave_IBS(const std::shared_ptr<BasisCache>& cache, const ReciprocalLattice& recip, const sym_t& irrep, double Ecut);
 
     //! \brief Convenience constructor for tests/callers that work directly in BZ-grid indices: builds
     //! the Bloch irrep \c BlochFactory(N,kIndex) and delegates to the primary constructor above.
     //! \param N       Brillouin-zone grid divisions (context for the integer k-label).
     //! \param kIndex  integer k-label; the fractional crystal momentum is \f$k = kIndex/N\f$.
-    PlaneWave_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const ReciprocalLattice& recip, const ivec3_t& N,
+    PlaneWave_IBS(const std::shared_ptr<BasisCache>& cache, const ReciprocalLattice& recip, const ivec3_t& N,
                   const ivec3_t& kIndex, double Ecut);
 
     // --- Orbital_DFT_IBS<dcmplx> capability: density-driven KS assembly in reciprocal space. ---
@@ -144,10 +144,10 @@ public:
 
     //! \brief Create this basis's auxiliary plane-wave density-fit basis (a distinct PlaneWaveFit_IBS over
     //! the same \f$\{G\}\f$ grid): the Orbital_DFT_IBS<dcmplx> factory seam a Hartree term obtains its fitter through.
-    virtual BasisSet::cFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl) const override;
+    virtual cFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl) const override;
     //! \brief Create this basis's auxiliary plane-wave potential (Vxc) fit basis (the overlap-metric sibling):
     //! a distinct PlaneWaveFit_IBS the XC term obtains its scalar fitter through.
-    virtual BasisSet::cFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const BasisSet::FitQuadrature* quad, double fitCutoffFactor) const override;
+    virtual cFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitQuadrature* quad, double fitCutoffFactor) const override;
 
     virtual std::string Name      () const override {return "PlaneWave";}
     virtual std::string BasisSetID() const override; // geometry-aware cache key (Name + k, Ecut, nG)

@@ -259,13 +259,11 @@ public:
     using BoundaryHook = std::function<bool(size_t iteration)>;   //!< \a iteration: the one that just ended (this Iterate's count)
 
     virtual ~SCFIterator() = default;
-    //! Iterate resolves \c ipar.Mixer first (\c ResolveMixing), so \c Mixing::Auto becomes this run's mixer.
+    //! Iterate on \a ipar, whose mixer is RESOLVED (\c Mixer never \c Auto, its knobs filled): the policy layer resolves it (qchem.SCFRecipe
+    //! \c ResolveStageMixer, OOD-SOLID G5), and a direct driver (a library test) states Linear, Kerker or Pulay.  THROWS
+    //! \c std::logic_error on \c Auto, on a G-space mixer this run cannot build, and on a density history beside an accelerator that keeps a
+    //! Fock history (R1.1): broken invariants, since the policy layer refuses each of them before anything is built.
     virtual bool Iterate(const SCFParams& ipar) = 0;
-    //! \a p with \c Mixer resolved for THIS run (never \c Auto): the mixer \c Iterate will build.  Public for the
-    //! facade, which prints the mixer on its banner and caps a restart's LINEAR step -- both must see the resolved
-    //! mixer, not the caller's \c Auto.  \a autoRecipe = what \c Auto becomes where it is not linear: the facade's POLICY
-    //! (\c qchem::AutoMixingRecipe, OOD-SOLID-Cleanup G4 item 3), stated by every caller -- the library picks no recipe here.
-    virtual SCFParams ResolveMixing(const SCFParams& p, const MixingRecipe& autoRecipe) const = 0;
     virtual void SetObserver(Observer obs) = 0;
     virtual void SetBoundaryHook(BoundaryHook hook) = 0;
     //! The trace's optional columns (\c TraceColumns), stated by the facade that builds this iterator, before \c Iterate (the header is
@@ -349,13 +347,14 @@ private:
 public:
     virtual ~tSCFIterator();
     bool Iterate(const SCFParams& ipar) override;
-    SCFParams ResolveMixing(const SCFParams& p, const MixingRecipe& autoRecipe) const override;
     //! R1.3: print \a h in the one hand-off format; \a reseat re-seats the field mixer on the current D (history dropped).
     //! Returns whether anything was re-seated.
     bool HandOff(const HandOffRequest& h, bool reseat);
     //! Rebuild the (adaptive, linear) mixer under SCFParams::DeclinedDirectMinRelax and say why: the one place the waiting / declined
     //! direct minimiser's ceiling is installed (CLAUDE.md: 0.2-0.3, never 1.0).  Sets \c itsDeclinedRelaxApplied.
     void CapLinearStepForDirectMin(const SCFParams& ipar, const std::string& why);
+    //! \c Iterate's demand on its params: a RESOLVED mixer this run can build (THROWS \c std::logic_error otherwise; see \c Iterate).
+    void RequireResolvedMixer(const SCFParams& p) const;
 
     // The face's telemetry wiring (\c SCFIterator): display and run control, never physics.
     void SetObserver(Observer obs) override {itsObserver=std::move(obs);}
@@ -456,7 +455,8 @@ protected:
     //! needs is passed in, so iterator state stays private.
     virtual std::unique_ptr<qchem::ChargeDensity::tDensityMixer<T>>
         CreateMixer(const SCFParams& ipar, const tbs_t<T>* bs, const tDM_CD<T>* seed) const;
-    //! Can this run mix the density in G space (Kerker / Pulay)?  Decides what \c ResolveMixing turns \c Mixing::Auto into.
+    //! Can this run mix the density in G space (Kerker, Kerker-preconditioned Pulay)?  \c Iterate's invariant check: the policy layer
+    //! knows it by structure (a cell yes, a molecule or an atom no) and resolves the mixer from that.
     virtual bool MixesInGSpace(const tbs_t<T>*, const tDM_CD<T>*) const {return false;}
 
 private:

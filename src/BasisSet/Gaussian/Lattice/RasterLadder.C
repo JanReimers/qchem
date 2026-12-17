@@ -96,13 +96,13 @@ public:
     //! \param ppSharpness the local PP's \c LocalPPSharpness (0: none known -- a bare block's ladder; V_long then files no audit row
     //!        here).  STEP 1 states it as this one number; step 2 replaces it with the PP set's own resolution answer, combined with
     //!        the basis's (the PP sharper than the orbital basis is exactly what it must size).
-    GpwRasterLadder(const UnitCell& cell, const BasisSet::Resolution& resolution, double resolutionEps, double densityEcut, double cutoffFactor,
+    GpwRasterLadder(const UnitCell& cell, const Resolution& resolution, double resolutionEps, double densityEcut, double cutoffFactor,
                     double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol, double ppSharpness=0.0);
 
     //! \brief THE SIZES this constructor would build, from the same arguments, WITHOUT building a level (\c RasterLadderSizes): the same
     //! level plan (\c PlanLevels), each level's divisions from \c PlaneWave::PredictFFTGrid.  The ladder the constructor builds is
     //! checked level by level against its own plan (it THROWS on a disagreement), so the two cannot drift.
-    static RasterLadderSizes PredictSizes(const UnitCell& cell, const BasisSet::Resolution& resolution, double resolutionEps, double densityEcut,
+    static RasterLadderSizes PredictSizes(const UnitCell& cell, const Resolution& resolution, double resolutionEps, double densityEcut,
                                           double cutoffFactor, double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol);
 
     //! The tolerance a ladder asks the basis's resolution at.  Any eps in (0,1) names the same pair exponents (the Gaussian answer is
@@ -186,7 +186,7 @@ public:
 private:
     //! The rules alone: the members every size reads (alpha_max, the floors, the tolerances, L0's cutoff), no level built.
     struct PlanOnly {};
-    GpwRasterLadder(PlanOnly, const UnitCell& cell, const BasisSet::Resolution& resolution, double resolutionEps, double densityEcut,
+    GpwRasterLadder(PlanOnly, const UnitCell& cell, const Resolution& resolution, double resolutionEps, double densityEcut,
                     double cutoffFactor, double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol, double ppSharpness);
     //! One level as the plan states it: its cutoff, its raster (a Nyquist radius, or stated divisions when \c statedN.x > 0), and the
     //! divisions \c PredictFFTGrid gives that raster.
@@ -230,10 +230,10 @@ private:
 //! \brief Build a ladder over \a cell from \a mol's one Gaussian orbital block (its \c MakeResolution).  The one place a ladder is made
 //! from a molecular basis: \c BasisSet::Lattice::MakeRasterLadder (per geometry point) and a bare block's convenience ctor both call it.
 //! Throws if \a mol has more than one orbital block, or none that is Gaussian.
-std::shared_ptr<const GpwRasterLadder> MakeRasterLadder(const UnitCell& cell, const BasisSet::Real_BS& mol, const RasterLadderInputs& in,
+std::shared_ptr<const GpwRasterLadder> MakeRasterLadder(const UnitCell& cell, const Real_BS& mol, const RasterLadderInputs& in,
                                                         double ppSharpness=0.0);
 //! \brief The SIZES \c MakeRasterLadder would build (\c GpwRasterLadder::PredictSizes), from the same inputs, building no level.
-RasterLadderSizes PredictRasterLadderSizes(const UnitCell& cell, const BasisSet::Real_BS& mol, const RasterLadderInputs& in);
+RasterLadderSizes PredictRasterLadderSizes(const UnitCell& cell, const Real_BS& mol, const RasterLadderInputs& in);
 
 //! One diagnostic line for any stored grid: FFT divisions, Ecut, nG and the spectral extent |G|min / |G|max (also printed by the fit
 //! factories for the grid they wrap).

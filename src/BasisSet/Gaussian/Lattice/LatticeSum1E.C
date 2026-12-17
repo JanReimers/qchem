@@ -124,7 +124,7 @@ struct StreamFold
 //! to be sized from them.  `Calculation/Imp/SolidCalculation.C` asks for exactly ONE of them
 //! (`MaxExponent`) and used to cross-cast to a seventeen-method interface to do it.
 class GaussianSharpness
-    : public virtual BasisSet::GridResolution
+    : public virtual GridResolution
 {
 public:
     virtual ~GaussianSharpness() = default;
@@ -133,7 +133,7 @@ public:
     //! \f$\tfrac12G^2=2pL\f$; the sharpest pair is \f$p=2\alpha_{\max}\f$ (cutoff \f$4\alpha_{\max}L\f$), the most diffuse
     //! \f$p=2\alpha_{\min}\f$ (coarse cutoff \f$4\alpha_{\min}L\f$), and \f$e^{-\alpha_{\min}r^2}<\epsilon\f$ past
     //! \f$r=\sqrt{L/\alpha_{\min}}\f$.  The LMultiplets' polynomial prefactors are ignored (a tolerance, not a bound).
-    virtual BasisSet::Resolution MakeResolution(double eps) const override
+    virtual Resolution MakeResolution(double eps) const override
     {
         const double L=std::log(1.0/eps);
         return {.cutoff=4.0*MaxExponent()*L, .coarseCutoff=4.0*MinExponent()*L, .radius=std::sqrt(L/MinExponent())};
@@ -328,7 +328,7 @@ public:
     //! \brief The SAME sum before the phases: every nonzero image value \f$\chi_i(r_q-R)\f$ that \c BlochPointValues adds, in its
     //! order, so \c PointImages::Bloch at the phases of any k reproduces \c BlochPointValues at that k BIT FOR BIT.  k-independent:
     //! one record serves every k-block over this basis (the shared δ-fit \f$\Phi\f$, lane S 2026-11-19).
-    virtual BasisSet::PointImages MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const = 0;
+    virtual PointImages MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const = 0;
     //! \brief How far from its centre this basis's IMAGE-TAIL screen keeps an image (the largest per-function reach), or 0 under the
     //! pointwise 1e-10 floor, whose \c sqrt(-ln 1e-10/alpha) enumerations already cover it.  CLIENT: an evaluator that lists its own
     //! images (\c GPW_Evaluator) widens its list to this, so the screen -- not the list -- decides what is summed (lane S 2026-12-14).
@@ -336,7 +336,7 @@ public:
     //! \brief The SAME sum before the phases for \c BlochPointGradients: one k-independent record per Cartesian direction, so
     //! \c PointImages::Bloch of each at any k's phases is that direction's table BIT FOR BIT (the GGA \f$\nabla\Phi\f$ shared across k, lane S
     //! 2026-12-01).
-    virtual std::array<BasisSet::PointImages,3> MakePointGradientImages(const rvec3vec_t& pts, const UnitCell& A) const = 0;
+    virtual std::array<PointImages,3> MakePointGradientImages(const rvec3vec_t& pts, const UnitCell& A) const = 0;
     //! \brief THE DERIVATIVE of a point-set quadrature over \c BlochPointValues, beside it (GeometryOptimizationPlan §13.2; the user's
     //! 2026-11-08 "derivative beside" ruling; lane B 2026-11-19): for \f$E=\sum_q c_q\,\mathrm{Re}\sum_{ij}D_{ji}\overline{\Phi_{qi}}\Phi_{qj}\f$
     //! (= Re Tr(D M), M the point-set matrix a quadrature with weights x field \a c assembles) at FIXED \a c and Hermitian \a D:

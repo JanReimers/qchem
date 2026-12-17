@@ -1,0 +1,63 @@
+#!/bin/bash
+# audit-fold-borrowers -- OOD-SOLID V-PAIRPROJECTOR-D-BORROW, the SEAL (user ruling 2026-12-17: "(c) seal now, invert later").
+#
+# The k-fold sums several blocks' D before the grid (lane H 2026-12-16: 7-34x faster than block by block), so a density LENDS its D to the
+# fold through BasisSet::FoldBlockD.  That loan must not be a door to D around the ChargeDensity hub (user: "I know I can get D through that
+# PairProjector struct ... and avoid the hub change bureaucracy").  FoldBlockD keeps its D private; the ONE accessor is the protected
+# FoldBorrower::LentD, so reading a lent D needs a class that derives from FoldBorrower BY NAME.  This audit holds those classes to the list
+# ruled below.  To compute something else from D, ask the density (a hub change: bring the diff, CLAUDE.md "Never route around a hub");
+# adding a borrower here is itself a ruling, cited in the commit that adds it.
+# FAILS when:
+#   - a class or struct derives from FoldBorrower and is not on the list (or a listed one is gone);
+#   - FoldBlockD names a friend other than FoldBorrower, or LentD is defined outside src/BasisSet/PairProjector.C.
+# Scans src/, CLIapps/, IntegrationTests/ (*.C, *.H) and pybind/ (*.cpp, *.h), comments and string literals blanked.
+#   scripts/audit-fold-borrowers [repo-root]
+set -eu
+ROOT="${1:-$(dirname "$0")/..}"
+python3 - "$ROOT" <<'PY'
+import re, sys, glob, os
+root = sys.argv[1]
+
+# THE BORROWERS, as ruled 2026-12-17: the projection fold and its per-block default, the Hartree force/virial fold and its per-block default.
+RULED = {
+    ("src/BasisSet/Internal/Imp/FoldedForward.C",     "FoldedForward"),
+    ("src/BasisSet/Imp/PairProjector.C",              "PerBlockForward"),
+    ("src/Fitting/Internal/GSpaceDensityFitter.C",    "FoldedRepulsionTerms"),
+    ("src/Fitting/Imp/CoulombOperator.C",             "PerBlockRepulsion"),
+}
+HOME = "src/BasisSet/PairProjector.C"   # FoldBlockD, FoldBorrower and LentD live here, and only here
+
+TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|R"([^(\s]*)\(.*?\)\1"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
+def code_only(text):
+    return TOKEN.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text)
+
+BORROWER = re.compile(r'\b(?:class|struct)\s+(\w+)\s*(?:final\s*)?:([^{;]*)\{', re.S)
+LENTD_DEF = re.compile(r'\bLentD\s*\([^()]*\)\s*(?:const\s*)?\{', re.S)
+found, problems = set(), []
+for d, exts in (("src", ("C", "H")), ("CLIapps", ("C", "H")), ("IntegrationTests", ("C", "H")), ("pybind", ("cpp", "h"))):
+    for ext in exts:
+        for path in glob.glob(os.path.join(root, d, "**", "*." + ext), recursive=True):
+            rel = os.path.relpath(path, root)
+            code = code_only(open(path, encoding="utf-8", errors="replace").read())
+            for m in BORROWER.finditer(code):
+                if re.search(r'\bFoldBorrower\b', m.group(2)): found.add((rel, m.group(1)))
+            if rel != HOME and LENTD_DEF.search(code):
+                problems.append(f"{rel}: defines a LentD -- the one accessor lives in {HOME}")
+            if rel == HOME:
+                body = re.search(r'\bclass\s+FoldBlockD\s*\{(.*?)\n\};', code, re.S)
+                if not body: problems.append(f"{rel}: class FoldBlockD not found")
+                else:
+                    friends = re.findall(r'\bfriend\b[^;]*;', body.group(1))
+                    if [re.sub(r'\s+', ' ', f) for f in friends] != ["friend class FoldBorrower;"]:
+                        problems.append(f"{rel}: FoldBlockD's friends are {friends}; the only one ruled is FoldBorrower")
+
+for rel, cls in sorted(found - RULED):
+    problems.append(f"{rel}: class {cls} derives from FoldBorrower and is not a ruled borrower (ask the density instead, or bring a ruling)")
+for rel, cls in sorted(RULED - found):
+    problems.append(f"{rel}: the ruled borrower {cls} is gone -- update this audit's list in the same commit")
+if problems:
+    print("audit-fold-borrowers: FAILED")
+    for p in problems: print("  " + p)
+    sys.exit(1)
+print(f"audit-fold-borrowers: OK, {len(found)} borrowers of a lent D, all ruled: " + ", ".join(c for _, c in sorted(found, key=lambda x: x[1])))
+PY

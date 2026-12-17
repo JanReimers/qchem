@@ -45,6 +45,7 @@ add_executable(UTCalculation ../../Common/tests/gtestmain.C
     BeckeMeshClimb.C   # the Becke climb (qchem.BeckeMeshClimb) on a synthetic error model (ported from src/Mesh/tests/BeckeClimbTests.C)
     ClimbParity.C   # V-PILOT-CLIMB step 1: qchem.Climb against ClimbBeckeLadder and BallClimb::Climb, bit for bit (goes with the old loops)
     RasterPilotBall.C   # the raster pilot's density-ball climb rule, replayed on LiCoO2 / O2 / Mn2 / Li readings (lane B 2026-12-04)
+    StageMixer.C        # policy StageMixer: what Auto and the explicit mixers resolve to, and what is refused (OOD-SOLID G5, moved from UTSCFIterator)
     SCFRecipe.C         # the SCF recipe policy: Auto == the pre-B5 policy cell for cell, the named regimes, the deck key (B5)
     BasisMenu.C         # the orbital-basis menu a structure offers (qchem.BasisMenu, lane G 2026-11-21)
     RunPolicyLeak.C     # a run's density route is its own, not the last solid's (D-MUTABLE-STATICS-RUNPOLICY; knownRed until group E)

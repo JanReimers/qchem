@@ -40,7 +40,7 @@ namespace Radial
 //  is a complete identity.  This lives in BasisSet/Atom because it is atom-specific: the structure-neutral
 //  BasisSet layer knows only the single BasisSetID (a neutral class that reaches for RadialID/AngularID has
 //  a design flaw -- it should compose from BasisSetID instead; cf. the RKB Orbital_RKB_IBS_Imp).
-class RadialAngularID : public virtual BasisSet::IrrepBasisSet_IDs
+class RadialAngularID : public virtual IrrepBasisSet_IDs
 {
 public:
     virtual std::string  RadialID() const=0;
@@ -60,23 +60,23 @@ public:
 // paths follow -- after which this derivation drops and nothing evaluates an atom block from outside.
 // (Step (2), an HONEST op(r) with real Y_lm, is explicitly out of scope -- user 2026-08-22.)
 template <isOpr_Evaluator E> class IrrepBasisSetImp
-    : public virtual BasisSet::Evaluatable_IBS<double>
+    : public virtual Evaluatable_IBS<double>
     , public virtual RadialAngularID   // atom identity: RadialID/AngularID compose BasisSetID
-    , public virtual BasisSet::ImplicitAngular_IBS  // the Y_lm is carried by the IRREP, not the function
-    , public BasisSet::IrrepBasisSetImp<double> //Pulls in Symmetry support
+    , public virtual ImplicitAngular_IBS  // the Y_lm is carried by the IRREP, not the function
+    , public ::qchem::BasisSet::IrrepBasisSetImp<double> //Pulls in Symmetry support
     , public Symmetry::IdentityRepresentation<double>   // an l block stores the RADIAL factor: identity under every op fixing
                                                          // the nucleus (D^l acts on the implicit m partners) -- V-BS-SYMMETRY S3
 {
 public:
-    IrrepBasisSetImp(const std::shared_ptr<BasisSet::BasisCache>& cache, const sym_t& yl) : BasisSet::IrrepBasisSetImp<double>(yl, cache)
+    IrrepBasisSetImp(const std::shared_ptr<BasisCache>& cache, const sym_t& yl) : ::qchem::BasisSet::IrrepBasisSetImp<double>(yl, cache)
         , Symmetry::IdentityRepresentation<double>(Symmetry::Stabiliser::FixingPoint(rvec3_t(0,0,0))) {}
 
     virtual size_t GetNumFunctions() const override {return Cast().size();}
     // using statements in the final class don't seem to work, so we need to function forward.
     virtual rvec_t     operator() (const rvec3_t& r) const override {return Cast().operator()(r);}
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, BasisSet::CentreJets<double>&) const override
-        {return BasisSet::NoGeometryDerivativeYet<size_t>("a radial (atom) block", "function jets");}
+    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<double>&) const override
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<size_t>("a radial (atom) block", "function jets");}
     virtual rvec3vec_t Gradient   (const rvec3_t& r) const override {return Cast().Gradient  (r);}
 
     // ImplicitAngular_IBS -- an atom block IS radial: its functions omit the irrep's Y_lm (see the face).
@@ -97,13 +97,13 @@ protected:
 //  Fit_IBS also uses Overlap.
 //
 template <is1E_Evaluator E> class Integrals_Overlap
-: public virtual BasisSet::Integrals_Overlap<double>   // the Make half only, shared by the orbital and fit sets (Q1: EFit_IBS caches it)
+: public virtual ::qchem::BasisSet::Integrals_Overlap<double>   // the Make half only, shared by the orbital and fit sets (Q1: EFit_IBS caches it)
 {
 public:
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
     virtual bool CanPullbackOverlap() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<double>&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "overlap pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "overlap pullback");}
 protected:
     virtual smat_t<double> MakeOverlap() const override 
     {
@@ -117,13 +117,13 @@ protected:
     }
 };
 template <is1E_Evaluator E> class Integrals_Kinetic
-: public virtual BasisSet::Integrals_Kinetic<double>
+: public virtual ::qchem::BasisSet::Integrals_Kinetic<double>
 {
 public:
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
     virtual bool CanPullbackKinetic() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<double>&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "kinetic pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "kinetic pullback");}
 protected:
     // Builds the kinetic BUILDING BLOCK \f$\langle p^2\rangle=\langle -\nabla^2\rangle\f$ (NOT energy,
     // no 1/2 -- see BasisSet/Orbital_1E_IBS.C).  For atoms \f$-\nabla^2\f$ splits into the radial
@@ -141,13 +141,13 @@ protected:
     }
 };
 template <is1E_Evaluator E> class Integrals_Nuclear
-: public virtual BasisSet::Integrals_Nuclear<double>
+: public virtual ::qchem::BasisSet::Integrals_Nuclear<double>
 {
 public:
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
     virtual bool CanPullbackNuclear() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const hmat_t<double>&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "nuclear pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "nuclear pullback");}
 protected:
     virtual smat_t<double> MakeNuclear(const Structure* cl) const override 
     {
@@ -166,7 +166,7 @@ protected:
 
 // Use E prefix to avoid name clash with the interface class Fit_IBS
 template <isFit_Evaluator Evaluator> class EFit_IBS
-    : public virtual BasisSet::CachedOverlap   // the fit metric Overlap(): MakeOverlap cached in the parent's cache (Q1: fit sets only)
+    : public virtual CachedOverlap   // the fit metric Overlap(): MakeOverlap cached in the parent's cache (Q1: fit sets only)
     , public virtual Fit_IBS 
     , public Integrals_Overlap<Evaluator>
     , public IrrepBasisSetImp<Evaluator>
@@ -175,10 +175,10 @@ template <isFit_Evaluator Evaluator> class EFit_IBS
     using IrrepBasisSetImp<Evaluator>::Cast;
 public:
     //! The Coulomb fit: analytic, no mesh.
-    EFit_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const Evaluator& e)
+    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const Evaluator& e)
         : Fit_IBS(), IrrepBasisSetImp<Evaluator>(cache, Symmetry::YFactory()), Evaluator(e) {};
     //! The Vxc fit: the run's quadrature mesh \a projectionMesh, shared; \a st names its one centre.
-    EFit_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const Evaluator& e, const Structure& st, std::shared_ptr<const qcMesh::Mesh> projectionMesh)
+    EFit_IBS(const std::shared_ptr<BasisCache>& cache, const Evaluator& e, const Structure& st, std::shared_ptr<const qcMesh::Mesh> projectionMesh)
         : Fit_IBS(std::move(projectionMesh)), IrrepBasisSetImp<Evaluator>(cache, Symmetry::YFactory()), Evaluator(e), itsCentre(OneSite(st)) {};
     //! \brief What this set forces (doc/Pins.md pin 30; Group face step 3): at l = 0 every function is spherical about the atom, so it is
     //! the atom path's A1 Vxc fit and forces what that family forces about its centre (\c BasisSet::Forces: O(3) about the SITE); any other
@@ -186,7 +186,7 @@ public:
     //! (built with no structure) answers about the origin of its own frame, where the atom path puts its atom.
     virtual Symmetry::GroupPtr Forces() const override
     {
-        return Evaluator::Getl()==0 ? BasisSet::Forces(VxcFit::Auxiliary, Symmetry::Frame{.lattice={}, .centre=itsCentre}).Value()
+        return Evaluator::Getl()==0 ? ::qchem::BasisSet::Forces(VxcFit::Auxiliary, Symmetry::Frame{.lattice={}, .centre=itsCentre}).Value()
                                     : Symmetry::TrivialGroup();
     }
 private:
@@ -201,7 +201,7 @@ public:
     // d/dR (GeometryOptimizationPlan §13.2): a one-centre (atom) fit has no geometry to move.
     virtual bool CanPullbackRepulsion() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the radial fit block", "Coulomb-metric pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the radial fit block", "Coulomb-metric pullback");}
 
     //! \brief The Coulomb metric's inverse, ROBUST to a near-singular metric.  A dense Slater s set (the atom pilot's raised Coulomb-fit rungs,
     //! \c CoulombFitLadder) makes G near-singular, and a plain inverse then hands the Dunlap fit garbage (U, rung 2: |ΔE| 7e4 Ha, lane B
@@ -287,7 +287,7 @@ public:
 //  1E NR orbital for atoms.  Use mixins to get the integral evaluations.
 //
 template <is1E_Evaluator E> class Orbital_1E_IBS
-    : public virtual BasisSet::Orbital_1E_IBS<double> //This part has the symmetry.
+    : public virtual ::qchem::BasisSet::Orbital_1E_IBS<double> //This part has the symmetry.
     , public Integrals_Overlap<E>
     , public Integrals_Kinetic<E>
     , public Integrals_Nuclear<E>
@@ -301,8 +301,8 @@ public:
 
 
 template <isDFT_Evaluator E> class Orbital_DFT_IBS
-    : public virtual BasisSet::CachedFit3C<double>   // Overlap3C / Repulsion3C cached in the parent's cache (D-BASISCACHE-FANIN)
-    , public virtual BasisSet::Orbital_DFT_IBS<double>
+    : public virtual CachedFit3C<double>   // Overlap3C / Repulsion3C cached in the parent's cache (D-BASISCACHE-FANIN)
+    , public virtual ::qchem::BasisSet::Orbital_DFT_IBS<double>
 {
 protected:
     virtual PairProjection<double> MakeOverlap3C  (const rFIT_SF_ABS& _c) const override
@@ -326,7 +326,7 @@ public:
     // d/dR (GeometryOptimizationPlan §13.2): a one-centre (atom) block has no geometry to move.
     virtual bool CanPullbackRepulsion3C(const rFIT_CD_ABS&) const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsion3CPullback(const rFIT_CD_ABS&, const hmat_t<double>&, const rvec_t&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "3-centre repulsion pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "3-centre repulsion pullback");}
 protected:
     virtual PairProjection<double> MakeRepulsion3C(const rFIT_CD_ABS& _c) const override
     {
@@ -353,24 +353,24 @@ protected:
 // The ERI4 SUBSTRATE for an atomic irrep block: the Cache4/Grouper/Ak radial-Slater design.  The HF
 // CONTRACTION face (Accumulate*) is inherited from BasisSet::Orbital_ERI4_IBS -- see R1.7.
 template <isHF_Evaluator E> class Orbital_ERI4_IBS
-    : public virtual BasisSet::Orbital_ERI4_IBS<double> 
+    : public virtual ::qchem::BasisSet::Orbital_ERI4_IBS<double> 
 
 {
 public:
     // d/dR (GeometryOptimizationPlan §13.2): a one-centre (atom) block has no geometry to move.
-    virtual bool CanPullbackERI4(const BasisSet::Orbital_HF_IBS<double>*) const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeDirectPullback(const rsmat_t&, const rsmat_t&, const BasisSet::Orbital_HF_IBS<double>*, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "Coulomb pullback");}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeExchangePullback(const rsmat_t&, const rsmat_t&, const BasisSet::Orbital_HF_IBS<double>*, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "exchange pullback");}
+    virtual bool CanPullbackERI4(const Orbital_HF_IBS<double>*) const override {return false;}
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeDirectPullback(const rsmat_t&, const rsmat_t&, const Orbital_HF_IBS<double>*, const Structure*) const override
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "Coulomb pullback");}
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeExchangePullback(const rsmat_t&, const rsmat_t&, const Orbital_HF_IBS<double>*, const Structure*) const override
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a radial (atom) block", "exchange pullback");}
 protected:
-    virtual ERI4 MakeDirect  (const BasisSet::Orbital_ERI4_IBS<double>& _c) const override;
-    virtual ERI4 MakeExchange(const BasisSet::Orbital_ERI4_IBS<double>& _c) const override;
+    virtual ERI4 MakeDirect  (const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& _c) const override;
+    virtual ERI4 MakeExchange(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& _c) const override;
 
 };
 
 template <is1E_Evaluator E> class Orbital_RKBL_IBS
-    : public virtual BasisSet::Orbital_RKBL_IBS<double> 
+    : public virtual ::qchem::BasisSet::Orbital_RKBL_IBS<double> 
     , public Integrals_Overlap<E>
     , public Integrals_Kinetic<E> //Used internally only.
     , public Integrals_Nuclear<E>
@@ -399,7 +399,7 @@ public:
 };
 
 template <is1E_Evaluator E> class Orbital_RKBS_IBS
-    : public virtual BasisSet::Orbital_RKBS_IBS<double> 
+    : public virtual ::qchem::BasisSet::Orbital_RKBS_IBS<double> 
     , public Integrals_Kinetic<E>
     , public Integrals_Nuclear<E> //RKBS Evaluator overrides Inv_r1 definition
 {
@@ -413,7 +413,7 @@ public:
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet (its MakeOverlap is the small-component metric).
     virtual bool CanPullbackOverlap() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<double>&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the radial RKB small-component block", "overlap pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the radial RKB small-component block", "overlap pullback");}
     virtual rsmat_t MakeOverlap() const override
     {
         return Integrals_Kinetic<E>::MakeKinetic();
@@ -427,7 +427,7 @@ public:
 
 
 
-template <isHF_Evaluator E> ERI4 Orbital_ERI4_IBS<E>::MakeDirect(const BasisSet::Orbital_ERI4_IBS<double>& _c) const 
+template <isHF_Evaluator E> ERI4 Orbital_ERI4_IBS<E>::MakeDirect(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& _c) const 
 {
     auto& a=dynamic_cast<const E&>(*this);
     auto& c=RequireFace<E>(_c, "Radial IrrepBasisSet::MakeDirect", "the partner block (an evaluator of this family)");
@@ -472,7 +472,7 @@ template <isHF_Evaluator E> ERI4 Orbital_ERI4_IBS<E>::MakeDirect(const BasisSet:
     return J;
 }
 
-template <isHF_Evaluator E> ERI4 Orbital_ERI4_IBS<E>::MakeExchange(const BasisSet::Orbital_ERI4_IBS<double>& _c) const 
+template <isHF_Evaluator E> ERI4 Orbital_ERI4_IBS<E>::MakeExchange(const ::qchem::BasisSet::Orbital_ERI4_IBS<double>& _c) const 
 {
     auto& a=dynamic_cast<const E&>(*this);
     auto& c=RequireFace<E>(_c, "Radial IrrepBasisSet::MakeExchange", "the partner block (an evaluator of this family)");

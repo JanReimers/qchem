@@ -191,8 +191,8 @@ public:
     virtual mat_t<double>               operator()(const rvec3vec_t& rs) const override {return FromParent((*itsRaw)(rs));}
     virtual std::array<mat_t<double>,3> Gradients (const rvec3vec_t& rs) const override;
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, BasisSet::CentreJets<double>&) const override
-        {return BasisSet::NoGeometryDerivativeYet<size_t>("a symmetry-adapted (SALC) block", "function jets");}
+    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<double>&) const override
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<size_t>("a symmetry-adapted (SALC) block", "function jets");}
     virtual rvec3vec_t Gradient  (const rvec3_t&) const override;
 
     virtual std::ostream& Write(std::ostream&) const override;
