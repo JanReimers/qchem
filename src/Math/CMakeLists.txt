@@ -10,6 +10,7 @@ target_sources(qcMath PRIVATE
     Imp/GaussianSlater.C
     Imp/Smearing.C
     Imp/Projections.C   # the projections record's out-of-line bodies (HeldBytes)
+    Imp/BlasProducts.C  # the explicit BLAS products (cblas_*)
     )
 target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Constants.cpp
@@ -19,6 +20,7 @@ target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Math.C
     BlazeCore.C
     Blaze.C
+    BlasProducts.C                        # explicit BLAS products for the shapes Blaze keeps on its own kernel (n x n result, long reduction)
     ReadOnly.C                            # an owning read-only matrix returned by value (V-CACHED-TABLE-RETURN prototype)
     Types.C
     vector2d.C
@@ -49,3 +51,4 @@ target_include_directories(qcMath PRIVATE
 )
 target_include_directories(qcMath SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(qcMath PUBLIC)
+target_link_libraries(qcMath PRIVATE openblas)   # qchem.BlasProducts calls cblas_* whatever QCHEM_BLAZE_BLAS says (OpenBLAS is required)
