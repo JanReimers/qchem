@@ -632,6 +632,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
 template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCalculation<T>::ConvergeStage(const SCFParams& params)
 {
     if (Stopped()) return Result();   // sticky: a stopped calculation runs no further SCF (its drivers' later stages end here)
+    StandOrRebuild(params);   // THE STANDING-GRAPH RULE on the single-stage door: a graph built for another kT is rebuilt from its start first
     const report::Phase censusPhase("scf");   // the cost census's phase (report::Phase): a stage's calls read "scf/...", the build's "setup"
     if (RunStage(params)) StageRan();
     return Result();
@@ -848,7 +849,8 @@ const Blocked_LASolver& CalculationImp::Frames() const
 {
     if (!itsFrames)
     {
-        itsFrames=std::make_unique<const Blocked_LASolver>(FramesSpectrum(), FramesOrtho());
+        if (!itsBasis) throw std::logic_error("["+Tag()+"] the run's frames were asked for with no basis built");
+        itsFrames=std::make_unique<const Blocked_LASolver>(itsBasis->GetOverlapSpectrum(), FramesOrtho());
         if (itsFrames->DroppedModes()>0) { report::Scope ortho("ortho"); itsFrames->ReportConditioning(); }   // conditioning, ONCE
     }
     return *itsFrames;
@@ -943,6 +945,14 @@ void CalculationImp::TearDownGraph()
     itsSpinDensity.reset();
 }
 
+void CalculationImp::AdoptBasis(std::unique_ptr<BasisSet::BasisSet> b)
+{
+    if (itsScf || itsHam || itsDensity)
+        throw std::logic_error("["+Tag()+"] AdoptBasis: the graph or a stage density still points at the run's basis (TearDownGraph first)");
+    ForgetFrames();
+    itsBasis=std::move(b);
+}
+
 // The typed graph calls: forward to the owner's, keeping the typed views in step (no cast: each view is the pointer as it was made).
 template <class T> std::unique_ptr<ChargeDensity::ρ> tCalculation<T>::MakeIterateDensity() const
 {
@@ -980,6 +990,12 @@ template <class T> void tCalculation<T>::AdoptIterator(std::unique_ptr<accel_t> 
     auto carry=[&]{ if (handOff && prev) handOff(*next, *prev); };
     CalculationImp::AdoptIterator(std::move(accel), build, carry);
     itsScfView=next;
+}
+template <class T> void tCalculation<T>::AdoptBasis(std::unique_ptr<bs_t> b)
+{
+    bs_t* const v=b.get();
+    CalculationImp::AdoptBasis(std::move(b));   // throws before any change while a graph stands
+    itsBasisView=v;
 }
 template <class T> void tCalculation<T>::TearDownGraph()
 {

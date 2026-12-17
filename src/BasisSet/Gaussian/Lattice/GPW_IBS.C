@@ -13,6 +13,7 @@
 export module qchem.BasisSet.Gaussian.Lattice.GPW_IBS;
 import std.compat;
 export import qchem.BasisSet.Gaussian.Lattice.CellImages;   // CellImages: the lattice-image mode the ctor takes (its own module, D-BUILD-BLAST)
+export import qchem.BasisSet.Gaussian.Lattice.SeparablePPStore;   // the run's shared KB channel matrices (the primary ctor's kbStore)
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.FunctionLabels;   // AoLMultipletLabels (the usage heat map's function labels)
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;  // GPW_Evaluator (base subobject) -- NOT re-exported (internal)
@@ -61,20 +62,20 @@ static_assert(Lattice::isLattice_DFT_Evaluator<GPW_Evaluator>, "GPW_Evaluator mu
 template <class T> class tGPW_IBS
     : public Lattice::Orbital_1E_IBS<GPW_Evaluator,T>   // op()/Gradient/GetNumFunctions/MakeOverlap/MakeKinetic/MakeNuclear
     , public Lattice::Orbital_DFT_IBS<GPW_Evaluator,T>  // DFT tier (IS-A Orbital_DFT_IBS<T,dcmplx>): MakeRepulsion3C/MakeOverlap3C
-    , public BasisSet::IrrepBasisSetImp<T>          // supplies GetSymmetry/GetSymt/GetIrrep + itsSymmetry
+    , public IrrepBasisSetImp<T>          // supplies GetSymmetry/GetSymt/GetIrrep + itsSymmetry
     , public Orbital_PP_IBS<T>                     // species-field assembly (real-space); PW_Pseudo casts ACROSS to this
     , public GPW_Evaluator                          // the shared Gaussian evaluator (Cast() target for the mixins)
-    , public virtual BasisSet::AoLMultipletSource        // built from the molecular block's LMultiplets, same order (+U, 2026-09-19)
-    , public virtual BasisSet::AoLMultipletLabels        // its functions' labels ARE those LMultiplets' (a Bloch sum per AO; the usage heat map)
-    , public virtual BasisSet::OrbitalImageSource   // C_{gk} = M C_k under a crystal op (KAxisPlan P4)
-    , public virtual BasisSet::BlochImageSource     // the k-independent images of my functions on a point set (the δ fit's shared Φ)
-    , public virtual BasisSet::RasterPairCollocation   // my pair products collocate RAW on a fit raster: the raw XC/mixer route (R1.0n/o)
-    , public virtual BasisSet::BareCoulombSource    // the molecular block's bare (m1m2|m3m4): central cell only (ACBN0, 2026-09-21)
-    , public virtual BasisSet::AtomCentredOverlapSource<T>   // <chi_i^k|an atom-centred function> (+U projectors, HubbardProjectorPlan D2)
-    , public virtual BasisSet::Transition_DFT_IBS   // the (k+q, k) transition density, this block the ket (LinearResponsePlan B2)
+    , public virtual AoLMultipletSource        // built from the molecular block's LMultiplets, same order (+U, 2026-09-19)
+    , public virtual AoLMultipletLabels        // its functions' labels ARE those LMultiplets' (a Bloch sum per AO; the usage heat map)
+    , public virtual OrbitalImageSource   // C_{gk} = M C_k under a crystal op (KAxisPlan P4)
+    , public virtual BlochImageSource     // the k-independent images of my functions on a point set (the δ fit's shared Φ)
+    , public virtual RasterPairCollocation   // my pair products collocate RAW on a fit raster: the raw XC/mixer route (R1.0n/o)
+    , public virtual BareCoulombSource    // the molecular block's bare (m1m2|m3m4): central cell only (ACBN0, 2026-09-21)
+    , public virtual AtomCentredOverlapSource<T>   // <chi_i^k|an atom-centred function> (+U projectors, HubbardProjectorPlan D2)
+    , public virtual Transition_DFT_IBS   // the (k+q, k) transition density, this block the ket (LinearResponsePlan B2)
     , public Symmetry::DenseRepresentation<T>       // M_g on this block (S3): the Bloch op rep, for g in the little group of k
-    , public virtual BasisSet::KFoldable            // the Bloch phases my fold transform carries (lane A 2026-11-22)
-    , public virtual BasisSet::IrrepFoldAdjoint<T>  // the irrep fold of my centre adjoint: one walk for every k-block of my basis (D-KFOLDABLE-CAST)
+    , public virtual KFoldable            // the Bloch phases my fold transform carries (lane A 2026-11-22)
+    , public virtual IrrepFoldAdjoint<T>  // the irrep fold of my centre adjoint: one walk for every k-block of my basis (D-KFOLDABLE-CAST)
 {
 protected:
     //! \f$M_g\f$ = \c OrbitalImage(g) -- the LMultiplet permutation × angular rep × Bloch phase -- when \a g maps k onto itself
@@ -89,20 +90,20 @@ public:
     //!@{
     virtual std::string TransitionBasisID() const override {return GPW_Evaluator::TransitionID();}
     virtual bool XCReadsRawRaster() const override {return GPW_Evaluator::FeedsRawXC();}   // RasterPairCollocation: the setup's feed decision
-    virtual ΔGq_Map TransitionRepulsion(const cFIT_CD_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
+    virtual ΔGq_Map TransitionRepulsion(const cFIT_CD_ABS& c, const Transition_DFT_IBS& bra,
                                         const mat_t<dcmplx>& dD, const rvec3_t& q) const override;
-    virtual mat_t<dcmplx> TransitionPotential(const cFIT_CD_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
+    virtual mat_t<dcmplx> TransitionPotential(const cFIT_CD_ABS& c, const Transition_DFT_IBS& bra,
                                               const ΔGq_Map& V) const override;
-    virtual cvec_t TransitionOnGrid(const cFIT_SF_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
+    virtual cvec_t TransitionOnGrid(const cFIT_SF_ABS& c, const Transition_DFT_IBS& bra,
                                     const mat_t<dcmplx>& dD, const rvec3_t& q) const override;
-    virtual mat_t<dcmplx> TransitionGridAdjoint(const cFIT_SF_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
+    virtual mat_t<dcmplx> TransitionGridAdjoint(const cFIT_SF_ABS& c, const Transition_DFT_IBS& bra,
                                                 const cvec_t& v, const rvec3_t& q) const override;
     //!@}
     //! \copydoc BasisSet::AoLMultipletSource::GetAoLMultiplets
     //! A Bloch sum per AO keeps the AO's LMultiplet layout, so the molecular block's answer IS this block's.
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override
     {
-        const auto& src=RequireFace<BasisSet::AoLMultipletSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS::MolecularBlock", "its molecular block");
+        const auto& src=RequireFace<AoLMultipletSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS::MolecularBlock", "its molecular block");
         return src.GetAoLMultiplets();
     }
     //! \copydoc BasisSet::OrbitalImageSource::OrbitalImage
@@ -112,30 +113,30 @@ public:
     //!@{
     virtual bool CanMakePointImages() const override {return GPW_Evaluator::CanMakePointImages();}
     virtual const InstanceToken& ImageSource() const override {return GPW_Evaluator::ImageSource();}
-    virtual BasisSet::PointImages MakePointImages(const rvec3vec_t& pts) const override {return GPW_Evaluator::MakePointImages(pts);}
-    virtual std::array<BasisSet::PointImages,3> MakePointGradientImages(const rvec3vec_t& pts) const override {return GPW_Evaluator::MakePointGradientImages(pts);}
-    virtual cvec_t ImagePhases(const BasisSet::PointImages& images) const override {return GPW_Evaluator::ImagePhases(images);}
+    virtual PointImages MakePointImages(const rvec3vec_t& pts) const override {return GPW_Evaluator::MakePointImages(pts);}
+    virtual std::array<PointImages,3> MakePointGradientImages(const rvec3vec_t& pts) const override {return GPW_Evaluator::MakePointGradientImages(pts);}
+    virtual cvec_t ImagePhases(const PointImages& images) const override {return GPW_Evaluator::ImagePhases(images);}
     //!@}
     //! \copydoc BasisSet::BareCoulombSource::BareCoulomb
     //! ACBN0 wants the AO in the CENTRAL CELL, unscreened and un-summed (Agapito et al. eq 4, g=l=m=0): that
     //! is the molecular block's integral, so forward -- the Bloch phase and the image sum are deliberately absent.
-    virtual BasisSet::ERI4Block BareCoulomb(const std::vector<size_t>& cols) const override
+    virtual ERI4Block BareCoulomb(const std::vector<size_t>& cols) const override
     {
-        const auto& src=RequireFace<BasisSet::BareCoulombSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS::MolecularBlock", "its molecular block");
+        const auto& src=RequireFace<BareCoulombSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS::MolecularBlock", "its molecular block");
         return src.BareCoulomb(cols);
     }
     //! \copydoc BasisSet::AtomCentredOverlapSource::MakeAtomCentredOverlap
     //! Analytic, through the evaluator's KB projection seam (the spherical view answers by congruence beneath
     //! it); THROWS for a set without the closed-Gaussian face.  Real on a TRIM block (the exact narrow).
-    virtual mat_t<T> MakeAtomCentredOverlap(const BasisSet::AtomCentredSet& set) const override;
-    virtual hmat_t<T> MakeSetOverlap(const BasisSet::AtomCentredSet& set) const override;
+    virtual mat_t<T> MakeAtomCentredOverlap(const AtomCentredSet& set) const override;
+    virtual hmat_t<T> MakeSetOverlap(const AtomCentredSet& set) const override;
     //! \copydoc BasisSet::AtomCentredOverlapSource::MakeAtomCentredOverlapPullback
     //! The evaluator's lattice walk (\c GPW_Evaluator::AtomCentredOverlapPullback), one walk giving the gradient and the virial; a real TRIM
     //! block hands its G over widened (its Bloch sums are real).
-    virtual bool CanPullbackAtomCentredOverlap(const BasisSet::AtomCentredSet& set) const override {return GPW_Evaluator::CanPullbackAtomCentredOverlap(set);}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeAtomCentredOverlapPullback(const Structure* cl, const BasisSet::AtomCentredSet& set,
+    virtual bool CanPullbackAtomCentredOverlap(const AtomCentredSet& set) const override {return GPW_Evaluator::CanPullbackAtomCentredOverlap(set);}
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeAtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
                                                                               const std::vector<size_t>& centreAtom, const mat_t<T>& G) const override;
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeAtomCentredOverlapVirial(const Structure* cl, const BasisSet::AtomCentredSet& set,
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeAtomCentredOverlapVirial(const Structure* cl, const AtomCentredSet& set,
                                                                             const std::vector<size_t>& centreAtom, const mat_t<T>& G) const override;
     // (The old MakeOverlap overload-set merge is gone with the field bridge -- V1.1(iii): only the no-arg
     //  <i|j> build exists now, and the 1E mixin's override dominates the shared virtual base's.)
@@ -147,33 +148,34 @@ public:
     //! \param ladder  the point's raster ladder (\c MakeRasterLadder), shared by every block: the density grid and its multigrid levels.
     //! \param images  the lattice-image MODE (see \c CellImages; default \c Periodic).
     //! \param meshMaker  (every ctor) builds the separable PP's fallback quadrature over \a cell: DEMANDED, never null (V-MESH-FACTORY §4.4).
-    tGPW_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
-            std::shared_ptr<const BasisSet::Real_BS> mol, std::shared_ptr<const GpwRasterLadder> ladder,
+    tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
+            std::shared_ptr<const Real_BS> mol, std::shared_ptr<const GpwRasterLadder> ladder,
             std::shared_ptr<const LatticeScreener> screener,              //!< the run's collocation screener (\c GPWParams::screener): DEMANDED
             std::shared_ptr<const StreamFold> streamFold,                 //!< the T3 stream fold (an imposed Γ-only run's, from the factory); null = free
             CellImages images = CellImages::Periodic,
             std::shared_ptr<const Symmetry::StarGroup> group = nullptr,   //!< the imposed density group the T1 {G}-star fold asks (null = {E})
-            const GPWTolerances& tol = {});                               //!< the typed numerical tolerances (D-ENV step 5)
+            const GPWTolerances& tol = {},                                //!< the typed numerical tolerances (D-ENV step 5)
+            std::shared_ptr<SeparablePPStore> kbStore = nullptr);         //!< the run's shared KB matrices (\c GPWParams::kbStore); null = this block's own
 
     //! \brief A block built BARE (the unit tests): its OWN ladder from \a densityEcut (\f$<0\f$ AUTO floor
     //! \a cutoffFactor\f$\cdot\alpha_{\max}\f$, \f$0\f$ DFT tier off, \f$>0\f$ explicit Ha) and the other grid settings, by the same
     //! builder the factory uses, and the default (D-aware) collocation screener at \a tol's floor (\c MakeLatticeScreener).  No imposed ops.
-    tGPW_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
-            std::shared_ptr<const BasisSet::Real_BS> mol, double densityEcut = 0.0,
+    tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
+            std::shared_ptr<const Real_BS> mol, double densityEcut = 0.0,
             CellImages images = CellImages::Periodic, double cutoffFactor = 2.0, double ladderFactor = 4.0,
             RasterFields rasterFields = RasterFields::HartreeXC, const GPWTolerances& tol = {});
 
     //! \brief The bare block in BZ-grid indices: builds the Bloch irrep \c BlochFactory(N,kIndex).
-    tGPW_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const ivec3_t& N, const ivec3_t& kIndex,
-            std::shared_ptr<const BasisSet::Real_BS> mol, double densityEcut = 0.0,
+    tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const ivec3_t& N, const ivec3_t& kIndex,
+            std::shared_ptr<const Real_BS> mol, double densityEcut = 0.0,
             CellImages images = CellImages::Periodic, double cutoffFactor = 2.0, double ladderFactor = 4.0,
             RasterFields rasterFields = RasterFields::HartreeXC, const GPWTolerances& tol = {});
 
     //! \brief The DFT factory seam (Orbital_DFT_IBS<dcmplx>): the auxiliary density/potential fit basis is a plane-wave grid
     //! over GPW's OWN density grid -- so the collocated \f$\tilde\rho\f$'s \f$\{G\}\f$ matches the fitter's.  A
     //! GPW density lives on a plane-wave grid whatever the orbitals are (never orbital==fit).
-    virtual BasisSet::cFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl) const override;
-    virtual BasisSet::cFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const BasisSet::FitQuadrature* quad, double fitCutoffFactor) const override;
+    virtual cFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl) const override;
+    virtual cFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitQuadrature* quad, double fitCutoffFactor) const override;
 
     //! \brief The species-field integral service (Orbital_PP_IBS<T>): assemble \f$\langle i|v|j\rangle\f$ for a
     //! species radial field and \f$\langle i|V_{NL}|j\rangle\f$ for a projector set in REAL SPACE (cross-cast the
@@ -203,28 +205,28 @@ public:
     //! \copydoc BasisSet::CentreAdjoint::Adjoint
     //! The molecular seam's \c LatticeCollocation::BlochPointPullback at this block's phase and cell; a real TRIM block's D widened.  The
     //! home-only mode refuses (its functions are the finite molecule's).
-    virtual Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+    virtual Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
         Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<T>& D, const Structure* st) const override;
     //! \copydoc BasisSet::CentreAdjoint::AdjointGGA -- \c GPW_Evaluator::PointSetPullbackGGA (the Bloch GGA jets, GGA
     //! stage 5c); a real TRIM block's D widened.  The home-only mode refuses, as \c Adjoint.
-    virtual Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+    virtual Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
         AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<T>& D, const Structure* st) const override;
     //! \copydoc BasisSet::CentreAdjoint::CanAdjoint -- false exactly in the home-only mode, where every Adjoint above refuses.
     virtual bool CanAdjoint() const override {return GPW_Evaluator::CanOneElectronPullback();}
     virtual bool CanAdjointGGA() const override {return GPW_Evaluator::CanOneElectronPullback();}
     //! \copydoc BasisSet::IrrepFoldAdjoint::AdjointFolded -- \c GPW_Evaluator::PointSetPullbackFolded, each member's Bloch phases read off its
     //! fold transform (the members of my domain are k-blocks of my basis, so a Bloch transform; any other THROWS).
-    virtual Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
-        AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::IrrepFoldTerm>& terms,
+    virtual Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+        AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<IrrepFoldTerm>& terms,
                                    const Structure* st) const override;
     //! \copydoc BasisSet::IrrepFoldAdjoint::AdjointGGAFolded -- \c GPW_Evaluator::PointSetPullbackGGAFolded.
-    virtual Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
-        AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::IrrepFoldTerm>& terms,
+    virtual Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+        AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<IrrepFoldTerm>& terms,
                                       const Structure* st) const override;
     //! \copydoc BasisSet::IrrepFold::FoldDomain -- the one answer to both faces that ask it (\c IrrepFold, \c KFoldable).
     virtual std::array<uint64_t,2> FoldDomain() const override {return GPW_Evaluator::FoldDomain();}
     //! \copydoc BasisSet::IrrepFold::FoldTransform -- my Bloch phases.
-    virtual BasisSet::IrrepFoldTransform FoldTransform() const override {return BasisSet::IrrepFoldTransform::Bloch(*this);}
+    virtual IrrepFoldTransform FoldTransform() const override {return IrrepFoldTransform::Bloch(*this);}
     //! \copydoc BasisSet::KFoldable::FoldPhase
     virtual dcmplx FoldPhase(const ivec3_t& n) const override {return GPW_Evaluator::FoldPhase(n);}
 
@@ -253,7 +255,13 @@ protected:
     //  raster star-average is the run's group's since 2026-11-09, not the basis's.)
 private:
     //! THROWS unless \a bra is built over my molecular AOs and \a rows x \a cols is bra x ket (finding 6).
-    void CheckTransitionPair(const BasisSet::Transition_DFT_IBS& bra, size_t rows, size_t cols) const;
+    void CheckTransitionPair(const Transition_DFT_IBS& bra, size_t rows, size_t cols) const;
+private:
+    //! The separable PP's channel matrices, through the run's \c SeparablePPStore when one was handed in (a pilot reference over the run's
+    //! molecular basis builds none of its own; OpenWork row 288), else built here.  Complex, as the evaluator assembles them.
+    std::shared_ptr<const SeparablePPStore::Channels> KBChannels(const Structure* cl, const SpeciesProjectorSet_R& sep) const;
+    std::shared_ptr<SeparablePPStore> itsKBStore;
+
 };
 
 //! Every pre-Step-3 spelling: the general-k complex block.  A TRIM block is tGPW_IBS<double>.

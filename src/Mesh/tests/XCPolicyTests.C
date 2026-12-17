@@ -250,3 +250,16 @@ TEST(XCPolicy, BeckeLadderAxesMoveApartAndEnd)
     while (auto n=qcMesh::BeckeRadialRungAbove(top)) top=*n;
     EXPECT_FALSE(qcMesh::BeckeRadialRungAbove(top).has_value());
 }
+
+// THE RULE A RUNG BUILDS, BY NAME (OpenWork "A site-adapted audit's label names a rule it does not use", lane A 2026-11-06): a site-adapted
+// (invariant) mesh takes only the degree from the params, so its name must not print the scheme or the rotation the builder ignores.
+TEST(XCPolicy, ABeckeRungIsNamedByTheRuleItBuilds)
+{
+    MeshParams m=BeckeXCParams();
+    m.nRadial=40; m.angularDegree=35; m.angular=AngularKind::Lebedev; m.angRot=0.5;
+    EXPECT_EQ(BeckeRungName(m, false), "Becke (nR=40, L=35 Lebedev rotated)");
+    EXPECT_EQ(BeckeRungName(m, true),  "Becke (nR=40, L=35 site-adapted)") << "the site-adapted build reads the degree only";
+    m.angular=AngularKind::GaussLegendre; m.angRot=0.0;
+    EXPECT_EQ(BeckeRungName(m, false), "Becke (nR=40, L=35 GL)");
+    EXPECT_EQ(BeckeRungName(m, true),  "Becke (nR=40, L=35 site-adapted)");
+}

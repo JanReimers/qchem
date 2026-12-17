@@ -25,6 +25,7 @@ import qchem.ScalarFunction;    // ScalarFunction<double> (the spin density's fa
 import qchem.ChargeDensity;     // tDM_CD<T> (the converged density)
 import qchem.SCFIterator;       // IterationRow: the last iterate every kind keeps (KeepingLastRow)
 import qchem.SCFAccelerator;    // SCFAccelerator: the run's accelerator, owned by CalculationImp (V-CALC-IMP step B)
+import qchem.BasisSet;          // BasisSet::BasisSet: the run's basis, owned by CalculationImp; tBasisSet<T>: its typed view
 import qchem.Hamiltonian;       // tHamiltonian<T>: the run's Hamiltonian, owned by tCalculation<T> (V-CALC-IMP step C)
 import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis usage, kept beside the last row
 export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
@@ -339,16 +340,14 @@ public:
 
 protected:
     //! \brief THE RUN'S SOLVERS on its basis, one per spatial block, both spins on each (user ruling Q4 2026-12-14: "calculation builds it
-    //! and owns it"), lent to every wave function the run builds.  Built on the first ask from the kind's \c FramesSpectrum and
+    //! and owns it"), lent to every wave function the run builds.  Built on the first ask from the run's basis's overlap spectrum and the kind's
     //! \c FramesOrtho, and its conditioning reported ONCE then, under an \c ortho scope at the caller's cursor, only when a frame drops
     //! near-null overlap modes.  A pure function of the basis and the choice, so cached until \c ForgetFrames.
     const Blocked_LASolver& Frames() const;
     //! The kind REPLACED its basis: the next \c Frames() builds on the new one.  Call it wherever the basis handle is reset.
     void ForgetFrames() {itsFrames.reset();}
-    //! \name WHAT EACH KIND ANSWERS for its frames
+    //! \name WHAT EACH KIND ANSWERS for its frames (the spectrum is the run's basis's own, \c BasisSet::GetOverlapSpectrum)
     //!@{
-    //! The overlap spectrum of the kind's CURRENT basis (\c tBasisSet::GetOverlapSpectrum).
-    virtual const SpatialBlockedSpectrum& FramesSpectrum() const=0;
     //! The kind's ortho choice: the atom Cholesky for Dirac, else its stated ortho; the molecule Auto; the solid its deck's ortho with
     //! \c numBands (the partial eigensolve).
     virtual OrthoChoice FramesOrtho() const=0;
@@ -469,14 +468,44 @@ protected:
     void CountPilotIterations(size_t n) {itsGraphIterations+=n;}   //!< a pilot's re-convergences, beside the stage's own
     //!@}
 
-    //! \name THE PREPARED GRAPH (the atom, the molecule; V-CALC-IMP step E): \c Prepare built the graph in its CALLER'S run, so the first
-    //! stage runs on it instead of building one, ONCE.  (The solid's stage stands on its own record: \c SolidCalculation::EnterStage.)
+    //! \name THE STANDING GRAPH (every kind; OOD-SOLID V-CALC-IMP step E open item (2), lane B 2026-12-16): a build (\c Prepare, a
+    //! restore, a stage's rebuild) stands its graph up for ONE stage -- the accelerator it was asked for, the recipe, and the kT the build
+    //! READ -- until it iterates.  A schedule's stage 0 runs on it only when it stands for that stage (\c GraphStandsFor); otherwise the kind
+    //! rebuilds from the graph's START (the seed, or the restored state) on the stage's own settings.  Settings are fixed before iterating
+    //! and change only at an SCF boundary: so a restore armed at kT 0 (the Ladder's GDM rung) never meets a smeared stage.  (Until this rule
+    //! the atom and the molecule compared the accelerator alone and ran such a stage on the armed graph, leaving the Ladder's occupation
+    //! guard to retreat GDM to DIIS at iteration 1; the solid compared all three but rebuilt a restored stage 0 from the SEED.)
     //!@{
-    void MarkPrepared() {itsPrepared=true;}            //!< \c Prepare built the graph
-    bool Prepared() const {return itsPrepared;}        //!< \c Prepare's graph stands and nothing has run on it
-    void DropPrepared() {itsPrepared=false;}           //!< a first stage on another accelerator rebuilds from the graph's start
-    //! The stage about to run takes \c Prepare's graph: TRUE once (it builds nothing), FALSE after (it builds its own).
-    bool TakePrepared() {return std::exchange(itsPrepared, false);}
+    //! The graph just built stands for accelerator \a t, \a recipe and \a kT.  \a kT is EMPTY when the build read none: an atom's or a
+    //! molecule's COLD graph (its accelerator is the setup's block, and no start was armed), which therefore stands at any kT.
+    void StandGraph(SCFAccelerators::Type t, SCFRecipe recipe, std::optional<double> kT) {itsStanding=StandingGraph{t, recipe, kT};}
+    bool GraphStands() const {return itsStanding.has_value();}   //!< a graph stands and nothing has iterated on it
+    //! THE RULE: the standing graph was built for a stage on \a t, \a recipe and \a kT (a build that read no kT matches any).
+    bool GraphStandsFor(SCFAccelerators::Type t, SCFRecipe recipe, double kT) const
+    {
+        return itsStanding && itsStanding->accelerator==t && itsStanding->recipe==recipe && (!itsStanding->kT || *itsStanding->kT==kT);
+    }
+    void DropStandingGraph() {itsStanding.reset();}   //!< it iterated, or a stage 0 it does not stand for rebuilds
+    //! The stage about to run takes the standing graph: TRUE once (it builds nothing), FALSE after (it builds its own).
+    bool TakeStandingGraph() {return std::exchange(itsStanding, std::nullopt).has_value();}
+    //! \brief THE STAGE-0 DECISION, on both doors (a schedule's \c EnterStage, and the single-stage \c ConvergeStage: \c Converge(),
+    //! \c Restart).  FALSE when no graph stands (it iterated: the kind carries the density reached).  Else TRUE: the standing graph runs
+    //! \a stage as it is when it was built for it, or is first rebuilt from its start for it (the kind's \c RebuildFromGraphStart).
+    bool StandOrRebuild(const SCFStage& stage)
+    {
+        if (!GraphStands()) return false;
+        if (!GraphStandsFor(stage.accelerator, stage.recipe, stage.params.SmearingkT)) RebuildFromGraphStart(stage);
+        return true;
+    }
+    //! The single-stage door states no accelerator or recipe: the asked accelerator and the standing graph's own recipe, at \a params' kT.
+    void StandOrRebuild(const SCFParams& params)
+    {
+        if (GraphStands()) (void)StandOrRebuild(SCFStage{.params=params, .accelerator=AskedAccelerator(), .recipe=itsStanding->recipe});
+    }
+    //! \brief The kind's half of a rebuild from the graph's START for \a stage, nothing having iterated: the same seed, or the same
+    //! restored state (exact as it was judged), with the start's rules at the stage's own settings.  The atom and the molecule re-arm the
+    //! start and drop the standing graph (\c RunStage builds); the solid builds the stage.
+    virtual void RebuildFromGraphStart(const SCFStage& stage) = 0;
     //!@}
 
     //! \name THE START (OOD-SOLID V-CALC-IMP §C/§D, lane B 2026-12-15): what every kind that starts a graph from a D tracks beside it.
@@ -582,6 +611,11 @@ private:
                        const std::function<std::unique_ptr<SCFIterator::SCFIterator>(SCFAccelerators::SCFAccelerator*)>& make,
                        const std::function<void()>& handOff);
     void TearDownGraph();   //!< iterator, Hamiltonian, accelerator, in that order; then the stage's densities
+    //! \brief Take ownership of the run's BASIS (OOD-SOLID V-CALC-IMP; the user's ruling of 2026-12-16 on the basis handle, "4. (b) this looks
+    //! similar to the recent Hamiltonian base question"), replacing the previous one (\a b null: dropped).  The frames on the old basis are
+    //! forgotten with it.  THROWS while a graph or a stage density stands (they point at the basis): the kind tears the graph down first
+    //! (\c TearDownGraph), a broken invariant otherwise.
+    void AdoptBasis(std::unique_ptr<BasisSet::BasisSet> b);
     //!@}
     //! \brief THE STAGE'S m(r), BUILT WHERE THE STAGE'S DENSITY IS (V-CALC-IMP step B; CLAUDE.md "lazy caching only for what never
     //! changes", 2026-11-07): \c tCalculation::KeepStageDensity calls it as it takes rho(r) out of \a wf, so \c ProofSpinDensity is a pure
@@ -596,6 +630,9 @@ private:
     //! The lazily built frames: \c mutable because \c Frames() is a cached \c Get on a const calculation (a pure function of the basis
     //! and the choice, CLAUDE.md "lazy caching only for what never changes"; \c ForgetFrames is the one invalidation, at a basis reset).
     //! Holds its own shares of the spectrum, so it may outlive the basis it was built on.
+    //! THE RUN'S BASIS, OWNED (see \c AdoptBasis; \c tCalculation::BasisView is its typed view).  Declared BEFORE everything built on it
+    //! (the frames, the graph, the stage's densities), so a plain destruction frees them first and the basis last.
+    std::unique_ptr<BasisSet::BasisSet> itsBasis;
     mutable std::unique_ptr<const Blocked_LASolver> itsFrames;
     std::optional<SCFIterator::IterationRow> itsLastRow;   //!< see \c KeepingLastRow
     policy::BasisUsageHistory                itsUsageHistory;   //!< every row's basis usage, under its cap (\c ReportBasisUsage)
@@ -605,7 +642,9 @@ private:
     bool itsStartSameGeometry=false;    //!< see \c ArmStart: no atom moved since the state was saved
     bool itsGraphStartSameGeometry=false;   //!< see \c KeepGraphStart
     bool itsStartOnGDM=false;           //!< see \c ArmStart / \c ConsumeGDMStart
-    bool itsPrepared=false;             //!< see \c MarkPrepared
+    //! What the standing graph was built for (see \c StandGraph); empty once it iterated or was dropped.
+    struct StandingGraph { SCFAccelerators::Type accelerator; SCFRecipe recipe; std::optional<double> kT; };
+    std::optional<StandingGraph> itsStanding;
     size_t itsGraphIterations=0;        //!< see \c GraphIterations
     std::string itsSaveFailure;          //!< the last \c Checkpoint's failure ("" after a save that succeeded); see \c Checkpoint
     std::shared_ptr<RunControl> itsControl;   //!< see \c Control (null = the process's default, if any)
@@ -731,9 +770,19 @@ protected:
     //! iterator dies, then the accelerator it pointed at.  THROWS when no Hamiltonian is adopted (a broken invariant).
     void AdoptIterator(std::unique_ptr<accel_t> accel, const MakeIterator& make, const HandOff& handOff={});
     //! Free the graph: iterator, Hamiltonian, accelerator, in that order, then the stage's densities (which read the basis too).  EVERY
-    //! kind's destructor calls it first: the iterator points at the kind's basis and electron configuration, which are the kind's members
-    //! and die before this base's; a kind that drops its basis mid-run (the solid's raster rebuilds) calls it before the drop.
+    //! kind's destructor calls it first: the iterator points at the kind's electron configuration, a kind's member that dies before this
+    //! base's; a kind that drops its basis mid-run (the solid's raster rebuilds) calls it before \c AdoptBasis.
     void TearDownGraph();
+    //!@}
+
+    //! \name THE RUN'S BASIS, TYPED (OOD-SOLID V-CALC-IMP; the user's ruling of 2026-12-16, "4. (b)"): \c CalculationImp OWNS it through the
+    //! scalar-free face \c BasisSet::BasisSet; this class keeps the TYPED VIEW a kind works with, \c BasisView(), set by \c AdoptBasis: no cast.
+    //!@{
+    using bs_t = BasisSet::tBasisSet<T>;
+    //! The run's basis, TYPED: a view of the one \c CalculationImp owns; null before the kind builds it and after it is dropped.
+    bs_t* BasisView() const {return itsBasisView;}
+    //! Take ownership of the run's basis \a b (null: drop it).  THROWS while a graph stands (\c CalculationImp::AdoptBasis).
+    void AdoptBasis(std::unique_ptr<bs_t> b);
     //!@}
 
     //! \name THE STAGE'S DENSITY, TYPED (V-CALC-IMP step F): a view of the rho(r) \c CalculationImp owns
@@ -756,6 +805,7 @@ protected:
     const cd_t& ProofDensity() const [[clang::lifetimebound]] final;
     //!@}
 private:
+    bs_t*  itsBasisView=nullptr;   //!< see \c BasisView: the typed view of \c CalculationImp's basis, never an owner
     ham_t* itsHamView=nullptr;   //!< see \c Ham: the typed view of \c CalculationImp's Hamiltonian, never an owner
     scf_t* itsScfView=nullptr;   //!< see \c Iterator: the typed view of \c CalculationImp's iterator, never an owner
     cd_t*  itsDensityView=nullptr;   //!< see \c StageDensity: the typed view of \c CalculationImp's rho(r), never an owner

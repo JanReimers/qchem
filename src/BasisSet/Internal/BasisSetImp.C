@@ -37,6 +37,9 @@ public:
             ret+=std::visit([](const auto& b){return b->GetNumFunctions();}, c);
         return ret;
     }
+    //! THE WHOLE-BASIS RESOLUTION (\c BasisSet::MakeResolution): every block, a real TRIM child inside a complex set included, reduced
+    //! to the finest cutoff, the coarsest coarse cutoff and the widest radius.
+    virtual Resolution MakeResolution(double eps) const override;
     virtual irrepv_t GetIrreps(const Spin& ms) const override
     {
         irrepv_t irrepv;

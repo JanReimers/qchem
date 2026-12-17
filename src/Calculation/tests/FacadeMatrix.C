@@ -529,7 +529,7 @@ std::string Joined(const std::vector<std::string>& v) {std::string s; for (const
 //! (so the run files every accelerator built).  A DIIS stage then a GDM stage build exactly those, in that order (stage 0 reuses the
 //! prepared DIIS graph); a one-stage schedule on the Ladder replaces the prepared DIIS graph by a Ladder one from the same seed; both
 //! land within 1e-6 Ha of each other; and a stage on \a unvetted (when the kind refuses one: Null for a molecule or an atom) is refused by
-//! name, as a value.  \a restart (the kind's PrepareRestart on the same DIIS setup; empty: the kind's claim is its own known-red test) resumes the DIIS -> GDM state with a first stage on the
+//! name, as a value.  \a restart (the kind's PrepareRestart on the same DIIS setup) resumes the DIIS -> GDM state with a first stage on the
 //! Ladder: the rebuild keeps the RESTORED start, so it is still an exact resume (to 1e-8, within 3 iterations).  (The first stage is the Ladder.  It was chosen
 //! because GDM from a molecule's SAD seed was refused at its first iterate on this H2O; fixed 2026-12-07, gate
 //! DZVP_H2O.LDA_GDM_ConvergesFromItsSADSeed.)
@@ -1164,34 +1164,10 @@ public:
         // The solid's setup runs Auto (Null on a cold stage); every stage's type is its own already, and Null is a solid's to run.
         const auto setup=Setup(SCFAccelerators::Type::DIIS);
         return StagedAccelerators<SolidCalculation>([&]{ return SolidCalculation::Prepare(setup).TakeValue(); },
-            // The restored first stage is the KNOWN-RED test FacadeStages.ASolidsRestoredFirstStageOnAnotherAcceleratorResumesExactly
-            // (QCHEM_KNOWNRED_SHORT, OpenWork 3H "A solid's restored first stage on another accelerator re-seeds").
-            nullptr, Params(), ID(*setup), std::nullopt, "");
-    }
-    //! The restored first stage the matrix cell leaves out: DIIS -> GDM converged and saved, \c PrepareRestart on the same DIIS setup, then
-    //! a one-stage schedule on the Ladder.  Answers the saved and resumed energies, the resume's iterations and the exact-resume gate's why.
-    struct Resume { double Esaved=0.0, E=0.0; size_t iterations=0, savedIterations=0; std::string gate; };
-    static Resume RestoredFirstStageOnTheLadder()
-    {
-        using T=SCFAccelerators::Type;
-        const auto setup=Setup(T::DIIS);
-        const std::string path=TempPath("facade_stages_restored_si.h5");
-        Resume out;
-        {
-            auto calc=SolidCalculation::Prepare(setup).TakeValue();
-            auto r=calc->Converge({SCFStage{.params=Params(), .accelerator=T::DIIS}, SCFStage{.params=Params(), .accelerator=T::GDM}});
-            if (!r) { out.gate="the DIIS -> GDM schedule did not converge: "+r.Error().details; return out; }
-            out.Esaved=r->Energy(); out.savedIterations=calc->IterationCount();
-            calc->SaveState(path);
-        }
-        auto calc=SolidCalculation::PrepareRestart(path, setup, Params());
-        std::filesystem::remove(path);
-        if (!calc) { out.gate="the restart was refused: "+calc.Error().details; return out; }
-        auto r=(*calc)->Converge({SCFStage{.params=Params(), .accelerator=T::Ladder}});
-        if (!r) { out.gate="the restored Ladder stage did not converge: "+r.Error().details; return out; }
-        out.E=r->Energy(); out.iterations=(*calc)->IterationCount();
-        out.gate=Resumed(true, out.E, out.Esaved, out.iterations, out.savedIterations, (*calc)->RestartedFrom());
-        return out;
+            // The restored first stage (OpenWork 3H "A solid's restored first stage on another accelerator re-seeds", closed by the
+            // standing-graph rule, lane B 2026-12-16: it rebuilds from the restored state, exact as judged).
+            [&](const std::string& path){ auto r=SolidCalculation::PrepareRestart(path, setup, Params()); return r ? r.TakeValue() : nullptr; },
+            Params(), ID(*setup), std::nullopt, "");
     }
     std::string SetupRefusesAnUnrealisableRequest() override
     {
@@ -1280,22 +1256,3 @@ TEST_P(FacadeMatrix, Cell)
 INSTANTIATE_TEST_SUITE_P(Facades, FacadeMatrix, testing::ValuesIn(AllCells()),
                          [](const testing::TestParamInfo<CellId>& i) {return Name(i.param);});
 
-//! KNOWN RED (root CMakeLists QCHEM_KNOWNRED_SHORT; OpenWork 3H "A solid's restored first stage on another accelerator re-seeds", ~15 s): a
-//! solid restored from a converged state whose first schedule stage names another accelerator than the setup's must be an EXACT resume (the
-//! molecule's and the atom's are: FacadeMatrix StagesStateTheirAccelerator).  \c SolidCalculation::EnterStage rebuilds that stage 0 from
-//! the SEED when nothing has iterated, so the restored D is dropped: the same energy, in more iterations.  The gate below is the real one,
-//! unchanged; the test then asserts the known failure in its band, and goes red when FIXED or broken another way.
-TEST(FacadeStages, ASolidsRestoredFirstStageOnAnotherAcceleratorResumesExactly)
-{
-    const auto r=SolidProbe::RestoredFirstStageOnTheLadder();
-    ASSERT_GT(r.iterations, 0u) << r.gate;   // the run itself got to the resume
-    EXPECT_FALSE(r.gate.empty()) << "FIXED: a solid's restored first stage on another accelerator is now an exact resume -- take "
-                                    "FacadeStages.ASolidsRestoredFirstStageOnAnotherAcceleratorResumesExactly off QCHEM_KNOWNRED_SHORT, restore "
-                                    "the plain gate (the solid's restart lambda in its StagesStateTheirAccelerator cell) and close the OpenWork row";
-    // THE KNOWN FAILURE: the re-seeded stage lands on the saved energy (it is the same state) in a cold run's count, not <= 3.
-    EXPECT_NEAR(r.E, r.Esaved, 1e-6) << "the restored stage landed elsewhere: not the known re-seed";
-    EXPECT_GE(r.iterations, 5u) << "fewer iterations than a re-seed: not the known failure";
-    EXPECT_LE(r.iterations, 20u) << "more iterations than the known re-seed (8 measured 2026-12-04)";
-    std::cout << "[known red] FacadeStages.ASolidsRestoredFirstStageOnAnotherAcceleratorResumesExactly: " << r.iterations
-              << " iterations (saved run's last stage " << r.savedIterations << "), |dE| " << std::fabs(r.E-r.Esaved) << ": " << r.gate << std::endl;
-}

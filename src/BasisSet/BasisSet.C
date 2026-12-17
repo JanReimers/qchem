@@ -360,6 +360,65 @@ export namespace qchem::BasisSet
 {
 typedef std::vector<Irrep> irrepv_t;
 
+//! \brief THE BASIS, SCALAR-FREE: every question about the whole basis whose answer carries no scalar type \c T (OOD-SOLID V-CALC-IMP;
+//! the user's ruling of 2026-12-16 on lane B's basis-handle proposal, verbatim: "1. (a), 2. Discuss first, 3. yes, 4. (b) this looks
+//! similar to the recent Hamiltonian base question" -- item 4 = option (b): every scalar-free query \c tBasisSet<T> had, MOVED here with no
+//! signature change).  The house pattern (\c Calculation, \c Hamiltonian::Hamiltonian, \c SCFIterator::SCFIterator): the owner of a run's
+//! basis holds it through this face and a typed view of \c tBasisSet<T> beside it.  Everything typed stays on \c tBasisSet<T>: the
+//! fit-basis factories and the block walks (\c Iterate, \c ForEachBlock, \c operator[]).  \c MakeResolution is here as a PURE virtual
+//! (the user's refinement of the same day, verbatim: "Are we in the process of making a non template BasisSet base class?  If so I think
+//! we should put a pure virtual MakeResolution.  "body walks the typed blocks" this should probably be at the BasisSetImp level."): its
+//! answer carries no scalar, and its block walk is \c BasisSetImp's, which holds the blocks.  Data-free, so it is inherited virtually like
+//! every face here.
+class BasisSet
+{
+public:
+    virtual ~BasisSet() {};
+    virtual size_t   GetNumFunctions() const=0;
+    virtual irrepv_t GetIrreps(const Spin& ms) const=0;
+    virtual size_t GetNumIBS() const=0; //!< Number of Irrep basis sets (public since Step 3c-2: a client sizes its per-block
+                                        //!< tables by it; it walks the blocks with ForEachBlock).
+
+    //! \brief The symmetry IMPOSITION this basis was built under (user ruling B, V-BS-SYMMETRY 2026-11-03), or nullptr.
+    //! WHY the basis holds it: the basis is CONSTRUCTED under the imposition -- its irreps are irreps of that group and its k
+    //! fold is that group's -- so the density built on it must be star-averaged, and its spin pair projected, under the SAME
+    //! group; the composite density / wave function and the restored state receive only the basis.  The basis decides nothing
+    //! (\c ResolveImposition does, from the lattice and the options) and does nothing with it: the star average is the composite
+    //! density's, the pair projection \c Symmetry::ProjectSpinPair's over each block's \c Representation.  nullptr today on every
+    //! molecular / atom basis -- a STAGE (a molecule's imposed point group can realize the same interface), not a design.
+    virtual const Symmetry::SymmetryImposition* GetImposition() const=0;
+
+    //! \brief How fine and how far a grid over this WHOLE basis must reach at tolerance \a eps (\c GridResolution, V-BS-RASTER):
+    //! the finest \c cutoff and the widest \c radius over the blocks, the coarsest \c coarseCutoff.  Every block must answer --
+    //! a grid sized past a block that cannot is a broken invariant, so a block without the \c GridResolution face THROWS.
+    //! Implemented once, in \c BasisSetImp (it walks the blocks it holds).
+    virtual Resolution MakeResolution(double eps) const=0;
+
+    //! \name THE WHOLE-BASIS ONE-ELECTRON MATRICES (user rulings 2026-12-13 on lane B's BasisSet design note).
+    //! Q1: *"cache tBLockedMatrix once at BasisSet level, and only have un cached MakeXXX() calls at the IBS level"*.  Q3: *"the basis
+    //! functions don't change with spin"*, so no spin argument: one block per SPATIAL symmetry (Q5: the key is \c SpatialIrrep, a TYPE).
+    //! Q2: the nuclear matrix is NOT cached here (*"'The Ven term caches it.' yes"*); the basis COUNTS its builds per structure so a client
+    //! that asks twice shows in the run's health record.  Pure here (this hub holds no data); implemented once, in \c BasisSetImp.
+    //!@{
+    //! \f$S=\bigoplus_\Gamma S_\Gamma\f$, built once and cached (\c Get: a reference).  A real block sits in the real map.
+    virtual const SpatialBlockedMatrix& GetOverlap() const=0;
+    //! Each block's S_Γ with its eigendecomposition, the PURE part only (Q6: *"I agree with your recommendations for Q{4,5,6}"*, on the
+    //! design note §2b): the container is built once and cached, each block's eigendecomposition on that block's first ask, so the
+    //! readers share one diagonalisation per block.  CLIENTS: every LASolver frame on this basis (the orthoTol-trimmed transform stays
+    //! in the solver, with its tolerance), the conditioning walks (\c BasisSet::Conditioning) and the solid's weak-direction census.
+    virtual const SpatialBlockedSpectrum& GetOverlapSpectrum() const=0;
+    //! \f$\langle p^2\rangle=\langle-\nabla^2\rangle\f$ (NO ½, as the IBS face; the ½ is the Hamiltonian's), built once and cached.
+    //! CLIENTS: the wrappers that transform a WRAPPED basis's T -- the SALC factory (PG_Cart::SymmetryAdapt), the GPW home-only (molecule-in-
+    //! a-box) block and the spherical lattice view.  The run's kinetic TERM does not read it: it builds ½T per block from MakeKinetic into
+    //! its own static cache, the run's ONE copy, because the quotient range audit reads it before the first refresh.  So a raw basis's T
+    //! here and the term's ½T of the wrapping basis are different matrices, never two copies of one.
+    virtual const SpatialBlockedMatrix& GetKinetic() const=0;
+    //! The nuclear attraction of the nuclei of \a st, BUILT per block and returned by value: never cached here (the Ven term holds the
+    //! one copy, ruling 5 of 2026-11-12).  Every call is counted against \a st's value; a repeat is reported (\c basisHealth).
+    virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const=0;
+    //!@}
+};
+
 //----------------------------------------------------------------------------
 //
 //  Interface for a BasisSet which is assumed to a list of Irrep Basis Sets.
@@ -368,14 +427,11 @@ typedef std::vector<Irrep> irrepv_t;
 //! Hamiltonian's symmetry group -- see \ref basisset_taxonomy for the road map of every basis type and
 //! engine this framework combines, and the definitions behind that sentence.
 template <class T> class tBasisSet
-    : public virtual Streamable
+    : public virtual BasisSet
+    , public virtual Streamable
 {
 public:
     typedef Orbital_1E_IBS<T> obs_t;
-
-    virtual ~tBasisSet() {};
-    virtual size_t   GetNumFunctions() const=0;
-    virtual irrepv_t GetIrreps(const Spin& ms) const=0;
 
     virtual FIT_CD_ABS<T>* CreateCDFitBasisSet(const Structure* cl) const;   //!< analytic: no mesh (Orbital_DFT_IBS::CreateCDFitBasisSet)
     //! \brief The \f$v_{xc}\f$ fit basis for this run: \a fit picks the REPRESENTATION and \a mp the
@@ -409,43 +465,7 @@ public:
                                                 double fitCutoffFactor=1.0,
                                                 const PhiTableInputs& phiTables={}) const;
 
-    //! \brief The symmetry IMPOSITION this basis was built under (user ruling B, V-BS-SYMMETRY 2026-11-03), or nullptr.
-    //! WHY the basis holds it: the basis is CONSTRUCTED under the imposition -- its irreps are irreps of that group and its k
-    //! fold is that group's -- so the density built on it must be star-averaged, and its spin pair projected, under the SAME
-    //! group; the composite density / wave function and the restored state receive only the basis.  The basis decides nothing
-    //! (\c ResolveImposition does, from the lattice and the options) and does nothing with it: the star average is the composite
-    //! density's, the pair projection \c Symmetry::ProjectSpinPair's over each block's \c Representation.  nullptr today on every
-    //! molecular / atom basis -- a STAGE (a molecule's imposed point group can realize the same interface), not a design.
-    virtual const Symmetry::SymmetryImposition* GetImposition() const=0;
 
-    //! \brief How fine and how far a grid over this WHOLE basis must reach at tolerance \a eps (\c GridResolution, V-BS-RASTER):
-    //! the finest \c cutoff and the widest \c radius over the blocks, the coarsest \c coarseCutoff.  Every block must answer --
-    //! a grid sized past a block that cannot is a broken invariant, so a block without the \c GridResolution face THROWS.
-    Resolution MakeResolution(double eps) const;
-
-    //! \name THE WHOLE-BASIS ONE-ELECTRON MATRICES (user rulings 2026-12-13 on lane B's BasisSet design note).
-    //! Q1: *"cache tBLockedMatrix once at BasisSet level, and only have un cached MakeXXX() calls at the IBS level"*.  Q3: *"the basis
-    //! functions don't change with spin"*, so no spin argument: one block per SPATIAL symmetry (Q5: the key is \c SpatialIrrep, a TYPE).
-    //! Q2: the nuclear matrix is NOT cached here (*"'The Ven term caches it.' yes"*); the basis COUNTS its builds per structure so a client
-    //! that asks twice shows in the run's health record.  Pure here (this hub holds no data); implemented once, in \c BasisSetImp.
-    //!@{
-    //! \f$S=\bigoplus_\Gamma S_\Gamma\f$, built once and cached (\c Get: a reference).  A real block sits in the real map.
-    virtual const SpatialBlockedMatrix& GetOverlap() const=0;
-    //! Each block's S_Γ with its eigendecomposition, the PURE part only (Q6: *"I agree with your recommendations for Q{4,5,6}"*, on the
-    //! design note §2b): the container is built once and cached, each block's eigendecomposition on that block's first ask, so the
-    //! readers share one diagonalisation per block.  CLIENTS: every LASolver frame on this basis (the orthoTol-trimmed transform stays
-    //! in the solver, with its tolerance), the conditioning walks (\c BasisSet::Conditioning) and the solid's weak-direction census.
-    virtual const SpatialBlockedSpectrum& GetOverlapSpectrum() const=0;
-    //! \f$\langle p^2\rangle=\langle-\nabla^2\rangle\f$ (NO ½, as the IBS face; the ½ is the Hamiltonian's), built once and cached.
-    //! CLIENTS: the wrappers that transform a WRAPPED basis's T -- the SALC factory (PG_Cart::SymmetryAdapt), the GPW home-only (molecule-in-
-    //! a-box) block and the spherical lattice view.  The run's kinetic TERM does not read it: it builds ½T per block from MakeKinetic into
-    //! its own static cache, the run's ONE copy, because the quotient range audit reads it before the first refresh.  So a raw basis's T
-    //! here and the term's ½T of the wrapping basis are different matrices, never two copies of one.
-    virtual const SpatialBlockedMatrix& GetKinetic() const=0;
-    //! The nuclear attraction of the nuclei of \a st, BUILT per block and returned by value: never cached here (the Ven term holds the
-    //! one copy, ruling 5 of 2026-11-12).  Every call is counted against \a st's value; a repeat is reported (\c basisHealth).
-    virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const=0;
-    //!@}
 
     //! \brief Visit every block at the scalar it was CONSTRUCTED with: \a f(i, block) gets a <tt>const Orbital_1E_IBS<double>*</tt> for a
     //! real block (a TRIM k of a complex-faced set) and a <tt>const obs_t*</tt> otherwise.  THE ONE PLACE the real/complex branch lives
@@ -472,8 +492,6 @@ public:
     }
     const obs_t* operator[](size_t i) const {return GetIBS(i);}
 
-    virtual size_t GetNumIBS() const=0; //!< Number of Irrep basis sets (public since Step 3c-2: a client sizes its per-block
-                                        //!< tables by it; it walks the blocks with ForEachBlock).
 
 protected:
     virtual const obs_t* GetIBS(size_t) const=0; //The only storage-specific primitive.

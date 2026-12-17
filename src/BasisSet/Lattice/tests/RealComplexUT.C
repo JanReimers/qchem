@@ -23,7 +23,7 @@ import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands it
 
 using namespace qchem;
 using namespace qchem::BasisSet;
-using BasisSet::Gaussian::tGPW_IBS;
+using qchem::BasisSet::Gaussian::tGPW_IBS;
 
 namespace
 {

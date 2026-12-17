@@ -134,7 +134,7 @@ public:
     // ORTHOGONAL, with <δ_g|δ_g> = w_g -- diagonal, so no metric SOLVE: the FIT_SF_Ortho face (R1.0).  (Not orthoNORMAL: a fit through
     // this basis divides by that diagonal, c_g = <δ_g|f>/w_g = f(r_g).)
     //! \f$\delta\f$ functions at points force nothing of their own: {e}.  The POINTS carry any group (\c qcMesh::Mesh::Forces).
-    Symmetry::GroupPtr Forces() const override {return BasisSet::Forces(VxcFit::Delta, {}).Value();}
+    Symmetry::GroupPtr Forces() const override {return ::qchem::BasisSet::Forces(VxcFit::Delta, {}).Value();}
     //! \brief How a REAL orbital block is evaluated at this basis's points, when its OWN basis set's factory says so (R1.0 step 2,
     //! user ruling 2026-11-14).  The atom's blocks are radial: the factory (\c Radial::BasisSet_HF) hands a closure that fills
     //! \f$\Phi_{gi}=R_i(|r_g|)\f$ from each block's radial face, the m count living in the occupation, so the atom SCF never asks a

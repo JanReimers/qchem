@@ -852,7 +852,9 @@ private:
     //!@}
     //! Stand up one stage's Hamiltonian + accelerator + iterator, seeded from \a carried when given.  \a params are the
     //! stage's (an \c Auto accelerator is resolved against them).
-    void BuildStage(const std::string& why, SCFAccelerators::Type, SCFRecipe, std::unique_ptr<qchem::ChargeDensity::cDM_CD> carried, const SCFParams& params);
+    //! \a restoredExact set: \a carried is the RESTORED state itself (a restored stage 0 rebuilt on the stage's settings), exact or warm.
+    void BuildStage(const std::string& why, SCFAccelerators::Type, SCFRecipe, std::unique_ptr<qchem::ChargeDensity::cDM_CD> carried, const SCFParams& params,
+                    std::optional<bool> restoredExact=std::nullopt);
     //! Build this stage's accelerator: resolve \a asked (\c Auto, see \c RunOptions::accelerator) under \a recipe for \a params
     //! and the stage \a kind (qchem.SCFRecipe: \c ChooseAccelerator), and record them for the banner, the recipe's report and for the
     //! stages that re-resolve it.  RETURNS it: the caller adopts it WITH the iterator built on it (\c AdoptIterator).  THROWS (policy::Refuse)
@@ -868,6 +870,7 @@ private:
     //! recipe and kT (what \c Prepare built for the setup); otherwise the stage is rebuilt over the density the last stage reached (over the
     //! seed, before any SCF).  Every later stage is rebuilt over the carried density, MOM continuation included (\c BuildStage).
     void EnterStage(const SCFStage& stage, size_t index) override;
+    void RebuildFromGraphStart(const SCFStage& stage) override;   //!< a stage 0 the standing graph was not built for (CalculationImp::StandOrRebuild)
     void LeaveStage(size_t index, size_t count, const SCFParams& params) override;   //!< the campaign's per-stage summary line
     void FinishSchedule(const SCFParams& last) override;                              //!< the raster pilot, after the FINAL stage
     //!@}
@@ -878,14 +881,14 @@ private:
     std::optional<SCFFailure>             MakeFailure()      const override;
     size_t                                ProofIterations()  const override;
     //! The frames' hooks (\c CalculationImp): the current basis's overlap spectrum and the deck's ortho with \c numBands.
-    const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
     OrthoChoice                           FramesOrtho()      const override;
     //! Replace the run's basis (null: drop it), forgetting the frames built on the old one: every basis reset goes through here.
-    void                                  ResetBasis(BasisSet::Complex_BS* b);
     //!@}
     //! Install the composed order probe + observer on the current iterator (see the .C for why the
     //! facade takes both hooks and hands the caller's back through them).
     void AttachProbes();
+    //! A Becke XC mesh's name as the pilot prints a rung: the rule THIS run's mesh builds (site-adapted on an invariant mesh).
+    std::string BeckeName(const qcMesh::MeshParams& m) const;
     //! The ONE comparison under both audits: the run against a reference built on \a raster at the atoms shifted by \a shift (zero
     //! for the raster audit), at the same D, term by term, in a reference run (\c report::SubRun) started \a by the operation that asked
     //! ("gridAudit" | "gridPilot" | "meshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a quadratureMesh: the reference's XC

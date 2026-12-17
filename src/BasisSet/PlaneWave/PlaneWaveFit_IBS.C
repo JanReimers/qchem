@@ -40,14 +40,14 @@ RasterVoxelMapT RasterVoxelMap(const Matrix3D<double>& W, const ivec3_t& N);
 //! plane-wave grid, sharing the orbital basis's PW_Evaluator.  A thin wrapper -- all evaluation comes from the
 //! evaluator via the mixin.
 class PlaneWaveFit_IBS
-    : public virtual BasisSet::cFIT_CD_ABS            // FIT_CD_ABS<dcmplx> : IrrepBasisSet<dcmplx> (density-fit face)
-    , public virtual BasisSet::cFIT_SF_Ortho          // FIT_SF_Ortho<dcmplx> : FIT_SF_ABS<dcmplx> (potential-fit face, diagonal metric; R1.0)
+    : public virtual cFIT_CD_ABS            // FIT_CD_ABS<dcmplx> : IrrepBasisSet<dcmplx> (density-fit face)
+    , public virtual cFIT_SF_Ortho          // FIT_SF_Ortho<dcmplx> : FIT_SF_ABS<dcmplx> (potential-fit face, diagonal metric; R1.0)
     , public         Lattice::Irrep_IBS<PW_Grid_Evaluator> // op()/Gradient/GetNumFunctions from the evaluator
-    , public         BasisSet::IrrepBasisSetImp<dcmplx> // GetSymmetry/GetSymt/GetIrrep
+    , public         IrrepBasisSetImp<dcmplx> // GetSymmetry/GetSymt/GetIrrep
     , public         Symmetry::IdentityRepresentation<dcmplx> // identity at E only: no matrix-image client of a fit set (S3)
     , public         PW_Grid_Evaluator                // the DENSITY/FIT evaluator (grid + G_FieldEvaluator); Cast() target
-    , public virtual BasisSet::G_OrbitalPairBall      // the pin-28 audit's question (see there)
-    , public virtual BasisSet::G_RasterStarField      // how my raster transforms under a crystal op (the group averages)
+    , public virtual G_OrbitalPairBall      // the pin-28 audit's question (see there)
+    , public virtual G_RasterStarField      // how my raster transforms under a crystal op (the group averages)
 {
 public:
     //! Build over a density/fit grid evaluator (the FFT/Poisson grid the XC + SAD paths quadrature on),
@@ -59,8 +59,8 @@ public:
     //! still shows up -- deliberately, so stale grid construction is visible (user ruling 2026-08-16).
     //! \a holdsOrbitalPairs: the creating ORBITAL basis states that this ball holds every one of its pair differences
     //! (\c G_OrbitalPairBall) -- only \c PlaneWave_IBS at >= 4 Ecut does; a GPW block's fit never can.
-    PlaneWaveFit_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const PW_Grid_Evaluator& e, const sym_t& sym, const std::string& role, bool holdsOrbitalPairs=false)
-        : BasisSet::IrrepBasisSetImp<dcmplx>(sym, cache)
+    PlaneWaveFit_IBS(const std::shared_ptr<BasisCache>& cache, const PW_Grid_Evaluator& e, const sym_t& sym, const std::string& role, bool holdsOrbitalPairs=false)
+        : ::qchem::BasisSet::IrrepBasisSetImp<dcmplx>(sym, cache)
         , PW_Grid_Evaluator(e)
         , itsHoldsOrbitalPairs(holdsOrbitalPairs)
     { AnnounceGrid(role); }
@@ -112,7 +112,7 @@ public:
     Symmetry::GroupPtr Forces() const override
     {
         const Matrix3D<double> B=PW_Evaluator::Recip().GetCell().GetCellMatrix();
-        return BasisSet::Forces(VxcFit::PlaneWave, Symmetry::Frame{.lattice=2.0*Pi*Transpose(Invert(B)), .centre={}}).Value();   // T of my cell
+        return ::qchem::BasisSet::Forces(VxcFit::PlaneWave, Symmetry::Frame{.lattice=2.0*Pi*Transpose(Invert(B)), .centre={}}).Value();   // T of my cell
     }
 
     //! \copydoc BasisSet::G_RasterStarField::MakeStarField
