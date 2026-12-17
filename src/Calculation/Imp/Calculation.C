@@ -620,6 +620,8 @@ std::vector<std::string> CalculationImp::MissingVirials() const
     return {"["+Tag()+"] a stress needs a periodic cell, and a "+StateKind()+" has none"};
 }
 
+SavedState CalculationImp::MakeGeometryCarry() const {return SnapshotState(StateBlocks(true), StateKind());}
+
 rvec3vec_t CalculationImp::MakeForces() const
 {
     throw std::logic_error("["+Tag()+"] MakeForces: a "+StateKind()+" has no force face");

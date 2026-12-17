@@ -3708,7 +3708,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
         std::cout<<" and re-converging from this D"<<std::endl;
         rpt::Row reconvergence("reconvergences");   // this round's rebuild and re-convergence (A1): its basis, grids, hamiltonian, scf, result
         rpt::Set("round", (long)round);
-        const SavedState st=Carry();
+        const SavedState st=MakeGeometryCarry();
         SolidSetup::GridEdit edit{.tolerances=t, .why="the raster pilot's round "+std::to_string(round)+" found a grid over eps"};
         if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only quadratureMesh / the ball rising leaves the rasters' source
         if (ballNext) edit.cutoffFactor=*ballNext;
@@ -4867,7 +4867,7 @@ SolidCalculation::TermsAtD SolidCalculation::ForceTermsAt(const SavedState& stat
 
 std::vector<Hamiltonian::TermEnergy> SolidCalculation::FrozenTermEnergiesAt(const UnitCell& cell) const
 {
-    const SavedState D=Carry();
+    const SavedState D=MakeGeometryCarry();
     const SolidSetup& S=*itsImp->setup;
     const Lattice_3D lat=S.lattice.WithCell(cell);
     // The molecular basis AT the strained centres (a Gaussian's centre moves, its shape is kept): the setup's frozen recipe, as a session
@@ -5072,12 +5072,6 @@ std::vector<std::string> SolidCalculation::MissingVirials() const
     return missing;
 }
 
-SavedState SolidCalculation::Carry() const
-{
-    const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (!wf) throw std::logic_error("SolidCalculation::Carry: no wave function yet");
-    return SnapshotState(*BasisView(), *wf);
-}
 
 //! One geometry point: the structure its molecular basis is built over, that basis, and the calculation -- declared in that
 //! order so the calculation (which holds the Bloch basis over \c mol) dies first and the atoms last.
@@ -5337,7 +5331,7 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
 
     // THE CARRY, then release the previous point before building the next (one point's memory at a time).
     std::optional<SavedState> carry;
-    if (itsPoint) carry=itsPoint->calc->Carry();
+    if (itsPoint) carry=itsPoint->calc->MakeGeometryCarry();
     itsPoint.reset();
     point->calc=SolidCalculation::AtGeometry(itsSetup, latR, point->mol, carry ? &*carry : nullptr, itsSchedule, itsCarry==Carry::Lowdin,
                                          itsObserver, GetControl(), want.forces, want.stress);

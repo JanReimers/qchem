@@ -454,7 +454,7 @@ tBlockedMatrix<double> MoleculeCalculation::BlockDensities() const
 MoleculeCalculation::Carry MoleculeCalculation::MakeCarry() const {return Carry{BlockDensities()};}
 MoleculeCalculation::Carry MoleculeCalculation::MakeMovedCarry(double displacement) const
 {
-    return Carry{.D={}, .moved=SnapshotState(StateBlocks(true), StateKind()), .displacement=displacement};
+    return Carry{.D={}, .moved=MakeGeometryCarry(), .displacement=displacement};
 }
 
 MoleculeCalculation::Carry MoleculeCalculation::CarryOntoThisBasis(const Carry& carry)
