@@ -378,7 +378,6 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     return true;
 }
 
-std::optional<SCFFailure> MoleculeCalculation::MakeFailure() const {return IteratorFailure(GraphIterations());}   // the iterator's own refusal, else a run out of iterations
 
 
 // The linear response of the converged state: Reference (R0, orbital basis) + frame (AO <-> MO) + the

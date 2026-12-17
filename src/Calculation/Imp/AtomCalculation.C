@@ -349,7 +349,6 @@ bool AtomCalculation::RunStage(const SCFParams& asked)
     return true;
 }
 
-std::optional<SCFFailure> AtomCalculation::MakeFailure() const {return IteratorFailure(GraphIterations());}   // the iterator's own refusal, else a run out of iterations
 
 
 void AtomCalculation::RebuildSampling()

@@ -600,8 +600,10 @@ protected:
 
     //! \name WHAT EACH KIND ANSWERS for the attempt (the scalar-free part; \c tCalculation adds the typed answers)
     //!@{
-    //! Why the last attempt has no answer, its detectors ranked by the kind; EMPTY when it converged.
-    virtual std::optional<SCFFailure> MakeFailure()     const = 0;
+    //! Why the last attempt has no answer, its detectors ranked by the kind; EMPTY when it converged.  By default the iterator's own
+    //! (\c IteratorFailure over the run's count): the atom and the molecule answer that (V-FACADE-HOIST, lane B 2026-12-17: two identical
+    //! bodies); the solid ranks its outcome detectors first.
+    virtual std::optional<SCFFailure> MakeFailure() const {return IteratorFailure(GraphIterations());}
     //!@}
 
     //! \name THE STAGE'S DENSITIES, OWNED (V-CALC-IMP step F): rho(r) and m(r), built together where a stage ends

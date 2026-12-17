@@ -165,7 +165,6 @@ private:
     //!@}
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks)
     //!@{
-    std::optional<SCFFailure>             MakeFailure()      const override;
     //! The frames' hook (\c CalculationImp): this kind's ortho choice (the spectrum is the run's basis's own).
     OrthoChoice                           FramesOrtho()      const override;
     //!@}
