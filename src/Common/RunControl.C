@@ -4,8 +4,8 @@
 // to send signals to rundeck: 1) change thread count, 2) stop and save after the next iter completes").  Design: the lane G note
 // laneG-runcontrol-design.md, approved by the controller 2026-11-25.
 //
-// THE SPLIT.  The library sees only this abstract face, and only POLLS it, at ONE safe point: the end of an SCF iteration (never mid
-// Fock build).  DELIVERY is the front end's business: rundeck maps signals and a control file onto it, ITMain's main does the same for
+// THE SPLIT.  The library sees only this abstract face, and only POLLS it, at a safe point: the end of an SCF iteration (never mid
+// Fock build), or a boundary a calculation has outside an SCF (the solid's grid pilot polls between its rounds, OpenWork §3H 2026-12-17).  DELIVERY is the front end's business: rundeck maps signals and a control file onto it, ITMain's main does the same for
 // a test process, the GUI bridge (later) pushes into a queue.  What a command MEANS (save where, stop which stages) is the policy layer's:
 // tCalculation acts on it (qchem.Calculation).
 export module qchem.RunControl;
@@ -31,7 +31,7 @@ struct RunCommand
 };
 
 //! \brief THE FACE a front end implements and a calculation polls.  \c Poll drains the commands that arrived since the last call; it
-//! is called ONLY at an SCF iteration boundary, on the SCF's own thread, so an implementation needs to be safe only against its OWN
+//! is called ONLY at a boundary (an SCF iteration's end, or a calculation's own between SCFs), on the calculation's own thread, so an implementation needs to be safe only against its OWN
 //! delivery side (a signal handler, a GUI thread).
 class RunControl
 {

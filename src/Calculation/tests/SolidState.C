@@ -181,6 +181,66 @@ TEST(SolidState, ExactResume_Unconverged_GDMStartsFromTheTrueGradient)
     ASSERT_TRUE(r) << "the resumed GDM run converges";
 }
 
+// A STOP IS APPLIED AT THE NEXT BOUNDARY, IN THE SCF AND BETWEEN THE GRID PILOT'S ROUNDS (OpenWork §3H "A queued runctl stop was not
+// applied ...", lane A 2026-12-17).  The iterator polls at the end of every iteration but the converged one; the grid pilot's audit and
+// rebuild end no iteration, so a stop queued after the run's last iteration waited out the pilot (LiCoO2 PBE+U k222: ~280 s) or, when
+// the pilot settled with no re-convergence, was never applied (Si k222 below: the run finished and the command sat in its file).
+// MID-SCF: posted while iteration 2 runs (its row), it ends the SCF at iteration 2's end.
+TEST(SolidRunControl, AStopQueuedMidSCFAppliesAtTheNextIterationBoundary)
+{
+    SiRun si=Si(ivec3_t(2,2,2));
+    auto control=std::make_shared<QueuedRunControl>();
+    size_t rows=0;
+    auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, Options(0, "")),
+                                        [&](const SCFIterator::IterationRow& row)
+                                        {
+                                            ++rows;
+                                            if (row.iteration==2) {RunCommand c; c.kind=RunCommand::Kind::Stop; control->Post(c);}
+                                        }).TakeValue();
+    calc->Control(control);
+    qchem::SetSCFCapHook([](const std::string&){});   // the stop is the point: it is reported, not a failure here
+    auto r=calc->Converge();
+    qchem::SetSCFCapHook([](const std::string& what){ ADD_FAILURE() << what; });
+    ASSERT_FALSE(r) << "the stop posted in iteration 2 must end the run (pick a slower case if it converged first)";
+    EXPECT_EQ(r.Error().why, SCFFailure::Why::StoppedByUser);
+    EXPECT_EQ(rows, 2u) << "applied at the end of the iteration it was queued in, not later";
+    EXPECT_NE(r.Error().details.find("at the end of SCF iteration 2"), std::string::npos) << r.Error().details;
+}
+// AFTER THE LAST ITERATION: the cold run's SCF polls once per iteration but the converged one; the next poll is the grid pilot's first
+// boundary (before its round-0 audit).  A control that answers stop there must stop the run there.
+TEST(SolidRunControl, AStopQueuedAfterTheLastIterationAppliesBetweenTheGridPilotsRounds)
+{
+    SiRun si=Si(ivec3_t(2,2,2));
+    size_t iterations=0;
+    {
+        auto free=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, Options(0, "")),
+                                            [&](const SCFIterator::IterationRow&){ ++iterations; }).TakeValue();
+        testing::internal::CaptureStdout();
+        auto r=free->Converge();
+        const std::string out=testing::internal::GetCapturedStdout();
+        ASSERT_TRUE(r) << "the uncontrolled twin converges";
+        ASSERT_NE(out.find("raster pilot] sizing"), std::string::npos) << "the gate needs a run whose grid pilot runs";
+    }
+    ASSERT_GE(iterations, 2u);
+    std::vector<std::vector<RunCommand>> script(iterations-1);   // the SCF's polls: nothing
+    RunCommand stop; stop.kind=RunCommand::Kind::Stop;
+    script.push_back({stop});                                     // the first poll after the converged iteration: the pilot's
+    size_t rows=0;
+    auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, Options(0, "")),
+                                        [&](const SCFIterator::IterationRow&){ ++rows; }).TakeValue();
+    calc->Control(std::make_shared<ScriptedControl>(script));
+    qchem::SetSCFCapHook([](const std::string&){});
+    testing::internal::CaptureStdout();
+    auto r=calc->Converge();
+    const std::string out=testing::internal::GetCapturedStdout();
+    qchem::SetSCFCapHook([](const std::string& what){ ADD_FAILURE() << what; });
+    EXPECT_EQ(rows, iterations) << "the controlled run's SCF is its twin's, iteration for iteration";
+    ASSERT_FALSE(r) << "the stop queued after the last iteration was not applied: the run finished\n" << out;
+    EXPECT_EQ(r.Error().why, SCFFailure::Why::StoppedByUser);
+    EXPECT_NE(r.Error().details.find("between the grid pilot's rounds (round 0, before its audit)"), std::string::npos) << r.Error().details;
+    EXPECT_EQ(out.find("raster pilot] round 0"), std::string::npos) << "the stop came before the round's audit, so no audit ran";
+}
+
 // A GDM STEP BUILDS EACH DENSITY ONCE (OpenWork [G7] "GDM below the energy floor converges LINEARLY", lane A 2026-12-07; lane S priced a
 // GDM iteration at 4.7 DIIS ones on LiCoO2, nearly all of it density builds).  Two of a step's builds were the SAME density again: the
 // row's energy, at the point the line search committed, which is its last trial when the search ends there, and the next step's E(t = 0),

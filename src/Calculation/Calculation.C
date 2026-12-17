@@ -380,6 +380,12 @@ protected:
     //! applies the commands that arrived (threads, a checkpoint) and answers TRUE to end the SCF there (stop, save-and-stop; and at once
     //! once stopped).  The meaning of every command lives here, in the policy layer; the iterator only stops.
     std::function<bool(size_t)> RunControlHook();
+    //! \brief THE SAME POLL AT A BOUNDARY OUTSIDE AN SCF (OpenWork §3H "A queued runctl stop was not applied ...", lane A 2026-12-17): a
+    //! kind calls it where it works for minutes with no SCF iteration ending -- the solid's grid pilot, between its audit and its rebuild
+    //! (LiCoO2 PBE+U k222: ~280 s with no boundary; a stop queued there on Si k222 was never applied, the run finished and dropped it).
+    //! \a at says where, for the console line and the report ("between the grid pilot's rounds (round 0, before its audit)").  It applies
+    //! the commands as \c RunControlHook does (a save writes the state the kind holds at that point) and answers TRUE to stop there.
+    bool PollRunControl(const std::string& at);
 
     //! \name THE EXACT-RESUME PULAY POLICY (OpenWork §3, 2026-10-29; moved out of the SCF library into this layer 2026-11-19, R4.1)
     //!@{
@@ -654,7 +660,10 @@ private:
     std::string itsSaveFailure;          //!< the last \c Checkpoint's failure ("" after a save that succeeded); see \c Checkpoint
     std::shared_ptr<RunControl> itsControl;   //!< see \c Control (null = the process's default, if any)
     std::optional<std::string>  itsStopped;   //!< set by a run-control stop: what stopped it, at which iteration, where the state went
-    bool ApplyRunCommand(const RunCommand& c, size_t iteration);   //!< one command, at the end of SCF \a iteration; TRUE = stop
+    //! One command, \a at a boundary (\a iteration: the SCF iteration it ended, none outside an SCF); TRUE = stop.
+    bool ApplyRunCommand(const RunCommand& c, const std::string& at, std::optional<size_t> iteration);
+    //! Every command \a control has, applied \a at one boundary (the body \c RunControlHook and \c PollRunControl share); TRUE = stop.
+    bool ApplyRunCommands(const std::string& at, std::optional<size_t> iteration);
     report::TimingWindow itsTiming{"calculation", /*driver*/false};
     size_t               itsTimedIterations=0;   //!< ProofIterations() at the previous report
     bool itsAttempted=false;   //!< an SCF stage has run (\c ConvergeStage, \c RunStage answered TRUE): \c LastAttempt* may draw
