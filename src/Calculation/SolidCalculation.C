@@ -886,7 +886,6 @@ private:
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks): the one place a failure is ranked, so \c Converge() and \c Result() cannot drift
     //!@{
     std::optional<SCFFailure>             MakeFailure()      const override;
-    size_t                                ProofIterations()  const override;
     //! The frames' hooks (\c CalculationImp): the current basis's overlap spectrum and the deck's ortho with \c numBands.
     OrthoChoice                           FramesOrtho()      const override;
     //! Replace the run's basis (null: drop it), forgetting the frames built on the old one: every basis reset goes through here.

@@ -380,7 +380,6 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
 
 std::optional<SCFFailure> MoleculeCalculation::MakeFailure() const {return IteratorFailure(GraphIterations());}   // the iterator's own refusal, else a run out of iterations
 
-size_t          MoleculeCalculation::ProofIterations()  const {return GraphIterations();}
 
 // The linear response of the converged state: Reference (R0, orbital basis) + frame (AO <-> MO) + the
 // Hamiltonian's kernel + the dipole probe, solved together by GMRES (qcResponse).  The facade is the one place

@@ -300,7 +300,7 @@ struct ZeroField : public virtual DifferentiableFunction<double>
 //! invisible in Release.  Here there is no check to forget and nothing to compile out: \b the \b answers \b do \b not \b exist
 //! \b without \b the \b proof.  (CLAUDE.md: give capabilities only to types that have them.)
 //!
-//! Each kind answers \c MakeFailure and \c ProofIterations; the energy terms, the charge and the density the proof reads are the stage's,
+//! Each kind answers \c MakeFailure (the count is \c CalculationImp::GraphIterations, every kind's alike); the energy terms, the charge and the density the proof reads are the stage's,
 //! kept once (\c CalculationImp, \c KeepStageDensity); \c Converged and \c Result are written ONCE, here.
 //! Its member bodies live in Imp/Calculation.C, instantiated there for the two scalar types every kind runs on (\c double, \c dcmplx).
 //! \brief THE COMMON DATA LAYER of every kind (user 2026-12-14, on lane B's stage c1: "As usual I think this should be structure neutral.
@@ -577,7 +577,6 @@ protected:
     //!@{
     //! Why the last attempt has no answer, its detectors ranked by the kind; EMPTY when it converged.
     virtual std::optional<SCFFailure> MakeFailure()     const = 0;
-    virtual size_t                    ProofIterations() const = 0;
     //!@}
 
     //! \name THE STAGE'S DENSITIES, OWNED (V-CALC-IMP step F): rho(r) and m(r), built together where a stage ends
@@ -656,7 +655,7 @@ private:
     std::optional<std::string>  itsStopped;   //!< set by a run-control stop: what stopped it, at which iteration, where the state went
     bool ApplyRunCommand(const RunCommand& c, size_t iteration);   //!< one command, at the end of SCF \a iteration; TRUE = stop
     report::TimingWindow itsTiming{"calculation", /*driver*/false};
-    size_t               itsTimedIterations=0;   //!< ProofIterations() at the previous report
+    size_t               itsTimedIterations=0;   //!< GraphIterations() at the previous report
     bool itsAttempted=false;   //!< an SCF stage has run (\c ConvergeStage, \c RunStage answered TRUE): \c LastAttempt* may draw
     // THE GRAPH, in its destruction order reversed: a plain destruction frees the iterator, then the Hamiltonian, then the accelerator.
     std::unique_ptr<SCFAccelerators::SCFAccelerator> itsAccel;   //!< see \c Accelerator
@@ -681,7 +680,7 @@ public:
         double          Energy()         const {return itsCalc->ProofEnergyTerms().GetTotalEnergy();}   //!< total energy (hartree)
         EnergyBreakdown EnergyTerms()    const {return itsCalc->ProofEnergyTerms();}
         double          TotalCharge()    const {return itsCalc->ProofCharge();}       //!< the electron count (a charge-conservation check)
-        size_t          IterationCount() const {return itsCalc->ProofIterations();}   //!< the run's SCF iterations, a pilot's included
+        size_t          IterationCount() const {return itsCalc->GraphIterations();}   //!< the run's SCF iterations, a pilot's included
         //! \brief \f$\rho(r)\f$ of the converged state, AS A DENSITY: sample it, or ask it what it can do (its capabilities are the
         //! density's own faces, never a cast down from \c ScalarFunction).  The same lifetime as the proof.
         const ChargeDensity::tDM_CD<T>& Density() const {return itsCalc->ProofDensity();}
@@ -803,7 +802,7 @@ protected:
     //!@}
 
     //! \name WHAT THE PROOF READS, TYPED (only through a \c Converged, so only after a converged attempt; the scalar-free \c MakeFailure,
-    //! \c ProofIterations, \c ProofCharge and \c ProofEnergyTerms are \c CalculationImp's)
+    //! \c GraphIterations, \c ProofCharge and \c ProofEnergyTerms are \c CalculationImp's)
     //!@{
     //! The base's \c ProofDensity, narrowed (covariant) to the density the kind's scalar type makes: \c StageDensity.  THROWS with none
     //! (a broken invariant: a \c Converged is only minted beside one).

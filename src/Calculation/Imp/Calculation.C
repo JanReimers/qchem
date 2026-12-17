@@ -616,7 +616,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
 
 void CalculationImp::ReportTiming()
 {
-    const size_t it=ProofIterations();
+    const size_t it=GraphIterations();
     const size_t n = it>=itsTimedIterations ? it-itsTimedIterations : it;   // a rebuilt iterator restarts its count
     itsTimedIterations=it;
     if (report::TimingWindow::DriverOpen()) { itsTiming.Restart(); return; }   // the driver's report covers this one
@@ -649,13 +649,13 @@ std::optional<SCFFailure> CalculationImp::AttemptFailure() const
 {
     if (itsStopped)   // FIRST: a stopped SCF is unconverged too, but WHY is the stop (resumable), not the physics
     {
-        SCFFailure f; f.why=SCFFailure::Why::StoppedByUser; f.iterations=ProofIterations(); f.details=*itsStopped;
+        SCFFailure f; f.why=SCFFailure::Why::StoppedByUser; f.iterations=GraphIterations(); f.details=*itsStopped;
         return f;
     }
     if (std::optional<SCFFailure> f=MakeFailure()) return f;
     if (!itsSaveFailure.empty())
     {
-        SCFFailure f; f.why=SCFFailure::Why::StateNotSaved; f.iterations=ProofIterations(); f.details=itsSaveFailure;
+        SCFFailure f; f.why=SCFFailure::Why::StateNotSaved; f.iterations=GraphIterations(); f.details=itsSaveFailure;
         return f;
     }
     return std::nullopt;

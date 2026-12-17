@@ -1370,7 +1370,6 @@ OrthoChoice SolidCalculation::FramesOrtho() const {return RunOrtho(itsImp->setup
 // only source of one is a successful attempt.
 // The energy terms, the charge and the density are the base's (CalculationImp, tCalculation: V-CALC-IMP step F); the iteration count
 // is the solid's own (its iterator's: OOD-SOLID V-CALC-IMP step E's open item 1).
-size_t          SolidCalculation::ProofIterations()  const {return GraphIterations();}   // the run's: the stage's own + the raster pilot's
 
 //====================================================================================================
 //  THE OUTCOME DETECTORS (doc/OpenWork.md N1/T3-T4).  Every rule below judges the run against ITS OWN
