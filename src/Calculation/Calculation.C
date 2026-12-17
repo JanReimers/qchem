@@ -471,6 +471,9 @@ protected:
     size_t GraphIterations() const {return itsGraphIterations;}
     void CountStageIterations(size_t n) {itsGraphIterations=n;}    //!< the stage's own, for a kind whose stage iterates itself
     void CountPilotIterations(size_t n) {itsGraphIterations+=n;}   //!< a pilot's re-convergences, beside the stage's own
+    //! A stage a policy STOPPED and replaced by a new one (the solid's RestoredOffDirectMinManifold), beside the new stage's own: one rule
+    //! with a pilot's re-convergences, which count a stopped round too.
+    void CountStoppedStageIterations(size_t n) {itsGraphIterations+=n;}
     //!@}
 
     //! \name THE STANDING GRAPH (every kind; OOD-SOLID V-CALC-IMP step E open item (2), lane B 2026-12-16): a build (\c Prepare, a

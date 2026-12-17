@@ -287,12 +287,12 @@ public:
     //! Did it converge?  A cheap STATUS question, kept because reporting and tests ask it without wanting
     //! the answers.  It is NOT the gate on the results any more -- \c Converge()/\c Result() are.
     bool                   DidConverge()    const;
-    //! The run's SCF iterations: the final stage's own, plus its raster pilot's re-convergences (user ruling 2026-12-17, as the atom and the
-    //! molecule count; \c CalculationImp::GraphIterations).
+    //! The run's SCF iterations: the final stage's own (a stopped restored stage before it included), plus its raster pilot's
+    //! re-convergences (user ruling 2026-12-17, as the atom and the molecule count; \c CalculationImp::GraphIterations).
     size_t                 IterationCount() const;
     //! The iterations of the restored stages the last stage's run STOPPED before it (policy RestoredOffDirectMinManifold: a Ladder that
-    //! left GDM's manifold, restarted cold), beside \c IterationCount (which holds the final stage's own, not these; a stop inside a
-    //! pilot round is in the pilot's re-convergences), so a summary can say what the stop cost.  0 when nothing stopped.
+    //! left GDM's manifold, restarted cold), PART of \c IterationCount (as a stopped pilot round is part of the pilot's re-convergences),
+    //! so a summary can say what the stop cost.  0 when nothing stopped.
     size_t                 StoppedStageIterations() const;
 
     //! \brief What the OUTCOME DETECTORS saw (doc/OpenWork.md N1/T3-T4).  Available whether the run

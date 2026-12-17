@@ -1878,6 +1878,9 @@ bool SolidCalculation::RunStage(const SCFParams& params)
         itsImp->stageAskedBy="policy RestoredOffDirectMinManifold (the restored stage left GDM's integer-occupation manifold)";
         itsImp->stageDeviations=std::move(cold.deviations);
         (void)IterateStage(cold.params);
+        // ONE KIND, ONE RULE (controller 2026-12-17, the V-CALC-IMP odd-man-out notes): the stopped stage's iterations are the run's, as a
+        // stopped pilot round's are the pilot's (pilotCost.reconvergeIterations).  StoppedStageIterations still says what the stop cost.
+        CountStoppedStageIterations(itsImp->stoppedStageIterations);
     }
     // THE PILOT'S START, CONDITIONING-AWARE (2026-11-01, beta-MnO2 on a dense-d basis, lambda_min(S) 6.75e-7).  An unresolved run starts on
     // the ball's own rasters (cheap; the pilot raises what the converged D shows it needs) -- but the orthonormal frame amplifies a
