@@ -460,11 +460,12 @@ protected:
     //! has run"; else its refusal of a broken first energy (\c UnphysicalStop), or a run out of \a iterations (the kind's count: a pilot's
     //! re-convergences included) with the last iterate's gates.
     std::optional<SCFFailure> IteratorFailure(size_t iterations) const;
-    //! \brief THE RUN'S SCF ITERATIONS (the atom, the molecule; V-CALC-IMP step E, lane B 2026-12-16): \c IterateGraph sets them to its
-    //! iterator's count; a pilot that re-converges on iterators of its own adds theirs (\c CountPilotIterations), so the count is the
-    //! run's, a pilot's included.  (The solid iterates through its own \c IterateStage and counts on its iterator: its raster pilot's
-    //! re-convergences are NOT in its count; OOD-SOLID V-CALC-IMP.)
+    //! \brief THE RUN'S SCF ITERATIONS, every kind (V-CALC-IMP step E, lane B 2026-12-16; the solid's since the user's ruling 2026-12-17,
+    //! "(a) count them, same as atom and molecule"): the stage's own (\c IterateGraph sets them to its iterator's count; the solid, which
+    //! iterates through its own \c IterateStage, with \c CountStageIterations), and a pilot that re-converges adds its re-convergences
+    //! (\c CountPilotIterations), so the count is the run's, a pilot's included.  A fixed-D audit or a climb is not an iteration.
     size_t GraphIterations() const {return itsGraphIterations;}
+    void CountStageIterations(size_t n) {itsGraphIterations=n;}    //!< the stage's own, for a kind whose stage iterates itself
     void CountPilotIterations(size_t n) {itsGraphIterations+=n;}   //!< a pilot's re-convergences, beside the stage's own
     //!@}
 

@@ -1357,7 +1357,7 @@ OrthoChoice SolidCalculation::FramesOrtho() const {return RunOrtho(itsImp->setup
 // only source of one is a successful attempt.
 // The energy terms, the charge and the density are the base's (CalculationImp, tCalculation: V-CALC-IMP step F); the iteration count
 // is the solid's own (its iterator's: OOD-SOLID V-CALC-IMP step E's open item 1).
-size_t          SolidCalculation::ProofIterations()  const {return Iterator()->GetIterationCount();}
+size_t          SolidCalculation::ProofIterations()  const {return GraphIterations();}   // the run's: the stage's own + the raster pilot's
 
 //====================================================================================================
 //  THE OUTCOME DETECTORS (doc/OpenWork.md N1/T3-T4).  Every rule below judges the run against ITS OWN
@@ -1454,7 +1454,7 @@ std::optional<SCFFailure> SolidCalculation::MakeFailure() const
         // the pilot's record are kept, but the eps the pilot was to deliver is not).
         SCFFailure f;
         f.why       =SCFFailure::Why::ResourceRefused;
-        f.iterations=Iterator() ? Iterator()->GetIterationCount() : 0;
+        f.iterations=GraphIterations();   // 0 before any SCF
         if (itsImp->converged) f.lastEnergy=Iterator()->GetEnergy().GetTotalEnergy();
         f.details   =itsImp->resourceRefusal->Summary();
         if (itsImp->converged) f.details+="  [the SCF converged on the rasters it had; that state and the pilot's record are kept, NOT SETTLED]";
@@ -1466,7 +1466,7 @@ std::optional<SCFFailure> SolidCalculation::MakeFailure() const
     {
         SCFFailure f;
         f.why        = why;
-        f.iterations = Iterator()->GetIterationCount();
+        f.iterations = GraphIterations();
         f.lastEnergy = Iterator()->GetEnergy().GetTotalEnergy();
         f.details    = std::move(what);
         if (const std::string s=d.Summary(); !s.empty()) f.details += "  [" + s + "]";
@@ -1961,6 +1961,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
         });
     }
     Iterator()->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy (here: only the kind holds these params)
+    CountStageIterations(Iterator()->GetIterationCount());   // the stage's own (IterateGraph's twin); CalibrateRasters adds the pilot's
     qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")
     policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     DropStandingGraph();   // it iterated: a schedule's stage 0 no longer finds this graph standing
@@ -2091,7 +2092,7 @@ std::vector<StateBlock> SolidCalculation::StateBlocks(bool withOrbitals) const
 StateSummary SolidCalculation::MakeStateSummary() const
 {
     if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("SolidCalculation: no wave function yet");
-    return {.label=Tag(), .converged=itsImp->converged, .iterations=Iterator()->GetIterationCount(),
+    return {.label=Tag(), .converged=itsImp->converged, .iterations=GraphIterations(),
             .energy=Iterator()->GetEnergy().GetTotalEnergy(), .charge=itsImp->charge, .commutator=itsImp->lastCommutator,
             .recipe=itsImp->lastRecipe, .densityChange=itsImp->lastDensityChange};
 }
@@ -2886,7 +2887,24 @@ std::shared_ptr<const SolidSetup> SolidCalculation::SizedSetup() const
     return itsImp->setup->Regridded({.rastersResolved=true, .why="the raster pilot settled the rasters: every later point runs on them"});
 }
 
+// THE RUN'S COUNT ACROSS THE PILOT (user ruling 2026-12-17 on V-CALC-IMP step E item (1): "(a) count them, same as atom and molecule.  We
+// want to move towards less \"odd man out\" situations."): each re-convergence runs a stage of its own (ConvergeStage -> IterateStage), which
+// records ITS count; the run's count is the stage the pilot started from plus every re-convergence (a stopped one's too), as the atom's and
+// the molecule's.  The audits and the climbs are fixed-D: no iterations.
 void SolidCalculation::CalibrateRasters(const SCFParams& params)
+{
+    const size_t stageIterations=GraphIterations();
+    const size_t pilotBefore=itsImp->pilotCost.reconvergeIterations;
+    RunRasterPilot(params);
+    const size_t pilotIterations=itsImp->pilotCost.reconvergeIterations-pilotBefore;
+    CountStageIterations(stageIterations);
+    CountPilotIterations(pilotIterations);
+    if (pilotIterations>0)   // what IterationCount() answers, spelled out where the pilot made it differ from the stage's own
+        std::cout<<"["<<Tag()<<" raster pilot] the run's SCF iterations: "<<stageIterations<<" (its stage) + "<<pilotIterations
+                 <<" (the pilot's re-convergences) = "<<GraphIterations()<<std::endl;
+}
+
+void SolidCalculation::RunRasterPilot(const SCFParams& params)
 {
     const qchem::report::Phase censusPhase("pilot");   // the cost census: the pilot's re-convergences and audits read "pilot/..." under their stage
     namespace G   = BasisSet::Gaussian;
@@ -4843,7 +4861,7 @@ const WaveFunction::cWaveFunction& SolidCalculation::ResponseWaveFunction() cons
 // attaching telemetry late cannot silently disarm the outcome detectors.
 void   SolidCalculation::OnIteration(Observer obs)      { CalculationImp::OnIteration(std::move(obs)); AttachProbes(); }
 bool   SolidCalculation::DidConverge()    const         { return itsImp->converged; }
-size_t SolidCalculation::IterationCount() const         { return Iterator()->GetIterationCount(); }
+size_t SolidCalculation::IterationCount() const         { return GraphIterations(); }   // the run's, a pilot's re-convergences included
 size_t SolidCalculation::StoppedStageIterations() const { return itsImp->stoppedStageIterations; }
 
 const RunDiagnostics& SolidCalculation::Diagnostics() const { return itsImp->diag; }
