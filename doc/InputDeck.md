@@ -78,6 +78,15 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
   "accelerator": "Null",                  // EVERY kind, its one home (P2): Auto (default: a solid's per-stage policy; DIIS on a molecule
                                           // or an atom) | DIIS | GDM | Ladder | Null (a solid only: a molecule or an atom REFUSES it)
   "imposeSymmetry": false, "spins": [1,-1,0,0],   // spins: the stated magnetic ordering, +1/-1/0 per site (was solid.siteSpins)
+  "subgroup": "D2h",                      // a STATED abelian subgroup of the detected group, IMPOSED instead of the whole group (every kind but the
+                                          //   atom; user ruling 2026-12-17): C1, Ci, Cs, C2, C2h, C2v, D2, D2h, or {"group":"D2h","z":[0,0,1],"x":[1,0,0]}
+                                          //   with its principal (z) and secondary (x) axes; unstated, a molecule takes its own frame, a solid the
+                                          //   Cartesian axes.  Refused (policy ImposedGroup) when it is not a subgroup.  A polarized solid states spins.
+  "occupations": [{"irrep":"B3u","up":1,"down":0}, ...],   // the fill STATED per irrep and spin, HELD (never re-ranked across irreps;
+                                          //   policy StatedOccupations): a molecule's Mulliken labels of its imposed group; an atom's blocks
+                                          //   "s", "p", "p{1,0}" (an m set; the m left out form an empty block); counts add up to the run's
+                                          //   electrons.  NOT on a solid yet (its k-blocks have no irrep blocks).  A kT = 0 integer fill that
+                                          //   splits a degenerate level WARNS and advises these two keys (policy DegenerateIntegerFill).
   "accuracy": 1e-5,                       // THE ONE accuracy target eps (pin 31)
   "xc": { "fit": "Auto", "rho": "exact",  // the Vxc fit basis, the density XC sees
           "exactExchange": 0.25 },        // a MOLECULE's hybrid fraction a in (0,1]: a*K_HF + (1-a)*E_x^LDA + E_c (absent = 0, pure DFT).  LDA
