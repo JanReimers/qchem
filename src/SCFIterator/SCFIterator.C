@@ -584,6 +584,7 @@ private:
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
     EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate
     DegenerateFillRecord itsDegenerateFills;   //!< \c DegenerateIntegerFills: reset by every Iterate, recorded at its first fill
+    bool itsDegenerateFillsRead=false;          //!< this Iterate read them already (a fresh seed's iteration-0 orbitals)
     //! STEP MEMORY (OpenWork [G7], lane A 2026-12-05): the geodesic t the last line search accepted; the next one starts its halving
     //! there, not at the model's t = 1 (reset to 1 by every Iterate).  See DirectMinStep.
     double          itsLineMemoryT=1.0;
