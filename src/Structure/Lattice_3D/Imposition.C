@@ -23,6 +23,11 @@ struct ImpositionOptions
     std::vector<int> siteSpins         = {};      //!< collinear magnetic decoration per site (+1/-1/0); a staggering imposes Shubnikov
     bool             freeMeshInvariant = true;    //!< FREE run only: the XC mesh invariant under the detected group (KAxisPlan ruling 1)
     rvec3_t          kShift            = rvec3_t(0,0,0);   //!< the MP offset: the density group is restricted to ops mapping the mesh onto itself
+    //! A STATED SUBGROUP (user ruling 2026-12-17): the linear parts W (fractional, integer) of its ops; the imposed group keeps only the
+    //! detected ops whose W is one of them.  Empty = the whole detected group.  The policy layer checks every W is a detected op first
+    //! (\c WhyNotSubgroupOf); one that is not THROWS here.
+    std::vector<Matrix3D<double>> subgroupW = {};
+    std::string      subgroupName      = {};      //!< its name, for the report
     bool operator==(const ImpositionOptions&) const = default;
 };
 
@@ -74,5 +79,9 @@ public:
 //! the order.  Every imposed set passes the IMPOSITION GATE (closure: a star-average is a projector only over a group), so an
 //! open set throws here rather than diverging later (the Si 2x2x2 supercell, 2026-09-07).
 CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptions& o);
+
+//! Why the linear parts \a W are NOT a subgroup of \a lat's detected group (empty when they are): a W that is no detected op's linear part
+//! (or that the decoration \a siteSpins' Shubnikov group lacks), or a set that is not closed.  The policy layer refuses with it.
+std::string WhyNotSubgroupOf(const Lattice_3D& lat, const std::vector<Matrix3D<double>>& W, const std::vector<int>& siteSpins);
 
 } // namespace qchem

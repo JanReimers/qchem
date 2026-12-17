@@ -134,6 +134,31 @@ template <class T> static OccupiedConfiguration OccupationsByBlock(const qchem::
     return cfg;
 }
 
+// THE DEGENERATE INTEGER FILL (DegenerateFillRecord): per block, a level of orbitals within tol of its lowest eigenvalue holding some electrons
+// but not all and not evenly -- an orientation the fill chose inside a shell the Hamiltonian holds degenerate.
+template <class T> static DegenerateFillRecord DegenerateIntegerFillsOf(const qchem::WaveFunction::tWaveFunction<T>* wf, double tol)
+{
+    DegenerateFillRecord r;
+    for (const auto& [irr, os] : wf->OrbitalBlocks())
+    {
+        std::vector<std::pair<double,double>> lv;   // (energy, occupation), in energy order
+        for (const auto* o : os.Iterate()) lv.push_back({o->GetEigenEnergy(), o->GetOccupation()});
+        std::sort(lv.begin(), lv.end());
+        for (size_t i=0;i<lv.size();)
+        {
+            size_t j=i+1;
+            while (j<lv.size() && lv[j].first-lv[i].first<=tol) j++;
+            if (j-i>=2)
+            {
+                double n=0, fmin=lv[i].second, fmax=lv[i].second;
+                for (size_t k=i;k<j;k++) { n+=lv[k].second; fmin=std::min(fmin,lv[k].second); fmax=std::max(fmax,lv[k].second); }
+                if (n>1e-8 && fmax-fmin>1e-8) r.levels.push_back({irr.Label(), lv[i].first, j-i, n});   // partly and unevenly filled
+            }
+            i=j;
+        }
+    }
+    return r;
+}
 
 // The SeedStrategy ctor's maker, demanded (CLAUDE.md, constructors pass concrete objects): a null is a wiring defect no caller can act on.
 static const qcMesh::MeshMaker& DemandMaker(const std::shared_ptr<const qcMesh::MeshMaker>& m)
@@ -521,6 +546,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     bool exhaustedStop=false;       // the opt-in ladder-exhaustion stage end (a deliberate early stop, not a cap)
     itsUnphysicalStop.clear();      // set when iteration 1's energy is physically impossible (UnphysicalStop)
     itsEnergyFloor={};              // set when a direct-min line search reaches GDM's energy floor (EnergyFloor)
+    itsDegenerateFills={};          // recorded at the first fill (DegenerateIntegerFills)
     itsLineMemoryT=1.0; itsFloorMemoryT=0.0; itsStepCurvature=1.0; itsENoiseLimited=false;
     itsHeldE0.reset(); itsCDRefreshed=false; itsCDRefreshedWithBasis=false;   // a stage's first E(t=0) is measured, never carried (DirectMinStep)   // the line search's step memory and measured curvature are per stage (DirectMinStep)
     itsStoppedByControl=false;      // set when the run-control boundary hook ends the loop (SetBoundaryHook)
@@ -759,6 +785,8 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // E_T STEERS, E_KS JUDGES (controller ruling 2026-11-09): a refusal is a judgement on THIS iterate, so it reads the exact
         // E_KS[D_out] even where the row carries the first-order E_T -- at iteration 1 E_T is a few Ha off by construction (O2 HF:
         // 3.4 Ha), and a bound that happens to sit far from it would be luck, not design.  One extra refresh per run.
+        if (itsIterationCount==1 && ipar.SmearingkT<=0.0)   // the first fill's degenerate levels split by integers: a fact for the facade's policy
+            itsDegenerateFills=DegenerateIntegerFillsOf(itsWaveFunction.get(), std::max(ipar.MergeTol, 1e-8));
         const std::optional<EnergyBreakdown> judged = itsIterationCount==1 && energyIsTaylor
                                                     ? std::optional<EnergyBreakdown>(TotalEnergy(itsCD.get())) : std::nullopt;
         const EnergyBreakdown& ebJ = judged ? *judged : eb;

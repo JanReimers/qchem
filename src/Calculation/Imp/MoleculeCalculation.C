@@ -11,6 +11,7 @@ import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFileChecksum: 
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // PG::SymmetryAdapt (the SALC builder)
 import qchem.ElectronConfiguration.Molecule;        // Molecule_EC (global aufbau)
+import qchem.ElectronConfiguration.StatedIrrep;     // StatedIrrep_EC (a stated per-irrep fill, held)
 import qchem.SCFAccelerator.Factory;                // SCFAccelerators::Type, Factory
 import qchem.WaveFunction;                           // WaveFunction (MakeChargeDensity/GetOrbitals/OrbitalBlocks)
 import qchem.Orbitals;                               // Orbital, Orbitals
@@ -100,13 +101,21 @@ static BasisSet::Real_BS* BuildBasis(const RunOptions& opts, bool imposed, const
     if (!imposed) return raw;
     std::shared_ptr<const BasisSet::Real_BS> rawShared(raw);
     ao=rawShared;
-    return PG::SymmetryAdapt(rawShared, *st, opts.symmetryTol);
+    std::optional<Symmetry::Molecule::AbelianChoice> stated;   // a stated subgroup blocks the basis by ITS irreps (policy ImposedGroup checked it)
+    if (opts.subgroup) stated=Symmetry::Molecule::AbelianChoice{opts.subgroup->group, opts.subgroup->z, opts.subgroup->x};
+    return PG::SymmetryAdapt(rawShared, *st, opts.symmetryTol, stated);
 }
 
 // Build the molecular electron configuration from the setup's spin channels (MoleculeSetup::Resolve, the rule every structure shares).
 // An unstated multiplicity is the minimal-spin default through Molecule_EC(Ne) (closed-shell singlet for even Ne, doublet for odd).
-static Molecule_EC* MakeMoleculeEC(const MoleculeSetup& setup)
+static ElectronConfiguration* MakeMoleculeEC(const MoleculeSetup& setup)
 {
+    if (!setup.statedFill.empty())   // the STATED per-irrep fill, held (policy StatedOccupations judged it)
+    {
+        std::map<std::string,StatedIrrep_EC::Count> c;
+        for (const auto& [l,n] : setup.statedFill) c[l]={n.first,n.second};
+        return new StatedIrrep_EC(std::move(c));
+    }
     if (setup.opts.multiplicity <= 0) return new Molecule_EC(setup.Ne);   // auto / minimal spin (historical behaviour)
     return new Molecule_EC(setup.nUp, setup.nDown);
 }
