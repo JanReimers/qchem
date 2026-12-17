@@ -848,7 +848,7 @@ private:
     const Structure&        StateStructure() const [[clang::lifetimebound]] override;
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return RunOptions{}.label;}   //!< the solid's default label ("gpw") is its name
-    std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
+    void AddBlockIdentity(StateBlock& b) const override;   //!< its k and BZ weight (\c SolidBlockIdentity)
     StateSummary            MakeStateSummary() const override;
     FingerprintMigration    StateMigration() const override {return MigrateSolidFingerprint;}
     bool                    ConsumesSpinsWithoutWidening() const override {return true;}   //!< a solid's seed and imposition read \c spins

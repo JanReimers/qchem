@@ -614,6 +614,26 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
     return Result();
 }
 
+template <class T> std::vector<StateBlock> tCalculation<T>::StateBlocks(bool withOrbitals) const
+{
+    if (!BasisView()) throw std::logic_error("["+Tag()+"] no basis yet (a saved state needs the graph)");
+    const auto* wf = withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (withOrbitals && !wf) throw std::logic_error("["+Tag()+"] no wave function yet (a saved state needs a Converge)");
+    std::vector<StateBlock> out;
+    for (Spin s : SpinIrreps(StateSpin()))
+        BasisView()->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* blk)
+        {
+            StateBlock b;
+            if constexpr (std::is_same_v<U,double>) b.real=blk; else b.cplx=blk;
+            b.overlap=&BasisView()->GetOverlap();
+            b.irrep=blk->GetIrrep(s);
+            if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
+            AddBlockIdentity(b);
+            out.push_back(std::move(b));
+        });
+    return out;
+}
+
 void CalculationImp::ReportRunSCF() const
 {
     namespace rpt = qchem::report;

@@ -19,6 +19,13 @@ namespace qchem
 //  The canonical BLOCK WALK -- spin irreps outer, basis blocks inner: the order tBlocked_WF builds its
 //  children in.  Every writer, reader and restorer walks it, so "block b" means one thing in a state.
 //---------------------------------------------------------------------------------------------------
+void SolidBlockIdentity(StateBlock& b)
+{
+    const rvec3_t k=Symmetry::Lattice_3D::Getk(*b.irrep.sym);
+    b.extras["k"]={k.x, k.y, k.z};
+    b.weight=b.irrep.sym->GetWeight();
+}
+
 std::vector<StateBlock> SolidStateBlocks(const BasisSet::Complex_BS& bs, SpinGroup g, const WaveFunction::cWaveFunction* wf)
 {
     std::vector<StateBlock> out;
@@ -29,9 +36,7 @@ std::vector<StateBlock> SolidStateBlocks(const BasisSet::Complex_BS& bs, SpinGro
             b.overlap=&bs.GetOverlap();
             if constexpr (std::is_same_v<U,double>) b.real=blk; else b.cplx=blk;
             b.irrep=blk->GetIrrep(s);
-            const rvec3_t k=Symmetry::Lattice_3D::Getk(*b.irrep.sym);
-            b.extras["k"]={k.x, k.y, k.z};
-            b.weight=b.irrep.sym->GetWeight();
+            SolidBlockIdentity(b);
             if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
             out.push_back(std::move(b));
         });

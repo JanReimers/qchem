@@ -1084,25 +1084,6 @@ std::string MoleculeModelName(const MoleculeSetup& su)
 std::string MoleculeCalculation::StateFunctional() const {return MoleculeModelName(*itsSetup);}
 
 
-std::vector<StateBlock> MoleculeCalculation::StateBlocks(bool withOrbitals) const
-{
-    if (!BasisView()) throw std::logic_error("qchem::MoleculeCalculation: no basis yet (a saved state needs the graph)");
-    const auto* wf = withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (withOrbitals && !wf) throw std::logic_error("qchem::MoleculeCalculation: no wave function yet (a saved state needs a Converge)");
-    std::vector<StateBlock> out;   // the carry's order: spin irreps outer, basis blocks inner
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
-        {
-            StateBlock b;
-            b.real=ibs;
-            b.overlap=&BasisView()->GetOverlap();
-            b.irrep=ibs->GetIrrep(s);
-            if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
-            out.push_back(std::move(b));
-        }
-    return out;
-}
-
 StateSummary MoleculeCalculation::MakeStateSummary() const
 {
     if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("qchem::MoleculeCalculation: no wave function yet");

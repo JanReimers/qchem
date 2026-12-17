@@ -835,6 +835,15 @@ protected:
     //! (a broken invariant: a \c Converged is only minted beside one).
     const cd_t& ProofDensity() const [[clang::lifetimebound]] final;
     //!@}
+
+    //! \brief THE BLOCK WALK, every kind (V-FACADE-HOIST (1), lane B 2026-12-17: the atom's and the molecule's were near-verbatim copies):
+    //! the run's blocks in the canonical order -- spin irreps outer, basis blocks inner, the order the composite wave function builds its
+    //! children in -- each at the scalar it was constructed with (\c BasisSet::tBasisSet::ForEachBlock: a solid's real TRIM block is a
+    //! real one), with the run's overlap and, when \a withOrbitals, its orbitals.  A kind adds its own per-block identity in
+    //! \c AddBlockIdentity.  THROWS with no basis, or no wave function when \a withOrbitals (a saved state needs the graph and a Converge).
+    std::vector<StateBlock> StateBlocks(bool withOrbitals) const final;
+    //! A kind's own per-block identity, written into each block \c StateBlocks hands out (the solid's k and BZ weight); none by default.
+    virtual void AddBlockIdentity(StateBlock&) const {}
 private:
     bs_t*  itsBasisView=nullptr;   //!< see \c BasisView: the typed view of \c CalculationImp's basis, never an owner
     ham_t* itsHamView=nullptr;   //!< see \c Ham: the typed view of \c CalculationImp's Hamiltonian, never an owner

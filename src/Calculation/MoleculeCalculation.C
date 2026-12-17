@@ -280,7 +280,6 @@ private:
     const Structure&        StateStructure() const [[clang::lifetimebound]] override {return *itsStructure;}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return "molecule";}
-    std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     //!@}
     //! THE GRAPH'S START, kept until the graph has iterated: the carry \c BuildGraph consumed (null: the setup's seed), so a first stage

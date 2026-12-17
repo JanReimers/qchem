@@ -175,7 +175,6 @@ private:
     const Structure&        StateStructure() const override {return *itsSetup->structure;}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override;
-    std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     //!@}
     //! A RESTORED density, per block in the canonical order, consumed by the next \c BuildGraph (\c PrepareRestart).

@@ -418,25 +418,6 @@ std::string AtomCalculation::FunctionalName() const
     return ModelName(*itsSetup->opts.model)+(itsSetup->opts.atom.xc ? " (xc override)" : "");
 }
 
-std::vector<StateBlock> AtomCalculation::StateBlocks(bool withOrbitals) const
-{
-    if (!BasisView()) throw std::logic_error("AtomCalculation: no basis yet (a saved state needs the graph)");
-    const auto* wf = withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (withOrbitals && !wf) throw std::logic_error("AtomCalculation: no wave function yet (a saved state needs a Converge)");
-    std::vector<StateBlock> out;   // spin irreps outer, basis blocks inner (the order the composite wave function builds)
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
-        {
-            StateBlock b;
-            b.real=ibs;
-            b.overlap=&BasisView()->GetOverlap();
-            b.irrep=ibs->GetIrrep(s);
-            if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
-            out.push_back(std::move(b));
-        }
-    return out;
-}
-
 StateSummary AtomCalculation::MakeStateSummary() const
 {
     if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("AtomCalculation: no wave function yet");

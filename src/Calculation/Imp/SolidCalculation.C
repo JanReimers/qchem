@@ -2099,12 +2099,7 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
 const Structure& SolidCalculation::StateStructure() const {return *itsImp->st;}
 
 std::string SolidCalculation::StateFunctional() const {return qchem::Hamiltonian::Name(*itsImp->setup->opts.model);}   // the model's name, LDA or PADE (it was the PP set's functional)
-std::vector<StateBlock> SolidCalculation::StateBlocks(bool withOrbitals) const
-{
-    const auto* wf=withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (withOrbitals && !wf) throw std::logic_error("SolidCalculation: no wave function yet (a saved state needs a Converge)");
-    return SolidStateBlocks(*BasisView(), StateSpin(), wf);
-}
+void SolidCalculation::AddBlockIdentity(StateBlock& b) const {SolidBlockIdentity(b);}   // the base's walk (StateBlocks), the solid's k and weight
 StateSummary SolidCalculation::MakeStateSummary() const
 {
     if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("SolidCalculation: no wave function yet");
