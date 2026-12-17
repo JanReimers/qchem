@@ -12,6 +12,7 @@ import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row IterateGr
 import qchem.StatedOccupationPolicy;   // policies DegenerateIntegerFill / FlatDirection
 import qchem.SCFRecipe;             // SCFRecipe: a stage's recipe against the setup's (AdmitStageRecipe)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
+import qchem.PartitionPolicy;       // policy::PartitionForcesRefusal: a kinked partition refuses forces and stress (MissingGradients)
 
 namespace qchem
 {
@@ -612,6 +613,19 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
     ReportRunSCF();
     ReportTiming();
     return Result();
+}
+
+std::vector<std::string> CalculationImp::MissingVirials() const
+{
+    return {"["+Tag()+"] a stress needs a periodic cell, and a "+StateKind()+" has none"};
+}
+
+template <class T> std::vector<std::string> tCalculation<T>::MissingGradients() const
+{
+    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingGradients: no Hamiltonian yet");
+    std::vector<std::string> missing=Ham()->MissingGradients(BasisView(), &StateStructure());
+    if (auto why=policy::PartitionForcesRefusal(GetSetup().quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
+    return missing;
 }
 
 template <class T> std::vector<StateBlock> tCalculation<T>::StateBlocks(bool withOrbitals) const

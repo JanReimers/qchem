@@ -485,13 +485,6 @@ BlockedMatrix MoleculeCalculation::MakeEnergyWeightedDensity() const
     return wf->MakeEnergyWeightedDensity();
 }
 
-std::vector<std::string> MoleculeCalculation::MissingGradients() const
-{
-    if (!Ham()) throw std::logic_error("MoleculeCalculation::MissingGradients: no Hamiltonian yet (BuildGraph builds it)");
-    std::vector<std::string> missing=Ham()->MissingGradients(BasisView(), itsStructure.get());
-    if (auto why=policy::PartitionForcesRefusal(itsSetup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
-    return missing;
-}
 
 rvec3vec_t MoleculeCalculation::MakeForces() const
 {

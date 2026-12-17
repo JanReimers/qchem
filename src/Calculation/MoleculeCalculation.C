@@ -269,8 +269,6 @@ private:
     //! the converged D plus the Pulay sum Tr(W ∂S/∂R) at its energy-weighted density W.  For the session's forces request.  THROWS (the
     //! Hamiltonian's std::logic_error) when \c MissingGradients is not empty, and before a Converge.
     rvec3vec_t MakeForces() const;
-    //! The terms (and the Pulay sum) that cannot give their geometry gradient: the BUILT Hamiltonian's answer, no density needed.
-    std::vector<std::string> MissingGradients() const;
     std::unique_ptr<const Carry> itsCarry;  //!< consumed by the first Converge, which builds the basis it is re-homed onto
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)

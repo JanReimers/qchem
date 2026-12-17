@@ -730,6 +730,10 @@ public:
     //! hope the two agree.  It is a const view -- the calculation keeps ownership.
     const BasisSet::Complex_BS& Basis() const [[clang::lifetimebound]];
 
+    //! The point's Hamiltonian's \c MissingVirials over its Bloch basis: the terms (and the overlap) without a cell gradient, each named,
+    //! plus the mesh partition's refusal.  (Public: see \c CalculationImp's geometry derivatives.)
+    std::vector<std::string> MissingVirials() const override;
+
 private:
     //! \name THE FD RESPONSE ORACLE'S DOOR (src/Response/tests, ruling D6) -- the converged run's Hamiltonian,
     //! wave function and composite basis, which the facade deliberately does not expose.  Friend only.
@@ -828,11 +832,6 @@ private:
     //! THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) at the converged D and W on \a cell, the cell this point was built on
     //! (\c tHamiltonianAt::Stress).  THROWS (the Hamiltonian's) while \c MissingVirials is not empty.
     rmat3d_t   MakeStress(const UnitCell& cell) const;
-    //! The point's Hamiltonian's \c MissingVirials over its Bloch basis: the terms (and the overlap) without a cell gradient, each named.
-    std::vector<std::string> MissingVirials() const;
-    //! The point's Hamiltonian's \c MissingGradients over its Bloch basis: the terms (and the Pulay sum) that cannot give a geometry
-    //! gradient, each named; EMPTY = forces are available.  The session's \c NoGradient refusal lists them.
-    std::vector<std::string> MissingGradients() const;
     //!@}
     //! Point + run, no SCF: \c Prepare's whole body.
     void BuildFirstStage(std::shared_ptr<const SolidSetup> setup, const SCFParams& params, SCFAccelerators::Type accel, SCFRecipe recipe);

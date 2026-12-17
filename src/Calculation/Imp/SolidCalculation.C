@@ -5020,13 +5020,6 @@ std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<c
     return c;
 }
 
-std::vector<std::string> SolidCalculation::MissingGradients() const
-{
-    if (!Ham()) throw std::logic_error("SolidCalculation::MissingGradients: no Hamiltonian yet");
-    std::vector<std::string> missing=Ham()->MissingGradients(BasisView(), itsImp->st.get());
-    if (auto why=policy::PartitionForcesRefusal(itsImp->setup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
-    return missing;
-}
 
 BlockedMatrix SolidCalculation::MakeEnergyWeightedDensity() const
 {
@@ -5073,7 +5066,7 @@ SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
 
 std::vector<std::string> SolidCalculation::MissingVirials() const
 {
-    if (!Ham()) throw std::logic_error("SolidCalculation::MissingVirials: no Hamiltonian yet");
+    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingVirials: no Hamiltonian yet");
     std::vector<std::string> missing=Ham()->MissingVirials(BasisView(), itsImp->st.get());
     if (auto why=policy::PartitionForcesRefusal(itsImp->setup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
     return missing;

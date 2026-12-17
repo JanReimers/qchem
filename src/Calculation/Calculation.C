@@ -339,6 +339,20 @@ public:
     //! every kind alike (V-FACADE-HOIST, lane B 2026-12-17: it was three identical per-kind bodies).
     size_t IterationCount() const {return GraphIterations();}
 
+    //! \name THE POINT'S GEOMETRY DERIVATIVES: what any driver asks a point without knowing its kind (V-PES-ISP step 1, lane B
+    //! 2026-12-17; doc: the design note lane-b-pes-isp-DESIGN.md §2 (S)).
+    //! WHY PUBLIC (R2.18's evidence; the controller's ruling (a), 2026-12-17): any driver (the BO surface, BOMD, CP), the deck or the GUI
+    //! asks the converged run for its force or why not, a high-level question about the run, not its internals; a friend line per driver
+    //! would grow with every driver.
+    //!@{
+    //! \brief The terms (and the Pulay sum, and a mesh partition that kinks) that cannot give this point's geometry gradient, each named;
+    //! EMPTY = forces are available.  The BUILT Hamiltonian's answer, no density needed.  THROWS before the Hamiltonian is built.
+    virtual std::vector<std::string> MissingGradients() const = 0;
+    //! \brief The same for the CELL gradient (a stress).  A kind with no periodic cell answers one named entry, so a driver never
+    //! special-cases a kind; the solid answers its Hamiltonian's list.
+    virtual std::vector<std::string> MissingVirials() const;
+    //!@}
+
     virtual ~CalculationImp();   //!< out of line: the accelerator's type is this module's import, not its importers'
 
 protected:
@@ -759,6 +773,10 @@ public:
     //! THROWS before the first iteration (a \c Prepare'd run samples from its first observer row on).
     std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const final;
     std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const final;   //!< m(r); the zero field when unpolarized
+
+    //! \c CalculationImp::MissingGradients, every kind alike (the molecule's and the solid's were the same body): the Hamiltonian's
+    //! list over the run's basis and \c StateStructure, plus the mesh partition's refusal (\c policy::PartitionForcesRefusal).
+    std::vector<std::string> MissingGradients() const final;
 
 protected:
     //! \brief ONE STAGE, the same steps on every kind: the kind runs it (\c RunStage), the base checkpoints it (CK-1: after every
