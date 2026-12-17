@@ -170,8 +170,8 @@ protected:
     //! Etot= (terms)" console line and a \c result section of the run report.  Each facade calls it where its SCF ends, from what
     //! every facade has; a solid's site moments follow as its own lines.  Rendered at Verbose only, since the line already says it.
     //! A Hartree route whose fit basis sits on a mesh (a δ fit, GPW's raster) adds what that mesh lost of the charge, and that charge's energy against \a energyTarget when one is
-    //! stated (user ruling 2026-11-06: reported against eps, not rescaled away).  \a iterations is the RUN's total; \a pilotIterations
-    //! is the share a grid pilot spent re-converging on the grids it raised, printed beside it and filed as \c pilotIterations.
+    //! stated (user ruling 2026-11-06: reported against eps, not rescaled away).  \a iterations is THIS SCF's own (user ruling 2026-12-17, option
+    //! (c)): a pilot's re-convergence files its own result where it ran, and the run's total is \c CalculationImp::ReportRunSCF's.
     //! \a lastRow (null before any iteration) files \c gates: every convergence gate of the last iterate, off ones included, as
     //! {name, threshold (null = off), last, met (null = off)} -- so a reader can tell a run converged on the ENERGY alone from one
     //! that certified a stationary density (user 2026-11-30, OpenWork "GUI: teach the difference between ENERGY convergence and
@@ -179,7 +179,7 @@ protected:
     //! iterate's own report fields (CleanCode D-EMITAT-LOOP; they were EmitAt addenda, \c scf.siteMoments and \c scf.xcRhoRoutes):
     //! \c siteMoments, the integrated (Becke-partitioned) site moments of a polarized density, and \c xcRho, which rho XC was served.
     static void ReportResult(const std::string& label, bool converged, size_t iterations, double charge, const EnergyBreakdown& E,
-                             const SCFIterator::IterationRow* lastRow, double energyTarget=0.0, size_t pilotIterations=0);
+                             const SCFIterator::IterationRow* lastRow, double energyTarget=0.0);
 
     //! \name THE STATE HOOKS each facade answers (the template method's steps)
     //!@{
@@ -300,7 +300,7 @@ struct ZeroField : public virtual DifferentiableFunction<double>
 //! invisible in Release.  Here there is no check to forget and nothing to compile out: \b the \b answers \b do \b not \b exist
 //! \b without \b the \b proof.  (CLAUDE.md: give capabilities only to types that have them.)
 //!
-//! Each kind answers \c MakeFailure and \c ProofIterations; the energy terms, the charge and the density the proof reads are the stage's,
+//! Each kind answers \c MakeFailure (the count is \c CalculationImp::GraphIterations, every kind's alike); the energy terms, the charge and the density the proof reads are the stage's,
 //! kept once (\c CalculationImp, \c KeepStageDensity); \c Converged and \c Result are written ONCE, here.
 //! Its member bodies live in Imp/Calculation.C, instantiated there for the two scalar types every kind runs on (\c double, \c dcmplx).
 //! \brief THE COMMON DATA LAYER of every kind (user 2026-12-14, on lane B's stage c1: "As usual I think this should be structure neutral.
@@ -335,6 +335,35 @@ public:
     const std::optional<RestartSummary>& RestartedFrom() const [[clang::lifetimebound]] final {return itsRestartedFrom;}
     //! The last stage's smearing (the saved state's scf.kT).
     Smearing StateSmearing() const final {return itsLastSmearing;}
+    //! The run's SCF iterations (\c GraphIterations: the final stage's own, a policy-stopped stage before it, a pilot's re-convergences),
+    //! every kind alike (V-FACADE-HOIST, lane B 2026-12-17: it was three identical per-kind bodies).
+    size_t IterationCount() const {return GraphIterations();}
+
+    //! \name THE POINT'S GEOMETRY DERIVATIVES: what any driver asks a point without knowing its kind (V-PES-ISP step 1, lane B
+    //! 2026-12-17; doc: the design note lane-b-pes-isp-DESIGN.md §2 (S)).
+    //! WHY PUBLIC (R2.18's evidence; the controller's ruling (a), 2026-12-17): any driver (the BO surface, BOMD, CP), the deck or the GUI
+    //! asks the converged run for its force or why not, a high-level question about the run, not its internals; a friend line per driver
+    //! would grow with every driver.
+    //!@{
+    //! \brief The terms (and the Pulay sum, and a mesh partition that kinks) that cannot give this point's geometry gradient, each named;
+    //! EMPTY = forces are available.  The BUILT Hamiltonian's answer, no density needed.  THROWS before the Hamiltonian is built.
+    virtual std::vector<std::string> MissingGradients() const = 0;
+    //! \brief The same for the CELL gradient (a stress).  A kind with no periodic cell answers one named entry, so a driver never
+    //! special-cases a kind; the solid answers its Hamiltonian's list.
+    virtual std::vector<std::string> MissingVirials() const;
+    //! \brief THE POINT'S FORCE, −dE/dR (Ha/bohr) in \c StateStructure's atom order, at the converged D and its energy-weighted W
+    //! (\c tHamiltonianAt::Forces).  Each kind's own body: the solid refreshes at the stage's density, the molecule at the D its final
+    //! orbitals make (unifying them is a mover, not a refactor).  THROWS before a Converge, while \c MissingGradients is not empty, and on
+    //! a kind with no force (the atom's: its surface is flat, design note §5).
+    virtual rvec3vec_t MakeForces() const;
+    //! \brief THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) on \a cell, the cell this point was built on
+    //! (\c tHamiltonianAt::Stress).  THROWS before a Converge, while \c MissingVirials is not empty, and on a kind with no cell.
+    virtual rmat3d_t   MakeStress(const UnitCell& cell) const;
+    //! \brief THE CARRY a driver hands the NEXT point: this point's last iterate as a saved state (per block its D's orbitals,
+    //! occupations and weights: \c SnapshotState over \c StateBlocks), which the next point takes onto its own basis (AO or Löwdin).
+    //! One body for every kind (the solid's \c Carry and the molecule's moved carry were the same snapshot).  THROWS before a Converge.
+    SavedState MakeGeometryCarry() const;
+    //!@}
 
     virtual ~CalculationImp();   //!< out of line: the accelerator's type is this module's import, not its importers'
 
@@ -472,11 +501,33 @@ protected:
     std::optional<SCFFailure> IteratorFailure(size_t iterations) const;
     //! \brief THE RUN'S SCF ITERATIONS, every kind (V-CALC-IMP step E, lane B 2026-12-16; the solid's since the user's ruling 2026-12-17,
     //! "(a) count them, same as atom and molecule"): the stage's own (\c IterateGraph sets them to its iterator's count; the solid, which
-    //! iterates through its own \c IterateStage, with \c CountStageIterations), and a pilot that re-converges adds its re-convergences
-    //! (\c CountPilotIterations), so the count is the run's, a pilot's included.  A fixed-D audit or a climb is not an iteration.
-    size_t GraphIterations() const {return itsGraphIterations;}
-    void CountStageIterations(size_t n) {itsGraphIterations=n;}    //!< the stage's own, for a kind whose stage iterates itself
-    void CountPilotIterations(size_t n) {itsGraphIterations+=n;}   //!< a pilot's re-convergences, beside the stage's own
+    //! iterates through its own \c IterateStage, with \c CountStageIterations), a stage a policy stopped before it (the solid's
+    //! RestoredOffDirectMinManifold, \c CountStoppedStageIterations), and a pilot's re-convergences (\c CountPilotIterations), so the count
+    //! is the run's, a pilot's included.  A fixed-D audit or a climb is not an iteration.  \c ReportRunSCF files the shares.
+    struct SCFIterationShares
+    {
+        size_t stage   = 0;   //!< the final stage's own
+        size_t stopped = 0;   //!< a stage a policy stopped and replaced (0: none)
+        size_t pilot   = 0;   //!< a grid pilot's re-convergences (0: none)
+        size_t Total() const {return stage+stopped+pilot;}
+    };
+    size_t GraphIterations() const {return itsIterations.Total();}
+    void CountStageIterations(size_t n) {itsIterations=SCFIterationShares{.stage=n};}   //!< a NEW stage's own: the shares restart
+    void CountPilotIterations(size_t n) {itsIterations.pilot+=n;}   //!< a pilot's re-convergences, beside the stage's own
+    //! A stage a policy STOPPED and replaced by a new one (the solid's RestoredOffDirectMinManifold), beside the new stage's own: one rule
+    //! with a pilot's re-convergences, which count a stopped round too (user ruling 2026-12-17 via the controller, the odd-man-out notes).
+    void CountStoppedStageIterations(size_t n) {itsIterations.stopped+=n;}
+    //! The shares as they stand, and putting them back: a pilot that re-converges through the kind's own stage (the solid's) restores the
+    //! stage it started from, then adds its re-convergences.
+    SCFIterationShares IterationShares() const {return itsIterations;}
+    void RestoreIterationShares(const SCFIterationShares& s) {itsIterations=s;}
+    //! \brief THE RUN'S SCF RECORD, filed ONCE where a run ends, every kind alike (user ruling 2026-12-17 on lane B's option (c): "I agree with
+    //! you, (c) looks the best."): a section \c scfTotal at the caller's cursor with \c converged, \c iterations (the run's total,
+    //! \c GraphIterations), the shares beside it when nonzero (\c pilotIterations, \c stoppedStageIterations), and the ANSWER's \c Etot
+    //! (\c Esigma0 beside it on a smeared run).  Each SCF files its OWN \c scf.result where it ran (\c ReportResult); this is the one place
+    //! the run's total lives.  Where the total is not the final stage's own, one console line says how it adds up.  The run ends in
+    //! \c Converge, a kind's \c Restart and a session's point.
+    void ReportRunSCF() const;
     //!@}
 
     //! \name THE STANDING GRAPH (every kind; OOD-SOLID V-CALC-IMP step E open item (2), lane B 2026-12-16): a build (\c Prepare, a
@@ -581,9 +632,10 @@ protected:
 
     //! \name WHAT EACH KIND ANSWERS for the attempt (the scalar-free part; \c tCalculation adds the typed answers)
     //!@{
-    //! Why the last attempt has no answer, its detectors ranked by the kind; EMPTY when it converged.
-    virtual std::optional<SCFFailure> MakeFailure()     const = 0;
-    virtual size_t                    ProofIterations() const = 0;
+    //! Why the last attempt has no answer, its detectors ranked by the kind; EMPTY when it converged.  By default the iterator's own
+    //! (\c IteratorFailure over the run's count): the atom and the molecule answer that (V-FACADE-HOIST, lane B 2026-12-17: two identical
+    //! bodies); the solid ranks its outcome detectors first.
+    virtual std::optional<SCFFailure> MakeFailure() const {return IteratorFailure(GraphIterations());}
     //!@}
 
     //! \name THE STAGE'S DENSITIES, OWNED (V-CALC-IMP step F): rho(r) and m(r), built together where a stage ends
@@ -656,7 +708,7 @@ private:
     //! What the standing graph was built for (see \c StandGraph); empty once it iterated or was dropped.
     struct StandingGraph { SCFAccelerators::Type accelerator; SCFRecipe recipe; std::optional<double> kT; };
     std::optional<StandingGraph> itsStanding;
-    size_t itsGraphIterations=0;        //!< see \c GraphIterations
+    SCFIterationShares itsIterations;   //!< see \c GraphIterations
     std::string itsSaveFailure;          //!< the last \c Checkpoint's failure ("" after a save that succeeded); see \c Checkpoint
     std::shared_ptr<RunControl> itsControl;   //!< see \c Control (null = the process's default, if any)
     std::optional<std::string>  itsStopped;   //!< set by a run-control stop: what stopped it, at which iteration, where the state went
@@ -665,7 +717,7 @@ private:
     //! Every command \a control has, applied \a at one boundary (the body \c RunControlHook and \c PollRunControl share); TRUE = stop.
     bool ApplyRunCommands(const std::string& at, std::optional<size_t> iteration);
     report::TimingWindow itsTiming{"calculation", /*driver*/false};
-    size_t               itsTimedIterations=0;   //!< ProofIterations() at the previous report
+    size_t               itsTimedIterations=0;   //!< GraphIterations() at the previous report
     bool itsAttempted=false;   //!< an SCF stage has run (\c ConvergeStage, \c RunStage answered TRUE): \c LastAttempt* may draw
     // THE GRAPH, in its destruction order reversed: a plain destruction frees the iterator, then the Hamiltonian, then the accelerator.
     std::unique_ptr<SCFAccelerators::SCFAccelerator> itsAccel;   //!< see \c Accelerator
@@ -690,7 +742,7 @@ public:
         double          Energy()         const {return itsCalc->ProofEnergyTerms().GetTotalEnergy();}   //!< total energy (hartree)
         EnergyBreakdown EnergyTerms()    const {return itsCalc->ProofEnergyTerms();}
         double          TotalCharge()    const {return itsCalc->ProofCharge();}       //!< the electron count (a charge-conservation check)
-        size_t          IterationCount() const {return itsCalc->ProofIterations();}   //!< the run's SCF iterations, a pilot's included
+        size_t          IterationCount() const {return itsCalc->GraphIterations();}   //!< the run's SCF iterations, a pilot's included
         //! \brief \f$\rho(r)\f$ of the converged state, AS A DENSITY: sample it, or ask it what it can do (its capabilities are the
         //! density's own faces, never a cast down from \c ScalarFunction).  The same lifetime as the proof.
         const ChargeDensity::tDM_CD<T>& Density() const {return itsCalc->ProofDensity();}
@@ -733,6 +785,10 @@ public:
     //! THROWS before the first iteration (a \c Prepare'd run samples from its first observer row on).
     std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const final;
     std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const final;   //!< m(r); the zero field when unpolarized
+
+    //! \c CalculationImp::MissingGradients, every kind alike (the molecule's and the solid's were the same body): the Hamiltonian's
+    //! list over the run's basis and \c StateStructure, plus the mesh partition's refusal (\c policy::PartitionForcesRefusal).
+    std::vector<std::string> MissingGradients() const final;
 
 protected:
     //! \brief ONE STAGE, the same steps on every kind: the kind runs it (\c RunStage), the base checkpoints it (CK-1: after every
@@ -812,12 +868,21 @@ protected:
     //!@}
 
     //! \name WHAT THE PROOF READS, TYPED (only through a \c Converged, so only after a converged attempt; the scalar-free \c MakeFailure,
-    //! \c ProofIterations, \c ProofCharge and \c ProofEnergyTerms are \c CalculationImp's)
+    //! \c GraphIterations, \c ProofCharge and \c ProofEnergyTerms are \c CalculationImp's)
     //!@{
     //! The base's \c ProofDensity, narrowed (covariant) to the density the kind's scalar type makes: \c StageDensity.  THROWS with none
     //! (a broken invariant: a \c Converged is only minted beside one).
     const cd_t& ProofDensity() const [[clang::lifetimebound]] final;
     //!@}
+
+    //! \brief THE BLOCK WALK, every kind (V-FACADE-HOIST (1), lane B 2026-12-17: the atom's and the molecule's were near-verbatim copies):
+    //! the run's blocks in the canonical order -- spin irreps outer, basis blocks inner, the order the composite wave function builds its
+    //! children in -- each at the scalar it was constructed with (\c BasisSet::tBasisSet::ForEachBlock: a solid's real TRIM block is a
+    //! real one), with the run's overlap and, when \a withOrbitals, its orbitals.  A kind adds its own per-block identity in
+    //! \c AddBlockIdentity.  THROWS with no basis, or no wave function when \a withOrbitals (a saved state needs the graph and a Converge).
+    std::vector<StateBlock> StateBlocks(bool withOrbitals) const final;
+    //! A kind's own per-block identity, written into each block \c StateBlocks hands out (the solid's k and BZ weight); none by default.
+    virtual void AddBlockIdentity(StateBlock&) const {}
 private:
     bs_t*  itsBasisView=nullptr;   //!< see \c BasisView: the typed view of \c CalculationImp's basis, never an owner
     ham_t* itsHamView=nullptr;   //!< see \c Ham: the typed view of \c CalculationImp's Hamiltonian, never an owner

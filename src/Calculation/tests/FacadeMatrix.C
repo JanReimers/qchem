@@ -209,7 +209,7 @@ std::string SetupFiled(const rjson* build, const std::string& prefix, size_t row
     if (b.contains("scf") && b["scf"].contains("standard")) return "the build run holds an SCF header";
     return "";
 }
-std::string ScfHeaderFiled(const rjson* run, const std::string& prefix)
+template <class Calc> std::string ScfHeaderFiled(const rjson* run, const std::string& prefix, const Calc& calc)
 {
     if (!run) return "no filed '"+prefix+"' run; filed runs:"+FiledKeys();
     if (!run->contains("scf") || !(*run)["scf"].contains("standard") || (*run)["scf"]["standard"].empty()) return "the run report has no scf.standard";
@@ -220,6 +220,17 @@ std::string ScfHeaderFiled(const rjson* run, const std::string& prefix)
     if (!(*run)["scf"].contains("result")) return "the run's SCF files no scf.result";
     for (const char* k : {"converged", "iterations", "charge", "Eelec", "Etot", "gates"})
         if (!(*run)["scf"]["result"].contains(k)) return std::string("scf.result has no ")+k;
+    // THE RUN'S TOTAL, ONE RECORD, EVERY KIND (user ruling 2026-12-17, option (c)): `scfTotal` where the run ends, beside the per-SCF results;
+    // its iterations are the run's (IterationCount), the final SCF's own plus the shares it files, and its Etot is the answer's.
+    if (!run->contains("scfTotal")) return "the run files no scfTotal";
+    const rjson& t=(*run)["scfTotal"];
+    for (const char* k : {"converged", "iterations", "Etot"}) if (!t.contains(k)) return std::string("scfTotal has no ")+k;
+    if (t["iterations"].get<long>()!=(long)calc.IterationCount()) return "scfTotal.iterations "+t["iterations"].dump()+" is not IterationCount() "+std::to_string(calc.IterationCount());
+    if (!t["converged"].get<bool>()) return "scfTotal says not converged";
+    if (std::fabs(t["Etot"].get<double>()-calc.Result()->Energy())>1e-12) return "scfTotal.Etot is not the answer's energy";
+    const long shares=t.value("pilotIterations",0L)+t.value("stoppedStageIterations",0L);
+    if (t["iterations"].get<long>()!=(*run)["scf"]["result"]["iterations"].get<long>()+shares)
+        return "scfTotal.iterations is not the run's own scf.result plus its shares: "+t.dump();
     return "";
 }
 std::string AcceleratorFiled(const rjson* build, const std::string& prefix)
@@ -727,7 +738,7 @@ public:
         std::unique_ptr<AtomCalculation> calc;
         { report::Run run(ID()); calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, Options())).TakeValue(); (void)calc->Converge(); }
         if (!calc->IsConverged()) return "the O atom did not converge";
-        return ScfHeaderFiled(FiledRun(ID()+"@"), ID()+"@");
+        return ScfHeaderFiled(FiledRun(ID()+"@"), ID()+"@", *calc);
     }
     std::string AcceleratorKnobsArrive() override
     {
@@ -849,7 +860,7 @@ public:
         std::unique_ptr<MoleculeCalculation> calc;
         { report::Run run(ID()); calc=MoleculeCalculation::Prepare(Setup()).TakeValue(); (void)calc->Converge(); }
         if (!calc->IsConverged()) return "H2O did not converge";
-        return ScfHeaderFiled(FiledRun(ID()+"@"), ID()+"@");
+        return ScfHeaderFiled(FiledRun(ID()+"@"), ID()+"@", *calc);
     }
     std::string AcceleratorKnobsArrive() override
     {
@@ -1053,7 +1064,7 @@ public:
         std::unique_ptr<SolidCalculation> calc;
         { report::Run run(ID(*setup)); calc=SolidCalculation::Prepare(setup).TakeValue(); (void)calc->Converge(); }
         if (!calc->DidConverge()) return "Si Γ did not converge";
-        return ScfHeaderFiled(FiledRun(ID(*setup)+"@"), ID(*setup)+"@");
+        return ScfHeaderFiled(FiledRun(ID(*setup)+"@"), ID(*setup)+"@", *calc);
     }
     std::string AcceleratorKnobsArrive() override
     {

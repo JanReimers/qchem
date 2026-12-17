@@ -135,7 +135,6 @@ public:
     BasisSet::irrepv_t GetIrreps(const Spin& ms) const;
     const orbital_t*   GetOrbital(size_t index, const Irrep& qns) const;
 
-    size_t           IterationCount() const;   //!< the run's SCF iterations: the entry SCF plus every atom-pilot re-convergence
     bool             IsConverged()    const;
     int              GetZ()           const {return itsSetup->Z;}
     const Structure& GetStructure()   const {return *itsSetup->structure;}
@@ -166,8 +165,6 @@ private:
     //!@}
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks)
     //!@{
-    std::optional<SCFFailure>             MakeFailure()      const override;
-    size_t                                ProofIterations()  const override;
     //! The frames' hook (\c CalculationImp): this kind's ortho choice (the spectrum is the run's basis's own).
     OrthoChoice                           FramesOrtho()      const override;
     //!@}
@@ -178,7 +175,6 @@ private:
     const Structure&        StateStructure() const override {return *itsSetup->structure;}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override;
-    std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     //!@}
     //! A RESTORED density, per block in the canonical order, consumed by the next \c BuildGraph (\c PrepareRestart).

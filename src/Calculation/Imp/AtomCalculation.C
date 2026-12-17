@@ -4,6 +4,7 @@ module;
 module qchem.AtomCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
+import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.SetupDecisions;   // DIISEngageGate: the engage gate every setup shares (V-FACADE-SETUP)
@@ -336,21 +337,20 @@ bool AtomCalculation::RunStage(const SCFParams& asked)
     WireIteratorToCaller();
 
     RecordSmearing(params.SmearingFunction());
-    bool ok = IterateGraph(params, StageMixer(params));   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
+    const bool ok = IterateGraph(params, StageMixer(params));   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
     itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
-    size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)
-    if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) { RebuildSampling(); pilotIterations=PilotGrids(params); ok=Iterator()->Converged(); }
-    CountPilotIterations(pilotIterations);
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
-    ReportResult(Tag(), ok, GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(), 0.0, pilotIterations);
+    // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
+    // run's total is the base's `scfTotal` (ReportRunSCF).
+    ReportResult(Tag(), ok, GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow());
     ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
+    // The pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14).
+    if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) CountPilotIterations(PilotGrids(params));
     return true;
 }
 
-std::optional<SCFFailure> AtomCalculation::MakeFailure() const {return IteratorFailure(GraphIterations());}   // the iterator's own refusal, else a run out of iterations
 
-size_t          AtomCalculation::ProofIterations()  const {return GraphIterations();}
 
 void AtomCalculation::RebuildSampling()
 {
@@ -388,7 +388,6 @@ const AtomCalculation::orbitals_t* AtomCalculation::Orbitals(const Irrep& qns) c
     return Iterator()->GetWaveFunction()->GetOrbitals(qns);
 }
 
-size_t AtomCalculation::IterationCount() const {return GraphIterations();}
 bool   AtomCalculation::IsConverged()    const {return Iterator()->Converged();}
 
 BasisSet::irrepv_t AtomCalculation::GetIrreps(const Spin& ms) const
@@ -418,25 +417,6 @@ std::string AtomCalculation::FunctionalName() const
     if (itsSetup->PseudoAtom())   // the PP front door: LDA (Dirac + VWN5), PADE or HF, as stated (the setup refuses any other)
         return itsSetup->opts.atom.xc ? "LDA (xc override)" : *itsSetup->opts.model==Model::PADE ? "PADE" : *itsSetup->opts.model==Model::HF ? "HF" : "LDA";
     return ModelName(*itsSetup->opts.model)+(itsSetup->opts.atom.xc ? " (xc override)" : "");
-}
-
-std::vector<StateBlock> AtomCalculation::StateBlocks(bool withOrbitals) const
-{
-    if (!BasisView()) throw std::logic_error("AtomCalculation: no basis yet (a saved state needs the graph)");
-    const auto* wf = withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (withOrbitals && !wf) throw std::logic_error("AtomCalculation: no wave function yet (a saved state needs a Converge)");
-    std::vector<StateBlock> out;   // spin irreps outer, basis blocks inner (the order the composite wave function builds)
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
-        {
-            StateBlock b;
-            b.real=ibs;
-            b.overlap=&BasisView()->GetOverlap();
-            b.irrep=ibs->GetIrrep(s);
-            if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
-            out.push_back(std::move(b));
-        }
-    return out;
 }
 
 StateSummary AtomCalculation::MakeStateSummary() const
@@ -482,20 +462,9 @@ void AtomCalculation::RecordState(StateRecord& r, std::optional<Smearing> smeari
 
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> AtomCalculation::RestoredDensity() const
 {
-    using namespace qchem::ChargeDensity;
-    auto cd=std::make_unique<tBlocked_CD<double>>(BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr);
-    size_t b=0;
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
-        {
-            const Irrep irr=ibs->GetIrrep(s);
-            if (!itsRestored.Has(irr) || itsRestored[irr].rows()!=ibs->GetNumFunctions())
-                throw std::logic_error("AtomCalculation: the restored density has no block for irrep "+irr.Label()+" of this basis");
-            cd->Insert(itsSetup->densityMaker.Make<double>(itsRestored[irr].Ref(), ibs, BasisView()->GetOverlap().Of<double>()[SpatialIrrep(ibs->GetSymt())], irr), irr);
-            ++b;
-        }
-    if (b!=itsRestored.size()) throw std::logic_error("AtomCalculation: the restored density has more blocks than this basis");
-    return cd;
+    BlockedMatrix D; D.Of<double>()=itsRestored;   // a share of every block, no element copied
+    return DensityOnBlocks<double>(D, StateBlocks(false), BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr,
+                                   itsSetup->densityMaker, "AtomCalculation: the restored density");
 }
 
 namespace
@@ -564,7 +533,7 @@ Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>
 AtomCalculation::Restart(const std::string& path, std::shared_ptr<const AtomSetup> setup, const SCFParams& params, Observer onIteration)
 {
     auto R=PrepareRestart(path, std::move(setup), params, std::move(onIteration));
-    if (R) (void)R.Value()->ConvergeStage(params);
+    if (R) { (void)R.Value()->ConvergeStage(params); R.Value()->ReportRunSCF(); }   // a restart is a run: its total, as Converge's
     return R;
 }
 
@@ -944,6 +913,9 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         reconverged+=Iterator()->GetIterationCount();
         RebuildSampling();
+        // this re-convergence's OWN result, in its round's row (as the solid's `gridPilot.reconvergences[i].scf.result`)
+        ReportResult(Tag(), Iterator()->Converged(), Iterator()->GetIterationCount(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow());
+        ReportBasisUsage();
         if (!Iterator()->Converged()) { std::cout<<tag<<"WARNING: the re-convergence on the raised grids did not converge"<<std::endl; break; }
         if (round+1==kAtomPilotRounds) break;
     }

@@ -1370,7 +1370,6 @@ OrthoChoice SolidCalculation::FramesOrtho() const {return RunOrtho(itsImp->setup
 // only source of one is a successful attempt.
 // The energy terms, the charge and the density are the base's (CalculationImp, tCalculation: V-CALC-IMP step F); the iteration count
 // is the solid's own (its iterator's: OOD-SOLID V-CALC-IMP step E's open item 1).
-size_t          SolidCalculation::ProofIterations()  const {return GraphIterations();}   // the run's: the stage's own + the raster pilot's
 
 //====================================================================================================
 //  THE OUTCOME DETECTORS (doc/OpenWork.md N1/T3-T4).  Every rule below judges the run against ITS OWN
@@ -1879,6 +1878,9 @@ bool SolidCalculation::RunStage(const SCFParams& params)
         itsImp->stageAskedBy="policy RestoredOffDirectMinManifold (the restored stage left GDM's integer-occupation manifold)";
         itsImp->stageDeviations=std::move(cold.deviations);
         (void)IterateStage(cold.params);
+        // ONE KIND, ONE RULE (controller 2026-12-17, the V-CALC-IMP odd-man-out notes): the stopped stage's iterations are the run's, as a
+        // stopped pilot round's are the pilot's (pilotCost.reconvergeIterations).  StoppedStageIterations still says what the stop cost.
+        CountStoppedStageIterations(itsImp->stoppedStageIterations);
     }
     // THE PILOT'S START, CONDITIONING-AWARE (2026-11-01, beta-MnO2 on a dense-d basis, lambda_min(S) 6.75e-7).  An unresolved run starts on
     // the ball's own rasters (cheap; the pilot raises what the converged D shows it needs) -- but the orthonormal frame amplifies a
@@ -2097,12 +2099,7 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
 const Structure& SolidCalculation::StateStructure() const {return *itsImp->st;}
 
 std::string SolidCalculation::StateFunctional() const {return qchem::Hamiltonian::Name(*itsImp->setup->opts.model);}   // the model's name, LDA or PADE (it was the PP set's functional)
-std::vector<StateBlock> SolidCalculation::StateBlocks(bool withOrbitals) const
-{
-    const auto* wf=withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (withOrbitals && !wf) throw std::logic_error("SolidCalculation: no wave function yet (a saved state needs a Converge)");
-    return SolidStateBlocks(*BasisView(), StateSpin(), wf);
-}
+void SolidCalculation::AddBlockIdentity(StateBlock& b) const {SolidBlockIdentity(b);}   // the base's walk (StateBlocks), the solid's k and weight
 StateSummary SolidCalculation::MakeStateSummary() const
 {
     if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("SolidCalculation: no wave function yet");
@@ -2182,6 +2179,7 @@ SolidCalculation::Restart(const std::string& path, std::shared_ptr<const SolidSe
     {
         (void)R.Value()->ConvergeStage(params);   // the restored stage, as PrepareRestart stood it up
         R.Value()->CalibrateRasters(params);  // C2 step 3: a restart on an unresolved setup is a pilot too
+        R.Value()->ReportRunSCF();   // a restart is a run: its total, as Converge's
     }
     return R;
 }
@@ -2907,15 +2905,11 @@ std::shared_ptr<const SolidSetup> SolidCalculation::SizedSetup() const
 // the molecule's.  The audits and the climbs are fixed-D: no iterations.
 void SolidCalculation::CalibrateRasters(const SCFParams& params)
 {
-    const size_t stageIterations=GraphIterations();
+    const SCFIterationShares stage=IterationShares();   // the stage the pilot started from (a stopped stage's share included)
     const size_t pilotBefore=itsImp->pilotCost.reconvergeIterations;
     RunRasterPilot(params);
-    const size_t pilotIterations=itsImp->pilotCost.reconvergeIterations-pilotBefore;
-    CountStageIterations(stageIterations);
-    CountPilotIterations(pilotIterations);
-    if (pilotIterations>0)   // what IterationCount() answers, spelled out where the pilot made it differ from the stage's own
-        std::cout<<"["<<Tag()<<" raster pilot] the run's SCF iterations: "<<stageIterations<<" (its stage) + "<<pilotIterations
-                 <<" (the pilot's re-convergences) = "<<GraphIterations()<<std::endl;
+    RestoreIterationShares(stage);   // each round's IterateStage recorded its own count: put the stage's back, then add the rounds'
+    CountPilotIterations(itsImp->pilotCost.reconvergeIterations-pilotBefore);   // ReportRunSCF spells the sum out where the run ends
 }
 
 void SolidCalculation::RunRasterPilot(const SCFParams& params)
@@ -3714,7 +3708,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
         std::cout<<" and re-converging from this D"<<std::endl;
         rpt::Row reconvergence("reconvergences");   // this round's rebuild and re-convergence (A1): its basis, grids, hamiltonian, scf, result
         rpt::Set("round", (long)round);
-        const SavedState st=Carry();
+        const SavedState st=MakeGeometryCarry();
         SolidSetup::GridEdit edit{.tolerances=t, .why="the raster pilot's round "+std::to_string(round)+" found a grid over eps"};
         if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only quadratureMesh / the ball rising leaves the rasters' source
         if (ballNext) edit.cutoffFactor=*ballNext;
@@ -4811,11 +4805,6 @@ SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFPa
 // THE FD ORACLE'S DOOR (friend only, forward.H).
 qchem::Hamiltonian::cHamiltonian& SolidCalculation::ResponseHamiltonian() const {return *Ham();}
 const qchem::Hamiltonian::HubbardHandle* SolidCalculation::ResponseHubbard() const {return itsImp->hubbardHandle ? &*itsImp->hubbardHandle : nullptr;}
-std::vector<std::string> SolidCalculation::ForceMissingGradients() const
-{
-    if (!Ham()) throw std::logic_error("SolidCalculation::ForceMissingGradients: no Hamiltonian yet");
-    return Ham()->MissingGradients(BasisView(), itsImp->st.get());
-}
 std::vector<Hamiltonian::TermForce> SolidCalculation::ForceTermForces() const
 {
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::ForceTermForces: no converged run");
@@ -4827,11 +4816,6 @@ std::vector<Hamiltonian::TermVirial> SolidCalculation::ForceTermVirials() const
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::ForceTermVirials: no converged run");
     Ham()->RefreshForDensity(BasisView(), StageDensity());   // the terms' density state, as ForceTermForces
     return Ham()->MakeTermVirials(BasisView(), StageDensity(), itsImp->st.get());
-}
-std::vector<std::string> SolidCalculation::ForceMissingVirials() const
-{
-    if (!Ham()) throw std::logic_error("SolidCalculation::ForceMissingVirials: no Hamiltonian yet");
-    return Ham()->MissingVirials(BasisView(), itsImp->st.get());
 }
 // The whole virial at the converged density and its energy-weighted W (the overlap's virial, the Pulay term, is W's).
 rmat3d_t SolidCalculation::ForceVirial() const
@@ -4873,7 +4857,7 @@ SolidCalculation::TermsAtD SolidCalculation::ForceTermsAt(const SavedState& stat
 
 std::vector<Hamiltonian::TermEnergy> SolidCalculation::FrozenTermEnergiesAt(const UnitCell& cell) const
 {
-    const SavedState D=Carry();
+    const SavedState D=MakeGeometryCarry();
     const SolidSetup& S=*itsImp->setup;
     const Lattice_3D lat=S.lattice.WithCell(cell);
     // The molecular basis AT the strained centres (a Gaussian's centre moves, its shape is kept): the setup's frozen recipe, as a session
@@ -4906,7 +4890,6 @@ const WaveFunction::cWaveFunction& SolidCalculation::ResponseWaveFunction() cons
 // attaching telemetry late cannot silently disarm the outcome detectors.
 void   SolidCalculation::OnIteration(Observer obs)      { CalculationImp::OnIteration(std::move(obs)); AttachProbes(); }
 bool   SolidCalculation::DidConverge()    const         { return itsImp->converged; }
-size_t SolidCalculation::IterationCount() const         { return GraphIterations(); }   // the run's, a pilot's re-convergences included
 size_t SolidCalculation::StoppedStageIterations() const { return itsImp->stoppedStageIterations; }
 
 const RunDiagnostics& SolidCalculation::Diagnostics() const { return itsImp->diag; }
@@ -5023,16 +5006,10 @@ std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<c
     }
     if (!carry && schedule.size()>1) c->RunRestOf(schedule);
     c->CalibrateRasters(schedule.back().params);   // C2 step 3: on an unresolved setup (a session's first point) the pilot sizes the rasters
+    c->ReportRunSCF();   // the point's run total (scfTotal), as Converge files it
     return c;
 }
 
-std::vector<std::string> SolidCalculation::MissingGradients() const
-{
-    if (!Ham()) throw std::logic_error("SolidCalculation::MissingGradients: no Hamiltonian yet");
-    std::vector<std::string> missing=Ham()->MissingGradients(BasisView(), itsImp->st.get());
-    if (auto why=policy::PartitionForcesRefusal(itsImp->setup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
-    return missing;
-}
 
 BlockedMatrix SolidCalculation::MakeEnergyWeightedDensity() const
 {
@@ -5079,18 +5056,12 @@ SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
 
 std::vector<std::string> SolidCalculation::MissingVirials() const
 {
-    if (!Ham()) throw std::logic_error("SolidCalculation::MissingVirials: no Hamiltonian yet");
+    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingVirials: no Hamiltonian yet");
     std::vector<std::string> missing=Ham()->MissingVirials(BasisView(), itsImp->st.get());
     if (auto why=policy::PartitionForcesRefusal(itsImp->setup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
     return missing;
 }
 
-SavedState SolidCalculation::Carry() const
-{
-    const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (!wf) throw std::logic_error("SolidCalculation::Carry: no wave function yet");
-    return SnapshotState(*BasisView(), *wf);
-}
 
 //! One geometry point: the structure its molecular basis is built over, that basis, and the calculation -- declared in that
 //! order so the calculation (which holds the Bloch basis over \c mol) dies first and the atoms last.
@@ -5350,7 +5321,7 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
 
     // THE CARRY, then release the previous point before building the next (one point's memory at a time).
     std::optional<SavedState> carry;
-    if (itsPoint) carry=itsPoint->calc->Carry();
+    if (itsPoint) carry=itsPoint->calc->MakeGeometryCarry();
     itsPoint.reset();
     point->calc=SolidCalculation::AtGeometry(itsSetup, latR, point->mol, carry ? &*carry : nullptr, itsSchedule, itsCarry==Carry::Lowdin,
                                          itsObserver, GetControl(), want.forces, want.stress);
