@@ -670,22 +670,32 @@ std::function<bool(size_t)> CalculationImp::RunControlHook()
     return [this](size_t iteration) -> bool
     {
         if (itsStopped) return true;   // a pilot or a later Iterate of a stopped calculation ends at its first boundary
-        const std::shared_ptr<RunControl> control = itsControl ? itsControl : ProcessRunControl();
-        if (!control) return false;
-        bool stop=false;
-        for (RunCommand c : control->Poll())
-        {
-            if ((c.kind==RunCommand::Kind::SaveAndStop || c.kind==RunCommand::Kind::Checkpoint) && c.path.empty() && Options().saveStateTo.empty())
-                c.path=control->DefaultSavePath();   // the run states no saveStateTo: the front end's default place
-            stop = ApplyRunCommand(c, iteration) || stop;
-        }
-        return stop;
+        return ApplyRunCommands("at the end of SCF iteration "+std::to_string(iteration), iteration);
     };
 }
 
-bool CalculationImp::ApplyRunCommand(const RunCommand& c, size_t iteration)
+bool CalculationImp::PollRunControl(const std::string& at)
 {
-    const std::string at="at the end of SCF iteration "+std::to_string(iteration);
+    if (itsStopped) return true;
+    return ApplyRunCommands(at, std::nullopt);
+}
+
+bool CalculationImp::ApplyRunCommands(const std::string& at, std::optional<size_t> iteration)
+{
+    const std::shared_ptr<RunControl> control = itsControl ? itsControl : ProcessRunControl();
+    if (!control) return false;
+    bool stop=false;
+    for (RunCommand c : control->Poll())
+    {
+        if ((c.kind==RunCommand::Kind::SaveAndStop || c.kind==RunCommand::Kind::Checkpoint) && c.path.empty() && Options().saveStateTo.empty())
+            c.path=control->DefaultSavePath();   // the run states no saveStateTo: the front end's default place
+        stop = ApplyRunCommand(c, at, iteration) || stop;
+    }
+    return stop;
+}
+
+bool CalculationImp::ApplyRunCommand(const RunCommand& c, const std::string& at, std::optional<size_t> iteration)
+{
     const std::string tag="["+Tag()+" run control] ";
     using K=RunCommand::Kind;
     switch (c.kind)
@@ -700,7 +710,8 @@ bool CalculationImp::ApplyRunCommand(const RunCommand& c, size_t iteration)
         const std::string why="a run-control command; an output-partitioned loop stays bit-identical, a threaded reduction may move by round-off";
         std::cout<<tag<<decided<<std::endl;
         policy::Report("RunControlThreads", decided, policy::Verdict::Choose, why, std::nullopt,
-                       report::json{{"openmp",now.openmp},{"blas",now.blas},{"iteration",iteration}});
+                       iteration ? report::json{{"openmp",now.openmp},{"blas",now.blas},{"iteration",*iteration}}
+                                 : report::json{{"openmp",now.openmp},{"blas",now.blas},{"at",at}});
         return false;
     }
     case K::Checkpoint:
