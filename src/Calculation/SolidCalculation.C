@@ -421,7 +421,11 @@ public:
     //! function's occupied orbitals; the mechanism (Löwdin renormalisation, bare on-site integrals) is the
     //! Hamiltonian's.  Throws when the run carries no +U manifold.  A DIAGNOSTIC of the last iterate like its
     //! neighbours above: run it on a \c Converged run, and say which iterate it came from when you quote it.
-    std::vector<qchem::Hamiltonian::ACBN0Estimate> EstimateHubbardU() const;
+    //! \a occupancy: ACBN0's renormalisation (\c Hamiltonian::ACBN0Occupancy; unstated = \c kACBN0Occupancy).
+    std::vector<qchem::Hamiltonian::ACBN0Estimate> EstimateHubbardU(std::optional<qchem::Hamiltonian::ACBN0Occupancy> occupancy={}) const;
+    //! \brief POLICY ACBN0Occupancy's default: the renormalisation an ACBN0 estimate takes when the caller states none.  PerOrbital (the
+    //! published eq 10a) until the matrix form (user ruling 2026-12-17, OpenWork 3E) has met its oracle; then Matrix.
+    static constexpr qchem::Hamiltonian::ACBN0Occupancy kACBN0Occupancy = qchem::Hamiltonian::ACBN0Occupancy::PerOrbital;
     //! \brief The eigenvalues of every +U occupation block the energy uses NOW, ascending, one entry per spin channel x manifold
     //! (\c HubbardChannels::OccupationSpectra).  A read for comparing two runs' n (the folded-mesh gate); empty when the run has no +U.
     std::vector<rvec_t> HubbardOccupationSpectra() const;
@@ -444,6 +448,7 @@ public:
         size_t    maxOuter=20;
         double    tolU_eV=1e-4;
         Estimator estimator=Estimator::ACBN0;
+        std::optional<qchem::Hamiltonian::ACBN0Occupancy> acbn0Occupancy;   //!< ACBN0 only: its renormalisation (unstated = kACBN0Occupancy)
         //! \name LinearResponse only
         //!@{
         ivec3_t             nq{1,1,1};             //!< the q-mesh (1 = q = 0 of this cell)

@@ -1537,6 +1537,79 @@ TEST(ResponsePolarizability, GPW_Si_k222_Imposed_RefusesByName)
     EXPECT_TRUE(rf.IsOk()) << "the free k222 run answers: " << (rf.IsOk() ? std::string() : rf.Error().detail);
 }
 
+//=====================================================================================================
+//  ACBN0'S MATRIX RENORMALISATION (user ruling 2026-12-17, OpenWork 3E option (a)) at a FIXED D: the converged free Si k222 +U.  Every
+//  occupied orbital has f = 2 (an insulator), so ANY rotation among them is the same density.  The test feeds the estimator by hand,
+//  once with the SCF's orbitals and once with each block's occupied set rotated by a chain of Givens rotations (orthonormal, same span).
+//=====================================================================================================
+namespace
+{
+void FeedACBN0(Hamiltonian::ACBN0Estimator& est, const WaveFunction::cWaveFunction& wf, bool rotate)
+{
+    auto feed=[&]<class U>(const Irrep& ir, const Orbitals::TOrbitals<U>& os)
+    {
+        const auto* blk=dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,dcmplx>*>(os.GetBasisSet());
+        ASSERT_TRUE(blk);
+        std::vector<const Orbitals::TOrbital<U>*> occ;
+        for (const auto* o : os.template Iterate<Orbitals::TOrbital<U>>()) if (o->GetOccupation()!=0.0) occ.push_back(o);
+        const size_t n=occ.size();
+        mat_t<U> C(blk->GetNumFunctions(), n);
+        rvec_t f(n);
+        for (size_t i=0;i<n;i++)
+        {
+            const vec_t<U>& c=occ[i]->GetCoeff();
+            for (size_t a=0;a<c.size();a++) C(a,i)=c[a];
+            f[i]=occ[i]->GetOccupation();
+        }
+        for (size_t i=1;i<n;i++) ASSERT_EQ(f[i], f[0]) << "the gate needs equal occupations (an insulator)";
+        if (rotate)
+            for (size_t i=0;i+1<n;i++)
+            {
+                const double th=0.3+0.1*double(i), c0=std::cos(th), s0=std::sin(th);
+                for (size_t r=0;r<C.rows();r++) { const U x=C(r,i), y=C(r,i+1); C(r,i)=c0*x-s0*y; C(r,i+1)=s0*x+c0*y; }
+            }
+        est.Accumulate(*blk, ir.ms, ir.sym->GetWeight(), C, f);
+    };
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
+    {
+        if (const auto* r=dynamic_cast<const Orbitals::TOrbitals<double>*>(&blk)) feed(ir, *r);
+        else if (const auto* c=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&blk)) feed(ir, *c);
+        else ADD_FAILURE() << "an orbital block of neither scalar type";
+    }
+}
+} // namespace
+
+//! GATE: the matrix form's U is a function of D -- it does not move when the occupied orbitals are rotated among themselves -- and
+//! the paper's per-orbital form DOES move, so the gate bites.  Roundoff: U-bar is a ratio of sums of O(10^3) O(1) products, so
+//! 1e-12 relative is ~10^3 machine eps.
+TEST(ACBN0Occupancy, GPW_Si_k222_Matrix_IsAFunctionOfTheDensity)
+{
+    auto calc=ConvergedSi(SpinGroup::UnPolarized, 0.0, 2.0/27.211386245988, /*spectator*/true, ivec3_t(2,2,2), /*impose*/false);
+    const auto& wf=ResponseFacadeTests::WF(*calc);
+    const auto& hub=ResponseFacadeTests::Hub(*calc);
+    auto run=[&](Hamiltonian::ACBN0Occupancy occ, bool rotate)
+    {
+        auto e=hub.makeACBN0(occ);
+        FeedACBN0(*e, wf, rotate);
+        return e->Details();
+    };
+    using O=Hamiltonian::ACBN0Occupancy;
+    const auto m0=run(O::Matrix, false), m1=run(O::Matrix, true), p0=run(O::PerOrbital, false), p1=run(O::PerOrbital, true);
+    ASSERT_EQ(m0.size(), 2u) << "site 0 (U) and site 1 (spectator): one equivalence set of two";
+    double moved=0.0;
+    for (size_t M=0;M<m0.size();M++)
+    {
+        std::cout<<std::setprecision(12)<<"[gate] manifold "<<M<<": U_eff matrix "<<m0[M].Ueff()<<" rotated "<<m1[M].Ueff()
+                 <<";  per-orbital "<<p0[M].Ueff()<<" rotated "<<p1[M].Ueff()<<";  bare "<<m0[M].UbarBare-m0[M].JbarBare<<std::endl;
+        EXPECT_NEAR(m1[M].Ubar,     m0[M].Ubar,     1e-12*std::abs(m0[M].Ubar)) << "manifold "<<M;
+        EXPECT_NEAR(m1[M].Jbar,     m0[M].Jbar,     1e-12*std::abs(m0[M].Ubar)) << "manifold "<<M;
+        EXPECT_NEAR(m1[M].chargeUp, m0[M].chargeUp, 1e-12*m0[M].chargeUp)       << "manifold "<<M;
+        EXPECT_NEAR(m0[M].UbarBare, p0[M].UbarBare, 0.0) << "the bare sums do not depend on the renormalisation";
+        moved=std::max(moved, std::abs(p1[M].Ueff()-p0[M].Ueff()));
+    }
+    EXPECT_GT(moved, 1e-6) << "the per-orbital form did not move under the rotation: the gate tests nothing";
+}
+
 namespace
 {
 //! KAxisPlan P5 (D5-a): the response on the LITTLE GROUP of (q, J) equals the full-mesh response.  Free Si k222 on the (now

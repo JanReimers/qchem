@@ -28,6 +28,12 @@
 // n -- the estimator also accumulates the unweighted sums and reports the bare averages, so the screening
 // the renormalisation supplied is visible.
 //
+// TWO RENORMALISATIONS (ACBN0Occupancy, user ruling 2026-12-17).  PerOrbital is eq 10a as published: P = Sum_i f_i N-bar_i c_i c_i^dagger.
+// Matrix keeps the off-diagonal charges: P = c W c^dagger with W_ij = (f_i+f_j)/2 N_ij, N_ij = Sum_K <ell_K i|ell_K j> over the
+// equivalence set (the Jordan product of F and N: linear in f, so a Methfessel-Paxton f < 0 needs no square root).  diag W = f_i N-bar_i.
+// Under C -> C R with R commuting with F (any rotation among equal-f orbitals) N -> R^dagger N R and W -> R^dagger W R, so P is
+// unchanged: the estimate is a function of the density, as the bare sums always were.
+//
 // WHAT IT IS NOT (yet): the true variational ACBN0 functional (U depending on the density inside the SCF);
 // the paper's practice is the OUTER LOOP -- SCF at U^(n), estimate U^(n+1), repeat to 1e-4 eV -- and that
 // is what the facade drives.  Orbital resolution (a U-bar per site-irrep slot) is a diagnostic to add on
@@ -46,7 +52,8 @@ class ACBN0 : public virtual ACBN0Estimator
 {
 public:
     //! The estimator CO-OWNS \a term (a HubbardHandle's aliasing pointer, user ruling 2026-12-12), so it is safe on its own.
-    explicit ACBN0(std::shared_ptr<HubbardProjection> term);
+    //! \a occupancy: the renormalisation (a model choice the policy layer states).
+    ACBN0(std::shared_ptr<HubbardProjection> term, ACBN0Occupancy occupancy);
     virtual void Accumulate(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& block, const Spin& s, double w,
                             const mat_t<double>& C, const rvec_t& f) override;
     virtual void Accumulate(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& block, const Spin& s, double w,
@@ -73,6 +80,7 @@ private:
     struct Channel { std::vector<rmat_t> P, Pbare, L, Lbare; };
     std::map<Spin,Channel>                 itsChannels;  //!< Up/Down (a Spin::None block feeds both, halved)
     bool                                   itsFed=false;
+    ACBN0Occupancy                         itsOccupancy;
 };
 
 } // namespace

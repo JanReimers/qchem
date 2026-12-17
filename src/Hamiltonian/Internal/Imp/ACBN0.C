@@ -9,7 +9,7 @@ import qchem.Blaze;
 namespace qchem::Hamiltonian
 {
 
-ACBN0::ACBN0(std::shared_ptr<HubbardProjection> term) : itsOwner(std::move(term)), itsTerm(*itsOwner)
+ACBN0::ACBN0(std::shared_ptr<HubbardProjection> term, ACBN0Occupancy occupancy) : itsOwner(std::move(term)), itsTerm(*itsOwner), itsOccupancy(occupancy)
 {
     // Both channels always exist here: an unpolarized run's folded doublet is split into them, and the
     // paper's eqs 12/13 are written per channel.
@@ -48,12 +48,13 @@ template <class U> void ACBN0::AccumulateT(const BasisSet::Orbital_DFT_IBS<U,dcm
     // Which channels this block feeds, and with what share of f.
     std::vector<std::pair<Spin,double>> feed;
     if (s==Spin::None) feed={{Spin::Up,0.5},{Spin::Down,0.5}}; else feed={{s,1.0}};
+    const bool perOrbital = itsOccupancy==ACBN0Occupancy::PerOrbital;
     for (size_t M=0;M<nM;M++)
     {
         const size_t m=ell[M].rows();
         for (size_t i=0;i<nOrb;i++)
         {
-            double Nbar=0.0; for (size_t K : eq[M]) Nbar+=norm2(K,i);
+            double Nbar=0.0; if (perOrbital) for (size_t K : eq[M]) Nbar+=norm2(K,i);
             for (const auto& [sp,share] : feed)
             {
                 Channel& ch=itsChannels[sp];
@@ -62,10 +63,36 @@ template <class U> void ACBN0::AccumulateT(const BasisSet::Orbital_DFT_IBS<U,dcm
                 {
                     const double x=std::real(coef[M](a,i)*blazem::conjs(coef[M](b,i)));   // on the manifold's functions; Hermitian after the k-sum
                     const double y=std::real(ell[M](a,i)*blazem::conjs(ell[M](b,i)));             // Löwdin basis
-                    ch.P    [M](a,b)+=wf*Nbar*x;  ch.Pbare[M](a,b)+=wf*x;
-                    ch.L    [M](a,b)+=wf*Nbar*y;  ch.Lbare[M](a,b)+=wf*y;
+                    ch.Pbare[M](a,b)+=wf*x;  ch.Lbare[M](a,b)+=wf*y;
+                    if (perOrbital) { ch.P[M](a,b)+=wf*Nbar*x;  ch.L[M](a,b)+=wf*Nbar*y; }
                 }
             }
+        }
+        if (perOrbital) continue;
+        // THE MATRIX FORM (module interface): N_ij over the equivalence set, W = (F N + N F)/2, then X W X^dagger on both bases.
+        mat_t<U> N(nOrb, nOrb, U(0));
+        for (size_t K : eq[M])
+            for (size_t i=0;i<nOrb;i++) for (size_t j=0;j<nOrb;j++)
+            {
+                U t(0); for (size_t a=0;a<ell[K].rows();a++) t+=blazem::conjs(ell[K](a,i))*ell[K](a,j);
+                N(i,j)+=t;
+            }
+        auto sandwich=[&](rmat_t& R, const mat_t<U>& X, const mat_t<U>& W)
+        {
+            const mat_t<U> T=X*W;                                                      // m x nOrb
+            for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++)
+            {
+                U t(0); for (size_t j=0;j<nOrb;j++) t+=T(a,j)*blazem::conjs(X(b,j));
+                R(a,b)+=std::real(t);                                                  // Hermitian after the k-sum, as the per-orbital form
+            }
+        };
+        for (const auto& [sp,share] : feed)
+        {
+            mat_t<U> W(nOrb, nOrb);
+            for (size_t i=0;i<nOrb;i++) for (size_t j=0;j<nOrb;j++) W(i,j)=(0.5*w*share*(f[i]+f[j]))*N(i,j);
+            Channel& ch=itsChannels[sp];
+            sandwich(ch.P[M], coef[M], W);
+            sandwich(ch.L[M], ell[M],  W);
         }
     }
     itsFed=true;
@@ -155,7 +182,8 @@ std::ostream& ACBN0::Write(std::ostream& os) const
     for (const ACBN0Estimate& e : Details())
         os<<"[ACBN0] site "<<e.site<<" l="<<e.l<<": U="<<std::fixed<<std::setprecision(4)<<e.Ubar*eV<<" J="<<e.Jbar*eV
           <<" U_eff="<<e.Ueff()*eV<<" eV  (bare, unrenormalised: U="<<e.UbarBare*eV<<" J="<<e.JbarBare*eV<<")"
-          <<"  N up/dn="<<e.chargeUpBare<<"/"<<e.chargeDnBare<<" (renormalised "<<e.chargeUp<<"/"<<e.chargeDn<<")"<<std::endl;
+          <<"  N up/dn="<<e.chargeUpBare<<"/"<<e.chargeDnBare<<" (renormalised "<<e.chargeUp<<"/"<<e.chargeDn<<", "
+          <<(itsOccupancy==ACBN0Occupancy::Matrix ? "matrix" : "per-orbital")<<")"<<std::endl;
     return os;
 }
 

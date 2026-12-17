@@ -262,7 +262,19 @@ struct SolidCalculation::Imp
     //! The +U faces this run reads, or null when it has no +U term.
     const qchem::Hamiltonian::HubbardChannels* HubbardChannelsOrNull() const {return hubbardHandle ? hubbardHandle->channels.get() : nullptr;}
     qchem::Hamiltonian::HubbardUTarget*        HubbardTargetOrNull()   const {return hubbardHandle ? hubbardHandle->target.get()   : nullptr;}
-    std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> MakeACBN0OrNull() const {return hubbardHandle ? hubbardHandle->makeACBN0() : nullptr;}
+    //! POLICY ACBN0Occupancy: the renormalisation the caller stated, else the facade's default; the row says which and why.
+    std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> MakeACBN0OrNull(std::optional<qchem::Hamiltonian::ACBN0Occupancy> stated) const
+    {
+        if (!hubbardHandle) return nullptr;
+        using O=qchem::Hamiltonian::ACBN0Occupancy;
+        const O occ=stated.value_or(SolidCalculation::kACBN0Occupancy);
+        const char* name = occ==O::Matrix ? "Matrix" : "PerOrbital";
+        qchem::policy::Report("ACBN0Occupancy", std::string("ACBN0 renormalises with ")+name+(stated ? " (stated)" : " (the default)"),
+                              qchem::policy::Verdict::Choose,
+                              occ==O::Matrix ? "N_ij in full, weighted (f_i+f_j)/2: a function of the density (user ruling 2026-12-17, OpenWork 3E)"
+                                             : "the published eq 10a (Agapito 2015): each orbital by its own N-bar_i, which depends on the eigenvector pick");
+        return hubbardHandle->makeACBN0(occ);
+    }
     //! The GPW recipe \c bs was built from, RESOLVED (\c ResolveGpwPoint: imposition, ladder, screener, rung feed); empty on the plane-wave
     //! route.  \c MakeBands builds its path basis from it with only the k-list changed, so the path's blocks are the run's at other k.
     std::optional<BasisSet::Lattice::GPWParams> gpwParams;
@@ -4216,9 +4228,9 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     return R;
 }
 
-std::vector<qchem::Hamiltonian::ACBN0Estimate> SolidCalculation::EstimateHubbardU() const
+std::vector<qchem::Hamiltonian::ACBN0Estimate> SolidCalculation::EstimateHubbardU(std::optional<qchem::Hamiltonian::ACBN0Occupancy> occupancy) const
 {
-    std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> est=itsImp->MakeACBN0OrNull();
+    std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> est=itsImp->MakeACBN0OrNull(occupancy);
     if (!est) throw std::logic_error("SolidCalculation::EstimateHubbardU: this run carries no Hubbard manifold (RunOptions::hubbard)");
     // An imposed, folded run feeds only its irreducible blocks; the estimator completes the k-sum through the term (HubbardChannels::CompleteKSum).
     const auto* wf=Iterator()->GetWaveFunction();
@@ -4362,7 +4374,7 @@ SolidCalculation::HubbardLoopResult SolidCalculation::ConvergeHubbardU(const SCF
         }
         else
         {
-            auto a=itsImp->MakeACBN0OrNull();
+            auto a=itsImp->MakeACBN0OrNull(loop.acbn0Occupancy);
             qchem::Response::FeedOccupiedOrbitals(*a, *Iterator()->GetWaveFunction());
             est=std::move(a);
         }
