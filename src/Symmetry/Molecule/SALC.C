@@ -28,6 +28,7 @@ struct SALCs
     //! The group the SALCs are adapted under, as Cartesian \f$\{R|o-Ro\}\f$ ops about the build origin: the STABILISER of
     //! every SALC block (V-BS-SYMMETRY S3 -- a 1-D irrep block's bilinear images are identities under exactly these).
     std::vector<::qchem::Symmetry::SymOp> ops;
+    std::string              group;      //!< the abelian group's Schoenflies symbol (\c CharacterTable::symbol): the irreps' index space
 };
 
 //! \brief Build the SALC transform \f$O\f$ for an AO basis (described by \a lMultiplets) under the abelian

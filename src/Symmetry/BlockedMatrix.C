@@ -42,10 +42,8 @@ export namespace qchem
 //! It is a \c std::ranges::range of (Irrep, ReadOnly block) pairs, in \c Irrep order: <tt>for (const auto& [irr, b] : M)</tt>,
 //! \c std::views::keys(M), \c std::views::values(M).
 //!
-//! ONE INDEX SPACE PER MATRIX (step B2 guard; CleanCode D-IRREP-INDEX-COLLIDE): \c Irrep compares \c SequenceIndex alone, so
-//! irreps of different symmetry families (or k-points of different meshes) can share a key.  The matrix records its first block's
-//! \c Symmetry::IndexSpace() (shared by both maps of a \c BlockedMatrix), and a write or a lookup of an irrep from another space
-//! THROWS, naming both.  A stopgap until \c Irrep's own comparison carries the space.
+//! Keys of different symmetry families or k-meshes never merge: \c Irrep orders by (index space, index, spin) (CleanCode
+//! D-IRREP-INDEX-COLLIDE, user ruling 2026-12-16), so the step-B2 one-space guard has retired.
 template <class T, class K=Irrep> class tBlockedMatrix
 {
     using map_t = std::map<K, ReadOnly<hmat_t<T>>>;
@@ -85,7 +83,7 @@ public:
     //! \a irr's block, a share (one refcount increment).  THROWS, naming the irrep, if it is not held (or is from another index space).
     ReadOnly<block_t> operator[](const K& irr) const
     {
-        RequireSpaceOf(irr);
+        RequireSym(irr);
         auto i=itsBlocks.find(irr);
         if (i==itsBlocks.end()) throw std::logic_error("tBlockedMatrix::operator[]: no block for irrep "+irr.Label());
         return i->second;
@@ -93,12 +91,9 @@ public:
     //! The slot for \a irr's block: assign to insert (absent) or rebind (present, same size).
     BlockSlot operator[](const K& irr) {return BlockSlot(*this, irr);}
 
-    //! THROWS for an irrep from another index space (asking about it is a broken invariant, not a "no").
-    bool   Has  (const K& irr) const {RequireSpaceOf(irr); return itsBlocks.contains(irr);}
+    bool   Has  (const K& irr) const {RequireSym(irr); return itsBlocks.contains(irr);}
     size_t size ()                 const {return itsBlocks.size();}
     bool   empty()                 const {return itsBlocks.empty();}
-    //! The index space of the blocks held (empty until the first block; a \c BlockedMatrix's other map counts).
-    std::string IndexSpace() const {return !itsIndexSpace.empty() ? itsIndexSpace : OtherScalarsIndexSpace();}
     //! (Irrep, ReadOnly block) pairs in \c Irrep order; a read-only walk (a write goes through \c operator[]).
     const_iterator begin() const {return itsBlocks.begin();}
     const_iterator end  () const {return itsBlocks.end();}
@@ -166,15 +161,12 @@ public:
 protected:
     //! A \c BlockedMatrix answers whether its OTHER scalar's map holds \a irr (the one-map invariant); a lone tBlockedMatrix has none.
     virtual bool HeldInTheOtherScalar(const K&) const {return false;}
-    //! A \c BlockedMatrix answers its OTHER scalar's index space (one space across both maps); a lone tBlockedMatrix has none.
-    virtual std::string OtherScalarsIndexSpace() const {return {};}
-    const std::string& OwnIndexSpace() const {return itsIndexSpace;}
 
 private:
     //! THE ONE WRITE: insert \a irr's block (absent: any square size) or rebind it (present: the same size).
     void Assign(const K& irr, ReadOnly<block_t> b)
     {
-        RequireSpaceOf(irr);   // BEFORE the lookup: a colliding key from another family would otherwise rebind someone else's block
+        RequireSym(irr);
         if (b.rows()!=b.columns()) throw std::logic_error("tBlockedMatrix: block "+irr.Label()+" is not square");
         if (auto i=itsBlocks.find(irr); i!=itsBlocks.end())
         {
@@ -183,18 +175,12 @@ private:
             return;
         }
         if (HeldInTheOtherScalar(irr)) throw std::logic_error("tBlockedMatrix: irrep "+irr.Label()+" is held in the other scalar's map");
-        if (itsIndexSpace.empty()) itsIndexSpace=irr.sym->IndexSpace();
         itsBlocks.emplace(irr, std::move(b));
     }
-    //! THROWS, naming both spaces, when \a irr counts in another index space than the blocks held (nothing held: any space).
-    void RequireSpaceOf(const K& irr) const
+    //! THROWS for a key with no spatial symmetry (its comparison would dereference null).
+    static void RequireSym(const K& irr)
     {
         if (!irr.sym) throw std::logic_error("tBlockedMatrix: an irrep with no spatial symmetry");
-        const std::string held=IndexSpace();
-        if (held.empty()) return;
-        if (const std::string sp=irr.sym->IndexSpace(); sp!=held)
-            throw std::logic_error("tBlockedMatrix: irrep "+irr.Label()+" is from index space '"+sp+"' but this matrix holds '"+held
-                                   +"' (Irrep keys from different spaces collide: CleanCode D-IRREP-INDEX-COLLIDE)");
     }
     void RequireSameShape(const tBlockedMatrix& o, const char* who) const
     {
@@ -210,7 +196,6 @@ private:
     }
 
     map_t       itsBlocks;
-    std::string itsIndexSpace;   //!< the first block's Symmetry::IndexSpace() (empty: none yet)
 };
 
 //! \brief THE ASSEMBLY SIDE: mutable blocks keyed by irrep, written in place (a Fock sum, an HF scatter), then frozen into a
@@ -224,8 +209,7 @@ public:
     //! Add \a irr's block and return it for in-place work.  THROWS if \a irr is already held.
     block_t& Insert(const K& irr, block_t&& block)
     {
-        RequireSpaceOf(irr);
-        if (itsIndexSpace.empty()) itsIndexSpace=irr.sym->IndexSpace();
+        RequireSym(irr);
         auto [i, fresh]=itsBlocks.emplace(irr, std::move(block));
         if (!fresh) throw std::logic_error("tBlockedMatrixBuilder::Insert: irrep "+irr.Label()+" is already held");
         return i->second;
@@ -233,7 +217,7 @@ public:
     //! \a irr's block, writable.  THROWS, naming the irrep, if it is not held.
     block_t& operator[](const K& irr)
     {
-        RequireSpaceOf(irr);
+        RequireSym(irr);
         auto i=itsBlocks.find(irr);
         if (i==itsBlocks.end()) throw std::logic_error("tBlockedMatrixBuilder::operator[]: no block for irrep "+irr.Label());
         return i->second;
@@ -256,17 +240,11 @@ public:
         return out;
     }
 private:
-    //! The matrix's guard (one index space per builder), the same message.
-    void RequireSpaceOf(const K& irr) const
+    static void RequireSym(const K& irr)
     {
         if (!irr.sym) throw std::logic_error("tBlockedMatrixBuilder: an irrep with no spatial symmetry");
-        if (itsIndexSpace.empty()) return;
-        if (const std::string sp=irr.sym->IndexSpace(); sp!=itsIndexSpace)
-            throw std::logic_error("tBlockedMatrixBuilder: irrep "+irr.Label()+" is from index space '"+sp+"' but this builder holds '"
-                                   +itsIndexSpace+"' (Irrep keys from different spaces collide: CleanCode D-IRREP-INDEX-COLLIDE)");
     }
     std::map<K, block_t> itsBlocks;
-    std::string              itsIndexSpace;   //!< the first block's Symmetry::IndexSpace() (empty: none yet)
 };
 
 //! \brief Both scalars' blocks of one run: real (\c hmat_t<double>) and complex (\c hmat_t<dcmplx>), a key in EXACTLY ONE map
@@ -304,8 +282,6 @@ public:
 
 protected:
     bool HeldInTheOtherScalar(const K& irr) const override;
-    //! Each map asks for the other's space: one index space across both (whichever map got the first block).
-    std::string OtherScalarsIndexSpace() const override;
 };
 
 extern template class BlockedMatrixOf<Irrep>;

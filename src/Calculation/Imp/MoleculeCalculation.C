@@ -270,12 +270,13 @@ const Setup& MoleculeCalculation::GetSetup() const {return *itsSetup;}
 void MoleculeCalculation::EnterStage(const SCFStage& stage, size_t index)
 {
     AdmitStageRecipe(stage, itsSetup->opts, "molecule");
-    RefuseGSpaceMixing(stage.params, "a molecule, schedule stage "+std::to_string(index));   // policy DensityMixerGSpace, per stage
     // THE STAGE'S ACCELERATOR (OOD "Per-stage accelerator on a molecule or an atom", 2026-12-04): Auto is the setup's; a stated one passes
     // the setup's own admission (Null, pin 32), so no stage runs a type nobody vetted.
     const SCFAccelerators::Type t = stage.accelerator==SCFAccelerators::Type::Auto ? itsSetup->accelerator
                                   : itsSetup->AdmitAccelerator(stage.accelerator, "qchem::MoleculeCalculation, schedule stage "+std::to_string(index));
-    RefuseUnrunnableDensityMixer(stage.params, t, "a molecule, schedule stage "+std::to_string(index));   // policy DensityMixer, per stage
+    // THE STAGE'S MIXER (policy StageMixer, qchem.SCFRecipe): refused here, per stage, if it cannot run beside t (policies
+    // DensityMixerGSpace, DensityMixer).  RunStage resolves the same params against the same t for its report and its iterate.
+    (void)ResolveStageMixer(stage.params, /*gSpace*/false, t, AutoMixingRecipe(), "a molecule, schedule stage "+std::to_string(index));
     AskAccelerator(t);
     if (index==0 && !Iterator()) return;   // nothing built yet: RunStage builds on t
     // THE STANDING-GRAPH RULE (CalculationImp::StandOrRebuild, every kind): the graph Prepare stood up runs stage 0 only when it was built
@@ -295,6 +296,13 @@ void MoleculeCalculation::RebuildFromGraphStart(const SCFStage& stage)
     itsCarry=std::move(itsGraphStart);
     ReturnToGraphStart(stage.params.SmearingkT, AskedAccelerator());
     DropStandingGraph();
+}
+
+// THE STAGE'S MIXER (policy StageMixer, qchem.SCFRecipe): a molecule mixes its density matrix (no G space), beside the accelerator
+// EnterStage admitted for this stage (AskedAccelerator: never Auto on a molecule, whose Auto is DIIS).
+SCFParams MoleculeCalculation::StageMixer(const SCFParams& p) const
+{
+    return ResolveStageMixer(p, /*gSpace*/false, AskedAccelerator(), AutoMixingRecipe(), "a molecule");
 }
 
 bool MoleculeCalculation::RunStage(const SCFParams& asked)
@@ -319,7 +327,8 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
                 "degenerateLevelFill: Shared for the symmetric state", true,
         // A GDM run (user 2026-11-08: guide the user; GDM works only on integer occupations): a molecule mixes in D space.
         DegenerateFillContext{.directMin = AskedAccelerator()==SCFAccelerators::Type::GDM,
-                              .fallback  = DescribeDeclinedFallback(ResolveMixing(asked, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe()))});
+                              .fallback  = DescribeDeclinedFallback(StageMixer(asked))});
+    const SCFParams mixed=StageMixer(params);   // the mixer this stage runs: reported below and iterated (IterateGraph)
     {   // the "what recipe am I running" header; eps is consumed by the XC mesh wherever there is one (pin 31)
         rpt::Section scf("scf");
         // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model, pol, nElectrons, as the atom and the solid file them.
@@ -329,7 +338,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
         // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe): a molecule's Auto / Insulator is its own column -- the stated accelerator (DIIS by
         // default) beside linear D-mixing (no G space), as before B5.
         const SCFStageKind kind = !RestartedFrom() ? SCFStageKind::Cold : RestartedFrom()->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
-        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), ResolveMixing(params, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe()),
+        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), mixed,
                      {}, "accelerator (Auto = DIIS)", "the molecular column: the accelerator + linear D-mixing");
         ReportAccuracy(itsSetup->opts.accuracy, !HasQuadratureMesh()           ? std::string(kNoAccuracyConsumerYet)
                                               : itsSetup->meshResolved ? std::string("the Becke XC mesh (sized by an earlier pilot)")
@@ -340,7 +349,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     if (!TakeStandingGraph()) BuildGraph();   // the graph Prepare stood up (in its caller's run) for this stage: reuse it, once
     RecordSmearing(params.SmearingFunction());
     WireIteratorToCaller();
-    (void)IterateGraph(params);   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
+    (void)IterateGraph(params, mixed);   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
     itsGraphStart.reset();   // the graph has iterated: no stage rebuilds from its start
     RebuildSampling();
     // The pilot builds a fresh iterator per raised mesh, so its re-convergences are counted here (OpenWork row, the atom's twin 00dcde5b0).
@@ -1014,7 +1023,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         itsCarry=std::make_unique<const Carry>(MakeCarry());
         BuildGraph();
         WireIteratorToCaller();
-        (void)Iterator()->Iterate(params);
+        (void)Iterator()->Iterate(StageMixer(params));
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         itsPilotCost.reconvergeIterations+=Iterator()->GetIterationCount();
         RebuildSampling();

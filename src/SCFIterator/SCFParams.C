@@ -180,8 +180,8 @@ export struct SCFParams
     //! \brief WHICH density mixer (OpenWork §3 "Kerker/Pulay as the DEFAULT mixer"; user 2026-10-04: *"in general
     //! Kerker/Pulay should be the default mixer"*).
     //!
-    //! \c Auto (default) is resolved by the ITERATOR, which knows whether it can mix in G space and whether its accelerator
-    //! keeps a Fock history (\c ResolveMixing below): a periodic run with NO Fock extrapolator gets Pulay on D (no Kerker:
+    //! \c Auto (default) is resolved by the POLICY LAYER (qchem.SCFRecipe \c ResolveStageMixer, OOD-SOLID G5, 2026-12-16), from whether
+    //! the run mixes in G space and whether the stage's accelerator keeps a Fock history; the iterator demands a resolved mixer: a periodic run with NO Fock extrapolator gets Pulay on D (no Kerker:
     //! user 2026-10-26, pin 28) with ITS OWN recipe (\c theAutoMixing -- \c StartingRelaxRo's 1.0 default is LINEAR's step);
     //! a molecule/atom, or a run beside DIIS, gets linear D-mixing at \c StartingRelaxRo (Pulay beside DIIS fights; the solid
     //! facade's \c Auto accelerator is the other half of the pair).  A caller
@@ -202,7 +202,7 @@ export struct SCFParams
     DegenerateLevelFill DegenerateLevels = DegenerateLevelFill::Auto;
 };
 
-//! The density-mixing recipe \c Mixing::Auto resolves to on a periodic run (\c ResolveMixing).
+//! The density-mixing recipe \c Mixing::Auto resolves to on a periodic run (qchem.SCFRecipe \c ResolveStageMixer).
 export struct MixingRecipe
 {
     double relax;   //!< the mixing step α (→ \c StartingRelaxRo)
@@ -216,61 +216,7 @@ export struct MixingRecipe
 //! AMIX 0.4 and CP2K's ALPHA 0.4 + NBUFFER; Kerker (G0 > 0) is a stated choice, not the default.
 export inline constexpr MixingRecipe theAutoMixing{.relax=0.45, .G0=0.0, .depth=8, .start=5};
 
-//! R1.1 (doc/SCFRobustnessPlan.md P1): THROWS when a density history (Pulay) would run beside a Fock history.  Evidence: free MnO
-//! with Ladder DIIS + density Pulay never took max|ΔD| below 1e-2 (A1, 2026-09-20); Pulay on ρ beside DIIS stalled Si k222 and
-//! diverged Si Γ (A2, 2026-10-22).  Two extrapolators each extrapolate the other's output.
-inline void RequireOneExtrapolator(bool fockExtrapolates, const char* densityHistory)
-{
-    if (fockExtrapolates)
-        throw std::invalid_argument(std::string("SCFParams (R1.1): ")+densityHistory+" keeps a density HISTORY, and the run's "
-            "accelerator keeps a FOCK history (DIIS, or a Ladder with a DIIS rung) -- at most one extrapolator may be live "
-            "(doc/SCFRobustnessPlan.md A1, A2).  Use the Null accelerator (or GDM) with Pulay, or linear/Kerker mixing beside DIIS.");
-}
-
-//! \brief Resolve \c p.Mixer to a concrete mode with its knobs filled; the result's \c Mixer is never \c Auto.
-//! \a gSpace = can this run mix in G space (the periodic iterator asks its density); \a fockExtrapolates = the run's accelerator
-//! keeps a Fock history (DIIS, a ladder with a DIIS rung), beside which \c Auto stays LINEAR -- a density history next to a Fock
-//! history fights (measured 2026-10-22); \a recipe = what \c Auto becomes otherwise.
-//! Idempotent: resolving a resolved value returns it unchanged.  Throws on an explicit G-space mode without its knob,
-//! or without \a gSpace, and on a density HISTORY beside a Fock history (doc/SCFRobustnessPlan.md R1.1: at most ONE
-//! extrapolator is live -- Pulay is a history, Kerker and linear α are not).
-export inline SCFParams ResolveMixing(const SCFParams& p, bool gSpace, bool fockExtrapolates=false,
-                                     const MixingRecipe& recipe=theAutoMixing)
-{
-    using M = SCFParams::Mixing;
-    SCFParams r=p;
-    switch (p.Mixer)
-    {
-    case M::Linear:
-        return r;
-    case M::Kerker:
-    case M::Pulay:
-        if (!gSpace && !(p.Mixer==M::Pulay && p.KerkerG0<=0.0))   // Pulay at G0 = 0 mixes D: any run (PulayDMixer)
-            throw std::invalid_argument("SCFParams: Kerker / Kerker-preconditioned Pulay mixing needs a periodic (G-space) run; "
-                                        "use Mixing::Linear, or Mixing::Pulay with KerkerG0 = 0 (Pulay on D).");
-        if (p.Mixer==M::Kerker && p.KerkerG0<=0.0)
-            throw std::invalid_argument("SCFParams: Mixing::Kerker needs KerkerG0 > 0.");
-        if (p.Mixer==M::Pulay && p.PulayDepth<=0)
-            throw std::invalid_argument("SCFParams: Mixing::Pulay needs PulayDepth > 0.");
-        if (p.Mixer==M::Kerker) r.PulayDepth=0;
-        if (p.Mixer==M::Pulay) RequireOneExtrapolator(fockExtrapolates, "Mixing::Pulay");
-        return r;
-    case M::Auto:
-        break;
-    }
-    if (!gSpace)              { r.Mixer=M::Linear; return r; }   // molecules / atoms: today's linear D-mixing
-    if (p.PulayDepth>0)                                          // a hand-set recipe is kept as it was -- unless it is illegal
-    {
-        RequireOneExtrapolator(fockExtrapolates, "Mixing::Auto with a hand-set PulayDepth");
-        r.Mixer=M::Pulay; return r;
-    }
-    if (p.KerkerG0>0.0)       { r.Mixer=M::Kerker; return r; }
-    if (fockExtrapolates)     { r.Mixer=M::Linear; return r; }   // beside DIIS: today's linear + DIIS
-    r.StartingRelaxRo=recipe.relax; r.KerkerG0=recipe.G0;
-    r.Mixer=M::Pulay; r.PulayDepth=recipe.depth; r.PulayStart=recipe.start;
-    return r;
-}
-
-
+// The resolve of Mixing::Auto (and the refusals of a mixer that cannot run) is POLICY: qchem.SCFRecipe ResolveStageMixer (OOD-SOLID G5,
+// 2026-12-16).  The library keeps the recipe's DATA (theAutoMixing) and demands a resolved mixer at Iterate.
 
 } // namespace qchem

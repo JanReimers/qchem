@@ -169,6 +169,8 @@ public:
     static std::vector<std::string>            MissingVirials(const SolidCalculation& c) {return c.ForceMissingVirials();}
     static rmat3d_t                            Virial(const SolidCalculation& c) {return c.ForceVirial();}
     static std::vector<Hamiltonian::TermEnergy> FrozenAt(const SolidCalculation& c, const UnitCell& cell) {return c.FrozenTermEnergiesAt(cell);}
+    static SavedState SolidFixedD(const SolidCalculation& c) {return c.FixedD();}   //!< the pin-32a gate's D: the run's last iterate
+    static auto       SolidTermsAt(const SolidCalculation& c, const SavedState& st) {return c.ForceTermsAt(st);}
     //! EVERY TERM'S FORCE at structure \a at with \a D frozen (MakeTermEnergies' twin, index for index): TermEnergiesAt's analytic partner.
     static std::vector<Hamiltonian::TermForce> TermForcesAt(std::shared_ptr<const MoleculeSetup> setup, const Structure& at,
                                                             const MoleculeCalculation::Carry& D)
@@ -2339,4 +2341,92 @@ TEST(DensityBallPair, LiBccCutoffFactor8And16ReachOneGSetSoTheRoundReadsAgainst3
     EXPECT_NEAR(e32, 32.0, 1e-9);
     EXPECT_THROW(BallClimb::RequireDistinct({e8, e16, 0.0}), std::logic_error) << "cutoffFactor 8 vs 16 is refused as a pair";
     EXPECT_DOUBLE_EQ(ForceFacadeTests::RoundBallScale(*c), 4.0) << "the round reads cutoffFactor 8 against 32: effective 16 vs 32";
+}
+
+// PIN 32a ON A POLARIZED GPW SOLID (lane S 2026-12-16; until then no gate checked H = dE/dD on a spin-polarized solid).  Asked by the Si-box
+// triplet's GDM crawl ([F,D] flat at ~2e-4 while E falls linearly, OpenWork 3D): the CLAUDE.md "suspect H != dE/dD FIRST" symptom.  The Si
+// atom in the 16-bohr box, integer TRIPLET (OrbitalByOrbital), uniform raster on STATED rasters (eps 0: no pilot), at the D where ProductionGates
+// stop.  Every term's H against the Richardson difference of its own energy along 3 random Hermitian dD (real on the real Γ blocks), worst of
+// 3 scaled by ‖H‖_F ‖dD‖_F.  MEASURED at h 1e-5 (1 and 4 threads): kinetic and every PP term 1-7e-13, Hartree 0.9-2.6e-11, XC 3.2e-6.
+// The step's ROUNDOFF sets the linear terms' ceiling: eps_mach |E| / h ~ 1e-16 x O(1) / 1e-5 = 1e-11 absolute, ~1e-12 scaled, so 1e-11.
+// THE XC STEP.  The spin-native XC's difference is limited by a KINK, not by H: a random dD pushes rho (rho_down above all, a triplet's
+// minority spin) below zero somewhere in the box's vacuum, where the functional's rho <= 0 guard switches.  Its miss is erratic in h, never
+// the constant a wrong H gives: 5.5e-4 at h 1e-3, 2.7e-4 at 1e-4, 3.2e-6 at 1e-5, and roundoff from 1e-6 (1.3e-5).  So the XC is gated at
+// h 1e-5 under 1e-4: a wrong H of the size that floors [F,D] at 2e-4 reads ~1e-4 at any h, while the kink at 1e-5 reads 3e-6.
+TEST(HamiltonianForces, APolarizedGPWTripletsTermsHAreTheirEnergysDGradient_Uniform)
+{
+    const auto box=Materials::Get("Si_box16");
+    RunOptions o; o.label="Si box triplet, pin 32a"; o.Nelec=box.Nelec(); o.species=box.species;
+    o.solid.densityEcut=10.0; o.solid.images=BasisSet::Gaussian::CellImages::HomeCellOnly; o.accuracy.eps=0.0;   // stated rasters: no pilot
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+    o.seed=qchem::ChargeDensity::SeedStrategy::Uniform; o.spin=SpinGroup::Polarized; o.multiplicity=3;
+    o.accelerator=SCFAccelerators::Type::Ladder;
+    SCFParams p; p.NMaxIter=60; p.MinΔρPerElectron=1e-3; p.MinΔE=1e-6; p.MinΔFD=std::nullopt; p.MinVirial=std::nullopt; p.MinFD=std::nullopt;
+    p.StartingRelaxRo=0.3; p.MergeTol=1e-4; p.SmearingkT=0.0; p.DegenerateLevels=SCFParams::DegenerateLevelFill::OrbitalByOrbital;
+    o.scf=p;
+    std::shared_ptr<const BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP, box.cell.get(),
+                                                BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
+    auto c=SolidCalculation::Prepare(SolidSetup::Resolve(Lattice_3D(*box.cell, ivec3_t(1,1,1)), bs, o)).TakeValue(); (void)c->Converge();
+    const SavedState st=ForceFacadeTests::SolidFixedD(*c);
+    const auto at0=ForceFacadeTests::SolidTermsAt(*c, st);
+    ASSERT_EQ(at0.H.size(), st.blocks.size()) << "one channel per saved block";
+    const size_t nT=at0.E.size();
+    std::mt19937 rng(20261216);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    const double h=1e-5;
+    const std::vector<double> steps{h,-h,h/2,-h/2};
+    std::vector<double> worst(nT+1, 0.0);   // [nT] = the whole H
+    for (int n=0;n<3;n++)
+    {
+        std::vector<mat_t<dcmplx>> dir;
+        for (const auto& b : st.blocks)
+        {
+            const size_t m=b.D.rows();
+            mat_t<dcmplx> X(m,m);
+            for (size_t r=0;r<m;r++) for (size_t q=r;q<m;q++)
+            {
+                const dcmplx v(u(rng), (b.real || r==q) ? 0.0 : u(rng));
+                X(r,q)=v; X(q,r)=std::conj(v);
+            }
+            dir.push_back(std::move(X));
+        }
+        std::vector<std::vector<double>> E;   // per step, per term
+        for (double s : steps)
+        {
+            SavedState x=st;
+            for (size_t i=0;i<x.blocks.size();i++) x.blocks[i].D=st.blocks[i].D+s*dir[i];
+            const auto r=ForceFacadeTests::SolidTermsAt(*c, x);
+            std::vector<double> e;
+            for (const auto& t : r.E) e.push_back(t.E);
+            E.push_back(std::move(e));
+        }
+        for (size_t t=0;t<=nT;t++)
+        {
+            auto pick=[&](size_t k) {double a=0.0; for (size_t q=0;q<nT;q++) if (t==nT || q==t) a+=E[k][q]; return a;};
+            const double fd=(4*(pick(2)-pick(3))/h-(pick(0)-pick(1))/(2*h))/3;
+            double tr=0.0, hn=0.0, dn=0.0;
+            for (size_t ch=0;ch<at0.H.size();ch++)
+            {
+                const auto& X=dir[ch];
+                const size_t m=X.rows();
+                for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++)
+                {
+                    dcmplx Hij(0.0);
+                    for (size_t q=0;q<nT;q++) if (t==nT || q==t) Hij+=at0.H[ch][q](i,j);
+                    tr+=std::real(Hij*X(j,i)); hn+=std::norm(Hij); dn+=std::norm(X(i,j));
+                }
+            }
+            const double scale=std::sqrt(hn)*std::sqrt(dn);
+            if (scale>0.0) worst[t]=std::max(worst[t], std::fabs(tr-fd)/scale);
+        }
+    }
+    for (size_t t=0;t<nT;t++) std::printf("  [H vs dE/dD] %-12s %-40.40s %.3e\n", at0.E[t].entries.c_str(), at0.E[t].label.c_str(), worst[t]);
+    std::printf("  [H vs dE/dD] whole H                                                 %.3e\n", worst[nT]);
+    for (size_t t=0;t<nT;t++)
+    {
+        const std::string& e=at0.E[t].entries;
+        if (e=="Exc")      EXPECT_LT(worst[t], 1e-4) << "the spin-native XC's H is its energy's gradient (the kink at h 1e-5 reads ~3e-6)";
+        else if (e=="Eee") EXPECT_LT(worst[t], 1e-9) << "the Hartree's H is its energy's gradient";
+        else               EXPECT_LT(worst[t], 1e-11) << at0.E[t].label << ": a linear term's H is exact (to the step's roundoff)";
+    }
 }

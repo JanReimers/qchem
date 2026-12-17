@@ -30,7 +30,7 @@ class Spherical : public AtomicSymmetry
 {
 public:
     //! ONE index space for \c Yl and \c Ylm: \c Ylm's SequenceIndex starts after every \c Yl index (an atom mixes them in one run).
-    virtual std::string IndexSpace() const {return "Spherical";}
+    virtual IndexSpaceKey Space() const {return {.family=Family::Spherical};}
     virtual size_t Getl  () const=0;
     virtual ivec_t Getmls() const=0;
 };
@@ -47,7 +47,7 @@ public:
     virtual double Getj  () const {return j(Getκ());}
     virtual bool   CarriesSpin() const {return true;} //!< κ encodes j=l±½: spin-orbit is already in the label
     //! ONE index space for \c Ωκ and \c Ωκmj: \c Ωκmj's SequenceIndex is offset past every \c Ωκ index.
-    virtual std::string IndexSpace() const {return "SphericalSpinor";}
+    virtual IndexSpaceKey Space() const {return {.family=Family::SphericalSpinor};}
     virtual int    Getκ  () const=0;
     virtual rvec_t Getmjs() const=0;
 

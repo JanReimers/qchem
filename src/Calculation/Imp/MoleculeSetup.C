@@ -576,9 +576,9 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     }
 
     AdmitRecipe(opts.recipe, /*kT: not read for a molecule*/0.0, /*molecule*/true);   // Auto | Insulator only (R4.1 ruling (c))
-    RefuseGSpaceMixing(opts.scf, "a molecule");   // policy DensityMixerGSpace: no G-space density to screen
     s->accelerator = s->AdmitAccelerator(opts.accelerator, "qchem::MoleculeCalculation");   // Auto = DIIS; Null refused; pin 32
-    RefuseUnrunnableDensityMixer(opts.scf, s->accelerator, "a molecule");   // policy DensityMixer: what ResolveMixing would throw at Iterate
+    // Policies DensityMixerGSpace and DensityMixer, before anything is built: the run's own resolve (no G space; the accelerator admitted).
+    (void)ResolveStageMixer(opts.scf, /*gSpace: a molecule mixes its density matrix*/false, s->accelerator, AutoMixingRecipe(), "a molecule");
     const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), point->GetNuclearCharge(), dft);   // DIIS from the start on a density Fock
     const double gdmGate=DIISEngageGate(0.0, point->GetNuclearCharge(), /*GDM keeps the Z-scaled gate, DFT too*/false);
     s->accParams = ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax, gdmGate));   // a stated gdm.engageBelowFD still wins

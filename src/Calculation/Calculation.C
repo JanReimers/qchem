@@ -400,11 +400,12 @@ protected:
         return StartExact() ? SCFIterator::SeedRole::ExactResume : SCFIterator::SeedRole::WorkingDensity;
     }
     //! \brief THE RULE: the FIRST Iterate of an exactly resumed iterator starts its Pulay history at once (pulayStart -> 0) when the
-    //! mixer, as \a resolved by the iterator, keeps one (depth > 0, start > 0); a STATED start is overridden, and the policy row says so.
-    //! Answers the params to iterate: \a resolved with start 0 when the rule fires, else \a params untouched.  Consumes the bit.
+    //! mixer, as \a resolved by the stage policy (qchem.SCFRecipe \c ResolveStageMixer), keeps one (depth > 0, start > 0); a STATED start
+    //! (\a params, as the caller stated them) is overridden, and the policy row says so.  Answers the params to iterate: \a resolved, with
+    //! start 0 when the rule fires.  Consumes the bit.
     //! WHY A CALL AT EACH KIND'S ITERATE SITE, NOT ONE IN \c ConvergeStage: the rule needs the params AS ITERATED and RESOLVED -- each
     //! kind transforms them inside \c RunStage (the solid's recipe knobs and restored step, every kind's degenerate-level fill), and
-    //! only the kind's iterator can resolve \c Mixing::Auto (G space, a Fock extrapolator).  Applied earlier, Auto's resolution would
+    //! each kind resolves \c Mixing::Auto against its own G space and its stage's accelerator.  Applied earlier, Auto's resolution would
     //! write start 5 back and the recipe would record a spurious deviation.
     SCFParams ExactResumeMixing(const SCFParams& params, const SCFParams& resolved);
     //!@}
@@ -451,10 +452,10 @@ protected:
     void WireIterator(RowObserver observer);
     //! The plain wiring (the atom, the molecule): a fresh last-row record, kept behind the caller's observer (\c IterationObserver).
     void WireIteratorToCaller();
-    //! \brief ONE STAGE'S ITERATE, every kind: \a params resolved by the run's iterator (\c Mixing::Auto -> \c AutoMixingRecipe), the
-    //! exact-resume Pulay rule (\c ExactResumeMixing), \c Iterate, then the GDM energy-floor row (policy GDMEnergyFloor) if the line
-    //! search reached it.  Answers \c Iterate's.  THROWS with no iterator (a broken invariant).
-    bool IterateGraph(const SCFParams& params);
+    //! \brief ONE STAGE'S ITERATE, every kind: \a resolved = \a params with the mixer the kind's stage policy resolved (never \c Auto:
+    //! qchem.SCFRecipe \c ResolveStageMixer), the exact-resume Pulay rule (\c ExactResumeMixing), \c Iterate, then the GDM energy-floor row
+    //! (policy GDMEnergyFloor) if the line search reached it.  Answers \c Iterate's.  THROWS with no iterator (a broken invariant).
+    bool IterateGraph(const SCFParams& params, const SCFParams& resolved);
     //! \brief The failure the iterator shows, the atom's and the molecule's detectors: EMPTY when it converged; with none built, "no SCF
     //! has run"; else its refusal of a broken first energy (\c UnphysicalStop), or a run out of \a iterations (the kind's count: a pilot's
     //! re-convergences included) with the last iterate's gates.

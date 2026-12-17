@@ -38,6 +38,7 @@
 
 import qchem.Structure;                          // Molecule, Atom
 import qchem.SCFCap;                             // BoundedSCF (a deliberately bounded symmetry gate)
+import qchem.Tests.Panel;                        // panel::VendoredState / RefreshPath / PrintRefresh (decks/states/)
 import qchem.Tests.Panel;                        // the convergence PANEL's deck runner (doc/SCFRobustnessPlan.md §4)
 import qchem.UnitCell;                           // UnitCell, FCCUnitCell
 import qchem.Matrix3D;                           // Matrix3D<double> (the rhombohedral AFM-II cell matrix)
@@ -224,33 +225,50 @@ TEST(GPW_SiBox, Γ_Uni_Imp_eqUnfolded)
 }
 
 
-// POLICY RestoredOffDirectMinManifold, THE BOUNDARY STOP (OpenWork 3A [G2][G7]; user ruling 2026-12-16, "(A) go with the cold recipe.
-// Follow the data."; controller: correct only at the next SCF boundary).  A restored density can be INTEGER, with an integer first fill,
-// and still leave GDM's manifold one step later: LiCoO2's raster-pilot round 1.  Here the change is the spin state, a WARM difference: the
-// Si atom's integer TRIPLET restarts as a polarized SINGLET.  Init's levels put one occupied p 2.5 mHa below an empty degenerate pair (the
-// first fill is integer), and iteration 2's Fock brings the up p level together, so its fill shares 1 electron over two orbitals
-// (Tr D'^2 1.5 of 2).  The Ladder retreats off GDM there; the restored stage must END at that boundary (its health row) and a NEW stage
-// run on the COLD recipe (accelerator Null, Pulay on D; the policy row) and converge.
-TEST(GPW_SiBox, Γ_Uni_Pol_RestoredStageThatLeavesGDMsManifoldGoesCold)
+namespace
+{
+//! The restore gate's input state: the Si atom-in-box INTEGER TRIPLET after 20 bounded Ladder iterations (decks/states/<name>.h5).
+//! VENDORED (OpenWork 3A, lane A's land101 finding, 2026-12-16): the producer is bounded and unconverged, so its D carries the thread
+//! count's roundoff (Etot -3.7683465152 serial, -3.7683432895 on 4 threads), and from the 4-thread D the cold stage capped at 58
+//! iterations.  Restored from ONE vendored D the gate is bit-identical at 1, 4, 12 and the default thread count (2 + 14 iterations, the
+//! same Etot to every printed digit), so the restore's claim no longer rides on the producer's roundoff.  Converging the producer was
+//! measured and rejected: 130 s, and the converged triplets still differ by 1.5e-5 Ha between 1 and 4 threads.
+constexpr const char* kSiTripletState="SiBox16_triplet_integer_bounded20";
+
+RunOptions SiBoxRestoreOptions(const Material& box, const std::string& label, int multiplicity, SCFParams::DegenerateLevelFill fill)
+{
+    RunOptions o=OptionsFor(box, label);
+    o.solid.densityEcut=10.0;
+    o.solid.images=BasisSet::Gaussian::CellImages::HomeCellOnly;
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+    o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;
+    o.spin=SpinGroup::Polarized; o.multiplicity=multiplicity;
+    SCFParams par=TightGates(60); par.SmearingkT=0.0; par.DegenerateLevels=fill;
+    o.scf=par;
+    return o;
+}
+
+//! Every saved occupation is empty or full.
+void ExpectIntegerFill(const std::string& path)
+{
+    auto st=qchem::ReadState(path);
+    ASSERT_TRUE(st);
+    for (const auto& b : st->blocks)
+        for (double f : b.f) EXPECT_TRUE(std::fabs(f)<1e-8 || std::fabs(f-1.0)<1e-8) << "saved occupation " << f;
+}
+} // namespace
+
+// THE COLD GATE that OWNS the vendored triplet (QCHEM_PERIODIC, beside its twin below): it writes the state and prints the one cp that
+// refreshes decks/states/SiBox16_triplet_integer_bounded20.h5.  Refresh it SERIALLY (QCHEM_OPENMP_THREADS=1), and only if the twin is
+// re-judged: the state is an unconverged iterate, so another thread count writes other bits.
+TEST(GPW_SiBox, Γ_Uni_M3_SavesAnIntegerFill_Long)
 {
     const Material box=qchem::Materials::Get("Si_box16");
     const Lattice_3D lat=LatticeOf(box);
-    auto options=[&](const std::string& label, int multiplicity, SCFParams::DegenerateLevelFill fill)
+    const std::string written=qchem::panel::RefreshPath(kSiTripletState);
     {
-        RunOptions o=OptionsFor(box, label);
-        o.solid.densityEcut=10.0;
-        o.solid.images=BasisSet::Gaussian::CellImages::HomeCellOnly;
-        SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
-        o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;
-        o.spin=SpinGroup::Polarized; o.multiplicity=multiplicity;
-        SCFParams par=TightGates(60); par.SmearingkT=0.0; par.DegenerateLevels=fill;
-        o.scf=par;
-        return o;
-    };
-    const std::string path=(std::filesystem::path(testing::TempDir())/("si_triplet."+std::to_string(::getpid())+".h5")).string();
-    {
-        RunOptions o=options("Si atom-in-box triplet, integer fill, saved", 3, SCFParams::DegenerateLevelFill::OrbitalByOrbital);
-        o.saveStateTo=path;
+        RunOptions o=SiBoxRestoreOptions(box, "Si atom-in-box triplet, integer fill, saved", 3, SCFParams::DegenerateLevelFill::OrbitalByOrbital);
+        o.saveStateTo=written;
         o.accelerator=qchem::SCFAccelerators::Type::Ladder;   // an integer open shell: GDM's manifold (the cold Pulay recipe flips p orbitals)
         o.scf.NMaxIter=20;
         GpwReport report("Si "+o.label, false);
@@ -259,13 +277,24 @@ TEST(GPW_SiBox, Γ_Uni_Pol_RestoredStageThatLeavesGDMsManifoldGoesCold)
         qchem::BoundedSCF bounded("the integer triplet is only the restore's input: its D must be integer-filled, not converged");
         auto c=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(*box.cell), o)).TakeValue(); (void)c->Converge();
     }
-    {   // the saved D is INTEGER: every occupation empty or full, so no fact of the saved D alone sends this restore cold
-        auto st=qchem::ReadState(path);
-        ASSERT_TRUE(st);
-        for (const auto& b : st->blocks)
-            for (double f : b.f) EXPECT_TRUE(std::fabs(f)<1e-8 || std::fabs(f-1.0)<1e-8) << "saved occupation " << f;
-    }
-    RunOptions o=options("Si atom-in-box singlet, restored from the integer triplet", 1, SCFParams::DegenerateLevelFill::Shared);
+    ExpectIntegerFill(written);   // the saved D is INTEGER: no fact of the saved D alone sends the twin's restore cold
+    qchem::panel::PrintRefresh(kSiTripletState, written);
+}
+
+// POLICY RestoredOffDirectMinManifold, THE BOUNDARY STOP (OpenWork 3A [G2][G7]; user ruling 2026-12-16, "(A) go with the cold recipe.
+// Follow the data."; controller: correct only at the next SCF boundary).  A restored density can be INTEGER, with an integer first fill,
+// and still leave GDM's manifold one step later: LiCoO2's raster-pilot round 1.  Here the change is the spin state, a WARM difference: the
+// Si atom's integer TRIPLET restarts as a polarized SINGLET.  Init's levels put one occupied p 2.5 mHa below an empty degenerate pair (the
+// first fill is integer), and iteration 2's Fock brings the up p level together, so its fill shares 1 electron over two orbitals
+// (Tr D'^2 1.5 of 2).  The Ladder retreats off GDM there; the restored stage must END at that boundary (its health row) and a NEW stage
+// run on the COLD recipe (accelerator Null, Pulay on D; the policy row) and converge.  The triplet is the VENDORED state (kSiTripletState).
+TEST(GPW_SiBox, Γ_Uni_Pol_RestoredStageThatLeavesGDMsManifoldGoesCold)
+{
+    const Material box=qchem::Materials::Get("Si_box16");
+    const Lattice_3D lat=LatticeOf(box);
+    const std::string path=qchem::panel::VendoredState(kSiTripletState);
+    ExpectIntegerFill(path);
+    RunOptions o=SiBoxRestoreOptions(box, "Si atom-in-box singlet, restored from the integer triplet", 1, SCFParams::DegenerateLevelFill::Shared);
     GpwReport report("Si "+o.label, false);
     const auto setup=SolidSetup::Resolve(lat, MakeBasis(*box.cell), o);
     // Gates the cold stage can meet: E settles to 1e-8 by its iteration 16, while drho wanders in 1e-5..3e-4 (the rotating degenerate density

@@ -4,6 +4,7 @@ import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.Policy;            // policy::Refuse / Report: each policy files its row where it fires
+import qchem.SCFRecipe;          // ResolveStageMixer: policies DensityMixerGSpace / DensityMixer at Admit
 import qchem.SetupDecisions;    // AcceleratorTypeByName, DIISEngageGate, ResolveAcceleratorParams: the decisions every setup shares
 import qchem.KindDefaultsPolicy;  // ReportKindDefaults: each unstated option the atom fills, named
 import qchem.XCRhoPolicy;       // RefuseGradientConsumers (pin 32)
@@ -272,8 +273,8 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     RefuseUnroutedGradient(*o.model, "an atom");
     if (o.atom.xc) RefuseUnroutedGradient(*o.atom.xc, "an atom (atom.xc)");
     s->accelerator=s->AdmitAccelerator(o.accelerator, "qchem::AtomCalculation");   // Auto = DIIS; Null refused; pin 32
-    RefuseGSpaceMixing(o.scf, "an atom");   // policy DensityMixerGSpace: no G-space density to screen
-    RefuseUnrunnableDensityMixer(o.scf, s->accelerator, "an atom");   // policy DensityMixer: what ResolveMixing would throw at Iterate
+    // Policies DensityMixerGSpace and DensityMixer, before anything is built: the run's own resolve (no G space; the accelerator admitted).
+    (void)ResolveStageMixer(o.scf, /*gSpace: an atom mixes its density matrix*/false, s->accelerator, AutoMixingRecipe(), "an atom");
     const bool densityFock = s->DensityFock();
     // THE RADIAL BASIS'S DFT FACE (policy AtomBasisDFT, lane B 2026-12-06): a basis family may support the integrals of only some theories,
     // BY DESIGN (user, 2026-12-06: the B-splines are HF-only).  A density run needs the DFT integrals face (the three-centre integrals its
