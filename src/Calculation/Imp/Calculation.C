@@ -898,7 +898,7 @@ bool CalculationImp::IterateGraph(const SCFParams& params, const SCFParams& reso
     SCFIterator::SCFIterator* it=IteratorFace();
     if (!it) throw std::logic_error(Tag()+": IterateGraph with no iterator built");
     const bool ok=it->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy
-    itsGraphIterations=it->GetIterationCount();   // the stage's own; a pilot adds its re-convergences (CountPilotIterations)
+    CountStageIterations(it->GetIterationCount());   // the stage's own; a pilot adds its re-convergences (CountPilotIterations)
     policy::ReportGDMEnergyFloor(it->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     return ok;
 }
