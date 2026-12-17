@@ -1596,11 +1596,14 @@ TEST(Deck, KeysStartingWithAnUnderscoreAreCommentsAndShippedDecksLoad)
 // Every shipped deck VETS: it resolves (postSCF pre-flight included) and its lattice and basis build -- no SCF.  The campaign decks
 // (decks/campaigns, reconstructed from the old logs) are the reason: a stale key, a basis file with no block for an element, or a
 // postSCF the run could not honour is caught by ctest, not by the first hour of the re-run.
-TEST(Deck, EveryShippedDeckVets)
+//! Vets every shipped deck whose path under decks/ (generic form, e.g. "campaigns/NiO/x.json") \a in accepts; returns how many.  The set is
+//! split across several TESTs by folder (the controller, 2026-12-16): Vet runs the solid setup's Admit, so one test over all 82 decks took
+//! 36 s under ctest -j4 load; split, the scheduler spreads it.  The five filters below partition decks/: every deck is vetted exactly once.
+static size_t VetShippedDecks(const std::function<bool(const std::string&)>& in)
 {
     size_t n=0;
     for (const auto& e : fs::recursive_directory_iterator(fs::path(DECKS_DIR)))
-        if (e.path().extension()==".json")
+        if (e.path().extension()==".json" && in(fs::relative(e.path(), fs::path(DECKS_DIR)).generic_string()))
         {
             json j=deck::LoadDeck(e.path(),"x");
             // a panel deck vendors its basis beside itself (decks/panel/, resolved by IntegrationTests/GPW/Panel.C the same way)
@@ -1609,13 +1612,78 @@ TEST(Deck, EveryShippedDeckVets)
                 const fs::path f=j["basis"]["file"].get<std::string>(), beside=e.path().parent_path()/f;
                 if (f.is_relative() && fs::exists(beside)) j["basis"]["file"]=beside.string();
             }
-            deck::RunSpec d; ASSERT_NO_THROW(deck::FromJson(j,d)) << e.path();
+            deck::RunSpec d; EXPECT_NO_THROW(deck::FromJson(j,d)) << e.path();
             deck::VetReport v;
-            ASSERT_NO_THROW(v=deck::Vet(d, fs::temp_directory_path())) << e.path();
+            EXPECT_NO_THROW(v=deck::Vet(d, fs::temp_directory_path())) << e.path();
             EXPECT_FALSE(v.summary.empty()) << e.path();
             ++n;
         }
-    EXPECT_GE(n,1u);
+    return n;
+}
+static bool Under(const std::string& rel, const std::string& dir) {return rel.starts_with(dir+"/");}
+TEST(Deck, EveryShippedDeckVets)   // everything outside decks/campaigns (the top level, bench, ladder, panel, probes)
+{ EXPECT_GE(VetShippedDecks([](const std::string& r){ return !Under(r,"campaigns"); }), 1u); }
+// NiO in two (32 s as one test under -j4 load): its four free frozen-chi decks, the heaviest, apart from the rest
+TEST(Deck, EveryShippedNiOFrozenChiCampaignDeckVets)
+{ EXPECT_GE(VetShippedDecks([](const std::string& r){ return r.starts_with("campaigns/NiO/nio_free_frozen_chi"); }), 1u); }
+TEST(Deck, EveryOtherShippedNiOCampaignDeckVets)
+{
+    EXPECT_GE(VetShippedDecks([](const std::string& r)
+                              { return Under(r,"campaigns/NiO") && !r.starts_with("campaigns/NiO/nio_free_frozen_chi"); }), 1u);
+}
+TEST(Deck, EveryShippedSrVO3CampaignDeckVets)
+{ EXPECT_GE(VetShippedDecks([](const std::string& r){ return Under(r,"campaigns/SrVO3"); }), 1u); }
+TEST(Deck, EveryOtherShippedCampaignDeckVets)
+{
+    EXPECT_GE(VetShippedDecks([](const std::string& r)
+                              { return Under(r,"campaigns") && !Under(r,"campaigns/NiO") && !Under(r,"campaigns/SrVO3"); }), 1u);
+}
+
+// --check REFUSES WHAT THE RUN REFUSES (OpenWork G4, lane S 2026-11-20): a solid deck's Vet runs the setup's own Admit, the entry Prepare
+// uses, so each solid setup refusal fires in both with the same policy name.  Before, Vet hand-picked GGARoute and the pin-30 pre-flight,
+// and `rundeck --check` printed OK on every deck below.
+TEST(Deck, VetRefusesEverySolidSetupRefusalThatPrepareDoes)
+{
+    const json si={{"structure","Si_diamond"},{"basis",{{"data","SIPP_SR"}}},{"solid",{{"densityEcut",20.0}}}};
+    // atSetup false: the deck's own reader refuses it first (a setup check passed through unclipped, 49830931c), in the setup's words
+    auto refusedByBoth=[](const json& deckJson, const std::string& name, bool atSetup=true)
+    {
+        SCOPED_TRACE(name+": "+deckJson.dump());
+        deck::RunSpec spec; ASSERT_NO_THROW(deck::FromJson(deckJson, spec)) << "the deck itself reads (the refusal is the setup's)";
+        auto refusal=[&](auto&& call) -> std::string
+        {
+            try { call(); } catch (const std::exception& e) { return e.what(); }
+            return {};
+        };
+        const std::string byVet    =refusal([&]{ (void)deck::Vet(spec, fs::temp_directory_path()); });
+        const std::string byPrepare=refusal([&]{ (void)deck::Prepare(spec); });
+        ASSERT_FALSE(byPrepare.empty()) << "Prepare admitted it";
+        EXPECT_EQ(byVet, byPrepare) << "Vet and Prepare refuse it in the same words";
+        if (atSetup) EXPECT_NE(byVet.find("(policy "+name+")"), std::string::npos) << byVet;
+    };
+    auto with=[&](std::initializer_list<std::pair<const char*, json>> edits)
+    {
+        json j=si;
+        for (const auto& [k,v] : edits)
+        {
+            const std::string key=k;
+            if (const auto dot=key.find('.'); dot!=std::string::npos) j[key.substr(0,dot)][key.substr(dot+1)]=v; else j[key]=v;
+        }
+        return j;
+    };
+    refusedByBoth(with({{"model","HF"}}),                                         "SolidFunctional");
+    refusedByBoth(with({{"basis.family","planeWave"}}),                            "PlaneWaveEcut");
+    refusedByBoth(with({{"basis.family","planeWave"},{"basis.ecut",10.0},{"kmesh",{2,2,2}}}), "PlaneWaveGammaOnly");
+    refusedByBoth(with({{"spins",{1}}}),                                           "SiteSpins", false);
+    refusedByBoth(with({{"solid.siteCharges",{1,1}}}),                             "SiteCharges", false);
+    refusedByBoth(with({{"Nelec",7}}),                                             "ElectronCount");
+    refusedByBoth(with({{"solid.numBands",12}}),                                   "NumBands");
+    refusedByBoth(with({{"solid.cellStrainAllowance",0.5}}),                       "CellStrainAllowance");
+    refusedByBoth(with({{"basis.autoTrim",true},{"orthoTol",0.0}}),                "BasisTrim", false);
+    {
+        json ball=si; ball["solid"].erase("densityEcut"); ball["accuracy"]=0.0;
+        refusedByBoth(ball, "DensityBall");
+    }
 }
 
 // ---- an INLINE structure (2026-10-31, the GUI's door): the deck states the cell instead of naming it ----

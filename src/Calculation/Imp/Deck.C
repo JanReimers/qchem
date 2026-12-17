@@ -32,7 +32,7 @@ import qchem.PartitionPolicy;               // policy::PartitionForcesRefusal: t
 import qchem.PeriodicTable;                 // the material's element symbols, for an inlined basis
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // SubsetBasis: the elements a deck inlines
 import qchem.XCRhoPolicy;                   // RefuseUnroutedGradient: Vet refuses a GGA as the setup will
-import qchem.SetupDecisions;                // RequireVxcAdmitted: Vet refuses a pin-30 cell as the setup will
+import qchem.SetupDecisions;                // ResolveAcceleratorParams / SolidAcceleratorDefaults: the record's resolved accelerator chain
 import qchem.SolidSetup;                    // SolidQuadratureMesh: the cell's XC mesh, defaulted as the setup does
 import qchem.SCFState;                      // AddLMultiplets: the basis as a saved state identifies it
 import qchem.Mesh.XCPolicy;                 // QuadratureMeshDefault
@@ -1889,6 +1889,16 @@ static void RefuseCellOnly(const RunSpec& spec, RunKind kind, const std::string&
         throw std::runtime_error(who+": a kmesh -- it has no Brillouin zone: drop it");
 }
 
+//! WHICH RUN of a deck a setup is admitted for (the two-run split, user ruling 2026-11-18).  The ansatz is decided ONCE per run, from k
+//! and q: \c Whole and \c Response state the deck's planned linear responses (every block complex, \c SolidSetup::realTRIMBlocks);
+//! \c GroundState states none, so its TRIM blocks run real.
+enum class RunPart {Whole, GroundState, Response};
+// Vet admits the solid setup through the same doors Prepare uses (defined beside Build / Prepare).
+static Materials::Material ForBuild(RunSpec& spec);
+static bool SplitsAtResponse(const RunSpec& spec);
+static Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> AdmitSetup(const RunSpec& spec, const Materials::Material& mat,
+                                                                           const std::vector<SCFStage>& stages, RunPart part);
+
 VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
 {
     namespace fs=std::filesystem;
@@ -1907,24 +1917,20 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
         v.summary=spec.StructureName()+": "+(kind==RunKind::Molecule ? "molecule" : "atom")+", its setup admitted (no basis or mesh built)";
         return v;
     }
-    const Materials::Material mat=Resolve(spec);
-    // A GGA: Run's setup admits it on the free Becke delta route only (GGARoute, GGA stage 3), so Vet asks the same rule of what the deck
-    // STATES.  An unstated (Auto) mesh is what the setup then CHOOSES for a GGA, Becke.  (OpenWork G4: Vet should run the setup itself.)
-    if (spec.opts.model)
-    {
-        qcMesh::MeshParams mesh=spec.opts.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault());
-        if (mesh.cellKind==qcMesh::UnitCellKind::Auto) mesh.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);   // what the setup chooses (above)
-        RouteSolidGradient(spec.opts, mesh, spec.opts.imposeSymmetry);
-    }
-    // Pin 30, the stated Vxc fit and XC mesh on this cell (Group face step 3b, the user's condition on ruling 2026-11-21: Vet keeps refusing
-    // a bad deck before Run).  The setup's own cheap pre-flight, asked of the cell's group alone: nothing is built.  The STATED mesh is
-    // asked: on a cell its Auto resolves to Becke or uniform, and the rule gives both the same answer.
-    try
-    {
-        RunOptions o=spec.opts;
-        RequireVxcAdmitted(*mat.cell, o.vxcFit, SolidQuadratureMesh(o), "cell (deck)");
-    }
-    catch (const policy::Refused& r) {throw std::runtime_error(Refusal(SetupRefusal{r.Name(), r.what()}));}   // the setups' one wording
+    // A SOLID deck: the setup's own Admit, the entry Prepare uses (OpenWork G4, lane S 2026-11-20: Vet hand-picked GGARoute and the pin-30
+    // pre-flight, so --check printed OK on a deck the run then refused).  Every solid policy decision -- the basis built and vetted (its
+    // trim loop too), no mesh, no SCF -- refused with the setup's own reason.  The parts Run admits: the ground state alone when the run
+    // splits at a response, the response's setup beside it.
+    RunSpec bs=spec; bs.state.save.clear();   // a save path is Run's (\c "auto" names a file under its outDir): nothing is saved by a vet
+    const Materials::Material mat=ForBuild(bs);
+    const std::vector<SCFStage> stages=ScheduleToRun(bs);
+    const bool split=SplitsAtResponse(bs);
+    auto admitted=AdmitSetup(bs, mat, stages, split ? RunPart::GroundState : RunPart::Whole);
+    if (!admitted) throw std::runtime_error(Refusal(admitted.Error()));
+    if (split)
+        if (auto r=AdmitSetup(bs, mat, stages, RunPart::Response); !r) throw std::runtime_error(Refusal(r.Error()));
+    const std::shared_ptr<const SolidSetup> setup=admitted.TakeValue();
+    spec=std::move(bs);   // the summary reads the RESOLVED deck (Nelec from the species), as Run's would
     VetReport v;
     if (!spec.state.restartFrom.empty())
     {
@@ -1933,11 +1939,8 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
         const std::string path = isPath ? r : (outDir/"states"/(r+".h5")).string();
         if (!fs::exists(path)) v.notes.push_back("state.restartFrom: no saved state at "+path+" (a run would refuse)");
     }
-    Lattice_3D lat(*mat.cell, spec.kmesh);
-    GaussianBasisRecipe recipe=RecipeOf(spec.basis); recipe.autoTrim=false;   // --check builds the stated basis; the vet loop is a run's
-    std::shared_ptr<const BasisSet::Real_BS> b=recipe.Make(*mat.cell, lat.GetUnitCell(), Pseudopotential::PseudopotentialSet::Get(spec.opts.pp.value_or(kSolidDefaultPP)).With(spec.opts.species));
-    size_t nf=0;
-    for (auto ibs : const_cast<BasisSet::Real_BS&>(*b).Iterate<BasisSet::Real_OIBS>()) nf+=ibs->GetNumFunctions();
+    size_t nf=0;   // the basis the setup built (trimmed when the deck asks for autoTrim); a plane-wave setup has none
+    if (setup->mol) for (auto ibs : const_cast<BasisSet::Real_BS&>(*setup->mol).Iterate<BasisSet::Real_OIBS>()) nf+=ibs->GetNumFunctions();
     {
         bool resp=false; for (const auto& a : spec.postSCF) resp = resp || a.kind==RunSpec::PostAction::Kind::IndependentResponse || a.kind==RunSpec::PostAction::Kind::HubbardLinearResponse;
         if (resp && spec.opts.imposeSymmetry && spec.kmesh.x*spec.kmesh.y*spec.kmesh.z>1)
@@ -1946,7 +1949,6 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
             v.notes.push_back("a response reference should converge to scf.minDeltaRhoPerElectron <= 1e-9 (a few more iterations; ρ_lost/N does not floor it): "
                               "at 1e-6 its orbitals carry ~1e-6 symmetry and eigenpair residuals");
     }
-    if (spec.basis.autoTrim) v.notes.push_back("basis.autoTrim: the vet-stage trim loop is NOT run by --check (function count is the untrimmed one)");
     std::ostringstream os;
     os<<spec.StructureName()<<(spec.inlineStructure.is_null() ? "" : " (inline)")<<": "<<mat.cell->GetNumAtoms()<<" atoms, Nelec "<<spec.opts.Nelec<<", multiplicity "<<spec.opts.multiplicity
       <<", k-mesh "<<spec.kmesh.x<<"x"<<spec.kmesh.y<<"x"<<spec.kmesh.z<<", basis "<<(!spec.basis.inlineBsd.empty() ? spec.basis.data+" (inline)" : spec.basis.file.empty()?spec.basis.data:spec.basis.file)<<(spec.basis.angular==BasisSet::Gaussian::Angular::Spherical?" (spherical)":"")
@@ -1959,10 +1961,6 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
 // postSCF displace: the deck's own setup (re-resolved: an UNSIZED one, so the session's reference pilot sizes it on max|dH_ij|), the
 // reference at the deck's positions, then each point -- all through ONE SolidSession, so every point shares the reference's frozen
 // basis recipe and rasters.  The main run is not reused: it was sized as an Energy.  No saved state (the main run's file is the deck's).
-//! WHICH RUN of a deck a setup is admitted for (the two-run split, user ruling 2026-11-18).  The ansatz is decided ONCE per run, from k
-//! and q: \c Whole and \c Response state the deck's planned linear responses (every block complex, \c SolidSetup::realTRIMBlocks);
-//! \c GroundState states none, so its TRIM blocks run real.
-enum class RunPart {Whole, GroundState, Response};
 static std::shared_ptr<const SolidSetup> SetupOf(const RunSpec&, const Materials::Material&, const std::vector<SCFStage>&,
                                                  RunPart part=RunPart::Whole);
 // Build's body with the setup's refusal as a value (Run reports it, Build throws it); defined beside Build.
