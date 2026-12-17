@@ -1,49 +1,15 @@
 // File: Calculation/Imp/DeckFactory.C  a deck's admission and factories: Vet, Setup, Prepare, Build, View, the Contraction what-if
 // One job of qchem.Deck's implementation (D-DECK-SRP, lane A 2026-12-17; the jobs are listed in Internal/Deck.C).
-module;
-#include <cstdio>
-#include <fcntl.h>
-#include <unistd.h>
 module qchem.Deck;
 import qchem.Deck.Internal;   // the deck's shared implementation (D-DECK-SRP); its Imp units only
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
-import qchem.BasisSet.Lattice.BasisSet;    // CellImages, GPWTolerances
-import qchem.Hamiltonian.Factory;           // VxcFit, HubbardManifold
-import qchem.SCFAccelerator.Factory;        // SCFAccelerators::Type
-import qchem.SCFRecipe;                     // SCFRecipe, AdmitRecipe, FillRecipeKnobs, ResolveStageMixer: `scf.recipe` and the stage's mixer, refused at --check
-import qchem.ChargeDensity.Seed;            // SeedStrategy
-import qchem.LASolver;                      // qchem::Ortho
 import qchem.LASolver.OverlapConditioning;  // ConditioningFloor (MakeBasisContractions' default floor)
-import qchem.Types;
-import qchem.Materials;
-import qchem.SolidCalculation;
-import qchem.Lattice_3D;
-import qchem.BasisSet;
-import qchem.BasisSet.Gaussian.Point.BasisFiles;   // BasisFileOfName / BasisFileChecksum: a basis is named by its file stem
 import qchem.Reporting;
-import qchem.Pseudopotential.Set;           // PseudopotentialSet -- the run's PP, which the basis file's provenance is checked against
-import qchem.Outcome;
-import qchem.BasisSet.Lattice.BasisSet;   // VetStageTrim, GPWParams
-import qchem.BasisSet.Gaussian.Point.LMultipletTrim;
-import qchem.RunPolicy;
-import qchem.Policy;                        // policy::Report: the two-run split files its row
-import qchem.PartitionPolicy;               // policy::PartitionForcesRefusal: the Vet pre-flight of a gradient / relax
-import qchem.PeriodicTable;                 // the material's element symbols, for an inlined basis
-import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // SubsetBasis: the elements a deck inlines
-import qchem.XCRhoPolicy;                   // RefuseUnroutedGradient: Vet refuses a GGA as the setup will
-import qchem.SetupDecisions;                // ResolveAcceleratorParams / SolidAcceleratorDefaults: the record's resolved accelerator chain
-import qchem.SolidSetup;                    // SolidQuadratureMesh: the cell's XC mesh, defaulted as the setup does
-import qchem.SCFState;                      // AddLMultiplets: the basis as a saved state identifies it
-import qchem.Mesh.XCPolicy;                 // QuadratureMeshDefault
-import qchem.XCRoutePolicy;                 // policy::RefuseRecipeUnderAuto (a recipe field under cellKind Auto is refused at resolve)
-import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.StructureData;   // KindOf
-import qchem.MoleculeSetup;        // MoleculeSetup::Admit, MoleculeQuadratureMesh: a molecule deck's setup (P0c)
 import qchem.MoleculeCalculation;  // MoleculeCalculation::Prepare
 import qchem.AtomCalculation;      // AtomCalculation::Prepare, kAtomMeshDefault: an atom deck's (P0c)
-import qchem.GeometryOptimizer;    // GeometryOptimizer, OptimizerOptions: the relax action
 
 namespace qchem::deck
 {
