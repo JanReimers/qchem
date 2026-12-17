@@ -750,9 +750,8 @@ private:
     const qchem::Hamiltonian::HubbardHandle* ResponseHubbard   () const [[clang::lifetimebound]];
     //!@}
     //! \name THE FORCE GATES' DOOR (src/Calculation/tests/ForceFacade.C; lane B 2026-11-09) -- what the converged run's Hamiltonian says
-    //! of its geometry gradient over the Bloch basis: every term's force or its refusal (MakeTermForces), and the whole list of refusals
-    //! the Pulay sum included (MissingGradients).  Friend only: a client asks a SolidSession for forces, which refuses with that list.
-    //! Retire ForceMissingGradients for lane H's public MissingGradients() when it lands (2a7f7cfa1).
+    //! of its geometry gradient over the Bloch basis: every term's force or its refusal (MakeTermForces).  Friend only.  (The whole list of
+    //! refusals is the public \c MissingGradients / \c MissingVirials since V-PES-ISP step 1: the friend-only doubles are retired.)
     //!@{
     friend class ::BandsTests;
     //! \name THE BAND GATES' DOOR (src/Calculation/tests/Bands.C): the band engine run on the RUN'S OWN basis and Hamiltonian at the
@@ -765,14 +764,12 @@ private:
     std::vector<BandBlock> RunBasisBandsAtConvergedD(size_t numBands) const;   //!< the engine on the run's own basis and Hamiltonian
     //!@}
     friend class ::ForceFacadeTests;
-    std::vector<std::string>                ForceMissingGradients() const;
     std::vector<Hamiltonian::TermForce>     ForceTermForces      () const;
     //! THE STRAIN GATES' DOOR (doc/Records/CellHalf_Design.md §5; lane H 2026-11-10): every term's virial or its refusal at the converged
     //! density (MakeTermVirials), and its fixed-D partner -- every term's energy at the point \a lat of \a setup with the per-block density
     //! \a D FROZEN on that point's basis (no SCF): the finite difference of these across a strain is what each term's virial must equal.
     //! \a cell: this run's cell strained (the atoms at the same fractional positions), carrying the setup's sizing box.
     std::vector<Hamiltonian::TermVirial>    ForceTermVirials     () const;
-    std::vector<std::string>                ForceMissingVirials  () const;
     rmat3d_t                                ForceVirial          () const;   //!< MakeVirial at the converged D and its energy-weighted W
     std::vector<Hamiltonian::TermEnergy>    FrozenTermEnergiesAt (const UnitCell& cell) const;
     //! THE PIN-32a DOOR (lane S 2026-12-16): every term's energy, and its matrix on every (spin, block) channel in the snapshot's order

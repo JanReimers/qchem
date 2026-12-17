@@ -4805,11 +4805,6 @@ SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFPa
 // THE FD ORACLE'S DOOR (friend only, forward.H).
 qchem::Hamiltonian::cHamiltonian& SolidCalculation::ResponseHamiltonian() const {return *Ham();}
 const qchem::Hamiltonian::HubbardHandle* SolidCalculation::ResponseHubbard() const {return itsImp->hubbardHandle ? &*itsImp->hubbardHandle : nullptr;}
-std::vector<std::string> SolidCalculation::ForceMissingGradients() const
-{
-    if (!Ham()) throw std::logic_error("SolidCalculation::ForceMissingGradients: no Hamiltonian yet");
-    return Ham()->MissingGradients(BasisView(), itsImp->st.get());
-}
 std::vector<Hamiltonian::TermForce> SolidCalculation::ForceTermForces() const
 {
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::ForceTermForces: no converged run");
@@ -4821,11 +4816,6 @@ std::vector<Hamiltonian::TermVirial> SolidCalculation::ForceTermVirials() const
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::ForceTermVirials: no converged run");
     Ham()->RefreshForDensity(BasisView(), StageDensity());   // the terms' density state, as ForceTermForces
     return Ham()->MakeTermVirials(BasisView(), StageDensity(), itsImp->st.get());
-}
-std::vector<std::string> SolidCalculation::ForceMissingVirials() const
-{
-    if (!Ham()) throw std::logic_error("SolidCalculation::ForceMissingVirials: no Hamiltonian yet");
-    return Ham()->MissingVirials(BasisView(), itsImp->st.get());
 }
 // The whole virial at the converged density and its energy-weighted W (the overlap's virial, the Pulay term, is W's).
 rmat3d_t SolidCalculation::ForceVirial() const
