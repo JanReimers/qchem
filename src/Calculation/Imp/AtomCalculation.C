@@ -269,12 +269,13 @@ void AtomCalculation::BuildGraph()
 void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
 {
     AdmitStageRecipe(stage, itsSetup->opts, "atom");
-    RefuseGSpaceMixing(stage.params, "an atom, schedule stage "+std::to_string(index));   // policy DensityMixerGSpace, per stage
     // THE STAGE'S ACCELERATOR (OOD "Per-stage accelerator on a molecule or an atom", 2026-12-04): Auto is the setup's; a stated one passes
     // the setup's own admission (Null, pin 32), so no stage runs a type nobody vetted.
     const SCFAccelerators::Type t = stage.accelerator==SCFAccelerators::Type::Auto ? itsSetup->accelerator
                                   : itsSetup->AdmitAccelerator(stage.accelerator, "qchem::AtomCalculation, schedule stage "+std::to_string(index));
-    RefuseUnrunnableDensityMixer(stage.params, t, "an atom, schedule stage "+std::to_string(index));   // policy DensityMixer, per stage
+    // THE STAGE'S MIXER (policy StageMixer, qchem.SCFRecipe): refused here, per stage, if it cannot run beside t (policies
+    // DensityMixerGSpace, DensityMixer).  RunStage resolves the same params against the same t for its report and its iterate.
+    (void)ResolveStageMixer(stage.params, /*gSpace*/false, t, AutoMixingRecipe(), "an atom, schedule stage "+std::to_string(index));
     const SCFAccelerators::Type built=AskedAccelerator();
     AskAccelerator(t);
     if (index==0 && !Iterator()) return;   // nothing built yet: RunStage builds on t
@@ -295,13 +296,20 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
     itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
 }
 
+// THE STAGE'S MIXER (policy StageMixer, qchem.SCFRecipe): an atom mixes its density matrix (no G space), beside the accelerator
+// EnterStage admitted for this stage (AskedAccelerator: never Auto on an atom, whose Auto is DIIS).
+SCFParams AtomCalculation::StageMixer(const SCFParams& p) const
+{
+    return ResolveStageMixer(p, /*gSpace*/false, AskedAccelerator(), AutoMixingRecipe(), "an atom");
+}
+
 bool AtomCalculation::RunStage(const SCFParams& asked)
 {
     // The atomic SCF writes into the CALLER'S report run, as every facade does (user ruling D, 2026-11-02): scfrun, valgen, the
     // valence-basis generator and the tests that read the report open it.  With no run open every write is a no-op.
     namespace rpt = qchem::report;
     // An atom mixes as a molecule does: the stated accelerator beside linear D-mixing (no G space).
-    const SCFParams mixing=ResolveMixing(asked, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe());
+    const SCFParams mixing=StageMixer(asked);
     // THE DEGENERATE-LEVEL RULE (D-DEGEN-FILL, user 2026-11-08; filed by the atom since OOD-SOLID V-FACADE-HOIST (6)): a stated rule
     // passes; Auto is THIS facade's policy, orbital by orbital, which is what an atom always ran (the library's fill when nothing is
     // shared), and it changes nothing an atom can meet: the configuration PRESCRIBES every block's count (policy AtomConfiguration: an
@@ -319,7 +327,7 @@ bool AtomCalculation::RunStage(const SCFParams& asked)
         // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe; filed by the atom since OOD-SOLID V-FACADE-HOIST (6)): an atom's Auto / Insulator
         // is the molecular column -- the stated accelerator (DIIS by default) beside linear D-mixing.
         const SCFStageKind kind = !RestartedFrom() ? SCFStageKind::Cold : RestartedFrom()->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
-        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), mixing,
+        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), StageMixer(params),
                      {}, "accelerator (Auto = DIIS)", "the atom's column, the molecular one: the accelerator + linear D-mixing");
         ReportAccuracy(itsSetup->opts.accuracy, itsSizesAMesh && itsSetup->opts.accuracy.eps>0.0
             ? std::string("the XC radial mesh and the Hartree route's mesh or Coulomb fit (the atom pilot, at the converged density)")
@@ -329,7 +337,7 @@ bool AtomCalculation::RunStage(const SCFParams& asked)
     WireIteratorToCaller();
 
     RecordSmearing(params.SmearingFunction());
-    bool ok = IterateGraph(params);   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
+    bool ok = IterateGraph(params, StageMixer(params));   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
     itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
     size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)
     if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) { RebuildSampling(); pilotIterations=PilotGrids(params); ok=Iterator()->Converged(); }
@@ -933,7 +941,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();
         BuildGraph();
         WireIteratorToCaller();
-        Iterator()->Iterate(PilotWarmStart(params));
+        Iterator()->Iterate(StageMixer(PilotWarmStart(params)));
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         reconverged+=Iterator()->GetIterationCount();
         RebuildSampling();

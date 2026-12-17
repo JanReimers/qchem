@@ -1336,7 +1336,8 @@ TEST(Deck, AQuadratureMeshRecipeFieldUnderAutoIsRefusedAtResolve)
 }
 
 //! `rundeck --check` once passed a Pulay mixer with no pulayDepth, which the run then refused at its first iteration (OpenWork §3, lane H
-//! 2026-11-03).  Resolve now runs the iterator's own admission (ResolveMixing), so the deck is refused with the run's message, naming the stage.
+//! 2026-11-03).  Resolve now runs the run's own stage policy (StageMixer, qchem.SCFRecipe ResolveStageMixer), so the deck is refused with
+//! the run's message, naming the stage.
 TEST(Deck, AMixerTheRunWouldRefuseIsRefusedAtResolve)
 {
     auto msg=[](json extra)
@@ -1346,9 +1347,9 @@ TEST(Deck, AMixerTheRunWouldRefuseIsRefusedAtResolve)
         try { deck::Resolve(s); } catch (const std::runtime_error& e) { return std::string(e.what()); }
         return std::string("NO THROW");
     };
-    EXPECT_NE(msg({{"scf",{{"mixer","Pulay"}}}}).find("deck: scf.mixer -- SCFParams: Mixing::Pulay needs PulayDepth > 0."),std::string::npos);
+    EXPECT_NE(msg({{"scf",{{"mixer","Pulay"}}}}).find("deck: scf.mixer -- scf.mixer Pulay with no scf.pulayDepth"),std::string::npos);
     EXPECT_EQ(msg({{"scf",{{"mixer","Pulay"},{"pulayDepth",8}}}}),"NO THROW") << "the stated recipe";
-    EXPECT_NE(msg({{"scf",{{"mixer","Kerker"}}}}).find("KerkerG0 > 0"),std::string::npos);
+    EXPECT_NE(msg({{"scf",{{"mixer","Kerker"}}}}).find("scf.mixer Kerker with no scf.kerkerG0"),std::string::npos);
     EXPECT_NE(msg({{"scf",{{"mixer","Pulay"},{"pulayDepth",8}}},{"accelerator","DIIS"}}).find("R1.1"),std::string::npos)
         << "a density history beside a stated Fock history";
     EXPECT_EQ(msg({{"scf",{{"mixer","Pulay"},{"pulayDepth",8}}},{"accelerator","GDM"}}),"NO THROW");
@@ -1568,7 +1569,7 @@ TEST(Deck, TheLibrariesOwnRefusalsFireInThePolicyLayerFromADeck)
     const json hub={{{"site",0},{"l",2},{"U_eV",4.0}},{{"site",1},{"l",2},{"U_eV",4.0}}};
     oneRefusal({{"structure","MnO_AFM2"},{"kmesh",{1,1,1}},{"basis",{{"data","VALENCE_LOWQ_SR"}}},{"spin","Polarized"},{"solid",{{"hubbard",hub}}}},
                "StatedMagneticOrdering", false);
-    // The iterator's own mixer resolve (ResolveMixing) threw these at the FIRST ITERATE with no row (lane G's GUI re-run, 2026-12-16): now
+    // The iterator's own mixer resolve threw these at the FIRST ITERATE with no row (lane G's GUI re-run, 2026-12-16): now
     // policy DensityMixer at prepare -- Pulay with no depth, and Pulay beside the molecule's default DIIS (R1.1, one extrapolator).
     oneRefusal({{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"model","LDA"},{"scf",{{"mixer","Pulay"}}}}, "DensityMixer", true);
     oneRefusal({{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"model","LDA"},{"scf",{{"mixer","Pulay"},{"pulayDepth",8}}}}, "DensityMixer", true);

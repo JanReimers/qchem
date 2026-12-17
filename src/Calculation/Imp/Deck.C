@@ -10,8 +10,7 @@ import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.BasisSet.Lattice.BasisSet;    // CellImages, GPWTolerances
 import qchem.Hamiltonian.Factory;           // VxcFit, HubbardManifold
 import qchem.SCFAccelerator.Factory;        // SCFAccelerators::Type
-import qchem.SCFRecipe;                     // SCFRecipe, AdmitRecipe, FillRecipeKnobs: `scf.recipe` and its admission at --check
-import qchem.SCFParams;                     // ResolveMixing: the mixer's admission, run at resolve so --check refuses it too
+import qchem.SCFRecipe;                     // SCFRecipe, AdmitRecipe, FillRecipeKnobs, ResolveStageMixer: `scf.recipe` and the stage's mixer, refused at --check
 import qchem.ChargeDensity.Seed;            // SeedStrategy
 import qchem.LASolver;                      // qchem::Ortho
 import qchem.LASolver.OverlapConditioning;  // ConditioningFloor (MakeBasisContractions' default floor)
@@ -1641,26 +1640,25 @@ static Materials::Material ResolveUnfiled(RunSpec& spec)
     // multiplicity 1 on an odd count once ran a silent doublet).
     try { (void)SpinChannelCounts(spec.opts, spec.opts.Nelec); }
     catch (const std::invalid_argument& e) { throw std::runtime_error("deck: multiplicity -- "+std::string(e.what()).substr(std::string("RunOptions: ").size())); }
-    // THE MIXER'S OWN ADMISSION (the iterator's ResolveMixing), run here so --check refuses what the run would: Pulay with no pulayDepth,
-    // Kerker with no kerkerG0, a density history beside a STATED Fock extrapolator (DIIS, Ladder).  A deck run is periodic (gSpace).  An
-    // Auto accelerator is judged as the cold-stage policy's Null: on a RESTORED stage the run may pick DIIS / Ladder (MakeAccelerator), and
-    // only the run can say so -- the one case --check leaves to it.
+    // THE STAGE'S MIXER (policy StageMixer, qchem.SCFRecipe ResolveStageMixer), run here so --check refuses what the run would: Pulay with
+    // no pulayDepth, Kerker with no kerkerG0, a density history beside a STATED Fock extrapolator (DIIS, Ladder).  A deck run is periodic
+    // (gSpace).  An Auto accelerator is judged as the cold- or carried-stage policy's choice (ChooseAccelerator: Null); on a RESTORED stage the
+    // run may pick DIIS / Ladder (MakeAccelerator), and only the run can say so -- the one case --check leaves to it (the run refuses it there).
+    // Each refusal has filed its policy row: it travels on as a filed DeckRefused naming the stage (no Deck row too).
     {
-        using A=SCFAccelerators::Type;
         const auto stages=spec.Stages();
         for (size_t i=0; i<stages.size(); ++i)
         {
-            const bool fock = stages[i].accelerator==A::DIIS || stages[i].accelerator==A::Ladder;
             const std::string where = spec.schedule.empty() ? std::string("scf") : "schedule."+std::to_string(i)+".scf";
             // THE RECIPE'S ADMISSION (qchem.SCFRecipe): MagneticInsulator / Metal refuse kT = 0.  Then the mixer as the recipe fills it.
             try { AdmitRecipe(stages[i].recipe, stages[i].scf.SmearingkT, /*molecule*/false); }
             catch (const std::invalid_argument& e) { throw std::runtime_error("deck: "+where+".recipe -- "+e.what()); }
             const SCFStageKind kind = i==0 ? SCFStageKind::Cold : SCFStageKind::Carried;
-            try { (void)qchem::ResolveMixing(FillRecipeKnobs(stages[i].recipe, kind, stages[i].scf).params, /*gSpace*/true, fock, AutoMixingRecipe()); }
-            catch (const std::invalid_argument& e)
-            {
-                throw std::runtime_error("deck: "+where+".mixer -- "+e.what());
-            }
+            const SCFAccelerators::Type chosen=ChooseAccelerator(stages[i].recipe, kind, stages[i].accelerator, stages[i].scf.SmearingkT,
+                                                                 int(spec.opts.solid.numBands)).type;
+            try { (void)ResolveStageMixer(FillRecipeKnobs(stages[i].recipe, kind, stages[i].scf).params, /*gSpace*/true, chosen,
+                                          AutoMixingRecipe(), "a periodic run, "+where); }
+            catch (const policy::Refused& e) { throw DeckRefused("deck: "+where+".mixer -- "+e.what()); }
         }
     }
     return m;

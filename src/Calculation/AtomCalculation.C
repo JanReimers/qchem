@@ -159,6 +159,9 @@ private:
     //! the setup's recipe (\c AdmitStageRecipe refuses another), from the density the last stage reached once any SCF has run.  Stage 0 of
     //! a \c Prepare'd graph runs on that graph when its accelerator is the one it was built on, else on a rebuild from the same start.
     void EnterStage(const SCFStage& stage, size_t index) override;
+    //! \a p with its mixer resolved for this stage (policy StageMixer, qchem.SCFRecipe \c ResolveStageMixer): an atom's density matrix
+    //! (no G space) beside the stage's admitted accelerator (\c AskedAccelerator).  Refuses what cannot run; never answers \c Auto.
+    SCFParams StageMixer(const SCFParams& p) const;
     //!@}
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks)
     //!@{
