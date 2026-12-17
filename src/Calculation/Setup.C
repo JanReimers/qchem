@@ -60,6 +60,9 @@ struct Setup
     bool imposed = false;
     //! The magnetic decoration the run IMPOSES (one +1/-1/0 per site; was a solid's \c siteSpins): EMPTY when nothing magnetic is imposed.
     std::vector<int> spins;
+    //! THE STATED PER-IRREP FILL the run holds (policy StatedOccupations, every kind; user ruling 2026-12-17): per spatial irrep label,
+    //! the (up, down) count.  EMPTY = the kind's own fill (molecular aufbau, an atom's configuration, a solid's per-k counts).
+    std::map<std::string,std::pair<int,int>> statedFill;
 
     bool Polarized() const {return opts.spin==SpinGroup::Polarized;}   //!< the spin-native two-channel run
 

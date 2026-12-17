@@ -611,11 +611,11 @@ void FromJson(const json& j, Hamiltonian::HubbardManifold& h, const std::string&
     f.Done();
 }
 } // anon
+static void SymmetryChoicesToJson(const RunOptions& o, json& out);   // below, beside its reader
 
 //! \brief THE RUN'S OPTIONS as a schema-2 deck writes them (V-FACADE-PARITY P0, 2026-11-17): the STRUCTURE-NEUTRAL keys at the top
 //! (the spin group and multiplicity, the electron count and charge, the pseudopotential set, the model, the seed, the orthogonalisation,
 //! the imposed symmetry, the per-site spins, the accelerator, the label, the accuracy target, the XC choices with their mesh), and the
-//! periodic-only ones in the \c solid sub-block.  \c ToJson(RunSpec) merges this object into the deck's top level.
 json ToJson(const RunOptions& o)
 {
     json species=json::array();
@@ -667,6 +667,7 @@ json ToJson(const RunOptions& o)
             {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)}}},
             {"mesh",o.quadratureMeshKindOnly ? KindAloneJson(*o.quadratureMesh) : ToJson(o.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault()))},   // the kind alone round-trips as the kind alone
             {"solid",solid}};
+    SymmetryChoicesToJson(o,out);   // only when stated
     if (o.dispersion!=Hamiltonian::Dispersion::None) out["dispersion"]=NameOf(o.dispersion,kDispersion);   // only when stated: older records reload unchanged
     return out;
 }
@@ -893,6 +894,64 @@ const json* StatedMesh(const json& j)
         throw std::runtime_error("deck: 'mesh' and 'xc.mesh' are both stated -- xc.mesh is the run's quadrature mesh's old place: state 'mesh' alone");
     return top ? &j.at("mesh") : old ? &j.at("xc").at("mesh") : nullptr;
 }
+//! The STATED SUBGROUP and the STATED PER-IRREP OCCUPATIONS (user ruling 2026-12-17, every kind): read from the top level, written only
+//! when stated (an older record reloads unchanged).  `subgroup` is a group name ("D2h") or {"group":"D2h","z":[0,0,1],"x":[1,0,0]};
+//! `occupations` is [{"irrep":"B3u","up":1,"down":0}, ...].  Which names and counts are legal is the kind's setup's question.
+static rvec3_t Direction3(const json& v, const std::string& path)
+{
+    if (!v.is_array() || v.size()!=3 || !v[0].is_number() || !v[1].is_number() || !v[2].is_number())
+        throw std::runtime_error("deck: '"+path+"' must be a direction [x,y,z], got "+v.dump());
+    return rvec3_t(v[0].get<double>(),v[1].get<double>(),v[2].get<double>());
+}
+static void SymmetryChoicesFromJson(Fields& f, const json& j, RunOptions& o)
+{
+    if (j.contains("subgroup"))
+    {
+        const json& g=f.At("subgroup");
+        RunOptions::StatedSubgroup s;
+        if (g.is_string()) s.group=g.get<std::string>();
+        else
+        {
+            Fields gf(g,"subgroup"); gf.Get("group",s.group);
+            if (g.contains("z")) s.z=Direction3(gf.At("z"),"subgroup.z"); else gf.At("z");
+            if (g.contains("x")) s.x=Direction3(gf.At("x"),"subgroup.x"); else gf.At("x");
+            gf.Done();
+        }
+        if (s.group.empty()) throw std::runtime_error("deck: 'subgroup' names no group -- To fix this, please state its group, e.g. \"D2h\"");
+        o.subgroup=s;
+    }
+    else f.At("subgroup");
+    if (j.contains("occupations"))
+    {
+        const json& a=f.At("occupations");
+        if (!a.is_array()) throw std::runtime_error("deck: 'occupations' must be a list of {\"irrep\", \"up\", \"down\"}, got "+a.dump());
+        o.occupations.clear();
+        for (const auto& e : a)
+        {
+            RunOptions::IrrepOccupation x;
+            Fields ef(e,"occupations[]"); ef.Get("irrep",x.irrep); ef.Get("up",x.up); ef.Get("down",x.down); ef.Done();
+            o.occupations.push_back(x);
+        }
+    }
+    else f.At("occupations");
+}
+static void SymmetryChoicesToJson(const RunOptions& o, json& out)
+{
+    if (o.subgroup)
+    {
+        json g={{"group",o.subgroup->group}};
+        if (o.subgroup->z) g["z"]={o.subgroup->z->x,o.subgroup->z->y,o.subgroup->z->z};
+        if (o.subgroup->x) g["x"]={o.subgroup->x->x,o.subgroup->x->y,o.subgroup->x->z};
+        out["subgroup"]=g;
+    }
+    if (!o.occupations.empty())
+    {
+        json a=json::array();
+        for (const auto& x : o.occupations) a.push_back({{"irrep",x.irrep},{"up",x.up},{"down",x.down}});
+        out["occupations"]=a;
+    }
+}
+
 //! The run's options from the (translated) deck: the top-level keys through \a f (the caller's typo guard), the \c solid sub-block.
 //! The ONE accuracy target and the XC choices are the RUN's (V-FACADE-ACCURACY, V-XC-ONE-TERM): the top-level `accuracy`, and `xc`
 //! with its fit basis, the density XC sees and the mesh.  `solid.accuracy` is accuracy's DEPRECATED alias: read, warned; both refused.
@@ -921,6 +980,7 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     else f.At("species");
     f.GetEnum("seed",o.seed,kSeed); if (j.contains("ortho")) { qchem::Ortho x{}; f.GetEnum("ortho",x,kOrtho); o.ortho=x; } else f.At("ortho"); f.Get("orthoTol",o.orthoTol);
     f.Get("imposeSymmetry",o.imposeSymmetry); f.Get("spins",o.spins); f.GetEnum("accelerator",o.accelerator,kAcc);
+    SymmetryChoicesFromJson(f,j,o);   // the stated subgroup and per-irrep occupations (every kind; the setups judge them)
     f.Get("label",o.label); f.Get("saveStateTo",o.saveStateTo);
     f.GetEnum("dispersion",o.dispersion,kDispersion);   // a model choice (D3(BJ) / D3(BJ)-ATM); a solid's so far (ForeignOption elsewhere)
     f.Get("xalpha",o.xalpha); f.Get("symmetryTol",o.symmetryTol); f.Get("snapToSymmetry",o.snapToSymmetry);   // xalpha: a molecule's or an atom's; symmetryTol: every kind but the atom; snapToSymmetry: a solid's (ForeignOption)
@@ -1232,6 +1292,7 @@ static json NonPeriodicJson(const RunOptions& o, RunKind kind)
             {"mesh",ToJson(o.quadratureMesh.value_or(atom ? kAtomMeshDefault : kMolecularMeshDefault))}};
     if (o.exactExchange) j["xc"]["exactExchange"]=*o.exactExchange;   // the hybrid, only when stated (unstated = pure DFT)
     if (!o.spins.empty()) j["spins"]=o.spins;   // a widening restore's per-site seed (policy SpinWiden), only when stated
+    SymmetryChoicesToJson(o,j);   // the stated subgroup / occupations, only when stated
     {
         json species=json::array();
         for (const auto& s : o.species) species.push_back({s.first,s.second});
@@ -1957,7 +2018,8 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
     os<<spec.StructureName()<<(spec.inlineStructure.is_null() ? "" : " (inline)")<<": "<<mat.cell->GetNumAtoms()<<" atoms, Nelec "<<spec.opts.Nelec<<", multiplicity "<<spec.opts.multiplicity
       <<", k-mesh "<<spec.kmesh.x<<"x"<<spec.kmesh.y<<"x"<<spec.kmesh.z<<", basis "<<(!spec.basis.inlineBsd.empty() ? spec.basis.data+" (inline)" : spec.basis.file.empty()?spec.basis.data:spec.basis.file)<<(spec.basis.angular==BasisSet::Gaussian::Angular::Spherical?" (spherical)":"")
       <<" "<<nf<<" functions, "<<spec.Stages().size()<<" SCF stage(s), "<<spec.opts.solid.hubbard.size()<<" Hubbard manifold(s), "<<spec.postSCF.size()<<" postSCF action(s)"
-      <<(spec.opts.imposeSymmetry?", symmetry IMPOSED":", symmetry FREE");
+      <<(spec.opts.subgroup ? ", symmetry IMPOSED (stated subgroup "+spec.opts.subgroup->group+")"
+                               : spec.opts.imposeSymmetry ? std::string(", symmetry IMPOSED") : std::string(", symmetry FREE"));
     v.summary=os.str();
     return v;
 }

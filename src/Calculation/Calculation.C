@@ -456,6 +456,10 @@ protected:
     //! qchem.SCFRecipe \c ResolveStageMixer), the exact-resume Pulay rule (\c ExactResumeMixing), \c Iterate, then the GDM energy-floor row
     //! (policy GDMEnergyFloor) if the line search reached it.  Answers \c Iterate's.  THROWS with no iterator (a broken invariant).
     bool IterateGraph(const SCFParams& params, const SCFParams& resolved);
+    //! The stage's symmetry health, after its \c Iterate: policies DegenerateIntegerFill (a degenerate level its first fill split by integers:
+    //! warn + advise) and FlatDirection (that stage stopped unconverged: the energy it may still be off by).  \c IterateGraph calls it; a kind
+    //! that iterates its own way (the solid) calls it after its \c Iterate.
+    void ReportStageSymmetryHealth();
     //! \brief The failure the iterator shows, the atom's and the molecule's detectors: EMPTY when it converged; with none built, "no SCF
     //! has run"; else its refusal of a broken first energy (\c UnphysicalStop), or a run out of \a iterations (the kind's count: a pilot's
     //! re-convergences included) with the last iterate's gates.

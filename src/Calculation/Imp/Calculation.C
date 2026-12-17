@@ -9,6 +9,7 @@ import qchem.Policy;             // policy::Refuse: a schedule stage a kind cann
 import qchem.BasisSet.FunctionLabels; // FunctionSites: which site each function sits on (the spin widening)
 import qchem.PeriodicTable;      // GetSymbol: basis.functions names each label's sites by element; the spin widening's messages
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row IterateGraph files when a stage's line search reached E's floor
+import qchem.StatedOccupationPolicy;   // policies DegenerateIntegerFill / FlatDirection
 import qchem.SCFRecipe;             // SCFRecipe: a stage's recipe against the setup's (AdmitStageRecipe)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
 
@@ -900,7 +901,17 @@ bool CalculationImp::IterateGraph(const SCFParams& params, const SCFParams& reso
     const bool ok=it->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy
     CountStageIterations(it->GetIterationCount());   // the stage's own; a pilot adds its re-convergences (CountPilotIterations)
     policy::ReportGDMEnergyFloor(it->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
+    ReportStageSymmetryHealth();
     return ok;
+}
+
+void CalculationImp::ReportStageSymmetryHealth()
+{
+    const SCFIterator::SCFIterator* it=IteratorFace();
+    if (!it) return;
+    policy::ReportDegenerateIntegerFill(it->DegenerateIntegerFills(), StateKind(), Options());   // a degenerate level split by integers: warn + advise
+    policy::ReportFlatDirection(it->DegenerateIntegerFills(), it->Converged(),   // ...and a stage that then stopped unconverged: its health
+                                itsLastRow ? std::optional<double>(itsLastRow->ValueOf("[F,D]")) : std::nullopt);
 }
 
 std::optional<SCFFailure> CalculationImp::IteratorFailure(size_t iterations) const

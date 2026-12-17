@@ -67,6 +67,22 @@ double GDMEnergyFloorFD(double capacity, double gap, double sigmaE);
 //! \brief What a direct-min stage's line search did at the ENERGY FLOOR (OpenWork 3D): below \c GDMEnergyFloorFD the energy cannot
 //! judge a step, so the search accepts a trial on the DECREASE OF [F,D] instead (E has no vote; its drift is recorded).  The facade files it as policy
 //! GDMEnergyFloor after the stage; the iterator prints it as a hand-off when it first fires.
+//! \brief A DEGENERATE LEVEL FILLED BY INTEGERS at the stage's first fill (user ruling 2026-12-17, "(b) with (c), warn not refuse"): per
+//! block, a level -- orbitals within the stage's \c MergeTol of its lowest -- that holds some electrons but not all, unevenly (orbital by
+//! orbital).  Such a fill picks an orientation the Hamiltonian does not: the SCF then has a FLAT direction (rotations inside the shell)
+//! and may crawl along it.  A FACT for the facade, which owns the policy (DegenerateIntegerFill): it warns and advises.
+struct DegenerateFillRecord
+{
+    struct Level
+    {
+        std::string block;       //!< the block's label (Irrep::Label)
+        double      energy=0;    //!< the level's lowest eigenvalue (Ha)
+        size_t      orbitals=0;  //!< orbitals in the level
+        double      electrons=0; //!< electrons the fill put in it
+    };
+    std::vector<Level> levels;   //!< empty = no degenerate level was split
+};
+
 struct EnergyFloorRecord
 {
     bool   fired        = false;   //!< the stage reached the floor at least once
@@ -286,6 +302,9 @@ public:
     //! \brief What the last \c Iterate's line search did at GDM's energy floor (\c EnergyFloorRecord; \c fired false = never reached it).
     //! The facade, which owns policy, files it as policy GDMEnergyFloor after the stage.
     virtual const EnergyFloorRecord& EnergyFloor() const = 0;
+    //! \brief The degenerate levels the last \c Iterate's FIRST fill split by integers (\c DegenerateFillRecord).  The facade files it as
+    //! policy DegenerateIntegerFill after the stage.
+    virtual const DegenerateFillRecord& DegenerateIntegerFills() const = 0;
 };
 
 template <class T> class tSCFIterator : public virtual SCFIterator
@@ -405,6 +424,7 @@ public:
     bool                Converged() const override {return itsConverged;}
     const std::string&  UnphysicalStop() const [[clang::lifetimebound]] override {return itsUnphysicalStop;}
     const EnergyFloorRecord& EnergyFloor() const [[clang::lifetimebound]] override {return itsEnergyFloor;}
+    const DegenerateFillRecord& DegenerateIntegerFills() const [[clang::lifetimebound]] override {return itsDegenerateFills;}
 
 protected:
     // --- PER-SYSTEM iteration display (doc/GPWPlan1.md item 2) -------------------------------------------
@@ -563,6 +583,7 @@ private:
     double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
     EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate
+    DegenerateFillRecord itsDegenerateFills;   //!< \c DegenerateIntegerFills: reset by every Iterate, recorded at its first fill
     //! STEP MEMORY (OpenWork [G7], lane A 2026-12-05): the geodesic t the last line search accepted; the next one starts its halving
     //! there, not at the model's t = 1 (reset to 1 by every Iterate).  See DirectMinStep.
     double          itsLineMemoryT=1.0;

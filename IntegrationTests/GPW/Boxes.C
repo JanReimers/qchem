@@ -352,6 +352,76 @@ TEST(GPW_SiBox, Γ_Uni_M3_RestoredAboveTheGDMGateTakesACappedFirstStep)
         << "the restored stage's first step waited above GDM's gate uncapped";
 }
 
+// THE STATED SUBGROUP SPLITS THE TRIPLET'S p SHELL (user ruling 2026-12-17, "(A) build both keys, for all kinds"; lane S).  The free
+// integer triplet above has a FLAT direction: its two occupied p (and the empty one, 2.5 mHa BELOW them: no aufbau fixed point) rotate
+// freely in the cubic box, and it crawls to the iteration cap ([F,D] 2e-5 at 200; its roundoff-nudged twin ends 1.1e-4 Ha away).  The
+// stated abelian subgroup D2h (Cartesian frame) pins the shell to the cube axes: CONVERGED in 23 iterations at -3.76833605107, the same
+// energy as a box strained 0.5% along z (-3.7683393, the strain's own 3 uHa apart), and bit-for-bit its nudged twin's.  MEASURED serial,
+// lane S 2026-12-17: D2h 23, C2v 26, the face-diagonal D2h 28 iterations, all -3.76833605107.
+namespace
+{
+UnitCell CubicSiBox(double a)
+{
+    UnitCell cell(a);
+    cell.AddAtom(14,{0.5,0.5,0.5});
+    return cell;
+}
+double StatedD2hTriplet(double a, size_t& iterations)
+{
+    const Material box=qchem::Materials::Get("Si_box16");
+    const UnitCell cell=CubicSiBox(a);
+    const Lattice_3D lat(cell, ivec3_t(1,1,1));
+    RunOptions o=SiBoxRestoreOptions(box, "Si atom-in-box triplet, stated subgroup D2h", 3, SCFParams::DegenerateLevelFill::OrbitalByOrbital);
+    o.subgroup=RunOptions::StatedSubgroup{"D2h"};
+    o.spins={1};
+    o.accelerator=qchem::SCFAccelerators::Type::Ladder;
+    o.scf.MinFD=1e-6; o.scf.NMaxIter=60;
+    o.accuracy.eps=0.0;   // the grids stated (densityEcut 10, the uniform raster), as measured: no pilot re-sizes them
+    GpwReport report("Si "+o.label, false);
+    auto c=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(cell), o)).TakeValue(); (void)c->Converge();
+    auto r=c->Result();
+    EXPECT_TRUE(r) << Why(r);
+    iterations=c->IterationCount();
+    const auto rows=qchem::policy::Rows(qchem::report::CurrentRunReport(), "ImposedGroup");
+    EXPECT_FALSE(rows.empty()) << "the imposed group files its row";
+    return r ? r->EnergyTerms().GetTotalEnergy() : 0.0;
+}
+} // namespace
+
+TEST(GPW_SiBox, Γ_Uni_Sub_M3_Ladder_StatedSubgroupConvergesWhereTheFreeTripletCrawls)
+{
+    size_t n=0, nNudged=0;
+    const double E=StatedD2hTriplet(16.0, n);
+    const double Enudged=StatedD2hTriplet(16.0*(1.0+1e-12), nNudged);
+    std::cout << "[stated D2h] E=" << std::setprecision(12) << E << " (" << n << " iterations), nudged twin " << Enudged << " (" << nNudged << ")" << std::endl;
+    EXPECT_LE(n, 35u) << "measured 23: the axis the subgroup pins leaves no flat direction to crawl";
+    EXPECT_NEAR(Enudged, E, 1e-9) << "a roundoff nudge lands in the same basin (the free triplet's twins differ by 1.1e-4)";
+    EXPECT_NEAR(E, -3.76833605107, 1e-7) << "did-E-move anchor; the box strained 0.5% along z gives -3.7683393 (its strain 3 uHa)";
+}
+
+// THE WARNING AND THE HEALTH REPORT (ruling "(b) with (c), warn not refuse ... should also advise"): the FREE integer triplet's first fill
+// splits the degenerate p level by integers -> policy DegenerateIntegerFill WARNS, naming the stated subgroup; stopped unconverged, policy
+// FlatDirection files the energy it may still be off by.  Bounded: the crawl is the subject.
+TEST(GPW_SiBox, Γ_Uni_M3_Ladder_FreeTripletWarnsOfAFlatDirection)
+{
+    const Material box=qchem::Materials::Get("Si_box16");
+    const Lattice_3D lat=LatticeOf(box);
+    RunOptions o=SiBoxRestoreOptions(box, "Si atom-in-box triplet, free", 3, SCFParams::DegenerateLevelFill::OrbitalByOrbital);
+    o.accelerator=qchem::SCFAccelerators::Type::Ladder;
+    o.scf.MinFD=1e-6; o.scf.NMaxIter=30;
+    o.accuracy.eps=0.0;
+    GpwReport report("Si "+o.label, false);
+    qchem::BoundedSCF bounded("the free triplet's crawl along its flat direction is the subject: the stop's health row is the claim");
+    auto c=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(*box.cell), o)).TakeValue(); (void)c->Converge();
+    const auto warn=qchem::policy::Rows(qchem::report::CurrentRunReport(), "DegenerateIntegerFill");
+    ASSERT_EQ(warn.size(), 1u);
+    EXPECT_EQ(warn.front()["verdict"], "warn");
+    EXPECT_NE(warn.front()["reason"].get<std::string>().find("\"subgroup\""), std::string::npos) << "it advises the stated subgroup";
+    const auto flat=qchem::policy::Rows(qchem::report::CurrentRunReport(), "FlatDirection");
+    ASSERT_EQ(flat.size(), 1u) << "stopped unconverged on the flat direction";
+    EXPECT_GT(flat.front()["detail"]["energyUncertainty"].get<double>(), 0.0);
+}
+
 // (tier 4b, gate a) THE POLARIZED SOLID PIPELINE: Na pseudo-atom in a box, DOUBLET (doc/SymmetryUpgradePlan.md
 // §4).  The minimal end-to-end TWO-CHANNEL GPW run: Na q1 GTH PP, S=1/2, moment 1 -- spin-resolved D through
 // Crystal_EC(nUp=1,nDown=0), the dcmplx composite WF under SpinGroup::Polarized (two Bloch channels), and the spin-native Becke XC

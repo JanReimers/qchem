@@ -52,6 +52,36 @@ static bool Tau0(const rvec3_t& t)
     return lat(t.x) && lat(t.y) && lat(t.z);
 }
 
+static bool SameW(const Matrix3D<double>& a, const Matrix3D<double>& b)
+{
+    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::fabs(a(i,j)-b(i,j))>1e-6) return false;   // Matrix3D is 1-based; W is integer
+    return true;
+}
+static bool InSubgroup(const std::vector<Matrix3D<double>>& sub, const Matrix3D<double>& W)
+{
+    if (sub.empty()) return true;   // no stated subgroup: every detected op
+    for (const auto& s : sub) if (SameW(s,W)) return true;
+    return false;
+}
+
+std::string WhyNotSubgroupOf(const Lattice_3D& lat, const std::vector<Matrix3D<double>>& W, const std::vector<int>& siteSpins)
+{
+    namespace SL = qchem::Symmetry::Lattice_3D;
+    const bool magnetic=std::any_of(siteSpins.begin(), siteSpins.end(), [](int s){return s!=0;});
+    std::vector<Matrix3D<double>> have;
+    if (magnetic) { for (const auto& op : lat.ShubnikovOps(siteSpins)) if (op.sigma==SL::SpinAction::None) have.push_back(op.W); }
+    else for (const auto& op : lat.GetSpaceGroup().DirectOps()) have.push_back(op.W);
+    for (size_t i=0;i<W.size();i++)
+    {
+        bool found=false; for (const auto& h : have) if (SameW(h,W[i])) { found=true; break; }
+        if (!found) return "its operation #"+std::to_string(i+1)+" is not an operation of the cell's "+std::string(magnetic ? "magnetic (Shubnikov, spin-preserving) " : "")
+                           +"group (with any fractional translation)";
+    }
+    for (const auto& a : W) for (const auto& b : W)
+        if (!InSubgroup(W, a*b)) return "its operations are not closed under products";
+    return {};
+}
+
 CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptions& o)
 {
     namespace SL = qchem::Symmetry::Lattice_3D;
@@ -96,6 +126,9 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
     if (magnetic)
     {
         ops.magneticDirect = lat.ShubnikovOps(o.siteSpins);
+        // A STATED SUBGROUP keeps the spin-preserving ops whose W it lists; the spin-flip ops leave with it (a stated subgroup is spatial).
+        if (!o.subgroupW.empty())
+            std::erase_if(ops.magneticDirect, [&](const SL::SymOp& op){ return op.sigma!=SL::SpinAction::None || !InSubgroup(o.subgroupW, op.W); });
         const size_t nShubnikov=ops.magneticDirect.size();
         const size_t nOff=std::erase_if(ops.magneticDirect, [&](const SL::SymOp& op){ return offMesh(op.W); });
         size_t nFlip=0; for (const auto& op : ops.magneticDirect) if (op.sigma==SL::SpinAction::Flip) nFlip++;
@@ -136,6 +169,19 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
         return ops;
     }
     ops.directDensity = sg.DirectOps();                                        // density: {W|τ}
+    // A STATED SUBGROUP (user ruling 2026-12-17): the detected ops whose W it lists, and no others -- the density, the fold and the mesh
+    // all see the subgroup only, so levels the whole group would hold degenerate may split.
+    if (!o.subgroupW.empty())
+    {
+        const size_t nDetected=ops.directDensity.size();
+        std::erase_if(ops.directDensity, [&](const auto& op){ return !InSubgroup(o.subgroupW, op.W); });
+        if (ops.directDensity.size()!=o.subgroupW.size())
+            throw std::invalid_argument("ResolveImposition: the stated subgroup "+o.subgroupName+" lists "+std::to_string(o.subgroupW.size())
+                                        +" operations, of which the cell's group holds "+std::to_string(ops.directDensity.size())+" (WhyNotSubgroupOf first)");
+        std::cout << "[symmetry] IMPOSING the STATED SUBGROUP " << o.subgroupName << ": " << ops.directDensity.size() << " of the "
+                  << nDetected << " detected ops" << std::endl;
+        report::Set("subgroup", report::json{{"group",o.subgroupName},{"detected",nDetected},{"kept",ops.directDensity.size()}});
+    }
     // The k-sum only respects the mesh-symmetry SUBGROUP (a shifted fcc MP mesh is not Oh-invariant), and the fold above
     // already uses just that subgroup.  Star-averaging rho over ops the mesh does not respect would sample a LARGER k-set
     // than the one whose bands are summed -- so impose the same subgroup on rho.
@@ -149,7 +195,7 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
     // A consumer that completes a k-sum over foldDirect checks the ops map the mesh onto itself (the +U factory refuses otherwise).
     {
         std::vector<Matrix3D<double>> W;
-        for (const auto& op : sg.DirectOps()) if (Tau0(op.tau)) W.push_back(op.W);
+        for (const auto& op : sg.DirectOps()) if (Tau0(op.tau) && InSubgroup(o.subgroupW, op.W)) W.push_back(op.W);
         SetFold(ops, W);
     }
     // ★ THE IMPOSITION GATE -- see the magnetic branch.  DirectOp carries no σ (a spatial group), so it lifts to SymOp with σ=None.

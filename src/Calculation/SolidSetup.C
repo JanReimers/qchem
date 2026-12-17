@@ -225,6 +225,10 @@ struct SolidSetup : Setup
     //! and the sized uniform cutoff names nothing built (OpenWork 3G, lane S 2026-12-10), so the banner and the resource sizing skip it.
     bool xcMeshBuilt = true;
     std::vector<int> decoration;   //!< \c spins, or all zeros: the per-site spins the run was built with (the +U site groups read it)
+    //! A STATED SUBGROUP the run imposes (policy ImposedGroup; user ruling 2026-12-17): its ops' linear parts W (fractional) and its name.
+    //! Empty = the whole detected group (when \c imposed).  Every imposition and \c KeptOps keep only the detected ops with these W.
+    std::vector<Matrix3D<double>> subgroupW;
+    std::string                   subgroupName;
     //! \brief THE GROUP A GEOMETRY STEP MUST KEEP, read at \a at: the space group detected there (\c GetSpaceGroup's \f$\{W|\tau\}\f$, or
     //! the Shubnikov group under \c spins) when the setup is \c imposed, P1 (the identity alone) when it is free.  ONE rule for its two
     //! clients, so they cannot drift: \c SolidSession::ConvergeAt refuses a geometry that keeps fewer ops than the reference, and

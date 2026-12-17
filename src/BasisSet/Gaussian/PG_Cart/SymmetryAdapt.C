@@ -8,6 +8,7 @@ import std.compat;
 export import qchem.BasisSet;                              // tBasisSet<double>
 export import qchem.Structure;                               // Structure
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;    // the general SALC basis (return type)
+export import qchem.Symmetry.Molecule.AbelianGroup;              // AbelianChoice (a stated subgroup)
 
 export namespace qchem::BasisSet::Gaussian::PG_Cart
 {
@@ -18,7 +19,9 @@ export namespace qchem::BasisSet::Gaussian::PG_Cart
 //! \f$\rightarrow\f$ \c BuildSALCs \f$\rightarrow\f$ wrap.  The returned object owns the raw basis (KeepAlive).
 //! \image html salc_call_flow.svg "Structure + RawBasisSet -> SALC_IBS dataflow" width=640
 //! (source: doc/diagrams/salc_call_flow.svg; add doc/diagrams to the Doxyfile IMAGE_PATH to render.)
+//! \a stated: a STATED abelian subgroup to block by instead of the detected group's (the policy layer checked it is a subgroup).
 ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet*
-SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBasis, const Structure&, double tol=1e-4);
+SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBasis, const Structure&, double tol=1e-4,
+              const std::optional<Symmetry::Molecule::AbelianChoice>& stated=std::nullopt);
 
 } //namespace
