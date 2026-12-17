@@ -2999,8 +2999,20 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
         if (!xCond) { const double l=BasisSet::MinOverlapEigenvalue(*BasisView()); xCond = l>0.0 ? std::log(1.0/l) : 0.0; }
         return *xCond;
     };
+    // RUN CONTROL BETWEEN THE ROUNDS (OpenWork §3H "A queued runctl stop was not applied ...", lane A 2026-12-17): an audit and a rebuild
+    // end no SCF iteration, so the iterator's poll never runs in them -- LiCoO2 PBE+U k222 went ~280 s without one, and a stop queued as
+    // Si k222's pilot began was never applied at all (it settled with no re-convergence, and the run finished).  So the pilot polls at its
+    // own two boundaries: before each round's audit (round 0's is the first after the run's converged iteration, which does not poll)
+    // and before each rebuild.  A save there writes the converged D the round audits, on the grids it was converged on.
+    bool stoppedInPilot=false;
+    auto pilotBoundary=[&](int round, const char* where)
+    {
+        stoppedInPilot=PollRunControl("between the grid pilot's rounds (round "+std::to_string(round)+", "+where+")");
+        return stoppedInPilot;
+    };
     for (int round=0;; ++round)
     {
+        if (pilotBoundary(round, "before its audit")) break;
         xCond.reset();
         xcStatedOver=false; xcStatedMiss=0.0; ballStatedOver=false; ballStatedMiss=0.0;   // a stated grid is judged at the round that ends the pilot
         const G::RasterExponents x=itsImp->ladder->DeliveredRasterExponents();
@@ -3687,6 +3699,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                          <<"them"<<std::endl;
             break;
         }
+        if (pilotBoundary(round, "after its audit, before the rebuild")) break;
         // REBUILD THIS POINT on the raised rasters and re-converge from the D just audited: a restored stage on the same Hamiltonian
         // terms (the Ladder enters on its GDM rung at kT = 0, as a restart does).  Torn down iterator-first: each borrows the next.
         std::cout<<tag<<"raising the rasters to "<<RasterName(t);
@@ -3731,11 +3744,12 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
         itsImp->pilotCost.reconvergeIterations+=Iterator()->GetIterationCount()+itsImp->stoppedStageIterations;   // a stopped stage's too
         if (!itsImp->converged)
         {
-            std::cout<<tag<<"the re-convergence on the raised rasters FAILED: the run's result is that failure"<<std::endl;
+            std::cout<<tag<<"the re-convergence on the raised rasters "<<(Stopped() ? "was STOPPED by run control" : "FAILED")
+                     <<": the run's result is that "<<(Stopped() ? "stop" : "failure")<<std::endl;
             break;
         }
     }
-    itsImp->rastersSettled=itsImp->converged && !itsImp->resourceRefusal;   // a refused pilot sized nothing: its rasters are not the run's answer
+    itsImp->rastersSettled=itsImp->converged && !itsImp->resourceRefusal && !stoppedInPilot;   // a refused or stopped pilot sized nothing: its rasters are not the run's answer
     itsImp->RetireXCPoints(itsImp->xcQuadrature.get());   // the pilot is done: only the run's own points stay (the references' rungs are freed)
     itsImp->pilotCost.settled=itsImp->rastersSettled && metEveryTarget;   // NOT SETTLED at the round cap is not settled (it read true)
     itsImp->pilotCost.statedOver=xcStatedOver || ballStatedOver;
