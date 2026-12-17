@@ -1,4 +1,5 @@
-// File: Calculation/Imp/Deck.C  See the interface.
+// File: Calculation/Imp/DeckJson.C  The deck SCHEMA: every block <-> JSON (the strict Fields reader, the writers), the filing public readers.
+// One job of qchem.Deck's implementation (D-DECK-SRP, lane A 2026-12-17; the jobs are listed in Internal/Deck.C).
 module;
 #include <cstdio>
 #include <fcntl.h>
