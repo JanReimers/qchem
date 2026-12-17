@@ -350,6 +350,9 @@ public:
     //! R1.3: print \a h in the one hand-off format; \a reseat re-seats the field mixer on the current D (history dropped).
     //! Returns whether anything was re-seated.
     bool HandOff(const HandOffRequest& h, bool reseat);
+    //! Rebuild the (adaptive, linear) mixer under SCFParams::DeclinedDirectMinRelax and say why: the one place the waiting / declined
+    //! direct minimiser's ceiling is installed (CLAUDE.md: 0.2-0.3, never 1.0).  Sets \c itsDeclinedRelaxApplied.
+    void CapLinearStepForDirectMin(const SCFParams& ipar, const std::string& why);
     //! \c Iterate's demand on its params: a RESOLVED mixer this run can build (THROWS \c std::logic_error otherwise; see \c Iterate).
     void RequireResolvedMixer(const SCFParams& p) const;
 
@@ -535,6 +538,11 @@ private:
     bool            itsConverged;
     bool            itsAdopting=false;   //!< built with SeedRole::Adopted: AdoptConvergedOrbitals installs the state, Iterate refuses
     bool            itsDeclinedRelaxApplied=false;   //!< the declined-GDM linear ceiling (SCFParams::DeclinedDirectMinRelax) is in force
+    //! This Iterate began from a CARRIED density (SeedRole WorkingDensity / ExactResume): its iteration 1 is no seed.  A RESTORED stage
+    //! decides its first linear step from [F[D_out],D_out] at its first output, read BEFORE the mix (not [F[D_in],D_in], which needs a new
+    //! WaveFunction hub face: the hub's GradientNormAt reads only its own orbitals' D), and caps a direct-min bail's fallback step.
+    bool            itsStageCarried=false;
+    SCFParams       itsStageParams;          //!< this Iterate's resolved parameters (the restored stage's capped fallback rebuilds the mixer from them)
     bool            itsGeodesicTaken=false;   //!< the last \c DirectMinStep committed a geodesic (else it fell back to a MIXED step)
     //! THE ENERGY OF A COMMITTED GEODESIC POINT, ALREADY IN HAND (OpenWork [G7] "GDM below the energy floor", lane A 2026-12-07).  Set by the
     //! loop to the row's E when the iteration committed a geodesic step: the next \c DirectMinStep starts AT that point under the same held

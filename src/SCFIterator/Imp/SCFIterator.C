@@ -423,6 +423,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     // as given.  A restart's mixing policy (the exact resume's pulayStart -> 0) is the facade's too (tCalculation::ExactResumeMixing).
     RequireResolvedMixer(callerParams);
     const SCFParams& ipar=callerParams;
+    itsStageParams=ipar;
     // ★ THE RESIDUE BUCKET (doc/ParallelAndOraclePlan.md 1.1(a)).  report::Timed is EXCLUSIVE, so an outer
     // scope around the whole loop charges itself precisely what its children do NOT -- i.e. this bucket IS
     // the answer to "how much of the unbucketed time is inside Iterate", with no guessing about where to
@@ -464,6 +465,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     // The first row of an EXACT RESUME owes an honest [F,D] (see below, after GetError): a local of this call, so no early exit can
     // carry it into the next Iterate (lane B review).
     bool exactResumeRow=false;
+    itsStageCarried=bool(itsCarried);   // read before the carried seed is consumed below
     if (itsCarried)
     {
         if (ipar.SmearingkT>0.0 || ipar.UseMOM)
@@ -552,22 +554,15 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         const bool waiting  = itsAccelerator->WantsLineSearch() && itsIterationCount>1 && !itsAccelerator->CanLineSearch();
         if (!itsDeclinedRelaxApplied && itsAdaptive && (declined || waiting) && itsMixer->GetRelax()>ipar.DeclinedDirectMinRelax)
         {
-            SCFParams capped=ipar;
-            capped.StartingRelaxRo=std::min(ipar.StartingRelaxRo, ipar.DeclinedDirectMinRelax);
-            capped.MaxRelaxRo     =std::min(ipar.MaxRelaxRo,      ipar.DeclinedDirectMinRelax);
-            capped.MinRelaxRo     =std::min(ipar.MinRelaxRo,      capped.MaxRelaxRo);
-            itsMixer   =CreateMixer(capped, itsBS, itsCD.get());
-            itsAdaptive=dynamic_cast<qchem::ChargeDensity::tAdaptiveMixer<T>*>(itsMixer.get());
-            SeatDMSource(*itsMixer, itsCD);
+            const double cap=std::min(ipar.MaxRelaxRo, ipar.DeclinedDirectMinRelax);
             std::ostringstream why;
             if (declined)
                 why<<"the direct minimiser DECLINED this density (fractional occupations, outside its integer manifold): linear mixing "
-                     "capped at relax "<<capped.MaxRelaxRo;
+                     "capped at relax "<<cap;
             else
                 why<<"the direct minimiser is WAITING to engage ([F,D] above its engage threshold): linear mixing capped at relax "
-                   <<capped.MaxRelaxRo<<" until it steps";
-            HandOff({itsAccelerator->Tag(), "mixed fixed-point steps", why.str()}, false);
-            itsDeclinedRelaxApplied=true;
+                   <<cap<<" until it steps";
+            CapLinearStepForDirectMin(ipar, why.str());
         }
         LoopContext<T> lc{ itsHamiltonian, itsWaveFunction.get(), itsOccPolicy.get(), itsMixer.get(), &itsCD, &itsOldCD, ipar.MergeTol, Eold,
                            [this](cd_t x){ itsOldCD=itsCD; SetWorkingCD(std::move(x)); },
@@ -587,6 +582,38 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         { if (!itsMixer->PassesOutputThrough()) taylor=TaylorEnergy(in, out); };   // null for a field mixer's ρ̃
         lc.mix=[&](const tDM_CD<T>& working, const tDM_CD<T>& old)
         {
+            // A RESTORED STAGE'S FIRST STEP, DECIDED FROM ITS OWN FIRST READING (lane S 2026-12-16, controller; CLAUDE.md restart rule: on a
+            // restart, a declined or WAITING GDM runs linear steps at 0.2-0.3, never 1.0).  The top-of-loop WAITING test skips iteration 1,
+            // a cold stage's seed; a restored stage's is not one.  Its reading: [F,D] at this first DIAGONALISED output, [F[D_out],D_out] on
+            // the stage's own H, measured before the mix decides the step (one refresh per restored stage, as the exact-resume row pays).
+            // It is the reading row 1 prints after a full step.  WHY THIS MEASURE AND NOT [F[D_in],D_in] (controller 2026-12-16, accepted):
+            // the accelerator's own reading here is F[D_in] against the orbitals F[D_in] just gave -- roundoff by construction -- and
+            // [F[D_in],D_in] needs the commutator of F with a density matrix that is NOT the wave function's own (the WaveFunction hub's
+            // GradientNormAt reads only its orbitals' D): a new face on a protected hub (CLAUDE.md tier-1).  D_out is read BEFORE the mix,
+            // so it still decides the step in time, and it is the trace's own quantity.
+            // MEASURED: LiCoO2 PBE+U 3.32 k222 TZV2P, the raster pilot's restored stage, read 122 against the rung's gate 1.0 and stepped
+            // 1.0: E -185.02 -> -173.6 -> -227.6 (voltage box 20261216-222306).
+            if (itsStageCarried && itsIterationCount==1 && !exactResumeRow && !itsDeclinedRelaxApplied && itsAdaptive
+                && itsAccelerator->WantsLineSearch() && itsMixer->GetRelax()>ipar.DeclinedDirectMinRelax)
+            {
+                const double gate=itsAccelerator->DirectMinEngageGate();
+                const double fd=GradientNormRefreshedAt(&working);
+                qchem::report::Set("restoredFirstOutputFD", fd);
+                qchem::report::FormatGuard keep(cout);
+                cout << "[restored stage] iteration 1 [F,D] measured at its first output D_out: " << std::scientific << std::setprecision(3) << fd
+                     << " against the direct minimiser's engage gate " << gate;
+                if (fd>=gate)
+                {
+                    cout << ": it WAITS, so this first step is capped" << endl;
+                    std::ostringstream why;
+                    why<<"a RESTORED stage's first output reads [F,D] "<<std::scientific<<std::setprecision(3)<<fd<<" above the direct minimiser's "
+                         "engage gate "<<gate<<", so it WAITS: linear mixing capped at relax "<<std::defaultfloat
+                       <<std::min(ipar.MaxRelaxRo, ipar.DeclinedDirectMinRelax)<<" from this first step (not "<<itsMixer->GetRelax()<<")";
+                    CapLinearStepForDirectMin(ipar, why.str());
+                    lc.mixer=itsMixer.get();   // the driver seats the DM source through lc after this Mix
+                }
+                else cout << ": under it, the step stands" << endl;
+            }
             if (!extrapolated()) return itsMixer->Mix(working, old);
             if (!extrapolatedSaid)   // the switch is visible, once: the adaptive step resumes on a step DIIS does not extrapolate
             {
@@ -923,6 +950,19 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     return !ipar.MinΔρPerElectron || ChargeDensityChange <= *ipar.MinΔρPerElectron;
 }
 
+template <class T> void tSCFIterator<T>::CapLinearStepForDirectMin(const SCFParams& ipar, const std::string& why)
+{
+    SCFParams capped=ipar;
+    capped.StartingRelaxRo=std::min(ipar.StartingRelaxRo, ipar.DeclinedDirectMinRelax);
+    capped.MaxRelaxRo     =std::min(ipar.MaxRelaxRo,      ipar.DeclinedDirectMinRelax);
+    capped.MinRelaxRo     =std::min(ipar.MinRelaxRo,      capped.MaxRelaxRo);
+    itsMixer   =CreateMixer(capped, itsBS, itsCD.get());
+    itsAdaptive=dynamic_cast<qchem::ChargeDensity::tAdaptiveMixer<T>*>(itsMixer.get());
+    SeatDMSource(*itsMixer, itsCD);
+    HandOff({itsAccelerator->Tag(), "mixed fixed-point steps", why}, false);
+    itsDeclinedRelaxApplied=true;
+}
+
 // One direct-minimization step: build the Fock, compute each accelerator's geodesic step,
 // then a backtracking line search along the geodesic (the first fraction from 1 that lowers
 // the total energy is accepted) -- no density mixing.  Falls back to a diagonalizing
@@ -994,6 +1034,17 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     if (!stepped)
     {
         SetWorkingCD(std::move(mixedIn));
+        // A RESTORED STAGE'S BAIL IS A WAIT (lane S 2026-12-16, controller; CLAUDE.md restart rule: on a restart a declined or waiting GDM
+        // runs linear steps at 0.2-0.3): the fallback's step is the capped one, set before it mixes.  A COLD stage keeps today's step.
+        // MEASURED: LiCoO2 PBE+U k222 DZVP's restored stage bailed at iteration 2 ([F,D] 3.57, gate 1.0) and mixed at relax 1.0 into a
+        // sign-flipped gap (voltage box 20261216-222306).
+        if (itsStageCarried && !itsDeclinedRelaxApplied && itsAdaptive && itsMixer->GetRelax()>itsStageParams.DeclinedDirectMinRelax)
+        {
+            std::ostringstream why;
+            why<<"a RESTORED stage's direct minimiser bailed ([F,D] above its engage gate): its fallback step is linear mixing capped at relax "
+               <<std::min(itsStageParams.MaxRelaxRo, itsStageParams.DeclinedDirectMinRelax)<<" (not "<<itsMixer->GetRelax()<<")";
+            CapLinearStepForDirectMin(itsStageParams, why.str());
+        }
         return mixedStep("no geodesic step (seed, or [F,D] above the engage threshold)");
     }
 
