@@ -314,11 +314,16 @@ struct SolidCalculation::Imp
     // rho(r) and m(r) of the stage are the base's (tCalculation::KeepStageDensity in IterateStage; StageDensity, ReleaseStageDensity).
     SCFAccelerators::Type                       stageAccel = SCFAccelerators::Type::DIIS;  //!< the CURRENT stage's, RESOLVED (banner, [F,D]); as ASKED: the base's AskedAccelerator
     //! The D \c PrepareRestart restored (after the judge's carry), kept for a fixed-D audit BEFORE the first iteration (\c ToleranceAudit):
-    //! no wave function exists yet to snapshot.  Read only by \c FixedD; empty for a fresh run.
+    //! no wave function exists yet to snapshot.  Read by \c FixedD, and by \c EnterStage's rebuild of a restored stage 0 (\c graphStartRestore);
+    //! empty for a fresh run.
     std::optional<SavedState>                   restoredD;
+    //! THE STANDING GRAPH'S START (\c RebuildFromGraphStart returns to it while nothing has iterated): the SEED; the RESTORED state
+    //! \c restoredD (\c PrepareRestart, or a stage 0 rebuilt from it), exact or warm (\c graphStartExact); or a CARRIED density, consumed
+    //! by its iterator, so there is no start to return to.  (A restored stage 0 used to re-seed: OpenWork §3H, closed by this.)
+    enum class GraphStart { Seed, Restored, Carried };
+    GraphStart                                  graphStart = GraphStart::Seed;
+    bool                                        graphStartExact = false;
     SCFRecipe                                   stageRecipe = SCFRecipe::Auto;  //!< the CURRENT stage's recipe, as asked (qchem.SCFRecipe)
-    double                                      stageKT = 0.0;  //!< the CURRENT stage's kT, as built (a schedule's stage 0 runs on it only at this kT)
-    bool                                        stageIterated = false;  //!< the current stage's graph has iterated (a schedule's stage 0 then rebuilds)
     SCFStageKind                                stageKind = SCFStageKind::Cold; //!< what the CURRENT stage starts from
     std::string                                 stageAskedBy;                   //!< who stated a non-Auto accelerator when it was not the caller ("" = the caller)
     //! POLICY RestoredOffDirectMinManifold's boundary stop: the iteration at whose end a restored kT = 0 Ladder stage was ended because its
@@ -1045,6 +1050,8 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
                                 SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt)
 {
     ++itsImp->dGeneration;   // a new seed or a restored D
+    itsImp->graphStart = seed ? Imp::GraphStart::Carried : Imp::GraphStart::Seed;   // PrepareRestartAs marks a restore's build after it
+    itsImp->graphStartExact = false;
     const SolidSetup&       S    = *itsImp->setup;
     const RunOptions& opts = S.opts;
     const Lattice_3D&       lat  = *itsImp->lat;
@@ -1546,8 +1553,7 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
         throw std::invalid_argument("solid.numBands > 0 (a partial eigensolve) beside the GDM / Ladder accelerator: a direct minimiser needs "
                                     "every virtual -- To fix this, please state accelerator Null or DIIS, or solid.numBands 0");
     itsImp->stageRecipe     = recipe;
-    itsImp->stageKT         = params.SmearingkT;
-    itsImp->stageIterated   = false;
+    StandGraph(asked, recipe, params.SmearingkT);   // the stage this graph stands for (CalculationImp::GraphStandsFor): a solid's build reads kT
     itsImp->stageKind       = kind;
     itsImp->stageAskedBy.clear();
     const bool restored     = kind==SCFStageKind::Restored;
@@ -1566,7 +1572,7 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
 // iterator's orbitals, then frees the iterator before its accelerator.  (Until step C the new accelerator was adopted first, so the
 // previous iterator outlived the accelerator its wave function pointed at.)
 void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type accType, SCFRecipe recipe,
-                                  std::unique_ptr<qchem::ChargeDensity::cDM_CD> carried, const SCFParams& params)
+                                  std::unique_ptr<qchem::ChargeDensity::cDM_CD> carried, const SCFParams& params, std::optional<bool> restoredExact)
 {
     // ★ R2.22: A STAGE NO LONGER REBUILDS THE HAMILTONIAN.  It used to, and NOT for a physics reason --
     // the iterator deleted the one it had been handed, so the facade had no choice but to build another.
@@ -1584,7 +1590,11 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
     PrintHandOff(0, {"stage "+std::string(AccelName(itsImp->stageAccel)), "fresh stage", why},
                  " [accelerator, mixer and iterator rebuilt over the carried density]");
     // a carried stage may have a new Hamiltonian / kT: not a restore.  A stage FROM THE SEED (no carried D) is a cold one.
-    auto newAccel=MakeAccelerator(accType, recipe, params, carried ? SCFStageKind::Carried : SCFStageKind::Cold);
+    // \a restoredExact: \a carried IS the restored state (EnterStage's restored stage 0), a restore and not a carry, exact or warm as judged.
+    assert(!restoredExact || carried);
+    auto newAccel=MakeAccelerator(accType, recipe, params, restoredExact ? SCFStageKind::Restored : carried ? SCFStageKind::Carried : SCFStageKind::Cold);
+    const bool exactResume=restoredExact && *restoredExact;
+    const Imp::GraphStart start = restoredExact ? Imp::GraphStart::Restored : carried ? Imp::GraphStart::Carried : Imp::GraphStart::Seed;
 
     // MOM continuation across TEMPERATURE: stage 0 self-adopts the seed's own freshly-filled occupied
     // subspace, every later stage adopts the stage before it -- so the CHARACTER the hot stage settled on
@@ -1597,7 +1607,8 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
         auto it = carried
             ? std::make_unique<qchem::SCFIterator::SolidSCFIterator>(
                   BasisView(), itsImp->ec.get(), h, a, wf(),
-                  itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, carried.release(), qchem::SCFIterator::SeedRole::WorkingDensity)
+                  itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, carried.release(),
+                  exactResume ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity)
             : std::make_unique<qchem::SCFIterator::SolidSCFIterator>(
                   BasisView(), itsImp->ec.get(), h, a, wf(), itsImp->setup->densityMaker,
                   itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, itsImp->setup->opts.seed);
@@ -1609,7 +1620,9 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
         if (mom) next.AdoptMOMReference(*prev.GetWaveFunction());
         handedOff=true;
     });
-    SeededIterator(false);   // a fresh stage is never an exact resume
+    SeededIterator(exactResume);   // a fresh stage is never an exact resume; a restored stage 0 rebuilt from an exact restore is
+    itsImp->graphStart = start;   // carried is the iterator's now: its kind was read above
+    itsImp->graphStartExact = exactResume;
     if (mom && !handedOff) Iterator()->AdoptMOMReference(*Iterator()->GetWaveFunction());   // stage 0: no iterator before it
     // EVERY stage is observed, not just the first: this iterator is brand new, so the telemetry has to be
     // re-attached or an annealed run goes quiet after stage 0 -- silently, which is the worst kind.  The
@@ -1650,13 +1663,41 @@ void SolidCalculation::AttachProbes()
 
 void SolidCalculation::EnterStage(const SCFStage& stage, size_t index)
 {
-    const bool standing = !itsImp->stageIterated && stage.accelerator==AskedAccelerator() && stage.recipe==itsImp->stageRecipe
-                       && stage.params.SmearingkT==itsImp->stageKT;
-    if (index==0 && standing) return;   // the graph Prepare (or the last rebuild) stood up for exactly this stage
-    // a later stage re-seeds from the one before it; a stage 0 that the standing graph was not built for starts over: from the seed when
-    // nothing has iterated yet, else from the density reached
-    BuildStage("schedule stage "+std::to_string(index), stage.accelerator, stage.recipe,
-               itsImp->stageIterated || index>0 ? ReleaseStageDensity() : nullptr, stage.params);
+    // THE STANDING-GRAPH RULE (CalculationImp::StandOrRebuild, every kind): the graph Prepare (or the last rebuild) stood up runs stage 0
+    // only when it was built for exactly this stage -- its accelerator, recipe and kT; otherwise it is rebuilt from its start
+    // (RebuildFromGraphStart).  A later stage, or a stage 0 after the graph iterated, starts from the density reached.
+    if (index==0 && StandOrRebuild(stage)) return;
+    BuildStage("schedule stage "+std::to_string(index), stage.accelerator, stage.recipe, ReleaseStageDensity(), stage.params);
+}
+
+// A STAGE 0 THE STANDING GRAPH WAS NOT BUILT FOR (CalculationImp::StandOrRebuild): nothing has iterated, so it starts over from the graph's
+// START on the stage's own settings.  A RESTORED start (here: PrepareRestart on a DIIS setup, then a first stage on the Ladder) restores the
+// same state again, exact as it was judged, with the restore's start rule (a Ladder on its GDM rung at kT 0, PrepareRestartAs); it used to
+// start from the seed (OpenWork §3H "A solid's restored first stage on another accelerator re-seeds", closed by this).  A SEED start builds
+// from the seed again.  A CARRIED start has nothing to return to (its density is its iterator's): no door asks that today, so it throws.
+void SolidCalculation::RebuildFromGraphStart(const SCFStage& stage)
+{
+    switch (itsImp->graphStart)
+    {
+        case Imp::GraphStart::Seed:
+            BuildStage("schedule stage 0: from the seed, on the stage's own settings", stage.accelerator, stage.recipe, nullptr, stage.params);
+            return;
+        case Imp::GraphStart::Restored:
+        {
+            const bool exact=itsImp->graphStartExact;
+            auto cd=RestoreDensity(*itsImp->restoredD, *BasisView(), itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized,
+                                   itsImp->setup->densityMaker);
+            if (!cd) throw std::logic_error("SolidCalculation::RebuildFromGraphStart: the restored state no longer restores onto this run's basis: "+cd.Error().details);
+            itsImp->accOpts.ladderStartOnGDM = stage.params.SmearingkT==0.0;
+            BuildStage("schedule stage 0: the restored state again, on the stage's own settings", stage.accelerator, stage.recipe,
+                       cd.TakeValue(), stage.params, exact);
+            itsImp->accOpts.ladderStartOnGDM = itsImp->setup->accParams.ladderStartOnGDM;
+            return;
+        }
+        case Imp::GraphStart::Carried:
+            throw std::logic_error("SolidCalculation::RebuildFromGraphStart: a graph built over a CARRIED density was asked to run a stage it was not "
+                                   "built for before it iterated: there is no start to return to (its density is its iterator's)");
+    }
 }
 
 void SolidCalculation::LeaveStage(size_t index, size_t count, const SCFParams& params)
@@ -1912,7 +1953,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     Iterator()->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy (here: only the kind holds these params)
     qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")
     policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
-    itsImp->stageIterated=true;   // a schedule's stage 0 no longer finds this graph fresh
+    DropStandingGraph();   // it iterated: a schedule's stage 0 no longer finds this graph standing
     if (itsImp->samplingScfWorst>1.0)   // never silent: reported here, acted on (once) at the next SCF boundary
     {
         std::cout<<"["<<Tag()<<" XC sampling] OVER TARGET in this SCF: worst delivered "<<itsImp->samplingScfWorst
@@ -2183,6 +2224,8 @@ try
     c->RecordRestart(*judged);
     c->itsImp->restoredD=state;
     c->BuildRun(cd.TakeValue(), params, accel, recipe, /*restored*/true, exact, adopt);
+    c->itsImp->graphStart=Imp::GraphStart::Restored;   // the standing graph's start: a stage 0 it does not stand for rebuilds from this restore
+    c->itsImp->graphStartExact=exact;
     // The restored stage's accelerator is BUILT (BuildRun consumed the GDM-rung start); later stages on this calculation start as asked.
     c->itsImp->accOpts.ladderStartOnGDM=c->itsImp->setup->accParams.ladderStartOnGDM;
     if (exact && !adopt) c->itsImp->resumedFrom=state.summary.energy;   // the first Converge reports the resumed energy beside it

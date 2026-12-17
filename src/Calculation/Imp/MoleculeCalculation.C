@@ -127,7 +127,7 @@ Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal> MoleculeCalculation:
         c->BuildGraph();
     }
     catch (const policy::Refused& r) { return Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal>::Fail(BuildRefusal{r.Name(), r.what()}); }   // its policy row is filed
-    c->MarkPrepared();
+    c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, std::nullopt);   // a cold graph: its build read no kT
     return Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal>::Ok(std::move(c));
 }
 
@@ -276,24 +276,25 @@ void MoleculeCalculation::EnterStage(const SCFStage& stage, size_t index)
     const SCFAccelerators::Type t = stage.accelerator==SCFAccelerators::Type::Auto ? itsSetup->accelerator
                                   : itsSetup->AdmitAccelerator(stage.accelerator, "qchem::MoleculeCalculation, schedule stage "+std::to_string(index));
     RefuseUnrunnableDensityMixer(stage.params, t, "a molecule, schedule stage "+std::to_string(index));   // policy DensityMixer, per stage
-    const SCFAccelerators::Type built=AskedAccelerator();
     AskAccelerator(t);
     if (index==0 && !Iterator()) return;   // nothing built yet: RunStage builds on t
-    if (index==0 && Prepared())
-    {
-        // The Prepare'd graph, from its start.  kT is NOT compared (the solid's EnterStage compares it): a PrepareRestart armed at kT 0
-        // (an exact resume) may run a smeared stage on the Ladder's GDM rung.  Safe today: the Ladder's occupation-manifold guard retreats
-        // to DIIS at iteration 1 and the stage lands on the cold smeared answer (gate CalculationFacade.APreparedRestartArmedAtKT0Then
-        // ASmearedConvergeLandsOnTheSmearedAnswer).  One standing-graph rule for every kind waits on the OpenWork §3H ruling.
-        if (t==built) return;
-        // Prepare built on another accelerator: rebuild on t from the SAME start (the seed, or the restored state, still unconsumed).
-        itsCarry=std::move(itsGraphStart);
-        ReturnToGraphStart(stage.params.SmearingkT, t);
-        DropPrepared();
-        return;
-    }
+    // THE STANDING-GRAPH RULE (CalculationImp::StandOrRebuild, every kind): the graph Prepare stood up runs stage 0 only when it was built
+    // for it -- its accelerator, the recipe (the setup's: AdmitStageRecipe refused another) and the kT its start was armed at (a cold graph
+    // read none); otherwise it is rebuilt from its start (RebuildFromGraphStart).  Gate CalculationFacade.APreparedGraphAtKT0DoesNotStandFor
+    // ASmearedStage.
+    if (index==0 && StandOrRebuild(SCFStage{.params=stage.params, .accelerator=t, .recipe=itsSetup->opts.recipe})) return;
     itsCarry=std::make_unique<const Carry>(MakeCarry());   // the density reached, block for block onto the same basis
     StartNotExact();
+}
+
+// A STAGE 0 THE STANDING GRAPH WAS NOT BUILT FOR (CalculationImp::StandOrRebuild): nothing has iterated, so it starts over from the SAME
+// start (the seed, or the restored state, still unconsumed) on the stage's accelerator (already asked), the start's rule re-armed at the
+// stage's own kT; RunStage builds the graph.
+void MoleculeCalculation::RebuildFromGraphStart(const SCFStage& stage)
+{
+    itsCarry=std::move(itsGraphStart);
+    ReturnToGraphStart(stage.params.SmearingkT, AskedAccelerator());
+    DropStandingGraph();
 }
 
 bool MoleculeCalculation::RunStage(const SCFParams& asked)
@@ -336,7 +337,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
                                               : itsSetup->meshStated   ? std::string("the Becke XC mesh (stated: audited, never raised)")
                                               :                          std::string("the Becke XC mesh (climbed at the converged density)"));
     }
-    if (!TakePrepared()) BuildGraph();   // Prepare built the graph (in its caller's run): reuse it, once
+    if (!TakeStandingGraph()) BuildGraph();   // the graph Prepare stood up (in its caller's run) for this stage: reuse it, once
     RecordSmearing(params.SmearingFunction());
     WireIteratorToCaller();
     (void)IterateGraph(params);   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
@@ -1220,7 +1221,7 @@ try
     if (!D) return O::Fail(D.Error());
     c->itsCarry=std::make_unique<const Carry>(Carry{.D=D->AllReal()});
     c->BuildGraph();
-    c->MarkPrepared();
+    c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, scf.SmearingkT);   // the restore armed its start at this kT
     return O::Ok(std::move(c));
 }
 catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)

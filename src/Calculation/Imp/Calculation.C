@@ -632,6 +632,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
 template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCalculation<T>::ConvergeStage(const SCFParams& params)
 {
     if (Stopped()) return Result();   // sticky: a stopped calculation runs no further SCF (its drivers' later stages end here)
+    StandOrRebuild(params);   // THE STANDING-GRAPH RULE on the single-stage door: a graph built for another kT is rebuilt from its start first
     const report::Phase censusPhase("scf");   // the cost census's phase (report::Phase): a stage's calls read "scf/...", the build's "setup"
     if (RunStage(params)) StageRan();
     return Result();

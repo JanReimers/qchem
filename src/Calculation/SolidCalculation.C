@@ -846,7 +846,9 @@ private:
     //!@}
     //! Stand up one stage's Hamiltonian + accelerator + iterator, seeded from \a carried when given.  \a params are the
     //! stage's (an \c Auto accelerator is resolved against them).
-    void BuildStage(const std::string& why, SCFAccelerators::Type, SCFRecipe, std::unique_ptr<qchem::ChargeDensity::cDM_CD> carried, const SCFParams& params);
+    //! \a restoredExact set: \a carried is the RESTORED state itself (a restored stage 0 rebuilt on the stage's settings), exact or warm.
+    void BuildStage(const std::string& why, SCFAccelerators::Type, SCFRecipe, std::unique_ptr<qchem::ChargeDensity::cDM_CD> carried, const SCFParams& params,
+                    std::optional<bool> restoredExact=std::nullopt);
     //! Build this stage's accelerator: resolve \a asked (\c Auto, see \c RunOptions::accelerator) under \a recipe for \a params
     //! and the stage \a kind (qchem.SCFRecipe: \c ChooseAccelerator), and record them for the banner, the recipe's report and for the
     //! stages that re-resolve it.  RETURNS it: the caller adopts it WITH the iterator built on it (\c AdoptIterator).  THROWS (policy::Refuse)
@@ -862,6 +864,7 @@ private:
     //! recipe and kT (what \c Prepare built for the setup); otherwise the stage is rebuilt over the density the last stage reached (over the
     //! seed, before any SCF).  Every later stage is rebuilt over the carried density, MOM continuation included (\c BuildStage).
     void EnterStage(const SCFStage& stage, size_t index) override;
+    void RebuildFromGraphStart(const SCFStage& stage) override;   //!< a stage 0 the standing graph was not built for (CalculationImp::StandOrRebuild)
     void LeaveStage(size_t index, size_t count, const SCFParams& params) override;   //!< the campaign's per-stage summary line
     void FinishSchedule(const SCFParams& last) override;                              //!< the raster pilot, after the FINAL stage
     //!@}
