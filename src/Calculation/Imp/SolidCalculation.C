@@ -1281,11 +1281,14 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
     // rides a raster the Fock build has already made for this density serial -- nothing has been built yet at seed time, so this one is
     // paid in full.  An unpolarized run has m == 0 identically, and the facade knows that here without asking.  Every XC route answers
     // the moments since 2026-11-28 (a uniform raster through the structure's site partition, controller ruling), so the route is not asked.
-    if (seed && polarizedHam)
+    // ONCE per run: a later build (the raster pilot's re-convergence, a conditioning restart) carries a CONVERGED D as its seed, which is not
+    // the raw seed the order diagnostics compare against (GPW_Na2Box ...OrderLostThrows: a pilot raise re-read the seed as 1e-5 e, not 0.47).
+    if (seed && polarizedHam && !itsImp->diag.itsSeedOrderTaken)
     {
         // "paid in full" (see above) -- so it gets its own bucket rather than hiding inside the seed's.
         qchem::report::Timed timed("setup: seed order probe (site moments)");
         itsImp->diag.itsSeedOrder = MaxSiteMoment(Ham()->SiteMoments(seed.get()), itsImp->diag.itsHasBasins);
+        itsImp->diag.itsSeedOrderTaken = true;
     }
 
     {

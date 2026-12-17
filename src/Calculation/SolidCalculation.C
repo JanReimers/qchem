@@ -177,6 +177,7 @@ private:
     friend ::RunDiagnosticsTests;
     bool                itsConverged = false; //!< the last attempt's verdict -- ChargeSloshed() needs it
     double              itsSeedOrder = 0.0;   //!< the RAW seed's max_A |mu_A|, taken before Init consumes it
+    bool                itsSeedOrderTaken = false;   //!< the run's FIRST seed was measured: a pilot re-convergence's carried D is no raw seed
     bool                itsHasBasins = false; //!< the XC quadrature owns an atom-centred partition at all
     std::vector<double> itsOrder;             //!< per iteration, max_A |mu_A| (integrated)
     std::vector<double> itsEee;               //!< per iteration, the Hartree term

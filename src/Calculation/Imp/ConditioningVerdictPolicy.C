@@ -77,8 +77,9 @@ ConditioningDecision JudgeConditioning(const ConditioningInputs& in)
                                   +(d.ballUp ? std::string(d.xRaster>0.0 ? " and" : "")+" the density ball (x2, "+(ballBreach ? "stability" : "accuracy")+")" : "")
                                 : std::string("met: the raster and the ball hold the near-null directions");
     if ((ballBreach || ballMiss) && in.ballStated) decided+="; the STATED ball misses (honoured)";
+    qchem::report::json out=detail; out["xRaster"]=d.xRaster; out["ballUp"]=d.ballUp;
     Report("ConditioningVerdict", decided, (ballBreach || ballMiss) && in.ballStated ? Verdict::Warn : Verdict::Choose,
-           readings+"; stability against "+scale+std::format("; accuracy against the target {:.3e} Ha", in.target), std::nullopt, detail);
+           readings+"; stability against "+scale+std::format("; accuracy against the target {:.3e} Ha", in.target), std::nullopt, out);
     return d;
 }
 
