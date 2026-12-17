@@ -478,6 +478,17 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     // fill is redone -- the orbitals are already the seed Fock's, and rebuilding that Fock would push it into the DIIS history twice
     // (iteration 1 then extrapolated back onto the seed: PW_NaF read dρ 1e-15 and "converged", 2026-11-08).  Only for Shared at kT = 0:
     // every other recipe's iteration 0 IS the default fill, so it stays bit-identical.  Once per construction.
+    // THE DEGENERATE INTEGER FILL is read on a FRESH seed's iteration-0 orbitals (the seed Fock's: a symmetric seed holds a shell's levels
+    // degenerate up to the raster's own anisotropy), not iteration 1's, whose levels already carry the first fill's self-consistent split and
+    // the thread count's roundoff in it (GPW_SiBox triplet, lane A 2026-12-17: the p pair 3.4e-5 apart at 4 threads, 2.0e-4 at 8, so a 1e-4
+    // merge saw it only at 1-4 threads).  A carried or restored seed is read at iteration 1, as before.
+    itsDegenerateFills={};          // recorded at the first fill (DegenerateIntegerFills): here on a fresh seed, else at iteration 1
+    itsDegenerateFillsRead=false;
+    if (itsFreshSeedFill && ipar.SmearingkT<=0.0)
+    {
+        itsDegenerateFills=DegenerateIntegerFillsOf(itsWaveFunction.get(), std::max(ipar.MergeTol, 1e-8));
+        itsDegenerateFillsRead=true;
+    }
     if (itsFreshSeedFill)
     {
         if (ipar.SmearingkT<=0.0 && !ipar.UseMOM && ipar.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared)
@@ -548,7 +559,6 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     bool exhaustedStop=false;       // the opt-in ladder-exhaustion stage end (a deliberate early stop, not a cap)
     itsUnphysicalStop.clear();      // set when iteration 1's energy is physically impossible (UnphysicalStop)
     itsEnergyFloor={};              // set when a direct-min line search reaches GDM's energy floor (EnergyFloor)
-    itsDegenerateFills={};          // recorded at the first fill (DegenerateIntegerFills)
     itsLineMemoryT=1.0; itsFloorMemoryT=0.0; itsStepCurvature=1.0; itsENoiseLimited=false;
     itsHeldE0.reset(); itsCDRefreshed=false; itsCDRefreshedWithBasis=false;   // a stage's first E(t=0) is measured, never carried (DirectMinStep)   // the line search's step memory and measured curvature are per stage (DirectMinStep)
     itsStoppedByControl=false;      // set when the run-control boundary hook ends the loop (SetBoundaryHook)
@@ -812,7 +822,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // E_T STEERS, E_KS JUDGES (controller ruling 2026-11-09): a refusal is a judgement on THIS iterate, so it reads the exact
         // E_KS[D_out] even where the row carries the first-order E_T -- at iteration 1 E_T is a few Ha off by construction (O2 HF:
         // 3.4 Ha), and a bound that happens to sit far from it would be luck, not design.  One extra refresh per run.
-        if (itsIterationCount==1 && ipar.SmearingkT<=0.0)   // the first fill's degenerate levels split by integers: a fact for the facade's policy
+        if (itsIterationCount==1 && ipar.SmearingkT<=0.0 && !itsDegenerateFillsRead)   // a carried seed: the first fill's levels (a fact for the facade's policy)
             itsDegenerateFills=DegenerateIntegerFillsOf(itsWaveFunction.get(), std::max(ipar.MergeTol, 1e-8));
         const std::optional<EnergyBreakdown> judged = itsIterationCount==1 && energyIsTaylor
                                                     ? std::optional<EnergyBreakdown>(TotalEnergy(itsCD.get())) : std::nullopt;
