@@ -4,6 +4,7 @@ module;
 #include <fcntl.h>
 #include <unistd.h>
 module qchem.Deck;
+import qchem.Deck.Internal;   // the deck's shared implementation (D-DECK-SRP); its Imp units only
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
@@ -46,28 +47,6 @@ import qchem.GeometryOptimizer;    // GeometryOptimizer, OptimizerOptions: the r
 namespace qchem::deck
 {
 
-//! \brief A DECK REFUSED WHILE IT IS READ OR RESOLVED (OOD-SOLID G5 (a), lane A 2026-12-16): a key that does not parse, an unknown structure,
-//! a restart that names no state.  The driver opens its run BEFORE the deck is read (the GUI bridge's `<name> build`, \c Run's
-//! `<structure> resolve`), so the refusal files ONE `Deck` policy row at the cursor -- a refused deck's record says why, as a refused
-//! setup's does -- then travels on as a \c std::runtime_error with the same text (what every caller and test already reads).  A
-//! \c DeckRefused is already filed; a nested reader passes it through.  A \c policy::Refused (a setup's refusal) has its own row and is
-//! not a runtime_error, so it is never filed twice.  Outside any run the row is inert, as every report write is.
-class DeckRefused : public std::runtime_error { public: using std::runtime_error::runtime_error; };
-
-[[noreturn]] static void RefuseDeck(const std::string& message)
-{
-    policy::Report("Deck", "refused", policy::Verdict::Refuse, message);
-    throw DeckRefused(message);
-}
-
-//! \a read, with a deck refusal (a runtime_error, or the json library's type or range error on a malformed value) filed as a `Deck` row.
-template<class F> static decltype(auto) FilingDeckRefusals(F&& read)
-{
-    try { return read(); }
-    catch (const DeckRefused&) { throw; }
-    catch (const std::runtime_error& e) { RefuseDeck(e.what()); }
-    catch (const json::exception& e)    { RefuseDeck(std::string("deck: ")+e.what()); }
-}
 namespace
 {
 
@@ -130,9 +109,6 @@ private:
     const json& itsJ; std::string itsPath; std::set<std::string> itsKnown; inline static const json kNull=nullptr;
 };
 
-template <class E> std::string NameOf(E v, std::initializer_list<std::pair<const char*,E>> names)
-{ for (const auto& n : names) if (n.second==v) return n.first; throw std::runtime_error("deck: enum value has no name"); }
-
 //! A fitted Hartree's two grid knobs, read the same way in the run's \c coulomb block and a \c coulombAudit reference: \c lMax, the l cut
 //! of the radial Poisson solve (0 = \c Hamiltonian::ResolvedLMax: 16 for the δ fit, the angular rule's bound for a multipole fit), and
 //! \c nRadial, the Hartree's own radial count (0 = the XC mesh's).  The admission (\c AdmitCoulomb) already refused both by these deck
@@ -160,8 +136,6 @@ const auto kRelaxAlgorithm = NAMES(RunSpec::PostAction::RelaxAlgorithm, {"auto",
                                    {"bfgsRfo",RunSpec::PostAction::RelaxAlgorithm::BFGS_RFO}, {"lbfgs",RunSpec::PostAction::RelaxAlgorithm::L_BFGS});
 const auto kDispersion = NAMES(Hamiltonian::Dispersion, {"none",Hamiltonian::Dispersion::None}, {"D3(BJ)",Hamiltonian::Dispersion::D3BJ},
                                {"D3(BJ)-ATM",Hamiltonian::Dispersion::D3BJ_ATM});
-const auto kRelaxGroup = NAMES(RunSpec::PostAction::RelaxGroup, {"detected",RunSpec::PostAction::RelaxGroup::Detected},
-                               {"none",RunSpec::PostAction::RelaxGroup::None});
 const auto kXCRungFeed = NAMES(policy::XCRungRoute, {"auto",policy::XCRungRoute::Auto}, {"pairsOnL0",policy::XCRungRoute::PairsOnL0},
                                 {"rungMultiple",policy::XCRungRoute::RungMultiple});
 const auto kAngularForm = NAMES(BasisSet::Gaussian::Angular, {"cartesian",BasisSet::Gaussian::Angular::Cartesian}, {"spherical",BasisSet::Gaussian::Angular::Spherical});
@@ -193,8 +167,6 @@ const auto kResolution = NAMES(Response::HubbardResolution, {"manifold",Response
                                {"slot",Response::HubbardResolution::Slot}, {"eigen",Response::HubbardResolution::Eigen});
 const auto kACBN0Occupancy = NAMES(Hamiltonian::ACBN0Occupancy, {"matrix",Hamiltonian::ACBN0Occupancy::Matrix},
                                    {"perOrbital",Hamiltonian::ACBN0Occupancy::PerOrbital});
-const auto kLoopEstimator = NAMES(SolidCalculation::HubbardLoop::Estimator, {"ACBN0",SolidCalculation::HubbardLoop::Estimator::ACBN0},
-                                  {"linearResponse",SolidCalculation::HubbardLoop::Estimator::LinearResponse});
 const auto kProjector = NAMES(Hamiltonian::HubbardProjectorKind, {"siteLMultiplets",Hamiltonian::HubbardProjectorKind::SiteLMultiplets},
                               {"pseudoAtomic",Hamiltonian::HubbardProjectorKind::PseudoAtomic},
                               {"siteShells",Hamiltonian::HubbardProjectorKind::SiteLMultiplets});   // alias, read only (V-NO-SHELL 2026-12-07)
@@ -211,47 +183,6 @@ const auto kDegenerateFill = NAMES(SCFParams::DegenerateLevelFill, {"Auto",SCFPa
     {"OrbitalByOrbital",SCFParams::DegenerateLevelFill::OrbitalByOrbital}, {"Shared",SCFParams::DegenerateLevelFill::Shared});
 const auto kMixing = NAMES(SCFParams::Mixing, {"Auto",SCFParams::Mixing::Auto}, {"Linear",SCFParams::Mixing::Linear},
                             {"Kerker",SCFParams::Mixing::Kerker}, {"Pulay",SCFParams::Mixing::Pulay});
-
-//! An INLINE basis as a file the reader can open: written once to <temp>/qchem-inline-bases/<FNV-1a of the text>.bsd (content-
-//! addressed, so a second deck with the same text reuses it and the file's checksum IS the text's), via a temporary and a rename.
-std::string MaterializedBasis(const std::vector<std::string>& lines)
-{
-    namespace fs=std::filesystem;
-    std::string text;
-    for (const std::string& l : lines) text+=l+"\n";
-    unsigned long long h=1469598103934665603ULL;
-    for (unsigned char c : text) { h^=c; h*=1099511628211ULL; }
-    char hex[32]; std::snprintf(hex, sizeof hex, "%016llx", h);
-    const fs::path dir=fs::temp_directory_path()/"qchem-inline-bases", path=dir/(std::string(hex)+".bsd");
-    if (!fs::exists(path))
-    {
-        fs::create_directories(dir);
-        const fs::path tmp=dir/(std::string(hex)+".tmp"+std::to_string(::getpid()));
-        { std::ofstream out(tmp); out<<text; if (!out) throw std::runtime_error("deck: cannot write the inline basis to "+tmp.string()); }
-        fs::rename(tmp, path);
-    }
-    return path.string();
-}
-
-//! Whether a stated basis.file is one of the SHIPPED BasisSetData files (a bare name, or a path into that directory): those stay a
-//! path; any other file is inlined (user ruling 2026-11-10).
-bool ShippedBasisFile(const std::string& file)
-{
-    if (file.find('/')==std::string::npos) return true;
-    std::error_code ec;
-    return std::filesystem::equivalent(std::filesystem::path(file).parent_path(),
-                                       std::filesystem::path(BasisSet::Gaussian::BasisFile("dzvp.bsd")).parent_path(), ec);
-}
-
-//! The deck's basis block as the setup's RECIPE (the trim stated, or vetted once by SolidSetup::Resolve).
-GaussianBasisRecipe RecipeOf(const RunSpec::Basis& b)
-{
-    GaussianBasisRecipe r{.file=b.inlineBsd.empty() ? b.file : MaterializedBasis(b.inlineBsd), .autoTrim=b.autoTrim, .angular=b.angular};
-    // A REGISTERED name keeps its typed handle; any other stem in the data directory is read as that file.
-    if (!BasisSet::Gaussian::RegisteredBasis(b.data, r.data) && r.file.empty()) r.file=BasisSet::Gaussian::BasisFileOfName(b.data);
-    for (const auto& t : b.trim) r.trim.removed.push_back({t.Z, t.l, rvec_t(1,t.alpha)});
-    return r;
-}
 
 } // anon
 
@@ -275,9 +206,6 @@ static void FromJsonUnfiled(const json& j, BasisSet::Gaussian::GPWTolerances& t)
 }
 
 //=== SCFParams ==================================================================================
-//! Is \a g looser than \a t?  An OFF gate is looser than any threshold.
-static bool LooserThan(const Gate& g, double t) {return !g || *g>t;}
-static json GateJson(const Gate& g) {return g ? json(*g) : json("off");}   //!< a gate as a deck spells it: a number, or "off"
 json ToJson(const SCFParams& p)
 {
     json j={{"NMaxIter",p.NMaxIter},{"minDeltaRhoPerElectron",GateJson(p.MinΔρPerElectron)},{"deltaRhoMeasure",NameOf(p.Δρmeasure,kMeasure)},{"minDeltaFD",GateJson(p.MinΔFD)},
@@ -567,20 +495,9 @@ static void FromJsonUnfiled(const json& j, RunPolicySpec& p)
 //=== RunOptions ===========================================================================
 namespace
 {
-//! The JSON speaks eV (what the literature quotes); RAM is atomic units.  Writing back must give the SAME double on reload, or a record would not
-//! reproduce bit-for-bit: pick the shortest-printing eV value whose conversion lands exactly on \a Ha.
-constexpr double kHaToEV = 27.211386245988;
-double ToEV(double Ha)
-{
-    const double x=Ha*kHaToEV;
-    double best=x; size_t bestLen=std::string::npos;
-    double cand[5]={x, std::nextafter(x,1e300), std::nextafter(x,-1e300), std::nextafter(std::nextafter(x,1e300),1e300), std::nextafter(std::nextafter(x,-1e300),-1e300)};
-    for (double c : cand)
-        if (c/kHaToEV==Ha) { const size_t len=json(c).dump().size(); if (len<bestLen) { best=c; bestLen=len; } }
-    return best;
-}
-std::vector<double> ToEV(const std::vector<double>& v) { std::vector<double> o; for (double x : v) o.push_back(ToEV(x)); return o; }
+std::vector<double> ToEV(const std::vector<double>& v) { std::vector<double> o; for (double x : v) o.push_back(deck::ToEV(x)); return o; }
 std::vector<double> FromEV(const std::vector<double>& v) { std::vector<double> o; for (double x : v) o.push_back(x/kHaToEV); return o; }
+using deck::ToEV;   // the scalar one (module linkage, DeckShared): the vector overload above must not hide it
 
 json ToJson(const Hamiltonian::HubbardManifold& h)
 {
@@ -1050,35 +967,6 @@ static void FromJsonUnfiled(const json& jIn, RunOptions& o)
 //=== RunSpec ====================================================================================
 namespace
 {
-using PostAction=RunSpec::PostAction;
-//! The density gate a response REFERENCE converges to (user ruling 2026-10-28; the [F,D] gate replaces it once [F,D] has one home).
-constexpr double kResponseReferenceMinΔρ=1e-9;
-const char* PostName(PostAction::Kind k)
-{
-    switch (k)
-    {
-    case PostAction::Kind::EstimateHubbardU:        return "estimateHubbardU";
-    case PostAction::Kind::HubbardLoop:             return "hubbardLoop";
-    case PostAction::Kind::IndependentResponse:     return "independentResponse";
-    case PostAction::Kind::HubbardLinearResponse:   return "hubbardLinearResponse";
-    case PostAction::Kind::HubbardFiniteDifference: return "hubbardFiniteDifference";
-    case PostAction::Kind::GridAudit:               return "gridAudit";
-    case PostAction::Kind::EggBox:                  return "eggBox";
-    case PostAction::Kind::MeshAudit:             return "meshAudit";
-    case PostAction::Kind::Displace:                return "displace";
-    case PostAction::Kind::Gradient:                return "gradient";
-    case PostAction::Kind::Relax:                   return "relax";
-    case PostAction::Kind::CoulombAudit:            return "coulombAudit";
-    }
-    throw std::logic_error("deck: PostAction kind");
-}
-//! `nq`: an integer n (the cubic n x n x n shorthand, what most decks want) or [n1,n2,n3] like `kmesh` (a supercell gate's 2x1x1).  Written back
-//! in the same two forms, so a cubic deck round-trips unchanged.
-json QMeshJson(const ivec3_t& q)
-{
-    if (q.x==q.y && q.y==q.z) return q.x;
-    return json::array({q.x,q.y,q.z});
-}
 void GetQMesh(Fields& f, ivec3_t& nq, const std::string& path)
 {
     const json& x=f.At("nq");
@@ -1387,7 +1275,6 @@ json ToJson(const RunSpec& r)
     }
     return j;
 }
-static void RefuseCellOnly(const RunSpec& spec, RunKind kind, const std::string& what);   // below, beside Vet
 static void FromJsonUnfiled(const json& jIn, RunSpec& r)
 {
     const json j=RequireSchema2(jIn);   // schema 2 only: a schema-1 deck is refused by name
@@ -1473,6 +1360,11 @@ static void FromJsonUnfiled(const json& jIn, RunSpec& r)
     else f.At("schedule");
     f.Done();
 }
+//=== The basis block: an inline basis as a file, a shipped file stays a path, the block as the setup's recipe ==========
+
+
+
+//=== Resolve: the structure as a material ==========================================================================
 static Materials::Material ResolveUnfiled(RunSpec& spec)
 {
     if (!spec.inlineStructure.is_null() && !spec.structure.empty())
@@ -1731,6 +1623,9 @@ static Materials::Material ResolveUnfiled(RunSpec& spec)
     return m;
 }
 
+//! The public reader: a deck refusal is filed (FilingDeckRefusals).
+Materials::Material Resolve(RunSpec& spec) { return FilingDeckRefusals([&]{ return ResolveUnfiled(spec); }); }
+
 //=== --set =======================================================================================
 void ApplySet(json& deck, std::string_view assignment)
 {
@@ -1912,57 +1807,6 @@ json LoadDeck(const std::filesystem::path& path, const std::string& currentCodeV
 }
 
 
-static std::string Refusal(const SetupRefusal& r);   // the one wording of a setup's refusal (defined beside Prepare)
-
-//! What a molecule or an atom deck cannot state, refused by name before anything is claimed: the reader refuses them in a deck FILE
-//! (FromJson), and this guards a \c RunSpec built in code (the GUI, a test).  \a what names the door.
-//! Why a postSCF action does not run on a molecule (\a atom false) or an atom TODAY, one line per action: "not yet" where the molecule or
-//! the atom has (or could have) the capability and only the deck key is missing (OpenWork "Molecule and atom postSCF actions in the deck"),
-//! "a cell's" where the action is periodic by nature.
-static std::string NonPeriodicPostSCF(RunSpec::PostAction::Kind k, bool atom)
-{
-    using K=RunSpec::PostAction::Kind;
-    switch (k)
-    {
-    case K::Gradient: case K::Relax: case K::Displace:
-        return atom ? "a lone atom has no geometry to move"
-                    : "not yet: a molecule's forces and relaxation live in MoleculeSession, not yet behind a deck key";
-    case K::GridAudit: case K::MeshAudit:
-        return atom ? "not yet: the atom's grid pilot audits its own grids, not yet behind a deck key"
-                    : "not yet: a molecule's MeshAudit exists, not yet behind a deck key";
-    case K::EggBox:
-        return "a cell's: the egg-box test translates the atoms against a lattice raster";
-    case K::CoulombAudit:
-        return atom ? "not yet: the atom's Hartree route is audited by its grid pilot, not yet behind a deck key" : "";   // "" = a molecule runs it
-    case K::EstimateHubbardU: case K::HubbardLoop: case K::HubbardLinearResponse: case K::HubbardFiniteDifference: case K::IndependentResponse:
-        return "a cell's today: the +U manifolds and the q-mesh responses are built on the periodic run";
-    }
-    return "?";
-}
-static void RefuseCellOnly(const RunSpec& spec, RunKind kind, const std::string& what)
-{
-    const bool atom = kind==RunKind::Atom;
-    const std::string who=std::string("deck: ")+what+" of "+(atom ? "an atom" : "a molecule")+" ('"+spec.structure+"')";
-    if (!spec.postSCF.empty())
-    {
-        std::string why;
-        for (const auto& a : spec.postSCF)
-            if (const std::string w=NonPeriodicPostSCF(a.kind, atom); !w.empty()) why+=std::string("; postSCF ")+PostName(a.kind)+": "+w;
-        if (!why.empty()) throw std::runtime_error(who+" states a postSCF action it cannot run"+why+" -- drop it");
-    }
-    if (spec.kmesh!=ivec3_t(1,1,1))
-        throw std::runtime_error(who+": a kmesh -- it has no Brillouin zone: drop it");
-}
-
-//! WHICH RUN of a deck a setup is admitted for (the two-run split, user ruling 2026-11-18).  The ansatz is decided ONCE per run, from k
-//! and q: \c Whole and \c Response state the deck's planned linear responses (every block complex, \c SolidSetup::realTRIMBlocks);
-//! \c GroundState states none, so its TRIM blocks run real.
-enum class RunPart {Whole, GroundState, Response};
-// Vet admits the solid setup through the same doors Prepare uses (defined beside Build / Prepare).
-static Materials::Material ForBuild(RunSpec& spec);
-static bool SplitsAtResponse(const RunSpec& spec);
-static Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> AdmitSetup(const RunSpec& spec, const Materials::Material& mat,
-                                                                           const std::vector<SCFStage>& stages, RunPart part);
 
 VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
 {
@@ -2024,25 +1868,6 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
     return v;
 }
 
-// postSCF displace: the deck's own setup (re-resolved: an UNSIZED one, so the session's reference pilot sizes it on max|dH_ij|), the
-// reference at the deck's positions, then each point -- all through ONE SolidSession, so every point shares the reference's frozen
-// basis recipe and rasters.  The main run is not reused: it was sized as an Energy.  No saved state (the main run's file is the deck's).
-static std::shared_ptr<const SolidSetup> SetupOf(const RunSpec&, const Materials::Material&, const std::vector<SCFStage>&,
-                                                 RunPart part=RunPart::Whole);
-// Build's body with the setup's refusal as a value (Run reports it, Build throws it); defined beside Build.
-//! \c Build's spec, ready for the setup: the structure resolved, the basis family copied into \c solid (the facade reads it there), a stated
-//! \c state.save path made the facade's.  Shared by \c PrepareOf and \c Setup, so the setup a test compares is the one \c Build prepares.
-static Materials::Material ForBuild(RunSpec& spec)
-{
-    const Materials::Material mat=Resolve(spec);
-    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // the basis block names the family; the facade reads it from solid
-    if (!spec.state.save.empty())
-    {
-        if (spec.state.save=="auto") throw std::runtime_error("deck: state.save 'auto' names a file under Run's outDir; Build takes a path");
-        spec.opts.saveStateTo=spec.state.save;
-    }
-    return mat;
-}
 
 std::shared_ptr<const SolidSetup> Setup(const RunSpec& specIn)
 {
@@ -2051,373 +1876,102 @@ std::shared_ptr<const SolidSetup> Setup(const RunSpec& specIn)
     return SetupOf(spec, mat, ScheduleToRun(spec), RunPart::Whole);
 }
 
-json ToJson(const SolidSetup& s)
-{
-    json j;
-    j["options"]=ToJson(s.opts);
-    j["accelerator"]={{"type",int(s.accelerator)},{"asked",StatedJson(s.acc)},{"params",ToJson(s.accParams)}};
-    j["pp"]= s.pp ? s.pp->Name() : std::string();
-    {   // the cell the run is built over: the lattice's (snapped or stated), its sites, and the k mesh
-        const Matrix3D<double> A=s.lattice.GetUnitCell().GetCellMatrix();
-        json a=json::array(); for (size_t i=1;i<=3;i++) for (size_t k=1;k<=3;k++) a.push_back(A(i,k));
-        const ivec3_t n=s.lattice.GetLimits();
-        j["lattice"]={{"cell",a},{"kmesh",{n.x,n.y,n.z}}};
-        json sites=json::array();
-        if (s.structure) for (const Site& st : s.structure->Sites()) sites.push_back({{"Z",st.Z},{"R",{st.R.x,st.R.y,st.R.z}}});
-        j["structure"]=sites;
-    }
-    j["electrons"]={{"Ne",s.Ne},{"nUp",s.nUp},{"nDown",s.nDown},{"spins",s.spins},{"decoration",s.decoration}};
-    j["seedKey"]={{"functional",s.seedKey.functional},{"q",s.seedKey.q},{"siteCharges",s.seedKey.siteCharges}};
-    j["quadratureMesh"]=ToJson(s.quadratureMesh);
-    if (s.mol)
-    {   // the basis AS BUILT: every L multiplet's L, components, primitives, exponents, coefficients and centre (what a saved state checks)
-        StateFingerprint fp;
-        std::vector<const BasisSet::Orbital_1E_IBS<double>*> blocks;
-        for (auto ibs : s.mol->Iterate<BasisSet::Real_OIBS>()) blocks.push_back(ibs);
-        AddLMultiplets(fp, blocks);
-        json b; for (const auto& [k,v] : fp.refuseNum) b[k]=v; for (const auto& [k,v] : fp.warmNum) b[k]=v;
-        j["basis"]=b;
-    }
-    if (s.recipe)
-    {
-        json trim=json::array(); for (const auto& t : s.recipe->trim.removed) trim.push_back({{"Z",t.Z},{"l",t.l},{"exponents",std::vector<double>(t.exponents.begin(),t.exponents.end())}});
-        j["recipe"]={{"data",int(s.recipe->data)},{"file",s.recipe->file},{"autoTrim",s.recipe->autoTrim},{"angular",int(s.recipe->angular)},
-                     {"trim",trim},{"tolerances",ToJson(s.recipe->tolerances)}};
-    }
-    else j["recipe"]=nullptr;
-    j["firstIterateFloor"]= s.firstIterateFloor.energy ? json(*s.firstIterateFloor.energy) : json(nullptr);
-    j["dispersion"]={{"model",int(s.dispersion.model)},{"epsPerAtom",s.dispersion.epsPerAtom}};
-    j["routes"]={{"planeWave",s.planeWave},{"imposed",s.imposed},{"invariantQuadratureMesh",s.InvariantQuadratureMesh()},{"ggaChoseBecke",s.ggaChoseBecke},
-                 {"xcUniformFirst",s.xcUniformFirst},{"realTRIMBlocks",s.realTRIMBlocks},{"rasterFields",int(s.rasterFields)},
-                 {"xcFitOnRaster",s.xcFitOnRaster},{"rastersResolved",s.rastersResolved},{"rasterSource",RasterSourceName(s.rasterSource)}};
-    return j;
-}
 
-static Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const RunSpec& specIn, SolidCalculation::Observer onIteration,
-                                                                          RunPart part=RunPart::Whole);
 // Run #2 of the split: the deck's RESPONSE setup, the saved ground state at \a statePath adopted on it (SolidCalculation::Adopt).
-static std::unique_ptr<SolidCalculation> AdoptOf(const RunSpec& specIn, const std::string& statePath);
 
-//! The q-meshes of the deck's planned LINEAR responses (a hubbardLinearResponse, a linear-response U loop, and a hubbardFiniteDifference
-//! as q = 0: its +-alpha SCFs measure occupations through the complex-only Hubbard probe), once each: what the setup decides the ansatz
-//! from.  (An independentResponse is not one: chi0 runs on real TRIM blocks.)
-static std::vector<ivec3_t> PlannedResponseQMeshes(const RunSpec& spec)
+//=== Build: the calculation a deck states, stopped before its SCF =====================================
+std::vector<SCFStage> ScheduleToRun(const RunSpec& spec)
 {
-    std::vector<ivec3_t> out;
-    for (const auto& a : spec.postSCF)
-    {
-        const bool lrLoop = a.kind==PostAction::Kind::HubbardLoop && a.estimator==SolidCalculation::HubbardLoop::Estimator::LinearResponse;
-        const bool fd     = a.kind==PostAction::Kind::HubbardFiniteDifference;
-        if (a.kind!=PostAction::Kind::HubbardLinearResponse && !lrLoop && !fd) continue;
-        const ivec3_t q = fd ? ivec3_t(1,1,1) : a.nq;
-        bool known=false;
-        for (const ivec3_t& p : out) known = known || (p.x==q.x && p.y==q.y && p.z==q.z);
-        if (!known) out.push_back(q);
-    }
-    return out;
+    std::vector<SCFStage> stages;
+    for (const auto& s : spec.Stages()) stages.push_back({s.scf,s.accelerator,s.recipe});
+    if (!spec.state.restartFrom.empty()) stages={stages.back()};   // a restart is ONE stage: the schedule's final one
+    return stages;
 }
-//! \brief Does the deck run as TWO runs (user ruling 2026-11-18)?  Run #1, the SCF and every action before the first linear response,
-//! on a setup with no response planned (real TRIM blocks: the SCF ~1.3x faster and lighter, TiO₂ k222 1619 vs 2139 s); run #2, the
-//! responses, on a complex setup that ADOPTS run #1's converged state (no SCF).  Only when it can work: a linear response is planned,
-//! no U loop re-runs a complex SCF (a linear-response loop), no finite-difference chi runs its +-alpha SCFs (on a complex setup, from
-//! wherever it sits), and nothing after the first response needs an SCF'd run (only responses follow it).  Otherwise the deck is one
-//! run, complex from the start when a response is planned.
-static bool SplitsAtResponse(const RunSpec& spec)
+
+
+std::unique_ptr<SolidCalculation> Build(const RunSpec& specIn, SolidCalculation::Observer onIteration)
 {
-    if (PlannedResponseQMeshes(spec).empty()) return false;
-    bool inResponses=false;
-    for (const auto& a : spec.postSCF)
-    {
-        if (a.kind==PostAction::Kind::HubbardLoop && a.estimator==SolidCalculation::HubbardLoop::Estimator::LinearResponse) return false;
-        if (a.kind==PostAction::Kind::HubbardFiniteDifference) return false;
-        const bool response = a.kind==PostAction::Kind::HubbardLinearResponse || a.kind==PostAction::Kind::IndependentResponse;
-        if (a.kind==PostAction::Kind::HubbardLinearResponse) inResponses=true;
-        if (inResponses && !response) return false;
-    }
-    return true;
+    auto C=PrepareOf(specIn, std::move(onIteration));
+    if (!C) throw std::runtime_error(Refusal(C.Error()));
+    return C.TakeValue();
 }
-struct DisplaceResult
+
+std::unique_ptr<Calculation> Prepare(const RunSpec& spec)
 {
-    struct Point { std::optional<double> energy; size_t iterations=0; std::string failure; };
-    std::optional<double> E0; size_t it0=0; std::string failure0;
-    std::vector<Point> points;
-    bool ok=false;
-};
-static DisplaceResult Displace(const RunSpec& specIn, const std::vector<RunSpec::PostAction::Move>& moves, std::shared_ptr<RunControl> control)
+    switch (KindOf(spec))
+    {
+    case RunKind::Solid: return Build(spec);
+    case RunKind::Molecule:
+    {
+        auto setup=MoleculeSetup::Admit(StructureData::GetMolecule(spec.structure), spec.opts, spec.accel);
+        if (!setup) throw std::runtime_error(Refusal(setup.Error()));
+        auto built=MoleculeCalculation::Prepare(setup.Value());
+        if (!built) throw std::runtime_error(Refusal(built.Error()));
+        return built.TakeValue();
+    }
+    case RunKind::Atom:
+    {
+        auto setup=AtomSetup::Admit(StructureData::GetMolecule(spec.structure), spec.opts, spec.accel);   // ONE atom: its Z and charge are the structure's
+        if (!setup) throw std::runtime_error(Refusal(setup.Error()));
+        auto built=AtomCalculation::Prepare(setup.Value());
+        if (!built) throw std::runtime_error(Refusal(built.Error()));
+        return built.TakeValue();
+    }
+    }
+    throw std::logic_error("deck::Prepare: RunKind");
+}
+
+
+
+Outcome<std::unique_ptr<StateView>, RestartRefusal> View(const RunSpec& specIn, const std::string& statePath)
 {
+    if (const RunKind kind=KindOf(specIn); kind!=RunKind::Solid)   // the kind's own view, on its own setup (nothing saved)
+    {
+        RefuseCellOnly(specIn, kind, "View");
+        RunOptions o=specIn.opts; o.saveStateTo.clear();
+        const Molecule st=StructureData::GetMolecule(specIn.structure);
+        if (kind==RunKind::Molecule)
+        {
+            auto S=MoleculeSetup::Admit(st, o, specIn.accel);
+            if (!S) throw std::runtime_error(Refusal(S.Error()));
+            return MoleculeCalculation::ViewState(statePath, S.Value());
+        }
+        auto S=AtomSetup::Admit(st, o, specIn.accel);
+        if (!S) throw std::runtime_error(Refusal(S.Error()));
+        return AtomCalculation::ViewState(statePath, S.Value());
+    }
     RunSpec spec=specIn;
     const Materials::Material mat=Resolve(spec);
-    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;
-    spec.opts.saveStateTo.clear();
-    std::vector<SCFStage> stages;
-    for (const auto& st : spec.Stages()) stages.push_back({st.scf,st.accelerator,st.recipe});   // the whole recipe: the session seeds, it never restarts
-    SolidSession S(SetupOf(spec, mat, stages), stages);
-    S.Control(control);   // the front end's commands reach every displaced point (OpenWork "Run control" remainder 2)
-    const PESGeometry ref=S.Reference();
-    DisplaceResult out;
-    std::cout<<"[displace] reference: the deck's positions ("<<ref.R.size()<<" atoms), one SolidSession for "<<moves.size()<<" point(s)"<<std::endl;
-    // Each point in a row of its own: the point writes its timing breakdown (and anything else it reports) one level in.
-    auto p0=[&]{ const qchem::report::Row row("displacePoints"); return S.ConvergeAt(ref.cell, ref.R); }();
-    if (!p0) { out.failure0=p0.Error().details; return out; }
-    out.E0=p0->energy; out.it0=p0->iterations;
-    bool ok=true;
-    for (size_t k=0;k<moves.size();++k)
-    {
-        std::vector<rvec3_t> R=ref.R;
-        if (moves[k].atoms.empty()) for (auto& r : R) r+=moves[k].delta;
-        else                        for (size_t a : moves[k].atoms) R[a]+=moves[k].delta;
-        auto p=[&]{ const qchem::report::Row row("displacePoints"); return S.ConvergeAt(ref.cell, R); }();
-        DisplaceResult::Point q;
-        if (p) { q.energy=p->energy; q.iterations=p->iterations; }
-        else   { q.failure=p.Error().details; ok=false; }
-        std::ostringstream os;
-        if (p) os<<"E "<<std::setprecision(12)<<p->energy<<" Ha, dE "<<std::scientific<<std::setprecision(6)<<p->energy-*out.E0<<" Ha, "<<p->iterations<<" iterations";
-        else   os<<"FAILED: "<<q.failure;
-        std::cout<<"[displace] point "<<k<<": "<<os.str()<<std::endl;
-        out.points.push_back(std::move(q));
-    }
-    out.ok=ok;
+    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build
+    spec.opts.saveStateTo.clear();   // a view saves nothing
+    return SolidCalculation::ViewState(statePath, SetupOf(spec, mat, ScheduleToRun(spec)));
+}
+
+//=== The Contraction what-if: the deck's setup, its UNTRIMMED basis, and the Contractions its trim keeps ============================
+BasisContractions MakeBasisContractions(RunSpec spec)
+{
+    if (const RunKind kind=KindOf(spec); kind!=RunKind::Solid)
+        throw std::runtime_error("deck: the basis-Contraction analysis of "+std::string(kind==RunKind::Molecule ? "a molecule" : "an atom")+" ('"+spec.structure
+                                 +"') -- it is a CELL's: each Contraction's conditioning on the lattice-summed overlap over the k-mesh, and the vet-stage "
+                                 "trim it drives; a molecule's conditioning is in its run's [basis trim] line");
+    const Materials::Material mat=Resolve(spec);
+    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build: the basis block names the family
+    BasisContractions out;
+    out.setup=SetupOf(spec, mat, ScheduleToRun(spec));
+    out.table=out.setup->MakeContractionConditioning();
+    out.floor=spec.opts.orthoTol>0.0 ? spec.opts.orthoTol : ConditioningFloor;
+    out.deckKept=out.table->KeptBy(out.setup->recipe->trim);              // the trim FROZEN in the setup: stated, or autoTrim's choice
+    out.autoTrimKept=out.table->KeptBy(out.setup->MakeVetTrim(out.floor));
     return out;
 }
 
-//=== relax: a geometry relaxation from the converged run (lane A 2026-12-02; lane H's battery plan, items 2-6) =========================
-//! THE CELL RELAX'S STRAIN ALLOWANCE when the deck states none (policy "RelaxCellStrainAllowance"): every size of the run is decided on
-//! the reference cell grown by it, so the session can follow the cell (doc/Records/CellHalf_Design.md §3).  5 %: a relaxed LDA/GGA(+U)
-//! lattice constant sits within 1-3 % of the experimental one a deck starts from, so 5 % holds it with margin; the price is every raster
-//! and G set sized ~5 % larger per axis (~16 % more points).  A stated value wins.
-inline constexpr double kRelaxCellStrainAllowance = 0.05;
-static void ApplyRelaxPolicies(RunSpec& spec)
+BasisSet::Lattice::ContractionConditioning::Answer BasisContractions::Analyze(std::vector<bool> kept) const
 {
-    for (const auto& a : spec.postSCF)
-        if (a.kind==RunSpec::PostAction::Kind::Relax && a.cell && !(spec.opts.solid.cellStrainAllowance>0.0))
-        {
-            spec.opts.solid.cellStrainAllowance=kRelaxCellStrainAllowance;
-            policy::Report("RelaxCellStrainAllowance", "solid.cellStrainAllowance "+std::to_string(kRelaxCellStrainAllowance)+" (a cell relax)",
-                           policy::Verdict::Choose, "a cell relax follows the cell only within an allowance and the deck states none: every size "
-                           "is decided on the reference cell grown by it, so the run's rasters and G sets are ~5% larger per axis (state "
-                           "solid.cellStrainAllowance to choose)", policy::Cost{}, json{{"allowance",kRelaxCellStrainAllowance}});
-        }
-}
-
-//! A PES that records every point the optimizer asks of the session (the history's E, iterations, rasters, time and geometry) and, after
-//! each, writes the lowest-energy point so far back as a deck (\c onBest): the relax is resumable from that deck if it is killed.
-class RecordingSurface : public virtual PotentialEnergySurface
-{
-public:
-    struct Record
-    {
-        PESGeometry           geometry;
-        std::optional<double> energy;
-        size_t                iterations=0;
-        std::string           rasters;   //!< "piloted" | "frozen" | "held" (the converged run itself, no SCF)
-        double                seconds=0.0;
-        std::string           failure;
-    };
-    RecordingSurface(SolidSession& s, std::function<void(const Record&)> onBest) : itsS(s), itsOnBest(std::move(onBest)) {}
-    PESGeometry Reference() const override {return itsS.Reference();}
-    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R, const PESRequest& want) override
-    {
-        Record r;
-        r.geometry=itsS.Reference(); r.geometry.cell=cell; r.geometry.R=R;
-        const auto t0=std::chrono::steady_clock::now();
-        auto p=itsS.ConvergeAt(cell, R, want);
-        r.seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
-        if (p) { r.energy=p->energy; r.iterations=p->iterations; r.rasters= records.empty() ? "held" : itsS.LastPointRasters(); }
-        else     r.failure=p.Error().details;
-        records.push_back(r);
-        if (r.energy && (!itsBest || *r.energy<*itsBest)) { itsBest=r.energy; if (itsOnBest) itsOnBest(r); }
-        return p;
-    }
-    std::vector<Record> records;
-private:
-    SolidSession&                     itsS;
-    std::function<void(const Record&)> itsOnBest;
-    std::optional<double>             itsBest;
-};
-
-//! The deck's structure at \a g, as an inline materials.json entry: the run's own cell (its atom order and spin flips) with the lattice
-//! and the positions replaced.  \a name names it, \a comment says where it came from.
-static json RelaxedEntry(const Structure& st, const std::string& pp, const PESGeometry& g, const std::string& name, const std::string& comment)
-{
-    const rmat3d_t& A=*g.cell;
-    json vecs=json::array();
-    for (size_t j=1;j<=3;j++) vecs.push_back({A(1,j),A(2,j),A(3,j)});   // the lattice vectors are the cell matrix's COLUMNS
-    const rmat3d_t Ainv=Invert(A);
-    json atoms=json::array();
-    size_t k=0;
-    st.ForEachSite([&](int Z, const rvec3_t&, bool flip)
-    {
-        if (k>=g.R.size()) throw std::logic_error("relax: the geometry has fewer positions than the structure's atoms");
-        const rvec3_t f=Ainv*g.R[k++];
-        json at={{"el",thePeriodicTable().GetSymbol(Z)},{"frac",{f.x,f.y,f.z}}};
-        if (flip) at["spin"]=-1;
-        atoms.push_back(at);
-    });
-    json e={{"name",name},{"comment",comment},{"lattice",{{"vectors_bohr",vecs}}},{"atoms",atoms}};
-    if (!pp.empty()) e["pp"]=pp;
-    return e;
-}
-
-struct RelaxResult
-{
-    bool        ok=false;
-    std::string summary;
-    json        record;   //!< the action's results entry (history, map, final point, the written deck)
-};
-static RelaxResult RunRelax(const RunSpec& spec, const RunSpec::PostAction& a, std::unique_ptr<SolidCalculation> calc,
-                            const std::vector<SCFStage>& stages, const std::filesystem::path& revision)
-{
-    using PA=RunSpec::PostAction;
-    RelaxResult out;
-    const auto S=calc->SizedSetup();
-    const Materials::Material mat=[&]{ RunSpec s=spec; return Resolve(s); }();
-    // A RESUMED relax (its deck's state.restartFrom): how its point 0 came back -- an exact resume (the saved point's grids and density, one
-    // Fock build or so) or a warm start, and its SCF iterations (lane H item 6's gate reads both).
-    if (const auto& rs=calc->RestartedFrom())
-    {
-        const auto R0=calc->Result();
-        out.record["resume"]={{"state",rs->path},{"exact",rs->exact},{"warm",rs->warm},{"scfIterations",R0 ? R0->IterationCount() : 0}};
-    }
-    // THE SESSION: the converged run is its first point (no second SCF); every later point carries D and samples on its rasters.
-    SolidSession session(std::move(calc), stages);
-    const PESGeometry ref=session.Reference();
-    // THE MAP: the group the geometry keeps (DetectedOps on a free run, the setup's kept ops on an imposed one; P1 for group none).
-    const std::vector<Symmetry::SymOp> ops= a.group==PA::RelaxGroup::None ? S->KeptOps(S->lattice)
-                                          : S->imposed ? S->KeptOps(S->lattice) : S->DetectedOps(S->lattice);
-    double aMax=0.0;   // the map's symmetry check at the detection tolerance, in bohr (as MakeSolidGeometryRun)
-    for (size_t j=1;j<=3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)+(*ref.cell)(3,j)*(*ref.cell)(3,j)));
-    std::unique_ptr<const CoordinateMap> map;
-    size_t nInt=0, nCell=0;
-    if (a.cell)
-    {
-        if (!(S->opts.solid.cellStrainAllowance>0.0))
-            throw std::logic_error("relax: a cell relax on a setup with no strain allowance (ApplyRelaxPolicies sets one)");
-        auto m=std::make_unique<const CellWyckoffMap>(ref, ops, ElasticModel{}, 1e-4*aMax);
-        nInt=m->InternalDimension(); nCell=m->CellDimension(); map=std::move(m);
-    }
-    else { auto m=std::make_unique<const WyckoffMap>(ref, ops, 1e-4*aMax); nInt=m->Dimension(); map=std::move(m); }
-    out.record["map"]={{"groupOrder",ops.size()},{"wyckoffParameters",nInt},{"strains",nCell},
-                       {"group",NameOf(a.group,kRelaxGroup)},{"strainAllowance",S->opts.solid.cellStrainAllowance}};
-    std::cout<<"[relax] "<<nInt<<" Wyckoff parameter(s) + "<<nCell<<" strain(s) of a "<<ops.size()<<"-op group; the converged run is point 0"<<std::endl;
-
-    // THE WRITE-BACK: after every point, the lowest-energy one so far as a deck that resumes the relax (and starts the next run from it).
-    const std::string base=spec.StructureName();
-    const std::string relaxedName= base.size()>8 && base.substr(base.size()-8)=="_relaxed" ? base : base+"_relaxed";
-    const std::filesystem::path deckPath=revision.parent_path()/(revision.stem().string()+".relaxed.json");
-    // THE RESUME (lane H item 6): beside the deck, the lowest point's SCF STATE (states/<stem>.relaxed.h5, which the deck's state.restartFrom
-    // names, so its first SCF resumes exactly on the grids it ran on: PrepareGeometryRestart) and the optimizer's CURVATURE (relax.hessian).
-    const std::string stateName=revision.stem().string()+".relaxed";
-    const std::filesystem::path statePath=revision.parent_path()/"states"/(stateName+".h5");
-    double bestE=0.0;
-    std::optional<PESGeometry> bestGeometry;
-    GeometryOptimizer* optimizer=nullptr;   // the run's, once built: the deck carries its current curvature
-    auto writeDeck=[&]
-    {
-        if (!a.writeDeck || !bestGeometry) return;
-        RunSpec d=spec;
-        std::ostringstream c; c<<std::setprecision(12)<<"relaxed from "<<base<<" by "<<revision.stem().string()<<": E "<<bestE<<" Ha at this geometry";
-        d.inlineStructure=RelaxedEntry(*S->structure, mat.pp, *bestGeometry, relaxedName, c.str());
-        d.structure.clear();
-        d.state.restartFrom=stateName;   // a bare name: <the run's outDir>/states/<stem>.relaxed.h5
-        for (auto& p : d.postSCF)
-            if (p.kind==PA::Kind::Relax)
-            {
-                p.hessian.clear(); p.trustRadius=0.0;
-                if (const auto c= optimizer ? optimizer->Carried() : std::nullopt; c && c->curvature.rows()>0)
-                {
-                    const rmat_t& H=c->curvature;
-                    for (size_t i=0;i<H.rows();++i) { std::vector<double> row; for (size_t j=0;j<H.columns();++j) row.push_back(H(i,j)); p.hessian.push_back(row); }
-                    p.trustRadius=c->trustRadius;
-                }
-            }
-        std::ofstream os(deckPath, std::ios::trunc);
-        os<<ToJson(d).dump(2)<<"\n";
-    };
-    auto onBest=[&](const RecordingSurface::Record& r)
-    {
-        bestE=*r.energy;
-        bestGeometry=r.geometry;
-        if (!a.writeDeck) return;
-        std::filesystem::create_directories(statePath.parent_path());
-        session.Current()->SaveState(statePath.string());   // the point the surface just converged is the session's current one
-        writeDeck();
-    };
-    RecordingSurface surface(session, onBest);
-
-    OptimizerOptions o=OptimizerOptions::FromEps(a.eps.value_or(spec.opts.accuracy.eps));
-    o.maxSteps=a.maxSteps;
-    o.algorithm= a.algorithm==PA::RelaxAlgorithm::BFGS_RFO ? OptimizerOptions::Algorithm::BFGS_RFO
-               : a.algorithm==PA::RelaxAlgorithm::L_BFGS   ? OptimizerOptions::Algorithm::L_BFGS : OptimizerOptions::Algorithm::Auto;
-    GeometryOptimizer run(surface, *map, o);
-    optimizer=&run;
-    // A CARRIED CURVATURE (a deck the relax wrote): BFGS starts from what it learned, at the trust radius it had reached.  Its size must be the
-    // map's, and the stepper must carry one (BFGS-RFO does, L-BFGS does not): else the model Hessian, said so (policy RelaxCurvature).
-    if (!a.hessian.empty())
-    {
-        rmat_t H(a.hessian.size(), a.hessian.size());
-        for (size_t i=0;i<a.hessian.size();++i) for (size_t j=0;j<a.hessian.size();++j) H(i,j)=a.hessian[i][j];
-        const bool carries=run.Seed({H, a.trustRadius});
-        if (!carries || a.hessian.size()!=map->Dimension())
-            policy::Report("RelaxCurvature", "the carried relax.hessian is NOT used: the model Hessian starts the relax", policy::Verdict::Warn,
-                           !carries ? "the algorithm keeps no curvature matrix (L-BFGS keeps pairs) -- state algorithm bfgsRfo to carry it"
-                                    : "it is "+std::to_string(a.hessian.size())+" x "+std::to_string(a.hessian.size())+" and this relax's map has "
-                                      +std::to_string(map->Dimension())+" coordinates (the deck's group or cell flag changed)");
-    }
-    auto r=run.Run();
-    out.record["curvature"]= run.CurvatureWasSeeded() ? "carried" : "model";
-    if (run.CurvatureWasSeeded())
-        policy::Report("RelaxCurvature", "the relax starts from the carried curvature (relax.hessian)", policy::Verdict::Choose,
-                       "a resumed relax keeps what BFGS learned before it stopped (lane H item 6): the "+std::to_string(map->Dimension())
-                       +"-coordinate Hessian its deck carries, not the model Hessian");
-    writeDeck();   // once more at the end: the deck carries the FINAL curvature (every BFGS update, the last step's too)
-    const std::vector<Optimize::Iteration>& hist= r ? r->history : r.Error().history;
-
-    // THE HISTORY TABLE: one row per evaluation, the optimizer's numbers beside the point's (lane H item 3; item 5: what each point paid).
-    json h=json::array();
-    for (size_t k=0;k<surface.records.size();++k)
-    {
-        const auto& rec=surface.records[k];
-        json row={{"index",k},{"scfIterations",rec.iterations},{"rasters",rec.rasters},{"seconds",rec.seconds}};
-        if (rec.energy) row["energy"]=*rec.energy; else row["failure"]=rec.failure;
-        if (k<hist.size())
-        {
-            const auto& it=hist[k];
-            row["maxAbsG"]=it.maxGradient; row["rmsG"]=it.rmsGradient; row["step"]=it.stepLength; row["accepted"]=it.accepted;
-        }
-        json cell=json::array(); for (size_t j=1;j<=3;j++) cell.push_back({(*rec.geometry.cell)(1,j),(*rec.geometry.cell)(2,j),(*rec.geometry.cell)(3,j)});
-        json R=json::array(); for (const auto& x : rec.geometry.R) R.push_back({x.x,x.y,x.z});
-        row["cell_bohr"]=cell; row["R_bohr"]=R;
-        h.push_back(row);
-        std::cout<<"[relax] "<<std::setw(3)<<k<<"  "<<(rec.energy ? [&]{ std::ostringstream e; e<<"E "<<std::fixed<<std::setprecision(10)<<*rec.energy; return e.str(); }() : "FAILED")
-                 <<std::scientific<<std::setprecision(3)<<(k<hist.size() ? "  max|g| " : "")<<(k<hist.size() ? hist[k].maxGradient : 0.0)
-                 <<(k<hist.size() ? "  |s| " : "")<<(k<hist.size() ? hist[k].stepLength : 0.0)<<std::defaultfloat
-                 <<"  scf "<<rec.iterations<<"  rasters "<<rec.rasters<<(k<hist.size() && !hist[k].accepted ? "  rejected" : "")<<std::endl;
-    }
-    out.record["history"]=h;
-    out.record["thresholds"]={{"maxGradient",o.maxGradient},{"rmsGradient",o.rmsGradient},{"maxStep",o.maxStep},{"energyChange",o.energyChange},
-                              {"eps",a.eps.value_or(spec.opts.accuracy.eps)}};
-    if (a.writeDeck && !surface.records.empty()) out.record["deck"]=deckPath.string();
-    std::ostringstream os;
-    if (r)
-    {
-        out.ok=true;
-        out.record["energy"]=r->value;
-        const rmat3d_t& A=*r->geometry.cell; const rmat3d_t& A0=*ref.cell;
-        double strain=0.0; for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) strain=std::max(strain, std::fabs(A(i,j)-A0(i,j)));
-        os<<std::setprecision(12)<<"CONVERGED in "<<r->Steps()<<" steps ("<<surface.records.size()<<" points): E "<<r->value<<" Ha, dE "
-          <<std::scientific<<std::setprecision(4)<<r->value-*surface.records.front().energy<<" Ha from the deck's geometry";
-        if (a.cell) os<<", max|dA| "<<strain<<" bohr";
-    }
-    else
-    {
-        out.record["failure"]=r.Error().details;
-        os<<"NOT CONVERGED after "<<surface.records.size()<<" points: "<<r.Error().details;
-        if (!surface.records.empty()) os<<std::setprecision(12)<<"; the lowest point E "<<bestE<<" Ha";
-    }
-    if (a.writeDeck && !surface.records.empty()) os<<"; resume / continue from "<<deckPath.filename().string();
-    out.summary=os.str();
-    std::cout<<"[relax] "<<out.summary<<std::endl;
-    return out;
+    if (kept.empty()) kept=deckKept;
+    auto a=table->Analyze(kept, floor);
+    report::Set("deckKept", deckKept);
+    report::Set("autoTrimKept", autoTrimKept);
+    return a;
 }
 
 //! The one-line verdict of a run that did not converge, every kind's (the record's and rundeck's).
@@ -3009,172 +2563,47 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     return out;
 }
 
-//=== Build: the calculation a deck states, stopped before its SCF =====================================
-std::vector<SCFStage> ScheduleToRun(const RunSpec& spec)
+//=== The resolved setup, as the record writes it ==========================================================================
+json ToJson(const SolidSetup& s)
 {
-    std::vector<SCFStage> stages;
-    for (const auto& s : spec.Stages()) stages.push_back({s.scf,s.accelerator,s.recipe});
-    if (!spec.state.restartFrom.empty()) stages={stages.back()};   // a restart is ONE stage: the schedule's final one
-    return stages;
-}
-
-// THE SETUP, resolved ONCE: the basis from the deck's recipe (the trim stated, or vetted at the run's own orthoTol and frozen), and every
-// decision the run makes before it builds anything.  The first stage's SCF settings, accelerator and recipe (a restart's: its one stage's)
-// are the setup's, so Prepare builds exactly stage 0; each later stage names its own.  \a spec is Build's (its family copied into solid, its save path resolved).
-// A deck is USER INPUT, so its setup goes through SolidSetup::Admit (OpenWork "SolidSetup refusals are throws", 2026-11-14): Run reports a
-// refusal as its outcome and files it in the record; the doors whose signatures carry no refusal (Build, View, MakeBasisContractions: the GUI
-// binding calls them) say it as the deck's own refusal, a throw naming the policy -- the deck's convention for every key it refuses.
-static Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> AdmitSetup(const RunSpec& spec, const Materials::Material& mat,
-                                                                           const std::vector<SCFStage>& stages, RunPart part=RunPart::Whole)
-{
-    Lattice_3D lat(*mat.cell, spec.kmesh);
-    RunOptions so=spec.opts; so.scf=stages.front().params; so.accelerator=stages.front().accelerator; so.recipe=stages.front().recipe;
-    so.solid.responseQMeshes = part==RunPart::GroundState ? std::vector<ivec3_t>{} : PlannedResponseQMeshes(spec);
-    // The invariant XC mesh's one consumer, for EVERY part: the ground state builds the mesh its little-group response reads.
-    for (const auto& a : spec.postSCF)
-        so.solid.littleGroupResponse = so.solid.littleGroupResponse || (a.kind==PostAction::Kind::HubbardLinearResponse && a.littleGroupK);
-    return SolidSetup::Admit(lat, RecipeOf(spec.basis), so, spec.accel);
-}
-static std::string Refusal(const SetupRefusal& r) {return "deck: the setup refused the deck (policy "+r.policy+"): "+r.reason;}
-static std::string Refusal(const BuildRefusal& r) {return "deck: the build refused the deck (policy "+r.policy+"): "+r.reason;}
-static std::shared_ptr<const SolidSetup> SetupOf(const RunSpec& spec, const Materials::Material& mat, const std::vector<SCFStage>& stages,
-                                                 RunPart part)
-{
-    auto S=AdmitSetup(spec, mat, stages, part);
-    if (!S) throw std::runtime_error(Refusal(S.Error()));
-    return S.TakeValue();
-}
-
-std::unique_ptr<SolidCalculation> Build(const RunSpec& specIn, SolidCalculation::Observer onIteration)
-{
-    auto C=PrepareOf(specIn, std::move(onIteration));
-    if (!C) throw std::runtime_error(Refusal(C.Error()));
-    return C.TakeValue();
-}
-
-std::unique_ptr<Calculation> Prepare(const RunSpec& spec)
-{
-    switch (KindOf(spec))
+    json j;
+    j["options"]=ToJson(s.opts);
+    j["accelerator"]={{"type",int(s.accelerator)},{"asked",StatedJson(s.acc)},{"params",ToJson(s.accParams)}};
+    j["pp"]= s.pp ? s.pp->Name() : std::string();
+    {   // the cell the run is built over: the lattice's (snapped or stated), its sites, and the k mesh
+        const Matrix3D<double> A=s.lattice.GetUnitCell().GetCellMatrix();
+        json a=json::array(); for (size_t i=1;i<=3;i++) for (size_t k=1;k<=3;k++) a.push_back(A(i,k));
+        const ivec3_t n=s.lattice.GetLimits();
+        j["lattice"]={{"cell",a},{"kmesh",{n.x,n.y,n.z}}};
+        json sites=json::array();
+        if (s.structure) for (const Site& st : s.structure->Sites()) sites.push_back({{"Z",st.Z},{"R",{st.R.x,st.R.y,st.R.z}}});
+        j["structure"]=sites;
+    }
+    j["electrons"]={{"Ne",s.Ne},{"nUp",s.nUp},{"nDown",s.nDown},{"spins",s.spins},{"decoration",s.decoration}};
+    j["seedKey"]={{"functional",s.seedKey.functional},{"q",s.seedKey.q},{"siteCharges",s.seedKey.siteCharges}};
+    j["quadratureMesh"]=ToJson(s.quadratureMesh);
+    if (s.mol)
+    {   // the basis AS BUILT: every L multiplet's L, components, primitives, exponents, coefficients and centre (what a saved state checks)
+        StateFingerprint fp;
+        std::vector<const BasisSet::Orbital_1E_IBS<double>*> blocks;
+        for (auto ibs : s.mol->Iterate<BasisSet::Real_OIBS>()) blocks.push_back(ibs);
+        AddLMultiplets(fp, blocks);
+        json b; for (const auto& [k,v] : fp.refuseNum) b[k]=v; for (const auto& [k,v] : fp.warmNum) b[k]=v;
+        j["basis"]=b;
+    }
+    if (s.recipe)
     {
-    case RunKind::Solid: return Build(spec);
-    case RunKind::Molecule:
-    {
-        auto setup=MoleculeSetup::Admit(StructureData::GetMolecule(spec.structure), spec.opts, spec.accel);
-        if (!setup) throw std::runtime_error(Refusal(setup.Error()));
-        auto built=MoleculeCalculation::Prepare(setup.Value());
-        if (!built) throw std::runtime_error(Refusal(built.Error()));
-        return built.TakeValue();
+        json trim=json::array(); for (const auto& t : s.recipe->trim.removed) trim.push_back({{"Z",t.Z},{"l",t.l},{"exponents",std::vector<double>(t.exponents.begin(),t.exponents.end())}});
+        j["recipe"]={{"data",int(s.recipe->data)},{"file",s.recipe->file},{"autoTrim",s.recipe->autoTrim},{"angular",int(s.recipe->angular)},
+                     {"trim",trim},{"tolerances",ToJson(s.recipe->tolerances)}};
     }
-    case RunKind::Atom:
-    {
-        auto setup=AtomSetup::Admit(StructureData::GetMolecule(spec.structure), spec.opts, spec.accel);   // ONE atom: its Z and charge are the structure's
-        if (!setup) throw std::runtime_error(Refusal(setup.Error()));
-        auto built=AtomCalculation::Prepare(setup.Value());
-        if (!built) throw std::runtime_error(Refusal(built.Error()));
-        return built.TakeValue();
-    }
-    }
-    throw std::logic_error("deck::Prepare: RunKind");
-}
-
-static Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const RunSpec& specIn, SolidCalculation::Observer onIteration,
-                                                                          RunPart part)
-{
-    using R=Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal>;
-    namespace fs=std::filesystem;
-    RunSpec spec=specIn;
-    const Materials::Material mat=ForBuild(spec);
-    const std::string& r=spec.state.restartFrom;
-    if (!r.empty())
-    {
-        const bool isPath = r.find('/')!=std::string::npos || (r.size()>3 && r.substr(r.size()-3)==".h5");
-        if (!isPath) RefuseDeck("deck: state.restartFrom '"+r+"' is a revision STEM, which only Run (with its outDir) can resolve; "
-                                              "Build takes the saved state's path");
-        if (!fs::exists(r)) RefuseDeck("deck: state.restartFrom '"+r+"': no saved state there");
-    }
-    const std::vector<SCFStage> stages=ScheduleToRun(spec);
-    auto admitted=AdmitSetup(spec, mat, stages, part);
-    if (!admitted) return R::Fail(admitted.Error());
-    const auto setup=admitted.TakeValue();
-    if (r.empty())
-    {   // a BUILD refusal is reported as the setup's is (Run files both alike: a policy row and its sentence, no SCF ran)
-        // A deck that RELAXES is a geometry client from its first SCF (pin 31): the relax adopts this run as its point 0.
-        bool relaxes=false; for (const auto& a : spec.postSCF) relaxes = relaxes || a.kind==PostAction::Kind::Relax;
-        auto built= relaxes ? SolidCalculation::PrepareGeometryPoint(setup, std::move(onIteration))
-                            : SolidCalculation::Prepare(setup, std::move(onIteration));
-        if (!built) return R::Fail(SetupRefusal{built.Error().policy, built.Error().reason});
-        return R::Ok(built.TakeValue());
-    }
-    // a refusal THROWS -- a deck never silently re-seeds.  A deck that RELAXES restarts as a geometry client (pin 31): a resumed relax's point
-    // 0 on the grids its saved point ran on (PrepareGeometryRestart adopts its rasters, ball and Becke rung).
-    bool relaxes=false; for (const auto& a : spec.postSCF) relaxes = relaxes || a.kind==PostAction::Kind::Relax;
-    auto P= relaxes ? SolidCalculation::PrepareGeometryRestart(r, setup, stages.front().params, std::move(onIteration))
-                    : SolidCalculation::PrepareRestart(r, setup, stages.front().params, std::move(onIteration));
-    if (!P) RefuseDeck("deck: state.restartFrom "+r+" refused: "+P.Error().details);
-    return R::Ok(P.TakeValue());
-}
-
-static std::unique_ptr<SolidCalculation> AdoptOf(const RunSpec& specIn, const std::string& statePath)
-{
-    RunSpec spec=specIn;
-    const Materials::Material mat=Resolve(spec);
-    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build
-    spec.opts.saveStateTo.clear();   // run #2 converges nothing to save (a fallback restart re-saves nothing either)
-    const std::vector<SCFStage> stages=ScheduleToRun(spec);
-    auto A=SolidCalculation::Adopt(statePath, SetupOf(spec, mat, stages, RunPart::Response), stages.back().params);
-    if (!A) throw std::runtime_error("deck: the response run could not adopt the ground state "+statePath+": "+A.Error().details);
-    return A.TakeValue();
-}
-
-Outcome<std::unique_ptr<StateView>, RestartRefusal> View(const RunSpec& specIn, const std::string& statePath)
-{
-    if (const RunKind kind=KindOf(specIn); kind!=RunKind::Solid)   // the kind's own view, on its own setup (nothing saved)
-    {
-        RefuseCellOnly(specIn, kind, "View");
-        RunOptions o=specIn.opts; o.saveStateTo.clear();
-        const Molecule st=StructureData::GetMolecule(specIn.structure);
-        if (kind==RunKind::Molecule)
-        {
-            auto S=MoleculeSetup::Admit(st, o, specIn.accel);
-            if (!S) throw std::runtime_error(Refusal(S.Error()));
-            return MoleculeCalculation::ViewState(statePath, S.Value());
-        }
-        auto S=AtomSetup::Admit(st, o, specIn.accel);
-        if (!S) throw std::runtime_error(Refusal(S.Error()));
-        return AtomCalculation::ViewState(statePath, S.Value());
-    }
-    RunSpec spec=specIn;
-    const Materials::Material mat=Resolve(spec);
-    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build
-    spec.opts.saveStateTo.clear();   // a view saves nothing
-    return SolidCalculation::ViewState(statePath, SetupOf(spec, mat, ScheduleToRun(spec)));
-}
-
-//=== The Contraction what-if: the deck's setup, its UNTRIMMED basis, and the Contractions its trim keeps ============================
-BasisContractions MakeBasisContractions(RunSpec spec)
-{
-    if (const RunKind kind=KindOf(spec); kind!=RunKind::Solid)
-        throw std::runtime_error("deck: the basis-Contraction analysis of "+std::string(kind==RunKind::Molecule ? "a molecule" : "an atom")+" ('"+spec.structure
-                                 +"') -- it is a CELL's: each Contraction's conditioning on the lattice-summed overlap over the k-mesh, and the vet-stage "
-                                 "trim it drives; a molecule's conditioning is in its run's [basis trim] line");
-    const Materials::Material mat=Resolve(spec);
-    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build: the basis block names the family
-    BasisContractions out;
-    out.setup=SetupOf(spec, mat, ScheduleToRun(spec));
-    out.table=out.setup->MakeContractionConditioning();
-    out.floor=spec.opts.orthoTol>0.0 ? spec.opts.orthoTol : ConditioningFloor;
-    out.deckKept=out.table->KeptBy(out.setup->recipe->trim);              // the trim FROZEN in the setup: stated, or autoTrim's choice
-    out.autoTrimKept=out.table->KeptBy(out.setup->MakeVetTrim(out.floor));
-    return out;
-}
-
-BasisSet::Lattice::ContractionConditioning::Answer BasisContractions::Analyze(std::vector<bool> kept) const
-{
-    if (kept.empty()) kept=deckKept;
-    auto a=table->Analyze(kept, floor);
-    report::Set("deckKept", deckKept);
-    report::Set("autoTrimKept", autoTrimKept);
-    return a;
+    else j["recipe"]=nullptr;
+    j["firstIterateFloor"]= s.firstIterateFloor.energy ? json(*s.firstIterateFloor.energy) : json(nullptr);
+    j["dispersion"]={{"model",int(s.dispersion.model)},{"epsPerAtom",s.dispersion.epsPerAtom}};
+    j["routes"]={{"planeWave",s.planeWave},{"imposed",s.imposed},{"invariantQuadratureMesh",s.InvariantQuadratureMesh()},{"ggaChoseBecke",s.ggaChoseBecke},
+                 {"xcUniformFirst",s.xcUniformFirst},{"realTRIMBlocks",s.realTRIMBlocks},{"rasterFields",int(s.rasterFields)},
+                 {"xcFitOnRaster",s.xcFitOnRaster},{"rastersResolved",s.rastersResolved},{"rasterSource",RasterSourceName(s.rasterSource)}};
+    return j;
 }
 
 //=== The public readers: each files a deck refusal (FilingDeckRefusals) ==========================================================
@@ -3186,6 +2615,5 @@ void FromJson(const json& j, qcMesh::MeshParams& x) { FilingDeckRefusals([&]{ Fr
 void FromJson(const json& j, RunPolicySpec& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
 void FromJson(const json& j, RunOptions& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
 void FromJson(const json& j, RunSpec& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
-Materials::Material Resolve(RunSpec& spec) { return FilingDeckRefusals([&]{ return ResolveUnfiled(spec); }); }
 
 } // namespace qchem::deck
