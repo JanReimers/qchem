@@ -336,15 +336,16 @@ bool AtomCalculation::RunStage(const SCFParams& asked)
     WireIteratorToCaller();
 
     RecordSmearing(params.SmearingFunction());
-    bool ok = IterateGraph(params, StageMixer(params));   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
+    const bool ok = IterateGraph(params, StageMixer(params));   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
     itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
-    size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)
-    if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) { RebuildSampling(); pilotIterations=PilotGrids(params); ok=Iterator()->Converged(); }
-    CountPilotIterations(pilotIterations);
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
-    ReportResult(Tag(), ok, GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(), 0.0, pilotIterations);
+    // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
+    // run's total is the base's `scfTotal` (ReportRunSCF).
+    ReportResult(Tag(), ok, GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow());
     ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
+    // The pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14).
+    if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) CountPilotIterations(PilotGrids(params));
     return true;
 }
 
@@ -563,7 +564,7 @@ Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>
 AtomCalculation::Restart(const std::string& path, std::shared_ptr<const AtomSetup> setup, const SCFParams& params, Observer onIteration)
 {
     auto R=PrepareRestart(path, std::move(setup), params, std::move(onIteration));
-    if (R) (void)R.Value()->ConvergeStage(params);
+    if (R) { (void)R.Value()->ConvergeStage(params); R.Value()->ReportRunSCF(); }   // a restart is a run: its total, as Converge's
     return R;
 }
 
@@ -943,6 +944,9 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         reconverged+=Iterator()->GetIterationCount();
         RebuildSampling();
+        // this re-convergence's OWN result, in its round's row (as the solid's `gridPilot.reconvergences[i].scf.result`)
+        ReportResult(Tag(), Iterator()->Converged(), Iterator()->GetIterationCount(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow());
+        ReportBasisUsage();
         if (!Iterator()->Converged()) { std::cout<<tag<<"WARNING: the re-convergence on the raised grids did not converge"<<std::endl; break; }
         if (round+1==kAtomPilotRounds) break;
     }

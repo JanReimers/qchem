@@ -361,6 +361,11 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     (void)IterateGraph(params, mixed);   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
     itsGraphStart.reset();   // the graph has iterated: no stage rebuilds from its start
     RebuildSampling();
+    // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
+    // run's total is the base's `scfTotal` (ReportRunSCF).
+    ReportResult(Tag(), Iterator()->Converged(), GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(),
+                 itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()));
+    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     // The pilot builds a fresh iterator per raised mesh, so its re-convergences are counted here (OpenWork row, the atom's twin 00dcde5b0).
     const size_t pilotBefore=itsPilotCost.reconvergeIterations;
     // Accuracy 0 runs no pilot (policy MolecularMeshAtAccuracy0, MoleculeSetup): the mesh is stated and there is no eps to audit against.
@@ -369,12 +374,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     const size_t pilotIterations=itsPilotCost.reconvergeIterations-pilotBefore;
     CountPilotIterations(pilotIterations);
     if (!itsFitConfirmed && Iterator()->Converged()) { itsFitConfirmed=true; CheckCoulombFit(StageDensity(), "converged"); }   // the seed's estimate, confirmed
-
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
-
-    ReportResult(Tag(), Iterator()->Converged(), GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(),
-                 itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()), pilotIterations);
-    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     return true;
 }
 
@@ -1035,6 +1035,10 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         itsPilotCost.reconvergeIterations+=Iterator()->GetIterationCount();
         RebuildSampling();
+        // this re-convergence's OWN result, in its round's row (as the solid's `gridPilot.reconvergences[i].scf.result`)
+        ReportResult(Tag(), Iterator()->Converged(), Iterator()->GetIterationCount(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(),
+                     LastRow(), itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()));
+        ReportBasisUsage();
         if (!Iterator()->Converged()) { itsPilotCost.settled=false; endWhy="the re-convergence on "+MeshName(itsSetup->quadratureMesh)+" did not converge"; break; }
     }
     // FREEZE (§2 rule 4): a session steps every later point on this mesh.  A stated mesh stays stated (it was never the pilot's to move).
@@ -1199,7 +1203,7 @@ Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>
 MoleculeCalculation::Restart(const std::string& path, std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, Observer onIteration)
 {
     auto R=PrepareRestart(path, std::move(setup), scf, std::move(onIteration));
-    if (R) (void)R.Value()->ConvergeStage(scf);   // the restored stage, on the graph PrepareRestart built
+    if (R) { (void)R.Value()->ConvergeStage(scf); R.Value()->ReportRunSCF(); }   // the restored stage, on the graph PrepareRestart built; the run's total
     return R;
 }
 
@@ -1370,6 +1374,7 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
     itsPoint.reset(new MoleculeCalculation(MoleculeCalculation::BuildOnly{}, itsSetup, at, std::move(carry), itsObserver, /*geometryPoint*/true));
     itsPoint->Control(GetControl());             // the session's run control, before the point's SCF polls it
     (void)itsPoint->ConvergeStage(itsSCF);   // the point's SCF on the session's settings; Result() below is its outcome
+    itsPoint->ReportRunSCF();                // the point's run total (scfTotal), as Converge files it
     auto out=itsPoint->Result();
     if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});
     itsSetup=itsPoint->SizedSetup();   // the first point's pilot froze the mesh: every later point steps on it (§2 rule 4)

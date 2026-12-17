@@ -170,8 +170,8 @@ protected:
     //! Etot= (terms)" console line and a \c result section of the run report.  Each facade calls it where its SCF ends, from what
     //! every facade has; a solid's site moments follow as its own lines.  Rendered at Verbose only, since the line already says it.
     //! A Hartree route whose fit basis sits on a mesh (a δ fit, GPW's raster) adds what that mesh lost of the charge, and that charge's energy against \a energyTarget when one is
-    //! stated (user ruling 2026-11-06: reported against eps, not rescaled away).  \a iterations is the RUN's total; \a pilotIterations
-    //! is the share a grid pilot spent re-converging on the grids it raised, printed beside it and filed as \c pilotIterations.
+    //! stated (user ruling 2026-11-06: reported against eps, not rescaled away).  \a iterations is THIS SCF's own (user ruling 2026-12-17, option
+    //! (c)): a pilot's re-convergence files its own result where it ran, and the run's total is \c CalculationImp::ReportRunSCF's.
     //! \a lastRow (null before any iteration) files \c gates: every convergence gate of the last iterate, off ones included, as
     //! {name, threshold (null = off), last, met (null = off)} -- so a reader can tell a run converged on the ENERGY alone from one
     //! that certified a stationary density (user 2026-11-30, OpenWork "GUI: teach the difference between ENERGY convergence and
@@ -179,7 +179,7 @@ protected:
     //! iterate's own report fields (CleanCode D-EMITAT-LOOP; they were EmitAt addenda, \c scf.siteMoments and \c scf.xcRhoRoutes):
     //! \c siteMoments, the integrated (Becke-partitioned) site moments of a polarized density, and \c xcRho, which rho XC was served.
     static void ReportResult(const std::string& label, bool converged, size_t iterations, double charge, const EnergyBreakdown& E,
-                             const SCFIterator::IterationRow* lastRow, double energyTarget=0.0, size_t pilotIterations=0);
+                             const SCFIterator::IterationRow* lastRow, double energyTarget=0.0);
 
     //! \name THE STATE HOOKS each facade answers (the template method's steps)
     //!@{
@@ -466,14 +466,33 @@ protected:
     std::optional<SCFFailure> IteratorFailure(size_t iterations) const;
     //! \brief THE RUN'S SCF ITERATIONS, every kind (V-CALC-IMP step E, lane B 2026-12-16; the solid's since the user's ruling 2026-12-17,
     //! "(a) count them, same as atom and molecule"): the stage's own (\c IterateGraph sets them to its iterator's count; the solid, which
-    //! iterates through its own \c IterateStage, with \c CountStageIterations), and a pilot that re-converges adds its re-convergences
-    //! (\c CountPilotIterations), so the count is the run's, a pilot's included.  A fixed-D audit or a climb is not an iteration.
-    size_t GraphIterations() const {return itsGraphIterations;}
-    void CountStageIterations(size_t n) {itsGraphIterations=n;}    //!< the stage's own, for a kind whose stage iterates itself
-    void CountPilotIterations(size_t n) {itsGraphIterations+=n;}   //!< a pilot's re-convergences, beside the stage's own
+    //! iterates through its own \c IterateStage, with \c CountStageIterations), a stage a policy stopped before it (the solid's
+    //! RestoredOffDirectMinManifold, \c CountStoppedStageIterations), and a pilot's re-convergences (\c CountPilotIterations), so the count
+    //! is the run's, a pilot's included.  A fixed-D audit or a climb is not an iteration.  \c ReportRunSCF files the shares.
+    struct SCFIterationShares
+    {
+        size_t stage   = 0;   //!< the final stage's own
+        size_t stopped = 0;   //!< a stage a policy stopped and replaced (0: none)
+        size_t pilot   = 0;   //!< a grid pilot's re-convergences (0: none)
+        size_t Total() const {return stage+stopped+pilot;}
+    };
+    size_t GraphIterations() const {return itsIterations.Total();}
+    void CountStageIterations(size_t n) {itsIterations=SCFIterationShares{.stage=n};}   //!< a NEW stage's own: the shares restart
+    void CountPilotIterations(size_t n) {itsIterations.pilot+=n;}   //!< a pilot's re-convergences, beside the stage's own
     //! A stage a policy STOPPED and replaced by a new one (the solid's RestoredOffDirectMinManifold), beside the new stage's own: one rule
-    //! with a pilot's re-convergences, which count a stopped round too.
-    void CountStoppedStageIterations(size_t n) {itsGraphIterations+=n;}
+    //! with a pilot's re-convergences, which count a stopped round too (user ruling 2026-12-17 via the controller, the odd-man-out notes).
+    void CountStoppedStageIterations(size_t n) {itsIterations.stopped+=n;}
+    //! The shares as they stand, and putting them back: a pilot that re-converges through the kind's own stage (the solid's) restores the
+    //! stage it started from, then adds its re-convergences.
+    SCFIterationShares IterationShares() const {return itsIterations;}
+    void RestoreIterationShares(const SCFIterationShares& s) {itsIterations=s;}
+    //! \brief THE RUN'S SCF RECORD, filed ONCE where a run ends, every kind alike (user ruling 2026-12-17 on lane B's option (c): "I agree with
+    //! you, (c) looks the best."): a section \c scfTotal at the caller's cursor with \c converged, \c iterations (the run's total,
+    //! \c GraphIterations), the shares beside it when nonzero (\c pilotIterations, \c stoppedStageIterations), and the ANSWER's \c Etot
+    //! (\c Esigma0 beside it on a smeared run).  Each SCF files its OWN \c scf.result where it ran (\c ReportResult); this is the one place
+    //! the run's total lives.  Where the total is not the final stage's own, one console line says how it adds up.  The run ends in
+    //! \c Converge, a kind's \c Restart and a session's point.
+    void ReportRunSCF() const;
     //!@}
 
     //! \name THE STANDING GRAPH (every kind; OOD-SOLID V-CALC-IMP step E open item (2), lane B 2026-12-16): a build (\c Prepare, a
@@ -652,7 +671,7 @@ private:
     //! What the standing graph was built for (see \c StandGraph); empty once it iterated or was dropped.
     struct StandingGraph { SCFAccelerators::Type accelerator; SCFRecipe recipe; std::optional<double> kT; };
     std::optional<StandingGraph> itsStanding;
-    size_t itsGraphIterations=0;        //!< see \c GraphIterations
+    SCFIterationShares itsIterations;   //!< see \c GraphIterations
     std::string itsSaveFailure;          //!< the last \c Checkpoint's failure ("" after a save that succeeded); see \c Checkpoint
     std::shared_ptr<RunControl> itsControl;   //!< see \c Control (null = the process's default, if any)
     std::optional<std::string>  itsStopped;   //!< set by a run-control stop: what stopped it, at which iteration, where the state went

@@ -17,7 +17,7 @@ namespace qchem
 {
 
 void Calculation::ReportResult(const std::string& label, bool converged, size_t iterations, double charge, const EnergyBreakdown& E,
-                               const SCFIterator::IterationRow* lastRow, double energyTarget, size_t pilotIterations)
+                               const SCFIterator::IterationRow* lastRow, double energyTarget)
 {
     namespace rpt = qchem::report;
     const double dq=E.Diagnostic("HartreeChargeError"), dE=E.Diagnostic("HartreeChargeEnergy");
@@ -27,14 +27,13 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
     // result under the `scf` scope of WHATEVER RAN IT -- the run's own SCF at the run, a schedule stage in its `stages[i]` row, a pilot round
     // in its `reconvergences[i]` row, a geometry point in its `geometryPoints[i]` row -- so one writer per scope, and the run sequence says
     // which came last.  ONE SCHEMA on every path (the user: "a consistent key naming scheme so ... the GUI code does not have to try three key
-    // strings to get #iterations"): converged, iterations, charge, Eelec, Etot, gates?, siteMoments?, xcRho?, hartreeCharge*?, pilotIterations?;
+    // strings to get #iterations"): converged, iterations (THIS SCF's own), charge, Eelec, Etot, gates?, siteMoments?, xcRho?, hartreeCharge*?;
     // a path with more facts adds them beside these, never instead.  A reader wanting the run's ANSWER asks the run (Result()), not the report.
     rpt::Scope scf("scf");
     {
         rpt::Section result("result");
         rpt::Set("converged",  converged);
         rpt::Set("iterations", (long)iterations);
-        if (pilotIterations>0) rpt::Set("pilotIterations", (long)pilotIterations);
         rpt::Set("charge",     charge);
         rpt::Set("Eelec",      E.GetElectronicEnergy());
         rpt::Set("Etot",       E.GetTotalEnergy());
@@ -83,7 +82,6 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
     const std::streamsize         prec =std::cout.precision();
     std::cout<<std::fixed<<std::setprecision(11)
              <<"["<<label<<"] "<<(converged ? "CONVERGED" : "NOT converged")<<" iters="<<iterations;
-    if (pilotIterations>0) std::cout<<" (pilot "<<pilotIterations<<")";
     std::cout<<" charge="<<charge
              <<" Eelec="<<E.GetElectronicEnergy()<<" Etot="<<std::setprecision(10)<<E.GetTotalEnergy()<<std::setprecision(11)<<"  (";
     const char* sep="";
@@ -580,6 +578,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
     if (edit) edit(params);
     (void)ConvergeStage(params);
     if (!Stopped()) FinishSchedule(params);   // a single Converge is a one-stage schedule: the kind's pilot runs after it too (the solid's rasters)
+    ReportRunSCF();
     ReportTiming();
     return Result();
 }
@@ -607,11 +606,36 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
         }
         (void)ConvergeStage(stage.params);
         LeaveStage(s, schedule.size(), stage.params);
-        if (Stopped()) return Result();   // a run-control stop ends the SCHEDULE: no later stage, no pilot
+        if (Stopped()) { ReportRunSCF(); return Result(); }   // a run-control stop ends the SCHEDULE: no later stage, no pilot
     }
     FinishSchedule(schedule.back().params);
+    ReportRunSCF();
     ReportTiming();
     return Result();
+}
+
+void CalculationImp::ReportRunSCF() const
+{
+    namespace rpt = qchem::report;
+    const SCFIterationShares& n=itsIterations;
+    rpt::Section total("scfTotal");
+    rpt::Set("converged", !Stopped() && !MakeFailure());
+    rpt::Set("iterations", (long)n.Total());
+    if (n.stopped>0) rpt::Set("stoppedStageIterations", (long)n.stopped);
+    if (n.pilot>0)   rpt::Set("pilotIterations", (long)n.pilot);
+    if (itsScf)   // the answer's energy: the last SCF's (a pilot's last re-convergence when it re-converged)
+    {
+        const EnergyBreakdown E=itsScf->GetEnergy();
+        rpt::Set("Etot", E.GetTotalEnergy());
+        if (const auto e0=E.GetSigmaToZeroEnergy()) rpt::Set("Esigma0", *e0);
+    }
+    if (n.Total()!=n.stage)   // spelled out where it differs from the final stage's own (no `iters=`: anchordiff sums the per-SCF lines)
+    {
+        std::cout<<"["<<Tag()<<"] the run's SCF iterations: "<<n.Total()<<" = "<<n.stage<<" (its stage)";
+        if (n.stopped>0) std::cout<<" + "<<n.stopped<<" (the stage a policy stopped before it)";
+        if (n.pilot>0)   std::cout<<" + "<<n.pilot<<" (the pilot's re-convergences)";
+        std::cout<<std::endl;
+    }
 }
 
 void CalculationImp::ReportTiming()

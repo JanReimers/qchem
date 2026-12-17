@@ -2184,6 +2184,7 @@ SolidCalculation::Restart(const std::string& path, std::shared_ptr<const SolidSe
     {
         (void)R.Value()->ConvergeStage(params);   // the restored stage, as PrepareRestart stood it up
         R.Value()->CalibrateRasters(params);  // C2 step 3: a restart on an unresolved setup is a pilot too
+        R.Value()->ReportRunSCF();   // a restart is a run: its total, as Converge's
     }
     return R;
 }
@@ -2909,15 +2910,11 @@ std::shared_ptr<const SolidSetup> SolidCalculation::SizedSetup() const
 // the molecule's.  The audits and the climbs are fixed-D: no iterations.
 void SolidCalculation::CalibrateRasters(const SCFParams& params)
 {
-    const size_t stageIterations=GraphIterations();
+    const SCFIterationShares stage=IterationShares();   // the stage the pilot started from (a stopped stage's share included)
     const size_t pilotBefore=itsImp->pilotCost.reconvergeIterations;
     RunRasterPilot(params);
-    const size_t pilotIterations=itsImp->pilotCost.reconvergeIterations-pilotBefore;
-    CountStageIterations(stageIterations);
-    CountPilotIterations(pilotIterations);
-    if (pilotIterations>0)   // what IterationCount() answers, spelled out where the pilot made it differ from the stage's own
-        std::cout<<"["<<Tag()<<" raster pilot] the run's SCF iterations: "<<stageIterations<<" (its stage) + "<<pilotIterations
-                 <<" (the pilot's re-convergences) = "<<GraphIterations()<<std::endl;
+    RestoreIterationShares(stage);   // each round's IterateStage recorded its own count: put the stage's back, then add the rounds'
+    CountPilotIterations(itsImp->pilotCost.reconvergeIterations-pilotBefore);   // ReportRunSCF spells the sum out where the run ends
 }
 
 void SolidCalculation::RunRasterPilot(const SCFParams& params)
@@ -5011,6 +5008,7 @@ std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<c
     }
     if (!carry && schedule.size()>1) c->RunRestOf(schedule);
     c->CalibrateRasters(schedule.back().params);   // C2 step 3: on an unresolved setup (a session's first point) the pilot sizes the rasters
+    c->ReportRunSCF();   // the point's run total (scfTotal), as Converge files it
     return c;
 }
 
