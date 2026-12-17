@@ -2693,3 +2693,23 @@ its own row, V-PAIRPROJECTOR-D-BORROW, whose fold-saving measurement is on it (7
 The row as filed:
 
 | [G3] **V-PAIRPROJECTOR-HOME** (user 2026-11-22, a QUESTION to look into, not a known defect: *"Since IrrepCD is passing D into PairProjector, I consider these classes as tightly coupled, which is fine.  But then I want to know where PairProjector lives?  If it is outside qcChargeDensity then we should have design discussion."*; later: *"It might be a non-issue"*) | `PairProjector` is `qchem.BasisSet.PairProjector` (`src/BasisSet/PairProjector.C`), in the BasisSet library, outside ChargeDensity. Born of the user's one-of-N ruling 2026-11-08 (`doc/Records/VOneOfN_D2Design.md` §2): it replaced `Fitting::ScalarProjector`/`DensityProjector` so the density hub names no Fitting type. Implementers: Fitting's fitters, Hubbard_U, BasisSet's GPW/δ views; consumer: ChargeDensity (composite + irrep blocks); passed in by the Hamiltonian terms (`cd->Project(p)`). Today the projector does NOT receive D: it vends a per-block forward, and the density applies it to its own D. The fold-k work (lane A, user ruling (A) 2026-11-22) keeps that direction: `ForwardBlocks` VENDS a multi-block forward, and D stays in ChargeDensity. | a design discussion when this row comes up in the queue; not blocking anything · `src/BasisSet/PairProjector.C`, `src/ChargeDensity/Imp/CompositeCD.C:240` |
+
+## D-ANCHORDIFF-RUN-PAIRING ✅ (lane G 2026-12-17, lane-g-anchordiff-final; filed and closed the same day at the controller's request)
+
+`scripts/anchordiff` compared a multi-run test (a session, a staged solid, a grid pilot's rounds) run i against run i, and reported
+the largest move.  A change that adds a run, such as one more pilot round or a stage, shifts that pairing, so the test's ANSWER was
+compared with an intermediate round of the other log.  Lane S's verdict panel (cloud 20261217-214126) against land81 showed
+`GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_ConvergesThroughARefusedFirstIterate_Panel_Long` at +1.363e-4 (runs 6 -> 7).  Its true
+move, final against final, is +9.212e-6.
+
+Fix: when the run counts differ, dE is the last Etot against the last, and the line reads `runs a -> b, final-vs-final dE`.  Equal
+counts keep the per-run pairing, so an earlier run cannot move unseen behind the last.  The same panel pair then shows two other
+tests' true final moves that the pairing had misstated: `GPW_Al.Γ_Imp_Anneal_Anchor_Panel` +7.417e-6 (paired: +3.2e-6) and
+`GPW_Na2Box.Γ_Becke_Shub_Pol_OrderLostThrows_Panel` -6.716e-6 (paired: 0).
+
+Gate: the land81 panel log against lane S's verdict panel log; four short and long sweep pairs (land97 vs lane-s-boundary and vs
+lane-s-restorecapB, land81 vs land97 short and long) change no line except the run-count-changed ones.
+
+The row as filed:
+
+| [G9] **D-ANCHORDIFF-RUN-PAIRING** (controller 2026-12-17, from lane S's verdict panel) | anchordiff pairs printed Etot lines by INDEX; when a change adds a run (one more pilot round) a test's final energy is paired with an intermediate round and shows a spurious dE (MnO2 RefusedFirstIterate +1.363e-4 vs land81; true final-vs-final +9.2 µHa) | when the run counts differ, compare the LAST Etot of each log and say so; keep the index pairing when the counts match |
