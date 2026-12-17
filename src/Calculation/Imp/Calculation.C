@@ -620,6 +620,15 @@ std::vector<std::string> CalculationImp::MissingVirials() const
     return {"["+Tag()+"] a stress needs a periodic cell, and a "+StateKind()+" has none"};
 }
 
+rvec3vec_t CalculationImp::MakeForces() const
+{
+    throw std::logic_error("["+Tag()+"] MakeForces: a "+StateKind()+" has no force face");
+}
+rmat3d_t CalculationImp::MakeStress(const UnitCell&) const
+{
+    throw std::logic_error("["+Tag()+"] MakeStress: a stress needs a periodic cell, and a "+StateKind()+" has none");
+}
+
 template <class T> std::vector<std::string> tCalculation<T>::MissingGradients() const
 {
     if (!Ham()) throw std::logic_error("["+Tag()+"] MissingGradients: no Hamiltonian yet");

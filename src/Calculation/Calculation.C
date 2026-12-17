@@ -351,6 +351,14 @@ public:
     //! \brief The same for the CELL gradient (a stress).  A kind with no periodic cell answers one named entry, so a driver never
     //! special-cases a kind; the solid answers its Hamiltonian's list.
     virtual std::vector<std::string> MissingVirials() const;
+    //! \brief THE POINT'S FORCE, −dE/dR (Ha/bohr) in \c StateStructure's atom order, at the converged D and its energy-weighted W
+    //! (\c tHamiltonianAt::Forces).  Each kind's own body: the solid refreshes at the stage's density, the molecule at the D its final
+    //! orbitals make (unifying them is a mover, not a refactor).  THROWS before a Converge, while \c MissingGradients is not empty, and on
+    //! a kind with no force (the atom's: its surface is flat, design note §5).
+    virtual rvec3vec_t MakeForces() const;
+    //! \brief THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) on \a cell, the cell this point was built on
+    //! (\c tHamiltonianAt::Stress).  THROWS before a Converge, while \c MissingVirials is not empty, and on a kind with no cell.
+    virtual rmat3d_t   MakeStress(const UnitCell& cell) const;
     //!@}
 
     virtual ~CalculationImp();   //!< out of line: the accelerator's type is this module's import, not its importers'

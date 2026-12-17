@@ -733,6 +733,10 @@ public:
     //! The point's Hamiltonian's \c MissingVirials over its Bloch basis: the terms (and the overlap) without a cell gradient, each named,
     //! plus the mesh partition's refusal.  (Public: see \c CalculationImp's geometry derivatives.)
     std::vector<std::string> MissingVirials() const override;
+    //! The force at the stage's density and its W, every term's plus the Pulay sum (see \c CalculationImp::MakeForces).
+    rvec3vec_t MakeForces() const override;
+    //! The stress at the stage's density and its W on \a cell (see \c CalculationImp::MakeStress).
+    rmat3d_t   MakeStress(const UnitCell& cell) const override;
 
 private:
     //! \name THE FD RESPONSE ORACLE'S DOOR (src/Response/tests, ruling D6) -- the converged run's Hamiltonian,
@@ -826,12 +830,6 @@ private:
     //! D): the Pulay term's input, Tr(W ∂S/∂R) in a force and Tr(W ∂S/∂ε) in a stress, on ANY solid basis (a plane wave's overlap
     //! derivatives are zero; a Bloch Gaussian's are not).  THROWS before a converged run.
     BlockedMatrix MakeEnergyWeightedDensity() const;
-    //! THE POINT'S FORCE, −dE/dR (Ha/bohr) in the structure's atom order: every term's force plus the Pulay sum, at the converged D and W
-    //! (\c tHamiltonianAt::Forces).  For the session's forces request.  THROWS (the Hamiltonian's) while \c MissingGradients is not empty.
-    rvec3vec_t MakeForces() const;
-    //! THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) at the converged D and W on \a cell, the cell this point was built on
-    //! (\c tHamiltonianAt::Stress).  THROWS (the Hamiltonian's) while \c MissingVirials is not empty.
-    rmat3d_t   MakeStress(const UnitCell& cell) const;
     //!@}
     //! Point + run, no SCF: \c Prepare's whole body.
     void BuildFirstStage(std::shared_ptr<const SolidSetup> setup, const SCFParams& params, SCFAccelerators::Type accel, SCFRecipe recipe);

@@ -191,6 +191,9 @@ public:
     //! steps the rest of its points on, so every point integrates on the same mesh (a re-sized mesh per point would make the surface
     //! discontinuous; §2 rule 4).  A stated mesh stays stated.  The setup itself when nothing was piloted.
     std::shared_ptr<const MoleculeSetup> SizedSetup() const {return itsSetup;}
+    //! THE POINT'S FORCE (doc/GeometryOptimizationPlan.md §13), −dE/dR in Ha/bohr in the structure's atom order: every term's force at
+    //! the D the final orbitals make plus the Pulay sum Tr(W ∂S/∂R) at its energy-weighted density W (see \c CalculationImp::MakeForces).
+    rvec3vec_t MakeForces() const override;
 
 private:
     //! The finite-difference response ORACLE (src/Response/tests, ruling D6) drives the SAME Reference/frame/
@@ -265,10 +268,6 @@ private:
     //! \a carry's blocks as a density on THIS point's basis (throws when the blocks do not match): the carry's WorkingDensity, and the
     //! frozen D of a fixed-D finite difference.
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> MakeCarriedDensity(const Carry& carry) const;
-    //! THE POINT'S FORCE (doc/GeometryOptimizationPlan.md §13), −dE/dR in Ha/bohr in the structure's atom order: every term's force at
-    //! the converged D plus the Pulay sum Tr(W ∂S/∂R) at its energy-weighted density W.  For the session's forces request.  THROWS (the
-    //! Hamiltonian's std::logic_error) when \c MissingGradients is not empty, and before a Converge.
-    rvec3vec_t MakeForces() const;
     std::unique_ptr<const Carry> itsCarry;  //!< consumed by the first Converge, which builds the basis it is re-homed onto
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
