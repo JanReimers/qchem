@@ -104,8 +104,17 @@ std::vector<ACBN0Estimate> ACBN0::Details() const
 {
     if (!itsFed) throw std::logic_error("ACBN0::Details before any orbital block was fed");
     std::vector<ACBN0Estimate> out;
-    const Channel& up=itsChannels.at(Spin::Up);
-    const Channel& dn=itsChannels.at(Spin::Down);
+    // AN IMPOSED, FOLDED RUN fed only its irreducible k-blocks: each sum is an IBZ sum, completed here by the term's ONE completion (the
+    // same the term's own n takes; a no-op unfolded).  N-bar_i needs none: it sums each orbital's weight over the manifold's whole
+    // equivalence set, which the fold group maps onto itself (FillHubbardKSumImages refuses a +U list that is not closed under it).
+    auto complete=[&](const Channel& c)
+    {
+        Channel o=c;
+        for (auto* v : {&o.P, &o.Pbare, &o.L, &o.Lbare}) itsTerm.CompleteKSum(*v);
+        return o;
+    };
+    const Channel up=complete(itsChannels.at(Spin::Up));
+    const Channel dn=complete(itsChannels.at(Spin::Down));
     for (size_t M=0;M<itsERI.size();M++)
     {
         ACBN0Estimate e;

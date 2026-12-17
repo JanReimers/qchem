@@ -4220,11 +4220,7 @@ std::vector<qchem::Hamiltonian::ACBN0Estimate> SolidCalculation::EstimateHubbard
 {
     std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> est=itsImp->MakeACBN0OrNull();
     if (!est) throw std::logic_error("SolidCalculation::EstimateHubbardU: this run carries no Hubbard manifold (RunOptions::hubbard)");
-    // ACBN0 walks the wave function's blocks, and an imposed k-mesh run holds only the irreducible ones: its occupations would be the
-    // uncompleted IBZ sum the +U term itself completes (FillHubbardKSumImages).  Refused until the estimator completes it (OpenWork §3).
-    if (itsImp->imposition && !itsImp->imposition->foldDirect.empty() && itsImp->lat->GetLimits()!=ivec3_t(1,1,1))
-        throw std::invalid_argument("SolidCalculation::EstimateHubbardU: ACBN0 on an imposed, folded k mesh is not completed over the fold "
-                                    "group yet (OpenWork §3) -- To fix this, please run free (imposeSymmetry false) or at Gamma");
+    // An imposed, folded run feeds only its irreducible blocks; the estimator completes the k-sum through the term (HubbardChannels::CompleteKSum).
     const auto* wf=Iterator()->GetWaveFunction();
     if (!wf) throw std::logic_error("SolidCalculation::EstimateHubbardU: no wave function yet");
     qchem::Response::FeedOccupiedOrbitals(*est, *wf);       // the orbital walk lives beside MakeReference (D4)
@@ -4252,6 +4248,9 @@ ManifoldWalk WalkManifolds(const qchem::WaveFunction::cWaveFunction& wf, const q
 {
     const size_t nM=hub.Channels().size();
     ManifoldWalk W; W.up.assign(nM,0.0); W.dn.assign(nM,0.0);
+    // Per channel, per manifold, the occupation MATRIX sum f w ell ell^dagger (its real part: the full k-sum is real): an imposed, folded
+    // run walks only its irreducible blocks, so the sum is completed by the term's ONE completion before its trace is taken.
+    std::vector<rmat_t> nUp(nM), nDn(nM);
     auto walk=[&]<class U>(const qchem::Orbitals::TOrbitals<U>& os, const qchem::Irrep& ir)
     {
         const auto* blk=dynamic_cast<const qchem::BasisSet::Orbital_DFT_IBS<U,dcmplx>*>(os.GetBasisSet());
@@ -4271,12 +4270,16 @@ ManifoldWalk WalkManifolds(const qchem::WaveFunction::cWaveFunction& wf, const q
         const double w=ir.sym->GetWeight();
         for (size_t M=0;M<nM;M++)
         {
-            double n=0.0;
-            for (size_t i=0;i<occ.size();i++) for (size_t mu=0;mu<amp[M].rows();mu++) n+=occ[i]->GetOccupation()*std::norm(amp[M](mu,i));
+            const size_t m=amp[M].rows();
+            rmat_t n(m,m,0.0);
+            for (size_t i=0;i<occ.size();i++)
+                for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++)
+                    n(a,b)+=occ[i]->GetOccupation()*std::real(amp[M](a,i)*blazem::conjs(amp[M](b,i)));
             n*=w;
-            if      (ir.ms==qchem::Spin::Up)   W.up[M]+=n;
-            else if (ir.ms==qchem::Spin::Down) W.dn[M]+=n;
-            else { W.up[M]+=0.5*n; W.dn[M]+=0.5*n; }        // the folded doublet: half in each channel
+            auto add=[&](rmat_t& to, double share){ if (to.rows()==0) to=rmat_t(m,m,0.0); to+=share*n; };
+            if      (ir.ms==qchem::Spin::Up)   add(nUp[M],1.0);
+            else if (ir.ms==qchem::Spin::Down) add(nDn[M],1.0);
+            else { add(nUp[M],0.5); add(nDn[M],0.5); }        // the folded doublet: half in each channel
         }
     };
     for (const auto& [ir, blockOrbitals] : wf.OrbitalBlocks())
@@ -4286,6 +4289,11 @@ ManifoldWalk WalkManifolds(const qchem::WaveFunction::cWaveFunction& wf, const q
         else if (const auto* r=dynamic_cast<const qchem::Orbitals::TOrbitals<double>*>(os)) walk(*r, ir);
         else throw std::logic_error("SolidCalculation::WalkManifolds: an orbital set of unknown scalar");
     }
+    const bool fed=std::all_of(nUp.begin(), nUp.end(), [](const rmat_t& x){return x.rows()>0;})
+                && std::all_of(nDn.begin(), nDn.end(), [](const rmat_t& x){return x.rows()>0;});
+    if (fed) { hub.CompleteKSum(nUp); hub.CompleteKSum(nDn); }   // an unfed channel (no occupied level anywhere) is all zero: no completion needed
+    auto tr=[](const rmat_t& x){ double t=0.0; for (size_t a=0;a<x.rows();a++) t+=x(a,a); return t; };
+    for (size_t M=0;M<nM;M++) { W.up[M]=nUp[M].rows() ? tr(nUp[M]) : 0.0; W.dn[M]=nDn[M].rows() ? tr(nDn[M]) : 0.0; }
     return W;
 }
 } // namespace
@@ -4459,6 +4467,15 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
             return Outcome<qchem::Response::QMeshResponse,qchem::Response::ResponseFailure>::Fail({qchem::Response::ResponseFailure::Why::Configuration,
                 "the setup built REAL TRIM blocks (no response was planned), and the linear response is complex-only: state the "
                 "response at setup (RunOptions::Solid::responseQMeshes; a deck does it from its postSCF)"});
+    // AN IMPOSED, FOLDED GROUND STATE holds only its irreducible k-blocks, and the one-site probe breaks the group the fold used: the
+    // response needs the full k mesh (Response::Reference throws on a k-star > 1 block, an invariant no caller can act on).  A deck can ask
+    // for it, so it is refused HERE, as an Outcome, by name (lane H 2026-12-16, OpenWork "+U occupations are WRONG on an imposed, folded k
+    // mesh", remainder; gate ResponsePolarizability.GPW_Si_k222_Imposed_RefusesByName).  Unfolding the IBZ state for the response is its own row.
+    if (itsImp->imposition && !itsImp->imposition->foldDirect.empty() && itsImp->lat->GetLimits()!=ivec3_t(1,1,1))
+        return Outcome<qchem::Response::QMeshResponse,qchem::Response::ResponseFailure>::Fail({qchem::Response::ResponseFailure::Why::Configuration,
+            "the ground state is imposed on a folded k mesh (only the irreducible k-blocks are stored), and the linear response needs the "
+            "full mesh: the one-site probe breaks the group the fold used.  Converge the ground state free (imposeSymmetry false) for the "
+            "response, or at Gamma"});
     if (perturbed.empty()) perturbed=DefaultPerturbed(*hub);
     const FrozenHubbard frozen(itsImp->HubbardTargetOrNull());
     const double noise=std::isfinite(itsImp->lastCommutator) ? std::fabs(itsImp->lastCommutator)

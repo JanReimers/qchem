@@ -1520,6 +1520,23 @@ TEST(ResponsePolarizability, GPW_Si_ImposedGamma_Raster_eqFreeChi)
     EXPECT_NEAR(ci,  cf,  5e-5*std::fabs(cf)) << "an imposed run's response differs from the free run's";
 }
 
+//! THE FOLDED k MESH (lane H 2026-12-16, OpenWork "+U occupations are WRONG on an imposed, folded k mesh", remainder (2)): an IMPOSED
+//! k222 ground state keeps only its irreducible k-blocks (the k-fold), and the one-site probe breaks the group the fold used, so the
+//! response needs the full mesh.  Measured: it never produced a wrong chi -- Response::Reference threw on the k-star > 1 block.  Since
+//! that is reachable from a deck, the facade now REFUSES it as an Outcome, by name, before any work.  (The Γ gate above is one block:
+//! nothing folded, so it still runs.)  Claim: the imposed k222 run refuses as a Configuration failure naming the fold; the free run solves.
+TEST(ResponsePolarizability, GPW_Si_k222_Imposed_RefusesByName)
+{
+    auto i=ConvergedSi(SpinGroup::UnPolarized, 0.0, 0.0, false, ivec3_t(2,2,2), /*impose*/true);
+    auto ri=i->HubbardLinearResponse();
+    ASSERT_FALSE(ri.IsOk()) << "an imposed, folded ground state must not answer a one-site response";
+    EXPECT_EQ(ri.Error().why, Response::ResponseFailure::Why::Configuration);
+    EXPECT_NE(ri.Error().detail.find("folded k mesh"), std::string::npos) << ri.Error().detail;
+    auto f=ConvergedSi(SpinGroup::UnPolarized, 0.0, 0.0, false, ivec3_t(2,2,2), /*impose*/false);
+    auto rf=f->HubbardLinearResponse();
+    EXPECT_TRUE(rf.IsOk()) << "the free k222 run answers: " << (rf.IsOk() ? std::string() : rf.Error().detail);
+}
+
 namespace
 {
 //! KAxisPlan P5 (D5-a): the response on the LITTLE GROUP of (q, J) equals the full-mesh response.  Free Si k222 on the (now

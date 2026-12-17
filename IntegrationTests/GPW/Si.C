@@ -997,7 +997,7 @@ TEST(GPW_Si, k222_Becke_Imp_eqFree)
 // run's raster density is not exactly symmetric; the imposed one is star-averaged).  So each origin also runs the U = 0 pair, and the
 // gate is the +U pair's gap MINUS that one: the fold's own error.  Before the completion that difference was 65 mHa (E_U +0.0655 free
 // against -0.0055 IBZ, the IBZ max lambda 1.377); with it, a few 1e-7.  The spectra carry the floor's density difference (~2e-6).
-struct FoldedHubbardArm { double E=0, EU=0; std::vector<rvec_t> lambda; };
+struct FoldedHubbardArm { double E=0, EU=0; std::vector<rvec_t> lambda; std::vector<double> Ueff, chargeUp, chargeDn, UeffBare, chargeBare, moment; };
 static FoldedHubbardArm SiFoldedHubbardArm(double origin, bool imposed, bool ferro, bool withU=true)
 {
     const Material si=qchem::Materials::Get("Si_diamond");
@@ -1021,7 +1021,17 @@ static FoldedHubbardArm SiFoldedHubbardArm(double origin, bool imposed, bool fer
     EXPECT_TRUE(R) << o.label << ": " << Why(R);
     if (!R) return {};
     EXPECT_NEAR(R->TotalCharge(), 8.0, 1e-6) << o.label;
-    FoldedHubbardArm a{R->Energy(), withU ? R->EnergyTerms()["E_U"] : 0.0, calc->HubbardOccupationSpectra()};
+    FoldedHubbardArm a{R->Energy(), withU ? R->EnergyTerms()["E_U"] : 0.0, calc->HubbardOccupationSpectra(), {}, {}, {}, {}, {}, {}};
+    if (withU)
+    {   // ACBN0 and the [U table] walk on the converged state: both sum per-manifold matrices over the run's k-blocks, which an imposed run
+        // completes through the term's ONE k-sum completion (HubbardChannels::CompleteKSum; it refused a folded run before 2026-12-16)
+        for (const auto& e : calc->EstimateHubbardU())
+        {
+            a.Ueff.push_back(e.Ueff()); a.chargeUp.push_back(e.chargeUp); a.chargeDn.push_back(e.chargeDn);
+            a.UeffBare.push_back(e.UbarBare-e.JbarBare); a.chargeBare.push_back(e.chargeUpBare+e.chargeDnBare);
+        }
+        a.moment=calc->MakeHubbardMoments();
+    }
     return a;
 }
 static void ExpectFoldedHubbardEqFull(bool ferro)
@@ -1037,6 +1047,33 @@ static void ExpectFoldedHubbardEqFull(bool ferro)
         EXPECT_NEAR(gapU, gap0, 1e-6) << "origin " << origin << ": the folded +U run reproduces the full mesh, up to the U=0 floor";
         EXPECT_NEAR(I.EU, F.EU, 1e-6) << "origin " << origin << ": E_U is a function of n, so a wrong n moves it first";
         EXPECT_GT(F.EU, 0.0) << "Sum U/2 lambda(1-lambda) >= 0 on a physical n";
+        // ACBN0 on the folded run.  TWO CLASSES, measured 2026-12-16:
+        //  - the UNRENORMALISED sums (Pbare, Lbare: sum_k w sum_i f ell ell^dagger) are invariant to how a solver picks orbitals inside a
+        //    degenerate multiplet, so the completed IBZ sum IS the full mesh's: U_bare and the bare charge to the ground states' floor.
+        //  - the RENORMALISED ones weight each orbital by its own N-bar_i (paper eq 10a), which is NOT invariant to that pick (Si's valence
+        //    is triply degenerate at Gamma), so even the FREE run's two equivalent Si sites differ (atom-centred origin: 2e-5 Ha in U_eff,
+        //    7e-5 in the charge).  Gated against that spread: the fold may not exceed the method's own ambiguity, measured in the same run.
+        ASSERT_EQ(I.Ueff.size(), F.Ueff.size());
+        ASSERT_EQ(F.Ueff.size(), 2u) << "one p manifold per Si";
+        const double spreadU=std::fabs(F.Ueff[0]-F.Ueff[1]), spreadQ=std::fabs(F.chargeUp[0]-F.chargeUp[1]);
+        for (size_t M=0;M<F.Ueff.size();M++)
+        {
+            std::cout << "[+U fold] ACBN0 manifold " << M << ": U_eff full " << std::setprecision(12) << F.Ueff[M] << " IBZ " << I.Ueff[M]
+                      << " (free sites' spread " << spreadU << ")  bare U " << F.UeffBare[M] << " / " << I.UeffBare[M]
+                      << "  bare charge " << F.chargeBare[M] << " / " << I.chargeBare[M] << std::endl;
+            EXPECT_NEAR(I.UeffBare[M],   F.UeffBare[M],   1e-6) << "origin " << origin << ", manifold " << M << ": ACBN0's bare U (Ha), orbital-pick invariant";
+            // The bare charge is Tr n over both channels: six spin-orbital eigenvalues, each carrying the two ground states' ~2e-6 (the
+            // spectra's floor above), so 6 x 2e-6 with a factor 2 margin (measured 2026-12-16: 1.0e-5 atom-centred, 3.6e-6 bond-centred).
+            EXPECT_NEAR(I.chargeBare[M], F.chargeBare[M], 3e-5) << "origin " << origin << ", manifold " << M << ": the bare Löwdin charge";
+            // Floors, when the spread is ~0 (bond-centred: the fold swaps the sites, no pick ambiguity left): the ground states' own, measured
+            // 1.0e-6 in U and 3.6e-6 in the charge there.
+            EXPECT_LE(std::fabs(I.Ueff[M]-F.Ueff[M]),       2.0*spreadU+5e-6) << "origin " << origin << ", manifold " << M << ": renormalised U within the method's own site spread";
+            EXPECT_LE(std::fabs(I.chargeUp[M]-F.chargeUp[M]), 2.0*spreadQ+3e-5) << "origin " << origin << ", manifold " << M << ": renormalised charge, same";
+            EXPECT_GT(F.Ueff[M], 0.0) << "a screened U on Si p is positive";
+        }
+        ASSERT_EQ(I.moment.size(), F.moment.size());
+        for (size_t M=0;M<F.moment.size();M++)
+            EXPECT_NEAR(I.moment[M], F.moment[M], 1e-5) << "origin " << origin << ", manifold " << M << ": the [U table] walk's moment";
         ASSERT_EQ(I.lambda.size(), F.lambda.size());
         ASSERT_FALSE(F.lambda.empty()) << "the run carries +U";
         for (size_t c=0;c<F.lambda.size();c++)
