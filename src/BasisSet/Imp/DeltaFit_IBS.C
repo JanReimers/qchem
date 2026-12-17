@@ -23,6 +23,7 @@ module qchem.BasisSet.DeltaFit_IBS;
 import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Blaze;
+import qchem.BlasProducts;   // blasm::AddAdjointProduct / AddSlabProduct: the mesh reductions go to BLAS explicitly
 import qchem.Reporting;   // report::Timed -- the setup timing bucket
 import qchem.Parallel;    // WorkerThreads (QCHEM_OPENMP_THREADS): the table build is per-point-block parallel
 
@@ -162,6 +163,55 @@ template <class U> static mat_t<U> MakePhiAt(const Orbital_1E_IBS<U>* bs, const 
 //    partials are added in group order, so H is bit-identical at ANY thread count (the threads share out the groups, not the sum).
 constexpr size_t kRowBatch=1024;
 constexpr size_t kAdjointGroups=16;
+
+// Run fn(0..n-1), threaded when allowed.  Each index writes its own slots (or its own group's partial, summed afterwards in index order),
+// so the result is identical at any thread count; the first exception is rethrown after the loop (an escape would std::terminate).
+template <class F> static void ForEachIndex(size_t n, F&& fn)
+{
+#ifdef QCHEM_OPENMP
+    if (const int nthreads=qchem::InnerThreads(); nthreads>1 && n>1)
+    {
+        std::exception_ptr firstEx;
+        #pragma omp parallel for schedule(dynamic,1) num_threads(nthreads)
+        for (size_t b=0; b<n; b++)
+        {
+            try { fn(b); }
+            catch (...)
+            {
+                #pragma omp critical (xc_grad_images_throw)
+                if (!firstEx) firstEx=std::current_exception();
+            }
+        }
+        if (firstEx) std::rethrow_exception(firstEx);
+        return;
+    }
+#endif
+    for (size_t b=0; b<n; b++) fn(b);
+}
+
+// THE ADJOINT PRODUCT OVER A DENSE TABLE: M = P^dag X over all npts rows, X's rows written by \a fill(lo, hi) just before they are used.
+// The rows are cut into a FIXED partition -- min(kAdjointGroups, the kRowBatch batch count) contiguous groups, chosen from npts alone --
+// and each group's slab is ONE explicit BLAS product into its own n x n partial (blasm::AddAdjointProduct: Blaze keeps an n x n result
+// below 70 x 70 on its own kernel however long the reduction, 6-9x slower on this shape); the partials are added in group order.  So M is
+// bit-identical at ANY thread count; the threads share out the groups (ForEachIndex), never a sum.  Against the former single whole-table
+// product it moves by summation-order roundoff once (lane A 2026-12-17, OpenWork §4 "Becke-route GGA ... ~2/3 serial").
+template <class U, class Fill> static mat_t<U> GroupedAdjoint(const mat_t<U>& P, mat_t<U>& X, Fill&& fill)
+{
+    const size_t npts=P.rows(), n=P.columns(), m=X.columns();
+    if (X.rows()!=npts) throw std::logic_error("DeltaFit_IBS::GroupedAdjoint: X is not over P's rows");
+    const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
+    const size_t ngrp=std::max<size_t>(1, std::min(kAdjointGroups, nbat));
+    std::vector<mat_t<U>> part(ngrp, mat_t<U>(n, m, U(0.0)));
+    ForEachIndex(ngrp, [&](size_t gi)
+    {
+        const size_t lo=gi*npts/ngrp, hi=(gi+1)*npts/ngrp;
+        fill(lo, hi);
+        blasm::AddAdjointProduct(part[gi], P, X, lo, hi);
+    });
+    mat_t<U> M=std::move(part[0]);
+    for (size_t gi=1; gi<ngrp; gi++) M+=part[gi];
+    return M;
+}
 
 // The shared image record of one lattice basis on my points: chunked and threaded exactly as the dense build (MakePhiAt), each chunk asked
 // of the source in point order and appended in chunk order, so the record is identical at any thread count.  \a stride > 1 builds it on
@@ -506,7 +556,7 @@ template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::AdjointBatchedT
                 const double wv=w[lo+q]*v[lo+q];
                 for (size_t i=0; i<n; i++) WP(q,i)=wv*Pb(q,i);
             }
-            part[gi]+=mat_t<U>(blazem::trans(blazem::conj(Pb))*WP);
+            blasm::AddAdjointProduct(part[gi], Pb, WP, 0, hi-lo);   // explicit BLAS: Blaze keeps an n x n < 70 x 70 result on its own kernel
         }
     };
 #ifdef QCHEM_OPENMP
@@ -542,70 +592,22 @@ template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::AdjointDenseT(c
     const rvec_t&        w=itsQuad.GetMesh()->Weights();  // my weights -- they never leave
     assert(v.size()==P.rows());
     qchem::report::Timed timed("scf: XC-mesh quadrature H_xc (all iterations)");
-    mat_t<U> WP(P.rows(), P.columns());
-    auto scale=[&](size_t g)
+    const size_t n=P.columns();
+    // The per-iteration quadrature GEMM (once per XC term per spin): O(npts n^2), the SCF loop's largest bucket on a Becke mesh.
+    // GroupedAdjoint scales each group's rows of WP and hands its slab to BLAS explicitly, over a fixed row partition, threaded.
+    // ⚠ CORRECTED 2026-12-17 (lane A): the note that stood here ("ONE whole-matrix product ... one dispatched zgemm, 34.1 GFlop/s"; MnO,
+    // 48033 x 122) held only because n = 122 clears Blaze's BLAS threshold (an n x n result of >= 70 x 70).  Below it -- LiCoO2 DZVP's 58
+    // functions -- Blaze ran its own kernel, serial, and this product alone was ~1.5 s of a 7 s iteration at 8 threads.  The partition is
+    // fixed by npts, so H does not depend on the OpenMP thread count.
+    mat_t<U> WP(P.rows(), n);
+    const mat_t<U> M=GroupedAdjoint(P, WP, [&](size_t lo, size_t hi)
     {
-        const double wv=w[g]*v[g];
-        for (size_t i=0; i<P.columns(); i++) WP(g,i)=wv*P(g,i);
-    };
-    const size_t n=P.columns(), npts=P.rows();
-    mat_t<U> M(n, n, U(0.0));
-    // The per-iteration quadrature GEMM (once per XC term per spin): O(npts n^2), and with the rho
-    // sampling dispatched to BLAS this is the SCF loop's largest bucket.  The row scaling above is
-    // trivially parallel (row g is private to g) either way; the PRODUCT has two shapes:
-    //
-    //  * WITH BLAZE_BLAS_MODE -- ONE whole-matrix product, NO blocking and NO OpenMP.  Blaze hands a
-    //    product to zgemm only when the DESTINATION is a plain matrix: assigning into a submatrix view
-    //    silently drops it back to Blaze's own kernel.  Measured on this exact shape (48033x122,
-    //    1 thread): whole-matrix 34.1 GFlop/s vs 1.87 for ANY blocked/viewed form -- so blocking to
-    //    halve the flops (Hermitian) or to spread over 8 threads LOSES 13x to save 2x or 8x.  One
-    //    dispatched zgemm beats every hand-parallel arrangement here, and it composes with the pin
-    //    (qchem::FixBlasThreads, 1 by default): see that declaration for when raising it is safe -- at THIS
-//    site there is no concurrent level above, so QCHEM_BLAS_THREADS>1 gives the zgemm the idle cores.
-    //  * WITHOUT it -- the TRIANGULAR, output-blocked, threaded form: H is Hermitian and chmat_t
-    //    stores i<=j, so column block [j0,j1) needs only rows [0,j1) of the left operand.  Every
-    //    element M(i,j) is still ONE dot product over ALL mesh points accumulated by ONE thread in the
-    //    serial order (a partition of the OUTPUT, not of the reduction), so it is bit-identical at any
-    //    thread count.  Blocks carry unequal work, hence dynamic scheduling over ~4 blocks per thread.
-    //
-    // Either way only the upper triangle is READ below; the retired `½(M+M†)` symmetrisation acted on
-    // roundoff alone (w and v are real, so M is Hermitian in exact arithmetic).
-#ifdef BLAZE_BLAS_MODE
-#ifdef QCHEM_OPENMP
-    if (const int nthreads=qchem::InnerThreads(); nthreads>1)
-    {
-        #pragma omp parallel for schedule(static) num_threads(nthreads)
-        for (size_t g=0; g<npts; g++) scale(g);
-    }
-    else
-#endif
-        for (size_t g=0; g<npts; g++) scale(g);
-    M = blazem::trans(blazem::conj(P))*WP;                    // one zgemm; see the note above
-#else
-    auto triBlock=[&](size_t j0, size_t nj)
-    {
-        const size_t j1=j0+nj;
-        blazem::submatrix(M,0,j0,j1,nj) = blazem::trans(blazem::conj(blazem::submatrix(P,0,size_t(0),npts,j1)))
-                                        * blazem::submatrix(WP,0,j0,npts,nj);
-    };
-#ifdef QCHEM_OPENMP
-    const int nthreads=qchem::InnerThreads();
-    if (nthreads>1)
-    {
-        #pragma omp parallel for schedule(static) num_threads(nthreads)
-        for (size_t g=0; g<npts; g++) scale(g);
-        const size_t blk=std::max<size_t>(1, (n+4*size_t(nthreads)-1)/(4*size_t(nthreads)));
-        const size_t nb=(n+blk-1)/blk;
-        #pragma omp parallel for schedule(dynamic,1) num_threads(nthreads)
-        for (size_t b=0; b<nb; b++) triBlock(b*blk, std::min(blk, n-b*blk));
-    }
-    else
-#endif
-    {
-        for (size_t g=0; g<npts; g++) scale(g);
-        triBlock(0, n);
-    }
-#endif
+        for (size_t g=lo; g<hi; g++)
+        {
+            const double wv=w[g]*v[g];
+            for (size_t i=0; i<n; i++) WP(g,i)=wv*P(g,i);
+        }
+    });
     hmat_t<U> H(n);
     for (size_t i=0; i<n; i++)
         for (size_t j=i; j<n; j++)
@@ -831,31 +833,6 @@ template <class U> static std::array<mat_t<U>,3> MakeGradPhiAt(const Orbital_1E_
 #endif
     for (size_t b=0; b<nblk; b++) fill(b);
     return G;
-}
-
-// Run fn(0..n-1), threaded when allowed.  Each index writes its own slots (or its own group's partial, summed afterwards in index order),
-// so the result is identical at any thread count; the first exception is rethrown after the loop (an escape would std::terminate).
-template <class F> static void ForEachIndex(size_t n, F&& fn)
-{
-#ifdef QCHEM_OPENMP
-    if (const int nthreads=qchem::InnerThreads(); nthreads>1 && n>1)
-    {
-        std::exception_ptr firstEx;
-        #pragma omp parallel for schedule(dynamic,1) num_threads(nthreads)
-        for (size_t b=0; b<n; b++)
-        {
-            try { fn(b); }
-            catch (...)
-            {
-                #pragma omp critical (xc_grad_images_throw)
-                if (!firstEx) firstEx=std::current_exception();
-            }
-        }
-        if (firstEx) std::rethrow_exception(firstEx);
-        return;
-    }
-#endif
-    for (size_t b=0; b<n; b++) fn(b);
 }
 
 // The shared GRADIENT image records of one lattice basis on my points: chunked as BuildImages, each chunk's three records appended in
@@ -1141,7 +1118,7 @@ template <class T> template <class U> const PairProjection<U>& DeltaFit_IBS<T>::
     });
 }
 
-// [∇ρ]_{aN+g} = 2 Re Σ_i ∂_aΦ_gi conj([Φ D]_gi).  Dense: the former single GEMM, unchanged.  Images: per row batch, threaded over
+// [∇ρ]_{aN+g} = 2 Re Σ_i ∂_aΦ_gi conj([Φ D]_gi).  Dense: the same row batches, threaded, Φ D by explicit BLAS per batch.  Images: per row batch, threaded over
 // batches (each writes its own rows).
 template <class T> template <class U> rvec_t DeltaFit_IBS<T>::GradForward(const PhiRows<U>& P, const GradPhiRows<U>& G, const hmat_t<U>& D) const
 {
@@ -1163,7 +1140,31 @@ template <class T> template <class U> rvec_t DeltaFit_IBS<T>::GradForward(const 
                 out[a*npts+lo+g]=2.0*std::real(acc);   // grad(chi_i conj chi_j): two conjugate halves for a Hermitian D
             }
     };
-    if (P.IsDense() && G.IsDense()) {rows(P.Dense(), G.Dense(), 0); return out;}
+    if (P.IsDense() && G.IsDense())
+    {
+        // The dense tables: the same fixed row batches as the images branch, threaded, each batch's Phi D one explicit BLAS slab product
+        // into its own rows of PD (no copy of the table).  Row g of the output depends on row g alone: bit-identical at any thread count
+        // (lane A 2026-12-17: this loop was serial, ~0.9 s of a 7 s LiCoO2 DZVP iteration at 8 threads).
+        const mat_t<U>& Pd=P.Dense();
+        const GradRows<U>& Gd=G.Dense();
+        mat_t<U> PD(npts, n, U(0.0));
+        const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
+        ForEachIndex(nbat, [&](size_t b)
+        {
+            const size_t lo=b*kRowBatch, hi=std::min(npts, lo+kRowBatch);
+            blasm::AddSlabProduct(PD, Pd, Dm, lo, hi);
+            for (int a=0; a<3; a++)
+                for (size_t g=lo; g<hi; g++)
+                {
+                    U acc{};
+                    for (size_t i=0; i<n; i++)
+                        if constexpr (std::is_same_v<U,dcmplx>) acc+=Gd[a](g,i)*std::conj(PD(g,i));
+                        else                                    acc+=Gd[a](g,i)*PD(g,i);
+                    out[a*npts+g]=2.0*std::real(acc);
+                }
+        });
+        return out;
+    }
     const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
     ForEachIndex(nbat, [&](size_t b)
     {
@@ -1173,7 +1174,7 @@ template <class T> template <class U> rvec_t DeltaFit_IBS<T>::GradForward(const 
     return out;
 }
 
-// H = M + M†, M = Φ† C, C_gi = w_g Σ_a c_{aN+g} ∂_aΦ_gi.  Dense: one GEMM, unchanged.  Images: Σ over row batches, each group of batches
+// H = M + M†, M = Φ† C, C_gi = w_g Σ_a c_{aN+g} ∂_aΦ_gi.  Dense: the fixed row partition (GroupedAdjoint).  Images: Σ over row batches, each group of batches
 // summed in order into its own partial and the partials added in group order (kAdjointGroups): identical at any thread count.
 template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::GradAdjoint(const PhiRows<U>& P, const GradPhiRows<U>& G, const rvec_t& c) const
 {
@@ -1181,19 +1182,23 @@ template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::GradAdjoint(con
     if (c.size()!=3*npts) throw std::invalid_argument("DeltaFit_IBS::GradAdjoint: the field is not three components on my points");
     const rvec_t& w=itsQuad.GetMesh()->Weights();
     qchem::report::Timed timed("scf: XC-mesh quadrature H_xc gradient part (all iterations)");
-    auto part=[&](const mat_t<U>& Pb, const GradRows<U>& Gb, size_t lo) -> mat_t<U>
+    // C_qi for the rows [lo, hi) of a (batch of the) table, into rows [at, at + hi - lo) of C.
+    auto fillC=[&](mat_t<U>& C, const GradRows<U>& Gb, size_t lo, size_t hi, size_t at)
     {
-        mat_t<U> C(Pb.rows(), n);
-        for (size_t q=0; q<Pb.rows(); q++)
+        for (size_t g=lo; g<hi; g++)
         {
-            const size_t g=lo+q;
+            const size_t q=g-lo+at;
             const double cx=w[g]*c[g], cy=w[g]*c[npts+g], cz=w[g]*c[2*npts+g];
             for (size_t i=0; i<n; i++) C(q,i)=cx*Gb[0](q,i)+cy*Gb[1](q,i)+cz*Gb[2](q,i);
         }
-        return mat_t<U>(blazem::trans(blazem::conj(Pb))*C);   // M_ij = sum_g conj(Phi_gi) C_gj
     };
     mat_t<U> M;
-    if (P.IsDense() && G.IsDense()) M=part(P.Dense(), G.Dense(), 0);
+    if (P.IsDense() && G.IsDense())   // the fixed row partition, threaded, each group's slab one explicit BLAS product (GroupedAdjoint)
+    {
+        const GradRows<U>& Gd=G.Dense();
+        mat_t<U> C(npts, n);
+        M=GroupedAdjoint(P.Dense(), C, [&](size_t lo, size_t hi){fillC(C, Gd, lo, hi, lo);});
+    }
     else
     {
         const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
@@ -1205,7 +1210,11 @@ template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::GradAdjoint(con
             for (size_t b=b0; b<b1; b++)
             {
                 const size_t lo=b*kRowBatch, hi=std::min(npts, lo+kRowBatch);
-                parts[gi]+=part(Rows(P, lo, hi), GradBatch(G, lo, hi), lo);
+                const mat_t<U> Pb=Rows(P, lo, hi);
+                const GradRows<U> Gb=GradBatch(G, lo, hi);
+                mat_t<U> C(hi-lo, n);
+                fillC(C, Gb, lo, hi, 0);
+                blasm::AddAdjointProduct(parts[gi], Pb, C, 0, hi-lo);   // M_ij += sum_g conj(Phi_gi) C_gj, explicit BLAS
             }
         });
         M=std::move(parts[0]);

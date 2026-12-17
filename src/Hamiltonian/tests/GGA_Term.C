@@ -27,6 +27,7 @@ import qchem.Structure;
 import qchem.Symmetry.Irrep;
 import qchem.Types;
 import qchem.Blaze;
+import qchem.Parallel;                            // ScopedWorkerThreads: the thread-count gate
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
 using namespace qchem;
 using namespace qchem::Hamiltonian;
@@ -132,4 +133,23 @@ TEST(GGATerm, ItsEnergyIsNotTheLDAsAndItsSigmaIsSampled)
     double gmax=0.0;
     for (const auto& v : g) gmax=std::max(gmax, std::sqrt(v*v));
     EXPECT_GT(gmax, 1.0) << "the term's density gradient is sampled (a molecule's density varies)";
+}
+
+// The dense Phi tables' products run over a FIXED row partition (DeltaFit_IBS GroupedAdjoint, the forward's row batches; lane A
+// 2026-12-17): H and E_xc are bit-identical at any OpenMP thread count, so the gate is equality, not a tolerance (CLAUDE.md: a change at a
+// thread count beyond roundoff is a defect, and a partition of the output or a fixed reduction partition leaves none).
+TEST(GGATerm, ItsMatrixAndEnergyAreIdenticalAtAnyThreadCount)
+{
+    Rig rig;
+    const size_t n=rig.block->GetNumFunctions();
+    const hmat_t<double> D=SomePSD_D(n, 0.3);
+    hmat_t<double> H1; double E1=0.0;
+    { const ScopedWorkerThreads one(1); H1=rig.H(D); E1=rig.Exc(D); }
+    for (int threads : {3, 4, 7})
+    {
+        const ScopedWorkerThreads scope(threads);
+        const hmat_t<double> H=rig.H(D);
+        EXPECT_EQ(rig.Exc(D), E1) << "E_xc at " << threads << " threads";
+        for (size_t i=0; i<n; i++) for (size_t j=0; j<n; j++) ASSERT_EQ(H(i,j), H1(i,j)) << "H(" << i << "," << j << ") at " << threads << " threads";
+    }
 }
