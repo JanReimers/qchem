@@ -178,6 +178,7 @@ private:
     friend ::RunDiagnosticsTests;
     bool                itsConverged = false; //!< the last attempt's verdict -- ChargeSloshed() needs it
     double              itsSeedOrder = 0.0;   //!< the RAW seed's max_A |mu_A|, taken before Init consumes it
+    bool                itsSeedOrderTaken = false;   //!< the run's FIRST seed was measured: a pilot re-convergence's carried D is no raw seed
     bool                itsHasBasins = false; //!< the XC quadrature owns an atom-centred partition at all
     std::vector<double> itsOrder;             //!< per iteration, max_A |mu_A| (integrated)
     std::vector<double> itsEee;               //!< per iteration, the Hartree term
@@ -526,6 +527,13 @@ public:
         std::vector<double> trDdH; double sNormDH=0.0, fdΔ=0.0; GridAuditElement maxElement;
     };
     struct GridAuditVerdict { std::string audit, status; double alias=0.0; };   //!< one grids.audit* entry (audit = its key)
+    //! \brief ONE NEAR-NULL OVERLAP DIRECTION's reading (the conditioning verdict, user ruling 2026-12-17 "1. yes"; lane S): u is a unit
+    //! eigenvector of a block's S with one of the \c kNearNullDirections smallest eigenvalues λ_u, and its orthonormalised function's level moves
+    //! by δε_u = Re⟨u|ΔH|u⟩/λ_u when H changes by ΔH (H_run − H_reference).  \c weyl = ‖ΔH‖₂/λ_u, the RIGOROUS worst case (printed, never a
+    //! verdict); \c occ = n_u = w_k λ_u Re⟨u|D|u⟩, the direction's BZ-weighted occupation.  \c byTerm: each term's share, in \c terms' order.
+    //! \c level = Re⟨u|H_run|u⟩/λ_u, the direction's own energy (where its function sits against the frontier: a report column).
+    struct NearNullRow { std::string spin; size_t block=0, k=0; double lambda=0.0, occ=0.0, shift=0.0, weyl=0.0, level=0.0; std::vector<double> byTerm; };
+    static constexpr size_t kNearNullDirections=4;   //!< per k-block: the smallest-λ S directions the verdict reads (measured: 4 cover the near-null cluster)
     struct GridAuditResult
     {
         std::string reference;                 //!< the reference: its rasters' x, or the egg-box shift
@@ -533,6 +541,7 @@ public:
         std::vector<GridAuditTerm> terms;      //!< every term, in the Hamiltonian's order (analytic terms read 0)
         double maxAbsΔH=0.0, ΔE=0.0;           //!< the whole Hamiltonian's (ΔE = E_run - E_reference)
         double fdΔ=0.0;                        //!< the whole Hamiltonian's stationarity reading (\c GridAuditTerm::fdΔ of ΣΔH)
+        std::vector<NearNullRow> nearNull;     //!< every block's near-null directions, canonical channel order then k (\c NearNullRow)
     };
     static constexpr double kReferenceMargin=8.0;   //!< EMPIRICAL: the audit's default x_ref - x_run, chosen for the tail ratio \c GridAudit derives
     static constexpr int    kPilotRounds=4;         //!< the pilot's cap on audit + re-convergence rounds (\c CalibrateRasters)
@@ -541,8 +550,8 @@ public:
     //! \c need = the raster exponent x it demands (0 = the term meets both conditions at \a xRun, its delivered x):
     //!   - the ENERGY (or, \a onH, the matrix element) against \a target, through the rigorous shape (\c GridAccuracy::MeasuredDemand);
     //!   - STATIONARITY (lane B 2026-11-30, controller design): the term's \c fdΔ against the stage's own [F,D] gate \a minFD; an unstationary
-    //!     term demands the conditioning bound \a xConditioning = ln(1/lambda_min(S)) (the alias e^-x no larger than the frame's
-    //!     amplification), or one rung (\c kQuotientRasterRung) above \a xRun once it is past that.
+    //!     term demands \a xConditioning, the conditioning verdict's raster (policy ConditioningVerdict; 0 = none), or one rung
+    //!     (\c kQuotientRasterRung) above \a xRun, whichever is larger.
     //! Public so a fixed-D gate asks the pilot's own question (GPW_MnO2 ..._PilotSeesTheBallRasterMissAtFixedD).
     struct RasterTermVerdict { double need=0.0; bool energyOver=false, unstationary=false; };
     static RasterTermVerdict JudgeRasterTerm(const GridAuditTerm& T, double xRun, double target, bool onH, const std::optional<double>& minFD,

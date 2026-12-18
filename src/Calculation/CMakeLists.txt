@@ -3,7 +3,7 @@
 # aggregate library (it leans on the basis/Hamiltonian/accelerator/iterator pieces already linked
 # there).  The Imp #includes nlohmann/json for the two json factories, so the json include lands here.
 target_sources(qchem PRIVATE Imp/MoleculeCalculation.C Imp/Calculation.C
-    Imp/AtomCalculation.C Imp/SolidCalculation.C Imp/SolidSetup.C Imp/MoleculeSetup.C Imp/AtomSetup.C Imp/ValenceBasisGen.C Imp/Materials.C Imp/SolidState.C Imp/SCFState.C Imp/StateDensity.C Imp/SolidGeometryModel.C Imp/MoleculeGeometryModel.C Imp/StateView.C Imp/BandFields.C Imp/DeckJson.C Imp/DeckResolve.C Imp/DeckFiles.C Imp/DeckFactory.C Imp/DeckRun.C Internal/Imp/DeckHelpers.C Internal/Imp/DeckAdmission.C Internal/Imp/DeckRelax.C Imp/PseudoAtomOrbital.C Imp/AuditFootprint.C Imp/SetupDecisions.C Imp/SCFRecipe.C Imp/BasisMenu.C Imp/RasterPilotXC.C Imp/RasterPilotBall.C Imp/BeckeMeshClimb.C Imp/XCRoutePolicy.C Imp/Policy.C Imp/PPBasisCorePolicy.C Imp/BasisKindPolicy.C Imp/KindDefaultsPolicy.C Imp/DispersionPolicy.C Imp/PartitionPolicy.C Imp/StatedOccupationPolicy.C Imp/GDMEnergyFloorPolicy.C Imp/BasisUsageHistory.C Imp/GeometryOptimizer.C Imp/WyckoffMap.C)
+    Imp/AtomCalculation.C Imp/SolidCalculation.C Imp/SolidSetup.C Imp/MoleculeSetup.C Imp/AtomSetup.C Imp/ValenceBasisGen.C Imp/Materials.C Imp/SolidState.C Imp/SCFState.C Imp/StateDensity.C Imp/SolidGeometryModel.C Imp/MoleculeGeometryModel.C Imp/StateView.C Imp/BandFields.C Imp/DeckJson.C Imp/DeckResolve.C Imp/DeckFiles.C Imp/DeckFactory.C Imp/DeckRun.C Internal/Imp/DeckHelpers.C Internal/Imp/DeckAdmission.C Internal/Imp/DeckRelax.C Imp/PseudoAtomOrbital.C Imp/AuditFootprint.C Imp/SetupDecisions.C Imp/SCFRecipe.C Imp/BasisMenu.C Imp/RasterPilotXC.C Imp/RasterPilotBall.C Imp/BeckeMeshClimb.C Imp/XCRoutePolicy.C Imp/Policy.C Imp/ConditioningVerdictPolicy.C Imp/PPBasisCorePolicy.C Imp/BasisKindPolicy.C Imp/KindDefaultsPolicy.C Imp/DispersionPolicy.C Imp/PartitionPolicy.C Imp/StatedOccupationPolicy.C Imp/GDMEnergyFloorPolicy.C Imp/BasisUsageHistory.C Imp/GeometryOptimizer.C Imp/WyckoffMap.C)
 # qchem.Materials reads the `pp` (pseudopotential set name) field of src/Structure/Data/materials.json at run time; the set is qchem.Pseudopotential.Set's.
 # The structure fields are qcStructure's (qchem.StructureData).
 target_compile_definitions(qchem PRIVATE ${StructureDataPath})
@@ -57,6 +57,7 @@ target_sources(qchem PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES
     DispersionPolicy.C                    # the dispersion model's parameters per functional, its refusals (OpenWork §2 D3 row, lane A 2026-12-02)
     PartitionPolicy.C                     # the site partition's refusals: radii, Laqua on a geometry run (lane B 2026-12-08)
     StatedOccupationPolicy.C              # a stated per-irrep fill: its refusals and its row, every kind (lane S 2026-12-17)
+    ConditioningVerdictPolicy.C           # the raster and ball against the basis's near-null overlap directions (lane S 2026-12-17)
     XCRoutePolicy.C                       # selector A: when the raster pilot leaves the uniform XC route for the Becke mesh (lane B 2026-11-26)
     SeedPolicy.C
     RunOptions.C                          # THE one options tree (V-FACADE-PARITY P0b-2)
