@@ -2674,3 +2674,16 @@ TEST(HamiltonianForces, PROBE_LiCoO2DZVP_FixedD0)
     FixedDLevels("cf8 grids",    j, r0state, Stated({"solid.cutoffFactor=8","solid.tolerances.rasterX=5.59979","solid.tolerances.vlocRasterX=17.627","solid.tolerances.xcRasterX=0"}));
     FixedDLevels("cf8 x12/20",   j, r0state, Stated({"solid.cutoffFactor=8","solid.tolerances.rasterX=12","solid.tolerances.vlocRasterX=20","solid.tolerances.xcRasterX=0"}));
 }
+
+// The TZV2P twin (CLOUD: ~15 GB on the round-1 grids): round 0's D REGENERATED (the cloud run's saved state is the failed round 1),
+// then held fixed on round 0's grids, the verdict's round-1 raise (x 8.33 / 12.8, cf 4: the grids GDM failed on) and cf 8.
+TEST(HamiltonianForces, PROBE_LiCoO2TZV2P_FixedD0)
+{
+    using namespace NearNull;
+    const auto j=LoadVoltageDeck("LiCoO2_U332_k222_TZV2P");
+    const Sets r0=Stated({"solid.cutoffFactor=2","solid.tolerances.rasterX=0","solid.tolerances.vlocRasterX=0","solid.tolerances.xcRasterX=0"});
+    const std::string st=RegenerateState(j, r0, "TZV2P");
+    FixedDLevels("TZV2P round0 grids", j, st, r0);
+    FixedDLevels("TZV2P round1 grids", j, st, Stated({"solid.cutoffFactor=4","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
+    FixedDLevels("TZV2P cf8 grids",    j, st, Stated({"solid.cutoffFactor=8","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
+}
