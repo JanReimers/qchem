@@ -396,7 +396,6 @@ struct SolidCalculation::Imp
     SolidCalculation::RasterPilotCost pilotCost;   //!< what the pilot cost (\c PilotCost)
     //! \brief The D's GENERATION: bumped by every SCF stage and every restored density, so an audit result can say which D it measured.
     size_t dGeneration = 0;
-    CarryRule carry = CarryRule::AO;   //!< a geometry point (MakePoint): how a carry moves onto this basis (its model's rule)
     //! \brief The pilot's last round's raster audit (x + kReferenceMargin, no XC rung) and the D generation it measured: a postSCF
     //! \c GridAudit at the same margin on the same D is that audit, so it is REUSED, not re-measured (lane H beta (d): 2,460 s on Li q3).
     std::optional<SolidCalculation::GridAuditResult> pilotLastAudit;
@@ -5127,7 +5126,6 @@ std::unique_ptr<SolidCalculation> SolidCalculation::MakePoint(const SolidGeometr
     c->Control(std::move(control));   // the session's run control, before any SCF of this point polls it
     // A SURFACE POINT: its client consumes matrix elements (a geometry -- forces, a path), so a pilot sizes on max|dH_ij|.
     c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;
-    c->itsImp->carry=model.DensityCarry();
     auto setup=GeometryClientSetup(model.Setup());   // the rigorous pilot start and the XC mesh that follows the atoms (PrepareGeometryPoint too)
     qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
     c->BuildPoint(std::move(setup), at.lattice, at.mol);
@@ -5138,7 +5136,7 @@ std::unique_ptr<SolidCalculation> SolidCalculation::MakePoint(const SolidGeometr
     return c;
 }
 
-void SolidCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule)
+void SolidCalculation::ConvergeFrom(std::optional<GeometryCarry> carry, const std::vector<SCFStage>& schedule)
 {
     if (schedule.empty())
         throw std::runtime_error("SolidCalculation: an EMPTY schedule has no meaning -- pass at least one stage.");
@@ -5153,16 +5151,12 @@ void SolidCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, c
         }
         else
         {
-            // THE CARRY: the previous point's D, block for block, onto this point's basis -- the same recipe at moved atoms, so the
-            // block layout (k, size, realness) is the one RestoreDensity asserts.  A WorkingDensity, NOT a restored one: the
-            // Hamiltonian moved with the atoms, so the Auto policy's carried-stage branch (Null + Pulay on D) applies.
-            const SpinGroup g=itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
-            SavedState moved=carry->state;
-            CarryOnto(moved, *BasisView(), g, itsImp->carry);   // the model's rule (AO: D verbatim, the overlap swapped)
-            auto cd=RestoreDensity(moved, *BasisView(), g, itsImp->setup->densityMaker);
-            if (!cd) throw std::logic_error("SolidCalculation::ConvergeFrom: the carried density does not fit the new point: "+cd.Error().details);
+            // THE CARRY: the previous point's density itself, already moved onto this point's basis (V-PES-ISP step 5b, tDM_CD::MoveOnto
+            // by the model's rule).  A WorkingDensity, NOT a restored one: the Hamiltonian moved with the atoms, so the Auto policy's
+            // carried-stage branch (Null + Pulay on D) applies.
+            if (!carry->density) throw std::invalid_argument("SolidCalculation::ConvergeFrom: a carry with no density");
             const SCFStage& last=schedule.back();
-            StartFrom(cd.TakeValue(), last.params, last.accelerator, last.recipe, /*restored*/false, /*exactResume*/false, /*adopt*/false);
+            StartFrom(std::move(carry->density), last.params, last.accelerator, last.recipe, /*restored*/false, /*exactResume*/false, /*adopt*/false);
             (void)ConvergeStage(last.params);
         }
     }

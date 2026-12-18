@@ -36,7 +36,86 @@ SCFParams Tight()
     SCFParams p; p.NMaxIter=100; p.MinΔρPerElectron=1e-9;
     return p;
 }
+//! \a h2o with every atom moved by the factor \a f about the centroid (its point group kept).
+Molecule Stretched(const Molecule& h2o, double f)
+{
+    std::vector<rvec3_t> R; h2o.ForEachSite([&](int, const rvec3_t& r, bool){ R.push_back(r); });
+    rvec3_t c(0,0,0); for (const auto& r : R) c+=r; c/=double(R.size());
+    for (auto& r : R) r=c+f*(r-c);
+    std::shared_ptr<Structure> st=h2o.Clone(); st->MoveSites(R);
+    return dynamic_cast<const Molecule&>(*st);
+}
+//! A converged H2O (HF dzvp, \a imposed or free) handing its density over for a move (\c ReleaseForMove), and its point.
+struct Handed
+{
+    std::unique_ptr<MoleculeCalculation> point;
+    std::unique_ptr<ChargeDensity::rDM_CD> density;
+};
+Handed ConvergedH2O(bool imposed)
+{
+    RunOptions o{.model=Model::HF, .scf=Tight(), .molecule={.basis="dzvp"}}; o.imposeSymmetry=imposed;
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), o)).TakeValue(); (void)c->Converge();
+    EXPECT_TRUE(c->IsConverged());
+    auto d=c->ReleaseForMove();
+    return {std::move(c), std::move(d)};
+}
+//! The point at the stretched geometry, built up to its graph: only its basis is read by a move.
+std::unique_ptr<MoleculeCalculation> StretchedPoint(bool imposed)
+{
+    RunOptions o{.model=Model::HF, .scf=Tight(), .molecule={.basis="dzvp"}}; o.imposeSymmetry=imposed;
+    return MoleculeCalculation::Prepare(MoleculeSetup::Resolve(Stretched(GetMolecule("H2O"), 1.02), o)).TakeValue();
+}
 } // namespace
+
+// tDM_CD::MoveOnto (V-PES-ISP step 5b; user 2026-12-18 "1. yes, MoveOnto"): the density MOVES ITSELF onto a basis at moved atoms, in place.
+// The AO rule keeps D (so N holds only to first order in the move); it reads only the moved basis afterwards (the old point is dropped
+// before it is sampled), and it is a new density (a new Version: every term rebuilds).
+TEST(DensityMoveOnto, AnAOMoveReadsOnlyTheMovedBasisAndIsANewDensity)
+{
+    Handed h=ConvergedH2O(false);
+    const size_t v0=h.density->Version();
+    EXPECT_NEAR(h.density->GetTotalCharge(), 10.0, 1e-8) << "the converged point's own density";
+    auto next=StretchedPoint(false);
+    auto moved=next->MoveOntoThisBasis(*h.density, CarryRule::AO);
+    ASSERT_TRUE(moved) << moved.Error().why;
+    EXPECT_GT(moved.Value(), 0u);
+    EXPECT_NE(h.density->Version(), v0) << "a moved density is a new density";
+    const double N=h.density->GetTotalCharge();
+    EXPECT_GT(std::abs(N-10.0), 1e-5) << "Tr D S' on the moved basis: the AO carry holds N only to first order (else nothing moved)";
+    const rvec3_t r(0.1, -0.2, 0.3);
+    const double rho=(*h.density)(r);
+    h.point.reset();   // the old point and its basis go: the moved density must not read them
+    EXPECT_EQ(h.density->GetTotalCharge(), N);
+    EXPECT_EQ((*h.density)(r), rho) << "rho(r) is the moved basis's, bit for bit, with the old basis gone";
+}
+
+// The Löwdin rule takes D through D' = A D A†, A = S'^-1/2 S^1/2: N is exact on the moved basis (the AO rule's is not, test above).
+TEST(DensityMoveOnto, ALowdinMoveHoldsNExactlyOnTheMovedBasis)
+{
+    Handed h=ConvergedH2O(false);
+    auto next=StretchedPoint(false);
+    auto moved=next->MoveOntoThisBasis(*h.density, CarryRule::Lowdin);
+    ASSERT_TRUE(moved) << moved.Error().why;
+    EXPECT_NEAR(h.density->GetTotalCharge(), 10.0, 1e-10);
+}
+
+// A move whose basis has other irreps (a C2v-blocked density onto an unblocked basis) is REFUSED, and the density is untouched: the
+// composite checks every block before any block moves.
+TEST(DensityMoveOnto, ASymmetryChangingMoveIsRefusedAndLeavesTheDensityUntouched)
+{
+    Handed h=ConvergedH2O(true);
+    const size_t v0=h.density->Version();
+    const double N0=h.density->GetTotalCharge();
+    const rvec3_t r(0.1, -0.2, 0.3);
+    const double rho0=(*h.density)(r);
+    auto next=StretchedPoint(false);
+    auto moved=next->MoveOntoThisBasis(*h.density, CarryRule::AO);
+    ASSERT_FALSE(moved) << "a C2v-blocked density has no block to land on in an unblocked basis";
+    EXPECT_NE(moved.Error().why.find("symmetry-changing"), std::string::npos) << moved.Error().why;
+    EXPECT_EQ(h.density->Version(), v0);
+    EXPECT_EQ(h.density->GetTotalCharge(), N0);
+    EXPECT_EQ((*h.density)(r), rho0) << "still the old point's density, on the old basis";
+}
 
 TEST(MoleculeSession, ConvergeAtTheReferenceIsTheSinglePointBitForBit)
 {

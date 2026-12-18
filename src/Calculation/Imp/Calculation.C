@@ -622,10 +622,6 @@ std::vector<std::string> CalculationImp::MissingVirials() const
 
 SavedState CalculationImp::MakeGeometryCarry() const {return SnapshotState(StateBlocks(true), StateKind());}
 
-void CalculationImp::ConvergeFrom(const std::optional<GeometryCarry>&, const std::vector<SCFStage>&)
-{
-    throw std::logic_error("["+Tag()+"] ConvergeFrom: a "+StateKind()+" has no geometry point");
-}
 
 rvec3vec_t CalculationImp::MakeForces() const
 {
@@ -1025,6 +1021,9 @@ std::optional<SCFFailure> CalculationImp::IteratorFailure(size_t iterations) con
     f.lastEnergy = it->GetEnergy().GetTotalEnergy();
     f.details    = refused ? it->UnphysicalStop() : "the SCF did not converge in "+std::to_string(f.iterations)+" iterations";
     if (!refused) f.details += LastIterateGates();
+    // THE TRUE ENERGY BESIDE THE ROW'S (user 2026-12-18): the last row may be the first-order E_T, which was misread as the answer.
+    f.details += "; "+SCFIterator::StopEnergyText(f.lastEnergy, itsLastRow && itsLastRow->energyIsTaylor
+                                                                ? std::optional<double>(itsLastRow->ValueOf("Etotal")) : std::nullopt);
     return f;
 }
 
@@ -1129,6 +1128,22 @@ template <class T> auto tCalculation<T>::ReleaseStageDensity() -> std::unique_pt
     const ChargeDensity::ρ* const owned=itsDensity.release();   // the same object as the view: ownership moves to d
     if (owned!=d.get()) throw std::logic_error(Tag()+": ReleaseStageDensity: the typed view and the owner disagree");
     return d;
+}
+template <class T> auto tCalculation<T>::ReleaseForMove() -> std::unique_ptr<ChargeDensity::tDM_CD<T>>
+{
+    if (!itsDensityView) throw std::logic_error(Tag()+": ReleaseForMove: no converged point holds a density to move");
+    std::unique_ptr<cd_t> d=ReleaseStageDensity();
+    TearDownGraph();   // iterator, Hamiltonian, accelerator, m(r): the next point's are built without these beside them
+    return d;
+}
+template <class T> Outcome<size_t,ChargeDensity::MoveRefusal> tCalculation<T>::MoveOntoThisBasis(cd_t& d, CarryRule rule) const
+{
+    if (!BasisView()) throw std::logic_error(Tag()+": MoveOntoThisBasis: this point has no basis yet");
+    return d.MoveOnto(*BasisView(), rule);
+}
+template <class T> void tCalculation<T>::ConvergeFrom(std::optional<GeometryCarry>, const std::vector<SCFStage>&)
+{
+    throw std::logic_error("["+Tag()+"] ConvergeFrom: a "+StateKind()+" has no geometry point");
 }
 template <class T> auto tCalculation<T>::ProofDensity() const -> const cd_t&
 {

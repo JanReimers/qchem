@@ -34,6 +34,7 @@ export import qchem.Symmetry.BlockedMatrix;   // BlockedMatrix: a restored densi
 import qchem.Symmetry.Spin;              // SpinGroup
 import qchem.BasisSet.Orbital_1E_IBS;    // the per-block bases (real and complex)
 import qchem.Orbitals;                   // Orbitals (a block's C, ε, f)
+export import qchem.ChargeDensity.Carry;  // CarryRule (re-exported: every client of the carry speaks it), LowdinFrame
 
 export namespace qchem
 {
@@ -222,14 +223,14 @@ void CarryToMovedAtoms(SavedState& carry, const std::vector<StateBlock>& blocks)
 //! block has no saved overlap (a solid 1.x file) or its size differs.
 void LowdinCarry(SavedState& carry, const std::vector<StateBlock>& blocks);
 
-//! \brief HOW A CARRIED DENSITY REACHES A MOVED BASIS (V-PES-ISP step 5a): the ONE rule every kind's geometry model holds, applied by
-//! \c CarryOnto.  \c AO is \c CarryToMovedAtoms (the measured best first iterate of a Born-Oppenheimer step, so the default for every
-//! kind); \c Lowdin is \c LowdinCarry (N-exact and idempotent in the new metric: the rule a Car-Parrinello step needs, design note §9).
-enum class CarryRule { AO, Lowdin };
-//! \a carry moved onto \a blocks' basis (the SAME recipe at moved atoms) by \a rule: \c CarryToMovedAtoms or \c LowdinCarry.
+//! \brief HOW A CARRIED DENSITY REACHES A MOVED BASIS: the ONE rule every kind's geometry model holds (V-PES-ISP step 5a), declared since
+//! step 5b in \c qchem.ChargeDensity.Carry, beside the density's own \c MoveOnto that speaks it.  \c AO is \c CarryToMovedAtoms here
+//! (the measured best first iterate of a Born-Oppenheimer step, so the default for every kind); \c Lowdin is \c LowdinCarry.
+using ChargeDensity::CarryRule;
+using ChargeDensity::CarryRuleName;
+//! A SAVED state moved onto \a blocks' basis (the SAME recipe at moved atoms) by \a rule: \c CarryToMovedAtoms or \c LowdinCarry.  The
+//! file-restart path; a geometry step moves its live density instead (\c tDM_CD::MoveOnto).
 void CarryOnto(SavedState& carry, const std::vector<StateBlock>& blocks, CarryRule rule);
-//! The rule's words, for a run's console line: "as AO coefficients", "through the Löwdin frame".
-std::string CarryRuleName(CarryRule rule);
 
 //! \brief WHAT A RESTART DID, for the run's clients (a GUI shows it; a gate checks it): where it came from, whether it resumed
 //! exactly, every warm difference (one line each, with what it means), how far the atoms moved, and the electrons the restored

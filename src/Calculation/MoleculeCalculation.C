@@ -193,9 +193,9 @@ public:
     static std::unique_ptr<MoleculeCalculation> MakePoint(const MoleculeGeometryModel& model, const MoleculeSetup::Point& at,
                                                           const SCFParams& startParams, Observer onIteration, std::shared_ptr<RunControl> control);
     //! \brief The point \c MakePoint built, converged on \a schedule's ONE stage (a molecule's geometry point runs one: design note D2;
-    //! THROWS on more), from \a carry when given (its D moved onto this basis by the model's rule, \c CarryOntoThisBasis, its
-    //! displacement filed in \c RestartedFrom), else from the setup's seed; then the point files its run total.
-    void ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule) override;
+    //! THROWS on more), from \a carry when given (the previous point's density, already moved onto this basis; its move filed in
+    //! \c RestartedFrom), else from the setup's seed; then the point files its run total.
+    void ConvergeFrom(std::optional<GeometryCarry> carry, const std::vector<SCFStage>& schedule) override;
 
 private:
     //! The finite-difference response ORACLE (src/Response/tests, ruling D6) drives the SAME Reference/frame/
@@ -254,23 +254,24 @@ private:
     bool          itsFitConfirmed  = false;   //!< the Coulomb-fit check ran on a converged density (once per calculation)
     double        itsFitResidual   = -1.0;    //!< the latest Coulomb-fit check's J error (Ha); < 0 = not measured.  The mesh pilot's line cites it
     MeshPilotCost itsPilotCost;
-    //! \brief A SESSION STEP's carry (\c itsCarry, the previous point's state) taken onto THIS point's basis by the model's rule
-    //! (\c CarryOnto), filing what it did in \c RestartedFrom: a warm start from the previous point, the atoms moved up to
-    //! \a displacement bohr, with the electrons it holds here.
-    void CarryOntoThisBasis(double displacement);
+    //! \brief A SESSION STEP's carry -- the previous point's density, moved onto THIS basis by the model's \a rule -- filed in
+    //! \c RestartedFrom: a warm start from the previous point, the atoms moved up to \a displacement bohr, with the electrons it holds here.
+    void RecordCarry(double displacement, CarryRule rule);
     //! \a st's blocks as a density on THIS point's basis (THROWS when they do not fit it: both points come from one setup, or the
     //! restore judged them): the start of a carried or restored graph.
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> MakeDensityFrom(const SavedState& st) const;
     //! \a D (keyed by irrep, this point's blocks) as a density on THIS point's basis: \c MakeDensityFrom's last step, a saved state's
     //! view, and the frozen D of a fixed-D finite difference (\c ForceFacadeTests, which DEFINES it as an AO matrix).
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> DensityOn(const BlockedMatrix& D) const;
-    //! \brief THE CARRY: what the next graph starts from, ONE record for every carry (V-PES-ISP step 5a; the molecule's second path,
-    //! a \c Carry of blocked D's, retired): the previous point's state (a session step, moved onto this basis by \c StartFrom), the density
-    //! a stage or a pilot round reached (\c MakeGeometryCarry, the same basis), or a restored state (judged and moved by \c RestoreStart).
-    //! Consumed by the graph build that starts from it.
+    //! \brief THE CARRY: what the next graph starts from, as a saved state on THIS basis: the density a stage or a pilot round reached
+    //! (\c MakeGeometryCarry, the same basis), or a restored state (judged and moved by \c RestoreStart).  Consumed by the graph build
+    //! that starts from it.
     std::unique_ptr<const SavedState> itsCarry;
-    CarryRule                         itsCarryRule = CarryRule::AO;   //!< a geometry point's model's rule (\c MakePoint)
-    std::optional<double>             itsStepDisplacement;            //!< a session step not yet moved onto this basis: the atoms' largest move (bohr)
+    //! \brief A SESSION STEP's start: the previous point's density instance, already MOVED onto this basis (V-PES-ISP step 5b,
+    //! \c tDM_CD::MoveOnto).  Consumed by the graph build; a geometry point's graph stands for its one stage, so it is never rebuilt from
+    //! this start (\c RebuildFromGraphStart THROWS if asked).
+    std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsMovedStart;
+    bool itsStartedMoved = false;   //!< the standing graph's start was \c itsMovedStart (consumed): no saved start to rebuild from
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
     //!@{

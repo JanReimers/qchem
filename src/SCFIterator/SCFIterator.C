@@ -158,7 +158,17 @@ struct IterationRow
     //! Every GATE cell of this row (\c IterationCell::gate), off ones included, in display order -- what \c GatesText prints
     //! (the ones that are on) and what a facade files as the run report's \c result.gates.
     std::vector<GateReading> Gates() const;
+    //! \brief The "Etotal" cell's KIND: true when it is the first-order Taylor E_T = E[D_in] + Re Tr(F[D_in](D_out-D_in)) (a
+    //! D-mixer's row), false when it is the exact E_KS[D_out] (a pass-through step, a field mixer, the GDM line search).  The
+    //! console marks the row T or K (user 2026-12-18: "Its header should say E_T plainly, and a failure message should print the
+    //! true energy beside it").  The cell's key stays "Etotal": a front end plots it either way, and reads this to label it.
+    bool energyIsTaylor=false;
 };
+
+//! \brief What a STOPPED SCF's energy is, for its failure message (user 2026-12-18; OpenWork §3 "An iteration column that says
+//! BASIS CONDITIONING vs GRIDS"): the exact \a eKS = E_KS[D_out] and, when the last row printed the first-order \a rowET, that
+//! number and |E_T - E_KS| beside it -- E_T was misread as "1 Ha below the answer" on LiCoO2 TZV2P (row -185.49, E_KS -183.476).
+std::string StopEnergyText(double eKS, std::optional<double> rowET);
 
 //! Everything one SCF step exposes to the per-system iteration display (doc/GPWPlan1.md item 2).  The base
 //! \c Iterate builds a fully-populated trace each iteration -- all fields, all cheap -- and hands it to the
@@ -193,6 +203,7 @@ struct IterationTrace
     // run has no basins to integrate over.
     bool   hasOrder=false;           //!< this iteration's breakdown carried site moments
     double order=0;                  //!< the signed max-|μ| site moment
+    bool   energyIsTaylor=false;     //!< eb's total is the first-order E_T, not E_KS[D_out] (\c IterationRow::energyIsTaylor)
 };
 
 //! \brief ONE column of the SCF trace, carrying ALL THREE of its cells together.
