@@ -2444,3 +2444,91 @@ TEST(HamiltonianForces, APolarizedGPWTripletsTermsHAreTheirEnergysDGradient_Unif
         else               EXPECT_LT(worst[t], 1e-11) << at0.E[t].label << ": a linear term's H is exact (to the step's roundoff)";
     }
 }
+
+// ===== PROBE (lane A 2026-12-18, MEASUREMENT ONLY, NOT FOR LANDING): the Vee_Fit kink on LiCoO2 DZVP (OpenWork §3, a7f6aee93) =====
+// Restore lane S's round-0 state on its round-0 grids (no SCF) and walk E_term(D + s X) over a step ladder, for a random Hermitian X and a
+// PSD-preserving X (X = D: the factored rho route never stands down).  An exactly quadratic E_H gives central == Tr(HX) at every s and a
+// constant curvature; a kink shows as central(s) drifting with s or a curvature that blows up as s -> 0.
+TEST(HamiltonianForces, PROBE_VeeFitKink_LiCoO2DZVP)
+{
+    const char* dir="/home/janr/Code/qchem6-runs/LiCoO2/lane-s-gdmgate";
+    std::ifstream in(std::string(dir)+"/LiCoO2_U332_k222_DZVP.json");
+    ASSERT_TRUE(bool(in));
+    qchem::deck::json j=qchem::deck::json::parse(in);
+    j["state"].erase("save");
+    for (const char* m : {"accuracy=0","solid.tolerances.vlocEps=1e-5","mesh.cellKind=Becke","mesh.nRadial=80","mesh.angularDegree=35",
+                          "mesh.angular=Lebedev","mesh.angRot=0.5","mesh.beckeOrder=3","mesh.mhlM=2",
+                          "solid.cutoffFactor=2","solid.tolerances.rasterX=0","solid.tolerances.vlocRasterX=0","solid.tolerances.xcRasterX=0"})
+        qchem::deck::ApplySet(j, m);
+    if (const char* extra=std::getenv("PROBE_SETS"))   // PROBE ONLY: extra ';'-separated sets
+    {
+        std::string s(extra); size_t p=0;
+        while (p<s.size()) { size_t q=s.find(';',p); if (q==std::string::npos) q=s.size(); if (q>p) qchem::deck::ApplySet(j, s.substr(p,q-p)); p=q+1; }
+    }
+    qchem::deck::ApplySet(j, std::string("state.restartFrom=")+dir+"/r0/states/LiCoO2_R3m_QErelaxU332.r001.h5");
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(j, spec);
+    const auto c=qchem::deck::Build(spec);
+    const SavedState st=ForceFacadeTests::SolidFixedD(*c);
+    const auto at0=ForceFacadeTests::SolidTermsAt(*c, st);
+    const size_t nT=at0.E.size(), nB=st.blocks.size();
+    struct Dir { std::string name; std::vector<mat_t<dcmplx>> X; };
+    std::vector<Dir> dirs;
+    {
+        std::mt19937 rng(20261218);
+        std::uniform_real_distribution<double> u(-1.0, 1.0);
+        Dir d; d.name="random"; double nrm=0.0;
+        for (size_t b=0;b<nB;b++)
+        {
+            const size_t m=st.blocks[b].D.rows();
+            mat_t<dcmplx> X(m,m);
+            for (size_t r=0;r<m;r++) for (size_t q=r;q<m;q++)
+            {
+                const dcmplx v(u(rng), (st.blocks[b].real || r==q) ? 0.0 : u(rng));
+                X(r,q)=v; X(q,r)=std::conj(v); nrm+=std::norm(v)*(r==q ? 1.0 : 2.0);
+            }
+            d.X.push_back(std::move(X));
+        }
+        for (auto& X : d.X) X*=1.0/std::sqrt(nrm);
+        dirs.push_back(std::move(d));
+        Dir p; p.name="X = D (PSD-preserving)";
+        for (size_t b=0;b<nB;b++) { const size_t m=st.blocks[b].D.rows(); mat_t<dcmplx> X(m,m); for (size_t r=0;r<m;r++) for (size_t q=0;q<m;q++) X(r,q)=st.blocks[b].D(r,q); p.X.push_back(std::move(X)); }
+        dirs.push_back(std::move(p));
+    }
+    const std::vector<double> ladder{1e-2,1e-3,1e-4,1e-5,1e-6};
+    for (const auto& d : dirs)
+    {
+        auto energiesAt=[&](double s)
+        {
+            SavedState x=st;
+            for (size_t b=0;b<nB;b++) x.blocks[b].D=st.blocks[b].D+s*d.X[b];
+            const auto r=ForceFacadeTests::SolidTermsAt(*c, x);
+            std::vector<double> e; for (const auto& t : r.E) e.push_back(t.E);
+            return e;
+        };
+        const auto E0=energiesAt(0.0);
+        std::vector<std::vector<double>> Ep, Em;
+        for (double s : ladder) { Ep.push_back(energiesAt(s)); Em.push_back(energiesAt(-s)); }
+        const auto E0again=energiesAt(0.0);
+        std::printf("  [kink probe] direction %s\n", d.name.c_str());
+        for (size_t t=0;t<nT;t++)
+        {
+            if (at0.E[t].entries=="Enn") continue;
+            double tr=0.0;
+            for (size_t b=0;b<nB;b++)
+            {
+                const auto& X=d.X[b]; const size_t m=X.rows(); double tb=0.0;
+                for (size_t r=0;r<m;r++) for (size_t q=0;q<m;q++) tb+=std::real(at0.H[b][t](r,q)*X(q,r));
+                tr+=st.blocks[b].weight*tb;
+            }
+            std::printf("    %-6s %-34.34s wTr(HX) % .12e  E0 % .12e  E0 again % .3e  E0 vs at0 % .3e\n", at0.E[t].entries.c_str(),
+                        at0.E[t].label.c_str(), tr, E0[t], E0again[t]-E0[t], E0[t]-at0.E[t].E);
+            for (size_t k=0;k<ladder.size();k++)
+            {
+                const double s=ladder[k];
+                const double cen=(Ep[k][t]-Em[k][t])/(2*s), fwd=(Ep[k][t]-E0[t])/s, bwd=(E0[t]-Em[k][t])/s;
+                const double curv=(Ep[k][t]+Em[k][t]-2*E0[t])/(s*s);
+                std::printf("       s %.0e  central-Tr % .3e  fwd-Tr % .3e  bwd-Tr % .3e  curvature % .6e\n", s, cen-tr, fwd-tr, bwd-tr, curv);
+            }
+        }
+    }
+}
