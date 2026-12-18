@@ -263,15 +263,16 @@ private:
     //! \a D (keyed by irrep, this point's blocks) as a density on THIS point's basis: \c MakeDensityFrom's last step, a saved state's
     //! view, and the frozen D of a fixed-D finite difference (\c ForceFacadeTests, which DEFINES it as an AO matrix).
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> DensityOn(const BlockedMatrix& D) const;
-    //! \brief THE CARRY: what the next graph starts from, as a saved state on THIS basis: the density a stage or a pilot round reached
-    //! (\c MakeGeometryCarry, the same basis), or a restored state (judged and moved by \c RestoreStart).  Consumed by the graph build
-    //! that starts from it.
+    //! \brief THE RESTORED START: a state saved to a file (or the frozen restart of a series) on THIS basis, judged and moved by
+    //! \c RestoreStart.  Consumed by the graph build that starts from it, and kept as the graph's start (\c itsGraphStart) until it iterates.
     std::unique_ptr<const SavedState> itsCarry;
-    //! \brief A SESSION STEP's start: the previous point's density instance, already MOVED onto this basis (V-PES-ISP step 5b,
-    //! \c tDM_CD::MoveOnto).  Consumed by the graph build; a geometry point's graph stands for its one stage, so it is never rebuilt from
-    //! this start (\c RebuildFromGraphStart THROWS if asked).
-    std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsMovedStart;
-    bool itsStartedMoved = false;   //!< the standing graph's start was \c itsMovedStart (consumed): no saved start to rebuild from
+    //! \brief A HANDED START: a density INSTANCE handed on, never a snapshot of one (V-PES-ISP step 5b and its remainder, lane B 2026-12-18):
+    //! the previous geometry point's, already MOVED onto this basis (\c tDM_CD::MoveOnto), or this point's own stage density
+    //! (\c ReleaseStageDensity) when a later stage or a pilot round re-converges on the same basis -- as the solid hands its on.
+    //! Consumed by the graph build; a graph started from it is never rebuilt from it (\c RebuildFromGraphStart THROWS if asked: only a
+    //! first stage rebuilds, and a handed start is never a first stage's).
+    std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsHandedStart;
+    bool itsStartedHanded = false;   //!< the standing graph's start was \c itsHandedStart (consumed): no saved start to rebuild from
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
     //!@{
