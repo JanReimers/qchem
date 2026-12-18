@@ -229,6 +229,13 @@ private:
                 Observer onIteration, bool geometryPoint=false);
     //! The accelerator, the basis (first time), the Hamiltonian and the SCF iterator -- inside the caller's open report run.
     void BuildGraph();
+    //! \brief BuildGraph's FIRST HALF (V-PES-ISP step 3.2): the point's static Hamiltonian -- its basis (built once, inside the run's
+    //! "basis" scope), the PP/functional check, the ERI4 and exact-J policies, the Coulomb fit, the Hamiltonian and the basis section.
+    //! Nothing here depends on the density the run starts from.
+    void BuildHamiltonian();
+    //! \brief BuildGraph's SECOND HALF (V-PES-ISP step 3.2): the run's start on that Hamiltonian -- the accelerator, the carry onto
+    //! this point's basis (a session step), the seed's role, the iterator (from the setup's seed, or the carry) and the seed's fit check.
+    void StartFrom();
     //! The point's Hamiltonian on \a mesh (the setup's model or pseudopotential, this basis): the graph's, and every audit reference's.
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh) const;
     //! The same with the mesh source \a symmetry in place of the point's (the fold audit's reference).

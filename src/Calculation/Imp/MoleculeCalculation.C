@@ -165,15 +165,19 @@ MoleculeCalculation::~MoleculeCalculation()
     delete itsEC;
 }
 
-// THE GRAPH, built inside the caller's open report run (if any: with none, every report write is a no-op).
+// THE GRAPH, built inside the caller's open report run (if any: with none, every report write is a no-op): the point's static
+// Hamiltonian, then the run's start on it (V-PES-ISP step 3.2: the solid's split, BuildHamiltonian + StartFrom).
 void MoleculeCalculation::BuildGraph()
 {
+    qchem::report::Timed timed("setup: molecule graph build (basis, Hamiltonian, iterator; residue)");   // the cost census: the builds it calls nest
+    BuildHamiltonian();
+    StartFrom();
+}
+
+void MoleculeCalculation::BuildHamiltonian()
+{
     namespace rpt = qchem::report;
-    rpt::Timed timed("setup: molecule graph build (basis, Hamiltonian, iterator; residue)");   // the cost census: the builds it calls nest
     const RunOptions& opts=itsSetup->opts;
-    // The setup's accelerator block resolved over the molecular defaults: the TYPED door, as the solid's (V-FACADE-PARITY P0b-1).
-    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
-    const auto seed = itsSetup->opts.seed;
 
     // The `basis` section is ASSEMBLED across layers, and since V1.14 it spans the basis's whole LIFE in this
     // run: the FIRST Converge BUILDS the basis (a basis with something to announce does so as it is constructed --
@@ -241,10 +245,18 @@ void MoleculeCalculation::BuildGraph()
         qchem::BasisSet::ReportConditioning(*BasisView());
     }   // THE BASIS SECTION CLOSES HERE (D-REPORT-TREE-REVIEW B2): the seed the iterator builds next is the RUN's, not the basis's -- it
         // filed under basis ▸ seedDensity / seedHamiltonian, while the solid files it at the run's level, as here now.
+    // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the
+    // accelerator it pointed at.
+    AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
+}
+
+void MoleculeCalculation::StartFrom()
+{
+    // The setup's accelerator block resolved over the molecular defaults: the TYPED door, as the solid's (V-FACADE-PARITY P0b-1).  Built
+    // on the Hamiltonian, as the solid's is (step 3.2: its report row now follows the "hamiltonian" scope, never precedes the basis).
+    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
+    const auto seed = itsSetup->opts.seed;
     {
-        // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the
-        // accelerator it pointed at.
-        AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
         if (itsCarry && itsCarry->moved) itsCarry=std::make_unique<const Carry>(CarryOntoThisBasis(*itsCarry));   // a session step
         // The seed's role, filed one level in; a carry is a RESTORE when PrepareRestart judged one (a session's moved carry files its
         // move there too: RestartedFrom is the carry's own summary).
