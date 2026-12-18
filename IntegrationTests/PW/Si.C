@@ -283,6 +283,7 @@ TEST(PW_Si, Γ_SAD_Anchor)
         par.StartingRelaxRo=0.4;
         par.MergeTol      =1e-4;
         par.Verbose       =false;
+        par.Mixer=SCFParams::Mixing::Linear;   // a DIRECT driver states its mixer (the policy layer resolves Auto; beside DIIS it is linear)
         scf.Iterate(par);
 
         auto cd=scf.GetWaveFunction()->MakeChargeDensity();   // BUILT for us; the unique_ptr owns it
@@ -425,6 +426,7 @@ TEST(PW_Si, k222_Anchor)
     par.StartingRelaxRo=0.4;
     par.MergeTol      =1e-4;
     par.Verbose       =false;
+    par.Mixer=SCFParams::Mixing::Linear;   // a DIRECT driver states its mixer (the policy layer resolves Auto; beside DIIS it is linear)
     scf.Iterate(par);
 
     const qchem::WaveFunction::cWaveFunction* wf=scf.GetWaveFunction();

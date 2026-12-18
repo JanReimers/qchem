@@ -95,6 +95,9 @@ void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& A, const BasisSet::Compl
 //! \brief The solid's blocks in the canonical order (spin irreps outer, basis blocks inner -- the order tBlocked_WF builds its
 //! children in), each with its k as the block extra "k" and its BZ weight; with their orbitals from \a wf when given.
 std::vector<StateBlock> SolidStateBlocks(const BasisSet::Complex_BS& bs, SpinGroup g, const WaveFunction::cWaveFunction* wf=nullptr);
+//! A solid block's own identity, beside what every kind's walk fills (its irrep, basis, overlap, orbitals): its k as the block extra "k"
+//! and its BZ weight.  \c SolidStateBlocks and the facade's walk (\c tCalculation::StateBlocks, via \c AddBlockIdentity) both write it.
+void SolidBlockIdentity(StateBlock& b);
 
 //! \brief The solid's schema history, applied to a SAVED fingerprint before it is compared with this run's \a now: a state written
 //! before C4 step 5 filed the functional, the atom positions and the LMultiplet centres under REFUSE; keys added since (pp.set,
@@ -110,8 +113,8 @@ SavedState SnapshotState(const BasisSet::Complex_BS& bs, const WaveFunction::cWa
 //! \c RestoreDensity applies it to a restored D (the density the run used, \c tBlocked_WF::MakeChargeDensity), and the facade to its W
 //! (composed as its D is).
 void ProjectSpinPairs(BlockedMatrix& D, const BasisSet::Complex_BS& bs, SpinGroup g);
-//! \c LowdinCarry over the solid's blocks.
-void LowdinCarry(SavedState& carry, const BasisSet::Complex_BS& bs, SpinGroup g);
+//! \c CarryOnto over the solid's blocks.
+void CarryOnto(SavedState& carry, const BasisSet::Complex_BS& bs, SpinGroup g, CarryRule rule);
 
 //! \brief LOAD a SOLID state: \c ReadState, refused (Kind) when the file holds another kind's state.
 Outcome<SavedState, RestartRefusal> ReadSolidState(const std::string& path);

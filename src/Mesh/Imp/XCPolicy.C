@@ -182,4 +182,11 @@ std::string RecipeFieldsSetUnderAuto(const MeshParams& mp)
     return set;
 }
 
+std::string BeckeRungName(const MeshParams& m, bool siteAdapted)
+{
+    const std::string head="Becke (nR="+std::to_string(m.nRadial)+", L="+std::to_string(m.angularDegree);
+    if (siteAdapted) return head+" site-adapted)";
+    return head+(m.angular==AngularKind::Lebedev ? " Lebedev" : " GL")+(m.angRot!=0.0 ? " rotated)" : ")");
+}
+
 } //namespace qchem::qcMesh

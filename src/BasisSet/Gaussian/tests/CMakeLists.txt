@@ -22,7 +22,7 @@ add_executable(UTGaussian_BS ../../Radial/tests/gtestmain.C
    M_BoysTable.C        # the Boys F_j table THROWS beyond jmax 16 at construction (was assert-only, 2026-11-09)
    M_MEvaluator.C
    M_Spherical.C
-   M_GridResolution.C   # the grid builders' question (GridResolution + tBasisSet::MakeResolution; V-BS-RASTER, 2026-11-02)
+   M_GridResolution.C   # the grid builders' question (GridResolution + BasisSet::MakeResolution; V-BS-RASTER, 2026-11-02)
    M_PP_ClosedForm.C    # the closed-form molecular PP integrals against a fine mesh
    M_BareCoulomb.C      # the BareCoulombSource face vs the d-shell Slater averages (ACBN0, +U increment 3; 2026-09-21)
    M_LibCint.C

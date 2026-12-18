@@ -193,12 +193,12 @@ ivec3_t PredictFFTGrid(const ReciprocalLattice& recip, double Ecut, StatedRaster
 //! held engine; \c FieldCoeffs / \c MakeFourierDensity iterate this block's own \f$\{G\}\f$ (from the base).
 class PW_Grid_Evaluator
     : public PW_Evaluator
-    , public virtual BasisSet::G_FieldEvaluator     // evaluate a fitted field (the ortho fitters' op(r))
-    , public virtual BasisSet::G_RasterTransform    // the {r}<->{G} FFT pair (raster-only, by construction)
-    , public virtual BasisSet::G_StructureFactor    // the SAD seed's analytic rho-tilde
-    , public virtual BasisSet::G_SpectralFilter     // the mixer's raster Kerker step
-    , public virtual BasisSet::G_PoissonKernel      // 4pi/|G|^2 for the matrix-free Hartree ENERGY
-    , public virtual BasisSet::G_RasterSpectralDerivative   // the spectral gradient / divergence on my raster (GGA on the uniform XC grid)
+    , public virtual G_FieldEvaluator     // evaluate a fitted field (the ortho fitters' op(r))
+    , public virtual G_RasterTransform    // the {r}<->{G} FFT pair (raster-only, by construction)
+    , public virtual G_StructureFactor    // the SAD seed's analytic rho-tilde
+    , public virtual G_SpectralFilter     // the mixer's raster Kerker step
+    , public virtual G_PoissonKernel      // 4pi/|G|^2 for the matrix-free Hartree ENERGY
+    , public virtual G_RasterSpectralDerivative   // the spectral gradient / divergence on my raster (GGA on the uniform XC grid)
 {
 public:
     PW_Grid_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut,

@@ -126,14 +126,14 @@ template <class T> hmat_t<T> ToScalar(const chmat_t& m)
 // evaluator's exactly-real results are ASSERT-narrowed by ToScalar (bodies single-source).
 template <class E, class T=dcmplx> requires isLattice_1E_Evaluator<E>
 class Irrep_IBS
-    : public virtual BasisSet::Evaluatable_IBS<T>   // this mixin's whole job is op(r), so it makes the promise
+    : public virtual Evaluatable_IBS<T>   // this mixin's whole job is op(r), so it makes the promise
 {
 public:
     virtual size_t       GetNumFunctions()          const override {return Cast().size();}
     virtual vec_t<T>     operator()(const rvec3_t& r) const override {return ToScalar<T>(Cast().Eval(r));}
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, BasisSet::CentreJets<T>&) const override
-        {return BasisSet::NoGeometryDerivativeYet<size_t>("a lattice block", "function jets");}
+    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<T>&) const override
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<size_t>("a lattice block", "function jets");}
     //! Batch: route to the evaluator's point-SET Bloch sum where it has one (GPW -- it pushes the image
     //! sum down into the molecular seam, so a transformed basis transforms once per POINT, not per
     //! image).  An evaluator without one (PW) keeps VectorFunction's pointwise default; the concept is
@@ -168,7 +168,7 @@ protected:
 template <class E, class T=dcmplx> requires isLattice_1E_Evaluator<E>
 class Orbital_1E_IBS
     : public Irrep_IBS<E,T>   // no cached S/T here: the basis caches them (user ruling Q1 2026-12-13)
-    , public virtual BasisSet::Orbital_1E_IBS<T>
+    , public virtual ::qchem::BasisSet::Orbital_1E_IBS<T>
 {
     using Irrep_IBS<E,T>::Cast;
 public:
@@ -193,7 +193,7 @@ public:
         {return VirialOf(1, D, st, "kinetic virial");}
     virtual bool CanPullbackNuclear() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const hmat_t<T>&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", "nuclear pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", "nuclear pullback");}
 private:
     static constexpr bool kOneElectronPullback = requires (const E& e, const chmat_t& A, const Structure* st)
         { e.CanOneElectronPullback(); e.OneElectronPullback(0, A, st); };
@@ -210,7 +210,7 @@ private:
             if (!r) return Outcome<rvec3vec_t,AD::NoGradient>::Fail(r.Error());
             return Outcome<rvec3vec_t,AD::NoGradient>::Ok(r->gradient);
         }
-        else return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", what);
+        else return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", what);
     }
     Outcome<rmat3d_t,AD::NoGradient> VirialOf(int which, const hmat_t<T>& A, const Structure* st, const char* what) const
     {
@@ -220,7 +220,7 @@ private:
             if (!r) return Outcome<rmat3d_t,AD::NoGradient>::Fail(r.Error());
             return Outcome<rmat3d_t,AD::NoGradient>::Ok(r->virial);
         }
-        else return BasisSet::NoGeometryDerivativeYet<rmat3d_t>("a lattice block", what);
+        else return ::qchem::BasisSet::NoGeometryDerivativeYet<rmat3d_t>("a lattice block", what);
     }
 };
 
@@ -233,8 +233,8 @@ private:
 // Orbital_DFT_IBS<T,TFit> two-axis face prepared.
 template <class E, class T=dcmplx> requires isLattice_DFT_Evaluator<E>
 class Orbital_DFT_IBS
-    : public virtual BasisSet::CachedFit3C<T,dcmplx>   // Overlap3C / Repulsion3C cached in the parent's cache (D-BASISCACHE-FANIN)
-    , public virtual BasisSet::Orbital_DFT_IBS<T,dcmplx>
+    : public virtual CachedFit3C<T,dcmplx>   // Overlap3C / Repulsion3C cached in the parent's cache (D-BASISCACHE-FANIN)
+    , public virtual ::qchem::BasisSet::Orbital_DFT_IBS<T,dcmplx>
 {
 protected:
     virtual PairProjection<dcmplx> MakeRepulsion3C(const cFIT_CD_ABS&) const override {return Cast().Repulsion3CTensor();}
@@ -247,7 +247,7 @@ public:
     // row in OpenWork §2, not this face).
     virtual bool CanPullbackRepulsion3C(const cFIT_CD_ABS&) const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsion3CPullback(const cFIT_CD_ABS&, const hmat_t<T>&, const cvec_t&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", "3-centre repulsion pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", "3-centre repulsion pullback");}
 };
 
 } //namespace

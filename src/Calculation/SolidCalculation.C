@@ -51,6 +51,8 @@ import qchem.Reporting;                      // report::json: the numbers a reso
 export import qchem.SolidState;               // RestartRefusal (Restart's failure), the saved-state layer (CK-1)
 export import qchem.SolidSetup;               // RunOptions + the resolved SolidSetup a run is built from (step 6)
 export import qchem.PotentialEnergySurface;   // the face SolidSession implements (step 8)
+export import qchem.SolidGeometryModel;       // SolidGeometryModel: the session's model (V-PES-ISP step 2a), MakePoint's argument
+export import qchem.BOSurface;                // tBOSurface: the driver SolidSession is (V-PES-ISP step 3.5)
 export import qchem.WyckoffMap;               // WyckoffMap, CoordinateMap: the map MakeSolidGeometryRun pairs with a session
 export import qchem.SCFFailure;               // SCFFailure: why an attempt has no answer (shared with the molecular facade)
 export import qchem.Calculation;              // the abstract base of the three facades
@@ -177,6 +179,7 @@ private:
     friend ::RunDiagnosticsTests;
     bool                itsConverged = false; //!< the last attempt's verdict -- ChargeSloshed() needs it
     double              itsSeedOrder = 0.0;   //!< the RAW seed's max_A |mu_A|, taken before Init consumes it
+    bool                itsSeedOrderTaken = false;   //!< the run's FIRST seed was measured: a pilot re-convergence's carried D is no raw seed
     bool                itsHasBasins = false; //!< the XC quadrature owns an atom-centred partition at all
     std::vector<double> itsOrder;             //!< per iteration, max_A |mu_A| (integrated)
     std::vector<double> itsEee;               //!< per iteration, the Hartree term
@@ -287,10 +290,9 @@ public:
     //! Did it converge?  A cheap STATUS question, kept because reporting and tests ask it without wanting
     //! the answers.  It is NOT the gate on the results any more -- \c Converge()/\c Result() are.
     bool                   DidConverge()    const;
-    size_t                 IterationCount() const;
     //! The iterations of the restored stages the last stage's run STOPPED before it (policy RestoredOffDirectMinManifold: a Ladder that
-    //! left GDM's manifold, restarted cold), beside \c IterationCount (the final stage's), so a summary can say what the stop cost.  0 when
-    //! nothing stopped.
+    //! left GDM's manifold, restarted cold), PART of \c IterationCount (as a stopped pilot round is part of the pilot's re-convergences),
+    //! so a summary can say what the stop cost.  0 when nothing stopped.
     size_t                 StoppedStageIterations() const;
 
     //! \brief What the OUTCOME DETECTORS saw (doc/OpenWork.md N1/T3-T4).  Available whether the run
@@ -421,7 +423,11 @@ public:
     //! function's occupied orbitals; the mechanism (Löwdin renormalisation, bare on-site integrals) is the
     //! Hamiltonian's.  Throws when the run carries no +U manifold.  A DIAGNOSTIC of the last iterate like its
     //! neighbours above: run it on a \c Converged run, and say which iterate it came from when you quote it.
-    std::vector<qchem::Hamiltonian::ACBN0Estimate> EstimateHubbardU() const;
+    //! \a occupancy: ACBN0's renormalisation (\c Hamiltonian::ACBN0Occupancy; unstated = \c kACBN0Occupancy).
+    std::vector<qchem::Hamiltonian::ACBN0Estimate> EstimateHubbardU(std::optional<qchem::Hamiltonian::ACBN0Occupancy> occupancy={}) const;
+    //! \brief POLICY ACBN0Occupancy's default: the renormalisation an ACBN0 estimate takes when the caller states none.  PerOrbital (the
+    //! published eq 10a) until the matrix form (user ruling 2026-12-17, OpenWork 3E) has met its oracle; then Matrix.
+    static constexpr qchem::Hamiltonian::ACBN0Occupancy kACBN0Occupancy = qchem::Hamiltonian::ACBN0Occupancy::PerOrbital;
     //! \brief The eigenvalues of every +U occupation block the energy uses NOW, ascending, one entry per spin channel x manifold
     //! (\c HubbardChannels::OccupationSpectra).  A read for comparing two runs' n (the folded-mesh gate); empty when the run has no +U.
     std::vector<rvec_t> HubbardOccupationSpectra() const;
@@ -444,6 +450,7 @@ public:
         size_t    maxOuter=20;
         double    tolU_eV=1e-4;
         Estimator estimator=Estimator::ACBN0;
+        std::optional<qchem::Hamiltonian::ACBN0Occupancy> acbn0Occupancy;   //!< ACBN0 only: its renormalisation (unstated = kACBN0Occupancy)
         //! \name LinearResponse only
         //!@{
         ivec3_t             nq{1,1,1};             //!< the q-mesh (1 = q = 0 of this cell)
@@ -521,6 +528,13 @@ public:
         std::vector<double> trDdH; double sNormDH=0.0, fdΔ=0.0; GridAuditElement maxElement;
     };
     struct GridAuditVerdict { std::string audit, status; double alias=0.0; };   //!< one grids.audit* entry (audit = its key)
+    //! \brief ONE NEAR-NULL OVERLAP DIRECTION's reading (the conditioning verdict, user ruling 2026-12-17 "1. yes"; lane S): u is a unit
+    //! eigenvector of a block's S with one of the \c kNearNullDirections smallest eigenvalues λ_u, and its orthonormalised function's level moves
+    //! by δε_u = Re⟨u|ΔH|u⟩/λ_u when H changes by ΔH (H_run − H_reference).  \c weyl = ‖ΔH‖₂/λ_u, the RIGOROUS worst case (printed, never a
+    //! verdict); \c occ = n_u = w_k λ_u Re⟨u|D|u⟩, the direction's BZ-weighted occupation.  \c byTerm: each term's share, in \c terms' order.
+    //! \c level = Re⟨u|H_run|u⟩/λ_u, the direction's own energy (where its function sits against the frontier: a report column).
+    struct NearNullRow { std::string spin; size_t block=0, k=0; double lambda=0.0, occ=0.0, shift=0.0, weyl=0.0, level=0.0; std::vector<double> byTerm; };
+    static constexpr size_t kNearNullDirections=4;   //!< per k-block: the smallest-λ S directions the verdict reads (measured: 4 cover the near-null cluster)
     struct GridAuditResult
     {
         std::string reference;                 //!< the reference: its rasters' x, or the egg-box shift
@@ -528,6 +542,7 @@ public:
         std::vector<GridAuditTerm> terms;      //!< every term, in the Hamiltonian's order (analytic terms read 0)
         double maxAbsΔH=0.0, ΔE=0.0;           //!< the whole Hamiltonian's (ΔE = E_run - E_reference)
         double fdΔ=0.0;                        //!< the whole Hamiltonian's stationarity reading (\c GridAuditTerm::fdΔ of ΣΔH)
+        std::vector<NearNullRow> nearNull;     //!< every block's near-null directions, canonical channel order then k (\c NearNullRow)
     };
     static constexpr double kReferenceMargin=8.0;   //!< EMPIRICAL: the audit's default x_ref - x_run, chosen for the tail ratio \c GridAudit derives
     static constexpr int    kPilotRounds=4;         //!< the pilot's cap on audit + re-convergence rounds (\c CalibrateRasters)
@@ -536,8 +551,8 @@ public:
     //! \c need = the raster exponent x it demands (0 = the term meets both conditions at \a xRun, its delivered x):
     //!   - the ENERGY (or, \a onH, the matrix element) against \a target, through the rigorous shape (\c GridAccuracy::MeasuredDemand);
     //!   - STATIONARITY (lane B 2026-11-30, controller design): the term's \c fdΔ against the stage's own [F,D] gate \a minFD; an unstationary
-    //!     term demands the conditioning bound \a xConditioning = ln(1/lambda_min(S)) (the alias e^-x no larger than the frame's
-    //!     amplification), or one rung (\c kQuotientRasterRung) above \a xRun once it is past that.
+    //!     term demands \a xConditioning, the conditioning verdict's raster (policy ConditioningVerdict; 0 = none), or one rung
+    //!     (\c kQuotientRasterRung) above \a xRun, whichever is larger.
     //! Public so a fixed-D gate asks the pilot's own question (GPW_MnO2 ..._PilotSeesTheBallRasterMissAtFixedD).
     struct RasterTermVerdict { double need=0.0; bool energyOver=false, unstationary=false; };
     static RasterTermVerdict JudgeRasterTerm(const GridAuditTerm& T, double xRun, double target, bool onH, const std::optional<double>& minFD,
@@ -726,6 +741,16 @@ public:
     //! hope the two agree.  It is a const view -- the calculation keeps ownership.
     const BasisSet::Complex_BS& Basis() const [[clang::lifetimebound]];
 
+    //! The point's Hamiltonian's \c MissingVirials over its Bloch basis: the terms (and the overlap) without a cell gradient, each named,
+    //! plus the mesh partition's refusal.  (Public: see \c CalculationImp's geometry derivatives.)
+    std::vector<std::string> MissingVirials() const override;
+    //! The stress at the stage's density and its W on \a cell (see \c CalculationImp::MakeStress).
+    rmat3d_t   MakeStress() const override;
+    //! \brief The point \c MakePoint built, converged (the base's \c ConvergeFrom: cold runs every stage, carried the last): a carry
+    //! moves onto this point's basis (AO, or Löwdin when the point was made so), then the pilot sizes the rasters on an unresolved setup
+    //! and the point files its run total.  \a carry's displacement is not filed (the solid's restart summary has no such key).
+    void ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule) override;
+
 private:
     //! \name THE FD RESPONSE ORACLE'S DOOR (src/Response/tests, ruling D6) -- the converged run's Hamiltonian,
     //! wave function and composite basis, which the facade deliberately does not expose.  Friend only.
@@ -738,9 +763,8 @@ private:
     const qchem::Hamiltonian::HubbardHandle* ResponseHubbard   () const [[clang::lifetimebound]];
     //!@}
     //! \name THE FORCE GATES' DOOR (src/Calculation/tests/ForceFacade.C; lane B 2026-11-09) -- what the converged run's Hamiltonian says
-    //! of its geometry gradient over the Bloch basis: every term's force or its refusal (MakeTermForces), and the whole list of refusals
-    //! the Pulay sum included (MissingGradients).  Friend only: a client asks a SolidSession for forces, which refuses with that list.
-    //! Retire ForceMissingGradients for lane H's public MissingGradients() when it lands (2a7f7cfa1).
+    //! of its geometry gradient over the Bloch basis: every term's force or its refusal (MakeTermForces).  Friend only.  (The whole list of
+    //! refusals is the public \c MissingGradients / \c MissingVirials since V-PES-ISP step 1: the friend-only doubles are retired.)
     //!@{
     friend class ::BandsTests;
     //! \name THE BAND GATES' DOOR (src/Calculation/tests/Bands.C): the band engine run on the RUN'S OWN basis and Hamiltonian at the
@@ -753,16 +777,20 @@ private:
     std::vector<BandBlock> RunBasisBandsAtConvergedD(size_t numBands) const;   //!< the engine on the run's own basis and Hamiltonian
     //!@}
     friend class ::ForceFacadeTests;
-    std::vector<std::string>                ForceMissingGradients() const;
     std::vector<Hamiltonian::TermForce>     ForceTermForces      () const;
     //! THE STRAIN GATES' DOOR (doc/Records/CellHalf_Design.md §5; lane H 2026-11-10): every term's virial or its refusal at the converged
     //! density (MakeTermVirials), and its fixed-D partner -- every term's energy at the point \a lat of \a setup with the per-block density
     //! \a D FROZEN on that point's basis (no SCF): the finite difference of these across a strain is what each term's virial must equal.
     //! \a cell: this run's cell strained (the atoms at the same fractional positions), carrying the setup's sizing box.
     std::vector<Hamiltonian::TermVirial>    ForceTermVirials     () const;
-    std::vector<std::string>                ForceMissingVirials  () const;
     rmat3d_t                                ForceVirial          () const;   //!< MakeVirial at the converged D and its energy-weighted W
     std::vector<Hamiltonian::TermEnergy>    FrozenTermEnergiesAt (const UnitCell& cell) const;
+    //! THE PIN-32a DOOR (lane S 2026-12-16): every term's energy, and its matrix on every (spin, block) channel in the snapshot's order
+    //! (spin outer, blocks inner; \c H[channel][term]), at \a state's per-block D restored on this run's basis and Hamiltonian, no SCF.
+    //! \a state is \c FixedD with its blocks' D moved: the finite difference of the energies along a dD is what Tr(H dD) must equal
+    //! (doc/Pins.md pin 32a).  It refreshes the run's Hamiltonian on that D, so it is for a finished run only.
+    struct TermsAtD { std::vector<Hamiltonian::TermEnergy> E; std::vector<std::vector<hmat_t<dcmplx>>> H; };
+    TermsAtD                                ForceTermsAt         (const SavedState& state) const;
     //!@}
     //! \name THE BUILD, in the two halves Restart needs a gap between (the fingerprint is judged against
     //! the BUILT basis, before anything expensive that depends on the seed)
@@ -781,6 +809,16 @@ private:
     //! \a adopt: \a seed is a converged state whose orbitals \c Adopt installs (SeedRole::Adopted: the iterator builds nothing from it).
     void BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
                   SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt=false);
+    //! \brief BuildRun's FIRST HALF (V-PES-ISP step 3.1): the point's static Hamiltonian -- the +U manifolds' groups and radials, the
+    //! Hamiltonian over this point's basis and meshes, and the quotient range audit of its static terms, whose setup ladder rebuilds the
+    //! point one raster rung finer (\c BuildPoint) and builds again.  Reads \a params only for the XC sampler's density gate.  Nothing
+    //! here depends on the density the run will start from.
+    void BuildHamiltonian(const SCFParams& params);
+    //! \brief BuildRun's SECOND HALF (V-PES-ISP step 3.1): the run's start on the Hamiltonian \c BuildHamiltonian built -- the
+    //! accelerator, the seed (\a seed, or \c opts.seed when null), the iterator, the seed's range audit, the probes and the run banner.
+    //! The arguments are \c BuildRun's.
+    void StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
+                   SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt);
     //! \c PrepareRestart's body; \a adopt builds the iterator to ADOPT the restored state (\c Adopt) instead of iterating from it.
     static Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
         PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params, Observer onIteration,
@@ -791,38 +829,21 @@ private:
     double AdoptSavedOrbitals(const SavedState& state, const SCFParams& params);
     //! \name THE GEOMETRY POINT a SolidSession steps to (step 8)
     //!@{
-    friend class SolidSession;
-    //! \a lat: the setup's cell with the atoms at new positions; \a mol: the molecular basis made there from the setup's frozen
-    //! recipe.  \a carry null: the setup's seed strategy and the whole \a schedule (the first point); else seeded from \a carry and
-    //! converged on the schedule's FINAL stage only (the earlier stages exist to deliver a density the carry already is).
-    //! \a lowdin: move \a carry onto this point's basis through the Löwdin frame (\c LowdinCarry) before it seeds the run.
-    //! \a onIteration: the session's observer, attached before the point's first iteration.
-    //! \a needForces: a point whose Hamiltonian names a missing geometry gradient (\c MissingGradients) STOPS after its Hamiltonian is
-    //! built and BEFORE its SCF -- unconverged, for the caller to refuse and discard: the term set alone decides it, so no SCF is spent.
-    //! \a needStress: the same for \c MissingVirials.
-    //! \a control: the session's run control (\c Control), handed to the point BEFORE its SCF, so a front end's stop or save-and-stop
-    //! reaches every point of a relaxation, not only the first (null: the process's default, as any calculation with none).
-    static std::unique_ptr<SolidCalculation> AtGeometry(std::shared_ptr<const SolidSetup>, const Lattice_3D& lat,
-                                                        std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
-                                                        const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,
-                                                        std::shared_ptr<RunControl> control, bool needForces=false, bool needStress=false);
-    SavedState Carry() const;   //!< the last iterate's per-block D, for the next point
+    friend class tBOSurface<SolidGeometryModel, SolidCalculation>;   //!< the BO driver builds its points through MakePoint
+    //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP steps 3.3, 3.5): the model's point \a at (its cell, lattice and
+    //! basis at R), its basis and meshes built (\c BuildPoint) on the model's setup re-bound for a geometry client, its run rasters
+    //! admitted, and its static Hamiltonian (\c BuildHamiltonian, \a startParams being the stage it will start on: the XC sampler's
+    //! density gate reads them).  Nothing is seeded: \c MissingGradients / \c MissingVirials answer here, before any SCF is spent, and
+    //! \c ConvergeFrom starts it (a carry moved as the model says, \c SolidGeometryModel::DensityCarry).  \a onIteration: the driver's
+    //! observer, attached before the point's first iteration.  \a control: the driver's run control, handed over BEFORE the SCF (null:
+    //! the process's default).  THROWS \c policy::Refused on resources.  The BO driver's typed door (\c tBOSurface).
+    static std::unique_ptr<SolidCalculation> MakePoint(const SolidGeometryModel& model, const SolidGeometryPoint& at,
+                                                       const SCFParams& startParams, Observer onIteration, std::shared_ptr<RunControl> control);
     //! THE ENERGY-WEIGHTED DENSITY W = Σ f ε c c^† over the Bloch blocks, weighted and composed exactly as the converged density (the
     //! wave function's \c MakeEnergyWeightedDensity, user ruling 2026-12-14, its spin pairs projected as \c RestoreDensity projects a
     //! D): the Pulay term's input, Tr(W ∂S/∂R) in a force and Tr(W ∂S/∂ε) in a stress, on ANY solid basis (a plane wave's overlap
-    //! derivatives are zero; a Bloch Gaussian's are not).  THROWS before a converged run.
-    BlockedMatrix MakeEnergyWeightedDensity() const;
-    //! THE POINT'S FORCE, −dE/dR (Ha/bohr) in the structure's atom order: every term's force plus the Pulay sum, at the converged D and W
-    //! (\c tHamiltonianAt::Forces).  For the session's forces request.  THROWS (the Hamiltonian's) while \c MissingGradients is not empty.
-    rvec3vec_t MakeForces() const;
-    //! THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) at the converged D and W on \a cell, the cell this point was built on
-    //! (\c tHamiltonianAt::Stress).  THROWS (the Hamiltonian's) while \c MissingVirials is not empty.
-    rmat3d_t   MakeStress(const UnitCell& cell) const;
-    //! The point's Hamiltonian's \c MissingVirials over its Bloch basis: the terms (and the overlap) without a cell gradient, each named.
-    std::vector<std::string> MissingVirials() const;
-    //! The point's Hamiltonian's \c MissingGradients over its Bloch basis: the terms (and the Pulay sum) that cannot give a geometry
-    //! gradient, each named; EMPTY = forces are available.  The session's \c NoGradient refusal lists them.
-    std::vector<std::string> MissingGradients() const;
+    //! derivatives are zero; a Bloch Gaussian's are not).  THROWS before a converged run.  The base's W, composed as the solid's D.
+    BlockedMatrix MakeEnergyWeightedDensity() const override;
     //!@}
     //! Point + run, no SCF: \c Prepare's whole body.
     void BuildFirstStage(std::shared_ptr<const SolidSetup> setup, const SCFParams& params, SCFAccelerators::Type accel, SCFRecipe recipe);
@@ -838,7 +859,7 @@ private:
     const Structure&        StateStructure() const [[clang::lifetimebound]] override;
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return RunOptions{}.label;}   //!< the solid's default label ("gpw") is its name
-    std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
+    void AddBlockIdentity(StateBlock& b) const override;   //!< its k and BZ weight (\c SolidBlockIdentity)
     StateSummary            MakeStateSummary() const override;
     FingerprintMigration    StateMigration() const override {return MigrateSolidFingerprint;}
     bool                    ConsumesSpinsWithoutWidening() const override {return true;}   //!< a solid's seed and imposition read \c spins
@@ -846,7 +867,9 @@ private:
     //!@}
     //! Stand up one stage's Hamiltonian + accelerator + iterator, seeded from \a carried when given.  \a params are the
     //! stage's (an \c Auto accelerator is resolved against them).
-    void BuildStage(const std::string& why, SCFAccelerators::Type, SCFRecipe, std::unique_ptr<qchem::ChargeDensity::cDM_CD> carried, const SCFParams& params);
+    //! \a restoredExact set: \a carried is the RESTORED state itself (a restored stage 0 rebuilt on the stage's settings), exact or warm.
+    void BuildStage(const std::string& why, SCFAccelerators::Type, SCFRecipe, std::unique_ptr<qchem::ChargeDensity::cDM_CD> carried, const SCFParams& params,
+                    std::optional<bool> restoredExact=std::nullopt);
     //! Build this stage's accelerator: resolve \a asked (\c Auto, see \c RunOptions::accelerator) under \a recipe for \a params
     //! and the stage \a kind (qchem.SCFRecipe: \c ChooseAccelerator), and record them for the banner, the recipe's report and for the
     //! stages that re-resolve it.  RETURNS it: the caller adopts it WITH the iterator built on it (\c AdoptIterator).  THROWS (policy::Refuse)
@@ -862,6 +885,7 @@ private:
     //! recipe and kT (what \c Prepare built for the setup); otherwise the stage is rebuilt over the density the last stage reached (over the
     //! seed, before any SCF).  Every later stage is rebuilt over the carried density, MOM continuation included (\c BuildStage).
     void EnterStage(const SCFStage& stage, size_t index) override;
+    void RebuildFromGraphStart(const SCFStage& stage) override;   //!< a stage 0 the standing graph was not built for (CalculationImp::StandOrRebuild)
     void LeaveStage(size_t index, size_t count, const SCFParams& params) override;   //!< the campaign's per-stage summary line
     void FinishSchedule(const SCFParams& last) override;                              //!< the raster pilot, after the FINAL stage
     //!@}
@@ -870,16 +894,15 @@ private:
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks): the one place a failure is ranked, so \c Converge() and \c Result() cannot drift
     //!@{
     std::optional<SCFFailure>             MakeFailure()      const override;
-    size_t                                ProofIterations()  const override;
     //! The frames' hooks (\c CalculationImp): the current basis's overlap spectrum and the deck's ortho with \c numBands.
-    const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
     OrthoChoice                           FramesOrtho()      const override;
     //! Replace the run's basis (null: drop it), forgetting the frames built on the old one: every basis reset goes through here.
-    void                                  ResetBasis(BasisSet::Complex_BS* b);
     //!@}
     //! Install the composed order probe + observer on the current iterator (see the .C for why the
     //! facade takes both hooks and hands the caller's back through them).
     void AttachProbes();
+    //! A Becke XC mesh's name as the pilot prints a rung: the rule THIS run's mesh builds (site-adapted on an invariant mesh).
+    std::string BeckeName(const qcMesh::MeshParams& m) const;
     //! The ONE comparison under both audits: the run against a reference built on \a raster at the atoms shifted by \a shift (zero
     //! for the raster audit), at the same D, term by term, in a reference run (\c report::SubRun) started \a by the operation that asked
     //! ("gridAudit" | "gridPilot" | "meshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a quadratureMesh: the reference's XC
@@ -968,6 +991,7 @@ private:
     //! audited D (\c ClimbBeckeMesh): round 0 walks the ladder to settled with no re-convergence between rungs, and every later round
     //! is the confirming audit (one raise at most).  A STATED Becke mesh is audited and reported, never raised (the grid is a user decision).
     void CalibrateRasters(const SCFParams& params);
+    void RunRasterPilot(const SCFParams& params);   //!< \c CalibrateRasters' rounds; \c CalibrateRasters keeps the run's count across them
     std::unique_ptr<Imp> itsImp;
 };
 
@@ -985,51 +1009,24 @@ private:
 //! allowance, or one stretched beyond it (\c CellChange); forces (stress) while the point's Hamiltonian names a term without its
 //! geometry (cell) gradient (\c NoGradient lists them, \c MissingGradients / \c MissingVirials, from the session's current point before any
 //! SCF, or the first point once built).  Otherwise a converged point carries −dE/dR and σ at its D and energy-weighted W.  +U is held at the setup's values along the surface (ruling Q5).
-class SolidSession : public virtual PotentialEnergySurfaceImp
+class SolidSession : public tBOSurface<SolidGeometryModel, SolidCalculation>
 {
 public:
-    //! HOW the previous point's density reaches the next point's basis (the same recipe, its centres moved).  \c AO hands D over
-    //! verbatim, as AO coefficients; \c Lowdin holds the orbitals' Löwdin coefficients \f$S^{1/2}C\f$ fixed (\c LowdinCarry), so the
-    //! carried D stays idempotent with the right electron count in the new metric.
-    enum class Carry { AO, Lowdin };
     //! \a schedule: the SCF recipe -- the first point runs all of it from the setup's seed, every later point its FINAL stage
-    //! from the carried density, moved onto the new basis as \a carry says.  THROWS on a free Gaussian setup resolved with
+    //! from the carried density, moved onto the new basis as \a carry says (\c CarryRule: AO coefficients by default).  THROWS on a free Gaussian setup resolved with
     //! \c RunOptions::quadratureMeshSymmetric (the XC mesh would follow the group detected at each geometry and switch along a path).
     //! \a onIteration observes every point's SCF (each \c ConvergeAt), from its first iteration -- as \c MoleculeSession.
     SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration = nullptr,
-                 Carry carry=Carry::AO);
+                 CarryRule carry=CarryRule::AO);
     //! \brief THE SESSION OF A RUN THAT ALREADY CONVERGED (the deck's relax, lane A 2026-12-02): \a converged, run at its setup's own
     //! geometry, IS the session's first point, so no second SCF of the reference is spent (a LiCoO₂ PBE+U k222 point is ~31 h).  The
     //! session's setup is the run's SIZED one (its rasters settled by the run's own pilot), so every later point samples on them, as
     //! after a first \c ConvergeAt.  \a schedule: what every later point runs (its FINAL stage from the carried density).  THROWS as the
     //! other constructor, and when \a converged has no converged result (it would seed nothing).
     SolidSession(std::unique_ptr<SolidCalculation> converged, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration = nullptr,
-                 Carry carry=Carry::AO);
-    ~SolidSession();
-    //! How the LAST point's rasters were decided: "piloted" (its own raster pilot ran) or "frozen" (it sampled on the first point's).  Empty
-    //! before any point.  For a driver's history (lane H, relax item 5: what each point paid).
-    const std::string& LastPointRasters() const [[clang::lifetimebound]] {return itsLastRasters;}
-    PESGeometry Reference() const override;
-    //! THROWS when \a cell is empty, when \a R has not one position per atom, or when the atoms MOVED on a setup resolved from a
-    //! pre-built basis (no recipe to remake it with -- resolve the setup from a \c GaussianBasisRecipe).  A cell that differs
-    //! from the setup's is followed when the setup states a \c cellStrainAllowance and the cell's largest principal stretch is
-    //! within it; otherwise it is \c PESFailure::CellChange.
-    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
-                                             const PESRequest& want = {}) override;
-    //! The current point (the last \c ConvergeAt's), for a caller that wants its rich answers; null before the first.  Replaced
-    //! by the next \c ConvergeAt.
-    const SolidCalculation* Current() const;
-    // The run control every point polls: PotentialEnergySurfaceImp::Control.  A session built from a converged calculation takes THAT
-    // calculation's control; a front end that builds one from a setup hands its own there.
-private:
-    struct Point;
-    std::shared_ptr<const SolidSetup> itsSetup;
-    std::vector<SCFStage>             itsSchedule;
-    SolidCalculation::Observer        itsObserver;
-    Carry                             itsCarry;
-    std::unique_ptr<Point>            itsPoint;
-    size_t                            itsPointsRun=0;   //!< points this session converged: the timing breakdown's point index
-    std::string                       itsLastRasters;   //!< \c LastPointRasters
+                 CarryRule carry=CarryRule::AO);
+    //! How the LAST point's rasters were decided (\c LastPointSizing): "piloted" or "frozen".  Empty before any point.
+    const std::string& LastPointRasters() const [[clang::lifetimebound]] {return LastPointSizing();}
 };
 
 //! \brief A SOLID GEOMETRY RUN: the surface a geometry driver samples and the coordinate map it steps through, built from ONE group.
@@ -1049,7 +1046,7 @@ struct SolidGeometryRun
 //! for forces AND stress), so the cell relaxes too; THROWS unless the setup states a \c cellStrainAllowance (the session follows a cell
 //! only within it).
 SolidGeometryRun MakeSolidGeometryRun(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule,
-                                      SolidCalculation::Observer onIteration = nullptr, SolidSession::Carry carry = SolidSession::Carry::AO,
+                                      SolidCalculation::Observer onIteration = nullptr, CarryRule carry = CarryRule::AO,
                                       bool relaxCell = false);
 
 } //export namespace qchem

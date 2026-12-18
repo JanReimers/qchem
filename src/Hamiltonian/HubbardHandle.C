@@ -24,7 +24,8 @@ struct HubbardHandle
     std::shared_ptr<const HubbardChannels> channels;   //!< the projectors and occupations (a read)
     std::shared_ptr<HubbardUTarget>        target;     //!< the writes: U per slot, alpha, the occupation freeze
     //! A FRESH ACBN0 estimator per call: ACBN0 is fed per pass (Accumulate), so it is never shared.  Each one co-owns the term too.
-    std::function<std::unique_ptr<ACBN0Estimator>()> makeACBN0;
+    //! The argument is the renormalisation (a model choice the caller states; the library holds no default).
+    std::function<std::unique_ptr<ACBN0Estimator>(ACBN0Occupancy)> makeACBN0;
 };
 
 } // namespace

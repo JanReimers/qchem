@@ -4,6 +4,7 @@ module;
 module qchem.AtomCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
+import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.SetupDecisions;   // DIISEngageGate: the engage gate every setup shares (V-FACADE-SETUP)
@@ -137,7 +138,7 @@ Outcome<std::unique_ptr<AtomCalculation>, BuildRefusal> AtomCalculation::Prepare
         c->BuildGraph();
     }
     catch (const policy::Refused& r) { return Outcome<std::unique_ptr<AtomCalculation>, BuildRefusal>::Fail(BuildRefusal{r.Name(), r.what()}); }   // its policy row is filed
-    c->MarkPrepared();
+    c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, std::nullopt);   // a cold graph: its build read no kT
     return Outcome<std::unique_ptr<AtomCalculation>, BuildRefusal>::Ok(std::move(c));
 }
 
@@ -158,8 +159,7 @@ AtomCalculation::AtomCalculation(BuildOnly, std::shared_ptr<const AtomSetup> set
 
 AtomCalculation::~AtomCalculation()
 {
-    TearDownGraph();   // FIRST: the iterator points at itsBasis and itsEC, which die with this kind (V-CALC-IMP step C)
-    delete itsBasis;
+    TearDownGraph();   // FIRST: the iterator points at itsEC, which dies with this kind (the basis is the base's: V-CALC-IMP)
 }
 
 // RELATIVISTIC (Dirac) bases are even-tempered / kinetic-balanced: their overlap is near-singular BY CONSTRUCTION, and canonical-ortho
@@ -169,7 +169,6 @@ OrthoChoice AtomCalculation::FramesOrtho() const
 {
     return {.ortho=IsDirac(*itsSetup->opts.model) ? qchem::Cholesky : *itsSetup->opts.ortho};
 }
-const SpatialBlockedSpectrum& AtomCalculation::FramesSpectrum() const {return itsBasis->GetOverlapSpectrum();}
 
 // The accelerator TYPE the setup resolved, as the scf header names it.
 std::string AtomCalculation::AcceleratorTag() const
@@ -200,7 +199,7 @@ void AtomCalculation::BuildGraph()
     // carries no exponents rows.
     {
         rpt::Scope basis("basis");
-        if (!itsBasis) itsBasis = BuildBasis(itsSetup->opts, itsSetup->Z, *itsEC);
+        if (!BasisView()) AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(itsSetup->opts, itsSetup->Z, *itsEC)));
     }
     // THE ERI4 RAM CAP (S6, user ruling 6): an HF / DHF atom builds the 4-centre tensors, all-electron or a pseudo-atom; judged once here
     // from the block sizes.  (An XC override is DFT: it builds none.)
@@ -208,7 +207,7 @@ void AtomCalculation::BuildGraph()
     if (ItBuildsTheERI4Tensors)
     {
         std::vector<size_t> blocks;
-        for (auto b : itsBasis->Iterate<BasisSet::Real_IBS>()) blocks.push_back(b->GetNumFunctions());
+        for (auto b : BasisView()->Iterate<BasisSet::Real_IBS>()) blocks.push_back(b->GetNumFunctions());
         policy::ERI4Memory(blocks, "atom Z="+std::to_string(itsSetup->Z));
     }
     // Three DFT/HF routes: a pseudopotential (PP front door, valence electrons = itsSetup->Ne), an explicit XC functional
@@ -229,8 +228,8 @@ void AtomCalculation::BuildGraph()
         {
             rpt::Section basis("basis");
             rpt::Set("type",       AtomTypeName(itsSetup->opts.atom.type));
-            rpt::Set("nFunctions", (long)itsBasis->GetNumFunctions());
-            qchem::BasisSet::ReportConditioning(*itsBasis);
+            rpt::Set("nFunctions", (long)BasisView()->GetNumFunctions());
+            qchem::BasisSet::ReportConditioning(*BasisView());
         }   // THE BASIS SECTION CLOSES HERE, as the molecule's does (D-REPORT-TREE-REVIEW B2): the seed the iterator builds next is the
             // RUN's, filed at the run's level, not under basis.
         // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the
@@ -241,19 +240,19 @@ void AtomCalculation::BuildGraph()
         const SR role=StartIterator(itsCarried ? SR::WorkingDensity : restoring ? CarriedRole() : SR::Guess, restoring);
         AdoptIterator(std::move(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
-            auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(h, itsBasis, itsEC, a, itsSetup->densityMaker, Frames())); };
+            auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(h, BasisView(), itsEC, a, itsSetup->densityMaker, Frames())); };
             if (itsCarried)   // the atom pilot's re-convergence on raised grids: the converged D drives the first Fock
-                return std::unique_ptr<scf_t>(new SCFIter(itsBasis, itsEC, h, a, wf(),
+                return std::unique_ptr<scf_t>(new SCFIter(BasisView(), itsEC, h, a, wf(),
                                      itsCarried.release(), itsSetup->structure.get(), role));
             if (role==SR::Guess)
-                return std::unique_ptr<scf_t>(new SCFIter(itsBasis, itsEC, h, a, wf(), itsSetup->densityMaker,
+                return std::unique_ptr<scf_t>(new SCFIter(BasisView(), itsEC, h, a, wf(), itsSetup->densityMaker,
                                      seed, itsSetup->structure.get(), *itsSetup->opts.quadratureMesh,
                                      itsSetup->meshMaker, itsSetup->seedKey,   // a stated SAD seed reads the run's own atom (the setup's key)
                                      SeedSibling(itsSetup->structure, itsSetup->PseudoAtom() ? thePeriodicTable().GetSymbol(itsSetup->Z) : std::string(),
                                                  itsSetup->PseudoAtom() ? itsSetup->pp->Valence(thePeriodicTable().GetSymbol(itsSetup->Z)) : 0,
-                                                 *itsSetup->opts.quadratureMesh, itsSetup->meshMaker, itsBasis)));   // an HF SAD seed's sibling: the run's mesh
+                                                 *itsSetup->opts.quadratureMesh, itsSetup->meshMaker, BasisView())));   // an HF SAD seed's sibling: the run's mesh
             // A RESTORED state (PrepareRestart), consumed here once: an exact resume drives the first Fock from the saved D.
-            std::unique_ptr<scf_t> it(new SCFIter(itsBasis, itsEC, h, a, wf(),
+            std::unique_ptr<scf_t> it(new SCFIter(BasisView(), itsEC, h, a, wf(),
                                      RestoredDensity().release(), itsSetup->structure.get(), role));
             itsGraphStart=std::move(itsRestored);   // kept until the graph iterates (EnterStage's rebuild from the same start)
             itsRestored={};
@@ -269,30 +268,39 @@ void AtomCalculation::BuildGraph()
 void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
 {
     AdmitStageRecipe(stage, itsSetup->opts, "atom");
-    RefuseGSpaceMixing(stage.params, "an atom, schedule stage "+std::to_string(index));   // policy DensityMixerGSpace, per stage
     // THE STAGE'S ACCELERATOR (OOD "Per-stage accelerator on a molecule or an atom", 2026-12-04): Auto is the setup's; a stated one passes
     // the setup's own admission (Null, pin 32), so no stage runs a type nobody vetted.
     const SCFAccelerators::Type t = stage.accelerator==SCFAccelerators::Type::Auto ? itsSetup->accelerator
                                   : itsSetup->AdmitAccelerator(stage.accelerator, "qchem::AtomCalculation, schedule stage "+std::to_string(index));
-    RefuseUnrunnableDensityMixer(stage.params, t, "an atom, schedule stage "+std::to_string(index));   // policy DensityMixer, per stage
-    const SCFAccelerators::Type built=AskedAccelerator();
+    // THE STAGE'S MIXER (policy StageMixer, qchem.SCFRecipe): refused here, per stage, if it cannot run beside t (policies
+    // DensityMixerGSpace, DensityMixer).  RunStage resolves the same params against the same t for its report and its iterate.
+    (void)ResolveStageMixer(stage.params, /*gSpace*/false, t, AutoMixingRecipe(), "an atom, schedule stage "+std::to_string(index));
     AskAccelerator(t);
     if (index==0 && !Iterator()) return;   // nothing built yet: RunStage builds on t
-    if (index==0 && Prepared())
-    {
-        // The Prepare'd graph, from its start.  kT is NOT compared (the solid's EnterStage compares it): a PrepareRestart armed at kT 0
-        // (an exact resume) may run a smeared stage on the Ladder's GDM rung.  Safe today: the Ladder's occupation-manifold guard retreats
-        // to DIIS at iteration 1 and the stage lands on the cold smeared answer (gate CalculationFacade.APreparedRestartArmedAtKT0Then
-        // ASmearedConvergeLandsOnTheSmearedAnswer).  One standing-graph rule for every kind waits on the OpenWork §3H ruling.
-        if (t==built) return;
-        // Prepare built on another accelerator: rebuild on t from the SAME start (the seed, or the restored state, still unconsumed).
-        itsRestored=std::move(itsGraphStart);
-        itsGraphStart={};
-        ReturnToGraphStart(stage.params.SmearingkT, t);
-        DropPrepared();
-        return;
-    }
+    // THE STANDING-GRAPH RULE (CalculationImp::StandOrRebuild, every kind): the graph Prepare stood up runs stage 0 only when it was built
+    // for it -- its accelerator, the recipe (the setup's: AdmitStageRecipe refused another) and the kT its start was armed at (a cold graph
+    // read none); otherwise it is rebuilt from its start (RebuildFromGraphStart).  Gate CalculationFacade.APreparedGraphAtKT0DoesNotStandFor
+    // ASmearedStage.
+    if (index==0 && StandOrRebuild(SCFStage{.params=stage.params, .accelerator=t, .recipe=itsSetup->opts.recipe})) return;
     itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
+}
+
+// A STAGE 0 THE STANDING GRAPH WAS NOT BUILT FOR (CalculationImp::StandOrRebuild): nothing has iterated, so it starts over from the SAME
+// start (the seed, or the restored state, still unconsumed) on the stage's accelerator (already asked), the start's rule re-armed at the
+// stage's own kT; RunStage builds the graph.
+void AtomCalculation::RebuildFromGraphStart(const SCFStage& stage)
+{
+    itsRestored=std::move(itsGraphStart);
+    itsGraphStart={};
+    ReturnToGraphStart(stage.params.SmearingkT, AskedAccelerator());
+    DropStandingGraph();
+}
+
+// THE STAGE'S MIXER (policy StageMixer, qchem.SCFRecipe): an atom mixes its density matrix (no G space), beside the accelerator
+// EnterStage admitted for this stage (AskedAccelerator: never Auto on an atom, whose Auto is DIIS).
+SCFParams AtomCalculation::StageMixer(const SCFParams& p) const
+{
+    return ResolveStageMixer(p, /*gSpace*/false, AskedAccelerator(), AutoMixingRecipe(), "an atom");
 }
 
 bool AtomCalculation::RunStage(const SCFParams& asked)
@@ -301,7 +309,7 @@ bool AtomCalculation::RunStage(const SCFParams& asked)
     // valence-basis generator and the tests that read the report open it.  With no run open every write is a no-op.
     namespace rpt = qchem::report;
     // An atom mixes as a molecule does: the stated accelerator beside linear D-mixing (no G space).
-    const SCFParams mixing=ResolveMixing(asked, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe());
+    const SCFParams mixing=StageMixer(asked);
     // THE DEGENERATE-LEVEL RULE (D-DEGEN-FILL, user 2026-11-08; filed by the atom since OOD-SOLID V-FACADE-HOIST (6)): a stated rule
     // passes; Auto is THIS facade's policy, orbital by orbital, which is what an atom always ran (the library's fill when nothing is
     // shared), and it changes nothing an atom can meet: the configuration PRESCRIBES every block's count (policy AtomConfiguration: an
@@ -319,31 +327,30 @@ bool AtomCalculation::RunStage(const SCFParams& asked)
         // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe; filed by the atom since OOD-SOLID V-FACADE-HOIST (6)): an atom's Auto / Insulator
         // is the molecular column -- the stated accelerator (DIIS by default) beside linear D-mixing.
         const SCFStageKind kind = !RestartedFrom() ? SCFStageKind::Cold : RestartedFrom()->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
-        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), mixing,
+        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), StageMixer(params),
                      {}, "accelerator (Auto = DIIS)", "the atom's column, the molecular one: the accelerator + linear D-mixing");
         ReportAccuracy(itsSetup->opts.accuracy, itsSizesAMesh && itsSetup->opts.accuracy.eps>0.0
             ? std::string("the XC radial mesh and the Hartree route's mesh or Coulomb fit (the atom pilot, at the converged density)")
             : std::string(kNoAccuracyConsumerYet));
     }
-    if (!TakePrepared()) BuildGraph();   // Prepare built the graph (in its caller's run): reuse it, once
+    if (!TakeStandingGraph()) BuildGraph();   // the graph Prepare stood up (in its caller's run) for this stage: reuse it, once
     WireIteratorToCaller();
 
     RecordSmearing(params.SmearingFunction());
-    bool ok = IterateGraph(params);   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
+    const bool ok = IterateGraph(params, StageMixer(params));   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
     itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
-    size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)
-    if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) { RebuildSampling(); pilotIterations=PilotGrids(params); ok=Iterator()->Converged(); }
-    CountPilotIterations(pilotIterations);
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
-    ReportResult(Tag(), ok, GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(), 0.0, pilotIterations);
+    // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
+    // run's total is the base's `scfTotal` (ReportRunSCF).
+    ReportResult(Tag(), ok, GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow());
     ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
+    // The pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14).
+    if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) CountPilotIterations(PilotGrids(params));
     return true;
 }
 
-std::optional<SCFFailure> AtomCalculation::MakeFailure() const {return IteratorFailure(GraphIterations());}   // the iterator's own refusal, else a run out of iterations
 
-size_t          AtomCalculation::ProofIterations()  const {return GraphIterations();}
 
 void AtomCalculation::RebuildSampling()
 {
@@ -381,12 +388,11 @@ const AtomCalculation::orbitals_t* AtomCalculation::Orbitals(const Irrep& qns) c
     return Iterator()->GetWaveFunction()->GetOrbitals(qns);
 }
 
-size_t AtomCalculation::IterationCount() const {return GraphIterations();}
 bool   AtomCalculation::IsConverged()    const {return Iterator()->Converged();}
 
 BasisSet::irrepv_t AtomCalculation::GetIrreps(const Spin& ms) const
 {
-    return itsBasis->GetIrreps(ms);
+    return BasisView()->GetIrreps(ms);
 }
 
 const AtomCalculation::orbital_t* AtomCalculation::GetOrbital(size_t index, const Irrep& qns) const
@@ -411,25 +417,6 @@ std::string AtomCalculation::FunctionalName() const
     if (itsSetup->PseudoAtom())   // the PP front door: LDA (Dirac + VWN5), PADE or HF, as stated (the setup refuses any other)
         return itsSetup->opts.atom.xc ? "LDA (xc override)" : *itsSetup->opts.model==Model::PADE ? "PADE" : *itsSetup->opts.model==Model::HF ? "HF" : "LDA";
     return ModelName(*itsSetup->opts.model)+(itsSetup->opts.atom.xc ? " (xc override)" : "");
-}
-
-std::vector<StateBlock> AtomCalculation::StateBlocks(bool withOrbitals) const
-{
-    if (!itsBasis) throw std::logic_error("AtomCalculation: no basis yet (a saved state needs the graph)");
-    const auto* wf = withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (withOrbitals && !wf) throw std::logic_error("AtomCalculation: no wave function yet (a saved state needs a Converge)");
-    std::vector<StateBlock> out;   // spin irreps outer, basis blocks inner (the order the composite wave function builds)
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
-        {
-            StateBlock b;
-            b.real=ibs;
-            b.overlap=&itsBasis->GetOverlap();
-            b.irrep=ibs->GetIrrep(s);
-            if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
-            out.push_back(std::move(b));
-        }
-    return out;
 }
 
 StateSummary AtomCalculation::MakeStateSummary() const
@@ -475,20 +462,9 @@ void AtomCalculation::RecordState(StateRecord& r, std::optional<Smearing> smeari
 
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> AtomCalculation::RestoredDensity() const
 {
-    using namespace qchem::ChargeDensity;
-    auto cd=std::make_unique<tBlocked_CD<double>>(itsBasis->GetImposition() ? itsBasis->GetImposition()->DensityGroup() : nullptr);
-    size_t b=0;
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
-        {
-            const Irrep irr=ibs->GetIrrep(s);
-            if (!itsRestored.Has(irr) || itsRestored[irr].rows()!=ibs->GetNumFunctions())
-                throw std::logic_error("AtomCalculation: the restored density has no block for irrep "+irr.Label()+" of this basis");
-            cd->Insert(itsSetup->densityMaker.Make<double>(itsRestored[irr].Ref(), ibs, itsBasis->GetOverlap().Of<double>()[SpatialIrrep(ibs->GetSymt())], irr), irr);
-            ++b;
-        }
-    if (b!=itsRestored.size()) throw std::logic_error("AtomCalculation: the restored density has more blocks than this basis");
-    return cd;
+    BlockedMatrix D; D.Of<double>()=itsRestored;   // a share of every block, no element copied
+    return DensityOnBlocks<double>(D, StateBlocks(false), BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr,
+                                   itsSetup->densityMaker, "AtomCalculation: the restored density");
 }
 
 namespace
@@ -533,7 +509,7 @@ try
     std::unique_ptr<AtomCalculation> c(new AtomCalculation(BuildOnly{}, std::move(setup), nullptr));
     {
         qchem::report::Scope basis("basis");
-        c->itsBasis=BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC);
+        c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC)));
     }
     auto judged=c->JudgeView(*saved);
     if (!judged) return O::Fail(judged.Error());
@@ -557,7 +533,7 @@ Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>
 AtomCalculation::Restart(const std::string& path, std::shared_ptr<const AtomSetup> setup, const SCFParams& params, Observer onIteration)
 {
     auto R=PrepareRestart(path, std::move(setup), params, std::move(onIteration));
-    if (R) (void)R.Value()->ConvergeStage(params);
+    if (R) { (void)R.Value()->ConvergeStage(params); R.Value()->ReportRunSCF(); }   // a restart is a run: its total, as Converge's
     return R;
 }
 
@@ -586,14 +562,14 @@ try
     std::unique_ptr<AtomCalculation> c(new AtomCalculation(BuildOnly{}, std::move(setup), std::move(onIteration)));
     {
         qchem::report::Scope basis("basis");
-        c->itsBasis=BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC);   // BuildGraph reuses it
+        c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC)));   // BuildGraph reuses it
     }
     SavedState state=saved.TakeValue();
     auto D=c->RestoreStart(state, params, tag, path);   // the base's restore core: judged, checked, recorded, the start armed
     if (!D) return O::Fail(D.Error());
     c->itsRestored=D->AllReal();
     c->BuildGraph();
-    c->MarkPrepared();
+    c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, params.SmearingkT);   // the restore armed its start at this kT
     return O::Ok(std::move(c));
 }
 catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
@@ -690,7 +666,7 @@ qchem::Hamiltonian::rHamiltonian* AtomCalculation::MakeHamiltonianOn(const Grids
     {
         // The Dunlap fit above rung 0 (rung 0 is the basis's own CreateCDFitBasisSet, which the Hartree term fills itself).  A cross-cast
         // between two abstract faces: the radial basis realizes the ladder; a basis without one never reached a raised rung (PilotGrids).
-        const auto* ladder=dynamic_cast<const BasisSet::Radial::CoulombFitLadder*>(itsBasis);
+        const auto* ladder=dynamic_cast<const BasisSet::Radial::CoulombFitLadder*>(BasisView());
         if (!ladder) throw std::logic_error("AtomCalculation::MakeHamiltonianOn: a raised Coulomb-fit rung on a basis without a CoulombFitLadder");
         using fit_t=std::shared_ptr<const BasisSet::rFIT_CD_ABS>;
         slot.GetOrFill([&]{return fit_t(ladder->MakeCoulombFitRung(g.fitRung));});
@@ -699,13 +675,13 @@ qchem::Hamiltonian::rHamiltonian* AtomCalculation::MakeHamiltonianOn(const Grids
     const bool AHartreeFockPseudoAtom = itsSetup->PseudoAtom() && !itsSetup->opts.atom.xc && *itsSetup->opts.model==Model::HF;
     if (AHartreeFockPseudoAtom)   // HF on the pseudized one-electron part (lane G 2026-12-12)
         return H::Factory(Model::HF, itsSetup->opts.spin, itsSetup->structure, el, itsSetup->pp->Valence(el), mesh, *itsSetup->meshMaker,
-                          qcMesh::NoSymmetry(), itsBasis, slot, itsSetup->opts.xalpha, H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb);
+                          qcMesh::NoSymmetry(), BasisView(), slot, itsSetup->opts.xalpha, H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb);
     return itsSetup->PseudoAtom()
-        ? H::Factory(itsSetup->opts.spin, itsSetup->structure, el, itsSetup->pp->Valence(el), mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), itsBasis,
+        ? H::Factory(itsSetup->opts.spin, itsSetup->structure, el, itsSetup->pp->Valence(el), mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), BasisView(),
                      slot, H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb, PseudoAtomXC(itsSetup->opts))
         : itsSetup->opts.atom.xc.has_value()
-            ? H::Factory(itsSetup->opts.spin, itsSetup->structure, *itsSetup->opts.atom.xc, mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), itsBasis, slot, H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb)
-            : H::Factory(*itsSetup->opts.model, itsSetup->opts.spin, itsSetup->structure, mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), itsBasis, slot, itsSetup->opts.xalpha,
+            ? H::Factory(itsSetup->opts.spin, itsSetup->structure, *itsSetup->opts.atom.xc, mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), BasisView(), slot, H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb)
+            : H::Factory(*itsSetup->opts.model, itsSetup->opts.spin, itsSetup->structure, mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), BasisView(), slot, itsSetup->opts.xalpha,
                          H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb);
 }
 
@@ -812,7 +788,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
     namespace H = qchem::Hamiltonian;
     itsPiloted=true;
     const double target=itsSetup->opts.accuracy.Target(ClientConsumes::Energy, 1);
-    const auto* ladder=dynamic_cast<const BasisSet::Radial::CoulombFitLadder*>(itsBasis);
+    const auto* ladder=dynamic_cast<const BasisSet::Radial::CoulombFitLadder*>(BasisView());
     const bool  dunlap=itsGrids.coulomb.fit==H::CoulombFit::Auxiliary;
     const std::string tag="[atom pilot] ";
     report::FormatGuard keep(std::cout);
@@ -846,7 +822,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         auto key=[](const Grids& g){return std::to_string(g.xcRadial)+"/"+std::to_string(g.coulomb.nRadial)+"/"+std::to_string(g.fitRung);};
         std::map<std::string, std::vector<double>> probes;   // each grid sampled once at this D: every term's energy
         auto sample=[&](const H::rHamiltonian& h){ std::vector<double> E; for (const auto& te : h.MakeTermEnergies(d)) E.push_back(te.E); return E; };
-        Ham()->RefreshForDensity(itsBasis, d);
+        Ham()->RefreshForDensity(BasisView(), d);
         probes.emplace(key(itsGrids), sample(*Ham()));
         auto probe=[&](const Grids& g) -> const std::vector<double>&
         {
@@ -857,7 +833,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
             rpt::Scope hamiltonian("hamiltonian");
             H::CoulombFitSlot<double> slot;   // a reference's own fit (a raised rung), never the run's
             const std::unique_ptr<H::rHamiltonian> h(MakeHamiltonianOn(g, slot));
-            h->RefreshForDensity(itsBasis, d);
+            h->RefreshForDensity(BasisView(), d);
             return probes.emplace(key(g), sample(*h)).first->second;
         };
         auto distance=[&](const Grids& a, const Grids& b)
@@ -933,10 +909,13 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();
         BuildGraph();
         WireIteratorToCaller();
-        Iterator()->Iterate(PilotWarmStart(params));
+        Iterator()->Iterate(StageMixer(PilotWarmStart(params)));
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         reconverged+=Iterator()->GetIterationCount();
         RebuildSampling();
+        // this re-convergence's OWN result, in its round's row (as the solid's `gridPilot.reconvergences[i].scf.result`)
+        ReportResult(Tag(), Iterator()->Converged(), Iterator()->GetIterationCount(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow());
+        ReportBasisUsage();
         if (!Iterator()->Converged()) { std::cout<<tag<<"WARNING: the re-convergence on the raised grids did not converge"<<std::endl; break; }
         if (round+1==kAtomPilotRounds) break;
     }

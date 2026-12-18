@@ -11,6 +11,8 @@ import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 export import qchem.Deck;     // deck::RunOutcome
 export import qchem.SCFCap;   // IterationBudget
+import qchem.Materials;       // Material: Resolve's answer, its cell's atom count (EnergyTarget)
+import qchem.Accuracy;        // ClientConsumes (EnergyTarget)
 
 export namespace qchem::panel
 {
@@ -72,11 +74,22 @@ nlohmann::json LoadDeck(const std::string& name)
     return deck;
 }
 
+//! The ENERGY target \a deck's run promises (doc/Pins.md pin 31): its accuracy eps (Ha per atom; the default when unstated) times the
+//! cell's atom count, read off the deck the way the run reads it.  An energy anchor's gate is this, not an absolute: the test checks
+//! what the run promises (user ruling 2026-12-17 on the β-MnO₂ dense-d anchor).
+double EnergyTarget(const nlohmann::json& deck)
+{
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
+    const auto m=qchem::deck::Resolve(spec);
+    return spec.opts.accuracy.Target(qchem::ClientConsumes::Energy, m.cell->GetNumAtoms());
+}
+
 //! What a panel deck run returns: the deck's own outcome and the SCF iterations the budget counted (every stage).
 struct Outcome
 {
     qchem::deck::RunOutcome run;
     std::size_t             iterations=0;
+    std::size_t             audit=0;   //!< iterations run inside an AuditSCF scope (the pilot's re-convergences): printed, never budgeted
 };
 
 //! Run \a deck in a scratch directory (removed afterwards) under an IterationBudget of \a budget named \a what.  Over budget is a
@@ -93,6 +106,7 @@ Outcome Run(const nlohmann::json& deck, std::size_t budget, const char* what)
         qchem::IterationBudget b(budget, what);
         o.run=qchem::deck::Run(spec, pv, dir);
         o.iterations=b.Used();
+        o.audit     =b.Audit();
     }
     fs::remove_all(dir);
     return o;

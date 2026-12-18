@@ -20,6 +20,8 @@ import qchem.ScalarFunction;       // ::ScalarFunction<double>
 import qchem.BasisSet;             // BasisSet::Real_BS
 export import qchem.MoleculeSetup; // RunOptions + the resolved MoleculeSetup a run is built from (step 7)
 export import qchem.PotentialEnergySurface;   // the face MoleculeSession implements (step 8)
+export import qchem.MoleculeGeometryModel;    // MoleculeGeometryModel: the session's model (V-PES-ISP step 2a), MakePoint's argument
+export import qchem.BOSurface;                // tBOSurface: the driver MoleculeSession is (V-PES-ISP step 3.5)
 export import qchem.SCFFailure;               // SCFFailure: the failure half of the Outcome door (shared with the solid facade)
 export import qchem.Calculation;              // the abstract base of the three facades
 export import qchem.StateView;                // ViewState's answer: a saved state, drawn
@@ -125,7 +127,6 @@ public:
     const std::vector<Level>& GetLevels() const [[clang::lifetimebound]];
 
 
-    size_t           IterationCount() const;
     bool             IsConverged()    const;
     //! \brief The static dipole POLARIZABILITY tensor \f$\alpha_{ij}=-\partial^2E/\partial F_i\partial F_j\f$
     //! (bohr³) of the converged state, by a SELF-CONSISTENT linear response on the Hamiltonian's analytic kernel
@@ -140,12 +141,6 @@ public:
                                                 .angular=qcMesh::AngularKind::Lebedev, .angularDegree=35, .beckeOrder=3},
         const KrylovParams& krylov = {.tol=1e-10}) const;
     const Structure& GetStructure()   const [[clang::lifetimebound]] {return *itsStructure;}
-    //! \brief THE ENERGY-WEIGHTED DENSITY W = Σ f ε c cᵀ of the converged point, one block per basis block, keyed by its irrep (spin
-    //! included), so Σ_blocks Tr(W S) = Σ_levels f ε: the wave function's (\c tWaveFunction::MakeEnergyWeightedDensity, user ruling
-    //! 2026-12-14).  PUBLIC, and why (CLAUDE.md: say why at the declaration): its client is the analytic force's orthonormality (Pulay)
-    //! term +Tr(W ∂S/∂R), and the force gates read it beside the facade's other converged quantities; a cached Get would hold matrices no
-    //! other client wants.  THROWS before a Converge (no wave function).
-    BlockedMatrix MakeEnergyWeightedDensity() const;
     //! \brief THE XC-MESH AUDIT (doc/GeometryOptimizationPlan.md §14.3; pin 31): the run against a Hamiltonian rebuilt on the SAME basis
     //! with every mesh-borne term on \a reference (the XC mesh, and a δ-ρ Hartree rung that rides it), at the converged D, term by term.
     //! A molecule's basis does not depend on its mesh, so nothing is restored: the one density serves both sides.  Terms the mesh does not
@@ -192,6 +187,15 @@ public:
     //! steps the rest of its points on, so every point integrates on the same mesh (a re-sized mesh per point would make the surface
     //! discontinuous; §2 rule 4).  A stated mesh stays stated.  The setup itself when nothing was piloted.
     std::shared_ptr<const MoleculeSetup> SizedSetup() const {return itsSetup;}
+    //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP step 3.3): the point \a at (the model's \c At), its static
+    //! Hamiltonian built (\c BuildHamiltonian), nothing seeded: \c MissingGradients answers here, and \c ConvergeFrom starts it.
+    //! The BO driver's typed door (\c tBOSurface): the model's setup, \a startParams unread (a molecule's Hamiltonian reads no SCF params).
+    static std::unique_ptr<MoleculeCalculation> MakePoint(const MoleculeGeometryModel& model, const MoleculeSetup::Point& at,
+                                                          const SCFParams& startParams, Observer onIteration, std::shared_ptr<RunControl> control);
+    //! \brief The point \c MakePoint built, converged on \a schedule's ONE stage (a molecule's geometry point runs one: design note D2;
+    //! THROWS on more), from \a carry when given (its D moved onto this basis by the model's rule, \c CarryOntoThisBasis, its
+    //! displacement filed in \c RestartedFrom), else from the setup's seed; then the point files its run total.
+    void ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule) override;
 
 private:
     //! The finite-difference response ORACLE (src/Response/tests, ruling D6) drives the SAME Reference/frame/
@@ -204,28 +208,23 @@ private:
     friend class ::GeometryCacheTests;   // S2b's gate reads a point's Coulomb fit and basis blocks
     //! \name THE GEOMETRY POINT a MoleculeSession steps to (step 8)
     //!@{
-    friend class MoleculeSession;
-    //! What crosses from one point to the next: every block's physical D = Σ f c cᵀ, spin irreps outer, basis blocks inner --
-    //! the SAME basis recipe at moved atoms has the same blocks, so block b of one point is block b of the next.
-    //! A SESSION STEP fills \c moved instead (\c D empty): the previous point's state, carried onto this point's basis by \c BuildGraph
-    //! once that basis exists, through the SAME function a file restart at moved atoms uses (\c CarryToMovedAtoms), which files the
-    //! step in \c RestartedFrom.  \c D is the plain AO carry, for the same geometry (the pilot's re-convergence) and for the fixed-D
-    //! probes of a finite difference, which DEFINE the frozen D as an AO matrix.
-    struct Carry
-    {
-        tBlockedMatrix<double>      D;                  //!< one block per basis block, keyed by irrep (never by position)
-        std::optional<SavedState>   moved;              //!< a session step: D and S of the previous point (\c MakeMovedCarry)
-        double                      displacement = 0.0; //!< the step's largest atom move (bohr), for \c RestartedFrom
-    };
+    friend class tBOSurface<MoleculeGeometryModel, MoleculeCalculation>;   //!< the BO driver builds its points through MakePoint
     //! The point \a point (\c MoleculeSetup::MakePoint: the setup's reference atoms, moved, with the mesh maker over them), seeded from
     //! \a carry when given (a WorkingDensity), else from the setup's seed strategy.  \c Prepare is this at the reference with no carry; a
     //! \c MoleculeSession point, this at its atoms.
     struct BuildOnly {};
     //! Everything but the SCF: the members and the electron configuration (the graph is \c BuildGraph's).
-    MoleculeCalculation(BuildOnly, std::shared_ptr<const MoleculeSetup> setup, MoleculeSetup::Point point, std::unique_ptr<const Carry> carry,
-                Observer onIteration, bool geometryPoint=false);
+    MoleculeCalculation(BuildOnly, std::shared_ptr<const MoleculeSetup> setup, MoleculeSetup::Point point, Observer onIteration,
+                        bool geometryPoint=false);
     //! The accelerator, the basis (first time), the Hamiltonian and the SCF iterator -- inside the caller's open report run.
     void BuildGraph();
+    //! \brief BuildGraph's FIRST HALF (V-PES-ISP step 3.2): the point's static Hamiltonian -- its basis (built once, inside the run's
+    //! "basis" scope), the PP/functional check, the ERI4 and exact-J policies, the Coulomb fit, the Hamiltonian and the basis section.
+    //! Nothing here depends on the density the run starts from.
+    void BuildHamiltonian();
+    //! \brief BuildGraph's SECOND HALF (V-PES-ISP step 3.2): the run's start on that Hamiltonian -- the accelerator, the carry onto
+    //! this point's basis (a session step), the seed's role, the iterator (from the setup's seed, or the carry) and the seed's fit check.
+    void StartFrom();
     //! The point's Hamiltonian on \a mesh (the setup's model or pseudopotential, this basis): the graph's, and every audit reference's.
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh) const;
     //! The same with the mesh source \a symmetry in place of the point's (the fold audit's reference).
@@ -255,24 +254,23 @@ private:
     bool          itsFitConfirmed  = false;   //!< the Coulomb-fit check ran on a converged density (once per calculation)
     double        itsFitResidual   = -1.0;    //!< the latest Coulomb-fit check's J error (Ha); < 0 = not measured.  The mesh pilot's line cites it
     MeshPilotCost itsPilotCost;
-    Carry MakeCarry() const;
-    //! The carry a session hands the NEXT point: this point's blocks (\c SnapshotState), carried there by \c CarryOntoThisBasis.
-    Carry MakeMovedCarry(double displacement) const;
-    //! \a carry's \c moved state taken onto THIS point's basis (\c CarryToMovedAtoms), as an AO carry; files what it did in
-    //! \c RestartedFrom (a warm start from the previous point, with the electrons it holds here).
-    Carry CarryOntoThisBasis(const Carry& carry);
-    //! Σ f c cᵀ per block, keyed by the block's irrep: the carry's D.
-    tBlockedMatrix<double> BlockDensities() const;
-    //! \a carry's blocks as a density on THIS point's basis (throws when the blocks do not match): the carry's WorkingDensity, and the
-    //! frozen D of a fixed-D finite difference.
-    std::unique_ptr<qchem::ChargeDensity::rDM_CD> MakeCarriedDensity(const Carry& carry) const;
-    //! THE POINT'S FORCE (doc/GeometryOptimizationPlan.md §13), −dE/dR in Ha/bohr in the structure's atom order: every term's force at
-    //! the converged D plus the Pulay sum Tr(W ∂S/∂R) at its energy-weighted density W.  For the session's forces request.  THROWS (the
-    //! Hamiltonian's std::logic_error) when \c MissingGradients is not empty, and before a Converge.
-    rvec3vec_t MakeForces() const;
-    //! The terms (and the Pulay sum) that cannot give their geometry gradient: the BUILT Hamiltonian's answer, no density needed.
-    std::vector<std::string> MissingGradients() const;
-    std::unique_ptr<const Carry> itsCarry;  //!< consumed by the first Converge, which builds the basis it is re-homed onto
+    //! \brief A SESSION STEP's carry (\c itsCarry, the previous point's state) taken onto THIS point's basis by the model's rule
+    //! (\c CarryOnto), filing what it did in \c RestartedFrom: a warm start from the previous point, the atoms moved up to
+    //! \a displacement bohr, with the electrons it holds here.
+    void CarryOntoThisBasis(double displacement);
+    //! \a st's blocks as a density on THIS point's basis (THROWS when they do not fit it: both points come from one setup, or the
+    //! restore judged them): the start of a carried or restored graph.
+    std::unique_ptr<qchem::ChargeDensity::rDM_CD> MakeDensityFrom(const SavedState& st) const;
+    //! \a D (keyed by irrep, this point's blocks) as a density on THIS point's basis: \c MakeDensityFrom's last step, a saved state's
+    //! view, and the frozen D of a fixed-D finite difference (\c ForceFacadeTests, which DEFINES it as an AO matrix).
+    std::unique_ptr<qchem::ChargeDensity::rDM_CD> DensityOn(const BlockedMatrix& D) const;
+    //! \brief THE CARRY: what the next graph starts from, ONE record for every carry (V-PES-ISP step 5a; the molecule's second path,
+    //! a \c Carry of blocked D's, retired): the previous point's state (a session step, moved onto this basis by \c StartFrom), the density
+    //! a stage or a pilot round reached (\c MakeGeometryCarry, the same basis), or a restored state (judged and moved by \c RestoreStart).
+    //! Consumed by the graph build that starts from it.
+    std::unique_ptr<const SavedState> itsCarry;
+    CarryRule                         itsCarryRule = CarryRule::AO;   //!< a geometry point's model's rule (\c MakePoint)
+    std::optional<double>             itsStepDisplacement;            //!< a session step not yet moved onto this basis: the atoms' largest move (bohr)
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
     //!@{
@@ -281,13 +279,12 @@ private:
     const Structure&        StateStructure() const [[clang::lifetimebound]] override {return *itsStructure;}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return "molecule";}
-    std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     //!@}
     //! THE GRAPH'S START, kept until the graph has iterated: the carry \c BuildGraph consumed (null: the setup's seed), so a first stage
     //! whose accelerator differs from the one \c Prepare built on can rebuild from the same start (a restored state, exact or not: its
     //! exactness is the base's \c KeepGraphStart).
-    std::unique_ptr<const Carry> itsGraphStart;
+    std::unique_ptr<const SavedState> itsGraphStart;
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{
     const Setup& GetSetup() const [[clang::lifetimebound]] override;
@@ -297,13 +294,14 @@ private:
     //! the setup's recipe (\c AdmitStageRecipe refuses another), from the density the last stage reached once any SCF has run.  Stage 0 of
     //! a \c Prepare'd graph runs on that graph when its accelerator is the one it was built on, else on a rebuild from the same start.
     void EnterStage(const SCFStage& stage, size_t index) override;
+    void RebuildFromGraphStart(const SCFStage& stage) override;   //!< a stage 0 the standing graph was not built for (CalculationImp::StandOrRebuild)
+    //! \a p with its mixer resolved for this stage (policy StageMixer, qchem.SCFRecipe \c ResolveStageMixer): a molecule's density matrix
+    //! (no G space) beside the stage's admitted accelerator (\c AskedAccelerator).  Refuses what cannot run; never answers \c Auto.
+    SCFParams StageMixer(const SCFParams& p) const;
     //!@}
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks): the one place a failure is ranked, so \c Converge() and \c Result() cannot drift
     //!@{
-    std::optional<SCFFailure>             MakeFailure()      const override;
-    size_t                                ProofIterations()  const override;
-    //! The frames' hooks (\c CalculationImp): \c itsBasis's overlap spectrum and this kind's ortho choice.
-    const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
+    //! The frames' hook (\c CalculationImp): this kind's ortho choice (the spectrum is the run's basis's own).
     OrthoChoice                           FramesOrtho()      const override;
     //!@}
     typedef std::pair<double, const df_t*> occ_t;   //!< (eigen-energy, orbital) for HOMO/Orbital(i)
@@ -316,8 +314,7 @@ private:
     std::shared_ptr<const qcMesh::MeshMaker> itsMeshMaker;  //!< builds meshes over \c itsStructure (StructureMeshMaker of its concrete type)
     std::shared_ptr<const qcMesh::SymmetrySource> itsMeshSymmetry;  //!< what \c itsStructure's meshes respect (the point's, policy MeshSymmetry)
     ElectronConfiguration*               itsEC    = nullptr;  //!< owned
-    BasisSet::Real_BS*                   itsBasis = nullptr;  //!< owned
-    //! The run's ONE Coulomb (Dunlap) fit on \c itsBasis (doc/IntegralCacheOwnershipPlan.md S2b): the Hartree term of the first Hamiltonian
+    //! The run's ONE Coulomb (Dunlap) fit on \c BasisView() (doc/IntegralCacheOwnershipPlan.md S2b): the Hartree term of the first Hamiltonian
     //! fills it and every later one (the pilot ladder's rungs, the final build, an audit reference) reads it, so they share its metric
     //! and inverse.  It owns no mesh, and this point's structure and basis never change, so it is a pure function of fixed inputs.
     qchem::Hamiltonian::CoulombFitSlot<double> itsCoulombFit;
@@ -329,7 +326,7 @@ private:
     //! The point's ONE nuclear matrix (lane B 2026-12-13; user ruling Q2, "make sure that basisSet.MakeNuclear does not accidentally get
     //! called many time"): every all-electron Hamiltonian this point builds -- the run's, the seed's sibling, and the mesh
     //! pilot's, the audits' and the Coulomb-fit check's references -- hands its Ven term this share, so V is built once per point (H2O LDA
-    //! dzvp built it 5 times before).  Made with the point: \c itsBasis and \c itsStructure never change after construction.
+    //! dzvp built it 5 times before).  Made with the point: \c BasisView() and \c itsStructure never change after construction.
     std::shared_ptr<qchem::Hamiltonian::NuclearShare> itsNuclear=std::make_shared<qchem::Hamiltonian::NuclearShare>();
     //! A SALC run's UNSYMMETRIZED basis (the adapted one keeps it alive too; null without symmetry): its LMultiplets identify a saved
     //! state (RecordState), which a SALC block, a combination of them, cannot report.
@@ -350,25 +347,13 @@ private:
 //! no cell).  A forces request otherwise carries −dE/dR (the terms' forces and the Pulay sum at the converged D and W) at every point.
 //! The molecular basis is neither trimmed nor given an ortho tolerance by this facade, so it has no conditioning window to leave (Q3 is
 //! solid-only today).
-class MoleculeSession : public virtual PotentialEnergySurfaceImp
+class MoleculeSession : public tBOSurface<MoleculeGeometryModel, MoleculeCalculation>
 {
 public:
-    //! \a onIteration observes every point's SCF (each \c ConvergeAt), from its first iteration.
-    MoleculeSession(std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, MoleculeCalculation::Observer onIteration = nullptr);
-    ~MoleculeSession();
-    PESGeometry Reference() const override;
-    //! THROWS when \a cell is given (a molecule has none) or when \a R has not one position per atom.
-    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
-                                             const PESRequest& want = {}) override;
-    //! The current point (the last \c ConvergeAt's); null before the first.  Replaced by the next \c ConvergeAt.
-    const MoleculeCalculation* Current() const {return itsPoint.get();}
-    // The run control every point polls: PotentialEnergySurfaceImp::Control.
-private:
-    std::shared_ptr<const MoleculeSetup> itsSetup;
-    SCFParams                            itsSCF;
-    MoleculeCalculation::Observer                itsObserver;
-    std::unique_ptr<MoleculeCalculation>         itsPoint;
-    size_t                                       itsPointsRun=0;   //!< points this session converged: the timing breakdown's point index
+    //! \a scf: every point's ONE stage (design note D2).  \a onIteration observes every point's SCF (each \c ConvergeAt), from its first
+    //! iteration.  \a carry: how the previous point's density reaches the next point's basis (\c CarryRule, as the solid's session).
+    MoleculeSession(std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, MoleculeCalculation::Observer onIteration = nullptr,
+                    CarryRule carry=CarryRule::AO);
 };
 
 } // namespace qchem

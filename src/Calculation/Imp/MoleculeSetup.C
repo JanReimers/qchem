@@ -22,6 +22,7 @@ import qchem.AuditFootprint;       // QueryMemoryBudget: the deterministic RAM t
 import qchem.Reporting;            // report::json: the candidates' detail
 import qchem.Structure.MeshFactory;   // StructureMeshMaker<S>: each geometry point's mesh maker, typed where S is known (V-MESH-FACTORY)
 import qchem.Symmetry.Molecule.PointGroup;     // DetectPointGroup: the point group the mesh's policy names (policy MeshSymmetry)
+import qchem.StatedOccupationPolicy;   // policy StatedOccupations: a stated per-irrep fill
 import qchem.Symmetry.Molecule.AbelianGroup;   // BuildAbelianGroup: its D2h-type subgroup, the ops the mesh is made invariant under
 
 namespace qchem
@@ -330,6 +331,37 @@ private:
 };
 } //anon
 
+//! The run's STATED abelian subgroup as the symmetry library takes it (none when unstated).
+static std::optional<Symmetry::Molecule::AbelianChoice> StatedAbelianChoice(const RunOptions& o)
+{
+    if (!o.subgroup) return std::nullopt;
+    return Symmetry::Molecule::AbelianChoice{o.subgroup->group, o.subgroup->z, o.subgroup->x};
+}
+
+// POLICY ImposedGroup (user ruling 2026-12-17, "(A) build both keys, for all kinds"): a STATED subgroup must be one -- an abelian group whose
+// every operation, in its frame, maps the molecule onto itself -- or the run is REFUSED, naming the operation that fails and the detected group.
+// An imposed run reports which group it imposes, stated or detected, and its frame.
+static void ImposedGroupPolicy(const RunOptions& opts, const std::vector<Symmetry::Molecule::SymPoint>& pts,
+                               const Symmetry::Molecule::PointGroup& pg, bool imposed)
+{
+    namespace SM=Symmetry::Molecule;
+    const std::optional<SM::AbelianChoice> stated=StatedAbelianChoice(opts);
+    if (stated)
+        if (const std::string why=SM::WhyNotSubgroup(pts, opts.symmetryTol, *stated); !why.empty())
+            policy::Refuse("ImposedGroup", "the stated subgroup "+stated->group+" is not a subgroup of the molecule's group "+pg.symbol,
+                           why+" -- To fix this, please state an abelian subgroup of "+pg.symbol+" (its largest is "+pg.abelian+"), with its "
+                           "principal axis z (and secondary axis x) when the frame taken from the molecule is not the one meant");
+    if (!imposed) return;
+    const SM::AbelianGroup H=SM::BuildAbelianGroup(pts, opts.symmetryTol, stated);
+    std::string irreps; for (const auto& i : H.table.irreps) irreps+=(irreps.empty()?"":", ")+i;
+    policy::Report("ImposedGroup", "impose "+H.table.symbol+(stated ? " (STATED)" : " (the detected group "+pg.symbol+"'s D2h-type subgroup)")
+                   +std::format(", frame z=({:.4g},{:.4g},{:.4g}) x=({:.4g},{:.4g},{:.4g})",H.ez.x,H.ez.y,H.ez.z,H.ex.x,H.ex.y,H.ex.z),
+                   policy::Verdict::Choose,
+                   "the orbital basis is blocked into the irreps of the imposed group ("+irreps+"); "+(stated
+                       ? std::string("a stated subgroup lets levels the full group holds degenerate split (each irrep's fill can be stated: `occupations`)")
+                       : std::string("the detected group's largest abelian subgroup, the one with irrep blocks")));
+}
+
 // POLICY MeshSymmetry (OOD-SOLID V-FOLD-NEUTRAL; user ruling 2026-11-23: D1 the abelian SALC subgroup H now, D2 free runs too, D3 a C1
 // molecule stays in the lab frame).  The mesh is made invariant under H -- the one shared angular set rotated into H's frame, which
 // removes the deck's orientation from the answer -- and folded when the run imposes symmetry.  Three cases keep the lab frame, each a
@@ -345,8 +377,12 @@ std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(cons
     point.ForEachSite([&pts](int Z, const rvec3_t& r, bool){ pts.push_back({Z, r}); });
     const SM::PointGroup pg=SM::DetectPointGroup(pts, opts.symmetryTol);
     if (pg.symbol=="C1") return none;            // D3: no group, no frame to orient to
-    const SM::AbelianGroup H=SM::BuildAbelianGroup(pts, opts.symmetryTol);
-    const std::string group=pg.symbol+(pg.abelian==pg.symbol ? std::string() : " (its D2h-type subgroup "+pg.abelian+")");
+    // A STATED subgroup (Decide refused one that is not a subgroup) is what the run imposes, so it is also what the mesh is invariant under
+    // and folds over: an imposed density is invariant under the stated subgroup only.
+    const std::optional<SM::AbelianChoice> stated=StatedAbelianChoice(opts);
+    const SM::AbelianGroup H=SM::BuildAbelianGroup(pts, opts.symmetryTol, stated);
+    const std::string group=pg.symbol+(stated ? " (the STATED subgroup "+stated->group+")"
+                                              : (pg.abelian==pg.symbol ? std::string() : " (its D2h-type subgroup "+pg.abelian+")"));
     auto row=[&](const std::string& what, const std::string& why)
     {
         if (report) policy::Report("MeshSymmetry", what, policy::Verdict::Choose, why);
@@ -396,7 +432,7 @@ std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(cons
     const std::string frame="the one angular set is rotated into the group's frame (reported as nonlinearMesh.frame), so the deck's orientation "
         "does not reach the answer"+std::string(pg.abelian==pg.symbol ? "" : "; invariance under the full group "+pg.symbol+" is the follow-up "
         "(OOD-SOLID V-FOLD-NEUTRAL)");
-    std::string what="point group "+group+" detected; the XC mesh is made invariant under "+pg.abelian+" ("+std::to_string(ops.size())+" ops)";
+    std::string what="point group "+group+" detected; the XC mesh is made invariant under "+H.table.symbol+" ("+std::to_string(ops.size())+" ops)";
     std::string why=frame;
     if (fold)
     {
@@ -443,7 +479,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
                        "the molecular pseudopotential route builds the valence Hamiltonian of LDA, PADE or Hartree-Fock only, so "+Hamiltonian::Name(*opts.model)
                        +" would not be what ran -- To fix this, please state model LDA, PADE or HF, or run all-electron (no pseudopotential)");
     if (!opts.pp->empty()) s->pp=Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species);
-    s->imposed=opts.imposeSymmetry;   // a molecule's imposition has no policy veto: as asked
+    s->imposed=opts.imposeSymmetry || opts.subgroup.has_value();   // a molecule's imposition has no policy veto: as asked (a stated subgroup imposes)
     // The reference point's STRUCTURE only (its mesh symmetry is decided below, once the mesh recipe is resolved).
     const std::shared_ptr<const Structure> point=s->itsPointBuilder(nullptr, s->pp ? &*s->pp : nullptr).structure;
     s->Ne=int(point->GetNumElectrons());
@@ -571,14 +607,26 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         std::vector<Symmetry::Molecule::SymPoint> pts;
         point->ForEachSite([&pts](int Z, const rvec3_t& r, bool){ pts.push_back({Z, r}); });
         const Symmetry::Molecule::PointGroup pg=Symmetry::Molecule::DetectPointGroup(pts, opts.symmetryTol);
+        ImposedGroupPolicy(opts, pts, pg, s->imposed);   // policy ImposedGroup: refuse a stated subgroup that is not one; report what is imposed
+        if (!opts.occupations.empty())                    // policy StatedOccupations: the stated fill, judged against the imposed group's irreps
+        {
+            if (!s->imposed)
+                policy::Refuse("StatedOccupations", "occupations stated per irrep on a molecule run that imposes no symmetry",
+                               "a free run has one block (irrep A), so there is no irrep to hold a fill in -- To fix this, please state imposeSymmetry "
+                               "true, or a subgroup, e.g. \"subgroup\": \""+pg.abelian+"\"");
+            const Symmetry::Molecule::AbelianGroup H=Symmetry::Molecule::BuildAbelianGroup(pts, opts.symmetryTol, StatedAbelianChoice(opts));
+            for (const auto& [l,c] : policy::ResolveStatedOccupations(opts.occupations, H.table.irreps, H.table.symbol, s->nUp, s->nDown,
+                                                                       s->Polarized(), "molecule"))
+                s->statedFill[l]={c.up,c.down};
+        }
         (void)s->MeshSymmetryAt(*point, /*report*/true);
         s->itsMeshGroup=pg.symbol=="C1" ? std::string() : pg.symbol+(pg.abelian==pg.symbol ? std::string() : " (its D2h-type subgroup "+pg.abelian+")");
     }
 
     AdmitRecipe(opts.recipe, /*kT: not read for a molecule*/0.0, /*molecule*/true);   // Auto | Insulator only (R4.1 ruling (c))
-    RefuseGSpaceMixing(opts.scf, "a molecule");   // policy DensityMixerGSpace: no G-space density to screen
     s->accelerator = s->AdmitAccelerator(opts.accelerator, "qchem::MoleculeCalculation");   // Auto = DIIS; Null refused; pin 32
-    RefuseUnrunnableDensityMixer(opts.scf, s->accelerator, "a molecule");   // policy DensityMixer: what ResolveMixing would throw at Iterate
+    // Policies DensityMixerGSpace and DensityMixer, before anything is built: the run's own resolve (no G space; the accelerator admitted).
+    (void)ResolveStageMixer(opts.scf, /*gSpace: a molecule mixes its density matrix*/false, s->accelerator, AutoMixingRecipe(), "a molecule");
     const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), point->GetNuclearCharge(), dft);   // DIIS from the start on a density Fock
     const double gdmGate=DIISEngageGate(0.0, point->GetNuclearCharge(), /*GDM keeps the Z-scaled gate, DFT too*/false);
     s->accParams = ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax, gdmGate));   // a stated gdm.engageBelowFD still wins

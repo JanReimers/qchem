@@ -616,22 +616,17 @@ std::map<Spin,rvec_t> Hubbard_U::DensityOccupations(const ρ* cd) const
     return out;
 }
 
-void Hubbard_U::CompleteKSum(rvec_t& n) const
+void Hubbard_U::CompleteKSum(std::vector<rmat_t>& X) const
 {
-    if (!Folded() || n.size()==0) return;
+    if (!Folded()) return;
     if (itsKSumRep.size()!=itsManifolds.size() || itsManifoldSizes.size()!=itsManifolds.size())
         throw std::logic_error("Hubbard_U: a folded k-sum asked for its completion before the term saw a block (BuildBlocks first)");
-    std::vector<size_t> off(itsManifolds.size()+1, 0);
-    for (size_t M=0;M<itsManifolds.size();M++) off[M+1]=off[M]+itsManifoldSizes[M]*itsManifoldSizes[M];
-    if (off.back()!=n.size()) throw std::logic_error("Hubbard_U: the occupation vector does not match the manifold blocks");
-    auto block=[&](size_t M)
-    {
-        const size_t m=itsManifoldSizes[M];
-        rmat_t b(m,m);
-        for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) b(i,j)=n[off[M]+i*m+j];
-        return b;
-    };
-    rvec_t out(n.size(), 0.0);
+    if (X.size()!=itsManifolds.size())
+        throw std::logic_error("Hubbard_U::CompleteKSum: "+std::to_string(X.size())+" blocks for "+std::to_string(itsManifolds.size())+" manifolds");
+    for (size_t M=0;M<X.size();M++)
+        if (X[M].rows()!=itsManifoldSizes[M] || X[M].columns()!=itsManifoldSizes[M])
+            throw std::logic_error("Hubbard_U::CompleteKSum: manifold "+std::to_string(M)+"'s block is not m_M x m_M");
+    std::vector<rmat_t> out(X.size());
     for (size_t M=0;M<itsManifolds.size();M++)
     {
         const size_t m=itsManifoldSizes[M];
@@ -642,12 +637,35 @@ void Hubbard_U::CompleteKSum(rvec_t& n) const
             const rmat_t& D=itsKSumRep[M][g];
             if (itsManifoldSizes[images[g].source]!=m || D.rows()!=m || D.columns()!=m)
                 throw std::logic_error("Hubbard_U: a k-sum image's source block or its representation differs in size from the manifold's");
-            acc+=D*block(images[g].source)*blazem::trans(D);
+            acc+=D*X[images[g].source]*blazem::trans(D);
         }
         acc*=1.0/double(images.size());
-        for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) out[off[M]+i*m+j]=acc(i,j);
+        out[M]=std::move(acc);
     }
-    n=std::move(out);
+    X=std::move(out);
+}
+
+void Hubbard_U::CompleteKSum(rvec_t& n) const
+{
+    if (!Folded() || n.size()==0) return;
+    if (itsManifoldSizes.size()!=itsManifolds.size())
+        throw std::logic_error("Hubbard_U: a folded k-sum asked for its completion before the term saw a block (BuildBlocks first)");
+    std::vector<size_t> off(itsManifolds.size()+1, 0);
+    for (size_t M=0;M<itsManifolds.size();M++) off[M+1]=off[M]+itsManifoldSizes[M]*itsManifoldSizes[M];
+    if (off.back()!=n.size()) throw std::logic_error("Hubbard_U: the occupation vector does not match the manifold blocks");
+    std::vector<rmat_t> X(itsManifolds.size());
+    for (size_t M=0;M<X.size();M++)
+    {
+        const size_t m=itsManifoldSizes[M];
+        X[M]=rmat_t(m,m);
+        for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) X[M](i,j)=n[off[M]+i*m+j];
+    }
+    CompleteKSum(X);
+    for (size_t M=0;M<X.size();M++)
+    {
+        const size_t m=itsManifoldSizes[M];
+        for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) n[off[M]+i*m+j]=X[M](i,j);
+    }
 }
 
 std::vector<rvec_t> Hubbard_U::OccupationSpectra() const

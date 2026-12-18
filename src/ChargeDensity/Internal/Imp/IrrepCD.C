@@ -466,10 +466,10 @@ template <class T> bool IrrepCD_Core<T>::JoinFold(const BasisSet::PairProjector<
 {
     if (IsZero()) return false;   // my Project answers the projector's own zero; nothing to collocate
     const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<T,dcmplx>>(*itsBasisSet, "IrrepCD", "its orbital block");   // as Project: an abstract face of my block
-    BasisSet::FoldBlockRef o; BasisSet::FoldBlockD d;
-    if constexpr (std::is_same_v<T,double>) { o.real =&orb; d.real =&itsDensityMatrix; }
-    else                                    { o.bloch=&orb; d.bloch=&itsDensityMatrix; }
-    blocks.push_back(o); Ds.push_back(d);
+    BasisSet::FoldBlockRef o;
+    if constexpr (std::is_same_v<T,double>) o.real =&orb;
+    else                                    o.bloch=&orb;
+    blocks.push_back(o); Ds.push_back(BasisSet::FoldBlockD(itsDensityMatrix));   // LENT for the one call (sealed: only the fold reads it)
     return true;
 }
 

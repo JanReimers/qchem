@@ -162,6 +162,7 @@ public:
     virtual bool   WantsLineSearch() const {return true;} //GDM is run by the direct-min loop.
     virtual bool   CanLineSearch() const; //true once every irrep is Ready() (seeded + [F,D]<EngageBelowFD)
     virtual bool   Engageable() const;    //every irrep's STANDING precondition (idempotent + leading-block D')
+    virtual double DirectMinEngageGate() const {return itsParams.EngageBelowFD;}
     //! Bail-out: reject the step in EVERY irrep.  A retry is offered only if EVERY irrep can still retry --
     //! the line search takes ONE t across all of them, so a step is only meaningful if they all still have a
     //! usable direction.  One exhausted irrep exhausts the whole accelerator (and each irrep has armed its

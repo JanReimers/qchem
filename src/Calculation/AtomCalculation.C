@@ -135,7 +135,6 @@ public:
     BasisSet::irrepv_t GetIrreps(const Spin& ms) const;
     const orbital_t*   GetOrbital(size_t index, const Irrep& qns) const;
 
-    size_t           IterationCount() const;   //!< the run's SCF iterations: the entry SCF plus every atom-pilot re-convergence
     bool             IsConverged()    const;
     int              GetZ()           const {return itsSetup->Z;}
     const Structure& GetStructure()   const {return *itsSetup->structure;}
@@ -159,13 +158,14 @@ private:
     //! the setup's recipe (\c AdmitStageRecipe refuses another), from the density the last stage reached once any SCF has run.  Stage 0 of
     //! a \c Prepare'd graph runs on that graph when its accelerator is the one it was built on, else on a rebuild from the same start.
     void EnterStage(const SCFStage& stage, size_t index) override;
+    void RebuildFromGraphStart(const SCFStage& stage) override;   //!< a stage 0 the standing graph was not built for (CalculationImp::StandOrRebuild)
+    //! \a p with its mixer resolved for this stage (policy StageMixer, qchem.SCFRecipe \c ResolveStageMixer): an atom's density matrix
+    //! (no G space) beside the stage's admitted accelerator (\c AskedAccelerator).  Refuses what cannot run; never answers \c Auto.
+    SCFParams StageMixer(const SCFParams& p) const;
     //!@}
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks)
     //!@{
-    std::optional<SCFFailure>             MakeFailure()      const override;
-    size_t                                ProofIterations()  const override;
-    //! The frames' hooks (\c CalculationImp): \c itsBasis's overlap spectrum and this kind's ortho choice.
-    const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
+    //! The frames' hook (\c CalculationImp): this kind's ortho choice (the spectrum is the run's basis's own).
     OrthoChoice                           FramesOrtho()      const override;
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
@@ -173,9 +173,10 @@ private:
     void                    RecordState(StateRecord&, std::optional<Smearing> smearing) const override;   //!< the base's keys + the radial basis, model, mesh
     std::string             StateKind() const override {return "atom";}
     const Structure&        StateStructure() const override {return *itsSetup->structure;}
+    //! An atom has no force face: its surface is flat (V-PES-ISP design note §5), so it refuses by name (\c CalculationImp's refusal).
+    rvec3vec_t              MakeForces() const override {return CalculationImp::MakeForces();}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override;
-    std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     //!@}
     //! A RESTORED density, per block in the canonical order, consumed by the next \c BuildGraph (\c PrepareRestart).
@@ -189,7 +190,6 @@ private:
 
     std::shared_ptr<const AtomSetup>     itsSetup;       //!< every decision resolved once: Z, Ne, the options, the accelerator, the seed (its structure the Hamiltonian shares)
     const ElectronConfiguration*         itsEC    = nullptr;  //!< the setup's (\c AtomSetup::ec), not owned: the setup outlives the calculation
-    BasisSet::Real_BS*                   itsBasis = nullptr;  //!< owned
     //! The run's Coulomb-fit slot (doc/IntegralCacheOwnershipPlan.md S2b): every Hamiltonian builder demands one.  A slot fills ONCE, so the
     //! atom pilot replaces it when it raises the Dunlap fit's rung (a unique_ptr for that reason, never for sharing).
     std::unique_ptr<Hamiltonian::CoulombFitSlot<double>> itsCoulombFit=std::make_unique<Hamiltonian::CoulombFitSlot<double>>();

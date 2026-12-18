@@ -117,14 +117,14 @@ class SphericalView_IBS
     : public virtual Gaussian::Orbital_1E_IBS
     , public virtual Gaussian::Periodic_Gaussian_IBS   // all four faces (ISP split 2026-09-08): this view FORWARDS every one
     , public virtual Gaussian::TransitionCollocation   // forwarded through T like the ground-state pair (LinearResponsePlan B1)
-    , public virtual BasisSet::BareCoulombSource       // the inner block's bare (ab|cd) through T (ACBN0, 2026-09-21)
+    , public virtual ::qchem::BasisSet::BareCoulombSource       // the inner block's bare (ab|cd) through T (ACBN0, 2026-09-21)
     , public         Symmetry::IdentityRepresentation<double>   // identity at E only: no imposed spherical-view run (S3)
-    , public         BasisSet::IrrepBasisSetImp<double>         // its cache (the view set's), index and instance token (S3a)
+    , public         ::qchem::BasisSet::IrrepBasisSetImp<double>         // its cache (the view set's), index and instance token (S3a)
 {
 public:
-    SphericalView_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, std::shared_ptr<const Real_BS> holder, const Gaussian::Orbital_1E_IBS* obs,
+    SphericalView_IBS(const std::shared_ptr<::qchem::BasisSet::BasisCache>& cache, std::shared_ptr<const Real_BS> holder, const Gaussian::Orbital_1E_IBS* obs,
                       const Gaussian::Periodic_Gaussian_IBS* lat, rmat_t T, rvec_t colNorm)
-        : BasisSet::IrrepBasisSetImp<double>(obs->GetSymt(), cache)
+        : ::qchem::BasisSet::IrrepBasisSetImp<double>(obs->GetSymt(), cache)
         , itsHolder(std::move(holder)), itsObs(obs), itsLat(lat), itsT(std::move(T)), itsColNorm(std::move(colNorm))
         , itsTc(itsT.rows(),itsT.columns())
     {
@@ -168,9 +168,9 @@ public:
     //! The view function \f$\phi'_n=\sum_cT(c,n)\phi_c\f$ is a fixed linear combination of the inner Cartesian
     //! functions, so its bare integrals are the inner block's over EVERY Cartesian component the chosen view
     //! columns touch, carried through \f$T\f$ on all four indices (exact -- no fit, no lattice sum).
-    virtual BasisSet::ERI4Block BareCoulomb(const std::vector<size_t>& cols) const override
+    virtual ::qchem::BasisSet::ERI4Block BareCoulomb(const std::vector<size_t>& cols) const override
     {
-        const auto& src=RequireFace<BasisSet::BareCoulombSource>(*itsObs, "SphericalLatticeView", "the viewed orbital block");
+        const auto& src=RequireFace<::qchem::BasisSet::BareCoulombSource>(*itsObs, "SphericalLatticeView", "the viewed orbital block");
         std::vector<size_t> cart;                                   // the inner components these columns touch
         for (size_t s : cols) for (const auto& [c,t] : itsTnz[s]) if (std::find(cart.begin(),cart.end(),c)==cart.end()) cart.push_back(c);
         rmat_t Tsub(cart.size(), cols.size(), 0.0);
@@ -181,7 +181,7 @@ public:
     }
     virtual std::vector<AoLMultiplet> GetAoLMultiplets() const override
     {
-        const auto& src=RequireFace<BasisSet::AoLMultipletSource>(*itsObs, "SphericalLatticeView", "the viewed orbital block");
+        const auto& src=RequireFace<::qchem::BasisSet::AoLMultipletSource>(*itsObs, "SphericalLatticeView", "the viewed orbital block");
         const std::vector<AoLMultiplet> inner=src.GetAoLMultiplets();
         std::vector<AoLMultiplet> out; out.reserve(inner.size());
         size_t col=0;
@@ -236,13 +236,13 @@ public:
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
     virtual bool CanPullbackOverlap() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<double>&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "overlap pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "overlap pullback");}
     virtual bool CanPullbackKinetic() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<double>&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "kinetic pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "kinetic pullback");}
     virtual bool CanPullbackNuclear() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const hmat_t<double>&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "nuclear pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "nuclear pullback");}
 
     // ---- LatticeSum1E: matrices/vectors by congruence, densities expanded, policy faces forwarded ----
     virtual chmat_t MakeOverlap(const cellphase_t& phase, const UnitCell& A) const override
@@ -301,16 +301,16 @@ public:
     //! The inner CARTESIAN images with my sparse transform on top, applied after the phase sum exactly as \c BlochPointValues
     //! above applies it -- so the record's Bloch rows equal that table bit for bit.
     virtual double ImageScreenReach() const override {return itsLat->ImageScreenReach();}   // its images are the inner basis's
-    virtual BasisSet::PointImages MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const override
+    virtual ::qchem::BasisSet::PointImages MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const override
     {
-        BasisSet::PointImages im=itsLat->MakePointImages(pts,A);
+        ::qchem::BasisSet::PointImages im=itsLat->MakePointImages(pts,A);
         im.SetTransform(itsTnz, itsT.columns());
         return im;
     }
     //! The gradient's records, the same way: the inner Cartesian ones with my transform on each.
-    virtual std::array<BasisSet::PointImages,3> MakePointGradientImages(const rvec3vec_t& pts, const UnitCell& A) const override
+    virtual std::array<::qchem::BasisSet::PointImages,3> MakePointGradientImages(const rvec3vec_t& pts, const UnitCell& A) const override
     {
-        std::array<BasisSet::PointImages,3> im=itsLat->MakePointGradientImages(pts,A);
+        std::array<::qchem::BasisSet::PointImages,3> im=itsLat->MakePointGradientImages(pts,A);
         for (auto& r : im) r.SetTransform(itsTnz, itsT.columns());
         return im;
     }

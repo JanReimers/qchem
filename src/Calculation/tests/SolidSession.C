@@ -352,7 +352,7 @@ TEST(SolidSession, TheLowdinCarryLandsOnTheSameSurface)
 {
     const auto setup=SiSetup();
     const PESGeometry ref=SolidSession(setup, {SCFStage{Tight(), SCFAccelerators::Type::Auto}}).Reference();
-    auto walk=[&](SolidSession::Carry how)
+    auto walk=[&](CarryRule how)
     {
         SolidSession pes(setup, {SCFStage{Tight(), SCFAccelerators::Type::Auto}}, nullptr, how);
         std::vector<std::pair<double,size_t>> out;
@@ -366,7 +366,7 @@ TEST(SolidSession, TheLowdinCarryLandsOnTheSameSurface)
         }
         return out;
     };
-    const auto ao=walk(SolidSession::Carry::AO), lw=walk(SolidSession::Carry::Lowdin);
+    const auto ao=walk(CarryRule::AO), lw=walk(CarryRule::Lowdin);
     size_t nAO=0, nLW=0;
     for (size_t i=0;i<ao.size();i++)
     {
@@ -389,14 +389,14 @@ TEST(SolidSession, AGeometryRunPairsTheSessionWithAMapThatKeepsItsGroup)
         auto run=MakeSolidGeometryRun(SiSetup(nullptr, /*imposed*/true), stages);
         EXPECT_EQ(run.map->Dimension(), 0u) << "diamond Si: both atoms on the 8a sites, no free Wyckoff parameter";
         // A CELL relaxation needs the frozen rule's sizing box: this setup states no strain allowance, so the factory refuses it.
-        EXPECT_THROW((void)MakeSolidGeometryRun(SiSetup(nullptr, /*imposed*/true), stages, nullptr, SolidSession::Carry::AO, /*relaxCell*/true),
+        EXPECT_THROW((void)MakeSolidGeometryRun(SiSetup(nullptr, /*imposed*/true), stages, nullptr, CarryRule::AO, /*relaxCell*/true),
                      std::invalid_argument);
         // With one, the map is the cell map over the SAME group: cubic diamond keeps one strain (the breathing mode) and no Wyckoff
         // parameter, and every point asks for the stress as well as the forces.
         RunOptions o=SiGamma(/*imposed*/true, /*statedRasters*/true); o.solid.cellStrainAllowance=0.02;
         const auto mat=Materials::Get("Si_diamond");
         auto cellRun=MakeSolidGeometryRun(SolidSetup::Resolve(Lattice_3D(UnitCell(*mat.cell), ivec3_t(1,1,1)), kSiBasis, o), stages, nullptr,
-                                          SolidSession::Carry::AO, /*relaxCell*/true);
+                                          CarryRule::AO, /*relaxCell*/true);
         EXPECT_EQ(cellRun.map->Dimension(), 1u) << "cubic: the breathing strain only";
         EXPECT_TRUE(cellRun.map->PointRequest().forces);
         EXPECT_TRUE(cellRun.map->PointRequest().stress);
@@ -553,8 +553,8 @@ TEST(SolidSession, TheLatticeSumsAndAGridAuditFileAtTheirPathsFromTheCallersCurs
 }
 
 // RUN CONTROL REACHES EVERY POINT (lane G 2026-12-12, OpenWork "Run control" remainder 2).  A session built from a converged run (the deck's
-// relax: rundeck hands that run its control) takes the run's control and hands it to every point AtGeometry builds: a stop posted after
-// the adoption ends the next point, StoppedByUser.  Before, AtGeometry's points polled only the process's default (null in production).
+// relax: rundeck hands that run its control) takes the run's control and hands it to every point the driver builds: a stop posted after
+// the adoption ends the next point, StoppedByUser.  Before, the session's points polled only the process's default (null in production).
 TEST(SolidSession, TheAdoptedRunsControlReachesTheNextPoint)
 {
     auto control=std::make_shared<QueuedRunControl>();

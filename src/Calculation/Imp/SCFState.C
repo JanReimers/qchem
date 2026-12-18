@@ -679,6 +679,26 @@ void LowdinCarry(SavedState& carry, const std::vector<StateBlock>& blocks)
     }
 }
 
+void CarryOnto(SavedState& carry, const std::vector<StateBlock>& blocks, CarryRule rule)
+{
+    switch (rule)
+    {
+        case CarryRule::AO:     CarryToMovedAtoms(carry, blocks); return;
+        case CarryRule::Lowdin: LowdinCarry(carry, blocks);       return;
+    }
+    throw std::logic_error("CarryOnto: an unknown CarryRule");
+}
+
+std::string CarryRuleName(CarryRule rule)
+{
+    switch (rule)
+    {
+        case CarryRule::AO:     return "as AO coefficients";
+        case CarryRule::Lowdin: return "through the Löwdin frame";
+    }
+    throw std::logic_error("CarryRuleName: an unknown CarryRule");
+}
+
 double Electrons(const SavedState& st, const std::vector<StateBlock>& blocks)
 {
     if (blocks.size()!=st.blocks.size()) throw std::logic_error("SCFState::Electrons: the block counts differ");

@@ -2630,3 +2630,135 @@ The row's mechanism (vendored states, the `Saved` token, the periodic tier) land
 The short tier's own over-budget list closed the same day (H3 "Two G9 test-tier rows").  The verbatim row:
 
 | [G9] **Every `_Long` test re-proves its CLAIM at the cheapest resolution that can fail it** (user 2026-10-30) | the routine long tier is ~60 min CPU serial (MnO +U CP2K 1347 s, MnO anchor 637 s, IonicSAD twin 680 s, little-group q222 370 s / Uniform 200 s, χ real-space = supercell 296 s); the panel is hours.  Most claims do not need the expensive part: an IDENTITY (reduced = full, χ(R) = supercell) holds at any basis/cutoff -- run it at the smallest that still exercises every operator; an ENERGY anchor tests the Hamiltonian, not the SCF -- evaluate it at a VENDORED converged D (one Fock build + an exact-resume ≤ 3 iterations, the NaF eqExactResume pattern; panel #19 needs the same vendored-state mechanism); a seed-equivalence claim (IonicSAD = SAD) can compare the two runs' iterate-1 decorations plus a short run on a smaller cell.  Panel convergence cases are the exception: the slow pathology IS the claim -- shrink only where the failure reproduces | per test: write its claim, name the short twin that fails when the claim does (break the operator, watch the twin go red), then retire or keep the long one as a periodic check.  **DONE 2026-10-30 (lane A):** the vendored-state mechanism (`decks/states/`, `qchem::panel::VendoredState`/`RefreshPath`/`PrintRefresh`, the `Saved` seed token, a relative `.h5` `restartFrom` in a panel deck); MnO +U CP2K → `Γ_Becke_U_LMult_Shub_Pol_Smear_Saved_CP2K_Long` (334 s vs 1310 s serial, 1 iteration per arm; red under the Dudarev form: E_U 0.064, budget 9/3, first iterate off); panel #19 built on it; the cold CP2K gate and the two little-group q222 / Uniform gates moved to the `periodic` tier (labels `long;periodic`, run with the panel; the q211 Becke short twin carries the claim -- response cost is per q per solve, a 2x2x1 mesh or a looser Krylov tol barely helps).  **REMAINING:** `IonicSAD_eqSAD_Long` (639 s; a seed-decoration twin still pays ~150 s of setup, see §4 "An imposed MnO setup"), `ChiRealSpaceEqSupercell_Long` (328 s, already SIPP_SR / Ecut 20 / the smallest supercell), `FrozenChi_eqFiniteDifferenceLRT_Long` (51 s) · `IntegrationTests/GPW/MnO.C`, `IntegrationTests/GPW/Si.C`, `src/Response/tests/Kernel.C` |
+
+## D-IRREP-INDEX-COLLIDE ✅ (lane H 2026-12-16, the G3 burn-down; lane-h-irrepkey 32377af26)
+
+Rulings (user 2026-12-16): "Yes.  A lot rests on those keys."; "Yes, go with the defaulted <=> struct key.  OK built into c++, even
+better."  Through the controller, no first-seen intern table (a process-wide static whose order depends on which thread saw a family
+first) and no double in the key (a partial order).
+
+Verdict:
+- `Symmetry::Space()` answers an `IndexSpaceKey` {Family, point-group id, Bloch N, Bloch shift} under a defaulted `<=>`: a
+  `std::strong_ordering`, unique by construction.  `IndexSpace()` is now only its printable name.
+- `Symmetry::Compare` orders by (SequenceIndex, Space()); `Irrep` by (index, spin, space).  `SymMap`, `SpatialIrrep` and the
+  configuration set use it.  The space is compared LAST and lazily: index first keeps the hot path one virtual call, and within one
+  space the order is exactly the old one, so nothing moves.
+- Molecular irreps carry their abelian group (`SALCs::group`; `PointGroupId` over the 8 abelian groups).
+- The Bloch shift is an `ExactShift` ordered by `std::strong_order`.  It is not twice the shift as an integer, because a general-k
+  probe states 0.249.  -0 becomes +0; NaN and inf throw at construction.
+- The step-B2 guard retires.
+
+Timing (in-process A/B, loaded box):
+- map<Irrep> find: 69-82 ns, against the old 108-131.
+- SymMap find: 47-66, against 35-58 ns.
+- Key copies at other addresses: 147-178 ns.
+
+Gates: IrrepKey.EqualIndicesInTwoSpacesAreTwoKeys, BlockedMatrix.IrrepsOfTwoFamiliesOrMeshesAreTwoKeys.  Short 2449/2449; RelChecked
+UTSymmetry 138/138.
+
+The row as filed:
+
+| [G3] **D-IRREP-INDEX-COLLIDE** (user 2026-12-12: *"Maybe a new CleanCode item would be to resolve 'Indices from different families can collide'.  I am hoping to make more and more code structure neutral, and this could bite ... and take a long time to debug and figure out."*) | `Irrep::operator<` (so every `std::map<Irrep,…>`, `SlotMap<Irrep,…>`, `SymMap` key, `tBlockedMatrix`) compares `SequenceIndex` alone (`sym->SequenceIndex()*ms_max + spin`).  Indices from different symmetry FAMILIES collide (a point-group irrep 1, `UnitQN`'s 1, an atom's l = 1), and a `BlochQN`'s index depends on its mesh N (and ignores its shift), so one map holding two families or two meshes silently merges two different irreps into one key.  Also within one family: `Molecule::Irrep` does not know its point group, so C2v and D2h irreps share indices.  No run mixes them today (a run's blocks share one family); the risk is structure-neutral code to come.  STOPGAP: V-BLOCKED-MATRIX step B2's family/mesh guard in `tBlockedMatrix` and its builder, on the new pure-virtual `Symmetry::IndexSpace()` (the family's name plus every parameter the index depends on: "PointGroup", "Unit", "Spherical" (Yl + Ylm, one index scheme), "SphericalSpinor" (Ωκ + Ωκmj), "Bloch N=(..) shift=(..)"; controller OK 2026-12-12, qchem.Symmetry is not tier-1) | THE REAL FIX (the user's design call): `Irrep`'s comparison becomes a `<=>` over (`IndexSpace()`, `SequenceIndex()`, spin), and `SymmetryOrder` likewise, everywhere `Irrep` / `sym_t` is a key.  `IndexSpace()` is the natural key; close the "PointGroup" gap first by giving `Molecule::Irrep` its group's name.  Then the B2 guard retires · `src/Symmetry/Irrep.C`, `src/Symmetry/Symmetry.C` |
+## V-MESH-FACTORY ✅ (lane H 2026-12-16, the G3 burn-down: a STALE row, re-checked against the tree)
+
+The row still read "1 the no-`ppNonLocal` gate and the `qchem.Mesh.Recipe` split (in flight)", but every §8 step of the plan is on main:
+- Step 1: `src/Mesh/Recipe.C` (`qchem.Mesh.Recipe`) and the gate `CalculationFacade.AGTHPseudopotentialOnGPWBuildsNoPPNonLocalMesh`.
+- Step 2: `qchem.Structure.MeshFactory` with `MakeMesh(const UnitCell&/Molecule&/Atom&, ...)` (`src/Structure/Imp/MeshFactory.C`).
+- Step 3: the library self-builders.
+- Step 4: the §5 hub diffs, landed 82c8fe9df.  No hub names `MeshParams`, a structure-built mesh call or `MakeXCQuadrature`:
+  `scripts/hub-interfaces.snapshot` holds none, and `MakeXCQuadrature` lives in the Hamiltonian factory layer.
+- Step 5: 5a b59addbf8 (`Molecule(const Structure&)` explicit), 5b 70fc2d4cb (a recipe edit reaches 214 TUs, not 507), recorded 022289508.
+
+§7's remaining hub mesh entities, the fits' `FitQuadrature` and `qchem.Mesh.Integrator`, STAY by the user's ruling 2026-11-21 ("a and b were
+exactly the right places for grid stuff").  No remainder.  `doc/MeshFactoryPlan.md` retires to `doc/Records/MeshFactoryPlan.md`.
+
+The row as filed:
+
+| [G3] **V-MESH-FACTORY** (controller + user 2026-11-21; an Open/Closed DEFECT: *"I am not that concerned about compile time ... I am just using big compile time when we extend (OCP), as a hint there design flaw hiding somewhere"*) | The mesh RECIPE (`qcMesh::MeshParams` with `RadialKind`, `AngularKind`, `CellKind`, the Becke knobs) shares `qchem.Mesh` with the BUILT `Mesh` and sits in four tier-1 hub signatures: `Structure::CreateIntegrationMesh` (×3), `BasisSet::CreateVxcFitBasisSet`, `Orbital_DFT_IBS::CreateVxcFitBasisSet` and `BasisSet` `MakeXCQuadrature`.  So extending a scheme family (DE2 radial, SSF / modified-Becke partitions) modifies hubs: `qchem.Mesh` reaches 507 of 830 TUs, a split-out recipe module about 96 (lane H, import graph).  TARGET (user: *"In your factory pattern it would run the other way"*): (a) the recipe leaves `qchem.Mesh`; (b) a mesh factory, one overload per concrete structure kind (`MakeMesh(const UnitCell&, mp[, ops])`, Molecule, Atom), the builders moved verbatim into qcStructure; (c) library code receives a built `Mesh` (or asks a recipe query, then is injected).  The enums stay enums in the factory interface (the user's segregated-factory preference).  "The structure owns the strategy" keeps its point: no library switches on a recipe kind.  `relCutoff` leaves the mesh recipe (it is CP2K's fit-grid multiplier); the molecular A1 fit's duplicate mesh build goes. | **PLAN APPROVED (USER RULING 2026-11-21, "Please proceed with the plan"): `doc/MeshFactoryPlan.md`**, executed by lane H.  §4.4 RULED (ii) (user: *"I think interfaces like Orbital_1E_IBS should not have mesh related entities in them"*): the concrete `tGPW_IBS` ctor demands a `MeshMaker`; no 1E/PP face gains a mesh argument.  §7's remaining hub mesh entities, (a) the fits' `FitQuadrature` in `CreateVxcFitBasisSet` and (b) FunctionFitter's `qchem.Mesh.Integrator`, STAY: the user, 2026-11-21, *"a and b were exactly the right places for grid stuff"*.  Steps (§8), each a pure relocation at 0 movers (1e-10), short + long + RelChecked: 1 the no-`ppNonLocal` gate and the `qchem.Mesh.Recipe` split (in flight); 2 the structure mesh factory; 3 the library self-builders; 4 the §5 hub diffs (snapshot commit cites the ruling); 5 drop the transitional re-exports and re-measure · DE2 is NOT sequenced behind it (user: *"we soldier on with a big build, and refactor later"*) |
+
+## V-PAIRPROJECTOR-HOME ✅ (lane H 2026-12-16; closed as a NON-ISSUE for the WHERE question)
+
+The user's ruling 2026-12-16: "I agree PairProjector: (1) keep it in qcBasisSet and close the row as a non-issue."
+
+The dependency argument (lane H's note `lane-h-pairprojector-home-NOTE.md`):
+- `PairProjector` is implemented in four libraries: qcBasisSet (the raster, G-space and level-collocation projectors), qcFitting (five
+  fitters), qcChargeDensity (DensitySampler) and qcHamiltonian (Hubbard).
+- Its one consumer, the density, is in qcChargeDensity, which links qcFitting and qcBasisSet.
+- A face lives at or below its LOWEST implementer.  In qcChargeDensity, qcBasisSet and qcFitting would have to import the density: a link cycle.
+
+Correction to the row's premise: D DOES cross into the projector side.  Since lane A's k-fold (2026-11-22),
+`MultiBlockForward::Forward(const vector<FoldBlockD>&)` takes const references to the density's D blocks for one call.  That borrow is now
+its own row, V-PAIRPROJECTOR-D-BORROW, whose fold-saving measurement is on it (7-34x).
+
+The row as filed:
+
+| [G3] **V-PAIRPROJECTOR-HOME** (user 2026-11-22, a QUESTION to look into, not a known defect: *"Since IrrepCD is passing D into PairProjector, I consider these classes as tightly coupled, which is fine.  But then I want to know where PairProjector lives?  If it is outside qcChargeDensity then we should have design discussion."*; later: *"It might be a non-issue"*) | `PairProjector` is `qchem.BasisSet.PairProjector` (`src/BasisSet/PairProjector.C`), in the BasisSet library, outside ChargeDensity. Born of the user's one-of-N ruling 2026-11-08 (`doc/Records/VOneOfN_D2Design.md` §2): it replaced `Fitting::ScalarProjector`/`DensityProjector` so the density hub names no Fitting type. Implementers: Fitting's fitters, Hubbard_U, BasisSet's GPW/δ views; consumer: ChargeDensity (composite + irrep blocks); passed in by the Hamiltonian terms (`cd->Project(p)`). Today the projector does NOT receive D: it vends a per-block forward, and the density applies it to its own D. The fold-k work (lane A, user ruling (A) 2026-11-22) keeps that direction: `ForwardBlocks` VENDS a multi-block forward, and D stays in ChargeDensity. | a design discussion when this row comes up in the queue; not blocking anything · `src/BasisSet/PairProjector.C`, `src/ChargeDensity/Imp/CompositeCD.C:240` |
+
+## D-ANCHORDIFF-RUN-PAIRING ✅ (lane G 2026-12-17, lane-g-anchordiff-final; filed and closed the same day at the controller's request)
+
+`scripts/anchordiff` compared a multi-run test (a session, a staged solid, a grid pilot's rounds) run i against run i, and reported
+the largest move.  A change that adds a run, such as one more pilot round or a stage, shifts that pairing, so the test's ANSWER was
+compared with an intermediate round of the other log.  Lane S's verdict panel (cloud 20261217-214126) against land81 showed
+`GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_ConvergesThroughARefusedFirstIterate_Panel_Long` at +1.363e-4 (runs 6 -> 7).  Its true
+move, final against final, is +9.212e-6.
+
+Fix: when the run counts differ, dE is the last Etot against the last, and the line reads `runs a -> b, final-vs-final dE`.  Equal
+counts keep the per-run pairing, so an earlier run cannot move unseen behind the last.  The same panel pair then shows two other
+tests' true final moves that the pairing had misstated: `GPW_Al.Γ_Imp_Anneal_Anchor_Panel` +7.417e-6 (paired: +3.2e-6) and
+`GPW_Na2Box.Γ_Becke_Shub_Pol_OrderLostThrows_Panel` -6.716e-6 (paired: 0).
+
+Gate: the land81 panel log against lane S's verdict panel log; four short and long sweep pairs (land97 vs lane-s-boundary and vs
+lane-s-restorecapB, land81 vs land97 short and long) change no line except the run-count-changed ones.
+
+The row as filed:
+
+| [G9] **D-ANCHORDIFF-RUN-PAIRING** (controller 2026-12-17, from lane S's verdict panel) | anchordiff pairs printed Etot lines by INDEX; when a change adds a run (one more pilot round) a test's final energy is paired with an intermediate round and shows a spurious dE (MnO2 RefusedFirstIterate +1.363e-4 vs land81; true final-vs-final +9.2 µHa) | when the run counts differ, compare the LAST Etot of each log and say so; keep the index pairing when the counts match |
+## D-DECK-SRP ✅ (lane A 2026-12-17, lane-a-decksrp; plan in the notes folder, laneA-deck-srp-PLAN.md; user ruling (2) on the shared helpers)
+
+`src/Calculation/Imp/Deck.C` (3191 lines, five jobs) is now one unit of `module qchem.Deck` per job, each moved verbatim:
+- `DeckJson.C`: the schema, plus `ToJson(SolidSetup)`.
+- `DeckResolve.C`: a structure becomes a Material.
+- `DeckFiles.C`: --set, revisions, LoadDeck.
+- `DeckFactory.C`: the public Vet, Setup, Prepare, Build, View and the Contraction what-if.
+- `DeckRun.C`: Run.
+
+What the jobs share is the module `qchem.Deck.Internal`.  Its interface `Internal/Deck.C` holds declarations, the two name tables and
+the constants; the only bodies there are the two templates.  Its bodies live in `Internal/Imp/`:
+- `DeckHelpers.C`: the refusal, eV, postSCF names, q-meshes, gates and the basis block.
+- `DeckAdmission.C`: the factories' and Run's shared steps (AdmitSetup, SetupOf, PrepareOf, AdoptOf, ForBuild, SplitsAtResponse).
+- `DeckRelax.C`: relax and displace.
+
+Only the deck's Imp units import Internal; qchem.Deck's interface never does.  So a helper edit recompiles the Imp units and no importer.
+
+The first cut used an internal module PARTITION, `qchem.Deck:Shared`.  The user ruled (2) instead, 2026-12-17: "Yes I think (2) is the
+right way to go. ... my pattern is all non-inline definitions stay out of the module interface file."  The branch was rewritten
+before landing, so no partition reaches main.  Why the shared job STEPS are Internal and not only the small helpers: a function two modules share must be declared
+and defined in ONE module (attachment).  No helper needed a non-exported Deck name.  Each unit imports only what it uses: imports were
+dropped one at a time under RelChecked, 278 lines in all.
+
+Measured (CPU seconds for one compile, one at a time, at load ~9): the old `Deck.C` took 26.9 s (20.0 s at load ~3).  The new units:
+
+| Unit | CPU s |
+|---|---|
+| DeckJson | 12.6 |
+| DeckRun | 9.7 |
+| DeckRelax | 4.9 |
+| DeckFiles | 4.1 |
+| DeckFactory | 3.7 |
+| DeckResolve | 2.4 |
+| DeckAdmission | 2.1 |
+| DeckHelpers | 1.9 |
+| Internal/Deck | 0.2 |
+
+An edit to one job recompiles 2-13 s instead of 27 s.
+
+Checks:
+- `rundeck --check` and `--resolved` on all 82 decks in `decks/`: output identical before and after.
+- SERIAL short sweep 2487/2487.
+- anchordiff against lane B's serial `statedensity` sweep of the base: 0 movers of 2458.
+- RelChecked `allTests` builds.
+- A FRESH build directory builds `rundeck` and `UTCalculation` with 0 warnings.
+
+The row as filed:
+
+| [G4] **D-DECK-SRP: `Imp/Deck.C` is one 3125-line TU with five jobs** (lane A 2026-12-16, controller: file it, split later) | `src/Calculation/Imp/Deck.C` mixes the deck's JSON reading and writing (~1400 lines: SCF, accelerator, mesh, run options, postSCF, basis), the materials and inline-structure resolve, path and revision I/O (`LoadDeck`, `WriteRevision`, `ResolveBasisFile`), `Vet`, the relax / displace drivers (`RunRelax`, `Displace`) and `Run` / `Prepare` / `View`.  Any edit recompiles all of it, and a reader hunting the run sequence wades through the I/O.  Split into TUs of the one module: `Imp/DeckJson.C` (FromJson / ToJson), `Imp/DeckRun.C` (Resolve, Vet, Run, Prepare, View, the setup admission), `Imp/DeckRelax.C` (relax, displace); mechanical, 0 movers | when nothing else is in flight in Deck.C · this row |

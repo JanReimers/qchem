@@ -4,6 +4,7 @@ module;
 module qchem.MoleculeCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
+import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Gaussian.Point.Factory;             // BasisSet::Gaussian::Factory
@@ -11,6 +12,7 @@ import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFileChecksum: 
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;   // PG::SymmetryAdapt (the SALC builder)
 import qchem.ElectronConfiguration.Molecule;        // Molecule_EC (global aufbau)
+import qchem.ElectronConfiguration.StatedIrrep;     // StatedIrrep_EC (a stated per-irrep fill, held)
 import qchem.SCFAccelerator.Factory;                // SCFAccelerators::Type, Factory
 import qchem.WaveFunction;                           // WaveFunction (MakeChargeDensity/GetOrbitals/OrbitalBlocks)
 import qchem.Orbitals;                               // Orbital, Orbitals
@@ -47,7 +49,6 @@ namespace {
 //! it, and every wave function and the mesh audit solve on them (user ruling Q4 2026-12-14: the calculation builds the run's solver and
 //! owns it).  The mesh audit used plain Cholesky until 2026-12-14, another frame than the SCF's wherever Auto drops a near-null mode.
 OrthoChoice MoleculeCalculation::FramesOrtho() const {return {.ortho=kMoleculeDefaultOrtho};}
-const SpatialBlockedSpectrum& MoleculeCalculation::FramesSpectrum() const {return itsBasis->GetOverlapSpectrum();}
 
 //! THE SAD BOOTSTRAP'S SIBLING (\c SCFIterator::seed_sibling_t; lane G 2026-12-11): Dirac exchange (alpha 2/3) on the run's mesh, over the
 //! run's OWN one-electron part.  Any Hamiltonian that \c RequiresDensityMatrix() bootstraps a matrix-free seed through it: HF, and a
@@ -101,13 +102,21 @@ static BasisSet::Real_BS* BuildBasis(const RunOptions& opts, bool imposed, const
     if (!imposed) return raw;
     std::shared_ptr<const BasisSet::Real_BS> rawShared(raw);
     ao=rawShared;
-    return PG::SymmetryAdapt(rawShared, *st, opts.symmetryTol);
+    std::optional<Symmetry::Molecule::AbelianChoice> stated;   // a stated subgroup blocks the basis by ITS irreps (policy ImposedGroup checked it)
+    if (opts.subgroup) stated=Symmetry::Molecule::AbelianChoice{opts.subgroup->group, opts.subgroup->z, opts.subgroup->x};
+    return PG::SymmetryAdapt(rawShared, *st, opts.symmetryTol, stated);
 }
 
 // Build the molecular electron configuration from the setup's spin channels (MoleculeSetup::Resolve, the rule every structure shares).
 // An unstated multiplicity is the minimal-spin default through Molecule_EC(Ne) (closed-shell singlet for even Ne, doublet for odd).
-static Molecule_EC* MakeMoleculeEC(const MoleculeSetup& setup)
+static ElectronConfiguration* MakeMoleculeEC(const MoleculeSetup& setup)
 {
+    if (!setup.statedFill.empty())   // the STATED per-irrep fill, held (policy StatedOccupations judged it)
+    {
+        std::map<std::string,StatedIrrep_EC::Count> c;
+        for (const auto& [l,n] : setup.statedFill) c[l]={n.first,n.second};
+        return new StatedIrrep_EC(std::move(c));
+    }
     if (setup.opts.multiplicity <= 0) return new Molecule_EC(setup.Ne);   // auto / minimal spin (historical behaviour)
     return new Molecule_EC(setup.nUp, setup.nDown);
 }
@@ -124,18 +133,17 @@ Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal> MoleculeCalculation:
                            "saved state restored into a polarized run (restartFrom); a cold molecule run has no spin-resolved seed to consume it "
                            "yet -- To fix this, please drop `spins`, or restart from an unpolarized state");
         MoleculeSetup::Point point=setup->MakePoint();
-        c.reset(new MoleculeCalculation(BuildOnly{}, std::move(setup), std::move(point), nullptr, std::move(onIteration)));
+        c.reset(new MoleculeCalculation(BuildOnly{}, std::move(setup), std::move(point), std::move(onIteration)));
         c->BuildGraph();
     }
     catch (const policy::Refused& r) { return Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal>::Fail(BuildRefusal{r.Name(), r.what()}); }   // its policy row is filed
-    c->MarkPrepared();
+    c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, std::nullopt);   // a cold graph: its build read no kT
     return Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal>::Ok(std::move(c));
 }
 
 MoleculeCalculation::MoleculeCalculation(BuildOnly, std::shared_ptr<const MoleculeSetup> setup, MoleculeSetup::Point point,
-                         std::unique_ptr<const Carry> carry, Observer onIteration, bool geometryPoint)
+                                         Observer onIteration, bool geometryPoint)
     : itsGeometryPoint(geometryPoint)
-    , itsCarry(std::move(carry))
     , itsSetup(std::move(setup))
     // A pseudopotential run works on the VALENCE ions (Z-Zion charge) so the electron count is the valence count -- the
     // structure the basis and the EC both read.
@@ -150,22 +158,51 @@ MoleculeCalculation::MoleculeCalculation(BuildOnly, std::shared_ptr<const Molecu
     // to announce does so as it is constructed (V1.14).
 }
 
+std::unique_ptr<MoleculeCalculation> MoleculeCalculation::MakePoint(const MoleculeGeometryModel& model, const MoleculeSetup::Point& at,
+                                                                  const SCFParams&, Observer onIteration, std::shared_ptr<RunControl> control)
+{
+    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, model.Setup(), at, std::move(onIteration), /*geometryPoint*/true));
+    c->itsCarryRule=model.DensityCarry();   // how a carry reaches this point's basis (ConvergeFrom)
+    c->Control(std::move(control));   // the session's run control, before the point's SCF polls it
+    c->BuildHamiltonian();
+    return c;
+}
+
+void MoleculeCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule)
+{
+    if (schedule.size()!=1)
+        throw std::invalid_argument("MoleculeCalculation::ConvergeFrom: a molecule's geometry point runs ONE stage (design note D2), not "
+                                    +std::to_string(schedule.size()));
+    if (carry)
+    {
+        itsCarry=std::make_unique<const SavedState>(carry->state);   // the previous point's: StartFrom moves it onto this basis
+        itsStepDisplacement=carry->displacement;
+    }
+    StartFrom();
+    StandGraph(AskedAccelerator(), itsSetup->opts.recipe, std::nullopt);   // built for this stage: RunStage takes it, builds nothing
+    (void)ConvergeStage(schedule.front().params);   // the point's SCF; Result() is its outcome
+    ReportRunSCF();                                 // the point's run total (scfTotal), as Converge files it
+}
+
 MoleculeCalculation::~MoleculeCalculation()
 {
-    TearDownGraph();   // FIRST: the iterator points at itsBasis and itsEC, which die with this kind (V-CALC-IMP step C)
-    delete itsBasis;
+    TearDownGraph();   // FIRST: the iterator points at itsEC, which dies with this kind (the basis is the base's: V-CALC-IMP)
     delete itsEC;
 }
 
-// THE GRAPH, built inside the caller's open report run (if any: with none, every report write is a no-op).
+// THE GRAPH, built inside the caller's open report run (if any: with none, every report write is a no-op): the point's static
+// Hamiltonian, then the run's start on it (V-PES-ISP step 3.2: the solid's split, BuildHamiltonian + StartFrom).
 void MoleculeCalculation::BuildGraph()
 {
+    qchem::report::Timed timed("setup: molecule graph build (basis, Hamiltonian, iterator; residue)");   // the cost census: the builds it calls nest
+    BuildHamiltonian();
+    StartFrom();
+}
+
+void MoleculeCalculation::BuildHamiltonian()
+{
     namespace rpt = qchem::report;
-    rpt::Timed timed("setup: molecule graph build (basis, Hamiltonian, iterator; residue)");   // the cost census: the builds it calls nest
     const RunOptions& opts=itsSetup->opts;
-    // The setup's accelerator block resolved over the molecular defaults: the TYPED door, as the solid's (V-FACADE-PARITY P0b-1).
-    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
-    const auto seed = itsSetup->opts.seed;
 
     // The `basis` section is ASSEMBLED across layers, and since V1.14 it spans the basis's whole LIFE in this
     // run: the FIRST Converge BUILDS the basis (a basis with something to announce does so as it is constructed --
@@ -178,7 +215,7 @@ void MoleculeCalculation::BuildGraph()
     // whole basis once, complete, on close.  A later Converge reuses the basis.
     {
         rpt::Scope basis("basis");
-        if (!itsBasis) itsBasis = BuildBasis(opts, itsSetup->imposed, itsStructure, itsAoBasis);   // raw, or SALC-blocked if .symmetry
+        if (!BasisView()) AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(opts, itsSetup->imposed, itsStructure, itsAoBasis)));   // raw, or SALC-blocked if .symmetry
     }
     // The unified resolver turns the Model token into the concrete Hamiltonian; the DFT extras (mesh, orbital basis,
     // xalpha) are ignored for HF/1-e/Dirac.  A pseudopotential run takes the PP front door instead (the valence
@@ -192,13 +229,13 @@ void MoleculeCalculation::BuildGraph()
     if (*opts.model==qchem::Hamiltonian::Model::HF || *opts.model==qchem::Hamiltonian::Model::DHF || opts.exactExchange)
     {
         std::vector<size_t> blocks;
-        for (auto b : itsBasis->Iterate<BasisSet::Real_IBS>()) blocks.push_back(b->GetNumFunctions());
+        for (auto b : BasisView()->Iterate<BasisSet::Real_IBS>()) blocks.push_back(b->GetNumFunctions());
         policy::ERI4Memory(blocks, opts.molecule.basis);
     }
     else if (opts.coulomb.route==qchem::Hamiltonian::HartreeRoute::Exact)   // a density model's exact J: its Direct tensor, a row on every use
     {
         std::vector<size_t> blocks;
-        for (auto b : itsBasis->Iterate<BasisSet::Real_IBS>()) blocks.push_back(b->GetNumFunctions());
+        for (auto b : BasisView()->Iterate<BasisSet::Real_IBS>()) blocks.push_back(b->GetNumFunctions());
         policy::ExactCoulomb(blocks, opts.molecule.basis);
     }
     // THE COULOMB FIT, built HERE from the setup's choice (policy CoulombFit, MoleculeSetup::Resolve), never by an orbital family: the
@@ -229,30 +266,38 @@ void MoleculeCalculation::BuildGraph()
         }
         rpt::Set("engine",     opts.molecule.engine  == Engine::LibCint  ? "libcint"   : "mnd");
         rpt::Set("angular",    opts.molecule.angular == Angular::Spherical ? "spherical" : "cartesian");
-        rpt::Set("nFunctions", (long)itsBasis->GetNumFunctions());
-        qchem::BasisSet::ReportConditioning(*itsBasis);
+        rpt::Set("nFunctions", (long)BasisView()->GetNumFunctions());
+        qchem::BasisSet::ReportConditioning(*BasisView());
     }   // THE BASIS SECTION CLOSES HERE (D-REPORT-TREE-REVIEW B2): the seed the iterator builds next is the RUN's, not the basis's -- it
         // filed under basis ▸ seedDensity / seedHamiltonian, while the solid files it at the run's level, as here now.
+    // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the
+    // accelerator it pointed at.
+    AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
+}
+
+void MoleculeCalculation::StartFrom()
+{
+    // The setup's accelerator block resolved over the molecular defaults: the TYPED door, as the solid's (V-FACADE-PARITY P0b-1).  Built
+    // on the Hamiltonian, as the solid's is (step 3.2: its report row now follows the "hamiltonian" scope, never precedes the basis).
+    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
+    const auto seed = itsSetup->opts.seed;
     {
-        // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the
-        // accelerator it pointed at.
-        AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
-        if (itsCarry && itsCarry->moved) itsCarry=std::make_unique<const Carry>(CarryOntoThisBasis(*itsCarry));   // a session step
+        if (itsStepDisplacement) CarryOntoThisBasis(*itsStepDisplacement);   // a session step
         // The seed's role, filed one level in; a carry is a RESTORE when PrepareRestart judged one (a session's moved carry files its
         // move there too: RestartedFrom is the carry's own summary).
         const bool fromSeed=!itsCarry;
         const auto role=StartIterator(fromSeed ? qchem::SCFIterator::SeedRole::Guess : CarriedRole(), itsCarry && RestartedFrom().has_value());
         AdoptIterator(std::move(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
-            auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(h, itsBasis, itsEC, a, itsSetup->densityMaker, Frames())); };
+            auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(h, BasisView(), itsEC, a, itsSetup->densityMaker, Frames())); };
             if (fromSeed)
-                return std::unique_ptr<scf_t>(new SCFIter(itsBasis, itsEC, h, a, wf(), itsSetup->densityMaker,
+                return std::unique_ptr<scf_t>(new SCFIter(BasisView(), itsEC, h, a, wf(), itsSetup->densityMaker,
                                      seed, itsStructure.get(), itsSetup->quadratureMesh, itsMeshMaker, itsSetup->seedKey,
-                                     SeedSibling(itsStructure, itsSetup->pp, itsSetup->quadratureMesh, itsMeshMaker, itsBasis, itsNuclear)));   // an HF SAD seed's sibling: the run's mesh and model
+                                     SeedSibling(itsStructure, itsSetup->pp, itsSetup->quadratureMesh, itsMeshMaker, BasisView(), itsNuclear)));   // an HF SAD seed's sibling: the run's mesh and model
             // THE CARRY (a MoleculeSession step, or a restored state): the D, block for block, onto THIS point's basis -- a
             // WorkingDensity of the moved Hamiltonian, or an EXACT RESUME of a state saved by this very run, consumed here once.
-            std::unique_ptr<scf_t> it(new SCFIter(itsBasis, itsEC, h, a, wf(),
-                                     MakeCarriedDensity(*itsCarry).release(), itsStructure.get(), role));
+            std::unique_ptr<scf_t> it(new SCFIter(BasisView(), itsEC, h, a, wf(),
+                                     MakeDensityFrom(*itsCarry).release(), itsStructure.get(), role));
             itsGraphStart=std::move(itsCarry);   // kept until the graph iterates (EnterStage's rebuild from the same start)
             KeepGraphStart();
             return it;
@@ -272,30 +317,39 @@ const Setup& MoleculeCalculation::GetSetup() const {return *itsSetup;}
 void MoleculeCalculation::EnterStage(const SCFStage& stage, size_t index)
 {
     AdmitStageRecipe(stage, itsSetup->opts, "molecule");
-    RefuseGSpaceMixing(stage.params, "a molecule, schedule stage "+std::to_string(index));   // policy DensityMixerGSpace, per stage
     // THE STAGE'S ACCELERATOR (OOD "Per-stage accelerator on a molecule or an atom", 2026-12-04): Auto is the setup's; a stated one passes
     // the setup's own admission (Null, pin 32), so no stage runs a type nobody vetted.
     const SCFAccelerators::Type t = stage.accelerator==SCFAccelerators::Type::Auto ? itsSetup->accelerator
                                   : itsSetup->AdmitAccelerator(stage.accelerator, "qchem::MoleculeCalculation, schedule stage "+std::to_string(index));
-    RefuseUnrunnableDensityMixer(stage.params, t, "a molecule, schedule stage "+std::to_string(index));   // policy DensityMixer, per stage
-    const SCFAccelerators::Type built=AskedAccelerator();
+    // THE STAGE'S MIXER (policy StageMixer, qchem.SCFRecipe): refused here, per stage, if it cannot run beside t (policies
+    // DensityMixerGSpace, DensityMixer).  RunStage resolves the same params against the same t for its report and its iterate.
+    (void)ResolveStageMixer(stage.params, /*gSpace*/false, t, AutoMixingRecipe(), "a molecule, schedule stage "+std::to_string(index));
     AskAccelerator(t);
     if (index==0 && !Iterator()) return;   // nothing built yet: RunStage builds on t
-    if (index==0 && Prepared())
-    {
-        // The Prepare'd graph, from its start.  kT is NOT compared (the solid's EnterStage compares it): a PrepareRestart armed at kT 0
-        // (an exact resume) may run a smeared stage on the Ladder's GDM rung.  Safe today: the Ladder's occupation-manifold guard retreats
-        // to DIIS at iteration 1 and the stage lands on the cold smeared answer (gate CalculationFacade.APreparedRestartArmedAtKT0Then
-        // ASmearedConvergeLandsOnTheSmearedAnswer).  One standing-graph rule for every kind waits on the OpenWork §3H ruling.
-        if (t==built) return;
-        // Prepare built on another accelerator: rebuild on t from the SAME start (the seed, or the restored state, still unconsumed).
-        itsCarry=std::move(itsGraphStart);
-        ReturnToGraphStart(stage.params.SmearingkT, t);
-        DropPrepared();
-        return;
-    }
-    itsCarry=std::make_unique<const Carry>(MakeCarry());   // the density reached, block for block onto the same basis
+    // THE STANDING-GRAPH RULE (CalculationImp::StandOrRebuild, every kind): the graph Prepare stood up runs stage 0 only when it was built
+    // for it -- its accelerator, the recipe (the setup's: AdmitStageRecipe refused another) and the kT its start was armed at (a cold graph
+    // read none); otherwise it is rebuilt from its start (RebuildFromGraphStart).  Gate CalculationFacade.APreparedGraphAtKT0DoesNotStandFor
+    // ASmearedStage.
+    if (index==0 && StandOrRebuild(SCFStage{.params=stage.params, .accelerator=t, .recipe=itsSetup->opts.recipe})) return;
+    itsCarry=std::make_unique<const SavedState>(MakeGeometryCarry());   // the density reached, block for block onto the same basis
     StartNotExact();
+}
+
+// A STAGE 0 THE STANDING GRAPH WAS NOT BUILT FOR (CalculationImp::StandOrRebuild): nothing has iterated, so it starts over from the SAME
+// start (the seed, or the restored state, still unconsumed) on the stage's accelerator (already asked), the start's rule re-armed at the
+// stage's own kT; RunStage builds the graph.
+void MoleculeCalculation::RebuildFromGraphStart(const SCFStage& stage)
+{
+    itsCarry=std::move(itsGraphStart);
+    ReturnToGraphStart(stage.params.SmearingkT, AskedAccelerator());
+    DropStandingGraph();
+}
+
+// THE STAGE'S MIXER (policy StageMixer, qchem.SCFRecipe): a molecule mixes its density matrix (no G space), beside the accelerator
+// EnterStage admitted for this stage (AskedAccelerator: never Auto on a molecule, whose Auto is DIIS).
+SCFParams MoleculeCalculation::StageMixer(const SCFParams& p) const
+{
+    return ResolveStageMixer(p, /*gSpace*/false, AskedAccelerator(), AutoMixingRecipe(), "a molecule");
 }
 
 bool MoleculeCalculation::RunStage(const SCFParams& asked)
@@ -320,7 +374,8 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
                 "degenerateLevelFill: Shared for the symmetric state", true,
         // A GDM run (user 2026-11-08: guide the user; GDM works only on integer occupations): a molecule mixes in D space.
         DegenerateFillContext{.directMin = AskedAccelerator()==SCFAccelerators::Type::GDM,
-                              .fallback  = DescribeDeclinedFallback(ResolveMixing(asked, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe()))});
+                              .fallback  = DescribeDeclinedFallback(StageMixer(asked))});
+    const SCFParams mixed=StageMixer(params);   // the mixer this stage runs: reported below and iterated (IterateGraph)
     {   // the "what recipe am I running" header; eps is consumed by the XC mesh wherever there is one (pin 31)
         rpt::Section scf("scf");
         // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model, pol, nElectrons, as the atom and the solid file them.
@@ -330,7 +385,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
         // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe): a molecule's Auto / Insulator is its own column -- the stated accelerator (DIIS by
         // default) beside linear D-mixing (no G space), as before B5.
         const SCFStageKind kind = !RestartedFrom() ? SCFStageKind::Cold : RestartedFrom()->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
-        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), ResolveMixing(params, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe()),
+        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), mixed,
                      {}, "accelerator (Auto = DIIS)", "the molecular column: the accelerator + linear D-mixing");
         ReportAccuracy(itsSetup->opts.accuracy, !HasQuadratureMesh()           ? std::string(kNoAccuracyConsumerYet)
                                               : itsSetup->meshResolved ? std::string("the Becke XC mesh (sized by an earlier pilot)")
@@ -338,12 +393,17 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
                                               : itsSetup->meshStated   ? std::string("the Becke XC mesh (stated: audited, never raised)")
                                               :                          std::string("the Becke XC mesh (climbed at the converged density)"));
     }
-    if (!TakePrepared()) BuildGraph();   // Prepare built the graph (in its caller's run): reuse it, once
+    if (!TakeStandingGraph()) BuildGraph();   // the graph Prepare stood up (in its caller's run) for this stage: reuse it, once
     RecordSmearing(params.SmearingFunction());
     WireIteratorToCaller();
-    (void)IterateGraph(params);   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
+    (void)IterateGraph(params, mixed);   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
     itsGraphStart.reset();   // the graph has iterated: no stage rebuilds from its start
     RebuildSampling();
+    // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
+    // run's total is the base's `scfTotal` (ReportRunSCF).
+    ReportResult(Tag(), Iterator()->Converged(), GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(),
+                 itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()));
+    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     // The pilot builds a fresh iterator per raised mesh, so its re-convergences are counted here (OpenWork row, the atom's twin 00dcde5b0).
     const size_t pilotBefore=itsPilotCost.reconvergeIterations;
     // Accuracy 0 runs no pilot (policy MolecularMeshAtAccuracy0, MoleculeSetup): the mesh is stated and there is no eps to audit against.
@@ -352,18 +412,11 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     const size_t pilotIterations=itsPilotCost.reconvergeIterations-pilotBefore;
     CountPilotIterations(pilotIterations);
     if (!itsFitConfirmed && Iterator()->Converged()) { itsFitConfirmed=true; CheckCoulombFit(StageDensity(), "converged"); }   // the seed's estimate, confirmed
-
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
-
-    ReportResult(Tag(), Iterator()->Converged(), GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(),
-                 itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()), pilotIterations);
-    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     return true;
 }
 
-std::optional<SCFFailure> MoleculeCalculation::MakeFailure() const {return IteratorFailure(GraphIterations());}   // the iterator's own refusal, else a run out of iterations
 
-size_t          MoleculeCalculation::ProofIterations()  const {return GraphIterations();}
 
 // The linear response of the converged state: Reference (R0, orbital basis) + frame (AO <-> MO) + the
 // Hamiltonian's kernel + the dipole probe, solved together by GMRES (qcResponse).  The facade is the one place
@@ -377,8 +430,8 @@ Outcome<rmat_t,Response::ResponseFailure> MoleculeCalculation::StaticPolarizabil
     // not measured by this facade yet: NaN says so, and E1 then gates on the gap's sign only.
     const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
                                                           std::numeric_limits<double>::quiet_NaN());
-    const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, itsBasis->GetOverlap());
-    const auto kernel=Ham()->MakeResponseKernel(itsBasis, StageDensity());
+    const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap());
+    const auto kernel=Ham()->MakeResponseKernel(BasisView(), StageDensity());
     const qcMesh::Mesh probeMesh=[&]{ qchem::report::Scope here("dipoleProbe");   // the mesh builder reports one level in
                                       return itsMeshMaker->Make(dipoleMesh); }();
     const Response::OperatorProbe probe=Response::MakeDipoleProbe(ref, frame, *wf, probeMesh);
@@ -424,83 +477,35 @@ void MoleculeCalculation::RebuildSampling()
 }
 
 
-tBlockedMatrix<double> MoleculeCalculation::BlockDensities() const
+void MoleculeCalculation::CarryOntoThisBasis(double displacement)
 {
-    // THE SHARED PATH (qchem.SCFState: the snapshot's D = Σ f c c† per block, then the checked blocked D), not a second copy of it with
-    // its own cast to the concrete orbitals (OOD V-STATE-SELF-SAVE: "duplication, not physics"; lane B 2026-12-15).  Bit for bit the same
-    // sum, in the same order, on this run's own blocks (weight 1).
-    const std::vector<StateBlock> blocks=StateBlocks(true);   // throws with no wave function yet (a block density needs a Converge)
-    auto D=CheckedBlockedDensity(SnapshotState(blocks, StateKind()), blocks);
-    if (!D) throw std::logic_error("qchem::MoleculeCalculation: the run's own D does not fit its own blocks: "+D.Error().details);
-    return D->AllReal();
-}
-
-MoleculeCalculation::Carry MoleculeCalculation::MakeCarry() const {return Carry{BlockDensities()};}
-MoleculeCalculation::Carry MoleculeCalculation::MakeMovedCarry(double displacement) const
-{
-    return Carry{.D={}, .moved=SnapshotState(StateBlocks(true), StateKind()), .displacement=displacement};
-}
-
-MoleculeCalculation::Carry MoleculeCalculation::CarryOntoThisBasis(const Carry& carry)
-{
-    assert(carry.moved);
-    SavedState st=*carry.moved;
+    SavedState st=*itsCarry;
     const std::vector<StateBlock> now=StateBlocks(false);
-    CarryToMovedAtoms(st, now);   // the AO coefficients follow their atoms (the shared carry; its declaration has the measurement)
-    auto D=CheckedBlockedDensity(st, now);
-    // Both points come from ONE setup (same recipe, same blocks), so a refusal here is a broken invariant, not a caller's choice.
-    if (!D) throw std::logic_error("qchem::MoleculeCalculation: a session step's carry does not fit the next point: "+D.Error().details);
-    Carry out;
-    out.D=D->AllReal();
+    CarryOnto(st, now, itsCarryRule);   // the model's rule (the shared move; CarryToMovedAtoms' declaration has the measurement)
     std::ostringstream moved;
-    moved<<"structure.positions: the atoms moved by up to "<<std::setprecision(6)<<carry.displacement<<" bohr from the previous point";
+    moved<<"structure.positions: the atoms moved by up to "<<std::setprecision(6)<<displacement<<" bohr from the previous point";
     RecordRestart(RestartSummary{.path="(previous geometry point)", .exact=false, .warm={moved.str()},
-                                 .maxDisplacement=carry.displacement, .moved=true, .electrons=Electrons(st, now)});
+                                 .maxDisplacement=displacement, .moved=true, .electrons=Electrons(st, now)});
     report::FormatGuard keep(std::cout);
-    std::cout<<"[molecule session] the previous point's density is carried as AO coefficients (atoms moved up to "
-             <<std::setprecision(6)<<carry.displacement<<" bohr): "<<std::setprecision(12)<<RestartedFrom()->electrons
+    std::cout<<"[molecule session] the previous point's density is carried "<<CarryRuleName(itsCarryRule)<<" (atoms moved up to "
+             <<std::setprecision(6)<<displacement<<" bohr): "<<std::setprecision(12)<<RestartedFrom()->electrons
              <<" electrons on this basis"<<std::endl;
-    return out;
-}
-BlockedMatrix MoleculeCalculation::MakeEnergyWeightedDensity() const
-{
-    const auto* wf = Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (!wf) throw std::logic_error("qchem::MoleculeCalculation::MakeEnergyWeightedDensity: no wave function yet (W needs a Converge)");
-    return wf->MakeEnergyWeightedDensity();
+    itsCarry=std::make_unique<const SavedState>(std::move(st));
+    itsStepDisplacement.reset();
 }
 
-std::vector<std::string> MoleculeCalculation::MissingGradients() const
+std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeDensityFrom(const SavedState& st) const
 {
-    if (!Ham()) throw std::logic_error("MoleculeCalculation::MissingGradients: no Hamiltonian yet (BuildGraph builds it)");
-    std::vector<std::string> missing=Ham()->MissingGradients(itsBasis, itsStructure.get());
-    if (auto why=policy::PartitionForcesRefusal(itsSetup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
-    return missing;
+    // Both points come from ONE setup (same recipe, same blocks), or the restore judged the state: a refusal here is a broken invariant.
+    auto D=CheckedBlockedDensity(st, StateBlocks(false));
+    if (!D) throw std::logic_error("qchem::MoleculeCalculation: a carried density does not fit this point: "+D.Error().details);
+    return DensityOn(*D);
 }
 
-rvec3vec_t MoleculeCalculation::MakeForces() const
+std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::DensityOn(const BlockedMatrix& D) const
 {
-    if (!Iterator() || !Ham()) throw std::logic_error("MoleculeCalculation::MakeForces: no converged point yet");
-    const auto D=MakeCarriedDensity(MakeCarry());
-    return Ham()->RefreshFor(itsBasis, D.get()).Forces(MakeEnergyWeightedDensity(), itsStructure.get());
-}
-
-std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeCarriedDensity(const Carry& carry) const
-{
-    using namespace qchem::ChargeDensity;
-    auto cd=std::make_unique<tBlocked_CD<double>>(itsBasis->GetImposition() ? itsBasis->GetImposition()->DensityGroup() : nullptr);
-    size_t b=0;
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
-        {
-            const Irrep irr=ibs->GetIrrep(s);
-            if (!carry.D.Has(irr) || carry.D[irr].rows()!=ibs->GetNumFunctions())
-                throw std::logic_error("qchem::MoleculeCalculation: the carried density has no block for irrep "+irr.Label()+" of this point's basis");
-            cd->Insert(itsSetup->densityMaker.Make<double>(carry.D[irr].Ref(), ibs, itsBasis->GetOverlap().Of<double>()[SpatialIrrep(ibs->GetSymt())], irr), irr);
-            ++b;
-        }
-    if (b!=carry.D.size())
-        throw std::logic_error("qchem::MoleculeCalculation: the carried density has more blocks than this point's basis");
-    return cd;
+    return DensityOnBlocks<double>(D, StateBlocks(false), BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr,
+                                   itsSetup->densityMaker, "qchem::MoleculeCalculation: the carried density");
 }
 
 GridAuditResult MoleculeCalculation::MeshAudit(const qcMesh::MeshParams& reference) const
@@ -542,7 +547,10 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
     if (!wf || !StageDensity()) throw std::logic_error(std::string("qchem::MoleculeCalculation: ")+title+" before a converged density (the audit runs at a fixed D)");
     const RunOptions& opts=itsSetup->opts;
     const qchem::ChargeDensity::rDM_CD* d=StageDensity();
-    const tBlockedMatrix<double> D=BlockDensities();
+    // this run's own D, block for block (the shared snapshot path: Σ f c c† per block, checked on its own blocks)
+    auto checked=CheckedBlockedDensity(MakeGeometryCarry(), StateBlocks(false));
+    if (!checked) throw std::logic_error("qchem::MoleculeCalculation: the run's own D does not fit its own blocks: "+checked.Error().details);
+    const tBlockedMatrix<double> D=checked->AllReal();
     GridAuditResult R;
     std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultipletsOf;   // per basis block: its AO LMultiplets, empty for a SALC block
     R.reference = referenceName;
@@ -554,8 +562,8 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
                         {{"reference", R.reference}});
         rpt::Scope hamiltonian("hamiltonian");
         std::unique_ptr<qchem::Hamiltonian::rHamiltonian> hamRef(MakeHamiltonianOn(reference, symmetry));
-        Ham()->RefreshForDensity(itsBasis, d);
-        hamRef->RefreshForDensity(itsBasis, d);
+        Ham()->RefreshForDensity(BasisView(), d);
+        hamRef->RefreshForDensity(BasisView(), d);
         const std::vector<qchem::Hamiltonian::TermEnergy> eRun=Ham()->MakeTermEnergies(d), eRef=hamRef->MakeTermEnergies(d);
         if (eRun.size()!=eRef.size()) throw std::logic_error("MeshAudit: the reference Hamiltonian has a different term list");
         for (size_t t=0;t<eRun.size();t++)
@@ -571,7 +579,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
         for (Spin s : SpinIrreps(StateSpin()))
         {
             size_t block=0;
-            for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
+            for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
             {
                 const LASolver<double>& frame=frames.Of<double>(SpatialIrrep(ibs->GetSymt()));
                 const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
@@ -654,8 +662,8 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
                     G::Engine::MnD, m.angular==Angular::Spherical ? G::Angular::Spherical : G::Angular::Cartesian));
             });
         const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, reference, slot, itsMeshSymmetry.get(), itsXCShare));
-        Ham()->RefreshForDensity(itsBasis, d);
-        ref->RefreshForDensity(itsBasis, d);
+        Ham()->RefreshForDensity(BasisView(), d);
+        ref->RefreshForDensity(BasisView(), d);
         const EnergyBreakdown eRun=Ham()->GetTotalEnergy(d), eRef=ref->GetTotalEnergy(d);
         // Only the Hartree may differ: the reference is the run's Hamiltonian with one route changed.  A difference anywhere else is a wiring defect.
         for (const auto& [name,term] : eRun.Terms()) if (name!="Eee" && std::fabs(eRun[name]-eRef[name])>1e-10)
@@ -663,9 +671,9 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
                                    +" Ha at the same D -- only the Hartree term may change");
         R.EH_run=eRun["Eee"]; R.EH_ref=eRef["Eee"]; R.ΔE_H=R.EH_run-R.EH_ref;
         for (Spin s : SpinIrreps(StateSpin()))
-            for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
+            for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
             {
-                const hmat_t<double> Fr=Ham()->MakeMatrix(ibs,s,d,itsBasis), Ff=ref->MakeMatrix(ibs,s,d,itsBasis);
+                const hmat_t<double> Fr=Ham()->MakeMatrix(ibs,s,d,BasisView()), Ff=ref->MakeMatrix(ibs,s,d,BasisView());
                 for (size_t r=0;r<Fr.rows();r++) for (size_t c=r;c<Fr.columns();c++) R.maxAbsΔJ=std::max(R.maxAbsΔJ, std::fabs(Fr(r,c)-Ff(r,c)));
             }
     }
@@ -701,20 +709,20 @@ qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const q
         {
             qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*opts.model, opts.xalpha);
             xc.exactExchange=*opts.exactExchange;
-            return qchem::Hamiltonian::Factory(opts.spin, itsStructure, *itsSetup->pp, mesh, *itsMeshMaker, sym, itsBasis, fit, {opts.vxcFit, opts.xcRho},
+            return qchem::Hamiltonian::Factory(opts.spin, itsStructure, *itsSetup->pp, mesh, *itsMeshMaker, sym, BasisView(), fit, {opts.vxcFit, opts.xcRho},
                                                coulomb, xc, std::move(share));
         }
-        return qchem::Hamiltonian::Factory(*opts.model, opts.spin, itsStructure, *itsSetup->pp, mesh, *itsMeshMaker, sym, itsBasis, fit, opts.xalpha,
+        return qchem::Hamiltonian::Factory(*opts.model, opts.spin, itsStructure, *itsSetup->pp, mesh, *itsMeshMaker, sym, BasisView(), fit, opts.xalpha,
                                            {opts.vxcFit, opts.xcRho}, coulomb, std::move(share));   // HF, or a DFT model's functional
     }
     if (opts.exactExchange)   // a hybrid: the DFT model's functional with its exact-exchange fraction (policy Hybrid admitted only DFT models)
     {
         qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*opts.model, opts.xalpha);
         xc.exactExchange=*opts.exactExchange;
-        return qchem::Hamiltonian::Factory(opts.spin, itsStructure, xc, mesh, *itsMeshMaker, sym, itsBasis, fit, {opts.vxcFit, opts.xcRho}, coulomb,
+        return qchem::Hamiltonian::Factory(opts.spin, itsStructure, xc, mesh, *itsMeshMaker, sym, BasisView(), fit, {opts.vxcFit, opts.xcRho}, coulomb,
                                            std::move(share), itsNuclear);
     }
-    return qchem::Hamiltonian::Factory(*opts.model, opts.spin, itsStructure, mesh, *itsMeshMaker, sym, itsBasis, fit, opts.xalpha,
+    return qchem::Hamiltonian::Factory(*opts.model, opts.spin, itsStructure, mesh, *itsMeshMaker, sym, BasisView(), fit, opts.xalpha,
                                        {opts.vxcFit, opts.xcRho}, coulomb, std::move(share), itsNuclear);   // the point's one V (itsNuclear)
 }
 
@@ -748,7 +756,7 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
     namespace H=qchem::Hamiltonian;
     const RunOptions& opts=itsSetup->opts;
     if (!d || !HasQuadratureMesh() || !H::UsesCoulombFitBasis(opts.coulomb)) return;
-    const size_t nAtoms=itsStructure->GetNumAtoms(), nFun=itsBasis->GetNumFunctions();
+    const size_t nAtoms=itsStructure->GetNumAtoms(), nFun=BasisView()->GetNumFunctions();
     // The predicted delta table: points ~ atoms x radial x the angular rule's (L+1)^2/3 (Lebedev), x functions x 8 bytes.
     const double L=itsSetup->quadratureMesh.angularDegree;
     const double points=double(nAtoms)*itsSetup->quadratureMesh.nRadial*(L+1.0)*(L+1.0)/3.0;
@@ -784,9 +792,9 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
         deltaRoute.metric=H::CoulombMetric::Auto; deltaRoute.constraint=H::ChargeConstraint::Auto;   // the Gaussian fit's axes (V-FIT-AXES) are not the δ route's
         const H::CoulombFitSlot<double> none;   // the delta route reads no fit basis
         const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, deltaRoute, none, nullptr, itsXCShare));   // the run's mesh + Φ
-        ref->RefreshForDensity(itsBasis, d);
+        ref->RefreshForDensity(BasisView(), d);
         Jdelta=eee(*ref);
-        Ham()->RefreshForDensity(itsBasis, d);   // a read of the run's own Hartree at d (every iteration refreshes it again)
+        Ham()->RefreshForDensity(BasisView(), d);   // a read of the run's own Hartree at d (every iteration refreshes it again)
         Jfit=eee(*Ham());
     }
     const double wall=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
@@ -885,7 +893,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             for (const auto& te : h.MakeTermEnergies(d)) { p.E.push_back(te.E); p.climbed.push_back(climbHartree || te.entries!="Eee"); }
             p.H.resize(p.E.size());
             for (Spin s : SpinIrreps(StateSpin()))
-                for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
+                for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
                 {
                     auto blocks=h.MakeTermMatrices(ibs, s, d);
                     if (blocks.size()!=p.E.size()) throw std::logic_error("MoleculeCalculation::PilotMesh: a block's term list differs from the energies'");
@@ -893,7 +901,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                 }
             return p;
         };
-        Ham()->RefreshForDensity(itsBasis, d);
+        Ham()->RefreshForDensity(BasisView(), d);
         probes.emplace(MeshName(itsSetup->quadratureMesh), sample(*Ham()));
         auto probe=[&](const qcMesh::MeshParams& m) -> const Probe&
         {
@@ -904,7 +912,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             rpt::SubRun run("mesh pilot reference "+MeshName(m), "gridPilot", {{"mesh", MeshName(m)}});
             rpt::Scope hamiltonian("hamiltonian");
             const std::unique_ptr<qchem::Hamiltonian::rHamiltonian> h(MakeHamiltonianOn(m));
-            h->RefreshForDensity(itsBasis, d);
+            h->RefreshForDensity(BasisView(), d);
             ++itsPilotCost.referencesBuilt;
             return probes.emplace(MeshName(m), sample(*h)).first->second;   // std::map: references stay valid across later inserts
         };
@@ -1012,13 +1020,17 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         if (round+1>=kPilotRounds) { itsPilotCost.settled=false; endWhy="the pilot's round cap ("+std::to_string(kPilotRounds)+")"; break; }
         // RAISED: rebuild the point on the settled rung and re-converge ONCE from this D (the carry: same basis, block for block).
         itsSetup=itsSetup->Remeshed({.quadratureMesh=climbed.Stop(), .why="the XC-mesh pilot's round "+std::to_string(round)+" raised the mesh to the target"});
-        itsCarry=std::make_unique<const Carry>(MakeCarry());
+        itsCarry=std::make_unique<const SavedState>(MakeGeometryCarry());
         BuildGraph();
         WireIteratorToCaller();
-        (void)Iterator()->Iterate(params);
+        (void)Iterator()->Iterate(StageMixer(params));
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         itsPilotCost.reconvergeIterations+=Iterator()->GetIterationCount();
         RebuildSampling();
+        // this re-convergence's OWN result, in its round's row (as the solid's `gridPilot.reconvergences[i].scf.result`)
+        ReportResult(Tag(), Iterator()->Converged(), Iterator()->GetIterationCount(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(),
+                     LastRow(), itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()));
+        ReportBasisUsage();
         if (!Iterator()->Converged()) { itsPilotCost.settled=false; endWhy="the re-convergence on "+MeshName(itsSetup->quadratureMesh)+" did not converge"; break; }
     }
     // FREEZE (§2 rule 4): a session steps every later point on this mesh.  A stated mesh stays stated (it was never the pilot's to move).
@@ -1065,25 +1077,6 @@ std::string MoleculeModelName(const MoleculeSetup& su)
 std::string MoleculeCalculation::StateFunctional() const {return MoleculeModelName(*itsSetup);}
 
 
-std::vector<StateBlock> MoleculeCalculation::StateBlocks(bool withOrbitals) const
-{
-    if (!itsBasis) throw std::logic_error("qchem::MoleculeCalculation: no basis yet (a saved state needs the graph)");
-    const auto* wf = withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (withOrbitals && !wf) throw std::logic_error("qchem::MoleculeCalculation: no wave function yet (a saved state needs a Converge)");
-    std::vector<StateBlock> out;   // the carry's order: spin irreps outer, basis blocks inner
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
-        {
-            StateBlock b;
-            b.real=ibs;
-            b.overlap=&itsBasis->GetOverlap();
-            b.irrep=ibs->GetIrrep(s);
-            if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
-            out.push_back(std::move(b));
-        }
-    return out;
-}
-
 StateSummary MoleculeCalculation::MakeStateSummary() const
 {
     if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("qchem::MoleculeCalculation: no wave function yet");
@@ -1123,7 +1116,7 @@ void MoleculeCalculation::RecordState(StateRecord& r, std::optional<Smearing> sm
     // combination of its LMultiplets and cannot report them itself).  So a .bsd edited under the same name refuses, SALC or not (lane A,
     // 2026-11-10).  A block that cannot report its LMultiplets is identified by name alone, and says so.
     {
-        const BasisSet::Real_BS& ao = itsAoBasis ? *itsAoBasis : *itsBasis;
+        const BasisSet::Real_BS& ao = itsAoBasis ? *itsAoBasis : *BasisView();
         if (itsSetup->imposed && !itsAoBasis) throw std::logic_error("MoleculeCalculation::RecordState: a SALC run without its AO basis");
         std::vector<const BasisSet::Orbital_1E_IBS<double>*> blocks;
         bool all=true;
@@ -1183,7 +1176,7 @@ Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>
 MoleculeCalculation::Restart(const std::string& path, std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, Observer onIteration)
 {
     auto R=PrepareRestart(path, std::move(setup), scf, std::move(onIteration));
-    if (R) (void)R.Value()->ConvergeStage(scf);   // the restored stage, on the graph PrepareRestart built
+    if (R) { (void)R.Value()->ConvergeStage(scf); R.Value()->ReportRunSCF(); }   // the restored stage, on the graph PrepareRestart built; the run's total
     return R;
 }
 
@@ -1212,17 +1205,17 @@ try
             setup=std::move(adopted);
         }
     }
-    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), nullptr, std::move(onIteration)));
+    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), std::move(onIteration)));
     {
         rpt::Scope basis("basis");
-        c->itsBasis=BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis);   // BuildGraph reuses it
+        c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));   // BuildGraph reuses it
     }
     SavedState state=saved.TakeValue();
     auto D=c->RestoreStart(state, scf, tag, path);   // the base's restore core: judged, checked, recorded, the start armed (its GDM rule)
     if (!D) return O::Fail(D.Error());
-    c->itsCarry=std::make_unique<const Carry>(Carry{.D=D->AllReal()});
+    c->itsCarry=std::make_unique<const SavedState>(std::move(state));   // judged and moved onto this basis by RestoreStart
     c->BuildGraph();
-    c->MarkPrepared();
+    c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, scf.SmearingkT);   // the restore armed its start at this kT
     return O::Ok(std::move(c));
 }
 catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
@@ -1243,10 +1236,10 @@ try
         std::string why;
         if (auto adopted=SizedBySavedState(setup, *saved, why)) { rpt::Set("adopted", why); setup=std::move(adopted); }   // the mesh is warm: an exact view
     }
-    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), nullptr, nullptr));
+    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), nullptr));
     {
         rpt::Scope basis("basis");
-        c->itsBasis=BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis);
+        c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));
     }
     auto judged=c->JudgeView(*saved);
     if (!judged) return O::Fail(judged.Error());
@@ -1254,7 +1247,7 @@ try
     auto D=CheckedBlockedDensity(*saved, blocks);
     if (!D) return O::Fail(D.Error());
     // the saved D as the real blocks it is (CheckedBlockDensities refused a complex one with an imaginary part)
-    std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->MakeCarriedDensity(Carry{.D=D->AllReal()});
+    std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->DensityOn(*D);
     const auto* up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
     const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
     if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
@@ -1269,105 +1262,10 @@ catch (const policy::Refused& r)   // a policy refused to BUILD this run from a 
 //====================================================================================================
 //  THE MOLECULAR SESSION (doc/CalcNetworkReview.md §7, step 8)
 //====================================================================================================
-MoleculeSession::MoleculeSession(std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, MoleculeCalculation::Observer onIteration)
-    : itsSetup(std::move(setup)), itsSCF(scf), itsObserver(std::move(onIteration)) {}
-MoleculeSession::~MoleculeSession() = default;
-
-PESGeometry MoleculeSession::Reference() const
-{
-    PESGeometry g;   // no cell
-    itsSetup->structure->ForEachSite([&](int Z, const rvec3_t& r, bool){ g.R.push_back(r); g.Z.push_back(Z); });
-    return g;
-}
-
-Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
-                                                         const PESRequest& want)
-{
-    using O=Outcome<PESPoint, PESFailure>;
-    using Why=PESFailure::Why;
-    if (cell) throw std::invalid_argument("MoleculeSession::ConvergeAt: a molecule has no cell -- pass an empty one (Reference().cell)");
-    const Structure& ref=*itsSetup->structure;
-    const size_t nAtoms=ref.GetNumAtoms();
-    if (R.size()!=nAtoms)
-        throw std::invalid_argument("MoleculeSession::ConvergeAt: "+std::to_string(R.size())+" positions for "+std::to_string(nAtoms)+" atoms");
-    if (want.stress) return O::Fail({Why::NoGradient, "stress: a molecule has no cell to strain"});
-    // THE POINT'S TIMING BREAKDOWN (the solid's rule): build + SCF + forces of THIS point, one level into the caller's row, and printed.
-    size_t pointIterations=0;
-    struct PointTiming
-    {
-        report::TimingWindow w; const size_t& it;
-        ~PointTiming() { w.Report(it); }
-    } timing{report::TimingWindow((itsSetup->opts.label.empty() ? std::string("molecule") : itsSetup->opts.label)+" point "+std::to_string(++itsPointsRun)), pointIterations};
-
-    const MoleculeSetup::Point at=itsSetup->MakePoint(R);   // the setup's TYPED point builder: the moved structure and the mesh maker over it
-
-    // THE IMPOSED GROUP must survive (Q4): the SALC blocks are built on the abelian point group, so a step that changes it changes
-    // the blocks the carry and the energy surface are written in -- a NEW setup, the user's choice.  A THROW: every driver that moves
-    // atoms off the group runs a lower-group setup, so an off-group R here is a wiring defect (PotentialEnergySurface.C).
-    if (itsSetup->imposed)
-    {
-        auto abelian=[&](const Structure& st)
-        {
-            std::vector<qchem::Symmetry::Molecule::SymPoint> pts;
-            st.ForEachSite([&](int Z, const rvec3_t& r, bool){ pts.push_back({Z, r}); });
-            return qchem::Symmetry::Molecule::DetectPointGroup(pts, itsSetup->opts.symmetryTol).abelian;
-        };
-        if (const std::string now=abelian(*at.structure), was=abelian(ref); now!=was)
-            throw std::invalid_argument("MoleculeSession::ConvergeAt: these positions lower the imposed abelian group "+was+" to "+now
-                                        +" -- step through a map given the group's operations (CartesianMap), or resolve a new setup without the symmetry");
-    }
-
-    // FORCES: the point's own Hamiltonian names what it lacks (GeometryOptimizationPlan §13), and NO SCF is spent finding out (the solid's
-    // rule): the term set is the SETUP's, the same at every point, so a session that holds a point asks THAT one; the first point's
-    // question is put to a probe built up to its Hamiltonian, in a report run of its own, and discarded.
-    if (want.forces)
-    {
-        std::vector<std::string> missing;
-        if (itsPoint) missing=itsPoint->MissingGradients();
-        else
-        {
-            report::SubRun run("forces probe", "forcesProbe");   // the probe's build files as a build run does (its basis, its hamiltonian)
-            MoleculeCalculation probe(MoleculeCalculation::BuildOnly{}, itsSetup, at, nullptr, nullptr, /*geometryPoint*/true);
-            probe.BuildGraph();
-            missing=probe.MissingGradients();
-        }
-        if (!missing.empty())
-        {
-            std::string why="forces: these cannot give their geometry gradient yet (Hamiltonian::MissingGradients):";
-            for (const auto& m : missing) why+="\n    "+m;
-            return O::Fail({Why::NoGradient, why});
-        }
-    }
-
-    // THE CARRY (lane A, 2026-11-09): the previous point's state, carried onto this point's basis when it is built, by the function a
-    // file restart at moved atoms uses (CarryToMovedAtoms: AO coefficients, the measured best first iterate).
-    std::unique_ptr<const MoleculeCalculation::Carry> carry;
-    if (itsPoint)
-    {
-        std::vector<rvec3_t> was;
-        itsPoint->StateStructure().ForEachSite([&](int, const rvec3_t& r, bool){ was.push_back(r); });
-        double dmax=0.0;
-        for (size_t i=0;i<R.size();i++) dmax=std::max(dmax, norm(R[i]-was[i]));
-        carry=std::make_unique<const MoleculeCalculation::Carry>(itsPoint->MakeMovedCarry(dmax));
-    }
-    itsPoint.reset();   // one point's memory at a time
-    itsPoint.reset(new MoleculeCalculation(MoleculeCalculation::BuildOnly{}, itsSetup, at, std::move(carry), itsObserver, /*geometryPoint*/true));
-    itsPoint->Control(GetControl());             // the session's run control, before the point's SCF polls it
-    (void)itsPoint->ConvergeStage(itsSCF);   // the point's SCF on the session's settings; Result() below is its outcome
-    auto out=itsPoint->Result();
-    if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});
-    itsSetup=itsPoint->SizedSetup();   // the first point's pilot froze the mesh: every later point steps on it (§2 rule 4)
-    PESPoint p{.energy=out->Energy(), .forces={}, .iterations=out->IterationCount()};
-    pointIterations=p.iterations;
-    if (want.forces)
-    {
-        const rvec3vec_t F=itsPoint->MakeForces();
-        std::vector<rvec3_t> f(F.size());
-        for (size_t a=0;a<F.size();a++) f[a]=F[a];
-        p.forces=std::move(f);
-    }
-    return O::Ok(std::move(p));
-}
+MoleculeSession::MoleculeSession(std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, MoleculeCalculation::Observer onIteration,
+                                 CarryRule carry)
+    : tBOSurface(std::make_unique<MoleculeGeometryModel>(std::move(setup), carry), {SCFStage{.params=scf}}, std::move(onIteration))
+{}
 
 double                 MoleculeCalculation::Energy()      const {return Iterator()->GetEnergy().GetTotalEnergy();}
 qchem::EnergyBreakdown MoleculeCalculation::EnergyTerms() const {return Iterator()->GetEnergy();}
@@ -1393,7 +1291,6 @@ const MoleculeCalculation::orbitals_t* MoleculeCalculation::Orbitals(const Irrep
     return Iterator()->GetWaveFunction()->GetOrbitals(qns);
 }
 
-size_t MoleculeCalculation::IterationCount() const {return GraphIterations();}
 bool   MoleculeCalculation::IsConverged()    const {return Iterator()->Converged();}
 
 } // namespace qchem

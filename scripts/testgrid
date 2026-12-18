@@ -57,9 +57,9 @@ FIT    = ("fit",      {"PWFit":"PW fit", "DeltaFit":"delta fit", "RIJ":"Gaussian
 # Coulomb fit DeltaFit, ExactJ, MultipoleJ), so the δ route's SOLVER and the v_xc FIT are axes of their own after it.
 SOLVER = ("solver",   {"DirectSum":"direct-sum δ Coulomb", "Analytic":"analytic δ Coulomb"},  "radial Poisson")
 VXCFIT = ("vxcfit",   {"AuxVxc":"auxiliary Gaussian v_xc fit", "MultipoleVxc":"multipole v_xc fit"}, "δ v_xc fit")
-SYM    = ("sym",      {"Imp":"imposed", "Shub":"Shubnikov", "Grey":"grey (control)"},         "free")
+SYM    = ("sym",      {"Imp":"imposed", "Sub":"a stated subgroup imposed", "Shub":"Shubnikov", "Grey":"grey (control)"}, "free")
 SPIN   = ("spin",     {"Pol":"2-channel singlet", "M2":"doublet", "M3":"triplet", "M4":"quartet", "M5":"quintet", "M6":"sextet"}, "unpolarized")
-OCC    = ("occ",      {"Smear":"smeared", "Anneal":"annealed", "Shared":"shared degenerate fill"}, "kT=0 aufbau")
+OCC    = ("occ",      {"Smear":"smeared", "Anneal":"annealed", "Shared":"shared degenerate fill", "Stated":"a stated per-irrep fill, held"}, "kT=0 aufbau")
 RES    = ("reservoir",{"GlobalMu":"one μ over k", "ShFermi":"one μ over spin"},               "per block/channel")
 MACH   = ("machinery",{"GDM":"GDM", "Ladder":"Ladder", "Kerker":"Kerker", "FitXC":"XC on the fitted ρ̃ (pre-pin-28 control)", "Pulay":"Pulay", "MOM":"MOM", "SeedMOM":"seed MOM", "Prototype":"prototype loop", "Null":"no Fock accelerator", "Linear":"linear D-mixing"}, "DIIS")
 # THE +U SUB-AXIS (controller ruling 2026-12-15, lane G): right after the model, only with the U token, each slot elided at its default.

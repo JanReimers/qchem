@@ -3,6 +3,7 @@
 add_executable(UTCommon gtestmain.C
     PeriodicTable.C
     Blaze.C
+    BlasProducts.C   # qchem.BlasProducts (qcMath): the explicit BLAS products against the plain Blaze product
     FFT.C
     NUFFT.C
     Reporting.C

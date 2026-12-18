@@ -157,6 +157,11 @@ public:
     //! facade, whose policy ends a restored stage on it (OpenWork 3A [G2][G7], RestoredOffDirectMinManifold).  Default false: an
     //! accelerator with no rungs never retreats.
     virtual bool RetreatedOffDirectMin() const {return false;}
+    //! The [F,D] below which this accelerator's ACTIVE direct minimiser engages (its \c EngageBelowFD); +infinity when it has none (a
+    //! fixed-point accelerator never waits).  A read-only FACT for the iterator, which caps a RESTORED stage's first linear step when the
+    //! stage's first reading sits above it (CLAUDE.md restart rule: a waiting GDM runs linear steps at 0.2-0.3, never 1.0; lane S
+    //! 2026-12-16, LiCoO2 PBE+U k222 TZV2P stepped 1.0 into [F,D] 122).
+    virtual double DirectMinEngageGate() const {return std::numeric_limits<double>::infinity();}
 
     //! STEP REJECTION -- the BAIL-OUT callback.  An accelerator PROPOSES a step; only the CALLER can judge
     //! it, because only the caller can evaluate the energy (the accelerator sits BELOW the wavefunction /

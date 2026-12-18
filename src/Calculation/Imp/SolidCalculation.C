@@ -6,6 +6,7 @@ module;
 #include <cassert>
 module qchem.SolidCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
+import qchem.ConditioningVerdictPolicy;   // policy ConditioningVerdict: the raster and ball against the near-null directions
 import std.compat;
 
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
@@ -248,7 +249,6 @@ struct SolidCalculation::Imp
     //! rung for its own duration (the FD chi's restart-like stages).  Per-run state, not a decision of the setup.
     SCFAccelerators::AcceleratorParams    accOpts;
     std::shared_ptr<const Structure>            st;
-    std::unique_ptr<BasisSet::Complex_BS>       bs;
     //! The run's ONE Coulomb fit on \c bs (doc/IntegralCacheOwnershipPlan.md S2b, the molecular facade's twin): the Hartree term of the
     //! first Hamiltonian on this basis fills it, any later BuildRun on the same basis reads it (today a schedule keeps ONE Hamiltonian,
     //! so that is rare).  Reset with the basis (BuildPoint).
@@ -262,7 +262,19 @@ struct SolidCalculation::Imp
     //! The +U faces this run reads, or null when it has no +U term.
     const qchem::Hamiltonian::HubbardChannels* HubbardChannelsOrNull() const {return hubbardHandle ? hubbardHandle->channels.get() : nullptr;}
     qchem::Hamiltonian::HubbardUTarget*        HubbardTargetOrNull()   const {return hubbardHandle ? hubbardHandle->target.get()   : nullptr;}
-    std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> MakeACBN0OrNull() const {return hubbardHandle ? hubbardHandle->makeACBN0() : nullptr;}
+    //! POLICY ACBN0Occupancy: the renormalisation the caller stated, else the facade's default; the row says which and why.
+    std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> MakeACBN0OrNull(std::optional<qchem::Hamiltonian::ACBN0Occupancy> stated) const
+    {
+        if (!hubbardHandle) return nullptr;
+        using O=qchem::Hamiltonian::ACBN0Occupancy;
+        const O occ=stated.value_or(SolidCalculation::kACBN0Occupancy);
+        const char* name = occ==O::Matrix ? "Matrix" : "PerOrbital";
+        qchem::policy::Report("ACBN0Occupancy", std::string("ACBN0 renormalises with ")+name+(stated ? " (stated)" : " (the default)"),
+                              qchem::policy::Verdict::Choose,
+                              occ==O::Matrix ? "N_ij in full, weighted (f_i+f_j)/2: a function of the density (user ruling 2026-12-17, OpenWork 3E)"
+                                             : "the published eq 10a (Agapito 2015): each orbital by its own N-bar_i, which depends on the eigenvector pick");
+        return hubbardHandle->makeACBN0(occ);
+    }
     //! The GPW recipe \c bs was built from, RESOLVED (\c ResolveGpwPoint: imposition, ladder, screener, rung feed); empty on the plane-wave
     //! route.  \c MakeBands builds its path basis from it with only the k-list changed, so the path's blocks are the run's at other k.
     std::optional<BasisSet::Lattice::GPWParams> gpwParams;
@@ -315,11 +327,16 @@ struct SolidCalculation::Imp
     // rho(r) and m(r) of the stage are the base's (tCalculation::KeepStageDensity in IterateStage; StageDensity, ReleaseStageDensity).
     SCFAccelerators::Type                       stageAccel = SCFAccelerators::Type::DIIS;  //!< the CURRENT stage's, RESOLVED (banner, [F,D]); as ASKED: the base's AskedAccelerator
     //! The D \c PrepareRestart restored (after the judge's carry), kept for a fixed-D audit BEFORE the first iteration (\c ToleranceAudit):
-    //! no wave function exists yet to snapshot.  Read only by \c FixedD; empty for a fresh run.
+    //! no wave function exists yet to snapshot.  Read by \c FixedD, and by \c EnterStage's rebuild of a restored stage 0 (\c graphStartRestore);
+    //! empty for a fresh run.
     std::optional<SavedState>                   restoredD;
+    //! THE STANDING GRAPH'S START (\c RebuildFromGraphStart returns to it while nothing has iterated): the SEED; the RESTORED state
+    //! \c restoredD (\c PrepareRestart, or a stage 0 rebuilt from it), exact or warm (\c graphStartExact); or a CARRIED density, consumed
+    //! by its iterator, so there is no start to return to.  (A restored stage 0 used to re-seed: OpenWork §3H, closed by this.)
+    enum class GraphStart { Seed, Restored, Carried };
+    GraphStart                                  graphStart = GraphStart::Seed;
+    bool                                        graphStartExact = false;
     SCFRecipe                                   stageRecipe = SCFRecipe::Auto;  //!< the CURRENT stage's recipe, as asked (qchem.SCFRecipe)
-    double                                      stageKT = 0.0;  //!< the CURRENT stage's kT, as built (a schedule's stage 0 runs on it only at this kT)
-    bool                                        stageIterated = false;  //!< the current stage's graph has iterated (a schedule's stage 0 then rebuilds)
     SCFStageKind                                stageKind = SCFStageKind::Cold; //!< what the CURRENT stage starts from
     std::string                                 stageAskedBy;                   //!< who stated a non-Auto accelerator when it was not the caller ("" = the caller)
     //! POLICY RestoredOffDirectMinManifold's boundary stop: the iteration at whose end a restored kT = 0 Ladder stage was ended because its
@@ -379,12 +396,16 @@ struct SolidCalculation::Imp
     SolidCalculation::RasterPilotCost pilotCost;   //!< what the pilot cost (\c PilotCost)
     //! \brief The D's GENERATION: bumped by every SCF stage and every restored density, so an audit result can say which D it measured.
     size_t dGeneration = 0;
+    CarryRule carry = CarryRule::AO;   //!< a geometry point (MakePoint): how a carry moves onto this basis (its model's rule)
     //! \brief The pilot's last round's raster audit (x + kReferenceMargin, no XC rung) and the D generation it measured: a postSCF
     //! \c GridAudit at the same margin on the same D is that audit, so it is REUSED, not re-measured (lane H beta (d): 2,460 s on Li q3).
     std::optional<SolidCalculation::GridAuditResult> pilotLastAudit;
     size_t pilotLastAuditGeneration = 0;
     //! The pilot's start rasters were already raised once for the overlap's conditioning (\c Converge): never a second time.
     bool startRaisedForConditioning = false;
+    //! A STATED raster's refused first iterate, judged by policy ConditioningVerdict ("(A) on failure"): the failure's sentence (the stage's
+    //! UnphysicalEnergy failure carries it instead of the bare first-energy refusal).  Empty = not judged.
+    std::string statedConditioningFailure;
     //! The setup ladder's last excess (v2 quotient range audit, BuildRun): a rung that does not at least HALVE it has stopped helping --
     //! the term's error is no longer the raster's (beta-MnO2 at vlocEps 1e-3: 2.9e-5 -> 6.1e-7 -> 5.9e-7, the routing floor) -- so the
     //! ladder stops and refuses with the routing tolerance named.  Empty outside a ladder.
@@ -475,7 +496,7 @@ void SolidCalculation::Imp::DecideReferenceRetention(const qchem::Hamiltonian::X
     double held=0.0;
     for (const auto& e : xcPoints) if (e.quadrature.get()!=q) held+=e.store->HeldBytes();
     if (qchem::policy::XCPointsRetentionPolicy(stated, name+" on "+std::to_string(q->quadrature.size())+" points", held, it->store->HeldBytes(),
-                                               QueryMemoryBudget()))
+                                               QueryResourceRoom(setup->opts.solid.memorySources)))   // the one ledger AdmitReference reads
         return;
     Retire(*it);              // freed as soon as the reference's Hamiltonian lets go of it (as before the registry)
     xcPoints.erase(it);
@@ -607,7 +628,7 @@ static void EmitRunBanner(const RunOptions& o, int Ne, const RunPolicy& policy, 
 }
 // WHAT THE SCF IS DOING: the mixer, the accelerator, the occupation machinery.  Emitted per Converge,
 // because that is where these take effect -- and an anneal changes them stage by stage.
-//! \a p is RESOLVED (\c tSCFIterator::ResolveMixing); \a autoMixer = the caller left \c Mixer at \c Auto.
+//! \a p is RESOLVED (\c SolidStageMixer); \a autoMixer = the caller left \c Mixer at \c Auto.
 static void EmitSCFBanner(const std::string& label, const SCFParams& p, bool xcFromDM, SCFAccelerators::Type acc, bool autoMixer, bool autoAccel)
 {
     using M = SCFParams::Mixing;
@@ -695,7 +716,7 @@ void SolidCalculation::BuildFirstStage(std::shared_ptr<const SolidSetup> setup, 
     BuildRun(nullptr, params, accel, recipe, /*restored*/false, /*exactResume*/false);
 }
 
-static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<const SolidSetup> setup);   // with AtGeometry, below
+static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<const SolidSetup> setup);   // with MakePoint, below
 
 //! POLICY BasisConditioning (REFUSE): an overlap block that is NUMERICALLY SINGULAR (its smallest eigenvalue at or under the roundoff floor
 //! \f$n\epsilon\lambda_{\max}\f$, \c BasisSet::RoundoffEigenvalueFloor) cannot be factored by an ortho that never drops a direction: a plain
@@ -764,7 +785,8 @@ void ResolveGpwPoint(const Lattice_3D& lat, std::shared_ptr<const BasisSet::Real
         // key is the array of policy ROWS, and a Scope over it erased every row the setup had filed (OpenWork G5, 2026-11-22).
         qchem::report::Scope sym("symmetry");
         p.imposition=std::make_shared<const CrystalImposition>(ResolveImposition(lat, ImpositionOptions{
-            .imposeSymmetry=p.imposeSymmetry, .siteSpins=p.siteSpins, .freeMeshInvariant=p.freeMeshInvariant, .kShift=p.kShift}));
+            .imposeSymmetry=p.imposeSymmetry, .siteSpins=p.siteSpins, .freeMeshInvariant=p.freeMeshInvariant, .kShift=p.kShift,
+            .subgroupW=p.subgroupW, .subgroupName=p.subgroupName}));
     }
     const double ppSharpness=BasisSet::Gaussian::LocalPPSharpness(st, *Pseudopotential::MakeMultiSpeciesLocal(pp.Species(st), pp.Functional()));
     // THE LADDER'S SIZES FIRST, building no level (PredictRasterLadderSizes): the XC rung feed is decided on them and the run's rasters
@@ -835,11 +857,11 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
     if (S.planeWave)
     {
         qchem::report::Timed timed("setup: PW basis build");
-        ResetBasis(L3::Factory(L3::Type::PW, lat, opts.solid.planeWaveEcut, S.spins));   // {} unless a magnetic imposition
+        AdoptBasis(std::unique_ptr<BasisSet::Complex_BS>(L3::Factory(L3::Type::PW, lat, opts.solid.planeWaveEcut, S.spins)));   // {} unless a magnetic imposition
         itsImp->meshMaker=MakeMeshMaker(lat.GetUnitCell());
         itsImp->symmetry =std::make_shared<const qcMesh::NoSymmetry>();
         std::cout<<"["<<Tag()<<" run] plane-wave orbital basis: Ecut "<<opts.solid.planeWaveEcut<<" Ha, "
-                 <<itsImp->bs->GetNumFunctions()<<" PWs at Γ"<<std::endl;
+                 <<BasisView()->GetNumFunctions()<<" PWs at Γ"<<std::endl;
     }
     else
     {
@@ -853,7 +875,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         L3::GPWParams p{
             .densityEcut = opts.solid.densityEcut, .cutoffFactor = opts.solid.cutoffFactor.value(),
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
-            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = tol,
+            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroupW = S.subgroupW, .subgroupName = S.subgroupName, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = tol,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), tol.densityEps), .streamFold = S.policy.StreamFold()};
         // POLICY RunRastersAndTablesMemory before the ladder (a lower bound: no blocks yet), so its G spheres are never built for a run that cannot fit.
         ResolveGpwPoint(lat, mol, *S.pp, p, opts.solid.xcRungFeed, S.xcFitOnRaster, [&](const BasisSet::Gaussian::RasterLadderSizes& z)
@@ -874,7 +896,10 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             }
         itsImp->meshMaker =MakeMeshMaker(lat.GetUnitCell());
         itsImp->symmetry  =p.imposition;
-        ResetBasis(L3::GPWFactory(lat, mol, itsImp->meshMaker, p));
+        // THE POINT'S SHARED KB MATRICES (OpenWork row 288): one store per geometry point, filled by the run's blocks and read by every pilot
+        // reference that keeps the run's molecular basis here (CompareAtFixedD), so a reference builds no separable PP of its own.
+        p.kbStore=std::make_shared<BasisSet::Gaussian::SeparablePPStore>();
+        AdoptBasis(std::unique_ptr<BasisSet::Complex_BS>(L3::GPWFactory(lat, mol, itsImp->meshMaker, p)));
         itsImp->gpwParams=p;   // the RESOLVED recipe (imposition, ladder, screener, rung feed): a band path's basis is this one over other k
     }
     itsImp->coulombFit={};   // a new basis: its Coulomb fit is built afresh by the first Hamiltonian on it
@@ -893,14 +918,14 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         {
             qchem::report::Log("vetting basis conditioning");
             qchem::report::Section basis("basis");
-            qchem::report::Set("nFunctions", (long)itsImp->bs->GetNumFunctions());
+            qchem::report::Set("nFunctions", (long)BasisView()->GetNumFunctions());
             if (opts.orthoTol>0.0)   // the floor's readers: the trim always, the ortho solver only when it truncates
                 qchem::report::Set("orthoTol", {{"value", opts.orthoTol}, {"solverTruncates", opts.SolverTruncation()>0.0}});
-            nRedundant=BasisSet::ReportConditioning(*itsImp->bs);
+            nRedundant=BasisSet::ReportConditioning(*BasisView());
         }
         if (nRedundant>0)
             qchem::report::Log("basis is rank-deficient ("+std::to_string(nRedundant)+" redundant functions, see basis.redundant)");
-        RefuseASingularOverlapOnANonTruncatingOrtho(*itsImp->bs, opts);
+        RefuseASingularOverlapOnANonTruncatingOrtho(*BasisView(), opts);
         if (qchem::report::Depth()>0)
         {
             qchem::report::Log("the grid ladder");
@@ -911,7 +936,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
     }
 
     // The electron configuration over THIS basis's k-blocks, from the setup's spin counts (decision 2).
-    auto irreps = itsImp->bs->GetIrreps(Spin::None);   // one Bloch irrep per BZ k-block (weights carry Sum_k)
+    auto irreps = BasisView()->GetIrreps(Spin::None);   // one Bloch irrep per BZ k-block (weights carry Sum_k)
     itsImp->ec = std::make_unique<Crystal_EC>(irreps, S.nUp, S.nDown, !opts.solid.perKFermiLevels, opts.solid.spinsShareFermi);
     itsImp->hubbard = opts.solid.hubbard;   // the U the run will carry (BuildRun fills the groups and radials)
     // A run that will SAVE its state must be able to, and must say so NOW -- not after the SCF it was asked to protect (OpenWork
@@ -1042,7 +1067,12 @@ static void FillHubbardKSumImages(std::vector<qchem::Hamiltonian::HubbardManifol
 void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
                                 SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt)
 {
-    ++itsImp->dGeneration;   // a new seed or a restored D
+    BuildHamiltonian(params);
+    StartFrom(std::move(seed), params, accel, recipe, restored, exactResume, adopt);
+}
+
+void SolidCalculation::BuildHamiltonian(const SCFParams& params)
+{
     const SolidSetup&       S    = *itsImp->setup;
     const RunOptions& opts = S.opts;
     const Lattice_3D&       lat  = *itsImp->lat;
@@ -1138,7 +1168,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         route.phiTables.store=itsImp->phiStore;   // the tables on these points: built once, shared by every fit on them (stage 3 (2))
         auto builtHam=qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
-            itsImp->st, itsImp->bs.get(), itsImp->coulombFit, double(itsImp->setup->Ne), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
+            itsImp->st, BasisView(), itsImp->coulombFit, double(itsImp->setup->Ne), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
             xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat));
         AdoptHamiltonian(std::move(builtHam.hamiltonian));   // the iterator over the previous one dies first
         itsImp->hubbardHandle=std::move(builtHam.hubbard);   // WITH ham: the handle co-owns ham's +U term
@@ -1163,17 +1193,18 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         {
             qchem::report::Timed timed("setup: quotient range audit (S eigenpairs + static term quotients)");
             const bool eigenFloor = opts.ortho==qchem::Eigen || opts.ortho==qchem::SVD;   // a pivoted Cholesky's tolerance is no eigenvalue floor
-            outside=AuditTermRanges(*itsImp->bs, *Ham(), eigenFloor ? opts.orthoTol : 0.0, opts.solid.quotientAllowance);
+            outside=AuditTermRanges(*BasisView(), *Ham(), eigenFloor ? opts.orthoTol : 0.0, opts.solid.quotientAllowance);
         }
         if (outside)
         {
             // THE SETUP LADDER (v2, user ruling 2026-11-27 "Yes, at setup"; the v2 design note §4).  A term assembled on a raster the RUN
-            // chose (the pilot's start, or an earlier rung of this ladder) is rebuilt one rung finer and audited again, up to the rigorous
-            // x = ln(1/lambda_min) (the alias e^-x then does not exceed the frame's amplification); a STATED raster is the user's and is
-            // refused with the key to raise; a term no raster assembles is refused as v1 did.  The iteration-1 UnphysicalStop rebuild
-            // stays behind it as the backstop.  Every step writes a policy row.
-            const double lmin=BasisSet::MinOverlapEigenvalue(*itsImp->bs);
-            const double xRig=lmin>0.0 ? std::log(1.0/lmin) : 0.0;
+            // chose (the pilot's start, or an earlier rung of this ladder) is rebuilt one rung finer and audited again, up to the conditioning
+            // verdict's raster cap (policy::kConditioningXCap; it was x = ln(1/lambda_min) until 2026-12-17, the wrong scale: the near-null
+            // shift measured on dense-d is 2e-3 Ha at x 14, not e^-14); a STATED raster is the user's and is refused with the key to raise; a
+            // term no raster assembles is refused as v1 did.  The iteration-1 UnphysicalStop rebuild stays behind it as the backstop.  Every
+            // step writes a policy row.
+            const double lmin=BasisSet::MinOverlapEigenvalue(*BasisView());
+            const double xRig=policy::kConditioningXCap;
             // what the term had: the delivered top level, or the request (strictly rising per rung, so the ladder terminates at xRig even
             // if a request does not move the delivered level)
             const bool onARaster = outside->raster!=qchem::Hamiltonian::RasterRole::None && itsImp->ladder;
@@ -1189,10 +1220,10 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
                 const double x=std::min(xRig, had+kQuotientRasterRung);
                 std::ostringstream why;
                 why<<outside->label<<" is outside its rigorous range at x "<<had<<" (excess "<<outside->Excess()<<" > eta "
-                   <<opts.solid.quotientAllowance<<"): rebuilt one rung finer, "<<key<<" x "<<x<<" (the rigorous x = ln(1/lambda_min) is "
-                   <<xRig<<", lambda_min "<<lmin<<")";
+                   <<opts.solid.quotientAllowance<<"): rebuilt one rung finer, "<<key<<" x "<<x<<" (the ladder's cap is the conditioning cap x "
+                   <<xRig<<"; lambda_min "<<lmin<<")";
                 policy::Report("QuotientRangeRaster", "rebuild the term one rung finer at setup", policy::Verdict::Choose, why.str(), std::nullopt,
-                               qchem::report::json{{"term",outside->label},{"key",key},{"xHad",had},{"xNew",x},{"xRigorous",xRig},
+                               qchem::report::json{{"term",outside->label},{"key",key},{"xHad",had},{"xNew",x},{"xCap",xRig},
                                                    {"lambdaMin",lmin},{"excess",outside->Excess()}});
                 { report::FormatGuard keep(std::cout); std::cout<<"["<<Tag()<<" quotient range] "<<why.str()<<std::endl; }
                 BasisSet::Gaussian::GPWTolerances raised=S.opts.solid.tolerances;
@@ -1202,19 +1233,19 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
                 const Lattice_3D latCopy=*itsImp->lat;
                 const auto mol=itsImp->mol;
                 TearDownGraph(); itsImp->hubbardHandle.reset(); itsImp->ec.reset();
-                ResetBasis(nullptr);
+                AdoptBasis(nullptr);
                 BuildPoint(std::move(sized), latCopy, mol);
-                return BuildRun(std::move(seed), params, accel, recipe, restored, exactResume, adopt);
+                return BuildHamiltonian(params);   // the point rebuilt one rung finer: its Hamiltonian, audited again
             }
             std::ostringstream fix;
             if (onARaster && !runChoseRasters)
-                fix<<"raise "<<key<<" (stated x "<<had<<"; the rigorous x = ln(1/lambda_min) is "<<xRig<<"), or state an accuracy "
+                fix<<"raise "<<key<<" (stated x "<<had<<"; the ladder's cap is x "<<xRig<<"), or state an accuracy "
                      "target and let the run choose the rasters";
             else if (onARaster)
                 fix<<(stalled ? "(the last rung did not halve the excess: the raster is no longer the term's error) " : "")<<"tighten the term's routing tolerances (for V_long solid.tolerances.vlocEps, here "<<opts.solid.tolerances.vlocEps
                    <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<BasisSet::Gaussian::PairRoutingEps(opts.solid.tolerances)
-                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term is still outside at the rigorous x = "
-                     "ln(1/lambda_min) = "<<xRig<<", so a finer raster does not cure it";
+                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term is still outside at the ladder's cap x "
+                   <<xRig<<" (lambda_min "<<lmin<<"), so a finer raster does not cure it";
             else
                 fix<<"trim the basis (basis.autoTrim true with an orthoTol > 0), or report the term: its matrix is wrong along the basis's "
                      "weakest direction";
@@ -1222,6 +1253,17 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         }
         itsImp->quotientLadderExcess.reset();   // every term inside: no ladder in progress
     }
+    itsImp->hubbard = hubbard;        // RESOLVED (groups, radials): what the Hamiltonian carries and a save records
+}
+
+void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
+                                 SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt)
+{
+    ++itsImp->dGeneration;   // a new seed or a restored D
+    itsImp->graphStart = seed ? Imp::GraphStart::Carried : Imp::GraphStart::Seed;   // PrepareRestartAs marks a restore's build after it
+    itsImp->graphStartExact = false;
+    const SolidSetup& S    = *itsImp->setup;
+    const RunOptions& opts = S.opts;
 
     // DECISION 3 -- the accelerator, by policy (Auto pairs it with the mixer), through the public typed door.
     auto newAccel=MakeAccelerator(accel, recipe, params, restored ? SCFStageKind::Restored : seed ? SCFStageKind::Carried : SCFStageKind::Cold);
@@ -1246,7 +1288,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         qchem::report::Scope here("seed");   // the seed files what it builds one level in (FileSeed opened it for the role)
         qchem::report::Timed timed("setup: seed density (SAD/IonicSAD atomic solves)");
         qchem::SetupSCF setup;   // the atomic solves are setup, not the run's convergence (a panel budget does not count them)
-        seed.reset(qchem::ChargeDensity::MakeSeedDensity(opts.seed, itsImp->bs.get(), itsImp->lat->GetUnitCell(),
+        seed.reset(qchem::ChargeDensity::MakeSeedDensity(opts.seed, BasisView(), itsImp->lat->GetUnitCell(),
                                                          itsImp->ec.get(), itsImp->setup->densityMaker, polarizedHam,
                                                          itsImp->setup->seedKey));
     }
@@ -1254,11 +1296,14 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
     // rides a raster the Fock build has already made for this density serial -- nothing has been built yet at seed time, so this one is
     // paid in full.  An unpolarized run has m == 0 identically, and the facade knows that here without asking.  Every XC route answers
     // the moments since 2026-11-28 (a uniform raster through the structure's site partition, controller ruling), so the route is not asked.
-    if (seed && polarizedHam)
+    // ONCE per run: a later build (the raster pilot's re-convergence, a conditioning restart) carries a CONVERGED D as its seed, which is not
+    // the raw seed the order diagnostics compare against (GPW_Na2Box ...OrderLostThrows: a pilot raise re-read the seed as 1e-5 e, not 0.47).
+    if (seed && polarizedHam && !itsImp->diag.itsSeedOrderTaken)
     {
         // "paid in full" (see above) -- so it gets its own bucket rather than hiding inside the seed's.
         qchem::report::Timed timed("setup: seed order probe (site moments)");
         itsImp->diag.itsSeedOrder = MaxSiteMoment(Ham()->SiteMoments(seed.get()), itsImp->diag.itsHasBasins);
+        itsImp->diag.itsSeedOrderTaken = true;
     }
 
     {
@@ -1268,8 +1313,8 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         AdoptIterator(std::move(newAccel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
             auto it=std::make_unique<qchem::SCFIterator::SolidSCFIterator>(
-                itsImp->bs.get(), itsImp->ec.get(), h, a,
-                std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(h, itsImp->bs.get(), itsImp->ec.get(), a, itsImp->setup->densityMaker, Frames())),   // the WF on the setup's density maker (group E)
+                BasisView(), itsImp->ec.get(), h, a,
+                std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(h, BasisView(), itsImp->ec.get(), a, itsImp->setup->densityMaker, Frames())),   // the WF on the setup's density maker (group E)
                 itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, seed.release(), seedRole);   // the iterator consumes the seed in Init
             it->SetTraceColumns(SolidTraceColumns());
             return it;
@@ -1287,7 +1332,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         {
             qchem::report::Timed timed("setup: quotient range audit at the seed (density terms' blocks)");
             const bool eigenFloor = opts.ortho==qchem::Eigen || opts.ortho==qchem::SVD;
-            outside=AuditTermRanges(*itsImp->bs, *Ham(), eigenFloor ? opts.orthoTol : 0.0, opts.solid.quotientAllowance, "quotientRangeAtSeed");
+            outside=AuditTermRanges(*BasisView(), *Ham(), eigenFloor ? opts.orthoTol : 0.0, opts.solid.quotientAllowance, "quotientRangeAtSeed");
         }
         if (outside)
             RefuseOutOfRange(*outside, opts.solid.quotientAllowance, outside->raster==qchem::Hamiltonian::RasterRole::None
@@ -1308,8 +1353,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
     // (T2's gate -- itsImp->setup->imposed -- was resolved by SolidSetup::Resolve: an imposition is an ASSERTION about the answer,
     // and only then is losing the order a contradiction rather than physics.)
 
-    EmitRunBanner(opts, itsImp->setup->Ne, itsImp->setup->policy, itsImp->setup->quadratureMesh, itsImp->setup->xcMeshBuilt, itsImp->st->GetNumAtoms(), imposed, hubbard);
-    itsImp->hubbard = hubbard;        // RESOLVED (groups, radials): what the Hamiltonian carries and a save records
+    EmitRunBanner(opts, itsImp->setup->Ne, itsImp->setup->policy, itsImp->setup->quadratureMesh, itsImp->setup->xcMeshBuilt, itsImp->st->GetNumAtoms(), S.imposed, itsImp->hubbard);
 }
 
 // THE ANNEALED CTOR.  Delegates to the single-stage one with the FIRST stage's parameters/accelerator --
@@ -1335,23 +1379,11 @@ void SolidCalculation::RunRestOf(const std::vector<SCFStage>& schedule)
 
 SolidCalculation::~SolidCalculation()
 {
-    TearDownGraph();   // FIRST: the iterator points at the Imp's basis and electron configuration, which die before the base (V-CALC-IMP step C)
+    TearDownGraph();   // FIRST: the iterator points at the Imp's electron configuration, which dies before the base (the basis is the base's: V-CALC-IMP)
 }
 
-//! The frames' hooks (\c CalculationImp): the CURRENT basis's spectrum (a run without one has nothing to solve on: a broken invariant,
-//! thrown), and the deck's ortho with the SCF's partial eigensolve.
-const SpatialBlockedSpectrum& SolidCalculation::FramesSpectrum() const
-{
-    if (!itsImp->bs) throw std::logic_error("SolidCalculation: the run's frames were asked for with no basis built");
-    return itsImp->bs->GetOverlapSpectrum();
-}
+//! The frames' hook (\c CalculationImp): the deck's ortho with the SCF's partial eigensolve (the spectrum is the run's basis's own).
 OrthoChoice SolidCalculation::FramesOrtho() const {return RunOrtho(itsImp->setup->opts, itsImp->setup->opts.solid.numBands);}
-//! THE ONE PLACE the run's basis is replaced (\a b null: dropped): the frames on the old basis are forgotten with it.
-void SolidCalculation::ResetBasis(BasisSet::Complex_BS* b)
-{
-    ForgetFrames();
-    itsImp->bs.reset(b);
-}
 
 //---------------------------------------------------------------------------------------------------
 // THE ANSWERS LIVE ON THE PROOF (doc/OpenWork.md N1/T1).  Each of these used to sit on SolidCalculation
@@ -1360,7 +1392,6 @@ void SolidCalculation::ResetBasis(BasisSet::Complex_BS* b)
 // only source of one is a successful attempt.
 // The energy terms, the charge and the density are the base's (CalculationImp, tCalculation: V-CALC-IMP step F); the iteration count
 // is the solid's own (its iterator's: OOD-SOLID V-CALC-IMP step E's open item 1).
-size_t          SolidCalculation::ProofIterations()  const {return Iterator()->GetIterationCount();}
 
 //====================================================================================================
 //  THE OUTCOME DETECTORS (doc/OpenWork.md N1/T3-T4).  Every rule below judges the run against ITS OWN
@@ -1457,7 +1488,7 @@ std::optional<SCFFailure> SolidCalculation::MakeFailure() const
         // the pilot's record are kept, but the eps the pilot was to deliver is not).
         SCFFailure f;
         f.why       =SCFFailure::Why::ResourceRefused;
-        f.iterations=Iterator() ? Iterator()->GetIterationCount() : 0;
+        f.iterations=GraphIterations();   // 0 before any SCF
         if (itsImp->converged) f.lastEnergy=Iterator()->GetEnergy().GetTotalEnergy();
         f.details   =itsImp->resourceRefusal->Summary();
         if (itsImp->converged) f.details+="  [the SCF converged on the rasters it had; that state and the pilot's record are kept, NOT SETTLED]";
@@ -1469,7 +1500,7 @@ std::optional<SCFFailure> SolidCalculation::MakeFailure() const
     {
         SCFFailure f;
         f.why        = why;
-        f.iterations = Iterator()->GetIterationCount();
+        f.iterations = GraphIterations();
         f.lastEnergy = Iterator()->GetEnergy().GetTotalEnergy();
         f.details    = std::move(what);
         if (const std::string s=d.Summary(); !s.empty()) f.details += "  [" + s + "]";
@@ -1487,7 +1518,8 @@ std::optional<SCFFailure> SolidCalculation::MakeFailure() const
     // way to the answer can raise Eee a long way (Na2: 1.71x, converged and correct).  Confining the
     // detector to runs that already failed means a mistake here costs a LABEL, never a good answer.
     if (!itsImp->converged && !Iterator()->UnphysicalStop().empty())
-        return fail(SCFFailure::Why::UnphysicalEnergy, Iterator()->UnphysicalStop());
+        return fail(SCFFailure::Why::UnphysicalEnergy, itsImp->statedConditioningFailure.empty() ? Iterator()->UnphysicalStop()
+                                                                                                : itsImp->statedConditioningFailure);
     if (!itsImp->converged)
         return d.ChargeSloshed()
              ? fail(SCFFailure::Why::ChargeSlosh,
@@ -1521,8 +1553,18 @@ std::optional<SCFFailure> SolidCalculation::MakeFailure() const
 }
 
 
-// THE ACCELERATOR: the caller's, or the Auto policy's (RunOptions::accelerator).  The iterator then resolves an Auto mixer
-// against the accelerator built here (tSCFIterator::ResolveMixing asks ExtrapolatesFock()), so the two halves cannot disagree.
+// THE STAGE'S MIXER (policy StageMixer, qchem.SCFRecipe ResolveStageMixer): a cell's density mixes in G space, beside the accelerator
+// type this stage CHOSE (MakeAccelerator's t, kept as stageAccel; never the asked type, which may be Auto).  Refuses what cannot run.
+static SCFParams SolidStageMixer(const SCFParams& p, SCFAccelerators::Type chosen)
+{
+    return ResolveStageMixer(p, /*gSpace: a cell's density*/true, chosen, AutoMixingRecipe(), "a periodic run");
+}
+
+// THE ACCELERATOR: the caller's, or the Auto policy's (RunOptions::accelerator).  The stage's mixer is resolved against the type chosen
+// here (kept as stageAccel) where the stage ITERATES (RunStage, IterateStage), so the two halves cannot disagree.  NOT here: a stage built
+// only to ADOPT a saved state never iterates, and its params' mixer is never run (GPW_Si.Γ_U_LMult_LinearResponseAdoptsTheRealGroundState
+// adopts a ground state saved under Auto + pulayDepth onto the restored stage's Ladder).  The deck refuses a cold or carried stage's mixer
+// at resolve (deck::Resolve).
 std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerator(SCFAccelerators::Type asked, SCFRecipe recipe, const SCFParams& params, SCFStageKind kind)
 {
     using T=SCFAccelerators::Type;
@@ -1556,8 +1598,7 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
         throw std::invalid_argument("solid.numBands > 0 (a partial eigensolve) beside the GDM / Ladder accelerator: a direct minimiser needs "
                                     "every virtual -- To fix this, please state accelerator Null or DIIS, or solid.numBands 0");
     itsImp->stageRecipe     = recipe;
-    itsImp->stageKT         = params.SmearingkT;
-    itsImp->stageIterated   = false;
+    StandGraph(asked, recipe, params.SmearingkT);   // the stage this graph stands for (CalculationImp::GraphStandsFor): a solid's build reads kT
     itsImp->stageKind       = kind;
     itsImp->stageAskedBy.clear();
     const bool restored     = kind==SCFStageKind::Restored;
@@ -1576,7 +1617,7 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
 // iterator's orbitals, then frees the iterator before its accelerator.  (Until step C the new accelerator was adopted first, so the
 // previous iterator outlived the accelerator its wave function pointed at.)
 void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type accType, SCFRecipe recipe,
-                                  std::unique_ptr<qchem::ChargeDensity::cDM_CD> carried, const SCFParams& params)
+                                  std::unique_ptr<qchem::ChargeDensity::cDM_CD> carried, const SCFParams& params, std::optional<bool> restoredExact)
 {
     // ★ R2.22: A STAGE NO LONGER REBUILDS THE HAMILTONIAN.  It used to, and NOT for a physics reason --
     // the iterator deleted the one it had been handed, so the facade had no choice but to build another.
@@ -1594,7 +1635,11 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
     PrintHandOff(0, {"stage "+std::string(AccelName(itsImp->stageAccel)), "fresh stage", why},
                  " [accelerator, mixer and iterator rebuilt over the carried density]");
     // a carried stage may have a new Hamiltonian / kT: not a restore.  A stage FROM THE SEED (no carried D) is a cold one.
-    auto newAccel=MakeAccelerator(accType, recipe, params, carried ? SCFStageKind::Carried : SCFStageKind::Cold);
+    // \a restoredExact: \a carried IS the restored state (EnterStage's restored stage 0), a restore and not a carry, exact or warm as judged.
+    assert(!restoredExact || carried);
+    auto newAccel=MakeAccelerator(accType, recipe, params, restoredExact ? SCFStageKind::Restored : carried ? SCFStageKind::Carried : SCFStageKind::Cold);
+    const bool exactResume=restoredExact && *restoredExact;
+    const Imp::GraphStart start = restoredExact ? Imp::GraphStart::Restored : carried ? Imp::GraphStart::Carried : Imp::GraphStart::Seed;
 
     // MOM continuation across TEMPERATURE: stage 0 self-adopts the seed's own freshly-filled occupied
     // subspace, every later stage adopts the stage before it -- so the CHARACTER the hot stage settled on
@@ -1603,13 +1648,14 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
     bool handedOff=false;
     AdoptIterator(std::move(newAccel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
     {
-        auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(h, itsImp->bs.get(), itsImp->ec.get(), a, itsImp->setup->densityMaker, Frames())); };
+        auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(h, BasisView(), itsImp->ec.get(), a, itsImp->setup->densityMaker, Frames())); };
         auto it = carried
             ? std::make_unique<qchem::SCFIterator::SolidSCFIterator>(
-                  itsImp->bs.get(), itsImp->ec.get(), h, a, wf(),
-                  itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, carried.release(), qchem::SCFIterator::SeedRole::WorkingDensity)
+                  BasisView(), itsImp->ec.get(), h, a, wf(),
+                  itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, carried.release(),
+                  exactResume ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity)
             : std::make_unique<qchem::SCFIterator::SolidSCFIterator>(
-                  itsImp->bs.get(), itsImp->ec.get(), h, a, wf(), itsImp->setup->densityMaker,
+                  BasisView(), itsImp->ec.get(), h, a, wf(), itsImp->setup->densityMaker,
                   itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, itsImp->setup->opts.seed);
         it->SetTraceColumns(SolidTraceColumns());
         return it;
@@ -1619,7 +1665,9 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
         if (mom) next.AdoptMOMReference(*prev.GetWaveFunction());
         handedOff=true;
     });
-    SeededIterator(false);   // a fresh stage is never an exact resume
+    SeededIterator(exactResume);   // a fresh stage is never an exact resume; a restored stage 0 rebuilt from an exact restore is
+    itsImp->graphStart = start;   // carried is the iterator's now: its kind was read above
+    itsImp->graphStartExact = exactResume;
     if (mom && !handedOff) Iterator()->AdoptMOMReference(*Iterator()->GetWaveFunction());   // stage 0: no iterator before it
     // EVERY stage is observed, not just the first: this iterator is brand new, so the telemetry has to be
     // re-attached or an annealed run goes quiet after stage 0 -- silently, which is the worst kind.  The
@@ -1660,13 +1708,41 @@ void SolidCalculation::AttachProbes()
 
 void SolidCalculation::EnterStage(const SCFStage& stage, size_t index)
 {
-    const bool standing = !itsImp->stageIterated && stage.accelerator==AskedAccelerator() && stage.recipe==itsImp->stageRecipe
-                       && stage.params.SmearingkT==itsImp->stageKT;
-    if (index==0 && standing) return;   // the graph Prepare (or the last rebuild) stood up for exactly this stage
-    // a later stage re-seeds from the one before it; a stage 0 that the standing graph was not built for starts over: from the seed when
-    // nothing has iterated yet, else from the density reached
-    BuildStage("schedule stage "+std::to_string(index), stage.accelerator, stage.recipe,
-               itsImp->stageIterated || index>0 ? ReleaseStageDensity() : nullptr, stage.params);
+    // THE STANDING-GRAPH RULE (CalculationImp::StandOrRebuild, every kind): the graph Prepare (or the last rebuild) stood up runs stage 0
+    // only when it was built for exactly this stage -- its accelerator, recipe and kT; otherwise it is rebuilt from its start
+    // (RebuildFromGraphStart).  A later stage, or a stage 0 after the graph iterated, starts from the density reached.
+    if (index==0 && StandOrRebuild(stage)) return;
+    BuildStage("schedule stage "+std::to_string(index), stage.accelerator, stage.recipe, ReleaseStageDensity(), stage.params);
+}
+
+// A STAGE 0 THE STANDING GRAPH WAS NOT BUILT FOR (CalculationImp::StandOrRebuild): nothing has iterated, so it starts over from the graph's
+// START on the stage's own settings.  A RESTORED start (here: PrepareRestart on a DIIS setup, then a first stage on the Ladder) restores the
+// same state again, exact as it was judged, with the restore's start rule (a Ladder on its GDM rung at kT 0, PrepareRestartAs); it used to
+// start from the seed (OpenWork §3H "A solid's restored first stage on another accelerator re-seeds", closed by this).  A SEED start builds
+// from the seed again.  A CARRIED start has nothing to return to (its density is its iterator's): no door asks that today, so it throws.
+void SolidCalculation::RebuildFromGraphStart(const SCFStage& stage)
+{
+    switch (itsImp->graphStart)
+    {
+        case Imp::GraphStart::Seed:
+            BuildStage("schedule stage 0: from the seed, on the stage's own settings", stage.accelerator, stage.recipe, nullptr, stage.params);
+            return;
+        case Imp::GraphStart::Restored:
+        {
+            const bool exact=itsImp->graphStartExact;
+            auto cd=RestoreDensity(*itsImp->restoredD, *BasisView(), itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized,
+                                   itsImp->setup->densityMaker);
+            if (!cd) throw std::logic_error("SolidCalculation::RebuildFromGraphStart: the restored state no longer restores onto this run's basis: "+cd.Error().details);
+            itsImp->accOpts.ladderStartOnGDM = stage.params.SmearingkT==0.0;
+            BuildStage("schedule stage 0: the restored state again, on the stage's own settings", stage.accelerator, stage.recipe,
+                       cd.TakeValue(), stage.params, exact);
+            itsImp->accOpts.ladderStartOnGDM = itsImp->setup->accParams.ladderStartOnGDM;
+            return;
+        }
+        case Imp::GraphStart::Carried:
+            throw std::logic_error("SolidCalculation::RebuildFromGraphStart: a graph built over a CARRIED density was asked to run a stage it was not "
+                                   "built for before it iterated: there is no start to return to (its density is its iterator's)");
+    }
 }
 
 void SolidCalculation::LeaveStage(size_t index, size_t count, const SCFParams& params)
@@ -1770,6 +1846,7 @@ void ReportBandSlotWeights(const std::string& label, const qchem::WaveFunction::
 
 const Setup& SolidCalculation::GetSetup() const {return *itsImp->setup;}
 
+namespace { std::string RasterName(const BasisSet::Gaussian::GPWTolerances& t); }   // below, beside the grid audit
 bool SolidCalculation::RunStage(const SCFParams& params)
 {
     assert(Iterator());
@@ -1788,7 +1865,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
     RecipeKnobs knobs=FillRecipeKnobs(itsImp->stageRecipe, itsImp->stageKind, params);
     itsImp->stageDeviations=std::move(knobs.deviations);
     const SCFParams own=CapRestoredStep(itsImp->stageKind, AskedAccelerator(), knobs.params,
-                                        Iterator()->ResolveMixing(knobs.params, AutoMixingRecipe()).Mixer==SCFParams::Mixing::Linear);
+                                        SolidStageMixer(knobs.params, itsImp->stageAccel).Mixer==SCFParams::Mixing::Linear);
     itsImp->stoppedStageIterations=0;
     (void)IterateStage(own);
     // POLICY RestoredOffDirectMinManifold (OpenWork 3A [G2][G7]; user ruling 2026-12-16, "(A) go with the cold recipe.  Follow the data.";
@@ -1825,6 +1902,9 @@ bool SolidCalculation::RunStage(const SCFParams& params)
         itsImp->stageAskedBy="policy RestoredOffDirectMinManifold (the restored stage left GDM's integer-occupation manifold)";
         itsImp->stageDeviations=std::move(cold.deviations);
         (void)IterateStage(cold.params);
+        // ONE KIND, ONE RULE (controller 2026-12-17, the V-CALC-IMP odd-man-out notes): the stopped stage's iterations are the run's, as a
+        // stopped pilot round's are the pilot's (pilotCost.reconvergeIterations).  StoppedStageIterations still says what the stop cost.
+        CountStoppedStageIterations(itsImp->stoppedStageIterations);
     }
     // THE PILOT'S START, CONDITIONING-AWARE (2026-11-01, beta-MnO2 on a dense-d basis, lambda_min(S) 6.75e-7).  An unresolved run starts on
     // the ball's own rasters (cheap; the pilot raises what the converged D shows it needs) -- but the orthonormal frame amplifies a
@@ -1833,11 +1913,41 @@ bool SolidCalculation::RunStage(const SCFParams& params)
     // whose first iterate was REFUSED (UnphysicalStop) is rebuilt ONCE on rasters whose alias e^-x does not exceed lambda_min
     // (x = ln(1/lambda_min), never below what it had) and run again; the pilot then audits as always.  Only a refused run pays: every
     // healthy start is untouched.  A STATED raster (accuracy 0) is the user's and keeps its refusal.
+    // A STATED RASTER, JUDGED ON FAILURE (policy ConditioningVerdict; user ruling 2026-12-17, "(A) on failure"): rasters the user stated
+    // (accuracy 0) keep their refusal, which becomes the conditioning verdict's -- the alias pair at the refused iterate's D against x + 5 and
+    // x + 10 (V_loc long + Hartree), naming lambda_min, the shifts, the predicted x and the keys.  A stated run that converges is never judged.
+    if (!itsImp->converged && !Iterator()->UnphysicalStop().empty() && !itsImp->setup->planeWave && itsImp->setup->rastersResolved)
+    {
+        const BasisSet::Gaussian::RasterExponents had=itsImp->ladder->DeliveredRasterExponents();
+        const double x=std::max(had.density, had.vlocLong);
+        auto at=[&](double dx)
+        {
+            BasisSet::Gaussian::GPWTolerances t=itsImp->setup->opts.solid.tolerances;
+            t.rasterX=std::max(t.rasterX, x+dx); t.vlocRasterX=std::max(t.vlocRasterX, x+dx);
+            const GridAuditResult A=CompareAtFixedD("conditioningVerdict", MakeFixedDPoint(), t, rvec3_t(0,0,0), RasterName(t));
+            policy::NearNullReading r;
+            for (const auto& row : A.nearNull)
+            {
+                double v=0.0;
+                for (size_t k=0;k<row.byTerm.size() && k<A.terms.size();k++)
+                    if (A.terms[k].entries=="Eee" || A.terms[k].label.find("LONG-range")!=std::string::npos) v+=row.byTerm[k];
+                if (std::fabs(v)>r.maxShift) { r.maxShift=std::fabs(v); r.lambda=row.lambda; r.weyl=row.weyl; r.where="spin "+row.spin+", block "+std::to_string(row.block); }
+            }
+            return r;
+        };
+        const policy::NearNullReading r5=at(5.0), r10=at(10.0);
+        const SCFIterator::IterationRow* last=LastRow();
+        const double gap=last ? last->ValueOf("gap") : 0.0;
+        const double g = gap>0.0 && gap<1e10 ? gap : 0.0;
+        const bool smeared=own.SmearingkT>0.0 && g<own.SmearingkT;   // the width stands in only where the gap closes (a metal)
+        itsImp->statedConditioningFailure=policy::JudgeStatedRasterOnFailure(r5, r10, x, smeared ? own.SmearingkT : g, smeared,
+                                                                            BasisSet::MinOverlapEigenvalue(*BasisView()), Iterator()->UnphysicalStop());
+    }
     if (!itsImp->converged && !Iterator()->UnphysicalStop().empty() && !itsImp->setup->planeWave
         && !itsImp->setup->rastersResolved && !itsImp->rastersSettled && !itsImp->startRaisedForConditioning)
     {
         namespace L3 = BasisSet::Lattice;
-        const double lmin=BasisSet::MinOverlapEigenvalue(*itsImp->bs);
+        const double lmin=BasisSet::MinOverlapEigenvalue(*BasisView());
         const BasisSet::Gaussian::RasterExponents had=itsImp->ladder->DeliveredRasterExponents();
         const double x=std::max({lmin>0.0 ? std::log(1.0/lmin) : 0.0, had.density, had.vlocLong, had.xcL0});
         BasisSet::Gaussian::GPWTolerances t=itsImp->setup->opts.solid.tolerances;
@@ -1853,7 +1963,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
         const auto mol=itsImp->mol;
         const SCFAccelerators::Type asked=AskedAccelerator();
         TearDownGraph(); itsImp->hubbardHandle.reset(); itsImp->ec.reset();
-        ResetBasis(nullptr);
+        AdoptBasis(nullptr);
         itsImp->RetireXCPoints();   // the point sets no build used this round (a climbed-away mesh, its old rungs) are freed now
         BuildPoint(std::move(sized), lat, mol);
         BuildRun(nullptr, own, asked, itsImp->stageRecipe, /*restored*/false, /*exactResume*/false);
@@ -1879,15 +1989,15 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
         "its density does not depend on the eigensolver's rotation inside the level", !itsImp->degenerateRuleReported,
         // A GDM stage (user 2026-11-08: guide the user; GDM works only on integer occupations): the fallback is the stage's own mixer.
         DegenerateFillContext{.directMin = itsImp->stageAccel==SCFAccelerators::Type::GDM,
-                              .fallback  = DescribeDeclinedFallback(Iterator()->ResolveMixing(asked, AutoMixingRecipe()))});
+                              .fallback  = DescribeDeclinedFallback(SolidStageMixer(asked, itsImp->stageAccel))});
     itsImp->degenerateRuleReported=true;
     // ★ THE CONVERGE RESIDUE (doc/ParallelAndOraclePlan.md 1.1(a)).  The work AFTER Iterate returns is not
     // bookkeeping: MakeChargeDensity() builds a fresh composite density and GetSpinDensity() rasters BOTH
     // spin channels, once per stage -- and an annealed run has a stage per schedule entry.
     qchem::report::Timed residue("scf: converge (residue -- final density + m(r) extraction)");
     ++itsImp->dGeneration;   // this stage moves D: no earlier audit measured the D it ends on
-    // The banner and the recipe say what the iterator WILL build: SCFParams::Mixing::Auto resolved by the iterator itself.
-    const SCFParams resolved=Iterator()->ResolveMixing(params, AutoMixingRecipe());
+    // The banner, the recipe and the iterate share ONE resolve: the stage's mixer (policy StageMixer), never Auto past here.
+    const SCFParams resolved=SolidStageMixer(params, itsImp->stageAccel);
     EmitSCFBanner(Tag(), resolved, itsImp->setup->policy.XCFromDM(), itsImp->stageAccel, params.Mixer==SCFParams::Mixing::Auto,
                   AskedAccelerator()==SCFAccelerators::Type::Auto);
     {   // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model, pol, nElectrons, as the atom and the molecule file them.
@@ -1920,9 +2030,11 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
         });
     }
     Iterator()->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy (here: only the kind holds these params)
+    CountStageIterations(Iterator()->GetIterationCount());   // the stage's own (IterateGraph's twin); CalibrateRasters adds the pilot's
     qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")
     policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
-    itsImp->stageIterated=true;   // a schedule's stage 0 no longer finds this graph fresh
+    ReportStageSymmetryHealth();   // a degenerate level split by integers (warn + advise), and a flat-direction stop
+    DropStandingGraph();   // it iterated: a schedule's stage 0 no longer finds this graph standing
     if (itsImp->samplingScfWorst>1.0)   // never silent: reported here, acted on (once) at the next SCF boundary
     {
         std::cout<<"["<<Tag()<<" XC sampling] OVER TARGET in this SCF: worst delivered "<<itsImp->samplingScfWorst
@@ -2034,23 +2146,18 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
     // The run's OWN policy table, resolved from its stated spec (not the process's installed one, which a later run may have replaced).
     for (const Deviation& d : RunPolicy(o.solid.policy).Deviations())
         if (d.movesState) id.policy[d.knob]=d.value;
-    AddSolidKeys(r.fp, itsImp->lat->GetUnitCell().GetCellMatrix(), *itsImp->bs, StateSpin(), id);
+    AddSolidKeys(r.fp, itsImp->lat->GetUnitCell().GetCellMatrix(), *BasisView(), StateSpin(), id);
     r.fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* / gpw.* entries judge its effect; SizedBySavedState reads it
 }
 
 const Structure& SolidCalculation::StateStructure() const {return *itsImp->st;}
 
 std::string SolidCalculation::StateFunctional() const {return qchem::Hamiltonian::Name(*itsImp->setup->opts.model);}   // the model's name, LDA or PADE (it was the PP set's functional)
-std::vector<StateBlock> SolidCalculation::StateBlocks(bool withOrbitals) const
-{
-    const auto* wf=withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (withOrbitals && !wf) throw std::logic_error("SolidCalculation: no wave function yet (a saved state needs a Converge)");
-    return SolidStateBlocks(*itsImp->bs, StateSpin(), wf);
-}
+void SolidCalculation::AddBlockIdentity(StateBlock& b) const {SolidBlockIdentity(b);}   // the base's walk (StateBlocks), the solid's k and weight
 StateSummary SolidCalculation::MakeStateSummary() const
 {
     if (!Iterator() || !Iterator()->GetWaveFunction()) throw std::logic_error("SolidCalculation: no wave function yet");
-    return {.label=Tag(), .converged=itsImp->converged, .iterations=Iterator()->GetIterationCount(),
+    return {.label=Tag(), .converged=itsImp->converged, .iterations=GraphIterations(),
             .energy=Iterator()->GetEnergy().GetTotalEnergy(), .charge=itsImp->charge, .commutator=itsImp->lastCommutator,
             .recipe=itsImp->lastRecipe, .densityChange=itsImp->lastDensityChange};
 }
@@ -2126,6 +2233,7 @@ SolidCalculation::Restart(const std::string& path, std::shared_ptr<const SolidSe
     {
         (void)R.Value()->ConvergeStage(params);   // the restored stage, as PrepareRestart stood it up
         R.Value()->CalibrateRasters(params);  // C2 step 3: a restart on an unresolved setup is a pilot too
+        R.Value()->ReportRunSCF();   // a restart is a run: its total, as Converge's
     }
     return R;
 }
@@ -2187,12 +2295,14 @@ try
     SavedState state=saved.TakeValue();
     auto judged=c->JudgeRestart(state, params.SmearingFunction(), tag);
     if (!judged) return O::Fail(judged.Error());
-    auto cd=RestoreDensity(state, *c->itsImp->bs, c->itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized, c->itsImp->setup->densityMaker);
+    auto cd=RestoreDensity(state, *c->BasisView(), c->itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized, c->itsImp->setup->densityMaker);
     if (!cd) return refuse(cd.Error());
     const bool exact=judged->exact;
     c->RecordRestart(*judged);
     c->itsImp->restoredD=state;
     c->BuildRun(cd.TakeValue(), params, accel, recipe, /*restored*/true, exact, adopt);
+    c->itsImp->graphStart=Imp::GraphStart::Restored;   // the standing graph's start: a stage 0 it does not stand for rebuilds from this restore
+    c->itsImp->graphStartExact=exact;
     // The restored stage's accelerator is BUILT (BuildRun consumed the GDM-rung start); later stages on this calculation start as asked.
     c->itsImp->accOpts.ladderStartOnGDM=c->itsImp->setup->accParams.ladderStartOnGDM;
     if (exact && !adopt) c->itsImp->resumedFrom=state.summary.energy;   // the first Converge reports the resumed energy beside it
@@ -2287,7 +2397,7 @@ double SolidCalculation::AdoptSavedOrbitals(const SavedState& state, const SCFPa
     itsImp->lastOccupation = OccupationOf(params);
     itsImp->lastCommutator = std::numeric_limits<double>::quiet_NaN();   // no iteration measured one: UNMEASURED, never 0
     const auto* wf=Iterator()->GetWaveFunction();
-    return qchem::Response::EigenpairResidual(*wf, *Ham(), itsImp->bs.get());
+    return qchem::Response::EigenpairResidual(*wf, *Ham(), BasisView());
 }
 
 namespace
@@ -2320,7 +2430,7 @@ try
     c->BuildPoint(std::move(setup), reference, std::move(mol));   // the basis the run used; BuildRun (the Hamiltonian) is never called
     auto judged=c->JudgeView(*saved);
     if (!judged) return O::Fail(judged.Error());
-    auto cd=RestoreDensity(*saved, *c->itsImp->bs, c->StateSpin(), c->itsImp->setup->densityMaker);
+    auto cd=RestoreDensity(*saved, *c->BasisView(), c->StateSpin(), c->itsImp->setup->densityMaker);
     if (!cd) return O::Fail(cd.Error());
     // THE CRYSTAL PARTS (the view's level and band fields, qchem.BandFields): a density of any weighted D on this basis is rebuilt as rho
     // is, through the owner's density maker.  The owner lives as long as the view (it holds it), so the restorer may point at it.
@@ -2338,7 +2448,7 @@ try
     StateView::CrystalParts crystal{
         .restore=[owner, channels](const SavedState& st)
         {
-            auto b=RestoreDensity(st, *owner->itsImp->bs, owner->StateSpin(), owner->itsImp->setup->densityMaker);
+            auto b=RestoreDensity(st, *owner->BasisView(), owner->StateSpin(), owner->itsImp->setup->densityMaker);
             if (!b) throw std::logic_error("SolidCalculation::ViewState: a band D does not fit the view's own basis: "+b.Error().details);
             return channels(b.TakeValue());
         },
@@ -2423,22 +2533,21 @@ std::string RasterName(const BasisSet::Gaussian::GPWTolerances& t)
     std::ostringstream os; os<<std::setprecision(4)<<"x(density, V_long, XC L0)=("<<t.rasterX<<", "<<t.vlocRasterX<<", "<<t.xcRasterX<<")";
     return os.str();
 }
-//! A Becke XC mesh as the pilot names a rung.
-std::string BeckeName(const qcMesh::MeshParams& m)
-{
-    return "Becke (nR="+std::to_string(m.nRadial)+", L="+std::to_string(m.angularDegree)
-           +(m.angular==qcMesh::AngularKind::Lebedev ? " Lebedev" : " GL")+(m.angRot!=0.0 ? " rotated)" : ")");
-}
 //! The grids the pilot settled, spelled as the deck keys that restate them (with \c accuracy 0, so no pilot runs again).  A deck that
 //! copies only the rasters is not the same run: \c vlocEps falls back to the no-target routing without a target, 5.8 uHa on MnO VA
 //! (lane A, 2026-11-06).  So every grid the pilot's choice depends on is here, at full precision.
+//! AND EVERY TOLERANCE THE TARGET DERIVED THAT MOVES E (lane S 2026-12-17, OpenWork §3 "the restate line drops the derived eps"): under
+//! accuracy 0 nothing is derived, so a derived value left out falls back to its no-target default.  \c imageTailEps (the image-tail screen,
+//! 0 = the pointwise floor) and \c pairRoutingEps (the alpha_max rule; written as the value USED, the calibration's when none was derived)
+//! cost 7.4 uHa on dense-d beta-MnO2 and 13 uHa on Si Gamma SIPP_SR when dropped; \c vlocEps was the first (above).
 //! A restated run converges COLD where the pilot re-converged from its own D, so the two energies agree only to the SCF's stopping
 //! gate: ~6e-8 Ha on Si Gamma at the default gate, 1e-10 at MaxDeltaD 1e-10 (lane A, 2026-11-07).  A difference at the gate's size is
 //! the SCF, not a grid: compare the grids report, which is identical.
 qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, double cutoffFactor, const qcMesh::MeshParams& m)
 {
     qchem::report::json j={{"accuracy",0},{"solid",{{"cutoffFactor",cutoffFactor},
-                 {"tolerances",{{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},{"vlocEps",t.vlocEps}}}}}};
+                 {"tolerances",{{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},{"vlocEps",t.vlocEps},
+                                {"imageTailEps",t.imageTailEps},{"pairRoutingEps",BasisSet::Gaussian::PairRoutingEps(t)}}}}}};
     if (m.cellKind==qcMesh::UnitCellKind::Becke)
         j["mesh"]={{"cellKind","Becke"},{"nRadial",m.nRadial},{"angularDegree",m.angularDegree},
                               {"angular",m.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre"},{"angRot",m.angRot},
@@ -2525,7 +2634,50 @@ hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const
     for (size_t i=0;i<h.rows();i++) for (size_t j=i;j<h.rows();j++) h(i,j)=SDS(i,j);
     return frame.Transform(h);
 }
+//! THE NEAR-NULL READING of one channel (\c SolidCalculation::NearNullRow): the k smallest eigenpairs of its S, and every term's ΔH = a - b
+//! read on each, with the whole ΔH's spectral norm for the rigorous bound.
+template <class M> void NearNullOf(const std::vector<M>& a, const std::vector<M>& b, const SavedBlock& sb, const hmat_t<dcmplx>& S,
+                                   const std::string& spin, size_t block, std::vector<SolidCalculation::NearNullRow>& out)
+{
+    const size_t n=S.rows();
+    if (n==0) return;
+    hmat_t<dcmplx> Sc=S; rvec_t w; mat_t<dcmplx> U;
+    blazem::eigen(Sc, w, U);   // ascending; the columns of U
+    hmat_t<dcmplx> dH(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) dH(i,j)=0.0;
+    std::vector<mat_t<dcmplx>> dT;
+    for (size_t t=0;t<a.size();t++)
+    {
+        mat_t<dcmplx> d(n,n);
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) d(i,j)=dcmplx(a[t](i,j))-dcmplx(b[t](i,j));
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) dH(i,j)+=d(i,j);
+        dT.push_back(std::move(d));
+    }
+    double norm2=0.0;
+    { hmat_t<dcmplx> h=dH; rvec_t e; mat_t<dcmplx> V; blazem::eigen(h, e, V); for (size_t i=0;i<e.size();i++) norm2=std::max(norm2, std::fabs(e[i])); }
+    auto quad=[&](const auto& X, size_t k)
+    {
+        dcmplx s(0.0);
+        for (size_t i=0;i<n;i++) { dcmplx r(0.0); for (size_t j=0;j<n;j++) r+=dcmplx(X(i,j))*U(j,k); s+=std::conj(U(i,k))*r; }
+        return std::real(s);
+    };
+    for (size_t k=0;k<std::min(SolidCalculation::kNearNullDirections, n);k++)
+    {
+        if (!(w[k]>0.0)) continue;   // a direction the frame already dropped (a truncating ortho): no level lives there
+        SolidCalculation::NearNullRow r;
+        r.spin=spin; r.block=block; r.k=k; r.lambda=w[k];
+        r.occ=sb.weight*w[k]*quad(sb.D, k);
+        double tot=0.0;
+        for (const auto& d : dT) { const double q=quad(d, k)/w[k]; r.byTerm.push_back(q); tot+=q; }
+        r.shift=tot; r.weyl=norm2/w[k];
+        for (const auto& h : a) r.level+=quad(h, k)/w[k];
+        out.push_back(std::move(r));
+    }
+}
 } //anon
+
+//! \c BeckeName for THIS run's mesh: site-adapted when the setup builds the invariant mesh (\c SolidSetup::InvariantQuadratureMesh).
+std::string SolidCalculation::BeckeName(const qcMesh::MeshParams& m) const {return qcMesh::BeckeRungName(m, itsImp->setup->InvariantQuadratureMesh());}
 
 BasisSet::Gaussian::RasterExponents SolidCalculation::Imp::DeliveredAtBall(double ballScale) const
 {
@@ -2635,7 +2787,7 @@ AuditReferenceSize SolidCalculation::SizeReference(const std::string& name, cons
     const L3::GPWParams p{
         .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor.value() : opts.solid.cutoffFactor.value(),
         .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
-        .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
+        .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroupW = S.subgroupW, .subgroupName = S.subgroupName, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
         .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), raster.densityEps), .streamFold = S.policy.StreamFold()};
     const std::shared_ptr<const Structure> held=itsImp->lat->GetStructure();
     const double ppSharpness=BasisSet::Gaussian::LocalPPSharpness(*held, *Pseudopotential::MakeMultiSpeciesLocal(S.pp->Species(*held), S.pp->Functional()));
@@ -2669,9 +2821,9 @@ AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, doub
         const double n = m.eCut>0.0 ? double(qcMesh::UniformDivisions(cell.GetMaximumCellEdge(), m.eCut)) : double(m.nUniform);
         z.meshPoints=n*n*n;
     }
-    if (itsImp->bs)   // before the basis is built (the run's own rasters before its ladder): no blocks, a lower bound
+    if (BasisView())   // before the basis is built (the run's own rasters before its ladder): no blocks, a lower bound
     {
-        const BasisSet::Complex_BS& bs=*itsImp->bs;
+        const BasisSet::Complex_BS& bs=*BasisView();
         bs.ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
             {z.blocks.push_back({b->GetNumFunctions(), std::is_same_v<U,double>});});
     }
@@ -2689,6 +2841,24 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitReference(const AuditRefer
 {
     const AuditFootprint  f=EstimateAuditFootprint(size, itsImp->setup->opts.solid.auditFootprint);
     ResourceRoom          a=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);   // refuse on the FIXED room, warn on the live figure (user ruling 2026-11-27, option B)
+    // POLICY XCPointsReleasedForReference (OpenWork row 287; was the Becke climb's alone, controller 2026-12-12): the point sets retention kept
+    // across rounds are a CACHE held in this run's own bytes.  A reference that would RUN ON THE SWAP beside them takes their room first, at
+    // EVERY admission door, so retention and admission read one ledger and a cache never pushes a measurement onto the swap.
+    if (const double retained=itsImp->RetainedXCPointsBytes(); qchem::policy::ReleaseRetainedForReference(f.estimate+reserveBytes, a, retained))
+    {
+        const double swapBefore=ExpectSwap(f.estimate+reserveBytes, a).bytes;
+        const double freed=itsImp->ReleaseRetainedXCPoints();
+        a.ownBytes=std::max(0.0, a.ownBytes-freed);   // judged on the room they leave (an RSS re-read lags: the allocator keeps freed pages a while)
+        a.ownSource+=std::format(" - {:.2f} GB of retained point sets released", freed/1.0e9);
+        const double swapAfter=ExpectSwap(f.estimate+reserveBytes, a).bytes;
+        constexpr double GB=1.0e9;   // decimal GB, as DescribeRoom
+        const std::string why=std::format("the {} would swap {:.2f} GB beside {:.2f} GB of retained point sets; released, it swaps {:.2f} GB (the retained "
+                                          "sets are a cache: rebuilt next round if room allows)", size.name, swapBefore/GB, freed/GB, swapAfter/GB);
+        std::cout<<"["<<Tag()<<" audit memory] "<<why<<std::endl;
+        policy::Report("XCPointsReleasedForReference", "the retained XC point sets are released before the "+size.name+" ("+when+")",
+                       policy::Verdict::Choose, why, policy::Cost{.memoryBytes=freed},
+                       report::json{{"freedBytes",freed},{"swapBeforeBytes",swapBefore},{"swapAfterBytes",swapAfter},{"estimateBytes",f.estimate}});
+    }
     if (reserveBytes>0.0)
     {   // what the run WILL hold beside the reference and does not hold yet (its own XC tables, before BuildRun): counted as its own
         a.ownBytes+=reserveBytes;
@@ -2735,7 +2905,7 @@ std::optional<ResourceRefusal> SolidCalculation::PilotPreflight(bool runTablesHe
         xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, S.opts.solid.beckeLadder);
         xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
     }
-    auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};   // the round's names
+    auto withRung=[this](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};   // the round's names
     const std::string when="before the first SCF";
     // THE RUN'S OWN TABLES, reserved (lane S 2026-12-12): before BuildRun the run holds none of its XC orbital tables, so the live "own"
     // figure is ~0 and a reference that fits beside the bare run would not fit beside the run at round 0.  LiCoO2 PBE k222: the preflight
@@ -2828,7 +2998,20 @@ std::shared_ptr<const SolidSetup> SolidCalculation::SizedSetup() const
     return itsImp->setup->Regridded({.rastersResolved=true, .why="the raster pilot settled the rasters: every later point runs on them"});
 }
 
+// THE RUN'S COUNT ACROSS THE PILOT (user ruling 2026-12-17 on V-CALC-IMP step E item (1): "(a) count them, same as atom and molecule.  We
+// want to move towards less \"odd man out\" situations."): each re-convergence runs a stage of its own (ConvergeStage -> IterateStage), which
+// records ITS count; the run's count is the stage the pilot started from plus every re-convergence (a stopped one's too), as the atom's and
+// the molecule's.  The audits and the climbs are fixed-D: no iterations.
 void SolidCalculation::CalibrateRasters(const SCFParams& params)
+{
+    const SCFIterationShares stage=IterationShares();   // the stage the pilot started from (a stopped stage's share included)
+    const size_t pilotBefore=itsImp->pilotCost.reconvergeIterations;
+    RunRasterPilot(params);
+    RestoreIterationShares(stage);   // each round's IterateStage recorded its own count: put the stage's back, then add the rounds'
+    CountPilotIterations(itsImp->pilotCost.reconvergeIterations-pilotBefore);   // ReportRunSCF spells the sum out where the run ends
+}
+
+void SolidCalculation::RunRasterPilot(const SCFParams& params)
 {
     const qchem::report::Phase censusPhase("pilot");   // the cost census: the pilot's re-convergences and audits read "pilot/..." under their stage
     namespace G   = BasisSet::Gaussian;
@@ -2907,17 +3090,23 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     std::optional<BeckeMeshClimb> xcClimbBefore;      // the previous round's Becke climb, at its D: a confirming round carries its ratios
     bool switchedToBecke=false;                         // the pilot left the uniform route (the policy rows below say so)
     std::string rastersBefore;                          // the rasters of that round (the switch row names both)
-    // The conditioning bound ln(1/lambda_min(S)) an unstationary raster term jumps to (JudgeRasterTerm): S's eigenvalues once a round at
-    // most, and only when a term asks (a lazy local: the basis is rebuilt when a raster rises, so it is never cached across rounds).
-    std::optional<double> xCond;
-    auto xConditioning=[&]
+    // THE CONDITIONING VERDICT'S MEMORY (policy ConditioningVerdict, qchem.ConditioningVerdictPolicy; user ruling 2026-12-17): the previous
+    // round's (raster x, alias max|δε_u|), so a second round fits the near-null shift's decay instead of assuming the floor.
+    std::optional<std::pair<double,double>> conditioningBefore;
+    // RUN CONTROL BETWEEN THE ROUNDS (OpenWork §3H "A queued runctl stop was not applied ...", lane A 2026-12-17): an audit and a rebuild
+    // end no SCF iteration, so the iterator's poll never runs in them -- LiCoO2 PBE+U k222 went ~280 s without one, and a stop queued as
+    // Si k222's pilot began was never applied at all (it settled with no re-convergence, and the run finished).  So the pilot polls at its
+    // own two boundaries: before each round's audit (round 0's is the first after the run's converged iteration, which does not poll)
+    // and before each rebuild.  A save there writes the converged D the round audits, on the grids it was converged on.
+    bool stoppedInPilot=false;
+    auto pilotBoundary=[&](int round, const char* where)
     {
-        if (!xCond) { const double l=BasisSet::MinOverlapEigenvalue(*itsImp->bs); xCond = l>0.0 ? std::log(1.0/l) : 0.0; }
-        return *xCond;
+        stoppedInPilot=PollRunControl("between the grid pilot's rounds (round "+std::to_string(round)+", "+where+")");
+        return stoppedInPilot;
     };
     for (int round=0;; ++round)
     {
-        xCond.reset();
+        if (pilotBoundary(round, "before its audit")) break;
         xcStatedOver=false; xcStatedMiss=0.0; ballStatedOver=false; ballStatedMiss=0.0;   // a stated grid is judged at the round that ends the pilot
         const G::RasterExponents x=itsImp->ladder->DeliveredRasterExponents();
         const double xV = x.vlocLong>0.0 ? x.vlocLong : x.density;   // no own V_long ladder (the kappa-sweep path): the density's
@@ -2934,7 +3123,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, itsImp->setup->opts.solid.beckeLadder);
             xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
         }
-        auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};
+        auto withRung=[this](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};
         // The two rungs' XC H_run - H_rung (the Becke climb's first cache entries) and the ball reference's Hartree H_run - H_2C (the ball
         // climb's first, qchem.RasterPilotBall): keyed by the term's energy entries, as CompareAtFixedD fills them.
         TermΔH ΔHangular, ΔHradial;
@@ -2989,6 +3178,61 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (ballPairOnR) ΔHballLow["Eee"]=std::move(ΔHangular["Eee"]);
         else ballLowOwn=CompareAtFixedD("gridPilot", fixedD, ballRasters, rvec3_t(0,0,0), "density ball pair: the run's ball on the reference ball's rasters", nullptr, 1.0, &ΔHballLow);
         const GridAuditResult& ballLow = ballLowOwn ? *ballLowOwn : R;
+        // THE CONDITIONING VERDICT (policy ConditioningVerdict; user ruling 2026-12-17 "1. yes"): the basis's near-null overlap directions read
+        // on BOTH rung kinds at this D -- the ALIAS pair (R: the run against x + 8) and the BALL pair (Bl against ballLow, one raster: per
+        // direction the difference of their readings) -- against the frontier (the converged gap, or the smearing width) and the target.  It
+        // demands the raster x the measured decay predicts, or a ball doubling, or refuses at the cap (it then throws policy::Refused).  The
+        // stationarity jump of JudgeRasterTerm takes its x (it used ln(1/lambda_min), the wrong scale: dense-d measures 2e-3 at x 14, not 8e-7).
+        const policy::ConditioningDecision conditioning=[&]
+        {
+            policy::ConditioningInputs in;
+            // Each rung kind reads ONLY the terms it varies: a reference that also carries an XC mesh rung (R the angular, Bl the radial)
+            // must not count the Becke mesh's change as the raster's or the ball's.  The alias: V_loc long, Hartree, and the XC when it sits
+            // on the uniform raster; the ball: the Hartree term, its own quadrature (as the ball's energy reading).
+            auto mask=[&](bool ball)
+            {
+                std::vector<bool> m;
+                for (const auto& T : R.terms)
+                    m.push_back(ball ? T.entries=="Eee"
+                                     : (T.entries=="Eee" || T.label.find("LONG-range")!=std::string::npos || (T.entries=="Exc" && !xcOnBecke)));
+                return m;
+            };
+            auto reading=[](const std::vector<NearNullRow>& rows, const std::vector<NearNullRow>* minus, const std::vector<bool>& use)
+            {
+                policy::NearNullReading r;
+                if (minus && minus->size()!=rows.size()) throw std::logic_error("CalibrateRasters: the ball pair's near-null readings list different directions");
+                auto part=[&](const NearNullRow& row){ double v=0.0; for (size_t t=0;t<row.byTerm.size() && t<use.size();t++) if (use[t]) v+=row.byTerm[t]; return v; };
+                for (size_t i=0;i<rows.size();i++)
+                {
+                    const double sh=part(rows[i])-(minus ? part((*minus)[i]) : 0.0);
+                    r.occShift+=std::fabs(rows[i].occ*sh);
+                    if (std::fabs(sh)>r.maxShift)
+                    {
+                        r.maxShift=std::fabs(sh); r.lambda=rows[i].lambda; r.weyl=rows[i].weyl;
+                        r.where="spin "+rows[i].spin+", block "+std::to_string(rows[i].block);
+                    }
+                }
+                return r;
+            };
+            in.alias=reading(R.nearNull, nullptr, mask(false));
+            in.ball=reading(Bl.nearNull, &ballLow.nearNull, mask(true));
+            in.xRun=x.density;
+            in.before=conditioningBefore;
+            in.smeared=params.SmearingkT>0.0;
+            const SCFIterator::IterationRow* last=LastRow();
+            const double gap=last ? last->ValueOf("gap") : 0.0;
+            // THE FRONTIER: the gap; the smearing width only when the gap closes below it (a metal) -- a smeared run with a real gap
+            // (beta-MnO2 dense-d: kT 1e-3 beside a 64 mHa gap) is held to its gap, as the ruling's "the gap (kT for a metal)".
+            const double g = gap>0.0 && gap<1e10 ? gap : 0.0;
+            in.smeared = in.smeared && g<params.SmearingkT;
+            in.frontier = in.smeared ? params.SmearingkT : g;
+            in.target=target;
+            in.ballStated=itsImp->setup->opts.solid.densityEcut>0.0;
+            in.lambdaMin=BasisSet::MinOverlapEigenvalue(*BasisView());
+            const policy::ConditioningDecision d=policy::JudgeConditioning(in);
+            conditioningBefore=std::pair{in.xRun, in.alias.maxShift};
+            return d;
+        }();
         // R is GridAudit(kReferenceMargin) at this D exactly when its reference carries no XC rung (a postSCF gridAudit keeps the run's mesh).
         if (xcAngular) itsImp->pilotLastAudit.reset();
         else
@@ -3038,8 +3282,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             if (T.entries=="Exc") xcUniformRaster=std::max(xcUniformRaster, d);
             if (demand==&dHartree && d>=hartreeD) { hartreeD=d; hartreeX=xRun; }
             const double C   =d/(std::pow(xRun,3.0)*std::exp(-xRun));             // the measured scale under the rigorous shape
-            const bool askConditioning = params.MinFD && T.fdΔ>*params.MinFD;   // only an unstationary term needs the bound
-            const RasterTermVerdict v=JudgeRasterTerm(T, xRun, target, onH, params.MinFD, askConditioning ? xConditioning() : 0.0);
+            const RasterTermVerdict v=JudgeRasterTerm(T, xRun, target, onH, params.MinFD, conditioning.xRaster);
             const double need=v.need;
             const bool unstationary=v.unstationary;
             *demand=std::max(*demand, need);
@@ -3070,7 +3313,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             // 12-op site has no invariant rung past L53, so without it every imposed MnO run's confirming audit ended unaudited on the L47 round 0
             // had confirmed with r 0.07, and NaF rebuilt its L77 look-ahead reference.
             const bool stated=itsImp->setup->opts.quadratureMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.quadratureMeshKindOnly;   // the kind alone: sized
-            auto key=[](const qcMesh::MeshParams& m)
+            auto key=[this](const qcMesh::MeshParams& m)
             {
                 std::ostringstream os; os<<BeckeName(m)<<" rot "<<std::setprecision(17)<<m.angRot<<" kind "<<int(m.angular);
                 return os.str();
@@ -3092,27 +3335,6 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             auto ΔHat=[&](const qcMesh::MeshParams& m) -> const std::vector<hmat_t<dcmplx>>*
             {
                 if (auto it=ΔHof.find(key(m)); it!=ΔHof.end()) return &it->second;
-                {   // POLICY XCPointsReleasedForClimb: a climb reference that would run on the swap first takes the retained point sets' room
-                    const AuditFootprint f=EstimateAuditFootprint(SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m),
-                                                                  itsImp->setup->opts.solid.auditFootprint);
-                    const ResourceRoom room=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);
-                    const double retained=itsImp->RetainedXCPointsBytes();
-                    if (qchem::policy::ReleaseRetainedForClimb(f.estimate, room, retained))
-                    {
-                        const double swapBefore=ExpectSwap(f.estimate, room).bytes;
-                        const double freed=itsImp->ReleaseRetainedXCPoints();
-                        ResourceRoom after=room; after.ownBytes=std::max(0.0, room.ownBytes-freed);
-                        const double swapAfter=ExpectSwap(f.estimate, after).bytes;
-                        constexpr double GB=1073741824.0;
-                        const std::string why=std::format("the Becke climb's {} reference would swap {:.2f} GB beside {:.2f} GB of retained point sets; released, "
-                                                          "it swaps {:.2f} GB (the retained sets are a cache: rebuilt next round if room allows)",
-                                                          BeckeName(m), swapBefore/GB, freed/GB, swapAfter/GB);
-                        std::cout<<tag<<"round "<<round<<"  "<<why<<std::endl;
-                        policy::Report("XCPointsReleasedForClimb", "the retained XC point sets are released before the "+BeckeName(m)+" climb reference",
-                                       policy::Verdict::Choose, why, policy::Cost{.memoryBytes=freed},
-                                       report::json{{"freedBytes",freed},{"swapBeforeBytes",swapBefore},{"swapAfterBytes",swapAfter},{"estimateBytes",f.estimate}});
-                    }
-                }
                 if (auto r=AdmitReference(SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m),
                                           "Becke climb, pilot round "+std::to_string(round), kPilotEscape))
                 {
@@ -3512,7 +3734,11 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                              {"besideTheBall",dOther},{"besideTerm",otherTerm},{"besideOver",dOther>target}});
         }
         std::cout<<std::defaultfloat<<std::setprecision(prec0);
-        rounds.push_back({{"round",round},{"rasters",RasterName(t)},{"terms",terms}});
+        // The conditioning verdict's demands (above): the density and V_long rasters to its x, the ball doubled when its pair breached.
+        if (conditioning.xRaster>0.0) { dDens=std::max(dDens, conditioning.xRaster); dV=std::max(dV, conditioning.xRaster); }
+        if (conditioning.ballUp && !ballNext && !(itsImp->setup->opts.solid.densityEcut>0.0)) ballNext=2.0*itsImp->setup->opts.solid.cutoffFactor.value();
+        rounds.push_back({{"round",round},{"rasters",RasterName(t)},{"terms",terms},
+                          {"conditioning",{{"xRaster",conditioning.xRaster},{"ballUp",conditioning.ballUp}}}});
         itsImp->pilotCost.rounds=round+1;
         const G::GPWTolerances was=t;
         t.rasterX    =std::max(t.rasterX,     dDens);
@@ -3624,6 +3850,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                          <<"them"<<std::endl;
             break;
         }
+        if (pilotBoundary(round, "after its audit, before the rebuild")) break;
         // REBUILD THIS POINT on the raised rasters and re-converge from the D just audited: a restored stage on the same Hamiltonian
         // terms (the Ladder enters on its GDM rung at kT = 0, as a restart does).  Torn down iterator-first: each borrows the next.
         std::cout<<tag<<"raising the rasters to "<<RasterName(t);
@@ -3632,20 +3859,17 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         std::cout<<" and re-converging from this D"<<std::endl;
         rpt::Row reconvergence("reconvergences");   // this round's rebuild and re-convergence (A1): its basis, grids, hamiltonian, scf, result
         rpt::Set("round", (long)round);
-        const SavedState st=Carry();
+        const SavedState st=MakeGeometryCarry();
         SolidSetup::GridEdit edit{.tolerances=t, .why="the raster pilot's round "+std::to_string(round)+" found a grid over eps"};
         if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only quadratureMesh / the ball rising leaves the rasters' source
         if (ballNext) edit.cutoffFactor=*ballNext;
-        auto sized=itsImp->setup->Regridded(edit);
-        // The XC-mesh rung and the XC route are still patched on the regridded copy here: GridEdit now carries them (quadratureMesh,
-        // xcUniformFirst, reRoute), and this site moves onto it after OpenWork row 290 (lane S's restored-stage cap, in this function) lands.
-        if (quadratureMeshNext) sized->quadratureMesh=*quadratureMeshNext;
+        if (quadratureMeshNext) edit.quadratureMesh=*quadratureMeshNext;   // the XC-mesh rung (or the Becke entry a switch climbs from)
         if (switchNow)
         {   // the route changed after the setup: the raster now serves V_H alone, as a setup that chose Becke routes it
-            sized->xcUniformFirst=false;
-            ResolveRasterRouting(*sized, sized->opts.vxcFit);
-            ResolveInvariantAngularRule(*sized);   // policy InvariantAngularRule: the switched-to Becke mesh, if invariant, says its angular rule
+            edit.xcUniformFirst=false;
+            edit.reRoute=true;   // RasterRouting + InvariantAngularRule re-run on the edited mesh
         }
+        auto sized=itsImp->setup->Regridded(edit);
         const Lattice_3D lat=*itsImp->lat;
         const auto mol=itsImp->mol;
         // A restart's accelerator (CLAUDE.md: restarts run GDM or the DIIS->GDM Ladder at kT = 0): an Auto stage would resolve a restored
@@ -3654,10 +3878,10 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (asked==SCFAccelerators::Type::Auto && params.SmearingkT==0.0) asked=SCFAccelerators::Type::Ladder;
         fixedD.run.reset();   // a density on the basis about to be dropped
         TearDownGraph(); itsImp->hubbardHandle.reset(); itsImp->ec.reset();
-        ResetBasis(nullptr);
+        AdoptBasis(nullptr);
         BuildPoint(std::move(sized), lat, mol);
         const SpinGroup g=itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
-        auto cd=RestoreDensity(st, *itsImp->bs, g, itsImp->setup->densityMaker);
+        auto cd=RestoreDensity(st, *BasisView(), g, itsImp->setup->densityMaker);
         if (!cd) throw std::logic_error("SolidCalculation::CalibrateRasters: the audited D does not restore onto the raised rasters: "+cd.Error().details);
         itsImp->accOpts.ladderStartOnGDM = params.SmearingkT==0.0;
         const bool pilotStated = asked!=AskedAccelerator();   // the Ladder above is the pilot's, not the caller's (the recipe's report says so)
@@ -3671,11 +3895,12 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         itsImp->pilotCost.reconvergeIterations+=Iterator()->GetIterationCount()+itsImp->stoppedStageIterations;   // a stopped stage's too
         if (!itsImp->converged)
         {
-            std::cout<<tag<<"the re-convergence on the raised rasters FAILED: the run's result is that failure"<<std::endl;
+            std::cout<<tag<<"the re-convergence on the raised rasters "<<(Stopped() ? "was STOPPED by run control" : "FAILED")
+                     <<": the run's result is that "<<(Stopped() ? "stop" : "failure")<<std::endl;
             break;
         }
     }
-    itsImp->rastersSettled=itsImp->converged && !itsImp->resourceRefusal;   // a refused pilot sized nothing: its rasters are not the run's answer
+    itsImp->rastersSettled=itsImp->converged && !itsImp->resourceRefusal && !stoppedInPilot;   // a refused or stopped pilot sized nothing: its rasters are not the run's answer
     itsImp->RetireXCPoints(itsImp->xcQuadrature.get());   // the pilot is done: only the run's own points stay (the references' rungs are freed)
     itsImp->pilotCost.settled=itsImp->rastersSettled && metEveryTarget;   // NOT SETTLED at the round cap is not settled (it read true)
     itsImp->pilotCost.statedOver=xcStatedOver || ballStatedOver;
@@ -3748,9 +3973,9 @@ SolidCalculation::RasterTermVerdict SolidCalculation::JudgeRasterTerm(const Grid
     // and V_long were 1.3 / 0.55 Ha wrong on the tightest Mn d (|D| 1e-7) -- [dH, D] 1.8e-1 in the frame (the SCF's first step there: [F,D] 1e-3).  So the term's stationarity reading
     // (GridAuditTerm::fdΔ: the reference's [F,D] at this D, the SCF's own measure) must also meet the stage's own [F,D] gate: a D the
     // reference would not call converged is not this run's answer.  No calibration: the reading and the gate are one measure in one frame.
-    // THE STEP: the reading has no rigorous shape in x to predict from, so the first demand is the setup ladder's own rigorous stop, the
-    // conditioning bound x = ln(1/lambda_min) (the alias e^-x then does not exceed the frame's 1/lambda_min amplification); past it, one rung
-    // a round.  Measured on that run at the right D (lane B, 2026-11-30, the pilot's x + 8 reference): [dH,D] 1.8e-1 at the ball's x 4.0,
+    // THE STEP: the reading has no rigorous shape in x to predict from, so the demand is the CONDITIONING VERDICT's raster (policy
+    // ConditioningVerdict: the near-null shift's measured decay against the gap), or one rung a round when the verdict demands none.  It was the
+    // bound x = ln(1/lambda_min) until 2026-12-17 -- the wrong scale (dense-d measures a near-null shift of 2e-3 Ha at x 14, not e^-14).  Measured on that run at the right D (lane B, 2026-11-30, the pilot's x + 8 reference): [dH,D] 1.8e-1 at the ball's x 4.0,
     // 8.1e-5 at x 8.5, 2.0e-5 at x 12, 2.8e-6 at x 14.2 = ln(1/6.75e-7) -- the first that meets 1e-5; one rung a round from x 4 would have
     // ended at the pilot's round cap short of it.
     v.unstationary = minFD && T.fdΔ>*minFD;
@@ -3784,8 +4009,8 @@ SavedState SolidCalculation::FixedD() const
 {
     const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
     const bool iterated = Iterator() && Iterator()->GetIterationCount()>0;   // a built stage's wave function holds no orbitals before its first step
-    if (const auto* wf=iterated ? Iterator()->GetWaveFunction() : nullptr) return SnapshotState(*itsImp->bs, *wf);
-    if (itsImp->restoredD) return WithOverlaps(*itsImp->restoredD, SolidStateBlocks(*itsImp->bs, g));
+    if (const auto* wf=iterated ? Iterator()->GetWaveFunction() : nullptr) return SnapshotState(*BasisView(), *wf);
+    if (itsImp->restoredD) return WithOverlaps(*itsImp->restoredD, SolidStateBlocks(*BasisView(), g));
     throw std::logic_error("SolidCalculation: no D yet (a fixed-D audit runs on the last iterate, or on a state PrepareRestart restored)");
 }
 
@@ -3832,12 +4057,12 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     if (!wf) throw std::logic_error("SolidCalculation::AuditXCSampler: no wave function yet (the audit runs on a converged D)");
     const bool pol=S.Polarized();
     const SpinGroup g = pol ? SpinGroup::Polarized : SpinGroup::UnPolarized;
-    const SavedState st=SnapshotState(*itsImp->bs, *wf);
-    auto cdo=RestoreDensity(st, *itsImp->bs, g, S.densityMaker);
+    const SavedState st=SnapshotState(*BasisView(), *wf);
+    auto cdo=RestoreDensity(st, *BasisView(), g, S.densityMaker);
     if (!cdo) throw std::logic_error("SolidCalculation::AuditXCSampler: the converged D does not restore onto its own basis");
     const qchem::ChargeDensity::cDM_CD* d=cdo->get();
     // The run's own raster and the sampler the XC term builds on it (the plane-wave fit on L0, the raster pair route).
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> fb(itsImp->bs->CreateVxcFitBasisSet(itsImp->st.get(), qchem::Hamiltonian::VxcFit::PlaneWave, nullptr, 1.0));
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> fb(BasisView()->CreateVxcFitBasisSet(itsImp->st.get(), qchem::Hamiltonian::VxcFit::PlaneWave, nullptr, 1.0));
     const auto* raster=dynamic_cast<const BasisSet::G_RasterTransform*>(fb.get());   // abstract -> abstract
     if (!raster) throw std::logic_error("SolidCalculation::AuditXCSampler: the plane-wave XC fit has no raster face");
     const auto sampler=qchem::ChargeDensity::MakeDensitySampler(fb, {});
@@ -3882,7 +4107,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
                                                                  : std::vector<std::pair<Spin,const rvec_t*>>{{Spin::None,&δvUp}};
     auto maxAbs=[&](const auto& H) {for (size_t r=0;r<H.rows();r++) for (size_t c=r;c<H.columns();c++) A.maxAbsδH=std::max(A.maxAbsδH, double(std::abs(H(r,c))));};
     for (const auto& [s,δv] : chans)
-        itsImp->bs->ForEachBlock([&](size_t, const auto* b) {maxAbs(sampler->Matrix(b, *δv));});
+        BasisView()->ForEachBlock([&](size_t, const auto* b) {maxAbs(sampler->Matrix(b, *δv));});
     // THE WHOLE MATRIX: H_ref = sum_g w phi_i^* phi_j v(rho[D]) from each block's own values at L0's points, chunk by chunk (the points are
     // the raster's own voxels: its Sample of the coordinate functions), against the production gather of the production v.
     struct Coordinate : public DifferentiableFunction<double>
@@ -3927,7 +4152,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
         return H;
     };
     for (size_t sIdx=0; sIdx<chans.size(); sIdx++)
-        itsImp->bs->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
+        BasisView()->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
         {
             const rvec_t& vI=*vs[sIdx].first; const rvec_t& vD=*vs[sIdx].second;
             auto compare=[&](const auto& Hp, const auto& Hr)
@@ -3954,7 +4179,7 @@ SolidCalculation::FixedDPoint SolidCalculation::MakeFixedDPoint() const
 {
     const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
     FixedDPoint p{FixedD(), nullptr};
-    auto cd=RestoreDensity(p.state, *itsImp->bs, g, itsImp->setup->densityMaker);
+    auto cd=RestoreDensity(p.state, *BasisView(), g, itsImp->setup->densityMaker);
     if (!cd) throw std::logic_error("SolidCalculation: the fixed D does not restore onto the run's own basis: "+cd.Error().details);
     p.run=cd.TakeValue();
     return p;
@@ -4037,11 +4262,14 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         L3::GPWParams p{
             .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor.value() : opts.solid.cutoffFactor.value(),
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
-            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
+            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroupW = S.subgroupW, .subgroupName = S.subgroupName, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), raster.densityEps), .streamFold = S.policy.StreamFold()};
         ResolveGpwPoint(latRef, molRef, *S.pp, p, S.opts.solid.xcRungFeed, S.xcFitOnRaster);   // the reference's own ladder (its rasters / ball differ), sized for the same PP
         ladderRef=p.ladder;
         const auto makerRef=MakeMeshMaker(latRef.GetUnitCell());
+        // The run's KB matrices (OpenWork row 288) when this reference keeps the run's molecular basis at the run's geometry: they do not read
+        // the rasters, the ball or the XC mesh.  Not at moved atoms (the egg-box), nor over a remade molecular basis.
+        if (!eggBox && molRef==itsImp->mol && itsImp->gpwParams) p.kbStore=itsImp->gpwParams->kbStore;
         bsRef.reset(L3::GPWFactory(latRef, molRef, makerRef, p));
         if (rpt::Depth()>0)   // the reference's grids + verdicts, as setup files the run's
         {
@@ -4074,7 +4302,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     if (!at.run) throw std::logic_error("GridAudit: the fixed-D point carries no density on the run's basis");
     const qchem::ChargeDensity::cDM_CD* dRun=at.run.get();   // the caller's, shared by its comparisons (FixedDPoint)
     const qchem::ChargeDensity::cDM_CD* dRef=cdRef->get();
-    Ham()->RefreshForDensity(itsImp->bs.get(), dRun);
+    Ham()->RefreshForDensity(BasisView(), dRun);
     hamRef     ->RefreshForDensity(bsRef.get(),       dRef);
 
     GridAuditResult R; R.reference=referenceName;
@@ -4099,9 +4327,9 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     // The reference basis's blocks at their own scalars, by index: block i of the run is paired with block i of the reference.
     std::vector<std::variant<const BasisSet::Orbital_1E_IBS<double>*,const BasisSet::Orbital_1E_IBS<dcmplx>*>> refBlocks;
     bsRef->ForEachBlock([&](size_t, const auto* b) {refBlocks.emplace_back(b);});
-    if (refBlocks.size()!=itsImp->bs->GetNumIBS()) throw std::logic_error("GridAudit: the reference basis has another block count");
+    if (refBlocks.size()!=BasisView()->GetNumIBS()) throw std::logic_error("GridAudit: the reference basis has another block count");
     for (Spin s : spins)
-        itsImp->bs->ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>* run)
+        BasisView()->ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>* run)
         {
             const auto* const* refp=std::get_if<const BasisSet::Orbital_1E_IBS<U>*>(&refBlocks[i]);
             if (!refp) throw std::logic_error("GridAudit: block "+std::to_string(i)+" is real on one basis and complex on the other");
@@ -4117,6 +4345,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             auto fold=[&](const auto& a, const auto& b)
             {
                 FoldΔH(a, b, sb, *frame, Dp, spin, i, R.terms, R.fdΔ);
+                NearNullOf(a, b, sb, S, spin, i, R.nearNull);   // the conditioning verdict's reading (every audit; the pilot judges it)
                 if (termΔH) for (size_t t=0;t<a.size();t++)   // the climbs' caches: H_run - H_reference, as FoldΔH reads it
                     if (auto it=termΔH->find(R.terms[t].entries); it!=termΔH->end())
                     {
@@ -4132,7 +4361,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         });
     {   // the largest element of each term, named: block 0's LMultiplets speak for every block (AoLMultipletSource's contract)
         const BasisSet::AoLMultipletSource* src=nullptr;
-        itsImp->bs->ForEachBlock([&](size_t i, const auto* b) {if (i==0) src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b);});
+        BasisView()->ForEachBlock([&](size_t i, const auto* b) {if (i==0) src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b);});
         if (src)
         {
             const auto lMultiplets=src->GetAoLMultiplets();
@@ -4212,19 +4441,23 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         rpt::Row   cmp("comparisons");
         rpt::Set("run",RasterName(opts.solid.tolerances)); rpt::Set("reference",R.reference); rpt::Set("terms",rows);
         rpt::Set("maxAbsDH",R.maxAbsΔH); rpt::Set("dE",R.ΔE); rpt::Set("verdicts",verdicts); rpt::Set("referenceVerdicts",refVerdicts);
+        rpt::json nn=rpt::json::array();   // per block: the near-null directions' λ_u, n_u, δε_u (whole and by term), the rigorous bound
+        for (const auto& r : R.nearNull)
+        {
+            rpt::json by=rpt::json::object();
+            for (size_t t=0;t<r.byTerm.size() && t<R.terms.size();t++) if (r.byTerm[t]!=0.0) by[R.terms[t].entries]=r.byTerm[t];
+            nn.push_back({{"spin",r.spin},{"block",r.block},{"k",r.k},{"lambda",r.lambda},{"occ",r.occ},{"level",r.level},{"shift",r.shift},{"byTerm",by},{"weyl",r.weyl}});
+        }
+        rpt::Set("nearNull",nn);
     }
     return R;
 }
 
-std::vector<qchem::Hamiltonian::ACBN0Estimate> SolidCalculation::EstimateHubbardU() const
+std::vector<qchem::Hamiltonian::ACBN0Estimate> SolidCalculation::EstimateHubbardU(std::optional<qchem::Hamiltonian::ACBN0Occupancy> occupancy) const
 {
-    std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> est=itsImp->MakeACBN0OrNull();
+    std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> est=itsImp->MakeACBN0OrNull(occupancy);
     if (!est) throw std::logic_error("SolidCalculation::EstimateHubbardU: this run carries no Hubbard manifold (RunOptions::hubbard)");
-    // ACBN0 walks the wave function's blocks, and an imposed k-mesh run holds only the irreducible ones: its occupations would be the
-    // uncompleted IBZ sum the +U term itself completes (FillHubbardKSumImages).  Refused until the estimator completes it (OpenWork §3).
-    if (itsImp->imposition && !itsImp->imposition->foldDirect.empty() && itsImp->lat->GetLimits()!=ivec3_t(1,1,1))
-        throw std::invalid_argument("SolidCalculation::EstimateHubbardU: ACBN0 on an imposed, folded k mesh is not completed over the fold "
-                                    "group yet (OpenWork §3) -- To fix this, please run free (imposeSymmetry false) or at Gamma");
+    // An imposed, folded run feeds only its irreducible blocks; the estimator completes the k-sum through the term (HubbardChannels::CompleteKSum).
     const auto* wf=Iterator()->GetWaveFunction();
     if (!wf) throw std::logic_error("SolidCalculation::EstimateHubbardU: no wave function yet");
     qchem::Response::FeedOccupiedOrbitals(*est, *wf);       // the orbital walk lives beside MakeReference (D4)
@@ -4252,6 +4485,9 @@ ManifoldWalk WalkManifolds(const qchem::WaveFunction::cWaveFunction& wf, const q
 {
     const size_t nM=hub.Channels().size();
     ManifoldWalk W; W.up.assign(nM,0.0); W.dn.assign(nM,0.0);
+    // Per channel, per manifold, the occupation MATRIX sum f w ell ell^dagger (its real part: the full k-sum is real): an imposed, folded
+    // run walks only its irreducible blocks, so the sum is completed by the term's ONE completion before its trace is taken.
+    std::vector<rmat_t> nUp(nM), nDn(nM);
     auto walk=[&]<class U>(const qchem::Orbitals::TOrbitals<U>& os, const qchem::Irrep& ir)
     {
         const auto* blk=dynamic_cast<const qchem::BasisSet::Orbital_DFT_IBS<U,dcmplx>*>(os.GetBasisSet());
@@ -4271,12 +4507,16 @@ ManifoldWalk WalkManifolds(const qchem::WaveFunction::cWaveFunction& wf, const q
         const double w=ir.sym->GetWeight();
         for (size_t M=0;M<nM;M++)
         {
-            double n=0.0;
-            for (size_t i=0;i<occ.size();i++) for (size_t mu=0;mu<amp[M].rows();mu++) n+=occ[i]->GetOccupation()*std::norm(amp[M](mu,i));
+            const size_t m=amp[M].rows();
+            rmat_t n(m,m,0.0);
+            for (size_t i=0;i<occ.size();i++)
+                for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++)
+                    n(a,b)+=occ[i]->GetOccupation()*std::real(amp[M](a,i)*blazem::conjs(amp[M](b,i)));
             n*=w;
-            if      (ir.ms==qchem::Spin::Up)   W.up[M]+=n;
-            else if (ir.ms==qchem::Spin::Down) W.dn[M]+=n;
-            else { W.up[M]+=0.5*n; W.dn[M]+=0.5*n; }        // the folded doublet: half in each channel
+            auto add=[&](rmat_t& to, double share){ if (to.rows()==0) to=rmat_t(m,m,0.0); to+=share*n; };
+            if      (ir.ms==qchem::Spin::Up)   add(nUp[M],1.0);
+            else if (ir.ms==qchem::Spin::Down) add(nDn[M],1.0);
+            else { add(nUp[M],0.5); add(nDn[M],0.5); }        // the folded doublet: half in each channel
         }
     };
     for (const auto& [ir, blockOrbitals] : wf.OrbitalBlocks())
@@ -4286,6 +4526,11 @@ ManifoldWalk WalkManifolds(const qchem::WaveFunction::cWaveFunction& wf, const q
         else if (const auto* r=dynamic_cast<const qchem::Orbitals::TOrbitals<double>*>(os)) walk(*r, ir);
         else throw std::logic_error("SolidCalculation::WalkManifolds: an orbital set of unknown scalar");
     }
+    const bool fed=std::all_of(nUp.begin(), nUp.end(), [](const rmat_t& x){return x.rows()>0;})
+                && std::all_of(nDn.begin(), nDn.end(), [](const rmat_t& x){return x.rows()>0;});
+    if (fed) { hub.CompleteKSum(nUp); hub.CompleteKSum(nDn); }   // an unfed channel (no occupied level anywhere) is all zero: no completion needed
+    auto tr=[](const rmat_t& x){ double t=0.0; for (size_t a=0;a<x.rows();a++) t+=x(a,a); return t; };
+    for (size_t M=0;M<nM;M++) { W.up[M]=nUp[M].rows() ? tr(nUp[M]) : 0.0; W.dn[M]=nDn[M].rows() ? tr(nDn[M]) : 0.0; }
     return W;
 }
 } // namespace
@@ -4354,7 +4599,7 @@ SolidCalculation::HubbardLoopResult SolidCalculation::ConvergeHubbardU(const SCF
         }
         else
         {
-            auto a=itsImp->MakeACBN0OrNull();
+            auto a=itsImp->MakeACBN0OrNull(loop.acbn0Occupancy);
             qchem::Response::FeedOccupiedOrbitals(*a, *Iterator()->GetWaveFunction());
             est=std::move(a);
         }
@@ -4454,11 +4699,20 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
     // THE ANSATZ WAS DECIDED AT SETUP, from k and q (SolidSetup::realTRIMBlocks, user ruling 2026-11-18): a run that did not plan this
     // response built its TRIM blocks real, and the response face is complex-only.  Refused by name, never re-typed here.
     bool anyReal=false;
-    itsImp->bs->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>*) {anyReal = anyReal || std::is_same_v<U,double>;});
+    BasisView()->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>*) {anyReal = anyReal || std::is_same_v<U,double>;});
     if (anyReal)
             return Outcome<qchem::Response::QMeshResponse,qchem::Response::ResponseFailure>::Fail({qchem::Response::ResponseFailure::Why::Configuration,
                 "the setup built REAL TRIM blocks (no response was planned), and the linear response is complex-only: state the "
                 "response at setup (RunOptions::Solid::responseQMeshes; a deck does it from its postSCF)"});
+    // AN IMPOSED, FOLDED GROUND STATE holds only its irreducible k-blocks, and the one-site probe breaks the group the fold used: the
+    // response needs the full k mesh (Response::Reference throws on a k-star > 1 block, an invariant no caller can act on).  A deck can ask
+    // for it, so it is refused HERE, as an Outcome, by name (lane H 2026-12-16, OpenWork "+U occupations are WRONG on an imposed, folded k
+    // mesh", remainder; gate ResponsePolarizability.GPW_Si_k222_Imposed_RefusesByName).  Unfolding the IBZ state for the response is its own row.
+    if (itsImp->imposition && !itsImp->imposition->foldDirect.empty() && itsImp->lat->GetLimits()!=ivec3_t(1,1,1))
+        return Outcome<qchem::Response::QMeshResponse,qchem::Response::ResponseFailure>::Fail({qchem::Response::ResponseFailure::Why::Configuration,
+            "the ground state is imposed on a folded k mesh (only the irreducible k-blocks are stored), and the linear response needs the "
+            "full mesh: the one-site probe breaks the group the fold used.  Converge the ground state free (imposeSymmetry false) for the "
+            "response, or at Gamma"});
     if (perturbed.empty()) perturbed=DefaultPerturbed(*hub);
     const FrozenHubbard frozen(itsImp->HubbardTargetOrNull());
     const double noise=std::isfinite(itsImp->lastCommutator) ? std::fabs(itsImp->lastCommutator)
@@ -4471,7 +4725,7 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
     {
         // An ADOPTED state met this gate on its own Fock when it was installed, and no iteration has moved it since: not built again.
         const bool adopted=itsImp->adoptedResidual && Iterator()->GetIterationCount()==0;
-        const double resid=adopted ? *itsImp->adoptedResidual : qchem::Response::EigenpairResidual(*wf, *Ham(), itsImp->bs.get());
+        const double resid=adopted ? *itsImp->adoptedResidual : qchem::Response::EigenpairResidual(*wf, *Ham(), BasisView());
         std::cout << "[response] reference eigenpair residual max|C^H F C - diag eps| = " << resid << " Ha"
                   << (adopted ? " (measured when the state was adopted)" : "") << std::endl;
         if (!(resid<=kReferenceEigenpairGate))
@@ -4486,7 +4740,7 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
     }
     const qchem::Response::Reference ref=qchem::Response::MakeReference(*wf, itsImp->lastOccupation,
         {.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi}, noise);
-    const auto frame=qchem::Response::MakeOrbitalFrame(ref, *wf, itsImp->bs->GetOverlap());
+    const auto frame=qchem::Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap());
     const auto hp=qchem::Response::MakeHubbardProbe(ref, *wf, *hub, res);
     const bool resolved = res!=qchem::Response::HubbardResolution::Manifold;
     std::vector<size_t> channels;                                 // every channel of a perturbed manifold
@@ -4497,7 +4751,7 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
             std::cout << "[response] channel " << c << ": " << hp.probe.Label(c) << "  [" << hp.composition[c] << "]"
                       << (std::find(channels.begin(), channels.end(), c)!=channels.end() ? "  perturbed" : "") << std::endl;
     const auto D0=wf->MakeChargeDensity();
-    const auto kernel=Ham()->MakeResponseKernel(itsImp->bs.get(), D0.get());
+    const auto kernel=Ham()->MakeResponseKernel(BasisView(), D0.get());
     // Each q's table is printed as that q finishes; the supercell summary (real-space blocks, U) once all are in.
     // U is printed, never consumed here (R4 owns consumption).
     using O=Outcome<qchem::Response::QMeshResponse,qchem::Response::ResponseFailure>;
@@ -4537,8 +4791,8 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
                            "the free run's Becke mesh is plain (policy QuadratureMeshInvariance: no consumer was stated at setup), so the orbital "
                            "measurement rejects the ops its numerics break and every (q, J) solves on the full k mesh; the answer is unchanged.  "
                            "State solid.meshSymmetric true (or, through a deck, hubbardLinearResponse.littleGroupK) when the ground state is built",
-                           std::nullopt, report::json{{"kBlocks", itsImp->bs->GetNumIBS()}});
-        images=qchem::Response::MakeOrbitalImages(ref, *wf, itsImp->bs->GetOverlap(), itsImp->lat->ShubnikovOps(itsImp->setup->decoration));
+                           std::nullopt, report::json{{"kBlocks", BasisView()->GetNumIBS()}});
+        images=qchem::Response::MakeOrbitalImages(ref, *wf, BasisView()->GetOverlap(), itsImp->lat->ShubnikovOps(itsImp->setup->decoration));
         images->Write(std::cout);
     }
     auto solved=qchem::Response::LinearResponse(ref, frame, *kernel, hp.probe, Nq, krylov, resolved ? channels : perturbed,
@@ -4666,7 +4920,7 @@ SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFPa
     // NOT at 0.3 -- measured 2026-10-21).
     assert(Iterator());
     SCFParams restart=params;   // the caller's Mixer is kept (an Auto one is resolved per stage, against that stage's accelerator)
-    if (Iterator()->ResolveMixing(params, AutoMixingRecipe()).Mixer==SCFParams::Mixing::Linear)
+    if (SolidStageMixer(params, itsImp->stageAccel).Mixer==SCFParams::Mixing::Linear)
     {   // the START and the CEILING: capping only the start let the adaptive step grow back to 1.0 (SCFParams::MaxRelaxRo)
         restart.StartingRelaxRo=std::min(restart.StartingRelaxRo, 0.3);
         restart.MaxRelaxRo     =std::min(restart.MaxRelaxRo,      0.3);
@@ -4711,39 +4965,59 @@ SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFPa
 // THE FD ORACLE'S DOOR (friend only, forward.H).
 qchem::Hamiltonian::cHamiltonian& SolidCalculation::ResponseHamiltonian() const {return *Ham();}
 const qchem::Hamiltonian::HubbardHandle* SolidCalculation::ResponseHubbard() const {return itsImp->hubbardHandle ? &*itsImp->hubbardHandle : nullptr;}
-std::vector<std::string> SolidCalculation::ForceMissingGradients() const
-{
-    if (!Ham()) throw std::logic_error("SolidCalculation::ForceMissingGradients: no Hamiltonian yet");
-    return Ham()->MissingGradients(itsImp->bs.get(), itsImp->st.get());
-}
 std::vector<Hamiltonian::TermForce> SolidCalculation::ForceTermForces() const
 {
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::ForceTermForces: no converged run");
-    Ham()->RefreshForDensity(itsImp->bs.get(), StageDensity());   // the terms' density state (a post-SCF audit may have moved it)
-    return Ham()->MakeTermForces(itsImp->bs.get(), StageDensity(), itsImp->st.get());
+    Ham()->RefreshForDensity(BasisView(), StageDensity());   // the terms' density state (a post-SCF audit may have moved it)
+    return Ham()->MakeTermForces(BasisView(), StageDensity(), itsImp->st.get());
 }
 std::vector<Hamiltonian::TermVirial> SolidCalculation::ForceTermVirials() const
 {
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::ForceTermVirials: no converged run");
-    Ham()->RefreshForDensity(itsImp->bs.get(), StageDensity());   // the terms' density state, as ForceTermForces
-    return Ham()->MakeTermVirials(itsImp->bs.get(), StageDensity(), itsImp->st.get());
-}
-std::vector<std::string> SolidCalculation::ForceMissingVirials() const
-{
-    if (!Ham()) throw std::logic_error("SolidCalculation::ForceMissingVirials: no Hamiltonian yet");
-    return Ham()->MissingVirials(itsImp->bs.get(), itsImp->st.get());
+    Ham()->RefreshForDensity(BasisView(), StageDensity());   // the terms' density state, as ForceTermForces
+    return Ham()->MakeTermVirials(BasisView(), StageDensity(), itsImp->st.get());
 }
 // The whole virial at the converged density and its energy-weighted W (the overlap's virial, the Pulay term, is W's).
 rmat3d_t SolidCalculation::ForceVirial() const
 {
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::ForceVirial: no converged run");
     const BlockedMatrix W=MakeEnergyWeightedDensity();
-    Ham()->RefreshForDensity(itsImp->bs.get(), StageDensity());
-    return Ham()->MakeVirial(itsImp->bs.get(), StageDensity(), W, itsImp->st.get());
+    Ham()->RefreshForDensity(BasisView(), StageDensity());
+    return Ham()->MakeVirial(BasisView(), StageDensity(), W, itsImp->st.get());
 }
+SolidCalculation::TermsAtD SolidCalculation::ForceTermsAt(const SavedState& state) const
+{
+    const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
+    auto cd=RestoreDensity(state, *BasisView(), g, itsImp->setup->densityMaker);
+    if (!cd) throw std::logic_error("SolidCalculation::ForceTermsAt: the stated D does not restore onto the run's basis: "+cd.Error().details);
+    const qchem::ChargeDensity::cDM_CD* d=cd->get();
+    Ham()->RefreshForDensity(BasisView(), d);
+    TermsAtD R{Ham()->MakeTermEnergies(d), {}};
+    const std::vector<Spin> spins = g==SpinGroup::Polarized ? std::vector<Spin>{Spin::Up,Spin::Down} : std::vector<Spin>{Spin::None};
+    for (Spin s : spins)
+        BasisView()->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* run)
+        {
+            std::vector<hmat_t<dcmplx>> hs;
+            auto take=[&](const auto& ms)
+            {
+                for (const auto& m : ms)
+                {
+                    const size_t n=m.rows();
+                    hmat_t<dcmplx> h(n);
+                    for (size_t r=0;r<n;r++) for (size_t c=r;c<n;c++) h(r,c)=dcmplx(m(r,c));
+                    hs.push_back(std::move(h));
+                }
+            };
+            if constexpr (std::is_same_v<U,double>) take(RealBlockOf(*Ham()).MakeTermMatrices(run,s,d));
+            else                                    take(Ham()->MakeTermMatrices(run,s,d));
+            R.H.push_back(std::move(hs));
+        });
+    return R;
+}
+
 std::vector<Hamiltonian::TermEnergy> SolidCalculation::FrozenTermEnergiesAt(const UnitCell& cell) const
 {
-    const SavedState D=Carry();
+    const SavedState D=MakeGeometryCarry();
     const SolidSetup& S=*itsImp->setup;
     const Lattice_3D lat=S.lattice.WithCell(cell);
     // The molecular basis AT the strained centres (a Gaussian's centre moves, its shape is kept): the setup's frozen recipe, as a session
@@ -4757,12 +5031,12 @@ std::vector<Hamiltonian::TermEnergy> SolidCalculation::FrozenTermEnergiesAt(cons
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->BuildPoint(itsImp->setup, lat, mol);
     const SpinGroup g=c->itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
-    auto seed=RestoreDensity(D, *c->itsImp->bs, g, c->itsImp->setup->densityMaker);
+    auto seed=RestoreDensity(D, *c->BasisView(), g, c->itsImp->setup->densityMaker);
     if (!seed) throw std::logic_error("SolidCalculation::FrozenTermEnergiesAt: the density does not fit the point: "+seed.Error().details);
     c->BuildRun(seed.TakeValue(), SCFParams{}, SCFAccelerators::Type::Auto, SCFRecipe::Auto, /*restored*/false, /*exactResume*/false);   // the Hamiltonian
-    auto cd=RestoreDensity(D, *c->itsImp->bs, g, c->itsImp->setup->densityMaker);
+    auto cd=RestoreDensity(D, *c->BasisView(), g, c->itsImp->setup->densityMaker);
     if (!cd) throw std::logic_error("SolidCalculation::FrozenTermEnergiesAt: the density does not fit the point: "+cd.Error().details);
-    c->Ham()->RefreshForDensity(c->itsImp->bs.get(), cd->get());
+    c->Ham()->RefreshForDensity(c->BasisView(), cd->get());
     return c->Ham()->MakeTermEnergies(cd->get());
 }
 const WaveFunction::cWaveFunction& SolidCalculation::ResponseWaveFunction() const
@@ -4776,13 +5050,12 @@ const WaveFunction::cWaveFunction& SolidCalculation::ResponseWaveFunction() cons
 // attaching telemetry late cannot silently disarm the outcome detectors.
 void   SolidCalculation::OnIteration(Observer obs)      { CalculationImp::OnIteration(std::move(obs)); AttachProbes(); }
 bool   SolidCalculation::DidConverge()    const         { return itsImp->converged; }
-size_t SolidCalculation::IterationCount() const         { return Iterator()->GetIterationCount(); }
 size_t SolidCalculation::StoppedStageIterations() const { return itsImp->stoppedStageIterations; }
 
 const RunDiagnostics& SolidCalculation::Diagnostics() const { return itsImp->diag; }
 
 qcMesh::MeshParams  SolidCalculation::ResolvedQuadratureMesh() const { return itsImp->setup->quadratureMesh; }
-const BasisSet::Complex_BS& SolidCalculation::Basis() const { return *itsImp->bs; }
+const BasisSet::Complex_BS& SolidCalculation::Basis() const { return *BasisView(); }
 
 
 //====================================================================================================
@@ -4832,12 +5105,12 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
                 becke=becke->Regridded({.quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder),
                                         .why="a geometry run's first point enters the Becke ladder at the rung the target needs"});
             const auto& b=setup->opts.solid.beckeLadder;
-            std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<BeckeName(becke->quadratureMesh)
+            std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<qcMesh::BeckeRungName(becke->quadratureMesh, becke->InvariantQuadratureMesh())
                      <<"  (no rigorous bound; calibrated entry: angular "<<b.angularError53*std::pow(b.angularFactor, (becke->quadratureMesh.angularDegree-53)/6.0)
                      <<", radial "<<b.radialError100*std::pow(b.radialFactor, (becke->quadratureMesh.nRadial-100)/20.0)<<", target "<<target<<")"<<std::endl;
             {
                 qchem::report::Scope here("beckeEntry");
-                qchem::report::Set("mesh", BeckeName(becke->quadratureMesh));
+                qchem::report::Set("mesh", qcMesh::BeckeRungName(becke->quadratureMesh, becke->InvariantQuadratureMesh()));
                 qchem::report::Set("target", target);
             }
             setup=std::move(becke);
@@ -4846,62 +5119,56 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
     return setup;
 }
 
-std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<const SolidSetup> setup, const Lattice_3D& lat,
-                                                               std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
-                                                               const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,
-                                                               std::shared_ptr<RunControl> control, bool needForces, bool needStress)
+std::unique_ptr<SolidCalculation> SolidCalculation::MakePoint(const SolidGeometryModel& model, const SolidGeometryPoint& at,
+                                                              const SCFParams& startParams, Observer onIteration, std::shared_ptr<RunControl> control)
 {
-    // A gradient request the point's Hamiltonian cannot meet stops the point after its Hamiltonian and BEFORE its SCF.
-    auto refused=[&](const SolidCalculation& p){ return (needForces && !p.MissingGradients().empty()) || (needStress && !p.MissingVirials().empty()); };
-    if (schedule.empty())
-        throw std::runtime_error("SolidCalculation: an EMPTY schedule has no meaning -- pass at least one stage.");
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->CalculationImp::OnIteration(std::move(onIteration));
     c->Control(std::move(control));   // the session's run control, before any SCF of this point polls it
     // A SURFACE POINT: its client consumes matrix elements (a geometry -- forces, a path), so a pilot sizes on max|dH_ij|.
     c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;
-    setup=GeometryClientSetup(std::move(setup));   // the rigorous pilot start and the XC mesh that follows the atoms (PrepareGeometryPoint too)
+    c->itsImp->carry=model.DensityCarry();
+    auto setup=GeometryClientSetup(model.Setup());   // the rigorous pilot start and the XC mesh that follows the atoms (PrepareGeometryPoint too)
+    qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
+    c->BuildPoint(std::move(setup), at.lattice, at.mol);
+    // POLICY RunRastersAndTablesMemory, at every point (a strain resizes the rasters): thrown, as this door throws every refusal.
+    if (auto r=c->AdmitRunRasters(SizesOf(c->itsImp->ladder), /*beforeTheLadder*/false))
+        throw policy::Refused("RunRastersAndTablesMemory", "REFUSED ON RESOURCES: "+r->Summary());
+    c->BuildHamiltonian(startParams);
+    return c;
+}
+
+void SolidCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule)
+{
+    if (schedule.empty())
+        throw std::runtime_error("SolidCalculation: an EMPTY schedule has no meaning -- pass at least one stage.");
     {
         qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
-        c->BuildPoint(std::move(setup), lat, std::move(mol));
-        // POLICY RunRastersAndTablesMemory, at every point (a strain resizes the rasters): thrown, as this door throws every refusal.
-        if (auto r=c->AdmitRunRasters(SizesOf(c->itsImp->ladder), /*beforeTheLadder*/false))
-            throw policy::Refused("RunRastersAndTablesMemory", "REFUSED ON RESOURCES: "+r->Summary());
         if (!carry)
         {
-            c->BuildRun(nullptr, schedule.front().params, schedule.front().accelerator, schedule.front().recipe, /*restored*/false, /*exactResume*/false);
-            if (refused(*c)) return c;   // refused before any SCF (the caller discards it)
+            StartFrom(nullptr, schedule.front().params, schedule.front().accelerator, schedule.front().recipe, /*restored*/false, /*exactResume*/false, /*adopt*/false);
             std::optional<qchem::report::Row> stageRow;   // a 2+ stage schedule files each stage in its own row (as the base schedule does)
             if (schedule.size()>1) { stageRow.emplace("stages"); qchem::report::Set("stage", 0L); }
-            (void)c->ConvergeStage(schedule.front().params);
+            (void)ConvergeStage(schedule.front().params);
         }
         else
         {
             // THE CARRY: the previous point's D, block for block, onto this point's basis -- the same recipe at moved atoms, so the
             // block layout (k, size, realness) is the one RestoreDensity asserts.  A WorkingDensity, NOT a restored one: the
             // Hamiltonian moved with the atoms, so the Auto policy's carried-stage branch (Null + Pulay on D) applies.
-            const SpinGroup g=c->itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
-            std::optional<SavedState> moved;
-            if (lowdin) { moved=*carry; LowdinCarry(*moved, *c->itsImp->bs, g); carry=&*moved; }
-            auto cd=RestoreDensity(*carry, *c->itsImp->bs, g, c->itsImp->setup->densityMaker);
-            if (!cd) throw std::logic_error("SolidCalculation::AtGeometry: the carried density does not fit the new point: "+cd.Error().details);
+            const SpinGroup g=itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
+            SavedState moved=carry->state;
+            CarryOnto(moved, *BasisView(), g, itsImp->carry);   // the model's rule (AO: D verbatim, the overlap swapped)
+            auto cd=RestoreDensity(moved, *BasisView(), g, itsImp->setup->densityMaker);
+            if (!cd) throw std::logic_error("SolidCalculation::ConvergeFrom: the carried density does not fit the new point: "+cd.Error().details);
             const SCFStage& last=schedule.back();
-            c->BuildRun(cd.TakeValue(), last.params, last.accelerator, last.recipe, /*restored*/false, /*exactResume*/false);
-            if (refused(*c)) return c;   // refused before any SCF (the caller discards it)
-            (void)c->ConvergeStage(last.params);
+            StartFrom(cd.TakeValue(), last.params, last.accelerator, last.recipe, /*restored*/false, /*exactResume*/false, /*adopt*/false);
+            (void)ConvergeStage(last.params);
         }
     }
-    if (!carry && schedule.size()>1) c->RunRestOf(schedule);
-    c->CalibrateRasters(schedule.back().params);   // C2 step 3: on an unresolved setup (a session's first point) the pilot sizes the rasters
-    return c;
-}
-
-std::vector<std::string> SolidCalculation::MissingGradients() const
-{
-    if (!Ham()) throw std::logic_error("SolidCalculation::MissingGradients: no Hamiltonian yet");
-    std::vector<std::string> missing=Ham()->MissingGradients(itsImp->bs.get(), itsImp->st.get());
-    if (auto why=policy::PartitionForcesRefusal(itsImp->setup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
-    return missing;
+    if (!carry && schedule.size()>1) RunRestOf(schedule);
+    CalibrateRasters(schedule.back().params);   // C2 step 3: on an unresolved setup (a session's first point) the pilot sizes the rasters
+    ReportRunSCF();   // the point's run total (scfTotal), as Converge files it
 }
 
 BlockedMatrix SolidCalculation::MakeEnergyWeightedDensity() const
@@ -4909,24 +5176,16 @@ BlockedMatrix SolidCalculation::MakeEnergyWeightedDensity() const
     const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
     if (!wf || !StageDensity()) throw std::logic_error("SolidCalculation::MakeEnergyWeightedDensity: no converged run");
     BlockedMatrix W=wf->MakeEnergyWeightedDensity();
-    ProjectSpinPairs(W, *itsImp->bs, wf->GetSpinGroup());   // composed as the run's D is (a magnetic group's pairs)
+    ProjectSpinPairs(W, *BasisView(), wf->GetSpinGroup());   // composed as the run's D is (a magnetic group's pairs)
     return W;
 }
 
-rvec3vec_t SolidCalculation::MakeForces() const
+rmat3d_t SolidCalculation::MakeStress() const
 {
-    if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::MakeForces: no converged run");
-    const BlockedMatrix W=MakeEnergyWeightedDensity();
-    Ham()->RefreshForDensity(itsImp->bs.get(), StageDensity());   // the terms' density state (a post-SCF audit may have moved it)
-    return Ham()->RefreshFor(itsImp->bs.get(), StageDensity()).Forces(W, itsImp->st.get());
-}
-
-rmat3d_t SolidCalculation::MakeStress(const UnitCell& cell) const
-{
+    const UnitCell& cell=itsImp->lat->GetUnitCell();   // the cell this point was built on
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::MakeStress: no converged run");
     const BlockedMatrix W=MakeEnergyWeightedDensity();
-    Ham()->RefreshForDensity(itsImp->bs.get(), StageDensity());
-    return Ham()->RefreshFor(itsImp->bs.get(), StageDensity()).Stress(W, cell);
+    return Ham()->RefreshFor(BasisView(), StageDensity()).Stress(W, cell);   // RefreshFor runs the refresh (a post-SCF audit may have moved it)
 }
 
 SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
@@ -4943,74 +5202,36 @@ SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
     std::vector<rvec3_t> f(F.size());
     for (size_t a=0;a<F.size();a++) f[a]=F[a];
     g.point.forces=std::move(f);
-    if (stress) g.point.stress=MakeStress(itsImp->setup->lattice.GetUnitCell());
+    if (stress) g.point.stress=MakeStress();
     return g;
 }
 
 std::vector<std::string> SolidCalculation::MissingVirials() const
 {
-    if (!Ham()) throw std::logic_error("SolidCalculation::MissingVirials: no Hamiltonian yet");
-    std::vector<std::string> missing=Ham()->MissingVirials(itsImp->bs.get(), itsImp->st.get());
+    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingVirials: no Hamiltonian yet");
+    std::vector<std::string> missing=Ham()->MissingVirials(BasisView(), itsImp->st.get());
     if (auto why=policy::PartitionForcesRefusal(itsImp->setup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
     return missing;
 }
 
-SavedState SolidCalculation::Carry() const
-{
-    const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (!wf) throw std::logic_error("SolidCalculation::Carry: no wave function yet");
-    return SnapshotState(*itsImp->bs, *wf);
-}
 
 //! One geometry point: the structure its molecular basis is built over, that basis, and the calculation -- declared in that
 //! order so the calculation (which holds the Bloch basis over \c mol) dies first and the atoms last.
-struct SolidSession::Point
-{
-    std::shared_ptr<const Structure>         cell;
-    std::shared_ptr<const BasisSet::Real_BS> mol;
-    std::unique_ptr<SolidCalculation>        calc;
-    rmat3d_t                                 A;   //!< the geometry this point was converged at (cell columns, bohr) ...
-    std::vector<rvec3_t>                     R;   //!< ... and its positions: a ConvergeAt asking for exactly these is answered from it
-    std::optional<UnitCell>                  unitCell;   //!< that cell, for the point's stress
-};
-
 SolidSession::SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration,
-                           Carry carry)
-    : itsSetup(std::move(setup)), itsSchedule(std::move(schedule)), itsObserver(std::move(onIteration)), itsCarry(carry)
-{
-    if (itsSchedule.empty()) throw std::invalid_argument("SolidSession: an EMPTY schedule has no meaning -- pass at least one stage.");
-    // A SESSION'S POINTS ARE GEOMETRY CLIENTS (they consume H): their image-tail screen and pair routing are the matrix-element calibrations (policies ImageTailScreen, PairRoutingEps), bound HERE
-    // so every point's basis, made from this setup's frozen recipe (or the reference basis itself), carries it.  AtGeometry's
-    // GeometryClientSetup then finds it already re-bound.
-    if (auto h=itsSetup->ForClient(BasisSet::Gaussian::ClientConsumes::MatrixElements)) itsSetup=std::move(h);
-    if (!itsSetup->imposed && !itsSetup->planeWave && itsSetup->opts.solid.quadratureMeshSymmetric.value())
-        throw std::invalid_argument("SolidSession: a FREE setup with meshSymmetric=true builds its XC mesh invariant under the group "
-                                    "detected at EACH geometry, so the mesh switches as the atoms move and the surface jumps -- resolve "
-                                    "the setup with RunOptions::Solid::quadratureMeshSymmetric=false (deck solid.meshSymmetric false) (the plain atom-centred mesh)");
-}
+                           CarryRule carry)
+    // THE MODEL (V-PES-ISP step 2a): the setup re-bound for a geometry client and the meshSymmetric refusal are its constructor's.
+    : tBOSurface(std::make_unique<SolidGeometryModel>(std::move(setup), carry), std::move(schedule), std::move(onIteration))
+{}
 SolidSession::SolidSession(std::unique_ptr<SolidCalculation> converged, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration,
-                           Carry carry)
+                           CarryRule carry)
     : SolidSession(converged ? converged->SizedSetup() : throw std::invalid_argument("SolidSession: no converged run to adopt"),
                    std::move(schedule), std::move(onIteration), carry)
 {
-    if (!converged->Result())
-        throw std::invalid_argument("SolidSession: the run to adopt has not converged -- it would seed the next point with a density that is not one");
-    Control(converged->GetControl());   // the adopted run's control reaches every later point (the deck's relax: rundeck's runctl)
-    auto point=std::make_unique<Point>();
-    point->cell=itsSetup->lattice.GetStructure();
-    point->mol=converged->SizedSetup()->mol;   // the ADOPTED run's own basis (an energy run binds eps / η_tail,E; the session's later points, eps / η_tail,H)
-    point->A=itsSetup->lattice.GetUnitCell().GetCellMatrix();
-    point->unitCell=itsSetup->lattice.GetUnitCell();
-    itsSetup->structure->ForEachSite([&](int, const rvec3_t& r, bool){ point->R.push_back(r); });
-    point->calc=std::move(converged);
-    itsPoint=std::move(point);
-    itsLastRasters="piloted";   // the adopted run's own pilot
-    itsPointsRun=1;
+    AdoptConverged(std::move(converged));
 }
-SolidSession::~SolidSession() = default;
 
 SolidGeometryRun MakeSolidGeometryRun(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule,
-                                      SolidCalculation::Observer onIteration, SolidSession::Carry carry, bool relaxCell)
+                                      SolidCalculation::Observer onIteration, CarryRule carry, bool relaxCell)
 {
     if (!setup) throw std::invalid_argument("MakeSolidGeometryRun: no setup");
     if (relaxCell && !(setup->opts.solid.cellStrainAllowance>0.0))
@@ -5028,230 +5249,6 @@ SolidGeometryRun MakeSolidGeometryRun(std::shared_ptr<const SolidSetup> setup, s
     else           run.map=std::make_unique<const WyckoffMap>(ref, ops, 1e-4*aMax);
     return run;
 }
-
-PESGeometry SolidSession::Reference() const
-{
-    PESGeometry g;
-    g.cell=itsSetup->lattice.GetUnitCell().GetCellMatrix();
-    itsSetup->structure->ForEachSite([&](int Z, const rvec3_t& r, bool){ g.R.push_back(r); g.Z.push_back(Z); });
-    return g;
-}
-const SolidCalculation* SolidSession::Current() const {return itsPoint ? itsPoint->calc.get() : nullptr;}
-
-//------------------------------------------------------------------------------------------------------------------------------------
-// THE CELL-FOLLOWING RULE (the cell half, doc/Records/CellHalf_Design.md §3 and §4 step 2; ruled 2026-11-10).  A free function of the
-// setup and the asked geometry, so it moves as it is when the PES leaves the session (V-PES-ISP: the composer will call it).
-//
-// THE FROZEN RULE: a strained point decides no size of its own.  The setup's reference cell carries its SIZING BOX ((1+s) A_ref, set
-// by SolidSetup's strain-allowance policy), the point's cell is built at the asked A with that same sizing box, and every library that
-// sizes a discrete set (BuildGs, a raster's Nyquist count, a uniform mesh) decides it on the sizing box -- so every point keeps the
-// reference's index sets and grid counts, and E(A) is smooth.  The allowance is what makes that sound: within it no G set is short of
-// its cutoff at the actual cell (|B' m| <= σ_max |B m|, σ_max the largest principal stretch of F = A A_ref⁻¹) and no raster short
-// of its demand (|a'_i| <= σ_max |a_i|).  Beyond it the point is REFUSED (CellChange): re-resolving at the new cell is the NEXT run's
-// business (pin 31 catch 2), and silently re-sizing would make the surface jump.
-namespace
-{
-struct FollowedCell
-{
-    UnitCell cell;
-    bool     cellMoved=false;
-};
-
-//! The largest principal stretch of F: √ of the largest eigenvalue of FᵀF.
-double LargestStretch(const rmat3d_t& F)
-{
-    const rmat3d_t C=Transpose(F)*F;
-    rhmat_t M(3);
-    for (size_t i=0;i<3;++i) for (size_t j=i;j<3;++j) M(i,j)=C(i+1,j+1);
-    rvec_t w; rmat_t U;
-    blazem::eigen(M, w, U);
-    double l=0.0; for (size_t i=0;i<3;++i) l=std::max(l, w[i]);
-    return std::sqrt(l);
-}
-
-Outcome<FollowedCell, PESFailure> FollowCell(const SolidSetup& S, const rmat3d_t& A, const std::vector<rvec3_t>& R)
-{
-    using O=Outcome<FollowedCell, PESFailure>;
-    using Why=PESFailure::Why;
-    const UnitCell& ref=S.lattice.GetUnitCell();
-    const rmat3d_t& Aref=ref.GetCellMatrix();
-    double dA=0.0, scale=0.0;
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) { dA=std::max(dA, std::fabs(A(i,j)-Aref(i,j))); scale=std::max(scale, std::fabs(Aref(i,j))); }
-    if (!(dA>1e-12*scale))
-    {
-        FollowedCell f{ref, false};
-        f.cell.MoveSites(R);
-        return O::Ok(std::move(f));
-    }
-    const double s=S.opts.solid.cellStrainAllowance;
-    if (s==0.0)
-        return O::Fail({Why::CellChange, "the cell moved (max |dA| = "+std::to_string(dA)+" bohr) and the setup states no strain allowance: its "
-                        "sizes were decided for ONE cell -- resolve it with RunOptions::cellStrainAllowance > 0 to let a geometry "
-                        "run follow the cell (the frozen rule), or resolve a new setup at that cell"});
-    const double stretch=LargestStretch(A*Invert(Aref));
-    if (stretch>1.0+s)
-        return O::Fail({Why::CellChange, "the cell's largest principal stretch from the reference is "+std::to_string(stretch)+", beyond the "
-                        "setup's strain allowance 1+"+std::to_string(s)+": its frozen G sets and rasters would fall short of their cutoffs "
-                        "-- resolve a new setup at a cell nearer this one (or with a larger allowance)"});
-    FollowedCell f{UnitCell(A), true};
-    f.cell.SetSizingCell(ref.SizingGeometry().GetCellMatrix());   // the frozen rule: the REFERENCE's sizing box, never this cell's
-    size_t a=0;
-    for (Site site : ref.Sites()) { site.R=R[a++]; f.cell.Insert(site); }   // every site's decoration rides (spinFlip, netCharge)
-    return O::Ok(std::move(f));
-}
-}
-
-Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
-                                                      const PESRequest& want)
-{
-    using O=Outcome<PESPoint, PESFailure>;
-    using Why=PESFailure::Why;
-    const SolidSetup& S=*itsSetup;
-    // THE POINT'S TIMING BREAKDOWN (user 2026-11-22): build + SCF + forces + stress of THIS point, written one level into the row the
-    // caller opened for it and printed, however the point ends.  A driver window: the point's calculation does not print its own.
-    size_t pointIterations=0;
-    struct PointTiming
-    {
-        report::TimingWindow w; const size_t& it;
-        ~PointTiming() { w.Report(it); }
-    } timing{report::TimingWindow((S.opts.label.empty() ? std::string("solid") : S.opts.label)+" point "+std::to_string(++itsPointsRun)), pointIterations};
-    const UnitCell&   ref=S.lattice.GetUnitCell();
-    const size_t      nAtoms=ref.GetNumAtoms();
-    if (R.size()!=nAtoms)
-        throw std::invalid_argument("SolidSession::ConvergeAt: "+std::to_string(R.size())+" positions for "+std::to_string(nAtoms)+" atoms");
-    if (!cell)
-        throw std::invalid_argument("SolidSession::ConvergeAt: a solid's geometry has a cell -- pass Reference().cell for a fixed-cell step");
-    // FORCES: the point's own Hamiltonian names what it lacks (GeometryOptimizationPlan §13), and NO SCF is spent finding out: the term
-    // set is the SETUP's, the same at every point, so a session that already holds a point asks THAT one here; the first point is built
-    // up to its Hamiltonian, asked, and discarded unconverged (AtGeometry's needForces) -- MissingGradients needs the built terms and
-    // blocks, never the converged density.
-    auto missingForces=[](const std::vector<std::string>& missing)
-    {
-        std::string why="forces: these cannot give their geometry gradient yet (Hamiltonian::MissingGradients):";
-        for (const auto& m : missing) why+="\n    "+m;
-        return O::Fail({Why::NoGradient, why});
-    };
-    // STRESS, the same way: the terms' virials (and the overlap's) name what lacks a cell gradient, from the held point before any SCF.
-    auto missingStress=[](const std::vector<std::string>& missing)
-    {
-        std::string why="stress: these cannot give their cell gradient yet (Hamiltonian::MissingVirials):";
-        for (const auto& m : missing) why+="\n    "+m;
-        return O::Fail({Why::NoGradient, why});
-    };
-    if (want.forces && itsPoint)
-        if (auto missing=itsPoint->calc->MissingGradients(); !missing.empty()) return missingForces(missing);
-    if (want.stress && itsPoint)
-        if (auto missing=itsPoint->calc->MissingVirials(); !missing.empty()) return missingStress(missing);
-    // THE HELD POINT'S OWN GEOMETRY is answered from it, no SCF re-run: same setup, same schedule, same geometry, so the same point (the
-    // adopted run's reference, or a driver re-asking the incumbent).  Exact equality: a geometry that moved by roundoff is a new point.
-    if (itsPoint && itsPoint->A==*cell && itsPoint->R==R)
-        if (auto held=itsPoint->calc->Result())
-        {
-            report::Set("heldPoint", true);   // the row says it re-answered (no build, no SCF)
-            PESPoint p{.energy=held->Energy(), .forces={}, .iterations=0};
-            if (want.forces)
-            {
-                const rvec3vec_t F=itsPoint->calc->MakeForces();
-                std::vector<rvec3_t> f(F.size());
-                for (size_t a=0;a<F.size();a++) f[a]=F[a];
-                p.forces=std::move(f);
-            }
-            if (want.stress) p.stress=itsPoint->calc->MakeStress(*itsPoint->unitCell);
-            return O::Ok(std::move(p));
-        }
-    // THE POINT'S CELL, under the setup's frozen rule (FollowCell): the reference's, or a strained one within the allowance.
-    auto followed=FollowCell(S, *cell, R);
-    if (!followed) return O::Fail(followed.Error());
-    const bool cellMoved=followed->cellMoved;
-    const UnitCell& cellR=followed->cell;
-    double moved=0.0;
-    for (size_t a=0;a<nAtoms;a++) moved=std::max(moved, norm(R[a]-ref.Sites()[a].R));
-    const Lattice_3D latR=S.lattice.WithCell(cellR);
-
-    // THE IMPOSED GROUP must survive (Q4): a geometry that lowers it is a NEW setup, the user's choice -- never a silent re-fold.  A
-    // THROW, not an Outcome: every driver that moves atoms off the group runs a lower-group setup, so this is a wiring defect.
-    if (S.imposed && (moved>0.0 || cellMoved))
-    {
-        if (const size_t now=S.KeptOps(latR).size(), was=S.KeptOps(S.lattice).size(); now<was)
-            throw std::invalid_argument("SolidSession::ConvergeAt: these positions keep "+std::to_string(now)+" of the imposed group's "+std::to_string(was)
-                                        +" operations -- step through a map that keeps the group (WyckoffMap, CellWyckoffMap), or resolve a new setup with the lower group");
-    }
-
-    auto point=std::make_unique<Point>();
-    point->cell=latR.GetStructure();
-    point->A=*cell;
-    point->R=R;
-    point->unitCell=cellR;
-    if (moved==0.0 && !cellMoved) point->mol=S.mol;   // the reference itself: the setup's own basis, bit for bit
-    else if (S.planeWave)    point->mol=S.mol;   // a plane-wave basis does not follow the atoms or the cell (the Gaussian one is unread)
-    else if (!S.recipe)
-        throw std::invalid_argument("SolidSession: the atoms moved, but the setup was resolved from a PRE-BUILT basis that cannot follow "
-                                    "them -- resolve it from a GaussianBasisRecipe");
-    else
-    {
-        // THE FROZEN RECIPE at R -- and the conditioning window it was trimmed in (Q3).  The vet loop, asked about this geometry
-        // with the frozen trim as its base, must find NOTHING more to drop at the run's orthoTol; if it does, the point is refused
-        // rather than silently run on a different basis (re-trimming per step would make the surface discontinuous).
-        const GaussianBasisRecipe& recipe=*S.recipe;
-        if (S.opts.orthoTol>0.0)
-        {
-            auto make=[&](const BasisSet::Gaussian::LMultipletTrim& t)
-            {
-                GaussianBasisRecipe r=recipe;
-                r.trim.removed.insert(r.trim.removed.end(), t.removed.begin(), t.removed.end());
-                return r.Make(*point->cell, latR.GetUnitCell(), *S.pp);
-            };
-            BasisSet::Lattice::VetTrimResult vet;
-            {
-                qchem::report::Scope here("basisTrim");   // the re-vet files its verdict one level in (as SolidSetup's first vet)
-                vet=BasisSet::Lattice::VetStageTrim(latR, MakeMeshMaker(latR.GetUnitCell()), make, {.images=S.opts.solid.images, .kShift=S.opts.solid.kShift, .tol=recipe.tolerances}, S.opts.orthoTol);   // the tolerances make() binds
-            }
-            if (!vet.trim.empty())
-            {
-                std::ostringstream os; vet.trim.Write(os);
-                return O::Fail({Why::BasisConditioning, "at these positions the frozen basis is near-dependent at orthoTol "
-                                +std::to_string(S.opts.orthoTol)+": the ortho step would drop "+os.str()+" -- the basis left the window "
-                                "its trim was decided in (resolve a new setup at a geometry nearer this one)"});
-            }
-            point->mol=std::move(vet.mol);
-        }
-        else point->mol=recipe.Make(*point->cell, latR.GetUnitCell(), *S.pp);
-    }
-
-    // THE CARRY, then release the previous point before building the next (one point's memory at a time).
-    std::optional<SavedState> carry;
-    if (itsPoint) carry=itsPoint->calc->Carry();
-    itsPoint.reset();
-    point->calc=SolidCalculation::AtGeometry(itsSetup, latR, point->mol, carry ? &*carry : nullptr, itsSchedule, itsCarry==Carry::Lowdin,
-                                         itsObserver, GetControl(), want.forces, want.stress);
-    // unconverged when it names a gap: never held, so it never seeds the next point
-    if (want.forces)
-        if (auto missing=point->calc->MissingGradients(); !missing.empty()) return missingForces(missing);
-    if (want.stress)
-        if (auto missing=point->calc->MissingVirials(); !missing.empty()) return missingStress(missing);
-    itsPoint=std::move(point);
-
-    auto out=itsPoint->calc->Result();
-    if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});
-    // THE RASTERS ARE FROZEN at the first converged point (C2 step 3): every later point samples on the rasters this one's pilot settled,
-    // as it runs on the basis the setup froze -- a raster re-sized per point would make the surface jump.
-    itsLastRasters = itsSetup->rastersResolved ? "frozen" : "piloted";
-    report::Set("rasters", itsLastRasters);   // what this point paid (lane H, relax item 5)
-    if (!itsSetup->rastersResolved) itsSetup=itsPoint->calc->SizedSetup();
-    PESPoint p{.energy=out->Energy(), .forces={}, .iterations=out->IterationCount()};
-    pointIterations=p.iterations;
-    // THE DERIVATIVES at the converged D and its energy-weighted W (SolidCalculation::MakeEnergyWeightedDensity, any solid basis).
-    if (want.forces)
-    {
-        const rvec3vec_t F=itsPoint->calc->MakeForces();
-        std::vector<rvec3_t> f(F.size());
-        for (size_t a=0;a<F.size();a++) f[a]=F[a];
-        p.forces=std::move(f);
-    }
-    if (want.stress) p.stress=itsPoint->calc->MakeStress(cellR);
-    return O::Ok(std::move(p));
-}
-
 
 //====================================================================================================
 //  CRYSTAL ORBITALS IN THE 3D VIEW (OpenWork §2 "Crystal orbitals in the GUI's 3D view"; the choices are qchem.BandFields', shared with
@@ -5309,7 +5306,7 @@ Outcome<std::unique_ptr<SolidCalculation::sf_t>, SolidCalculation::FieldRefusal>
     if (!weights) return O::Fail(weights.Error());
     // THE DENSITY: every block's weighted D through the run's own density maker -- the same k weights, symmetry average and spin-pair
     // projection as rho, so the band density of every occupied band of an insulator IS rho.
-    auto cd=RestoreDensity(SnapshotState(blocks, "solid", *weights), *itsImp->bs, StateSpin(), itsImp->setup->densityMaker);
+    auto cd=RestoreDensity(SnapshotState(blocks, "solid", *weights), *BasisView(), StateSpin(), itsImp->setup->densityMaker);
     if (!cd) throw std::logic_error("SolidCalculation::MakeBandDensity: the band D does not fit this run's basis: "+cd.Error().details);
     std::unique_ptr<const ChargeDensity::cDM_CD> owned=cd.TakeValue();
     const ScalarFunction<double>* up  =ChargeDensity::ChannelOf(owned.get(), Spin::Up);
@@ -5398,7 +5395,7 @@ std::vector<SolidCalculation::BandBlock> SolidCalculation::DiagonaliseAtConverge
 std::vector<SolidCalculation::BandBlock> SolidCalculation::RunBasisBandsAtConvergedD(size_t numBands) const
 {
     if (!itsImp->converged || !StageDensity()) throw std::logic_error("SolidCalculation::RunBasisBandsAtConvergedD: no converged density");
-    return DiagonaliseAtConvergedD(*itsImp->bs, *Ham(), numBands);
+    return DiagonaliseAtConvergedD(*BasisView(), *Ham(), numBands);
 }
 
 Outcome<SolidCalculation::BandPath, SolidCalculation::BandRefusal> SolidCalculation::MakeStandardBandPath(size_t pointsPerSegment) const

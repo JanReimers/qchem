@@ -78,6 +78,15 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
   "accelerator": "Null",                  // EVERY kind, its one home (P2): Auto (default: a solid's per-stage policy; DIIS on a molecule
                                           // or an atom) | DIIS | GDM | Ladder | Null (a solid only: a molecule or an atom REFUSES it)
   "imposeSymmetry": false, "spins": [1,-1,0,0],   // spins: the stated magnetic ordering, +1/-1/0 per site (was solid.siteSpins)
+  "subgroup": "D2h",                      // a STATED abelian subgroup of the detected group, IMPOSED instead of the whole group (every kind but the
+                                          //   atom; user ruling 2026-12-17): C1, Ci, Cs, C2, C2h, C2v, D2, D2h, or {"group":"D2h","z":[0,0,1],"x":[1,0,0]}
+                                          //   with its principal (z) and secondary (x) axes; unstated, a molecule takes its own frame, a solid the
+                                          //   Cartesian axes.  Refused (policy ImposedGroup) when it is not a subgroup.  A polarized solid states spins.
+  "occupations": [{"irrep":"B3u","up":1,"down":0}, ...],   // the fill STATED per irrep and spin, HELD (never re-ranked across irreps;
+                                          //   policy StatedOccupations): a molecule's Mulliken labels of its imposed group; an atom's blocks
+                                          //   "s", "p", "p{1,0}" (an m set; the m left out form an empty block); counts add up to the run's
+                                          //   electrons.  NOT on a solid yet (its k-blocks have no irrep blocks).  A kT = 0 integer fill that
+                                          //   splits a degenerate level WARNS and advises these two keys (policy DegenerateIntegerFill).
   "accuracy": 1e-5,                       // THE ONE accuracy target eps (pin 31)
   "xc": { "fit": "Auto", "rho": "exact",  // the Vxc fit basis, the density XC sees
           "exactExchange": 0.25 },        // a MOLECULE's hybrid fraction a in (0,1]: a*K_HF + (1-a)*E_x^LDA + E_c (absent = 0, pure DFT).  LDA
@@ -167,7 +176,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
     "ladder": {"gdm":{...same keys, trust 0.5...}, "eThresh":1e-8, "stall":5, "floor":1e-8, "switchAt":1e-6, "signal":"EnergyChange|Error"} },
   "state":   { "save": "auto", "restartFrom": "NiO_AFM2.r003" },       // CK-1: auto = <outDir>/states/<stem>.h5; a bare NAME (no '/', no .h5) = <outDir>/states/<name>.h5 for save and restartFrom alike (restartFrom's revision stem keeps its lineage); anything else is a path; runs the FINAL stage only.  A shipped deck names its states, never an absolute path: run it with `--out $(scripts/rundir qchem6 <Material>)`
   "postSCF": [                            // post-convergence actions on the converged calculation, IN ORDER; each reports itself; results go in the revision
-    {"estimateHubbardU": {}},                                            // ACBN0 (U,J) from the last iterate
+    {"estimateHubbardU": {}},                                            // ACBN0 (U,J) from the last iterate; "occupancy": "matrix" | "perOrbital" (eq 10a)
     {"hubbardLoop": {"maxOuter":8, "tolU_eV":1e-3}},                     // ACBN0 outer loop
     {"independentResponse": {"nq":2}},                                   // chi0 on an nq^3 q-mesh (nq must divide every kmesh division)
     {"hubbardLinearResponse": {"nq":2, "perturb":[0,1], "tol":1e-8, "maxIter":200, "restart":40}},   // the self-consistent chi on an nq^3 q-mesh (default 1 = q=0 of this cell; complex is never stated -- `solid.forceComplex` is RETIRED, refused by name (2026-11-19): the deck runs the ground state on real TRIM blocks and the response as a second, complex run that adopts the state -- the `ResponseSplit` / `AdoptState` policy rows); U over the q-mesh's supercell

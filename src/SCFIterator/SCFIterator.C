@@ -67,6 +67,22 @@ double GDMEnergyFloorFD(double capacity, double gap, double sigmaE);
 //! \brief What a direct-min stage's line search did at the ENERGY FLOOR (OpenWork 3D): below \c GDMEnergyFloorFD the energy cannot
 //! judge a step, so the search accepts a trial on the DECREASE OF [F,D] instead (E has no vote; its drift is recorded).  The facade files it as policy
 //! GDMEnergyFloor after the stage; the iterator prints it as a hand-off when it first fires.
+//! \brief A DEGENERATE LEVEL FILLED BY INTEGERS at the stage's first fill (user ruling 2026-12-17, "(b) with (c), warn not refuse"): per
+//! block, a level -- orbitals within the stage's \c MergeTol of its lowest -- that holds some electrons but not all, unevenly (orbital by
+//! orbital).  Such a fill picks an orientation the Hamiltonian does not: the SCF then has a FLAT direction (rotations inside the shell)
+//! and may crawl along it.  A FACT for the facade, which owns the policy (DegenerateIntegerFill): it warns and advises.
+struct DegenerateFillRecord
+{
+    struct Level
+    {
+        std::string block;       //!< the block's label (Irrep::Label)
+        double      energy=0;    //!< the level's lowest eigenvalue (Ha)
+        size_t      orbitals=0;  //!< orbitals in the level
+        double      electrons=0; //!< electrons the fill put in it
+    };
+    std::vector<Level> levels;   //!< empty = no degenerate level was split
+};
+
 struct EnergyFloorRecord
 {
     bool   fired        = false;   //!< the stage reached the floor at least once
@@ -259,13 +275,11 @@ public:
     using BoundaryHook = std::function<bool(size_t iteration)>;   //!< \a iteration: the one that just ended (this Iterate's count)
 
     virtual ~SCFIterator() = default;
-    //! Iterate resolves \c ipar.Mixer first (\c ResolveMixing), so \c Mixing::Auto becomes this run's mixer.
+    //! Iterate on \a ipar, whose mixer is RESOLVED (\c Mixer never \c Auto, its knobs filled): the policy layer resolves it (qchem.SCFRecipe
+    //! \c ResolveStageMixer, OOD-SOLID G5), and a direct driver (a library test) states Linear, Kerker or Pulay.  THROWS
+    //! \c std::logic_error on \c Auto, on a G-space mixer this run cannot build, and on a density history beside an accelerator that keeps a
+    //! Fock history (R1.1): broken invariants, since the policy layer refuses each of them before anything is built.
     virtual bool Iterate(const SCFParams& ipar) = 0;
-    //! \a p with \c Mixer resolved for THIS run (never \c Auto): the mixer \c Iterate will build.  Public for the
-    //! facade, which prints the mixer on its banner and caps a restart's LINEAR step -- both must see the resolved
-    //! mixer, not the caller's \c Auto.  \a autoRecipe = what \c Auto becomes where it is not linear: the facade's POLICY
-    //! (\c qchem::AutoMixingRecipe, OOD-SOLID-Cleanup G4 item 3), stated by every caller -- the library picks no recipe here.
-    virtual SCFParams ResolveMixing(const SCFParams& p, const MixingRecipe& autoRecipe) const = 0;
     virtual void SetObserver(Observer obs) = 0;
     virtual void SetBoundaryHook(BoundaryHook hook) = 0;
     //! The trace's optional columns (\c TraceColumns), stated by the facade that builds this iterator, before \c Iterate (the header is
@@ -288,6 +302,9 @@ public:
     //! \brief What the last \c Iterate's line search did at GDM's energy floor (\c EnergyFloorRecord; \c fired false = never reached it).
     //! The facade, which owns policy, files it as policy GDMEnergyFloor after the stage.
     virtual const EnergyFloorRecord& EnergyFloor() const = 0;
+    //! \brief The degenerate levels the last \c Iterate's FIRST fill split by integers (\c DegenerateFillRecord).  The facade files it as
+    //! policy DegenerateIntegerFill after the stage.
+    virtual const DegenerateFillRecord& DegenerateIntegerFills() const = 0;
 };
 
 template <class T> class tSCFIterator : public virtual SCFIterator
@@ -349,10 +366,14 @@ private:
 public:
     virtual ~tSCFIterator();
     bool Iterate(const SCFParams& ipar) override;
-    SCFParams ResolveMixing(const SCFParams& p, const MixingRecipe& autoRecipe) const override;
     //! R1.3: print \a h in the one hand-off format; \a reseat re-seats the field mixer on the current D (history dropped).
     //! Returns whether anything was re-seated.
     bool HandOff(const HandOffRequest& h, bool reseat);
+    //! Rebuild the (adaptive, linear) mixer under SCFParams::DeclinedDirectMinRelax and say why: the one place the waiting / declined
+    //! direct minimiser's ceiling is installed (CLAUDE.md: 0.2-0.3, never 1.0).  Sets \c itsDeclinedRelaxApplied.
+    void CapLinearStepForDirectMin(const SCFParams& ipar, const std::string& why);
+    //! \c Iterate's demand on its params: a RESOLVED mixer this run can build (THROWS \c std::logic_error otherwise; see \c Iterate).
+    void RequireResolvedMixer(const SCFParams& p) const;
 
     // The face's telemetry wiring (\c SCFIterator): display and run control, never physics.
     void SetObserver(Observer obs) override {itsObserver=std::move(obs);}
@@ -403,6 +424,7 @@ public:
     bool                Converged() const override {return itsConverged;}
     const std::string&  UnphysicalStop() const [[clang::lifetimebound]] override {return itsUnphysicalStop;}
     const EnergyFloorRecord& EnergyFloor() const [[clang::lifetimebound]] override {return itsEnergyFloor;}
+    const DegenerateFillRecord& DegenerateIntegerFills() const [[clang::lifetimebound]] override {return itsDegenerateFills;}
 
 protected:
     // --- PER-SYSTEM iteration display (doc/GPWPlan1.md item 2) -------------------------------------------
@@ -453,7 +475,8 @@ protected:
     //! needs is passed in, so iterator state stays private.
     virtual std::unique_ptr<qchem::ChargeDensity::tDensityMixer<T>>
         CreateMixer(const SCFParams& ipar, const tbs_t<T>* bs, const tDM_CD<T>* seed) const;
-    //! Can this run mix the density in G space (Kerker / Pulay)?  Decides what \c ResolveMixing turns \c Mixing::Auto into.
+    //! Can this run mix the density in G space (Kerker, Kerker-preconditioned Pulay)?  \c Iterate's invariant check: the policy layer
+    //! knows it by structure (a cell yes, a molecule or an atom no) and resolves the mixer from that.
     virtual bool MixesInGSpace(const tbs_t<T>*, const tDM_CD<T>*) const {return false;}
 
 private:
@@ -535,6 +558,11 @@ private:
     bool            itsConverged;
     bool            itsAdopting=false;   //!< built with SeedRole::Adopted: AdoptConvergedOrbitals installs the state, Iterate refuses
     bool            itsDeclinedRelaxApplied=false;   //!< the declined-GDM linear ceiling (SCFParams::DeclinedDirectMinRelax) is in force
+    //! This Iterate began from a CARRIED density (SeedRole WorkingDensity / ExactResume): its iteration 1 is no seed.  A RESTORED stage
+    //! decides its first linear step from [F[D_out],D_out] at its first output, read BEFORE the mix (not [F[D_in],D_in], which needs a new
+    //! WaveFunction hub face: the hub's GradientNormAt reads only its own orbitals' D), and caps a direct-min bail's fallback step.
+    bool            itsStageCarried=false;
+    SCFParams       itsStageParams;          //!< this Iterate's resolved parameters (the restored stage's capped fallback rebuilds the mixer from them)
     bool            itsGeodesicTaken=false;   //!< the last \c DirectMinStep committed a geodesic (else it fell back to a MIXED step)
     //! THE ENERGY OF A COMMITTED GEODESIC POINT, ALREADY IN HAND (OpenWork [G7] "GDM below the energy floor", lane A 2026-12-07).  Set by the
     //! loop to the row's E when the iteration committed a geodesic step: the next \c DirectMinStep starts AT that point under the same held
@@ -555,6 +583,8 @@ private:
     double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
     EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate
+    DegenerateFillRecord itsDegenerateFills;   //!< \c DegenerateIntegerFills: reset by every Iterate, recorded at its first fill
+    bool itsDegenerateFillsRead=false;          //!< this Iterate read them already (a fresh seed's iteration-0 orbitals)
     //! STEP MEMORY (OpenWork [G7], lane A 2026-12-05): the geodesic t the last line search accepted; the next one starts its halving
     //! there, not at the model's t = 1 (reset to 1 by every Iterate).  See DirectMinStep.
     double          itsLineMemoryT=1.0;

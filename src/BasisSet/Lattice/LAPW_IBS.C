@@ -32,8 +32,8 @@ export namespace qchem::BasisSet::Lattice
 
 //! \brief Linearized Augmented Plane Wave basis for one k-point (single origin muffin-tin sphere).
 class LAPW_IBS
-    : public virtual BasisSet::Orbital_1E_IBS<dcmplx>
-    , public         BasisSet::IrrepBasisSetImp<dcmplx>
+    : public virtual ::qchem::BasisSet::Orbital_1E_IBS<dcmplx>
+    , public         IrrepBasisSetImp<dcmplx>
     , public         Symmetry::IdentityRepresentation<dcmplx>   // identity at E only: no imposition client (S3)
 {
 public:
@@ -42,7 +42,7 @@ public:
     //! nuclear charge of the (single, origin) atom -- muffin-tin potential V=-Znuc/r inside the sphere,
     //! V=0 in the interstitial.  Znuc=0 is the empty lattice (free radial functions, analytic Bessel).
     //! In an augmented method the potential defines the basis, so Znuc is fixed at construction.
-    LAPW_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const ReciprocalLattice& recip, const ivec3_t& N, const ivec3_t& kIndex,
+    LAPW_IBS(const std::shared_ptr<BasisCache>& cache, const ReciprocalLattice& recip, const ivec3_t& N, const ivec3_t& kIndex,
              double Ecut, double Rmt, size_t lmax, double Elin, double Znuc=0.0);
 
     virtual size_t GetNumFunctions() const override {return itsG.size();}
@@ -55,19 +55,19 @@ public:
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
     virtual bool CanPullbackOverlap() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<dcmplx>&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("LAPW", "overlap pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("LAPW", "overlap pullback");}
     virtual bool CanPullbackKinetic() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<dcmplx>&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("LAPW", "kinetic pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("LAPW", "kinetic pullback");}
     virtual bool CanPullbackNuclear() const override {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const hmat_t<dcmplx>&, const Structure*) const override
-        {return BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("LAPW", "nuclear pullback");}
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("LAPW", "nuclear pullback");}
 
     // VectorFunction: interstitial plane-wave value (in-sphere augmentation not evaluated pointwise).
     virtual cvec_t     operator() (const rvec3_t& r) const override;
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, BasisSet::CentreJets<dcmplx>&) const override
-        {return BasisSet::NoGeometryDerivativeYet<size_t>("LAPW", "function jets");}
+    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<dcmplx>&) const override
+        {return ::qchem::BasisSet::NoGeometryDerivativeYet<size_t>("LAPW", "function jets");}
     virtual cvec3vec_t Gradient   (const rvec3_t& r) const override;
 
     virtual std::string Name      () const override {return "LAPW";}

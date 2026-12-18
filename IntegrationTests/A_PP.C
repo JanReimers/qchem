@@ -263,3 +263,47 @@ TEST(A_PP, PerLKleinmanBylanderOracle)
 TEST(SG_Ne, PP_HF_MatchesPySCF)    { EXPECT_NEAR(PseudoAtomHF(10, "Ne", 8, {0,1}, SpinGroup::UnPolarized), -34.6948619496, kHFPPEps); }
 TEST(SG_Mg, PP_HF_MatchesPySCF)    { EXPECT_NEAR(PseudoAtomHF(12, "Mg", 2, {0},   SpinGroup::UnPolarized), -0.8058825798,  kHFPPEps); }
 TEST(SG_N,  PP_HF_M4_MatchesPySCF) { EXPECT_NEAR(PseudoAtomHF(7,  "N",  5, {0,1}, SpinGroup::Polarized),   -9.6919050983,  kHFPPEps); }
+
+// THE STATED PER-BLOCK FILL on an ATOM (user ruling 2026-12-17, "(A) build both keys, for all kinds"; lane S).  The radial atom's blocks
+// are l and sets of complex m_l, so its key is the same `occupations` list with irreps "s", "p{1,0}", ...  The Si pseudo-atom (q4, 3s^2 3p^2):
+//   the derived Hund triplet fills the unpaired pair into m = {-1, 0} (M_L = -1); STATING that fill, or its mirror {1, 0} -- the maximally
+//   stretched determinant p+1 p0 the user asked for -- gives the same energy (a component of one 3P);
+//   the REAL pair p+1 p-1 (= px py, M_L = 0) gives the same energy TOO, to the last digit (measured 2026-12-17: -3.77327794157 all four):
+//   the radial atom's density is spherical (its XC sees the m-averaged shell), so every 3P component is one energy here.  Real versus
+//   complex p orbitals is a question only for a density that keeps its anisotropy (a molecule, the Si atom in a box);
+//   a CLOSED p{0}^2 singlet is a fill aufbau and Hund never choose: it is held, 26 mHa above the triplet (-3.74706684217).
+namespace
+{
+double SiPseudoAtom(const std::vector<RunOptions::IrrepOccupation>& fill)
+{
+    RunOptions o{.spin=SpinGroup::Polarized, .pp="gth-lda-valence", .species={{"Si",4}}, .atom={.type=AtomType::Slater, .basisPool=High}};
+    o.scf=SCFParams{.NMaxIter = 150, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7};
+    o.occupations=fill;
+    auto c=AtomCalculation::Prepare(AtomSetup::Resolve(14, 0, o)).TakeValue(); (void)c->Converge();
+    EXPECT_TRUE(c->IsConverged());
+    EXPECT_NEAR(c->TotalCharge(), 4.0, 1e-9);
+    return c->Energy();
+}
+}
+
+TEST(SL_Si, PP_M3_Stated_eqConfiguration)
+{
+    const double hund   =SiPseudoAtom({});
+    const double lowM   =SiPseudoAtom({{"s",1,1},{"p{-1,0}",2,0}});
+    const double stretch=SiPseudoAtom({{"s",1,1},{"p{1,0}",2,0}});
+    const double real   =SiPseudoAtom({{"s",1,1},{"p{-1,1}",2,0}});
+    std::cout << std::setprecision(12) << "[Si stated] Hund " << hund << "  p{-1,0} " << lowM << "  p{1,0} (max stretched) " << stretch
+              << "  p{-1,1} (real pair) " << real << "  real - stretched " << real-stretch << std::endl;
+    EXPECT_NEAR(lowM, hund, 1e-9) << "stating the derived fill changes nothing";
+    EXPECT_NEAR(stretch, hund, 1e-9) << "M_L = +1 and -1 are mirror images";
+    EXPECT_NEAR(real, stretch, 1e-9) << "the radial atom's density is spherical: the real and the complex 3P components are one energy";
+}
+
+TEST(SL_Si, PP_Pol_Stated_HoldsAClosedPzSinglet)
+{
+    const double triplet=SiPseudoAtom({});
+    const double closed =SiPseudoAtom({{"s",1,1},{"p{0}",1,1}});
+    std::cout << std::setprecision(12) << "[Si stated] triplet " << triplet << "  closed p{0}^2 " << closed << std::endl;
+    EXPECT_GT(closed-triplet, 0.01) << "the closed p_0^2 singlet lies above the Hund triplet (measured 26 mHa)";
+    EXPECT_NEAR(closed, -3.74706684217, 1e-7) << "did-E-move anchor: the HELD closed p_0^2";
+}

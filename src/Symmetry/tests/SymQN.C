@@ -9,6 +9,8 @@ import qchem.Symmetry.Atom.Spherical;
 import qchem.Blaze;
 import qchem.Symmetry.Unit;                 // UnitQN (a C1 block, for the Invariant selection rule)
 import qchem.Symmetry.Lattice_3D.BlochQN;   // MeshShift / IsShiftOf / CommensurateShifts (LinearResponsePlan S1)
+import qchem.Symmetry.Molecule.Irrep;       // point-group irreps, for the index-space key
+import qchem.Symmetry.Irrep;
 using namespace qchem;
 
 using std::cout; 
@@ -361,4 +363,42 @@ TEST_F(SymQNTests, OrbitalQNsOrderIsBlockThenNWithNoBoundOnN)
     }
     EXPECT_FALSE(Orbital_QNs(301, a)<Orbital_QNs(301, a));
     EXPECT_TRUE (Orbital_QNs(5000, a)<Orbital_QNs(1, b));
+}
+
+// THE IRREP KEY (CleanCode D-IRREP-INDEX-COLLIDE, user ruling 2026-12-16: "Yes.  A lot rests on those keys."): (index space, index, spin)
+// under a defaulted <=>.  Equal indices from two families, two point groups, two meshes or two shifts are two keys; equal irreps are
+// one key; within one space the order is the old SequenceIndex order; an unkeyable shift throws at construction, naming the value.
+TEST(IrrepKey, EqualIndicesInTwoSpacesAreTwoKeys)
+{
+    auto distinct=[](const Irrep& a, const Irrep& b){ return (a<b) != (b<a); };
+    auto same    =[](const Irrep& a, const Irrep& b){ return !(a<b) && !(b<a); };
+    const sym_t c2v1=std::make_shared<const Molecule::Irrep>("B1", 1, "C2v");
+    const sym_t d2h1=std::make_shared<const Molecule::Irrep>("B1g",1, "D2h");
+    const sym_t unit=std::make_shared<const UnitQN>();
+    const sym_t l1  =YFactory(1);
+    for (const auto& [a,b] : {std::pair(c2v1,d2h1), std::pair(c2v1,unit), std::pair(unit,l1), std::pair(c2v1,l1)})
+    {
+        ASSERT_EQ(a->SequenceIndex(), b->SequenceIndex()) << a->IndexSpace() << " vs " << b->IndexSpace();   // the collision
+        EXPECT_TRUE(distinct(Irrep(Spin::Up,a), Irrep(Spin::Up,b))) << a->IndexSpace() << " vs " << b->IndexSpace();
+        EXPECT_TRUE(SymmetryOrder{}(a,b) != SymmetryOrder{}(b,a));
+    }
+    EXPECT_TRUE(same(Irrep(Spin::Up,c2v1), Irrep(Spin::Up,std::make_shared<const Molecule::Irrep>("B1",1,"C2v"))));
+    EXPECT_EQ(c2v1->IndexSpace(), "PointGroup C2v");
+    EXPECT_THROW(Molecule::Irrep("E",1,"C3v"), std::invalid_argument);   // not an abelian group: no key
+
+    using Lattice_3D::BlochQN;
+    const auto k=[](ivec3_t N, ivec3_t ik, rvec3_t s={0,0,0}){ return Irrep(Spin::None, std::make_shared<const BlochQN>(N,ik,1.0,s)); };
+    EXPECT_TRUE(distinct(k({2,2,2},{1,0,0}), k({4,4,4},{1,0,0})));             // two meshes
+    EXPECT_TRUE(distinct(k({2,2,2},{1,0,0}), k({2,2,2},{1,0,0},{0.5,0.5,0.5}))); // two shifts of one mesh
+    EXPECT_TRUE(distinct(k({1,1,1},{0,0,0},{0.249,0.249,0.249}), k({1,1,1},{0,0,0},{0.25,0.25,0.25})));   // a general-k shift keys exactly
+    EXPECT_TRUE(same(k({2,2,2},{1,0,0},{-0.0,0,0}), k({2,2,2},{1,0,0})));       // -0 is +0: one mesh, one key
+    EXPECT_THROW(k({2,2,2},{0,0,0},{std::nan(""),0,0}), std::invalid_argument);
+    try {k({2,2,2},{0,0,0},{INFINITY,0,0}); FAIL() << "an infinite shift keyed";}
+    catch (const std::invalid_argument& e) {EXPECT_NE(std::string(e.what()).find("inf"), std::string::npos) << e.what();}
+
+    // within one space: the old order, spatial index then spin
+    const std::vector<Irrep> one{Irrep(Spin::Down,YFactory(0)), Irrep(Spin::Up,YFactory(1)), Irrep(Spin::Up,YFactory(0)),
+                                 Irrep(Spin::None,YFactory(2)), Irrep(Spin::Down,YFactory(1,{0}))};
+    for (const Irrep& x : one) for (const Irrep& y : one)
+        EXPECT_EQ(x<y, x.SequenceIndex()<y.SequenceIndex()) << x << " vs " << y;
 }

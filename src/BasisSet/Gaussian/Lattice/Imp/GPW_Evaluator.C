@@ -100,7 +100,7 @@ double BetaSupportRadius(const SpeciesProjectorSet_R& sep, int Z, size_t p)
 
 } //anon
 
-GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const UnitCell& cell,
+GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell& cell,
                              std::shared_ptr<const qcMesh::MeshMaker> meshMaker, std::shared_ptr<const GpwRasterLadder> ladder, const rvec3_t& kFrac, bool kIsReal, bool homeCellOnly,
                              std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol,
                              std::shared_ptr<const Gaussian::LatticeScreener> screener,
@@ -121,8 +121,8 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
         throw std::invalid_argument("GPW_Evaluator: the raster ladder was built with tolerances "+itsLadder->Inputs().tol.Describe()
                                     +" but the block runs with "+itsTol.Describe());
     // The single orbital block of the (raw, no-SALC) molecular Gaussian basis.
-    const BasisSet::Real_OIBS* only=nullptr;
-    for (auto ibs : itsMol->Iterate<BasisSet::Real_OIBS>()) { assert(!only); only=ibs; }
+    const Real_OIBS* only=nullptr;
+    for (auto ibs : itsMol->Iterate<Real_OIBS>()) { assert(!only); only=ibs; }
     if (!only) throw std::runtime_error("GPW_Evaluator: no orbital block in the molecular basis");
     itsOrb=only;
     itsN  =itsOrb->GetNumFunctions();
@@ -188,7 +188,7 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
     // max() of two formulas.  Now the list is exactly the R that the per-centre keep test (ImageReaches) can accept for r
     // in the cell: |R| <= cellRad + max_A(|A-ctr| + reach(A)) by the triangle inequality.
     {
-        const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(itsOrb);   // abstract -> abstract
+        const auto* src=dynamic_cast<const AoLMultipletSource*>(itsOrb);   // abstract -> abstract
         if (src)
             for (const auto& sh : src->GetAoLMultiplets())
             {
@@ -1035,17 +1035,17 @@ std::array<mat_t<dcmplx>,3> GPW_Evaluator::EvalGradientMany(const rvec3vec_t& pt
 // The shared-Φ face's engine side: EvalMany's image sum split at the phase (the molecular seam's own record, so Bloch(ImagePhases) is
 // EvalMany bit for bit).  Home-only has no images: the caller asks CanMakePointImages first and keeps a dense table.
 const InstanceToken& GPW_Evaluator::ImageSource() const {return itsOrb->Instance();}
-BasisSet::PointImages GPW_Evaluator::MakePointImages(const rvec3vec_t& pts) const
+PointImages GPW_Evaluator::MakePointImages(const rvec3vec_t& pts) const
 {
     if (itsHomeOnly) throw std::logic_error("GPW_Evaluator::MakePointImages: a home-cell-only block has no lattice images (ask CanMakePointImages)");
     return itsLat->MakePointImages(pts, itsCell);
 }
-std::array<BasisSet::PointImages,3> GPW_Evaluator::MakePointGradientImages(const rvec3vec_t& pts) const
+std::array<PointImages,3> GPW_Evaluator::MakePointGradientImages(const rvec3vec_t& pts) const
 {
     if (itsHomeOnly) throw std::logic_error("GPW_Evaluator::MakePointGradientImages: a home-cell-only block has no lattice images (ask CanMakePointImages)");
     return itsLat->MakePointGradientImages(pts, itsCell);
 }
-cvec_t GPW_Evaluator::ImagePhases(const BasisSet::PointImages& images) const
+cvec_t GPW_Evaluator::ImagePhases(const PointImages& images) const
 {
     const auto phase=CellPhase();
     cvec_t ph(images.Offsets().size());
@@ -1111,31 +1111,31 @@ dcmplx GPW_Evaluator::FoldPhase(const ivec3_t& n) const {return CellPhase()(n);}
 // The fold's terms as the lattice face takes them: each term's D and its own block's phase, every block checked to be in my fold domain.
 // \a phases is the caller's storage the returned pointers point into.
 std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>>
-GPW_Evaluator::LatticeFoldTerms(const std::vector<BasisSet::KFoldTerm>& terms, std::vector<Gaussian::LatticeSum1E::cellphase_t>& phases, const char* who) const
+GPW_Evaluator::LatticeFoldTerms(const std::vector<KFoldTerm>& terms, std::vector<Gaussian::LatticeSum1E::cellphase_t>& phases, const char* who) const
 {
     const auto dom=FoldDomain();
     phases.clear(); phases.reserve(terms.size());   // reserved: the pointers below stay valid
     std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>> folded;
     for (size_t b=0;b<terms.size();b++)
     {
-        const BasisSet::KFoldTerm& t=terms[b];
+        const KFoldTerm& t=terms[b];
         if (!t.block || !t.D) throw std::logic_error(std::string("GPW_Evaluator::")+who+": term "+std::to_string(b)+" names no block or no D");
         if (dom[0]==0 || t.block->FoldDomain()!=dom)
             throw std::logic_error(std::string("GPW_Evaluator::")+who+": term "+std::to_string(b)+" is not in my fold domain");
-        const BasisSet::KFoldable* blk=t.block;
+        const KFoldable* blk=t.block;
         phases.push_back([blk](const ivec3_t& n){return blk->FoldPhase(n);});
         folded.push_back({t.D, &phases.back()});
     }
     return folded;
 }
 Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullbackFolded(const rvec3vec_t& pts, const rvec_t& c,
-                                                                                 const std::vector<BasisSet::KFoldTerm>& terms, const Structure* st) const
+                                                                                 const std::vector<KFoldTerm>& terms, const Structure* st) const
 {
     std::vector<Gaussian::LatticeSum1E::cellphase_t> phases;
     return itsLat->BlochPointPullbackFolded(pts, c, LatticeFoldTerms(terms, phases, "PointSetPullbackFolded"), itsCell, st);
 }
 Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
-                                                                                    const std::vector<BasisSet::KFoldTerm>& terms, const Structure* st) const
+                                                                                    const std::vector<KFoldTerm>& terms, const Structure* st) const
 {
     std::vector<Gaussian::LatticeSum1E::cellphase_t> phases;
     return itsLat->BlochPointPullbackGGAFolded(pts, c, b, LatticeFoldTerms(terms, phases, "PointSetPullbackGGAFolded"), itsCell, st);

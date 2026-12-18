@@ -12,6 +12,22 @@ import qchem.BasisSet.CoulombDeltaFit_IBS;   // PointCoulombIntegrals   // the p
 namespace qchem::Fitting
 {
 
+namespace
+{
+//! The Hartree force/virial fold's PER-BLOCK default reads each block's lent D: a \c FoldBorrower (OOD-SOLID V-PAIRPROJECTOR-D-BORROW,
+//! user ruling 2026-12-17).  Calls \a f(orbital block, its D) on the face they share, the one place this default opens a lent D.
+struct PerBlockRepulsion : private BasisSet::FoldBorrower
+{
+    template <class F> static auto Each(const BasisSet::FoldBlockRef& o, const BasisSet::FoldBlockD& D, const char* who, size_t b, F f)
+    {
+        const Lent d=LentD(D);
+        if (o.real  && d.real ) return f(*o.real,  *d.real );
+        if (o.bloch && d.bloch) return f(*o.bloch, *d.bloch);
+        throw std::logic_error(std::string(who)+": block "+std::to_string(b)+"'s density matrix is not on the block's own face");
+    }
+};
+} //anon
+
 // The whole-density defaults (the k-fold's and the irrep fold's per-block fallback): each block through its own derivative, summed.
 Outcome<rvec3vec_t,AD::NoGradient> FirstOrderDensityFit<double>::MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
                                                                                             const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const
@@ -38,9 +54,8 @@ Outcome<rvec3vec_t,AD::NoGradient> FirstOrderDensityFit<dcmplx>::MakeRepulsionPu
     rvec3vec_t F;
     for (size_t b=0;b<blocks.size();b++)
     {
-        const R r= (blocks[b].real && Ds[b].real)   ? MakeRepulsionPullback(*blocks[b].real,  *Ds[b].real,  st)
-                 : (blocks[b].bloch && Ds[b].bloch) ? MakeRepulsionPullback(*blocks[b].bloch, *Ds[b].bloch, st)
-                 : throw std::logic_error("MakeRepulsionPullbackBlocks: block "+std::to_string(b)+"'s density matrix is not on the block's own face");
+        const R r=PerBlockRepulsion::Each(blocks[b], Ds[b], "MakeRepulsionPullbackBlocks", b,
+                                          [&](const auto& orb, const auto& D){return MakeRepulsionPullback(orb, D, st);});
         if (!r) return r;
         if (F.size()==0) { F=*r; continue; }
         if (r->size()!=F.size()) throw std::logic_error("MakeRepulsionPullbackBlocks: two blocks answered for different atom counts");
@@ -56,9 +71,8 @@ Outcome<rmat3d_t,AD::NoGradient> FirstOrderDensityFit<dcmplx>::MakeRepulsionViri
     rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
     for (size_t b=0;b<blocks.size();b++)
     {
-        const R r= (blocks[b].real && Ds[b].real)   ? MakeRepulsionVirial(*blocks[b].real,  *Ds[b].real,  st)
-                 : (blocks[b].bloch && Ds[b].bloch) ? MakeRepulsionVirial(*blocks[b].bloch, *Ds[b].bloch, st)
-                 : throw std::logic_error("MakeRepulsionVirialBlocks: block "+std::to_string(b)+"'s density matrix is not on the block's own face");
+        const R r=PerBlockRepulsion::Each(blocks[b], Ds[b], "MakeRepulsionVirialBlocks", b,
+                                          [&](const auto& orb, const auto& D){return MakeRepulsionVirial(orb, D, st);});
         if (!r) return r;
         V+=*r;
     }

@@ -18,19 +18,20 @@ import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing na
 namespace qchem::BasisSet::Gaussian
 {
 
-template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
-                 std::shared_ptr<const BasisSet::Real_BS> mol, std::shared_ptr<const GpwRasterLadder> ladder,
+template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
+                 std::shared_ptr<const Real_BS> mol, std::shared_ptr<const GpwRasterLadder> ladder,
                  std::shared_ptr<const LatticeScreener> screener, std::shared_ptr<const StreamFold> streamFold, CellImages images,
-                 std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol)
-    : BasisSet::IrrepBasisSetImp<T>(irrep, cache)
+                 std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol, std::shared_ptr<SeparablePPStore> kbStore)
+    : ::qchem::BasisSet::IrrepBasisSetImp<T>(irrep, cache)
     // irrep IS k; IsReal() = the exact TRIM fact (doc/RealComplexPlan.md Step 1); group = what the evaluator's T1 {G} fold asks
     , GPW_Evaluator(std::move(mol), cell, std::move(meshMaker), std::move(ladder), Symmetry::Lattice_3D::Getk(irrep), irrep->IsReal(),
                     images==CellImages::HomeCellOnly, std::move(group), tol, std::move(screener), std::move(streamFold))
+    , itsKBStore(std::move(kbStore))
 {}
 
 // A bare block: its own ladder from the same builder the factory uses, the default screener, then the primary constructor.
-template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
-                 std::shared_ptr<const BasisSet::Real_BS> mol, double densityEcut, CellImages images,
+template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
+                 std::shared_ptr<const Real_BS> mol, double densityEcut, CellImages images,
                  double cutoffFactor, double ladderFactor, RasterFields rasterFields, const GPWTolerances& tol)
     : tGPW_IBS(cache, cell, std::move(meshMaker), irrep, mol,
               MakeRasterLadder(cell, *mol, {.densityEcut=densityEcut, .cutoffFactor=cutoffFactor, .ladderFactor=ladderFactor,
@@ -39,8 +40,8 @@ template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisSet::BasisCa
 {}
 
 // Convenience: build the Bloch irrep from BZ-grid indices and delegate to the bare-block constructor.
-template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const ivec3_t& N, const ivec3_t& kIndex,
-                 std::shared_ptr<const BasisSet::Real_BS> mol, double densityEcut, CellImages images,
+template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const ivec3_t& N, const ivec3_t& kIndex,
+                 std::shared_ptr<const Real_BS> mol, double densityEcut, CellImages images,
                  double cutoffFactor, double ladderFactor, RasterFields rasterFields, const GPWTolerances& tol)
     : tGPW_IBS(cache, cell, std::move(meshMaker), Symmetry::BlochFactory(N,kIndex), std::move(mol), densityEcut, images, cutoffFactor, ladderFactor, rasterFields, tol)
 {}
@@ -85,13 +86,13 @@ template <class T> mat_t<dcmplx> tGPW_IBS<T>::OrbitalImage(const Symmetry::SymOp
 // So a reader sees BOTH bases here, and for LDA both are the one density grid.  (History: a temporary
 // GPW_CDFIT_SCALE knob that forked a SECOND, denser grid is RETIRED -- resolving the product is cutoffFactor's
 // job, one grid.  doc/GPWPlan §0e step 2.)
-template <class T> BasisSet::cFIT_CD_ABS* tGPW_IBS<T>::CreateCDFitBasisSet(const Structure*) const
+template <class T> cFIT_CD_ABS* tGPW_IBS<T>::CreateCDFitBasisSet(const Structure*) const
 {
     // {G}_rho = DensityGrid() (cutoffFactor*alpha_max, resolving the density product); no relCutoff on the CD grid.
-    return new PlaneWave::PlaneWaveFit_IBS(std::make_shared<BasisSet::BasisCache>(),   // a fit basis gets its OWN cache from its factory (S3a)
+    return new PlaneWave::PlaneWaveFit_IBS(std::make_shared<BasisCache>(),   // a fit basis gets its OWN cache from its factory (S3a)
                                 GPW_Evaluator::DensityGrid(), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "densityFit");
 }
-template <class T> BasisSet::cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structure*, const BasisSet::FitQuadrature*, [[maybe_unused]] double fitCutoffFactor) const
+template <class T> cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structure*, const FitQuadrature*, [[maybe_unused]] double fitCutoffFactor) const
 {
     // A BLOCK builds only its OWN fitted representation -- here the plane-wave {G} one.  Choosing BETWEEN
     // representations (delta vs fitted) is the WHOLE-SET factory's job, one level up in tBasisSet, since
@@ -110,7 +111,7 @@ template <class T> BasisSet::cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(cons
     // `grids.xcQuadrature kind Becke` from the route and then `grids.xcQuadrature kind Uniform` from here
     // -- the same report key answering the reader's question two different ways on one run.  The route now
     // owns that key exclusively (Hamiltonians.C, both branches).
-    return new PlaneWave::PlaneWaveFit_IBS(std::make_shared<BasisSet::BasisCache>(),
+    return new PlaneWave::PlaneWaveFit_IBS(std::make_shared<BasisCache>(),
                                 GPW_Evaluator::DensityGrid(), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "vxcFitGrid");
 }
 
@@ -137,11 +138,23 @@ template <class T> hmat_t<T> tGPW_IBS<T>::MakeSpeciesFieldMatrix(const Structure
     }
 }
 
+template <class T> std::shared_ptr<const SeparablePPStore::Channels> tGPW_IBS<T>::KBChannels(const Structure* cl, const SpeciesProjectorSet_R& sep) const
+{
+    auto build=[&]{return GPW_Evaluator::MakeSeparablePPByL(cl, sep);};
+    if (!itsKBStore) return std::make_shared<const SeparablePPStore::Channels>(build());
+    std::ostringstream label;
+    label<<this->GetSymmetry().SequenceIndex()<<"|"<<this->GetSymmetry();
+    return itsKBStore->Get({ImageSource().Serial(), label.str()}, this->GetNumFunctions(), build);
+}
+
 template <class T> hmat_t<T> tGPW_IBS<T>::MakeProjectorMatrix(const Structure* cl, const SpeciesProjectorSet& nl) const
 {
     auto* sepR=dynamic_cast<const SpeciesProjectorSet_R*>(&nl);
     if (!sepR) throw std::invalid_argument("GPW MakeProjectorMatrix: the projector set must provide the real-space radial face (SpeciesProjectorSet_R)");
-    return Lattice::ToScalar<T>(GPW_Evaluator::MakeSeparablePP(cl, *sepR));
+    // The lumped matrix == the exact sum of the per-channel decomposition (GPW_Evaluator::MakeSeparablePP's one assembly, two faces).
+    chmat_t H=blazem::zeroH<dcmplx>(this->GetNumFunctions());
+    for (const auto& [l,m] : *KBChannels(cl, *sepR)) H+=m;
+    return Lattice::ToScalar<T>(H);
 }
 
 namespace
@@ -176,46 +189,46 @@ template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeSpeciesFiel
 template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
 {return Part(GPW_Evaluator::SeparablePPPullback(cl, ps, WidenD<T>(D)), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 
-template <class T> Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+template <class T> Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
 tGPW_IBS<T>::Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<T>& D, const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullback(pts, c, WidenD<T>(D), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
-template <class T> Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+template <class T> Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
 tGPW_IBS<T>::AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<T>& D, const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullbackGGA(pts, c, b, WidenD<T>(D), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
 // The irrep fold's members as the lattice engine's own fold list: each member's Bloch phases off its fold transform (one-of-N, Bloch here).
-static std::vector<BasisSet::KFoldTerm> BlochTerms(const std::vector<BasisSet::IrrepFoldTerm>& terms)
+static std::vector<KFoldTerm> BlochTerms(const std::vector<IrrepFoldTerm>& terms)
 {
-    std::vector<BasisSet::KFoldTerm> k; k.reserve(terms.size());
-    for (const BasisSet::IrrepFoldTerm& t : terms)
+    std::vector<KFoldTerm> k; k.reserve(terms.size());
+    for (const IrrepFoldTerm& t : terms)
     {
         if (!t.member) throw std::logic_error("tGPW_IBS::AdjointFolded: a fold term without its member");
         k.push_back({&t.member->FoldTransform().Bloch(), t.D});
     }
     return k;
 }
-template <class T> Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
-tGPW_IBS<T>::AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::IrrepFoldTerm>& terms, const Structure* st) const
+template <class T> Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+tGPW_IBS<T>::AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<IrrepFoldTerm>& terms, const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullbackFolded(pts, c, BlochTerms(terms), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
-template <class T> Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
-tGPW_IBS<T>::AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::IrrepFoldTerm>& terms,
+template <class T> Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
+tGPW_IBS<T>::AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<IrrepFoldTerm>& terms,
                                            const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullbackGGAFolded(pts, c, b, BlochTerms(terms), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
@@ -228,26 +241,26 @@ template <class T> std::map<int,hmat_t<T>> tGPW_IBS<T>::MakeProjectorMatrixByL(c
     auto* sepR=&RequireFace<SpeciesProjectorSet_R>(nl, "GPW MakeProjectorMatrixByL", "the projector set",
                                                     "state a pseudopotential with a real-space projector form (HGH/GTH)");
     std::map<int,hmat_t<T>> out;
-    for (auto& [l,m] : GPW_Evaluator::MakeSeparablePPByL(cl, *sepR)) out.emplace(l, Lattice::ToScalar<T>(m));
+    for (const auto& [l,m] : *KBChannels(cl, *sepR)) out.emplace(l, Lattice::ToScalar<T>(m));
     return out;
 }
 
-template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapPullback(const Structure* cl, const BasisSet::AtomCentredSet& set,
+template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
                                                                                                 const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
 {return Part(GPW_Evaluator::AtomCentredOverlapPullback(cl, set, centreAtom, WidenG<T>(G)), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
-template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapVirial(const Structure* cl, const BasisSet::AtomCentredSet& set,
+template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapVirial(const Structure* cl, const AtomCentredSet& set,
                                                                                               const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
 {return Part(GPW_Evaluator::AtomCentredOverlapPullback(cl, set, centreAtom, WidenG<T>(G)), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 
-template <class T> mat_t<T> tGPW_IBS<T>::MakeAtomCentredOverlap(const BasisSet::AtomCentredSet& set) const
+template <class T> mat_t<T> tGPW_IBS<T>::MakeAtomCentredOverlap(const AtomCentredSet& set) const
 {
-    const auto* g=dynamic_cast<const BasisSet::AtomCentredSet_Gaussian*>(&set);
+    const auto* g=dynamic_cast<const AtomCentredSet_Gaussian*>(&set);
     if (!g) throw std::invalid_argument("GPW MakeAtomCentredOverlap: the set must carry the closed-Gaussian face (AtomCentredSet_Gaussian)");
     return Lattice::ToScalar<T>(GPW_Evaluator::MakeAtomCentredOverlap(*g));
 }
-template <class T> hmat_t<T> tGPW_IBS<T>::MakeSetOverlap(const BasisSet::AtomCentredSet& set) const
+template <class T> hmat_t<T> tGPW_IBS<T>::MakeSetOverlap(const AtomCentredSet& set) const
 {
-    const auto* g=dynamic_cast<const BasisSet::AtomCentredSet_Gaussian*>(&set);
+    const auto* g=dynamic_cast<const AtomCentredSet_Gaussian*>(&set);
     if (!g) throw std::invalid_argument("GPW MakeSetOverlap: the set must carry the closed-Gaussian face (AtomCentredSet_Gaussian)");
     return Lattice::ToScalar<T>(GPW_Evaluator::MakeSetOverlap(*g));
 }
@@ -272,7 +285,7 @@ template <class T> PairProjection<dcmplx> tGPW_IBS<T>::MakeOverlap3C(const cFIT_
 // THE TRANSITION PAIR (B2): the fit basis IS-A grid evaluator (the MakeRepulsion3C cast), and its content ID keys
 // the evaluator's cached ladder.  Every method checks the bra first -- a pair over two AO sets would collocate
 // silently wrong (finding 6).
-template <class T> void tGPW_IBS<T>::CheckTransitionPair(const BasisSet::Transition_DFT_IBS& bra, size_t rows, size_t cols) const
+template <class T> void tGPW_IBS<T>::CheckTransitionPair(const Transition_DFT_IBS& bra, size_t rows, size_t cols) const
 {
     if (bra.TransitionBasisID()!=TransitionBasisID())
         throw std::invalid_argument("GPW_IBS: a transition pair over two DIFFERENT AO sets (bra "+bra.TransitionBasisID()
@@ -281,28 +294,28 @@ template <class T> void tGPW_IBS<T>::CheckTransitionPair(const BasisSet::Transit
     const size_t n=this->GetNumFunctions();
     if (rows!=n || cols!=n) throw std::invalid_argument("GPW_IBS: the transition δD is not bra x ket");
 }
-template <class T> ΔGq_Map tGPW_IBS<T>::TransitionRepulsion(const cFIT_CD_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
+template <class T> ΔGq_Map tGPW_IBS<T>::TransitionRepulsion(const cFIT_CD_ABS& c, const Transition_DFT_IBS& bra,
                                                             const mat_t<dcmplx>& dD, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, dD.rows(), dD.columns());
     const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");   // as MakeRepulsion3C (throws: loud)
     return GPW_Evaluator::TransitionRepulsionField("R|"+c.BasisSetID(), grid, dD, q);
 }
-template <class T> mat_t<dcmplx> tGPW_IBS<T>::TransitionPotential(const cFIT_CD_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
+template <class T> mat_t<dcmplx> tGPW_IBS<T>::TransitionPotential(const cFIT_CD_ABS& c, const Transition_DFT_IBS& bra,
                                                                   const ΔGq_Map& V) const
 {
     CheckTransitionPair(bra, this->GetNumFunctions(), this->GetNumFunctions());
     const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
     return GPW_Evaluator::TransitionPotentialField("R|"+c.BasisSetID(), grid, V);
 }
-template <class T> cvec_t tGPW_IBS<T>::TransitionOnGrid(const cFIT_SF_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
+template <class T> cvec_t tGPW_IBS<T>::TransitionOnGrid(const cFIT_SF_ABS& c, const Transition_DFT_IBS& bra,
                                                         const mat_t<dcmplx>& dD, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, dD.rows(), dD.columns());
     const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
     return GPW_Evaluator::TransitionRawField("O|"+c.BasisSetID(), grid, dD, q);
 }
-template <class T> mat_t<dcmplx> tGPW_IBS<T>::TransitionGridAdjoint(const cFIT_SF_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
+template <class T> mat_t<dcmplx> tGPW_IBS<T>::TransitionGridAdjoint(const cFIT_SF_ABS& c, const Transition_DFT_IBS& bra,
                                                                     const cvec_t& v, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, this->GetNumFunctions(), this->GetNumFunctions());

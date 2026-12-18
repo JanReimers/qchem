@@ -38,7 +38,7 @@ struct Resolution
 //!
 //! Clients and what they do with the answer: the GPW raster ladder sizes its finest level from \c cutoff and its depth from
 //! \c coarseCutoff / \c cutoff; the automatic density cutoff floors itself on \c cutoff; a molecular radial mesh may size its extent
-//! from \c radius.  Reduced over a whole basis by \c tBasisSet::MakeResolution.
+//! from \c radius.  Reduced over a whole basis by \c BasisSet::MakeResolution.
 class GridResolution
 {
 public:

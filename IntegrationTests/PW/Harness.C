@@ -361,6 +361,7 @@ FwResult RunFrameworkGamma(const Lattice_3D& lat, double Ecut, int Nelec,
     par.StartingRelaxRo=0.3; par.MergeTol=1e-4; par.Verbose=false;
     // The iterator, driven directly, has no facade to choose the degenerate-level rule: state the solid facade's (D-DEGEN-FILL).
     par.DegenerateLevels=SCFParams::DegenerateLevelFill::Shared;
+    par.Mixer=SCFParams::Mixing::Linear;   // a DIRECT driver states its mixer (the policy layer resolves Auto; beside DIIS it is linear)
     scf.Iterate(par);
     const qchem::WaveFunction::cWaveFunction* wf=scf.GetWaveFunction();
     auto cd=wf->MakeChargeDensity();

@@ -24,6 +24,8 @@ import qchem.PPBasisCorePolicy;                // ReportPPBasisCoreMismatch: a b
 import qchem.BasisKindPolicy;                  // JudgeBasisKind: the KIND the basis file states, judged against the run
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4); kMeshGeometryTol
 import qchem.Lattice_3D.SymmetrySnap; // SnapToSpaceGroup: the symmetry snap policy
+import qchem.Lattice_3D.Imposition;    // WhyNotSubgroupOf: a stated subgroup (policy ImposedGroup)
+import qchem.Symmetry.Molecule.AbelianGroup;   // AbelianOpsInFrame, IsAbelianGroupName: a stated subgroup's ops
 
 namespace qchem
 {
@@ -84,10 +86,86 @@ void RequireStatedMagneticOrdering(const RunOptions& o, const Structure& st)
     // R2.5 (doc/SCFRobustnessPlan.md P2, 2026-10-30): an IMPOSED polarized run states it too, +U or not -- the imposition IS
     // the decoration (the Shubnikov group), and deriving it from the seed let SAD impose a ferrimagnet on MnO AFM-II.
     const bool polarized = ResolveSpinGroup(o.spin, o.multiplicity)==SpinGroup::Polarized;
-    if (polarized && (!o.solid.hubbard.empty() || o.imposeSymmetry) && !o.solid.greyImposition)
+    if (polarized && (!o.solid.hubbard.empty() || o.imposeSymmetry || o.subgroup) && !o.solid.greyImposition)
         policy::RefuseAs("StatedMagneticOrdering", "a polarized run with a Hubbard manifold (solid.hubbard) or imposeSymmetry and no stated magnetic ordering -- it is no longer derived"
                                     " from the seed (doc/OpenWork.md §3, R2.5) -- To fix this, please state spins, one of +1/-1/0 per site ("+sites+");"
                                     " all zeros for a non-magnetic cell");
+}
+
+// POLICY ImposedGroup on a SOLID (user ruling 2026-12-17, "(A) build both keys, for all kinds"): a STATED abelian subgroup, built in the
+// Cartesian frame (z = (0,0,1), x = (1,0,0) unless stated), must be a subgroup of the cell's detected group -- every op's linear part a
+// detected op's (the spin-preserving ones under a magnetic decoration) -- or the run is REFUSED, naming the op.  Its fractional W are what
+// the imposition keeps.  Reports the imposed group, stated or detected.
+static void ResolveStatedSubgroup(SolidSetup& s, const Lattice_3D& lat)
+{
+    const RunOptions& o=s.opts;
+    if (!o.occupations.empty())   // policy StatedOccupations: a solid has no irrep blocks to hold a fill in yet (OpenWork §2, the Gamma-irrep row)
+        policy::Refuse("StatedOccupations", "occupations stated per irrep on a cell",
+                       "a cell's blocks are its k-points: they are not split into point-group irreps (OpenWork row \"solid symmetry-adapted blocks\"), "
+                       "so there is no irrep to hold a fill in -- To fix this, please state a subgroup instead (\"subgroup\": \"D2h\" pins a degenerate "
+                       "shell's axis: the Si atom-in-box triplet converged in 23 iterations) and/or starting moments (\"spins\"), and leave occupations unstated");
+    if (!o.subgroup)
+    {
+        if (s.imposed) policy::Report("ImposedGroup", "impose the detected space group (its "+std::to_string(lat.GetSpaceGroup().DirectOps().size())+" ops)",
+                                      policy::Verdict::Choose, "imposeSymmetry: the whole group the cell's geometry has (a stated subgroup would keep fewer)");
+        return;
+    }
+    if (!s.imposed)
+        policy::Refuse("ImposedGroup", "a stated subgroup "+o.subgroup->group+" on a run whose policy forbids symmetry imposition",
+                       "the run policy (cp2kCompat) imposes no symmetry -- To fix this, please drop the subgroup, or the policy that forbids imposition");
+    namespace SM=Symmetry::Molecule;
+    if (!SM::IsAbelianGroupName(o.subgroup->group))
+        policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+" on a cell",
+                       "\""+o.subgroup->group+"\" is not one of the abelian groups C1, Ci, Cs, C2, C2h, C2v, D2, D2h (the groups whose irreps have blocks) "
+                       "-- To fix this, please state an abelian subgroup (D2h, C2v, ...), with its axes z and x when the Cartesian frame is not the one meant");
+    const rvec3_t z=o.subgroup->z.value_or(rvec3_t(0,0,1));
+    // An unstated x: the first of the cell's axes and face diagonals perpendicular to z whose frame gives a lattice symmetry (the
+    // checks below refuse a stated frame that does not).
+    const SM::CharacterTable t0=SM::AbelianCharacterTable(o.subgroup->group);
+    const Matrix3D<double> A0=lat.GetUnitCell().GetCellMatrix(), A0i=Invert(A0);
+    auto latticeFrame=[&](const rvec3_t& xx)
+    {
+        for (const auto& op : SM::AbelianOpsInFrame(t0, z, xx))
+        {
+            const Matrix3D<double> w=A0i*op.W*A0;
+            for (int a=1;a<=3;a++) for (int b=1;b<=3;b++) if (std::fabs(w(a,b)-std::round(w(a,b)))>1e-6) return false;
+        }
+        return true;
+    };
+    rvec3_t x=o.subgroup->x.value_or(rvec3_t(0,0,0));
+    if (!o.subgroup->x)
+    {
+        for (const rvec3_t& c : {rvec3_t(1,0,0),rvec3_t(0,1,0),rvec3_t(0,0,1),rvec3_t(1,-1,0),rvec3_t(1,1,0),rvec3_t(0,1,-1),rvec3_t(0,1,1),
+                                 rvec3_t(1,0,-1),rvec3_t(1,0,1)})
+            if (std::fabs(z*c)<=1e-3*std::sqrt((z*z)*(c*c)) && latticeFrame(c)) { x=c; break; }
+        if (x*x==0.0)   // none: the first perpendicular candidate, so the refusal below names the op that fails
+            for (const rvec3_t& c : {rvec3_t(1,0,0),rvec3_t(0,1,0),rvec3_t(0,0,1)}) if (std::fabs(z*c)<=1e-3*std::sqrt((z*z)*(c*c))) { x=c; break; }
+        if (x*x==0.0) x=Cross(z, std::fabs(z.x)<0.9*std::sqrt(z*z) ? rvec3_t(1,0,0) : rvec3_t(0,1,0));
+    }
+    if (std::fabs(z*x)>1e-3*std::sqrt((z*z)*(x*x)))
+        policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+"'s axes", "its z and x are not perpendicular -- To fix this, please "
+                       "state perpendicular axes (z the principal axis, x the secondary one)");
+    const SM::CharacterTable t=SM::AbelianCharacterTable(o.subgroup->group);
+    const std::string cellGroup="the cell's space group ("+std::to_string(lat.GetSpaceGroup().DirectOps().size())+" ops)";
+    const Matrix3D<double> A=lat.GetUnitCell().GetCellMatrix(), Ai=Invert(A);
+    std::vector<Matrix3D<double>> W;
+    for (const auto& op : SM::AbelianOpsInFrame(t, z, x)) W.push_back(Ai*op.W*A);   // fractional: W_f = A^-1 R A
+    for (size_t i=0;i<W.size();i++)
+        for (int a=1;a<=3;a++) for (int b=1;b<=3;b++)
+            if (std::fabs(W[i](a,b)-std::round(W[i](a,b)))>1e-6)
+                policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+" on this cell",
+                               "its operation "+t.opTags[i]+" does not map the lattice onto itself -- To fix this, please state a subgroup of "
+                               +cellGroup+", with its axes z and x along the cell's symmetry axes");
+    for (auto& w : W) for (int a=1;a<=3;a++) for (int b=1;b<=3;b++) w(a,b)=std::round(w(a,b));
+    if (const std::string why=WhyNotSubgroupOf(lat, W, s.spins); !why.empty())
+        policy::Refuse("ImposedGroup", "the stated subgroup "+o.subgroup->group+" is not a subgroup of "+cellGroup,
+                       why+" -- To fix this, please state a subgroup of "+cellGroup+", with its axes z and x along the cell's symmetry axes");
+    s.subgroupW=W;
+    s.subgroupName=o.subgroup->group;
+    std::string irreps; for (const auto& i : t.irreps) irreps+=(irreps.empty()?"":", ")+i;
+    policy::Report("ImposedGroup", "impose the STATED subgroup "+o.subgroup->group+std::format(" (frame z=({:.4g},{:.4g},{:.4g}) x=({:.4g},{:.4g},{:.4g}))",
+                   z.x,z.y,z.z,x.x,x.y,x.z)+", "+std::to_string(W.size())+" of "+cellGroup,
+                   policy::Verdict::Choose, "a stated subgroup lets levels the whole group holds degenerate split (its irreps: "+irreps+")");
 }
 
 //  THE CHARGE ORDER IS STATED OR DERIVED (OpenWork §3 "Spinel charge order is CHOSEN by atom index", 2026-10-30).
@@ -1070,7 +1148,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     // (see RunPolicy::SymmetryImposition for the evidence), and every banked recipe asks for it -- so the
     // veto has to live here rather than in each recipe.  ONE name from here on; nothing below reads
     // opts.imposeSymmetry again, or the two would drift.
-    s->imposed = opts.imposeSymmetry && s->policy.SymmetryImposition();
+    s->imposed = (opts.imposeSymmetry || opts.subgroup) && s->policy.SymmetryImposition();
     // THE ANSATZ (OpenWork "LR on REAL TRIM blocks", option 1, user ruling 2026-11-18: "decide once based on k and q").  Every term of
     // the GPW stack preserves realness, so a TRIM block runs real unless the run plans a response.  No knob forces complex (user
     // 2026-11-19, OpenWork G4: "we can prove rigorously whether it is needed or not"; forceComplex retired).
@@ -1094,6 +1172,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     if (s->imposed && !opts.solid.greyImposition) s->spins = opts.spins;   // {} on an unpolarized run that states none
     s->decoration=s->spins;
     if (s->decoration.empty()) s->decoration.assign(lat.GetUnitCell().GetNumAtoms(), 0);
+    ResolveStatedSubgroup(*s, lat);   // policy ImposedGroup: a stated subgroup's ops, or its refusal
 
     s->planeWave = opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave;
     const bool xcInvarianceDecided=ResolveQuadratureMeshInvariance(*s);   // policy QuadratureMeshInvariance: the free run's unstated quadratureMeshSymmetric
@@ -1342,9 +1421,21 @@ std::vector<Symmetry::SymOp> SolidSetup::KeptOps(const Lattice_3D& at) const
 
 std::vector<Symmetry::SymOp> SolidSetup::DetectedOps(const Lattice_3D& at) const
 {
-    if (!spins.empty()) return at.ShubnikovOps(spins);
     std::vector<Symmetry::SymOp> ops;
-    for (const auto& op : at.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
+    if (!spins.empty()) ops=at.ShubnikovOps(spins);
+    else for (const auto& op : at.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
+    if (!subgroupW.empty())   // a STATED subgroup: the detected ops it lists (its spin-preserving ones), as every imposition keeps
+        std::erase_if(ops, [&](const Symmetry::SymOp& op)
+        {
+            if (op.sigma!=Symmetry::SpinAction::None) return true;
+            for (const auto& W : subgroupW)
+            {
+                bool same=true;
+                for (int i=1;i<=3 && same;i++) for (int j=1;j<=3;j++) if (std::fabs(W(i,j)-op.W(i,j))>1e-6) { same=false; break; }
+                if (same) return false;
+            }
+            return true;
+        });
     return ops;
 }
 

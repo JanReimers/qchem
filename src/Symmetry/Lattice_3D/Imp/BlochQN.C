@@ -25,6 +25,7 @@ BlochQN::BlochQN(ivec3_t _N, ivec3_t _ik, double _weight, rvec3_t _shift)
                   return trim1(_ik.x,_shift.x,_N.x) && trim1(_ik.y,_shift.y,_N.y)
                       && trim1(_ik.z,_shift.z,_N.z); }())
 {
+    (void)BlochQN::Space();   // an unkeyable shift (NaN, ±inf) THROWS here, naming the value, not at the first map lookup
     //assert(N!=0uz);
     assert(N.x>0);
     assert(N.y>0);
@@ -46,11 +47,10 @@ size_t BlochQN::SequenceIndex() const
     return (kp.x*(2*N.y+1)+kp.y)*(2*N.z+1)+kp.z;
 }
 
-std::string BlochQN::IndexSpace() const
+IndexSpaceKey BlochQN::Space() const
 {
-    std::ostringstream os;
-    os<<std::setprecision(17)<<"Bloch N=("<<N.x<<","<<N.y<<","<<N.z<<") shift=("<<shift.x<<","<<shift.y<<","<<shift.z<<")";
-    return os.str();
+    return {.family=Family::Bloch, .group=0, .N={int(N.x),int(N.y),int(N.z)},
+            .shift={ExactShift(shift.x),ExactShift(shift.y),ExactShift(shift.z)}};
 }
 
 std::ostream& BlochQN::Write(std::ostream& os) const

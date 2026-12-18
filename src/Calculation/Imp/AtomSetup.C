@@ -4,17 +4,20 @@ import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.Policy;            // policy::Refuse / Report: each policy files its row where it fires
+import qchem.SCFRecipe;          // ResolveStageMixer: policies DensityMixerGSpace / DensityMixer at Admit
 import qchem.SetupDecisions;    // AcceleratorTypeByName, DIISEngageGate, ResolveAcceleratorParams: the decisions every setup shares
 import qchem.KindDefaultsPolicy;  // ReportKindDefaults: each unstated option the atom fills, named
 import qchem.XCRhoPolicy;       // RefuseGradientConsumers (pin 32)
 import qchem.ChargeDensity.Seed;   // SeedStrategy
 import qchem.Types;                // rvec3_t (the atom at the origin)
 import qchem.Structure.MeshFactory;   // StructureMeshMaker<Atom> (meshMaker)
+import qchem.ElectronConfiguration.StatedIrrep;   // StatedBlocks_EC: a stated per-block fill, held
 import qchem.ElectronConfiguration.AtomNR;      // Atom_EC, PseudoAtom_EC, the configuration text tools (policy AtomConfiguration)
 import qchem.ElectronConfiguration.AtomDirac;   // AtomDirac_EC
 import qchem.PeriodicTable;                     // GetSymbol, GetFirstCationConfiguration
 import qchem.Reporting;                         // report::Set (a stated configuration's record)
 import qchem.Symmetry.Irrep;                    // Irrep (the spin channels' counts)
+import qchem.Symmetry.Factory;                  // YFactory: a stated atom block's symmetry
 
 namespace qchem
 {
@@ -34,6 +37,9 @@ RunOptions AtomOptions(const RunOptions& asked)
         refuse("Nelec / charge / multiplicity", "an atom's Z and charge are its structure's and its spin is the configuration's");
     if (asked.imposeSymmetry || asked.symmetryTol!=def.symmetryTol || asked.snapToSymmetry!=def.snapToSymmetry)
         refuse("imposeSymmetry / symmetryTol / snapToSymmetry", "an atom's symmetry is spherical by construction");
+    if (asked.subgroup)
+        refuse("subgroup "+asked.subgroup->group, "an atom has no point group to take a subgroup of: its blocks are l and sets of m_l -- To fix this, please "
+               "state the blocks and their fill in `occupations`, e.g. {\"irrep\": \"p{1,0}\", \"up\": 2}");
     // `spins` is accepted: it seeds an unpolarized state restored into a polarized run (policy SpinWiden); a run that widens nothing
     // refuses it there (Calculation::JudgeRestart) or at its cold door (AtomCalculation::Prepare).
     if (asked.orthoTol!=def.orthoTol) refuse("orthoTol", "the atom's solver takes no truncation floor");
@@ -119,8 +125,93 @@ ElectronConfiguration* MakeCationConfiguration(int Z, const std::string& el, int
 //! The electron configuration the SCF occupies: \c opts.atom.configuration STATED (checked, refused when it cannot run) or derived (filed
 //! under policy AtomConfiguration).  The EC follows the model: a pseudo-atom the valence-only PseudoAtom_EC (keyed by the full Z and the
 //! net charge Zion - electrons), a relativistic model the j-coupled AtomDirac_EC, everything else a plain Atom_EC.
+//! One stated atom block: \a text is "<l>" (every m of l: "p") or "<l>{m,...}" (a set of m_l: "p{1,0}").  Empty \a why on success.
+static ivec_t ToIvec(const std::vector<int>& v) { ivec_t r(v.size()); for (size_t i=0;i<v.size();i++) r[i]=v[i]; return r; }
+struct AtomBlockName { int l=-1; std::vector<int> m; std::string why; };
+static AtomBlockName ParseAtomBlock(const std::string& text)
+{
+    AtomBlockName b;
+    std::string t; for (char c : text) if (!std::isspace((unsigned char)c)) t+=c;
+    const std::string letters="spdfg";
+    if (t.empty() || letters.find(t[0])==std::string::npos) { b.why="it does not start with an l letter (s, p, d, f, g)"; return b; }
+    b.l=int(letters.find(t[0]));
+    if (t.size()==1) { for (int m=-b.l;m<=b.l;m++) b.m.push_back(m); return b; }
+    if (t[1]!='{' || t.back()!='}') { b.why="an m set is written {m,...} after the l letter, e.g. p{1,0}"; return b; }
+    std::stringstream ss(t.substr(2, t.size()-3));
+    for (std::string x; std::getline(ss, x, ',');)
+    {
+        int m=0;
+        try { size_t used=0; m=std::stoi(x, &used); if (used!=x.size()) throw std::invalid_argument(x); }
+        catch (const std::exception&) { b.why="\""+x+"\" is not an integer m"; return b; }
+        if (m<-b.l || m>b.l) { b.why="m = "+std::to_string(m)+" is outside -l..l for l = "+std::to_string(b.l); return b; }
+        if (std::find(b.m.begin(), b.m.end(), m)!=b.m.end()) { b.why="m = "+std::to_string(m)+" is listed twice"; return b; }
+        b.m.push_back(m);
+    }
+    if (b.m.empty()) b.why="its m set is empty";
+    return b;
+}
+
+//! POLICY StatedOccupations on an ATOM (user ruling 2026-12-17: one key for every kind): the stated blocks ARE the atom's blocks -- each l
+//! whole, or split into sets of m_l (the radial atom's irreps; complex m, so p{1,0} is the maximally stretched p pair p+1 p0).  An l's sets
+//! must not overlap; the m they leave out become one EMPTY block (reported).  The counts include any core in that block and must add up to
+//! the electrons the run carries; the spin channels are the fill's own (an atom states no multiplicity).
+static ElectronConfiguration* StatedAtomFill(const AtomSetup* itsSetup)
+{
+    const auto& o=itsSetup->opts;
+    if (!o.atom.configuration.empty())
+        policy::Refuse("StatedOccupations", "occupations AND atom.configuration stated", "each states the atom's fill -- To fix this, please state "
+                       "one: occupations (per irrep and spin) or atom.configuration (per nl manifold)");
+    if (IsDirac(*o.model))
+        policy::Refuse("StatedOccupations", "occupations stated on a Dirac atom", "a j-coupled atom's blocks are kappa, not l and m -- To fix "
+                       "this, please leave occupations unstated on a Dirac model");
+    std::vector<StatedBlocks_EC::Block> blocks;
+    std::map<int,std::vector<int>> used;   // per l, the m already in a stated block
+    int up=0, down=0;
+    std::string held;
+    for (const auto& x : o.occupations)
+    {
+        const AtomBlockName b=ParseAtomBlock(x.irrep);
+        if (!b.why.empty())
+            policy::Refuse("StatedOccupations", "atom irrep \""+x.irrep+"\"", b.why+" -- To fix this, please state an atom's irrep as an l letter "
+                           "(\"p\": every m) or an l letter with its m set (\"p{1,0}\")");
+        for (int m : b.m)
+            if (std::find(used[b.l].begin(), used[b.l].end(), m)!=used[b.l].end())
+                policy::Refuse("StatedOccupations", "atom irrep \""+x.irrep+"\" overlapping another stated block of the same l",
+                               "m = "+std::to_string(m)+" is in two blocks -- To fix this, please state each m of an l in one block only");
+        if (x.up<0 || x.down<0)
+            policy::Refuse("StatedOccupations", "a negative occupation of atom irrep \""+x.irrep+"\"", "To fix this, please state counts of 0 or more");
+        if (!itsSetup->Polarized() && x.up!=x.down)
+            policy::Refuse("StatedOccupations", "an unpolarized atom stating different up and down counts for \""+x.irrep+"\"",
+                           "an unpolarized run holds one density for both channels -- To fix this, please state spin Polarized, or equal up and down counts");
+        used[b.l].insert(used[b.l].end(), b.m.begin(), b.m.end());
+        const bool whole = int(b.m.size())==2*b.l+1;
+        blocks.push_back({whole ? Symmetry::YFactory(b.l) : Symmetry::YFactory(b.l, ToIvec(b.m)), x.up, x.down});
+        up+=x.up; down+=x.down;
+        held+=(held.empty()?"":", ")+x.irrep+" "+std::to_string(x.up)+"↑ "+std::to_string(x.down)+"↓";
+    }
+    std::string completed;
+    for (auto& [l,ms] : used)
+        if (int(ms.size())<2*l+1)
+        {
+            std::vector<int> rest;
+            for (int m=-l;m<=l;m++) if (std::find(ms.begin(), ms.end(), m)==ms.end()) rest.push_back(m);
+            blocks.push_back({Symmetry::YFactory(l, ToIvec(rest)), 0, 0});
+            std::string r; for (int m : rest) r+=(r.empty()?"":",")+std::to_string(m);
+            completed+=std::string(completed.empty()?"":", ")+"spdfg"[l]+"{"+r+"}";
+        }
+    if (up+down!=itsSetup->Ne)
+        policy::Refuse("StatedOccupations", "stated atom occupations holding "+std::to_string(up+down)+" electrons where the run carries "
+                       +std::to_string(itsSetup->Ne), "the counts include every electron the SCF carries (an all-electron atom's core too, in its "
+                       "l's blocks) -- To fix this, please state counts that sum to "+std::to_string(itsSetup->Ne));
+    policy::Report("StatedOccupations", "hold the stated atom fill: "+held+(completed.empty() ? std::string() : "; the m left out form the empty block(s) "+completed),
+                   policy::Verdict::Choose, "a stated fill is held through the SCF (never re-ranked between blocks); the spin channels are the fill's own ("
+                   +std::to_string(up)+"↑ "+std::to_string(down)+"↓)");
+    return new StatedBlocks_EC(std::move(blocks));
+}
+
 ElectronConfiguration* MakeConfiguration(const AtomSetup* itsSetup)
 {
+    if (!itsSetup->opts.occupations.empty()) return StatedAtomFill(itsSetup);
     const std::string el=thePeriodicTable().GetSymbol(itsSetup->Z);
     const int zion=itsSetup->PseudoValence();
     const int core=itsSetup->PseudoAtom() ? itsSetup->Z-zion : 0;   // the electrons the SCF does not carry
@@ -272,8 +363,8 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     RefuseUnroutedGradient(*o.model, "an atom");
     if (o.atom.xc) RefuseUnroutedGradient(*o.atom.xc, "an atom (atom.xc)");
     s->accelerator=s->AdmitAccelerator(o.accelerator, "qchem::AtomCalculation");   // Auto = DIIS; Null refused; pin 32
-    RefuseGSpaceMixing(o.scf, "an atom");   // policy DensityMixerGSpace: no G-space density to screen
-    RefuseUnrunnableDensityMixer(o.scf, s->accelerator, "an atom");   // policy DensityMixer: what ResolveMixing would throw at Iterate
+    // Policies DensityMixerGSpace and DensityMixer, before anything is built: the run's own resolve (no G space; the accelerator admitted).
+    (void)ResolveStageMixer(o.scf, /*gSpace: an atom mixes its density matrix*/false, s->accelerator, AutoMixingRecipe(), "an atom");
     const bool densityFock = s->DensityFock();
     // THE RADIAL BASIS'S DFT FACE (policy AtomBasisDFT, lane B 2026-12-06): a basis family may support the integrals of only some theories,
     // BY DESIGN (user, 2026-12-06: the B-splines are HF-only).  A density run needs the DFT integrals face (the three-centre integrals its

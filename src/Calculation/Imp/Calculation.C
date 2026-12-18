@@ -9,14 +9,16 @@ import qchem.Policy;             // policy::Refuse: a schedule stage a kind cann
 import qchem.BasisSet.FunctionLabels; // FunctionSites: which site each function sits on (the spin widening)
 import qchem.PeriodicTable;      // GetSymbol: basis.functions names each label's sites by element; the spin widening's messages
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row IterateGraph files when a stage's line search reached E's floor
-import qchem.SCFRecipe;             // AutoMixingRecipe: what Mixing::Auto becomes (IterateGraph)
+import qchem.StatedOccupationPolicy;   // policies DegenerateIntegerFill / FlatDirection
+import qchem.SCFRecipe;             // SCFRecipe: a stage's recipe against the setup's (AdmitStageRecipe)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
+import qchem.PartitionPolicy;       // policy::PartitionForcesRefusal: a kinked partition refuses forces and stress (MissingGradients)
 
 namespace qchem
 {
 
 void Calculation::ReportResult(const std::string& label, bool converged, size_t iterations, double charge, const EnergyBreakdown& E,
-                               const SCFIterator::IterationRow* lastRow, double energyTarget, size_t pilotIterations)
+                               const SCFIterator::IterationRow* lastRow, double energyTarget)
 {
     namespace rpt = qchem::report;
     const double dq=E.Diagnostic("HartreeChargeError"), dE=E.Diagnostic("HartreeChargeEnergy");
@@ -26,14 +28,13 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
     // result under the `scf` scope of WHATEVER RAN IT -- the run's own SCF at the run, a schedule stage in its `stages[i]` row, a pilot round
     // in its `reconvergences[i]` row, a geometry point in its `geometryPoints[i]` row -- so one writer per scope, and the run sequence says
     // which came last.  ONE SCHEMA on every path (the user: "a consistent key naming scheme so ... the GUI code does not have to try three key
-    // strings to get #iterations"): converged, iterations, charge, Eelec, Etot, gates?, siteMoments?, xcRho?, hartreeCharge*?, pilotIterations?;
+    // strings to get #iterations"): converged, iterations (THIS SCF's own), charge, Eelec, Etot, gates?, siteMoments?, xcRho?, hartreeCharge*?;
     // a path with more facts adds them beside these, never instead.  A reader wanting the run's ANSWER asks the run (Result()), not the report.
     rpt::Scope scf("scf");
     {
         rpt::Section result("result");
         rpt::Set("converged",  converged);
         rpt::Set("iterations", (long)iterations);
-        if (pilotIterations>0) rpt::Set("pilotIterations", (long)pilotIterations);
         rpt::Set("charge",     charge);
         rpt::Set("Eelec",      E.GetElectronicEnergy());
         rpt::Set("Etot",       E.GetTotalEnergy());
@@ -82,7 +83,6 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
     const std::streamsize         prec =std::cout.precision();
     std::cout<<std::fixed<<std::setprecision(11)
              <<"["<<label<<"] "<<(converged ? "CONVERGED" : "NOT converged")<<" iters="<<iterations;
-    if (pilotIterations>0) std::cout<<" (pilot "<<pilotIterations<<")";
     std::cout<<" charge="<<charge
              <<" Eelec="<<E.GetElectronicEnergy()<<" Etot="<<std::setprecision(10)<<E.GetTotalEnergy()<<std::setprecision(11)<<"  (";
     const char* sep="";
@@ -579,6 +579,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
     if (edit) edit(params);
     (void)ConvergeStage(params);
     if (!Stopped()) FinishSchedule(params);   // a single Converge is a one-stage schedule: the kind's pilot runs after it too (the solid's rasters)
+    ReportRunSCF();
     ReportTiming();
     return Result();
 }
@@ -606,16 +607,104 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
         }
         (void)ConvergeStage(stage.params);
         LeaveStage(s, schedule.size(), stage.params);
-        if (Stopped()) return Result();   // a run-control stop ends the SCHEDULE: no later stage, no pilot
+        if (Stopped()) { ReportRunSCF(); return Result(); }   // a run-control stop ends the SCHEDULE: no later stage, no pilot
     }
     FinishSchedule(schedule.back().params);
+    ReportRunSCF();
     ReportTiming();
     return Result();
 }
 
+std::vector<std::string> CalculationImp::MissingVirials() const
+{
+    return {"["+Tag()+"] a stress needs a periodic cell, and a "+StateKind()+" has none"};
+}
+
+SavedState CalculationImp::MakeGeometryCarry() const {return SnapshotState(StateBlocks(true), StateKind());}
+
+void CalculationImp::ConvergeFrom(const std::optional<GeometryCarry>&, const std::vector<SCFStage>&)
+{
+    throw std::logic_error("["+Tag()+"] ConvergeFrom: a "+StateKind()+" has no geometry point");
+}
+
+rvec3vec_t CalculationImp::MakeForces() const
+{
+    throw std::logic_error("["+Tag()+"] MakeForces: a "+StateKind()+" has no force face");
+}
+rmat3d_t CalculationImp::MakeStress() const
+{
+    throw std::logic_error("["+Tag()+"] MakeStress: a stress needs a periodic cell, and a "+StateKind()+" has none");
+}
+
+template <class T> std::vector<std::string> tCalculation<T>::MissingGradients() const
+{
+    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingGradients: no Hamiltonian yet");
+    std::vector<std::string> missing=Ham()->MissingGradients(BasisView(), &StateStructure());
+    if (auto why=policy::PartitionForcesRefusal(GetSetup().quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
+    return missing;
+}
+
+template <class T> BlockedMatrix tCalculation<T>::MakeEnergyWeightedDensity() const
+{
+    const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (!wf) throw std::logic_error("["+Tag()+"] MakeEnergyWeightedDensity: no wave function yet (W needs a Converge)");
+    return wf->MakeEnergyWeightedDensity();
+}
+
+template <class T> rvec3vec_t tCalculation<T>::MakeForces() const
+{
+    if (!Ham() || !StageDensity()) throw std::logic_error("["+Tag()+"] MakeForces: no converged point yet");
+    const BlockedMatrix W=MakeEnergyWeightedDensity();
+    return Ham()->RefreshFor(BasisView(), StageDensity()).Forces(W, &StateStructure());
+}
+
+template <class T> std::vector<StateBlock> tCalculation<T>::StateBlocks(bool withOrbitals) const
+{
+    if (!BasisView()) throw std::logic_error("["+Tag()+"] no basis yet (a saved state needs the graph)");
+    const auto* wf = withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (withOrbitals && !wf) throw std::logic_error("["+Tag()+"] no wave function yet (a saved state needs a Converge)");
+    std::vector<StateBlock> out;
+    for (Spin s : SpinIrreps(StateSpin()))
+        BasisView()->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* blk)
+        {
+            StateBlock b;
+            if constexpr (std::is_same_v<U,double>) b.real=blk; else b.cplx=blk;
+            b.overlap=&BasisView()->GetOverlap();
+            b.irrep=blk->GetIrrep(s);
+            if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
+            AddBlockIdentity(b);
+            out.push_back(std::move(b));
+        });
+    return out;
+}
+
+void CalculationImp::ReportRunSCF() const
+{
+    namespace rpt = qchem::report;
+    const SCFIterationShares& n=itsIterations;
+    rpt::Section total("scfTotal");
+    rpt::Set("converged", !Stopped() && !MakeFailure());
+    rpt::Set("iterations", (long)n.Total());
+    if (n.stopped>0) rpt::Set("stoppedStageIterations", (long)n.stopped);
+    if (n.pilot>0)   rpt::Set("pilotIterations", (long)n.pilot);
+    if (itsScf)   // the answer's energy: the last SCF's (a pilot's last re-convergence when it re-converged)
+    {
+        const EnergyBreakdown E=itsScf->GetEnergy();
+        rpt::Set("Etot", E.GetTotalEnergy());
+        if (const auto e0=E.GetSigmaToZeroEnergy()) rpt::Set("Esigma0", *e0);
+    }
+    if (n.Total()!=n.stage)   // spelled out where it differs from the final stage's own (no `iters=`: anchordiff sums the per-SCF lines)
+    {
+        std::cout<<"["<<Tag()<<"] the run's SCF iterations: "<<n.Total()<<" = "<<n.stage<<" (its stage)";
+        if (n.stopped>0) std::cout<<" + "<<n.stopped<<" (the stage a policy stopped before it)";
+        if (n.pilot>0)   std::cout<<" + "<<n.pilot<<" (the pilot's re-convergences)";
+        std::cout<<std::endl;
+    }
+}
+
 void CalculationImp::ReportTiming()
 {
-    const size_t it=ProofIterations();
+    const size_t it=GraphIterations();
     const size_t n = it>=itsTimedIterations ? it-itsTimedIterations : it;   // a rebuilt iterator restarts its count
     itsTimedIterations=it;
     if (report::TimingWindow::DriverOpen()) { itsTiming.Restart(); return; }   // the driver's report covers this one
@@ -632,6 +721,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
 template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCalculation<T>::ConvergeStage(const SCFParams& params)
 {
     if (Stopped()) return Result();   // sticky: a stopped calculation runs no further SCF (its drivers' later stages end here)
+    StandOrRebuild(params);   // THE STANDING-GRAPH RULE on the single-stage door: a graph built for another kT is rebuilt from its start first
     const report::Phase censusPhase("scf");   // the cost census's phase (report::Phase): a stage's calls read "scf/...", the build's "setup"
     if (RunStage(params)) StageRan();
     return Result();
@@ -647,13 +737,13 @@ std::optional<SCFFailure> CalculationImp::AttemptFailure() const
 {
     if (itsStopped)   // FIRST: a stopped SCF is unconverged too, but WHY is the stop (resumable), not the physics
     {
-        SCFFailure f; f.why=SCFFailure::Why::StoppedByUser; f.iterations=ProofIterations(); f.details=*itsStopped;
+        SCFFailure f; f.why=SCFFailure::Why::StoppedByUser; f.iterations=GraphIterations(); f.details=*itsStopped;
         return f;
     }
     if (std::optional<SCFFailure> f=MakeFailure()) return f;
     if (!itsSaveFailure.empty())
     {
-        SCFFailure f; f.why=SCFFailure::Why::StateNotSaved; f.iterations=ProofIterations(); f.details=itsSaveFailure;
+        SCFFailure f; f.why=SCFFailure::Why::StateNotSaved; f.iterations=GraphIterations(); f.details=itsSaveFailure;
         return f;
     }
     return std::nullopt;
@@ -668,22 +758,32 @@ std::function<bool(size_t)> CalculationImp::RunControlHook()
     return [this](size_t iteration) -> bool
     {
         if (itsStopped) return true;   // a pilot or a later Iterate of a stopped calculation ends at its first boundary
-        const std::shared_ptr<RunControl> control = itsControl ? itsControl : ProcessRunControl();
-        if (!control) return false;
-        bool stop=false;
-        for (RunCommand c : control->Poll())
-        {
-            if ((c.kind==RunCommand::Kind::SaveAndStop || c.kind==RunCommand::Kind::Checkpoint) && c.path.empty() && Options().saveStateTo.empty())
-                c.path=control->DefaultSavePath();   // the run states no saveStateTo: the front end's default place
-            stop = ApplyRunCommand(c, iteration) || stop;
-        }
-        return stop;
+        return ApplyRunCommands("at the end of SCF iteration "+std::to_string(iteration), iteration);
     };
 }
 
-bool CalculationImp::ApplyRunCommand(const RunCommand& c, size_t iteration)
+bool CalculationImp::PollRunControl(const std::string& at)
 {
-    const std::string at="at the end of SCF iteration "+std::to_string(iteration);
+    if (itsStopped) return true;
+    return ApplyRunCommands(at, std::nullopt);
+}
+
+bool CalculationImp::ApplyRunCommands(const std::string& at, std::optional<size_t> iteration)
+{
+    const std::shared_ptr<RunControl> control = itsControl ? itsControl : ProcessRunControl();
+    if (!control) return false;
+    bool stop=false;
+    for (RunCommand c : control->Poll())
+    {
+        if ((c.kind==RunCommand::Kind::SaveAndStop || c.kind==RunCommand::Kind::Checkpoint) && c.path.empty() && Options().saveStateTo.empty())
+            c.path=control->DefaultSavePath();   // the run states no saveStateTo: the front end's default place
+        stop = ApplyRunCommand(c, at, iteration) || stop;
+    }
+    return stop;
+}
+
+bool CalculationImp::ApplyRunCommand(const RunCommand& c, const std::string& at, std::optional<size_t> iteration)
+{
     const std::string tag="["+Tag()+" run control] ";
     using K=RunCommand::Kind;
     switch (c.kind)
@@ -698,7 +798,8 @@ bool CalculationImp::ApplyRunCommand(const RunCommand& c, size_t iteration)
         const std::string why="a run-control command; an output-partitioned loop stays bit-identical, a threaded reduction may move by round-off";
         std::cout<<tag<<decided<<std::endl;
         policy::Report("RunControlThreads", decided, policy::Verdict::Choose, why, std::nullopt,
-                       report::json{{"openmp",now.openmp},{"blas",now.blas},{"iteration",iteration}});
+                       iteration ? report::json{{"openmp",now.openmp},{"blas",now.blas},{"iteration",*iteration}}
+                                 : report::json{{"openmp",now.openmp},{"blas",now.blas},{"at",at}});
         return false;
     }
     case K::Checkpoint:
@@ -738,8 +839,8 @@ SCFParams CalculationImp::ExactResumeMixing(const SCFParams& params, const SCFPa
 {
     const bool first=itsExactResumePending;
     itsExactResumePending=false;
-    if (!first || resolved.PulayDepth<=0 || resolved.PulayStart<=0) return params;
-    // A stated depth keeps its stated start through ResolveMixing; with no depth stated the start is Auto's recipe.
+    if (!first || resolved.PulayDepth<=0 || resolved.PulayStart<=0) return resolved;
+    // A stated depth keeps its stated start through ResolveStageMixer; with no depth stated the start is Auto's recipe.
     const bool stated = params.PulayDepth>0;
     const std::string decided = "pulayStart "+std::to_string(resolved.PulayStart)+" -> 0 on the first stage of an exact resume"
                               + (stated ? " (overrides the stated pulayStart "+std::to_string(resolved.PulayStart)+")" : "");
@@ -848,7 +949,8 @@ const Blocked_LASolver& CalculationImp::Frames() const
 {
     if (!itsFrames)
     {
-        itsFrames=std::make_unique<const Blocked_LASolver>(FramesSpectrum(), FramesOrtho());
+        if (!itsBasis) throw std::logic_error("["+Tag()+"] the run's frames were asked for with no basis built");
+        itsFrames=std::make_unique<const Blocked_LASolver>(itsBasis->GetOverlapSpectrum(), FramesOrtho());
         if (itsFrames->DroppedModes()>0) { report::Scope ortho("ortho"); itsFrames->ReportConditioning(); }   // conditioning, ONCE
     }
     return *itsFrames;
@@ -891,14 +993,24 @@ void CalculationImp::WireIteratorToCaller()
     WireIterator(KeepingLastRow([this](const SCFIterator::IterationRow& row){ if (IterationObserver()) IterationObserver()(row); }));
 }
 
-bool CalculationImp::IterateGraph(const SCFParams& params)
+bool CalculationImp::IterateGraph(const SCFParams& params, const SCFParams& resolved)
 {
     SCFIterator::SCFIterator* it=IteratorFace();
     if (!it) throw std::logic_error(Tag()+": IterateGraph with no iterator built");
-    const bool ok=it->Iterate(ExactResumeMixing(params, it->ResolveMixing(params, AutoMixingRecipe())));   // the exact-resume Pulay policy
-    itsGraphIterations=it->GetIterationCount();   // the stage's own; a pilot adds its re-convergences (CountPilotIterations)
+    const bool ok=it->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy
+    CountStageIterations(it->GetIterationCount());   // the stage's own; a pilot adds its re-convergences (CountPilotIterations)
     policy::ReportGDMEnergyFloor(it->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
+    ReportStageSymmetryHealth();
     return ok;
+}
+
+void CalculationImp::ReportStageSymmetryHealth()
+{
+    const SCFIterator::SCFIterator* it=IteratorFace();
+    if (!it) return;
+    policy::ReportDegenerateIntegerFill(it->DegenerateIntegerFills(), StateKind(), Options());   // a degenerate level split by integers: warn + advise
+    policy::ReportFlatDirection(it->DegenerateIntegerFills(), it->Converged(),   // ...and a stage that then stopped unconverged: its health
+                                itsLastRow ? std::optional<double>(itsLastRow->ValueOf("[F,D]")) : std::nullopt);
 }
 
 std::optional<SCFFailure> CalculationImp::IteratorFailure(size_t iterations) const
@@ -943,6 +1055,14 @@ void CalculationImp::TearDownGraph()
     itsSpinDensity.reset();
 }
 
+void CalculationImp::AdoptBasis(std::unique_ptr<BasisSet::BasisSet> b)
+{
+    if (itsScf || itsHam || itsDensity)
+        throw std::logic_error("["+Tag()+"] AdoptBasis: the graph or a stage density still points at the run's basis (TearDownGraph first)");
+    ForgetFrames();
+    itsBasis=std::move(b);
+}
+
 // The typed graph calls: forward to the owner's, keeping the typed views in step (no cast: each view is the pointer as it was made).
 template <class T> std::unique_ptr<ChargeDensity::ρ> tCalculation<T>::MakeIterateDensity() const
 {
@@ -980,6 +1100,12 @@ template <class T> void tCalculation<T>::AdoptIterator(std::unique_ptr<accel_t> 
     auto carry=[&]{ if (handOff && prev) handOff(*next, *prev); };
     CalculationImp::AdoptIterator(std::move(accel), build, carry);
     itsScfView=next;
+}
+template <class T> void tCalculation<T>::AdoptBasis(std::unique_ptr<bs_t> b)
+{
+    bs_t* const v=b.get();
+    CalculationImp::AdoptBasis(std::move(b));   // throws before any change while a graph stands
+    itsBasisView=v;
 }
 template <class T> void tCalculation<T>::TearDownGraph()
 {

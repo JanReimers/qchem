@@ -79,9 +79,24 @@ public:
     {
         // The basis's ONE spin-free S (user ruling Q5): the mixed Tr pairs every spin block of W with its spatial symmetry's S block,
         // and THROWS on a W block with no S block or a size mismatch -- the shape check the old per-spin copy made by hand.
-        return Tr(c.MakeEnergyWeightedDensity().Of<double>(), c.itsBasis->GetOverlap().Of<double>());
+        return Tr(c.MakeEnergyWeightedDensity().Of<double>(), c.BasisView()->GetOverlap().Of<double>());
     }
-    static MoleculeCalculation::Carry Carry(const MoleculeCalculation& c) {return c.MakeCarry();}
+    //! THE FIXED-D TESTS' OWN RECORD: a frozen AO density, keyed by irrep, which a test perturbs, zeroes or contracts by hand -- the
+    //! definition of "fixed D" every finite difference here moves its atoms or its D under.  (The facade's own carry is a \c SavedState.)
+    struct FrozenD { tBlockedMatrix<double> D; };
+    //! The converged point's D, block for block (the shared snapshot path, as \c AtomD).
+    static FrozenD Carry(const MoleculeCalculation& c)
+    {
+        const auto D=CheckedBlockedDensity(SnapshotState(c.StateBlocks(true), c.StateKind()), c.StateBlocks(false));
+        EXPECT_TRUE(bool(D));
+        return FrozenD{D->AllReal()};
+    }
+    //! \a D frozen on \a b's basis: the density every fixed-D helper below evaluates at.
+    static std::unique_ptr<qchem::ChargeDensity::rDM_CD> DensityOn(const MoleculeCalculation& b, const FrozenD& D)
+    {
+        BlockedMatrix m; m.Of<double>()=D.D;   // a share of every block, no element copied
+        return b.DensityOn(m);
+    }
     static rvec3vec_t Forces(const MoleculeCalculation& c) {return c.MakeForces();}
     //! The converged point's forces from a Hamiltonian on the SAME mesh with the fold choice FLIPPED (the per-orbit consumer's force gate,
     //! OpenWork §3): folded <-> unfolded, the same ops.  Also checks that Hamiltonian misses no gradient.
@@ -96,10 +111,9 @@ public:
         f.ops=c.itsMeshSymmetry->MeshOps();
         f.averages=!c.itsMeshSymmetry->AveragesDensityOverOrbits();
         const std::unique_ptr<Hamiltonian::rHamiltonian> h(c.MakeHamiltonianOn(c.itsSetup->quadratureMesh, f));
-        const auto D=c.MakeCarriedDensity(c.MakeCarry());
-        const auto missing=h->MissingGradients(c.itsBasis, c.itsStructure.get());
+        const auto missing=h->MissingGradients(c.BasisView(), c.itsStructure.get());
         EXPECT_TRUE(missing.empty()) << (missing.empty() ? std::string() : missing.front());
-        return h->RefreshFor(c.itsBasis, D.get()).Forces(c.MakeEnergyWeightedDensity(), c.itsStructure.get());
+        return h->RefreshFor(c.BasisView(), c.StageDensity()).Forces(c.MakeEnergyWeightedDensity(), c.itsStructure.get());   // the face's own D
     }
     //! The setup's point at the POSITIONS of \a at (V-MESH-FACTORY: a point comes out of the setup's typed builder, with its mesh maker).
     static MoleculeSetup::Point PointAt(const MoleculeSetup& setup, const Structure& at)
@@ -110,20 +124,20 @@ public:
     }
     //! THE FIXED-D HELPER: every term's energy at structure \a at, with the carried AO density \a D frozen on that point's basis.
     static std::vector<Hamiltonian::TermEnergy> TermEnergiesAt(std::shared_ptr<const MoleculeSetup> setup, const Structure& at,
-                                                               const MoleculeCalculation::Carry& D)
+                                                               const FrozenD& D)
     {
-        MoleculeCalculation c(MoleculeCalculation::BuildOnly{}, setup, PointAt(*setup, at), nullptr, nullptr);
+        MoleculeCalculation c(MoleculeCalculation::BuildOnly{}, setup, PointAt(*setup, at), nullptr);
         c.BuildGraph();
-        const auto cd=c.MakeCarriedDensity(D);
-        c.Ham()->RefreshForDensity(c.itsBasis, cd.get());
+        const auto cd=DensityOn(c, D);
+        c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
         return c.Ham()->MakeTermEnergies(cd.get());
     }
     //! Σ_ij D_ij dM_ij/dR_A by libcint on the converged point's (single, Cartesian) block: \a which 0 = kinetic, 1 = nuclear.
-    static std::vector<rvec3_t> Contracted(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, int which)
+    static std::vector<rvec3_t> Contracted(const MoleculeCalculation& c, const FrozenD& D, int which)
     {
         std::vector<rvec3_t> g;
         const Spin s=SpinIrreps(c.itsSetup->opts.spin).front();
-        for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
+        for (auto ibs : c.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
             const auto* pg=dynamic_cast<const PGData*>(ibs);   // a test may cheat: the Cartesian block IS its PGData
             EXPECT_NE(pg, nullptr);
@@ -146,48 +160,50 @@ public:
     //! positions.
     static const Structure& Structure_(const MoleculeCalculation& c) {return *c.itsSetup->structure;}
     //! THE HAMILTONIAN'S FORCE (GeometryOptimizationPlan §13) at the carried density \a D with the energy-weighted density \a W.
-    static rvec3vec_t Forces(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const BlockedMatrix& W)
+    static rvec3vec_t Forces(const MoleculeCalculation& c, const FrozenD& D, const BlockedMatrix& W)
     {
-        const auto cd=c.MakeCarriedDensity(D);
-        return c.Ham()->RefreshFor(c.itsBasis, cd.get()).Forces(W, c.itsStructure.get());
+        const auto cd=DensityOn(c, D);
+        return c.Ham()->RefreshFor(c.BasisView(), cd.get()).Forces(W, c.itsStructure.get());
     }
     //! The same with a test's own W blocks (a zero W, or D itself): a molecule's real blocks, keyed as the carry's.
-    static rvec3vec_t Forces(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const MoleculeCalculation::Carry& W)
+    static rvec3vec_t Forces(const MoleculeCalculation& c, const FrozenD& D, const FrozenD& W)
     {
         BlockedMatrix Wm;
         Wm.Of<double>()=W.D;
         return Forces(c, D, Wm);
     }
-    static std::vector<std::string> MissingGradients(const MoleculeCalculation& c) {return c.Ham()->MissingGradients(c.itsBasis, c.itsStructure.get());}
-    static size_t NumBlocks(const MoleculeCalculation& c) {return c.itsBasis->GetNumIBS();}
+    static std::vector<std::string> MissingGradients(const MoleculeCalculation& c) {return c.Ham()->MissingGradients(c.BasisView(), c.itsStructure.get());}
+    static size_t NumBlocks(const MoleculeCalculation& c) {return c.BasisView()->GetNumIBS();}
     //! The solid's: its Hamiltonian's refusals over the Bloch basis (the Pulay sum included), and every term's force or refusal.
-    static std::vector<std::string>        MissingGradients(const SolidCalculation& c) {return c.ForceMissingGradients();}
+    static std::vector<std::string>        MissingGradients(const SolidCalculation& c) {return c.MissingGradients();}
     static std::vector<Hamiltonian::TermForce> TermForces(const SolidCalculation& c) {return c.ForceTermForces();}
     //! The strain gates' door (CellHalf_Design §5): every term's virial, the whole virial, and every term's energy at a strained cell with
     //! the converged per-block D frozen.
     static std::vector<Hamiltonian::TermVirial> TermVirials(const SolidCalculation& c) {return c.ForceTermVirials();}
-    static std::vector<std::string>            MissingVirials(const SolidCalculation& c) {return c.ForceMissingVirials();}
+    static std::vector<std::string>            MissingVirials(const SolidCalculation& c) {return c.MissingVirials();}
     static rmat3d_t                            Virial(const SolidCalculation& c) {return c.ForceVirial();}
     static std::vector<Hamiltonian::TermEnergy> FrozenAt(const SolidCalculation& c, const UnitCell& cell) {return c.FrozenTermEnergiesAt(cell);}
+    static SavedState SolidFixedD(const SolidCalculation& c) {return c.FixedD();}   //!< the pin-32a gate's D: the run's last iterate
+    static auto       SolidTermsAt(const SolidCalculation& c, const SavedState& st) {return c.ForceTermsAt(st);}
     //! EVERY TERM'S FORCE at structure \a at with \a D frozen (MakeTermEnergies' twin, index for index): TermEnergiesAt's analytic partner.
     static std::vector<Hamiltonian::TermForce> TermForcesAt(std::shared_ptr<const MoleculeSetup> setup, const Structure& at,
-                                                            const MoleculeCalculation::Carry& D)
+                                                            const FrozenD& D)
     {
-        MoleculeCalculation c(MoleculeCalculation::BuildOnly{}, setup, PointAt(*setup, at), nullptr, nullptr);
+        MoleculeCalculation c(MoleculeCalculation::BuildOnly{}, setup, PointAt(*setup, at), nullptr);
         c.BuildGraph();
-        const auto cd=c.MakeCarriedDensity(D);
-        c.Ham()->RefreshForDensity(c.itsBasis, cd.get());
-        return c.Ham()->MakeTermForces(c.itsBasis, cd.get(), c.itsStructure.get());
+        const auto cd=DensityOn(c, D);
+        c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
+        return c.Ham()->MakeTermForces(c.BasisView(), cd.get(), c.itsStructure.get());
     }
     static BlockedMatrix EnergyWeighted(const MoleculeCalculation& c) {return c.MakeEnergyWeightedDensity();}
     static std::vector<StateBlock> Blocks(const MoleculeCalculation& c) {return c.StateBlocks(true);}
     //! The whole energy breakdown at structure \a at with \a D frozen: for terms MakeTermEnergies leaves out (the whole-system HF ones).
-    static EnergyBreakdown TotalEnergyAt(std::shared_ptr<const MoleculeSetup> setup, const Structure& at, const MoleculeCalculation::Carry& D)
+    static EnergyBreakdown TotalEnergyAt(std::shared_ptr<const MoleculeSetup> setup, const Structure& at, const FrozenD& D)
     {
-        MoleculeCalculation c(MoleculeCalculation::BuildOnly{}, setup, PointAt(*setup, at), nullptr, nullptr);
+        MoleculeCalculation c(MoleculeCalculation::BuildOnly{}, setup, PointAt(*setup, at), nullptr);
         c.BuildGraph();
-        const auto cd=c.MakeCarriedDensity(D);
-        c.Ham()->RefreshForDensity(c.itsBasis, cd.get());
+        const auto cd=DensityOn(c, D);
+        c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
         return c.Ham()->GetTotalEnergy(cd.get());
     }
     //! THE PULAY SUM, Σ_blocks Tr(W ∂S/∂R) by each block's overlap pullback, in Forces' sign (added to F): for a model whose Forces()
@@ -197,7 +213,7 @@ public:
         rvec3vec_t F(c.itsStructure->GetNumAtoms(), rvec3_t(0,0,0));
         size_t b=0;
         for (Spin s : SpinIrreps(c.itsSetup->opts.spin))
-            for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
+            for (auto ibs : c.BasisView()->Iterate<BasisSet::Real_OIBS>())
             {
                 ++b;
                 const auto g=ibs->MakeOverlapPullback(W.Of<double>()[ibs->GetIrrep(s)].Ref(), c.itsStructure.get());
@@ -207,21 +223,21 @@ public:
         EXPECT_EQ(b, W.size());
         return F;
     }
-    static MoleculeCalculation::Carry Zero(const MoleculeCalculation::Carry& like)
+    static FrozenD Zero(const FrozenD& like)
     {
-        return MoleculeCalculation::Carry{0.0*like.D};
+        return FrozenD{0.0*like.D};
     }
     //! The term's H at the point \a c with the carried \a D frozen: the sum of the blocks whose terms report \a entries (one block: the
     //! unblocked molecular basis).
-    static hmat_t<double> TermMatrix(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const std::string& entries)
+    static hmat_t<double> TermMatrix(const MoleculeCalculation& c, const FrozenD& D, const std::string& entries)
     {
-        MoleculeCalculation b(MoleculeCalculation::BuildOnly{}, c.itsSetup, PointAt(*c.itsSetup, *c.itsStructure), nullptr, nullptr);
+        MoleculeCalculation b(MoleculeCalculation::BuildOnly{}, c.itsSetup, PointAt(*c.itsSetup, *c.itsStructure), nullptr);
         b.BuildGraph();
-        const auto cd=b.MakeCarriedDensity(D);
-        b.Ham()->RefreshForDensity(b.itsBasis, cd.get());
+        const auto cd=DensityOn(b, D);
+        b.Ham()->RefreshForDensity(b.BasisView(), cd.get());
         const auto es=b.Ham()->MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(b.itsSetup->opts.spin).front();
-        for (auto ibs : b.itsBasis->Iterate<BasisSet::Real_OIBS>())
+        for (auto ibs : b.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
             const auto Hs=b.Ham()->MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());   // Blaze zero-initialises
@@ -231,15 +247,15 @@ public:
         return {};
     }
     //! The term \a entries' energy (\c "*": every term's sum) at each of \a Ds on the converged point's geometry, the point BUILT ONCE (TermEnergiesAt builds one per call).
-    static std::vector<double> TermEnergyAtEach(const MoleculeCalculation& c, const std::vector<MoleculeCalculation::Carry>& Ds, const std::string& entries)
+    static std::vector<double> TermEnergyAtEach(const MoleculeCalculation& c, const std::vector<FrozenD>& Ds, const std::string& entries)
     {
-        MoleculeCalculation b(MoleculeCalculation::BuildOnly{}, c.itsSetup, PointAt(*c.itsSetup, *c.itsStructure), nullptr, nullptr);
+        MoleculeCalculation b(MoleculeCalculation::BuildOnly{}, c.itsSetup, PointAt(*c.itsSetup, *c.itsStructure), nullptr);
         b.BuildGraph();
         std::vector<double> E;
         for (const auto& D : Ds)
         {
-            const auto cd=b.MakeCarriedDensity(D);
-            b.Ham()->RefreshForDensity(b.itsBasis, cd.get());
+            const auto cd=DensityOn(b, D);
+            b.Ham()->RefreshForDensity(b.BasisView(), cd.get());
             double e=0.0; bool found=false;
             for (const auto& t : b.Ham()->MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) { e+=t.E; found=true; }
             EXPECT_TRUE(found) << "no " << entries << " term";
@@ -259,7 +275,7 @@ public:
     {
         c.itsRestored=D;
         const auto cd=c.RestoredDensity();
-        c.Ham()->RefreshForDensity(c.itsBasis, cd.get());
+        c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
         double e=0.0;
         for (const auto& t : c.Ham()->MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) e+=t.E;
         return e;
@@ -269,11 +285,11 @@ public:
     {
         c.itsRestored=D;
         const auto cd=c.RestoredDensity();
-        c.Ham()->RefreshForDensity(c.itsBasis, cd.get());
+        c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
         const auto es=c.Ham()->MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(c.StateSpin()).front();
         tBlockedMatrix<double> out;
-        for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
+        for (auto ibs : c.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
             const auto Hs=c.Ham()->MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());
@@ -283,16 +299,16 @@ public:
         return out;
     }
     //! TermMatrix on EVERY block of the first spin (a symmetry-blocked run has several), keyed by irrep; \c "*" sums every term.
-    static tBlockedMatrix<double> TermMatrices(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const std::string& entries)
+    static tBlockedMatrix<double> TermMatrices(const MoleculeCalculation& c, const FrozenD& D, const std::string& entries)
     {
-        MoleculeCalculation b(MoleculeCalculation::BuildOnly{}, c.itsSetup, PointAt(*c.itsSetup, *c.itsStructure), nullptr, nullptr);
+        MoleculeCalculation b(MoleculeCalculation::BuildOnly{}, c.itsSetup, PointAt(*c.itsSetup, *c.itsStructure), nullptr);
         b.BuildGraph();
-        const auto cd=b.MakeCarriedDensity(D);
-        b.Ham()->RefreshForDensity(b.itsBasis, cd.get());
+        const auto cd=DensityOn(b, D);
+        b.Ham()->RefreshForDensity(b.BasisView(), cd.get());
         const auto es=b.Ham()->MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(b.itsSetup->opts.spin).front();
         tBlockedMatrix<double> out;
-        for (auto ibs : b.itsBasis->Iterate<BasisSet::Real_OIBS>())
+        for (auto ibs : b.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
             const auto Hs=b.Ham()->MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());
@@ -303,7 +319,7 @@ public:
     }
     //! The AD kernel's data copied out of the converged point \a c: its positions' order, the (sized) mesh's one-centre template, the
     //! Cartesian LMultiplets of its single block, and the carried total D.
-    static AD::XCKernelData XCData(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D)
+    static AD::XCKernelData XCData(const MoleculeCalculation& c, const FrozenD& D)
     {
         AD::XCKernelData d;
         std::vector<rvec3_t> R; c.itsStructure->ForEachSite([&](int, const rvec3_t& r, bool){ R.push_back(r); });
@@ -313,7 +329,7 @@ public:
         const qcMesh::Mesh t=qcMesh::ProductMesh(qcMesh::MakeRadial(mp), qcMesh::MakeAngular(mp));
         for (size_t q=0;q<t.size();q++) { d.u.push_back(t.Points()[q].x); d.u.push_back(t.Points()[q].y); d.u.push_back(t.Points()[q].z); d.w.push_back(t.Weights()[q]); }
         size_t nblock=0;
-        for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
+        for (auto ibs : c.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
             ++nblock;
             d.nbf=ibs->GetNumFunctions();
@@ -342,7 +358,7 @@ public:
     }
     static std::vector<double> AOValues(const MoleculeCalculation& c, const rvec3_t& r)
     {
-        for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
+        for (auto ibs : c.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
             const auto v=(*ibs)(r);
             std::vector<double> out(v.size());
@@ -2339,4 +2355,92 @@ TEST(DensityBallPair, LiBccCutoffFactor8And16ReachOneGSetSoTheRoundReadsAgainst3
     EXPECT_NEAR(e32, 32.0, 1e-9);
     EXPECT_THROW(BallClimb::RequireDistinct({e8, e16, 0.0}), std::logic_error) << "cutoffFactor 8 vs 16 is refused as a pair";
     EXPECT_DOUBLE_EQ(ForceFacadeTests::RoundBallScale(*c), 4.0) << "the round reads cutoffFactor 8 against 32: effective 16 vs 32";
+}
+
+// PIN 32a ON A POLARIZED GPW SOLID (lane S 2026-12-16; until then no gate checked H = dE/dD on a spin-polarized solid).  Asked by the Si-box
+// triplet's GDM crawl ([F,D] flat at ~2e-4 while E falls linearly, OpenWork 3D): the CLAUDE.md "suspect H != dE/dD FIRST" symptom.  The Si
+// atom in the 16-bohr box, integer TRIPLET (OrbitalByOrbital), uniform raster on STATED rasters (eps 0: no pilot), at the D where ProductionGates
+// stop.  Every term's H against the Richardson difference of its own energy along 3 random Hermitian dD (real on the real Γ blocks), worst of
+// 3 scaled by ‖H‖_F ‖dD‖_F.  MEASURED at h 1e-5 (1 and 4 threads): kinetic and every PP term 1-7e-13, Hartree 0.9-2.6e-11, XC 3.2e-6.
+// The step's ROUNDOFF sets the linear terms' ceiling: eps_mach |E| / h ~ 1e-16 x O(1) / 1e-5 = 1e-11 absolute, ~1e-12 scaled, so 1e-11.
+// THE XC STEP.  The spin-native XC's difference is limited by a KINK, not by H: a random dD pushes rho (rho_down above all, a triplet's
+// minority spin) below zero somewhere in the box's vacuum, where the functional's rho <= 0 guard switches.  Its miss is erratic in h, never
+// the constant a wrong H gives: 5.5e-4 at h 1e-3, 2.7e-4 at 1e-4, 3.2e-6 at 1e-5, and roundoff from 1e-6 (1.3e-5).  So the XC is gated at
+// h 1e-5 under 1e-4: a wrong H of the size that floors [F,D] at 2e-4 reads ~1e-4 at any h, while the kink at 1e-5 reads 3e-6.
+TEST(HamiltonianForces, APolarizedGPWTripletsTermsHAreTheirEnergysDGradient_Uniform)
+{
+    const auto box=Materials::Get("Si_box16");
+    RunOptions o; o.label="Si box triplet, pin 32a"; o.Nelec=box.Nelec(); o.species=box.species;
+    o.solid.densityEcut=10.0; o.solid.images=BasisSet::Gaussian::CellImages::HomeCellOnly; o.accuracy.eps=0.0;   // stated rasters: no pilot
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+    o.seed=qchem::ChargeDensity::SeedStrategy::Uniform; o.spin=SpinGroup::Polarized; o.multiplicity=3;
+    o.accelerator=SCFAccelerators::Type::Ladder;
+    SCFParams p; p.NMaxIter=60; p.MinΔρPerElectron=1e-3; p.MinΔE=1e-6; p.MinΔFD=std::nullopt; p.MinVirial=std::nullopt; p.MinFD=std::nullopt;
+    p.StartingRelaxRo=0.3; p.MergeTol=1e-4; p.SmearingkT=0.0; p.DegenerateLevels=SCFParams::DegenerateLevelFill::OrbitalByOrbital;
+    o.scf=p;
+    std::shared_ptr<const BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP, box.cell.get(),
+                                                BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
+    auto c=SolidCalculation::Prepare(SolidSetup::Resolve(Lattice_3D(*box.cell, ivec3_t(1,1,1)), bs, o)).TakeValue(); (void)c->Converge();
+    const SavedState st=ForceFacadeTests::SolidFixedD(*c);
+    const auto at0=ForceFacadeTests::SolidTermsAt(*c, st);
+    ASSERT_EQ(at0.H.size(), st.blocks.size()) << "one channel per saved block";
+    const size_t nT=at0.E.size();
+    std::mt19937 rng(20261216);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    const double h=1e-5;
+    const std::vector<double> steps{h,-h,h/2,-h/2};
+    std::vector<double> worst(nT+1, 0.0);   // [nT] = the whole H
+    for (int n=0;n<3;n++)
+    {
+        std::vector<mat_t<dcmplx>> dir;
+        for (const auto& b : st.blocks)
+        {
+            const size_t m=b.D.rows();
+            mat_t<dcmplx> X(m,m);
+            for (size_t r=0;r<m;r++) for (size_t q=r;q<m;q++)
+            {
+                const dcmplx v(u(rng), (b.real || r==q) ? 0.0 : u(rng));
+                X(r,q)=v; X(q,r)=std::conj(v);
+            }
+            dir.push_back(std::move(X));
+        }
+        std::vector<std::vector<double>> E;   // per step, per term
+        for (double s : steps)
+        {
+            SavedState x=st;
+            for (size_t i=0;i<x.blocks.size();i++) x.blocks[i].D=st.blocks[i].D+s*dir[i];
+            const auto r=ForceFacadeTests::SolidTermsAt(*c, x);
+            std::vector<double> e;
+            for (const auto& t : r.E) e.push_back(t.E);
+            E.push_back(std::move(e));
+        }
+        for (size_t t=0;t<=nT;t++)
+        {
+            auto pick=[&](size_t k) {double a=0.0; for (size_t q=0;q<nT;q++) if (t==nT || q==t) a+=E[k][q]; return a;};
+            const double fd=(4*(pick(2)-pick(3))/h-(pick(0)-pick(1))/(2*h))/3;
+            double tr=0.0, hn=0.0, dn=0.0;
+            for (size_t ch=0;ch<at0.H.size();ch++)
+            {
+                const auto& X=dir[ch];
+                const size_t m=X.rows();
+                for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++)
+                {
+                    dcmplx Hij(0.0);
+                    for (size_t q=0;q<nT;q++) if (t==nT || q==t) Hij+=at0.H[ch][q](i,j);
+                    tr+=std::real(Hij*X(j,i)); hn+=std::norm(Hij); dn+=std::norm(X(i,j));
+                }
+            }
+            const double scale=std::sqrt(hn)*std::sqrt(dn);
+            if (scale>0.0) worst[t]=std::max(worst[t], std::fabs(tr-fd)/scale);
+        }
+    }
+    for (size_t t=0;t<nT;t++) std::printf("  [H vs dE/dD] %-12s %-40.40s %.3e\n", at0.E[t].entries.c_str(), at0.E[t].label.c_str(), worst[t]);
+    std::printf("  [H vs dE/dD] whole H                                                 %.3e\n", worst[nT]);
+    for (size_t t=0;t<nT;t++)
+    {
+        const std::string& e=at0.E[t].entries;
+        if (e=="Exc")      EXPECT_LT(worst[t], 1e-4) << "the spin-native XC's H is its energy's gradient (the kink at h 1e-5 reads ~3e-6)";
+        else if (e=="Eee") EXPECT_LT(worst[t], 1e-9) << "the Hartree's H is its energy's gradient";
+        else               EXPECT_LT(worst[t], 1e-11) << at0.E[t].label << ": a linear term's H is exact (to the step's roundoff)";
+    }
 }

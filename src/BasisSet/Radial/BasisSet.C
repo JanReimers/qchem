@@ -112,13 +112,13 @@ public:
             if constexpr (requires {this->es;}) return RadialFunctionLabels(*this, &this->es);   // Slater / Gaussian: one exponent each
             else                                return RadialFunctionLabels(*this, nullptr);    // B-splines
         }
-        EOrbital_HF_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, size_t N, double rmin, double rmax, const sym_t& ir)
+        EOrbital_HF_IBS(const std::shared_ptr<BasisCache>& cache, size_t N, double rmin, double rmax, const sym_t& ir)
         : IrrepBasisSetImp<Evaluator>(cache, ir)
         , Evaluator(N,rmin,rmax,ir)
         {
             this->Cache().Register4(this);   // the parent's Rk table (S5a)
         };
-        EOrbital_HF_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const rvec_t& es, const sym_t& ir, size_t ltrim=0)
+        EOrbital_HF_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, const sym_t& ir, size_t ltrim=0)
         : IrrepBasisSetImp<Evaluator>(cache, ir)
         , Evaluator(es,ir,ltrim)
         {
@@ -128,19 +128,19 @@ public:
 
         virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*) const override
         {
-            return new EFit_IBS(std::make_shared<BasisSet::BasisCache>(), Evaluator::Rescale(2.0, this->GetSymt()));   // the Coulomb fit: no mesh
+            return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator::Rescale(2.0, this->GetSymt()));   // the Coulomb fit: no mesh
         }
         virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitQuadrature* quad, double) const override
         {
             if (!quad) throw std::invalid_argument("Radial::CreateVxcFitBasisSet: an Auxiliary Vxc fit projects on the run's quadrature, and none was handed in");
-            return new EFit_IBS(std::make_shared<BasisSet::BasisCache>(), Evaluator::Rescale(2.0/3.0, this->GetSymt()), *cl, quad->GetMesh());
+            return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator::Rescale(2.0/3.0, this->GetSymt()), *cl, quad->GetMesh());
         }
         //! This block's Coulomb-fit exponents (its own x 2), for \c CoulombFitLadder's merged rungs.
         rvec_t CoulombFitExponents() const {return 2.0*this->es;}
         //! A Coulomb fit of THIS block's symmetry over \a es (verbatim): the merged rungs, on the first (s) block.
-        rFIT_CD_ABS* MakeCoulombFitOver(const rvec_t& es) const {return new EFit_IBS(std::make_shared<BasisSet::BasisCache>(), Evaluator(es, this->GetSymt()));}
+        rFIT_CD_ABS* MakeCoulombFitOver(const rvec_t& es) const {return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator(es, this->GetSymt()));}
         //! A power-m Coulomb fit (\a es at half-powers \a ms) of THIS block's symmetry, on the first (s) block: the family's own rungs.
-        rFIT_CD_ABS* MakeCoulombFitOver(const rvec_t& es, const std::vector<int>& ms) const {return new EFit_IBS(std::make_shared<BasisSet::BasisCache>(), Evaluator(es, ms, this->GetSymt()));}
+        rFIT_CD_ABS* MakeCoulombFitOver(const rvec_t& es, const std::vector<int>& ms) const {return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator(es, ms, this->GetSymt()));}
         int BlockL() const {return Evaluator::Getl();}
 
         virtual std::ostream&  Write(std::ostream& os) const override
@@ -220,7 +220,7 @@ public:
                                                "was handed in");
         std::map<uint64_t, const EOrbital_HF_IBS*> mine;   // these blocks by instance: the closure is handed one of them, alive
         for (const auto* b : itsBlocks) mine.emplace(b->Instance().Serial(), b);
-        auto radial=[mine](const BasisSet::Orbital_1E_IBS<double>& orb, const rvec3vec_t& R)
+        auto radial=[mine](const ::qchem::BasisSet::Orbital_1E_IBS<double>& orb, const rvec3vec_t& R)
         {
             const auto it=mine.find(orb.Instance().Serial());
             if (it==mine.end())
@@ -233,7 +233,7 @@ public:
             }
             return P;
         };
-        return new DeltaFit_IBS<double>(std::make_shared<BasisSet::BasisCache>(), *quad, sym_t(new UnitQN), radial);   // its OWN cache (S3a)
+        return new DeltaFit_IBS<double>(std::make_shared<BasisCache>(), *quad, sym_t(new UnitQN), radial);   // its OWN cache (S3a)
     }
 private:
     std::vector<const EOrbital_HF_IBS*> itsBlocks;   //!< the blocks, as built (owned by BasisSetImp): the Coulomb-fit ladder reads their exponents
@@ -259,13 +259,13 @@ public:
             if constexpr (requires {this->es;}) return RadialFunctionLabels(*this, &this->es);   // Slater / Gaussian: one exponent each
             else                                return RadialFunctionLabels(*this, nullptr);    // B-splines
         }
-        Orbital_1E_HF_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, size_t N, double rmin, double rmax, const sym_t& yl)
+        Orbital_1E_HF_IBS(const std::shared_ptr<BasisCache>& cache, size_t N, double rmin, double rmax, const sym_t& yl)
         : IrrepBasisSetImp<Evaluator>(cache, yl)
         , Evaluator(N,rmin,rmax,yl)
         {
             this->Cache().Register4(this);   // the parent's Rk table (S5a)
         };
-        Orbital_1E_HF_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const rvec_t& es, const sym_t& yl)
+        Orbital_1E_HF_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, const sym_t& yl)
         : IrrepBasisSetImp<Evaluator>(cache, yl)
         , Evaluator(es,yl)
         {
@@ -306,13 +306,13 @@ public:
         , public LEvaluator
     {
     public:
-        EOrbital_RKBL_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, size_t N, double emin, double emax, const sym_t& irrep)
+        EOrbital_RKBL_IBS(const std::shared_ptr<BasisCache>& cache, size_t N, double emin, double emax, const sym_t& irrep)
         : IrrepBasisSetImp<LEvaluator>(cache, irrep)
         , LEvaluator(N,emin,emax,irrep)
         {
             this->Cache().Register4(this);   // the parent's Rk table (S5a)
         };
-        EOrbital_RKBL_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const rvec_t& es, const sym_t& irrep, size_t ltrim=0)
+        EOrbital_RKBL_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, const sym_t& irrep, size_t ltrim=0)
         : IrrepBasisSetImp<LEvaluator>(cache, irrep)
         , LEvaluator(es,irrep,ltrim)
         {
@@ -332,13 +332,13 @@ public:
         , public SEvaluator
     {
     public:
-        EOrbital_RKBS_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, size_t N, double emin, double emax, const sym_t& irrep)
+        EOrbital_RKBS_IBS(const std::shared_ptr<BasisCache>& cache, size_t N, double emin, double emax, const sym_t& irrep)
         : IrrepBasisSetImp<SEvaluator>(cache, irrep)
         , SEvaluator(N,emin,emax,irrep) //fix κ=-1, l=0
         {
             this->Cache().Register4(this);   // the parent's Rk table (S5a)
         };
-        EOrbital_RKBS_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const rvec_t& es, const sym_t& irrep, size_t ltrim=0)
+        EOrbital_RKBS_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, const sym_t& irrep, size_t ltrim=0)
         : IrrepBasisSetImp<SEvaluator>(cache, irrep)
         , SEvaluator(es,irrep,ltrim)
         {
@@ -361,7 +361,7 @@ public:
         , public Symmetry::IdentityRepresentation<double>   // radial κ block: identity under ops fixing the nucleus (S3)
     {
     public:
-        EOrbital_RKB_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, size_t N, double remin, double remax, const sym_t& irrep)
+        EOrbital_RKB_IBS(const std::shared_ptr<BasisCache>& cache, size_t N, double remin, double remax, const sym_t& irrep)
         : Orbital_RKB_HF_IBS_Imp(
                     new EOrbital_RKBL_IBS(cache,N,remin,remax,irrep),
                     new EOrbital_RKBS_IBS(cache,N,remin,remax,irrep)
@@ -369,7 +369,7 @@ public:
         , IrrepBasisSetImp<double>(irrep, cache)
         , Symmetry::IdentityRepresentation<double>(Symmetry::Stabiliser::FixingPoint(rvec3_t(0,0,0)))
         {};
-        EOrbital_RKB_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const rvec_t& es, const sym_t& irrep, size_t ltrim=0)
+        EOrbital_RKB_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, const sym_t& irrep, size_t ltrim=0)
         : Orbital_RKB_HF_IBS_Imp(
                     new EOrbital_RKBL_IBS(cache,es,irrep,ltrim),
                     new EOrbital_RKBS_IBS(cache,es,irrep,ltrim)

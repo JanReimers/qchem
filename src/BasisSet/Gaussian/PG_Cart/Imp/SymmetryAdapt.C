@@ -11,7 +11,8 @@ namespace qchem::BasisSet::Gaussian::PG_Cart
 {
 
 ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet*
-SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBasis, const Structure& st, double tol)
+SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBasis, const Structure& st, double tol,
+              const std::optional<Symmetry::Molecule::AbelianChoice>& stated)
 {
     // Iterate the evaluator-neutral molecular orbital interface directly: the iterator does the (encapsulated)
     // cast, and because Orbital_1E_IBS IS-A Real_OIBS we also get the raw IBS for the decorator with no
@@ -27,7 +28,7 @@ SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBas
                                  "(no molecular orbital 1E IBS in the basis).");
 
     auto pts    = StructureToSymPoints(st);
-    auto grp    = Symmetry::Molecule::BuildAbelianGroup(pts, tol);
+    auto grp    = Symmetry::Molecule::BuildAbelianGroup(pts, tol, stated);
     auto salc   = Symmetry::Molecule::BuildSALCs(lMultiplets, grp, Symmetry::Molecule::Centroid(pts), tol);
 
     // The raw S and <p^2> read ONCE, from the raw basis's one cached copy (user ruling Q1 2026-12-13), and handed to every irrep block.

@@ -25,6 +25,7 @@ import qchem.ScalarFunction;    // ScalarFunction<double> (the spin density's fa
 import qchem.ChargeDensity;     // tDM_CD<T> (the converged density)
 import qchem.SCFIterator;       // IterationRow: the last iterate every kind keeps (KeepingLastRow)
 import qchem.SCFAccelerator;    // SCFAccelerator: the run's accelerator, owned by CalculationImp (V-CALC-IMP step B)
+import qchem.BasisSet;          // BasisSet::BasisSet: the run's basis, owned by CalculationImp; tBasisSet<T>: its typed view
 import qchem.Hamiltonian;       // tHamiltonian<T>: the run's Hamiltonian, owned by tCalculation<T> (V-CALC-IMP step C)
 import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis usage, kept beside the last row
 export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
@@ -169,8 +170,8 @@ protected:
     //! Etot= (terms)" console line and a \c result section of the run report.  Each facade calls it where its SCF ends, from what
     //! every facade has; a solid's site moments follow as its own lines.  Rendered at Verbose only, since the line already says it.
     //! A Hartree route whose fit basis sits on a mesh (a δ fit, GPW's raster) adds what that mesh lost of the charge, and that charge's energy against \a energyTarget when one is
-    //! stated (user ruling 2026-11-06: reported against eps, not rescaled away).  \a iterations is the RUN's total; \a pilotIterations
-    //! is the share a grid pilot spent re-converging on the grids it raised, printed beside it and filed as \c pilotIterations.
+    //! stated (user ruling 2026-11-06: reported against eps, not rescaled away).  \a iterations is THIS SCF's own (user ruling 2026-12-17, option
+    //! (c)): a pilot's re-convergence files its own result where it ran, and the run's total is \c CalculationImp::ReportRunSCF's.
     //! \a lastRow (null before any iteration) files \c gates: every convergence gate of the last iterate, off ones included, as
     //! {name, threshold (null = off), last, met (null = off)} -- so a reader can tell a run converged on the ENERGY alone from one
     //! that certified a stationary density (user 2026-11-30, OpenWork "GUI: teach the difference between ENERGY convergence and
@@ -178,7 +179,7 @@ protected:
     //! iterate's own report fields (CleanCode D-EMITAT-LOOP; they were EmitAt addenda, \c scf.siteMoments and \c scf.xcRhoRoutes):
     //! \c siteMoments, the integrated (Becke-partitioned) site moments of a polarized density, and \c xcRho, which rho XC was served.
     static void ReportResult(const std::string& label, bool converged, size_t iterations, double charge, const EnergyBreakdown& E,
-                             const SCFIterator::IterationRow* lastRow, double energyTarget=0.0, size_t pilotIterations=0);
+                             const SCFIterator::IterationRow* lastRow, double energyTarget=0.0);
 
     //! \name THE STATE HOOKS each facade answers (the template method's steps)
     //!@{
@@ -299,7 +300,7 @@ struct ZeroField : public virtual DifferentiableFunction<double>
 //! invisible in Release.  Here there is no check to forget and nothing to compile out: \b the \b answers \b do \b not \b exist
 //! \b without \b the \b proof.  (CLAUDE.md: give capabilities only to types that have them.)
 //!
-//! Each kind answers \c MakeFailure and \c ProofIterations; the energy terms, the charge and the density the proof reads are the stage's,
+//! Each kind answers \c MakeFailure (the count is \c CalculationImp::GraphIterations, every kind's alike); the energy terms, the charge and the density the proof reads are the stage's,
 //! kept once (\c CalculationImp, \c KeepStageDensity); \c Converged and \c Result are written ONCE, here.
 //! Its member bodies live in Imp/Calculation.C, instantiated there for the two scalar types every kind runs on (\c double, \c dcmplx).
 //! \brief THE COMMON DATA LAYER of every kind (user 2026-12-14, on lane B's stage c1: "As usual I think this should be structure neutral.
@@ -334,21 +335,61 @@ public:
     const std::optional<RestartSummary>& RestartedFrom() const [[clang::lifetimebound]] final {return itsRestartedFrom;}
     //! The last stage's smearing (the saved state's scf.kT).
     Smearing StateSmearing() const final {return itsLastSmearing;}
+    //! The run's SCF iterations (\c GraphIterations: the final stage's own, a policy-stopped stage before it, a pilot's re-convergences),
+    //! every kind alike (V-FACADE-HOIST, lane B 2026-12-17: it was three identical per-kind bodies).
+    size_t IterationCount() const {return GraphIterations();}
+
+    //! \name THE POINT'S GEOMETRY DERIVATIVES: what any driver asks a point without knowing its kind (V-PES-ISP step 1, lane B
+    //! 2026-12-17; doc: the design note lane-b-pes-isp-DESIGN.md §2 (S)).
+    //! WHY PUBLIC (R2.18's evidence; the controller's ruling (a), 2026-12-17): any driver (the BO surface, BOMD, CP), the deck or the GUI
+    //! asks the converged run for its force or why not, a high-level question about the run, not its internals; a friend line per driver
+    //! would grow with every driver.
+    //!@{
+    //! \brief The terms (and the Pulay sum, and a mesh partition that kinks) that cannot give this point's geometry gradient, each named;
+    //! EMPTY = forces are available.  The BUILT Hamiltonian's answer, no density needed.  THROWS before the Hamiltonian is built.
+    virtual std::vector<std::string> MissingGradients() const = 0;
+    //! \brief The same for the CELL gradient (a stress).  A kind with no periodic cell answers one named entry, so a driver never
+    //! special-cases a kind; the solid answers its Hamiltonian's list.
+    virtual std::vector<std::string> MissingVirials() const;
+    //! \brief THE POINT'S FORCE, −dE/dR (Ha/bohr) in \c StateStructure's atom order, at the converged D and its energy-weighted W
+    //! (\c tHamiltonianAt::Forces).  ONE body for every kind with a force (\c tCalculation::MakeForces; V-PES-ISP, the molecule-force
+    //! unification).  THROWS before a Converge, while \c MissingGradients is not empty, and on a kind with no force (the atom's own
+    //! override: its surface is flat, design note §5).
+    virtual rvec3vec_t MakeForces() const;
+    //! \brief THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) on the cell this point was built on (\c tHamiltonianAt::Stress;
+    //! the point knows its own cell, so a driver hands none, V-PES-ISP step 3.5).  THROWS before a Converge, while \c MissingVirials is
+    //! not empty, and on a kind with no cell.
+    virtual rmat3d_t   MakeStress() const;
+    //! \brief THE CARRY a driver hands the NEXT point: this point's last iterate as a saved state (per block its D's orbitals,
+    //! occupations and weights: \c SnapshotState over \c StateBlocks), which the next point takes onto its own basis (AO or Löwdin).
+    //! One body for every kind (the solid's \c Carry and the molecule's moved carry were the same snapshot).  THROWS before a Converge.
+    SavedState MakeGeometryCarry() const;
+    //! \brief THE CARRY a geometry driver hands its next point (V-PES-ISP step 3.3): the previous point's state
+    //! (\c MakeGeometryCarry) and the step's largest atom move (bohr), which a point may file with its restart summary.
+    struct GeometryCarry
+    {
+        SavedState state;
+        double     displacement = 0.0;
+    };
+    //! \brief CONVERGE A GEOMETRY POINT built up to its Hamiltonian (a kind's \c MakePoint), from \a carry when given, else from the
+    //! setup's seed, on \a schedule (V-PES-ISP step 3.3).  THE START RULE: a cold point runs every stage; a carried one runs the LAST
+    //! stage only (its D is already past the early stages' work).  Each kind's own body; THROWS on a kind with no geometry point (the atom)
+    //! and on an empty schedule.
+    virtual void ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule);
+    //!@}
 
     virtual ~CalculationImp();   //!< out of line: the accelerator's type is this module's import, not its importers'
 
 protected:
     //! \brief THE RUN'S SOLVERS on its basis, one per spatial block, both spins on each (user ruling Q4 2026-12-14: "calculation builds it
-    //! and owns it"), lent to every wave function the run builds.  Built on the first ask from the kind's \c FramesSpectrum and
+    //! and owns it"), lent to every wave function the run builds.  Built on the first ask from the run's basis's overlap spectrum and the kind's
     //! \c FramesOrtho, and its conditioning reported ONCE then, under an \c ortho scope at the caller's cursor, only when a frame drops
     //! near-null overlap modes.  A pure function of the basis and the choice, so cached until \c ForgetFrames.
     const Blocked_LASolver& Frames() const;
     //! The kind REPLACED its basis: the next \c Frames() builds on the new one.  Call it wherever the basis handle is reset.
     void ForgetFrames() {itsFrames.reset();}
-    //! \name WHAT EACH KIND ANSWERS for its frames
+    //! \name WHAT EACH KIND ANSWERS for its frames (the spectrum is the run's basis's own, \c BasisSet::GetOverlapSpectrum)
     //!@{
-    //! The overlap spectrum of the kind's CURRENT basis (\c tBasisSet::GetOverlapSpectrum).
-    virtual const SpatialBlockedSpectrum& FramesSpectrum() const=0;
     //! The kind's ortho choice: the atom Cholesky for Dirac, else its stated ortho; the molecule Auto; the solid its deck's ortho with
     //! \c numBands (the partial eigensolve).
     virtual OrthoChoice FramesOrtho() const=0;
@@ -381,6 +422,12 @@ protected:
     //! applies the commands that arrived (threads, a checkpoint) and answers TRUE to end the SCF there (stop, save-and-stop; and at once
     //! once stopped).  The meaning of every command lives here, in the policy layer; the iterator only stops.
     std::function<bool(size_t)> RunControlHook();
+    //! \brief THE SAME POLL AT A BOUNDARY OUTSIDE AN SCF (OpenWork §3H "A queued runctl stop was not applied ...", lane A 2026-12-17): a
+    //! kind calls it where it works for minutes with no SCF iteration ending -- the solid's grid pilot, between its audit and its rebuild
+    //! (LiCoO2 PBE+U k222: ~280 s with no boundary; a stop queued there on Si k222 was never applied, the run finished and dropped it).
+    //! \a at says where, for the console line and the report ("between the grid pilot's rounds (round 0, before its audit)").  It applies
+    //! the commands as \c RunControlHook does (a save writes the state the kind holds at that point) and answers TRUE to stop there.
+    bool PollRunControl(const std::string& at);
 
     //! \name THE EXACT-RESUME PULAY POLICY (OpenWork §3, 2026-10-29; moved out of the SCF library into this layer 2026-11-19, R4.1)
     //!@{
@@ -401,11 +448,12 @@ protected:
         return StartExact() ? SCFIterator::SeedRole::ExactResume : SCFIterator::SeedRole::WorkingDensity;
     }
     //! \brief THE RULE: the FIRST Iterate of an exactly resumed iterator starts its Pulay history at once (pulayStart -> 0) when the
-    //! mixer, as \a resolved by the iterator, keeps one (depth > 0, start > 0); a STATED start is overridden, and the policy row says so.
-    //! Answers the params to iterate: \a resolved with start 0 when the rule fires, else \a params untouched.  Consumes the bit.
+    //! mixer, as \a resolved by the stage policy (qchem.SCFRecipe \c ResolveStageMixer), keeps one (depth > 0, start > 0); a STATED start
+    //! (\a params, as the caller stated them) is overridden, and the policy row says so.  Answers the params to iterate: \a resolved, with
+    //! start 0 when the rule fires.  Consumes the bit.
     //! WHY A CALL AT EACH KIND'S ITERATE SITE, NOT ONE IN \c ConvergeStage: the rule needs the params AS ITERATED and RESOLVED -- each
     //! kind transforms them inside \c RunStage (the solid's recipe knobs and restored step, every kind's degenerate-level fill), and
-    //! only the kind's iterator can resolve \c Mixing::Auto (G space, a Fock extrapolator).  Applied earlier, Auto's resolution would
+    //! each kind resolves \c Mixing::Auto against its own G space and its stage's accelerator.  Applied earlier, Auto's resolution would
     //! write start 5 back and the recipe would record a spurious deviation.
     SCFParams ExactResumeMixing(const SCFParams& params, const SCFParams& resolved);
     //!@}
@@ -452,30 +500,87 @@ protected:
     void WireIterator(RowObserver observer);
     //! The plain wiring (the atom, the molecule): a fresh last-row record, kept behind the caller's observer (\c IterationObserver).
     void WireIteratorToCaller();
-    //! \brief ONE STAGE'S ITERATE, every kind: \a params resolved by the run's iterator (\c Mixing::Auto -> \c AutoMixingRecipe), the
-    //! exact-resume Pulay rule (\c ExactResumeMixing), \c Iterate, then the GDM energy-floor row (policy GDMEnergyFloor) if the line
-    //! search reached it.  Answers \c Iterate's.  THROWS with no iterator (a broken invariant).
-    bool IterateGraph(const SCFParams& params);
+    //! \brief ONE STAGE'S ITERATE, every kind: \a resolved = \a params with the mixer the kind's stage policy resolved (never \c Auto:
+    //! qchem.SCFRecipe \c ResolveStageMixer), the exact-resume Pulay rule (\c ExactResumeMixing), \c Iterate, then the GDM energy-floor row
+    //! (policy GDMEnergyFloor) if the line search reached it.  Answers \c Iterate's.  THROWS with no iterator (a broken invariant).
+    bool IterateGraph(const SCFParams& params, const SCFParams& resolved);
+    //! The stage's symmetry health, after its \c Iterate: policies DegenerateIntegerFill (a degenerate level its first fill split by integers:
+    //! warn + advise) and FlatDirection (that stage stopped unconverged: the energy it may still be off by).  \c IterateGraph calls it; a kind
+    //! that iterates its own way (the solid) calls it after its \c Iterate.
+    void ReportStageSymmetryHealth();
     //! \brief The failure the iterator shows, the atom's and the molecule's detectors: EMPTY when it converged; with none built, "no SCF
     //! has run"; else its refusal of a broken first energy (\c UnphysicalStop), or a run out of \a iterations (the kind's count: a pilot's
     //! re-convergences included) with the last iterate's gates.
     std::optional<SCFFailure> IteratorFailure(size_t iterations) const;
-    //! \brief THE RUN'S SCF ITERATIONS (the atom, the molecule; V-CALC-IMP step E, lane B 2026-12-16): \c IterateGraph sets them to its
-    //! iterator's count; a pilot that re-converges on iterators of its own adds theirs (\c CountPilotIterations), so the count is the
-    //! run's, a pilot's included.  (The solid iterates through its own \c IterateStage and counts on its iterator: its raster pilot's
-    //! re-convergences are NOT in its count; OOD-SOLID V-CALC-IMP.)
-    size_t GraphIterations() const {return itsGraphIterations;}
-    void CountPilotIterations(size_t n) {itsGraphIterations+=n;}   //!< a pilot's re-convergences, beside the stage's own
+    //! \brief THE RUN'S SCF ITERATIONS, every kind (V-CALC-IMP step E, lane B 2026-12-16; the solid's since the user's ruling 2026-12-17,
+    //! "(a) count them, same as atom and molecule"): the stage's own (\c IterateGraph sets them to its iterator's count; the solid, which
+    //! iterates through its own \c IterateStage, with \c CountStageIterations), a stage a policy stopped before it (the solid's
+    //! RestoredOffDirectMinManifold, \c CountStoppedStageIterations), and a pilot's re-convergences (\c CountPilotIterations), so the count
+    //! is the run's, a pilot's included.  A fixed-D audit or a climb is not an iteration.  \c ReportRunSCF files the shares.
+    struct SCFIterationShares
+    {
+        size_t stage   = 0;   //!< the final stage's own
+        size_t stopped = 0;   //!< a stage a policy stopped and replaced (0: none)
+        size_t pilot   = 0;   //!< a grid pilot's re-convergences (0: none)
+        size_t Total() const {return stage+stopped+pilot;}
+    };
+    size_t GraphIterations() const {return itsIterations.Total();}
+    void CountStageIterations(size_t n) {itsIterations=SCFIterationShares{.stage=n};}   //!< a NEW stage's own: the shares restart
+    void CountPilotIterations(size_t n) {itsIterations.pilot+=n;}   //!< a pilot's re-convergences, beside the stage's own
+    //! A stage a policy STOPPED and replaced by a new one (the solid's RestoredOffDirectMinManifold), beside the new stage's own: one rule
+    //! with a pilot's re-convergences, which count a stopped round too (user ruling 2026-12-17 via the controller, the odd-man-out notes).
+    void CountStoppedStageIterations(size_t n) {itsIterations.stopped+=n;}
+    //! The shares as they stand, and putting them back: a pilot that re-converges through the kind's own stage (the solid's) restores the
+    //! stage it started from, then adds its re-convergences.
+    SCFIterationShares IterationShares() const {return itsIterations;}
+    void RestoreIterationShares(const SCFIterationShares& s) {itsIterations=s;}
+    //! \brief THE RUN'S SCF RECORD, filed ONCE where a run ends, every kind alike (user ruling 2026-12-17 on lane B's option (c): "I agree with
+    //! you, (c) looks the best."): a section \c scfTotal at the caller's cursor with \c converged, \c iterations (the run's total,
+    //! \c GraphIterations), the shares beside it when nonzero (\c pilotIterations, \c stoppedStageIterations), and the ANSWER's \c Etot
+    //! (\c Esigma0 beside it on a smeared run).  Each SCF files its OWN \c scf.result where it ran (\c ReportResult); this is the one place
+    //! the run's total lives.  Where the total is not the final stage's own, one console line says how it adds up.  The run ends in
+    //! \c Converge, a kind's \c Restart and a session's point.
+    void ReportRunSCF() const;
     //!@}
 
-    //! \name THE PREPARED GRAPH (the atom, the molecule; V-CALC-IMP step E): \c Prepare built the graph in its CALLER'S run, so the first
-    //! stage runs on it instead of building one, ONCE.  (The solid's stage stands on its own record: \c SolidCalculation::EnterStage.)
+    //! \name THE STANDING GRAPH (every kind; OOD-SOLID V-CALC-IMP step E open item (2), lane B 2026-12-16): a build (\c Prepare, a
+    //! restore, a stage's rebuild) stands its graph up for ONE stage -- the accelerator it was asked for, the recipe, and the kT the build
+    //! READ -- until it iterates.  A schedule's stage 0 runs on it only when it stands for that stage (\c GraphStandsFor); otherwise the kind
+    //! rebuilds from the graph's START (the seed, or the restored state) on the stage's own settings.  Settings are fixed before iterating
+    //! and change only at an SCF boundary: so a restore armed at kT 0 (the Ladder's GDM rung) never meets a smeared stage.  (Until this rule
+    //! the atom and the molecule compared the accelerator alone and ran such a stage on the armed graph, leaving the Ladder's occupation
+    //! guard to retreat GDM to DIIS at iteration 1; the solid compared all three but rebuilt a restored stage 0 from the SEED.)
     //!@{
-    void MarkPrepared() {itsPrepared=true;}            //!< \c Prepare built the graph
-    bool Prepared() const {return itsPrepared;}        //!< \c Prepare's graph stands and nothing has run on it
-    void DropPrepared() {itsPrepared=false;}           //!< a first stage on another accelerator rebuilds from the graph's start
-    //! The stage about to run takes \c Prepare's graph: TRUE once (it builds nothing), FALSE after (it builds its own).
-    bool TakePrepared() {return std::exchange(itsPrepared, false);}
+    //! The graph just built stands for accelerator \a t, \a recipe and \a kT.  \a kT is EMPTY when the build read none: an atom's or a
+    //! molecule's COLD graph (its accelerator is the setup's block, and no start was armed), which therefore stands at any kT.
+    void StandGraph(SCFAccelerators::Type t, SCFRecipe recipe, std::optional<double> kT) {itsStanding=StandingGraph{t, recipe, kT};}
+    bool GraphStands() const {return itsStanding.has_value();}   //!< a graph stands and nothing has iterated on it
+    //! THE RULE: the standing graph was built for a stage on \a t, \a recipe and \a kT (a build that read no kT matches any).
+    bool GraphStandsFor(SCFAccelerators::Type t, SCFRecipe recipe, double kT) const
+    {
+        return itsStanding && itsStanding->accelerator==t && itsStanding->recipe==recipe && (!itsStanding->kT || *itsStanding->kT==kT);
+    }
+    void DropStandingGraph() {itsStanding.reset();}   //!< it iterated, or a stage 0 it does not stand for rebuilds
+    //! The stage about to run takes the standing graph: TRUE once (it builds nothing), FALSE after (it builds its own).
+    bool TakeStandingGraph() {return std::exchange(itsStanding, std::nullopt).has_value();}
+    //! \brief THE STAGE-0 DECISION, on both doors (a schedule's \c EnterStage, and the single-stage \c ConvergeStage: \c Converge(),
+    //! \c Restart).  FALSE when no graph stands (it iterated: the kind carries the density reached).  Else TRUE: the standing graph runs
+    //! \a stage as it is when it was built for it, or is first rebuilt from its start for it (the kind's \c RebuildFromGraphStart).
+    bool StandOrRebuild(const SCFStage& stage)
+    {
+        if (!GraphStands()) return false;
+        if (!GraphStandsFor(stage.accelerator, stage.recipe, stage.params.SmearingkT)) RebuildFromGraphStart(stage);
+        return true;
+    }
+    //! The single-stage door states no accelerator or recipe: the asked accelerator and the standing graph's own recipe, at \a params' kT.
+    void StandOrRebuild(const SCFParams& params)
+    {
+        if (GraphStands()) (void)StandOrRebuild(SCFStage{.params=params, .accelerator=AskedAccelerator(), .recipe=itsStanding->recipe});
+    }
+    //! \brief The kind's half of a rebuild from the graph's START for \a stage, nothing having iterated: the same seed, or the same
+    //! restored state (exact as it was judged), with the start's rules at the stage's own settings.  The atom and the molecule re-arm the
+    //! start and drop the standing graph (\c RunStage builds); the solid builds the stage.
+    virtual void RebuildFromGraphStart(const SCFStage& stage) = 0;
     //!@}
 
     //! \name THE START (OOD-SOLID V-CALC-IMP §C/§D, lane B 2026-12-15): what every kind that starts a graph from a D tracks beside it.
@@ -540,9 +645,10 @@ protected:
 
     //! \name WHAT EACH KIND ANSWERS for the attempt (the scalar-free part; \c tCalculation adds the typed answers)
     //!@{
-    //! Why the last attempt has no answer, its detectors ranked by the kind; EMPTY when it converged.
-    virtual std::optional<SCFFailure> MakeFailure()     const = 0;
-    virtual size_t                    ProofIterations() const = 0;
+    //! Why the last attempt has no answer, its detectors ranked by the kind; EMPTY when it converged.  By default the iterator's own
+    //! (\c IteratorFailure over the run's count): the atom and the molecule answer that (V-FACADE-HOIST, lane B 2026-12-17: two identical
+    //! bodies); the solid ranks its outcome detectors first.
+    virtual std::optional<SCFFailure> MakeFailure() const {return IteratorFailure(GraphIterations());}
     //!@}
 
     //! \name THE STAGE'S DENSITIES, OWNED (V-CALC-IMP step F): rho(r) and m(r), built together where a stage ends
@@ -581,6 +687,11 @@ private:
                        const std::function<std::unique_ptr<SCFIterator::SCFIterator>(SCFAccelerators::SCFAccelerator*)>& make,
                        const std::function<void()>& handOff);
     void TearDownGraph();   //!< iterator, Hamiltonian, accelerator, in that order; then the stage's densities
+    //! \brief Take ownership of the run's BASIS (OOD-SOLID V-CALC-IMP; the user's ruling of 2026-12-16 on the basis handle, "4. (b) this looks
+    //! similar to the recent Hamiltonian base question"), replacing the previous one (\a b null: dropped).  The frames on the old basis are
+    //! forgotten with it.  THROWS while a graph or a stage density stands (they point at the basis): the kind tears the graph down first
+    //! (\c TearDownGraph), a broken invariant otherwise.
+    void AdoptBasis(std::unique_ptr<BasisSet::BasisSet> b);
     //!@}
     //! \brief THE STAGE'S m(r), BUILT WHERE THE STAGE'S DENSITY IS (V-CALC-IMP step B; CLAUDE.md "lazy caching only for what never
     //! changes", 2026-11-07): \c tCalculation::KeepStageDensity calls it as it takes rho(r) out of \a wf, so \c ProofSpinDensity is a pure
@@ -595,6 +706,9 @@ private:
     //! The lazily built frames: \c mutable because \c Frames() is a cached \c Get on a const calculation (a pure function of the basis
     //! and the choice, CLAUDE.md "lazy caching only for what never changes"; \c ForgetFrames is the one invalidation, at a basis reset).
     //! Holds its own shares of the spectrum, so it may outlive the basis it was built on.
+    //! THE RUN'S BASIS, OWNED (see \c AdoptBasis; \c tCalculation::BasisView is its typed view).  Declared BEFORE everything built on it
+    //! (the frames, the graph, the stage's densities), so a plain destruction frees them first and the basis last.
+    std::unique_ptr<BasisSet::BasisSet> itsBasis;
     mutable std::unique_ptr<const Blocked_LASolver> itsFrames;
     std::optional<SCFIterator::IterationRow> itsLastRow;   //!< see \c KeepingLastRow
     policy::BasisUsageHistory                itsUsageHistory;   //!< every row's basis usage, under its cap (\c ReportBasisUsage)
@@ -604,14 +718,19 @@ private:
     bool itsStartSameGeometry=false;    //!< see \c ArmStart: no atom moved since the state was saved
     bool itsGraphStartSameGeometry=false;   //!< see \c KeepGraphStart
     bool itsStartOnGDM=false;           //!< see \c ArmStart / \c ConsumeGDMStart
-    bool itsPrepared=false;             //!< see \c MarkPrepared
-    size_t itsGraphIterations=0;        //!< see \c GraphIterations
+    //! What the standing graph was built for (see \c StandGraph); empty once it iterated or was dropped.
+    struct StandingGraph { SCFAccelerators::Type accelerator; SCFRecipe recipe; std::optional<double> kT; };
+    std::optional<StandingGraph> itsStanding;
+    SCFIterationShares itsIterations;   //!< see \c GraphIterations
     std::string itsSaveFailure;          //!< the last \c Checkpoint's failure ("" after a save that succeeded); see \c Checkpoint
     std::shared_ptr<RunControl> itsControl;   //!< see \c Control (null = the process's default, if any)
     std::optional<std::string>  itsStopped;   //!< set by a run-control stop: what stopped it, at which iteration, where the state went
-    bool ApplyRunCommand(const RunCommand& c, size_t iteration);   //!< one command, at the end of SCF \a iteration; TRUE = stop
+    //! One command, \a at a boundary (\a iteration: the SCF iteration it ended, none outside an SCF); TRUE = stop.
+    bool ApplyRunCommand(const RunCommand& c, const std::string& at, std::optional<size_t> iteration);
+    //! Every command \a control has, applied \a at one boundary (the body \c RunControlHook and \c PollRunControl share); TRUE = stop.
+    bool ApplyRunCommands(const std::string& at, std::optional<size_t> iteration);
     report::TimingWindow itsTiming{"calculation", /*driver*/false};
-    size_t               itsTimedIterations=0;   //!< ProofIterations() at the previous report
+    size_t               itsTimedIterations=0;   //!< GraphIterations() at the previous report
     bool itsAttempted=false;   //!< an SCF stage has run (\c ConvergeStage, \c RunStage answered TRUE): \c LastAttempt* may draw
     // THE GRAPH, in its destruction order reversed: a plain destruction frees the iterator, then the Hamiltonian, then the accelerator.
     std::unique_ptr<SCFAccelerators::SCFAccelerator> itsAccel;   //!< see \c Accelerator
@@ -636,7 +755,7 @@ public:
         double          Energy()         const {return itsCalc->ProofEnergyTerms().GetTotalEnergy();}   //!< total energy (hartree)
         EnergyBreakdown EnergyTerms()    const {return itsCalc->ProofEnergyTerms();}
         double          TotalCharge()    const {return itsCalc->ProofCharge();}       //!< the electron count (a charge-conservation check)
-        size_t          IterationCount() const {return itsCalc->ProofIterations();}   //!< the run's SCF iterations, a pilot's included
+        size_t          IterationCount() const {return itsCalc->GraphIterations();}   //!< the run's SCF iterations, a pilot's included
         //! \brief \f$\rho(r)\f$ of the converged state, AS A DENSITY: sample it, or ask it what it can do (its capabilities are the
         //! density's own faces, never a cast down from \c ScalarFunction).  The same lifetime as the proof.
         const ChargeDensity::tDM_CD<T>& Density() const {return itsCalc->ProofDensity();}
@@ -679,6 +798,22 @@ public:
     //! THROWS before the first iteration (a \c Prepare'd run samples from its first observer row on).
     std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const final;
     std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const final;   //!< m(r); the zero field when unpolarized
+
+    //! \c CalculationImp::MissingGradients, every kind alike (the molecule's and the solid's were the same body): the Hamiltonian's
+    //! list over the run's basis and \c StateStructure, plus the mesh partition's refusal (\c policy::PartitionForcesRefusal).
+    std::vector<std::string> MissingGradients() const final;
+    //! \brief THE POINT'S FORCE (\c CalculationImp::MakeForces), every kind with a force alike (V-PES-ISP, the molecule-force unification):
+    //! the Hamiltonian refreshed ONCE at the stage's density (\c StageDensity: the D the final orbitals make, \c KeepStageDensity) with its
+    //! energy-weighted W (\c MakeEnergyWeightedDensity), in \c StateStructure's atoms.  The molecule used to rebuild that D from its carry
+    //! (the same orbitals, summed again) and the solid refreshed twice (\c RefreshFor runs the refresh itself).  THROWS before a Converge.
+    rvec3vec_t MakeForces() const override;
+    //! \brief THE ENERGY-WEIGHTED DENSITY W = Σ f ε c c† of the converged point, one block per basis block, keyed by its irrep (spin
+    //! included), so Σ_blocks Tr(W S) = Σ_levels f ε: the wave function's (\c tWaveFunction::MakeEnergyWeightedDensity, user ruling
+    //! 2026-12-14).  Virtual: a kind composes it as it composes its D (the solid projects its magnetic group's spin pairs).  PUBLIC, and
+    //! why (CLAUDE.md: say why at the declaration): its client is the analytic force's orthonormality (Pulay) term +Tr(W ∂S/∂R) (a CP
+    //! driver will supply its own W, design note §9), and the force gates read it beside the facade's other converged quantities; a
+    //! cached Get would hold matrices no other client wants.  THROWS before a Converge (no wave function).
+    virtual BlockedMatrix MakeEnergyWeightedDensity() const;
 
 protected:
     //! \brief ONE STAGE, the same steps on every kind: the kind runs it (\c RunStage), the base checkpoints it (CK-1: after every
@@ -730,9 +865,19 @@ protected:
     //! iterator dies, then the accelerator it pointed at.  THROWS when no Hamiltonian is adopted (a broken invariant).
     void AdoptIterator(std::unique_ptr<accel_t> accel, const MakeIterator& make, const HandOff& handOff={});
     //! Free the graph: iterator, Hamiltonian, accelerator, in that order, then the stage's densities (which read the basis too).  EVERY
-    //! kind's destructor calls it first: the iterator points at the kind's basis and electron configuration, which are the kind's members
-    //! and die before this base's; a kind that drops its basis mid-run (the solid's raster rebuilds) calls it before the drop.
+    //! kind's destructor calls it first: the iterator points at the kind's electron configuration, a kind's member that dies before this
+    //! base's; a kind that drops its basis mid-run (the solid's raster rebuilds) calls it before \c AdoptBasis.
     void TearDownGraph();
+    //!@}
+
+    //! \name THE RUN'S BASIS, TYPED (OOD-SOLID V-CALC-IMP; the user's ruling of 2026-12-16, "4. (b)"): \c CalculationImp OWNS it through the
+    //! scalar-free face \c BasisSet::BasisSet; this class keeps the TYPED VIEW a kind works with, \c BasisView(), set by \c AdoptBasis: no cast.
+    //!@{
+    using bs_t = BasisSet::tBasisSet<T>;
+    //! The run's basis, TYPED: a view of the one \c CalculationImp owns; null before the kind builds it and after it is dropped.
+    bs_t* BasisView() const {return itsBasisView;}
+    //! Take ownership of the run's basis \a b (null: drop it).  THROWS while a graph stands (\c CalculationImp::AdoptBasis).
+    void AdoptBasis(std::unique_ptr<bs_t> b);
     //!@}
 
     //! \name THE STAGE'S DENSITY, TYPED (V-CALC-IMP step F): a view of the rho(r) \c CalculationImp owns
@@ -748,13 +893,23 @@ protected:
     //!@}
 
     //! \name WHAT THE PROOF READS, TYPED (only through a \c Converged, so only after a converged attempt; the scalar-free \c MakeFailure,
-    //! \c ProofIterations, \c ProofCharge and \c ProofEnergyTerms are \c CalculationImp's)
+    //! \c GraphIterations, \c ProofCharge and \c ProofEnergyTerms are \c CalculationImp's)
     //!@{
     //! The base's \c ProofDensity, narrowed (covariant) to the density the kind's scalar type makes: \c StageDensity.  THROWS with none
     //! (a broken invariant: a \c Converged is only minted beside one).
     const cd_t& ProofDensity() const [[clang::lifetimebound]] final;
     //!@}
+
+    //! \brief THE BLOCK WALK, every kind (V-FACADE-HOIST (1), lane B 2026-12-17: the atom's and the molecule's were near-verbatim copies):
+    //! the run's blocks in the canonical order -- spin irreps outer, basis blocks inner, the order the composite wave function builds its
+    //! children in -- each at the scalar it was constructed with (\c BasisSet::tBasisSet::ForEachBlock: a solid's real TRIM block is a
+    //! real one), with the run's overlap and, when \a withOrbitals, its orbitals.  A kind adds its own per-block identity in
+    //! \c AddBlockIdentity.  THROWS with no basis, or no wave function when \a withOrbitals (a saved state needs the graph and a Converge).
+    std::vector<StateBlock> StateBlocks(bool withOrbitals) const final;
+    //! A kind's own per-block identity, written into each block \c StateBlocks hands out (the solid's k and BZ weight); none by default.
+    virtual void AddBlockIdentity(StateBlock&) const {}
 private:
+    bs_t*  itsBasisView=nullptr;   //!< see \c BasisView: the typed view of \c CalculationImp's basis, never an owner
     ham_t* itsHamView=nullptr;   //!< see \c Ham: the typed view of \c CalculationImp's Hamiltonian, never an owner
     scf_t* itsScfView=nullptr;   //!< see \c Iterator: the typed view of \c CalculationImp's iterator, never an owner
     cd_t*  itsDensityView=nullptr;   //!< see \c StageDensity: the typed view of \c CalculationImp's rho(r), never an owner

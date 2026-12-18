@@ -21,6 +21,7 @@ SALCs BuildSALCs(const std::vector<AoLMultiplet>& lMultiplets, const AbelianGrou
     for (const auto& op : g.ops) M.push_back(BuildOperationRep(lMultiplets, op.W, origin, tol));
 
     SALCs out;
+    out.group=g.table.symbol;   // the irreps' index space (CleanCode D-IRREP-INDEX-COLLIDE)
     out.O = rmat_t(nAO, nAO, 0.0);
     out.irrep.resize(nAO);
     out.blockStart.push_back(0);

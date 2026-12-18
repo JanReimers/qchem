@@ -234,42 +234,48 @@ inline BasisSet::PhiRealizationChooser MakeXCOrbitalTablesChooser(XCOrbitalTable
 //! 2026-12-01, the RAM condition).  The pilot's per-round references audit on Becke rung-up meshes that are the SAME every round while the
 //! mesh holds, so keeping them saves their rebuild each round (LiCoO₂ PBE+U k222: 2 x 3 builds of 380k / 306k points) -- but keeping holds
 //! up to three meshes' tables at once where today a reference's are freed with it (that run peaked at 6.15 GB on a 6 GB cap).  A stated value
-//! WINS; \c auto keeps an entry only when everything held, it included, fits within \c kPhiPeakHeadroom of the run's memory budget.  The
-//! run's own entry is always kept (it is not asked).
+//! WINS.  \c auto reads the ONE LEDGER every reference door reads (OpenWork row 287, controller 2026-12-16; user's memory ruling: refuse only
+//! beyond RAM + swap, WARN AND RUN between): the run's \c ResourceRoom, whose own bytes already include every point set held.  A retained set
+//! is a CACHE: kept while the run sits inside its RAM room (\c Fixed() > 0, so the cache never lives on the swap), and RELEASED before any
+//! reference that would otherwise swap (\c ReleaseRetainedForReference, applied in the facade's one admission door).  Until 2026-12-16 \c auto
+//! judged 50% of a separate memory budget while the admission judged the RAM room, and subtracted the retained sets as the run's own: LiCoO2's
+//! climb read 13.0 GB of "own" against 5.8 GB at the preflight (cloud 20261212-184558).  The run's own entry is always kept (it is not asked).
 enum class XCPointsRetention { Auto, Keep, Rebuild };
 inline const char* NameOf(XCPointsRetention r)
 {
     switch (r) { case XCPointsRetention::Keep: return "keep"; case XCPointsRetention::Rebuild: return "rebuild"; default: return "auto"; }
 }
-//! The decision, pure: keep when stated, rebuild when stated, else keep iff \a heldBytes (every OTHER entry held) + \a entryBytes fits.
-inline bool DecideXCPointsRetention(XCPointsRetention stated, double heldBytes, double entryBytes, double budgetBytes)
+//! The decision, pure: keep when stated, rebuild when stated, else keep iff the run (every point set it holds counted in \a room's own bytes)
+//! still sits inside its RAM room.
+inline bool DecideXCPointsRetention(XCPointsRetention stated, const ResourceRoom& room)
 {
     if (stated==XCPointsRetention::Keep)    return true;
     if (stated==XCPointsRetention::Rebuild) return false;
-    return heldBytes+entryBytes<=kPhiPeakHeadroom*budgetBytes;
+    return room.Fixed()>0.0;
 }
 //! The rule as the run asks it: decides and files the [policy] row (kept / rebuilt, the bytes, the budget).  \a entry names the point set.
-inline bool XCPointsRetentionPolicy(XCPointsRetention stated, const std::string& entry, double heldBytes, double entryBytes, const MemoryBudget& budget)
+inline bool XCPointsRetentionPolicy(XCPointsRetention stated, const std::string& entry, double heldBytes, double entryBytes, const ResourceRoom& room)
 {
-    const bool keep=DecideXCPointsRetention(stated, heldBytes, entryBytes, budget.bytes);
-    constexpr double GB=1024.0*1024.0*1024.0;
+    const bool keep=DecideXCPointsRetention(stated, room);
+    constexpr double GB=1.0e9;   // decimal GB, as DescribeRoom prints the room beside it
     const std::string why = stated!=XCPointsRetention::Auto
         ? std::string("stated: ")+NameOf(stated)
-        : std::format("{:.3f} GB held + {:.3f} GB for this entry {} {:.0f}% of the {:.2f} GB budget", heldBytes/GB, entryBytes/GB,
-                      keep ? "fits within" : "exceeds", 100.0*kPhiPeakHeadroom, budget.bytes/GB);
+        : std::format("{:.3f} GB held + {:.3f} GB for this entry: the run {} its RAM room ({:.2f} GB left; {}); a kept set is a cache, released "
+                      "before any reference that would swap", heldBytes/GB, entryBytes/GB, keep ? "sits inside" : "is beyond",
+                      room.Fixed()/GB, DescribeRoom(room));
     Report("XCPointsRetention", (keep ? "kept across rounds: " : "rebuilt each round: ")+entry, Verdict::Choose, why,
            Cost{.memoryBytes=heldBytes+entryBytes},
            report::json{{"stated", NameOf(stated)}, {"entry", entry}, {"heldBytes", heldBytes}, {"entryBytes", entryBytes},
-                        {"budgetBytes", budget.bytes}, {"budgetSource", budget.source}, {"peakHeadroom", kPhiPeakHeadroom}, {"kept", keep}});
+                        {"ramRoomBytes", room.Fixed()}, {"ownBytes", room.ownBytes}, {"limitBytes", room.limit.bytes}, {"kept", keep}});
     return keep;
 }
 
-//! \brief RELEASE ON DEMAND (controller 2026-12-12, measured on LiCoO2's day-23 box): the point sets retention KEPT across rounds are
-//! reused there (x + 8 + L65 and the ball x 2 reference, handed in "not rebuilt" in every later round), so they stay -- until a climb
-//! reference would otherwise RUN ON THE SWAP.  Then they are released first (a cache gives way to a measurement) and rebuilt next round if
+//! \brief RELEASE ON DEMAND (controller 2026-12-12, measured on LiCoO2's day-23 box; every reference door since 2026-12-16, OpenWork row 287):
+//! the point sets retention KEPT across rounds are reused there (x + 8 + L65 and the ball x 2 reference, handed in "not rebuilt" in every later
+//! round), so they stay -- until a reference would otherwise RUN ON THE SWAP.  Then they are released first (a cache gives way to a measurement) and rebuilt next round if
 //! room allows.  LiCoO2 U0: L77 (estimate 19.7 GB) beside 7.8 GB retained in a 16.4 GB RAM room swapped 3.3 GB; released, it fits.  True
 //! when \a estimateBytes swaps in \a room and \a retainedBytes are held; the swap it leaves is ExpectSwap on the room plus them.
-inline bool ReleaseRetainedForClimb(double estimateBytes, const ResourceRoom& room, double retainedBytes)
+inline bool ReleaseRetainedForReference(double estimateBytes, const ResourceRoom& room, double retainedBytes)
 {
     return retainedBytes>0.0 && ExpectSwap(estimateBytes, room).Swaps();
 }

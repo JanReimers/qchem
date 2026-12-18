@@ -46,7 +46,7 @@ public:
     //! How many times the point's basis built its nuclear matrix for the point's structure (user ruling Q2, 2026-12-13: once).
     static size_t NuclearBuilds(const MoleculeCalculation& c)
     {
-        return dynamic_cast<const BasisSet::BasisSetImp<double>&>(*c.itsBasis).NuclearBuilds(*c.itsStructure);   // a cheat: the count
+        return dynamic_cast<const BasisSet::BasisSetImp<double>&>(*c.BasisView()).NuclearBuilds(*c.itsStructure);   // a cheat: the count
     }
     static Snapshot Take(const MoleculeCalculation& c)
     {
@@ -63,7 +63,7 @@ public:
         s.inverse=fit.InvRepulsion().Ref();
         rvec_t a(fit.GetNumFunctions());
         for (size_t f=0;f<a.size();++f) a[f]=1.0/(1.0+f);
-        for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
+        for (auto ibs : c.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
             s.overlap.push_back(ibs->MakeOverlap());
             const auto* dft=dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>*>(ibs);   // abstract face to abstract face

@@ -73,6 +73,13 @@ public:
     //! n (the folded-mesh gate, lane H 2026-12-11): the spectrum is basis-orientation free, so two runs agree on it when their n agree up to
     //! a rotation of the manifold's functions.  Empty entries before the first refresh.
     virtual std::vector<rvec_t> OccupationSpectra() const = 0;
+    //! \brief THE FOLDED k-SUM'S COMPLETION, the ONE place it lives (lane H 2026-12-16, OpenWork "+U occupations are WRONG on an imposed,
+    //! folded k mesh", remainder): an imposed run keeps only the irreducible k-blocks, so any per-manifold k-sum a client forms from the
+    //! orbitals' amplitudes or coefficients is an IBZ sum.  This completes it to the full mesh,
+    //! \f$X_M\leftarrow\frac1{|G|}\sum_g D(R_g)\,X_{src(g)}D(R_g)^\top\f$ over the fold's images.  A no-op on an unfolded run.  Its clients:
+    //! the term's own occupations n, ACBN0's numerator and Löwdin sums, and the [U table] manifold walk.  \a perManifold holds one
+    //! \f$m_M\times m_M\f$ block per manifold, in the term's manifold order; THROWS on a size mismatch, or before the term saw a block.
+    virtual void CompleteKSum(std::vector<rmat_t>& perManifold) const = 0;
 };
 
 } // namespace

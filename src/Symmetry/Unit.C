@@ -12,7 +12,7 @@ export class UnitQN
 public:
     UnitQN();
     virtual size_t SequenceIndex() const {return 1;} //Used for op<
-    virtual std::string IndexSpace() const {return "Unit";}
+    virtual ::qchem::Symmetry::IndexSpaceKey Space() const {return {.family=::qchem::Symmetry::Family::Unit};}
     virtual size_t GetDegeneracy() const;
     virtual size_t GetPrincipleOffset() const {return 0;}
 

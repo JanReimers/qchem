@@ -32,14 +32,14 @@ export namespace qchem::BasisSet::Lattice
 
 //! \brief Augmented Plane Wave basis for one k-point (single muffin-tin sphere at the cell origin).
 class APW_IBS
-    : public virtual BasisSet::IrrepBasisSet<dcmplx>
-    , public         BasisSet::IrrepBasisSetImp<dcmplx>
+    : public virtual IrrepBasisSet<dcmplx>
+    , public         IrrepBasisSetImp<dcmplx>
     , public         Symmetry::IdentityRepresentation<dcmplx>   // identity at E only: no imposition client (S3)
 {
 public:
     //! \param Ecut plane-wave cutoff for the interstitial G-set; \param Rmt muffin-tin radius (Bohr);
     //! \param lmax angular-momentum cutoff for the augmentation.
-    APW_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const ReciprocalLattice& recip, const ivec3_t& N, const ivec3_t& kIndex,
+    APW_IBS(const std::shared_ptr<BasisCache>& cache, const ReciprocalLattice& recip, const ivec3_t& N, const ivec3_t& kIndex,
             double Ecut, double Rmt, size_t lmax);
 
     virtual size_t GetNumFunctions() const {return itsG.size();}

@@ -222,6 +222,29 @@ struct RunOptions
     //! A solid only, so far (a molecule refuses \c false: its geometry is used as stated).  Off, a cell not exactly symmetric runs the
     //! plain XC mesh, and an imposed run on it is refused naming the measured error.
     bool snapToSymmetry = true;
+    //! A STATED SUBGROUP of the detected group, imposed instead of the whole group (user ruling 2026-12-17, "(A) build both keys, for all
+    //! kinds"; the Si atom-in-box triplet: the cubic box's full group holds the p levels degenerate, a D2h subgroup lets them split).  The
+    //! abelian groups only (C1, Ci, Cs, C2, C2h, C2v, D2, D2h): they are the groups with irrep blocks in the code.  \c z is the principal
+    //! axis, \c x the secondary one (Cartesian, bohr-free directions); unstated, a molecule takes the frame its detected group gives and a
+    //! solid the Cartesian axes.  Stating one IMPOSES it (no \c imposeSymmetry needed); it is refused when it is not a subgroup.
+    struct StatedSubgroup
+    {
+        std::string            group;
+        std::optional<rvec3_t> z, x;
+        bool operator==(const StatedSubgroup&) const = default;
+    };
+    std::optional<StatedSubgroup> subgroup;
+    //! OCCUPATIONS STATED PER IRREP AND SPIN (user ruling 2026-12-17), held through the SCF: aufbau never re-ranks electrons between
+    //! irreps (the Si triplet's integer p pair has no aufbau fixed point: the empty p lies 2.5 mHa below the occupied two).  \c irrep is a
+    //! label the run's blocks print (a molecule's Mulliken label, e.g. "B3u"; an atom's "p{1,0}"); an irrep left out holds no electrons.
+    //! The counts must add up to the run's (nUp, nDown).  Empty = the kind's own fill (aufbau, or an atom's configuration).
+    struct IrrepOccupation
+    {
+        std::string irrep;
+        int         up=0, down=0;
+        bool operator==(const IrrepOccupation&) const = default;
+    };
+    std::vector<IrrepOccupation> occupations;
     //! The SCF seed.  \c Default = THE Auto rule both setups share (\c qchem.SeedPolicy, user 2026-11-12): on a lattice that is
     //! \c IonicSAD (V2.2, 2026-09-14), a superposition of the library's per-species
     //! valence densities at their formal charges (Na+ F-, Mn2+ O2-; an elemental solid is the neutral SAD).

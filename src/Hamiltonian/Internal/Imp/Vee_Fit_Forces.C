@@ -63,17 +63,21 @@ template <class T> void FitBlocks(const ChargeDensity::DensityBlocks<T>& b, std:
     {
         const auto* dft=DFTof<T>(x.bs);
         if (!dft) throw std::logic_error(std::string(who)+": the block has no DFT tier (MissingGradients() names it before a force is asked)");
-        BasisSet::FoldBlockRef r; BasisSet::FoldBlockD d;
-        if constexpr (std::is_same_v<T,dcmplx>) { r.bloch=dft; d.bloch=x.D; } else { r.real=nullptr; }
-        refs.push_back(r); Ds.push_back(d);
+        if constexpr (std::is_same_v<T,dcmplx>)
+        {
+            BasisSet::FoldBlockRef r;
+            r.bloch=dft;
+            refs.push_back(r); Ds.push_back(BasisSet::FoldBlockD(*x.D));   // lent (sealed: only the fold reads it)
+        }
+        else throw std::logic_error(std::string(who)+": a real-scalar density's blocks are not Bloch blocks");
     }
     for (const auto& x : b.real)
     {
         const auto* dft=DFTof<T>(x.bs);
         if (!dft) throw std::logic_error(std::string(who)+": the block has no DFT tier (MissingGradients() names it before a force is asked)");
-        BasisSet::FoldBlockRef r; BasisSet::FoldBlockD d;
-        r.real=dft; d.real=x.D;
-        refs.push_back(r); Ds.push_back(d);
+        BasisSet::FoldBlockRef r;
+        r.real=dft;
+        refs.push_back(r); Ds.push_back(BasisSet::FoldBlockD(*x.D));
     }
 }
 } // namespace

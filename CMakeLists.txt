@@ -224,12 +224,12 @@ set(ChargeDensityDataPath "CHARGEDENSITY_DATA_PATH=\"${PROJECT_SOURCE_DIR}/src/C
 
 enable_language (Fortran)
 enable_testing()
-# The source audits below (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit) run python3.  Without it each one fails
+# The source audits below (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit, FoldBorrowerAudit) run python3.  Without it each one fails
 # in 0.01 s with "python3: command not found", a red that names no fix (stock Ubuntu 26.04 container, lane G 2026-12-06), so it is
 # refused here instead.  Not skipped: a skipped gate reads green.
 find_program(QCHEM_PYTHON3 NAMES python3)
 if(NOT QCHEM_PYTHON3)
-    message(FATAL_ERROR "The source audits ctest runs (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit) need python3, "
+    message(FATAL_ERROR "The source audits ctest runs (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit, FoldBorrowerAudit) need python3, "
         "and none is on the PATH.\n-- To fix this, please install python3 (Debian/Ubuntu: python3) and reconfigure.")
 endif()
 # The written module rule as a test: no PUBLIC module unit may re-export an .Internal. module (V1.20c/d).
@@ -254,6 +254,9 @@ add_test(NAME CP2KBasisAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-cp2k-ba
 # V-NO-SHELL (user 2026-12-07): no identifier may contain "shell" (any case) -- name the concept (NLManifold, LMultiplet, Contraction,
 # ExponentSet, ...).  No exemptions; comments and string literals are prose and are not scanned.
 add_test(NAME NoShellAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-no-shell ${PROJECT_SOURCE_DIR})
+# V-PAIRPROJECTOR-D-BORROW, the seal (user ruling 2026-12-17, "(c) seal now, invert later"): a density's D lent to the k-fold (FoldBlockD) is
+# read only through FoldBorrower::LentD, by the borrowers ruled; a new one fails here (ask the density instead: a hub change, bring the diff).
+add_test(NAME FoldBorrowerAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-fold-borrowers ${PROJECT_SOURCE_DIR})
 include(CTest)
 include(GoogleTest)
 # qchem_discover_tests(<exe>): gtest_discover_tests with the two guards every test exe in this tree needs
@@ -309,7 +312,6 @@ set(QCHEM_KNOWNRED_SHORT
     "GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel"                  # OpenWork §3 "Na₂ polarized singlet won't converge from AFM seed" (~25 s)
     "GPW_MnOBox.Γ_M6_GDM_Converges_Panel"                                    # OpenWork §3 "GDM crawls at a near-degenerate frontier" (~31 s; was _Panel_Long)
     "ResponsePolarizability.GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel" # OpenWork §3 "Polarized Γ Si JUMPS" (panel #10; ~4 s)
-    "FacadeStages.ASolidsRestoredFirstStageOnAnotherAcceleratorResumesExactly" # OpenWork §3H "A solid's restored first stage on another accelerator re-seeds" (~15 s)
 )
 set(QCHEM_NIGHTLY
     "GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long"          # OpenWork §3 "Kerker+Pulay overshoots β-MnO₂'s U = 1 eV basin"
@@ -331,6 +333,7 @@ set(QCHEM_PERIODIC
     "GPW_MnO2.Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long"          # fixed-D probe of a panel state (~6 min): with the panel, the tier of grid / routing / screen landings (controller 2026-11-29)
     "GPW_NiO.k222_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long"               # same, NiO k222 (~15 min: the Becke Phi tables, OpenWork §4); short twin: GPW_MnO.k222_Uni_..._FixedDHoldsItsAnchor
     "GPW_AlN.k222_CP2KsCellIsStationary_Long"                               # NOT a cheap twin: ONE point on stated grids is 3205 s on 4 threads (lane B 2026-11-22), 89% of the long TIMEOUT; no cold k222 gate (OpenWork §3 AlN row)
+    "GPW_SiBox.Γ_Uni_M3_SavesAnIntegerFill_Long"                              # cold owner of decks/states/SiBox16_triplet_integer_bounded20.h5 (~6 s; refresh SERIALLY); twin: GPW_SiBox.Γ_Uni_Pol_RestoredStageThatLeavesGDMsManifoldGoesCold (short)
 )
 set(_qchemPeriodicOnly ${QCHEM_PERIODIC})
 list(REMOVE_ITEM _qchemPeriodicOnly ${QCHEM_NIGHTLY})

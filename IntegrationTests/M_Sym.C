@@ -53,3 +53,54 @@ TEST(DZVP_H2O, Sph_HF_Imp_Pol_eqFree)   { CheckWaterHFSpherical(SpinGroup::Polar
 TEST(DZVP_H2O, HF_Imp_eqTranslated)         { CheckMovedWaterHF(MakeWaterMoved(0,0,0,      Vector3D<double>(2.0,-3.0,1.5))); }
 TEST(DZVP_H2O, HF_Imp_eqRotated)            { CheckMovedWaterHF(MakeWaterMoved(0.7,1.1,0.3, Vector3D<double>(0,0,0)));       }
 TEST(DZVP_H2O, HF_Imp_eqRotatedTranslated) { CheckMovedWaterHF(MakeWaterMoved(0.7,1.1,0.3, Vector3D<double>(2.0,-3.0,1.5)));}
+
+// THE STATED SUBGROUP AND THE STATED PER-IRREP FILL on a molecule (user ruling 2026-12-17, "(A) build both keys, for all kinds"; lane S).
+// O2 (D-inf-h, blocked in D2h; all-electron LDA, dzvp).  Its pi* pair is B2g + B3g.  Measured serial 2026-12-17:
+//   triplet, aufbau and the same fill STATED: -149.299183055 (6 iterations each); the stated C2v subgroup: the same;
+//   singlet, aufbau (the Shared default puts 1/2 in each pi*):                -149.261631650;
+//   singlet with the closed-shell pi*^2 STATED in B2g (B3g empty):            -149.239549564 -- 22 mHa above, and HELD although the empty
+//   B3g lies 44 mHa BELOW the occupied B2g: a fill aufbau would never choose (it would move the pair down into B3g, or share it).
+namespace
+{
+std::shared_ptr<const MoleculeSetup> O2Setup(int multiplicity, const std::vector<RunOptions::IrrepOccupation>& fill,
+                                             std::optional<RunOptions::StatedSubgroup> subgroup={})
+{
+    RunOptions o{.multiplicity=multiplicity, .spin=SpinGroup::Polarized, .model=Model::LDA, .imposeSymmetry=true, .molecule={.basis="dzvp"}};
+    o.occupations=fill;
+    o.subgroup=subgroup;
+    return MoleculeSetup::Resolve(StructureData::GetMolecule("O2"), o);
+}
+double ConvergedEnergy(std::shared_ptr<const MoleculeSetup> s)
+{
+    auto c=MoleculeCalculation::Prepare(s).TakeValue();
+    (void)c->Converge();
+    EXPECT_TRUE(c->Result()) << "the SCF converges";
+    return c->Energy();
+}
+using Occ=RunOptions::IrrepOccupation;
+const std::vector<Occ> kO2Core={{"Ag",3,3},{"B1u",2,2},{"B2u",1,1},{"B3u",1,1}};
+std::vector<Occ> With(std::vector<Occ> base, const std::vector<Occ>& more) {base.insert(base.end(), more.begin(), more.end()); return base;}
+}
+
+TEST(DZVP_O2, LDA_Imp_M3_Stated_eqAufbau)
+{
+    const double aufbau=ConvergedEnergy(O2Setup(3, {}));
+    const double stated=ConvergedEnergy(O2Setup(3, With(kO2Core, {{"B2g",1,0},{"B3g",1,0}})));
+    EXPECT_NEAR(stated, aufbau, 1e-9) << "stating the ground state's own fill changes nothing";
+    EXPECT_NEAR(aufbau, -149.299183055, 1e-6) << "did-E-move anchor";
+}
+
+TEST(DZVP_O2, LDA_Sub_M3_eqImp)
+{
+    const double d2h=ConvergedEnergy(O2Setup(3, {}));
+    const double c2v=ConvergedEnergy(O2Setup(3, {}, RunOptions::StatedSubgroup{"C2v"}));
+    EXPECT_NEAR(c2v, d2h, 1e-8) << "a stated subgroup of the ground state's symmetry finds the same triplet";
+}
+
+TEST(DZVP_O2, LDA_Imp_Pol_Stated_HoldsAFillAufbauWouldNotChoose)
+{
+    const double aufbau=ConvergedEnergy(O2Setup(1, {}));
+    const double delta =ConvergedEnergy(O2Setup(1, With(kO2Core, {{"B2g",1,1}})));
+    EXPECT_GT(delta-aufbau, 0.01) << "the closed-shell pi*^2 lies above the aufbau singlet (measured 22 mHa)";
+    EXPECT_NEAR(delta, -149.239549564, 1e-6) << "did-E-move anchor: the HELD fill (B3g empty, 44 mHa below B2g)";
+}

@@ -32,7 +32,9 @@ public:
     //! \a who: what this process is, for `runctl list` ("rundeck NaF.json -> runs/NaF", "ITMain"); \a dir: the control directory;
     //! \a defaultSave: where a save with no other path goes (rundeck: its run dir's states/; ITMain: \a dir).
     FrontEndRunControl(std::string who, std::filesystem::path dir, std::string defaultSave);
-    ~FrontEndRunControl() override;   //!< removes this pid's heartbeat (a clean exit leaves nothing for runctl list to prune)
+    //! Removes this pid's heartbeat (a clean exit leaves nothing for runctl list to prune), and logs a command that arrived after the
+    //! process's last boundary as NOT APPLIED (in \c .control.done and on stderr), so a late `runctl stop` is never silently dropped.
+    ~FrontEndRunControl() override;
     FrontEndRunControl(const FrontEndRunControl&)=delete;
     FrontEndRunControl& operator=(const FrontEndRunControl&)=delete;
 
@@ -47,6 +49,8 @@ public:
     const std::filesystem::path& ControlFile() const {return itsControl;}
 private:
     void WriteHeartbeat(const std::string& lastCommand);
+    //! A file-channel failure (the control file seen but not taken): said on stderr when it CHANGES, and kept for the heartbeat.
+    void NoteFileError(const std::string& what, const std::error_code& ec);
     std::string           itsWho;
     std::filesystem::path itsDir, itsControl, itsProgress;
     std::string           itsDefaultSave;
@@ -54,6 +58,7 @@ private:
     std::string           itsCurrent;
     size_t                itsPolls=0;
     bool                  itsStopped=false; //!< sticky: once a stop went out, every poll answers stop
+    std::string           itsFileError;     //!< the last file-channel failure ("" = none since the last take), see \c NoteFileError
     std::time_t           itsStarted;
 };
 
@@ -134,8 +139,24 @@ FrontEndRunControl::FrontEndRunControl(std::string who, std::filesystem::path di
 
 FrontEndRunControl::~FrontEndRunControl()
 {
+    namespace fs=std::filesystem;
     std::error_code ec;
-    std::filesystem::remove(itsProgress, ec);
+    fs::remove(itsProgress, ec);
+    // A COMMAND THAT CAME TOO LATE (OpenWork §3H, lane A 2026-12-17): queued after the last boundary, it would sit in the control file
+    // with no `.done` line, and the run would end as if it had never been sent.  Log it as not applied instead.
+    if (!fs::exists(itsControl, ec)) return;
+    std::ifstream in(itsControl);
+    std::ofstream done(itsControl.string()+".done", std::ios::app);
+    std::string line;
+    while (std::getline(in, line))
+    {
+        if (Trim(line).empty() || Trim(line)[0]=='#') continue;
+        std::cerr<<"[run control] NOT APPLIED: '"<<Trim(line)<<"' arrived after the process's last run-control boundary ("<<itsPolls
+                 <<" polls); the run ended first"<<std::endl;
+        done<<Trim(line)<<"   # NOT APPLIED: the process ended before its next boundary (after poll "<<itsPolls<<")\n";
+    }
+    in.close();
+    fs::remove(itsControl, ec);
 }
 
 void FrontEndRunControl::InstallSignalHandlers()
@@ -171,12 +192,16 @@ std::vector<RunCommand> FrontEndRunControl::Poll()
         cmds.push_back(c); last="save-and-stop (signal)";
     }
     std::error_code ec;
-    if (fs::exists(itsControl, ec))
+    const bool present=fs::exists(itsControl, ec);
+    if (ec) NoteFileError("cannot test for", ec);
+    if (present)
     {
         const fs::path taken=fs::path(itsControl.string()+".applying");
         fs::rename(itsControl, taken, ec);   // take the file first: a runctl write after this lands in a fresh one
-        if (!ec)
+        if (ec) NoteFileError("cannot take", ec);
+        else
         {
+            itsFileError.clear();
             std::ifstream in(taken);
             std::ofstream done(itsControl.string()+".done", std::ios::app);
             std::string line;
@@ -206,6 +231,13 @@ std::vector<RunCommand> FrontEndRunControl::Poll()
     return cmds;
 }
 
+void FrontEndRunControl::NoteFileError(const std::string& what, const std::error_code& ec)
+{
+    const std::string e=what+" "+itsControl.string()+": "+ec.message();
+    if (e!=itsFileError) std::cerr<<"[run control] at poll "<<itsPolls<<": "<<e<<" -- its commands wait until it can be taken"<<std::endl;
+    itsFileError=e;
+}
+
 void FrontEndRunControl::WriteHeartbeat(const std::string& lastCommand)
 {
     namespace fs=std::filesystem;
@@ -214,7 +246,8 @@ void FrontEndRunControl::WriteHeartbeat(const std::string& lastCommand)
     os<<"{\"pid\": "<<::getpid()<<", \"who\": "<<JsonString(itsWho)<<", \"current\": "<<JsonString(itsCurrent)
       <<", \"started\": "<<itsStarted<<", \"updated\": "<<std::time(nullptr)<<", \"polls\": "<<itsPolls
       <<", \"openmp\": "<<t.openmp<<", \"blas\": "<<t.blas<<", \"stopped\": "<<(itsStopped ? "true" : "false")
-      <<", \"lastCommand\": "<<JsonString(lastCommand)<<", \"control\": "<<JsonString(itsControl.string())<<"}\n";
+      <<", \"lastCommand\": "<<JsonString(lastCommand)<<", \"control\": "<<JsonString(itsControl.string())
+      <<", \"controlError\": "<<JsonString(itsFileError)<<"}\n";
     std::error_code ec;
     const fs::path tmp=fs::path(itsProgress.string()+".tmp");
     { std::ofstream o(tmp, std::ios::trunc); if (!o) return; o<<os.str(); }

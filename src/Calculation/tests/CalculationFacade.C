@@ -732,9 +732,10 @@ TEST(AtomConfiguration, AnUnstatedCationTakesNISTsFirstCationOrTheRemovalRuleAnd
 
 // THE ATOM'S ITERATION COUNT IS THE RUN'S (OpenWork row "After the atom pilot re-converges", 2026-11-14): the pilot rebuilds the iterator on
 // the grids it raised and re-converges, so the iterator's own count is only the last SCF's.  The Mn GTH q7 pseudo-atom (the +U
-// projector's) raises xcRadial 50 -> 75 in round 0 and re-converges: IterationCount(), the result line and the report must all count
-// every iteration the observer saw, and the report files the pilot's share.
-TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndThePilotsShareIsFiled)
+// projector's) raises xcRadial 50 -> 75 in round 0 and re-converges: IterationCount() and the run's `scfTotal` must count every iteration
+// the observer saw, with the pilot's share beside it; each SCF files its OWN `scf.result` where it ran (user ruling 2026-12-17, option (c)):
+// the entry SCF's at the run, each re-convergence's in its `gridPilot.rounds[i]` row, so the per-SCF results sum to the total.
+TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndEachSCFFilesItsOwn)
 {
     size_t seen=0;
     RunOptions o{.pp="gth-lda-valence", .species={{"Mn",7}}, .atom={.type=AtomType::Gaussian}};   // PseudoAtomOrbital's own recipe (src/Calculation/Imp/PseudoAtomOrbital.C)
@@ -751,20 +752,22 @@ TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndThePilotsShareIsFiled)
     }
     const auto* filed=FiledRun("atom pilot iterations@");
     ASSERT_TRUE(filed);
-    const qchem::report::json* result=nullptr;
-    std::function<void(const qchem::report::json&)> find=[&](const qchem::report::json& x)
-    {
-        if (!x.is_object()) return;
-        for (auto it=x.begin(); it!=x.end(); ++it) { if (it.key()=="result" && it.value().is_object()) result=&it.value(); find(it.value()); }
-    };
-    find(*filed);
-    ASSERT_TRUE(result) << "the atom files a result section";
-    ASSERT_TRUE(result->contains("pilotIterations")) << "the case must raise a grid, or it does not test the pilot: " << result->dump(1);
-    const size_t pilot=(*result)["pilotIterations"].get<long>();
+    ASSERT_TRUE(filed->contains("scfTotal")) << "the run's total, filed once where the run ends";
+    const auto& total=(*filed)["scfTotal"];
+    ASSERT_TRUE(total.contains("pilotIterations")) << "the case must raise a grid, or it does not test the pilot: " << total.dump(1);
+    const size_t pilot=total["pilotIterations"].get<long>();
     EXPECT_GT(pilot, 0u);
     EXPECT_LT(pilot, seen) << "the entry SCF ran too";
     EXPECT_EQ(calc->IterationCount(), seen) << "every iteration the observer saw, the entry SCF's and the pilot's";
-    EXPECT_EQ((*result)["iterations"].get<long>(), (long)seen);
+    EXPECT_EQ(total["iterations"].get<long>(), (long)seen);
+    ASSERT_TRUE(filed->contains("scf") && (*filed)["scf"].contains("result")) << "the entry SCF files its own result at the run";
+    const long entry=(*filed)["scf"]["result"]["iterations"].get<long>();
+    long rounds=0;
+    for (const auto& r : (*filed)["gridPilot"]["rounds"])
+        if (r.contains("scf") && r["scf"].contains("result")) rounds+=r["scf"]["result"]["iterations"].get<long>();
+    EXPECT_EQ(rounds, (long)pilot) << "each re-convergence files its own result in its round's row";
+    EXPECT_EQ(entry+rounds, (long)seen) << "the per-SCF results sum to the run's total";
+    EXPECT_DOUBLE_EQ(total["Etot"].get<double>(), calc->Energy()) << "the total carries the ANSWER's energy";
 }
 
 // AN EXACT RESUME KEEPS THE GRIDS THE PILOT SIZED (V-FACADE-HOIST (b), controller's facade survey 2026-11-25): the molecule and the solid
@@ -1374,7 +1377,10 @@ TEST(CalculationFacade, ASameGeometryWarmRestoreStartsTheLadderOnItsGDMRung)
 // comparing kT: through the C++ facade, PrepareRestart's default params ({}: kT 0) under a smeared setup, or a schedule whose stage 0 is
 // smeared on the same accelerator.  (A deck arms at stage 0's own params; the GUI arms and converges on the setup's opts.scf.)  GDM must
 // not minimise a smeared stage on integer occupations (the solid's 6 mHa, SolidState.LadderRestart_Smeared_StartsOnDIIS).  THE CLAIM: both
-// routes land on the cold smeared answer; when the armed rung starts, the Ladder's own occupation-manifold guard retreats it to DIIS.
+// routes land on the cold smeared answer.  Since the standing-graph rule (lane B 2026-12-16, APreparedGraphAtKT0DoesNotStandForASmearedStage)
+// the armed graph does not run the smeared stage: it is rebuilt at the stage's kT, so the armed GDM rung (built, printed) never iterates and
+// the Ladder never retreats.  (Before the rule the armed rung ran and the Ladder's occupation-manifold guard retreated it to DIIS at
+// iteration 1, to the same answer.)
 TEST(CalculationFacade, APreparedRestartArmedAtKT0ThenASmearedConvergeLandsOnTheSmearedAnswer)
 {
     using SCFAccelerators::Type;
@@ -1399,8 +1405,8 @@ TEST(CalculationFacade, APreparedRestartArmedAtKT0ThenASmearedConvergeLandsOnThe
         ASSERT_TRUE(c->RestartedFrom() && c->RestartedFrom()->exact) << route << ": the kT 0 state at kT 0 params is an exact resume (the rung arms)";
         ASSERT_TRUE(r) << route << ": the smeared stage must converge";
         EXPECT_NEAR(r->Energy(), Eref, 1e-8) << route << ": the cold smeared answer, not the integer one (" << E0 << ")";
-        if (out.find("starting on rung 1 (GDM)")!=std::string::npos)
-            EXPECT_NE(out.find("ladder RETREAT"), std::string::npos) << route << ": the armed GDM start on a smeared stage must retreat to DIIS";
+        EXPECT_EQ(out.find("ladder RETREAT"), std::string::npos) << route << ": the graph armed at kT 0 ran the smeared stage (the standing-graph "
+                                                                     "rule rebuilds it at the stage's kT, so GDM never starts on it)";
     };
     check("PrepareRestart's default params, then the setup's smeared Converge", [&]
     {
@@ -1423,4 +1429,57 @@ TEST(CalculationFacade, APreparedRestartArmedAtKT0ThenASmearedConvergeLandsOnThe
         return std::pair{std::move(c), r ? *r : Outcome<MoleculeCalculation::Converged, SCFFailure>::Fail(SCFFailure{})};
     });
     std::filesystem::remove(path);
+}
+
+// THE STANDING-GRAPH RULE (OOD-SOLID V-CALC-IMP step E open item (2), lane B 2026-12-16; CalculationImp::GraphStandsFor, every kind): a
+// graph stands for ONE stage -- its accelerator, recipe and the kT its build read -- until it iterates.  A molecule's PrepareRestart at
+// kT 0 arms the Ladder's GDM rung; a schedule whose stage 0 is SMEARED must not run on that graph (until this rule it did, and the Ladder's
+// occupation guard retreated GDM to DIIS at iteration 1): it rebuilds from the same restored start at the stage's own kT.  Seen as the
+// accelerators the run files (one `accelerators` row per accelerator built) and the absence of the retreat.  The control: the same restore
+// with a kT 0 stage 0 runs on the armed graph (one accelerator), so the count can tell the two apart.
+TEST(CalculationFacade, APreparedGraphAtKT0DoesNotStandForASmearedStage)
+{
+    using SCFAccelerators::Type;
+    auto setup=[](const std::string& save)
+    {
+        RunOptions o{.model=Model::LDA, .pp="gth-lda-valence", .accelerator=Type::Ladder, .saveStateTo=save, .molecule={.basis="dzvp"}};
+        return MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), o);
+    };
+    const std::string path=(std::filesystem::path(testing::TempDir())/("standing_kt0_"+std::to_string(::getpid())+".h5")).string();
+    { auto c=MoleculeCalculation::Prepare(setup(path)).TakeValue(); ASSERT_TRUE(c->Converge()); }
+    // Every accelerator a filed run built, wherever its `accelerators` row sits.
+    std::function<size_t(const report::json&)> built=[&](const report::json& j) -> size_t
+    {
+        size_t n=0;
+        if (j.is_object())
+            for (auto it=j.begin(); it!=j.end(); ++it) n += it.key()=="accelerators" && it->is_array() ? it->size() : built(*it);
+        else if (j.is_array()) for (const auto& e : j) n+=built(e);
+        return n;
+    };
+    struct Seen { size_t accelerators=0; bool retreat=false, converged=false, exact=false; };
+    auto run=[&](double kT, const std::string& id)
+    {
+        Seen s;
+        report::Run filed(id);
+        testing::internal::CaptureStdout();
+        auto R=MoleculeCalculation::PrepareRestart(path, setup(""), SCFParams{});   // armed at kT 0: an exact resume on the Ladder's GDM rung
+        if (R)
+        {
+            s.exact=(*R)->RestartedFrom() && (*R)->RestartedFrom()->exact;
+            SCFStage st; st.params=setup("")->opts.scf; st.params.SmearingkT=kT; st.accelerator=Type::Ladder;
+            s.converged=bool((*R)->Converge(std::vector<SCFStage>{st}));
+        }
+        const std::string out=testing::internal::GetCapturedStdout();
+        s.retreat=out.find("ladder RETREAT")!=std::string::npos;
+        s.accelerators=built(report::CurrentRunReport());
+        return s;
+    };
+    const Seen same=run(0.0, "standing graph, kT 0 stage");
+    const Seen smeared=run(0.05, "standing graph, smeared stage");
+    std::filesystem::remove(path);
+    ASSERT_TRUE(same.exact && smeared.exact) << "the kT 0 state at kT 0 params is an exact resume (the rung arms)";
+    ASSERT_TRUE(same.converged && smeared.converged);
+    EXPECT_EQ(same.accelerators, 1u) << "a kT 0 stage 0: the armed graph stands for it, nothing is rebuilt";
+    EXPECT_EQ(smeared.accelerators, 2u) << "a smeared stage 0: the graph armed at kT 0 must NOT stand for it -- rebuilt from the restored start";
+    EXPECT_FALSE(smeared.retreat) << "the rebuilt stage starts at its own kT: GDM never starts, so the Ladder never retreats";
 }

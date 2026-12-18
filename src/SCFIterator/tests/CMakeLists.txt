@@ -6,7 +6,6 @@
 
 add_executable(UTSCFIterator ../../Common/tests/gtestmain.C
     SCFTrace.C
-    MixingMode.C
     TaylorEnergy.C
     SigmaToZero.C
 )
