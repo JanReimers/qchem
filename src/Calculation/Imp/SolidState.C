@@ -222,7 +222,7 @@ void ProjectSpinPairs(BlockedMatrix& D, const BasisSet::Complex_BS& bs, SpinGrou
     }
 }
 
-void LowdinCarry(SavedState& carry, const BasisSet::Complex_BS& bs, SpinGroup g) {LowdinCarry(carry, SolidStateBlocks(bs, g));}
+void CarryOnto(SavedState& carry, const BasisSet::Complex_BS& bs, SpinGroup g, CarryRule rule) {CarryOnto(carry, SolidStateBlocks(bs, g), rule);}
 
 Outcome<SavedState, RestartRefusal> ReadSolidState(const std::string& path)
 {

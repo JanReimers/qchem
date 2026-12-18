@@ -77,8 +77,8 @@ Outcome<FollowedCell, PESFailure> FollowCell(const SolidSetup& S, const rmat3d_t
 }
 
 
-SolidGeometryModel::SolidGeometryModel(std::shared_ptr<const SolidSetup> setup, bool lowdinCarry)
-    : itsSetup(std::move(setup)), itsLowdinCarry(lowdinCarry)
+SolidGeometryModel::SolidGeometryModel(std::shared_ptr<const SolidSetup> setup, CarryRule carry)
+    : itsSetup(std::move(setup)), itsCarry(carry)
 {
     if (!itsSetup) throw std::invalid_argument("SolidGeometryModel: no setup");
     // A SESSION'S POINTS ARE GEOMETRY CLIENTS (they consume H): their image-tail screen and pair routing are the matrix-element calibrations (policies ImageTailScreen, PairRoutingEps), bound HERE

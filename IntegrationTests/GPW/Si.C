@@ -2020,7 +2020,7 @@ void WithSi(double a0, bool stated, const char* label,
         o.quadratureMesh=qcMesh::BeckeXCParams(100, 2.0, 53);
     }
     const auto setup=SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(3,3,3)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
-    auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, SolidSession::Carry::AO, /*relaxCell*/true);
+    auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, CarryRule::AO, /*relaxCell*/true);
     const PESGeometry ref=run.surface->Reference();
     const CellWyckoffMap map(ref, setup->lattice.GetSpaceGroup(), ElasticModel{}, 1e-4*a0);
     ASSERT_EQ(map.Dimension(), 1u) << "diamond's one free coordinate is the cubic constant";

@@ -64,7 +64,7 @@ void WithAlN(double a0, double c0, double u0, const char* label,
     o.solid.tolerances.vlocEps=1e-6;
     o.quadratureMesh=qcMesh::BeckeXCParams(100, 2.0, 53);
     const auto setup=SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(2,2,2)), {.file="valence_lowq_aln.bsd"}, o);
-    auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, SolidSession::Carry::AO, /*relaxCell*/true);
+    auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, CarryRule::AO, /*relaxCell*/true);
     const PESGeometry ref=run.surface->Reference();
     const CellWyckoffMap map(ref, setup->lattice.GetSpaceGroup(), ElasticModel{}, 1e-4*a0);
     ASSERT_EQ(map.Dimension(), 4u) << "wurtzite's free coordinates: a, c, and the z of each 2b orbit (u is their difference)";
