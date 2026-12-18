@@ -5656,3 +5656,80 @@ The same check on the Becke route (`mesh.cellKind Becke`, δ fit) also reproduce
     `vxcFit PlaneWave`, which is not a default route.
   - Both need a deck key before a line can state them; open them as a row when a run needs one.
 
+
+## ✅ The fitted Hartree's kink in dE/dD was the D-aware collocation screen (closed 2026-12-18, lane A; lane-a-veefit)
+
+**Row (lane S, 2026-12-18, the GDM-gate measurement).** Lane S compared every term's Tr(H X) with the Richardson difference of its
+energy, along dD, on LiCoO₂ DZVP U332 k222's final state.
+- Vee_Fit alone missed, by 1e-5 to 1e-4 Ha per unit dD.
+- Its central and one-sided differences disagreed: a kink.
+- User (2026-12-18): "Is there some D aware screening going on inside Vee_Fit?"
+
+**The switch.** `DAwareScreener` (src/BasisSet/Gaussian/Lattice/LatticeScreener.C), `policy.dAwareScreen`, the qchem default
+since 2026-09-04.
+- The GPW collocation of D sizes each (pair, offset) box at max(eps, eps/|c_ij|), with c_ij = fold·Re[D_ij e^{-ikR}], and drops a
+  term whose box is below that.
+- Box radii are whole grid points, so radii and the kept set jump as |c_ij| moves.  So rho[D] is not linear in D, and E_H jitters
+  1e-9 to 1e-8 Ha along a dD.
+- The gather runs with `screenD = nullptr` (doc/Pins.md pin 19), so it uses the floor boxes.  H is the gradient of the
+  untruncated functional, not of the reported energy.
+
+**Measured, LiCoO₂ DZVP round-0 grids, fixed D, random unit dD** (probe branch `lane-a-veefit-probe` 9052e0e3f, measurement only;
+`~/Code/qchem6-runs/LiCoO2/lane-a-veefit/probe{1,2_geomscreen}.log`).
+
+| Screen | central − Tr(HX) at s = 1e-2, 1e-3, 1e-4, 1e-5 | curvature |
+|---|---|---|
+| D-aware (the old default) | 1.2e-6, -2.5e-5, -8.7e-5, -2.2e-4 | -2.5e-3, 1.5e-3, 0.82, 55 |
+| Geometry-only | 1.8e-11, 3.4e-11, then roundoff | 1.824e-4 and 1.822e-4 |
+
+- Kinetic, PP, KB and +U agree to 1e-12 in both.
+- The `[DM factor]` not-PSD fallbacks in lane S's log are the Becke XC route's, not the Hartree's.
+- The cutoff-factor-2 Hartree truncation (434 mHa, lane S's fixedD0) is a SEPARATE, D-independent truncation.  With the screen
+  off, E_H on those grids is an exact quadratic with H as its gradient.
+
+**Fix (A), user 2026-12-18 "1. yes, build A".** `policy.dAwareScreen` now defaults to OFF: `GeometryOnlyScreener`, CP2K's rule, sizes
+every box from geometry alone, so collocation and gather share one box set and H = dE/dD to roundoff.  The screen stays as an opt-in,
+for its cost.  User, on the cost below (2026-12-18): "yes, keep the screen off by default.  The arguments against are compelling."
+
+| Run (serial, one at a time) | collocation per call, screen on → off | SCF wall, screen on → off |
+|---|---|---|
+| MnO AFM-II free, 8 iterations | 0.715 → 0.933 s | 79.8 → 92.4 s (+16%) |
+| LiCoO₂ DZVP k222, 6 iterations | 2.284 → 2.682 s | 52.7 → 59.2 s (+12%) |
+
+The 2026-09-04 "~10%" was measured when the gather was D-screened too.
+
+**Gate.** `HamiltonianForces.AGPWHartreesEnergyIsAnExactQuadraticInD_k222` (Si k222, 3.8 s): central = Tr(HX) and one curvature at
+steps 1e-1 and 1e-2.
+- Geometry-only: 9e-15, 4e-14; curvature spread 2.5e-8 relative.
+- With the screen stated on, the gate FAILS: central − Tr(HX) is 2e-8, curvature spread 2.7e-4.
+
+**Movers, re-judged by pin 10, never refreshed.**
+- Short tier: 181 GPW/solid tests move, 129 of them by 1e-9 to 1e-8.  Si Γ golden traces +2.3 nHa.
+- Fixed-D gates (the vendored states keep the producer's `policy.dAwareScreen` stated until the periodic tier refreshes them):
+
+| Gate | E1 move |
+|---|---|
+| MnO k222 | +3.24e-7 |
+| MnO₂ U0 | +1.10e-7 |
+| MnO₂ BeckeLimit | +1.14e-7 |
+| NiO | +1.22e-7 |
+| MnO₂ dense-d | +14.08 µHa |
+
+- Each now sits within 1e-9 of the screening route at the same D (densityEps tightened).  MnO's read -6.4e-7 under the D-aware screen.
+- Dense-d's tight route (vlocEps and pairRoutingEps 1e-12) moves by the same +14.1 µHa, so the deck's 15.9 µHa raster gap is
+  unchanged.
+- Logs: `~/Code/qchem6-runs/anchors/lane-a-veefit/`, `~/Code/qchem6-runs/sweeps/lane-a-veefit.short.anchordiff`.
+- Panel + periodic (serial, `ctest -j3 -L "panel|periodic"`, heavy + memsafe; anchordiff against land115): 27 of 30 compared move.
+
+| \|dE\| (Ha) | tests |
+|---|---|
+| ≥ 1e-6 | 1: MnO₂ ConvergesThroughARefusedFirstIterate_Panel_Long, +1.37e-6, inside its 6e-5 gate, 115 iterations as before |
+| 1e-7 to 1e-6 | 7 |
+| 1e-8 to 1e-7 | 9 |
+| below 1e-8 | 10 |
+
+- One iteration change: TiO₂ k222 Converges_Panel_Long, 43 → 44, inside its budget.
+- Three cold and warm owners of the vendored states were re-banked with their fixed-D twins' moves (controller OK, 2026-12-18):
+  MnO₂ r015 cold +1.07e-7 (twin +1.10e-7), MnO k222 uniform cold +3.22e-7 (twin +3.24e-7), NiO warm restore +1.22e-7 at its first
+  iterate and fixed point (7 iterations).  Gate tolerances unchanged.  The vendored-state refresh cp is left to the periodic tier.
+- Log: `~/Code/qchem6-runs/sweeps/LastTest.panel.lane-a-veefit.log`, `lane-a-veefit.panel.anchordiff`.
