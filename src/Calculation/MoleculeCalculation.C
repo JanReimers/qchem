@@ -195,6 +195,14 @@ public:
     //! THE POINT'S FORCE (doc/GeometryOptimizationPlan.md §13), −dE/dR in Ha/bohr in the structure's atom order: every term's force at
     //! the D the final orbitals make plus the Pulay sum Tr(W ∂S/∂R) at its energy-weighted density W (see \c CalculationImp::MakeForces).
     rvec3vec_t MakeForces() const override;
+    //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP step 3.3): the point \a at (the model's \c At), its static
+    //! Hamiltonian built (\c BuildHamiltonian), nothing seeded: \c MissingGradients answers here, and \c ConvergeFrom starts it.
+    static std::unique_ptr<MoleculeCalculation> MakePoint(std::shared_ptr<const MoleculeSetup> setup, MoleculeSetup::Point at,
+                                                          Observer onIteration, std::shared_ptr<RunControl> control);
+    //! \brief The point \c MakePoint built, converged on \a schedule's ONE stage (a molecule's geometry point runs one: design note D2;
+    //! THROWS on more), from \a carry when given (its D moved onto this basis as AO coefficients, \c CarryOntoThisBasis, its
+    //! displacement filed in \c RestartedFrom), else from the setup's seed; then the point files its run total.
+    void ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule) override;
 
 private:
     //! The finite-difference response ORACLE (src/Response/tests, ruling D6) drives the SAME Reference/frame/
@@ -266,8 +274,6 @@ private:
     double        itsFitResidual   = -1.0;    //!< the latest Coulomb-fit check's J error (Ha); < 0 = not measured.  The mesh pilot's line cites it
     MeshPilotCost itsPilotCost;
     Carry MakeCarry() const;
-    //! The carry a session hands the NEXT point: this point's blocks (\c SnapshotState), carried there by \c CarryOntoThisBasis.
-    Carry MakeMovedCarry(double displacement) const;
     //! \a carry's \c moved state taken onto THIS point's basis (\c CarryToMovedAtoms), as an AO carry; files what it did in
     //! \c RestartedFrom (a warm start from the previous point, with the electrons it holds here).
     Carry CarryOntoThisBasis(const Carry& carry);

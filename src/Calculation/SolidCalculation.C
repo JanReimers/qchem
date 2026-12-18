@@ -738,6 +738,10 @@ public:
     rvec3vec_t MakeForces() const override;
     //! The stress at the stage's density and its W on \a cell (see \c CalculationImp::MakeStress).
     rmat3d_t   MakeStress(const UnitCell& cell) const override;
+    //! \brief The point \c MakePoint built, converged (the base's \c ConvergeFrom: cold runs every stage, carried the last): a carry
+    //! moves onto this point's basis (AO, or Löwdin when the point was made so), then the pilot sizes the rasters on an unresolved setup
+    //! and the point files its run total.  \a carry's displacement is not filed (the solid's restart summary has no such key).
+    void ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule) override;
 
 private:
     //! \name THE FD RESPONSE ORACLE'S DOOR (src/Response/tests, ruling D6) -- the converged run's Hamiltonian,
@@ -828,6 +832,14 @@ private:
     //! \a needStress: the same for \c MissingVirials.
     //! \a control: the session's run control (\c Control), handed to the point BEFORE its SCF, so a front end's stop or save-and-stop
     //! reaches every point of a relaxation, not only the first (null: the process's default, as any calculation with none).
+    //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP step 3.3): the point's basis and meshes (\c BuildPoint), its run
+    //! rasters admitted, and its static Hamiltonian (\c BuildHamiltonian, \a startParams being the stage it will start on: the XC
+    //! sampler's density gate reads them).  Nothing is seeded: \c MissingGradients / \c MissingVirials answer here, before any SCF is
+    //! spent, and \c ConvergeFrom starts it.  \a lowdin: a carry moves onto this point through the Löwdin frame.  THROWS
+    //! \c policy::Refused on resources.
+    static std::unique_ptr<SolidCalculation> MakePoint(std::shared_ptr<const SolidSetup>, const Lattice_3D& lat,
+                                                       std::shared_ptr<const BasisSet::Real_BS> mol, const SCFParams& startParams,
+                                                       bool lowdin, Observer onIteration, std::shared_ptr<RunControl> control);
     static std::unique_ptr<SolidCalculation> AtGeometry(std::shared_ptr<const SolidSetup>, const Lattice_3D& lat,
                                                         std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
                                                         const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,

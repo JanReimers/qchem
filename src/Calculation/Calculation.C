@@ -363,6 +363,18 @@ public:
     //! occupations and weights: \c SnapshotState over \c StateBlocks), which the next point takes onto its own basis (AO or Löwdin).
     //! One body for every kind (the solid's \c Carry and the molecule's moved carry were the same snapshot).  THROWS before a Converge.
     SavedState MakeGeometryCarry() const;
+    //! \brief THE CARRY a geometry driver hands its next point (V-PES-ISP step 3.3): the previous point's state
+    //! (\c MakeGeometryCarry) and the step's largest atom move (bohr), which a point may file with its restart summary.
+    struct GeometryCarry
+    {
+        SavedState state;
+        double     displacement = 0.0;
+    };
+    //! \brief CONVERGE A GEOMETRY POINT built up to its Hamiltonian (a kind's \c MakePoint), from \a carry when given, else from the
+    //! setup's seed, on \a schedule (V-PES-ISP step 3.3).  THE START RULE: a cold point runs every stage; a carried one runs the LAST
+    //! stage only (its D is already past the early stages' work).  Each kind's own body; THROWS on a kind with no geometry point (the atom)
+    //! and on an empty schedule.
+    virtual void ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule);
     //!@}
 
     virtual ~CalculationImp();   //!< out of line: the accelerator's type is this module's import, not its importers'

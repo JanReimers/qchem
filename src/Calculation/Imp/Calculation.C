@@ -622,6 +622,11 @@ std::vector<std::string> CalculationImp::MissingVirials() const
 
 SavedState CalculationImp::MakeGeometryCarry() const {return SnapshotState(StateBlocks(true), StateKind());}
 
+void CalculationImp::ConvergeFrom(const std::optional<GeometryCarry>&, const std::vector<SCFStage>&)
+{
+    throw std::logic_error("["+Tag()+"] ConvergeFrom: a "+StateKind()+" has no geometry point");
+}
+
 rvec3vec_t CalculationImp::MakeForces() const
 {
     throw std::logic_error("["+Tag()+"] MakeForces: a "+StateKind()+" has no force face");

@@ -395,6 +395,7 @@ struct SolidCalculation::Imp
     SolidCalculation::RasterPilotCost pilotCost;   //!< what the pilot cost (\c PilotCost)
     //! \brief The D's GENERATION: bumped by every SCF stage and every restored density, so an audit result can say which D it measured.
     size_t dGeneration = 0;
+    bool   lowdinCarry = false;   //!< a geometry point (MakePoint): a carry moves onto this basis through the Löwdin frame
     //! \brief The pilot's last round's raster audit (x + kReferenceMargin, no XC rung) and the D generation it measured: a postSCF
     //! \c GridAudit at the same margin on the same D is that audit, so it is REUSED, not re-measured (lane H beta (d): 2,460 s on Li q3).
     std::optional<SolidCalculation::GridAuditResult> pilotLastAudit;
@@ -4972,54 +4973,75 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
     return setup;
 }
 
-std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<const SolidSetup> setup, const Lattice_3D& lat,
-                                                               std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
-                                                               const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,
-                                                               std::shared_ptr<RunControl> control, bool needForces, bool needStress)
+std::unique_ptr<SolidCalculation> SolidCalculation::MakePoint(std::shared_ptr<const SolidSetup> setup, const Lattice_3D& lat,
+                                                              std::shared_ptr<const BasisSet::Real_BS> mol, const SCFParams& startParams,
+                                                              bool lowdin, Observer onIteration, std::shared_ptr<RunControl> control)
 {
-    // A gradient request the point's Hamiltonian cannot meet stops the point after its Hamiltonian and BEFORE its SCF.
-    auto refused=[&](const SolidCalculation& p){ return (needForces && !p.MissingGradients().empty()) || (needStress && !p.MissingVirials().empty()); };
-    if (schedule.empty())
-        throw std::runtime_error("SolidCalculation: an EMPTY schedule has no meaning -- pass at least one stage.");
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->CalculationImp::OnIteration(std::move(onIteration));
     c->Control(std::move(control));   // the session's run control, before any SCF of this point polls it
     // A SURFACE POINT: its client consumes matrix elements (a geometry -- forces, a path), so a pilot sizes on max|dH_ij|.
     c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;
+    c->itsImp->lowdinCarry=lowdin;
     setup=GeometryClientSetup(std::move(setup));   // the rigorous pilot start and the XC mesh that follows the atoms (PrepareGeometryPoint too)
+    qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
+    c->BuildPoint(std::move(setup), lat, std::move(mol));
+    // POLICY RunRastersAndTablesMemory, at every point (a strain resizes the rasters): thrown, as this door throws every refusal.
+    if (auto r=c->AdmitRunRasters(SizesOf(c->itsImp->ladder), /*beforeTheLadder*/false))
+        throw policy::Refused("RunRastersAndTablesMemory", "REFUSED ON RESOURCES: "+r->Summary());
+    c->BuildHamiltonian(startParams);
+    return c;
+}
+
+void SolidCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule)
+{
+    if (schedule.empty())
+        throw std::runtime_error("SolidCalculation: an EMPTY schedule has no meaning -- pass at least one stage.");
     {
         qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
-        c->BuildPoint(std::move(setup), lat, std::move(mol));
-        // POLICY RunRastersAndTablesMemory, at every point (a strain resizes the rasters): thrown, as this door throws every refusal.
-        if (auto r=c->AdmitRunRasters(SizesOf(c->itsImp->ladder), /*beforeTheLadder*/false))
-            throw policy::Refused("RunRastersAndTablesMemory", "REFUSED ON RESOURCES: "+r->Summary());
         if (!carry)
         {
-            c->BuildRun(nullptr, schedule.front().params, schedule.front().accelerator, schedule.front().recipe, /*restored*/false, /*exactResume*/false);
-            if (refused(*c)) return c;   // refused before any SCF (the caller discards it)
+            StartFrom(nullptr, schedule.front().params, schedule.front().accelerator, schedule.front().recipe, /*restored*/false, /*exactResume*/false, /*adopt*/false);
             std::optional<qchem::report::Row> stageRow;   // a 2+ stage schedule files each stage in its own row (as the base schedule does)
             if (schedule.size()>1) { stageRow.emplace("stages"); qchem::report::Set("stage", 0L); }
-            (void)c->ConvergeStage(schedule.front().params);
+            (void)ConvergeStage(schedule.front().params);
         }
         else
         {
             // THE CARRY: the previous point's D, block for block, onto this point's basis -- the same recipe at moved atoms, so the
             // block layout (k, size, realness) is the one RestoreDensity asserts.  A WorkingDensity, NOT a restored one: the
             // Hamiltonian moved with the atoms, so the Auto policy's carried-stage branch (Null + Pulay on D) applies.
-            const SpinGroup g=c->itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
+            const SpinGroup g=itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
+            const SavedState* from=&carry->state;
             std::optional<SavedState> moved;
-            if (lowdin) { moved=*carry; LowdinCarry(*moved, *c->BasisView(), g); carry=&*moved; }
-            auto cd=RestoreDensity(*carry, *c->BasisView(), g, c->itsImp->setup->densityMaker);
-            if (!cd) throw std::logic_error("SolidCalculation::AtGeometry: the carried density does not fit the new point: "+cd.Error().details);
+            if (itsImp->lowdinCarry) { moved=carry->state; LowdinCarry(*moved, *BasisView(), g); from=&*moved; }
+            auto cd=RestoreDensity(*from, *BasisView(), g, itsImp->setup->densityMaker);
+            if (!cd) throw std::logic_error("SolidCalculation::ConvergeFrom: the carried density does not fit the new point: "+cd.Error().details);
             const SCFStage& last=schedule.back();
-            c->BuildRun(cd.TakeValue(), last.params, last.accelerator, last.recipe, /*restored*/false, /*exactResume*/false);
-            if (refused(*c)) return c;   // refused before any SCF (the caller discards it)
-            (void)c->ConvergeStage(last.params);
+            StartFrom(cd.TakeValue(), last.params, last.accelerator, last.recipe, /*restored*/false, /*exactResume*/false, /*adopt*/false);
+            (void)ConvergeStage(last.params);
         }
     }
-    if (!carry && schedule.size()>1) c->RunRestOf(schedule);
-    c->CalibrateRasters(schedule.back().params);   // C2 step 3: on an unresolved setup (a session's first point) the pilot sizes the rasters
-    c->ReportRunSCF();   // the point's run total (scfTotal), as Converge files it
+    if (!carry && schedule.size()>1) RunRestOf(schedule);
+    CalibrateRasters(schedule.back().params);   // C2 step 3: on an unresolved setup (a session's first point) the pilot sizes the rasters
+    ReportRunSCF();   // the point's run total (scfTotal), as Converge files it
+}
+
+std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<const SolidSetup> setup, const Lattice_3D& lat,
+                                                               std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
+                                                               const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,
+                                                               std::shared_ptr<RunControl> control, bool needForces, bool needStress)
+{
+    if (schedule.empty())
+        throw std::runtime_error("SolidCalculation: an EMPTY schedule has no meaning -- pass at least one stage.");
+    // THE START RULE: a cold point starts on the first stage, a carried one on the last (ConvergeFrom).
+    const SCFParams& start = carry ? schedule.back().params : schedule.front().params;
+    auto c=MakePoint(std::move(setup), lat, std::move(mol), start, lowdin, std::move(onIteration), std::move(control));
+    // A gradient request the point's Hamiltonian cannot meet stops the point after its Hamiltonian and BEFORE its seed and SCF.
+    if ((needForces && !c->MissingGradients().empty()) || (needStress && !c->MissingVirials().empty())) return c;
+    std::optional<GeometryCarry> from;
+    if (carry) from=GeometryCarry{.state=*carry};
+    c->ConvergeFrom(from, schedule);
     return c;
 }
 

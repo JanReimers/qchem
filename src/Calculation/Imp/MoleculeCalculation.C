@@ -159,6 +159,28 @@ MoleculeCalculation::MoleculeCalculation(BuildOnly, std::shared_ptr<const Molecu
     // to announce does so as it is constructed (V1.14).
 }
 
+std::unique_ptr<MoleculeCalculation> MoleculeCalculation::MakePoint(std::shared_ptr<const MoleculeSetup> setup, MoleculeSetup::Point at,
+                                                                  Observer onIteration, std::shared_ptr<RunControl> control)
+{
+    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, std::move(setup), std::move(at), nullptr, std::move(onIteration),
+                                                                   /*geometryPoint*/true));
+    c->Control(std::move(control));   // the session's run control, before the point's SCF polls it
+    c->BuildHamiltonian();
+    return c;
+}
+
+void MoleculeCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule)
+{
+    if (schedule.size()!=1)
+        throw std::invalid_argument("MoleculeCalculation::ConvergeFrom: a molecule's geometry point runs ONE stage (design note D2), not "
+                                    +std::to_string(schedule.size()));
+    if (carry) itsCarry=std::make_unique<const Carry>(Carry{.D={}, .moved=carry->state, .displacement=carry->displacement});
+    StartFrom();
+    StandGraph(AskedAccelerator(), itsSetup->opts.recipe, std::nullopt);   // built for this stage: RunStage takes it, builds nothing
+    (void)ConvergeStage(schedule.front().params);   // the point's SCF; Result() is its outcome
+    ReportRunSCF();                                 // the point's run total (scfTotal), as Converge files it
+}
+
 MoleculeCalculation::~MoleculeCalculation()
 {
     TearDownGraph();   // FIRST: the iterator points at itsEC, which dies with this kind (the basis is the base's: V-CALC-IMP)
@@ -464,10 +486,6 @@ tBlockedMatrix<double> MoleculeCalculation::BlockDensities() const
 }
 
 MoleculeCalculation::Carry MoleculeCalculation::MakeCarry() const {return Carry{BlockDensities()};}
-MoleculeCalculation::Carry MoleculeCalculation::MakeMovedCarry(double displacement) const
-{
-    return Carry{.D={}, .moved=MakeGeometryCarry(), .displacement=displacement};
-}
 
 MoleculeCalculation::Carry MoleculeCalculation::CarryOntoThisBasis(const Carry& carry)
 {
@@ -1312,20 +1330,18 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
 
     // THE CARRY (lane A, 2026-11-09): the previous point's state, carried onto this point's basis when it is built, by the function a
     // file restart at moved atoms uses (CarryToMovedAtoms: AO coefficients, the measured best first iterate).
-    std::unique_ptr<const MoleculeCalculation::Carry> carry;
+    std::optional<CalculationImp::GeometryCarry> carry;
     if (itsPoint)
     {
         std::vector<rvec3_t> was;
         itsPoint->StateStructure().ForEachSite([&](int, const rvec3_t& r, bool){ was.push_back(r); });
         double dmax=0.0;
         for (size_t i=0;i<R.size();i++) dmax=std::max(dmax, norm(R[i]-was[i]));
-        carry=std::make_unique<const MoleculeCalculation::Carry>(itsPoint->MakeMovedCarry(dmax));
+        carry=CalculationImp::GeometryCarry{.state=itsPoint->MakeGeometryCarry(), .displacement=dmax};
     }
     itsPoint.reset();   // one point's memory at a time
-    itsPoint.reset(new MoleculeCalculation(MoleculeCalculation::BuildOnly{}, setup, at, std::move(carry), itsObserver, /*geometryPoint*/true));
-    itsPoint->Control(GetControl());             // the session's run control, before the point's SCF polls it
-    (void)itsPoint->ConvergeStage(itsSCF);   // the point's SCF on the session's settings; Result() below is its outcome
-    itsPoint->ReportRunSCF();                // the point's run total (scfTotal), as Converge files it
+    itsPoint=MoleculeCalculation::MakePoint(setup, at, itsObserver, GetControl());
+    itsPoint->ConvergeFrom(carry, {SCFStage{.params=itsSCF}});   // the point's SCF on the session's settings; Result() below is its outcome
     auto out=itsPoint->Result();
     if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});
     itsModel->AdoptSizing(itsPoint->SizedSetup());   // the first point's pilot froze the mesh: every later point steps on it (§2 rule 4)
