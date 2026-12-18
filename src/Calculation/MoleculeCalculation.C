@@ -20,6 +20,7 @@ import qchem.ScalarFunction;       // ::ScalarFunction<double>
 import qchem.BasisSet;             // BasisSet::Real_BS
 export import qchem.MoleculeSetup; // RunOptions + the resolved MoleculeSetup a run is built from (step 7)
 export import qchem.PotentialEnergySurface;   // the face MoleculeSession implements (step 8)
+import qchem.MoleculeGeometryModel;           // MoleculeGeometryModel: the session's model (V-PES-ISP step 2a)
 export import qchem.SCFFailure;               // SCFFailure: the failure half of the Outcome door (shared with the solid facade)
 export import qchem.Calculation;              // the abstract base of the three facades
 export import qchem.StateView;                // ViewState's answer: a saved state, drawn
@@ -359,7 +360,7 @@ public:
     const MoleculeCalculation* Current() const {return itsPoint.get();}
     // The run control every point polls: PotentialEnergySurfaceImp::Control.
 private:
-    std::shared_ptr<const MoleculeSetup> itsSetup;
+    std::unique_ptr<MoleculeGeometryModel> itsModel;   //!< THE MODEL (V-PES-ISP step 2a): the setup, the geometry rules, the frozen sizing
     SCFParams                            itsSCF;
     MoleculeCalculation::Observer                itsObserver;
     std::unique_ptr<MoleculeCalculation>         itsPoint;
