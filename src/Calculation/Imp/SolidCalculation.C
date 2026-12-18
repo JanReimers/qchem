@@ -1062,9 +1062,12 @@ static void FillHubbardKSumImages(std::vector<qchem::Hamiltonian::HubbardManifol
 void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
                                 SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt)
 {
-    ++itsImp->dGeneration;   // a new seed or a restored D
-    itsImp->graphStart = seed ? Imp::GraphStart::Carried : Imp::GraphStart::Seed;   // PrepareRestartAs marks a restore's build after it
-    itsImp->graphStartExact = false;
+    BuildHamiltonian(params);
+    StartFrom(std::move(seed), params, accel, recipe, restored, exactResume, adopt);
+}
+
+void SolidCalculation::BuildHamiltonian(const SCFParams& params)
+{
     const SolidSetup&       S    = *itsImp->setup;
     const RunOptions& opts = S.opts;
     const Lattice_3D&       lat  = *itsImp->lat;
@@ -1226,7 +1229,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
                 TearDownGraph(); itsImp->hubbardHandle.reset(); itsImp->ec.reset();
                 AdoptBasis(nullptr);
                 BuildPoint(std::move(sized), latCopy, mol);
-                return BuildRun(std::move(seed), params, accel, recipe, restored, exactResume, adopt);
+                return BuildHamiltonian(params);   // the point rebuilt one rung finer: its Hamiltonian, audited again
             }
             std::ostringstream fix;
             if (onARaster && !runChoseRasters)
@@ -1244,6 +1247,17 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         }
         itsImp->quotientLadderExcess.reset();   // every term inside: no ladder in progress
     }
+    itsImp->hubbard = hubbard;        // RESOLVED (groups, radials): what the Hamiltonian carries and a save records
+}
+
+void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
+                                 SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt)
+{
+    ++itsImp->dGeneration;   // a new seed or a restored D
+    itsImp->graphStart = seed ? Imp::GraphStart::Carried : Imp::GraphStart::Seed;   // PrepareRestartAs marks a restore's build after it
+    itsImp->graphStartExact = false;
+    const SolidSetup& S    = *itsImp->setup;
+    const RunOptions& opts = S.opts;
 
     // DECISION 3 -- the accelerator, by policy (Auto pairs it with the mixer), through the public typed door.
     auto newAccel=MakeAccelerator(accel, recipe, params, restored ? SCFStageKind::Restored : seed ? SCFStageKind::Carried : SCFStageKind::Cold);
@@ -1330,8 +1344,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
     // (T2's gate -- itsImp->setup->imposed -- was resolved by SolidSetup::Resolve: an imposition is an ASSERTION about the answer,
     // and only then is losing the order a contradiction rather than physics.)
 
-    EmitRunBanner(opts, itsImp->setup->Ne, itsImp->setup->policy, itsImp->setup->quadratureMesh, itsImp->setup->xcMeshBuilt, itsImp->st->GetNumAtoms(), imposed, hubbard);
-    itsImp->hubbard = hubbard;        // RESOLVED (groups, radials): what the Hamiltonian carries and a save records
+    EmitRunBanner(opts, itsImp->setup->Ne, itsImp->setup->policy, itsImp->setup->quadratureMesh, itsImp->setup->xcMeshBuilt, itsImp->st->GetNumAtoms(), S.imposed, itsImp->hubbard);
 }
 
 // THE ANNEALED CTOR.  Delegates to the single-stage one with the FIRST stage's parameters/accelerator --

@@ -797,6 +797,16 @@ private:
     //! \a adopt: \a seed is a converged state whose orbitals \c Adopt installs (SeedRole::Adopted: the iterator builds nothing from it).
     void BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
                   SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt=false);
+    //! \brief BuildRun's FIRST HALF (V-PES-ISP step 3.1): the point's static Hamiltonian -- the +U manifolds' groups and radials, the
+    //! Hamiltonian over this point's basis and meshes, and the quotient range audit of its static terms, whose setup ladder rebuilds the
+    //! point one raster rung finer (\c BuildPoint) and builds again.  Reads \a params only for the XC sampler's density gate.  Nothing
+    //! here depends on the density the run will start from.
+    void BuildHamiltonian(const SCFParams& params);
+    //! \brief BuildRun's SECOND HALF (V-PES-ISP step 3.1): the run's start on the Hamiltonian \c BuildHamiltonian built -- the
+    //! accelerator, the seed (\a seed, or \c opts.seed when null), the iterator, the seed's range audit, the probes and the run banner.
+    //! The arguments are \c BuildRun's.
+    void StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
+                   SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt);
     //! \c PrepareRestart's body; \a adopt builds the iterator to ADOPT the restored state (\c Adopt) instead of iterating from it.
     static Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
         PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params, Observer onIteration,
