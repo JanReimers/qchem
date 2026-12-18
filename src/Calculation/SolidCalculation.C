@@ -735,8 +735,6 @@ public:
     //! The point's Hamiltonian's \c MissingVirials over its Bloch basis: the terms (and the overlap) without a cell gradient, each named,
     //! plus the mesh partition's refusal.  (Public: see \c CalculationImp's geometry derivatives.)
     std::vector<std::string> MissingVirials() const override;
-    //! The force at the stage's density and its W, every term's plus the Pulay sum (see \c CalculationImp::MakeForces).
-    rvec3vec_t MakeForces() const override;
     //! The stress at the stage's density and its W on \a cell (see \c CalculationImp::MakeStress).
     rmat3d_t   MakeStress() const override;
     //! \brief The point \c MakePoint built, converged (the base's \c ConvergeFrom: cold runs every stage, carried the last): a carry
@@ -835,8 +833,8 @@ private:
     //! THE ENERGY-WEIGHTED DENSITY W = Σ f ε c c^† over the Bloch blocks, weighted and composed exactly as the converged density (the
     //! wave function's \c MakeEnergyWeightedDensity, user ruling 2026-12-14, its spin pairs projected as \c RestoreDensity projects a
     //! D): the Pulay term's input, Tr(W ∂S/∂R) in a force and Tr(W ∂S/∂ε) in a stress, on ANY solid basis (a plane wave's overlap
-    //! derivatives are zero; a Bloch Gaussian's are not).  THROWS before a converged run.
-    BlockedMatrix MakeEnergyWeightedDensity() const;
+    //! derivatives are zero; a Bloch Gaussian's are not).  THROWS before a converged run.  The base's W, composed as the solid's D.
+    BlockedMatrix MakeEnergyWeightedDensity() const override;
     //!@}
     //! Point + run, no SCF: \c Prepare's whole body.
     void BuildFirstStage(std::shared_ptr<const SolidSetup> setup, const SCFParams& params, SCFAccelerators::Type accel, SCFRecipe recipe);

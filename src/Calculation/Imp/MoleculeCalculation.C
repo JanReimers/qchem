@@ -508,20 +508,6 @@ MoleculeCalculation::Carry MoleculeCalculation::CarryOntoThisBasis(const Carry& 
              <<" electrons on this basis"<<std::endl;
     return out;
 }
-BlockedMatrix MoleculeCalculation::MakeEnergyWeightedDensity() const
-{
-    const auto* wf = Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (!wf) throw std::logic_error("qchem::MoleculeCalculation::MakeEnergyWeightedDensity: no wave function yet (W needs a Converge)");
-    return wf->MakeEnergyWeightedDensity();
-}
-
-
-rvec3vec_t MoleculeCalculation::MakeForces() const
-{
-    if (!Iterator() || !Ham()) throw std::logic_error("MoleculeCalculation::MakeForces: no converged point yet");
-    const auto D=MakeCarriedDensity(MakeCarry());
-    return Ham()->RefreshFor(BasisView(), D.get()).Forces(MakeEnergyWeightedDensity(), itsStructure.get());
-}
 
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeCarriedDensity(const Carry& carry) const
 {

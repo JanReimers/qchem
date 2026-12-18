@@ -5035,21 +5035,12 @@ BlockedMatrix SolidCalculation::MakeEnergyWeightedDensity() const
     return W;
 }
 
-rvec3vec_t SolidCalculation::MakeForces() const
-{
-    if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::MakeForces: no converged run");
-    const BlockedMatrix W=MakeEnergyWeightedDensity();
-    Ham()->RefreshForDensity(BasisView(), StageDensity());   // the terms' density state (a post-SCF audit may have moved it)
-    return Ham()->RefreshFor(BasisView(), StageDensity()).Forces(W, itsImp->st.get());
-}
-
 rmat3d_t SolidCalculation::MakeStress() const
 {
     const UnitCell& cell=itsImp->lat->GetUnitCell();   // the cell this point was built on
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::MakeStress: no converged run");
     const BlockedMatrix W=MakeEnergyWeightedDensity();
-    Ham()->RefreshForDensity(BasisView(), StageDensity());
-    return Ham()->RefreshFor(BasisView(), StageDensity()).Stress(W, cell);
+    return Ham()->RefreshFor(BasisView(), StageDensity()).Stress(W, cell);   // RefreshFor runs the refresh (a post-SCF audit may have moved it)
 }
 
 SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const

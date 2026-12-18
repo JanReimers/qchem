@@ -352,9 +352,9 @@ public:
     //! special-cases a kind; the solid answers its Hamiltonian's list.
     virtual std::vector<std::string> MissingVirials() const;
     //! \brief THE POINT'S FORCE, −dE/dR (Ha/bohr) in \c StateStructure's atom order, at the converged D and its energy-weighted W
-    //! (\c tHamiltonianAt::Forces).  Each kind's own body: the solid refreshes at the stage's density, the molecule at the D its final
-    //! orbitals make (unifying them is a mover, not a refactor).  THROWS before a Converge, while \c MissingGradients is not empty, and on
-    //! a kind with no force (the atom's: its surface is flat, design note §5).
+    //! (\c tHamiltonianAt::Forces).  ONE body for every kind with a force (\c tCalculation::MakeForces; V-PES-ISP, the molecule-force
+    //! unification).  THROWS before a Converge, while \c MissingGradients is not empty, and on a kind with no force (the atom's own
+    //! override: its surface is flat, design note §5).
     virtual rvec3vec_t MakeForces() const;
     //! \brief THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) on the cell this point was built on (\c tHamiltonianAt::Stress;
     //! the point knows its own cell, so a driver hands none, V-PES-ISP step 3.5).  THROWS before a Converge, while \c MissingVirials is
@@ -802,6 +802,18 @@ public:
     //! \c CalculationImp::MissingGradients, every kind alike (the molecule's and the solid's were the same body): the Hamiltonian's
     //! list over the run's basis and \c StateStructure, plus the mesh partition's refusal (\c policy::PartitionForcesRefusal).
     std::vector<std::string> MissingGradients() const final;
+    //! \brief THE POINT'S FORCE (\c CalculationImp::MakeForces), every kind with a force alike (V-PES-ISP, the molecule-force unification):
+    //! the Hamiltonian refreshed ONCE at the stage's density (\c StageDensity: the D the final orbitals make, \c KeepStageDensity) with its
+    //! energy-weighted W (\c MakeEnergyWeightedDensity), in \c StateStructure's atoms.  The molecule used to rebuild that D from its carry
+    //! (the same orbitals, summed again) and the solid refreshed twice (\c RefreshFor runs the refresh itself).  THROWS before a Converge.
+    rvec3vec_t MakeForces() const override;
+    //! \brief THE ENERGY-WEIGHTED DENSITY W = Σ f ε c c† of the converged point, one block per basis block, keyed by its irrep (spin
+    //! included), so Σ_blocks Tr(W S) = Σ_levels f ε: the wave function's (\c tWaveFunction::MakeEnergyWeightedDensity, user ruling
+    //! 2026-12-14).  Virtual: a kind composes it as it composes its D (the solid projects its magnetic group's spin pairs).  PUBLIC, and
+    //! why (CLAUDE.md: say why at the declaration): its client is the analytic force's orthonormality (Pulay) term +Tr(W ∂S/∂R) (a CP
+    //! driver will supply its own W, design note §9), and the force gates read it beside the facade's other converged quantities; a
+    //! cached Get would hold matrices no other client wants.  THROWS before a Converge (no wave function).
+    virtual BlockedMatrix MakeEnergyWeightedDensity() const;
 
 protected:
     //! \brief ONE STAGE, the same steps on every kind: the kind runs it (\c RunStage), the base checkpoints it (CK-1: after every

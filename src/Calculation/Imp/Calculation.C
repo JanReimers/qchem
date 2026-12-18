@@ -644,6 +644,20 @@ template <class T> std::vector<std::string> tCalculation<T>::MissingGradients() 
     return missing;
 }
 
+template <class T> BlockedMatrix tCalculation<T>::MakeEnergyWeightedDensity() const
+{
+    const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (!wf) throw std::logic_error("["+Tag()+"] MakeEnergyWeightedDensity: no wave function yet (W needs a Converge)");
+    return wf->MakeEnergyWeightedDensity();
+}
+
+template <class T> rvec3vec_t tCalculation<T>::MakeForces() const
+{
+    if (!Ham() || !StageDensity()) throw std::logic_error("["+Tag()+"] MakeForces: no converged point yet");
+    const BlockedMatrix W=MakeEnergyWeightedDensity();
+    return Ham()->RefreshFor(BasisView(), StageDensity()).Forces(W, &StateStructure());
+}
+
 template <class T> std::vector<StateBlock> tCalculation<T>::StateBlocks(bool withOrbitals) const
 {
     if (!BasisView()) throw std::logic_error("["+Tag()+"] no basis yet (a saved state needs the graph)");
