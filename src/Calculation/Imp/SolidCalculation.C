@@ -2482,13 +2482,18 @@ std::string RasterName(const BasisSet::Gaussian::GPWTolerances& t)
 //! The grids the pilot settled, spelled as the deck keys that restate them (with \c accuracy 0, so no pilot runs again).  A deck that
 //! copies only the rasters is not the same run: \c vlocEps falls back to the no-target routing without a target, 5.8 uHa on MnO VA
 //! (lane A, 2026-11-06).  So every grid the pilot's choice depends on is here, at full precision.
+//! AND EVERY TOLERANCE THE TARGET DERIVED THAT MOVES E (lane S 2026-12-17, OpenWork §3 "the restate line drops the derived eps"): under
+//! accuracy 0 nothing is derived, so a derived value left out falls back to its no-target default.  \c imageTailEps (the image-tail screen,
+//! 0 = the pointwise floor) and \c pairRoutingEps (the alpha_max rule; written as the value USED, the calibration's when none was derived)
+//! cost 7.4 uHa on dense-d beta-MnO2 and 13 uHa on Si Gamma SIPP_SR when dropped; \c vlocEps was the first (above).
 //! A restated run converges COLD where the pilot re-converged from its own D, so the two energies agree only to the SCF's stopping
 //! gate: ~6e-8 Ha on Si Gamma at the default gate, 1e-10 at MaxDeltaD 1e-10 (lane A, 2026-11-07).  A difference at the gate's size is
 //! the SCF, not a grid: compare the grids report, which is identical.
 qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, double cutoffFactor, const qcMesh::MeshParams& m)
 {
     qchem::report::json j={{"accuracy",0},{"solid",{{"cutoffFactor",cutoffFactor},
-                 {"tolerances",{{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},{"vlocEps",t.vlocEps}}}}}};
+                 {"tolerances",{{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},{"vlocEps",t.vlocEps},
+                                {"imageTailEps",t.imageTailEps},{"pairRoutingEps",BasisSet::Gaussian::PairRoutingEps(t)}}}}}};
     if (m.cellKind==qcMesh::UnitCellKind::Becke)
         j["mesh"]={{"cellKind","Becke"},{"nRadial",m.nRadial},{"angularDegree",m.angularDegree},
                               {"angular",m.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre"},{"angRot",m.angRot},

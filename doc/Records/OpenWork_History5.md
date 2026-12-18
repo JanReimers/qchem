@@ -5621,3 +5621,38 @@ audit of a pilot that settles still finds no boundary: it is logged NOT APPLIED 
 The row as it stood:
 
 | **A queued `runctl stop` was not applied for ~16 SCF iterations and the ~290 s pilot rebuild after them; no `.control.done` was written until a SIGTERM arrived** (lane A 2026-12-17, the LiCoO₂ profile run; controller: a defect, the quiet-window pause depends on runctl).  rundeck pid 1647051, db9dd93a9, `decks/campaigns/Voltage/LiCoO2_U332_k222_DZVP.json` without `state`, threads 8.  `scripts/runctl 1647051 stop` at 07:23:59 (run t ≈ 330 s) printed "queued"; the solid SCF ran on to iteration 37 and converged at t = 433 s, so about 16 iteration boundaries passed with the file in place.  The grid pilot then rebuilt for about 290 s with no boundaries.  `kill -TERM` at about 07:30:30 brought both in at once: `stop   # applied at poll 37` (`.control.done` 07:30:33) and the signal's save-and-stop, at iteration 1 of the pilot's reconvergence (t ≈ 722 s).  Poll 37 against the SCF's 37 iterations suggests the hook DID poll at every boundary (the hook is wired in `CalculationImp::RunControlHook`, `Calculation.C` 887) but `FrontEndRunControl::Poll` did not take the file until the signal arrived.  Unchecked: whether the earlier polls came from this SCF or from the atom-pilot SCFs, and whether `fs::exists` / `rename` on `~/Code/qchem6-runs/control/<pid>.control` failed quietly (`ec` is never reported). | Reproduce on a short solid deck: queue `stop` mid-SCF and log `itsPolls` plus the `exists` / `rename` error codes at each poll.  Separately, a pilot rebuild has no boundary for minutes, so a stop waits that long by design: say so in runctl's "queued" line, or poll between pilot rounds · this row |
+
+## ✅ The raster pilot's "a deck restates these grids as" line dropped the derived pairRoutingEps and imageTailEps (closed 2026-12-17, lane A; lane-a-restate)
+
+**Found by lane S on dense-d β-MnO₂** (`~/Code/qchem6-runs/MnO2/lane-s-verdict/j_verdictgrids{,_eps}.log`).  The verdict's grids, restated
+warm, gave −93.4407389.  With the panel's derived `pairRoutingEps` 7.09474e-6 and `imageTailEps` 1.96811e-5 also stated, the same run gave
+−93.4407315, the panel to 5 nHa.  A deck copied from the line therefore missed its own run by 7.4 µHa.
+
+**Cause.**  The restate line (`RestateKeys`, `Imp/SolidCalculation.C`) runs at `accuracy` 0, where nothing is derived.  It carried the grids
+and `vlocEps` (the first such gap, lane A 2026-11-06), but not the two tolerances the target derives before the basis is built: the
+image-tail screen (`ImageTailScreen`) and the α_max pair routing (`PairRoutingEps`, f74edfa58).  Without a target, those fall back to the
+pointwise 1e-10 floor and the `kPairRoutingEps` calibration.
+
+**Fix.**  The line also states `imageTailEps` (0 = the floor) and `pairRoutingEps`, written as the value USED.  Measured on Si Γ SIPP_SR, at
+the default accuracy and MaxDeltaD 1e-10:
+
+| Run | Etot (Ha) |
+|---|---|
+| Piloted | −7.115084244178 |
+| Restated, old line | −7.115070948 (13.3 µHa off) |
+| Restated, new line | −7.115084244178 (4e-15 off) |
+
+The same check on the Becke route (`mesh.cellKind Becke`, δ fit) also reproduces exactly.  Gate:
+`GPW_Si.Γ_ARunRestatedFromItsOwnLineReproducesItsEnergy` (ITMain, ~18 s), which fails on the old line.
+
+**The other derived values, checked.**  Each derivation from the target in the setup and the facade:
+- `vlocEps`: on the line since 2026-11-06.
+- `rungGateC` and `relCutoffSafety`: calibrations, the same at accuracy 0.
+- The XC mesh and the GGA Becke rung: stated by the line's `mesh`.
+- Two derived values stay OFF the line, because no deck key can state them:
+  - D3's `epsPerAtom`: 0.1·eps, against 1e-7 Ha/atom with no target.  The restated sum is TIGHTER, so it differs by at most the
+    original's own 0.1·eps.  This applies only with `dispersion` on.
+  - The PW Vxc fit's sampling τ: the ρ̃ sampler's target, against the step-1 fixed width with no target.  This applies only on
+    `vxcFit PlaneWave`, which is not a default route.
+  - Both need a deck key before a line can state them; open them as a row when a run needs one.
+
