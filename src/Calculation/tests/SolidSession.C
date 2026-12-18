@@ -553,8 +553,8 @@ TEST(SolidSession, TheLatticeSumsAndAGridAuditFileAtTheirPathsFromTheCallersCurs
 }
 
 // RUN CONTROL REACHES EVERY POINT (lane G 2026-12-12, OpenWork "Run control" remainder 2).  A session built from a converged run (the deck's
-// relax: rundeck hands that run its control) takes the run's control and hands it to every point AtGeometry builds: a stop posted after
-// the adoption ends the next point, StoppedByUser.  Before, AtGeometry's points polled only the process's default (null in production).
+// relax: rundeck hands that run its control) takes the run's control and hands it to every point the driver builds: a stop posted after
+// the adoption ends the next point, StoppedByUser.  Before, the session's points polled only the process's default (null in production).
 TEST(SolidSession, TheAdoptedRunsControlReachesTheNextPoint)
 {
     auto control=std::make_shared<QueuedRunControl>();

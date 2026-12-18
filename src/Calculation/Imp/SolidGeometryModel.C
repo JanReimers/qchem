@@ -77,11 +77,12 @@ Outcome<FollowedCell, PESFailure> FollowCell(const SolidSetup& S, const rmat3d_t
 }
 
 
-SolidGeometryModel::SolidGeometryModel(std::shared_ptr<const SolidSetup> setup) : itsSetup(std::move(setup))
+SolidGeometryModel::SolidGeometryModel(std::shared_ptr<const SolidSetup> setup, bool lowdinCarry)
+    : itsSetup(std::move(setup)), itsLowdinCarry(lowdinCarry)
 {
     if (!itsSetup) throw std::invalid_argument("SolidGeometryModel: no setup");
     // A SESSION'S POINTS ARE GEOMETRY CLIENTS (they consume H): their image-tail screen and pair routing are the matrix-element calibrations (policies ImageTailScreen, PairRoutingEps), bound HERE
-    // so every point's basis, made from this setup's frozen recipe (or the reference basis itself), carries it.  AtGeometry's
+    // so every point's basis, made from this setup's frozen recipe (or the reference basis itself), carries it.  MakePoint's
     // GeometryClientSetup then finds it already re-bound.
     if (auto h=itsSetup->ForClient(BasisSet::Gaussian::ClientConsumes::MatrixElements)) itsSetup=std::move(h);
     if (!itsSetup->imposed && !itsSetup->planeWave && itsSetup->opts.solid.quadratureMeshSymmetric.value())

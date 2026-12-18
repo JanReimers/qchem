@@ -631,7 +631,7 @@ rvec3vec_t CalculationImp::MakeForces() const
 {
     throw std::logic_error("["+Tag()+"] MakeForces: a "+StateKind()+" has no force face");
 }
-rmat3d_t CalculationImp::MakeStress(const UnitCell&) const
+rmat3d_t CalculationImp::MakeStress() const
 {
     throw std::logic_error("["+Tag()+"] MakeStress: a stress needs a periodic cell, and a "+StateKind()+" has none");
 }

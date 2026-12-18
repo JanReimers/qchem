@@ -21,16 +21,22 @@ public:
     explicit MoleculeGeometryModel(std::shared_ptr<const MoleculeSetup> setup);
     PESGeometry Reference()   const override;
     bool        FollowsCell() const override {return false;}
+    std::string Kind()        const override {return "molecule";}
+    std::string SizingKey()   const override {return "mesh";}
+    using Point = MoleculeSetup::Point;   //!< what \c At answers: the driver's typed point
     //! THROWS when \a cell is given or \a R has not one position per atom: the driver checks these before it spends anything on a point.
     void CheckGeometry(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const;
     //! The point at \a R (\c MoleculeSetup::MakePoint: the moved structure and the mesh maker over it), its imposed group kept.
-    MoleculeSetup::Point At(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const;
+    //! Never a \c PESFailure today (a molecule's geometry refusals THROW); an Outcome as the solid's, so one driver asks both.
+    Outcome<Point, PESFailure> At(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const;
     //! \brief The setup every point is built on, its mesh sizing frozen once a point's pilot settled it.  WHY A Get: the point's
     //! calculation is built FROM it, and the driver's report names the run by its label.
     const std::shared_ptr<const MoleculeSetup>& Setup() const [[clang::lifetimebound]] {return itsSetup;}
     //! \brief THE SIZING FREEZE (§2 rule 4): adopt \a sized, the converged point's setup with its mesh frozen, so every later point steps
-    //! on it.  The molecule's rule adopts it at EVERY point (a no-op once the mesh is resolved: design note §8 (b)); D3 (ii) makes it once.
-    void AdoptSizing(std::shared_ptr<const MoleculeSetup> sized) {itsSetup=std::move(sized);}
+    //! on it.  ONCE, as the solid's (design note D3 (ii), measured 0 movers in §8 (b)): a no-op when the sizing is frozen.
+    void AdoptSizing(std::shared_ptr<const MoleculeSetup> sized) {if (!SizingFrozen()) itsSetup=std::move(sized);}
+    //! Whether every later point steps on a mesh a first point's pilot already settled.
+    bool SizingFrozen() const {return itsSetup->meshResolved;}
 private:
     std::shared_ptr<const MoleculeSetup> itsSetup;
 };

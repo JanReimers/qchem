@@ -356,9 +356,10 @@ public:
     //! orbitals make (unifying them is a mover, not a refactor).  THROWS before a Converge, while \c MissingGradients is not empty, and on
     //! a kind with no force (the atom's: its surface is flat, design note §5).
     virtual rvec3vec_t MakeForces() const;
-    //! \brief THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) on \a cell, the cell this point was built on
-    //! (\c tHamiltonianAt::Stress).  THROWS before a Converge, while \c MissingVirials is not empty, and on a kind with no cell.
-    virtual rmat3d_t   MakeStress(const UnitCell& cell) const;
+    //! \brief THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) on the cell this point was built on (\c tHamiltonianAt::Stress;
+    //! the point knows its own cell, so a driver hands none, V-PES-ISP step 3.5).  THROWS before a Converge, while \c MissingVirials is
+    //! not empty, and on a kind with no cell.
+    virtual rmat3d_t   MakeStress() const;
     //! \brief THE CARRY a driver hands the NEXT point: this point's last iterate as a saved state (per block its D's orbitals,
     //! occupations and weights: \c SnapshotState over \c StateBlocks), which the next point takes onto its own basis (AO or Löwdin).
     //! One body for every kind (the solid's \c Carry and the molecule's moved carry were the same snapshot).  THROWS before a Converge.

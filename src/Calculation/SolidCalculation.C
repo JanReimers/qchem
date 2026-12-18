@@ -51,7 +51,8 @@ import qchem.Reporting;                      // report::json: the numbers a reso
 export import qchem.SolidState;               // RestartRefusal (Restart's failure), the saved-state layer (CK-1)
 export import qchem.SolidSetup;               // RunOptions + the resolved SolidSetup a run is built from (step 6)
 export import qchem.PotentialEnergySurface;   // the face SolidSession implements (step 8)
-import qchem.SolidGeometryModel;              // SolidGeometryModel: the session's model (V-PES-ISP step 2a)
+export import qchem.SolidGeometryModel;       // SolidGeometryModel: the session's model (V-PES-ISP step 2a), MakePoint's argument
+export import qchem.BOSurface;                // tBOSurface: the driver SolidSession is (V-PES-ISP step 3.5)
 export import qchem.WyckoffMap;               // WyckoffMap, CoordinateMap: the map MakeSolidGeometryRun pairs with a session
 export import qchem.SCFFailure;               // SCFFailure: why an attempt has no answer (shared with the molecular facade)
 export import qchem.Calculation;              // the abstract base of the three facades
@@ -737,7 +738,7 @@ public:
     //! The force at the stage's density and its W, every term's plus the Pulay sum (see \c CalculationImp::MakeForces).
     rvec3vec_t MakeForces() const override;
     //! The stress at the stage's density and its W on \a cell (see \c CalculationImp::MakeStress).
-    rmat3d_t   MakeStress(const UnitCell& cell) const override;
+    rmat3d_t   MakeStress() const override;
     //! \brief The point \c MakePoint built, converged (the base's \c ConvergeFrom: cold runs every stage, carried the last): a carry
     //! moves onto this point's basis (AO, or Löwdin when the point was made so), then the pilot sizes the rasters on an unresolved setup
     //! and the point files its run total.  \a carry's displacement is not filed (the solid's restart summary has no such key).
@@ -821,29 +822,16 @@ private:
     double AdoptSavedOrbitals(const SavedState& state, const SCFParams& params);
     //! \name THE GEOMETRY POINT a SolidSession steps to (step 8)
     //!@{
-    friend class SolidSession;
-    //! \a lat: the setup's cell with the atoms at new positions; \a mol: the molecular basis made there from the setup's frozen
-    //! recipe.  \a carry null: the setup's seed strategy and the whole \a schedule (the first point); else seeded from \a carry and
-    //! converged on the schedule's FINAL stage only (the earlier stages exist to deliver a density the carry already is).
-    //! \a lowdin: move \a carry onto this point's basis through the Löwdin frame (\c LowdinCarry) before it seeds the run.
-    //! \a onIteration: the session's observer, attached before the point's first iteration.
-    //! \a needForces: a point whose Hamiltonian names a missing geometry gradient (\c MissingGradients) STOPS after its Hamiltonian is
-    //! built and BEFORE its SCF -- unconverged, for the caller to refuse and discard: the term set alone decides it, so no SCF is spent.
-    //! \a needStress: the same for \c MissingVirials.
-    //! \a control: the session's run control (\c Control), handed to the point BEFORE its SCF, so a front end's stop or save-and-stop
-    //! reaches every point of a relaxation, not only the first (null: the process's default, as any calculation with none).
-    //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP step 3.3): the point's basis and meshes (\c BuildPoint), its run
-    //! rasters admitted, and its static Hamiltonian (\c BuildHamiltonian, \a startParams being the stage it will start on: the XC
-    //! sampler's density gate reads them).  Nothing is seeded: \c MissingGradients / \c MissingVirials answer here, before any SCF is
-    //! spent, and \c ConvergeFrom starts it.  \a lowdin: a carry moves onto this point through the Löwdin frame.  THROWS
-    //! \c policy::Refused on resources.
-    static std::unique_ptr<SolidCalculation> MakePoint(std::shared_ptr<const SolidSetup>, const Lattice_3D& lat,
-                                                       std::shared_ptr<const BasisSet::Real_BS> mol, const SCFParams& startParams,
-                                                       bool lowdin, Observer onIteration, std::shared_ptr<RunControl> control);
-    static std::unique_ptr<SolidCalculation> AtGeometry(std::shared_ptr<const SolidSetup>, const Lattice_3D& lat,
-                                                        std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
-                                                        const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,
-                                                        std::shared_ptr<RunControl> control, bool needForces=false, bool needStress=false);
+    friend class tBOSurface<SolidGeometryModel, SolidCalculation>;   //!< the BO driver builds its points through MakePoint
+    //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP steps 3.3, 3.5): the model's point \a at (its cell, lattice and
+    //! basis at R), its basis and meshes built (\c BuildPoint) on the model's setup re-bound for a geometry client, its run rasters
+    //! admitted, and its static Hamiltonian (\c BuildHamiltonian, \a startParams being the stage it will start on: the XC sampler's
+    //! density gate reads them).  Nothing is seeded: \c MissingGradients / \c MissingVirials answer here, before any SCF is spent, and
+    //! \c ConvergeFrom starts it (a carry moved as the model says, \c SolidGeometryModel::LowdinCarry).  \a onIteration: the driver's
+    //! observer, attached before the point's first iteration.  \a control: the driver's run control, handed over BEFORE the SCF (null:
+    //! the process's default).  THROWS \c policy::Refused on resources.  The BO driver's typed door (\c tBOSurface).
+    static std::unique_ptr<SolidCalculation> MakePoint(const SolidGeometryModel& model, const SolidGeometryPoint& at,
+                                                       const SCFParams& startParams, Observer onIteration, std::shared_ptr<RunControl> control);
     //! THE ENERGY-WEIGHTED DENSITY W = Σ f ε c c^† over the Bloch blocks, weighted and composed exactly as the converged density (the
     //! wave function's \c MakeEnergyWeightedDensity, user ruling 2026-12-14, its spin pairs projected as \c RestoreDensity projects a
     //! D): the Pulay term's input, Tr(W ∂S/∂R) in a force and Tr(W ∂S/∂ε) in a stress, on ANY solid basis (a plane wave's overlap
@@ -1014,7 +1002,7 @@ private:
 //! allowance, or one stretched beyond it (\c CellChange); forces (stress) while the point's Hamiltonian names a term without its
 //! geometry (cell) gradient (\c NoGradient lists them, \c MissingGradients / \c MissingVirials, from the session's current point before any
 //! SCF, or the first point once built).  Otherwise a converged point carries −dE/dR and σ at its D and energy-weighted W.  +U is held at the setup's values along the surface (ruling Q5).
-class SolidSession : public virtual PotentialEnergySurfaceImp
+class SolidSession : public tBOSurface<SolidGeometryModel, SolidCalculation>
 {
 public:
     //! HOW the previous point's density reaches the next point's basis (the same recipe, its centres moved).  \c AO hands D over
@@ -1034,31 +1022,8 @@ public:
     //! other constructor, and when \a converged has no converged result (it would seed nothing).
     SolidSession(std::unique_ptr<SolidCalculation> converged, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration = nullptr,
                  Carry carry=Carry::AO);
-    ~SolidSession();
-    //! How the LAST point's rasters were decided: "piloted" (its own raster pilot ran) or "frozen" (it sampled on the first point's).  Empty
-    //! before any point.  For a driver's history (lane H, relax item 5: what each point paid).
-    const std::string& LastPointRasters() const [[clang::lifetimebound]] {return itsLastRasters;}
-    PESGeometry Reference() const override;
-    //! THROWS when \a cell is empty, when \a R has not one position per atom, or when the atoms MOVED on a setup resolved from a
-    //! pre-built basis (no recipe to remake it with -- resolve the setup from a \c GaussianBasisRecipe).  A cell that differs
-    //! from the setup's is followed when the setup states a \c cellStrainAllowance and the cell's largest principal stretch is
-    //! within it; otherwise it is \c PESFailure::CellChange.
-    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
-                                             const PESRequest& want = {}) override;
-    //! The current point (the last \c ConvergeAt's), for a caller that wants its rich answers; null before the first.  Replaced
-    //! by the next \c ConvergeAt.
-    const SolidCalculation* Current() const;
-    // The run control every point polls: PotentialEnergySurfaceImp::Control.  A session built from a converged calculation takes THAT
-    // calculation's control; a front end that builds one from a setup hands its own there.
-private:
-    struct Point;
-    std::unique_ptr<SolidGeometryModel> itsModel;   //!< THE MODEL (V-PES-ISP step 2a): the setup, the geometry rules, the frozen sizing
-    std::vector<SCFStage>             itsSchedule;
-    SolidCalculation::Observer        itsObserver;
-    Carry                             itsCarry;
-    std::unique_ptr<Point>            itsPoint;
-    size_t                            itsPointsRun=0;   //!< points this session converged: the timing breakdown's point index
-    std::string                       itsLastRasters;   //!< \c LastPointRasters
+    //! How the LAST point's rasters were decided (\c LastPointSizing): "piloted" or "frozen".  Empty before any point.
+    const std::string& LastPointRasters() const [[clang::lifetimebound]] {return LastPointSizing();}
 };
 
 //! \brief A SOLID GEOMETRY RUN: the surface a geometry driver samples and the coordinate map it steps through, built from ONE group.

@@ -159,10 +159,10 @@ MoleculeCalculation::MoleculeCalculation(BuildOnly, std::shared_ptr<const Molecu
     // to announce does so as it is constructed (V1.14).
 }
 
-std::unique_ptr<MoleculeCalculation> MoleculeCalculation::MakePoint(std::shared_ptr<const MoleculeSetup> setup, MoleculeSetup::Point at,
-                                                                  Observer onIteration, std::shared_ptr<RunControl> control)
+std::unique_ptr<MoleculeCalculation> MoleculeCalculation::MakePoint(const MoleculeGeometryModel& model, const MoleculeSetup::Point& at,
+                                                                  const SCFParams&, Observer onIteration, std::shared_ptr<RunControl> control)
 {
-    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, std::move(setup), std::move(at), nullptr, std::move(onIteration),
+    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, model.Setup(), at, nullptr, std::move(onIteration),
                                                                    /*geometryPoint*/true));
     c->Control(std::move(control));   // the session's run control, before the point's SCF polls it
     c->BuildHamiltonian();
@@ -1282,98 +1282,8 @@ catch (const policy::Refused& r)   // a policy refused to BUILD this run from a 
 //  THE MOLECULAR SESSION (doc/CalcNetworkReview.md §7, step 8)
 //====================================================================================================
 MoleculeSession::MoleculeSession(std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, MoleculeCalculation::Observer onIteration)
-    : itsModel(std::make_unique<MoleculeGeometryModel>(std::move(setup))), itsSCF(scf), itsObserver(std::move(onIteration)) {}
-MoleculeSession::~MoleculeSession() = default;
-
-PESGeometry MoleculeSession::Reference() const {return itsModel->Reference();}
-
-Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
-                                                         const PESRequest& want)
-{
-    using O=Outcome<PESPoint, PESFailure>;
-    using Why=PESFailure::Why;
-    itsModel->CheckGeometry(cell, R);   // a cell, or the wrong number of positions: THROWS before anything is spent
-    const std::shared_ptr<const MoleculeSetup> setup=itsModel->Setup();
-    if (want.stress) return O::Fail({Why::NoGradient, "stress: a molecule has no cell to strain"});
-    // THE POINT'S TIMING BREAKDOWN (the solid's rule): build + SCF + forces of THIS point, one level into the caller's row, and printed.
-    size_t pointIterations=0;
-    struct PointTiming
-    {
-        report::TimingWindow w; const size_t& it;
-        ~PointTiming() { w.Report(it); }
-    } timing{report::TimingWindow((setup->opts.label.empty() ? std::string("molecule") : setup->opts.label)+" point "+std::to_string(++itsPointsRun)), pointIterations};
-
-    // THE POINT'S GEOMETRY (the MODEL's, V-PES-ISP step 2a): the moved structure and its mesh maker, the imposed group kept.
-    const MoleculeSetup::Point at=itsModel->At(cell, R);
-
-    // FORCES: the point's own Hamiltonian names what it lacks (GeometryOptimizationPlan §13), and NO SCF is spent finding out (the solid's
-    // rule): the term set is the SETUP's, the same at every point, so a session that holds a point asks THAT one; the first point's
-    // question is put to a probe built up to its Hamiltonian, in a report run of its own, and discarded.
-    if (want.forces)
-    {
-        std::vector<std::string> missing;
-        if (itsPoint) missing=itsPoint->MissingGradients();
-        else
-        {
-            report::SubRun run("forces probe", "forcesProbe");   // the probe's build files as a build run does (its basis, its hamiltonian)
-            MoleculeCalculation probe(MoleculeCalculation::BuildOnly{}, setup, at, nullptr, nullptr, /*geometryPoint*/true);
-            probe.BuildGraph();
-            missing=probe.MissingGradients();
-        }
-        if (!missing.empty())
-        {
-            std::string why="forces: these cannot give their geometry gradient yet (Hamiltonian::MissingGradients):";
-            for (const auto& m : missing) why+="\n    "+m;
-            return O::Fail({Why::NoGradient, why});
-        }
-    }
-
-    // THE HELD POINT'S OWN GEOMETRY is answered from it, no SCF re-run (the solid's rule; V-PES-ISP D3 (i)): same setup, same SCF, same
-    // positions, so the same point (a driver re-asking the incumbent).  Exact equality: a geometry that moved by roundoff is a new point.
-    if (itsPoint && itsPointR==R)
-        if (auto held=itsPoint->Result())
-        {
-            report::Set("heldPoint", true);   // the row says it re-answered (no build, no SCF)
-            PESPoint p{.energy=held->Energy(), .forces={}, .iterations=0};
-            if (want.forces)
-            {
-                const rvec3vec_t F=itsPoint->MakeForces();
-                std::vector<rvec3_t> f(F.size());
-                for (size_t a=0;a<F.size();a++) f[a]=F[a];
-                p.forces=std::move(f);
-            }
-            return O::Ok(std::move(p));
-        }
-
-    // THE CARRY (lane A, 2026-11-09): the previous point's state, carried onto this point's basis when it is built, by the function a
-    // file restart at moved atoms uses (CarryToMovedAtoms: AO coefficients, the measured best first iterate).
-    std::optional<CalculationImp::GeometryCarry> carry;
-    if (itsPoint)
-    {
-        std::vector<rvec3_t> was;
-        itsPoint->StateStructure().ForEachSite([&](int, const rvec3_t& r, bool){ was.push_back(r); });
-        double dmax=0.0;
-        for (size_t i=0;i<R.size();i++) dmax=std::max(dmax, norm(R[i]-was[i]));
-        carry=CalculationImp::GeometryCarry{.state=itsPoint->MakeGeometryCarry(), .displacement=dmax};
-    }
-    itsPoint.reset();   // one point's memory at a time
-    itsPoint=MoleculeCalculation::MakePoint(setup, at, itsObserver, GetControl());
-    itsPointR=R;
-    itsPoint->ConvergeFrom(carry, {SCFStage{.params=itsSCF}});   // the point's SCF on the session's settings; Result() below is its outcome
-    auto out=itsPoint->Result();
-    if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});
-    itsModel->AdoptSizing(itsPoint->SizedSetup());   // the first point's pilot froze the mesh: every later point steps on it (§2 rule 4)
-    PESPoint p{.energy=out->Energy(), .forces={}, .iterations=out->IterationCount()};
-    pointIterations=p.iterations;
-    if (want.forces)
-    {
-        const rvec3vec_t F=itsPoint->MakeForces();
-        std::vector<rvec3_t> f(F.size());
-        for (size_t a=0;a<F.size();a++) f[a]=F[a];
-        p.forces=std::move(f);
-    }
-    return O::Ok(std::move(p));
-}
+    : tBOSurface(std::make_unique<MoleculeGeometryModel>(std::move(setup)), {SCFStage{.params=scf}}, std::move(onIteration))
+{}
 
 double                 MoleculeCalculation::Energy()      const {return Iterator()->GetEnergy().GetTotalEnergy();}
 qchem::EnergyBreakdown MoleculeCalculation::EnergyTerms() const {return Iterator()->GetEnergy();}

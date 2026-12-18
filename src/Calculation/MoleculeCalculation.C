@@ -20,7 +20,8 @@ import qchem.ScalarFunction;       // ::ScalarFunction<double>
 import qchem.BasisSet;             // BasisSet::Real_BS
 export import qchem.MoleculeSetup; // RunOptions + the resolved MoleculeSetup a run is built from (step 7)
 export import qchem.PotentialEnergySurface;   // the face MoleculeSession implements (step 8)
-import qchem.MoleculeGeometryModel;           // MoleculeGeometryModel: the session's model (V-PES-ISP step 2a)
+export import qchem.MoleculeGeometryModel;    // MoleculeGeometryModel: the session's model (V-PES-ISP step 2a), MakePoint's argument
+export import qchem.BOSurface;                // tBOSurface: the driver MoleculeSession is (V-PES-ISP step 3.5)
 export import qchem.SCFFailure;               // SCFFailure: the failure half of the Outcome door (shared with the solid facade)
 export import qchem.Calculation;              // the abstract base of the three facades
 export import qchem.StateView;                // ViewState's answer: a saved state, drawn
@@ -197,8 +198,9 @@ public:
     rvec3vec_t MakeForces() const override;
     //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP step 3.3): the point \a at (the model's \c At), its static
     //! Hamiltonian built (\c BuildHamiltonian), nothing seeded: \c MissingGradients answers here, and \c ConvergeFrom starts it.
-    static std::unique_ptr<MoleculeCalculation> MakePoint(std::shared_ptr<const MoleculeSetup> setup, MoleculeSetup::Point at,
-                                                          Observer onIteration, std::shared_ptr<RunControl> control);
+    //! The BO driver's typed door (\c tBOSurface): the model's setup, \a startParams unread (a molecule's Hamiltonian reads no SCF params).
+    static std::unique_ptr<MoleculeCalculation> MakePoint(const MoleculeGeometryModel& model, const MoleculeSetup::Point& at,
+                                                          const SCFParams& startParams, Observer onIteration, std::shared_ptr<RunControl> control);
     //! \brief The point \c MakePoint built, converged on \a schedule's ONE stage (a molecule's geometry point runs one: design note D2;
     //! THROWS on more), from \a carry when given (its D moved onto this basis as AO coefficients, \c CarryOntoThisBasis, its
     //! displacement filed in \c RestartedFrom), else from the setup's seed; then the point files its run total.
@@ -215,7 +217,7 @@ private:
     friend class ::GeometryCacheTests;   // S2b's gate reads a point's Coulomb fit and basis blocks
     //! \name THE GEOMETRY POINT a MoleculeSession steps to (step 8)
     //!@{
-    friend class MoleculeSession;
+    friend class tBOSurface<MoleculeGeometryModel, MoleculeCalculation>;   //!< the BO driver builds its points through MakePoint
     //! What crosses from one point to the next: every block's physical D = Σ f c cᵀ, spin irreps outer, basis blocks inner --
     //! the SAME basis recipe at moved atoms has the same blocks, so block b of one point is block b of the next.
     //! A SESSION STEP fills \c moved instead (\c D empty): the previous point's state, carried onto this point's basis by \c BuildGraph
@@ -359,26 +361,12 @@ private:
 //! no cell).  A forces request otherwise carries −dE/dR (the terms' forces and the Pulay sum at the converged D and W) at every point.
 //! The molecular basis is neither trimmed nor given an ortho tolerance by this facade, so it has no conditioning window to leave (Q3 is
 //! solid-only today).
-class MoleculeSession : public virtual PotentialEnergySurfaceImp
+class MoleculeSession : public tBOSurface<MoleculeGeometryModel, MoleculeCalculation>
 {
 public:
-    //! \a onIteration observes every point's SCF (each \c ConvergeAt), from its first iteration.
+    //! \a scf: every point's ONE stage (design note D2).  \a onIteration observes every point's SCF (each \c ConvergeAt), from its first
+    //! iteration.
     MoleculeSession(std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, MoleculeCalculation::Observer onIteration = nullptr);
-    ~MoleculeSession();
-    PESGeometry Reference() const override;
-    //! THROWS when \a cell is given (a molecule has none) or when \a R has not one position per atom.
-    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
-                                             const PESRequest& want = {}) override;
-    //! The current point (the last \c ConvergeAt's); null before the first.  Replaced by the next \c ConvergeAt.
-    const MoleculeCalculation* Current() const {return itsPoint.get();}
-    // The run control every point polls: PotentialEnergySurfaceImp::Control.
-private:
-    std::unique_ptr<MoleculeGeometryModel> itsModel;   //!< THE MODEL (V-PES-ISP step 2a): the setup, the geometry rules, the frozen sizing
-    SCFParams                            itsSCF;
-    MoleculeCalculation::Observer                itsObserver;
-    std::unique_ptr<MoleculeCalculation>         itsPoint;
-    std::vector<rvec3_t>                         itsPointR;   //!< the positions itsPoint was built at: a ConvergeAt asking for exactly these is answered from it
-    size_t                                       itsPointsRun=0;   //!< points this session converged: the timing breakdown's point index
 };
 
 } // namespace qchem

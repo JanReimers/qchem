@@ -712,7 +712,7 @@ void SolidCalculation::BuildFirstStage(std::shared_ptr<const SolidSetup> setup, 
     BuildRun(nullptr, params, accel, recipe, /*restored*/false, /*exactResume*/false);
 }
 
-static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<const SolidSetup> setup);   // with AtGeometry, below
+static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<const SolidSetup> setup);   // with MakePoint, below
 
 //! POLICY BasisConditioning (REFUSE): an overlap block that is NUMERICALLY SINGULAR (its smallest eigenvalue at or under the roundoff floor
 //! \f$n\epsilon\lambda_{\max}\f$, \c BasisSet::RoundoffEigenvalueFloor) cannot be factored by an ortho that never drops a direction: a plain
@@ -4973,19 +4973,18 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
     return setup;
 }
 
-std::unique_ptr<SolidCalculation> SolidCalculation::MakePoint(std::shared_ptr<const SolidSetup> setup, const Lattice_3D& lat,
-                                                              std::shared_ptr<const BasisSet::Real_BS> mol, const SCFParams& startParams,
-                                                              bool lowdin, Observer onIteration, std::shared_ptr<RunControl> control)
+std::unique_ptr<SolidCalculation> SolidCalculation::MakePoint(const SolidGeometryModel& model, const SolidGeometryPoint& at,
+                                                              const SCFParams& startParams, Observer onIteration, std::shared_ptr<RunControl> control)
 {
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->CalculationImp::OnIteration(std::move(onIteration));
     c->Control(std::move(control));   // the session's run control, before any SCF of this point polls it
     // A SURFACE POINT: its client consumes matrix elements (a geometry -- forces, a path), so a pilot sizes on max|dH_ij|.
     c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;
-    c->itsImp->lowdinCarry=lowdin;
-    setup=GeometryClientSetup(std::move(setup));   // the rigorous pilot start and the XC mesh that follows the atoms (PrepareGeometryPoint too)
+    c->itsImp->lowdinCarry=model.LowdinCarry();
+    auto setup=GeometryClientSetup(model.Setup());   // the rigorous pilot start and the XC mesh that follows the atoms (PrepareGeometryPoint too)
     qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
-    c->BuildPoint(std::move(setup), lat, std::move(mol));
+    c->BuildPoint(std::move(setup), at.lattice, at.mol);
     // POLICY RunRastersAndTablesMemory, at every point (a strain resizes the rasters): thrown, as this door throws every refusal.
     if (auto r=c->AdmitRunRasters(SizesOf(c->itsImp->ladder), /*beforeTheLadder*/false))
         throw policy::Refused("RunRastersAndTablesMemory", "REFUSED ON RESOURCES: "+r->Summary());
@@ -5027,25 +5026,6 @@ void SolidCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, c
     ReportRunSCF();   // the point's run total (scfTotal), as Converge files it
 }
 
-std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<const SolidSetup> setup, const Lattice_3D& lat,
-                                                               std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
-                                                               const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,
-                                                               std::shared_ptr<RunControl> control, bool needForces, bool needStress)
-{
-    if (schedule.empty())
-        throw std::runtime_error("SolidCalculation: an EMPTY schedule has no meaning -- pass at least one stage.");
-    // THE START RULE: a cold point starts on the first stage, a carried one on the last (ConvergeFrom).
-    const SCFParams& start = carry ? schedule.back().params : schedule.front().params;
-    auto c=MakePoint(std::move(setup), lat, std::move(mol), start, lowdin, std::move(onIteration), std::move(control));
-    // A gradient request the point's Hamiltonian cannot meet stops the point after its Hamiltonian and BEFORE its seed and SCF.
-    if ((needForces && !c->MissingGradients().empty()) || (needStress && !c->MissingVirials().empty())) return c;
-    std::optional<GeometryCarry> from;
-    if (carry) from=GeometryCarry{.state=*carry};
-    c->ConvergeFrom(from, schedule);
-    return c;
-}
-
-
 BlockedMatrix SolidCalculation::MakeEnergyWeightedDensity() const
 {
     const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
@@ -5063,8 +5043,9 @@ rvec3vec_t SolidCalculation::MakeForces() const
     return Ham()->RefreshFor(BasisView(), StageDensity()).Forces(W, itsImp->st.get());
 }
 
-rmat3d_t SolidCalculation::MakeStress(const UnitCell& cell) const
+rmat3d_t SolidCalculation::MakeStress() const
 {
+    const UnitCell& cell=itsImp->lat->GetUnitCell();   // the cell this point was built on
     if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::MakeStress: no converged run");
     const BlockedMatrix W=MakeEnergyWeightedDensity();
     Ham()->RefreshForDensity(BasisView(), StageDensity());
@@ -5085,7 +5066,7 @@ SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
     std::vector<rvec3_t> f(F.size());
     for (size_t a=0;a<F.size();a++) f[a]=F[a];
     g.point.forces=std::move(f);
-    if (stress) g.point.stress=MakeStress(itsImp->setup->lattice.GetUnitCell());
+    if (stress) g.point.stress=MakeStress();
     return g;
 }
 
@@ -5100,45 +5081,18 @@ std::vector<std::string> SolidCalculation::MissingVirials() const
 
 //! One geometry point: the structure its molecular basis is built over, that basis, and the calculation -- declared in that
 //! order so the calculation (which holds the Bloch basis over \c mol) dies first and the atoms last.
-struct SolidSession::Point
-{
-    std::shared_ptr<const Structure>         cell;
-    std::shared_ptr<const BasisSet::Real_BS> mol;
-    std::unique_ptr<SolidCalculation>        calc;
-    rmat3d_t                                 A;   //!< the geometry this point was converged at (cell columns, bohr) ...
-    std::vector<rvec3_t>                     R;   //!< ... and its positions: a ConvergeAt asking for exactly these is answered from it
-    std::optional<UnitCell>                  unitCell;   //!< that cell, for the point's stress
-};
-
 SolidSession::SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration,
                            Carry carry)
-    : itsSchedule(std::move(schedule)), itsObserver(std::move(onIteration)), itsCarry(carry)
-{
-    if (itsSchedule.empty()) throw std::invalid_argument("SolidSession: an EMPTY schedule has no meaning -- pass at least one stage.");
     // THE MODEL (V-PES-ISP step 2a): the setup re-bound for a geometry client and the meshSymmetric refusal are its constructor's.
-    itsModel=std::make_unique<SolidGeometryModel>(std::move(setup));
-}
+    : tBOSurface(std::make_unique<SolidGeometryModel>(std::move(setup), carry==Carry::Lowdin), std::move(schedule), std::move(onIteration))
+{}
 SolidSession::SolidSession(std::unique_ptr<SolidCalculation> converged, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration,
                            Carry carry)
     : SolidSession(converged ? converged->SizedSetup() : throw std::invalid_argument("SolidSession: no converged run to adopt"),
                    std::move(schedule), std::move(onIteration), carry)
 {
-    if (!converged->Result())
-        throw std::invalid_argument("SolidSession: the run to adopt has not converged -- it would seed the next point with a density that is not one");
-    Control(converged->GetControl());   // the adopted run's control reaches every later point (the deck's relax: rundeck's runctl)
-    auto point=std::make_unique<Point>();
-    const SolidSetup& S=*itsModel->Setup();
-    point->cell=S.lattice.GetStructure();
-    point->mol=converged->SizedSetup()->mol;   // the ADOPTED run's own basis (an energy run binds eps / η_tail,E; the session's later points, eps / η_tail,H)
-    point->A=S.lattice.GetUnitCell().GetCellMatrix();
-    point->unitCell=S.lattice.GetUnitCell();
-    S.structure->ForEachSite([&](int, const rvec3_t& r, bool){ point->R.push_back(r); });
-    point->calc=std::move(converged);
-    itsPoint=std::move(point);
-    itsLastRasters="piloted";   // the adopted run's own pilot
-    itsPointsRun=1;
+    AdoptConverged(std::move(converged));
 }
-SolidSession::~SolidSession() = default;
 
 SolidGeometryRun MakeSolidGeometryRun(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule,
                                       SolidCalculation::Observer onIteration, SolidSession::Carry carry, bool relaxCell)
@@ -5159,109 +5113,6 @@ SolidGeometryRun MakeSolidGeometryRun(std::shared_ptr<const SolidSetup> setup, s
     else           run.map=std::make_unique<const WyckoffMap>(ref, ops, 1e-4*aMax);
     return run;
 }
-
-PESGeometry SolidSession::Reference() const {return itsModel->Reference();}
-const SolidCalculation* SolidSession::Current() const {return itsPoint ? itsPoint->calc.get() : nullptr;}
-
-Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
-                                                      const PESRequest& want)
-{
-    using O=Outcome<PESPoint, PESFailure>;
-    using Why=PESFailure::Why;
-    const SolidSetup& S=*itsModel->Setup();
-    // THE POINT'S TIMING BREAKDOWN (user 2026-11-22): build + SCF + forces + stress of THIS point, written one level into the row the
-    // caller opened for it and printed, however the point ends.  A driver window: the point's calculation does not print its own.
-    size_t pointIterations=0;
-    struct PointTiming
-    {
-        report::TimingWindow w; const size_t& it;
-        ~PointTiming() { w.Report(it); }
-    } timing{report::TimingWindow((S.opts.label.empty() ? std::string("solid") : S.opts.label)+" point "+std::to_string(++itsPointsRun)), pointIterations};
-    itsModel->CheckGeometry(cell, R);   // the wrong number of positions, or no cell: THROWS before anything is spent
-    // FORCES: the point's own Hamiltonian names what it lacks (GeometryOptimizationPlan §13), and NO SCF is spent finding out: the term
-    // set is the SETUP's, the same at every point, so a session that already holds a point asks THAT one here; the first point is built
-    // up to its Hamiltonian, asked, and discarded unconverged (AtGeometry's needForces) -- MissingGradients needs the built terms and
-    // blocks, never the converged density.
-    auto missingForces=[](const std::vector<std::string>& missing)
-    {
-        std::string why="forces: these cannot give their geometry gradient yet (Hamiltonian::MissingGradients):";
-        for (const auto& m : missing) why+="\n    "+m;
-        return O::Fail({Why::NoGradient, why});
-    };
-    // STRESS, the same way: the terms' virials (and the overlap's) name what lacks a cell gradient, from the held point before any SCF.
-    auto missingStress=[](const std::vector<std::string>& missing)
-    {
-        std::string why="stress: these cannot give their cell gradient yet (Hamiltonian::MissingVirials):";
-        for (const auto& m : missing) why+="\n    "+m;
-        return O::Fail({Why::NoGradient, why});
-    };
-    if (want.forces && itsPoint)
-        if (auto missing=itsPoint->calc->MissingGradients(); !missing.empty()) return missingForces(missing);
-    if (want.stress && itsPoint)
-        if (auto missing=itsPoint->calc->MissingVirials(); !missing.empty()) return missingStress(missing);
-    // THE HELD POINT'S OWN GEOMETRY is answered from it, no SCF re-run: same setup, same schedule, same geometry, so the same point (the
-    // adopted run's reference, or a driver re-asking the incumbent).  Exact equality: a geometry that moved by roundoff is a new point.
-    if (itsPoint && itsPoint->A==*cell && itsPoint->R==R)
-        if (auto held=itsPoint->calc->Result())
-        {
-            report::Set("heldPoint", true);   // the row says it re-answered (no build, no SCF)
-            PESPoint p{.energy=held->Energy(), .forces={}, .iterations=0};
-            if (want.forces)
-            {
-                const rvec3vec_t F=itsPoint->calc->MakeForces();
-                std::vector<rvec3_t> f(F.size());
-                for (size_t a=0;a<F.size();a++) f[a]=F[a];
-                p.forces=std::move(f);
-            }
-            if (want.stress) p.stress=itsPoint->calc->MakeStress(*itsPoint->unitCell);
-            return O::Ok(std::move(p));
-        }
-    // THE POINT'S GEOMETRY (the MODEL's, V-PES-ISP step 2a): the cell under the frozen rule, the imposed group kept, the basis at R.
-    auto at=itsModel->At(cell, R);
-    if (!at) return O::Fail(at.Error());
-    auto point=std::make_unique<Point>();
-    point->cell=at->structure;
-    point->mol=at->mol;
-    point->A=*cell;
-    point->R=R;
-    point->unitCell=at->cell;
-    const Lattice_3D& latR=at->lattice;
-    const UnitCell&   cellR=at->cell;
-
-    // THE CARRY, then release the previous point before building the next (one point's memory at a time).
-    std::optional<SavedState> carry;
-    if (itsPoint) carry=itsPoint->calc->MakeGeometryCarry();
-    itsPoint.reset();
-    point->calc=SolidCalculation::AtGeometry(itsModel->Setup(), latR, point->mol, carry ? &*carry : nullptr, itsSchedule, itsCarry==Carry::Lowdin,
-                                         itsObserver, GetControl(), want.forces, want.stress);
-    // unconverged when it names a gap: never held, so it never seeds the next point
-    if (want.forces)
-        if (auto missing=point->calc->MissingGradients(); !missing.empty()) return missingForces(missing);
-    if (want.stress)
-        if (auto missing=point->calc->MissingVirials(); !missing.empty()) return missingStress(missing);
-    itsPoint=std::move(point);
-
-    auto out=itsPoint->calc->Result();
-    if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});
-    // THE RASTERS ARE FROZEN at the first converged point (C2 step 3): every later point samples on the rasters this one's pilot settled,
-    // as it runs on the basis the setup froze -- a raster re-sized per point would make the surface jump.
-    itsLastRasters = itsModel->SizingFrozen() ? "frozen" : "piloted";
-    report::Set("rasters", itsLastRasters);   // what this point paid (lane H, relax item 5)
-    if (!itsModel->SizingFrozen()) itsModel->AdoptSizing(itsPoint->calc->SizedSetup());
-    PESPoint p{.energy=out->Energy(), .forces={}, .iterations=out->IterationCount()};
-    pointIterations=p.iterations;
-    // THE DERIVATIVES at the converged D and its energy-weighted W (SolidCalculation::MakeEnergyWeightedDensity, any solid basis).
-    if (want.forces)
-    {
-        const rvec3vec_t F=itsPoint->calc->MakeForces();
-        std::vector<rvec3_t> f(F.size());
-        for (size_t a=0;a<F.size();a++) f[a]=F[a];
-        p.forces=std::move(f);
-    }
-    if (want.stress) p.stress=itsPoint->calc->MakeStress(cellR);
-    return O::Ok(std::move(p));
-}
-
 
 //====================================================================================================
 //  CRYSTAL ORBITALS IN THE 3D VIEW (OpenWork §2 "Crystal orbitals in the GUI's 3D view"; the choices are qchem.BandFields', shared with

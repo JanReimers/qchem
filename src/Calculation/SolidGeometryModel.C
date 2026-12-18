@@ -14,7 +14,7 @@ export namespace qchem
 {
 
 //! \brief ONE GEOMETRY POINT of a solid, as the model makes it: the lattice at the followed cell, the structure its molecular basis is
-//! built over, and that basis.  The point's calculation is built on these (\c SolidCalculation::AtGeometry).
+//! built over, and that basis.  The point's calculation is built on these (\c SolidCalculation::MakePoint).
 struct SolidGeometryPoint
 {
     UnitCell                                 cell;        //!< the followed cell: the reference's, or a strained one on the reference's sizing box
@@ -36,16 +36,22 @@ class SolidGeometryModel : public virtual GeometryModel
 public:
     //! THROWS on a free Gaussian setup resolved with \c quadratureMeshSymmetric (the XC mesh would follow the group detected at each
     //! geometry and switch along a path).  The setup is re-bound for a GEOMETRY client (its points consume matrix elements).
-    explicit SolidGeometryModel(std::shared_ptr<const SolidSetup> setup);
+    //! \a lowdinCarry: a carried density reaches each new point's basis through the Löwdin frame (\c SolidSession::Carry::Lowdin).
+    explicit SolidGeometryModel(std::shared_ptr<const SolidSetup> setup, bool lowdinCarry=false);
+    using Point = SolidGeometryPoint;   //!< what \c At answers: the driver's typed point
     PESGeometry Reference()   const override;
     bool        FollowsCell() const override;
+    std::string Kind()        const override {return "solid";}
+    std::string SizingKey()   const override {return "rasters";}
+    //! How a carried density reaches a new point's basis: through the Löwdin frame (true) or as AO coefficients.
+    bool        LowdinCarry() const {return itsLowdinCarry;}
     //! THROWS when \a R has not one position per atom, or \a cell is empty (a solid's geometry has a cell).  The driver checks these
     //! before it spends anything on a point (its own preflight, its held point); \c At checks them again.
     void CheckGeometry(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const;
     //! The point at (\a cell, \a R): the cell under the frozen rule (\c FollowCell), the imposed group kept, the basis at R.
     Outcome<SolidGeometryPoint, PESFailure> At(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const;
     //! \brief The setup every point is built on: the geometry-client one, its raster sizing frozen once a point's pilot settled it.
-    //! WHY A Get: the point's calculation is built FROM it (\c SolidCalculation::AtGeometry takes the setup), and the driver's report
+    //! WHY A Get: the point's calculation is built FROM it (\c SolidCalculation::MakePoint reads the setup), and the driver's report
     //! names the run by its label; the model owns it because the frozen sizing is part of the model (design note §4 D4).
     const std::shared_ptr<const SolidSetup>& Setup() const [[clang::lifetimebound]] {return itsSetup;}
     //! Whether every later point samples on rasters a first point's pilot already settled.
@@ -55,6 +61,7 @@ public:
     void AdoptSizing(std::shared_ptr<const SolidSetup> sized);
 private:
     std::shared_ptr<const SolidSetup> itsSetup;
+    bool                              itsLowdinCarry;
 };
 
 } //export namespace qchem

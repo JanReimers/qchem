@@ -27,7 +27,7 @@ void MoleculeGeometryModel::CheckGeometry(const std::optional<rmat3d_t>& cell, c
         throw std::invalid_argument("MoleculeSession::ConvergeAt: "+std::to_string(R.size())+" positions for "+std::to_string(nAtoms)+" atoms");
 }
 
-MoleculeSetup::Point MoleculeGeometryModel::At(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const
+Outcome<MoleculeSetup::Point, PESFailure> MoleculeGeometryModel::At(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R) const
 {
     CheckGeometry(cell, R);
     MoleculeSetup::Point at=itsSetup->MakePoint(R);   // the setup's TYPED point builder: the moved structure and the mesh maker over it
@@ -47,7 +47,7 @@ MoleculeSetup::Point MoleculeGeometryModel::At(const std::optional<rmat3d_t>& ce
             throw std::invalid_argument("MoleculeSession::ConvergeAt: these positions lower the imposed abelian group "+was+" to "+now
                                         +" -- step through a map given the group's operations (CartesianMap), or resolve a new setup without the symmetry");
     }
-    return at;
+    return Outcome<MoleculeSetup::Point, PESFailure>::Ok(std::move(at));
 }
 
 } //namespace qchem
