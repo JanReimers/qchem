@@ -275,6 +275,23 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_RefusesAnAliasedVlongAtSetup_Lon
     EXPECT_NE(why.find("raise solid.tolerances.vlocRasterX"), std::string::npos) << why;
 }
 
+// A STATED raster JUDGED ON FAILURE (policy ConditioningVerdict; user ruling 2026-12-17, "(A) on failure"): the same stated x 4 with the
+// setup audit's allowance opened (solid.quotientAllowance 1e3, so the run reaches iteration 1) has its first iterate refused (+2.3e4 Ha), and the
+// refusal is the verdict's: the alias pair at that D against x + 5 / x + 10 (measured 1.35e3 / 1.23e3 Ha on the near-null direction, lambda 7.0e-7),
+// naming lambda_min and the keys to state.  Measured lane S 2026-12-17 (~/Code/qchem6-runs/MnO2/lane-s-verdict/dD_statedx4_q.log).
+TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_StatedRasterIsJudgedOnFailure_Long)
+{
+    auto deck=qchem::panel::LoadDeck("MnO2_dD_StatedX4.json");
+    deck["solid"]["quotientAllowance"]=1e3;
+    const auto o=qchem::panel::Run(deck, 2, "beta-MnO2 dense-d at a stated x 4, setup audit opened: the first iterate's refusal is the conditioning verdict's");
+    EXPECT_FALSE(o.run.converged);
+    const std::string& why=o.run.summary;
+    EXPECT_NE(why.find("ConditioningVerdict"), std::string::npos) << why;
+    EXPECT_NE(why.find("near-null"), std::string::npos) << why;
+    EXPECT_NE(why.find("solid.tolerances.rasterX >="), std::string::npos) << "names the key: " << why;
+    EXPECT_NE(why.find("1e-6"), std::string::npos) << "cites the [basis trim] floor: " << why;
+}
+
 // The SETUP LADDER (quotient range audit v2, user ruling 2026-11-27 "Yes, at setup"): at the default accuracy the run chose the rasters, so a
 // V_long outside its range is rebuilt one rung finer and audited again; when a rung stops halving the excess (here the loose vlocEps 1e-3 sets the
 // floor: 2.9e-5 -> 6.1e-7 -> 5.9e-7), the ladder stops and the run is refused before iteration 1 with the routing tolerance named.
@@ -320,13 +337,25 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_LadderStopsWhenARungStopsHelping
 // 4.7e-6), inside eps.  Re-banked.  Log: ~/Code/qchem6-runs/cloud/20261130-223645/land-b-rastermiss/LastTest.panel.log.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_ConvergesThroughARefusedFirstIterate_Panel_Long)
 {
-    const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_Default.json"), 59,
-                                   "beta-MnO2 dense-d, default accuracy: refused on the ball rasters, restarted on conditioned ones, one ball doubling (47 measured, 2026-11-03)");
+    // BUDGET RE-JUDGED 2026-12-17 (lane S, with the conditioning verdict): the budget counts the production SCF, 27 iterations on land81
+    // and on the verdict alike (the "47 measured" of 2026-11-03 is stale), so 59 -> 34 (x 1.25, the panel's margin).
+    // The pilot's re-convergences are AuditSCF, never budgeted: 23 on land81, 44 with the verdict's extra round (its ball doubling), so ~71
+    // in all; they get their own bound below, so a pilot that starts climbing round after round goes red here.
+    const auto deck=qchem::panel::LoadDeck("MnO2_dD_Default.json");
+    const auto o=qchem::panel::Run(deck, 34,
+                                   "beta-MnO2 dense-d, default accuracy: refused on the ball rasters, restarted on conditioned ones, the verdict's ball doubling (27 measured + 44 audit, 2026-12-17)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
+    EXPECT_LE(o.audit, 55u) << "the pilot's re-convergences (44 measured 2026-12-17 with the verdict, 23 on land81; x 1.25)";
     // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -93.4407550223 ->
-    // -93.4407407263 (+14.3 uHa, 122 iterations as before).  The same deck with vlocEps + pairRoutingEps 1e-12 (its own pilot): -93.44074074,
-    // 14 nHa from the new value; the old one carried the relative static floor's lean V_long (the six eps-1e-6 routes above ran on it too).
-    // ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge2/dD_default_tight.log.
-    EXPECT_NEAR(*o.run.energy, -93.4407407263, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-12-11 on the tight route; 2026-11-30 with the pilot's stationarity condition, 5-7 uHa from six eps-1e-6 routes that agree to 1.6 uHa; 2026-11-29 -93.4407464331 on the ball's own density and V_long rasters, unstationary)";
+    // -93.4407407263 (+14.3 uHa).  That value was this deck at land81's grids, x 14.17, not the grid limit.
+    // RE-JUDGED 2026-12-17 (lane S, pin 10; user ruling "2. (a)"): the ANCHOR is the grid limit, -93.4407708.  Warm from the vendored
+    // MnO2_beta_A1AFM_dD_U0 state on stated grids (accuracy 0, Uniform mesh): x 17 cutoffFactor 4 -93.4407708117 at eps 1e-12 and at the
+    // default eps (16 nHa), x 20 cf 4 -93.4407708, x 17 cf 2 -93.4407727; every run lands in the same state (gap 6.43e-2, Mn d-down N
+    // 0.7621 / 4.2830, m_site -3.4165).  The default run sits ~30 uHa above it: land81's grids -93.4407407 (+30.1), the verdict's grids
+    // -93.4407389 (+1.8 more), the derived pairRoutingEps / imageTailEps of f74edfa58 -93.4407315 (+7.4 more, the panel's value to 5 nHa).
+    // ~/Code/qchem6-runs/MnO2/lane-s-verdict/{judge_x17,judge_x20,j_x17_defeps,j_x17_cf2,j_land81grids,j_verdictgrids,j_verdictgrids_eps}.log.
+    // THE GATE is what the run promises, eps x atoms (pin 31: 1e-5 Ha/atom x 6 = 6e-5), not an absolute 1e-5 tighter than its own target.
+    const double target=qchem::panel::EnergyTarget(deck);
+    EXPECT_NEAR(*o.run.energy, -93.4407708, target) << "the dense-d A1AFM U = 0 state at the grid limit (re-judged 2026-12-17, x 17-20 cf 2-4 agree to 2 uHa; the run's own target eps x atoms = " << target << " Ha)";
 }

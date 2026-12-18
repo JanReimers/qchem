@@ -1623,6 +1623,46 @@ TEST(GPW_Si, Γ_GridAuditReusesThePilotsLastRound)
     fs::remove_all(dir);
 }
 
+// THE RESTATE LINE RESTATES THE RUN (lane S 2026-12-17, OpenWork §3 "the restate line drops the derived eps"): a deck built from the pilot's
+// "a deck restates these grids as" line runs at accuracy 0, where nothing is derived, so it must carry every tolerance the target derived that
+// moves E -- not only the grids.  It dropped the image-tail screen and the pair routing (the alpha_max rule): 13 uHa here (-7.115084244 piloted
+// vs -7.115070948 restated), 7.4 uHa on dense-d beta-MnO2.  The piloted run re-converges warm and the restated one cold, both to MaxDeltaD
+// 1e-10, so they agree to that gate's square plus summation roundoff (4e-15 measured); 1e-9 is that with room, four orders under the defect.
+TEST(GPW_Si, Γ_ARunRestatedFromItsOwnLineReproducesItsEnergy)
+{
+    namespace fs=std::filesystem;
+    using nlohmann::json;
+    const json scf={{"NMaxIter",200},{"minDeltaRhoPerElectron",1e-10},{"deltaRhoMeasure","MaxDeltaD"}};
+    const json deck={{"structure","Si_diamond"},{"kmesh",{1,1,1}},{"basis",{{"data","SIPP_SR"}}},{"solid",json::object()},{"scf",scf}};
+    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_restate_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    qchem::deck::Provenance pv; pv.codeVersion="it";
+    auto run=[&](const json& d, std::string& console)
+    {
+        qchem::deck::RunSpec spec; qchem::deck::FromJson(d, spec);
+        testing::internal::CaptureStdout();
+        const auto out=qchem::deck::Run(spec, pv, dir);
+        console=testing::internal::GetCapturedStdout();
+        EXPECT_TRUE(out.converged) << out.summary;
+        return out.energy;
+    };
+    std::string conA, conB;
+    const auto EA=run(deck, conA);
+    const std::string tag="a deck restates these grids as: ";
+    const size_t at=conA.rfind(tag);
+    ASSERT_NE(at, std::string::npos) << "the default accuracy pilots the grids";
+    const json restate=json::parse(conA.substr(at+tag.size(), conA.find('\n',at)-at-tag.size()));
+    json b=deck;
+    b["accuracy"]=restate["accuracy"];
+    for (auto it=restate["solid"].begin(); it!=restate["solid"].end(); ++it) b["solid"][it.key()]=it.value();
+    if (restate.contains("mesh")) b["mesh"]=restate["mesh"];
+    const auto EB=run(b, conB);
+    ASSERT_TRUE(EA && EB);
+    EXPECT_EQ(conB.find(tag), std::string::npos) << "the restated run pilots nothing";
+    EXPECT_NEAR(*EB, *EA, 1e-9) << "the restated deck is a different run: " << restate.dump();
+    fs::remove_all(dir);
+}
+
 // THE EGG-BOX GATE (doc/GridEpsilonPlan.md §5 verdict 5): a rigid translation of every atom at the converged D.  An exact method is
 // translation-invariant, so every ANALYTIC term (kinetic, short-range PP, KB, Ewald -- lattice sums over the same relative vectors) must
 // read 0 to roundoff on BOTH max|dH_ij| and dE, while the raster terms (density collocation, V_loc long, the uniform XC raster) carry the

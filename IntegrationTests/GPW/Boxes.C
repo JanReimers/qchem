@@ -681,7 +681,13 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     ASSERT_EQ(climbs.size(), 1u) << "round 0 climbs, once";
     EXPECT_EQ(climbs[0]["detail"]["to"].get<double>(), kO2PulayCutoffFactor) << "to the ball the doubling rounds reached";
     EXPECT_TRUE(climbs[0]["detail"]["settled"].get<bool>()) << "it met eps at that D";
-    EXPECT_LE(s["rasterAfter"].get<double>(), s["cleanDemand"].get<double>()) << "the raster is no finer than the clean demand";
+    // ... or than the CONDITIONING VERDICT demanded (policy ConditioningVerdict, lane S 2026-12-17): it reads the near-null overlap directions
+    // the Hartree row cannot, and raised this box's rasters (round 0) on its own measure.
+    double verdictX=0.0;
+    for (const auto& v : qchem::policy::Rows(qchem::report::CurrentRunReport(), "ConditioningVerdict"))
+        if (v["detail"].contains("xRaster")) verdictX=std::max(verdictX, v["detail"]["xRaster"].get<double>());
+    EXPECT_LE(s["rasterAfter"].get<double>(), std::max(s["cleanDemand"].get<double>(), verdictX)+1e-9)
+        << "the raster is no finer than the clean demand or the conditioning verdict's";
     EXPECT_LE(calc->SizedSetup()->opts.solid.tolerances.rasterX, kO2PulayRasterX) << "never above the panel case's stated raster";
     EXPECT_NEAR(R->Energy(), kO2PulayE, 1e-6) << "the pilot's re-converged point is the stated-grid panel case's";
 }

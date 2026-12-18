@@ -6,6 +6,7 @@ module;
 #include <cassert>
 module qchem.SolidCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
+import qchem.ConditioningVerdictPolicy;   // policy ConditioningVerdict: the raster and ball against the near-null directions
 import std.compat;
 
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
@@ -401,6 +402,9 @@ struct SolidCalculation::Imp
     size_t pilotLastAuditGeneration = 0;
     //! The pilot's start rasters were already raised once for the overlap's conditioning (\c Converge): never a second time.
     bool startRaisedForConditioning = false;
+    //! A STATED raster's refused first iterate, judged by policy ConditioningVerdict ("(A) on failure"): the failure's sentence (the stage's
+    //! UnphysicalEnergy failure carries it instead of the bare first-energy refusal).  Empty = not judged.
+    std::string statedConditioningFailure;
     //! The setup ladder's last excess (v2 quotient range audit, BuildRun): a rung that does not at least HALVE it has stopped helping --
     //! the term's error is no longer the raster's (beta-MnO2 at vlocEps 1e-3: 2.9e-5 -> 6.1e-7 -> 5.9e-7, the routing floor) -- so the
     //! ladder stops and refuses with the routing tolerance named.  Empty outside a ladder.
@@ -1193,12 +1197,13 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
         if (outside)
         {
             // THE SETUP LADDER (v2, user ruling 2026-11-27 "Yes, at setup"; the v2 design note §4).  A term assembled on a raster the RUN
-            // chose (the pilot's start, or an earlier rung of this ladder) is rebuilt one rung finer and audited again, up to the rigorous
-            // x = ln(1/lambda_min) (the alias e^-x then does not exceed the frame's amplification); a STATED raster is the user's and is
-            // refused with the key to raise; a term no raster assembles is refused as v1 did.  The iteration-1 UnphysicalStop rebuild
-            // stays behind it as the backstop.  Every step writes a policy row.
+            // chose (the pilot's start, or an earlier rung of this ladder) is rebuilt one rung finer and audited again, up to the conditioning
+            // verdict's raster cap (policy::kConditioningXCap; it was x = ln(1/lambda_min) until 2026-12-17, the wrong scale: the near-null
+            // shift measured on dense-d is 2e-3 Ha at x 14, not e^-14); a STATED raster is the user's and is refused with the key to raise; a
+            // term no raster assembles is refused as v1 did.  The iteration-1 UnphysicalStop rebuild stays behind it as the backstop.  Every
+            // step writes a policy row.
             const double lmin=BasisSet::MinOverlapEigenvalue(*BasisView());
-            const double xRig=lmin>0.0 ? std::log(1.0/lmin) : 0.0;
+            const double xRig=policy::kConditioningXCap;
             // what the term had: the delivered top level, or the request (strictly rising per rung, so the ladder terminates at xRig even
             // if a request does not move the delivered level)
             const bool onARaster = outside->raster!=qchem::Hamiltonian::RasterRole::None && itsImp->ladder;
@@ -1214,10 +1219,10 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
                 const double x=std::min(xRig, had+kQuotientRasterRung);
                 std::ostringstream why;
                 why<<outside->label<<" is outside its rigorous range at x "<<had<<" (excess "<<outside->Excess()<<" > eta "
-                   <<opts.solid.quotientAllowance<<"): rebuilt one rung finer, "<<key<<" x "<<x<<" (the rigorous x = ln(1/lambda_min) is "
-                   <<xRig<<", lambda_min "<<lmin<<")";
+                   <<opts.solid.quotientAllowance<<"): rebuilt one rung finer, "<<key<<" x "<<x<<" (the ladder's cap is the conditioning cap x "
+                   <<xRig<<"; lambda_min "<<lmin<<")";
                 policy::Report("QuotientRangeRaster", "rebuild the term one rung finer at setup", policy::Verdict::Choose, why.str(), std::nullopt,
-                               qchem::report::json{{"term",outside->label},{"key",key},{"xHad",had},{"xNew",x},{"xRigorous",xRig},
+                               qchem::report::json{{"term",outside->label},{"key",key},{"xHad",had},{"xNew",x},{"xCap",xRig},
                                                    {"lambdaMin",lmin},{"excess",outside->Excess()}});
                 { report::FormatGuard keep(std::cout); std::cout<<"["<<Tag()<<" quotient range] "<<why.str()<<std::endl; }
                 BasisSet::Gaussian::GPWTolerances raised=S.opts.solid.tolerances;
@@ -1233,13 +1238,13 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
             }
             std::ostringstream fix;
             if (onARaster && !runChoseRasters)
-                fix<<"raise "<<key<<" (stated x "<<had<<"; the rigorous x = ln(1/lambda_min) is "<<xRig<<"), or state an accuracy "
+                fix<<"raise "<<key<<" (stated x "<<had<<"; the ladder's cap is x "<<xRig<<"), or state an accuracy "
                      "target and let the run choose the rasters";
             else if (onARaster)
                 fix<<(stalled ? "(the last rung did not halve the excess: the raster is no longer the term's error) " : "")<<"tighten the term's routing tolerances (for V_long solid.tolerances.vlocEps, here "<<opts.solid.tolerances.vlocEps
                    <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<BasisSet::Gaussian::PairRoutingEps(opts.solid.tolerances)
-                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term is still outside at the rigorous x = "
-                     "ln(1/lambda_min) = "<<xRig<<", so a finer raster does not cure it";
+                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term is still outside at the ladder's cap x "
+                   <<xRig<<" (lambda_min "<<lmin<<"), so a finer raster does not cure it";
             else
                 fix<<"trim the basis (basis.autoTrim true with an orthoTol > 0), or report the term: its matrix is wrong along the basis's "
                      "weakest direction";
@@ -1290,11 +1295,14 @@ void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed,
     // rides a raster the Fock build has already made for this density serial -- nothing has been built yet at seed time, so this one is
     // paid in full.  An unpolarized run has m == 0 identically, and the facade knows that here without asking.  Every XC route answers
     // the moments since 2026-11-28 (a uniform raster through the structure's site partition, controller ruling), so the route is not asked.
-    if (seed && polarizedHam)
+    // ONCE per run: a later build (the raster pilot's re-convergence, a conditioning restart) carries a CONVERGED D as its seed, which is not
+    // the raw seed the order diagnostics compare against (GPW_Na2Box ...OrderLostThrows: a pilot raise re-read the seed as 1e-5 e, not 0.47).
+    if (seed && polarizedHam && !itsImp->diag.itsSeedOrderTaken)
     {
         // "paid in full" (see above) -- so it gets its own bucket rather than hiding inside the seed's.
         qchem::report::Timed timed("setup: seed order probe (site moments)");
         itsImp->diag.itsSeedOrder = MaxSiteMoment(Ham()->SiteMoments(seed.get()), itsImp->diag.itsHasBasins);
+        itsImp->diag.itsSeedOrderTaken = true;
     }
 
     {
@@ -1509,7 +1517,8 @@ std::optional<SCFFailure> SolidCalculation::MakeFailure() const
     // way to the answer can raise Eee a long way (Na2: 1.71x, converged and correct).  Confining the
     // detector to runs that already failed means a mistake here costs a LABEL, never a good answer.
     if (!itsImp->converged && !Iterator()->UnphysicalStop().empty())
-        return fail(SCFFailure::Why::UnphysicalEnergy, Iterator()->UnphysicalStop());
+        return fail(SCFFailure::Why::UnphysicalEnergy, itsImp->statedConditioningFailure.empty() ? Iterator()->UnphysicalStop()
+                                                                                                : itsImp->statedConditioningFailure);
     if (!itsImp->converged)
         return d.ChargeSloshed()
              ? fail(SCFFailure::Why::ChargeSlosh,
@@ -1836,6 +1845,7 @@ void ReportBandSlotWeights(const std::string& label, const qchem::WaveFunction::
 
 const Setup& SolidCalculation::GetSetup() const {return *itsImp->setup;}
 
+namespace { std::string RasterName(const BasisSet::Gaussian::GPWTolerances& t); }   // below, beside the grid audit
 bool SolidCalculation::RunStage(const SCFParams& params)
 {
     assert(Iterator());
@@ -1902,6 +1912,36 @@ bool SolidCalculation::RunStage(const SCFParams& params)
     // whose first iterate was REFUSED (UnphysicalStop) is rebuilt ONCE on rasters whose alias e^-x does not exceed lambda_min
     // (x = ln(1/lambda_min), never below what it had) and run again; the pilot then audits as always.  Only a refused run pays: every
     // healthy start is untouched.  A STATED raster (accuracy 0) is the user's and keeps its refusal.
+    // A STATED RASTER, JUDGED ON FAILURE (policy ConditioningVerdict; user ruling 2026-12-17, "(A) on failure"): rasters the user stated
+    // (accuracy 0) keep their refusal, which becomes the conditioning verdict's -- the alias pair at the refused iterate's D against x + 5 and
+    // x + 10 (V_loc long + Hartree), naming lambda_min, the shifts, the predicted x and the keys.  A stated run that converges is never judged.
+    if (!itsImp->converged && !Iterator()->UnphysicalStop().empty() && !itsImp->setup->planeWave && itsImp->setup->rastersResolved)
+    {
+        const BasisSet::Gaussian::RasterExponents had=itsImp->ladder->DeliveredRasterExponents();
+        const double x=std::max(had.density, had.vlocLong);
+        auto at=[&](double dx)
+        {
+            BasisSet::Gaussian::GPWTolerances t=itsImp->setup->opts.solid.tolerances;
+            t.rasterX=std::max(t.rasterX, x+dx); t.vlocRasterX=std::max(t.vlocRasterX, x+dx);
+            const GridAuditResult A=CompareAtFixedD("conditioningVerdict", MakeFixedDPoint(), t, rvec3_t(0,0,0), RasterName(t));
+            policy::NearNullReading r;
+            for (const auto& row : A.nearNull)
+            {
+                double v=0.0;
+                for (size_t k=0;k<row.byTerm.size() && k<A.terms.size();k++)
+                    if (A.terms[k].entries=="Eee" || A.terms[k].label.find("LONG-range")!=std::string::npos) v+=row.byTerm[k];
+                if (std::fabs(v)>r.maxShift) { r.maxShift=std::fabs(v); r.lambda=row.lambda; r.weyl=row.weyl; r.where="spin "+row.spin+", block "+std::to_string(row.block); }
+            }
+            return r;
+        };
+        const policy::NearNullReading r5=at(5.0), r10=at(10.0);
+        const SCFIterator::IterationRow* last=LastRow();
+        const double gap=last ? last->ValueOf("gap") : 0.0;
+        const double g = gap>0.0 && gap<1e10 ? gap : 0.0;
+        const bool smeared=own.SmearingkT>0.0 && g<own.SmearingkT;   // the width stands in only where the gap closes (a metal)
+        itsImp->statedConditioningFailure=policy::JudgeStatedRasterOnFailure(r5, r10, x, smeared ? own.SmearingkT : g, smeared,
+                                                                            BasisSet::MinOverlapEigenvalue(*BasisView()), Iterator()->UnphysicalStop());
+    }
     if (!itsImp->converged && !Iterator()->UnphysicalStop().empty() && !itsImp->setup->planeWave
         && !itsImp->setup->rastersResolved && !itsImp->rastersSettled && !itsImp->startRaisedForConditioning)
     {
@@ -2495,13 +2535,18 @@ std::string RasterName(const BasisSet::Gaussian::GPWTolerances& t)
 //! The grids the pilot settled, spelled as the deck keys that restate them (with \c accuracy 0, so no pilot runs again).  A deck that
 //! copies only the rasters is not the same run: \c vlocEps falls back to the no-target routing without a target, 5.8 uHa on MnO VA
 //! (lane A, 2026-11-06).  So every grid the pilot's choice depends on is here, at full precision.
+//! AND EVERY TOLERANCE THE TARGET DERIVED THAT MOVES E (lane S 2026-12-17, OpenWork §3 "the restate line drops the derived eps"): under
+//! accuracy 0 nothing is derived, so a derived value left out falls back to its no-target default.  \c imageTailEps (the image-tail screen,
+//! 0 = the pointwise floor) and \c pairRoutingEps (the alpha_max rule; written as the value USED, the calibration's when none was derived)
+//! cost 7.4 uHa on dense-d beta-MnO2 and 13 uHa on Si Gamma SIPP_SR when dropped; \c vlocEps was the first (above).
 //! A restated run converges COLD where the pilot re-converged from its own D, so the two energies agree only to the SCF's stopping
 //! gate: ~6e-8 Ha on Si Gamma at the default gate, 1e-10 at MaxDeltaD 1e-10 (lane A, 2026-11-07).  A difference at the gate's size is
 //! the SCF, not a grid: compare the grids report, which is identical.
 qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, double cutoffFactor, const qcMesh::MeshParams& m)
 {
     qchem::report::json j={{"accuracy",0},{"solid",{{"cutoffFactor",cutoffFactor},
-                 {"tolerances",{{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},{"vlocEps",t.vlocEps}}}}}};
+                 {"tolerances",{{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},{"vlocEps",t.vlocEps},
+                                {"imageTailEps",t.imageTailEps},{"pairRoutingEps",BasisSet::Gaussian::PairRoutingEps(t)}}}}}};
     if (m.cellKind==qcMesh::UnitCellKind::Becke)
         j["mesh"]={{"cellKind","Becke"},{"nRadial",m.nRadial},{"angularDegree",m.angularDegree},
                               {"angular",m.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre"},{"angRot",m.angRot},
@@ -2587,6 +2632,46 @@ hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const
     hmat_t<dcmplx> h(SDS.rows());
     for (size_t i=0;i<h.rows();i++) for (size_t j=i;j<h.rows();j++) h(i,j)=SDS(i,j);
     return frame.Transform(h);
+}
+//! THE NEAR-NULL READING of one channel (\c SolidCalculation::NearNullRow): the k smallest eigenpairs of its S, and every term's ΔH = a - b
+//! read on each, with the whole ΔH's spectral norm for the rigorous bound.
+template <class M> void NearNullOf(const std::vector<M>& a, const std::vector<M>& b, const SavedBlock& sb, const hmat_t<dcmplx>& S,
+                                   const std::string& spin, size_t block, std::vector<SolidCalculation::NearNullRow>& out)
+{
+    const size_t n=S.rows();
+    if (n==0) return;
+    hmat_t<dcmplx> Sc=S; rvec_t w; mat_t<dcmplx> U;
+    blazem::eigen(Sc, w, U);   // ascending; the columns of U
+    hmat_t<dcmplx> dH(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) dH(i,j)=0.0;
+    std::vector<mat_t<dcmplx>> dT;
+    for (size_t t=0;t<a.size();t++)
+    {
+        mat_t<dcmplx> d(n,n);
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) d(i,j)=dcmplx(a[t](i,j))-dcmplx(b[t](i,j));
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) dH(i,j)+=d(i,j);
+        dT.push_back(std::move(d));
+    }
+    double norm2=0.0;
+    { hmat_t<dcmplx> h=dH; rvec_t e; mat_t<dcmplx> V; blazem::eigen(h, e, V); for (size_t i=0;i<e.size();i++) norm2=std::max(norm2, std::fabs(e[i])); }
+    auto quad=[&](const auto& X, size_t k)
+    {
+        dcmplx s(0.0);
+        for (size_t i=0;i<n;i++) { dcmplx r(0.0); for (size_t j=0;j<n;j++) r+=dcmplx(X(i,j))*U(j,k); s+=std::conj(U(i,k))*r; }
+        return std::real(s);
+    };
+    for (size_t k=0;k<std::min(SolidCalculation::kNearNullDirections, n);k++)
+    {
+        if (!(w[k]>0.0)) continue;   // a direction the frame already dropped (a truncating ortho): no level lives there
+        SolidCalculation::NearNullRow r;
+        r.spin=spin; r.block=block; r.k=k; r.lambda=w[k];
+        r.occ=sb.weight*w[k]*quad(sb.D, k);
+        double tot=0.0;
+        for (const auto& d : dT) { const double q=quad(d, k)/w[k]; r.byTerm.push_back(q); tot+=q; }
+        r.shift=tot; r.weyl=norm2/w[k];
+        for (const auto& h : a) r.level+=quad(h, k)/w[k];
+        out.push_back(std::move(r));
+    }
 }
 } //anon
 
@@ -3004,14 +3089,9 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
     std::optional<BeckeMeshClimb> xcClimbBefore;      // the previous round's Becke climb, at its D: a confirming round carries its ratios
     bool switchedToBecke=false;                         // the pilot left the uniform route (the policy rows below say so)
     std::string rastersBefore;                          // the rasters of that round (the switch row names both)
-    // The conditioning bound ln(1/lambda_min(S)) an unstationary raster term jumps to (JudgeRasterTerm): S's eigenvalues once a round at
-    // most, and only when a term asks (a lazy local: the basis is rebuilt when a raster rises, so it is never cached across rounds).
-    std::optional<double> xCond;
-    auto xConditioning=[&]
-    {
-        if (!xCond) { const double l=BasisSet::MinOverlapEigenvalue(*BasisView()); xCond = l>0.0 ? std::log(1.0/l) : 0.0; }
-        return *xCond;
-    };
+    // THE CONDITIONING VERDICT'S MEMORY (policy ConditioningVerdict, qchem.ConditioningVerdictPolicy; user ruling 2026-12-17): the previous
+    // round's (raster x, alias max|δε_u|), so a second round fits the near-null shift's decay instead of assuming the floor.
+    std::optional<std::pair<double,double>> conditioningBefore;
     // RUN CONTROL BETWEEN THE ROUNDS (OpenWork §3H "A queued runctl stop was not applied ...", lane A 2026-12-17): an audit and a rebuild
     // end no SCF iteration, so the iterator's poll never runs in them -- LiCoO2 PBE+U k222 went ~280 s without one, and a stop queued as
     // Si k222's pilot began was never applied at all (it settled with no re-convergence, and the run finished).  So the pilot polls at its
@@ -3026,7 +3106,6 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
     for (int round=0;; ++round)
     {
         if (pilotBoundary(round, "before its audit")) break;
-        xCond.reset();
         xcStatedOver=false; xcStatedMiss=0.0; ballStatedOver=false; ballStatedMiss=0.0;   // a stated grid is judged at the round that ends the pilot
         const G::RasterExponents x=itsImp->ladder->DeliveredRasterExponents();
         const double xV = x.vlocLong>0.0 ? x.vlocLong : x.density;   // no own V_long ladder (the kappa-sweep path): the density's
@@ -3098,6 +3177,61 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
         if (ballPairOnR) ΔHballLow["Eee"]=std::move(ΔHangular["Eee"]);
         else ballLowOwn=CompareAtFixedD("gridPilot", fixedD, ballRasters, rvec3_t(0,0,0), "density ball pair: the run's ball on the reference ball's rasters", nullptr, 1.0, &ΔHballLow);
         const GridAuditResult& ballLow = ballLowOwn ? *ballLowOwn : R;
+        // THE CONDITIONING VERDICT (policy ConditioningVerdict; user ruling 2026-12-17 "1. yes"): the basis's near-null overlap directions read
+        // on BOTH rung kinds at this D -- the ALIAS pair (R: the run against x + 8) and the BALL pair (Bl against ballLow, one raster: per
+        // direction the difference of their readings) -- against the frontier (the converged gap, or the smearing width) and the target.  It
+        // demands the raster x the measured decay predicts, or a ball doubling, or refuses at the cap (it then throws policy::Refused).  The
+        // stationarity jump of JudgeRasterTerm takes its x (it used ln(1/lambda_min), the wrong scale: dense-d measures 2e-3 at x 14, not 8e-7).
+        const policy::ConditioningDecision conditioning=[&]
+        {
+            policy::ConditioningInputs in;
+            // Each rung kind reads ONLY the terms it varies: a reference that also carries an XC mesh rung (R the angular, Bl the radial)
+            // must not count the Becke mesh's change as the raster's or the ball's.  The alias: V_loc long, Hartree, and the XC when it sits
+            // on the uniform raster; the ball: the Hartree term, its own quadrature (as the ball's energy reading).
+            auto mask=[&](bool ball)
+            {
+                std::vector<bool> m;
+                for (const auto& T : R.terms)
+                    m.push_back(ball ? T.entries=="Eee"
+                                     : (T.entries=="Eee" || T.label.find("LONG-range")!=std::string::npos || (T.entries=="Exc" && !xcOnBecke)));
+                return m;
+            };
+            auto reading=[](const std::vector<NearNullRow>& rows, const std::vector<NearNullRow>* minus, const std::vector<bool>& use)
+            {
+                policy::NearNullReading r;
+                if (minus && minus->size()!=rows.size()) throw std::logic_error("CalibrateRasters: the ball pair's near-null readings list different directions");
+                auto part=[&](const NearNullRow& row){ double v=0.0; for (size_t t=0;t<row.byTerm.size() && t<use.size();t++) if (use[t]) v+=row.byTerm[t]; return v; };
+                for (size_t i=0;i<rows.size();i++)
+                {
+                    const double sh=part(rows[i])-(minus ? part((*minus)[i]) : 0.0);
+                    r.occShift+=std::fabs(rows[i].occ*sh);
+                    if (std::fabs(sh)>r.maxShift)
+                    {
+                        r.maxShift=std::fabs(sh); r.lambda=rows[i].lambda; r.weyl=rows[i].weyl;
+                        r.where="spin "+rows[i].spin+", block "+std::to_string(rows[i].block);
+                    }
+                }
+                return r;
+            };
+            in.alias=reading(R.nearNull, nullptr, mask(false));
+            in.ball=reading(Bl.nearNull, &ballLow.nearNull, mask(true));
+            in.xRun=x.density;
+            in.before=conditioningBefore;
+            in.smeared=params.SmearingkT>0.0;
+            const SCFIterator::IterationRow* last=LastRow();
+            const double gap=last ? last->ValueOf("gap") : 0.0;
+            // THE FRONTIER: the gap; the smearing width only when the gap closes below it (a metal) -- a smeared run with a real gap
+            // (beta-MnO2 dense-d: kT 1e-3 beside a 64 mHa gap) is held to its gap, as the ruling's "the gap (kT for a metal)".
+            const double g = gap>0.0 && gap<1e10 ? gap : 0.0;
+            in.smeared = in.smeared && g<params.SmearingkT;
+            in.frontier = in.smeared ? params.SmearingkT : g;
+            in.target=target;
+            in.ballStated=itsImp->setup->opts.solid.densityEcut>0.0;
+            in.lambdaMin=BasisSet::MinOverlapEigenvalue(*BasisView());
+            const policy::ConditioningDecision d=policy::JudgeConditioning(in);
+            conditioningBefore=std::pair{in.xRun, in.alias.maxShift};
+            return d;
+        }();
         // R is GridAudit(kReferenceMargin) at this D exactly when its reference carries no XC rung (a postSCF gridAudit keeps the run's mesh).
         if (xcAngular) itsImp->pilotLastAudit.reset();
         else
@@ -3147,8 +3281,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
             if (T.entries=="Exc") xcUniformRaster=std::max(xcUniformRaster, d);
             if (demand==&dHartree && d>=hartreeD) { hartreeD=d; hartreeX=xRun; }
             const double C   =d/(std::pow(xRun,3.0)*std::exp(-xRun));             // the measured scale under the rigorous shape
-            const bool askConditioning = params.MinFD && T.fdΔ>*params.MinFD;   // only an unstationary term needs the bound
-            const RasterTermVerdict v=JudgeRasterTerm(T, xRun, target, onH, params.MinFD, askConditioning ? xConditioning() : 0.0);
+            const RasterTermVerdict v=JudgeRasterTerm(T, xRun, target, onH, params.MinFD, conditioning.xRaster);
             const double need=v.need;
             const bool unstationary=v.unstationary;
             *demand=std::max(*demand, need);
@@ -3600,7 +3733,11 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                              {"besideTheBall",dOther},{"besideTerm",otherTerm},{"besideOver",dOther>target}});
         }
         std::cout<<std::defaultfloat<<std::setprecision(prec0);
-        rounds.push_back({{"round",round},{"rasters",RasterName(t)},{"terms",terms}});
+        // The conditioning verdict's demands (above): the density and V_long rasters to its x, the ball doubled when its pair breached.
+        if (conditioning.xRaster>0.0) { dDens=std::max(dDens, conditioning.xRaster); dV=std::max(dV, conditioning.xRaster); }
+        if (conditioning.ballUp && !ballNext && !(itsImp->setup->opts.solid.densityEcut>0.0)) ballNext=2.0*itsImp->setup->opts.solid.cutoffFactor.value();
+        rounds.push_back({{"round",round},{"rasters",RasterName(t)},{"terms",terms},
+                          {"conditioning",{{"xRaster",conditioning.xRaster},{"ballUp",conditioning.ballUp}}}});
         itsImp->pilotCost.rounds=round+1;
         const G::GPWTolerances was=t;
         t.rasterX    =std::max(t.rasterX,     dDens);
@@ -3835,9 +3972,9 @@ SolidCalculation::RasterTermVerdict SolidCalculation::JudgeRasterTerm(const Grid
     // and V_long were 1.3 / 0.55 Ha wrong on the tightest Mn d (|D| 1e-7) -- [dH, D] 1.8e-1 in the frame (the SCF's first step there: [F,D] 1e-3).  So the term's stationarity reading
     // (GridAuditTerm::fdΔ: the reference's [F,D] at this D, the SCF's own measure) must also meet the stage's own [F,D] gate: a D the
     // reference would not call converged is not this run's answer.  No calibration: the reading and the gate are one measure in one frame.
-    // THE STEP: the reading has no rigorous shape in x to predict from, so the first demand is the setup ladder's own rigorous stop, the
-    // conditioning bound x = ln(1/lambda_min) (the alias e^-x then does not exceed the frame's 1/lambda_min amplification); past it, one rung
-    // a round.  Measured on that run at the right D (lane B, 2026-11-30, the pilot's x + 8 reference): [dH,D] 1.8e-1 at the ball's x 4.0,
+    // THE STEP: the reading has no rigorous shape in x to predict from, so the demand is the CONDITIONING VERDICT's raster (policy
+    // ConditioningVerdict: the near-null shift's measured decay against the gap), or one rung a round when the verdict demands none.  It was the
+    // bound x = ln(1/lambda_min) until 2026-12-17 -- the wrong scale (dense-d measures a near-null shift of 2e-3 Ha at x 14, not e^-14).  Measured on that run at the right D (lane B, 2026-11-30, the pilot's x + 8 reference): [dH,D] 1.8e-1 at the ball's x 4.0,
     // 8.1e-5 at x 8.5, 2.0e-5 at x 12, 2.8e-6 at x 14.2 = ln(1/6.75e-7) -- the first that meets 1e-5; one rung a round from x 4 would have
     // ended at the pilot's round cap short of it.
     v.unstationary = minFD && T.fdΔ>*minFD;
@@ -4207,6 +4344,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             auto fold=[&](const auto& a, const auto& b)
             {
                 FoldΔH(a, b, sb, *frame, Dp, spin, i, R.terms, R.fdΔ);
+                NearNullOf(a, b, sb, S, spin, i, R.nearNull);   // the conditioning verdict's reading (every audit; the pilot judges it)
                 if (termΔH) for (size_t t=0;t<a.size();t++)   // the climbs' caches: H_run - H_reference, as FoldΔH reads it
                     if (auto it=termΔH->find(R.terms[t].entries); it!=termΔH->end())
                     {
@@ -4302,6 +4440,14 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         rpt::Row   cmp("comparisons");
         rpt::Set("run",RasterName(opts.solid.tolerances)); rpt::Set("reference",R.reference); rpt::Set("terms",rows);
         rpt::Set("maxAbsDH",R.maxAbsΔH); rpt::Set("dE",R.ΔE); rpt::Set("verdicts",verdicts); rpt::Set("referenceVerdicts",refVerdicts);
+        rpt::json nn=rpt::json::array();   // per block: the near-null directions' λ_u, n_u, δε_u (whole and by term), the rigorous bound
+        for (const auto& r : R.nearNull)
+        {
+            rpt::json by=rpt::json::object();
+            for (size_t t=0;t<r.byTerm.size() && t<R.terms.size();t++) if (r.byTerm[t]!=0.0) by[R.terms[t].entries]=r.byTerm[t];
+            nn.push_back({{"spin",r.spin},{"block",r.block},{"k",r.k},{"lambda",r.lambda},{"occ",r.occ},{"level",r.level},{"shift",r.shift},{"byTerm",by},{"weyl",r.weyl}});
+        }
+        rpt::Set("nearNull",nn);
     }
     return R;
 }

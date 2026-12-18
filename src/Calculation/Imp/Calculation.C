@@ -1021,6 +1021,9 @@ std::optional<SCFFailure> CalculationImp::IteratorFailure(size_t iterations) con
     f.lastEnergy = it->GetEnergy().GetTotalEnergy();
     f.details    = refused ? it->UnphysicalStop() : "the SCF did not converge in "+std::to_string(f.iterations)+" iterations";
     if (!refused) f.details += LastIterateGates();
+    // THE TRUE ENERGY BESIDE THE ROW'S (user 2026-12-18): the last row may be the first-order E_T, which was misread as the answer.
+    f.details += "; "+SCFIterator::StopEnergyText(f.lastEnergy, itsLastRow && itsLastRow->energyIsTaylor
+                                                                ? std::optional<double>(itsLastRow->ValueOf("Etotal")) : std::nullopt);
     return f;
 }
 
