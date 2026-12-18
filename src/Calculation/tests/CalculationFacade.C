@@ -732,9 +732,10 @@ TEST(AtomConfiguration, AnUnstatedCationTakesNISTsFirstCationOrTheRemovalRuleAnd
 
 // THE ATOM'S ITERATION COUNT IS THE RUN'S (OpenWork row "After the atom pilot re-converges", 2026-11-14): the pilot rebuilds the iterator on
 // the grids it raised and re-converges, so the iterator's own count is only the last SCF's.  The Mn GTH q7 pseudo-atom (the +U
-// projector's) raises xcRadial 50 -> 75 in round 0 and re-converges: IterationCount(), the result line and the report must all count
-// every iteration the observer saw, and the report files the pilot's share.
-TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndThePilotsShareIsFiled)
+// projector's) raises xcRadial 50 -> 75 in round 0 and re-converges: IterationCount() and the run's `scfTotal` must count every iteration
+// the observer saw, with the pilot's share beside it; each SCF files its OWN `scf.result` where it ran (user ruling 2026-12-17, option (c)):
+// the entry SCF's at the run, each re-convergence's in its `gridPilot.rounds[i]` row, so the per-SCF results sum to the total.
+TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndEachSCFFilesItsOwn)
 {
     size_t seen=0;
     RunOptions o{.pp="gth-lda-valence", .species={{"Mn",7}}, .atom={.type=AtomType::Gaussian}};   // PseudoAtomOrbital's own recipe (src/Calculation/Imp/PseudoAtomOrbital.C)
@@ -751,20 +752,22 @@ TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndThePilotsShareIsFiled)
     }
     const auto* filed=FiledRun("atom pilot iterations@");
     ASSERT_TRUE(filed);
-    const qchem::report::json* result=nullptr;
-    std::function<void(const qchem::report::json&)> find=[&](const qchem::report::json& x)
-    {
-        if (!x.is_object()) return;
-        for (auto it=x.begin(); it!=x.end(); ++it) { if (it.key()=="result" && it.value().is_object()) result=&it.value(); find(it.value()); }
-    };
-    find(*filed);
-    ASSERT_TRUE(result) << "the atom files a result section";
-    ASSERT_TRUE(result->contains("pilotIterations")) << "the case must raise a grid, or it does not test the pilot: " << result->dump(1);
-    const size_t pilot=(*result)["pilotIterations"].get<long>();
+    ASSERT_TRUE(filed->contains("scfTotal")) << "the run's total, filed once where the run ends";
+    const auto& total=(*filed)["scfTotal"];
+    ASSERT_TRUE(total.contains("pilotIterations")) << "the case must raise a grid, or it does not test the pilot: " << total.dump(1);
+    const size_t pilot=total["pilotIterations"].get<long>();
     EXPECT_GT(pilot, 0u);
     EXPECT_LT(pilot, seen) << "the entry SCF ran too";
     EXPECT_EQ(calc->IterationCount(), seen) << "every iteration the observer saw, the entry SCF's and the pilot's";
-    EXPECT_EQ((*result)["iterations"].get<long>(), (long)seen);
+    EXPECT_EQ(total["iterations"].get<long>(), (long)seen);
+    ASSERT_TRUE(filed->contains("scf") && (*filed)["scf"].contains("result")) << "the entry SCF files its own result at the run";
+    const long entry=(*filed)["scf"]["result"]["iterations"].get<long>();
+    long rounds=0;
+    for (const auto& r : (*filed)["gridPilot"]["rounds"])
+        if (r.contains("scf") && r["scf"].contains("result")) rounds+=r["scf"]["result"]["iterations"].get<long>();
+    EXPECT_EQ(rounds, (long)pilot) << "each re-convergence files its own result in its round's row";
+    EXPECT_EQ(entry+rounds, (long)seen) << "the per-SCF results sum to the run's total";
+    EXPECT_DOUBLE_EQ(total["Etot"].get<double>(), calc->Energy()) << "the total carries the ANSWER's energy";
 }
 
 // AN EXACT RESUME KEEPS THE GRIDS THE PILOT SIZED (V-FACADE-HOIST (b), controller's facade survey 2026-11-25): the molecule and the solid

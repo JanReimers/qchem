@@ -19,6 +19,7 @@ import qchem.Hamiltonian.Internal.Libxc_LDA;
 import qchem.Hamiltonian.Internal.SlaterExchange;
 import qchem.Hamiltonian.Internal.VWN_Correlation;
 import qchem.Symmetry.Spin;
+import qchem.Parallel;   // ScopedWorkerThreads (the chunked batch at several thread counts)
 import qchem.Types;
 using namespace qchem;
 using namespace qchem::Hamiltonian;
@@ -282,4 +283,42 @@ TEST(LibxcGGA, AScaledPartIsItsWeightTimesThePartAndAccumulates)
                             {out.vsUU[i], one.vsUU[i]}, {out.vsUD[i], one.vsUD[i]}, {out.vsDD[i], one.vsDD[i]}})
             EXPECT_NEAR(a, 1.5*b, 1e-13*std::max(1.0, std::abs(b))) << "point " << i;
     EXPECT_THROW(ScaledGGAFunctional(0.5, nullptr), std::invalid_argument);
+}
+
+// THE BATCH IN CHUNKS IS THE SERIAL BATCH, BIT FOR BIT, AT ANY THREAD COUNT (OpenWork §4 fix 3, lane A 2026-12-17): Libxc_GGA hands libxc
+// fixed 4096-point chunks concurrently; libxc is pointwise, so no sum is split and every output is exact.  ~40k points (the 80 test points
+// repeated, so many chunks, the last one short) at 1 thread against 3, 4 and 7, e/v and the second derivatives alike.
+TEST(LibxcGGA, TheChunkedBatchIsIdenticalAtAnyThreadCount)
+{
+    std::vector<P> ps;
+    const std::vector<P> base=Points();
+    while (ps.size()<40001) for (const P& p : base) ps.push_back(p);
+    const GGAInput in=Input(ps);
+    const Libxc_GGA x(101), c(130);   // PBE exchange, PBE correlation
+    auto run=[&](int threads)
+    {
+        ScopedWorkerThreads scope(threads);
+        GGAOutput out(in); x.Evaluate(in, out); c.Evaluate(in, out);
+        GGAKernel k(in);   x.EvaluateKernel(in, k);
+        return std::pair<GGAOutput,GGAKernel>(std::move(out), std::move(k));
+    };
+    const auto ref=run(1);
+    for (int t : {3, 4, 7})
+    {
+        const auto got=run(t);
+        for (size_t g=0; g<in.size(); g++)
+        {
+            ASSERT_EQ(got.first.e[g],    ref.first.e[g])    << "threads "<<t<<" point "<<g;
+            ASSERT_EQ(got.first.vUp[g],  ref.first.vUp[g])  << "threads "<<t<<" point "<<g;
+            ASSERT_EQ(got.first.vDn[g],  ref.first.vDn[g])  << "threads "<<t<<" point "<<g;
+            ASSERT_EQ(got.first.vsUU[g], ref.first.vsUU[g]) << "threads "<<t<<" point "<<g;
+            ASSERT_EQ(got.first.vsUD[g], ref.first.vsUD[g]) << "threads "<<t<<" point "<<g;
+            ASSERT_EQ(got.first.vsDD[g], ref.first.vsDD[g]) << "threads "<<t<<" point "<<g;
+            for (size_t i=0;i<3;i++) ASSERT_EQ(got.second.rr[i][g], ref.second.rr[i][g]) << "threads "<<t<<" point "<<g;
+            for (size_t i=0;i<6;i++) {ASSERT_EQ(got.second.rs[i][g], ref.second.rs[i][g]); ASSERT_EQ(got.second.ss[i][g], ref.second.ss[i][g]);}
+        }
+    }
+    // and each point is the point evaluated alone (the chunk boundaries cut nothing)
+    for (size_t g : {size_t(0), size_t(4095), size_t(4096), in.size()-1})
+        EXPECT_EQ(Eval(x, Input({ps[g]})).vUp[0]+Eval(c, Input({ps[g]})).vUp[0], ref.first.vUp[g]) << "point "<<g;
 }

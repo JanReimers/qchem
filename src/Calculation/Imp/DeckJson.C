@@ -1,0 +1,1385 @@
+// File: Calculation/Imp/DeckJson.C  The deck SCHEMA: every block <-> JSON (the strict Fields reader, the writers), the filing public readers.
+// One job of qchem.Deck's implementation (D-DECK-SRP, lane A 2026-12-17; the jobs are listed in Internal/Deck.C).
+module;
+#include <cstdio>
+module qchem.Deck;
+import qchem.Deck.Internal;   // the deck's shared implementation (D-DECK-SRP); its Imp units only
+import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
+
+import qchem.BasisSet.Gaussian.Point.BasisFiles;   // BasisFileOfName / BasisFileChecksum: a basis is named by its file stem
+import qchem.Reporting;
+import qchem.StructureData;   // KindOf
+import qchem.MoleculeSetup;        // MoleculeSetup::Admit, MoleculeQuadratureMesh: a molecule deck's setup (P0c)
+import qchem.AtomCalculation;      // AtomCalculation::Prepare, kAtomMeshDefault: an atom deck's (P0c)
+
+namespace qchem::deck
+{
+
+namespace
+{
+
+//! Reads ONE JSON object into a struct: each \c Get is optional (a missing key keeps the default), and \c Done REJECTS any key
+//! no \c Get asked for -- the typo guard.  \a path names the object in the message (`mesh`).
+class Fields
+{
+public:
+    Fields(const json& j, std::string path) : itsJ(j), itsPath(std::move(path))
+    {
+        if (!j.is_object()) throw std::runtime_error("deck: '"+itsPath+"' must be an object, not "+std::string(j.type_name()));
+    }
+    template <class T> void Get(const char* k, T& v)
+    {
+        itsKnown.insert(k);
+        if (!itsJ.contains(k)) return;
+        try { v=itsJ.at(k).get<T>(); }
+        catch (const json::exception& e) { throw std::runtime_error("deck: '"+itsPath+"."+k+"': "+e.what()); }
+    }
+    //! A convergence gate: a number, or the string "off" (\c std::nullopt).  The retired sentinel -- a number >= 1e30, which every
+    //! record wrote before 2026-11-02 -- still reads as off, with a notice, so the campaign decks already on disk keep running.
+    void GetGate(const char* k, Gate& v)
+    {
+        itsKnown.insert(k);
+        if (!itsJ.contains(k)) return;
+        const json& x=itsJ.at(k);
+        if (x.is_string() && x.get<std::string>()=="off") { v=std::nullopt; return; }
+        if (!x.is_number())
+            throw std::runtime_error("deck: '"+itsPath+"."+k+"' = "+x.dump()+" is not a gate: a threshold (a number) or \"off\"");
+        const double t=x.get<double>();
+        if (t>=1e30)
+        {
+            std::cout << "[deck] '" << itsPath << "." << k << "' = " << x.dump() << ": the retired 'off' sentinel, read as \"off\" -- "
+                         "spell it \"off\"" << std::endl;
+            v=std::nullopt; return;
+        }
+        v=t;
+    }
+    template <class E> void GetEnum(const char* k, E& v, std::initializer_list<std::pair<const char*,E>> names)
+    {
+        itsKnown.insert(k);
+        if (!itsJ.contains(k)) return;
+        const json& x=itsJ.at(k);
+        if (x.is_string())
+            for (const auto& n : names) if (x.get<std::string>()==n.first) { v=n.second; return; }
+        std::string legal; for (const auto& n : names) legal += std::string(legal.empty()?"":", ")+n.first;
+        throw std::runtime_error("deck: '"+itsPath+"."+k+"' = "+x.dump()+" is not one of: "+legal);
+    }
+    const json& At(const char* k) { itsKnown.insert(k); return itsJ.contains(k) ? itsJ.at(k) : kNull; }
+    void Done()
+    {
+        for (auto it=itsJ.begin(); it!=itsJ.end(); ++it)
+            if (!itsKnown.count(it.key()) && it.key().rfind("_",0)!=0)      // a key starting with '_' is a comment (the convention of materials.json)
+            {
+                std::string legal; for (const auto& k : itsKnown) legal += std::string(legal.empty()?"":", ")+k;
+                throw std::runtime_error("deck: unknown key '"+itsPath+"."+it.key()+"' (legal: "+legal+")");
+            }
+    }
+private:
+    const json& itsJ; std::string itsPath; std::set<std::string> itsKnown; inline static const json kNull=nullptr;
+};
+
+//! A fitted Hartree's two grid knobs, read the same way in the run's \c coulomb block and a \c coulombAudit reference: \c lMax, the l cut
+//! of the radial Poisson solve (0 = \c Hamiltonian::ResolvedLMax: 16 for the δ fit, the angular rule's bound for a multipole fit), and
+//! \c nRadial, the Hartree's own radial count (0 = the XC mesh's).  The admission (\c AdmitCoulomb) already refused both by these deck
+//! names, on the Exact route and past a multipole's bound, before a deck could state them (lane B 2026-12-07, multipole plan step 4).
+void CoulombGridFromJson(Fields& f, Hamiltonian::CoulombRoute& c, const std::string& path)
+{
+    f.Get("lMax",c.lMax); f.Get("nRadial",c.nRadial);
+    if (c.lMax<0 || c.nRadial<0)
+        throw std::runtime_error("deck: '"+path+".lMax' / '.nRadial' = "+std::to_string(c.lMax)+" / "+std::to_string(c.nRadial)
+                                 +" -- To fix this, please state a count >= 0 (0 = the route's own)");
+}
+
+using BasisSet::Gaussian::CellImages;
+using ChargeDensity::SeedStrategy;
+using AccType = SCFAccelerators::Type;
+using qcMesh::UnitCellKind; using qcMesh::RadialKind; using qcMesh::AngularKind;
+
+#define NAMES(T,...) std::initializer_list<std::pair<const char*,T>>{__VA_ARGS__}
+const auto kImages = NAMES(CellImages,   {"Periodic",CellImages::Periodic}, {"HomeCellOnly",CellImages::HomeCellOnly});
+const auto kOrbitalTables = NAMES(policy::XCOrbitalTables, {"auto",policy::XCOrbitalTables::Auto}, {"dense",policy::XCOrbitalTables::Dense},
+                                {"images",policy::XCOrbitalTables::Images});
+const auto kXCPointsRetention = NAMES(policy::XCPointsRetention, {"auto",policy::XCPointsRetention::Auto}, {"keep",policy::XCPointsRetention::Keep},
+                                {"rebuild",policy::XCPointsRetention::Rebuild});
+const auto kRelaxAlgorithm = NAMES(RunSpec::PostAction::RelaxAlgorithm, {"auto",RunSpec::PostAction::RelaxAlgorithm::Auto},
+                                   {"bfgsRfo",RunSpec::PostAction::RelaxAlgorithm::BFGS_RFO}, {"lbfgs",RunSpec::PostAction::RelaxAlgorithm::L_BFGS});
+const auto kDispersion = NAMES(Hamiltonian::Dispersion, {"none",Hamiltonian::Dispersion::None}, {"D3(BJ)",Hamiltonian::Dispersion::D3BJ},
+                               {"D3(BJ)-ATM",Hamiltonian::Dispersion::D3BJ_ATM});
+const auto kXCRungFeed = NAMES(policy::XCRungRoute, {"auto",policy::XCRungRoute::Auto}, {"pairsOnL0",policy::XCRungRoute::PairsOnL0},
+                                {"rungMultiple",policy::XCRungRoute::RungMultiple});
+const auto kAngularForm = NAMES(BasisSet::Gaussian::Angular, {"cartesian",BasisSet::Gaussian::Angular::Cartesian}, {"spherical",BasisSet::Gaussian::Angular::Spherical});
+const auto kFamily = NAMES(RunOptions::Solid::OrbitalBasis, {"gaussian",RunOptions::Solid::OrbitalBasis::GPW}, {"planeWave",RunOptions::Solid::OrbitalBasis::PlaneWave});
+const auto kCoulFit= NAMES(Hamiltonian::CoulombFit, {"Auto",Hamiltonian::CoulombFit::Auto}, {"Auxiliary",Hamiltonian::CoulombFit::Auxiliary}, {"Delta",Hamiltonian::CoulombFit::Delta}, {"Multipole",Hamiltonian::CoulombFit::Multipole});
+const auto kHartreeRoute= NAMES(Hamiltonian::HartreeRoute, {"Auto",Hamiltonian::HartreeRoute::Auto}, {"Fit",Hamiltonian::HartreeRoute::Fit}, {"Exact",Hamiltonian::HartreeRoute::Exact});
+const auto kCoulSolver= NAMES(Hamiltonian::CoulombSolver, {"Auto",Hamiltonian::CoulombSolver::Auto}, {"RadialPoisson",Hamiltonian::CoulombSolver::RadialPoisson}, {"DirectSum",Hamiltonian::CoulombSolver::DirectSum}, {"Analytic",Hamiltonian::CoulombSolver::Analytic});
+const auto kCoulMetric= NAMES(Hamiltonian::CoulombMetric, {"Auto",Hamiltonian::CoulombMetric::Auto}, {"Coulomb",Hamiltonian::CoulombMetric::Coulomb}, {"Overlap",Hamiltonian::CoulombMetric::Overlap});
+const auto kCoulConstraint= NAMES(Hamiltonian::ChargeConstraint, {"Auto",Hamiltonian::ChargeConstraint::Auto}, {"Charge",Hamiltonian::ChargeConstraint::Charge}, {"None",Hamiltonian::ChargeConstraint::None});
+const auto kVxc    = NAMES(Hamiltonian::VxcFit, {"Auto",Hamiltonian::VxcFit::Auto}, {"PlaneWave",Hamiltonian::VxcFit::PlaneWave}, {"Delta",Hamiltonian::VxcFit::Delta}, {"Auxiliary",Hamiltonian::VxcFit::Auxiliary});
+const auto kRho    = NAMES(Hamiltonian::XCρ, {"exact",Hamiltonian::XCρ::Exact}, {"fit",Hamiltonian::XCρ::Fit});
+const auto kAcc    = NAMES(AccType, {"DIIS",AccType::DIIS}, {"GDM",AccType::GDM}, {"Ladder",AccType::Ladder}, {"Null",AccType::Null},
+                         {"Auto",AccType::Auto});
+const auto kRecipe = NAMES(SCFRecipe, {"Auto",SCFRecipe::Auto}, {"Insulator",SCFRecipe::Insulator},
+                         {"MagneticInsulator",SCFRecipe::MagneticInsulator}, {"Metal",SCFRecipe::Metal});
+const auto kSignal = NAMES(SCFAccelerators::ScheduleSignal, {"Error",SCFAccelerators::ScheduleSignal::Error}, {"EnergyChange",SCFAccelerators::ScheduleSignal::EnergyChange});
+const auto kSeed   = NAMES(SeedStrategy, {"Default",SeedStrategy::Default}, {"CoreGuess",SeedStrategy::CoreGuess}, {"Uniform",SeedStrategy::Uniform},
+                                         {"SAD",SeedStrategy::SAD}, {"IonicSAD",SeedStrategy::IonicSAD});
+const auto kSpin   = NAMES(SpinGroup, {"UnPolarized",SpinGroup::UnPolarized}, {"Polarized",SpinGroup::Polarized});
+const auto kEngine = NAMES(BasisSet::Gaussian::Engine, {"MnD",BasisSet::Gaussian::Engine::MnD}, {"LibCint",BasisSet::Gaussian::Engine::LibCint});
+const auto kAtomType = NAMES(AtomType, {"Slater",AtomType::Slater}, {"Gaussian",AtomType::Gaussian}, {"BSpline6",AtomType::BSpline6},
+                             {"BSpliner6",AtomType::BSpliner6}, {"Gaussian_RKB",AtomType::Gaussian_RKB}, {"Slater_RKB",AtomType::Slater_RKB});
+const auto kPool   = NAMES(BasisSetAccuracy, {"Low",BasisSetAccuracy::Low}, {"Medium",BasisSetAccuracy::Medium}, {"High",BasisSetAccuracy::High});
+const auto kXC     = NAMES(Hamiltonian::XC, {"SlaterXalpha",Hamiltonian::XC::SlaterXalpha}, {"DiracVWN",Hamiltonian::XC::DiracVWN}, {"LibXC",Hamiltonian::XC::LibXC},
+                            {"LibXCGGA",Hamiltonian::XC::LibXCGGA});
+const auto kOrtho  = NAMES(Ortho, {"Cholesky",Cholesky}, {"Eigen",Eigen}, {"SVD",SVD}, {"Auto",Auto}, {"CholeskyPivoted",CholeskyPivoted}, {"Orthonormal",Orthonormal});
+const auto kCell   = NAMES(UnitCellKind, {"Uniform",UnitCellKind::Uniform}, {"Becke",UnitCellKind::Becke}, {"Auto",UnitCellKind::Auto});
+const auto kResolution = NAMES(Response::HubbardResolution, {"manifold",Response::HubbardResolution::Manifold},
+                               {"slot",Response::HubbardResolution::Slot}, {"eigen",Response::HubbardResolution::Eigen});
+const auto kACBN0Occupancy = NAMES(Hamiltonian::ACBN0Occupancy, {"matrix",Hamiltonian::ACBN0Occupancy::Matrix},
+                                   {"perOrbital",Hamiltonian::ACBN0Occupancy::PerOrbital});
+const auto kProjector = NAMES(Hamiltonian::HubbardProjectorKind, {"siteLMultiplets",Hamiltonian::HubbardProjectorKind::SiteLMultiplets},
+                              {"pseudoAtomic",Hamiltonian::HubbardProjectorKind::PseudoAtomic},
+                              {"siteShells",Hamiltonian::HubbardProjectorKind::SiteLMultiplets});   // alias, read only (V-NO-SHELL 2026-12-07)
+const auto kRadial = NAMES(RadialKind, {"MHL",RadialKind::MHL}, {"Log",RadialKind::Log}, {"Linear",RadialKind::Linear}, {"DE2",RadialKind::DE2});
+const auto kAngular= NAMES(AngularKind, {"Lebedev",AngularKind::Lebedev}, {"GaussLegendre",AngularKind::GaussLegendre}, {"none",AngularKind::None});
+const auto kPartCell = NAMES(qcMesh::PartitionCell, {"Becke",qcMesh::PartitionCell::Becke}, {"SSF",qcMesh::PartitionCell::SSF});
+const auto kPartNorm = NAMES(qcMesh::PartitionNormalisation, {"Plain",qcMesh::PartitionNormalisation::Plain}, {"Laqua",qcMesh::PartitionNormalisation::Laqua});
+const auto kPartShift= NAMES(qcMesh::PartitionShift, {"None",qcMesh::PartitionShift::None}, {"BraggSlater",qcMesh::PartitionShift::BraggSlater},
+                             {"TreutlerAhlrichs",qcMesh::PartitionShift::TreutlerAhlrichs});
+using Measure = SCFParams::Measure;
+using BasisSet::Gaussian::BasisSetData;
+const auto kMeasure= NAMES(Measure, {"L1PerElectron",Measure::L1PerElectron}, {"MaxDeltaD",Measure::MaxΔD});
+const auto kDegenerateFill = NAMES(SCFParams::DegenerateLevelFill, {"Auto",SCFParams::DegenerateLevelFill::Auto},
+    {"OrbitalByOrbital",SCFParams::DegenerateLevelFill::OrbitalByOrbital}, {"Shared",SCFParams::DegenerateLevelFill::Shared});
+const auto kMixing = NAMES(SCFParams::Mixing, {"Auto",SCFParams::Mixing::Auto}, {"Linear",SCFParams::Mixing::Linear},
+                            {"Kerker",SCFParams::Mixing::Kerker}, {"Pulay",SCFParams::Mixing::Pulay});
+
+} // anon
+
+//=== GPWTolerances ==============================================================================
+json ToJson(const BasisSet::Gaussian::GPWTolerances& t)
+{
+    return {{"vlocEps",t.vlocEps},{"localPPRelCutoff",t.localPPRelCutoff},{"relFieldSharp",t.relFieldSharp},{"mgridEcuts",t.mgridEcuts},
+            {"screenEps",t.screenEps},{"fieldSharp",t.fieldSharp},{"relCutoff",t.relCutoff},{"densityEps",t.densityEps},
+            {"pairRoutingEps",t.pairRoutingEps},{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},
+            {"imageTailEps",t.imageTailEps}};
+}
+static void FromJsonUnfiled(const json& j, BasisSet::Gaussian::GPWTolerances& t)
+{
+    Fields f(j,"tolerances");
+    f.Get("vlocEps",t.vlocEps); f.Get("localPPRelCutoff",t.localPPRelCutoff); f.Get("relFieldSharp",t.relFieldSharp);
+    f.Get("mgridEcuts",t.mgridEcuts); f.Get("screenEps",t.screenEps); f.Get("fieldSharp",t.fieldSharp);
+    f.Get("relCutoff",t.relCutoff); f.Get("densityEps",t.densityEps); f.Get("pairRoutingEps",t.pairRoutingEps);
+    f.Get("rasterX",t.rasterX); f.Get("vlocRasterX",t.vlocRasterX); f.Get("xcRasterX",t.xcRasterX);
+    f.Get("imageTailEps",t.imageTailEps);   // the image-tail screen (> 0 STATED; 0 = derived from the target, or the pointwise floor)
+    f.Done();
+}
+
+//=== SCFParams ==================================================================================
+json ToJson(const SCFParams& p)
+{
+    json j={{"NMaxIter",p.NMaxIter},{"minDeltaRhoPerElectron",GateJson(p.MinΔρPerElectron)},{"deltaRhoMeasure",NameOf(p.Δρmeasure,kMeasure)},{"minDeltaFD",GateJson(p.MinΔFD)},
+            {"minDeltaE",GateJson(p.MinΔE)},{"minVirial",GateJson(p.MinVirial)},{"minFD",GateJson(p.MinFD)},{"mixer",NameOf(p.Mixer,kMixing)},{"startingRelaxRo",p.StartingRelaxRo},{"maxRelaxRo",p.MaxRelaxRo},{"minRelaxRo",p.MinRelaxRo},{"mergeTol",p.MergeTol},{"degenerateLevelFill",NameOf(p.DegenerateLevels,kDegenerateFill)},
+            {"verbose",p.Verbose},{"xcCuspDeficit",p.XCCuspDeficit},{"kerkerG0",p.KerkerG0},{"useMOM",p.UseMOM},{"pulayDepth",p.PulayDepth},
+            {"pulayStart",p.PulayStart},{"momStartIter",p.MOMStartIter},{"smearingkT",p.SmearingkT},{"momSmearPenalty",p.MOMSmearPenalty},
+            {"stopOnAccelExhausted",p.StopOnAccelExhausted},
+            {"momGuard",{{"holePersistence",p.Guard.HolePersistence},{"maxReleases",p.Guard.MaxReleases}}}};
+    // A Fermi-Dirac stage writes `smearingkT` alone, as every record before 2026-12-10 did; another flavour writes `smearing` instead.
+    if (p.SmearingKind!=Smearing::Kind::FermiDirac)
+    {
+        j.erase("smearingkT");
+        const Smearing s=p.SmearingFunction();
+        j["smearing"]={{"kind",s.DeckName()},{"width",s.width}};
+        if (s.kind==Smearing::Kind::MethfesselPaxton && s.order>0) j["smearing"]["order"]=s.order;
+    }
+    return j;
+}
+//! \brief `scf.smearing`: {"kind": "fd" | "gaussian" | "mp" | "mv", "width": sigma in Hartree, "order": N (mp only, default 1)}.
+//! `scf.smearingkT` is the WIDTH alone: with no `smearing` anywhere it is a Fermi-Dirac kT, as every deck before 2026-12-10 meant it;
+//! in a stage whose base deck stated a flavour it re-states only the width (an annealing schedule keeps its flavour).  Stating both in
+//! one `scf` object is refused, so an object says its smearing once.
+static void SmearingFromJson(Fields& f, SCFParams& p)
+{
+    const bool hasKT=!f.At("smearingkT").is_null();
+    f.Get("smearingkT",p.SmearingkT);
+    const json& sj=f.At("smearing");
+    if (sj.is_null()) return;
+    if (hasKT) throw std::runtime_error("deck: scf.smearing and scf.smearingkT both stated -- To fix this, please state one: smearingkT is "
+                                        "the width alone, scf.smearing the flavour and its width");
+    Fields g(sj,"scf.smearing");
+    std::string kind="fd"; double width=-1.0; int order=-1;
+    g.Get("kind",kind); g.Get("width",width); g.Get("order",order); g.Done();
+    if (!(width>=0.0)) throw std::runtime_error("deck: scf.smearing.width -- To fix this, please state the width sigma in Hartree (>= 0; 0 = integer fills)");
+    using K=Smearing::Kind;
+    if      (kind=="fd")       { p.SmearingKind=K::FermiDirac; }
+    else if (kind=="mv")       { p.SmearingKind=K::MarzariVanderbilt; }
+    else if (kind=="gaussian") { p.SmearingKind=K::MethfesselPaxton; if (order>0) throw std::runtime_error("deck: scf.smearing.order with kind \"gaussian\" (MP order 0) -- To fix this, please use kind \"mp\" for order >= 1"); order=0; }
+    else if (kind=="mp")
+    {
+        p.SmearingKind=K::MethfesselPaxton; if (order<0) order=1;
+        if (order>5) throw std::runtime_error("deck: scf.smearing.order "+std::to_string(order)+" -- To fix this, please state an order "
+                                              "from 1 to 5: higher orders push the occupations further outside [0, 1] (MP5 reaches -0.07 / 1.07) "
+                                              "for no practical gain (1 or 2 is the usual choice)");
+    }
+    else throw std::runtime_error("deck: scf.smearing.kind = \""+kind+"\" is not one of: fd, gaussian, mp, mv");
+    if (order>=0 && kind!="mp" && kind!="gaussian")
+        throw std::runtime_error("deck: scf.smearing.order is Methfessel-Paxton's -- To fix this, please drop it for kind \""+kind+"\"");
+    p.SmearingkT=width;
+    p.SmearingOrder= order>=0 ? order : 1;
+}
+static void FromJsonUnfiled(const json& j, SCFParams& p)
+{
+    Fields f(j,"scf");
+    if (j.contains("minDeltaRho"))           // RETIRED 2026-10-22 (D-MINDRHO): never silently re-read with a new meaning
+        throw std::runtime_error("deck: scf.minDeltaRho is RETIRED -- the gate is now scf.minDeltaRhoPerElectron, the L1 residual per "
+                                 "electron on the run's quadrature (the old number meant something different per mixer)");
+    f.Get("NMaxIter",p.NMaxIter); f.GetGate("minDeltaRhoPerElectron",p.MinΔρPerElectron); f.GetEnum("deltaRhoMeasure",p.Δρmeasure,kMeasure);
+    f.GetGate("minDeltaFD",p.MinΔFD); f.GetGate("minDeltaE",p.MinΔE); f.GetGate("minVirial",p.MinVirial); f.GetGate("minFD",p.MinFD);
+    f.GetEnum("mixer",p.Mixer,kMixing); f.Get("startingRelaxRo",p.StartingRelaxRo); f.Get("maxRelaxRo",p.MaxRelaxRo); f.Get("minRelaxRo",p.MinRelaxRo); f.Get("mergeTol",p.MergeTol); f.GetEnum("degenerateLevelFill",p.DegenerateLevels,kDegenerateFill); f.Get("verbose",p.Verbose);
+    f.Get("xcCuspDeficit",p.XCCuspDeficit); f.Get("kerkerG0",p.KerkerG0); f.Get("useMOM",p.UseMOM);
+    f.Get("pulayDepth",p.PulayDepth); f.Get("pulayStart",p.PulayStart); f.Get("momStartIter",p.MOMStartIter);
+    SmearingFromJson(f,p); f.Get("momSmearPenalty",p.MOMSmearPenalty); f.Get("stopOnAccelExhausted",p.StopOnAccelExhausted);
+    if (j.contains("momGuard"))
+    {
+        Fields g(f.At("momGuard"),"scf.momGuard");
+        g.Get("holePersistence",p.Guard.HolePersistence); g.Get("maxReleases",p.Guard.MaxReleases); g.Done();
+    }
+    else f.At("momGuard");
+    f.At("recipe");   // `scf.recipe`, the stage's material regime: not an SCFParams knob -- the RunSpec reader reads it beside them (RecipeOf)
+    f.Done();
+}
+//! A stage's `scf.recipe` (qchem.SCFRecipe; doc/SCFRobustnessPlan.md R4.1 as ruled for B5): Auto when absent, so every older deck reads as
+//! it did (decks stay backward compatible, user convention 2026-11-12).  An unknown name throws, listing the legal ones.
+static SCFRecipe RecipeOf(const json& scf, const std::string& path)
+{
+    SCFRecipe r=SCFRecipe::Auto;
+    if (!scf.contains("recipe")) return r;
+    const json one{{"recipe",scf.at("recipe")}};
+    Fields rf(one,path); rf.GetEnum("recipe",r,kRecipe); rf.Done();
+    return r;
+}
+//! A stage's `scf` block as the record writes it: the knobs and the recipe.
+static json StageScfJson(const SCFParams& p, SCFRecipe r) {json j=ToJson(p); j["recipe"]=NameOf(r,kRecipe); return j;}
+
+//=== AcceleratorParams ===================================================================================================
+static json DiisJson(const SCFAccelerators::DIISParams& d)
+{ return {{"nProj",d.Nproj},{"engageBelowFD",d.EngageBelowFD},{"svTol",d.SVTol},{"svTolRel",d.SVTolRel}}; }
+static void DiisFromJson(const json& j, SCFAccelerators::DIISParams& d, const std::string& path)
+{
+    Fields f(j,path); f.Get("nProj",d.Nproj); f.Get("engageBelowFD",d.EngageBelowFD); f.Get("svTol",d.SVTol); f.Get("svTolRel",d.SVTolRel); f.Done();
+}
+static json GdmJson(const SCFAccelerators::GDMParams& g)
+{
+    return {{"engageBelowFD",g.EngageBelowFD},{"trust",g.Trust},{"trustBackoff",g.TrustBackoff},{"trustMin",g.TrustMin},{"pcFloor",g.PCFloor},
+            {"aufbauTol",g.AufbauTol},{"aufbauMaxRepicks",g.AufbauMaxRepicks}};
+}
+static void GdmFromJson(const json& j, SCFAccelerators::GDMParams& g, const std::string& path)
+{
+    Fields f(j,path); f.Get("engageBelowFD",g.EngageBelowFD); f.Get("trust",g.Trust); f.Get("trustBackoff",g.TrustBackoff); f.Get("trustMin",g.TrustMin);
+    f.Get("pcFloor",g.PCFloor); f.Get("aufbauTol",g.AufbauTol); f.Get("aufbauMaxRepicks",g.AufbauMaxRepicks); f.Done();
+}
+// An unstated knob (the library struct holds no recipe) is not written; a resolved chain writes every key.
+json ToJson(const SCFAccelerators::AcceleratorParams& o)
+{
+    json j=json::object(), l=json::object();
+    if (o.diis) j["diis"]=DiisJson(*o.diis);
+    if (o.gdm)  j["gdm"]=GdmJson(*o.gdm);
+    if (o.ladderGdm)      l["gdm"]=GdmJson(*o.ladderGdm);
+    if (o.ladderEThresh)  l["eThresh"]=*o.ladderEThresh;
+    if (o.ladderStall)    l["stall"]=*o.ladderStall;
+    if (o.ladderFloor)    l["floor"]=*o.ladderFloor;
+    if (o.ladderSwitchAt) l["switchAt"]=*o.ladderSwitchAt;
+    if (o.ladderSignal)   l["signal"]=NameOf(*o.ladderSignal,kSignal);
+    if (!l.empty()) j["ladder"]=l;
+    return j;
+}
+static void FromJsonUnfiled(const json& j, SCFAccelerators::AcceleratorParams& o)
+{
+    // A stated sub-record lands on what \a o holds, or on a value-initialized record where it holds none.
+    auto at=[](auto& opt) -> auto& { if (!opt) opt.emplace(); return *opt; };
+    auto get=[](Fields& f, const json& l, const char* key, auto& opt)
+    { using V=typename std::remove_reference_t<decltype(opt)>::value_type; if (l.contains(key)) { V v{}; f.Get(key,v); opt=v; } else f.At(key); };
+    Fields f(j,"acceleratorOptions");
+    if (j.contains("diis")) DiisFromJson(f.At("diis"),at(o.diis),"acceleratorOptions.diis"); else f.At("diis");
+    if (j.contains("gdm"))  GdmFromJson (f.At("gdm"), at(o.gdm), "acceleratorOptions.gdm");  else f.At("gdm");
+    if (j.contains("ladder"))
+    {
+        const json& l=f.At("ladder");
+        Fields lf(l,"acceleratorOptions.ladder");
+        if (l.contains("gdm")) GdmFromJson(lf.At("gdm"),at(o.ladderGdm),"acceleratorOptions.ladder.gdm"); else lf.At("gdm");
+        get(lf,l,"eThresh",o.ladderEThresh); get(lf,l,"stall",o.ladderStall); get(lf,l,"floor",o.ladderFloor); get(lf,l,"switchAt",o.ladderSwitchAt);
+        if (l.contains("signal")) { SCFAccelerators::ScheduleSignal sg{}; lf.GetEnum("signal",sg,kSignal); o.ladderSignal=sg; } else lf.At("signal");
+        lf.Done();
+    }
+    else f.At("ladder");
+    f.Done();
+}
+//! The accelerator block as STATED (the inverse of the reader above: an unset knob is not written, so the kind's default decides on reload).
+//! A molecule's or an atom's record writes this; the solid's writes its RESOLVED chain (\c AcceleratorParams).
+static json StatedJson(const AcceleratorOptions& o)
+{
+    auto put=[](json& j, const char* k, const auto& v){ if (v) j[k]=*v; };
+    auto gdm=[&](const AcceleratorOptions::GDM& g)
+    {
+        json j=json::object();
+        put(j,"engageBelowFD",g.engageBelowFD); put(j,"trust",g.trust); put(j,"trustBackoff",g.trustBackoff); put(j,"trustMin",g.trustMin);
+        put(j,"pcFloor",g.pcFloor); put(j,"aufbauTol",g.aufbauTol); put(j,"aufbauMaxRepicks",g.aufbauMaxRepicks);
+        return j;
+    };
+    json j=json::object(), d=json::object(), l=json::object();
+    put(d,"nProj",o.diis.nProj); put(d,"engageBelowFD",o.diis.engageBelowFD); put(d,"svTol",o.diis.svTol); put(d,"svTolRel",o.diis.svTolRel);
+    if (!d.empty()) j["diis"]=d;
+    if (const json g=gdm(o.gdm); !g.empty()) j["gdm"]=g;
+    if (const json g=gdm(o.ladder.gdm); !g.empty()) l["gdm"]=g;
+    put(l,"eThresh",o.ladder.eThresh); put(l,"stall",o.ladder.stall); put(l,"floor",o.ladder.floor); put(l,"switchAt",o.ladder.switchAt);
+    if (o.ladder.signal) l["signal"]=NameOf(*o.ladder.signal,kSignal);
+    if (!l.empty()) j["ladder"]=l;
+    return j;
+}
+
+// The ACCELERATOR BLOCK (V-FACADE-PARITY P0b-1): a deck states only the knobs it means; the rest are the kind's defaults (a periodic
+// run: the GPW production recipe), filled by the setup -- and the RECORD writes the resolved, complete chain (ToJson(RunSpec)).
+template <class T> static void GetOpt(Fields& f, const json& j, const char* k, std::optional<T>& v)
+{ if (j.contains(k)) { T x{}; f.Get(k,x); v=x; } else f.At(k); }
+static void GdmOptFromJson(const json& j, AcceleratorOptions::GDM& g, const std::string& path)
+{
+    Fields f(j,path);
+    GetOpt(f,j,"engageBelowFD",g.engageBelowFD); GetOpt(f,j,"trust",g.trust); GetOpt(f,j,"trustBackoff",g.trustBackoff); GetOpt(f,j,"trustMin",g.trustMin);
+    GetOpt(f,j,"pcFloor",g.pcFloor); GetOpt(f,j,"aufbauTol",g.aufbauTol); GetOpt(f,j,"aufbauMaxRepicks",g.aufbauMaxRepicks);
+    f.Done();
+}
+static void FromJsonUnfiled(const json& j, AcceleratorOptions& o)
+{
+    Fields f(j,"acceleratorOptions");
+    if (j.contains("diis"))
+    {
+        const json& d=f.At("diis"); Fields df(d,"acceleratorOptions.diis");
+        GetOpt(df,d,"nProj",o.diis.nProj); GetOpt(df,d,"engageBelowFD",o.diis.engageBelowFD); GetOpt(df,d,"svTol",o.diis.svTol); GetOpt(df,d,"svTolRel",o.diis.svTolRel);
+        df.Done();
+    }
+    else f.At("diis");
+    if (j.contains("gdm")) GdmOptFromJson(f.At("gdm"),o.gdm,"acceleratorOptions.gdm"); else f.At("gdm");
+    if (j.contains("ladder"))
+    {
+        const json& l=f.At("ladder");
+        Fields lf(l,"acceleratorOptions.ladder");
+        if (l.contains("gdm")) GdmOptFromJson(lf.At("gdm"),o.ladder.gdm,"acceleratorOptions.ladder.gdm"); else lf.At("gdm");
+        GetOpt(lf,l,"eThresh",o.ladder.eThresh); GetOpt(lf,l,"stall",o.ladder.stall); GetOpt(lf,l,"floor",o.ladder.floor); GetOpt(lf,l,"switchAt",o.ladder.switchAt);
+        if (l.contains("signal")) { SCFAccelerators::ScheduleSignal sg{}; lf.GetEnum("signal",sg,kSignal); o.ladder.signal=sg; } else lf.At("signal");
+        lf.Done();
+    }
+    else f.At("ladder");
+    f.Done();
+}
+
+//=== MeshParams =================================================================================
+json PartitionJson(const qcMesh::PartitionRecipe& p)
+{
+    return {{"cell",NameOf(p.cell,kPartCell)},{"normalisation",NameOf(p.normalisation,kPartNorm)},{"shift",NameOf(p.shift,kPartShift)},
+            {"laquaRCut",p.laquaRCut}};
+}
+json ToJson(const qcMesh::MeshParams& m)
+{
+    json j={{"radial",NameOf(m.radial,kRadial)},{"nRadial",m.nRadial},{"mhlM",m.mhl_m},{"mhlAlpha",m.mhl_alpha},{"logStart",m.logStart},
+            {"logStop",m.logStop},{"de2Alpha",m.de2_alpha},{"de2RMin",m.de2_rMin},{"de2RMax",m.de2_rMax},{"angular",NameOf(m.angular,kAngular)},{"angularDegree",m.angularDegree},{"angRot",m.angRot},
+            {"beckeOrder",m.beckeOrder},{"nUniform",m.nUniform},{"eCut",m.eCut},{"relCutoff",m.relCutoff},
+            {"cellKind",NameOf(qcMesh::UnitCellKind(m.cellKind),kCell)},{"beckeEps",m.beckeEps},
+            {"partition",PartitionJson(m.partition)}};
+    if (m.partition.cell==qcMesh::PartitionCell::SSF) j.erase("beckeOrder");   // SSF has no order: the reader refuses one beside it
+    return j;
+}
+//! The kind alone (sized by eps), with its partition when one is stated: the record reloads to the same run.
+json KindAloneJson(const qcMesh::MeshParams& m)
+{
+    json j={{"cellKind","Becke"}};
+    if (!(m.partition==qcMesh::PartitionRecipe{})) j["partition"]=PartitionJson(m.partition);
+    return j;
+}
+//! THE PARTITION'S PAPER NAMES: each a published combination of the three axes (qchem.Mesh.Recipe, PartitionRecipe), the shorthand a deck
+//! may state as `mesh.partition: "<name>"` instead of the object.
+struct PartitionPaper { const char* name; qcMesh::PartitionCell cell; qcMesh::PartitionNormalisation norm; qcMesh::PartitionShift shift; };
+constexpr PartitionPaper kPartitionPapers[] = {
+    {"Becke",             qcMesh::PartitionCell::Becke, qcMesh::PartitionNormalisation::Plain, qcMesh::PartitionShift::None},              // Becke 1988
+    {"BeckeSizeAdjusted", qcMesh::PartitionCell::Becke, qcMesh::PartitionNormalisation::Plain, qcMesh::PartitionShift::BraggSlater},       // Becke 1988, appendix
+    {"TreutlerAhlrichs",  qcMesh::PartitionCell::Becke, qcMesh::PartitionNormalisation::Plain, qcMesh::PartitionShift::TreutlerAhlrichs},  // Treutler-Ahlrichs 1995
+    {"SSF",               qcMesh::PartitionCell::SSF,   qcMesh::PartitionNormalisation::Plain, qcMesh::PartitionShift::None},              // Stratmann-Scuseria-Frisch 1996
+    {"ModifiedBecke",     qcMesh::PartitionCell::Becke, qcMesh::PartitionNormalisation::Laqua, qcMesh::PartitionShift::None}};             // Laqua-Kussmann-Ochsenfeld 2018
+static void PartitionFromJson(const json& j, qcMesh::PartitionRecipe& p)
+{
+    if (j.is_string())
+    {
+        const std::string n=j.get<std::string>();
+        for (const PartitionPaper& x : kPartitionPapers)
+            if (n==x.name) { p.cell=x.cell; p.normalisation=x.norm; p.shift=x.shift; return; }
+        std::string legal;
+        for (const PartitionPaper& x : kPartitionPapers) legal+=(legal.empty() ? "" : ", ")+std::string(x.name);
+        throw std::runtime_error("deck: 'mesh.partition' \""+n+"\" is not a published partition ("+legal+"), nor an object {cell, normalisation, shift}");
+    }
+    Fields f(j,"mesh.partition");
+    f.GetEnum("cell",p.cell,kPartCell); f.GetEnum("normalisation",p.normalisation,kPartNorm); f.GetEnum("shift",p.shift,kPartShift);
+    f.Get("laquaRCut",p.laquaRCut);
+    f.Done();
+    if (!(p.laquaRCut>0.0)) throw std::runtime_error("deck: 'mesh.partition.laquaRCut' must be > 0 (bohr), got "+std::to_string(p.laquaRCut));
+}
+static void FromJsonUnfiled(const json& j, qcMesh::MeshParams& m)
+{
+    Fields f(j,"mesh");
+    f.GetEnum("radial",m.radial,kRadial); f.Get("nRadial",m.nRadial); f.Get("mhlM",m.mhl_m); f.Get("mhlAlpha",m.mhl_alpha);
+    f.Get("logStart",m.logStart); f.Get("logStop",m.logStop);
+    f.Get("de2Alpha",m.de2_alpha); f.Get("de2RMin",m.de2_rMin); f.Get("de2RMax",m.de2_rMax); f.GetEnum("angular",m.angular,kAngular);
+    f.Get("angularDegree",m.angularDegree); f.Get("angRot",m.angRot); f.Get("beckeOrder",m.beckeOrder); f.Get("nUniform",m.nUniform);
+    f.Get("eCut",m.eCut); f.Get("relCutoff",m.relCutoff); { qcMesh::UnitCellKind k=m.cellKind; f.GetEnum("cellKind",k,kCell); m.cellKind=qcMesh::CellKind::RecipeStated(k); } f.Get("beckeEps",m.beckeEps);
+    if (j.contains("partition")) PartitionFromJson(f.At("partition"), m.partition); else f.At("partition");
+    // SSF's cell function has no order: a stated beckeOrder beside it would be silently unread (user ruling 2026-12-08, the design note).
+    if (m.partition.cell==qcMesh::PartitionCell::SSF && j.contains("beckeOrder"))
+        throw std::runtime_error("deck: 'mesh.beckeOrder' is stated with the SSF partition, whose cell function has no order -- To fix this, "
+                                 "please drop mesh.beckeOrder, or state partition cell Becke");
+    f.Done();
+}
+
+//=== RunPolicySpec ==============================================================================
+// Only STATED routes are written (an unset optional is "not stated": the umbrella / default decides), so a record reloads to the same
+// policy and a later `--set policy.cp2kCompat=true` still means what it says.  The RESOLVED table goes in provenance.policy.
+json ToJson(const RunPolicySpec& p)
+{
+    json j={{"cp2kCompat",p.cp2kCompat}};
+    if (p.xcDMMix) j["xcDMMix"]=*p.xcDMMix;
+    if (p.xcDMBoost!=1.0) j["xcDMBoost"]=p.xcDMBoost;
+    auto put=[&](const char* k, const std::optional<bool>& v){ if (v) j[k]=*v; };
+    put("dmLowRank",p.dmLowRank); put("streamFold",p.streamFold); put("mixRhoM",p.mixRhoM); put("xcFromDM",p.xcFromDM);
+    put("imposeSymmetry",p.imposeSymmetry); put("beckeXC",p.beckeXC); put("dAwareScreen",p.dAwareScreen); put("hubbardEigen",p.hubbardEigen); put("prefactorTaskList",p.prefactorTaskList);
+    return j;
+}
+static void FromJsonUnfiled(const json& j, RunPolicySpec& p)
+{
+    Fields f(j,"policy");
+    f.Get("cp2kCompat",p.cp2kCompat);
+    if (j.contains("xcDMMix")) { double m=0; f.Get("xcDMMix",m); p.xcDMMix=m; } else f.At("xcDMMix");
+    f.Get("xcDMBoost",p.xcDMBoost);
+    auto get=[&](const char* k, std::optional<bool>& v){ if (j.contains(k)) { bool b=false; f.Get(k,b); v=b; } else f.At(k); };
+    get("dmLowRank",p.dmLowRank); get("streamFold",p.streamFold); get("mixRhoM",p.mixRhoM); get("xcFromDM",p.xcFromDM);
+    get("imposeSymmetry",p.imposeSymmetry); get("beckeXC",p.beckeXC); get("dAwareScreen",p.dAwareScreen); get("hubbardEigen",p.hubbardEigen); get("prefactorTaskList",p.prefactorTaskList);
+    f.Done();
+}
+
+//=== RunOptions ===========================================================================
+namespace
+{
+std::vector<double> ToEV(const std::vector<double>& v) { std::vector<double> o; for (double x : v) o.push_back(deck::ToEV(x)); return o; }
+std::vector<double> FromEV(const std::vector<double>& v) { std::vector<double> o; for (double x : v) o.push_back(x/kHaToEV); return o; }
+using deck::ToEV;   // the scalar one (module linkage, DeckShared): the vector overload above must not hide it
+
+json ToJson(const Hamiltonian::HubbardManifold& h)
+{
+    return {{"site",h.site},{"l",h.l},{"U_eV",ToEV(h.U)},{"Uirrep_eV",ToEV(h.Uirrep)},{"alpha_eV",ToEV(h.alpha)},
+            {"alphaUp_eV",ToEV(h.alphaUp)},{"alphaDown_eV",ToEV(h.alphaDown)},{"alphaSlot_eV",ToEV(h.alphaSlot)},
+            {"orthoAtomic",h.orthoAtomic},{"projector",NameOf(h.projector,kProjector)}};
+    // (atomicFunction is not written: the facade derives it from the pseudo-atom, deterministically.)
+}
+void FromJson(const json& j, Hamiltonian::HubbardManifold& h, const std::string& path)
+{
+    Fields f(j,path);
+    f.Get("site",h.site); f.Get("l",h.l);
+    double u=h.U*kHaToEV; f.Get("U_eV",u); h.U=u/kHaToEV;                                   // eV in the file, a.u. in RAM
+    std::vector<double> ui=ToEV(h.Uirrep); f.Get("Uirrep_eV",ui); h.Uirrep=FromEV(ui);
+    double al=h.alpha*kHaToEV; f.Get("alpha_eV",al); h.alpha=al/kHaToEV;
+    double au=h.alphaUp*kHaToEV;   f.Get("alphaUp_eV",au);   h.alphaUp=au/kHaToEV;     // spin-resolved parts, ADDED to alpha_eV
+    double ad=h.alphaDown*kHaToEV; f.Get("alphaDown_eV",ad); h.alphaDown=ad/kHaToEV;
+    std::vector<double> as=ToEV(h.alphaSlot); f.Get("alphaSlot_eV",as); h.alphaSlot=FromEV(as);   // per U slot, ADDED to alpha_eV
+    // RETIRED 2026-10-25 (HubbardProjectorPlan increment 5): the site-LMultiplet contraction.  A record written before then
+    // carries the inert defaults ("radial": [], "atomicRadial": false), which still load; asking for a contraction does not.
+    std::vector<double> radial; bool atomicRadial=false;
+    f.Get("radial",radial); f.Get("atomicRadial",atomicRadial);
+    if (!radial.empty() || atomicRadial)
+        throw std::runtime_error("deck: "+path+": \"radial\" / \"atomicRadial\" are retired (2026-10-25) -- the +U projector is the "
+                                 "pseudo-atom orbital by default (\"projector\": \"pseudoAtomic\"); \"siteLMultiplets\" names CP2K's LOWDIN manifold");
+    f.Get("orthoAtomic",h.orthoAtomic);
+    f.GetEnum("projector",h.projector,kProjector);
+    f.Done();
+}
+} // anon
+static void SymmetryChoicesToJson(const RunOptions& o, json& out);   // below, beside its reader
+
+//! \brief THE RUN'S OPTIONS as a schema-2 deck writes them (V-FACADE-PARITY P0, 2026-11-17): the STRUCTURE-NEUTRAL keys at the top
+//! (the spin group and multiplicity, the electron count and charge, the pseudopotential set, the model, the seed, the orthogonalisation,
+//! the imposed symmetry, the per-site spins, the accelerator, the label, the accuracy target, the XC choices with their mesh), and the
+json ToJson(const RunOptions& o)
+{
+    json species=json::array();
+    for (const auto& s : o.species) species.push_back({s.first,s.second});
+    json hub=json::array();
+    for (const auto& h : o.solid.hubbard) hub.push_back(ToJson(h));
+    json solid={{"densityEcut",o.solid.densityEcut},{"ladderFactor",o.solid.ladderFactor},
+            {"images",NameOf(o.solid.images,kImages)},{"kShift",{o.solid.kShift.x,o.solid.kShift.y,o.solid.kShift.z}},
+            {"tolerances",ToJson(o.solid.tolerances)},{"policy",ToJson(o.solid.policy)},{"hubbard",hub},
+            {"perKFermiLevels",o.solid.perKFermiLevels},
+            {"xcOrbitalTables",NameOf(o.solid.xcOrbitalTables,kOrbitalTables)},
+            {"xcPointsRetention",NameOf(o.solid.xcPointsRetention,kXCPointsRetention)},
+            {"xcRungFeed",NameOf(o.solid.xcRungFeed,kXCRungFeed)},
+            {"cellStrainAllowance",o.solid.cellStrainAllowance},
+            {"numBands",o.solid.numBands},
+            {"spinsShareFermi",o.solid.spinsShareFermi},{"greyImposition",o.solid.greyImposition},{"momFromSeed",o.solid.momFromSeed},
+            {"siteCharges",o.solid.siteCharges}};
+    if (o.solid.cutoffFactor) solid["cutoffFactor"]=*o.solid.cutoffFactor;   // stated only: unstated is the solid's default, and at accuracy 0 a refusal
+    if (o.solid.quadratureMeshSymmetric) solid["meshSymmetric"]=*o.solid.quadratureMeshSymmetric;   // stated only: unstated is policy QuadratureMeshInvariance
+    if (o.solid.grid.eta) solid["accuracyCalibration"]={{"vlocLong",o.solid.grid.eta->vlocLong},{"density",o.solid.grid.eta->density}};   // stated only
+    if (o.solid.grid.vlocRoutingEta!=BasisSet::Gaussian::GridAccuracy{}.vlocRoutingEta) solid["accuracyCalibration"]["vlocRouting"]=o.solid.grid.vlocRoutingEta;
+    if (o.solid.grid.etaTailEnergy!=BasisSet::Gaussian::GridAccuracy{}.etaTailEnergy) solid["accuracyCalibration"]["imageTailEnergy"]=o.solid.grid.etaTailEnergy;
+    if (o.solid.grid.etaTailMatrix!=BasisSet::Gaussian::GridAccuracy{}.etaTailMatrix) solid["accuracyCalibration"]["imageTailMatrix"]=o.solid.grid.etaTailMatrix;
+    if (o.solid.grid.rungGateC!=BasisSet::Gaussian::GridAccuracy{}.rungGateC) solid["accuracyCalibration"]["rungGateC"]=o.solid.grid.rungGateC;
+    if (o.solid.grid.pairRoutingEtaE.coefficient!=BasisSet::Gaussian::kPairRoutingEtaEnergy.coefficient)
+        solid["accuracyCalibration"]["pairRoutingE"]=o.solid.grid.pairRoutingEtaE.coefficient;
+    if (o.solid.grid.pairRoutingEtaH.coefficient!=BasisSet::Gaussian::kPairRoutingEtaMatrix.coefficient)
+        solid["accuracyCalibration"]["pairRoutingH"]=o.solid.grid.pairRoutingEtaH.coefficient;
+    if (o.solid.grid.relCutoffSafety!=BasisSet::Gaussian::GridAccuracy{}.relCutoffSafety) solid["accuracyCalibration"]["relCutoffSafety"]=o.solid.grid.relCutoffSafety;
+    if (o.solid.grid.samplerEta!=BasisSet::Gaussian::GridAccuracy{}.samplerEta) solid["accuracyCalibration"]["samplerEta"]=o.solid.grid.samplerEta;
+    if (o.solid.grid.samplerResidualMargin!=BasisSet::Gaussian::GridAccuracy{}.samplerResidualMargin)
+        solid["accuracyCalibration"]["samplerResidualMargin"]=o.solid.grid.samplerResidualMargin;
+    if (o.solid.firstIterateMargin!=kFirstIterateMargin) solid["firstIterateMargin"]=o.solid.firstIterateMargin;
+    if (o.solid.quotientAllowance!=kQuotientAllowance) solid["quotientAllowance"]=o.solid.quotientAllowance;
+    if (o.solid.auditFootprint!=kAuditFootprintCalibration)
+        solid["auditFootprint"]={{"eta",o.solid.auditFootprint.eta},{"kappa",o.solid.auditFootprint.kappa},{"bandLow",o.solid.auditFootprint.bandLow},
+                                 {"bandHigh",o.solid.auditFootprint.bandHigh}};
+    if (o.solid.beckeLadder!=qcMesh::BeckeLadderCalibration{})
+        solid["beckeLadder"]={{"angularError53",o.solid.beckeLadder.angularError53},{"angularFactor",o.solid.beckeLadder.angularFactor},
+                              {"radialError100",o.solid.beckeLadder.radialError100},{"radialFactor",o.solid.beckeLadder.radialFactor},
+                              {"radialShare",o.solid.beckeLadder.radialShare},{"angRot",o.solid.beckeLadder.angRot}};
+    json out={{"Nelec",o.Nelec},{"charge",o.charge},{"multiplicity",o.multiplicity},{"spin",NameOf(o.spin,kSpin)},
+            {"pp",o.pp.value_or(kSolidDefaultPP)},{"species",species},{"model",Hamiltonian::Name(o.model.value_or(kSolidDefaultModel))},
+            {"seed",NameOf(o.seed,kSeed)},{"ortho",NameOf(o.ortho.value_or(kSolidDefaultOrtho),kOrtho)},{"orthoTol",o.orthoTol},
+            {"imposeSymmetry",o.imposeSymmetry},{"symmetryTol",o.symmetryTol},{"snapToSymmetry",o.snapToSymmetry},
+            {"spins",o.spins},{"accelerator",NameOf(o.accelerator,kAcc)},
+            {"label",o.label},{"saveStateTo",o.saveStateTo},
+            {"accuracy",o.accuracy.eps},
+            {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)}}},
+            {"mesh",o.quadratureMeshKindOnly ? KindAloneJson(*o.quadratureMesh) : ToJson(o.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault()))},   // the kind alone round-trips as the kind alone
+            {"solid",solid}};
+    SymmetryChoicesToJson(o,out);   // only when stated
+    if (o.dispersion!=Hamiltonian::Dispersion::None) out["dispersion"]=NameOf(o.dispersion,kDispersion);   // only when stated: older records reload unchanged
+    return out;
+}
+
+static void SolidBlockFromJson(const json& j, RunOptions& o)
+{
+    Fields f(j,"solid");
+    f.Get("densityEcut",o.solid.densityEcut); GetOpt(f,j,"cutoffFactor",o.solid.cutoffFactor); f.Get("ladderFactor",o.solid.ladderFactor);
+    if (j.contains("raster"))
+        throw std::runtime_error("deck: 'solid.raster' is retired (C2 step 3, doc/GridEpsilonPlan.md §1): the rasters are SIZED from "
+                                 "'solid.accuracy' -- drop the key; to give them yourself state \"accuracy\": 0 and tolerances.rasterX "
+                                 "(0 = the ball's own raster, the old BallOnly)");
+    f.GetEnum("images",o.solid.images,kImages);
+    if (j.contains("kShift"))
+    {
+        const json& k=f.At("kShift");
+        if (!k.is_array() || k.size()!=3) throw std::runtime_error("deck: 'solid.kShift' must be [x,y,z], got "+k.dump());
+        o.solid.kShift=rvec3_t(k.at(0).get<double>(),k.at(1).get<double>(),k.at(2).get<double>());
+    }
+    else f.At("kShift");
+    if (j.contains("tolerances")) FromJson(f.At("tolerances"),o.solid.tolerances); else f.At("tolerances");
+    f.Get("accuracy",o.accuracy.eps);   // the DEPRECATED alias of the top-level `accuracy` (warned and both-refused by ReadRunOptions)
+    if (!(o.accuracy.eps>=0.0)) throw std::runtime_error("deck: 'solid.accuracy' (Ha per atom on an energy run, per matrix element on a geometry run) "
+                                                         "must be >= 0 (0 = no target: the rasters tolerances.rasterX ... state)");
+    if (j.contains("beckeLadder"))   // STATED (expert): where a geometry run's pilot enters the Becke ladder
+    {
+        Fields c(f.At("beckeLadder"),"solid.beckeLadder");
+        qcMesh::BeckeLadderCalibration& b=o.solid.beckeLadder;
+        c.Get("angularError53",b.angularError53); c.Get("angularFactor",b.angularFactor); c.Get("radialError100",b.radialError100);
+        c.Get("radialFactor",b.radialFactor); c.Get("radialShare",b.radialShare); c.Get("angRot",b.angRot);
+        c.Done();
+        if (!(b.angularError53>0.0 && b.radialError100>0.0))
+            throw std::runtime_error("deck: 'solid.beckeLadder' errors are measured max|dH_xc| values, > 0");
+        if (!(b.angularFactor>0.0 && b.angularFactor<1.0 && b.radialFactor>0.0 && b.radialFactor<1.0 && b.radialShare>0.0 && b.radialShare<=1.0))
+            throw std::runtime_error("deck: 'solid.beckeLadder' factors are falls per rung, in (0, 1), and radialShare is in (0, 1]");
+    }
+    f.Get("firstIterateMargin",o.solid.firstIterateMargin);   // STATED (expert): the first-iterate floor's margin, Ha per atom
+    if (!(o.solid.firstIterateMargin>=0.0))
+        throw std::runtime_error("deck: 'solid.firstIterateMargin' is Ha per atom below the free-atom reference, >= 0");
+    f.Get("quotientAllowance",o.solid.quotientAllowance);   // STATED (expert): the quotient range audit's allowance factor
+    if (!(o.solid.quotientAllowance>=0.0))
+        throw std::runtime_error("deck: 'solid.quotientAllowance' is a relative matrix error, >= 0");
+    if (j.contains("auditFootprint"))   // STATED (expert): the audit RSS policy's calibration (absent = its measured record)
+    {
+        Fields c(f.At("auditFootprint"),"solid.auditFootprint");
+        AuditFootprintCalibration& a=o.solid.auditFootprint;
+        c.Get("eta",a.eta); c.Get("kappa",a.kappa); c.Get("bandLow",a.bandLow); c.Get("bandHigh",a.bandHigh);
+        c.Done();
+        if (!(a.eta>0.0 && a.kappa>=0.0 && a.bandLow>0.0 && a.bandLow<=a.bandHigh))
+            throw std::runtime_error("deck: 'solid.auditFootprint' needs eta > 0, kappa >= 0 (bytes per raster point) and 0 < bandLow <= bandHigh");
+    }
+    if (j.contains("accuracyCalibration"))   // STATED (expert); absent = self-calibrated by the run's pilot audit
+    {
+        // the raster eta is stated by the block (an empty one = rigorous, eta 1); a block holding ONLY the non-raster calibrations
+        // (imageTailEnergy / imageTailMatrix, imageTail = imageTailEnergy's alias: the image-tail screen's η_tail,E / η_tail,H; vlocRouting: V_loc long's routing; rungGateC: the ladder's rung gate; relCutoffSafety: the pair rule's stiffness; samplerEta / samplerResidualMargin: the rho-tilde sampler's) leaves the rasters self-calibrated
+        const json& cj=j.at("accuracyCalibration");
+        bool onlyNonRaster=cj.is_object() && !cj.empty();
+        if (cj.is_object()) for (auto it=cj.begin(); it!=cj.end(); ++it)
+            if (it.key()!="vlocRouting" && it.key()!="imageTail" && it.key()!="imageTailEnergy" && it.key()!="imageTailMatrix" && it.key()!="rungGateC" && it.key()!="relCutoffSafety" && it.key()!="samplerEta" && it.key()!="samplerResidualMargin"
+                && it.key()!="pairRoutingE" && it.key()!="pairRoutingH") onlyNonRaster=false;
+        const bool etaStated=!onlyNonRaster;
+        BasisSet::Gaussian::AccuracyCalibration eta;
+        Fields c(f.At("accuracyCalibration"),"solid.accuracyCalibration");
+        c.Get("vlocLong",eta.vlocLong); c.Get("density",eta.density);
+        c.Get("vlocRouting",o.solid.grid.vlocRoutingEta);
+        if (cj.is_object() && cj.contains("imageTail") && cj.contains("imageTailEnergy"))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.imageTail' is the alias of 'imageTailEnergy' (η_tail,E, an energy run's image-tail "
+                                     "calibration): state one, not both");
+        c.Get("imageTail",o.solid.grid.etaTailEnergy);   // the alias (the η_tail,E / η_tail,H split, user 2026-12-14)
+        c.Get("imageTailEnergy",o.solid.grid.etaTailEnergy);
+        c.Get("imageTailMatrix",o.solid.grid.etaTailMatrix);
+        c.Get("rungGateC",o.solid.grid.rungGateC);
+        c.Get("relCutoffSafety",o.solid.grid.relCutoffSafety);
+        c.Get("samplerEta",o.solid.grid.samplerEta);
+        c.Get("samplerResidualMargin",o.solid.grid.samplerResidualMargin);
+        c.Get("pairRoutingE",o.solid.grid.pairRoutingEtaE.coefficient);   // the eta(alpha_max) laws' coefficients; the exponents are the fit's
+        c.Get("pairRoutingH",o.solid.grid.pairRoutingEtaH.coefficient);
+        c.Done();
+        if (!(o.solid.grid.pairRoutingEtaE.coefficient>0.0 && o.solid.grid.pairRoutingEtaH.coefficient>0.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.pairRoutingE' / 'pairRoutingH' are the pair routing's eta = coefficient x alpha_max^b "
+                                     "coefficients (delivered / bound), > 0 (a stated 'solid.tolerances.pairRoutingEps' wins over them)");
+        if (!(o.solid.grid.rungGateC>=0.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.rungGateC' is the C of the ladder's rung gate, >= 0 (0 = no completion rung)");
+        if (!(o.solid.grid.relCutoffSafety>0.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.relCutoffSafety' is the stiffness of the pair->level rule, > 0 (default 2)");
+        if (!(o.solid.grid.samplerEta>0.0 && o.solid.grid.samplerEta<=1.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.samplerEta' is the rho-tilde NUFFT's delivered/bound, in (0, 1] (1 = rigorous)");
+        if (!(o.solid.grid.samplerResidualMargin>0.0 && o.solid.grid.samplerResidualMargin<=1.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.samplerResidualMargin' is the share of the SCF density gate the sampling may use, in (0, 1]");
+        if (!(eta.vlocLong>0.0 && eta.vlocLong<=1.0 && eta.density>0.0 && eta.density<=1.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration' factors are eta = delivered/bound, in (0, 1] (1 = rigorous)");
+        if (!(o.solid.grid.vlocRoutingEta>0.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.vlocRouting' is V_loc long's routing calibration eta = delivered/bound, > 0 "
+                                     "(a stated 'solid.tolerances.vlocEps' wins over it)");
+        if (!(o.solid.grid.etaTailEnergy>=0.0 && o.solid.grid.etaTailMatrix>=0.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.imageTailEnergy' / 'imageTailMatrix' are the image-tail screen's calibrations "
+                                     "eta = delivered/bound (η_tail,E for an energy run, η_tail,H for a geometry run): > 0 replaces the formula in "
+                                     "alpha_min (and, for η_tail,E, a Gamma-only sampling), 0 = the formula; a stated 'solid.tolerances.imageTailEps' "
+                                     "wins over them");
+        if (etaStated) o.solid.grid.eta=eta;
+    }
+    if (j.contains("policy"))     FromJson(f.At("policy"),o.solid.policy);         else f.At("policy");
+    if (j.contains("vxcFit"))             // RETIRED 2026-11-10 (V-XC-ONE-TERM step 3): the fit basis is one of the run's XC choices
+        throw std::runtime_error("deck: 'solid.vxcFit' is retired (2026-11-10): the Vxc fit basis moved into the run's 'xc' object -- "
+                                 "state \"xc\": {\"fit\": \""+(j.at("vxcFit").is_string() ? j.at("vxcFit").get<std::string>() : std::string("Delta"))
+                                 +"\"} (beside \"rho\": \"exact\" | \"fit\")");
+    if (j.contains("hubbard"))
+    {
+        o.solid.hubbard.clear();
+        size_t i=0;
+        for (const auto& h : f.At("hubbard")) { o.solid.hubbard.emplace_back(); FromJson(h,o.solid.hubbard.back(),"solid.hubbard."+std::to_string(i++)); }
+    }
+    else f.At("hubbard");
+    if (j.contains("globalFermi"))           // RETIRED 2026-10-21 (D-FERMI-DEFAULT): never silently re-read with the opposite default
+        throw std::runtime_error("deck: solid.globalFermi is RETIRED -- one Fermi level across the k-mesh is now the DEFAULT for a "
+                                 "smeared run; delete the key (true), or set solid.perKFermiLevels true for the old per-k default (false)");
+    f.Get("perKFermiLevels",o.solid.perKFermiLevels);
+    // unstated = policy QuadratureMeshInvariance; false = the plain atom-centred mesh (RunOptions).  `xcMeshSymmetric` is its old name, read as an
+    // alias (the quadratureMesh rename, user 2026-12-07); both stated is refused.
+    if (j.contains("meshSymmetric") && j.contains("xcMeshSymmetric"))
+        throw std::runtime_error("deck: 'solid.meshSymmetric' and 'solid.xcMeshSymmetric' are both stated -- xcMeshSymmetric is meshSymmetric's old name: state one");
+    GetOpt(f,j,"meshSymmetric",o.solid.quadratureMeshSymmetric);
+    GetOpt(f,j,"xcMeshSymmetric",o.solid.quadratureMeshSymmetric);
+    f.GetEnum("xcOrbitalTables",o.solid.xcOrbitalTables,kOrbitalTables);   // dense | images | auto: a memory-vs-speed trade-off (RunOptions)
+    f.GetEnum("xcPointsRetention",o.solid.xcPointsRetention,kXCPointsRetention);   // keep | rebuild | auto: the pilot's reference meshes across rounds
+    f.GetEnum("xcRungFeed",o.solid.xcRungFeed,kXCRungFeed);   // auto | pairsOnL0 (B) | rungMultiple (C): a cost choice (qchem.XCRungPolicy)
+    f.Get("cellStrainAllowance",o.solid.cellStrainAllowance);   // the strain a geometry session may follow; a cell relax with 0 takes the policy's
+    if (j.contains("forceComplex"))          // RETIRED 2026-11-19 (OpenWork G4, the user: "we can prove rigorously whether it is needed or not")
+        throw std::runtime_error("deck: solid.forceComplex is RETIRED -- real vs complex is decided by the setup from k and the planned "
+                                 "responses (a postSCF hubbardLinearResponse, linear-response hubbardLoop or hubbardFiniteDifference builds "
+                                 "every block complex); delete the key");
+    f.Get("numBands",o.solid.numBands);
+    f.Get("spinsShareFermi",o.solid.spinsShareFermi); f.Get("greyImposition",o.solid.greyImposition); f.Get("momFromSeed",o.solid.momFromSeed);
+    f.Get("siteCharges",o.solid.siteCharges);
+    f.Done();
+}
+
+//! \brief THE SCHEMA CHECK: a deck is SCHEMA 2 (V-FACADE-PARITY P0, 2026-11-17: the structure-neutral options at the top, only the
+//! periodic-only ones in \c solid).  The schema-1 translator that read an old deck's layout is RETIRED (2026-11-18): the GUI's writer
+//! writes schema 2 and migrates a saved schema-1 block at load, and the user ruled that keys may move ("we have no customers right now so
+//! removing keys is fine as long as we update all our decks accordingly"; a banked \c .rNNN.json record that stops resolving is accepted).
+//! So a stated \c "schema": 1, or a key at its schema-1 place (\c solid.multiplicity, ...), is REFUSED by name, naming its schema-2 home
+//! and doc/InputDeck.md §3 -- never read with a guessed meaning.  Returns \a j without its \c schema stamp (the readers' field lists do
+//! not carry it).
+struct MovedKey { const char* old; const char* home; };   // solid.<old> -> <home>
+constexpr MovedKey kSchema1Places[] = {
+    {"Nelec","Nelec"}, {"charge","charge"}, {"multiplicity","multiplicity"}, {"pp","pp"}, {"species","species"}, {"model","model"},
+    {"seed","seed"}, {"ortho","ortho"}, {"orthoTol","orthoTol"}, {"imposeSymmetry","imposeSymmetry"}, {"siteSpins","spins"},
+    {"accelerator","accelerator"}, {"label","label"}, {"saveStateTo","saveStateTo"}, {"xcMesh","mesh"}};
+
+json RequireSchema2(json j)
+{
+    if (!j.is_object()) return j;
+    if (j.contains("schema"))
+    {
+        if (j.at("schema")==json(1))
+            throw std::runtime_error("deck: schema 1 is RETIRED (2026-11-18) -- the structure-neutral options now sit at the top "
+                                     "(solid.multiplicity -> multiplicity, solid.siteSpins -> spins, solid.xcMesh -> mesh, ...) and a "
+                                     "schema-1 solid.multiplicity >= 1 is stated as \"spin\": \"Polarized\" beside it; see doc/InputDeck.md §3");
+        if (j.at("schema")!=json(2))
+            throw std::runtime_error("deck: 'schema' is 2 (or absent), got "+j.at("schema").dump()+"; see doc/InputDeck.md §3");
+        j.erase("schema");
+    }
+    if (j.contains("solid") && j.at("solid").is_object())
+        for (const MovedKey& m : kSchema1Places)
+            if (j.at("solid").contains(m.old))
+                throw std::runtime_error(std::string("deck: 'solid.")+m.old+"' is the RETIRED schema-1 place of '"+m.home+"' -- state it as '"
+                                         +m.home+"'"+(std::string(m.old)=="multiplicity" ? " (and \"spin\": \"Polarized\" for a polarized run: "
+                                                       "schema 1 read multiplicity >= 1 as polarized)" : "")+"; see doc/InputDeck.md §3");
+    return j;
+}
+
+//! The radial atom's block (\c RunOptions::Atom), every field; \c xc only when stated.
+static json AtomBlockJson(const RunOptions::Atom& a)
+{
+    json byL=json::array();
+    for (const auto& [l,e] : a.exponentsByL) byL.push_back({{"l",l},{"exponents",e}});
+    json j={{"type",NameOf(a.type,kAtomType)},{"basisPool",NameOf(a.basisPool,kPool)},{"N",a.N},{"emin",a.emin},{"emax",a.emax},
+            {"exponents",a.exponents},{"ltrim",a.ltrim},{"exponentsByL",byL},{"configuration",a.configuration}};
+    if (a.xc) j["xc"]={{"kind",NameOf(a.xc->kind,kXC)},{"alpha",a.xc->alpha},{"libxcId",a.xc->libxcId},{"libxcCorrId",a.xc->libxcCorrId}};
+    return j;
+}
+static void AtomBlockFromJson(const json& j, RunOptions::Atom& a)
+{
+    Fields f(j,"atom");
+    f.GetEnum("type",a.type,kAtomType); f.GetEnum("basisPool",a.basisPool,kPool); f.Get("N",a.N); f.Get("emin",a.emin); f.Get("emax",a.emax);
+    f.Get("exponents",a.exponents); f.Get("ltrim",a.ltrim);
+    if (j.contains("pseudopotential") || j.contains("valence"))   // RETIRED 2026-12-03 (OOD "Atom options"), and the charge changed meaning with them
+        throw std::runtime_error("deck: 'atom.pseudopotential' / 'atom.valence' are retired (2026-12-03): an atom states its pseudo-atom where every "
+                                 "kind does -- the top-level 'pp' set (an LDA one) and 'species' for its q -- and its 'charge' is then the ion's "
+                                 "REAL net charge (q - electrons), no longer Z minus its valence electrons");
+    f.Get("configuration",a.configuration);
+    if (j.contains("exponentsByL"))
+    {
+        a.exponentsByL.clear(); size_t i=0;
+        for (const auto& e : f.At("exponentsByL"))
+        {
+            Fields ef(e,"atom.exponentsByL."+std::to_string(i++)); int l=0; std::vector<double> x;
+            ef.Get("l",l); ef.Get("exponents",x); ef.Done();
+            a.exponentsByL.emplace_back(l,x);
+        }
+    }
+    else f.At("exponentsByL");
+    if (j.contains("xc"))
+    {
+        Fields xf(f.At("xc"),"atom.xc"); Hamiltonian::XCFunctional x;
+        xf.GetEnum("kind",x.kind,kXC); xf.Get("alpha",x.alpha); xf.Get("libxcId",x.libxcId); xf.Get("libxcCorrId",x.libxcCorrId); xf.Done();
+        a.xc=x;
+    }
+    else f.At("xc");
+    if (j.contains("accelerator"))   // RETIRED 2026-12-03 (OOD "Atom options"): the json escape hatch beside the typed block
+        throw std::runtime_error("deck: 'atom.accelerator' is retired (2026-12-03): an atom states its accelerator where every kind does -- "
+                                 "the type as the top-level 'accelerator', its knobs in 'acceleratorOptions' (diis / gdm / ladder)");
+    f.Done();
+}
+
+//! The deck's stated quadrature mesh: the top-level `mesh`, or `xc.mesh` (its old place, an alias); nullptr when neither is stated.
+//! Both stated is refused.
+const json* StatedMesh(const json& j)
+{
+    const bool top = j.contains("mesh");
+    const bool old = j.contains("xc") && j.at("xc").is_object() && j.at("xc").contains("mesh");
+    if (top && old)
+        throw std::runtime_error("deck: 'mesh' and 'xc.mesh' are both stated -- xc.mesh is the run's quadrature mesh's old place: state 'mesh' alone");
+    return top ? &j.at("mesh") : old ? &j.at("xc").at("mesh") : nullptr;
+}
+//! The STATED SUBGROUP and the STATED PER-IRREP OCCUPATIONS (user ruling 2026-12-17, every kind): read from the top level, written only
+//! when stated (an older record reloads unchanged).  `subgroup` is a group name ("D2h") or {"group":"D2h","z":[0,0,1],"x":[1,0,0]};
+//! `occupations` is [{"irrep":"B3u","up":1,"down":0}, ...].  Which names and counts are legal is the kind's setup's question.
+static rvec3_t Direction3(const json& v, const std::string& path)
+{
+    if (!v.is_array() || v.size()!=3 || !v[0].is_number() || !v[1].is_number() || !v[2].is_number())
+        throw std::runtime_error("deck: '"+path+"' must be a direction [x,y,z], got "+v.dump());
+    return rvec3_t(v[0].get<double>(),v[1].get<double>(),v[2].get<double>());
+}
+static void SymmetryChoicesFromJson(Fields& f, const json& j, RunOptions& o)
+{
+    if (j.contains("subgroup"))
+    {
+        const json& g=f.At("subgroup");
+        RunOptions::StatedSubgroup s;
+        if (g.is_string()) s.group=g.get<std::string>();
+        else
+        {
+            Fields gf(g,"subgroup"); gf.Get("group",s.group);
+            if (g.contains("z")) s.z=Direction3(gf.At("z"),"subgroup.z"); else gf.At("z");
+            if (g.contains("x")) s.x=Direction3(gf.At("x"),"subgroup.x"); else gf.At("x");
+            gf.Done();
+        }
+        if (s.group.empty()) throw std::runtime_error("deck: 'subgroup' names no group -- To fix this, please state its group, e.g. \"D2h\"");
+        o.subgroup=s;
+    }
+    else f.At("subgroup");
+    if (j.contains("occupations"))
+    {
+        const json& a=f.At("occupations");
+        if (!a.is_array()) throw std::runtime_error("deck: 'occupations' must be a list of {\"irrep\", \"up\", \"down\"}, got "+a.dump());
+        o.occupations.clear();
+        for (const auto& e : a)
+        {
+            RunOptions::IrrepOccupation x;
+            Fields ef(e,"occupations[]"); ef.Get("irrep",x.irrep); ef.Get("up",x.up); ef.Get("down",x.down); ef.Done();
+            o.occupations.push_back(x);
+        }
+    }
+    else f.At("occupations");
+}
+static void SymmetryChoicesToJson(const RunOptions& o, json& out)
+{
+    if (o.subgroup)
+    {
+        json g={{"group",o.subgroup->group}};
+        if (o.subgroup->z) g["z"]={o.subgroup->z->x,o.subgroup->z->y,o.subgroup->z->z};
+        if (o.subgroup->x) g["x"]={o.subgroup->x->x,o.subgroup->x->y,o.subgroup->x->z};
+        out["subgroup"]=g;
+    }
+    if (!o.occupations.empty())
+    {
+        json a=json::array();
+        for (const auto& x : o.occupations) a.push_back({{"irrep",x.irrep},{"up",x.up},{"down",x.down}});
+        out["occupations"]=a;
+    }
+}
+
+//! The run's options from the (translated) deck: the top-level keys through \a f (the caller's typo guard), the \c solid sub-block.
+//! The ONE accuracy target and the XC choices are the RUN's (V-FACADE-ACCURACY, V-XC-ONE-TERM): the top-level `accuracy`, and `xc`
+//! with its fit basis, the density XC sees and the mesh.  `solid.accuracy` is accuracy's DEPRECATED alias: read, warned; both refused.
+void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
+{
+    f.Get("Nelec",o.Nelec); f.Get("charge",o.charge); f.Get("multiplicity",o.multiplicity); f.GetEnum("spin",o.spin,kSpin); GetOpt(f,j,"pp",o.pp);
+    {
+        std::string model=o.model ? Hamiltonian::Name(*o.model) : std::string();
+        f.Get("model",model);
+        if (!model.empty())   // empty: unstated, the kind's default (SolidOptions)
+        {
+            const auto m=Hamiltonian::ModelFromName(model);
+            if (!m) throw std::runtime_error("deck: 'model' \""+model+"\" is not a model name (\"LDA\", \"PADE\", the GGAs \"PBE\", \"PBEsol\", \"BLYP\"; a molecule or an atom also \"HF\", \"Xalpha\", ...)");
+            o.model=*m;
+        }
+    }
+    if (j.contains("species"))
+    {
+        o.species.clear();
+        for (const auto& s : f.At("species"))
+        {
+            if (!s.is_array() || s.size()!=2) throw std::runtime_error("deck: 'species' entries are [\"Element\", valence], got "+s.dump());
+            o.species.emplace_back(s.at(0).get<std::string>(), s.at(1).get<int>());
+        }
+    }
+    else f.At("species");
+    f.GetEnum("seed",o.seed,kSeed); if (j.contains("ortho")) { qchem::Ortho x{}; f.GetEnum("ortho",x,kOrtho); o.ortho=x; } else f.At("ortho"); f.Get("orthoTol",o.orthoTol);
+    f.Get("imposeSymmetry",o.imposeSymmetry); f.Get("spins",o.spins); f.GetEnum("accelerator",o.accelerator,kAcc);
+    SymmetryChoicesFromJson(f,j,o);   // the stated subgroup and per-irrep occupations (every kind; the setups judge them)
+    f.Get("label",o.label); f.Get("saveStateTo",o.saveStateTo);
+    f.GetEnum("dispersion",o.dispersion,kDispersion);   // a model choice (D3(BJ) / D3(BJ)-ATM); a solid's so far (ForeignOption elsewhere)
+    f.Get("xalpha",o.xalpha); f.Get("symmetryTol",o.symmetryTol); f.Get("snapToSymmetry",o.snapToSymmetry);   // xalpha: a molecule's or an atom's; symmetryTol: every kind but the atom; snapToSymmetry: a solid's (ForeignOption)
+    if (j.contains("coulomb"))   // the Hartree route (a molecule's; an atom refuses auxBasis, a solid any of it -- ForeignOption)
+    {
+        Fields cf(f.At("coulomb"),"coulomb"); cf.GetEnum("route",o.coulomb.route,kHartreeRoute); cf.GetEnum("fit",o.coulomb.fit,kCoulFit); cf.Get("auxBasis",o.coulomb.auxBasis); cf.GetEnum("solver",o.coulomb.solver,kCoulSolver);
+        cf.GetEnum("metric",o.coulomb.metric,kCoulMetric); cf.GetEnum("constraint",o.coulomb.constraint,kCoulConstraint);   // V-FIT-AXES
+        CoulombGridFromJson(cf, o.coulomb, "coulomb"); cf.Done();
+    }
+    else f.At("coulomb");
+    if (j.contains("atom")) AtomBlockFromJson(f.At("atom"),o.atom); else f.At("atom");
+    if (j.contains("solid")) SolidBlockFromJson(f.At("solid"),o); else f.At("solid");
+    const bool solidStates = j.contains("solid") && j.at("solid").is_object() && j.at("solid").contains("accuracy");
+    if (j.contains("accuracy"))
+    {
+        if (solidStates)
+            throw std::runtime_error("deck: 'accuracy' and 'solid.accuracy' are both stated -- 'solid.accuracy' is the deprecated spelling of the "
+                                     "run's ONE accuracy target; keep the top-level 'accuracy' only");
+        double eps=o.accuracy.eps;
+        f.Get("accuracy",eps);
+        if (!(eps>=0.0)) throw std::runtime_error("deck: 'accuracy' (Ha per atom on an energy run, per matrix element on a geometry run) "
+                                                  "must be >= 0 (0 = no target: the rasters tolerances.rasterX ... state)");
+        o.accuracy.eps=eps;
+    }
+    else
+    {
+        f.At("accuracy");
+        if (solidStates)
+        {
+            const std::string w="[deck] WARNING: 'solid.accuracy' is deprecated -- the accuracy target is the run's: state it as the "
+                                "top-level 'accuracy' (V-FACADE-ACCURACY)";
+            std::fprintf(stderr,"%s\n",w.c_str());
+            report::Log(w);
+        }
+    }
+    if (j.contains("xc"))
+    {
+        Fields xf(f.At("xc"),"xc"); xf.GetEnum("fit",o.vxcFit,kVxc); xf.GetEnum("rho",o.xcRho,kRho);
+        GetOpt(xf,j.at("xc"),"exactExchange",o.exactExchange);   // the hybrid's exact-exchange fraction (a molecule's; policy Hybrid)
+        xf.At("mesh");   // the mesh's OLD place, read below as an alias
+        xf.Done();
+    }
+    else f.At("xc");
+    // THE RUN'S QUADRATURE MESH (user 2026-12-07, "yes rename it, quadratureMesh is fine"): the one mesh also carries the Hartree, the
+    // pseudopotential, the seed and the Δρ measure, not XC alone, so it is the top-level `mesh`.  `xc.mesh` is its old place, read as
+    // an alias; both stated is refused (two recipes, no rule for which wins).
+    if (const json* jm=StatedMesh(j))
+    {
+        f.At("mesh");
+        qcMesh::MeshParams m=o.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault()); FromJson(*jm,m); o.quadratureMesh=m;
+        // `{"cellKind": "Becke"}` and nothing else: the Becke route, its mesh sized by eps (RunOptions::quadratureMeshKindOnly)
+        // The partition is not a size: {"cellKind": "Becke", "partition": ...} is still the kind alone, sized by eps (lane B 2026-12-08).
+        const bool onlyTheKind = jm->is_object() && jm->contains("cellKind") && jm->size()==(jm->contains("partition") ? 2u : 1u);
+        o.quadratureMeshKindOnly = onlyTheKind && m.cellKind==qcMesh::UnitCellKind::Becke;
+    }
+    else f.At("mesh");
+}
+
+static void FromJsonUnfiled(const json& jIn, RunOptions& o)
+{
+    const json j=RequireSchema2(jIn);
+    Fields f(j,"options");
+    ReadRunOptions(f,j,o);
+    f.Done();
+}
+
+//=== RunSpec ====================================================================================
+namespace
+{
+void GetQMesh(Fields& f, ivec3_t& nq, const std::string& path)
+{
+    const json& x=f.At("nq");
+    if (x.is_null()) return;
+    if (x.is_number_integer()) { const int n=x.get<int>(); nq=ivec3_t(n,n,n); return; }
+    if (x.is_array() && x.size()==3 && x[0].is_number_integer() && x[1].is_number_integer() && x[2].is_number_integer())
+    { nq=ivec3_t(x[0].get<int>(),x[1].get<int>(),x[2].get<int>()); return; }
+    throw std::runtime_error("deck: '"+path+".nq' must be n or [n1,n2,n3], got "+x.dump());
+}
+json PostJson(const PostAction& a)
+{
+    json p=json::object();
+    switch (a.kind)
+    {
+    case PostAction::Kind::EstimateHubbardU: if (a.occupancy) p["occupancy"]=NameOf(*a.occupancy,kACBN0Occupancy); break;
+    case PostAction::Kind::HubbardLoop:
+        p={{"maxOuter",a.maxOuter},{"tolU_eV",a.tolU_eV},{"estimator",NameOf(a.estimator,kLoopEstimator)}};
+        if (a.occupancy) p["occupancy"]=NameOf(*a.occupancy,kACBN0Occupancy);
+        if (a.estimator==SolidCalculation::HubbardLoop::Estimator::LinearResponse)
+        { p["nq"]=QMeshJson(a.nq); p["perturb"]=a.perturb; p["tol"]=a.tol; p["maxIter"]=a.maxIter; p["restart"]=a.restart; }
+        break;
+    case PostAction::Kind::IndependentResponse:     p={{"nq",QMeshJson(a.nq)}}; break;
+    case PostAction::Kind::HubbardLinearResponse:   p={{"nq",QMeshJson(a.nq)},{"perturb",a.perturb},{"tol",a.tol},{"maxIter",a.maxIter},{"restart",a.restart},
+                                                       {"resolve",NameOf(a.resolve,kResolution)},{"qStars",a.qStars},{"littleGroupK",a.littleGroupK}}; break;
+    case PostAction::Kind::HubbardFiniteDifference: p={{"perturb",a.perturb},{"alpha_eV",ToEV(a.alpha)}}; break;
+    case PostAction::Kind::GridAudit:               p={{"referenceMargin",a.referenceMargin}}; break;
+    case PostAction::Kind::EggBox:                  p={{"shift",{a.shift.x,a.shift.y,a.shift.z}}}; break;
+    case PostAction::Kind::MeshAudit:             p={{"nRadial",a.xcRefNRadial},{"angularDegree",a.xcRefAngularDegree}}; break;
+    case PostAction::Kind::Displace:
+    {
+        json pts=json::array();
+        for (const auto& m : a.points) pts.push_back({{"atoms",m.atoms},{"delta",{m.delta.x,m.delta.y,m.delta.z}}});
+        p={{"points",pts}}; break;
+    }
+    case PostAction::Kind::Gradient:                p={{"cell",a.cell}}; break;
+    case PostAction::Kind::Relax:
+        p={{"cell",a.cell},{"positions",a.positions},{"eps",a.eps ? json(*a.eps) : json(nullptr)},{"algorithm",NameOf(a.algorithm,kRelaxAlgorithm)},
+           {"maxSteps",a.maxSteps},{"pressure_GPa",a.pressureGPa},{"group",NameOf(a.group,kRelaxGroup)},{"writeDeck",a.writeDeck}};
+        if (!a.hessian.empty()) { p["hessian"]=a.hessian; p["trustRadius"]=a.trustRadius; }   // only when carried: a stated relax writes none
+        break;
+    case PostAction::Kind::CoulombAudit:
+        p={{"route",NameOf(a.coulombReference.route,kHartreeRoute)},{"fit",NameOf(a.coulombReference.fit,kCoulFit)},{"auxBasis",a.coulombReference.auxBasis},
+           {"lMax",a.coulombReference.lMax},{"nRadial",a.coulombReference.nRadial}};
+        break;
+    }
+    return json::object({{PostName(a.kind),p}});
+}
+PostAction PostFromJson(const json& j, const std::string& path)
+{
+    if (!j.is_object() || j.size()!=1)
+        throw std::runtime_error("deck: '"+path+"' must be an object with exactly ONE key naming the action, e.g. {\"hubbardLoop\":{...}}; got "+j.dump());
+    const std::string name=j.begin().key();
+    const json& body=j.begin().value();
+    PostAction a;
+    Fields f(body,path+"."+name);
+    // ACBN0's renormalisation, read only where an ACBN0 estimate runs (elsewhere it is an unknown key: Done() throws).
+    auto occupancy=[&]{ if (body.contains("occupancy")) { Hamiltonian::ACBN0Occupancy o{}; f.GetEnum("occupancy",o,kACBN0Occupancy); a.occupancy=o; } };
+    if (name=="estimateHubbardU")        { a.kind=PostAction::Kind::EstimateHubbardU; occupancy(); }
+    else if (name=="hubbardLoop")
+    {
+        a.kind=PostAction::Kind::HubbardLoop; f.Get("maxOuter",a.maxOuter); f.Get("tolU_eV",a.tolU_eV); f.GetEnum("estimator",a.estimator,kLoopEstimator);
+        if (a.estimator==SolidCalculation::HubbardLoop::Estimator::ACBN0) occupancy();
+        // The response keys only with the estimator that reads them: under ACBN0 they are unknown keys (Done() throws), never silently ignored.
+        if (a.estimator==SolidCalculation::HubbardLoop::Estimator::LinearResponse)
+        { GetQMesh(f,a.nq,path+"."+name); f.Get("perturb",a.perturb); f.Get("tol",a.tol); f.Get("maxIter",a.maxIter); f.Get("restart",a.restart); }
+    }
+    else if (name=="independentResponse"){ a.kind=PostAction::Kind::IndependentResponse; GetQMesh(f,a.nq,path+"."+name); }
+    else if (name=="hubbardLinearResponse")
+    { a.kind=PostAction::Kind::HubbardLinearResponse; GetQMesh(f,a.nq,path+"."+name); f.Get("perturb",a.perturb); f.Get("tol",a.tol); f.Get("maxIter",a.maxIter); f.Get("restart",a.restart);
+      f.GetEnum("resolve",a.resolve,kResolution); f.Get("qStars",a.qStars); f.Get("littleGroupK",a.littleGroupK); }
+    else if (name=="hubbardFiniteDifference")
+    { a.kind=PostAction::Kind::HubbardFiniteDifference; f.Get("perturb",a.perturb); double eV=ToEV(a.alpha); f.Get("alpha_eV",eV); a.alpha=eV/kHaToEV; }
+    else if (name=="gridAudit")
+    {
+        a.kind=PostAction::Kind::GridAudit;
+        if (body.contains("reference"))
+            throw std::runtime_error("deck: postSCF gridAudit 'reference' (a named raster) is retired with BallOnly/AliasFree (C2 step 3): "
+                                     "state 'referenceMargin', the reference rasters' alias-exponent margin over the run's (default "+std::to_string(int(SolidCalculation::kReferenceMargin))+")");
+        f.Get("referenceMargin",a.referenceMargin);
+    }
+    else if (name=="eggBox")
+    {
+        a.kind=PostAction::Kind::EggBox;
+        std::vector<double> v{a.shift.x,a.shift.y,a.shift.z}; f.Get("shift",v);
+        if (v.size()!=3) throw std::runtime_error("deck: '"+path+".eggBox.shift' must be [x,y,z] (bohr)");
+        a.shift=rvec3_t(v[0],v[1],v[2]);
+    }
+    else if (name=="meshAudit" || name=="xcMeshAudit")   // xcMeshAudit: its old name (the quadratureMesh rename), read as an alias
+    { a.kind=PostAction::Kind::MeshAudit; f.Get("nRadial",a.xcRefNRadial); f.Get("angularDegree",a.xcRefAngularDegree); }
+    else if (name=="displace")
+    {
+        a.kind=PostAction::Kind::Displace;
+        const json& pts=f.At("points");
+        if (!pts.is_array()) throw std::runtime_error("deck: '"+path+".displace.points' must be a list of {\"atoms\":[i,...], \"delta\":[x,y,z]} (bohr)");
+        for (size_t k=0;k<pts.size();++k)
+        {
+            const std::string pp=path+".displace.points."+std::to_string(k);
+            Fields g(pts[k],pp);
+            PostAction::Move m;
+            g.Get("atoms",m.atoms);
+            std::vector<double> v; g.Get("delta",v);
+            if (v.size()!=3) throw std::runtime_error("deck: '"+pp+".delta' must be [x,y,z] (bohr)");
+            m.delta=rvec3_t(v[0],v[1],v[2]);
+            g.Done();
+            a.points.push_back(std::move(m));
+        }
+    }
+    else if (name=="gradient")           { a.kind=PostAction::Kind::Gradient; f.Get("cell",a.cell); }
+    else if (name=="relax")
+    {
+        a.kind=PostAction::Kind::Relax;
+        f.Get("cell",a.cell); f.Get("positions",a.positions);
+        if (body.contains("eps") && !body.at("eps").is_null()) { double e=0.0; f.Get("eps",e); a.eps=e; } else f.At("eps");
+        f.GetEnum("algorithm",a.algorithm,kRelaxAlgorithm); f.Get("maxSteps",a.maxSteps); f.Get("pressure_GPa",a.pressureGPa);
+        f.GetEnum("group",a.group,kRelaxGroup); f.Get("writeDeck",a.writeDeck);
+        f.Get("hessian",a.hessian); f.Get("trustRadius",a.trustRadius);
+        for (const auto& row : a.hessian)
+            if (row.size()!=a.hessian.size()) throw std::runtime_error("deck: relax.hessian at "+path+" is not square ("+std::to_string(a.hessian.size())
+                                                                      +" rows, one of "+std::to_string(row.size())+" columns)");
+    }
+    else if (name=="coulombAudit")
+    {
+        a.kind=PostAction::Kind::CoulombAudit;
+        f.GetEnum("route",a.coulombReference.route,kHartreeRoute); f.GetEnum("fit",a.coulombReference.fit,kCoulFit); f.Get("auxBasis",a.coulombReference.auxBasis);
+        CoulombGridFromJson(f, a.coulombReference, path+".coulombAudit");
+        if (a.coulombReference.route==Hamiltonian::HartreeRoute::Auto)
+            throw std::runtime_error("deck: '"+path+".coulombAudit.route' Auto -- an audit's reference is STATED (no policy runs in an audit): Exact (the "
+                                     "four-centre J, the default) or Fit with its fit (and auxBasis)");
+    }
+    else throw std::runtime_error("deck: unknown postSCF action '"+name+"' at "+path+" (legal: estimateHubbardU, hubbardLoop, independentResponse, hubbardLinearResponse, hubbardFiniteDifference, gridAudit, eggBox, meshAudit, displace, gradient, relax, coulombAudit)");
+    f.Done();
+    return a;
+}
+
+json BasisJson(const RunSpec::Basis& b)
+{
+    json j={{"data",b.data},{"angular",NameOf(b.angular,kAngularForm)}};
+    if (!b.file.empty()) j["file"]=b.file;
+    if (!b.inlineBsd.empty()) j["inline"]=b.inlineBsd;
+    if (b.autoTrim) j["autoTrim"]=true;
+    if (b.family!=RunOptions::Solid::OrbitalBasis::GPW) { j["family"]=NameOf(b.family,kFamily); j["ecut"]=b.ecut; }
+    if (!b.trim.empty())
+    {
+        json t=json::array();
+        for (const auto& x : b.trim) t.push_back({{"Z",x.Z},{"l",x.l},{"alpha",x.alpha}});
+        j["trim"]=t;
+    }
+    return j;
+}
+void BasisFromJson(const json& j, RunSpec::Basis& b)
+{
+    Fields f(j,"basis");
+    f.Get("data",b.data); (void)BasisSet::Gaussian::BasisFileOfName(b.data);   // a name not in the data directory THROWS here, listing the names
+    f.GetEnum("angular",b.angular,kAngularForm);
+    // DECK-ALIAS: basis.spherical -> basis.angular (2026-11-12)
+    if (j.contains("spherical"))   // the earlier spelling (a bool, before 2026-11-12): the same option, so a record still runs
+    {
+        bool sph=false; f.Get("spherical",sph);
+        const auto old=sph ? BasisSet::Gaussian::Angular::Spherical : BasisSet::Gaussian::Angular::Cartesian;
+        if (j.contains("angular") && old!=b.angular)
+            throw std::runtime_error("deck: basis.angular and the old basis.spherical disagree -- state basis.angular only");
+        b.angular=old;
+    }
+    f.Get("file",b.file); f.Get("inline",b.inlineBsd); f.Get("autoTrim",b.autoTrim);
+    if (!b.file.empty() && !b.inlineBsd.empty())
+        throw std::runtime_error("deck: basis.file AND basis.inline -- state one (an inline basis IS the file's text)");
+    if (j.contains("vet"))
+        throw std::runtime_error("deck: 'basis.vet' is retired (2026-11-04): the conditioning report now always runs -- for the vet-stage trim state "
+                                 "\"autoTrim\": true beside an orthoTol > 0, and otherwise drop the key");
+    f.GetEnum("family",b.family,kFamily); f.Get("ecut",b.ecut);
+    if (j.contains("trim"))
+    {
+        b.trim.clear(); size_t i=0;
+        for (const auto& t : f.At("trim"))
+        {
+            Fields tf(t,"basis.trim."+std::to_string(i++)); RunSpec::Basis::Trim x;
+            tf.Get("Z",x.Z); tf.Get("l",x.l); tf.Get("alpha",x.alpha); tf.Done();
+            b.trim.push_back(x);
+        }
+    }
+    else f.At("trim");
+    f.Done();
+}
+}
+
+//! A MOLECULE's `basis` (\c RunOptions::Molecule): the same deck key as the solid's, read into the molecule's home -- \c data the
+//! basis name (a file stem, checked against the data directory as the solid's is), \c file an override path, \c angular, \c engine.
+//! The solid-only keys (inline, autoTrim, trim, family, ecut) are unknown here, so a molecule refuses them by name.
+static json MoleculeBasisJson(const RunOptions::Molecule& m)
+{
+    json j={{"data",m.basis},{"angular",NameOf(m.angular,kAngularForm)},{"engine",NameOf(m.engine,kEngine)}};
+    if (!m.basisFile.empty()) j["file"]=m.basisFile;
+    return j;
+}
+static void MoleculeBasisFromJson(const json& j, RunOptions::Molecule& m)
+{
+    Fields f(j,"basis");
+    f.Get("data",m.basis); if (!m.basis.empty()) (void)BasisSet::Gaussian::BasisFileOfName(m.basis);
+    f.Get("file",m.basisFile); f.GetEnum("angular",m.angular,kAngularForm); f.GetEnum("engine",m.engine,kEngine);
+    f.Done();
+}
+//! The shared top-level keys a MOLECULE or an ATOM consumes, filled with that kind's defaults (\c MoleculeOptions / \c AtomOptions
+//! fill the same values; written here, not by calling them, so writing a record files no policy row).  The keys the kind refuses
+//! are not written, so the record reloads to the same run.
+static json NonPeriodicJson(const RunOptions& o, RunKind kind)
+{
+    const bool atom = kind==RunKind::Atom;
+    json j={{"spin",NameOf(o.spin,kSpin)},{"model",Hamiltonian::Name(o.model.value_or(atom ? kAtomDefaultModel : kMoleculeDefaultModel))},{"xalpha",o.xalpha},
+            {"seed",NameOf(atom && o.seed==SeedStrategy::Default ? kAtomDefaultSeed : o.seed,kSeed)},{"accuracy",o.accuracy.eps},{"accelerator",NameOf(o.accelerator,kAcc)},
+            {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)}}},
+            {"mesh",ToJson(o.quadratureMesh.value_or(atom ? kAtomMeshDefault : kMolecularMeshDefault))}};
+    if (o.exactExchange) j["xc"]["exactExchange"]=*o.exactExchange;   // the hybrid, only when stated (unstated = pure DFT)
+    if (!o.spins.empty()) j["spins"]=o.spins;   // a widening restore's per-site seed (policy SpinWiden), only when stated
+    SymmetryChoicesToJson(o,j);   // the stated subgroup / occupations, only when stated
+    {
+        json species=json::array();
+        for (const auto& s : o.species) species.push_back({s.first,s.second});
+        j.update({{"pp",o.pp.value_or(std::string())},{"species",species}});   // every kind's (an atom's pseudo-atom since 2026-12-03)
+    }
+    if (atom)
+    {
+        j["ortho"]=NameOf(o.ortho.value_or(kAtomDefaultOrtho),kOrtho);
+        j["atom"]=AtomBlockJson(o.atom);
+    }
+    else
+    {
+        j["coulomb"]={{"route",NameOf(o.coulomb.route,kHartreeRoute)},{"fit",NameOf(o.coulomb.fit,kCoulFit)},{"auxBasis",o.coulomb.auxBasis},{"solver",NameOf(o.coulomb.solver,kCoulSolver)},
+                     {"metric",NameOf(o.coulomb.metric,kCoulMetric)},{"constraint",NameOf(o.coulomb.constraint,kCoulConstraint)},
+                     {"lMax",o.coulomb.lMax},{"nRadial",o.coulomb.nRadial}};
+        j.update({{"multiplicity",o.multiplicity},
+                  {"imposeSymmetry",o.imposeSymmetry},{"symmetryTol",o.symmetryTol},{"label",o.label},{"saveStateTo",o.saveStateTo}});
+    }
+    return j;
+}
+
+RunKind KindOf(const RunSpec& r)
+{
+    if (!r.inlineStructure.is_null()) return RunKind::Solid;   // an inline entry is a materials.json entry: a cell
+    if (StructureData::KindOf(r.structure)==StructureData::Kind::Cell) return RunKind::Solid;   // THROWS, listing every name, on a miss
+    return StructureData::GetMolecule(r.structure).GetNumAtoms()==1 ? RunKind::Atom : RunKind::Molecule;
+}
+
+namespace
+{
+const char* KindName(RunKind k) { return k==RunKind::Solid ? "a cell" : k==RunKind::Molecule ? "a molecule" : "an atom"; }
+//! The run's XC mesh, unset, becomes its KIND's default: the setups' own helpers (MoleculeQuadratureMesh / AtomQuadratureMesh / SolidQuadratureMesh), so a deck and
+//! a facade caller fill an unstated field the same way.
+void SeedKindMesh(RunKind kind, RunOptions& o)
+{
+    switch (kind)
+    {
+    case RunKind::Molecule: MoleculeQuadratureMesh(o); return;
+    case RunKind::Atom:     AtomQuadratureMesh(o);     return;
+    case RunKind::Solid:    SolidQuadratureMesh(o);    return;
+    }
+}
+}
+
+json ToJson(const RunSpec& r)
+{
+    const RunKind kind = r.structure.empty() && r.inlineStructure.is_null() ? RunKind::Solid : KindOf(r);   // no structure yet: the solid's layout
+    if (kind!=RunKind::Solid)
+    {
+        json j={{"structure",r.structure},{"schema",kSchemaVersion}};
+        if (kind==RunKind::Molecule) j["basis"]=MoleculeBasisJson(r.opts.molecule);
+        j.update(NonPeriodicJson(r.opts,kind));
+        if (const json a=StatedJson(r.accel); !a.empty()) j["acceleratorOptions"]=a;
+        if (!r.state.save.empty() || !r.state.restartFrom.empty())
+        {
+            json st=json::object();
+            if (!r.state.save.empty())        st["save"]=r.state.save;
+            if (!r.state.restartFrom.empty()) st["restartFrom"]=r.state.restartFrom;
+            j["state"]=st;
+        }
+        if (r.threads!=ThreadCounts{}) j["threads"]={{"openmp",r.threads.openmp},{"blas",r.threads.blas}};
+        if (!r.postSCF.empty()) { json a=json::array(); for (const auto& x : r.postSCF) a.push_back(PostJson(x)); j["postSCF"]=a; }   // a molecule's coulombAudit
+        if (r.schedule.empty()) j["scf"]=StageScfJson(r.opts.scf,r.opts.recipe);
+        else
+        {
+            json st=json::array();
+            for (const auto& s : r.schedule) st.push_back({{"accelerator",NameOf(s.accelerator,kAcc)},{"scf",StageScfJson(s.scf,s.recipe)}});
+            j["schedule"]=st;
+        }
+        return j;
+    }
+    json j={{"structure", r.inlineStructure.is_null() ? json(r.structure) : r.inlineStructure}};
+    j["schema"]=kSchemaVersion;   // a record (and the GUI's resolved deck) is schema 2: the options' structure-neutral keys at the top
+    j["kmesh"]={r.kmesh.x,r.kmesh.y,r.kmesh.z}; j["basis"]=BasisJson(r.basis);
+    j.update(ToJson(r.opts));    // the run's options: shared keys, accuracy and xc at the top, the periodic ones under `solid`
+    j["acceleratorOptions"]=ToJson(ResolveAcceleratorParams(r.accel, SolidAcceleratorDefaults()));   // the record: the resolved chain, complete
+    if (!r.state.save.empty() || !r.state.restartFrom.empty())
+    {
+        json st=json::object();
+        if (!r.state.save.empty())        st["save"]=r.state.save;
+        if (!r.state.restartFrom.empty()) st["restartFrom"]=r.state.restartFrom;
+        j["state"]=st;
+    }
+    if (!r.postSCF.empty()) { json a=json::array(); for (const auto& x : r.postSCF) a.push_back(PostJson(x)); j["postSCF"]=a; }
+    if (r.threads!=ThreadCounts{}) j["threads"]={{"openmp",r.threads.openmp},{"blas",r.threads.blas}};   // stated only: absent = the process's
+    if (r.schedule.empty()) j["scf"]=StageScfJson(r.opts.scf,r.opts.recipe);    // one stage: the record says it once
+    else
+    {
+        json st=json::array();
+        for (const auto& s : r.schedule) st.push_back({{"accelerator",NameOf(s.accelerator,kAcc)},{"scf",StageScfJson(s.scf,s.recipe)}});
+        j["schedule"]=st;
+    }
+    return j;
+}
+static void FromJsonUnfiled(const json& jIn, RunSpec& r)
+{
+    const json j=RequireSchema2(jIn);   // schema 2 only: a schema-1 deck is refused by name
+    Fields f(j,"run");
+    if (!j.contains("structure") || !(j.at("structure").is_string() || j.at("structure").is_object()))
+        throw std::runtime_error("deck: 'structure' is required: a NAME from materials.json or molecules.json, or the cell itself "
+                                 "(an object: lattice, atoms, optional name / pp)");
+    if (j.at("structure").is_object()) { r.inlineStructure=f.At("structure"); r.structure.clear(); }
+    else                               { f.Get("structure",r.structure); r.inlineStructure=json(); }
+    const RunKind kind=KindOf(r);
+    if (kind!=RunKind::Solid)   // the periodic-only RunSpec keys, refused by name (the options' own are refused by the kind's view)
+    {
+        for (const char* k : {"kmesh","postSCF"})
+            if (j.contains(k) && (std::string(k)=="kmesh" || !j.at(k).is_array() || j.at(k).empty()))
+                throw std::runtime_error(std::string("deck: '")+k+"' stated for "+KindName(kind)+" ('"+r.structure+"', molecules.json) -- "
+                                         +(std::string(k)=="kmesh" ? "it has no Brillouin zone" : "the postSCF actions act on a periodic run")+": drop it");
+        if (j.contains("postSCF"))   // each stated action refused BY NAME, with why it does not run on this kind today ("not yet" or "a cell's")
+        {
+            RunSpec named=r; size_t i=0;
+            for (const auto& a : j.at("postSCF")) named.postSCF.push_back(PostFromJson(a,"postSCF."+std::to_string(i++)));
+            RefuseCellOnly(named, kind, "the deck");
+            r.postSCF=named.postSCF;   // what this kind runs (a molecule's coulombAudit)
+        }
+        if (kind==RunKind::Atom && j.contains("basis"))
+            throw std::runtime_error("deck: 'basis' stated for an atom ('"+r.structure+"') -- the radial atom's basis is its 'atom' block "
+                                     "(type, basisPool, N / emin / emax, exponents): state it there");
+        if (kind==RunKind::Molecule && j.contains("basis")) MoleculeBasisFromJson(f.At("basis"),r.opts.molecule);
+        else f.At("basis");
+        f.At("kmesh"); f.At("postSCF");
+    }
+    else if (j.contains("kmesh"))
+    {
+        const json& k=f.At("kmesh");
+        if (!k.is_array() || k.size()!=3) throw std::runtime_error("deck: 'kmesh' must be [nx,ny,nz], got "+k.dump());
+        r.kmesh=ivec3_t(k.at(0).get<int>(),k.at(1).get<int>(),k.at(2).get<int>());
+    }
+    else f.At("kmesh");
+    if (kind==RunKind::Solid)
+    {
+        if (j.contains("basis")) BasisFromJson(f.At("basis"),r.basis); else f.At("basis");
+    }
+    if (j.contains("state"))
+    {
+        Fields sf(f.At("state"),"state"); sf.Get("save",r.state.save); sf.Get("restartFrom",r.state.restartFrom); sf.Done();
+    }
+    else f.At("state");
+    if (j.contains("threads"))
+    {
+        Fields tf(f.At("threads"),"threads"); tf.Get("openmp",r.threads.openmp); tf.Get("blas",r.threads.blas); tf.Done();
+        if (r.threads.openmp<0 || r.threads.blas<0)
+            throw std::runtime_error("deck: 'threads' counts must be >= 0 (0 = the process's own: QCHEM_OPENMP_THREADS / QCHEM_BLAS_THREADS)");
+    }
+    else f.At("threads");
+    // A STATED mesh (or xc.mesh, its alias) fills what it leaves unstated from THIS KIND's default mesh, the one its setup would take (lane B 2026-12-07).
+    // ReadRunOptions alone fills from QuadratureMeshDefault, the SOLID's recipe: a molecule deck stating only nRadial silently ran the solid's
+    // beckeOrder 3 and rotated rule (angRot 0.5), which also turned an imposed point group's mesh fold off (TeF6, multipole plan step 4).
+    if (StatedMesh(j)) SeedKindMesh(kind, r.opts);
+    ReadRunOptions(f,j,r.opts);   // the run's options (shared keys, accuracy, xc, the solid block)
+    if (j.contains("acceleratorOptions")) FromJson(f.At("acceleratorOptions"),r.accel); else f.At("acceleratorOptions");
+    if (j.contains("postSCF"))
+    {
+        r.postSCF.clear(); size_t i=0;
+        for (const auto& a : f.At("postSCF")) r.postSCF.push_back(PostFromJson(a,"postSCF."+std::to_string(i++)));
+    }
+    else f.At("postSCF");
+    if (j.contains("scf") && j.contains("schedule"))
+        throw std::runtime_error("deck: give 'scf' (one stage) OR 'schedule' (an annealed recipe), not both -- which would run?");
+    if (j.contains("scf")) { FromJson(f.At("scf"),r.opts.scf); r.opts.recipe=RecipeOf(j.at("scf"),"scf"); } else f.At("scf");
+    if (j.contains("schedule"))
+    {
+        r.schedule.clear(); size_t i=0;
+        for (const auto& st : f.At("schedule"))
+        {
+            const std::string path="schedule."+std::to_string(i++);
+            Fields sf(st,path); RunSpec::Stage stage;
+            sf.GetEnum("accelerator",stage.accelerator,kAcc);
+            if (st.contains("scf")) { FromJson(sf.At("scf"),stage.scf); stage.recipe=RecipeOf(st.at("scf"),path+".scf"); } else sf.At("scf");
+            sf.Done();
+            r.schedule.push_back(stage);
+        }
+        if (r.schedule.empty()) throw std::runtime_error("deck: 'schedule' is empty");
+    }
+    else f.At("schedule");
+    f.Done();
+}
+//=== The resolved setup, as the record writes it ==========================================================================
+json ToJson(const SolidSetup& s)
+{
+    json j;
+    j["options"]=ToJson(s.opts);
+    j["accelerator"]={{"type",int(s.accelerator)},{"asked",StatedJson(s.acc)},{"params",ToJson(s.accParams)}};
+    j["pp"]= s.pp ? s.pp->Name() : std::string();
+    {   // the cell the run is built over: the lattice's (snapped or stated), its sites, and the k mesh
+        const Matrix3D<double> A=s.lattice.GetUnitCell().GetCellMatrix();
+        json a=json::array(); for (size_t i=1;i<=3;i++) for (size_t k=1;k<=3;k++) a.push_back(A(i,k));
+        const ivec3_t n=s.lattice.GetLimits();
+        j["lattice"]={{"cell",a},{"kmesh",{n.x,n.y,n.z}}};
+        json sites=json::array();
+        if (s.structure) for (const Site& st : s.structure->Sites()) sites.push_back({{"Z",st.Z},{"R",{st.R.x,st.R.y,st.R.z}}});
+        j["structure"]=sites;
+    }
+    j["electrons"]={{"Ne",s.Ne},{"nUp",s.nUp},{"nDown",s.nDown},{"spins",s.spins},{"decoration",s.decoration}};
+    j["seedKey"]={{"functional",s.seedKey.functional},{"q",s.seedKey.q},{"siteCharges",s.seedKey.siteCharges}};
+    j["quadratureMesh"]=ToJson(s.quadratureMesh);
+    if (s.mol)
+    {   // the basis AS BUILT: every L multiplet's L, components, primitives, exponents, coefficients and centre (what a saved state checks)
+        StateFingerprint fp;
+        std::vector<const BasisSet::Orbital_1E_IBS<double>*> blocks;
+        for (auto ibs : s.mol->Iterate<BasisSet::Real_OIBS>()) blocks.push_back(ibs);
+        AddLMultiplets(fp, blocks);
+        json b; for (const auto& [k,v] : fp.refuseNum) b[k]=v; for (const auto& [k,v] : fp.warmNum) b[k]=v;
+        j["basis"]=b;
+    }
+    if (s.recipe)
+    {
+        json trim=json::array(); for (const auto& t : s.recipe->trim.removed) trim.push_back({{"Z",t.Z},{"l",t.l},{"exponents",std::vector<double>(t.exponents.begin(),t.exponents.end())}});
+        j["recipe"]={{"data",int(s.recipe->data)},{"file",s.recipe->file},{"autoTrim",s.recipe->autoTrim},{"angular",int(s.recipe->angular)},
+                     {"trim",trim},{"tolerances",ToJson(s.recipe->tolerances)}};
+    }
+    else j["recipe"]=nullptr;
+    j["firstIterateFloor"]= s.firstIterateFloor.energy ? json(*s.firstIterateFloor.energy) : json(nullptr);
+    j["dispersion"]={{"model",int(s.dispersion.model)},{"epsPerAtom",s.dispersion.epsPerAtom}};
+    j["routes"]={{"planeWave",s.planeWave},{"imposed",s.imposed},{"invariantQuadratureMesh",s.InvariantQuadratureMesh()},{"ggaChoseBecke",s.ggaChoseBecke},
+                 {"xcUniformFirst",s.xcUniformFirst},{"realTRIMBlocks",s.realTRIMBlocks},{"rasterFields",int(s.rasterFields)},
+                 {"xcFitOnRaster",s.xcFitOnRaster},{"rastersResolved",s.rastersResolved},{"rasterSource",RasterSourceName(s.rasterSource)}};
+    return j;
+}
+
+//=== The public readers: each files a deck refusal (FilingDeckRefusals) ==========================================================
+void FromJson(const json& j, BasisSet::Gaussian::GPWTolerances& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, SCFParams& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, SCFAccelerators::AcceleratorParams& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, AcceleratorOptions& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, qcMesh::MeshParams& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, RunPolicySpec& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, RunOptions& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+void FromJson(const json& j, RunSpec& x) { FilingDeckRefusals([&]{ FromJsonUnfiled(j, x); }); }
+
+} // namespace qchem::deck

@@ -288,12 +288,9 @@ public:
     //! Did it converge?  A cheap STATUS question, kept because reporting and tests ask it without wanting
     //! the answers.  It is NOT the gate on the results any more -- \c Converge()/\c Result() are.
     bool                   DidConverge()    const;
-    //! The run's SCF iterations: the final stage's own, plus its raster pilot's re-convergences (user ruling 2026-12-17, as the atom and the
-    //! molecule count; \c CalculationImp::GraphIterations).
-    size_t                 IterationCount() const;
     //! The iterations of the restored stages the last stage's run STOPPED before it (policy RestoredOffDirectMinManifold: a Ladder that
-    //! left GDM's manifold, restarted cold), beside \c IterationCount (which holds the final stage's own, not these; a stop inside a
-    //! pilot round is in the pilot's re-convergences), so a summary can say what the stop cost.  0 when nothing stopped.
+    //! left GDM's manifold, restarted cold), PART of \c IterationCount (as a stopped pilot round is part of the pilot's re-convergences),
+    //! so a summary can say what the stop cost.  0 when nothing stopped.
     size_t                 StoppedStageIterations() const;
 
     //! \brief What the OUTCOME DETECTORS saw (doc/OpenWork.md N1/T3-T4).  Available whether the run
@@ -742,6 +739,14 @@ public:
     //! hope the two agree.  It is a const view -- the calculation keeps ownership.
     const BasisSet::Complex_BS& Basis() const [[clang::lifetimebound]];
 
+    //! The point's Hamiltonian's \c MissingVirials over its Bloch basis: the terms (and the overlap) without a cell gradient, each named,
+    //! plus the mesh partition's refusal.  (Public: see \c CalculationImp's geometry derivatives.)
+    std::vector<std::string> MissingVirials() const override;
+    //! The force at the stage's density and its W, every term's plus the Pulay sum (see \c CalculationImp::MakeForces).
+    rvec3vec_t MakeForces() const override;
+    //! The stress at the stage's density and its W on \a cell (see \c CalculationImp::MakeStress).
+    rmat3d_t   MakeStress(const UnitCell& cell) const override;
+
 private:
     //! \name THE FD RESPONSE ORACLE'S DOOR (src/Response/tests, ruling D6) -- the converged run's Hamiltonian,
     //! wave function and composite basis, which the facade deliberately does not expose.  Friend only.
@@ -754,9 +759,8 @@ private:
     const qchem::Hamiltonian::HubbardHandle* ResponseHubbard   () const [[clang::lifetimebound]];
     //!@}
     //! \name THE FORCE GATES' DOOR (src/Calculation/tests/ForceFacade.C; lane B 2026-11-09) -- what the converged run's Hamiltonian says
-    //! of its geometry gradient over the Bloch basis: every term's force or its refusal (MakeTermForces), and the whole list of refusals
-    //! the Pulay sum included (MissingGradients).  Friend only: a client asks a SolidSession for forces, which refuses with that list.
-    //! Retire ForceMissingGradients for lane H's public MissingGradients() when it lands (2a7f7cfa1).
+    //! of its geometry gradient over the Bloch basis: every term's force or its refusal (MakeTermForces).  Friend only.  (The whole list of
+    //! refusals is the public \c MissingGradients / \c MissingVirials since V-PES-ISP step 1: the friend-only doubles are retired.)
     //!@{
     friend class ::BandsTests;
     //! \name THE BAND GATES' DOOR (src/Calculation/tests/Bands.C): the band engine run on the RUN'S OWN basis and Hamiltonian at the
@@ -769,14 +773,12 @@ private:
     std::vector<BandBlock> RunBasisBandsAtConvergedD(size_t numBands) const;   //!< the engine on the run's own basis and Hamiltonian
     //!@}
     friend class ::ForceFacadeTests;
-    std::vector<std::string>                ForceMissingGradients() const;
     std::vector<Hamiltonian::TermForce>     ForceTermForces      () const;
     //! THE STRAIN GATES' DOOR (doc/Records/CellHalf_Design.md §5; lane H 2026-11-10): every term's virial or its refusal at the converged
     //! density (MakeTermVirials), and its fixed-D partner -- every term's energy at the point \a lat of \a setup with the per-block density
     //! \a D FROZEN on that point's basis (no SCF): the finite difference of these across a strain is what each term's virial must equal.
     //! \a cell: this run's cell strained (the atoms at the same fractional positions), carrying the setup's sizing box.
     std::vector<Hamiltonian::TermVirial>    ForceTermVirials     () const;
-    std::vector<std::string>                ForceMissingVirials  () const;
     rmat3d_t                                ForceVirial          () const;   //!< MakeVirial at the converged D and its energy-weighted W
     std::vector<Hamiltonian::TermEnergy>    FrozenTermEnergiesAt (const UnitCell& cell) const;
     //! THE PIN-32a DOOR (lane S 2026-12-16): every term's energy, and its matrix on every (spin, block) channel in the snapshot's order
@@ -828,23 +830,11 @@ private:
                                                         std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
                                                         const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,
                                                         std::shared_ptr<RunControl> control, bool needForces=false, bool needStress=false);
-    SavedState Carry() const;   //!< the last iterate's per-block D, for the next point
     //! THE ENERGY-WEIGHTED DENSITY W = Σ f ε c c^† over the Bloch blocks, weighted and composed exactly as the converged density (the
     //! wave function's \c MakeEnergyWeightedDensity, user ruling 2026-12-14, its spin pairs projected as \c RestoreDensity projects a
     //! D): the Pulay term's input, Tr(W ∂S/∂R) in a force and Tr(W ∂S/∂ε) in a stress, on ANY solid basis (a plane wave's overlap
     //! derivatives are zero; a Bloch Gaussian's are not).  THROWS before a converged run.
     BlockedMatrix MakeEnergyWeightedDensity() const;
-    //! THE POINT'S FORCE, −dE/dR (Ha/bohr) in the structure's atom order: every term's force plus the Pulay sum, at the converged D and W
-    //! (\c tHamiltonianAt::Forces).  For the session's forces request.  THROWS (the Hamiltonian's) while \c MissingGradients is not empty.
-    rvec3vec_t MakeForces() const;
-    //! THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) at the converged D and W on \a cell, the cell this point was built on
-    //! (\c tHamiltonianAt::Stress).  THROWS (the Hamiltonian's) while \c MissingVirials is not empty.
-    rmat3d_t   MakeStress(const UnitCell& cell) const;
-    //! The point's Hamiltonian's \c MissingVirials over its Bloch basis: the terms (and the overlap) without a cell gradient, each named.
-    std::vector<std::string> MissingVirials() const;
-    //! The point's Hamiltonian's \c MissingGradients over its Bloch basis: the terms (and the Pulay sum) that cannot give a geometry
-    //! gradient, each named; EMPTY = forces are available.  The session's \c NoGradient refusal lists them.
-    std::vector<std::string> MissingGradients() const;
     //!@}
     //! Point + run, no SCF: \c Prepare's whole body.
     void BuildFirstStage(std::shared_ptr<const SolidSetup> setup, const SCFParams& params, SCFAccelerators::Type accel, SCFRecipe recipe);
@@ -860,7 +850,7 @@ private:
     const Structure&        StateStructure() const [[clang::lifetimebound]] override;
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return RunOptions{}.label;}   //!< the solid's default label ("gpw") is its name
-    std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
+    void AddBlockIdentity(StateBlock& b) const override;   //!< its k and BZ weight (\c SolidBlockIdentity)
     StateSummary            MakeStateSummary() const override;
     FingerprintMigration    StateMigration() const override {return MigrateSolidFingerprint;}
     bool                    ConsumesSpinsWithoutWidening() const override {return true;}   //!< a solid's seed and imposition read \c spins
@@ -895,7 +885,6 @@ private:
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks): the one place a failure is ranked, so \c Converge() and \c Result() cannot drift
     //!@{
     std::optional<SCFFailure>             MakeFailure()      const override;
-    size_t                                ProofIterations()  const override;
     //! The frames' hooks (\c CalculationImp): the current basis's overlap spectrum and the deck's ortho with \c numBands.
     OrthoChoice                           FramesOrtho()      const override;
     //! Replace the run's basis (null: drop it), forgetting the frames built on the old one: every basis reset goes through here.

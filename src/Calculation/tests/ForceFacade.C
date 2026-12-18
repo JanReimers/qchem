@@ -161,12 +161,12 @@ public:
     static std::vector<std::string> MissingGradients(const MoleculeCalculation& c) {return c.Ham()->MissingGradients(c.BasisView(), c.itsStructure.get());}
     static size_t NumBlocks(const MoleculeCalculation& c) {return c.BasisView()->GetNumIBS();}
     //! The solid's: its Hamiltonian's refusals over the Bloch basis (the Pulay sum included), and every term's force or refusal.
-    static std::vector<std::string>        MissingGradients(const SolidCalculation& c) {return c.ForceMissingGradients();}
+    static std::vector<std::string>        MissingGradients(const SolidCalculation& c) {return c.MissingGradients();}
     static std::vector<Hamiltonian::TermForce> TermForces(const SolidCalculation& c) {return c.ForceTermForces();}
     //! The strain gates' door (CellHalf_Design §5): every term's virial, the whole virial, and every term's energy at a strained cell with
     //! the converged per-block D frozen.
     static std::vector<Hamiltonian::TermVirial> TermVirials(const SolidCalculation& c) {return c.ForceTermVirials();}
-    static std::vector<std::string>            MissingVirials(const SolidCalculation& c) {return c.ForceMissingVirials();}
+    static std::vector<std::string>            MissingVirials(const SolidCalculation& c) {return c.MissingVirials();}
     static rmat3d_t                            Virial(const SolidCalculation& c) {return c.ForceVirial();}
     static std::vector<Hamiltonian::TermEnergy> FrozenAt(const SolidCalculation& c, const UnitCell& cell) {return c.FrozenTermEnergiesAt(cell);}
     static SavedState SolidFixedD(const SolidCalculation& c) {return c.FixedD();}   //!< the pin-32a gate's D: the run's last iterate

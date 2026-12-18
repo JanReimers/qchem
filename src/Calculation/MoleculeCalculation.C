@@ -125,7 +125,6 @@ public:
     const std::vector<Level>& GetLevels() const [[clang::lifetimebound]];
 
 
-    size_t           IterationCount() const;
     bool             IsConverged()    const;
     //! \brief The static dipole POLARIZABILITY tensor \f$\alpha_{ij}=-\partial^2E/\partial F_i\partial F_j\f$
     //! (bohr³) of the converged state, by a SELF-CONSISTENT linear response on the Hamiltonian's analytic kernel
@@ -192,6 +191,9 @@ public:
     //! steps the rest of its points on, so every point integrates on the same mesh (a re-sized mesh per point would make the surface
     //! discontinuous; §2 rule 4).  A stated mesh stays stated.  The setup itself when nothing was piloted.
     std::shared_ptr<const MoleculeSetup> SizedSetup() const {return itsSetup;}
+    //! THE POINT'S FORCE (doc/GeometryOptimizationPlan.md §13), −dE/dR in Ha/bohr in the structure's atom order: every term's force at
+    //! the D the final orbitals make plus the Pulay sum Tr(W ∂S/∂R) at its energy-weighted density W (see \c CalculationImp::MakeForces).
+    rvec3vec_t MakeForces() const override;
 
 private:
     //! The finite-difference response ORACLE (src/Response/tests, ruling D6) drives the SAME Reference/frame/
@@ -266,12 +268,6 @@ private:
     //! \a carry's blocks as a density on THIS point's basis (throws when the blocks do not match): the carry's WorkingDensity, and the
     //! frozen D of a fixed-D finite difference.
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> MakeCarriedDensity(const Carry& carry) const;
-    //! THE POINT'S FORCE (doc/GeometryOptimizationPlan.md §13), −dE/dR in Ha/bohr in the structure's atom order: every term's force at
-    //! the converged D plus the Pulay sum Tr(W ∂S/∂R) at its energy-weighted density W.  For the session's forces request.  THROWS (the
-    //! Hamiltonian's std::logic_error) when \c MissingGradients is not empty, and before a Converge.
-    rvec3vec_t MakeForces() const;
-    //! The terms (and the Pulay sum) that cannot give their geometry gradient: the BUILT Hamiltonian's answer, no density needed.
-    std::vector<std::string> MissingGradients() const;
     std::unique_ptr<const Carry> itsCarry;  //!< consumed by the first Converge, which builds the basis it is re-homed onto
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
@@ -281,7 +277,6 @@ private:
     const Structure&        StateStructure() const [[clang::lifetimebound]] override {return *itsStructure;}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return "molecule";}
-    std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     //!@}
     //! THE GRAPH'S START, kept until the graph has iterated: the carry \c BuildGraph consumed (null: the setup's seed), so a first stage
@@ -304,8 +299,6 @@ private:
     //!@}
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks): the one place a failure is ranked, so \c Converge() and \c Result() cannot drift
     //!@{
-    std::optional<SCFFailure>             MakeFailure()      const override;
-    size_t                                ProofIterations()  const override;
     //! The frames' hook (\c CalculationImp): this kind's ortho choice (the spectrum is the run's basis's own).
     OrthoChoice                           FramesOrtho()      const override;
     //!@}

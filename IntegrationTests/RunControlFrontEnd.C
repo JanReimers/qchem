@@ -68,3 +68,24 @@ TEST(FrontEndRunControl, TheControlFileIsTakenAppliedLoggedAndAStopIsSticky)
     EXPECT_FALSE(fs::exists(dir/(std::to_string(::getpid())+".progress"))) << "a clean exit leaves its heartbeat behind";
     fs::remove_all(dir);
 }
+
+// A COMMAND THAT ARRIVES AFTER THE PROCESS'S LAST BOUNDARY IS LOGGED, NEVER DROPPED (OpenWork §3H, lane A 2026-12-17): a stop queued
+// after a run's last poll used to sit in <pid>.control with no `.done` line, the run ending as if it had never been sent.
+TEST(FrontEndRunControl, ACommandLeftAtExitIsLoggedAsNotApplied)
+{
+    const fs::path dir=fs::path(testing::TempDir())/("runctl_late_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    fs::path controlFile;
+    {
+        FrontEndRunControl control("test", dir, (dir/"default.h5").string());
+        controlFile=control.ControlFile();
+        EXPECT_TRUE(control.Poll().empty());
+        std::ifstream hb(dir/(std::to_string(::getpid())+".progress")); std::stringstream s; s<<hb.rdbuf();
+        EXPECT_NE(s.str().find("\"controlError\": \"\""), std::string::npos) << "the heartbeat says the file channel is healthy\n" << s.str();
+        { std::ofstream o(controlFile); o<<"stop\n"; }   // after the last poll: the process ends without another
+    }
+    EXPECT_FALSE(fs::exists(controlFile)) << "the late command was left in the control file";
+    std::ifstream done(controlFile.string()+".done"); std::stringstream log; log<<done.rdbuf();
+    EXPECT_NE(log.str().find("stop   # NOT APPLIED"), std::string::npos) << log.str();
+    fs::remove_all(dir);
+}

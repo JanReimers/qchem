@@ -3,7 +3,7 @@
 a test that prints neither -- the molecular / atom gates -- falls back to the Etotal of each SCF run's FINAL trace row), run by
 run, so an earlier run of a multi-run test (a session, a relax, a staged solid) cannot move unseen behind its last one
 (CleanCode, lane G 2026-12-15; ~200 short-tier tests print more than one); the reported dE is the run's largest move, and a
-changed run COUNT is a mover
+changed run COUNT is a mover, its dE then the final run's against the final run's
 and two iteration counts: the summed iters= and the number of SCF trace rows.  They are not the same count, so both are
 compared: the PW prototypes print no trace, and the rows also count a solid's seed and pseudo-atom SCFs.  Atoms and molecules
 print iters= since V-FACADE-RESULT-LINE (2026-11-04), so a log older than that reads as moved on iters= alone for them.  Prints only the tests whose energy moved by more than --tol (Ha) or whose iteration count changed, sorted by |dE|; the
@@ -61,8 +61,11 @@ def parse(path):
 def energy_move(Eb, En):
     """The worst move over EVERY run's final energy (a multi-run test: a session, a staged solid), and whether the run COUNT
     changed.  Returns (dE, nb, nn): dE the signed move of largest magnitude over the runs both logs print (None if either
-    prints none)."""
+    prints none).  When the run COUNTS differ (a change added a pilot round or a stage), run i of one log is not run i of the
+    other, so an index pairing would set the test's answer against an intermediate round (GPW_MnO2 ...RefusedFirstIterate read
+    +1.4e-4 for a true +9.2e-6): dE is then the LAST run's against the last, final vs final."""
     if not Eb or not En: return None, len(Eb), len(En)
+    if len(Eb) != len(En): return En[-1] - Eb[-1], len(Eb), len(En)
     d = [n - b for b, n in zip(Eb, En)]
     return max(d, key=abs), len(Eb), len(En)
 
@@ -88,7 +91,7 @@ def main():
           f"({seenE} carry an energy, {seenI} an iteration count)")
     for _, t, dE, ib, i_n, rb, rn, nb, nn in rows:
         es = f"{dE:+.3e}" if dE is not None else "   n/a   "
-        runs = f"  runs {nb} -> {nn}" if nb != nn else ""
+        runs = f"  runs {nb} -> {nn}, final-vs-final dE" if nb != nn else ""
         print(f"  {es}  iters {ib:>4} -> {i_n:<4}  rows {rb:>4} -> {rn:<4}  {t}{runs}")
     if kept: print(f"bounded scope skipped, compared outside it ({len(kept)}):", ", ".join(kept))
     if bounded: print(f"bounded, not compared ({len(bounded)}):", ", ".join(bounded))

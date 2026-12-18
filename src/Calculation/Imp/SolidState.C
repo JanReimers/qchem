@@ -4,6 +4,7 @@ module;
 #include <cassert>
 module qchem.SolidState;
 import std.compat;
+import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // kRungGateC: what a state with no gpw.rungGateC was built on
 import qchem.Symmetry.Irrep;                    // Irrep, Spin, SpinIrreps
@@ -19,6 +20,13 @@ namespace qchem
 //  The canonical BLOCK WALK -- spin irreps outer, basis blocks inner: the order tBlocked_WF builds its
 //  children in.  Every writer, reader and restorer walks it, so "block b" means one thing in a state.
 //---------------------------------------------------------------------------------------------------
+void SolidBlockIdentity(StateBlock& b)
+{
+    const rvec3_t k=Symmetry::Lattice_3D::Getk(*b.irrep.sym);
+    b.extras["k"]={k.x, k.y, k.z};
+    b.weight=b.irrep.sym->GetWeight();
+}
+
 std::vector<StateBlock> SolidStateBlocks(const BasisSet::Complex_BS& bs, SpinGroup g, const WaveFunction::cWaveFunction* wf)
 {
     std::vector<StateBlock> out;
@@ -29,9 +37,7 @@ std::vector<StateBlock> SolidStateBlocks(const BasisSet::Complex_BS& bs, SpinGro
             b.overlap=&bs.GetOverlap();
             if constexpr (std::is_same_v<U,double>) b.real=blk; else b.cplx=blk;
             b.irrep=blk->GetIrrep(s);
-            const rvec3_t k=Symmetry::Lattice_3D::Getk(*b.irrep.sym);
-            b.extras["k"]={k.x, k.y, k.z};
-            b.weight=b.irrep.sym->GetWeight();
+            SolidBlockIdentity(b);
             if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
             out.push_back(std::move(b));
         });
@@ -256,13 +262,8 @@ RestoreDensity(const SavedState& st, const BasisSet::Complex_BS& bs, SpinGroup g
     // later density is.  A block's twin is the SAME spatial irrep at the other spin (found by key, not at b + N).  A no-op without
     // a magnetic group.
     ProjectSpinPairs(D, bs, g);
-    auto cd=std::make_unique<tBlocked_CD<dcmplx>>(bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr);
-    for (const StateBlock& r : refs)
-    {
-        if (r.real) cd->Insert(maker.Make<double>(std::as_const(D).Of<double>()[r.irrep].Ref(), r.real, r.Overlap<double>(), r.irrep), r.irrep);
-        else        cd->Insert(maker.Make<dcmplx>(std::as_const(D).Of<dcmplx>()[r.irrep].Ref(), r.cplx, r.Overlap<dcmplx>(), r.irrep), r.irrep);
-    }
-    return O::Ok(std::unique_ptr<cDM_CD>(std::move(cd)));
+    return O::Ok(std::unique_ptr<cDM_CD>(DensityOnBlocks<dcmplx>(D, refs, bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr,
+                                                                 maker, "RestoreDensity")));
 }
 
 } //namespace qchem

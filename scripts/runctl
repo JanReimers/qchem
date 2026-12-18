@@ -1,5 +1,5 @@
 #!/bin/bash
-# runctl -- send a command to a RUNNING rundeck or ITMain, applied at its next SCF iteration's end (OpenWork "Run control", user 2026-11-25).
+# runctl -- send a command to a RUNNING rundeck or ITMain, applied at its next boundary (an SCF iteration's end, a grid pilot's round) (OpenWork "Run control", user 2026-11-25).
 #
 #   runctl list                              every live controllable process: pid, what it is, what it is on, polls, last heartbeat
 #   runctl <pid|DIR> status                  that process's heartbeat
@@ -61,4 +61,4 @@ case "$1" in
     *) echo "runctl: unknown command '$1' (threads | save-and-stop | checkpoint | stop | status)" >&2; exit 2 ;;
 esac
 echo "$*" >> "$DIR/$pid.control"
-echo "runctl: '$*' queued for pid $pid; it applies at the end of its current SCF iteration (see $DIR/$pid.control.done)"
+echo "runctl: '$*' queued for pid $pid; it applies at its next boundary: the end of an SCF iteration, or between a grid pilot's rounds (see $DIR/$pid.control.done; a command that arrives after the run's last boundary is logged there as NOT APPLIED)"

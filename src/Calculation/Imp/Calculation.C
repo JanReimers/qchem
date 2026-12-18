@@ -12,12 +12,13 @@ import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row IterateGr
 import qchem.StatedOccupationPolicy;   // policies DegenerateIntegerFill / FlatDirection
 import qchem.SCFRecipe;             // SCFRecipe: a stage's recipe against the setup's (AdmitStageRecipe)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
+import qchem.PartitionPolicy;       // policy::PartitionForcesRefusal: a kinked partition refuses forces and stress (MissingGradients)
 
 namespace qchem
 {
 
 void Calculation::ReportResult(const std::string& label, bool converged, size_t iterations, double charge, const EnergyBreakdown& E,
-                               const SCFIterator::IterationRow* lastRow, double energyTarget, size_t pilotIterations)
+                               const SCFIterator::IterationRow* lastRow, double energyTarget)
 {
     namespace rpt = qchem::report;
     const double dq=E.Diagnostic("HartreeChargeError"), dE=E.Diagnostic("HartreeChargeEnergy");
@@ -27,14 +28,13 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
     // result under the `scf` scope of WHATEVER RAN IT -- the run's own SCF at the run, a schedule stage in its `stages[i]` row, a pilot round
     // in its `reconvergences[i]` row, a geometry point in its `geometryPoints[i]` row -- so one writer per scope, and the run sequence says
     // which came last.  ONE SCHEMA on every path (the user: "a consistent key naming scheme so ... the GUI code does not have to try three key
-    // strings to get #iterations"): converged, iterations, charge, Eelec, Etot, gates?, siteMoments?, xcRho?, hartreeCharge*?, pilotIterations?;
+    // strings to get #iterations"): converged, iterations (THIS SCF's own), charge, Eelec, Etot, gates?, siteMoments?, xcRho?, hartreeCharge*?;
     // a path with more facts adds them beside these, never instead.  A reader wanting the run's ANSWER asks the run (Result()), not the report.
     rpt::Scope scf("scf");
     {
         rpt::Section result("result");
         rpt::Set("converged",  converged);
         rpt::Set("iterations", (long)iterations);
-        if (pilotIterations>0) rpt::Set("pilotIterations", (long)pilotIterations);
         rpt::Set("charge",     charge);
         rpt::Set("Eelec",      E.GetElectronicEnergy());
         rpt::Set("Etot",       E.GetTotalEnergy());
@@ -83,7 +83,6 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
     const std::streamsize         prec =std::cout.precision();
     std::cout<<std::fixed<<std::setprecision(11)
              <<"["<<label<<"] "<<(converged ? "CONVERGED" : "NOT converged")<<" iters="<<iterations;
-    if (pilotIterations>0) std::cout<<" (pilot "<<pilotIterations<<")";
     std::cout<<" charge="<<charge
              <<" Eelec="<<E.GetElectronicEnergy()<<" Etot="<<std::setprecision(10)<<E.GetTotalEnergy()<<std::setprecision(11)<<"  (";
     const char* sep="";
@@ -580,6 +579,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
     if (edit) edit(params);
     (void)ConvergeStage(params);
     if (!Stopped()) FinishSchedule(params);   // a single Converge is a one-stage schedule: the kind's pilot runs after it too (the solid's rasters)
+    ReportRunSCF();
     ReportTiming();
     return Result();
 }
@@ -607,16 +607,85 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
         }
         (void)ConvergeStage(stage.params);
         LeaveStage(s, schedule.size(), stage.params);
-        if (Stopped()) return Result();   // a run-control stop ends the SCHEDULE: no later stage, no pilot
+        if (Stopped()) { ReportRunSCF(); return Result(); }   // a run-control stop ends the SCHEDULE: no later stage, no pilot
     }
     FinishSchedule(schedule.back().params);
+    ReportRunSCF();
     ReportTiming();
     return Result();
 }
 
+std::vector<std::string> CalculationImp::MissingVirials() const
+{
+    return {"["+Tag()+"] a stress needs a periodic cell, and a "+StateKind()+" has none"};
+}
+
+SavedState CalculationImp::MakeGeometryCarry() const {return SnapshotState(StateBlocks(true), StateKind());}
+
+rvec3vec_t CalculationImp::MakeForces() const
+{
+    throw std::logic_error("["+Tag()+"] MakeForces: a "+StateKind()+" has no force face");
+}
+rmat3d_t CalculationImp::MakeStress(const UnitCell&) const
+{
+    throw std::logic_error("["+Tag()+"] MakeStress: a stress needs a periodic cell, and a "+StateKind()+" has none");
+}
+
+template <class T> std::vector<std::string> tCalculation<T>::MissingGradients() const
+{
+    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingGradients: no Hamiltonian yet");
+    std::vector<std::string> missing=Ham()->MissingGradients(BasisView(), &StateStructure());
+    if (auto why=policy::PartitionForcesRefusal(GetSetup().quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
+    return missing;
+}
+
+template <class T> std::vector<StateBlock> tCalculation<T>::StateBlocks(bool withOrbitals) const
+{
+    if (!BasisView()) throw std::logic_error("["+Tag()+"] no basis yet (a saved state needs the graph)");
+    const auto* wf = withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (withOrbitals && !wf) throw std::logic_error("["+Tag()+"] no wave function yet (a saved state needs a Converge)");
+    std::vector<StateBlock> out;
+    for (Spin s : SpinIrreps(StateSpin()))
+        BasisView()->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* blk)
+        {
+            StateBlock b;
+            if constexpr (std::is_same_v<U,double>) b.real=blk; else b.cplx=blk;
+            b.overlap=&BasisView()->GetOverlap();
+            b.irrep=blk->GetIrrep(s);
+            if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
+            AddBlockIdentity(b);
+            out.push_back(std::move(b));
+        });
+    return out;
+}
+
+void CalculationImp::ReportRunSCF() const
+{
+    namespace rpt = qchem::report;
+    const SCFIterationShares& n=itsIterations;
+    rpt::Section total("scfTotal");
+    rpt::Set("converged", !Stopped() && !MakeFailure());
+    rpt::Set("iterations", (long)n.Total());
+    if (n.stopped>0) rpt::Set("stoppedStageIterations", (long)n.stopped);
+    if (n.pilot>0)   rpt::Set("pilotIterations", (long)n.pilot);
+    if (itsScf)   // the answer's energy: the last SCF's (a pilot's last re-convergence when it re-converged)
+    {
+        const EnergyBreakdown E=itsScf->GetEnergy();
+        rpt::Set("Etot", E.GetTotalEnergy());
+        if (const auto e0=E.GetSigmaToZeroEnergy()) rpt::Set("Esigma0", *e0);
+    }
+    if (n.Total()!=n.stage)   // spelled out where it differs from the final stage's own (no `iters=`: anchordiff sums the per-SCF lines)
+    {
+        std::cout<<"["<<Tag()<<"] the run's SCF iterations: "<<n.Total()<<" = "<<n.stage<<" (its stage)";
+        if (n.stopped>0) std::cout<<" + "<<n.stopped<<" (the stage a policy stopped before it)";
+        if (n.pilot>0)   std::cout<<" + "<<n.pilot<<" (the pilot's re-convergences)";
+        std::cout<<std::endl;
+    }
+}
+
 void CalculationImp::ReportTiming()
 {
-    const size_t it=ProofIterations();
+    const size_t it=GraphIterations();
     const size_t n = it>=itsTimedIterations ? it-itsTimedIterations : it;   // a rebuilt iterator restarts its count
     itsTimedIterations=it;
     if (report::TimingWindow::DriverOpen()) { itsTiming.Restart(); return; }   // the driver's report covers this one
@@ -649,13 +718,13 @@ std::optional<SCFFailure> CalculationImp::AttemptFailure() const
 {
     if (itsStopped)   // FIRST: a stopped SCF is unconverged too, but WHY is the stop (resumable), not the physics
     {
-        SCFFailure f; f.why=SCFFailure::Why::StoppedByUser; f.iterations=ProofIterations(); f.details=*itsStopped;
+        SCFFailure f; f.why=SCFFailure::Why::StoppedByUser; f.iterations=GraphIterations(); f.details=*itsStopped;
         return f;
     }
     if (std::optional<SCFFailure> f=MakeFailure()) return f;
     if (!itsSaveFailure.empty())
     {
-        SCFFailure f; f.why=SCFFailure::Why::StateNotSaved; f.iterations=ProofIterations(); f.details=itsSaveFailure;
+        SCFFailure f; f.why=SCFFailure::Why::StateNotSaved; f.iterations=GraphIterations(); f.details=itsSaveFailure;
         return f;
     }
     return std::nullopt;
@@ -670,22 +739,32 @@ std::function<bool(size_t)> CalculationImp::RunControlHook()
     return [this](size_t iteration) -> bool
     {
         if (itsStopped) return true;   // a pilot or a later Iterate of a stopped calculation ends at its first boundary
-        const std::shared_ptr<RunControl> control = itsControl ? itsControl : ProcessRunControl();
-        if (!control) return false;
-        bool stop=false;
-        for (RunCommand c : control->Poll())
-        {
-            if ((c.kind==RunCommand::Kind::SaveAndStop || c.kind==RunCommand::Kind::Checkpoint) && c.path.empty() && Options().saveStateTo.empty())
-                c.path=control->DefaultSavePath();   // the run states no saveStateTo: the front end's default place
-            stop = ApplyRunCommand(c, iteration) || stop;
-        }
-        return stop;
+        return ApplyRunCommands("at the end of SCF iteration "+std::to_string(iteration), iteration);
     };
 }
 
-bool CalculationImp::ApplyRunCommand(const RunCommand& c, size_t iteration)
+bool CalculationImp::PollRunControl(const std::string& at)
 {
-    const std::string at="at the end of SCF iteration "+std::to_string(iteration);
+    if (itsStopped) return true;
+    return ApplyRunCommands(at, std::nullopt);
+}
+
+bool CalculationImp::ApplyRunCommands(const std::string& at, std::optional<size_t> iteration)
+{
+    const std::shared_ptr<RunControl> control = itsControl ? itsControl : ProcessRunControl();
+    if (!control) return false;
+    bool stop=false;
+    for (RunCommand c : control->Poll())
+    {
+        if ((c.kind==RunCommand::Kind::SaveAndStop || c.kind==RunCommand::Kind::Checkpoint) && c.path.empty() && Options().saveStateTo.empty())
+            c.path=control->DefaultSavePath();   // the run states no saveStateTo: the front end's default place
+        stop = ApplyRunCommand(c, at, iteration) || stop;
+    }
+    return stop;
+}
+
+bool CalculationImp::ApplyRunCommand(const RunCommand& c, const std::string& at, std::optional<size_t> iteration)
+{
     const std::string tag="["+Tag()+" run control] ";
     using K=RunCommand::Kind;
     switch (c.kind)
@@ -700,7 +779,8 @@ bool CalculationImp::ApplyRunCommand(const RunCommand& c, size_t iteration)
         const std::string why="a run-control command; an output-partitioned loop stays bit-identical, a threaded reduction may move by round-off";
         std::cout<<tag<<decided<<std::endl;
         policy::Report("RunControlThreads", decided, policy::Verdict::Choose, why, std::nullopt,
-                       report::json{{"openmp",now.openmp},{"blas",now.blas},{"iteration",iteration}});
+                       iteration ? report::json{{"openmp",now.openmp},{"blas",now.blas},{"iteration",*iteration}}
+                                 : report::json{{"openmp",now.openmp},{"blas",now.blas},{"at",at}});
         return false;
     }
     case K::Checkpoint:

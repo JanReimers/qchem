@@ -4,6 +4,7 @@ module;
 module qchem.MoleculeCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
+import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Gaussian.Point.Factory;             // BasisSet::Gaussian::Factory
@@ -361,6 +362,11 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     (void)IterateGraph(params, mixed);   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
     itsGraphStart.reset();   // the graph has iterated: no stage rebuilds from its start
     RebuildSampling();
+    // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
+    // run's total is the base's `scfTotal` (ReportRunSCF).
+    ReportResult(Tag(), Iterator()->Converged(), GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(),
+                 itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()));
+    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     // The pilot builds a fresh iterator per raised mesh, so its re-convergences are counted here (OpenWork row, the atom's twin 00dcde5b0).
     const size_t pilotBefore=itsPilotCost.reconvergeIterations;
     // Accuracy 0 runs no pilot (policy MolecularMeshAtAccuracy0, MoleculeSetup): the mesh is stated and there is no eps to audit against.
@@ -369,18 +375,11 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     const size_t pilotIterations=itsPilotCost.reconvergeIterations-pilotBefore;
     CountPilotIterations(pilotIterations);
     if (!itsFitConfirmed && Iterator()->Converged()) { itsFitConfirmed=true; CheckCoulombFit(StageDensity(), "converged"); }   // the seed's estimate, confirmed
-
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
-
-    ReportResult(Tag(), Iterator()->Converged(), GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(),
-                 itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()), pilotIterations);
-    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     return true;
 }
 
-std::optional<SCFFailure> MoleculeCalculation::MakeFailure() const {return IteratorFailure(GraphIterations());}   // the iterator's own refusal, else a run out of iterations
 
-size_t          MoleculeCalculation::ProofIterations()  const {return GraphIterations();}
 
 // The linear response of the converged state: Reference (R0, orbital basis) + frame (AO <-> MO) + the
 // Hamiltonian's kernel + the dipole probe, solved together by GMRES (qcResponse).  The facade is the one place
@@ -455,7 +454,7 @@ tBlockedMatrix<double> MoleculeCalculation::BlockDensities() const
 MoleculeCalculation::Carry MoleculeCalculation::MakeCarry() const {return Carry{BlockDensities()};}
 MoleculeCalculation::Carry MoleculeCalculation::MakeMovedCarry(double displacement) const
 {
-    return Carry{.D={}, .moved=SnapshotState(StateBlocks(true), StateKind()), .displacement=displacement};
+    return Carry{.D={}, .moved=MakeGeometryCarry(), .displacement=displacement};
 }
 
 MoleculeCalculation::Carry MoleculeCalculation::CarryOntoThisBasis(const Carry& carry)
@@ -486,13 +485,6 @@ BlockedMatrix MoleculeCalculation::MakeEnergyWeightedDensity() const
     return wf->MakeEnergyWeightedDensity();
 }
 
-std::vector<std::string> MoleculeCalculation::MissingGradients() const
-{
-    if (!Ham()) throw std::logic_error("MoleculeCalculation::MissingGradients: no Hamiltonian yet (BuildGraph builds it)");
-    std::vector<std::string> missing=Ham()->MissingGradients(BasisView(), itsStructure.get());
-    if (auto why=policy::PartitionForcesRefusal(itsSetup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
-    return missing;
-}
 
 rvec3vec_t MoleculeCalculation::MakeForces() const
 {
@@ -503,21 +495,9 @@ rvec3vec_t MoleculeCalculation::MakeForces() const
 
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeCarriedDensity(const Carry& carry) const
 {
-    using namespace qchem::ChargeDensity;
-    auto cd=std::make_unique<tBlocked_CD<double>>(BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr);
-    size_t b=0;
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
-        {
-            const Irrep irr=ibs->GetIrrep(s);
-            if (!carry.D.Has(irr) || carry.D[irr].rows()!=ibs->GetNumFunctions())
-                throw std::logic_error("qchem::MoleculeCalculation: the carried density has no block for irrep "+irr.Label()+" of this point's basis");
-            cd->Insert(itsSetup->densityMaker.Make<double>(carry.D[irr].Ref(), ibs, BasisView()->GetOverlap().Of<double>()[SpatialIrrep(ibs->GetSymt())], irr), irr);
-            ++b;
-        }
-    if (b!=carry.D.size())
-        throw std::logic_error("qchem::MoleculeCalculation: the carried density has more blocks than this point's basis");
-    return cd;
+    BlockedMatrix D; D.Of<double>()=carry.D;   // a share of every block, no element copied
+    return DensityOnBlocks<double>(D, StateBlocks(false), BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr,
+                                   itsSetup->densityMaker, "qchem::MoleculeCalculation: the carried density");
 }
 
 GridAuditResult MoleculeCalculation::MeshAudit(const qcMesh::MeshParams& reference) const
@@ -1036,6 +1016,10 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         itsPilotCost.reconvergeIterations+=Iterator()->GetIterationCount();
         RebuildSampling();
+        // this re-convergence's OWN result, in its round's row (as the solid's `gridPilot.reconvergences[i].scf.result`)
+        ReportResult(Tag(), Iterator()->Converged(), Iterator()->GetIterationCount(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(),
+                     LastRow(), itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()));
+        ReportBasisUsage();
         if (!Iterator()->Converged()) { itsPilotCost.settled=false; endWhy="the re-convergence on "+MeshName(itsSetup->quadratureMesh)+" did not converge"; break; }
     }
     // FREEZE (§2 rule 4): a session steps every later point on this mesh.  A stated mesh stays stated (it was never the pilot's to move).
@@ -1081,25 +1065,6 @@ std::string MoleculeModelName(const MoleculeSetup& su)
 
 std::string MoleculeCalculation::StateFunctional() const {return MoleculeModelName(*itsSetup);}
 
-
-std::vector<StateBlock> MoleculeCalculation::StateBlocks(bool withOrbitals) const
-{
-    if (!BasisView()) throw std::logic_error("qchem::MoleculeCalculation: no basis yet (a saved state needs the graph)");
-    const auto* wf = withOrbitals && Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (withOrbitals && !wf) throw std::logic_error("qchem::MoleculeCalculation: no wave function yet (a saved state needs a Converge)");
-    std::vector<StateBlock> out;   // the carry's order: spin irreps outer, basis blocks inner
-    for (Spin s : SpinIrreps(StateSpin()))
-        for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
-        {
-            StateBlock b;
-            b.real=ibs;
-            b.overlap=&BasisView()->GetOverlap();
-            b.irrep=ibs->GetIrrep(s);
-            if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
-            out.push_back(std::move(b));
-        }
-    return out;
-}
 
 StateSummary MoleculeCalculation::MakeStateSummary() const
 {
@@ -1200,7 +1165,7 @@ Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>
 MoleculeCalculation::Restart(const std::string& path, std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, Observer onIteration)
 {
     auto R=PrepareRestart(path, std::move(setup), scf, std::move(onIteration));
-    if (R) (void)R.Value()->ConvergeStage(scf);   // the restored stage, on the graph PrepareRestart built
+    if (R) { (void)R.Value()->ConvergeStage(scf); R.Value()->ReportRunSCF(); }   // the restored stage, on the graph PrepareRestart built; the run's total
     return R;
 }
 
@@ -1371,6 +1336,7 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
     itsPoint.reset(new MoleculeCalculation(MoleculeCalculation::BuildOnly{}, itsSetup, at, std::move(carry), itsObserver, /*geometryPoint*/true));
     itsPoint->Control(GetControl());             // the session's run control, before the point's SCF polls it
     (void)itsPoint->ConvergeStage(itsSCF);   // the point's SCF on the session's settings; Result() below is its outcome
+    itsPoint->ReportRunSCF();                // the point's run total (scfTotal), as Converge files it
     auto out=itsPoint->Result();
     if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});
     itsSetup=itsPoint->SizedSetup();   // the first point's pilot froze the mesh: every later point steps on it (§2 rule 4)
@@ -1410,7 +1376,6 @@ const MoleculeCalculation::orbitals_t* MoleculeCalculation::Orbitals(const Irrep
     return Iterator()->GetWaveFunction()->GetOrbitals(qns);
 }
 
-size_t MoleculeCalculation::IterationCount() const {return GraphIterations();}
 bool   MoleculeCalculation::IsConverged()    const {return Iterator()->Converged();}
 
 } // namespace qchem
