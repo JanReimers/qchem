@@ -440,6 +440,7 @@ valgen `--seed-into`, the Δρ quadrature floor, the 136-function span, Na₂, v
 ### 3H. Setup, decks, restart
 · ✅ **A deck-relative `state.restartFrom` path read "no saved state"** -- CLOSED 2026-12-12 (lane A 79a36d153): a relative path resolves from the deck's directory at load, in Run and Vet alike; gate `Deck.ADeckRelativeRestartFromResolvesBesideTheDeckFromAnyWorkingDirectory`; full text `Records/OpenWork_History5.md` §"restartFrom deck-relative"
 · ✅ **A queued `runctl stop` was not applied through the grid pilot** -- CLOSED 2026-12-17 (lane A dccd71f9b): the pilot polls between its rounds; a command left at exit is logged NOT APPLIED; history `OpenWork_History5.md`
+· ✅ **The pilot's restate line dropped the DERIVED pairRoutingEps and imageTailEps** -- CLOSED 2026-12-17 (lane A, lane-a-restate): the line states them, gate `GPW_Si.Γ_ARunRestatedFromItsOwnLineReproducesItsEnergy`; D3's epsPerAtom and the PW Vxc fit's sampling τ remain (no deck key), noted there; history `OpenWork_History5.md`
 
 | row | what is open | next action · record |
 |---|---|---|
