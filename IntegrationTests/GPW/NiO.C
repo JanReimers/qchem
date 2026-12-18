@@ -67,12 +67,17 @@ TEST(GPW_NiO, k222_Pol_Smear_Kerker_Pulay_Null_Saved_RestoresOnItsOwnHistory_Pan
     // 0.27 nHa away (gpwprobe routing-audit).  A tight vlocEps is no judge on this deck: its stated V_long raster aliases the sharper
     // harmonic (v:1e-9 reads 42.6 uHa, max|dH| 0.53, the reference's own predicted alias 4.5e-4).  ~/Code/qchem6-runs/anchors/
     // lane-a-pairrouting/judge2/nio_audit{,2}.log.
-    EXPECT_NEAR(E.front(), -106.3510381777, 1e-8) << "the first iterate of the warm restore";
+    // RE-JUDGED 2026-12-18 (lane A, pin 10; the geometry-only collocation default, policy.dAwareScreen off, user "1. yes, build A";
+    // controller OK 2026-12-18 after the panel sweep):
+    // -106.3510381777 -> -106.3510380559 (+1.22e-7), the fixed-D twin's E1 at the same D (its screening route, densityEps tightened,
+    // reads 3.6e-10 away).  ~/Code/qchem6-runs/sweeps/LastTest.panel.lane-a-veefit.log.
+    EXPECT_NEAR(E.front(), -106.3510380559, 1e-8) << "the first iterate of the warm restore";
     EXPECT_GE(used, 2u) << "a moved density cannot be certified at iteration 1 (row 4 stopped there, 147 nHa high)";
     // Re-judged with the first iterate above (2026-12-10, lane B, pin 10): -106.3510376538 -> -106.3510376720 at the default beckeEps 1e-7
     // (the first iterate's +4.2e-9 from eps -> 0, carried to the fixed point; 8 iterations at 6 threads, as before).
     // Re-judged with the first iterate above (2026-12-11, lane A): -106.3510376720 -> -106.3510381810 (7 iterations, was 8).
-    EXPECT_NEAR(calc->Result()->Energy(), -106.3510381810, 1e-8) << "the fixed point on these grids";
+    // Re-judged with the first iterate above (2026-12-18, lane A): -106.3510381810 -> -106.3510380592 (+1.22e-7, 7 iterations as before).
+    EXPECT_NEAR(calc->Result()->Energy(), -106.3510380592, 1e-8) << "the fixed point on these grids";
     const auto mu=calc->LastIterateTerms().charge.siteMoments;
     ASSERT_EQ(mu.size(), 4u) << "one Becke basin per site (Ni, Ni, O, O)";
     EXPECT_NEAR(mu[0],  1.376, 0.01) << "AFM-II survives the restore";

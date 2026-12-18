@@ -1025,7 +1025,12 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)   // ~3.5 min se
     // this anchor's: the independent route (vlocEps + pairRoutingEps 1e-12) reads the new value 3.97 uHa high, the old one 12.9 uHa.
     // MERGED 2026-12-12 (land67 + lane A): the two moves ADD, -61.3325917785 - 8.96 uHa = -61.3326007364 (17 iterations), the fold's
     // value under the static V_long floor; at the folded state the fixed-D twin's E1 agrees to 5e-10 (its judgement below).
-    EXPECT_NEAR(R->Energy(), -61.3326007364, 1e-7) << "the cold k222 uniform anchor";
+    // RE-JUDGED 2026-12-18 (lane A, pin 10; the geometry-only collocation default, policy.dAwareScreen off, user "1. yes, build A";
+    // controller OK 2026-12-18 after the panel sweep):
+    // -61.3326007364 -> -61.3326004141 (+3.22e-7, 17 iterations), the D-aware box's truncation of rho[D]; the fixed-D twin moved
+    // +3.24e-7, and its screening route (densityEps tightened, the same D) reads 1.2e-9 away.
+    // ~/Code/qchem6-runs/sweeps/LastTest.panel.lane-a-veefit.log.
+    EXPECT_NEAR(R->Energy(), -61.3326004141, 1e-7) << "the cold k222 uniform anchor";
     qchem::panel::PrintRefresh(kMnOUniState, written);
     // THE ROUTES at the converged D (the twin's pins leave them here): measured 2026-11-29 routing dE -5.5e-9, screening dE -6.4e-7.
     // The screen is ungated: it has no stated energy bound, and per-block collocation reads 4.5e-8 against the same floor (OpenWork §3

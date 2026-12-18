@@ -103,7 +103,12 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)
     // Banked 2026-12-11 (lane A, serial, 30 iterations): -93.3833577546, the exact resume's new fixed point to 2e-12.  Pin 10: the tight
     // route (vlocEps + pairRoutingEps 1e-12) on the same deck reads -93.3833576, 0.15 uHa away; the old state's -93.3833863 was 28.7 uHa
     // off it (the relative static floor's lean V_long).  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/{ba/mno2_r015.*,judge2/r015_cold.log}.
-    EXPECT_NEAR(*o.run.energy, -93.3833577546, 1e-7) << "the cold r015 anchor";
+    // RE-JUDGED 2026-12-18 (lane A, pin 10; the geometry-only collocation default, policy.dAwareScreen off, user "1. yes, build A";
+    // controller OK 2026-12-18 after the panel sweep):
+    // -93.3833577546 -> -93.3833576481 (+1.07e-7, 30 iterations), the D-aware box's truncation of rho[D]; the fixed-D twin below moved
+    // +1.10e-7, and its screening route (densityEps tightened, the same D) reads -8.7e-10 away.  The vendored state keeps its screen-on
+    // producer until the periodic tier's explicit cp refreshes it.  ~/Code/qchem6-runs/sweeps/LastTest.panel.lane-a-veefit.log.
+    EXPECT_NEAR(*o.run.energy, -93.3833576481, 1e-7) << "the cold r015 anchor";
     qchem::panel::PrintRefresh(kMnO2R015State, written);
 }
 
