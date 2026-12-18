@@ -96,10 +96,9 @@ public:
         f.ops=c.itsMeshSymmetry->MeshOps();
         f.averages=!c.itsMeshSymmetry->AveragesDensityOverOrbits();
         const std::unique_ptr<Hamiltonian::rHamiltonian> h(c.MakeHamiltonianOn(c.itsSetup->quadratureMesh, f));
-        const auto D=c.MakeCarriedDensity(c.MakeCarry());
         const auto missing=h->MissingGradients(c.BasisView(), c.itsStructure.get());
         EXPECT_TRUE(missing.empty()) << (missing.empty() ? std::string() : missing.front());
-        return h->RefreshFor(c.BasisView(), D.get()).Forces(c.MakeEnergyWeightedDensity(), c.itsStructure.get());
+        return h->RefreshFor(c.BasisView(), c.StageDensity()).Forces(c.MakeEnergyWeightedDensity(), c.itsStructure.get());   // the face's own D
     }
     //! The setup's point at the POSITIONS of \a at (V-MESH-FACTORY: a point comes out of the setup's typed builder, with its mesh maker).
     static MoleculeSetup::Point PointAt(const MoleculeSetup& setup, const Structure& at)

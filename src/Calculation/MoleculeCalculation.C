@@ -141,12 +141,6 @@ public:
                                                 .angular=qcMesh::AngularKind::Lebedev, .angularDegree=35, .beckeOrder=3},
         const KrylovParams& krylov = {.tol=1e-10}) const;
     const Structure& GetStructure()   const [[clang::lifetimebound]] {return *itsStructure;}
-    //! \brief THE ENERGY-WEIGHTED DENSITY W = Σ f ε c cᵀ of the converged point, one block per basis block, keyed by its irrep (spin
-    //! included), so Σ_blocks Tr(W S) = Σ_levels f ε: the wave function's (\c tWaveFunction::MakeEnergyWeightedDensity, user ruling
-    //! 2026-12-14).  PUBLIC, and why (CLAUDE.md: say why at the declaration): its client is the analytic force's orthonormality (Pulay)
-    //! term +Tr(W ∂S/∂R), and the force gates read it beside the facade's other converged quantities; a cached Get would hold matrices no
-    //! other client wants.  THROWS before a Converge (no wave function).
-    BlockedMatrix MakeEnergyWeightedDensity() const;
     //! \brief THE XC-MESH AUDIT (doc/GeometryOptimizationPlan.md §14.3; pin 31): the run against a Hamiltonian rebuilt on the SAME basis
     //! with every mesh-borne term on \a reference (the XC mesh, and a δ-ρ Hartree rung that rides it), at the converged D, term by term.
     //! A molecule's basis does not depend on its mesh, so nothing is restored: the one density serves both sides.  Terms the mesh does not
@@ -193,9 +187,6 @@ public:
     //! steps the rest of its points on, so every point integrates on the same mesh (a re-sized mesh per point would make the surface
     //! discontinuous; §2 rule 4).  A stated mesh stays stated.  The setup itself when nothing was piloted.
     std::shared_ptr<const MoleculeSetup> SizedSetup() const {return itsSetup;}
-    //! THE POINT'S FORCE (doc/GeometryOptimizationPlan.md §13), −dE/dR in Ha/bohr in the structure's atom order: every term's force at
-    //! the D the final orbitals make plus the Pulay sum Tr(W ∂S/∂R) at its energy-weighted density W (see \c CalculationImp::MakeForces).
-    rvec3vec_t MakeForces() const override;
     //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP step 3.3): the point \a at (the model's \c At), its static
     //! Hamiltonian built (\c BuildHamiltonian), nothing seeded: \c MissingGradients answers here, and \c ConvergeFrom starts it.
     //! The BO driver's typed door (\c tBOSurface): the model's setup, \a startParams unread (a molecule's Hamiltonian reads no SCF params).

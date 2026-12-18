@@ -173,6 +173,8 @@ private:
     void                    RecordState(StateRecord&, std::optional<Smearing> smearing) const override;   //!< the base's keys + the radial basis, model, mesh
     std::string             StateKind() const override {return "atom";}
     const Structure&        StateStructure() const override {return *itsSetup->structure;}
+    //! An atom has no force face: its surface is flat (V-PES-ISP design note §5), so it refuses by name (\c CalculationImp's refusal).
+    rvec3vec_t              MakeForces() const override {return CalculationImp::MakeForces();}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override;
     StateSummary            MakeStateSummary() const override;
