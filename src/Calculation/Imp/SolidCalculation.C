@@ -396,7 +396,7 @@ struct SolidCalculation::Imp
     SolidCalculation::RasterPilotCost pilotCost;   //!< what the pilot cost (\c PilotCost)
     //! \brief The D's GENERATION: bumped by every SCF stage and every restored density, so an audit result can say which D it measured.
     size_t dGeneration = 0;
-    bool   lowdinCarry = false;   //!< a geometry point (MakePoint): a carry moves onto this basis through the Löwdin frame
+    CarryRule carry = CarryRule::AO;   //!< a geometry point (MakePoint): how a carry moves onto this basis (its model's rule)
     //! \brief The pilot's last round's raster audit (x + kReferenceMargin, no XC rung) and the D generation it measured: a postSCF
     //! \c GridAudit at the same margin on the same D is that audit, so it is REUSED, not re-measured (lane H beta (d): 2,460 s on Li q3).
     std::optional<SolidCalculation::GridAuditResult> pilotLastAudit;
@@ -5127,7 +5127,7 @@ std::unique_ptr<SolidCalculation> SolidCalculation::MakePoint(const SolidGeometr
     c->Control(std::move(control));   // the session's run control, before any SCF of this point polls it
     // A SURFACE POINT: its client consumes matrix elements (a geometry -- forces, a path), so a pilot sizes on max|dH_ij|.
     c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;
-    c->itsImp->lowdinCarry=model.LowdinCarry();
+    c->itsImp->carry=model.DensityCarry();
     auto setup=GeometryClientSetup(model.Setup());   // the rigorous pilot start and the XC mesh that follows the atoms (PrepareGeometryPoint too)
     qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
     c->BuildPoint(std::move(setup), at.lattice, at.mol);
@@ -5157,10 +5157,9 @@ void SolidCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, c
             // block layout (k, size, realness) is the one RestoreDensity asserts.  A WorkingDensity, NOT a restored one: the
             // Hamiltonian moved with the atoms, so the Auto policy's carried-stage branch (Null + Pulay on D) applies.
             const SpinGroup g=itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
-            const SavedState* from=&carry->state;
-            std::optional<SavedState> moved;
-            if (itsImp->lowdinCarry) { moved=carry->state; LowdinCarry(*moved, *BasisView(), g); from=&*moved; }
-            auto cd=RestoreDensity(*from, *BasisView(), g, itsImp->setup->densityMaker);
+            SavedState moved=carry->state;
+            CarryOnto(moved, *BasisView(), g, itsImp->carry);   // the model's rule (AO: D verbatim, the overlap swapped)
+            auto cd=RestoreDensity(moved, *BasisView(), g, itsImp->setup->densityMaker);
             if (!cd) throw std::logic_error("SolidCalculation::ConvergeFrom: the carried density does not fit the new point: "+cd.Error().details);
             const SCFStage& last=schedule.back();
             StartFrom(cd.TakeValue(), last.params, last.accelerator, last.recipe, /*restored*/false, /*exactResume*/false, /*adopt*/false);
@@ -5219,12 +5218,12 @@ std::vector<std::string> SolidCalculation::MissingVirials() const
 //! One geometry point: the structure its molecular basis is built over, that basis, and the calculation -- declared in that
 //! order so the calculation (which holds the Bloch basis over \c mol) dies first and the atoms last.
 SolidSession::SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration,
-                           Carry carry)
+                           CarryRule carry)
     // THE MODEL (V-PES-ISP step 2a): the setup re-bound for a geometry client and the meshSymmetric refusal are its constructor's.
-    : tBOSurface(std::make_unique<SolidGeometryModel>(std::move(setup), carry==Carry::Lowdin), std::move(schedule), std::move(onIteration))
+    : tBOSurface(std::make_unique<SolidGeometryModel>(std::move(setup), carry), std::move(schedule), std::move(onIteration))
 {}
 SolidSession::SolidSession(std::unique_ptr<SolidCalculation> converged, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration,
-                           Carry carry)
+                           CarryRule carry)
     : SolidSession(converged ? converged->SizedSetup() : throw std::invalid_argument("SolidSession: no converged run to adopt"),
                    std::move(schedule), std::move(onIteration), carry)
 {
@@ -5232,7 +5231,7 @@ SolidSession::SolidSession(std::unique_ptr<SolidCalculation> converged, std::vec
 }
 
 SolidGeometryRun MakeSolidGeometryRun(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule,
-                                      SolidCalculation::Observer onIteration, SolidSession::Carry carry, bool relaxCell)
+                                      SolidCalculation::Observer onIteration, CarryRule carry, bool relaxCell)
 {
     if (!setup) throw std::invalid_argument("MakeSolidGeometryRun: no setup");
     if (relaxCell && !(setup->opts.solid.cellStrainAllowance>0.0))

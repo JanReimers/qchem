@@ -834,7 +834,7 @@ private:
     //! basis at R), its basis and meshes built (\c BuildPoint) on the model's setup re-bound for a geometry client, its run rasters
     //! admitted, and its static Hamiltonian (\c BuildHamiltonian, \a startParams being the stage it will start on: the XC sampler's
     //! density gate reads them).  Nothing is seeded: \c MissingGradients / \c MissingVirials answer here, before any SCF is spent, and
-    //! \c ConvergeFrom starts it (a carry moved as the model says, \c SolidGeometryModel::LowdinCarry).  \a onIteration: the driver's
+    //! \c ConvergeFrom starts it (a carry moved as the model says, \c SolidGeometryModel::DensityCarry).  \a onIteration: the driver's
     //! observer, attached before the point's first iteration.  \a control: the driver's run control, handed over BEFORE the SCF (null:
     //! the process's default).  THROWS \c policy::Refused on resources.  The BO driver's typed door (\c tBOSurface).
     static std::unique_ptr<SolidCalculation> MakePoint(const SolidGeometryModel& model, const SolidGeometryPoint& at,
@@ -1012,23 +1012,19 @@ private:
 class SolidSession : public tBOSurface<SolidGeometryModel, SolidCalculation>
 {
 public:
-    //! HOW the previous point's density reaches the next point's basis (the same recipe, its centres moved).  \c AO hands D over
-    //! verbatim, as AO coefficients; \c Lowdin holds the orbitals' Löwdin coefficients \f$S^{1/2}C\f$ fixed (\c LowdinCarry), so the
-    //! carried D stays idempotent with the right electron count in the new metric.
-    enum class Carry { AO, Lowdin };
     //! \a schedule: the SCF recipe -- the first point runs all of it from the setup's seed, every later point its FINAL stage
-    //! from the carried density, moved onto the new basis as \a carry says.  THROWS on a free Gaussian setup resolved with
+    //! from the carried density, moved onto the new basis as \a carry says (\c CarryRule: AO coefficients by default).  THROWS on a free Gaussian setup resolved with
     //! \c RunOptions::quadratureMeshSymmetric (the XC mesh would follow the group detected at each geometry and switch along a path).
     //! \a onIteration observes every point's SCF (each \c ConvergeAt), from its first iteration -- as \c MoleculeSession.
     SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration = nullptr,
-                 Carry carry=Carry::AO);
+                 CarryRule carry=CarryRule::AO);
     //! \brief THE SESSION OF A RUN THAT ALREADY CONVERGED (the deck's relax, lane A 2026-12-02): \a converged, run at its setup's own
     //! geometry, IS the session's first point, so no second SCF of the reference is spent (a LiCoO₂ PBE+U k222 point is ~31 h).  The
     //! session's setup is the run's SIZED one (its rasters settled by the run's own pilot), so every later point samples on them, as
     //! after a first \c ConvergeAt.  \a schedule: what every later point runs (its FINAL stage from the carried density).  THROWS as the
     //! other constructor, and when \a converged has no converged result (it would seed nothing).
     SolidSession(std::unique_ptr<SolidCalculation> converged, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration = nullptr,
-                 Carry carry=Carry::AO);
+                 CarryRule carry=CarryRule::AO);
     //! How the LAST point's rasters were decided (\c LastPointSizing): "piloted" or "frozen".  Empty before any point.
     const std::string& LastPointRasters() const [[clang::lifetimebound]] {return LastPointSizing();}
 };
@@ -1050,7 +1046,7 @@ struct SolidGeometryRun
 //! for forces AND stress), so the cell relaxes too; THROWS unless the setup states a \c cellStrainAllowance (the session follows a cell
 //! only within it).
 SolidGeometryRun MakeSolidGeometryRun(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule,
-                                      SolidCalculation::Observer onIteration = nullptr, SolidSession::Carry carry = SolidSession::Carry::AO,
+                                      SolidCalculation::Observer onIteration = nullptr, CarryRule carry = CarryRule::AO,
                                       bool relaxCell = false);
 
 } //export namespace qchem

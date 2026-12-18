@@ -133,7 +133,7 @@ Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal> MoleculeCalculation:
                            "saved state restored into a polarized run (restartFrom); a cold molecule run has no spin-resolved seed to consume it "
                            "yet -- To fix this, please drop `spins`, or restart from an unpolarized state");
         MoleculeSetup::Point point=setup->MakePoint();
-        c.reset(new MoleculeCalculation(BuildOnly{}, std::move(setup), std::move(point), nullptr, std::move(onIteration)));
+        c.reset(new MoleculeCalculation(BuildOnly{}, std::move(setup), std::move(point), std::move(onIteration)));
         c->BuildGraph();
     }
     catch (const policy::Refused& r) { return Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal>::Fail(BuildRefusal{r.Name(), r.what()}); }   // its policy row is filed
@@ -142,9 +142,8 @@ Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal> MoleculeCalculation:
 }
 
 MoleculeCalculation::MoleculeCalculation(BuildOnly, std::shared_ptr<const MoleculeSetup> setup, MoleculeSetup::Point point,
-                         std::unique_ptr<const Carry> carry, Observer onIteration, bool geometryPoint)
+                                         Observer onIteration, bool geometryPoint)
     : itsGeometryPoint(geometryPoint)
-    , itsCarry(std::move(carry))
     , itsSetup(std::move(setup))
     // A pseudopotential run works on the VALENCE ions (Z-Zion charge) so the electron count is the valence count -- the
     // structure the basis and the EC both read.
@@ -162,8 +161,8 @@ MoleculeCalculation::MoleculeCalculation(BuildOnly, std::shared_ptr<const Molecu
 std::unique_ptr<MoleculeCalculation> MoleculeCalculation::MakePoint(const MoleculeGeometryModel& model, const MoleculeSetup::Point& at,
                                                                   const SCFParams&, Observer onIteration, std::shared_ptr<RunControl> control)
 {
-    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, model.Setup(), at, nullptr, std::move(onIteration),
-                                                                   /*geometryPoint*/true));
+    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, model.Setup(), at, std::move(onIteration), /*geometryPoint*/true));
+    c->itsCarryRule=model.DensityCarry();   // how a carry reaches this point's basis (ConvergeFrom)
     c->Control(std::move(control));   // the session's run control, before the point's SCF polls it
     c->BuildHamiltonian();
     return c;
@@ -174,7 +173,11 @@ void MoleculeCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry
     if (schedule.size()!=1)
         throw std::invalid_argument("MoleculeCalculation::ConvergeFrom: a molecule's geometry point runs ONE stage (design note D2), not "
                                     +std::to_string(schedule.size()));
-    if (carry) itsCarry=std::make_unique<const Carry>(Carry{.D={}, .moved=carry->state, .displacement=carry->displacement});
+    if (carry)
+    {
+        itsCarry=std::make_unique<const SavedState>(carry->state);   // the previous point's: StartFrom moves it onto this basis
+        itsStepDisplacement=carry->displacement;
+    }
     StartFrom();
     StandGraph(AskedAccelerator(), itsSetup->opts.recipe, std::nullopt);   // built for this stage: RunStage takes it, builds nothing
     (void)ConvergeStage(schedule.front().params);   // the point's SCF; Result() is its outcome
@@ -279,7 +282,7 @@ void MoleculeCalculation::StartFrom()
     std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
     const auto seed = itsSetup->opts.seed;
     {
-        if (itsCarry && itsCarry->moved) itsCarry=std::make_unique<const Carry>(CarryOntoThisBasis(*itsCarry));   // a session step
+        if (itsStepDisplacement) CarryOntoThisBasis(*itsStepDisplacement);   // a session step
         // The seed's role, filed one level in; a carry is a RESTORE when PrepareRestart judged one (a session's moved carry files its
         // move there too: RestartedFrom is the carry's own summary).
         const bool fromSeed=!itsCarry;
@@ -294,7 +297,7 @@ void MoleculeCalculation::StartFrom()
             // THE CARRY (a MoleculeSession step, or a restored state): the D, block for block, onto THIS point's basis -- a
             // WorkingDensity of the moved Hamiltonian, or an EXACT RESUME of a state saved by this very run, consumed here once.
             std::unique_ptr<scf_t> it(new SCFIter(BasisView(), itsEC, h, a, wf(),
-                                     MakeCarriedDensity(*itsCarry).release(), itsStructure.get(), role));
+                                     MakeDensityFrom(*itsCarry).release(), itsStructure.get(), role));
             itsGraphStart=std::move(itsCarry);   // kept until the graph iterates (EnterStage's rebuild from the same start)
             KeepGraphStart();
             return it;
@@ -328,7 +331,7 @@ void MoleculeCalculation::EnterStage(const SCFStage& stage, size_t index)
     // read none); otherwise it is rebuilt from its start (RebuildFromGraphStart).  Gate CalculationFacade.APreparedGraphAtKT0DoesNotStandFor
     // ASmearedStage.
     if (index==0 && StandOrRebuild(SCFStage{.params=stage.params, .accelerator=t, .recipe=itsSetup->opts.recipe})) return;
-    itsCarry=std::make_unique<const Carry>(MakeCarry());   // the density reached, block for block onto the same basis
+    itsCarry=std::make_unique<const SavedState>(MakeGeometryCarry());   // the density reached, block for block onto the same basis
     StartNotExact();
 }
 
@@ -474,44 +477,33 @@ void MoleculeCalculation::RebuildSampling()
 }
 
 
-tBlockedMatrix<double> MoleculeCalculation::BlockDensities() const
+void MoleculeCalculation::CarryOntoThisBasis(double displacement)
 {
-    // THE SHARED PATH (qchem.SCFState: the snapshot's D = Σ f c c† per block, then the checked blocked D), not a second copy of it with
-    // its own cast to the concrete orbitals (OOD V-STATE-SELF-SAVE: "duplication, not physics"; lane B 2026-12-15).  Bit for bit the same
-    // sum, in the same order, on this run's own blocks (weight 1).
-    const std::vector<StateBlock> blocks=StateBlocks(true);   // throws with no wave function yet (a block density needs a Converge)
-    auto D=CheckedBlockedDensity(SnapshotState(blocks, StateKind()), blocks);
-    if (!D) throw std::logic_error("qchem::MoleculeCalculation: the run's own D does not fit its own blocks: "+D.Error().details);
-    return D->AllReal();
-}
-
-MoleculeCalculation::Carry MoleculeCalculation::MakeCarry() const {return Carry{BlockDensities()};}
-
-MoleculeCalculation::Carry MoleculeCalculation::CarryOntoThisBasis(const Carry& carry)
-{
-    assert(carry.moved);
-    SavedState st=*carry.moved;
+    SavedState st=*itsCarry;
     const std::vector<StateBlock> now=StateBlocks(false);
-    CarryToMovedAtoms(st, now);   // the AO coefficients follow their atoms (the shared carry; its declaration has the measurement)
-    auto D=CheckedBlockedDensity(st, now);
-    // Both points come from ONE setup (same recipe, same blocks), so a refusal here is a broken invariant, not a caller's choice.
-    if (!D) throw std::logic_error("qchem::MoleculeCalculation: a session step's carry does not fit the next point: "+D.Error().details);
-    Carry out;
-    out.D=D->AllReal();
+    CarryOnto(st, now, itsCarryRule);   // the model's rule (the shared move; CarryToMovedAtoms' declaration has the measurement)
     std::ostringstream moved;
-    moved<<"structure.positions: the atoms moved by up to "<<std::setprecision(6)<<carry.displacement<<" bohr from the previous point";
+    moved<<"structure.positions: the atoms moved by up to "<<std::setprecision(6)<<displacement<<" bohr from the previous point";
     RecordRestart(RestartSummary{.path="(previous geometry point)", .exact=false, .warm={moved.str()},
-                                 .maxDisplacement=carry.displacement, .moved=true, .electrons=Electrons(st, now)});
+                                 .maxDisplacement=displacement, .moved=true, .electrons=Electrons(st, now)});
     report::FormatGuard keep(std::cout);
-    std::cout<<"[molecule session] the previous point's density is carried as AO coefficients (atoms moved up to "
-             <<std::setprecision(6)<<carry.displacement<<" bohr): "<<std::setprecision(12)<<RestartedFrom()->electrons
+    std::cout<<"[molecule session] the previous point's density is carried "<<CarryRuleName(itsCarryRule)<<" (atoms moved up to "
+             <<std::setprecision(6)<<displacement<<" bohr): "<<std::setprecision(12)<<RestartedFrom()->electrons
              <<" electrons on this basis"<<std::endl;
-    return out;
+    itsCarry=std::make_unique<const SavedState>(std::move(st));
+    itsStepDisplacement.reset();
 }
 
-std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeCarriedDensity(const Carry& carry) const
+std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeDensityFrom(const SavedState& st) const
 {
-    BlockedMatrix D; D.Of<double>()=carry.D;   // a share of every block, no element copied
+    // Both points come from ONE setup (same recipe, same blocks), or the restore judged the state: a refusal here is a broken invariant.
+    auto D=CheckedBlockedDensity(st, StateBlocks(false));
+    if (!D) throw std::logic_error("qchem::MoleculeCalculation: a carried density does not fit this point: "+D.Error().details);
+    return DensityOn(*D);
+}
+
+std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::DensityOn(const BlockedMatrix& D) const
+{
     return DensityOnBlocks<double>(D, StateBlocks(false), BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr,
                                    itsSetup->densityMaker, "qchem::MoleculeCalculation: the carried density");
 }
@@ -555,7 +547,10 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
     if (!wf || !StageDensity()) throw std::logic_error(std::string("qchem::MoleculeCalculation: ")+title+" before a converged density (the audit runs at a fixed D)");
     const RunOptions& opts=itsSetup->opts;
     const qchem::ChargeDensity::rDM_CD* d=StageDensity();
-    const tBlockedMatrix<double> D=BlockDensities();
+    // this run's own D, block for block (the shared snapshot path: Σ f c c† per block, checked on its own blocks)
+    auto checked=CheckedBlockedDensity(MakeGeometryCarry(), StateBlocks(false));
+    if (!checked) throw std::logic_error("qchem::MoleculeCalculation: the run's own D does not fit its own blocks: "+checked.Error().details);
+    const tBlockedMatrix<double> D=checked->AllReal();
     GridAuditResult R;
     std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultipletsOf;   // per basis block: its AO LMultiplets, empty for a SALC block
     R.reference = referenceName;
@@ -1025,7 +1020,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         if (round+1>=kPilotRounds) { itsPilotCost.settled=false; endWhy="the pilot's round cap ("+std::to_string(kPilotRounds)+")"; break; }
         // RAISED: rebuild the point on the settled rung and re-converge ONCE from this D (the carry: same basis, block for block).
         itsSetup=itsSetup->Remeshed({.quadratureMesh=climbed.Stop(), .why="the XC-mesh pilot's round "+std::to_string(round)+" raised the mesh to the target"});
-        itsCarry=std::make_unique<const Carry>(MakeCarry());
+        itsCarry=std::make_unique<const SavedState>(MakeGeometryCarry());
         BuildGraph();
         WireIteratorToCaller();
         (void)Iterator()->Iterate(StageMixer(params));
@@ -1210,7 +1205,7 @@ try
             setup=std::move(adopted);
         }
     }
-    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), nullptr, std::move(onIteration)));
+    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), std::move(onIteration)));
     {
         rpt::Scope basis("basis");
         c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));   // BuildGraph reuses it
@@ -1218,7 +1213,7 @@ try
     SavedState state=saved.TakeValue();
     auto D=c->RestoreStart(state, scf, tag, path);   // the base's restore core: judged, checked, recorded, the start armed (its GDM rule)
     if (!D) return O::Fail(D.Error());
-    c->itsCarry=std::make_unique<const Carry>(Carry{.D=D->AllReal()});
+    c->itsCarry=std::make_unique<const SavedState>(std::move(state));   // judged and moved onto this basis by RestoreStart
     c->BuildGraph();
     c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, scf.SmearingkT);   // the restore armed its start at this kT
     return O::Ok(std::move(c));
@@ -1241,7 +1236,7 @@ try
         std::string why;
         if (auto adopted=SizedBySavedState(setup, *saved, why)) { rpt::Set("adopted", why); setup=std::move(adopted); }   // the mesh is warm: an exact view
     }
-    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), nullptr, nullptr));
+    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), nullptr));
     {
         rpt::Scope basis("basis");
         c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));
@@ -1252,7 +1247,7 @@ try
     auto D=CheckedBlockedDensity(*saved, blocks);
     if (!D) return O::Fail(D.Error());
     // the saved D as the real blocks it is (CheckedBlockDensities refused a complex one with an imaginary part)
-    std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->MakeCarriedDensity(Carry{.D=D->AllReal()});
+    std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->DensityOn(*D);
     const auto* up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
     const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
     if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
@@ -1267,8 +1262,9 @@ catch (const policy::Refused& r)   // a policy refused to BUILD this run from a 
 //====================================================================================================
 //  THE MOLECULAR SESSION (doc/CalcNetworkReview.md §7, step 8)
 //====================================================================================================
-MoleculeSession::MoleculeSession(std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, MoleculeCalculation::Observer onIteration)
-    : tBOSurface(std::make_unique<MoleculeGeometryModel>(std::move(setup)), {SCFStage{.params=scf}}, std::move(onIteration))
+MoleculeSession::MoleculeSession(std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, MoleculeCalculation::Observer onIteration,
+                                 CarryRule carry)
+    : tBOSurface(std::make_unique<MoleculeGeometryModel>(std::move(setup), carry), {SCFStage{.params=scf}}, std::move(onIteration))
 {}
 
 double                 MoleculeCalculation::Energy()      const {return Iterator()->GetEnergy().GetTotalEnergy();}

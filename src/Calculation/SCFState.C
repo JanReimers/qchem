@@ -18,7 +18,7 @@
 //   REFUSE  the saved D is a matrix over THESE functions for THIS many electrons: the atom kinds, the orbital basis, the blocks,
 //           Nelec, the spin group.  Any difference and the state means nothing here -- a REFUSED Outcome, never a wrong start.
 //   WARM    a restart ACROSS these is what the mechanism is FOR: the functional, the multiplicity, the meshes, the atom POSITIONS (a
-//           geometry step: the density is carried through the Löwdin frame, so Tr(D S') = N on the moved basis).  No difference at
+//           geometry step: the density is carried onto the moved basis by a \c CarryRule, AO coefficients by default).  No difference at
 //           all = an EXACT RESUME, which starts AT the saved answer.
 // and a third, RECORDED, that is written and read but NEVER compared: a fact a reader or a later run uses whose difference says
 // nothing about the saved D -- a label beside the content that IS compared (basis.name, basis.fileChecksum when the LMultiplets are
@@ -210,17 +210,26 @@ SavedState WithOverlaps(SavedState st, const std::vector<StateBlock>& blocks);
 //! Every N-exact carry starts LDA about 10x further from the answer; with the Hartree term on the mesh (no fixed-N Gaussian fit)
 //! the same, so the fit does not explain it.  The projection, which keeps the density where it WAS in space, is worst: the
 //! density follows its nuclei.  Iteration counts were measured too but are accelerator noise (a DIIS period-2 cycle; 11 to 85).
-//! Earlier, on solids (\c SolidSession::Carry, 2026-10-30): AO vs Löwdin, Si 41 vs 42 iterations, NaF 110 vs 96 -- no lever.
+//! Earlier, on solids (\c CarryRule on a \c SolidSession, 2026-10-30): AO vs Löwdin, Si 41 vs 42 iterations, NaF 110 vs 96 -- no lever.
 //! THROWS if a block's size differs.
 void CarryToMovedAtoms(SavedState& carry, const std::vector<StateBlock>& blocks);
 
-//! \brief THE LÖWDIN CARRY (a solid session's \c Carry::Lowdin option; NOT the default, see \c CarryToMovedAtoms' measurement):
+//! \brief THE LÖWDIN CARRY (\c CarryRule::Lowdin; NOT the default, see \c CarryToMovedAtoms' measurement):
 //! take each block's D from the basis it was saved on to \a blocks' -- the SAME recipe at moved atoms --
 //! through the Löwdin-orthonormal frame, \f$D' = A D A^\dagger,\ A = S_{new}^{-1/2} S_{old}^{1/2}\f$.  The orbitals' Löwdin
 //! coefficients \f$S^{1/2}C\f$ are held fixed, so \f$\mathrm{Tr}\,D'S' = \mathrm{Tr}\,DS = N\f$ for ANY occupations, and D' stays
 //! idempotent in the new metric where D was in the old -- which the verbatim AO carry is not once the centres move.  THROWS if a
 //! block has no saved overlap (a solid 1.x file) or its size differs.
 void LowdinCarry(SavedState& carry, const std::vector<StateBlock>& blocks);
+
+//! \brief HOW A CARRIED DENSITY REACHES A MOVED BASIS (V-PES-ISP step 5a): the ONE rule every kind's geometry model holds, applied by
+//! \c CarryOnto.  \c AO is \c CarryToMovedAtoms (the measured best first iterate of a Born-Oppenheimer step, so the default for every
+//! kind); \c Lowdin is \c LowdinCarry (N-exact and idempotent in the new metric: the rule a Car-Parrinello step needs, design note §9).
+enum class CarryRule { AO, Lowdin };
+//! \a carry moved onto \a blocks' basis (the SAME recipe at moved atoms) by \a rule: \c CarryToMovedAtoms or \c LowdinCarry.
+void CarryOnto(SavedState& carry, const std::vector<StateBlock>& blocks, CarryRule rule);
+//! The rule's words, for a run's console line: "as AO coefficients", "through the Löwdin frame".
+std::string CarryRuleName(CarryRule rule);
 
 //! \brief WHAT A RESTART DID, for the run's clients (a GUI shows it; a gate checks it): where it came from, whether it resumed
 //! exactly, every warm difference (one line each, with what it means), how far the atoms moved, and the electrons the restored

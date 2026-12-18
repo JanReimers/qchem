@@ -99,6 +99,36 @@ TEST(MoleculeSession, EveryStepsFirstIterateStartsNearItsAnswer)
     }
 }
 
+// THE CARRY RULE (V-PES-ISP step 5a: one rule per model, as the solid's SolidSession.TheLowdinCarryLandsOnTheSameSurface): a session that
+// carries D through the Löwdin frame lands on the SAME energies as one that carries the AO coefficients -- the carry is a start, never the
+// answer -- and its carried density holds EXACTLY N electrons on the moved basis, where the AO carry holds N only to first order in the move
+// (9.995 of 10 for one H moved 0.064 bohr, the table at CarryToMovedAtoms).  DISCRIMINATING both ways: the Löwdin step's Tr(D S') is N to
+// round-off, the AO step's is not; a rule that did not reach the point would fail one of the two.
+TEST(MoleculeSession, ALowdinCarryLandsOnTheSameSurfaceWithExactlyNElectrons)
+{
+    const auto setup=MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}});
+    const rvec3_t step(0.0, 0.05, -0.04);   // one hydrogen, 0.064 bohr
+    struct Step { double E0, E, electrons; };
+    auto walk=[&](CarryRule how)
+    {
+        std::vector<double> E;
+        MoleculeSession pes(setup, Tight(), [&](const SCFIterator::IterationRow& r){ E.push_back(r.eb.GetTotalEnergy()); }, how);
+        std::vector<rvec3_t> R=pes.Reference().R;
+        auto P0=pes.ConvergeAt(std::nullopt, R); EXPECT_TRUE(P0) << P0.Error().details;
+        R[1]=R[1]+step;
+        E.clear();
+        auto P=pes.ConvergeAt(std::nullopt, R); EXPECT_TRUE(P) << P.Error().details;
+        const auto& from=pes.Current()->RestartedFrom();
+        EXPECT_TRUE(from) << "a step records its carry";
+        return Step{E.empty() ? 0.0 : E.front(), P ? P->energy : 0.0, from ? from->electrons : 0.0};
+    };
+    const Step ao=walk(CarryRule::AO), lw=walk(CarryRule::Lowdin);
+    EXPECT_NEAR(lw.E, ao.E, 2e-8) << "each stop is good to ~1e-8 Ha: the two carries land on one surface";
+    EXPECT_NEAR(lw.electrons, 10.0, 1e-10) << "the Löwdin carry holds N exactly on the moved basis";
+    EXPECT_GT(std::abs(ao.electrons-10.0), 1e-4) << "the AO carry holds N only to first order (else the rule never reached the point)";
+    EXPECT_LT(std::abs(lw.E0-lw.E), 1e-4) << "the Löwdin step still starts near its answer (4.3e-6 measured for HF, H 0.064 bohr)";
+}
+
 // THE HELD POINT (V-PES-ISP D3 (i), the solid's rule): a driver re-asking the session's own geometry is answered from the point it holds --
 // no build, no SCF, the same energy bit for bit -- and its forces too, asked or not the first time.  A geometry that differs is a new point.
 TEST(MoleculeSession, ReAskingTheHeldGeometryIsAnsweredWithoutAnSCF)

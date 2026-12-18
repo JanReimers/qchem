@@ -7,7 +7,7 @@ import qchem.Symmetry.Molecule.PointGroup;     // DetectPointGroup (a step must 
 namespace qchem
 {
 
-MoleculeGeometryModel::MoleculeGeometryModel(std::shared_ptr<const MoleculeSetup> setup) : itsSetup(std::move(setup))
+MoleculeGeometryModel::MoleculeGeometryModel(std::shared_ptr<const MoleculeSetup> setup, CarryRule carry) : itsSetup(std::move(setup)), itsCarry(carry)
 {
     if (!itsSetup) throw std::invalid_argument("MoleculeGeometryModel: no setup");
 }

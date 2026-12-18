@@ -113,8 +113,8 @@ SavedState SnapshotState(const BasisSet::Complex_BS& bs, const WaveFunction::cWa
 //! \c RestoreDensity applies it to a restored D (the density the run used, \c tBlocked_WF::MakeChargeDensity), and the facade to its W
 //! (composed as its D is).
 void ProjectSpinPairs(BlockedMatrix& D, const BasisSet::Complex_BS& bs, SpinGroup g);
-//! \c LowdinCarry over the solid's blocks.
-void LowdinCarry(SavedState& carry, const BasisSet::Complex_BS& bs, SpinGroup g);
+//! \c CarryOnto over the solid's blocks.
+void CarryOnto(SavedState& carry, const BasisSet::Complex_BS& bs, SpinGroup g, CarryRule rule);
 
 //! \brief LOAD a SOLID state: \c ReadState, refused (Kind) when the file holds another kind's state.
 Outcome<SavedState, RestartRefusal> ReadSolidState(const std::string& path);
