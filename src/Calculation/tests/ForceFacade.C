@@ -35,6 +35,7 @@ import qchem.LASolver;                 // CholeskyPivoted (the NaF PBE gate's re
 import qchem.ChargeDensity.Seed;       // SeedStrategy::IonicSAD (the NaF PBE gate's recipe)
 import qchem.Types;
 import qchem.Blaze;                    // PROBE: blazem::eigen
+import qchem.SCFCap;                   // PROBE: BoundedSCF (the counterfactual's capped restarts)
 import qchem.BasisSet;
 import qchem.Hamiltonian;
 import qchem.Symmetry.Spin;
@@ -2699,4 +2700,121 @@ TEST(HamiltonianForces, PROBE_LiCoO2TZV2P_FixedWreck)
     const std::string st=std::string(DECKS_DIR)+"/states/probe/LiCoO2_TZV2P_wreck.h5";
     FixedDLevels("TZV2P wreck round1 grids", j, st, Stated({"solid.cutoffFactor=4","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
     FixedDLevels("TZV2P wreck cf8 grids",    j, st, Stated({"solid.cutoffFactor=8","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
+}
+
+// THE TZV2P ROUND-1 COUNTERFACTUAL (controller 2026-12-18, measure only).  The wreck is 1.55 Ha ABOVE the converged energy on round 1's
+// grids and cf 8 alike, so the round-1 grids are accurate there: an SCF-DYNAMICS failure.  Round 0's D regenerated, then restarted on the
+// round-1 grids (cf 4, x 8.33 / 12.8):
+//   (1) under the production restore recipe (capped linear -> the Ladder's GDM rung), BOUNDED at 9 and at 10 iterations (the cloud run's
+//       GDM engaged at 10), each state's anatomy against S's near-null directions: the D's occupation of each near-null S-normalised
+//       orbital, and each frontier / hole level of F[D]'s weight in the near-null subspace (does GDM's first step rotate into it?);
+//   (2) under the cold recipe only (accelerator Null: Pulay on D), to its cap: does it converge?
+namespace NearNull
+{
+void NearNullAnatomy(const char* tag, qchem::deck::json j, const std::string& state, const Sets& sets, double lamThr)
+{
+    j["state"].erase("save");
+    for (const auto& s : sets) qchem::deck::ApplySet(j, s);
+    qchem::deck::ApplySet(j, "state.restartFrom="+state);
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(j, spec);
+    const auto c=qchem::deck::Build(spec);
+    const SavedState st=ForceFacadeTests::SolidFixedD(*c);
+    const auto at=ForceFacadeTests::SolidTermsAt(*c, st);
+    double Et=0.0; for (const auto& t : at.E) Et+=t.E;
+    std::printf("  [anatomy %s] E_KS at this D %.10f\n", tag, Et);
+    for (size_t b=0;b<st.blocks.size();b++)
+    {
+        const auto& S0=st.blocks[b].S; const auto& D=st.blocks[b].D; const size_t m=S0.rows();
+        hmat_t<dcmplx> S(m), F(m);
+        for (size_t r=0;r<m;r++) for (size_t q=r;q<m;q++)
+        {
+            S(r,q)=0.5*(S0(r,q)+std::conj(S0(q,r)));
+            dcmplx f(0.0); for (const auto& Ht : at.H[b]) f+=0.5*(Ht(r,q)+std::conj(Ht(q,r)));
+            F(r,q)=f;
+        }
+        rvec_t ls; mat_t<dcmplx> V; blazem::eigen(S, ls, V);
+        size_t nNull=0; while (nNull<m && ls[nNull]<lamThr) nNull++;
+        // D's occupation of each near-null S-normalised orbital w = v/sqrt(lambda): w^H S D S w = lambda v^H D v
+        std::string occ; double occSum=0.0;
+        for (size_t k=0;k<nNull;k++)
+        {
+            dcmplx vDv(0.0); for (size_t r=0;r<m;r++) for (size_t q=0;q<m;q++) vDv+=std::conj(V(r,k))*D(r,q)*V(q,k);
+            const double n=ls[k]*std::real(vDv); occSum+=n;
+            char buf[64]; std::snprintf(buf,sizeof buf," %.1e:%.3f", ls[k], n); occ+=buf;
+        }
+        std::printf("  [anatomy %s] block %zu: %zu near-null directions (lambda < %.0e); D's occupation of each (lambda:n):%s; sum %.4f\n",
+                    tag, b, nNull, lamThr, occ.c_str(), occSum);
+        // F[D]'s levels, D's occupation of each, and each level's weight in the near-null subspace: C_i = sum_k a_k w_k, a_k = sqrt(lambda_k) v_k^H S... = sqrt(lambda_k) v_k^H C_i^(S)
+        mat_t<dcmplx> X(m,m); for (size_t r=0;r<m;r++) for (size_t q=0;q<m;q++) X(r,q)=V(r,q)/std::sqrt(ls[q]);
+        const mat_t<dcmplx> Fx=ctrans(X)*mat_t<dcmplx>(F)*X;
+        hmat_t<dcmplx> Fh(m); for (size_t r=0;r<m;r++) for (size_t q=r;q<m;q++) Fh(r,q)=0.5*(Fx(r,q)+std::conj(Fx(q,r)));
+        rvec_t e; mat_t<dcmplx> U; blazem::eigen(Fh, e, U);   // U: the levels in the S-normalised eigenbasis {w_k} of S
+        const mat_t<dcmplx> C=X*U;
+        const mat_t<dcmplx> SDS=mat_t<dcmplx>(S)*D*mat_t<dcmplx>(S);
+        std::vector<double> n(m), wNull(m);
+        for (size_t i=0;i<m;i++)
+        {
+            dcmplx v(0.0); for (size_t r=0;r<m;r++) for (size_t q=0;q<m;q++) v+=std::conj(C(r,i))*SDS(r,q)*C(q,i);
+            n[i]=std::real(v);
+            double w=0.0; for (size_t k=0;k<nNull;k++) w+=std::norm(U(k,i));
+            wNull[i]=w;
+        }
+        // frontier: the 4 highest levels holding > 1 and the 4 lowest holding <= 1, plus every hole (occupied above an empty one)
+        std::string lv;
+        for (size_t i=0;i<m;i++)
+        {
+            bool hole=false; if (n[i]>1.0) for (size_t k=0;k<i;k++) if (n[k]<=1.0) {hole=true; break;}
+            size_t above=0, below=0; for (size_t k=i+1;k<m;k++) if (n[k]>1.0) above++; for (size_t k=0;k<i;k++) if (n[k]<=1.0) below++;
+            const bool frontier = (n[i]>1.0 && above<4) || (n[i]<=1.0 && below<4);
+            if (!(hole || frontier)) continue;
+            char buf[96]; std::snprintf(buf,sizeof buf," [%zu %+.3f n%.2f null%.3f%s]", i, e[i], n[i], wNull[i], hole?" HOLE":""); lv+=buf;
+        }
+        std::printf("  [anatomy %s] block %zu levels [i eps n nullWeight]:%s\n", tag, b, lv.c_str());
+    }
+}
+//! Restart \a state on \a sets with \a extra (accelerator, NMaxIter), bounded; returns the run's saved state path.
+std::string Restart(const char* tag, qchem::deck::json j, const std::string& state, Sets sets, const Sets& extra)
+{
+    for (const auto& s : extra) sets.push_back(s);
+    sets.push_back("state.restartFrom="+state);
+    for (const auto& s : sets) qchem::deck::ApplySet(j, s);
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(j, spec);
+    const std::filesystem::path dir=std::filesystem::temp_directory_path()/("qchem_cf_"+std::string(tag)+"_"+std::to_string(::getpid()));
+    std::filesystem::remove_all(dir);
+    qchem::deck::Provenance pv; pv.codeVersion="counterfactual probe";
+    qchem::BoundedSCF bounded("the counterfactual probe: a restart stopped at a stated iteration, or run to its cap (the claim is what it reaches)");
+    const auto r=qchem::deck::Run(spec, pv, dir);
+    std::printf("  [counterfactual %s] converged %d E %.10f  %s\n", tag, int(r.converged), r.energy ? *r.energy : 0.0, r.summary.c_str());
+    for (const auto& e : std::filesystem::directory_iterator(dir/"states")) if (e.path().extension()==".h5") return e.path().string();
+    throw std::runtime_error("counterfactual probe: no saved state under "+(dir/"states").string());
+}
+} // namespace NearNull
+
+TEST(HamiltonianForces, PROBE_LiCoO2TZV2P_Round1Counterfactual)
+{
+    using namespace NearNull;
+    const auto j=LoadVoltageDeck("LiCoO2_U332_k222_TZV2P");
+    const Sets r0=Stated({"solid.cutoffFactor=2","solid.tolerances.rasterX=0","solid.tolerances.vlocRasterX=0","solid.tolerances.xcRasterX=0"});
+    const Sets r1=Stated({"solid.cutoffFactor=4","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"});
+    const std::string d0=RegenerateState(j, r0, "TZV2P");
+    NearNullAnatomy("TZV2P D0 on round1", j, d0, r1, 1e-4);
+    for (int n : {9, 10})
+    {
+        const std::string tag="TZV2P ladder N"+std::to_string(n);
+        const std::string s=Restart(("ladderN"+std::to_string(n)).c_str(), j, d0, r1, {"scf.NMaxIter="+std::to_string(n)});
+        NearNullAnatomy(tag.c_str(), j, s, r1, 1e-4);
+    }
+    const std::string sc=Restart("cold", j, d0, r1, {"accelerator=Null","scf.NMaxIter=150"});
+    NearNullAnatomy("TZV2P cold end", j, sc, r1, 1e-4);
+}
+
+// A LOCAL smoke of the counterfactual's machinery on DZVP (lane S's round-0 state; the DZVP verdict run engaged GDM at iteration 7).
+TEST(HamiltonianForces, PROBE_LiCoO2DZVP_Round1Smoke)
+{
+    using namespace NearNull;
+    const auto j=LoadVoltageDeck("LiCoO2_U332_k222_DZVP");
+    const Sets r1=Stated({"solid.cutoffFactor=4","solid.tolerances.rasterX=5.59979","solid.tolerances.vlocRasterX=15.3976","solid.tolerances.xcRasterX=0"});
+    const std::string d0="/home/janr/Code/qchem6-runs/LiCoO2/lane-s-gdmgate/r0/states/LiCoO2_R3m_QErelaxU332.r001.h5";
+    const std::string s=Restart("dzvpN7", j, d0, r1, {"scf.NMaxIter=7"});
+    NearNullAnatomy("DZVP ladder N7", j, s, r1, 1e-3);
 }
