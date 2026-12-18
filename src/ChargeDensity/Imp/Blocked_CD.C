@@ -74,6 +74,42 @@ template <class T> void tBlocked_CD<T>::RebuildChannels()
     }
 }
 
+// THE GEOMETRY STEP (V-PES-ISP step 5b, user 2026-12-18 "1. yes, MoveOnto"): every block moves itself, or none does.
+template <class T> template <class U> Outcome<size_t,MoveRefusal> tBlocked_CD<T>::MoveOntoBasis(const BasisSet::tBasisSet<U>& moved, CarryRule rule)
+{
+    using O=Outcome<size_t,MoveRefusal>;
+    if (itsOwned.empty() && !itsBlocks.empty())
+        throw std::logic_error("tBlocked_CD::MoveOnto: a channel VIEW owns no blocks -- move its total, which the view follows");
+    // ALL OR NOTHING: the leaf's own lookup for every block before any block moves (a miss is a symmetry-changing move).
+    for (const Block& b:itsBlocks)
+    {
+        const SpatialIrrep k(b.qns.sym);
+        const bool found=std::visit([&]<class V>(tDM_CD<V>*){ return MovedBlock<V>(moved, k)!=nullptr; }, b.cd);
+        if (!found) return O::Fail({"the moved basis has no block of irrep '"+k.Label()+"' at its scalar (a symmetry-changing move)"});
+    }
+    size_t n=0;
+    for (const Block& b:itsBlocks)
+        std::visit([&](auto* c)
+        {
+            auto r=c->MoveOnto(moved, rule);
+            if (!r) throw std::logic_error("tBlocked_CD::MoveOnto: a block refused after the composite found its block: "+r.Error().why);
+            n+=r.Value();
+        }, b.cd);
+    // The star-average group, as a fresh build takes it (Blocked_WF's DensityGroup): the one the moved basis was built under.
+    const auto* imp=moved.GetImposition();
+    itsGroup = imp ? imp->DensityGroup() : nullptr;
+    for (auto& [s,view]:itsChannels) view->itsGroup=itsGroup;   // the views share the blocks, and the group with them
+    return O::Ok(n);
+}
+template <class T> Outcome<size_t,MoveRefusal> tBlocked_CD<T>::MoveOnto(const BasisSet::Real_BS& moved, CarryRule rule)
+{
+    return MoveOntoBasis(moved, rule);
+}
+template <class T> Outcome<size_t,MoveRefusal> tBlocked_CD<T>::MoveOnto(const BasisSet::Complex_BS& moved, CarryRule rule)
+{
+    return MoveOntoBasis(moved, rule);
+}
+
 template <class T> const ρ* tBlocked_CD<T>::GetChannel(const Spin& s) const
 {
     assert(IsPolarized(s) && "tBlocked_CD::GetChannel: ask for Up or Down, not the total");
