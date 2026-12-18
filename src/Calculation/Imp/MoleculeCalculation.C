@@ -1328,6 +1328,23 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
         }
     }
 
+    // THE HELD POINT'S OWN GEOMETRY is answered from it, no SCF re-run (the solid's rule; V-PES-ISP D3 (i)): same setup, same SCF, same
+    // positions, so the same point (a driver re-asking the incumbent).  Exact equality: a geometry that moved by roundoff is a new point.
+    if (itsPoint && itsPointR==R)
+        if (auto held=itsPoint->Result())
+        {
+            report::Set("heldPoint", true);   // the row says it re-answered (no build, no SCF)
+            PESPoint p{.energy=held->Energy(), .forces={}, .iterations=0};
+            if (want.forces)
+            {
+                const rvec3vec_t F=itsPoint->MakeForces();
+                std::vector<rvec3_t> f(F.size());
+                for (size_t a=0;a<F.size();a++) f[a]=F[a];
+                p.forces=std::move(f);
+            }
+            return O::Ok(std::move(p));
+        }
+
     // THE CARRY (lane A, 2026-11-09): the previous point's state, carried onto this point's basis when it is built, by the function a
     // file restart at moved atoms uses (CarryToMovedAtoms: AO coefficients, the measured best first iterate).
     std::optional<CalculationImp::GeometryCarry> carry;
@@ -1341,6 +1358,7 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
     }
     itsPoint.reset();   // one point's memory at a time
     itsPoint=MoleculeCalculation::MakePoint(setup, at, itsObserver, GetControl());
+    itsPointR=R;
     itsPoint->ConvergeFrom(carry, {SCFStage{.params=itsSCF}});   // the point's SCF on the session's settings; Result() below is its outcome
     auto out=itsPoint->Result();
     if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});

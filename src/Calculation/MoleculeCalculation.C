@@ -377,6 +377,7 @@ private:
     SCFParams                            itsSCF;
     MoleculeCalculation::Observer                itsObserver;
     std::unique_ptr<MoleculeCalculation>         itsPoint;
+    std::vector<rvec3_t>                         itsPointR;   //!< the positions itsPoint was built at: a ConvergeAt asking for exactly these is answered from it
     size_t                                       itsPointsRun=0;   //!< points this session converged: the timing breakdown's point index
 };
 
