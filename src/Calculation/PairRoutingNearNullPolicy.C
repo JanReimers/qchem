@@ -1,6 +1,7 @@
 // File: Calculation/PairRoutingNearNullPolicy.C  POLICY PairRoutingNearNull: is the pair routing tolerance tight enough for the basis's
-// near-null overlap directions?  REPORT-ONLY (lane S 2026-12-18, controller + user ruling: "record all the decisions and the numbers that
-// decide things, in CurrentReport ... then if we get a few examples ... we can just read the console log and see what happened and why").
+// near-null overlap directions?  It switches a DERIVED route and reports the rest (lane S 2026-12-18; user ruling: "record all the decisions
+// and the numbers that decide things, in CurrentReport ... then if we get a few examples ... we can just read the console log and see what
+// happened and why"; controller: the report-only sweep found no calibration-route case that would switch, so the switch is derived-only).
 //
 // THE DEFECT IT WATCHES (doc/OpenWork.md §3, LiCoO2 TZV2P; lane S's measurement 2026-12-18): the routing tolerance pairRoutingEps is sized
 // for the ENERGY at the converged density (eps / eta(alpha_max), policy PairRoutingEps), where S's near-null directions carry almost no
@@ -15,10 +16,10 @@
 //      run's gap and operator scale -- unknown at setup -- as NAMED calibrations (\c kNearNullGapScale, \c kNearNullOperatorScale).
 //   2. A LADDER CHECK: the coarse levels depend on the routing tolerance only through the most diffuse pair (the ladder's coarsening floor
 //      2 (2 alpha_min) ln(1/eps)), so the ladder's level plan at eps_run and at eps_ref answers EXACTLY whether a near-null pair changes
-//      level.  Same plan: keep eps_run.  A different plan: the run WOULD switch to eps_ref (report-only today: the verdict is a warn row,
-//      the run keeps eps_run).
-// A STATED pairRoutingEps always wins: its row says "stated, not judged".  Both unstated routes are judged and marked: the DERIVED one
-// (accuracy > 0) and the CALIBRATION one (no accuracy target, kPairRoutingEps).
+//      level.  Same plan: keep eps_run.  A different plan on a DERIVED route (accuracy > 0): SWITCH to eps_ref and warn (the facade rebuilds
+//      the point at it, \c SolidSetup::WithPairRouting).  On the CALIBRATION route (no accuracy target, kPairRoutingEps) the row says what it
+//      would do and applies nothing, so a future case shows in the log before anyone measures it.
+// A STATED pairRoutingEps always wins: its row says "stated, not judged".
 export module qchem.PairRoutingNearNullPolicy;
 import std.compat;
 
@@ -72,8 +73,19 @@ struct PairRoutingNearNullVerdict
 PairRoutingNearNullVerdict JudgePairRoutingNearNull(const PairRoutingNearNullInputs& in,
                                                     const std::function<std::vector<double>(double)>& levelsAt);
 
-//! \brief File ONE row: "stated, not judged" (choose), "same ladder, keep" (choose) or "would switch" (warn, report-only), with the route,
-//! the rigorous formula, the calibrations, both tolerances, both level plans and the levels that differ.
-void ReportPairRoutingNearNull(const PairRoutingNearNullInputs& in, const PairRoutingNearNullVerdict& v);
+//! What the facade does with a verdict that would switch.
+enum class PairRoutingAction
+{
+    Switch,        //!< a derived route: the point is rebuilt at eps_ref
+    NotApplied,    //!< the calibration route: reported, not applied
+    PreBuilt,      //!< a derived route over a pre-built molecular basis, which cannot be remade at eps_ref: warned, not applied
+};
+//! The action for \a in's route (\a canRemake: the setup holds a basis recipe).  Meaningful only when the verdict would switch.
+PairRoutingAction ActionFor(const PairRoutingNearNullInputs& in, bool canRemake);
+
+//! \brief File ONE row: "stated, not judged" (choose), "same ladder, keep" (choose), or, when the plans differ, "SWITCHED" / "would switch,
+//! not applied" (warn) by \a act -- with the route, the rigorous formula, the calibrations, both tolerances, both level plans and the
+//! levels that differ.
+void ReportPairRoutingNearNull(const PairRoutingNearNullInputs& in, const PairRoutingNearNullVerdict& v, PairRoutingAction act);
 
 } // namespace qchem::policy

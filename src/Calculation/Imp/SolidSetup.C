@@ -888,6 +888,17 @@ std::shared_ptr<SolidSetup> SolidSetup::ForClient(ClientConsumes c) const
     return s;
 }
 
+std::shared_ptr<SolidSetup> SolidSetup::WithPairRouting(double eps) const
+{
+    if (planeWave || !recipe) throw std::logic_error("SolidSetup::WithPairRouting: a plane-wave or pre-built setup cannot remake its basis at a new routing");
+    if (!(eps>0.0 && eps<1.0)) throw std::logic_error(std::format("SolidSetup::WithPairRouting: eps {:.3g} is not in (0, 1)", eps));
+    auto s=std::make_shared<SolidSetup>(*this);
+    s->opts.solid.tolerances.pairRoutingEps=eps;
+    s->recipe->tolerances.pairRoutingEps=eps;   // frozen with the recipe: every later geometry binds it
+    s->mol=s->recipe->Make(*structure, lattice.GetUnitCell(), *pp);   // the reference basis, its trim frozen, bound to eps
+    return s;
+}
+
 std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, const GaussianBasisRecipe& recipe,
                                                       const RunOptions& asked,
                                                       const AcceleratorOptions& acc)

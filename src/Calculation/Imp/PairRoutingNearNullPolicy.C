@@ -1,4 +1,4 @@
-// File: Calculation/Imp/PairRoutingNearNullPolicy.C  POLICY PairRoutingNearNull (qchem.PairRoutingNearNullPolicy): report-only.
+// File: Calculation/Imp/PairRoutingNearNullPolicy.C  POLICY PairRoutingNearNull (qchem.PairRoutingNearNullPolicy).
 module qchem.PairRoutingNearNullPolicy;
 import std.compat;
 import qchem.Policy;
@@ -64,11 +64,16 @@ PairRoutingNearNullVerdict JudgePairRoutingNearNull(const PairRoutingNearNullInp
     return v;
 }
 
-void ReportPairRoutingNearNull(const PairRoutingNearNullInputs& in, const PairRoutingNearNullVerdict& v)
+PairRoutingAction ActionFor(const PairRoutingNearNullInputs& in, bool canRemake)
+{
+    if (in.route!=PairRoute::Derived) return PairRoutingAction::NotApplied;
+    return canRemake ? PairRoutingAction::Switch : PairRoutingAction::PreBuilt;
+}
+
+void ReportPairRoutingNearNull(const PairRoutingNearNullInputs& in, const PairRoutingNearNullVerdict& v, PairRoutingAction act)
 {
     const std::string route=NameOf(in.route);
-    qchem::report::json detail={{"route",route},{"epsRun",in.epsRun},{"lambdaMin",in.lambdaMin},{"pairMin",in.pairMin},
-                                {"reportOnly",true}};
+    qchem::report::json detail={{"route",route},{"epsRun",in.epsRun},{"lambdaMin",in.lambdaMin},{"pairMin",in.pairMin}};
     if (in.route==PairRoute::Stated)
     {
         Report("PairRoutingNearNull", std::format("route stated: pairRoutingEps {:.3g}, stated, not judged", in.epsRun), Verdict::Choose,
@@ -99,12 +104,31 @@ void ReportPairRoutingNearNull(const PairRoutingNearNullInputs& in, const PairRo
                (v.epsRef==in.epsRun ? std::string("eps_run is already under the bound: ") : std::string("")) + bound + "; " + plans, std::nullopt, detail);
         return;
     }
-    Report("PairRoutingNearNull", std::format("route {}: WOULD SWITCH pairRoutingEps {:.3g} -> {:.3g} (report-only: the run keeps {:.3g})",
-                                              route, in.epsRun, v.epsRef, in.epsRun), Verdict::Warn,
-           bound+"; "+plans+"; levels only eps_run has: "+Levels(v.onlyRun)+", only eps_ref has: "+Levels(v.onlyRef)
-           +".  A level that only eps_run has seats the near-null pairs on a coarse raster, where the measured Hartree quotient moved by Ha "
-            "(LiCoO2 DZVP -3.75 vs -1.60 Ha at lambda 1.24e-4; TZV2P failed its SCF).  To route at eps_ref now, state "
-            "solid.tolerances.pairRoutingEps", std::nullopt, detail);
+    detail["action"]= act==PairRoutingAction::Switch ? "switch" : act==PairRoutingAction::PreBuilt ? "preBuilt" : "notApplied";
+    const std::string why=bound+"; "+plans+"; levels only eps_run has: "+Levels(v.onlyRun)+", only eps_ref has: "+Levels(v.onlyRef)
+        +".  A level that only eps_run has seats the near-null pairs on a coarse raster, where the measured Hartree quotient moved by Ha "
+         "(LiCoO2 DZVP -3.75 vs -1.60 Ha at lambda 1.24e-4; TZV2P failed its SCF at the derived 1.47e-4 and converged at 1e-7)";
+    switch (act)
+    {
+    case PairRoutingAction::Switch:
+        Report("PairRoutingNearNull", std::format("route derived: SWITCHED pairRoutingEps {:.3g} -> {:.3g}, the point is rebuilt at it",
+                                                  in.epsRun, v.epsRef), Verdict::Warn,
+               why+".  The tighter routing costs about nothing per iteration at fixed grids (measured 1e-3 .. 1e-9 on that deck); a stated "
+                   "solid.tolerances.pairRoutingEps wins over this", std::nullopt, detail);
+        return;
+    case PairRoutingAction::PreBuilt:
+        Report("PairRoutingNearNull", std::format("route derived: would switch pairRoutingEps {:.3g} -> {:.3g}, NOT applied (a pre-built basis)",
+                                                  in.epsRun, v.epsRef), Verdict::Warn,
+               why+".  The molecular basis was handed in pre-built, so it cannot be remade at eps_ref -- To fix this, please build it from a "
+                   "basis recipe, or state solid.tolerances.pairRoutingEps", std::nullopt, detail);
+        return;
+    case PairRoutingAction::NotApplied:
+        Report("PairRoutingNearNull", std::format("route {}: would switch pairRoutingEps {:.3g} -> {:.3g}, not applied", route, in.epsRun, v.epsRef),
+               Verdict::Warn, why+".  The switch applies to a DERIVED route only (controller 2026-12-18: no calibration-route case in the landing "
+               "tiers would switch); this row is the first one -- bring it to OpenWork.  To route at eps_ref, state solid.tolerances.pairRoutingEps",
+               std::nullopt, detail);
+        return;
+    }
 }
 
 } // namespace qchem::policy

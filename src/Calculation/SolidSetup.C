@@ -289,6 +289,11 @@ struct SolidSetup : Setup
     //! Returns a copy with the tolerances, the frozen recipe and the reference basis re-bound to them (ONE rebuild), or NULL when nothing
     //! changes: stated or target-free tolerances, a plane-wave or pre-built basis, or tolerances already this client's.
     std::shared_ptr<SolidSetup> ForClient(ClientConsumes c) const;
+    //! \brief THIS SETUP ROUTING ITS PAIRS AT \a eps (policy PairRoutingNearNull, which the facade files): the tolerances and the frozen
+    //! recipe re-bound to it, so every later point of the run (a regrid, a geometry step) keeps it, and the reference basis remade bound to it
+    //! (ONE rebuild, as \c ForClient).  A point at another geometry remakes its own basis from \c recipe.  The derivation's record (rigorous, eta, alpha_max) is kept: the
+    //! near-null rule tightened a DERIVED value.  THROWS (a caller defect) on a plane-wave or pre-built setup, or on eps outside (0, 1).
+    std::shared_ptr<SolidSetup> WithPairRouting(double eps) const;
 
 private:
     SolidSetup(Pseudopotential::PseudopotentialSet p, const Lattice_3D& lat) : lattice(lat)

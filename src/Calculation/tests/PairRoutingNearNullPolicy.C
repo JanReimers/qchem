@@ -92,3 +92,16 @@ TEST(PairRoutingNearNull, AStatedToleranceIsNotJudged)
     EXPECT_FALSE(JudgePairRoutingNearNull(k, [&](double e){return DZVPLevels(e, &calls);}).judged);
     EXPECT_EQ(calls, 0);
 }
+
+TEST(PairRoutingNearNull, OnlyADerivedRouteOverABasisRecipeSwitches)
+{
+    // The controller's ruling (2026-12-18): the report-only sweep found no calibration-route case that would switch, so the switch is
+    // derived-only; the calibration route's row says what it would do.  A pre-built basis cannot be remade at eps_ref.
+    PairRoutingNearNullInputs in=DZVP(1.99e-4);
+    EXPECT_EQ(ActionFor(in, true),  PairRoutingAction::Switch);
+    EXPECT_EQ(ActionFor(in, false), PairRoutingAction::PreBuilt);
+    in.route=PairRoute::Calibration;
+    EXPECT_EQ(ActionFor(in, true),  PairRoutingAction::NotApplied);
+    in.route=PairRoute::Stated;
+    EXPECT_EQ(ActionFor(in, true),  PairRoutingAction::NotApplied);
+}
