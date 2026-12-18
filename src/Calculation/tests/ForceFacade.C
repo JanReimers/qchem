@@ -2687,3 +2687,16 @@ TEST(HamiltonianForces, PROBE_LiCoO2TZV2P_FixedD0)
     FixedDLevels("TZV2P round1 grids", j, st, Stated({"solid.cutoffFactor=4","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
     FixedDLevels("TZV2P cf8 grids",    j, st, Stated({"solid.cutoffFactor=8","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
 }
+
+// The TZV2P WRECK (controller 2026-12-18): the cloud run's last saved state (its failed round 1: GDM's hole, then the cold stage's runaway,
+// E -185.4899 at the cap), vendored for this probe at decks/states/probe/LiCoO2_TZV2P_wreck.h5, held fixed (no SCF) on the round-1 grids
+// (cf 4, x 8.33 / 12.8) and cf 8.  If E(wreck) on cf 8 lies far ABOVE round 1's, the round-1 grids admit a spurious low-energy state away
+// from the converged D, which a verdict measured at the converged D cannot see.
+TEST(HamiltonianForces, PROBE_LiCoO2TZV2P_FixedWreck)
+{
+    using namespace NearNull;
+    const auto j=LoadVoltageDeck("LiCoO2_U332_k222_TZV2P");
+    const std::string st=std::string(DECKS_DIR)+"/states/probe/LiCoO2_TZV2P_wreck.h5";
+    FixedDLevels("TZV2P wreck round1 grids", j, st, Stated({"solid.cutoffFactor=4","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
+    FixedDLevels("TZV2P wreck cf8 grids",    j, st, Stated({"solid.cutoffFactor=8","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
+}
