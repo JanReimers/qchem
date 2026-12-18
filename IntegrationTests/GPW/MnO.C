@@ -1041,7 +1041,8 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // The twin's deck IS the owner's: an exact restore, no stated difference.  PINS ONLY (withRoutes false): each route rebuilds a
     // Hamiltonian (~30 s here), and the owner audits both at its converged D.  RED ON REVERT, measured 2026-11-29: the relative pair rule
     // (4cb017f0 reverted) moves E1 -170 uHa; the per-block collocation instead of the k-fold (3c973a2b8) +0.67 uHa.
-    const auto p=qchem::fixedD::MeasureDeck(deck, {}, /*withRoutes*/false);
+    // The producer ran the D-aware collocation screen (the default until 2026-12-18): stated, so the restore names it.
+    const auto p=qchem::fixedD::MeasureDeck(deck, {"policy.dAwareScreen"}, /*withRoutes*/false);
     // RE-PINNED 2026-12-11 (lane H): the state was refreshed onto the magnetic k-fold (4 blocks; the owner's re-judge above, pin 10), and
     // E1 is the owner's new E to 1e-10.  [F,D] at the folded state reads 5.6841e-8.
     // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): E1 -61.3325920728 ->
@@ -1051,11 +1052,17 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // MERGED 2026-12-12 (land67 + lane A): at lane H's folded state E1 -61.3325917785 -> -61.3326007359 (-8.96 uHa, the same floor move);
     // at that D every pair on the finest level (pairRoutingEps 1e-300) reads -6.7 nHa, and vlocEps + pairRoutingEps 1e-12 3.97 uHa (as before
     // the fold: the deck's no-target vlocEps 1e-5).  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/merge67/mno_uni_k222.audit.log.
-    EXPECT_NEAR(p.E1, -61.3326007359, 1e-8) << "the first iterate's energy at the vendored D";
+    // RE-JUDGED 2026-12-18 (lane A, pin 10; the geometry-only collocation default, policy.dAwareScreen off, user "1. yes, build A"; the
+    // vendored state's producer ran it ON, stated above until the periodic tier refreshes it):
+    // -61.3326007359 -> -61.3326004120 (+3.24e-7).  The D-aware box truncated rho[D] (a truncation that moved with D); the geometry-only
+    // boxes are its superset.  At the same D the screening route (densityEps tightened) now reads 1.2e-9 away, where it read -6.4e-7 under
+    // the D-aware screen (the owner's note above).  ~/Code/qchem6-runs/anchors/lane-a-veefit/fixedD.log.
+    EXPECT_NEAR(p.E1, -61.3326004120, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] 5.0161e-8 measured (the state's max|dD| 1e-8 convergence); a weak detector beside E1 (the routing revert moved it 0.07%).
     // Re-measured 2026-12-06 (lane A, exact resume row 1 measured at D_out, OpenWork [G7]): an exact resume's first row now reads
     // [F[D_out],D_out], one diagonalisation past the vendored D, where it read F[D_in] against the restored orbitals, 5.0224e-8.  The
     // MEASURE changed, not the state: E1 is unmoved.
     // Merged (land67 + lane A): 1.175466e-4 at lane H's folded state, which is not the floor's fixed point (not refreshed, as above).
-    EXPECT_NEAR(p.FD1, 1.175466e-4, 1e-3*1.175466e-4) << "the first iterate's [F,D] one diagonalisation past the vendored D";
+    // Re-judged with E1 above (2026-12-18): 1.175466e-4 -> 1.175869e-4 (+0.03%).
+    EXPECT_NEAR(p.FD1, 1.175869e-4, 1e-3*1.175869e-4) << "the first iterate's [F,D] one diagonalisation past the vendored D";
 }

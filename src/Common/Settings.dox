@@ -35,7 +35,7 @@ variables below are **retired and ignored** (reported once, recorded in `provena
 | `QCHEM_XC_DM_SOURCE` (`GPW_XC_DM_SOURCE`) | `policy.xcFromDM` | off | Feed V_xc the wholesale ρ[D] instead of the mixed ρ. |
 | `QCHEM_IMPOSE_SYMMETRY` | `policy.imposeSymmetry` | on | Whether the caller may impose space-group symmetry at all. |
 | `QCHEM_BECKE_XC` | `policy.beckeXC` | on | Atom-centred (Becke) XC quadrature rather than the uniform grid. |
-| `GPW_DAWARE_SCREEN` | `policy.dAwareScreen` | on | D-aware collocation box tolerance ε/\|c_ij\| instead of a flat ε. |
+| `GPW_DAWARE_SCREEN` | `policy.dAwareScreen` | off (opt-in since 2026-12-18: it breaks H = dE/dD) | D-aware collocation box tolerance ε/\|c_ij\| instead of a flat ε. |
 | `QCHEM_U_EIGEN` | `policy.hubbardEigen` | on | DFT+U on the Löwdin block's eigenvalues (Dudarev) instead of its diagonal populations. |
 
 \section settings_numerics Numerical-method tolerances and grids — NOW DECK KEYS (the environment variables are retired)

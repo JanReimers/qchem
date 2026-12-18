@@ -339,27 +339,31 @@ Virial               V/K  :    -2.00407537645  Eee/Exc:      -6.150743646
 // RE-JUDGED 2026-12-11 (lane A, the static V_long route's quadrature floor on the absolute pair bound): E_KS -7.11504698718 ->
 // -7.115046167897 (+0.82 uHa, mostly Eloc).  Pin 10's independent route: this Si Gamma on the deck defaults with vlocEps and pairRoutingEps
 // 1e-12 reads -7.115057574 against the new -7.115057565 (9 nHa) and the old -7.11507134 (13.8 uHa): the old relative floor left V_long lean.
+// RE-JUDGED 2026-12-18 (lane A, the geometry-only collocation default; policy.dAwareScreen off, user "1. yes, build A"): E_KS
+// -7.115046167897 -> -7.115046165626 (+2.3 nHa, Eee +1.1e-9, Exc +1.2e-9).  The D-aware box truncated rho[D] by an amount that moved with D;
+// the geometry-only boxes are its superset (each at the floor tolerance).  Pin 10 on this route is the fixed-D gates' screening route
+// (densityEps tightened at the same D): it now reads within 1e-9 on MnO, MnO2 and NiO, where MnO's read -6.4e-7 under the D-aware screen.
 const char* const kSolidGolden = R"G(  #               Etotal      [F,D]       ΔE/E        Δρ   ρ_lost/N    XC ρ    samp/τ  ρ_mix         accel   svMin    cfg       gap  
                                        (1e-06)   (1e-03)
 ----------------------------------------------------------------------------------------------------
-  1      -7.116172379709   2.70e-01  -1.00e+00  5.12e-02   2.88e-09      DM      ----  PulD 0.45     ----    ----          6.69e-02  
-  2      -7.115342442185   1.23e-02   1.17e-04  2.60e-02   1.27e-09      DM      ----  PulD 0.45     ----    ----          6.83e-02  
-  3      -7.115133120641   6.46e-03   2.94e-05  1.34e-02   7.20e-10      DM      ----  PulD 0.45     ----    ----          6.90e-02  
-  4      -7.115080446670   3.97e-03   7.40e-06  7.18e-03   3.27e-10      DM      ----  PulD 0.45     ----    ----          6.93e-02  
-[energy] final E_KS[D_out] = -7.115046167897  (the trace's first-order E_T: |E_T - E_KS| = 3.43e-05 Ha, second order)
+  1      -7.116172372635   2.70e-01  -1.00e+00  5.12e-02   3.95e-10      DM      ----  PulD 0.45     ----    ----          6.69e-02  
+  2      -7.115342438007   1.23e-02   1.17e-04  2.60e-02  -9.69e-11      DM      ----  PulD 0.45     ----    ----          6.83e-02  
+  3      -7.115133117172   6.46e-03   2.94e-05  1.34e-02  -3.50e-10      DM      ----  PulD 0.45     ----    ----          6.90e-02  
+  4      -7.115080443975   3.97e-03   7.40e-06  7.18e-03  -4.79e-10      DM      ----  PulD 0.45     ----    ----          6.93e-02  
+[energy] final E_KS[D_out] = -7.115046165626  (the trace's first-order E_T: |E_T - E_KS| = 3.43e-05 Ha, second order)
 ----------------------------------------------------------------------------------------------------------
-Energy    Breakdown  Total:  -7.11504616790  Kinetic:   4.36164456814  Potential: -11.47669073604
-Potential Breakdown  Een  :  -1.13820983771  Eee    :   0.90114141221  Eex      :  -2.54426475856
-Een       Breakdown  Eloc :  -2.86253644077  EenNL  :   1.72432660306
-Virial               V/K  :  -2.63127601452  Eee/Exc:  -0.35418539253  
+Energy    Breakdown  Total:  -7.11504616563  Kinetic:   4.36164456814  Potential: -11.47669073377
+Potential Breakdown  Een  :  -1.13820983769  Eee    :   0.90114141332  Eex      :  -2.54426475741
+Een       Breakdown  Eloc :  -2.86253644051  EenNL  :   1.72432660282
+Virial               V/K  :  -2.63127601401  Eee/Exc:  -0.35418539313  
 +-----------+-------------+----------+
 | Occ/Degen |      ϵ (au) | Symmetry |
 +-----------+-------------+----------+
 |    2/2    | -0.11636222 | 2(0,0,0) |
 |    6/6    |  0.32414676 | 3(0,0,0) |
 +-----------+-------------+----------+
-[gpw] NOT converged iters=4 charge=8.00000000000 Eelec=1.58031138409 Etot=-7.1150461679  (Ekin=4.36164456814 Een=-1.13820983771 Eee=0.90114141221 Exc=-2.54426475856 Enn=-8.40046478619 E_alphaZ=-0.29489276580)
-[gpw] Hartree mesh charge error=-4.834e-09 energy=-1.089e-09
+[gpw] NOT converged iters=4 charge=8.00000000000 Eelec=1.58031138636 Etot=-7.1150461656  (Ekin=4.36164456814 Een=-1.13820983769 Eee=0.90114141332 Exc=-2.54426475741 Enn=-8.40046478619 E_alphaZ=-0.29489276580)
+[gpw] Hartree mesh charge error=-1.010e-08 energy=-2.274e-09
 [gpw raster pilot] SKIPPED: the SCF did not converge, so there is no D to audit -- the rasters stay the ball's own
 )G";
 }

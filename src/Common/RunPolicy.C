@@ -130,13 +130,22 @@ public:
     //! sets the mesh, and a switch that needed the recipe edited too would not be one switch.
     bool BeckeXC() const {return itsBeckeXC.value;}
     //! \brief D-AWARE COLLOCATION SCREENING: size each collocation box by \f$\varepsilon/|c_{ij}|\f$
-    //! rather than a flat \f$\varepsilon\f$.  DEFAULT ON; \c false selects \c GeometryOnlyScreener.
+    //! rather than a flat \f$\varepsilon\f$.  DEFAULT OFF since 2026-12-18 (user: "1. yes, build A"); \c true opts in.
+    //!
+    //! WHY OPT-IN.  The D-aware box makes the collocated \f$\rho[D]\f$ NON-LINEAR in D: box radii are whole grid points and a term
+    //! drops whole when its box falls below \f$\varepsilon/|c_{ij}|\f$, so both jump as \f$|c_{ij}|\f$ moves.  The gather keeps the floor
+    //! boxes (doc/Pins.md pin 19 forbids screening it on D), so the fitted Hartree's H is the gradient of the UNtruncated functional, not
+    //! of the energy the run reports (pin 32a).  Measured on LiCoO2 DZVP k222 at a fixed D: E_H jittered 1e-9..1e-8 Ha along a dD and
+    //! central-minus-Tr(HX) was 1.2e-6 at a 1e-2 step with a non-constant curvature; geometry-only gives an exact quadratic (2e-11).
     //!
     //! WHY IT IS ON THIS TABLE (2026-09-04, doc/OldPlans/ScreeningPlan.md §7).  CP2K does NOT screen on the
     //! density -- \c task_list_methods.F's radius takes no density argument, its eps is the global
     //! \c eps_rho_rspace, and \c radius_list is fixed task-list data (checked in the source) -- so this
-    //! tree has been taking the deviation SILENTLY.  It is worth ~10% on the box walk, weighted
-    //! (measured: MnO collocate 1.839 s vs 2.100 s per call, gather 1.876 s vs 1.982 s).
+    //! tree has been taking the deviation SILENTLY.  It was worth ~10% on the box walk, weighted (2026-09-04: MnO collocate 1.839 s vs
+    //! 2.100 s per call, gather 1.876 s vs 1.982 s, when the gather was D-screened too).  RE-MEASURED 2026-12-18 (lane A, serial, one
+    //! run at a time; the gather is never D-screened now, pin 19): collocation per call MnO AFM-II 0.715 s on vs 0.933 s off (+30%),
+    //! LiCoO2 DZVP k222 2.28 s vs 2.68 s (+17%); SCF wall over 8 / 6 iterations +16% / +12%.  ~/Code/qchem6-runs/{MnO/lane-a-veefit-cost,
+    //! LiCoO2/lane-a-veefit/cost}.  Kept as an opt-in speed lever for a run that needs no exact H = dE/dD.
     //! ⚠ It is also the most defect-dense idea in the collocation path (ScreeningPlan.md §2), which is
     //! why the value now selects a \c LatticeScreener OBJECT rather than a branch in the box walk.
     bool DAwareScreen() const {return itsDAware.value;}

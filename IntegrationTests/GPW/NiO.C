@@ -88,8 +88,9 @@ TEST(GPW_NiO, k222_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~15 min seria
 {
     const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("NiO_k222_MagneticInsulator_WarmRestore.json"),
         // the deck restores WARM by design (its panel twin's claim): the producer ran the pilot (accuracy 1e-5, its sized rasters, ball
-        // x4) before pairRoutingEps was recorded; the deck states its grids and no target.  Each stated, so any OTHER difference refuses.
-        {"grids.beckeEps", "grids.cutoffFactor", "grids.raster", "gpw.accuracyEps", "gpw.pairRoutingEps", "gpw.relFieldSharp", "gpw.vlocRasterX"});
+        // x4) before pairRoutingEps was recorded, under the D-aware collocation screen (the default until 2026-12-18); the deck states its
+        // grids and no target.  Each stated, so any OTHER difference refuses.
+        {"grids.beckeEps", "grids.cutoffFactor", "grids.raster", "gpw.accuracyEps", "gpw.pairRoutingEps", "gpw.relFieldSharp", "gpw.vlocRasterX", "policy.dAwareScreen"});
     // RE-JUDGED 2026-12-10 (lane B, pin 10; the default beckeEps 1e-6 -> 1e-7, user 2026-12-10 "Tight admission, beckeEps 1e-7", after
     // land46's tight P-set bound a3e0bf80e): at the vendored D, beckeEps -> 0 (1e-9, old and new admission agree to 3.6e-10; 1e-11 to
     // 2.6e-10) gives -106.3510376727; the default 1e-7 reads -106.3510376685 (+4.2e-9).  Was -106.3510376504 (the old admission at 1e-6);
@@ -99,12 +100,19 @@ TEST(GPW_NiO, k222_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~15 min seria
     // 0.27 nHa away (gpwprobe routing-audit).  A tight vlocEps is no judge on this deck: its stated V_long raster aliases the sharper
     // harmonic (v:1e-9 reads 42.6 uHa, max|dH| 0.53, the reference's own predicted alias 4.5e-4).  ~/Code/qchem6-runs/anchors/
     // lane-a-pairrouting/judge2/nio_audit{,2}.log.
-    EXPECT_NEAR(p.E1, -106.3510381777, 1e-8) << "the first iterate's energy at the vendored D";
+    // RE-JUDGED 2026-12-18 (lane A, pin 10; the geometry-only collocation default, policy.dAwareScreen off, user "1. yes, build A"; the
+    // vendored state's producer ran it ON, stated above until the periodic tier refreshes it):
+    // -106.3510381777 -> -106.3510380559 (+1.22e-7), the D-aware box's truncation of rho[D]; the screening route (densityEps tightened, the
+    // same D) now reads 3.6e-10 away.  ~/Code/qchem6-runs/anchors/lane-a-veefit/fixedD.log.
+    EXPECT_NEAR(p.E1, -106.3510380559, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] measured 3.0553e-5 (2026-11-29, serial): a WARM restore onto other grids, so F at the saved D is off its fixed point by that.
     // Gate 1e-3 relative: roundoff in F is ~1e-13, a rule change worth 1e-7 Ha moves [F,D] by ~1e-8 -- inside 3e-8, so the E1 pin is the sharper one.
     // Re-judged with E1 above (2026-12-10): 3.0553e-5 -> 3.050199e-5 at the default beckeEps 1e-7 (6 threads).
     // Re-judged with E1 above (2026-12-11): 3.050199e-5 -> 3.002620e-5.
-    EXPECT_NEAR(p.FD1, 3.002620e-5, 1e-3*3.002620e-5) << "the first iterate's [F,D] at the vendored D";
+    // Re-judged with E1 above (2026-12-18): 3.002620e-5 -> 3.007018e-5 (+4.4e-8, +0.15%).  NOT widened: the band pins the operator at
+    // this D (a warm restore, so the state is no fixed point of any of these H's), and the collocation rule is an operator change of
+    // exactly the size the line above predicts (~1e-8 per 1e-7 Ha).
+    EXPECT_NEAR(p.FD1, 3.007018e-5, 1e-3*3.007018e-5) << "the first iterate's [F,D] at the vendored D";
     ASSERT_TRUE(p.routes);
     EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::RoutingDelivered(/*NiO AFM-II: 2 Ni + 2 O*/4)) << "the pair routing against every pair on the finest level";
 }
