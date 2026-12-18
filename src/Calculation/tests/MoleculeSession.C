@@ -99,6 +99,33 @@ TEST(MoleculeSession, EveryStepsFirstIterateStartsNearItsAnswer)
     }
 }
 
+// THE HELD POINT (V-PES-ISP D3 (i), the solid's rule): a driver re-asking the session's own geometry is answered from the point it holds --
+// no build, no SCF, the same energy bit for bit -- and its forces too, asked or not the first time.  A geometry that differs is a new point.
+TEST(MoleculeSession, ReAskingTheHeldGeometryIsAnsweredWithoutAnSCF)
+{
+    size_t rows=0;
+    MoleculeSession pes(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}}), Tight(),
+                        [&](const SCFIterator::IterationRow&){ ++rows; });
+    std::vector<rvec3_t> R=pes.Reference().R;
+    auto P0=pes.ConvergeAt(std::nullopt, R); ASSERT_TRUE(P0) << P0.Error().details;
+    ASSERT_GT(P0->iterations, 0u);
+    const MoleculeCalculation* first=pes.Current();
+    const size_t rowsAfterFirst=rows;
+
+    auto again=pes.ConvergeAt(std::nullopt, R, {.forces=true}); ASSERT_TRUE(again) << again.Error().details;
+    EXPECT_EQ(again->energy, P0->energy) << "the held point's own energy, bit for bit";
+    EXPECT_EQ(again->iterations, 0u) << "no SCF";
+    EXPECT_EQ(rows, rowsAfterFirst) << "no iteration was observed";
+    EXPECT_EQ(pes.Current(), first) << "the same point, not a rebuilt one";
+    ASSERT_TRUE(again->forces);
+    EXPECT_EQ(again->forces->size(), R.size());
+
+    R[1].x+=0.02;   // C2v -> Cs is fine: the setup imposes nothing
+    auto moved=pes.ConvergeAt(std::nullopt, R); ASSERT_TRUE(moved) << moved.Error().details;
+    EXPECT_GT(moved->iterations, 0u) << "a geometry that differs is a new point";
+    EXPECT_NE(moved->energy, P0->energy);
+}
+
 TEST(MoleculeSession, RefusalsAreOutcomesAndAWrongCountThrows)
 {
     // The ANALYTIC (ij|δ_g) Hartree has no fixed-D force yet (its fitter's CanPullbackRepulsion says no), so a forces request is refused BY

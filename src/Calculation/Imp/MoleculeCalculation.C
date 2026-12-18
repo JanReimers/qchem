@@ -159,21 +159,47 @@ MoleculeCalculation::MoleculeCalculation(BuildOnly, std::shared_ptr<const Molecu
     // to announce does so as it is constructed (V1.14).
 }
 
+std::unique_ptr<MoleculeCalculation> MoleculeCalculation::MakePoint(const MoleculeGeometryModel& model, const MoleculeSetup::Point& at,
+                                                                  const SCFParams&, Observer onIteration, std::shared_ptr<RunControl> control)
+{
+    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, model.Setup(), at, nullptr, std::move(onIteration),
+                                                                   /*geometryPoint*/true));
+    c->Control(std::move(control));   // the session's run control, before the point's SCF polls it
+    c->BuildHamiltonian();
+    return c;
+}
+
+void MoleculeCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule)
+{
+    if (schedule.size()!=1)
+        throw std::invalid_argument("MoleculeCalculation::ConvergeFrom: a molecule's geometry point runs ONE stage (design note D2), not "
+                                    +std::to_string(schedule.size()));
+    if (carry) itsCarry=std::make_unique<const Carry>(Carry{.D={}, .moved=carry->state, .displacement=carry->displacement});
+    StartFrom();
+    StandGraph(AskedAccelerator(), itsSetup->opts.recipe, std::nullopt);   // built for this stage: RunStage takes it, builds nothing
+    (void)ConvergeStage(schedule.front().params);   // the point's SCF; Result() is its outcome
+    ReportRunSCF();                                 // the point's run total (scfTotal), as Converge files it
+}
+
 MoleculeCalculation::~MoleculeCalculation()
 {
     TearDownGraph();   // FIRST: the iterator points at itsEC, which dies with this kind (the basis is the base's: V-CALC-IMP)
     delete itsEC;
 }
 
-// THE GRAPH, built inside the caller's open report run (if any: with none, every report write is a no-op).
+// THE GRAPH, built inside the caller's open report run (if any: with none, every report write is a no-op): the point's static
+// Hamiltonian, then the run's start on it (V-PES-ISP step 3.2: the solid's split, BuildHamiltonian + StartFrom).
 void MoleculeCalculation::BuildGraph()
 {
+    qchem::report::Timed timed("setup: molecule graph build (basis, Hamiltonian, iterator; residue)");   // the cost census: the builds it calls nest
+    BuildHamiltonian();
+    StartFrom();
+}
+
+void MoleculeCalculation::BuildHamiltonian()
+{
     namespace rpt = qchem::report;
-    rpt::Timed timed("setup: molecule graph build (basis, Hamiltonian, iterator; residue)");   // the cost census: the builds it calls nest
     const RunOptions& opts=itsSetup->opts;
-    // The setup's accelerator block resolved over the molecular defaults: the TYPED door, as the solid's (V-FACADE-PARITY P0b-1).
-    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
-    const auto seed = itsSetup->opts.seed;
 
     // The `basis` section is ASSEMBLED across layers, and since V1.14 it spans the basis's whole LIFE in this
     // run: the FIRST Converge BUILDS the basis (a basis with something to announce does so as it is constructed --
@@ -241,10 +267,18 @@ void MoleculeCalculation::BuildGraph()
         qchem::BasisSet::ReportConditioning(*BasisView());
     }   // THE BASIS SECTION CLOSES HERE (D-REPORT-TREE-REVIEW B2): the seed the iterator builds next is the RUN's, not the basis's -- it
         // filed under basis ▸ seedDensity / seedHamiltonian, while the solid files it at the run's level, as here now.
+    // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the
+    // accelerator it pointed at.
+    AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
+}
+
+void MoleculeCalculation::StartFrom()
+{
+    // The setup's accelerator block resolved over the molecular defaults: the TYPED door, as the solid's (V-FACADE-PARITY P0b-1).  Built
+    // on the Hamiltonian, as the solid's is (step 3.2: its report row now follows the "hamiltonian" scope, never precedes the basis).
+    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
+    const auto seed = itsSetup->opts.seed;
     {
-        // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the
-        // accelerator it pointed at.
-        AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
         if (itsCarry && itsCarry->moved) itsCarry=std::make_unique<const Carry>(CarryOntoThisBasis(*itsCarry));   // a session step
         // The seed's role, filed one level in; a carry is a RESTORE when PrepareRestart judged one (a session's moved carry files its
         // move there too: RestartedFrom is the carry's own summary).
@@ -452,10 +486,6 @@ tBlockedMatrix<double> MoleculeCalculation::BlockDensities() const
 }
 
 MoleculeCalculation::Carry MoleculeCalculation::MakeCarry() const {return Carry{BlockDensities()};}
-MoleculeCalculation::Carry MoleculeCalculation::MakeMovedCarry(double displacement) const
-{
-    return Carry{.D={}, .moved=MakeGeometryCarry(), .displacement=displacement};
-}
 
 MoleculeCalculation::Carry MoleculeCalculation::CarryOntoThisBasis(const Carry& carry)
 {
@@ -1252,82 +1282,8 @@ catch (const policy::Refused& r)   // a policy refused to BUILD this run from a 
 //  THE MOLECULAR SESSION (doc/CalcNetworkReview.md §7, step 8)
 //====================================================================================================
 MoleculeSession::MoleculeSession(std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, MoleculeCalculation::Observer onIteration)
-    : itsModel(std::make_unique<MoleculeGeometryModel>(std::move(setup))), itsSCF(scf), itsObserver(std::move(onIteration)) {}
-MoleculeSession::~MoleculeSession() = default;
-
-PESGeometry MoleculeSession::Reference() const {return itsModel->Reference();}
-
-Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
-                                                         const PESRequest& want)
-{
-    using O=Outcome<PESPoint, PESFailure>;
-    using Why=PESFailure::Why;
-    itsModel->CheckGeometry(cell, R);   // a cell, or the wrong number of positions: THROWS before anything is spent
-    const std::shared_ptr<const MoleculeSetup> setup=itsModel->Setup();
-    if (want.stress) return O::Fail({Why::NoGradient, "stress: a molecule has no cell to strain"});
-    // THE POINT'S TIMING BREAKDOWN (the solid's rule): build + SCF + forces of THIS point, one level into the caller's row, and printed.
-    size_t pointIterations=0;
-    struct PointTiming
-    {
-        report::TimingWindow w; const size_t& it;
-        ~PointTiming() { w.Report(it); }
-    } timing{report::TimingWindow((setup->opts.label.empty() ? std::string("molecule") : setup->opts.label)+" point "+std::to_string(++itsPointsRun)), pointIterations};
-
-    // THE POINT'S GEOMETRY (the MODEL's, V-PES-ISP step 2a): the moved structure and its mesh maker, the imposed group kept.
-    const MoleculeSetup::Point at=itsModel->At(cell, R);
-
-    // FORCES: the point's own Hamiltonian names what it lacks (GeometryOptimizationPlan §13), and NO SCF is spent finding out (the solid's
-    // rule): the term set is the SETUP's, the same at every point, so a session that holds a point asks THAT one; the first point's
-    // question is put to a probe built up to its Hamiltonian, in a report run of its own, and discarded.
-    if (want.forces)
-    {
-        std::vector<std::string> missing;
-        if (itsPoint) missing=itsPoint->MissingGradients();
-        else
-        {
-            report::SubRun run("forces probe", "forcesProbe");   // the probe's build files as a build run does (its basis, its hamiltonian)
-            MoleculeCalculation probe(MoleculeCalculation::BuildOnly{}, setup, at, nullptr, nullptr, /*geometryPoint*/true);
-            probe.BuildGraph();
-            missing=probe.MissingGradients();
-        }
-        if (!missing.empty())
-        {
-            std::string why="forces: these cannot give their geometry gradient yet (Hamiltonian::MissingGradients):";
-            for (const auto& m : missing) why+="\n    "+m;
-            return O::Fail({Why::NoGradient, why});
-        }
-    }
-
-    // THE CARRY (lane A, 2026-11-09): the previous point's state, carried onto this point's basis when it is built, by the function a
-    // file restart at moved atoms uses (CarryToMovedAtoms: AO coefficients, the measured best first iterate).
-    std::unique_ptr<const MoleculeCalculation::Carry> carry;
-    if (itsPoint)
-    {
-        std::vector<rvec3_t> was;
-        itsPoint->StateStructure().ForEachSite([&](int, const rvec3_t& r, bool){ was.push_back(r); });
-        double dmax=0.0;
-        for (size_t i=0;i<R.size();i++) dmax=std::max(dmax, norm(R[i]-was[i]));
-        carry=std::make_unique<const MoleculeCalculation::Carry>(itsPoint->MakeMovedCarry(dmax));
-    }
-    itsPoint.reset();   // one point's memory at a time
-    itsPoint.reset(new MoleculeCalculation(MoleculeCalculation::BuildOnly{}, setup, at, std::move(carry), itsObserver, /*geometryPoint*/true));
-    itsPoint->Control(GetControl());             // the session's run control, before the point's SCF polls it
-    (void)itsPoint->ConvergeStage(itsSCF);   // the point's SCF on the session's settings; Result() below is its outcome
-    itsPoint->ReportRunSCF();                // the point's run total (scfTotal), as Converge files it
-    auto out=itsPoint->Result();
-    if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});
-    itsModel->AdoptSizing(itsPoint->SizedSetup());   // the first point's pilot froze the mesh: every later point steps on it (§2 rule 4)
-    PESPoint p{.energy=out->Energy(), .forces={}, .iterations=out->IterationCount()};
-    pointIterations=p.iterations;
-    if (want.forces)
-    {
-        const rvec3vec_t F=itsPoint->MakeForces();
-        std::vector<rvec3_t> f(F.size());
-        for (size_t a=0;a<F.size();a++) f[a]=F[a];
-        p.forces=std::move(f);
-    }
-    return O::Ok(std::move(p));
-}
+    : tBOSurface(std::make_unique<MoleculeGeometryModel>(std::move(setup)), {SCFStage{.params=scf}}, std::move(onIteration))
+{}
 
 double                 MoleculeCalculation::Energy()      const {return Iterator()->GetEnergy().GetTotalEnergy();}
 qchem::EnergyBreakdown MoleculeCalculation::EnergyTerms() const {return Iterator()->GetEnergy();}

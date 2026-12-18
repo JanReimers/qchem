@@ -20,7 +20,8 @@ import qchem.ScalarFunction;       // ::ScalarFunction<double>
 import qchem.BasisSet;             // BasisSet::Real_BS
 export import qchem.MoleculeSetup; // RunOptions + the resolved MoleculeSetup a run is built from (step 7)
 export import qchem.PotentialEnergySurface;   // the face MoleculeSession implements (step 8)
-import qchem.MoleculeGeometryModel;           // MoleculeGeometryModel: the session's model (V-PES-ISP step 2a)
+export import qchem.MoleculeGeometryModel;    // MoleculeGeometryModel: the session's model (V-PES-ISP step 2a), MakePoint's argument
+export import qchem.BOSurface;                // tBOSurface: the driver MoleculeSession is (V-PES-ISP step 3.5)
 export import qchem.SCFFailure;               // SCFFailure: the failure half of the Outcome door (shared with the solid facade)
 export import qchem.Calculation;              // the abstract base of the three facades
 export import qchem.StateView;                // ViewState's answer: a saved state, drawn
@@ -195,6 +196,15 @@ public:
     //! THE POINT'S FORCE (doc/GeometryOptimizationPlan.md §13), −dE/dR in Ha/bohr in the structure's atom order: every term's force at
     //! the D the final orbitals make plus the Pulay sum Tr(W ∂S/∂R) at its energy-weighted density W (see \c CalculationImp::MakeForces).
     rvec3vec_t MakeForces() const override;
+    //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP step 3.3): the point \a at (the model's \c At), its static
+    //! Hamiltonian built (\c BuildHamiltonian), nothing seeded: \c MissingGradients answers here, and \c ConvergeFrom starts it.
+    //! The BO driver's typed door (\c tBOSurface): the model's setup, \a startParams unread (a molecule's Hamiltonian reads no SCF params).
+    static std::unique_ptr<MoleculeCalculation> MakePoint(const MoleculeGeometryModel& model, const MoleculeSetup::Point& at,
+                                                          const SCFParams& startParams, Observer onIteration, std::shared_ptr<RunControl> control);
+    //! \brief The point \c MakePoint built, converged on \a schedule's ONE stage (a molecule's geometry point runs one: design note D2;
+    //! THROWS on more), from \a carry when given (its D moved onto this basis as AO coefficients, \c CarryOntoThisBasis, its
+    //! displacement filed in \c RestartedFrom), else from the setup's seed; then the point files its run total.
+    void ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule) override;
 
 private:
     //! The finite-difference response ORACLE (src/Response/tests, ruling D6) drives the SAME Reference/frame/
@@ -207,7 +217,7 @@ private:
     friend class ::GeometryCacheTests;   // S2b's gate reads a point's Coulomb fit and basis blocks
     //! \name THE GEOMETRY POINT a MoleculeSession steps to (step 8)
     //!@{
-    friend class MoleculeSession;
+    friend class tBOSurface<MoleculeGeometryModel, MoleculeCalculation>;   //!< the BO driver builds its points through MakePoint
     //! What crosses from one point to the next: every block's physical D = Σ f c cᵀ, spin irreps outer, basis blocks inner --
     //! the SAME basis recipe at moved atoms has the same blocks, so block b of one point is block b of the next.
     //! A SESSION STEP fills \c moved instead (\c D empty): the previous point's state, carried onto this point's basis by \c BuildGraph
@@ -229,6 +239,13 @@ private:
                 Observer onIteration, bool geometryPoint=false);
     //! The accelerator, the basis (first time), the Hamiltonian and the SCF iterator -- inside the caller's open report run.
     void BuildGraph();
+    //! \brief BuildGraph's FIRST HALF (V-PES-ISP step 3.2): the point's static Hamiltonian -- its basis (built once, inside the run's
+    //! "basis" scope), the PP/functional check, the ERI4 and exact-J policies, the Coulomb fit, the Hamiltonian and the basis section.
+    //! Nothing here depends on the density the run starts from.
+    void BuildHamiltonian();
+    //! \brief BuildGraph's SECOND HALF (V-PES-ISP step 3.2): the run's start on that Hamiltonian -- the accelerator, the carry onto
+    //! this point's basis (a session step), the seed's role, the iterator (from the setup's seed, or the carry) and the seed's fit check.
+    void StartFrom();
     //! The point's Hamiltonian on \a mesh (the setup's model or pseudopotential, this basis): the graph's, and every audit reference's.
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh) const;
     //! The same with the mesh source \a symmetry in place of the point's (the fold audit's reference).
@@ -259,8 +276,6 @@ private:
     double        itsFitResidual   = -1.0;    //!< the latest Coulomb-fit check's J error (Ha); < 0 = not measured.  The mesh pilot's line cites it
     MeshPilotCost itsPilotCost;
     Carry MakeCarry() const;
-    //! The carry a session hands the NEXT point: this point's blocks (\c SnapshotState), carried there by \c CarryOntoThisBasis.
-    Carry MakeMovedCarry(double displacement) const;
     //! \a carry's \c moved state taken onto THIS point's basis (\c CarryToMovedAtoms), as an AO carry; files what it did in
     //! \c RestartedFrom (a warm start from the previous point, with the electrons it holds here).
     Carry CarryOntoThisBasis(const Carry& carry);
@@ -346,25 +361,12 @@ private:
 //! no cell).  A forces request otherwise carries −dE/dR (the terms' forces and the Pulay sum at the converged D and W) at every point.
 //! The molecular basis is neither trimmed nor given an ortho tolerance by this facade, so it has no conditioning window to leave (Q3 is
 //! solid-only today).
-class MoleculeSession : public virtual PotentialEnergySurfaceImp
+class MoleculeSession : public tBOSurface<MoleculeGeometryModel, MoleculeCalculation>
 {
 public:
-    //! \a onIteration observes every point's SCF (each \c ConvergeAt), from its first iteration.
+    //! \a scf: every point's ONE stage (design note D2).  \a onIteration observes every point's SCF (each \c ConvergeAt), from its first
+    //! iteration.
     MoleculeSession(std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, MoleculeCalculation::Observer onIteration = nullptr);
-    ~MoleculeSession();
-    PESGeometry Reference() const override;
-    //! THROWS when \a cell is given (a molecule has none) or when \a R has not one position per atom.
-    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
-                                             const PESRequest& want = {}) override;
-    //! The current point (the last \c ConvergeAt's); null before the first.  Replaced by the next \c ConvergeAt.
-    const MoleculeCalculation* Current() const {return itsPoint.get();}
-    // The run control every point polls: PotentialEnergySurfaceImp::Control.
-private:
-    std::unique_ptr<MoleculeGeometryModel> itsModel;   //!< THE MODEL (V-PES-ISP step 2a): the setup, the geometry rules, the frozen sizing
-    SCFParams                            itsSCF;
-    MoleculeCalculation::Observer                itsObserver;
-    std::unique_ptr<MoleculeCalculation>         itsPoint;
-    size_t                                       itsPointsRun=0;   //!< points this session converged: the timing breakdown's point index
 };
 
 } // namespace qchem

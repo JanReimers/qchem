@@ -24,6 +24,10 @@ public:
     //! Whether a geometry may move the CELL as well as the atoms (design note §6: one geometry face plus this capability, not a second
     //! face): a solid whose setup states a strain allowance.  A molecule's never does.
     virtual bool FollowsCell() const = 0;
+    //! The kind's word ("solid", "molecule"): a driver names its points and its refusals with it.
+    virtual std::string Kind() const = 0;
+    //! The report key the model's frozen sizing is filed under ("rasters", "mesh"): what each point's sizing decided.
+    virtual std::string SizingKey() const = 0;
 };
 
 } //export namespace qchem

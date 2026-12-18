@@ -449,8 +449,8 @@ TEST(MoleculeSetup, LaquasPartitionRefusesForcesAndASizeAdjustmentRefusesAnEleme
         EXPECT_NE(F.Error().details.find("Laqua"), std::string::npos) << F.Error().details;
         EXPECT_NE(F.Error().details.find("To fix this"), std::string::npos) << F.Error().details;
     }
-    // The first point asks a forces PROBE (a reference run of its own, report::SubRun "forces probe"): the row is filed there, where it fired.
-    EXPECT_FALSE(PolicyRows("forces probe", "PartitionForces").empty()) << "the refusal files its row";
+    // The point's missing-gradient preflight refuses before any SCF (the BO driver, V-PES-ISP step 3): the row is filed in this run, where it fired.
+    EXPECT_FALSE(PolicyRows("Partition forces", "PartitionForces").empty()) << "the refusal files its row";
 
     Molecule arH;
     arH.Insert(Site{18, rvec3_t(0,0,0)});
