@@ -215,6 +215,7 @@ export import qchem.BasisSet.PairProjector;
 export import qchem.Fitting.FunctionFitter;
 export import qchem.Math.ReadOnly;
 export import qchem.Symmetry.BlockedMatrix;
+export import qchem.ChargeDensity.Carry;
 namespace qchem::ChargeDensity {
     inline size_t NextDensityVersion();
     class Lineage {
@@ -339,6 +340,8 @@ namespace qchem::ChargeDensity {
         virtual double DM_ContractBlocks(const tBlockedMatrix<T>&) const=0;
         virtual const BasisSet::WholeSystemFock_IBS<T>* WholeSystemFock() const;
         virtual void AddAODensity(hmat_t<T>& Dao) const;
+        virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Real_BS& moved, CarryRule rule)=0;
+        virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Complex_BS& moved, CarryRule rule)=0;
     };
     using rDM_CD = tDM_CD<double>;
     using cDM_CD = tDM_CD<dcmplx>;

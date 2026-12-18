@@ -737,10 +737,11 @@ public:
     std::vector<std::string> MissingVirials() const override;
     //! The stress at the stage's density and its W on \a cell (see \c CalculationImp::MakeStress).
     rmat3d_t   MakeStress() const override;
-    //! \brief The point \c MakePoint built, converged (the base's \c ConvergeFrom: cold runs every stage, carried the last): a carry
-    //! moves onto this point's basis (AO, or Löwdin when the point was made so), then the pilot sizes the rasters on an unresolved setup
-    //! and the point files its run total.  \a carry's displacement is not filed (the solid's restart summary has no such key).
-    void ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule) override;
+    //! \brief The point \c MakePoint built, converged (the base's \c ConvergeFrom: cold runs every stage, carried the last) from
+    //! \a carry's density (already moved onto this point's basis by the model's rule, \c MoveOntoThisBasis), then the pilot sizes the
+    //! rasters on an unresolved setup and the point files its run total.  \a carry's displacement is not filed (the solid's restart
+    //! summary has no such key).
+    void ConvergeFrom(std::optional<GeometryCarry> carry, const std::vector<SCFStage>& schedule) override;
 
 private:
     //! \name THE FD RESPONSE ORACLE'S DOOR (src/Response/tests, ruling D6) -- the converged run's Hamiltonian,
@@ -825,7 +826,7 @@ private:
     //! basis at R), its basis and meshes built (\c BuildPoint) on the model's setup re-bound for a geometry client, its run rasters
     //! admitted, and its static Hamiltonian (\c BuildHamiltonian, \a startParams being the stage it will start on: the XC sampler's
     //! density gate reads them).  Nothing is seeded: \c MissingGradients / \c MissingVirials answer here, before any SCF is spent, and
-    //! \c ConvergeFrom starts it (a carry moved as the model says, \c SolidGeometryModel::DensityCarry).  \a onIteration: the driver's
+    //! \c ConvergeFrom starts it (the driver moves its carry by \c SolidGeometryModel::DensityCarry).  \a onIteration: the driver's
     //! observer, attached before the point's first iteration.  \a control: the driver's run control, handed over BEFORE the SCF (null:
     //! the process's default).  THROWS \c policy::Refused on resources.  The BO driver's typed door (\c tBOSurface).
     static std::unique_ptr<SolidCalculation> MakePoint(const SolidGeometryModel& model, const SolidGeometryPoint& at,

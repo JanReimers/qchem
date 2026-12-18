@@ -162,21 +162,21 @@ std::unique_ptr<MoleculeCalculation> MoleculeCalculation::MakePoint(const Molecu
                                                                   const SCFParams&, Observer onIteration, std::shared_ptr<RunControl> control)
 {
     std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, model.Setup(), at, std::move(onIteration), /*geometryPoint*/true));
-    c->itsCarryRule=model.DensityCarry();   // how a carry reaches this point's basis (ConvergeFrom)
     c->Control(std::move(control));   // the session's run control, before the point's SCF polls it
     c->BuildHamiltonian();
     return c;
 }
 
-void MoleculeCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule)
+void MoleculeCalculation::ConvergeFrom(std::optional<GeometryCarry> carry, const std::vector<SCFStage>& schedule)
 {
     if (schedule.size()!=1)
         throw std::invalid_argument("MoleculeCalculation::ConvergeFrom: a molecule's geometry point runs ONE stage (design note D2), not "
                                     +std::to_string(schedule.size()));
     if (carry)
     {
-        itsCarry=std::make_unique<const SavedState>(carry->state);   // the previous point's: StartFrom moves it onto this basis
-        itsStepDisplacement=carry->displacement;
+        if (!carry->density) throw std::invalid_argument("MoleculeCalculation::ConvergeFrom: a carry with no density");
+        itsMovedStart=std::move(carry->density);   // the previous point's, already moved onto this basis (tBOSurface)
+        RecordCarry(carry->displacement, carry->rule);
     }
     StartFrom();
     StandGraph(AskedAccelerator(), itsSetup->opts.recipe, std::nullopt);   // built for this stage: RunStage takes it, builds nothing
@@ -282,11 +282,11 @@ void MoleculeCalculation::StartFrom()
     std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
     const auto seed = itsSetup->opts.seed;
     {
-        if (itsStepDisplacement) CarryOntoThisBasis(*itsStepDisplacement);   // a session step
         // The seed's role, filed one level in; a carry is a RESTORE when PrepareRestart judged one (a session's moved carry files its
         // move there too: RestartedFrom is the carry's own summary).
-        const bool fromSeed=!itsCarry;
-        const auto role=StartIterator(fromSeed ? qchem::SCFIterator::SeedRole::Guess : CarriedRole(), itsCarry && RestartedFrom().has_value());
+        const bool moved=itsMovedStart!=nullptr;
+        const bool fromSeed=!itsCarry && !moved;
+        const auto role=StartIterator(fromSeed ? qchem::SCFIterator::SeedRole::Guess : CarriedRole(), !fromSeed && RestartedFrom().has_value());
         AdoptIterator(std::move(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
             auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(h, BasisView(), itsEC, a, itsSetup->densityMaker, Frames())); };
@@ -294,10 +294,19 @@ void MoleculeCalculation::StartFrom()
                 return std::unique_ptr<scf_t>(new SCFIter(BasisView(), itsEC, h, a, wf(), itsSetup->densityMaker,
                                      seed, itsStructure.get(), itsSetup->quadratureMesh, itsMeshMaker, itsSetup->seedKey,
                                      SeedSibling(itsStructure, itsSetup->pp, itsSetup->quadratureMesh, itsMeshMaker, BasisView(), itsNuclear)));   // an HF SAD seed's sibling: the run's mesh and model
-            // THE CARRY (a MoleculeSession step, or a restored state): the D, block for block, onto THIS point's basis -- a
-            // WorkingDensity of the moved Hamiltonian, or an EXACT RESUME of a state saved by this very run, consumed here once.
+            // A MoleculeSession STEP: the previous point's density itself, moved onto THIS basis (V-PES-ISP step 5b) -- a WorkingDensity
+            // of the moved Hamiltonian.  No saved start is kept: a geometry point's graph stands for its one stage.
+            if (moved)
+            {
+                itsStartedMoved=true;
+                KeepGraphStart();
+                return std::unique_ptr<scf_t>(new SCFIter(BasisView(), itsEC, h, a, wf(), itsMovedStart.release(), itsStructure.get(), role));
+            }
+            // A RESTORED state or a stage's carry: the D, block for block, onto THIS point's basis -- an EXACT RESUME of a state saved
+            // by this very run, or the density a stage reached, consumed here once.
             std::unique_ptr<scf_t> it(new SCFIter(BasisView(), itsEC, h, a, wf(),
                                      MakeDensityFrom(*itsCarry).release(), itsStructure.get(), role));
+            itsStartedMoved=false;
             itsGraphStart=std::move(itsCarry);   // kept until the graph iterates (EnterStage's rebuild from the same start)
             KeepGraphStart();
             return it;
@@ -340,6 +349,9 @@ void MoleculeCalculation::EnterStage(const SCFStage& stage, size_t index)
 // stage's own kT; RunStage builds the graph.
 void MoleculeCalculation::RebuildFromGraphStart(const SCFStage& stage)
 {
+    if (itsStartedMoved)
+        throw std::logic_error("MoleculeCalculation: a geometry point's graph started from the moved density stands for its one stage; "
+                               "there is no saved start to rebuild it from");
     itsCarry=std::move(itsGraphStart);
     ReturnToGraphStart(stage.params.SmearingkT, AskedAccelerator());
     DropStandingGraph();
@@ -477,21 +489,16 @@ void MoleculeCalculation::RebuildSampling()
 }
 
 
-void MoleculeCalculation::CarryOntoThisBasis(double displacement)
+void MoleculeCalculation::RecordCarry(double displacement, CarryRule rule)
 {
-    SavedState st=*itsCarry;
-    const std::vector<StateBlock> now=StateBlocks(false);
-    CarryOnto(st, now, itsCarryRule);   // the model's rule (the shared move; CarryToMovedAtoms' declaration has the measurement)
     std::ostringstream moved;
     moved<<"structure.positions: the atoms moved by up to "<<std::setprecision(6)<<displacement<<" bohr from the previous point";
     RecordRestart(RestartSummary{.path="(previous geometry point)", .exact=false, .warm={moved.str()},
-                                 .maxDisplacement=displacement, .moved=true, .electrons=Electrons(st, now)});
+                                 .maxDisplacement=displacement, .moved=true, .electrons=itsMovedStart->GetTotalCharge()});
     report::FormatGuard keep(std::cout);
-    std::cout<<"[molecule session] the previous point's density is carried "<<CarryRuleName(itsCarryRule)<<" (atoms moved up to "
+    std::cout<<"[molecule session] the previous point's density is carried "<<CarryRuleName(rule)<<" (atoms moved up to "
              <<std::setprecision(6)<<displacement<<" bohr): "<<std::setprecision(12)<<RestartedFrom()->electrons
              <<" electrons on this basis"<<std::endl;
-    itsCarry=std::make_unique<const SavedState>(std::move(st));
-    itsStepDisplacement.reset();
 }
 
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeDensityFrom(const SavedState& st) const

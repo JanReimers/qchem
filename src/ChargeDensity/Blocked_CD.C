@@ -8,6 +8,8 @@ export import qchem.ChargeDensity;
 export import qchem.ChargeDensity.DensityMatrixDistance;
 export import qchem.Symmetry.StarGroup;             // StarGroup -- the IBZ density star-average group
 export import qchem.Symmetry.Irrep;                 // the block label (spatial ⊗ ms)
+import qchem.BasisSet;                              // Real_BS / Complex_BS (MoveOnto)
+import qchem.Outcome;
 
 
 export namespace qchem::ChargeDensity
@@ -141,6 +143,14 @@ public:
     virtual double Dot          (const tMixableDensity<T>&       ) const override;  //Sum over blocks of Re Tr(A^dagger B)
     //! A deep, untracked copy: same group, a copy of every block (a view copies into an OWNING composite).
     virtual std::unique_ptr<tMixableDensity<T>> MakeCopy() const override;
+    //! \copydoc tDM_CD::MoveOnto
+    //! THE COMPOSITE: ALL OR NOTHING -- every block's irrep is first looked up at its scalar in \a moved (\c MovedBlock, the leaf's own
+    //! lookup), and a miss REFUSES before any block moves; then each block moves itself, and the star-average group is re-taken from
+    //! \a moved's imposition (as a fresh build takes it: the basis carries the group it was built under).  The channel views share the
+    //! blocks, so they follow; the projection memo, keyed by the blocks' serials, empties by itself.  A VIEW does not move (THROWS: it
+    //! owns nothing -- move its total).  Ok = the blocks moved.
+    virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Real_BS&    moved, CarryRule rule) override;
+    virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Complex_BS& moved, CarryRule rule) override;
 
     virtual double operator()(const rvec3_t&) const override;
     //! Batch: the pointwise op() at every point, threaded over the points (bit-identical to it).
@@ -159,6 +169,8 @@ private:
     //! One contiguous run of same-spin blocks in the walk (the HF sweep's unit; also what the views filter on).
     struct Group { Spin s; size_t begin, end; };
     std::vector<Group> Groups() const;
+    //! Both \c MoveOnto overloads: \a U is the moved basis's scalar.
+    template <class U> Outcome<size_t,MoveRefusal> MoveOntoBasis(const BasisSet::tBasisSet<U>& moved, CarryRule rule);
     //! Rebuild the channel views after an Insert (eager, so const readers never race on a lazy build).
     void RebuildChannels();
 

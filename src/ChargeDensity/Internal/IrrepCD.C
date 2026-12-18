@@ -29,6 +29,8 @@ export import qchem.ChargeDensity.DensityMatrixDistance;
 export import qchem.Symmetry.Irrep;
 import qchem.ChargeDensity.Internal.FoldableBlock;   // the k-fold face a periodic block answers (not re-exported: Internal)
 import qchem.ChargeDensity.Types;
+import qchem.BasisSet;   // Real_BS / Complex_BS (MoveOnto)
+import qchem.Outcome;
 
 export namespace qchem::ChargeDensity
 {
@@ -109,6 +111,13 @@ public:
     virtual double SquaredDistanceTo(const tMixableDensity<T>&   ) const override;  //Tr(dD S dD S)
     virtual double Dot          (const tMixableDensity<T>&       ) const override;  //Re Tr(this^dagger that)
 
+    //! \copydoc tDM_CD::MoveOnto
+    //! THE LEAF: the block of my scalar and my spatial irrep in \a moved (\c MovedBlock), its S a share of the basis's one cached copy;
+    //! \c CarryRule::Lowdin takes D through \c LowdinFrame(itsS, S').  Then the basis and S are the moved ones and the serial is new
+    //! (FactoredRho's factor memo keys on it).  Ok(1).
+    virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Real_BS&    moved, CarryRule rule) override;
+    virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Complex_BS& moved, CarryRule rule) override;
+
     virtual double operator()(const rvec3_t&) const override;
     //! \brief Batch: the pointwise \c op() above at every point, threaded over the points (bit-identical to it).  Who needs it: a caller
     //! sampling a whole box (the GUI's 80³ crystal field, lane G 2026-12-01), which pointwise paid one SERIAL basis evaluation per point.
@@ -118,6 +127,8 @@ public:
 
 protected:
     bool IsZero() const;
+    //! Both \c MoveOnto overloads: \a U is the moved basis's scalar.
+    template <class U> Outcome<size_t,MoveRefusal> MoveOntoBasis(const BasisSet::tBasisSet<U>& moved, CarryRule rule);
 
     DenSMat          itsDensityMatrix;
     const tobs_t<T>* itsBasisSet;
