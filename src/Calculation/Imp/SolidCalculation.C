@@ -6,6 +6,7 @@ module;
 #include <cassert>
 module qchem.SolidCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
+import qchem.PairRoutingNearNullPolicy;   // policy PairRoutingNearNull: the routing tolerance against the near-null directions (report-only)
 import qchem.ConditioningVerdictPolicy;   // policy ConditioningVerdict: the raster and ball against the near-null directions
 import std.compat;
 
@@ -925,6 +926,30 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         if (nRedundant>0)
             qchem::report::Log("basis is rank-deficient ("+std::to_string(nRedundant)+" redundant functions, see basis.redundant)");
         RefuseASingularOverlapOnANonTruncatingOrtho(*BasisView(), opts);
+        // POLICY PairRoutingNearNull, REPORT-ONLY (lane S 2026-12-18; user: "record all the decisions and the numbers that decide things"):
+        // the pair routing tolerance against S's near-null directions -- the bound, and the ladder's level plan at both tolerances.  It
+        // switches nothing yet; the row says what the rule WOULD do and why (qchem.PairRoutingNearNullPolicy).
+        if (itsImp->ladder && itsImp->ladder->DensityGrid() && itsImp->gpwParams)
+        {
+            const BasisSet::Gaussian::GPWTolerances& t=opts.solid.tolerances;
+            policy::PairRoutingNearNullInputs in;
+            in.route = t.PairRoutingEpsDerived() ? policy::PairRoute::Derived
+                     : t.pairRoutingEps>0.0      ? policy::PairRoute::Stated : policy::PairRoute::Calibration;
+            in.epsRun   =BasisSet::Gaussian::PairRoutingEps(t);
+            in.lambdaMin=BasisSet::MinOverlapEigenvalue(*BasisView());
+            const double resEps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
+            in.pairMin  =2.0*BasisSet::Gaussian::ExponentAtCutoff(itsImp->mol->MakeResolution(resEps).coarseCutoff, resEps);
+            if      (t.relCutoff>0.0)          in.notJudged="a grid-matching kappa (solid.tolerances.relCutoff) seats the pairs, not the routing tolerance";
+            else if (!t.mgridEcuts.empty())    in.notJudged="the levels are stated (solid.tolerances.mgridEcuts), not planned from the routing tolerance";
+            else if (!(in.lambdaMin>0.0))      in.notJudged=std::format("lambda_min {:.3g} <= 0: the ortho truncates the near-null directions", in.lambdaMin);
+            const L3::GPWParams base=*itsImp->gpwParams;
+            const auto v=policy::JudgePairRoutingNearNull(in, [&](double eps)
+            {
+                L3::GPWParams p=base; p.tol.pairRoutingEps=eps;
+                return L3::PredictRasterLadderSizes(lat, itsImp->mol, p).ecut;
+            });
+            policy::ReportPairRoutingNearNull(in, v);
+        }
         if (qchem::report::Depth()>0)
         {
             qchem::report::Log("the grid ladder");
