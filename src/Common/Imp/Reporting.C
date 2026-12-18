@@ -567,12 +567,26 @@ Section::Section(const std::string& name) : itsName(name), itsDepth(g_cursor.siz
 
 Section::~Section()
 {
+    // THE SECTION'S OWN NODE, at the path it was opened on (lane B 2026-12-18, OpenWork §3G): a Section opened INSIDE a scope or a row
+    // (the raster pilot's `reconvergences[i]` grids and basis) rendered the ROOT's member of its name, so round 1 reprinted round 0's
+    // grids while the record held round 1's.  Its path is kept by VALUE (the doc may reallocate at the stamp); it is headed by its path,
+    // as a row is.  One opened inside another Section renders with that Section's whole node, not on its own.
+    std::vector<PathSeg> path(g_cursor.begin(), g_cursor.begin()+std::min(itsDepth, g_cursor.size()));
     g_cursor.resize(itsDepth);                             // pop back to the enclosing context
     if (g_stack.empty()) return;
+    if (std::any_of(path.begin(), path.end(), [](const PathSeg& s){ return s.section; })) return;
+    std::string heading;
+    for (const PathSeg& s : path) heading += (s.isIndex ? std::to_string(s.idx) : s.key) + " ▸ ";
+    heading += itsName;
     const double t = RunElapsed();
-    stampTimeline(itsName, t, &itsT0);                     // MAY reallocate the doc (see renderSectionToConsole)
-    const json& doc = g_stack.back().doc;                  // ...so resolve the node AFTERWARDS, never before
-    if (doc.contains(itsName)) renderSectionToConsole(itsName, doc[itsName], t, &itsT0);
+    stampTimeline(heading, t, &itsT0);                     // MAY reallocate the doc (see renderSectionToConsole)
+    const json* node = &g_stack.back().doc;                // ...so resolve the node AFTERWARDS, never before
+    for (const PathSeg& s : path)
+    {
+        if (s.isIndex ? !(node->is_array() && s.idx<node->size()) : !(node->is_object() && node->contains(s.key))) return;
+        node = s.isIndex ? &(*node)[s.idx] : &(*node)[s.key];
+    }
+    if (node->is_object() && node->contains(itsName)) renderSectionToConsole(heading, (*node)[itsName], t, &itsT0);
 }
 
 Row::Row(const std::string& key, RowConsole console) : itsDepth(g_cursor.size()), itsConsole(console), itsT0(RunElapsed())

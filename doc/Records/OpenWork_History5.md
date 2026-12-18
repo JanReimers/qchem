@@ -5733,3 +5733,18 @@ steps 1e-1 and 1e-2.
   MnO₂ r015 cold +1.07e-7 (twin +1.10e-7), MnO k222 uniform cold +3.22e-7 (twin +3.24e-7), NiO warm restore +1.22e-7 at its first
   iterate and fixed point (7 iterations).  Gate tolerances unchanged.  The vendored-state refresh cp is left to the periodic tier.
 - Log: `~/Code/qchem6-runs/sweeps/LastTest.panel.lane-a-veefit.log`, `lane-a-veefit.panel.anchordiff`.
+## ✅ A pilot regrid's `grids` record printed the round-0 ball (closed 2026-12-18, lane B; 8152a6a9b)
+
+Verdict: the defect was in `qchem.Reporting`, not in SetupRegrid.  The JSON record was always right: in the LiCoO₂ TZV2P
+cloud run (`~/Code/qchem6-runs/cloud/20261218-155028/tzv2p-deck-rerun/deck/LiCoO2_U332_k222_TZV2P.T16/`) `/results/report/grids`
+holds round 0 (cutoffFactor 2, raster x 0) and `/results/report/gridPilot/reconvergences[0]/grids` holds the raised ball
+(cutoffFactor 4, x 8.33).  `report::Section`'s destructor rendered `doc[itsName]` at the ROOT, so a `grids` (or `basis`) Section
+opened inside the pilot's reconvergence Row reprinted round 0's root block on the console.  Fix: a nested Section walks its own
+path and renders that node, headed by the path (`gridPilot ▸ reconvergences ▸ 0 ▸ grids`); a Section inside another Section still
+leaves rendering to the outer one.  Gates: new `Reporting.ASectionInsideARowRendersItsOwnNodeNotTheRootsOfItsName`;
+`GPW_Na2Box.Γ_Null_Linear_SAD_PilotNestsItsReconvergence` checks each round's `grids.cutoffFactor` against its own LadderDensityBall
+policy row.  Short 2503/2503 0 movers vs land117, panel|periodic 32/32 0 movers vs land115.
+
+The row as it stood:
+
+| **A pilot regrid's `grids` record prints the round-0 ball** (lane S 2026-12-18, the TZV2P / DZVP round-1 setup diff; owner lane B, SetupRegrid) | after a verdict raise (density ball cutoffFactor 2 -> 4), the re-converged point's `grids` block still prints `densityEcutFloor` and `cutoffFactor` of round 0 (TZV2P 30.0031 Ha / 2, DZVP 20.78 Ha / 2), while the same round's LadderDensityBall row decides cf 4 and the ladder is built on it (L0 60.01 / 41.56 Ha). The record lags the setup it describes, so a reader of the report (or the restate line) sees grids the run did not use | make `Regridded(edit)` refresh the grids record (or file the edited values) and gate it: after a pilot raise, the report's cutoffFactor equals the LadderDensityBall's. Logs: `~/Code/qchem6-runs/cloud/20261218-155028/tzv2p-deck-rerun/deck/*/console.log` (round 1 from line 984), the 20261217 DZVP console |
