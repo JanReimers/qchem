@@ -13,6 +13,7 @@
 #include <memory>
 #include <vector>
 #include <random>
+#include <unistd.h>   // getpid (the near-null probe's scratch dir)
 #include "forward.H"
 import qchem.MoleculeCalculation;
 import qchem.AtomCalculation;         // the one-site H = dE/dD gate on the atom facade (its l = 0 radial route)
@@ -33,6 +34,7 @@ import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type (the stress gate
 import qchem.LASolver;                 // CholeskyPivoted (the NaF PBE gate's recipe)
 import qchem.ChargeDensity.Seed;       // SeedStrategy::IonicSAD (the NaF PBE gate's recipe)
 import qchem.Types;
+import qchem.Blaze;                    // PROBE: blazem::eigen
 import qchem.BasisSet;
 import qchem.Hamiltonian;
 import qchem.Symmetry.Spin;
@@ -2443,4 +2445,171 @@ TEST(HamiltonianForces, APolarizedGPWTripletsTermsHAreTheirEnergysDGradient_Unif
         else if (e=="Eee") EXPECT_LT(worst[t], 1e-9) << "the Hartree's H is its energy's gradient";
         else               EXPECT_LT(worst[t], 1e-11) << at0.E[t].label << ": a linear term's H is exact (to the step's roundoff)";
     }
+}
+
+// ===== PROBE (lane S 2026-12-18, MEASUREMENT ONLY, NOT FOR LANDING): pin 32a along the basis's NEAR-NULL overlap directions =====
+// Asked by the LiCoO2 TZV2P failure after the conditioning verdict's raise (GDM's first step lowered E and opened a -2.6 Ha hole; the
+// next iterates fell ~1 Ha below the converged energy).  Is H = dE/dD there?  A deck's ROUND-0 state is regenerated (its stated round-0
+// grids, a full deck::Run into a scratch dir), then restored with NO SCF on each grid set, and every term's w_k Tr(H X) is compared with
+// the Richardson difference of its energy along X, a per-block Hermitian dD:
+//   - X = w w^H, w = v / sqrt(lambda): one electron into the S-normalised orbital along S's eigenvector v -- the 3 lowest-lambda (the
+//     near-null directions GDM can rotate into) and a mid-spectrum control;
+//   - 2 random Hermitian X of unit Frobenius norm.
+// Steps: central (h, -h, h/2, -h/2) and one-sided (h, 2h, 4h; the added density stays non-negative, so no rho <= 0 kink in XC).
+// The deck comes from DECKS_DIR/campaigns/Voltage (lane-h-voltage's decks: build on a merge of this branch with it).
+namespace NearNull
+{
+using Sets=std::vector<std::string>;
+qchem::deck::json LoadVoltageDeck(const std::string& name)
+{
+    const std::string path=std::string(DECKS_DIR)+"/campaigns/Voltage/"+name+".json";
+    std::ifstream in(path);
+    if (!in) throw std::runtime_error("near-null probe: no deck "+path+" (build on a merge with lane-h-voltage)");
+    return qchem::deck::json::parse(in);
+}
+Sets Stated(Sets s)
+{
+    for (const char* m : {"accuracy=0","solid.tolerances.vlocEps=1e-5","mesh.cellKind=Becke","mesh.nRadial=80","mesh.angularDegree=35",
+                          "mesh.angular=Lebedev","mesh.angRot=0.5","mesh.beckeOrder=3","mesh.mhlM=2"}) s.push_back(m);
+    return s;
+}
+//! Run \a deck on \a sets (its round-0 grids) into a scratch dir; returns the saved state's path.
+std::string RegenerateState(qchem::deck::json j, const Sets& sets, const std::string& tag)
+{
+    for (const auto& s : sets) qchem::deck::ApplySet(j, s);
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(j, spec);
+    const std::filesystem::path dir=std::filesystem::temp_directory_path()/("qchem_nearnull_"+tag+"_"+std::to_string(::getpid()));
+    std::filesystem::remove_all(dir);
+    qchem::deck::Provenance pv; pv.codeVersion="near-null probe";
+    const auto r=qchem::deck::Run(spec, pv, dir);
+    std::printf("  [near-null probe %s] round-0 state: converged %d E %.10f (%s)\n", tag.c_str(), int(r.converged), r.energy ? *r.energy : 0.0, r.summary.c_str());
+    for (const auto& e : std::filesystem::directory_iterator(dir/"states")) if (e.path().extension()==".h5") return e.path().string();
+    throw std::runtime_error("near-null probe: no saved state under "+(dir/"states").string());
+}
+void Probe(const char* tag, qchem::deck::json j, const std::string& state, const Sets& sets)
+{
+    j["state"].erase("save");   // Build takes no 'auto' save (Run's outDir)
+    for (const auto& s : sets) qchem::deck::ApplySet(j, s);
+    qchem::deck::ApplySet(j, "state.restartFrom="+state);
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(j, spec);
+    const auto c=qchem::deck::Build(spec);
+    const SavedState st=ForceFacadeTests::SolidFixedD(*c);
+    const auto at0=ForceFacadeTests::SolidTermsAt(*c, st);
+    const size_t nT=at0.E.size(), nB=st.blocks.size();
+    ASSERT_EQ(at0.H.size(), nB);
+    struct Dir { std::string name; std::vector<mat_t<dcmplx>> X; };
+    std::vector<Dir> dirs;
+    struct Cand { double lam; size_t b; size_t col; };
+    std::vector<Cand> all;
+    std::vector<rvec_t> lams(nB); std::vector<mat_t<dcmplx>> vecs(nB);
+    for (size_t b=0;b<nB;b++)
+    {
+        const auto& S0=st.blocks[b].S; const size_t m=S0.rows();
+        hmat_t<dcmplx> S(m);
+        for (size_t r=0;r<m;r++) for (size_t q=r;q<m;q++) S(r,q)=0.5*(S0(r,q)+std::conj(S0(q,r)));
+        blazem::eigen(S, lams[b], vecs[b]);
+        for (size_t k=0;k<m;k++) all.push_back({lams[b][k], b, k});
+        std::printf("  [near-null probe %s] block %zu (w %.4f, real %d): n %zu, lambda %.3e %.3e %.3e\n", tag, b, st.blocks[b].weight,
+                    int(st.blocks[b].real), m, lams[b][0], lams[b][1], lams[b][2]);
+    }
+    std::sort(all.begin(), all.end(), [](const Cand& a, const Cand& b){return a.lam<b.lam;});
+    auto along=[&](const Cand& cd, const char* what)
+    {
+        Dir d; d.name=std::string(what)+" lambda "+std::to_string(cd.lam)+" block "+std::to_string(cd.b);
+        for (size_t b=0;b<nB;b++)
+        {
+            const size_t m=st.blocks[b].D.rows();
+            mat_t<dcmplx> X(m,m,dcmplx(0.0));
+            if (b==cd.b) for (size_t r=0;r<m;r++) for (size_t q=0;q<m;q++) X(r,q)=vecs[b](r,cd.col)*std::conj(vecs[b](q,cd.col))/cd.lam;
+            d.X.push_back(std::move(X));
+        }
+        dirs.push_back(std::move(d));
+    };
+    along(all[0], "near-null #1"); along(all[1], "near-null #2"); along(all[2], "near-null #3"); along(all[all.size()/2], "mid-spectrum control");
+    std::mt19937 rng(20261218);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    for (int n=0;n<2;n++)
+    {
+        Dir d; d.name="random #"+std::to_string(n);
+        double nrm=0.0;
+        for (size_t b=0;b<nB;b++)
+        {
+            const size_t m=st.blocks[b].D.rows();
+            mat_t<dcmplx> X(m,m);
+            for (size_t r=0;r<m;r++) for (size_t q=r;q<m;q++)
+            {
+                const dcmplx v(u(rng), (st.blocks[b].real || r==q) ? 0.0 : u(rng));
+                X(r,q)=v; X(q,r)=std::conj(v); nrm+=std::norm(v)*(r==q ? 1.0 : 2.0);
+            }
+            d.X.push_back(std::move(X));
+        }
+        for (auto& X : d.X) X*=1.0/std::sqrt(nrm);
+        dirs.push_back(std::move(d));
+    }
+    const double h=1e-4;
+    std::vector<double> E0; for (const auto& t : at0.E) E0.push_back(t.E);
+    for (const auto& d : dirs)
+    {
+        auto energiesAt=[&](double s)
+        {
+            SavedState x=st;
+            for (size_t b=0;b<nB;b++) x.blocks[b].D=st.blocks[b].D+s*d.X[b];
+            const auto r=ForceFacadeTests::SolidTermsAt(*c, x);
+            std::vector<double> e; for (const auto& t : r.E) e.push_back(t.E);
+            return e;
+        };
+        const std::vector<double> steps{h,-h,h/2,-h/2,2*h,4*h};
+        std::vector<std::vector<double>> E; for (double s : steps) E.push_back(energiesAt(s));
+        std::printf("  [near-null probe %s] direction %s\n", tag, d.name.c_str());
+        for (size_t t=0;t<=nT;t++)
+        {
+            if (t<nT && at0.E[t].entries=="Enn") continue;
+            auto pick=[&](const std::vector<double>& e){double a=0.0; for (size_t q=0;q<nT;q++) if (t==nT || q==t) a+=e[q]; return a;};
+            const double central=(4*(pick(E[2])-pick(E[3]))/h-(pick(E[0])-pick(E[1]))/(2*h))/3;
+            const double oneSided=(-21*pick(E0)+32*pick(E[0])-12*pick(E[4])+pick(E[5]))/(12*h);   // cubic through 0, h, 2h, 4h
+            double tr=0.0;   // the block's BZ weight: E = sum_k w_k Tr(H_k D_k)
+            for (size_t b=0;b<nB;b++)
+            {
+                const auto& X=d.X[b]; const size_t m=X.rows();
+                double tb=0.0;
+                for (size_t r=0;r<m;r++) for (size_t q=0;q<m;q++)
+                {
+                    dcmplx Hij(0.0);
+                    for (size_t k=0;k<nT;k++) if (t==nT || k==t) Hij+=at0.H[b][k](r,q);
+                    tb+=std::real(Hij*X(q,r));
+                }
+                tr+=st.blocks[b].weight*tb;
+            }
+            const std::string name = t==nT ? std::string("WHOLE H") : at0.E[t].entries+" "+at0.E[t].label;
+            std::printf("    %-40.40s wTr(HX) % .6e  dE central % .6e  1-sided % .6e  miss % .2e  (1-sided % .2e)  rel %.1e\n",
+                        name.c_str(), tr, central, oneSided, tr-central, tr-oneSided, std::fabs(tr-central)/std::max(std::fabs(central),1e-30));
+        }
+    }
+}
+} // namespace NearNull
+
+// DZVP (local, ~8 GB): round 0 = the ball's own rasters at cutoffFactor 2; round 1 = the verdict's first raise (x 5.6 / 15.4, cf 4);
+// final = the run's restated grids (cf 8, x 5.6 / 17.6).
+TEST(HamiltonianForces, PROBE_LiCoO2DZVP_NearNull)
+{
+    using namespace NearNull;
+    const auto j=LoadVoltageDeck("LiCoO2_U332_k222_DZVP");
+    const Sets r0=Stated({"solid.cutoffFactor=2","solid.tolerances.rasterX=0","solid.tolerances.vlocRasterX=0","solid.tolerances.xcRasterX=0"});
+    const std::string st=RegenerateState(j, r0, "DZVP");
+    Probe("DZVP round0-D on round0 grids", j, st, r0);
+    Probe("DZVP round0-D on round1 grids", j, st, Stated({"solid.cutoffFactor=4","solid.tolerances.rasterX=5.59979","solid.tolerances.vlocRasterX=15.3976","solid.tolerances.xcRasterX=0"}));
+    Probe("DZVP round0-D on final grids",  j, st, Stated({"solid.cutoffFactor=8","solid.tolerances.rasterX=5.59979","solid.tolerances.vlocRasterX=17.627","solid.tolerances.xcRasterX=0"}));
+}
+
+// TZV2P (CLOUD: ~15 GB steady on the round-1 grids, 17 GB peak): round 0 as DZVP; round 1 = the verdict's raise (x 8.33 / 12.8, cf 4),
+// the grids GDM failed on; the next ball doubling (cf 8) as the control.
+TEST(HamiltonianForces, PROBE_LiCoO2TZV2P_NearNull)
+{
+    using namespace NearNull;
+    const auto j=LoadVoltageDeck("LiCoO2_U332_k222_TZV2P");
+    const Sets r0=Stated({"solid.cutoffFactor=2","solid.tolerances.rasterX=0","solid.tolerances.vlocRasterX=0","solid.tolerances.xcRasterX=0"});
+    const std::string st=RegenerateState(j, r0, "TZV2P");
+    Probe("TZV2P round0-D on round0 grids", j, st, r0);
+    Probe("TZV2P round0-D on round1 grids", j, st, Stated({"solid.cutoffFactor=4","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
+    Probe("TZV2P round0-D on cf8 grids",    j, st, Stated({"solid.cutoffFactor=8","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
 }
