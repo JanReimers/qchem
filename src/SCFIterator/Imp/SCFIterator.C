@@ -813,6 +813,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                                (N!=0.0 ? eb.charge.lost/N : 0.0), itsMixer->HasGFilter(),
                                g.eHomo, g.eLumo, g.gap, g.haveHomo, g.haveLumo, g.metallic, g.hole,
                                hasOrder, order };
+            tr->energyIsTaylor=energyIsTaylor;
             if (ipar.Verbose) DisplayColumns(cout, ipar, *tr);
             prevConfig=std::move(config);
         }
@@ -830,7 +831,9 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (std::string why; itsIterationCount==1 && !(why=FirstEnergyRefusal(ebJ, itsCD->GetTotalCharge())).empty())
         {
             std::ostringstream os;
-            os << why << " (Etot " << std::setprecision(6) << ebJ.GetTotalEnergy() << ", Ekin " << ebJ["Kinetic"] << ", Eee " << ebJ["Eee"] << "), so the Hamiltonian "
+            os << why << " (Etot " << std::setprecision(6) << ebJ.GetTotalEnergy() << ", Ekin " << ebJ["Kinetic"] << ", Eee " << ebJ["Eee"];
+            if (judged) os << "; Etot is the exact E_KS[D_out], the row printed the first-order E_T " << eb.GetTotalEnergy();   // user 2026-12-18
+            os << "), so the Hamiltonian "
                << "it was built from is broken: on a GPW run, an aliased raster that an ill-conditioned overlap amplifies, or a basis "
                << "the orthogonalization should have trimmed -- To fix this, please trim the basis (basis.autoTrim true with "
                << "an orthoTol > 0), or raise the rasters (state the accuracy target and let the conditioning size them)";
@@ -910,9 +913,11 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     // once at the converged D_out -- the final E, the saved state's summary, the cap message and every post-SCF consumer (the
     // grid audit, forces) read E_KS[D_out] and a Hamiltonian refreshed there, as before.  The gap is printed: it is the
     // second-order remainder, the one number that shows E_T was what it claims.
+    std::optional<double> lastRowET;   // the last row's first-order E_T, for the stop messages (StopEnergyText)
     if (energyIsTaylor)
     {
         const double ET=E;
+        lastRowET=ET;
         eb=TotalEnergy(itsCD.get());
         assert(EnergyDensityIsTheOutput() && "SCF: the final energy is evaluated on a density that is not the C f C† output");
         E=eb.GetTotalEnergy();
@@ -946,7 +951,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         auto gate=[](const Gate& g){std::ostringstream o; if (g) o << std::scientific << std::setprecision(2) << *g; else o << "off"; return o.str();};
         os << "the SCF ended at its iteration cap (NMaxIter " << ipar.NMaxIter << ") UNCONVERGED: last drho/N "
            << std::scientific << std::setprecision(2) << ChargeDensityChange << " (gate " << gate(ipar.MinΔρPerElectron) << "), [F,D] "
-           << FD << " (gate " << gate(ipar.MinFD) << "), E " << std::setprecision(10) << E
+           << FD << " (gate " << gate(ipar.MinFD) << "), " << StopEnergyText(E, lastRowET)
            << " -- assert convergence with gates the run can meet, or wrap a deliberately bounded loop in qchem::BoundedSCF";
         qchem::ReportSCFCapHit({ipar.NMaxIter, ChargeDensityChange, FD, E, os.str()});
     }
@@ -1614,15 +1619,22 @@ static std::string Thresh(double t)
 { std::ostringstream os; os << "(" << std::scientific << setprecision(0) << t << ")"; return os.str(); }
 
 // Header cells matching the row layouts (same widths + separators as WriteRowPrefix / WriteMixAccelCfg).
-static void WriteHeadPrefix(std::ostream& os)          // " #   Etotal   [F,D]"
-{ os << PadR("#",W_ITER) << " " << PadR("Etotal",W_E) << " " << PadR("[F,D]",W_FD) << " "; }
+// THE ENERGY COLUMN SAYS WHAT EACH ROW HOLDS (user 2026-12-18: "Its header should say E_T plainly"): under a D-mixer a row is the
+// first-order Taylor E_T = E[D_in] + Re Tr(F[D_in](D_out-D_in)), elsewhere (a pass-through step, a field mixer, the GDM line search)
+// the exact E_KS[D_out], and one table can hold both (a Ladder's DIIS rows, then its GDM rows).  So the header names both, the legend
+// under it says which letter is which, and every row ends its energy cell with its kind: T or K.  Read as "1 Ha below the answer"
+// on LiCoO2 TZV2P (OpenWork §3 "An iteration column that says BASIS CONDITIONING vs GRIDS": row -185.49, E_KS -183.476).
+static const char* const kEnergyHead  ="E_T | E_KS";
+static const char* const kEnergyLegend="T: E_T  K: E_KS";
+static void WriteHeadPrefix(std::ostream& os)          // " #   E_T | E_KS   [F,D]"
+{ os << PadR("#",W_ITER) << " " << PadR(kEnergyHead,W_E) << " " << PadR("[F,D]",W_FD) << " "; }
 static void WriteHeadMixAccelCfg(std::ostream& os, bool lineSearch)     // "ρ_mix  accel  svMin  [t_ls]  cfg"
 { os << " " << PadL("ρ_mix",W_MIX) << " " << PadL("accel",W_ACC) << " " << PadL("svMin",W_SV);
   if (lineSearch) os << " " << PadL("t_ls",W_LS);
   os << " " << PadR("cfg",W_CFG); }
-// The threshold sub-line's leading pad (under #, Etotal), so each (thresh) sits under its column.
+// The threshold sub-line's lead: blank under #, the energy column's T/K legend under its header, so each (thresh) sits under its column.
 static void WriteThreshLead(std::ostream& os)
-{ os << PadR("",W_ITER) << " " << PadR("",W_E) << " "; }
+{ os << PadR("",W_ITER) << " " << PadR(kEnergyLegend,W_E) << " "; }
 
 // The frontier gap column: ε_LUMO−ε_HOMO (honestly negative for a hole), with a compact flag -- 'h' a
 // non-aufbau HOLE, 'm' a partial-occupancy (near-degenerate/metallic) frontier -- else blank.
@@ -1654,12 +1666,15 @@ constexpr double kNoValue=std::numeric_limits<double>::quiet_NaN();
 // --- THE INVARIANT FRAME (2026-10-31: these were the fixed writers WriteRowPrefix / WriteMixAccelCfg / WriteGapColumn /
 //     WriteOrderColumn; each is now one cell of the same list, its text writer the old writer's exact output, so the console
 //     is unchanged -- SCFTrace.*ConsoleIsTheGoldenTrace) ----------------------------------------------------------------------
-//! Etotal (fixed, 12 dp).  Sets the fixed float field itself, as the old row prefix did before "#".
+//! The row's energy (fixed, 12 dp) and its KIND, T (the first-order E_T) or K (the exact E_KS[D_out]): the number and the letter
+//! share the old cell's width, so the columns after it do not move.  Sets the fixed float field itself, as the old row prefix did
+//! before "#".  The key stays "Etotal" (the observer's \c IterationRow::energyIsTaylor carries the kind).
 ColumnData EtotalCol()
 {
     return {"Etotal", W_E, std::nullopt,
             [](std::ostream& os, const IterationTrace& tr)
-            {os.setf(ios::fixed,ios::floatfield); os << setw(W_E) << setprecision(12) << tr.eb.GetTotalEnergy() << " ";},
+            {os.setf(ios::fixed,ios::floatfield);
+             os << setw(W_E-2) << setprecision(12) << tr.eb.GetTotalEnergy() << ' ' << (tr.energyIsTaylor ? 'T' : 'K') << ' ';},
             [](const IterationTrace& tr){return tr.eb.GetTotalEnergy();}};
 }
 //! [F,D]: the accelerator's orbital gradient, its worst irrep -- every accelerator, Null included, measures it (OrbitalGradient).
@@ -1879,6 +1894,16 @@ void tSCFIterator<T>::DisplayColumnHeaders(std::ostream& os, const SCFParams& ip
 }
 
 // --- THE ROW: one list, two consumers (2026-10-31) --------------------------------------------------------------------------
+std::string StopEnergyText(double eKS, std::optional<double> rowET)
+{
+    std::ostringstream os;
+    os << "E_KS[D_out] " << std::fixed << std::setprecision(10) << eKS;
+    if (rowET)
+        os << " (the last row's first-order E_T " << *rowET << ", |E_T - E_KS| " << std::scientific << std::setprecision(2)
+           << std::fabs(*rowET-eKS) << " Ha)";
+    return os.str();
+}
+
 double IterationRow::ValueOf(std::string_view title) const
 {
     for (const auto& c : cells) if (c.title==title) return c.value;
@@ -1937,6 +1962,7 @@ template <class T> IterationRow tSCFIterator<T>::MakeRow(const SCFParams& ipar, 
         t = b==std::string::npos ? std::string() : t.substr(b, e-b+1);
         row.cells.push_back({c.title, c.tolerance, c.number ? c.number(tr) : kNoValue, std::move(t), c.scale, c.gate});
     }
+    row.energyIsTaylor=tr.energyIsTaylor;
     return row;
 }
 
