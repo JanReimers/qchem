@@ -2613,3 +2613,64 @@ TEST(HamiltonianForces, PROBE_LiCoO2TZV2P_NearNull)
     Probe("TZV2P round0-D on round1 grids", j, st, Stated({"solid.cutoffFactor=4","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
     Probe("TZV2P round0-D on cf8 grids",    j, st, Stated({"solid.cutoffFactor=8","solid.tolerances.rasterX=8.32651","solid.tolerances.vlocRasterX=12.8224","solid.tolerances.xcRasterX=0"}));
 }
+
+// PROBE (lane S 2026-12-18, measurement only): the user's two questions on DZVP round 0's converged D (E -185.3760, 370 mHa below the
+// converged answer).  At that D held FIXED on round 0's grids, the round-1 raise and cf 8: (1) every term's energy and the total (does the
+// energy jump up on finer grids, i.e. did round 0's grids under-read it, and which term carries it); (2) the spectrum of F[D0] on each grid
+// against D0's occupations in that eigenbasis, n_i = c_i^H S D S c_i (an Aufbau hole: an occupied level above an empty one).
+namespace NearNull
+{
+void FixedDLevels(const char* tag, qchem::deck::json j, const std::string& state, const Sets& sets)
+{
+    j["state"].erase("save");
+    for (const auto& s : sets) qchem::deck::ApplySet(j, s);
+    qchem::deck::ApplySet(j, "state.restartFrom="+state);
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(j, spec);
+    const auto c=qchem::deck::Build(spec);
+    const SavedState st=ForceFacadeTests::SolidFixedD(*c);
+    const auto at=ForceFacadeTests::SolidTermsAt(*c, st);
+    double Et=0.0;
+    for (const auto& t : at.E) { std::printf("  [fixed D0 %s] %-8s % .10f  %s\n", tag, t.entries.c_str(), t.E, t.label.substr(0,60).c_str()); Et+=t.E; }
+    std::printf("  [fixed D0 %s] TOTAL    % .10f\n", tag, Et);
+    double homo=-1e300, lumo=1e300; int holes=0;
+    for (size_t b=0;b<st.blocks.size();b++)
+    {
+        const auto& S0=st.blocks[b].S; const auto& D=st.blocks[b].D; const size_t m=S0.rows();
+        hmat_t<dcmplx> S(m), F(m);
+        for (size_t r=0;r<m;r++) for (size_t q=r;q<m;q++)
+        {
+            S(r,q)=0.5*(S0(r,q)+std::conj(S0(q,r)));
+            dcmplx f(0.0); for (const auto& Ht : at.H[b]) f+=0.5*(Ht(r,q)+std::conj(Ht(q,r)));
+            F(r,q)=f;
+        }
+        rvec_t ls; mat_t<dcmplx> V; blazem::eigen(S, ls, V);
+        mat_t<dcmplx> X(m,m); for (size_t r=0;r<m;r++) for (size_t q=0;q<m;q++) X(r,q)=V(r,q)/std::sqrt(ls[q]);
+        const mat_t<dcmplx> Fx=ctrans(X)*mat_t<dcmplx>(F)*X;
+        hmat_t<dcmplx> Fh(m); for (size_t r=0;r<m;r++) for (size_t q=r;q<m;q++) Fh(r,q)=0.5*(Fx(r,q)+std::conj(Fx(q,r)));
+        rvec_t e; mat_t<dcmplx> U; blazem::eigen(Fh, e, U);
+        const mat_t<dcmplx> C=X*U;
+        const mat_t<dcmplx> SDS=mat_t<dcmplx>(S)*D*mat_t<dcmplx>(S);
+        std::string line;
+        double bHomo=-1e300, bLumo=1e300;
+        std::vector<double> n(m);
+        for (size_t i=0;i<m;i++) { dcmplx v(0.0); for (size_t r=0;r<m;r++) for (size_t q=0;q<m;q++) v+=std::conj(C(r,i))*SDS(r,q)*C(q,i); n[i]=std::real(v); }
+        for (size_t i=0;i<m;i++) { if (n[i]>1.0) bHomo=std::max(bHomo,e[i]); else bLumo=std::min(bLumo,e[i]); }
+        for (size_t i=0;i<m;i++) if (n[i]>1.0) for (size_t k=0;k<i;k++) if (n[k]<=1.0) { holes++; break; }
+        for (size_t i=0;i<std::min<size_t>(m,24);i++) { char buf[48]; std::snprintf(buf,sizeof buf," %.3f(%.2f)", e[i], n[i]); line+=buf; }
+        std::printf("  [fixed D0 %s] block %zu: HOMO % .4f LUMO % .4f gap % .4f  levels(n): %s\n", tag, b, bHomo, bLumo, bLumo-bHomo, line.c_str());
+        homo=std::max(homo,bHomo); lumo=std::min(lumo,bLumo);
+    }
+    std::printf("  [fixed D0 %s] across blocks: HOMO % .4f LUMO % .4f gap % .4f; occupied levels above an empty one in their block: %d\n", tag, homo, lumo, lumo-homo, holes);
+}
+} // namespace NearNull
+
+TEST(HamiltonianForces, PROBE_LiCoO2DZVP_FixedD0)
+{
+    using namespace NearNull;
+    const char* r0state="/home/janr/Code/qchem6-runs/LiCoO2/lane-s-gdmgate/r0/states/LiCoO2_R3m_QErelaxU332.r001.h5";
+    const auto j=LoadVoltageDeck("LiCoO2_U332_k222_DZVP");
+    FixedDLevels("round0 grids", j, r0state, Stated({"solid.cutoffFactor=2","solid.tolerances.rasterX=0","solid.tolerances.vlocRasterX=0","solid.tolerances.xcRasterX=0"}));
+    FixedDLevels("round1 grids", j, r0state, Stated({"solid.cutoffFactor=4","solid.tolerances.rasterX=5.59979","solid.tolerances.vlocRasterX=15.3976","solid.tolerances.xcRasterX=0"}));
+    FixedDLevels("cf8 grids",    j, r0state, Stated({"solid.cutoffFactor=8","solid.tolerances.rasterX=5.59979","solid.tolerances.vlocRasterX=17.627","solid.tolerances.xcRasterX=0"}));
+    FixedDLevels("cf8 x12/20",   j, r0state, Stated({"solid.cutoffFactor=8","solid.tolerances.rasterX=12","solid.tolerances.vlocRasterX=20","solid.tolerances.xcRasterX=0"}));
+}
