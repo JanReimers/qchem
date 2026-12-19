@@ -8,7 +8,7 @@
 // MoleculeSetup::Admit, and owns one qchem::MoleculeCalculation.  A radial atom: it reads the caller's options in the DECK's
 // spelling (deck::FromJson -> RunOptions, the `atom` block included), calls AtomSetup::Admit on the lone atom (Z, net charge),
 // and owns one qchem::AtomCalculation -- the same qcb_calc handle, through Driven.  A crystal: it parses the caller's INPUT
-// DECK and calls deck::Build, owning the SolidCalculation that returns.  Everything it answers comes from the facade.
+// DECK and calls deck::PrepareAs<SolidCalculation>, owning the SolidCalculation that returns.  Everything it answers comes from the facade.
 module;
 #include <algorithm>
 #include <clocale>
@@ -44,8 +44,8 @@ import qchem.ScalarFunction; // the one field face every sampler reads
 import qchem.ChargeDensity;  // ChargeDensity::ρ: what Driven::Density() answers (Calculation::LastAttemptDensity)
 import qchem.MoleculeCalculation;    // MoleculeCalculation, MoleculeSetup, RunOptions, AcceleratorOptions
 import qchem.AtomCalculation;        // AtomCalculation, AtomSetup: the radial atom (qcb_start_atom, qcb_view_atom)
-import qchem.SolidCalculation;  // SolidCalculation (what deck::Build returns)
-import qchem.Deck;           // deck::RunSpec, FromJson, Build, ScheduleToRun
+import qchem.SolidCalculation;  // SolidCalculation (what deck::PrepareAs answers for a cell)
+import qchem.Deck;           // deck::RunSpec, FromJson, PrepareAs, ScheduleToRun
 import qchem.Symmetry.Molecule.PointGroup;      // DetectPointGroup
 import qchem.Symmetry.Lattice_3D.SpaceGroup;    // SpaceGroup::Detect
 import qchem.Reporting;                          // report::GlobalReport (the run record the library keeps)
@@ -152,7 +152,7 @@ extern "C++" struct qcb_contractions
     qchem::deck::BasisContractions contractions;
 };
 
-//! A crystal: the deck as read, and the calculation deck::Build made of it.
+//! A crystal: the deck as read, and the calculation deck::PrepareAs made of it (the cell's facade: bands, band paths, level fields).
 extern "C++" struct qcb_solid
 {
     qchem::deck::RunSpec                       spec;
@@ -845,7 +845,7 @@ qcb_solid* qcb_solid_make(const char* deckJson, char* err, int errlen)
         const qchem::report::Run run(name + " build");
         qchem::deck::FromJson(deck, h->spec);                               // strict: an unknown key throws, naming it
         const qchem::ScopedWorkerThreads threads(h->spec.threads);          // the deck's threads, per call (absent = the process's)
-        h->calc = qchem::deck::Build(h->spec);                              // the observer is attached per Converge
+        h->calc = qchem::deck::PrepareAs<qchem::SolidCalculation>(h->spec); // the observer is attached per Converge (OnIteration)
         return h.release();
     }
     catch (const std::exception& e) { write_error(e.what(), err, errlen); }

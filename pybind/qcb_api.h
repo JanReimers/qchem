@@ -4,7 +4,7 @@
 //   qchem_bridge.cpp -- a C++20 *module unit* that `import`s qchem (its #includes live in a
 //                       global-module-fragment, so they de-dup against the imported modules' GMFs --
 //                       no <ranges> ODR clash).  It runs MoleculeSetup::Admit + qchem::MoleculeCalculation, AtomSetup::Admit +
-//                       qchem::AtomCalculation (the radial atom), and deck::Build (a crystal).
+//                       qchem::AtomCalculation (the radial atom), and deck::Prepare (a crystal).
 //   qchem_py.cpp     -- pure nanobind; includes ONLY this header, never a module.
 //
 // HANDLES ARE OPAQUE STRUCT POINTERS, never void*.  `qcb_calc` is defined only inside the bridge (it owns the
@@ -174,11 +174,11 @@ void qcb_gradient(const qcb_calc* h, int n, double pad, double* out, double* ori
 int  qcb_iterate_density(const qcb_calc* h, int spin, int n, double pad, double* out, double* origin, double* spacing,
                          char* err, int errlen);
 
-// -- periodic runs: the INPUT DECK is the seam (qchem::deck::Build).  The GUI translates its own run spec into deck JSON
+// -- periodic runs: the INPUT DECK is the seam (qchem::deck::Prepare).  The GUI translates its own run spec into deck JSON
 //    (the same file `rundeck` runs), so the bridge restates none of the deck's resolve logic and every GUI crystal run is a
 //    deck `rundeck` reproduces.
 
-//! Parse `deckJson` (schema 1, src/Calculation/Deck.C) and BUILD its calculation, stopping before the SCF (deck::Build:
+//! Parse `deckJson` (schema 1, src/Calculation/Deck.C) and BUILD its calculation, stopping before the SCF (deck::Prepare:
 //! resolve, lattice, basis, SolidSetup).  Null on a refusal -- a bad deck, an unknown key, a setup the library refuses --
 //! with the library's own text in `err`.
 qcb_solid* qcb_solid_make(const char* deckJson, char* err, int errlen);

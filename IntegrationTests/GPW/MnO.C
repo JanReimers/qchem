@@ -947,7 +947,7 @@ rvec_t MnOSiteMoments(bool uniform)
 {
     qchem::deck::RunSpec spec; qchem::deck::FromJson(MnOSitePartitionDeck(uniform), spec);
     const qchem::report::Run run(uniform ? "MnO_sitePartition_uniform" : "MnO_sitePartition_becke");
-    auto calc=qchem::deck::Build(spec);
+    auto calc=qchem::deck::PrepareAs<SolidCalculation>(spec);
     EXPECT_TRUE(calc);
     if (!calc) return {};
     const bool converged=bool(calc->Converge(qchem::deck::ScheduleToRun(spec)));
@@ -1013,7 +1013,7 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)   // ~3.5 min se
     deck["state"]={{"save",written}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
     const qchem::report::Run run("MnO_k222_uniform_cold");
-    auto calc=qchem::deck::Build(spec);
+    auto calc=qchem::deck::PrepareAs<SolidCalculation>(spec);
     ASSERT_TRUE(calc);
     ASSERT_TRUE(bool(calc->Converge(qchem::deck::ScheduleToRun(spec))));
     auto R=calc->Result();

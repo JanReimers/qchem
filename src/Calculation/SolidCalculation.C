@@ -236,12 +236,12 @@ public:
         Adopt(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params = {},
               Observer onIteration = nullptr);
 
-    //! \name BUILT, NOT CONVERGED (2026-10-31, the deck's \c deck::Build: lane G binds the GUI to the deck)
+    //! \name BUILT, NOT CONVERGED (2026-10-31, the deck's \c deck::Prepare: lane G binds the GUI to the deck)
     //! For a caller that must HOLD the calculation before its SCF starts -- a GUI hands it to a worker thread and watches it.
     //! The graph is built exactly as the constructors build it; the caller runs the SCF.  ONE path: the annealed constructor
     //! is \c Prepare + \c Converge(schedule), \c Restart is \c PrepareRestart + \c Converge(params).
     //!@{
-    //! The SETUP's stage standing (its \c opts.scf, accelerator, recipe and seed) and no SCF (R9: Setup -> Build -> Go); run it with
+    //! The SETUP's stage standing (its \c opts.scf, accelerator, recipe and seed) and no SCF (R9: Setup -> Prepare -> Go); run it with
     //! \c Converge() or \c Converge(schedule) -- a schedule's stage 0 runs on this graph when it names the setup's accelerator, recipe
     //! and kT, and is rebuilt over the seed otherwise.  \a onIteration observes from the first iteration.  REFUSED (a value) when a policy
     //! refuses while the graph is built (an accelerator the cell cannot run).

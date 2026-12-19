@@ -34,8 +34,8 @@ static Materials::Material ResolveUnfiled(RunSpec& spec)
     else
     {
         if (StructureData::KindOf(spec.structure)==StructureData::Kind::Molecule)      // KindOf THROWS, listing every known name, on a miss
-            throw std::runtime_error("deck: structure '"+spec.structure+"' is a molecule (molecules.json): this door (deck::Build, the cell's "
-                                     "prepare) builds a cell -- deck::Prepare, Run, Vet and View take a molecule or an atom");
+            throw std::runtime_error("deck: structure '"+spec.structure+"' is a molecule (molecules.json): this door (the cell's "
+                                     "setup) builds a cell -- deck::Prepare, Run, Vet and View take a molecule or an atom");
         m=Materials::Get(spec.structure);
     }
     // A NON-SHIPPED BASIS FILE IS INLINED (user ruling 2026-11-10): the elements this material uses, the attribution in the preamble,

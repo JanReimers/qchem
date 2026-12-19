@@ -2762,3 +2762,23 @@ Checks:
 The row as filed:
 
 | [G4] **D-DECK-SRP: `Imp/Deck.C` is one 3125-line TU with five jobs** (lane A 2026-12-16, controller: file it, split later) | `src/Calculation/Imp/Deck.C` mixes the deck's JSON reading and writing (~1400 lines: SCF, accelerator, mesh, run options, postSCF, basis), the materials and inline-structure resolve, path and revision I/O (`LoadDeck`, `WriteRevision`, `ResolveBasisFile`), `Vet`, the relax / displace drivers (`RunRelax`, `Displace`) and `Run` / `Prepare` / `View`.  Any edit recompiles all of it, and a reader hunting the run sequence wades through the I/O.  Split into TUs of the one module: `Imp/DeckJson.C` (FromJson / ToJson), `Imp/DeckRun.C` (Resolve, Vet, Run, Prepare, View, the setup admission), `Imp/DeckRelax.C` (relax, displace); mechanical, 0 movers | when nothing else is in flight in Deck.C · this row |
+
+## DECK-BUILD-FOLD ✅ (lane G 2026-12-19, lane-g-prepare; OpenWork [G4] "`deck::Build` folds into `deck::Prepare`")
+
+- `deck::Build` is GONE: `deck::Prepare` is the one factory door, any kind, stopping before the SCF (its doc now carries Build's: no
+  revision claimed, `state.restartFrom` a path, a refused setup or restart THROWS).  The solid case calls `PrepareOf(spec, nullptr)`.
+- Observers attach through the neutral `Calculation::OnIteration` after `Prepare` (the binding already attached per Converge; the two tests that
+  passed an observer to Build now call `OnIteration`).
+- A caller that needs the KIND's own operations (the bridge's bands, band path, level fields; a test's `GridAudit`, `Result`) asks
+  `deck::PrepareAs<C>(spec)`: `Prepare` plus ONE checked cast (`RequireFace`, a `FaceMissing` naming the structure on a deck of another kind),
+  in the factory module (CLAUDE.md: factories concentrate the concrete associations), never a `dynamic_cast` per caller.  ⚠ It is a cast from
+  the generic `Calculation` to the concrete `SolidCalculation`: the alternative was the same cast in ~10 callers, or keeping a second door.
+- Moved: `pybind/qchem_bridge.cpp` (plus docs in `qchem_py.cpp`, `qcb_api.h`), `src/Calculation/tests/{Deck,FacadeMatrix,ForceFacade}.C`,
+  `IntegrationTests/GPW/{FixedD,MnO,MnO2,NiO}.C`, `CLIapps/gpwprobe.C`; comment and message wording in the Deck implementation files
+  ("Prepare takes a path").  qchem-GUI's comments and its one reason string ("deck::Prepare stops at the SCF") follow.
+- New gate: `Deck.PrepareAsAnswersTheKindsFacadeAndRefusesAnotherKindByName`; `Deck.BuildStopsBeforeTheSCFAndRunIsBuildPlusConverge` renamed
+  `Deck.PrepareStopsBeforeTheSCFAndRunIsPreparePlusConverge`.
+
+The row as filed:
+
+| [G4] **`deck::Build` folds into `deck::Prepare`: one factory shape** (lane A 2026-12-15, the remainder of OOD "Deck: Run / Vet / View", closed; owner lane G, which owns pybind) | `Prepare` (any kind, `unique_ptr<Calculation>`) and `Build` (the solid, `unique_ptr<SolidCalculation>` + a `SolidCalculation::Observer`) are one path already (`Build` = `PrepareOf`), but two doors.  `Build` stays because the binding names it (`qchem_py.cpp`, `qcb_api.h`: the GUI's periodic run) | lane G: move the binding onto `Prepare` with the neutral `Calculation::OnIteration` observer, then retire `Build` (its tests: `Deck.C`, `ForceFacade.C`, `FacadeMatrix.C`, gpwprobe, `GPW/MnO2.C`) · `src/Calculation/Deck.C` |
