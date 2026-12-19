@@ -96,24 +96,47 @@ template <class Model, class Calc> Outcome<PESPoint, PESFailure> tBOSurface<Mode
     auto at=itsModel->At(cell, R);
     if (!at) return O::Fail(at.Error());
 
-    // THE CARRY, then release the previous point before building the next (one point's memory at a time).
-    std::optional<CalculationImp::GeometryCarry> carry;
+    // THE CARRY (V-PES-ISP step 5b; user 2026-12-18, "1. yes, MoveOnto"): the previous point's density is not copied out, it MOVES
+    // ITSELF onto the next point's basis.  The previous point hands it over and drops its graph FIRST (ReleaseForMove: iterator,
+    // Hamiltonian, accelerator), so the next point's Hamiltonian is never built beside its own; its basis lives until the move.
+    std::unique_ptr<typename Calc::cd_t> moving;
+    std::unique_ptr<Calc> previous;   // the previous point, its graph down: only its basis is still read (by moving's blocks)
+    double dmax=0.0;
     if (itsHeld)
     {
-        double dmax=0.0;
         for (size_t i=0;i<R.size();i++) dmax=std::max(dmax, norm(R[i]-itsHeld->R[i]));
-        carry=CalculationImp::GeometryCarry{.state=itsHeld->calc->MakeGeometryCarry(), .displacement=dmax};
+        moving=itsHeld->calc->ReleaseForMove();
+        previous=std::move(itsHeld->calc);
     }
     itsHeld.reset();
     // THE START RULE (ConvergeFrom's): a cold point starts on the first stage, a carried one on the last.
-    const SCFParams& start = carry ? itsSchedule.back().params : itsSchedule.front().params;
+    const SCFParams& start = moving ? itsSchedule.back().params : itsSchedule.front().params;
     std::unique_ptr<Calc> point=Calc::MakePoint(*itsModel, *at, start, itsObserver, GetControl());
     // unconverged when it names a gap: never held, so it never seeds the next point
     if (want.forces)
         if (auto m=point->MissingGradients(); !m.empty()) return missing("forces", "geometry", m);
     if (want.stress)
         if (auto m=point->MissingVirials(); !m.empty()) return missing("stress", "cell", m);
-    point->ConvergeFrom(carry, itsSchedule);
+    // THE MOVE, onto the point's FINAL basis: after its Hamiltonian, because that build may raise a raster and rebuild the basis (the
+    // solid's quotient-range audit).  REFUSED (a symmetry-changing move; the model keeps an imposed group, so this is a guard): the point
+    // starts cold, and its row says why.
+    std::optional<typename Calc::GeometryCarry> carry;
+    if (moving)
+    {
+        const CarryRule rule=itsModel->DensityCarry();
+        if (auto moved=point->MoveOntoThisBasis(*moving, rule))
+            carry=typename Calc::GeometryCarry{.density=std::move(moving), .displacement=dmax, .rule=rule};
+        else
+        {
+            report::Set("carryRefused", moved.Error().why);
+            report::FormatGuard keep(std::cout);
+            std::cout<<"["<<itsModel->Kind()<<" session] the previous point's density cannot move onto this point's basis ("
+                     <<moved.Error().why<<"): this point starts from the seed"<<std::endl;
+            moving.reset();
+        }
+    }
+    previous.reset();   // nothing reads the previous point's basis now
+    point->ConvergeFrom(std::move(carry), itsSchedule);
     itsHeld=std::make_unique<Held>(Held{.calc=std::move(point), .A=cell, .R=R});
 
     auto out=itsHeld->calc->Result();

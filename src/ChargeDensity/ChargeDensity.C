@@ -12,6 +12,9 @@ export import qchem.Fitting.FunctionFitter;   // the scalar fitter faces this hu
                                               // declaration names it since V-ONE-OF-N 3c: trimming it is a follow-up)
 export import qchem.Math.ReadOnly;    // ReadOnly<M>: the cached blocks' owning read-only return (V-CACHED-TABLE-RETURN batch 3)
 export import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix / its builder: the irrep-keyed blocks DM_ContractBlocks and the HF sweeps take (V-BLOCKED-MATRIX step B, user 2026-12-12)
+export import qchem.ChargeDensity.Carry;   // CarryRule, MoveRefusal: what tDM_CD::MoveOnto speaks (V-PES-ISP 5b, user 2026-12-18)
+import qchem.BasisSet;                    // Real_BS / Complex_BS: the basis a density moves onto (MoveOnto)
+import qchem.Outcome;
 import qchem.ChargeDensity.Types;
 
 export namespace qchem::ChargeDensity
@@ -484,6 +487,20 @@ public:
     //! answered \c WholeSystemFock(); the composite calls it once per leaf before the single build.
     virtual void AddAODensity(hmat_t<T>& Dao) const
     { assert(false && "AddAODensity: only a leaf (irrep) density carries a block density matrix"); }
+
+    //! \brief THIS DENSITY MOVES ITSELF onto \a moved -- the SAME recipe's basis at moved atoms -- by \a rule, IN PLACE (user 2026-12-18:
+    //! "1. yes, MoveOnto"; "why copy construct at all? ... just reused the old instance").  Each block finds ITS irrep's block in \a moved
+    //! (by its spatial irrep, at its own scalar: a real TRIM block in a complex run finds its real block) and that block's overlap, a share
+    //! of the basis's one cached S; \c CarryRule::AO keeps D, \c CarryRule::Lowdin takes it through \c LowdinFrame.  Afterwards the
+    //! density reads only \a moved (the old basis may go) and has a NEW \c Version(), so every term rebuilds in \c RefreshForDensity.
+    //! ALL OR NOTHING: REFUSED, with the density untouched, when a block's irrep has no block of its scalar in \a moved (a symmetry-
+    //! changing move; the caller starts fresh).  A block of the right irrep but another size THROWS (the same recipe at moved atoms
+    //! never resizes a block: a broken invariant, as the saved-state carry has it).  Ok = the number of blocks moved.  The geometry step (the Born-Oppenheimer
+    //! driver) is the caller; a file restart has no old density and keeps its saved-state path.
+    //! TWO overloads, one per basis scalar, as \c ρ::Project has: the scalar-free \c BasisSet face walks no typed blocks, and a block
+    //! never casts to find its own.
+    virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Real_BS&    moved, CarryRule rule)=0;
+    virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Complex_BS& moved, CarryRule rule)=0;
 };
 
 using rDM_CD = tDM_CD<double>;

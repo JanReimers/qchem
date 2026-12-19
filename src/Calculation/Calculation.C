@@ -360,22 +360,11 @@ public:
     //! the point knows its own cell, so a driver hands none, V-PES-ISP step 3.5).  THROWS before a Converge, while \c MissingVirials is
     //! not empty, and on a kind with no cell.
     virtual rmat3d_t   MakeStress() const;
-    //! \brief THE CARRY a driver hands the NEXT point: this point's last iterate as a saved state (per block its D's orbitals,
-    //! occupations and weights: \c SnapshotState over \c StateBlocks), which the next point takes onto its own basis (AO or Löwdin).
-    //! One body for every kind (the solid's \c Carry and the molecule's moved carry were the same snapshot).  THROWS before a Converge.
+    //! \brief THIS POINT'S LAST ITERATE AS A SAVED STATE (per block its D's orbitals, occupations and weights: \c SnapshotState over
+    //! \c StateBlocks), on THIS basis: what a molecule's next stage or pilot round restarts from, and what an audit at a fixed D reads.  A
+    //! geometry step no longer passes through it: the density moves itself (\c tCalculation::ReleaseForMove, \c tDM_CD::MoveOnto; V-PES-ISP
+    //! step 5b).  THROWS before a Converge.
     SavedState MakeGeometryCarry() const;
-    //! \brief THE CARRY a geometry driver hands its next point (V-PES-ISP step 3.3): the previous point's state
-    //! (\c MakeGeometryCarry) and the step's largest atom move (bohr), which a point may file with its restart summary.
-    struct GeometryCarry
-    {
-        SavedState state;
-        double     displacement = 0.0;
-    };
-    //! \brief CONVERGE A GEOMETRY POINT built up to its Hamiltonian (a kind's \c MakePoint), from \a carry when given, else from the
-    //! setup's seed, on \a schedule (V-PES-ISP step 3.3).  THE START RULE: a cold point runs every stage; a carried one runs the LAST
-    //! stage only (its D is already past the early stages' work).  Each kind's own body; THROWS on a kind with no geometry point (the atom)
-    //! and on an empty schedule.
-    virtual void ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule);
     //!@}
 
     virtual ~CalculationImp();   //!< out of line: the accelerator's type is this module's import, not its importers'
@@ -814,6 +803,32 @@ public:
     //! driver will supply its own W, design note §9), and the force gates read it beside the facade's other converged quantities; a
     //! cached Get would hold matrices no other client wants.  THROWS before a Converge (no wave function).
     virtual BlockedMatrix MakeEnergyWeightedDensity() const;
+
+    //! \name THE GEOMETRY STEP (V-PES-ISP step 5b; user 2026-12-18, "1. yes, MoveOnto.  2. yes, AO default"): the previous point's density
+    //! is not copied out and rebuilt, it MOVES ITSELF onto the next point's basis.  The Born-Oppenheimer driver (\c tBOSurface) is the client.
+    //!@{
+    //! \brief THE HAND-OVER: this converged point's density leaves it (\c ReleaseStageDensity) and its graph is torn down -- iterator,
+    //! Hamiltonian, accelerator -- so the next point's Hamiltonian is never built beside this one's.  The BASIS stays: the density's blocks
+    //! read it until they move.  THROWS with no stage density (before a Converge).
+    std::unique_ptr<ChargeDensity::tDM_CD<T>> ReleaseForMove();
+    //! \brief \a d -- the previous point's density (\c ReleaseForMove) -- moves onto THIS point's basis by \a rule (\c tDM_CD::MoveOnto),
+    //! asked after this point's Hamiltonian is built, when its basis is final (the solid's build may raise a raster and rebuild its basis).
+    //! REFUSED, \a d untouched, by a symmetry-changing move.
+    Outcome<size_t,ChargeDensity::MoveRefusal> MoveOntoThisBasis(ChargeDensity::tDM_CD<T>& d, CarryRule rule) const;
+    //! \brief THE CARRY a geometry driver hands its next point: the previous point's density, ALREADY MOVED onto the point's basis
+    //! (\c MoveOntoThisBasis), the step's largest atom move (bohr) and the rule it moved by, which the point files with its restart summary.
+    struct GeometryCarry
+    {
+        std::unique_ptr<ChargeDensity::tDM_CD<T>> density;
+        double                displacement = 0.0;
+        CarryRule             rule = CarryRule::AO;
+    };
+    //! \brief CONVERGE A GEOMETRY POINT built up to its Hamiltonian (a kind's \c MakePoint), from \a carry when given, else from the
+    //! setup's seed, on \a schedule (V-PES-ISP step 3.3).  THE START RULE: a cold point runs every stage; a carried one runs the LAST
+    //! stage only (its D is already past the early stages' work).  Each kind's own body; THROWS on a kind with no geometry point (the atom)
+    //! and on an empty schedule.
+    virtual void ConvergeFrom(std::optional<GeometryCarry> carry, const std::vector<SCFStage>& schedule);
+    //!@}
 
 protected:
     //! \brief ONE STAGE, the same steps on every kind: the kind runs it (\c RunStage), the base checkpoints it (CK-1: after every

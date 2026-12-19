@@ -162,21 +162,21 @@ std::unique_ptr<MoleculeCalculation> MoleculeCalculation::MakePoint(const Molecu
                                                                   const SCFParams&, Observer onIteration, std::shared_ptr<RunControl> control)
 {
     std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, model.Setup(), at, std::move(onIteration), /*geometryPoint*/true));
-    c->itsCarryRule=model.DensityCarry();   // how a carry reaches this point's basis (ConvergeFrom)
     c->Control(std::move(control));   // the session's run control, before the point's SCF polls it
     c->BuildHamiltonian();
     return c;
 }
 
-void MoleculeCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule)
+void MoleculeCalculation::ConvergeFrom(std::optional<GeometryCarry> carry, const std::vector<SCFStage>& schedule)
 {
     if (schedule.size()!=1)
         throw std::invalid_argument("MoleculeCalculation::ConvergeFrom: a molecule's geometry point runs ONE stage (design note D2), not "
                                     +std::to_string(schedule.size()));
     if (carry)
     {
-        itsCarry=std::make_unique<const SavedState>(carry->state);   // the previous point's: StartFrom moves it onto this basis
-        itsStepDisplacement=carry->displacement;
+        if (!carry->density) throw std::invalid_argument("MoleculeCalculation::ConvergeFrom: a carry with no density");
+        itsHandedStart=std::move(carry->density);   // the previous point's, already moved onto this basis (tBOSurface)
+        RecordCarry(carry->displacement, carry->rule);
     }
     StartFrom();
     StandGraph(AskedAccelerator(), itsSetup->opts.recipe, std::nullopt);   // built for this stage: RunStage takes it, builds nothing
@@ -282,11 +282,11 @@ void MoleculeCalculation::StartFrom()
     std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
     const auto seed = itsSetup->opts.seed;
     {
-        if (itsStepDisplacement) CarryOntoThisBasis(*itsStepDisplacement);   // a session step
         // The seed's role, filed one level in; a carry is a RESTORE when PrepareRestart judged one (a session's moved carry files its
         // move there too: RestartedFrom is the carry's own summary).
-        const bool fromSeed=!itsCarry;
-        const auto role=StartIterator(fromSeed ? qchem::SCFIterator::SeedRole::Guess : CarriedRole(), itsCarry && RestartedFrom().has_value());
+        const bool handed=itsHandedStart!=nullptr;
+        const bool fromSeed=!itsCarry && !handed;
+        const auto role=StartIterator(fromSeed ? qchem::SCFIterator::SeedRole::Guess : CarriedRole(), !fromSeed && RestartedFrom().has_value());
         AdoptIterator(std::move(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
             auto wf=[&]{ return std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(h, BasisView(), itsEC, a, itsSetup->densityMaker, Frames())); };
@@ -294,10 +294,20 @@ void MoleculeCalculation::StartFrom()
                 return std::unique_ptr<scf_t>(new SCFIter(BasisView(), itsEC, h, a, wf(), itsSetup->densityMaker,
                                      seed, itsStructure.get(), itsSetup->quadratureMesh, itsMeshMaker, itsSetup->seedKey,
                                      SeedSibling(itsStructure, itsSetup->pp, itsSetup->quadratureMesh, itsMeshMaker, BasisView(), itsNuclear)));   // an HF SAD seed's sibling: the run's mesh and model
-            // THE CARRY (a MoleculeSession step, or a restored state): the D, block for block, onto THIS point's basis -- a
-            // WorkingDensity of the moved Hamiltonian, or an EXACT RESUME of a state saved by this very run, consumed here once.
+            // A HANDED density, itself: a MoleculeSession step's (the previous point's, moved onto THIS basis, V-PES-ISP step 5b), or a
+            // later stage's or a pilot round's (the density the last stage reached, on this same basis) -- a WorkingDensity of the new
+            // Hamiltonian.  No saved start is kept: only a first stage rebuilds from its start.
+            if (handed)
+            {
+                itsStartedHanded=true;
+                KeepGraphStart();
+                return std::unique_ptr<scf_t>(new SCFIter(BasisView(), itsEC, h, a, wf(), itsHandedStart.release(), itsStructure.get(), role));
+            }
+            // A RESTORED state: the D, block for block, onto THIS point's basis -- an EXACT RESUME of a state saved by this very run, or a
+            // warm restore, consumed here once.
             std::unique_ptr<scf_t> it(new SCFIter(BasisView(), itsEC, h, a, wf(),
                                      MakeDensityFrom(*itsCarry).release(), itsStructure.get(), role));
+            itsStartedHanded=false;
             itsGraphStart=std::move(itsCarry);   // kept until the graph iterates (EnterStage's rebuild from the same start)
             KeepGraphStart();
             return it;
@@ -331,7 +341,7 @@ void MoleculeCalculation::EnterStage(const SCFStage& stage, size_t index)
     // read none); otherwise it is rebuilt from its start (RebuildFromGraphStart).  Gate CalculationFacade.APreparedGraphAtKT0DoesNotStandFor
     // ASmearedStage.
     if (index==0 && StandOrRebuild(SCFStage{.params=stage.params, .accelerator=t, .recipe=itsSetup->opts.recipe})) return;
-    itsCarry=std::make_unique<const SavedState>(MakeGeometryCarry());   // the density reached, block for block onto the same basis
+    itsHandedStart=ReleaseStageDensity();   // the density the last stage reached, itself (the basis stays: no move)
     StartNotExact();
 }
 
@@ -340,6 +350,9 @@ void MoleculeCalculation::EnterStage(const SCFStage& stage, size_t index)
 // stage's own kT; RunStage builds the graph.
 void MoleculeCalculation::RebuildFromGraphStart(const SCFStage& stage)
 {
+    if (itsStartedHanded)
+        throw std::logic_error("MoleculeCalculation: a graph started from a handed density (a moved point's, or a stage's) is never a first "
+                               "stage's: there is no saved start to rebuild it from");
     itsCarry=std::move(itsGraphStart);
     ReturnToGraphStart(stage.params.SmearingkT, AskedAccelerator());
     DropStandingGraph();
@@ -477,21 +490,16 @@ void MoleculeCalculation::RebuildSampling()
 }
 
 
-void MoleculeCalculation::CarryOntoThisBasis(double displacement)
+void MoleculeCalculation::RecordCarry(double displacement, CarryRule rule)
 {
-    SavedState st=*itsCarry;
-    const std::vector<StateBlock> now=StateBlocks(false);
-    CarryOnto(st, now, itsCarryRule);   // the model's rule (the shared move; CarryToMovedAtoms' declaration has the measurement)
     std::ostringstream moved;
     moved<<"structure.positions: the atoms moved by up to "<<std::setprecision(6)<<displacement<<" bohr from the previous point";
     RecordRestart(RestartSummary{.path="(previous geometry point)", .exact=false, .warm={moved.str()},
-                                 .maxDisplacement=displacement, .moved=true, .electrons=Electrons(st, now)});
+                                 .maxDisplacement=displacement, .moved=true, .electrons=itsHandedStart->GetTotalCharge()});
     report::FormatGuard keep(std::cout);
-    std::cout<<"[molecule session] the previous point's density is carried "<<CarryRuleName(itsCarryRule)<<" (atoms moved up to "
+    std::cout<<"[molecule session] the previous point's density is carried "<<CarryRuleName(rule)<<" (atoms moved up to "
              <<std::setprecision(6)<<displacement<<" bohr): "<<std::setprecision(12)<<RestartedFrom()->electrons
              <<" electrons on this basis"<<std::endl;
-    itsCarry=std::make_unique<const SavedState>(std::move(st));
-    itsStepDisplacement.reset();
 }
 
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeDensityFrom(const SavedState& st) const
@@ -1018,9 +1026,9 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                        : climb.end==ClimbResult::End::AxisEnd ? climb.why : std::string("one raise, audited at the next round's D"))<<std::endl;
         if (climb.raises==0) { itsPilotCost.settled = climb.end==ClimbResult::End::Settled; break; }
         if (round+1>=kPilotRounds) { itsPilotCost.settled=false; endWhy="the pilot's round cap ("+std::to_string(kPilotRounds)+")"; break; }
-        // RAISED: rebuild the point on the settled rung and re-converge ONCE from this D (the carry: same basis, block for block).
+        // RAISED: rebuild the point on the settled rung and re-converge ONCE from this D (handed on itself: the same basis).
         itsSetup=itsSetup->Remeshed({.quadratureMesh=climbed.Stop(), .why="the XC-mesh pilot's round "+std::to_string(round)+" raised the mesh to the target"});
-        itsCarry=std::make_unique<const SavedState>(MakeGeometryCarry());
+        itsHandedStart=ReleaseStageDensity();   // the D just audited, itself, on the same basis (only the XC mesh is rebuilt)
         BuildGraph();
         WireIteratorToCaller();
         (void)Iterator()->Iterate(StageMixer(params));

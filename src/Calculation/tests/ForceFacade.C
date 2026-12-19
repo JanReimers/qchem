@@ -2818,3 +2818,73 @@ TEST(HamiltonianForces, PROBE_LiCoO2DZVP_Round1Smoke)
     const std::string s=Restart("dzvpN7", j, d0, r1, {"scf.NMaxIter=7"});
     NearNullAnatomy("DZVP ladder N7", j, s, r1, 1e-3);
 }
+
+// PIN 32a ON A STEP LADDER: the GPW fitted Hartree's energy is an EXACT QUADRATIC in D (lane A 2026-12-18, OpenWork §3 "Vee_Fit departs
+// from dE/dD with a kink").  The D-aware collocation screen (policy.dAwareScreen, the default until that day) sized each box by
+// eps/|c_ij|, so rho[D] was not linear in D and E_H jittered 1e-9..1e-8 Ha along a dD while the gather (pin 19: never D-screened) kept
+// the floor boxes.  A one-step gate at h ~1e-5 reads that jitter as roundoff; a LADDER does not: an exact quadratic has
+//   - a central difference equal to Tr(H X) at EVERY step (the cubic term is zero), and
+//   - one curvature (E(s)+E(-s)-2E(0))/s^2 at every step,
+// so the gate reads two LARGE steps, 1e-1 and 1e-2, where roundoff is far below either check: a sum's roundoff ~10 eps_mach |E_H| sits
+// at ~1e-15 Ha, i.e. ~1e-11 on the curvature at 1e-2, while the old screen's ~1e-9 Ha jitter read ~1e-5 there.  Si diamond k222 at a
+// converged D, one random Hermitian X of unit Frobenius norm (real on the real TRIM blocks).
+TEST(HamiltonianForces, AGPWHartreesEnergyIsAnExactQuadraticInD_k222)
+{
+    using qchem::deck::json;
+    const json deck={{"structure","Si_diamond"},{"kmesh",{2,2,2}},{"basis",{{"data","SIPP_SR"}}},{"accuracy",0},
+                     {"solid",{{"tolerances",{{"rasterX",0.0},{"vlocRasterX",0.0},{"xcRasterX",0.0}}},{"cutoffFactor",4.0}}},
+                     {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-8}}}};
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
+    const auto c=qchem::deck::Build(spec);
+    ASSERT_TRUE(bool(c->Converge()));
+    const SavedState st=ForceFacadeTests::SolidFixedD(*c);
+    const auto at0=ForceFacadeTests::SolidTermsAt(*c, st);
+    const size_t nT=at0.E.size(), nB=st.blocks.size();
+    size_t tH=nT;
+    for (size_t t=0;t<nT;t++) if (at0.E[t].entries=="Eee") tH=t;
+    ASSERT_LT(tH, nT) << "the run has a Hartree term";
+    std::mt19937 rng(20261218);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    std::vector<mat_t<dcmplx>> X;
+    double nrm=0.0;
+    for (const auto& b : st.blocks)
+    {
+        const size_t m=b.D.rows();
+        mat_t<dcmplx> x(m,m);
+        for (size_t r=0;r<m;r++) for (size_t q=r;q<m;q++)
+        {
+            const dcmplx v(u(rng), (b.real || r==q) ? 0.0 : u(rng));
+            x(r,q)=v; x(q,r)=std::conj(v); nrm+=std::norm(v)*(r==q ? 1.0 : 2.0);
+        }
+        X.push_back(std::move(x));
+    }
+    for (auto& x : X) x*=1.0/std::sqrt(nrm);
+    double tr=0.0;   // E = sum_k w_k Tr(H_k D_k)
+    for (size_t b=0;b<nB;b++)
+    {
+        const size_t m=X[b].rows(); double tb=0.0;
+        for (size_t r=0;r<m;r++) for (size_t q=0;q<m;q++) tb+=std::real(at0.H[b][tH](r,q)*X[b](q,r));
+        tr+=st.blocks[b].weight*tb;
+    }
+    auto EH=[&](double s)
+    {
+        SavedState x=st;
+        for (size_t b=0;b<nB;b++) x.blocks[b].D=st.blocks[b].D+s*X[b];
+        return ForceFacadeTests::SolidTermsAt(*c, x).E[tH].E;
+    };
+    const double E0=EH(0.0);
+    struct Step { double s, central, curvature; };
+    std::vector<Step> steps;
+    for (double s : {1e-1, 1e-2})
+    {
+        const double ep=EH(s), em=EH(-s);
+        steps.push_back({s, (ep-em)/(2*s), (ep+em-2*E0)/(s*s)});
+    }
+    for (const auto& p : steps)
+        std::printf("  [Hartree ladder] s %.0e  central - Tr(HX) % .3e  curvature % .9e  (Tr(HX) % .6e, E_H %.9f)\n",
+                    p.s, p.central-tr, p.curvature, tr, E0);
+    for (const auto& p : steps)
+        EXPECT_LT(std::fabs(p.central-tr), 1e-9*std::max(1.0,std::fabs(tr))) << "step "<<p.s<<": the Hartree's H is its energy's gradient";
+    EXPECT_LT(std::fabs(steps[0].curvature-steps[1].curvature), 1e-6*std::fabs(steps[0].curvature)+1e-8)
+        << "E_H is one quadratic: the same curvature at both steps (a D-dependent screen changes it)";
+}

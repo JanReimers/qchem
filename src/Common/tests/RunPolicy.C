@@ -31,9 +31,9 @@ TEST(RunPolicy, DefaultRunDeviatesAndNamesTheRoutes)
     EXPECT_TRUE (p.MixRhoM()) << "N3 promoted 2026-09-20: (rho,m) is the default; (up,dn) is CP2K's";
     EXPECT_FALSE(p.XCFromDM());
     EXPECT_TRUE (p.SymmetryImposition()) << "by default the caller's imposeSymmetry is obeyed";
-    // The collocation box tolerance: eps/|c_ij| by default, flat eps (CP2K's rule) under the umbrella.
-    // It selects a LatticeScreener object, not a branch in the box walk -- doc/OldPlans/ScreeningPlan.md §7.
-    EXPECT_TRUE (p.DAwareScreen());
+    // The collocation box tolerance: flat eps (CP2K's rule) by default since 2026-12-18, eps/|c_ij| only when stated: the D-aware box
+    // makes rho[D] non-linear in D, so the fitted Hartree's H was not dE/dD.  It selects a LatticeScreener object, not a branch.
+    EXPECT_FALSE(p.DAwareScreen());
     // DFT+U on the Löwdin block's eigenvalues (Dudarev) by default; CP2K's form is its diagonal populations.
     EXPECT_TRUE (p.HubbardEigen());
     // The collocation task list: qchem's product-prefactor screen by default; CP2K's per-primitive radii under the umbrella.

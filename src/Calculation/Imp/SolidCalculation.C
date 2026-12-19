@@ -6,6 +6,7 @@ module;
 #include <cassert>
 module qchem.SolidCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
+import qchem.PairRoutingNearNullPolicy;   // policy PairRoutingNearNull: the routing tolerance against the near-null directions (report-only)
 import qchem.ConditioningVerdictPolicy;   // policy ConditioningVerdict: the raster and ball against the near-null directions
 import std.compat;
 
@@ -396,7 +397,6 @@ struct SolidCalculation::Imp
     SolidCalculation::RasterPilotCost pilotCost;   //!< what the pilot cost (\c PilotCost)
     //! \brief The D's GENERATION: bumped by every SCF stage and every restored density, so an audit result can say which D it measured.
     size_t dGeneration = 0;
-    CarryRule carry = CarryRule::AO;   //!< a geometry point (MakePoint): how a carry moves onto this basis (its model's rule)
     //! \brief The pilot's last round's raster audit (x + kReferenceMargin, no XC rung) and the D generation it measured: a postSCF
     //! \c GridAudit at the same margin on the same D is that audit, so it is REUSED, not re-measured (lane H beta (d): 2,460 s on Li q3).
     std::optional<SolidCalculation::GridAuditResult> pilotLastAudit;
@@ -911,6 +911,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
     // A dependent basis is the caller's to handle through a truncating ortho or the vet trim; one the run's ortho cannot factor at all is
     // REFUSED here, before the seed, with the keys that cure it (OpenWork §3J, 2026-12-12: LiF on VALENCE_LOWQ_VA died in the seed's Cholesky).
     // (Plane waves are orthonormal and grid-free: neither section has anything to say about them.)
+    std::shared_ptr<const SolidSetup> nearNullSwitch;   // policy PairRoutingNearNull: the setup to rebuild this point on, when it switched
     if (!S.planeWave)
     {
         qchem::report::Timed timed("setup: vet basis (analytic S) + grids report");
@@ -926,7 +927,34 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         if (nRedundant>0)
             qchem::report::Log("basis is rank-deficient ("+std::to_string(nRedundant)+" redundant functions, see basis.redundant)");
         RefuseASingularOverlapOnANonTruncatingOrtho(*BasisView(), opts);
-        if (qchem::report::Depth()>0)
+        // POLICY PairRoutingNearNull (lane S 2026-12-18; user: "record all the decisions and the numbers that decide things"): the pair
+        // routing tolerance against S's near-null directions -- the bound, and the ladder's level plan at both tolerances.  A DERIVED route
+        // whose plans differ is SWITCHED: the point is rebuilt below at eps_ref, once (the rebuilt point's eps_run IS eps_ref, so it keeps).
+        // Any other route's row says what the rule would do and applies nothing (qchem.PairRoutingNearNullPolicy).
+        if (itsImp->ladder && itsImp->ladder->DensityGrid() && itsImp->gpwParams)
+        {
+            const BasisSet::Gaussian::GPWTolerances& t=opts.solid.tolerances;
+            policy::PairRoutingNearNullInputs in;
+            in.route = t.PairRoutingEpsDerived() ? policy::PairRoute::Derived
+                     : t.pairRoutingEps>0.0      ? policy::PairRoute::Stated : policy::PairRoute::Calibration;
+            in.epsRun   =BasisSet::Gaussian::PairRoutingEps(t);
+            in.lambdaMin=BasisSet::MinOverlapEigenvalue(*BasisView());
+            const double resEps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
+            in.pairMin  =2.0*BasisSet::Gaussian::ExponentAtCutoff(itsImp->mol->MakeResolution(resEps).coarseCutoff, resEps);
+            if      (t.relCutoff>0.0)          in.notJudged="a grid-matching kappa (solid.tolerances.relCutoff) seats the pairs, not the routing tolerance";
+            else if (!t.mgridEcuts.empty())    in.notJudged="the levels are stated (solid.tolerances.mgridEcuts), not planned from the routing tolerance";
+            else if (!(in.lambdaMin>0.0))      in.notJudged=std::format("lambda_min {:.3g} <= 0: the ortho truncates the near-null directions", in.lambdaMin);
+            const L3::GPWParams base=*itsImp->gpwParams;
+            const auto v=policy::JudgePairRoutingNearNull(in, [&](double eps)
+            {
+                L3::GPWParams p=base; p.tol.pairRoutingEps=eps;
+                return L3::PredictRasterLadderSizes(lat, itsImp->mol, p).ecut;
+            });
+            const policy::PairRoutingAction act=policy::ActionFor(in, S.recipe.has_value());
+            policy::ReportPairRoutingNearNull(in, v, act);
+            if (v.wouldSwitch && act==policy::PairRoutingAction::Switch) nearNullSwitch=S.WithPairRouting(v.epsRef);
+        }
+        if (!nearNullSwitch && qchem::report::Depth()>0)
         {
             qchem::report::Log("the grid ladder");
             qchem::report::Section grids("grids");   // the point's grids: the ladder and the lattice sums report one level in
@@ -935,6 +963,16 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         }
     }
 
+    if (nearNullSwitch)
+    {   // THE SWITCH (policy PairRoutingNearNull, filed above): the routing is bound on the molecular basis, so the point is rebuilt on a basis
+        // bound to eps_ref -- the setup's own when this point is its reference geometry, else one made from the frozen recipe here.
+        const bool reference = mol==S.mol;
+        std::shared_ptr<const BasisSet::Real_BS> molSwitched = reference ? nearNullSwitch->mol
+            : nearNullSwitch->recipe->Make(*lat.GetStructure(), lat.GetUnitCell(), *nearNullSwitch->pp);
+        AdoptBasis(nullptr);
+        BuildPoint(std::move(nearNullSwitch), lat, std::move(molSwitched));
+        return;
+    }
     // The electron configuration over THIS basis's k-blocks, from the setup's spin counts (decision 2).
     auto irreps = BasisView()->GetIrreps(Spin::None);   // one Bloch irrep per BZ k-block (weights carry Sum_k)
     itsImp->ec = std::make_unique<Crystal_EC>(irreps, S.nUp, S.nDown, !opts.solid.perKFermiLevels, opts.solid.spinsShareFermi);
@@ -5127,7 +5165,6 @@ std::unique_ptr<SolidCalculation> SolidCalculation::MakePoint(const SolidGeometr
     c->Control(std::move(control));   // the session's run control, before any SCF of this point polls it
     // A SURFACE POINT: its client consumes matrix elements (a geometry -- forces, a path), so a pilot sizes on max|dH_ij|.
     c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;
-    c->itsImp->carry=model.DensityCarry();
     auto setup=GeometryClientSetup(model.Setup());   // the rigorous pilot start and the XC mesh that follows the atoms (PrepareGeometryPoint too)
     qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
     c->BuildPoint(std::move(setup), at.lattice, at.mol);
@@ -5138,7 +5175,7 @@ std::unique_ptr<SolidCalculation> SolidCalculation::MakePoint(const SolidGeometr
     return c;
 }
 
-void SolidCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule)
+void SolidCalculation::ConvergeFrom(std::optional<GeometryCarry> carry, const std::vector<SCFStage>& schedule)
 {
     if (schedule.empty())
         throw std::runtime_error("SolidCalculation: an EMPTY schedule has no meaning -- pass at least one stage.");
@@ -5153,16 +5190,12 @@ void SolidCalculation::ConvergeFrom(const std::optional<GeometryCarry>& carry, c
         }
         else
         {
-            // THE CARRY: the previous point's D, block for block, onto this point's basis -- the same recipe at moved atoms, so the
-            // block layout (k, size, realness) is the one RestoreDensity asserts.  A WorkingDensity, NOT a restored one: the
-            // Hamiltonian moved with the atoms, so the Auto policy's carried-stage branch (Null + Pulay on D) applies.
-            const SpinGroup g=itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
-            SavedState moved=carry->state;
-            CarryOnto(moved, *BasisView(), g, itsImp->carry);   // the model's rule (AO: D verbatim, the overlap swapped)
-            auto cd=RestoreDensity(moved, *BasisView(), g, itsImp->setup->densityMaker);
-            if (!cd) throw std::logic_error("SolidCalculation::ConvergeFrom: the carried density does not fit the new point: "+cd.Error().details);
+            // THE CARRY: the previous point's density itself, already moved onto this point's basis (V-PES-ISP step 5b, tDM_CD::MoveOnto
+            // by the model's rule).  A WorkingDensity, NOT a restored one: the Hamiltonian moved with the atoms, so the Auto policy's
+            // carried-stage branch (Null + Pulay on D) applies.
+            if (!carry->density) throw std::invalid_argument("SolidCalculation::ConvergeFrom: a carry with no density");
             const SCFStage& last=schedule.back();
-            StartFrom(cd.TakeValue(), last.params, last.accelerator, last.recipe, /*restored*/false, /*exactResume*/false, /*adopt*/false);
+            StartFrom(std::move(carry->density), last.params, last.accelerator, last.recipe, /*restored*/false, /*exactResume*/false, /*adopt*/false);
             (void)ConvergeStage(last.params);
         }
     }

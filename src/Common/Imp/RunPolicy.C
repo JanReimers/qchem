@@ -43,9 +43,13 @@ RunPolicy::RunPolicy(const RunPolicySpec& spec)
                             /*cp2k*/false, /*qchem default*/true, spec.imposeSymmetry, /*movesState*/false);
     itsBeckeXC    = Resolve("policy.beckeXC", "atom-centred (Becke) XC quadrature instead of the uniform grid",
                             /*cp2k*/false, /*qchem default*/true, spec.beckeXC, /*movesState*/true);
-    // (It selects a screener OBJECT, not a branch.)
+    // (It selects a screener OBJECT, not a branch.)  OPT-IN since 2026-12-18 (user: "1. yes, build A", lane A): the D-aware box makes
+    // rho[D] non-linear in D (boxes resize and terms drop as |c_ij| crosses its threshold) while the gather keeps the floor boxes (pin 19),
+    // so the fitted Hartree's H was not dE/dD: E_H jittered 1e-9..1e-8 Ha along a dD on LiCoO2 DZVP k222 (central - Tr(HX) 1.2e-6 at a
+    // 1e-2 step, non-constant curvature); geometry-only gives an exact quadratic (2e-11).  Kept off after the measured cost (SCF wall +16% MnO,
+// +12% LiCoO2), user 2026-12-18: "yes, keep the screen off by default.  The arguments against are compelling."  OpenWork_History5 "Vee_Fit kink".
     itsDAware     = Resolve("policy.dAwareScreen", "D-aware collocation box tolerance eps/|c_ij| instead of flat eps",
-                            /*cp2k*/false, /*qchem default*/true, spec.dAwareScreen, /*movesState*/true);
+                            /*cp2k*/false, /*qchem default*/false, spec.dAwareScreen, /*movesState*/true);
     itsUEigen     = Resolve("policy.hubbardEigen", "DFT+U on the Lowdin block's eigenvalues (Dudarev) instead of its diagonal populations",
                             /*cp2k*/false, /*qchem default*/true, spec.hubbardEigen, /*movesState*/true);
     itsPrefactorTL= Resolve("policy.prefactorTaskList", "collocation task list screened on the product prefactor (qchem) instead of CP2K's per-primitive radii",

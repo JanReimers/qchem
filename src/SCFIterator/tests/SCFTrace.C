@@ -62,13 +62,13 @@ std::string CapturedTrace(const std::function<void()>& body)
     return sink.str();
 }
 
-// The HEADER line of the trace -- the one carrying the column labels ("#  Etotal  [F,D] ...").
+// The HEADER line of the trace -- the one carrying the column labels ("#  E_T | E_KS  [F,D] ...").
 // Returned empty when the run printed no trace at all, which is itself a failure worth seeing.
 std::string HeaderLine(const std::string& trace)
 {
     std::istringstream is(trace);
     for (std::string line; std::getline(is, line); )
-        if (line.find("Etotal") != std::string::npos) return line;
+        if (line.find("E_T | E_KS") != std::string::npos) return line;
     return {};
 }
 
@@ -88,7 +88,7 @@ TEST(SCFTrace, MolecularNonPP_ShowsTheVirialColumn)
     });
     const std::string h = HeaderLine(trace);
     ASSERT_FALSE(h.empty()) << "no trace was printed at all:\n" << trace;
-    EXPECT_TRUE(Has(h,"Etotal")) << h;
+    EXPECT_TRUE(Has(h,"E_T | E_KS")) << h;
     EXPECT_TRUE(Has(h,"[F,D]")) << h;
     EXPECT_TRUE(Has(h,"V/K"))   << "an all-electron run must show the virial column: " << h;
     EXPECT_FALSE(Has(h,"ρ_lost")) << "the grid-charge leak is a collocation column: " << h;
@@ -125,7 +125,7 @@ TEST(SCFTrace, MolecularPP_HidesTheVirialColumn)
     });
     const std::string h = HeaderLine(trace);
     ASSERT_FALSE(h.empty()) << "no trace was printed at all:\n" << trace;
-    EXPECT_TRUE (Has(h,"Etotal")) << h;
+    EXPECT_TRUE (Has(h,"E_T | E_KS")) << h;
     EXPECT_FALSE(Has(h,"V/K")) << "a PP run must NOT show a virial column (V1.27): " << h;
 }
 
@@ -141,7 +141,7 @@ TEST(SCFTrace, ThresholdSubLineMatchesTheColumns)
     std::istringstream is(trace);
     std::string head, thresh;
     for (std::string line; std::getline(is, line); )
-        if (line.find("Etotal") != std::string::npos) { head=line; std::getline(is,thresh); break; }
+        if (line.find("E_T | E_KS") != std::string::npos) { head=line; std::getline(is,thresh); break; }
     ASSERT_FALSE(head.empty());
     // A PP run shows 3 gated columns ([F,D], Δ[F,D], Δρ) and no virial, so 3 (tolerance) cells.
     size_t n=0; for (size_t p=thresh.find('('); p!=std::string::npos; p=thresh.find('(',p+1)) ++n;
@@ -208,7 +208,7 @@ std::string TraceBlock(const std::string& trace)
     std::istringstream is(trace); std::string out; bool in=false;
     for (std::string line; std::getline(is, line); )
     {
-        if (!in && line.find("Etotal")!=std::string::npos) in=true;
+        if (!in && line.find("E_T | E_KS")!=std::string::npos) in=true;
         // The run's timing breakdown closes it (restored 2026-11-22): wall seconds, never byte-reproducible, so the golden ends before it.
         if (in && line.rfind("[timing]",0)==0) break;
         if (in && line.find("[t=")==std::string::npos) out+=line+"\n";
@@ -293,26 +293,26 @@ std::string TraceDifferences(const std::string& got, const std::string& golden)
 // RE-BANKED 2026-11-11 (lane A, a damped step under DIIS starts from the EXTRAPOLATED input, SCFAccelerator::ExtrapolationWeights):
 // rows 1-4 unchanged; DIIS engages at a step 0.97 and 0.99, so rows 5-16 move in the 4th digit (the base was this step's D_in);
 // still 16 iterations, E_tot identical, the breakdown terms <= 2e-10; the [handoff] line names the extrapolated base.
-const char* const kMolecularGolden = R"G(  #               Etotal      [F,D]       ΔE/E     Δ[F,D]      ‖ΔD‖      2+V/K  ρ_mix         accel   svMin    cfg       m_site
-                            (1e-06)               (1e-08)   (1e-06)    (1e+02)
+const char* const kMolecularGolden = R"G(  #           E_T | E_KS      [F,D]       ΔE/E     Δ[F,D]      ‖ΔD‖      2+V/K  ρ_mix         accel   svMin    cfg       m_site
+         T: E_T  K: E_KS    (1e-06)               (1e-08)   (1e-06)    (1e+02)
 ----------------------------------------------------------------------------------------------------
-  1    -150.860672827542   3.70e+00  -1.00e+00  -1.00e+10  2.15e-01   1.60e-01  Lin 0.50      ----    ----                 ----
-  2    -149.253865566251   1.21e+00   1.08e-02  -2.49e+00  8.32e-02   5.66e-02  Lin 0.81      ----    ----                 ----
-  3    -149.604239974139   2.96e-01  -2.34e-03  -9.11e-01  2.12e-02   5.55e-04  Lin 0.93      ----    ----                 ----
+  1  -150.860672827542 T   3.70e+00  -1.00e+00  -1.00e+10  2.15e-01   1.60e-01  Lin 0.50      ----    ----                 ----
+  2  -149.253865566251 T   1.21e+00   1.08e-02  -2.49e+00  8.32e-02   5.66e-02  Lin 0.81      ----    ----                 ----
+  3  -149.604239974139 T   2.96e-01  -2.34e-03  -9.11e-01  2.12e-02   5.55e-04  Lin 0.93      ----    ----                 ----
 [handoff] iteration 4: Lin adaptive step -> DIIS extrapolation (the Fock accelerator extrapolates: the D mixer's step 0.972136 makes no downward move (no late cap, no retraction), damped from the extrapolated input; it may grow toward the ceiling 1)
-  4    -149.628364092134   7.86e-02  -1.61e-04  -2.17e-01  3.71e-03  -1.89e-03  Lin 0.97      DIIS:2  8.1e-02              ----
-  5    -149.629386623215   2.30e-02  -6.83e-06  -5.57e-02  1.56e-03  -4.16e-03  Lin 0.99      DIIS:3  3.6e-03              ----
-  6    -149.629544838702   4.20e-03  -1.06e-06  -1.88e-02  2.09e-04  -4.01e-03  Lin 1.00      DIIS:4  8.4e-05              ----
-  7    -149.629546790370   1.34e-03  -1.30e-08  -2.85e-03  5.95e-05  -4.10e-03  Lin 1.00      DIIS:4  1.2e-05              ----
-  8    -149.629546987104   2.65e-04  -1.31e-09  -1.08e-03  1.87e-05  -4.08e-03  Lin 1.00      DIIS:4  3.8e-07              ----
-  9    -149.629547021026   8.80e-05  -2.27e-10  -1.77e-04  8.31e-06  -4.08e-03  Lin 1.00      DIIS:4  2.2e-08              ----
- 10    -149.629547027594   1.07e-05  -4.39e-11  -7.73e-05  7.44e-07  -4.08e-03  Lin 1.00      DIIS:4  8.1e-10              ----
- 11    -149.629547027645   1.59e-06  -3.40e-13  -9.08e-06  7.57e-08  -4.08e-03  Lin 1.00      DIIS:4  1.6e-11              ----
- 12    -149.629547027645   4.92e-07  -4.18e-15  -1.10e-06  2.83e-08  -4.08e-03  Lin 1.00      DIIS:3  7.4e-13              ----
- 13    -149.629547027645   1.15e-07   3.80e-16  -3.77e-07  5.59e-09  -4.08e-03  Lin 1.00      DIIS:4  3.3e-14              ----
- 14    -149.629547027645   3.57e-08   5.70e-16  -7.92e-08  1.88e-09  -4.08e-03  Lin 1.00      DIIS:4  4.7e-15              ----
- 15    -149.629547027645   1.15e-08  -3.80e-16  -2.43e-08  7.45e-10  -4.08e-03  Lin 1.00      DIIS:4  5.3e-16              ----
- 16    -149.629547027645   2.99e-09  -7.60e-16  -8.47e-09  2.35e-10  -4.08e-03  Lin 1.00      DIIS:4  2.0e-18              ----
+  4  -149.628364092134 T   7.86e-02  -1.61e-04  -2.17e-01  3.71e-03  -1.89e-03  Lin 0.97      DIIS:2  8.1e-02              ----
+  5  -149.629386623215 T   2.30e-02  -6.83e-06  -5.57e-02  1.56e-03  -4.16e-03  Lin 0.99      DIIS:3  3.6e-03              ----
+  6  -149.629544838702 T   4.20e-03  -1.06e-06  -1.88e-02  2.09e-04  -4.01e-03  Lin 1.00      DIIS:4  8.4e-05              ----
+  7  -149.629546790370 T   1.34e-03  -1.30e-08  -2.85e-03  5.95e-05  -4.10e-03  Lin 1.00      DIIS:4  1.2e-05              ----
+  8  -149.629546987104 T   2.65e-04  -1.31e-09  -1.08e-03  1.87e-05  -4.08e-03  Lin 1.00      DIIS:4  3.8e-07              ----
+  9  -149.629547021026 T   8.80e-05  -2.27e-10  -1.77e-04  8.31e-06  -4.08e-03  Lin 1.00      DIIS:4  2.2e-08              ----
+ 10  -149.629547027594 T   1.07e-05  -4.39e-11  -7.73e-05  7.44e-07  -4.08e-03  Lin 1.00      DIIS:4  8.1e-10              ----
+ 11  -149.629547027645 T   1.59e-06  -3.40e-13  -9.08e-06  7.57e-08  -4.08e-03  Lin 1.00      DIIS:4  1.6e-11              ----
+ 12  -149.629547027645 T   4.92e-07  -4.18e-15  -1.10e-06  2.83e-08  -4.08e-03  Lin 1.00      DIIS:3  7.4e-13              ----
+ 13  -149.629547027645 T   1.15e-07   3.80e-16  -3.77e-07  5.59e-09  -4.08e-03  Lin 1.00      DIIS:4  3.3e-14              ----
+ 14  -149.629547027645 T   3.57e-08   5.70e-16  -7.92e-08  1.88e-09  -4.08e-03  Lin 1.00      DIIS:4  4.7e-15              ----
+ 15  -149.629547027645 T   1.15e-08  -3.80e-16  -2.43e-08  7.45e-10  -4.08e-03  Lin 1.00      DIIS:4  5.3e-16              ----
+ 16  -149.629547027645 T   2.99e-09  -7.60e-16  -8.47e-09  2.35e-10  -4.08e-03  Lin 1.00      DIIS:4  2.0e-18              ----
 [energy] final E_KS[D_out] = -149.6295470276  (the trace's first-order E_T: |E_T - E_KS| = 5.68e-14 Ha, second order)
 ----------------------------------------------------------------------------------------------------------
 Energy    Breakdown  Total:    -149.629547028  Kinetic:     149.022225360  Potential:    -298.651772387
@@ -339,27 +339,31 @@ Virial               V/K  :    -2.00407537645  Eee/Exc:      -6.150743646
 // RE-JUDGED 2026-12-11 (lane A, the static V_long route's quadrature floor on the absolute pair bound): E_KS -7.11504698718 ->
 // -7.115046167897 (+0.82 uHa, mostly Eloc).  Pin 10's independent route: this Si Gamma on the deck defaults with vlocEps and pairRoutingEps
 // 1e-12 reads -7.115057574 against the new -7.115057565 (9 nHa) and the old -7.11507134 (13.8 uHa): the old relative floor left V_long lean.
-const char* const kSolidGolden = R"G(  #               Etotal      [F,D]       ΔE/E        Δρ   ρ_lost/N    XC ρ    samp/τ  ρ_mix         accel   svMin    cfg       gap  
-                                       (1e-06)   (1e-03)
+// RE-JUDGED 2026-12-18 (lane A, the geometry-only collocation default; policy.dAwareScreen off, user "1. yes, build A"): E_KS
+// -7.115046167897 -> -7.115046165626 (+2.3 nHa, Eee +1.1e-9, Exc +1.2e-9).  The D-aware box truncated rho[D] by an amount that moved with D;
+// the geometry-only boxes are its superset (each at the floor tolerance).  Pin 10 on this route is the fixed-D gates' screening route
+// (densityEps tightened at the same D): it now reads within 1e-9 on MnO, MnO2 and NiO, where MnO's read -6.4e-7 under the D-aware screen.
+const char* const kSolidGolden = R"G(  #           E_T | E_KS      [F,D]       ΔE/E        Δρ   ρ_lost/N    XC ρ    samp/τ  ρ_mix         accel   svMin    cfg       gap  
+         T: E_T  K: E_KS               (1e-06)   (1e-03)
 ----------------------------------------------------------------------------------------------------
-  1      -7.116172379709   2.70e-01  -1.00e+00  5.12e-02   2.88e-09      DM      ----  PulD 0.45     ----    ----          6.69e-02  
-  2      -7.115342442185   1.23e-02   1.17e-04  2.60e-02   1.27e-09      DM      ----  PulD 0.45     ----    ----          6.83e-02  
-  3      -7.115133120641   6.46e-03   2.94e-05  1.34e-02   7.20e-10      DM      ----  PulD 0.45     ----    ----          6.90e-02  
-  4      -7.115080446670   3.97e-03   7.40e-06  7.18e-03   3.27e-10      DM      ----  PulD 0.45     ----    ----          6.93e-02  
-[energy] final E_KS[D_out] = -7.115046167897  (the trace's first-order E_T: |E_T - E_KS| = 3.43e-05 Ha, second order)
+  1    -7.116172372635 T   2.70e-01  -1.00e+00  5.12e-02   3.95e-10      DM      ----  PulD 0.45     ----    ----          6.69e-02  
+  2    -7.115342438007 T   1.23e-02   1.17e-04  2.60e-02  -9.69e-11      DM      ----  PulD 0.45     ----    ----          6.83e-02  
+  3    -7.115133117172 T   6.46e-03   2.94e-05  1.34e-02  -3.50e-10      DM      ----  PulD 0.45     ----    ----          6.90e-02  
+  4    -7.115080443975 T   3.97e-03   7.40e-06  7.18e-03  -4.79e-10      DM      ----  PulD 0.45     ----    ----          6.93e-02  
+[energy] final E_KS[D_out] = -7.115046165626  (the trace's first-order E_T: |E_T - E_KS| = 3.43e-05 Ha, second order)
 ----------------------------------------------------------------------------------------------------------
-Energy    Breakdown  Total:  -7.11504616790  Kinetic:   4.36164456814  Potential: -11.47669073604
-Potential Breakdown  Een  :  -1.13820983771  Eee    :   0.90114141221  Eex      :  -2.54426475856
-Een       Breakdown  Eloc :  -2.86253644077  EenNL  :   1.72432660306
-Virial               V/K  :  -2.63127601452  Eee/Exc:  -0.35418539253  
+Energy    Breakdown  Total:  -7.11504616563  Kinetic:   4.36164456814  Potential: -11.47669073377
+Potential Breakdown  Een  :  -1.13820983769  Eee    :   0.90114141332  Eex      :  -2.54426475741
+Een       Breakdown  Eloc :  -2.86253644051  EenNL  :   1.72432660282
+Virial               V/K  :  -2.63127601401  Eee/Exc:  -0.35418539313  
 +-----------+-------------+----------+
 | Occ/Degen |      ϵ (au) | Symmetry |
 +-----------+-------------+----------+
 |    2/2    | -0.11636222 | 2(0,0,0) |
 |    6/6    |  0.32414676 | 3(0,0,0) |
 +-----------+-------------+----------+
-[gpw] NOT converged iters=4 charge=8.00000000000 Eelec=1.58031138409 Etot=-7.1150461679  (Ekin=4.36164456814 Een=-1.13820983771 Eee=0.90114141221 Exc=-2.54426475856 Enn=-8.40046478619 E_alphaZ=-0.29489276580)
-[gpw] Hartree mesh charge error=-4.834e-09 energy=-1.089e-09
+[gpw] NOT converged iters=4 charge=8.00000000000 Eelec=1.58031138636 Etot=-7.1150461656  (Ekin=4.36164456814 Een=-1.13820983769 Eee=0.90114141332 Exc=-2.54426475741 Enn=-8.40046478619 E_alphaZ=-0.29489276580)
+[gpw] Hartree mesh charge error=-1.010e-08 energy=-2.274e-09
 [gpw raster pilot] SKIPPED: the SCF did not converge, so there is no D to audit -- the rasters stay the ball's own
 )G";
 }
@@ -553,6 +557,15 @@ TEST(SCFTrace, AMolecularLadderHandsOffToGDMBelowTheEnergyTail)
     ASSERT_LT(gdm, rows.size()) << "no GDM row: the Ladder never handed off (" << rows.size() << " rows, |ΔE/E| < 1e-6 at row " << below+1 << ")";
     EXPECT_GT(gdm, below) << "the hand-off follows the energy tail, it does not precede it";
     for (size_t i=0; i<below; i++) EXPECT_EQ(accel(rows[i]).rfind("GDM",0), std::string::npos) << "row " << i+1 << " is GDM before the tail";
+    // EACH ROW SAYS WHAT ITS ENERGY IS (user 2026-12-18): a geodesic GDM row is the line search's exact E_KS[D_out] (K), and every
+    // row's console cell carries its letter.  (This run's DIIS rows step 1.0, which passes D_out through, so they are exact too; the
+    // golden O2 trace above holds the first-order E_T rows, T.)
+    auto mix=[](const SCFIterator::IterationRow& r){ for (const auto& c : r.cells) if (c.title=="ρ_mix") return c.text; return std::string(); };
+    for (const auto& r : rows)
+    {
+        if (mix(r)=="----") EXPECT_FALSE(r.energyIsTaylor) << "row " << r.iteration << ": a geodesic step's energy is the line search's exact E_KS";
+        EXPECT_NE(r.cells.front().text.find(r.energyIsTaylor ? " T" : " K"), std::string::npos) << r.cells.front().text;
+    }
 }
 
 // THE LINE MINIMUM (doc/SCFRobustnessPlan.md B6(a), lane A 2026-11-13).  A halving line search that rejected 2t and accepted t holds
@@ -685,9 +698,13 @@ TEST(SCFTrace, TheObserverReceivesTheConsoleRow)
     std::istringstream is(trace); std::vector<std::string> lines; for (std::string l; std::getline(is,l); ) lines.push_back(l);
     const std::string header=HeaderLine(trace);
     // titles: in the header, in order
+    // The energy cell keeps its KEY "Etotal" (what a front end reads), while its header names what the rows hold, E_T | E_KS,
+    // and each row says which with its T / K (user 2026-12-18); every other cell's title is its header label.
+    EXPECT_NE(header.find("E_T | E_KS"), std::string::npos) << header;
     size_t at=0;
     for (const auto& c : rows.front().cells)
     {
+        if (c.title=="Etotal") continue;
         const size_t p=header.find(c.title, at);
         ASSERT_NE(p, std::string::npos) << "cell '" << c.title << "' is not a header column (in order): " << header;
         at=p+c.title.size();
@@ -710,5 +727,8 @@ TEST(SCFTrace, TheObserverReceivesTheConsoleRow)
             pos=p+c.text.size();
         }
         EXPECT_NEAR(r.ValueOf("Etotal"), r.eb.GetTotalEnergy(), 0.0);
+        // the row's kind is the console's letter: this O2 run mixes D (Lin), so every row is the first-order E_T
+        EXPECT_TRUE(r.energyIsTaylor) << "iteration " << r.iteration;
+        EXPECT_NE(r.cells.front().text.find(r.energyIsTaylor ? " T" : " K"), std::string::npos) << r.cells.front().text;
     }
 }
