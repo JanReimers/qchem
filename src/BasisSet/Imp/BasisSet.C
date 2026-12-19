@@ -77,7 +77,7 @@ template <class T> FIT_SF_ABS<T>* tBasisSet<T>::CreateVxcFitBasisSet(const Struc
         // HERE: the closure is the factory's abstract-to-abstract cross-cast (as the periodic path's imageSourceOf), and the δ fit never casts.
         std::vector<const Orbital_1E_IBS<double>*> blocks;
         for (size_t i=0;i<this->GetNumIBS();i++) blocks.push_back(this->GetIBS(i));
-        d->UseFolds(blocks, [](const Orbital_1E_IBS<double>& b){return dynamic_cast<const IrrepFoldForward<double>*>(&b);});
+        d->UseFolds({}, {}, blocks, [](const Orbital_1E_IBS<double>& b){return dynamic_cast<const IrrepFoldForward<double>*>(&b);});
         return d;
     }
     if (fit==VxcFit::PlaneWave)
@@ -138,6 +138,15 @@ template <> FIT_SF_ABS<dcmplx>* tBasisSet<dcmplx>::CreateVxcFitBasisSet(const St
             else                              cblocks.push_back(GetIBS(i));
         d->UseStore(phiTables.store);   // the run's built tables for THIS quadrature (THROWS on another quadrature's store); first, so the images land in it
         d->ChoosePhiRealization(cblocks, rblocks, phiTables.choose);
+        // THE FORWARD FOLD (V-ONE-FOLD (ii)): the k-blocks of one lattice basis fill their dense Φ tables from one image enumeration per point
+        // chunk.  The concrete wiring is HERE (as imageSourceOf): a block folds forward when it offers the face AND has lattice images (a
+        // molecule-in-a-box block has none, and fills alone).
+        auto foldOf=[]<class U>(const Orbital_1E_IBS<U>& b) -> const IrrepFoldForward<U>*
+        {
+            const auto* src=dynamic_cast<const BlochImageSource*>(&b);
+            return src && src->CanMakePointImages() ? dynamic_cast<const IrrepFoldForward<U>*>(&b) : nullptr;
+        };
+        d->UseFolds(cblocks, [foldOf](const Orbital_1E_IBS<dcmplx>& b){return foldOf(b);}, rblocks, [foldOf](const Orbital_1E_IBS<double>& b){return foldOf(b);});
         return d;
     }
     return FirstPeriodicDFT(*this, [&](const auto* dft){return dft->CreateVxcFitBasisSet(cl,quad,fitCutoffFactor);});

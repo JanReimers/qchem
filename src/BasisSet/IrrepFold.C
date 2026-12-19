@@ -15,6 +15,7 @@ export import qchem.BasisSet.IrrepFoldRecord;  // IrrepFold + IrrepFoldTransform
 export import qchem.BasisSet.KFoldable;        // the Bloch realization (FoldPhase) and KFoldTerm, the lattice engine's own fold list
 export import qchem.BasisSet.IrrepBasisSet;    // CentreAdjoint<T>::Result: what a folded adjoint returns
 export import qchem.BasisSet.Orbital_1E_IBS;   // the blocks a FoldPlan is keyed by (their Instance serial)
+export import qchem.BasisSet.PointImages;      // a Bloch parent's rows: the k-independent image record (FoldParentRows)
 
 export namespace qchem::BasisSet
 {
@@ -41,21 +42,41 @@ public:
                                                             const std::vector<IrrepFoldTerm>& terms, const Structure* st) const=0;
 };
 
-//! \brief THE FOLDED FORWARD (D-IRREPFOLD-FORWARD, lane B 2026-12-05; controller GO the same day): a block's values at a point set are its
-//! parent's, transformed, so the blocks of one fold domain evaluate their parent ONCE per point chunk and each takes its own rows from it.
-//! It is the SALC twin of the k-blocks' chunk-phased fill (\c DeltaFit_IBS::ChunkPhasedFill), which serves the Bloch realization already;
-//! only a SALC block implements it.  MEASURED on SF6 D2h (8 blocks): each block evaluated the whole raw basis at every point of the folded
-//! mesh, so the Φ / ∇Φ tables cost a free run's (25.7 s blocked vs 22.4 s free, serial PBE).  CLIENT: the δ fit basis's table fill, through
-//! the factory's \c DeltaFit_IBS::FoldOf closure (never a cast in the δ basis).
+//! \brief THE PARENT'S ROWS at one point chunk, as a fold domain's lead hands them to every member (V-ONE-FOLD (ii), lane B 2026-12-19): a
+//! one-of-N record (V-ONE-OF-N), exactly one realization populated, chosen by the PRODUCER.  A SALC parent is the raw basis, a dense
+//! (points x n_raw) table; a Bloch parent is the k-INDEPENDENT lattice basis, its image record (\c PointImages), which each k-block phases
+//! at its own k.  The record's own clients are the \c IrrepFoldForward implementations, reading it through the typed accessors (THROW on
+//! the other realization); the δ fit above them only passes it from the lead to the members.
+class FoldParentRows
+{
+public:
+    static FoldParentRows Dense (mat_t<double> rows);
+    static FoldParentRows Images(PointImages images);
+    //! A SALC parent's raw table.  THROWS on an image record.
+    const mat_t<double>& DenseRows() const [[clang::lifetimebound]];
+    //! A Bloch parent's image record.  THROWS on a dense table.
+    const PointImages& ImageRows() const [[clang::lifetimebound]];
+private:
+    mat_t<double> itsDense;
+    PointImages   itsImages;
+    bool          itsIsDense=false;
+};
+
+//! \brief THE FOLDED FORWARD (D-IRREPFOLD-FORWARD, lane B 2026-12-05; controller GO the same day; both realizations since V-ONE-FOLD (ii),
+//! lane B 2026-12-19): a block's values at a point set are its parent's, transformed, so the blocks of one fold domain evaluate their parent
+//! ONCE per point chunk and each takes its own rows from it.  SALC: the raw basis's table times \f$O_\Gamma\f$.  Bloch: the lattice basis's
+//! k-independent images, phased at the block's k (a real TRIM block takes the real part).  MEASURED on SF6 D2h (8 blocks): each block
+//! evaluated the whole raw basis at every point of the folded mesh, so the Φ / ∇Φ tables cost a free run's (25.7 s blocked vs 22.4 s free,
+//! serial PBE); the Bloch twin was the δ fit's own chunk-phased fill (lane S 2026-12-02), which this face replaces.  CLIENT: the δ fit
+//! basis's table fill, through the factory's \c DeltaFit_IBS::FoldOf closures (never a cast in the δ basis).
 template <class T> class IrrepFoldForward : public virtual IrrepFold
 {
 public:
-    //! The PARENT basis's functions at \a pts (npts x n_parent): asked of ONE member (the lead) per point chunk.
-    virtual mat_t<T>               ParentPointValues   (const rvec3vec_t& pts) const=0;
-    //! The parent's three Cartesian gradient tables at \a pts (each npts x n_parent).
-    virtual std::array<mat_t<T>,3> ParentPointGradients(const rvec3vec_t& pts) const=0;
-    //! MY rows from the parent's (rows x n_mine): SALC, \f$P\,O_\Gamma\f$.  Linear, so it serves the values and each gradient table alike.
-    virtual mat_t<T>               FromParent(const mat_t<T>& parentRows) const=0;
+    //! The PARENT's rows at \a pts: its values in [0], or (\a gradient) its three Cartesian gradients.  Asked of ONE member (the lead) per
+    //! point chunk; every member of the domain reads the same record.
+    virtual std::array<FoldParentRows,3> ParentRows(const rvec3vec_t& pts, bool gradient) const=0;
+    //! MY rows (points x n_mine) from one of the parent's records.  Linear, so it serves the values and each gradient alike.
+    virtual mat_t<T> FromParent(const FoldParentRows& parent) const=0;
 };
 
 //! \brief WHICH BLOCKS FOLD, handed to the XC sampler by the factory that built them (D-KFOLDABLE-CAST F): each folding block's fold face,

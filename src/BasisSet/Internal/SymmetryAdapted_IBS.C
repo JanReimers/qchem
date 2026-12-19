@@ -116,9 +116,8 @@ public:
     //! \brief THE FOLDED FORWARD (\c IrrepFoldForward, D-IRREPFOLD-FORWARD): the raw basis at a point set (its own batched op), and a
     //! block's rows from the raw rows, \f$P\,O_\Gamma\f$.  The δ fit basis asks the raw values once per point chunk for every block of my
     //! fold domain, instead of once per block.
-    virtual mat_t<double>               ParentPointValues   (const rvec3vec_t& pts) const override {return (*itsRaw)(pts);}
-    virtual std::array<mat_t<double>,3> ParentPointGradients(const rvec3vec_t& pts) const override {return itsRaw->Gradients(pts);}
-    virtual mat_t<double>               FromParent(const mat_t<double>& parentRows) const override;
+    virtual std::array<FoldParentRows,3> ParentRows(const rvec3vec_t& pts, bool gradient) const override;
+    virtual mat_t<double>                FromParent(const FoldParentRows& parent) const override {return FromRaw(parent.DenseRows());}
     //! The point-charge Coulomb integrals (PointCoulomb), the raw basis's through the SALC columns: (Γ_iΓ_j|δ_g) = (Oᵀ A_raw(g) O)_ij, so the
     //! forward is the raw forward on the folded-up D (Σ_ij D_ij (Oᵀ A O)_ij = Tr(O D Oᵀ A)) and the adjoint the raw adjoint transformed.  The
     //! raw pass runs per block, so k irreps pay k raw passes (a whole-system pass, built once and sliced, is the later lever).
@@ -188,7 +187,7 @@ public:
     virtual rvec_t     operator()(const rvec3_t&) const override;
     //! The point-SET op and gradients (VectorFunction's batched faces): the raw basis's, then \f$O_\Gamma\f$ -- so a block alone also takes
     //! the raw basis's batched evaluation, not a pointwise loop.
-    virtual mat_t<double>               operator()(const rvec3vec_t& rs) const override {return FromParent((*itsRaw)(rs));}
+    virtual mat_t<double>               operator()(const rvec3vec_t& rs) const override {return FromRaw((*itsRaw)(rs));}
     virtual std::array<mat_t<double>,3> Gradients (const rvec3vec_t& rs) const override;
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
     virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, CentreJets<double>&) const override
@@ -198,6 +197,8 @@ public:
     virtual std::ostream& Write(std::ostream&) const override;
 
 private:
+    //! A block's rows from the raw basis's rows, \f$P\,O_\Gamma\f$.  THROWS on a raw width that is not mine.
+    mat_t<double> FromRaw(const mat_t<double>& rawRows) const;
     //! The pair route's AO Fock: the PARTNER folds its own block up (through the abstract whole-system
     //! face), we build once.  V1.10 -- no reach into a sibling's private SALC columns.
     rsmat_t      PairAOFock(const rsmat_t& Dcd, const Orbital_HF_IBS<double>* bs_cd, bool exchange) const;
