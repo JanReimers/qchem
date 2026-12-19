@@ -2762,3 +2762,18 @@ Checks:
 The row as filed:
 
 | [G4] **D-DECK-SRP: `Imp/Deck.C` is one 3125-line TU with five jobs** (lane A 2026-12-16, controller: file it, split later) | `src/Calculation/Imp/Deck.C` mixes the deck's JSON reading and writing (~1400 lines: SCF, accelerator, mesh, run options, postSCF, basis), the materials and inline-structure resolve, path and revision I/O (`LoadDeck`, `WriteRevision`, `ResolveBasisFile`), `Vet`, the relax / displace drivers (`RunRelax`, `Displace`) and `Run` / `Prepare` / `View`.  Any edit recompiles all of it, and a reader hunting the run sequence wades through the I/O.  Split into TUs of the one module: `Imp/DeckJson.C` (FromJson / ToJson), `Imp/DeckRun.C` (Resolve, Vet, Run, Prepare, View, the setup admission), `Imp/DeckRelax.C` (relax, displace); mechanical, 0 movers | when nothing else is in flight in Deck.C · this row |
+
+
+## ✅ R2.23 -- the atomic Rk cache grows on demand; evict-on-register deleted (closed 2026-12-19, lane H; lane-h-rkgrow 3ec4f85ec)
+
+Each `Cache4` entry records the Level it was built at; the radial caches (Gaussian, Slater, BSpline) state the Level an entry needs now
+(`grouper.LMax` over its four exponents / splines), and `loop_4` rebuilds an entry only when its level is below that.  Deleted:
+`Cache4::Register`'s sweep, `Cacheable4::isSupported` / `Rk::isSupported` (and its Imp unit), the `Rk::LMax` virtual.  The fix is the row's
+"demand-grow", taken lazily per entry rather than by a basis declaring its worst-case `sym_t`: no sweep, no hub face, LMax stays in the
+radial layer (Level is a generic size_t in Cache4).  Evidence: UTRadial_BS 121/121; the S5a census identical to main (SL Z92 15475
+inserts, SG Z54 99714: an atom registers every channel before its first integral, so nothing regrows today); short tier 2515/2515, 0 of
+2486 moved vs land121.  `Cache2::Register` keeps its own isSupported sweep (its only clients return false, never evict): not this row.
+
+The live row, verbatim:
+
+| **R2.23** | Atomic Rk cache sizes by incremental `LMax` discovery + evict-on-register (`Cache4::Register`, `Rk::isSupported`) | Demand-grow: basis declares worst-case `sym_t` at registration, `Rk` grows monotonically, eviction deleted; bit-identical · H2 R2.23 |
