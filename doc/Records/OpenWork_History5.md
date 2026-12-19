@@ -5793,3 +5793,20 @@ energy to 0.1 μHa) in 58 iterations, 48 min, 7.25 GB.  Landing tiers (post-merg
 land119; panel + periodic 32/32, 0 of 30 moved; MnO₂ _Long trio stated 0.01, not judged.  No row switches or would switch anywhere
 (short: 31 derived + 37 calibration rows; panel: 9 + 12).  7 unit tests in UTCalculation.  Remainders (TZV2P with the switch, the fixed
 gap scale, runs with no report, step 3) stay in the live row.
+
+## ✅ The multipole Vxc's H is not dE/dD, and nothing warned or refused GDM on it (closed 2026-12-19, lane B; b5f5c32e2)
+
+Verdict: the user's ruling ("yes, refuse GDM on multipole routes like A1.") was on hold for the multipole plan, which ended with its
+verdict 2026-12-08 (the multipole KEPT as an expert route), so it was executed.  `qchem.XCRhoPolicy` now reads ONE predicate,
+`IsFittedPotentialCell` (the A1 or the multipole Vxc fit at xc.rho exact): the cell files the `XCRhoFittedPotential` warn row naming
+itself, and GDM and the Ladder are refused with `XCRhoFittedPotentialGradient`.  Refusal, not DegenerateLevelFill's warn-and-fallback:
+GDM declines a shared level at run time and a right fallback mixer runs, but on a fitted-potential cell nothing declines and GDM
+converges silently at the fitted H's fixed point.  The refusal's hint no longer offers the retired variational A1 route.  Gate
+`CalculationFacade.TheMultipoleDeltaXCCellWarnsAndRefusesGDM`; `DZVP_H2O.DeltaFit_MultipoleVxc_LDA_GDM_ReachesTightFD_Long` retired (its
+claim is what the ruling refuses).  The H departure (4.7e-7) stays, gated by
+`HamiltonianForces.TheMultipoleVxcsHDepartsFromItsEnergysDGradientByItsMeasuredCeiling_Long`; an exact-adjoint multipole H remains an
+option nobody has asked for.  Short 2516/2516, 0 movers vs land121.
+
+The row as it stood:
+
+| **The multipole Vxc's H is not dE/dD, and nothing warns or refuses GDM on it** (lane B 2026-12-06, measured in X-a's gates) | `VxcFit::Multipole` at xc.rho exact is a FITTED-POTENTIAL cell, as the Gaussian A1 one is: H is the fitted v (`MultipoleFitSpace`, R not self-adjoint in w) and the energy is E_xc[ρ[D]] (pin 28).  MEASURED (`HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole`, water LDA dzvp, worst of 3 random dD scaled by ‖H‖‖dD‖): **4.7e-7**, against the δ XC's 5.7e-12 and the multipole Hartree's 6.9e-8.  But `XCRhoPolicy` warns (`XCRhoFittedPotential`) and refuses GDM / the Ladder (`RefuseGradientConsumers`) on the A1 cell only, so a multipole Vxc run states no pin-32 departure and GDM runs into it: since X-a-2 (the multipole HARTREE exact, 2026-12-06) it is the route's ONLY departure: with the δ Hartree, standalone GDM nonetheless CONVERGES to [F,D] < 1e-8 (the final stage 6e-9 in 14 iterations, E flat to 1e-14): the plain gate `DZVP_H2O.DeltaFit_MultipoleVxc_LDA_GDM_ReachesTightFD_Long`.  Its "floor at 3.4e-6..1.8e-5" known red (44dda599c to 2026-12-07) was a MIS-MEASUREMENT: built AT 44dda599c the case converges, so the floor was measured on an intermediate tree (lane B 2026-12-07; no commit in 44dda599c..4ce5d986c moves it).  So no GDM failure stands on this route today; the departure (4.7e-7) is what remains. | User ruling: refuse GDM on multipole routes like A1 ("yes, refuse GDM on multipole routes like A1."), ON HOLD for the user's multipole plan (atoms, octahedral molecules, then the keep-or-retire trial); the multipole Hartree no longer needs it (X-a-2), so the refusal's scope is now the multipole Vxc alone.  Or give the multipole fit space an exact-adjoint H.  A GDM run on it now carries the departure silently (it converges, at the fitted H's fixed point, not E's stationary point). |
