@@ -6,6 +6,10 @@
 // (SCFIterator RequirePin28 on the XC term's certificate).  The cells:
 //   - A1 x ρ[D]  the Gaussian x δ cell: v(ρ[D]) is FITTED for H, so H is not dE/dD (doc/Pins.md pin 32).  Ruling (b): it RUNS WITH A
 //                WARNING -- an experienced user's cheap better-than-SAD start for a more accurate run.  (XC SEES ρ[D]: pin 28 holds.)
+//   - multipole x ρ[D]  the same fitted-potential cell on the site multipole channels (MultipoleFitSpace: R is not self-adjoint in w),
+//                measured 4.7e-7 off dE/dD on water LDA dzvp (OpenWork §3, lane B 2026-12-06).  It warns as A1 does, and what needs
+//                H = dE/dD refuses on it (user: "yes, refuse GDM on multipole routes like A1."; the hold on that ruling, the multipole
+//                plan, ended with its verdict 2026-12-08: the multipole is KEPT as an expert route).
 //   - A1 / multipole x Pρ   REFUSED (pin 28): the fit is incomplete, so Pρ is not ρ[D].
 //   - δ  x Pρ    accepted: P is exact on the XC points, so Pρ = ρ[D] -- the row says so.
 //   - PW x Pρ    exact over plane-wave orbitals (the 4 Ecut ball); over GPW orbitals REFUSED (pin 28), on the raster and at Becke points.
@@ -27,13 +31,26 @@ export namespace qchem
         "state xc.rho exact (the default), or a fit whose projection is exact: xc.fit Delta");
 }
 
+//! The FITTED-POTENTIAL cells: a Vxc fit whose H is the fitted v(ρ[D]), not dE/dD (doc/Pins.md pin 32) -- the Gaussian auxiliary (A1) and the
+//! site multipole fit at xc.rho exact.  The warning and the gradient-consumer refusal below read this one predicate.
+inline bool IsFittedPotentialCell(Hamiltonian::VxcFit fit, Hamiltonian::XCρ rho)
+{
+    using Hamiltonian::VxcFit; using Hamiltonian::XCρ;
+    return rho==XCρ::Exact && (fit==VxcFit::Auxiliary || fit==VxcFit::Multipole);
+}
+//! The fitted-potential cell \a fit names, in words, for a policy row.
+inline std::string FittedPotentialName(Hamiltonian::VxcFit fit)
+{
+    return fit==Hamiltonian::VxcFit::Multipole ? "the multipole Vxc fit" : "the Gaussian auxiliary Vxc fit";
+}
+
 //! File the ρ-axis decision for a DFT run stating \a fit and \a rho.  Called by the setups before the Hamiltonian is built (a solid
 //! passes the fit its Hamiltonian RESOLVES from Auto, so the row names the cell that runs).  REFUSES xc.rho fit on an inexact fit (pin 28).
 inline void ReportXCRho(Hamiltonian::VxcFit fit, Hamiltonian::XCρ rho)
 {
     using Hamiltonian::VxcFit; using Hamiltonian::XCρ;
-    if (fit==VxcFit::Auxiliary && rho==XCρ::Exact)
-        policy::Report("XCRhoFittedPotential", "the Gaussian auxiliary Vxc fit at xc.rho exact: v(rho[D]) is fitted for H", policy::Verdict::Warn,
+    if (IsFittedPotentialCell(fit, rho))
+        policy::Report("XCRhoFittedPotential", FittedPotentialName(fit)+" at xc.rho exact: v(rho[D]) is fitted for H", policy::Verdict::Warn,
             "H is then not dE/dD (doc/Pins.md pin 32): the SCF stops off the stationary point of any energy, so its energy is not "
             "variational and nothing that needs dE/dD (forces, a variational restart claim) may be read from it.  It is meant as a cheap "
             "better-than-SAD start; state the default delta fit for H = dE/dD");
@@ -77,18 +94,20 @@ inline void ReportSolidXCRho(Hamiltonian::VxcFit fit, Hamiltonian::XCρ rho, boo
             "exactly), or a uniform XC mesh (user ruling 2026-11-14)");
 }
 
-//! \brief REFUSE what needs H = dE/dD on the Gaussian x δ cell (ruling (b): "everything that needs H = dE/dD refuses on it by name").
+//! \brief REFUSE what needs H = dE/dD on a fitted-potential cell (ruling (b): "everything that needs H = dE/dD refuses on it by name"; the
+//! multipole cell by the user's "yes, refuse GDM on multipole routes like A1.").  A refusal, not DegenerateLevelFill's warn-and-fallback:
+//! GDM DECLINES a shared level at run time and a right fallback runs, but nothing declines here -- GDM converges, silently, at the fitted
+//! H's fixed point instead of E's stationary point (measured on the multipole cell, DZVP_H2O GDM to [F,D] 6e-9).
 //! \a accelerator is the stated accelerator type ("DIIS" | "GDM" | "Ladder"): GDM, and a Ladder that hands off to its GDM rung, descend
 //! E along a geodesic whose direction IS H, so on this cell their line search would minimise a different function from the one whose
 //! gradient they follow.  (Forces refuse on their own: the fitted-v term has no geometry pullback, and every such term names itself.)
 inline void RefuseGradientConsumers(Hamiltonian::VxcFit fit, Hamiltonian::XCρ rho, const std::string& accelerator)
 {
-    using Hamiltonian::VxcFit; using Hamiltonian::XCρ;
-    if (fit==VxcFit::Auxiliary && rho==XCρ::Exact && (accelerator=="GDM" || accelerator=="Ladder"))
-        policy::Refuse("XCRhoFittedPotentialGradient", "the "+accelerator+" accelerator with the Gaussian auxiliary Vxc fit at xc.rho exact",
+    if (IsFittedPotentialCell(fit, rho) && (accelerator=="GDM" || accelerator=="Ladder"))
+        policy::Refuse("XCRhoFittedPotentialGradient", "the "+accelerator+" accelerator with "+FittedPotentialName(fit)+" at xc.rho exact",
             "GDM descends E along the direction H, and on this cell H is the fitted v(rho[D]), not dE/dD (doc/Pins.md pin 32), so its line "
-            "search would minimise a different function from the one it follows -- state xc.rho fit (the variational A1 route) or the DIIS "
-            "accelerator");
+            "search would minimise a different function from the one it follows -- state the DIIS accelerator, or the delta Vxc fit "
+            "(the default, H = dE/dD)");
 }
 
 //! THE GGA ROUTE REFUSAL (GGA stage 1; GGA design note §5; user ruling 2026-11-20).  A functional that reads \f$\nabla\rho\f$ is built and

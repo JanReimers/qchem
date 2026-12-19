@@ -426,22 +426,10 @@ TEST(DZVP_H2O, MultipoleJ_LDA_IsConvergedInItsLCut_Long)
     EXPECT_NEAR(e12, -75.87729931, 2e-5) << "ORACLE: PySCF, exact J and XC";
 }
 
-// THE MULTIPOLE VXC UNDER A GRADIENT CONSUMER (lane B 2026-12-06; was the both-multipole case, the user's optional "let's be sure"
-// integration gate behind HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole).  The multipole Vxc's H is not its
-// energy's exact gradient (4.7e-7, pin 32a: a fitted-potential cell; OpenWork §3B), so E settles to 1e-14 well before [F,D] does.  Water LDA,
-// the δ Hartree, the multipole Vxc, standalone GDM, a tight [F,D] (1e-8).  It sat in QCHEM_NIGHTLY as a KNOWN RED from 44dda599c to
-// 2026-12-07 ("[F,D] floors at 3.4e-6..1.8e-5"), a MIS-MEASUREMENT: built AT 44dda599c the case converges (the final stage reaches
-// [F,D] 6e-9 in 14 GDM iterations), so the floor was measured on an intermediate tree, never the committed one (lane B 2026-12-07; the
-// first nightly that ran it, 4ce5d986, printed FIXED).  The H error itself is still open (§3B).  ~80-190 s serial: the long tier.
-TEST(DZVP_H2O, DeltaFit_MultipoleVxc_LDA_GDM_ReachesTightFD_Long)
-{
-    SCFParams scf; scf.MinFD=1e-8; scf.NMaxIter=50;
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
-        {.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Multipole, .coulomb={.fit=Hamiltonian::CoulombFit::Delta},
-         .accelerator=qchem::SCFAccelerators::Type::GDM, .scf=scf, .molecule={.basis="dzvp"}})).TakeValue();
-    ASSERT_TRUE(calc->Converge()) << "standalone GDM reaches [F,D] < 1e-8 on the multipole Vxc";
-    EXPECT_NEAR(calc->Energy(), -75.87729931, 5e-5) << "ORACLE: PySCF, exact J and XC";
-}
+// THE MULTIPOLE VXC UNDER A GRADIENT CONSUMER: the GDM gate that stood here (DZVP_H2O.DeltaFit_MultipoleVxc_LDA_GDM_ReachesTightFD_Long, GDM
+// to [F,D] 6e-9 at the fitted H's fixed point) is RETIRED with the user's ruling "yes, refuse GDM on multipole routes like A1." (lane B
+// 2026-12-19): the multipole Vxc's H is not dE/dD (4.7e-7, pin 32a), so GDM and the Ladder are refused by name on it, gate
+// CalculationFacade.TheMultipoleDeltaXCCellWarnsAndRefusesGDM.  The DIIS run of the same cell is the next test.
 
 // Multipole for Vxc, through the fitter as the A1 route is.  The Hartree stays on the default route, so only the XC term changed.
 // 2026-11-28 (lane S, policy CoulombRoute): that default is now the route heuristic's pick, exact J for water; -0.6 μHa off the oracle.

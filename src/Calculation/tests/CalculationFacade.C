@@ -643,6 +643,49 @@ TEST(CalculationFacade, TheGaussianDeltaXCCellWarnsAndRefusesGDM)
     for (const auto& r : c) EXPECT_EQ(r["verdict"].get<std::string>(), "refuse");
 }
 
+//! THE MULTIPOLE VXC IS THE SAME FITTED-POTENTIAL CELL (lane B 2026-12-19, OpenWork §3 "the multipole Vxc's H is not dE/dD"; user: "yes, refuse
+//! GDM on multipole routes like A1.").  Its H misses dE/dD by 4.7e-7 on water LDA dzvp (HamiltonianForces.TheMultipoleVxcsHDeparts..._Long),
+//! and standalone GDM CONVERGED on it (to [F,D] 6e-9, at the fitted H's fixed point): nothing declined, so the departure was silent.  Now the
+//! cell warns as A1 does, and GDM and the Ladder are refused by name; the default accelerator (DIIS) runs it.
+TEST(CalculationFacade, TheMultipoleDeltaXCCellWarnsAndRefusesGDM)
+{
+    const auto water=GetMolecule("H2O");
+    const RunOptions multipole{.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Multipole, .molecule={.basis="dzvp"}};
+    { qchem::report::Run run("H2O multipole rhoD resolve"); MoleculeSetup::Resolve(water, multipole); }
+    const auto* warned=FiledRun("H2O multipole rhoD resolve@");
+    ASSERT_NE(warned, nullptr);
+    const auto w=qchem::policy::Rows(*warned, "XCRhoFittedPotential");
+    ASSERT_FALSE(w.empty()) << warned->dump(1);
+    for (const auto& r : w)
+    {
+        EXPECT_EQ(r["verdict"].get<std::string>(), "warn");
+        EXPECT_NE(r["decided"].get<std::string>().find("multipole"), std::string::npos) << "the row names the multipole cell, not A1";
+        EXPECT_NE(r["reason"].get<std::string>().find("pin 32"), std::string::npos) << "the warning names the pin it departs from";
+    }
+
+    for (const char* type : {"GDM", "Ladder"})
+    {
+        const std::string runName=std::string("H2O multipole ")+type+" resolve";
+        { qchem::report::Run run(runName);
+          RunOptions o=multipole; o.accelerator=AcceleratorTypeByName(type, "the test");
+          try
+          {
+              MoleculeSetup::Resolve(water, o);
+              ADD_FAILURE() << type << " on the multipole x δ cell was not refused";
+          }
+          catch (const std::invalid_argument& e)
+          {
+              EXPECT_NE(std::string(e.what()).find("not dE/dD"), std::string::npos) << e.what();
+              EXPECT_NE(std::string(e.what()).find("multipole"), std::string::npos) << e.what();
+          } }
+        const auto* refused=FiledRun(runName+"@");
+        ASSERT_NE(refused, nullptr);
+        const auto rows=qchem::policy::Rows(*refused, "XCRhoFittedPotentialGradient");
+        ASSERT_FALSE(rows.empty()) << refused->dump(1);
+        for (const auto& r : rows) EXPECT_EQ(r["verdict"].get<std::string>(), "refuse");
+    }
+}
+
 //! THE RADIAL-ONLY SET'S OLD SPELLING (V-XC-ONE-TERM step 5, controller 2026-11-14: backward compatibility, gated).  The atom's XC mesh
 //! is the radial-only point set, AngularKind::None.  Before it had a name the atom spelled it Lebedev at degree 0 (the 1-direction
 //! rule, the same points), so a caller stating that spelling must read exactly as before: the same mesh, bit for bit.  And None is
