@@ -417,6 +417,31 @@ TEST(Reporting, SectionClosingFirstDoesNotDangleTheDocument)
     EXPECT_NE(os.str().find("23"), std::string::npos);
 }
 
+// A Section opened INSIDE a row renders ITS OWN node, headed by its path (OpenWork §3G, lane B 2026-12-18): the raster pilot's
+// re-converged point opens `grids` inside `gridPilot.reconvergences[i]`, and the console reprinted the ROOT's grids (round 0's ball).
+TEST(Reporting, ASectionInsideARowRendersItsOwnNodeNotTheRootsOfItsName)
+{
+    std::ostringstream os;
+    SetConsole(os, Detail::Normal);
+    Begin("nestedSection", "t");
+    { Section g("grids"); Set("cutoffFactor", 2); }
+    std::string round0=os.str();
+    {
+        Scope pilot("gridPilot");
+        Row r("reconvergences");
+        Section g("grids"); Set("cutoffFactor", 4);
+    }
+    const json doc = CurrentRunReport();
+    End();
+    ClearConsole();
+    const std::string round1=os.str().substr(round0.size());
+    EXPECT_EQ(doc["grids"]["cutoffFactor"].get<int>(), 2);
+    EXPECT_EQ(doc["gridPilot"]["reconvergences"][0]["grids"]["cutoffFactor"].get<int>(), 4);
+    EXPECT_NE(round1.find("gridPilot ▸ reconvergences ▸ 0 ▸ grids  [t="), std::string::npos) << round1;
+    EXPECT_NE(round1.find("4"), std::string::npos) << round1;
+    EXPECT_EQ(round1.find("2  "), std::string::npos) << "round 0's value reprinted: " << round1;
+}
+
 TEST(Reporting, ConsoleHeadingsCarryTheStamp)
 {
     std::ostringstream os;
