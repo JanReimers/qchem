@@ -89,6 +89,46 @@ template <class T> static GapInfo HomoLumo(const qchem::WaveFunction::tWaveFunct
     return g;
 }
 
+// THE nnW COLUMN (OpenWork §3 "An iteration column that says BASIS CONDITIONING vs GRIDS when an SCF fails", user 2026-12-18): the largest
+// weight in the basis's near-null overlap directions (NearNullSubspace::Weight) of the frontier ORBITALS the gap column reads -- every
+// orbital of the HOMO and LUMO levels and, on a non-aufbau iterate, every hole orbital (an occupied one above ε_LUMO, an empty one below
+// ε_HOMO).  \c hole is set when a hole orbital's weight exceeds kNearNullHoleWeight: that hole lives in the near-null space, where a level
+// is a near-cancellation of basis functions and any matrix error is amplified 1/λ (LiCoO2 TZV2P k222, the two days of probes).  A frontier
+// whose weight stays small points the other way: at the grids or the optimizer.  Cost: one m×n_nn product per frontier orbital.
+constexpr double kNearNullHoleWeight=0.5;   //!< DEFINITIONAL, not measured: "this hole lives in the near-null space" = most of its S-norm is there
+struct NearNullFrontier { double weight=0.0; bool hole=false; };
+
+template <class T> static NearNullFrontier FrontierNearNull(const qchem::WaveFunction::tWaveFunction<T>* wf, const NearNullSubspace& nn,
+                                                            const GapInfo& g)
+{
+    const double occTol=1e-6, eTol=1e-6;   // HomoLumo's own tolerances: the same levels the gap column names
+    NearNullFrontier r;
+    auto visit=[&]<class U>(const Orbitals::TOrbitals<U>& os)
+    {
+        const SpatialIrrep g0(os.GetBasisSet()->GetSymt());
+        for (const Orbitals::Orbital* o : os.Iterate())
+        {
+            const double e=o->GetEigenEnergy();
+            const bool occ=o->GetOccupation()>occTol;
+            const bool frontier = (occ && g.haveHomo && std::abs(e-g.eHomo)<=eTol) || (!occ && g.haveLumo && std::abs(e-g.eLumo)<=eTol);
+            const bool hole = g.hole && ((occ && e>g.eLumo+eTol) || (!occ && e<g.eHomo-eTol));
+            if (!(frontier || hole)) continue;
+            const auto* t=dynamic_cast<const Orbitals::TOrbital<U>*>(o);   // abstract -> abstract: the orbital's coefficients face
+            if (!t) throw std::logic_error("SCFIterator nnW: an orbital of block "+g0.Label()+" has no coefficient face (TOrbital)");
+            const double w=nn.Weight<U>(g0, t->GetCoeff());
+            r.weight=std::max(r.weight, w);
+            if (hole && w>kNearNullHoleWeight) r.hole=true;
+        }
+    };
+    for (const auto& [irr, os] : wf->OrbitalBlocks())
+    {
+        if      (const auto* rb=dynamic_cast<const Orbitals::TOrbitals<double>*>(&os)) visit(*rb);   // a real block (a TRIM k, a molecule)
+        else if (const auto* cb=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&os)) visit(*cb);
+        else throw std::logic_error("SCFIterator nnW: block "+irr.Label()+" is neither a real nor a complex orbital block");
+    }
+    return r;
+}
+
 // Frontier-window spectrum: the \a nOcc highest occupied and \a nVirt lowest virtual levels around the
 // Fermi edge, "ε(occ)" each, with a "|" marking the gap.  Discriminates the NaF Γ mechanism (doc/GPWPlan
 // §0b″): a CLUSTER of near-degenerate low virtuals is the wide-diffuse-band signature (a diffuse Gaussian
@@ -814,6 +854,11 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                                g.eHomo, g.eLumo, g.gap, g.haveHomo, g.haveLumo, g.metallic, g.hole,
                                hasOrder, order };
             tr->energyIsTaylor=energyIsTaylor;
+            if (NearNullColumn())
+            {
+                const NearNullFrontier nf=FrontierNearNull(itsWaveFunction.get(), *itsTraceColumns.nearNull, g);
+                tr->nnW=nf.weight; tr->nnHole=nf.hole;
+            }
             if (ipar.Verbose) DisplayColumns(cout, ipar, *tr);
             prevConfig=std::move(config);
         }
@@ -1605,7 +1650,7 @@ template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(
 
 // --- Column-width constants: the header labels and the value rows share these, so they line up exactly
 //     regardless of the UTF-8 label glyphs (Δ, ρ, ε are multi-byte but one display column). --------------
-namespace { enum : int { W_ITER=3, W_E=20, W_FD=10, W_DELTA=10, W_RHO=9, W_VIR=10, W_LOST=10, W_MIX=13, W_ACC=7, W_SV=8, W_LS=6, W_CFG=3, W_GAP=9, W_ORD=12, W_XCR=7, W_SAMP=9 }; }
+namespace { enum : int { W_ITER=3, W_E=20, W_FD=10, W_DELTA=10, W_RHO=9, W_VIR=10, W_LOST=10, W_MIX=13, W_ACC=7, W_SV=8, W_LS=6, W_CFG=3, W_GAP=9, W_ORD=12, W_XCR=7, W_SAMP=9, W_NNW=8 }; }
 
 // Display width of a UTF-8 string (counts leading bytes only, so Δ/ρ/ε each count as one column).
 static size_t VisWidth(const std::string& s)
@@ -1757,6 +1802,21 @@ ColumnData GapCol()
             },
             [](const IterationTrace& tr){return tr.haveHomo && tr.haveLumo ? tr.gap : kNoValue;}};
 }
+//! nnW: the largest near-null overlap weight of a frontier orbital (\c FrontierNearNull) + a flag, 'n' when a HOLE orbital's weight is over
+//! kNearNullHoleWeight: "this hole lives in the near-null space: suspect the basis (trim by contraction, OpenWork §3J), not the grids".
+//! "----" on an iterate with no frontier.  A probe: no tolerance cell.
+ColumnData NnWCol()
+{
+    return {"nnW", W_NNW, std::nullopt,
+            [](std::ostream& os, const IterationTrace& tr)
+            {
+                os << " ";
+                if (std::isnan(tr.nnW)) os << PadR("----",W_NNW);
+                else                    os << std::scientific << setw(W_NNW) << setprecision(1) << tr.nnW;
+                os << ' ' << (tr.nnHole ? 'n' : ' ');
+            },
+            [](const IterationTrace& tr){return tr.nnW;}};
+}
 //! m_site (§9): the signed max-|μ| integrated site moment, in FIXED notation -- the point of the column is to watch a value DECAY
 //! toward zero (or flip sign), which scientific notation hides behind a shrinking exponent.  "----" with no basins.
 ColumnData OrderCol()
@@ -1880,6 +1940,7 @@ void tSCFIterator<T>::DisplayColumnHeaders(std::ostream& os, const SCFParams& ip
     for (const auto& c:cols) os << PadR(c.title,c.width) << " ";
     WriteHeadMixAccelCfg(os, itsAccelerator->MayLineSearch());
     if (GapIsPermanent()) os << " " << PadR("gap",W_GAP) << "  ";  // 2 trailing: the row cell carries h/m
+    if (NearNullColumn()) os << " " << PadR("nnW",W_NNW) << "  ";  // 2 trailing: the row cell carries n
     WriteHeadOrder(os);
     os << endl;
     // The tolerance line: a gate's threshold under its label; a column that gates nothing (an OFF gate included) gets a
@@ -1947,6 +2008,7 @@ template <class T> std::vector<ColumnData> tSCFIterator<T>::RowColumns(const SCF
     if (itsAccelerator->MayLineSearch()) cols.push_back(LineCol());
     cols.push_back(CfgCol());
     if (GapIsPermanent()) cols.push_back(GapCol());       // solids show it always (folds the old ReportBandGap)
+    if (NearNullColumn()) cols.push_back(NnWCol());       // the frontier's near-null weight, every kind (TraceColumns::nearNull)
     if (itsHamiltonian->GetSpinGroup()==SpinGroup::Polarized) cols.push_back(OrderCol());
     return cols;
 }
