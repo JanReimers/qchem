@@ -1953,7 +1953,7 @@ TEST(HamiltonianForces, EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole)
         std::printf("  [H vs dE/dD] multipole Hartree  %.3e\n", eK);
         EXPECT_LT(eK, 1e-10) << "the multipole Hartree's H is its energy's exact gradient (X-a-2)";
     }
-    // NO TERM MISSED (the claim the user's optional GDM integration test checks end to end, DZVP_H2O.DeltaFit_MultipoleVxc_LDA_GDM_ReachesTightFD_Long):
+    // NO TERM MISSED (once also checked end to end by a GDM run on the multipole Vxc, retired 2026-12-19 when GDM became refused there):
     // with the multipole for BOTH, along the same directions, the WHOLE H's departure from dE/dD is the Hartree's plus the XC's, every
     // other term exact.
     {
