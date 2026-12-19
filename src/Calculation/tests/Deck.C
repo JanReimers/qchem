@@ -28,6 +28,7 @@ import qchem.SCFCap;              // BoundedSCF: the vlocRouting test builds the
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // AccuracyCalibration: the vlocRouting test states eta (no pilot)
 import qchem.Reporting;           // the filed run: its grids.audit* rows (the write-only gate)
 import qchem.Policy;              // policy::Rows: the run report's policy rows, in the saved record
+import qchem.FaceMissing;         // FaceMissing: PrepareAs refuses a deck of another kind
 import qchem.Parallel;            // ScopedWorkerThreads, WorkerThreads, BlasThreads: the run's threads key
 // Two runs of the same deck agree to roundoff, not to the bit: a threaded reduction may sum in a different order on each run
 // (7 ULP measured at 6 OpenMP threads on the 2026-12-08 cloud box).  User ruling 2026-12-08: fix the claim, not the summation order.
@@ -491,8 +492,8 @@ TEST(Deck, ADeckRunMeetsTheCP2KAnchorAndItsRecordReloads_Si_Gamma)
     EXPECT_EQ(again.structure,"Si_diamond"); EXPECT_EQ(again.opts.Nelec,8) << "the resolved deck records the derived electron count";
 
     // "the deck path adds nothing" is TWO claims, each at its own seam, neither an SCF twin: the deck and the by-hand route resolve the
-    // same inputs bit for bit (TheDeckAndTheByHandRouteResolveTheSameInputsBitForBit_Si_Gamma, no SCF), and Run is Build + Converge
-    // (BuildStopsBeforeTheSCFAndRunIsBuildPlusConverge).  The by-hand SCF that stood here compared a pre-built basis's UNSNAPPED cell with
+    // same inputs bit for bit (TheDeckAndTheByHandRouteResolveTheSameInputsBitForBit_Si_Gamma, no SCF), and Run is Prepare + Converge
+    // (PrepareStopsBeforeTheSCFAndRunIsPreparePlusConverge).  The by-hand SCF that stood here compared a pre-built basis's UNSNAPPED cell with
     // the deck's snapped one: a different input by 2e-15 bohr, 4-7 ULP in E by thread count (the day-20 box, 2026-12-08).
     fs::remove_all(dir);
 }
@@ -500,7 +501,7 @@ TEST(Deck, ADeckRunMeetsTheCP2KAnchorAndItsRecordReloads_Si_Gamma)
 // ---- THE DECK ROUTE AND THE BY-HAND ROUTE RESOLVE THE SAME INPUTS, bit for bit, with no SCF (user 2026-12-08: "a demarcation point between
 // setting up all the input structs (SCFParams, Grid params, structure, basis sets) and starting the run.  A unit test could then check
 // that all the input structs/objects are bit identical between the two routes, and skip the SCF part.").  The seam is deck::Setup, what
-// Build hands SolidCalculation::Prepare; deck::ToJson(SolidSetup) records every input at full precision, so == is a bit comparison.
+// Prepare hands SolidCalculation::Prepare; deck::ToJson(SolidSetup) records every input at full precision, so == is a bit comparison.
 // The by-hand twin hands the setup a basis RECIPE, as the deck does: the setup snaps the cell onto its group, THEN builds the basis on
 // the snapped atoms.  A PRE-BUILT basis is centred on the stated atoms, which the setup cannot move, so it does not snap (SnappedToSymmetry's
 // basisBuilt): a different input, by ~2e-15 bohr -- the day-20 box's 7-ULP SCF miss (2026-12-08), which this test names in a second.
@@ -744,7 +745,7 @@ TEST(Deck, ANonShippedBasisFileIsInlinedForTheElementsItUsesWithItsAttribution)
 // D-BASIS-REGISTRY: basis.data is a file STEM, any case -- an unregistered file is usable by name; a name that is not in the data
 // directory is refused when the deck is read, listing the names; the record keeps the name as written.
 // A deck is USER INPUT, so the setup's refusal is an OUTCOME at the deck's door (OpenWork "SolidSetup refusals are throws", 2026-11-14):
-// Run returns it as the run's verdict and files it in the record it claimed; Build, whose signature carries no refusal, throws it naming
+// Run returns it as the run's verdict and files it in the record it claimed; Prepare, whose signature carries no refusal, throws it naming
 // the policy.  The probe: a stated Nelec the species disagree with (Si diamond holds 8) -- a choice only the setup can judge.
 TEST(Deck, ASetupRefusalIsTheRunsOutcomeAndItsRecordNamesThePolicy)
 {
@@ -767,7 +768,7 @@ TEST(Deck, ASetupRefusalIsTheRunsOutcomeAndItsRecordNamesThePolicy)
         ASSERT_FALSE(rows.empty()) << "the refused run's report files the refusing policy";
         EXPECT_EQ(rows.back().value("verdict",""), "refuse") << rows.back().dump();
     }
-    try { (void)deck::Build(spec); FAIL() << "Build carries no refusal in its signature: it throws it"; }
+    try { (void)deck::Prepare(spec); FAIL() << "Prepare carries no refusal in its signature: it throws it"; }
     catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find("policy ElectronCount"), std::string::npos) << e.what(); }
 }
 
@@ -1410,7 +1411,7 @@ TEST(Deck, TheRunsThreadsAreScopedReportedAndMoveNoEnergy)
         const report::Run run("threads"+std::to_string(n));
         const ScopedWorkerThreads threads(spec.threads);
         EXPECT_EQ(WorkerThreads(), n);
-        auto calc=deck::Build(spec);
+        auto calc=deck::PrepareAs<SolidCalculation>(spec);
         ASSERT_TRUE(calc->Converge(deck::ScheduleToRun(spec)));
         energy[n]=calc->Result()->Energy();
         const json& rec=report::CurrentRunReport();
@@ -1441,7 +1442,7 @@ TEST(Deck, OrthoTolIsTheTrimFloorAndReachesTheSolverOnlyWhenItTruncates)
     deck::RunSpec spec; deck::FromJson(payload, spec);
     const report::Run run("orthoTol");
     testing::internal::CaptureStderr();
-    auto calc=deck::Build(spec);
+    auto calc=deck::Prepare(spec);
     const std::string err=testing::internal::GetCapturedStderr();
     EXPECT_EQ(err.find("ignores TruncationTolerance"), std::string::npos) << err;
     const json& rec=report::CurrentRunReport();
@@ -1752,7 +1753,7 @@ TEST(Deck, AnInlineStructureIsTheStructureKeyAsAnObjectAndRoundTrips)
 }
 
 // The claim lane G binds to: an inline deck -- in lane G's shape, explicit lattice vectors -- and its named twin are the SAME run:
-// the fingerprint a saved state would carry, built by deck::Build (which stops before the SCF), agrees with no difference at all,
+// the fingerprint a saved state would carry, built by deck::Prepare (which stops before the SCF), agrees with no difference at all,
 // so either one's state resumes the other EXACTLY.
 //! OpenWork §3 "A deck cannot name Te with a PP" (2026-11-11): the default set (gth-lda-valence) once listed 18 elements by hand and refused
 //! every other one, so a Te deck needed the json edited.  The set now resolves any element the GTH database covers to its smallest q.
@@ -1770,14 +1771,14 @@ TEST(Deck, AnyElementTheGTHDatabaseCoversResolvesOnTheDefaultSet)
 
 TEST(Deck, AnInlineDeckAndItsNamedTwinBuildTheSameFingerprint)
 {
-    const auto a=deck::Build(SiDeck("Si_diamond"));
-    const auto b=deck::Build(SiDeck(SiInline()));
+    const auto a=deck::PrepareAs<SolidCalculation>(SiDeck("Si_diamond"));
+    const auto b=deck::PrepareAs<SolidCalculation>(SiDeck(SiInline()));
     auto cmp=CompareSolidFingerprints(DeckTests::Fingerprint(*a), DeckTests::Fingerprint(*b));
     ASSERT_TRUE(cmp) << cmp.Error().details;
     EXPECT_TRUE(cmp->empty()) << "a warm difference: " << (cmp->empty() ? "" : cmp->front());
     // and a moved atom IS a different cell (the comparison is not vacuous)
     json moved=SiInline(); moved["atoms"][1]["frac"]={0.25,0.25,0.26};
-    const auto c=deck::Build(SiDeck(moved));
+    const auto c=deck::PrepareAs<SolidCalculation>(SiDeck(moved));
     auto cmp2=CompareSolidFingerprints(DeckTests::Fingerprint(*a), DeckTests::Fingerprint(*c));
     EXPECT_TRUE(!cmp2 || !cmp2->empty()) << "a moved atom left the fingerprint unchanged";
 }
@@ -1790,8 +1791,8 @@ TEST(Deck, ACrystalsCurrentIterateIsSampledFromTheObserverAndEndsAsTheConvergedD
     deck::RunSpec spec=SiDeck("Si_diamond");
     const rvec3_t bond(1.2825, 1.2825, 1.2825), interstitial(5.13, 5.13, 5.13);
     std::vector<double> mid;
-    std::unique_ptr<SolidCalculation> calc;
-    calc=deck::Build(spec, [&](const auto& row)
+    const std::unique_ptr<SolidCalculation> calc=deck::PrepareAs<SolidCalculation>(spec);
+    calc->OnIteration([&](const auto& row)
     {
         if (row.iteration==2) { const auto rho=calc->MakeIterateDensity(); mid={(*rho)(bond), (*rho)(interstitial)}; }
         EXPECT_EQ(calc->MakeIterateSpinDensity()->operator()(bond), 0.0) << "unpolarized: the zero field";
@@ -1806,14 +1807,15 @@ TEST(Deck, ACrystalsCurrentIterateIsSampledFromTheObserverAndEndsAsTheConvergedD
     EXPECT_DOUBLE_EQ((*last)(interstitial), R->Density()(interstitial));
 }
 
-// deck::Build STOPS BEFORE THE SCF, and Run is Build + Converge: the observer has seen nothing until the caller converges, and the
-// converged energy is Run's own, bit for bit (ONE path).
-TEST(Deck, BuildStopsBeforeTheSCFAndRunIsBuildPlusConverge)
+// deck::Prepare STOPS BEFORE THE SCF, and Run is Prepare + Converge: the observer has seen nothing until the caller converges, and the
+// converged energy is Run's own, to roundoff (ONE path).
+TEST(Deck, PrepareStopsBeforeTheSCFAndRunIsPreparePlusConverge)
 {
     deck::RunSpec spec=SiDeck("Si_diamond");
     size_t seen=0;
-    const auto calc=deck::Build(spec, [&](const auto&){ ++seen; });
-    EXPECT_EQ(seen,0u) << "Build ran an SCF";
+    const auto calc=deck::PrepareAs<SolidCalculation>(spec);
+    calc->OnIteration([&](const auto&){ ++seen; });   // the neutral observer face, attached before the caller converges
+    EXPECT_EQ(seen,0u) << "Prepare ran an SCF";
     EXPECT_FALSE(calc->DidConverge());
     auto R=calc->Converge(deck::ScheduleToRun(spec));
     ASSERT_TRUE(R);
@@ -1827,10 +1829,21 @@ TEST(Deck, BuildStopsBeforeTheSCFAndRunIsBuildPlusConverge)
     fs::remove_all(dir);
 
     deck::RunSpec stem=spec; stem.state.restartFrom="Si_diamond.r001";
-    EXPECT_THROW((void)deck::Build(stem),std::runtime_error) << "a revision stem needs Run's outDir";
+    EXPECT_THROW((void)deck::Prepare(stem),std::runtime_error) << "a revision stem needs Run's outDir";
     deck::RunSpec missing=spec; missing.state.restartFrom="/nonexistent/x.h5";
-    EXPECT_THROW((void)deck::Build(missing),std::runtime_error);
+    EXPECT_THROW((void)deck::Prepare(missing),std::runtime_error);
     EXPECT_EQ(deck::ScheduleToRun(stem).size(),1u) << "a restart runs the final stage only";
+}
+
+// PrepareAs is Prepare answered as the kind's facade: the SAME object for a cell, and a deck of another kind THROWS FaceMissing naming the
+// structure (the one checked cast lives in the factory module, never in the callers).
+TEST(Deck, PrepareAsAnswersTheKindsFacadeAndRefusesAnotherKindByName)
+{
+    EXPECT_TRUE(deck::PrepareAs<SolidCalculation>(SiDeck("Si_diamond"))) << "a cell's Prepare is a SolidCalculation";
+    deck::RunSpec water;
+    deck::FromJson(json{{"structure","H2O"},{"basis",{{"data","dzvp"}}},{"model","LDA"}}, water);
+    try { (void)deck::PrepareAs<SolidCalculation>(water); FAIL() << "a molecule deck answered as a SolidCalculation"; }
+    catch (const FaceMissing& e) { EXPECT_NE(std::string(e.what()).find("H2O"), std::string::npos) << e.what(); }
 }
 
 //! THE REPORT IS WRITE-ONLY (V-REPORT-WRITEONLY, 2026-11-02): library code never reads the run report back to decide.  On Si k222 (eight

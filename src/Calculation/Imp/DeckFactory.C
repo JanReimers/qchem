@@ -1,4 +1,4 @@
-// File: Calculation/Imp/DeckFactory.C  a deck's admission and factories: Vet, Setup, Prepare, Build, View, the Contraction what-if
+// File: Calculation/Imp/DeckFactory.C  a deck's admission and factories: Vet, Setup, Prepare, View, the Contraction what-if
 // One job of qchem.Deck's implementation (D-DECK-SRP, lane A 2026-12-17; the jobs are listed in Internal/Deck.C).
 module qchem.Deck;
 import qchem.Deck.Internal;   // the deck's shared implementation (D-DECK-SRP); its Imp units only
@@ -87,7 +87,7 @@ std::shared_ptr<const SolidSetup> Setup(const RunSpec& specIn)
 
 // Run #2 of the split: the deck's RESPONSE setup, the saved ground state at \a statePath adopted on it (SolidCalculation::Adopt).
 
-//=== Build: the calculation a deck states, stopped before its SCF =====================================
+//=== Prepare: the calculation a deck states, stopped before its SCF =====================================
 std::vector<SCFStage> ScheduleToRun(const RunSpec& spec)
 {
     std::vector<SCFStage> stages;
@@ -97,18 +97,16 @@ std::vector<SCFStage> ScheduleToRun(const RunSpec& spec)
 }
 
 
-std::unique_ptr<SolidCalculation> Build(const RunSpec& specIn, SolidCalculation::Observer onIteration)
-{
-    auto C=PrepareOf(specIn, std::move(onIteration));
-    if (!C) throw std::runtime_error(Refusal(C.Error()));
-    return C.TakeValue();
-}
-
 std::unique_ptr<Calculation> Prepare(const RunSpec& spec)
 {
     switch (KindOf(spec))
     {
-    case RunKind::Solid: return Build(spec);
+    case RunKind::Solid:
+    {
+        auto built=PrepareOf(spec, nullptr);   // the caller attaches its observer (OnIteration) before it converges
+        if (!built) throw std::runtime_error(Refusal(built.Error()));
+        return built.TakeValue();
+    }
     case RunKind::Molecule:
     {
         auto setup=MoleculeSetup::Admit(StructureData::GetMolecule(spec.structure), spec.opts, spec.accel);
@@ -150,7 +148,7 @@ Outcome<std::unique_ptr<StateView>, RestartRefusal> View(const RunSpec& specIn, 
     }
     RunSpec spec=specIn;
     const Materials::Material mat=Resolve(spec);
-    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build
+    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Prepare
     spec.opts.saveStateTo.clear();   // a view saves nothing
     return SolidCalculation::ViewState(statePath, SetupOf(spec, mat, ScheduleToRun(spec)));
 }
@@ -163,7 +161,7 @@ BasisContractions MakeBasisContractions(RunSpec spec)
                                  +"') -- it is a CELL's: each Contraction's conditioning on the lattice-summed overlap over the k-mesh, and the vet-stage "
                                  "trim it drives; a molecule's conditioning is in its run's [basis trim] line");
     const Materials::Material mat=Resolve(spec);
-    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build: the basis block names the family
+    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Prepare: the basis block names the family
     BasisContractions out;
     out.setup=SetupOf(spec, mat, ScheduleToRun(spec));
     out.table=out.setup->MakeContractionConditioning();
