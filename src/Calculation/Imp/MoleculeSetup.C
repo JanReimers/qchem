@@ -80,7 +80,6 @@ RunOptions MoleculeOptions(const RunOptions& asked)
         refuse("the `solid` block", "it holds periodic-only options a molecule cannot run -- To fix this, please drop it");
     if (asked.Nelec!=0)     refuse("Nelec", "a molecule counts its electrons from the structure and its charge -- drop it");
     if (asked.charge!=0)    refuse("charge", "a molecule's charge is its structure's -- state it on the structure");
-    if (asked.ortho || asked.orthoTol!=0.0) refuse("ortho / orthoTol", "the molecular solver picks its own orthogonalisation (Auto)");
     // `spins` is accepted: it seeds an unpolarized state restored into a polarized run (policy SpinWiden); a run that widens nothing
     // refuses it there (Calculation::JudgeRestart) or at its cold door (MoleculeCalculation::Prepare).
     if (asked.snapToSymmetry!=def.snapToSymmetry)

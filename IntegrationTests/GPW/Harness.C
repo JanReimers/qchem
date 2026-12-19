@@ -19,6 +19,7 @@ export import qchem.SCFParams;                           // SCFParams
 export import qchem.SCFIterator;                         // IterationRow, SolidSCFIterator::Observer
 export import qchem.Reporting;                           // report:: (the run bracket)
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
+import qchem.OrthoDropFloorPolicy;               // policy::kOrthoPrecisionFloor: the floor VetBasis counts redundant AOs under
 export import qchem.Mesh;                                // qcMesh::MeshParams / UnitCellKind
 export import qchem.Mesh.XCPolicy;                       // BeckeXCParams
 export import qchem.ChargeDensity.DensitySampler;        // DensitySampler, MakeDensitySampler
@@ -125,7 +126,7 @@ struct GpwReport
         qchem::report::Log("vetting basis conditioning");
         qchem::report::Section basis("basis");
         qchem::report::Set("nFunctions", (long)bs.GetNumFunctions());
-        return BasisSet::ReportConditioning(bs);
+        return BasisSet::ReportConditioning(bs, policy::kOrthoPrecisionFloor);   // the AOs Auto would drop at the default floor
     }
 };
 

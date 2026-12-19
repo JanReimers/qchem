@@ -24,10 +24,27 @@ export namespace qchem
 struct OrthoChoice
 {
     Ortho  ortho    = Auto;
-    double tol      = 0.0;   //!< \c LASolver::Factory's TruncationTolerance (<0 auto, 0 keep all, >0 an absolute floor)
+    double tol      = 0.0;   //!< \c LASolver::Factory's TruncationTolerance (>= 0: 0 keeps all, > 0 an absolute floor; Auto's lambda_min)
     size_t numBands = 0;     //!< keep the lowest \a numBands eigenpairs (Orthonormal only); 0 = all
-    //! One block's solver with no overlap set yet (a frame on an S no basis caches: a saved state's).
+    //! Per spatial block floors that override \c tol (the policy layer's per-block lambda_min: OrthoDropFloor's gap rule, user ruling
+    //! 2026-12-19 "per block"); a block absent here takes \c tol.
+    std::map<SpatialIrrep, double> blockTol;
+    double TolFor(const SpatialIrrep& g) const {const auto i=blockTol.find(g); return i==blockTol.end() ? tol : i->second;}
+    //! One block's solver with no overlap set yet (a frame on an S no basis caches: a saved state's): the uniform \c tol.
     template <class U> std::unique_ptr<LASolver<U>> MakeSolver() const {return std::unique_ptr<LASolver<U>>(LASolver<U>::Factory(ortho, tol, numBands));}
+    //! Spatial block \a g's solver at its own floor.
+    template <class U> std::unique_ptr<LASolver<U>> MakeSolver(const SpatialIrrep& g) const
+    {return std::unique_ptr<LASolver<U>>(LASolver<U>::Factory(ortho, TolFor(g), numBands));}
+};
+
+//! \brief The overlap restricted to a frame's KEPT span, in that span's own directions: with V the frame (V^H S V = I, n x m), S on span(V)
+//! in a Euclidean-orthonormal basis Q = V W diag(1/sigma) (V^H V = W diag(sigma^2) W^H) is diag(1/sigma^2).  So \c lambda = 1/sigma^2,
+//! ascending, and \c u = Q (n x m, unit columns): for a canonical (Eigen) frame these are S's kept eigenpairs; for a pivoted one the
+//! spectrum of the kept AOs' S_11.  \c lambda[0] is the kept block's actual lambda_min.
+template <class U> struct KeptSpectrum
+{
+    rvec_t   lambda;
+    mat_t<U> u;
 };
 
 //! \brief One block's eigen-solution: the AO coefficients \c C (columns), the eigenvalues \c e (ascending), and, from \c SolveOrtho
@@ -116,6 +133,10 @@ public:
     //! The near-null overlap modes the run's frames drop, over every block (0: every frame keeps every direction).  A caller opens its
     //! report scope for \c ReportConditioning only when this is nonzero.
     size_t DroppedModes() const;
+    //! Spatial block \a g's \c KeptSpectrum, from its solver's frame (BackTransform of the identity).  THROWS if \a g is absent at \a U.
+    template <class U> KeptSpectrum<U> Kept(const SpatialIrrep& g) const;
+    //! Every block's kept lambda_min (\c Kept(g).lambda[0]), real blocks then complex, keyed by block.
+    std::map<SpatialIrrep, double> KeptLambdaMin() const;
 
 private:
     template <class U> const map_t<U>& Solvers() const

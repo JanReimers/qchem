@@ -167,8 +167,9 @@ AtomCalculation::~AtomCalculation()
 // non-relativistic atom uses *opts.ortho (Auto by default, but Cholesky when a caller deliberately wants an over-complete basis kept whole).
 OrthoChoice AtomCalculation::FramesOrtho() const
 {
-    return {.ortho=IsDirac(*itsSetup->opts.model) ? qchem::Cholesky : *itsSetup->opts.ortho};
+    return {.ortho=IsDirac(*itsSetup->opts.model) ? qchem::Cholesky : *itsSetup->opts.ortho, .tol=itsSetup->opts.SolverTruncation()};
 }
+policy::OrthoFloorInputs AtomCalculation::FramesOrthoFloor() const {return {itsSetup->opts.orthoTol, itsSetup->opts.orthoGapRule};}
 
 // The accelerator TYPE the setup resolved, as the scf header names it.
 std::string AtomCalculation::AcceleratorTag() const
@@ -229,7 +230,7 @@ void AtomCalculation::BuildGraph()
             rpt::Section basis("basis");
             rpt::Set("type",       AtomTypeName(itsSetup->opts.atom.type));
             rpt::Set("nFunctions", (long)BasisView()->GetNumFunctions());
-            qchem::BasisSet::ReportConditioning(*BasisView());
+            qchem::BasisSet::ReportConditioning(*BasisView(), policy::UniformOrthoFloor(FramesOrthoFloor()));
         }   // THE BASIS SECTION CLOSES HERE, as the molecule's does (D-REPORT-TREE-REVIEW B2): the seed the iterator builds next is the
             // RUN's, filed at the run's level, not under basis.
         // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the

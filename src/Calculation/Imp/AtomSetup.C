@@ -42,7 +42,6 @@ RunOptions AtomOptions(const RunOptions& asked)
                "state the blocks and their fill in `occupations`, e.g. {\"irrep\": \"p{1,0}\", \"up\": 2}");
     // `spins` is accepted: it seeds an unpolarized state restored into a polarized run (policy SpinWiden); a run that widens nothing
     // refuses it there (Calculation::JudgeRestart) or at its cold door (AtomCalculation::Prepare).
-    if (asked.orthoTol!=def.orthoTol) refuse("orthoTol", "the atom's solver takes no truncation floor");
     if (asked.exactExchange) refuse("xc.exactExchange", "a hybrid is a molecule's for now (the radial atom's XC factory builds no mixer)");
     if (asked.label!=def.label) refuse("label", "an atom names itself by its element in its own output");
     if (!asked.coulomb.auxBasis.empty())

@@ -117,7 +117,10 @@ private:
 //! of the overlap and the AO order alone.  The band: kTieRoundoff n eps max_j A(j,j) (absolute: a residual is a difference of
 //! O(max diag) entries summed over <= n eliminations, so its roundoff is ~n eps max diag; kTieRoundoff = 64 covers the summation
 //! order of a threaded or vectorised build).  A pair of genuinely different pivots that close is equally independent either way.
-export template <class T> size_t PivotedCholeskyTieStable(mat_t<T>& A, std::vector<size_t>& piv, double tol);
+//! \a maxRank caps the rank (the factor stops after \a maxRank pivots even above \a tol): the COUNT mode
+//! \c PivotedCholeskyDropsBelow uses, where the overlap SPECTRUM fixes how many functions go and the pivot order only which.
+export template <class T> size_t PivotedCholeskyTieStable(mat_t<T>& A, std::vector<size_t>& piv, double tol,
+                                                         size_t maxRank=std::numeric_limits<size_t>::max());
 inline constexpr double kTieRoundoff=64.0;
 
 // PIVOTED Cholesky (rank-revealing, LAPACK pstrf): SELECTS the m most-independent raw AO functions and DROPS
@@ -131,7 +134,12 @@ export template <class T> class LASolverCholeskyPivoted : public virtual LASolve
     typedef typename Base::Ud_t  Ud_t;
     typedef typename Base::UUd_t UUd_t;
 public:
-    LASolverCholeskyPivoted(double tol) : itsTruncationTolerance(tol) {}
+    //! A pivot FLOOR \a tol >= 0 (0 keeps every AO with a positive residual): the residual self-overlap a kept AO must exceed.
+    LASolverCholeskyPivoted(double tol) : itsTruncationTolerance(tol)
+    {
+        if (!(tol>=0.0)) throw std::invalid_argument("LASolverCholeskyPivoted: the pivot floor must be >= 0 (the gap-detecting tol < 0 left the "
+                                                     "library 2026-12-19: the policy layer states the floor)");
+    }
 
     using LASolver<T>::SetBasisOverlap;   // the uncached-S convenience
     void       SetBasisOverlap(const OverlapSpectrum<T>& S)  override;
@@ -147,15 +155,21 @@ private:
     rvec_t   itsD;           // the kept pivots' Cholesky diagonal (diagnostic)
 };
 
-// AUTO (the default): eigen-analyse S; a droppable near-null mode -> canonical Eigen ortho (auto tol);
-// otherwise plain Cholesky.  Holds whichever it chose and delegates every operation to it.
+// AUTO (the default; user rulings 2026-12-19, "per block", "redefine Auto", "2. (A) Eigen"): n_drop = the overlap eigenvalues below the
+// STATED floor lambda_min (the policy layer's: the library derives none); n_drop = 0 -> plain Cholesky, else Eigen (canonical) at lambda_min,
+// which drops exactly those n_drop directions.  Holds whichever it chose and delegates every operation to it.
 export template <class T> class LASolverAuto : public virtual LASolver<T>
 {
     typedef LASolver<T> Base;
     typedef typename Base::Ud_t  Ud_t;
     typedef typename Base::UUd_t UUd_t;
 public:
-    LASolverAuto() {}
+    //! \a lambdaMin >= 0: the floor the overlap spectrum is counted against (0: nothing drops, plain Cholesky).  THROWS on < 0.
+    explicit LASolverAuto(double lambdaMin) : itsLambdaMin(lambdaMin)
+    {
+        if (!(lambdaMin>=0.0)) throw std::invalid_argument("LASolverAuto: lambda_min must be >= 0 (the policy layer states it; the library's "
+                                                           "gap detection was removed 2026-12-19)");
+    }
 
     using LASolver<T>::SetBasisOverlap;   // the uncached-S convenience
     void       SetBasisOverlap(const OverlapSpectrum<T>& S)  override;
@@ -166,7 +180,8 @@ public:
     hmat_t<T>  Transform  (const hmat_t<T>& M)         const override { return itsImpl->Transform(M); }
     mat_t<T>   BackTransform(const mat_t<T>& Uprime)   const override { return itsImpl->BackTransform(Uprime); }
 private:
-    std::unique_ptr<LASolver<T>> itsImpl;   // Cholesky or Eigen, chosen in SetBasisOverlap
+    double                       itsLambdaMin;
+    std::unique_ptr<LASolver<T>> itsImpl;   // Cholesky, or Eigen at lambda_min, chosen in SetBasisOverlap
 };
 
 } // namespace qchem

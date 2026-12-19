@@ -32,6 +32,7 @@ export import qchem.RunControl; // RunControl: the commands a running calculatio
 import qchem.Reporting;         // report::TimingWindow: the run's own timing breakdown at the end of each Converge
 export import qchem.SCFParams;  // SCFParams (Converge's edit argument)
 import qchem.LASolver.NearNullSubspace;  // NearNullSubspace: the nnW column's directions (NearNullTrace)
+import qchem.OrthoDropFloorPolicy;      // policy::OrthoFloorInputs: what each kind states about its frames' floor
 export import qchem.LASolver.Blocked;  // Blocked_LASolver, OrthoChoice: CalculationImp's frames and the hook every kind answers
 export import qchem.Setup;      // Setup (a stage's optional setup) + RunOptions (Converge's settings, the checkpoint path) + SCFRecipe
 
@@ -391,6 +392,9 @@ protected:
     //! The kind's ortho choice: the atom Cholesky for Dirac, else its stated ortho; the molecule Auto; the solid its deck's ortho with
     //! \c numBands (the partial eigensolve).
     virtual OrthoChoice FramesOrtho() const=0;
+    //! What the kind's run STATES about the frames' drop floor (policy OrthoDropFloor, user rulings 2026-12-19): its orthoTol and the expert
+    //! gap rule.  Read only when the frames' ortho is Auto; \c Frames() then resolves the per-block lambda_min from it.
+    virtual policy::OrthoFloorInputs FramesOrthoFloor() const=0;
     //!@}
 
     //! \name THE RUN'S COMMON HANDLES (V-CALC-IMP step B): what every kind held alike, once

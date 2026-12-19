@@ -131,6 +131,8 @@ const auto kPool   = NAMES(BasisSetAccuracy, {"Low",BasisSetAccuracy::Low}, {"Me
 const auto kXC     = NAMES(Hamiltonian::XC, {"SlaterXalpha",Hamiltonian::XC::SlaterXalpha}, {"DiracVWN",Hamiltonian::XC::DiracVWN}, {"LibXC",Hamiltonian::XC::LibXC},
                             {"LibXCGGA",Hamiltonian::XC::LibXCGGA});
 const auto kOrtho  = NAMES(Ortho, {"Cholesky",Cholesky}, {"Eigen",Eigen}, {"SVD",SVD}, {"Auto",Auto}, {"CholeskyPivoted",CholeskyPivoted}, {"Orthonormal",Orthonormal});
+//! The expert gap rule's three calibrations (policy OrthoDropFloor), as the deck states them.
+static json OrthoGapRuleJson(const policy::OrthoGapRule& r) {return {{"gapRatio",r.gapRatio},{"lowFraction",r.lowFraction},{"floor",r.floor}};}
 const auto kCell   = NAMES(UnitCellKind, {"Uniform",UnitCellKind::Uniform}, {"Becke",UnitCellKind::Becke}, {"Auto",UnitCellKind::Auto});
 const auto kResolution = NAMES(Response::HubbardResolution, {"manifold",Response::HubbardResolution::Manifold},
                                {"slot",Response::HubbardResolution::Slot}, {"eigen",Response::HubbardResolution::Eigen});
@@ -553,6 +555,7 @@ json ToJson(const RunOptions& o)
             {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)}}},
             {"mesh",o.quadratureMeshKindOnly ? KindAloneJson(*o.quadratureMesh) : ToJson(o.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault()))},   // the kind alone round-trips as the kind alone
             {"solid",solid}};
+    if (o.orthoGapRule) out["orthoGapRule"]=OrthoGapRuleJson(*o.orthoGapRule);   // the expert gap rule (policy OrthoDropFloor), only when stated
     SymmetryChoicesToJson(o,out);   // only when stated
     if (o.dispersion!=Hamiltonian::Dispersion::None) out["dispersion"]=NameOf(o.dispersion,kDispersion);   // only when stated: older records reload unchanged
     return out;
@@ -865,6 +868,15 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     }
     else f.At("species");
     f.GetEnum("seed",o.seed,kSeed); if (j.contains("ortho")) { qchem::Ortho x{}; f.GetEnum("ortho",x,kOrtho); o.ortho=x; } else f.At("ortho"); f.Get("orthoTol",o.orthoTol);
+    if (j.contains("orthoGapRule"))   // STATED (expert, policy OrthoDropFloor): Auto's floor by the gap rule; absent = the precision floor
+    {
+        Fields g(f.At("orthoGapRule"),"orthoGapRule");
+        policy::OrthoGapRule r;
+        g.Get("gapRatio",r.gapRatio); g.Get("lowFraction",r.lowFraction); g.Get("floor",r.floor);
+        g.Done();
+        o.orthoGapRule=r;
+    }
+    else f.At("orthoGapRule");
     f.Get("imposeSymmetry",o.imposeSymmetry); f.Get("spins",o.spins); f.GetEnum("accelerator",o.accelerator,kAcc);
     SymmetryChoicesFromJson(f,j,o);   // the stated subgroup and per-irrep occupations (every kind; the setups judge them)
     f.Get("label",o.label); f.Get("saveStateTo",o.saveStateTo);
@@ -1148,6 +1160,9 @@ static json NonPeriodicJson(const RunOptions& o, RunKind kind)
             {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)}}},
             {"mesh",ToJson(o.quadratureMesh.value_or(atom ? kAtomMeshDefault : kMolecularMeshDefault))}};
     if (o.exactExchange) j["xc"]["exactExchange"]=*o.exactExchange;   // the hybrid, only when stated (unstated = pure DFT)
+    if (!atom && o.ortho) j["ortho"]=NameOf(*o.ortho,kOrtho);           // a molecule's stated ortho (unstated = Auto), user 2026-12-19
+    if (o.orthoTol!=0.0) j["orthoTol"]=o.orthoTol;                       // a stated floor (policy OrthoDropFloor), only when stated
+    if (o.orthoGapRule) j["orthoGapRule"]=OrthoGapRuleJson(*o.orthoGapRule);   // the expert gap rule, only when stated
     if (!o.spins.empty()) j["spins"]=o.spins;   // a widening restore's per-site seed (policy SpinWiden), only when stated
     SymmetryChoicesToJson(o,j);   // the stated subgroup / occupations, only when stated
     {

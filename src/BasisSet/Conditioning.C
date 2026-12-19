@@ -11,8 +11,9 @@ export namespace qchem::BasisSet
 //! \c conditioning summary one level into the caller's context (its \c basis section), plus ONE \c [basis trim] line, printed
 //! whether or not a run report is open.  Reads the analytic S only, so a facade can run it before any grid exists.  Edits
 //! nothing.  S does not depend on spin, so there is one row per block.
-//! \return the redundant-function count from the spectral-gap detector (0 == well conditioned).
-template <class T> size_t ReportConditioning(const tBasisSet<T>& bs);
+//! \return the redundant-function count: the AOs a pivoted Cholesky drops under the overlap eigenvalue floor \a dropFloor (the policy
+//! layer's, OrthoDropFloor: the precision floor unless the run states one; 0 == well conditioned).
+template <class T> size_t ReportConditioning(const tBasisSet<T>& bs, double dropFloor);
 
 //! \brief The smallest eigenvalue of S over every block of \a bs: how strongly the orthonormal frame amplifies an error in a
 //! matrix element (\f$\delta H' \lesssim \delta H/\lambda_{\min}\f$).  The solid facade's restart rule for a pilot run whose

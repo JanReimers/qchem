@@ -48,7 +48,11 @@ namespace {
 //! THE MOLECULAR RUN'S ORTHO CHOICE (Auto: no molecular deck key states one): the run's frames (\c CalculationImp::Frames) are built on
 //! it, and every wave function and the mesh audit solve on them (user ruling Q4 2026-12-14: the calculation builds the run's solver and
 //! owns it).  The mesh audit used plain Cholesky until 2026-12-14, another frame than the SCF's wherever Auto drops a near-null mode.
-OrthoChoice MoleculeCalculation::FramesOrtho() const {return {.ortho=kMoleculeDefaultOrtho};}
+OrthoChoice MoleculeCalculation::FramesOrtho() const
+{
+    return {.ortho=itsSetup->opts.ortho.value_or(kMoleculeDefaultOrtho), .tol=itsSetup->opts.SolverTruncation()};
+}
+policy::OrthoFloorInputs MoleculeCalculation::FramesOrthoFloor() const {return {itsSetup->opts.orthoTol, itsSetup->opts.orthoGapRule};}
 
 //! THE SAD BOOTSTRAP'S SIBLING (\c SCFIterator::seed_sibling_t; lane G 2026-12-11): Dirac exchange (alpha 2/3) on the run's mesh, over the
 //! run's OWN one-electron part.  Any Hamiltonian that \c RequiresDensityMatrix() bootstraps a matrix-free seed through it: HF, and a
@@ -267,7 +271,7 @@ void MoleculeCalculation::BuildHamiltonian()
         rpt::Set("engine",     opts.molecule.engine  == Engine::LibCint  ? "libcint"   : "mnd");
         rpt::Set("angular",    opts.molecule.angular == Angular::Spherical ? "spherical" : "cartesian");
         rpt::Set("nFunctions", (long)BasisView()->GetNumFunctions());
-        qchem::BasisSet::ReportConditioning(*BasisView());
+        qchem::BasisSet::ReportConditioning(*BasisView(), policy::UniformOrthoFloor(FramesOrthoFloor()));
     }   // THE BASIS SECTION CLOSES HERE (D-REPORT-TREE-REVIEW B2): the seed the iterator builds next is the RUN's, not the basis's -- it
         // filed under basis ▸ seedDensity / seedHamiltonian, while the solid files it at the run's level, as here now.
     // THE GRAPH CALLS own the pair and keep the order (V-CALC-IMP step C): the previous iterator dies before the Hamiltonian and the

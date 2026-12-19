@@ -7,39 +7,6 @@ import qchem.Blaze;
 
 namespace qchem {
 
-// Gap-detection auto-tolerance (doc/GPWPlan §1 step 2).  Given the ASCENDING overlap eigenvalues w, decide
-// how many leading NEAR-NULL modes to drop -- without the user guessing a tolerance:
-//   (1) force-drop w<=0 (indefinite from roundoff -- Cholesky would fail, canonical ortho must not sqrt them);
-//   (2) in the LOW spectrum (below kLowFrac*max, where an over-complete null CLUSTER lives) find the largest
-//       consecutive ratio w[i+1]/w[i]; a ratio > kGapRatio is a CLEAN spectral gap -> cut there;
-//   (3) else (a smoothly over-complete basis: no clean gap, a geometric ramp) fall back to the ABSOLUTE
-//       singularity floor kEpsFloor -- drop every mode below it.  Absolute, NOT wmax-relative: an
-//       over-complete basis can have a huge wmax (measured 8.9e7), which would make a relative floor cut
-//       arbitrarily high; and a normal basis with a 1e-9 near-null needs the floor to actually reach it.
-// Returns {nDrop, gap ratio, clean?, the tolerance ACTUALLY APPLIED} (for a never-silent, self-explaining WARN).
-struct NullGap { size_t nDrop; double gapRatio; bool clean; double tol; };
-static NullGap detect_null_gap(const rvec_t& w)
-{
-    static constexpr double kGapRatio = 30.0;   //!< a >30x consecutive jump in the low spectrum = a clean gap
-    static constexpr double kLowFrac  = 1e-3;   //!< only hunt the null/physical gap below max*kLowFrac
-    static constexpr double kEpsFloor = 1e-8;   //!< ABSOLUTE singularity floor (no-clean-gap fallback)
-    const size_t n = w.size();
-    if (n==0) return {0, 1.0, true, 0.0};
-    const double wmax = w[n-1];
-    size_t k = 0;                                // (1) leading non-positive
-    while (k<n && w[k] <= 0.0) ++k;
-    size_t cut = k; double bestR = 1.0;          // (2) largest low-spectrum ratio
-    for (size_t i=k; i+1<n && w[i] < wmax*kLowFrac; ++i)
-    {
-        const double r = w[i+1]/w[i];
-        if (r > bestR) { bestR = r; cut = i+1; }
-    }
-    if (bestR > kGapRatio) return {cut, bestR, true, w[cut>0?cut-1:0]};     // clean gap: tol = last dropped eig
-    size_t m = k;                                                          // (3) ambiguous -> absolute floor
-    while (m<n && w[m] < kEpsFloor) ++m;
-    return {m, bestR, m==0, kEpsFloor};
-}
-
 //-----------------------------------------------------------------------------
 //  Internal helpers — not exported.  Template on V/Vd types so Blaze can use
 //  typed (triangular, etc.) matrix BLAS paths for each solver variant.
@@ -132,27 +99,17 @@ template <class T> void LASolverEigen<T>::Rescale(mat_t<T>& V, const rvec_t& w)
 template <class T> void LASolverEigen<T>::Truncate(mat_t<T>& U, rvec_t& w, double tol)
 {
     assert(U.columns() == w.size());
+    if (!(tol>=0.0)) throw std::invalid_argument("LASolverEigen: the eigenvalue floor must be >= 0 (the gap-detecting tol < 0 left the library "
+                                                 "2026-12-19: the policy layer states the floor)");
     const size_t n = w.size();
     size_t index = 0;
-    bool ambiguous = false; double gapRatio = 0.0, appliedTol = tol;
-    if (tol < 0.0)                                  // AUTO tolerance: gap detection (doc/GPWPlan §1 step 2)
-    {
-        const NullGap g = detect_null_gap(w);
-        index = g.nDrop; gapRatio = g.gapRatio; ambiguous = (index>0 && !g.clean); appliedTol = g.tol;
-    }
-    else                                            // EXPLICIT floor (tol=0 keeps everything -- PSD w>0)
-        for (auto v : w) { if (v < tol) index++; else break; }
+    for (auto v : w) { if (v < tol) index++; else break; }   // tol=0 keeps everything (PSD w>0)
 
     if (index == 0) return;
-    // NEVER SILENT (doc/GPWPlan §1 step 3): every drop is reported on cerr with the evidence, INCLUDING the
-    // tolerance actually applied (a clean gap's boundary eig, or the absolute floor for a smooth over-complete
-    // ramp -- e.g. an even-tempered basis, whose overlap is a geometric ramp with no clean spectral gap).
+    // NEVER SILENT (doc/GPWPlan §1 step 3): every drop is reported on cerr with the evidence and the floor applied.
     std::cerr << "[ortho] dropped " << index << " near-null overlap mode(s) of " << n
               << " (min eig=" << w[0] << ", first kept=" << (index<n ? w[index] : 0.0) << "; ";
-    if (tol < 0.0 && !ambiguous) std::cerr << "AUTO clean gap: ratio " << gapRatio << " at eig " << appliedTol;
-    else if (tol < 0.0)          std::cerr << "AUTO no clean gap (max ratio " << gapRatio
-                                           << ") -> dropped below floor " << appliedTol;
-    else                         std::cerr << "explicit tol " << tol;
+    std::cerr << "floor " << tol;
     std::cerr << ")" << std::endl;
 
     assert(U.rows() == U.columns());
@@ -364,7 +321,7 @@ LASolverCholesky<T>::BackTransform(const mat_t<T>& Uprime) const
 // Right-looking outer-product form on the full Hermitian matrix (n is a basis block, ~10^2: O(n^3/3), one-time).  Step k: the
 // residual diagonal of the trailing block, the tie band around its largest, the lowest original index in the band swapped to k,
 // row k of U formed, the trailing block downdated.
-template <class T> size_t PivotedCholeskyTieStable(mat_t<T>& A, std::vector<size_t>& piv, double tol)
+template <class T> size_t PivotedCholeskyTieStable(mat_t<T>& A, std::vector<size_t>& piv, double tol, size_t maxRank)
 {
     const size_t n=A.rows();
     assert(A.columns()==n);
@@ -376,7 +333,7 @@ template <class T> size_t PivotedCholeskyTieStable(mat_t<T>& A, std::vector<size
     const double stop=(tol<0.0) ? n*eps*maxDiag : tol;
     const double tieBand=kTieRoundoff*n*eps*maxDiag;
     size_t k=0;
-    for (;k<n;++k)
+    for (;k<n && k<maxRank;++k)
     {
         double dmax=-std::numeric_limits<double>::infinity();
         for (size_t j=k;j<n;++j) dmax=std::max(dmax, std::real(A(j,j)));
@@ -402,8 +359,8 @@ template <class T> size_t PivotedCholeskyTieStable(mat_t<T>& A, std::vector<size
     }
     return k;
 }
-template size_t PivotedCholeskyTieStable<double>(mat_t<double>&, std::vector<size_t>&, double);
-template size_t PivotedCholeskyTieStable<dcmplx>(mat_t<dcmplx>&, std::vector<size_t>&, double);
+template size_t PivotedCholeskyTieStable<double>(mat_t<double>&, std::vector<size_t>&, double, size_t);
+template size_t PivotedCholeskyTieStable<dcmplx>(mat_t<dcmplx>&, std::vector<size_t>&, double, size_t);
 
 template <class T> void LASolverCholeskyPivoted<T>::SetBasisOverlap(const OverlapSpectrum<T>& spectrum)
 {
@@ -411,28 +368,10 @@ template <class T> void LASolverCholeskyPivoted<T>::SetBasisOverlap(const Overla
     const size_t n = S.rows();
     mat_t<T> Sm(S);                                       // plain copy: the factor is written in place
     std::vector<size_t> piv(n);
-    double tol = itsTruncationTolerance;
-    if (tol < 0.0)                                        // AUTO: pivot floor at the MIDDLE of the eigenvalue gap
-    {
-        // Eigen-analyse S (cheap: one-time, small n×n) and put the pivot cut at the geometric MIDDLE of the
-        // near-null/physical spectral gap the detector finds (user 2026-07-25) -- so the tol adapts to the
-        // system's own spectrum instead of a fixed floor.  A pivot is a residual self-overlap ~ eigenvalue
-        // scale, so the gap-middle cleanly separates the redundant cluster from the physical modes.
-        const rvec_t& w=spectrum.Eigenvalues();          // ascending; built once, on the first ask (Q6)
-        const NullGap g = detect_null_gap(w);
-        if (g.nDrop == 0) tol = 0.0;                     // nothing near-null -> keep all (pstrf full rank)
-        else
-        {
-            const double lo = w[g.nDrop-1];              // last near-null eigenvalue (may be <=0 from roundoff)
-            const double hi = w[g.nDrop];                // first physical eigenvalue
-            tol = (lo > 0.0) ? std::sqrt(lo*hi) : hi*1e-3;   // geometric middle of the gap (or a decade below hi)
-        }
-    }
-    // Pivoted Cholesky: P^T S P = U^H U, greedy largest-residual pivoting with a DETERMINISTIC tie rule (roundoff-equal
-    // residuals: the lowest AO index is kept first); rank m = where the residual pivot falls below tol.  piv[k] = the ORIGINAL
-    // AO index now at permuted position k.
+    // Kept while the residual pivot exceeds the floor (ties broken to the lowest AO index).
+    const double tol = itsTruncationTolerance;
     const size_t m = PivotedCholeskyTieStable(Sm, piv, tol);
-    assert(m>0 && m<=n);
+    if (m==0) throw std::logic_error("LASolverCholeskyPivoted: no AO kept (the overlap block has no positive residual)");
     // U_1 = leading m×m factor of the m kept (permuted) functions.  Orthonormalise: V_1 = U_1^{-1} (V_1^H S_11 V_1 = I).
     mat_t<T> V1 = blazem::submatrix(Sm, 0, 0, m, m);
     for (size_t i=0;i<m;++i) for (size_t j=i+1;j<m;++j) V1(j,i)=T(0);   // the factor's strict-lower is undefined
@@ -455,7 +394,7 @@ template <class T> void LASolverCholeskyPivoted<T>::SetBasisOverlap(const Overla
     // cut is visible even when nothing is dropped.
     double dmin = itsD[0];
     for (double v : itsD) dmin = std::min(dmin, v);
-    std::cerr << "[ortho] CholeskyPivoted: tol=" << tol << (itsTruncationTolerance<0.0 ? " (auto)" : "")
+    std::cerr << "[ortho] CholeskyPivoted: tol=" << tol
               << "  kept " << m << " of " << n << " AO function(s); min kept residual pivot "
               << dmin*dmin;
     if (m < n)
@@ -480,21 +419,20 @@ template <class T> mat_t<T>
 LASolverCholeskyPivoted<T>::BackTransform(const mat_t<T>& Uprime) const { return itsV * Uprime; }
 
 //=============================================================================
-//  LASolverAuto -- eigen-analyse S, then pick Cholesky (well-conditioned) or Eigen(auto tol) (near-null).
+//  LASolverAuto -- count the overlap eigenvalues under the policy's lambda_min: none -> plain Cholesky, else Eigen (canonical) at lambda_min.
+//  User ruling 2026-12-19, "2. (A) Eigen": a count-matched pivoted Cholesky drops whole AOs, which costs variational freedom the canonical
+//  drop keeps (SL_Ar LDA on the Slater 24 pool: Eigen +1.19 uHa vs NIST, pivoted +4.32 uHa).  CholeskyPivoted stays a STATED choice.
 //=============================================================================
 
 template <class T> void LASolverAuto<T>::SetBasisOverlap(const OverlapSpectrum<T>& S)
 {
-    const rvec_t& w=S.Eigenvalues();               // ascending -- the "eigen analysis", built once and shared with the Eigen fallback (Q6)
-    const NullGap g = detect_null_gap(w);          // 0 droppable modes <=> S is safe for Cholesky
-    if (g.nDrop == 0)
+    const rvec_t& w=S.Eigenvalues();               // ascending, built once and shared (Q6)
+    size_t nDrop=0;
+    while (nDrop<w.size() && w[nDrop]<itsLambdaMin) ++nDrop;
+    if (nDrop == 0)
         itsImpl = std::make_unique<LASolverCholesky<T>>();
     else
-    {
-        std::cerr << "[ortho] Auto: overlap has " << g.nDrop << " near-null mode(s) (min eig=" << w[0]
-                  << ") -> canonical Eigen orthogonalisation instead of Cholesky." << std::endl;
-        itsImpl = std::make_unique<LASolverEigen<T>>(-1.0);   // <0 = AUTO gap-detection tol (re-WARNs the drop)
-    }
+        itsImpl = std::make_unique<LASolverEigen<T>>(itsLambdaMin);   // Truncate drops exactly the nDrop under the floor and reports them
     itsImpl->SetBasisOverlap(S);
 }
 

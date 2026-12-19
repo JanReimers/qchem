@@ -18,9 +18,10 @@ export namespace qchem::policy
 //! k444 (λ_min 1.5e-9) shows one too, harmlessly: a small nnW there is the column telling a reader the near-null space is NOT the story.
 inline constexpr double kNearNullTraceLambda=1e-4;
 
-//! The basis's near-null subspace for the trace at \c kNearNullTraceLambda, built once from its cached overlap \a spectrum (shared with the
-//! run's frames), and the policy row: the level, the directions found, λ_min, and whether the column shows.
-std::shared_ptr<const NearNullSubspace> NearNullTrace(const SpatialBlockedSpectrum& spectrum);
+//! The near-null subspace of the run's \a frames' KEPT spans for the trace at \c kNearNullTraceLambda (user ruling 2026-12-19: nnW reads
+//! what the frames keep, so it counts the kept directions between the floor lambda_min and the level), and the policy row: the level, the
+//! directions found, their λ_min, and whether the column shows.
+std::shared_ptr<const NearNullSubspace> NearNullTrace(const Blocked_LASolver& frames);
 //! The policy row of a kind whose basis has no near-null directions to watch, saying \a why (a plane-wave basis is orthonormal).
 void ReportNoNearNullTrace(const std::string& why);
 

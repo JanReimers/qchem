@@ -7,9 +7,9 @@ import qchem.Reporting;
 namespace qchem::policy
 {
 
-std::shared_ptr<const NearNullSubspace> NearNullTrace(const SpatialBlockedSpectrum& spectrum)
+std::shared_ptr<const NearNullSubspace> NearNullTrace(const Blocked_LASolver& frames)
 {
-    auto nn=std::make_shared<const NearNullSubspace>(spectrum, kNearNullTraceLambda);
+    auto nn=std::make_shared<const NearNullSubspace>(frames, kNearNullTraceLambda);
     const size_t n=nn->Directions();
     qchem::report::json detail={{"lambdaBelow",kNearNullTraceLambda},{"directions",n}};
     if (n==0)

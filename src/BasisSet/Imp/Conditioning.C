@@ -20,7 +20,7 @@ template <class T, class F> static void ForEachBlockWithSpectrum(const tBasisSet
     bs.ForEachBlock([&]<class U>(size_t, const Orbital_1E_IBS<U>* b) {f(b, sp.template Of<U>(SpatialIrrep(b->GetSymt())));});
 }
 
-template <class T> size_t ReportConditioning(const tBasisSet<T>& bs)
+template <class T> size_t ReportConditioning(const tBasisSet<T>& bs, double dropFloor)
 {
     namespace rpt = qchem::report;
     size_t removed=0, wouldDrop=0, nBlocks=0;
@@ -43,7 +43,7 @@ template <class T> size_t ReportConditioning(const tBasisSet<T>& bs)
         }
         // REDUNDANT AOs, a REPORT: what a pivoted Cholesky would drop (empty on a healthy basis).  Nothing is removed here -- the
         // trim that removes LMultiplets is the vet stage (basis.autoTrim); the key said "removed" once and was read as a removal.
-        for (size_t idx : PivotedCholeskyDrops(sp))
+        for (size_t idx : PivotedCholeskyDropsBelow(sp, dropFloor))
         {
             rpt::Row r("redundant");
             rpt::Set("irrep", label);
@@ -106,8 +106,8 @@ template <class T> std::optional<SingularOverlap> NumericallySingularOverlap(con
 
 template std::optional<SingularOverlap> NumericallySingularOverlap<double>(const tBasisSet<double>&);
 template std::optional<SingularOverlap> NumericallySingularOverlap<dcmplx>(const tBasisSet<dcmplx>&);
-template size_t ReportConditioning<double>(const tBasisSet<double>&);
-template size_t ReportConditioning<dcmplx>(const tBasisSet<dcmplx>&);
+template size_t ReportConditioning<double>(const tBasisSet<double>&, double);
+template size_t ReportConditioning<dcmplx>(const tBasisSet<dcmplx>&, double);
 template double MinOverlapEigenvalue<double>(const tBasisSet<double>&);
 template double MinOverlapEigenvalue<dcmplx>(const tBasisSet<dcmplx>&);
 

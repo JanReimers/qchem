@@ -22,6 +22,7 @@ export import qchem.SCFAccelerator.Factory;     // SCFAccelerators::Type, Schedu
 export import qchem.SCFRecipe;                  // SCFRecipe
 export import qchem.SCFParams;                  // SCFParams (R10: the run's SCF settings live in the options)
 export import qchem.Accuracy;                   // AccuracyTarget
+export import qchem.OrthoDropFloorPolicy;       // policy::OrthoGapRule (the expert gap rule's calibrations, orthoGapRule)
 export import qchem.BasisSet.Radial.Factory;    // BasisSet::Radial::Type, BasisSetAccuracy (the atom's exponent pool)
 import qchem.Types;                             // rvec3_t
 
@@ -264,8 +265,12 @@ struct RunOptions
     //! count at it), two readers.  The solver reads it only when it truncates (\c SolverTruncation); the solid default, Cholesky, does
     //! not, so there the floor is the trim's alone (OpenWork §3 "solid.orthoTol has two meanings", user feedback 36, 2026-11-12).
     double       orthoTol = 0.0;
-    //! \brief The tolerance handed to the ortho SOLVER: \c orthoTol when \c ortho truncates (Eigen, SVD, CholeskyPivoted), else 0 --
-    //! Cholesky, Auto (it finds its own gap) and Orthonormal take none.
+    //! \brief THE EXPERT GAP RULE for Auto's drop floor (policy OrthoDropFloor, user 2026-12-19: "keep gap rule as expert option"):
+    //! absent (the default) = the precision floor \c policy::kOrthoPrecisionFloor; present = each block's lambda_min from its own
+    //! spectrum by the gap rule, with these three calibrations.  A stated \c orthoTol > 0 still wins.  Read only when \c ortho is Auto.
+    std::optional<policy::OrthoGapRule> orthoGapRule;
+    //! \brief The tolerance handed to a TRUNCATING ortho solver: \c orthoTol for Eigen, SVD and CholeskyPivoted, else 0 -- Cholesky and
+    //! Orthonormal take none, and Auto's floor is resolved per block by policy OrthoDropFloor (\c CalculationImp::Frames).
     double SolverTruncation() const
     { return (ortho==qchem::Eigen || ortho==qchem::SVD || ortho==qchem::CholeskyPivoted) ? orthoTol : 0.0; }
     //! \brief THE MAGNETIC DECORATION: one entry per cell site, +1 / -1 / 0, naming which sublattice each

@@ -947,7 +947,10 @@ const Blocked_LASolver& CalculationImp::Frames() const
     if (!itsFrames)
     {
         if (!itsBasis) throw std::logic_error("["+Tag()+"] the run's frames were asked for with no basis built");
-        itsFrames=std::make_unique<const Blocked_LASolver>(itsBasis->GetOverlapSpectrum(), FramesOrtho());
+        const policy::OrthoFloorInputs floor=FramesOrthoFloor();
+        const OrthoChoice choice=policy::OrthoDropFloor(FramesOrtho(), floor, itsBasis->GetOverlapSpectrum());   // Auto's per-block lambda_min
+        itsFrames=std::make_unique<const Blocked_LASolver>(itsBasis->GetOverlapSpectrum(), choice);
+        policy::ReportOrthoDropFloor(choice, floor, *itsFrames);
         if (itsFrames->DroppedModes()>0) { report::Scope ortho("ortho"); itsFrames->ReportConditioning(); }   // conditioning, ONCE
     }
     return *itsFrames;
@@ -960,7 +963,7 @@ std::shared_ptr<const NearNullSubspace> CalculationImp::NearNullTrace() const
         if (!itsBasis) throw std::logic_error("["+Tag()+"] the nnW column's subspace was asked for with no basis built");
         itsNearNullTraceAsked=true;
         if (const auto why=NoNearNullTraceBecause()) policy::ReportNoNearNullTrace(*why);
-        else                                         itsNearNullTrace=policy::NearNullTrace(itsBasis->GetOverlapSpectrum());
+        else                                         itsNearNullTrace=policy::NearNullTrace(Frames());   // the KEPT spans (user 2026-12-19)
     }
     return itsNearNullTrace;
 }
