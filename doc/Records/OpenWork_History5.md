@@ -5748,3 +5748,48 @@ policy row.  Short 2503/2503 0 movers vs land117, panel|periodic 32/32 0 movers 
 The row as it stood:
 
 | **A pilot regrid's `grids` record prints the round-0 ball** (lane S 2026-12-18, the TZV2P / DZVP round-1 setup diff; owner lane B, SetupRegrid) | after a verdict raise (density ball cutoffFactor 2 -> 4), the re-converged point's `grids` block still prints `densityEcutFloor` and `cutoffFactor` of round 0 (TZV2P 30.0031 Ha / 2, DZVP 20.78 Ha / 2), while the same round's LadderDensityBall row decides cf 4 and the ladder is built on it (L0 60.01 / 41.56 Ha). The record lags the setup it describes, so a reader of the report (or the restate line) sees grids the run did not use | make `Regridded(edit)` refresh the grids record (or file the edited values) and gate it: after a pilot raise, the report's cutoffFactor equals the LadderDensityBall's. Logs: `~/Code/qchem6-runs/cloud/20261218-155028/tzv2p-deck-rerun/deck/*/console.log` (round 1 from line 984), the 20261217 DZVP console |
+## ✅ The derived pair routing admitted a coarse level that seats the near-null pairs (closed 2026-12-18, lane S; d700f5672 + e6adab9f7, land120 a4a0ba384)
+
+**The failure.**  LiCoO₂ PBE+U 3.32 k222 TZV2P (Voltage deck): the derived routing tolerance 1.47e-4 (policy PairRoutingEps, ε / η(α_max))
+FAILS its SCF (12m47s on the box); the same deck at a stated 1e-7 converges, E −185.0234425, 63 iterations, 17 min, 17.3 GB.  The DZVP
+twin at its derived 1.99e-4 converges (E −185.0071969, 72 iterations, 45 min, 6.0 GB) but 65 μHa from the stated-1e-7 run
+(E −185.0072624, 59 iterations, 65 min, 7.1 GB; inside ε·N 4e-4), and its restored [F,D] at round 0's D is 16× worse.
+
+**The cause is a STEP, not a smooth law.**  The ladder's coarse levels depend on the tolerance only through
+ecoarse = PairRoutingEcut(2α_min, ε) = 2·(2α_min)·ln(1/ε) (RasterLadder PlanLevels).  A loose ε lets the ladder keep a COARSE level
+that seats the most diffuse pair products (2α_min 0.065 bohr⁻²), exactly the pairs that span S's near-null directions, and a
+routing error there is amplified 1/λ_min.  Sweep (DZVP round-0 D restored, round-0 grids stated, ONE iteration, run dirs
+`~/Code/qchem6-runs/LiCoO2/lane-s-gdmgate/route_*`):
+
+| ε_route | ladder | Hartree near-null quotient R (λ 1.24e-4) | [F,D] at D0 | row-1 E | s / iteration |
+|---|---|---|---|---|---|
+| 1e-3 | 2 levels, coarsest 1.299 Ha | −3.750 | 3.30e-3 | −185.376399 | 11.0 |
+| 1.99e-4 (derived) | 2 levels, coarsest 1.299 Ha | −3.745 | 3.83e-3 | −185.376497 | 11.8 |
+| 3e-5 | 1 level, coarsest 5.195 Ha | −1.604 | 8.10e-4 | −185.376093 | 31.5 (one sample) |
+| 1e-5 | 1 level | −1.604 | 2.22e-4 | −185.376003 | 12.7 |
+| 1e-6 | 1 level | −1.604 | 2.14e-4 | −185.376004 | 15.0 |
+| 1e-7 | 1 level | −1.604 | 2.12e-4 | −185.376003 | 10.3 |
+| 1e-9 | 1 level | −1.604 | 2.12e-4 | −185.376003 | 17.1 |
+
+Below the step the quotient is flat to four digits; the residual −1.604 is not routing (the grids / Vee_Fit near-null breach, lane A).
+Per-iteration cost at fixed grids is flat, so tight routing is cheap; the DZVP wall difference was the pilot's path (four rounds vs three).
+A pure λ ratio over-triggers: Li k444 (ε 1e-7, λ_min 1.5e-9, ratio 68) is harmless because no level takes its diffuse pair.  So the rule
+reads the ladder STRUCTURE.
+
+**The ruling.**  User 2026-12-18 (via the controller): *"Let's record all the decisions and the numbers that decide things, in
+CurrentReport ... then if we get a few examples that need step 3, we can just read the console log and see what happened and why ...
+avoid doing extra runs to see what happened."*  Controller: build step 1 (the bound) and step 2 (the ladder at both tolerances), defer
+step 3 (a measured Hartree difference); switch DERIVED routes only (the calibration route reports); a stated value wins.
+
+**The fix** (`qchem.PairRoutingNearNullPolicy`, SolidCalculation BuildPoint, `SolidSetup::WithPairRouting`):
+1. Bound: eps_ref = min(eps_run, λ_min (gap/4)/|H|).  RIGOROUS formula `NearNullRoutingEps`; CALIBRATIONS `kNearNullGapScale` 0.1 Ha
+   (LiCoO₂ gaps 0.094 / 0.098 Ha) and `kNearNullOperatorScale` 16 Ha (the fitted Hartree range ±16.12 Ha).  DZVP 1.9e-7, TZV2P ≈2e-9.
+2. Ladder check: `PredictRasterLadderSizes` at both tolerances; same levels → "same ladder, keep"; different → a derived route over a
+   basis recipe is rebuilt at eps_ref ("SWITCHED"), a pre-built basis warns, the calibration route warns "would switch, not applied".
+   Not judged: relCutoff > 0, stated mgrid levels, λ_min ≤ 0.  Every deciding number is in the row's detail json under `policy`.
+
+**Verdict.**  DZVP deck with the switch: "SWITCHED pairRoutingEps 0.000199 -> 1.93e-07", converged E −185.0072624 (the stated-1e-7
+energy to 0.1 μHa) in 58 iterations, 48 min, 7.25 GB.  Landing tiers (post-merge on main 5c5682054): short 2511/2511, 0 of 2475 moved vs
+land119; panel + periodic 32/32, 0 of 30 moved; MnO₂ _Long trio stated 0.01, not judged.  No row switches or would switch anywhere
+(short: 31 derived + 37 calibration rows; panel: 9 + 12).  7 unit tests in UTCalculation.  Remainders (TZV2P with the switch, the fixed
+gap scale, runs with no report, step 3) stay in the live row.
