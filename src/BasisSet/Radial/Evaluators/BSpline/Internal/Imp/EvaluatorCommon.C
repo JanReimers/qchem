@@ -116,11 +116,7 @@ template <size_t K> void Cache4<K>::Register(Cache4_Client * eval)
     geval->Register(&grouper); //insert this eval's splines (lossless keying across grids)
     if (size_t(geval->Getl())>itsMaxl) itsMaxl=geval->Getl();
     GridData<K>& gd=ensureGrid(geval->GetGrid());
-    //
-    //  Drop any cached Rk now stale w.r.t. the (possibly) raised itsMaxl -- see Cache4::Register.
-    //  Evicted entries are recreated on the next loop_4.
-    //
-    ::qchem::Cache4::Register(eval);
+    //  No eviction (R2.23): an Rk built below a raised l is regrown on its next lookup (Level, Cache4::loop_4).
 
     //  Invalidate THIS grid's Rk moment tables: the unique-spline set and/or itsMaxl may have grown.
     //  We do NOT rebuild here -- a heavy atom registers s,p,d,f (one Register each) before any integral,

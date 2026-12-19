@@ -2782,3 +2782,17 @@ The row as filed:
 The row as filed:
 
 | [G4] **`deck::Build` folds into `deck::Prepare`: one factory shape** (lane A 2026-12-15, the remainder of OOD "Deck: Run / Vet / View", closed; owner lane G, which owns pybind) | `Prepare` (any kind, `unique_ptr<Calculation>`) and `Build` (the solid, `unique_ptr<SolidCalculation>` + a `SolidCalculation::Observer`) are one path already (`Build` = `PrepareOf`), but two doors.  `Build` stays because the binding names it (`qchem_py.cpp`, `qcb_api.h`: the GUI's periodic run) | lane G: move the binding onto `Prepare` with the neutral `Calculation::OnIteration` observer, then retire `Build` (its tests: `Deck.C`, `ForceFacade.C`, `FacadeMatrix.C`, gpwprobe, `GPW/MnO2.C`) · `src/Calculation/Deck.C` |
+
+## ✅ R2.23 -- the atomic Rk cache grows on demand; evict-on-register deleted (closed 2026-12-19, lane H; lane-h-rkgrow 3ec4f85ec)
+
+Each `Cache4` entry records the Level it was built at; the radial caches (Gaussian, Slater, BSpline) state the Level an entry needs now
+(`grouper.LMax` over its four exponents / splines), and `loop_4` rebuilds an entry only when its level is below that.  Deleted:
+`Cache4::Register`'s sweep, `Cacheable4::isSupported` / `Rk::isSupported` (and its Imp unit), the `Rk::LMax` virtual.  The fix is the row's
+"demand-grow", taken lazily per entry rather than by a basis declaring its worst-case `sym_t`: no sweep, no hub face, LMax stays in the
+radial layer (Level is a generic size_t in Cache4).  Evidence: UTRadial_BS 121/121; the S5a census identical to main (SL Z92 15475
+inserts, SG Z54 99714: an atom registers every channel before its first integral, so nothing regrows today); short tier 2515/2515, 0 of
+2486 moved vs land121.  `Cache2::Register` keeps its own isSupported sweep (its only clients return false, never evict): not this row.
+
+The live row, verbatim:
+
+| **R2.23** | Atomic Rk cache sizes by incremental `LMax` discovery + evict-on-register (`Cache4::Register`, `Rk::isSupported`) | Demand-grow: basis declares worst-case `sym_t` at registration, `Rk` grows monotonically, eviction deleted; bit-identical · H2 R2.23 |
