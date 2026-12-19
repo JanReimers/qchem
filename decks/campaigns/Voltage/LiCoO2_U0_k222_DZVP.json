@@ -1,0 +1,82 @@
+{
+ "structure": {
+  "name": "LiCoO2_R3m_QErelaxU332",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     2.689490025796554,
+     -1.5527777833352039,
+     8.887594031091414
+    ],
+    [
+     0.0,
+     3.1055555760240297,
+     8.887594031091414
+    ],
+    [
+     -2.689490025796554,
+     -1.5527777833352039,
+     8.887594031091414
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Co",
+    "frac": [
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   {
+    "el": "Li",
+    "frac": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.2394548792,
+     0.2394548792,
+     0.2394548792
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.7605451208,
+     0.7605451208,
+     0.7605451208
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  2,
+  2,
+  2
+ ],
+ "basis": {
+  "data": "DZVP_MOLOPT_SR_PBE",
+  "angular": "spherical"
+ },
+ "solid": {
+  "meshSymmetric": false
+ },
+ "label": "LiCoO2 R-3m PBE (U = 0), NM, aufbau (kT 0), imposed, k222, DZVP-MOLOPT-SR, at QE's U=3.32 k666 vc-relax cell. Pin-10 independent route for LiCoO2_U332_k222_DZVP (controller 2026-12-18, user '2. yes, CP2K U=0 pair'): that deck with U = 0 and nothing else changed; oracle ~/Code/cp2k-runs/LiCoO2/pin10/licoo2_U0_k222_qerelax_c{800,1200}.inp, banked in doc/Records/CP2Kresults.md.  Route: Becke at eps 1e-4",
+ "spin": "UnPolarized",
+ "imposeSymmetry": true,
+ "state": {
+  "save": "auto"
+ },
+ "accuracy": 0.0001,
+ "mesh": {
+  "cellKind": "Becke"
+ }
+}
