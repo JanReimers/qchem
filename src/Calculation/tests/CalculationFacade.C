@@ -1566,3 +1566,28 @@ TEST(CalculationFacade, AHoleLevelHeldInTheNearNullDirectionsFlagsN)
     }
     fs::remove_all(dir);
 }
+
+// THE SALC SEGFAULT AT 0.008 BOHR, end to end (lane S 2026-12-19; the reader's own gate is Gaussian94Reader.TwoSitesCloserThanThe
+// RadialMatchEachKeepTheirContractions).  The same contrived pair at 0.008 bohr apart with s 0.4 and 2.0: the basis reader dropped the second
+// H's functions (GaussianRF's 0.01-bohr centre match, scanned over every site), and the imposed run's SALC build dereferenced a null image
+// in Release.  Now both sites keep their basis and the run converges.
+TEST(CalculationFacade, TwoSitesCloserThanTheRadialMatchBuildAWholeImposedBasis)
+{
+    namespace fs=std::filesystem;
+    const fs::path dir=fs::path(testing::TempDir())/("qchem_UT_closeH_"+std::to_string(::getpid()));
+    fs::remove_all(dir); fs::create_directories(dir);
+    const fs::path basis=dir/"h_two_s.bsd";
+    std::ofstream(basis) << "H two s (contrived: CalculationFacade.TwoSitesCloserThanTheRadialMatchBuildAWholeImposedBasis)\nKIND all-electron\n\n!\n"
+                            "BASIS=\"H two s\"\n H   0\n S   1  1.00\n       0.40000000      1.00000000\n"
+                            " S   1  1.00\n       2.00000000      1.00000000\n ****\n";
+    Molecule h2;
+    h2.Insert(Site{1, rvec3_t(0,0, 0.004)});
+    h2.Insert(Site{1, rvec3_t(0,0,-0.004)});
+    RunOptions o{.multiplicity=3, .model=Model::HF, .molecule={.basis="h-two-s", .basisFile=basis.string()}};
+    o.imposeSymmetry=true;
+    o.occupations={{"Ag",1,0}, {"B1u",1,0}};
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2, o)).TakeValue();
+    (void)c->Converge();
+    EXPECT_TRUE(c->IsConverged());
+    fs::remove_all(dir);
+}

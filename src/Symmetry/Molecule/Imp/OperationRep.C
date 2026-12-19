@@ -25,7 +25,9 @@ rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const rma
                 rvec3_t d = C.center - img;
                 if (d*d <= tol2) { Bp = &C; break; }
             }
-        assert(Bp && "BuildOperationRep: no image LMultiplet -- R is not a symmetry of the basis");
+        // A THROW, not an assert (dead in Release, where the null Bp below was dereferenced: lane S 2026-12-19, a basis that had lost one
+        // site's functions): a broken invariant no caller can act on, as in the SymOp overload below.
+        if (!Bp) throw std::logic_error("BuildOperationRep: an LMultiplet has no image under the op -- R is not a symmetry of this basis");
 
         // The LMultiplet's own angular rep D(b,a) -- Cartesian or spherical, the builder does not distinguish.
         rmat_t D = B.rep->Rep(R);
