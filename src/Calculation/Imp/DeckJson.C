@@ -121,6 +121,9 @@ const auto kAcc    = NAMES(AccType, {"DIIS",AccType::DIIS}, {"GDM",AccType::GDM}
 const auto kRecipe = NAMES(SCFRecipe, {"Auto",SCFRecipe::Auto}, {"Insulator",SCFRecipe::Insulator},
                          {"MagneticInsulator",SCFRecipe::MagneticInsulator}, {"Metal",SCFRecipe::Metal});
 const auto kSignal = NAMES(SCFAccelerators::ScheduleSignal, {"Error",SCFAccelerators::ScheduleSignal::Error}, {"EnergyChange",SCFAccelerators::ScheduleSignal::EnergyChange});
+using GDMP = SCFAccelerators::GDMParams;
+const auto kGdmDirection = NAMES(GDMP::Direction, {"PolakRibiereCG",GDMP::Direction::PolakRibiereCG}, {"LBFGS",GDMP::Direction::LBFGS});
+const auto kGdmPartition = NAMES(GDMP::Partition, {"PerBlock",GDMP::Partition::PerBlock}, {"Joint",GDMP::Partition::Joint});
 const auto kSeed   = NAMES(SeedStrategy, {"Default",SeedStrategy::Default}, {"CoreGuess",SeedStrategy::CoreGuess}, {"Uniform",SeedStrategy::Uniform},
                                          {"SAD",SeedStrategy::SAD}, {"IonicSAD",SeedStrategy::IonicSAD});
 const auto kSpin   = NAMES(SpinGroup, {"UnPolarized",SpinGroup::UnPolarized}, {"Polarized",SpinGroup::Polarized});
@@ -270,12 +273,15 @@ static void DiisFromJson(const json& j, SCFAccelerators::DIISParams& d, const st
 static json GdmJson(const SCFAccelerators::GDMParams& g)
 {
     return {{"engageBelowFD",g.EngageBelowFD},{"trust",g.Trust},{"trustBackoff",g.TrustBackoff},{"trustMin",g.TrustMin},{"pcFloor",g.PCFloor},
-            {"aufbauTol",g.AufbauTol},{"aufbauMaxRepicks",g.AufbauMaxRepicks}};
+            {"aufbauTol",g.AufbauTol},{"aufbauMaxRepicks",g.AufbauMaxRepicks},
+            {"direction",NameOf(g.DirectionModel,kGdmDirection)},{"partition",NameOf(g.BlockPartition,kGdmPartition)},{"lbfgsDepth",g.LBFGSDepth}};
 }
 static void GdmFromJson(const json& j, SCFAccelerators::GDMParams& g, const std::string& path)
 {
     Fields f(j,path); f.Get("engageBelowFD",g.EngageBelowFD); f.Get("trust",g.Trust); f.Get("trustBackoff",g.TrustBackoff); f.Get("trustMin",g.TrustMin);
-    f.Get("pcFloor",g.PCFloor); f.Get("aufbauTol",g.AufbauTol); f.Get("aufbauMaxRepicks",g.AufbauMaxRepicks); f.Done();
+    f.Get("pcFloor",g.PCFloor); f.Get("aufbauTol",g.AufbauTol); f.Get("aufbauMaxRepicks",g.AufbauMaxRepicks);
+    f.GetEnum("direction",g.DirectionModel,kGdmDirection); f.GetEnum("partition",g.BlockPartition,kGdmPartition); f.Get("lbfgsDepth",g.LBFGSDepth);
+    f.Done();
 }
 // An unstated knob (the library struct holds no recipe) is not written; a resolved chain writes every key.
 json ToJson(const SCFAccelerators::AcceleratorParams& o)
@@ -323,6 +329,9 @@ static json StatedJson(const AcceleratorOptions& o)
         json j=json::object();
         put(j,"engageBelowFD",g.engageBelowFD); put(j,"trust",g.trust); put(j,"trustBackoff",g.trustBackoff); put(j,"trustMin",g.trustMin);
         put(j,"pcFloor",g.pcFloor); put(j,"aufbauTol",g.aufbauTol); put(j,"aufbauMaxRepicks",g.aufbauMaxRepicks);
+        if (g.direction) j["direction"]=NameOf(*g.direction,kGdmDirection);
+        if (g.partition) j["partition"]=NameOf(*g.partition,kGdmPartition);
+        put(j,"lbfgsDepth",g.lbfgsDepth);
         return j;
     };
     json j=json::object(), d=json::object(), l=json::object();
@@ -345,6 +354,9 @@ static void GdmOptFromJson(const json& j, AcceleratorOptions::GDM& g, const std:
     Fields f(j,path);
     GetOpt(f,j,"engageBelowFD",g.engageBelowFD); GetOpt(f,j,"trust",g.trust); GetOpt(f,j,"trustBackoff",g.trustBackoff); GetOpt(f,j,"trustMin",g.trustMin);
     GetOpt(f,j,"pcFloor",g.pcFloor); GetOpt(f,j,"aufbauTol",g.aufbauTol); GetOpt(f,j,"aufbauMaxRepicks",g.aufbauMaxRepicks);
+    if (j.contains("direction")) { SCFAccelerators::GDMParams::Direction d{}; f.GetEnum("direction",d,kGdmDirection); g.direction=d; } else f.At("direction");
+    if (j.contains("partition")) { SCFAccelerators::GDMParams::Partition q{}; f.GetEnum("partition",q,kGdmPartition); g.partition=q; } else f.At("partition");
+    GetOpt(f,j,"lbfgsDepth",g.lbfgsDepth);
     f.Done();
 }
 static void FromJsonUnfiled(const json& j, AcceleratorOptions& o)

@@ -22,6 +22,24 @@ template <class V> static const V& Need(const std::optional<V>& v, const char* k
     return *v;
 }
 
+//! THE ONE PLACE the GDM direction seam is wired (DIP: the manager demands a model factory, this chooses it from the user's
+//! vocabulary GDMParams::DirectionModel / BlockPartition).
+static SCFAccelerator* MakeGDM(const GDMParams& p)
+{
+    GDM_ModelFactory models;
+    switch (p.DirectionModel)
+    {
+        case GDMParams::Direction::PolakRibiereCG: models=[]{return std::unique_ptr<GDM_DirectionModel>(new PolakRibiereCG());}; break;
+        case GDMParams::Direction::LBFGS:
+        {
+            const size_t m=p.LBFGSDepth;
+            models=[m]{return std::unique_ptr<GDM_DirectionModel>(new LBFGS(m));};
+            break;
+        }
+    }
+    return new SCFAcceleratorGDM(p, p.BlockPartition, models);
+}
+
 SCFAccelerator* Factory(Type type, const AcceleratorParams& o)
 {
     switch (type)
@@ -29,7 +47,7 @@ SCFAccelerator* Factory(Type type, const AcceleratorParams& o)
         case Type::Auto: throw std::invalid_argument("SCFAccelerators::Factory: Type::Auto must be resolved by the caller's policy first");
         case Type::Null: return new SCFAcceleratorNull();
         case Type::DIIS: return new SCFAcceleratorDIIS(Need(o.diis,"diis",type));
-        case Type::GDM : return new SCFAcceleratorGDM (Need(o.gdm, "gdm", type));
+        case Type::GDM : return MakeGDM(Need(o.gdm, "gdm", type));
         case Type::Ladder:
         {
             // DIIS does the heavy lifting; GDM finishes once DIIS runs out of steam, on the stated trigger signal.
@@ -41,7 +59,7 @@ SCFAccelerator* Factory(Type type, const AcceleratorParams& o)
             const ScheduleSignal signal=Need(o.ladderSignal,"ladderSignal",type);
             std::vector<std::unique_ptr<SCFAccelerator>> rungs;
             { report::Row r("rungs"); rungs.emplace_back(new SCFAcceleratorDIIS(diis)); }
-            { report::Row r("rungs"); rungs.emplace_back(new SCFAcceleratorGDM (gdm)); }
+            { report::Row r("rungs"); rungs.emplace_back(MakeGDM(gdm)); }
             const size_t start=o.ladderStartOnGDM ? rungs.size()-1 : 0;
             if (start>0) std::cout << "  *** SCF accelerator ladder: starting on rung " << start
                                    << " (GDM) -- the seed is a restored state ***" << std::endl;
