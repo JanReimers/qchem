@@ -551,6 +551,50 @@ template <class T> void IrrepCD_Core<T>::ReScale(double factor)
     itsVersion=NextDensityVersion();   // a mutation is logically a new density
 }
 
+//-------------------------------------------------------------------------
+//
+//  The geometry step (V-PES-ISP step 5b, user 2026-12-18 "1. yes, MoveOnto"): this block moves onto the moved basis, in place.
+//
+template <class T> template <class U> Outcome<size_t,MoveRefusal> IrrepCD_Core<T>::MoveOntoBasis(const BasisSet::tBasisSet<U>& moved, CarryRule rule)
+{
+    using O=Outcome<size_t,MoveRefusal>;
+    const SpatialIrrep mine(itsIrrep.sym);
+    const tobs_t<T>* b=MovedBlock<T>(moved, mine);
+    if (!b) return O::Fail({"the moved basis has no "+std::string(std::is_same_v<T,double> ? "real" : "complex")+" block of irrep '"
+                            +mine.Label()+"' (a symmetry-changing move)"});
+    const size_t n=itsDensityMatrix.rows();
+    if (b->GetNumFunctions()!=n)
+        throw std::logic_error("IrrepCD::MoveOnto: irrep '"+mine.Label()+"' is "+std::to_string(n)+" functions here and "
+                               +std::to_string(b->GetNumFunctions())+" in the moved basis (the same recipe at moved atoms never resizes a block)");
+    ReadOnly<hmat_t<T>> S=moved.GetOverlap().template Of<T>()[mine];   // a share of the moved basis's one cached S
+    switch (rule)
+    {
+        case CarryRule::AO: break;   // D stays: its AO coefficients follow their atoms
+        case CarryRule::Lowdin:
+        {
+            const mat_t<T> A=LowdinFrame<T>(itsS.Ref(), S.Ref());
+            const mat_t<T> M=A*itsDensityMatrix*blazem::ctrans(A);
+            DenSMat D(n);
+            for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=0.5*(M(i,j)+blazem::conjs(M(j,i)));   // Hermitian to roundoff: made exact
+            itsDensityMatrix=std::move(D);
+            break;
+        }
+        default: throw std::logic_error("IrrepCD::MoveOnto: an unknown CarryRule");
+    }
+    itsBasisSet=b;
+    itsS=std::move(S);
+    itsVersion=NextDensityVersion();   // a new density: every term rebuilds in RefreshForDensity
+    return O::Ok(1);
+}
+template <class T> Outcome<size_t,MoveRefusal> IrrepCD_Core<T>::MoveOnto(const BasisSet::Real_BS& moved, CarryRule rule)
+{
+    return MoveOntoBasis(moved, rule);
+}
+template <class T> Outcome<size_t,MoveRefusal> IrrepCD_Core<T>::MoveOnto(const BasisSet::Complex_BS& moved, CarryRule rule)
+{
+    return MoveOntoBasis(moved, rule);
+}
+
 template <class T> void IrrepCD_Core<T>::Axpy(double c, const tMixableDensity<T>& cd)
 {
     if (c==0.0) return;                // exact identity: no mutation, no version bump

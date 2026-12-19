@@ -293,23 +293,13 @@ mat_t<dcmplx> BlockD(const StateBlock& r)
     return BlockD(r, [](size_t, const Orbitals::Orbital& o){ return o.GetOccupation(); });
 }
 
-//! \f$S^p\f$ of a Hermitian positive (semi)definite S, through its eigenpairs.  An eigenvalue below 1e-12 of the largest is a null
-//! direction: it contributes NOTHING (the inverse root would amplify noise there; the ortho step drops those functions anyway).
-mat_t<dcmplx> HermitianPower(const mat_t<dcmplx>& S, double p)
+//! \a S hermitised, as the Löwdin step takes it: \f$\tfrac12(S_{ab}+S_{ba}^*)\f$ (a saved overlap is Hermitian to roundoff).
+hmat_t<dcmplx> Hermitian(const mat_t<dcmplx>& S)
 {
     const size_t n=S.rows();
     hmat_t<dcmplx> H(n);
     for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) H(a,b)=0.5*(S(a,b)+std::conj(S(b,a)));
-    rvec_t w; mat_t<dcmplx> U;
-    blazem::eigen(H, w, U);
-    const double floor=1e-12*w[n-1];
-    mat_t<dcmplx> Uf(U);
-    for (size_t k=0;k<n;k++)
-    {
-        const double f = w[k]>floor ? std::pow(w[k], p) : 0.0;
-        for (size_t a=0;a<n;a++) Uf(a,k)*=f;
-    }
-    return Uf*blazem::ctrans(U);
+    return H;
 }
 } //anonymous namespace
 
@@ -673,7 +663,7 @@ void LowdinCarry(SavedState& carry, const std::vector<StateBlock>& blocks)
         if (sb.S.rows()!=n || sb.D.rows()!=n)
             throw std::logic_error("LowdinCarry: block "+std::to_string(b)+" has no saved overlap of its size (a solid 1.x file has none)");
         const mat_t<dcmplx> Snew=BlockOverlap(blocks[b]);
-        const mat_t<dcmplx> A=HermitianPower(Snew, -0.5)*HermitianPower(sb.S, 0.5);
+        const mat_t<dcmplx> A=ChargeDensity::LowdinFrame<dcmplx>(Hermitian(sb.S), Hermitian(Snew));   // the one Löwdin step (the density's MoveOnto takes it too)
         sb.D=A*sb.D*blazem::ctrans(A);
         sb.S=Snew;   // the carry now lives on the new basis
     }
@@ -689,15 +679,6 @@ void CarryOnto(SavedState& carry, const std::vector<StateBlock>& blocks, CarryRu
     throw std::logic_error("CarryOnto: an unknown CarryRule");
 }
 
-std::string CarryRuleName(CarryRule rule)
-{
-    switch (rule)
-    {
-        case CarryRule::AO:     return "as AO coefficients";
-        case CarryRule::Lowdin: return "through the Löwdin frame";
-    }
-    throw std::logic_error("CarryRuleName: an unknown CarryRule");
-}
 
 double Electrons(const SavedState& st, const std::vector<StateBlock>& blocks)
 {

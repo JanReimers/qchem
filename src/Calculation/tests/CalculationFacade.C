@@ -1483,3 +1483,44 @@ TEST(CalculationFacade, APreparedGraphAtKT0DoesNotStandForASmearedStage)
     EXPECT_EQ(smeared.accelerators, 2u) << "a smeared stage 0: the graph armed at kT 0 must NOT stand for it -- rebuilt from the restored start";
     EXPECT_FALSE(smeared.retreat) << "the rebuilt stage starts at its own kT: GDM never starts, so the Ladder never retreats";
 }
+
+//! THE nnW COLUMN ON A MOLECULE (lane S 2026-12-19; controller, the user's "no odd man out across kinds": a diffuse molecular basis has the
+//! same near-null overlap problem as a solid's).  H2O on dzvp with a second hydrogen s exponent 0.1525 beside its 0.15411: two near-copies,
+//! so S gets a direction near 2e-5, under policy NearNullTrace's level, and every row carries an nnW cell, a weight in [0, 1].  The shipped
+//! dzvp has no direction under the level, so its rows carry none.
+TEST(CalculationFacade, AMoleculeWithANearNullOverlapDirectionShowsTheNnWColumn)
+{
+    namespace fs=std::filesystem;
+    const fs::path dir=fs::path(testing::TempDir())/("qchem_UT_nnW_"+std::to_string(::getpid()));  // per process: sweeps run side by side
+    fs::remove_all(dir); fs::create_directories(dir);
+    const fs::path diffuse=dir/"dzvp_nearcopy.bsd";
+    {
+        std::ifstream in(BasisSet::Gaussian::BasisFile("dzvp.bsd")); std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const std::string from="       0.15411000      1.00000000\n";
+        const size_t at=text.find(from);
+        ASSERT_NE(at, std::string::npos) << "dzvp.bsd's hydrogen diffuse s Contraction moved: update this test";
+        text.insert(at+from.size(), " S   1  1.00\n       0.15250000      1.00000000\n");
+        std::ofstream(diffuse) << text;
+    }
+    auto rowsOf=[](const RunOptions& o)
+    {
+        std::vector<SCFIterator::IterationRow> rows;
+        auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), o), [&rows](const SCFIterator::IterationRow& r){rows.push_back(r);}).TakeValue();
+        (void)c->Converge();
+        EXPECT_TRUE(c->IsConverged());
+        return rows;
+    };
+    auto hasNnW=[](const SCFIterator::IterationRow& r){return std::ranges::any_of(r.cells, [](const auto& c){return c.title=="nnW";});};
+    const auto near=rowsOf({.model=Model::HF, .molecule={.basis="dzvp", .basisFile=diffuse.string()}});
+    ASSERT_FALSE(near.empty());
+    for (const auto& r : near)
+    {
+        ASSERT_TRUE(hasNnW(r)) << "iteration " << r.iteration << ": a basis with a near-null direction shows the nnW column";
+        const double w=r.ValueOf("nnW");
+        EXPECT_TRUE(w>=0.0 && w<=1.0+1e-12) << "iteration " << r.iteration << ": nnW " << w << " is a weight";
+    }
+    const auto plain=rowsOf({.model=Model::HF, .molecule={.basis="dzvp"}});
+    ASSERT_FALSE(plain.empty());
+    for (const auto& r : plain) EXPECT_FALSE(hasNnW(r)) << "iteration " << r.iteration << ": dzvp has no direction under the near-null level";
+    fs::remove_all(dir);
+}

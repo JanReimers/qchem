@@ -1342,6 +1342,11 @@ TEST(GPW_Na2Box, Γ_Null_Linear_SAD_PilotNestsItsReconvergence)
     {
         ASSERT_TRUE(r.contains("scf") && r["scf"].contains("result")) << "a re-convergence files its own result (its scf.result)";
         EXPECT_TRUE(r.contains("grids")) << "... and the grids it rebuilt on";
+        // ... the grids it RAN (OpenWork §3G, lane B 2026-12-18): its ball is the one its own ladder decided (LadderDensityBall), not round 0's.
+        if (r.contains("policy"))
+            for (const auto& row : r["policy"])
+                if (row["name"]=="LadderDensityBall")
+                    EXPECT_EQ(r["grids"]["cutoffFactor"], row["detail"]["cutoffFactor"]) << "the round's grids record is the ladder it built";
         nested+=r["scf"]["result"]["iterations"].get<long>();
     }
     EXPECT_EQ(nested, (long)pilotIters) << "the nested results ARE the pilot's re-convergences";

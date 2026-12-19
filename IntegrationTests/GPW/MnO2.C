@@ -103,7 +103,12 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)
     // Banked 2026-12-11 (lane A, serial, 30 iterations): -93.3833577546, the exact resume's new fixed point to 2e-12.  Pin 10: the tight
     // route (vlocEps + pairRoutingEps 1e-12) on the same deck reads -93.3833576, 0.15 uHa away; the old state's -93.3833863 was 28.7 uHa
     // off it (the relative static floor's lean V_long).  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/{ba/mno2_r015.*,judge2/r015_cold.log}.
-    EXPECT_NEAR(*o.run.energy, -93.3833577546, 1e-7) << "the cold r015 anchor";
+    // RE-JUDGED 2026-12-18 (lane A, pin 10; the geometry-only collocation default, policy.dAwareScreen off, user "1. yes, build A";
+    // controller OK 2026-12-18 after the panel sweep):
+    // -93.3833577546 -> -93.3833576481 (+1.07e-7, 30 iterations), the D-aware box's truncation of rho[D]; the fixed-D twin below moved
+    // +1.10e-7, and its screening route (densityEps tightened, the same D) reads -8.7e-10 away.  The vendored state keeps its screen-on
+    // producer until the periodic tier's explicit cp refreshes it.  ~/Code/qchem6-runs/sweeps/LastTest.panel.lane-a-veefit.log.
+    EXPECT_NEAR(*o.run.energy, -93.3833576481, 1e-7) << "the cold r015 anchor";
     qchem::panel::PrintRefresh(kMnO2R015State, written);
 }
 
@@ -132,8 +137,9 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Saved_eqExactResume_Panel_Long)
 // beside it says whether the new number is the right one (pin 10's instrument, in the same test).
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~5 min serial: setup 90 s + three Becke-mesh builds (OpenWork §4)
 {
-    // The state is its cold owner's (refreshed 2026-12-11 at the default beckeEps 1e-7): an EXACT restore, no stated difference.
-    const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("MnO2_U0_ExactResume.json"), {});
+    // The state is its cold owner's (refreshed 2026-12-11 at the default beckeEps 1e-7), produced under the D-aware collocation screen
+    // (the default until 2026-12-18): stated, so the restore names it; otherwise exact.
+    const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("MnO2_U0_ExactResume.json"), {"policy.dAwareScreen"});
     // RE-JUDGED 2026-12-10 (lane B, pin 10; the default beckeEps 1e-6 -> 1e-7, user 2026-12-10 "Tight admission, beckeEps 1e-7", after
     // land46's tight P-set bound a3e0bf80e): at the vendored D, beckeEps -> 0 (1e-9, old and new admission agree to 3.3e-10) gives
     // -93.3833860042; the default 1e-7 reads -93.3833860431 (-3.9e-8).  Was -93.383386039 (the old admission at 1e-6); the tight admission
@@ -142,7 +148,11 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~5 min 
     // (gpwprobe routing-audit): pairRoutingEps 1e-12 alone 6.0e-11 away (max|dH| 5.1e-11); vlocEps + pairRoutingEps 1e-12 1.51e-7, the
     // deck's no-target vlocEps (1e-5).  On the OLD state the new code read -93.3833572629 (+28.8 uHa against -93.3833860431), the tight
     // route 0.15 uHa from it.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge2/r015{new_audit,_audit,new_twins}.log.
-    EXPECT_NEAR(p.E1, -93.3833577546, 1e-8) << "the first iterate's energy at the vendored D";
+    // RE-JUDGED 2026-12-18 (lane A, pin 10; the geometry-only collocation default, policy.dAwareScreen off, user "1. yes, build A"; the
+    // vendored state's producer ran it ON, stated above until the periodic tier refreshes it):
+    // -93.3833577546 -> -93.3833576450 (+1.10e-7): the D-aware box's truncation of rho[D]; the screening route (densityEps tightened, the
+    // same D) now reads -8.7e-10 away.  ~/Code/qchem6-runs/anchors/lane-a-veefit/fixedD.log.
+    EXPECT_NEAR(p.E1, -93.3833576450, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] measured 2.1257e-8 (2026-11-29, serial).  Gate 1e-3 relative = 2e-11 absolute: roundoff in F's elements is ~1e-13 (O(1) entries,
     // summation order over ~1e4 terms), while a rule change worth 1e-7 Ha moves F, and so [F,D], by ~1e-8 -- three decades apart.
     // Re-measured 2026-12-06 (lane A, an exact resume's row 1 measured at D_out, OpenWork [G7]): 6.7031e-4, where the accelerator's read of
@@ -177,13 +187,19 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchorAtTheBeckeLimit)
 {
     auto deck=qchem::panel::LoadDeck("MnO2_U0_ExactResume.json");
     deck["mesh"]={{"cellKind","Becke"},{"nRadial",40},{"angularDegree",29},{"beckeEps",1e-9}};
-    const auto p=qchem::fixedD::MeasureDeck(deck, {"grids.beckeEps","grids.mesh"}, /*withRoutes*/false);
+    const auto p=qchem::fixedD::MeasureDeck(deck, {"grids.beckeEps","grids.mesh","policy.dAwareScreen"}, /*withRoutes*/false);
     // Measured 2026-12-12 (lane A, serial): E1 -93.3833577154, FD1 4.831113e-7.  Pin 10, the same D at beckeEps 1e-11: E1 -93.3833577159
     // (5e-10), FD1 4.866810e-7 (+0.7%).  E1 against the exact default restore above (-93.3833577590): +4.4e-8, the default screen's.
     // ~/Code/qchem6-runs/anchors/lane-a-fd1/judge2.log.
-    EXPECT_NEAR(p.E1, -93.3833577154, 1e-8) << "the first iterate's energy at the vendored D, partition at its limit";
-    // Band 1e-3 relative = 4.8e-10: roundoff in F (~1e-13) is three decades inside it, the beckeEps 1e-9 -> 1e-11 step (3.6e-9) outside it.
-    EXPECT_NEAR(p.FD1, 4.831113e-7, 1e-3*4.831113e-7) << "the first iterate's [F,D] at the vendored D, partition at its limit";
+    // RE-JUDGED 2026-12-18 (lane A, pin 10; the geometry-only collocation default, policy.dAwareScreen off, user "1. yes, build A"; the
+    // vendored state's producer ran it ON, stated above until the periodic tier refreshes it):
+    // E1 -93.3833577154 -> -93.3833576012 (+1.14e-7), the D-aware box's truncation of rho[D] (the screening route at the same D now reads
+    // -8.7e-10 away); FD1 4.831113e-7 -> 1.776566e-6.  FD1 pins the OPERATOR at this D, not "the state is this H's fixed point": the state
+    // was converged under the D-aware F, and the geometry-only F differs from it by ~1e-6 in [F,D] -- the operator change it exists to see.
+    // ~/Code/qchem6-runs/anchors/lane-a-veefit/fixedD.log.
+    EXPECT_NEAR(p.E1, -93.3833576012, 1e-8) << "the first iterate's energy at the vendored D, partition at its limit";
+    // Band 1e-3 relative = 1.8e-9: roundoff in F (~1e-13) is four decades inside it, the beckeEps 1e-9 -> 1e-11 step (3.6e-9) outside it.
+    EXPECT_NEAR(p.FD1, 1.776566e-6, 1e-3*1.776566e-6) << "the first iterate's [F,D] at the vendored D, partition at its limit";
 }
 
 // THE BALL-RASTER FIXED-D GATE (lane B 2026-11-30, doc/OpenWork.md §3 "the Becke route's density-raster miss"; a TIER ESCAPE: only the panel's
@@ -225,9 +241,10 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_PilotSeesTheBallRasterMissAtFixed
 TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
 {
     // The deck restores WARM by design (the gate above's claim): the state is one of the six eps-1e-6 routes (Becke nR 80 L41, its own
-    // rasters), restored onto the ball's rasters and the default mesh.  Each stated, so any OTHER difference refuses.
+    // rasters), restored onto the ball's rasters and the default mesh, and produced under the D-aware collocation screen (the default
+    // until 2026-12-18).  Each stated, so any OTHER difference refuses.
     const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("MnO2_dD_BallRasters_FixedD.json"),
-        {"gpw.rasterX", "gpw.vlocRasterX", "gpw.xcRasterX", "grids.beckeEps", "grids.mesh", "grids.raster"}, /*withRoutes*/false);
+        {"gpw.rasterX", "gpw.vlocRasterX", "gpw.xcRasterX", "grids.beckeEps", "grids.mesh", "grids.raster", "policy.dAwareScreen"}, /*withRoutes*/false);
     // Measured 2026-12-10 (lane B) at the default beckeEps 1e-7: E1 -93.4359568206, [F,D] 2.160819e-3.  Judged (pin 10) against the same D
     // at beckeEps 1e-9: -93.4359562600 (both admissions agree to 1.9e-8), so -5.6e-7, inside the deck's eps x atoms = 6e-6.  At 1e-6 the
     // tight admission read -93.4359401976 (+1.6e-5, 3x outside it): the case that set the default.  A warm restore: F at the saved D is far
@@ -245,8 +262,15 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // MERGED 2026-12-12 (land66 + lane A): the two moves ADD, -93.4359569486 - 18.06 uHa = -93.4359750103 ([F,D] 2.157327e-3);
     // the tight route (vlocEps + pairRoutingEps 1e-12, the same D) now reads -93.4359591242 (lane S's -1.28e-7 on -93.4359589966), so the
     // default sits 15.9 uHa from it as before: the deck's stated x-0 raster.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/merge67/dD.tight.log.
-    EXPECT_NEAR(p.E1, -93.4359750103, 1e-8) << "the first iterate's energy at the vendored D";
-    EXPECT_NEAR(p.FD1, 2.157327e-3, 1e-3*2.157327e-3) << "the first iterate's [F,D] at the vendored D";
+    // RE-JUDGED 2026-12-18 (lane A, pin 10; the geometry-only collocation default, policy.dAwareScreen off, user "1. yes, build A"; the
+    // vendored state's producer ran it ON, stated above until the periodic tier refreshes it):
+    // -93.4359750103 -> -93.4359609323 (+14.08 uHa), [F,D] 2.157327e-3 -> 2.159859e-3.  Cross-checked by the tight route at the same D
+    // (vlocEps + pairRoutingEps 1e-12): D-aware -93.4359591242 (the value above, reproduced), geometry-only -93.4359450672, so the screen
+    // moved the default and the tight route by the same +14.1 uHa and the 15.9 uHa between them (the deck's stated x-0 raster) is
+    // unchanged.  The 14 uHa was the D-aware box's truncation on these coarse ball rasters; densityEps 1e-13 moves the tight route a further
+    // 0.9 uHa (-93.4359441638).  ~/Code/qchem6-runs/anchors/lane-a-veefit/{fixedD.log,dD.tight_*}.
+    EXPECT_NEAR(p.E1, -93.4359609323, 1e-8) << "the first iterate's energy at the vendored D";
+    EXPECT_NEAR(p.FD1, 2.159859e-3, 1e-3*2.159859e-3) << "the first iterate's [F,D] at the vendored D";
 }
 
 // The DENSE-d basis (lane H's p5f3_dD, Mn d midpoints 0.56 ... 24.66, vendored): S's smallest eigenvalue is 6.75e-7, and the orthonormal frame

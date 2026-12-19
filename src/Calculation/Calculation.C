@@ -31,6 +31,7 @@ import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis us
 export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
 import qchem.Reporting;         // report::TimingWindow: the run's own timing breakdown at the end of each Converge
 export import qchem.SCFParams;  // SCFParams (Converge's edit argument)
+import qchem.LASolver.NearNullSubspace;  // NearNullSubspace: the nnW column's directions (NearNullTrace)
 export import qchem.LASolver.Blocked;  // Blocked_LASolver, OrthoChoice: CalculationImp's frames and the hook every kind answers
 export import qchem.Setup;      // Setup (a stage's optional setup) + RunOptions (Converge's settings, the checkpoint path) + SCFRecipe
 
@@ -360,22 +361,11 @@ public:
     //! the point knows its own cell, so a driver hands none, V-PES-ISP step 3.5).  THROWS before a Converge, while \c MissingVirials is
     //! not empty, and on a kind with no cell.
     virtual rmat3d_t   MakeStress() const;
-    //! \brief THE CARRY a driver hands the NEXT point: this point's last iterate as a saved state (per block its D's orbitals,
-    //! occupations and weights: \c SnapshotState over \c StateBlocks), which the next point takes onto its own basis (AO or Löwdin).
-    //! One body for every kind (the solid's \c Carry and the molecule's moved carry were the same snapshot).  THROWS before a Converge.
+    //! \brief THIS POINT'S LAST ITERATE AS A SAVED STATE (per block its D's orbitals, occupations and weights: \c SnapshotState over
+    //! \c StateBlocks), on THIS basis: what a molecule's next stage or pilot round restarts from, and what an audit at a fixed D reads.  A
+    //! geometry step no longer passes through it: the density moves itself (\c tCalculation::ReleaseForMove, \c tDM_CD::MoveOnto; V-PES-ISP
+    //! step 5b).  THROWS before a Converge.
     SavedState MakeGeometryCarry() const;
-    //! \brief THE CARRY a geometry driver hands its next point (V-PES-ISP step 3.3): the previous point's state
-    //! (\c MakeGeometryCarry) and the step's largest atom move (bohr), which a point may file with its restart summary.
-    struct GeometryCarry
-    {
-        SavedState state;
-        double     displacement = 0.0;
-    };
-    //! \brief CONVERGE A GEOMETRY POINT built up to its Hamiltonian (a kind's \c MakePoint), from \a carry when given, else from the
-    //! setup's seed, on \a schedule (V-PES-ISP step 3.3).  THE START RULE: a cold point runs every stage; a carried one runs the LAST
-    //! stage only (its D is already past the early stages' work).  Each kind's own body; THROWS on a kind with no geometry point (the atom)
-    //! and on an empty schedule.
-    virtual void ConvergeFrom(const std::optional<GeometryCarry>& carry, const std::vector<SCFStage>& schedule);
     //!@}
 
     virtual ~CalculationImp();   //!< out of line: the accelerator's type is this module's import, not its importers'
@@ -386,8 +376,16 @@ protected:
     //! \c FramesOrtho, and its conditioning reported ONCE then, under an \c ortho scope at the caller's cursor, only when a frame drops
     //! near-null overlap modes.  A pure function of the basis and the choice, so cached until \c ForgetFrames.
     const Blocked_LASolver& Frames() const;
-    //! The kind REPLACED its basis: the next \c Frames() builds on the new one.  Call it wherever the basis handle is reset.
-    void ForgetFrames() {itsFrames.reset();}
+    //! The kind REPLACED its basis: the next \c Frames() (and \c NearNullTrace()) builds on the new one.  Call it wherever the basis handle
+    //! is reset.
+    void ForgetFrames() {itsFrames.reset(); itsNearNullTrace.reset(); itsNearNullTraceAsked=false;}
+    //! \brief THE nnW COLUMN'S SUBSPACE (policy NearNullTrace, lane S 2026-12-19), every kind's: the run's basis's overlap directions below the
+    //! policy's near-null level, built on the first ask from the same cached spectrum as \c Frames() and reported then, once per basis.  Null
+    //! when the kind says why it has none (\c NoNearNullTraceBecause), also reported.  \c AdoptIterator hands it to every iterator, so the
+    //! atom, the molecule and the solid show the same column (controller 2026-12-19, the user's "no odd man out across kinds").
+    std::shared_ptr<const NearNullSubspace> NearNullTrace() const;
+    //! Why this kind's basis has no near-null directions to watch, or nothing (the default: it is read).  The solid: a plane-wave basis.
+    virtual std::optional<std::string> NoNearNullTraceBecause() const {return std::nullopt;}
     //! \name WHAT EACH KIND ANSWERS for its frames (the spectrum is the run's basis's own, \c BasisSet::GetOverlapSpectrum)
     //!@{
     //! The kind's ortho choice: the atom Cholesky for Dirac, else its stated ortho; the molecule Auto; the solid its deck's ortho with
@@ -710,6 +708,8 @@ private:
     //! (the frames, the graph, the stage's densities), so a plain destruction frees them first and the basis last.
     std::unique_ptr<BasisSet::BasisSet> itsBasis;
     mutable std::unique_ptr<const Blocked_LASolver> itsFrames;
+    mutable std::shared_ptr<const NearNullSubspace> itsNearNullTrace;   //!< see \c NearNullTrace (a pure function of the basis; reset with the frames)
+    mutable bool itsNearNullTraceAsked=false;                           //!< \c NearNullTrace has decided for this basis (its row is out)
     std::optional<SCFIterator::IterationRow> itsLastRow;   //!< see \c KeepingLastRow
     policy::BasisUsageHistory                itsUsageHistory;   //!< every row's basis usage, under its cap (\c ReportBasisUsage)
     bool itsExactResumePending=false;   //!< see \c SeededIterator
@@ -814,6 +814,32 @@ public:
     //! driver will supply its own W, design note §9), and the force gates read it beside the facade's other converged quantities; a
     //! cached Get would hold matrices no other client wants.  THROWS before a Converge (no wave function).
     virtual BlockedMatrix MakeEnergyWeightedDensity() const;
+
+    //! \name THE GEOMETRY STEP (V-PES-ISP step 5b; user 2026-12-18, "1. yes, MoveOnto.  2. yes, AO default"): the previous point's density
+    //! is not copied out and rebuilt, it MOVES ITSELF onto the next point's basis.  The Born-Oppenheimer driver (\c tBOSurface) is the client.
+    //!@{
+    //! \brief THE HAND-OVER: this converged point's density leaves it (\c ReleaseStageDensity) and its graph is torn down -- iterator,
+    //! Hamiltonian, accelerator -- so the next point's Hamiltonian is never built beside this one's.  The BASIS stays: the density's blocks
+    //! read it until they move.  THROWS with no stage density (before a Converge).
+    std::unique_ptr<ChargeDensity::tDM_CD<T>> ReleaseForMove();
+    //! \brief \a d -- the previous point's density (\c ReleaseForMove) -- moves onto THIS point's basis by \a rule (\c tDM_CD::MoveOnto),
+    //! asked after this point's Hamiltonian is built, when its basis is final (the solid's build may raise a raster and rebuild its basis).
+    //! REFUSED, \a d untouched, by a symmetry-changing move.
+    Outcome<size_t,ChargeDensity::MoveRefusal> MoveOntoThisBasis(ChargeDensity::tDM_CD<T>& d, CarryRule rule) const;
+    //! \brief THE CARRY a geometry driver hands its next point: the previous point's density, ALREADY MOVED onto the point's basis
+    //! (\c MoveOntoThisBasis), the step's largest atom move (bohr) and the rule it moved by, which the point files with its restart summary.
+    struct GeometryCarry
+    {
+        std::unique_ptr<ChargeDensity::tDM_CD<T>> density;
+        double                displacement = 0.0;
+        CarryRule             rule = CarryRule::AO;
+    };
+    //! \brief CONVERGE A GEOMETRY POINT built up to its Hamiltonian (a kind's \c MakePoint), from \a carry when given, else from the
+    //! setup's seed, on \a schedule (V-PES-ISP step 3.3).  THE START RULE: a cold point runs every stage; a carried one runs the LAST
+    //! stage only (its D is already past the early stages' work).  Each kind's own body; THROWS on a kind with no geometry point (the atom)
+    //! and on an empty schedule.
+    virtual void ConvergeFrom(std::optional<GeometryCarry> carry, const std::vector<SCFStage>& schedule);
+    //!@}
 
 protected:
     //! \brief ONE STAGE, the same steps on every kind: the kind runs it (\c RunStage), the base checkpoints it (CK-1: after every
