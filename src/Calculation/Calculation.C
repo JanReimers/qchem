@@ -31,6 +31,7 @@ import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis us
 export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
 import qchem.Reporting;         // report::TimingWindow: the run's own timing breakdown at the end of each Converge
 export import qchem.SCFParams;  // SCFParams (Converge's edit argument)
+import qchem.LASolver.NearNullSubspace;  // NearNullSubspace: the nnW column's directions (NearNullTrace)
 export import qchem.LASolver.Blocked;  // Blocked_LASolver, OrthoChoice: CalculationImp's frames and the hook every kind answers
 export import qchem.Setup;      // Setup (a stage's optional setup) + RunOptions (Converge's settings, the checkpoint path) + SCFRecipe
 
@@ -375,8 +376,16 @@ protected:
     //! \c FramesOrtho, and its conditioning reported ONCE then, under an \c ortho scope at the caller's cursor, only when a frame drops
     //! near-null overlap modes.  A pure function of the basis and the choice, so cached until \c ForgetFrames.
     const Blocked_LASolver& Frames() const;
-    //! The kind REPLACED its basis: the next \c Frames() builds on the new one.  Call it wherever the basis handle is reset.
-    void ForgetFrames() {itsFrames.reset();}
+    //! The kind REPLACED its basis: the next \c Frames() (and \c NearNullTrace()) builds on the new one.  Call it wherever the basis handle
+    //! is reset.
+    void ForgetFrames() {itsFrames.reset(); itsNearNullTrace.reset(); itsNearNullTraceAsked=false;}
+    //! \brief THE nnW COLUMN'S SUBSPACE (policy NearNullTrace, lane S 2026-12-19), every kind's: the run's basis's overlap directions below the
+    //! policy's near-null level, built on the first ask from the same cached spectrum as \c Frames() and reported then, once per basis.  Null
+    //! when the kind says why it has none (\c NoNearNullTraceBecause), also reported.  \c AdoptIterator hands it to every iterator, so the
+    //! atom, the molecule and the solid show the same column (controller 2026-12-19, the user's "no odd man out across kinds").
+    std::shared_ptr<const NearNullSubspace> NearNullTrace() const;
+    //! Why this kind's basis has no near-null directions to watch, or nothing (the default: it is read).  The solid: a plane-wave basis.
+    virtual std::optional<std::string> NoNearNullTraceBecause() const {return std::nullopt;}
     //! \name WHAT EACH KIND ANSWERS for its frames (the spectrum is the run's basis's own, \c BasisSet::GetOverlapSpectrum)
     //!@{
     //! The kind's ortho choice: the atom Cholesky for Dirac, else its stated ortho; the molecule Auto; the solid its deck's ortho with
@@ -699,6 +708,8 @@ private:
     //! (the frames, the graph, the stage's densities), so a plain destruction frees them first and the basis last.
     std::unique_ptr<BasisSet::BasisSet> itsBasis;
     mutable std::unique_ptr<const Blocked_LASolver> itsFrames;
+    mutable std::shared_ptr<const NearNullSubspace> itsNearNullTrace;   //!< see \c NearNullTrace (a pure function of the basis; reset with the frames)
+    mutable bool itsNearNullTraceAsked=false;                           //!< \c NearNullTrace has decided for this basis (its row is out)
     std::optional<SCFIterator::IterationRow> itsLastRow;   //!< see \c KeepingLastRow
     policy::BasisUsageHistory                itsUsageHistory;   //!< every row's basis usage, under its cap (\c ReportBasisUsage)
     bool itsExactResumePending=false;   //!< see \c SeededIterator

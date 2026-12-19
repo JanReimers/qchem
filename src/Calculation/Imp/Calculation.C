@@ -1,5 +1,6 @@
 // File: Calculation/Imp/Calculation.C  What every facade shares.
 module qchem.Calculation;
+import qchem.NearNullTracePolicy;   // policy NearNullTrace: the nnW column's subspace, every kind's
 import std.compat;
 import qchem.Reporting;
 import qchem.RunControl;         // RunCommand, ProcessRunControl (the poll)
@@ -952,6 +953,18 @@ const Blocked_LASolver& CalculationImp::Frames() const
     return *itsFrames;
 }
 
+std::shared_ptr<const NearNullSubspace> CalculationImp::NearNullTrace() const
+{
+    if (!itsNearNullTraceAsked)
+    {
+        if (!itsBasis) throw std::logic_error("["+Tag()+"] the nnW column's subspace was asked for with no basis built");
+        itsNearNullTraceAsked=true;
+        if (const auto why=NoNearNullTraceBecause()) policy::ReportNoNearNullTrace(*why);
+        else                                         itsNearNullTrace=policy::NearNullTrace(itsBasis->GetOverlapSpectrum());
+    }
+    return itsNearNullTrace;
+}
+
 //====================================================================================================
 //  THE START (V-CALC-IMP §C/§D): the restore core the atom and the molecule share
 //====================================================================================================
@@ -1041,6 +1054,7 @@ void CalculationImp::AdoptIterator(std::unique_ptr<SCFAccelerators::SCFAccelerat
     auto prevAccel=SwapAccelerator(std::move(accel));       // alive while prevScf (and its wave function) still point at it
     auto prevScf  =std::move(itsScf);                       // alive until the hand-off has read it
     itsScf=make(Accelerator());
+    if (itsScf) itsScf->SetNearNullTrace(NearNullTrace());   // the nnW column, every kind's (after the kind's own layout)
     if (handOff) handOff();
     prevScf.reset();                                        // the previous iterator first,
     prevAccel.reset();                                      // then the accelerator it pointed at

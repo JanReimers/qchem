@@ -14,6 +14,7 @@ export import qchem.SCFParams;
 export import qchem.ChargeDensity.Seed;   // SeedStrategy / MakeSeedDensity
 export import qchem.UnitCell;   // UnitCell: what a SolidSCFIterator demands
 import qchem.Mesh.Maker; // qcMesh::MeshParams + MeshMaker: the mesh a SAD seed integrates itself on
+import qchem.LASolver.NearNullSubspace;   // NearNullSubspace: the nnW column's directions (TraceColumns::nearNull)
 import qchem.LASolver;   // qchem::Ortho (the basis-overlap orthogonalisation knob, forwarded to the WF)
 import qchem.BasisSet.Orbital_DFT_IBS;   // BasisSet::FIT_SF_ABS<T> (the G-space fit basis for Kerker rho-tilde extraction)
 export import qchem.ChargeDensity.DensityMixer;   // tDensityMixer<T> (the density-face of SCF convergence)
@@ -204,6 +205,10 @@ struct IterationTrace
     bool   hasOrder=false;           //!< this iteration's breakdown carried site moments
     double order=0;                  //!< the signed max-|μ| site moment
     bool   energyIsTaylor=false;     //!< eb's total is the first-order E_T, not E_KS[D_out] (\c IterationRow::energyIsTaylor)
+    // The nnW column (TraceColumns::nearNull): the largest near-null weight of a frontier orbital (HOMO, LUMO, every hole orbital), NaN
+    // when the column is off; nnHole = a hole orbital's weight is over kNearNullHoleWeight (the cell's 'n').
+    double nnW=std::numeric_limits<double>::quiet_NaN();
+    bool   nnHole=false;
 };
 
 //! \brief ONE column of the SCF trace, carrying ALL THREE of its cells together.
@@ -266,6 +271,11 @@ struct TraceColumns
     bool rasterColumns = false;   //!< ρ_lost/N, XC ρ and samp/τ after Δρ: a run that collocates its density on a raster (GPW, plane waves)
     bool gapAlways     = false;   //!< the frontier gap as a permanent column (a periodic run: near-gapless flapping is its pathology);
                                   //!< false: the optional QCHEM_DIAGNOSTICS=frontier block
+    //! The nnW column (OpenWork §3 "An iteration column that says BASIS CONDITIONING vs GRIDS", user 2026-12-18): the basis's near-null
+    //! overlap directions, built ONCE per basis by the policy layer (policy NearNullTrace, the level it chose) for EVERY kind (\c
+    //! SetNearNullTrace).  Null, or a subspace with no direction: no column.  It reads the frontier orbitals the gap is computed from on
+    //! every row, whether or not the gap is a shown column.
+    std::shared_ptr<const NearNullSubspace> nearNull;
 };
 
 //! \brief THE ITERATOR'S SCALAR-FREE FACE (V-CALC-IMP, lane B 2026-12-15; the user's N ruling 2026-12-15, the iterator half: "(i) the
@@ -296,6 +306,9 @@ public:
     //! The trace's optional columns (\c TraceColumns), stated by the facade that builds this iterator, before \c Iterate (the header is
     //! printed there).  A setter like \c SetObserver: display wiring, never physics.  Unstated = the plain molecular layout.
     virtual void SetTraceColumns(const TraceColumns& c) = 0;
+    //! The nnW column's near-null subspace (\c TraceColumns::nearNull), handed by the calculation every kind shares (\c CalculationImp::
+    //! AdoptIterator) after the kind states its layout, so the column is the same on an atom, a molecule and a solid.  Null: no column.
+    virtual void SetNearNullTrace(std::shared_ptr<const NearNullSubspace> nn) = 0;
     //! Whether the last Iterate was ended by its boundary hook (a run-control stop), not by convergence or the cap.
     virtual bool StoppedByControl() const = 0;
     //! The labels of the basis blocks its rows' usage reports (the heat map's rows; \c tSCFWaveFunction::MakeBasisLabels), for the facade
@@ -390,6 +403,7 @@ public:
     void SetObserver(Observer obs) override {itsObserver=std::move(obs);}
     void SetBoundaryHook(BoundaryHook hook) override {itsBoundaryHook=std::move(hook);}
     void SetTraceColumns(const TraceColumns& c) override {itsTraceColumns=c;}
+    void SetNearNullTrace(std::shared_ptr<const NearNullSubspace> nn) override {itsTraceColumns.nearNull=std::move(nn);}
     bool StoppedByControl() const override {return itsStoppedByControl;}
 
     // (No SetOrderParameter any more -- 2026-09-14.  The order parameter is the INTEGRATED site moment the
@@ -459,6 +473,8 @@ protected:
     //! Is the frontier gap a PERMANENT column, or an optional diagnostic behind QCHEM_DIAGNOSTICS=frontier?  The facade's
     //! \c TraceColumns::gapAlways.
     bool GapIsPermanent() const {return itsTraceColumns.gapAlways;}
+    //! Is the nnW column shown?  When the calculation handed a near-null subspace with a direction in it, on every kind.
+    bool NearNullColumn() const {return itsTraceColumns.nearNull && itsTraceColumns.nearNull->Directions()>0;}
     //! The iteration-1 refusal (\c UnphysicalStop): the reason \a eb (\a nElectrons in the system) is impossible for this layout's
     //! system, or empty.  A FINITE system's energy measured from the electrons dispersed to infinity, E minus the structure constants
     //! (rest mass and -TS included), is <= 0 for a ground state at any geometry and charge (the TOTAL can be positive: H2 at

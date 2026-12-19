@@ -4,6 +4,7 @@ add_executable(UTLASolver ../../Common/tests/gtestmain.C
     LASolver.C
     OverlapConditioning.C
     Krylov.C
+    NearNullSubspace.C   # the nnW column's weight: an orbital's share of its S-norm in the near-null directions (lane S 2026-12-19)
     Blocked.C   # Blocked_LASolver + BlockedEigen: per-block bits, both spins on one spatial solver, thread-count invariance (rulings Q1-Q4 2026-12-14)
 )
 

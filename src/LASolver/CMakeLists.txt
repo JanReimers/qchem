@@ -4,6 +4,7 @@ target_sources(qcLASolver PRIVATE
     Imp/Factory.C
     Imp/OverlapSpectrum.C
     Imp/Blocked.C
+    Imp/NearNullSubspace.C
     )
 target_sources(qcLASolver PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     LASolver.C
@@ -11,6 +12,7 @@ target_sources(qcLASolver PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     OverlapConditioning.C
     BlockedSpectrum.C         # each block's overlap spectrum, keyed by spatial symmetry (moved from qcBasisSet: user ruling Q3 2026-12-14)
     Blocked.C                 # Blocked_LASolver + BlockedEigen: one solver per spatial block (user rulings Q1-Q4 2026-12-14)
+    NearNullSubspace.C        # each block's near-null overlap directions; an orbital's weight in them (the SCF trace's nnW, lane S 2026-12-19)
     Krylov.C
     Internal/LASolverLapack.C
 )

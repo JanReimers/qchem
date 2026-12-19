@@ -6,7 +6,7 @@ module;
 #include <cassert>
 module qchem.SolidCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
-import qchem.PairRoutingNearNullPolicy;   // policy PairRoutingNearNull: the routing tolerance against the near-null directions (report-only)
+import qchem.PairRoutingNearNullPolicy;   // policy PairRoutingNearNull: the routing tolerance against the near-null directions (switches a derived route)
 import qchem.ConditioningVerdictPolicy;   // policy ConditioningVerdict: the raster and ball against the near-null directions
 import std.compat;
 
@@ -62,7 +62,7 @@ namespace qchem
 {
 // THE TRACE'S COLUMNS, from what a cell run IS (V1.27): every cell collocates its density on a raster (GPW and plane waves alike), so
 // it shows the raster columns (ρ_lost/N, XC ρ, samp/τ); and it is periodic, so the frontier gap is a permanent column (near-gapless
-// flapping is a periodic pathology).  Display only.
+// flapping is a periodic pathology).  Display only.  (The nnW column is every kind's: \c CalculationImp::AdoptIterator.)
 static qchem::SCFIterator::TraceColumns SolidTraceColumns() {return {.rasterColumns=true, .gapAlways=true};}
 
 namespace {
@@ -1422,6 +1422,11 @@ SolidCalculation::~SolidCalculation()
 
 //! The frames' hook (\c CalculationImp): the deck's ortho with the SCF's partial eigensolve (the spectrum is the run's basis's own).
 OrthoChoice SolidCalculation::FramesOrtho() const {return RunOrtho(itsImp->setup->opts, itsImp->setup->opts.solid.numBands);}
+std::optional<std::string> SolidCalculation::NoNearNullTraceBecause() const
+{
+    if (itsImp->setup->planeWave) return "a plane-wave basis is orthonormal (S = 1 has no near-null direction, and is never diagonalised)";
+    return std::nullopt;
+}
 
 //---------------------------------------------------------------------------------------------------
 // THE ANSWERS LIVE ON THE PROOF (doc/OpenWork.md N1/T1).  Each of these used to sit on SolidCalculation
