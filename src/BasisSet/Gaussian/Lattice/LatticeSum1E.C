@@ -242,6 +242,10 @@ public:
     struct GeometryPullback { rvec3vec_t gradient; rmat3d_t virial; };
     virtual GeometryPullback MakeLatticeOverlapPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const = 0;
     virtual GeometryPullback MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const = 0;
+    //! \brief The overlap's VALUE at pair weights, an image sum: \f$\sum_{i\le j}(2-\delta_{ij})\sum_n w_{ij}(n)\,S_{ij}(n)\f$ over the same series
+    //! \c MakeOverlap phases.  For one Bloch block's weights it is \f$\mathrm{Re\,Tr}(D^\dagger S_k)\f$ (a re-ordered sum); for a fold, the sum
+    //! over the folded blocks.  CLIENT: the GPW short local PP's strain derivative (its \f$\bar v\,\mathrm{Tr}(DS)\f$ part).
+    virtual double MakeLatticeOverlapTrace(const PairWeights& w, const UnitCell& A) const = 0;
     //! \f$\sum_R e^{ik\cdot R}\langle\chi_i|\sum_c -Z_c/|r-R_c|\,|\chi_j(\cdot-R)\rangle\f$ over the atoms of \a cl.
     virtual chmat_t MakeNuclear(const cellphase_t& phase, const UnitCell& A, const Structure* cl) const = 0;
 
@@ -524,6 +528,14 @@ public:
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                               double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const = 0;
+    //! \brief The gather's VALUE at pair weights, an image sum: \f$\sum_{i\le j}(2-\delta_{ij})\,(\Omega/N_l)\sum_n w_{ij}(n)\,B_{ij}(n)\f$, the
+    //! \f$B_{ij}(n)\f$ the very numbers the static-field gather (\c IntegratePotential, no D screen, no stream fold) phases into h.  For one
+    //! Bloch block it is \f$\mathrm{Re\,Tr}(D^\dagger h[V])\f$ (a re-ordered sum); for a fold, the sum over the folded blocks of ONE gather.
+    //! CLIENT: the GPW long-range local PP's pullback and virial (its field-derivative gathers).
+    virtual double IntegratePotentialTrace(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                           const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                           const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                           double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const = 0;
 
     //! \brief The DENSITY route's per-pair level assignment: the level \c CollocateDensity and the KS \c IntegratePotential (the relative
     //! rule, no \a absRelCutoff, no \a staticField) send function pair \f$(i,j)\f$ to at \a ecut_L and \a relFieldSharp, row-major

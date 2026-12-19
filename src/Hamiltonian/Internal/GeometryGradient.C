@@ -5,6 +5,7 @@ export module qchem.Hamiltonian.Internal.GeometryGradient;
 import std.compat;
 export import qchem.Hamiltonian;   // tbs_t, tDM_CD and the Types vocabulary
 export import qchem.Structure;     // the atoms a force is taken in
+import qchem.FaceMissing;          // RequireFace: PullbackEachBlock's real-block client
 
 export namespace qchem::Hamiltonian
 {
@@ -69,6 +70,43 @@ public:
     virtual rmat3d_t Virial(const tobs_t<double>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return static_cast<const D&>(*this).template VirialBlock<double>(bs, s, w, st);}
 };
+//! \brief A BORROWER's whole-density pullback: block by block, NEVER folded.  \c tStatic_PC::PullbackBlocks' default folds one fold domain's
+//! blocks into one pair walk at their summed weights; a term whose derivative is not a pair walk (it reads each block's lent D: the KB
+//! projectors, the +U occupations; ruling (b) 2026-12-19) or depends on the spin overrides it with this.  A real TRIM block of a complex
+//! run goes through the term's real-block face (\c tStatic_PC<double>).
+template <class T> rvec3vec_t PullbackEachBlock(const tStatic_PC<T>& term, const ChargeDensity::WeightedBlocks<T>& b, const Structure* st)
+{
+    rvec3vec_t F;
+    auto add=[&](const rvec3vec_t& f)
+    {
+        if (F.size()==0) { F=f; return; }
+        if (f.size()!=F.size()) throw std::logic_error("PullbackEachBlock: two blocks answered for different atom counts");
+        for (size_t A=0;A<F.size();A++) F[A]+=f[A];
+    };
+    for (const auto& x : b.blocks) add(term.Pullback(x.bs, x.s, *x.w, st));
+    if (b.real.empty()) return F;
+    if constexpr (std::is_same_v<T,double>) { for (const auto& x : b.real) add(term.Pullback(x.bs, x.s, *x.w, st)); }
+    else
+    {
+        const auto& rv=RequireFace<tStatic_PC<double>>(term, "PullbackEachBlock", "a real TRIM block's pullback client");
+        for (const auto& x : b.real) add(rv.Pullback(x.bs, x.s, *x.w, st));
+    }
+    return F;
+}
+//! The virial twin of \c PullbackEachBlock.
+template <class T> rmat3d_t VirialEachBlock(const tStatic_VC<T>& term, const ChargeDensity::WeightedBlocks<T>& b, const Structure* st)
+{
+    rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
+    for (const auto& x : b.blocks) V+=term.Virial(x.bs, x.s, *x.w, st);
+    if (b.real.empty()) return V;
+    if constexpr (std::is_same_v<T,double>) { for (const auto& x : b.real) V+=term.Virial(x.bs, x.s, *x.w, st); }
+    else
+    {
+        const auto& rv=RequireFace<tStatic_VC<double>>(term, "VirialEachBlock", "a real TRIM block's virial client");
+        for (const auto& x : b.real) V+=rv.Virial(x.bs, x.s, *x.w, st);
+    }
+    return V;
+}
 struct NoRealVirial {};
 template <class T, class D> using RealVirialBase =
     std::conditional_t<std::is_same_v<T,dcmplx>, tStatic_VC_RealBlock_Of<D>, NoRealVirial>;

@@ -240,6 +240,52 @@ public:
             }
         return M;
     }
+    //! \brief One LMultiplet pair's PAIR WEIGHTS, filled once per image as an image-sum trace asks for them (each pair's offsets repeat across
+    //! its LMultiplet pair, so a fill serves them all).  For one call; holds \a w by reference.
+    class ChunkWeights
+    {
+    public:
+        explicit ChunkWeights(const PairWeights& w) : itsW(w) {}
+        void Begin(size_t i0, size_t ni, size_t j0, size_t nj) {itsI0=i0; itsNi=ni; itsJ0=j0; itsNj=nj; itsTables.clear();}
+        double At(const ivec3_t& n, size_t a, size_t b)
+        {
+            auto [it,fresh]=itsTables.try_emplace(OffKey(n));
+            if (fresh) { it->second.resize(itsNi*itsNj); itsW.Fill(itsI0, itsNi, itsJ0, itsNj, n, it->second.data()); }
+            return it->second[a*itsNj+b];
+        }
+    private:
+        const PairWeights& itsW;
+        size_t itsI0=0, itsNi=0, itsJ0=0, itsNj=0;
+        std::unordered_map<long long, std::vector<double>> itsTables;   //!< keyed by the image's packed integer offset (OffKey)
+    };
+    //! \brief A lattice series' value at pair weights: \f$\sum_{i\le j}(2-\delta_{ij})\,n_in_j\sum_n w_{ij}(n)K_{ij}(n)\f$, \c Phase's sum with the
+    //! weight in place of the phase.  For one Bloch block's weights, \f$w_{ij}(n)=\mathrm{Re}[\bar D_{ij}\varphi(n)]\f$, it is
+    //! \f$\mathrm{Re\,Tr}(D^\dagger M_k)\f$ of the matrix \c Phase builds (re-ordered).  THROWS on weights for another basis.
+    double Trace(const LatticeSeries& S, const PairWeights& w, const char* who) const
+    {
+        const size_t n=size();
+        if (w.NumFunctions()!=n)
+            throw std::invalid_argument(std::string(who)+": pair weights on "+std::to_string(w.NumFunctions())+" functions for "+std::to_string(n));
+        std::vector<size_t> row(n);   // the series index of pair (i, i): Phase's (i, j>=i) order
+        for (size_t i=0, p=0; i<n; i++) { row[i]=p; p+=n-i; }
+        ChunkWeights cw(w);
+        double tr=0.0;
+        for (const LMultiplet& si : LMultiplets())
+            for (const LMultiplet& sj : LMultiplets())
+            {
+                if (sj.end<=si.begin) continue;   // the upper triangle only
+                cw.Begin(si.begin, si.end-si.begin, sj.begin, sj.end-sj.begin);
+                for (size_t i=si.begin;i<si.end;i++)
+                    for (size_t j=std::max(i,sj.begin);j<sj.end;j++)
+                    {
+                        const size_t p=row[i]+(j-i);
+                        double s=0.0;
+                        for (size_t t=S.start[p]; t<S.start[p+1]; ++t) s+=cw.At(S.terms[t].n, i-si.begin, j-sj.begin)*S.terms[t].K;
+                        tr+=(i==j ? 1.0 : 2.0)*ns[i]*ns[j]*s;
+                    }
+            }
+        return tr;
+    }
     // The memo key is CONTENT, never a pointer: the cell's three lattice vectors, the sites (Z, R), and for a local operator the
     // Gaussian each site's Z maps to.  (screenEps is bound once per basis; BindTolerances drops the memo.)
     static std::string KeyOf(double x) {return std::format("{:.17g},",x);}
@@ -276,7 +322,11 @@ public:
     auto PairImages() const {return [this](size_t i,size_t j,const UnitCell& A,const auto& cb){ForImageOffsets(i,j,A,cb);};}
     auto KernelImages(SeriesKernel K) const {return [this,K](size_t i,size_t j,const UnitCell& A,const auto& cb){ForSeriesImages(K,i,j,A,cb);};}
     chmat_t MakeOverlap(const cellphase_t& phase, const UnitCell& A) const
-    {   return Phase(GetLatticeSeries("S|"+CellKey(A), [&]{return MakeLatticeSeries(A,OverlapKernel(),KernelImages(SeriesKernel::Overlap));}), phase); }
+    {   return Phase(OverlapSeries(A), phase); }
+    //! The overlap's value at pair weights over the same series (LatticeSum1E::MakeLatticeOverlapTrace).
+    double LatticeOverlapTrace(const PairWeights& w, const UnitCell& A) const {return Trace(OverlapSeries(A), w, "LatticeOverlapTrace");}
+    const LatticeSeries& OverlapSeries(const UnitCell& A) const
+    {   return GetLatticeSeries("S|"+CellKey(A), [&]{return MakeLatticeSeries(A,OverlapKernel(),KernelImages(SeriesKernel::Overlap));}); }
     chmat_t MakeKinetic(const cellphase_t& phase, const UnitCell& A) const
     {   return Phase(GetLatticeSeries("T|"+CellKey(A), [&]{return MakeLatticeSeries(A,KineticKernel(),KernelImages(SeriesKernel::Kinetic));}), phase); }
     chmat_t MakeNuclear(const cellphase_t& phase, const UnitCell& A, const Structure* cl) const
@@ -3791,7 +3841,8 @@ public:
                                double fieldSharpness=0.0,         // beta_loc: the sharp field's own exponent (local-PP)
                                double relFieldSharp=-1.0,         // the relative rule's beta floor (must match collocation)
                                const StaticFieldRoute* staticField=nullptr,          // explicit assignment (static fields)
-                               const StreamFold* fold=nullptr) const                  // the client's stream fold (null = free)
+                               const StreamFold* fold=nullptr,                        // the client's stream fold (null = free)
+                               std::shared_ptr<const IntegrateMemo>* memoOut=nullptr) const   // IntegratePotentialTrace: the memo, not h
     {
         [[maybe_unused]] const size_t K=N_L.size();   // read only by the assert (NDEBUG)
         assert(K>0 && ecut_L.size()==K && V_L.size()==K);
@@ -3827,6 +3878,8 @@ public:
             for (const auto& m : itsIntegrateMemos)
                 if (SameShape(*m,N_L,ecut_L,absRelCutoff,relFieldSharp) && SameField(m->V_L,V_L)) {hit=m; break;}
         }
+        if (memoOut && !memoize) throw std::logic_error("IntegratePotential: a memo was asked of a screened or stream-folded gather (it keeps none)");
+        if (hit && memoOut) { *memoOut=hit; return chmat_t(); }   // the trace contracts the memo itself
         if (hit)
         {
             // Contract phases only.  The phase is a k-dependent std::function (an exp per call); a pair's offsets repeat across
@@ -4115,6 +4168,7 @@ public:
             }
             if (firstEx) std::rethrow_exception(firstEx);
             fillImages();
+            if (memoOut) *memoOut=built;
             publish();
             if (census) ReportGatherCensus(cc, N_L, staticField ? "staticGatherCensus" : "gatherCensus");
             return h;
@@ -4122,24 +4176,45 @@ public:
 #endif
         for (size_t g=0;g<spg.members.size();g++) integrateGroup(g);           // serial (fixed order)
         fillImages();
+        if (memoOut) *memoOut=built;
         publish();
         if (census) ReportGatherCensus(cc, N_L, staticField ? "staticGatherCensus" : "gatherCensus");
         return h;
     }
 
-    //! \brief THE PULLBACK OF THE GATHER (GeometryOptimizationPlan §13.2; lane B 2026-11-09; the user's 2026-11-08 pre-approval of a
-    //! derivative beside its method): \f$G_A=\partial_{R_A}\,\mathrm{Re}\,\mathrm{Tr}(D\,h[V])\f$ at FIXED level fields \a V_L and FIXED \a D,
-    //! with \f$h\f$ = \c IntegratePotential(V_L, ...) as the KS gather calls it (no D screen, the relative rule, \a relFieldSharp).  Per
-    //! (pair i<=j, offset n) the weight is \f$c_{ij}w\,\mathrm{Re}[\bar D_{ij}e^{ik\cdot R_n}]\f$ (\f$c\f$ = 1 on the diagonal, 2 off it)
-    //! and the integrand \f$\sum_g V(g)\,\partial_R[\chi_i(r_g-R_i)\chi_j(r_g-R_j-R_n)]\f$: the image moves with its atom, so the i side
-    //! gives \f$-\nabla\chi_i\,\chi_j\f$ to \f$\chi_i\f$'s atom and the j side \f$-\chi_i\nabla\chi_j\f$ to \f$\chi_j\f$'s.
-    //!
-    //! THE SAME DISCRETE SUM: the SAME task list, level per LMultiplet pair, screener plan and union tolerance as \c IntegratePotential, walked by
-    //! the jet twin of the reference box walk.  So it is the derivative of the discretized gather (the screens' truncation radii are step
-    //! functions of R, dropped: an eps-level term), and of the production contracted-cube gather to the walk-vs-cube agreement (1e-10
-    //! relative, M_TransitionCollocation.WalkAndContractionRoutesAgree).  NEVER FOLDED: the stream fold is an energy-side symmetry economy
-    //! and a force along a symmetry-breaking direction must not lean on it, so every pair is walked (the full sum the fold stands for).
-    //! Returns one entry per site of \a st; each function's centre must sit on one of them.  THROWS on a mis-sized D or a stray centre.
+    //! \brief THE GATHER'S VALUE AT PAIR WEIGHTS (LatticeCollocation::IntegratePotentialTrace; V-BLOCK-DENSITY-SEAL step 2, user rulings
+    //! 2026-12-19): the static-field gather's memo, its \f$B_{ij}(n)\f$, contracted with \f$w_{ij}(n)\f$ in place of the phase.  The same call
+    //! as \c IntegratePotential at a unit phase (so a memo hit skips the gather, and a miss builds the memo the next block's gather replays).
+    double IntegratePotentialTrace(const std::vector<rvec_t>& V_L, const PairWeights& w, const UnitCell& A,
+                                   const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
+                                   const LatticeScreener& screener, double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const
+    {
+        const size_t nn=size();
+        if (w.NumFunctions()!=nn)
+            throw std::invalid_argument("IntegratePotentialTrace: pair weights on "+std::to_string(w.NumFunctions())+" functions for "+std::to_string(nn));
+        std::shared_ptr<const IntegrateMemo> m;
+        (void)IntegratePotential(V_L, [](const ivec3_t&){return dcmplx(1.0);}, A, N_L, ecut_L, screener, 0.0, nullptr, 0.0, relFieldSharp,
+                                 staticField, nullptr, &m);
+        if (!m) throw std::logic_error("IntegratePotentialTrace: the gather handed back no memo");
+        ChunkWeights cw(w);
+        double tr=0.0;
+        for (const LMultiplet& si : LMultiplets())
+            for (const LMultiplet& sj : LMultiplets())
+            {
+                if (sj.end<=si.begin) continue;   // the upper triangle only
+                cw.Begin(si.begin, si.end-si.begin, sj.begin, sj.end-sj.begin);
+                for (size_t i=si.begin;i<si.end;i++)
+                    for (size_t j=std::max(i,sj.begin);j<sj.end;j++)
+                    {
+                        const PairB& pb=m->B[i*nn+j];
+                        if (pb.nb.empty()) continue;
+                        double s=0.0;
+                        for (const auto& [n,b] : pb.nb) s+=cw.At(n, i-si.begin, j-sj.begin)*b;
+                        tr+=(i==j ? 1.0 : 2.0)*(A.GetCellVolume()/double(V_L[pb.level].size()))*s;
+                    }
+            }
+        return tr;
+    }
     //! \brief The (D, phase) terms of a fold as PAIR WEIGHTS (V-BLOCK-DENSITY-SEAL): \f$w_{ij}(n)=\sum_t\mathrm{Re}[\bar D^t_{ij}\varphi_t(n)]\f$,
     //! summed in term order from 0, the arithmetic the folded gathers formed inline (each phase asked once per fill, the value its
     //! \c PhaseTable held).  CLIENT: the gathers' (D, phase) entry points, which the Hartree fold and the XC raster still call with a lent D.
@@ -4167,12 +4242,23 @@ public:
         {throw std::logic_error("PhasedTermWeights: a Gaussian gather asks real weights only");}
         FoldBlockD Lend() const override
         {throw std::logic_error("PhasedTermWeights: the gather's own (D, phase) terms are not a density's block to lend");}
-        double ReTrace(const chmat_t&) const override
-        {throw std::logic_error("PhasedTermWeights: the gather's (D, phase) terms have no block trace");}
     private:
         static constexpr size_t kMaxInline=64;
         const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& itsTerms;
     };
+    //! \brief THE PULLBACK OF THE GATHER (GeometryOptimizationPlan §13.2; lane B 2026-11-09; the user's 2026-11-08 pre-approval of a
+    //! derivative beside its method): \f$G_A=\partial_{R_A}\,\mathrm{Re}\,\mathrm{Tr}(D\,h[V])\f$ at FIXED level fields \a V_L and FIXED \a D,
+    //! with \f$h\f$ = \c IntegratePotential(V_L, ...) as the KS gather calls it (no D screen, the relative rule, \a relFieldSharp).  Per
+    //! (pair i<=j, offset n) the weight is \f$c_{ij}w\,\mathrm{Re}[\bar D_{ij}e^{ik\cdot R_n}]\f$ (\f$c\f$ = 1 on the diagonal, 2 off it)
+    //! and the integrand \f$\sum_g V(g)\,\partial_R[\chi_i(r_g-R_i)\chi_j(r_g-R_j-R_n)]\f$: the image moves with its atom, so the i side
+    //! gives \f$-\nabla\chi_i\,\chi_j\f$ to \f$\chi_i\f$'s atom and the j side \f$-\chi_i\nabla\chi_j\f$ to \f$\chi_j\f$'s.
+    //!
+    //! THE SAME DISCRETE SUM: the SAME task list, level per LMultiplet pair, screener plan and union tolerance as \c IntegratePotential, walked by
+    //! the jet twin of the reference box walk.  So it is the derivative of the discretized gather (the screens' truncation radii are step
+    //! functions of R, dropped: an eps-level term), and of the production contracted-cube gather to the walk-vs-cube agreement (1e-10
+    //! relative, M_TransitionCollocation.WalkAndContractionRoutesAgree).  NEVER FOLDED: the stream fold is an energy-side symmetry economy
+    //! and a force along a symmetry-breaking direction must not lean on it, so every pair is walked (the full sum the fold stands for).
+    //! Returns one entry per site of \a st; each function's centre must sit on one of them.  THROWS on a mis-sized D or a stray centre.
     void CheckTerms(const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms, const char* who) const
     {
         if (terms.empty()) throw std::invalid_argument(std::string(who)+": no density to pull back");

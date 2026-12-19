@@ -1078,7 +1078,7 @@ TEST(RealComplexTerms, TheGPWHartreePullbackFoldsTheKBlocksOfOneLatticeBasisToTh
     b.real  .push_back({&re,  Spin::None, wr.get()});
     const tStatic_PC<dcmplx>& pc=vh;
     const rvec3vec_t Ff=pc.PullbackBlocks(b, st.get());
-    const rvec3vec_t Fp=pc.tStatic_PC<dcmplx>::PullbackBlocks(b, st.get());   // the per-block default
+    const rvec3vec_t Fp=PullbackEachBlock<dcmplx>(pc, b, st.get());   // the per-block sum
     double big=0.0, d=0.0;
     for (size_t A=0;A<Ff.size();A++)
     {
@@ -1090,7 +1090,7 @@ TEST(RealComplexTerms, TheGPWHartreePullbackFoldsTheKBlocksOfOneLatticeBasisToTh
     EXPECT_LT(d, 1e-12*big) << "the folded Hartree pullback differs from the per-block sum";
     const tStatic_VC<dcmplx>& vc=vh;
     const rmat3d_t Vf=vc.VirialBlocks(b, st.get());
-    const rmat3d_t Vp=vc.tStatic_VC<dcmplx>::VirialBlocks(b, st.get());
+    const rmat3d_t Vp=VirialEachBlock<dcmplx>(vc, b, st.get());
     double vbig=0.0, vd=0.0;
     for (size_t a=1;a<=3;a++) for (size_t c=1;c<=3;c++) { vbig=std::max(vbig, std::fabs(Vp(a,c))); vd=std::max(vd, std::fabs(Vf(a,c)-Vp(a,c))); }
     std::printf("  [GPW Hartree fold] max|V| %.3e  |V_folded - V_per-block| %.2e\n", vbig, vd);

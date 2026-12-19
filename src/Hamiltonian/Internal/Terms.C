@@ -146,6 +146,9 @@ public:
     virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    // A BORROWER (it reads its block's lent D): walked block by block, never folded (PullbackEachBlock; ruling (b) 2026-12-19).
+    virtual rvec3vec_t  PullbackBlocks(const ChargeDensity::WeightedBlocks<double>& b, const Structure* st) const override
+    {return PullbackEachBlock<double>(*this, b, st);}
     //! The virial theorem needs a Coulombic (degree -1 homogeneous) potential; a pseudopotential is not
     //! (erf-screened local part + KB projectors), so the SCF drops both the virial gate and column (V1.27).
     virtual bool IsVirialValid() const override {return false;}
@@ -318,6 +321,9 @@ public:
     virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    // A BORROWER (it reads its block's lent D): walked block by block, never folded (PullbackEachBlock; ruling (b) 2026-12-19).
+    virtual rvec3vec_t  PullbackBlocks(const ChargeDensity::WeightedBlocks<double>& b, const Structure* st) const override
+    {return PullbackEachBlock<double>(*this, b, st);}
     typedef std::shared_ptr<const BasisSet::rFIT_CD_ABS> fbs_t;   //!< the charge-density (Coulomb-metric) fit face
     typedef std::unique_ptr<Fitting::DunlapDensityFit<double>> FitPtr;
     //! The fitter is the factory's choice (\c Fitting::MakeDunlapDensityFitter); this term holds only its face (ruling (g)).

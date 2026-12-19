@@ -925,6 +925,8 @@ Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeOverlapPullback
 Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A,
                                                                                  const Structure* st) const
 {   return NR_Evaluator::LatticeOneElectronPullback(SeriesKernel::Kinetic, w, A, st); }
+double Orbital_IBS::MakeLatticeOverlapTrace(const PairWeights& w, const UnitCell& A) const
+{   return NR_Evaluator::LatticeOverlapTrace(w, A); }
 Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeOverlapPullback(const cellphase_t& phase, const UnitCell& A,
                                                                                  const Gaussian::LatticeSum1E::GaussianFunction& g, size_t gSite,
                                                                                  const cvec_t& ubar, const Structure* st) const
@@ -1012,6 +1014,11 @@ rmat3d_t Orbital_IBS::IntegratePotentialVirial(const std::vector<rvec_t>& V_L, c
                                                const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                double relFieldSharp, const StaticFieldRoute* staticField) const
 {   return NR_Evaluator::IntegratePotentialVirial(V_L,w,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
+double Orbital_IBS::IntegratePotentialTrace(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                            const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                            const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                            double relFieldSharp, const StaticFieldRoute* staticField) const
+{   return NR_Evaluator::IntegratePotentialTrace(V_L,w,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
 std::vector<cvec_t> Orbital_IBS::CollocateTransition(const mat_t<dcmplx>& dD, const cellphase_t& ketPhase, const rvec3_t& q,
                                                      const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                      const std::vector<double>& ecut_L, double relFieldSharp) const

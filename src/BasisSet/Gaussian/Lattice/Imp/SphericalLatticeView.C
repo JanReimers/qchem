@@ -354,6 +354,9 @@ public:
     { return itsLat->MakeLatticeOverlapPullback(CartesianWeights(w, *this),A,st); }
     virtual GeometryPullback MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const override
     { return itsLat->MakeLatticeKineticPullback(CartesianWeights(w, *this),A,st); }
+    //! \f$\mathrm{Re\,Tr}(D_{sph}^\dagger T^TST)=\mathrm{Re\,Tr}((TDT^T)^\dagger S)\f$: the inner block's trace at the expanded weights.
+    virtual double MakeLatticeOverlapTrace(const PairWeights& w, const UnitCell& A) const override
+    { return itsLat->MakeLatticeOverlapTrace(CartesianWeights(w, *this),A); }
     virtual chmat_t MakeNuclear(const cellphase_t& phase, const UnitCell& A, const Structure* cl) const override
     { return CongruenceC(itsLat->MakeNuclear(phase,A,cl)); }
     virtual chmat_t MakeLocalGaussian(const cellphase_t& phase, const UnitCell& A, const Structure* cl,
@@ -455,6 +458,11 @@ public:
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                               double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override
     { return itsLat->IntegratePotentialVirial(V_L,CartesianWeights(w, *this),A,N_L,ecut_L,screener,relFieldSharp,staticField); }
+    virtual double IntegratePotentialTrace(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                           const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                           const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                           double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override
+    { return itsLat->IntegratePotentialTrace(V_L,CartesianWeights(w, *this),A,N_L,ecut_L,screener,relFieldSharp,staticField); }
     //! A view function's level is its Cartesian LMultiplet's (\c itsTnz[s] lists one LMultiplet's components): the inner assignment read at one
     //! component of each view function's LMultiplet.
     virtual std::vector<size_t> DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const override
@@ -552,8 +560,6 @@ private:
         void Fill(size_t, size_t, size_t, size_t, dcmplx*) const override
         {throw std::logic_error("SphericalView_IBS: a Gaussian lattice walk asks real weights only");}
         FoldBlockD Lend() const override {return itsW.Lend();}   // the view's own block: what the density lent
-        double ReTrace(const chmat_t&) const override
-        {throw std::logic_error("SphericalView_IBS: a Cartesian trace of a view block's weights is not formed (trace the view's own matrix)");}
     private:
         const PairWeights& itsW;
         const SphericalView_IBS& itsV;

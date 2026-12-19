@@ -111,7 +111,7 @@ template <class T> rvec3vec_t Vee_Fit<T>::PullbackBlocks(const ChargeDensity::We
 }
 template <class T> rmat3d_t Vee_Fit<T>::VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
-    if constexpr (!std::is_same_v<T,dcmplx>) return tStatic_VC<T>::VirialBlocks(b, st);
+    if constexpr (!std::is_same_v<T,dcmplx>) return VirialEachBlock<T>(*this, b, st);   // a borrower: block by block, never the default fold
     else
     {
         std::vector<BasisSet::FoldBlockRef> refs; std::vector<BasisSet::FoldBlockD> Ds;

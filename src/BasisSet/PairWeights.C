@@ -92,12 +92,8 @@ public:
     //! The COMPLEX weights of a complex-function basis (plane waves; no images): \f$W[p\,n_j+q]=D_{i_0+p,\,j_0+q}\f$, the block's own D.
     //! THROWS for a fold whose parent is not the block (a SALC block).
     virtual void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const=0;
-    //! The block's D, SEALED (see the file head): only a \c FoldBorrower opens it.
+    //! The block's D, SEALED (see the file head): only a \c FoldBorrower opens it.  A FOLD (\c SummedPairWeights) has no one block, and THROWS.
     virtual FoldBlockD Lend() const=0;
-    //! \f$\mathrm{Re\,Tr}(D^\dagger M)\f$ for a matrix \a M on the BLOCK's own functions.  CLIENT: the GPW short local PP's strain derivative,
-    //! whose \f$\bar v\,\mathrm{Tr}(DS)\f$ part contracts the block's Bloch overlap.  A TRANSITION face (lane B 2026-12-19): the k-fold of the
-    //! static walks replaces it with the same trace summed over the walk's images.
-    virtual double ReTrace(const chmat_t& M) const=0;
 };
 
 //! The real weights of a whole image-0 table, \a w.NumFunctions() square: for a walk whose kernels take a dense real weight matrix (the
@@ -116,7 +112,6 @@ public:
     void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override;
     void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const override;
     FoldBlockD Lend() const override {return FoldBlockD(itsD);}
-    double ReTrace(const chmat_t& M) const override;
 private:
     const hmat_t<T>& itsD;
 };
@@ -130,7 +125,6 @@ public:
     void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override;
     void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const override;
     FoldBlockD Lend() const override {return FoldBlockD(itsD);}
-    double ReTrace(const chmat_t& M) const override;
 private:
     const hmat_t<T>& itsD;
     const KFoldable& itsPhases;
@@ -145,10 +139,26 @@ public:
     void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override;
     void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const override;
     FoldBlockD Lend() const override {return FoldBlockD(itsD);}
-    double ReTrace(const chmat_t& M) const override;
 private:
     const hmat_t<double>& itsD;
     hmat_t<double>        itsDao;   //!< O D Oᵀ on the raw basis
+};
+
+//! \brief THE FOLD OF SEVERAL BLOCKS' WEIGHTS ON ONE PARENT (V-BLOCK-DENSITY-SEAL step 2, user rulings 2026-12-19): \f$w=\sum_b w_b\f$, each
+//! element summed member by member in the order given (the members' blocks share one parent: one \c IrrepFold domain).  A pair walk is
+//! linear in its weights, so ONE walk over the sum is the sum of the members' walks: the k blocks of a lattice basis (and its real TRIM
+//! blocks, and both spins) in one lattice walk, a molecule's SALC blocks in one raw-basis walk.  Real weights only: the complex fill and the
+//! lend THROW (a plane-wave basis has no fold domain, and a borrower walks block by block).  Holds the members by reference: valid while they are.
+class SummedPairWeights : public PairWeights
+{
+public:
+    explicit SummedPairWeights(std::vector<const PairWeights*> members);
+    size_t NumFunctions() const override {return itsMembers.front()->NumFunctions();}
+    void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override;
+    void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const override;
+    FoldBlockD Lend() const override;
+private:
+    std::vector<const PairWeights*> itsMembers;
 };
 
 } // namespace qchem::BasisSet

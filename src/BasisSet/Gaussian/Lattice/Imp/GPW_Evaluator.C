@@ -1118,8 +1118,6 @@ public:
     {throw std::logic_error("CellPhasedWeights: a Gaussian lattice walk asks real weights only");}
     FoldBlockD Lend() const override
     {throw std::logic_error("CellPhasedWeights: a phased adjoint is not a density's block to lend");}
-    double ReTrace(const chmat_t&) const override
-    {throw std::logic_error("CellPhasedWeights: a phased adjoint has no block trace here");}
 private:
     const chmat_t& itsA;
     Gaussian::LatticeSum1E::cellphase_t itsPhase;
@@ -1399,7 +1397,9 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
     const LongPPAssembly a=MakeLongPPAssembly(beta);
     const CellGeometry& B=itsFFT_R_G_Grids->Recip().GetCell();
     const double Omega=itsFFT_R_G_Grids->Volume();
-    auto reTr=[&](const chmat_t& h) { return w.ReTrace(h); };   // Re Tr(D† h): the density answers it (transitional, V-BLOCK-DENSITY-SEAL)
+    // Re Tr(D† h[W]) of the static gather at field W, as an image sum of the pair weights (one block, or a fold's sum: one gather either way).
+    auto trace=[&](const std::vector<rvec_t>& W)
+    { return itsLat->IntegratePotentialTrace(W, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, &a.route); };
     auto field=[&](auto&& term)   // the level fields of (1/Omega) Sum_a term(a, dG, g2) e^{-i dG.tau_a}, dG = 0 dropped
     {
         return LongPPFields(a, [&](const ivec3_t& dm)->dcmplx
@@ -1430,13 +1430,13 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
                     const double Gx= x==0 ? dG.x : x==1 ? dG.y : dG.z;
                     return dcmplx(0.0,-Gx)*loc.ValueQ(s.Z,g2,FieldRange::Long);
                 });
-                const double g=reTr(GatherLongPP(a, W));
+                const double g=trace(W);
                 (x==0 ? out.gradient[A].x : x==1 ? out.gradient[A].y : out.gradient[A].z)+=g;
             }
         return out;
     }
     out.virial=itsLat->IntegratePotentialVirial(V_L, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, &a.route);
-    const double E=reTr(GatherLongPP(a, V_L));
+    const double E=trace(V_L);
     for (size_t u=1;u<=3;u++) out.virial(u,u)-=E;
     for (int p=0;p<3;p++)
         for (int q=p;q<3;q++)
@@ -1446,7 +1446,7 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
                 const double Gp= p==0 ? dG.x : p==1 ? dG.y : dG.z, Gq= q==0 ? dG.x : q==1 ? dG.y : dG.z;
                 return dcmplx(-2.0*Gp*Gq*loc.SlopeQ(s.Z,g2,FieldRange::Long));
             });
-            const double v=reTr(GatherLongPP(a, W));
+            const double v=trace(W);
             out.virial(p+1,q+1)+=v;
             if (q!=p) out.virial(q+1,p+1)+=v;
         }
@@ -1593,7 +1593,7 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
         const auto s=itsLat->MakeLatticeOverlapPullback(w, itsCell, cl);
         if (s.gradient.size()!=out.gradient.size()) throw std::logic_error("GPW_Evaluator::LocalPPPullback: the S and local-Gaussian pullbacks differ in site count");
         for (size_t a=0;a<out.gradient.size();a++) out.gradient[a]-=vbar*s.gradient[a];
-        const double trDS=w.ReTrace(OverlapMatrix());   // Re Tr(D† S): the density answers it (transitional, V-BLOCK-DENSITY-SEAL)
+        const double trDS=itsLat->MakeLatticeOverlapTrace(w, itsCell);   // Re Tr(D† S) as an image sum (a fold: summed over its blocks)
         for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) out.virial(a,b)-=vbar*s.virial(a,b);
         for (size_t a=1;a<=3;a++) out.virial(a,a)+=vbar*trDS;
     }

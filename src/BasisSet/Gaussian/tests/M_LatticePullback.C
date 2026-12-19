@@ -102,7 +102,6 @@ public:
     }
     void Fill(size_t, size_t, size_t, size_t, dcmplx*) const override {throw std::logic_error("PhasedWeights: no complex fill");}
     BasisSet::FoldBlockD Lend() const override {return BasisSet::FoldBlockD(itsA);}
-    double ReTrace(const chmat_t&) const override {throw std::logic_error("PhasedWeights: no trace");}
 private:
     const chmat_t& itsA;
     LatticeSum1E::cellphase_t itsPh;

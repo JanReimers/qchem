@@ -18,19 +18,6 @@ void NoImage(const ivec3_t& n, const char* who)
         throw std::logic_error(std::string(who)+": a weight object with no lattice images was asked for image ("+std::to_string(n.x)+","
                                +std::to_string(n.y)+","+std::to_string(n.z)+")");
 }
-//! Re Tr(D† M) over the upper triangle, as the GPW short-PP virial summed it (D widened: a real block's entries are dcmplx(D, 0)).
-template <class DM> double ReTraceOf(const DM& D, const chmat_t& M, const char* who)   // DM: hmat_t<double|dcmplx> (an alias T cannot be deduced through)
-{
-    const size_t n=D.rows();
-    if (M.rows()!=n) throw std::logic_error(std::string(who)+": a "+std::to_string(M.rows())+"-square matrix traced with a "+std::to_string(n)+"-square D");
-    double tr=0.0;
-    for (size_t i=0;i<n;i++)
-    {
-        tr+=std::real(dcmplx(D(i,i)))*std::real(dcmplx(M(i,i)));
-        for (size_t j=i+1;j<n;j++) tr+=2.0*std::real(std::conj(dcmplx(D(i,j)))*dcmplx(M(i,j)));
-    }
-    return tr;
-}
 //! The symmetric part of a (numerically near-symmetric) square matrix, as SymmetryAdapted_IBS's SymCopy.
 hmat_t<double> SymCopy(const rmat_t& P)
 {
@@ -83,7 +70,6 @@ template <class T> void DensePairWeights<T>::Fill(size_t i0, size_t ni, size_t j
 {
     for (size_t p=0;p<ni;p++) for (size_t q=0;q<nj;q++) W[p*nj+q]=dcmplx(itsD(i0+p,j0+q));
 }
-template <class T> double DensePairWeights<T>::ReTrace(const chmat_t& M) const {return ReTraceOf(itsD, M, "DensePairWeights::ReTrace");}
 
 // --- BlochPairWeights: Re[conj(D) phase(n)], the phase the block's own fold record gives ------------------------------------------
 template <class T> void BlochPairWeights<T>::Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const
@@ -97,7 +83,6 @@ template <class T> void BlochPairWeights<T>::Fill(size_t i0, size_t ni, size_t j
 {
     for (size_t p=0;p<ni;p++) for (size_t q=0;q<nj;q++) W[p*nj+q]=dcmplx(itsD(i0+p,j0+q));
 }
-template <class T> double BlochPairWeights<T>::ReTrace(const chmat_t& M) const {return ReTraceOf(itsD, M, "BlochPairWeights::ReTrace");}
 
 // --- SALCPairWeights: O D Oᵀ on the raw basis ------------------------------------------------------------------------------------
 SALCPairWeights::SALCPairWeights(const hmat_t<double>& D, const rmat_t& O) : itsD(D), itsDao(blazem::zero<double>(O.rows()))
@@ -115,7 +100,36 @@ void SALCPairWeights::Fill(size_t, size_t, size_t, size_t, dcmplx*) const
 {
     throw std::logic_error("SALCPairWeights: a SALC block's parent is the raw basis, so it has no complex weights of its own functions");
 }
-double SALCPairWeights::ReTrace(const chmat_t& M) const {return ReTraceOf(itsD, M, "SALCPairWeights::ReTrace");}
+
+// --- SummedPairWeights: a fold of one parent's blocks ------------------------------------------------------------------------------
+SummedPairWeights::SummedPairWeights(std::vector<const PairWeights*> members) : itsMembers(std::move(members))
+{
+    if (itsMembers.empty()) throw std::logic_error("SummedPairWeights: a fold of no blocks");
+    for (const PairWeights* m : itsMembers)
+        if (!m || m->NumFunctions()!=itsMembers.front()->NumFunctions())
+            throw std::logic_error("SummedPairWeights: the folded blocks' weights are not on one parent (function counts differ)");
+}
+void SummedPairWeights::Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const
+{
+    // PER-THREAD SCRATCH (CLAUDE.md, user 2026-12-15): the second member's fill on; rewritten before every use, never handed out.  It saves
+    // an allocation per (pair chunk, image) in the hot lattice walks, which may fill from several threads at once.
+    static thread_local std::vector<double> scratch;
+    itsMembers.front()->Fill(i0, ni, j0, nj, n, W);
+    scratch.resize(ni*nj);
+    for (size_t m=1;m<itsMembers.size();m++)
+    {
+        itsMembers[m]->Fill(i0, ni, j0, nj, n, scratch.data());
+        for (size_t k=0;k<ni*nj;k++) W[k]+=scratch[k];
+    }
+}
+void SummedPairWeights::Fill(size_t, size_t, size_t, size_t, dcmplx*) const
+{
+    throw std::logic_error("SummedPairWeights: a fold has real weights only (a plane-wave basis has no fold domain)");
+}
+FoldBlockD SummedPairWeights::Lend() const
+{
+    throw std::logic_error("SummedPairWeights: a fold has no one block to lend (a borrower walks block by block: PullbackEachBlock)");
+}
 
 template class DensePairWeights<double>;
 template class DensePairWeights<dcmplx>;
