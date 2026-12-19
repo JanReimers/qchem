@@ -405,7 +405,22 @@ private:
     const std::vector<rvec3_t>& itsPts;
     double itsTol;
     int    itsNb;
-    std::unordered_map<long long, std::vector<int>> itsBuckets;
+    //! \brief A MIXING hash for the bucket key (lane A 2026-12-19).  std::hash<long long> is the identity under libc++, and a RASTER's points
+    //! sit on exact multiples of 1/N, so their keys are multiples of a large power of two (Nb/N per axis): with a power-of-two bucket
+    //! table they all fell into a handful of buckets.  MEASURED: the site partition's orbit fold of diamond's 16^3 raster x 48 ops, 48 s
+    //! to count the unmapped images and 51 s to fold (0.25 ms per lookup).  A mesh's irregular coordinates never showed it.  splitmix64's
+    //! finaliser: a bijection on 64 bits, so equal keys stay equal and the index's answers are unchanged.
+    struct KeyHash
+    {
+        size_t operator()(long long k) const
+        {
+            uint64_t z=static_cast<uint64_t>(k)+0x9e3779b97f4a7c15ull;
+            z=(z^(z>>30))*0xbf58476d1ce4e5b9ull;
+            z=(z^(z>>27))*0x94d049bb133111ebull;
+            return static_cast<size_t>(z^(z>>31));
+        }
+    };
+    std::unordered_map<long long, std::vector<int>, KeyHash> itsBuckets;
 };
 
 Fold FoldPointsPeriodic(const std::vector<rvec3_t>& pts, const std::vector<SymOp>& ops, double tol)

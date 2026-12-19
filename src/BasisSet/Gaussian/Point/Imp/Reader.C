@@ -78,9 +78,13 @@ std::vector<ReadContraction> ReadContractions(Reader& bsr, const Structure& cl, 
                 rf=OnExponents(*rf, to);
                 break;
             }
+            // The same Contraction twice IN THIS SITE'S ENTRY: drop the repeat.  The scan stays on this site (from \c first): GaussianRF's ==
+            // calls centres within 0.01 bohr the same, so a scan over every site read so far dropped a SECOND ATOM's whole basis when two
+            // sites sat closer than that (lane S 2026-12-19: H 0.008 bohr apart lost one H's functions; the imposed run then segfaulted in
+            // the SALC build, a free one ran silently on half the basis).
             bool duplicate=false;
-            for (auto& s : out)
-                if (*s.rf==*rf && s.Ls==newLs) { duplicate=true; break; }   // the same Contraction twice: drop the repeat
+            for (size_t k=first; k<out.size(); ++k)
+                if (*out[k].rf==*rf && out[k].Ls==newLs) { duplicate=true; break; }
             if (!duplicate) out.push_back({std::move(rf), newLs});          // another l on a shared radial: its own block
         }
         if (!report || reported[site.Z]) continue;

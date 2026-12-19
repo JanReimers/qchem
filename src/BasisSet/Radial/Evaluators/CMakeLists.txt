@@ -8,7 +8,6 @@ target_sources(qcRadial_BS PRIVATE
     Internal/Imp/RelAngularIntegrals.C
     Internal/Imp/NR_Angular.C
     Internal/Imp/RKBL_Angular.C
-    Internal/Imp/Rk.C 
 )
 target_sources(qcRadial_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Evaluator.C

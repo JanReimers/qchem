@@ -31,6 +31,16 @@ public:
     rvec_t Integrals(const rvec_t& f, const rvec_t& w) const;
     //! \f$\max_g|\sum_A s_A(r_g)-1|\f$: the partition-of-unity residual (roundoff for a converged gather).
     double MaxUnitDeviation() const;
+    //! \f$\max_{g,A}|s_A(r_g)-s'_A(r_g)|\f$ against \a other on the same points and sites (a share absent from one record reads 0 there).
+    //! CLIENT: the orbit route's identity gate, two routes to one partition compared share by share.  Throws on a shape mismatch.
+    double MaxDeviationFrom(const SiteShares& other) const;
+    size_t Entries() const {return itsShare.size();}   //!< the stored (point, site) shares
+    double Bytes  () const {return double(itsBegin.size()*sizeof(size_t)+itsSite.size()*(sizeof(uint32_t)+sizeof(double)));}
+    //! \a f(site, share) for each stored share of point \a g, in ascending site order.
+    template <class Fn> void ForEachShare(size_t g, Fn&& f) const
+    {
+        for (size_t q=itsBegin[g]; q<itsBegin[g+1]; q++) f(itsSite[q], itsShare[q]);
+    }
 private:
     size_t                itsNSites=0;
     std::vector<size_t>   itsBegin;

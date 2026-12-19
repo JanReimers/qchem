@@ -206,7 +206,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     qchem::report::Begin(spec.StructureName()+" resolve");
     qchem::report::SetConsole(std::cout, qchem::report::Detail::Normal);
     resolving.emplace();
-    if (kind==RunKind::Solid) (void)Resolve(spec);   // the record states the derived Nelec / species; Build resolves its own copy
+    if (kind==RunKind::Solid) (void)Resolve(spec);   // the record states the derived Nelec / species; Prepare resolves its own copy
 
     // RESTART: resolve (and check) the saved state BEFORE claiming a revision, so a typo leaves no half-record.  A bare stem names a revision of this
     // outDir (-> its states/<stem>.h5, and it becomes this run's lineage); anything with a '/' or an .h5 suffix is a path.
@@ -250,7 +250,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         // written (OpenWork §3, TiO₂ 2026-11-18: a 26-min run lost).
         else if (const fs::path dir=fs::path(spec.state.save).parent_path(); !dir.empty()) fs::create_directories(dir);
     }
-    if (!restartPath.empty()) spec.state.restartFrom=restartPath;   // Build takes a path: the stem was this outDir's
+    if (!restartPath.empty()) spec.state.restartFrom=restartPath;   // Prepare takes a path: the stem was this outDir's
     const std::vector<SCFStage> stages=ScheduleToRun(spec);
 
     qchem::report::Begin(stem);
@@ -272,7 +272,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     const bool split=SplitsAtResponse(spec);
     ApplyRelaxPolicies(spec);   // a cell relax's strain allowance, before the setup sizes anything on it (reported under policy)
     const auto tSetup=std::chrono::steady_clock::now();   // the run summary's setup wall: the prepare (resolve, basis, rasters, tables)
-    auto prepared=PrepareOf(spec, nullptr, split ? RunPart::GroundState : RunPart::Whole);   // ONE path with the GUI's (Build): built, then converged here
+    auto prepared=PrepareOf(spec, nullptr, split ? RunPart::GroundState : RunPart::Whole);   // ONE path with the GUI's (Prepare): built, then converged here
     if (!prepared)
     {   // REFUSED by the setup: the outcome says so and the record (claimed above) files it -- no SCF ran, so no postSCF action did either
         FileRefusal(out, prepared.Error().policy, prepared.Error().reason);

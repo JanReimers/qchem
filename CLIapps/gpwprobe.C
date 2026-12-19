@@ -35,6 +35,7 @@ import qchem.Tests.GPW_Harness;      // the recipe vocabulary + the instruments 
 import qchem.ChargeDensity;          // SpinResolved_CD
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type
 import qchem.Deck;                   // routing-audit: the deck's build, restore and schedule
+import qchem.SolidCalculation;       // deck::PrepareAs<SolidCalculation>: the routing audit drives the cell
 import qchem.Json;
 
 using namespace qchem;
@@ -161,7 +162,7 @@ int RoutingAudit(const std::string& deckPath, const std::vector<std::string>& re
     deck::RunSpec spec; deck::FromJson(deck, spec);
     if (runEps>0.0) spec.opts.solid.tolerances.pairRoutingEps=runEps;   // default 1e-300: the run = the independent route
     auto t0=std::chrono::steady_clock::now();
-    auto calc=deck::Build(spec);
+    auto calc=deck::PrepareAs<SolidCalculation>(spec);
     std::printf("[routing-audit] setup %.1f s (%s)\n", std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count(),
                 restored ? "restored" : "cold: converging the deck's schedule");
     if (!restored) Check(bool(calc->Converge(deck::ScheduleToRun(spec))), "converged");

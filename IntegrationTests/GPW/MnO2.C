@@ -15,6 +15,7 @@
 import qchem.Tests.Panel;   // panel::LoadDeck / panel::Run (decks/panel/, under an IterationBudget)
 import qchem.Tests.FixedD;  // fixedD::Measure: the energy at a vendored D and its independent routes, no SCF (tier escapes)
 import qchem.SCFParams;     // SCFParams::MinFD: the stage gate the ball-raster fixed-D gate judges stationarity against
+import qchem.SolidCalculation;  // deck::PrepareAs<SolidCalculation>: the grid audit is the cell's
 
 namespace {
 // The control-basis U = 1 eV state, plain Kerker 0.1 warm from U = 0.5 (`~/Code/qchem6-runs/MnO2/uscan/control_U1a.log`, r018,
@@ -214,7 +215,7 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_PilotSeesTheBallRasterMissAtFixed
 {
     qchem::deck::RunSpec spec;
     qchem::deck::FromJson(qchem::panel::LoadDeck("MnO2_dD_BallRasters_FixedD.json"), spec);
-    const auto c=qchem::deck::Build(spec);
+    const auto c=qchem::deck::PrepareAs<qchem::SolidCalculation>(spec);
     auto R=c->GridAudit();
     ASSERT_TRUE(R) << "the audit reference was refused on resources";
     constexpr double eps=1e-5, nAtoms=6;                 // doc/Pins.md pin 31: an energy run holds each raster term to eps x atoms

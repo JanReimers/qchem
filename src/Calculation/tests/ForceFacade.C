@@ -2346,7 +2346,7 @@ TEST(DensityBallPair, LiBccCutoffFactor8And16ReachOneGSetSoTheRoundReadsAgainst3
         {"solid",{{"tolerances",{{"rasterX",0.0},{"vlocRasterX",0.0},{"xcRasterX",0.0}}},{"cutoffFactor",8.0}}},
         {"accuracy",0}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(j, spec);
-    const auto c=qchem::deck::Build(spec);
+    const auto c=qchem::deck::PrepareAs<SolidCalculation>(spec);
     const double e8 =ForceFacadeTests::EffectiveBall(*c, 1.0);   // cutoffFactor 8
     const double e16=ForceFacadeTests::EffectiveBall(*c, 2.0);   // cutoffFactor 16
     const double e32=ForceFacadeTests::EffectiveBall(*c, 4.0);   // cutoffFactor 32
@@ -2461,7 +2461,7 @@ TEST(HamiltonianForces, AGPWHartreesEnergyIsAnExactQuadraticInD_k222)
                      {"solid",{{"tolerances",{{"rasterX",0.0},{"vlocRasterX",0.0},{"xcRasterX",0.0}}},{"cutoffFactor",4.0}}},
                      {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-8}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-    const auto c=qchem::deck::Build(spec);
+    const auto c=qchem::deck::PrepareAs<SolidCalculation>(spec);
     ASSERT_TRUE(bool(c->Converge()));
     const SavedState st=ForceFacadeTests::SolidFixedD(*c);
     const auto at0=ForceFacadeTests::SolidTermsAt(*c, st);
