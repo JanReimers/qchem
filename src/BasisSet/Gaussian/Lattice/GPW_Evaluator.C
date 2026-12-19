@@ -133,7 +133,7 @@ public:
     //! \c LatticeCollocation::BlochPointPullbackGGA at this block's phase and cell (the GGA δ XC quadrature's derivative; GGA stage 5c).
     Gaussian::LatticeCollocation::PointPullback PointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const chmat_t& D,
                                                                     const Structure* st) const;
-    //! The k-fold domain (PairProjection::foldDomain, BasisSet::KFoldable): my lattice basis's and my ladder's instance serials.
+    //! The k-fold domain (BasisSet::IrrepFold / KFoldable, carried by PairProjection::fold): my lattice basis's and my ladder's instance serials.
     std::array<uint64_t,2> FoldDomain() const;
     //! My Bloch phase on \a n (\c CellPhase's value): what a fold lead applies to my D (BasisSet::KFoldable::FoldPhase).
     dcmplx FoldPhase(const ivec3_t& n) const;
@@ -444,9 +444,11 @@ private:
     std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&,
                            const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>&, const Structure*)>
         MakeIntegratorVirialFolded(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
-    //! Each term's D with its block's phase (\c PairProjection::foldPhase), THROWING when a block is outside \a domain.
+    //! Each term's D with its block's phase (the projection's fold record, \c PairProjection::fold), THROWING when a block is outside \a domain.
+    //! \a phases is the caller's storage the returned pointers point into.
     static std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>>
-        PhasedTerms(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>& terms, const std::array<uint64_t,2>& domain);
+        PhasedTerms(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>& terms, const std::array<uint64_t,2>& domain,
+                    std::vector<Gaussian::LatticeSum1E::cellphase_t>& phases);
     //! \brief The RAW-RASTER pair (doc/GPWPlan 0.5(f2)) -- \c PairProjection<dcmplx>::applyRaw / \c applyRawAdjoint.
     //! The raw forward, \f$D\to\rho_{DM}(r)\f$ on \a grid's raster (\c LevelFinish::Raster of the levels) -- the finest ladder level kept RAW
     //! (its analytic samples are pointwise \f$\ge 0\f$ to screening-\f$\varepsilon\f$ for PSD \f$D\f$), every

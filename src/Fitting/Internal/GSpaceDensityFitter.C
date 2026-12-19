@@ -224,9 +224,9 @@ private:
             if (done[b]) continue;
             done[b]=true;
             std::vector<size_t> grp{b};
-            if (g[b]->foldDomain[0]!=0 && canFold(*g[b]))
+            if (g[b]->FoldDomain()[0]!=0 && canFold(*g[b]))
                 for (size_t c=b+1;c<blocks.size();c++)
-                    if (!done[c] && g[c]->foldDomain==g[b]->foldDomain && canFold(*g[c])) { grp.push_back(c); done[c]=true; }
+                    if (!done[c] && g[c]->FoldDomain()==g[b]->FoldDomain() && canFold(*g[c])) { grp.push_back(c); done[c]=true; }
             if (grp.size()==1) { const R r=single(b); if (!r) return r; add(total, *r); continue; }
             std::vector<chmat_t> widened; widened.reserve(grp.size());   // reserved: the terms point into it
             FoldedRepulsionTerms::Terms terms;

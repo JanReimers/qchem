@@ -274,12 +274,16 @@ template <class T> hmat_t<T> tGPW_IBS<T>::MakeSetOverlap(const AtomCentredSet& s
 template <class T> PairProjection<dcmplx> tGPW_IBS<T>::MakeRepulsion3C(const cFIT_CD_ABS& c) const
 {
     const auto& grid = RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");   // throws bad_cast on a non-grid fit basis (loud)
-    return GPW_Evaluator::Repulsion3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
+    PairProjection<dcmplx> g=GPW_Evaluator::Repulsion3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
+    g.fold=this;   // my own fold record beside the folded closures (V-ONE-FOLD (i)): the k-fold groups and phases through it
+    return g;
 }
 template <class T> PairProjection<dcmplx> tGPW_IBS<T>::MakeOverlap3C(const cFIT_SF_ABS& c) const
 {
     const auto& grid = RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
-    return GPW_Evaluator::Overlap3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
+    PairProjection<dcmplx> g=GPW_Evaluator::Overlap3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
+    g.fold=this;   // as MakeRepulsion3C
+    return g;
 }
 
 // THE TRANSITION PAIR (B2): the fit basis IS-A grid evaluator (the MakeRepulsion3C cast), and its content ID keys

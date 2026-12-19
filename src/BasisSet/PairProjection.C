@@ -46,6 +46,7 @@ export import qchem.Types;
 export import qchem.Projections;  // ΔG_Map, its field algebra, and the one-of-N record (moved there, V-ONE-OF-N 2/4)
 export import qchem.Mesh.Integrator;   // MatrixForward<T>/MatrixAdjoint<T> -- the two halves the raw pair realises
 import qchem.Structure;   // applyAdjointPullback: the atoms a pullback is taken in
+export import qchem.BasisSet.IrrepFoldRecord;   // IrrepFold: the orbital block's fold record, carried by \ref fold
 import qchem.Blaze;    // rvec_t, hmat_t<T> + complex/double arithmetic
 
 export namespace qchem {
@@ -98,13 +99,16 @@ template <class T> struct PairProjection
     //! \name THE k-FOLD (lane A 2026-11-22; user ruling "I agree A": the whole density collocates itself)
     //! Several Bloch blocks of ONE lattice basis on ONE raster ladder collocate the SAME pair products; only each block's coefficient
     //! \f$\mathrm{Re}[D^k_{ij}e^{-ik\cdot R}]\f$ differs.  \ref applyFolded is \ref apply for the SUM of such blocks' densities in one box
-    //! walk; \ref foldDomain says which blocks may join one (equal and non-zero: the same lattice basis and ladder), and \ref foldPhase
-    //! is this block's own offset phase, which the fold reads per term.  Set together by a basis that can fold (GPW); zero / empty
-    //! otherwise, and a projector then contracts block by block through \ref apply.
+    //! walk; \ref fold is the orbital block's own fold RECORD (qchem.BasisSet.IrrepFoldRecord): its \c FoldDomain says which blocks may
+    //! join one (equal and non-zero: the same lattice basis and ladder), its \c FoldTransform the block's Bloch phase, which the fold reads
+    //! per term.  The block that builds the projection sets \ref fold to itself, beside the folded closures (no cast; lane B 2026-12-19,
+    //! V-ONE-FOLD (i): it replaced copies of the same two facts); null otherwise, and a projector then contracts block by block through
+    //! \ref apply.
     //!@{
-    std::array<uint64_t,2> foldDomain{0,0};
-    std::function<dcmplx(const ivec3_t& n)> foldPhase;
-    //! The forward of \f$\sum_b\rho[D_b]\f$ for terms (D_b, block b's projection), every block in MY \ref foldDomain: one collocation.
+    const BasisSet::IrrepFold* fold=nullptr;   //!< the orbital block's fold record (not owned; read only while its block is in use)
+    //! My block's fold domain; {0,0} (folds with nothing) when no record is carried.
+    std::array<uint64_t,2> FoldDomain() const {return fold ? fold->FoldDomain() : std::array<uint64_t,2>{0,0};}
+    //! The forward of \f$\sum_b\rho[D_b]\f$ for terms (D_b, block b's projection), every block in MY fold domain (\ref FoldDomain): one collocation.
     std::function<ΔG_Map(const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms)> applyFolded;
     //! The RAW-raster twin of \ref applyFolded (\ref applyRaw for the summed blocks).
     std::function<rvec_t(const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms)> applyRawFolded;
@@ -140,7 +144,7 @@ template <class T> struct PairProjection
     //! indices (the frozen rule), so its realization is an EXACT ZERO; GPW's is the jet walk's channel A + B, not built (empty).
     std::function<rmat3d_t(const std::function<T(const ivec3_t&)>& f, const hmat_t<T>& D, const Structure* st)> applyAdjointVirial;
     //! THE k-FOLDS of \ref applyAdjointPullback and \ref applyAdjointVirial (user ruling 2026-11-22 "yes"): their SUM over terms (D_b,
-    //! block b's projection), every block in MY \ref foldDomain, in one real-space walk.  Set beside them by a basis that folds (GPW).
+    //! block b's projection), every block in MY fold domain (\ref FoldDomain), in one real-space walk.  Set beside them by a basis that folds (GPW).
     std::function<rvec3vec_t(const std::function<T(const ivec3_t&)>& f, const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms,
                              const Structure* st)> applyAdjointPullbackFolded;
     std::function<rmat3d_t(const std::function<T(const ivec3_t&)>& f, const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms,

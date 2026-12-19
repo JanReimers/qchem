@@ -1,7 +1,7 @@
 // File: BasisSet/Internal/Imp/FoldedForward.C  The k-fold's multi-block forward: grouping by fold domain, and the folded call.
 module qchem.BasisSet.Internal.FoldedForward;
 import std.compat;
-import qchem.BasisSet.PairProjection;   // PairProjection<dcmplx>: foldDomain, applyFolded, applyRawFolded
+import qchem.BasisSet.PairProjection;   // PairProjection<dcmplx>: its block's fold record (FoldDomain), applyFolded, applyRawFolded
 
 namespace qchem::BasisSet::Internal_Fold
 {
@@ -12,7 +12,7 @@ using Terms=std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>
 
 bool CanFold(const PairProjection<dcmplx>& g, Route r)
 {
-    if (g.foldDomain[0]==0) return false;
+    if (g.FoldDomain()[0]==0) return false;
     return r==Route::Ball ? bool(g.applyFolded) : r==Route::Raw ? bool(g.applyRawFolded) : bool(g.applyLevelsFolded);
 }
 
@@ -94,7 +94,7 @@ std::unique_ptr<MultiBlockForward> MakeFoldedForward(const PairProjector<dcmplx>
         if (!CanFold(*g[b], route)) { alone.push_back(b); continue; }
         std::vector<size_t> grp{b};
         for (size_t c=b+1;c<blocks.size();c++)
-            if (!done[c] && g[c]->foldDomain==g[b]->foldDomain && CanFold(*g[c], route)) { grp.push_back(c); done[c]=true; }
+            if (!done[c] && g[c]->FoldDomain()==g[b]->FoldDomain() && CanFold(*g[c], route)) { grp.push_back(c); done[c]=true; }
         if (grp.size()>1) groups.push_back(std::move(grp)); else alone.push_back(b);
     }
     std::vector<FoldBlockRef> aloneBlocks; aloneBlocks.reserve(alone.size());
