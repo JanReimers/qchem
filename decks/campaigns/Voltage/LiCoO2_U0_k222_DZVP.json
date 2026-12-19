@@ -69,7 +69,7 @@
  "solid": {
   "meshSymmetric": false
  },
- "label": "LiCoO2 R-3m PBE (U = 0), NM, fixed occupations, imposed, k222, DZVP-MOLOPT-SR, at QE's U=3.32 k666 vc-relax cell. Pin-10 independent route for LiCoO2_U332_k222_DZVP (controller 2026-12-18, user '2. yes, CP2K U=0 pair'): that deck with U = 0 and nothing else changed; oracle ~/Code/cp2k-runs/LiCoO2/pin10/licoo2_U0_k222_qerelax_c{800,1200}.inp, banked in doc/Records/CP2Kresults.md.  Route: Becke at eps 1e-4",
+ "label": "LiCoO2 R-3m PBE (U = 0), NM, aufbau (kT 0), imposed, k222, DZVP-MOLOPT-SR, at QE's U=3.32 k666 vc-relax cell. Pin-10 independent route for LiCoO2_U332_k222_DZVP (controller 2026-12-18, user '2. yes, CP2K U=0 pair'): that deck with U = 0 and nothing else changed; oracle ~/Code/cp2k-runs/LiCoO2/pin10/licoo2_U0_k222_qerelax_c{800,1200}.inp, banked in doc/Records/CP2Kresults.md.  Route: Becke at eps 1e-4",
  "spin": "UnPolarized",
  "imposeSymmetry": true,
  "state": {
