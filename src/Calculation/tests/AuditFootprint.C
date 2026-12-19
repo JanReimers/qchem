@@ -205,7 +205,7 @@ TEST(AuditFootprint, AMockedScopeFullOfPageCacheReadsItsLimitLessItsOwnMemory)
 // The same scope with its neighbours' memory in it (no page cache to reclaim): the live figure falls to 0.1 GB, and that WARNS; it never
 // refuses a reference the fixed room holds.  And the walk: a scope with no limit of its own reads its parent's; no memory.stat counts the
 // whole of memory.current, and the source says so.
-TEST(AuditFootprint, AMockedScopeFullOfNeighboursWarnsAndTheWalkFindsTheNearestLimit)
+TEST(AuditFootprint, AMockedScopeFullOfNeighboursWarnsAndTheWalkFindsTheParentsLimit)
 {
     const std::string scope="/user.slice/memsafe-2.scope";
     {
@@ -232,6 +232,71 @@ TEST(AuditFootprint, AMockedScopeFullOfNeighboursWarnsAndTheWalkFindsTheNearestL
         const MockTree t(scope, 1.0e9/1024.0, {});
         EXPECT_EQ(QueryAvailableMemory(t.src).source, "MemAvailable (/proc/meminfo)") << "no limit anywhere up the tree";
         EXPECT_DOUBLE_EQ(QueryMemoryBudget(t.src).bytes, 14000000.0*1024.0);
+    }
+}
+
+// RUNS THAT SHARE A BOX (OpenWork §3 row 488, lane H's voltage box 20261216-222306: two decks in one 29.6 GB scope each judged against the
+// whole scope).  Once runq gives each deck its own scope, every policy must judge against the TIGHTEST cgroup up the tree, not the nearest:
+//   (a) two decks under deck-j 2: each in its own 14.8 GB scope under the shared 29.6 GB one, each sees its share;
+//   (b) a sibling deck filling the shared parent: this deck's own scope has room, the parent's is the live bound (a warning, never a refusal:
+//       the fixed room stays deterministic);
+//   (c) a loose per-deck limit under a tighter cap above it (memsafe, a container): the cap binds the fixed room;
+//   (d) memory.max below memory.high in one cgroup: max binds;
+//   (e) the swap: a per-deck memory.swap.max under a looser parent's caps the ceiling, and the ceiling still counts it (memory-policies-count-swap).
+TEST(AuditFootprint, RunsSharingABoxJudgeAgainstTheTightestCgroupUpTheTree)
+{
+    const std::string box="/runq.slice/box.scope", deck=box+"/deck-1";
+    const std::string idle="anon 0\nfile 0\ninactive_file 0\nslab_reclaimable 0\n";
+    {   // (a)
+        const MockTree t(deck, 1.0e9/1024.0, {
+            {box+"/memory.high", "29600000000\n"}, {box+"/memory.current", "2000000000\n"}, {box+"/memory.stat", idle},
+            {deck+"/memory.high", "14800000000\n"}, {deck+"/memory.current", "1000000000\n"}, {deck+"/memory.stat", idle}});
+        const ResourceRoom room=QueryResourceRoom(t.src);
+        EXPECT_DOUBLE_EQ(room.limit.bytes, 14.8e9) << room.limit.source;
+        EXPECT_NE(room.limit.source.find(deck), std::string::npos) << "the row names the binding cgroup: " << room.limit.source;
+        EXPECT_DOUBLE_EQ(room.live.bytes, 14.8e9-1.0e9) << room.live.source;
+    }
+    {   // (b)
+        const MockTree t(deck, 1.0e9/1024.0, {
+            {box+"/memory.high", "29600000000\n"}, {box+"/memory.current", "20000000000\n"}, {box+"/memory.stat", idle},
+            {deck+"/memory.high", "14800000000\n"}, {deck+"/memory.current", "1000000000\n"}, {deck+"/memory.stat", idle}});
+        const ResourceRoom room=QueryResourceRoom(t.src);
+        EXPECT_DOUBLE_EQ(room.live.bytes, 29.6e9-20.0e9) << "the sibling-filled parent binds the live figure: " << room.live.source;
+        EXPECT_NE(room.live.source.find("("+box+")"), std::string::npos) << room.live.source;
+        EXPECT_DOUBLE_EQ(room.limit.bytes, 14.8e9) << "the fixed room stays the deck's own limit (deterministic): " << room.limit.source;
+        AuditFootprint f; f.estimate=12.0e9; f.cal={.eta=1.0, .kappa=0.0, .bandLow=0.8, .bandHigh=1.5};
+        EXPECT_EQ(Judge(f, room), FootprintVerdict::Warn) << "a full parent warns; it never refuses what the fixed room holds -- " << DescribeRoom(room);
+    }
+    {   // (c) and (d)
+        const MockTree t(deck, 1.0e9/1024.0, {
+            {"/runq.slice/memory.max", "10000000000\n"},
+            {box+"/memory.high", "max\n"},
+            {deck+"/memory.high", "14800000000\n"}, {deck+"/memory.max", "12000000000\n"},
+            {deck+"/memory.current", "1000000000\n"}, {deck+"/memory.stat", idle}});
+        const MemoryBudget b=QueryMemoryBudget(t.src);
+        EXPECT_DOUBLE_EQ(b.bytes, 10.0e9) << "a tighter cap above a loose per-deck limit binds: " << b.source;
+        EXPECT_NE(b.source.find("(/runq.slice)"), std::string::npos) << b.source;
+    }
+    {   // (d) alone
+        const MockTree t(deck, 1.0e9/1024.0, {{deck+"/memory.high", "14800000000\n"}, {deck+"/memory.max", "12000000000\n"}});
+        const MemoryBudget b=QueryMemoryBudget(t.src);
+        EXPECT_DOUBLE_EQ(b.bytes, 12.0e9) << b.source;
+        EXPECT_NE(b.source.find("memory.max"), std::string::npos) << b.source;
+    }
+    {   // (e)
+        MockTree t(deck, 1.0e9/1024.0, {
+            {box+"/memory.high", "29600000000\n"}, {box+"/memory.swap.max", "16000000000\n"},
+            {deck+"/memory.high", "8000000000\n"}, {deck+"/memory.swap.max", "4000000000\n"},
+            {deck+"/memory.current", "1000000000\n"}, {deck+"/memory.stat", idle}});
+        t.Put("proc/meminfo", "MemTotal:       14000000 kB\nMemAvailable:    6000000 kB\nSwapTotal:      32000000 kB\n");
+        const ResourceRoom room=QueryResourceRoom(t.src);
+        EXPECT_DOUBLE_EQ(room.swap.bytes, 4.0e9) << "the tightest memory.swap.max binds: " << room.swap.source;
+        EXPECT_NE(room.swap.source.find("("+deck+")"), std::string::npos) << room.swap.source;
+        EXPECT_NEAR(room.Ceiling(), 8.0e9-1.0e9+4.0e9, 1.0e3);   // own = RssAnon, written as a whole kB count
+        AuditFootprint f; f.estimate=9.0e9; f.cal={.eta=1.0, .kappa=0.0, .bandLow=0.8, .bandHigh=1.5};
+        EXPECT_EQ(Judge(f, room), FootprintVerdict::Swaps) << "between the RAM line and RAM + swap it warns and runs -- " << DescribeRoom(room);
+        f.estimate=14.0e9;
+        EXPECT_EQ(Judge(f, room), FootprintVerdict::Refuse) << "past RAM + swap it cannot finish -- " << DescribeRoom(room);
     }
 }
 

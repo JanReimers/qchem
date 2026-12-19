@@ -100,44 +100,69 @@ std::optional<std::string> ReadFile(const std::string& path)
     std::ostringstream os; os<<f.rdbuf();
     return os.str();
 }
+
+//! One cgroup on the walk from this process's own cgroup to the root: its path as /proc/self/cgroup names it, and its directory.
+struct CgroupDir {std::string path, dir;};
+//! This process's cgroup v2 and every ancestor, NEAREST FIRST (/proc/self/cgroup reads "0::/<path>"; the files sit in
+//! <cgroup mount>/<path>).  Empty when /proc/self/cgroup is unreadable or names no v2 path.
+std::vector<CgroupDir> CgroupAncestors(const MemorySources& src)
+{
+    std::vector<CgroupDir> out;
+    const auto cg=ReadFile(src.proc+"/self/cgroup");
+    if (!cg) return out;
+    std::istringstream is(*cg);
+    std::string line, path;
+    while (std::getline(is, line)) if (line.rfind("0::", 0)==0) path=line.substr(3);
+    while (!path.empty())
+    {
+        out.push_back({path, src.cgroup+(path=="/" ? std::string() : path)});
+        if (path=="/") break;
+        const auto slash=path.find_last_of('/');
+        path = slash==0 ? "/" : path.substr(0, slash);
+    }
+    return out;
+}
+//! The tighter of one cgroup's memory.high and memory.max (the kernel throttles at high and kills at max: either bounds the run), with the
+//! file that gave it; nothing when both are "max" or absent.
+struct CgroupLimit {double bytes; std::string file;};
+std::optional<CgroupLimit> TightestLimit(const CgroupDir& d)
+{
+    std::optional<CgroupLimit> best;
+    for (const char* file : {"memory.high", "memory.max"})
+        if (const auto t=ReadFile(d.dir+"/"+file))
+            if (const auto limit=ParseCgroupLimit(*t))
+                if (!best || *limit<best->bytes) best=CgroupLimit{*limit, file};
+    return best;
+}
 } // namespace
 
 AvailableMemory QueryAvailableMemory(const MemorySources& src)
 {
-    // cgroup v2: /proc/self/cgroup reads "0::/<path>"; the limits sit in /sys/fs/cgroup/<path>/memory.{high,max}.  The NEAREST limit up
-    // the tree binds (memsafe sets MemoryHigh on its own scope), measured against that cgroup's own usage.
-    if (const auto cg=ReadFile(src.proc+"/self/cgroup"))
-    {
-        std::istringstream is(*cg);
-        std::string line, path;
-        while (std::getline(is, line)) if (line.rfind("0::", 0)==0) path=line.substr(3);
-        while (!path.empty())
-        {
-            const std::string dir=src.cgroup+(path=="/" ? std::string() : path);
-            for (const char* file : {"memory.high", "memory.max"})
-                if (const auto t=ReadFile(dir+"/"+file))
-                    if (const auto limit=ParseCgroupLimit(*t))
-                        if (const auto cur=ReadFile(dir+"/memory.current"))
-                            if (const auto used=ParseCgroupLimit(*cur))
-                            {
-                                // The page cache and reclaimable slab the scope holds are not commitments (the kernel drops them before it
-                                // throttles): count only the rest as used.  Without a readable memory.stat the whole of memory.current is
-                                // counted, and the source says so.
-                                const auto st =ReadFile(dir+"/memory.stat");
-                                const auto rec=st ? ParseCgroupReclaimable(*st) : std::nullopt;
-                                const std::string head="cgroup "+std::string(file);
-                                if (!rec)
-                                    return {std::max(0.0, *limit-*used), head+" - memory.current ("+path+"; no memory.stat: page cache counted as used)"};
-                                const double nonReclaimable=std::max(0.0, *used-*rec);
-                                return {std::max(0.0, *limit-nonReclaimable),
-                                        head+" - (memory.current - reclaimable) ("+path+"): current "+GB(*used)+", reclaimable "+GB(*rec)
-                                        +" (inactive_file + slab_reclaimable)"};
-                            }
-            if (path=="/") break;
-            const auto slash=path.find_last_of('/');
-            path = slash==0 ? "/" : path.substr(0, slash);
-        }
-    }
+    // cgroup v2: every limited cgroup up the tree bounds what this run may still grow into, each against its OWN usage (a parent's usage
+    // counts the sibling scopes beside this one), so the room is the MINIMUM over them (OpenWork §3 row 488; the nearest alone missed a
+    // shared parent filled by a sibling deck).
+    std::optional<AvailableMemory> best;
+    for (const CgroupDir& d : CgroupAncestors(src))
+        if (const auto limit=TightestLimit(d))
+            if (const auto cur=ReadFile(d.dir+"/memory.current"))
+                if (const auto used=ParseCgroupLimit(*cur))
+                {
+                    // The page cache and reclaimable slab the cgroup holds are not commitments (the kernel drops them before it
+                    // throttles): count only the rest as used.  Without a readable memory.stat the whole of memory.current is counted, and
+                    // the source says so.
+                    const auto st =ReadFile(d.dir+"/memory.stat");
+                    const auto rec=st ? ParseCgroupReclaimable(*st) : std::nullopt;
+                    const std::string head="cgroup "+limit->file;
+                    AvailableMemory a;
+                    if (!rec)
+                        a={std::max(0.0, limit->bytes-*used), head+" - memory.current ("+d.path+"; no memory.stat: page cache counted as used)"};
+                    else
+                        a={std::max(0.0, limit->bytes-std::max(0.0, *used-*rec)),
+                           head+" - (memory.current - reclaimable) ("+d.path+"): current "+GB(*used)+", reclaimable "+GB(*rec)
+                           +" (inactive_file + slab_reclaimable)"};
+                    if (!best || a.bytes<best->bytes) best=a;
+                }
+    if (best) return *best;
     if (const auto mi=ReadFile(src.proc+"/meminfo"))
         if (const auto a=ParseMemAvailable(*mi)) return {*a, "MemAvailable (/proc/meminfo)"};
     throw std::runtime_error("QueryAvailableMemory: neither a cgroup v2 limit nor /proc/meminfo's MemAvailable could be read");
@@ -160,24 +185,13 @@ std::optional<double> ParseMemTotal(const std::string& meminfo)
 
 MemoryBudget QueryMemoryBudget(const MemorySources& src)
 {
-    // The same walk as QueryAvailableMemory, but the LIMIT itself: the nearest memory.high / memory.max up the tree binds.
-    if (const auto cg=ReadFile(src.proc+"/self/cgroup"))
-    {
-        std::istringstream is(*cg);
-        std::string line, path;
-        while (std::getline(is, line)) if (line.rfind("0::", 0)==0) path=line.substr(3);
-        while (!path.empty())
-        {
-            const std::string dir=src.cgroup+(path=="/" ? std::string() : path);
-            for (const char* file : {"memory.high", "memory.max"})
-                if (const auto t=ReadFile(dir+"/"+file))
-                    if (const auto limit=ParseCgroupLimit(*t))
-                        return {*limit, "cgroup "+std::string(file)+" ("+path+")"};
-            if (path=="/") break;
-            const auto slash=path.find_last_of('/');
-            path = slash==0 ? "/" : path.substr(0, slash);
-        }
-    }
+    // The same walk as QueryAvailableMemory, but the LIMIT itself: the TIGHTEST memory.high / memory.max anywhere up the tree binds (a
+    // per-deck scope under a box-wide one, or a loose per-deck limit under a tighter memsafe / container cap).
+    std::optional<MemoryBudget> best;
+    for (const CgroupDir& d : CgroupAncestors(src))
+        if (const auto limit=TightestLimit(d))
+            if (!best || limit->bytes<best->bytes) best=MemoryBudget{limit->bytes, "cgroup "+limit->file+" ("+d.path+")"};
+    if (best) return *best;
     if (const auto mi=ReadFile(src.proc+"/meminfo"))
         if (const auto t=ParseMemTotal(*mi)) return {*t, "MemTotal (/proc/meminfo)"};
     throw std::runtime_error("QueryMemoryBudget: neither a cgroup v2 limit nor /proc/meminfo's MemTotal could be read");
@@ -203,26 +217,12 @@ SwapAllowance QuerySwapAllowance(const MemorySources& src)
     SwapAllowance s{0.0, "no swap (/proc/meminfo has no SwapTotal)"};
     if (const auto mi=ReadFile(src.proc+"/meminfo"))
         if (const auto t=ParseSwapTotal(*mi)) s={*t, "SwapTotal (/proc/meminfo)"};
-    // The nearest cgroup memory.swap.max up the tree caps it (a container or a scope may be given less swap than the host has).
-    if (const auto cg=ReadFile(src.proc+"/self/cgroup"))
-    {
-        std::istringstream is(*cg);
-        std::string line, path;
-        while (std::getline(is, line)) if (line.rfind("0::", 0)==0) path=line.substr(3);
-        while (!path.empty())
-        {
-            const std::string dir=src.cgroup+(path=="/" ? std::string() : path);
-            if (const auto t=ReadFile(dir+"/memory.swap.max"))
-                if (const auto cap=ParseCgroupLimit(*t))
-                {
-                    if (*cap<s.bytes) s={*cap, s.source+", capped by cgroup memory.swap.max ("+path+")"};
-                    break;
-                }
-            if (path=="/") break;
-            const auto slash=path.find_last_of('/');
-            path = slash==0 ? "/" : path.substr(0, slash);
-        }
-    }
+    // Every cgroup memory.swap.max up the tree caps it (a container or a scope may be given less swap than the host has): the tightest binds.
+    const std::string host=s.source;
+    for (const CgroupDir& d : CgroupAncestors(src))
+        if (const auto t=ReadFile(d.dir+"/memory.swap.max"))
+            if (const auto cap=ParseCgroupLimit(*t))
+                if (*cap<s.bytes) s={*cap, host+", capped by cgroup memory.swap.max ("+d.path+")"};
     return s;
 }
 

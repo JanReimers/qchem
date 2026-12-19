@@ -131,8 +131,9 @@ struct MemorySources
 };
 
 //! \brief The memory the run may still grow into RIGHT NOW (a LIVE figure), and WHERE it came from.
-//! Under a cgroup v2 limit (scripts/memsafe's scope: MemoryHigh) it is the nearest limit (memory.high, else memory.max) minus that
-//! cgroup's NON-RECLAIMABLE usage: memory.current less the reclaimable part memory.stat names (inactive_file + slab_reclaimable, the
+//! Under a cgroup v2 limit (scripts/memsafe's scope: MemoryHigh) it is the MINIMUM, over every cgroup up the tree with a limit, of
+//! that cgroup's tighter of memory.high and memory.max minus its NON-RECLAIMABLE usage (a parent's usage counts the sibling scopes, so a
+//! box-wide scope filled by another deck binds before this run's own per-deck scope does; OpenWork §3 row 488): memory.current less the reclaimable part memory.stat names (inactive_file + slab_reclaimable, the
 //! cgroup's analogue of MemAvailable's page cache and SReclaimable).  memory.current alone counts the page cache the scope's own logs and
 //! state files left behind, which the kernel drops before it throttles: read as used, it refused runs that fit (OpenWork §3, lane H's
 //! panel 2026-11-26: "0.00 GB is available" in a 9G scope).  With no limit anywhere up the tree it is /proc/meminfo's MemAvailable.
@@ -144,7 +145,8 @@ struct AvailableMemory
     std::string source;   //!< "cgroup memory.high - (memory.current - reclaimable) (<path>): ..." | "MemAvailable (/proc/meminfo)" | ...
 };
 AvailableMemory QueryAvailableMemory(const MemorySources& = {});
-//! \brief A DETERMINISTIC memory budget: the nearest cgroup v2 limit itself (memory.high, else memory.max), or with no limit anywhere up the
+//! \brief A DETERMINISTIC memory budget: the TIGHTEST cgroup v2 limit anywhere up the tree (memory.high or memory.max, whichever is
+//! smaller, at any level: a per-deck scope under a box-wide one, or a loose per-deck limit under a memsafe / container cap), or with no limit anywhere up the
 //! tree /proc/meminfo's MemTotal -- never what happens to be free right now.  CLIENT: a policy whose CHOICE changes the numbers (the δ
 //! fit's orbital tables), which must give the same answer for the same input on the same machine (controller 2026-11-19: a live-headroom
 //! choice moved a GPW anchor by 2.8e-7 Ha between two sweeps).  A refusal on resources reads it too, less the run's own memory (\c ResourceRoom).
@@ -155,7 +157,7 @@ struct MemoryBudget
 };
 MemoryBudget QueryMemoryBudget(const MemorySources& = {});
 //! \brief THE SWAP a run may grow into beyond RAM (user ruling 2026-12-12: "We added swap to the vm image a while ago, for precisely this
-//! reason").  DETERMINISTIC, as the fixed room is: /proc/meminfo's SwapTotal, capped by the nearest cgroup memory.swap.max when one is set
+//! reason").  DETERMINISTIC, as the fixed room is: /proc/meminfo's SwapTotal, capped by the tightest cgroup memory.swap.max up the tree
 //! (never what happens to be free: the same input on the same machine gets the same refusal).  Swap is a SAFETY NET, NOT A PLAN (user,
 //! 2026-12-12: "Running slowely with constant thrashing, is very inefficient for a vm that is charged by the hour"): a refusal reads RAM +
 //! swap (\c ResourceRoom::Ceiling), and anything expected to use the swap WARNS AND RUNS saying how much (\c ExpectSwap).
@@ -183,7 +185,7 @@ std::optional<double> ParseOwnResidentNonFile(const std::string& procStatus);
 
 //! \brief THE TWO FIGURES A RESOURCE POLICY JUDGES AGAINST (user ruling 2026-11-27, option B "Fixed limit"; OpenWork §3 "REFUSED ON
 //! RESOURCES reads page cache as used memory").
-//!   - REFUSE against the FIXED room: the deterministic limit (\c QueryMemoryBudget: the nearest cgroup limit, else MemTotal) less this
+//!   - REFUSE against the FIXED room: the deterministic limit (\c QueryMemoryBudget: the tightest cgroup limit up the tree, else MemTotal) less this
 //!     process's own resident non-file memory.  The same input on the same machine gets the same refusal, whatever the scope's neighbours
 //!     and its page cache hold at that moment; a sweep can no longer refuse a run its previous sweep ran (lane H's panel refused NaF k222
 //!     relax at 0.40 GB, Si k333 relax and TiO2 k222 that ran the panel before; the next panel refused MnO k222 instead).  A squeeze by
