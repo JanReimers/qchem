@@ -582,7 +582,13 @@ TEST(GPW_MnO, Γ_Shub_Pol_Smear_eqSAD_Long)
     // -61.3031837464 (+3.39 uHa); the free twin (decks/MnO_AFM2_free.json) lands on the same value.  Pin 10's independent route, that deck
     // with vlocEps + pairRoutingEps 1e-12: -61.30318372, 0.03 uHa from the new value, 3.4 uHa from the old (the old static floor left V_long
     // lean).  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge2/mno_free_tight.log.
-    EXPECT_NEAR(R->Energy(), -61.3031837464, 1e-7) << "the SAD anchor's state (measured 2026-11-02, re-judged 2026-11-10, 2026-11-22, 2026-11-24, 2026-11-25, 2026-12-11)";
+    // RE-JUDGED 2026-12-18 (lane A, pin 10; the geometry-only collocation default, policy.dAwareScreen off, user "1. yes, build A";
+    // land119's long tier, controller): -61.3031837464 -> -61.3031838851 (-1.39e-7, 15 + 5 iterations as before, AFM order kept).  The
+    // free twin (decks/MnO_AFM2_free.json) on the same code lands on -61.3031839109 (2.6e-8 away).  Pin 10's independent route, that deck
+    // with vlocEps + pairRoutingEps 1e-12: -61.3031838513, 3.4e-8 from the new value, 1.05e-7 from the old; adding densityEps 1e-12 (the
+    // screening route) reads -61.3031838528, 1.5e-9 from that.  The 2026-12-11 tight route (-61.30318372) ran under the D-aware screen and
+    // moved by the same -1.3e-7.  ~/Code/qchem6-runs/anchors/lane-a-veefit/eqsad/{default,tight,tight_dens}.log.
+    EXPECT_NEAR(R->Energy(), -61.3031838851, 1e-7) << "the SAD anchor's state (measured 2026-11-02, re-judged 2026-11-10, 2026-11-22, 2026-11-24, 2026-11-25, 2026-12-11, 2026-12-18)";
     ASSERT_FALSE(trace.rows.empty());
     EXPECT_GT(std::abs(trace.rows.back().order), 4.0) << "the AFM order survives the ionic seed (measured 4.459, = SAD's)";
 }
@@ -910,7 +916,7 @@ TEST(GPW_MnO, Γ_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
     ASSERT_TRUE(o.run.energy);
     // RE-JUDGED 2026-12-11 (lane A, pin 10): -61.3031871331 -> -61.3031837 on this lane's panel (+3.40 uHa), the imposed arm's move to the
     // digit; judged there (the static V_long floor, the tight route 0.03 uHa away).
-    EXPECT_NEAR(*o.run.energy, -61.3031837464, 1e-5) << "the AFM-II fixed point of the imposed arm (re-banked 2026-11-25, re-judged 2026-11-26, 2026-12-11)";
+    EXPECT_NEAR(*o.run.energy, -61.3031838851, 1e-5) << "the AFM-II fixed point of the imposed arm (re-banked 2026-11-25, re-judged 2026-11-26, 2026-12-11, 2026-12-18: eqSAD_Long's value)";
 }
 
 
