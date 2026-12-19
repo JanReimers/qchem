@@ -75,7 +75,10 @@ public:
     //! \brief The bound structure's SITE PARTITION at the recipe's partition parameters (\a mp's \c beckeOrder and \c beckeEps): the share
     //! of each site at any point, the partition an atom-centred mesh at \a mp builds into its site blocks.  CLIENT: a quadrature with no
     //! site blocks (the uniform raster) that must still answer the integrated site moments (controller ruling 2026-11-28).
-    virtual std::shared_ptr<const SitePartition> MakeSitePartition(const MeshParams& mp) const=0;
+    //! \a sym: the ops the run's structure is invariant under.  The shares are EQUIVARIANT (\f$s_{\sigma_g(A)}(g\,r)=s_A(r)\f$), so a
+    //! point set the ops map onto itself is computed one point per orbit (lane A 2026-12-19, OpenWork §4 "the uniform route's site
+    //! partition"); any other point set, or no ops, takes every point.  The shares are the same either way.
+    virtual std::shared_ptr<const SitePartition> MakeSitePartition(const MeshParams& mp, const SymmetrySource& sym) const=0;
     //! The geometry this maker builds over (\c MeshGeometry): what a mesh it built is checked against before it is reused.
     virtual MeshGeometry Geometry() const=0;
     //! The mesh at \a mp that \a sym asks for: plain when it has no ops; invariant under them, unfolded, when the run does not average

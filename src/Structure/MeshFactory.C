@@ -64,7 +64,11 @@ double PointGroupGeometryError(const Structure&, const std::vector<Symmetry::Sym
 //! site.  CLIENT: a quadrature with no site blocks (the uniform raster's integrated site moments, controller ruling 2026-11-28).
 std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const Atom&,     const qcMesh::MeshParams&);
 std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const Molecule&, const qcMesh::MeshParams&);
-std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell&, const qcMesh::MeshParams&);
+//! A cell with \a ops (fractional \f$\{W|\tau\}\f$, the structure's own symmetry): a point set they map onto itself is computed one
+//! point per orbit and expanded through each op's site permutation (the shares are equivariant); any other point set takes every point,
+//! and the console and the caller's report scope say which route ran and why.
+std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell&, const qcMesh::MeshParams&,
+                                                              const std::vector<Symmetry::SymOp>& ops={});
 
 //! The mesh \c MakeMesh(cell, mp, ops) builds, ORBIT-FOLDED: the orbit partition (fractional, torus-metric point matching), and on a
 //! Shubnikov op set the per-op spin actions and the flip-fixed points (m = 0 there exactly).
@@ -86,8 +90,11 @@ public:
     }
     using qcMesh::MeshMaker::Make;   // the symmetric overload, the face's template method
     qcMesh::Mesh Make(const qcMesh::MeshParams& mp) const override {return MakeMesh(*itsStructure, mp);}
-    std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const qcMesh::MeshParams& mp) const override
-        {return ::qchem::MakeSitePartition(*itsStructure, mp);}
+    std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const qcMesh::MeshParams& mp, const qcMesh::SymmetrySource& sym) const override
+    {
+        if constexpr (std::is_base_of_v<UnitCell,S>) return ::qchem::MakeSitePartition(*itsStructure, mp, sym.MeshOps());
+        else                                         return ::qchem::MakeSitePartition(*itsStructure, mp);
+    }
     qcMesh::MeshGeometry Geometry() const override
     {
         qcMesh::MeshGeometry g;

@@ -50,4 +50,20 @@ double SiteShares::MaxUnitDeviation() const
     return dev;
 }
 
+double SiteShares::MaxDeviationFrom(const SiteShares& o) const
+{
+    if (o.NPoints()!=NPoints() || o.itsNSites!=itsNSites)
+        throw std::invalid_argument("SiteShares::MaxDeviationFrom: the two records hold different points or sites");
+    double dev=0.0;
+    std::vector<double> row(itsNSites, 0.0);
+    for (size_t g=0; g+1<itsBegin.size(); g++)
+    {
+        std::fill(row.begin(), row.end(), 0.0);
+        for (size_t q=itsBegin[g]; q<itsBegin[g+1]; q++) row[itsSite[q]]+=itsShare[q];
+        for (size_t q=o.itsBegin[g]; q<o.itsBegin[g+1]; q++) row[o.itsSite[q]]-=o.itsShare[q];
+        for (double d : row) if (!(std::fabs(d)<=dev)) dev=std::fabs(d);   // NaN-aware, as MaxUnitDeviation
+    }
+    return dev;
+}
+
 } // namespace qchem::qcMesh

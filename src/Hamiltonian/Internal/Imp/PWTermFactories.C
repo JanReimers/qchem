@@ -238,7 +238,7 @@ cTerm MakePWXCTerm(const PWTermContext& ctx, const XCChoice& xcChoice, const XCR
             throw std::invalid_argument("Ham_PW_DFT: a GGA samples the density gradient on the delta Vxc fit or the uniform XC raster only -- "
                                         "the setup should have refused this fit (policy GGARoute)");
         const bool rasterGGA = resolved==VxcFit::PlaneWave;
-        const auto sites = rasterGGA ? meshMaker.MakeSitePartition(xc) : nullptr;   // a raster's voxels carry no site blocks (as the LDA)
+        const auto sites = rasterGGA ? meshMaker.MakeSitePartition(xc, symmetry) : nullptr;   // a raster's voxels carry no site blocks (as the LDA)
         auto gsampler=ChargeDensity::MakeDensityGradientSampler(XFitBasis, std::move(quadrature), route.xcSource, folds, sites);
         RequireForcedWithinG(*gsampler, xcPoints.get(), *st);
         if (sites) ReportMeshClients(false, "Vxc_DFT_GGA", "sitePartition", sites->Describe());
@@ -250,7 +250,7 @@ cTerm MakePWXCTerm(const PWTermContext& ctx, const XCChoice& xcChoice, const XCR
     // THE SITE PARTITION (controller ruling 2026-11-28): a raster's voxels carry no site blocks, so the raster strategies answer the
     // integrated site moments through the structure's own partition, the one the Becke mesh at these parameters builds in.
     const bool noSiteBlocks = !xcPoints || xcPoints->NSites()==0;   // a raster, or a uniform mesh under the delta fit
-    const auto sites = noSiteBlocks ? meshMaker.MakeSitePartition(xc) : nullptr;
+    const auto sites = noSiteBlocks ? meshMaker.MakeSitePartition(xc, symmetry) : nullptr;
     std::shared_ptr<const ChargeDensity::DensitySampler> sampler=a1Sampler ? a1Sampler
                                                                 : ChargeDensity::MakeDensitySampler(XFitBasis, std::move(quadrature), route.xcSource, sites,
                                                                                                     xc.sampling, folds);

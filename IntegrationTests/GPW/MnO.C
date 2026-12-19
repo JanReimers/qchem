@@ -538,6 +538,10 @@ TEST(GPW_MnO, Γ_Shub_Pol_Smear_SAD_Anchor_Panel_Long)   // PANEL case 13 (regim
 // -60.97043 Ha non-magnetic (OpenWork §3 "The polarized IonicSAD seed loses its spin").  Re-measured 2026-10-27 on the fixed code
 // (pin 29, per-site targets): seed 4.79, iterate 1 m 1.06, 15 iterations to -61.3032807795, m 4.459 -- SAD's state to 1e-10.
 // This gate holds that.  LONG for the anchor's reason.
+// ALSO THE COLD OWNER of decks/states/MnO_AFM2_G_Shub_IonicSAD.h5 (lane A 2026-12-19, the land119 tier escape, doc/OpenWork.md §3): it
+// writes its converged state, and the short fixed-D twin below restores it.  Refresh the vendored file only by the cp it prints, after a
+// pin-10 re-judge of this anchor.  Periodic tier (QCHEM_PERIODIC).
+namespace { const char* kMnOGammaSADState="MnO_AFM2_G_Shub_IonicSAD"; }
 TEST(GPW_MnO, Γ_Shub_Pol_Smear_eqSAD_Long)
 {
     const Material mno=qchem::Materials::Get("MnO_AFM2");
@@ -546,6 +550,8 @@ TEST(GPW_MnO, Γ_Shub_Pol_Smear_eqSAD_Long)
     Trace trace;
     GpwReport report("MnO "+o.label, par.Verbose);
     o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisLowQ(*mno.cell, BasisSetData::VALENCE_LOWQ_SR), o), trace.Observer()).TakeValue(); (void)calc->Converge();
+    const std::string written=qchem::panel::RefreshPath(kMnOGammaSADState);
+    calc->SaveState(written);
     trace.Print(o.label, /*polarized*/true);
     auto R=calc->Result();
     ASSERT_TRUE(R) << Why(R);
@@ -591,6 +597,33 @@ TEST(GPW_MnO, Γ_Shub_Pol_Smear_eqSAD_Long)
     EXPECT_NEAR(R->Energy(), -61.3031838851, 1e-7) << "the SAD anchor's state (measured 2026-11-02, re-judged 2026-11-10, 2026-11-22, 2026-11-24, 2026-11-25, 2026-12-11, 2026-12-18)";
     ASSERT_FALSE(trace.rows.empty());
     EXPECT_GT(std::abs(trace.rows.back().order), 4.0) << "the AFM order survives the ionic seed (measured 4.459, = SAD's)";
+    qchem::panel::PrintRefresh(kMnOGammaSADState, written);
+}
+
+// THE SHORT FIXED-D TWIN of the anchor above (lane A 2026-12-19; doc/OpenWork.md §3, land119's tier escape).  The geometry-only collocation
+// default moved that anchor -1.39e-7 past its 1e-7 gate and only the long tier saw it: no short or panel gate sat at this state (the imposed
+// Γ LowQ-SR ionic-SAD fixed point on the energy pilot's Becke mesh), and the panel's free Γ twin carries a 1e-5 band.  Here the vendored
+// state is restored on the anchor's own setup and NOT iterated (IntegrationTests/GPW/FixedD.C): a rule change in the Hamiltonian at this D
+// moves E1, in the short tier.  PINS ONLY (withRoutes false); a move is re-judged by pin 10 (the anchor's routes), never refreshed.
+TEST(GPW_MnO, Γ_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
+{
+    const Material mno=qchem::Materials::Get("MnO_AFM2");
+    const Lattice_3D lat=LatticeOf(mno);
+    auto [o,par]=ShubAnchorRecipe(mno, qchem::ChargeDensity::SeedStrategy::IonicSAD, "MnO AFM-II Gamma (imposed, ionic seed), fixed D");
+    GpwReport report("MnO "+o.label, par.Verbose);
+    o.scf=par;
+    const auto setup=SolidSetup::Resolve(lat, MakeBasisLowQ(*mno.cell, BasisSetData::VALENCE_LOWQ_SR), o);
+    auto c=qchem::SolidCalculation::PrepareRestart(qchem::panel::VendoredState(kMnOGammaSADState), setup, par);
+    ASSERT_TRUE(c) << c.Error().details;
+    const auto p=qchem::fixedD::Measure(*c.Value(), {SCFStage{.params=par, .accelerator=o.accelerator}}, {}, /*withRoutes*/false);
+    // Measured 2026-12-19 (lane A, serial, the state its owner wrote the same day): E1 -61.3031838851, the anchor's own value to 1e-10 (an
+    // exact restore: the owner's rasters, ball and XC route are adopted from the file).  ~/Code/qchem6-runs/anchors/lane-a-mnosad/twin2.log.
+    // Gate 1e-8: roundoff in E at a fixed D is ~1e-11 (O(10) Ha terms summed over ~1e5 voxels), and every rule change the escapes were
+    // made of moved such a pin by >= 1e-7.
+    EXPECT_NEAR(p.E1, -61.3031838851, 1e-8) << "the first iterate's energy at the vendored D";
+    // [F,D] 4.376149e-6: the owner stops on max|dD| 1e-6 (the anchor's recipe), so this is that state's stationarity, read one
+    // diagonalisation past it.  A weak detector beside E1; 1e-3 relative is ~4e-9, three decades above F's roundoff (~1e-13).
+    EXPECT_NEAR(p.FD1, 4.376149e-6, 1e-3*4.376149e-6) << "the first iterate's [F,D] one diagonalisation past the vendored D";
 }
 
 // ============================ THE MANIFOLD-AVERAGED DFT+U ORACLE GATE (programme step 5.1) ============================
