@@ -182,6 +182,7 @@ public:
 class Hubbard_U
     : public virtual cDynamic_HT
     , private        cDynamic_HT_Imp
+    , private        BasisSet::FoldBorrower   //!< reads its block's lent D (ruling (b) 2026-12-19: not a pair walk; FoldBorrowerAudit)
     , public         Dynamic_HT_RealBlock_Imp
     , public virtual BasisSet::PairProjector<dcmplx>   //!< the FORWARD vendor the density projects onto
     , public virtual HubbardProjection             //!< what the ACBN0 estimator consumes (increment 3)
@@ -204,12 +205,12 @@ public:
     //!@{
     virtual std::string MissingGradient(const tbs_t<dcmplx>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const cDM_CD* D, const Structure* st) const override;
-    virtual rvec3vec_t  Pullback(const cobs_t* bs, const Spin& s, const chmat_t& D, const Structure* st) const override;
-    virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const override;
+    virtual rvec3vec_t  Pullback(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     virtual std::string MissingVirial(const tbs_t<dcmplx>* bs, const Structure* st) const override;
     virtual void        AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const cobs_t* bs, const Spin& s, const chmat_t& D, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const override;
+    virtual rmat3d_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    virtual rmat3d_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     //!@}
     //! \name THE RESPONSE (doc/LinearResponsePlan.md R2 / H4).  With the occupations FROZEN (Timrov eq 20:
     //! V_Hub held at its ground-state value) or every U zero -- the U_0 case -- the term's first-order Fock

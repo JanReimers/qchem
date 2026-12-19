@@ -41,10 +41,11 @@ template <class T> std::string tVxc_DFT<T>::MissingVirial(const tbs_t<T>* bs, co
     return why;
 }
 
-template <class T> template <class U> rmat3d_t tVxc_DFT<T>::VirialBlock(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D, const Structure* st) const
+template <class T> template <class U> rmat3d_t tVxc_DFT<T>::VirialBlock(const tobs_t<U>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const rvec_t& v=itsRefreshed.v[s==Spin::Down ? 1 : 0];   // a folded doublet (Spin::None) is the field either channel sees: Up (as MakeMatrix)
     if (v.size()==0) throw std::logic_error("tVxc_DFT::Virial: the refresh built no v_xc for spin "+std::to_string(int(s))+" (AddVirial checks the density first)");
+    const hmat_t<U>& D=this->template LentMatrix<U>(w.Lend(), "tVxc_DFT::Virial");   // a borrower: the sampler's face (ruling (b) 2026-12-19)
     auto r=[&]
     {
         if constexpr (std::is_same_v<U,T>) return itsSampler->MakeMatrixVirial(bs, v, D, st);
@@ -59,7 +60,7 @@ template <class T> template <class U> rmat3d_t tVxc_DFT<T>::VirialBlock(const to
     return *r;
 }
 
-template <class T> rmat3d_t tVxc_DFT<T>::VirialBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const
+template <class T> rmat3d_t tVxc_DFT<T>::VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     const auto r=itsSampler->MakeMatrixVirialBlocks(this->Sampled(b, "VirialBlocks"), st);
     if (!r) throw std::logic_error("tVxc_DFT::VirialBlocks: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
@@ -107,13 +108,13 @@ template <class T> rvec_t tVxc_DFT<T>::EnergyDensityAt(const ρ* cd) const
 template std::string tVxc_DFT<double>::MissingVirial(const tbs_t<double>*, const Structure*) const;
 template std::string tVxc_DFT<dcmplx>::MissingVirial(const tbs_t<dcmplx>*, const Structure*) const;
 template void tVxc_DFT<double>::AddVirial(rmat3d_t&, const tDM_CD<double>*, const Structure*) const;
-template rmat3d_t tVxc_DFT<double>::VirialBlocks(const ChargeDensity::DensityBlocks<double>&, const Structure*) const;
-template rmat3d_t tVxc_DFT<dcmplx>::VirialBlocks(const ChargeDensity::DensityBlocks<dcmplx>&, const Structure*) const;
+template rmat3d_t tVxc_DFT<double>::VirialBlocks(const ChargeDensity::WeightedBlocks<double>&, const Structure*) const;
+template rmat3d_t tVxc_DFT<dcmplx>::VirialBlocks(const ChargeDensity::WeightedBlocks<dcmplx>&, const Structure*) const;
 template rvec_t tVxc_DFT<double>::EnergyDensityAt(const ρ*) const;
 template rvec_t tVxc_DFT<dcmplx>::EnergyDensityAt(const ρ*) const;
 template void tVxc_DFT<dcmplx>::AddVirial(rmat3d_t&, const tDM_CD<dcmplx>*, const Structure*) const;
-template rmat3d_t tVxc_DFT<double>::VirialBlock<double>(const tobs_t<double>*, const Spin&, const hmat_t<double>&, const Structure*) const;
-template rmat3d_t tVxc_DFT<dcmplx>::VirialBlock<dcmplx>(const tobs_t<dcmplx>*, const Spin&, const hmat_t<dcmplx>&, const Structure*) const;
-template rmat3d_t tVxc_DFT<dcmplx>::VirialBlock<double>(const tobs_t<double>*, const Spin&, const hmat_t<double>&, const Structure*) const;
+template rmat3d_t tVxc_DFT<double>::VirialBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
+template rmat3d_t tVxc_DFT<dcmplx>::VirialBlock<dcmplx>(const tobs_t<dcmplx>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
+template rmat3d_t tVxc_DFT<dcmplx>::VirialBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
 
 } // namespace qchem::Hamiltonian

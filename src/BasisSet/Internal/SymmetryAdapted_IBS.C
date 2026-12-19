@@ -86,14 +86,16 @@ public:
     virtual bool CanPullbackOverlap() const override;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<double>& D, const Structure* st) const override;
     virtual bool CanPullbackKinetic() const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<double>& D, const Structure* st) const override;
+    //! The density's PAIR WEIGHTS are already on my raw basis's pairs (the density folded them up, \c SALCPairWeights: user rulings
+    //! 2026-12-19, V-BLOCK-DENSITY-SEAL), so they pass straight through; THROWS on weights of another size.
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override;
     //! The virials forward through the same fold (CellHalf_Design §5): the SALC map is geometry- and strain-free.
     virtual bool CanVirialOverlap() const override;
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const hmat_t<double>& D, const Structure* st) const override;
     virtual bool CanVirialKinetic() const override;
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const hmat_t<double>& D, const Structure* st) const override;
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure* st) const override;
     virtual bool CanPullbackNuclear() const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const hmat_t<double>& D, const Structure* st) const override;
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* st) const override;
     //! The point-set quadrature derivative (\c CentreAdjoint::Adjoint), the raw basis's on the AO-folded D as the 1E pullbacks above: φ_Γ = Oᵀφ_raw
     //! at every point, so Σ_q c_q φ_Γᵀ D φ_Γ = Σ_q c_q φ_rawᵀ (O D Oᵀ) φ_raw.  Answers exactly when the raw basis has the face.
     virtual bool CanAdjoint() const override;
@@ -131,7 +133,7 @@ public:
     // d/dR (GeometryOptimizationPlan §13.2): the raw basis's, on the AO-folded D (as the 1E pullbacks above).
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField&, FieldRange) const override;
     virtual bool CanPullbackProjectors  (const SpeciesProjectorSet&) const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure*, const SpeciesRadialField&, FieldRange, const hmat_t<double>&) const override;
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure*, const SpeciesRadialField&, FieldRange, const PairWeights&) const override;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure*, const SpeciesProjectorSet&, const hmat_t<double>&) const override;
 
     // 2-electron (HF): build the AO Coulomb/exchange from the cd-irrep's density block (linear
@@ -205,6 +207,7 @@ private:
     rsmat_t      Transform(const rsmat_t& Mraw) const;          // O^T Mraw O, symmetrized
     rsmat_t      FoldUp(const rsmat_t& D) const;                // O D O^T, symmetrized: the pullbacks' AO density
     rsmat_t      FoldUp(const std::vector<IrrepFoldTerm>& terms) const;   // Σ_Γ O_Γ D_Γ O_Γᵀ over a fold's members (THROWS on another domain)
+    const PairWeights& OnRaw(const PairWeights& w, const char* what) const;   // the density's weights, checked to be on my raw basis's pairs
     PairProjection<double> Transform3C(const PairProjection<double>& raw) const; // Transform each fit-function matrix
 
     const Orbital_1E_IBS<double>*  itsRaw;            // raw whole-molecule AO basis (not owned)

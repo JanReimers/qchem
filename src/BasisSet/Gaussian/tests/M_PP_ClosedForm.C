@@ -199,7 +199,7 @@ TEST(PP_ClosedForm, CartesianPullbacksAreTheFiniteDifferenceOfItsOwnMatricesAndT
     };
     for (FieldRange range : {FieldRange::Short, FieldRange::Long, FieldRange::Full})
     {
-        const auto F=bs.MakeSpeciesFieldPullback(st.get(), field, range, D);
+        const auto F=bs.MakeSpeciesFieldPullback(st.get(), field, range, BasisSet::DensePairWeights<double>(D));   // a raw block: its own parent
         ASSERT_TRUE(F);
         check(*F, [&](const IBS& b, const Structure* m){ return TrDM(b.MakeSpeciesFieldMatrix(m, field, range)); },
               range==FieldRange::Short ? "local short" : range==FieldRange::Long ? "local long" : "local full");
@@ -207,7 +207,7 @@ TEST(PP_ClosedForm, CartesianPullbacksAreTheFiniteDifferenceOfItsOwnMatricesAndT
     const auto P=bs.MakeProjectorPullback(st.get(), ps, D);
     ASSERT_TRUE(P);
     check(*P, [&](const IBS& b, const Structure* m){ return TrDM(b.MakeProjectorMatrix(m, ps)); }, "projectors");
-    EXPECT_THROW((void)bs.MakeSpeciesFieldPullback(st.get(), field, FieldRange::Full, hmat_t<double>(n+1)), std::invalid_argument) << "a mismatched D";
+    EXPECT_THROW((void)bs.MakeSpeciesFieldPullback(st.get(), field, FieldRange::Full, BasisSet::DensePairWeights<double>(hmat_t<double>(n+1))), std::invalid_argument) << "a mismatched D";
     EXPECT_THROW((void)bs.MakeProjectorPullback(st.get(), ps, hmat_t<double>(n+1)), std::invalid_argument) << "a mismatched D";
 }
 
@@ -221,7 +221,7 @@ TEST(PP_ClosedForm, EachPullbackCanQueryAgreesWithWhetherItsMethodAnswers)
     for (const BasisSet::Orbital_PP_IBS<double>* b : {static_cast<const BasisSet::Orbital_PP_IBS<double>*>(&cart), static_cast<const BasisSet::Orbital_PP_IBS<double>*>(&sph)})
     {
         const size_t n=dynamic_cast<const BasisSet::Orbital_1E_IBS<double>&>(*b).GetNumFunctions();
-        const auto f=b->MakeSpeciesFieldPullback(st.get(), field, FieldRange::Full, hmat_t<double>(n));
+        const auto f=b->MakeSpeciesFieldPullback(st.get(), field, FieldRange::Full, BasisSet::DensePairWeights<double>(hmat_t<double>(n)));
         const auto p=b->MakeProjectorPullback(st.get(), ps, hmat_t<double>(n));
         EXPECT_EQ(b->CanPullbackSpeciesField(field, FieldRange::Full), bool(f)); EXPECT_EQ(b->CanPullbackProjectors(ps), bool(p));
         if (!f) EXPECT_FALSE(f.Error().why.empty());

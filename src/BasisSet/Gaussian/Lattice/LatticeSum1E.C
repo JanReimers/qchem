@@ -69,6 +69,7 @@ import qchem.UnitCell;       // UnitCell (the cell geometry the internal enumera
 import qchem.Types;          // rvec3_t, cvec_t, chmat_t, rmat_t, ivec3_t
 export import qchem.Math.SolidHarmonics;   // Math::CartGaussian
 export import qchem.BasisSet.PointImages;      // PointImages: the k-independent images (MakePointImages)
+export import qchem.BasisSet.PairWeights;      // the density's pair weights the derivative walks read (V-BLOCK-DENSITY-SEAL)
 export import qchem.BasisSet.GridResolution;   // GaussianSharpness IS-A GridResolution (V-BS-RASTER)
 export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;     // Tolerances() / BindTolerances' type
 export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;   // LatticeScreener -- the collocation tolerance policy
@@ -231,14 +232,16 @@ public:
 
     //! \brief THE DERIVATIVES of \c MakeOverlap(phase,A) and \c MakeKinetic(phase,A), beside them (GeometryOptimizationPlan §13.2;
     //! doc/Records/CellHalf_Design.md §5; the user's 2026-11-08 / 2026-11-10 "derivative beside" rulings).  For the Hermitian adjoint
-    //! \f$\bar A\f$ (this block's order) of \f$E=\mathrm{Re\,Tr}(\bar A^\dagger M)\f$, at fixed \f$\bar A\f$ and fractional k:
+    //! \f$\bar A\f$ (this block's order) of \f$E=\mathrm{Re\,Tr}(\bar A^\dagger M)\f$, at fixed \f$\bar A\f$ and fractional k -- given as its
+    //! PAIR WEIGHTS \a w, \f$w_{ij}(n)=\mathrm{Re}(\bar A_{ij}^*e^{ik\cdot R_n})\f$ or a fold's sum of them (qchem.BasisSet.PairWeights; user
+    //! rulings 2026-12-19, V-BLOCK-DENSITY-SEAL: the walk reads no D and no k):
     //! \c gradient[c] = \f$\partial E/\partial R_c\f$ per site of \a st, and \c virial = \f$V_{ab}=\sum_X(\partial E/\partial X_a)X_b\f$
     //! over every UNFOLDED centre \f$X\f$ (each image of each function), i.e. \f$\partial E/\partial\varepsilon_{ab}\f$ under the
     //! homogeneous strain of cell and atoms.  ONE walk fills both: the image list and screen are the energy series' own.
     //! THROWS on a mismatched adjoint or a missing structure (a broken invariant: the term above checked its block first).
     struct GeometryPullback { rvec3vec_t gradient; rmat3d_t virial; };
-    virtual GeometryPullback MakeLatticeOverlapPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A, const Structure* st) const = 0;
-    virtual GeometryPullback MakeLatticeKineticPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A, const Structure* st) const = 0;
+    virtual GeometryPullback MakeLatticeOverlapPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const = 0;
+    virtual GeometryPullback MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const = 0;
     //! \f$\sum_R e^{ik\cdot R}\langle\chi_i|\sum_c -Z_c/|r-R_c|\,|\chi_j(\cdot-R)\rangle\f$ over the atoms of \a cl.
     virtual chmat_t MakeNuclear(const cellphase_t& phase, const UnitCell& A, const Structure* cl) const = 0;
 
@@ -266,7 +269,8 @@ public:
     //! each operator image on its atom.  THROW on a mismatched adjoint, a stray centre or a missing structure.
     virtual GeometryPullback MakeLatticeOverlapPullback(const cellphase_t& phase, const UnitCell& A, const GaussianFunction& g, size_t gSite,
                                                         const cvec_t& ubar, const Structure* st) const = 0;
-    virtual GeometryPullback MakeLatticeLocalGaussianPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A, const Structure* cl,
+    //! (the matrix's adjoint as its pair weights \a w, as \c MakeLatticeOverlapPullback's)
+    virtual GeometryPullback MakeLatticeLocalGaussianPullback(const PairWeights& w, const UnitCell& A, const Structure* cl,
                                                               const std::function<GaussianFunction(int Z)>& opForZ) const = 0;
     //! \brief Announce this basis's lattice-sum ECONOMY (console + the run report's \c grids.latticeSums):
     //! \f$\alpha_{\min/\max}\f$, the magnitude-screen \f$\varepsilon\f$ values in effect, and the
@@ -508,6 +512,18 @@ public:
                                                     const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                     const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                     double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const = 0;
+    //! \brief The two above on the density's PAIR WEIGHTS \a w (V-BLOCK-DENSITY-SEAL, user rulings 2026-12-19): one block's
+    //! \f$\mathrm{Re}[\bar D_{ij}e^{ik\cdot R_n}]\f$ or a fold's sum, so the walk reads no D and no k.  CLIENT: the static terms' walks (the
+    //! long-range local PP); the (D, phase) forms above stay for the readers that still hold a lent D (the Hartree fold, the XC raster).
+    virtual rvec3vec_t IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                                  const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                                  const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                                  double relFieldSharp, const Structure* st,
+                                                  const StaticFieldRoute* staticField=nullptr) const = 0;
+    virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                              const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                              const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                              double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const = 0;
 
     //! \brief The DENSITY route's per-pair level assignment: the level \c CollocateDensity and the KS \c IntegratePotential (the relative
     //! rule, no \a absRelCutoff, no \a staticField) send function pair \f$(i,j)\f$ to at \a ecut_L and \a relFieldSharp, row-major

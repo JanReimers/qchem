@@ -142,20 +142,21 @@ namespace qchem::BasisSet {
 ### qchem.BasisSet.Orbital_1E_IBS   (src/BasisSet/Orbital_1E_IBS.C)
 export import qchem.BasisSet.IrrepBasisSet;
 export import qchem.Structure;
+export import qchem.BasisSet.PairWeights;
 namespace qchem::BasisSet {
     template <class T> class Integrals_Kinetic : public virtual IrrepBasisSet_IDs {
     public:
         virtual hmat_t<T> MakeKinetic() const=0;
         virtual bool CanPullbackKinetic() const=0;
-        virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<T>& D, const Structure* st) const=0;
+        virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const=0;
         virtual bool CanVirialKinetic() const;
-        virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const hmat_t<T>&, const Structure*) const;
+        virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const PairWeights&, const Structure*) const;
     };
     template <class T> class Integrals_Nuclear : public virtual IrrepBasisSet_IDs {
     public:
         virtual hmat_t<T> MakeNuclear(const Structure* cl) const=0;
         virtual bool CanPullbackNuclear() const=0;
-        virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const hmat_t<T>& D, const Structure* cl) const=0;
+        virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* cl) const=0;
     };
     template <class T> class Orbital_1E_IBS : public virtual Evaluatable_IBS<T> , public virtual Integrals_Overlap<T> , public virtual Integrals_Kinetic<T> , public virtual Integrals_Nuclear<T> {
     public:
@@ -265,29 +266,29 @@ namespace qchem::ChargeDensity {
     public:
         virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&) const=0;
     };
-    template <class T> struct BlockDensity {
+    template <class T> struct WeightedBlock {
         const tobs_t<T>* bs=nullptr;
         Spin s =Spin::None;
-        const hmat_t<T>* D =nullptr;
+        const BasisSet::PairWeights* w =nullptr;
     };
-    template <class T> struct DensityBlocks {
-        std::vector<BlockDensity<T>> blocks;
-        std::vector<BlockDensity<double>> real;
+    template <class T> struct WeightedBlocks {
+        std::vector<WeightedBlock<T>> blocks;
+        std::vector<WeightedBlock<double>> real;
     };
     template <class T> class tStatic_PC {
     public:
         virtual ~tStatic_PC() = default;
-        virtual rvec3vec_t Pullback(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const=0;
-        virtual rvec3vec_t PullbackBlocks(const DensityBlocks<T>& b, const Structure* st) const;
+        virtual rvec3vec_t Pullback(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const=0;
+        virtual rvec3vec_t PullbackBlocks(const WeightedBlocks<T>& b, const Structure* st) const;
     };
     template <class T> class tStatic_VC {
     public:
         virtual ~tStatic_VC() = default;
-        virtual rmat3d_t Virial(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const=0;
-        virtual rmat3d_t VirialBlocks(const DensityBlocks<T>& b, const Structure* st) const;
+        virtual rmat3d_t Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const=0;
+        virtual rmat3d_t VirialBlocks(const WeightedBlocks<T>& b, const Structure* st) const;
     };
-    template <class T> rvec3vec_t tStatic_PC<T>::PullbackBlocks(const DensityBlocks<T>& b, const Structure* st) const;
-    template <class T> rmat3d_t tStatic_VC<T>::VirialBlocks(const DensityBlocks<T>& b, const Structure* st) const;
+    template <class T> rvec3vec_t tStatic_PC<T>::PullbackBlocks(const WeightedBlocks<T>& b, const Structure* st) const;
+    template <class T> rmat3d_t tStatic_VC<T>::VirialBlocks(const WeightedBlocks<T>& b, const Structure* st) const;
     template <class T> class tDynamic_CC {
     public:
         virtual ReadOnly<hmat_t<T>> GetEMatrix(const tobs_t<T>*,const Spin&,DensityID) const=0;

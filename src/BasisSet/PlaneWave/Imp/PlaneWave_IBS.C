@@ -142,9 +142,25 @@ template <class PerAtom> rvec3vec_t PlaneWave_IBS::StructureFactorPullback(const
     return F;
 }
 
-Outcome<rvec3vec_t,AD::NoGradient> PlaneWave_IBS::MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange rng,
-                                                                          const chmat_t& D) const
+namespace
 {
+//! The density's PAIR WEIGHTS as the Hermitian table a plane-wave pullback contracts (user rulings 2026-12-19, V-BLOCK-DENSITY-SEAL): a
+//! plane wave's weight carries no image, so it is the complex D itself (\c PairWeights' complex Fill), stored by its upper triangle.
+chmat_t DensityTable(const PairWeights& w, size_t n, const char* who)
+{
+    if (w.NumFunctions()!=n)
+        throw std::invalid_argument(std::string(who)+": D is "+std::to_string(w.NumFunctions())+" square for "+std::to_string(n)+" plane waves");
+    const mat_t<dcmplx> W=ComplexWeightTable(w, who);
+    chmat_t D(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=W(i,j);
+    return D;
+}
+} //anon
+
+Outcome<rvec3vec_t,AD::NoGradient> PlaneWave_IBS::MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange rng,
+                                                                          const PairWeights& w) const
+{
+    const chmat_t D=DensityTable(w, GetNumFunctions(), "PlaneWave_IBS::MakeSpeciesFieldPullback");
     const double Om=Volume();
     return Outcome<rvec3vec_t,AD::NoGradient>::Ok(StructureFactorPullback(cl, D, [&](size_t, size_t, size_t a, const rvec3_t& dG)
     {
@@ -153,8 +169,9 @@ Outcome<rvec3vec_t,AD::NoGradient> PlaneWave_IBS::MakeSpeciesFieldPullback(const
     }));
 }
 
-Outcome<rvec3vec_t,AD::NoGradient> PlaneWave_IBS::MakeNuclearPullback(const hmat_t<dcmplx>& D, const Structure* cl) const
+Outcome<rvec3vec_t,AD::NoGradient> PlaneWave_IBS::MakeNuclearPullback(const PairWeights& w, const Structure* cl) const
 {
+    const chmat_t D=DensityTable(w, GetNumFunctions(), "PlaneWave_IBS::MakeNuclearPullback");
     const double Om=Volume();
     return Outcome<rvec3vec_t,AD::NoGradient>::Ok(StructureFactorPullback(cl, D, [&](size_t, size_t, size_t a, const rvec3_t& dG)
     {
@@ -207,10 +224,10 @@ double LegendreSlope(int l, double c)
 }
 } // namespace
 
-Outcome<rmat3d_t,AD::NoGradient> PlaneWave_IBS::MakeKineticVirial(const hmat_t<dcmplx>& D, const Structure*) const
+Outcome<rmat3d_t,AD::NoGradient> PlaneWave_IBS::MakeKineticVirial(const PairWeights& w, const Structure*) const
 {
     const size_t n=GetNumFunctions();
-    if (D.rows()!=n) throw std::invalid_argument("PlaneWave_IBS::MakeKineticVirial: D is "+std::to_string(D.rows())+" square for "+std::to_string(n)+" plane waves");
+    const chmat_t D=DensityTable(w, n, "PlaneWave_IBS::MakeKineticVirial");
     Internal::KPlusG kg(Recip().GetCell(), kFrac(), Gs());
     rmat3d_t V=Zero3();
     for (size_t i=0;i<n;i++) AddOuter(V, -2.0*std::real(D(i,i)), kg.K(i), kg.K(i));   // ∂|q_i|²/∂ε_ab = −2 q_a q_b
@@ -218,12 +235,12 @@ Outcome<rmat3d_t,AD::NoGradient> PlaneWave_IBS::MakeKineticVirial(const hmat_t<d
 }
 
 Outcome<rmat3d_t,AD::NoGradient> PlaneWave_IBS::MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange rng,
-                                                                      const chmat_t& D) const
+                                                                      const PairWeights& w) const
 {
     if (!cl) throw std::invalid_argument("PlaneWave_IBS: a strain derivative needs the structure");
     if (!f.CanSlopeQ()) return Outcome<rmat3d_t,AD::NoGradient>::Fail({"the species field gives no q-slope"});
     const size_t n=GetNumFunctions();
-    if (D.rows()!=n) throw std::invalid_argument("PlaneWave_IBS::MakeSpeciesFieldVirial: D is "+std::to_string(D.rows())+" square for "+std::to_string(n)+" plane waves");
+    const chmat_t D=DensityTable(w, n, "PlaneWave_IBS::MakeSpeciesFieldVirial");
     const CellGeometry& B=Recip().GetCell();
     const std::vector<ivec3_t>& G=Gs();
     const double Om=Volume();

@@ -44,19 +44,21 @@ template <class T> std::string Vee_Fit<T>::MissingGradient(const tbs_t<T>* bs, c
     return why;
 }
 
-template <class T> template <class U> rvec3vec_t Vee_Fit<T>::PullbackBlock(const tobs_t<U>* bs, const Spin&, const hmat_t<U>& D, const Structure* st) const
+template <class T> template <class U> rvec3vec_t Vee_Fit<T>::PullbackBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const auto* dft=DFTof<T>(bs);
     if (!dft) throw std::logic_error("Vee_Fit::Pullback: the block has no DFT tier (MissingGradients() names it before a force is asked)");
+    const hmat_t<U>& D=this->template LentMatrix<U>(w.Lend(), "Vee_Fit::Pullback");   // a borrower until the Hartree step (ruling (b) 2026-12-19)
     const auto r=itsFit->MakeRepulsionPullback(*dft, D, st);
     if (!r) throw std::logic_error("Vee_Fit::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
     return *r;
 }
 
-// The fitter's view of a whole density: each block's DFT face and its D, on the face its scalar has.
+// The fitter's view of a whole density: each block's DFT face and its D, LENT on the face its scalar has (the weights' own sealed lend:
+// this function never opens it).
 namespace
 {
-template <class T> void FitBlocks(const ChargeDensity::DensityBlocks<T>& b, std::vector<BasisSet::FoldBlockRef>& refs,
+template <class T> void FitBlocks(const ChargeDensity::WeightedBlocks<T>& b, std::vector<BasisSet::FoldBlockRef>& refs,
                                   std::vector<BasisSet::FoldBlockD>& Ds, const char* who)
 {
     for (const auto& x : b.blocks)
@@ -67,7 +69,7 @@ template <class T> void FitBlocks(const ChargeDensity::DensityBlocks<T>& b, std:
         {
             BasisSet::FoldBlockRef r;
             r.bloch=dft;
-            refs.push_back(r); Ds.push_back(BasisSet::FoldBlockD(*x.D));   // lent (sealed: only the fold reads it)
+            refs.push_back(r); Ds.push_back(x.w->Lend());   // lent (sealed: only the fold reads it)
         }
         else throw std::logic_error(std::string(who)+": a real-scalar density's blocks are not Bloch blocks");
     }
@@ -77,12 +79,12 @@ template <class T> void FitBlocks(const ChargeDensity::DensityBlocks<T>& b, std:
         if (!dft) throw std::logic_error(std::string(who)+": the block has no DFT tier (MissingGradients() names it before a force is asked)");
         BasisSet::FoldBlockRef r;
         r.real=dft;
-        refs.push_back(r); Ds.push_back(BasisSet::FoldBlockD(*x.D));
+        refs.push_back(r); Ds.push_back(x.w->Lend());
     }
 }
 } // namespace
 
-template <class T> rvec3vec_t Vee_Fit<T>::PullbackBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const
+template <class T> rvec3vec_t Vee_Fit<T>::PullbackBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     if constexpr (!std::is_same_v<T,dcmplx>)
     {   // a molecule's blocks: the fitter's whole-density face, which folds the SALC blocks of one raw basis (D-IRREPFOLD-SALC)
@@ -92,7 +94,7 @@ template <class T> rvec3vec_t Vee_Fit<T>::PullbackBlocks(const ChargeDensity::De
         {
             const auto* dft=DFTof<T>(x.bs);
             if (!dft) throw std::logic_error("Vee_Fit::PullbackBlocks: the block has no DFT tier (MissingGradients() names it before a force is asked)");
-            refs.push_back(dft); Ds.push_back(x.D);
+            refs.push_back(dft); Ds.push_back(&this->template LentMatrix<double>(x.w->Lend(), "Vee_Fit::PullbackBlocks"));   // borrowed (ruling (b))
         }
         const auto r=itsFit->MakeRepulsionPullbackBlocks(refs, Ds, st);
         if (!r) throw std::logic_error("Vee_Fit::PullbackBlocks: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
@@ -107,7 +109,7 @@ template <class T> rvec3vec_t Vee_Fit<T>::PullbackBlocks(const ChargeDensity::De
         return *r;
     }
 }
-template <class T> rmat3d_t Vee_Fit<T>::VirialBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const
+template <class T> rmat3d_t Vee_Fit<T>::VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     if constexpr (!std::is_same_v<T,dcmplx>) return tStatic_VC<T>::VirialBlocks(b, st);
     else
@@ -137,12 +139,12 @@ template std::string Vee_Fit<double>::MissingGradient(const tbs_t<double>*, cons
 template std::string Vee_Fit<dcmplx>::MissingGradient(const tbs_t<dcmplx>*, const Structure*) const;
 template void Vee_Fit<double>::AddForces(rvec3vec_t&, const tDM_CD<double>*, const Structure*) const;
 template void Vee_Fit<dcmplx>::AddForces(rvec3vec_t&, const tDM_CD<dcmplx>*, const Structure*) const;
-template rvec3vec_t Vee_Fit<double>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const hmat_t<double>&, const Structure*) const;
-template rvec3vec_t Vee_Fit<dcmplx>::PullbackBlock<dcmplx>(const tobs_t<dcmplx>*, const Spin&, const hmat_t<dcmplx>&, const Structure*) const;
-template rvec3vec_t Vee_Fit<dcmplx>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const hmat_t<double>&, const Structure*) const;
-template rvec3vec_t Vee_Fit<double>::PullbackBlocks(const ChargeDensity::DensityBlocks<double>&, const Structure*) const;
-template rvec3vec_t Vee_Fit<dcmplx>::PullbackBlocks(const ChargeDensity::DensityBlocks<dcmplx>&, const Structure*) const;
-template rmat3d_t   Vee_Fit<double>::VirialBlocks  (const ChargeDensity::DensityBlocks<double>&, const Structure*) const;
-template rmat3d_t   Vee_Fit<dcmplx>::VirialBlocks  (const ChargeDensity::DensityBlocks<dcmplx>&, const Structure*) const;
+template rvec3vec_t Vee_Fit<double>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
+template rvec3vec_t Vee_Fit<dcmplx>::PullbackBlock<dcmplx>(const tobs_t<dcmplx>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
+template rvec3vec_t Vee_Fit<dcmplx>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
+template rvec3vec_t Vee_Fit<double>::PullbackBlocks(const ChargeDensity::WeightedBlocks<double>&, const Structure*) const;
+template rvec3vec_t Vee_Fit<dcmplx>::PullbackBlocks(const ChargeDensity::WeightedBlocks<dcmplx>&, const Structure*) const;
+template rmat3d_t   Vee_Fit<double>::VirialBlocks  (const ChargeDensity::WeightedBlocks<double>&, const Structure*) const;
+template rmat3d_t   Vee_Fit<dcmplx>::VirialBlocks  (const ChargeDensity::WeightedBlocks<dcmplx>&, const Structure*) const;
 
 } // namespace qchem::Hamiltonian

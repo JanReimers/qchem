@@ -85,8 +85,9 @@ public:
 
     virtual double DM_Contract(const tStatic_CC<T>*) const override;
     virtual double DM_Contract(const tDynamic_CC<T>*,const tDM_CD<T>*) const override;
-    virtual rvec3vec_t DM_Pullback(const tStatic_PC<T>* v, const Structure* st) const override {return v->Pullback(itsBasisSet, itsSpin, itsDensityMatrix, st);}
-    virtual rmat3d_t   DM_Virial  (const tStatic_VC<T>* v, const Structure* st) const override {return v->Virial  (itsBasisSet, itsSpin, itsDensityMatrix, st);}
+    //! The term's per-block call on (basis, spin, my PAIR WEIGHTS) -- D stays here (user rulings 2026-12-19, V-BLOCK-DENSITY-SEAL).
+    virtual rvec3vec_t DM_Pullback(const tStatic_PC<T>* v, const Structure* st) const override;
+    virtual rmat3d_t   DM_Virial  (const tStatic_VC<T>* v, const Structure* st) const override;
     virtual double DM_ContractBlocks(const tBlockedMatrix<T>&) const override;
     //! \copydoc ρ::Project -- the PERIODIC lineage: contract my D into the block's forward.
     virtual Projections Project(const BasisSet::PairProjector<dcmplx>&) const override;
@@ -94,9 +95,9 @@ public:
     //! \copydoc FoldableBlock::JoinFold -- a non-zero block joins with its orbital block and its D (its \c Project contracts exactly that).
     virtual bool JoinFold(const BasisSet::PairProjector<dcmplx>& p, std::vector<BasisSet::FoldBlockRef>& blocks,
                           std::vector<BasisSet::FoldBlockD>& Ds) const override;
-    //! \copydoc FoldableBlock::JoinPullback -- my \c DM_Pullback / \c DM_Virial are exactly the term's per-block call on (basis, spin, D).
-    virtual bool JoinPullback(DensityBlocks<double>& b) const override;
-    virtual bool JoinPullback(DensityBlocks<dcmplx>& b) const override;
+    //! \copydoc FoldableBlock::JoinPullback -- my \c DM_Pullback / \c DM_Virial are exactly the term's per-block call on (basis, spin, weights).
+    virtual bool JoinPullback(WeightedBlocks<double>& b, PairWeightStore& store) const override;
+    virtual bool JoinPullback(WeightedBlocks<dcmplx>& b, PairWeightStore& store) const override;
     //! The old face, kept one commit (V-ONE-OF-N 3a): forwards to \c Project.
     virtual double GetTotalCharge(                      ) const override;
 
@@ -127,6 +128,8 @@ public:
 
 protected:
     bool IsZero() const;
+    //! My D's pair weights on my block's parent pairs (V-BLOCK-DENSITY-SEAL): holds a reference to my D, valid for one derivative call.
+    std::unique_ptr<BasisSet::PairWeights> MakeWeights() const;
     //! Both \c MoveOnto overloads: \a U is the moved basis's scalar.
     template <class U> Outcome<size_t,MoveRefusal> MoveOntoBasis(const BasisSet::tBasisSet<U>& moved, CarryRule rule);
 

@@ -89,6 +89,24 @@ Block Make(const Fixture& x, const UnitCell& cell, double screenEps=1e-16)
 LatticeSum1E::cellphase_t PhaseOf(const rvec3_t& k)
 { return [k](const ivec3_t& n){ const double a=kTwoPi*(k.x*n.x+k.y*n.y+k.z*n.z); return dcmplx(std::cos(a),std::sin(a)); }; }
 const rvec3_t kNonTRIM(0.25,0.0,0.125);
+//! A plain adjoint phased with one k, as the PAIR WEIGHTS the lattice walks read (V-BLOCK-DENSITY-SEAL): w_ij(n) = Re(conj(A_ij) phase(n)).
+class PhasedWeights : public BasisSet::PairWeights
+{
+public:
+    PhasedWeights(const chmat_t& A, LatticeSum1E::cellphase_t ph) : itsA(A), itsPh(std::move(ph)) {}
+    size_t NumFunctions() const override {return itsA.rows();}
+    void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override
+    {
+        const dcmplx p=itsPh(n);
+        for (size_t a=0;a<ni;a++) for (size_t b=0;b<nj;b++) W[a*nj+b]=std::real(std::conj(dcmplx(itsA(i0+a,j0+b)))*p);
+    }
+    void Fill(size_t, size_t, size_t, size_t, dcmplx*) const override {throw std::logic_error("PhasedWeights: no complex fill");}
+    BasisSet::FoldBlockD Lend() const override {return BasisSet::FoldBlockD(itsA);}
+    double ReTrace(const chmat_t&) const override {throw std::logic_error("PhasedWeights: no trace");}
+private:
+    const chmat_t& itsA;
+    LatticeSum1E::cellphase_t itsPh;
+};
 
 chmat_t RandomHermitian(size_t n, unsigned long long seed)
 {
@@ -125,8 +143,8 @@ void PullbacksAreTheFiniteDifference(const Fixture& x)
     const Block b=Make(x, cell);
     ASSERT_TRUE(b.ls) << x.what << ": the block realises no lattice-sum face";
     const chmat_t Abar=RandomHermitian(b.n, 0x5DEECE66DULL+b.n);
-    const auto PS=b.ls->MakeLatticeOverlapPullback(Abar, PhaseOf(kNonTRIM), cell, &cell);
-    const auto PT=b.ls->MakeLatticeKineticPullback(Abar, PhaseOf(kNonTRIM), cell, &cell);
+    const auto PS=b.ls->MakeLatticeOverlapPullback(PhasedWeights(Abar, PhaseOf(kNonTRIM)), cell, &cell);
+    const auto PT=b.ls->MakeLatticeKineticPullback(PhasedWeights(Abar, PhaseOf(kNonTRIM)), cell, &cell);
     ASSERT_EQ(PS.gradient.size(), x.atoms.size());
     ASSERT_EQ(PT.gradient.size(), x.atoms.size());
 
@@ -277,7 +295,7 @@ void PPPullbacksAreTheFiniteDifference(const Fixture& x, bool full=true)
     const cvec_t  ubar=RandomVector(b.n, 0x2545F4914F6CDD1DULL+b.n);
     const chmat_t Abar=RandomHermitian(b.n, 0x9E3779B97F4A7C15ULL+b.n);
     const auto PG=b.ls->MakeLatticeOverlapPullback(PhaseOf(kNonTRIM), cell, TestG(SiteOf(cell,gSite),ga), gSite, ubar, &cell);
-    const auto PL=b.ls->MakeLatticeLocalGaussianPullback(Abar, PhaseOf(kNonTRIM), cell, &cell, TestOp);
+    const auto PL=b.ls->MakeLatticeLocalGaussianPullback(PhasedWeights(Abar, PhaseOf(kNonTRIM)), cell, &cell, TestOp);
     ASSERT_EQ(PG.gradient.size(), x.atoms.size());
     ASSERT_EQ(PL.gradient.size(), x.atoms.size());
     // Both energies from ONE fresh basis per geometry (S = the projector's, T = the local operator's slot in Pair).
@@ -516,8 +534,8 @@ TEST(M_LatticePullback, RefusesAMisSizedAdjointAndAMissingStructure)
     const UnitCell cell=CellOf(x);
     const Block b=Make(x, cell);
     ASSERT_TRUE(b.ls);
-    EXPECT_THROW((void)b.ls->MakeLatticeOverlapPullback(chmat_t(b.n+1), PhaseOf(kNonTRIM), cell, &cell), std::invalid_argument);
-    EXPECT_THROW((void)b.ls->MakeLatticeKineticPullback(chmat_t(b.n), PhaseOf(kNonTRIM), cell, nullptr), std::invalid_argument);
+    EXPECT_THROW((void)b.ls->MakeLatticeOverlapPullback(PhasedWeights(chmat_t(b.n+1), PhaseOf(kNonTRIM)), cell, &cell), std::invalid_argument);
+    EXPECT_THROW((void)b.ls->MakeLatticeKineticPullback(PhasedWeights(chmat_t(b.n), PhaseOf(kNonTRIM)), cell, nullptr), std::invalid_argument);
 }
 
 // THE k-FOLD OF THE GGA POINT PULLBACK (the PBE row's "k-folded GGA pullback", lane S 2026-11-29): BlochPointPullbackGGAFolded over two

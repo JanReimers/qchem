@@ -13,6 +13,7 @@ import qchem.Blaze;
 import qchem.Parallel;                         // InnerThreads(): the batch op() threads over its point chunks
 import qchem.BasisSet.Orbital_DFT_IBS;   // cast the basis UP to the G-space capability (dcmplx path)
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
+import qchem.BasisSet.IrrepFoldRecord;   // MakePairWeights + the IrrepFold face: a block's D as pair weights (V-BLOCK-DENSITY-SEAL)
 
 namespace qchem::ChargeDensity
 {
@@ -473,17 +474,41 @@ template <class T> bool IrrepCD_Core<T>::JoinFold(const BasisSet::PairProjector<
     return true;
 }
 
-// The whole-density derivative's list (user ruling 2026-11-22 "yes"): my block, spin and D, exactly what my DM_Pullback hands the term.
-// A real block of a complex run joins the real list; a complex block has no place in a real run's list (that run has no complex blocks).
-template <class T> bool IrrepCD_Core<T>::JoinPullback(DensityBlocks<double>& b) const
+// MY PAIR WEIGHTS (V-BLOCK-DENSITY-SEAL, user rulings 2026-12-19): through my block's fold record (an abstract -> abstract cross-cast to the
+// IrrepFold face; a block with none is its own parent), asked at the call -- the block a density sits on can change (MoveOnto), so the
+// weights are never cached.  DEVIATION from ruling (c)'s "the factory hands each IrrepCD its fold record": the record is the block's own,
+// read off the block the density holds at that moment, which survives MoveOnto with no second pointer to keep in step.
+template <class T> std::unique_ptr<BasisSet::PairWeights> IrrepCD_Core<T>::MakeWeights() const
 {
-    if constexpr (std::is_same_v<T,double>) { b.blocks.push_back({itsBasisSet, itsSpin, &itsDensityMatrix}); return true; }
+    return BasisSet::MakePairWeights(itsDensityMatrix, dynamic_cast<const BasisSet::IrrepFold*>(itsBasisSet));
+}
+template <class T> rvec3vec_t IrrepCD_Core<T>::DM_Pullback(const tStatic_PC<T>* v, const Structure* st) const
+{
+    const auto w=MakeWeights();
+    return v->Pullback(itsBasisSet, itsSpin, *w, st);
+}
+template <class T> rmat3d_t IrrepCD_Core<T>::DM_Virial(const tStatic_VC<T>* v, const Structure* st) const
+{
+    const auto w=MakeWeights();
+    return v->Virial(itsBasisSet, itsSpin, *w, st);
+}
+// The whole-density derivative's list (user ruling 2026-11-22 "yes"): my block, spin and weights, exactly what my DM_Pullback hands the term.
+// A real block of a complex run joins the real list; a complex block has no place in a real run's list (that run has no complex blocks).
+template <class T> bool IrrepCD_Core<T>::JoinPullback(WeightedBlocks<double>& b, PairWeightStore& store) const
+{
+    if constexpr (std::is_same_v<T,double>)
+    {
+        store.push_back(MakeWeights());
+        b.blocks.push_back({itsBasisSet, itsSpin, store.back().get()});
+        return true;
+    }
     else return false;
 }
-template <class T> bool IrrepCD_Core<T>::JoinPullback(DensityBlocks<dcmplx>& b) const
+template <class T> bool IrrepCD_Core<T>::JoinPullback(WeightedBlocks<dcmplx>& b, PairWeightStore& store) const
 {
-    if constexpr (std::is_same_v<T,double>) b.real.push_back({itsBasisSet, itsSpin, &itsDensityMatrix});
-    else                                    b.blocks.push_back({itsBasisSet, itsSpin, &itsDensityMatrix});
+    store.push_back(MakeWeights());
+    if constexpr (std::is_same_v<T,double>) b.real.push_back({itsBasisSet, itsSpin, store.back().get()});
+    else                                    b.blocks.push_back({itsBasisSet, itsSpin, store.back().get()});
     return true;
 }
 

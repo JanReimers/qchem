@@ -46,10 +46,11 @@ template <class T> std::string tVxc_DFT<T>::MissingGradient(const tbs_t<T>* bs, 
     return why;
 }
 
-template <class T> template <class U> rvec3vec_t tVxc_DFT<T>::PullbackBlock(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D, const Structure* st) const
+template <class T> template <class U> rvec3vec_t tVxc_DFT<T>::PullbackBlock(const tobs_t<U>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const rvec_t& v=itsRefreshed.v[s==Spin::Down ? 1 : 0];   // a folded doublet (Spin::None) is the field either channel sees: Up (as MakeMatrix)
     if (v.size()==0) throw std::logic_error("tVxc_DFT::Pullback: the refresh built no v_xc for spin "+std::to_string(int(s))+" (AddForces checks the density first)");
+    const hmat_t<U>& D=this->template LentMatrix<U>(w.Lend(), "tVxc_DFT::Pullback");   // a borrower: the sampler's face (ruling (b) 2026-12-19)
     auto r=[&]
     {
         if constexpr (std::is_same_v<U,T>) return itsSampler->MakeMatrixPullback(bs, v, D, st);
@@ -70,14 +71,14 @@ template <class T> const rvec_t& tVxc_DFT<T>::FieldFor(const Spin& s, const char
     if (v.size()==0) throw std::logic_error(std::string("tVxc_DFT::")+who+": the refresh built no v_xc for spin "+std::to_string(int(s)));
     return v;
 }
-template <class T> ChargeDensity::SampledBlocks<T> tVxc_DFT<T>::Sampled(const ChargeDensity::DensityBlocks<T>& b, const char* who) const
+template <class T> ChargeDensity::SampledBlocks<T> tVxc_DFT<T>::Sampled(const ChargeDensity::WeightedBlocks<T>& b, const char* who) const
 {
     ChargeDensity::SampledBlocks<T> s;
-    for (const auto& x : b.blocks) s.blocks.push_back({x.bs, &FieldFor(x.s, who), x.D});
-    for (const auto& x : b.real)   s.real  .push_back({x.bs, &FieldFor(x.s, who), x.D});
+    for (const auto& x : b.blocks) s.blocks.push_back({x.bs, &FieldFor(x.s, who), &this->template LentMatrix<T>(x.w->Lend(), who)});      // borrowed (ruling (b))
+    for (const auto& x : b.real)   s.real  .push_back({x.bs, &FieldFor(x.s, who), &this->template LentMatrix<double>(x.w->Lend(), who)});
     return s;
 }
-template <class T> rvec3vec_t tVxc_DFT<T>::PullbackBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const
+template <class T> rvec3vec_t tVxc_DFT<T>::PullbackBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     const auto r=itsSampler->MakeMatrixPullbackBlocks(Sampled(b, "PullbackBlocks"), st);
     if (!r) throw std::logic_error("tVxc_DFT::PullbackBlocks: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
@@ -111,12 +112,12 @@ template void tVxc_DFT<double>::AddForces(rvec3vec_t&, const tDM_CD<double>*, co
 template void tVxc_DFT<dcmplx>::AddForces(rvec3vec_t&, const tDM_CD<dcmplx>*, const Structure*) const;
 template const rvec_t& tVxc_DFT<double>::FieldFor(const Spin&, const char*) const;
 template const rvec_t& tVxc_DFT<dcmplx>::FieldFor(const Spin&, const char*) const;
-template ChargeDensity::SampledBlocks<double> tVxc_DFT<double>::Sampled(const ChargeDensity::DensityBlocks<double>&, const char*) const;
-template ChargeDensity::SampledBlocks<dcmplx> tVxc_DFT<dcmplx>::Sampled(const ChargeDensity::DensityBlocks<dcmplx>&, const char*) const;
-template rvec3vec_t tVxc_DFT<double>::PullbackBlocks(const ChargeDensity::DensityBlocks<double>&, const Structure*) const;
-template rvec3vec_t tVxc_DFT<dcmplx>::PullbackBlocks(const ChargeDensity::DensityBlocks<dcmplx>&, const Structure*) const;
-template rvec3vec_t tVxc_DFT<double>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const hmat_t<double>&, const Structure*) const;
-template rvec3vec_t tVxc_DFT<dcmplx>::PullbackBlock<dcmplx>(const tobs_t<dcmplx>*, const Spin&, const hmat_t<dcmplx>&, const Structure*) const;
-template rvec3vec_t tVxc_DFT<dcmplx>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const hmat_t<double>&, const Structure*) const;
+template ChargeDensity::SampledBlocks<double> tVxc_DFT<double>::Sampled(const ChargeDensity::WeightedBlocks<double>&, const char*) const;
+template ChargeDensity::SampledBlocks<dcmplx> tVxc_DFT<dcmplx>::Sampled(const ChargeDensity::WeightedBlocks<dcmplx>&, const char*) const;
+template rvec3vec_t tVxc_DFT<double>::PullbackBlocks(const ChargeDensity::WeightedBlocks<double>&, const Structure*) const;
+template rvec3vec_t tVxc_DFT<dcmplx>::PullbackBlocks(const ChargeDensity::WeightedBlocks<dcmplx>&, const Structure*) const;
+template rvec3vec_t tVxc_DFT<double>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
+template rvec3vec_t tVxc_DFT<dcmplx>::PullbackBlock<dcmplx>(const tobs_t<dcmplx>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
+template rvec3vec_t tVxc_DFT<dcmplx>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
 
 } // namespace qchem::Hamiltonian

@@ -59,15 +59,15 @@ template <class T, class F> void ForEachBlock(const tbs_t<T>* bs, F&& f)
 template <class D> class tStatic_PC_RealBlock_Of : public virtual tStatic_PC<double>
 {
 public:
-    virtual rvec3vec_t Pullback(const tobs_t<double>* bs, const Spin& s, const hmat_t<double>& Dm, const Structure* st) const override
-    {return static_cast<const D&>(*this).template PullbackBlock<double>(bs, s, Dm, st);}
+    virtual rvec3vec_t Pullback(const tobs_t<double>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
+    {return static_cast<const D&>(*this).template PullbackBlock<double>(bs, s, w, st);}
 };
 //! The virial twin of \c tStatic_PC_RealBlock_Of: a real TRIM block's virial routed to the term's \c template<class U> VirialBlock body.
 template <class D> class tStatic_VC_RealBlock_Of : public virtual tStatic_VC<double>
 {
 public:
-    virtual rmat3d_t Virial(const tobs_t<double>* bs, const Spin& s, const hmat_t<double>& Dm, const Structure* st) const override
-    {return static_cast<const D&>(*this).template VirialBlock<double>(bs, s, Dm, st);}
+    virtual rmat3d_t Virial(const tobs_t<double>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
+    {return static_cast<const D&>(*this).template VirialBlock<double>(bs, s, w, st);}
 };
 struct NoRealVirial {};
 template <class T, class D> using RealVirialBase =

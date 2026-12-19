@@ -919,20 +919,20 @@ chmat_t Orbital_IBS::MakeNuclear(const cellphase_t& phase, const UnitCell& A, co
 // THE LATTICE PULLBACKS (GeometryOptimizationPlan §13.2; doc/Records/CellHalf_Design.md §5): Enzyme over the MnD kernel, in the MnD block
 // (NR_Evaluator::LatticeOneElectronPullback), so the force differentiates the formula the energy sums (lane B 2026-11-13; the libcint
 // seam of 2026-11-10 is gone, the user's ruling: "libCint and our own MnD code should not be entangled").
-Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeOverlapPullback(const chmat_t& Abar, const cellphase_t& phase,
-                                                                                 const UnitCell& A, const Structure* st) const
-{   return NR_Evaluator::LatticeOneElectronPullback(SeriesKernel::Overlap, Abar, phase, A, st); }
-Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeKineticPullback(const chmat_t& Abar, const cellphase_t& phase,
-                                                                                 const UnitCell& A, const Structure* st) const
-{   return NR_Evaluator::LatticeOneElectronPullback(SeriesKernel::Kinetic, Abar, phase, A, st); }
+Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeOverlapPullback(const PairWeights& w, const UnitCell& A,
+                                                                                 const Structure* st) const
+{   return NR_Evaluator::LatticeOneElectronPullback(SeriesKernel::Overlap, w, A, st); }
+Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A,
+                                                                                 const Structure* st) const
+{   return NR_Evaluator::LatticeOneElectronPullback(SeriesKernel::Kinetic, w, A, st); }
 Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeOverlapPullback(const cellphase_t& phase, const UnitCell& A,
                                                                                  const Gaussian::LatticeSum1E::GaussianFunction& g, size_t gSite,
                                                                                  const cvec_t& ubar, const Structure* st) const
 {   return NR_Evaluator::LatticeOverlapWithPullback(phase, A, g, gSite, ubar, st); }
-Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeLocalGaussianPullback(const chmat_t& Abar, const cellphase_t& phase,
+Gaussian::LatticeSum1E::GeometryPullback Orbital_IBS::MakeLatticeLocalGaussianPullback(const PairWeights& w,
                                                                                        const UnitCell& A, const Structure* cl,
                                                                                        const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
-{   return NR_Evaluator::LatticeLocalGaussianPullback(Abar, phase, A, cl, opForZ); }
+{   return NR_Evaluator::LatticeLocalGaussianPullback(w, A, cl, opForZ); }
 chmat_t Orbital_IBS::MakeLocalGaussian(const cellphase_t& phase, const UnitCell& A, const Structure* cl,
                                        const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
 {   return NR_Evaluator::MakeLocalGaussian(phase,A,cl,opForZ); }
@@ -1002,6 +1002,16 @@ rmat3d_t Orbital_IBS::IntegratePotentialVirialFolded(const std::vector<rvec_t>& 
                                                      const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                      double relFieldSharp, const StaticFieldRoute* staticField) const
 {   return NR_Evaluator::IntegratePotentialVirialFolded(V_L,terms,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
+rvec3vec_t Orbital_IBS::IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                                   const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                                   const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                                   double relFieldSharp, const Structure* st, const StaticFieldRoute* staticField) const
+{   return NR_Evaluator::IntegratePotentialPullback(V_L,w,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
+rmat3d_t Orbital_IBS::IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                               double relFieldSharp, const StaticFieldRoute* staticField) const
+{   return NR_Evaluator::IntegratePotentialVirial(V_L,w,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
 std::vector<cvec_t> Orbital_IBS::CollocateTransition(const mat_t<dcmplx>& dD, const cellphase_t& ketPhase, const rvec3_t& q,
                                                      const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                      const std::vector<double>& ecut_L, double relFieldSharp) const

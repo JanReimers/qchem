@@ -46,6 +46,7 @@ import qchem.Symmetry.Factory;                     // BlochFactory (its Gamma ir
 import qchem.Hamiltonian.Internal.SlaterExchange;  // SlaterExchange (the Dirac-exchange functional)
 import qchem.BasisSet.Orbital_PP_IBS;              // the real child's own PP pullbacks (the force-walk gate)
 import qchem.Hamiltonian.Internal.GeometryGradient;   // tStatic_PC (the force-walk gate)
+import qchem.BasisSet.IrrepFoldRecord;   // MakePairWeights: a block's D as its pair weights (V-BLOCK-DENSITY-SEAL)
 import qchem.Pseudopotential.GTH_Potentials;       // GetGTH (Si GTH-LDA-q4)
 import qchem.Pseudopotential.LocalPotential;       // GaussianSmearedNucleus (a local field with no closed-Gaussian form)
 import qchem.ChargeDensity.Imp.IrrepCD;            // PeriodicIrrepCD (the periodic leaf -- 3c-2b)
@@ -783,7 +784,8 @@ TEST(RealComplexTerms, TheForceWalksARealTRIMBlockThroughItsRealPullbackFace)
     EXPECT_TRUE(vs.MissingGradient(&mixedBS, st.get()).empty());
     EXPECT_TRUE(vn.MissingGradient(&mixedBS, st.get()).empty());
     ExpectSameForces(mixed->DM_Pullback(static_cast<const tStatic_PC<dcmplx>*>(&vs), st.get()),
-                     *pp->MakeSpeciesFieldPullback(st.get(), gth.local, BasisSet::FieldRange::Short, rig.D), "Ven_PP_Short");
+                     *pp->MakeSpeciesFieldPullback(st.get(), gth.local, BasisSet::FieldRange::Short,
+                                                    *BasisSet::MakePairWeights(rig.D, dynamic_cast<const BasisSet::IrrepFold*>(rig.blk))), "Ven_PP_Short");
     ExpectSameForces(mixed->DM_Pullback(static_cast<const tStatic_PC<dcmplx>*>(&vn), st.get()),
                      *pp->MakeProjectorPullback(st.get(), gth.nonlocal, rig.D), "Ven_PP_NonLocal");
 }
@@ -894,7 +896,7 @@ TEST(RealComplexTerms, AClientWithoutARealPullbackFaceThrowsByNameOnARealChild)
 {
     struct ComplexOnly : tStatic_PC<dcmplx>
     {
-        rvec3vec_t Pullback(const cobs_t*, const Spin&, const chmat_t&, const Structure*) const override {return {};}
+        rvec3vec_t Pullback(const cobs_t*, const Spin&, const BasisSet::PairWeights&, const Structure*) const override {return {};}
     };
     const RealChildRig rig;
     const ComplexOnly client;
@@ -1067,10 +1069,13 @@ TEST(RealComplexTerms, TheGPWHartreePullbackFoldsTheKBlocksOfOneLatticeBasisToTh
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(cx1.CreateCDFitBasisSet(&cell));
     Vee_Fit<dcmplx> vh(Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb);
     RefreshTerm(static_cast<const cDynamic_HT&>(vh), cd.get(), &cx1);
-    DensityBlocks<dcmplx> b;
-    b.blocks.push_back({&cx1, Spin::None, &D1});
-    b.blocks.push_back({&cx2, Spin::None, &D2});
-    b.real  .push_back({&re,  Spin::None, &Dr});
+    const auto w1=BasisSet::MakePairWeights(D1, dynamic_cast<const BasisSet::IrrepFold*>(&cx1));   // each block's weights, as its density builds them
+    const auto w2=BasisSet::MakePairWeights(D2, dynamic_cast<const BasisSet::IrrepFold*>(&cx2));
+    const auto wr=BasisSet::MakePairWeights(Dr, dynamic_cast<const BasisSet::IrrepFold*>(&re));
+    WeightedBlocks<dcmplx> b;
+    b.blocks.push_back({&cx1, Spin::None, w1.get()});
+    b.blocks.push_back({&cx2, Spin::None, w2.get()});
+    b.real  .push_back({&re,  Spin::None, wr.get()});
     const tStatic_PC<dcmplx>& pc=vh;
     const rvec3vec_t Ff=pc.PullbackBlocks(b, st.get());
     const rvec3vec_t Fp=pc.tStatic_PC<dcmplx>::PullbackBlocks(b, st.get());   // the per-block default

@@ -179,13 +179,13 @@ template <class V> Outcome<V,AD::NoGradient> Part(const Outcome<Gaussian::Lattic
 } //anon
 
 template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r,
-                                                                                         const hmat_t<T>& D) const
-{return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, WidenD<T>(D)), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
+                                                                                         const PairWeights& w) const
+{return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, w), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
 template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
 {return Part(GPW_Evaluator::SeparablePPPullback(cl, ps, WidenD<T>(D)), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
 template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r,
-                                                                                     const hmat_t<T>& D) const
-{return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, WidenD<T>(D), /*virial*/true), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
+                                                                                     const PairWeights& w) const
+{return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, w, /*virial*/true), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
 {return Part(GPW_Evaluator::SeparablePPPullback(cl, ps, WidenD<T>(D)), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 

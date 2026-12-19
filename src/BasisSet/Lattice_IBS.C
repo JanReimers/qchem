@@ -183,20 +183,41 @@ public:
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<T>& W, const Structure* st) const override
         {return PullbackOf(0, W, st, "overlap pullback");}
     virtual bool CanPullbackKinetic() const override {if constexpr (kOneElectronPullback) return Cast().CanOneElectronPullback(); else return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<T>& D, const Structure* st) const override
-        {return PullbackOf(1, D, st, "kinetic pullback");}
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override
+        {return WeightsPullbackOf(1, w, st, "kinetic pullback");}
     virtual bool CanVirialOverlap() const override {if constexpr (kOneElectronPullback) return Cast().CanOneElectronPullback(); else return false;}
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const hmat_t<T>& W, const Structure* st) const override
         {return VirialOf(0, W, st, "overlap virial");}
     virtual bool CanVirialKinetic() const override {if constexpr (kOneElectronPullback) return Cast().CanOneElectronPullback(); else return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const hmat_t<T>& D, const Structure* st) const override
-        {return VirialOf(1, D, st, "kinetic virial");}
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure* st) const override
+        {return WeightsVirialOf(1, w, st, "kinetic virial");}
     virtual bool CanPullbackNuclear() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const hmat_t<T>&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", "nuclear pullback");}
 private:
-    static constexpr bool kOneElectronPullback = requires (const E& e, const chmat_t& A, const Structure* st)
-        { e.CanOneElectronPullback(); e.OneElectronPullback(0, A, st); };
+    static constexpr bool kOneElectronPullback = requires (const E& e, const chmat_t& A, const PairWeights& w, const Structure* st)
+        { e.CanOneElectronPullback(); e.OneElectronPullback(0, A, st); e.OneElectronPullback(0, w, st); };
+    //! The density's pair weights (user rulings 2026-12-19, V-BLOCK-DENSITY-SEAL): the kinetic leg.
+    Outcome<rvec3vec_t,AD::NoGradient> WeightsPullbackOf(int which, const PairWeights& w, const Structure* st, const char* what) const
+    {
+        if constexpr (kOneElectronPullback)
+        {
+            const auto r=Cast().OneElectronPullback(which, w, st);
+            if (!r) return Outcome<rvec3vec_t,AD::NoGradient>::Fail(r.Error());
+            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(r->gradient);
+        }
+        else return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("a lattice block", what);
+    }
+    Outcome<rmat3d_t,AD::NoGradient> WeightsVirialOf(int which, const PairWeights& w, const Structure* st, const char* what) const
+    {
+        if constexpr (kOneElectronPullback)
+        {
+            const auto r=Cast().OneElectronPullback(which, w, st);
+            if (!r) return Outcome<rmat3d_t,AD::NoGradient>::Fail(r.Error());
+            return Outcome<rmat3d_t,AD::NoGradient>::Ok(r->virial);
+        }
+        else return ::qchem::BasisSet::NoGeometryDerivativeYet<rmat3d_t>("a lattice block", what);
+    }
     static chmat_t Widen(const hmat_t<T>& A)
     {
         if constexpr (std::is_same_v<T,dcmplx>) return A;

@@ -392,12 +392,13 @@ template <class T> rvec3vec_t tBlocked_CD<T>::DM_Pullback(const tStatic_PC<T>* v
         if (f.size()!=F.size()) throw std::logic_error("tBlocked_CD::DM_Pullback: two blocks answered for different atom counts");
         for (size_t A=0;A<F.size();A++) F[A]+=f[A];
     };
-    DensityBlocks<T> joined;
+    WeightedBlocks<T> joined;
+    PairWeightStore store;   // the joined blocks' weights, owned for the call
     for (const Block& blk:itsBlocks)
         std::visit([&](const auto* b)
         {
             using BT=std::remove_const_t<std::remove_pointer_t<std::decay_t<decltype(b)>>>;
-            if (const auto* fb=dynamic_cast<const FoldableBlock*>(b); fb && fb->JoinPullback(joined)) return;
+            if (const auto* fb=dynamic_cast<const FoldableBlock*>(b); fb && fb->JoinPullback(joined, store)) return;
             if constexpr (std::is_same_v<BT,tDM_CD<T>>) add(b->DM_Pullback(v, st));
             else if constexpr (std::is_same_v<T,dcmplx>)
             {
@@ -416,12 +417,13 @@ template <class T> rvec3vec_t tBlocked_CD<T>::DM_Pullback(const tStatic_PC<T>* v
 template <class T> rmat3d_t tBlocked_CD<T>::DM_Virial(const tStatic_VC<T>* v, const Structure* st) const
 {
     rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
-    DensityBlocks<T> joined;
+    WeightedBlocks<T> joined;
+    PairWeightStore store;   // the joined blocks' weights, owned for the call
     for (const Block& blk:itsBlocks)
         std::visit([&](const auto* b)
         {
             using BT=std::remove_const_t<std::remove_pointer_t<std::decay_t<decltype(b)>>>;
-            if (const auto* fb=dynamic_cast<const FoldableBlock*>(b); fb && fb->JoinPullback(joined)) return;
+            if (const auto* fb=dynamic_cast<const FoldableBlock*>(b); fb && fb->JoinPullback(joined, store)) return;
             if constexpr (std::is_same_v<BT,tDM_CD<T>>) V+=b->DM_Virial(v, st);
             else if constexpr (std::is_same_v<T,dcmplx>)
             {

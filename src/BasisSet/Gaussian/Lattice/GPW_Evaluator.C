@@ -145,6 +145,10 @@ public:
     //! field {\a c, \a b}.  THROWS as \c PointSetPullbackFolded.
     Gaussian::LatticeCollocation::PointPullback PointSetPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
                                                                           const std::vector<KFoldTerm>& terms, const Structure* st) const;
+    //! The lattice overlap (\a which 0) or kinetic (1) pullback and image virial, the density entering as its PAIR WEIGHTS \a w (user
+    //! rulings 2026-12-19, V-BLOCK-DENSITY-SEAL).  The \a Abar form phases a plain adjoint with my own k (the Pulay leg's energy-weighted W,
+    //! which is not a density's block): \f$w_{ij}(n)=\mathrm{Re}(\bar A_{ij}^*e^{ik\cdot R_n})\f$, the same arithmetic.
+    Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> OneElectronPullback(int which, const PairWeights& w, const Structure* st) const;
     Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> OneElectronPullback(int which, const chmat_t& Abar, const Structure* st) const;
 
     // --- isLattice_DFT_Evaluator surface: the DFT tier by COLLOCATION on the density grid (the genuinely-new GPW
@@ -233,8 +237,9 @@ public:
     bool CanPullbackSeparablePP(const SpeciesProjectorSet& sep) const;
     //! \a virial: which half a LONG-range answer computes (its gradient and its virial are separate gathers; the short walk gives both).
     bool CanVirialLocalPP(const SpeciesRadialField& loc, FieldRange r) const;
+    //! The local PP's density enters as its PAIR WEIGHTS \a w (user rulings 2026-12-19); the projectors keep a D (ruling (b)).
     Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> LocalPPPullback(const Structure* cl, const SpeciesRadialField& loc,
-                                                                                    FieldRange r, const chmat_t& D, bool virial=false) const;
+                                                                                    FieldRange r, const PairWeights& w, bool virial=false) const;
     Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> SeparablePPPullback(const Structure* cl, const SpeciesProjectorSet& sep,
                                                                                         const chmat_t& D) const;
     //! \brief The overlap of every Bloch orbital with every function of an atom-centred set (HubbardProjectorPlan
@@ -481,7 +486,7 @@ private:
     std::vector<rvec_t> LongPPFields(const LongPPAssembly& a, const std::function<dcmplx(const ivec3_t&)>& Vt, bool symmetric) const;
     chmat_t GatherLongPP(const LongPPAssembly& a, const std::vector<rvec_t>& V_L) const;
     //! The derivatives of \c MakeLocalPPLong: the gradient (\a virial false) or the virial (\a virial true) of Re Tr(D M_long).
-    Gaussian::LatticeSum1E::GeometryPullback LocalPPLongPullback(const Structure* cl, const SpeciesRadialField& loc, const chmat_t& D, bool virial) const;
+    Gaussian::LatticeSum1E::GeometryPullback LocalPPLongPullback(const Structure* cl, const SpeciesRadialField& loc, const PairWeights& w, bool virial) const;
 };
 
 // (The spec checks -- static_assert(isLattice_{1E,DFT}_Evaluator<GPW_Evaluator>) -- sit beside GPW_IBS, where

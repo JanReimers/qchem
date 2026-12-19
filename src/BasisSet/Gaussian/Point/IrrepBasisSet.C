@@ -122,18 +122,18 @@ public:
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<double>& W, const Structure* st) const override
     {
         if constexpr (kMnD)
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(Cast().MolecularOneElectronPullback(E::SeriesKernel::Overlap, W, st));
+            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(Cast().MolecularOneElectronPullback(E::SeriesKernel::Overlap, DensePairWeights<double>(W), st));
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", "overlap pullback");
     }
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<double>& D, const Structure* st) const override
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override
     {
         if constexpr (kMnD)
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(Cast().MolecularOneElectronPullback(E::SeriesKernel::Kinetic, D, st));
+            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(Cast().MolecularOneElectronPullback(E::SeriesKernel::Kinetic, w, st));
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", "kinetic pullback");
     }
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const hmat_t<double>& D, const Structure* st) const override
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights& w, const Structure* st) const override
     {
-        if constexpr (kMnD) return Outcome<rvec3vec_t,AD::NoGradient>::Ok(Cast().MolecularNuclearPullback(D, st));
+        if constexpr (kMnD) return Outcome<rvec3vec_t,AD::NoGradient>::Ok(Cast().MolecularNuclearPullback(w, st));
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", "nuclear pullback");
     }
 private:
@@ -235,14 +235,15 @@ public:
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField& f, FieldRange) const override {return kMnD && CanAssembleField(f);}
     virtual bool CanPullbackProjectors(const SpeciesProjectorSet& ps) const override {return kMnD && CanAssembleProjectors(ps);}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* st, const SpeciesRadialField& f, FieldRange range,
-                                                                        const hmat_t<double>& D) const override
+                                                                        const PairWeights& w) const override
     {
         if constexpr (kMnD)
         {
             if (!CanAssembleField(f)) return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block, a field with no closed form", "species-field pullback");
             if (!st) throw std::invalid_argument("Gaussian EOrbital_PP_IBS::MakeSpeciesFieldPullback: needs the structure");
             const E& e=dynamic_cast<const E&>(*this);
-            const rmat_t Dd=Dense(D, e.size());
+            if (w.NumFunctions()!=e.size()) throw std::invalid_argument("Gaussian EOrbital_PP_IBS: D is "+std::to_string(w.NumFunctions())+" square for "+std::to_string(e.size())+" functions");
+            const rmat_t Dd=RealWeightTable(w, "Gaussian EOrbital_PP_IBS::MakeSpeciesFieldPullback");   // the 3-centre kernels contract a dense table
             const auto& gs=RequireFace<SpeciesRadialField_Gaussian>(f, "Gaussian IrrepBasisSet::species-field pullback", "the species field", kNeedsGaussianPP);
             const auto& gc=RequireFace<SpeciesRadialField_GaussianCharge>(f, "Gaussian IrrepBasisSet::species-field pullback", "the species field", kNeedsGaussianPP);
             rvec3vec_t F(st->GetNumAtoms(), rvec3_t(0,0,0));
@@ -311,12 +312,6 @@ public:
 private:
     //! The Cartesian MnD evaluator: the one whose kernels the pullbacks differentiate.
     static constexpr bool kMnD=std::same_as<E, Evaluators::PG_Cart_MnD::NR_Evaluator>;
-    static rmat_t Dense(const hmat_t<double>& D, size_t n)
-    {
-        if (D.rows()!=n) throw std::invalid_argument("Gaussian EOrbital_PP_IBS: D is "+std::to_string(D.rows())+" square for "+std::to_string(n)+" functions");
-        rmat_t Dd(n,n); for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) Dd(i,j)=D(i,j);
-        return Dd;
-    }
 };
 
 // --- 3-centre (DFT fit): <ab|c> for each fit component c ------------------------------------------

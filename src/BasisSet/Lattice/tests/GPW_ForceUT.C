@@ -22,6 +22,7 @@ import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;       // GPW_IBS (the block unde
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator; // its tensors (tests may cheat-import internals)
 import qchem.BasisSet.GMap;                           // PairProjection<dcmplx>, ΔG_Map, Contract / ContractAdjoint(Pullback)
 import qchem.BasisSet.Orbital_PP_IBS;                 // the species-field / projector faces (the PP pullbacks and virials)
+import qchem.BasisSet.IrrepFoldRecord;                // MakePairWeights: D as the block's pair weights (V-BLOCK-DENSITY-SEAL)
 import qchem.Pseudopotential.GTH_Potentials;          // GetGTH (the Si GTH-LDA-q4 short part and KB projectors)
 import qchem.Vector3D;
 import qchem.Types;
@@ -187,8 +188,9 @@ TEST(GPW_Force, ThePPForcesAndVirialsAtFixedDAreTheirFiniteDifferences)
         const Three a=energies(StrainedOf(0,0,0.0)), b=energies(cell);
         for (int t=0;t<3;t++) ASSERT_NEAR(a[t], b[t], 1e-12) << "StrainedOf(0) is not CellOf()";
     }
-    const auto gS=pp.MakeSpeciesFieldPullback(&cell, gth.local, FieldRange::Short, D), gL=pp.MakeSpeciesFieldPullback(&cell, gth.local, FieldRange::Long, D);
-    const auto vS=pp.MakeSpeciesFieldVirial  (&cell, gth.local, FieldRange::Short, D), vL=pp.MakeSpeciesFieldVirial  (&cell, gth.local, FieldRange::Long, D);
+    const auto w=BasisSet::MakePairWeights(D, dynamic_cast<const BasisSet::IrrepFold*>(&*gpw));   // the block's Bloch weights, as a density builds them
+    const auto gS=pp.MakeSpeciesFieldPullback(&cell, gth.local, FieldRange::Short, *w), gL=pp.MakeSpeciesFieldPullback(&cell, gth.local, FieldRange::Long, *w);
+    const auto vS=pp.MakeSpeciesFieldVirial  (&cell, gth.local, FieldRange::Short, *w), vL=pp.MakeSpeciesFieldVirial  (&cell, gth.local, FieldRange::Long, *w);
     const auto gK=pp.MakeProjectorPullback(&cell, gth.nonlocal, D);
     const auto vK=pp.MakeProjectorVirial  (&cell, gth.nonlocal, D);
     ASSERT_TRUE(gS && gL && gK && vS && vL && vK);

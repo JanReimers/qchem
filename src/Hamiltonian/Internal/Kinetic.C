@@ -82,8 +82,8 @@ public:
             { if (why.empty() && !b->CanPullbackKinetic()) why="Kinetic: the basis block "+b->Name()+" gives no kinetic pullback"; });
         return why;
     }
-    virtual rvec3vec_t Pullback(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const override
-    {return PullbackBlock<T>(bs, s, D, st);}
+    virtual rvec3vec_t Pullback(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
+    {return PullbackBlock<T>(bs, s, w, st);}
     virtual void AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override
     {
         const rvec3vec_t g=D->DM_Pullback(this, st);
@@ -101,8 +101,8 @@ public:
             { if (why.empty() && !b->CanVirialKinetic()) why="Kinetic: the basis block "+b->Name()+" gives no kinetic virial"; });
         return why;
     }
-    virtual rmat3d_t Virial(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const override
-    {return VirialBlock<T>(bs, s, D, st);}
+    virtual rmat3d_t Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
+    {return VirialBlock<T>(bs, s, w, st);}
     virtual void AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override
     {
         const rmat3d_t v=D->DM_Virial(this, st);
@@ -129,16 +129,16 @@ private:
         return 0.5*bs->MakeKinetic();
     }
     //! ONE pullback body for both block scalars: the native block, and on <dcmplx> the real TRIM block (tStatic_PC_RealBlock_Of).
-    template <class U> rvec3vec_t PullbackBlock(const tobs_t<U>* bs, const Spin&, const hmat_t<U>& D, const Structure* st) const
+    template <class U> rvec3vec_t PullbackBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
     {
-        const auto r=bs->MakeKineticPullback(D, st);
+        const auto r=bs->MakeKineticPullback(w, st);
         if (!r) throw std::logic_error("Kinetic::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
         return *r;
     }
     //! ONE virial body for both block scalars, as PullbackBlock.
-    template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin&, const hmat_t<U>& D, const Structure* st) const
+    template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
     {
-        const auto r=bs->MakeKineticVirial(D, st);
+        const auto r=bs->MakeKineticVirial(w, st);
         if (!r) throw std::logic_error("Kinetic::Virial: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
         return *r;
     }
