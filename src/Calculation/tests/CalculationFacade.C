@@ -1524,3 +1524,45 @@ TEST(CalculationFacade, AMoleculeWithANearNullOverlapDirectionShowsTheNnWColumn)
     for (const auto& r : plain) EXPECT_FALSE(hasNnW(r)) << "iteration " << r.iteration << ": dzvp has no direction under the near-null level";
     fs::remove_all(dir);
 }
+
+// THE 'n' FLAG ON A REAL SCF TRACE (OpenWork §3 row 218, remainder (1); controller 2026-12-19, option B).
+// ⚠ A CONTRIVED NEAR-NULL, NOT A PHYSICS CASE: two H nuclei 0.05 bohr apart, each carrying only s exponents 0.01 and 0.05, with an
+// excitation held by the stated fill.  Nothing physical is claimed for this "H2"; it exists because no suite case parks a hole level in
+// the near-null space (the natural one is LiCoO2 TZV2P with the derived routing stated at 1.47e-4, a cloud-only state: the row's (A)).
+// How it gets there: in D2h the Ag block holds the SUMS of the two sites' functions (well conditioned) and the B1u block only their
+// DIFFERENCES, phi(r-d/2) - phi(r+d/2) ~ d dphi/dz: smooth p-like functions whose overlap eigenvalues are ~ alpha d^2/2 (9.1e-6 and
+// 6.6e-5 here), both under the trace's 1e-4 level and with no clean gap between them, so a molecule's Auto ortho KEEPS them.  (A lone
+// near-duplicate pair on one centre does not work: its mode sits >30x under the rest of its block and Auto drops it, so no level lives
+// there.  At 0.008 bohr the molecular SALC build segfaults: its own OpenWork row.)  Every B1u level then weighs 1 in the near-null space.
+// The fill holds sigma_u up OCCUPIED above an EMPTY sigma_g up: a non-aufbau iterate whose hole lives in the near-null space, the shape of
+// the TZV2P failure.  Measured: nnW 1.0 'n' on all 6 iterations.
+TEST(CalculationFacade, AHoleLevelHeldInTheNearNullDirectionsFlagsN)
+{
+    namespace fs=std::filesystem;
+    const fs::path dir=fs::path(testing::TempDir())/("qchem_UT_nnWn_"+std::to_string(::getpid()));
+    fs::remove_all(dir); fs::create_directories(dir);
+    const fs::path basis=dir/"h_two_s.bsd";
+    std::ofstream(basis) << "H two s (contrived: CalculationFacade.AHoleLevelHeldInTheNearNullDirectionsFlagsN)\nKIND all-electron\n\n!\n"
+                            "BASIS=\"H two s\"\n H   0\n S   1  1.00\n       0.01000000      1.00000000\n"
+                            " S   1  1.00\n       0.05000000      1.00000000\n ****\n";
+    Molecule h2;
+    h2.Insert(Site{1, rvec3_t(0,0, 0.025)});
+    h2.Insert(Site{1, rvec3_t(0,0,-0.025)});
+    RunOptions o{.multiplicity=1, .spin=SpinGroup::Polarized, .model=Model::HF, .molecule={.basis="h-two-s", .basisFile=basis.string()}};
+    o.imposeSymmetry=true;
+    o.occupations={{"Ag",0,1}, {"B1u",1,0}};   // sigma_u up OCCUPIED above an empty sigma_g up: the held excitation
+    std::vector<SCFIterator::IterationRow> rows;
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2, o), [&rows](const SCFIterator::IterationRow& r){rows.push_back(r);}).TakeValue();
+    (void)c->Converge();
+    EXPECT_TRUE(c->IsConverged());
+    ASSERT_FALSE(rows.empty());
+    for (const auto& r : rows)
+    {
+        const auto cell=std::ranges::find_if(r.cells, [](const auto& x){return x.title=="nnW";});
+        ASSERT_NE(cell, r.cells.end()) << "iteration " << r.iteration << ": the B1u block is all near-null directions";
+        EXPECT_GT(cell->value, 0.5)    << "iteration " << r.iteration << ": the occupied sigma_u hole lives in the near-null space";
+        EXPECT_LE(cell->value, 1.0+1e-12);
+        EXPECT_TRUE(cell->text.ends_with("n")) << "iteration " << r.iteration << ": a hole level in the near-null space flags 'n': '" << cell->text << "'";
+    }
+    fs::remove_all(dir);
+}
