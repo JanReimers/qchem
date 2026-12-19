@@ -328,7 +328,7 @@ template <class T> template <class U> auto DeltaFit_IBS<T>::Table(const Instance
         if (P.rows()!=0) R.dense=std::make_shared<const mat_t<U>>(std::move(P));                 // the factory's own values: never shared
         else if (const auto key=StoreKey(orb))                                                     // the run's store
         {
-            FillAcrossK(*key, false);   // every k-block over this source at once, when it is on a roster (else the build below, per k)
+            FillAcrossK(orb.Instance().Serial(), *key, false);   // every member of its fold domain at once, when it is on a roster (else the build below, per k)
             R.dense=itsStore->template Dense<U>(*key, orb.GetNumFunctions(), build);
         }
         else R.dense=std::make_shared<const mat_t<U>>(build());
@@ -405,29 +405,7 @@ template <class T> PhiRealization DeltaFit_IBS<T>::ChoosePhiRealization(const st
     itsRealization=r;
     if (r==PhiRealization::Images)
         for (const auto* src : sources) Images(*src);     // built now, at setup (the run's console reads in run order)
-    // THE CHUNK-PHASED FILL's roster (dense route, with the run's store): every block over one image source, with its phases.  The phases
-    // read only the source's enumerated cell offsets, which do not depend on the points, so a one-point record supplies them.
-    itsRosters.clear();
-    if (r==PhiRealization::Dense && itsStore && itsImageSourceOf && pts.size()>0)
-    {
-        auto list=[&](const auto& b)
-        {
-            const BlochImageSource* src=itsImageSourceOf(b);
-            if (!src || !src->CanMakePointImages()) return;
-            const auto key=StoreKey(b);
-            if (!key) return;
-            KRoster& ro=itsRosters[key->source];
-            if (!ro.src)
-            {
-                ro.src=src;
-                ro.offsets=src->MakePointImages(rvec3vec_t{pts[0]}).Offsets();
-            }
-            PointImages probe(b.GetNumFunctions(), ro.offsets);
-            ro.blocks.push_back(KSibling{*key, b.GetNumFunctions(), src->ImagePhases(probe)});
-        };
-        for (const auto* b : cblocks) list(*b);
-        for (const auto* b : rblocks) list(*b);
-    }
+    // The k-blocks' fold roster is the factory's next step (UseFolds), now that the realization and the store are known.
     return r;
 }
 
@@ -869,117 +847,103 @@ template <class T> auto DeltaFit_IBS<T>::GradImages(const BlochImageSource& src)
     return itsGradImages.GetOrFill(src.ImageSource(), build);
 }
 
-// THE CHUNK-PHASED DENSE FILL (lane S 2026-12-02; OpenWork "the dense Φ / ∇Φ build re-enumerates every lattice image once per k").  The
-// per-k build (MakePhiAt / MakeGradPhiAt -> BlochPointValues / BlochPointGradients) enumerates a chunk's k-INDEPENDENT lattice images and
-// phases them at ONE k, so a run with nk blocks enumerated every image nk times (Li bcc k444: 64; the gdb stacks sat in MakePointImages).
-// Here each point chunk's images are enumerated ONCE and phased into every listed block's rows.  BIT-IDENTICAL to the per-k build: that
-// build IS PointImages::Bloch of the same chunk at that block's phases (Orbital_IBS::BlochPointValues), and a row depends only on its own
-// point, so neither the chunking nor the thread count can move a bit.  A real TRIM block takes the real part, exactly as Rows does (its
-// phases are ±1).  Transient: one chunk's images per thread, never the whole record (Li k666's would be ~20 GB).
-template <class T> void DeltaFit_IBS<T>::FillAcrossK(const PhiTableStore::Key& key, bool gradient) const
+// THE STORE-BACKED FOLD FILL (lane S 2026-12-02, the chunk-phased dense fill; through IrrepFoldForward since V-ONE-FOLD (ii), lane B
+// 2026-12-19).  The per-k build (MakePhiAt / MakeGradPhiAt -> BlochPointValues / BlochPointGradients) enumerates a chunk's k-INDEPENDENT
+// lattice images and phases them at ONE k, so a run with nk blocks enumerated every image nk times (Li bcc k444: 64; the gdb stacks sat in
+// MakePointImages).  A lattice k-block's fold face (tGPW_IBS::ParentRows / FromParent) enumerates each point chunk's images ONCE and phases
+// them into every member's rows.  BIT-IDENTICAL to the per-k build: that build IS PointImages::Bloch of the same chunk at that block's phases,
+// and a row depends only on its own point, so neither the chunking nor the thread count can move a bit.  Transient: one chunk's images per
+// thread, never the whole record (Li k666's would be ~20 GB).
+template <class T> void DeltaFit_IBS<T>::FillAcrossK(uint64_t orb, const PhiTableStore::Key& key, bool gradient) const
 {
-    const auto it=itsRosters.find(key.source);
-    if (it==itsRosters.end() || !itsStore) return;
-    const KRoster& ro=it->second;
-    if (std::none_of(ro.blocks.begin(), ro.blocks.end(), [&](const KSibling& b){return b.key==key;})) return;
-    itsStore->FillAcrossK(key.source, gradient, [&]{ChunkPhasedFill(ro, gradient);});
-}
-
-template <class T> void DeltaFit_IBS<T>::ChunkPhasedFill(const KRoster& ro, bool gradient) const
-{
-    qchem::report::Timed timed(gradient ? "setup: XC-mesh grad-Phi tables" : "setup: XC-mesh Phi tables");
-    const rvec3vec_t& R=itsQuad.GetMesh()->Points();
-    const size_t npts=R.size(), nd= gradient ? 3 : 1, nb=ro.blocks.size();
-    std::vector<std::array<mat_t<dcmplx>,3>> C(nb);
-    std::vector<std::array<mat_t<double>,3>> Rr(nb);
-    for (size_t s=0; s<nb; s++)
-        for (size_t a=0; a<nd; a++)
-            if (ro.blocks[s].key.real) Rr[s][a]=mat_t<double>(npts, ro.blocks[s].cols);
-            else                       C [s][a]=mat_t<dcmplx>(npts, ro.blocks[s].cols);
-    const size_t nchunk=std::max<size_t>(1, npts/256), nblk=(npts+nchunk-1)/nchunk;   // MakePhiAt's chunks
-    ForEachIndex(nblk, [&](size_t b)
+    const auto d=itsFoldDomainOf.find(orb);
+    if (d==itsFoldDomainOf.end() || !itsStore) return;
+    const std::vector<FoldMember>& members=itsFoldRosters.at(d->second);
+    if (!members.front().key) return;   // a keyless domain fills through FoldedPhi / FoldedGrad
+    itsStore->FillAcrossK(key.source, gradient, [&]
     {
-        const size_t lo=b*nchunk, hi=std::min(npts, lo+nchunk);
-        if (lo>=hi) return;
-        rvec3vec_t sub(hi-lo);
-        for (size_t g=lo; g<hi; g++) sub[g-lo]=R[g];
-        std::array<PointImages,3> im;
-        if (gradient) im=ro.src->MakePointGradientImages(sub);
-        else          im[0]=ro.src->MakePointImages(sub);
-        for (size_t a=0; a<nd; a++)
-            if (im[a].Offsets()!=ro.offsets)
-                throw std::logic_error("DeltaFit_IBS: a chunk's image record enumerates other cell offsets than the roster's phases were made for");
-        for (size_t s=0; s<nb; s++)
+        FoldTables t;
         {
-            const KSibling& k=ro.blocks[s];
-            for (size_t a=0; a<nd; a++)
+            qchem::report::Timed timed(gradient ? "setup: XC-mesh grad-Phi tables" : "setup: XC-mesh Phi tables");
+            t=FillDomain(members, gradient);
+        }
+        const size_t npts=itsQuad.GetMesh()->size(), nd= gradient ? 3 : 1;
+        for (size_t s=0, r=0, c=0; s<members.size(); s++)
+        {
+            const FoldMember& m=members[s];
+            const bool real=m.rfold!=nullptr;
+            const double bytes=double(nd)*double(npts)*double(m.cols)*(real ? sizeof(double) : sizeof(dcmplx));
+            if (gradient)
             {
-                if (im[a].NumFunctions()!=k.cols)
-                    throw std::logic_error("DeltaFit_IBS: block '"+k.key.block+"' has "+std::to_string(k.cols)+" functions, its image source "
-                                           +std::to_string(im[a].NumFunctions()));
-                const mat_t<dcmplx> B=im[a].Bloch(k.phases, 0, hi-lo);
-                if (k.key.real) for (size_t g=lo; g<hi; g++) for (size_t i=0; i<k.cols; i++) Rr[s][a](g,i)=std::real(B(g-lo,i));
-                else            for (size_t g=lo; g<hi; g++) for (size_t i=0; i<k.cols; i++) C [s][a](g,i)=B(g-lo,i);
+                report::Accumulate("cache", "deltaGradPhiBytes", bytes);
+                if (real) itsStore->DepositGrad<double>(*m.key, std::move(t.real[r++]));
+                else      itsStore->DepositGrad<dcmplx>(*m.key, std::move(t.cplx[c++]));
+            }
+            else
+            {
+                report::Accumulate("cache", "deltaPhiBytes", bytes);
+                report::Accumulate("cache", "deltaPhiEntries", 1.0);
+                if (real) {ReportPhiSparsity(t.real[r][0], *itsQuad.GetMesh()); itsStore->Deposit<double>(*m.key, std::move(t.real[r++][0]));}
+                else      {ReportPhiSparsity(t.cplx[c][0], *itsQuad.GetMesh()); itsStore->Deposit<dcmplx>(*m.key, std::move(t.cplx[c++][0]));}
             }
         }
     });
-    for (size_t s=0; s<nb; s++)
-    {
-        const KSibling& k=ro.blocks[s];
-        const double bytes=double(nd)*double(npts)*double(k.cols)*(k.key.real ? sizeof(double) : sizeof(dcmplx));
-        if (gradient)
-        {
-            report::Accumulate("cache", "deltaGradPhiBytes", bytes);
-            if (k.key.real) itsStore->DepositGrad<double>(k.key, std::move(Rr[s]));
-            else            itsStore->DepositGrad<dcmplx>(k.key, std::move(C[s]));
-        }
-        else
-        {
-            report::Accumulate("cache", "deltaPhiBytes", bytes);
-            report::Accumulate("cache", "deltaPhiEntries", 1.0);
-            if (k.key.real) {ReportPhiSparsity(Rr[s][0], *itsQuad.GetMesh()); itsStore->Deposit<double>(k.key, std::move(Rr[s][0]));}
-            else            {ReportPhiSparsity(C [s][0], *itsQuad.GetMesh()); itsStore->Deposit<dcmplx>(k.key, std::move(C [s][0]));}
-        }
-    }
 }
 
-
-// THE FOLD ROSTER (D-IRREPFOLD-FORWARD, lane B 2026-12-05): the SALC twin of the k roster above.  A SALC block's functions are its raw basis's
-// times its columns O_Γ, so the raw basis is evaluated ONCE per point chunk and every member's rows are taken from that (FromParent), instead
-// of each member evaluating the whole raw basis at every point.  Each chunk writes its own rows of every member, so the tables are identical
-// at any thread count; against the per-block build (Oᵀχ(r) per point) they differ by the re-ordered sum only.
-template <class T> void DeltaFit_IBS<T>::UseFolds(const std::vector<const Orbital_1E_IBS<double>*>& blocks, const FoldOf& foldOf)
+// THE FOLD ROSTER (D-IRREPFOLD-FORWARD, lane B 2026-12-05; both realizations since V-ONE-FOLD (ii), 2026-12-19).  A block's functions are its
+// parent's, transformed (a SALC block: the raw basis times its columns O_Γ; a lattice k-block: the lattice basis's images phased at its k), so
+// the parent is evaluated ONCE per point chunk and every member's rows are taken from that (FromParent), instead of each member evaluating the
+// whole parent at every point.  Each chunk writes its own rows of every member, so the tables are identical at any thread count; against the
+// per-block build a SALC table differs by the re-ordered sum only, and a Bloch table not at all (the per-k build IS the same Bloch sum).
+template <class T> void DeltaFit_IBS<T>::UseFolds(const std::vector<const Orbital_1E_IBS<dcmplx>*>& cblocks, const CFoldOf& cfoldOf,
+                                                  const std::vector<const Orbital_1E_IBS<double>*>& rblocks, const FoldOf& foldOf)
 {
     itsFoldRosters.clear();
     itsFoldDomainOf.clear();
-    if (!foldOf) return;
-    std::map<std::array<uint64_t,2>, std::vector<FoldMember>> rosters;
-    for (const Orbital_1E_IBS<double>* b : blocks)
+    if (itsRealization==PhiRealization::Images) return;   // the images route builds no dense tables
+    std::map<uint64_t, std::vector<FoldMember>> rosters;   // by parent: the domain's first ID (the ladder, its second, is the adjoint's)
+    auto list=[&](const auto& blocks, const auto& foldOf_)
     {
-        if (!b) throw std::logic_error("DeltaFit_IBS::UseFolds: a null block");
-        const IrrepFoldForward<double>* f=foldOf(*b);
-        if (!f) continue;
-        const std::array<uint64_t,2> dom=f->FoldDomain();
-        if (dom[0]==0) continue;
-        rosters[dom].push_back(FoldMember{b->Instance().Serial(), f, b->GetNumFunctions()});
-    }
-    for (auto& [dom, members] : rosters)
+        if (!foldOf_) return;
+        for (const auto* b : blocks)
+        {
+            if (!b) throw std::logic_error("DeltaFit_IBS::UseFolds: a null block");
+            const auto* f=foldOf_(*b);
+            if (!f) continue;
+            const uint64_t parent=f->FoldDomain()[0];
+            if (parent==0) continue;
+            FoldMember m{b->Instance().Serial(), nullptr, nullptr, b->GetNumFunctions(), StoreKey(*b)};
+            if constexpr (std::is_same_v<std::remove_cvref_t<decltype(*f)>, IrrepFoldForward<double>>) m.rfold=f;
+            else {if (!m.key) continue; m.cfold=f;}   // a complex table has no home in my own fold caches: it fills alone
+            rosters[parent].push_back(m);
+        }
+    };
+    list(cblocks, cfoldOf);
+    list(rblocks, foldOf);
+    for (auto& [parent, members] : rosters)
     {
         if (members.size()<2) continue;   // a domain of one gains nothing: that block fills alone
-        for (const FoldMember& m : members) itsFoldDomainOf[m.serial]=dom;
+        const bool keyed=members.front().key.has_value();
+        for (const FoldMember& m : members)
+            if (m.key.has_value()!=keyed)
+                throw std::logic_error("DeltaFit_IBS::UseFolds: one fold domain mixes blocks the run's store keys with blocks it does not");
+        for (const FoldMember& m : members) itsFoldDomainOf[m.serial]=parent;
         report::Accumulate("cache", "deltaPhiFoldedBlocks", double(members.size()));
-        itsFoldRosters[dom]=std::move(members);
+        itsFoldRosters[parent]=std::move(members);
     }
 }
 
-namespace {
-//! Every member's (npts x cols) tables of one fold domain, \a nd per member (1: Φ; 3: ∂_aΦ), the parent evaluated once per point chunk.
-template <class Member, class Parent>
-std::vector<std::array<mat_t<double>,3>> FoldFill(const std::vector<Member>& members, const rvec3vec_t& R, size_t nd, Parent parent)
+template <class T> auto DeltaFit_IBS<T>::FillDomain(const std::vector<FoldMember>& members, bool gradient) const -> FoldTables
 {
-    const size_t npts=R.size(), nb=members.size();
-    std::vector<std::array<mat_t<double>,3>> out(nb);
-    for (size_t s=0; s<nb; s++) for (size_t a=0; a<nd; a++) out[s][a]=mat_t<double>(npts, members[s].cols);
+    const rvec3vec_t& R=itsQuad.GetMesh()->Points();
+    const size_t npts=R.size(), nb=members.size(), nd= gradient ? 3 : 1;
+    std::vector<size_t> slot(nb);   // each member's index in its scalar's table list
+    FoldTables out;
+    for (size_t s=0; s<nb; s++)
+    {
+        if (members[s].rfold) {slot[s]=out.real.size(); out.real.emplace_back(); for (size_t a=0; a<nd; a++) out.real.back()[a]=mat_t<double>(npts, members[s].cols);}
+        else                  {slot[s]=out.cplx.size(); out.cplx.emplace_back(); for (size_t a=0; a<nd; a++) out.cplx.back()[a]=mat_t<dcmplx>(npts, members[s].cols);}
+    }
     const size_t nchunk=std::max<size_t>(1, npts/256), nblk=(npts+nchunk-1)/nchunk;   // MakePhiAt's chunks
     ForEachIndex(nblk, [&](size_t b)
     {
@@ -987,24 +951,28 @@ std::vector<std::array<mat_t<double>,3>> FoldFill(const std::vector<Member>& mem
         if (lo>=hi) return;
         rvec3vec_t sub(hi-lo);
         for (size_t g=lo; g<hi; g++) sub[g-lo]=R[g];
-        const std::array<mat_t<double>,3> P=parent(*members[0].fold, sub);   // the raw basis, ONCE for every member
+        const FoldMember& lead=members[0];
+        const std::array<FoldParentRows,3> P= lead.rfold ? lead.rfold->ParentRows(sub, gradient) : lead.cfold->ParentRows(sub, gradient);   // ONCE for every member
         for (size_t s=0; s<nb; s++)
             for (size_t a=0; a<nd; a++)
             {
-                const mat_t<double> B=members[s].fold->FromParent(P[a]);
-                if (B.rows()!=hi-lo || B.columns()!=members[s].cols)
-                    throw std::logic_error("DeltaFit_IBS: a folded block's rows are not (points x its functions)");
-                for (size_t g=lo; g<hi; g++) for (size_t i=0; i<members[s].cols; i++) out[s][a](g,i)=B(g-lo,i);
+                auto put=[&](const auto& B, auto& M)
+                {
+                    if (B.rows()!=hi-lo || B.columns()!=members[s].cols)
+                        throw std::logic_error("DeltaFit_IBS: a folded block's rows are not (points x its functions)");
+                    for (size_t g=lo; g<hi; g++) for (size_t i=0; i<members[s].cols; i++) M(g,i)=B(g-lo,i);
+                };
+                if (members[s].rfold) put(members[s].rfold->FromParent(P[a]), out.real[slot[s]][a]);
+                else                  put(members[s].cfold->FromParent(P[a]), out.cplx[slot[s]][a]);
             }
     });
     return out;
 }
-} // namespace
 
 template <class T> std::shared_ptr<const mat_t<double>> DeltaFit_IBS<T>::FoldedPhi(const Orbital_1E_IBS<double>& orb) const
 {
     const auto d=itsFoldDomainOf.find(orb.Instance().Serial());
-    if (d==itsFoldDomainOf.end()) return nullptr;
+    if (d==itsFoldDomainOf.end() || itsFoldRosters.at(d->second).front().key) return nullptr;   // not listed, or the store holds it
     std::lock_guard<std::mutex> lock(itsFoldLock.m);
     if (!itsFoldPhi.contains(orb.Instance().Serial()))
     {
@@ -1012,8 +980,7 @@ template <class T> std::shared_ptr<const mat_t<double>> DeltaFit_IBS<T>::FoldedP
         std::vector<std::array<mat_t<double>,3>> tables;
         {
             qchem::report::Timed timed("setup: XC-mesh Phi tables");
-            tables=FoldFill(members, itsQuad.GetMesh()->Points(), 1,
-                            [](const IrrepFoldForward<double>& f, const rvec3vec_t& sub){return std::array<mat_t<double>,3>{f.ParentPointValues(sub)};});
+            tables=FillDomain(members, false).real;   // a keyless domain is all real (UseFolds)
         }
         for (size_t s=0; s<members.size(); s++)
         {
@@ -1029,7 +996,7 @@ template <class T> std::shared_ptr<const mat_t<double>> DeltaFit_IBS<T>::FoldedP
 template <class T> auto DeltaFit_IBS<T>::FoldedGrad(const Orbital_1E_IBS<double>& orb) const -> std::shared_ptr<const GradRows<double>>
 {
     const auto d=itsFoldDomainOf.find(orb.Instance().Serial());
-    if (d==itsFoldDomainOf.end()) return nullptr;
+    if (d==itsFoldDomainOf.end() || itsFoldRosters.at(d->second).front().key) return nullptr;   // not listed, or the store holds it
     std::lock_guard<std::mutex> lock(itsFoldLock.m);
     if (!itsFoldGrad.contains(orb.Instance().Serial()))
     {
@@ -1037,8 +1004,7 @@ template <class T> auto DeltaFit_IBS<T>::FoldedGrad(const Orbital_1E_IBS<double>
         std::vector<std::array<mat_t<double>,3>> tables;
         {
             qchem::report::Timed timed("setup: XC-mesh grad-Phi tables");
-            tables=FoldFill(members, itsQuad.GetMesh()->Points(), 3,
-                            [](const IrrepFoldForward<double>& f, const rvec3vec_t& sub){return f.ParentPointGradients(sub);});
+            tables=FillDomain(members, true).real;
         }
         for (size_t s=0; s<members.size(); s++)
         {
@@ -1078,7 +1044,7 @@ template <class T> template <class U> auto DeltaFit_IBS<T>::GradTable(const Orbi
         };
         if (const auto key=StoreKey(orb))                                                         // the run's store
         {
-            FillAcrossK(*key, true);    // as Table: every k-block over this source at once, when it is on a roster
+            FillAcrossK(orb.Instance().Serial(), *key, true);    // as Table: every member of its fold domain at once, when it is on a roster
             G.dense=itsStore->template Grad<U>(*key, orb.GetNumFunctions(), build);
         }
         else                              G.dense=std::make_shared<const GradRows<U>>(build());

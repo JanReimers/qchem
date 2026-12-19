@@ -254,9 +254,8 @@ PairProjection<dcmplx> GPW_Evaluator::Repulsion3CTensor(std::shared_ptr<const Pl
     g.applyAdjointVirial=[vir=MakeIntegratorVirial(grid), recip=grid->Recip()]
         (const std::function<dcmplx(const ivec3_t&)>& f, const chmat_t& D, const Structure* st) -> rmat3d_t
         {return vir([&](const ivec3_t& dm){return recip.CoulombKernel(dm)*f(dm);}, D, st);};
-    // ... and their k-folds (lane A 2026-11-22): the blocks of my fold domain pulled back in one walk, the same kernel applied
-    g.foldDomain=FoldDomain();
-    g.foldPhase =CellPhase();
+    // ... and their k-folds (lane A 2026-11-22): the blocks of my fold domain pulled back in one walk, the same kernel applied (the block
+    // sets the projection's fold record, tGPW_IBS::MakeRepulsion3C)
     g.applyAdjointPullbackFolded=[pull=MakeIntegratorPullbackFolded(grid), recip=grid->Recip()]
         (const std::function<dcmplx(const ivec3_t&)>& f, const FoldTerms& terms, const Structure* st) -> rvec3vec_t
         {return pull([&](const ivec3_t& dm){return recip.CoulombKernel(dm)*f(dm);}, terms, st);};
@@ -275,9 +274,7 @@ PairProjection<dcmplx> GPW_Evaluator::Overlap3CTensor(std::shared_ptr<const Plan
     g.applyLevels      =MakeLevelCollocator(grid);
     g.applyLevelsFolded=MakeFoldedLevelCollocator(grid);
     g.apply       =[lev=g.applyLevels](const chmat_t& D){return lev(D).Ball();};          // forward: D -> rho-tilde
-    g.foldDomain  =FoldDomain();                            // ... and the k-fold: blocks of one lattice basis + ladder collocate together
-    g.foldPhase   =CellPhase();
-    g.applyFolded =[lev=g.applyLevelsFolded](const FoldTerms& t){return lev(t).Ball();};
+    g.applyFolded =[lev=g.applyLevelsFolded](const FoldTerms& t){return lev(t).Ball();};   // the k-fold (its record: tGPW_IBS::MakeOverlap3C)
     g.applyAdjoint=MakeIntegrator(grid);                    // backward: v_xc-tilde -> <i|v_xc|j>
     g.applyAdjointPullback=MakeIntegratorPullback(grid);    //           ... its derivative at fixed D (§13.2)
     g.applyAdjointVirial  =MakeIntegratorVirial(grid);      //           ... its strain derivative at fixed D (the orbital side)
@@ -405,7 +402,7 @@ GPW_Evaluator::MakeIntegratorVirial(std::shared_ptr<const PlaneWave::PW_Grid_Eva
     };
 }
 // The k-folds of the two closures above (lane A 2026-11-22): the SAME restriction of the field, then one jet walk for every block of my
-// fold domain, each at its own phase (its projection's foldPhase).
+// fold domain, each at its own phase (its projection's fold record, PhasedTerms).
 namespace
 {
 std::vector<rvec_t> RestrictToLevels(const std::vector<std::shared_ptr<const PlaneWave::PW_Grid_Evaluator>>& levels,
@@ -429,7 +426,8 @@ GPW_Evaluator::MakeIntegratorPullbackFolded(std::shared_ptr<const PlaneWave::PW_
             domain=FoldDomain(), screen=itsScreener, relFS=itsRelFieldSharp]
         (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const FoldTerms& terms, const Structure* st) -> rvec3vec_t
     {
-        return lat->IntegratePotentialPullbackFolded(RestrictToLevels(levels, Vtilde), PhasedTerms(terms, domain), A, N_L, ecut_L, *screen, relFS, st);
+        std::vector<Gaussian::LatticeSum1E::cellphase_t> phases;   // the terms' phases, owned for the call
+        return lat->IntegratePotentialPullbackFolded(RestrictToLevels(levels, Vtilde), PhasedTerms(terms, domain, phases), A, N_L, ecut_L, *screen, relFS, st);
     };
 }
 std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&, const FoldTerms&, const Structure*)>
@@ -440,7 +438,8 @@ GPW_Evaluator::MakeIntegratorVirialFolded(std::shared_ptr<const PlaneWave::PW_Gr
             domain=FoldDomain(), screen=itsScreener, relFS=itsRelFieldSharp]
         (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const FoldTerms& terms, const Structure*) -> rmat3d_t
     {
-        return lat->IntegratePotentialVirialFolded(RestrictToLevels(levels, Vtilde), PhasedTerms(terms, domain), A, N_L, ecut_L, *screen, relFS);
+        std::vector<Gaussian::LatticeSum1E::cellphase_t> phases;   // the terms' phases, owned for the call
+        return lat->IntegratePotentialVirialFolded(RestrictToLevels(levels, Vtilde), PhasedTerms(terms, domain, phases), A, N_L, ecut_L, *screen, relFS);
     };
 }
 
@@ -462,18 +461,21 @@ static void TransferBand(const cvec_t& src, const ivec3_t& Ns, cvec_t& dst, cons
 }
 
 // THE k-FOLD (lane A 2026-11-22): the levels' finishes over ONE collocation of the summed blocks.  The
-// blocks' own phases come from their projections (foldPhase); each must be in MY fold domain, or the box walk would run their D on the
+// blocks' own phases come from their projections (their fold records); each must be in MY fold domain, or the box walk would run their D on the
 // wrong basis -- a THROW.
 std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>>
-GPW_Evaluator::PhasedTerms(const FoldTerms& terms, const std::array<uint64_t,2>& domain)
+GPW_Evaluator::PhasedTerms(const FoldTerms& terms, const std::array<uint64_t,2>& domain, std::vector<Gaussian::LatticeSum1E::cellphase_t>& phases)
 {
     std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>> phased;
     phased.reserve(terms.size());
+    phases.clear(); phases.reserve(terms.size());   // reserved: the pointers below stay valid
     for (const auto& [D,b] : terms)
     {
-        if (!b || domain[0]==0 || b->foldDomain!=domain || !b->foldPhase)
+        if (!b || domain[0]==0 || b->FoldDomain()!=domain)
             throw std::logic_error("GPW_Evaluator: a block outside this fold domain (another lattice basis or ladder) cannot join the fold");
-        phased.push_back({D, &b->foldPhase});
+        const KFoldable* blk=&b->fold->FoldTransform().Bloch();   // the record's Bloch realization (THROWS on another)
+        phases.push_back([blk](const ivec3_t& n){return blk->FoldPhase(n);});
+        phased.push_back({D, &phases.back()});
     }
     return phased;
 }
@@ -481,7 +483,8 @@ std::vector<rvec_t> GPW_Evaluator::FoldedLevels(const FoldTerms& terms, const st
                                                 const UnitCell& A, const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                                 const Gaussian::LatticeScreener& screen, double relFS, const Gaussian::StreamFold* fold)
 {
-    return lat->CollocateDensityFolded(PhasedTerms(terms, domain), A, N_L, ecut_L, screen, relFS, fold);
+    std::vector<Gaussian::LatticeSum1E::cellphase_t> phases;   // the terms' phases, owned for the call
+    return lat->CollocateDensityFolded(PhasedTerms(terms, domain, phases), A, N_L, ecut_L, screen, relFS, fold);
 }
 // THE XC FEED (user rulings 2026-11-26: "(a) Real-space fix", then "Auto, with B as the fallback"; lane A).  The raw XC raster is rho[D]
 // AT L0's POINTS, exactly: every pair collocated in real space, L0's own kept raw (exact point values), the coarser levels brought up by an
@@ -1107,7 +1110,7 @@ Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullbackGGA(c
 {
     return itsLat->BlochPointPullbackGGA(pts, c, b, D, CellPhase(), itsCell, st);
 }
-dcmplx GPW_Evaluator::FoldPhase(const ivec3_t& n) const {return CellPhase()(n);}
+dcmplx GPW_Evaluator::FoldPhase(const ivec3_t& n) const {return BlochPhase(itsk,n,itsTRIM);}   // CellPhase's value, no closure built per call
 // The fold's terms as the lattice face takes them: each term's D and its own block's phase, every block checked to be in my fold domain.
 // \a phases is the caller's storage the returned pointers point into.
 std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>>

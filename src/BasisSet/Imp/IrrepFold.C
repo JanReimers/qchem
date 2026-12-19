@@ -4,6 +4,19 @@ module qchem.BasisSet.IrrepFold;
 namespace qchem::BasisSet
 {
 
+FoldParentRows FoldParentRows::Dense (mat_t<double> rows) {FoldParentRows r; r.itsDense=std::move(rows); r.itsIsDense=true; return r;}
+FoldParentRows FoldParentRows::Images(PointImages images) {FoldParentRows r; r.itsImages=std::move(images); return r;}
+const mat_t<double>& FoldParentRows::DenseRows() const
+{
+    if (!itsIsDense) throw std::logic_error("FoldParentRows: a dense parent table was asked of a Bloch image record");
+    return itsDense;
+}
+const PointImages& FoldParentRows::ImageRows() const
+{
+    if (itsIsDense) throw std::logic_error("FoldParentRows: a Bloch image record was asked of a dense parent table");
+    return itsImages;
+}
+
 namespace
 {
 template <class T> void AddTo(std::map<uint64_t, const IrrepFoldAdjoint<T>*>& m, const Orbital_1E_IBS<T>& block, const IrrepFoldAdjoint<T>& fold)

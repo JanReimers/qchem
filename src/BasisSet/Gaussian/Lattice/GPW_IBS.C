@@ -76,6 +76,7 @@ template <class T> class tGPW_IBS
     , public Symmetry::DenseRepresentation<T>       // M_g on this block (S3): the Bloch op rep, for g in the little group of k
     , public virtual KFoldable            // the Bloch phases my fold transform carries (lane A 2026-11-22)
     , public virtual IrrepFoldAdjoint<T>  // the irrep fold of my centre adjoint: one walk for every k-block of my basis (D-KFOLDABLE-CAST)
+    , public virtual IrrepFoldForward<T>  // ...and of my point tables: the lattice basis's images once per chunk, phased at my k (V-ONE-FOLD (ii))
 {
 protected:
     //! \f$M_g\f$ = \c OrbitalImage(g) -- the LMultiplet permutation × angular rep × Bloch phase -- when \a g maps k onto itself
@@ -223,6 +224,13 @@ public:
     virtual Outcome<typename CentreAdjoint<T>::Result,AD::NoGradient>
         AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<IrrepFoldTerm>& terms,
                                       const Structure* st) const override;
+    //! \brief THE FOLDED FORWARD, Bloch realization (\c IrrepFoldForward; V-ONE-FOLD (ii), lane B 2026-12-19): the parent is my lattice basis's
+    //! k-INDEPENDENT image record at a point chunk (\c MakePointImages / \c MakePointGradientImages), and my rows are its Bloch sum at my
+    //! phases (\c PointImages::Bloch; a real TRIM block takes the real part, its phases being ±1).  This was the δ fit's chunk-phased fill
+    //! (lane S 2026-12-02) and is the same arithmetic: each chunk's images enumerated once, phased into every k-block of the domain.
+    //! THROWS when I have no lattice images (the molecule-in-a-box mode: the factory does not list such a block).
+    virtual std::array<FoldParentRows,3> ParentRows(const rvec3vec_t& pts, bool gradient) const override;
+    virtual mat_t<T>                     FromParent(const FoldParentRows& parent) const override;
     //! \copydoc BasisSet::IrrepFold::FoldDomain -- the one answer to both faces that ask it (\c IrrepFold, \c KFoldable).
     virtual std::array<uint64_t,2> FoldDomain() const override {return GPW_Evaluator::FoldDomain();}
     //! \copydoc BasisSet::IrrepFold::FoldTransform -- my Bloch phases.

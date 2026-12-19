@@ -354,17 +354,25 @@ rvec_t SymmetryAdapted_IBS::operator()(const rvec3_t& r) const
     return blazem::trans(itsO) * (*itsRaw)(r);     // dGamma SALC values from nAO AO values
 }
 
-mat_t<double> SymmetryAdapted_IBS::FromParent(const mat_t<double>& parentRows) const
+mat_t<double> SymmetryAdapted_IBS::FromRaw(const mat_t<double>& rawRows) const
 {
-    if (parentRows.columns()!=itsO.rows())
-        throw std::logic_error("SymmetryAdapted_IBS::FromParent: "+std::to_string(parentRows.columns())+" raw columns for a block of "
+    if (rawRows.columns()!=itsO.rows())
+        throw std::logic_error("SymmetryAdapted_IBS::FromRaw: "+std::to_string(rawRows.columns())+" raw columns for a block of "
                                +std::to_string(itsO.rows())+" raw functions ("+Name()+")");
-    return parentRows*itsO;   // (rows x nAO)(nAO x dGamma)
+    return rawRows*itsO;   // (rows x nAO)(nAO x dGamma)
+}
+std::array<FoldParentRows,3> SymmetryAdapted_IBS::ParentRows(const rvec3vec_t& pts, bool gradient) const
+{
+    std::array<FoldParentRows,3> r;
+    if (!gradient) {r[0]=FoldParentRows::Dense((*itsRaw)(pts)); return r;}
+    std::array<mat_t<double>,3> g=itsRaw->Gradients(pts);
+    for (size_t a=0; a<3; a++) r[a]=FoldParentRows::Dense(std::move(g[a]));
+    return r;
 }
 std::array<mat_t<double>,3> SymmetryAdapted_IBS::Gradients(const rvec3vec_t& rs) const
 {
     std::array<mat_t<double>,3> g=itsRaw->Gradients(rs);
-    for (auto& ga : g) ga=FromParent(ga);
+    for (auto& ga : g) ga=FromRaw(ga);
     return g;
 }
 
