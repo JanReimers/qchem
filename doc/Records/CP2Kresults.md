@@ -351,3 +351,30 @@ which looked like a different state.  It is not: at the matched grid the gap is 
 atom in this box is −0.71 mHa vs CP2K, `OpenWork_History5.md` "MnO accuracy — name the operator").  The moments agree.  Our other
 state A (−30.342192, Mn 5.35 / O −0.35) is NOT a minimum: GDM slides through it into B (`doc/SCFRobustnessPlan.md` B6(a);
 notes `laneA-gdm-crawl-measured.md`).  Panel #15's target is B (controller ruling 2026-11-13).
+
+## LiCoO₂ R-3m PBE, U = 0, k222, DZVP, at the voltage deck's cell — the pin-10 route for `LiCoO2_U332_k222_DZVP` (2026-12-18, lane H)
+
+The voltage step's LiCoO₂ DZVP U3.32 k222 energy (−185.0071969, cloud 20261217-214126) was trusted only because it holds when its
+grids are raised: a check inside one code.  This is the second route (controller 2026-12-18, user "2. yes, CP2K U=0 pair"): the same
+deck at U = 0, against CP2K.  U is left out because CP2K has no k-point +U here, and its projection differs from ours anyway.
+
+- **Matched:** GTH-PBE q17/q3/q6, DZVP-MOLOPT-SR, PBE, spin-restricted, kT 0, Γ-centred 2×2×2 full grid (CP2K `SYMMETRY F`; qchem
+  imposes the point group, which does not change the energy), QE's U=3.32 k666 vc-relax cell (O at 0.2394548792).
+- **qchem:** `decks/campaigns/Voltage/LiCoO2_U0_k222_DZVP.json`, the U332 deck minus its `hubbard` entry, at its own ε 1e-4 (Becke,
+  pilot-sized).  Lane H tree 683be8b01, 4 threads, 14m22s wall, peak 7.4 GB; run in `~/Code/qchem6-runs/LiCoO2/pin10-cp2k-u0/`.
+- **CP2K:** `~/Code/cp2k-runs/LiCoO2/pin10/licoo2_U0_k222_qerelax_c{800,1200}.inp`, GPW, EPS_DEFAULT and EPS_PGF_ORB 1e-14, NGRIDS 5,
+  EPS_SCF 1e-8, Broyden 0.3, `mpirun -np 1`, OMP 4.
+
+| run | E (Ha) | qchem − CP2K | per atom |
+|---|---|---|---|
+| CP2K 800 Ry, REL 80 (20 steps, 14m03s, 1.2 GB) | −185.0739510 | −49.3 µHa | −12.3 µHa |
+| CP2K 1200 Ry, REL 120 (20 steps, 22m14s, 1.5 GB) (1) | **−185.0739482** | **−52.1 µHa** | **−13.0 µHa** |
+| qchem, ε 1e-4 piloted (32 + 3 iterations) | −185.0740003 | | |
+
+- **CP2K is cutoff-converged:** 800 → 1200 Ry moves it by +2.7 µHa (Exc by +1.7 µHa).
+- **The gap, −52 µHa (−13 µHa/atom), is inside the deck's ε 1e-4.**  qchem lies below, as at the older r004 cell
+  (`doc/Records/LiCoO2Retiming.md`: −20 µHa from the ε 1e-5 piloted run against CP2K tight).  The larger gap here matches the looser ε,
+  which points to our grid error, not to a model difference.  It is not a defect at this ε.
+- (1) The 1200 Ry run's SCF converged and printed its energy breakdown (Total energy −185.07394821871); the process then died with
+  SIGSEGV (rc 139) before the `ENERGY|` line, in post-SCF output.  It was not an OOM: peak RSS 1.5 GB in a 4 GB memsafe scope.  The
+  800 Ry run completed normally, and its breakdown Total equals its `ENERGY|` line.
