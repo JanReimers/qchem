@@ -49,7 +49,6 @@ public:
     virtual size_t RAMsize() const;
 protected:
     RkEngine(size_t _LMax) : itsLMax(_LMax), Rabcd_k(2*itsLMax+1,0.0) {};
-    virtual size_t LMax() const {return itsLMax;}
     size_t itsLMax;
     rvec_t Rabcd_k;
 };

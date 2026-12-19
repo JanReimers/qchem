@@ -21,7 +21,6 @@ public:
 
     virtual size_t RAMsize() const;
 private:
-    virtual size_t LMax() const {return itsLMax;}    
     double eab, ecd;
     size_t itsLMax;
     rmat_t Iab,Icd; //Half-integral tables: (n, m) = H_{n+1}(m), the outer density first.

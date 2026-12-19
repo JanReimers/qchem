@@ -21,11 +21,8 @@ export class Rk : public virtual Cacheable4
 public:
     typedef rvec11_t rvec11_t;
     virtual ~Rk() {};
-    virtual bool   isSupported(const Cache4_Client*) const;
     virtual double DirectR0  (size_t la,size_t lc) const=0; //R_0(la,la,lc,lc);
     virtual double DirectRk  (size_t la,size_t lc,const rvec11_t& Ak) const=0; //sum{k,A_k*R_k(la,la,lc,lc)};
     virtual double ExchangeRk(size_t la,size_t lb,const rvec11_t& Ak) const=0; //sum{k,A_k*R_k(la,lb,la,lb)};
-private:
-    virtual size_t LMax() const=0;
 };
 } // namespace qchem

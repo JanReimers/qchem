@@ -229,14 +229,9 @@ public:
         assert(eval);
         auto hfeval=&RequireFace<HF_Evaluator>(eval, "Gaussian Cache4 Register", "an evaluator of the cache's family");
         hfeval->Register(&grouper); //Look for new exponents and get indies for exponents in geval.
-        //
-        //  At this point we need sweep through all Cacheable4* (Rks) in Cache4::cache_t
-        //  and check if geval is supported (geval.l <= Rk.LMax).
-        //  All unsupport Rks will be removed.  These will then automatically be recreated next time
-        //  loop_4 is called.
-        //
-        ::qchem::Cache4::Register(eval);
     }
+    //! An Rk for these four exponents must reach the largest l any registered client uses them at (R2.23: loop_4 grows a smaller one).
+    virtual size_t Level(size_t i1,size_t i2,size_t i3,size_t i4) const {return grouper.LMax(i1,i2,i3,i4);}
     virtual Rk*  Create (size_t ia,size_t ic,size_t ib,size_t id) const
     {
         return new ::qchem::Gaussian::RkEngine(

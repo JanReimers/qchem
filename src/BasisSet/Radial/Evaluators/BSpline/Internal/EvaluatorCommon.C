@@ -91,6 +91,8 @@ public:
     Cache4(const func_t& wp, const func_t& wm, size_t Kp);
     virtual void   Register(Cache4_Client * eval);
     virtual Rk*    Create  (size_t ia,size_t ic,size_t ib,size_t id) const;
+    //! An Rk for these four splines must reach the largest l any registered client uses them at (R2.23: loop_4 grows a smaller one).
+    virtual size_t Level   (size_t i1,size_t i2,size_t i3,size_t i4) const {return grouper.LMax(i1,i2,i3,i4);}
     virtual size_t RAMsize () const;
 
 private:
