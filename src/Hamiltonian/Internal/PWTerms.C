@@ -477,7 +477,7 @@ protected:
         std::shared_ptr<const ChargeDensity::DensitySampler> periodic;   //!< == itsSampler, through its periodic face
     };
     struct NoBlochState {};
-    [[no_unique_address]] mutable std::conditional_t<std::is_same_v<T,dcmplx>, BlochState, NoBlochState> itsBloch;
+    [[no_unique_address]] std::conditional_t<std::is_same_v<T,dcmplx>, BlochState, NoBlochState> itsBloch;
 };
 
 //! The periodic XC term: \c tVxc_DFT on Bloch blocks (its real TRIM block and ALDA response are \c Vxc_DFT_BlochFaces).
