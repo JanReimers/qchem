@@ -1089,3 +1089,71 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
     }
 }
 
+
+// THE TRANSITION PAIR ON A MOLECULE'S REAL BLOCKS (lane A 2026-12-19; Transition_Overlap3C<T> / Transition_GradOverlap3C<T>, templated on the
+// block scalar by the user's 2026-12-14 orthogonality ruling).  On the factory's δ basis for water's SALC blocks (C2v): (1) at q = 0 on ONE
+// block with a symmetric δD the pair IS the ground-state tensor -- forward ρ(r_g), adjoint H, gradient forward and adjoint -- to roundoff;
+// (2) across two DIFFERENT blocks (a non-symmetric δD, bra x ket) the adjoint is the forward's exact adjoint: Σ δD_ij h_ij = Σ_g w_g δρ_g v_g,
+// for the values and for the gradient's three components.
+TEST(GeometryDerivatives, AMoleculesRealTransitionPairIsTheGroundStateTensorAtQZeroAndItsOwnAdjoint)
+{
+    const auto mol=std::make_unique<Molecule>(StructureData::GetMolecule("H2O"));
+    const auto raw=Dzvp(mol.get());
+    const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*mol);
+    const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
+    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
+    std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*> B;
+    for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(&dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>&>(*oi));
+    ASSERT_GE(B.size(), 2u);
+    const BasisSet::FitQuadrature quad=MakeMeshMaker(*mol)->Make(qcMesh::MeshParams{}, qcMesh::NoSymmetry());
+    std::unique_ptr<BasisSet::rFIT_SF_ABS> fit(sab.CreateVxcFitBasisSet(mol.get(), BasisSet::VxcFit::Delta, &quad));
+    const auto& t3 =dynamic_cast<const BasisSet::Transition_Overlap3C<double>&>(*fit);
+    const auto& tg3=dynamic_cast<const BasisSet::Transition_GradOverlap3C<double>&>(*fit);
+    const auto& f3 =dynamic_cast<const BasisSet::Integrals_Overlap3C<double,double>&>(*fit);
+    const auto& fg3=dynamic_cast<const BasisSet::Integrals_GradOverlap3C<double,double>&>(*fit);
+    const rvec_t& w=quad.GetMesh()->Weights();
+    const size_t np=w.size();
+    std::mt19937 rng(20261219); std::uniform_real_distribution<double> U(-0.5,0.5);
+    rvec_t v(np), W(3*np);
+    for (auto& x : v) x=U(rng);
+    for (auto& x : W) x=U(rng);
+    auto maxRel=[](const auto& x, const auto& y, size_t n)
+    {
+        double big=0.0, d=0.0;
+        for (size_t k=0;k<n;k++) { big=std::max(big, std::fabs(y[k])); d=std::max(d, std::fabs(x[k]-y[k])); }
+        return d/std::max(big, 1e-300);
+    };
+    // (1) one block, symmetric δD: the ground-state tensor
+    for (const auto* b : B)
+    {
+        const size_t n=b->GetNumFunctions();
+        hmat_t<double> D(n);
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=U(rng);
+        const mat_t<double> Dm(D);
+        EXPECT_LT(maxRel(t3.TransitionForward(*b,*b,Dm), f3.Overlap3C(*b).applyRaw(D), np), 1e-13) << "forward ρ(r_g)";
+        EXPECT_LT(maxRel(tg3.TransitionGradForward(*b,*b,Dm), fg3.GradOverlap3C(*b).applyRaw(D), 3*np), 1e-13) << "gradient forward";
+        const mat_t<double> h=t3.TransitionAdjoint(*b,*b,v), hg=tg3.TransitionGradAdjoint(*b,*b,W);
+        const hmat_t<double> H=f3.Overlap3C(*b).applyRawAdjoint(v), HG=fg3.GradOverlap3C(*b).applyRawAdjoint(W);
+        double big=0.0, d=0.0, bigG=0.0, dG=0.0;
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
+        {
+            big =std::max(big , std::fabs(H(i,j)));  d =std::max(d , std::fabs(h(i,j)-H(i,j)));
+            bigG=std::max(bigG, std::fabs(HG(i,j))); dG=std::max(dG, std::fabs(hg(i,j)-HG(i,j)));
+        }
+        EXPECT_GT(big, 1e-3);
+        EXPECT_LT(d/big, 1e-13) << "adjoint H";
+        EXPECT_LT(dG/bigG, 1e-13) << "gradient adjoint";
+    }
+    // (2) two different blocks: the exact adjoint pairing
+    const auto& bra=*B[0]; const auto& ket=*B[1];
+    mat_t<double> dD(bra.GetNumFunctions(), ket.GetNumFunctions());
+    for (size_t i=0;i<dD.rows();i++) for (size_t j=0;j<dD.columns();j++) dD(i,j)=U(rng);
+    auto pair=[&](const mat_t<double>& h){double s=0.0; for (size_t i=0;i<h.rows();i++) for (size_t j=0;j<h.columns();j++) s+=dD(i,j)*h(i,j); return s;};
+    const rvec_t rho=t3.TransitionForward(bra,ket,dD), grho=tg3.TransitionGradForward(bra,ket,dD);
+    double rhs=0.0, rhsG=0.0;
+    for (size_t g=0;g<np;g++) {rhs+=w[g]*rho[g]*v[g]; for (size_t a=0;a<3;a++) rhsG+=w[g]*grho[a*np+g]*W[a*np+g];}
+    EXPECT_GT(std::fabs(rhs), 1e-6);
+    EXPECT_NEAR(pair(t3.TransitionAdjoint(bra,ket,v)), rhs, 1e-12*std::fabs(rhs)) << "Σ δD h = Σ w δρ v";
+    EXPECT_NEAR(pair(tg3.TransitionGradAdjoint(bra,ket,W)), rhsG, 1e-12*std::fabs(rhsG)) << "the gradient's pairing";
+}

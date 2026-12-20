@@ -92,6 +92,8 @@ public:
     virtual hmat_t<T> Repulsion    (const BasisSet::Orbital_DFT_IBS<T,T>&) const override;
     virtual double    SelfRepulsion() const override;   //!< \f$\tfrac12 c^TGc\f$
     virtual double    Integral     () const override;   //!< \f$\sum_a c_a\int f_a\f$
+    //! \f$\delta c=G^{-1}\delta p\f$, then the constraint at \f$\Delta N=0\f$ if it is on (\c Constrain's one Lagrange step, on \f$\delta c\f$).
+    virtual std::unique_ptr<const DensityResponseFit> FitResponse(const Projections& dp) const override;
     // d/dR (GeometryOptimizationPlan §13.2, lane B): the two pieces of the Dunlap force at fixed c, each forwarded to the basis face that owns it.
     virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<T,T>&) const override;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<T,T>&, const hmat_t<T>& D, const Structure* st) const override;
@@ -112,7 +114,9 @@ private:
     //! In the Coulomb metric \f$p_M=p_C\f$ and \f$p_C-Gc=\lambda g\f$, while \f$g^TA=0\f$: so \f$u=0\f$ constrained or not, and the Fock
     //! is \f$\sum_kc_k(ij|f_k)\f$ either way (Dunlap's variational result).  In the overlap metric \f$u\neq0\f$: that leg is step 2's.
     //! (Design note lane-s-V-FIT-AXES-design.md §0.)
-    void Constrain(T N);
+    //! Applied to \a c in place: the ground-state fit's \f$c\f$ at \a N, or a response fit's \f$\delta c\f$ at \f$\Delta N=0\f$.
+    void Constrain(vec_t<T>& c, T N) const;
+    class Response;   //!< \c FitResponse's answer: \f$\delta c\f$, read through my integrators
     //! The (forward, adjoint) VIEW for one orbital block, built on first use over the basis's cached
     //! tensor and keyed by the block's spatial symmetry -- the same idiom as \c DeltaScalarFitter::Integrator.
     const DensePairProjectionIntegrator<T>& Integrator(const BasisSet::Orbital_DFT_IBS<T,T>&) const [[clang::lifetimebound]];

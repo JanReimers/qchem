@@ -128,42 +128,42 @@ struct GGAKernelArrays
     std::optional<GGAKernel> f;
 };
 
-class GGAResponse : public TermResponse<dcmplx>
+template <class T> class GGAResponse : public TermResponse<T>
 {
 public:
-    GGAResponse(std::shared_ptr<const ChargeDensity::DensityGradientSampler> p) : itsPeriodic(std::move(p)) {}
+    GGAResponse(std::shared_ptr<const ChargeDensity::tTransitionGradientSampler<T>> p) : itsPeriodic(std::move(p)) {}
     // A folded doublet reads Up, as MakeMatrix.
-    virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s) const override
+    virtual mat_t<T> GetMatrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const Spin& s) const override
     {
         const int c = s==Spin::Down ? 1 : 0;
         return itsPeriodic->Matrix(bra, ket, dv[c], dW[c], deltaQ);
     }
-    std::shared_ptr<const ChargeDensity::DensityGradientSampler> itsPeriodic;
-    cvec_t               dv[2];
-    std::array<cvec_t,3> dW[2];
+    std::shared_ptr<const ChargeDensity::tTransitionGradientSampler<T>> itsPeriodic;
+    vec_t<T>               dv[2];
+    std::array<vec_t<T>,3> dW[2];
     rvec3_t              deltaQ{0,0,0};
 };
 
-class GGALinearisation : public TermLinearisation<dcmplx>
+template <class T> class GGALinearisation : public TermLinearisation<T>
 {
 public:
-    GGALinearisation(std::shared_ptr<const ChargeDensity::DensityGradientSampler> p, SpinGroup g, GGAKernelArrays k)
+    GGALinearisation(std::shared_ptr<const ChargeDensity::tTransitionGradientSampler<T>> p, SpinGroup g, GGAKernelArrays k)
         : itsPeriodic(std::move(p)), itsGroup(g), itsK(std::move(k)) {}
-    virtual std::unique_ptr<const TermResponse<dcmplx>> ForDelta(const TransitionDensity<dcmplx>& delta) const override;
+    virtual std::unique_ptr<const TermResponse<T>> ForDelta(const TransitionDensity<T>& delta) const override;
 private:
-    std::shared_ptr<const ChargeDensity::DensityGradientSampler> itsPeriodic;
+    std::shared_ptr<const ChargeDensity::tTransitionGradientSampler<T>> itsPeriodic;
     SpinGroup       itsGroup;
     GGAKernelArrays itsK;
 };
 
-std::unique_ptr<const TermResponse<dcmplx>> GGALinearisation::ForDelta(const TransitionDensity<dcmplx>& delta) const
+template <class T> std::unique_ptr<const TermResponse<T>> GGALinearisation<T>::ForDelta(const TransitionDensity<T>& delta) const
 {
-    auto out=std::make_unique<GGAResponse>(itsPeriodic);
-    GGAResponse& r=*out;
+    auto out=std::make_unique<GGAResponse<T>>(itsPeriodic);
+    GGAResponse<T>& r=*out;
     const GGAKernelArrays& k=itsK;
-    // δρ_σ and δ∇ρ_σ, complex, at my points.
-    cvec_t drho[2];
-    std::array<cvec_t,3> dgrad[2];
+    // δρ_σ and δ∇ρ_σ at my points (complex on a Bloch run, real for a molecule's q = 0 pair).
+    vec_t<T> drho[2];
+    std::array<vec_t<T>,3> dgrad[2];
     if (itsGroup==SpinGroup::Polarized)
     {
         drho[0]=itsPeriodic->Sample(delta, Spin::Up);   drho[1]=itsPeriodic->Sample(delta, Spin::Down);
@@ -186,15 +186,15 @@ std::unique_ptr<const TermResponse<dcmplx>> GGALinearisation::ForDelta(const Tra
         const double gu[3]={k.grad[0][g].x, k.grad[0][g].y, k.grad[0][g].z};
         const double gd[3]={k.grad[1][g].x, k.grad[1][g].y, k.grad[1][g].z};
         // ∇ρ_σ · δ∇ρ_τ (real · complex)
-        auto dot=[&](const double* a, const std::array<cvec_t,3>& b){return a[0]*b[0][g]+a[1]*b[1][g]+a[2]*b[2][g];};
-        const dcmplx dsig[3]={2.0*dot(gu,dgrad[0]), dot(gu,dgrad[1])+dot(gd,dgrad[0]), 2.0*dot(gd,dgrad[1])};
-        const dcmplx dr[2]={drho[0][g], drho[1][g]};
+        auto dot=[&](const double* a, const std::array<vec_t<T>,3>& b){return a[0]*b[0][g]+a[1]*b[1][g]+a[2]*b[2][g];};
+        const T dsig[3]={2.0*dot(gu,dgrad[0]), dot(gu,dgrad[1])+dot(gd,dgrad[0]), 2.0*dot(gd,dgrad[1])};
+        const T dr[2]={drho[0][g], drho[1][g]};
         // δv_σ = Σ_τ f_ρσρτ δρ_τ + Σ_c f_ρσσc δσ_c
         r.dv[0][g]=f.rr[0][g]*dr[0]+f.rr[1][g]*dr[1];
         r.dv[1][g]=f.rr[1][g]*dr[0]+f.rr[2][g]*dr[1];
         for (size_t c=0;c<3;c++) {r.dv[0][g]+=f.rs[K::RS(0,c)][g]*dsig[c]; r.dv[1][g]+=f.rs[K::RS(1,c)][g]*dsig[c];}
         // δv_σc = Σ_τ f_ρτσc δρ_τ + Σ_c' f_σcσc' δσ_c'
-        dcmplx dvs[3];
+        T dvs[3];
         for (size_t c=0;c<3;c++)
         {
             dvs[c]=f.rs[K::RS(0,c)][g]*dr[0]+f.rs[K::RS(1,c)][g]*dr[1];
@@ -213,10 +213,12 @@ std::unique_ptr<const TermResponse<dcmplx>> GGALinearisation::ForDelta(const Tra
 }
 } // namespace
 
-template <class T> std::unique_ptr<const TermLinearisation<dcmplx>> tVxc_DFT_GGA<T>::LineariseResponse(const ρ* D0) const
-    requires std::is_same_v<T,dcmplx>
+template <class T> std::unique_ptr<const TermLinearisation<T>> tVxc_DFT_GGA<T>::Linearise(const tbs_t<T>*, const ρ* D0) const
 {
     if (!D0) throw std::logic_error("tVxc_DFT_GGA: the XC response needs the density it linearises about (D0)");
+    auto ts=std::dynamic_pointer_cast<const ChargeDensity::tTransitionGradientSampler<T>>(itsSampler);   // abstract -> abstract: the capability
+    if (!ts) throw std::logic_error("tVxc_DFT_GGA: this XC quadrature's strategy cannot sample a transition density's gradient (no "
+                                    "tTransitionGradientSampler face), so the term has no response");
     qchem::report::Timed timed("response: GGA f_xc at rho0");
     itsSampler->WarmForDensity(D0, true);
     const GGAInput in=InputAt(D0);
@@ -228,7 +230,7 @@ template <class T> std::unique_ptr<const TermLinearisation<dcmplx>> tVxc_DFT_GGA
     k.grad[0]=itsSampler->GradRhoPol(D0, Spin::Up);
     k.grad[1]=itsSampler->GradRhoPol(D0, Spin::Down);
     k.vs[0]=out.vsUU; k.vs[1]=out.vsUD; k.vs[2]=out.vsDD;
-    return std::make_unique<GGALinearisation>(itsPeriodic, itsGroup, std::move(k));
+    return std::make_unique<GGALinearisation<T>>(std::move(ts), itsGroup, std::move(k));
 }
 
 template <class T> void tVxc_DFT_GGA<T>::GetEnergy(EnergyBreakdown& te, const tDM_CD<T>* cd) const

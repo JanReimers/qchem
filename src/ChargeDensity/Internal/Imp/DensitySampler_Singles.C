@@ -282,42 +282,56 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::Rho(const ρ* cd) co
 // and without touching the caches.
 namespace {
 //! The δ basis's transition pair as the density's projector (q unused: the point route samples δρ itself).
-class DeltaTransitionProjector : public TransitionProjector
+template <class T> class DeltaTransitionProjector : public tTransitionProjector<T>
 {
 public:
-    DeltaTransitionProjector(const BasisSet::Transition_Overlap3C& f, size_t n) : itsF(f), itsN(n) {}
-    virtual cvec_t Forward(const cobs_t& bra, const cobs_t& ket, const mat_t<dcmplx>& dD, const rvec3_t&) const override
+    DeltaTransitionProjector(const BasisSet::Transition_Overlap3C<T>& f, size_t n) : itsF(f), itsN(n) {}
+    virtual vec_t<T> Forward(const tobs_t<T>& bra, const tobs_t<T>& ket, const mat_t<T>& dD, const rvec3_t&) const override
     {
-        return itsF.TransitionForward(RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(bra, "SinglesDensitySampler", "the orbital block"),
-                                      RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(ket, "SinglesDensitySampler", "the orbital block"), dD);
+        return itsF.TransitionForward(RequireFace<BasisSet::Orbital_DFT_IBS<T,T>>(bra, "SinglesDensitySampler", "the orbital block"),
+                                      RequireFace<BasisSet::Orbital_DFT_IBS<T,T>>(ket, "SinglesDensitySampler", "the orbital block"), dD);
     }
     virtual size_t NumCoefficients() const override {return itsN;}
 private:
-    const BasisSet::Transition_Overlap3C& itsF;
-    size_t                                itsN;
+    const BasisSet::Transition_Overlap3C<T>& itsF;
+    size_t                                   itsN;
 };
-const BasisSet::Transition_Overlap3C& TransitionFace(const BasisSet::cFIT_SF_ABS& fit)
+template <class T> const BasisSet::Transition_Overlap3C<T>& TransitionFace(const BasisSet::FIT_SF_ABS<T>& fit)
 {
-    auto* f=dynamic_cast<const BasisSet::Transition_Overlap3C*>(&fit);   // abstract -> abstract
+    auto* f=dynamic_cast<const BasisSet::Transition_Overlap3C<T>*>(&fit);   // abstract -> abstract
     if (!f) throw std::logic_error("SinglesDensitySampler: this point fit basis has no Transition_Overlap3C face");
     return *f;
 }
-} // namespace
-
-cvec_t SinglesDensitySampler::Sample(const TransitionDensity<dcmplx>& delta, const Spin& s) const
+//! A REAL pair exists only at q = 0 (a q != 0 pair is complex for any structure): a real block handed a wave vector is a composition error.
+template <class T> void RequireRealAtQZero(const rvec3_t& q, const char* who)
+{
+    if constexpr (std::is_same_v<T,double>)
+        if (q.x!=0.0 || q.y!=0.0 || q.z!=0.0)
+            throw std::logic_error(std::string(who)+": a real transition pair at q != 0 (a q != 0 pair is complex)");
+}
+//! The channel of \a delta, projectable pair by pair (THROWS with \a who otherwise).
+template <class T> const tProjectableTransition<T>& Projectable(const TransitionDensity<T>& delta, const Spin& s, const char* who)
 {
     const auto* ch=delta.Channel(s);
-    if (!ch) throw std::logic_error("SinglesDensitySampler::Sample: the transition density does not resolve this spin channel");
-    auto* p=dynamic_cast<const ProjectableTransition*>(ch);
-    if (!p) throw std::logic_error("SinglesDensitySampler::Sample: this transition density cannot be projected pair by pair");
+    if (!ch) throw std::logic_error(std::string(who)+": the transition density does not resolve this spin channel");
+    auto* p=dynamic_cast<const tProjectableTransition<T>*>(ch);   // abstract -> abstract
+    if (!p) throw std::logic_error(std::string(who)+": this transition density cannot be projected pair by pair");
+    return *p;
+}
+} // namespace
+
+template <class T> vec_t<T> tSinglesDensitySampler<T>::Sample(const TransitionDensity<T>& delta, const Spin& s) const
+{
+    const auto& p=Projectable(delta, s, "SinglesDensitySampler::Sample");
     qchem::report::Timed timed("response: XC-mesh delta-rho sampling");
-    return p->ProjectOnto(DeltaTransitionProjector(TransitionFace(*itsFit), NumPoints()));
+    return p.ProjectOnto(DeltaTransitionProjector<T>(TransitionFace<T>(*itsFit), NumPoints()));
 }
 
-mat_t<dcmplx> SinglesDensitySampler::Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const rvec3_t&) const
+template <class T> mat_t<T> tSinglesDensitySampler<T>::Matrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const vec_t<T>& v, const rvec3_t& q) const
 {
-    return TransitionFace(*itsFit).TransitionAdjoint(RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*bra, "SinglesDensitySampler", "the orbital block"),
-                                                     RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*ket, "SinglesDensitySampler", "the orbital block"), v);
+    RequireRealAtQZero<T>(q, "SinglesDensitySampler::Matrix");
+    return TransitionFace<T>(*itsFit).TransitionAdjoint(RequireFace<BasisSet::Orbital_DFT_IBS<T,T>>(*bra, "SinglesDensitySampler", "the orbital block"),
+                                                        RequireFace<BasisSet::Orbital_DFT_IBS<T,T>>(*ket, "SinglesDensitySampler", "the orbital block"), v);
 }
 
 // The real-block ensure siblings (3c-3): build the real block's OWN typed table first (PhiR), then the
@@ -993,52 +1007,50 @@ tSinglesGradientSampler<T,Base>::MakeMatrixVirialBlocksGGA(const SampledBlocksGG
 // THE GGA RESPONSE'S SAMPLING (GGA stage 6): ∇δρ pair by pair through the δ basis's transition gradient pair, the 3N vector split into its
 // components; the {v, W} adjoint is the value pair's plus the gradient pair's, on the same tables.
 namespace {
-class DeltaTransitionGradProjector : public TransitionProjector
+template <class T> class DeltaTransitionGradProjector : public tTransitionProjector<T>
 {
 public:
-    DeltaTransitionGradProjector(const BasisSet::Transition_GradOverlap3C& f, size_t n) : itsF(f), itsN(n) {}
-    virtual cvec_t Forward(const cobs_t& bra, const cobs_t& ket, const mat_t<dcmplx>& dD, const rvec3_t&) const override
+    DeltaTransitionGradProjector(const BasisSet::Transition_GradOverlap3C<T>& f, size_t n) : itsF(f), itsN(n) {}
+    virtual vec_t<T> Forward(const tobs_t<T>& bra, const tobs_t<T>& ket, const mat_t<T>& dD, const rvec3_t&) const override
     {
-        return itsF.TransitionGradForward(RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(bra, "SinglesDensitySampler", "the orbital block"),
-                                          RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(ket, "SinglesDensitySampler", "the orbital block"), dD);
+        return itsF.TransitionGradForward(RequireFace<BasisSet::Orbital_DFT_IBS<T,T>>(bra, "SinglesDensitySampler", "the orbital block"),
+                                          RequireFace<BasisSet::Orbital_DFT_IBS<T,T>>(ket, "SinglesDensitySampler", "the orbital block"), dD);
     }
     virtual size_t NumCoefficients() const override {return 3*itsN;}
 private:
-    const BasisSet::Transition_GradOverlap3C& itsF;
-    size_t                                    itsN;
+    const BasisSet::Transition_GradOverlap3C<T>& itsF;
+    size_t                                       itsN;
 };
-const BasisSet::Transition_GradOverlap3C& TransitionGradFace(const BasisSet::cFIT_SF_ABS& fit)
+template <class T> const BasisSet::Transition_GradOverlap3C<T>& TransitionGradFace(const BasisSet::FIT_SF_ABS<T>& fit)
 {
-    auto* f=dynamic_cast<const BasisSet::Transition_GradOverlap3C*>(&fit);   // abstract -> abstract
+    auto* f=dynamic_cast<const BasisSet::Transition_GradOverlap3C<T>*>(&fit);   // abstract -> abstract
     if (!f) throw std::logic_error("SinglesGradientSampler: this point fit basis has no Transition_GradOverlap3C face (a GGA response needs it)");
     return *f;
 }
 } // namespace
 
-std::array<cvec_t,3> SinglesGradientSampler::SampleGradient(const TransitionDensity<dcmplx>& delta, const Spin& s) const
+template <class T, class Base> std::array<vec_t<T>,3> tSinglesGradientSampler<T,Base>::SampleGradient(const TransitionDensity<T>& delta, const Spin& s) const
 {
-    const auto* ch=delta.Channel(s);
-    if (!ch) throw std::logic_error("SinglesGradientSampler::SampleGradient: the transition density does not resolve this spin channel");
-    auto* p=dynamic_cast<const ProjectableTransition*>(ch);
-    if (!p) throw std::logic_error("SinglesGradientSampler::SampleGradient: this transition density cannot be projected pair by pair");
+    const auto& p=Projectable(delta, s, "SinglesGradientSampler::SampleGradient");
     qchem::report::Timed timed("response: XC-mesh delta-grad-rho sampling");
-    const size_t n=NumPoints();
-    const cvec_t c=p->ProjectOnto(DeltaTransitionGradProjector(TransitionGradFace(*itsFit), n));
-    std::array<cvec_t,3> out;
+    const size_t n=this->NumPoints();
+    const vec_t<T> c=p.ProjectOnto(DeltaTransitionGradProjector<T>(TransitionGradFace<T>(*this->itsFit), n));
+    std::array<vec_t<T>,3> out;
     for (size_t a=0; a<3; a++) out[a]=blazem::subvector(c, a*n, n);
     return out;
 }
 
-mat_t<dcmplx> SinglesGradientSampler::Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const std::array<cvec_t,3>& W, const rvec3_t& q) const
+template <class T, class Base> mat_t<T> tSinglesGradientSampler<T,Base>::Matrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const vec_t<T>& v,
+                                                                              const std::array<vec_t<T>,3>& W, const rvec3_t& q) const
 {
-    const size_t n=NumPoints();
+    const size_t n=this->NumPoints();
     if (v.size()!=n || W[0].size()!=n || W[1].size()!=n || W[2].size()!=n)
         throw std::invalid_argument("SinglesGradientSampler::Matrix: v and the three components of W must be one entry per point");
-    cvec_t c(3*n);
+    vec_t<T> c(3*n);
     for (size_t a=0; a<3; a++) blazem::subvector(c, a*n, n)=W[a];
-    const auto& b=RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*bra, "SinglesDensitySampler", "the orbital block");
-    const auto& k=RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(*ket, "SinglesDensitySampler", "the orbital block");
-    return mat_t<dcmplx>(SinglesDensitySampler::Matrix(bra, ket, v, q)+TransitionGradFace(*itsFit).TransitionGradAdjoint(b, k, c));
+    const auto& b=RequireFace<BasisSet::Orbital_DFT_IBS<T,T>>(*bra, "SinglesDensitySampler", "the orbital block");
+    const auto& k=RequireFace<BasisSet::Orbital_DFT_IBS<T,T>>(*ket, "SinglesDensitySampler", "the orbital block");
+    return mat_t<T>(Base::Matrix(bra, ket, v, q)+TransitionGradFace<T>(*this->itsFit).TransitionGradAdjoint(b, k, c));
 }
 
 template class DeltaGradientProjector<double>;

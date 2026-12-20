@@ -66,6 +66,10 @@ public:
     //! of no energy: an SCF on it would not stop where its reported \f$E_H\f$ is stationary (measured on TeF\f$_6\f$ PP 80/29: the two legs
     //! differ by 4.5e-4 Ha, lane-s-ij-delta-measurement.md §2).
     hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
+    //! \copydoc FirstOrderDensityFit<double>::FitResponse
+    //! Linear in D, so δρ's projections go through the same steps as \c DoFit's and \c Repulsion's (lane A 2026-12-19).
+    bool CanFitResponse() const override {return true;}
+    std::unique_ptr<const DensityResponseFit> FitResponse(const Projections& dp) const override;
     //! The fixed-D force is not built yet (design note §4: legs 1-2 of the Poisson route at ½ṽ, leg 3' = the blocks' PointCoulomb
     //! pullback): both say no, so a forces run names this term in MissingGradients.
     bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const override {return false;}
@@ -82,6 +86,7 @@ public:
     bool CanProjectField() const override {return false;}   //!< a field has no D: the SCF's seed bootstrap must give one
 
 private:
+    class Response;   //!< \c FitResponse's answer, read through my per-block integrators
     struct Block;   //!< one orbital block's two projections and their joint forward
     const Block& BlockFor(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const;
 

@@ -59,7 +59,7 @@ private:
 } // namespace
 
 template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>& wf, const OccupationConfig& occ,
-                                           Reservoirs res, double eigenNoise)
+                                           Reservoirs res, double eigenNoise, FoldedBlocks folded)
 {
     std::vector<ReferenceBlock> blocks;
     ForEachBlock(wf, [&]<class U>(const Irrep& ir, const Orbitals::TOrbitals<U>& os)
@@ -98,10 +98,10 @@ template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>&
             blocks[b++].reservoir=int(id);
         }
     }
-    return Reference(std::move(blocks), MakeOccupancyRule(occ), eigenNoise);
+    return Reference(std::move(blocks), MakeOccupancyRule(occ), eigenNoise, folded);
 }
-template Reference MakeReference<double>(const WaveFunction::tWaveFunction<double>&, const OccupationConfig&, Reservoirs, double);
-template Reference MakeReference<dcmplx>(const WaveFunction::tWaveFunction<dcmplx>&, const OccupationConfig&, Reservoirs, double);
+template Reference MakeReference<double>(const WaveFunction::tWaveFunction<double>&, const OccupationConfig&, Reservoirs, double, FoldedBlocks);
+template Reference MakeReference<dcmplx>(const WaveFunction::tWaveFunction<dcmplx>&, const OccupationConfig&, Reservoirs, double, FoldedBlocks);
 
 OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveFunction& wf, const SpatialBlockedMatrix& S,
                                 const std::vector<Symmetry::SymOp>& ops, double tol)

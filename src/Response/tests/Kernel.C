@@ -37,6 +37,7 @@ import qchem.Blocked_CD;
 import qchem.ChargeDensity.Internal.TransitionDensity; // the concrete the friend reads (tests may cheat)
 import qchem.Structure;
 import qchem.MoleculeCalculation;
+import qchem.AtomCalculation;                         // the within-block atom response door (lane A 2026-12-20)
 import qchem.Reporting;                               // report::Run: the response's policy rows reach the console inside a run
 import qchem.SolidCalculation;                        // the converged GPW solid the periodic gates run on (R2)
 import qchem.Lattice_3D;
@@ -59,6 +60,9 @@ import qchem.BasisSet.Gaussian.Point.BasisFiles;           // BasisFile: the dat
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the factory doors take the point's mesh maker and a symmetry source)
 
 using namespace qchem;
+
+//! max that PROPAGATES a NaN: std::max(d, NaN) returns d, so a NaN kernel entry would read as a perfect "0" against FD.
+static double NanMax(double m, double x) {return (std::isnan(x) || std::isnan(m)) ? std::numeric_limits<double>::quiet_NaN() : std::max(m,x);}
 using ChargeDensity::TransitionBlock;
 using ChargeDensity::TransitionDensity;
 
@@ -70,6 +74,10 @@ public:
     static const WaveFunction::tWaveFunction<double>&   WF   (const MoleculeCalculation& c) {return *c.Iterator()->GetWaveFunction();}
     static const BasisSet::Real_BS*                     Basis(const MoleculeCalculation& c) {return c.BasisView();}
     static const Structure&                             St   (const MoleculeCalculation& c) {return *c.itsStructure;}
+    // The atom facade (lane A 2026-12-20): the FD oracle displaces its Hamiltonian about its converged blocks.
+    static Hamiltonian::rHamiltonian&                   Ham  (AtomCalculation& c)       {return *c.Ham();}
+    static const WaveFunction::tWaveFunction<double>&   WF   (const AtomCalculation& c) {return *c.Iterator()->GetWaveFunction();}
+    static const BasisSet::Real_BS*                     Basis(const AtomCalculation& c) {return c.BasisView();}
     // The periodic facade (R2): its Hamiltonian and wave function, through its private door.
     static Hamiltonian::cHamiltonian&                   Ham  (const SolidCalculation& c) {return c.ResponseHamiltonian();}
     static const WaveFunction::cWaveFunction&           WF   (const SolidCalculation& c) {return c.ResponseWaveFunction();}
@@ -218,7 +226,7 @@ void AnalyticHF_EqualsFD(SpinGroup g)
         const rmat_t a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=std::max(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
         EXPECT_GT(scale, 1e-2) << b.irrep;      // not a vacuous comparison of two zeros
         EXPECT_LT(diff/scale, 1e-9) << b.irrep << ": analytic J/K kernel vs finite difference";
     }
@@ -288,28 +296,8 @@ TEST(ResponseKernel, TwoDeltasInFlightEqualTheSerialPair)
     }
 }
 
-//! A dynamic term with no response capability makes MakeResponseKernel THROW, naming it (ruling Q2) -- the
-//! molecular LDA Hamiltonian until R2 gives its fitted Coulomb/XC terms the face.
-TEST(ResponseKernel, MissingCapabilityThrowsAtConstruction)
-{
-    auto st=Water();
-    std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get()));
-    Hamiltonian::CoulombFitSlot<double> coulombFit;   // the run's Coulomb-fit slot, beside its basis (S2b)
-    std::unique_ptr<Hamiltonian::rHamiltonian> H(Hamiltonian::Factory(Hamiltonian::Model::LDA, SpinGroup::UnPolarized, st,
-        qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=30, .mhl_m=3, .mhl_alpha=2.0,
-                           .angular=qcMesh::AngularKind::Lebedev, .angularDegree=5, .beckeOrder=2},
-        *MakeMeshMaker(dynamic_cast<const Molecule&>(*st)), qcMesh::NoSymmetry(), bs.get(), coulombFit, 0.7,
-        {}, Hamiltonian::CoulombRoute{.route=Hamiltonian::HartreeRoute::Fit}));   // the delta Hartree, STATED (a library factory refuses HartreeRoute::Auto)
-    try
-    {
-        (void)H->MakeResponseKernel(bs.get(), nullptr);
-        FAIL() << "an LDA Hamiltonian has no response kernel yet: MakeResponseKernel must throw";
-    }
-    catch (const std::logic_error& e)
-    {
-        EXPECT_NE(std::string(e.what()).find("cannot be linearised"), std::string::npos) << e.what();
-    }
-}
+// (The kernel's refusal of a term with no response face is UTHamiltonian's Mixed.AHamiltonianWithATermThatCannotBeLinearisedRefusesItsKernelByName:
+// every molecular SCF term answers the face since lane A 2026-12-19, so only a stub term is left to refuse.)
 
 //=====================================================================================================
 //  THE SOLVER WITH THE ORACLE KERNEL.  The same Reference / frame / dipole probe / GMRES as
@@ -404,6 +392,205 @@ TEST(ResponsePolarizability, LDA_FD_Kernel_vsPySCF)
         EXPECT_NEAR(a(i,i), pyscf[i], 0.03*pyscf[i]) << "alpha_" << i << i;
     }
 }
+
+//! The ANALYTIC LDA kernel (lane A 2026-12-19: Dunlap ΔN = 0 + f_xc on the mesh) in the facade's solve gives the FD kernel's
+//! polarisability, and so PySCF's to the same ~1% (the ground state's fitted Coulomb, the note above).
+TEST(ResponsePolarizability, LDA_Analytic_eqFD_Kernel)
+{
+    const double pyscf[3]={3.44581010, 7.33075620, 5.91599197};   // PySCF RKS lda,vwn / dzvp(cart) CPKS
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(*Water(), {.model=Hamiltonian::Model::LDA, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
+    ASSERT_TRUE(calc->Converge());
+    auto analytic=calc->StaticPolarizability(dipoleMesh, {.tol=1e-8});
+    ASSERT_TRUE(analytic.IsOk()) << analytic.Error().detail;
+    const rmat_t fd=FD_Polarizability(*calc, 1e-3);
+    for (size_t i=0;i<3;i++)
+    {
+        const double a=analytic.Value()(i,i);
+        std::cout << "[LDA alpha] " << i << i << "  analytic " << a << "  FD " << fd(i,i) << "  PySCF " << pyscf[i] << std::endl;
+        EXPECT_NEAR(a, fd(i,i), 1e-5*a) << "alpha_" << i << i;
+        EXPECT_NEAR(a, pyscf[i], 1e-5*pyscf[i]) << "alpha_" << i << i;   // measured 2026-12-19: 1-3e-6 (the default J is exact now)
+    }
+}
+
+
+//=====================================================================================================
+//  THE MOLECULAR DFT KERNEL (T-generic response, lane A 2026-12-19): the fitted Hartree (Dunlap, ΔN = 0) and the XC term's
+//  f_xc on its atom-centred mesh, on a real q = 0 block, against the same FD oracle about a CONVERGED H2O (XC is nonlinear, so D0
+//  must be a real, positive density).  δD is the occupied-subspace rotation C_occ X C_occ^T (X random symmetric): |δρ| ≤ ||X|| ρ0/2
+//  point by point, so the displaced densities stay positive on the mesh's far tail (the R2 note: a random AO δD saturates the FD
+//  on libxc's ρ and σ guards there -- an oracle limit, not a kernel error).  PBE0 is the mixer's sum: 0.25 K + the PBE child.
+//=====================================================================================================
+namespace {
+
+std::vector<GroundBlock<double>> OccupiedRotation(const WaveFunction::tWaveFunction<double>& wf, std::mt19937& rng, double amp)
+{
+    std::uniform_real_distribution<double> u(-amp, amp);
+    std::vector<GroundBlock<double>> out;
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
+    {
+        const auto* os=dynamic_cast<const Orbitals::TOrbitals<double>*>(&blk);
+        const auto* bs=dynamic_cast<const Hamiltonian::robs_t*>(os->GetBasisSet());
+        std::vector<rvec_t> occ;
+        for (const auto* o : os->Iterate<Orbitals::TOrbital<double>>()) if (o->GetOccupation()>0.0) occ.push_back(o->GetCoeff());
+        const size_t n=bs->GetNumFunctions(), m=occ.size();
+        rmat_t X(m, m);
+        for (size_t a=0;a<m;a++) {X(a,a)=u(rng); for (size_t b=a+1;b<m;b++) {X(a,b)=u(rng); X(b,a)=X(a,b);}}
+        rsmat_t D(n);
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
+        {
+            double t=0.0;
+            for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++) t+=occ[a][i]*X(a,b)*occ[b][j];
+            D(i,j)=t;
+        }
+        out.push_back({ir, bs, D});
+    }
+    return out;
+}
+
+std::unique_ptr<MoleculeCalculation> ConvergedWater(Hamiltonian::Model m, SpinGroup g)
+{
+    RunOptions o{.model=m, .scf=tight, .molecule={.basis="dzvp"}};
+    o.spin=g;
+    if (g==SpinGroup::Polarized) o.multiplicity=1;   // the explicit two-channel singlet: the polarized machinery at ζ = 0
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(*Water(), o)).TakeValue();
+    EXPECT_TRUE(calc->Converge());
+    return calc;
+}
+
+//! max|analytic - FD| / max|FD| per block, printed and gated at \a tol.
+void MolecularKernelEqualsFD(Hamiltonian::Model m, SpinGroup g, double h, double tol)
+{
+    auto calc=ConvergedWater(m, g);
+    const auto& wf=ResponseFacadeTests::WF(*calc);
+    auto& H=ResponseFacadeTests::Ham(*calc);
+    const auto* bs=ResponseFacadeTests::Basis(*calc);
+    std::mt19937 rng(20261219);
+    const auto dD=OccupiedRotation(wf, rng, 0.05);
+    const auto D0cd=wf.MakeChargeDensity();
+    auto analytic=H.MakeResponseKernel(bs, D0cd.get());
+    auto delta=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD, bs->GetOverlap()), std::make_shared<Symmetry::Invariant>());
+    auto A=analytic->InducedFock(*delta);
+    FD_ResponseKernel<double> fd(H, bs, GroundDensity(wf), h);
+    auto F=fd.InducedFock(*delta);
+    for (const auto& b : dD)
+    {
+        const rmat_t a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
+        double diff=0, scale=0;
+        for (size_t i=0;i<f.rows();i++)
+            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
+        std::cout << "[molecular kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
+        EXPECT_GT(scale, 1e-3) << b.irrep;
+        EXPECT_LT(diff/scale, tol) << b.irrep << ": analytic fitted Hartree + XC kernel vs finite difference";
+    }
+}
+//! The ANALYTIC hybrid and GGA kernels in the facade's solve against PySCF's CPKS (scripts/r1_h2o_polarizability.py's mol and
+//! solver, xc 'pbe0' / 'pbe', grid level 5; PySCF 2.14.0, 2026-12-19: E_PBE0 = -76.34915230, E_PBE = -76.35019883).  The polarized
+//! two-channel singlet gives the unpolarized alpha (the ζ = 0 collapse through the spin-native kernel).  Measured: 0.4-2.2e-6 relative.
+void HybridAlphaEqualsPySCF(Hamiltonian::Model m, const double (&pyscf)[3], const char* name)
+{
+    rvec_t un(3);
+    for (const SpinGroup g : {SpinGroup::UnPolarized, SpinGroup::Polarized})
+    {
+        auto calc=ConvergedWater(m, g);
+        auto alpha=calc->StaticPolarizability(dipoleMesh, {.tol=1e-8});
+        ASSERT_TRUE(alpha.IsOk()) << alpha.Error().detail;
+        const char* gn = g==SpinGroup::Polarized ? "Pol" : "UnPol";
+        for (size_t i=0;i<3;i++)
+        {
+            const double a=alpha.Value()(i,i);
+            std::cout << "[" << name << " alpha] " << gn << " " << i << i << "  ours " << a << "  PySCF " << pyscf[i] << "  rel " << (a-pyscf[i])/pyscf[i] << std::endl;
+            EXPECT_NEAR(a, pyscf[i], 1e-5*pyscf[i]) << name << " alpha_" << i << i << " " << gn;
+            if (g==SpinGroup::UnPolarized) un[i]=a;
+            else EXPECT_NEAR(a, un[i], 1e-6*un[i]) << name << " alpha_" << i << i << ": the polarized singlet must give the unpolarized alpha";
+        }
+    }
+}
+} // namespace
+
+TEST(ResponseKernel, H2O_LDA_AnalyticEqualsFiniteDifference_UnPol)  {MolecularKernelEqualsFD(Hamiltonian::Model::LDA,  SpinGroup::UnPolarized, 1e-2, 1e-6);}
+TEST(ResponseKernel, H2O_LDA_AnalyticEqualsFiniteDifference_Pol)    {MolecularKernelEqualsFD(Hamiltonian::Model::LDA,  SpinGroup::Polarized,   1e-2, 1e-6);}
+TEST(ResponseKernel, H2O_PBE_AnalyticEqualsFiniteDifference_UnPol)  {MolecularKernelEqualsFD(Hamiltonian::Model::PBE,  SpinGroup::UnPolarized, 1e-2, 1e-6);}
+TEST(ResponseKernel, H2O_PBE_AnalyticEqualsFiniteDifference_Pol)    {MolecularKernelEqualsFD(Hamiltonian::Model::PBE,  SpinGroup::Polarized,   1e-2, 1e-6);}
+TEST(ResponseKernel, H2O_PBE0_AnalyticEqualsFiniteDifference_UnPol) {MolecularKernelEqualsFD(Hamiltonian::Model::PBE0, SpinGroup::UnPolarized, 1e-2, 1e-6);}
+TEST(ResponseKernel, H2O_PBE0_AnalyticEqualsFiniteDifference_Pol)   {MolecularKernelEqualsFD(Hamiltonian::Model::PBE0, SpinGroup::Polarized,   1e-2, 1e-6);}
+
+TEST(ResponsePolarizability, H2O_PBE0_Analytic_vsPySCF)
+{
+    const double pyscf[3]={3.38060192, 7.21511536, 5.76556184};
+    HybridAlphaEqualsPySCF(Hamiltonian::Model::PBE0, pyscf, "PBE0");
+}
+TEST(ResponsePolarizability, H2O_PBE_Analytic_vsPySCF)
+{
+    const double pyscf[3]={3.46612437, 7.37146644, 5.93139369};
+    HybridAlphaEqualsPySCF(Hamiltonian::Model::PBE, pyscf, "PBE");
+}
+
+//=====================================================================================================
+//  THE ATOM'S WITHIN-BLOCK RESPONSE DOOR (lane A 2026-12-20; doc/Records/MinimumCheckDesign.md §1): AtomCalculation::MakeResponseKernel /
+//  MakeResponseReference / MakeResponseFrame on the atom's own irrep blocks, about converged Ne (closed shell: integer fill, spherical).
+//  δD is the occupied-subspace rotation per block (it keeps every block, so the radial-only DFT mesh and the l = 0 multipole Hartree
+//  represent it exactly).  The kernel the DOOR builds must be the FD of the run's own Fock; the reference and frame must align with it.
+//  GATE = ROUNDOFF: the four-point stencil's roundoff is ~1.5 eps |F_ij| / h, |F_ij| <~ 1e2 on Ne's core functions, so <~ 3e-12 absolute at
+//  h = 1e-2, i.e. <~ 3e-10 of the smallest block response (>~ 1e-2); its h^4 truncation is below that at amplitude 0.05.  Gate 1e-9 relative.
+//  MEASURED 2026-12-20 (h = 1e-2): HF 2e-12..2e-11, LDA (Slater + VWN, the default multipole Hartree) 2e-11..1e-10, PADE (libxc) 2e-11, in
+//  every block.  The LDA p block once read 1.4e-8 (UnPol) / 1.2e-7 (Pol), FLAT in h: VWN's and libxc's KERNELS cut the density at 1e-12 while
+//  their POTENTIALS did not, so the kernel missed the derivative of the Fock on the diffuse p function's tail.  The kernels now share the
+//  potentials' guard (VWN: one floor for every face, XCKernel.VWN_KernelIsFiniteWhereverThePotentialIsAndSharesItsFloor).  (A stated Dunlap
+//  Hartree on the atom gives an ERRATIC oracle, 2e-8..4e-7 non-monotonic in h: its Fock carries small fixed jumps, the GPW PBE note's
+//  "jump/h"; not gated here.)
+//=====================================================================================================
+namespace {
+
+std::unique_ptr<AtomCalculation> ConvergedNe(Hamiltonian::Model m, SpinGroup g)
+{
+    RunOptions o{.spin=g, .model=m};   // Polarized: Ne's closed shell in two channels (an atom's spin is its configuration's)
+    o.scf=tight;
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, o)).TakeValue();
+    (void)calc->Converge();
+    EXPECT_TRUE(calc->IsConverged());
+    return calc;
+}
+
+void AtomKernelEqualsFD(Hamiltonian::Model m, SpinGroup g, double h, double tol)
+{
+    auto calc=ConvergedNe(m, g);
+    const auto& wf=ResponseFacadeTests::WF(*calc);
+    const auto* bs=ResponseFacadeTests::Basis(*calc);
+    // The door's three pieces agree on the blocks, and the closed shell's gap is resolved.
+    const Response::Reference ref=calc->MakeResponseReference();
+    const auto frame=calc->MakeResponseFrame(ref);
+    EXPECT_EQ(ref.NumBlocks(), frame.NumBlocks());
+    EXPECT_EQ(ref.NumBlocks(), wf.OrbitalBlocks().size());
+    const auto gap=ref.Gap(Symmetry::Invariant());
+    ASSERT_TRUE(gap.IsOk()) << gap.Error().detail;
+    EXPECT_GT(gap.Value().gap, 0.1) << "Ne's within-block HOMO-LUMO gap";
+    auto analytic=calc->MakeResponseKernel();
+
+    std::mt19937 rng(20261220);
+    const auto dD=OccupiedRotation(wf, rng, 0.05);
+    auto delta=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD, bs->GetOverlap()), std::make_shared<Symmetry::Invariant>());
+    auto A=analytic->InducedFock(*delta);
+    FD_ResponseKernel<double> fd(ResponseFacadeTests::Ham(*calc), bs, GroundDensity(wf), h);
+    auto F=fd.InducedFock(*delta);
+    for (const auto& b : dD)
+    {
+        const rmat_t a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
+        double diff=0, scale=0;
+        for (size_t i=0;i<f.rows();i++)
+            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
+        std::cout << "[atom kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
+        EXPECT_GT(scale, 1e-3) << b.irrep;
+        EXPECT_LT(diff/scale, tol) << b.irrep << ": the atom door's kernel vs finite difference";
+    }
+}
+} // namespace
+
+TEST(ResponseKernel, Ne_HF_AtomDoorEqualsFiniteDifference_UnPol)   {AtomKernelEqualsFD(Hamiltonian::Model::HF,   SpinGroup::UnPolarized, 1e-2, 1e-9);}
+TEST(ResponseKernel, Ne_HF_AtomDoorEqualsFiniteDifference_Pol)     {AtomKernelEqualsFD(Hamiltonian::Model::HF,   SpinGroup::Polarized,   1e-2, 1e-9);}
+TEST(ResponseKernel, Ne_LDA_AtomDoorEqualsFiniteDifference_UnPol)  {AtomKernelEqualsFD(Hamiltonian::Model::LDA,  SpinGroup::UnPolarized, 1e-2, 1e-9);}
+TEST(ResponseKernel, Ne_LDA_AtomDoorEqualsFiniteDifference_Pol)    {AtomKernelEqualsFD(Hamiltonian::Model::LDA,  SpinGroup::Polarized,   1e-2, 1e-9);}
+TEST(ResponseKernel, Ne_PADE_AtomDoorEqualsFiniteDifference_UnPol) {AtomKernelEqualsFD(Hamiltonian::Model::PADE, SpinGroup::UnPolarized, 1e-2, 1e-9);}   // libxc's kernel guard
+// (No PBE arm: an atom refuses a GGA at setup -- its radial-only mesh has no density-gradient sampling route yet.)
 
 //=====================================================================================================
 //  R2: THE PERIODIC KERNEL (GPW Hartree + ALDA f_xc, +U at U = 0) against the same FD oracle, on a CONVERGED
@@ -540,7 +727,7 @@ void PeriodicAnalyticEqualsFD(SpinGroup g)
         const mat_t<dcmplx> a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=std::max(diff, std::abs(a(i,j)-f(i,j))); scale=std::max(scale, std::abs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::abs(a(i,j)-f(i,j))); scale=std::max(scale, std::abs(f(i,j)));}
         std::cout << "[R2 kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff
                   << "  rel " << diff/scale << std::endl;
         EXPECT_GT(scale, 1e-3) << b.irrep;
@@ -620,7 +807,7 @@ void PBEAnalyticEqualsFD(SpinGroup g)
         const mat_t<dcmplx> a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=std::max(diff, std::abs(a(i,j)-f(i,j))); scale=std::max(scale, std::abs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::abs(a(i,j)-f(i,j))); scale=std::max(scale, std::abs(f(i,j)));}
         std::cout << "[GGA6 kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
         EXPECT_GT(scale, 1e-3) << b.irrep;
         EXPECT_LT(diff/scale, 1e-5) << b.irrep << ": analytic Hartree + PBE kernel vs finite difference";

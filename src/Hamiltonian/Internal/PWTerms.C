@@ -266,27 +266,13 @@ private:
 // term, generic over the fit basis, on the plane-wave density fitter.  Its response half is Vee_Response, beside it.
 
 //! \brief WHAT ONLY A BLOCH RUN HAS, on \c tVxc_DFT<dcmplx> (present on that instantiation only, like \c RealPullbackBase): the real
-//! TRIM block's cache (Step 3c) and the ALDA response kernel (doc/LinearResponsePlan.md R2).  A virtual cannot carry a \c requires
+//! TRIM block's cache (Step 3c).  (The ALDA response moved onto the term itself, both block scalars: lane A 2026-12-19.)  A virtual cannot carry a \c requires
 //! clause, so the term writes each body ONCE (\c BlockOn, \c RefreshResponse, \c ResponseMatrix, constrained to <dcmplx>) and this
 //! mixin's overrides route to them.  It replaced the derived class \c Vxc_Quadrature (2026-11-15): a periodic XC term is the same
 //! term as a molecular one, with two more faces, not a subclass of it.
 template <class D> class Vxc_DFT_BlochFaces
     : public         Dynamic_HT_RealBlock_Imp   // real TRIM block capability (Step 3c)
-    , public virtual tResponse_HT<dcmplx>       // the ALDA kernel f_xc(rho0) on the same quadrature (R2)
 {
-public:
-    //! \name THE RESPONSE (doc/LinearResponsePlan.md R2/H3): \f$\delta v^\sigma(r_g)=\sum_{\sigma'}
-    //! f_{xc}^{\sigma\sigma'}(\rho_{0\uparrow},\rho_{0\downarrow})\,\delta\rho_{\sigma'}(r_g)\f$, gathered by the SAME
-    //! adjoint as \f$v_{xc}\f$ -- so the response is the derivative of exactly the operator the SCF used.  The
-    //! kernel arrays are built once per \a D0 serial; δρ is sampled per δ, uncached in the sampler
-    //! (\c DensitySampler::Sample).  SU(2): \f$\delta\rho_\uparrow=\delta\rho_\downarrow=\delta\rho/2\f$, the
-    //! ζ = 0 collapse.  Any q (R3): δρ and δv are complex, in the sampler's own representation of a Bloch-q
-    //! function (\c DensitySampler::Sample), and f_xc is periodic, so the pointwise product is too; the pair
-    //! adjoint \c DensitySampler::Matrix(bra, ket, ·, q) gathers it.  Complex blocks only.
-    //!@{
-    virtual std::unique_ptr<const TermLinearisation<dcmplx>> Linearise(const cbs_t*, const ρ* D0) const override
-    {return static_cast<const D&>(*this).LineariseResponse(D0);}
-    //!@}
 protected:
     //! The real TRIM block (Step 3c; V1.35), on the sampler's periodic face.
     virtual rsmat_t MakeMatrix(const robs_t* bs, const Spin& s, DensityID id) const override
@@ -327,7 +313,8 @@ template <class T> class tVxc_DFT
     , public virtual tStrainGradient_HT<T>             // its virial at fixed D (CellHalf_Design §5; lane H 2026-11-10): Imp/Vxc_Virials.C
     , public virtual tStatic_VC<T>                     // the per-block virial client DM_Virial walks
     , public         RealVirialBase<T,tVxc_DFT<T>>     // ... and on <dcmplx> the real TRIM block's
-    , public         Vxc_DFT_BlochBase<T,tVxc_DFT<T>>  // ... and on <dcmplx> the real TRIM block's cache and the ALDA response
+    , public         Vxc_DFT_BlochBase<T,tVxc_DFT<T>>  // ... and on <dcmplx> the real TRIM block's cache
+    , public virtual tResponse_HT<T>                   // the ALDA kernel f_xc(rho0) on the same quadrature (R2; both block scalars, lane A 2026-12-19)
     , public virtual tHT_RangeAuditor<T>               // the quotient range audit at the refreshed density (v2 §3, user ruling 2026-11-27)
     , public         RealRangeAuditorBase<T,tVxc_DFT<T>> // ... and on <dcmplx> the real TRIM block's
 {
@@ -413,6 +400,14 @@ public:
     //! The spins the Fock loop asks for: the imposed subgroup's (V1.41 stage 3: BuildBlocks builds exactly these).
     virtual std::vector<Spin> BlockSpins() const override {return SpinIrreps(itsGroup);}
     virtual std::ostream& Write(std::ostream&) const override;
+    //! \brief THE RESPONSE (doc/LinearResponsePlan.md R2/H3): \f$\delta v^\sigma(r_g)=\sum_{\sigma'}f_{xc}^{\sigma\sigma'}(\rho_{0\uparrow},
+    //! \rho_{0\downarrow})\,\delta\rho_{\sigma'}(r_g)\f$, gathered by the SAME adjoint as \f$v_{xc}\f$ -- so the response is the derivative of
+    //! exactly the operator the SCF used.  The kernel arrays at \a D0 live in the returned linearisation; δρ is sampled per δ, uncached
+    //! (\c ChargeDensity::tTransitionSampler::Sample, cross-cast from my sampler: a strategy without it is NAMED here).  SU(2):
+    //! \f$\delta\rho_\uparrow=\delta\rho_\downarrow=\delta\rho/2\f$, the ζ = 0 collapse.  ONE body for both block scalars (lane A 2026-12-19):
+    //! a molecule's real q = 0 δρ, a solid's complex Bloch-q one in the sampler's own representation (f_xc is periodic, so the pointwise
+    //! product is too).
+    virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>*, const ρ* D0) const override;
 protected:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>*, const Spin&, DensityID) const override;
     friend class Vxc_DFT_BlochFaces<tVxc_DFT<T>>;
@@ -421,8 +416,6 @@ protected:
     //! \name The Bloch faces' bodies (\c Vxc_DFT_BlochFaces routes to them)
     //!@{
     rsmat_t       RealBlock(const robs_t* bs, const Spin& s, DensityID id) const requires std::is_same_v<T,dcmplx>;
-    //! The ALDA kernel f_xc^{σσ'} at \a D0, per point, in a linearisation object that builds each δ's δv^σ (V-RESPONSE-STATE stage 2).
-    std::unique_ptr<const TermLinearisation<dcmplx>> LineariseResponse(const ρ* D0) const requires std::is_same_v<T,dcmplx>;
     //!@}
     //! The two channel rasters of \a cd as the functional sees them: the sampler's Up/Down pair, or the
     //! folded doublet's one raster halved (borrowed reference + scratch, hence the pair of references).

@@ -283,6 +283,46 @@ public:
     }
 };
 
+//! \brief THE TRANSITION FACES of a sampler (doc/LinearResponsePlan.md R2; templated on the block scalar, lane A 2026-12-19, the user's
+//! 2026-12-14 orthogonality ruling): what a linear-response XC term samples δρ with, and gathers its kernel field back through.  A
+//! CAPABILITY, cross-cast from the sampler the term holds (the response kernel asks for it when it linearises the term), so a strategy that
+//! cannot sample a transition density simply does not have it -- never a pure virtual answered by a throw on the common face.  (The
+//! periodic \c DensitySampler carries it, as it always did.)  A REAL pair exists only at q = 0 (a q != 0 pair is complex for any structure).
+template <class T> class tTransitionSampler
+{
+public:
+    virtual ~tTransitionSampler() = default;
+    //! \brief \f$\delta\rho_\sigma(r_g)\f$ of a TRANSITION density at my points -- through the SAME route and projector as \c Rho, so a
+    //! response samples on exactly the quadrature its ground state did.  \a s = \c Spin::None asks for the total (the folded doublet).
+    //! UNCACHED, because it must not evict the SCF iterate's \f$\rho\f$ (the ground-state caches stay warm); and NEVER SYMMETRIZED, because a
+    //! perturbation may break the imposed symmetry and its response must be free to (the fold's orbit mean is a property of the ground state,
+    //! not of δρ).  The density contracts its own δD into my projector (\c tProjectableTransition): no D is handed to me.
+    //! ★ In THIS QUADRATURE'S OWN REPRESENTATION of a Bloch-q function (R3 step 3): the point route returns δρ at its points, the raster
+    //! route the periodic part \f$e^{-iq\cdot r}\delta\rho\f$ at its raster points.  Either way a PERIODIC pointwise kernel
+    //! (\f$f_{xc}[\rho_0]\f$) may multiply it, and the pair \c Matrix below is its exact adjoint -- which is all a term needs to know.  Real
+    //! at q = 0 for a Hermitian δD.
+    virtual vec_t<T> Sample(const TransitionDensity<T>& delta, const Spin& s) const=0;
+    //! \brief The transition ADJOINT of \c Sample: \f$h_{ij}=\langle\chi_i^{k+q}|\,\tilde v\,|\chi_j^k\rangle\f$ for a field \a v in
+    //! \c Sample's representation, bra (k+q) x ket (k).  \a q is the wave vector the field was sampled at (the raster route gathers a
+    //! periodic part and needs it; the point route does not).
+    virtual mat_t<T> Matrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const vec_t<T>& v, const rvec3_t& q) const=0;
+};
+
+//! \brief THE GGA RESPONSE (GGA stage 6): the transition faces' gradient twins, a capability as \c tTransitionSampler.
+template <class T> class tTransitionGradientSampler
+    : public virtual tTransitionSampler<T>
+{
+public:
+    using tTransitionSampler<T>::Matrix;
+    //! \brief \f$\partial_a\delta\rho_\sigma(r_g)\f$, a = x, y, z, of a TRANSITION density at my points: \c Sample's gradient, through the same
+    //! route and tables, likewise uncached and never symmetrized.  \a s = \c Spin::None asks for the total.
+    virtual std::array<vec_t<T>,3> SampleGradient(const TransitionDensity<T>& delta, const Spin& s) const=0;
+    //! \brief The transition \f$\{v,\mathbf W\}\f$ ADJOINT of (\c Sample, \c SampleGradient): \f$h_{ij}=\sum_g w_g\big[\overline{\chi^{k+q}_i}v_g\chi^k_j
+    //! +\mathbf W_g\cdot\nabla(\overline{\chi^{k+q}_i}\chi^k_j)\big](r_g)\f$, bra (k+q) x ket (k) -- so \f$\sum_{ij}\overline{\delta D_{ij}}h_{ij}=
+    //! \sum_g w_g\big[\overline{\delta\rho_g}v_g+\overline{\nabla\delta\rho_g}\cdot\mathbf W_g\big]\f$.  \a W is required (no "empty W means LDA").
+    virtual mat_t<T> Matrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const vec_t<T>& v, const std::array<vec_t<T>,3>& W, const rvec3_t& q) const=0;
+};
+
 //! \brief THE DENSITY-GRADIENT QUADRATURE (GGA stage 2; GGA design note §3b): a \c tDensitySampler that ALSO samples \f$\nabla\rho_\sigma\f$
 //! at its points and gathers a GGA's \f$\{v,\mathbf{w}\}\f$ field back.
 //!
@@ -338,24 +378,11 @@ public:
 //! transition pair (R2/R3) and the real TRIM block (Step 3c).  Its name is the one every periodic client already spells.
 class DensitySampler
     : public virtual tDensitySampler<dcmplx>
+    , public virtual tTransitionSampler<dcmplx>   // the response's δρ and its adjoint (R2/R3): every periodic strategy has them
 {
 public:
     using tDensitySampler<dcmplx>::Matrix;
-    //! \brief \f$\delta\rho_\sigma(r_g)\f$ of a TRANSITION density at my points (doc/LinearResponsePlan.md R2) --
-    //! through the SAME route and projector as \c Rho, so a response samples on exactly the quadrature its
-    //! ground state did.  \a s = \c Spin::None asks for the total (the folded doublet).
-    //! UNCACHED, because it must not evict the SCF iterate's \f$\rho\f$ (the ground-state caches stay warm);
-    //! and NEVER SYMMETRIZED, because a perturbation may break the imposed symmetry and its response must be
-    //! free to (the fold's orbit mean is a property of the ground state, not of δρ).
-    //! ★ COMPLEX, and in THIS QUADRATURE'S OWN REPRESENTATION of a Bloch-q function (R3 step 3): the point route
-    //! returns δρ at its points, the raster route the periodic part \f$e^{-iq\cdot r}\delta\rho\f$ at its raster
-    //! points.  Either way a PERIODIC pointwise kernel (\f$f_{xc}[\rho_0]\f$) may multiply it, and the pair
-    //! \c Matrix below is its exact adjoint -- which is all a term needs to know.  Real at q = 0 for a Hermitian δD.
-    virtual cvec_t Sample(const TransitionDensity<dcmplx>& delta, const Spin& s) const=0;
-    //! \brief The transition ADJOINT of \c Sample: \f$h_{ij}=\langle\chi_i^{k+q}|\,\tilde v\,|\chi_j^k\rangle\f$ for a
-    //! field \a v in \c Sample's representation, bra (k+q) x ket (k).  \a q is the wave vector the field was sampled
-    //! at (the raster route gathers a periodic part and needs it; the point route does not).
-    virtual mat_t<dcmplx> Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const rvec3_t& q) const=0;
+    using tTransitionSampler<dcmplx>::Matrix;
     //! The REAL-BLOCK sibling (Step 3c): a real TRIM block's quadrature runs in REAL arithmetic.
     virtual rsmat_t Matrix(const robs_t* bs, const rvec_t& v) const=0;
     using tDensitySampler<dcmplx>::MakeMatrixPullback;
@@ -431,25 +458,17 @@ template <class T> Outcome<rmat3d_t,AD::NoGradient> tDensitySampler<T>::MakeMatr
 class DensityGradientSampler
     : public virtual tDensityGradientSampler<dcmplx>
     , public virtual DensitySampler
+    , public virtual tTransitionGradientSampler<dcmplx>   // the GGA response's ∇δρ and its {v, W} adjoint (GGA stage 6)
 {
 public:
     using tDensityGradientSampler<dcmplx>::Matrix;
     using DensitySampler::Matrix;
+    using tTransitionGradientSampler<dcmplx>::Matrix;
     using tDensityGradientSampler<dcmplx>::CanPullbackMatrixGGA;
     using tDensityGradientSampler<dcmplx>::MakeMatrixPullbackGGA;
     using tDensityGradientSampler<dcmplx>::MakeMatrixVirialGGA;
     //! \copydoc tDensityGradientSampler::Matrix -- on a real TRIM block.
     virtual rsmat_t Matrix(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w) const=0;
-    //! \name THE GGA RESPONSE (GGA stage 6): the transition faces' gradient twins.
-    //!@{
-    //! \brief \f$\partial_a\delta\rho_\sigma(r_g)\f$, a = x, y, z, of a TRANSITION density at my points: \c Sample's gradient, through the same
-    //! route and tables, likewise uncached and never symmetrized.  \a s = \c Spin::None asks for the total.
-    virtual std::array<cvec_t,3> SampleGradient(const TransitionDensity<dcmplx>& delta, const Spin& s) const=0;
-    //! \brief The transition \f$\{v,\mathbf W\}\f$ ADJOINT of (\c Sample, \c SampleGradient): \f$h_{ij}=\sum_g w_g\big[\overline{\chi^{k+q}_i}v_g\chi^k_j
-    //! +\mathbf W_g\cdot\nabla(\overline{\chi^{k+q}_i}\chi^k_j)\big](r_g)\f$, bra (k+q) x ket (k) -- so \f$\sum_{ij}\overline{\delta D_{ij}}h_{ij}=
-    //! \sum_g w_g\big[\overline{\delta\rho_g}v_g+\overline{\nabla\delta\rho_g}\cdot\mathbf W_g\big]\f$.  \a W is required (no "empty W means LDA").
-    virtual mat_t<dcmplx> Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const std::array<cvec_t,3>& W, const rvec3_t& q) const=0;
-    //!@}
     //! The GGA force and virial faces on a real TRIM block (GGA stage 5c): \c tDensityGradientSampler's, in real arithmetic.
     virtual bool CanPullbackMatrixGGA(const robs_t* bs) const=0;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,

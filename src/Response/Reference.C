@@ -79,6 +79,14 @@ struct ResponseGap
     double Bound() const {return noise/gap;}
 };
 
+//! \brief What a block that stands for UNSTORED copies (\c Symmetry::GetDegeneracy > 1) may do.
+//!  * \c Refuse (the default, D5): such a block is refused at construction.  On a lattice it is an IBZ star representative, and a k+q
+//!    partner may be one of the points it stands for, which are not stored.
+//!  * \c SelfPaired: accepted, and each such block may couple only to ITSELF (\c Partners throws otherwise).  For a caller whose copies
+//!    are folded into the block's level capacity \c g, under perturbations that keep every block: an atom's \c Yl block folds its 2l+1
+//!    m partners into g = 2(2l+1) (the within-block atom response door, lane A 2026-12-20).
+enum class FoldedBlocks {Refuse, SelfPaired};
+
 class Reference
 {
 public:
@@ -88,7 +96,9 @@ public:
     //! is not resolved.  NaN = UNMEASURED (a recipe that computes no commutator): the gate then checks the
     //! gap's SIGN only, and every report says "unmeasured" rather than printing a false 0.
     //! THROWS if a block is not a star-1 Bloch block (D5).
-    Reference(std::vector<ReferenceBlock> blocks, std::unique_ptr<OccupancyRule> rule, double eigenNoise);
+    //! \a folded: what a block with copies may do (above).
+    Reference(std::vector<ReferenceBlock> blocks, std::unique_ptr<OccupancyRule> rule, double eigenNoise,
+              FoldedBlocks folded=FoldedBlocks::Refuse);
 
     size_t       NumBlocks  ()         const {return itsBlocks.size();}
     size_t       NumOrbitals(size_t b) const {return itsBlocks[b].e.size();}
@@ -136,6 +146,7 @@ private:
     std::vector<ReferenceBlock>    itsBlocks;
     std::unique_ptr<OccupancyRule> itsRule;
     double                         itsNoise;
+    FoldedBlocks                   itsFolded;
 };
 
 } // namespace

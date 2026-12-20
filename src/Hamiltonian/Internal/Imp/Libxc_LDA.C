@@ -81,7 +81,7 @@ double Libxc_LDA::GetEpsXc(double up, double dn, const Spin& s) const
 // libxc's analytic kernel; see the header for the split (it mirrors GetVxc's: separable exchange, XC_POLARIZED otherwise).
 double Libxc_LDA::GetFxc(double up, double dn, const Spin& s, const Spin& t) const
 {
-    if (!(up+dn>1e-12)) return 0.0;                     // the base class's vanishing-density guard
+    if (!(up+dn>0.0)) return 0.0;                       // GetVxc's guard, no stricter (the base class's rule): libxc thresholds both calls alike
     const double rt = t==Spin::Down ? dn : up;
     if (rt<0.0) return 0.0;                             // GetVxc clamps this channel: v does not move along it
     if (itsSeparable)

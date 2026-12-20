@@ -102,14 +102,21 @@ double VWN_Vup(double up, double dn) { return VWN_V(up,dn,0); }
 double VWN_Vdn(double up, double dn) { return VWN_V(up,dn,1); }
 
 // ---- the faces -----------------------------------------------------------------------------------------------------------
-double VWN_Correlation::GetVxc  (double rho) const { return rho>0.0 ? VWN_VP(rho)   : 0.0; }
-double VWN_Correlation::GetEpsXc(double rho) const { return rho>0.0 ? VWN_EpsP(rho) : 0.0; }
+//! ONE vanishing-density floor for EVERY face (energy, potential, kernel), so the kernel is exactly the derivative of the potential the SCF
+//! builds (ExchangeFunctional::GetFxc's rule).  Below ~1.85e-232 the kernel's forward-over-reverse intermediates (rho^-2 chains of
+//! x ~ rho^-1/6) overflow to inf - inf = NaN at every zeta (measured, lane A 2026-12-20), while the faces themselves are tiny: eps ~ v ~
+//! rho^1/6 < 1e-33 and f*delta_rho ~ rho^1/6 below this floor, invisible beside any Fock element.  1e-200 keeps a 30-decade margin.  It
+//! replaced a kernel-only 1e-12 cutoff the potential did not share, which cost Ne LDA's kernel 1.2e-7 against the FD of its own Fock.
+constexpr double kVWN_DensityFloor = 1e-200;
+
+double VWN_Correlation::GetVxc  (double rho) const { return rho>kVWN_DensityFloor ? VWN_VP(rho)   : 0.0; }
+double VWN_Correlation::GetEpsXc(double rho) const { return rho>kVWN_DensityFloor ? VWN_EpsP(rho) : 0.0; }
 
 double VWN_Correlation::GetEpsXc(double rup, double rdn, const Spin&) const
 {
     if (rup==rdn) return GetEpsXc(rup+rdn);               // exact zeta = 0: the scalar path
     const double rho=rup+rdn;
-    if (rho<=0.0) return 0.0;
+    if (!(rho>kVWN_DensityFloor)) return 0.0;
     const VWN_Point p=VWN_Physical(rup,rdn);
     return VWN_Eps(rho,(p.up-p.dn)/rho);
 }
@@ -117,14 +124,14 @@ double VWN_Correlation::GetEpsXc(double rup, double rdn, const Spin&) const
 double VWN_Correlation::GetVxc(double rup, double rdn, const Spin& s) const
 {
     if (rup==rdn) return GetVxc(rup+rdn);                 // exact zeta = 0: the scalar path
-    if (rup+rdn<=0.0) return 0.0;
+    if (!(rup+rdn>kVWN_DensityFloor)) return 0.0;
     const VWN_Point p=VWN_Physical(rup,rdn);
     return VWN_V(p.up,p.dn,s==Spin::Down ? 1 : 0);
 }
 
 double VWN_Correlation::GetFxc(double rup, double rdn, const Spin& s, const Spin& t) const
 {
-    if (!(rup+rdn>1e-12)) return 0.0;                     // vanishing density: the same guard as the base class's kernel
+    if (!(rup+rdn>kVWN_DensityFloor)) return 0.0;         // the potential's own floor, no stricter (the base class's rule)
     const VWN_Point p=VWN_KernelPoint(rup,rdn);
     void* v=reinterpret_cast<void*>(s==Spin::Down ? VWN_Vdn : VWN_Vup);
     return t==Spin::Down ? __enzyme_fwddiff<double>(v, enzyme_const, p.up, enzyme_dup, p.dn, 1.0)

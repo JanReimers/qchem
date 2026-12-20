@@ -26,6 +26,7 @@ export import qchem.Symmetry.Irrep;
 export import qchem.Symmetry.Spin;
 export import qchem.ChargeDensity.Types;   // tobs_t
 import qchem.Types;
+export import qchem.BasisSet.PairProjector;   // PairProjectableTransition: what a fitted Hartree's response projects δρ onto
 
 export namespace qchem::ChargeDensity
 {
@@ -71,28 +72,41 @@ public:
     virtual ΔGq_Map GetTransitionRepulsion(const BasisSet::cFIT_CD_ABS&) const=0;
 };
 
-//! \brief What an XC sampler projects a periodic transition density THROUGH -- the pair sibling of
-//! \c Fitting::ScalarProjector.  The sampler implements it over its own quadrature (Φ tables on the δ/Becke mesh, or
-//! the raw collocation on a raster); the transition density contracts each of its own pairs into it
-//! (\c ProjectableTransition), so δD never leaves the density.  \a q is the density's one wave vector.
-class TransitionProjector
+//! \brief A REAL (q = 0) transition density's projections onto a fitter's PAIR axis, \f$\langle c|\delta\rho\rangle\f$ for every function
+//! \f$c\f$ of \a p's basis -- exactly as a ground-state density projects itself (\c ρ::Project), δD contracted INSIDE the density into
+//! \a p's per-block forward, so it never leaves.  What a FITTED molecular Hartree's response consumes (\c Vee_FitDunlap: the Coulomb
+//! projections of δρ, lane A 2026-12-19).  Real path only: the periodic Hartree reads \c TransitionFourierDensity.
+class PairProjectableTransition
 {
 public:
-    virtual ~TransitionProjector() = default;
+    virtual ~PairProjectableTransition() = default;
+    virtual Projections Project(const BasisSet::PairProjector<double>& p) const=0;
+};
+
+//! \brief What an XC sampler projects a transition density THROUGH -- the pair sibling of \c Fitting::ScalarProjector.
+//! The sampler implements it over its own quadrature (Φ tables on the δ/Becke mesh, or the raw collocation on a raster); the
+//! transition density contracts each of its own pairs into it (\c tProjectableTransition), so δD never leaves the density.  \a q is
+//! the density's one wave vector.  TEMPLATED ON THE BLOCK SCALAR (lane A 2026-12-19; the user's 2026-12-14 orthogonality ruling): a
+//! molecule's real q = 0 transition density projects the same way.
+template <class T> class tTransitionProjector
+{
+public:
+    virtual ~tTransitionProjector() = default;
     //! This quadrature's values of ONE pair's transition density (bra x ket δD), one per coefficient.
-    virtual cvec_t Forward(const tobs_t<dcmplx>& bra, const tobs_t<dcmplx>& ket, const mat_t<dcmplx>& dD,
-                           const rvec3_t& q) const=0;
+    virtual vec_t<T> Forward(const tobs_t<T>& bra, const tobs_t<T>& ket, const mat_t<T>& dD, const rvec3_t& q) const=0;
     virtual size_t NumCoefficients() const=0;   //!< the length of every vector \c Forward returns
 };
 
-//! \brief "I can be projected pair by pair" -- the periodic transition density's face onto a \c TransitionProjector:
+//! \brief "I can be projected pair by pair" -- a transition density's face onto a \c tTransitionProjector:
 //! \f$\sum_{\rm pairs}\f$ \c Forward(bra, ket, δD, q).  NEVER symmetrized (§3d finding 5).
-class ProjectableTransition
+template <class T> class tProjectableTransition
 {
 public:
-    virtual ~ProjectableTransition() = default;
-    virtual cvec_t ProjectOnto(const TransitionProjector&) const=0;
+    virtual ~tProjectableTransition() = default;
+    virtual vec_t<T> ProjectOnto(const tTransitionProjector<T>&) const=0;
 };
+using TransitionProjector  =tTransitionProjector<dcmplx>;     //!< the periodic (Bloch) instantiation, by its old name
+using ProjectableTransition=tProjectableTransition<dcmplx>;
 
 //! The wave vector a selection rule shifts by (fractional; its \c Symmetry::WaveVectorShift face), or 0 for a rule
 //! without one -- the ONE place that question is answered, for the transition density and the terms alike.

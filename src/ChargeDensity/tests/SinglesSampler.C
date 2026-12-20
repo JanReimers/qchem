@@ -25,6 +25,8 @@ import qchem.Blaze;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
 import qchem.Mesh.Maker;              // qcMesh::SymmetrySource (the imposed-GGA Fock gate)
 import qchem.Symmetry.SymOp;
+import qchem.ChargeDensity.TransitionDensity;   // the molecular q = 0 transition density (the response faces' gate)
+import qchem.Symmetry.SelectionRule;            // Invariant
 using namespace qchem;
 using namespace qchem::ChargeDensity;
 
@@ -314,4 +316,58 @@ TEST(SinglesGradientSampler, OnAFoldedMeshTheGatherIsTheEnergysDerivativeWithout
     std::printf("  [imposed GGA] %zu points in %zu orbits; Tr(Delta H) %.12e, central difference %.12e\n", quad.size(), quad.NumOrbits(), trDH, fd);
     ASSERT_GT(std::fabs(fd), 1e-4) << "a vacuous direction would pass anything";
     EXPECT_NEAR(trDH, fd, 1e-8*std::fabs(fd)) << "H = dE/dD on the folded mesh with no Q^T on w";
+}
+
+// THE REAL TRANSITION FACES (lane A 2026-12-19; tTransitionSampler<T> / tTransitionGradientSampler<T>, templated on the block scalar): a
+// molecule's q = 0 transition density, sampled by the singles gradient sampler (which is a tTransitionGradientSampler<double> by cross-cast,
+// as the response kernel will ask).  (1) δρ and ∇δρ are the GROUND-STATE route's ρ and ∇ρ of a density with D = δD (the same tables, no
+// cache, no orbit mean -- equal to roundoff); (2) the {v, W} adjoint is the exact transpose: Σ δD_ij h_ij = Σ_g w_g (δρ_g v_g + ∇δρ_g . W_g);
+// (3) a real pair at q != 0 is refused by name.
+TEST(SinglesGradientSampler, AMoleculesTransitionDensityIsSampledAsItsGroundStateRouteAndGatheredByItsTranspose)
+{
+    Rig rig;
+    const auto sampler=MakeDensityGradientSampler(rig.fb, rig.quad);
+    const auto* ts=dynamic_cast<const tTransitionGradientSampler<double>*>(sampler.get());
+    ASSERT_TRUE(ts) << "the molecular singles sampler carries the transition faces";
+    const size_t n=rig.block->GetNumFunctions(), N=sampler->NumPoints();
+    hmat_t<double> dD(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) dD(i,j)=std::sin(0.4+0.9*i+1.3*j);   // indefinite, as a δD is
+    const Irrep ir=rig.bs->GetIrreps(Spin::None)[0];
+    const ReadOnly<hmat_t<double>> S=rig.bs->GetOverlap().Of<double>()[SpatialIrrep(rig.block->GetSymt())];
+    auto delta=AO_TransitionDensity_Factory<double>({{ir, ir, rig.block, rig.block, mat_t<double>(dD), S}}, std::make_shared<Symmetry::Invariant>());
+    const rvec_t drho=ts->Sample(*delta, Spin::None);
+    const std::array<rvec_t,3> dgrad=ts->SampleGradient(*delta, Spin::None);
+    // (1) the ground-state route on D = δD (Direct: δD is indefinite)
+    const auto gs=std::unique_ptr<tDM_CD<double>>(IrrepCD_Factory<double>(dD, rig.block, S, ir, RhoRoute::Direct));
+    const rvec_t rho=sampler->Rho(gs.get());
+    const rvec3vec_t& gUp=sampler->GradRhoPol(gs.get(), Spin::Up);
+    const rvec3vec_t& gDn=sampler->GradRhoPol(gs.get(), Spin::Down);
+    double big=0.0, d=0.0, bigG=0.0, dG=0.0;
+    for (size_t g=0; g<N; g++)
+    {
+        big=std::max(big, std::fabs(rho[g])); d=std::max(d, std::fabs(drho[g]-rho[g]));
+        const rvec3_t gr=gUp[g]+gDn[g];
+        const double a[3]={gr.x, gr.y, gr.z};
+        for (size_t k=0;k<3;k++) {bigG=std::max(bigG, std::fabs(a[k])); dG=std::max(dG, std::fabs(dgrad[k][g]-a[k]));}
+    }
+    ASSERT_GT(big, 1e-2);
+    EXPECT_LE(d,  1e-12*big)  << "δρ is the ground-state route's ρ of D = δD";
+    EXPECT_LE(dG, 1e-12*bigG) << "∇δρ is the ground-state route's ∇ρ of D = δD";
+    // (2) the exact transpose
+    rvec_t v(N); std::array<rvec_t,3> W{rvec_t(N), rvec_t(N), rvec_t(N)};
+    for (size_t g=0; g<N; g++) {v[g]=std::sin(0.3+0.21*g); for (size_t k=0;k<3;k++) W[k][g]=std::cos(0.1*k+0.13*g);}
+    const mat_t<double> h=ts->Matrix(rig.block, rig.block, v, W, rvec3_t(0,0,0));
+    double lhs=0.0, rhs=0.0, mag=0.0;
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) lhs+=dD(i,j)*h(i,j);
+    const rvec_t w8=rig.fb->Charge();
+    for (size_t g=0; g<N; g++)
+    {
+        double t=drho[g]*v[g];
+        for (size_t k=0;k<3;k++) t+=dgrad[k][g]*W[k][g];
+        rhs+=w8[g]*t; mag+=std::fabs(w8[g]*t);
+    }
+    ASSERT_GT(mag, 1e-2);
+    EXPECT_NEAR(lhs, rhs, 1e-12*mag) << "Σ δD h = Σ_g w_g (δρ v + ∇δρ . W)";
+    // (3) a real pair at q != 0
+    EXPECT_THROW((void)ts->Matrix(rig.block, rig.block, v, rvec3_t(0.25,0,0)), std::logic_error);
 }

@@ -95,6 +95,7 @@ inline std::string NoPullbackWhy(const std::string& block)
 //! same way a crystal's Bloch one does.  The periodic \c SinglesDensitySampler below adds the response and real-TRIM faces.
 template <class T> class tSinglesDensitySampler
     : public virtual tDensitySampler<T>
+    , public virtual tTransitionSampler<T>   // the response's δρ and its adjoint, either block scalar (lane A 2026-12-19)
 {
 public:
     //! \brief Built ON the \f$\delta\f$ fit basis, which IS the quadrature: it owns the points, the
@@ -129,6 +130,11 @@ public:
                            BasisSet::FoldPlan folds={});
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
+    //! δρ_σ at my points, pair by pair through the δ basis's Φ tables (\c Transition_Overlap3C<T>) -- the same tables as Rho, no cache, no
+    //! orbit mean.  ONE body for both block scalars (a molecule's real q = 0 pair, a solid's Bloch pair).
+    vec_t<T> Sample(const TransitionDensity<T>& delta, const Spin& s) const override;
+    //! Its adjoint on the same tables (\a q unused: the point route samples the Bloch-q function itself; a real pair must have q = 0).
+    mat_t<T> Matrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const vec_t<T>& v, const rvec3_t& q) const override;
     //! MY sampling slot (the δ basis samples a field ON my mesh: \c DeltaFit_IBS::Overlap -> \c SampleOn, through \c SizedField).  Mine,
     //! not the mesh's: the mesh is a shared geometry value, the slot is this run's state (controller ruling 2026-11-30).
     SamplingTarget* FourierTarget() const override {return itsQuad.GetMesh() ? &itsTarget : nullptr;}
@@ -319,11 +325,6 @@ class SinglesDensitySampler
 public:
     using tSinglesDensitySampler<dcmplx>::tSinglesDensitySampler;
     using tSinglesDensitySampler<dcmplx>::Matrix;
-    //! δρ_σ at my points, pair by pair through the δ basis's Φ tables (\c Transition_Overlap3C) -- the same
-    //! tables as Rho, no cache, no orbit mean.
-    cvec_t Sample(const TransitionDensity<dcmplx>& delta, const Spin& s) const override;
-    //! Its adjoint on the same tables (\a q unused: the point route samples the Bloch-q function itself).
-    mat_t<dcmplx> Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const rvec3_t& q) const override;
     //! The REAL-BLOCK sibling (Step 3c): a real TRIM block's \f$\Phi\f$ table is real, so its quadrature
     //! GEMM runs in REAL arithmetic -- the first place the Step-3 quadrature win is actually realized.
     rsmat_t Matrix(const robs_t* bs, const rvec_t& v) const override;
@@ -396,6 +397,7 @@ private:
 template <class T, class Base=tSinglesDensitySampler<T>> class tSinglesGradientSampler
     : public         Base
     , public virtual tDensityGradientSampler<T>
+    , public virtual tTransitionGradientSampler<T>   // the GGA response, either block scalar (lane A 2026-12-19)
 {
 public:
     tSinglesGradientSampler(typename tSinglesDensitySampler<T>::fit_t fit, BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds={});
@@ -406,6 +408,10 @@ public:
     std::optional<double> AdjointGroupResidual(const rvec3vec_t& wUp, const rvec3vec_t& wDn) const override
         {return this->itsQuad.VectorGroupResidual(wUp, wDn);}
     hmat_t<T> Matrix(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w) const override;
+    //! ∇δρ through the δ basis's transition gradient pair (\c BasisSet::Transition_GradOverlap3C<T>), pair by pair as \c Sample.
+    std::array<vec_t<T>,3> SampleGradient(const TransitionDensity<T>& delta, const Spin& s) const override;
+    //! The value adjoint plus the gradient adjoint, on the same tables (\a q unused: the point route samples the Bloch-q function itself).
+    mat_t<T> Matrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const vec_t<T>& v, const std::array<vec_t<T>,3>& W, const rvec3_t& q) const override;
     //! The GGA force's orbital side: the LDA pullback's route (\c PointSetOf) with the gradient adjoints beside the weights.
     bool CanPullbackMatrixGGA(const tobs_t<T>* bs) const override;
     Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
@@ -452,10 +458,6 @@ public:
     using tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::MakeMatrixPullbackGGA;
     using tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::MakeMatrixVirialGGA;
     rsmat_t Matrix(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w) const override {return this->template MatrixVW<double>(bs, v, w);}
-    //! ∇δρ through the δ basis's transition gradient pair (\c BasisSet::Transition_GradOverlap3C), pair by pair as \c Sample.
-    std::array<cvec_t,3> SampleGradient(const TransitionDensity<dcmplx>& delta, const Spin& s) const override;
-    //! The value adjoint plus the gradient adjoint, on the same tables (\a q unused: the point route samples the Bloch-q function itself).
-    mat_t<dcmplx> Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const std::array<cvec_t,3>& W, const rvec3_t& q) const override;
     bool CanPullbackMatrixGGA(const robs_t* bs) const override {return this->template CanGGA<double>(bs);}
     Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
                                                              const Structure* st) const override

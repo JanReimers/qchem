@@ -47,26 +47,18 @@ import qchem.Reporting;                                  // EmitFold -- this bas
 export namespace qchem::BasisSet
 {
 
-//! \brief THE PERIODIC FIT AXIS'S TWO EXTRA FACES, which only a \f$\delta\f$ basis on the complex (Bloch) axis has
-//! (2026-10-31): a REAL TRIM block contracted in real arithmetic (3c-3, \c Integrals_Overlap3C<double,dcmplx>) and the
-//! \f$(k+q,k)\f$ transition pair (\c Transition_Overlap3C).  A base that EXISTS only for \c dcmplx, so the real
+//! \brief THE PERIODIC FIT AXIS'S EXTRA FACE, which only a \f$\delta\f$ basis on the complex (Bloch) axis has
+//! (2026-10-31): a REAL TRIM block contracted in real arithmetic (3c-3, \c Integrals_Overlap3C<double,dcmplx>).  (The
+//! transition pair, \c Transition_Overlap3C<T>, moved onto \c DeltaFit_IBS itself: every axis has one, lane A 2026-12-19.)  A base that EXISTS only for \c dcmplx, so the real
 //! (molecular) instantiation does not carry capabilities it has no use for.  CRTP: the bodies are the δ basis's own
 //! (its tables, its weights), reached through \a Self.
 template <class Self, class T> class DeltaPeriodicFaces {};
 template <class Self> class DeltaPeriodicFaces<Self,dcmplx>
     : public virtual Integrals_Overlap3C<double,dcmplx>  // a REAL TRIM block (3c-3), in real arithmetic
-    , public virtual Transition_Overlap3C            // a (k+q, k) transition density on my points (the Becke/δ XC route)
 {
 public:
     //! \copydoc BasisSet::Integrals_Overlap3C::Overlap3C
     const PairProjection<double>& Overlap3C(const Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Self_().RealTensor(orb);}
-    //! \copydoc BasisSet::Transition_Overlap3C::TransitionForward
-    //! Two Φ tables from the same per-block cache the ground state fills, so a response adds no table build.
-    cvec_t TransitionForward(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                             const mat_t<dcmplx>& dD) const override {return Self_().TransitionForwardImp(bra,ket,dD);}
-    //! \copydoc BasisSet::Transition_Overlap3C::TransitionAdjoint
-    mat_t<dcmplx> TransitionAdjoint(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                    const cvec_t& v) const override {return Self_().TransitionAdjointImp(bra,ket,v);}
 private:
     const Self& Self_() const {return static_cast<const Self&>(*this);}
 };
@@ -88,15 +80,8 @@ private:
 template <class Self> class DeltaGradFaces<Self,dcmplx>
     : public virtual Integrals_GradOverlap3C<dcmplx,dcmplx>
     , public virtual Integrals_GradOverlap3C<double,dcmplx>   // a REAL TRIM block, in real arithmetic (3c-3)
-    , public virtual Transition_GradOverlap3C                 // the (k+q, k) transition pair's gradient (GGA stage 6, the response kernel)
 {
 public:
-    //! \copydoc BasisSet::Transition_GradOverlap3C::TransitionGradForward
-    cvec_t TransitionGradForward(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                 const mat_t<dcmplx>& dD) const override {return Self_().TransitionGradForwardImp(bra,ket,dD);}
-    //! \copydoc BasisSet::Transition_GradOverlap3C::TransitionGradAdjoint
-    mat_t<dcmplx> TransitionGradAdjoint(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                        const cvec_t& W) const override {return Self_().TransitionGradAdjointImp(bra,ket,W);}
     //! \copydoc BasisSet::Integrals_GradOverlap3C::GradOverlap3C
     const PairProjection<dcmplx>& GradOverlap3C(const Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override {return Self_().template GradTensor<dcmplx>(orb);}
     const PairProjection<double>& GradOverlap3C(const Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Self_().template GradTensor<double>(orb);}
@@ -124,6 +109,8 @@ template <class T> class DeltaFit_IBS
     : public virtual FIT_SF_Ortho<T>                 // the scalar-fit face with a DIAGONAL metric (R1.0; + Integrals_Overlap3C<T,T>)
     , public         DeltaPeriodicFaces<DeltaFit_IBS<T>,T>   // dcmplx only: the real TRIM block + the transition pair
     , public         DeltaGradFaces<DeltaFit_IBS<T>,T>       // the GGA's gradient 3-centre overlap, every block scalar the axis serves
+    , public virtual Transition_Overlap3C<T>         // the transition pair on my points (a molecule's real q = 0 pair too), lane A 2026-12-19
+    , public virtual Transition_GradOverlap3C<T>     // ... and its gradient (a GGA's response kernel)
     , public         IrrepBasisSetImp<T>             // GetSymmetry/GetSymt/GetIrrep
     , public         Symmetry::IdentityRepresentation<T>   // identity at E only: the points PERMUTE under an op, which is the
                                                             // orbit fold's business (a vector op), not a matrix image (S3)
@@ -135,6 +122,15 @@ public:
     // this basis divides by that diagonal, c_g = <δ_g|f>/w_g = f(r_g).)
     //! \f$\delta\f$ functions at points force nothing of their own: {e}.  The POINTS carry any group (\c qcMesh::Mesh::Forces).
     Symmetry::GroupPtr Forces() const override {return ::qchem::BasisSet::Forces(VxcFit::Delta, {}).Value();}
+    //! \copydoc BasisSet::Transition_Overlap3C::TransitionForward
+    //! Two Φ tables from the same per-block cache the ground state fills, so a response adds no table build.
+    vec_t<T> TransitionForward(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const mat_t<T>& dD) const override;
+    //! \copydoc BasisSet::Transition_Overlap3C::TransitionAdjoint
+    mat_t<T> TransitionAdjoint(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const vec_t<T>& v) const override;
+    //! \copydoc BasisSet::Transition_GradOverlap3C::TransitionGradForward
+    vec_t<T> TransitionGradForward(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const mat_t<T>& dD) const override;
+    //! \copydoc BasisSet::Transition_GradOverlap3C::TransitionGradAdjoint
+    mat_t<T> TransitionGradAdjoint(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const vec_t<T>& W) const override;
     //! \brief How a REAL orbital block is evaluated at this basis's points, when its OWN basis set's factory says so (R1.0 step 2,
     //! user ruling 2026-11-14).  The atom's blocks are radial: the factory (\c Radial::BasisSet_HF) hands a closure that fills
     //! \f$\Phi_{gi}=R_i(|r_g|)\f$ from each block's radial face, the m count living in the occupation, so the atom SCF never asks a
@@ -263,18 +259,8 @@ private:
         for (size_t g=0; g<r.size(); g++) c[g]=T(r[g]);
         return c;
     }
-    //! The real-block tensor (\c DeltaPeriodicFaces' 3c-3 overload) and the transition pair's bodies: periodic-axis work,
-    //! reached only through that base.
+    //! The real-block tensor (\c DeltaPeriodicFaces' 3c-3 overload): periodic-axis work, reached only through that base.
     const PairProjection<double>& RealTensor(const Orbital_DFT_IBS<double,dcmplx>& orb) const {return Tensor(itsO3R, itsPhiR, orb);}
-    cvec_t        TransitionForwardImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                       const mat_t<dcmplx>& dD) const;
-    mat_t<dcmplx> TransitionAdjointImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                       const cvec_t& v) const;
-    //! The transition pair's gradient (\c DeltaGradFaces, GGA stage 6): on either realization of the Φ and ∂Φ tables.
-    cvec_t        TransitionGradForwardImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                           const mat_t<dcmplx>& dD) const;
-    mat_t<dcmplx> TransitionGradAdjointImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                           const cvec_t& W) const;
     //! ONE body for both \c Overlap3C overloads, each with its own typed cache.  R2.9(i) idiom: the
     //! accessor is const and the tensor is a lazily-built, geometry-fixed cache, so the maps are \c mutable.
     //! \brief ONE BLOCK'S \f$\Phi\f$, one of two realizations (V-ONE-OF-N; exactly one populated): the DENSE table, or the shared IMAGE
@@ -369,6 +355,9 @@ private:
     // Thread-safe once-fills (the parallel Fock pass reaches them per block); a Tensor fill asks its Table, never the reverse.
     InstanceSlotMap<PhiRows<dcmplx>> itsPhi;    //!< Bloch blocks' Φ (npts x n), dense or images
     InstanceSlotMap<PhiRows<double>> itsPhiR;   //!< real TRIM blocks' Φ (3c-3)
+    //! The block-typed Φ cache: a real block's table on \c itsPhiR, a complex block's on \c itsPhi (as \c Overlap3C picks).
+    template <class U> const InstanceSlotMap<PhiRows<U>>& PhiCache() const
+    {if constexpr (std::is_same_v<U,double>) return itsPhiR; else return itsPhi;}
     //! The shared image records, one per lattice basis behind the blocks (keyed by \c BlochImageSource::ImageSource), on the images route.
     InstanceSlotMap<std::shared_ptr<const PointImages>> itsImages;
     InstanceSlotMap<PairProjection<dcmplx>> itsO3;   //!< the Bloch blocks' 3-centre tensors, built on itsPhi

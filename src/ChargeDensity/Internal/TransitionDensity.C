@@ -31,12 +31,17 @@ import qchem.Parallel;                // OuterFor (the pair loops run concurrent
 export namespace qchem::ChargeDensity
 {
 
-//! The HF sweep face, real path only: forward to the composite (or its channel view) this density wraps.
+//! The HF sweep face and the pair projection, real path only: forward to the composite (or its channel view) this density wraps.
 //! CRTP for the same reason as Blocked_HFSystem: the complex instantiation must not even DECLARE members
 //! for an operation the periodic path never has.
-template <class Self> class Transition_HFSystem : public virtual tHF_System_CD<double>
+template <class Self> class Transition_HFSystem
+    : public virtual tHF_System_CD<double>
+    , public virtual PairProjectableTransition   // a fitted Hartree's response: δρ's projections, through the same q = 0 leaves (lane A 2026-12-19)
 {
 public:
+    //! \copydoc PairProjectableTransition::Project
+    //! The q = 0 leaves ARE ordinary block densities of δD (RhoRoute::Direct), so they project exactly as a ground-state density does.
+    virtual Projections Project(const BasisSet::PairProjector<double>& p) const override {return static_cast<const Self&>(*this).Operand()->Project(p);}
     virtual void AccumulateDirectAll  (tBlockedMatrixBuilder<double>& Jall) const override {Sweep().AccumulateDirectAll(Jall);}
     virtual void AccumulateExchangeAll(tBlockedMatrixBuilder<double>& Kall) const override {Sweep().AccumulateExchangeAll(Kall);}
     virtual rvec3vec_t DirectPullback  (const Structure* st) const override {return Sweep().DirectPullback(st);}
@@ -52,11 +57,32 @@ private:
 };
 struct NoTransition_HF {};
 
-//! The two PERIODIC faces (T = dcmplx), CRTP over the concrete's pairs and wave vector: the Hartree field summed
-//! over the pairs through each KET block's B2 capability, and the sampler projection summed the same way.
+//! The sampler projection, BOTH paths (lane A 2026-12-19: a molecule's q = 0 δρ samples the same way), CRTP over the concrete's pairs and
+//! wave vector: each pair through the projector, summed in pair order.
+template <class T, class Self> class Transition_Pairs
+    : public virtual tProjectableTransition<T>
+{
+public:
+    virtual vec_t<T> ProjectOnto(const tTransitionProjector<T>& P) const override
+    {
+        const Self& me=static_cast<const Self&>(*this);
+        vec_t<T> out(P.NumCoefficients(), T(0.0));
+        const auto& pairs=me.Pairs();
+        std::vector<vec_t<T>> each(pairs.size());   // per pair, summed in pair order below (bit-identical; KAxisPlan P1)
+        qchem::OuterFor(pairs.size(), [&](size_t i)
+        {
+            const auto* p=pairs[i];
+            each[i]=P.Forward(*p->braBs, *p->ketBs, p->dD, me.WaveVector());
+        });
+        for (const vec_t<T>& v : each) out+=v;
+        return out;
+    }
+};
+
+//! The PERIODIC Hartree face (T = dcmplx), CRTP over the concrete's pairs and wave vector: the field summed over the pairs through each
+//! KET block's B2 capability.
 template <class Self> class Transition_Periodic
     : public virtual TransitionFourierDensity
-    , public virtual ProjectableTransition
 {
 public:
     virtual ΔGq_Map GetTransitionRepulsion(const BasisSet::cFIT_CD_ABS& fit) const override
@@ -74,20 +100,6 @@ public:
             each[i]=Ket(*p).TransitionRepulsion(fit, Bra(*p), p->dD, out.q);
         });
         for (const ΔGq_Map& v : each) for (const auto& [dm,c] : v.c) out.c[dm]+=c;
-        return out;
-    }
-    virtual cvec_t ProjectOnto(const TransitionProjector& P) const override
-    {
-        const Self& me=static_cast<const Self&>(*this);
-        cvec_t out(P.NumCoefficients(), dcmplx(0.0));
-        const auto& pairs=me.Pairs();
-        std::vector<cvec_t> each(pairs.size());   // per pair, summed in pair order below (bit-identical; KAxisPlan P1)
-        qchem::OuterFor(pairs.size(), [&](size_t i)
-        {
-            const auto* p=pairs[i];
-            each[i]=P.Forward(*p->braBs, *p->ketBs, p->dD, me.WaveVector());
-        });
-        for (const cvec_t& v : each) out+=v;
         return out;
     }
 private:
@@ -111,7 +123,8 @@ template <class T, class Self> using TransitionHFBase =
 template <class T> class AO_TransitionDensity
     : public virtual TransitionDensity<T>
     , public TransitionHFBase<T, AO_TransitionDensity<T>>        //!< J/K: real path, q = 0 (R1)
-    , public TransitionPeriodicBase<T, AO_TransitionDensity<T>>  //!< δV_H(G+q) + the XC sampler projection: periodic path (R3)
+    , public TransitionPeriodicBase<T, AO_TransitionDensity<T>>  //!< δV_H(G+q): periodic path (R3)
+    , public Transition_Pairs<T, AO_TransitionDensity<T>>        //!< the XC sampler projection: both paths
 {
     using rule_t=std::shared_ptr<const Symmetry::SelectionRule>;
     using pairs_t=std::vector<const TransitionBlock<T>*>;
