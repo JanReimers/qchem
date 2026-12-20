@@ -19,6 +19,7 @@ import qchem.Structure;      // Molecule, Atom
 import qchem.Matrix3D;       // Matrix3D<double>
 import qchem.Types;
 import qchem.Blaze;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 using BasisSet::PlaneWave::PlaneWave_IBS;
@@ -61,7 +62,7 @@ TEST(GTH_Table, ReproducesSilicon)
     double maxdiff=0.0;
     for (size_t i=0;i<Vref.rows();i++)
         for (size_t j=0;j<Vref.columns();j++)
-            maxdiff=std::max(maxdiff, std::abs(Vref(i,j)-Vtab(i,j)));
+            maxdiff=qchem::NanMax(maxdiff, std::abs(Vref(i,j)-Vtab(i,j)));
     EXPECT_LT(maxdiff, 1e-12) << "GTH table Si != published CP2K Si";
 }
 

@@ -24,6 +24,7 @@ import qchem.Lattice_3D;     // UnitCell, Lattice_3D, ReciprocalLattice
 import qchem.Types;
 import qchem.Blaze;
 import qchem.Math.Angular;   // SphericalLMultiplet (the +U set's harmonic convention, the reference side of the PW-3 gates)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 using BasisSet::PlaneWave::PlaneWave_IBS;
@@ -500,7 +501,7 @@ TEST_F(PlaneWaveTests, HGHSiliconHamiltonianWellFormed)
     for (size_t i=0;i<n;i++)
         for (size_t j=0;j<n;j++)
         {
-            vnlmax=std::max(vnlmax,std::abs(dcmplx(Vnl(i,j))));
+            vnlmax=qchem::NanMax(vnlmax,std::abs(dcmplx(Vnl(i,j))));
             EXPECT_NEAR(std::real(dcmplx(Vnl(i,j))), std::real(dcmplx(Vnl(j,i))), 1e-12);
             EXPECT_NEAR(std::imag(dcmplx(Vnl(i,j))),-std::imag(dcmplx(Vnl(j,i))), 1e-12);
         }
@@ -701,7 +702,7 @@ TEST_F(PlaneWaveTests, ThePWStructureFactorPullbacksAreTheFiniteDifferenceOfItsO
             auto at=[&](double s){ auto Rs=R; (k==0 ? Rs[a].x : k==1 ? Rs[a].y : Rs[a].z)+=s; std::shared_ptr<Structure> m=si.Clone(); m->MoveSites(Rs); return value(m.get()); };
             const double fd=(at(h)-at(-h))/(2*h), an = k==0 ? F[a].x : k==1 ? F[a].y : F[a].z;
             EXPECT_NEAR(an, fd, 2e-6*std::max(1.0,std::fabs(fd))) << what << ", atom " << a << " axis " << k;
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
         EXPECT_GT(largest, 1e-3) << what << " moves with the atoms";
     };

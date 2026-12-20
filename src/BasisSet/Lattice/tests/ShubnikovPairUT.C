@@ -24,6 +24,7 @@ import qchem.BasisSet.Internal.BasisSetImp;        // BasisSetImp<dcmplx>::GetCh
 import qchem.Blaze;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -84,7 +85,7 @@ void Project(const BasisSet::Complex_BS& bs, chmat_t& Du, chmat_t& Dd)
     if (const auto* imp=bs.GetImposition()) Symmetry::ProjectSpinPair(*imp, Fixture::BlockOf(bs), Du, Dd);
 }
 
-double MaxAbs(const chmat_t& A) { double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=std::max(m,std::abs(A(i,j))); return m; }
+double MaxAbs(const chmat_t& A) { double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m,std::abs(A(i,j))); return m; }
 
 const std::vector<rvec3_t> kPoints={ {0.31,1.17,-0.42}, {2.2,0.4,1.9}, {-1.3,2.6,0.8}, {0.9,-0.7,2.4} };
 } // namespace
@@ -98,7 +99,7 @@ TEST(ShubnikovPair, TheProjectedPairObeysTheFlipAndTheRotationInRealSpace)
 
     // The check has teeth: an arbitrary pair breaks the flip relation.
     const rvec3_t half(0.5*a,0.5*a,0.5*a);
-    double raw=0; for (const auto& r : kPoints) raw=std::max(raw, std::abs(Rho(b,Du,r)-Rho(b,Dd,r+half)));
+    double raw=0; for (const auto& r : kPoints) raw=qchem::NanMax(raw, std::abs(Rho(b,Du,r)-Rho(b,Dd,r+half)));
     ASSERT_GT(raw, 1e-2) << "a random pair already obeys the flip -- the fixture tests nothing";
 
     Project(*f.bs, Du, Dd);
@@ -162,7 +163,7 @@ TEST(ShubnikovPair, PlaneWaveTheProjectedPairObeysTheFlipAndTheRotationInRealSpa
     const size_t n=b.GetNumFunctions();
     chmat_t Du=RandomHermitian(n,7), Dd=RandomHermitian(n,8);
     const rvec3_t half(0.5*a,0.5*a,0.5*a);
-    double raw=0; for (const auto& r : kPoints) raw=std::max(raw, std::abs(Rho(b,Du,r)-Rho(b,Dd,r+half)));
+    double raw=0; for (const auto& r : kPoints) raw=qchem::NanMax(raw, std::abs(Rho(b,Du,r)-Rho(b,Dd,r+half)));
     ASSERT_GT(raw, 1e-2) << "a random pair already obeys the flip -- the fixture tests nothing";
 
     Project(*bs, Du, Dd);

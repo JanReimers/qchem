@@ -19,6 +19,7 @@ import qchem.Symmetry.Lattice_3D.BlochQN;          // Getk
 import qchem.Blaze;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::Gaussian::BasisSetData;
@@ -34,7 +35,7 @@ mat_t<dcmplx> RandomC(size_t n, unsigned seed)
 }
 chmat_t RandomHermitian(size_t n, unsigned seed) {const auto X=RandomC(n,seed); return blazem::declherm(0.5*(X+blazem::ctrans(X)));}
 dcmplx Tr(const mat_t<dcmplx>& A) {dcmplx t=0; for (size_t i=0;i<A.rows();i++) t+=A(i,i); return t;}
-double MaxAbs(const mat_t<dcmplx>& A) {double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=std::max(m,std::abs(A(i,j))); return m;}
+double MaxAbs(const mat_t<dcmplx>& A) {double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m,std::abs(A(i,j))); return m;}
 bool IsTRIMNotGamma(const rvec3_t& k)
 {
     auto half=[](double x){ return std::fabs(2*x-std::round(2*x))<1e-12; };
@@ -90,7 +91,7 @@ TEST(TRIMRepresentation, ARealXBlockIsARepresentationAutomaticallyAndAgreesWithT
             // answers every little-group op, and exactly as the complex block over the same functions does.
             const rmat_t got=rrep.AdjointImage(g,D);
             const mat_t<dcmplx> want=crep.AdjointImage(g,Dc);
-            double d=0; for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) d=std::max(d,std::abs(dcmplx(got(i,j),0.0)-want(i,j)));
+            double d=0; for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) d=qchem::NanMax(d,std::abs(dcmplx(got(i,j),0.0)-want(i,j)));
             EXPECT_LT(d, 1e-12) << "the real block's image must be the complex block's";
             const rsmat_t Or=blazem::declsym(0.5*(Dr+blazem::trans(Dr))*2.0);
             double tp=0; { const rmat_t L=rrep.AdjointImage(g,D)*rmat_t(Or), R=rmat_t(D)*rrep.Image(g,Or); for (size_t i=0;i<n;i++) tp+=L(i,i)-R(i,i); }

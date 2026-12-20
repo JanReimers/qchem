@@ -30,6 +30,7 @@ import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands it
 import qchem.Symmetry.Factory;                         // BlochFactory (the shared-KB gate's blocks through the primary ctor)
 import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // MakeRasterLadder (ditto: one ladder per block, different balls)
 import qchem.BasisSet.Gaussian.Lattice.SeparablePPStore; // the run's shared KB matrices (OpenWork row 288)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -139,7 +140,7 @@ TEST(GPW_Force, TheHartreeForceAtFixedDIsTheCoulombTensorsPullback)
             const double fd=(4.0*central(a,c,0.5*h)-central(a,c,h))/3.0;   // Richardson (h, h/2)
             const double an= c==0 ? G[a].x : c==1 ? G[a].y : G[a].z;
             std::printf("  [GPW Hartree pullback] atom %zu %c  analytic % .10e  FD % .10e  diff %.2e\n", a, "xyz"[c], an, fd, an-fd);
-            big=std::max(big,std::fabs(fd)); worst=std::max(worst,std::fabs(an-fd));
+            big=qchem::NanMax(big,std::fabs(fd)); worst=qchem::NanMax(worst,std::fabs(an-fd));
         }
     ASSERT_GT(big, 1e-4) << "a vanishing force cannot show the chain is wired";
     EXPECT_LT(worst, 1e-6*big) << "the GPW Hartree force at fixed D is not its energy's finite difference";
@@ -206,7 +207,7 @@ TEST(GPW_Force, ThePPForcesAndVirialsAtFixedDAreTheirFiniteDifferences)
         for (int t=0;t<3;t++)
         {
             std::printf("  [GPW PP] %-10s %-5s analytic % .10e  FD % .10e  diff %.2e\n", what, kName[t], an[t], fd[t], an[t]-fd[t]);
-            big[t]=std::max(big[t],std::fabs(fd[t])); worst[t]=std::max(worst[t],std::fabs(an[t]-fd[t]));
+            big[t]=qchem::NanMax(big[t],std::fabs(fd[t])); worst[t]=qchem::NanMax(worst[t],std::fabs(an[t]-fd[t]));
         }
     };
     const double h=5e-4;
@@ -275,7 +276,7 @@ TEST(GPW_Force, TheRawRasterGathersPullbackAndVirialAreItsFiniteDifference)
             auto central=[&](double s){ rvec3_t e(0,0,0); (c==0 ? e.x : c==1 ? e.y : e.z)=s; return (energy(CellOf(a,e))-energy(CellOf(a,-1.0*e)))/(2*s); };
             const double fd=(4.0*central(0.5*h)-central(h))/3.0, an=Comp(G[a],c);   // Richardson: the rough field's h^2 term is ~1e-6 relative
             std::printf("  [GPW raw gather] atom %zu %c  analytic % .10e  FD % .10e  diff %.2e\n", a, "xyz"[c], an, fd, an-fd);
-            big=std::max(big,std::fabs(fd)); worst=std::max(worst,std::fabs(an-fd));
+            big=qchem::NanMax(big,std::fabs(fd)); worst=qchem::NanMax(worst,std::fabs(an-fd));
         }
     for (int u=0;u<3;u++)
         for (int w=0;w<3;w++)
@@ -283,7 +284,7 @@ TEST(GPW_Force, TheRawRasterGathersPullbackAndVirialAreItsFiniteDifference)
             auto central=[&](double s){ return (energy(StrainedOf(u,w,s))-energy(StrainedOf(u,w,-s)))/(2*s); };
             const double fd=(4.0*central(0.5*h)-central(h))/3.0, an=V(u+1,w+1);
             std::printf("  [GPW raw gather] strain %c%c  analytic % .10e  FD % .10e  diff %.2e\n", "xyz"[u], "xyz"[w], an, fd, an-fd);
-            big=std::max(big,std::fabs(fd)); worst=std::max(worst,std::fabs(an-fd));
+            big=qchem::NanMax(big,std::fabs(fd)); worst=qchem::NanMax(worst,std::fabs(an-fd));
         }
     ASSERT_GT(big, 1e-3) << "a vanishing derivative cannot show the walk is wired";
     EXPECT_LT(worst, 1e-6*big) << "the raw gather's pullback / virial at fixed v and D is not its finite difference";
