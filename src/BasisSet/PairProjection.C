@@ -88,6 +88,11 @@ template <class T> struct PairProjection
     };
     std::vector<Column> columns;   //!< plane-wave delta support; one per fit function (empty for dense/GPW)
     double              volume=0.0;//!< cell volume \f$\Omega\f$ (the \f$1/\Omega\f$ normalisation)
+    //! The bytes the MATRIX-FREE closures below hold that no other tally counts, STATED BY THE PRODUCER (only it knows what its closures
+    //! captured; D-CACHE-BYTES-MATRIXFREE (2), lane G 2026-12-20).  Storage the closures SHARE is counted once here, and storage another
+    //! object owns (the fit grid the caller handed in, the lattice basis, the screener) is counted at that owner, not here.  0 for the
+    //! dense and plane-wave realizations, whose bytes are their members.  Read by the cache tally (\c BasisCache's \c BytesOf).
+    double              heldBytes=0.0;
 
     //! \brief MATRIX-FREE realization (GPW analytic collocation): applies the density-to-\f$\tilde\rho\f$
     //! map to \f$D\f$ WITHOUT materializing a per-column tensor -- the basis
