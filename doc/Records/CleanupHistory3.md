@@ -2796,3 +2796,15 @@ inserts, SG Z54 99714: an atom registers every channel before its first integral
 The live row, verbatim:
 
 | **R2.23** | Atomic Rk cache sizes by incremental `LMax` discovery + evict-on-register (`Cache4::Register`, `Rk::isSupported`) | Demand-grow: basis declares worst-case `sym_t` at registration, `Rk` grows monotonically, eviction deleted; bit-identical · H2 R2.23 |
+
+## ✅ V-RESPONSE-STATE (closed 2026-12-19, lane H; the work landed 2026-12-13 as land71 + land72)
+
+**Verdict (re-checked against main a9be82e2a).**  All three states the row named are gone from the terms:
+- `Vee_Hartree::itsDeltaField` now lives in `VeeResponse` (`Hamiltonian/Internal/Imp/Vee_Fit.C`), an immutable `TermResponse` built once per δ by `VeeLinearisation::ForDelta`; its `GetMatrix` is a pure read.
+- `Dynamic_HF_HT_Imp::itsResponseJKs` is deleted (a grep finds no trace).
+- `tVxc_DFT<dcmplx>::itsBloch` keeps only the shared sampler pointer (the periodic face of `itsSampler`, set in the constructor); f_xc and δv moved into `LDALinearisation` / its response.  The member was still declared `mutable` though nothing writes it after construction; lane-h-respstate drops the `mutable`.
+Stage 1 (land71, 863f47ae5): a response read before its refresh throws (Vee_Response, HF), and HF reads its slot with `.at()`.  Stage 2 (land72, 763186445 + hub snapshot 25a822284, user ruling 2026-12-12 "Approve stage 2"): `tResponse_HT::Linearise(wholeBasis, D0)` returns a `TermLinearisation` the kernel holds, and `ForDelta(δ)` an immutable `TermResponse`; any number of δ may be in flight (gate `ResponseKernel.TwoDeltasInFlightEqualTheSerialPair`).  Both landings: 0 movers in short, long and the day-23 cloud tiers.  Shape note: side-session notes `lane-h-V-RESPONSE-STATE-shape.md`.
+
+The live row, verbatim:
+
+| [G8] **V-RESPONSE-STATE** | The response faces repeat V1.41's disease: `Vee_Hartree::itsDeltaField`, `tVxc_DFT<dcmplx>::itsBloch` (f_xc, δv) and `Dynamic_HF_HT_Imp::itsResponseJKs` are term state keyed on the last δ's serial (lane S 2026-11-06, the V1.41 note).  V1.41's row does not cover them | Decide with V1.41 stage 3 whether `tResponse_HT` takes the same shape; `lane-s-v141-stages-2-3.md` |
