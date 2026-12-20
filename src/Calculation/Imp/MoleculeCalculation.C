@@ -493,16 +493,8 @@ void MoleculeCalculation::RebuildSampling()
     KeepStageDensity(*wf, "MoleculeCalculation");   // rho(r) and m(r) together (the base owns them); the zero m(r) under imposed SU(2)
 
     itsOccupied.clear();
-    for (const auto& [irr, os] : wf->OrbitalBlocks())
-        for (const auto* o : os.Iterate())   // Iterate() yields const Orbital*
-            if (o->IsOccupied())
-            {
-                // An Orbital IS a DifferentiableFunction<double> (cast between abstract faces, per CLAUDE.md).
-                const auto* phi = &RequireFace<df_t>(o, "MoleculeCalculation occupied orbitals", "an orbital");
-                itsOccupied.push_back({o->GetEigenEnergy(), phi});
-            }
-    std::sort(itsOccupied.begin(), itsOccupied.end(),
-              [](const occ_t& a, const occ_t& b){ return a.first < b.first; });   // ascending energy
+    for (const auto& [e, o] : WalkOccupied())   // ascending energy; an Orbital IS a DifferentiableFunction<double> (abstract -> abstract)
+        itsOccupied.push_back({e, &RequireFace<df_t>(o, "MoleculeCalculation occupied orbitals", "an orbital")});
 
     itsLevels.clear();
     for (const auto& lo : WalkLevels())   // the neutral walk: this list's index i is MakeLevels' index i

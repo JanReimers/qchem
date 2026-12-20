@@ -380,15 +380,8 @@ void AtomCalculation::RebuildSampling()
     KeepStageDensity(*wf, "AtomCalculation");   // rho(r) and m(r), the NEW attempt's, built together (the base owns them)
 
     itsOccupied.clear();
-    for (const auto& [irr, os] : wf->OrbitalBlocks())
-        for (const auto* o : os.Iterate())
-            if (o->IsOccupied())
-            {
-                const auto* phi = &RequireFace<sf_t>(o, "AtomCalculation occupied orbitals", "an orbital");
-                itsOccupied.push_back({o->GetEigenEnergy(), phi});
-            }
-    std::sort(itsOccupied.begin(), itsOccupied.end(),
-              [](const occ_t& a, const occ_t& b){ return a.first < b.first; });
+    for (const auto& [e, o] : WalkOccupied())   // ascending energy
+        itsOccupied.push_back({e, &RequireFace<sf_t>(o, "AtomCalculation occupied orbitals", "an orbital")});
 }
 
 
