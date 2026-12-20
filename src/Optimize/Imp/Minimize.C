@@ -3,6 +3,7 @@ module qchem.Optimize.Minimize;
 import std.compat;
 import qchem.Blaze;
 import qchem.Reporting;
+import qchem.NanMax;
 
 namespace qchem::Optimize
 {
@@ -10,7 +11,7 @@ namespace qchem::Optimize
 namespace
 {
 std::string Sci(double x) {char b[32]; std::snprintf(b, sizeof b, "%.3g", x); return b;}
-double MaxAbs(const rvec_t& v) {double m=0.0; for (double x : v) m=std::max(m, std::fabs(x)); return m;}
+double MaxAbs(const rvec_t& v) {double m=0.0; for (double x : v) m=NanMax(m, std::fabs(x)); return m;}   // a NaN component never reads as small (D-NAN-SWALLOW-PROD)
 double Rms(const rvec_t& v)    {return v.size() ? blazem::norm(v)/std::sqrt(double(v.size())) : 0.0;}
 }
 

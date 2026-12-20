@@ -417,6 +417,11 @@ TEST(Minimize, TheConventionalRuleJudgesGradientThenStepOrValue)
     EXPECT_EQ(rule.Judge({1, 1.0, &small, &long_, 1e-3}),   D::Continue)  << "a long step and a large change";
     EXPECT_EQ(rule.Judge({1, 1.0, &big, &tiny, 0.0}),       D::Continue)  << "the gradient fails";
     EXPECT_EQ(rule.Judge({5, 1.0, &big, &tiny, 0.0}),       D::Budget);
+    // A NaN component never reads as small (D-NAN-SWALLOW-PROD): std::max dropped it, so a step {1e-4, NaN} read as a short step and stopped.
+    const double nan=std::numeric_limits<double>::quiet_NaN();
+    const rvec_t nanStep=Vec({1e-4, nan}), nanGrad=Vec({1e-5, nan});
+    EXPECT_EQ(rule.Judge({1, 1.0, &small, &nanStep, 1e-3}), D::Continue)  << "a NaN step is not a short step";
+    EXPECT_EQ(rule.Judge({1, 1.0, &nanGrad, &tiny, 0.0}),   D::Continue)  << "a NaN gradient is not a small one";
 }
 
 INSTANTIATE_TEST_SUITE_P(Minimize, BothSteppers, ::testing::Values(Algo::BFGS_RFO, Algo::L_BFGS),
