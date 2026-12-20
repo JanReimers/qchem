@@ -9,6 +9,7 @@ import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage f
 import qchem.PairRoutingNearNullPolicy;   // policy PairRoutingNearNull: the routing tolerance against the near-null directions (switches a derived route)
 import qchem.ConditioningVerdictPolicy;   // policy ConditioningVerdict: the raster and ball against the near-null directions
 import std.compat;
+import qchem.NanMax;   // NanMax: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
 
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;   // tGPW_IBS<double>: the real Gamma block over it
@@ -2612,9 +2613,13 @@ template <class M> void FoldΔH(const std::vector<M>& a, const std::vector<M>& b
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
         {
             const double d=std::abs(ΔH(i,j));
-            largest=std::max(largest,d);
+            largest=NanMax(largest,d);
             if (d>T.maxAbsΔH) { T.maxAbsΔH=d; T.maxElement.spin=spin; T.maxElement.block=block; T.maxElement.i=i; T.maxElement.j=j; T.maxElement.absD=std::abs(sb.D(i,j)); }
         }
+        // A NaN element would read as "identical" (largest 0) and be skipped: said instead, where it is first seen (D-NAN-SWALLOW-PROD).
+        if (std::isnan(largest))
+            throw std::runtime_error("GridAudit: term '"+T.label+"' has a NaN ΔH element in block "+std::to_string(block)+" ("+spin
+                                     +") -- the term went NaN on the run or the reference; no grid raise can answer it");
         if (largest==0.0) continue;   // an analytic term: identical on both sides
         hmat_t<dcmplx> H(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) H(i,j)=ΔH(i,j);
@@ -3364,7 +3369,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                     for (size_t r=0;r<n;r++) for (size_t c=r;c<n;c++)
                     {
                         const dcmplx x = (db.empty() ? dcmplx(0.0) : db[k](r,c)) - (da.empty() ? dcmplx(0.0) : da[k](r,c));
-                        worst=std::max(worst, std::abs(x));
+                        worst=NanMax(worst, std::abs(x));   // a NaN reaches the climb, which refuses it (D-NAN-SWALLOW-PROD)
                     }
                 }
                 return Distance::Ok(worst);
@@ -3519,7 +3524,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                 for (size_t k=0;k<A.size();k++)
                 {
                     if (A[k].rows()!=B[k].rows()) throw std::logic_error("CalibrateRasters: two density-ball references hand back blocks of different sizes");
-                    for (size_t r=0;r<A[k].rows();r++) for (size_t c=r;c<A[k].rows();c++) worst=std::max(worst, std::abs(B[k](r,c)-A[k](r,c)));
+                    for (size_t r=0;r<A[k].rows();r++) for (size_t c=r;c<A[k].rows();c++) worst=NanMax(worst, std::abs(B[k](r,c)-A[k](r,c)));
                 }
                 return worst;
             };
@@ -4292,6 +4297,9 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         // Matched by the ENERGY ENTRIES, not the label: a raster term's description states its own point count, which is what differs.
         if (eRun[t].entries!=eRef[t].entries)
             throw std::logic_error("GridAudit: term "+std::to_string(t)+" reports '"+eRun[t].entries+"' here, '"+eRef[t].entries+"' on the reference");
+        if (!std::isfinite(eRun[t].E) || !std::isfinite(eRef[t].E))   // a NaN term never reads as a small difference (D-NAN-SWALLOW-PROD)
+            throw std::runtime_error("GridAudit: term '"+eRun[t].label+"' reads E = "+std::to_string(eRun[t].E)+" on the run and "
+                                     +std::to_string(eRef[t].E)+" on the reference -- a non-finite term energy no grid raise can answer");
         R.terms.push_back({eRun[t].label, eRun[t].entries, 0.0, eRun[t].E-eRef[t].E, eRun[t].E});
         R.ΔE+=eRun[t].E-eRef[t].E;
     }
@@ -4581,13 +4589,19 @@ SolidCalculation::HubbardLoopResult SolidCalculation::ConvergeHubbardU(const SCF
         std::vector<double> Unext=Ucur;
         for (const auto& e : R.last) Unext[e.manifold]=e.U*eV;
         double dmax=0.0;
-        for (size_t M : R.estimated) dmax=std::max(dmax, std::abs(Unext[M]-Ucur[M]));
+        for (size_t M : R.estimated) dmax=NanMax(dmax, std::abs(Unext[M]-Ucur[M]));   // a NaN estimate never reads as dU = 0 (D-NAN-SWALLOW-PROD)
         R.U_eV.push_back(Unext);
         {
             std::ostringstream os;
             os<<"["<<who<<" loop "<<n<<"] U"<<(LR?"":"_eff")<<"(eV):"; for (size_t M : R.estimated) os<<" "<<std::fixed<<std::setprecision(4)<<Unext[M];
             os<<"  max|dU|="<<std::setprecision(5)<<dmax<<(itsImp->converged ? "" : "  (SCF NOT converged)");
             std::cout<<os.str()<<std::endl;
+        }
+        if (std::isnan(dmax))   // a NaN U is never applied: the loop stops NOT converged, saying why (as a failed response does)
+        {
+            R.failure="a NaN U estimate (the estimator's output) -- not applied";
+            std::cout<<"["<<who<<" loop "<<n<<"] "<<R.failure<<"; the loop stops"<<std::endl;
+            break;
         }
         if (dmax<loop.tolU_eV) { R.converged=true; break; }
         if (n+1==loop.maxOuter) break;

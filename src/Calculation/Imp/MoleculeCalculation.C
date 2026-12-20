@@ -4,6 +4,7 @@ module;
 module qchem.MoleculeCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
+import qchem.NanMax;   // NanMax: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
 import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
@@ -596,6 +597,9 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
             // Matched by the ENERGY ENTRIES, not the label: a mesh term's description states its own point count, which is what differs.
             if (eRun[t].entries!=eRef[t].entries)
                 throw std::logic_error("MeshAudit: term "+std::to_string(t)+" reports '"+eRun[t].entries+"' here, '"+eRef[t].entries+"' on the reference");
+            if (!std::isfinite(eRun[t].E) || !std::isfinite(eRef[t].E))   // a NaN term never reads as a small difference (D-NAN-SWALLOW-PROD)
+                throw std::runtime_error("MeshAudit: term '"+eRun[t].label+"' reads E = "+std::to_string(eRun[t].E)+" on the run and "
+                                         +std::to_string(eRef[t].E)+" on the reference -- a non-finite term energy no grid raise can answer");
             R.terms.push_back({eRun[t].label, eRun[t].entries, 0.0, eRun[t].E-eRef[t].E, eRun[t].E});
             R.ΔE+=eRun[t].E-eRef[t].E;
         }
@@ -957,7 +961,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                 if (!pa.climbed[t]) continue;   // a Hartree the mesh cannot size (HartreeConvergesWithMesh)
                 if (onE)
                 {
-                    worst=std::max(worst, std::fabs(pa.E[t]-pb.E[t]));
+                    worst=NanMax(worst, std::fabs(pa.E[t]-pb.E[t]));   // a NaN reaches the climb, which refuses it (D-NAN-SWALLOW-PROD)
                     if (pa.E[t]!=pb.E[t]) scale=std::max({scale, std::fabs(pa.E[t]), std::fabs(pb.E[t])});
                     continue;
                 }
@@ -966,7 +970,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                     const auto& x=pa.H[t][k]; const auto& y=pb.H[t][k];
                     for (size_t r=0;r<x.rows();r++) for (size_t q=r;q<x.columns();q++)
                     {
-                        worst=std::max(worst, std::fabs(x(r,q)-y(r,q)));
+                        worst=NanMax(worst, std::fabs(x(r,q)-y(r,q)));
                         if (x(r,q)!=y(r,q)) scale=std::max({scale, std::fabs(x(r,q)), std::fabs(y(r,q))});
                     }
                 }

@@ -4,6 +4,7 @@ module;
 module qchem.AtomCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
+import qchem.NanMax;   // NanMax: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
 import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
@@ -865,7 +866,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
             const auto& ea=probe(a); const auto& eb=probe(b);
             if (ea.size()!=eb.size()) throw std::logic_error("AtomCalculation::PilotGrids: two grids hand back different term lists");
             double worst=0.0;
-            for (size_t t=0;t<ea.size();t++) worst=std::max(worst, std::fabs(ea[t]-eb[t]));
+            for (size_t t=0;t<ea.size();t++) worst=NanMax(worst, std::fabs(ea[t]-eb[t]));   // a NaN reaches the climb, which refuses it (D-NAN-SWALLOW-PROD)
             return worst;
         };
         // THE CLIMB (V-PILOT-CLIMB step 3, controller 2026-12-12): qchem.Climb with the PER-AXIS stop -- each axis climbs alone, the earlier
