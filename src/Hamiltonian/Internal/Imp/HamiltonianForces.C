@@ -113,31 +113,26 @@ template <class T> rmat3d_t PulayVirial(const tbs_t<T>* bs, const BlockedMatrix&
     const OverlapTerm<T> S(who);
     return static_cast<const tStatic_VC<T>&>(S).VirialBlocks(b.list(), st);
 }
-//! A term's name: the first non-blank line of its Write, trimmed.
-template <class Term> std::string NameOf(const Term& t)
+//! A term's name: the walk's one label, "(unnamed term)" when it writes none.
+template <class T> std::string NameOf(const TermView<T>& t)
 {
-    std::ostringstream os; t.Write(os);
-    std::istringstream in(os.str());
-    for (std::string line; std::getline(in, line); )
-        if (const auto b=line.find_first_not_of(" \t"); b!=std::string::npos) return line.substr(b);
-    return "(unnamed term)";
+    const std::string l=t.Label();
+    return l.empty() ? std::string("(unnamed term)") : l;
 }
 } // namespace
 
 template <class T> std::vector<std::string> tHamiltonianImp<T>::MissingGradients(const tbs_t<T>* bs, const Structure* st) const
 {
     std::vector<std::string> out;
-    auto ask=[&](const auto& t)
+    auto ask=[&](const TermView<T>& t)
     {
-        if (const auto* g=dynamic_cast<const tGeometryGradient_HT<T>*>(&t))
+        if (const auto* g=t.template As<tGeometryGradient_HT<T>>())
         {
             if (std::string m=g->MissingGradient(bs, st); !m.empty()) out.push_back(m);
         }
         else out.push_back(NameOf(t)+": no geometry gradient (the term has no tGeometryGradient_HT face yet)");
     };
-    for (const auto& t : itsSHTs)   ask(*t);
-    for (const auto& t : itsDHTs)   ask(*t);
-    for (const auto& t : itsHF_HTs) ask(*t);
+    ForEachTerm(ask);
     if (!bs) out.push_back("Pulay, Tr(W dS/dR): no basis to differentiate");
     else ForEachBlock(bs, [&](const auto* b)
         { if (!b->CanPullbackOverlap()) out.push_back("Pulay, Tr(W dS/dR): the basis block "+b->Name()+" gives no overlap pullback"); });
@@ -155,10 +150,8 @@ template <class T> rvec3vec_t tHamiltonianImp<T>::MakeForces(const tbs_t<T>* bs,
         throw std::logic_error("Hamiltonian::Forces: asked of a Hamiltonian that cannot give one (MissingGradients() says so):"+why);
     }
     rvec3vec_t F(st->GetNumAtoms(), rvec3_t(0,0,0));
-    auto add=[&](const auto& t){ RequireFace<tGeometryGradient_HT<T>>(t, "Hamiltonian forces / virial", "a term").AddForces(F, D, st); };
-    for (const auto& t : itsSHTs)   add(*t);
-    for (const auto& t : itsDHTs)   add(*t);
-    for (const auto& t : itsHF_HTs) add(*t);
+    auto add=[&](const TermView<T>& t){ RequireFace<tGeometryGradient_HT<T>>(t.Term(), "Hamiltonian forces / virial", "a term").AddForces(F, D, st); };
+    ForEachTerm(add);
     const rvec3vec_t g=PulayPullback(bs, W, st, "Hamiltonian::Forces");
     if (g.size()!=F.size()) throw std::logic_error("Hamiltonian::Forces: the Pulay sum and the force array differ in atom count");
     for (size_t A=0;A<F.size();A++) F[A]+=g[A];
@@ -169,17 +162,15 @@ template <class T> std::vector<TermForce> tHamiltonianImp<T>::MakeTermForces(con
 {
     if (!st || !D) throw std::invalid_argument("Hamiltonian::MakeTermForces: needs the structure and the density matrix");
     std::vector<TermForce> out;
-    auto one=[&](const auto& t)
+    auto one=[&](const TermView<T>& t)
     {
         TermForce f{NameOf(t), "", {}};
-        const auto* g=dynamic_cast<const tGeometryGradient_HT<T>*>(&t);
+        const auto* g=t.template As<tGeometryGradient_HT<T>>();
         f.missing = g ? g->MissingGradient(bs, st) : f.label+": no geometry gradient (the term has no tGeometryGradient_HT face yet)";
         if (f.missing.empty()) { f.F=rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)); g->AddForces(f.F, D, st); }
         out.push_back(std::move(f));
     };
-    for (const auto& t : itsSHTs)   one(*t);   // MakeTermEnergies' order: static, then dynamic ...
-    for (const auto& t : itsDHTs)   one(*t);
-    for (const auto& t : itsHF_HTs) one(*t);   // ... then the whole-system HF terms, which MakeTermEnergies leaves out (its grid audit has no raster in them)
+    ForEachTerm(one);   // MakeTermEnergies' order, term for term: static, dynamic, then the whole-system HF terms
     return out;
 }
 
@@ -188,17 +179,15 @@ template <class T> std::vector<TermForce> tHamiltonianImp<T>::MakeTermForces(con
 template <class T> std::vector<std::string> tHamiltonianImp<T>::MissingVirials(const tbs_t<T>* bs, const Structure* st) const
 {
     std::vector<std::string> out;
-    auto ask=[&](const auto& t)
+    auto ask=[&](const TermView<T>& t)
     {
-        if (const auto* g=dynamic_cast<const tStrainGradient_HT<T>*>(&t))
+        if (const auto* g=t.template As<tStrainGradient_HT<T>>())
         {
             if (std::string m=g->MissingVirial(bs, st); !m.empty()) out.push_back(m);
         }
         else out.push_back(NameOf(t)+": no virial (the term has no tStrainGradient_HT face yet)");
     };
-    for (const auto& t : itsSHTs)   ask(*t);
-    for (const auto& t : itsDHTs)   ask(*t);
-    for (const auto& t : itsHF_HTs) ask(*t);
+    ForEachTerm(ask);
     if (!bs) out.push_back("Pulay, Tr(W dS/dε): no basis to differentiate");
     else ForEachBlock(bs, [&](const auto* b)
         { if (!b->CanVirialOverlap()) out.push_back("Pulay, Tr(W dS/dε): the basis block "+b->Name()+" gives no overlap virial"); });
@@ -215,10 +204,8 @@ template <class T> rmat3d_t tHamiltonianImp<T>::MakeVirial(const tbs_t<T>* bs, c
         throw std::logic_error("Hamiltonian::Stress: asked of a Hamiltonian that cannot give one (MissingVirials() says so):"+why);
     }
     rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
-    auto add=[&](const auto& t){ RequireFace<tStrainGradient_HT<T>>(t, "Hamiltonian forces / virial", "a term").AddVirial(V, D, st); };
-    for (const auto& t : itsSHTs)   add(*t);
-    for (const auto& t : itsDHTs)   add(*t);
-    for (const auto& t : itsHF_HTs) add(*t);
+    auto add=[&](const TermView<T>& t){ RequireFace<tStrainGradient_HT<T>>(t.Term(), "Hamiltonian forces / virial", "a term").AddVirial(V, D, st); };
+    ForEachTerm(add);
     const rmat3d_t vs=PulayVirial(bs, W, st, "Hamiltonian::Stress");
     for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)-=vs(a,b);
     return V;
@@ -228,17 +215,15 @@ template <class T> std::vector<TermVirial> tHamiltonianImp<T>::MakeTermVirials(c
 {
     if (!st || !D) throw std::invalid_argument("Hamiltonian::MakeTermVirials: needs the structure and the density matrix");
     std::vector<TermVirial> out;
-    auto one=[&](const auto& t)
+    auto one=[&](const TermView<T>& t)
     {
         TermVirial v{NameOf(t), "", rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
-        const auto* g=dynamic_cast<const tStrainGradient_HT<T>*>(&t);
+        const auto* g=t.template As<tStrainGradient_HT<T>>();
         v.missing = g ? g->MissingVirial(bs, st) : v.label+": no virial (the term has no tStrainGradient_HT face yet)";
         if (v.missing.empty()) g->AddVirial(v.V, D, st);
         out.push_back(std::move(v));
     };
-    for (const auto& t : itsSHTs)   one(*t);   // MakeTermForces' order
-    for (const auto& t : itsDHTs)   one(*t);
-    for (const auto& t : itsHF_HTs) one(*t);
+    ForEachTerm(one);   // MakeTermForces' order
     return out;
 }
 

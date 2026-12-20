@@ -48,6 +48,9 @@ public:
     virtual double  GetFxc  (double up, double dn, const Spin& s, const Spin& t) const override;
 
     virtual std::ostream& Write(std::ostream&) const override;
+    //! libxc's own KIND for this id: XC_EXCHANGE {Exchange}, XC_CORRELATION {Correlation}, XC_EXCHANGE_CORRELATION both; THROWS on a kind
+    //! that is none of these (a kinetic functional has no business in an XC term).
+    virtual TermRoles Role() const override;
     //! Is this id a WHOLE exchange-correlation functional (libxc kind XC_EXCHANGE_CORRELATION: PADE / LDA_XC_TETER93), rather than an
     //! exchange or a correlation part?  The factory adds Dirac exchange to a correlation id, and must not to an XC one.
     bool IsExchangeCorrelation() const;

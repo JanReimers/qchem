@@ -414,6 +414,7 @@ public:
 export import qchem.ChargeDensity;
 export import qchem.Energy;
 export import qchem.Hamiltonian.Types;
+export import qchem.Hamiltonian.TermRole;
 export import qchem.Hamiltonian.HubbardEstimator;
 export import qchem.Hamiltonian.HubbardUTarget;
 export import qchem.Hamiltonian.HubbardChannels;
@@ -441,6 +442,7 @@ namespace qchem::Hamiltonian {
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
         virtual bool PreservesReal () const;
+        virtual TermRoles Role() const=0;
     };
     template <class T> class tDynamic_HT : public virtual Streamable , public virtual tDynamic_CC<T> , public virtual HT_BlockOwner<T> {
     public:
@@ -450,6 +452,7 @@ namespace qchem::Hamiltonian {
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
         virtual bool PreservesReal () const;
+        virtual TermRoles Role() const=0;
     };
     template <class T> class tDynamic_HF_HT : public virtual Streamable {
     public:
@@ -459,6 +462,7 @@ namespace qchem::Hamiltonian {
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
         virtual bool PreservesReal () const;
+        virtual TermRoles Role() const=0;
     };
     template <class T> class TermResponse {
     public:

@@ -68,6 +68,7 @@ public:
         te.Add("Kinetic", t, EnergyRole::Kinetic, t);   // linear: E == Tr(D T), so its band correction is 0
     }
 
+    virtual TermRoles Role() const override {return TermRole::Kinetic;}
     virtual std::ostream& Write(std::ostream& os) const override
     {
         return os << "    Kinetic energy 1/2<p^2>." << std::endl;

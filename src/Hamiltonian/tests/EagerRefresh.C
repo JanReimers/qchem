@@ -47,6 +47,7 @@ public:
     virtual void BuildBlocks(const rbs_t*, const ρ*) const override {++slotPreps;}
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
     virtual std::ostream& Write(std::ostream& os) const override {return os;}
+    virtual TermRoles     Role() const override {return TermRole::External;}   // a spy plays no physical role
 private:
     rsmat_t itsM;
 };
@@ -67,6 +68,7 @@ public:
     virtual void BuildBlocks(const rbs_t*, const ρ*) const override {}                 // no cache: no slots
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
     virtual std::ostream& Write(std::ostream& os) const override {return os;}
+    virtual TermRoles     Role() const override {return TermRole::External;}   // a spy plays no physical role
 private:
     rsmat_t itsM;
 };
@@ -81,6 +83,7 @@ public:
     virtual void BuildBlocks(const rbs_t*, const ρ*) const override {++slotPreps;}
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
     virtual std::ostream& Write(std::ostream& os) const override {return os;}
+    virtual TermRoles     Role() const override {return TermRole::External;}   // a spy plays no physical role
 private:
     rsmat_t itsM;
 };

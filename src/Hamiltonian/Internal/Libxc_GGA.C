@@ -34,6 +34,9 @@ public:
     virtual void EvaluateKernel(const GGAInput& in, GGAKernel& out) const override;
 
     virtual std::ostream& Write(std::ostream&) const override;
+    //! libxc's own KIND for this id: XC_EXCHANGE {Exchange}, XC_CORRELATION {Correlation}, XC_EXCHANGE_CORRELATION both; THROWS on a kind
+    //! that is none of these (a kinetic functional has no business in an XC term).
+    virtual TermRoles Role() const override;
     //! Is this id a WHOLE exchange-correlation functional (libxc kind XC_EXCHANGE_CORRELATION), rather than an exchange or a
     //! correlation part?
     bool IsExchangeCorrelation() const;

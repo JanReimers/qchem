@@ -26,6 +26,17 @@ Libxc_GGA::~Libxc_GGA() {xc_func_end(&itsPol);}
 
 bool Libxc_GGA::IsExchangeCorrelation() const {return itsPol.info->kind==XC_EXCHANGE_CORRELATION;}
 
+TermRoles Libxc_GGA::Role() const
+{
+    switch (itsPol.info->kind)
+    {
+        case XC_EXCHANGE            : return TermRole::Exchange;
+        case XC_CORRELATION         : return TermRole::Correlation;
+        case XC_EXCHANGE_CORRELATION: return {TermRole::Exchange, TermRole::Correlation};
+    }
+    throw std::logic_error("Libxc_GGA::Role: libxc functional "+std::string(itsPol.info->name)+" is neither exchange nor correlation");
+}
+
 // THE POINTS IN CHUNKS, CONCURRENTLY (OpenWork §4 "A Becke-route GGA SCF iteration ran ~2/3 serial", fix 3, lane A 2026-12-17): libxc
 // is pointwise (each point's e, v_rho, v_sigma read that point alone) and its work functions only read the shared, const func record, so
 // the chunks are independent: every output is the serial one, bit for bit, at ANY thread count -- no sum is split.  The chunk size is a

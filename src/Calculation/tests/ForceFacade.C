@@ -44,6 +44,7 @@ import qchem.AD.XCKernel;              // the Enzyme AD spike's kernel
 import qchem.Deck;                     // the Li bcc ball-pair gate's inline deck
 import qchem.RasterPilotBall;          // BallClimb::RequireDistinct (the Li bcc ball-pair gate)
 import qchem.BasisSet.IrrepFoldRecord;  // MakePairWeights: W's block as its pair weights (the overlap pullback, user ruling 2026-12-19)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using StructureData::GetMolecule;
@@ -198,15 +199,6 @@ public:
     }
     static BlockedMatrix EnergyWeighted(const MoleculeCalculation& c) {return c.MakeEnergyWeightedDensity();}
     static std::vector<StateBlock> Blocks(const MoleculeCalculation& c) {return c.StateBlocks(true);}
-    //! The whole energy breakdown at structure \a at with \a D frozen: for terms MakeTermEnergies leaves out (the whole-system HF ones).
-    static EnergyBreakdown TotalEnergyAt(std::shared_ptr<const MoleculeSetup> setup, const Structure& at, const FrozenD& D)
-    {
-        MoleculeCalculation c(MoleculeCalculation::BuildOnly{}, setup, PointAt(*setup, at), nullptr);
-        c.BuildGraph();
-        const auto cd=DensityOn(c, D);
-        c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
-        return c.Ham()->GetTotalEnergy(cd.get());
-    }
     //! THE PULAY SUM, Σ_blocks Tr(W ∂S/∂R) by each block's overlap pullback, in Forces' sign (added to F): for a model whose Forces()
     //! refuses on a term that is identically zero (Xα at α = 0).
     static rvec3vec_t Pulay(const MoleculeCalculation& c, const BlockedMatrix& W)
@@ -529,7 +521,7 @@ TEST(ADSpike, ItsDGradientIsTheTermsH)
     double worst=0.0, largest=0.0;
     for (size_t i=0;i<d.nbf;i++) for (size_t j=0;j<d.nbf;j++)
     {
-        worst=std::max(worst, std::fabs(g(i,j)-H(i,j))); largest=std::max(largest, std::fabs(H(i,j)));
+        worst=qchem::NanMax(worst, std::fabs(g(i,j)-H(i,j))); largest=qchem::NanMax(largest, std::fabs(H(i,j)));
         EXPECT_NEAR(g(i,j), H(i,j), 1e-11) << "dE/dD_" << i << j << " against the term's H";
     }
     std::cout<<"[AD spike] pin 32: max|dE/dD - H| = "<<worst<<" (max|H| "<<largest<<")"<<std::endl;
@@ -866,7 +858,7 @@ TEST(HamiltonianStress, OnPlaneWavesEachTermsVirialAtFixedDIsItsEnergysStrainFin
             std::cout << "[stress] PW " << V[t].label << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             // h²/6 |E‴| at h = 1e-4 is ~1e-7 on terms of a few Ha; the energies are deterministic (D frozen, no SCF).
             EXPECT_NEAR(an, fd, 1e-6) << V[t].label << " (" << i << "," << j << ")";
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
     }
     EXPECT_GT(largest, 0.1) << "the terms are stressed (far above the gate, so a sign would show)";
@@ -950,7 +942,7 @@ TEST(HamiltonianStress, OnAGPWBasisEachTermsVirialAtFixedDIsItsEnergysStrainFini
             const double fd=(Ep[k][t].E-Em[k][t].E)/(2*h), an=V[t].V(i,j);
             std::cout << "[stress] GPW " << V[t].label << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << V[t].label << " (" << i << "," << j << ")";
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
     }
     EXPECT_TRUE(sawHartree) << "the GPW Hartree answers its virial";
@@ -1001,7 +993,7 @@ TEST(HamiltonianForces, OnRealTRIMBlocksAtK222EachTermsForceAndVirialAtFixedDAre
             const double fd=-(Ep[t].E-Em[t].E)/(2*h), an=C(F[t].F[A],k);
             std::cout << "[forces] k222 " << F[t].label.substr(0,30) << " atom " << A << " axis " << k << ": analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << F[t].label << " atom " << A << " axis " << k;
-            bigF=std::max(bigF, std::fabs(fd));
+            bigF=qchem::NanMax(bigF, std::fabs(fd));
         }
     }
     const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
@@ -1014,7 +1006,7 @@ TEST(HamiltonianForces, OnRealTRIMBlocksAtK222EachTermsForceAndVirialAtFixedDAre
             const double fd=(Ep[t].E-Em[t].E)/(2*h), an=V[t].V(i,j);
             std::cout << "[stress] k222 " << V[t].label.substr(0,30) << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << V[t].label << " (" << i << "," << j << ")";
-            bigV=std::max(bigV, std::fabs(fd));
+            bigV=qchem::NanMax(bigV, std::fabs(fd));
         }
     }
     for (size_t t=0;t<F.size();t++) if (F[t].missing.empty() && V[t].missing.empty()) ++gated;
@@ -1086,7 +1078,7 @@ void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool 
         const double fd=-(E(h)-E(-h))/(2*h), an=C(F[t].F[1],k);
         std::cout << "[+U force] " << o.label << " atom 1 axis " << k << ": analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
         EXPECT_NEAR(an, fd, 1e-6) << o.label << " atom 1 axis " << k;
-        bigF=std::max(bigF, std::fabs(fd));
+        bigF=qchem::NanMax(bigF, std::fabs(fd));
     }
     // THE POLARIZED TWIN GATES THE FORCE ONLY (lane B 2026-12-15, the controller's slow-test pass: 99 s serial, 12 of its 18 frozen-geometry
     // energies were the virial's).  Its own claim is the spin split (E = sum over spins, the alpha shift in W), and a spin or factor-2 slip
@@ -1106,7 +1098,7 @@ void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool 
         const double an=V[t].V(i,j);
         std::cout << "[+U stress] " << o.label << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
         EXPECT_NEAR(an, fd, 1e-6) << o.label << " (" << i << "," << j << ")";
-        bigV=std::max(bigV, std::fabs(fd));
+        bigV=qchem::NanMax(bigV, std::fabs(fd));
     }
     EXPECT_GT(bigF, 1e-3) << "the +U force is not trivially small (a sign would show)";
     EXPECT_GT(bigV, 1e-3) << "the +U term is stressed (a sign would show)";
@@ -1182,7 +1174,7 @@ TEST(HamiltonianForces, OnAFreeBeckeMeshEachTermsForceAndVirialAtFixedDAreItsEne
             const double fd=-(Ep[t].E-Em[t].E)/(2*h), an=C(F[t].F[1],k);
             std::cout << "[forces] Becke " << F[t].label.substr(0,30) << " axis " << k << ": analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << F[t].label << " axis " << k;
-            if (F[t].label.rfind("XC-mesh",0)==0) { sawXC=true; bigF=std::max(bigF, std::fabs(fd)); }
+            if (F[t].label.rfind("XC-mesh",0)==0) { sawXC=true; bigF=qchem::NanMax(bigF, std::fabs(fd)); }
         }
     }
     const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
@@ -1195,7 +1187,7 @@ TEST(HamiltonianForces, OnAFreeBeckeMeshEachTermsForceAndVirialAtFixedDAreItsEne
             const double fd=(Ep[t].E-Em[t].E)/(2*h), an=V[t].V(i,j);
             std::cout << "[stress] Becke " << V[t].label.substr(0,30) << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << V[t].label << " (" << i << "," << j << ")";
-            if (V[t].label.rfind("XC-mesh",0)==0) bigV=std::max(bigV, std::fabs(fd));
+            if (V[t].label.rfind("XC-mesh",0)==0) bigV=qchem::NanMax(bigV, std::fabs(fd));
         }
     }
     EXPECT_TRUE(sawXC);
@@ -1268,7 +1260,7 @@ void PBEForceAndVirialAtFixedDAreTheFiniteDifference(const char* what, const PBE
             const double fd=-(Ep[t].E-Em[t].E)/(2*h), an=C(F[t].F[atom],k);
             std::cout << "[forces] " << what << " " << F[t].label.substr(0,30) << " axis " << k << ": analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << what << " " << F[t].label << " axis " << k;
-            if (F[t].label.rfind("XC-mesh GGA",0)==0) { sawXC=true; bigF=std::max(bigF, std::fabs(fd)); }
+            if (F[t].label.rfind("XC-mesh GGA",0)==0) { sawXC=true; bigF=qchem::NanMax(bigF, std::fabs(fd)); }
         }
     }
     const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
@@ -1286,7 +1278,7 @@ void PBEForceAndVirialAtFixedDAreTheFiniteDifference(const char* what, const PBE
             const double fd= raster ? (4.0*(Ep2[t]-Em2[t])/h - d1)/3.0 : d1, an=V[t].V(i,j);
             std::cout << "[stress] " << what << " " << V[t].label.substr(0,30) << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << what << " " << V[t].label << " (" << i << "," << j << ")";
-            if (V[t].label.rfind("XC-mesh GGA",0)==0) bigV=std::max(bigV, std::fabs(fd));
+            if (V[t].label.rfind("XC-mesh GGA",0)==0) bigV=qchem::NanMax(bigV, std::fabs(fd));
         }
     }
     EXPECT_TRUE(sawXC) << what << ": the GGA XC term was gated";
@@ -1347,7 +1339,7 @@ TEST(HamiltonianForces, OnPlaneWavesTheSessionsForceIsTheFiniteDifferenceOfItsEn
         const double fd=-(E(h)-E(-h))/(2*h), an=C(F[A],k);
         std::cout << "[forces] PW session atom " << A << " axis " << k << ": analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
         EXPECT_NEAR(an, fd, 2e-8) << "atom " << A << " axis " << k;
-        largest=std::max(largest, std::fabs(fd));
+        largest=qchem::NanMax(largest, std::fabs(fd));
     }
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small";
 }
@@ -1386,7 +1378,7 @@ TEST(ForceFacade, TheWaveFunctionsWIsTheSnapshotWeightedByFEps)
             {
                 EXPECT_NEAR(snap.blocks[b].D(i,j).real(), Wb(i,j), 1e-13) << "block " << b;
                 EXPECT_EQ(snap.blocks[b].D(i,j).imag(), 0.0);
-                largest=std::max(largest, std::fabs(Wb(i,j)));
+                largest=qchem::NanMax(largest, std::fabs(Wb(i,j)));
             }
         }
         EXPECT_GT(largest, 1.0) << "W is not trivially small";
@@ -1429,7 +1421,7 @@ TEST(HamiltonianForces, OnAGPWRasterTheSessionsForceAndStressAreTheDerivativesOf
         };
         const double fd=-(E(h)-E(-h))/(2*h), an=C(F[A],k);
         std::cout << "[forces] GPW whole atom " << A << " axis " << k << ": analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
-        worstF=std::max(worstF, std::fabs(an-fd)); bigF=std::max(bigF, std::fabs(fd));
+        worstF=qchem::NanMax(worstF, std::fabs(an-fd)); bigF=qchem::NanMax(bigF, std::fabs(fd));
     }
     const double Ω=std::fabs(Determinant(*ref.cell));
     rmat3d_t V; for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) V(i,j)=(*p0->stress)(i,j)*Ω;
@@ -1449,7 +1441,7 @@ TEST(HamiltonianForces, OnAGPWRasterTheSessionsForceAndStressAreTheDerivativesOf
         const double fd=(E(hs)-E(-hs))/(2*hs);
         std::cout << "[stress] GPW whole (" << i << "," << j << "): analytic " << V(i,j) << "  FD " << fd << "  diff " << V(i,j)-fd
                   << "  (V_ji " << V(j,i) << ")" << std::endl;
-        worstV=std::max(worstV, std::fabs(V(i,j)-fd)); bigV=std::max(bigV, std::fabs(fd));
+        worstV=qchem::NanMax(worstV, std::fabs(V(i,j)-fd)); bigV=qchem::NanMax(bigV, std::fabs(fd));
     }
     std::cout << "[gpw whole] worst |F - FD| " << worstF << " of max|F| " << bigF << ";  worst |V - FD| " << worstV << " of max|V| " << bigV << std::endl;
     EXPECT_GT(bigF, 1e-2) << "the force is not trivially small";
@@ -1590,7 +1582,7 @@ TEST(HamiltonianForces, WithTheDunlapHartreeTheForceIsTheFiniteDifferenceOfTheRe
                                   EXPECT_TRUE(m->IsConverged()); return m->Energy(); };
             const double fd=(E(h)-E(-h))/(2*h);
             EXPECT_NEAR(C(F[A],x), -fd, 2e-6*std::max(1.0,std::fabs(fd))) << "atom " << A << " axis " << x;
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
     }
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small (a sign would show)";
@@ -1667,7 +1659,7 @@ TEST(HamiltonianForces, TheDunlapHartreesForceAtFixedDIsItsEnergysFiniteDifferen
             auto E=[&](double s){ return ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), *MovedH2O(h2o,A,x,s), D)[t].E; };
             const double fd=(E(h)-E(-h))/(2*h);
             EXPECT_NEAR(C(Ft[t].F[A],x), -fd, 2e-6*std::max(1.0,std::fabs(fd))) << Et[t].label << ", atom " << A << " axis " << x;
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
     }
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small (a sign would show)";
@@ -1689,9 +1681,9 @@ TEST(HamiltonianForces, TheBeckeXCForceAtFixedDIsItsEnergysFiniteDifference)
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
     const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
-    // MakeTermForces lists MakeTermEnergies' terms index for index, THEN the whole-system HF terms it leaves out (an exact J: the route
-    // policy picks it for small molecules), so the XC term is found among the first Et.size().
-    ASSERT_GE(Ft.size(), Et.size());
+    // MakeTermForces lists MakeTermEnergies' terms term for term, the whole-system HF ones included (an exact J: the route policy picks
+    // it for small molecules; CleanCode D-TERMS-OMIT-HF step 2).
+    ASSERT_EQ(Ft.size(), Et.size()) << "one force per term energy";
     size_t t=Ft.size();
     for (size_t i=0;i<Et.size();i++) if (Et[i].entries=="Exc") t=i;
     ASSERT_LT(t, Ft.size()) << "no XC (Exc) term";
@@ -1708,7 +1700,7 @@ TEST(HamiltonianForces, TheBeckeXCForceAtFixedDIsItsEnergysFiniteDifference)
             const double fd=(E(h)-E(-h))/(2*h);
             std::printf("  [Becke XC force] atom %zu %c  analytic % .10e  FD % .10e  diff %.2e\n", A, "xyz"[x], C(Ft[t].F[A],x), -fd, C(Ft[t].F[A],x)+fd);
             EXPECT_NEAR(C(Ft[t].F[A],x), -fd, 2e-6*std::max(1.0,std::fabs(fd))) << Et[t].label << ", atom " << A << " axis " << x;
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
     }
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small (a sign would show)";
@@ -1729,9 +1721,9 @@ static void ExpectTheGGAXCForceIsItsEnergysFiniteDifference(const Molecule& mol,
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
     const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
-    // MakeTermForces lists MakeTermEnergies' terms index for index, THEN the whole-system HF terms it leaves out (an exact J: the route
-    // policy picks it for small molecules), so the XC term is found among the first Et.size().
-    ASSERT_GE(Ft.size(), Et.size());
+    // MakeTermForces lists MakeTermEnergies' terms term for term, the whole-system HF ones included (an exact J: the route policy picks
+    // it for small molecules; CleanCode D-TERMS-OMIT-HF step 2).
+    ASSERT_EQ(Ft.size(), Et.size()) << "one force per term energy";
     size_t t=Ft.size();
     for (size_t i=0;i<Et.size();i++) if (Et[i].entries=="Exc") t=i;
     ASSERT_LT(t, Ft.size()) << what << ": no XC (Exc) term";
@@ -1748,7 +1740,7 @@ static void ExpectTheGGAXCForceIsItsEnergysFiniteDifference(const Molecule& mol,
             const double fd=(E(h)-E(-h))/(2*h);
             std::printf("  [GGA XC force] %s atom %zu %c  analytic % .10e  FD % .10e  diff %.2e\n", what, A, "xyz"[x], C(Ft[t].F[A],x), -fd, C(Ft[t].F[A],x)+fd);
             EXPECT_NEAR(C(Ft[t].F[A],x), -fd, 2e-6*std::max(1.0,std::fabs(fd))) << what << ", atom " << A << " axis " << x;
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
     }
     EXPECT_GT(largest, 1e-2) << what << ": the force is not trivially small (a sign would show)";
@@ -1789,7 +1781,7 @@ TEST(HamiltonianForces, WithTheGGAXCThePBEForceIsTheFiniteDifferenceOfTheReconve
             const double fd=(E(h)-E(-h))/(2*h);
             std::printf("  [PBE force] atom %zu %c  analytic % .10e  FD % .10e  diff %.2e\n", A, "xyz"[x], C(F[A],x), -fd, C(F[A],x)+fd);
             EXPECT_NEAR(C(F[A],x), -fd, 2e-6*std::max(1.0,std::fabs(fd))) << "atom " << A << " axis " << x;
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
     }
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small (a sign would show)";
@@ -1821,7 +1813,7 @@ TEST(HamiltonianForces, WithTheBeckeXCTheLDAForceIsTheFiniteDifferenceOfTheRecon
             const double fd=(E(h)-E(-h))/(2*h);
             std::printf("  [LDA force] atom %zu %c  analytic % .10e  FD % .10e  diff %.2e\n", A, "xyz"[x], C(F[A],x), -fd, C(F[A],x)+fd);
             EXPECT_NEAR(C(F[A],x), -fd, 2e-6*std::max(1.0,std::fabs(fd))) << "atom " << A << " axis " << x;
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
     }
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small (a sign would show)";
@@ -1861,7 +1853,7 @@ TEST(HamiltonianForces, TheDeltaHartreeForceAtFixedDIsItsEnergysFiniteDifference
             const double fd=(E(h)-E(-h))/(2*h);
             std::printf("  [δ Hartree force] atom %zu %c  analytic % .10e  FD % .10e  diff %.2e\n", A, "xyz"[x], C(Ft[t].F[A],x), -fd, C(Ft[t].F[A],x)+fd);
             EXPECT_NEAR(C(Ft[t].F[A],x), -fd, 2e-6*std::max(1.0,std::fabs(fd))) << Et[t].label << ", atom " << A << " axis " << x;
-            largest=std::max(largest, std::fabs(fd)); worst=std::max(worst, std::fabs(C(Ft[t].F[A],x)+fd));
+            largest=qchem::NanMax(largest, std::fabs(fd)); worst=qchem::NanMax(worst, std::fabs(C(Ft[t].F[A],x)+fd));
         }
     }
     std::printf("  [δ Hartree force] max |analytic - FD| %.2e Ha/bohr (measured 1.1e-8: the FD's own h² error)\n", worst);
@@ -1930,7 +1922,7 @@ double WorstHvsdE(const MoleculeCalculation& c, const tBlockedMatrix<double>& H,
     {
         const double* e=&E[n*steps.size()];
         const double fd= quadratic ? (e[0]-e[1])/(2*h) : (4*(e[2]-e[3])/h-(e[0]-e[1])/(2*h))/3;
-        w=std::max(w, std::fabs(Tr(H,dD[n])-fd)/(H.FrobeniusNorm()*dD[n].FrobeniusNorm()));
+        w=qchem::NanMax(w, std::fabs(Tr(H,dD[n])-fd)/(H.FrobeniusNorm()*dD[n].FrobeniusNorm()));
     }
     return w;
 }
@@ -2029,7 +2021,7 @@ TEST(HamiltonianForces, OneSitesMultipoleHartreeHIsItsEnergysDGradient)
             const auto dir=randomDir(D.D);
             auto xp=D, xm=D; xp.D=shifted(D.D,dir,h); xm.D=shifted(D.D,dir,-h);
             const auto E=ForceFacadeTests::TermEnergyAtEach(*c, {xp, xm}, "Eee");
-            worst=std::max(worst, std::fabs(Tr(H,dir)-(E[0]-E[1])/(2*h))/(H.FrobeniusNorm()*dir.FrobeniusNorm()));
+            worst=qchem::NanMax(worst, std::fabs(Tr(H,dir)-(E[0]-E[1])/(2*h))/(H.FrobeniusNorm()*dir.FrobeniusNorm()));
         }
         std::printf("  [one site] Ne molecule, multipole Hartree: %.3e (worst of 3, scaled)\n", worst);
         EXPECT_LT(worst, 1e-10) << "one site, channels to lMax: the exact gradient (X-a-2; Kq missed by the solve's asymmetry, 7.0e-8)";
@@ -2048,7 +2040,7 @@ TEST(HamiltonianForces, OneSitesMultipoleHartreeHIsItsEnergysDGradient)
         {
             const auto dir=randomDir(D);
             const double fd=(ForceFacadeTests::AtomTermEnergyAt(*c, shifted(D,dir,h), "Eee")-ForceFacadeTests::AtomTermEnergyAt(*c, shifted(D,dir,-h), "Eee"))/(2*h);
-            worst=std::max(worst, std::fabs(Tr(H,dir)-fd)/(H.FrobeniusNorm()*dir.FrobeniusNorm()));
+            worst=qchem::NanMax(worst, std::fabs(Tr(H,dir)-fd)/(H.FrobeniusNorm()*dir.FrobeniusNorm()));
         }
         std::printf("  [one site] Z=%d atom facade, Hartree unstated (multipole l = 0): %.3e (worst of 3, scaled, %zu blocks)\n", Z, worst, H.size());
         EXPECT_LT(worst, 1e-10) << "Z=" << Z << ": the atom facade's l = 0 multipole Hartree is the exact gradient (X-a-2; Ar's Kq missed by 4.5e-10)";
@@ -2081,7 +2073,7 @@ TEST(HamiltonianForces, OnTheDeltaHartreeTheLDAForceIsTheFiniteDifferenceOfTheRe
             const double fd=(E(h)-E(-h))/(2*h);
             std::printf("  [δ LDA force] atom %zu %c  analytic % .10e  FD % .10e  diff %.2e\n", A, "xyz"[x], C(F[A],x), -fd, C(F[A],x)+fd);
             EXPECT_NEAR(C(F[A],x), -fd, 2e-6*std::max(1.0,std::fabs(fd))) << "atom " << A << " axis " << x;
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
     }
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small (a sign would show)";
@@ -2094,8 +2086,10 @@ TEST(HamiltonianForces, OnTheDeltaHartreeTheLDAForceIsTheFiniteDifferenceOfTheRe
 TEST(HamiltonianForces, TheHFCoulombAndExchangeForcesAtFixedDAreTheirEnergysFiniteDifference)
 {
     // HF water, DZVP, RHF and UHF: the Coulomb (Eee = ½ Tr DJ) and exchange (Exc = ½ Σ_σ Scale Tr D_σ K_σ) forces at the converged D
-    // frozen, against the central difference of each one's energy entry at R ± h.  Both are quadratic in D and their matrices are their
-    // energies' D-gradients, so nothing is left out.  Smooth in R: at h = 1e-4 the h²/6 |E‴| is ≲ 1e-8, so 2e-6 (relative above 1).
+    // frozen, against the central difference of each one's OWN term energy at R ± h, the same index in MakeTermEnergies (which lists the
+    // whole-system HF terms since CleanCode D-TERMS-OMIT-HF step 2, as every other term's gate reads it).  Both are quadratic in D and
+    // their matrices are their energies' D-gradients, so nothing is left out.  Smooth in R: at h = 1e-4 the h²/6 |E‴| is ≲ 1e-8, so 2e-6
+    // (relative above 1).
     const Molecule h2o=GetMolecule("H2O");
     for (SpinGroup spin : {SpinGroup::UnPolarized, SpinGroup::Polarized})
     {
@@ -2104,11 +2098,16 @@ TEST(HamiltonianForces, TheHFCoulombAndExchangeForcesAtFixedDAreTheirEnergysFini
         EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c).empty()) << "every HF term has its force";
         const auto D=ForceFacadeTests::Carry(*c);
         const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
+        const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
+        ASSERT_EQ(Ft.size(), Et.size()) << "one force per term energy, the HF terms included";
         for (const auto& [label, entry] : {std::pair<std::string,std::string>{"Coulomb potential", "Eee"}, {"Hartree-Fock exchange", "Exc"}})
         {
-            const Hamiltonian::TermForce* t=nullptr;
-            for (const auto& f : Ft) if (f.label.rfind(label,0)==0) t=&f;
-            ASSERT_NE(t, nullptr) << "no term labelled " << label;
+            size_t k=Ft.size();
+            for (size_t i=0;i<Ft.size();i++) if (Ft[i].label.rfind(label,0)==0) k=i;
+            ASSERT_LT(k, Ft.size()) << "no term labelled " << label;
+            ASSERT_EQ(Et[k].label, Ft[k].label) << "the energies and the forces list one term order";
+            ASSERT_EQ(Et[k].entries, entry);
+            const Hamiltonian::TermForce* t=&Ft[k];
             ASSERT_TRUE(t->missing.empty()) << t->missing;
             const double h=1e-4;
             rvec3_t sum(0,0,0);
@@ -2117,7 +2116,7 @@ TEST(HamiltonianForces, TheHFCoulombAndExchangeForcesAtFixedDAreTheirEnergysFini
                 sum+=t->F[A];
                 for (int x=0;x<3;x++)
                 {
-                    auto E=[&](double s){ return ForceFacadeTests::TotalEnergyAt(c->SizedSetup(), *MovedH2O(h2o,A,x,s), D)[entry]; };
+                    auto E=[&](double s){ return ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), *MovedH2O(h2o,A,x,s), D)[k].E; };
                     const double fd=(E(h)-E(-h))/(2*h);
                     EXPECT_NEAR(C(t->F[A],x), -fd, 2e-6*std::max(1.0,std::fabs(fd)))
                         << (spin==SpinGroup::Polarized ? "UHF " : "RHF ") << label << ", atom " << A << " axis " << x;
@@ -2151,7 +2150,7 @@ TEST(HamiltonianForces, TheHFForceIsTheFiniteDifferenceOfTheReconvergedEnergy)
                                   EXPECT_TRUE(m->IsConverged()); return m->Energy(); };
             const double fd=(E(h)-E(-h))/(2*h);
             EXPECT_NEAR(C(F[A],x), -fd, 2e-6*std::max(1.0,std::fabs(fd))) << "atom " << A << " axis " << x;
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
     }
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small (a sign would show)";
@@ -2236,7 +2235,7 @@ TEST(HamiltonianForces, ASymmetryBlockedRunsForceIsTheUnblockedRunsForce)
             for (size_t A=0;A<Ff[t].F.size();A++) for (int x=0;x<3;x++)
             {
                 EXPECT_NEAR(C(Fb[t].F[A],x), C(Ff[t].F[A],x), 1e-6) << what << ", " << Ff[t].label << ", atom " << A << " axis " << x;
-                largest=std::max(largest, std::fabs(C(Ff[t].F[A],x)));
+                largest=qchem::NanMax(largest, std::fabs(C(Ff[t].F[A],x)));
             }
         }
         EXPECT_GE(compared, 3u) << what;
@@ -2248,7 +2247,7 @@ TEST(HamiltonianForces, ASymmetryBlockedRunsForceIsTheUnblockedRunsForce)
         for (size_t A=0;A<Wf.size();A++) for (int x=0;x<3;x++)
         {
             EXPECT_NEAR(C(Wb[A],x), C(Wf[A],x), 1e-6) << what << ", the whole force, atom " << A << " axis " << x;
-            total=std::max(total, std::fabs(C(Wf[A],x)));
+            total=qchem::NanMax(total, std::fabs(C(Wf[A],x)));
         }
         EXPECT_GT(total, 1e-2) << what << ": the force is not trivially small";
     }
@@ -2277,7 +2276,7 @@ TEST(HandGradient, TheConvergedStatesFieldsGradientsAreTheFiniteDifferenceOfThei
                 rvec3_t p=r, m=r; (k==0 ? p.x : k==1 ? p.y : p.z)+=h; (k==0 ? m.x : k==1 ? m.y : m.z)-=h;
                 const double fd=(f(p)-f(m))/(2*h);
                 EXPECT_NEAR(C(g,k), fd, 1e-7*std::max(1.0,std::fabs(fd))) << who << ": axis " << k << " at " << r;
-                largest=std::max(largest, std::fabs(fd));
+                largest=qchem::NanMax(largest, std::fabs(fd));
             }
         }
         EXPECT_GT(largest, floor) << who << ": the derivatives probed are not trivially small";
@@ -2432,7 +2431,7 @@ TEST(HamiltonianForces, APolarizedGPWTripletsTermsHAreTheirEnergysDGradient_Unif
                 }
             }
             const double scale=std::sqrt(hn)*std::sqrt(dn);
-            if (scale>0.0) worst[t]=std::max(worst[t], std::fabs(tr-fd)/scale);
+            if (scale>0.0) worst[t]=qchem::NanMax(worst[t], std::fabs(tr-fd)/scale);
         }
     }
     for (size_t t=0;t<nT;t++) std::printf("  [H vs dE/dD] %-12s %-40.40s %.3e\n", at0.E[t].entries.c_str(), at0.E[t].label.c_str(), worst[t]);
