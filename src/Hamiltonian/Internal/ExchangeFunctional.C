@@ -94,7 +94,11 @@ public:
     //! Enzyme, \c Libxc_LDA calls libxc's \c xc_lda_fxc.  There is no default: the four-point difference of \c GetVxc that
     //! stood here lost its last production user when libxc's kernel landed, and a finite difference lives only in the test
     //! tree, as the gate each analytic kernel keeps (\c UTHamiltonian \c XCKernel.*; LinearResponsePlan D6's rule).  A new
-    //! functional states its kernel.  Vanishing density (\f$\rho\le\f$ 1e-12) answers 0, the guard every \c GetVxc applies.
+    //! functional states its kernel.  ITS DENSITY GUARD IS ITS OWN \c GetVxc's, NEVER A STRICTER ONE: the kernel must be the derivative of the
+    //! potential the SCF builds, so where \c GetVxc moves with rho the kernel answers its derivative there (vanishing density means rho <= 0
+    //! for Slater and VWN; libxc applies its own threshold to both calls).  A 1e-12 cutoff that \c GetVxc did not share once dropped the
+    //! correlation kernel on an atom's far tail: Ne LDA's kernel missed the FD of its own Fock by 1.2e-7 on the diffuse p function, flat in h
+    //! (lane A 2026-12-20, ResponseKernel.Ne_LDA_AtomDoorEqualsFiniteDifference_*).
     virtual double GetFxc(double up, double dn, const Spin& s, const Spin& t) const=0;
 
     //! \brief How much denser the \f$v_{xc}\f$-fit grid must be than the wavefunction bandwidth, as a

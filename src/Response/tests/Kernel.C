@@ -60,6 +60,9 @@ import qchem.BasisSet.Gaussian.Point.BasisFiles;           // BasisFile: the dat
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the factory doors take the point's mesh maker and a symmetry source)
 
 using namespace qchem;
+
+//! max that PROPAGATES a NaN: std::max(d, NaN) returns d, so a NaN kernel entry would read as a perfect "0" against FD.
+static double NanMax(double m, double x) {return (std::isnan(x) || std::isnan(m)) ? std::numeric_limits<double>::quiet_NaN() : std::max(m,x);}
 using ChargeDensity::TransitionBlock;
 using ChargeDensity::TransitionDensity;
 
@@ -223,7 +226,7 @@ void AnalyticHF_EqualsFD(SpinGroup g)
         const rmat_t a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=std::max(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
         EXPECT_GT(scale, 1e-2) << b.irrep;      // not a vacuous comparison of two zeros
         EXPECT_LT(diff/scale, 1e-9) << b.irrep << ": analytic J/K kernel vs finite difference";
     }
@@ -474,7 +477,7 @@ void MolecularKernelEqualsFD(Hamiltonian::Model m, SpinGroup g, double h, double
         const rmat_t a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=std::max(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
         std::cout << "[molecular kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
         EXPECT_GT(scale, 1e-3) << b.irrep;
         EXPECT_LT(diff/scale, tol) << b.irrep << ": analytic fitted Hartree + XC kernel vs finite difference";
@@ -527,11 +530,14 @@ TEST(ResponsePolarizability, H2O_PBE_Analytic_vsPySCF)
 //  MakeResponseReference / MakeResponseFrame on the atom's own irrep blocks, about converged Ne (closed shell: integer fill, spherical).
 //  δD is the occupied-subspace rotation per block (it keeps every block, so the radial-only DFT mesh and the l = 0 multipole Hartree
 //  represent it exactly).  The kernel the DOOR builds must be the FD of the run's own Fock; the reference and frame must align with it.
-//  MEASURED 2026-12-20 (h = 1e-2): HF 2e-12..2e-11 in every block; LDA (the default multipole Hartree) s 2e-11..1e-10, p 1.4e-8 (UnPol)
-//  and 8e-8 / 1.2e-7 (Pol) -- the p floor is FLAT in h (5.047e-10 / 5.049e-10 / 5.050e-10 absolute at h = 5e-3 / 1e-2 / 2e-2), so a small
-//  systematic difference between the p block's ground-state and transition sampling routes, not oracle truncation; 1e4x below anything a
-//  curvature sign or an alpha resolves.  (A stated Dunlap Hartree on the atom gives an ERRATIC oracle, 2e-8..4e-7 non-monotonic in h: its
-//  Fock carries small fixed jumps, the GPW PBE note's "jump/h"; not gated here.)
+//  GATE = ROUNDOFF: the four-point stencil's roundoff is ~1.5 eps |F_ij| / h, |F_ij| <~ 1e2 on Ne's core functions, so <~ 3e-12 absolute at
+//  h = 1e-2, i.e. <~ 3e-10 of the smallest block response (>~ 1e-2); its h^4 truncation is below that at amplitude 0.05.  Gate 1e-9 relative.
+//  MEASURED 2026-12-20 (h = 1e-2): HF 2e-12..2e-11, LDA (Slater + VWN, the default multipole Hartree) 2e-11..1e-10, PADE (libxc) 2e-11, in
+//  every block.  The LDA p block once read 1.4e-8 (UnPol) / 1.2e-7 (Pol), FLAT in h: VWN's and libxc's KERNELS cut the density at 1e-12 while
+//  their POTENTIALS did not, so the kernel missed the derivative of the Fock on the diffuse p function's tail.  The kernels now share the
+//  potentials' guard (VWN: one floor for every face, XCKernel.VWN_KernelIsFiniteWhereverThePotentialIsAndSharesItsFloor).  (A stated Dunlap
+//  Hartree on the atom gives an ERRATIC oracle, 2e-8..4e-7 non-monotonic in h: its Fock carries small fixed jumps, the GPW PBE note's
+//  "jump/h"; not gated here.)
 //=====================================================================================================
 namespace {
 
@@ -571,7 +577,7 @@ void AtomKernelEqualsFD(Hamiltonian::Model m, SpinGroup g, double h, double tol)
         const rmat_t a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=std::max(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
         std::cout << "[atom kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
         EXPECT_GT(scale, 1e-3) << b.irrep;
         EXPECT_LT(diff/scale, tol) << b.irrep << ": the atom door's kernel vs finite difference";
@@ -579,10 +585,11 @@ void AtomKernelEqualsFD(Hamiltonian::Model m, SpinGroup g, double h, double tol)
 }
 } // namespace
 
-TEST(ResponseKernel, Ne_HF_AtomDoorEqualsFiniteDifference_UnPol)  {AtomKernelEqualsFD(Hamiltonian::Model::HF,  SpinGroup::UnPolarized, 1e-2, 1e-6);}
-TEST(ResponseKernel, Ne_HF_AtomDoorEqualsFiniteDifference_Pol)    {AtomKernelEqualsFD(Hamiltonian::Model::HF,  SpinGroup::Polarized,   1e-2, 1e-6);}
-TEST(ResponseKernel, Ne_LDA_AtomDoorEqualsFiniteDifference_UnPol) {AtomKernelEqualsFD(Hamiltonian::Model::LDA, SpinGroup::UnPolarized, 1e-2, 1e-6);}
-TEST(ResponseKernel, Ne_LDA_AtomDoorEqualsFiniteDifference_Pol)   {AtomKernelEqualsFD(Hamiltonian::Model::LDA, SpinGroup::Polarized,   1e-2, 1e-6);}
+TEST(ResponseKernel, Ne_HF_AtomDoorEqualsFiniteDifference_UnPol)   {AtomKernelEqualsFD(Hamiltonian::Model::HF,   SpinGroup::UnPolarized, 1e-2, 1e-9);}
+TEST(ResponseKernel, Ne_HF_AtomDoorEqualsFiniteDifference_Pol)     {AtomKernelEqualsFD(Hamiltonian::Model::HF,   SpinGroup::Polarized,   1e-2, 1e-9);}
+TEST(ResponseKernel, Ne_LDA_AtomDoorEqualsFiniteDifference_UnPol)  {AtomKernelEqualsFD(Hamiltonian::Model::LDA,  SpinGroup::UnPolarized, 1e-2, 1e-9);}
+TEST(ResponseKernel, Ne_LDA_AtomDoorEqualsFiniteDifference_Pol)    {AtomKernelEqualsFD(Hamiltonian::Model::LDA,  SpinGroup::Polarized,   1e-2, 1e-9);}
+TEST(ResponseKernel, Ne_PADE_AtomDoorEqualsFiniteDifference_UnPol) {AtomKernelEqualsFD(Hamiltonian::Model::PADE, SpinGroup::UnPolarized, 1e-2, 1e-9);}   // libxc's kernel guard
 // (No PBE arm: an atom refuses a GGA at setup -- its radial-only mesh has no density-gradient sampling route yet.)
 
 //=====================================================================================================
@@ -720,7 +727,7 @@ void PeriodicAnalyticEqualsFD(SpinGroup g)
         const mat_t<dcmplx> a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=std::max(diff, std::abs(a(i,j)-f(i,j))); scale=std::max(scale, std::abs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::abs(a(i,j)-f(i,j))); scale=std::max(scale, std::abs(f(i,j)));}
         std::cout << "[R2 kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff
                   << "  rel " << diff/scale << std::endl;
         EXPECT_GT(scale, 1e-3) << b.irrep;
@@ -800,7 +807,7 @@ void PBEAnalyticEqualsFD(SpinGroup g)
         const mat_t<dcmplx> a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=std::max(diff, std::abs(a(i,j)-f(i,j))); scale=std::max(scale, std::abs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::abs(a(i,j)-f(i,j))); scale=std::max(scale, std::abs(f(i,j)));}
         std::cout << "[GGA6 kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
         EXPECT_GT(scale, 1e-3) << b.irrep;
         EXPECT_LT(diff/scale, 1e-5) << b.irrep << ": analytic Hartree + PBE kernel vs finite difference";

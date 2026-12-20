@@ -452,3 +452,28 @@ TEST(XCKernel, Libxc_ZetaZeroCollapseAndClamps)
                 EXPECT_TRUE(std::isfinite(f.GetFxc(1.0,0.0,s,t))) << "id=" << id << " full polarization s,t=" << int(s) << int(t);
     }
 }
+
+//! The kernel is the derivative of the potential the SCF builds, so it must share the potential's vanishing-density guard and stay finite
+//! wherever the potential is evaluated, at every polarization, down to the subnormals.  A kernel-only 1e-12 cutoff once cost Ne LDA's
+//! kernel 1.2e-7 against the FD of its own Fock; dropping it exposed a NaN below 1.85e-232 that the old cutoff had hidden (lane A 2026-12-20).
+TEST(XCKernel, VWN_KernelIsFiniteWhereverThePotentialIsAndSharesItsFloor)
+{
+    qchem::Hamiltonian::VWN_Correlation vwn;
+    for (double z : {0.0, 0.3, -0.7, 0.999, -0.99999, 1.0})
+        for (double rho=5e-324; rho<1.0; rho*=7)
+        {
+            const double up=rho*(1+z)/2, dn=rho*(1-z)/2;
+            for (Spin s : {Spin::Up, Spin::Down})
+            {
+                const double v=vwn.GetVxc(up,dn,s);
+                for (Spin t : {Spin::Up, Spin::Down})
+                {
+                    const double f=vwn.GetFxc(up,dn,s,t);
+                    ASSERT_TRUE(std::isfinite(f)) << "rho=" << rho << " z=" << z;
+                    if (v==0.0 && z==0.0) EXPECT_EQ(f, 0.0) << "the potential is floored here, so its derivative is 0: rho=" << rho;
+                    if (v!=0.0 && rho<1e-12 && z==0.0 && s==t)
+                        EXPECT_NE(f, 0.0) << "the potential moves here, so the kernel must too (no stricter guard): rho=" << rho;
+                }
+            }
+        }
+}
