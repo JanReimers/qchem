@@ -35,10 +35,15 @@ where K is the response kernel δF = (∂F/∂D) δD.  λ_min < 0 means a saddle
 `MoleculeCalculation::StaticPolarizability` (stage R1, H₂O α == PySCF to 1e-6).  The ATOM is the kind with no adapter (`AtomCalculation` reaches no
 `Response::` code).
 
-**One real blocker on the molecular default:** the default molecular model is PBE0, whose exact exchange is a one-child `Mixed` term
-(`MakeXCTerms`, `TermFactories.C`), and `Mixed` does not forward the response face (`Mixed.C`: "a mixer has no response face").  So
-`MakeResponseKernel` THROWS on every default molecular run.  The fix is small and exact: E is linear in the weight, so the mixer's response is
-Σ w·(the child's response).  It is a term-level change, not a hub change, and it also unblocks PBE0 polarisabilities.
+**Two blockers on the molecular default (PBE0), one fixed:**
+1. PBE0's exact exchange is a one-child `Mixed` term (`MakeXCTerms`, `TermFactories.C`), and `Mixed` forwarded no response face.  FIXED on
+   lane-a-mixedresp 2d3ec6891: the mixer's linearisation is Σ w·(each child's), exact, and a child without the face is named.
+2. **Still open: the molecular (`double`) XC and fitted-Hartree terms have no analytic response.**  `tVxc_DFT` carries `tResponse_HT<dcmplx>`
+   only (the Bloch mixin, R2), the GGA term likewise, and `Vee_Response` is the periodic Hartree's; the molecular LDA polarisability runs on
+   the FD kernel (`ResponsePolarizability.LDA_FD_Kernel_vsPySCF`).  So `MakeResponseKernel` on a PBE0 or LDA molecule still THROWS, now naming
+   `Vee_Fit<double>` and `Vxc_DFT<double>` instead of the mixer.  The work: the `double` instantiations of the ALDA / GGA kernel on the Becke
+   mesh (the Bloch bodies are written once, constrained to `<dcmplx>`) and a molecular fitted-Hartree response (first order: δV_H from the fit
+   of δρ).  Until then a molecular HF run is the only one the kernel route can check; the FD-gradient alternative (§4) covers DFT.
 
 ## 2. The solve: Davidson on the Hessian, a few kernel applications
 
@@ -59,7 +64,7 @@ measured 8-19 applications per GMRES channel to 1e-8; a sign needs less).
 
 | kind | one application | check | against the SCF |
 |---|---|---|---|
-| molecule (HF / hybrid) | one J+K build of δD (HF ERI4 blocks: H₂O₂ DZVP HF point 0.63 s, `e37d792bb`) | ~seconds | about 5-15 SCF iterations; small beside a 20-75 iteration SCF.  Default ON is affordable |
+| molecule (HF today; DFT needs blocker 2) | one J+K build of δD (HF ERI4 blocks: H₂O₂ DZVP HF point 0.63 s, `e37d792bb`) | ~seconds | about 5-15 SCF iterations; small beside a 20-75 iteration SCF.  Default ON is affordable |
 | atom | radial blocks; trivial | no adapter yet | the adapter is the cost.  Atom saddles are mostly occupation questions (held by l, m), already policy |
 | solid k222 (GPW) | the transition collocation pair loop, 2.2-3.5× a ground-state Fock build (B1); NiO k222 at q ≠ 0 measured ~30 s each | ~2.5-8 min (q = 0, block pairs = blocks) | about 10-50 SCF iterations.  Too dear by default: a screen or opt-in |
 
@@ -115,7 +120,7 @@ kernel that is not a Hessian can report a phantom λ < 0, or hide a real one.  M
 
 ## 7. What the user is asked (with the controller's scope question)
 
-1. Scope: molecules first (cheap; needs Davidson + the `Mixed` response forward), solids behind a screen, atoms later (needs an adapter)?  Or every
+1. Scope: molecules first (cheap; needs Davidson, and for DFT the `double` XC / Hartree response, blocker 2), solids behind a screen, atoms later (needs an adapter)?  Or every
    kind at once?
 2. On an internal saddle: step and continue (recommended, priority 1), or warn only?
 3. External instabilities (RHF → UHF, real → complex): WARN only, as a later item?
