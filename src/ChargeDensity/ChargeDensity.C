@@ -175,8 +175,13 @@ template <class T> class tWeightedBlock
 {
 public:
     virtual ~tWeightedBlock() = default;
-    virtual const tobs_t<T>* GetBasis() const=0;   //!< my orbital block
-    virtual const Spin&      GetSpin () const=0;   //!< my spin
+    //! WHY TWO GETS on this face (a Get on a hub face is scrutinised): every pullback evaluates the TERM's OWN integrals and their
+    //! derivatives on the block's basis (overlap, kinetic, a lattice potential, a projector) at the weights, so the term must be handed the
+    //! basis and the spin.  The density cannot do that walk for the term: the TERM owns the integrals and their derivatives, the DENSITY
+    //! owns D and the fold.  So the block answers which (basis, spin) it is and builds its weights; D itself never leaves it.  No
+    //! \c Irrep(): no client consumes one (it is the basis's \c GetIrrep(spin) if one ever does).
+    virtual const tobs_t<T>* GetBasis() const=0;   //!< my orbital block: the basis the term evaluates its integrals on
+    virtual const Spin&      GetSpin () const=0;   //!< my spin: which spin channel's term to apply (a spin-dependent term, +U)
     //! My pair weights on my block's parent pairs (\c BasisSet::MakePairWeights through the block's fold record), BUILT per call: they hold a
     //! reference to my D, so they are valid while I am unchanged.
     virtual std::unique_ptr<BasisSet::PairWeights> MakePairWeights() const=0;
