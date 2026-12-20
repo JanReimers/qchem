@@ -26,6 +26,7 @@ import qchem.ElectronConfiguration.AtomNR;
 import qchem.Blaze;
 import qchem.Reporting;   // the announced basis.exponents rows (the heat-map gate)
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 namespace
@@ -542,7 +543,7 @@ TEST(RadialHandGradient, EveryRadialFamilysGradientIsTheFiniteDifferenceOfItsVal
                     {
                         const double fd=(vp[i]-vm[i])/(2*h), an=(k==0 ? g[i].x : k==1 ? g[i].y : g[i].z);
                         EXPECT_NEAR(an, fd, 1e-7*std::max(1.0,std::fabs(fd))) << "type " << int(t) << " block " << ib << " function " << i << " axis " << k << " at " << r;
-                        largest=std::max(largest, std::fabs(fd));
+                        largest=qchem::NanMax(largest, std::fabs(fd));
                     }
                 }
             }
