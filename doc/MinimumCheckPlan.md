@@ -36,6 +36,8 @@ derivation).  The design note's "blocker 2" (no `double` XC / fitted-Hartree res
 STILL MISSING, all of it for the EXTERNAL check (step M5):
 
 1. **Spin-polarising δD on an UnPol reference** (RHF → UHF, the triplet channel δD↑ = −δD↓): an UnPol run's terms linearise a spin-summed δD only.
+   (A POLARIZED run at ζ = 0 already gives these roots through the internal check: M2 measured PySCF's triplet roots there.  The missing
+   piece is the door on an UnPol run, which must not be turned into a Pol run to answer it.)
    HF: J cancels, K acts per spin.  DFT: the spin-resolved f_xc at ζ = 0 (the Pol kernels compute it already; an UnPol term has no door to it).
 2. **Imaginary δD on a real block** (real → complex, δD = i·A with A antisymmetric): J and the local XC vanish on it (δρ = 0); only K acts.  The
    `double` terms take a real δD only.
@@ -48,7 +50,7 @@ None of the three is needed for the internal check, and none touches the `LASolv
 
 Each step is one landing; each lists files, gates, and what it lands.
 
-**M1 Davidson (general).**  New module `qchem.LASolver.Davidson` (`src/LASolver/Davidson.C`, bodies in `Imp/`), beside `qchem.LASolver.Krylov`: it
+**M1 Davidson (general).** ✅ BUILT (lane A 2026-12-20, lane-a-mincheck): `SolveDavidson` with a GD+1 restart (Stathopoulos & Saad; a plain thick restart stalled on a 6-vector subspace), `Sign::Negative` rigorous at any step, `Sign::Positive` only once the lowest root has converged (a one-vector subspace at the smallest diagonal passes the inclusion test and proves nothing); `UTLASolver` `Davidson.*` 8/8; HubInterfaceAudit green, unchanged.  Plan as written:  New module `qchem.LASolver.Davidson` (`src/LASolver/Davidson.C`, bodies in `Imp/`), beside `qchem.LASolver.Krylov`: it
 takes Krylov's `LinearOperator<T>` and a diagonal preconditioner, and returns the lowest k eigenpairs of a real-symmetric or Hermitian operator,
 with residual bounds, an observer (the `KrylovParams` idiom) and a `Stop::Sign` mode (stop once the bound fixes the sign of λ_min).  It fails as an
 Outcome (`DavidsonFailure`, with the residual reached).  **Not a hub change**: `qchem.LASolver.Krylov` is not re-exported by the `qchem.LASolver`
@@ -57,7 +59,15 @@ at landing; if it is not, the declaration diff goes to the controller first).  G
 matrices against the dense eigensolver (λ and the eigenvector to roundoff, the tolerance derived from n·eps·‖A‖), a degenerate lowest pair, the
 sign mode stopping early on both sides of zero, a NaN operator failing as an Outcome.  Lands: the solver; no caller yet.
 
-**M2 Orbital Hessian operator.**  `Response::OrbitalHessian<T>` (`src/Response/`): a `LinearOperator<T>` on κ (occupied → virtual per block and
+**M2 Orbital Hessian operator.** ✅ BUILT (lane A 2026-12-20): `qchem.Response.OrbitalHessian` (`OrbitalHessian<double>`, a `LinearOperator<double>`:
+the energy is a real function of real rotation parameters, so a complex block will be (Re κ, Im κ), built with M6) and
+`Reference::OrbitalRotations()` (the pairs, their metric w_b g (f_i − f_a) and gaps).  MEASURED on H₂O/dzvp (`UTResponse` `OrbitalHessian.*`):
+HF singlet roots 0.3693164669 / 0.4263282109 / 0.4590934593 = PySCF's A + B to 2e-9 (PySCF's `rhf_internal` prints 4×); the POLARIZED
+singlet's lowest roots are PySCF's TRIPLET (RHF → UHF) ones, 0.2894758985 / 0.3213904394 (4e-9, 2e-8; `rhf_external` prints them as is), so
+an unrestricted run's internal check already sees the spin-polarising direction; PBE0 0.3297603968 = PySCF to 1.2e-6 relative (the mesh and
+fit); the dense H symmetric to ≤ 6e-15 of max|H| (pin 32a on the whole space, HF and PBE0); E″(0) by a 5-point FD of the exact-rotation
+energy = 2 yᵀHy to 6e-9 (soft) / 2e-10 (random) on HF and 4e-10 / 3e-10 on PBE0 (F = dE/dD, not only K = ∂F/∂D); the molecular kernel
+gates tightened 1e-6 → 1e-9.  Oracle: `scripts/m2_h2o_orbital_hessian.py`.  Plan as written:  `Response::OrbitalHessian<T>` (`src/Response/`): a `LinearOperator<T>` on κ (occupied → virtual per block and
 spin), (Hκ)_ai = (ε_a − ε_i) κ_ai + [C_a† K(δD(κ)) C_i], from `Reference`, `OrbitalFrame` and the `ResponseKernel`; its diagonal is the
 preconditioner; it reports the projected asymmetry ‖P(H − H†)P‖ / |λ| (design §2, pin 32a).  Gates: (a) λ_min of H₂O HF and PBE0 at the converged
 answer equal to PySCF's internal stability eigenvalue (`mf.stability()`, an independent route, pin 10); (b) Hv equal to the FD of the energy's
