@@ -258,8 +258,21 @@ public:
     virtual bool OccupationsFrozen() const override {return itsFrozen;}
     //!@}
 
-    //! \a st names the sites the manifolds index; \a g the imposed spin subgroup (which channels exist).
-    Hubbard_U(const std::shared_ptr<const Structure>& st, std::vector<HubbardManifold> manifolds, SpinGroup g);
+    //! \brief THE PSEUDO-ATOMIC PROJECTOR SET the manifolds name, on the sites of \a st: manifold M's (site, l, atomicFunction), in manifold
+    //! order.  Null when the manifolds take the site-LMultiplet (LOWDIN) route.  Throws on a broken list (a mixed projector kind, a
+    //! pseudo-atomic manifold with no atomicFunction, a site the cell does not have).  Building it is free (no integral); what it buys is
+    //! IDENTITY: the run's policy layer builds it once per geometry point and hands it to every Hamiltonian there (the ctor's \a set), so a
+    //! table over it is one f.  (The factory's \c MakeHubbardSet is this.)
+    static std::shared_ptr<const BasisSet::GaussianAtomCentredSet> MakeSet(const Structure& st, const std::vector<HubbardManifold>& manifolds);
+    //! \brief Why \a set is NOT the set \c MakeSet builds for (\a st, \a manifolds) -- EMPTY = it is (the same manifolds in order, centres, l and
+    //! normalised radials, exactly).  \a set null asks "do these manifolds take no set?".  The one rule a handed-in set is checked by.
+    static std::string SetDiffers(const BasisSet::GaussianAtomCentredSet* set, const Structure& st, const std::vector<HubbardManifold>& manifolds);
+    //! \a st names the sites the manifolds index; \a g the imposed spin subgroup (which channels exist).  \a set: the pseudo-atomic
+    //! projector set BUILT ELSEWHERE (\c MakeSet, by the run's policy layer once per geometry point, so every Hamiltonian at the
+    //! point carries the SAME f and a table keyed by it can hit); CHECKED (\c SetDiffers) and refused when it is not the set these
+    //! manifolds and sites make.  Null = build it here.
+    Hubbard_U(const std::shared_ptr<const Structure>& st, std::vector<HubbardManifold> manifolds, SpinGroup g,
+              std::shared_ptr<const BasisSet::GaussianAtomCentredSet> set={});
     ~Hubbard_U();
 
     //! \copydoc HT_BlockOwner::BuildBlocks  (two caches: the Bloch one and the real TRIM one) -- AND the
@@ -381,5 +394,6 @@ private:
     //! call that carries the whole basis -- so a block's projector reads its share of the ONE cached S.  Not a key; null before it.
     mutable const SpatialBlockedMatrix* itsOverlap=nullptr;
 };
+
 
 } // namespace

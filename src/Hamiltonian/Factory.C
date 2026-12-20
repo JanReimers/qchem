@@ -6,6 +6,7 @@ export import qchem.Hamiltonian.XCQuadrature;   // XCQuadrature + MolecularXCSha
 export import qchem.Hamiltonian;
 export import qchem.Hamiltonian.HubbardHandle;   // the +U handle the solid door returns beside its Hamiltonian (user ruling 2026-12-12)
 import qchem.BasisSet.Orbital_1E_IBS;   // the periodic A1 Vxc fit's real Gamma set (the solid door's vxcAux)
+import qchem.BasisSet.AtomCentredSet;   // GaussianAtomCentredSet: the +U projector set a caller hands in (TermInputs)
 import qchem.ChargeDensity.DensitySampler;   // LatticeSummedSet: the periodic A1 set + the translations it forces (Group face step 3a)
 import qchem.Hamiltonian.Types;
 export import qchem.Symmetry.Spin;   // SpinGroup -- the imposed spin subgroup every Factory takes
@@ -119,7 +120,17 @@ export namespace qchem::Hamiltonian
     struct TermInputs
     {
         std::shared_ptr<const XCQuadrature> xcQuadrature;   //!< null = the factory builds its own
+        //! The +U term's pseudo-atomic projector set (\c MakeHubbardSet), built ONCE per geometry point by the run's policy layer so every
+        //! Hamiltonian there (the run's rounds, the pilot's references) carries the same f; checked against the manifolds and refused if it is
+        //! not theirs.  Null = the +U term builds its own (when its manifolds are pseudo-atomic).
+        std::shared_ptr<const BasisSet::GaussianAtomCentredSet> hubbardSet;
     };
+    //! \brief The +U pseudo-atomic projector set the manifolds name on \a st's sites (null on the site-LMultiplet route), for a caller to build once
+    //! and hand in (\c TermInputs::hubbardSet).  The same code path as the +U term's own build.
+    std::shared_ptr<const BasisSet::GaussianAtomCentredSet> MakeHubbardSet(const Structure& st, const std::vector<HubbardManifold>& manifolds);
+    //! \brief Why \a set is NOT the set \c MakeHubbardSet builds for (\a st, \a manifolds): EMPTY = it is.  CLIENT: a run deciding whether to KEEP
+    //! its set for a Hamiltonian (the U values may move; the set reads only sites, l and the radials).
+    std::string HubbardSetDiffers(const BasisSet::GaussianAtomCentredSet* set, const Structure& st, const std::vector<HubbardManifold>& manifolds);
     //! \brief The XC quadrature the solid factory would build for (\a quadratureMesh, \a route, \a xc) over \a meshMaker's geometry under \a symmetry, or
     //! null when that route builds none (the plane-wave fit on its raster).  The same code path as the factory's own build, reporting under
     //! the caller's current scope ("nonlinearMesh").  \a builtBy names the builder in the report of every factory later handed it.

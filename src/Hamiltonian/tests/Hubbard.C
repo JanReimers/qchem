@@ -21,6 +21,8 @@ import qchem.Math.Angular;                    // Math::SphericalLMultiplet(2)
 import qchem.Types;
 import qchem.Blaze;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Structure;                       // Molecule: the sites a +U set lives on (the set hand-in gate)
+import qchem.BasisSet.AtomCentredSet;        // GaussianAtomCentredSet
 
 using namespace qchem;
 using namespace qchem::Hamiltonian;
@@ -291,4 +293,46 @@ TEST(SlotTable, AnOhSymmetricOccupationGetsATwoSlotUirrepEnergyAndPotentialByHan
     const double E2=DudarevInEigenbasis(lam, v, {},     {},             0.147, W2);
     EXPECT_EQ(E1, E2);
     EXPECT_EQ(MaxAbs(W1-W2), 0.0);
+}
+
+
+// THE +U SET HAND-IN (lane S 2026-12-20): the run builds the pseudo-atomic projector set once per point and hands it to every Hamiltonian
+// there, so it must be THE set the manifolds make.  Accepted: Hubbard_U::MakeSet's own.  Refused, by name: a set with another radial, one on
+// another site, one with a manifold missing, and any set on a site-LMultiplet run.  A null set means "build it": the term then builds the same.
+TEST(Hubbard_U, AHandedInProjectorSetIsCheckedAgainstTheManifolds)
+{
+    auto st=std::make_shared<Molecule>();
+    st->Insert(Site{8, rvec3_t(0,0,0)});
+    st->Insert(Site{8, rvec3_t(2.3,0,0)});
+    auto manifold=[](size_t site, double alpha)
+    {
+        HubbardManifold M{site, 1, 0.1};
+        M.atomicFunction={{1.0, 0, alpha}, {0.5, 0, 0.3*alpha}};
+        return M;
+    };
+    const std::vector<HubbardManifold> two{manifold(0, 2.0), manifold(1, 2.0)};
+    const auto set=Hubbard_U::MakeSet(*st, two);
+    ASSERT_TRUE(set);
+    EXPECT_EQ(set->Count(), 2u);
+    EXPECT_EQ(Hubbard_U::SetDiffers(set.get(), *st, two), "");
+    EXPECT_NO_THROW(Hubbard_U(st, two, SpinGroup::UnPolarized, set)) << "its own set";
+    EXPECT_NO_THROW(Hubbard_U(st, two, SpinGroup::UnPolarized)) << "no set: built here";
+    // A U move keeps the set: the set reads sites, l and radials only.
+    std::vector<HubbardManifold> moved=two; moved[1].U=0.3;
+    EXPECT_EQ(Hubbard_U::SetDiffers(set.get(), *st, moved), "");
+
+    auto refused=[&](const std::vector<HubbardManifold>& ms, const std::string& word)
+    {
+        EXPECT_NE(Hubbard_U::SetDiffers(set.get(), *st, ms).find(word), std::string::npos) << word;
+        try {Hubbard_U(st, ms, SpinGroup::UnPolarized, set); ADD_FAILURE() << "accepted a set that is not theirs ("<<word<<")";}
+        catch (const std::invalid_argument& e) {EXPECT_NE(std::string(e.what()).find(word), std::string::npos) << e.what();}
+    };
+    refused({manifold(0, 2.0), manifold(1, 2.5)}, "radial");
+    refused({manifold(0, 2.0), manifold(0, 2.0)}, "centre");
+    refused({manifold(0, 2.0)},                   "manifolds");
+    std::vector<HubbardManifold> lowdin=two;
+    for (auto& M : lowdin) {M.projector=HubbardProjectorKind::SiteLMultiplets; M.atomicFunction.clear();}
+    EXPECT_FALSE(Hubbard_U::MakeSet(*st, lowdin)) << "the site-LMultiplet route takes no set";
+    try {Hubbard_U(st, lowdin, SpinGroup::UnPolarized, set); ADD_FAILURE() << "a set on a site-LMultiplet run was accepted";}
+    catch (const std::invalid_argument& e) {EXPECT_NE(std::string(e.what()).find("site-LMultiplet"), std::string::npos) << e.what();}
 }

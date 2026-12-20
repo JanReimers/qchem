@@ -35,6 +35,7 @@ import qchem.PseudoAtomOrbital;                // the pseudo-atom l orbital: the
 import qchem.Orbitals;                         // TOrbitals/TOrbital -- the ACBN0 feed (EstimateHubbardU)
 import qchem.Diagnostics;                      // u_bands: the per-band +U slot weights (QCHEM_DIAGNOSTICS=u_bands[=N])
 import qchem.BasisSet.Orbital_DFT_IBS;         // the block an orbital set lives on (EstimateHubbardU)
+import qchem.BasisSet.AtomCentredSet;          // GaussianAtomCentredSet: the point's +U projector set (hubbardSet)
 import qchem.Environment;                   // WarnRetiredEnvironment (D-ENV step 6a)
 import qchem.SetupDecisions;                 // ResolveSpinGroup: the banner states the spin group the setup resolved (R6)
 import qchem.Mesh.XCPolicy;                     // BeckeXCParams / BeckeEntryRung and the rungs above (a geometry run's XC route and its nested ladder)
@@ -402,6 +403,21 @@ struct SolidCalculation::Imp
     //! The pilot audit has SETTLED this run's rasters (\c CalibrateRasters): \c setup->opts.solid.tolerances are the final demands.
     bool rastersSettled = false;
     SolidCalculation::RasterPilotCost pilotCost;   //!< what the pilot cost (\c PilotCost)
+    //! \brief THE POINT'S FIT-SIDE FUNCTION SETS, built ONCE per geometry point and handed to every Hamiltonian there -- the run's rounds, the
+    //! pilot's references, the band path (user 2026-12-20: "we don't [want] to cache an <ij|f> table and waste it by creating a new f (with a
+    //! new ID)").  Rebuilt per Hamiltonian they were the same f under a new identity, so no table over them could outlive one reference.
+    //! \c hubbardSet: the +U pseudo-atomic projector set (\c HubbardSetFor; kept while \c HubbardSetDiffers says it is the one the current
+    //! manifolds make -- a U move keeps it).  \c a1Set: the periodic A1 Vxc fit's Gamma block (\c A1SetFor; xc.fit Auxiliary), a pure function
+    //! of the cell.  Both are dropped by \c BuildPoint when the molecular basis (so the geometry) changes.
+    std::shared_ptr<const BasisSet::GaussianAtomCentredSet> hubbardSet;
+    std::optional<ChargeDensity::LatticeSummedSet>          a1Set;
+    //! THE POINT'S KB MATRICES (OpenWork row 288): carried across a pilot round's BuildPoint over the same molecular basis (its key is the
+    //! molecular basis's serial and the block label, so a block over anything else misses).
+    std::shared_ptr<BasisSet::Gaussian::SeparablePPStore> kbStore;
+    //! The point's +U set for \a hubbard (null on the site-LMultiplet route or with no +U): the kept one while it is the set they make, else built.
+    std::shared_ptr<const BasisSet::GaussianAtomCentredSet> HubbardSetFor(const std::vector<qchem::Hamiltonian::HubbardManifold>& hubbard);
+    //! The point's periodic A1 set (empty unless xc.fit Auxiliary), built on the first ask at this point.
+    ChargeDensity::LatticeSummedSet A1SetFor(const RunOptions& o);
     //! \brief The D's GENERATION: bumped by every SCF stage and every restored density, so an audit result can say which D it measured.
     size_t dGeneration = 0;
     //! \brief The pilot's last round's raster audit (x + kReferenceMargin, no XC rung) and the D generation it measured: a postSCF
@@ -845,6 +861,12 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
     itsImp->accOpts     = itsImp->setup->accParams;
     itsImp->st          = lat.GetStructure();
     itsImp->lat.emplace(lat);
+    if (mol!=itsImp->mol)   // ANOTHER POINT (or a remade molecular basis): the point's sets and KB matrices are not this point's
+    {
+        itsImp->hubbardSet.reset();
+        itsImp->a1Set.reset();
+        itsImp->kbStore.reset();
+    }
     itsImp->mol         = mol;
     const SolidSetup&       S    = *itsImp->setup;
     const RunOptions& opts = S.opts;
@@ -905,7 +927,8 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         itsImp->symmetry  =p.imposition;
         // THE POINT'S SHARED KB MATRICES (OpenWork row 288): one store per geometry point, filled by the run's blocks and read by every pilot
         // reference that keeps the run's molecular basis here (CompareAtFixedD), so a reference builds no separable PP of its own.
-        p.kbStore=std::make_shared<BasisSet::Gaussian::SeparablePPStore>();
+        if (!itsImp->kbStore) itsImp->kbStore=std::make_shared<BasisSet::Gaussian::SeparablePPStore>();   // a raised round over the same mol keeps it
+        p.kbStore=itsImp->kbStore;
         AdoptBasis(std::unique_ptr<BasisSet::Complex_BS>(L3::GPWFactory(lat, mol, itsImp->meshMaker, p)));
         itsImp->gpwParams=p;   // the RESOLVED recipe (imposition, ladder, screener, rung feed): a band path's basis is this one over other k
     }
@@ -1017,6 +1040,25 @@ static ChargeDensity::LatticeSummedSet PeriodicA1Set(const RunOptions& o, const 
     return {std::make_shared<const BasisSet::Gaussian::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1),
                                                                           ivec3_t(0,0,0), a1mol, 0.0),
             BasisSet::Forces(Hamiltonian::VxcFit::Auxiliary, Symmetry::Frame{.lattice=cell.GetCellMatrix(), .centre={}}).Value()};
+}
+
+std::shared_ptr<const BasisSet::GaussianAtomCentredSet> SolidCalculation::Imp::HubbardSetFor(const std::vector<qchem::Hamiltonian::HubbardManifold>& hubbard)
+{
+    if (hubbard.empty()) return nullptr;
+    if (hubbardSet && qchem::Hamiltonian::HubbardSetDiffers(hubbardSet.get(), *st, hubbard).empty()) return hubbardSet;   // the same f: kept
+    hubbardSet=qchem::Hamiltonian::MakeHubbardSet(*st, hubbard);   // null on the site-LMultiplet route
+    if (hubbardSet) pilotCost.hubbardSetBuilds++;
+    return hubbardSet;
+}
+
+ChargeDensity::LatticeSummedSet SolidCalculation::Imp::A1SetFor(const RunOptions& o)
+{
+    if (!a1Set)
+    {
+        a1Set=PeriodicA1Set(o, *st);
+        if (a1Set->set) pilotCost.a1SetBuilds++;
+    }
+    return *a1Set;
 }
 
 // THE PERIODIC A1 FIT'S COST (controller 2026-11-15: warn with an estimate, bytes as a range, beside the memory available -- the shape of the
@@ -1184,7 +1226,7 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
             xc.sampling.residualMargin=opts.solid.grid.samplerResidualMargin;
             xc.sampling.eta           =opts.solid.grid.samplerEta;
         }
-        const auto a1=PeriodicA1Set(opts, *itsImp->st);
+        const auto a1=itsImp->A1SetFor(opts);
         if (a1) ReportPeriodicA1Cost(*a1.set, SizeReference("periodic A1 Vxc fit", opts.solid.tolerances, 1.0, &xc), Tag());
         // The XC route carries the δ fit's orbital-table door: the user's stated xcOrbitalTables, judged at the fit factory on both
         // realizations' footprints (qchem.PhiTablesPolicy; user ruling 2026-11-19, option (a)).
@@ -1214,7 +1256,7 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
         auto builtHam=qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, BasisView(), itsImp->coulombFit, double(itsImp->setup->Ne), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
-            xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat));
+            xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature, .hubbardSet=itsImp->HubbardSetFor(hubbard)}, PointDispersion(S, *itsImp->lat));
         AdoptHamiltonian(std::move(builtHam.hamiltonian));   // the iterator over the previous one dies first
         itsImp->hubbardHandle=std::move(builtHam.hubbard);   // WITH ham: the handle co-owns ham's +U term
         {
@@ -4267,8 +4309,9 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         hamRef=qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.Ne), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, *p.imposition,
                                                  routeRef,
                                                  itsImp->hubbard,
-                                                 qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *stRef),
-                                                 {.xcQuadrature = ptsRef.quadrature}, PointDispersion(S, latRef)).hamiltonian;   // a fixed-D reference reads no +U handle
+                                                 qchem::Hamiltonian::ModelToXC(*opts.model), eggBox ? PeriodicA1Set(opts, *stRef) : itsImp->A1SetFor(opts),
+                                                 {.xcQuadrature = ptsRef.quadrature, .hubbardSet = eggBox ? nullptr : itsImp->HubbardSetFor(itsImp->hubbard)},
+                                                 PointDispersion(S, latRef)).hamiltonian;   // a fixed-D reference reads no +U handle
     }
     auto cdRef=RestoreDensity(st, *bsRef, g, itsImp->setup->densityMaker);
     if (!cdRef) throw std::logic_error("GridAudit: the converged D does not restore onto the reference basis: "+cdRef.Error().details);
@@ -5566,8 +5609,8 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
         hamPath=qchem::Hamiltonian::Factory(
             S.Polarized() ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, bsPath.get(), coulombFitPath, double(S.Ne), *S.pp, itsImp->xcMesh, *itsImp->meshMaker, *itsImp->symmetry, route,
-            itsImp->hubbard, qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *itsImp->st),
-            {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat)).hamiltonian;   // a band path reads no +U handle
+            itsImp->hubbard, qchem::Hamiltonian::ModelToXC(*opts.model), itsImp->A1SetFor(opts),
+            {.xcQuadrature=itsImp->xcQuadrature, .hubbardSet=itsImp->HubbardSetFor(itsImp->hubbard)}, PointDispersion(S, *itsImp->lat)).hamiltonian;   // a band path reads no +U handle
     }
     const std::vector<BandBlock> blocks=DiagonaliseAtConvergedD(*bsPath, *hamPath, numBands);
     const size_t nb=kList.size();
