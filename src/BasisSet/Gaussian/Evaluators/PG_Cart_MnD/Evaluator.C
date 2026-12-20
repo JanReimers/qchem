@@ -31,6 +31,7 @@ import qchem.Math.Angular;                                         // Monomial
 import qchem.IntPow;                                             // uintpow (the monomial power tables of the collocation box walk)
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;               // the pair-loop tolerances (D-ENV step 5)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;                       // GaussianFunction (the <chi_i|g> seam type)
+import qchem.BasisSet.PairWeights;   // the density's pair weights the derivative walks read (V-BLOCK-DENSITY-SEAL, user 2026-12-19)
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;                // DirectOp {W|τ} (the T3 stream-fold ops)
 import qchem.Structure;
 import qchem.UnitCell;                                             // UnitCell (ToCartesian/ToFractional: grid<->cell for collocation)
@@ -239,6 +240,52 @@ public:
             }
         return M;
     }
+    //! \brief One LMultiplet pair's PAIR WEIGHTS, filled once per image as an image-sum trace asks for them (each pair's offsets repeat across
+    //! its LMultiplet pair, so a fill serves them all).  For one call; holds \a w by reference.
+    class ChunkWeights
+    {
+    public:
+        explicit ChunkWeights(const PairWeights& w) : itsW(w) {}
+        void Begin(size_t i0, size_t ni, size_t j0, size_t nj) {itsI0=i0; itsNi=ni; itsJ0=j0; itsNj=nj; itsTables.clear();}
+        double At(const ivec3_t& n, size_t a, size_t b)
+        {
+            auto [it,fresh]=itsTables.try_emplace(OffKey(n));
+            if (fresh) { it->second.resize(itsNi*itsNj); itsW.Fill(itsI0, itsNi, itsJ0, itsNj, n, it->second.data()); }
+            return it->second[a*itsNj+b];
+        }
+    private:
+        const PairWeights& itsW;
+        size_t itsI0=0, itsNi=0, itsJ0=0, itsNj=0;
+        std::unordered_map<long long, std::vector<double>> itsTables;   //!< keyed by the image's packed integer offset (OffKey)
+    };
+    //! \brief A lattice series' value at pair weights: \f$\sum_{i\le j}(2-\delta_{ij})\,n_in_j\sum_n w_{ij}(n)K_{ij}(n)\f$, \c Phase's sum with the
+    //! weight in place of the phase.  For one Bloch block's weights, \f$w_{ij}(n)=\mathrm{Re}[\bar D_{ij}\varphi(n)]\f$, it is
+    //! \f$\mathrm{Re\,Tr}(D^\dagger M_k)\f$ of the matrix \c Phase builds (re-ordered).  THROWS on weights for another basis.
+    double Trace(const LatticeSeries& S, const PairWeights& w, const char* who) const
+    {
+        const size_t n=size();
+        if (w.NumFunctions()!=n)
+            throw std::invalid_argument(std::string(who)+": pair weights on "+std::to_string(w.NumFunctions())+" functions for "+std::to_string(n));
+        std::vector<size_t> row(n);   // the series index of pair (i, i): Phase's (i, j>=i) order
+        for (size_t i=0, p=0; i<n; i++) { row[i]=p; p+=n-i; }
+        ChunkWeights cw(w);
+        double tr=0.0;
+        for (const LMultiplet& si : LMultiplets())
+            for (const LMultiplet& sj : LMultiplets())
+            {
+                if (sj.end<=si.begin) continue;   // the upper triangle only
+                cw.Begin(si.begin, si.end-si.begin, sj.begin, sj.end-sj.begin);
+                for (size_t i=si.begin;i<si.end;i++)
+                    for (size_t j=std::max(i,sj.begin);j<sj.end;j++)
+                    {
+                        const size_t p=row[i]+(j-i);
+                        double s=0.0;
+                        for (size_t t=S.start[p]; t<S.start[p+1]; ++t) s+=cw.At(S.terms[t].n, i-si.begin, j-sj.begin)*S.terms[t].K;
+                        tr+=(i==j ? 1.0 : 2.0)*ns[i]*ns[j]*s;
+                    }
+            }
+        return tr;
+    }
     // The memo key is CONTENT, never a pointer: the cell's three lattice vectors, the sites (Z, R), and for a local operator the
     // Gaussian each site's Z maps to.  (screenEps is bound once per basis; BindTolerances drops the memo.)
     static std::string KeyOf(double x) {return std::format("{:.17g},",x);}
@@ -275,7 +322,11 @@ public:
     auto PairImages() const {return [this](size_t i,size_t j,const UnitCell& A,const auto& cb){ForImageOffsets(i,j,A,cb);};}
     auto KernelImages(SeriesKernel K) const {return [this,K](size_t i,size_t j,const UnitCell& A,const auto& cb){ForSeriesImages(K,i,j,A,cb);};}
     chmat_t MakeOverlap(const cellphase_t& phase, const UnitCell& A) const
-    {   return Phase(GetLatticeSeries("S|"+CellKey(A), [&]{return MakeLatticeSeries(A,OverlapKernel(),KernelImages(SeriesKernel::Overlap));}), phase); }
+    {   return Phase(OverlapSeries(A), phase); }
+    //! The overlap's value at pair weights over the same series (LatticeSum1E::MakeLatticeOverlapTrace).
+    double LatticeOverlapTrace(const PairWeights& w, const UnitCell& A) const {return Trace(OverlapSeries(A), w, "LatticeOverlapTrace");}
+    const LatticeSeries& OverlapSeries(const UnitCell& A) const
+    {   return GetLatticeSeries("S|"+CellKey(A), [&]{return MakeLatticeSeries(A,OverlapKernel(),KernelImages(SeriesKernel::Overlap));}); }
     chmat_t MakeKinetic(const cellphase_t& phase, const UnitCell& A) const
     {   return Phase(GetLatticeSeries("T|"+CellKey(A), [&]{return MakeLatticeSeries(A,KineticKernel(),KernelImages(SeriesKernel::Kinetic));}), phase); }
     chmat_t MakeNuclear(const cellphase_t& phase, const UnitCell& A, const Structure* cl) const
@@ -761,17 +812,17 @@ public:
     //! The images are the energy series' own list (\c ForSeriesImages: one list serves an LMultiplet pair, its radials shared), never a second
     //! screen (doc/Pins.md pin 1).  Gated by tests/M_LatticePullback.C against the central difference of the energy path.
     //! THROWS on a missing structure, a mis-sized adjoint or a stray centre.
-    Gaussian::LatticeSum1E::GeometryPullback LatticeOneElectronPullback(SeriesKernel K, const chmat_t& Abar, const cellphase_t& phase,
+    //! THE DENSITY ENTERS AS PAIR WEIGHTS (V-BLOCK-DENSITY-SEAL, user rulings 2026-12-19): \a w gives \f$\mathrm{Re}(\bar A_{pq}^*\varphi(n))\f$
+    //! for a Bloch block (its fold phase), the sum over the blocks of a fold; the walk never sees a D or a k.
+    Gaussian::LatticeSum1E::GeometryPullback LatticeOneElectronPullback(SeriesKernel K, const PairWeights& w,
                                                                         const UnitCell& A, const Structure* st) const
     {
         const char* what = K==SeriesKernel::Overlap ? "the lattice overlap pullback" : "the lattice kinetic pullback";
-        CheckPullbackArgs(what, Abar.rows(), st);
+        CheckPullbackArgs(what, w.NumFunctions(), st);
         Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
         double V[3][3]={{0,0,0},{0,0,0},{0,0,0}};
         OneElectronPullbackWalk(TwoCentreOf(K), ComponentSites(st, what),
-            [&](size_t i0, size_t j0, const auto& cb){ ForSeriesImages(K, i0, j0, A, cb); },
-            [&](size_t P, size_t Q, const ivec3_t& n){ return std::real(std::conj(dcmplx(Abar(P,Q)))*phase(n)); },
-            r.gradient, V);
+            [&](size_t i0, size_t j0, const auto& cb){ ForSeriesImages(K, i0, j0, A, cb); }, w, r.gradient, V);
         r.virial=rmat3d_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
         return r;
     }
@@ -780,15 +831,13 @@ public:
     //! The lattice walk at its one image, n = 0 with phase 1 (\c OneElectronPullbackWalk): Enzyme over the MnD kernel
     //! (\c GaussianRF::KetGradient), so the force differentiates the formula the energy sums.  CLIENT: Gaussian::EOrbital_1E_IBS (PG_Cart).
     //! THROWS on a missing structure, a mis-sized adjoint or a stray centre.
-    rvec3vec_t MolecularOneElectronPullback(SeriesKernel K, const hmat_t<double>& Am, const Structure* st) const
+    rvec3vec_t MolecularOneElectronPullback(SeriesKernel K, const PairWeights& w, const Structure* st) const
     {
         const char* what = K==SeriesKernel::Overlap ? "the overlap pullback" : "the kinetic pullback";
-        CheckPullbackArgs(what, Am.rows(), st);
+        CheckPullbackArgs(what, w.NumFunctions(), st);
         rvec3vec_t g(st->GetNumAtoms(), rvec3_t(0,0,0));
         OneElectronPullbackWalk(TwoCentreOf(K), ComponentSites(st, what),
-            [](size_t, size_t, const auto& cb){ cb(ivec3_t(0,0,0), rvec3_t(0,0,0)); },
-            [&](size_t P, size_t Q, const ivec3_t&){ return double(Am(P,Q)); },
-            g, nullptr);
+            [](size_t, size_t, const auto& cb){ cb(ivec3_t(0,0,0), rvec3_t(0,0,0)); }, w, g, nullptr);
         return g;
     }
     //! \brief THE MOLECULAR NUCLEAR-ATTRACTION GEOMETRY PULLBACK, every centre moving: per site, \f$\sum_{ij}A_{ij}\,\partial V_{ij}/\partial R\f$,
@@ -796,10 +845,10 @@ public:
     //! ORDERED LMultiplet pair, Enzyme over the MnD kernel (\c GaussianRF::NuclearGradient: the bra, the ket and every nucleus in one reverse
     //! pass), so the force differentiates the formula the energy sums.  CLIENT: Gaussian::EOrbital_1E_IBS (PG_Cart).  THROWS on a missing
     //! structure, a mis-sized adjoint or a stray centre.
-    rvec3vec_t MolecularNuclearPullback(const hmat_t<double>& Am, const Structure* st) const
+    rvec3vec_t MolecularNuclearPullback(const PairWeights& w, const Structure* st) const
     {
         const char* what="the nuclear pullback";
-        CheckPullbackArgs(what, Am.rows(), st);
+        CheckPullbackArgs(what, w.NumFunctions(), st);
         const std::vector<size_t> atom=ComponentSites(st, what);
         std::vector<rvec3_t> C; std::vector<double> Z;
         for (const Site& s : st->Sites()) { C.push_back(s.R); Z.push_back(double(s.Z)); }
@@ -810,9 +859,10 @@ public:
             {
                 const size_t i0=si.begin, j0=sj.begin, ni=si.end-si.begin, nj=sj.end-sj.begin;
                 W.assign(ni*nj, 0.0);
+                w.Fill(i0, ni, j0, nj, ivec3_t(0,0,0), W.data());   // the density's weights (V-BLOCK-DENSITY-SEAL)
                 for (size_t p=0;p<ni;p++)
                     for (size_t q=0;q<nj;q++)
-                        W[p*nj+q]=double(Am(i0+p,j0+q))*ns[i0+p]*ns[j0+q];
+                        W[p*nj+q]=W[p*nj+q]*ns[i0+p]*ns[j0+q];
                 rvec3_t gA, gB;
                 radials[i0]->NuclearGradient(*radials[j0], &pols[i0], ni, &pols[j0], nj, W.data(), C, Z, gA, gB, gC);
                 g[atom[i0]]+=gA;
@@ -913,12 +963,12 @@ public:
     //! polynomial) with \f$W_{pq}=c_{ij}\mathrm{Re}(\bar A_{ij}^*\varphi(n))\,n_in_j\f$, \f$c\f$ = 1 on the diagonal and 2 off it.  The bra's,
     //! the ket image's and the operator image's shares go to their sites; the virial is \f$\sum_X g_X\otimes X\f$ over the three unfolded
     //! centres.  THROWS on a stray centre, a mis-sized adjoint or a missing structure.
-    Gaussian::LatticeSum1E::GeometryPullback LatticeLocalGaussianPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A,
+    Gaussian::LatticeSum1E::GeometryPullback LatticeLocalGaussianPullback(const PairWeights& wts, const UnitCell& A,
                                                                           const Structure* cl,
                                                                           const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
     {
         const char* what="the lattice local-Gaussian pullback";
-        CheckPullbackArgs(what, Abar.rows(), cl);
+        CheckPullbackArgs(what, wts.NumFunctions(), cl);
         const std::vector<size_t> atom=ComponentSites(cl, what);
         const std::vector<OpTerm> ops=BuildOpTerms(cl,opForZ,&A);   // as MakeLocalGaussian: the operator over its screened images
         struct Group { const GaussianRF* gr; size_t site; std::vector<Polarization> pt; std::vector<double> ct; };
@@ -937,7 +987,7 @@ public:
             for (int a=0;a<3;a++) for (int b=0;b<3;b++) V[a][b]+=gg[a]*xx[b];
         };
         const std::vector<LMultiplet>& lMultiplets=LMultiplets();
-        std::vector<double> W;
+        std::vector<double> W, Wd;
         for (size_t s=0;s<lMultiplets.size();s++)
             for (size_t t=s;t<lMultiplets.size();t++)
             {
@@ -946,16 +996,17 @@ public:
                 const rvec3_t Ri=radials[i0]->GetCenter(), Rj=radials[j0]->GetCenter();
                 const double ai=MinExponent(i0), aj=MinExponent(j0);
                 W.assign(ni*nj, 0.0);
+                Wd.assign(ni*nj, 0.0);
                 ForImageOffsets(i0, j0, A, [&](const ivec3_t& n, const rvec3_t& Roff)
                 {
-                    const dcmplx ph=phase(n);
+                    wts.Fill(i0, ni, j0, nj, n, Wd.data());   // the density's weights (V-BLOCK-DENSITY-SEAL)
                     bool any=false;
                     for (size_t p=0;p<ni;p++)
                         for (size_t q=0;q<nj;q++)
                         {
                             const size_t i=i0+p, j=j0+q;
                             double w=0.0;
-                            if (j>=i) w=(i==j ? 1.0 : 2.0)*std::real(std::conj(dcmplx(Abar(i,j)))*ph)*ns[i]*ns[j];
+                            if (j>=i) w=(i==j ? 1.0 : 2.0)*Wd[p*nj+q]*ns[i]*ns[j];
                             W[p*nj+q]=w; any|=(w!=0.0);
                         }
                     if (!any) return;
@@ -1023,8 +1074,7 @@ public:
         rvec3vec_t g(st->GetNumAtoms(), rvec3_t(0,0,0));
         OneElectronPullbackWalk(GaussianRF::TwoCentre::Repulsion, ComponentSites(st, what),
             [](size_t, size_t, const auto& cb){ cb(ivec3_t(0,0,0), rvec3_t(0,0,0)); },
-            [&](size_t P, size_t Q, const ivec3_t&){ return double(A(P,Q)); },
-            g, nullptr);
+            DensePairWeights<double>(A), g, nullptr);   // a fit block is its own parent: its weights are A
         return g;
     }
     //! \brief THE HF ERI4 GEOMETRY PULLBACK, every centre moving: per site, the derivative of
@@ -1153,12 +1203,12 @@ private:
             }
     }
     //! The one walk both pullbacks share: per ORDERED LMultiplet pair (i0, j0) and image (n, R_n) of \a images, the weights
-    //! \f$W_{pq}=\mathrm{weight}(P,Q,n)\,n_Pn_Q\f$, \f$w=\partial_B\sum_{pq}W_{pq}K_{pq}\f$ at the ket centre \f$B=R_j+R_n\f$ (Enzyme,
+    //! \f$W_{pq}=w_{PQ}(n)\,n_Pn_Q\f$ (\a weight, the density's pair weights), \f$w=\partial_B\sum_{pq}W_{pq}K_{pq}\f$ at the ket centre \f$B=R_j+R_n\f$ (Enzyme,
     //! \c GaussianRF::KetGradient), then \f$g_a\mathrel{-}=w\f$, \f$g_b\mathrel{+}=w\f$ and, when \a V is given, \f$V\mathrel{-}=w\otimes d\f$ with
     //! \f$d=R_i-R_j-R_n\f$ (LatticeOneElectronPullback's doc has the derivation).
-    template <class Images, class Weight>
-    void OneElectronPullbackWalk(GaussianRF::TwoCentre kernel, const std::vector<size_t>& atom, Images images, Weight weight, rvec3vec_t& g,
-                                 double (*V)[3]) const
+    template <class Images>
+    void OneElectronPullbackWalk(GaussianRF::TwoCentre kernel, const std::vector<size_t>& atom, Images images, const PairWeights& weight,
+                                 rvec3vec_t& g, double (*V)[3]) const
     {
         std::vector<double> W;
         for (const LMultiplet& si : LMultiplets())
@@ -1170,9 +1220,10 @@ private:
                 W.assign(ni*nj, 0.0);
                 images(i0, j0, [&](const ivec3_t& n, const rvec3_t& Roff)
                 {
+                    weight.Fill(i0, ni, j0, nj, n, W.data());   // the density's weights (V-BLOCK-DENSITY-SEAL)
                     for (size_t p=0;p<ni;p++)
                         for (size_t q=0;q<nj;q++)
-                            W[p*nj+q]=weight(i0+p, j0+q, n)*ns[i0+p]*ns[j0+q];
+                            W[p*nj+q]=W[p*nj+q]*ns[i0+p]*ns[j0+q];
                     const rvec3_t w=radials[i0]->KetGradient(kernel, *radials[j0], Rj+Roff, &pols[i0], ni, &pols[j0], nj, W.data());
                     g[a]-=w;
                     g[b]+=w;
@@ -3679,16 +3730,6 @@ public:
         lo=ivec3_t(std::min(lo.x,n.x), std::min(lo.y,n.y), std::min(lo.z,n.z));
         hi=ivec3_t(std::max(hi.x,n.x), std::max(hi.y,n.y), std::max(hi.z,n.z));
     }
-    //! Each term's phase tabulated on the task list's offset box (\c PhaseTable): what a folded walk asks per task.
-    std::vector<PhaseTable> TermPhases(const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
-                                       const std::vector<LMultipletPairTasks>& tl) const
-    {
-        ivec3_t lo{0,0,0}, hi{-1,-1,-1}; bool any=false;
-        for (const LMultipletPairTasks& spt : tl) for (const BoxTask& task : spt.tasks) Cover(lo, hi, task.n, any);
-        std::vector<PhaseTable> out; out.reserve(terms.size());
-        for (const auto& t : terms) out.emplace_back(*t.second, lo, hi, false);
-        return out;
-    }
     // --- Phase-independent integrate-back memo ---------------------------------------------------------------
     // h_ij(k) = w_l Sum_n e^{+ik.R_n} B_ij(n), with B_ij(n) = Sum_box chi_i chi_j^n V.  The expensive per-offset
     // reductions B are k-INDEPENDENT (the Bloch phase enters only the final contraction), and the SAME field V
@@ -3800,7 +3841,8 @@ public:
                                double fieldSharpness=0.0,         // beta_loc: the sharp field's own exponent (local-PP)
                                double relFieldSharp=-1.0,         // the relative rule's beta floor (must match collocation)
                                const StaticFieldRoute* staticField=nullptr,          // explicit assignment (static fields)
-                               const StreamFold* fold=nullptr) const                  // the client's stream fold (null = free)
+                               const StreamFold* fold=nullptr,                        // the client's stream fold (null = free)
+                               std::shared_ptr<const IntegrateMemo>* memoOut=nullptr) const   // IntegratePotentialTrace: the memo, not h
     {
         [[maybe_unused]] const size_t K=N_L.size();   // read only by the assert (NDEBUG)
         assert(K>0 && ecut_L.size()==K && V_L.size()==K);
@@ -3836,6 +3878,8 @@ public:
             for (const auto& m : itsIntegrateMemos)
                 if (SameShape(*m,N_L,ecut_L,absRelCutoff,relFieldSharp) && SameField(m->V_L,V_L)) {hit=m; break;}
         }
+        if (memoOut && !memoize) throw std::logic_error("IntegratePotential: a memo was asked of a screened or stream-folded gather (it keeps none)");
+        if (hit && memoOut) { *memoOut=hit; return chmat_t(); }   // the trace contracts the memo itself
         if (hit)
         {
             // Contract phases only.  The phase is a k-dependent std::function (an exp per call); a pair's offsets repeat across
@@ -4124,6 +4168,7 @@ public:
             }
             if (firstEx) std::rethrow_exception(firstEx);
             fillImages();
+            if (memoOut) *memoOut=built;
             publish();
             if (census) ReportGatherCensus(cc, N_L, staticField ? "staticGatherCensus" : "gatherCensus");
             return h;
@@ -4131,11 +4176,76 @@ public:
 #endif
         for (size_t g=0;g<spg.members.size();g++) integrateGroup(g);           // serial (fixed order)
         fillImages();
+        if (memoOut) *memoOut=built;
         publish();
         if (census) ReportGatherCensus(cc, N_L, staticField ? "staticGatherCensus" : "gatherCensus");
         return h;
     }
 
+    //! \brief THE GATHER'S VALUE AT PAIR WEIGHTS (LatticeCollocation::IntegratePotentialTrace; V-BLOCK-DENSITY-SEAL step 2, user rulings
+    //! 2026-12-19): the static-field gather's memo, its \f$B_{ij}(n)\f$, contracted with \f$w_{ij}(n)\f$ in place of the phase.  The same call
+    //! as \c IntegratePotential at a unit phase (so a memo hit skips the gather, and a miss builds the memo the next block's gather replays).
+    double IntegratePotentialTrace(const std::vector<rvec_t>& V_L, const PairWeights& w, const UnitCell& A,
+                                   const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
+                                   const LatticeScreener& screener, double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const
+    {
+        const size_t nn=size();
+        if (w.NumFunctions()!=nn)
+            throw std::invalid_argument("IntegratePotentialTrace: pair weights on "+std::to_string(w.NumFunctions())+" functions for "+std::to_string(nn));
+        std::shared_ptr<const IntegrateMemo> m;
+        (void)IntegratePotential(V_L, [](const ivec3_t&){return dcmplx(1.0);}, A, N_L, ecut_L, screener, 0.0, nullptr, 0.0, relFieldSharp,
+                                 staticField, nullptr, &m);
+        if (!m) throw std::logic_error("IntegratePotentialTrace: the gather handed back no memo");
+        ChunkWeights cw(w);
+        double tr=0.0;
+        for (const LMultiplet& si : LMultiplets())
+            for (const LMultiplet& sj : LMultiplets())
+            {
+                if (sj.end<=si.begin) continue;   // the upper triangle only
+                cw.Begin(si.begin, si.end-si.begin, sj.begin, sj.end-sj.begin);
+                for (size_t i=si.begin;i<si.end;i++)
+                    for (size_t j=std::max(i,sj.begin);j<sj.end;j++)
+                    {
+                        const PairB& pb=m->B[i*nn+j];
+                        if (pb.nb.empty()) continue;
+                        double s=0.0;
+                        for (const auto& [n,b] : pb.nb) s+=cw.At(n, i-si.begin, j-sj.begin)*b;
+                        tr+=(i==j ? 1.0 : 2.0)*(A.GetCellVolume()/double(V_L[pb.level].size()))*s;
+                    }
+            }
+        return tr;
+    }
+    //! \brief The (D, phase) terms of a fold as PAIR WEIGHTS (V-BLOCK-DENSITY-SEAL): \f$w_{ij}(n)=\sum_t\mathrm{Re}[\bar D^t_{ij}\varphi_t(n)]\f$,
+    //! summed in term order from 0, the arithmetic the folded gathers formed inline (each phase asked once per fill, the value its
+    //! \c PhaseTable held).  CLIENT: the gathers' (D, phase) entry points, which the Hartree fold and the XC raster still call with a lent D.
+    class PhasedTermWeights : public PairWeights
+    {
+    public:
+        explicit PhasedTermWeights(const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms) : itsTerms(terms) {}
+        size_t NumFunctions() const override {return itsTerms.front().first->rows();}
+        void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override
+        {
+            const size_t nT=itsTerms.size();
+            std::array<dcmplx,kMaxInline> inl;             // a k mesh's blocks fit inline; a bigger fold allocates
+            std::vector<dcmplx> big(nT>kMaxInline ? nT : 0);
+            dcmplx* ph= nT>kMaxInline ? big.data() : inl.data();
+            for (size_t t=0;t<nT;t++) ph[t]=(*itsTerms[t].second)(n);
+            for (size_t p=0;p<ni;p++)
+                for (size_t q=0;q<nj;q++)
+                {
+                    double re=0.0;
+                    for (size_t t=0;t<nT;t++) re+=std::real(std::conj(dcmplx((*itsTerms[t].first)(i0+p,j0+q)))*ph[t]);
+                    W[p*nj+q]=re;
+                }
+        }
+        void Fill(size_t, size_t, size_t, size_t, dcmplx*) const override
+        {throw std::logic_error("PhasedTermWeights: a Gaussian gather asks real weights only");}
+        FoldBlockD Lend() const override
+        {throw std::logic_error("PhasedTermWeights: the gather's own (D, phase) terms are not a density's block to lend");}
+    private:
+        static constexpr size_t kMaxInline=64;
+        const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& itsTerms;
+    };
     //! \brief THE PULLBACK OF THE GATHER (GeometryOptimizationPlan §13.2; lane B 2026-11-09; the user's 2026-11-08 pre-approval of a
     //! derivative beside its method): \f$G_A=\partial_{R_A}\,\mathrm{Re}\,\mathrm{Tr}(D\,h[V])\f$ at FIXED level fields \a V_L and FIXED \a D,
     //! with \f$h\f$ = \c IntegratePotential(V_L, ...) as the KS gather calls it (no D screen, the relative rule, \a relFieldSharp).  Per
@@ -4149,6 +4259,13 @@ public:
     //! relative, M_TransitionCollocation.WalkAndContractionRoutesAgree).  NEVER FOLDED: the stream fold is an energy-side symmetry economy
     //! and a force along a symmetry-breaking direction must not lean on it, so every pair is walked (the full sum the fold stands for).
     //! Returns one entry per site of \a st; each function's centre must sit on one of them.  THROWS on a mis-sized D or a stray centre.
+    void CheckTerms(const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms, const char* who) const
+    {
+        if (terms.empty()) throw std::invalid_argument(std::string(who)+": no density to pull back");
+        for (const auto& t : terms)
+            if (t.first->rows()!=size())
+                throw std::invalid_argument(std::string(who)+": D is "+std::to_string(t.first->rows())+" square for "+std::to_string(size())+" functions");
+    }
     rvec3vec_t IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase, const UnitCell& A,
                                           const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                           const LatticeScreener& screener, double relFieldSharp, const Structure* st,
@@ -4164,20 +4281,27 @@ public:
                                                 const LatticeScreener& screener, double relFieldSharp, const Structure* st,
                                                 const StaticFieldRoute* staticField=nullptr) const
     {
+        CheckTerms(terms, "IntegratePotentialPullback");
+        return IntegratePotentialPullback(V_L, PhasedTermWeights(terms), A, N_L, ecut_L, screener, relFieldSharp, st, staticField);
+    }
+    //! \brief THE GATHER PULLBACK ON PAIR WEIGHTS (V-BLOCK-DENSITY-SEAL, user rulings 2026-12-19): the walk of
+    //! \c IntegratePotentialPullbackFolded with the pair's weight \f$w_{ij}(n)\f$ asked of the density's \a w (one block's
+    //! \f$\mathrm{Re}[\bar D_{ij}e^{ik\cdot R_n}]\f$, or a fold's sum), per LMultiplet pair and task: the walk is k-free and D-free.
+    rvec3vec_t IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const PairWeights& wts,
+                                          const UnitCell& A, const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
+                                          const LatticeScreener& screener, double relFieldSharp, const Structure* st,
+                                          const StaticFieldRoute* staticField=nullptr) const
+    {
         const size_t K=N_L.size(), nn=size();
         if (K==0 || ecut_L.size()!=K || V_L.size()!=K)
             throw std::invalid_argument("IntegratePotentialPullback: the level fields, grids and cutoffs disagree in count");
-        if (terms.empty()) throw std::invalid_argument("IntegratePotentialPullback: no density to pull back");
-        for (const auto& t : terms)
-            if (t.first->rows()!=nn)
-                throw std::invalid_argument("IntegratePotentialPullback: D is "+std::to_string(t.first->rows())+" square for "+std::to_string(nn)+" functions");
+        if (wts.NumFunctions()!=nn)
+            throw std::invalid_argument("IntegratePotentialPullback: D is "+std::to_string(wts.NumFunctions())+" square for "+std::to_string(nn)+" functions");
         if (!st) throw std::invalid_argument("IntegratePotentialPullback: the pullback needs the structure (the atoms the functions sit on)");
         const std::vector<size_t> atom=ComponentSites(st, "IntegratePotentialPullback");
         size_t nSites=0; st->ForEachSite([&](int, const rvec3_t&, bool){ nSites++; });   // as ComponentSites counts them
         qchem::report::Timed timer("force: gather pullback (jet walk)");
         const std::vector<LMultipletPairTasks>& tl=BoxTasks(A);
-        const std::vector<PhaseTable> phT=TermPhases(terms, tl);   // each term's phase, once per offset
-        const size_t nT=terms.size();
         const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         std::vector<std::pair<size_t,size_t>> sprs;   // enumerated exactly as BoxTasks and IntegratePotential do
         for (size_t a=0;a<lMultiplets.size();a++) for (size_t b=a;b<lMultiplets.size();b++) sprs.push_back({a,b});
@@ -4207,20 +4331,19 @@ public:
             for (size_t a=0;a<nIs;a++) for (size_t b=0;b<nJs;b++) if (sj.begin+b>=si.begin+a) cij(a,b)=1.0;
             ScreenPlan plan;
             std::vector<size_t> ia, jb; std::vector<double> c, acc;
-            std::vector<dcmplx> ph(nT);
+            std::vector<double> Wd(nIs*nJs);
             for (const BoxTask& task : tl[sp].tasks)
             {
                 screener.Screen(task.n,task.pf,cij,plan);
                 if (plan.Dead()) continue;
                 ia.clear(); jb.clear(); c.clear();
-                for (size_t t=0;t<nT;t++) ph[t]=phT[t](task.n);
+                wts.Fill(si.begin, nIs, sj.begin, nJs, task.n, Wd.data());   // Σ_b Re[conj(D^b_ij) e^{ik_b.R}]: the density's weights
                 for (size_t a=0;a<nIs;a++)
                     for (size_t b=0;b<nJs;b++)
                     {
                         if (cij(a,b)==0.0 || !plan.Keeps(a,b)) continue;
                         const size_t i=si.begin+a, j=sj.begin+b;
-                        double re=0.0;                               // Σ_b Re[conj(D^b_ij) e^{ik_b.R}]: the k-free walk's weight
-                        for (size_t t=0;t<nT;t++) re+=std::real(std::conj(dcmplx((*terms[t].first)(i,j)))*ph[t]);
+                        const double re=Wd[a*nJs+b];
                         const double cw=(i==j ? 1.0 : 2.0)*w*re;
                         if (cw==0.0) continue;
                         ia.push_back(a); jb.push_back(b); c.push_back(cw);
@@ -4307,17 +4430,22 @@ public:
                                             const LatticeScreener& screener, double relFieldSharp,
                                             const StaticFieldRoute* staticField=nullptr) const
     {
+        CheckTerms(terms, "IntegratePotentialVirial");
+        return IntegratePotentialVirial(V_L, PhasedTermWeights(terms), A, N_L, ecut_L, screener, relFieldSharp, staticField);
+    }
+    //! \brief THE GATHER VIRIAL ON PAIR WEIGHTS, the twin of the pullback's (V-BLOCK-DENSITY-SEAL).
+    rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& wts,
+                                      const UnitCell& A, const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
+                                      const LatticeScreener& screener, double relFieldSharp,
+                                      const StaticFieldRoute* staticField=nullptr) const
+    {
         const size_t K=N_L.size(), nn=size();
         if (K==0 || ecut_L.size()!=K || V_L.size()!=K)
             throw std::invalid_argument("IntegratePotentialVirial: the level fields, grids and cutoffs disagree in count");
-        if (terms.empty()) throw std::invalid_argument("IntegratePotentialVirial: no density to differentiate");
-        for (const auto& t : terms)
-            if (t.first->rows()!=nn)
-                throw std::invalid_argument("IntegratePotentialVirial: D is "+std::to_string(t.first->rows())+" square for "+std::to_string(nn)+" functions");
+        if (wts.NumFunctions()!=nn)
+            throw std::invalid_argument("IntegratePotentialVirial: D is "+std::to_string(wts.NumFunctions())+" square for "+std::to_string(nn)+" functions");
         qchem::report::Timed timer("stress: gather virial (jet walk)");
         const std::vector<LMultipletPairTasks>& tl=BoxTasks(A);
-        const std::vector<PhaseTable> phT=TermPhases(terms, tl);
-        const size_t nT=terms.size();
         const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         std::vector<std::pair<size_t,size_t>> sprs;   // enumerated exactly as BoxTasks and IntegratePotential do
         for (size_t a=0;a<lMultiplets.size();a++) for (size_t b=a;b<lMultiplets.size();b++) sprs.push_back({a,b});
@@ -4338,20 +4466,19 @@ public:
             for (size_t a=0;a<nIs;a++) for (size_t b=0;b<nJs;b++) if (sj.begin+b>=si.begin+a) cij(a,b)=1.0;
             ScreenPlan plan;
             std::vector<size_t> ia, jb; std::vector<double> c, acc;
-            std::vector<dcmplx> ph(nT);
+            std::vector<double> Wd(nIs*nJs);
             for (const BoxTask& task : tl[sp].tasks)
             {
                 screener.Screen(task.n,task.pf,cij,plan);
                 if (plan.Dead()) continue;
                 ia.clear(); jb.clear(); c.clear();
-                for (size_t t=0;t<nT;t++) ph[t]=phT[t](task.n);
+                wts.Fill(si.begin, nIs, sj.begin, nJs, task.n, Wd.data());   // Σ_b Re[conj(D^b_ij) e^{ik_b.R}]: the density's weights
                 for (size_t a=0;a<nIs;a++)
                     for (size_t b=0;b<nJs;b++)
                     {
                         if (cij(a,b)==0.0 || !plan.Keeps(a,b)) continue;
                         const size_t i=si.begin+a, j=sj.begin+b;
-                        double re=0.0;                               // Σ_b Re[conj(D^b_ij) e^{ik_b.R}]: the k-free walk's weight
-                        for (size_t t=0;t<nT;t++) re+=std::real(std::conj(dcmplx((*terms[t].first)(i,j)))*ph[t]);
+                        const double re=Wd[a*nJs+b];
                         const double cw=(i==j ? 1.0 : 2.0)*w*re;
                         if (cw==0.0) continue;
                         ia.push_back(a); jb.push_back(b); c.push_back(cw);

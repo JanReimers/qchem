@@ -195,11 +195,11 @@ public:
     //! home-only mode refuses by name.  A real TRIM block hands its D over widened (the Bloch sums at a TRIM k are real).
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField& f, FieldRange r) const override {return GPW_Evaluator::CanPullbackLocalPP(f, r);}
     virtual bool CanPullbackProjectors  (const SpeciesProjectorSet& ps)            const override {return GPW_Evaluator::CanPullbackSeparablePP(ps);}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const hmat_t<T>& D) const override;
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const PairWeights& w) const override;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
     virtual bool CanVirialSpeciesField(const SpeciesRadialField& f, FieldRange r) const override {return GPW_Evaluator::CanVirialLocalPP(f, r);}
     virtual bool CanVirialProjectors  (const SpeciesProjectorSet& ps)            const override {return GPW_Evaluator::CanPullbackSeparablePP(ps);}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const hmat_t<T>& D) const override;
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const PairWeights& w) const override;
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
     virtual std::map<int,hmat_t<T>> MakeProjectorMatrixByL(const Structure* cl, const SpeciesProjectorSet& nl) const override;
 

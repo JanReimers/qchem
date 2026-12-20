@@ -20,6 +20,7 @@ export import qchem.Mesh.Integrator;            // MatrixForward<U>
 export import qchem.ScalarFunction;             // DifferentiableFunction<double> (a matrix-free density's field)
 export import qchem.Projections;                // what a density returns
 export import qchem.Symmetry.StarGroup;   // StarGroup (the k-composite's IBZ star-average)
+export import qchem.BasisSet.PairWeights; // FoldBlockD, FoldBorrower (the sealed lend the k-fold forward reads)
 
 export namespace qchem::BasisSet
 {
@@ -67,43 +68,7 @@ struct FoldBlockRef
     const Orbital_DFT_IBS<double,dcmplx>* real =nullptr;
     const Orbital_DFT_IBS<dcmplx,dcmplx>* bloch=nullptr;
 };
-class FoldBorrower;
-//! \brief The density matrix of one \c FoldBlockRef, on the SAME face, LENT for one call (the density keeps its D).
-//!
-//! SEALED (OOD-SOLID V-PAIRPROJECTOR-D-BORROW, user ruling 2026-12-17 "(c) seal now, invert later").  The k-fold sums several blocks'
-//! D before the grid, one collocation for the whole k mesh (lane H measured it 7-34x faster than block by block), so a density LENDS
-//! its D to the fold's forward.  That lending must not become a door to D around the \c ChargeDensity hub ("I know I can get D through
-//! that PairProjector struct ... and avoid the hub change bureaucracy").  So anyone may LEND (construct from a D they hold), and only a
-//! \c FoldBorrower may READ, through its one accessor \c FoldBorrower::LentD.  \c grep LentD lists every read; ctest
-//! \c FoldBorrowerAudit holds the borrowing classes to the list ruled.  To compute something else from D, ask the density (a hub change:
-//! bring the diff), never a new borrower.
-class FoldBlockD
-{
-public:
-    explicit FoldBlockD(const hmat_t<double>& D) : real(&D) {}    //!< a real TRIM block's D
-    explicit FoldBlockD(const hmat_t<dcmplx>& D) : bloch(&D) {}   //!< a Bloch block's D
-private:
-    friend class FoldBorrower;
-    const hmat_t<double>* real =nullptr;
-    const hmat_t<dcmplx>* bloch=nullptr;
-};
-//! \brief THE ONE DOOR TO A LENT D (V-PAIRPROJECTOR-D-BORROW): a class that computes the k-fold derives from me, PRIVATELY, by name, and
-//! reads each block's D through \c LentD.  The borrowers, ruled (ctest \c FoldBorrowerAudit, \c scripts/audit-fold-borrowers): the
-//! projection fold and its per-block default (\c FoldedForward, \c PerBlockForward), and the Hartree force/virial fold and its per-block
-//! default (\c FoldedRepulsionTerms, \c PerBlockRepulsion).  Data-free.
-class FoldBorrower
-{
-protected:
-    //! The lent D of one block: exactly one of the two is set, on the face its block has.
-    struct Lent
-    {
-        const hmat_t<double>* real;
-        const hmat_t<dcmplx>* bloch;
-    };
-    static Lent LentD(const FoldBlockD& d) {return {d.real, d.bloch};}
-    FoldBorrower() = default;
-    ~FoldBorrower() = default;
-};
+// FoldBlockD (a block's D, lent sealed) and FoldBorrower (the one door to it) live in qchem.BasisSet.PairWeights since 2026-12-19.
 //! \brief The forward for SEVERAL blocks of one density, vended by \c PairProjector<dcmplx>::ForwardBlocks: the density applies it to
 //! its blocks' D, in the order it named the blocks, and gets the SUM of their projections.
 class MultiBlockForward

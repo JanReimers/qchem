@@ -21,6 +21,7 @@ import qchem.Structure;                       // Structure -- the positions and 
 import qchem.Types;                           // hmat_t<T>
 export import qchem.AD;                       // NoGradient: a family with no PP geometry derivative refuses (GeometryOptimizationPlan §13.2)
 export import qchem.Outcome;
+export import qchem.BasisSet.PairWeights;      // the species field's derivatives read the density's pair weights (user 2026-12-19)
 
 export namespace qchem::BasisSet
 {
@@ -172,8 +173,11 @@ public:
     //! same RANGE (a GPW block gives the short range's long before the long range's).
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField&, FieldRange) const=0;
     virtual bool CanPullbackProjectors  (const SpeciesProjectorSet&) const=0;
+    //! The species field's density enters through its PAIR WEIGHTS \a w (qchem.BasisSet.PairWeights; user rulings 2026-12-19, "Approve
+    //! PairWeights hubs": D stays in the density).  The projectors keep a D: their derivative applies D to projector columns, not a pair
+    //! walk, and rides the 12-17 sealed lend until it has its own bulk face (ruling 2026-12-19 (b)).
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure*, const SpeciesRadialField& field, FieldRange,
-                                                                        const hmat_t<T>& D) const=0;
+                                                                        const PairWeights& w) const=0;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure*, const SpeciesProjectorSet&, const hmat_t<T>& D) const=0;
     //! THE STRAIN DERIVATIVES beside them (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10): \f$V_{ab}=\partial\,\mathrm{Re}
     //! \,\mathrm{Tr}(D^\dagger M)/\partial\varepsilon_{ab}\f$ under the homogeneous strain \f$R\to(1+\varepsilon)R\f$, \f$A\to(1+\varepsilon)A\f$ at
@@ -182,7 +186,7 @@ public:
     //! \c Can is false exactly when its \c Make refuses.
     virtual bool CanVirialSpeciesField(const SpeciesRadialField&, FieldRange) const {return false;}
     virtual bool CanVirialProjectors  (const SpeciesProjectorSet&) const {return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure*, const SpeciesRadialField&, FieldRange, const hmat_t<T>&) const
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure*, const SpeciesRadialField&, FieldRange, const PairWeights&) const
     {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"this basis gives no species-field virial"});}
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeProjectorVirial(const Structure*, const SpeciesProjectorSet&, const hmat_t<T>&) const
     {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"this basis gives no projector virial"});}

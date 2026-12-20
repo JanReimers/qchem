@@ -192,10 +192,10 @@ Outcome<rvec3vec_t,AD::NoGradient> NoRaw(const char* face, const char* what)
 bool SymmetryAdapted_IBS::CanPullbackOverlap() const {return itsRaw->CanPullbackOverlap();}
 bool SymmetryAdapted_IBS::CanPullbackKinetic() const {return itsRaw->CanPullbackKinetic();}
 bool SymmetryAdapted_IBS::CanPullbackNuclear() const {return itsRaw->CanPullbackNuclear();}
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeOverlapPullback(const hmat_t<double>& D, const Structure* st) const
-{return itsRaw->MakeOverlapPullback(FoldUp(D), st);}
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeKineticPullback(const hmat_t<double>& D, const Structure* st) const
-{return itsRaw->MakeKineticPullback(FoldUp(D), st);}
+Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeOverlapPullback(const PairWeights& w, const Structure* st) const
+{return itsRaw->MakeOverlapPullback(OnRaw(w, "overlap pullback"), st);}
+Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeKineticPullback(const PairWeights& w, const Structure* st) const
+{return itsRaw->MakeKineticPullback(OnRaw(w, "kinetic pullback"), st);}
 bool SymmetryAdapted_IBS::CanAdjoint() const {return itsRaw->CanAdjoint();}
 Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
 SymmetryAdapted_IBS::Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const
@@ -272,12 +272,19 @@ PairProjection<double> SymmetryAdapted_IBS::MakePointCoulomb(const rvec3vec_t& p
 }
 bool SymmetryAdapted_IBS::CanVirialOverlap() const {return itsRaw->CanVirialOverlap();}
 bool SymmetryAdapted_IBS::CanVirialKinetic() const {return itsRaw->CanVirialKinetic();}
-Outcome<rmat3d_t,AD::NoGradient> SymmetryAdapted_IBS::MakeOverlapVirial(const hmat_t<double>& D, const Structure* st) const
-{return itsRaw->MakeOverlapVirial(FoldUp(D), st);}
-Outcome<rmat3d_t,AD::NoGradient> SymmetryAdapted_IBS::MakeKineticVirial(const hmat_t<double>& D, const Structure* st) const
-{return itsRaw->MakeKineticVirial(FoldUp(D), st);}
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeNuclearPullback(const hmat_t<double>& D, const Structure* st) const
-{return itsRaw->MakeNuclearPullback(FoldUp(D), st);}
+Outcome<rmat3d_t,AD::NoGradient> SymmetryAdapted_IBS::MakeOverlapVirial(const PairWeights& w, const Structure* st) const
+{return itsRaw->MakeOverlapVirial(OnRaw(w, "overlap virial"), st);}
+Outcome<rmat3d_t,AD::NoGradient> SymmetryAdapted_IBS::MakeKineticVirial(const PairWeights& w, const Structure* st) const
+{return itsRaw->MakeKineticVirial(OnRaw(w, "kinetic virial"), st);}
+Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeNuclearPullback(const PairWeights& w, const Structure* st) const
+{return itsRaw->MakeNuclearPullback(OnRaw(w, "nuclear pullback"), st);}
+const PairWeights& SymmetryAdapted_IBS::OnRaw(const PairWeights& w, const char* what) const
+{
+    if (w.NumFunctions()!=AODimension())
+        throw std::logic_error("SymmetryAdapted_IBS "+Name()+"'s "+what+": pair weights on "+std::to_string(w.NumFunctions())+" functions, not on my raw "
+                               "basis's "+std::to_string(AODimension())+" (a block's weights are on its parent's pairs: MakePairWeights folds them up)");
+    return w;
+}
 
 bool SymmetryAdapted_IBS::CanPullbackSpeciesField(const SpeciesRadialField& f, FieldRange r) const
 {
@@ -290,11 +297,11 @@ bool SymmetryAdapted_IBS::CanPullbackProjectors(const SpeciesProjectorSet& ps) c
     return pp && pp->CanPullbackProjectors(ps);
 }
 Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeSpeciesFieldPullback(const Structure* st, const SpeciesRadialField& f, FieldRange r,
-                                                                                const hmat_t<double>& D) const
+                                                                                const PairWeights& w) const
 {
     const auto* pp=RawPP(itsRaw);
     if (!pp) return NoRaw("species-field face", "species-field pullback");
-    return pp->MakeSpeciesFieldPullback(st, f, r, FoldUp(D));
+    return pp->MakeSpeciesFieldPullback(st, f, r, OnRaw(w, "species-field pullback"));
 }
 Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeProjectorPullback(const Structure* st, const SpeciesProjectorSet& ps, const hmat_t<double>& D) const
 {

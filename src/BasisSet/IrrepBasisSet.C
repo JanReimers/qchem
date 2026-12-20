@@ -10,6 +10,7 @@ export import qchem.BasisSet.DBCacheClient;         // the cache-key contract th
 export import qchem.VectorFunction;   // Evaluatable_IBS's base (NOT IrrepBasisSet's -- see above)
 export import qchem.Symmetry.Representation;   // every block IS a representation of its stabiliser (V-BS-SYMMETRY S3)
 export import qchem.InstanceToken;    // a block's identity as a cache PARTNER (IntegralCacheOwnershipPlan §3b)
+export import qchem.BasisSet.PairWeights;   // what the overlap derivatives read (user rulings 2026-12-19: PairWeights, "same ruling for the overlap pullback")
 export import qchem.Math.ReadOnly;    // ReadOnly<M>: the cached tables' owning read-only return (V-CACHED-TABLE-RETURN)
 import qchem.Streamable;
 
@@ -68,17 +69,19 @@ public:
     //! Can this block give MakeOverlapPullback?  CLIENT: a term's MissingGradients() entry at setup (the Pulay sum asks it), before an
     //! optimization starts.  False exactly when MakeOverlapPullback would refuse.
     virtual bool CanPullbackOverlap() const=0;
-    //! THE PULLBACK of S: given the adjoint W = ∂E/∂S (the energy-weighted density, for the Pulay term), Σ_ij Re(W_ij* ∂S_ij/∂R_A) for every
+    //! THE PULLBACK of S: given the adjoint W = ∂E/∂S (the energy-weighted density, for the Pulay term) as its PAIR WEIGHTS \a w on the
+    //! block's parent pairs (user rulings 2026-12-19: "Approve PairWeights hubs", then "Approve, same ruling for the overlap pullback"; W's
+    //! blocks answer the face as the density's do, so the Pulay sum folds as the static terms do), Σ_ij Re(W_ij* ∂S_ij/∂R_A) for every
     //! atom A of \a st, in its site order.  Exact zeros for functions that do not move with the atoms (plane waves); NoGradient for a family
     //! with no derivative yet.
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<T>& W, const Structure* st) const=0;
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const=0;
     //! THE STRAIN DERIVATIVE beside it (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10: "the derivative version beside"):
     //! the channel-A virial V_ab = Σ_X (∂E/∂X_a) X_b of E = Re Tr(W† S) over every UNFOLDED centre X (each image), at fixed W and fractional
     //! k, i.e. ∂E/∂ε_ab under the homogeneous strain of cell and atoms, with the pullback's sign (a gradient, not a stress).  CLIENT: the
     //! Pulay term of the Hamiltonian's Stress.  NOT pure: only a periodic family has a strain to answer, so every other family refuses by
     //! default (a molecule has no cell).  \c CanVirialOverlap is false exactly when it would refuse.
     virtual bool CanVirialOverlap() const {return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const hmat_t<T>&, const Structure*) const
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const PairWeights&, const Structure*) const
         {return NoGeometryDerivativeYet<rmat3d_t>("this basis block", "overlap virial (strain derivative)");}
     //!@}
 };

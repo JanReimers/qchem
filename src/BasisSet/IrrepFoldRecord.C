@@ -8,6 +8,7 @@ export module qchem.BasisSet.IrrepFoldRecord;
 import std.compat;
 export import qchem.Types;                 // rmat_t (the SALC realization), uint64_t
 export import qchem.BasisSet.KFoldable;    // the Bloch realization (FoldPhase)
+export import qchem.BasisSet.PairWeights;  // what a block's D weighs on its parent's pairs (MakePairWeights)
 
 export namespace qchem::BasisSet
 {
@@ -34,7 +35,19 @@ public:
         if (!itsSALC) throw std::logic_error("IrrepFoldTransform::SALC: this fold transform is not a SALC coefficient block");
         return *itsSALC;
     }
+    //! \brief A BLOCK'S PAIR WEIGHTS on the parent (qchem.BasisSet.PairWeights): the dispatching function of this record, so a density
+    //! builds its weights without testing which realization it holds.  Bloch: Re[conj(D) phase(n)]; SALC: O D Oᵀ (a real block only; a
+    //! complex SALC block THROWS: none exists).  The returned object holds a reference to \a D: valid while D is.
+    std::unique_ptr<PairWeights> Weights(const hmat_t<double>& D) const {return WeightsOf<double>(D);}
+    std::unique_ptr<PairWeights> Weights(const hmat_t<dcmplx>& D) const {return WeightsOf<dcmplx>(D);}
 private:
+    // (hmat_t<T> is a conditional alias, so T cannot be deduced from it: the public overloads name it.)
+    template <class T> std::unique_ptr<PairWeights> WeightsOf(const hmat_t<T>& D) const
+    {
+        if (itsBloch) return std::make_unique<BlochPairWeights<T>>(D, *itsBloch);
+        if constexpr (std::is_same_v<T,double>) return std::make_unique<SALCPairWeights>(D, SALC());
+        else throw std::logic_error("IrrepFoldTransform::Weights: a complex block with a SALC fold (none exists)");
+    }
     const KFoldable* itsBloch=nullptr;   //!< the block's Bloch phases (not owned: the block is)
     const rmat_t*    itsSALC =nullptr;   //!< the block's SALC columns O_Γ (not owned: the block is)
 };
@@ -49,5 +62,19 @@ public:
     //! How MY functions are my parent's: the one-of-N record above.
     virtual IrrepFoldTransform FoldTransform() const=0;
 };
+
+//! \brief The PAIR WEIGHTS of a block's density matrix \a D (V-BLOCK-DENSITY-SEAL, user rulings 2026-12-19): through the block's fold record
+//! \a fold, or -- \a fold null, the block is its own parent (a molecule's raw block, a plane-wave block) -- D itself.  CLIENT: a density
+//! answering a derivative walk (IrrepCD), and a matrix that is not a density (the Pulay W).  Holds a reference to \a D.
+inline std::unique_ptr<PairWeights> MakePairWeights(const hmat_t<double>& D, const IrrepFold* fold)
+{
+    if (!fold) return std::make_unique<DensePairWeights<double>>(D);
+    return fold->FoldTransform().Weights(D);
+}
+inline std::unique_ptr<PairWeights> MakePairWeights(const hmat_t<dcmplx>& D, const IrrepFold* fold)   //!< \overload
+{
+    if (!fold) return std::make_unique<DensePairWeights<dcmplx>>(D);
+    return fold->FoldTransform().Weights(D);
+}
 
 } // namespace qchem::BasisSet

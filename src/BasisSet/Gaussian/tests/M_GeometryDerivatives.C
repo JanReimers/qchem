@@ -40,6 +40,7 @@ import qchem.Math.SolidHarmonics;                              // CartGaussian, 
 import qchem.Math.Angular;                                     // CartTerm, Monomial (the field polynomial)
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets, StructureToSymPoints (the SALC gate)
 import qchem.BasisSet.Internal.SymmetryAdapted_IBS;
+import qchem.BasisSet.IrrepFoldRecord;                          // MakePairWeights: a SALC block's D folded up (V-BLOCK-DENSITY-SEAL)
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
 import qchem.Symmetry.Molecule.SALC;                            // BuildAbelianGroup, BuildSALCs
 import qchem.BasisSet.DeltaFit_IBS;                             // the folded Φ tables' gate: a hand-built UNFOLDED δ basis beside the factory's
@@ -139,7 +140,7 @@ TEST(GeometryDerivatives, PG_CartsPullbacksAgreeWithLibcintsGradientsContractedA
     hmat_t<double> A(n); for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) A(i,j)=U(rng);
     const BasisSet::Gaussian::Evaluators::PG_LibCint::NR_Evaluator lc(dynamic_cast<const BasisSet::Gaussian::Evaluators::PG_Cart_MnD::PGData&>(ibs), h2o.get());
     const auto dS=lc.OverlapGradient(), dK=lc.KineticGradient(), dV=lc.NuclearGradient();
-    const auto FS=block.MakeOverlapPullback(A,h2o.get()), FK=block.MakeKineticPullback(A,h2o.get()), FV=block.MakeNuclearPullback(A,h2o.get());
+    const auto FS=block.MakeOverlapPullback(BasisSet::DensePairWeights<double>(A),h2o.get()), FK=block.MakeKineticPullback(BasisSet::DensePairWeights<double>(A),h2o.get()), FV=block.MakeNuclearPullback(BasisSet::DensePairWeights<double>(A),h2o.get());
     ASSERT_TRUE(FS && FK && FV);
     ASSERT_EQ(FS->size(), h2o->GetNumAtoms());
     rvec3_t sS(0,0,0), sK(0,0,0), sV(0,0,0);
@@ -160,7 +161,7 @@ TEST(GeometryDerivatives, PG_CartsPullbacksAgreeWithLibcintsGradientsContractedA
     }
     EXPECT_LT(norm(sS), 1e-11); EXPECT_LT(norm(sK), 1e-10); EXPECT_LT(norm(sV), 1e-10);
     std::printf("  [MnD vs libcint] worst |Enzyme-MnD - libcint| contracted: S %.2e, T %.2e, V %.2e\n", worstS, worstK, worstV);
-    EXPECT_THROW((void)block.MakeOverlapPullback(hmat_t<double>(n+1), h2o.get()), std::invalid_argument) << "a mismatched adjoint throws";
+    EXPECT_THROW((void)block.MakeOverlapPullback(BasisSet::DensePairWeights<double>(hmat_t<double>(n+1)), h2o.get()), std::invalid_argument) << "a mismatched adjoint throws";
 }
 
 namespace
@@ -190,7 +191,7 @@ TEST(GeometryDerivatives, PG_CartsPullbacksAreTheFiniteDifferenceOfItsOwnMatrice
     const size_t n=block.GetNumFunctions();
     std::mt19937 rng(7); std::uniform_real_distribution<double> U(-1,1);
     hmat_t<double> A(n); for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) A(i,j)=U(rng);
-    const auto FS=block.MakeOverlapPullback(A,h2o.get()), FK=block.MakeKineticPullback(A,h2o.get()), FV=block.MakeNuclearPullback(A,h2o.get());
+    const auto FS=block.MakeOverlapPullback(BasisSet::DensePairWeights<double>(A),h2o.get()), FK=block.MakeKineticPullback(BasisSet::DensePairWeights<double>(A),h2o.get()), FV=block.MakeNuclearPullback(BasisSet::DensePairWeights<double>(A),h2o.get());
     ASSERT_TRUE(FS && FK && FV);
     const double h=1e-4;
     const auto R=Sites(*h2o);
@@ -409,7 +410,7 @@ TEST(GeometryDerivatives, EachCanQueryAgreesWithWhetherItsMethodAnswers)
     {
         const hmat_t<double> A(b->GetNumFunctions());
         BasisSet::CentreJets<double> J;
-        const auto s=b->MakeOverlapPullback(A,h2o.get()), k=b->MakeKineticPullback(A,h2o.get()), v=b->MakeNuclearPullback(A,h2o.get());
+        const auto s=b->MakeOverlapPullback(BasisSet::DensePairWeights<double>(A),h2o.get()), k=b->MakeKineticPullback(BasisSet::DensePairWeights<double>(A),h2o.get()), v=b->MakeNuclearPullback(BasisSet::DensePairWeights<double>(A),h2o.get());
         const auto j=b->Forward(rvec3vec_t(1, rvec3_t(0.1,0.2,0.3)), 0, h2o.get(), J);
         EXPECT_EQ(b->CanPullbackOverlap(), bool(s)); EXPECT_EQ(b->CanPullbackKinetic(), bool(k));
         EXPECT_EQ(b->CanPullbackNuclear(), bool(v));
@@ -812,8 +813,9 @@ TEST(GeometryDerivatives, SALCPullbacksAreTheFiniteDifferenceOfTheirOwnBlocksWit
     auto add=[](rvec3vec_t& F, const Outcome<rvec3vec_t,AD::NoGradient>& g){ ASSERT_TRUE(bool(g)) << (g ? "" : g.Error().why); for (size_t A=0;A<F.size();A++) F[A]+=(*g)[A]; };
     for (size_t k=0;k<B.size();k++)
     {
-        add(FS, B[k]->MakeOverlapPullback(D[k], h2o.get())); add(FK, B[k]->MakeKineticPullback(D[k], h2o.get()));
-        add(FV, B[k]->MakeNuclearPullback(D[k], h2o.get()));
+        const auto w=BasisSet::MakePairWeights(D[k], dynamic_cast<const BasisSet::IrrepFold*>(B[k]));   // the block's D folded up, as the density does
+        add(FS, B[k]->MakeOverlapPullback(*w, h2o.get())); add(FK, B[k]->MakeKineticPullback(*w, h2o.get()));
+        add(FV, B[k]->MakeNuclearPullback(*w, h2o.get()));
         for (size_t l=0;l<B.size();l++)
         {
             ASSERT_TRUE(B[k]->CanPullbackERI4(B[l]));

@@ -38,11 +38,11 @@ std::string PP_Local::MissingGradient(const tbs_t<double>* bs, const Structure*)
     return "";
 }
 
-rvec3vec_t PP_Local::Pullback(const robs_t* bs, const Spin&, const hmat_t<double>& D, const Structure*) const
+rvec3vec_t PP_Local::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
 {
     const auto* pp=ClosedForm(bs);
     if (!pp) throw std::logic_error("PP_Local::Pullback: the block has no closed-form PP face (MissingGradients() names it before a force is asked)");
-    const auto r=pp->MakeSpeciesFieldPullback(theStructure.get(), *itsVloc, BasisSet::FieldRange::Full, D);
+    const auto r=pp->MakeSpeciesFieldPullback(theStructure.get(), *itsVloc, BasisSet::FieldRange::Full, w);
     if (!r) throw std::logic_error("PP_Local::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
     return *r;
 }
@@ -65,11 +65,12 @@ std::string PP_NonLocal::MissingGradient(const tbs_t<double>* bs, const Structur
     return "";
 }
 
-rvec3vec_t PP_NonLocal::Pullback(const robs_t* bs, const Spin&, const hmat_t<double>& D, const Structure*) const
+rvec3vec_t PP_NonLocal::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
 {
     const auto* pp=ClosedForm(bs);
     if (!pp || dynamic_cast<const BasisSet::ImplicitAngular_IBS*>(bs))
         throw std::logic_error("PP_NonLocal::Pullback: the block has no closed-form PP route (MissingGradients() names it before a force is asked)");
+    const hmat_t<double>& D=LentMatrix<double>(w.Lend(), "PP_NonLocal::Pullback");   // a borrower (ruling (b) 2026-12-19): KB applies D to projector columns
     const auto r=pp->MakeProjectorPullback(theStructure.get(), *itsSep, D);
     if (!r) throw std::logic_error("PP_NonLocal::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
     return *r;

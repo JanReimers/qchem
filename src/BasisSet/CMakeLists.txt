@@ -9,6 +9,7 @@ target_sources(qcBasisSet PRIVATE
   Imp/FunctionLabels.C
   Imp/PointImages.C
   Imp/IrrepFold.C
+  Imp/PairWeights.C
   Internal/Imp/Fit_IBS.C
   Internal/Imp/BasisSetImp.C            # the whole-basis S, T (cached) and V (counted) (rulings Q1/Q2/Q5 2026-12-13)
   Imp/DeltaFit_IBS.C
@@ -27,6 +28,7 @@ target_sources(qcBasisSet PRIVATE
   Imp/PairProjector.C
   Internal/Imp/FoldedForward.C
   Internal/Imp/LevelCollocationProjector.C
+  Internal/Imp/PairWeightTable.C
   Internal/Imp/ERI4.C
   Internal/Imp/ERI4T.C
 
@@ -36,6 +38,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Orbital_PP_IBS.C                      # the species-field INTEGRAL SERVICE + its ARGUMENT vocabulary (V1.2; absorbed SpeciesField.C 2026-09-15)
     KFoldable.C                           # a k-block that shares its real-space walk with its lattice basis's other k (lane A 2026-11-22)
     IrrepFoldRecord.C                     # the irrep fold RECORD (IrrepFold, IrrepFoldTransform): carried by a PairProjection (V-ONE-FOLD, lane B 2026-12-19)
+    PairWeights.C                         # the density's bulk face to a pair walk + the sealed D lend (V-BLOCK-DENSITY-SEAL, user 2026-12-19)
     IrrepFold.C                           # irrep blocks of one parent folding into one real-space pass, + the FoldPlan (D-KFOLDABLE-CAST, lane B 2026-12-04)
     PointCoulomb.C                        # a block's point-charge Coulomb integrals (ij|δ_g) (the δ-projection Hartree; lane S 2026-11-25)
   BasisSet.C
@@ -62,6 +65,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
   Fit_Types.C
   Fit_IBS.C
   Internal/Fit_IBS.C
+  Internal/PairWeightTable.C            # a walk's whole weight table (= D for a block that is its own parent): family-internal
   DeltaFit_IBS.C
   GradOverlap3C.C                       # a point fit basis's gradient 3-centre overlap (GGA stage 2; 2026-11-21)
   PointCoulombIntegrals.C               # the δ fitter's face onto a point set's Coulomb integrals (V-RUNOPTIONS-BLAST (c))

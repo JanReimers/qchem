@@ -1092,13 +1092,13 @@ chmat_t GPW_Evaluator::OverlapMatrix()                 const
 chmat_t GPW_Evaluator::KineticMatrix()                 const
 {   qchem::report::Timed t("setup: analytic 1E lattice sums (S,T,V)");
     return itsHomeOnly ? Widen(itsMol->GetKinetic().Of<double>()[SpatialIrrep(itsOrb->GetSymt())].Ref()) : itsLat->MakeKinetic(CellPhase(),itsCell); }
-Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::OneElectronPullback(int which, const chmat_t& Abar,
+Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::OneElectronPullback(int which, const PairWeights& w,
                                                                                                    const Structure* st) const
 {
     using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient>;
     if (itsHomeOnly) return R::Fail({"a home-only (molecule in a box) GPW block gives no lattice pullback: its matrices are the finite molecule's"});
-    return R::Ok(which==0 ? itsLat->MakeLatticeOverlapPullback(Abar, CellPhase(), itsCell, st)
-                          : itsLat->MakeLatticeKineticPullback(Abar, CellPhase(), itsCell, st));
+    return R::Ok(which==0 ? itsLat->MakeLatticeOverlapPullback(w, itsCell, st)
+                          : itsLat->MakeLatticeKineticPullback(w, itsCell, st));
 }
 Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const chmat_t& D,
                                                                            const Structure* st) const
@@ -1361,7 +1361,7 @@ chmat_t GPW_Evaluator::GatherLongPP(const LongPPAssembly& a, const std::vector<r
 //    G.tau are held, so d/deps_ab Vt = -delta_ab Vt - (2/Omega) G_a G_b Sum_a f'(G^2) e^{-i G.tau_a} (f' = SlopeQ): its first part is -delta_ab E,
 //    its second one gather per symmetric component.
 // The level sets {G_m} and the routing are the ladder's, held fixed (integers), as the sizing cell holds them under a strain.
-Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(const Structure* cl, const SpeciesRadialField& loc, const chmat_t& D,
+Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(const Structure* cl, const SpeciesRadialField& loc, const PairWeights& w,
                                                                            bool virial) const
 {
     qchem::report::Timed timed(virial ? "stress: local-PP LONG virial (gathers)" : "force: local-PP LONG pullback (gathers)");
@@ -1369,16 +1369,9 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
     const LongPPAssembly a=MakeLongPPAssembly(beta);
     const CellGeometry& B=itsFFT_R_G_Grids->Recip().GetCell();
     const double Omega=itsFFT_R_G_Grids->Volume();
-    auto reTr=[&](const chmat_t& h)
-    {
-        double t=0.0;
-        for (size_t i=0;i<itsN;i++)
-        {
-            t+=std::real(dcmplx(D(i,i)))*std::real(dcmplx(h(i,i)));
-            for (size_t j=i+1;j<itsN;j++) t+=2.0*std::real(std::conj(dcmplx(D(i,j)))*dcmplx(h(i,j)));
-        }
-        return t;
-    };
+    // Re Tr(D† h[W]) of the static gather at field W, as an image sum of the pair weights (one block, or a fold's sum: one gather either way).
+    auto trace=[&](const std::vector<rvec_t>& W)
+    { return itsLat->IntegratePotentialTrace(W, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, &a.route); };
     auto field=[&](auto&& term)   // the level fields of (1/Omega) Sum_a term(a, dG, g2) e^{-i dG.tau_a}, dG = 0 dropped
     {
         return LongPPFields(a, [&](const ivec3_t& dm)->dcmplx
@@ -1399,7 +1392,7 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
     Gaussian::LatticeSum1E::GeometryPullback out{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
     if (!virial)
     {
-        out.gradient=itsLat->IntegratePotentialPullback(V_L, D, CellPhase(), itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, cl, &a.route);
+        out.gradient=itsLat->IntegratePotentialPullback(V_L, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, cl, &a.route);
         for (size_t A=0; A<cl->GetNumAtoms(); A++)
             for (int x=0;x<3;x++)
             {
@@ -1409,13 +1402,13 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
                     const double Gx= x==0 ? dG.x : x==1 ? dG.y : dG.z;
                     return dcmplx(0.0,-Gx)*loc.ValueQ(s.Z,g2,FieldRange::Long);
                 });
-                const double g=reTr(GatherLongPP(a, W));
+                const double g=trace(W);
                 (x==0 ? out.gradient[A].x : x==1 ? out.gradient[A].y : out.gradient[A].z)+=g;
             }
         return out;
     }
-    out.virial=itsLat->IntegratePotentialVirial(V_L, D, CellPhase(), itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, &a.route);
-    const double E=reTr(GatherLongPP(a, V_L));
+    out.virial=itsLat->IntegratePotentialVirial(V_L, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, &a.route);
+    const double E=trace(V_L);
     for (size_t u=1;u<=3;u++) out.virial(u,u)-=E;
     for (int p=0;p<3;p++)
         for (int q=p;q<3;q++)
@@ -1425,7 +1418,7 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
                 const double Gp= p==0 ? dG.x : p==1 ? dG.y : dG.z, Gq= q==0 ? dG.x : q==1 ? dG.y : dG.z;
                 return dcmplx(-2.0*Gp*Gq*loc.SlopeQ(s.Z,g2,FieldRange::Long));
             });
-            const double v=reTr(GatherLongPP(a, W));
+            const double v=trace(W);
             out.virial(p+1,q+1)+=v;
             if (q!=p) out.virial(q+1,p+1)+=v;
         }
@@ -1552,7 +1545,7 @@ bool GPW_Evaluator::CanPullbackSeparablePP(const SpeciesProjectorSet& sep) const
 // The gradient is L's minus vbar times S's (vbar does not move with the atoms).  The virial: L's and -vbar S's image virials, and vbar's
 // own 1/Omega, d vbar/d eps_ab = -vbar delta_ab, which gives +vbar Re Tr(D S) on the diagonal.
 Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::LocalPPPullback(const Structure* cl, const SpeciesRadialField& loc,
-                                                                                              FieldRange r, const chmat_t& D, bool virial) const
+                                                                                              FieldRange r, const PairWeights& w, bool virial) const
 {
     using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient>;
     if (itsHomeOnly) return R::Fail({"a home-only (molecule in a box) GPW block gives no lattice PP pullback: its matrices are the finite molecule's"});
@@ -1562,23 +1555,17 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
     if (r==FieldRange::Long)
     {
         if (virial && !loc.CanSlopeQ()) return R::Fail({"the long-range local PP's virial needs the field's q-slope, which this model does not give"});
-        return R::Ok(LocalPPLongPullback(cl, loc, D, virial));
+        return R::Ok(LocalPPLongPullback(cl, loc, w, virial));
     }
     qchem::report::Timed timed("force: local-PP SHORT pullback (lattice Enzyme walk)");
-    auto out=itsLat->MakeLatticeLocalGaussianPullback(D, CellPhase(), itsCell, cl, ShortOperator(gauss));
+    auto out=itsLat->MakeLatticeLocalGaussianPullback(w, itsCell, cl, ShortOperator(gauss));
     const double vbar=cl->G0Background([&loc](int Z){return loc.CellMeanQ(Z,FieldRange::Short);});
     if (vbar!=0.0)
     {
-        const auto s=itsLat->MakeLatticeOverlapPullback(D, CellPhase(), itsCell, cl);
+        const auto s=itsLat->MakeLatticeOverlapPullback(w, itsCell, cl);
         if (s.gradient.size()!=out.gradient.size()) throw std::logic_error("GPW_Evaluator::LocalPPPullback: the S and local-Gaussian pullbacks differ in site count");
         for (size_t a=0;a<out.gradient.size();a++) out.gradient[a]-=vbar*s.gradient[a];
-        const chmat_t S=OverlapMatrix();
-        double trDS=0.0;
-        for (size_t i=0;i<itsN;i++)
-        {
-            trDS+=std::real(dcmplx(D(i,i)))*std::real(dcmplx(S(i,i)));
-            for (size_t j=i+1;j<itsN;j++) trDS+=2.0*std::real(std::conj(dcmplx(D(i,j)))*dcmplx(S(i,j)));
-        }
+        const double trDS=itsLat->MakeLatticeOverlapTrace(w, itsCell);   // Re Tr(D† S) as an image sum (a fold: summed over its blocks)
         for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) out.virial(a,b)-=vbar*s.virial(a,b);
         for (size_t a=1;a<=3;a++) out.virial(a,a)+=vbar*trDS;
     }
