@@ -22,6 +22,7 @@ import qchem.UnitCell;
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.SCFParams;
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 
@@ -101,7 +102,7 @@ void ExpectTheMeshPointsAreTheRunsBands(bool polarized, double U_eV)
             if (!SameK(B->k[p], b.k)) continue;
             const rmat_t& M = b.s==Spin::Down ? B->down : B->up;
             ASSERT_EQ(M.columns(), b.e.size());
-            for (size_t j=0;j<b.e.size();j++) {worst=std::max(worst, std::abs(M(p,j)-b.e[j])); scale=std::max(scale, std::abs(b.e[j]));}
+            for (size_t j=0;j<b.e.size();j++) {worst=qchem::NanMax(worst, std::abs(M(p,j)-b.e[j])); scale=qchem::NanMax(scale, std::abs(b.e[j]));}
             matched++;
             break;
         }
@@ -152,8 +153,8 @@ TEST(Bands, TimeReversalAndAStarPartner)
     double tr=0.0, star=0.0;
     for (size_t j=0;j<B->up.columns();j++)
     {
-        tr  =std::max(tr,   std::abs(B->up(0,j)-B->up(2,j)));
-        star=std::max(star, std::abs(B->up(0,j)-B->up(4,j)));
+        tr  =qchem::NanMax(tr,   std::abs(B->up(0,j)-B->up(2,j)));
+        star=qchem::NanMax(star, std::abs(B->up(0,j)-B->up(4,j)));
     }
     EXPECT_LT(tr,   1e-9) << "e(k) = e(-k)";
     EXPECT_LT(star, 1e-9) << "e at a star partner";

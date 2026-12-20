@@ -25,6 +25,7 @@ import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.SCFParams;
 import qchem.Types;
 import qchem.ScalarFunction;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 namespace {
@@ -84,7 +85,7 @@ rvec3vec_t Points(const SiRun& si)
 double RelDiff(const ScalarFunction<double>& f, const ScalarFunction<double>& g, const rvec3vec_t& pts, double scale=1.0)
 {
     double d=0.0, m=0.0;
-    for (const rvec3_t& r : pts) {const double gv=scale*g(r); d=std::max(d, std::abs(f(r)-gv)); m=std::max(m, std::abs(gv));}
+    for (const rvec3_t& r : pts) {const double gv=scale*g(r); d=qchem::NanMax(d, std::abs(f(r)-gv)); m=qchem::NanMax(m, std::abs(gv));}
     return d/std::max(m, 1e-300);
 }
 
@@ -147,7 +148,7 @@ void ExpectModulusIsSignedSquared(bool complexBlocks)
     ASSERT_TRUE(A) << A.Error().details;
     ASSERT_TRUE(B) << B.Error().details;
     double d=0.0, m=0.0;
-    for (const rvec3_t& r : Points(si)) {const double b=(**B)(r), a=(**A)(r); d=std::max(d, std::abs(a-b*b)); m=std::max(m, a);}
+    for (const rvec3_t& r : Points(si)) {const double b=(**B)(r), a=(**A)(r); d=qchem::NanMax(d, std::abs(a-b*b)); m=std::max(m, a);}
     EXPECT_LT(d/m, 1e-10);
     EXPECT_GT(m, 0.0);
 }
@@ -171,9 +172,9 @@ TEST(CrystalOrbitals, TheSpinChannelsAddUp)
     double ds=0.0, dm=0.0, t=0.0, split=0.0;
     for (const rvec3_t& r : Points(si))
     {
-        ds=std::max(ds, std::abs((**U)(r)+(**D)(r)-(**T)(r)));
-        dm=std::max(dm, std::abs((**U)(r)-(**D)(r)-(**M)(r)));
-        split=std::max(split, std::abs((**U)(r)-(**D)(r)));
+        ds=qchem::NanMax(ds, std::abs((**U)(r)+(**D)(r)-(**T)(r)));
+        dm=qchem::NanMax(dm, std::abs((**U)(r)-(**D)(r)-(**M)(r)));
+        split=qchem::NanMax(split, std::abs((**U)(r)-(**D)(r)));
         t=std::max(t, (**T)(r));
     }
     ASSERT_GT(split/t, 1e-3) << "the triplet's up and down bands must differ, or the moment gate below is vacuous";
@@ -214,7 +215,7 @@ TEST(CrystalOrbitals, TheSpinChannelsAddUp)
     {
         double v=(**Uf)(r)-(**Df)(r);
         for (const auto& [psi2, wf] : partial) v+=wf*(*psi2)(r);
-        dmr=std::max(dmr, std::abs(v-m(r))); mm=std::max(mm, std::abs(m(r)));
+        dmr=qchem::NanMax(dmr, std::abs(v-m(r))); mm=qchem::NanMax(mm, std::abs(m(r)));
     }
     std::printf("  [spin channels] triplet: max|up-down|/max rho %.2e, %zu part-filled sets, m from the bands vs the run's %.2e\n",
                 split/t, partial.size(), dmr/mm);
@@ -264,7 +265,7 @@ void ExpectTheViewDrawsWhatTheRunDraws(bool polarized)
             auto back=(*v)->MakeBandDensity({.kind=kind}, ch);
             ASSERT_TRUE(live && back);
             double d=0.0, m=0.0;
-            for (const rvec3_t& r : pts) {const double a=(**live)(r), b=(**back)(r); d=std::max(d, std::abs(a-b)); m=std::max(m, std::abs(a));}
+            for (const rvec3_t& r : pts) {const double a=(**live)(r), b=(**back)(r); d=qchem::NanMax(d, std::abs(a-b)); m=qchem::NanMax(m, std::abs(a));}
             EXPECT_LE(d, 1e-10*std::max(m, 1e-3)) << "window " << int(kind) << " channel " << int(ch);
         }
     const auto L=si.calc->MakeLevels();
@@ -277,7 +278,7 @@ void ExpectTheViewDrawsWhatTheRunDraws(bool polarized)
     ASSERT_TRUE(A && Av && B && Bv) << (Bv ? "" : Bv.Error().details);
     EXPECT_LT(RelDiff(**Av, **A, pts), 1e-10);
     double d=0.0, m=0.0;
-    for (const rvec3_t& r : pts) {const double a=(**B)(r), b=(**Bv)(r); d=std::max(d, std::abs(std::abs(a)-std::abs(b))); m=std::max(m, std::abs(a));}
+    for (const rvec3_t& r : pts) {const double a=(**B)(r), b=(**Bv)(r); d=qchem::NanMax(d, std::abs(std::abs(a)-std::abs(b))); m=qchem::NanMax(m, std::abs(a));}
     EXPECT_LT(d/m, 1e-9) << "the signed orbital, up to its sign";
 }
 TEST(CrystalOrbitals, TheViewDrawsWhatTheRunDraws_UnPol) {ExpectTheViewDrawsWhatTheRunDraws(false);}
