@@ -18,6 +18,7 @@ import qchem.Reporting;       // the run report -- EmitGridsReport builds the `g
 import qchem.Symmetry.Lattice_3D.BlochOperationRep;  // BlochPhase (exact ±1 at TRIM)
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
 import qchem.BasisSet.GMap;   // EvaluateSymmetricGMap
+import qchem.Parallel;       // InnerThreads (the +U overlap's threaded columns)
 
 namespace qchem::BasisSet::Gaussian
 {
@@ -1610,21 +1611,45 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
 }
 
 // HubbardProjectorPlan D2: column (M,m) is the projection of the set's function -- the SAME seam as the KB b.
+// THREADED (lane S 2026-12-19, OpenWork §4 G9 census: 292 s of a 1674 s LiCoO2 U k222 run at 0.83 cores, the main thread alone): the
+// independent unit is one (column (M,m), radial term t) lattice overlap; each task writes only its own slot and the column is summed over
+// its terms in TERM ORDER afterwards, serially -- exactly ProjectOntoGaussianYlm's order, so B is bit-identical at any thread count.
 mat_t<dcmplx> GPW_Evaluator::MakeAtomCentredOverlap(const AtomCentredSet_Gaussian& set) const
 {
     qchem::report::Timed timed("setup: atom-centred overlap (+U projectors)");
     mat_t<dcmplx> B(itsN, set.NumFunctions(), dcmplx(0.0));
-    auto phase=CellPhase();
+    const auto phase=CellPhase();
+    struct Task { size_t col; Gaussian::LatticeSum1E::GaussianFunction g; };
+    std::vector<Task> tasks;                               // columns in order, each column's terms in order
     for (size_t M=0; M<set.Count(); M++)
     {
         const int l=set.L(M);
-        const size_t off=set.Offset(M);
         for (int m=-l; m<=l; m++)
-        {
-            const cvec_t b=ProjectOntoGaussianYlm(set.Centre(M), l, m, set.AsGaussians(M), phase);
-            for (size_t i=0;i<itsN;i++) B(i, off+size_t(l+m))=b[i];
-        }
+            for (auto& g : GaussianYlmTerms(set.Centre(M), l, m, set.AsGaussians(M))) tasks.push_back({set.Offset(M)+size_t(l+m), std::move(g)});
     }
+    std::vector<cvec_t> bt(tasks.size());
+    auto one=[&](size_t t) {bt[t] = itsHomeOnly ? itsLat->MakeOverlap(tasks[t].g) : itsLat->MakeOverlap(phase, itsCell, tasks[t].g);};
+#ifdef QCHEM_OPENMP
+    if (const int nthreads=qchem::InnerThreads(); nthreads>1 && tasks.size()>1)
+    {
+        std::exception_ptr firstEx;
+        #pragma omp parallel for schedule(dynamic,1) num_threads(nthreads)
+        for (size_t t=0; t<tasks.size(); t++)
+        {
+            try { one(t); }
+            catch (...)
+            {
+                #pragma omp critical (gpw_atom_centred_overlap_throw)
+                if (!firstEx) firstEx=std::current_exception();
+            }
+        }
+        if (firstEx) std::rethrow_exception(firstEx);
+    }
+    else
+#endif
+        for (size_t t=0; t<tasks.size(); t++) one(t);
+    for (size_t t=0; t<tasks.size(); t++)                  // the in-order fold: column by column, term by term
+        for (size_t i=0;i<itsN;i++) B(i, tasks[t].col)+=bt[t][i];
     return B;
 }
 
@@ -1690,15 +1715,40 @@ chmat_t GPW_Evaluator::MakeSetOverlap(const AtomCentredSet_Gaussian& set) const
         for (int m=-set.L(M); m<=set.L(M); m++) f.push_back(GaussianYlmTerms(set.Centre(M), set.L(M), m, set.AsGaussians(M)));
     const size_t N=f.size();
     auto phase=CellPhase();
-    chmat_t O=blazem::zeroH<dcmplx>(N);
-    for (size_t a=0;a<N;a++)
-        for (size_t b=a;b<N;b++)
+    // THREADED by OUTPUT ELEMENT (lane S 2026-12-19, the G9 census: 19 s at 0.98 cores): each (a,b) is summed in one thread in the serial
+    // order, so O is bit-identical at any thread count.
+    std::vector<std::pair<size_t,size_t>> ab;
+    for (size_t a=0;a<N;a++) for (size_t b=a;b<N;b++) ab.push_back({a,b});
+    std::vector<dcmplx> val(ab.size());
+    auto one=[&](size_t k)
+    {
+        const auto [a,b]=ab[k];
+        dcmplx s(0.0);
+        for (const auto& g : f[a])
+            for (const auto& h : f[b]) s += itsHomeOnly ? dcmplx(itsLat->MakeOverlap(g,h)) : itsLat->MakeOverlap(phase, itsCell, g, h);
+        val[k] = a==b ? dcmplx(std::real(s),0.0) : s;
+    };
+#ifdef QCHEM_OPENMP
+    if (const int nthreads=qchem::InnerThreads(); nthreads>1 && ab.size()>1)
+    {
+        std::exception_ptr firstEx;
+        #pragma omp parallel for schedule(dynamic,1) num_threads(nthreads)
+        for (size_t k=0; k<ab.size(); k++)
         {
-            dcmplx s(0.0);
-            for (const auto& g : f[a])
-                for (const auto& h : f[b]) s += itsHomeOnly ? dcmplx(itsLat->MakeOverlap(g,h)) : itsLat->MakeOverlap(phase, itsCell, g, h);
-            O(a,b) = a==b ? dcmplx(std::real(s),0.0) : s;
+            try { one(k); }
+            catch (...)
+            {
+                #pragma omp critical (gpw_set_overlap_throw)
+                if (!firstEx) firstEx=std::current_exception();
+            }
         }
+        if (firstEx) std::rethrow_exception(firstEx);
+    }
+    else
+#endif
+        for (size_t k=0; k<ab.size(); k++) one(k);
+    chmat_t O=blazem::zeroH<dcmplx>(N);
+    for (size_t k=0; k<ab.size(); k++) O(ab[k].first, ab[k].second)=val[k];
     return O;
 }
 

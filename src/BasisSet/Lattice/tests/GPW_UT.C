@@ -52,6 +52,7 @@ import qchem.Types;
 import qchem.Reporting;                         // report::Begin/End + CurrentRunReport (the alias calibration reads the grid audit)
 import qchem.Symmetry.Lattice_3D.BlochOperationRep; // BuildBlochOperationRep / ImageOfK (the P4 OrbitalImage gates)
 import qchem.Symmetry.Lattice_3D.BlochQN;           // Getk (a block's fractional k)
+import qchem.Parallel;                          // ScopedWorkerThreads (the +U overlap's thread-count identity gate)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 
 using namespace qchem;
@@ -961,6 +962,29 @@ template <class T> double WorstColumnMatch(const mat_t<T>& B, const hmat_t<T>& S
     return worst;
 }
 } //anon
+
+// THREAD-COUNT IDENTITY (lane S 2026-12-19, OpenWork §4 G9): the atom-centred overlap B and the set overlap O are threaded by fixed
+// tasks (one (column, radial term) per task, folded in term order; one output element per task), so they are BIT-IDENTICAL at 1 and 4
+// threads, at Gamma and at the complex k=(1/4,0,0).
+TEST(GPW, AtomCentredOverlapsAreBitIdenticalAcrossThreads)
+{
+    UnitCell cell(8.0);
+    cell.AddAtom(14,{0.5,0.5,0.5});
+    std::shared_ptr<const Real_BS> molCell = MakeBasis(cell);
+    using BasisSet::Gaussian::tGPW_IBS;
+    for (const ivec3_t ik : {ivec3_t(0,0,0), ivec3_t(1,0,0)})
+    {
+        tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ik, molCell, /*densityEcut=*/0.0);
+        std::vector<size_t> picked;
+        const auto set=SetFromLMultiplets(cx.GetAoLMultiplets(), 1, picked);
+        mat_t<dcmplx> B1, B4; hmat_t<dcmplx> O1, O4;
+        { const ScopedWorkerThreads t(1); B1=cx.MakeAtomCentredOverlap(set); O1=cx.MakeSetOverlap(set); }
+        { const ScopedWorkerThreads t(4); B4=cx.MakeAtomCentredOverlap(set); O4=cx.MakeSetOverlap(set); }
+        ASSERT_EQ(B1.rows(), B4.rows()); ASSERT_EQ(B1.columns(), B4.columns()); ASSERT_GT(B1.columns(), 2u);
+        for (size_t i=0;i<B1.rows();i++) for (size_t c=0;c<B1.columns();c++) ASSERT_EQ(B1(i,c), B4(i,c)) << "B(" << i << "," << c << ") k " << ik;
+        for (size_t a=0;a<O1.rows();a++) for (size_t b=0;b<O1.columns();b++) ASSERT_EQ(O1(a,b), O4(a,b)) << "O(" << a << "," << b << ") k " << ik;
+    }
+}
 
 TEST(GPW, AtomCentredOverlapOfBasisFunctionsIsOverlapColumns)
 {
