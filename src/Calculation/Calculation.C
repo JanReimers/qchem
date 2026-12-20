@@ -941,6 +941,10 @@ protected:
     //! The run's iterator, TYPED: a view of the one \c CalculationImp owns (\c IteratorFace); null before the first \c AdoptIterator,
     //! after \c AdoptHamiltonian and after \c TearDownGraph.
     scf_t* Iterator() const {return itsScfView;}
+    //! The wave function's OCCUPIED orbitals, ascending in eigen-energy: what a molecule's and an atom's \c HOMO() / \c Orbital(i) index,
+    //! each kind holding the orbital on its own sampling face.  It walks the wave function's OWN blocks (\c OrbitalBlocks), not
+    //! \c StateBlocks: a DHF atom's Kramers blocks are not the irreps \c StateBlocks asks for (OpenWork row, lane B 2026-12-20).
+    std::vector<std::pair<double, const Orbitals::Orbital*>> WalkOccupied() const;
     //! Take ownership of the run's Hamiltonian.  The iterator over the previous one dies FIRST, so adopt an iterator next.
     void AdoptHamiltonian(std::unique_ptr<ham_t> h);
     //! \brief Adopt the accelerator \a accel and the iterator \a make builds over (\c Ham(), \a accel).  The previous iterator and the

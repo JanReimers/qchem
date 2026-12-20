@@ -656,6 +656,18 @@ template <class T> rvec3vec_t tCalculation<T>::MakeForces() const
     return Ham()->RefreshFor(BasisView(), StageDensity()).Forces(W, &StateStructure());
 }
 
+template <class T> std::vector<std::pair<double, const Orbitals::Orbital*>> tCalculation<T>::WalkOccupied() const
+{
+    const auto* wf = Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (!wf) throw std::logic_error("["+Tag()+"] WalkOccupied: no wave function yet");
+    std::vector<std::pair<double, const Orbitals::Orbital*>> out;
+    for (const auto& [irr, os] : wf->OrbitalBlocks())
+        for (const auto* o : os.Iterate())
+            if (o->IsOccupied()) out.push_back({o->GetEigenEnergy(), o});
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b){ return a.first < b.first; });   // ascending energy
+    return out;
+}
+
 template <class T> std::vector<StateBlock> tCalculation<T>::StateBlocks(bool withOrbitals) const
 {
     if (!BasisView()) throw std::logic_error("["+Tag()+"] no basis yet (a saved state needs the graph)");
