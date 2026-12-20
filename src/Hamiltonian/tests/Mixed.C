@@ -35,6 +35,7 @@ import qchem.Hamiltonian.Internal.Terms;              // Vxc_HF: a child with a 
 import qchem.ChargeDensity.TransitionDensity;         // the q = 0 transition density the response reads
 import qchem.Symmetry.SelectionRule;                  // Invariant
 import qchem.Blocked_CD;                              // the whole-system density an HF child reads
+import qchem.Hamiltonian.Internal.Hamiltonian;        // rHamiltonianImp: a Hamiltonian built from a stub term (the kernel's refusal)
 using namespace qchem;
 using namespace qchem::Hamiltonian;
 
@@ -227,8 +228,8 @@ TEST(Mixed, AChildWithoutAForceIsNamedAndBadMixesAreRefused)
 
 // THE MIXER'S RESPONSE (lane A 2026-12-19): dF/dD of sum_i w_i F_i is sum_i w_i dF_i/dD, EXACTLY.  Gated three ways on a hybrid's exact-exchange
 // child (0.25 K, PBE0's): (1) the mixer's response is 0.25 times the child's, bit for bit (0 + 0.25 x is exact); (2) it equals the central
-// difference of the mixer's OWN Fock along δD (K is linear in D, so the difference is exact to roundoff); (3) a child with no response face is
-// NAMED when the mixer is linearised -- never a silent zero.
+// difference of the mixer's OWN Fock along δD (K is linear in D, so the difference is exact to roundoff); (3) a child with no response face (a
+// stub) is NAMED when the mixer is linearised -- never a silent zero.
 TEST(Mixed, AHybridsResponseIsItsChildrensWeightedSumAndTheDerivativeOfItsFock)
 {
     Rig rig;
@@ -269,20 +270,41 @@ TEST(Mixed, AHybridsResponseIsItsChildrensWeightedSumAndTheDerivativeOfItsFock)
     for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) fd=std::max(fd, std::fabs(A(i,j)-(Fp(i,j)-Fm(i,j))/(2*h)));
     EXPECT_LT(fd/scale, 1e-9) << "the mixer's response vs the central difference of its own Fock";
 
-    std::vector<tWeightedTerm<double>> withGGA;
-    withGGA.push_back({1.0, rig.GGA()});
-    withGGA.push_back({0.25, rTerm::Of(new Vxc_HF)});
-    rTerm hybrid=Mix(std::move(withGGA));
+    std::vector<tWeightedTerm<double>> withStub;
+    withStub.push_back({1.0, rTerm::Of(new StubHF(hmat_t<double>(n)))});   // a child with no response face
+    withStub.push_back({0.25, rTerm::Of(new Vxc_HF)});
+    rTerm hybrid=Mix(std::move(withStub));
     const auto* hr=dynamic_cast<const tResponse_HT<double>*>(hybrid.hf.get());
     ASSERT_TRUE(hr);
     try
     {
         (void)hr->Linearise(rig.bs.get(), D0.get());
-        FAIL() << "a molecular GGA child has no response face: the mixer must name it";
+        FAIL() << "a child with no response face: the mixer must name it";
     }
     catch (const std::logic_error& e)
     {
         EXPECT_NE(std::string(e.what()).find("cannot be linearised"), std::string::npos) << e.what();
         std::printf("  [mixer] Linearise: %s\n", e.what());
+    }
+}
+
+//! A density-dependent term with no response capability makes MakeResponseKernel THROW, naming it (ruling Q2) -- never a kernel that
+//! silently drops a term.  A stub (no tResponse_HT) is the only case left: every molecular SCF term answers the face since the fitted
+//! Hartree and the XC terms did (lane A 2026-12-19); it was the molecular LDA Hamiltonian in UTResponse until then.
+TEST(Mixed, AHamiltonianWithATermThatCannotBeLinearisedRefusesItsKernelByName)
+{
+    Rig rig;
+    rHamiltonianImp H(SpinGroup::UnPolarized);
+    H.Add(static_cast<rDynamic_HF_HT*>(new StubHF(hmat_t<double>(rig.bs->GetNumFunctions()))));
+    try
+    {
+        (void)H.MakeResponseKernel(rig.bs.get(), nullptr);
+        FAIL() << "a term with no response face: MakeResponseKernel must throw";
+    }
+    catch (const std::logic_error& e)
+    {
+        const std::string what=e.what();
+        EXPECT_NE(what.find("cannot be linearised"), std::string::npos) << what;
+        EXPECT_NE(what.find("StubHF"), std::string::npos) << "the refusal must NAME the term: " << what;
     }
 }

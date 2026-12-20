@@ -41,18 +41,11 @@ export namespace qchem::Hamiltonian
 {
 
 //! \brief WHAT ONLY A BLOCH RUN HAS, on \c tVxc_DFT_GGA<dcmplx> (GGA stage 3): the real TRIM block's cache (Step 3c), its blocks the periodic
-//! sampler's real {v, w} gather; and the response face (stage 6).  (The LDA term's twin is
+//! sampler's real {v, w} gather.  (The response moved onto the term itself, both block scalars: lane A 2026-12-19.)  (The LDA term's twin is
 //! \c Vxc_DFT_BlochFaces; a virtual cannot carry a \c requires clause, so the body is the term's, constrained, and this routes to it.)
 template <class D> class GGA_BlochFaces
     : public Dynamic_HT_RealBlock_Imp
-    , public virtual tResponse_HT<dcmplx>   // the GGA response kernel (stage 6): f_xc with its gradient terms, on the same quadrature
 {
-public:
-    //! \name THE RESPONSE (GGA stage 6): see the file note.  The kernel arrays are built once per \a D0 serial, δv and δ𝐰 once per δ.
-    //!@{
-    virtual std::unique_ptr<const TermLinearisation<dcmplx>> Linearise(const cbs_t*, const ρ* D0) const override
-    {return static_cast<const D&>(*this).LineariseResponse(D0);}
-    //!@}
 protected:
     virtual rsmat_t MakeMatrix(const robs_t* bs, const Spin& s, DensityID id) const override
     {return static_cast<const D&>(*this).RealBlock(bs, s, id);}
@@ -73,6 +66,7 @@ template <class T> class tVxc_DFT_GGA
     , public virtual tStatic_VC<T>                     // the per-block virial client DM_Virial walks
     , public         RealVirialBase<T,tVxc_DFT_GGA<T>>  // ... and on <dcmplx> the real TRIM block's
     , public         GGA_BlochBase<T,tVxc_DFT_GGA<T>>   // on <dcmplx>: the real TRIM block's cache
+    , public virtual tResponse_HT<T>                   // the GGA response kernel (stage 6; both block scalars, lane A 2026-12-19)
 {
 public:
     typedef std::shared_ptr<const GGAFunctional>                              gga_t;
@@ -123,12 +117,10 @@ protected:
     friend class GGA_BlochFaces<tVxc_DFT_GGA<T>>;
     //! A real TRIM block's {v, w} gather (Step 3c), through the periodic face.
     rsmat_t RealBlock(const robs_t* bs, const Spin& s, DensityID id) const requires std::is_same_v<T,dcmplx>;
-    //! \name The response's bodies (\c GGA_BlochFaces routes to them; GGA stage 6)
-    //!@{
-    //! The kernel at \a D0 (∇ρ per channel, v_σ, the second derivatives), in a linearisation object that builds each δ's δv and δ𝐰
-    //! (V-RESPONSE-STATE stage 2).
-    std::unique_ptr<const TermLinearisation<dcmplx>> LineariseResponse(const ρ* D0) const requires std::is_same_v<T,dcmplx>;
-    //!@}
+    //! \brief THE RESPONSE (GGA stage 6): the kernel at \a D0 (∇ρ per channel, v_σ, the second derivatives), in a linearisation object that
+    //! builds each δ's δv and δ𝐰 (V-RESPONSE-STATE stage 2), sampled and gathered through my sampler's \c tTransitionGradientSampler face
+    //! (cross-cast: a strategy without it is NAMED here).  ONE body for both block scalars (lane A 2026-12-19).
+    virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>*, const ρ* D0) const override;
 private:
     //! The functional's input at my points for \a cd: the sampler's channels and the σ triple built from their gradients.
     GGAInput InputAt(const ρ* cd) const;
