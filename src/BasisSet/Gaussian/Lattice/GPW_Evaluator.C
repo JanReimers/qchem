@@ -413,40 +413,41 @@ private:
     //! \f$4\pi/G^2\f$ folded in) map, as a closure: ANALYTIC per-pair collocation on the multi-grid ladder
     //! (\c LatticeSum1E::CollocateDensity), one FFT per level, \f$\tilde\rho\f$ combined NESTED in G-space --
     //! the \c PairProjection<dcmplx>::apply realization.
-    //! The collocator over an EXPLICIT fit grid: the ladder derives from \a grid (the tensor's requested
-    //! \f$\{G\}\f$), NOT the block's own \c itsFFT_R_G_Grids -- the closure captures its own ladder built from \a grid.
+    //! The collocator over an EXPLICIT fit grid's ladder \a lad (\c GpwRasterLadder::MakeLevels of the tensor's requested \f$\{G\}\f$,
+    //! NOT the block's own \c itsFFT_R_G_Grids).  The 3-centre producer builds \a lad ONCE and every closure below SHARES its levels
+    //! (D-CACHE-BYTES-MATRIXFREE (2), lane G 2026-12-20: each closure used to build its own copy), so the record can state them once.
     //!
     //! ★ ONE COLLOCATION, TWO FINISHES (lane G option A step 2, controller ruling 2026-12-06).  The closure is \c MakeLevelCollocator:
     //! D -> the per-level collocation (\c LevelFields, PairProjection::applyLevels), the completion rung's pairs collocated a second time
     //! when the XC feed is route B.  \f$\tilde\rho\f$ (\c apply) and the raw raster (\c applyRaw) are its two finishes (\c LevelFinish:
     //! Ball, Raster), so a density that keeps the levels (its projection memo, through the projectors' \c Stage) collocates once for both.
-    std::function<LevelFields(const chmat_t&)> MakeLevelCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+    std::function<LevelFields(const chmat_t&)> MakeLevelCollocator(const RasterLevels& lad) const;
     //! \brief The k-FOLDED levels (PairProjection::applyLevelsFolded): \c MakeLevelCollocator for the SUM of several blocks' densities,
     //! every block in this block's fold domain (the same lattice basis and ladder), in ONE collocation (LatticeSum1E::CollocateDensityFolded).
     std::function<LevelFields(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>&)>
-        MakeFoldedLevelCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+        MakeFoldedLevelCollocator(const RasterLevels& lad) const;
     //! The BACKWARD adjoint of the ρ̃ forward (\c MakeLevelCollocator + Ball): a self-contained field->matrix integrate-back over \a grid's
     //! ladder -- the \c PairProjection<dcmplx>::applyAdjoint the Overlap3C/Repulsion3C(grid) tensors carry (doc/GPWPlan §0e step2).
     std::function<chmat_t(const std::function<dcmplx(const ivec3_t&)>&)>
-        MakeIntegrator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+        MakeIntegrator(const RasterLevels& lad) const;
     //! THE DERIVATIVE of \c MakeIntegrator, beside it (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval): the
     //! \c PairProjection<dcmplx>::applyAdjointPullback the same tensors carry.  The SAME level restriction of the field, then
     //! \c LatticeCollocation::IntegratePotentialPullback at fixed D: \f$\partial_R\mathrm{Re}\,\mathrm{Tr}(D\,h[f])\f$ per site.
     std::function<rvec3vec_t(const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*)>
-        MakeIntegratorPullback(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+        MakeIntegratorPullback(const RasterLevels& lad) const;
     //! THE STRAIN DERIVATIVE of \c MakeIntegrator beside its pullback (doc/Records/CellHalf_Design.md §5; lane H 2026-11-11): the
     //! \c PairProjection<dcmplx>::applyAdjointVirial the same tensors carry, the orbital side.  The SAME level restriction of the field
     //! (held per G index, so per raster index), then \c LatticeCollocation::IntegratePotentialVirial at fixed D.
     std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*)>
-        MakeIntegratorVirial(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+        MakeIntegratorVirial(const RasterLevels& lad) const;
     //! The k-folds of the two above (PairProjection::applyAdjointPullbackFolded / applyAdjointVirialFolded): the same restriction of
     //! the field, then one jet walk over the summed blocks (\c LatticeCollocation::IntegratePotentialPullbackFolded / VirialFolded).
     std::function<rvec3vec_t(const std::function<dcmplx(const ivec3_t&)>&,
                              const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>&, const Structure*)>
-        MakeIntegratorPullbackFolded(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+        MakeIntegratorPullbackFolded(const RasterLevels& lad) const;
     std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&,
                            const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>&, const Structure*)>
-        MakeIntegratorVirialFolded(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+        MakeIntegratorVirialFolded(const RasterLevels& lad) const;
     //! Each term's D with its block's phase (the projection's fold record, \c PairProjection::fold), THROWING when a block is outside \a domain.
     //! \a phases is the caller's storage the returned pointers point into.
     static std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>>
@@ -459,12 +460,12 @@ private:
     //! \c MakeRawIntegrator: the exact transpose -- \f$v(r)\f$ band-truncates to each level's box, inverse-FFTs,
     //! and gathers through the SAME analytic \c IntegratePotential, so \f$H_{xc}=\partial E_{xc}/\partial D\f$
     //! exactly (the FFT normalisations cancel against the \f$\Omega/N_{pts}\f$ quadrature weights -- no factors).
-    std::function<chmat_t(const rvec_t&)> MakeRawIntegrator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+    std::function<chmat_t(const rvec_t&)> MakeRawIntegrator(const RasterLevels& lad) const;
     //! The derivatives of \c MakeRawIntegrator's closure at fixed \a v and \a D (\c PairProjection::applyRawAdjointPullback / Virial; lane B
     //! 2026-11-19): the SAME ladder and the SAME spectral transfer of \a v onto its levels (\c RawLevelFields), then the gather's pullback /
     //! virial on the SAME screener and relative rule.  No memo: a force is asked once per geometry.
-    std::function<rvec3vec_t(const rvec_t&, const chmat_t&, const Structure*)> MakeRawIntegratorPullback(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
-    std::function<rmat3d_t  (const rvec_t&, const chmat_t&, const Structure*)> MakeRawIntegratorVirial  (std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+    std::function<rvec3vec_t(const rvec_t&, const chmat_t&, const Structure*)> MakeRawIntegratorPullback(const RasterLevels& lad) const;
+    std::function<rmat3d_t  (const rvec_t&, const chmat_t&, const Structure*)> MakeRawIntegratorVirial  (const RasterLevels& lad) const;
     //! The KB-quadrature integration mesh params (uniform): the density grid's cutoff FLOORED at what the
     //! \f$\langle\chi|\beta\rangle\f$ integrand itself needs, \f$C\alpha_{\max}+\alpha_\beta\f$ (V2.5).
     qcMesh::MeshParams PPMeshParams(const Structure* cl, const SpeciesProjectorSet_R& sep) const;

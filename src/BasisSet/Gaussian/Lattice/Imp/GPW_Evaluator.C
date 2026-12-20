@@ -239,27 +239,44 @@ std::array<uint64_t,2> GPW_Evaluator::FoldDomain() const {return {itsOrb->Instan
 // Coulomb 3-centre tensor, ADJOINT ONLY (V-ONE-OF-N 3c): the integrate-back with the Poisson kernel applied, over the REQUESTED
 // fit grid.  No forward: a density projects through Overlap3C, and the kernel is the physics round's, never a projection's.
 // The no-arg overloads below are the block's-own-grid convenience (Repulsion3CTensor(itsFFT_R_G_Grids)).
+//
+// Both producers build the fit grid's ladder ONCE and every closure shares its levels (D-CACHE-BYTES-MATRIXFREE (2), lane G 2026-12-20:
+// each closure used to call MakeLevels itself, ten private copies of the coarse levels per Overlap3C and five per Repulsion3C, all of
+// them alive as long as the cached projection).  The record then states what the shared ladder holds, once (PairProjection::heldBytes).
+namespace
+{
+//! What a fit grid's ladder holds beyond the fit grid itself (level 0 is the caller's grid, counted by its owner): each coarser level's
+//! evaluator and its {G} list.  Its raster mesh is built only on request, and no 3-centre closure asks a coarse level for one.
+double LadderHeldBytes(const RasterLevels& lad)
+{
+    double b=0.0;
+    for (size_t l=1;l<lad.levels.size();l++) b+=sizeof(PlaneWave::PW_Grid_Evaluator)+double(lad.levels[l]->Gs().size())*sizeof(ivec3_t);
+    return b+double(lad.levels.size())*(sizeof(ivec3_t)+sizeof(double));   // the per-level N and ecut lists
+}
+} //anon
 PairProjection<dcmplx> GPW_Evaluator::Repulsion3CTensor(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
 {
+    const RasterLevels lad=itsLadder->MakeLevels(grid);   // the fit grid's ladder, shared by every closure below
     PairProjection<dcmplx> g;
     g.volume=grid->Volume();
+    g.heldBytes=LadderHeldBytes(lad);
     // backward: the COULOMB integral <i|1/r|G> = k(G)<i|G|j>, the physics round (doc/Records/VOneOfN_D2Design.md §1a (A))
-    g.applyAdjoint=[integ=MakeIntegrator(grid), recip=grid->Recip()](const std::function<dcmplx(const ivec3_t&)>& f) -> chmat_t
+    g.applyAdjoint=[integ=MakeIntegrator(lad), recip=grid->Recip()](const std::function<dcmplx(const ivec3_t&)>& f) -> chmat_t
         {return integ([&](const ivec3_t& dm){return recip.CoulombKernel(dm)*f(dm);});};
     // ... and its derivative, the same kernel applied (the Hartree force at fixed D, §13.2)
-    g.applyAdjointPullback=[pull=MakeIntegratorPullback(grid), recip=grid->Recip()]
+    g.applyAdjointPullback=[pull=MakeIntegratorPullback(lad), recip=grid->Recip()]
         (const std::function<dcmplx(const ivec3_t&)>& f, const chmat_t& D, const Structure* st) -> rvec3vec_t
         {return pull([&](const ivec3_t& dm){return recip.CoulombKernel(dm)*f(dm);}, D, st);};
     // ... and its strain derivative, the kernel HELD (the fit side owns its derivative: PairProjection::applyAdjointVirial)
-    g.applyAdjointVirial=[vir=MakeIntegratorVirial(grid), recip=grid->Recip()]
+    g.applyAdjointVirial=[vir=MakeIntegratorVirial(lad), recip=grid->Recip()]
         (const std::function<dcmplx(const ivec3_t&)>& f, const chmat_t& D, const Structure* st) -> rmat3d_t
         {return vir([&](const ivec3_t& dm){return recip.CoulombKernel(dm)*f(dm);}, D, st);};
     // ... and their k-folds (lane A 2026-11-22): the blocks of my fold domain pulled back in one walk, the same kernel applied (the block
     // sets the projection's fold record, tGPW_IBS::MakeRepulsion3C)
-    g.applyAdjointPullbackFolded=[pull=MakeIntegratorPullbackFolded(grid), recip=grid->Recip()]
+    g.applyAdjointPullbackFolded=[pull=MakeIntegratorPullbackFolded(lad), recip=grid->Recip()]
         (const std::function<dcmplx(const ivec3_t&)>& f, const FoldTerms& terms, const Structure* st) -> rvec3vec_t
         {return pull([&](const ivec3_t& dm){return recip.CoulombKernel(dm)*f(dm);}, terms, st);};
-    g.applyAdjointVirialFolded=[vir=MakeIntegratorVirialFolded(grid), recip=grid->Recip()]
+    g.applyAdjointVirialFolded=[vir=MakeIntegratorVirialFolded(lad), recip=grid->Recip()]
         (const std::function<dcmplx(const ivec3_t&)>& f, const FoldTerms& terms, const Structure* st) -> rmat3d_t
         {return vir([&](const ivec3_t& dm){return recip.CoulombKernel(dm)*f(dm);}, terms, st);};
     return g;
@@ -267,24 +284,26 @@ PairProjection<dcmplx> GPW_Evaluator::Repulsion3CTensor(std::shared_ptr<const Pl
 // Overlap 3-centre tensor: the same analytic map, no kernel (the density's own rho-tilde).
 PairProjection<dcmplx> GPW_Evaluator::Overlap3CTensor(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
 {
+    const RasterLevels lad=itsLadder->MakeLevels(grid);   // the fit grid's ladder, shared by every closure below
     PairProjection<dcmplx> g;
     g.volume=grid->Volume();
+    g.heldBytes=LadderHeldBytes(lad);
     for (const ivec3_t& dm : grid->Gs()) g.columns.push_back({dm,{}});
     // ONE collocation, two finishes (lane G option A step 2): the levels, and rho-tilde / the raw raster finished from them.
-    g.applyLevels      =MakeLevelCollocator(grid);
-    g.applyLevelsFolded=MakeFoldedLevelCollocator(grid);
+    g.applyLevels      =MakeLevelCollocator(lad);
+    g.applyLevelsFolded=MakeFoldedLevelCollocator(lad);
     g.apply       =[lev=g.applyLevels](const chmat_t& D){return lev(D).Ball();};          // forward: D -> rho-tilde
     g.applyFolded =[lev=g.applyLevelsFolded](const FoldTerms& t){return lev(t).Ball();};   // the k-fold (its record: tGPW_IBS::MakeOverlap3C)
-    g.applyAdjoint=MakeIntegrator(grid);                    // backward: v_xc-tilde -> <i|v_xc|j>
-    g.applyAdjointPullback=MakeIntegratorPullback(grid);    //           ... its derivative at fixed D (§13.2)
-    g.applyAdjointVirial  =MakeIntegratorVirial(grid);      //           ... its strain derivative at fixed D (the orbital side)
-    g.applyAdjointPullbackFolded=MakeIntegratorPullbackFolded(grid);   //    ... and their k-folds
-    g.applyAdjointVirialFolded  =MakeIntegratorVirialFolded(grid);
+    g.applyAdjoint=MakeIntegrator(lad);                    // backward: v_xc-tilde -> <i|v_xc|j>
+    g.applyAdjointPullback=MakeIntegratorPullback(lad);    //           ... its derivative at fixed D (§13.2)
+    g.applyAdjointVirial  =MakeIntegratorVirial(lad);      //           ... its strain derivative at fixed D (the orbital side)
+    g.applyAdjointPullbackFolded=MakeIntegratorPullbackFolded(lad);   //    ... and their k-folds
+    g.applyAdjointVirialFolded  =MakeIntegratorVirialFolded(lad);
     g.applyRaw       =[lev=g.applyLevels](const chmat_t& D){return lev(D).Raster();};       // 0.5(f2): D -> rho_DM(r) raw (XC feed)
     g.applyRawFolded =[lev=g.applyLevelsFolded](const FoldTerms& t){return lev(t).Raster();};   // ... and its k-fold
-    g.applyRawAdjoint=MakeRawIntegrator(grid);              //          v(r) -> <i|v|j> (exact transpose)
-    g.applyRawAdjointPullback=MakeRawIntegratorPullback(grid);   //     ... its derivative at fixed v and D (§13.2)
-    g.applyRawAdjointVirial  =MakeRawIntegratorVirial(grid);     //     ... its strain derivative (moment + the weight's dilation)
+    g.applyRawAdjoint=MakeRawIntegrator(lad);              //          v(r) -> <i|v|j> (exact transpose)
+    g.applyRawAdjointPullback=MakeRawIntegratorPullback(lad);   //     ... its derivative at fixed v and D (§13.2)
+    g.applyRawAdjointVirial  =MakeRawIntegratorVirial(lad);     //     ... its strain derivative (moment + the weight's dilation)
     return g;
 }
 
@@ -294,12 +313,11 @@ PairProjection<dcmplx> GPW_Evaluator::Overlap3CTensor(std::shared_ptr<const Plan
 // carry BOTH directions on the fit grid; the KS matrix is built by ContractAdjoint (doc/GPWPlan §0e step2).
 // (OverlapMatrix below is the block's-own-itsFFT_R_G_Grids sibling that MakeLocalPP + the legacy MakeOverlap still use.)
 std::function<chmat_t(const std::function<dcmplx(const ivec3_t&)>&)>
-GPW_Evaluator::MakeIntegrator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+GPW_Evaluator::MakeIntegrator(const RasterLevels& lad) const
 {
-    RasterLevels lad=itsLadder->MakeLevels(grid);   // the fit grid's ladder
-    auto levels=std::move(lad.levels);
-    auto N_L=std::move(lad.N);
-    auto ecut_L=std::move(lad.ecut);
+    auto levels=lad.levels;
+    auto N_L=lad.N;
+    auto ecut_L=lad.ecut;
     const UnitCell A = itsCell;
     auto mol   = itsMol;                                    // keep the molecular basis (lat) alive in the closure
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
@@ -349,12 +367,11 @@ GPW_Evaluator::MakeIntegrator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator
 // spectral restriction of the field to each level, then the gather's pullback on the SAME screener and relative rule.  No memo: a force
 // is asked once per geometry.
 std::function<rvec3vec_t(const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*)>
-GPW_Evaluator::MakeIntegratorPullback(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+GPW_Evaluator::MakeIntegratorPullback(const RasterLevels& lad) const
 {
-    RasterLevels lad=itsLadder->MakeLevels(grid);
-    auto levels=std::move(lad.levels);
-    auto N_L=std::move(lad.N);
-    auto ecut_L=std::move(lad.ecut);
+    auto levels=lad.levels;
+    auto N_L=lad.N;
+    auto ecut_L=lad.ecut;
     const UnitCell A = itsCell;
     auto mol   = itsMol;                                    // keep the molecular basis (lat) alive in the closure
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
@@ -376,12 +393,11 @@ GPW_Evaluator::MakeIntegratorPullback(std::shared_ptr<const PlaneWave::PW_Grid_E
 }
 
 std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&, const chmat_t&, const Structure*)>
-GPW_Evaluator::MakeIntegratorVirial(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+GPW_Evaluator::MakeIntegratorVirial(const RasterLevels& lad) const
 {
-    RasterLevels lad=itsLadder->MakeLevels(grid);
-    auto levels=std::move(lad.levels);
-    auto N_L=std::move(lad.N);
-    auto ecut_L=std::move(lad.ecut);
+    auto levels=lad.levels;
+    auto N_L=lad.N;
+    auto ecut_L=lad.ecut;
     const UnitCell A = itsCell;
     auto mol   = itsMol;                                    // keep the molecular basis (lat) alive in the closure
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
@@ -419,10 +435,9 @@ std::vector<rvec_t> RestrictToLevels(const std::vector<std::shared_ptr<const Pla
 }
 }
 std::function<rvec3vec_t(const std::function<dcmplx(const ivec3_t&)>&, const FoldTerms&, const Structure*)>
-GPW_Evaluator::MakeIntegratorPullbackFolded(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+GPW_Evaluator::MakeIntegratorPullbackFolded(const RasterLevels& lad) const
 {
-    RasterLevels lad=itsLadder->MakeLevels(grid);
-    return [A=itsCell, levels=std::move(lad.levels), N_L=std::move(lad.N), ecut_L=std::move(lad.ecut), mol=itsMol, lat=itsLat,
+    return [A=itsCell, levels=lad.levels, N_L=lad.N, ecut_L=lad.ecut, mol=itsMol, lat=itsLat,
             domain=FoldDomain(), screen=itsScreener, relFS=itsRelFieldSharp]
         (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const FoldTerms& terms, const Structure* st) -> rvec3vec_t
     {
@@ -431,10 +446,9 @@ GPW_Evaluator::MakeIntegratorPullbackFolded(std::shared_ptr<const PlaneWave::PW_
     };
 }
 std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&, const FoldTerms&, const Structure*)>
-GPW_Evaluator::MakeIntegratorVirialFolded(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+GPW_Evaluator::MakeIntegratorVirialFolded(const RasterLevels& lad) const
 {
-    RasterLevels lad=itsLadder->MakeLevels(grid);
-    return [A=itsCell, levels=std::move(lad.levels), N_L=std::move(lad.N), ecut_L=std::move(lad.ecut), mol=itsMol, lat=itsLat,
+    return [A=itsCell, levels=lad.levels, N_L=lad.N, ecut_L=lad.ecut, mol=itsMol, lat=itsLat,
             domain=FoldDomain(), screen=itsScreener, relFS=itsRelFieldSharp]
         (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const FoldTerms& terms, const Structure*) -> rmat3d_t
     {
@@ -742,9 +756,9 @@ std::shared_ptr<const LevelFinish> GPW_Evaluator::MakeLevelFinish(std::shared_pt
 }
 
 // The closures capture the level grids + molecular basis (shared_ptrs) since they live in the framework-cached PairProjection<dcmplx>.
-std::function<LevelFields(const chmat_t&)> GPW_Evaluator::MakeLevelCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+std::function<LevelFields(const chmat_t&)> GPW_Evaluator::MakeLevelCollocator(const RasterLevels& lad) const
 {
-    auto feed=MakeXCFeed(itsLadder->MakeLevels(grid), itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto feed=MakeXCFeed(lad, itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
     auto fin =MakeLevelFinish(feed);
     const UnitCell A = itsCell;                             // the direct cell (stored; see the member note)
     auto mol   = itsMol;                                    // shared_ptr -> keep the molecular basis (lat) alive
@@ -764,9 +778,9 @@ std::function<LevelFields(const chmat_t&)> GPW_Evaluator::MakeLevelCollocator(st
         return L;
     };
 }
-std::function<LevelFields(const FoldTerms&)> GPW_Evaluator::MakeFoldedLevelCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+std::function<LevelFields(const FoldTerms&)> GPW_Evaluator::MakeFoldedLevelCollocator(const RasterLevels& lad) const
 {
-    auto feed=MakeXCFeed(itsLadder->MakeLevels(grid), itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto feed=MakeXCFeed(lad, itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
     auto fin =MakeLevelFinish(feed);
     const UnitCell A = itsCell;
     auto mol    = itsMol;
@@ -794,9 +808,9 @@ std::function<LevelFields(const FoldTerms&)> GPW_Evaluator::MakeFoldedLevelCollo
 // The exact transpose: v(r) on grid's raster -> <i|v|j>.  V_0 = v identity (adjoint of the raw keep);
 // V_L = BackwardFFT_L(TransferBand(ForwardFFT_T(v))) -- the ForwardFFT 1/Npts against IntegratePotential's
 // internal Omega/Npts(L) weight leaves NO stray factors (derivation in the interface doc).
-std::function<chmat_t(const rvec_t&)> GPW_Evaluator::MakeRawIntegrator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+std::function<chmat_t(const rvec_t&)> GPW_Evaluator::MakeRawIntegrator(const RasterLevels& lad) const
 {
-    auto feed=MakeXCFeed(itsLadder->MakeLevels(grid), itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto feed=MakeXCFeed(lad, itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
     const UnitCell A = itsCell;
     auto mol   = itsMol;
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
@@ -830,9 +844,9 @@ std::function<chmat_t(const rvec_t&)> GPW_Evaluator::MakeRawIntegrator(std::shar
 }
 
 std::function<rvec3vec_t(const rvec_t&, const chmat_t&, const Structure*)>
-GPW_Evaluator::MakeRawIntegratorPullback(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+GPW_Evaluator::MakeRawIntegratorPullback(const RasterLevels& lad) const
 {
-    auto feed=MakeXCFeed(itsLadder->MakeLevels(grid), itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto feed=MakeXCFeed(lad, itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
     const UnitCell A = itsCell;
     auto mol   = itsMol;                                    // keep the molecular basis (lat) alive in the closure
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
@@ -844,9 +858,9 @@ GPW_Evaluator::MakeRawIntegratorPullback(std::shared_ptr<const PlaneWave::PW_Gri
     };
 }
 std::function<rmat3d_t(const rvec_t&, const chmat_t&, const Structure*)>
-GPW_Evaluator::MakeRawIntegratorVirial(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+GPW_Evaluator::MakeRawIntegratorVirial(const RasterLevels& lad) const
 {
-    auto feed=MakeXCFeed(itsLadder->MakeLevels(grid), itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto feed=MakeXCFeed(lad, itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
     const UnitCell A = itsCell;
     auto mol   = itsMol;
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;

@@ -245,6 +245,29 @@ TEST(GPW, CollocationOverlapMatchesAnalytic)
     EXPECT_NEAR(integral, trS, 6e-2*std::fabs(trS));   // collocated charge == Bloch overlap trace to grid accuracy
 }
 
+// D-CACHE-BYTES-MATRIXFREE (2) (lane G 2026-12-20): a GPW 3-centre tensor is MATRIX-FREE, so its bytes are what its closures hold; the
+// producer builds the fit grid's ladder ONCE, shares it across every closure and states it in PairProjection::heldBytes (the cache tally
+// reads it).  Gate: both tensors on the block's own grid state exactly the coarse levels of the block's ladder (level 0, the fit grid, is
+// its owner's), counted once -- not zero (the old tally's 0 B), and not once per closure.
+TEST(GPW, ThreeCentreTensorsStateTheirSharedLadderOnce)
+{
+    UnitCell cell(10.0);
+    cell.AddAtom(14,{0.5,0.5,0.5});
+    std::shared_ptr<const Real_BS> mol = MakeBasis(cell);
+    const GPWTolerances t;
+    const auto ladder=BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=30.0, .tol=t});
+    const GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)),
+                      mol, ladder, BasisSet::Gaussian::MakeLatticeScreener(true, t.densityEps), nullptr, BasisSet::Gaussian::CellImages::Periodic, {}, t);
+    const GPW_Evaluator& ev = gpw;
+    const auto& L=ladder->Levels();   // the block's own grid's ladder (the no-arg tensors' fit grid is level 0)
+    ASSERT_GT(L.levels.size(), 1u) << "the gate needs a ladder with coarse levels";
+    double want=double(L.levels.size())*(sizeof(ivec3_t)+sizeof(double));   // the per-level N and ecut lists
+    for (size_t l=1;l<L.levels.size();l++) want+=sizeof(*L.levels[l])+double(L.levels[l]->Gs().size())*sizeof(ivec3_t);
+    const PairProjection<dcmplx> ov=ev.Overlap3CTensor(), rep=ev.Repulsion3CTensor();
+    EXPECT_EQ(ov.heldBytes, want)  << "Overlap3C states its ladder's coarse levels once";
+    EXPECT_EQ(rep.heldBytes, want) << "Repulsion3C states its ladder's coarse levels once";
+}
+
 // SHARPEST-PAIR charge conservation (doc/GPWPlan.md 0b').  MEASURED FINDING this test PINS: the collocated
 // CHARGE of even the sharpest pair (the alpha_max+alpha_max product, whose pair->level requirement exceeds
 // the reference grid) is exact to ~1e-9 WITH OR WITHOUT the top completion rung -- the G=0 coefficient
