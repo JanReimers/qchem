@@ -485,6 +485,32 @@ TEST(DZVP_H2O, TheMinimumCheckFindsPySCFsLowestEigenvalue)
     EXPECT_NEAR(d["lambdaMin"].get<double>(), 0.3297608074, 1e-5);
 }
 
+// EVERY STAGE END IS CHECKED (user ruling 2026-12-20 (1)): a two-stage schedule whose first stage stops on the seed-rung saddle (the
+// Ladder under the loose 1e-4 gate, as above) and whose second runs DIIS on from it.  Claim: the saddle is flagged at the end of stage 0,
+// before stage 1 carries it on, and stage 1's answer is reported a minimum -- one row per stage, in its `stages` row.
+TEST(DZVP_H2O, HF_Ladder_ASaddleAtAnIntermediateStageIsFlaggedBeforeTheNextStage)
+{
+    const Molecule water=qchem::StructureData::GetMolecule("H2O");
+    qchem::AcceleratorOptions a; a.ladder.switchAt=10.0; a.ladder.signal=qchem::SCFAccelerators::ScheduleSignal::Error;
+    SCFParams loose; loose.MinFD=1e-4;
+    std::vector<qchem::SCFStage> schedule(2);
+    schedule[0].params=loose;
+    schedule[1].accelerator=qchem::SCFAccelerators::Type::DIIS;
+    report::ClearGlobal();
+    double E=0.0;
+    {
+        report::Run run("H2O saddle, then DIIS");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}}, a)).TakeValue();
+        ASSERT_TRUE(calc->Converge(schedule));
+        E=calc->Energy();
+    }
+    EXPECT_NEAR(E, -76.0229031959, 1e-8) << "stage 1 must leave the saddle for the DIIS answer";
+    const auto rows=MinimumCheckRows();
+    ASSERT_EQ(rows.size(), 2u) << "one MinimumCheck row per stage end";
+    EXPECT_EQ(rows[0]["detail"]["verdict"].get<std::string>(), "saddle")  << rows[0].dump();
+    EXPECT_EQ(rows[1]["detail"]["verdict"].get<std::string>(), "minimum") << rows[1].dump();
+}
+
 // minimumCheck false skips it (no row); a restored stage is the run's answer, so a Restart is checked like Converge's final stage.
 TEST(DZVP_H2O, HF_MinimumCheckOffFilesNoRowAndARestartIsChecked)
 {

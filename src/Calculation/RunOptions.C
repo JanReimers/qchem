@@ -300,7 +300,7 @@ struct RunOptions
     std::string saveStateTo;
     //! THE RUN'S SCF SETTINGS (R10, 2026-11-17): carried here since P0b-2; \c Converge() reads them from the setup in P3.
     SCFParams scf = {};
-    //! \brief IS THE CONVERGED STATE A MINIMUM? (policy MinimumCheck, doc/MinimumCheckPlan.md M3; user ruling 2026-12-20).  After the FINAL stage
+    //! \brief IS THE CONVERGED STATE A MINIMUM? (policy MinimumCheck, doc/MinimumCheckPlan.md M3; user ruling 2026-12-20).  After EACH stage
     //! converges, the lowest eigenvalue of its orbital Hessian says minimum or saddle, and a \c policy row records it.  UNSTATED = the
     //! kind's default: a molecule ON; an atom and a solid not built yet (M7, M6), so a STATED true there files a "not checked" row.
     //! \c false skips it (a geometry series, a test whose subject is elsewhere).  It only WARNS so far; stepping off a saddle is M4.

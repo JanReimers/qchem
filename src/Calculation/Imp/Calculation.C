@@ -610,7 +610,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
             return Outcome<Converged, SCFFailure>::Fail(std::move(f));
         }
         (void)ConvergeStage(stage.params);
-        if (s+1==schedule.size() && !Stopped()) CheckMinimum(stage.params);   // the FINAL stage's state is the run's answer
+        if (!Stopped()) CheckMinimum(stage.params);   // EVERY stage end (user ruling 2026-12-20 (1)): a saddle is flagged before the next stage carries it
         LeaveStage(s, schedule.size(), stage.params);
         if (Stopped()) { ReportRunSCF(); return Result(); }   // a run-control stop ends the SCHEDULE: no later stage, no pilot
     }

@@ -457,7 +457,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
 
 
 
-// POLICY MinimumCheck (doc/MinimumCheckPlan.md M3): is the converged state a minimum?  The orbital Hessian of the final stage's state, over
+// POLICY MinimumCheck (doc/MinimumCheckPlan.md M3): is the converged state a minimum?  The orbital Hessian of each stage's converged state, over
 // the rotations of each block onto itself (the internal check), its lowest eigenvalue by Davidson.  ON by default for a molecule (user
 // ruling 2026-12-20); a non-converged stage has no stationary point to judge, and a term with no response kernel cannot be checked (the
 // row says which).  It WARNS only: stepping off a saddle is M4.
@@ -1199,7 +1199,7 @@ Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>
 MoleculeCalculation::Restart(const std::string& path, std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, Observer onIteration)
 {
     auto R=PrepareRestart(path, std::move(setup), scf, std::move(onIteration));
-    if (R)   // the restored stage, on the graph PrepareRestart built; it is the run's answer, so it is checked as Converge's final stage is
+    if (R)   // the restored stage, on the graph PrepareRestart built; it is the run's answer, so it is checked as every Converge stage is
     {
         auto& c=*R.Value();
         SCFParams p=c.Options().scf; p=scf;   // ConvergeStage's own argument
