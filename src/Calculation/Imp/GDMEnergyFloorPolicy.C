@@ -27,4 +27,20 @@ void ReportGDMEnergyFloor(const SCFIterator::EnergyFloorRecord& r)
             {"sigmaE",r.sigmaE},{"calibration",r.calibration},{"acceptedOnFD",(long)r.onFD},{"eDrift",r.eDrift},{"curvature",r.curvature},{"unresolvedDrop",r.unresolved}});
 }
 
+void ReportFDFloor(const std::optional<SCFAccelerators::FDFloor>& f, const Gate& minFD)
+{
+    if (!f || !minFD) return;
+    std::ostringstream decided, why;
+    decided<<std::scientific<<std::setprecision(3)<<"the stage converged AT the [F,D] roundoff floor "<<f->Floor()<<", above the stated MinFD "<<*minFD;
+    why<<std::scientific<<std::setprecision(3)<<"this state cannot deliver an [F,D] below ~"<<f->Floor()<<" in double precision: the "
+       <<"orthonormal transform F' = V^T F V cancels terms far larger than its result (an uncontracted core), so its roundoff alone moves "
+       <<"[F,D] by up to the rigorous bound "<<f->rigorousT<<" (x the calibration eta_T "<<std::defaultfloat<<f->etaT<<std::scientific
+       <<" = what a run delivers, SCFAccelerators::TransformFloorEta), plus the terms' own roundoff "<<f->rigorousJK<<" x eta_JK "
+       <<std::defaultfloat<<f->etaJK<<".  The gate was max(MinFD, floor); a MinFD below the floor would only run to the cap -- "
+       <<"To fix this, please state scf.minFD at or above the floor, or contract the core basis";
+    Report("FDFloor", decided.str(), Verdict::Warn, why.str(), std::nullopt,
+           {{"floor",f->Floor()},{"minFD",*minFD},{"rigorousTransform",f->rigorousT},{"etaTransform",f->etaT},
+            {"rigorousContraction",f->rigorousJK},{"etaContraction",f->etaJK}});
+}
+
 } // namespace qchem::policy

@@ -1065,6 +1065,7 @@ bool CalculationImp::IterateGraph(const SCFParams& params, const SCFParams& reso
     const bool ok=it->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy
     CountStageIterations(it->GetIterationCount());   // the stage's own; a pilot adds its re-convergences (CountPilotIterations)
     policy::ReportGDMEnergyFloor(it->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
+    policy::ReportFDFloor(it->FDFloorAtStop(), params.MinFD);   // a stop the [F,D] roundoff floor governed (OpenWork row 381)
     ReportStageSymmetryHealth();
     if (auto cold=GoColdIfOffManifold(Options().recipe, params)) return *cold;   // the watch stopped it: the cold stage's answer
     return ok;

@@ -3,6 +3,7 @@ export module qchem.WaveFunction.Internal.IrrepWF;
 import std.compat;
 import qchem.WaveFunction.Types;
 import qchem.SCFAccelerator;
+import qchem.SCFAccelerator.FDFloor;
 export import qchem.EnergyLevel;
 export import qchem.Orbitals;
 export import qchem.LASolver;
@@ -47,6 +48,9 @@ public:
     //! This block's [F',D'] at \a H, measured as the accelerators measure it (\c GradientNorm of \c OrbitalGradient) against the
     //! block's CURRENT D', with no side effect: neither itsF nor the accelerator is touched (a line-search trial's gradient).
     template <class TRun> double GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<TRun>&) const;
+    //! This block's [F,D] roundoff floor (\c tSCFWaveFunction::FDFloor): the transform's bound at the last build's itsF and the current D',
+    //! and the terms' own roundoff bound at \a H carried to the same measure.
+    template <class TRun> SCFAccelerators::FDFloor FDFloorAt(const qchem::Hamiltonian::tHamiltonianAt<TRun>&) const;
     //! \name THE BLOCKED STEP (stage c2): the next-orbitals step split at its diagonalisation, so the composite solves every block's F'
     //! in ONE \c Blocked_LASolver::SolveOrtho.  \c DiagonalisingFock() first; then \c TakeDiagonalised with that F''s solution, or
     //! \c SelfStep when it gave nothing (a geodesic).

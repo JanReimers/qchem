@@ -17,4 +17,10 @@ export namespace qchem::policy
 //! steps accepted on the [F,D] decrease.  Nothing when it did not fire.  Called by every facade after each stage's \c Iterate.
 void ReportGDMEnergyFloor(const SCFIterator::EnergyFloorRecord& r);
 
+//! \brief POLICY FDFloor (OpenWork row 381, ruled 2026-12-20 option A; filed here beside its sibling, the SCF's other floor): file ONE
+//! row (verdict Warn) when the stage converged on the gate max(MinFD, floor) with the [F,D] roundoff floor ABOVE \a minFD -- the stated
+//! MinFD is below what this state can deliver in double precision, so the run stopped at the floor instead of running to its cap.  The
+//! row carries the rigorous bounds, their calibrations and the floor (\c SCFAccelerators::FDFloor).  Nothing when \a f is empty.
+void ReportFDFloor(const std::optional<SCFAccelerators::FDFloor>& f, const Gate& minFD);
+
 } // namespace qchem::policy

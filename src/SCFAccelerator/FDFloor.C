@@ -1,0 +1,87 @@
+// File: SCFAccelerator/FDFloor.C  The roundoff floor of the SCF's [F,D] measure: a rigorous bound and its named calibration.
+//
+// OpenWork row 381, RULED 2026-12-20 (user: "Right on all counts.  I agree A makes good sense."): an all-electron run on an UNCONTRACTED
+// core floors its [F,D] at ~1e4 eps |E| (Xe ~1e-8), because F' = V^dag F V cancels terms ~1e5 larger than its result.  A minFD below that
+// floor cannot be met, so the run caps.  Ruling (A): each iteration the run computes the RIGOROUS forward-error bound of the transform, a
+// separate NAMED calibration eta turns it into the floor a run actually delivers, and the stop gate is max(minFD, eta * bound).
+//
+// CLAUDE.md "keep a rigorous formula and its empirical correction apart": the bound is TransformRoundoffBound (its derivation at the
+// declaration), the correction is TransformFloorEta (its measurement record at the declaration), and FDFloor is the one place they
+// combine; a report prints all three.
+export module qchem.SCFAccelerator.FDFloor;
+import std.compat;
+export import qchem.LASolver;
+export import qchem.Types;
+
+export namespace qchem::SCFAccelerators
+{
+
+//! The standard roundoff constant \f$\gamma_k = k u/(1-k u)\f$, \f$u = \varepsilon/2\f$ (Higham, Accuracy and Stability of Numerical
+//! Algorithms, 2nd ed., §3.1): a sum of \a k products carries a relative error of at most \f$\gamma_k\f$ in the sum of the magnitudes.
+double RoundoffGamma(double k);
+
+//! \brief THE RIGOROUS PART: a bound on what the TRANSFORM's roundoff adds to the gate's [F,D] \f$=\|[F',D']\|_F\f$, \f$F'=V^\dagger F V\f$.
+//!
+//! Derivation.  \f$F'\f$ is two matrix products of inner dimension \f$n\f$ (\a V is \f$n\times m\f$).  For any summation order, blocking or
+//! FMA, \f$|fl(AB)-AB| \le \gamma_n |A||B|\f$ elementwise (Higham §3.5).  With \f$X=fl(FV)\f$:
+//! \f$|X-FV| \le \gamma_n|F||V|\f$, \f$|fl(V^\dagger X)-V^\dagger X| \le \gamma_n|V|^\dagger|X|\f$ and \f$|X| \le (1+\gamma_n)|F||V|\f$, so
+//! \f[ |\delta F'| \le (2\gamma_n+\gamma_n^2)\,|V|^\dagger|F||V| \le \gamma_{2n}\,B,\qquad B=|V|^\dagger|F||V|. \f]
+//! The gate reads \f$[F',D']\f$, so \f$|[\delta F',D']| \le |\delta F'||D'|+|D'||\delta F'| \le \gamma_{2n}(B|D'|+|D'|B)\f$, and since \f$B\f$
+//! and \f$|D'|\f$ are real symmetric, \f$|D'|B=(B|D'|)^T\f$:
+//! \f[ \|[\delta F',D']\|_F \le \gamma_{2n}\,\|Y+Y^T\|_F,\qquad Y=B\,|D'|. \f]
+//! WHAT IT COVERS: the transform's roundoff only, at the inputs \a F and \a V as given.  The Fock's own roundoff (a J/K contraction's: it
+//! carries the floor on a Slater pool, row 381) and the eigensolve's are NOT in it.  Cost: three real \f$O(n^3)\f$ products.
+template <class T> double TransformRoundoffBound(const mat_t<T>& V, const hmat_t<T>& F, const hmat_t<T>& Dprime);
+//! The same bound with the solver's own \f$V\f$ (\c LASolver::BackTransform of the identity: \f$U=VU'\f$ with \f$U'=1\f$).
+template <class T> double TransformRoundoffBound(const LASolver<T>& s, const hmat_t<T>& F, const hmat_t<T>& Dprime);
+
+//! \brief An AO-side elementwise error bound \a E (\f$|\delta F_{AO}| \le E\f$, e.g. a J/K contraction's) carried to the gate's measure:
+//! \f$\|[\delta F',D']\|_F \le \|Y+Y^T\|_F\f$, \f$Y=(|V|^\dagger E|V|)\,|D'|\f$ -- the transform taken exactly (its own roundoff is
+//! second order here and \c TransformRoundoffBound's business), then the commutator step of the derivation above.  No gamma: \a E is
+//! already a bound.  \c TransformRoundoffBound is \f$\gamma_{2n}\f$ times this with \f$E=|F|\f$.
+double PropagatedFockBound(const rmat_t& absV, const rmat_t& E, const rmat_t& absDprime);
+//! Elementwise magnitude of a real or complex matrix, as a real dense matrix (the inputs of \c PropagatedFockBound).
+template <class T> rmat_t AbsOf(const mat_t<T>& A);
+template <class T> rmat_t AbsOf(const hmat_t<T>& A);
+
+//! \brief THE CALIBRATION: \f$\eta_T\f$ = the [F,D] an SCF delivers at its floor / \c TransformRoundoffBound at that state.
+//!
+//! MEASUREMENT RECORD (lane H 2026-12-20, OpenWork row 381): the PRODUCTION run, radial atom, HF, High Gaussian pool, the default recipe
+//! (DIIS), minFD 1e-11 with the floor switched off (eta 1e-30, a local build), the bound as \c tSCFWaveFunction::FDFloor computes it on
+//! every row at the floor; log ~/Code/qchem6-runs/Atoms/floor-probe/etacal.log:
+//!   Kr: bound 1.48e-4; [F,D] over iterations 20-100 3.2e-9 .. 1.34e-8, delivered/bound median 4.4e-5, largest 9.0e-5;
+//!   Xe: bound 4.00e-4; [F,D] over iterations 21-73 1.0e-8 .. 3.25e-8, delivered/bound median 4.0e-5, largest 8.1e-5.
+//! Set to 1e-4, above every row measured, so a run AT the floor meets the gate on its first floor row.  Kr and Xe agree to 10%.
+//! (The local probe's exact-Roothaan floor, with V from its own Jacobi frame, read 4e-4 .. 9e-4 of ITS bound; the production bound is
+//! 2-5x larger and DIIS delivers 2-5x lower: calibrate on the code's own bound and recipe, never on a stand-in.)
+//! The rigorous bound sums worst-case magnitudes (no cancellation between roundoffs, the linear-in-n gamma), hence eta << 1.
+//! NOT valid where the TRANSFORM does not carry the floor: on a Slater pool the J/K contraction does (the probe: Xe Slater's floor 3x
+//! above this mechanism's), and stretching this eta over that mechanism is forbidden (a separate bound, a separate eta).
+inline constexpr double TransformFloorEta = 1e-4;
+
+//! \brief THE CALIBRATION of the J/K contraction's bound: \f$\eta_{JK}\f$ = the floor an SCF delivers / the J/K rigorous bound (the
+//! Hamiltonian's term roundoff face, \c PropagatedFockBound), on a pool where the J/K contraction carries the floor.
+//! MEASUREMENT RECORD (lane H 2026-12-20, the probe and log of \c TransformFloorEta, its J/K bound gamma_M sum|G||D| with M the number
+//! of terms in one element's sum): Xe Slater High HF, bound 3.53e-3, floor median 1.23e-8 (eta 3.5e-6), largest 1.8e-8 (5.1e-6).
+//! PROVISIONAL at 1e-5 (the largest, rounded up), to be RE-MEASURED on the production face once it lands (its M may differ from the
+//! probe's).  Far below \c TransformFloorEta because gamma_M with M ~ n^2 is a far more pessimistic worst case than gamma_2n.
+inline constexpr double ContractionFloorEta = 1e-5;
+
+//! \brief THE ONE PLACE the rigorous bounds and their calibrations combine (ruling A): the [F,D] a run can deliver,
+//! \c Floor() = etaT * rigorousT + etaJK * rigorousJK, for ONE block; a run's is its worst block's (\c WorstBlock).
+struct FDFloor
+{
+    double rigorousT  = 0.0;                   //!< \c TransformRoundoffBound
+    double rigorousJK = 0.0;                   //!< \c PropagatedFockBound of the terms' roundoff bound (0: no term reports one)
+    double etaT       = TransformFloorEta;     //!< the calibrations (expert knobs: a different eta is a different measurement record)
+    double etaJK      = ContractionFloorEta;
+    double Floor() const {return etaT*rigorousT+etaJK*rigorousJK;}
+    //! The stop gate of ruling (A): \a minFD, or the floor where the floor is higher.
+    double Gate(double minFD) const {return std::max(minFD, Floor());}
+    //! Which of the two governs \c Gate(minFD).
+    bool   FloorGoverns(double minFD) const {return Floor()>minFD;}
+};
+//! The run's floor is its worst block's: the one whose \c Floor() is larger (the [F,D] gate is a max over blocks, \c WorstIrrep).
+inline FDFloor WorstBlock(const FDFloor& a, const FDFloor& b) {return b.Floor()>a.Floor() ? b : a;}
+
+} //namespace

@@ -942,6 +942,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         WireIteratorToCaller();
         Iterator()->Iterate(StageMixer(PilotWarmStart(params)));
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
+        policy::ReportFDFloor(Iterator()->FDFloorAtStop(), params.MinFD);   // a stop the [F,D] roundoff floor governed (OpenWork row 381)
         reconverged+=Iterator()->GetIterationCount();
         RebuildSampling();
         // this re-convergence's OWN result, in its round's row (as the solid's `gridPilot.reconvergences[i].scf.result`)

@@ -1,4 +1,4 @@
-// File: SCFAccelerator/tests/GradientFloor.C  The [F,D] roundoff floor's rigorous transform bound (OpenWork row 381, ruling A 2026-12-20).
+// File: SCFAccelerator/tests/FDFloor.C  The [F,D] roundoff floor's rigorous transform bound (OpenWork row 381, ruling A 2026-12-20).
 //
 // The claim: TransformRoundoffBound bounds what the double-precision F' = V^T F V (the LASolver's own Transform, the production path)
 // adds to [F',D'], at EVERY element and in the gate's Frobenius measure, against the same product taken in long double from the same double
@@ -9,7 +9,7 @@
 #include <cmath>
 #include <vector>
 #include <memory>
-import qchem.SCFAccelerator.GradientFloor;
+import qchem.SCFAccelerator.FDFloor;
 import qchem.Blaze;
 
 using namespace qchem;
@@ -84,7 +84,7 @@ Measured MeasureTransform(qchem::Ortho ortho, size_t N, size_t nOcc)
 } //namespace
 
 // The bound holds at every element and in the gate's measure, on the pool that floors, for the solvers an atom or a molecule runs on.
-TEST(GradientFloor, TheTransformBoundCoversTheMeasuredRoundoffOfAnUncontractedCorePool)
+TEST(FDFloor, TheTransformBoundCoversTheMeasuredRoundoffOfAnUncontractedCorePool)
 {
     for (qchem::Ortho ortho : {qchem::Eigen, qchem::Cholesky})
         for (size_t N : {24, 32, 40})
@@ -99,17 +99,26 @@ TEST(GradientFloor, TheTransformBoundCoversTheMeasuredRoundoffOfAnUncontractedCo
 }
 
 // A V that is not n x m against F, or a D' of the wrong size, is refused with a reason.
-TEST(GradientFloor, ARaggedInputIsRefused)
+TEST(FDFloor, ARaggedInputIsRefused)
 {
     const rmat_t V(4,3,1.0); const rsmat_t F(4), D(4);
     EXPECT_THROW((void)TransformRoundoffBound<double>(V, F, D), std::invalid_argument);
 }
 
-// The combination: the gate is minFD unless the calibrated floor is higher, and it says which governed.
-TEST(GradientFloor, TheGateIsTheLargerOfMinFDAndTheCalibratedFloor)
+// The run's floor is its worst block's, whole (both parts from the same block).
+TEST(FDFloor, TheWorstBlockIsTheOneWithTheLargerFloor)
 {
-    const GradientFloor f{.rigorous=2e-5};
-    EXPECT_DOUBLE_EQ(f.Floor(), TransformFloorEta*2e-5);
+    const FDFloor a{.rigorousT=1e-5}, b{.rigorousT=1e-7, .rigorousJK=1e-2};
+    const FDFloor w=WorstBlock(a,b);
+    EXPECT_DOUBLE_EQ(w.Floor(), std::max(a.Floor(), b.Floor()));
+    EXPECT_DOUBLE_EQ(w.rigorousJK, b.Floor()>a.Floor() ? b.rigorousJK : a.rigorousJK);
+}
+
+// The combination: the gate is minFD unless the calibrated floor is higher, and it says which governed.
+TEST(FDFloor, TheGateIsTheLargerOfMinFDAndTheCalibratedFloor)
+{
+    const FDFloor f{.rigorousT=2e-5, .rigorousJK=3e-4};
+    EXPECT_DOUBLE_EQ(f.Floor(), TransformFloorEta*2e-5+ContractionFloorEta*3e-4);
     EXPECT_DOUBLE_EQ(f.Gate(1e-11), f.Floor());   EXPECT_TRUE (f.FloorGoverns(1e-11));
     EXPECT_DOUBLE_EQ(f.Gate(1e-5), 1e-5);         EXPECT_FALSE(f.FloorGoverns(1e-5));
 }

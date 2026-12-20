@@ -7,6 +7,7 @@ import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.WaveFunction.Types;
 import qchem.SCFAccelerator;
+import qchem.SCFAccelerator.FDFloor;
 import qchem.Blocked_CD;
 import qchem.ElectronConfiguration;
 import qchem.LASolver;
@@ -338,6 +339,28 @@ template <class T> double tBlocked_WF<T>::GradientNormAt(const qchem::Hamiltonia
     });
     double worst=0.0;
     for (double x : g) worst=SCFAccelerators::WorstIrrep(worst, x);
+    return worst;
+}
+
+// The [F,D] roundoff floor (tSCFWaveFunction::FDFloor): every child's, the worst block's.  Children in parallel like the Fock loop; the
+// reduction keeps the larger Floor(), exact in any order.
+template <class T> SCFAccelerators::FDFloor tBlocked_WF<T>::FDFloor(const qchem::Hamiltonian::tHamiltonianAt<T>& H) const
+{
+    qchem::report::Timed timed("scf: [F,D] roundoff floor (every block's bound)");
+    std::vector<SCFAccelerators::FDFloor> f(itsIWFs.size());
+    qchem::OuterFor(itsIWFs.size(), [&](size_t c)
+    {
+        f[c]=std::visit([&](const auto& p) -> SCFAccelerators::FDFloor
+        {
+            using WT=std::decay_t<decltype(*p)>;
+            if constexpr (std::is_same_v<WT,tIrrepWF<T>> || std::is_same_v<T,dcmplx>)
+                return p->FDFloorAt(H);
+            else
+                throw std::logic_error("tBlocked_WF: a complex child inside a real-faced run is impossible");
+        }, itsIWFs[c]);
+    });
+    SCFAccelerators::FDFloor worst;
+    for (const auto& x : f) worst=SCFAccelerators::WorstBlock(worst, x);
     return worst;
 }
 
