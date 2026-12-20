@@ -506,6 +506,29 @@ protected:
     //! qchem.SCFRecipe \c ResolveStageMixer), the exact-resume Pulay rule (\c ExactResumeMixing), \c Iterate, then the GDM energy-floor row
     //! (policy GDMEnergyFloor) if the line search reached it.  Answers \c Iterate's.  THROWS with no iterator (a broken invariant).
     bool IterateGraph(const SCFParams& params, const SCFParams& resolved);
+    //! \name POLICY RestoredOffDirectMinManifold, ONE WATCH FOR EVERY KIND (OpenWork 3A [G2][G7]; user ruling 2026-12-16, "(A) go with the
+    //! cold recipe.  Follow the data."; hoisted from the solid by lane B 2026-12-20, controller: "The rule itself is kind-neutral: a restored
+    //! D outside GDM's manifold starts cold").  A restored kT = 0 density whose fill left GDM's integer-occupation manifold (a shared partly
+    //! filled degenerate level: LiCoO2's raised-raster restore, an O2 Shared fill) cannot use GDM's warm start: the Ladder retreats to DIIS,
+    //! which beside a linear step limit-cycled or crawled.  No reading at stage entry sees it (the shared level can first appear in a later
+    //! iteration's Fock), so the watch ENDS the stage at the boundary of the iteration whose Ladder retreated (the accelerator's read-only
+    //! fact, \c RetreatedOffDirectMin: only a Ladder reports one), and a NEW stage starts on the COLD recipe (accelerator Null, the Auto
+    //! mixer's Pulay on D) from the stopped stage's density.  MEASURED (lane S 2026-12-16): LiCoO2 PBE k222 Ladder not converged at 80,
+    //! cold 47; GPW_SiBox Γ Unfolded 56 -> 44, Finite 41 -> 35, GPW_Al Γ 92 -> 59 iterations in all, the energies unmoved.
+    //!@{
+    //! Arm the watch on the built iterator, composed with run control (\c RunControlHook), when \a restoredStage and \a kT = 0; otherwise
+    //! the plain run-control poll stands.  Call after the iterator is wired, before its \c Iterate.
+    void WatchOffManifold(bool restoredStage, double kT);
+    //! After the stage's \c Iterate: did the watch stop it?  If so, file the row (and the stopped stage's `restoredStageStopped` health),
+    //! count its iterations as stopped (\c CountStoppedStageIterations), and run the kind's cold stage (\c RunColdStage) on \a recipe's cold
+    //! knobs at \a params (the run's NMaxIter held over both stages).  Answers the cold stage's convergence, or nullopt when nothing stopped.
+    std::optional<bool> GoColdIfOffManifold(SCFRecipe recipe, const SCFParams& params);
+    //! THE KIND'S COLD STAGE: a new graph on accelerator Null from the stopped stage's density, iterated at \a cold (its \a deviations
+    //! reported beside the recipe), \a why its hand-off line.  Answers whether it converged.
+    virtual bool RunColdStage(const SCFParams& cold, std::vector<std::string> deviations, const std::string& why) = 0;
+    //! The graph's start is a RESTORED state (\c KeepGraphStart of an \c ArmStart): the atom's and the molecule's watch condition.
+    bool GraphStartRestored() const {return itsGraphStartRestored;}
+    //!@}
     //! The stage's symmetry health, after its \c Iterate: policies DegenerateIntegerFill (a degenerate level its first fill split by integers:
     //! warn + advise) and FlatDirection (that stage stopped unconverged: the energy it may still be off by).  \c IterateGraph calls it; a kind
     //! that iterates its own way (the solid) calls it after its \c Iterate.
@@ -750,7 +773,8 @@ private:
     bool itsGraphStartSameGeometry=false;   //!< see \c KeepGraphStart
     bool itsStartOnGDM=false;           //!< see \c ArmStart / \c ConsumeGDMStart
     bool itsStartRestored=false;        //!< the start is a restored state (\c ArmStart), not a seed or a carry
-    bool itsGraphStartRestored=false;   //!< see \c KeepGraphStart
+    bool itsGraphStartRestored=false;   //!< see \c KeepGraphStart; cleared by every \c StartIterator (a new graph), set by its restore
+    std::optional<size_t> itsRetreatStopAt;   //!< the iteration whose boundary the off-manifold watch stopped at (\c WatchOffManifold)
     //! What the standing graph was built for (see \c StandGraph); empty once it iterated or was dropped.
     struct StandingGraph { SCFAccelerators::Type accelerator; SCFRecipe recipe; std::optional<double> kT; };
     std::optional<StandingGraph> itsStanding;
