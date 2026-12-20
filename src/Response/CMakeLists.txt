@@ -3,7 +3,7 @@
 # and BELOW the qchem aggregate (the SolidCalculation facade drives it).  Stage R0: the independent-particle
 # response chi0 by sum over states, over the +U projectors.
 add_library(qcResponse)
-target_sources(qcResponse PRIVATE Imp/Reference.C Imp/Probe.C Imp/OrbitalFrame.C Imp/Solver.C Imp/Response.C Imp/LittleGroup.C)
+target_sources(qcResponse PRIVATE Imp/Reference.C Imp/Probe.C Imp/OrbitalFrame.C Imp/Solver.C Imp/Response.C Imp/LittleGroup.C Imp/OrbitalHessian.C)
 target_sources(qcResponse PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Reference.C
     Probe.C
@@ -11,6 +11,7 @@ target_sources(qcResponse PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Solver.C
     QStars.C
     LittleGroup.C
+    OrbitalHessian.C   # the orbital Hessian of a converged state, matrix-free (doc/MinimumCheckPlan.md M2)
     Response.C
 )
 target_include_directories(qcResponse SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
