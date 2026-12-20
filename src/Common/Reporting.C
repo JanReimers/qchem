@@ -156,6 +156,11 @@ void ClearConsole();
 //! counted -- the time is exclusive, so counting them would divide real work by inflated entries.
 void AddTime(const std::string& key, double seconds);
 
+//! CPU BESIDE WALL (lane S 2026-12-19, the threading census, OpenWork §4 G9: "a per-phase ledger (wall and CPU per bucket)"): a Timed
+//! opened on the MAIN thread also charges its exclusive PROCESS CPU (std::clock: every thread's CPU while it was open, its children's
+//! subtracted), so cpu / wall is the cores the bucket kept busy: ~1 is a serial phase.  Off the main thread (an outer-loop worker) no CPU
+//! is charged (the main thread's enclosing bucket already holds it).  OpenMP spin-waiting counts as CPU: read it under
+//! OMP_WAIT_POLICY=passive.  Diagnostic only: it changes no number.
 //! RAII stopwatch: charges the scope's EXCLUSIVE wall time -- elapsed MINUS any enclosed Timed scopes --
 //! to \a key on destruction (a thread-less stack tracks nesting).  So the emitted buckets are DISJOINT
 //! and sum to the instrumented wall time: an enclosing phase ("seed + ortho") whose cost is really its
@@ -171,6 +176,7 @@ public:
 private:
     std::string itsKey;
     long long   itsT0;   //!< steady_clock ns at construction (opaque here; <chrono> stays in the impl)
+    double      itsCpu0; //!< process CPU seconds (std::clock, every thread) at construction; < 0 off the main thread
 };
 
 
@@ -236,6 +242,7 @@ private:
     std::map<std::string,double>  itsTimes;   //!< the ledger at open (or at the last Report / Restart)
     std::map<std::string,size_t>  itsCalls;   //!< also each bucket's first per-call sample in this window (the samples are indexed by count)
     std::map<std::string,std::map<std::string,std::pair<size_t,double>>> itsPhases;   //!< per bucket, per phase label: {calls, seconds}
+    std::map<std::string,double>  itsCpu;     //!< the ledger's process-CPU seconds at open (main-thread buckets only; see \c Timed)
     long long                     itsT0;      //!< steady_clock ns at open (or at the last Report / Restart)
 };
 

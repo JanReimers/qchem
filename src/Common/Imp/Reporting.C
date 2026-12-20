@@ -703,6 +703,11 @@ std::map<std::string,size_t> g_calls;
 // nothing about WHO asked.  g_samples[key][i] is the i-th counted call's exclusive seconds, so a window reads its first call at the
 // count it opened on; g_phases[key][label] is {calls, seconds} charged under each \c Phase label.  Diagnostic: 4 bytes a call.
 std::map<std::string,std::vector<float>> g_samples;
+// PROCESS-CPU seconds per bucket, exclusive, charged by main-thread Timed scopes only (see Timed's interface note).  Guarded by g_timesMutex.
+std::map<std::string,double> g_cpu;
+thread_local std::vector<double> g_tcpuChildren;
+const std::thread::id g_mainThread=std::this_thread::get_id();   // static init runs on the main thread
+double ProcessCpu() {return double(std::clock())/double(CLOCKS_PER_SEC);}
 std::map<std::string,std::map<std::string,std::pair<size_t,double>>> g_phases;
 // THE PHASE STACK (per thread) and the DRIVING thread's last label (a mutable static, justified: a diagnostic that cannot change a number,
 // CLAUDE.md 2026-11-23's lighter standard).  A worker thread opens no phase, so it charges the label the driving thread last set: exact on
@@ -759,8 +764,10 @@ Timed::Timed(std::string key)
     : itsKey(std::move(key))
     , itsT0(std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count())
+    , itsCpu0(std::this_thread::get_id()==g_mainThread ? ProcessCpu() : -1.0)
 {
     g_tchildren.push_back(0.0);
+    if (itsCpu0>=0.0) g_tcpuChildren.push_back(0.0);
 }
 
 Timed::~Timed()
@@ -771,6 +778,16 @@ Timed::~Timed()
     AddTime(itsKey, elapsed-g_tchildren.back());          // exclusive: my elapsed minus my children's
     g_tchildren.pop_back();
     if (!g_tchildren.empty()) g_tchildren.back()+=elapsed; // I am my parent's child, whole
+    if (itsCpu0>=0.0)
+    {
+        const double cpu=ProcessCpu()-itsCpu0;
+        {
+            std::lock_guard<std::mutex> lock(g_timesMutex);
+            g_cpu[itsKey]+=cpu-g_tcpuChildren.back();
+        }
+        g_tcpuChildren.pop_back();
+        if (!g_tcpuChildren.empty()) g_tcpuChildren.back()+=cpu;
+    }
 }
 
 namespace
@@ -785,7 +802,8 @@ long long NowNs()
 struct CallSpread { double first=0.0, restPerCall=0.0, min=0.0, max=0.0; };
 using PhaseTally=std::map<std::string,std::map<std::string,std::pair<size_t,double>>>;
 json LedgerTable(const std::map<std::string,double>& times, const std::map<std::string,size_t>& calls, size_t nIterations,
-                 std::optional<double> wall, const std::map<std::string,CallSpread>& spread={}, const PhaseTally& phases={})
+                 std::optional<double> wall, const std::map<std::string,CallSpread>& spread={}, const PhaseTally& phases={},
+                 const std::map<std::string,double>& cpu={})
 {
     double setupTotal=0.0, scfTotal=0.0, all=0.0;
     for (const auto& [k,v] : times)
@@ -806,6 +824,7 @@ json LedgerTable(const std::map<std::string,double>& times, const std::map<std::
         const size_t n=calls.count(k) ? calls.at(k) : 0;
         json b; b["seconds"]=s; b["calls"]=n;
         if (n>1) b["perCall"]=s/double(n);
+        if (const auto c=cpu.find(k); c!=cpu.end()) { b["cpu"]=c->second; if (s>1e-6) b["cores"]=c->second/s; }
         if (n>1 && spread.count(k))
         {
             const CallSpread& c=spread.at(k);
@@ -862,6 +881,13 @@ json ConsoleTable(const json& record)
                 }
                 lbl<<"}";
             }
+            if (it.value().contains("cores")) lbl<<std::setprecision(3)<<" <"<<it.value().at("cores").get<double>()<<" cores>";
+            c[lbl.str()]=s;
+        }
+        else if (it.value().contains("cores"))
+        {
+            std::ostringstream lbl;
+            lbl<<it.key()<<std::setprecision(3)<<"  <"<<it.value().at("cores").get<double>()<<" cores>";
             c[lbl.str()]=s;
         }
         else c[it.key()]=s;
@@ -869,16 +895,22 @@ json ConsoleTable(const json& record)
     return c;
 }
 //! The ledger as it stands, and the difference from a snapshot (a bucket that did not move is left out).
-void Snapshot(std::map<std::string,double>& times, std::map<std::string,size_t>& calls, PhaseTally& phases)
+void Snapshot(std::map<std::string,double>& times, std::map<std::string,size_t>& calls, PhaseTally& phases, std::map<std::string,double>& cpu)
 {
     std::lock_guard<std::mutex> lock(g_timesMutex);
-    times=g_times; calls=g_calls; phases=g_phases;
+    times=g_times; calls=g_calls; phases=g_phases; cpu=g_cpu;
 }
 //! The share since a snapshot, with each moved bucket's per-call spread (from the samples past the snapshot's count) and its phase tally.
 void Since(const std::map<std::string,double>& t0, const std::map<std::string,size_t>& c0, const PhaseTally& p0,
-           std::map<std::string,double>& dt, std::map<std::string,size_t>& dc, std::map<std::string,CallSpread>& spread, PhaseTally& dp)
+           std::map<std::string,double>& dt, std::map<std::string,size_t>& dc, std::map<std::string,CallSpread>& spread, PhaseTally& dp,
+           const std::map<std::string,double>& cpu0, std::map<std::string,double>& dcpu)
 {
     std::lock_guard<std::mutex> lock(g_timesMutex);
+    for (const auto& [k,v] : g_cpu)
+    {
+        const auto it=cpu0.find(k);
+        if (const double d=v-(it==cpu0.end() ? 0.0 : it->second); d>1e-9) dcpu[k]=d;
+    }
     for (const auto& [k,byLabel] : g_phases)
     {
         const auto old=p0.find(k);
@@ -920,20 +952,21 @@ std::atomic<int>             g_driversOpen{0};
 
 TimingWindow::TimingWindow(std::string label, bool driver) : itsLabel(std::move(label)), itsDriver(driver), itsT0(NowNs())
 {
-    Snapshot(itsTimes, itsCalls, itsPhases);
+    Snapshot(itsTimes, itsCalls, itsPhases, itsCpu);
     if (itsDriver) ++g_driversOpen;
 }
 TimingWindow::~TimingWindow() { if (itsDriver) --g_driversOpen; }
 
 bool TimingWindow::DriverOpen() { return g_driversOpen.load()>0; }
 
-void TimingWindow::Restart() { Snapshot(itsTimes, itsCalls, itsPhases); itsT0=NowNs(); }
+void TimingWindow::Restart() { Snapshot(itsTimes, itsCalls, itsPhases, itsCpu); itsT0=NowNs(); }
 
 json TimingWindow::Breakdown(size_t nIterations) const
 {
     std::map<std::string,double> dt; std::map<std::string,size_t> dc; std::map<std::string,CallSpread> spread; PhaseTally dp;
-    Since(itsTimes, itsCalls, itsPhases, dt, dc, spread, dp);
-    return LedgerTable(dt, dc, nIterations, double(NowNs()-itsT0)*1e-9, spread, dp);
+    std::map<std::string,double> dcpu;
+    Since(itsTimes, itsCalls, itsPhases, dt, dc, spread, dp, itsCpu, dcpu);
+    return LedgerTable(dt, dc, nIterations, double(NowNs()-itsT0)*1e-9, spread, dp, dcpu);
 }
 
 void TimingWindow::Report(size_t nIterations, const std::string& key, const std::string& label)
