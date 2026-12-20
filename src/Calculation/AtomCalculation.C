@@ -30,6 +30,7 @@ import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix: a restored density, ke
 export import qchem.Calculation;    // the abstract base of the three facades
 export import qchem.StateView;      // ViewState's answer: a saved state, drawn
 export import qchem.Symmetry.Spin;  // Spin (per-spin irrep enumeration), SpinGroup (an RunOptions field)
+export import qchem.Response;       // Reference, OrbitalFrame: the within-block response door's answers
 import qchem.Orbitals;              // Orbital, Orbitals
 import qchem.ChargeDensity;         // rDM_CD
 import qchem.ChargeDensity.Seed;    // SeedStrategy
@@ -136,12 +137,28 @@ public:
     const orbital_t*   GetOrbital(size_t index, const Irrep& qns) const;
 
     bool             IsConverged()    const;
+    //! \name THE RESPONSE DOOR, WITHIN EACH BLOCK (lane A 2026-12-20; doc/Records/MinimumCheckDesign.md §1, the atom's adapter)
+    //! The converged state's linear-response pieces on the atom's OWN irrep blocks: the reference (every level's ε and f), the AO <-> MO
+    //! frame, and the Hamiltonian's analytic kernel about the stage's density.  A perturbation that keeps each block (every rotation that
+    //! preserves l, and m on a Ylm run) is answered; one that couples l to l±1 (a dipole) is not: the molecular q = 0 terms refuse a bra !=
+    //! ket pair and the atom's DFT mesh is radial-only (OpenWork §2, the cross-irrep response row).  Public because its clients are above
+    //! the facade (the convergence-time minimum check, a response test): what they do with the pieces is theirs, and no cached \c Get would
+    //! do -- each builds from the converged iterate.  THROWS before a converged stage (no wave function or density).
+    //!@{
+    //! The reference: integer fill, one reservoir per spin channel, and the eigenvalue noise UNMEASURED (NaN: the gap's sign is gated).
+    Response::Reference MakeResponseReference() const;
+    //! The frame block-aligned with \a ref, which must be \c MakeResponseReference's and outlive it.
+    Response::OrbitalFrame<double> MakeResponseFrame(const Response::Reference& ref) const;
+    //! The analytic kernel about the stage's density.  THROWS naming a term with no linearisation (a model the door cannot serve).
+    std::unique_ptr<Hamiltonian::ResponseKernel<double>> MakeResponseKernel() const;
+    //!@}
     int              GetZ()           const {return itsSetup->Z;}
     const Structure& GetStructure()   const {return *itsSetup->structure;}
     const AtomSetup& GetSetup()       const [[clang::lifetimebound]] override {return *itsSetup;}   //!< the setup this atom was built from (a restart or a sibling reads its decisions); the base's hook, covariant
 
 private:
     friend class ::ForceFacadeTests;   // the one-site H = dE/dD gate reads the Hamiltonian at a frozen D (a test may cheat)
+    friend class ::ResponseFacadeTests;   // the kernel = FD gate displaces the run's own Hamiltonian about its converged D (a test may cheat)
     typedef std::pair<double, const sf_t*> occ_t;
     struct BuildOnly {};
     //! Everything but the SCF: the members and the electron configuration (the graph is \c BuildGraph's).

@@ -6,8 +6,8 @@ import qchem.Blaze;
 namespace qchem::Response
 {
 
-Reference::Reference(std::vector<ReferenceBlock> blocks, std::unique_ptr<OccupancyRule> rule, double eigenNoise)
-    : itsBlocks(std::move(blocks)), itsRule(std::move(rule)), itsNoise(eigenNoise)
+Reference::Reference(std::vector<ReferenceBlock> blocks, std::unique_ptr<OccupancyRule> rule, double eigenNoise, FoldedBlocks folded)
+    : itsBlocks(std::move(blocks)), itsRule(std::move(rule)), itsNoise(eigenNoise), itsFolded(folded)
 {
     if (!itsRule) throw std::invalid_argument("Response::Reference: no occupancy rule");
     if (itsBlocks.empty()) throw std::invalid_argument("Response::Reference: no blocks");
@@ -16,7 +16,7 @@ Reference::Reference(std::vector<ReferenceBlock> blocks, std::unique_ptr<Occupan
         if (b.e.size()!=b.f.size()) throw std::invalid_argument("Response::Reference: eigenvalue/occupation length mismatch");
         // D5: one stored block per mesh point.  A star > 1 is an IBZ representative standing for points
         // that are NOT stored, and a k+q partner may be one of them.
-        if (b.irrep.sym->GetDegeneracy()!=1)
+        if (b.irrep.sym->GetDegeneracy()!=1 && itsFolded==FoldedBlocks::Refuse)
             throw std::invalid_argument("Response::Reference: an IBZ-reduced block (k-star > 1) -- a linear response "
                 "needs the FULL k-mesh stored (doc/LinearResponsePlan.md D5); run without symmetry imposition");
     }
@@ -39,6 +39,13 @@ std::vector<size_t> Reference::Partners(const SelectionRule& rule) const
         for (size_t c=0;c<itsBlocks.size();c++)
             if (itsBlocks[c].irrep.ms==itsBlocks[b].irrep.ms &&
                 rule.Couples(*itsBlocks[c].irrep.sym, *itsBlocks[b].irrep.sym)) {out[b]=c; n++;}
+        if (n==1 && out[b]!=b && (itsBlocks[b].irrep.sym->GetDegeneracy()!=1 || itsBlocks[out[b]].irrep.sym->GetDegeneracy()!=1))
+        {
+            std::ostringstream os;
+            os << "Response::Reference::Partners: block " << itsBlocks[b].irrep << " couples to " << itsBlocks[out[b]].irrep
+               << ", and one of them stands for folded copies (FoldedBlocks::SelfPaired): a folded block may couple only to itself";
+            throw std::logic_error(os.str());
+        }
         if (n!=1)
         {
             std::ostringstream os;

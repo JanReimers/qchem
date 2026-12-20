@@ -390,6 +390,33 @@ const AtomCalculation::orbitals_t* AtomCalculation::Orbitals(const Irrep& qns) c
 
 bool   AtomCalculation::IsConverged()    const {return Iterator()->Converged();}
 
+// THE RESPONSE DOOR (within each block): the molecule's StaticPolarizability builds the same three pieces the same way.
+namespace
+{
+const qchem::WaveFunction::tWaveFunction<double>& ConvergedWaveFunction(const qchem::SCFIterator::tSCFIterator<double>* it, const char* who)
+{
+    const auto* wf = it ? it->GetWaveFunction() : nullptr;
+    if (!wf) throw std::logic_error(std::string("AtomCalculation::")+who+": no converged wave function (run a stage first)");
+    return *wf;
+}
+} // namespace
+
+Response::Reference AtomCalculation::MakeResponseReference() const
+{
+    return Response::MakeReference(ConvergedWaveFunction(Iterator(), "MakeResponseReference"), OccupationConfig{},
+                                   {.acrossK=true, .acrossSpin=false}, std::numeric_limits<double>::quiet_NaN(),
+                                   Response::FoldedBlocks::SelfPaired);   // a Yl block folds its m partners into g: within-block only
+}
+Response::OrbitalFrame<double> AtomCalculation::MakeResponseFrame(const Response::Reference& ref) const
+{
+    return Response::MakeOrbitalFrame(ref, ConvergedWaveFunction(Iterator(), "MakeResponseFrame"), BasisView()->GetOverlap());
+}
+std::unique_ptr<Hamiltonian::ResponseKernel<double>> AtomCalculation::MakeResponseKernel() const
+{
+    if (!StageDensity()) throw std::logic_error("AtomCalculation::MakeResponseKernel: no stage density (run a stage first)");
+    return Ham()->MakeResponseKernel(BasisView(), StageDensity());
+}
+
 BasisSet::irrepv_t AtomCalculation::GetIrreps(const Spin& ms) const
 {
     return BasisView()->GetIrreps(ms);

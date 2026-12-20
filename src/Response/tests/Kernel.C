@@ -37,6 +37,7 @@ import qchem.Blocked_CD;
 import qchem.ChargeDensity.Internal.TransitionDensity; // the concrete the friend reads (tests may cheat)
 import qchem.Structure;
 import qchem.MoleculeCalculation;
+import qchem.AtomCalculation;                         // the within-block atom response door (lane A 2026-12-20)
 import qchem.Reporting;                               // report::Run: the response's policy rows reach the console inside a run
 import qchem.SolidCalculation;                        // the converged GPW solid the periodic gates run on (R2)
 import qchem.Lattice_3D;
@@ -70,6 +71,10 @@ public:
     static const WaveFunction::tWaveFunction<double>&   WF   (const MoleculeCalculation& c) {return *c.Iterator()->GetWaveFunction();}
     static const BasisSet::Real_BS*                     Basis(const MoleculeCalculation& c) {return c.BasisView();}
     static const Structure&                             St   (const MoleculeCalculation& c) {return *c.itsStructure;}
+    // The atom facade (lane A 2026-12-20): the FD oracle displaces its Hamiltonian about its converged blocks.
+    static Hamiltonian::rHamiltonian&                   Ham  (AtomCalculation& c)       {return *c.Ham();}
+    static const WaveFunction::tWaveFunction<double>&   WF   (const AtomCalculation& c) {return *c.Iterator()->GetWaveFunction();}
+    static const BasisSet::Real_BS*                     Basis(const AtomCalculation& c) {return c.BasisView();}
     // The periodic facade (R2): its Hamiltonian and wave function, through its private door.
     static Hamiltonian::cHamiltonian&                   Ham  (const SolidCalculation& c) {return c.ResponseHamiltonian();}
     static const WaveFunction::cWaveFunction&           WF   (const SolidCalculation& c) {return c.ResponseWaveFunction();}
@@ -516,6 +521,69 @@ TEST(ResponsePolarizability, H2O_PBE_Analytic_vsPySCF)
     const double pyscf[3]={3.46612437, 7.37146644, 5.93139369};
     HybridAlphaEqualsPySCF(Hamiltonian::Model::PBE, pyscf, "PBE");
 }
+
+//=====================================================================================================
+//  THE ATOM'S WITHIN-BLOCK RESPONSE DOOR (lane A 2026-12-20; doc/Records/MinimumCheckDesign.md §1): AtomCalculation::MakeResponseKernel /
+//  MakeResponseReference / MakeResponseFrame on the atom's own irrep blocks, about converged Ne (closed shell: integer fill, spherical).
+//  δD is the occupied-subspace rotation per block (it keeps every block, so the radial-only DFT mesh and the l = 0 multipole Hartree
+//  represent it exactly).  The kernel the DOOR builds must be the FD of the run's own Fock; the reference and frame must align with it.
+//  MEASURED 2026-12-20 (h = 1e-2): HF 2e-12..2e-11 in every block; LDA (the default multipole Hartree) s 2e-11..1e-10, p 1.4e-8 (UnPol)
+//  and 8e-8 / 1.2e-7 (Pol) -- the p floor is FLAT in h (5.047e-10 / 5.049e-10 / 5.050e-10 absolute at h = 5e-3 / 1e-2 / 2e-2), so a small
+//  systematic difference between the p block's ground-state and transition sampling routes, not oracle truncation; 1e4x below anything a
+//  curvature sign or an alpha resolves.  (A stated Dunlap Hartree on the atom gives an ERRATIC oracle, 2e-8..4e-7 non-monotonic in h: its
+//  Fock carries small fixed jumps, the GPW PBE note's "jump/h"; not gated here.)
+//=====================================================================================================
+namespace {
+
+std::unique_ptr<AtomCalculation> ConvergedNe(Hamiltonian::Model m, SpinGroup g)
+{
+    RunOptions o{.spin=g, .model=m};   // Polarized: Ne's closed shell in two channels (an atom's spin is its configuration's)
+    o.scf=tight;
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, o)).TakeValue();
+    (void)calc->Converge();
+    EXPECT_TRUE(calc->IsConverged());
+    return calc;
+}
+
+void AtomKernelEqualsFD(Hamiltonian::Model m, SpinGroup g, double h, double tol)
+{
+    auto calc=ConvergedNe(m, g);
+    const auto& wf=ResponseFacadeTests::WF(*calc);
+    const auto* bs=ResponseFacadeTests::Basis(*calc);
+    // The door's three pieces agree on the blocks, and the closed shell's gap is resolved.
+    const Response::Reference ref=calc->MakeResponseReference();
+    const auto frame=calc->MakeResponseFrame(ref);
+    EXPECT_EQ(ref.NumBlocks(), frame.NumBlocks());
+    EXPECT_EQ(ref.NumBlocks(), wf.OrbitalBlocks().size());
+    const auto gap=ref.Gap(Symmetry::Invariant());
+    ASSERT_TRUE(gap.IsOk()) << gap.Error().detail;
+    EXPECT_GT(gap.Value().gap, 0.1) << "Ne's within-block HOMO-LUMO gap";
+    auto analytic=calc->MakeResponseKernel();
+
+    std::mt19937 rng(20261220);
+    const auto dD=OccupiedRotation(wf, rng, 0.05);
+    auto delta=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD, bs->GetOverlap()), std::make_shared<Symmetry::Invariant>());
+    auto A=analytic->InducedFock(*delta);
+    FD_ResponseKernel<double> fd(ResponseFacadeTests::Ham(*calc), bs, GroundDensity(wf), h);
+    auto F=fd.InducedFock(*delta);
+    for (const auto& b : dD)
+    {
+        const rmat_t a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
+        double diff=0, scale=0;
+        for (size_t i=0;i<f.rows();i++)
+            for (size_t j=0;j<f.columns();j++) {diff=std::max(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
+        std::cout << "[atom kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
+        EXPECT_GT(scale, 1e-3) << b.irrep;
+        EXPECT_LT(diff/scale, tol) << b.irrep << ": the atom door's kernel vs finite difference";
+    }
+}
+} // namespace
+
+TEST(ResponseKernel, Ne_HF_AtomDoorEqualsFiniteDifference_UnPol)  {AtomKernelEqualsFD(Hamiltonian::Model::HF,  SpinGroup::UnPolarized, 1e-2, 1e-6);}
+TEST(ResponseKernel, Ne_HF_AtomDoorEqualsFiniteDifference_Pol)    {AtomKernelEqualsFD(Hamiltonian::Model::HF,  SpinGroup::Polarized,   1e-2, 1e-6);}
+TEST(ResponseKernel, Ne_LDA_AtomDoorEqualsFiniteDifference_UnPol) {AtomKernelEqualsFD(Hamiltonian::Model::LDA, SpinGroup::UnPolarized, 1e-2, 1e-6);}
+TEST(ResponseKernel, Ne_LDA_AtomDoorEqualsFiniteDifference_Pol)   {AtomKernelEqualsFD(Hamiltonian::Model::LDA, SpinGroup::Polarized,   1e-2, 1e-6);}
+// (No PBE arm: an atom refuses a GGA at setup -- its radial-only mesh has no density-gradient sampling route yet.)
 
 //=====================================================================================================
 //  R2: THE PERIODIC KERNEL (GPW Hartree + ALDA f_xc, +U at U = 0) against the same FD oracle, on a CONVERGED

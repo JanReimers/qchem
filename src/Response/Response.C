@@ -33,8 +33,10 @@ struct Reservoirs
 //! \a occ is the configuration the FINAL SCF stage filled with (the rule is rebuilt from the same value,
 //! E1); \a eigenNoise is that stage's measured eigenvalue noise (Hartree).  THROWS on an IBZ-reduced run (D5).
 //! Molecule (T = double) or crystal (T = dcmplx) alike: a molecular block is one point-group irrep.
+//! \a folded: \c FoldedBlocks::SelfPaired for a caller whose blocks fold copies into their capacity (an atom's Yl), under perturbations
+//! that keep every block.
 template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>& wf, const OccupationConfig& occ,
-                                           Reservoirs res, double eigenNoise);
+                                           Reservoirs res, double eigenNoise, FoldedBlocks folded=FoldedBlocks::Refuse);
 
 //! \brief How far \a wf's orbitals are from EIGENPAIRS of the Fock their own density builds: the largest
 //! \f$|(C^\dagger F C)_{ij}-\varepsilon_i\delta_{ij}|\f$ over every complex block (Hartree), with \f$F=F[D]\f$ built by \a H over
