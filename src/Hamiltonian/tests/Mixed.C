@@ -31,6 +31,10 @@ import qchem.Symmetry.Irrep;
 import qchem.Types;
 import qchem.Blaze;
 import qchem.Structure.MeshFactory;
+import qchem.Hamiltonian.Internal.Terms;              // Vxc_HF: a child with a response face
+import qchem.ChargeDensity.TransitionDensity;         // the q = 0 transition density the response reads
+import qchem.Symmetry.SelectionRule;                  // Invariant
+import qchem.Blocked_CD;                              // the whole-system density an HF child reads
 using namespace qchem;
 using namespace qchem::Hamiltonian;
 
@@ -219,4 +223,66 @@ TEST(Mixed, AChildWithoutAForceIsNamedAndBadMixesAreRefused)
     twoMeshes.push_back({1.0, std::move(a)});
     twoMeshes.push_back({1.0, std::move(b)});
     EXPECT_THROW(Mix(std::move(twoMeshes)), std::logic_error) << "one Hamiltonian, one mesh";
+}
+
+// THE MIXER'S RESPONSE (lane A 2026-12-19): dF/dD of sum_i w_i F_i is sum_i w_i dF_i/dD, EXACTLY.  Gated three ways on a hybrid's exact-exchange
+// child (0.25 K, PBE0's): (1) the mixer's response is 0.25 times the child's, bit for bit (0 + 0.25 x is exact); (2) it equals the central
+// difference of the mixer's OWN Fock along δD (K is linear in D, so the difference is exact to roundoff); (3) a child with no response face is
+// NAMED when the mixer is linearised -- never a silent zero.
+TEST(Mixed, AHybridsResponseIsItsChildrensWeightedSumAndTheDerivativeOfItsFock)
+{
+    Rig rig;
+    const size_t n=rig.block->GetNumFunctions();
+    const Irrep ir=rig.bs->GetIrreps(Spin::None)[0];
+    const auto D0=rig.Density(SomePSD_D(n, 0.5));
+    const hmat_t<double> dD=SomePSD_D(n, 1.9);
+    const ReadOnly<hmat_t<double>> S=rig.bs->GetOverlap().Of<double>()[SpatialIrrep(rig.block->GetSymt())];
+    auto delta=ChargeDensity::AO_TransitionDensity_Factory<double>({{ir, ir, rig.block, rig.block, mat_t<double>(dD), S}},
+                                                                   std::make_shared<Symmetry::Invariant>());
+    std::vector<tWeightedTerm<double>> parts;
+    parts.push_back({0.25, rTerm::Of(new Vxc_HF)});
+    rTerm mixed=Mix(std::move(parts));
+    ASSERT_TRUE(mixed.hf);
+    const auto* mr=dynamic_cast<const tResponse_HT<double>*>(mixed.hf.get());
+    ASSERT_TRUE(mr) << "a mixer of linearisable children answers the response face";
+    Vxc_HF plain;
+    const mat_t<double> A=mr->Linearise(rig.bs.get(), D0.get())->ForDelta(*delta)->GetMatrix(rig.block, rig.block, Spin::None);
+    const mat_t<double> K=plain.Linearise(rig.bs.get(), D0.get())->ForDelta(*delta)->GetMatrix(rig.block, rig.block, Spin::None);
+    double exact=0.0, scale=0.0;
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {exact=std::max(exact, std::fabs(A(i,j)-0.25*K(i,j))); scale=std::max(scale, std::fabs(A(i,j)));}
+    EXPECT_GT(scale, 1e-3) << "not a comparison of two zeros";
+    EXPECT_EQ(exact, 0.0) << "the mixer's response is 0.25 times its child's, bit for bit";
+
+    const double h=1e-3;
+    auto F=[&](double t)
+    {
+        hmat_t<double> D=SomePSD_D(n, 0.5);
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<=i;j++) D(i,j)+=t*dD(i,j);
+        ChargeDensity::rBlocked_CD cd0;   // the whole-system density an HF child builds its D from
+        cd0.Insert(rig.Density(D), ir);
+        const auto* cd=&cd0;
+        mixed.hf->RefreshForDensity(rig.bs.get(), cd);
+        return hmat_t<double>(mixed.hf->GetMatrix(rig.block, Spin::None, DensityID(cd), rig.bs.get()).Ref());
+    };
+    const hmat_t<double> Fp=F(+h), Fm=F(-h);
+    double fd=0.0;
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) fd=std::max(fd, std::fabs(A(i,j)-(Fp(i,j)-Fm(i,j))/(2*h)));
+    EXPECT_LT(fd/scale, 1e-9) << "the mixer's response vs the central difference of its own Fock";
+
+    std::vector<tWeightedTerm<double>> withGGA;
+    withGGA.push_back({1.0, rig.GGA()});
+    withGGA.push_back({0.25, rTerm::Of(new Vxc_HF)});
+    rTerm hybrid=Mix(std::move(withGGA));
+    const auto* hr=dynamic_cast<const tResponse_HT<double>*>(hybrid.hf.get());
+    ASSERT_TRUE(hr);
+    try
+    {
+        (void)hr->Linearise(rig.bs.get(), D0.get());
+        FAIL() << "a molecular GGA child has no response face: the mixer must name it";
+    }
+    catch (const std::logic_error& e)
+    {
+        EXPECT_NE(std::string(e.what()).find("cannot be linearised"), std::string::npos) << e.what();
+        std::printf("  [mixer] Linearise: %s\n", e.what());
+    }
 }

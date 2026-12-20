@@ -256,6 +256,52 @@ template <class T> ReadOnly<hmat_t<T>> tMixed_HF_HT<T>::GetMatrix(const tobs_t<T
     return ReadOnly<hmat_t<T>>(*block);
 }
 
+namespace
+{
+//! One delta's response of a mixer: sum_i w_i (child i's response), each child's built once in its own ForDelta (the response phase).
+template <class T> class MixedResponse : public TermResponse<T>
+{
+public:
+    std::vector<std::pair<double,std::unique_ptr<const TermResponse<T>>>> parts;
+    virtual mat_t<T> GetMatrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const Spin& s) const override
+    {
+        mat_t<T> m(bra->GetNumFunctions(), ket->GetNumFunctions(), T(0));
+        for (const auto& [w,r] : parts) m+=w*r->GetMatrix(bra,ket,s);
+        return m;
+    }
+};
+//! A mixer's linearisation at one D0: the children's linearisations and their weights.
+template <class T> class MixedLinearisation : public TermLinearisation<T>
+{
+public:
+    std::vector<std::pair<double,std::unique_ptr<const TermLinearisation<T>>>> parts;
+    virtual std::unique_ptr<const TermResponse<T>> ForDelta(const TransitionDensity<T>& delta) const override
+    {
+        auto r=std::make_unique<MixedResponse<T>>();
+        for (const auto& [w,l] : parts) r->parts.emplace_back(w, l->ForDelta(delta));
+        return r;
+    }
+};
+} //anon
+
+template <class T> std::unique_ptr<const TermLinearisation<T>> tMixedChildren<T>::Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const
+{
+    auto out=std::make_unique<MixedLinearisation<T>>();
+    std::ostringstream missing;
+    auto add=[&](double w, const auto& child)
+    {
+        if (auto* r=dynamic_cast<const tResponse_HT<T>*>(&child)) { out->parts.emplace_back(w, r->Linearise(wholeBasis,D0)); return; }
+        missing << "\n    ";
+        child.Write(missing);
+    };
+    for (const auto& c : itsDynamic) add(c.w, *c.t);
+    for (const auto& c : itsHF)      add(c.w, *c.t);
+    if (!missing.str().empty())
+        throw std::logic_error("Hamiltonian mixer: these children cannot be linearised (no tResponse_HT capability), so the mixer has no "
+                               "response:"+missing.str());
+    return out;
+}
+
 template tTerm<double> Mix(std::vector<tWeightedTerm<double>>);
 template tTerm<dcmplx> Mix(std::vector<tWeightedTerm<dcmplx>>);
 template class tMixedChildren<double>;    template class tMixedChildren<dcmplx>;

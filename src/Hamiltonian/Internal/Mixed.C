@@ -19,8 +19,10 @@
 // WHAT IT FORWARDS: E (every child's breakdown, scaled: "Exc" through AddXC with the child's pin-28 certificate), the Fock blocks, the forces
 // and virials (tGeometryGradient_HT / tStrainGradient_HT: a child without the face is NAMED by MissingGradient, never a silent zero), the
 // density-matrix requirement (any child), IsVirialValid / PreservesReal (all children), IsRelativistic (any).
-// WHAT IT DOES NOT (yet): the linear response (tResponse_HT): a mixer has no response face, so tHamiltonian::MakeResponseKernel NAMES it as a
-// term that cannot be linearised -- never a silent zero.  Nor the real-TRIM-block faces of a complex run (tStatic_CC<double> /
+// THE LINEAR RESPONSE (tResponse_HT, lane A 2026-12-19): a mixer's dF/dD is sum_i w_i dF_i/dD, exactly (F is linear in the weights), so its
+// linearisation is the weighted sum of its dynamic and HF children's; a static child contributes nothing.  A child WITHOUT the face makes
+// Linearise THROW naming it, at the kernel's construction -- never a silent zero.  So a hybrid (PBE0's a*V_xc^HF) has a response kernel.
+// WHAT IT DOES NOT (yet): the real-TRIM-block faces of a complex run (tStatic_CC<double> /
 // tDynamic_CC<double>): a mixer on a periodic Hamiltonian throws loudly at its first real block (the RealComplexPlan wiring check).
 export module qchem.Hamiltonian.Internal.Mixed;
 import std.compat;
@@ -67,6 +69,9 @@ public:
     void      AddForces  (rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const;
     std::string MissingVirial(const tbs_t<T>* bs, const Structure* st) const;
     void      AddVirial  (rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const;
+    //! The mixer's linearisation about \a D0: \f$\sum_i w_i\f$ (dynamic or HF child i's linearisation), the static children skipped (they
+    //! do not depend on D).  THROWS naming every dynamic or HF child that has no \c tResponse_HT face.
+    std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const;
     bool      RequiresDensityMatrix() const;   //!< any child (an HF child that does not answer: yes, as tHamiltonianImp::Add(HF) assumes)
     bool      IsVirialValid () const;          //!< every child
     bool      PreservesReal () const;          //!< every child
@@ -114,9 +119,12 @@ template <class T> class tMixed_Dynamic_HT
     , public virtual tDynamic_HT<T>
     , public virtual DensityMatrixRequirement
     , public virtual tGeometryGradient_HT<T>, public virtual tStrainGradient_HT<T>
+    , public virtual tResponse_HT<T>
 {
 public:
     explicit tMixed_Dynamic_HT(tMixedChildren<T>&& c) : itsChildren(std::move(c)) {}
+    virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const override
+        {return itsChildren.Linearise(wholeBasis,D0);}
     using tDynamic_HT_Imp<T>::GetMatrix;
     virtual void              RefreshForDensity(const ρ* cd) const override {itsChildren.RefreshState(nullptr,cd);}
     virtual void              BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override;
@@ -143,9 +151,12 @@ template <class T> class tMixed_HF_HT
     : public virtual tDynamic_HF_HT<T>
     , public virtual DensityMatrixRequirement
     , public virtual tGeometryGradient_HT<T>, public virtual tStrainGradient_HT<T>
+    , public virtual tResponse_HT<T>
 {
 public:
     explicit tMixed_HF_HT(tMixedChildren<T>&& c) : itsChildren(std::move(c)) {}
+    virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const override
+        {return itsChildren.Linearise(wholeBasis,D0);}
     virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>* wholeBasis) const override;
     virtual void              RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const override;
     virtual void              GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const override {itsChildren.Energy(e,cd);}
