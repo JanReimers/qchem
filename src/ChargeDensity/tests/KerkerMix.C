@@ -30,6 +30,7 @@ import qchem.Mesh;                          // qcMesh::MeshParams (the fit facto
 import qchem.Types;                         // dcmplx, ivec3_t, rvec3_t
 import qchem.BasisSet.Orbital_DFT_IBS;      // Orbital_DFT_IBS<dcmplx> (the PW block the accepted-lineage leaves sit on)
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::ChargeDensity;
@@ -112,7 +113,7 @@ template <class F> double CheckGradientIsFD(const F& f, const rvec3vec_t& pts, c
             rvec3_t p=r, m=r; (k==0 ? p.x : k==1 ? p.y : p.z)+=h; (k==0 ? m.x : k==1 ? m.y : m.z)-=h;
             const double fd=(f(p)-f(m))/(2*h), an=(k==0 ? g.x : k==1 ? g.y : g.z);
             EXPECT_NEAR(an, fd, 1e-6*std::max(1.0,std::fabs(fd))) << who << ": axis " << k << " at " << r;
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
     }
     return largest;

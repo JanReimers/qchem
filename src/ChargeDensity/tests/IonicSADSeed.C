@@ -32,6 +32,7 @@ import qchem.Structure;                     // Molecule, Site (the SAD seed's ch
 import qchem.Symmetry.Spin;                 // Spin::Up / Down (a channel seed, the SeedSpins gate)
 import qchem.ElectronConfiguration.Molecule;  // Molecule_EC
 import qchem.BasisSet.Gaussian.Point.Factory; // Gaussian::Factory (the block the seed is built against)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::ChargeDensity;
@@ -139,7 +140,7 @@ TEST(SeedSpins, AStatedOrderingOnASpinlessCellSeedsWhatTheStructuresFlipsSeed)
         for (const auto& [dm,v] : a)
         {
             const auto it=b.find(dm);
-            d=std::max(d, std::abs(v-(it==b.end() ? dcmplx(0) : it->second))); scale=std::max(scale, std::abs(v));
+            d=qchem::NanMax(d, std::abs(v-(it==b.end() ? dcmplx(0) : it->second))); scale=qchem::NanMax(scale, std::abs(v));
         }
         return d;
     };
@@ -199,7 +200,7 @@ TEST(IonicSADSeed, AMixedValenceSeedIsTheSumOfItsChargeStates)
         for (const auto& [dm,v] : rF)
         {
             dcmplx sum=0; if (auto it=rA.find(dm); it!=rA.end()) sum+=it->second; if (auto it=rB.find(dm); it!=rB.end()) sum+=it->second;
-            maxErr=std::max(maxErr, std::abs(v-sum)); maxRho=std::max(maxRho, std::abs(v));
+            maxErr=qchem::NanMax(maxErr, std::abs(v-sum)); maxRho=qchem::NanMax(maxRho, std::abs(v));
         }
         EXPECT_LT(maxErr, 1e-12*maxRho) << (polarized ? "polarized" : "total") << " seed: rho~(G) = rho~_A(G) + rho~_B(G)";
     }
@@ -225,7 +226,7 @@ TEST(SeedHandGradient, EachSeedDensitysGradientIsTheFiniteDifferenceOfItsValues)
                 rvec3_t p=r, m=r; (k==0 ? p.x : k==1 ? p.y : p.z)+=h; (k==0 ? m.x : k==1 ? m.y : m.z)-=h;
                 const double fd=(f(p)-f(m))/(2*h), an=(k==0 ? g.x : k==1 ? g.y : g.z);
                 EXPECT_NEAR(an, fd, 1e-5*std::max(1.0,std::fabs(fd))) << who << ": axis " << k << " at " << r;
-                largest=std::max(largest, std::fabs(fd));
+                largest=qchem::NanMax(largest, std::fabs(fd));
             }
         }
         EXPECT_GT(largest, 0.01) << who << ": the derivatives probed are not trivially small";
@@ -408,7 +409,7 @@ TEST(SADSeed, ItsGridIsItsOwnAndGoneOnceItHasProjected)
         }
         EXPECT_TRUE(own.expired()) << "a fitter or a fit basis kept the seed's grid past its projection";
         ASSERT_EQ(p.size(), fitter->NumCoefficients());
-        double largest=0.0; for (size_t a=0; a<p.size(); a++) largest=std::max(largest, std::fabs(p[a]));
+        double largest=0.0; for (size_t a=0; a<p.size(); a++) largest=qchem::NanMax(largest, std::fabs(p[a]));
         EXPECT_GT(largest, 0.0) << "the seed's projections are not trivially zero";
     }
     struct NoQuadrature : DifferentiableFunction<double>   // a field that is only a function on space and brings no points

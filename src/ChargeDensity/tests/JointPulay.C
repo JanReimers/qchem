@@ -30,6 +30,7 @@ import qchem.ReciprocalLattice;            // ReciprocalLattice
 import qchem.Math.DIIS;                    // the bordered solve (the reference's own calls)
 import qchem.Blaze;                        // rsmat_t / rvec_t / blazem::zero
 import qchem.Types;                        // dcmplx, ivec3_t
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::ChargeDensity;
@@ -78,8 +79,8 @@ rsmat_t Overlap(const std::vector<ΔG_Map>& res)
 double MaxDiff(const ΔG_Map& x, const ΔG_Map& y)
 {
     double d=0.0;
-    for (const auto& [k,v]:x) d=std::max(d, std::abs(v - (y.count(k) ? y.at(k) : dcmplx(0.0))));
-    for (const auto& [k,v]:y) if (!x.count(k)) d=std::max(d,std::abs(v));
+    for (const auto& [k,v]:x) d=qchem::NanMax(d, std::abs(v - (y.count(k) ? y.at(k) : dcmplx(0.0))));
+    for (const auto& [k,v]:y) if (!x.count(k)) d=qchem::NanMax(d,std::abs(v));
     return d;
 }
 
@@ -202,7 +203,7 @@ TEST(JointPulay, SplitHistoryFitsDifferentCoefficientsAndMovesTheMoment)
     // The two fits genuinely disagree on this trajectory...
     const rvec_t &cu=split.cUp.back(), &cd=split.cDn.back();
     ASSERT_EQ(cu.size(), t.Steps());
-    double dc=0.0; for (size_t i=0;i<cu.size();++i) dc=std::max(dc,std::fabs(cu[i]-cd[i]));
+    double dc=0.0; for (size_t i=0;i<cu.size();++i) dc=qchem::NanMax(dc,std::fabs(cu[i]-cd[i]));
     EXPECT_GT(dc, 1e-3) << "the trajectory is not asymmetric enough to exercise the defect";
     // ...and the moment they synthesise is NOT the one a single fit gives -- the ejection, in miniature.
     const ΔG_Map mSplit=Sub(up->Field(0).tilde, dn->Field(0).tilde);
