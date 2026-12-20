@@ -460,10 +460,10 @@ TEST(GPW, AnalyticCollocationCrystalChargeConservation)
 //       identity through the level ladder: per level the grid quadrature is Parseval-exact against the
 //       spectrally-restricted V_l, and the nested G-space combine matches the per-pair level assignment, so
 //       the multigrid density and multigrid KS matrix are exact adjoints too.
-// THREAD-COUNT IDENTITY OF THE PAIR SCATTER (lane S 2026-12-19, OpenWork §4 G9): the scatter's work units (box-task chunks of a set-pair
+// THREAD-COUNT IDENTITY OF THE PAIR SCATTER AND GATHER (lane S 2026-12-19, OpenWork §4 G9): the scatter's work units (box-task chunks of a set-pair
 // group) and its accumulator bins are fixed, independent of the thread count, and the bins fold in index order, so rho is BIT-IDENTICAL
 // at 1, 3 and 4 threads.  Two atoms in a small cell at a complex k, so there are several groups, many box tasks and live phases.
-TEST(GPW, PairScatterIsBitIdenticalAcrossThreads)
+TEST(GPW, PairScatterAndGatherAreBitIdenticalAcrossThreads)
 {
     UnitCell cell(7.0);
     cell.AddAtom(14,{0.1,0.2,0.3});
@@ -487,6 +487,26 @@ TEST(GPW, PairScatterIsBitIdenticalAcrossThreads)
     double mx=0.0; for (double v : r1) mx=std::max(mx, std::abs(v));
     ASSERT_GT(mx, 1e-3) << "a live density";
     for (size_t p=0;p<r1.size();p++) { ASSERT_EQ(r1[p], r3[p]) << "point " << p << " (3 threads)"; ASSERT_EQ(r1[p], r4[p]) << "point " << p << " (4 threads)"; }
+    // THE GATHER, the scatter's transpose on the same units (each unit its own partial sums, folded per group in task order): h at a smooth
+    // field, bit-identical at 1, 3 and 4 threads.
+    rvec_t V(r1.size());
+    for (size_t p=0;p<V.size();p++) V[p]=std::cos(0.37*double(p))+0.5*std::sin(0.011*double(p));
+    // A FRESH basis per thread count: the gather memoises B_ij(n) per field on the basis, and a second call REPLAYS it (a different
+    // summation, not the walk this gate is about).
+    auto gather=[&](int threads)
+    {
+        std::shared_ptr<const Real_BS> m=MakeBasis(cell);
+        GPW_IBS g(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), m, /*densityEcut*/12.0);
+        const auto* l=dynamic_cast<const BasisSet::Gaussian::Periodic_Gaussian_IBS*>(OrbitalBlock<Real_OIBS>(*m));
+        const ScopedWorkerThreads t(threads);
+        return chmat_t(l->IntegratePotential({V}, phase, cell, {N}, {ecut}, TheScreener()));
+    };
+    const chmat_t h1=gather(1), h3=gather(3), h4=gather(4);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
+    {
+        ASSERT_EQ(dcmplx(h1(i,j)), dcmplx(h3(i,j))) << "h(" << i << "," << j << ") (3 threads)";
+        ASSERT_EQ(dcmplx(h1(i,j)), dcmplx(h4(i,j))) << "h(" << i << "," << j << ") (4 threads)";
+    }
 }
 
 TEST(GPW, AnalyticIntegrateBackAdjoint)

@@ -3677,10 +3677,11 @@ public:
     }
     //! The scatter's and gather's fixed work unit: box tasks [t0, t1) of set-pair group \a group (see CollocateDensityFolded).
     struct ScatterUnit { size_t group, t0, t1; };
-    //! CALIBRATION-FREE PARTITION CONSTANTS (lane S 2026-12-19): they fix the summation order, never a number's accuracy.  64 box tasks a unit
-    //! keeps the per-unit member preparation (O(components^2)) small beside the unit's cubes; 32 bins load-balance 8-16 threads (two to four
-    //! bins each) at 32 accumulator copies of the level grids (1.4 MB each on LiCoO2 k222 DZVP).
-    static constexpr size_t kScatterTasksPerUnit=64, kScatterBins=32;
+    //! CALIBRATION-FREE PARTITION CONSTANTS (lane S 2026-12-19): they fix the summation order, never a number's accuracy.  32 box tasks a unit
+    //! keeps the per-unit member preparation (O(components^2)) small beside the unit's cubes and splits a typical group (GPW_UT's two-Si
+    //! cell: ~56 tasks a pair) into several units; 32 scatter bins load-balance 8-16 threads (two to four bins each) at 32 accumulator
+    //! copies of the level grids (1.4 MB each on LiCoO2 k222 DZVP).  The gather needs no bins: each unit keeps its own partial sums.
+    static constexpr size_t kScatterTasksPerUnit=32, kScatterBins=32;
     static std::vector<ScatterUnit> ScatterUnits(const SetPairGroups& spg, const std::vector<LMultipletPairTasks>& tl)
     {
         std::vector<ScatterUnit> u;
@@ -3944,8 +3945,7 @@ public:
         // box resolves as the UNION of the component pairs' tolerances, exactly as on the density side, and
         // NEITHER side applies a per-component |v| screen on top of it -- which is what keeps collocate and
         // integrate on the SAME active set, hence exact adjoints (see the note in `scatterGroup`).
-        // Each pair still writes only its own h(i,j) and its own memo slot -- no reduction, so unlike the
-        // scatter this pass may run in any order.
+        // Each pair's h(i,j) and memo slot are written by the serial per-group FOLD below (the units only fill their own partial sums).
         const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         std::vector<std::pair<size_t,size_t>> sprs;
         for (size_t a=0;a<lMultiplets.size();a++) for (size_t b=a;b<lMultiplets.size();b++) sprs.push_back({a,b});
@@ -3970,14 +3970,18 @@ public:
             std::vector<double> wmHere, bHere;
             int lp=0; bool cube=false, active=false;
             rvec_t gi, gj;
+            std::vector<std::vector<std::pair<ivec3_t,double>>> nb;     // this UNIT's memo rows per wanted pair, in task order (memo only)
         };
+        // One work unit's result (a box-task chunk of one group; see ScatterUnit): its members' partial sums and memo rows, folded into h
+        // and the memo per group in unit order after the parallel region.
+        struct GatherUnit { std::vector<GatherMember> M; size_t level=0; bool live=false; };
         const SetPairGroups& spg=SetPairTaskGroups(A);
         // CP2K's task list on the KS gather only (the scatter's twin, so the two stay adjoints); a static sharp-field sweep keeps qchem's
         const bool cp2kHere = CP2KTaskListOn() && absRelCutoff==0.0 && !staticField;
         const std::optional<CP2KList> cp2kList = cp2kHere ? std::optional<CP2KList>(CP2KList{CP2KTaskListRadii(), itsPGTol.cp2kTaskList.epsRhoRspace})
                                                           : std::nullopt;
         const CP2KList* cp2k = cp2kList ? &*cp2kList : nullptr;
-        auto integrateGroup=[&](size_t g)
+        auto integrateGroup=[&](size_t g, size_t t0, size_t t1, GatherUnit& U)   // the group's box tasks [t0, t1), into U
         {
             const std::vector<size_t>& mem=spg.members[g];
             std::vector<GatherMember> M(mem.size());
@@ -4005,9 +4009,9 @@ public:
 #endif
                 if (m0==mem.size()) { m0=k; l=lm; }
                 else if (lm!=l) throw std::logic_error("IntegratePotential: two LMultiplet pairs of one set pair route to different levels");
-                if (memo) for (size_t key : m.want) memo->B[key].level=l;
                 m.nIs=si.end-si.begin; m.nJs=sj.end-sj.begin;
                 m.s.assign(m.want.size(), dcmplx(0.0));
+                if (memo) m.nb.assign(m.want.size(), {});
                 m.cij=rmat_t(m.nIs,m.nJs,0.0); m.wmB=rmat_t(m.nIs,m.nJs,0.0);
                 m.slotOf.assign(m.nIs*m.nJs,0);
                 for (size_t q=0;q<m.want.size();q++)
@@ -4020,7 +4024,6 @@ public:
                 m.gi=radials[si.begin]->GetCoeffs(); m.gj=radials[sj.begin]->GetCoeffs();
             }
             if (m0==mem.size()) return;
-            const double w=A.GetCellVolume()/double(V_L[l].size());
             const size_t i0=M[m0].si->begin, j0=M[m0].sj->begin;
             const size_t sA = cp2k ? cp2k->R.setOfLMultiplet[sprs[mem[m0]].first]  : 0;   // CP2K's set radii (its task list only)
             const size_t sB = cp2k ? cp2k->R.setOfLMultiplet[sprs[mem[m0]].second] : 0;
@@ -4034,12 +4037,14 @@ public:
             {
                 for (size_t q=0;q<m.here.size();q++)
                 {
-                    if (memo) memo->B[m.want[m.here[q]]].nb.emplace_back(n,m.bHere[q]);
+                    if (memo) m.nb[m.here[q]].emplace_back(n,m.bHere[q]);
                     m.s[m.here[q]]+=phase(n)*(m.wmHere[q]*m.bHere[q]);
                 }
             };
-            for (const BoxTask& task : tl[mem[m0]].tasks)               // every member's (SetPairTaskGroups checked it)
+            const std::vector<BoxTask>& gtasks=tl[mem[m0]].tasks;      // every member's (SetPairTaskGroups checked it)
+            for (size_t it=t0; it<std::min(t1, gtasks.size()); it++)
             {
+                const BoxTask& task=gtasks[it];
                 const ivec3_t& n=task.n; const rvec3_t& Roff=task.Roff;
                 const double pf=task.pf;                                 // screen (1), shared by the set pair
                 double epsSet=0.0; int lpSet=0; bool anyCube=false;
@@ -4137,14 +4142,45 @@ public:
                     }
                 for (GatherMember& m : M) if (m.active) finish(m,n);
             }
-            for (GatherMember& m : M)
-                for (size_t k=0;k<m.want.size();k++)
-                {
-                    const size_t i=m.want[k]/nn, j=m.want[k]%nn;
-                    const dcmplx sk=m.s[k]*w;
-                    h(i,j) = (i==j) ? dcmplx(std::real(sk),0.0) : sk;
-                }
+            U.M=std::move(M); U.level=l; U.live=true;
         };
+        // THE FIXED PARTITION (lane S 2026-12-19, OpenWork §4 G9; the scatter's twin, CollocateDensityFolded).  A unit is a chunk of one
+        // group's box tasks; it writes only its own GatherUnit (partial sums and memo rows), so the units may run on any thread in any
+        // order.  The FOLD is serial and per group in unit (= task) order: h_ij = w * (sum over units of the unit's partial sum), the memo
+        // rows appended in task order (the order the whole-group walk wrote them).  Bit-identical at every thread count, serial included;
+        // the summation of h changed once (a sum of unit partial sums, roundoff).
+        const std::vector<ScatterUnit> units=ScatterUnits(spg, tl);
+        std::vector<GatherUnit> res(units.size());
+        RunBins(units.size(), [&](size_t u){ integrateGroup(units[u].group, units[u].t0, units[u].t1, res[u]); });
+        for (size_t u0=0; u0<units.size(); )
+        {
+            size_t u1=u0; while (u1<units.size() && units[u1].group==units[u0].group) u1++;   // one group's units, in task order
+            const GatherUnit* first=nullptr;
+            for (size_t u=u0;u<u1;u++) if (res[u].live) { first=&res[u]; break; }
+            if (first)
+            {
+                const double w=A.GetCellVolume()/double(V_L[first->level].size());
+                for (size_t k=0;k<first->M.size();k++)
+                {
+                    const GatherMember& m0k=first->M[k];
+                    for (size_t q=0;q<m0k.want.size();q++)
+                    {
+                        dcmplx sum(0.0);
+                        for (size_t u=u0;u<u1;u++) if (res[u].live) sum+=res[u].M[k].s[q];
+                        const size_t key=m0k.want[q], i=key/nn, j=key%nn;
+                        const dcmplx sk=sum*w;
+                        h(i,j) = (i==j) ? dcmplx(std::real(sk),0.0) : sk;
+                        if (memo)
+                        {
+                            PairB& pb=memo->B[key];
+                            pb.level=first->level;
+                            for (size_t u=u0;u<u1;u++) if (res[u].live) for (const auto& e : res[u].M[k].nb[q]) pb.nb.push_back(e);
+                        }
+                    }
+                }
+            }
+            u0=u1;
+        }
         // Reduced mode: fill the image pairs from their reps by the representation transform (Hermitian
         // flip = conjugate; at Γ everything is real).  Dead pairs get the projected value 0.
         auto fillImages=[&]()
@@ -4163,30 +4199,6 @@ public:
                 h(i,j) = (i==j) ? dcmplx(std::real(v),0.0) : v;
             }
         };
-#ifdef QCHEM_OPENMP
-        if (const int nthreads=PairThreads(); nthreads>1)
-        {
-            const std::vector<size_t>& order=spg.order;   // set-pair groups, longest first (SetPairTaskGroups)
-            std::exception_ptr firstEx;   // throw containment -- see CollocateDensity
-            #pragma omp parallel for schedule(dynamic) num_threads(nthreads)
-            for (size_t q=0;q<order.size();q++)
-            {
-                try { integrateGroup(order[q]); }
-                catch (...)
-                {
-                    #pragma omp critical (gpw_pair_throw)
-                    if (!firstEx) firstEx=std::current_exception();
-                }
-            }
-            if (firstEx) std::rethrow_exception(firstEx);
-            fillImages();
-            if (memoOut) *memoOut=built;
-            publish();
-            if (census) ReportGatherCensus(cc, N_L, staticField ? "staticGatherCensus" : "gatherCensus");
-            return h;
-        }
-#endif
-        for (size_t g=0;g<spg.members.size();g++) integrateGroup(g);           // serial (fixed order)
         fillImages();
         if (memoOut) *memoOut=built;
         publish();
