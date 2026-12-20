@@ -58,6 +58,8 @@ import qchem.Symmetry.Lattice_3D.BlochOperationRep;      // ImageOfK
 import qchem.Symmetry.Lattice_3D.BlochQN;                // Getk (a block's fractional k)
 import qchem.BasisSet.Gaussian.Point.BasisFiles;           // BasisFile: the data path of sipp_sr.bsd
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the factory doors take the point's mesh maker and a symmetry source)
+import qchem.Response.OrbitalHessian;   // the orbital Hessian (MinimumCheckPlan M2)
+import qchem.LASolver.Davidson;          // its lowest eigenpairs
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
@@ -455,7 +457,9 @@ std::unique_ptr<MoleculeCalculation> ConvergedWater(Hamiltonian::Model m, SpinGr
     return calc;
 }
 
-//! max|analytic - FD| / max|FD| per block, printed and gated at \a tol.
+//! max|analytic - FD| / max|FD| per block, printed and gated at \a tol.  The gates are the atom gates' roundoff level, 1e-9 (the FD
+//! stencil's roundoff ~1.5 eps |F| / h is <= 3e-10 relative at h = 1e-2; the derivation is at the atom gates).  Measured 2026-12-20
+//! after the shared XC density floor (1b26822e7): 1.5e-12 .. 2.3e-11 relative over LDA / PBE / PBE0, UnPol and Pol (they sat at 1e-6).
 void MolecularKernelEqualsFD(Hamiltonian::Model m, SpinGroup g, double h, double tol)
 {
     auto calc=ConvergedWater(m, g);
@@ -505,12 +509,12 @@ void HybridAlphaEqualsPySCF(Hamiltonian::Model m, const double (&pyscf)[3], cons
 }
 } // namespace
 
-TEST(ResponseKernel, H2O_LDA_AnalyticEqualsFiniteDifference_UnPol)  {MolecularKernelEqualsFD(Hamiltonian::Model::LDA,  SpinGroup::UnPolarized, 1e-2, 1e-6);}
-TEST(ResponseKernel, H2O_LDA_AnalyticEqualsFiniteDifference_Pol)    {MolecularKernelEqualsFD(Hamiltonian::Model::LDA,  SpinGroup::Polarized,   1e-2, 1e-6);}
-TEST(ResponseKernel, H2O_PBE_AnalyticEqualsFiniteDifference_UnPol)  {MolecularKernelEqualsFD(Hamiltonian::Model::PBE,  SpinGroup::UnPolarized, 1e-2, 1e-6);}
-TEST(ResponseKernel, H2O_PBE_AnalyticEqualsFiniteDifference_Pol)    {MolecularKernelEqualsFD(Hamiltonian::Model::PBE,  SpinGroup::Polarized,   1e-2, 1e-6);}
-TEST(ResponseKernel, H2O_PBE0_AnalyticEqualsFiniteDifference_UnPol) {MolecularKernelEqualsFD(Hamiltonian::Model::PBE0, SpinGroup::UnPolarized, 1e-2, 1e-6);}
-TEST(ResponseKernel, H2O_PBE0_AnalyticEqualsFiniteDifference_Pol)   {MolecularKernelEqualsFD(Hamiltonian::Model::PBE0, SpinGroup::Polarized,   1e-2, 1e-6);}
+TEST(ResponseKernel, H2O_LDA_AnalyticEqualsFiniteDifference_UnPol)  {MolecularKernelEqualsFD(Hamiltonian::Model::LDA,  SpinGroup::UnPolarized, 1e-2, 1e-9);}
+TEST(ResponseKernel, H2O_LDA_AnalyticEqualsFiniteDifference_Pol)    {MolecularKernelEqualsFD(Hamiltonian::Model::LDA,  SpinGroup::Polarized,   1e-2, 1e-9);}
+TEST(ResponseKernel, H2O_PBE_AnalyticEqualsFiniteDifference_UnPol)  {MolecularKernelEqualsFD(Hamiltonian::Model::PBE,  SpinGroup::UnPolarized, 1e-2, 1e-9);}
+TEST(ResponseKernel, H2O_PBE_AnalyticEqualsFiniteDifference_Pol)    {MolecularKernelEqualsFD(Hamiltonian::Model::PBE,  SpinGroup::Polarized,   1e-2, 1e-9);}
+TEST(ResponseKernel, H2O_PBE0_AnalyticEqualsFiniteDifference_UnPol) {MolecularKernelEqualsFD(Hamiltonian::Model::PBE0, SpinGroup::UnPolarized, 1e-2, 1e-9);}
+TEST(ResponseKernel, H2O_PBE0_AnalyticEqualsFiniteDifference_Pol)   {MolecularKernelEqualsFD(Hamiltonian::Model::PBE0, SpinGroup::Polarized,   1e-2, 1e-9);}
 
 TEST(ResponsePolarizability, H2O_PBE0_Analytic_vsPySCF)
 {
@@ -521,6 +525,183 @@ TEST(ResponsePolarizability, H2O_PBE_Analytic_vsPySCF)
 {
     const double pyscf[3]={3.46612437, 7.37146644, 5.93139369};
     HybridAlphaEqualsPySCF(Hamiltonian::Model::PBE, pyscf, "PBE");
+}
+
+//====================================================================================================
+//  THE ORBITAL HESSIAN (doc/MinimumCheckPlan.md M2): Davidson on (ε_a - ε_i) + sqrt(w) K δD, against PySCF's stability matrix and
+//  against the energy's own second derivative along a rotation (pin 32a: F = dE/dD, not only K = ∂F/∂D).
+//====================================================================================================
+namespace {
+
+struct HessianParts
+{
+    std::unique_ptr<Response::Reference>          ref;     // on the heap: the frame holds a reference to it
+    std::optional<Response::OrbitalFrame<double>> frame;
+    std::unique_ptr<const ChargeDensity::tDM_CD<double>> D0;   // the linearisation point, kept alive beside the kernel
+    std::unique_ptr<Hamiltonian::ResponseKernel<double>> K;
+};
+HessianParts MakeHessianParts(MoleculeCalculation& calc)
+{
+    const auto& wf=ResponseFacadeTests::WF(calc);
+    const auto* bs=ResponseFacadeTests::Basis(calc);
+    HessianParts parts;
+    parts.ref=std::make_unique<Response::Reference>(Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
+                                                                            std::numeric_limits<double>::quiet_NaN()));
+    parts.frame.emplace(Response::MakeOrbitalFrame(*parts.ref, wf, bs->GetOverlap()));
+    parts.D0=wf.MakeChargeDensity();
+    parts.K=ResponseFacadeTests::Ham(calc).MakeResponseKernel(bs, parts.D0.get());
+    return parts;
+}
+
+//! exp(X) by its series (X small and antisymmetric here: the terms fall below 1e-17 of the sum within ~20).
+rmat_t Expm(const rmat_t& X)
+{
+    const size_t m=X.rows();
+    rmat_t U(m, m, 0.0), term(m, m, 0.0);
+    for (size_t i=0;i<m;i++) {U(i,i)=1.0; term(i,i)=1.0;}
+    for (int k=1; k<60; ++k)
+    {
+        term=term*X/double(k);
+        U+=term;
+        double tn=0.0; for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) tn=std::max(tn, std::abs(term(i,j)));
+        if (tn<1e-18) break;
+    }
+    return U;
+}
+
+//! The total energy at the orbitals rotated by exp(t X), X_ai = -X_ia = y_k / sqrt(w_k) on each rotation k (the operator's κ).
+//! The rotation is exact (unitary), so D stays idempotent with the same occupations: E(t) = E0 + t^2 y^T H y + O(t^3).
+double EnergyAtRotation(MoleculeCalculation& calc, const std::vector<Response::OrbitalRotation>& rot, const vec_t<double>& y, double t)
+{
+    const auto& wf=ResponseFacadeTests::WF(calc);
+    auto& H=ResponseFacadeTests::Ham(calc);
+    const auto* wb=ResponseFacadeTests::Basis(calc);
+    auto cd=std::make_unique<ChargeDensity::tBlocked_CD<double>>();
+    size_t b=0;
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
+    {
+        const auto* os=dynamic_cast<const Orbitals::TOrbitals<double>*>(&blk);
+        const auto* bs=dynamic_cast<const Hamiltonian::robs_t*>(os->GetBasisSet());
+        const size_t n=bs->GetNumFunctions();
+        std::vector<rvec_t> c;
+        std::vector<double> o;
+        for (const auto* orb : os->Iterate<Orbitals::TOrbital<double>>()) {c.push_back(orb->GetCoeff()); o.push_back(orb->GetOccupation());}
+        const size_t m=c.size();
+        rmat_t X(m, m, 0.0);
+        for (size_t k=0;k<rot.size();k++)
+            if (rot[k].block==b) {const double kap=t*y[k]/std::sqrt(rot[k].weight); X(rot[k].a, rot[k].i)+=kap; X(rot[k].i, rot[k].a)-=kap;}
+        const rmat_t U=Expm(X);
+        rsmat_t D(n);
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=0.0;
+        for (size_t p=0;p<m;p++)
+        {
+            if (o[p]==0.0) continue;
+            rvec_t cp(n, 0.0);
+            for (size_t q=0;q<m;q++) cp+=U(q,p)*c[q];
+            for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)+=o[p]*cp[i]*cp[j];
+        }
+        cd->Insert(std::unique_ptr<ChargeDensity::tDM_CD<double>>(
+            ChargeDensity::IrrepCD_Factory<double>(D, bs, wb->GetOverlap().template Of<double>()[SpatialIrrep(bs->GetSymt())], ir, ChargeDensity::RhoRoute::Direct)), ir);
+        b++;
+    }
+    H.RefreshForDensity(wb, cd.get());
+    return H.GetTotalEnergy(cd.get()).GetTotalEnergy();
+}
+
+//! The lowest \a nRoots eigenvalues by Davidson, the dense H built column by column (its asymmetry = pin 32a on the whole space), and
+//! E''(0) along the lowest eigenvector and a random direction equal to 2 y^T H y.  Returns the Davidson values.
+rvec_t CheckOrbitalHessian(MoleculeCalculation& calc, const char* name, size_t nRoots)
+{
+    auto parts=MakeHessianParts(calc);
+    Response::OrbitalHessian<double> H(*parts.ref, *parts.frame, *parts.K);
+    DavidsonParams p; p.nRoots=nRoots; p.tol=1e-9;
+    auto out=SolveDavidson<double>(H, &H.GetDiagonal(), {}, p);
+    EXPECT_TRUE(out.IsOk()) << (out ? "" : out.Error().detail);
+    if (!out) return {};
+    const auto& s=out.Value();
+    const auto dom=H.Dominant(s.vectors[0]);
+    std::cout << "[orbital hessian] " << name << " dim " << H.Dimension() << " applications " << s.iterations << " asym(subspace) " << s.asymmetry
+              << " lowest"; for (double v : s.values) std::cout << " " << std::setprecision(10) << v;
+    std::cout << "  soft direction " << dom.irrep << " " << dom.i << "->" << dom.a << " share " << dom.share << std::endl;
+
+    // The dense H, column by column: symmetric to roundoff where every term's F = dE/dD.  The bound: each column is one Fock build,
+    // whose roundoff is ~1e3 eps relative to its largest entry (a sum over ~n^4 integrals is far smaller than that in practice).
+    const size_t n=H.Dimension();
+    rmat_t M(n, n);
+    for (size_t k=0;k<n;k++) {vec_t<double> e(n, 0.0); e[k]=1.0; const auto c=H.Apply(e, 0.0); for (size_t i=0;i<n;i++) M(i,k)=c[i];}
+    double asym=0.0, scale=0.0;
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {asym=qchem::NanMax(asym, std::abs(M(i,j)-M(j,i))); scale=qchem::NanMax(scale, std::abs(M(i,j)));}
+    std::cout << "[orbital hessian] " << name << " dense max|H - H^T| " << asym << "  max|H| " << scale << std::endl;
+    EXPECT_LT(asym, 1e3*std::numeric_limits<double>::epsilon()*scale) << name << ": the kernel is not a Hessian (pin 32a)";
+
+    // E''(0) = 2 y^T H y along the soft direction and a random one, by the 5-point stencil at t = 1e-2.  Error budget: truncation
+    // t^4 E^(6)/90 (curvatures O(1): ~1e-10) and roundoff ~64 x 1e-13 / (12 t^2) ~ 5e-9 on E ~ 76 Ha; gated at 1e-6 relative.
+    std::mt19937 g(20261220);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    vec_t<double> r(n); double rn=0.0; for (size_t i=0;i<n;i++) {r[i]=u(g); rn+=r[i]*r[i];} r/=std::sqrt(rn);
+    const auto rot=parts.ref->OrbitalRotations();
+    for (const auto& [label, y] : {std::pair<const char*, vec_t<double>>{"soft", s.vectors[0]}, {"random", r}})
+    {
+        const auto Hy=H.Apply(y, 0.0);
+        double yHy=0.0; for (size_t i=0;i<n;i++) yHy+=y[i]*Hy[i];
+        const double t=1e-2;
+        const double E0=EnergyAtRotation(calc, rot, y, 0.0), Ep=EnergyAtRotation(calc, rot, y, t), Em=EnergyAtRotation(calc, rot, y, -t),
+                     E2p=EnergyAtRotation(calc, rot, y, 2*t), E2m=EnergyAtRotation(calc, rot, y, -2*t);
+        const double d2E=(-E2p+16*Ep-30*E0+16*Em-E2m)/(12*t*t);
+        std::cout << "[orbital hessian] " << name << " " << label << ": 2 y^T H y " << std::setprecision(12) << 2*yHy << "  E''(FD) " << d2E
+                  << "  rel " << (d2E-2*yHy)/(2*yHy) << std::endl;
+        EXPECT_NEAR(d2E, 2*yHy, 1e-6*std::abs(2*yHy)) << name << " " << label << ": the Hessian is not the energy's second derivative (pin 32a)";
+    }
+    return s.values;
+}
+
+std::unique_ptr<MoleculeCalculation> ConvergedWaterHF(SpinGroup g)
+{
+    RunOptions o{.model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}};
+    o.spin=g;
+    if (g==SpinGroup::Polarized) o.multiplicity=1;
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(*Water(), o)).TakeValue();
+    EXPECT_TRUE(calc->Converge());
+    return calc;
+}
+
+} // namespace
+
+//! H₂O/dzvp RHF at its converged answer: the lowest three eigenvalues equal those of PySCF's singlet stability matrix A + B built from
+//! its own response (scripts/m2_h2o_orbital_hessian.py; PySCF 2.14.0, 2026-12-20, E = -76.0229031959 = ours to 1e-9).  PySCF's
+//! \c stability.rhf_internal reports 4 x these (1.47726624 / 1.70531986 / 1.83637556): the same matrix in its unscaled metric.
+//! Measured: 2e-9 from PySCF (whose own SCF moves them ~3e-9 run to run); gated at 1e-7.
+TEST(OrbitalHessian, H2O_HF_LowestEigenvaluesEqualPySCFsStabilityMatrix_UnPol)
+{
+    auto calc=ConvergedWaterHF(SpinGroup::UnPolarized);
+    const double pyscf[3]={0.3693164687, 0.4263282128, 0.4590934557};
+    const rvec_t v=CheckOrbitalHessian(*calc, "HF UnPol", 3);
+    ASSERT_EQ(v.size(), 3u);
+    for (size_t r=0;r<3;r++) EXPECT_NEAR(v[r], pyscf[r], 1e-7) << "root " << r;
+}
+//! The same state as two spin channels: the rotations now include the spin-POLARISING ones, so the two lowest roots are PySCF's TRIPLET
+//! (RHF -> UHF) stability eigenvalues (the same script, singlet=False; also what \c stability.rhf_external prints), and the singlet's
+//! lowest root is still among the roots.  Measured: 4e-9 and 2e-8 from PySCF; gated at 1e-7.
+TEST(OrbitalHessian, H2O_HF_PolarizedSingletHasTheTripletRootsBelowTheSinglet)
+{
+    auto calc=ConvergedWaterHF(SpinGroup::Polarized);
+    const rvec_t v=CheckOrbitalHessian(*calc, "HF Pol", 4);
+    ASSERT_EQ(v.size(), 4u);
+    EXPECT_NEAR(v[0], 0.2894759026, 1e-7) << "the lowest triplet root";
+    EXPECT_NEAR(v[1], 0.3213904178, 1e-7) << "the second triplet root";
+    double nearest=1e300; for (double x : v) nearest=std::min(nearest, std::abs(x-0.3693164687));
+    EXPECT_LT(nearest, 1e-7) << "the singlet's lowest root must be among the polarized roots";
+}
+//! PBE0 (fitted Hartree + Becke-mesh GGA + exact exchange through Mixed): against PySCF's A + B (xc 'pbe0', grid level 5, E =
+//! -76.3491523005).  Our energy and α agree with PySCF to ~1e-6 relative (the mesh and fit), so the gate is 1e-5 relative.
+//! Measured: 1.2e-6 relative (root 0).
+TEST(OrbitalHessian, H2O_PBE0_LowestEigenvaluesEqualPySCFsStabilityMatrix_UnPol)
+{
+    auto calc=ConvergedWater(Model::PBE0, SpinGroup::UnPolarized);
+    const double pyscf[3]={0.3297608074, 0.3917282716, 0.4157135260};
+    const rvec_t v=CheckOrbitalHessian(*calc, "PBE0 UnPol", 3);
+    ASSERT_EQ(v.size(), 3u);
+    for (size_t r=0;r<3;r++) EXPECT_NEAR(v[r], pyscf[r], 1e-5*pyscf[r]) << "root " << r;
 }
 
 //=====================================================================================================

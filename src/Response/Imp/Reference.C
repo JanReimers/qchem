@@ -211,6 +211,24 @@ BlockPairs Reference::HermitianPart(const BlockPairs& x, const SelectionRule& ru
     return h;
 }
 
+std::vector<OrbitalRotation> Reference::OrbitalRotations() const
+{
+    //! An occupation difference at or below this (in units of the fractional occupation) is roundoff: no charge moves.
+    constexpr double kOccupationRoundoff=1e-12;
+    std::vector<OrbitalRotation> out;
+    for (size_t b=0; b<itsBlocks.size(); ++b)
+    {
+        const auto& B=itsBlocks[b];
+        for (size_t a=0; a<B.e.size(); ++a)
+            for (size_t i=0; i<B.e.size(); ++i)
+            {
+                const double df=B.f[i]-B.f[a];
+                if (df>kOccupationRoundoff) out.push_back({b, a, i, B.w*B.g*df, B.e[a]-B.e[i]});
+            }
+    }
+    return out;
+}
+
 cvec_t Reference::Pack(const BlockPairs& x) const
 {
     if (x.m.size()!=itsBlocks.size()) throw std::invalid_argument("Response::Reference::Pack: one matrix per block");

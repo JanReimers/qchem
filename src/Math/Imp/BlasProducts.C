@@ -56,4 +56,27 @@ void AddSlabProduct(mat_t<dcmplx>& C, const mat_t<dcmplx>& A, const mat_t<dcmplx
                 &one, A.data()+lo, int(A.spacing()), B.data(), int(B.spacing()), &one, C.data()+lo, int(C.spacing()));
 }
 
+void SlabProduct(mat_t<double>& C, const mat_t<double>& A, const mat_t<double>& B, size_t lo, size_t hi)
+{
+    if (lo>hi || hi>A.rows() || A.columns()!=B.rows())
+        throw std::invalid_argument("blasm::SlabProduct: shape mismatch (A "+std::to_string(A.rows())+"x"+std::to_string(A.columns())+", B "
+                                    +std::to_string(B.rows())+"x"+std::to_string(B.columns())+", rows ["+std::to_string(lo)+","+std::to_string(hi)+"))");
+    C.resize(hi-lo, B.columns(), false);
+    if (hi==lo || C.columns()==0) return;
+    cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, int(hi-lo), int(C.columns()), int(A.columns()),
+                1.0, A.data()+lo, int(A.spacing()), B.data(), int(B.spacing()), 0.0, C.data(), int(C.spacing()));
+}
+
+void SlabProduct(mat_t<dcmplx>& C, const mat_t<dcmplx>& A, const mat_t<dcmplx>& B, size_t lo, size_t hi)
+{
+    if (lo>hi || hi>A.rows() || A.columns()!=B.rows())
+        throw std::invalid_argument("blasm::SlabProduct: shape mismatch (A "+std::to_string(A.rows())+"x"+std::to_string(A.columns())+", B "
+                                    +std::to_string(B.rows())+"x"+std::to_string(B.columns())+", rows ["+std::to_string(lo)+","+std::to_string(hi)+"))");
+    C.resize(hi-lo, B.columns(), false);
+    if (hi==lo || C.columns()==0) return;
+    const dcmplx one(1.0, 0.0), zero(0.0, 0.0);
+    cblas_zgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, int(hi-lo), int(C.columns()), int(A.columns()),
+                &one, A.data()+lo, int(A.spacing()), B.data(), int(B.spacing()), &zero, C.data(), int(C.spacing()));
+}
+
 } //namespace

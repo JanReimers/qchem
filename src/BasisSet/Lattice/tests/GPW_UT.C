@@ -52,6 +52,7 @@ import qchem.Types;
 import qchem.Reporting;                         // report::Begin/End + CurrentRunReport (the alias calibration reads the grid audit)
 import qchem.Symmetry.Lattice_3D.BlochOperationRep; // BuildBlochOperationRep / ImageOfK (the P4 OrbitalImage gates)
 import qchem.Symmetry.Lattice_3D.BlochQN;           // Getk (a block's fractional k)
+import qchem.Parallel;                          // ScopedWorkerThreads (the +U overlap's thread-count identity gate)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 
 using namespace qchem;
@@ -243,6 +244,29 @@ TEST(GPW, CollocationOverlapMatchesAnalytic)
     const double integral = std::real(rho[ivec3_t(0,0,0)]) * ov.volume;
     double trS=0.0; for (size_t i=0;i<n;i++) trS += std::real(dcmplx(S(i,i)));
     EXPECT_NEAR(integral, trS, 6e-2*std::fabs(trS));   // collocated charge == Bloch overlap trace to grid accuracy
+}
+
+// D-CACHE-BYTES-MATRIXFREE (2) (lane G 2026-12-20): a GPW 3-centre tensor is MATRIX-FREE, so its bytes are what its closures hold; the
+// producer builds the fit grid's ladder ONCE, shares it across every closure and states it in PairProjection::heldBytes (the cache tally
+// reads it).  Gate: both tensors on the block's own grid state exactly the coarse levels of the block's ladder (level 0, the fit grid, is
+// its owner's), counted once -- not zero (the old tally's 0 B), and not once per closure.
+TEST(GPW, ThreeCentreTensorsStateTheirSharedLadderOnce)
+{
+    UnitCell cell(10.0);
+    cell.AddAtom(14,{0.5,0.5,0.5});
+    std::shared_ptr<const Real_BS> mol = MakeBasis(cell);
+    const GPWTolerances t;
+    const auto ladder=BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=30.0, .tol=t});
+    const GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)),
+                      mol, ladder, BasisSet::Gaussian::MakeLatticeScreener(true, t.densityEps), nullptr, BasisSet::Gaussian::CellImages::Periodic, {}, t);
+    const GPW_Evaluator& ev = gpw;
+    const auto& L=ladder->Levels();   // the block's own grid's ladder (the no-arg tensors' fit grid is level 0)
+    ASSERT_GT(L.levels.size(), 1u) << "the gate needs a ladder with coarse levels";
+    double want=double(L.levels.size())*(sizeof(ivec3_t)+sizeof(double));   // the per-level N and ecut lists
+    for (size_t l=1;l<L.levels.size();l++) want+=sizeof(*L.levels[l])+double(L.levels[l]->Gs().size())*sizeof(ivec3_t);
+    const PairProjection<dcmplx> ov=ev.Overlap3CTensor(), rep=ev.Repulsion3CTensor();
+    EXPECT_EQ(ov.heldBytes, want)  << "Overlap3C states its ladder's coarse levels once";
+    EXPECT_EQ(rep.heldBytes, want) << "Repulsion3C states its ladder's coarse levels once";
 }
 
 // SHARPEST-PAIR charge conservation (doc/GPWPlan.md 0b').  MEASURED FINDING this test PINS: the collocated
@@ -459,6 +483,55 @@ TEST(GPW, AnalyticCollocationCrystalChargeConservation)
 //       identity through the level ladder: per level the grid quadrature is Parseval-exact against the
 //       spectrally-restricted V_l, and the nested G-space combine matches the per-pair level assignment, so
 //       the multigrid density and multigrid KS matrix are exact adjoints too.
+// THREAD-COUNT IDENTITY OF THE PAIR SCATTER AND GATHER (lane S 2026-12-19, OpenWork §4 G9): the scatter's work units (box-task chunks of a set-pair
+// group) and its accumulator bins are fixed, independent of the thread count, and the bins fold in index order, so rho is BIT-IDENTICAL
+// at 1, 3 and 4 threads.  Two atoms in a small cell at a complex k, so there are several groups, many box tasks and live phases.
+TEST(GPW, PairScatterAndGatherAreBitIdenticalAcrossThreads)
+{
+    UnitCell cell(7.0);
+    cell.AddAtom(14,{0.1,0.2,0.3});
+    cell.AddAtom(14,{0.6,0.55,0.7});
+    std::shared_ptr<const Real_BS> mol = MakeBasis(cell);
+    GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, /*densityEcut*/12.0);
+    const GPW_Evaluator& ev=gpw;
+    const auto* lat=dynamic_cast<const BasisSet::Gaussian::Periodic_Gaussian_IBS*>(OrbitalBlock<Real_OIBS>(*mol));
+    ASSERT_TRUE(lat);
+    const ivec3_t N=ev.DensityGrid().FFTGrid();
+    const size_t  n=ev.size();
+    auto phase=[](const ivec3_t& m)->dcmplx { return std::exp(dcmplx(0.0, 2.0*M_PI*(0.25*m.x-0.125*m.y))); };
+    chmat_t D(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)= i==j ? dcmplx(1.0+0.1*i) : dcmplx(0.3/(1.0+i+j), 0.05*std::sin(double(i)-2.0*j));
+    const double ecut=ev.DensityGrid().Ecut();
+    rvec_t r1, r3, r4;
+    { const ScopedWorkerThreads t(1); r1=lat->CollocateDensity(D, phase, cell, {N}, {ecut}, TheScreener())[0]; }
+    { const ScopedWorkerThreads t(3); r3=lat->CollocateDensity(D, phase, cell, {N}, {ecut}, TheScreener())[0]; }
+    { const ScopedWorkerThreads t(4); r4=lat->CollocateDensity(D, phase, cell, {N}, {ecut}, TheScreener())[0]; }
+    ASSERT_EQ(r1.size(), r4.size());
+    double mx=0.0; for (double v : r1) mx=std::max(mx, std::abs(v));
+    ASSERT_GT(mx, 1e-3) << "a live density";
+    for (size_t p=0;p<r1.size();p++) { ASSERT_EQ(r1[p], r3[p]) << "point " << p << " (3 threads)"; ASSERT_EQ(r1[p], r4[p]) << "point " << p << " (4 threads)"; }
+    // THE GATHER, the scatter's transpose on the same units (each unit its own partial sums, folded per group in task order): h at a smooth
+    // field, bit-identical at 1, 3 and 4 threads.
+    rvec_t V(r1.size());
+    for (size_t p=0;p<V.size();p++) V[p]=std::cos(0.37*double(p))+0.5*std::sin(0.011*double(p));
+    // A FRESH basis per thread count: the gather memoises B_ij(n) per field on the basis, and a second call REPLAYS it (a different
+    // summation, not the walk this gate is about).
+    auto gather=[&](int threads)
+    {
+        std::shared_ptr<const Real_BS> m=MakeBasis(cell);
+        GPW_IBS g(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), m, /*densityEcut*/12.0);
+        const auto* l=dynamic_cast<const BasisSet::Gaussian::Periodic_Gaussian_IBS*>(OrbitalBlock<Real_OIBS>(*m));
+        const ScopedWorkerThreads t(threads);
+        return chmat_t(l->IntegratePotential({V}, phase, cell, {N}, {ecut}, TheScreener()));
+    };
+    const chmat_t h1=gather(1), h3=gather(3), h4=gather(4);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
+    {
+        ASSERT_EQ(dcmplx(h1(i,j)), dcmplx(h3(i,j))) << "h(" << i << "," << j << ") (3 threads)";
+        ASSERT_EQ(dcmplx(h1(i,j)), dcmplx(h4(i,j))) << "h(" << i << "," << j << ") (4 threads)";
+    }
+}
+
 TEST(GPW, AnalyticIntegrateBackAdjoint)
 {
     const double a=12.0;
@@ -961,6 +1034,29 @@ template <class T> double WorstColumnMatch(const mat_t<T>& B, const hmat_t<T>& S
     return worst;
 }
 } //anon
+
+// THREAD-COUNT IDENTITY (lane S 2026-12-19, OpenWork §4 G9): the atom-centred overlap B and the set overlap O are threaded by fixed
+// tasks (one (column, radial term) per task, folded in term order; one output element per task), so they are BIT-IDENTICAL at 1 and 4
+// threads, at Gamma and at the complex k=(1/4,0,0).
+TEST(GPW, AtomCentredOverlapsAreBitIdenticalAcrossThreads)
+{
+    UnitCell cell(8.0);
+    cell.AddAtom(14,{0.5,0.5,0.5});
+    std::shared_ptr<const Real_BS> molCell = MakeBasis(cell);
+    using BasisSet::Gaussian::tGPW_IBS;
+    for (const ivec3_t ik : {ivec3_t(0,0,0), ivec3_t(1,0,0)})
+    {
+        tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ik, molCell, /*densityEcut=*/0.0);
+        std::vector<size_t> picked;
+        const auto set=SetFromLMultiplets(cx.GetAoLMultiplets(), 1, picked);
+        mat_t<dcmplx> B1, B4; hmat_t<dcmplx> O1, O4;
+        { const ScopedWorkerThreads t(1); B1=cx.MakeAtomCentredOverlap(set); O1=cx.MakeSetOverlap(set); }
+        { const ScopedWorkerThreads t(4); B4=cx.MakeAtomCentredOverlap(set); O4=cx.MakeSetOverlap(set); }
+        ASSERT_EQ(B1.rows(), B4.rows()); ASSERT_EQ(B1.columns(), B4.columns()); ASSERT_GT(B1.columns(), 2u);
+        for (size_t i=0;i<B1.rows();i++) for (size_t c=0;c<B1.columns();c++) ASSERT_EQ(B1(i,c), B4(i,c)) << "B(" << i << "," << c << ") k " << ik;
+        for (size_t a=0;a<O1.rows();a++) for (size_t b=0;b<O1.columns();b++) ASSERT_EQ(O1(a,b), O4(a,b)) << "O(" << a << "," << b << ") k " << ik;
+    }
+}
 
 TEST(GPW, AtomCentredOverlapOfBasisFunctionsIsOverlapColumns)
 {
