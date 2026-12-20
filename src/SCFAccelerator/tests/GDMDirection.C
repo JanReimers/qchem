@@ -181,3 +181,16 @@ TEST(GDMDirection, TheModelIsBlockBlindJointAndPerBlockBothConverge)
         EXPECT_LE(Iterate(lb,one,50,1e-9), 4u) << "block " << blk;
     }
 }
+
+// A stage that starts EXACTLY at the answer (b = 0, x = 0: g = 0) gives PR-CG a previous <g,Pg> of zero, and its next beta was
+// 0/0 = NaN -- a NaN direction from a converged state (the beta-denominator note of lane A's seam commit).  Guarded, beta restarts
+// at 0 and every direction stays finite.
+TEST(GDMDirection, PolakRibiereCGStaysFiniteFromAZeroGradient)
+{
+    rvec_t zero(6,0.0);
+    ToySpace sp(TwoBlockA(), zero, WrongDiagonal(), {3,3}, /*exact*/false);
+    PolakRibiereCG m;
+    for (int k=0;k<3;k++) m.Step(sp);
+    for (const rvec_t& d : sp.Directions()) for (size_t i=0;i<d.size();i++) EXPECT_TRUE(std::isfinite(d[i])) << "a NaN/inf direction from g = 0";
+    EXPECT_EQ(sp.GradNorm(), 0.0) << "nothing to move: the iterate stays at the answer";
+}
