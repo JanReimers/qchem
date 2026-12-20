@@ -75,6 +75,7 @@ import qchem.ChargeDensity.SeedCD;              // PolarizedSeedCD (the raw spin
 import qchem.Pseudopotential.GTH_Potentials;      // GetGTH, GTH_PP (the PP model, for the matrix-trace probe)
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -288,7 +289,7 @@ TEST(GPW_MnO, Γ_Becke_Pol_SeedVxcMirror)
         // bit-different between translated blocks, so an eps-BORDERLINE point can be kept on one atom and
         // dropped on its partner (the same mechanism the imposed builder's orbit-consistency pass drops).
         // What the quadrature sees of it is w*rho -- bound THAT, not the count.
-        if (j<0) { nOrphan++; maxOrphanWRho=std::max(maxOrphanWRho, std::abs(W[g])*std::max(ru[g],rd[g])); continue; }
+        if (j<0) { nOrphan++; maxOrphanWRho=qchem::NanMax(maxOrphanWRho, std::abs(W[g])*std::max(ru[g],rd[g])); continue; }
         const double dRho=std::max(std::abs(ru[g]-rd[j]), std::abs(rd[g]-ru[j]));
         const double dV  =std::max(std::abs(vxc(ru[g],rd[g],Spin::Up  )-vxc(ru[j],rd[j],Spin::Down)),
                                    std::abs(vxc(ru[g],rd[g],Spin::Down)-vxc(ru[j],rd[j],Spin::Up  )));
@@ -377,7 +378,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     const rvec_t dn=engine->RhoPol(&seedCD, Spin::Down);
 
     // (a) The staggering SURVIVES the imposed projector: the magnetization raster keeps its full scale.
-    double maxM=0; for (size_t g=0; g<up.size(); g++) maxM=std::max(maxM, std::abs(up[g]-dn[g]));
+    double maxM=0; for (size_t g=0; g<up.size(); g++) maxM=qchem::NanMax(maxM, std::abs(up[g]-dn[g]));
     EXPECT_GT(maxM, 0.1) << "the SHUBNIKOV average must PRESERVE the AFM staggering";
 
     // (b) ...and is EXACTLY mirror-antisymmetric on the raster: m must vanish at every flip-fixed point,
@@ -387,7 +388,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     for (size_t g=0; g<up.size(); g++)
     {
         net += W[g]*(up[g]-dn[g]);
-        if (q.IsFlipFixed(g)) worstFixed=std::max(worstFixed, std::abs(up[g]-dn[g]));
+        if (q.IsFlipFixed(g)) worstFixed=qchem::NanMax(worstFixed, std::abs(up[g]-dn[g]));
     }
     // The projector pairs every orbit's members +/- exactly; the residual is the ULP-level asymmetry of
     // the site-adapted builder's partner WEIGHTS (op-image copies, equal only to roundoff -- measured
@@ -401,12 +402,12 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     auto grey=SinglesEngineOver(qcMesh::FoldedMesh(q.GetMesh(), q.GetFold()));
     const rvec_t gup=grey->RhoPol(&seedCD, Spin::Up);
     const rvec_t gdn=grey->RhoPol(&seedCD, Spin::Down);
-    double maxGrey=0; for (size_t g=0; g<gup.size(); g++) maxGrey=std::max(maxGrey, std::abs(gup[g]-gdn[g]));
+    double maxGrey=0; for (size_t g=0; g<gup.size(); g++) maxGrey=qchem::NanMax(maxGrey, std::abs(gup[g]-gdn[g]));
     EXPECT_LT(maxGrey, 1e-10) << "the grey average must ERASE the staggering -- if it does not, the "
                                  "Shubnikov machinery is not actually load-bearing";
 
     // (d) The TOTAL density is identical through both engines (the even channel is sigma-blind).
-    double dTot=0; for (size_t g=0; g<up.size(); g++) dTot=std::max(dTot, std::abs((up[g]+dn[g])-(gup[g]+gdn[g])));
+    double dTot=0; for (size_t g=0; g<up.size(); g++) dTot=qchem::NanMax(dTot, std::abs((up[g]+dn[g])-(gup[g]+gdn[g])));
     EXPECT_LT(dTot, 1e-10) << "sigma must not touch the total density";
 }
 
@@ -444,7 +445,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedReadsTheStatedOrdering)
     auto maxM=[&](const ρ& seed)
     {
         const rvec_t up=engine->RhoPol(&seed, Spin::Up), dn=engine->RhoPol(&seed, Spin::Down);
-        double m=0; for (size_t g=0; g<up.size(); g++) m=std::max(m, std::abs(up[g]-dn[g]));
+        double m=0; for (size_t g=0; g<up.size(); g++) m=qchem::NanMax(m, std::abs(up[g]-dn[g]));
         return m;
     };
     const double mStated =maxM(PolarizedSeedCD(fb, spinless, key, ionic));
@@ -824,7 +825,7 @@ TEST(GPW_MnO, Γ_Becke_U_LMult_Shub_Pol_Smear_Saved_BandsKeepTheRunsOccupations_
     {
         const rmat_t& M = b.s==qchem::Spin::Down ? B->down : B->up;
         ASSERT_EQ(M.columns(), b.e.size());
-        for (size_t p=0;p<M.rows();p++) for (size_t j=0;j<b.e.size();j++) worst=std::max(worst, std::abs(M(p,j)-b.e[j]));
+        for (size_t p=0;p<M.rows();p++) for (size_t j=0;j<b.e.size();j++) worst=qchem::NanMax(worst, std::abs(M(p,j)-b.e[j]));
     }
     std::printf("[MnO +U bands] max |e_path - e_run| = %.3e Ha (up and down, Γ)\n", worst);
     EXPECT_LT(worst, 1e-10) << "the path Hamiltonian's +U must be the run's: the converged occupations, not ones re-derived on the path basis";

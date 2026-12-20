@@ -28,6 +28,7 @@ import qchem.SCFIterator;            // SCFParams
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
 import qchem.Mesh.Radial;   // MakeRadial (V-MESH-FACTORY step 5: qchem.Mesh.Quadrature no longer re-exports the radial factory)
 import qchem.Tests.AtomHarness;      // HeavyCorePseudoAtom, PseudoAtomHF, kHFPPEps
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 using namespace qchem::Pseudopotential;
 using enum BasisSetAccuracy;
@@ -235,8 +236,8 @@ TEST(A_PP, PerLKleinmanBylanderOracle)
             for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
             {
                 const double ref = (lBlk==lProj) ? 4.0*Pi*D*bref[i]*bref[j] : 0.0;
-                maxV=std::max(maxV,std::fabs(V(i,j))); maxRef=std::max(maxRef,std::fabs(ref));
-                maxDiff=std::max(maxDiff,std::fabs(V(i,j)-ref));
+                maxV=qchem::NanMax(maxV,std::fabs(V(i,j))); maxRef=qchem::NanMax(maxRef,std::fabs(ref));
+                maxDiff=qchem::NanMax(maxDiff,std::fabs(V(i,j)-ref));
             }
             std::cout << "[kb-oracle] proj l=" << lProj << " block l=" << lBlk
                       << "  max|V_code|=" << maxV << "  max|V_ref|=" << maxRef

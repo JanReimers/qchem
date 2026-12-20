@@ -19,6 +19,7 @@ import qchem.Mesh.XCPolicy;                     // BeckeXCParams (the stated XC 
 import qchem.SCFAccelerator.Factory;            // SCFAccelerators::Type
 import qchem.Types;
 import qchem.Reporting;                         // report::FormatGuard
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 //------------------------------------------------------------------------------------------------------------------------------------
 // WURTZITE AlN ON GPW: the cell (a, c) and the N 2b coordinate u of P6₃mc, on the whole GPW force and stress (XC on the free Becke mesh).
@@ -89,7 +90,7 @@ TEST(GPW_AlN, k222_CP2KsCellIsStationary_Long)
         report::FormatGuard keep(std::cout);
         std::cout<<std::setprecision(10)<<"[stationary] AlN at CP2K's cell: E "<<point->energy<<" (CP2K -24.2074417)  g";
         double gmax=0.0;
-        for (size_t i=0; i<grad.size(); ++i) { std::cout<<" "<<std::setprecision(3)<<std::scientific<<grad[i]; gmax=std::max(gmax, std::fabs(grad[i])); }
+        for (size_t i=0; i<grad.size(); ++i) { std::cout<<" "<<std::setprecision(3)<<std::scientific<<grad[i]; gmax=qchem::NanMax(gmax, std::fabs(grad[i])); }
         std::cout<<std::defaultfloat<<std::endl;
         EXPECT_LT(gmax, 1e-3);
         EXPECT_NEAR(point->energy, -24.2074417, 1e-4);
