@@ -108,18 +108,21 @@ template <class T> template <class TRun> double tIrrepWF<T>::GradientNormAt(cons
     const auto F=H.MakeMatrix(itsBasisSet,itsIrrep.ms);
     return SCFAccelerators::GradientNorm<T>(SCFAccelerators::OrbitalGradient<T>(itsLASolver.Transform(F), itsDPrime));
 }
-template <class T> template <class TRun> SCFAccelerators::FDFloor tIrrepWF<T>::FDFloorAt([[maybe_unused]] const qchem::Hamiltonian::tHamiltonianAt<TRun>& H) const
+template <class T> SCFAccelerators::FDFloor tIrrepWF<T>::FDFloorAt(const std::optional<tBlockedMatrix<double>>& termBound) const
 {
     assert(itsOrbitals);
     if (itsF.rows()==0) throw std::logic_error("tIrrepWF::FDFloorAt: no Fock built yet (the floor is read at the last CalculateH's F)");
+    const size_t m=itsLASolver.GetOrthoDim();
+    mat_t<T> I(m,m,T(0)); for (size_t i=0;i<m;i++) I(i,i)=T(1);
+    const mat_t<T> V=itsLASolver.BackTransform(I);
+    const rmat_t absV=SCFAccelerators::AbsOf<T>(V), absD=SCFAccelerators::AbsOf<T>(itsDPrime);
     SCFAccelerators::FDFloor f;
-    f.rigorousT=SCFAccelerators::TransformRoundoffBound<T>(itsLASolver, itsF, itsDPrime);
-    // rigorousJK: the terms' roundoff face (user ruling 2026-12-20, 2(a)) is not wired yet -- 0 until it lands.
+    f.rigorousT=SCFAccelerators::RoundoffGamma(2.0*double(V.rows()))*SCFAccelerators::PropagatedFockBound(absV, SCFAccelerators::AbsOf<T>(itsF), absD);
+    if (!termBound) f.contractionBounded=false;
+    else if (const Irrep key(Spin::None, itsIrrep.sym); termBound->Has(key))   // spatial key, as the HF terms key their blocks
+        f.rigorousJK=SCFAccelerators::PropagatedFockBound(absV, rmat_t((*termBound)[key].Ref()), absD);
     return f;
 }
-template SCFAccelerators::FDFloor tIrrepWF<double>::FDFloorAt<double>(const qchem::Hamiltonian::tHamiltonianAt<double>&) const;
-template SCFAccelerators::FDFloor tIrrepWF<dcmplx>::FDFloorAt<dcmplx>(const qchem::Hamiltonian::tHamiltonianAt<dcmplx>&) const;
-template SCFAccelerators::FDFloor tIrrepWF<double>::FDFloorAt<dcmplx>(const qchem::Hamiltonian::tHamiltonianAt<dcmplx>&) const;
 template double tIrrepWF<double>::GradientNormAt<double>(const qchem::Hamiltonian::tHamiltonianAt<double>&) const;
 template double tIrrepWF<dcmplx>::GradientNormAt<dcmplx>(const qchem::Hamiltonian::tHamiltonianAt<dcmplx>&) const;
 template double tIrrepWF<double>::GradientNormAt<dcmplx>(const qchem::Hamiltonian::tHamiltonianAt<dcmplx>&) const;

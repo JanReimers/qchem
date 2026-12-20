@@ -36,11 +36,12 @@ void ReportFDFloor(const std::optional<SCFAccelerators::FDFloor>& f, const Gate&
        <<"orthonormal transform F' = V^T F V cancels terms far larger than its result (an uncontracted core), so its roundoff alone moves "
        <<"[F,D] by up to the rigorous bound "<<f->rigorousT<<" (x the calibration eta_T "<<std::defaultfloat<<f->etaT<<std::scientific
        <<" = what a run delivers, SCFAccelerators::TransformFloorEta), plus the terms' own roundoff "<<f->rigorousJK<<" x eta_JK "
-       <<std::defaultfloat<<f->etaJK<<".  The gate was max(MinFD, floor); a MinFD below the floor would only run to the cap -- "
+       <<std::defaultfloat<<f->etaJK<<(f->contractionBounded ? "" : " (a term could not bound its contraction on this basis: the floor holds the transform's part only)")
+       <<".  The gate was max(MinFD, floor); a MinFD below the floor would only run to the cap -- "
        <<"To fix this, please state scf.minFD at or above the floor, or contract the core basis";
     Report("FDFloor", decided.str(), Verdict::Warn, why.str(), std::nullopt,
            {{"floor",f->Floor()},{"minFD",*minFD},{"rigorousTransform",f->rigorousT},{"etaTransform",f->etaT},
-            {"rigorousContraction",f->rigorousJK},{"etaContraction",f->etaJK}});
+            {"rigorousContraction",f->rigorousJK},{"etaContraction",f->etaJK},{"contractionBounded",f->contractionBounded}});
 }
 
 } // namespace qchem::policy
