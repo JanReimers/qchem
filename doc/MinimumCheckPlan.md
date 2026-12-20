@@ -18,6 +18,16 @@ as well."*
 - Stands as written (controller): the design's §4 kernel route with the FD-gradient alternative held in reserve, and pin 32a's rule "an unreliable
   verdict warns, never steps".
 
+USER, 2026-12-20, second ruling, verbatim (the controller asked whether to add (1) λ_min at EVERY stage end, not only the final stage, and (2) an
+opt-in per-iteration λ_min column for investigating stuck or crawling runs): *"Yes, add both.  This opt-in would one of the expert type flags."*
+
+- **(1) Every stage end is checked and reported** (M3).  A saddle at an intermediate stage is flagged before the next stage carries it forward.
+  PROPOSAL (lane A, the controller's lean): STEP only on the FINAL stage (M4) and WARN on the others -- the next stage re-examines the carried
+  state under its own settings, and a kick there would spend a stage's work on a point the next stage may leave anyway.
+- **(2) A per-iteration λ_min column is an EXPERT deck option**, never an env var, beside the trace-column toggles (`TraceColumns`, like the
+  nearNull / nnW column), OFF by default (M3b).  It reports its cost per iteration in the ledger and warm-starts Davidson from the previous
+  iteration's eigenvector.  Off convergence a negative λ_min is normal, so the column carries NO verdict.
+
 ## 1. Where the kernels stand after land128 (measured 2026-12-20)
 
 A PBE0 molecule's INTERNAL check has every kernel it needs.  `MakeResponseKernel` on H₂O C1 builds HF_HT (J and K), `Vee_FitDunlap<double>`,
@@ -74,12 +84,33 @@ answer equal to PySCF's internal stability eigenvalue (`mf.stability()`, an inde
 orbital gradient along v (this checks F = dE/dD per term, pin 32a, not only K = ∂F/∂D); (c) the molecular kernel gates tightened from 1e-6 to 1e-9.
 Lands: the operator, a property any caller can use.
 
-**M3 The internal check, WARN only (the instrument).**  In `tCalculation::Converge`, after the FINAL stage converges, before `LeaveStage`
+**M3 The internal check, WARN only (the instrument).** ✅ BUILT (lane A 2026-12-20, lane-a-m3): `qchem.MinimumCheckPolicy` (`JudgeMinimum` on any
+operator, `CheckMinimum` on the orbital Hessian, one `policy` row: minimum = Choose, saddle / unreliable / undecided = Warn, naming the rotations NOT
+checked), the `CheckMinimum` hook after EVERY stage end (second ruling (1); Converge's schedule, a single Converge, a molecule's Restart; the row sits in the stage's `stages` row), `RunOptions::minimumCheck` (deck
+`minimumCheck`; unstated = molecule ON, atom / solid file "not checked" only when stated true).  A term with no response kernel files "not checked"
+(the kernel's throw is caught there; a `MissingResponse` query beside `MissingGradients` would replace the catch, a hub question).  MEASURED: 4-8
+Hessian applications, 0.02 s on H₂O PBE0 (1% of its SCF).  Gates: the seed-rung saddle CONVERGED under a 1e-4 [F,D] gate (18 iterations, E
+−75.2123728962; at 3e-5 the walk escapes to the DIIS answer in 57) is reported SADDLE, λ_min −0.434, soft rotation 4 → 5 (its LUMO lies below its
+HOMO), proven at the first application; H₂O HF / PBE0 report MINIMUM with PySCF's λ_min (1e-6 / 1e-5); `minimumCheck` false files no row; a
+Restart is checked once; a two-stage schedule (the saddle-stopping Ladder, then DIIS) files a SADDLE row at stage 0 and a MINIMUM at stage 1; `UTCalculation` `MinimumCheck.*` gives the verdict on model operators (the UNRELIABLE case is a symmetric matrix plus an
+antisymmetric part ~ 0.4 |λ_min|).  DEVIATION: no vendored state -- the 18-iteration producer is cheaper than a restore, and main's own trajectory
+converges on the saddle once the gate is loose (the vendored state was planned when only the reverted line search converged it).  FINDING for M5:
+under imposed C2v the same Ladder converges to the same E as a within-symmetry MINIMUM (λ_min +0.472, 28 rotations), so the saddle's descent
+direction mixes irreps: the external check's first gate.  Plan as written:  In `tCalculation::Converge`, after the FINAL stage converges, before `LeaveStage`
 (design §4): a policy `MinimumCheck`, molecules ON by default, filing its row under `policy` (design §5: decided / readings / why); an unreliable
 verdict (asymmetry comparable to |λ|) warns.  The saddle state from the H₂O seed rung (E = −75.2124 Ha) is VENDORED in `decks/states/`, its cold
 producer gated nightly; the check runs on it at a fixed D (the "saved converged states" rule).  Gates: the vendored saddle is reported SADDLE with
 its i → a character; H₂O HF / PBE0 at the DIIS answer reported minimum with λ_min = PySCF's; a synthetic non-Hessian kernel reported UNRELIABLE.
-Lands: every molecular run reports whether it stopped on a minimum.  Runs AFTER the NaN-sweep Calculation batch, which touches `src/Calculation/tests`.
+Second ruling (1): EVERY stage end is checked (an intermediate saddle warns; only the final stage steps, M4).  Lands: every molecular run reports whether it stopped on a minimum.  Runs AFTER the NaN-sweep Calculation batch, which touches `src/Calculation/tests`.
+
+**M3b The per-iteration λ_min column (expert; second ruling (2)).**  `TraceColumns::lambdaMin` (deck: the trace-column block beside
+`nearNull`), off by default.  Each iteration: the orbital Hessian of the iterate (its orbitals, its D; the kernel rebuilt at D, since the
+linearisation point moves), Davidson with `Stop::Converged` at a loose residual, started from the previous iteration's Ritz vector, so a quiet run
+costs ~1-2 applications per row.  The column prints λ_min, nothing else: off convergence a negative value is normal (a GDM walk crosses negative
+curvature), so no verdict, no policy row.  The ledger bucket "scf: λ_min column" says what it cost.  Gates: on the seed-rung Ladder the column goes
+NEGATIVE where [F,D] starts to RISE (OpenWork G7: row ~16 onwards) and positive at the DIIS answer; off, no column and no cost.  ⚠ Touches
+`SCFIterator.C`'s trace (the facade states the column; the iterator lays it out), so it is sequenced with lane H's row-381 edit there; and the
+iterator must be handed the kernel factory by the facade (no hub change: `SCFIterator` is not protected).
 
 **M4 Step and continue.**  On an internal saddle: rotate the orbitals by exp(θv), θ from a 2-3 point energy line search, and run the stage again from
 the rotated density.  First try: re-enter as a `SeedRole::WorkingDensity` seed (no new face; a restored idempotent D keeps the GDM rung).  If that
