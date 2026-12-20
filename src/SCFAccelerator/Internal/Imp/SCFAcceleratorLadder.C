@@ -135,6 +135,7 @@ bool SCFAcceleratorLadder::CalculateProjections()
 bool SCFAcceleratorLadder::WantsLineSearch() const { return Active()->WantsLineSearch(); }
 bool SCFAcceleratorLadder::CanLineSearch()  const { return Active()->CanLineSearch(); }
 bool SCFAcceleratorLadder::RejectStep()        { return Active()->RejectStep(); }
+void SCFAcceleratorLadder::ComputeDirection()  { Active()->ComputeDirection(); }
 
 double SCFAcceleratorLadder::GetError() const { return Active()->GetError(); }
 void   SCFAcceleratorLadder::ShowLabels(std::ostream& os)      const { Active()->ShowLabels(os); }

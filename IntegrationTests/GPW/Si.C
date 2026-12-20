@@ -2303,3 +2303,36 @@ TEST(GPW_Si, k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long)
     EXPECT_NE(mesh[0]["decided"].get<std::string>().find("after the uniform route"), std::string::npos) << mesh[0].dump();
     EXPECT_NEAR(*out.energy, kSiBeckeE_eps1e5, 2e-5) << "the energy a Becke run reaches at this eps (target eps x 2 atoms)";
 }
+
+// THE GDM SEARCH DIRECTION IS A DECK CHOICE THAT CHANGES THE PATH, NOT THE ANSWER (lane A 2026-12-19, OpenWork §3 [G7] L-BFGS row; the
+// seam qchem.SCFAccelerator.Internal.GDMDirection): the same Si Γ PBE deck under PR-CG (the default) and under gdm.direction LBFGS reaches
+// one fixed point, and the record names the stated model.  Both stop at Δρ 1e-8 per electron, so their energies agree to that gate's square
+// plus summation roundoff; 1e-9 is that with room.  MEASURED on the race deck (~/Code/qchem6-runs/Si/lane-a-lbfgs): 36 rounds PR-CG, 28 LBFGS,
+// E equal to 1e-11.  The iteration counts are a measurement, not the claim (the race is the record).
+TEST(GPW_Si, Γ_PBE_GDM_LBFGS_eqPRCG)
+{
+    namespace fs=std::filesystem;
+    using nlohmann::json;
+    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_lbfgs_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    qchem::deck::Provenance pv; pv.codeVersion="it";
+    auto run=[&](const char* direction)
+    {
+        const json gdm={{"direction",direction}};
+        const json deck={{"structure","Si_diamond"},{"kmesh",{1,1,1}},{"model","PBE"},{"pp","gth-pbe-valence"},{"basis",{{"data","SIPP_SR"}}},
+                         {"xc",{{"fit","Delta"},{"mesh",{{"cellKind","Becke"},{"nRadial",20},{"angularDegree",11}}}}},
+                         {"solid",{{"xcMeshSymmetric",false}}},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
+                         {"acceleratorOptions",{{"gdm",gdm},{"ladder",{{"gdm",gdm}}}}}};
+        qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
+        const auto out=qchem::deck::Run(spec, pv, dir);
+        EXPECT_TRUE(out.converged) << direction << ": " << out.summary;
+        std::ifstream in(out.revision); return json::parse(in);
+    };
+    const json cg=run("PolakRibiereCG"), lb=run("LBFGS");
+    EXPECT_EQ(lb["run"]["acceleratorOptions"]["gdm"]["direction"], "LBFGS") << "the record carries the stated model";
+    EXPECT_EQ(cg["run"]["acceleratorOptions"]["gdm"]["direction"], "PolakRibiereCG");
+    const double Ecg=cg["results"]["energy"].get<double>(), Elb=lb["results"]["energy"].get<double>();
+    printf("Si Γ PBE: E(LBFGS) - E(PR-CG) = %+.2e Ha\n", Elb-Ecg);
+    EXPECT_NEAR(Elb, Ecg, 1e-9) << "two search directions, one fixed point";
+    fs::remove_all(dir);
+}

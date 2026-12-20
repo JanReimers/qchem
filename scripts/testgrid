@@ -61,7 +61,7 @@ SYM    = ("sym",      {"Imp":"imposed", "Sub":"a stated subgroup imposed", "Shub
 SPIN   = ("spin",     {"Pol":"2-channel singlet", "M2":"doublet", "M3":"triplet", "M4":"quartet", "M5":"quintet", "M6":"sextet"}, "unpolarized")
 OCC    = ("occ",      {"Smear":"smeared", "Anneal":"annealed", "Shared":"shared degenerate fill", "Stated":"a stated per-irrep fill, held"}, "kT=0 aufbau")
 RES    = ("reservoir",{"GlobalMu":"one μ over k", "ShFermi":"one μ over spin"},               "per block/channel")
-MACH   = ("machinery",{"GDM":"GDM", "Ladder":"Ladder", "Kerker":"Kerker", "FitXC":"XC on the fitted ρ̃ (pre-pin-28 control)", "Pulay":"Pulay", "MOM":"MOM", "SeedMOM":"seed MOM", "Prototype":"prototype loop", "Null":"no Fock accelerator", "Linear":"linear D-mixing"}, "DIIS")
+MACH   = ("machinery",{"GDM":"GDM", "Ladder":"Ladder", "Kerker":"Kerker", "FitXC":"XC on the fitted ρ̃ (pre-pin-28 control)", "Pulay":"Pulay", "MOM":"MOM", "SeedMOM":"seed MOM", "Prototype":"prototype loop", "Null":"no Fock accelerator", "Linear":"linear D-mixing", "LBFGS":"GDM's L-BFGS search direction"}, "DIIS")
 # THE +U SUB-AXIS (controller ruling 2026-12-15, lane G): right after the model, only with the U token, each slot elided at its default.
 #   projector: LMult = the orbital basis's own LMultiplets (HubbardU_SiteLMultiplets / deck "projector":"siteLMultiplets"); default the
 #              pseudo-atomic projector (HubbardU);
