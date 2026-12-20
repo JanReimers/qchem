@@ -43,10 +43,10 @@ ConstrainedFF<T>::Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) c
     return Integrator(orb);
 }
 
-template <class T> void ConstrainedFF<T>::Constrain(T N)
+template <class T> void ConstrainedFF<T>::Constrain(vec_t<T>& c, T N) const
 {
-    T lambda = (blazem::trans(g)*itsFitCoeff - N) / gSg;
-    itsFitCoeff -= lambda * blazem::trans(gS);                // enforce g.c = N exactly
+    T lambda = (blazem::trans(g)*c - N) / gSg;
+    c -= lambda * blazem::trans(gS);                // enforce g.c = N exactly
 }
 
 // The density's Coulomb projections (a matrix density's forward, or a seed's ProjectField) and its charge.  Robust / variational
@@ -58,7 +58,26 @@ template <class T> void ConstrainedFF<T>::Constrain(T N)
 template <class T> void ConstrainedFF<T>::DoFit(const Projections& rho, double charge)
 {
     itsFitCoeff = itsBasisSet->InvRepulsion().Ref() * rho.Vector();   // c0 = G^-1 <f|1/r12|rho>
-    if (itsConstrained) Constrain(charge);   // the constraint axis (V-FIT-AXES); off: the plain Coulomb least-squares fit
+    if (itsConstrained) Constrain(itsFitCoeff, charge);   // the constraint axis (V-FIT-AXES); off: the plain Coulomb least-squares fit
+}
+
+// THE RESPONSE FIT (lane A 2026-12-19).  c(D) = A p(D) + b with b the charge term (see Constrain), so dc = A dp: the same solve, the
+// constraint at ΔN = 0.  δc lives in the answer, never in itsFitCoeff; its block queries read my integrators (the same views, the same lock).
+template <class T> class ConstrainedFF<T>::Response : public DensityResponseFit
+{
+public:
+    Response(const ConstrainedFF& f, vec_t<T> dc) : itsFit(f), itsDc(std::move(dc)) {}
+    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override {return itsFit.Integrator(orb).Adjoint(itsDc);}
+private:
+    const ConstrainedFF& itsFit;
+    vec_t<T>             itsDc;
+};
+
+template <class T> std::unique_ptr<const DensityResponseFit> ConstrainedFF<T>::FitResponse(const Projections& dp) const
+{
+    vec_t<T> dc=itsBasisSet->InvRepulsion().Ref() * dp.Vector();   // δc0 = G^-1 <f|1/r12|δρ>
+    if (itsConstrained) Constrain(dc, 0.0);                          // ΔN = 0: the fixed electron count carries no first-order change
+    return std::make_unique<Response>(*this, std::move(dc));
 }
 
 template <class T> hmat_t<T> ConstrainedFF<T>::Repulsion(const BasisSet::Orbital_DFT_IBS<T,T>& orb) const

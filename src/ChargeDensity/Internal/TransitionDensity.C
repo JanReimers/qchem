@@ -31,12 +31,17 @@ import qchem.Parallel;                // OuterFor (the pair loops run concurrent
 export namespace qchem::ChargeDensity
 {
 
-//! The HF sweep face, real path only: forward to the composite (or its channel view) this density wraps.
+//! The HF sweep face and the pair projection, real path only: forward to the composite (or its channel view) this density wraps.
 //! CRTP for the same reason as Blocked_HFSystem: the complex instantiation must not even DECLARE members
 //! for an operation the periodic path never has.
-template <class Self> class Transition_HFSystem : public virtual tHF_System_CD<double>
+template <class Self> class Transition_HFSystem
+    : public virtual tHF_System_CD<double>
+    , public virtual PairProjectableTransition   // a fitted Hartree's response: δρ's projections, through the same q = 0 leaves (lane A 2026-12-19)
 {
 public:
+    //! \copydoc PairProjectableTransition::Project
+    //! The q = 0 leaves ARE ordinary block densities of δD (RhoRoute::Direct), so they project exactly as a ground-state density does.
+    virtual Projections Project(const BasisSet::PairProjector<double>& p) const override {return static_cast<const Self&>(*this).Operand()->Project(p);}
     virtual void AccumulateDirectAll  (tBlockedMatrixBuilder<double>& Jall) const override {Sweep().AccumulateDirectAll(Jall);}
     virtual void AccumulateExchangeAll(tBlockedMatrixBuilder<double>& Kall) const override {Sweep().AccumulateExchangeAll(Kall);}
     virtual rvec3vec_t DirectPullback  (const Structure* st) const override {return Sweep().DirectPullback(st);}

@@ -33,6 +33,16 @@ export namespace qchem::Fitting
 //!     branch anywhere above.
 //!   - \c HartreeEnergy is the fit's own energy, from its own coefficients (X-a-2 retired the density's Tr(DV) argument).
 //! One specialization per fit lineage, as \c PairProjector: the periodic one serves both block scalars.
+//! \brief A density fit of a first-order density change δρ (lane A 2026-12-19): what a molecular fitted Hartree's linear response holds
+//! for one δ (\c Vee_FitDunlap, \c Vee_Fit<double>).  Immutable once built, so any number of block queries may read it concurrently.
+class DensityResponseFit
+{
+public:
+    virtual ~DensityResponseFit() = default;
+    //! \f$\delta J_{ab}\f$ on one orbital block, the fitted Coulomb potential of δρ -- the response sibling of the fit face's \c Repulsion.
+    virtual hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0;
+};
+
 template <class T> class FirstOrderDensityFit;
 template <> class FirstOrderDensityFit<double> : public virtual BasisSet::PairProjector<double>
 {
@@ -48,6 +58,15 @@ public:
     //! the field whose matrix \c Repulsion returns, at the last \c DoFit (built there: the block query stays a pure read).  EMPTY where the
     //! realization cannot bound it (a delta fit's point weights).
     virtual std::optional<double> RepulsionBound() const {return std::nullopt;}
+    //! \brief THE RESPONSE FIT (lane A 2026-12-19): δρ's fit from its projections \a dp on my axis (\c PairProjectableTransition::Project),
+    //! by the same linear map \c DoFit applies (a first-order fit is linear in D), so \c Repulsion of it is the exact derivative of my Fock.
+    //! Touches none of my ground-state state.  \c Can is false exactly when \c FitResponse refuses.  CLIENT: Vee_Fit<double>'s response.
+    //! Default: a named refusal (a fit with no response yet).
+    //!@{
+    virtual bool CanFitResponse() const {return false;}
+    virtual std::unique_ptr<const DensityResponseFit> FitResponse(const Projections&) const
+    {throw std::logic_error("this first-order density fit gives no response fit (FirstOrderDensityFit<double>::FitResponse)");}
+    //!@}
     //! \name THE DERIVATIVE of \c Repulsion beside it, at the FIXED fit (GeometryOptimizationPlan §13.2, lane B 2026-11-09; the user's
     //! 2026-11-08 pre-approval): \f$F_A=\partial_{R_A}\mathrm{Re}\,\mathrm{Tr}(D\,\mathrm{Repulsion}(orb))\f$, the block's centres moving.
     //! On an orthonormal fit basis whose functions do not move that is the first-order Hartree term's whole fixed-D force: \f$E_H\f$ is
@@ -156,6 +175,11 @@ public:
     virtual hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0; //!< \f$\sum_f c_f\langle ab|1/r|f\rangle\f$
     virtual double SelfRepulsion() const=0;                                                //!< \f$\tfrac12\langle\tilde\rho|1/r_{12}|\tilde\rho\rangle\f$
     virtual double Integral() const=0;                                                     //!< the fit's charge
+    //! \brief THE RESPONSE FIT (lane A 2026-12-19): δρ's fit from its projections \a dp on my axis (\c PairProjectableTransition::Project),
+    //! by the SAME linear map \c DoFit applies, with the charge HELD: \f$\Delta N=0\f$ when the constraint is on (the electron count is fixed,
+    //! so a first-order change carries none).  The fit of a fixed-N density is affine in D, so this is its exact derivative.  Touches none of
+    //! my ground-state coefficients.
+    virtual std::unique_ptr<const DensityResponseFit> FitResponse(const Projections& dp) const=0;
     //! \name The geometry derivatives AT FIXED FIT COEFFICIENTS (GeometryOptimizationPlan §13.2, lane B; the user's 2026-11-08
     //! pre-approval of derivative faces beside a face's methods).  What the Dunlap force needs, since the constrained fit is
     //! variational and N is fixed.  CLIENT: Vee_FitDunlap's force.  Each \c Can is false exactly when its \c Make would refuse.

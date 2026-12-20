@@ -67,6 +67,10 @@ public:
     void DoFit(const Projections& rho) override;
     //! \copydoc FirstOrderDensityFit<double>::Repulsion
     hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
+    //! \copydoc FirstOrderDensityFit<double>::FitResponse
+    //! Linear in D, so δρ's projections go through the same steps as \c DoFit's and \c Repulsion's (lane A 2026-12-19).
+    bool CanFitResponse() const override {return true;}
+    std::unique_ptr<const DensityResponseFit> FitResponse(const Projections& dp) const override;
     //! Leg 2 of the force for one block: \f$\sum_g w_gv_g\,\partial\rho_D(r_g)\f$, the block's functions moving and the points riding their
     //! owners, the weights held (the block's own \c Adjoint with \f$c_g=w_gv_g\f$).
     bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
@@ -88,6 +92,7 @@ public:
     Projections ProjectField(const DifferentiableFunction<double>& f) const override {return Projections(OrthogonalFit(*itsFitBasis,f));}
 
 private:
+    class Response;   //!< \c FitResponse's answer, read through my per-block integrators
     //! Why this fit gives no fixed-D force, or "" when it does.
     std::string ForceGap() const;
     //! \c ForceGap, plus a fit to differentiate and the structure's atoms being the mesh's sites.

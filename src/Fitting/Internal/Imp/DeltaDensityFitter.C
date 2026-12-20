@@ -37,6 +37,26 @@ hmat_t<double> DeltaDensityFitter::Repulsion(const BasisSet::Orbital_DFT_IBS<dou
     return Integrator(orb).Adjoint(itsV);   // sum_g w_g v_g chi_i chi_j
 }
 
+// THE RESPONSE FIT (lane A 2026-12-19): q = w c, v = K q, H = O^T(w v) are linear, so δv = K(w δc) and δH = Integrator(orb).Adjoint(δv) --
+// Repulsion's steps on δρ's values at my points.  δv lives in the answer, never in itsV.
+class DeltaDensityFitter::Response : public DensityResponseFit
+{
+public:
+    Response(const DeltaDensityFitter& f, rvec_t dv) : itsFit(f), itsDv(std::move(dv)) {}
+    hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override {return itsFit.Integrator(orb).Adjoint(itsDv);}
+private:
+    const DeltaDensityFitter& itsFit;
+    rvec_t                    itsDv;
+};
+
+std::unique_ptr<const DensityResponseFit> DeltaDensityFitter::FitResponse(const Projections& dp) const
+{
+    const rvec_t& dc=dp.Vector();
+    if (dc.size()!=itsW->size())
+        throw std::logic_error("DeltaDensityFitter::FitResponse: "+std::to_string(dc.size())+" projections for "+std::to_string(itsW->size())+" points");
+    return std::make_unique<Response>(*this, itsCoulomb->Potential(rvec_t((*itsW)*dc)));
+}
+
 bool DeltaDensityFitter::CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const
 {
     if (!ForceGap().empty()) return false;

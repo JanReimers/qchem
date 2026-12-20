@@ -312,8 +312,13 @@ protected:
 //
 class Vee_FitDunlap : public virtual rDynamic_HT, private rDynamic_HT_Imp
                     , public virtual tGeometryGradient_HT<double>, public virtual tStatic_PC<double>   // its force (§13.2; lane B): Imp/Vee_FitDunlap_Forces.C
+                    , public virtual tResponse_HT<double>   // its linear response: δρ's Dunlap fit at ΔN = 0 (lane A 2026-12-19)
 {
 public:
+    //! \copydoc tResponse_HT::Linearise
+    //! Linear in D at fixed N (the fit is affine), so \a D0 is unused: each δ's fit is \c DunlapDensityFit::FitResponse of δρ's own
+    //! Coulomb projections (\c PairProjectableTransition), q = 0 and one block at a time.
+    virtual std::unique_ptr<const TermLinearisation<double>> Linearise(const tbs_t<double>* wholeBasis, const ρ* D0) const override;
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Vee_DFT_Dunlap_Forces.C.
     virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
@@ -368,10 +373,18 @@ private:
 
 //! The per-run-scalar corners of \c Vee_Fit: nothing on the molecular instantiation; on the periodic one, the real TRIM block's
 //! cache (its matrix is the same \c MakeBlock) and the response half.
+//! The real (molecular) corner: the linear response, through the fitter's \c FitResponse (lane A 2026-12-19).  (The periodic one, below,
+//! answers it through \c Vee_Response's δV_H(G+q).)
 template <class T, class D> class VeeFitCorners
+    : public virtual tResponse_HT<T>
 {
+    static_assert(std::is_same_v<T,double>, "VeeFitCorners: the generic corner is the real one; dcmplx is specialized");
 public:
     explicit VeeFitCorners(std::shared_ptr<const BasisSet::FIT_CD_ABS<T>>) {}
+    //! \copydoc tResponse_HT::Linearise
+    //! Linear in D, so \a D0 is unused; REFUSES (names the fit) when the fitter gives no response fit.
+    virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>*, const ρ*) const override
+    {return static_cast<const D&>(*this).LineariseFit();}
 };
 template <class D> class VeeFitCorners<dcmplx,D>
     : public Dynamic_HT_RealBlock_Imp
@@ -473,6 +486,9 @@ public:
     {return ReadOnly<hmat_t<T>>(MakeMatrix(bs,s,id));}
     //! One block's matrix, for either block scalar \a U on this run's fit axis: the fitter's physics round.  Public for the corner.
     template <class U> hmat_t<U> MakeBlock(const tobs_t<U>* bs, const Spin&, DensityID id) const;
+    //! The real corner's linearisation: δρ projects itself onto my fitter (\c PairProjectableTransition), whose \c FitResponse holds δ's
+    //! fit.  Public for the corner.
+    std::unique_ptr<const TermLinearisation<double>> LineariseFit() const requires std::is_same_v<T,double>;
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override {return MakeBlock<T>(bs,s,id);}
     void Fit(const ρ& cd) const;

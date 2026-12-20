@@ -26,6 +26,7 @@ export import qchem.Symmetry.Irrep;
 export import qchem.Symmetry.Spin;
 export import qchem.ChargeDensity.Types;   // tobs_t
 import qchem.Types;
+export import qchem.BasisSet.PairProjector;   // PairProjectableTransition: what a fitted Hartree's response projects δρ onto
 
 export namespace qchem::ChargeDensity
 {
@@ -69,6 +70,17 @@ class TransitionFourierDensity
 public:
     virtual ~TransitionFourierDensity() = default;
     virtual ΔGq_Map GetTransitionRepulsion(const BasisSet::cFIT_CD_ABS&) const=0;
+};
+
+//! \brief A REAL (q = 0) transition density's projections onto a fitter's PAIR axis, \f$\langle c|\delta\rho\rangle\f$ for every function
+//! \f$c\f$ of \a p's basis -- exactly as a ground-state density projects itself (\c ρ::Project), δD contracted INSIDE the density into
+//! \a p's per-block forward, so it never leaves.  What a FITTED molecular Hartree's response consumes (\c Vee_FitDunlap: the Coulomb
+//! projections of δρ, lane A 2026-12-19).  Real path only: the periodic Hartree reads \c TransitionFourierDensity.
+class PairProjectableTransition
+{
+public:
+    virtual ~PairProjectableTransition() = default;
+    virtual Projections Project(const BasisSet::PairProjector<double>& p) const=0;
 };
 
 //! \brief What an XC sampler projects a periodic transition density THROUGH -- the pair sibling of

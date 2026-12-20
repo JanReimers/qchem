@@ -77,6 +77,34 @@ hmat_t<double> DeltaProjectionDensityFitter::Repulsion(const BasisSet::Orbital_D
     return b.ovl.Adjoint(c) + b.cou.Adjoint(q2);   // + ½ Σ_g q_g (ij|δ_g)
 }
 
+// THE RESPONSE FIT (lane A 2026-12-19): V = ½ (w ṽ)⟨ij|δ⟩ + ½ q (ij|δ) is linear in D through both legs, so δV is the same two adjoints at
+// δρ's [δρ ; δṽ] -- Repulsion's formula on the response projections.  The δ state lives in the answer, never in itsQ / itsV.
+class DeltaProjectionDensityFitter::Response : public DensityResponseFit
+{
+public:
+    Response(const DeltaProjectionDensityFitter& f, rvec_t halfV, rvec_t halfQ) : itsFit(f), itsHalfV(std::move(halfV)), itsHalfQ(std::move(halfQ)) {}
+    hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override
+    {
+        const Block& b=itsFit.BlockFor(orb);
+        return b.ovl.Adjoint(itsHalfV) + b.cou.Adjoint(itsHalfQ);
+    }
+private:
+    const DeltaProjectionDensityFitter& itsFit;
+    rvec_t itsHalfV, itsHalfQ;   //!< ½δṽ_g and ½δq_g = ½w_gδρ(r_g)
+};
+
+std::unique_ptr<const DensityResponseFit> DeltaProjectionDensityFitter::FitResponse(const Projections& proj) const
+{
+    const rvec_t& p=proj.Vector();
+    const size_t n=itsW->size();
+    if (p.size()!=2*n)
+        throw std::logic_error("DeltaProjectionDensityFitter::FitResponse: "+std::to_string(p.size())+" projections for "+std::to_string(n)
+                               +" points -- expected [δρ ; δṽ] (two per point, from this fitter's own Forward)");
+    rvec_t hv(n), hq(n);
+    for (size_t g=0;g<n;g++) { hq[g]=0.5*(*itsW)[g]*p[g]; hv[g]=0.5*p[n+g]; }
+    return std::make_unique<Response>(*this, std::move(hv), std::move(hq));
+}
+
 Outcome<rvec3vec_t,AD::NoGradient> DeltaProjectionDensityFitter::MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&,
                                                                                         const hmat_t<double>&, const Structure*) const
 {
