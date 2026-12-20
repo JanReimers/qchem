@@ -2,7 +2,11 @@
 #   clang++-20 -std=c++23 -stdlib=libc++     -Wno-reserved-identifier -Wno-reserved-module-identifier     --precompile -o std.pcm /usr/lib/llvm-20/share/libc++/v1/std.cppm
 # qcCommon: the non-math residue (pure utility/data).  All math lives in qcMath now (../Math).
 add_library(qcCommon)
-target_sources(qcCommon PRIVATE  Imp/FaceMissing.C Imp/PeriodicTable.C Imp/Reporting.C Imp/Parallel.C Imp/Diagnostics.C Imp/Environment.C Imp/RunPolicy.C Imp/HDF5.C Imp/SCFCap.C Imp/RunControl.C Imp/Strings.C Imp/Climb.C)
+target_sources(qcCommon PRIVATE  Imp/FaceMissing.C Imp/PeriodicTable.C Imp/Reporting.C Imp/Parallel.C Imp/Diagnostics.C Imp/Environment.C Imp/RunPolicy.C Imp/HDF5.C Imp/SCFCap.C Imp/RunControl.C Imp/Strings.C Imp/Climb.C Imp/FPTrap.C)
+# The NaN trap is ARMED only in a QCHEM_FPTRAP tree: the macro reaches the one TU that decides it (root CMakeLists, QCHEM_FPTRAP).
+if(QCHEM_FPTRAP)
+    set_source_files_properties(Imp/FPTrap.C PROPERTIES COMPILE_DEFINITIONS QCHEM_FPTRAP)
+endif()
 target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     PeriodicTable.C
     Iterators.C
@@ -25,6 +29,7 @@ target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     SlotMap.C
     Climb.C                               # the ONE climb engine: a pilot's grid ladders to eps at a fixed D (V-PILOT-CLIMB)
     NanMax.C                              # a max that propagates a NaN: every max-error gate (CleanCode D-NAN-SWALLOW-GATE)
+    FPTrap.C                              # the NaN trap: FE_INVALID armed by the mains in a QCHEM_FPTRAP tree (doc/Records/FPTrap.md)
     InstanceToken.C                       # an object's instance identity: a never-reused serial + a weak handle (IntegralCacheOwnershipPlan §3b)
     )
 

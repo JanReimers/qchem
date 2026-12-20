@@ -22,6 +22,7 @@ add_executable(UTCommon gtestmain.C
     RunControl.C   # qchem.RunControl: the queued control a GUI thread posts to while the SCF polls (lane G 2026-12-12)
     Climb.C   # qchem.Climb: the one climb engine's shared rules (V-PILOT-CLIMB; its parity with the old loops is UTCalculation's ClimbParity)
     ConsoleWidth.C   # the console tables' display-width probe (cmake/tabulate-override): columns, not bytes, and no locale
+    FPTrap.C   # QCHEM_FPTRAP (RelChecked): making a NaN aborts with a backtrace (the NaN-trap canary)
     Hardening.C   # RelChecked: an overrun of a C-array member or a std::array TRAPS (the hardening canary)
 )
 
