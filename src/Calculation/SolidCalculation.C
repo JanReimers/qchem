@@ -887,6 +887,9 @@ private:
     //! seed, before any SCF).  Every later stage is rebuilt over the carried density, MOM continuation included (\c BuildStage).
     void EnterStage(const SCFStage& stage, size_t index) override;
     void RebuildFromGraphStart(const SCFStage& stage) override;   //!< a stage 0 the standing graph was not built for (CalculationImp::StandOrRebuild)
+    //! THE COLD STAGE of policy RestoredOffDirectMinManifold (CalculationImp::GoColdIfOffManifold): a new graph on accelerator Null from the
+    //! stopped stage's density.
+    bool RunColdStage(const SCFParams& cold, std::vector<std::string> deviations, const std::string& why) override;
     void LeaveStage(size_t index, size_t count, const SCFParams& params) override;   //!< the campaign's per-stage summary line
     void FinishSchedule(const SCFParams& last) override;                              //!< the raster pilot, after the FINAL stage
     //!@}

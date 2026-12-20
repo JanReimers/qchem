@@ -265,6 +265,27 @@ void AtomCalculation::BuildGraph()
 }
 
 
+bool AtomCalculation::RunColdStage(const SCFParams& cold, std::vector<std::string> deviations, const std::string& why)
+{
+    // A new graph from the stopped stage's density on accelerator Null (the cold recipe's), asked for THIS stage only: a later stage asks
+    // as before.  Not a restore (StartNotExact), so the cold graph arms no watch of its own.
+    std::cout<<"["<<Tag()<<"] "<<why<<": a new graph on accelerator Null from the stopped stage's density"<<std::endl;
+    {
+        qchem::report::Scope stage("coldStage");
+        qchem::report::Set("why", why);
+        if (!deviations.empty()) qchem::report::Set("deviations", deviations);
+    }
+    const SCFAccelerators::Type asked=AskedAccelerator();
+    itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();   // the stopped stage's density drives the cold graph's first Fock (as a pilot's carry)
+    StartNotExact();
+    AskAccelerator(SCFAccelerators::Type::Null);
+    BuildGraph();
+    WireIteratorToCaller();
+    const bool ok=IterateGraph(cold, StageMixer(cold));
+    AskAccelerator(asked);
+    return ok;
+}
+
 void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
 {
     AdmitStageRecipe(stage, itsSetup->opts, "atom");

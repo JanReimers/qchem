@@ -344,7 +344,6 @@ struct SolidCalculation::Imp
     //! POLICY RestoredOffDirectMinManifold's boundary stop: the iteration at whose end a restored kT = 0 Ladder stage was ended because its
     //! Ladder retreated off GDM (set by the stage's boundary hook, consumed by RunStage), and the iterations such stopped stages ran in this
     //! RunStage (the run's cost counts them: the pilot's re-convergence total; the panel budgets count every Iterate already).
-    std::optional<size_t>                       retreatStopAt;
     size_t                                      stoppedStageIterations=0;
     std::vector<std::string>                    stageDeviations;                //!< the stated knobs beside a named recipe (its report)
     bool                                        stageRestored = false;  //!< the CURRENT stage starts from a RESTORED state (Restart: same Hamiltonian)
@@ -1637,8 +1636,7 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
             else RefuseGradientConsumers(o.vxcFit, o.xcRho, t==T::GDM ? "GDM" : "Ladder");
         }
     }
-    // A restored stage's GDM rung is armed in ao by the one rule (RestoredStartOnGDM) where the restore builds it: the Auto policy's
-    // forceGDMRung (a restored kT = 0 stage) is the same fact without the geometry, so it no longer overrides the rule.
+    // A restored stage's GDM rung is armed in ao by the one rule (RestoredStartOnGDM) where the restore builds it.
     // A direct minimiser rotates the occupied block into the WHOLE virtual space, which a partial eigensolve never built.
     if (itsImp->setup->opts.solid.numBands>0 && (t==T::GDM || t==T::Ladder))
         throw std::invalid_argument("solid.numBands > 0 (a partial eigensolve) beside the GDM / Ladder accelerator: a direct minimiser needs "
@@ -1914,44 +1912,9 @@ bool SolidCalculation::RunStage(const SCFParams& params)
                                         SolidStageMixer(knobs.params, itsImp->stageAccel).Mixer==SCFParams::Mixing::Linear);
     itsImp->stoppedStageIterations=0;
     (void)IterateStage(own);
-    // POLICY RestoredOffDirectMinManifold (OpenWork 3A [G2][G7]; user ruling 2026-12-16, "(A) go with the cold recipe.  Follow the data.";
-    // controller: correct only at the next SCF boundary).  A restored kT = 0 density whose fill left GDM's integer-occupation manifold (a shared
-    // partly filled degenerate level) cannot use GDM's warm start: the Ladder retreats to DIIS, which beside a linear step limit-cycled or
-    // crawled.  No reading at stage entry sees it -- LiCoO2's saved D and its first fill on the raised rasters are both integer; the shared
-    // level appears in iteration 2's Fock -- so the stage's watch (IterateStage) ENDS the stage at that boundary, and a NEW stage starts here
-    // on the COLD recipe (accelerator Null, the Auto mixer's Pulay on D) from the stopped stage's density.  MEASURED (lane S 2026-12-16):
-    // LiCoO2 PBE k222's eps 1e-3 pilot round-1 restore, the Ladder not converged at 80, the cold recipe 47; the raster pilot's restored rounds
-    // on GPW_SiBox Γ and GPW_Al Γ (Unfolded 56 -> 44, Finite 41 -> 35, Al 92 -> 59 iterations in all; the energies unmoved).
-    if (itsImp->retreatStopAt)
-    {
-        const size_t n=*itsImp->retreatStopAt;
-        itsImp->retreatStopAt.reset();
-        itsImp->stoppedStageIterations+=Iterator()->GetIterationCount();
-        const std::string health="the restored kT = 0 stage STOPPED at the end of iteration "+std::to_string(n)+": its Ladder retreated off "
-                                 "GDM (the fill shares a partly filled degenerate level, outside GDM's integer-occupation manifold)";
-        std::cout<<"["<<Tag()<<"] "<<health<<std::endl;
-        {
-            qchem::report::Scope stopped("restoredStageStopped");   // the stopped stage's HEALTH, beside its scf record
-            qchem::report::Set("iteration", (long)n);
-            qchem::report::Set("why", health);
-        }
-        policy::Report("RestoredOffDirectMinManifold",
-                       "a NEW stage on the COLD recipe (accelerator Null, Pulay on D) from the stopped stage's density, not the Ladder",
-                       policy::Verdict::Choose,
-                       "the restored density left GDM's integer-occupation manifold at iteration "+std::to_string(n)+", so GDM's warm start "
-                       "cannot use it: the Ladder retreated to DIIS, which limit-cycled or crawled beside a linear step (LiCoO2 PBE k222: not "
-                       "converged at 80; the cold recipe 47)");
-        RecipeKnobs cold=FillRecipeKnobs(itsImp->stageRecipe, SCFStageKind::Carried, params);   // the cold recipe: Null + the Auto mixer
-        cold.params.NMaxIter = params.NMaxIter>n ? params.NMaxIter-n : 1;   // the run's NMaxIter holds over both stages
-        BuildStage("policy RestoredOffDirectMinManifold: the restored stage left GDM's manifold at iteration "+std::to_string(n),
-                   SCFAccelerators::Type::Null, itsImp->stageRecipe, ReleaseStageDensity(), cold.params);
-        itsImp->stageAskedBy="policy RestoredOffDirectMinManifold (the restored stage left GDM's integer-occupation manifold)";
-        itsImp->stageDeviations=std::move(cold.deviations);
-        (void)IterateStage(cold.params);
-        // ONE KIND, ONE RULE (controller 2026-12-17, the V-CALC-IMP odd-man-out notes): the stopped stage's iterations are the run's, as a
-        // stopped pilot round's are the pilot's (pilotCost.reconvergeIterations).  StoppedStageIterations still says what the stop cost.
-        CountStoppedStageIterations(itsImp->stoppedStageIterations);
-    }
+    // POLICY RestoredOffDirectMinManifold (CalculationImp::WatchOffManifold, every kind): the watch IterateStage armed stopped a restored
+    // kT = 0 stage whose Ladder retreated off GDM; a NEW stage starts here on the cold recipe (RunColdStage).
+    (void)GoColdIfOffManifold(itsImp->stageRecipe, params);
     // THE PILOT'S START, CONDITIONING-AWARE (2026-11-01, beta-MnO2 on a dense-d basis, lambda_min(S) 6.75e-7).  An unresolved run starts on
     // the ball's own rasters (cheap; the pilot raises what the converged D shows it needs) -- but the orthonormal frame amplifies a
     // matrix-element error by up to 1/lambda_min, and there a cheap start's alias (x 8: e^-8 = 3e-4) wrecked the first diagonalization
@@ -2026,6 +1989,15 @@ bool SolidCalculation::RunStage(const SCFParams& params)
     return true;
 }
 
+bool SolidCalculation::RunColdStage(const SCFParams& cold, std::vector<std::string> deviations, const std::string& why)
+{
+    itsImp->stoppedStageIterations+=Iterator()->GetIterationCount();   // a pilot round counts its stopped stage too (CalibrateRasters)
+    BuildStage(why, SCFAccelerators::Type::Null, itsImp->stageRecipe, ReleaseStageDensity(), cold);
+    itsImp->stageAskedBy="policy RestoredOffDirectMinManifold (the restored stage left GDM's integer-occupation manifold)";
+    itsImp->stageDeviations=std::move(deviations);
+    return bool(IterateStage(cold));
+}
+
 Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(const SCFParams& asked)
 {
     // THE DEGENERATE-LEVEL RULE (D-DEGEN-FILL, user 2026-11-08): a stated rule passes; Auto is THIS facade's policy -- Shared, the
@@ -2060,21 +2032,10 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
                        + " MOM="+(params.UseMOM?"on":"off")+" KerkerG0="+std::to_string(resolved.KerkerG0)
                        + " PulayDepth="+std::to_string(resolved.PulayDepth)+" NMaxIter="+std::to_string(params.NMaxIter);
     itsImp->samplingScfWorst=0.0; itsImp->samplingScfFirstOver=0;
-    // POLICY RestoredOffDirectMinManifold's WATCH (OpenWork 3A [G2][G7]): a restored kT = 0 stage on the Ladder ends at the boundary of the
-    // iteration whose Ladder retreated off GDM for the manifold reason (the accelerator's read-only fact), and RunStage starts a NEW stage
-    // on the cold recipe.  Nothing is swapped inside Iterate: the stop is the run-control hook's (composed, so run control keeps working).
-    itsImp->retreatStopAt.reset();
-    if (itsImp->stageRestored && params.SmearingkT==0.0 && itsImp->stageAccel==SCFAccelerators::Type::Ladder)
-    {
-        const SCFAccelerators::SCFAccelerator* acc=Accelerator();
-        Iterator()->SetBoundaryHook([this, acc, runControl=RunControlHook()](size_t iteration) -> bool
-        {
-            if (runControl(iteration)) return true;
-            if (!acc->RetreatedOffDirectMin()) return false;
-            itsImp->retreatStopAt=iteration;
-            return true;
-        });
-    }
+    // POLICY RestoredOffDirectMinManifold's WATCH (CalculationImp::WatchOffManifold, every kind): a restored kT = 0 stage ends at the
+    // boundary of the iteration whose Ladder retreated off GDM, and RunStage starts a NEW stage on the cold recipe.  Nothing is swapped
+    // inside Iterate: the stop is the run-control hook's (composed, so run control keeps working).
+    WatchOffManifold(itsImp->stageRestored, params.SmearingkT);
     Iterator()->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy (here: only the kind holds these params)
     CountStageIterations(Iterator()->GetIterationCount());   // the stage's own (IterateGraph's twin); CalibrateRasters adds the pilot's
     qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")

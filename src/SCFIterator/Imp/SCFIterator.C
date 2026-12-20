@@ -819,6 +819,21 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             cout << endl;
         }
         exactResumeRow=false;
+        // A ROW WHOSE ACCELERATOR COMPUTED NO [F,D], AT THE POINT OF CONVERGING (lane B 2026-12-20, OOD-SOLID row 290): a Ladder that
+        // RETREATS in this row (GDM declined a non-idempotent D', the fresh DIIS rung has no error yet) reports exactly 0.  On a warm
+        // restore every other gate can already pass at iteration 1 (O2 Shared, mesh 50/17 -> 70/23), and R2.7 then THREW: convergence
+        // declared on a dead gate.  So where the row would otherwise converge, the live [F,D] gate is MEASURED at the output the row
+        // reports, [F[D_out],D_out] (one Fock build, this row only, as the exact-resume row above), before the mixer adapts the next
+        // input.  Any other row keeps the accelerator's value: a 0 there converges nothing, and R2.7 still guards the line search.
+        const bool metBesideFD = Meets(ipar.MinΔρPerElectron, ChargeDensityChange) && Meets(ipar.MinΔE, fabs(dE))
+                              && (!virialValid || Meets(ipar.MinVirial, fabs(eb.GetVirial()+idealVirial)));
+        if (FD==0.0 && ipar.MinFD && !lineSearch && metBesideFD)
+        {
+            FD=GradientNormRefreshedAt(itsCD.get());
+            qchem::report::FormatGuard keep(cout);
+            cout << "[F,D] iteration " << itsIterationCount << ": the accelerator (" << itsAccelerator->Tag() << ") computed none on this "
+                 << "row, which meets every other gate: measured at D_out " << std::scientific << std::setprecision(3) << FD << endl;
+        }
         dFD=(FD-FDold);
         // THE ORDER PARAMETER (§9 diagnostic metric): the signed max-|μ| INTEGRATED site moment, read off the
         // breakdown the energy pass just filled (R1.0h) -- no probe, no second sampling.

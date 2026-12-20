@@ -117,20 +117,19 @@ inline void AdmitRecipe(SCFRecipe r, double kT, bool molecule)
                        "choice, so the recipe never sets it");
 }
 
-//! The accelerator a stage runs, and whether a Ladder must START on its GDM rung (otherwise the caller's accelerator options stand).
+//! The accelerator a stage runs.  (Whether a restored Ladder STARTS on its GDM rung is not the chooser's: it is the one rule
+//! CalculationImp::RestoredStartOnGDM, which also asks whether an atom moved -- OOD-SOLID V-FACADE-HOIST (3); the chooser's old
+//! forceGDMRung, read by no production code after that, was removed 2026-12-20.)
 struct RecipeAccelerator
 {
     SCFAccelerators::Type type;
-    //! true: a restored kT = 0 Ladder enters at GDM (NaF 9 -> 2 iterations, CLAUDE.md).  The chooser's record, held to the pre-B5 policy by
-    //! the golden table (tests/SCFRecipe.C); the solid ARMS the rung by the one rule, CalculationImp::RestoredStartOnGDM, which also asks
-    //! whether an atom moved (OOD-SOLID V-FACADE-HOIST (3), 2026-12-19).
-    bool forceGDMRung = false;
 };
 //! \brief THE ACCELERATOR (§3's accelerator column).  A stated \a asked (not Auto) is obeyed.  Otherwise:
 //!   a COLD or CARRIED stage -> Null, so the mixer runs its density history alone (R1.1: no Fock history beside it -- they fight,
 //!                              measured 2026-10-22).  A carried stage may have a NEW Hamiltonian or kT: GDM there false-converges on
 //!                              its own small steps (F3);
-//!   a RESTORED stage at kT = 0 with every virtual built -> the Ladder on its GDM rung (same Hamiltonian, the density IS the answer);
+//!   a RESTORED stage at kT = 0 with every virtual built -> the Ladder (same Hamiltonian, the density IS the answer: the restore arms
+//!                              its GDM rung by CalculationImp::RestoredStartOnGDM);
 //!   a RESTORED smeared stage   -> DIIS (GDM would minimise an integer D' and never apply the smearing; `SolidState.SmearedExactResume_
 //!                                 StartsAtTheSavedState`); a RESTORED partial eigensolve (\a numBands > 0) -> DIIS (GDM needs every virtual).
 //! A NAMED MagneticInsulator or Metal stage runs Null in EVERY column, its restored one included (Q-R ruling (b), 2026-11-13): its
@@ -146,7 +145,7 @@ inline RecipeAccelerator ChooseAccelerator(SCFRecipe r, SCFStageKind k, SCFAccel
     if (asked!=T::Auto)               return {asked};
     if (k!=SCFStageKind::Restored)    return {T::Null};
     if (RestoresOnKerkerPulay(r))     return {T::Null};
-    if (kT==0.0 && numBands==0)       return {T::Ladder, true};
+    if (kT==0.0 && numBands==0)       return {T::Ladder};
     return {T::DIIS};
 }
 
