@@ -28,33 +28,6 @@ hmat_t<double> SymCopy(const rmat_t& P)
 }
 } // namespace
 
-rmat_t RealWeightTable(const PairWeights& w, const char* who)
-{
-    const size_t n=w.NumFunctions();
-    rmat_t A(n, n);
-    std::vector<double> row(n);
-    for (size_t i=0;i<n;i++)
-    {
-        w.Fill(i, 1, 0, n, ivec3_t(0,0,0), row.data());
-        for (size_t j=0;j<n;j++) A(i,j)=row[j];
-    }
-    (void)who;
-    return A;
-}
-mat_t<dcmplx> ComplexWeightTable(const PairWeights& w, const char* who)
-{
-    const size_t n=w.NumFunctions();
-    mat_t<dcmplx> A(n, n);
-    std::vector<dcmplx> row(n);
-    for (size_t i=0;i<n;i++)
-    {
-        w.Fill(i, 1, 0, n, row.data());
-        for (size_t j=0;j<n;j++) A(i,j)=row[j];
-    }
-    (void)who;
-    return A;
-}
-
 // --- DensePairWeights: the block is its own parent ----------------------------------------------------------------------------------
 template <class T> void DensePairWeights<T>::Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const
 {

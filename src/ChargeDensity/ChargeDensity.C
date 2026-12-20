@@ -180,10 +180,15 @@ public:
     //! basis and the spin.  The density cannot do that walk for the term: the TERM owns the integrals and their derivatives, the DENSITY
     //! owns D and the fold.  So the block answers which (basis, spin) it is and builds its weights; D itself never leaves it.  No
     //! \c Irrep(): no client consumes one (it is the basis's \c GetIrrep(spin) if one ever does).
-    virtual const tobs_t<T>* GetBasis() const=0;   //!< my orbital block: the basis the term evaluates its integrals on
-    virtual const Spin&      GetSpin () const=0;   //!< my spin: which spin channel's term to apply (a spin-dependent term, +U)
+    //! WHO: the static term's Pullback/Virial (via the fold default, which also groups blocks by this basis's fold domain).  WHY: the term
+    //! evaluates ITS OWN integral derivatives over this basis at my weights; I own D and the fold, not the integrals, so I cannot do it.
+    virtual const tobs_t<T>* GetBasis() const=0;
+    //! WHO: the same term call.  WHY: a spin-dependent term (+U's per-spin potential, a polarized XC sampler) picks its spin channel's
+    //! operator from it; the operator is the term's, not mine, so I hand over the label and never apply the term myself.
+    virtual const Spin&      GetSpin () const=0;
     //! My pair weights on my block's parent pairs (\c BasisSet::MakePairWeights through the block's fold record), BUILT per call: they hold a
-    //! reference to my D, so they are valid while I am unchanged.
+    //! reference to my D, so they are valid while I am unchanged.  They expose NO D: a walk reads chunk \c Fill calls, and \c Lend gives a
+    //! \c FoldBlockD only a ruled \c FoldBorrower opens (the whole-table helpers are family-internal: qchem.BasisSet.Internal.PairWeightTable).
     virtual std::unique_ptr<BasisSet::PairWeights> MakePairWeights() const=0;
 };
 //! \brief The blocks of ONE density for one derivative call: the blocks on the run's own scalar \a T and, in a complex (periodic) run, its

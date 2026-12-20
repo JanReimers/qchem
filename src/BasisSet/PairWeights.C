@@ -96,12 +96,6 @@ public:
     virtual FoldBlockD Lend() const=0;
 };
 
-//! The real weights of a whole image-0 table, \a w.NumFunctions() square: for a walk whose kernels take a dense real weight matrix (the
-//! molecular species-field and nuclear walks).  \a who names the walk in a throw.
-rmat_t RealWeightTable(const PairWeights& w, const char* who);
-//! The complex weights of a whole table (a plane-wave basis's sums over every (G, G') pair).
-mat_t<dcmplx> ComplexWeightTable(const PairWeights& w, const char* who);
-
 //! \brief THE WEIGHTS OF A BLOCK THAT IS ITS OWN PARENT (no fold): a molecule's raw block, a plane-wave block, and a matrix that is not a
 //! density at all (the Pulay W, a unit test's adjoint).  Real fill: \f$w=D_{PQ}\f$ (T double) or \f$\mathrm{Re}D_{PQ}\f$ (T complex), image 0.
 template <class T> class DensePairWeights : public PairWeights

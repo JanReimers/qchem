@@ -28,6 +28,7 @@ target_sources(qcBasisSet PRIVATE
   Imp/PairProjector.C
   Internal/Imp/FoldedForward.C
   Internal/Imp/LevelCollocationProjector.C
+  Internal/Imp/PairWeightTable.C
   Internal/Imp/ERI4.C
   Internal/Imp/ERI4T.C
 
@@ -64,6 +65,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
   Fit_Types.C
   Fit_IBS.C
   Internal/Fit_IBS.C
+  Internal/PairWeightTable.C            # a walk's whole weight table (= D for a block that is its own parent): family-internal
   DeltaFit_IBS.C
   GradOverlap3C.C                       # a point fit basis's gradient 3-centre overlap (GGA stage 2; 2026-11-21)
   PointCoulombIntegrals.C               # the δ fitter's face onto a point set's Coulomb integrals (V-RUNOPTIONS-BLAST (c))

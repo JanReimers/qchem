@@ -24,6 +24,7 @@ import qchem.Math.Angular;                               // CartTerm, Monomial
 import qchem.BasisSet.Internal.Orbital_ERI4_IBS;
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
 import qchem.BasisSet.Internal.ERI4;
+import qchem.BasisSet.Internal.PairWeightTable;   // RealWeightTable: the species-field walk's dense table
 import qchem.BasisSet.Internal.PrimitiveStore;   // Make3C's fill-scoped scratch store (S5)
 import qchem.BasisSet.Gaussian.Evaluators;      // concepts + generic 1E matrix builders
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;   // NR_Evaluator: the evaluator whose own MnD kernels give the geometry pullbacks (Enzyme)

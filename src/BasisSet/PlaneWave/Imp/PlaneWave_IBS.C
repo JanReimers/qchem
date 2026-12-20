@@ -14,6 +14,7 @@ import qchem.Symmetry.Lattice_3D.SpaceGroup;   // ImageOfGIndex (the one plane-w
 import qchem.Structure;          // Atom (itsZ, itsR) + atom iteration for MakeNuclear
 import qchem.SpecialFunctions;   // LegendreP (the (2l+1)P_l angular factor)
 import qchem.BasisSet.PlaneWave.Internal.KPlusG;     // KPlusG (Cartesian k+G, |k+G|, cos gamma)
+import qchem.BasisSet.Internal.PairWeightTable;   // ComplexWeightTable: the one-electron sums' dense table
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs (the enlarged sphere of MakeSetOverlap)
 import qchem.Math.Angular;       // SphericalLMultiplet (the set's raw solid harmonics)
 import qchem.Reporting;          // report::Timed (the +U set-overlap bucket)
