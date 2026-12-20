@@ -44,6 +44,7 @@ import qchem.Hamiltonian.Internal.VWN_Correlation;// VWN_Correlation (VWN5 -- th
 import qchem.Vector3D;                          // rvec3_t arithmetic (r + R0)
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -352,8 +353,8 @@ TEST(GPW_XC, RawRungFeedsAgree)
     double dBC=0.0, dBD=0.0, dCD=0.0, rmax=0.0;
     for (size_t q=0;q<rD.size();q++)
     {
-        dBC=std::max(dBC,std::fabs(rB[q]-rC[q])); dBD=std::max(dBD,std::fabs(rB[q]-rD[q])); dCD=std::max(dCD,std::fabs(rC[q]-rD[q]));
-        rmax=std::max(rmax,std::fabs(rD[q]));
+        dBC=qchem::NanMax(dBC,std::fabs(rB[q]-rC[q])); dBD=qchem::NanMax(dBD,std::fabs(rB[q]-rD[q])); dCD=qchem::NanMax(dCD,std::fabs(rC[q]-rD[q]));
+        rmax=qchem::NanMax(rmax,std::fabs(rD[q]));
     }
     std::cout<<"[rung feeds] max|rho_B - rho_C| "<<dBC<<"  max|rho_B - rho_direct| "<<dBD<<"  max|rho_C - rho_direct| "<<dCD
              <<"  (max rho "<<rmax<<")"<<std::endl;

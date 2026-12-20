@@ -39,6 +39,7 @@ import qchem.Tests.PW_Fields;                       // OneBlockBS: a one-block w
 import qchem.Mesh;
 import qchem.Types;
 import qchem.Structure.MeshFactory;                 // MakeMeshMaker (the GPW block demands its cell's mesh maker)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 using namespace qchem::Hamiltonian;
 
@@ -197,7 +198,7 @@ TEST(GGARaster, TheGradientIsTheDensitysOwnToTheBandLimit)
         {
             const double d1=((*cd)(pts[g]+e[k])-(*cd)(pts[g]-e[k]))/(2*h), d2=((*cd)(pts[g]+2.0*e[k])-(*cd)(pts[g]-2.0*e[k]))/(4*h);
             const double fd=(4*d1-d2)/3;
-            worst=std::max(worst, std::fabs(an[k]-fd)); scale=std::max(scale, std::fabs(fd));
+            worst=qchem::NanMax(worst, std::fabs(an[k]-fd)); scale=qchem::NanMax(scale, std::fabs(fd));
         }
         n++;
     }
@@ -254,7 +255,7 @@ TEST(GGARaster, TheMatrixIsTheEnergysDerivative)
         H=face.GetEMatrix(rig.cx.get(), Spin::None, DensityID(cd.get())).Ref();
     }
     dcmplx tr(0.0); double scale=0.0;
-    for (size_t i=0; i<n; i++) for (size_t j=0; j<n; j++) {tr+=Delta(i,j)*H(j,i); scale=std::max(scale, std::abs(dcmplx(H(i,j))));}
+    for (size_t i=0; i<n; i++) for (size_t j=0; j<n; j++) {tr+=Delta(i,j)*H(j,i); scale=qchem::NanMax(scale, std::abs(dcmplx(H(i,j))));}
     const double e=1e-4;
     auto shifted=[&](double s){hmat_t<dcmplx> X=D; for (size_t i=0; i<n; i++) for (size_t j=i; j<n; j++) X(i,j)+=s*Delta(i,j); return X;};
     const double d1=(Exc(shifted(e))-Exc(shifted(-e)))/(2*e), d2=(Exc(shifted(2*e))-Exc(shifted(-2*e)))/(4*e);
@@ -280,7 +281,7 @@ TEST(GGARaster, EitherFaceIsRightWhateverTheOtherServed)
     const std::pair<const char*, std::function<Sampler()>> kinds[]={
         {"raster GGA", [&]{return Sampler(ChargeDensity::MakeDensityGradientSampler(rig.fb));}},
         {"plain pair", [&]{return Sampler(ChargeDensity::MakeDensitySampler(rig.fb));}}};
-    auto diff=[](const rvec_t& a, const rvec_t& b){double d=0.0; for (size_t g=0; g<a.size(); g++) d=std::max(d, std::fabs(a[g]-b[g])); return d;};
+    auto diff=[](const rvec_t& a, const rvec_t& b){double d=0.0; for (size_t g=0; g<a.size(); g++) d=qchem::NanMax(d, std::fabs(a[g]-b[g])); return d;};
     for (const auto& [what, make] : kinds)
     {
         auto freshRho=[&](const ChargeDensity::ρ* cd){return rvec_t(make()->Rho(cd));};

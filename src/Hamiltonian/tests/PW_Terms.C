@@ -50,6 +50,7 @@ import qchem.LASolver;                              // complex Hermitian eigenso
 import qchem.Structure;                             // Molecule, Atom (the Si diamond basis)
 import qchem.Matrix3D;                              // Matrix3D<double> (the FCC cell matrix)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::tests::pw;
@@ -308,7 +309,7 @@ TEST(PW_Terms, DynamicTermCacheFreshAcrossDensity)
     double  diff=0.0;
     for (size_t i=0;i<n;i++)
         for (size_t j=i;j<n;j++)
-            diff=std::max(diff, std::abs(dcmplx(M2(i,j))-dcmplx(ref2(i,j))));
+            diff=qchem::NanMax(diff, std::abs(dcmplx(M2(i,j))-dcmplx(ref2(i,j))));
     EXPECT_NEAR(diff, 0.0, 1e-10);
 }
 
@@ -339,7 +340,7 @@ TEST(PW_Terms, HartreeFromFourierMatchesPointwise)
     chmat_t VB=HartreeFromRhoTilde(pw, RhoTilde(pw, D));     // G-space: direct from D
 
     double maxd=0;                                           // the matrices agree elementwise => so does any derived E_H
-    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) maxd=std::max(maxd, std::abs(VA(i,j)-VB(i,j)));
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) maxd=qchem::NanMax(maxd, std::abs(VA(i,j)-VB(i,j)));
     EXPECT_LT(maxd, 1e-9);
 }
 
@@ -403,7 +404,7 @@ TEST(PW_Terms, ThePPAndIonIonForcesAtFixedDAreTheirEnergysFiniteDifference)
                                   return energy(*build(m)[t].second); };
             const double fd=-(E(dh)-E(-dh))/(2*dh), an = k==0 ? F[A].x : k==1 ? F[A].y : F[A].z;
             EXPECT_NEAR(an, fd, 2e-6*std::max(1.0,std::fabs(fd))) << terms[t].first << ", atom " << A << " axis " << k;
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
         EXPECT_GT(largest, 1e-3) << terms[t].first << " moves with the atoms";
     }

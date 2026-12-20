@@ -29,6 +29,7 @@ import qchem.Types;
 import qchem.Blaze;
 import qchem.Parallel;                            // ScopedWorkerThreads: the thread-count gate
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 using namespace qchem::Hamiltonian;
 
@@ -108,7 +109,7 @@ TEST(GGATerm, ItsMatrixIsTheDerivativeOfItsEnergy)
     const hmat_t<double> D=SomePSD_D(n, 0.3), Delta=SomePSD_D(n, 1.7);
     const hmat_t<double> H=rig.H(D);
     double trDH=0.0, scale=0.0;
-    for (size_t i=0; i<n; i++) for (size_t j=0; j<n; j++) {trDH+=Delta(i,j)*H(i,j); scale=std::max(scale, std::fabs(H(i,j)));}
+    for (size_t i=0; i<n; i++) for (size_t j=0; j<n; j++) {trDH+=Delta(i,j)*H(i,j); scale=qchem::NanMax(scale, std::fabs(H(i,j)));}
     const double e=1e-4;
     hmat_t<double> Dp=D, Dm=D, Dp2=D, Dm2=D;
     for (size_t i=0; i<n; i++) for (size_t j=0; j<=i; j++)

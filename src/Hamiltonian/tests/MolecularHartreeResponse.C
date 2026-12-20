@@ -27,6 +27,7 @@ import qchem.BasisSet.CoulombDeltaFit_IBS;            // a delta basis with its 
 import qchem.Structure.MeshFactory;                   // MakeMeshMaker: the delta basis's quadrature
 import qchem.Mesh;
 import qchem.Symmetry.Unit;                           // UnitQN: the molecular fit lineage's trivial irrep
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::Hamiltonian;
@@ -88,7 +89,7 @@ struct Rig
     }
 };
 double MaxAbs(const mat_t<double>& a)
-{double m=0.0; for (size_t i=0;i<a.rows();i++) for (size_t j=0;j<a.columns();j++) m=std::max(m, std::fabs(a(i,j))); return m;}
+{double m=0.0; for (size_t i=0;i<a.rows();i++) for (size_t j=0;j<a.columns();j++) m=qchem::NanMax(m, std::fabs(a(i,j))); return m;}
 //! The response of \a term along \a dD at \a D0 against the central difference of its own Fock (h = 1e-2: the term is affine in D, so the
 //! residual is roundoff, scaling as 1/h), and the ground-state Fock at D0 unchanged by building the response.  Returns the response.
 mat_t<double> CheckResponse(const Rig& rig, const tDynamic_HT<double>& term, const hmat_t<double>& D0, const hmat_t<double>& dD, const char* name)
@@ -109,7 +110,7 @@ mat_t<double> CheckResponse(const Rig& rig, const tDynamic_HT<double>& term, con
     for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) {Dp(i,j)+=h*dD(i,j); Dm(i,j)-=h*dD(i,j);}
     const hmat_t<double> Fp=rig.Fock(term, Dp), Fm=rig.Fock(term, Dm);
     double fd=0.0;
-    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) fd=std::max(fd, std::fabs(A(i,j)-(Fp(i,j)-Fm(i,j))/(2*h)));
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) fd=qchem::NanMax(fd, std::fabs(A(i,j)-(Fp(i,j)-Fm(i,j))/(2*h)));
     EXPECT_LT(fd/scale, 1e-9) << name << ": the response vs the central difference of the term's own Fock";
     std::printf("  [Hartree response] %s: |dJ| %.3e, vs FD %.2e relative\n", name, scale, fd/scale);
     return A;

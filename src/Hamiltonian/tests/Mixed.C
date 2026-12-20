@@ -36,6 +36,7 @@ import qchem.ChargeDensity.TransitionDensity;         // the q = 0 transition de
 import qchem.Symmetry.SelectionRule;                  // Invariant
 import qchem.Blocked_CD;                              // the whole-system density an HF child reads
 import qchem.Hamiltonian.Internal.Hamiltonian;        // rHamiltonianImp: a Hamiltonian built from a stub term (the kernel's refusal)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 using namespace qchem::Hamiltonian;
 
@@ -122,7 +123,7 @@ struct Rig
 double MaxAbsDiff(const hmat_t<double>& a, const hmat_t<double>& b)
 {
     double d=0.0;
-    for (size_t i=0; i<a.rows(); i++) for (size_t j=0; j<a.columns(); j++) d=std::max(d, std::fabs(a(i,j)-b(i,j)));
+    for (size_t i=0; i<a.rows(); i++) for (size_t j=0; j<a.columns(); j++) d=qchem::NanMax(d, std::fabs(a(i,j)-b(i,j)));
     return d;
 }
 } //anon
@@ -250,7 +251,7 @@ TEST(Mixed, AHybridsResponseIsItsChildrensWeightedSumAndTheDerivativeOfItsFock)
     const mat_t<double> A=mr->Linearise(rig.bs.get(), D0.get())->ForDelta(*delta)->GetMatrix(rig.block, rig.block, Spin::None);
     const mat_t<double> K=plain.Linearise(rig.bs.get(), D0.get())->ForDelta(*delta)->GetMatrix(rig.block, rig.block, Spin::None);
     double exact=0.0, scale=0.0;
-    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {exact=std::max(exact, std::fabs(A(i,j)-0.25*K(i,j))); scale=std::max(scale, std::fabs(A(i,j)));}
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {exact=qchem::NanMax(exact, std::fabs(A(i,j)-0.25*K(i,j))); scale=qchem::NanMax(scale, std::fabs(A(i,j)));}
     EXPECT_GT(scale, 1e-3) << "not a comparison of two zeros";
     EXPECT_EQ(exact, 0.0) << "the mixer's response is 0.25 times its child's, bit for bit";
 
@@ -267,7 +268,7 @@ TEST(Mixed, AHybridsResponseIsItsChildrensWeightedSumAndTheDerivativeOfItsFock)
     };
     const hmat_t<double> Fp=F(+h), Fm=F(-h);
     double fd=0.0;
-    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) fd=std::max(fd, std::fabs(A(i,j)-(Fp(i,j)-Fm(i,j))/(2*h)));
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) fd=qchem::NanMax(fd, std::fabs(A(i,j)-(Fp(i,j)-Fm(i,j))/(2*h)));
     EXPECT_LT(fd/scale, 1e-9) << "the mixer's response vs the central difference of its own Fock";
 
     std::vector<tWeightedTerm<double>> withStub;

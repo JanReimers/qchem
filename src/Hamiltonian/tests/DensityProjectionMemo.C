@@ -34,6 +34,7 @@ import qchem.Blaze;                                 // 2.0*ref
 import qchem.Structure.MeshFactory;                // MakeMeshMaker
 import qchem.BasisSet.GSpaceDensityProjector;      // ρ̃ (the stage gate)
 import qchem.BasisSet.RasterDensityProjector;      // the raw raster (the stage gate)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 namespace
@@ -118,7 +119,7 @@ double MaxDiff(const rvec_t& a, const rvec_t& b)
 {
     if (a.size()!=b.size()) return INFINITY;
     double w=0.0;
-    for (size_t i=0;i<a.size();i++) w=std::max(w, std::fabs(a[i]-b[i]));
+    for (size_t i=0;i<a.size();i++) w=qchem::NanMax(w, std::fabs(a[i]-b[i]));
     return w;
 }
 } // namespace

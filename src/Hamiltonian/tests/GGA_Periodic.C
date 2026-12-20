@@ -26,6 +26,7 @@ import qchem.Mesh;
 import qchem.Mesh.XCPolicy;                       // BeckeXCParams
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 namespace
@@ -106,7 +107,7 @@ void ExpectGradientIsTheDensitysOwn(const Rig& rig, const ChargeDensity::cDM_CD&
         {
             const double d1=(cd(pts[g]+e[k])-cd(pts[g]-e[k]))/(2*h), d2=(cd(pts[g]+2.0*e[k])-cd(pts[g]-2.0*e[k]))/(4*h);
             const double fd=(4*d1-d2)/3;
-            worst=std::max(worst, std::fabs(an[k]-fd)); scale=std::max(scale, std::fabs(fd));
+            worst=qchem::NanMax(worst, std::fabs(an[k]-fd)); scale=qchem::NanMax(scale, std::fabs(fd));
         }
         n++;
     }

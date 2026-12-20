@@ -60,6 +60,7 @@ import qchem.Types;
 import qchem.Parallel;                             // ScopedWorkerThreads (the thread-invariance gate)
 import qchem.Reporting;                            // the factored leaf's health record (E-c (b))
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::Hamiltonian;
@@ -211,7 +212,7 @@ void ExpectFactoredMatchesFull(const BasisSet::DeltaFit_IBS<dcmplx>& dfit,
     // Not bitwise, and the reason is the point of having two routes: Sum_m |[Phi L]_gm|^2 accumulates over
     // the RANK where [Phi D Phi^dag]_gg accumulates over the BASIS, so the summation orders differ.
     double scale=0.0;
-    for (size_t g=0; g<full.size(); g++) scale=std::max(scale, std::fabs(full[g]));
+    for (size_t g=0; g<full.size(); g++) scale=qchem::NanMax(scale, std::fabs(full[g]));
     EXPECT_GT(scale, 1e-6) << what << ": a vacuous (all-zero) rho would pass anything";
     for (size_t g=0; g<full.size(); g++)
         EXPECT_NEAR(fact[g], full[g], 1e-12*std::max(scale,1.0)) << what << " at point " << g;
@@ -313,7 +314,7 @@ TEST(RealComplexTerms, FactoredLeafMatchesDirectLeafBothScalars)
             EXPECT_EQ(h.value("functionSum", 0.0), double(n))      << what;
         }
         double scale=0.0;
-        for (size_t g=0; g<rd.size(); g++) scale=std::max(scale, std::fabs(rd[g]));
+        for (size_t g=0; g<rd.size(); g++) scale=qchem::NanMax(scale, std::fabs(rd[g]));
         EXPECT_GT(scale, 1e-6) << what << ": a vacuous rho would pass anything";
         for (size_t g=0; g<rd.size(); g++)
             EXPECT_NEAR(rf[g], rd[g], 1e-11*std::max(scale,1.0)) << what << " at point " << g;
@@ -851,7 +852,7 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
         bigF=std::max({bigF, std::fabs(Fc[A].x), std::fabs(Fc[A].y), std::fabs(Fc[A].z)});
         dF  =std::max({dF, std::fabs(Fc[A].x-Fr[A].x), std::fabs(Fc[A].y-Fr[A].y), std::fabs(Fc[A].z-Fr[A].z)});
     }
-    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) { bigV=std::max(bigV, std::fabs(Vc(a,b))); dV=std::max(dV, std::fabs(Vc(a,b)-Vr(a,b))); }
+    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) { bigV=qchem::NanMax(bigV, std::fabs(Vc(a,b))); dV=qchem::NanMax(dV, std::fabs(Vc(a,b)-Vr(a,b))); }
     std::printf("  [GPW kinetic + PP + Pulay] max|F| %.3e |F_c - F_r| %.2e   max|V| %.3e |V_c - V_r| %.2e\n", bigF, dF, bigV, dV);
     ASSERT_GT(bigF, 1e-3) << "a vanishing force cannot show the walk is wired";
     ASSERT_GT(bigV, 1e-3) << "a vanishing virial cannot show the walk is wired";
@@ -1026,8 +1027,8 @@ TEST(RealComplexTerms, TheBeckeXcPullbackFoldsTheKBlocksOfOneLatticeBasisToThePe
     double vbig=0.0, vd=0.0;
     for (size_t a=1;a<=3;a++) for (size_t c=1;c<=3;c++)
     {
-        vbig=std::max(vbig, std::fabs((*Vp)(a,c)));
-        vd  =std::max(vd,   std::fabs((*Vf)(a,c)-(*Vp)(a,c)));
+        vbig=qchem::NanMax(vbig, std::fabs((*Vp)(a,c)));
+        vd  =qchem::NanMax(vd,   std::fabs((*Vf)(a,c)-(*Vp)(a,c)));
     }
     std::printf("  [Becke XC fold] max|V| %.3e  |V_folded - V_per-block| %.2e\n", vbig, vd);
     ASSERT_GT(vbig, 1e-4);
@@ -1093,7 +1094,7 @@ TEST(RealComplexTerms, TheGPWHartreePullbackFoldsTheKBlocksOfOneLatticeBasisToTh
     const rmat3d_t Vf=vc.VirialBlocks(b, st.get());
     const rmat3d_t Vp=VirialEachBlock<dcmplx>(vc, b, st.get());
     double vbig=0.0, vd=0.0;
-    for (size_t a=1;a<=3;a++) for (size_t c=1;c<=3;c++) { vbig=std::max(vbig, std::fabs(Vp(a,c))); vd=std::max(vd, std::fabs(Vf(a,c)-Vp(a,c))); }
+    for (size_t a=1;a<=3;a++) for (size_t c=1;c<=3;c++) { vbig=qchem::NanMax(vbig, std::fabs(Vp(a,c))); vd=qchem::NanMax(vd, std::fabs(Vf(a,c)-Vp(a,c))); }
     std::printf("  [GPW Hartree fold] max|V| %.3e  |V_folded - V_per-block| %.2e\n", vbig, vd);
     ASSERT_GT(vbig, 1e-4);
     EXPECT_LT(vd, 1e-12*vbig) << "the folded Hartree virial differs from the per-block sum";
