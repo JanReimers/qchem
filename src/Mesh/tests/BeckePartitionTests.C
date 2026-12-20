@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <vector>
 import qchem.Mesh.BeckePartition;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 
@@ -212,14 +213,14 @@ TEST(BeckePartition, ThePeriodicWeightsGradientIsItsFiniteDifferencePerAtomAndPe
     {
         auto at=[&](double s){ std::vector<rvec3_t> R=R0; C(R[A],x)+=s; return weight(cell, R); };
         const double fd=(at(h)-at(-h))/(2*h), an=C(perAtom[A],x);
-        big=std::max(big,std::fabs(fd)); worst=std::max(worst,std::fabs(an-fd));
+        big=qchem::NanMax(big,std::fabs(fd)); worst=qchem::NanMax(worst,std::fabs(an-fd));
         EXPECT_NEAR(an, fd, 1e-8) << "atom " << A << " axis " << x;
     }
     for (int a=0;a<3;a++) for (int b=0;b<3;b++)
     {
         auto at=[&](double s){ const TestCell c=Strained(cell,a,b,s); return weight(c, sites(c)); };
         const double fd=(at(h)-at(-h))/(2*h);
-        big=std::max(big,std::fabs(fd)); worst=std::max(worst,std::fabs(V[a][b]-fd));
+        big=qchem::NanMax(big,std::fabs(fd)); worst=qchem::NanMax(worst,std::fabs(V[a][b]-fd));
         EXPECT_NEAR(V[a][b], fd, 1e-8) << "strain " << a << b;
     }
     std::printf("  [periodic Becke] w %.6f  %zu images  max|dw| %.3e  worst |analytic - FD| %.2e\n", w0, im.size(), big, worst);
@@ -251,7 +252,7 @@ TEST(BeckePartition, ThePeriodicWeightsRelativeScreenMovesItByRoundoffAndTheAdmi
                 const double P=qcMesh::BeckeCellFunction(im, i, k, pf, true);   // floor 0: the full product
                 sum+=P; if (long(i)==t) Pt=P;
             }
-            worst=std::max(worst, std::fabs(w-Pt/sum)/(Pt/sum));
+            worst=qchem::NanMax(worst, std::fabs(w-Pt/sum)/(Pt/sum));
             screened+=pc.final_; full+=pf.final_; n++;
             for (const auto& b : im) pset+=b.inPSet;
             gathered+=im.size();
@@ -334,7 +335,7 @@ TEST_P(PartitionFamily, IsAPartitionOfUnityExactlyZeroOnEveryOtherNucleusAndItsG
                 {
                     auto at=[&](double s){ std::vector<rvec3_t> R=kHetero; C(R[D],x)+=s; return part->Weight(R, A, R[A]+u); };
                     const double fd=(at(h)-at(-h))/(2*h);
-                    big=std::max(big, std::fabs(fd));
+                    big=qchem::NanMax(big, std::fabs(fd));
                     EXPECT_NEAR(C(g[D],x), fd, 2e-8) << part->Name() << ": owner " << A << ", atom " << D << ", axis " << x;
                 }
             }
