@@ -10,6 +10,7 @@
 export module qchem.LASolver.NearNullSubspace;
 import std.compat;
 export import qchem.LASolver.BlockedSpectrum;   // SpatialBlockedSpectrum, SpatialIrrep
+export import qchem.LASolver.Blocked;           // Blocked_LASolver: the run's frames, whose KEPT spans the trace reads
 
 export namespace qchem
 {
@@ -29,6 +30,11 @@ public:
     //! The directions of every block of \a spectrum with λ below \a lambdaBelow (> 0, else THROWS).  Diagonalises each block once, on the
     //! spectrum's own cached eigendecomposition (shared with the run's LASolver frames).
     NearNullSubspace(const SpatialBlockedSpectrum& spectrum, double lambdaBelow);
+    //! The directions of each block's KEPT span (\c Blocked_LASolver::Kept: S restricted to what the frame keeps) with lambda below
+    //! \a lambdaBelow: what the SCF trace reads, so nnW means "the kept directions between the run's floor lambda_min and the level" for
+    //! a canonical and a pivoted frame alike (user ruling 2026-12-19).  Orbitals of the run live in the kept span, so their weight is
+    //! exact there.
+    NearNullSubspace(const Blocked_LASolver& frames, double lambdaBelow);
 
     double LambdaBelow() const {return itsLambdaBelow;}
     size_t Directions () const;              //!< the near-null directions over all blocks (0: the basis has no near-null mode)

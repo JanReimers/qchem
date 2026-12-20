@@ -15,7 +15,7 @@ Blocked_LASolver::Blocked_LASolver(const SpatialBlockedSpectrum& spectrum, const
     {
         for (const SpatialIrrep& g : itsSpectrum.Irreps<U>())
         {
-            std::unique_ptr<LASolver<U>> s=itsChoice.MakeSolver<U>();
+            std::unique_ptr<LASolver<U>> s=itsChoice.MakeSolver<U>(g);
             s->SetBasisOverlap(itsSpectrum.Of<U>(g));
             out.emplace(g, std::move(s));
         }
@@ -135,6 +135,38 @@ size_t Blocked_LASolver::DroppedModes() const
     walk(itsReal);
     walk(itsComplex);
     return total;
+}
+
+template <class U> KeptSpectrum<U> Blocked_LASolver::Kept(const SpatialIrrep& g) const
+{
+    const LASolver<U>& s=Of<U>(g);
+    const size_t m=s.GetOrthoDim();
+    mat_t<U> I(m, m, U(0));
+    for (size_t i=0;i<m;++i) I(i,i)=U(1);
+    const mat_t<U> V=s.BackTransform(I);                  // the frame, n x m
+    hmat_t<U> G(blazem::ctrans(V)*V);                    // V^H V = W diag(sigma^2) W^H
+    rvec_t sigma2; mat_t<U> W;
+    blazem::eigen(G, sigma2, W);                         // ascending sigma^2 -> descending 1/sigma^2
+    KeptSpectrum<U> k{rvec_t(m), mat_t<U>(V.rows(), m)};
+    for (size_t i=0;i<m;++i)                             // reverse: lambda ascending
+    {
+        const size_t j=m-1-i;
+        if (!(sigma2[j]>0.0)) throw std::logic_error("Blocked_LASolver::Kept: block "+g.Label()+"'s frame has a null column");
+        k.lambda[i]=1.0/sigma2[j];
+        blazem::column(k.u, i)=(V*blazem::column(W, j))/std::sqrt(sigma2[j]);
+    }
+    return k;
+}
+template KeptSpectrum<double> Blocked_LASolver::Kept<double>(const SpatialIrrep&) const;
+template KeptSpectrum<dcmplx> Blocked_LASolver::Kept<dcmplx>(const SpatialIrrep&) const;
+
+std::map<SpatialIrrep, double> Blocked_LASolver::KeptLambdaMin() const
+{
+    std::map<SpatialIrrep, double> out;
+    auto walk=[&]<class U>(const map_t<U>& m) {for (const auto& [g, s] : m) {const auto k=Kept<U>(g); if (k.lambda.size()>0) out[g]=k.lambda[0];}};
+    walk(itsReal);
+    walk(itsComplex);
+    return out;
 }
 
 size_t Blocked_LASolver::ReportConditioning() const

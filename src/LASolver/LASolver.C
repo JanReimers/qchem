@@ -7,14 +7,15 @@ export import qchem.LASolver.OverlapSpectrum;   // OverlapSpectrum: S and its ei
 export namespace qchem
 {
     //! Orthogonalisation method for the generalised eigenproblem H C = e S C.
-    //!  - \c Auto (the DEFAULT): eigen-analyse S; if it has a droppable near-null mode (a clean spectral
-    //!        gap, or modes below the absolute singularity floor) fall to canonical \c Eigen ortho with an
-    //!        AUTO gap-detection tolerance; otherwise use \c Cholesky.  The user chooses nothing.
+    //!  - \c Auto (the DEFAULT): count S's eigenvalues below the STATED floor lambda_min (the Factory's tolerance; the policy layer
+    //!        chooses it, user ruling 2026-12-19: "1. per block 2. redefine Auto", "Precision floor 1e-8, keep gap rule as expert
+    //!        option"); none -> plain \c Cholesky, n_drop > 0 -> \c Eigen (canonical) at lambda_min, dropping exactly those n_drop
+    //!        directions ("2. (A) Eigen": a count-matched pivoted Cholesky drops whole AOs and lost SL_Ar 3 uHa of variational freedom).
     //!  - \c Cholesky: PLAIN Cholesky, assumes S positive-definite, NEVER truncates.  Pick this deliberately
     //!        when mode-dropping is invalid -- e.g. RELATIVISTIC (Dirac) bases, where the overlap null space
     //!        is tied to kinetic balance and canonical truncation causes variational collapse.
-    //!  - \c Eigen / \c SVD: canonical ortho; a truncation tolerance <0 means AUTO (gap detection), =0 keeps
-    //!        all modes, >0 is an explicit absolute eigenvalue floor.
+    //!  - \c Eigen / \c SVD: canonical ortho; a truncation tolerance =0 keeps all modes, >0 is an absolute eigenvalue floor
+    //!        (< 0 THROWS: the library derives no floor).
     //!  - \c CholeskyPivoted: rank-revealing PIVOTED Cholesky (LAPACK pstrf).  Unlike canonical Eigen/SVD,
     //!        which ROTATE (drop a dense near-null COMBINATION, keeping content on all n AOs), this SELECTS:
     //!        it keeps the m most-independent raw AO functions and DROPS the k redundant ones outright.  The
@@ -23,27 +24,21 @@ export namespace qchem
     //!        a rotation gives the SAME ρ hence the SAME collocation cost; only DROPPING functions cheapens it,
     //!        the diffuse-basis "just works" path -- doc/GPWPlan1.md §4a).  Lossless exactly in the near-null
     //!        regime (a dropped AO is ~reproducible by the kept ones); slightly lossier than Eigen for MARGINAL
-    //!        modes.  Tolerance: <0 = LAPACK default (n·eps·max diag), >0 = explicit absolute pivot floor.
+    //!        modes.  Tolerance: an absolute pivot floor >= 0 (< 0 THROWS).
     //!  - \c Orthonormal: the basis IS orthonormal (S = I, e.g. plane waves): V = I, so nothing is stored and
     //!        Transform/BackTransform are the identity.  SetBasisOverlap THROWS unless S is the identity -- it is
     //!        a statement about the basis, chosen by whoever knows the family, never a guess from S.
     enum Ortho {Cholesky, Eigen, SVD, Auto, CholeskyPivoted, Orthonormal};
 
-    //! \brief BASIS-NEUTRAL linear-dependence detector: which basis functions are redundant in overlap S.
-    //! Eigen-analyses S to find the near-null/physical spectral GAP -> the exact COUNT k of redundant
-    //! dimensions (the "block", defined by the overlap numbers alone -- not by LMultiplets/polarization); then a
-    //! rank-revealing pivoted Cholesky gives the ORDERING, and the k LEAST-independent functions are returned
-    //! (ascending original indices).  Empty when S is well-conditioned (no gap).  Pure LA -- no basis-type
-    //! knowledge; the vetting driver feeds these indices to IrrepBasisSet::Prune (doc/GPWPlan1.md §4a).
-    template <class T> std::vector<size_t> PivotedCholeskyDrops(const hmat_t<T>& S);
-    //! \brief The SAME detector at an EXPLICIT pivot floor \a tol: exactly the AOs \c Ortho::CholeskyPivoted
+    //! \brief BASIS-NEUTRAL linear-dependence detector at an explicit pivot floor \a tol: exactly the AOs \c Ortho::CholeskyPivoted
     //! would drop at that \c orthoTol (the residual self-overlap falls below \a tol), ascending.  What the
     //! VET-STAGE trim (doc/Pins.md pin 22) iterates on, so that after it the ortho step has nothing left to
     //! drop -- the ortho path's "shut up and work" half.
     template <class T> std::vector<size_t> PivotedCholeskyDrops(const hmat_t<T>& S, double tol);
-    //! The gap-detecting detector above, reading S's spectrum from \a S instead of diagonalising it again (BasisSet stage 3b, user ruling
-    //! Q6 2026-12-13).  Same answer: the one-argument form is this one on a spectrum of its own.
-    template <class T> std::vector<size_t> PivotedCholeskyDrops(const OverlapSpectrum<T>& S);
+    //! \brief The AOs \c Ortho::Auto drops at the floor \a lambdaMin: the COUNT is S's eigenvalues below \a lambdaMin (read from \a S's
+    //! cached spectrum), WHICH ones the pivot order picks (the least independent; ascending original indices).  Empty when no eigenvalue
+    //! lies below the floor.  Pure LA: the floor is the caller's (the policy layer's, user ruling 2026-12-19).
+    template <class T> std::vector<size_t> PivotedCholeskyDropsBelow(const OverlapSpectrum<T>& S, double lambdaMin);
 }
 
 //#################################################################################

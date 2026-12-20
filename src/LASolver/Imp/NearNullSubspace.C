@@ -13,6 +13,32 @@ NearNullSubspace::NearNullSubspace(const SpatialBlockedSpectrum& spectrum, doubl
     AddBlocks<dcmplx>(spectrum, itsComplex);
 }
 
+NearNullSubspace::NearNullSubspace(const Blocked_LASolver& frames, double lambdaBelow) : itsLambdaBelow(lambdaBelow)
+{
+    if (!(lambdaBelow>0.0))
+        throw std::invalid_argument(std::format("NearNullSubspace: the near-null level {:.3g} must be > 0", lambdaBelow));
+    auto add=[&]<class U>(map_t<U>& m)
+    {
+        for (const SpatialIrrep& g : frames.Spectrum().Irreps<U>())
+        {
+            const KeptSpectrum<U> k=frames.Kept<U>(g);
+            size_t n=0; while (n<k.lambda.size() && k.lambda[n]<itsLambdaBelow) n++;
+            Block<U> b;
+            b.S=frames.Spectrum().Of<U>(g).S();
+            b.lambda.resize(n);
+            b.u.resize(k.u.rows(), n);
+            for (size_t j=0;j<n;j++)
+            {
+                b.lambda[j]=k.lambda[j];
+                for (size_t r=0;r<k.u.rows();r++) b.u(r,j)=k.u(r,j);
+            }
+            m.emplace(g, std::move(b));
+        }
+    };
+    add(itsReal);
+    add(itsComplex);
+}
+
 template <class U> void NearNullSubspace::AddBlocks(const SpatialBlockedSpectrum& sp, map_t<U>& m)
 {
     for (const SpatialIrrep& g : sp.Irreps<U>())

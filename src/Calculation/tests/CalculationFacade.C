@@ -1568,6 +1568,59 @@ TEST(CalculationFacade, AMoleculeWithANearNullOverlapDirectionShowsTheNnWColumn)
     fs::remove_all(dir);
 }
 
+// THE PRECISION FLOOR KEEPS WHAT THE GAP RULE THREW AWAY (policy OrthoDropFloor; user 2026-12-19: "I agree Precision floor 1e-8, keep gap
+// rule as expert option").  H2O HF on dzvp plus a 1 % near-copy of H's diffuse s (overlap eigenvalues to ~6e-6): the old 30x gap rule, the
+// library's Auto until 2026-12-19, dropped 2 modes there and cost 1.1 mHa (lane S's probe: -76.022902 against -76.024008), a conditioning
+// (1e5) double precision holds.  Now the default keeps every function (Auto finds nothing under 1e-8: plain Cholesky, so a stated
+// Cholesky gives the same bits), and the gap rule, stated as the expert key, still drops them and lands ~1.1 mHa higher.  The row says
+// which rule ran, the floor, the drops and the kept block's actual lambda_min.
+TEST(CalculationFacade, ThePrecisionFloorKeepsANearCopyTheGapRuleDropped)
+{
+    namespace fs=std::filesystem;
+    const fs::path dir=fs::path(testing::TempDir())/("qchem_UT_orthoFloor_"+std::to_string(::getpid()));
+    fs::remove_all(dir); fs::create_directories(dir);
+    const fs::path diffuse=dir/"dzvp_nearcopy.bsd";
+    {
+        std::ifstream in(BasisSet::Gaussian::BasisFile("dzvp.bsd")); std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const std::string from="       0.15411000      1.00000000\n";
+        const size_t at=text.find(from);
+        ASSERT_NE(at, std::string::npos) << "dzvp.bsd's hydrogen diffuse s Contraction moved: update this test";
+        text.insert(at+from.size(), " S   1  1.00\n       0.15250000      1.00000000\n");
+        std::ofstream(diffuse) << text;
+    }
+    struct Out {double E; qchem::report::json row;};
+    auto run=[&](const std::string& name, RunOptions o)
+    {
+        o.model=Model::HF; o.molecule={.basis="dzvp", .basisFile=diffuse.string()};
+        double E=0.0;
+        {
+            qchem::report::Run r(name);
+            auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), o)).TakeValue();
+            (void)c->Converge();
+            EXPECT_TRUE(c->IsConverged()) << name;
+            E=c->Energy();
+        }
+        const auto* filed=FiledRun(name+"@");
+        EXPECT_NE(filed, nullptr) << name;
+        const auto rows=filed ? qchem::policy::Rows(*filed, "OrthoDropFloor") : std::vector<qchem::report::json>{};
+        EXPECT_FALSE(rows.empty()) << name << ": the frames file their floor";
+        return Out{E, rows.empty() ? qchem::report::json() : rows.back()};
+    };
+    const Out def=run("orthoFloor default", {});
+    const Out chol=run("orthoFloor Cholesky", {.ortho=qchem::Cholesky});
+    const Out gap=run("orthoFloor gap rule", {.orthoGapRule=policy::OrthoGapRule{}});
+    ASSERT_TRUE(def.row.is_object() && gap.row.is_object());
+    EXPECT_EQ(def.row["detail"]["rule"], "precision floor") << def.row.dump(1);
+    EXPECT_EQ(def.row["detail"]["droppedModes"], 0) << "the precision floor keeps the near-copy";
+    EXPECT_GT(def.row["detail"]["keptLambdaMin"].get<double>(), policy::kOrthoPrecisionFloor) << "the kept block honours the floor";
+    EXPECT_LT(def.row["detail"]["keptLambdaMin"].get<double>(), 1e-4) << "and the near-copy's mode is among what it keeps";
+    EXPECT_EQ(gap.row["detail"]["rule"], "gap rule (expert)") << gap.row.dump(1);
+    EXPECT_EQ(gap.row["detail"]["droppedModes"], 2) << "the gap rule drops the near-copy's 2 modes";
+    EXPECT_NEAR(def.E, chol.E, 1e-10) << "Auto with nothing under its floor IS plain Cholesky";
+    EXPECT_NEAR(gap.E-def.E, 1.106e-3, 2e-5) << "what the gap rule's drop costs (MEASURED 2026-12-19: 1.106 mHa)";
+    fs::remove_all(dir);
+}
+
 // THE 'n' FLAG ON A REAL SCF TRACE (OpenWork §3 row 218, remainder (1); controller 2026-12-19, option B).
 // ⚠ A CONTRIVED NEAR-NULL, NOT A PHYSICS CASE: two H nuclei 0.05 bohr apart, each carrying only s exponents 0.01 and 0.05, with an
 // excitation held by the stated fill.  Nothing physical is claimed for this "H2"; it exists because no suite case parks a hole level in

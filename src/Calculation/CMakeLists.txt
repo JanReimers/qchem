@@ -4,7 +4,7 @@
 # there).  The Imp #includes nlohmann/json for the two json factories, so the json include lands here.
 target_sources(qchem PRIVATE Imp/MoleculeCalculation.C Imp/Calculation.C
     Imp/AtomCalculation.C Imp/SolidCalculation.C Imp/SolidSetup.C Imp/MoleculeSetup.C Imp/AtomSetup.C Imp/ValenceBasisGen.C Imp/Materials.C Imp/SolidState.C Imp/SCFState.C Imp/StateDensity.C Imp/SolidGeometryModel.C Imp/MoleculeGeometryModel.C Imp/BOSurface.C Imp/StateView.C Imp/BandFields.C Imp/DeckJson.C Imp/DeckResolve.C Imp/DeckFiles.C Imp/DeckFactory.C Imp/DeckRun.C Internal/Imp/DeckHelpers.C Internal/Imp/DeckAdmission.C Internal/Imp/DeckRelax.C Imp/PseudoAtomOrbital.C Imp/AuditFootprint.C Imp/SetupDecisions.C Imp/SCFRecipe.C Imp/BasisMenu.C Imp/RasterPilotXC.C Imp/RasterPilotBall.C Imp/BeckeMeshClimb.C Imp/XCRoutePolicy.C Imp/Policy.C Imp/ConditioningVerdictPolicy.C Imp/PPBasisCorePolicy.C Imp/BasisKindPolicy.C Imp/KindDefaultsPolicy.C Imp/DispersionPolicy.C Imp/PartitionPolicy.C Imp/StatedOccupationPolicy.C Imp/GDMEnergyFloorPolicy.C Imp/PairRoutingNearNullPolicy.C
-    Imp/NearNullTracePolicy.C Imp/BasisUsageHistory.C Imp/GeometryOptimizer.C Imp/WyckoffMap.C)
+    Imp/NearNullTracePolicy.C Imp/OrthoDropFloorPolicy.C Imp/BasisUsageHistory.C Imp/GeometryOptimizer.C Imp/WyckoffMap.C)
 # qchem.Materials reads the `pp` (pseudopotential set name) field of src/Structure/Data/materials.json at run time; the set is qchem.Pseudopotential.Set's.
 # The structure fields are qcStructure's (qchem.StructureData).
 target_compile_definitions(qchem PRIVATE ${StructureDataPath})
@@ -55,6 +55,7 @@ target_sources(qchem PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES
     GDMEnergyFloorPolicy.C                # a GDM line search at the energy's noise floor switches to [F,D] acceptance (lane B 2026-12-02)
     PairRoutingNearNullPolicy.C           # the pair routing against the near-null overlap directions; switches a derived route (lane S 2026-12-18)
     NearNullTracePolicy.C                 # the near-null level of the SCF trace's nnW column (lane S 2026-12-19)
+    OrthoDropFloorPolicy.C                # the overlap eigenvalue floor lambda_min the frames drop under, per block (lane S 2026-12-19)
     BasisUsageHistory.C                   # the run report's scf.basisUsage: usage + its per-iteration history, under a ~1 MB cap (lane B 2026-12-02)
     BasisMenu.C                           # which orbital bases a structure admits: the front ends' menu (lane G 2026-11-21)
     XCRhoPolicy.C

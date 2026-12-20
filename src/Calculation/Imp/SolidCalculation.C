@@ -81,7 +81,14 @@ const Hamiltonian::Ham_RealBlock& RealBlockOf(const Hamiltonian::tHamiltonian<dc
 //! re-derived at the site: the run's solvers (\c CalculationImp::Frames, lent to every wave function), the bands at the converged D, the adopted and
 //! audited saved blocks.  \a numBands is the SCF solve's partial eigensolve (QE's nbnd), the wave function's alone: a frame that needs
 //! every eigenpair leaves it 0.
-OrthoChoice RunOrtho(const RunOptions& opts, size_t numBands=0) {return {.ortho=*opts.ortho, .tol=opts.SolverTruncation(), .numBands=numBands};}
+//! The run's ortho choice for a frame on an S no basis caches (a saved state's): Auto takes a UNIFORM floor (a stated orthoTol, else the gap
+//! rule's absolute floor, else the precision floor); the per-block gap floors need a basis's spectrum (policy OrthoDropFloor, \c Frames()).
+OrthoChoice RunOrtho(const RunOptions& opts, size_t numBands=0)
+{
+    OrthoChoice c{.ortho=*opts.ortho, .tol=opts.SolverTruncation(), .numBands=numBands};
+    if (c.ortho==qchem::Auto) c.tol=policy::UniformOrthoFloor({opts.orthoTol, opts.orthoGapRule});
+    return c;
+}
 } //anon
 namespace {
 //! The occupation rule a stage's \a params state, as the iterator converts it: what the response's reference reads (lastOccupation).
@@ -922,7 +929,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             qchem::report::Set("nFunctions", (long)BasisView()->GetNumFunctions());
             if (opts.orthoTol>0.0)   // the floor's readers: the trim always, the ortho solver only when it truncates
                 qchem::report::Set("orthoTol", {{"value", opts.orthoTol}, {"solverTruncates", opts.SolverTruncation()>0.0}});
-            nRedundant=BasisSet::ReportConditioning(*BasisView());
+            nRedundant=BasisSet::ReportConditioning(*BasisView(), policy::UniformOrthoFloor(FramesOrthoFloor()));
         }
         if (nRedundant>0)
             qchem::report::Log("basis is rank-deficient ("+std::to_string(nRedundant)+" redundant functions, see basis.redundant)");
@@ -1422,6 +1429,7 @@ SolidCalculation::~SolidCalculation()
 
 //! The frames' hook (\c CalculationImp): the deck's ortho with the SCF's partial eigensolve (the spectrum is the run's basis's own).
 OrthoChoice SolidCalculation::FramesOrtho() const {return RunOrtho(itsImp->setup->opts, itsImp->setup->opts.solid.numBands);}
+policy::OrthoFloorInputs SolidCalculation::FramesOrthoFloor() const {return {itsImp->setup->opts.orthoTol, itsImp->setup->opts.orthoGapRule};}
 std::optional<std::string> SolidCalculation::NoNearNullTraceBecause() const
 {
     if (itsImp->setup->planeWave) return "a plane-wave basis is orthonormal (S = 1 has no near-null direction, and is never diagonalised)";

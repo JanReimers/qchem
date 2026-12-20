@@ -117,10 +117,10 @@ TEST(OverlapSpectrum, IsBuiltOnlyWhenASolverAsksAndThenOnlyOnce)
         << "plain Cholesky never reads the spectrum, so it must never build it";
     EXPECT_EQ(SpectraBuiltDuring([&]
     {
-        std::unique_ptr<LASolver<double>>(LASolver<double>::Factory(qchem::Auto))->SetBasisOverlap(sp);    // gap analysis + Eigen fallback
-        std::unique_ptr<LASolver<double>>(LASolver<double>::Factory(qchem::Eigen, -1.0))->SetBasisOverlap(sp);
-        (void)AnalyzeOverlap(sp); (void)PivotedCholeskyDrops(sp);
-    }), 1.0) << "Auto, its Eigen fallback, a second Eigen frame and the conditioning analysis share ONE diagonalisation";
+        std::unique_ptr<LASolver<double>>(LASolver<double>::Factory(qchem::Auto, 1e-6))->SetBasisOverlap(sp);   // the count under its floor
+        std::unique_ptr<LASolver<double>>(LASolver<double>::Factory(qchem::Eigen, 1e-6))->SetBasisOverlap(sp);
+        (void)AnalyzeOverlap(sp); (void)PivotedCholeskyDropsBelow(sp, 1e-6);
+    }), 1.0) << "Auto's count, an Eigen frame, the conditioning analysis and the count detector share ONE diagonalisation";
 }
 
 TEST(OverlapSpectrum, ASolverOnTheSpectrumAnswersBitForBitAsOnTheMatrix)
@@ -130,12 +130,12 @@ TEST(OverlapSpectrum, ASolverOnTheSpectrumAnswersBitForBitAsOnTheMatrix)
     hmat_t<double> H(3); H(0,0)=-1.0; H(1,1)=-0.5; H(2,2)=0.2; H(0,1)=0.1; H(1,2)=-0.05; H(0,2)=0.03;
     for (qchem::Ortho o : {qchem::Auto, qchem::Eigen, qchem::CholeskyPivoted})
     {
-        const std::unique_ptr<LASolver<double>> a(LASolver<double>::Factory(o, -1.0)), b(LASolver<double>::Factory(o, -1.0));
+        const std::unique_ptr<LASolver<double>> a(LASolver<double>::Factory(o, 1e-6)), b(LASolver<double>::Factory(o, 1e-6));
         a->SetBasisOverlap(S); b->SetBasisOverlap(sp);
         const auto [Ca, ea]=a->Solve(H);
         const auto [Cb, eb]=b->Solve(H);
         ASSERT_EQ(ea.size(), eb.size()) << "ortho " << int(o);
         for (size_t i=0;i<ea.size();i++) EXPECT_EQ(ea[i], eb[i]) << "ortho " << int(o) << " eigenvalue " << i;   // the same eigen call: no roundoff
     }
-    EXPECT_EQ(PivotedCholeskyDrops<double>(S), PivotedCholeskyDrops(sp));
+    EXPECT_EQ(PivotedCholeskyDropsBelow(OverlapSpectrum<double>{ReadOnly<hmat_t<double>>(hmat_t<double>(S))}, 1e-6), PivotedCholeskyDropsBelow(sp, 1e-6));
 }

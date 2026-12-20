@@ -390,9 +390,8 @@ namespace qchem {
     enum Ortho {
         Cholesky, Eigen, SVD, Auto, CholeskyPivoted, Orthonormal
     };
-    template <class T> std::vector<size_t> PivotedCholeskyDrops(const hmat_t<T>& S);
     template <class T> std::vector<size_t> PivotedCholeskyDrops(const hmat_t<T>& S, double tol);
-    template <class T> std::vector<size_t> PivotedCholeskyDrops(const OverlapSpectrum<T>& S);
+    template <class T> std::vector<size_t> PivotedCholeskyDropsBelow(const OverlapSpectrum<T>& S, double lambdaMin);
 }
 template <class T> class LASolver {
 public:

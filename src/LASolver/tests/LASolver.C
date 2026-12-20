@@ -194,42 +194,60 @@ static rsmat_t make_indefinite3()
     return S;
 }
 
-// Explicit Eigen with AUTO tolerance (Factory tol < 0): gap detection drops the near-null mode, no user tol.
-TEST(LASolverAuto, EigenAutoDropsCleanNearNull)
+// Eigen at an explicit eigenvalue floor drops the near-null mode under it and keeps a well-conditioned S whole.
+TEST(LASolverAuto, EigenAtAFloorDropsCleanNearNull)
 {
-    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::Eigen, -1.0));
+    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::Eigen, 1e-6));
     s->SetBasisOverlap(make_nearnull3());
-    EXPECT_EQ(s->GetOrthoDim(), 2u);   // 3 -> 2: the ~1e-8 mode dropped at the clean gap
+    EXPECT_EQ(s->GetOrthoDim(), 2u);   // 3 -> 2: the ~1e-8 mode is under the floor
 }
-TEST(LASolverAuto, EigenAutoKeepsWellConditioned)
+TEST(LASolverAuto, EigenAtAFloorKeepsWellConditioned)
 {
-    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::Eigen, -1.0));
+    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::Eigen, 1e-6));
     s->SetBasisOverlap(make_S3());
     EXPECT_EQ(s->GetOrthoDim(), 3u);
 }
-// AUTO (the default): a near-null overlap -> it picks canonical Eigen and drops the mode.
-TEST(LASolverAuto, AutoPicksEigenOnNearNull)
+// AUTO (user rulings 2026-12-19, "redefine Auto", "2. (A) Eigen"): n_drop = the eigenvalues under the STATED floor; when any drop, the
+// frame is the CANONICAL one (Eigen at that floor), not a pivoted AO selection.
+TEST(LASolverAuto, AutoDropsUnderItsFloorCanonically)
 {
-    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::Auto));
-    s->SetBasisOverlap(make_nearnull3());   // clean gap -> Eigen(auto)
+    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::Auto, 1e-6));
+    s->SetBasisOverlap(make_nearnull3());   // one eigenvalue ~1e-8 under 1e-6 -> one AO dropped
     EXPECT_EQ(s->GetOrthoDim(), 2u);
     rsmat_t Sp = s->Transform(make_nearnull3());
     EXPECT_EQ(Sp.rows(), 2u);
     for (size_t i=0;i<2;i++) for (size_t j=0;j<2;j++) EXPECT_NEAR(Sp(i,j), i==j?1.0:0.0, kTol);
+    std::unique_ptr<LASolver<double>> e(LASolver<double>::Factory(qchem::Eigen, 1e-6));
+    e->SetBasisOverlap(make_nearnull3());
+    rmat_t I(2,2,0.0); I(0,0)=I(1,1)=1.0;
+    const rmat_t Va=s->BackTransform(I), Ve=e->BackTransform(I);   // the same canonical frame, bit for bit
+    for (size_t i=0;i<3;i++) for (size_t j=0;j<2;j++) EXPECT_EQ(Va(i,j), Ve(i,j)) << i << "," << j;
+    std::unique_ptr<LASolver<double>> k(LASolver<double>::Factory(qchem::Auto, 1e-10));
+    k->SetBasisOverlap(make_nearnull3());   // the same S under a floor below its mode: nothing drops, plain Cholesky
+    EXPECT_EQ(k->GetOrthoDim(), 3u);
 }
-// AUTO on an INDEFINITE overlap -> Eigen(auto) force-drops the negative mode (Cholesky would fail).
+// AUTO on an INDEFINITE overlap: the negative eigenvalue is under any floor, so its AO drops (Cholesky would fail).
 TEST(LASolverAuto, AutoHandlesIndefinite)
 {
-    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::Auto));
+    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::Auto, 1e-8));
     s->SetBasisOverlap(make_indefinite3());
     EXPECT_EQ(s->GetOrthoDim(), 2u);
 }
-// AUTO on a WELL-conditioned overlap -> it picks Cholesky, full rank kept.
+// AUTO on a WELL-conditioned overlap -> plain Cholesky, full rank kept.
 TEST(LASolverAuto, AutoPicksCholeskyWellConditioned)
 {
-    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::Auto));
+    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::Auto, 1e-8));
     s->SetBasisOverlap(make_S3());
     EXPECT_EQ(s->GetOrthoDim(), 3u);
+}
+// The library derives no floor any more (user 2026-12-19: the gap rule's constants "should not be hard coded deep inside LASolver"):
+// a negative tolerance, the old "auto" signal, THROWS for every truncating ortho.
+TEST(LASolverAuto, ANegativeFloorThrows)
+{
+    for (qchem::Ortho o : {qchem::Auto, qchem::CholeskyPivoted})
+        EXPECT_THROW(std::unique_ptr<LASolver<double>>(LASolver<double>::Factory(o, -1.0)), std::invalid_argument) << int(o);
+    std::unique_ptr<LASolver<double>> e(LASolver<double>::Factory(qchem::Eigen, -1.0));
+    EXPECT_THROW(e->SetBasisOverlap(make_nearnull3()), std::invalid_argument);
 }
 // EXPLICIT Cholesky is PLAIN -- it never truncates, even a near-null PSD overlap (the escape hatch for
 // relativistic bases where mode-dropping is invalid).  It factors it (ill-conditioned but full rank).
@@ -255,14 +273,18 @@ TEST(LASolverAuto, CholeskyPivotedKeepsWellConditioned)
     s->SetBasisOverlap(make_S3());          // well-conditioned -> keep all 3
     EXPECT_EQ(s->GetOrthoDim(), 3u);
 }
-// The BASIS-NEUTRAL detector: gap-count -> which functions are redundant (original indices), no ortho.
-TEST(LASolverAuto, PivotedCholeskyDropsDetector)
+// The BASIS-NEUTRAL count detector Auto uses: the COUNT from the eigenvalues under the floor, WHICH from the pivot order.
+TEST(LASolverAuto, PivotedCholeskyDropsBelowAFloor)
 {
-    auto drops = qchem::PivotedCholeskyDrops<double>(make_nearnull3());
-    EXPECT_EQ(drops.size(), 1u);              // one redundant dimension (the ~1e-8 near-null pair)
+    const OverlapSpectrum<double> near{ReadOnly<hmat_t<double>>(make_nearnull3())}, well{ReadOnly<hmat_t<double>>(make_S3())};
+    auto drops = qchem::PivotedCholeskyDropsBelow(near, 1e-6);
+    EXPECT_EQ(drops.size(), 1u);              // one eigenvalue (~1e-8) under the floor
     EXPECT_LT(drops[0], 3u);                  // a valid original index
-    auto none = qchem::PivotedCholeskyDrops<double>(make_S3());
-    EXPECT_TRUE(none.empty());                // well-conditioned -> nothing to drop
+    EXPECT_TRUE(qchem::PivotedCholeskyDropsBelow(near, 1e-10).empty());   // a floor below the mode drops nothing
+    EXPECT_TRUE(qchem::PivotedCholeskyDropsBelow(well, 1e-6).empty());
+    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::Auto, 1e-6));
+    s->SetBasisOverlap(near);
+    EXPECT_EQ(s->GetOrthoDim(), 3u-drops.size()) << "Auto keeps n - (the detector's drops)";
 }
 // The EXPLICIT-tol detector (pin 22's vet-stage trim iterates on it) drops exactly what the ortho path drops
 // at the same orthoTol: the near-null pair loses one member at a floor above its residual, nothing at a floor
@@ -297,24 +319,16 @@ TEST(LASolverAuto, PivotedCholeskyBreaksARoundoffTieToTheLowestIndex)
     EXPECT_EQ(qchem::PivotedCholeskyDrops<double>(pair(0.0, 0.0), 1e-4), two);
     EXPECT_EQ(qchem::PivotedCholeskyDrops<double>(pair(1e-14, 0.0), 1e-4), two) << "a roundoff nudge to AO 1";
     EXPECT_EQ(qchem::PivotedCholeskyDrops<double>(pair(0.0, 1e-14), 1e-4), two) << "a roundoff nudge to AO 2";
-    EXPECT_EQ(qchem::PivotedCholeskyDrops<double>(pair(0.0, 0.0)), two) << "the gap-count detector, same rule";
+    {
+        const OverlapSpectrum<double> sp{ReadOnly<hmat_t<double>>(pair(0.0, 0.0))};
+        const double floor=std::sqrt(sp.Eigenvalues()[0]*sp.Eigenvalues()[1]);   // between the one near-null eigenvalue and the rest
+        EXPECT_EQ(qchem::PivotedCholeskyDropsBelow(sp, floor), two) << "the count detector, same tie rule";
+    }
     EXPECT_EQ(qchem::PivotedCholeskyDrops<double>(pair(0.0, 1e-6), 1e-4), std::vector<size_t>{1}) << "a real difference decides";
     std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::CholeskyPivoted, 1e-4));
     s->SetBasisOverlap(pair(0.0, 1e-14));
     EXPECT_EQ(s->GetOrthoDim(), 3u);
 }
-// AUTO pivot tol (Factory tol<0): the gap-middle rule finds the ~1e-8/1 gap and drops the near-null mode,
-// and leaves a well-conditioned basis untouched -- no user tol.
-TEST(LASolverAuto, CholeskyPivotedAutoGapMiddle)
-{
-    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::CholeskyPivoted, -1.0));
-    s->SetBasisOverlap(make_nearnull3());
-    EXPECT_EQ(s->GetOrthoDim(), 2u);        // gap-middle tol drops the ~1e-8 mode
-    std::unique_ptr<LASolver<double>> s2(LASolver<double>::Factory(qchem::CholeskyPivoted, -1.0));
-    s2->SetBasisOverlap(make_S3());
-    EXPECT_EQ(s2->GetOrthoDim(), 3u);       // no gap -> keep all
-}
-
 // ---------------------------------------------------------------------------
 //  Ortho::Orthonormal (S = I, the plane-wave basis) and its PARTIAL eigensolve (numBands, QE's nbnd)
 // ---------------------------------------------------------------------------
