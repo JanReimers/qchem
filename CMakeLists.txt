@@ -652,13 +652,14 @@ else()
 endif()
 set(CMAKE_CXX_FLAGS_DEBUG   "-g -O0")
 # THE NaN TRAP (QCHEM_FPTRAP; user 2026-12-20: "Is there a way to have any and all nans to just throw?"; recipe doc/Records/FPTrap.md).
-# ON in the RelChecked tree, off elsewhere.  The mains arm FE_INVALID (qchem.FPTrap), so the instruction that MAKES a NaN raises SIGFPE
+# OFF by default until the RelChecked short tier runs trap-free (controller 2026-12-20: the fixes flip it to ${QCHEM_RELCHECKED}); turn it on
+# with -DQCHEM_FPTRAP=ON.  The mains arm FE_INVALID (qchem.FPTrap), so the instruction that MAKES a NaN raises SIGFPE
 # and the handler prints a backtrace.  It changes NO codegen: the tree keeps clang's default -ffp-exception-behavior=ignore.  maytrap
 # (which stops the optimizer computing a lane it then discards) was tried first and REFUSED by Enzyme: it turns every FP op into a
 # constrained intrinsic, which Enzyme at the pin cannot differentiate, and an Enzyme TU inherits it from every BMI it imports (qchem.Types'
 # Vector3D in BeckePartition), so no per-file exemption works.  So a trap in code that guards the NaN (`x>0 ? sqrt(x) : 0`, vectorized
 # with both arms computed) is a CODEGEN false positive, recognised by reading the guard at the site (doc/Records/FPTrap.md).
-option(QCHEM_FPTRAP "Arm the hardware NaN trap (FE_INVALID -> SIGFPE + backtrace) in the test mains and rundeck" ${QCHEM_RELCHECKED})
+option(QCHEM_FPTRAP "Arm the hardware NaN trap (FE_INVALID -> SIGFPE + backtrace) in the test mains and rundeck" OFF)
 
 # A class that marks SOME overrides `override` and leaves others unmarked is an ERROR (user ruling 2026-11-19, lane H's
 # warning cleanup).  clang raises -Winconsistent-missing-override only then, and in a module interface it is re-reported by

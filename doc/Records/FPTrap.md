@@ -20,7 +20,7 @@ work."  Approach left to the controller and lane A; built by lane G (branch `lan
   does not.
 - **Where it is armed:** the three gtest mains (`IntegrationTests/`, `src/Common/tests/`, `src/BasisSet/Radial/tests/`) and `rundeck`.
   It is a no-op unless the tree has `QCHEM_FPTRAP`.
-- **`QCHEM_FPTRAP` defaults to `QCHEM_RELCHECKED`**: ON in the RelChecked tree, off elsewhere.  It defines `QCHEM_FPTRAP` for
+- **`QCHEM_FPTRAP` is OFF by default** until the RelChecked short tier runs trap-free (controller 2026-12-20); then it defaults to `QCHEM_RELCHECKED`.  It defines `QCHEM_FPTRAP` for
   `Imp/FPTrap.C` only and changes NO codegen.
 - **Canary:** `UTCommon FPTrap.*`.
   - In a trap tree: 0/0 dies by SIGABRT with the handler's lines; quiet operations and infinities live; a suspension lets a 0/0 through
