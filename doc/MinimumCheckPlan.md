@@ -112,7 +112,18 @@ NEGATIVE where [F,D] starts to RISE (OpenWork G7: row ~16 onwards) and positive 
 `SCFIterator.C`'s trace (the facade states the column; the iterator lays it out), so it is sequenced with lane H's row-381 edit there; and the
 iterator must be handed the kernel factory by the facade (no hub change: `SCFIterator` is not protected).
 
-**M4 Step and continue.**  On an internal saddle: rotate the orbitals by exp(θv), θ from a 2-3 point energy line search, and run the stage again from
+**M4 Step and continue.** ✅ BUILT (lane A, 2026-12-20, lane-a-m4 edf6597d7; the facade half, its GDM line-search half still open).
+Measured, H₂O HF dzvp, the seed-rung saddle converged at MinFD 1e-4: λ_min −0.434 along HOMO → LUMO (4 → 5); ONE kick, the line search
+doubling from t = 0.1 to the first rise at 3.2 and taking the parabola's vertex t = 2.21 (π/√2 = 2.22, the HOMO ↔ LUMO swap at weight 2),
+E −75.2124 → −75.8159 on the line; re-converged in 22 iterations to −76.0229031956 (the 1e-4 gate) and checked a MINIMUM.  No iterator face
+was needed: the rotated density re-enters as a WorkingDensity start (`Response::MakeRotatedDensity`, the exact rotation per block, gated
+against the M2 route to roundoff).  Steps only on the FINAL stage (the second ruling's proposal); policy rows `MinimumCheckStep` and the 2-kick
+cap.  Deviations: no vendored saddle (the 18-iteration producer is the gate); the rung-entered test asserts a final MINIMUM but at its
+default gate roundoff still leaves the saddle before the check runs, so it measures the check, not the step.  Unexercised: the cap and the
+"no trial lowered E" branch (no case reaches them yet).  REMAINS: the GDM line-search extension (lane-a-gdmspin 6064cdaa9), after lane H's
+row-381 part 1 lands in SCFIterator.C.
+
+The step as planned: on an internal saddle: rotate the orbitals by exp(θv), θ from a 2-3 point energy line search, and run the stage again from
 the rotated density.  First try: re-enter as a `SeedRole::WorkingDensity` seed (no new face; a restored idempotent D keeps the GDM rung).  If that
 loses the orbitals GDM needs, add one iterator face "continue from these orbitals" (SCFIterator is not a protected hub).  The 2-kick cap is a named
 safety cap, reported when it bites.  Gates: from the vendored saddle the run reaches −76.0229 Ha with one kick; `DZVP_H2O.HF_Ladder_ARungEntered…`
