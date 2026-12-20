@@ -32,6 +32,7 @@ import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.UnitCell;
 import qchem.Types;
 import qchem.Blaze;
+import qchem.Parallel;   // ScopedWorkerThreads (the series' thread-count identity gate)
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
@@ -484,6 +485,37 @@ void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what,
 }
 } // namespace
 
+//! THREAD-COUNT IDENTITY (lane S 2026-12-19, OpenWork §4 G9): the S / T / nuclear series threaded over rows and the set-blocked local
+//! Gaussian over ordered set pairs, each writing only its own pairs' term lists in image order and concatenated in order: the matrices
+//! from a FRESH basis (the series is cached per basis) at 1 and at 4 threads are bit-identical, at a non-TRIM k.
+TEST(LatticeSeries, TheSeriesAreBitIdenticalAcrossThreads_MnO)
+{
+    using Evaluators::PG_Cart_MnD::NR_Evaluator;
+    const UnitCell cell=MnOCell();
+    auto opForZ=[](int)
+    {
+        LatticeSum1E::GaussianFunction g; g.alpha=0.9;
+        g.terms.push_back({{0,0,0},-1.3});
+        g.terms.push_back({{2,0,0},0.4}); g.terms.push_back({{0,2,0},0.4}); g.terms.push_back({{0,0,2},0.4});
+        return g;
+    };
+    const auto phase=PhaseOf(rvec3_t(0.25,0.0,0.125));
+    auto build=[&](int threads)
+    {
+        std::shared_ptr<const BasisSet::Real_BS> bs(Factory(BasisSetData::VALENCE_LOWQ_VA, &cell, Engine::MnD, Angular::Cartesian));
+        const NR_Evaluator* ev=nullptr;
+        for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { ev=dynamic_cast<const NR_Evaluator*>(ibs); break; }
+        if (!ev) throw std::logic_error("TheSeriesAreBitIdenticalAcrossThreads: not a MnD block");
+        const ScopedWorkerThreads t(threads);
+        return std::vector<chmat_t>{ev->MakeOverlap(phase,cell), ev->MakeKinetic(phase,cell), ev->MakeNuclear(phase,cell,&cell),
+                                    ev->MakeLocalGaussian(phase,cell,&cell,opForZ)};
+    };
+    const std::vector<chmat_t> m1=build(1), m4=build(4);
+    const char* names[]={"overlap","kinetic","nuclear","local Gaussian"};
+    for (size_t o=0;o<m1.size();o++)
+        for (size_t i=0;i<m1[o].rows();i++) for (size_t j=i;j<m1[o].columns();j++)
+            ASSERT_EQ(dcmplx(m1[o](i,j)), dcmplx(m4[o](i,j))) << names[o] << " (" << i << "," << j << ")";
+}
 TEST(LatticeSeries, TheRResolvedRouteEqualsThePerKRoute_Si)  { SeriesEqualsPerK(BasisSetData::SIPP_SR, SiCell(),  "Si SIPP_SR"); }
 TEST(LatticeSeries, TheRResolvedRouteEqualsThePerKRoute_MnO) { SeriesEqualsPerK(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), "MnO valence (d LMultiplets)"); }
 //! MOLOPT: every contraction of an atom on one exponent vector, so an ExponentSet holds s, p and d members together (the case the

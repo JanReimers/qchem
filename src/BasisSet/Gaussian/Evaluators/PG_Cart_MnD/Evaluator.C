@@ -211,17 +211,27 @@ public:
         std::vector<size_t> start;   //!< per (i, j in indices(i)) pair, in LatticeSumPerK's order: its first term; one past the end last
         std::vector<Term>   terms;
     };
+    // THREADED over ROWS i (lane S 2026-12-19, OpenWork §4 G9 census: the first S/T/V build was 11 s serial on LiCoO2 k222 DZVP): row i's
+    // pairs (i, j >= i) fill their own term lists in image order, and the rows are concatenated in order afterwards -- the serial layout,
+    // bit for bit, at any thread count.
     template <class Kernel, class Images> LatticeSeries MakeLatticeSeries(const UnitCell& A, Kernel K, Images images) const
     {
-        LatticeSeries S;
-        for (auto i:indices())   // as LatticeSumPerK: each image term looks up in its own scratch store
-            for (auto j:indices(i))
+        const size_t n=size();
+        std::vector<std::vector<std::vector<LatticeSeries::Term>>> rows(n);   // rows[i][j-i]: pair (i, j)'s terms
+        RunBins(n, [&](size_t i)
+        {
+            rows[i].resize(n-i);
+            for (size_t j=i;j<n;j++)   // as LatticeSumPerK: each image term looks up in its own scratch store
             {
-                S.start.push_back(S.terms.size());
                 const rvec3_t cj=radials[j]->GetCenter();
-                images(i,j,A,[&](const ivec3_t& n, const rvec3_t& Roff)
-                                { const PrimitiveStore scratch; S.terms.push_back({n, K(i, j, radials[j]->AtCenter(cj+Roff), scratch)}); });
+                auto& t=rows[i][j-i];
+                images(i,j,A,[&](const ivec3_t& nimg, const rvec3_t& Roff)
+                                { const PrimitiveStore scratch; t.push_back({nimg, K(i, j, radials[j]->AtCenter(cj+Roff), scratch)}); });
             }
+        });
+        LatticeSeries S;
+        S.start.reserve(n*(n+1)/2+1);
+        for (const auto& row : rows) for (const auto& t : row) { S.start.push_back(S.terms.size()); S.terms.insert(S.terms.end(), t.begin(), t.end()); }
         S.start.push_back(S.terms.size());
         return S;
     }
@@ -432,19 +442,23 @@ public:
             return S;
         };
         const bool census=CollocateCensusOn();
-        size_t visits=0, builds=0, triples=0;   // census: (set pair, image, operator image) visits, Hermite3 builds, primitive triples
+        std::atomic<size_t> visits{0}, builds{0}, triples{0};   // census (diagnostic): (set pair, image, operator image) visits, Hermite3 builds, primitive triples
         std::vector<SetSlot> slots; slots.reserve(X.size());
         for (size_t x=0;x<X.size();x++) slots.push_back(slot(x));
-        std::vector<double> blk;
         // Every ORDERED set pair that holds a function pair j >= i (i in xa, j in xb); the scatter keeps exactly those, so each series
         // term is the per-function kernel's own (pair, image, operator images).  Sets that are contiguous function ranges in order (every
         // MOLOPT and segmented file) visit each set pair once; interleaved ones (a site's s and p on shared exponents with another set
         // between them) are visited in both orders, each keeping its own half.
-        for (size_t xa=0;xa<X.size();xa++)
-            for (size_t xb=0;xb<X.size();xb++)
+        // THREADED over the ordered set pairs (lane S 2026-12-19, OpenWork §4 G9 census: the first build was 34 s serial on LiCoO2 k222 DZVP).
+        // A function pair (i, j) has exactly ONE ordered set pair (i's set, j's set), so each set pair writes only its own pairs' term lists,
+        // in image order: the serial series, bit for bit, at any thread count.
+        const size_t nX=X.size();
+        RunBins(nX*nX, [&](size_t xab)
             {
+                const size_t xa=xab/nX, xb=xab%nX;
                 const SetSlot &Sa=slots[xa], &Sb=slots[xb];
-                if (Sb.fMax<Sa.fMin) continue;   // no j >= i in this orientation
+                if (Sb.fMax<Sa.fMin) return;   // no j >= i in this orientation
+                std::vector<double> blk;
                 const size_t i0=Sa.f0[0], j0=Sb.f0[0];
                 const GaussianRF& ra=*radials[i0];
                 const rvec3_t Ri=ra.GetCenter(), cj=radials[j0]->GetCenter();
@@ -490,19 +504,19 @@ public:
                                 }
                         }
                 });
-            }
+            });
         LatticeSeries S;
         S.start.reserve(perPair.size()+1);
         for (const auto& v : perPair) { S.start.push_back(S.terms.size()); S.terms.insert(S.terms.end(), v.begin(), v.end()); }
         S.start.push_back(S.terms.size());
         if (census)
         {
-            std::cout<<"[local-Gaussian census] "<<X.size()<<" ExponentSets over "<<sh.size()<<" contractions; "<<visits
-                     <<" (set pair, image, operator image) visits; "<<builds<<" Hermite3 builds for "<<triples<<" primitive triples; "
+            std::cout<<"[local-Gaussian census] "<<X.size()<<" ExponentSets over "<<sh.size()<<" contractions; "<<visits.load()
+                     <<" (set pair, image, operator image) visits; "<<builds.load()<<" Hermite3 builds for "<<triples.load()<<" primitive triples; "
                      <<S.terms.size()<<" series terms"<<std::endl;
             if (qchem::report::Depth()>0)
                 qchem::report::Set("localGaussianCensus", qchem::report::json{{"exponentSets",(long)X.size()},{"contractions",(long)sh.size()},
-                    {"visits",(long)visits},{"hermite3Builds",(long)builds},{"primitiveTriples",(long)triples},{"terms",(long)S.terms.size()}});
+                    {"visits",(long)visits.load()},{"hermite3Builds",(long)builds.load()},{"primitiveTriples",(long)triples.load()},{"terms",(long)S.terms.size()}});
         }
         return S;
     }
@@ -3964,13 +3978,13 @@ public:
             const LMultiplet* si=nullptr; const LMultiplet* sj=nullptr;
             size_t nIs=0, nJs=0;
             std::vector<size_t> want, slotOf;                           // encoded i*nn+j; slot -> want index
-            std::vector<dcmplx> s;                                      // the phase-summed value per wanted pair
             rmat_t cij, wmB;                                            // the screening MAGNITUDE and the fold multiplicities
             std::vector<size_t> here, iaHere, jbHere;                   // this task's kept pairs (want index, component-local slots)
             std::vector<double> wmHere, bHere;
             int lp=0; bool cube=false, active=false;
             rvec_t gi, gj;
             std::vector<std::vector<std::pair<ivec3_t,double>>> nb;     // this UNIT's memo rows per wanted pair, in task order (memo only)
+            std::vector<std::vector<dcmplx>> terms;                     // this UNIT's terms phase(n) wm b per wanted pair, in task order
         };
         // One work unit's result (a box-task chunk of one group; see ScatterUnit): its members' partial sums and memo rows, folded into h
         // and the memo per group in unit order after the parallel region.
@@ -4010,7 +4024,7 @@ public:
                 if (m0==mem.size()) { m0=k; l=lm; }
                 else if (lm!=l) throw std::logic_error("IntegratePotential: two LMultiplet pairs of one set pair route to different levels");
                 m.nIs=si.end-si.begin; m.nJs=sj.end-sj.begin;
-                m.s.assign(m.want.size(), dcmplx(0.0));
+                m.terms.assign(m.want.size(), {});
                 if (memo) m.nb.assign(m.want.size(), {});
                 m.cij=rmat_t(m.nIs,m.nJs,0.0); m.wmB=rmat_t(m.nIs,m.nJs,0.0);
                 m.slotOf.assign(m.nIs*m.nJs,0);
@@ -4038,7 +4052,7 @@ public:
                 for (size_t q=0;q<m.here.size();q++)
                 {
                     if (memo) m.nb[m.here[q]].emplace_back(n,m.bHere[q]);
-                    m.s[m.here[q]]+=phase(n)*(m.wmHere[q]*m.bHere[q]);
+                    m.terms[m.here[q]].push_back(phase(n)*(m.wmHere[q]*m.bHere[q]));
                 }
             };
             const std::vector<BoxTask>& gtasks=tl[mem[m0]].tasks;      // every member's (SetPairTaskGroups checked it)
@@ -4145,10 +4159,11 @@ public:
             U.M=std::move(M); U.level=l; U.live=true;
         };
         // THE FIXED PARTITION (lane S 2026-12-19, OpenWork §4 G9; the scatter's twin, CollocateDensityFolded).  A unit is a chunk of one
-        // group's box tasks; it writes only its own GatherUnit (partial sums and memo rows), so the units may run on any thread in any
-        // order.  The FOLD is serial and per group in unit (= task) order: h_ij = w * (sum over units of the unit's partial sum), the memo
-        // rows appended in task order (the order the whole-group walk wrote them).  Bit-identical at every thread count, serial included;
-        // the summation of h changed once (a sum of unit partial sums, roundoff).
+        // group's box tasks; it writes only its own GatherUnit (its terms and memo rows), so the units may run on any thread in any
+        // order.  The FOLD is serial and per group in unit (= task) order: h_ij = w * (the units' terms summed ONE BY ONE in task order),
+        // the memo rows appended in task order -- exactly the whole-group walk's sum and rows, so h is bit-identical to it and to a memo
+        // REPLAY (the same terms in the same order: a run where another block built the memo agrees bitwise, the ResponseKernel and
+        // RealComplexTerms gates), at every thread count.
         const std::vector<ScatterUnit> units=ScatterUnits(spg, tl);
         std::vector<GatherUnit> res(units.size());
         RunBins(units.size(), [&](size_t u){ integrateGroup(units[u].group, units[u].t0, units[u].t1, res[u]); });
@@ -4166,7 +4181,7 @@ public:
                     for (size_t q=0;q<m0k.want.size();q++)
                     {
                         dcmplx sum(0.0);
-                        for (size_t u=u0;u<u1;u++) if (res[u].live) sum+=res[u].M[k].s[q];
+                        for (size_t u=u0;u<u1;u++) if (res[u].live) for (const dcmplx& t : res[u].M[k].terms[q]) sum+=t;
                         const size_t key=m0k.want[q], i=key/nn, j=key%nn;
                         const dcmplx sk=sum*w;
                         h(i,j) = (i==j) ? dcmplx(std::real(sk),0.0) : sk;
