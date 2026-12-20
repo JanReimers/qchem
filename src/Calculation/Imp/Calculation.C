@@ -985,6 +985,57 @@ Outcome<BlockedMatrix, RestartRefusal> CalculationImp::RestoreStart(SavedState& 
     return O::Ok(D.TakeValue());
 }
 
+bool CalculationImp::RestoredStartOnGDM(bool sameGeometry, double kT)
+{
+    const bool gdm=sameGeometry && kT==0.0;
+    const std::string why =
+        gdm           ? "a same-geometry start at kT = 0, exact or warm, is at or next to the answer (user 2026-10-21; warm starts by the "
+                        "ruling of 2026-12-16 on OpenWork 3H; measured NaF coarse->fine 9 -> 2 iterations, H2O / O2 / O equal or one fewer)"
+      : !sameGeometry ? "an atom moved since the state was saved: the guidelines after a move are work in progress"
+      :                 "a smeared stage (kT > 0) restored from an integer state would let GDM engage at integer occupations and never "
+                        "apply the smearing (Si k222 kT 0.02: 6 mHa off the cold smeared run)";
+    policy::Report("RestoredStartRung", gdm ? "a Ladder enters at its GDM rung" : "a Ladder starts on its first rung", policy::Verdict::Choose, why);
+    return gdm;
+}
+
+void CalculationImp::ArmStart(bool exact, bool sameGeometry, double kT, SCFAccelerators::Type t)
+{
+    itsStartExact=exact;
+    itsStartSameGeometry=sameGeometry;
+    itsStartRestored=true;
+    itsStartOnGDM=RestoredStartOnGDM(sameGeometry, kT) && t==SCFAccelerators::Type::Ladder;   // the rung is a Ladder's: another accelerator has none
+}
+
+std::optional<RestartRefusal> CalculationImp::RestoreSkeleton(const std::string& path, const RestoreSteps& steps,
+                                                              const std::function<std::optional<RestartRefusal>(SavedState)>& build)
+try
+{
+    auto saved=steps.read(path);
+    if (!saved)
+    {
+        if (!steps.view) std::cout<<steps.tag<<"REFUSED ("<<path<<"): "<<saved.Error().details<<std::endl;
+        return saved.Error();
+    }
+    // A STATE SIZED FOR THIS TARGET: an unsized setup adopts the saved state's grids (the kind's SizedBySavedState), so an exact resume
+    // never re-pilots.  A restart files it as the kind's policy row; a view, which runs no SCF, records it.
+    std::string why;
+    if (steps.adopt(*saved, why))
+    {
+        if (steps.view) report::Set("adopted", why);
+        else
+        {
+            policy::Report(steps.adoptRow, steps.adoptDecided, policy::Verdict::Choose, why);
+            std::cout<<steps.tag<<"adopting "<<why<<std::endl;
+        }
+    }
+    return build(saved.TakeValue());
+}
+catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
+{
+    std::cout<<steps.refusedTag<<" REFUSED ("<<path<<"): "<<r.what()<<std::endl;
+    return RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()};
+}
+
 //====================================================================================================
 //  THE STAGE TAIL (V-CALC-IMP step D): what every kind did on its iterator alike, through its scalar-free face
 //====================================================================================================

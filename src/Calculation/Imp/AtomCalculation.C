@@ -497,36 +497,32 @@ std::shared_ptr<const AtomSetup> SizedBySavedState(const std::shared_ptr<const A
 
 Outcome<std::unique_ptr<StateView>, RestartRefusal>
 AtomCalculation::ViewState(const std::string& path, std::shared_ptr<const AtomSetup> setup)
-try
 {
+    std::unique_ptr<StateView> view;
+    const RestoreSteps steps{.tag="[atom view] ", .refusedTag="[atom view]", .view=true, .read=ReadState,
+                             .adopt=[&](const SavedState& s, std::string& why){ auto a=SizedBySavedState(setup, s, why); if (a) setup=std::move(a); return bool(a); }};
+    auto refused=RestoreSkeleton(path, steps, [&](SavedState saved) -> std::optional<RestartRefusal>
+    {
+        std::unique_ptr<AtomCalculation> c(new AtomCalculation(BuildOnly{}, std::move(setup), nullptr));
+        {
+            qchem::report::Scope basis("basis");
+            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC)));
+        }
+        auto judged=c->JudgeView(saved);
+        if (!judged) return judged.Error();
+        std::vector<StateBlock> blocks=c->StateBlocks(false);
+        auto D=CheckedBlockedDensity(saved, blocks);
+        if (!D) return D.Error();
+        c->itsRestored=D->AllReal();
+        std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->RestoredDensity();
+        const auto* up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
+        const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
+        if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
+        view=std::make_unique<StateView>(std::move(c), std::move(saved), judged.TakeValue(), std::move(blocks), std::move(rho), up, down);
+        return std::nullopt;
+    });
     using O=Outcome<std::unique_ptr<StateView>, RestartRefusal>;
-    auto saved=ReadState(path);
-    if (!saved) return O::Fail(saved.Error());
-    {
-        std::string why;
-        if (auto adopted=SizedBySavedState(setup, *saved, why)) { qchem::report::Set("adopted", why); setup=std::move(adopted); }   // an exact view
-    }
-    std::unique_ptr<AtomCalculation> c(new AtomCalculation(BuildOnly{}, std::move(setup), nullptr));
-    {
-        qchem::report::Scope basis("basis");
-        c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC)));
-    }
-    auto judged=c->JudgeView(*saved);
-    if (!judged) return O::Fail(judged.Error());
-    std::vector<StateBlock> blocks=c->StateBlocks(false);
-    auto D=CheckedBlockedDensity(*saved, blocks);
-    if (!D) return O::Fail(D.Error());
-    c->itsRestored=D->AllReal();
-    std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->RestoredDensity();
-    const auto* up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
-    const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
-    if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
-    return O::Ok(std::make_unique<StateView>(std::move(c), saved.TakeValue(), judged.TakeValue(), std::move(blocks), std::move(rho), up, down));
-}
-catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
-{
-    std::cout<<"[atom view] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
-    return Outcome<std::unique_ptr<StateView>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
+    return refused ? O::Fail(std::move(*refused)) : O::Ok(std::move(view));
 }
 
 Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>
@@ -540,42 +536,28 @@ AtomCalculation::Restart(const std::string& path, std::shared_ptr<const AtomSetu
 Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>
 AtomCalculation::PrepareRestart(const std::string& path, std::shared_ptr<const AtomSetup> setup, const SCFParams& params,
                                 Observer onIteration)
-try
 {
-    using O=Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>;
+    std::unique_ptr<AtomCalculation> c;
     const std::string tag="[atom restart] ";
-    auto saved=ReadState(path);
-    if (!saved)
+    const RestoreSteps steps{.tag=tag, .refusedTag="[atom restart]", .read=ReadState,
+                             .adopt=[&](const SavedState& s, std::string& why){ auto a=SizedBySavedState(setup, s, why); if (a) setup=std::move(a); return bool(a); },
+                             .adoptRow="RestartAdoptsGrids", .adoptDecided="the restart runs on the saved state's atom grids, no pilot"};
+    auto refused=RestoreSkeleton(path, steps, [&](SavedState state) -> std::optional<RestartRefusal>
     {
-        std::cout<<tag<<"REFUSED ("<<path<<"): "<<saved.Error().details<<std::endl;
-        return O::Fail(saved.Error());
-    }
-    {
-        std::string why;   // A STATE SIZED FOR THIS TARGET: an unsized setup adopts the saved state's grids (SizedBySavedState)
-        if (auto adopted=SizedBySavedState(setup, *saved, why))
+        c.reset(new AtomCalculation(BuildOnly{}, std::move(setup), std::move(onIteration)));
         {
-            policy::Report("RestartAdoptsGrids", "the restart runs on the saved state's atom grids, no pilot", policy::Verdict::Choose, why);
-            std::cout<<tag<<"adopting "<<why<<std::endl;
-            setup=std::move(adopted);
+            qchem::report::Scope basis("basis");
+            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC)));   // BuildGraph reuses it
         }
-    }
-    std::unique_ptr<AtomCalculation> c(new AtomCalculation(BuildOnly{}, std::move(setup), std::move(onIteration)));
-    {
-        qchem::report::Scope basis("basis");
-        c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC)));   // BuildGraph reuses it
-    }
-    SavedState state=saved.TakeValue();
-    auto D=c->RestoreStart(state, params, tag, path);   // the base's restore core: judged, checked, recorded, the start armed
-    if (!D) return O::Fail(D.Error());
-    c->itsRestored=D->AllReal();
-    c->BuildGraph();
-    c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, params.SmearingkT);   // the restore armed its start at this kT
-    return O::Ok(std::move(c));
-}
-catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
-{
-    std::cout<<"[atom restart] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
-    return Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
+        auto D=c->RestoreStart(state, params, tag, path);   // the base's restore core: judged, checked, recorded, the start armed
+        if (!D) return D.Error();
+        c->itsRestored=D->AllReal();
+        c->BuildGraph();
+        c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, params.SmearingkT);   // the restore armed its start at this kT
+        return std::nullopt;
+    });
+    using O=Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>;
+    return refused ? O::Fail(std::move(*refused)) : O::Ok(std::move(c));
 }
 
 } // namespace qchem

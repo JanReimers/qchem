@@ -2,6 +2,8 @@
 module qchem.BeckeMeshClimb;
 import std.compat;
 import qchem.Mesh.Recipe;
+import qchem.Reporting;
+import qchem.Policy;   // policy QuadratureMeshSettledByBound
 
 namespace qchem
 {
@@ -12,6 +14,59 @@ const MeshParams& BeckeMeshClimb::Mesh(const ClimbPoint& p) const
     auto it=meshes.find(p);
     if (it==meshes.end()) throw std::logic_error("BeckeMeshClimb::Mesh: a point the climb never handed out");
     return it->second;
+}
+
+report::json BeckeMeshClimb::StepRecord(const ClimbStep& step, const MeshNamer& name) const
+{
+    report::json j{{"axis",step.axisName},{"delivered",step.delivered},{"tailEstimate",step.tailEstimate},{"mesh",name(Mesh(step.rung))},
+                   {"reference",name(Mesh(step.reference))},{"over",step.over}};
+    if (step.beyond)
+    {
+        j["beyond"]=name(Mesh(*step.beyond)); j["d1"]=step.delivered; j["d2"]=step.beyondDelivered; j["r"]=step.ratio; j["d2AtRoundoff"]=step.beyondAtRoundoff;
+        for (const auto& f : step.further) j["further"].push_back({{"mesh",name(Mesh(f.rung))},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});
+    }
+    if (step.carried) {j["carried"]=true; j["r"]=step.ratio; if (!step.beyond) j["below"]=step.below;}
+    if (step.openAtEnd) {j["openAtEnd"]=true; j["measuredSum"]=step.measuredSum;}
+    j["climb"]=ClimbStepRecord(step, [&](const ClimbPoint& p){return name(Mesh(p));});   // the one step schema (V-PILOT-CLIMB step 5)
+    return j;
+}
+
+std::string BeckeMeshClimb::StepBracket(const ClimbStep& step, const MeshNamer& name) const
+{
+    std::ostringstream o;
+    o<<std::scientific<<std::setprecision(3);
+    if (step.carried)
+    {
+        o<<" [carried from the previous round's D: ";
+        if (step.beyond)
+        {
+            o<<"d2 "<<step.beyondDelivered<<" against "<<name(Mesh(*step.beyond));
+            for (const auto& f : step.further) o<<", further "<<f.delivered<<" against "<<name(Mesh(f.rung));
+        }
+        else o<<"the difference below "<<step.below;
+        if (step.beyondAtRoundoff) o<<", at its roundoff: estimate d1 + d2]";
+        else                       o<<", r = d2/d1 re-formed with this d1 "<<step.ratio<<"]";
+    }
+    else if (step.beyond)
+    {
+        o<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<name(Mesh(*step.beyond));
+        if (step.beyondAtRoundoff) o<<", at its roundoff: no change seen, estimate d1 + d2";
+        else                       o<<", r = d2/d1 "<<step.ratio;
+        for (const auto& f : step.further) o<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<name(Mesh(f.rung))<<(f.atRoundoff ? " (at its roundoff)" : "");
+        o<<"]";
+    }
+    return o.str();
+}
+
+void BeckeMeshClimb::ReportSettledByBound(double target, const MeshNamer& name) const
+{
+    for (const ClimbStep& step : result.steps)   // the bound is the audit, its assumption named
+        if (step.earlyBound>0.0 && !step.over)
+            policy::Report("QuadratureMeshSettledByBound", "the "+step.axisName+" axis settles "+name(Mesh(step.rung))+" by the early bound",
+                           policy::Verdict::Choose, std::format("assumed: later differences <= the largest measured one; bound {:.3e} (the measured sum + {} "
+                           "rung(s) left x the largest measured difference) under the target {:.3e}, so no look-past reference is built (user ruling "
+                           "2026-12-13)", step.earlyBound, step.rungsLeft, target), std::nullopt,
+                           report::json{{"bound",step.earlyBound},{"rungsLeft",step.rungsLeft},{"target",target},{"mesh",name(Mesh(step.rung))}});
 }
 
 namespace

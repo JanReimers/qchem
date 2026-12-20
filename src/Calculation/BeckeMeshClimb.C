@@ -22,6 +22,7 @@ import std.compat;
 export import qchem.Climb;               // ClimbResult, ClimbStep, ClimbDifference, ClimbRefusal
 export import qchem.Mesh.XCPolicy;       // MeshParams, BeckeLadderCalibration, AngularRuleMissing
 import qchem.Mesh.Recipe;                // MeshParams and the mesh kinds
+import qchem.Reporting;                  // report::json: a step's record
 
 export namespace qchem
 {
@@ -69,6 +70,22 @@ struct BeckeMeshClimb
     const qcMesh::MeshParams& Mesh(const ClimbPoint& p) const;
     //! The mesh the climb stopped at.
     const qcMesh::MeshParams& Stop() const {return Mesh(result.point);}
+
+    //! \name WHAT EVERY BECKE PILOT REPORTS OF A STEP (OOD-SOLID V-FACADE-HOIST (5), lane B 2026-12-19): the molecule's and the solid's pilot
+    //! wrote these line for line; a kind adds only its own keys (the solid's term and max|ΔH_xc|).  \a name spells a mesh (the molecule's
+    //! \c MeshName, the solid's \c BeckeName).
+    //!@{
+    using MeshNamer = std::function<std::string(const qcMesh::MeshParams&)>;
+    //! The step's json record: axis, delivered, tail estimate, mesh, reference, over; a look-past's d1/d2/r and further rungs; a carried
+    //! ratio; an open chain's measured sum; and the engine's one step schema (\c ClimbStepRecord) as `climb`.
+    report::json StepRecord(const ClimbStep& step, const MeshNamer& name) const;
+    //! The console's account of a step's look-past or carried ratio, " [...]" (empty for a plain difference), in the stream format the
+    //! pilot set (scientific, 3 digits).
+    std::string StepBracket(const ClimbStep& step, const MeshNamer& name) const;
+    //! POLICY QuadratureMeshSettledByBound (user ruling 2026-12-13): every step that settles on the early bound files it, with the bound's
+    //! assumption named, against \a target.
+    void ReportSettledByBound(double target, const MeshNamer& name) const;
+    //!@}
 };
 
 //! \brief THE BECKE CLIMB: from \a start, both axes against the rung above (\c BeckeAngularRungAbove, \c BeckeRadialRungAbove), to \a target,

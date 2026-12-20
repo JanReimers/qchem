@@ -337,6 +337,7 @@ struct SolidCalculation::Imp
     enum class GraphStart { Seed, Restored, Carried };
     GraphStart                                  graphStart = GraphStart::Seed;
     bool                                        graphStartExact = false;
+    bool                                        graphStartSameGeometry = true;   //!< no atom moved since the restored state was saved (RestoredStartOnGDM)
     SCFRecipe                                   stageRecipe = SCFRecipe::Auto;  //!< the CURRENT stage's recipe, as asked (qchem.SCFRecipe)
     SCFStageKind                                stageKind = SCFStageKind::Cold; //!< what the CURRENT stage starts from
     std::string                                 stageAskedBy;                   //!< who stated a non-Auto accelerator when it was not the caller ("" = the caller)
@@ -1300,6 +1301,7 @@ void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed,
     ++itsImp->dGeneration;   // a new seed or a restored D
     itsImp->graphStart = seed ? Imp::GraphStart::Carried : Imp::GraphStart::Seed;   // PrepareRestartAs marks a restore's build after it
     itsImp->graphStartExact = false;
+    itsImp->graphStartSameGeometry = true;
     const SolidSetup& S    = *itsImp->setup;
     const RunOptions& opts = S.opts;
 
@@ -1635,7 +1637,8 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
             else RefuseGradientConsumers(o.vxcFit, o.xcRho, t==T::GDM ? "GDM" : "Ladder");
         }
     }
-    if (chosen.forceGDMRung) ao.ladderStartOnGDM=true;
+    // A restored stage's GDM rung is armed in ao by the one rule (RestoredStartOnGDM) where the restore builds it: the Auto policy's
+    // forceGDMRung (a restored kT = 0 stage) is the same fact without the geometry, so it no longer overrides the rule.
     // A direct minimiser rotates the occupied block into the WHOLE virtual space, which a partial eigensolve never built.
     if (itsImp->setup->opts.solid.numBands>0 && (t==T::GDM || t==T::Ladder))
         throw std::invalid_argument("solid.numBands > 0 (a partial eigensolve) beside the GDM / Ladder accelerator: a direct minimiser needs "
@@ -1776,7 +1779,7 @@ void SolidCalculation::RebuildFromGraphStart(const SCFStage& stage)
             auto cd=RestoreDensity(*itsImp->restoredD, *BasisView(), itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized,
                                    itsImp->setup->densityMaker);
             if (!cd) throw std::logic_error("SolidCalculation::RebuildFromGraphStart: the restored state no longer restores onto this run's basis: "+cd.Error().details);
-            itsImp->accOpts.ladderStartOnGDM = stage.params.SmearingkT==0.0;
+            itsImp->accOpts.ladderStartOnGDM = RestoredStartOnGDM(itsImp->graphStartSameGeometry, stage.params.SmearingkT);   // the restore's rule again
             BuildStage("schedule stage 0: the restored state again, on the stage's own settings", stage.accelerator, stage.recipe,
                        cd.TakeValue(), stage.params, exact);
             itsImp->accOpts.ladderStartOnGDM = itsImp->setup->accParams.ladderStartOnGDM;
@@ -2298,63 +2301,53 @@ SolidCalculation::PrepareGeometryRestart(const std::string& path, std::shared_pt
 Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
 SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params,
                                    Observer onIteration, bool adopt, bool geometry)
-try
 {
     // A GEOMETRY CLIENT's restart (a resumed relax, pin 31): the setup as PrepareGeometryPoint makes it (the rigorous pilot start, the Becke
     // mesh that follows the atoms), then the saved state's grids adopted onto it -- its rung too -- so the point resumes exactly as it ran.
     if (geometry) setup=GeometryClientSetup(std::move(setup));
-    using O=Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>;
     const SCFAccelerators::Type accel=setup->opts.accelerator;
     const SCFRecipe recipe=setup->opts.recipe;
     const std::string tag="["+setup->opts.label+" restart] ";
-    auto refuse=[&](RestartRefusal r)
-    {
-        std::cout << tag << "REFUSED ("<<path<<"): "<<r.details<<std::endl;
-        return O::Fail(std::move(r));
-    };
-    auto saved=ReadSolidState(path);
-    if (!saved) return refuse(saved.Error());
-
+    std::unique_ptr<SolidCalculation> c;
     // A STATE SIZED FOR THIS TARGET (C2 step 3): an unresolved setup adopts the saved state's rasters and ball (SizedBySavedState).
+    const RestoreSteps steps{.tag=tag, .refusedTag="[solid restart]", .read=ReadSolidState,
+                             .adopt=[&](const SavedState& s, std::string& why){ auto a=SizedBySavedState(setup, s, why, geometry); if (a) setup=std::move(a); return bool(a); },
+                             .adoptRow="RestartAdoptsRasters", .adoptDecided="the restart runs on the saved state's rasters and ball, no pilot"};
+    auto refused=RestoreSkeleton(path, steps, [&](SavedState state) -> std::optional<RestartRefusal>
     {
-        std::string why;
-        if (auto adopted=SizedBySavedState(setup, *saved, why, geometry)) { std::cout<<tag<<"adopting "<<why<<std::endl; setup=std::move(adopted); }
-    }
-    std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
-    c->CalculationImp::OnIteration(std::move(onIteration));
-    c->itsImp->restoringASavedState=true;
-    if (geometry) c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;   // as PrepareGeometryPoint: its later pilot's target
-    // A restored density is at (or next to) the answer: a Ladder starts on its GDM rung (user 2026-10-21, OpenWork
-    // §3 "Ladder restart starts on the DIIS+Kerker rung").  For THIS stage only -- reset after Converge below.
-    // kT = 0 ONLY: a smeared stage restored from an integer state hands GDM an idempotent D', so GDM would ENGAGE and
-    // minimise with integer occupations, never applying the smearing (measured 2026-10-21, Si k222 kT 0.02: 6 mHa off the
-    // cold smeared run).  A smeared restart starts on DIIS, as it did before.
-    const Lattice_3D& reference=setup->lattice;
-    auto mol=setup->mol;
-    c->BuildPoint(std::move(setup), reference, std::move(mol));
-    c->itsImp->accOpts.ladderStartOnGDM = params.SmearingkT==0.0;
-    // Judged against the BUILT blocks (k, weight, size), not against a re-derivation of what they would be: the base's judgement
-    // (Calculation::JudgeRestart -- the comparison, the Löwdin carry at moved atoms, the EXACT RESUME / WARM START lines).
-    SavedState state=saved.TakeValue();
-    auto judged=c->JudgeRestart(state, params.SmearingFunction(), tag);
-    if (!judged) return O::Fail(judged.Error());
-    auto cd=RestoreDensity(state, *c->BasisView(), c->itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized, c->itsImp->setup->densityMaker);
-    if (!cd) return refuse(cd.Error());
-    const bool exact=judged->exact;
-    c->RecordRestart(*judged);
-    c->itsImp->restoredD=state;
-    c->BuildRun(cd.TakeValue(), params, accel, recipe, /*restored*/true, exact, adopt);
-    c->itsImp->graphStart=Imp::GraphStart::Restored;   // the standing graph's start: a stage 0 it does not stand for rebuilds from this restore
-    c->itsImp->graphStartExact=exact;
-    // The restored stage's accelerator is BUILT (BuildRun consumed the GDM-rung start); later stages on this calculation start as asked.
-    c->itsImp->accOpts.ladderStartOnGDM=c->itsImp->setup->accParams.ladderStartOnGDM;
-    if (exact && !adopt) c->itsImp->resumedFrom=state.summary.energy;   // the first Converge reports the resumed energy beside it
-    return O::Ok(std::move(c));
-}
-catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
-{
-    std::cout<<"[solid restart] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
-    return Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
+        c.reset(new SolidCalculation(BuildOnly{}));
+        c->CalculationImp::OnIteration(std::move(onIteration));
+        c->itsImp->restoringASavedState=true;
+        if (geometry) c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;   // as PrepareGeometryPoint: its later pilot's target
+        const Lattice_3D& reference=setup->lattice;
+        auto mol=setup->mol;
+        c->BuildPoint(std::move(setup), reference, std::move(mol));
+        // Judged against the BUILT blocks (k, weight, size), not against a re-derivation of what they would be: the base's judgement
+        // (Calculation::JudgeRestart -- the comparison, the Löwdin carry at moved atoms, the EXACT RESUME / WARM START lines).
+        auto judged=c->JudgeRestart(state, params.SmearingFunction(), tag);
+        if (!judged) return judged.Error();
+        // THE RESTORED START'S RUNG (the one rule, CalculationImp::RestoredStartOnGDM): for THIS stage only -- reset after BuildRun below.
+        c->itsImp->accOpts.ladderStartOnGDM = RestoredStartOnGDM(!judged->moved, params.SmearingkT);
+        auto cd=RestoreDensity(state, *c->BasisView(), c->itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized, c->itsImp->setup->densityMaker);
+        if (!cd)
+        {
+            std::cout<<tag<<"REFUSED ("<<path<<"): "<<cd.Error().details<<std::endl;
+            return cd.Error();
+        }
+        const bool exact=judged->exact;
+        c->RecordRestart(*judged);
+        c->itsImp->restoredD=state;
+        c->BuildRun(cd.TakeValue(), params, accel, recipe, /*restored*/true, exact, adopt);
+        c->itsImp->graphStart=Imp::GraphStart::Restored;   // the standing graph's start: a stage 0 it does not stand for rebuilds from this restore
+        c->itsImp->graphStartExact=exact;
+        c->itsImp->graphStartSameGeometry=!judged->moved;
+        // The restored stage's accelerator is BUILT (BuildRun consumed the GDM-rung start); later stages on this calculation start as asked.
+        c->itsImp->accOpts.ladderStartOnGDM=c->itsImp->setup->accParams.ladderStartOnGDM;
+        if (exact && !adopt) c->itsImp->resumedFrom=state.summary.energy;   // the first Converge reports the resumed energy beside it
+        return std::nullopt;
+    });
+    using O=Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>;
+    return refused ? O::Fail(std::move(*refused)) : O::Ok(std::move(c));
 }
 
 Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
@@ -2457,55 +2450,51 @@ rvec3vec_t PhaseProbe(const UnitCell& cell)
 
 Outcome<std::unique_ptr<StateView>, RestartRefusal>
 SolidCalculation::ViewState(const std::string& path, std::shared_ptr<const SolidSetup> setup)
-try
 {
-    using O=Outcome<std::unique_ptr<StateView>, RestartRefusal>;
-    auto saved=ReadSolidState(path);
-    if (!saved) return O::Fail(saved.Error());
+    std::unique_ptr<StateView> view;
+    const RestoreSteps steps{.tag="[solid view] ", .refusedTag="[solid view]", .view=true, .read=ReadSolidState,
+                             .adopt=[&](const SavedState& s, std::string& why){ auto a=SizedBySavedState(setup, s, why); if (a) setup=std::move(a); return bool(a); }};
+    auto refused=RestoreSkeleton(path, steps, [&](SavedState saved) -> std::optional<RestartRefusal>
     {
-        std::string why;
-        if (auto adopted=SizedBySavedState(setup, *saved, why)) { qchem::report::Set("adopted", why); setup=std::move(adopted); }   // warm: an exact view
-    }
-    std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
-    c->itsImp->restoringASavedState=true;
-    const Lattice_3D& reference=setup->lattice;
-    auto mol=setup->mol;
-    c->BuildPoint(std::move(setup), reference, std::move(mol));   // the basis the run used; BuildRun (the Hamiltonian) is never called
-    auto judged=c->JudgeView(*saved);
-    if (!judged) return O::Fail(judged.Error());
-    auto cd=RestoreDensity(*saved, *c->BasisView(), c->StateSpin(), c->itsImp->setup->densityMaker);
-    if (!cd) return O::Fail(cd.Error());
-    // THE CRYSTAL PARTS (the view's level and band fields, qchem.BandFields): a density of any weighted D on this basis is rebuilt as rho
-    // is, through the owner's density maker.  The owner lives as long as the view (it holds it), so the restorer may point at it.
-    using Restored=StateView::CrystalParts::Restored;
-    auto channels=[](std::unique_ptr<const qchem::ChargeDensity::cDM_CD> rho)
-    {
-        Restored r;
-        r.up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
-        r.down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
-        if (!r.up || !r.down) r.up=r.down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
-        r.rho=std::move(rho);
-        return r;
-    };
-    const SolidCalculation* owner=c.get();
-    StateView::CrystalParts crystal{
-        .restore=[owner, channels](const SavedState& st)
+        std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
+        c->itsImp->restoringASavedState=true;
+        const Lattice_3D& reference=setup->lattice;
+        auto mol=setup->mol;
+        c->BuildPoint(std::move(setup), reference, std::move(mol));   // the basis the run used; BuildRun (the Hamiltonian) is never called
+        auto judged=c->JudgeView(saved);
+        if (!judged) return judged.Error();
+        auto cd=RestoreDensity(saved, *c->BasisView(), c->StateSpin(), c->itsImp->setup->densityMaker);
+        if (!cd) return cd.Error();
+        // THE CRYSTAL PARTS (the view's level and band fields, qchem.BandFields): a density of any weighted D on this basis is rebuilt as rho
+        // is, through the owner's density maker.  The owner lives as long as the view (it holds it), so the restorer may point at it.
+        using Restored=StateView::CrystalParts::Restored;
+        auto channels=[](std::unique_ptr<const qchem::ChargeDensity::cDM_CD> rho)
         {
-            auto b=RestoreDensity(st, *owner->BasisView(), owner->StateSpin(), owner->itsImp->setup->densityMaker);
-            if (!b) throw std::logic_error("SolidCalculation::ViewState: a band D does not fit the view's own basis: "+b.Error().details);
-            return channels(b.TakeValue());
-        },
-        .probe=PhaseProbe(c->itsImp->lat->GetUnitCell()),
-        .mergeTol=c->itsImp->setup->opts.scf.MergeTol};
-    Restored rho=channels(cd.TakeValue());
-    std::vector<StateBlock> blocks=c->StateBlocks(false);
-    return O::Ok(std::make_unique<StateView>(std::move(c), saved.TakeValue(), judged.TakeValue(), std::move(blocks), std::move(rho.rho), rho.up, rho.down,
-                                             std::move(crystal)));
-}
-catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
-{
-    std::cout<<"[solid view] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
-    return Outcome<std::unique_ptr<StateView>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
+            Restored r;
+            r.up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
+            r.down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
+            if (!r.up || !r.down) r.up=r.down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
+            r.rho=std::move(rho);
+            return r;
+        };
+        const SolidCalculation* owner=c.get();
+        StateView::CrystalParts crystal{
+            .restore=[owner, channels](const SavedState& st)
+            {
+                auto b=RestoreDensity(st, *owner->BasisView(), owner->StateSpin(), owner->itsImp->setup->densityMaker);
+                if (!b) throw std::logic_error("SolidCalculation::ViewState: a band D does not fit the view's own basis: "+b.Error().details);
+                return channels(b.TakeValue());
+            },
+            .probe=PhaseProbe(c->itsImp->lat->GetUnitCell()),
+            .mergeTol=c->itsImp->setup->opts.scf.MergeTol};
+        Restored rho=channels(cd.TakeValue());
+        std::vector<StateBlock> blocks=c->StateBlocks(false);
+        view=std::make_unique<StateView>(std::move(c), std::move(saved), judged.TakeValue(), std::move(blocks), std::move(rho.rho), rho.up, rho.down,
+                                         std::move(crystal));
+        return std::nullopt;
+    });
+    using O=Outcome<std::unique_ptr<StateView>, RestartRefusal>;
+    return refused ? O::Fail(std::move(*refused)) : O::Ok(std::move(view));
 }
 
 
@@ -3457,31 +3446,14 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
             xcClimbBefore=climbed;
             const ClimbResult& climb=climbed.result;
             auto M=[&](const ClimbPoint& p) -> const qcMesh::MeshParams& {return climbed.Mesh(p);};
+            const BeckeMeshClimb::MeshNamer beckeName=[&](const qcMesh::MeshParams& m){return BeckeName(m);};
             for (const ClimbStep& step : climb.steps)
             {
                 std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<(std::string("XC mesh, ")+step.axisName)<<std::right<<" delivered "<<std::scientific
                          <<std::setprecision(3)<<measure<<" "<<step.delivered<<" (tail estimate "<<step.tailEstimate<<")";
                 const double hStep=onH ? step.delivered : distanceH(M(step.rung), M(step.reference)).Value().delivered;   // ruling part 1: always measured (both cached)
                 if (!onH) std::cout<<" [max|dH_xc| "<<hStep<<", reported]";
-                std::cout<<" on "<<BeckeName(M(step.rung))<<" against "<<BeckeName(M(step.reference));
-                if (step.carried)
-                {
-                    std::cout<<" [carried from the previous round's D: ";
-                    if (step.beyond)
-                {
-                    std::cout<<"d2 "<<step.beyondDelivered<<" against "<<BeckeName(M(*step.beyond));
-                    for (const auto& f : step.further) std::cout<<", further "<<f.delivered<<" against "<<BeckeName(M(f.rung));
-                }
-                    else             std::cout<<"the difference below "<<step.below;
-                    if (step.beyondAtRoundoff) std::cout<<", at its roundoff: estimate d1 + d2]";
-                    else                       std::cout<<", r = d2/d1 re-formed with this d1 "<<step.ratio<<"]";
-                }
-                else if (step.beyond)
-                {
-                    std::cout<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<BeckeName(M(*step.beyond))<<", r = d2/d1 "<<step.ratio;
-                    for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<BeckeName(M(f.rung))<<(f.atRoundoff ? " (at its roundoff)" : "");
-                    std::cout<<"]";
-                }
+                std::cout<<" on "<<BeckeName(M(step.rung))<<" against "<<BeckeName(M(step.reference))<<climbed.StepBracket(step, beckeName);
                 if (step.earlyBound>0.0) std::cout<<" [early bound: the measured sum + "<<step.rungsLeft<<" rung(s) left x the largest measured difference = "
                                                    <<step.earlyBound<<", assumed no unmeasured rung jumps by more (user ruling 2026-12-13)]";
                 std::cout<<"  ";
@@ -3494,21 +3466,10 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                 }
                 else             std::cout<<"OVER"<<std::endl;
                 std::cout<<std::defaultfloat<<std::setprecision(prec0);
-                terms.push_back({{"term","XC Becke mesh"},{"axis",step.axisName},{"measure",measure},{"delivered",step.delivered},{"maxAbsΔH",hStep},{"tailEstimate",step.tailEstimate},{"mesh",BeckeName(M(step.rung))},
-                                 {"reference",BeckeName(M(step.reference))},{"over",step.over}});
-                if (step.beyond) {terms.back()["beyond"]=BeckeName(M(*step.beyond)); terms.back()["d1"]=step.delivered; terms.back()["d2"]=step.beyondDelivered; terms.back()["r"]=step.ratio;
-                                  for (const auto& f : step.further) terms.back()["further"].push_back({{"mesh",BeckeName(M(f.rung))},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
-                if (step.carried) {terms.back()["carried"]=true; terms.back()["r"]=step.ratio; if (!step.beyond) terms.back()["below"]=step.below;}
-                if (step.openAtEnd) {terms.back()["openAtEnd"]=true; terms.back()["measuredSum"]=step.measuredSum;}
-                terms.back()["climb"]=ClimbStepRecord(step, [&](const ClimbPoint& p){return BeckeName(M(p));});   // the one step schema (V-PILOT-CLIMB step 5)
+                terms.push_back(climbed.StepRecord(step, beckeName));
+                terms.back()["term"]="XC Becke mesh"; terms.back()["measure"]=measure; terms.back()["maxAbsΔH"]=hStep;   // the solid's own keys
             }
-            for (const ClimbStep& step : climb.steps)   // POLICY QuadratureMeshSettledByBound (user ruling 2026-12-13): the bound is the audit, its assumption named
-                if (step.earlyBound>0.0 && !step.over)
-                    policy::Report("QuadratureMeshSettledByBound", "the "+step.axisName+" axis settles "+BeckeName(M(step.rung))+" by the early bound",
-                                   policy::Verdict::Choose, std::format("assumed: later differences <= the largest measured one; bound {:.3e} (the measured sum + {} "
-                                   "rung(s) left x the largest measured difference) under the target {:.3e}, so no look-past reference is built (user ruling "
-                                   "2026-12-13)", step.earlyBound, step.rungsLeft, xcTarget), std::nullopt,
-                                   report::json{{"bound",step.earlyBound},{"rungsLeft",step.rungsLeft},{"target",xcTarget},{"mesh",BeckeName(M(step.rung))}});
+            climbed.ReportSettledByBound(xcTarget, beckeName);   // POLICY QuadratureMeshSettledByBound (user ruling 2026-12-13)
             const char* end = climb.end==ClimbResult::End::Settled ? "settled"
                             : climb.end==ClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
             if (stated)
@@ -3926,7 +3887,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
         const SpinGroup g=itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
         auto cd=RestoreDensity(st, *BasisView(), g, itsImp->setup->densityMaker);
         if (!cd) throw std::logic_error("SolidCalculation::CalibrateRasters: the audited D does not restore onto the raised rasters: "+cd.Error().details);
-        itsImp->accOpts.ladderStartOnGDM = params.SmearingkT==0.0;
+        itsImp->accOpts.ladderStartOnGDM = RestoredStartOnGDM(/*sameGeometry: the pilot raised rasters, no atom moved*/true, params.SmearingkT);
         const bool pilotStated = asked!=AskedAccelerator();   // the Ladder above is the pilot's, not the caller's (the recipe's report says so)
         BuildRun(cd.TakeValue(), params, asked, itsImp->stageRecipe, /*restored*/true, /*exactResume*/false);
         if (pilotStated) itsImp->stageAskedBy="the raster pilot, a restored kT = 0 stage with no step cap";
@@ -4969,7 +4930,7 @@ SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFPa
         restart.MaxRelaxRo     =std::min(restart.MaxRelaxRo,      0.3);
     }
     const bool startedOnGDM=itsImp->accOpts.ladderStartOnGDM;
-    itsImp->accOpts.ladderStartOnGDM = params.SmearingkT==0.0;   // kT = 0 only (see Restart)
+    itsImp->accOpts.ladderStartOnGDM = RestoredStartOnGDM(/*sameGeometry: +-alpha at fixed atoms*/true, params.SmearingkT);   // the one rule
     const SCFParams& stageParams = reseed ? params : restart;
     {
         const FrozenHubbard frozen(target);

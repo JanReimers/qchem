@@ -121,7 +121,10 @@ inline void AdmitRecipe(SCFRecipe r, double kT, bool molecule)
 struct RecipeAccelerator
 {
     SCFAccelerators::Type type;
-    bool forceGDMRung = false;   //!< true: a restored kT = 0 Ladder enters at GDM (NaF 9 -> 2 iterations, CLAUDE.md)
+    //! true: a restored kT = 0 Ladder enters at GDM (NaF 9 -> 2 iterations, CLAUDE.md).  The chooser's record, held to the pre-B5 policy by
+    //! the golden table (tests/SCFRecipe.C); the solid ARMS the rung by the one rule, CalculationImp::RestoredStartOnGDM, which also asks
+    //! whether an atom moved (OOD-SOLID V-FACADE-HOIST (3), 2026-12-19).
+    bool forceGDMRung = false;
 };
 //! \brief THE ACCELERATOR (§3's accelerator column).  A stated \a asked (not Auto) is obeyed.  Otherwise:
 //!   a COLD or CARRIED stage -> Null, so the mixer runs its density history alone (R1.1: no Fock history beside it -- they fight,

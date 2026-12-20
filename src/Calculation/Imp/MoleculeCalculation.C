@@ -969,45 +969,14 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             over = over || step.over;
             std::cout<<tag<<"round "<<round<<"  "<<std::setw(8)<<std::left<<step.axisName<<std::right<<" delivered "<<std::scientific<<std::setprecision(3)
                      <<step.delivered<<" (tail estimate "<<step.tailEstimate<<") on "<<MeshName(M(step.rung))<<" against "<<MeshName(M(step.reference))
-                     <<(step.carried ? " [carried from the previous round's D: " : step.beyond ? " [one rung past: d2 " : "");
-            if (step.carried)
-            {
-                if (step.beyond)
-                {
-                    std::cout<<"d2 "<<step.beyondDelivered<<" against "<<MeshName(M(*step.beyond));
-                    for (const auto& f : step.further) std::cout<<", further "<<f.delivered<<" against "<<MeshName(M(f.rung));
-                }
-                else             std::cout<<"the difference below "<<step.below;
-                if (step.beyondAtRoundoff) std::cout<<", at its roundoff: estimate d1 + d2]";
-                else                       std::cout<<", r = d2/d1 re-formed with this d1 "<<step.ratio<<"]";
-            }
-            else if (step.beyond)
-            {
-                std::cout<<step.beyondDelivered<<" against "<<MeshName(M(*step.beyond));
-                if (step.beyondAtRoundoff) std::cout<<", at its roundoff: no change seen, estimate d1 + d2]";
-                else                       std::cout<<", r = d2/d1 "<<step.ratio;
-                for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<MeshName(M(f.rung))<<(f.atRoundoff ? " (at its roundoff)" : "");
-                if (!step.beyondAtRoundoff) std::cout<<"]";
-            }
+                     <<climbed.StepBracket(step, MeshName);
             if (step.openAtEnd) std::cout<<"  OPEN at the ladder's end: measured sum "<<step.measuredSum<<" (a lower bound), UNAUDITED, not raised;";
             std::cout<<"  "
                      <<(!step.over ? "meets " : stated ? "OVER, and the mesh is STATED: honoured, " : "OVER ")<<(onE ? "|ΔE| " : "max|ΔH| ")<<"target "
                      <<target<<std::endl<<std::defaultfloat<<std::setprecision(prec0);
-            steps.push_back({{"axis",step.axisName},{"delivered",step.delivered},{"tailEstimate",step.tailEstimate},{"mesh",MeshName(M(step.rung))},
-                             {"reference",MeshName(M(step.reference))},{"over",step.over}});
-            if (step.beyond) {steps.back()["beyond"]=MeshName(M(*step.beyond)); steps.back()["d1"]=step.delivered; steps.back()["d2"]=step.beyondDelivered; steps.back()["r"]=step.ratio; steps.back()["d2AtRoundoff"]=step.beyondAtRoundoff;
-                             for (const auto& f : step.further) steps.back()["further"].push_back({{"mesh",MeshName(M(f.rung))},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
-            if (step.carried) {steps.back()["carried"]=true; steps.back()["r"]=step.ratio; if (!step.beyond) steps.back()["below"]=step.below;}
-            if (step.openAtEnd) {steps.back()["openAtEnd"]=true; steps.back()["measuredSum"]=step.measuredSum;}
-            steps.back()["climb"]=ClimbStepRecord(step, [&](const ClimbPoint& p){return MeshName(M(p));});   // the one step schema (V-PILOT-CLIMB step 5)
+            steps.push_back(climbed.StepRecord(step, MeshName));
         }
-        for (const ClimbStep& step : climb.steps)   // POLICY QuadratureMeshSettledByBound (user ruling 2026-12-13): the bound is the audit, its assumption named
-            if (step.earlyBound>0.0 && !step.over)
-                policy::Report("QuadratureMeshSettledByBound", "the "+step.axisName+" axis settles "+MeshName(M(step.rung))+" by the early bound",
-                               policy::Verdict::Choose, std::format("assumed: later differences <= the largest measured one; bound {:.3e} (the measured sum + {} "
-                               "rung(s) left x the largest measured difference) under the target {:.3e}, so no look-past reference is built (user ruling "
-                               "2026-12-13)", step.earlyBound, step.rungsLeft, target), std::nullopt,
-                               report::json{{"bound",step.earlyBound},{"rungsLeft",step.rungsLeft},{"target",target},{"mesh",MeshName(M(step.rung))}});
+        climbed.ReportSettledByBound(target, MeshName);   // POLICY QuadratureMeshSettledByBound (user ruling 2026-12-13)
         const char* end = climb.end==ClimbResult::End::Settled ? "settled"
                         : climb.end==ClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
         rpt::Set("round", round); rpt::Set("from", MeshName(itsSetup->quadratureMesh)); rpt::Set("to", MeshName(climbed.Stop()));
@@ -1191,80 +1160,58 @@ MoleculeCalculation::Restart(const std::string& path, std::shared_ptr<const Mole
 Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>
 MoleculeCalculation::PrepareRestart(const std::string& path, std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf,
                                     Observer onIteration)
-try
 {
-    using O=Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>;
-    namespace rpt = qchem::report;
+    std::unique_ptr<MoleculeCalculation> c;
     const std::string tag="[molecule restart] ";
-    auto saved=ReadState(path);
-    if (!saved)
+    const RestoreSteps steps{.tag=tag, .refusedTag="[molecule restart]", .read=ReadState,
+                             .adopt=[&](const SavedState& s, std::string& why){ auto a=SizedBySavedState(setup, s, why); if (a) setup=std::move(a); return bool(a); },
+                             .adoptRow="RestartAdoptsMesh", .adoptDecided="the restart integrates on the saved state's XC mesh, no pilot"};
+    auto refused=RestoreSkeleton(path, steps, [&](SavedState state) -> std::optional<RestartRefusal>
     {
-        std::cout<<tag<<"REFUSED ("<<path<<"): "<<saved.Error().details<<std::endl;
-        return O::Fail(saved.Error());
-    }
-    // A STATE SIZED FOR THIS TARGET: an unsized setup adopts the saved state's mesh (SizedBySavedState).
-    {
-        std::string why;
-        if (auto adopted=SizedBySavedState(setup, *saved, why))
+        c.reset(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), std::move(onIteration)));
         {
-            qchem::policy::Report("RestartAdoptsMesh", "the restart integrates on the saved state's XC mesh, no pilot",
-                                  qchem::policy::Verdict::Choose, why);
-            std::cout<<tag<<"adopting "<<why<<std::endl;
-            setup=std::move(adopted);
+            qchem::report::Scope basis("basis");
+            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));   // BuildGraph reuses it
         }
-    }
-    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), std::move(onIteration)));
-    {
-        rpt::Scope basis("basis");
-        c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));   // BuildGraph reuses it
-    }
-    SavedState state=saved.TakeValue();
-    auto D=c->RestoreStart(state, scf, tag, path);   // the base's restore core: judged, checked, recorded, the start armed (its GDM rule)
-    if (!D) return O::Fail(D.Error());
-    c->itsCarry=std::make_unique<const SavedState>(std::move(state));   // judged and moved onto this basis by RestoreStart
-    c->BuildGraph();
-    c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, scf.SmearingkT);   // the restore armed its start at this kT
-    return O::Ok(std::move(c));
-}
-catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
-{
-    std::cout<<"[molecule restart] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
-    return Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
+        auto D=c->RestoreStart(state, scf, tag, path);   // the base's restore core: judged, checked, recorded, the start armed (its GDM rule)
+        if (!D) return D.Error();
+        c->itsCarry=std::make_unique<const SavedState>(std::move(state));   // judged and moved onto this basis by RestoreStart
+        c->BuildGraph();
+        c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, scf.SmearingkT);   // the restore armed its start at this kT
+        return std::nullopt;
+    });
+    using O=Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>;
+    return refused ? O::Fail(std::move(*refused)) : O::Ok(std::move(c));
 }
 
 Outcome<std::unique_ptr<StateView>, RestartRefusal>
 MoleculeCalculation::ViewState(const std::string& path, std::shared_ptr<const MoleculeSetup> setup)
-try
 {
+    std::unique_ptr<StateView> view;
+    const RestoreSteps steps{.tag="[molecule view] ", .refusedTag="[molecule view]", .view=true, .read=ReadState,
+                             .adopt=[&](const SavedState& s, std::string& why){ auto a=SizedBySavedState(setup, s, why); if (a) setup=std::move(a); return bool(a); }};
+    auto refused=RestoreSkeleton(path, steps, [&](SavedState saved) -> std::optional<RestartRefusal>
+    {
+        std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), nullptr));
+        {
+            qchem::report::Scope basis("basis");
+            c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));
+        }
+        auto judged=c->JudgeView(saved);
+        if (!judged) return judged.Error();
+        std::vector<StateBlock> blocks=c->StateBlocks(false);
+        auto D=CheckedBlockedDensity(saved, blocks);
+        if (!D) return D.Error();
+        // the saved D as the real blocks it is (CheckedBlockDensities refused a complex one with an imaginary part)
+        std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->DensityOn(*D);
+        const auto* up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
+        const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
+        if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
+        view=std::make_unique<StateView>(std::move(c), std::move(saved), judged.TakeValue(), std::move(blocks), std::move(rho), up, down);
+        return std::nullopt;
+    });
     using O=Outcome<std::unique_ptr<StateView>, RestartRefusal>;
-    namespace rpt = qchem::report;
-    auto saved=ReadState(path);
-    if (!saved) return O::Fail(saved.Error());
-    {
-        std::string why;
-        if (auto adopted=SizedBySavedState(setup, *saved, why)) { rpt::Set("adopted", why); setup=std::move(adopted); }   // the mesh is warm: an exact view
-    }
-    std::unique_ptr<MoleculeCalculation> c(new MoleculeCalculation(BuildOnly{}, setup, setup->MakePoint(), nullptr));
-    {
-        rpt::Scope basis("basis");
-        c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));
-    }
-    auto judged=c->JudgeView(*saved);
-    if (!judged) return O::Fail(judged.Error());
-    std::vector<StateBlock> blocks=c->StateBlocks(false);
-    auto D=CheckedBlockedDensity(*saved, blocks);
-    if (!D) return O::Fail(D.Error());
-    // the saved D as the real blocks it is (CheckedBlockDensities refused a complex one with an imaginary part)
-    std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->DensityOn(*D);
-    const auto* up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
-    const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
-    if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
-    return O::Ok(std::make_unique<StateView>(std::move(c), saved.TakeValue(), judged.TakeValue(), std::move(blocks), std::move(rho), up, down));
-}
-catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
-{
-    std::cout<<"[molecule view] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
-    return Outcome<std::unique_ptr<StateView>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
+    return refused ? O::Fail(std::move(*refused)) : O::Ok(std::move(view));
 }
 
 //====================================================================================================

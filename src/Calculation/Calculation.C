@@ -586,30 +586,36 @@ protected:
     //! the density's); THIS is the T-free half: whether the start is an EXACT RESUME, the same bit kept with the graph's start (so a first
     //! stage that rebuilds on another accelerator returns to it), and the one-shot rule that starts a Ladder on its GDM rung.
     //!@{
-    //! A start is set: \a exact = an exact resume, \a sameGeometry = no atom moved since the state was saved (an exact resume always).
-    //! THE RULE (user 2026-10-21, OpenWork §3 "Ladder restart starts on the DIIS+Kerker rung"; widened by the user's ruling of 2026-12-16 on
-    //! OpenWork §3H, "(a)"): a SAME-GEOMETRY start at kT = 0, exact or warm (a finer mesh, a warm-class setting), starts a Ladder (\a t) on its
-    //! GDM rung.  CLAUDE.md: "All same geometry restarts should either use GDM accelerator, or a DIIS->GDM ladder".  Lane A's measurement
-    //! (H2O and O2 triplet LDA, mesh 50/17 -> 70/23; the O atom, radial 30 -> 120): GDM from iteration 2 in the same or fewer iterations.
-    //! A start after an atom MOVED stays on the Ladder's first rung (the guidelines after a move are work in progress); a smeared stage
-    //! restored from an integer state would let GDM engage and never apply the smearing, so kT > 0 never arms it.  (The solid's restore
-    //! arms the rung at kT = 0 for any start, moved atoms included: SolidCalculation.)
-    void ArmStart(bool exact, bool sameGeometry, double kT, SCFAccelerators::Type t)
-    {
-        itsStartExact=exact;
-        itsStartSameGeometry=sameGeometry;
-        itsStartOnGDM=sameGeometry && kT==0.0 && t==SCFAccelerators::Type::Ladder;
-    }
+    //! \brief THE RESTORED START'S RUNG, ONE RULE FOR EVERY KIND (OOD-SOLID V-FACADE-HOIST (3); controller 2026-12-19 from the user's
+    //! 2026-12-17 "no odd man out across kinds"): does a start from a converged density (a restore, a pilot's re-convergence on raised grids,
+    //! a linear-response re-convergence) enter a Ladder at its GDM rung?  YES for a SAME-GEOMETRY start at kT = 0, exact or warm (user
+    //! 2026-10-21, OpenWork §3 "Ladder restart starts on the DIIS+Kerker rung"; widened to warm starts by the user's ruling of 2026-12-16 on
+    //! OpenWork §3H, "(a)"; CLAUDE.md: "All same geometry restarts should either use GDM accelerator, or a DIIS->GDM ladder").  NO after an
+    //! atom MOVED (the guidelines after a move are work in progress), and NO at kT > 0 (a smeared stage restored from an integer state hands
+    //! GDM an idempotent D', which it minimises at integer occupations, never applying the smearing: Si k222 kT 0.02, 6 mHa off).  Files the
+    //! decision as policy row \c RestoredStartRung.  Until 2026-12-19 the solid armed the rung at kT = 0 for ANY start, moved atoms included,
+    //! with no physics reason recorded; no test exercises a solid restore at moved atoms (short, long, panel, nightly), so the alignment moved
+    //! no number.  (A restored D that then LEAVES GDM's manifold is policy \c RestoredOffDirectMinManifold's, SolidCalculation::RunStage.)
+    static bool RestoredStartOnGDM(bool sameGeometry, double kT);
+    //! A RESTORED start is set: \a exact = an exact resume, \a sameGeometry = no atom moved since the state was saved (an exact resume
+    //! always).  A Ladder (\a t) built from it enters at its GDM rung when \c RestoredStartOnGDM says so.
+    void ArmStart(bool exact, bool sameGeometry, double kT, SCFAccelerators::Type t);
     bool StartExact() const {return itsStartExact;}   //!< the start the next \c BuildGraph consumes is an exact resume
-    void StartNotExact() {itsStartExact=false; itsStartSameGeometry=false;}   //!< a new start that is not a resume (a stage's carried density)
+    //! A new start that is not a resume (a stage's carried density).
+    void StartNotExact() {itsStartExact=false; itsStartSameGeometry=false; itsStartRestored=false;}
     //! The iterator was built from the start: its exactness is kept with the graph's start until the graph iterates.
     void KeepGraphStart()
     {
-        itsGraphStartExact=itsStartExact; itsGraphStartSameGeometry=itsStartSameGeometry;
-        itsStartExact=false; itsStartSameGeometry=false;
+        itsGraphStartExact=itsStartExact; itsGraphStartSameGeometry=itsStartSameGeometry; itsGraphStartRestored=itsStartRestored;
+        itsStartExact=false; itsStartSameGeometry=false; itsStartRestored=false;
     }
-    //! A first stage rebuilds on another accelerator \a t from the graph's start: the start again, exact as it was, the rule re-armed.
-    void ReturnToGraphStart(double kT, SCFAccelerators::Type t) {ArmStart(itsGraphStartExact, itsGraphStartSameGeometry, kT, t);}
+    //! A first stage rebuilds on another accelerator \a t from the graph's start: the start again, exact as it was, the rule re-armed for a
+    //! restored start (a seed's start has no rung to choose).
+    void ReturnToGraphStart(double kT, SCFAccelerators::Type t)
+    {
+        if (itsGraphStartRestored) ArmStart(itsGraphStartExact, itsGraphStartSameGeometry, kT, t);
+        else                       {StartNotExact(); itsStartOnGDM=false;}
+    }
     //! The accelerator about to be built (its params \a p): a Ladder starts on its GDM rung when the start armed one, ONCE.
     void ConsumeGDMStart(SCFAccelerators::AcceleratorParams& p) { if (itsStartOnGDM) { p.ladderStartOnGDM=true; itsStartOnGDM=false; } }
     //! \brief THE GRAPH'S ACCELERATOR, as the atom and the molecule build it (OOD-SOLID V-FACADE-HOIST (7)): \a params (the setup's
@@ -622,6 +628,27 @@ protected:
     //! Answers the D the next \c BuildGraph starts from, or the refusal (printed under \a tag, naming \a path).
     Outcome<BlockedMatrix, RestartRefusal> RestoreStart(SavedState& state, const SCFParams& params, const std::string& tag,
                                                         const std::string& path);
+    //! \brief THE RESTORE SKELETON's per-kind steps (OOD-SOLID V-FACADE-HOIST (3)): what a kind's \c PrepareRestart or \c ViewState
+    //! hands \c RestoreSkeleton.  The kind keeps what is its own: how a state file is read (a solid refuses another kind's file), how its
+    //! setup takes a saved state's sizing (its grids are its own: a mesh, the atom grids, the rasters), and the build itself.
+    struct RestoreSteps
+    {
+        std::string tag;          //!< the restart's console prefix ("[molecule restart] "): the read refusal and the adoption line
+        std::string refusedTag;   //!< the policy refusal's prefix ("[molecule restart]", "[molecule view]")
+        bool        view = false; //!< a VIEW: silent on a read refusal, the adoption recorded as `adopted` (a view runs no SCF, so no policy row)
+        std::function<Outcome<SavedState, RestartRefusal>(const std::string&)> read;   //!< \c ReadState, or the kind's own reader
+        //! The kind's \c SizedBySavedState on its own setup: TRUE when the setup took the saved state's sizing (\a why says which).
+        std::function<bool(const SavedState&, std::string& why)> adopt;
+        std::string adoptRow;      //!< a restart's policy row naming the adoption ("RestartAdoptsMesh")
+        std::string adoptDecided;  //!< ...and what it decided
+    };
+    //! \brief THE RESTORE SKELETON (OOD-SOLID V-FACADE-HOIST (3)): read the state at \a path, let the kind adopt its sizing (a restart files
+    //! \a steps.adoptRow, a view records `adopted`), then hand it to \a build, the kind's own build and restore, which answers its refusal or
+    //! none.  A policy that refuses to BUILD the run from a usable state (\c policy::Refused) becomes \c RestartRefusal::Why::RunRefused,
+    //! printed under \a steps.refusedTag.  Static: the calculation does not exist until \a build makes it, so the kind keeps its own pointer.
+    //! Answers the refusal, or none.
+    static std::optional<RestartRefusal> RestoreSkeleton(const std::string& path, const RestoreSteps& steps,
+                                                         const std::function<std::optional<RestartRefusal>(SavedState)>& build);
     //!@}
 
     //! \brief THE RUN'S TIMING BREAKDOWN (user 2026-11-22: "we used to have exactly this breakdown at end of every run"): opened when the
@@ -718,6 +745,8 @@ private:
     bool itsStartSameGeometry=false;    //!< see \c ArmStart: no atom moved since the state was saved
     bool itsGraphStartSameGeometry=false;   //!< see \c KeepGraphStart
     bool itsStartOnGDM=false;           //!< see \c ArmStart / \c ConsumeGDMStart
+    bool itsStartRestored=false;        //!< the start is a restored state (\c ArmStart), not a seed or a carry
+    bool itsGraphStartRestored=false;   //!< see \c KeepGraphStart
     //! What the standing graph was built for (see \c StandGraph); empty once it iterated or was dropped.
     struct StandingGraph { SCFAccelerators::Type accelerator; SCFRecipe recipe; std::optional<double> kT; };
     std::optional<StandingGraph> itsStanding;
