@@ -112,6 +112,25 @@ TEST(Gaussian94Reader, ReadContractionsKeepsEachLOfASharedExponent)
     EXPECT_EQ(sh[1].Ls, std::vector<int>{1});
 }
 
+// TWO SITES CLOSER THAN 0.01 BOHR EACH KEEP THEIR BASIS (lane S 2026-12-19).  GaussianRF::operator== calls centres within 0.01 bohr the
+// same, and the duplicate check scanned EVERY site read so far, so H 0.008 bohr apart lost the second H's functions: an imposed run
+// segfaulted in the SALC build (a null image under the asserting BuildOperationRep), a free one ran on half the basis.  The duplicate
+// check now stays on one site's entry.  Invariant: each site carries its file's Contractions, at its own centre.
+TEST(Gaussian94Reader, TwoSitesCloserThanTheRadialMatchEachKeepTheirContractions)
+{
+    for (double d : {0.008, 1e-6, 0.0})   // under GaussianRF's 0.01 match, down to coincident (a singular S is the solver's to report)
+    {
+        Molecule h2;
+        h2.Insert(Site{1, Vector3D(0.0,0.0, d/2)});
+        h2.Insert(Site{1, Vector3D(0.0,0.0,-d/2)});
+        Gaussian94Reader reader(BasisFile("dzvp.bsd"));
+        const auto sh=ReadContractions(reader, h2, false);
+        ASSERT_EQ(sh.size(), 4u) << "d=" << d << ": dzvp H has two s Contractions per site";
+        for (size_t i=0; i<4; ++i)
+            EXPECT_DOUBLE_EQ(sh[i].rf->GetCenter().z, i<2 ? d/2 : -d/2) << "d=" << d << ": Contraction " << i << " sits on its own site";
+    }
+}
+
 // THE FIT BASES READ EVERY CONTRACTION (2026-10-31, OpenWork "The molecular FIT bases drop their D shells"): every A1 file puts SP and D
 // Contractions on the SAME exponents, and the fit bases' old merge never added the new l -- N2's A1_coul loaded 32 functions, not 68, and
 // the Coulomb fit sat 4-62 mHa low against PySCF's own A1_coul density fit.  Invariant: the fit basis has exactly the Cartesian

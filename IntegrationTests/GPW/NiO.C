@@ -12,7 +12,7 @@
 #include <nlohmann/json.hpp>
 
 import qchem.Tests.Panel;   // panel::LoadDeck (decks/panel/, a relative restartFrom resolved against decks/states/)
-import qchem.Deck;          // deck::Build / deck::ScheduleToRun (the observer sees every iterate)
+import qchem.Deck;          // deck::PrepareAs / deck::ScheduleToRun (the observer sees every iterate)
 import qchem.SCFCap;        // IterationBudget
 import qchem.SCFIterator;   // IterationRow (the first-iterate probe)
 import qchem.SolidCalculation;
@@ -44,7 +44,8 @@ TEST(GPW_NiO, k222_Pol_Smear_Kerker_Pulay_Null_Saved_RestoresOnItsOwnHistory_Pan
     qchem::deck::FromJson(qchem::panel::LoadDeck("NiO_k222_MagneticInsulator_WarmRestore.json"), spec);
     const qchem::report::Run run("NiO_k222_warmRestore");
     std::vector<double> E;
-    auto calc=qchem::deck::Build(spec, [&E](const qchem::SCFIterator::IterationRow& p){ E.push_back(p.eb.GetTotalEnergy()); });
+    auto calc=qchem::deck::PrepareAs<qchem::SolidCalculation>(spec);
+    calc->OnIteration([&E](const qchem::SCFIterator::IterationRow& p){ E.push_back(p.eb.GetTotalEnergy()); });
     ASSERT_TRUE(calc);
     std::size_t used=0;
     bool converged=false;

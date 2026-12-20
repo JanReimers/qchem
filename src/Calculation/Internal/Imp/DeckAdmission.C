@@ -1,4 +1,4 @@
-// File: Calculation/Internal/Imp/DeckAdmission.C  a deck's admission steps, shared by the factories (Vet, Setup, Prepare, Build, View) and Run
+// File: Calculation/Internal/Imp/DeckAdmission.C  a deck's admission steps, shared by the factories (Vet, Setup, Prepare, View) and Run
 // Part of qchem.Deck.Internal (D-DECK-SRP, lane A 2026-12-17): the deck's shared implementation, imported by qchem.Deck's Imp units only.
 module qchem.Deck.Internal;
 import std.compat;
@@ -51,15 +51,15 @@ void RefuseCellOnly(const RunSpec& spec, RunKind kind, const std::string& what)
         throw std::runtime_error(who+": a kmesh -- it has no Brillouin zone: drop it");
 }
 
-//! \c Build's spec, ready for the setup: the structure resolved, the basis family copied into \c solid (the facade reads it there), a stated
-//! \c state.save path made the facade's.  Shared by \c PrepareOf and \c Setup, so the setup a test compares is the one \c Build prepares.
+//! \c Prepare's spec, ready for the setup: the structure resolved, the basis family copied into \c solid (the facade reads it there), a stated
+//! \c state.save path made the facade's.  Shared by \c PrepareOf and \c Setup, so the setup a test compares is the one \c Prepare prepares.
 Materials::Material ForBuild(RunSpec& spec)
 {
     const Materials::Material mat=Resolve(spec);
     spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // the basis block names the family; the facade reads it from solid
     if (!spec.state.save.empty())
     {
-        if (spec.state.save=="auto") throw std::runtime_error("deck: state.save 'auto' names a file under Run's outDir; Build takes a path");
+        if (spec.state.save=="auto") throw std::runtime_error("deck: state.save 'auto' names a file under Run's outDir; Prepare takes a path");
         spec.opts.saveStateTo=spec.state.save;
     }
     return mat;
@@ -107,9 +107,9 @@ bool SplitsAtResponse(const RunSpec& spec)
 
 // THE SETUP, resolved ONCE: the basis from the deck's recipe (the trim stated, or vetted at the run's own orthoTol and frozen), and every
 // decision the run makes before it builds anything.  The first stage's SCF settings, accelerator and recipe (a restart's: its one stage's)
-// are the setup's, so Prepare builds exactly stage 0; each later stage names its own.  \a spec is Build's (its family copied into solid, its save path resolved).
+// are the setup's, so Prepare builds exactly stage 0; each later stage names its own.  \a spec is Prepare's (its family copied into solid, its save path resolved).
 // A deck is USER INPUT, so its setup goes through SolidSetup::Admit (OpenWork "SolidSetup refusals are throws", 2026-11-14): Run reports a
-// refusal as its outcome and files it in the record; the doors whose signatures carry no refusal (Build, View, MakeBasisContractions: the GUI
+// refusal as its outcome and files it in the record; the doors whose signatures carry no refusal (Prepare, View, MakeBasisContractions: the GUI
 // binding calls them) say it as the deck's own refusal, a throw naming the policy -- the deck's convention for every key it refuses.
 Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> AdmitSetup(const RunSpec& spec, const Materials::Material& mat,
                                                                     const std::vector<SCFStage>& stages, RunPart part)
@@ -147,7 +147,7 @@ Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const RunSpec
     {
         const bool isPath = r.find('/')!=std::string::npos || (r.size()>3 && r.substr(r.size()-3)==".h5");
         if (!isPath) RefuseDeck("deck: state.restartFrom '"+r+"' is a revision STEM, which only Run (with its outDir) can resolve; "
-                                              "Build takes the saved state's path");
+                                              "Prepare takes the saved state's path");
         if (!fs::exists(r)) RefuseDeck("deck: state.restartFrom '"+r+"': no saved state there");
     }
     const std::vector<SCFStage> stages=ScheduleToRun(spec);
@@ -176,7 +176,7 @@ std::unique_ptr<SolidCalculation> AdoptOf(const RunSpec& specIn, const std::stri
 {
     RunSpec spec=specIn;
     const Materials::Material mat=Resolve(spec);
-    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build
+    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Prepare
     spec.opts.saveStateTo.clear();   // run #2 converges nothing to save (a fallback restart re-saves nothing either)
     const std::vector<SCFStage> stages=ScheduleToRun(spec);
     auto A=SolidCalculation::Adopt(statePath, SetupOf(spec, mat, stages, RunPart::Response), stages.back().params);

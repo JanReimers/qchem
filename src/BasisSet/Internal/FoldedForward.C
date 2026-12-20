@@ -1,6 +1,6 @@
 // File: BasisSet/Internal/FoldedForward.C  The k-FOLD's multi-block forward, shared by the projectors whose blocks can fold.
 //
-// One density's blocks on one lattice basis and one ladder (equal, non-zero PairProjection::foldDomain) collocate their SUMMED
+// One density's blocks on one lattice basis and one ladder (equal, non-zero PairProjection::FoldDomain(), from the block's fold record) collocate their SUMMED
 // density in ONE box walk, through the first block's folded closure (user ruling 2026-11-22 "I agree A"; lane A's fold-k design
 // note).  The G-space ρ̃ projector folds through \c applyFolded, the raw-raster projector through \c applyRawFolded; the grouping,
 // the widening of a real TRIM block's D onto the complex face, and the per-block route for a block that cannot fold are the same,

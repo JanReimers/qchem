@@ -17,6 +17,7 @@ import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.SolidCalculation;     // RunOptions
+import qchem.FaceMissing;          // RequireFace: PrepareAs's one checked cast
 import qchem.SolidSetup;           // SolidSetup: what Setup resolves
 export import qchem.Calculation;   // Calculation: what \c Prepare builds, whatever the structure
 export import qchem.StateView;     // View's answer: a deck run's saved state, drawn
@@ -204,7 +205,7 @@ struct RunSpec
     std::vector<PostAction> postSCF;  //!< post-convergence actions, in order (empty = none)
     //! The run's thread counts (deck key `threads`: `{"openmp": N, "blas": M}`; OpenWork §2 "Per-run thread count", user 2026-11-12).  Not
     //! physics: a RESOURCE, so it never enters a state's fingerprint.  0 / absent = the process's own count (QCHEM_OPENMP_THREADS,
-    //! QCHEM_BLAS_THREADS), today's behaviour.  \c Run holds the scope for the whole run; a caller of \c Build holds it per call.
+    //! QCHEM_BLAS_THREADS), today's behaviour.  \c Run holds the scope for the whole run; a caller of \c Prepare holds it per call.
     ThreadCounts threads;
     //! The stages the run executes: \c schedule, or the one stage (\c opts.scf, the run's \c accelerator).
     std::vector<Stage> Stages() const
@@ -225,7 +226,7 @@ void FromJson(const json&, RunSpec&);
 //! \brief Resolve \a spec against the structure files (or its inline entry): returns the Material (cell + atoms + species) and FILLS \c spec.opts.Nelec /
 //! \c species when they were left to derive, so \c ToJson(spec) afterwards is the complete record.  THROWS (listing the known names)
 //! on an unknown structure, and for a molecule or an atom (a CELL's resolve: \c Run, \c Vet, \c View and \c Prepare take every kind and
-//! call it for a cell only; \c Build and \c MakeBasisContractions are a cell's).  Also PRE-FLIGHT-VALIDATES the deck's `postSCF` against
+//! call it for a cell only; \c Setup and \c MakeBasisContractions are a cell's).  Also PRE-FLIGHT-VALIDATES the deck's `postSCF` against
 //! the run (a response needs +U manifolds, a full k-mesh, the complex ansatz, a q-mesh dividing the k-mesh ...) so a deck that cannot work fails in
 //! milliseconds, not after the SCF.
 Materials::Material Resolve(RunSpec& spec);
@@ -281,8 +282,8 @@ struct VetReport
 VetReport Vet(RunSpec spec, const std::filesystem::path& outDir);
 
 //! \brief THE CONTRACTION WHAT-IF of a deck's basis (the user 2026-11-11, the GUI's conditioning table): the deck's setup, resolved as
-//! \c Build resolves it, and its UNTRIMMED basis as a \c ContractionConditioning (analytic S on the full k-mesh, no grids, no SCF).  THROWS
-//! what \c Build would, and for a plane-wave deck.
+//! \c Prepare resolves it, and its UNTRIMMED basis as a \c ContractionConditioning (analytic S on the full k-mesh, no grids, no SCF).  THROWS
+//! what \c Prepare would, and for a plane-wave deck.
 struct BasisContractions
 {
     std::shared_ptr<const SolidSetup>                      setup;
@@ -324,19 +325,11 @@ struct RunOutcome
 //! answers \c stopped, its postSCF actions are recorded as skipped, and the record says where the state went.
 RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDir, std::shared_ptr<RunControl> control = nullptr);
 
-//! \brief BUILD a deck's calculation and STOP BEFORE ITS SCF (2026-10-31: lane G binds the GUI to the deck -- the GUI translates
-//! its own run spec into deck JSON, so the library never knows the GUI's types).  Resolves \a spec, builds the lattice, the basis,
-//! the \c SolidSetup and the calculation (\c SolidCalculation::Prepare, or \c PrepareRestart for \c state.restartFrom), with
-//! \a onIteration attached before the first iteration; the caller runs it with \c Converge(ScheduleToRun(spec)).  \c Run is
-//! this plus that Converge plus the record and the console: ONE path.  Claims no revision and writes nothing (\c state.save,
-//! when the caller states a path, is the facade's).  \c state.restartFrom must be a PATH here (a revision stem needs \c Run's
-//! outDir); a refused restart THROWS, as in \c Run -- a deck never silently re-seeds.
-std::unique_ptr<SolidCalculation> Build(const RunSpec& spec, SolidCalculation::Observer onIteration = nullptr);
 //! \brief THE DEMARCATION between the inputs and the run (user 2026-12-08: "a demarcation point between setting up all the input
-//! structs (SCFParams, Grid params, structure, basis sets) and starting the run"): \a spec resolved to the \c SolidSetup that \c Build
+//! structs (SCFParams, Grid params, structure, basis sets) and starting the run"): \a spec resolved to the \c SolidSetup that \c Prepare
 //! hands \c SolidCalculation::Prepare -- the snapped cell, the basis (the trim frozen), the SCF and grid settings, every route decided --
-//! with NOTHING built on it (no Hamiltonian, no mesh, no SCF).  \c Build is this plus \c Prepare: ONE path.  A refused setup THROWS its
-//! sentence, as in \c Build.  The first stage's SCF settings are the setup's, as in \c Build.
+//! with NOTHING built on it (no Hamiltonian, no mesh, no SCF).  A cell's \c Prepare is this plus \c SolidCalculation::Prepare: ONE path.  A refused setup THROWS its
+//! sentence, as in \c Prepare.  The first stage's SCF settings are the setup's, as in \c Prepare.
 std::shared_ptr<const SolidSetup> Setup(const RunSpec& spec);
 //! \brief A RESOLVED SETUP AS DATA: every input a \c SolidSetup carries into the run -- \c opts (\c ToJson(RunOptions)), the accelerator
 //! resolved, the pp, the cell and its sites, the k mesh, the electrons and spins, the XC mesh, the basis Contractions (exponents, coefficients,
@@ -345,17 +338,33 @@ std::shared_ptr<const SolidSetup> Setup(const RunSpec& spec);
 //! changes the run belongs here too.
 json ToJson(const SolidSetup&);
 
-//! \brief PREPARE a deck's calculation, ANY structure (V-FACADE-PARITY P0c): the solid's \c Build, the molecule's
-//! \c MoleculeSetup::Admit + \c MoleculeCalculation::Prepare, or the atom's \c AtomSetup::Admit + \c AtomCalculation::Prepare (its Z and charge the
-//! structure's).  Stops before the SCF, like \c Build.  A refused setup THROWS its sentence (policy and reason).  P4 folds \c Build
-//! into this (one factory shape); until then the solid-only callers (\c Run, the GUI binding) keep \c Build's concrete type.
+//! \brief PREPARE a deck's calculation, ANY structure, and STOP BEFORE ITS SCF: THE ONE FACTORY DOOR (V-FACADE-PARITY P0c; P4 folded
+//! the solid's former \c deck::Build into it, lane G 2026-12-19).  A cell resolves its lattice, basis and \c SolidSetup and prepares
+//! \c SolidCalculation (\c Prepare, or \c PrepareRestart for \c state.restartFrom); a molecule runs \c MoleculeSetup::Admit +
+//! \c MoleculeCalculation::Prepare, an atom \c AtomSetup::Admit + \c AtomCalculation::Prepare (its Z and charge the structure's).  The caller
+//! attaches its observer (\c Calculation::OnIteration) and converges, a cell with \c Converge(ScheduleToRun(spec)); \c Run is this plus
+//! that Converge plus the record and the console: ONE path.  Claims no revision and writes nothing (\c state.save, when the caller states a
+//! path, is the facade's).  \c state.restartFrom must be a PATH here (a revision stem needs \c Run's outDir).  A refused setup or restart
+//! THROWS its sentence (policy and reason): a deck never silently re-seeds.
 std::unique_ptr<Calculation> Prepare(const RunSpec& spec);
+//! \brief \c Prepare, answered as the KIND's facade \a C (e.g. \c SolidCalculation for the band structure, the grid audit, the solid's
+//! \c Result): for a client that needs the kind's own operations (the GUI binding, a test, a probe).  The one checked cast from the
+//! generic door to a kind lives HERE, in the factory module (CLAUDE.md: factories concentrate the concrete associations), never spread over
+//! the callers.  A deck of another kind THROWS \c FaceMissing naming the structure.
+template <class C> std::unique_ptr<C> PrepareAs(const RunSpec& spec)
+{
+    std::unique_ptr<Calculation> c=Prepare(spec);
+    C& as=RequireFace<C>(*c, "deck::PrepareAs", "the deck's structure '"+spec.StructureName()+"'",
+                         "state a structure of the kind this caller drives (a cell for SolidCalculation)");
+    (void)c.release();   // ownership moves to the typed handle: the SAME object
+    return std::unique_ptr<C>(&as);
+}
 //! \brief A DECK RUN'S SAVED STATE, DRAWN (lane G 2026-11-13), ANY structure: \a spec's setup resolved exactly as \c Run resolves it, then
 //! the kind's \c ViewState(\a statePath) -- the basis and the saved state, no Hamiltonian, no SCF.  The GUI's door for a
 //! reopened run: its revision's spec and its \c states/ file.  Refused (an Outcome) as \c Calculation::JudgeView refuses; a spec
-//! that does not resolve THROWS, as in \c Build.
+//! that does not resolve THROWS, as in \c Prepare.
 Outcome<std::unique_ptr<StateView>, RestartRefusal> View(const RunSpec& spec, const std::string& statePath);
-//! The stages a \c Build calculation converges: the deck's whole schedule, or its FINAL stage alone for a restart (the earlier
+//! The stages a cell's \c Prepare calculation converges: the deck's whole schedule, or its FINAL stage alone for a restart (the earlier
 //! stages exist to deliver the density the saved state already holds).
 std::vector<SCFStage> ScheduleToRun(const RunSpec& spec);
 

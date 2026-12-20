@@ -1128,7 +1128,7 @@ public:
             const json payload={{"structure",inlineSi}, {"basis",{{"data","SIPP_SR"}}}, {"solid",{{"densityEcut",20.0}}},
                                 {"state",{{"save",deckPath}}}};
             deck::RunSpec spec; deck::FromJson(payload, spec);
-            auto calc=deck::Build(spec);
+            auto calc=deck::PrepareAs<SolidCalculation>(spec);
             auto ok=calc->Converge(deck::ScheduleToRun(spec));
             if (!ok) return why+"the inline Si deck did not converge";
             const std::string text=deck::ToJson(spec).dump(2);   // what Run writes as the revision

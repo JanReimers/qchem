@@ -22,7 +22,6 @@ public:
     virtual size_t RAMsize() const;
 private:
     static double fk(double a, double ab, size_t k,size_t n);
-    virtual size_t LMax() const {return itsLMax;}
 
     double eab, ecd;
     size_t itsLMax;

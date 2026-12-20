@@ -24,7 +24,6 @@ export class Cacheable4
 {
 public:
     virtual ~Cacheable4() {};
-    virtual bool isSupported(const Cache4_Client*) const=0;
     virtual size_t RAMsize() const=0;
 };
 
@@ -65,6 +64,8 @@ export class Cache4
 {
 public: 
     virtual ~Cache4();
+    //! A client (one radial LMultiplet) joins: the derived cache interns its exponents / splines.  Nothing is evicted (R2.23): an
+    //! entry built for a smaller Level() is rebuilt on its next lookup instead (loop_4).
     virtual void Register(Cache4_Client*)=0;
 
     void       loop_1(size_t i1) const;
@@ -82,6 +83,11 @@ public:
 //     } 
     virtual size_t RAMsize() const; //Optional override
     virtual const Cacheable4* Create(size_t i1,size_t i2,size_t i3,size_t i4) const=0;
+    //! The level an entry for (i1,i2,i3,i4) must be built to NOW (the radial caches: the largest l any registered client uses with
+    //! those exponents, which only grows as clients register).  loop_4 keeps an entry built at this level or above and rebuilds a
+    //! smaller one, so a table grows monotonically and only when a lookup needs it (R2.23, demand-grow: it replaced an
+    //! evict-on-register sweep whose wrong-side erase once wiped every cross-element entry).
+    virtual size_t Level(size_t i1,size_t i2,size_t i3,size_t i4) const=0;
 
     // Hit/miss stats (see Cache2).  Report takes the cache's name (its RadialType key).
     size_t Lookups() const {return itsLookups;}
@@ -89,7 +95,12 @@ public:
     void   Report(std::ostream&, const std::string& name) const;
 private:
 
-    typedef std::map<size_t,std::unique_ptr<const Cacheable4>> cache_4;
+    struct Entry
+    {
+        size_t level;                              //!< the Level() it was built at
+        std::unique_ptr<const Cacheable4> value;
+    };
+    typedef std::map<size_t,Entry> cache_4;
     typedef std::map<size_t,cache_4> cache_3;
     typedef std::map<size_t,cache_3> cache_2;
     typedef std::map<size_t,cache_2> cache_t;

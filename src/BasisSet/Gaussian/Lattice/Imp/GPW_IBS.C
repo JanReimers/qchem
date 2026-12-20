@@ -274,12 +274,16 @@ template <class T> hmat_t<T> tGPW_IBS<T>::MakeSetOverlap(const AtomCentredSet& s
 template <class T> PairProjection<dcmplx> tGPW_IBS<T>::MakeRepulsion3C(const cFIT_CD_ABS& c) const
 {
     const auto& grid = RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");   // throws bad_cast on a non-grid fit basis (loud)
-    return GPW_Evaluator::Repulsion3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
+    PairProjection<dcmplx> g=GPW_Evaluator::Repulsion3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
+    g.fold=this;   // my own fold record beside the folded closures (V-ONE-FOLD (i)): the k-fold groups and phases through it
+    return g;
 }
 template <class T> PairProjection<dcmplx> tGPW_IBS<T>::MakeOverlap3C(const cFIT_SF_ABS& c) const
 {
     const auto& grid = RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
-    return GPW_Evaluator::Overlap3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
+    PairProjection<dcmplx> g=GPW_Evaluator::Overlap3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
+    g.fold=this;   // as MakeRepulsion3C
+    return g;
 }
 
 // THE TRANSITION PAIR (B2): the fit basis IS-A grid evaluator (the MakeRepulsion3C cast), and its content ID keys
@@ -331,6 +335,32 @@ template <class T> std::string tGPW_IBS<T>::BasisSetID() const
 template <class T> std::ostream& tGPW_IBS<T>::Write(std::ostream& os) const
 {
     return os << Name() << " IBS: " << this->GetNumFunctions() << " periodic Gaussians, " << this->GetSymmetry();
+}
+
+template <class T> std::array<FoldParentRows,3> tGPW_IBS<T>::ParentRows(const rvec3vec_t& pts, bool gradient) const
+{
+    if (!GPW_Evaluator::CanMakePointImages())
+        throw std::logic_error("tGPW_IBS::ParentRows: a block with no lattice images (molecule-in-a-box) has no k-independent parent to fold from");
+    std::array<FoldParentRows,3> r;
+    if (!gradient) {r[0]=FoldParentRows::Images(GPW_Evaluator::MakePointImages(pts)); return r;}
+    std::array<PointImages,3> g=GPW_Evaluator::MakePointGradientImages(pts);
+    for (size_t a=0; a<3; a++) r[a]=FoldParentRows::Images(std::move(g[a]));
+    return r;
+}
+template <class T> mat_t<T> tGPW_IBS<T>::FromParent(const FoldParentRows& parent) const
+{
+    const PointImages& im=parent.ImageRows();
+    if (im.NumFunctions()!=this->GetNumFunctions())
+        throw std::logic_error("tGPW_IBS::FromParent: an image record of "+std::to_string(im.NumFunctions())+" functions for a block of "
+                               +std::to_string(this->GetNumFunctions()));
+    mat_t<dcmplx> B=im.Bloch(GPW_Evaluator::ImagePhases(im), 0, im.NumPoints());
+    if constexpr (std::is_same_v<T,dcmplx>) return B;
+    else
+    {
+        mat_t<double> R(B.rows(), B.columns());
+        for (size_t g=0; g<B.rows(); g++) for (size_t i=0; i<B.columns(); i++) R(g,i)=std::real(B(g,i));
+        return R;
+    }
 }
 
 template class tGPW_IBS<double>;   // the REAL TRIM block (Step 3; narrowed 1E/PP, complex fit side)

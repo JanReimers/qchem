@@ -997,7 +997,7 @@ TEST(GeometryDerivatives, EveryPointGaussianFamilysGradientIsTheFiniteDifference
 }
 
 // D-IRREPFOLD-FORWARD (lane B 2026-12-05): a molecule's SALC blocks fill their Φ / ∇Φ tables from ONE raw evaluation per point chunk
-// (IrrepFoldForward: ParentPointValues / ParentPointGradients, then each block's FromParent = P O_Γ), where each block evaluated the whole raw
+// (IrrepFoldForward: ParentRows, then each block's FromParent = P O_Γ), where each block evaluated the whole raw
 // basis at every point before (Oᵀχ(r), pointwise).  (1) The face against that per-point route, at every point of the quadrature, values and
 // the three gradient tables, water C2v and SF6 D2h: equal to a re-ordered sum, 1e-14 of the table's largest entry.  (2) The δ fit basis the
 // factory builds (which lists the blocks in its fold roster) against a hand-built UNFOLDED one on the same quadrature: every block's
@@ -1021,12 +1021,12 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
         ASSERT_GT(pts.size(), 1000u) << name;
 
         // (1) the face against the per-point route
-        const mat_t<double>               P=B[0]->ParentPointValues(pts);
-        const std::array<mat_t<double>,3> G=B[0]->ParentPointGradients(pts);
+        const std::array<BasisSet::FoldParentRows,3> P=B[0]->ParentRows(pts, false);
+        const std::array<BasisSet::FoldParentRows,3> G=B[0]->ParentRows(pts, true);
         for (const SALCBlock* b : B)
         {
             ASSERT_TRUE(b->FoldDomain()==B[0]->FoldDomain()) << name << ": one raw basis, one fold domain";
-            const mat_t<double> F=b->FromParent(P);
+            const mat_t<double> F=b->FromParent(P[0]);
             std::array<mat_t<double>,3> FG; for (size_t a=0;a<3;a++) FG[a]=b->FromParent(G[a]);
             double big=0.0, gbig=0.0, d=0.0, gd=0.0;
             for (size_t q=0;q<pts.size();q++)
@@ -1044,7 +1044,10 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
             EXPECT_LE(d,  1e-14*big)  << name << " " << b->Name() << ": folded Φ against the pointwise op (largest " << big << ")";
             EXPECT_LE(gd, 1e-14*gbig) << name << " " << b->Name() << ": folded ∇Φ against the pointwise gradient (largest " << gbig << ")";
         }
-        EXPECT_THROW((void)B[0]->FromParent(mat_t<double>(3, P.columns()+1)), std::logic_error) << name << ": a parent of another width throws";
+        EXPECT_THROW((void)B[0]->FromParent(BasisSet::FoldParentRows::Dense(mat_t<double>(3, P[0].DenseRows().columns()+1))), std::logic_error)
+            << name << ": a parent of another width throws";
+        EXPECT_THROW((void)B[0]->FromParent(BasisSet::FoldParentRows::Images(BasisSet::PointImages())), std::logic_error)
+            << name << ": a SALC block reads a dense parent; a Bloch image record throws";
 
         // (2) the factory's δ basis (folded) against a hand-built unfolded one on the same quadrature
         std::unique_ptr<BasisSet::rFIT_SF_ABS> folded(sab.CreateVxcFitBasisSet(mol.get(), BasisSet::VxcFit::Delta, &quad));

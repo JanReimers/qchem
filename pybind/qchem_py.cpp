@@ -373,7 +373,7 @@ private:
     qcb_contractions* h = nullptr;
 };
 
-// The Python-facing owner of one periodic calculation, built from a deck (qchem::deck::Build).
+// The Python-facing owner of one periodic calculation, built from a deck (qchem::deck::Prepare).
 class SolidRun
 {
 public:
@@ -633,7 +633,7 @@ private:
 NB_MODULE(qchem_py, mod)
 {
     mod.doc() = "qchem -> Python bridge: a molecular SCF (qchem::MoleculeCalculation, fields sampled onto grids) and a periodic one "
-                "built from an input deck (qchem::deck::Build).";
+                "built from an input deck (qchem::deck::Prepare).";
 
     nb::exception<RestartRefused>(mod, "RestartRefused", PyExc_RuntimeError);
     nb::exception<SetupRefused>(mod, "SetupRefused", PyExc_ValueError);
@@ -815,7 +815,7 @@ NB_MODULE(qchem_py, mod)
 
     nb::class_<BasisContractions>(mod, "BasisContractions")
         .def(nb::init<const std::string&>(), nb::arg("deck_json"),
-             "The shell what-if of a deck's basis: the deck's setup resolved as Build does, its untrimmed basis analysed once (analytic S per k, no grids, no SCF)")
+             "The shell what-if of a deck's basis: the deck's setup resolved as Prepare does, its untrimmed basis analysed once (analytic S per k, no grids, no SCF)")
         .def("query", &BasisContractions::Query, nb::arg("request") = "{}",
              "JSON {\"kept\": [bool per shell]} (absent: the deck's own trim) in; out: the library's basisTrimAnalysis record -- "
              "the verdict (healthy, lambdaMin, worstK, cond, aoDrops at the floor), a row per k, a row per shell (lambdaMinToggled, "
@@ -851,7 +851,7 @@ NB_MODULE(qchem_py, mod)
 
     nb::class_<SolidRun>(mod, "SolidRun")
         .def(nb::init<const std::string&>(), nb::arg("deck_json"),
-             "deck::Build: parse the input deck (JSON text, schema 1 -- the file rundeck runs) and build its periodic "
+             "deck::Prepare: parse the input deck (JSON text, schema 1 -- the file rundeck runs) and build its periodic "
              "calculation, stopping before the SCF.  Raises RuntimeError with the library's text on a refusal (an unknown "
              "key, an unknown structure, a setup the library refuses).")
         .def("converge", &SolidRun::Converge, nb::arg("on_iteration") = nb::none(),

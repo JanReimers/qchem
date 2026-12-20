@@ -1,7 +1,7 @@
 // File: Calculation/Internal/Deck.C  qchem.Deck.Internal: what the deck's implementation units share (D-DECK-SRP, lane A 2026-12-17).
 //
 // qchem.Deck's implementation is one Imp unit per job (Imp/DeckJson: the schema; DeckResolve: a structure becomes a material;
-// DeckFiles: the deck and revision files; DeckFactory: Vet, Setup, Prepare, Build, View; DeckRun: Run).  What crosses between them is
+// DeckFiles: the deck and revision files; DeckFactory: Vet, Setup, Prepare, View; DeckRun: Run).  What crosses between them is
 // this module: declarations here, bodies in Internal/Imp/ (DeckHelpers, DeckAdmission: the factories' and Run's shared steps, DeckRelax:
 // relax and displace).  Only those Imp units import it; qchem.Deck's interface never imports or re-exports it (a `.Internal.` module), so
 // an edit here recompiles the deck's Imp units, never the deck's importers.  It imports qchem.Deck for the exported types it speaks.
@@ -81,8 +81,8 @@ enum class RunPart {Whole, GroundState, Response};
 void RefuseCellOnly(const RunSpec& spec, RunKind kind, const std::string& what);
 std::string Refusal(const SetupRefusal& r);   //!< the one wording of a setup's refusal
 std::string Refusal(const BuildRefusal& r);   //!< the one wording of a build's refusal
-//! \c Build's spec, ready for the setup: the structure resolved, the basis family copied into \c solid (the facade reads it there), a stated
-//! \c state.save path made the facade's.  Shared by \c PrepareOf and \c Setup, so the setup a test compares is the one \c Build prepares.
+//! \c Prepare's spec, ready for the setup: the structure resolved, the basis family copied into \c solid (the facade reads it there), a stated
+//! \c state.save path made the facade's.  Shared by \c PrepareOf and \c Setup, so the setup a test compares is the one \c Prepare prepares.
 Materials::Material ForBuild(RunSpec& spec);
 //! Does the deck run as TWO runs (user ruling 2026-11-18)?  (The rule is at its definition.)
 bool SplitsAtResponse(const RunSpec& spec);
@@ -92,7 +92,7 @@ Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> AdmitSetup(const RunSpe
 //! \c AdmitSetup for the doors whose signatures carry no refusal: a refusal is the deck's throw.
 std::shared_ptr<const SolidSetup> SetupOf(const RunSpec&, const Materials::Material&, const std::vector<SCFStage>&,
                                           RunPart part=RunPart::Whole);
-//! Build's body with the setup's refusal as a value (Run reports it, Build throws it).
+//! A cell's \c Prepare with the setup's refusal as a value (Run reports it, Prepare throws it).
 Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const RunSpec& specIn, SolidCalculation::Observer onIteration,
                                                                    RunPart part=RunPart::Whole);
 //! Run #2 of the split: the deck's RESPONSE setup, the saved ground state at \a statePath adopted on it (SolidCalculation::Adopt).

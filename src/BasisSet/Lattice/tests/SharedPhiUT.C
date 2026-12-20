@@ -294,7 +294,7 @@ TEST(SharedPhi, GradientImageRecordsAreTheBlochTablesBitForBit_Spherical) {Gradi
 TEST(SharedPhi, DeltaFitGradientContractionsAgreeOnBothRealizations_Cartesian) {GradientContractionsAgree(false);}
 TEST(SharedPhi, DeltaFitGradientContractionsAgreeOnBothRealizations_Spherical) {GradientContractionsAgree(true);}
 
-//! Gate 3, THE CHUNK-PHASED DENSE FILL (lane S 2026-12-02; OpenWork "the dense Φ / ∇Φ build re-enumerates every lattice image once per
+//! Gate 3, THE CHUNK-PHASED DENSE FILL (lane S 2026-12-02; through the lattice k-blocks' IrrepFoldForward face since V-ONE-FOLD (ii); OpenWork "the dense Φ / ∇Φ build re-enumerates every lattice image once per
 //! k"): with the run's store, the FIRST dense ask of one block fills EVERY k-block over its lattice basis (two general k and a real TRIM
 //! block), each point chunk's images enumerated once and phased per block.  Each deposited table must be that block's own per-k build
 //! (its point-set values / gradients, VectorFunction's op) BIT FOR BIT, and one ask must have built all three.  The mesh is big enough
@@ -324,6 +324,9 @@ void ChunkPhasedFillIsThePerKBuild(bool spherical)
     const std::vector<const Orbital_1E_IBS<dcmplx>*> cb{&k1, &k2};
     const std::vector<const Orbital_1E_IBS<double>*> rb{&kr};
     ASSERT_EQ(fit.ChoosePhiRealization(cb, rb, [](const PhiFootprint&){return PhiRealization::Dense;}), PhiRealization::Dense);
+    // the factory's fold step (V-ONE-FOLD (ii)): every k-block over the lattice basis folds forward through its IrrepFoldForward face
+    fit.UseFolds(cb, [](const Orbital_1E_IBS<dcmplx>& b){return dynamic_cast<const IrrepFoldForward<dcmplx>*>(&b);},
+                 rb, [](const Orbital_1E_IBS<double>& b){return dynamic_cast<const IrrepFoldForward<double>*>(&b);});
     const rvec3vec_t& pts=q.GetMesh()->Points();
     ASSERT_GT(pts.size(), 256u*4) << "the gate needs many point chunks";
 
@@ -380,11 +383,14 @@ TEST(SharedPhi, ASecondFitOnAKeptStoreSeesItsTablesAsHeldAndBuildsNothing)
     auto store=std::make_shared<PhiTableStore>(q.GetMesh());
     const std::vector<const Orbital_1E_IBS<dcmplx>*> cb{&k1};
     const std::vector<const Orbital_1E_IBS<double>*> rb{&kr};
+    auto cfoldOf=[](const Orbital_1E_IBS<dcmplx>& b){return dynamic_cast<const IrrepFoldForward<dcmplx>*>(&b);};
+    auto rfoldOf=[](const Orbital_1E_IBS<double>& b){return dynamic_cast<const IrrepFoldForward<double>*>(&b);};
     PhiFootprint first, second;
     {
         DeltaFit_IBS<dcmplx> fit(std::make_shared<BasisCache>(), q, sym, {}, sourceOf);
         fit.UseStore(store);
         ASSERT_EQ(fit.ChoosePhiRealization(cb, rb, [&](const PhiFootprint& f){first=f; return PhiRealization::Dense;}), PhiRealization::Dense);
+        fit.UseFolds(cb, cfoldOf, rb, rfoldOf);   // the factory's fold step (V-ONE-FOLD (ii))
         (void)fit.Overlap3C(k1);   // builds both blocks' tables into the store
     }
     EXPECT_DOUBLE_EQ(first.denseHeldBytes, 0.0) << "an empty store holds nothing";
@@ -393,6 +399,7 @@ TEST(SharedPhi, ASecondFitOnAKeptStoreSeesItsTablesAsHeldAndBuildsNothing)
     DeltaFit_IBS<dcmplx> again(std::make_shared<BasisCache>(), q, sym, {}, sourceOf);
     again.UseStore(store);
     ASSERT_EQ(again.ChoosePhiRealization(cb, rb, [&](const PhiFootprint& f){second=f; return PhiRealization::Dense;}), PhiRealization::Dense);
+    again.UseFolds(cb, cfoldOf, rb, rfoldOf);
     EXPECT_DOUBLE_EQ(second.denseHeldBytes, second.denseBytes) << "every dense table this fit needs is already held";
     (void)again.Overlap3C(k1);
     EXPECT_EQ(store->PhiBuilds(), built) << "the second fit builds nothing: one table set in the store";

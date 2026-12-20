@@ -21,6 +21,9 @@ import qchem.Mesh.SitePartition;
 import qchem.Matrix3D;        // Invert / Transpose (the cell's interplanar floor, as the build computes it)
 import qchem.Types;
 import qchem.Structure.MeshFactory;
+import qchem.Symmetry.SymOp;   // the orbit route's ops
+import qchem.Reporting;        // the orbit route's report keys (sitePartitionComputed / sitePartitionRoute)
+import qchem.Json;
 
 using namespace qchem;
 
@@ -210,4 +213,108 @@ TEST(SitePartition, ARasterAndTheBeckeMeshGiveTheSameSiteVolumes)
         }
         EXPECT_NEAR(onRaster[0]+onRaster[1], vol, 1e-10*vol) << "the raster's shares tile the cell exactly";
     }
+}
+
+// ============================ THE ORBIT ROUTE (lane A 2026-12-19; OpenWork §4 "the uniform route's site partition", lever (1)) ============================
+// The shares are a function of the geometry only, so an op {W|tau} that maps the structure onto itself maps them onto themselves:
+// s_{sigma(A)}(g r) = s_A(r).  A raster the ops map onto itself is then computed one voxel per orbit and expanded through each op's site
+// permutation.  THE IDENTITY GATE (controller 2026-12-19): the orbit route equals the full per-voxel route share by share, and a raster the
+// ops do NOT map onto itself (a glide that is not a whole number of voxels) takes the full route and says so.
+namespace
+{
+//! MnO AFM-II's cell (src/Structure/Data/materials.json "MnO_AFM2"): rocksalt a = 8.40 bohr doubled along [111] (the T re-basing of the FCC
+//! primitive vectors), Mn at 0 and 1/2, O at 1/4 and 3/4 -- the imposed MnO Γ runs' cell.
+UnitCell MnOAFM2()
+{
+    const double a=8.40;
+    Matrix3D<double> A;   // columns: a1 = p2+p3, a2 = p1+p3, a3 = p1+p2 (p_i the FCC primitive vectors)
+    A(1,1)=a;     A(1,2)=a/2;   A(1,3)=a/2;
+    A(2,1)=a/2;   A(2,2)=a;     A(2,3)=a/2;
+    A(3,1)=a/2;   A(3,2)=a/2;   A(3,3)=a;
+    UnitCell c(A);
+    c.AddAtom(25, {0.0,0.0,0.0});
+    c.AddAtom(25, {0.5,0.5,0.5});
+    c.AddAtom( 8, {0.25,0.25,0.25});
+    c.AddAtom( 8, {0.75,0.75,0.75});
+    return c;
+}
+std::vector<Symmetry::SymOp> OpsOf(const UnitCell& c)
+{
+    Lattice_3D lat(c, ivec3_t(1,1,1));
+    std::vector<Symmetry::SymOp> ops;
+    for (const auto& op : lat.GetSpaceGroup().Ops()) ops.push_back({op.W, op.tau});
+    return ops;
+}
+//! The partition's shares at \a pts with and without \a ops, and how many points the ops-route computed (its report key).
+struct TwoRoutes {qcMesh::SiteShares full, withOps; long computed=0; std::string route;};
+TwoRoutes BothRoutes(const UnitCell& c, const rvec3vec_t& pts, const std::vector<Symmetry::SymOp>& ops)
+{
+    TwoRoutes t;
+    t.full=MakeSitePartition(c, qcMesh::BeckeXCParams())->Shares(pts);
+    const report::Run run("SitePartitionOrbitRoute");
+    t.withOps=MakeSitePartition(c, qcMesh::BeckeXCParams(), ops)->Shares(pts);
+    t.computed=report::CurrentRunReport()["sitePartitionComputed"].get<long>();
+    t.route   =report::CurrentRunReport()["sitePartitionRoute"].get<std::string>();
+    return t;
+}
+} // namespace
+
+// WHAT "EQUAL" MEANS HERE, MEASURED 2026-12-19: not roundoff.  The full route is itself equivariant only to the partition's image eps: each
+// point's gather is eps-converged around ITS OWN cell, so a point and its image under an op stop their image walks at different shells, and
+// their shares differ by up to ~eps (row 639's own record: the weights sit within ~1e-7 of a far gather at eps 1e-7).  The orbit route is
+// equivariant EXACTLY (one gather per orbit, renamed).  So the two routes differ by the full route's own truncation, and that difference
+// SCALES WITH eps -- on MnO AFM-II 12^3: 8.2e-9 at 1e-7, 6.7e-11 at 1e-9, 5.0e-12 at 1e-11 (the roundoff floor); diamond 16^3: 3.7e-8,
+// 5.6e-10, 9.1e-12 -- where a wrong permutation or a wrong op would be O(1) and eps-independent.  The gates: within eps at the default, and
+// shrinking with eps.
+TEST(SitePartition, TheOrbitRouteEqualsEveryVoxelOnTheMnOAFM2Raster)
+{
+    const UnitCell c=MnOAFM2();
+    const std::vector<Symmetry::SymOp> ops=OpsOf(c);
+    ASSERT_GT(ops.size(), 1u);
+    const int N=20;   // the production raster is 60^3 (MnO Γ, eps 1e-5); the identity is the same claim on fewer voxels
+    const rvec3vec_t pts=OnNucleiRaster(c, N);
+    const TwoRoutes t=BothRoutes(c, pts, ops);
+    std::cout << "[orbit route] MnO AFM-II " << N << "^3: " << pts.size() << " voxels, " << t.computed << " computed, " << ops.size() << " ops" << std::endl;
+    EXPECT_LT(size_t(t.computed)*4, pts.size()) << "the orbit route computes a fraction of the voxels (measured 396 of 8000)";
+    EXPECT_LT(t.withOps.MaxDeviationFrom(t.full), qcMesh::BeckeXCParams().beckeEps) << "the routes agree to the full route's image eps (measured 1.3e-8)";
+    EXPECT_LT(t.withOps.MaxUnitDeviation(), 1e-12);
+}
+
+TEST(SitePartition, TheOrbitAndFullRoutesConvergeTogetherAsTheImageEpsTightens)
+{
+    const UnitCell c=MnOAFM2();
+    const std::vector<Symmetry::SymOp> ops=OpsOf(c);
+    const rvec3vec_t pts=OnNucleiRaster(c, 12);
+    auto dev=[&](double eps)
+    {
+        qcMesh::MeshParams mp=qcMesh::BeckeXCParams(); mp.beckeEps=eps;
+        return MakeSitePartition(c, mp, ops)->Shares(pts).MaxDeviationFrom(MakeSitePartition(c, mp)->Shares(pts));
+    };
+    const double loose=dev(1e-7), tight=dev(1e-9);
+    std::cout << "[orbit route] MnO AFM-II 12^3: orbit - full " << loose << " at eps 1e-7, " << tight << " at 1e-9" << std::endl;
+    EXPECT_LT(loose, 1e-7);
+    EXPECT_LT(tight, loose/30.0) << "the difference is the full route's eps truncation (measured 123x for 100x in eps), not a permutation";
+}
+
+TEST(SitePartition, TheOrbitRouteEqualsEveryVoxelOnDiamondsCommensurateRaster)
+{
+    const UnitCell c=SiPrimitive();
+    const std::vector<Symmetry::SymOp> ops=OpsOf(c);
+    ASSERT_EQ(ops.size(), 48u);
+    const rvec3vec_t pts=OnNucleiRaster(c, 16);   // the glide 1/4 is 4 voxels
+    const TwoRoutes t=BothRoutes(c, pts, ops);
+    EXPECT_LT(size_t(t.computed)*8, pts.size()) << "48 ops: the orbit route computes a small fraction (measured 127 of 4096)";
+    EXPECT_LT(t.withOps.MaxDeviationFrom(t.full), qcMesh::BeckeXCParams().beckeEps) << "measured 3.7e-8";
+}
+
+TEST(SitePartition, ARasterTheOpsDoNotMapOntoItselfTakesEveryVoxel)
+{
+    const UnitCell c=SiPrimitive();
+    const std::vector<Symmetry::SymOp> ops=OpsOf(c);
+    const rvec3vec_t pts=OnNucleiRaster(c, 15);   // diamond's glide 1/4 is 3.75 voxels: the raster is not invariant
+    const TwoRoutes t=BothRoutes(c, pts, ops);
+    EXPECT_EQ(size_t(t.computed), pts.size()) << "the fallback computes every voxel";
+    EXPECT_EQ(t.withOps.MaxDeviationFrom(t.full), 0.0) << "the fallback IS the full route";
+    EXPECT_EQ(t.route.rfind("every point: op ", 0), 0u) << "the report names the fallback and the op that broke the raster: " << t.route;
+    EXPECT_NE(t.route.find("raster N 15"), std::string::npos) << "... and the raster N a commensurate size would raise: " << t.route;
 }

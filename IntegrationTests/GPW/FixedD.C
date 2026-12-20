@@ -99,7 +99,7 @@ struct Probe
     double seconds=0.0;                    //!< the probe's wall time (the routes, if asked, and the one step), setup excluded
 };
 
-//! Probe \a c, built by \c PrepareRestart (or \c deck::Build on a restart deck) and not yet iterated.  \a expectedWarm: the WARM
+//! Probe \a c, built by \c PrepareRestart (or \c deck::Prepare on a restart deck) and not yet iterated.  \a expectedWarm: the WARM
 //! fingerprint differences the test states (a substring of each \c RestartSummary::warm line); any OTHER difference THROWS, naming it --
 //! a restore onto settings the state was not produced on cannot hold a pin.  \a schedule runs the one step (each stage capped at one
 //! iteration, under a \c BoundedSCF).  \a withRoutes: audit both routes first (\c AuditRoutes); a SHORT gate pins E1 and [F,D] only (each
@@ -152,7 +152,7 @@ Probe MeasureDeck(const nlohmann::json& deck, const std::vector<std::string>& ex
     const auto t0=std::chrono::steady_clock::now();
     qchem::deck::RunSpec spec;
     qchem::deck::FromJson(deck, spec);
-    const auto c=qchem::deck::Build(spec);
+    const auto c=qchem::deck::PrepareAs<SolidCalculation>(spec);
     std::printf("[fixed D] setup (the deck's build and restore) %.1f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count());
     return Measure(*c, qchem::deck::ScheduleToRun(spec), expectedWarm, withRoutes);
 }
