@@ -25,6 +25,7 @@ import qchem.Blocked_CD;                            // tBlocked_CD (the carried 
 import qchem.ChargeDensity.Factory;                  // IrrepCD_Factory
 import qchem.Symmetry.Molecule.PointGroup;           // DetectPointGroup (a session step must keep the SALC group)
 import qchem.Hamiltonian.Factory;
+import qchem.MinimumCheckPolicy;   // policy MinimumCheck (doc/MinimumCheckPlan.md M3)
 import qchem.Response;          // MakeReference, MakeOrbitalFrame, MakeDipoleProbe
 import qchem.Response.Solver;   // LinearResponse
 import qchem.BasisSet.AoLMultipletSource;   // MeshAudit: the largest element named by atom, LMultiplet and l
@@ -455,6 +456,34 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
 }
 
 
+
+// POLICY MinimumCheck (doc/MinimumCheckPlan.md M3): is the converged state a minimum?  The orbital Hessian of the final stage's state, over
+// the rotations of each block onto itself (the internal check), its lowest eigenvalue by Davidson.  ON by default for a molecule (user
+// ruling 2026-12-20); a non-converged stage has no stationary point to judge, and a term with no response kernel cannot be checked (the
+// row says which).  It WARNS only: stepping off a saddle is M4.
+void MoleculeCalculation::CheckMinimum(const SCFParams&)
+{
+    if (!Options().minimumCheck.value_or(true)) return;
+    const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (!wf || !Iterator()->Converged()) return;   // no stationary point: the cap's own failure already speaks
+    qchem::report::Timed timed("scf: minimum check (orbital Hessian, Davidson; its kernel builds nest)");   // the cost census
+    std::unique_ptr<Hamiltonian::ResponseKernel<double>> kernel;
+    try { kernel=Ham()->MakeResponseKernel(BasisView(), StageDensity()); }
+    catch (const std::logic_error& e)   // a term with no tResponse_HT: the kernel's own message names it
+    {
+        policy::ReportMinimumNotChecked(e.what());
+        return;
+    }
+    const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
+                                                          std::numeric_limits<double>::quiet_NaN());
+    const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap());
+    const bool polarized  = StateSpin()==SpinGroup::Polarized;
+    const bool blocked    = ref.NumBlocks() > (polarized ? 2u : 1u);
+    std::string scope="the INTERNAL check (each block's rotations onto itself, real)";
+    if (!polarized) scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are not checked (the external check, M5)";
+    if (blocked)    scope+="; rotations that mix irreps (they would break the imposed symmetry) are not checked (the external check, M5)";
+    policy::ReportMinimumCheck(policy::CheckMinimum(ref, frame, *kernel), scope);
+}
 
 // The linear response of the converged state: Reference (R0, orbital basis) + frame (AO <-> MO) + the
 // Hamiltonian's kernel + the dipole probe, solved together by GMRES (qcResponse).  The facade is the one place
@@ -1170,7 +1199,14 @@ Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>
 MoleculeCalculation::Restart(const std::string& path, std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf, Observer onIteration)
 {
     auto R=PrepareRestart(path, std::move(setup), scf, std::move(onIteration));
-    if (R) { (void)R.Value()->ConvergeStage(scf); R.Value()->ReportRunSCF(); }   // the restored stage, on the graph PrepareRestart built; the run's total
+    if (R)   // the restored stage, on the graph PrepareRestart built; it is the run's answer, so it is checked as Converge's final stage is
+    {
+        auto& c=*R.Value();
+        SCFParams p=c.Options().scf; p=scf;   // ConvergeStage's own argument
+        (void)c.ConvergeStage(p);
+        if (!c.Stopped()) c.CheckMinimum(p);
+        c.ReportRunSCF();   // the run's total
+    }
     return R;
 }
 

@@ -920,6 +920,10 @@ protected:
     //! After the whole schedule, or a single \c Converge (a one-stage schedule): a pilot the kind runs once, at the final stage's density
     //! (the solid's raster pilot; the molecule's mesh pilot runs inside its \c RunStage).  Nothing by default.
     virtual void FinishSchedule(const SCFParams& last) {(void)last;}
+    //! \brief After the FINAL stage converged, before \c LeaveStage: is the state a MINIMUM? (policy MinimumCheck, \c RunOptions::minimumCheck;
+    //! doc/MinimumCheckPlan.md M3).  The molecule checks; the base files a "not checked" row only when the option is STATED true (the
+    //! kind's check is not built yet), and nothing otherwise.
+    virtual void CheckMinimum(const SCFParams& params);
     //!@}
 
     //! \name THE RUN'S GRAPH, TYPED: THE HAMILTONIAN AND THE ITERATOR OVER IT (OOD-SOLID V-CALC-IMP placement N)

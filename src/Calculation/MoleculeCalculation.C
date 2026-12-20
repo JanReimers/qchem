@@ -292,6 +292,7 @@ private:
     const Setup& GetSetup() const [[clang::lifetimebound]] override;
     //! One stage: the recipe's report, the graph (\c Prepare's, reused once, else rebuilt), the SCF, the mesh pilot, the result line.
     bool RunStage(const SCFParams& params) override;
+    void CheckMinimum(const SCFParams& params) override;   //!< policy MinimumCheck: λ_min of the converged state's orbital Hessian (M3)
     //! A schedule's stage (P4): on ITS accelerator (\c Auto: the setup's), admitted through the setup's door (\c AdmitAccelerator), under
     //! the setup's recipe (\c AdmitStageRecipe refuses another), from the density the last stage reached once any SCF has run.  Stage 0 of
     //! a \c Prepare'd graph runs on that graph when its accelerator is the one it was built on, else on a rebuild from the same start.

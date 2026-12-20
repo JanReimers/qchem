@@ -1,0 +1,100 @@
+// File: Calculation/tests/MinimumCheck.C  Policy MinimumCheck's VERDICT on model operators (doc/MinimumCheckPlan.md M3).
+//
+// The orbital Hessian of a real run is exercised by the SCF gates (IntegrationTests/M_Calculation.C, DZVP_H2O.*MinimumCheck*); here
+// the verdict logic alone, on matrices whose spectrum is known: a positive one is a minimum, one negative eigenvalue a saddle, and an
+// operator whose antisymmetric part is comparable to |λ_min| -- what an H that is not dE/dD gives (doc/Pins.md pin 32a) -- unreliable.
+#include "gtest/gtest.h"
+import std;
+import qchem.MinimumCheckPolicy;
+import qchem.LASolver.Krylov;
+import qchem.Blaze;
+import qchem.Types;
+
+using namespace qchem;
+using V=policy::MinimumCheckReading::Verdict;
+
+namespace
+{
+class DenseOperator : public LinearOperator<double>
+{
+public:
+    explicit DenseOperator(rmat_t A) : itsA(std::move(A)) {}
+    virtual size_t       Dimension() const override {return itsA.rows();}
+    virtual vec_t<double> Apply(const vec_t<double>& x, double) const override {return itsA*x;}
+private:
+    rmat_t itsA;
+};
+
+//! Q diag(lambda) Q^T for a random orthogonal Q (Gram-Schmidt on a seeded random matrix), so the spectrum is exactly \a lambda.
+rmat_t WithSpectrum(const std::vector<double>& lambda, unsigned seed)
+{
+    const size_t n=lambda.size();
+    std::mt19937 g(seed);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    rmat_t Q(n, n);
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) Q(i,j)=u(g);
+    for (size_t j=0;j<n;j++)
+    {
+        for (size_t k=0;k<j;k++)
+        {
+            double d=0.0; for (size_t i=0;i<n;i++) d+=Q(i,j)*Q(i,k);
+            for (size_t i=0;i<n;i++) Q(i,j)-=d*Q(i,k);
+        }
+        double nn=0.0; for (size_t i=0;i<n;i++) nn+=Q(i,j)*Q(i,j);
+        nn=std::sqrt(nn); for (size_t i=0;i<n;i++) Q(i,j)/=nn;
+    }
+    rmat_t A(n, n, 0.0);
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) for (size_t k=0;k<n;k++) A(i,j)+=Q(i,k)*lambda[k]*Q(j,k);
+    return A;
+}
+rvec_t Diagonal(const rmat_t& A) {rvec_t d(A.rows()); for (size_t i=0;i<A.rows();i++) d[i]=A(i,i); return d;}
+std::vector<double> Spectrum(size_t n, double lowest)
+{
+    std::vector<double> l(n);
+    for (size_t k=0;k<n;k++) l[k]=lowest+0.05*double(k);   // a molecule's scale: lowest gap ~0.3 Ha, spread over a few Ha
+    return l;
+}
+} // namespace
+
+TEST(MinimumCheck, APositiveDefiniteHessianIsAMinimumWithItsLowestEigenvalue)
+{
+    const rmat_t A=WithSpectrum(Spectrum(60, 0.3), 11);
+    const DenseOperator H(A);
+    const auto r=policy::JudgeMinimum(H, Diagonal(A));
+    EXPECT_EQ(r.verdict, V::Minimum);
+    EXPECT_NEAR(r.lambda, 0.3, 1e-6) << "the residual tolerance 1e-4 gives the eigenvalue to ~ r^2 / gap";
+    EXPECT_LE(r.residual, policy::MinimumCheckParams{}.residualTol);
+    EXPECT_LT(r.asymmetry, 1e-12);
+}
+
+TEST(MinimumCheck, OneNegativeEigenvalueIsASaddle)
+{
+    std::vector<double> l=Spectrum(60, 0.3); l[17]=-0.4;
+    const rmat_t A=WithSpectrum(l, 12);
+    const DenseOperator H(A);
+    const auto r=policy::JudgeMinimum(H, Diagonal(A));
+    EXPECT_EQ(r.verdict, V::Saddle);
+    EXPECT_LT(r.lambda, 0.0);
+    EXPECT_GE(r.lambda, -0.4-1e-12) << "a Ritz value never lies below the lowest eigenvalue (Courant-Fischer)";
+    EXPECT_EQ(r.lowest.size(), 60u);
+}
+
+TEST(MinimumCheck, AnAsymmetryComparableToLambdaMinIsUnreliable)
+{
+    // A + S: S antisymmetric with |S|_F ~ 0.5, beside lambda_min = 0.05 -- the eigenvalues of A + S are no longer the energy's curvatures.
+    rmat_t A=WithSpectrum(Spectrum(40, 0.05), 13);
+    std::mt19937 g(14);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<i;j++) { const double s=0.02*u(g); A(i,j)+=s; A(j,i)-=s; }
+    const DenseOperator H(A);
+    const auto r=policy::JudgeMinimum(H, Diagonal(A));
+    EXPECT_EQ(r.verdict, V::Unreliable) << "lambda " << r.lambda << " asymmetry " << r.asymmetry;
+}
+
+TEST(MinimumCheck, NoRotationIsTriviallyAMinimum)
+{
+    const DenseOperator H(rmat_t(0, 0));
+    const auto r=policy::JudgeMinimum(H, rvec_t(0));
+    EXPECT_EQ(r.verdict, V::Minimum);
+    EXPECT_EQ(r.applications, 0u);
+}

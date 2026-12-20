@@ -29,6 +29,8 @@ import qchem.Reporting;    // report:: -- the run report the facade emits (scf s
 import qchem.Hamiltonian.Types;   // CoulombRoute / CoulombFit (the δ-fit sharing gate)
 import qchem.Mesh;                // qcMesh::MeshParams
 import qchem.Diagnostics;         // Diagnostics::Scoped (the GDM trace, DZVP_Si repick gate)
+import qchem.Policy;               // policy::Rows (the MinimumCheck row)
+import qchem.SCFCap;               // BoundedSCF
 import qchem.Tests.MoleculeHarness;   // MakeBoron, MakeO2Along, ExpectO2SharedFromBothSeeds, StatePath, Iterates
 using namespace qchem;
 using namespace qchem::tests;
@@ -414,6 +416,100 @@ TEST(DZVP_H2O, HF_Ladder_ARungEnteredAtTheSeedStepsInsideItsTrustToTheDIISAnswer
     ASSERT_TRUE(ladder->Converge());
     EXPECT_NEAR(ladder->Energy(), diis->Energy(), 1e-8) << "the rung from the seed lands on another state";
     EXPECT_LE(ladder->IterationCount(), 64u) << "the rung's trust-clipped walk from the seed took longer than measured";
+}
+
+//====================================================================================================
+//  POLICY MinimumCheck (doc/MinimumCheckPlan.md M3; user ruling 2026-12-20): is the converged state a MINIMUM?
+//====================================================================================================
+namespace
+{
+//! The run's MinimumCheck rows (the test opens the run, so GlobalReport holds only it after ClearGlobal).
+std::vector<report::json> MinimumCheckRows() {return qchem::policy::Rows(report::GlobalReport(), "MinimumCheck");}
+}
+
+// THE SEED-RUNG SADDLE, CONVERGED (OpenWork G7): the Ladder's GDM rung entered at the seed walks to E = -75.2123728962 Ha, a stationary
+// point whose LUMO sits below its HOMO, and main leaves it only by roundoff growing along the descent direction
+// (DZVP_H2O.HF_Ladder_ARungEntered... above).  A [F,D] gate of 1e-4 -- one decade looser than the default, so a stationary point
+// passes it before roundoff takes it away (measured: 18 iterations at 1e-4 and 5e-5; at 3e-5 the walk reaches the DIIS answer
+// in 57) -- converges ON the saddle, as any faster convergence would.  Claim: the check reports it a SADDLE, its soft rotation the HOMO
+// -> LUMO pair (orbital 4 -> 5), proven at the first application (the diagonal's negative gap).  No vendored state: the 18-iteration
+// producer IS the cheap route here (doc/MinimumCheckPlan.md M3 planned one when only the reverted line search converged the saddle).
+// Under imposed C2v the same Ladder converges to the same E as a within-symmetry MINIMUM (lambda_min +0.472, 28 rotations): its descent
+// direction mixes irreps -- an EXTERNAL saddle there, the M5 gate.
+TEST(DZVP_H2O, HF_Ladder_TheSeedRungSaddleIsReportedASaddleByTheMinimumCheck)
+{
+    const Molecule water=qchem::StructureData::GetMolecule("H2O");
+    qchem::AcceleratorOptions a; a.ladder.switchAt=10.0; a.ladder.signal=qchem::SCFAccelerators::ScheduleSignal::Error;
+    SCFParams loose; loose.MinFD=1e-4;
+    report::ClearGlobal();
+    double E=0.0;
+    {
+        report::Run run("H2O seed-rung saddle");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .scf=loose, .molecule={.basis="dzvp"}}, a)).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+        E=calc->Energy();
+    }
+    EXPECT_NEAR(E, -75.2123728962, 1e-6) << "the walk did not stop on the seed-rung saddle, so this does not test the check on one";
+    const auto rows=MinimumCheckRows();
+    ASSERT_EQ(rows.size(), 1u) << "one final stage, one MinimumCheck row";
+    const report::json& d=rows[0]["detail"];
+    EXPECT_EQ(d["verdict"].get<std::string>(), "saddle") << rows[0].dump();
+    EXPECT_EQ(rows[0]["verdict"].get<std::string>(), "warn") << "a saddle is a warning: the answer is not the model's ground state";
+    EXPECT_LT(d["lambdaMin"].get<double>(), -0.1) << "measured -0.4337 Ha: a Ritz value bounds lambda_min from above";
+    EXPECT_EQ(d["soft"]["i"].get<long>(), 4); EXPECT_EQ(d["soft"]["a"].get<long>(), 5);
+    EXPECT_GT(d["soft"]["share"].get<double>(), 0.9);
+}
+
+// AT THE DIIS ANSWER every molecular run reports a MINIMUM, with the lowest eigenvalue of the singlet stability matrix (PySCF 2.14, the
+// same dzvp file: scripts/m2_h2o_orbital_hessian.py; the M2 gates hold these to 1e-7 at Davidson tol 1e-9).  The check stops at residual
+// 1e-4, so lambda_min is good to ~ r^2/gap ~ 1e-8 (HF); PBE0's mesh and fit move it ~1e-6 (M2: 4e-7).
+TEST(DZVP_H2O, HF_TheMinimumCheckFindsPySCFsLowestEigenvalue)
+{
+    report::ClearGlobal();
+    { report::Run run("H2O HF"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); ASSERT_TRUE(calc->Converge()); }
+    const auto rows=MinimumCheckRows();
+    ASSERT_EQ(rows.size(), 1u);
+    const report::json& d=rows[0]["detail"];
+    EXPECT_EQ(d["verdict"].get<std::string>(), "minimum") << rows[0].dump();
+    EXPECT_NEAR(d["lambdaMin"].get<double>(), 0.3693164687, 1e-6);
+    EXPECT_EQ(d["rotations"].get<long>(), 70) << "5 occupied x 14 virtual: dzvp H2O, C1, unpolarized";
+}
+TEST(DZVP_H2O, TheMinimumCheckFindsPySCFsLowestEigenvalue)
+{
+    report::ClearGlobal();
+    { report::Run run("H2O PBE0"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); ASSERT_TRUE(calc->Converge()); }
+    const auto rows=MinimumCheckRows();
+    ASSERT_EQ(rows.size(), 1u);
+    const report::json& d=rows[0]["detail"];
+    EXPECT_EQ(d["verdict"].get<std::string>(), "minimum") << rows[0].dump();
+    EXPECT_NEAR(d["lambdaMin"].get<double>(), 0.3297608074, 1e-5);
+}
+
+// minimumCheck false skips it (no row); a restored stage is the run's answer, so a Restart is checked like Converge's final stage.
+TEST(DZVP_H2O, HF_MinimumCheckOffFilesNoRowAndARestartIsChecked)
+{
+    const Molecule water=qchem::StructureData::GetMolecule("H2O");
+    const std::string path=StatePath("h2o_mincheck.h5");
+    report::ClearGlobal();
+    {
+        report::Run run("H2O HF, check off");
+        RunOptions o; o.model=Model::HF; o.molecule.basis="dzvp"; o.minimumCheck=false;
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, o)).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+        calc->SaveState(path);
+    }
+    EXPECT_TRUE(MinimumCheckRows().empty()) << "minimumCheck false must file no row";
+    report::ClearGlobal();
+    {
+        report::Run run("H2O HF restart");
+        auto r=MoleculeCalculation::Restart(path, MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp"}}));
+        std::filesystem::remove(path);
+        ASSERT_TRUE(r) << r.Error().details;
+        ASSERT_TRUE((*r)->Result());
+    }
+    const auto rows=MinimumCheckRows();
+    ASSERT_EQ(rows.size(), 1u) << "a restart's stage is the run's answer: checked once";
+    EXPECT_EQ(rows[0]["detail"]["verdict"].get<std::string>(), "minimum");
 }
 
 //====================================================================================================

@@ -570,6 +570,7 @@ json ToJson(const RunOptions& o)
     if (o.orthoGapRule) out["orthoGapRule"]=OrthoGapRuleJson(*o.orthoGapRule);   // the expert gap rule (policy OrthoDropFloor), only when stated
     SymmetryChoicesToJson(o,out);   // only when stated
     if (o.dispersion!=Hamiltonian::Dispersion::None) out["dispersion"]=NameOf(o.dispersion,kDispersion);   // only when stated: older records reload unchanged
+    if (o.minimumCheck) out["minimumCheck"]=*o.minimumCheck;   // policy MinimumCheck, only when stated (unstated = the kind's default)
     return out;
 }
 
@@ -893,6 +894,7 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     SymmetryChoicesFromJson(f,j,o);   // the stated subgroup and per-irrep occupations (every kind; the setups judge them)
     f.Get("label",o.label); f.Get("saveStateTo",o.saveStateTo);
     f.GetEnum("dispersion",o.dispersion,kDispersion);   // a model choice (D3(BJ) / D3(BJ)-ATM); a solid's so far (ForeignOption elsewhere)
+    if (j.contains("minimumCheck")) { bool check=true; f.Get("minimumCheck",check); o.minimumCheck=check; }   // policy MinimumCheck (MinimumCheckPlan M3)
     f.Get("xalpha",o.xalpha); f.Get("symmetryTol",o.symmetryTol); f.Get("snapToSymmetry",o.snapToSymmetry);   // xalpha: a molecule's or an atom's; symmetryTol: every kind but the atom; snapToSymmetry: a solid's (ForeignOption)
     if (j.contains("coulomb"))   // the Hartree route (a molecule's; an atom refuses auxBasis, a solid any of it -- ForeignOption)
     {

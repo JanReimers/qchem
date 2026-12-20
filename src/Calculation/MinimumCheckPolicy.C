@@ -1,0 +1,78 @@
+// File: Calculation/MinimumCheckPolicy.C  Is the converged state a MINIMUM?  Policy MinimumCheck (doc/MinimumCheckPlan.md M3).
+//
+// An SCF stops where the gradient [F,D] vanishes, and a vanishing gradient is a STATIONARY point: a minimum, or a saddle (the H₂O
+// seed rung once stopped at E = -75.2124 Ha, 0.81 Ha above the DIIS answer, with [F,D] at its gate).  The orbital Hessian of the
+// converged state (qchem.Response.OrbitalHessian, M2) answers which: its lowest eigenvalue λ_min, found matrix-free by Davidson (M1),
+// is > 0 at a minimum and < 0 at a saddle, whose eigenvector names the soft rotation i -> a.
+//
+// User ruling 2026-12-20 (OpenWork saddle row; doc/MinimumCheckPlan.md §0): every kind, molecules ON by default; an internal saddle is
+// STEPPED (M4: this step only WARNS); an unreliable verdict warns and never steps (doc/Pins.md pin 32a: an H that is not dE/dD gives
+// an asymmetric "Hessian", and its λ_min means nothing).
+//
+// WHAT IS CHECKED: the rotations of each block onto ITSELF (the Symmetry::Invariant rule: real, within-irrep, within-spin) -- the
+// INTERNAL check.  A Polarized run's blocks hold both spins' rotations, so it sees the spin-polarizing (RHF -> UHF) direction too; an
+// UnPolarized run does not, and a symmetry-blocked run does not see a rotation that would break its symmetry.  Those are the EXTERNAL
+// check (M5), which widens the model and never substitutes it (pin 31).  The row says which rotations were checked.
+export module qchem.MinimumCheckPolicy;
+import std;
+import qchem.Response;                  // Reference, OrbitalFrame
+import qchem.Response.OrbitalHessian;   // OrbitalHessian, RotationShare
+import qchem.Hamiltonian;               // Hamiltonian::ResponseKernel
+
+export namespace qchem::policy
+{
+
+//! \brief What the minimum check found.  A VALUE: built by \c CheckMinimum, filed by \c ReportMinimumCheck.
+struct MinimumCheckReading
+{
+    enum class Verdict
+    {
+        Minimum,      //!< λ_min > 0, proven (the lowest root converged and its residual bound clears zero)
+        Saddle,       //!< λ_min < 0, proven (Courant-Fischer: a Ritz value below zero bounds the lowest eigenvalue from above)
+        Unreliable,   //!< the operator's asymmetry is comparable to |λ_min|, or Davidson failed: no verdict (pin 32a)
+        Undecided     //!< |λ_min| within its residual of zero after the applications allowed
+    };
+    Verdict     verdict=Verdict::Undecided;
+    double      lambda=std::numeric_limits<double>::quiet_NaN();     //!< the lowest Ritz value (Hartree, scaled rotations y = sqrt(w) κ)
+    double      residual=std::numeric_limits<double>::quiet_NaN();   //!< its residual norm
+    double      asymmetry=std::numeric_limits<double>::quiet_NaN();  //!< ‖(G - G†)/2‖_F on Davidson's last subspace
+    size_t      dimension=0;      //!< the number of rotations checked
+    size_t      applications=0;   //!< Hessian applications (one induced-Fock build each)
+    size_t      blocks=0;         //!< the stored blocks the rotations live in
+    Response::RotationShare soft; //!< the lowest eigenvector's dominant rotation (meaningful for every verdict but Unreliable)
+    vec_t<double> lowest;         //!< the lowest Ritz vector (empty when Davidson failed)
+    std::string detail;           //!< Davidson's failure, when it failed
+};
+
+//! \brief THE RIGOROUS PART is Davidson's sign rule; these are the CHOSEN thresholds around it (CLAUDE.md: rigorous and empirical apart).
+//!  * \c residualTol: the residual norm at which the lowest root counts as converged.  Only λ_min's SIGN is asked, and a molecule's λ_min is
+//!    of order its HOMO-LUMO gap (H₂O/dzvp HF 0.369, PBE0 0.330 Ha; M2), so 1e-4 Ha is three decades inside any verdict it settles.
+//!  * \c unreliableRatio: asymmetry / |λ_min| above which no verdict is given.  A symmetric operator plus an antisymmetric part A moves an
+//!    eigenvalue by at most ‖A‖ (Bauer-Fike), so at 0.1 the sign cannot flip; M2 measured 6e-15 relative on H₂O, so a working H is 13 decades below it.
+//!  * \c maxApplications: the cap on Hessian applications (each one an induced-Fock build, an SCF iteration's cost).
+struct MinimumCheckParams
+{
+    double residualTol    =1e-4;
+    double unreliableRatio=0.1;
+    size_t maxApplications=60;
+};
+
+//! \brief THE VERDICT on any symmetric operator \a H with its \a diagonal (the preconditioner): Davidson's lowest root under the Sign stop,
+//! then the thresholds of \a p.  Knows no orbitals (no \c soft, no \c blocks): \c CheckMinimum adds them.  Unit-testable on a model matrix.
+MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& diagonal, const MinimumCheckParams& p={});
+
+//! \brief Find λ_min of the converged state's orbital Hessian, over the rotations of each block onto itself.  Never throws for a failed
+//! solve: that is the \c Unreliable verdict, with Davidson's reason in \c detail.
+MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
+                                 const Hamiltonian::ResponseKernel<double>& kernel, const MinimumCheckParams& p={});
+
+//! \brief POLICY MinimumCheck: file ONE row.  Minimum -> verdict Choose ("the stage stopped on a minimum", λ_min); Saddle -> Warn, naming the
+//! soft rotation i -> a and that the run's answer is NOT the ground state of its model; Unreliable / Undecided -> Warn, with why.  \a scope
+//! says which rotations were checked (the row's reason carries it: the internal check, and what it cannot see).
+void ReportMinimumCheck(const MinimumCheckReading& r, const std::string& scope);
+
+//! \brief POLICY MinimumCheck, not checked: file the row (verdict Warn) saying why the check could not run (\a why: e.g. a term with no
+//! response kernel).  A run that cannot be checked says so; silence would read as a minimum.
+void ReportMinimumNotChecked(const std::string& why);
+
+} // namespace qchem::policy

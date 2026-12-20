@@ -13,6 +13,7 @@ import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row IterateGr
 import qchem.StatedOccupationPolicy;   // policies DegenerateIntegerFill / FlatDirection
 import qchem.SCFRecipe;             // SCFRecipe: a stage's recipe against the setup's (AdmitStageRecipe)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
+import qchem.MinimumCheckPolicy;    // policy MinimumCheck: the base's "not checked" row (a kind with no check yet)
 import qchem.PartitionPolicy;       // policy::PartitionForcesRefusal: a kinked partition refuses forces and stress (MissingGradients)
 
 namespace qchem
@@ -580,6 +581,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
     SCFParams params=Options().scf;
     if (edit) edit(params);
     (void)ConvergeStage(params);
+    if (!Stopped()) CheckMinimum(params);
     if (!Stopped()) FinishSchedule(params);   // a single Converge is a one-stage schedule: the kind's pilot runs after it too (the solid's rasters)
     ReportRunSCF();
     ReportTiming();
@@ -608,6 +610,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
             return Outcome<Converged, SCFFailure>::Fail(std::move(f));
         }
         (void)ConvergeStage(stage.params);
+        if (s+1==schedule.size() && !Stopped()) CheckMinimum(stage.params);   // the FINAL stage's state is the run's answer
         LeaveStage(s, schedule.size(), stage.params);
         if (Stopped()) { ReportRunSCF(); return Result(); }   // a run-control stop ends the SCHEDULE: no later stage, no pilot
     }
@@ -615,6 +618,12 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
     ReportRunSCF();
     ReportTiming();
     return Result();
+}
+
+template <class T> void tCalculation<T>::CheckMinimum(const SCFParams&)
+{
+    if (Options().minimumCheck.value_or(false))
+        policy::ReportMinimumNotChecked("minimumCheck is stated, and a "+StateKind()+"'s minimum check is not built yet (doc/MinimumCheckPlan.md: M6 solids, M7 atoms)");
 }
 
 std::vector<std::string> CalculationImp::MissingVirials() const
