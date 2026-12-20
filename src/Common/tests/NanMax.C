@@ -1,0 +1,19 @@
+// File: NanMax.C  qchem::NanMax propagates a NaN from either side, which std::max does not (CleanCode D-NAN-SWALLOW-GATE).
+#include "gtest/gtest.h"
+import qchem.NanMax;
+import std;
+
+TEST(NanMax, PropagatesANaNFromEitherSideWhereStdMaxDropsIt)
+{
+    const double nan=std::numeric_limits<double>::quiet_NaN();
+    EXPECT_EQ(std::max(0.5, nan), 0.5) << "the trap this module exists for: std::max(m, NaN) returns m";
+    EXPECT_TRUE(std::isnan(qchem::NanMax(0.5, nan)));
+    EXPECT_TRUE(std::isnan(qchem::NanMax(nan, 0.5)));
+    EXPECT_TRUE(std::isnan(qchem::NanMax(nan, nan)));
+    double diff=0.0;   // the accumulation form every gate uses: one NaN element poisons the whole maximum
+    for (double x : {1e-12, nan, 3e-12}) diff=qchem::NanMax(diff, std::abs(x));
+    EXPECT_TRUE(std::isnan(diff));
+    EXPECT_EQ(qchem::NanMax(1.0, 2.0), 2.0);
+    EXPECT_EQ(qchem::NanMax(2.0f, 1.0f), 2.0f);
+    EXPECT_EQ(qchem::NanMax(std::size_t(3), std::size_t(7)), std::size_t(7));
+}
