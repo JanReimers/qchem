@@ -7,6 +7,7 @@ import qchem.Symmetry.Unit;                 // UnitQN: another family whose inde
 import qchem.Symmetry.Lattice_3D.BlochQN;   // k-points of two meshes
 import qchem.Blaze;
 import std.compat;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 namespace
@@ -146,7 +147,7 @@ TEST(BlockedMatrix, TraceAndNormsAreTheBlockSums)
 
     double s=0.0, mx=0.0;
     for (const auto& h : {Block(3, 0.1), Block(4, -0.2)})
-        for (size_t i=0;i<h.rows();i++) for (size_t j=0;j<h.rows();j++) {s+=h(i,j)*h(i,j); mx=std::max(mx, std::abs(h(i,j)));}
+        for (size_t i=0;i<h.rows();i++) for (size_t j=0;j<h.rows();j++) {s+=h(i,j)*h(i,j); mx=qchem::NanMax(mx, std::abs(h(i,j)));}
     EXPECT_NEAR(a.SquaredNorm(), s, 1e-12*s);
     EXPECT_NEAR(a.FrobeniusNorm(), std::sqrt(s), 1e-12*std::sqrt(s));
     EXPECT_EQ(a.MaxAbs(), mx);

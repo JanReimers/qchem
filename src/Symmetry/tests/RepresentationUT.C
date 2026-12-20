@@ -12,6 +12,7 @@
 import qchem.Symmetry.Imposition;   // SymmetryImposition, ProjectSpinPair, Representation (re-exported)
 import qchem.Blaze;
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::Symmetry;
@@ -35,7 +36,7 @@ hmat_t<dcmplx> RandomHermitian(size_t n, unsigned seed)
     return blazem::declherm(0.5*(X+blazem::ctrans(X)));
 }
 dcmplx Trace(const mat_t<dcmplx>& A) {dcmplx t=0; for (size_t i=0;i<A.rows();i++) t+=A(i,i); return t;}
-double MaxAbs(const mat_t<dcmplx>& A) {double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=std::max(m,std::abs(A(i,j))); return m;}
+double MaxAbs(const mat_t<dcmplx>& A) {double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m,std::abs(A(i,j))); return m;}
 
 //! A Dense rep from a fixed table {op -> M}; refuses any other op (as a block must).
 struct TableDense : public DenseRepresentation<dcmplx>
