@@ -40,6 +40,7 @@ import qchem.SCFAccelerator.Factory;              // SCFAccelerators::Type
 import qchem.Symmetry.Factory;                    // BlochFactory
 import qchem.LASolver;                            // qchem::Ortho
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 export namespace qchem::tests::gpw
 {
@@ -449,7 +450,7 @@ double DiffXC(const XCProbe& A, const XCProbe& B)
             for (size_t j=0; j<n; j++)
             {
                 if (std::abs(MA(i,j)-MB(i,j))>dmax) {dmax=std::abs(MA(i,j)-MB(i,j)); im=i; jm=j;}
-                amax=std::max(amax, std::abs(MA(i,j)));
+                amax=qchem::NanMax(amax, std::abs(MA(i,j)));
             }
         std::printf("[Becke gate] Vxc blk%zu n=%zu  max|%s|=%.3e  max|%s-%s|=%.3e at (%zu,%zu): %.6f vs %.6f\n",
                     blk, n, A.label.c_str(), amax, A.label.c_str(), B.label.c_str(), dmax, im, jm,
@@ -482,7 +483,7 @@ void BeckeLadder(const GpwHandles& h, const std::shared_ptr<const Structure>& st
         for (size_t b=0; b<REF.M.size() && b<P.M.size(); b++)
             for (size_t i=0;i<REF.M[b].rows();++i)
                 for (size_t j=0;j<REF.M[b].columns();++j)
-                    dV=std::max(dV, std::abs(dcmplx(P.M[b](i,j))-dcmplx(REF.M[b](i,j))));
+                    dV=qchem::NanMax(dV, std::abs(dcmplx(P.M[b](i,j))-dcmplx(REF.M[b](i,j))));
         return dV;
     };
     auto print=[&](const char* what, const XCProbe& P)

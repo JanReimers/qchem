@@ -15,6 +15,7 @@
 import qchem.BasisSet.GMap;              // ΔG_Map, SymmetrizeGMap, ReciprocalOp
 import qchem.Symmetry.Lattice_3D.SpaceGroup;      // SpaceGroup::Detect / ReciprocalOps (the crystal ops)
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using qchem::Symmetry::Lattice_3D::SpaceGroup;
@@ -284,6 +285,6 @@ TEST(SymmetrizeGMap, NonSymmorphicWithoutPhaseCorruptsStructureFactor)
     ΔG_Map rg; for (const auto& m : S) rg[m] = sf(m);
 
     ΔG_Map out = SymmetrizeGMap(rg, wOnly);
-    double maxdev=0.0; for (const auto& m : S) maxdev=std::max(maxdev, std::abs(out.at(m)-rg.at(m)));
+    double maxdev=0.0; for (const auto& m : S) maxdev=qchem::NanMax(maxdev, std::abs(out.at(m)-rg.at(m)));
     EXPECT_GT(maxdev, 1e-3) << "W-only (τ=0) symmetrization MUST corrupt the non-symmorphic structure factor";
 }

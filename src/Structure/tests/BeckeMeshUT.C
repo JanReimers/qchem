@@ -41,6 +41,7 @@ import qchem.Mesh.BeckePartition;     // PeriodicBeckeWeight / BeckeCellFunction
 import qchem.StructureData;           // the real cells the screen is gated on (Si_diamond, NaF_rocksalt, MnO_AFM2)
 import qchem.Matrix3D;                // Invert / Transpose: the cell's interplanar floor, as the build computes it
 import qchem.SymmetrizeMesh;           // StabilizerOrbitReps + MakeInvariantAngularMesh: the per-orbit partition gate
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using qcMesh::Mesh;
@@ -485,7 +486,7 @@ TEST(BeckeMesh, TheWeightsRelativeScreenIsTheFullProductToRoundoffAtTheMeshsOwnP
                     const double P=qcMesh::BeckeCellFunction(im, i, mp.beckeOrder, pc, false);   // floor 0: the full product
                     sum+=P; if (long(i)==t) Pt=P;
                 }
-                worst=std::max(worst, std::fabs(w-Pt/sum)/(Pt/sum));
+                worst=qchem::NanMax(worst, std::fabs(w-Pt/sum)/(Pt/sum));
                 n++;
             }
         std::cout << "[relative screen] " << name << ": " << n << " mesh points, worst |w - w_full|/w " << worst << std::endl;
@@ -544,7 +545,7 @@ TEST(BeckeMesh, ThePartitionIsComputedOncePerStabilizerOrbitBecauseThePerPointWe
                     if (rep[j]==j) continue;
                     const double w0=weight(R[k.site]+rad*dirs[rep[j]]), w1=weight(R[k.site]+rad*dirs[j]);
                     if (w0>1e-6 && w0<1.0-1e-6) ++live;
-                    worst=std::max(worst, std::abs(w1-w0));
+                    worst=qchem::NanMax(worst, std::abs(w1-w0));
                 }
             return worst;
         };

@@ -60,6 +60,7 @@ import qchem.Blaze;                                // D + s*Delta, rvec_t *= (th
 import qchem.Reporting;                            // the I3 cell's health entry (xcFitAtPoints)
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS;     // plane-wave orbitals: the ball's exact cell (the certificate gate)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using Hamiltonian::VxcFit;
@@ -533,7 +534,7 @@ double RelDistance(const rvec_t& rho, const rvec_t& ref)
 {
     EXPECT_EQ(rho.size(), ref.size());
     double d=0.0, m=0.0;
-    for (size_t g=0; g<std::min(rho.size(), ref.size()); g++) {d=std::max(d, std::fabs(rho[g]-ref[g])); m=std::max(m, std::fabs(ref[g]));}
+    for (size_t g=0; g<std::min(rho.size(), ref.size()); g++) {d=qchem::NanMax(d, std::fabs(rho[g]-ref[g])); m=qchem::NanMax(m, std::fabs(ref[g]));}
     return m>0.0 ? d/m : d;
 }
 //! \f$\rho[D]\f$ at a quadrature's points by the DENSITY'S OWN pointwise evaluation -- a route independent of every sampler.
@@ -713,7 +714,7 @@ TEST(VxcProductSpace, ThePairRastersInterpolationPumpedThroughVxcIsBoundedAndCon
             δE1+=w*rD.vUp[g]*δρ;   // v_up = v_dn at ζ = 0, and δρ_up + δρ_dn = δρ
             δE +=w*(rI.e[g]-rD.e[g]);
             l1 +=w*std::fabs(δρ);
-            vMax=std::max(vMax, std::fabs(rD.vUp[g]));
+            vMax=qchem::NanMax(vMax, std::fabs(rD.vUp[g]));
         }
         std::cout<<"[pair raster through Vxc] densityEcut "<<ecut<<" points "<<N<<std::scientific<<std::setprecision(3)<<"  |drho|_1 "<<l1
                  <<"  dE1 "<<δE1<<"  dE "<<δE<<"  bound "<<vMax*l1<<std::defaultfloat<<std::endl;

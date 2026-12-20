@@ -20,6 +20,7 @@ import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet
 import qchem.Math.Angular;                    // Math::SphericalLMultiplet(2)
 import qchem.Types;
 import qchem.Blaze;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::Hamiltonian;
@@ -260,7 +261,7 @@ rsmat_t FromProjectors(const SlotTable& sym, const std::vector<double>& c)
     for (size_t a=0;a<m;a++) for (size_t b=a;b<m;b++) out(a,b)=n(a,b);
     return out;
 }
-double MaxAbs(const rmat_t& A) { double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=std::max(m, std::abs(A(i,j))); return m; }
+double MaxAbs(const rmat_t& A) { double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m, std::abs(A(i,j))); return m; }
 }
 
 TEST(SlotTable, AnOhSymmetricOccupationGetsATwoSlotUirrepEnergyAndPotentialByHand)

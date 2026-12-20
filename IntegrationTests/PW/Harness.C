@@ -40,6 +40,7 @@ export import qchem.WaveFunction;                          // cWaveFunction (rea
 export import qchem.ElectronConfiguration;                 // ElectronConfiguration base
 export import qchem.ElectronConfiguration.Crystal;         // Crystal_EC (single-k Bloch configuration)
 import qchem.SCFAccelerator.Internal.SCFAcceleratorDIIS;      // SCFAcceleratorDIIS (scalar-agnostic manager)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 export namespace qchem::tests::pw
 {
@@ -172,7 +173,7 @@ SCFResult RunSCF(const PlaneWave_IBS& pw, const CellGeometry& B, double Omega,
 
         rhoNew=BuildDensity(pw,U,f,Omega);
         double drho=0.0;                           // max |rho_new - rho_in| over all components
-        for (const auto& kv : rhoNew) drho=std::max(drho, std::abs(kv.second-RhoAt(R.rho,kv.first)));
+        for (const auto& kv : rhoNew) drho=qchem::NanMax(drho, std::abs(kv.second-RhoAt(R.rho,kv.first)));
 
         RhoG mixed;                                // linear mix
         for (const auto& kv : rhoNew) mixed[kv.first]=(1-alpha)*RhoAt(R.rho,kv.first)+alpha*kv.second;
@@ -280,7 +281,7 @@ SCFResult RunSCF_kpoints(const ReciprocalLattice& recip, const CellGeometry& B, 
         }
 
         double drho=0.0;
-        for (const auto& kv : rhoNew) drho=std::max(drho, std::abs(kv.second-RhoAt(R.rho,kv.first)));
+        for (const auto& kv : rhoNew) drho=qchem::NanMax(drho, std::abs(kv.second-RhoAt(R.rho,kv.first)));
         RhoG mixed;
         for (const auto& kv : rhoNew) mixed[kv.first]=(1-alpha)*RhoAt(R.rho,kv.first)+alpha*kv.second;
         R.rho=mixed;

@@ -16,6 +16,7 @@ import qchem.PointSampling;
 import qchem.ScalarFunction;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 namespace
@@ -61,7 +62,7 @@ std::pair<double,std::string> Deviation(const qcMesh::Mesh& mesh, const Series& 
     auto smp=mesh.MakeFourierSampler(s.box);
     smp->Load(s.t);
     double e=0.0;
-    for (size_t p=0; p<mesh.size(); p+=7) e=std::max(e, std::abs(smp->ValueAt(p)-Direct(s,mesh.Points()[p])));
+    for (size_t p=0; p<mesh.size(); p+=7) e=qchem::NanMax(e, std::abs(smp->ValueAt(p)-Direct(s,mesh.Points()[p])));
     return {e, smp->Method()};
 }
 struct Plain : ScalarFunction<double>   //!< a field that is not a Fourier series
@@ -154,7 +155,7 @@ TEST(PointSampling, ASizedNUFFTMeetsItsTauWithTheSmallestWidth)
             auto smp=view.MakeFourierSampler(s.box);
             smp->Load(s.t);
             double e=0.0;
-            for (size_t p=0; p<m.size(); p+=5) e=std::max(e, std::abs(smp->ValueAt(p)-Direct(s,m.Points()[p])));
+            for (size_t p=0; p<m.size(); p+=5) e=qchem::NanMax(e, std::abs(smp->ValueAt(p)-Direct(s,m.Points()[p])));
             EXPECT_LE(e, tau) << "tau " << tau << " call " << call;
         }
         EXPECT_EQ(T.tau, tau) << "the sampler never changes its own tau";

@@ -23,6 +23,7 @@ import qchem.SCFParams;
 import qchem.SCFAccelerator.Factory;            // SCFAccelerators::Type
 import qchem.Types;
 import qchem.Reporting;                         // report::FormatGuard
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 TEST(GPW_TiO2, k222_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
 {
@@ -152,7 +153,7 @@ TEST(GPW_TiO2, k222_CP2KsCellIsStationary_Long)
         ASSERT_TRUE(bool(point)) << point.Error().details;
         const rvec_t grad=map.Project(q, map.Gradient(q, *point));
         double gmax=0.0;
-        for (size_t i=0;i<grad.size();++i) gmax=std::max(gmax, std::fabs(grad[i]));
+        for (size_t i=0;i<grad.size();++i) gmax=qchem::NanMax(gmax, std::fabs(grad[i]));
         report::FormatGuard keep(std::cout);
         std::cout<<std::setprecision(10)<<"[stationary] rutile at CP2K's cell: E "<<point->energy<<" (CP2K -71.337813131)  max|g| "
                  <<std::setprecision(3)<<std::scientific<<gmax<<"  g";

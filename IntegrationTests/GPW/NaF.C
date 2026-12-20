@@ -66,6 +66,7 @@ import qchem.Pseudopotential.GTH_Potentials;      // GetGTH, GTH_PP (the PP mode
 import qchem.Types;
 import qchem.GeometryOptimizer;                   // GeometryOptimizer, CellWyckoffMap (the rocksalt cell relaxation)
 import qchem.Matrix3D;                           // Matrix3D<double> (the fcc start cell)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -142,7 +143,7 @@ TEST(GPW_NaF, Γ_Imp_BatchDensityIsPointwise)
     const auto t2=clock::now();
     ASSERT_EQ(batch.size(), rs.size());
     double worst=0.0, peak=0.0;
-    for (size_t q=0;q<rs.size();q++) { worst=std::max(worst, std::abs(batch[q]-pointwise[q])); peak=std::max(peak, std::abs(pointwise[q])); }
+    for (size_t q=0;q<rs.size();q++) { worst=qchem::NanMax(worst, std::abs(batch[q]-pointwise[q])); peak=qchem::NanMax(peak, std::abs(pointwise[q])); }
     const double sp=std::chrono::duration<double>(t1-t0).count(), sb=std::chrono::duration<double>(t2-t1).count();
     std::cout << "[batch density] " << rs.size() << " points: pointwise " << std::setprecision(3) << sp << " s, batch " << sb << " s ("
               << sp/sb << "x); max |batch - pointwise| = " << worst << " of peak rho " << peak << std::endl;

@@ -23,6 +23,7 @@ import qchem.Structure;
 import qchem.StructureData;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 
@@ -82,7 +83,7 @@ TEST(RadialPoissonCoulomb, GaussianChargePotential)
             const double r=norm(mesh.Points()[g]);
             if (r==0.0) continue;   // the rule's zero-weight node
             if (!std::isfinite(v[g])) return 1e300;
-            worst=std::max(worst,std::fabs(v[g]-std::erf(std::sqrt(a)*r)/r));
+            worst=qchem::NanMax(worst,std::fabs(v[g]-std::erf(std::sqrt(a)*r)/r));
         }
         return worst;
     };
@@ -111,7 +112,7 @@ TEST(RadialPoissonCoulomb, OffCentreGaussianNeedsHigherL)
         {
             const double r=norm(mesh.Points()[g]-c);
             if (!std::isfinite(v[g])) return 1e300;
-            worst=std::max(worst,std::fabs(v[g]-std::erf(std::sqrt(a)*r)/r));
+            worst=qchem::NanMax(worst,std::fabs(v[g]-std::erf(std::sqrt(a)*r)/r));
         }
         return worst;
     };
@@ -179,7 +180,7 @@ TEST(SiteMultipoles, ProjectionThenSynthesisReturnsTheField)
         const rvec_t back=sites->Synthesize(Q);
         double worst=0.0;
         for (size_t g=0; g<mesh.size(); g++)
-            if (std::isfinite(back[g])) worst=std::max(worst,std::fabs(back[g]-f[g]));
+            if (std::isfinite(back[g])) worst=qchem::NanMax(worst,std::fabs(back[g]-f[g]));
             else return 1e300;
         return worst;
     };
@@ -401,7 +402,7 @@ TEST(RadialPoissonCoulomb, TheSelfRepulsionPullbackIsTheFiniteDifferenceOfTheReb
         for (int k=0;k<3;k++)
         {
             const double fd=(E(a,k,h)-E(a,k,-h))/(2*h), an=(k==0 ? G[a].x : k==1 ? G[a].y : G[a].z);
-            big=std::max(big,std::fabs(an)); worst=std::max(worst,std::fabs(an-fd));
+            big=qchem::NanMax(big,std::fabs(an)); worst=qchem::NanMax(worst,std::fabs(an-fd));
             std::printf("[op pullback] atom %zu %c  analytic %+.10e  FD %+.10e  diff %+.2e\n", a, "xyz"[k], an, fd, an-fd);
         }
     }

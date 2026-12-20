@@ -28,6 +28,7 @@ import qchem.Symmetry.Unit;                     // UnitQN
 import qchem.Structure;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 namespace
@@ -61,7 +62,7 @@ double MaxDiff(const rvec_t& a, const rvec_t& b)
 {
     EXPECT_EQ(a.size(), b.size());
     double d=0.0;
-    for (size_t g=0; g<std::min(a.size(),b.size()); g++) d=std::max(d, std::fabs(a[g]-b[g]));
+    for (size_t g=0; g<std::min(a.size(),b.size()); g++) d=qchem::NanMax(d, std::fabs(a[g]-b[g]));
     return d;
 }
 } // namespace

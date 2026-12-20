@@ -93,6 +93,7 @@ import qchem.BasisSet.GMap;              // PairProjection<dcmplx> (the collocat
 import qchem.Pseudopotential.GTH_Potentials;      // GetGTH, GTH_PP (the PP model, for the matrix-trace probe)
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -1749,7 +1750,7 @@ TEST(GPW_Si, k211_Uni_U_LMult_Cplx_ChiRealSpaceEqSupercell_Long)   // ~3.5 min C
         for (size_t a=0;a<4;a++) for (size_t b=0;b<4;b++)
         {
             const double p=P[a][b].get<double>(), s=S[a][b].get<double>();
-            scale=std::max(scale,std::fabs(s)); worst=std::max(worst,std::fabs(p-s));
+            scale=qchem::NanMax(scale,std::fabs(s)); worst=qchem::NanMax(worst,std::fabs(p-s));
             std::cout << "[supercell gate] " << key << "(" << a << "," << b << ")  q-mesh " << std::setprecision(10) << p << "  supercell " << s
                       << "  diff " << std::setprecision(3) << p-s << std::endl;
         }

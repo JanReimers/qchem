@@ -5,6 +5,7 @@
 import qchem.FFT;
 import qchem.Types;
 import qchem.Blaze;   // scalar /= on cvec_t (the blaze operators live in Blaze's global fragment)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 using qchem::FFT::FFT1D;
@@ -42,7 +43,7 @@ cvec_t Ramp(size_t n)   // a deterministic, non-symmetric test signal
 double MaxAbsDiff(const cvec_t& a, const cvec_t& b)
 {
     double m=0;
-    for (size_t i=0; i<a.size(); ++i) m=std::max(m, std::abs(a[i]-b[i]));
+    for (size_t i=0; i<a.size(); ++i) m=qchem::NanMax(m, std::abs(a[i]-b[i]));
     return m;
 }
 } //anon

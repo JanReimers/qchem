@@ -8,6 +8,7 @@ import qchem.Mesh.Product;       // Mesh, ProductMesh, MakeRadial/MakeAngular, M
 import qchem.Mesh.Quadrature;    // free functions (over qcMath Scalar/VectorFunction)
 import qchem.Mesh.GaussLegendre;
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 using namespace qchem::qcMesh;          // Mesh, MakeRadial/MakeAngular, quadrature, ...
@@ -259,7 +260,7 @@ double AngularMomentError(const AngularMesh& ang, int L)
                 if (a%2==0 && b%2==0 && c%2==0)
                     exact=FourPi*DoubleFactorial(a-1)*DoubleFactorial(b-1)*DoubleFactorial(c-1)
                          /DoubleFactorial(a+b+c+1);
-                worst=std::max(worst, std::fabs(q-exact)/FourPi);
+                worst=qchem::NanMax(worst, std::fabs(q-exact)/FourPi);
             }
     return worst;
 }

@@ -15,6 +15,7 @@
 import qchem.Symmetry.StarGroup;
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect, ImageOfGIndex
 import qchem.Symmetry.Lattice_3D.Fold;         // FoldGVectors: the star count the table must agree with
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using qchem::Symmetry::SymOp;
@@ -90,7 +91,7 @@ TEST(StarTable, TheGMapAverageEqualsTheScatterToRoundoff)
         const std::vector<ivec3_t> gs=Ball(c.K, c.Q, c.R);
         std::vector<dcmplx> f(gs.size());
         double scale=0.0;
-        for (dcmplx& v : f) {v=dcmplx(Rnd(), Rnd()); scale=std::max(scale, std::abs(v));}
+        for (dcmplx& v : f) {v=dcmplx(Rnd(), Rnd()); scale=qchem::NanMax(scale, std::abs(v));}
         const StarGroup group(c.ops);
         const auto t=group.StarsOf(GIndexSpace(gs));
         ASSERT_TRUE(t) << c.name << ": a whole ball under a closed group is a union of whole stars";
@@ -101,13 +102,13 @@ TEST(StarTable, TheGMapAverageEqualsTheScatterToRoundoff)
         t->Average(std::span<dcmplx>(v));
         const std::vector<dcmplx> want=Scatter(gs, f, c.ops);
         double worst=0.0;
-        for (size_t i=0;i<gs.size();++i) worst=std::max(worst, std::abs(v[i]-want[i]));
+        for (size_t i=0;i<gs.size();++i) worst=qchem::NanMax(worst, std::abs(v[i]-want[i]));
         EXPECT_LE(worst, Tol(c.ops.size(), scale)) << c.name << ": the table and the scatter are two averages";
         // A projector: a second average moves nothing past roundoff.
         std::vector<dcmplx> v2=v;
         t->Average(std::span<dcmplx>(v2));
         double drift=0.0;
-        for (size_t i=0;i<gs.size();++i) drift=std::max(drift, std::abs(v2[i]-v[i]));
+        for (size_t i=0;i<gs.size();++i) drift=qchem::NanMax(drift, std::abs(v2[i]-v[i]));
         EXPECT_LE(drift, Tol(c.ops.size(), scale)) << c.name;
         // The same space asked again is the same table (built once, shared).
         EXPECT_EQ(group.StarsOf(GIndexSpace(gs)).get(), t.get()) << c.name;
@@ -173,7 +174,7 @@ TEST(StarTable, TheVoxelMeanEqualsThePerOpGatherToRoundoff)
         const ToyRaster r(8);                                   // τ⊙N = 2 voxels: diamond's glide is a whole number of voxels
         std::vector<double> rho(r.Size());
         double scale=0.0;
-        for (double& v : rho) {v=Rnd(); scale=std::max(scale, std::fabs(v));}
+        for (double& v : rho) {v=Rnd(); scale=qchem::NanMax(scale, std::fabs(v));}
         const StarGroup group(ops);
         const auto t=group.StarsOf(r);
         ASSERT_TRUE(t) << name;
@@ -191,7 +192,7 @@ TEST(StarTable, TheVoxelMeanEqualsThePerOpGatherToRoundoff)
                 want+=rho[r.Image(g,tt,x,y,z)];
             }
             want/=double(ops.size());
-            worst=std::max(worst, std::fabs(v[r.Lin(x,y,z)]-want));
+            worst=qchem::NanMax(worst, std::fabs(v[r.Lin(x,y,z)]-want));
         }
         EXPECT_LE(worst, Tol(ops.size(), scale)) << name << ": the voxel mean and the per-op gather are two averages";
     }
@@ -217,7 +218,7 @@ TEST(StarTable, EvaluateOnGStarsExpandsASymmetricFieldFromItsRepresentatives)
     const std::vector<ivec3_t> gs=Ball(kFCC, 60, 8);
     std::vector<dcmplx> f(gs.size());
     double scale=0.0;
-    for (dcmplx& v : f) {v=dcmplx(Rnd(), Rnd()); scale=std::max(scale, std::abs(v));}
+    for (dcmplx& v : f) {v=dcmplx(Rnd(), Rnd()); scale=qchem::NanMax(scale, std::abs(v));}
     const std::vector<dcmplx> sym=Scatter(gs, f, ops);   // a field with the group's full symmetry (P f)
     std::map<std::array<int,3>,dcmplx> at;
     for (size_t i=0;i<gs.size();++i) at[{gs[i].x,gs[i].y,gs[i].z}]=sym[i];
@@ -227,6 +228,6 @@ TEST(StarTable, EvaluateOnGStarsExpandsASymmetricFieldFromItsRepresentatives)
     EXPECT_EQ(nReps, group.CountGStars(gs));
     EXPECT_EQ(calls, nReps) << "the field runs once per star";
     double worst=0.0;
-    for (size_t i=0;i<gs.size();++i) worst=std::max(worst, std::abs(out[i]-sym[i]));
+    for (size_t i=0;i<gs.size();++i) worst=qchem::NanMax(worst, std::abs(out[i]-sym[i]));
     EXPECT_LE(worst, Tol(ops.size(), scale)) << "the expansion reproduces a symmetric field from its representatives";
 }

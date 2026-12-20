@@ -24,6 +24,7 @@ target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     HandOff.C
     SlotMap.C
     Climb.C                               # the ONE climb engine: a pilot's grid ladders to eps at a fixed D (V-PILOT-CLIMB)
+    NanMax.C                              # a max that propagates a NaN: every max-error gate (CleanCode D-NAN-SWALLOW-GATE)
     InstanceToken.C                       # an object's instance identity: a never-reused serial + a weak handle (IntegralCacheOwnershipPlan §3b)
     )
 

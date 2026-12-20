@@ -8,6 +8,7 @@
 #include <iostream>
 import qchem.NUFFT;
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 namespace
@@ -45,7 +46,7 @@ double MaxRelError(double tol, const ivec3_t& lo, const ivec3_t& hi)
     for (int p=0; p<200; p++)
     {
         const rvec3_t s(u(gen),u(gen),u(gen));
-        err=std::max(err, std::abs(plan.Interpolate(g,s)-Direct(t,s)));
+        err=qchem::NanMax(err, std::abs(plan.Interpolate(g,s)-Direct(t,s)));
     }
     return err/l1;
 }
@@ -92,7 +93,7 @@ TEST(NUFFT, Type2BoundCoversTheDeliveredError)
         for (int p=0; p<200; p++)
         {
             const rvec3_t s(u(gen),u(gen),u(gen));
-            err=std::max(err, std::abs(plan.Interpolate(g,s)-Direct(t,s)));
+            err=qchem::NanMax(err, std::abs(plan.Interpolate(g,s)-Direct(t,s)));
         }
         const double rel=err/l1, B=plan.Bound();
         std::cout << "[NUFFT bound] w " << w << "  bound " << B << "  delivered " << rel << "  ratio " << B/rel << std::endl;

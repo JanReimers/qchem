@@ -7,6 +7,7 @@
 import qchem.Math.ReadOnly;
 import qchem.Types;
 import qchem.Blaze;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 
@@ -40,7 +41,7 @@ struct DirectSource : TableSource
 double MaxDiff(const rmat_t& A, const rmat_t& B)
 {
     double m=0.0;
-    for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=std::max(m, std::abs(A(i,j)-B(i,j)));
+    for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m, std::abs(A(i,j)-B(i,j)));
     return m;
 }
 } // namespace

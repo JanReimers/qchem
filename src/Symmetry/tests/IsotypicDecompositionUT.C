@@ -18,6 +18,7 @@ import qchem.Math.Angular;                    // Math::SphericalLMultiplet(2)
 import qchem.Vector3D;                        // norm(rvec3_t)
 import qchem.Types;
 import qchem.Blaze;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::Symmetry;
@@ -76,7 +77,7 @@ rsmat_t FromProjectors(const IsotypicDecomposition& sym, const std::vector<doubl
     return out;
 }
 double Trace(const rmat_t& A) { double t=0; for (size_t i=0;i<A.rows();i++) t+=A(i,i); return t; }
-double MaxAbs(const rmat_t& A) { double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=std::max(m, std::abs(A(i,j))); return m; }
+double MaxAbs(const rmat_t& A) { double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m, std::abs(A(i,j))); return m; }
 rmat_t Identity(size_t m) { rmat_t I(m,m,0.0); for (size_t i=0;i<m;i++) I(i,i)=1.0; return I; }
 }
 

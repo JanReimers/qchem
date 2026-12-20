@@ -32,6 +32,7 @@ import qchem.Symmetry.StarGroup;                    // StarGroup (the density st
 import qchem.Symmetry.Lattice_3D.SpaceGroup;        // SpaceGroup::Detect (the cubic ops)
 import qchem.BasisSet.G_RasterStarField;            // the raster as a star field
 import qchem.BasisSet.PlaneWave.PlaneWaveFit_IBS;   // RasterVoxelMap (the raster's voxel map on any grid)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::tests::pw;
@@ -271,7 +272,7 @@ TEST(PlaneWaveFields, TheRasterAndGMapImagesOfAnOpAgree)
     const auto cubic=qchem::Symmetry::Lattice_3D::SpaceGroup::Detect(Matrix3D<double>(), basis).DirectOps();
     ASSERT_EQ(cubic.size(), 48u);
     double worst=0.0, scale=0.0;
-    for (const auto& [m,v] : rho) scale=std::max(scale, std::abs(v));
+    for (const auto& [m,v] : rho) scale=qchem::NanMax(scale, std::abs(v));
     for (const rvec3_t tau : {rvec3_t(0,0,0), rvec3_t(0.25,0.5,0.0)})
         for (const auto& op : cubic)
         {
@@ -286,7 +287,7 @@ TEST(PlaneWaveFields, TheRasterAndGMapImagesOfAnOpAgree)
             {
                 auto it=g.find(m);
                 const dcmplx want=it==g.end() ? dcmplx(0.0) : it->second;
-                worst=std::max(worst, std::abs(v-want));
+                worst=qchem::NanMax(worst, std::abs(v-want));
             }
         }
     EXPECT_LT(worst, 1e-12*scale) << "the raster and G-map images of one op differ: two group actions";

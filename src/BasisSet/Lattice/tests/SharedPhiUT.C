@@ -26,6 +26,7 @@ import qchem.UnitCell;
 import qchem.Types;
 import qchem.Blaze;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::BasisSet;
@@ -90,7 +91,7 @@ void RecordIsTheTable(bool spherical)
     const mat_t<dcmplx> b2=im.Bloch(s2.ImagePhases(im), 0, pts.size());
     const mat_t<double> br=RealPart(im.Bloch(sr.ImagePhases(im), 0, pts.size()));
     double imMax=0.0;
-    for (size_t i=0;i<d1.rows();i++) for (size_t j=0;j<d1.columns();j++) imMax=std::max(imMax, std::abs(std::imag(d1(i,j))));
+    for (size_t i=0;i<d1.rows();i++) for (size_t j=0;j<d1.columns();j++) imMax=qchem::NanMax(imMax, std::abs(std::imag(d1(i,j))));
     ASSERT_GT(imMax, 1e-3) << "the gate must run on complex VALUES (a non-TRIM k), not a complex type with real values";
     EXPECT_EQ(CountDiff(b1, d1), 0u) << "the image record phased at k1 is not k1's table bit for bit";
     EXPECT_EQ(CountDiff(b2, d2), 0u) << "the SAME record phased at k2 is not k2's table bit for bit";
@@ -153,7 +154,7 @@ void ContractionsAgree(bool spherical)
     auto rel=[](const auto& a, const auto& b)
     {
         double d=0, s=0;
-        for (size_t i=0;i<a.size();i++) {d=std::max(d, std::abs(a[i]-b[i])); s=std::max(s, std::abs(b[i]));}
+        for (size_t i=0;i<a.size();i++) {d=qchem::NanMax(d, std::abs(a[i]-b[i])); s=qchem::NanMax(s, std::abs(b[i]));}
         return d/std::max(s, 1e-300);
     };
     for (const tGPW_IBS<dcmplx>* k : {&k1, &k2})
@@ -164,7 +165,7 @@ void ContractionsAgree(bool spherical)
         EXPECT_LT(rel(Pi.applyRawFactored(L), Pd.applyRawFactored(L)), 1e-13) << "factored forward";
         const chmat_t Hd=Pd.applyRawAdjoint(v), Hi=Pi.applyRawAdjoint(v);
         double d=0, s=0;
-        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) {d=std::max(d, std::abs(Hi(i,j)-Hd(i,j))); s=std::max(s, std::abs(Hd(i,j)));}
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) {d=qchem::NanMax(d, std::abs(Hi(i,j)-Hd(i,j))); s=qchem::NanMax(s, std::abs(Hd(i,j)));}
         EXPECT_LT(d/s, 1e-13) << "adjoint";
     }
     {
@@ -182,7 +183,7 @@ void ContractionsAgree(bool spherical)
         EXPECT_LT(rel(Pi.applyRawFactored(Lr), Pd.applyRawFactored(Lr)), 1e-13) << "factored forward, real TRIM block";
         const hmat_t<double> Hd=Pd.applyRawAdjoint(v), Hi=Pi.applyRawAdjoint(v);
         double d=0, s=0;
-        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) {d=std::max(d, std::abs(Hi(i,j)-Hd(i,j))); s=std::max(s, std::abs(Hd(i,j)));}
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) {d=qchem::NanMax(d, std::abs(Hi(i,j)-Hd(i,j))); s=qchem::NanMax(s, std::abs(Hd(i,j)));}
         EXPECT_LT(d/s, 1e-13) << "adjoint, real TRIM block";
     }
 }
@@ -219,7 +220,7 @@ void GradientRecordIsTheTable(bool spherical)
     {
         ASSERT_EQ(im[a].NumPoints(), pts.size());
         ASSERT_EQ(im[a].NumFunctions(), k1.GetNumFunctions());
-        for (size_t i=0;i<g1[a].rows();i++) for (size_t j=0;j<g1[a].columns();j++) imMax=std::max(imMax, std::abs(std::imag(g1[a](i,j))));
+        for (size_t i=0;i<g1[a].rows();i++) for (size_t j=0;j<g1[a].columns();j++) imMax=qchem::NanMax(imMax, std::abs(std::imag(g1[a](i,j))));
         EXPECT_EQ(CountDiff(im[a].Bloch(s1.ImagePhases(im[a]), 0, pts.size()), g1[a]), 0u) << "direction " << a << ": the records at k1";
         EXPECT_EQ(CountDiff(im[a].Bloch(s2.ImagePhases(im[a]), 0, pts.size()), g2[a]), 0u) << "direction " << a << ": the SAME records at k2";
         EXPECT_EQ(CountDiff(RealPart(im[a].Bloch(sr.ImagePhases(im[a]), 0, pts.size())), gr[a]), 0u) << "direction " << a << ": at a TRIM k";
@@ -253,13 +254,13 @@ void GradientContractionsAgree(bool spherical)
     auto rel=[](const auto& a, const auto& b)
     {
         double d=0, s=0;
-        for (size_t i=0;i<a.size();i++) {d=std::max(d, std::abs(a[i]-b[i])); s=std::max(s, std::abs(b[i]));}
+        for (size_t i=0;i<a.size();i++) {d=qchem::NanMax(d, std::abs(a[i]-b[i])); s=qchem::NanMax(s, std::abs(b[i]));}
         return d/std::max(s, 1e-300);
     };
     auto relM=[](const auto& A, const auto& B)
     {
         double d=0, s=0;
-        for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) {d=std::max(d, std::abs(A(i,j)-B(i,j))); s=std::max(s, std::abs(B(i,j)));}
+        for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) {d=qchem::NanMax(d, std::abs(A(i,j)-B(i,j))); s=qchem::NanMax(s, std::abs(B(i,j)));}
         return d/std::max(s, 1e-300);
     };
     for (const tGPW_IBS<dcmplx>* k : {&k1, &k2})
@@ -338,7 +339,7 @@ void ChunkPhasedFillIsThePerKBuild(bool spherical)
     const auto pr=store->Dense<double>(KeyOf(kr), kr.GetNumFunctions(), [&]()->mat_t<double>{throw none();});
     const mat_t<dcmplx> d1=k1(pts);
     double imMax=0.0;
-    for (size_t i=0;i<d1.rows();i++) for (size_t j=0;j<d1.columns();j++) imMax=std::max(imMax, std::abs(std::imag(d1(i,j))));
+    for (size_t i=0;i<d1.rows();i++) for (size_t j=0;j<d1.columns();j++) imMax=qchem::NanMax(imMax, std::abs(std::imag(d1(i,j))));
     ASSERT_GT(imMax, 1e-3) << "the gate must run on complex VALUES (a non-TRIM k)";
     EXPECT_EQ(CountDiff(*p1, d1), 0u) << "k1's chunk-phased table is not its per-k build bit for bit";
     EXPECT_EQ(CountDiff(*p2, mat_t<dcmplx>(k2(pts))), 0u) << "k2's chunk-phased table is not its per-k build bit for bit";

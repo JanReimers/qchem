@@ -58,11 +58,9 @@ import qchem.Symmetry.Lattice_3D.BlochOperationRep;      // ImageOfK
 import qchem.Symmetry.Lattice_3D.BlochQN;                // Getk (a block's fractional k)
 import qchem.BasisSet.Gaussian.Point.BasisFiles;           // BasisFile: the data path of sipp_sr.bsd
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the factory doors take the point's mesh maker and a symmetry source)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
-
-//! max that PROPAGATES a NaN: std::max(d, NaN) returns d, so a NaN kernel entry would read as a perfect "0" against FD.
-static double NanMax(double m, double x) {return (std::isnan(x) || std::isnan(m)) ? std::numeric_limits<double>::quiet_NaN() : std::max(m,x);}
 using ChargeDensity::TransitionBlock;
 using ChargeDensity::TransitionDensity;
 
@@ -226,7 +224,7 @@ void AnalyticHF_EqualsFD(SpinGroup g)
         const rmat_t a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=qchem::NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=qchem::NanMax(scale, std::fabs(f(i,j)));}
         EXPECT_GT(scale, 1e-2) << b.irrep;      // not a vacuous comparison of two zeros
         EXPECT_LT(diff/scale, 1e-9) << b.irrep << ": analytic J/K kernel vs finite difference";
     }
@@ -273,9 +271,9 @@ TEST(ResponseKernel, TwoDeltasInFlightEqualTheSerialPair)
             for (size_t i=0;i<s1.rows();i++)
                 for (size_t j=0;j<s1.columns();j++)
                 {
-                    d1max=std::max(d1max, std::fabs(c1(i,j)-s1(i,j)));
-                    d2max=std::max(d2max, std::fabs(c2(i,j)-s2(i,j)));
-                    sep  =std::max(sep,   std::fabs(s1(i,j)-s2(i,j)));
+                    d1max=qchem::NanMax(d1max, std::fabs(c1(i,j)-s1(i,j)));
+                    d2max=qchem::NanMax(d2max, std::fabs(c2(i,j)-s2(i,j)));
+                    sep  =qchem::NanMax(sep,   std::fabs(s1(i,j)-s2(i,j)));
                 }
             EXPECT_EQ(d1max, 0.0) << b.irrep << ": δ1 answered beside δ2 differs from δ1 alone";
             EXPECT_EQ(d2max, 0.0) << b.irrep << ": δ2 answered beside δ1 differs from δ2 alone";
@@ -291,7 +289,7 @@ TEST(ResponseKernel, TwoDeltasInFlightEqualTheSerialPair)
         const auto R2=lin->ForDelta(*d2);
         const rmat_t after=R1->GetMatrix(dD1.front().bs, dD1.front().bs, dD1.front().irrep.ms);
         double moved=0;
-        for (size_t i=0;i<before.rows();i++) for (size_t j=0;j<before.columns();j++) moved=std::max(moved, std::fabs(after(i,j)-before(i,j)));
+        for (size_t i=0;i<before.rows();i++) for (size_t j=0;j<before.columns();j++) moved=qchem::NanMax(moved, std::fabs(after(i,j)-before(i,j)));
         EXPECT_EQ(moved, 0.0) << "building δ2's response moved δ1's";
     }
 }
@@ -477,7 +475,7 @@ void MolecularKernelEqualsFD(Hamiltonian::Model m, SpinGroup g, double h, double
         const rmat_t a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=qchem::NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=qchem::NanMax(scale, std::fabs(f(i,j)));}
         std::cout << "[molecular kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
         EXPECT_GT(scale, 1e-3) << b.irrep;
         EXPECT_LT(diff/scale, tol) << b.irrep << ": analytic fitted Hartree + XC kernel vs finite difference";
@@ -577,7 +575,7 @@ void AtomKernelEqualsFD(Hamiltonian::Model m, SpinGroup g, double h, double tol)
         const rmat_t a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=std::max(scale, std::fabs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=qchem::NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=qchem::NanMax(scale, std::fabs(f(i,j)));}
         std::cout << "[atom kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
         EXPECT_GT(scale, 1e-3) << b.irrep;
         EXPECT_LT(diff/scale, tol) << b.irrep << ": the atom door's kernel vs finite difference";
@@ -727,7 +725,7 @@ void PeriodicAnalyticEqualsFD(SpinGroup g)
         const mat_t<dcmplx> a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::abs(a(i,j)-f(i,j))); scale=std::max(scale, std::abs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=qchem::NanMax(diff, std::abs(a(i,j)-f(i,j))); scale=qchem::NanMax(scale, std::abs(f(i,j)));}
         std::cout << "[R2 kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff
                   << "  rel " << diff/scale << std::endl;
         EXPECT_GT(scale, 1e-3) << b.irrep;
@@ -807,7 +805,7 @@ void PBEAnalyticEqualsFD(SpinGroup g)
         const mat_t<dcmplx> a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
-            for (size_t j=0;j<f.columns();j++) {diff=NanMax(diff, std::abs(a(i,j)-f(i,j))); scale=std::max(scale, std::abs(f(i,j)));}
+            for (size_t j=0;j<f.columns();j++) {diff=qchem::NanMax(diff, std::abs(a(i,j)-f(i,j))); scale=qchem::NanMax(scale, std::abs(f(i,j)));}
         std::cout << "[GGA6 kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
         EXPECT_GT(scale, 1e-3) << b.irrep;
         EXPECT_LT(diff/scale, 1e-5) << b.irrep << ": analytic Hartree + PBE kernel vs finite difference";
@@ -865,7 +863,7 @@ TEST(ResponseKernel, GPW_Si_k211_KernelIsLinear_AtEveryScale)
         double d=0, sc=0;
         for (size_t k=0;k<a.size();k++)
             for (size_t i=0;i<a[k].rows();i++)
-                for (size_t j=0;j<a[k].columns();j++) {d=std::max(d, std::abs(a[k](i,j)-b[k](i,j))); sc=std::max(sc, std::abs(b[k](i,j)));}
+                for (size_t j=0;j<a[k].columns();j++) {d=qchem::NanMax(d, std::abs(a[k](i,j)-b[k](i,j))); sc=qchem::NanMax(sc, std::abs(b[k](i,j)));}
         return d/sc;
     };
     const auto d1=random(), d2=random();
@@ -1394,8 +1392,8 @@ void KernelIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
             for (size_t i=0;i<a.rows();i++) for (size_t j=0;j<a.columns();j++)
             {
                 differing += (a(i,j)!=b(i,j));
-                worst=std::max(worst, std::abs(a(i,j)-b(i,j)));
-                scale=std::max(scale, std::abs(a(i,j)));
+                worst=qchem::NanMax(worst, std::abs(a(i,j)-b(i,j)));
+                scale=qchem::NanMax(scale, std::abs(a(i,j)));
             }
         }
         EXPECT_EQ(differing, 0u) << workers << " workers over " << perSpin << " pairs per spin: δF differs from serial in " << differing
@@ -1457,7 +1455,7 @@ void FockIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
             {
                 const dcmplx a=F1[b][c](i,j), n=Fn[b][c](i,j);
                 differing += (a!=n);
-                worst=std::max(worst, std::abs(a-n)); scale=std::max(scale, std::abs(a));
+                worst=qchem::NanMax(worst, std::abs(a-n)); scale=qchem::NanMax(scale, std::abs(a));
                 compared++;
             }
     EXPECT_GT(compared, 0u);
@@ -1523,8 +1521,8 @@ BlockAudit AuditReference(const SolidCalculation& calc)
             (iOcc ? a.epsOcc : a.epsVir)=std::max(iOcc ? a.epsOcc : a.epsVir, de);
             for (size_t j=0;j<orbs.size();j++)
             {
-                a.orth=std::max(a.orth, std::abs(CSC(i,j)-dcmplx(i==j)));
-                if (iOcc!=(orbs[j]->GetOccupation()>0.5)) a.gradient=std::max(a.gradient, std::abs(CFC(i,j)));
+                a.orth=qchem::NanMax(a.orth, std::abs(CSC(i,j)-dcmplx(i==j)));
+                if (iOcc!=(orbs[j]->GetOccupation()>0.5)) a.gradient=qchem::NanMax(a.gradient, std::abs(CFC(i,j)));
             }
         }
     }
@@ -1609,7 +1607,7 @@ CarryOver SiK222BeckeCarryOver(bool impose)
         return nullptr;
     };
     auto maxAbs=[](const mat_t<dcmplx>& A)
-    { double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=std::max(m, std::abs(A(i,j))); return m; };
+    { double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m, std::abs(A(i,j))); return m; };
     double dF=0, dD=0;
     size_t checked=0;
     for (const auto& b : blocks)
@@ -1792,7 +1790,7 @@ TEST(ACBN0Occupancy, GPW_Si_k222_Matrix_IsAFunctionOfTheDensity)
         EXPECT_NEAR(m1[M].Jbar,     m0[M].Jbar,     1e-12*std::abs(m0[M].Ubar)) << "manifold "<<M;
         EXPECT_NEAR(m1[M].chargeUp, m0[M].chargeUp, 1e-12*m0[M].chargeUp)       << "manifold "<<M;
         EXPECT_NEAR(m0[M].UbarBare, p0[M].UbarBare, 0.0) << "the bare sums do not depend on the renormalisation";
-        moved=std::max(moved, std::abs(p1[M].Ueff()-p0[M].Ueff()));
+        moved=qchem::NanMax(moved, std::abs(p1[M].Ueff()-p0[M].Ueff()));
     }
     EXPECT_GT(moved, 1e-6) << "the per-orbital form did not move under the rotation: the gate tests nothing";
 }
@@ -1835,8 +1833,8 @@ void LittleGroupEqualsFull(ivec3_t Nq, qcMesh::UnitCellKind xc=qcMesh::UnitCellK
         const auto& f=full->atQ[i]; const auto& r=red->atQ[i];
         for (size_t I=0;I<f.chi.rows();I++) for (size_t J=0;J<f.chi.columns();J++)
         {
-            d0=std::max(d0, std::abs(f.chi0(I,J)-r.chi0(I,J))); s0=std::max(s0, std::abs(f.chi0(I,J)));
-            d1=std::max(d1, std::abs(f.chi (I,J)-r.chi (I,J))); s1=std::max(s1, std::abs(f.chi (I,J)));
+            d0=qchem::NanMax(d0, std::abs(f.chi0(I,J)-r.chi0(I,J))); s0=qchem::NanMax(s0, std::abs(f.chi0(I,J)));
+            d1=qchem::NanMax(d1, std::abs(f.chi (I,J)-r.chi (I,J))); s1=qchem::NanMax(s1, std::abs(f.chi (I,J)));
         }
         // The packing is an isometry, so GMRES takes the same steps up to rounding at the stopping threshold (measured: 2 of
         // 8 q stop one application earlier, 7 vs 8).

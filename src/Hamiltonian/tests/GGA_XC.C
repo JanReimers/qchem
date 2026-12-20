@@ -21,6 +21,7 @@ import qchem.Hamiltonian.Internal.VWN_Correlation;
 import qchem.Symmetry.Spin;
 import qchem.Parallel;   // ScopedWorkerThreads (the chunked batch at several thread counts)
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 using namespace qchem::Hamiltonian;
 
@@ -146,7 +147,7 @@ TEST(LibxcGGA, EachSecondDerivativeIsItsFirstDerivativesFiniteDifference)
                 const double kk=KernelEntry(k, g, b, a);
                 // The scale: this entry, or the first derivative over the argument (where the entry vanishes: exchange's σ↑↓ rows).
                 const double scale=std::max({std::abs(kk), std::abs(v[b]/x[a]), std::abs(out.e[g]/(x[a]*x[b]))});
-                worst=std::max(worst, std::abs(kk-fd)/scale);
+                worst=qchem::NanMax(worst, std::abs(kk-fd)/scale);
                 EXPECT_NEAR(kk, fd, 1e-9*scale) << "libxc id " << id << ", point " << g << ", d v_" << b << " / d x_" << a;
             }
         }

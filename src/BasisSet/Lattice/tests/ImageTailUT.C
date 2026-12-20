@@ -26,6 +26,7 @@ import qchem.UnitCell;
 import qchem.Types;
 import qchem.Blaze;
 import qchem.Structure.MeshFactory;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::BasisSet;
@@ -120,8 +121,8 @@ TEST(ImageTail, ABoundBasisMeetsItsTauAtEveryK)
         double worst=0.0, biggest=0.0;
         for (size_t i=0;i<pa.rows();i++) for (size_t j=0;j<pa.columns();j++)
         {
-            worst=std::max(worst, std::abs(pa(i,j)-pb(i,j)));
-            biggest=std::max(biggest, std::abs(pb(i,j)));
+            worst=qchem::NanMax(worst, std::abs(pa(i,j)-pb(i,j)));
+            biggest=qchem::NanMax(biggest, std::abs(pb(i,j)));
         }
         EXPECT_LE(worst, tau+1e-14) << what << ": an entry moved " << worst << " under tau " << tau;
         EXPECT_GT(worst, 0.0) << what << ": the loose screen dropped nothing, so the gate would not see a broken bound";
