@@ -797,6 +797,12 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         itsCDRefreshedWithBasis=false;   // the next geodesic's E(t=0) (DirectMinStep)
         itsAccelerator->SetEnergy(E); //the ladder gates its hand-off on the energy change
         FD=itsAccelerator->GetError(); //i.e. [F,D]
+        // AN EXACT 0 IS "NOT MEASURED" (R2.7's reading; controller 2026-12-20): a rung that computed no error of its own -- the fresh
+        // DIIS rung a Ladder retreats onto, the row it retreats in -- reports 0.0, a dead value that looks like a perfect one.  From here
+        // on the row carries NaN: the trace prints "unmeas.", the observer row and the run report read NaN (no verdict, never "met"),
+        // Meets() fails it, the adaptive mixer gets no signal, and FDold keeps the last MEASURED value.  (An empty irrep's exact 0 is
+        // not this: WorstIrrep takes the occupied blocks' max, so the whole reading is 0 only when no block was computed.)
+        if (FD==0.0) FD=std::numeric_limits<double>::quiet_NaN();
         // THE FIRST ROW OF AN EXACT RESUME MEASURES ITS OWN [F,D] (OpenWork [G7], lane S's r007 finding, lane A 2026-12-06).  The saved
         // D_in drove this Fock, and the restored orbitals diagonalise F[D_in] itself, so the accelerator's [F',D'] above is F read in its
         // own eigenbasis: roundoff by construction (r007: 3.4e-14, then 7.1e-6 at iteration 2 against a saved 8.1e-6).  MEASURED as a
@@ -824,10 +830,10 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // restore every other gate can already pass at iteration 1 (O2 Shared, mesh 50/17 -> 70/23), and R2.7 then THREW: convergence
         // declared on a dead gate.  So where the row would otherwise converge, the live [F,D] gate is MEASURED at the output the row
         // reports, [F[D_out],D_out] (one Fock build, this row only, as the exact-resume row above), before the mixer adapts the next
-        // input.  Any other row keeps the accelerator's value: a 0 there converges nothing, and R2.7 still guards the line search.
+        // input.  Any other unmeasured row stays "unmeas." (NaN, above): it converges nothing, and costs no Fock build.
         const bool metBesideFD = Meets(ipar.MinΔρPerElectron, ChargeDensityChange) && Meets(ipar.MinΔE, fabs(dE))
                               && (!virialValid || Meets(ipar.MinVirial, fabs(eb.GetVirial()+idealVirial)));
-        if (FD==0.0 && ipar.MinFD && !lineSearch && metBesideFD)
+        if (std::isnan(FD) && ipar.MinFD && !lineSearch && metBesideFD)
         {
             FD=GradientNormRefreshedAt(itsCD.get());
             qchem::report::FormatGuard keep(cout);
@@ -905,11 +911,11 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // A mixer that ADAPTS its step (the linear D-mixer's [F,D]-keyed α) is told this step's signals and may re-mix the NEXT
         // Fock's D_in from this step's D_out.  The energy is not recomputed: it is E[D_out], which a re-damp does not touch
         // (2026-11-09; it used to be E of the re-mixed, non-idempotent D).  SKIPPED under direct-min: GDM/OT own the update.
-        if (!lineSearch && itsAdaptive) itsAdaptive->Adapt({E,FD,FDold}, *itsCD);
+        if (!lineSearch && itsAdaptive && std::isfinite(FD)) itsAdaptive->Adapt({E,FD,FDold}, *itsCD);   // an unmeasured row: no signal
 
         // Eoldold=Eold;
         Eold=E;
-        FDold=FD;
+        if (std::isfinite(FD)) FDold=FD;   // Δ[F,D] and the next Adapt compare against the last MEASURED [F,D]
         // cout << "ChargeDensityChange    < ipar.MinΔρPerElectron " << (ChargeDensityChange < ipar.MinΔρPerElectron) << endl;
         // cout << "fabs(dFD)              < ipar.MinΔFD    " << (fabs(dFD)           < ipar.MinΔFD) << endl;
         // cout << "FD                     < ipar.MinFD   " << (FD                 < ipar.MinFD) << endl;
@@ -1745,7 +1751,8 @@ ColumnData FDCol(const SCFParams& p)
 {
     return {"[F,D]", W_FD, p.MinFD,
             [](std::ostream& os, const IterationTrace& tr)
-            {os << std::scientific << setw(W_FD) << setprecision(2) << tr.FD << " ";},
+            {if (std::isnan(tr.FD)) os << PadR("unmeas.",W_FD) << " ";   // the accelerator computed none on this row (never a bare 0)
+             else os << std::scientific << setw(W_FD) << setprecision(2) << tr.FD << " ";},
             [](const IterationTrace& tr){return tr.FD;}, Scale::Log, true};
 }
 //! ρ_mix: "Lin 1.00" (Lin/Ker/Pul + α) -- or "----" under direct-min (GDM/OT own the density update; NO mixing).
@@ -1855,7 +1862,8 @@ ColumnData GateFD(const SCFParams& p)
 {
     return {"Δ[F,D]", W_DELTA, p.MinΔFD,
             [](std::ostream& os, const IterationTrace& tr)
-            {os << std::scientific << setw(W_DELTA) << setprecision(2) << tr.dFD << " ";},
+            {if (std::isnan(tr.dFD)) os << PadR("unmeas.",W_DELTA) << " ";
+             else os << std::scientific << setw(W_DELTA) << setprecision(2) << tr.dFD << " ";},
             [](const IterationTrace& tr){return tr.dFD;}, Scale::Log, true};
 }
 //! The relative energy change, in EVERY layout (2026-11-02; molecular was Δ[F,D]): what a reader watches settle, and the gate of
@@ -2010,7 +2018,8 @@ std::string IterationRow::GatesText() const
     bool first=true;
     for (const auto& r : Gates())
     {
-        if (!r.met) continue;   // an OFF gate, or a cell with no number
+        if (!r.threshold) continue;   // an OFF gate
+        if (!r.met) { os<<(first ? "" : ", ")<<r.title<<" not measured (gate "<<*r.threshold<<")"; first=false; continue; }   // a live gate with no number
         os<<(first ? "" : ", ")<<r.title<<" "<<r.last<<(*r.met ? " < " : " > ")<<*r.threshold<<(*r.met ? " (met)" : " (missed)");
         first=false;
     }
