@@ -197,6 +197,26 @@ TEST(SCFTrace, R2_7_ADeadGateThrows)
     EXPECT_THROW(RequireLiveGates(0.0, 1e-5, 12), std::logic_error);   // G3
 }
 
+// An unmeasured [F,D] (the iterator turns the accelerator's exact 0 into NaN, lane B 2026-12-20) is a live gate with NO verdict: the
+// last-iterate text says "not measured", never "met", and an off gate still prints nothing.
+TEST(SCFTrace, AnUnmeasuredFDGateSaysNotMeasuredNeverMet)
+{
+    using qchem::SCFIterator::IterationRow;
+    using qchem::SCFIterator::IterationCell;
+    const double nan=std::numeric_limits<double>::quiet_NaN();
+    IterationRow row{1, {IterationCell{"[F,D]", 1e-6, nan, "unmeas.", IterationCell::Scale::Log, true},
+                         IterationCell{"Δρ", 1e-5, 2e-6, "2.00e-06", IterationCell::Scale::Log, true},
+                         IterationCell{"ΔE/E", std::nullopt, 1e-9, "1.00e-09", IterationCell::Scale::Log, true}}, {}, {}};
+    const std::string t=row.GatesText();
+    EXPECT_NE(t.find("[F,D] not measured"), std::string::npos) << t;
+    EXPECT_EQ(t.find("[F,D] nan"), std::string::npos) << t;
+    EXPECT_NE(t.find("Δρ 2.00e-06 < 1.00e-05 (met)"), std::string::npos) << t;
+    EXPECT_EQ(t.find("ΔE/E"), std::string::npos) << t;   // off: nothing to say
+    const auto g=row.Gates();
+    ASSERT_EQ(g.front().title, "[F,D]");
+    EXPECT_FALSE(g.front().met.has_value());
+}
+
 // ---------------------------------------------------------------------------------------------------
 // THE CONSOLE IS BYTE-IDENTICAL (2026-10-31, the one-home IterationRow): the trace block -- header, tolerance line, every row,
 // and the breakdown / level tables printed after it (they inherit the stream state the rows leave) -- of one molecular and one

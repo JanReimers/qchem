@@ -23,7 +23,6 @@ namespace {
 struct Choice
 {
     T         accel;
-    bool      gdmRung;     //!< the Ladder forced onto its GDM rung
     bool      threw;       //!< the mixer's admission threw (R1.1)
     SCFParams resolved;    //!< what the iterator would build (valid when !threw)
 };
@@ -39,12 +38,12 @@ SCFParams Resolve(const SCFParams& p, bool gSpace, T t) {return ResolveMixing(p,
 //! the iterator's ResolveMixing.  Do not "tidy" it: it is the record the new chooser is held to.
 Choice OldPolicy(T asked, bool restored, double kT, int numBands, const SCFParams& params, bool gSpace)
 {
-    Choice c{asked, false, false, {}};
+    Choice c{asked, false, {}};
     T t = asked;
     if (asked==T::Auto)
     {
         if (!restored)                    t=T::Null;
-        else if (kT==0.0 && numBands==0) { t=T::Ladder; c.gdmRung=true; }
+        else if (kT==0.0 && numBands==0) t=T::Ladder;   // (it also forced the GDM rung: since 2026-12-20 the restore's rule, RestoredStartOnGDM)
         else                              t=T::DIIS;   // smeared, or a PARTIAL eigensolve (GDM needs every virtual)
     }
     c.accel=t;
@@ -63,7 +62,7 @@ Choice OldPolicy(T asked, bool restored, double kT, int numBands, const SCFParam
 Choice NewPolicy(SCFRecipe r, T asked, SCFStageKind k, double kT, int numBands, const SCFParams& params, bool gSpace)
 {
     const RecipeAccelerator a=ChooseAccelerator(r, k, asked, kT, numBands);
-    Choice c{a.type, a.forceGDMRung, false, {}};
+    Choice c{a.type, false, {}};
     try
     {
         const RecipeKnobs knobs=FillRecipeKnobs(r, k, params);
@@ -87,7 +86,6 @@ Choice OldPolicyWithRestoredCeiling(T asked, bool restored, double kT, int numBa
 void ExpectSame(const Choice& a, const Choice& b, const std::string& where)
 {
     EXPECT_EQ(a.accel,   b.accel)   << where;
-    EXPECT_EQ(a.gdmRung, b.gdmRung) << where;
     ASSERT_EQ(a.threw,   b.threw)   << where;
     if (a.threw) return;
     const SCFParams& p=a.resolved; const SCFParams& q=b.resolved;
@@ -165,7 +163,6 @@ TEST(SCFRecipe, NamedRegimesResolveTheirSection3Cells)
             const std::string where=std::string(NameOf(r))+" restored, numBands "+std::to_string(numBands);
             const Choice c=NewPolicy(r, T::Auto, SCFStageKind::Restored, p.SmearingkT, numBands, p, true);
             EXPECT_EQ(c.accel, T::Null) << where;
-            EXPECT_FALSE(c.gdmRung) << where;
             ASSERT_FALSE(c.threw) << where;
             EXPECT_EQ(c.resolved.Mixer, M::Pulay) << where;
             EXPECT_EQ(c.resolved.KerkerG0, 1.0) << where;

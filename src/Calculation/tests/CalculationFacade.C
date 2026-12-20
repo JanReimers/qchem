@@ -1342,6 +1342,49 @@ TEST(BlockedSCFStep, ASymmetryBlockedPolarizedRunIsBitIdenticalAtOneAndFourThrea
 // triplet, LDA/DZVP, saved on a 50/17 mesh and restored on 70/23; the O atom, LDA, radial 30 -> 120.  Armed, each ran GDM from iteration 2
 // and converged in 3, 3 and 4 iterations (unarmed: DIIS at 2, then 3, 3 and 5).  THE CLAIM: GDM at iteration 2 within those budgets, landing
 // on the cold answer at the restore's own mesh; and H2O with its O moved 0.02 bohr is NOT on GDM at iteration 2.
+// POLICY RestoredOffDirectMinManifold ON A MOLECULE (OOD-SOLID V-FACADE-HOIST row 290, controller 2026-12-20: "a molecule (O2 Shared)
+// restored onto the Ladder at kT 0 takes the cold recipe and files the row").  O2 singlet under LDA with the Shared fill: its pi_g* pair holds
+// two electrons over four spin orbitals, so D' is not idempotent and GDM, armed by the same-geometry rule, cannot engage.  Restored warm
+// (the mesh raised 50/17 -> 70/23) the Ladder retreats at iteration 1.  That row's DIIS rung computed no [F,D]; every other gate passes,
+// so the iterator measures it at D_out (4e-5, over the gate: not converged -- before 2026-12-20 R2.7 THREW here), the watch stops the
+// stage at that boundary, and a cold stage (Null) reaches the cold answer at the restore's own mesh (measured: 5 + 1 stopped iterations).
+TEST(CalculationFacade, AWarmRestoredSharedFillOffGDMsManifoldGoesCold)
+{
+    using SCFAccelerators::Type;
+    const std::string file=(std::filesystem::path(testing::TempDir())/("offmanifold_o2_"+std::to_string(::getpid())+".h5")).string();
+    auto opts=[](int nR, int L)
+    {
+        RunOptions o{.model=Model::LDA, .accelerator=Type::Ladder, .molecule={.basis="dzvp"}};
+        o.multiplicity=1; o.scf.DegenerateLevels=SCFParams::DegenerateLevelFill::Shared;
+        qcMesh::MeshParams m=kMolecularMeshDefault; m.nRadial=nR; m.angularDegree=L; o.quadratureMesh=m;
+        o.accuracy.eps=0.0;   // the stated mesh, never climbed: the warm difference IS the mesh
+        return o;
+    };
+    const Molecule o2=StructureData::GetMolecule("O2");
+    { auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, opts(50, 17))).TakeValue(); ASSERT_TRUE(calc->Converge()); calc->SaveState(file); }
+    double Ecold=0.0;
+    { auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, opts(70, 23))).TakeValue(); ASSERT_TRUE(calc->Converge()); Ecold=calc->Energy(); }
+    std::optional<report::json> filed;
+    {
+        report::Run run("off-manifold o2 shared restore");
+        auto R=MoleculeCalculation::Restart(file, MoleculeSetup::Resolve(o2, opts(70, 23)));
+        std::filesystem::remove(file);
+        ASSERT_TRUE(R) << R.Error().details;
+        ASSERT_TRUE((*R)->RestartedFrom() && !(*R)->RestartedFrom()->exact && !(*R)->RestartedFrom()->moved) << "a same-geometry WARM restore";
+        ASSERT_TRUE((*R)->IsConverged());
+        EXPECT_NEAR((*R)->Energy(), Ecold, 1e-8) << "the cold answer at the restore's own mesh";
+    }
+    const auto& G=report::GlobalReport();
+    for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind("off-manifold o2 shared restore",0)==0) filed=it.value();
+    ASSERT_TRUE(filed);
+    const auto rung=policy::Rows(*filed, "RestoredStartRung");
+    ASSERT_FALSE(rung.empty());
+    EXPECT_NE(rung.front()["decided"].get<std::string>().find("GDM rung"), std::string::npos) << "the same-geometry rule armed GDM";
+    const auto cold=policy::Rows(*filed, "RestoredOffDirectMinManifold");
+    ASSERT_EQ(cold.size(), 1u) << "the watch stopped the restored stage and started the cold recipe";
+    EXPECT_NE(cold[0]["decided"].get<std::string>().find("COLD recipe"), std::string::npos);
+}
+
 TEST(CalculationFacade, ASameGeometryWarmRestoreStartsTheLadderOnItsGDMRung)
 {
     using SCFAccelerators::Type;

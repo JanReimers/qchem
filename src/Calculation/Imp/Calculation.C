@@ -251,6 +251,7 @@ std::string SeedRoleName(SCFIterator::SeedRole r)
 
 SCFIterator::SeedRole CalculationImp::StartIterator(SCFIterator::SeedRole role, bool restored)
 {
+    itsGraphStartRestored=false;   // a new graph: a restored start says so again (KeepGraphStart), a seed or a pilot's carry does not
     SeededIterator(role==SCFIterator::SeedRole::ExactResume);   // the exact-resume Pulay policy's first-stage bit
     report::Scope seed("seed");
     report::Set("role", SeedRoleName(role));
@@ -1060,10 +1061,59 @@ bool CalculationImp::IterateGraph(const SCFParams& params, const SCFParams& reso
 {
     SCFIterator::SCFIterator* it=IteratorFace();
     if (!it) throw std::logic_error(Tag()+": IterateGraph with no iterator built");
+    WatchOffManifold(GraphStartRestored(), params.SmearingkT);   // policy RestoredOffDirectMinManifold's watch, every kind
     const bool ok=it->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy
     CountStageIterations(it->GetIterationCount());   // the stage's own; a pilot adds its re-convergences (CountPilotIterations)
     policy::ReportGDMEnergyFloor(it->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     ReportStageSymmetryHealth();
+    if (auto cold=GoColdIfOffManifold(Options().recipe, params)) return *cold;   // the watch stopped it: the cold stage's answer
+    return ok;
+}
+
+void CalculationImp::WatchOffManifold(bool restoredStage, double kT)
+{
+    itsRetreatStopAt.reset();
+    if (!restoredStage || kT!=0.0) return;   // the policy's scope: a restored kT = 0 stage (a smeared stage never arms GDM's rung)
+    SCFIterator::SCFIterator* it=IteratorFace();
+    if (!it) throw std::logic_error(Tag()+": WatchOffManifold with no iterator built");
+    const SCFAccelerators::SCFAccelerator* acc=Accelerator();
+    it->SetBoundaryHook([this, acc, runControl=RunControlHook()](size_t iteration) -> bool
+    {
+        if (runControl(iteration)) return true;
+        if (!acc || !acc->RetreatedOffDirectMin()) return false;
+        itsRetreatStopAt=iteration;
+        return true;
+    });
+}
+
+std::optional<bool> CalculationImp::GoColdIfOffManifold(SCFRecipe recipe, const SCFParams& params)
+{
+    if (!itsRetreatStopAt) return std::nullopt;
+    const size_t n=*itsRetreatStopAt;
+    itsRetreatStopAt.reset();
+    const SCFIterator::SCFIterator* it=IteratorFace();
+    const size_t stopped=it ? it->GetIterationCount() : 0;
+    const std::string health="the restored kT = 0 stage STOPPED at the end of iteration "+std::to_string(n)+": its Ladder retreated off "
+                             "GDM (the fill shares a partly filled degenerate level, outside GDM's integer-occupation manifold)";
+    std::cout<<"["<<Tag()<<"] "<<health<<std::endl;
+    {
+        report::Scope scope("restoredStageStopped");   // the stopped stage's HEALTH, beside its scf record
+        report::Set("iteration", (long)n);
+        report::Set("why", health);
+    }
+    policy::Report("RestoredOffDirectMinManifold",
+                   "a NEW stage on the COLD recipe (accelerator Null, Pulay on D) from the stopped stage's density, not the Ladder",
+                   policy::Verdict::Choose,
+                   "the restored density left GDM's integer-occupation manifold at iteration "+std::to_string(n)+", so GDM's warm start "
+                   "cannot use it: the Ladder retreated to DIIS, which limit-cycled or crawled beside a linear step (LiCoO2 PBE k222: not "
+                   "converged at 80; the cold recipe 47)");
+    RecipeKnobs cold=FillRecipeKnobs(recipe, SCFStageKind::Carried, params);   // the cold recipe: Null + the Auto mixer
+    cold.params.NMaxIter = params.NMaxIter>n ? params.NMaxIter-n : 1;   // the run's NMaxIter holds over both stages
+    const bool ok=RunColdStage(cold.params, std::move(cold.deviations),
+                               "policy RestoredOffDirectMinManifold: the restored stage left GDM's manifold at iteration "+std::to_string(n));
+    // ONE KIND, ONE RULE (controller 2026-12-17, the V-CALC-IMP odd-man-out notes): the stopped stage's iterations are the run's, as a
+    // stopped pilot round's are the pilot's.  Counted after the cold stage, whose own count restarts the shares.
+    CountStoppedStageIterations(stopped);
     return ok;
 }
 
