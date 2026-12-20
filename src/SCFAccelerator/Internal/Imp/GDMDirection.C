@@ -82,8 +82,11 @@ void PolakRibiereCG::Step(GDM_TangentSpace& sp)
     {
         const Tangent PGt=sp.Transport(itsPG);
         const Tangent Dt =sp.Transport(itsD);
-        double beta = (sp.Dot(G,PG) - sp.Dot(G,PGt))/itsDenom;
-        if (beta<0.0) beta=0.0;
+        // PR+ restarts (beta = 0) when beta is negative, AND when the previous <g,Pg> cannot be divided by: zero (a step taken
+        // exactly at the answer gave 0/0 = NaN, a NaN direction from a converged state) or non-positive (P is SPD, so only
+        // roundoff on a vanishing g reaches it).  A non-finite quotient restarts too.
+        double beta = (itsDenom>0.0) ? (sp.Dot(G,PG) - sp.Dot(G,PGt))/itsDenom : 0.0;
+        if (!(beta>0.0) || !std::isfinite(beta)) beta=0.0;
         D=Negated(PG);
         sp.Axpy(D,beta,Dt);
         if (sp.Dot(G,D) >= 0.0) D=Negated(PG);   // not a descent direction: restart
