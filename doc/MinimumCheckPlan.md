@@ -1,0 +1,104 @@
+# MinimumCheckPlan: a converged SCF point is checked to be a MINIMUM, and its external instabilities are named
+
+Lane A, born 2026-12-20, UNDER EXECUTION.  The design and its argument are `doc/Records/MinimumCheckDesign.md` (read §1-§6 first); this file is
+the steps.  OpenWork 3D row "A converged GDM / Ladder point is never checked to be a MINIMUM" points here.
+
+## 0. The ruling
+
+USER, 2026-12-20, verbatim: *"I agree with both of your recommendations for ruling 2.  THis sounds like a very useful feature. And giving user info
+on External saddles is critically important for investigations of unknown structures.  We will need a Davidson eigen solver for other applications
+as well."*
+
+- **Scope (A), every kind, in order**: molecules ON by default (HF first, DFT as the kernel allows); solids behind an iterate-keyed screen whose gap
+  level is a named calibration; atoms on the response door that now exists.
+- **An internal saddle is STEPPED and the stage continues**; 2 kicks per stage is a named SAFETY cap (like NMaxIter), reported when it bites.
+- **External saddles** (RHF → UHF, real → complex, a lower subgroup) are the step RIGHT AFTER the internal check, not a later item: the run WARNS and
+  names the widened model, never substitutes (`doc/Pins.md` pin 31).
+- **Davidson is a GENERAL lowest-eigenpair solver**, not private to the check.
+- Stands as written (controller): the design's §4 kernel route with the FD-gradient alternative held in reserve, and pin 32a's rule "an unreliable
+  verdict warns, never steps".
+
+## 1. Where the kernels stand after land128 (measured 2026-12-20)
+
+A PBE0 molecule's INTERNAL check has every kernel it needs.  `MakeResponseKernel` on H₂O C1 builds HF_HT (J and K), `Vee_FitDunlap<double>`,
+`tVxc_DFT<double>` (the ALDA part), the GGA term (both scalars) and `Mixed`'s Σ w·child.  Kernel vs FD of the Fock (`UTResponse`
+`ResponseKernel.H2O_*_AnalyticEqualsFiniteDifference_*`, h = 1e-2), max relative:
+
+| model | UnPol | Pol (↓ / ↑) |
+|---|---|---|
+| LDA  | 2.2e-12 | 2.3e-12 / 1.6e-12 |
+| PBE  | 1.5e-12 | 1.3e-11 / 6.8e-12 |
+| PBE0 | 2.0e-12 | 2.3e-11 / 8.7e-12 |
+
+These gates sit at 1e-6, five orders above what they measure: step M2 tightens them to the atom gates' roundoff level (1e-9, the Kernel.C
+derivation).  The design note's "blocker 2" (no `double` XC / fitted-Hartree response) is CLOSED.
+
+STILL MISSING, all of it for the EXTERNAL check (step M5):
+
+1. **Spin-polarising δD on an UnPol reference** (RHF → UHF, the triplet channel δD↑ = −δD↓): an UnPol run's terms linearise a spin-summed δD only.
+   HF: J cancels, K acts per spin.  DFT: the spin-resolved f_xc at ζ = 0 (the Pol kernels compute it already; an UnPol term has no door to it).
+2. **Imaginary δD on a real block** (real → complex, δD = i·A with A antisymmetric): J and the local XC vanish on it (δρ = 0); only K acts.  The
+   `double` terms take a real δD only.
+3. **Cross-irrep δD** (a lower subgroup): OpenWork §2 row "Cross-irrep q = 0 linear response", items (1) and (5): transition J/K over cross-irrep
+   pairs and the product selection rule.  Item (1) may be a new integral type on a protected BasisSet face: a design discussion with the user first.
+
+None of the three is needed for the internal check, and none touches the `LASolver` hub.
+
+## 2. The steps
+
+Each step is one landing; each lists files, gates, and what it lands.
+
+**M1 Davidson (general).**  New module `qchem.LASolver.Davidson` (`src/LASolver/Davidson.C`, bodies in `Imp/`), beside `qchem.LASolver.Krylov`: it
+takes Krylov's `LinearOperator<T>` and a diagonal preconditioner, and returns the lowest k eigenpairs of a real-symmetric or Hermitian operator,
+with residual bounds, an observer (the `KrylovParams` idiom) and a `Stop::Sign` mode (stop once the bound fixes the sign of λ_min).  It fails as an
+Outcome (`DavidsonFailure`, with the residual reached).  **Not a hub change**: `qchem.LASolver.Krylov` is not re-exported by the `qchem.LASolver`
+hub and is absent from `scripts/hub-interfaces.snapshot`, and the new module is a sibling, so `HubInterfaceAudit` stays green unchanged (checked
+at landing; if it is not, the declaration diff goes to the controller first).  Gates (`UTLASolver`): random symmetric indefinite and Hermitian
+matrices against the dense eigensolver (λ and the eigenvector to roundoff, the tolerance derived from n·eps·‖A‖), a degenerate lowest pair, the
+sign mode stopping early on both sides of zero, a NaN operator failing as an Outcome.  Lands: the solver; no caller yet.
+
+**M2 Orbital Hessian operator.**  `Response::OrbitalHessian<T>` (`src/Response/`): a `LinearOperator<T>` on κ (occupied → virtual per block and
+spin), (Hκ)_ai = (ε_a − ε_i) κ_ai + [C_a† K(δD(κ)) C_i], from `Reference`, `OrbitalFrame` and the `ResponseKernel`; its diagonal is the
+preconditioner; it reports the projected asymmetry ‖P(H − H†)P‖ / |λ| (design §2, pin 32a).  Gates: (a) λ_min of H₂O HF and PBE0 at the converged
+answer equal to PySCF's internal stability eigenvalue (`mf.stability()`, an independent route, pin 10); (b) Hv equal to the FD of the energy's
+orbital gradient along v (this checks F = dE/dD per term, pin 32a, not only K = ∂F/∂D); (c) the molecular kernel gates tightened from 1e-6 to 1e-9.
+Lands: the operator, a property any caller can use.
+
+**M3 The internal check, WARN only (the instrument).**  In `tCalculation::Converge`, after the FINAL stage converges, before `LeaveStage`
+(design §4): a policy `MinimumCheck`, molecules ON by default, filing its row under `policy` (design §5: decided / readings / why); an unreliable
+verdict (asymmetry comparable to |λ|) warns.  The saddle state from the H₂O seed rung (E = −75.2124 Ha) is VENDORED in `decks/states/`, its cold
+producer gated nightly; the check runs on it at a fixed D (the "saved converged states" rule).  Gates: the vendored saddle is reported SADDLE with
+its i → a character; H₂O HF / PBE0 at the DIIS answer reported minimum with λ_min = PySCF's; a synthetic non-Hessian kernel reported UNRELIABLE.
+Lands: every molecular run reports whether it stopped on a minimum.  Runs AFTER the NaN-sweep Calculation batch, which touches `src/Calculation/tests`.
+
+**M4 Step and continue.**  On an internal saddle: rotate the orbitals by exp(θv), θ from a 2-3 point energy line search, and run the stage again from
+the rotated density.  First try: re-enter as a `SeedRole::WorkingDensity` seed (no new face; a restored idempotent D keeps the GDM rung).  If that
+loses the orbitals GDM needs, add one iterator face "continue from these orbitals" (SCFIterator is not a protected hub).  The 2-kick cap is a named
+safety cap, reported when it bites.  Gates: from the vendored saddle the run reaches −76.0229 Ha with one kick; `DZVP_H2O.HF_Ladder_ARungEntered…`
+is RESTATED as "a rung entered at the seed ends at a MINIMUM, the DIIS answer" (the check carries it, not roundoff); the GDM line-search extension
+(reverted on lane-a-gdmspin 6064cdaa9) comes back on top, its 18-test iteration savings re-measured.
+
+**M5 External instabilities, WARN.**  The same Davidson on a widened δD, never substituting.  In order:
+- (a) RHF → UHF (missing piece 1): the triplet operator; on λ < 0 the row says "a lower energy exists as Polarized (UHF/UKS)".  Gates: stretched H₂
+  RHF (unstable past ~2.3 bohr) and N₂ / H₂O at equilibrium (stable), each against PySCF `stability(external=True)`.
+- (b) real → complex (missing piece 2): K-only on imaginary δD.  Gates: a known real → complex case against PySCF's complex-RHF stability (the
+  case is picked from the literature at the step; a planar ring with a small gap is the usual one).
+- (c) a lower subgroup (missing piece 3): after OpenWork §2's cross-irrep row clears its hub question.  The row names the subgroup and irrep.
+Each verdict carries the asymmetry reading, and an unreliable one says so.  Lands: the "broken-symmetry probe" of CLAUDE.md priority 1, for molecules.
+
+**M6 Solids behind a screen.**  The same check on the GPW / PW q = 0 kernel (both block scalars exist).  Screen on the converged iterate only: the
+smallest gap min(ε_a − ε_i) below `MinimumCheckGapLevel` (a named calibration with its measurement record, beside `CoulombRoutePolicy`), or a held
+degenerate frontier (the `DegenerateIntegerFill` pattern); a skip is reported with the screen's reading.  Smeared runs (kT > 0): the Hessian there is
+the free energy's and includes occupation response, so the first scope SKIPS them and says so.  Gates: Si Γ checked minimum; a vendored
+held-frontier state checked; the skip row on a wide-gap solid.
+
+**M7 Atoms.**  The atom door `AtomCalculation::MakeResponseReference / Frame / Kernel` (lane-a-atomresp, Ne HF / LDA kernel = FD to 1e-9) gives the
+within-l internal check now; cross-l rotations are a lower symmetry (M5 (c)'s machinery, the angular atom mesh of the §2 row).  An atom GGA is
+refused at setup, so atoms check HF and LDA.  Gates: Ne HF / LDA minimum; a held open shell (B 2p¹) whose stated fill is a saddle reported as one.
+
+## 3. Sequencing against other work
+
+- The NaN-sweep's deferred batches (CleanCode D-NAN-SWALLOW-GATE) run when the controller signals each: Calculation after land129, BasisSet/Gaussian
+  after lane S's threading branch.  M1 and M2 touch only `src/LASolver` and `src/Response`, so they proceed meanwhile; M3 waits for the Calculation batch.
+- If M3 or M4 touches SCFIterator's convergence test, lane B is asked first.
+- lane-a-gdmspin (parked on the gdm_trace cloud run) stays parked; its line-search extension re-lands in M4.
