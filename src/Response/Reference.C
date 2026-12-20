@@ -87,6 +87,16 @@ struct ResponseGap
 //!    m partners into g = 2(2l+1) (the within-block atom response door, lane A 2026-12-20).
 enum class FoldedBlocks {Refuse, SelfPaired};
 
+//! \brief One orbital ROTATION of a block onto itself, occupied-ish \a i -> emptier \a a (doc/MinimumCheckPlan.md M2): what an orbital
+//! Hessian needs per pair.  \c weight = \f$w_b\,g\,(f_i-f_a)\f$ (BZ weight x the occupation difference in electrons) is the metric that
+//! makes the energy's second variation \f$y^\dagger Hy\f$ with \f$y=\sqrt{\rm weight}\,\kappa\f$; \c gap = \f$\varepsilon_a-\varepsilon_i\f$.
+struct OrbitalRotation
+{
+    size_t block=0, a=0, i=0;
+    double weight=0.0;
+    double gap=0.0;
+};
+
 class Reference
 {
 public:
@@ -136,6 +146,13 @@ public:
     //!    \f$X_{k+q,k}\leftarrow(X_{k+q,k}+X_{k,k+q}^\dagger)/2\f$ -- the q = 0 rule is its c == b case.
     //!  * a non-TRIM q: the IDENTITY -- the partner lives in the -q problem, so nothing here constrains it.
     BlockPairs HermitianPart(const BlockPairs& x, const SelectionRule& rule) const;
+    //! \brief Every orbital rotation of a block ONTO ITSELF that moves charge: the pairs (i, a) with \f$f_i-f_a\f$ above roundoff, in
+    //! block order, then a, then i.  An integer fill gives the occupied -> virtual pairs; a rotation between two equally filled orbitals
+    //! changes no density and is left out (it is redundant).  The eigenvalues must be the CANONICAL ones (F diagonal in the stored
+    //! orbitals), which the orbital Hessian's diagonal assumes; every SCF solver here ends on a diagonalisation, so they are.
+    //! A smeared fill's pairs are listed too, but an orbital Hessian at fixed occupations is not the free energy's Hessian there: that
+    //! is the caller's policy (doc/MinimumCheckPlan.md M6).
+    std::vector<OrbitalRotation> OrbitalRotations() const;
     //! \brief The FLAT vector a Krylov solver works on (ruling Q3): every block pair's matrix, in block order,
     //! column-major.  The orbital basis is orthonormal, so the solver's Euclidean inner product is the right one.
     cvec_t     Pack  (const BlockPairs& x) const;
