@@ -174,6 +174,14 @@ TEST(Climb, AReadingWhoseEndsShareAnIdentityThrows)
     EXPECT_THROW(Climb(c, {2}, {.target=1e-6, .rateMargin=1.25, .rateMinStep=1.2}), std::logic_error);
 }
 
+//! A NaN DISTANCE THROWS (D-NAN-SWALLOW-PROD): it compares false against every target, so the axis read SETTLED on a term that went NaN.
+TEST(Climb, ANaNDistanceThrowsNeverSettles)
+{
+    LadderClient c=OneAxis(ClimbTailModel::SingleDifference, 8, [](double r){return r>=2.0 ? std::numeric_limits<double>::quiet_NaN() : 1e-3*std::pow(0.3, r);});
+    try {(void)Climb(c, {0}, {.target=1e-7}); ADD_FAILURE() << "a NaN distance was accepted";}
+    catch (const std::runtime_error& e) {EXPECT_NE(std::string(e.what()).find("NaN"), std::string::npos) << e.what();}
+}
+
 //! RULE 5 on a ladder: a refused reference stops the climb NOT SETTLED at the last point measured (no model to predict past it).
 TEST(Climb, ARefusedReferenceOnALadderStopsAtTheLastPointMeasured)
 {
