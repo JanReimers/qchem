@@ -469,6 +469,8 @@ void MoleculeCalculation::CheckMinimum(const SCFParams&)
     qchem::report::Timed timed("scf: minimum check (orbital Hessian, Davidson; its kernel builds nest)");   // the cost census
     std::unique_ptr<Hamiltonian::ResponseKernel<double>> kernel;
     try { kernel=Ham()->MakeResponseKernel(BasisView(), StageDensity()); }
+    // ⚠ PENDING HUB QUESTION (controller 2026-12-20, with the user): catching the kernel's throw is the workaround the hub rule warns
+    // about.  A Hamiltonian MissingResponse() query beside MissingGradients() would let this ask first; replace the catch once ruled.
     catch (const std::logic_error& e)   // a term with no tResponse_HT: the kernel's own message names it
     {
         policy::ReportMinimumNotChecked(e.what());
