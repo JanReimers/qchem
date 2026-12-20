@@ -66,7 +66,7 @@ public:
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Ven_Forces.C.
     virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
-    virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const override;
+    virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     //! A PURE READ of the whole-basis matrix \c BuildBlocks built: the block of \a bs's spatial symmetry.  THROWS before the build.
     //! WHY NOT BUILD ON FIRST USE HERE (V depends on no density, so the lazy rule would allow it): this block query is handed ONE
     //! block, and the build is a WHOLE-BASIS call (\c tBasisSet::MakeNuclear, user ruling Q1/Q2) that a block cannot reach.  A per-block
@@ -102,7 +102,7 @@ public:
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/PP_Forces.C.
     virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
-    virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const override;
+    virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     //! The virial theorem needs a Coulombic (degree -1 homogeneous) potential; a pseudopotential is not
     //! (erf-screened local part + KB projectors), so the SCF drops both the virial gate and column (V1.27).
     virtual bool IsVirialValid() const override {return false;}
@@ -138,14 +138,17 @@ private:
 //     occupied-d defect found via MnO, doc/SymmetryUpgradePlan.md sec 7 step 7).  See MakeMatrixRadial.
 //  Verified against the reciprocal (2l+1)P_l form; per-l gate A_PP.PerLKleinmanBylanderOracle (s,p,d,f).
 //
-class PP_NonLocal : public virtual rStatic_HT, private rStatic_HT_Imp
+class PP_NonLocal : public virtual rStatic_HT, private rStatic_HT_Imp, private BasisSet::FoldBorrower   // reads its block's lent D (ruling (b) 2026-12-19)
                  , public virtual tGeometryGradient_HT<double>, public virtual tStatic_PC<double>   // its force (§13.2; lane B): Imp/PP_Forces.C
 {
 public:
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/PP_Forces.C.
     virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
-    virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const override;
+    virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    // A BORROWER (it reads its block's lent D): walked block by block, never folded (PullbackEachBlock; ruling (b) 2026-12-19).
+    virtual rvec3vec_t  PullbackBlocks(const ChargeDensity::WeightedBlocks<double>& b, const Structure* st) const override
+    {return PullbackEachBlock<double>(*this, b, st);}
     //! The virial theorem needs a Coulombic (degree -1 homogeneous) potential; a pseudopotential is not
     //! (erf-screened local part + KB projectors), so the SCF drops both the virial gate and column (V1.27).
     virtual bool IsVirialValid() const override {return false;}
@@ -310,14 +313,17 @@ protected:
 // are three center integrals and the four center ones of Hartree-Fock never appear.  Second order in the fit error.  Refused on
 // solids by construction: a periodic Gaussian fit has no (ij|f) to call, and on plane waves this and Vee_Fit are one formula.
 //
-class Vee_FitDunlap : public virtual rDynamic_HT, private rDynamic_HT_Imp
+class Vee_FitDunlap : public virtual rDynamic_HT, private rDynamic_HT_Imp, private BasisSet::FoldBorrower   // reads its block's lent D (ruling (b) 2026-12-19)
                     , public virtual tGeometryGradient_HT<double>, public virtual tStatic_PC<double>   // its force (§13.2; lane B): Imp/Vee_FitDunlap_Forces.C
 {
 public:
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Vee_DFT_Dunlap_Forces.C.
     virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
-    virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const override;
+    virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
+    // A BORROWER (it reads its block's lent D): walked block by block, never folded (PullbackEachBlock; ruling (b) 2026-12-19).
+    virtual rvec3vec_t  PullbackBlocks(const ChargeDensity::WeightedBlocks<double>& b, const Structure* st) const override
+    {return PullbackEachBlock<double>(*this, b, st);}
     typedef std::shared_ptr<const BasisSet::rFIT_CD_ABS> fbs_t;   //!< the charge-density (Coulomb-metric) fit face
     typedef std::unique_ptr<Fitting::DunlapDensityFit<double>> FitPtr;
     //! The fitter is the factory's choice (\c Fitting::MakeDunlapDensityFitter); this term holds only its face (ruling (g)).
@@ -402,6 +408,7 @@ private:
 template <class T> class Vee_Fit
     : public virtual tDynamic_HT<T>
     , private        tDynamic_HT_Imp<T>
+    , private        BasisSet::FoldBorrower   // reads its blocks' lent D until the Hartree step (ruling (b) 2026-12-19; FoldBorrowerAudit)
     , public         VeeFitCorners<T, Vee_Fit<T>>
     , public virtual tGeometryGradient_HT<T>            // its force (§13.2; lane B 2026-11-09): Imp/Vee_Fit_Forces.C
     , public virtual tStatic_PC<T>                      // the per-block pullback client DM_Pullback walks
@@ -432,22 +439,22 @@ public:
     // The virial (CellHalf_Design §5): the fitter's FIT side (MakeHartreeVirial) plus every block's ORBITAL side (MakeRepulsionVirial).
     virtual std::string MissingVirial(const tbs_t<T>* bs, const Structure* st) const override;
     virtual void        AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override;
-    virtual rmat3d_t    Virial(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const override
-    {return VirialBlock<T>(bs, s, D, st);}
+    virtual rmat3d_t    Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
+    {return VirialBlock<T>(bs, s, w, st);}
     //! ONE virial body for both block scalars, as PullbackBlock.  Public for the mixin.
-    template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin&, const hmat_t<U>& D, const Structure* st) const;
+    template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const;
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Vee_Fit_Forces.C.
     virtual std::string MissingGradient(const tbs_t<T>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override;
-    virtual rvec3vec_t  Pullback(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const override
-    {return PullbackBlock<T>(bs, s, D, st);}
+    virtual rvec3vec_t  Pullback(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
+    {return PullbackBlock<T>(bs, s, w, st);}
     //! ONE pullback body for both block scalars (the native block, and on <dcmplx> the real TRIM block): the fitter's.  Public for the mixin.
-    template <class U> rvec3vec_t PullbackBlock(const tobs_t<U>* bs, const Spin&, const hmat_t<U>& D, const Structure* st) const;
+    template <class U> rvec3vec_t PullbackBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const;
     //! The whole density's orbital side at once (user ruling 2026-11-22 "yes"): the fitter's \c MakeRepulsionPullbackBlocks /
     //! \c MakeRepulsionVirialBlocks, which fold the k-blocks of one lattice basis into one jet walk; on a molecule the fitter's pullback
     //! face folds the SALC blocks of one raw basis (the δ fitter, D-IRREPFOLD-SALC).  A molecule has no virial: the per-block default.
-    virtual rvec3vec_t  PullbackBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const override;
-    virtual rmat3d_t    VirialBlocks  (const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const override;
+    virtual rvec3vec_t  PullbackBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const override;
+    virtual rmat3d_t    VirialBlocks  (const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const override;
     using FitPtr = std::unique_ptr<Fitting::FirstOrderDensityFit<T>>;
     //! \a responseFit: the CD fit basis the periodic response half projects δρ on (unused, and may be null, on a molecule).
     Vee_Fit(FitPtr fit, double numElectrons, std::shared_ptr<const BasisSet::FIT_CD_ABS<T>> responseFit=nullptr);

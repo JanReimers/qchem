@@ -127,8 +127,9 @@ public:
     virtual chmat_t MakeKinetic(const cellphase_t& phase, const UnitCell& A) const override;
     //! Their derivatives (LatticeSum1E's doc), the gradient and the image virial in one walk: Enzyme over the MnD kernel
     //! (NR_Evaluator::LatticeOneElectronPullback).
-    virtual GeometryPullback MakeLatticeOverlapPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A, const Structure* st) const override;
-    virtual GeometryPullback MakeLatticeKineticPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A, const Structure* st) const override;
+    virtual GeometryPullback MakeLatticeOverlapPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const override;
+    virtual GeometryPullback MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const override;
+    virtual double           MakeLatticeOverlapTrace   (const PairWeights& w, const UnitCell& A) const override;
     virtual chmat_t MakeNuclear(const cellphase_t& phase, const UnitCell& A, const Structure* cl) const override;
     //! The Bloch orbitals on a point set (the XC-mesh \f$\Phi\f$ table) -- see LatticeSum1E for WHY the
     //! image sum belongs on this side of the seam rather than in the periodic caller.
@@ -184,7 +185,7 @@ public:
     //! (NR_Evaluator::LatticeOverlapWithPullback / LatticeLocalGaussianPullback), the GPW PP force and virial.
     virtual GeometryPullback MakeLatticeOverlapPullback(const cellphase_t& phase, const UnitCell& A, const Gaussian::LatticeSum1E::GaussianFunction& g,
                                                         size_t gSite, const cvec_t& ubar, const Structure* st) const override;
-    virtual GeometryPullback MakeLatticeLocalGaussianPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A, const Structure* cl,
+    virtual GeometryPullback MakeLatticeLocalGaussianPullback(const PairWeights& w, const UnitCell& A, const Structure* cl,
                                                               const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const override;
     virtual double  MaxExponent() const override;   // finest exponent -> the GPW density-grid cutoff floor
     virtual double  MinExponent() const override;   // coarsest exponent -> the multi-grid coarsest level
@@ -231,6 +232,19 @@ public:
                                                     const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                     const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                     double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override;
+    virtual rvec3vec_t IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                                  const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                                  const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                                  double relFieldSharp, const Structure* st,
+                                                  const StaticFieldRoute* staticField=nullptr) const override;
+    virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                              const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                              const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                              double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override;
+    virtual double IntegratePotentialTrace(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                           const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                           const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                           double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override;
     virtual std::vector<size_t> DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const override;
     virtual void EmitLatticeSumReport(const UnitCell& A) const override;             // lattice-sum economy readout
     virtual std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops, const UnitCell& A,
@@ -262,7 +276,7 @@ public:
     virtual rsmat_t MakeOverlap() const override {return MakeOverlap2C(this);}
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative for this fit block yet (the Dunlap increment adds the fit faces').
     virtual bool CanPullbackOverlap() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<double>&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
         {return qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the PG_Cart fit block", "overlap pullback");}
     // The Coulomb metric's pullback (the Dunlap force, §13.2): Enzyme over this block's own MnD Repulsion2C (Imp/Fit_IBS.C).
     virtual bool CanPullbackRepulsion() const override {return true;}

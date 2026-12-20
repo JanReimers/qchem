@@ -140,6 +140,9 @@ public:
         for (size_t s=0;s<itsT.columns();s++)
             for (size_t c=0;c<itsT.rows();c++)
                 if (itsT(c,s)!=0.0) itsTnz[s].push_back({c,itsT(c,s)});
+        itsCartRun.assign(itsT.rows(), {itsT.columns(), 0});   // per Cartesian function, the view functions its row of T touches
+        for (size_t s=0;s<itsTnz.size();s++)
+            for (const auto& [c,v] : itsTnz[s]) { itsCartRun[c].first=std::min(itsCartRun[c].first,s); itsCartRun[c].second=std::max(itsCartRun[c].second,s+1); }
     }
 
     // ---- IDs / symmetry / bookkeeping (forward; the ID suffix keeps every cache identity distinct) ----
@@ -235,13 +238,13 @@ public:
     virtual hmat_t<double> MakeNuclear(const Structure* cl) const override {return CongruenceR(itsObs->MakeNuclear(cl));}
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
     virtual bool CanPullbackOverlap() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<double>&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "overlap pullback");}
     virtual bool CanPullbackKinetic() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<double>&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "kinetic pullback");}
     virtual bool CanPullbackNuclear() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const hmat_t<double>&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const PairWeights&, const Structure*) const override
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the spherical lattice view", "nuclear pullback");}
 
     // ---- LatticeSum1E: matrices/vectors by congruence, densities expanded, policy faces forwarded ----
@@ -346,10 +349,14 @@ public:
         return itsLat->BlochPointPullbackGGAFolded(pts,c,b,cart,A,st);
     }
     //! Through T, as IntegratePotentialPullback: Re Tr(Ā_sph† TᵀMT) = Re Tr((TĀTᵀ)† M), and T is geometry-free.
-    virtual GeometryPullback MakeLatticeOverlapPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A, const Structure* st) const override
-    { return itsLat->MakeLatticeOverlapPullback(Expand(Abar),phase,A,st); }
-    virtual GeometryPullback MakeLatticeKineticPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A, const Structure* st) const override
-    { return itsLat->MakeLatticeKineticPullback(Expand(Abar),phase,A,st); }
+    //! The adjoint arrives as PAIR WEIGHTS on the view's functions (V-BLOCK-DENSITY-SEAL); \c CartesianWeights expands them per chunk.
+    virtual GeometryPullback MakeLatticeOverlapPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const override
+    { return itsLat->MakeLatticeOverlapPullback(CartesianWeights(w, *this),A,st); }
+    virtual GeometryPullback MakeLatticeKineticPullback(const PairWeights& w, const UnitCell& A, const Structure* st) const override
+    { return itsLat->MakeLatticeKineticPullback(CartesianWeights(w, *this),A,st); }
+    //! \f$\mathrm{Re\,Tr}(D_{sph}^\dagger T^TST)=\mathrm{Re\,Tr}((TDT^T)^\dagger S)\f$: the inner block's trace at the expanded weights.
+    virtual double MakeLatticeOverlapTrace(const PairWeights& w, const UnitCell& A) const override
+    { return itsLat->MakeLatticeOverlapTrace(CartesianWeights(w, *this),A); }
     virtual chmat_t MakeNuclear(const cellphase_t& phase, const UnitCell& A, const Structure* cl) const override
     { return CongruenceC(itsLat->MakeNuclear(phase,A,cl)); }
     virtual chmat_t MakeLocalGaussian(const cellphase_t& phase, const UnitCell& A, const Structure* cl,
@@ -363,9 +370,9 @@ public:
     virtual GeometryPullback MakeLatticeOverlapPullback(const cellphase_t& phase, const UnitCell& A, const GaussianFunction& g, size_t gSite,
                                                         const cvec_t& ubar, const Structure* st) const override
     { const cvec_t uc=itsTc*ubar; return itsLat->MakeLatticeOverlapPullback(phase,A,g,gSite,uc,st); }
-    virtual GeometryPullback MakeLatticeLocalGaussianPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A, const Structure* cl,
+    virtual GeometryPullback MakeLatticeLocalGaussianPullback(const PairWeights& w, const UnitCell& A, const Structure* cl,
                                                               const std::function<GaussianFunction(int)>& opForZ) const override
-    { return itsLat->MakeLatticeLocalGaussianPullback(Expand(Abar),phase,A,cl,opForZ); }
+    { return itsLat->MakeLatticeLocalGaussianPullback(CartesianWeights(w, *this),A,cl,opForZ); }
     virtual double MaxExponent    () const override {return itsLat->MaxExponent();}
     virtual double MinExponent    () const override {return itsLat->MinExponent();}
     virtual const GPWTolerances& Tolerances() const override {return itsLat->Tolerances();}   // bound on the wrapped basis, before wrapping
@@ -439,6 +446,23 @@ public:
         for (size_t b=0;b<terms.size();b++) cart.push_back({&expanded[b], terms[b].second});
         return itsLat->IntegratePotentialVirialFolded(V_L,cart,A,N_L,ecut_L,screener,relFieldSharp,staticField);
     }
+    //! The pair-weight forms through T, as the (D, phase) ones: the inner block's walk at the expanded weights.
+    virtual rvec3vec_t IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                                  const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                                  const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                                  double relFieldSharp, const Structure* st,
+                                                  const StaticFieldRoute* staticField=nullptr) const override
+    { return itsLat->IntegratePotentialPullback(V_L,CartesianWeights(w, *this),A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
+    virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                              const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                              const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                              double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override
+    { return itsLat->IntegratePotentialVirial(V_L,CartesianWeights(w, *this),A,N_L,ecut_L,screener,relFieldSharp,staticField); }
+    virtual double IntegratePotentialTrace(const std::vector<rvec_t>& V_L, const PairWeights& w,
+                                           const UnitCell& A, const std::vector<ivec3_t>& N_L,
+                                           const std::vector<double>& ecut_L, const LatticeScreener& screener,
+                                           double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override
+    { return itsLat->IntegratePotentialTrace(V_L,CartesianWeights(w, *this),A,N_L,ecut_L,screener,relFieldSharp,staticField); }
     //! A view function's level is its Cartesian LMultiplet's (\c itsTnz[s] lists one LMultiplet's components): the inner assignment read at one
     //! component of each view function's LMultiplet.
     virtual std::vector<size_t> DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const override
@@ -497,6 +521,56 @@ private:
         }
         return H;
     }
+    //! \brief A view block's PAIR WEIGHTS seen on the inner Cartesian functions (V-BLOCK-DENSITY-SEAL): \f$w^{cart}(n)=T\,w^{sph}(n)\,T^T\f$,
+    //! T real and geometry-free, so the weight of image n expands as the matrix did (\c Expand), per chunk: a Cartesian chunk's rows reach
+    //! a contiguous run of view functions (T is block-diagonal per LMultiplet), whose weights are asked once and contracted with T's
+    //! nonzeros.  Roundoff differs from expanding D first (the phase is applied before T, not after).
+    class CartesianWeights : public PairWeights
+    {
+    public:
+        CartesianWeights(const PairWeights& w, const SphericalView_IBS& v) : itsW(w), itsV(v)
+        {
+            if (w.NumFunctions()!=v.itsT.columns())
+                throw std::invalid_argument("SphericalView_IBS: pair weights on "+std::to_string(w.NumFunctions())+" functions for a "
+                                            +std::to_string(v.itsT.columns())+"-function view");
+        }
+        size_t NumFunctions() const override {return itsV.itsT.rows();}
+        void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override
+        {
+            const auto [s0,s1]=itsV.SphericalRun(i0, ni);
+            const auto [t0,t1]=itsV.SphericalRun(j0, nj);
+            for (size_t k=0;k<ni*nj;k++) W[k]=0.0;
+            if (s1<=s0 || t1<=t0) return;
+            const size_t ns=s1-s0, nt=t1-t0;
+            std::vector<double> ws(ns*nt);
+            itsW.Fill(s0, ns, t0, nt, n, ws.data());
+            for (size_t s=s0;s<s1;s++)
+                for (size_t t=t0;t<t1;t++)
+                {
+                    const double x=ws[(s-s0)*nt+(t-t0)];
+                    if (x==0.0) continue;
+                    for (const auto& [c,Tcs] : itsV.itsTnz[s])
+                    {
+                        if (c<i0 || c>=i0+ni) continue;
+                        for (const auto& [d,Tdt] : itsV.itsTnz[t])
+                            if (d>=j0 && d<j0+nj) W[(c-i0)*nj+(d-j0)]+=Tcs*x*Tdt;
+                    }
+                }
+        }
+        void Fill(size_t, size_t, size_t, size_t, dcmplx*) const override
+        {throw std::logic_error("SphericalView_IBS: a Gaussian lattice walk asks real weights only");}
+        FoldBlockD Lend() const override {return itsW.Lend();}   // the view's own block: what the density lent
+    private:
+        const PairWeights& itsW;
+        const SphericalView_IBS& itsV;
+    };
+    //! The view functions whose T columns touch Cartesian rows [c0, c0+nc): a contiguous run, T being block-diagonal per LMultiplet.
+    std::pair<size_t,size_t> SphericalRun(size_t c0, size_t nc) const
+    {
+        size_t lo=itsT.columns(), hi=0;
+        for (size_t c=c0;c<c0+nc;c++) { lo=std::min(lo,itsCartRun[c].first); hi=std::max(hi,itsCartRun[c].second); }
+        return {lo,hi};
+    }
     chmat_t Expand(const chmat_t& Dsph) const   // D_cart = T D_sph T^T
     {
         const size_t nC=itsTc.rows();
@@ -520,6 +594,7 @@ private:
     //! POINTWISE path only -- the matrix congruences keep the dense form, where blaze's blocked kernels
     //! are the right tool and the call count is O(1) per run rather than O(points x images).
     std::vector<std::vector<std::pair<size_t,double>>> itsTnz;
+    std::vector<std::pair<size_t,size_t>> itsCartRun;   // per Cartesian function, [first, last+1) of the view functions T maps it into
 };
 
 //--------------------------------------------------------------------------------------------------

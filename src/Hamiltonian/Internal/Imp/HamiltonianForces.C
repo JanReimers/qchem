@@ -9,6 +9,7 @@ module qchem.Hamiltonian.Internal.Hamiltonian;
 import std.compat;
 import qchem.Hamiltonian.Internal.GeometryGradient;
 import qchem.ChargeDensity;
+import qchem.BasisSet.IrrepFoldRecord;   // MakePairWeights: W's blocks answer the pair-weight face (the overlap ruling 2026-12-19)
 import qchem.Structure;
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
@@ -16,61 +17,101 @@ namespace qchem::Hamiltonian
 {
 namespace
 {
-//! The Pulay sum's per-block client: the overlap's pullback, asked of the block the density walk hands it (on a complex run a real TRIM
-//! block too, through the real-block mixin).
-template <class T> class OverlapPullback : public virtual tStatic_PC<T>, public RealPullbackBase<T,OverlapPullback<T>>
+//! \brief ONE BLOCK OF W as the overlap's whole-W derivative takes it (user rulings 2026-12-19: "Approve PairWeights hubs", then "Approve,
+//! same ruling for the overlap pullback"): W is not a density, but its blocks answer the same face as the density's (\c tWeightedBlock),
+//! their pair weights built through the block's fold record exactly as an IrrepCD builds its own.  So the Pulay sum folds as the static
+//! terms do.  Holds pointers into the basis and W: valid while they live.
+template <class U> class PulayBlock : public ChargeDensity::tWeightedBlock<U>
 {
 public:
-    rvec3vec_t Pullback(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& W, const Structure* st) const override
-    {return PullbackBlock<T>(bs, s, W, st);}
-    template <class U> rvec3vec_t PullbackBlock(const tobs_t<U>* bs, const Spin&, const hmat_t<U>& W, const Structure* st) const
+    PulayBlock(const tobs_t<U>* bs, Spin s, const hmat_t<U>* W) : itsBasis(bs), itsSpin(s), itsW(W) {}
+    const tobs_t<U>* GetBasis() const override {return itsBasis;}
+    const Spin&      GetSpin () const override {return itsSpin;}
+    std::unique_ptr<BasisSet::PairWeights> MakePairWeights() const override
+    {return BasisSet::MakePairWeights(*itsW, dynamic_cast<const BasisSet::IrrepFold*>(itsBasis));}
+private:
+    const tobs_t<U>* itsBasis;
+    Spin             itsSpin;
+    const hmat_t<U>* itsW;
+};
+//! W's blocks in the BASIS's order: spin channel by spin channel (None, or Up then Down -- the order a wave function builds its blocks in),
+//! the basis's own walk inside each; a real TRIM block of a complex run goes to the real list.  Every block of \a W must be one of the
+//! basis's: a block left over is a W of another run, and THROWS.  \c list() points into the two vectors: valid while this lives.
+template <class T> struct PulayBlocks
+{
+    std::vector<PulayBlock<T>>      blocks;
+    std::vector<PulayBlock<double>> real;
+    PulayBlocks(const tbs_t<T>* bs, const BlockedMatrix& W, const char* who)
     {
-        const auto r=bs->MakeOverlapPullback(W, st);
-        if (!r) throw std::logic_error("Hamiltonian::Forces, the Pulay term: "+r.Error().why);
-        return *r;
+        std::map<Irrep, const hmat_t<double>*> rmap;
+        std::map<Irrep, const hmat_t<dcmplx>*> cmap;
+        for (const auto& [irr, b] : W.Of<double>()) rmap[irr]=&b.Ref();
+        for (const auto& [irr, b] : W.Of<dcmplx>()) cmap[irr]=&b.Ref();
+        size_t used=0;
+        for (Spin s : {Spin::None, Spin::Up, Spin::Down})
+            ForEachBlock(bs, [&]<class U>(const tobs_t<U>* b)
+            {
+                const Irrep irr=b->GetIrrep(s);
+                const auto& map=[&]() -> const auto& {if constexpr (std::is_same_v<U,double>) return rmap; else return cmap;}();
+                const auto i=map.find(irr);
+                if (i==map.end()) return;
+                if constexpr (std::is_same_v<U,T>) blocks.emplace_back(b, s, i->second);
+                else                               real  .emplace_back(b, s, i->second);   // U = double inside a complex run
+                ++used;
+            });
+        if (used!=W.size())
+            throw std::logic_error(std::string(who)+": W holds "+std::to_string(W.size())+" blocks, of which only "+std::to_string(used)
+                                   +" are blocks of this basis (a W of another run?)");
+    }
+    ChargeDensity::WeightedBlocks<T> list() const
+    {
+        ChargeDensity::WeightedBlocks<T> l;
+        for (const auto& b : blocks) l.blocks.push_back(&b);
+        for (const auto& b : real)   l.real  .push_back(&b);
+        return l;
     }
 };
-//! The Pulay term's virial client: the overlap's virial at W, block by block (CellHalf_Design §5).
-template <class T> class OverlapVirial : public virtual tStatic_VC<T>, public RealVirialBase<T,OverlapVirial<T>>
+//! THE OVERLAP AT W, one scalar's static-term face: the block's \c MakeOverlapPullback / \c MakeOverlapVirial at W's pair weights.  A pair
+//! walk at the weights, so the faces' DEFAULT whole-list derivative folds it (one walk per parent basis).  A refusal THROWS, naming \a who.
+template <class U> class OverlapAt : public virtual tStatic_PC<U>, public virtual tStatic_VC<U>
 {
 public:
-    rmat3d_t Virial(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& W, const Structure* st) const override
-    {return VirialBlock<T>(bs, s, W, st);}
-    template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin&, const hmat_t<U>& W, const Structure* st) const
+    explicit OverlapAt(const char* who) : itsWho(who) {}
+    rvec3vec_t Pullback(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const override
     {
-        const auto r=bs->MakeOverlapVirial(W, st);
-        if (!r) throw std::logic_error("Hamiltonian::Stress, the Pulay term: "+r.Error().why);
+        const auto r=bs->MakeOverlapPullback(w, st);
+        if (!r) throw std::logic_error(std::string(itsWho)+", the Pulay term: "+r.Error().why);
         return *r;
     }
+    rmat3d_t Virial(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const override
+    {
+        const auto r=bs->MakeOverlapVirial(w, st);
+        if (!r) throw std::logic_error(std::string(itsWho)+", the Pulay term: "+r.Error().why);
+        return *r;
+    }
+private:
+    const char* itsWho;
 };
-//! \brief W's blocks in the BASIS's order, as the Pulay client takes them: spin channel by spin channel (None, or Up then Down -- the order a
-//! wave function builds its blocks in), the basis's own walk inside each; a real TRIM block of a complex run goes to the real list.  This is
-//! the order the energy-weighted DENSITY walked its blocks in before W became a matrix (user ruling 2026-12-14: "yes that is fine"), so the
-//! Pulay sum is unchanged bit for bit.  Every block of \a W must be one of the basis's: a block left over is a W of another run, and THROWS.
-//! The pointers are into \a W, valid while it lives.
-template <class T> ChargeDensity::DensityBlocks<T> PulayBlocks(const tbs_t<T>* bs, const BlockedMatrix& W, const char* who)
+struct NoRealOverlap { explicit NoRealOverlap(const char*) {} };
+//! The run scalar's face and, in a complex run, the real TRIM blocks' face beside it (the default reaches it by cross-cast).
+template <class T> class OverlapTerm : public OverlapAt<T>, public std::conditional_t<std::is_same_v<T,dcmplx>, OverlapAt<double>, NoRealOverlap>
 {
-    std::map<Irrep, const hmat_t<double>*> real;
-    std::map<Irrep, const hmat_t<dcmplx>*> cplx;
-    for (const auto& [irr, b] : W.Of<double>()) real[irr]=&b.Ref();
-    for (const auto& [irr, b] : W.Of<dcmplx>()) cplx[irr]=&b.Ref();
-    ChargeDensity::DensityBlocks<T> out;
-    size_t used=0;
-    for (Spin s : {Spin::None, Spin::Up, Spin::Down})
-        ForEachBlock(bs, [&]<class U>(const tobs_t<U>* b)
-        {
-            const Irrep irr=b->GetIrrep(s);
-            const auto& map=[&]() -> const auto& {if constexpr (std::is_same_v<U,double>) return real; else return cplx;}();
-            const auto i=map.find(irr);
-            if (i==map.end()) return;
-            if constexpr (std::is_same_v<U,T>) out.blocks.push_back({b, s, i->second});
-            else                               out.real  .push_back({b, s, i->second});   // U = double inside a complex run
-            ++used;
-        });
-    if (used!=W.size())
-        throw std::logic_error(std::string(who)+": W holds "+std::to_string(W.size())+" blocks, of which only "+std::to_string(used)
-                               +" are blocks of this basis (a W of another run?)");
-    return out;
+public:
+    explicit OverlapTerm(const char* who) : OverlapAt<T>(who), std::conditional_t<std::is_same_v<T,dcmplx>, OverlapAt<double>, NoRealOverlap>(who) {}
+};
+//! The Pulay sum Σ_blocks Tr(W ∂S/∂R), folded per parent basis (the static terms' default).
+template <class T> rvec3vec_t PulayPullback(const tbs_t<T>* bs, const BlockedMatrix& W, const Structure* st, const char* who)
+{
+    const PulayBlocks<T> b(bs, W, who);
+    const OverlapTerm<T> S(who);
+    return static_cast<const tStatic_PC<T>&>(S).PullbackBlocks(b.list(), st);
+}
+//! The Pulay term's virial, Σ_blocks the overlap's virial at W (CellHalf_Design §5), folded the same way.
+template <class T> rmat3d_t PulayVirial(const tbs_t<T>* bs, const BlockedMatrix& W, const Structure* st, const char* who)
+{
+    const PulayBlocks<T> b(bs, W, who);
+    const OverlapTerm<T> S(who);
+    return static_cast<const tStatic_VC<T>&>(S).VirialBlocks(b.list(), st);
 }
 //! A term's name: the first non-blank line of its Write, trimmed.
 template <class Term> std::string NameOf(const Term& t)
@@ -118,8 +159,7 @@ template <class T> rvec3vec_t tHamiltonianImp<T>::MakeForces(const tbs_t<T>* bs,
     for (const auto& t : itsSHTs)   add(*t);
     for (const auto& t : itsDHTs)   add(*t);
     for (const auto& t : itsHF_HTs) add(*t);
-    const OverlapPullback<T> pulay;
-    const rvec3vec_t g=static_cast<const tStatic_PC<T>&>(pulay).PullbackBlocks(PulayBlocks(bs, W, "Hamiltonian::Forces"), st);   // the run-scalar face (a real list rides it)
+    const rvec3vec_t g=PulayPullback(bs, W, st, "Hamiltonian::Forces");
     if (g.size()!=F.size()) throw std::logic_error("Hamiltonian::Forces: the Pulay sum and the force array differ in atom count");
     for (size_t A=0;A<F.size();A++) F[A]+=g[A];
     return F;
@@ -179,8 +219,7 @@ template <class T> rmat3d_t tHamiltonianImp<T>::MakeVirial(const tbs_t<T>* bs, c
     for (const auto& t : itsSHTs)   add(*t);
     for (const auto& t : itsDHTs)   add(*t);
     for (const auto& t : itsHF_HTs) add(*t);
-    const OverlapVirial<T> pulay;
-    const rmat3d_t vs=static_cast<const tStatic_VC<T>&>(pulay).VirialBlocks(PulayBlocks(bs, W, "Hamiltonian::Stress"), st);
+    const rmat3d_t vs=PulayVirial(bs, W, st, "Hamiltonian::Stress");
     for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)-=vs(a,b);
     return V;
 }

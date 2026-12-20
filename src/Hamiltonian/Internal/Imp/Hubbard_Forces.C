@@ -94,25 +94,25 @@ template <class T> T Value(const Outcome<T,AD::NoGradient>& r, const char* what)
 }
 } // namespace
 
-rvec3vec_t Hubbard_U::Pullback(const cobs_t* bs, const Spin& s, const chmat_t& D, const Structure* st) const
+rvec3vec_t Hubbard_U::Pullback(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<dcmplx>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
-    return Value(src.MakeAtomCentredOverlapPullback(st, *itsSet, CentreAtoms(), DerivativeWeight<dcmplx>(bs, s, D)), "Pullback");
+    return Value(src.MakeAtomCentredOverlapPullback(st, *itsSet, CentreAtoms(), DerivativeWeight<dcmplx>(bs, s, LentMatrix<dcmplx>(w.Lend(), "Hubbard_U"))), "Pullback");
 }
-rvec3vec_t Hubbard_U::Pullback(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const
+rvec3vec_t Hubbard_U::Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<double>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
-    return Value(src.MakeAtomCentredOverlapPullback(st, *itsSet, CentreAtoms(), DerivativeWeight<double>(bs, s, D)), "Pullback");
+    return Value(src.MakeAtomCentredOverlapPullback(st, *itsSet, CentreAtoms(), DerivativeWeight<double>(bs, s, LentMatrix<double>(w.Lend(), "Hubbard_U"))), "Pullback");
 }
-rmat3d_t Hubbard_U::Virial(const cobs_t* bs, const Spin& s, const chmat_t& D, const Structure* st) const
+rmat3d_t Hubbard_U::Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<dcmplx>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
-    return Value(src.MakeAtomCentredOverlapVirial(st, *itsSet, CentreAtoms(), DerivativeWeight<dcmplx>(bs, s, D)), "Virial");
+    return Value(src.MakeAtomCentredOverlapVirial(st, *itsSet, CentreAtoms(), DerivativeWeight<dcmplx>(bs, s, LentMatrix<dcmplx>(w.Lend(), "Hubbard_U"))), "Virial");
 }
-rmat3d_t Hubbard_U::Virial(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const
+rmat3d_t Hubbard_U::Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<double>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
-    return Value(src.MakeAtomCentredOverlapVirial(st, *itsSet, CentreAtoms(), DerivativeWeight<double>(bs, s, D)), "Virial");
+    return Value(src.MakeAtomCentredOverlapVirial(st, *itsSet, CentreAtoms(), DerivativeWeight<double>(bs, s, LentMatrix<double>(w.Lend(), "Hubbard_U"))), "Virial");
 }
 
 // W is the refresh's: the D asked must be the density the refresh saw, or the force is another density's (the XC term's check).

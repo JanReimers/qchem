@@ -35,10 +35,11 @@ std::string Vee_FitDunlap::MissingGradient(const tbs_t<double>* bs, const Struct
     return "";
 }
 
-rvec3vec_t Vee_FitDunlap::Pullback(const robs_t* bs, const Spin&, const hmat_t<double>& D, const Structure* st) const
+rvec3vec_t Vee_FitDunlap::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const auto* dft=dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>*>(bs);
     if (!dft) throw std::logic_error("Vee_FitDunlap::Pullback: the block has no DFT tier (MissingGradients() names it before a force is asked)");
+    const hmat_t<double>& D=LentMatrix<double>(w.Lend(), "Vee_FitDunlap::Pullback");   // a borrower (ruling (b) 2026-12-19), until the Hartree step
     const auto r=itsFit->MakeRepulsionPullback(*dft, D, st);
     if (!r) throw std::logic_error("Vee_FitDunlap::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
     return *r;

@@ -19,9 +19,9 @@ std::string Ven::MissingGradient(const tbs_t<double>* bs, const Structure*) cons
     return "";
 }
 
-rvec3vec_t Ven::Pullback(const robs_t* bs, const Spin&, const hmat_t<double>& D, const Structure* st) const
+rvec3vec_t Ven::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
 {
-    const auto r=bs->MakeNuclearPullback(D, st);
+    const auto r=bs->MakeNuclearPullback(w, st);
     if (!r) throw std::logic_error("Ven::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
     return *r;
 }

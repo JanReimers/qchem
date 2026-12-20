@@ -56,18 +56,18 @@ std::string Ven_PP_NonLocal::MissingGradient(const tbs_t<dcmplx>* bs, const Stru
 {return Missing(bs, "Ven_PP_NonLocal", "projector pullback", [&](const auto& pp){return pp.CanPullbackProjectors(*itsSep);});}
 
 // Each Pullback overload (the Bloch block, and a real TRIM block inside a complex run) is the same body on its own scalar.
-rvec3vec_t Ven_PP_Short::Pullback(const cobs_t* bs, const Spin&, const chmat_t& D, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, D), "Ven_PP_Short");}
-rvec3vec_t Ven_PP_Short::Pullback(const robs_t* bs, const Spin&, const hmat_t<double>& D, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, D), "Ven_PP_Short");}
-rvec3vec_t Ven_PP_Long::Pullback(const cobs_t* bs, const Spin&, const chmat_t& D, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, D), "Ven_PP_Long");}
-rvec3vec_t Ven_PP_Long::Pullback(const robs_t* bs, const Spin&, const hmat_t<double>& D, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, D), "Ven_PP_Long");}
-rvec3vec_t Ven_PP_NonLocal::Pullback(const cobs_t* bs, const Spin&, const chmat_t& D, const Structure*) const
-{return Value(Need(bs,"Ven_PP_NonLocal").MakeProjectorPullback(&*theStructure, *itsSep, D), "Ven_PP_NonLocal");}
-rvec3vec_t Ven_PP_NonLocal::Pullback(const robs_t* bs, const Spin&, const hmat_t<double>& D, const Structure*) const
-{return Value(Need(bs,"Ven_PP_NonLocal").MakeProjectorPullback(&*theStructure, *itsSep, D), "Ven_PP_NonLocal");}
+rvec3vec_t Ven_PP_Short::Pullback(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, w), "Ven_PP_Short");}
+rvec3vec_t Ven_PP_Short::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, w), "Ven_PP_Short");}
+rvec3vec_t Ven_PP_Long::Pullback(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, w), "Ven_PP_Long");}
+rvec3vec_t Ven_PP_Long::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, w), "Ven_PP_Long");}
+rvec3vec_t Ven_PP_NonLocal::Pullback(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+{return Value(Need(bs,"Ven_PP_NonLocal").MakeProjectorPullback(&*theStructure, *itsSep, LentMatrix<dcmplx>(w.Lend(), "Ven_PP_NonLocal")), "Ven_PP_NonLocal");}
+rvec3vec_t Ven_PP_NonLocal::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
+{return Value(Need(bs,"Ven_PP_NonLocal").MakeProjectorPullback(&*theStructure, *itsSep, LentMatrix<double>(w.Lend(), "Ven_PP_NonLocal")), "Ven_PP_NonLocal");}
 
 void Ven_PP_Short::AddForces   (rvec3vec_t& F, const cDM_CD* D, const Structure* st) const {Subtract(F, D->DM_Pullback(this, st), "Ven_PP_Short");}
 void Ven_PP_Long::AddForces    (rvec3vec_t& F, const cDM_CD* D, const Structure* st) const {Subtract(F, D->DM_Pullback(this, st), "Ven_PP_Long");}

@@ -9,7 +9,7 @@
 # adding a borrower here is itself a ruling, cited in the commit that adds it.
 # FAILS when:
 #   - a class or struct derives from FoldBorrower and is not on the list (or a listed one is gone);
-#   - FoldBlockD names a friend other than FoldBorrower, or LentD is defined outside src/BasisSet/PairProjector.C.
+#   - FoldBlockD names a friend other than FoldBorrower, or LentD is defined outside src/BasisSet/PairWeights.C.
 # Scans src/, CLIapps/, IntegrationTests/ (*.C, *.H) and pybind/ (*.cpp, *.h), comments and string literals blanked.
 #   scripts/audit-fold-borrowers [repo-root]
 set -eu
@@ -19,13 +19,24 @@ import re, sys, glob, os
 root = sys.argv[1]
 
 # THE BORROWERS, as ruled 2026-12-17: the projection fold and its per-block default, the Hartree force/virial fold and its per-block default.
+# Added 2026-12-19 (below): the derivative terms that are not pair walks.
 RULED = {
     ("src/BasisSet/Internal/Imp/FoldedForward.C",     "FoldedForward"),
     ("src/BasisSet/Imp/PairProjector.C",              "PerBlockForward"),
     ("src/Fitting/Internal/GSpaceDensityFitter.C",    "FoldedRepulsionTerms"),
     ("src/Fitting/Imp/CoulombOperator.C",             "PerBlockRepulsion"),
+# The terms whose derivative is NOT a pair walk, so they cannot take the density's PairWeights (V-BLOCK-DENSITY-SEAL, user rulings 2026-12-19:
+# "Yes let's try the PairWeights idea and remove BlockDensity" and "1. Approve PairWeights hubs", default (b): "the samplers keep the 12-17
+# seal, with a new row for their face").  The KB projectors, the +U occupations, the Dunlap and Hartree fits, the XC samplers.
+    ("src/Hamiltonian/Internal/Terms.C",              "PP_NonLocal"),
+    ("src/Hamiltonian/Internal/Terms.C",              "Vee_FitDunlap"),
+    ("src/Hamiltonian/Internal/Terms.C",              "Vee_Fit"),
+    ("src/Hamiltonian/Internal/PWTerms.C",            "Ven_PP_NonLocal"),
+    ("src/Hamiltonian/Internal/PWTerms.C",            "tVxc_DFT"),
+    ("src/Hamiltonian/Internal/Vxc_DFT_GGA.C",        "tVxc_DFT_GGA"),
+    ("src/Hamiltonian/Internal/Hubbard.C",            "Hubbard_U"),
 }
-HOME = "src/BasisSet/PairProjector.C"   # FoldBlockD, FoldBorrower and LentD live here, and only here
+HOME = "src/BasisSet/PairWeights.C"   # FoldBlockD, FoldBorrower and LentD live here, and only here (moved from PairProjector.C 2026-12-19)
 
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|R"([^(\s]*)\(.*?\)\1"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
 def code_only(text):

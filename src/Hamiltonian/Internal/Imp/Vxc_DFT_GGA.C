@@ -286,10 +286,11 @@ template <class T> int tVxc_DFT_GGA<T>::FieldChannel(const Spin& s, const char* 
     return c;
 }
 
-template <class T> template <class U> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlock(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D, const Structure* st) const
+template <class T> template <class U> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlock(const tobs_t<U>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const Refreshed& R=itsRefreshed;
     const int c=FieldChannel(s, "Pullback");
+    const hmat_t<U>& D=this->template LentMatrix<U>(w.Lend(), "tVxc_DFT_GGA::Pullback");   // a borrower: the sampler's face (ruling (b) 2026-12-19)
     const auto r=[&]
     {
         if constexpr (std::is_same_v<U,T>) return itsSampler->MakeMatrixPullbackGGA(bs, R.v[c], R.w[c], D, st);
@@ -303,21 +304,21 @@ template <class T> template <class U> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlock(
     return *r;
 }
 
-template <class T> ChargeDensity::SampledBlocksGGA<T> tVxc_DFT_GGA<T>::SampledGGA(const ChargeDensity::DensityBlocks<T>& b, const char* who) const
+template <class T> ChargeDensity::SampledBlocksGGA<T> tVxc_DFT_GGA<T>::SampledGGA(const ChargeDensity::WeightedBlocks<T>& b, const char* who) const
 {
     const Refreshed& R=itsRefreshed;
     ChargeDensity::SampledBlocksGGA<T> s;
-    for (const auto& x : b.blocks) { const int c=FieldChannel(x.s, who); s.blocks.push_back({x.bs, &R.v[c], &R.w[c], x.D}); }
-    for (const auto& x : b.real)   { const int c=FieldChannel(x.s, who); s.real  .push_back({x.bs, &R.v[c], &R.w[c], x.D}); }
+    for (const auto* x : b.blocks) { const int c=FieldChannel(x->GetSpin(), who); s.blocks.push_back({x->GetBasis(), &R.v[c], &R.w[c], &this->template LentMatrix<T>(x->MakePairWeights()->Lend(), who)}); }   // borrowed (ruling (b))
+    for (const auto* x : b.real)   { const int c=FieldChannel(x->GetSpin(), who); s.real  .push_back({x->GetBasis(), &R.v[c], &R.w[c], &this->template LentMatrix<double>(x->MakePairWeights()->Lend(), who)}); }
     return s;
 }
-template <class T> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const
+template <class T> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     const auto r=itsSampler->MakeMatrixPullbackBlocksGGA(SampledGGA(b, "PullbackBlocks"), st);
     if (!r) throw std::logic_error("tVxc_DFT_GGA::PullbackBlocks: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
     return *r;
 }
-template <class T> rmat3d_t tVxc_DFT_GGA<T>::VirialBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const
+template <class T> rmat3d_t tVxc_DFT_GGA<T>::VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     const auto r=itsSampler->MakeMatrixVirialBlocksGGA(SampledGGA(b, "VirialBlocks"), st);
     if (!r) throw std::logic_error("tVxc_DFT_GGA::VirialBlocks: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
@@ -356,10 +357,11 @@ template <class T> std::string tVxc_DFT_GGA<T>::MissingVirial(const tbs_t<T>* bs
     return g.empty() ? g : "Vxc_DFT_GGA: no virial (its XC quadrature gives no GGA matrix virial on this run)";
 }
 
-template <class T> template <class U> rmat3d_t tVxc_DFT_GGA<T>::VirialBlock(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D, const Structure* st) const
+template <class T> template <class U> rmat3d_t tVxc_DFT_GGA<T>::VirialBlock(const tobs_t<U>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const Refreshed& R=itsRefreshed;
     const int c=FieldChannel(s, "Virial");
+    const hmat_t<U>& D=this->template LentMatrix<U>(w.Lend(), "tVxc_DFT_GGA::Virial");   // a borrower: the sampler's face (ruling (b) 2026-12-19)
     const auto r=[&]
     {
         if constexpr (std::is_same_v<U,T>) return itsSampler->MakeMatrixVirialGGA(bs, R.v[c], R.w[c], D, st);
@@ -421,7 +423,7 @@ template <class T> void tVxc_DFT_GGA<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>*
 
 template class tVxc_DFT_GGA<double>;   // stage 2: the molecular point route
 template class tVxc_DFT_GGA<dcmplx>;
-template rvec3vec_t tVxc_DFT_GGA<dcmplx>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const hmat_t<double>&, const Structure*) const;
-template rmat3d_t   tVxc_DFT_GGA<dcmplx>::VirialBlock<double>  (const tobs_t<double>*, const Spin&, const hmat_t<double>&, const Structure*) const;   // stage 3: the periodic point route
+template rvec3vec_t tVxc_DFT_GGA<dcmplx>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;
+template rmat3d_t   tVxc_DFT_GGA<dcmplx>::VirialBlock<double>  (const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;   // stage 3: the periodic point route
 
 } //namespace

@@ -43,6 +43,7 @@ import qchem.Mesh.Product;             // the AD kernel's one-centre mesh templa
 import qchem.AD.XCKernel;              // the Enzyme AD spike's kernel
 import qchem.Deck;                     // the Li bcc ball-pair gate's inline deck
 import qchem.RasterPilotBall;          // BallClimb::RequireDistinct (the Li bcc ball-pair gate)
+import qchem.BasisSet.IrrepFoldRecord;  // MakePairWeights: W's block as its pair weights (the overlap pullback, user ruling 2026-12-19)
 
 using namespace qchem;
 using StructureData::GetMolecule;
@@ -216,7 +217,7 @@ public:
             for (auto ibs : c.BasisView()->Iterate<BasisSet::Real_OIBS>())
             {
                 ++b;
-                const auto g=ibs->MakeOverlapPullback(W.Of<double>()[ibs->GetIrrep(s)].Ref(), c.itsStructure.get());
+                const auto g=ibs->MakeOverlapPullback(*BasisSet::MakePairWeights(W.Of<double>()[ibs->GetIrrep(s)].Ref(), dynamic_cast<const BasisSet::IrrepFold*>(ibs)), c.itsStructure.get());
                 EXPECT_TRUE(bool(g));
                 if (g) for (size_t A=0;A<F.size();A++) F[A]+=(*g)[A];
             }

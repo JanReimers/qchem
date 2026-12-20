@@ -392,7 +392,7 @@ template <class T> rvec3vec_t tBlocked_CD<T>::DM_Pullback(const tStatic_PC<T>* v
         if (f.size()!=F.size()) throw std::logic_error("tBlocked_CD::DM_Pullback: two blocks answered for different atom counts");
         for (size_t A=0;A<F.size();A++) F[A]+=f[A];
     };
-    DensityBlocks<T> joined;
+    WeightedBlocks<T> joined;
     for (const Block& blk:itsBlocks)
         std::visit([&](const auto* b)
         {
@@ -416,7 +416,7 @@ template <class T> rvec3vec_t tBlocked_CD<T>::DM_Pullback(const tStatic_PC<T>* v
 template <class T> rmat3d_t tBlocked_CD<T>::DM_Virial(const tStatic_VC<T>* v, const Structure* st) const
 {
     rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
-    DensityBlocks<T> joined;
+    WeightedBlocks<T> joined;
     for (const Block& blk:itsBlocks)
         std::visit([&](const auto* b)
         {
