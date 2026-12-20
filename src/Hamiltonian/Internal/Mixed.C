@@ -72,6 +72,8 @@ public:
     //! The mixer's linearisation about \a D0: \f$\sum_i w_i\f$ (dynamic or HF child i's linearisation), the static children skipped (they
     //! do not depend on D).  THROWS naming every dynamic or HF child that has no \c tResponse_HT face.
     std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const;
+    //! The HF children's roundoff bounds, each scaled by |w| (OpenWork row 381); empty optional when one cannot bound.
+    std::optional<tBlockedMatrix<double>> RoundoffBound(const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const;
     bool      RequiresDensityMatrix() const;   //!< any child (an HF child that does not answer: yes, as tHamiltonianImp::Add(HF) assumes)
     bool      IsVirialValid () const;          //!< every child
     bool      PreservesReal () const;          //!< every child
@@ -159,6 +161,8 @@ public:
         {return itsChildren.Linearise(wholeBasis,D0);}
     virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>* wholeBasis) const override;
     virtual void              RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const override;
+    virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const override
+        {return itsChildren.RoundoffBound(s,cd,wholeBasis);}
     virtual void              GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const override {itsChildren.Energy(e,cd);}
     virtual bool              RequiresDensityMatrix() const override {return itsChildren.RequiresDensityMatrix();}
     virtual bool              IsRelativistic() const override {return itsChildren.IsRelativistic();}

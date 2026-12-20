@@ -461,6 +461,7 @@ namespace qchem::Hamiltonian {
     public:
         virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&,DensityID, const tbs_t<T>* wholeBasis) const=0;
         virtual void RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const=0;
+        virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
@@ -535,6 +536,7 @@ namespace qchem::Hamiltonian {
         EnergyBreakdown GetTotalEnergy() const;
         rvec3vec_t Forces(const BlockedMatrix& W, const Structure* st) const;
         rmat3d_t Stress(const BlockedMatrix& W, const UnitCell& cell) const;
+        std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s) const;
         DensityID ID() const;
     private:
         friend class tHamiltonian<T>;
@@ -561,6 +563,7 @@ namespace qchem::Hamiltonian {
         virtual void Add (tDynamic_HF_HT<T>*)=0;
         virtual hmat_t<T> MakeMatrix(const tobs_t<T>*,const Spin&,const ρ*,const tbs_t<T>* wholeBasis) const=0;
         virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs,const Spin& s,const ρ* cd) const;
+        virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const tbs_t<T>* wholeBasis, const Spin& s, const ρ* cd) const;
         virtual EnergyBreakdown GetTotalEnergy ( const tDM_CD<T>* ) const=0;
         virtual rvec_t SiteMoments(const ρ*) const;
         virtual double DeltaRho(const ρ* in, const ρ* out) const=0;
@@ -580,6 +583,7 @@ namespace qchem::Hamiltonian {
     };
     template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const;
     template <class T> hmat_t<double> tHamiltonianAt<T>::MakeMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
+    template <class T> std::optional<tBlockedMatrix<double>> tHamiltonianAt<T>::MakeRoundoffBound(const Spin& s) const;
     template <class T> rvec3vec_t tHamiltonianAt<T>::Forces(const BlockedMatrix& W, const Structure* st) const;
     template <class T> rmat3d_t tHamiltonianAt<T>::Stress(const BlockedMatrix& W, const UnitCell& cell) const;
     template <class T> EnergyBreakdown tHamiltonianAt<T>::GetTotalEnergy() const;

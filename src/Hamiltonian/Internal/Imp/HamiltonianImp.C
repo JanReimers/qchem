@@ -240,6 +240,21 @@ template <class T> hmat_t<T> tHamiltonianImp<T>::MakeMatrix(const tobs_t<T>* bs,
 }
 
 
+// The terms' roundoff bound (OpenWork row 381): the whole-system HF terms are the ones that report one (the static and per-irrep terms keep
+// the default, nothing beyond the transform's bound).  Summed, as the terms' blocks are; one term that cannot bound -> unavailable.
+template <class T> std::optional<tBlockedMatrix<double>> tHamiltonianImp<T>::MakeRoundoffBound(const tbs_t<T>* wholeBasis, const Spin& s, const ρ* cd) const
+{
+    tBlockedMatrix<double> sum;
+    for (auto& t:itsHF_HTs)
+    {
+        auto b=t->MakeRoundoffBound(s, cd, wholeBasis);
+        if (!b) return std::nullopt;
+        if (b->empty()) continue;
+        if (sum.empty()) sum=std::move(*b); else sum+=*b;
+    }
+    return sum;
+}
+
 // The real-block fold (Step 3c-2): the same assembly as the native MakeMatrix, through each term's
 // real block face, tStatic_CC<double> / tDynamic_CC<double> (V1.6/V1.7 cross-cast; a term without the face is a wiring
 // error and throws LOUDLY -- every periodic term has carried it since 3c-1).  Only ever called on the

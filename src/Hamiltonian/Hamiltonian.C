@@ -219,6 +219,13 @@ public:
     //! blocks of every spin channel \a cd resolves, so \c GetMatrix and \c GetEnergy only READ them.  \a wholeBasis is the composite
     //! basis the blocks are keyed against; it is latched on the first non-null call and a null one (an energy evaluation) reuses it.
     virtual void             RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const=0;
+    //! \brief THE ROUNDOFF BOUND of this term's blocks at \a cd (OpenWork row 381; user ruling 2026-12-20, verbatim: "1(a) and 2(a), both
+    //! faces."): per spatial irrep block of \a wholeBasis, an elementwise \f$E \ge |fl(F_{term}) - F_{term}|\f$ for spin \a s -- the
+    //! accumulation's roundoff, which the [F,D] floor carries to its measure (\c SCFAccelerators::PropagatedFockBound).  A pure function of
+    //! \a cd: it reads no refreshed state, so a READ view of the Hamiltonian can ask it.  Empty optional: this term cannot bound its
+    //! blocks on this basis (reported, never taken as zero).  DEFAULT: an empty blocked matrix -- no bound beyond the transform's.
+    virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const
+        {return tBlockedMatrix<double>();}
     //! Add this term's energy (e.g. \f$E_{ee}=\tfrac12\,\mathrm{Tr}(D\,J)\f$) from \a cd into the breakdown.
     virtual void             GetEnergy(EnergyBreakdown&,  const tDM_CD<T>*) const=0;
     virtual bool             IsRelativistic() const {return false;}   //!< relativistic (Dirac) term? (default no)
@@ -414,6 +421,8 @@ public:
     //! antisymmetric part is a rotation and must vanish at a converged density (the client's gate).  Takes the CELL, so a molecule cannot
     //! ask (no cell, no stress, at compile time).  THROWS when MissingVirials() is not empty, as Forces does.
     rmat3d_t   Stress(const BlockedMatrix& W, const UnitCell& cell) const;
+    //! The terms' summed roundoff bound at this density, spin \a s (\c tHamiltonian::MakeRoundoffBound): a computation, not a block read.
+    std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s) const;
     DensityID ID() const {return itsID;}   //!< by value: one serial, and RefreshFor() returns this view by value (user 2026-12-04, D-WARNINGS 2c)
 private:
     friend class tHamiltonian<T>;
@@ -483,6 +492,11 @@ public:
     //! dynamic term takes its default (context-ignoring) path.
     virtual hmat_t<T>       MakeMatrix(const tobs_t<T>* bs,const Spin& s,const ρ* cd) const
     { return MakeMatrix(bs,s,cd,nullptr); }
+    //! \brief THE TERMS' ROUNDOFF BOUND at \a cd, spin \a s (OpenWork row 381; user ruling 2026-12-20, "1(a) and 2(a), both faces."): the
+    //! sum of every term's \c MakeRoundoffBound, keyed by spatial irrep.  Empty optional when any term cannot bound its blocks; an empty
+    //! blocked matrix when no term reports one.  DEFAULT: an empty blocked matrix.
+    virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const tbs_t<T>* wholeBasis, const Spin& s, const ρ* cd) const
+    { return tBlockedMatrix<double>(); }
     virtual EnergyBreakdown GetTotalEnergy  (  const tDM_CD<T>*    ) const=0;
     //! \brief The INTEGRATED per-site spin moments of \a cd, \f$\mu_A=\int w_A(\rho_\uparrow-\rho_\downarrow)\f$, on the Hamiltonian's
     //! NONLINEAR INTEGRATION MESH (V-NONLINEAR-MESH): its site blocks, or (a uniform raster) the structure's site partition read at its
@@ -584,6 +598,10 @@ template <class T> hmat_t<double> tHamiltonianAt<T>::MakeMatrix(const tobs_t<dou
     requires std::is_same_v<T,dcmplx>
 {
     return static_cast<const Ham_RealBlock&>(*itsH).MakeMatrix(bs, s, itsCD, itsWholeBasis);
+}
+template <class T> std::optional<tBlockedMatrix<double>> tHamiltonianAt<T>::MakeRoundoffBound(const Spin& s) const
+{
+    return itsH->MakeRoundoffBound(itsWholeBasis, s, itsCD);
 }
 template <class T> rvec3vec_t tHamiltonianAt<T>::Forces(const BlockedMatrix& W, const Structure* st) const
 {

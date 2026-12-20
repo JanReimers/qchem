@@ -205,7 +205,12 @@ public:
     //! response object (V-RESPONSE-STATE stage 2) -- a response build never touches the ground-state blocks.  \a D0 is not needed:
     //! the operators are linear.  Latches \a wholeBasis, as the ground-state refresh does.  q = 0 only (bra == ket).
     virtual std::unique_ptr<const TermLinearisation<double>> Linearise(const rbs_t* wholeBasis, const ρ* D0) const override;
+    //! THE ROUNDOFF BOUND (OpenWork row 381; user ruling 2026-12-20): \f$\gamma_M|w_s|\sum|(ab|cd)||D_{cd}|\f$ per block, the bound sweep
+    //! of \a cd's own blocks (\c tHF_System_CD::Accumulate*BoundAll), M the terms in one element's sum.  No refreshed state is read.
+    virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s, const ρ* cd, const rbs_t* wholeBasis) const override;
 protected:
+    //! The bound twin of \c AccumulateAll: the same sweep with magnitudes; false when the density's bases cannot give it.
+    virtual bool   AccumulateBoundAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const=0;
     //! The one operation that distinguishes Coulomb from exchange: scatter the \a sweep operand across the
     //! canonical irrep pairs into the zeroed per-irrep blocks \a X (one per SPATIAL irrep, keyed by it: V-BLOCKED-MATRIX step B).
     //! It takes the narrow HF face -- the ONLY thing the scatter consumes -- so the SAME call serves a ground-
@@ -266,6 +271,8 @@ public:
     virtual std::ostream& Write    (std::ostream&) const override;
 protected:
     virtual void          AccumulateAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override;
+    virtual bool          AccumulateBoundAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override
+        {return sweep.AccumulateDirectBoundAll(X);}
     // Coulomb sees the TOTAL density and ignores the channel: one set of blocks serves every spin.
     virtual Spin          CacheSpin (const Spin&) const override {return Spin::None;}
     virtual double        Scale(const Spin&) const override {return 1.0;}
@@ -293,6 +300,8 @@ public:
     virtual std::ostream&  Write    (std::ostream&) const override;
 protected:
     virtual void          AccumulateAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override;
+    virtual bool          AccumulateBoundAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override
+        {return sweep.AccumulateExchangeBoundAll(X);}
     virtual Spin          CacheSpin (const Spin& s) const override {return s;}          // same-spin: per channel
     virtual double        Scale(const Spin& s) const override {return s==Spin::None ? -0.5 : -1.0;}
 };
