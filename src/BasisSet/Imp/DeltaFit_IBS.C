@@ -436,69 +436,74 @@ template <class T> const PairProjection<T>& DeltaFit_IBS<T>::Overlap3C(const Orb
     else                                    return Tensor(itsO3 , itsPhi , orb);
 }
 
-// THE TRANSITION PAIR (doc/LinearResponsePlan.md §3d B2, finding 4): the ground-state forward and adjoint with the
+namespace
+{
+//! The complex conjugate, the identity on a real scalar (std::conj of a double would widen it to complex).
+template <class U> U Cj(U x) {if constexpr (std::is_same_v<U,dcmplx>) return std::conj(x); else return x;}
+} //anon
+
+// THE TRANSITION PAIR (doc/LinearResponsePlan.md §3d B2, finding 4) -- GENERIC over the block scalar (lane A 2026-12-19: a molecule's real
+// q = 0 pair is the same formula; on a real block every conjugate is the identity): the ground-state forward and adjoint with the
 // bra's table on one side and the ket's on the other.  δρ_a = Σ_j [Φ^bra δD]_aj conj(Φ^ket_aj), and its adjoint
-// Φ^bra† diag(w v) Φ^ket -- so Σ_ij conj(δD_ij) h_ij = Σ_a w_a conj(δρ_a) v_a exactly.  Complex point values (a
+// Φ^bra† diag(w v) Φ^ket -- so Σ_ij conj(δD_ij) h_ij = Σ_a w_a conj(δρ_a) v_a exactly.  Point values (complex for a
 // Bloch-q function), not Hermitian, never folded.  Serial and unscreened: a response applies this a few hundred
 // times per material, and the tables are the ground state's (efficiency is the deferred ledger's, §3d).
-template <class T> cvec_t DeltaFit_IBS<T>::TransitionForwardImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                       const mat_t<dcmplx>& dD) const
+template <class T> vec_t<T> DeltaFit_IBS<T>::TransitionForward(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const mat_t<T>& dD) const
 {
     qchem::report::Timed timed("response: XC-mesh transition forward");
-    const PhiRows<dcmplx>& Pb=Table(itsPhi, bra);
-    const PhiRows<dcmplx>& Pk=Table(itsPhi, ket);
+    const PhiRows<T>& Pb=Table(PhiCache<T>(), bra);
+    const PhiRows<T>& Pk=Table(PhiCache<T>(), ket);
     if (dD.rows()!=Pb.NumCols() || dD.columns()!=Pk.NumCols())
         throw std::invalid_argument("DeltaFit_IBS::TransitionForward: δD is not bra x ket");
     const size_t npts=Pk.NumRows();
-    cvec_t ro(npts);
+    vec_t<T> ro(npts);
     // Whole tables when both are dense (one GEMM, as before); a point batch at a time otherwise (the images realization).
     const size_t B = (Pb.IsDense() && Pk.IsDense()) ? std::max<size_t>(npts,1) : kRowBatch;
     for (size_t lo=0; lo<npts; lo+=B)
     {
         const size_t hi=std::min(npts, lo+B);
-        const mat_t<dcmplx> PD = Pb.IsDense() && Pk.IsDense() ? mat_t<dcmplx>(Pb.Dense()*dD) : mat_t<dcmplx>(Rows(Pb,lo,hi)*dD);
-        const mat_t<dcmplx> Kb = Pk.IsDense() ? mat_t<dcmplx>() : Rows(Pk,lo,hi);
+        const mat_t<T> PD = Pb.IsDense() && Pk.IsDense() ? mat_t<T>(Pb.Dense()*dD) : mat_t<T>(Rows(Pb,lo,hi)*dD);
+        const mat_t<T> Kb = Pk.IsDense() ? mat_t<T>() : Rows(Pk,lo,hi);
         for (size_t g=lo; g<hi; g++)
         {
-            dcmplx acc=0.0;
-            for (size_t j=0; j<PD.columns(); j++) acc+=PD(g-lo,j)*std::conj(Pk.IsDense() ? Pk.Dense()(g,j) : Kb(g-lo,j));
+            T acc=0.0;
+            for (size_t j=0; j<PD.columns(); j++) acc+=PD(g-lo,j)*Cj(Pk.IsDense() ? Pk.Dense()(g,j) : Kb(g-lo,j));
             ro[g]=acc;
         }
     }
     return ro;
 }
-template <class T> mat_t<dcmplx> DeltaFit_IBS<T>::TransitionAdjointImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                              const cvec_t& v) const
+template <class T> mat_t<T> DeltaFit_IBS<T>::TransitionAdjoint(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const vec_t<T>& v) const
 {
     qchem::report::Timed timed("response: XC-mesh transition adjoint");
-    const PhiRows<dcmplx>& Pb=Table(itsPhi, bra);
-    const PhiRows<dcmplx>& Pk=Table(itsPhi, ket);
+    const PhiRows<T>& Pb=Table(PhiCache<T>(), bra);
+    const PhiRows<T>& Pk=Table(PhiCache<T>(), ket);
     const rvec_t& w=itsQuad.GetMesh()->Weights();
     const size_t npts=Pk.NumRows();
     if (v.size()!=npts) throw std::invalid_argument("DeltaFit_IBS::TransitionAdjoint: the field is not on my points");
     if (Pb.IsDense() && Pk.IsDense())      // the former single GEMM, unchanged
     {
-        const mat_t<dcmplx>& K=Pk.Dense();
-        mat_t<dcmplx> WP(K.rows(), K.columns());
+        const mat_t<T>& K=Pk.Dense();
+        mat_t<T> WP(K.rows(), K.columns());
         for (size_t g=0; g<K.rows(); g++)
         {
-            const dcmplx wv=w[g]*v[g];
+            const T wv=w[g]*v[g];
             for (size_t j=0; j<K.columns(); j++) WP(g,j)=wv*K(g,j);
         }
-        return mat_t<dcmplx>(blazem::trans(blazem::conj(Pb.Dense()))*WP);
+        return mat_t<T>(blazem::trans(blazem::conj(Pb.Dense()))*WP);
     }
-    mat_t<dcmplx> M(Pb.NumCols(), Pk.NumCols(), dcmplx(0.0));
+    mat_t<T> M(Pb.NumCols(), Pk.NumCols(), T(0.0));
     for (size_t lo=0; lo<npts; lo+=kRowBatch)       // a point batch at a time (the images realization), summed in batch order
     {
         const size_t hi=std::min(npts, lo+kRowBatch);
-        const mat_t<dcmplx> Kb=Rows(Pk,lo,hi), Bb=Rows(Pb,lo,hi);
-        mat_t<dcmplx> WP(hi-lo, Kb.columns());
+        const mat_t<T> Kb=Rows(Pk,lo,hi), Bb=Rows(Pb,lo,hi);
+        mat_t<T> WP(hi-lo, Kb.columns());
         for (size_t g=lo; g<hi; g++)
         {
-            const dcmplx wv=w[g]*v[g];
+            const T wv=w[g]*v[g];
             for (size_t j=0; j<Kb.columns(); j++) WP(g-lo,j)=wv*Kb(g-lo,j);
         }
-        M+=mat_t<dcmplx>(blazem::trans(blazem::conj(Bb))*WP);
+        M+=mat_t<T>(blazem::trans(blazem::conj(Bb))*WP);
     }
     return M;
 }
@@ -1197,31 +1202,28 @@ template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::GradAdjoint(con
 // THE TRANSITION PAIR'S GRADIENT (GGA stage 6): the product rule on the two tables, bra's ∂Φ beside ket's Φ and the reverse.  Dense: the
 // former whole-table products, unchanged.  Images: the same per row batch (forward over disjoint rows; adjoint over the fixed group
 // partition), identical at any thread count.
-template <class T> cvec_t DeltaFit_IBS<T>::TransitionGradForwardImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                                              const mat_t<dcmplx>& dD) const
+template <class T> vec_t<T> DeltaFit_IBS<T>::TransitionGradForward(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const mat_t<T>& dD) const
 {
-    if constexpr (!std::is_same_v<T,dcmplx>) throw std::logic_error("DeltaFit_IBS::TransitionGradForward: a transition pair is periodic");
-    else
     {
         qchem::report::Timed timed("response: XC-mesh transition grad forward");
-        const PhiRows<dcmplx>& Pb=Table(itsPhi, bra);
-        const PhiRows<dcmplx>& Pk=Table(itsPhi, ket);
+        const PhiRows<T>& Pb=Table(PhiCache<T>(), bra);
+        const PhiRows<T>& Pk=Table(PhiCache<T>(), ket);
         if (dD.rows()!=Pb.NumCols() || dD.columns()!=Pk.NumCols())
             throw std::invalid_argument("DeltaFit_IBS::TransitionGradForward: δD is not bra x ket");
-        const GradPhiRows<dcmplx>& Gb=GradTable<dcmplx>(bra);
-        const GradPhiRows<dcmplx>& Gk=GradTable<dcmplx>(ket);
+        const GradPhiRows<T>& Gb=GradTable<T>(bra);
+        const GradPhiRows<T>& Gk=GradTable<T>(ket);
         const size_t npts=Pk.NumRows(), nk=Pk.NumCols();
-        cvec_t out(3*npts);
-        auto rows=[&](const mat_t<dcmplx>& Pbb, const mat_t<dcmplx>& Pkb, const GradRows<dcmplx>& Gbb, const GradRows<dcmplx>& Gkb, size_t lo)
+        vec_t<T> out(3*npts);
+        auto rows=[&](const mat_t<T>& Pbb, const mat_t<T>& Pkb, const GradRows<T>& Gbb, const GradRows<T>& Gkb, size_t lo)
         {
-            const mat_t<dcmplx> PD=Pbb*dD;
+            const mat_t<T> PD=Pbb*dD;
             for (int a=0; a<3; a++)
             {
-                const mat_t<dcmplx> GD=Gbb[a]*dD;
+                const mat_t<T> GD=Gbb[a]*dD;
                 for (size_t g=0; g<PD.rows(); g++)
                 {
-                    dcmplx acc=0.0;
-                    for (size_t j=0; j<nk; j++) acc+=GD(g,j)*std::conj(Pkb(g,j))+PD(g,j)*std::conj(Gkb[a](g,j));
+                    T acc=0.0;
+                    for (size_t j=0; j<nk; j++) acc+=GD(g,j)*Cj(Pkb(g,j))+PD(g,j)*Cj(Gkb[a](g,j));
                     out[a*npts+lo+g]=acc;
                 }
             }
@@ -1236,38 +1238,35 @@ template <class T> cvec_t DeltaFit_IBS<T>::TransitionGradForwardImp(const Orbita
         return out;
     }
 }
-template <class T> mat_t<dcmplx> DeltaFit_IBS<T>::TransitionGradAdjointImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                                                     const cvec_t& W) const
+template <class T> mat_t<T> DeltaFit_IBS<T>::TransitionGradAdjoint(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const vec_t<T>& W) const
 {
-    if constexpr (!std::is_same_v<T,dcmplx>) throw std::logic_error("DeltaFit_IBS::TransitionGradAdjoint: a transition pair is periodic");
-    else
     {
         qchem::report::Timed timed("response: XC-mesh transition grad adjoint");
-        const PhiRows<dcmplx>& Pb=Table(itsPhi, bra);
-        const PhiRows<dcmplx>& Pk=Table(itsPhi, ket);
-        const GradPhiRows<dcmplx>& Gb=GradTable<dcmplx>(bra);
-        const GradPhiRows<dcmplx>& Gk=GradTable<dcmplx>(ket);
+        const PhiRows<T>& Pb=Table(PhiCache<T>(), bra);
+        const PhiRows<T>& Pk=Table(PhiCache<T>(), ket);
+        const GradPhiRows<T>& Gb=GradTable<T>(bra);
+        const GradPhiRows<T>& Gk=GradTable<T>(ket);
         const rvec_t& w=itsQuad.GetMesh()->Weights();
         const size_t npts=Pk.NumRows(), nb=Pb.NumCols(), nk=Pk.NumCols();
         if (W.size()!=3*npts) throw std::invalid_argument("DeltaFit_IBS::TransitionGradAdjoint: the field is not three components on my points");
         // h = B^dagger Phi^ket + Phi^bra^dagger C,  B_gi = sum_a conj(w_g W_ag) d_a Phi^bra_gi,  C_gj = sum_a w_g W_ag d_a Phi^ket_gj.
-        auto part=[&](const mat_t<dcmplx>& Pbb, const mat_t<dcmplx>& Pkb, const GradRows<dcmplx>& Gbb, const GradRows<dcmplx>& Gkb, size_t lo)
+        auto part=[&](const mat_t<T>& Pbb, const mat_t<T>& Pkb, const GradRows<T>& Gbb, const GradRows<T>& Gkb, size_t lo)
         {
             const size_t m=Pkb.rows();
-            mat_t<dcmplx> B(m, nb), C(m, nk);
+            mat_t<T> B(m, nb), C(m, nk);
             for (size_t q=0; q<m; q++)
             {
                 const size_t g=lo+q;
-                const dcmplx wx=w[g]*W[g], wy=w[g]*W[npts+g], wz=w[g]*W[2*npts+g];
-                for (size_t i=0; i<nb; i++) B(q,i)=std::conj(wx)*Gbb[0](q,i)+std::conj(wy)*Gbb[1](q,i)+std::conj(wz)*Gbb[2](q,i);
+                const T wx=w[g]*W[g], wy=w[g]*W[npts+g], wz=w[g]*W[2*npts+g];
+                for (size_t i=0; i<nb; i++) B(q,i)=Cj(wx)*Gbb[0](q,i)+Cj(wy)*Gbb[1](q,i)+Cj(wz)*Gbb[2](q,i);
                 for (size_t j=0; j<nk; j++) C(q,j)=wx*Gkb[0](q,j)+wy*Gkb[1](q,j)+wz*Gkb[2](q,j);
             }
-            return mat_t<dcmplx>(blazem::trans(blazem::conj(B))*Pkb + blazem::trans(blazem::conj(Pbb))*C);
+            return mat_t<T>(blazem::trans(blazem::conj(B))*Pkb + blazem::trans(blazem::conj(Pbb))*C);
         };
         if (Pb.IsDense() && Pk.IsDense() && Gb.IsDense() && Gk.IsDense()) return part(Pb.Dense(), Pk.Dense(), Gb.Dense(), Gk.Dense(), 0);
         const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
         const size_t ngrp=std::max<size_t>(1, std::min(kAdjointGroups, nbat));
-        std::vector<mat_t<dcmplx>> parts(ngrp, mat_t<dcmplx>(nb, nk, dcmplx(0.0)));
+        std::vector<mat_t<T>> parts(ngrp, mat_t<T>(nb, nk, T(0.0)));
         ForEachIndex(ngrp, [&](size_t gi)
         {
             const size_t b0=gi*nbat/ngrp, b1=(gi+1)*nbat/ngrp;
@@ -1277,7 +1276,7 @@ template <class T> mat_t<dcmplx> DeltaFit_IBS<T>::TransitionGradAdjointImp(const
                 parts[gi]+=part(Rows(Pb, lo, hi), Rows(Pk, lo, hi), GradBatch(Gb, lo, hi), GradBatch(Gk, lo, hi), lo);
             }
         });
-        mat_t<dcmplx> h=std::move(parts[0]);
+        mat_t<T> h=std::move(parts[0]);
         for (size_t gi=1; gi<ngrp; gi++) h+=parts[gi];
         return h;
     }

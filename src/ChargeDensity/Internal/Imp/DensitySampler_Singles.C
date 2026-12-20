@@ -285,7 +285,7 @@ namespace {
 class DeltaTransitionProjector : public TransitionProjector
 {
 public:
-    DeltaTransitionProjector(const BasisSet::Transition_Overlap3C& f, size_t n) : itsF(f), itsN(n) {}
+    DeltaTransitionProjector(const BasisSet::Transition_Overlap3C<dcmplx>& f, size_t n) : itsF(f), itsN(n) {}
     virtual cvec_t Forward(const cobs_t& bra, const cobs_t& ket, const mat_t<dcmplx>& dD, const rvec3_t&) const override
     {
         return itsF.TransitionForward(RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(bra, "SinglesDensitySampler", "the orbital block"),
@@ -293,12 +293,12 @@ public:
     }
     virtual size_t NumCoefficients() const override {return itsN;}
 private:
-    const BasisSet::Transition_Overlap3C& itsF;
+    const BasisSet::Transition_Overlap3C<dcmplx>& itsF;
     size_t                                itsN;
 };
-const BasisSet::Transition_Overlap3C& TransitionFace(const BasisSet::cFIT_SF_ABS& fit)
+const BasisSet::Transition_Overlap3C<dcmplx>& TransitionFace(const BasisSet::cFIT_SF_ABS& fit)
 {
-    auto* f=dynamic_cast<const BasisSet::Transition_Overlap3C*>(&fit);   // abstract -> abstract
+    auto* f=dynamic_cast<const BasisSet::Transition_Overlap3C<dcmplx>*>(&fit);   // abstract -> abstract
     if (!f) throw std::logic_error("SinglesDensitySampler: this point fit basis has no Transition_Overlap3C face");
     return *f;
 }
@@ -996,7 +996,7 @@ namespace {
 class DeltaTransitionGradProjector : public TransitionProjector
 {
 public:
-    DeltaTransitionGradProjector(const BasisSet::Transition_GradOverlap3C& f, size_t n) : itsF(f), itsN(n) {}
+    DeltaTransitionGradProjector(const BasisSet::Transition_GradOverlap3C<dcmplx>& f, size_t n) : itsF(f), itsN(n) {}
     virtual cvec_t Forward(const cobs_t& bra, const cobs_t& ket, const mat_t<dcmplx>& dD, const rvec3_t&) const override
     {
         return itsF.TransitionGradForward(RequireFace<BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>>(bra, "SinglesDensitySampler", "the orbital block"),
@@ -1004,12 +1004,12 @@ public:
     }
     virtual size_t NumCoefficients() const override {return 3*itsN;}
 private:
-    const BasisSet::Transition_GradOverlap3C& itsF;
+    const BasisSet::Transition_GradOverlap3C<dcmplx>& itsF;
     size_t                                    itsN;
 };
-const BasisSet::Transition_GradOverlap3C& TransitionGradFace(const BasisSet::cFIT_SF_ABS& fit)
+const BasisSet::Transition_GradOverlap3C<dcmplx>& TransitionGradFace(const BasisSet::cFIT_SF_ABS& fit)
 {
-    auto* f=dynamic_cast<const BasisSet::Transition_GradOverlap3C*>(&fit);   // abstract -> abstract
+    auto* f=dynamic_cast<const BasisSet::Transition_GradOverlap3C<dcmplx>*>(&fit);   // abstract -> abstract
     if (!f) throw std::logic_error("SinglesGradientSampler: this point fit basis has no Transition_GradOverlap3C face (a GGA response needs it)");
     return *f;
 }

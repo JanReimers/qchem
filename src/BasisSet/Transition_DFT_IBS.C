@@ -12,7 +12,8 @@
 // TWO FACES, because the two XC quadratures hold their tables in different places:
 //  * \c Transition_DFT_IBS -- on the KET orbital block: the collocated routes (Hartree on the fit ball, and the
 //    raw raster feed of the uniform-mesh XC).  The block owns the collocation machinery.
-//  * \c Transition_Overlap3C -- on a POINT (δ) fit basis: the Becke/δ route, whose Φ tables that basis owns.
+//  * \c Transition_Overlap3C<T> -- on a POINT (δ) fit basis: the Becke/δ route, whose Φ tables that basis owns; templated on the block
+//    scalar (a molecule's real q = 0 pair, lane A 2026-12-19).
 //
 // NOTHING HERE IS FOLDED OR STAR-AVERAGED, whatever symmetry the run imposed: a perturbation breaks the group
 // (§3d finding 5).  That is by construction -- these are new code with no fold in them.
@@ -60,34 +61,36 @@ public:
 //! -- the Becke / δ-quadrature XC route.  No phase is needed here (§3d finding 4): at a mesh point
 //! \f$\delta\rho(r_a)=[\Phi^{\rm bra}\delta D\,\Phi^{{\rm ket}\dagger}]_{aa}\f$ is the Bloch-q function itself, and the
 //! adjoint integrates a lattice-periodic integrand over the cell's partition.
-class Transition_Overlap3C
+//!
+//! TEMPLATED ON THE BLOCK SCALAR \a T (lane A 2026-12-19; the user's 2026-12-14 ruling that structure and scalar type are orthogonal): a
+//! molecule's real blocks (and a solid's real TRIM blocks) have a transition pair too.  A REAL pair exists only at q = 0 -- a q != 0 pair is
+//! complex for any structure, and the response frame refuses a real block there -- so on \c double δρ and v are real.  \a T is the scalar
+//! of the orbital blocks and the field, as in \c Integrals_Overlap3C<T,T>.
+template <class T> class Transition_Overlap3C
 {
 public:
     virtual ~Transition_Overlap3C() = default;
     //! \f$\delta\rho(r_a)=\sum_{ij}\Phi^{\rm bra}_{ai}\,\delta D_{ij}\,\overline{\Phi^{\rm ket}_{aj}}\f$ at my points.
-    virtual cvec_t TransitionForward(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                     const mat_t<dcmplx>& dD) const=0;
+    virtual vec_t<T> TransitionForward(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const mat_t<T>& dD) const=0;
     //! Its exact adjoint: \f$h_{ij}=\sum_a w_a\,\overline{\Phi^{\rm bra}_{ai}}\,v_a\,\Phi^{\rm ket}_{aj}\f$, bra x ket.
-    virtual mat_t<dcmplx> TransitionAdjoint(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                            const cvec_t& v) const=0;
+    virtual mat_t<T> TransitionAdjoint(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const vec_t<T>& v) const=0;
 };
 
 //! \brief THE GRADIENT of the transition pair on a POINT (δ) fit basis (GGA stage 6, the response kernel): what a GGA's response samples
 //! beside \c Transition_Overlap3C -- \f$\nabla\delta\rho\f$ at my points, and the adjoint that gathers a vector field \f$\mathbf W\f$ through it.
 //! Component-major (\f$3N\f$: x at every point, then y, then z), the layout of the ground-state gradient tensor (\c Integrals_GradOverlap3C).
-class Transition_GradOverlap3C
+//! Templated on the block scalar \a T, as \c Transition_Overlap3C.
+template <class T> class Transition_GradOverlap3C
 {
 public:
     virtual ~Transition_GradOverlap3C() = default;
     //! \f$\partial_a\delta\rho(r_g)=\sum_{ij}\big[\partial_a\Phi^{\rm bra}_{gi}\,\delta D_{ij}\,\overline{\Phi^{\rm ket}_{gj}}
     //! +\Phi^{\rm bra}_{gi}\,\delta D_{ij}\,\overline{\partial_a\Phi^{\rm ket}_{gj}}\big]\f$, entry \f$aN+g\f$.
-    virtual cvec_t TransitionGradForward(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                         const mat_t<dcmplx>& dD) const=0;
+    virtual vec_t<T> TransitionGradForward(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const mat_t<T>& dD) const=0;
     //! Its exact adjoint for a field \a W (entry \f$aN+g\f$): \f$h_{ij}=\sum_g w_g\sum_a\big[\overline{\partial_a\Phi^{\rm bra}_{gi}}W_{ag}\Phi^{\rm ket}_{gj}
     //! +\overline{\Phi^{\rm bra}_{gi}}W_{ag}\partial_a\Phi^{\rm ket}_{gj}\big]\f$, bra x ket -- so \f$\sum_{ij}\overline{\delta D_{ij}}h_{ij}
     //! =\sum_{g,a}w_g\overline{\partial_a\delta\rho_g}W_{ag}\f$, the pairing \c Transition_Overlap3C::TransitionAdjoint uses.
-    virtual mat_t<dcmplx> TransitionGradAdjoint(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
-                                                const cvec_t& W) const=0;
+    virtual mat_t<T> TransitionGradAdjoint(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const vec_t<T>& W) const=0;
 };
 
 } // namespace
