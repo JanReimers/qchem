@@ -206,6 +206,34 @@ template <class Comp> void Blocked_HFSystem<Comp>::SweepGroup(size_t begin, size
         }
 }
 
+// The roundoff-bound twin of SweepGroup (OpenWork row 381): the canonical-pair loop with magnitudes.  The whole-system route (a SALC
+// basis) has no per-pair integrals, so a group on it answers false: the bound is unavailable there, never zero.
+template <class Comp> bool Blocked_HFSystem<Comp>::SweepGroupBound(size_t begin, size_t end, tBlockedMatrixBuilder<double>& Fall, bool exchange) const
+{
+    const auto& cds=self().itsBlocks;
+    if (begin<end && SameT<double>(cds[begin].cd).WholeSystemFock()) return false;
+    for (size_t k=begin;k<end;++k)
+        for (size_t l=k;l<end;++l)
+        {
+            const tHF_Pair_CD<double>& pk=PairOf(SameT<double>(cds[k].cd));
+            const tHF_Pair_CD<double>& pl=PairOf(SameT<double>(cds[l].cd));
+            hmat_t<double>& Fk=Fall[SpatialIrrep(cds[k].qns)];
+            hmat_t<double>& Fl=Fall[SpatialIrrep(cds[l].qns)];
+            if (!(exchange ? pk.AccumulateExchangeBoundBoth(Fk,Fl,pl) : pk.AccumulateDirectBoundBoth(Fk,Fl,pl))) return false;
+        }
+    return true;
+}
+template <class Comp> bool Blocked_HFSystem<Comp>::AccumulateDirectBoundAll(tBlockedMatrixBuilder<double>& Jall) const
+{
+    for (const auto& g:self().Groups()) if (!SweepGroupBound(g.begin, g.end, Jall, false)) return false;
+    return true;
+}
+template <class Comp> bool Blocked_HFSystem<Comp>::AccumulateExchangeBoundAll(tBlockedMatrixBuilder<double>& Kall) const
+{
+    for (const auto& g:self().Groups()) if (!SweepGroupBound(g.begin, g.end, Kall, true)) return false;
+    return true;
+}
+
 template <class Comp> void Blocked_HFSystem<Comp>::AccumulateDirectAll(tBlockedMatrixBuilder<double>& Jall) const
 {
     for (const auto& g:self().Groups()) SweepGroup(g.begin, g.end, Jall, false);
