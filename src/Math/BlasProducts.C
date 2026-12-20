@@ -23,4 +23,9 @@ void AddAdjointProduct(mat_t<dcmplx>& C, const mat_t<dcmplx>& A, const mat_t<dcm
 //! \brief C += A(lo:hi, :) B: a row slab of a tall matrix times a small one, written into the SAME rows of C (C.rows() == A.rows()), through BLAS.
 void AddSlabProduct(mat_t<double>& C, const mat_t<double>& A, const mat_t<double>& B, size_t lo, size_t hi);
 void AddSlabProduct(mat_t<dcmplx>& C, const mat_t<dcmplx>& A, const mat_t<dcmplx>& B, size_t lo, size_t hi);
+//! \brief C = A(lo:hi, :) B into a SLAB-SIZED C (resized to (hi-lo) x B.columns(), its old contents ignored: BLAS beta = 0, so nothing
+//! is zero-filled first).  For a caller that consumes each row batch at once and never needs the tall product whole (lane S 2026-12-19:
+//! GradForward's full npts x n zero-filled product was a serial memset on the main thread, OpenWork §4 G9).
+void SlabProduct(mat_t<double>& C, const mat_t<double>& A, const mat_t<double>& B, size_t lo, size_t hi);
+void SlabProduct(mat_t<dcmplx>& C, const mat_t<dcmplx>& A, const mat_t<dcmplx>& B, size_t lo, size_t hi);
 } //namespace

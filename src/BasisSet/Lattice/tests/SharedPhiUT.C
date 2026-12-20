@@ -25,6 +25,7 @@ import qchem.Symmetry.Factory;                             // BlochFactory (the 
 import qchem.UnitCell;
 import qchem.Types;
 import qchem.Blaze;
+import qchem.Parallel;                                     // ScopedWorkerThreads (grad rho's thread-count identity)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 
 using namespace qchem;
@@ -267,6 +268,15 @@ void GradientContractionsAgree(bool spherical)
         const PairProjection<dcmplx>& Gd=dense .GradOverlap3C(*k);
         const PairProjection<dcmplx>& Gi=images.GradOverlap3C(*k);
         EXPECT_LT(rel(Gi.applyRaw(D), Gd.applyRaw(D)), 1e-13) << "grad rho";
+        // THREAD-COUNT IDENTITY (lane S 2026-12-19, OpenWork §4 G9): both realizations fill fixed row batches, each owning its rows.
+        for (const PairProjection<dcmplx>* G : {&Gd, &Gi})
+        {
+            rvec_t g1, g4;
+            { const qchem::ScopedWorkerThreads t(1); g1=G->applyRaw(D); }
+            { const qchem::ScopedWorkerThreads t(4); g4=G->applyRaw(D); }
+            ASSERT_EQ(g1.size(), g4.size());
+            for (size_t i=0;i<g1.size();i++) ASSERT_EQ(g1[i], g4[i]) << "grad rho row " << i << (G==&Gd ? " (dense)" : " (images)");
+        }
         EXPECT_LT(relM(mat_t<dcmplx>(Gi.applyRawAdjoint(c)), mat_t<dcmplx>(Gd.applyRawAdjoint(c))), 1e-13) << "the gradient half of H";
     }
     {

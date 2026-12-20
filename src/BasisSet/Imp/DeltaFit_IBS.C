@@ -1111,21 +1111,23 @@ template <class T> template <class U> rvec_t DeltaFit_IBS<T>::GradForward(const 
         // The dense tables: the same fixed row batches as the images branch, threaded, each batch's Phi D one explicit BLAS slab product
         // into its own rows of PD (no copy of the table).  Row g of the output depends on row g alone: bit-identical at any thread count
         // (lane A 2026-12-17: this loop was serial, ~0.9 s of a 7 s LiCoO2 DZVP iteration at 8 threads).
+        // Each batch's Phi D lands in its OWN slab-sized product (blasm::SlabProduct, beta = 0): no npts x n product is allocated and
+        // zero-filled first (lane S 2026-12-19, the G9 census: that fill was a serial memset on the main thread, 9 of 34 serial samples).
         const mat_t<U>& Pd=P.Dense();
         const GradRows<U>& Gd=G.Dense();
-        mat_t<U> PD(npts, n, U(0.0));
         const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
         ForEachIndex(nbat, [&](size_t b)
         {
             const size_t lo=b*kRowBatch, hi=std::min(npts, lo+kRowBatch);
-            blasm::AddSlabProduct(PD, Pd, Dm, lo, hi);
+            mat_t<U> PD;
+            blasm::SlabProduct(PD, Pd, Dm, lo, hi);
             for (int a=0; a<3; a++)
                 for (size_t g=lo; g<hi; g++)
                 {
                     U acc{};
                     for (size_t i=0; i<n; i++)
-                        if constexpr (std::is_same_v<U,dcmplx>) acc+=Gd[a](g,i)*std::conj(PD(g,i));
-                        else                                    acc+=Gd[a](g,i)*PD(g,i);
+                        if constexpr (std::is_same_v<U,dcmplx>) acc+=Gd[a](g,i)*std::conj(PD(g-lo,i));
+                        else                                    acc+=Gd[a](g,i)*PD(g-lo,i);
                     out[a*npts+g]=2.0*std::real(acc);
                 }
         });
