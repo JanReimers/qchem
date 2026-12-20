@@ -19,6 +19,7 @@ import qchem.Ewald;
 import qchem.Matrix3D;   // Matrix3D (the rhombohedral MnO AFM-II cell, EwaldFarApartHomeAtoms)
 import qchem.Types;   // rvec_t
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 //  The storage-agnostic index iterator must model a full forward iterator so
@@ -215,7 +216,7 @@ TEST_F(StructureTests, EwaldForcesAreTheFiniteDifferenceOfTheEnergyAndEtaIndepen
                                       return EwaldEnergy(dynamic_cast<const UnitCell&>(*m),q); };
                 const double fd=-(E(h)-E(-h))/(2*h), an = k==0 ? F[a].x : k==1 ? F[a].y : F[a].z;
                 EXPECT_NEAR(an, fd, 1e-7*std::max(1.0,std::fabs(fd))) << what << ", atom " << a << " axis " << k;
-                largest=std::max(largest, std::fabs(fd));
+                largest=qchem::NanMax(largest, std::fabs(fd));
             }
         }
         EXPECT_GT(largest, 1e-3) << what << ": the distorted cell has forces (far above the 1e-7 gate, so a sign would show)";
@@ -268,7 +269,7 @@ TEST_F(StructureTests, EwaldVirialIsTheStrainFiniteDifferenceOfTheEnergyAndEtaIn
             auto E=[&](double s){ Matrix3D<double> Fm; Fm(i,j)+=s; return EwaldEnergy(strained(Fm,cell),q); };
             const double fd=(E(h)-E(-h))/(2*h);
             EXPECT_NEAR(V(i,j), fd, 1e-6*std::max(1.0,std::fabs(fd))) << what << ", component (" << i << "," << j << ")";
-            largest=std::max(largest, std::fabs(fd));
+            largest=qchem::NanMax(largest, std::fabs(fd));
         }
         EXPECT_GT(largest, 1e-2) << what << ": the cell is stressed (far above the gate, so a sign would show)";
     };

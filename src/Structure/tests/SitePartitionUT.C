@@ -24,6 +24,7 @@ import qchem.Structure.MeshFactory;
 import qchem.Symmetry.SymOp;   // the orbit route's ops
 import qchem.Reporting;        // the orbit route's report keys (sitePartitionComputed / sitePartitionRoute)
 import qchem.Json;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 
@@ -146,7 +147,7 @@ TEST(SitePartition, ACellsShareIsThePeriodicBeckeWeightSummedOverTheSitesImages)
                     sum+=qcMesh::PeriodicBeckeWeight(c, R, dPlane, a, pts[g]-c.ToCartesian(rvec3_t(i,j,k)), mp.beckeOrder, mp.beckeEps,
                                                      im, target, pc, false);
                 }
-                worst=std::max(worst, std::fabs(sum-dense[g][a]));
+                worst=qchem::NanMax(worst, std::fabs(sum-dense[g][a]));
             }
         EXPECT_LT(worst, 1e-5) << "the share is the mesh build's weight summed over the site's images, to the screen's eps";
     }

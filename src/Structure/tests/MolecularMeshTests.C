@@ -21,6 +21,7 @@ import qchem.Mesh.CoulombOperator;   // the radial Poisson solve and its folded 
 import qchem.Mesh.Radial;            // MakeRadial / MakeAngular: the rules a SiteMultipoles reads
 import qchem.Mesh.Angular;
 import qchem.Parallel;               // ScopedWorkerThreads (the periodic response's thread-invariance gate)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 // Note: this TU sees BOTH the old global `Mesh`/`MeshParams` (via qchem.Structure) and the new
@@ -454,7 +455,7 @@ TEST(MolecularMesh, TheWeightResponseIsTheFiniteDifferenceOfTheRebuiltMesh)
             const double fd=(E(a,k,h)-E(a,k,-h))/(2*h);
             const double an=k==0 ? r.gradient[a].x : k==1 ? r.gradient[a].y : r.gradient[a].z;
             std::printf("  [Becke weight response] atom %zu %c  analytic % .10e  FD % .10e  diff %.2e\n", a, "xyz"[k], an, fd, an-fd);
-            big=std::max(big, std::fabs(fd)); worst=std::max(worst, std::fabs(an-fd));
+            big=qchem::NanMax(big, std::fabs(fd)); worst=qchem::NanMax(worst, std::fabs(an-fd));
         }
     }
     EXPECT_GT(big, 1e-3) << "a vanishing response cannot show it is wired";
@@ -929,7 +930,7 @@ void ExpectTheFoldedPoissonIsTheFullOne(const qcMesh::FoldedMesh& q, const qcMes
     for (size_t i=0;i<full.size();i++) qf[i]=full.Weights()[i]*EvenField(full.Points()[i], mol, Q, shift);
     const rvec_t vf=K->Potential(qf);
     double vmax=0.0;
-    for (size_t i=0;i<vf.size();i++) vmax=std::max(vmax, std::abs(vf[i]));
+    for (size_t i=0;i<vf.size();i++) vmax=qchem::NanMax(vmax, std::abs(vf[i]));
     ASSERT_GT(vmax, 0.0);
 
     const std::vector<size_t>& rep=q.RepresentativeIndices();
@@ -938,7 +939,7 @@ void ExpectTheFoldedPoissonIsTheFullOne(const qcMesh::FoldedMesh& q, const qcMes
     for (size_t o=0;o<rep.size();o++) vrep[o]=vf[rep[o]];
     const rvec_t vcopy=q.CopyOut(vrep);
     double spread=0.0;
-    for (size_t i=0;i<vf.size();i++) spread=std::max(spread, std::abs(vcopy[i]-vf[i]));
+    for (size_t i=0;i<vf.size();i++) spread=qchem::NanMax(spread, std::abs(vcopy[i]-vf[i]));
     std::printf("[folded Poisson] %s: max|v| %.3e, orbit spread of v %.3e\n", name, vmax, spread);
     EXPECT_LT(spread, 1e-12*vmax) << "the Poisson potential of an invariant charge is constant over each orbit";
 
@@ -948,7 +949,7 @@ void ExpectTheFoldedPoissonIsTheFullOne(const qcMesh::FoldedMesh& q, const qcMes
     const rvec_t vo=F->Potential(Qo);
     ASSERT_EQ(vo.size(), rep.size());
     double dv=0.0;
-    for (size_t o=0;o<rep.size();o++) dv=std::max(dv, std::abs(vo[o]-vrep[o]));
+    for (size_t o=0;o<rep.size();o++) dv=qchem::NanMax(dv, std::abs(vo[o]-vrep[o]));
     EXPECT_LT(dv, 1e-12*vmax) << "the folded operator answers the full one's potential at the representatives";
     double Ef=0.0, Eo=0.0;
     for (size_t i=0;i<full.size();i++) Ef+=qf[i]*vf[i];
@@ -960,7 +961,7 @@ void ExpectTheFoldedPoissonIsTheFullOne(const qcMesh::FoldedMesh& q, const qcMes
     ASSERT_TRUE(R) << "the molecular fold carries a site action, so the radial Poisson has its own route on the representatives";
     const rvec_t vr=R->Potential(Qo);
     double dr=0.0;
-    for (size_t o=0;o<rep.size();o++) dr=std::max(dr, std::abs(vr[o]-vrep[o]));
+    for (size_t o=0;o<rep.size();o++) dr=qchem::NanMax(dr, std::abs(vr[o]-vrep[o]));
     std::printf("[folded Poisson] %s: on the representatives max|v - v_full| %.3e\n", name, dr);
     EXPECT_LT(dr, 1e-12*vmax) << "the representatives' route answers the full operator's potential";
     // Its pieces: the representatives' moments, group-averaged, are the full mesh's (and so is the transposed synthesis).
@@ -973,8 +974,8 @@ void ExpectTheFoldedPoissonIsTheFullOne(const qcMesh::FoldedMesh& q, const qcMes
         for (size_t a=0;a<Mf.size();a++)
             for (size_t c=0;c<Mf[a].size();c++)
             {
-                mmax=std::max(mmax,std::abs(Mf[a][c])); dm=std::max(dm,std::abs(Mo[a][c]-Mf[a][c]));
-                smax=std::max(smax,std::abs(Sf[a][c])); ds=std::max(ds,std::abs(So[a][c]-Sf[a][c]));
+                mmax=qchem::NanMax(mmax,std::abs(Mf[a][c])); dm=qchem::NanMax(dm,std::abs(Mo[a][c]-Mf[a][c]));
+                smax=qchem::NanMax(smax,std::abs(Sf[a][c])); ds=qchem::NanMax(ds,std::abs(So[a][c]-Sf[a][c]));
             }
         std::printf("[folded Poisson] %s: moments %.3e of %.3e, transposed synthesis %.3e of %.3e\n", name, dm, mmax, ds, smax);
         EXPECT_LT(dm, 1e-12*mmax);
