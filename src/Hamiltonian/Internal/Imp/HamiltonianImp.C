@@ -310,18 +310,22 @@ template <class T> TermEnergy EnergyOfTerm(const TermView<T>& t, const tDM_CD<T>
 template <class T> std::vector<TermEnergy> tHamiltonianImp<T>::MakeTermEnergies(const tDM_CD<T>* cd) const
 {
     assert(cd && cd->isActive());
-    // A whole-system HF term (HF, DHF, or a density model's exact J, coulomb.route Exact) is LEFT OUT, as the hub's MakeTermForces note
-    // says (its forces follow the energies' terms).  MakeTermMatrices leaves it out too, so the two lists stay index for index.
+    // EVERY term, the whole-system HF ones included (CleanCode D-TERMS-OMIT-HF step 2): the walk's order, which MakeTermMatrices,
+    // MakeTermForces and MakeTermVirials share, so the four lists line up term for term.
     std::vector<TermEnergy> out;
-    ForEachTerm([&](const TermView<T>& t){ if (t.GetFamily()!=TermView<T>::Family::WholeSystem) out.push_back(EnergyOfTerm(t,cd)); });
+    ForEachTerm([&](const TermView<T>& t){ out.push_back(EnergyOfTerm(t,cd)); });
     return out;
 }
 
 template <class T> std::vector<hmat_t<T>> tHamiltonianImp<T>::MakeTermMatrices(const tobs_t<T>* bs,const Spin& S,const ρ* cd) const
 {
     assert(cd && cd->isActive());
-    std::vector<hmat_t<T>> out;   // the whole-system HF terms left out, as MakeTermEnergies does
-    ForEachTerm([&](const TermView<T>& t){ if (t.GetFamily()!=TermView<T>::Family::WholeSystem) out.push_back(t.GetMatrix(bs,S,cd,nullptr).Ref()); });
+    // Every term, as MakeTermEnergies.  A whole-system HF term's block is a READ of the J/K its refresh built, against the composite
+    // basis that refresh latched (no extra exchange build); with no refresh by a basis yet it THROWS, naming the missing step.
+    if (!itsWholeBasis && !itsHF_HTs.empty())
+        throw std::logic_error("Hamiltonian::MakeTermMatrices: a whole-system HF term needs the composite basis, and no RefreshForDensity(wholeBasis, cd) has run");
+    std::vector<hmat_t<T>> out;
+    ForEachTerm([&](const TermView<T>& t){ out.push_back(t.GetMatrix(bs,S,cd,itsWholeBasis).Ref()); });
     return out;
 }
 

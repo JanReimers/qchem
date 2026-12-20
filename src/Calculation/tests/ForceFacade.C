@@ -198,15 +198,6 @@ public:
     }
     static BlockedMatrix EnergyWeighted(const MoleculeCalculation& c) {return c.MakeEnergyWeightedDensity();}
     static std::vector<StateBlock> Blocks(const MoleculeCalculation& c) {return c.StateBlocks(true);}
-    //! The whole energy breakdown at structure \a at with \a D frozen: for terms MakeTermEnergies leaves out (the whole-system HF ones).
-    static EnergyBreakdown TotalEnergyAt(std::shared_ptr<const MoleculeSetup> setup, const Structure& at, const FrozenD& D)
-    {
-        MoleculeCalculation c(MoleculeCalculation::BuildOnly{}, setup, PointAt(*setup, at), nullptr);
-        c.BuildGraph();
-        const auto cd=DensityOn(c, D);
-        c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
-        return c.Ham()->GetTotalEnergy(cd.get());
-    }
     //! THE PULAY SUM, Σ_blocks Tr(W ∂S/∂R) by each block's overlap pullback, in Forces' sign (added to F): for a model whose Forces()
     //! refuses on a term that is identically zero (Xα at α = 0).
     static rvec3vec_t Pulay(const MoleculeCalculation& c, const BlockedMatrix& W)
@@ -1689,9 +1680,9 @@ TEST(HamiltonianForces, TheBeckeXCForceAtFixedDIsItsEnergysFiniteDifference)
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
     const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
-    // MakeTermForces lists MakeTermEnergies' terms index for index, THEN the whole-system HF terms it leaves out (an exact J: the route
-    // policy picks it for small molecules), so the XC term is found among the first Et.size().
-    ASSERT_GE(Ft.size(), Et.size());
+    // MakeTermForces lists MakeTermEnergies' terms term for term, the whole-system HF ones included (an exact J: the route policy picks
+    // it for small molecules; CleanCode D-TERMS-OMIT-HF step 2).
+    ASSERT_EQ(Ft.size(), Et.size()) << "one force per term energy";
     size_t t=Ft.size();
     for (size_t i=0;i<Et.size();i++) if (Et[i].entries=="Exc") t=i;
     ASSERT_LT(t, Ft.size()) << "no XC (Exc) term";
@@ -1729,9 +1720,9 @@ static void ExpectTheGGAXCForceIsItsEnergysFiniteDifference(const Molecule& mol,
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
     const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
-    // MakeTermForces lists MakeTermEnergies' terms index for index, THEN the whole-system HF terms it leaves out (an exact J: the route
-    // policy picks it for small molecules), so the XC term is found among the first Et.size().
-    ASSERT_GE(Ft.size(), Et.size());
+    // MakeTermForces lists MakeTermEnergies' terms term for term, the whole-system HF ones included (an exact J: the route policy picks
+    // it for small molecules; CleanCode D-TERMS-OMIT-HF step 2).
+    ASSERT_EQ(Ft.size(), Et.size()) << "one force per term energy";
     size_t t=Ft.size();
     for (size_t i=0;i<Et.size();i++) if (Et[i].entries=="Exc") t=i;
     ASSERT_LT(t, Ft.size()) << what << ": no XC (Exc) term";
@@ -2094,8 +2085,10 @@ TEST(HamiltonianForces, OnTheDeltaHartreeTheLDAForceIsTheFiniteDifferenceOfTheRe
 TEST(HamiltonianForces, TheHFCoulombAndExchangeForcesAtFixedDAreTheirEnergysFiniteDifference)
 {
     // HF water, DZVP, RHF and UHF: the Coulomb (Eee = ½ Tr DJ) and exchange (Exc = ½ Σ_σ Scale Tr D_σ K_σ) forces at the converged D
-    // frozen, against the central difference of each one's energy entry at R ± h.  Both are quadratic in D and their matrices are their
-    // energies' D-gradients, so nothing is left out.  Smooth in R: at h = 1e-4 the h²/6 |E‴| is ≲ 1e-8, so 2e-6 (relative above 1).
+    // frozen, against the central difference of each one's OWN term energy at R ± h, the same index in MakeTermEnergies (which lists the
+    // whole-system HF terms since CleanCode D-TERMS-OMIT-HF step 2, as every other term's gate reads it).  Both are quadratic in D and
+    // their matrices are their energies' D-gradients, so nothing is left out.  Smooth in R: at h = 1e-4 the h²/6 |E‴| is ≲ 1e-8, so 2e-6
+    // (relative above 1).
     const Molecule h2o=GetMolecule("H2O");
     for (SpinGroup spin : {SpinGroup::UnPolarized, SpinGroup::Polarized})
     {
@@ -2104,11 +2097,16 @@ TEST(HamiltonianForces, TheHFCoulombAndExchangeForcesAtFixedDAreTheirEnergysFini
         EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c).empty()) << "every HF term has its force";
         const auto D=ForceFacadeTests::Carry(*c);
         const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
+        const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
+        ASSERT_EQ(Ft.size(), Et.size()) << "one force per term energy, the HF terms included";
         for (const auto& [label, entry] : {std::pair<std::string,std::string>{"Coulomb potential", "Eee"}, {"Hartree-Fock exchange", "Exc"}})
         {
-            const Hamiltonian::TermForce* t=nullptr;
-            for (const auto& f : Ft) if (f.label.rfind(label,0)==0) t=&f;
-            ASSERT_NE(t, nullptr) << "no term labelled " << label;
+            size_t k=Ft.size();
+            for (size_t i=0;i<Ft.size();i++) if (Ft[i].label.rfind(label,0)==0) k=i;
+            ASSERT_LT(k, Ft.size()) << "no term labelled " << label;
+            ASSERT_EQ(Et[k].label, Ft[k].label) << "the energies and the forces list one term order";
+            ASSERT_EQ(Et[k].entries, entry);
+            const Hamiltonian::TermForce* t=&Ft[k];
             ASSERT_TRUE(t->missing.empty()) << t->missing;
             const double h=1e-4;
             rvec3_t sum(0,0,0);
@@ -2117,7 +2115,7 @@ TEST(HamiltonianForces, TheHFCoulombAndExchangeForcesAtFixedDAreTheirEnergysFini
                 sum+=t->F[A];
                 for (int x=0;x<3;x++)
                 {
-                    auto E=[&](double s){ return ForceFacadeTests::TotalEnergyAt(c->SizedSetup(), *MovedH2O(h2o,A,x,s), D)[entry]; };
+                    auto E=[&](double s){ return ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), *MovedH2O(h2o,A,x,s), D)[k].E; };
                     const double fd=(E(h)-E(-h))/(2*h);
                     EXPECT_NEAR(C(t->F[A],x), -fd, 2e-6*std::max(1.0,std::fabs(fd)))
                         << (spin==SpinGroup::Polarized ? "UHF " : "RHF ") << label << ", atom " << A << " axis " << x;

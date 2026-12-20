@@ -170,7 +170,7 @@ template <class T> std::vector<TermForce> tHamiltonianImp<T>::MakeTermForces(con
         if (f.missing.empty()) { f.F=rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)); g->AddForces(f.F, D, st); }
         out.push_back(std::move(f));
     };
-    ForEachTerm(one);   // MakeTermEnergies' order: static, dynamic, then the whole-system HF terms MakeTermEnergies leaves out
+    ForEachTerm(one);   // MakeTermEnergies' order, term for term: static, dynamic, then the whole-system HF terms
     return out;
 }
 

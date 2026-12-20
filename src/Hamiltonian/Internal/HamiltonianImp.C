@@ -158,6 +158,7 @@ public:
         // SEPARATE hook on a SEPARATE face.  Both faces now inherit `HT_BlockOwner<T>` virtually, so a term
         // with two caches presents ONE `BuildBlocks` that prepares both -- the fold stopped needing to know
         // that two caches are even possible.
+        if (bs) itsWholeBasis=bs;   // the composite basis the HF terms latch too: what a per-term block read hands them (MakeTermMatrices)
         if (cd)
         {
             for (const auto& t : itsDHTs) t->RefreshForDensity(cd);           // each term's own state, for cd...
@@ -200,6 +201,10 @@ protected:
     dhtv_t   itsDHTs;
     mesh_t   itsNonlinearMesh;   //!< null when no term needs one (HF, 1-electron, an auxiliary-only route)
     hf_htv_t itsHF_HTs;   // HF capable terms require a widened interface for efficient J/K table handling.
+    //! The COMPOSITE basis of the last non-null refresh (\c RefreshForDensity): what \c MakeTermMatrices hands a whole-system HF term, whose
+    //! block reads against it (each HF term latches the same basis and THROWS on another).  A handle, not density state and not a key: one
+    //! Hamiltonian serves one wave function's basis, as its HF terms already assume.  Null until the first refresh with a basis.
+    mutable const tbs_t<T>* itsWholeBasis=nullptr;
 
     SpinGroup itsSpinGroup;
     bool   itsIsRelativistic;

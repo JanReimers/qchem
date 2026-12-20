@@ -330,7 +330,7 @@ template <class T> using HamRealBlockBase =
 //! the audit compares term by term.  \c label = the term's own description (its Write's first line); \c entries = the
 //! \c EnergyBreakdown names it reports (two terms may share one, e.g. the local-PP halves both report Een); \c E = its own sum.
 struct TermEnergy { std::string label, entries; double E=0.0; };
-//! One term's force at fixed D (GeometryOptimizationPlan §13.2), MakeTermEnergies' derivative twin, index for index (the HF terms follow): \c label as there;
+//! One term's force at fixed D (GeometryOptimizationPlan §13.2), MakeTermEnergies' derivative twin, index for index (HF terms included): \c label as there;
 //! \c missing = the term's MissingGradient (empty exactly when \c F holds its −∂E_term/∂R_A, one entry per atom).
 struct TermForce { std::string label, missing; rvec3vec_t F; };
 //! One term's virial at fixed D (MakeTermVirials, the strain twin of TermForce): EMPTY missing = V is its ∂E/∂ε, gradient sign, Ha.
@@ -554,13 +554,15 @@ public:
         return tHamiltonianAt<T>(*this, wholeBasis, cd);
     }
     //! \brief The GRID AUDIT's two faces (doc/GridEpsilonPlan.md §3): every term's own energy at \a cd, and its own block -- the SAME
-    //! assembly as \c MakeMatrix / \c GetTotalEnergy, NOT summed, in ONE term order (static terms first: V_loc long is one).  For the
-    //! audit only (it compares each term across two rasters at one D); \a cd must have been refreshed for (\c RefreshFor / RefreshForDensity).
-    //! Empty for a Hamiltonian with no term list.
+    //! assembly as \c MakeMatrix / \c GetTotalEnergy, NOT summed, in ONE term order (static, dynamic, then whole-system HF; V_loc long is
+    //! static), shared with \c MakeTermForces / \c MakeTermVirials.  For the audit only (it compares each term across two rasters at one
+    //! D); \a cd must have been refreshed for (\c RefreshFor / RefreshForDensity, with the whole basis: an HF term's block reads against
+    //! it).  The whole-system HF terms are IN both lists since CleanCode D-TERMS-OMIT-HF step 2 (2026-12-20), so their sum is the Fock
+    //! matrix.  Empty for a Hamiltonian with no term list.
     virtual std::vector<TermEnergy>     MakeTermEnergies(const tDM_CD<T>*) const {return {};}
     //! THE PER-TERM FORCE at \a cd (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval of derivative versions beside an
-    //! existing method): MakeTermEnergies' twin, in its term order, with no Pulay term (that is the basis's, not a term's), and then the
-    //! whole-system HF terms MakeTermEnergies leaves out.  For the gates that check each term's force against the finite difference of its
+    //! existing method): MakeTermEnergies' twin, in its term order (HF terms included), with no Pulay term (that is the basis's, not a
+    //! term's).  For the gates that check each term's force against the finite difference of its
     //! own energy at fixed D; \a cd refreshed for, as there.
     virtual std::vector<TermForce>      MakeTermForces(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const {return {};}
     //! THE PER-TERM VIRIAL at \a cd, MakeTermForces' strain twin (CellHalf_Design §5): in its term order, with no Pulay term.  For the gates
