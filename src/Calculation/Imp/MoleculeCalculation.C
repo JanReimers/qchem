@@ -461,11 +461,11 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
 // the rotations of each block onto itself (the internal check), its lowest eigenvalue by Davidson.  ON by default for a molecule (user
 // ruling 2026-12-20); a non-converged stage has no stationary point to judge, and a term with no response kernel cannot be checked (the
 // row says which).  It WARNS only: stepping off a saddle is M4.
-void MoleculeCalculation::CheckMinimum(const SCFParams&)
+std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(const SCFParams&)
 {
-    if (!Options().minimumCheck.value_or(true)) return;
+    if (!Options().minimumCheck.value_or(true)) return std::nullopt;
     const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
-    if (!wf || !Iterator()->Converged()) return;   // no stationary point: the cap's own failure already speaks
+    if (!wf || !Iterator()->Converged()) return std::nullopt;   // no stationary point: the cap's own failure already speaks
     qchem::report::Timed timed("scf: minimum check (orbital Hessian, Davidson; its kernel builds nest)");   // the cost census
     std::unique_ptr<Hamiltonian::ResponseKernel<double>> kernel;
     try { kernel=Ham()->MakeResponseKernel(BasisView(), StageDensity()); }
@@ -474,7 +474,7 @@ void MoleculeCalculation::CheckMinimum(const SCFParams&)
     catch (const std::logic_error& e)   // a term with no tResponse_HT: the kernel's own message names it
     {
         policy::ReportMinimumNotChecked(e.what());
-        return;
+        return std::nullopt;
     }
     const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
                                                           std::numeric_limits<double>::quiet_NaN());
@@ -484,7 +484,61 @@ void MoleculeCalculation::CheckMinimum(const SCFParams&)
     std::string scope="the INTERNAL check (each block's rotations onto itself, real)";
     if (!polarized) scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are not checked (the external check, M5)";
     if (blocked)    scope+="; rotations that mix irreps (they would break the imposed symmetry) are not checked (the external check, M5)";
-    policy::ReportMinimumCheck(policy::CheckMinimum(ref, frame, *kernel), scope);
+    auto r=policy::CheckMinimum(ref, frame, *kernel);
+    policy::ReportMinimumCheck(r, scope);
+    return r;
+}
+
+// M4: STEP OFF AN INTERNAL SADDLE (doc/MinimumCheckPlan.md; user ruling 2026-12-20).  The converged orbitals rotated along the soft direction
+// y (the lowest Ritz vector of the orbital Hessian, in its scaled variable): E(t) = E0 + lambda_min t^2 + O(t^3) falls, and an energy line
+// search picks t -- doubling from kFirstTrial while E keeps falling (a HOMO <-> LUMO swap sits near t = pi/sqrt(2 w)), then the vertex of
+// the parabola through the best trial and its neighbours, kept only if it is lower still.  The rotated density (exact rotation, idempotent,
+// the same occupations) is handed to the next ConvergeStage as a WorkingDensity start: no iterator face (SCFIterator is untouched).
+bool MoleculeCalculation::StepOffSaddle(const policy::MinimumCheckReading& r, const SCFParams&, size_t kick)
+{
+    const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (!wf || r.lowest.size()==0) return false;
+    qchem::report::Timed timed("scf: step off a saddle (line search along the soft rotation)");   // the cost census
+    const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
+                                                          std::numeric_limits<double>::quiet_NaN());
+    auto energyAt=[&](double t)
+    {
+        auto cd=Response::MakeRotatedDensity(ref, *wf, BasisView()->GetOverlap(), itsSetup->densityMaker, r.lowest, t);
+        Ham()->RefreshForDensity(BasisView(), cd.get());
+        return std::make_pair(Ham()->GetTotalEnergy(cd.get()).GetTotalEnergy(), std::move(cd));
+    };
+    constexpr double kFirstTrial=0.1;    // a tenth of a scaled radian: E falls by ~|lambda_min| 1e-2 there, far above its noise
+    constexpr size_t kMaxDoublings=8;    // t up to 25.6: past any swap (the trials stop at the first rise)
+    policy::SaddleStep step; step.kick=kick;
+    step.e0=energyAt(0.0).first;
+    step.trials.push_back({0.0, step.e0});
+    double tBest=0.0, eBest=step.e0, tPrev=0.0, ePrev=step.e0;
+    double t=kFirstTrial;
+    for (size_t k=0; k<=kMaxDoublings; ++k, t*=2.0)
+    {
+        const double e=energyAt(t).first;
+        step.trials.push_back({t, e});
+        if (!(e<eBest)) {   // the first rise (or a NaN): the minimum is bracketed by tPrev's neighbours
+            if (tBest>0.0)
+            {   // the parabola through (tPrev, ePrev), (tBest, eBest), (t, e) -- its vertex, if it lies inside and is lower
+                const double a=tPrev, b=tBest, c=t, fa=ePrev, fb=eBest, fc=e;
+                const double num=(b-a)*(b-a)*(fb-fc)-(b-c)*(b-c)*(fb-fa), den=(b-a)*(fb-fc)-(b-c)*(fb-fa);
+                if (den!=0.0)
+                {
+                    const double tv=b-0.5*num/den;
+                    if (tv>a && tv<c) { const double ev=energyAt(tv).first; step.trials.push_back({tv, ev}); if (ev<eBest) { tBest=tv; eBest=ev; } }
+                }
+            }
+            break;
+        }
+        tPrev=tBest; ePrev=eBest; tBest=t; eBest=e;
+    }
+    step.t=tBest; step.e=eBest;
+    policy::ReportSaddleStep(r, step);
+    if (!(eBest<step.e0)) return false;
+    itsHandedStart=energyAt(tBest).second;   // the rotated density, on this basis
+    StartNotExact();
+    return true;
 }
 
 // The linear response of the converged state: Reference (R0, orbital basis) + frame (AO <-> MO) + the
@@ -1206,7 +1260,7 @@ MoleculeCalculation::Restart(const std::string& path, std::shared_ptr<const Mole
         auto& c=*R.Value();
         SCFParams p=c.Options().scf; p=scf;   // ConvergeStage's own argument
         (void)c.ConvergeStage(p);
-        if (!c.Stopped()) c.CheckMinimum(p);
+        if (!c.Stopped()) c.CheckFinalMinimum(p);   // and steps off an internal saddle (M4)
         c.ReportRunSCF();   // the run's total
     }
     return R;

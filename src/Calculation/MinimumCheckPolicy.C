@@ -55,6 +55,19 @@ struct MinimumCheckParams
     double residualTol    =1e-4;
     double unreliableRatio=0.1;
     size_t maxApplications=60;
+    //! M4's SAFETY cap (user ruling 2026-12-20: "2 kicks per stage", like NMaxIter a net, never the recipe): steps off an internal saddle
+    //! per stage.  A run that is still on a saddle after them says so (\c ReportSaddleKickCap).
+    size_t maxKicks       =2;
+};
+
+//! \brief One step off a saddle (M4), as the line search found it: the angle along the soft direction and the energies it saw.
+struct SaddleStep
+{
+    size_t kick=0;                       //!< 1-based, per stage
+    double t=0.0;                        //!< the chosen step along the unit soft direction y (scaled rotation units)
+    double e0=0.0;                       //!< E at t = 0 (the saddle)
+    double e=0.0;                        //!< E at the chosen t
+    std::vector<std::pair<double,double>> trials;   //!< (t, E) for every trial, in order
 };
 
 //! \brief THE VERDICT on any symmetric operator \a H with its \a diagonal (the preconditioner): Davidson's lowest root under the Sign stop,
@@ -70,6 +83,12 @@ MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response:
 //! soft rotation i -> a and that the run's answer is NOT the ground state of its model; Unreliable / Undecided -> Warn, with why.  \a scope
 //! says which rotations were checked (the row's reason carries it: the internal check, and what it cannot see).
 void ReportMinimumCheck(const MinimumCheckReading& r, const std::string& scope);
+
+//! \brief POLICY MinimumCheckStep (M4): the stage stepped off the saddle \a r along its soft rotation by \a step and runs again (verdict
+//! Choose), or -- \a step.e not below \a step.e0 -- found no lower energy along it and stops on the saddle (Warn).
+void ReportSaddleStep(const MinimumCheckReading& r, const SaddleStep& step);
+//! \brief POLICY MinimumCheckStep: the stage is still on a saddle after \a cap steps (the safety cap bit; Warn).
+void ReportSaddleKickCap(const MinimumCheckReading& r, size_t cap);
 
 //! \brief POLICY MinimumCheck, not checked: file the row (verdict Warn) saying why the check could not run (\a why: e.g. a term with no
 //! response kernel).  A run that cannot be checked says so; silence would read as a minimum.

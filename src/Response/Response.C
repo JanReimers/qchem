@@ -15,6 +15,7 @@ export import qchem.Response.LittleGroup;
 export import qchem.WaveFunction;                       // tWaveFunction
 export import qchem.Mesh;                               // qcMesh::Mesh (the dipole probe's quadrature)
 export import qchem.Hamiltonian.HubbardChannels;        // the +U projectors
+export import qchem.ChargeDensity.Factory;              // DensityMaker (MakeRotatedDensity's blocks)
 
 export namespace qchem::Response
 {
@@ -50,6 +51,15 @@ double EigenpairResidual(const WaveFunction::cWaveFunction& wf, Hamiltonian::cHa
 //! is R2's business).  \a S: the run's whole-basis overlap (\c tBasisSet::GetOverlap, user ruling Q1 2026-12-13); each frame block holds
 //! its share.
 template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const WaveFunction::tWaveFunction<T>& wf, const SpatialBlockedMatrix& S);
+
+//! \brief THE ROTATED STATE (doc/MinimumCheckPlan.md M4): the density of \a wf's orbitals rotated by \f$e^{tX}\f$ in each block, with
+//! \f$X_{ai}=-X_{ia}=y_k/\sqrt{w_k}\f$ on each of \a ref's rotations \c k (\c Reference::OrbitalRotations; \a y is the orbital Hessian's
+//! scaled variable, \c OrbitalHessian), every orbital keeping its occupation.  The rotation is exact (unitary), so the density stays
+//! idempotent with the same occupations and \f$E(t)=E_0+t^2\,y^\top Hy+O(t^3)\f$.  Each block is made by \a maker (the run's route) with its
+//! share of \a S.  Real blocks only (a complex block's (Re κ, Im κ) rotation comes with the solids, M6).
+std::unique_ptr<ChargeDensity::rDM_CD> MakeRotatedDensity(const Reference& ref, const WaveFunction::tWaveFunction<double>& wf,
+                                                          const SpatialBlockedMatrix& S, const ChargeDensity::DensityMaker& maker,
+                                                          const vec_t<double>& y, double t);
 
 //! \brief The three DIPOLE channels x, y, z: \f$\hat O_i=r_i\f$ (origin at 0; a neutral system's polarisability
 //! does not depend on it), as a totally symmetric (\c Invariant) perturbation -- the CPHF/CPKS probe of stage R1.
