@@ -121,7 +121,7 @@ public:
     //! (\f$L=-i\,r\times\nabla\f$) or vector-potential (\f$p\to p+A/c\f$) term answers no.
     virtual bool             PreservesReal () const {return true; }   //!< real basis block ⇒ real matrix?
     //! \brief WHAT THIS TERM IS, in physics: the roles it plays over the closed \c TermRole list (user rulings 2026-12-20, "Yes to both:
-    //! eight roles, and Outcome from operator-"; CleanCode D-TERMS-OMIT-HF step 3).  Constant per term (a composite answers the union of
+    //! eight roles, and Outcome from operator-", and a ninth, "I think rest mass should be its own Role"; CleanCode D-TERMS-OMIT-HF step 3).  Constant per term (a composite answers the union of
     //! its parts).  What a client does with it: PAIR one Hamiltonian's terms with another's (the ΔH of two Hamiltonians at one D), and
     //! FILTER them (a climb leaving out the Hartree term asks \c Has(TermRole::Hartree)).  PURE: every term answers.
     virtual TermRoles        Role() const=0;

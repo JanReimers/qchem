@@ -44,7 +44,7 @@ class RestMass : public virtual rStatic_HT, private rStatic_HT_Imp
 public:
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
     virtual std::ostream& Write    (std::ostream&) const override;
-    virtual TermRoles     Role() const override {return TermRole::Kinetic;}   //!< the rest-mass energy: part of the free Dirac particle's operator, so Kinetic
+    virtual TermRoles     Role() const override {return TermRole::RestMass;}   //!< its own role (user ruling 2026-12-20)
     virtual bool          IsRelativistic() const override {return true;}
 private:
     virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const override;

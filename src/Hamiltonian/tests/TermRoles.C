@@ -13,6 +13,7 @@ import qchem.Hamiltonian.Internal.VWN_Correlation;
 import qchem.Hamiltonian.Internal.Libxc_LDA;
 import qchem.Hamiltonian.Internal.GGAFunctional;
 import qchem.Hamiltonian.Internal.Libxc_GGA;
+import qchem.Hamiltonian.Internal.Terms;   // RestMass, DiracKinetic
 using namespace qchem::Hamiltonian;
 
 TEST(TermRoles, ASetHoldsItsRolesAndPrintsThemInListOrder)
@@ -59,4 +60,15 @@ TEST(TermRoles, AGGAFunctionalPlaysItsOwnRoles)
     const CompositeGGAFunctional pbe(std::vector<std::shared_ptr<const GGAFunctional>>{x, c});
     EXPECT_EQ(pbe.Role(), (TermRoles{TermRole::Exchange, TermRole::Correlation}));
     EXPECT_EQ(ScaledGGAFunctional(0.75, x).Role(), TermRoles(TermRole::Exchange)) << "PBE0's 0.75 E_x^PBE is still exchange";
+}
+
+TEST(TermRoles, TheDiracRestMassIsItsOwnRole)
+{
+    // User ruling 2026-12-20: "I can sort of see that rational, but no, I think rest mass should be its own Role."
+    EXPECT_EQ(RestMass().Role(),     TermRoles(TermRole::RestMass));
+    EXPECT_EQ(DiracKinetic().Role(), TermRoles(TermRole::Kinetic)) << "the Dirac c α·p stays Kinetic";
+    EXPECT_FALSE(TermRoles(TermRole::RestMass).Has(TermRole::Kinetic));
+    EXPECT_EQ(Name(TermRole::RestMass), "RestMass");
+    EXPECT_EQ(ToString(TermRoles{TermRole::External, TermRole::RestMass, TermRole::Kinetic}), "{Kinetic, RestMass, External}")
+        << "nine roles: the set holds the last one too";
 }
