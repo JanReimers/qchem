@@ -119,10 +119,10 @@ public:
     virtual bool CanPullbackOverlap() const override {return kMnD;}
     virtual bool CanPullbackKinetic() const override {return kMnD;}
     virtual bool CanPullbackNuclear() const override {return kMnD;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<double>& W, const Structure* st) const override
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const override
     {
         if constexpr (kMnD)
-            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(Cast().MolecularOneElectronPullback(E::SeriesKernel::Overlap, DensePairWeights<double>(W), st));
+            return Outcome<rvec3vec_t,AD::NoGradient>::Ok(Cast().MolecularOneElectronPullback(E::SeriesKernel::Overlap, w, st));
         else return NoGeometryDerivativeYet<rvec3vec_t>("this Gaussian block", "overlap pullback");
     }
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override

@@ -276,7 +276,7 @@ public:
     virtual rsmat_t MakeOverlap() const override {return MakeOverlap2C(this);}
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative for this fit block yet (the Dunlap increment adds the fit faces').
     virtual bool CanPullbackOverlap() const override {return false;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<double>&, const Structure*) const override
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const ::qchem::BasisSet::PairWeights&, const Structure*) const override
         {return qchem::BasisSet::NoGeometryDerivativeYet<rvec3vec_t>("the PG_Cart fit block", "overlap pullback");}
     // The Coulomb metric's pullback (the Dunlap force, §13.2): Enzyme over this block's own MnD Repulsion2C (Imp/Fit_IBS.C).
     virtual bool CanPullbackRepulsion() const override {return true;}

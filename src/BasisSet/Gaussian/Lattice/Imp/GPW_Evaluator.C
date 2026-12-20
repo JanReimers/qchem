@@ -1100,34 +1100,6 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
     return R::Ok(which==0 ? itsLat->MakeLatticeOverlapPullback(w, itsCell, st)
                           : itsLat->MakeLatticeKineticPullback(w, itsCell, st));
 }
-namespace
-{
-//! A plain Hermitian adjoint phased with one k, as pair weights: \f$w_{ij}(n)=\mathrm{Re}(\bar A_{ij}^*\varphi(n))\f$, the arithmetic the
-//! lattice walks formed from (Abar, phase).  CLIENT: \c OneElectronPullback's \a Abar form (the Pulay leg's W, not a density's block).
-class CellPhasedWeights : public PairWeights
-{
-public:
-    CellPhasedWeights(const chmat_t& A, Gaussian::LatticeSum1E::cellphase_t phase) : itsA(A), itsPhase(std::move(phase)) {}
-    size_t NumFunctions() const override {return itsA.rows();}
-    void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override
-    {
-        const dcmplx ph=itsPhase(n);
-        for (size_t p=0;p<ni;p++) for (size_t q=0;q<nj;q++) W[p*nj+q]=std::real(std::conj(dcmplx(itsA(i0+p,j0+q)))*ph);
-    }
-    void Fill(size_t, size_t, size_t, size_t, dcmplx*) const override
-    {throw std::logic_error("CellPhasedWeights: a Gaussian lattice walk asks real weights only");}
-    FoldBlockD Lend() const override
-    {throw std::logic_error("CellPhasedWeights: a phased adjoint is not a density's block to lend");}
-private:
-    const chmat_t& itsA;
-    Gaussian::LatticeSum1E::cellphase_t itsPhase;
-};
-} //anon
-Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::OneElectronPullback(int which, const chmat_t& Abar,
-                                                                                                   const Structure* st) const
-{
-    return OneElectronPullback(which, CellPhasedWeights(Abar, CellPhase()), st);
-}
 Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const chmat_t& D,
                                                                            const Structure* st) const
 {

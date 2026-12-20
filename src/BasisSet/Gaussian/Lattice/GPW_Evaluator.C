@@ -146,10 +146,8 @@ public:
     Gaussian::LatticeCollocation::PointPullback PointSetPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
                                                                           const std::vector<KFoldTerm>& terms, const Structure* st) const;
     //! The lattice overlap (\a which 0) or kinetic (1) pullback and image virial, the density entering as its PAIR WEIGHTS \a w (user
-    //! rulings 2026-12-19, V-BLOCK-DENSITY-SEAL).  The \a Abar form phases a plain adjoint with my own k (the Pulay leg's energy-weighted W,
-    //! which is not a density's block): \f$w_{ij}(n)=\mathrm{Re}(\bar A_{ij}^*e^{ik\cdot R_n})\f$, the same arithmetic.
+    //! rulings 2026-12-19, V-BLOCK-DENSITY-SEAL; the Pulay leg's energy-weighted W the same way, "same ruling for the overlap pullback").
     Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> OneElectronPullback(int which, const PairWeights& w, const Structure* st) const;
-    Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> OneElectronPullback(int which, const chmat_t& Abar, const Structure* st) const;
 
     // --- isLattice_DFT_Evaluator surface: the DFT tier by COLLOCATION on the density grid (the genuinely-new GPW
     //     primitive).  All three route through the held PlaneWave::PW_Grid_Evaluator (its {r}/{G}/FFT/Poisson). ---

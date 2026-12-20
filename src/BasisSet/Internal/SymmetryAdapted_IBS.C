@@ -84,14 +84,14 @@ public:
     // add to the whole-molecule D, so the force is the AO force of the same density -- along a symmetry-breaking direction too, since a
     // symmetric SCF density is stationary against the off-irrep rotations the blocking left out (F has no off-irrep block).
     virtual bool CanPullbackOverlap() const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<double>& D, const Structure* st) const override;
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const override;
     virtual bool CanPullbackKinetic() const override;
     //! The density's PAIR WEIGHTS are already on my raw basis's pairs (the density folded them up, \c SALCPairWeights: user rulings
     //! 2026-12-19, V-BLOCK-DENSITY-SEAL), so they pass straight through; THROWS on weights of another size.
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights& w, const Structure* st) const override;
     //! The virials forward through the same fold (CellHalf_Design §5): the SALC map is geometry- and strain-free.
     virtual bool CanVirialOverlap() const override;
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const hmat_t<double>& D, const Structure* st) const override;
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const PairWeights& w, const Structure* st) const override;
     virtual bool CanVirialKinetic() const override;
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure* st) const override;
     virtual bool CanPullbackNuclear() const override;

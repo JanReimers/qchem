@@ -52,14 +52,14 @@ public:
     // NOT zero (the operator moves); it refuses through the lattice default until it is built.
     virtual bool CanPullbackOverlap() const override {return true;}
     virtual bool CanPullbackKinetic() const override {return true;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const hmat_t<dcmplx>&, const Structure* st) const override {return Zeros(st);}
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const PairWeights&, const Structure* st) const override {return Zeros(st);}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const PairWeights&, const Structure* st) const override {return Zeros(st);}
     // THE STRAIN DERIVATIVES (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10).  Under A → (1+ε)A the plane waves keep
     // their G INDICES (the frozen rule, CellGeometry's sizing box) and their normalisation 1/√Ω, so they stay orthonormal: S has an EXACT
     // ZERO virial.  The kinetic block K_ii = |k+G_i|² moves with q → (1+ε)^{-T}q, ∂|q|²/∂ε_ab = −2 q_a q_b (channel B, no centre).
     virtual bool CanVirialOverlap() const override {return true;}
     virtual bool CanVirialKinetic() const override {return true;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const hmat_t<dcmplx>&, const Structure*) const override
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const PairWeights&, const Structure*) const override
     {return Outcome<rmat3d_t,AD::NoGradient>::Ok(rmat3d_t(0,0,0, 0,0,0, 0,0,0));}
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const PairWeights& w, const Structure*) const override;
     //! The bare-Coulomb nuclear block is the structure-factor field f = −4πZ/|ΔG|²: its pullback is the same formula (the nuclei move).

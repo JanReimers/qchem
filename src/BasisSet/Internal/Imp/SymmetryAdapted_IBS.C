@@ -192,8 +192,8 @@ Outcome<rvec3vec_t,AD::NoGradient> NoRaw(const char* face, const char* what)
 bool SymmetryAdapted_IBS::CanPullbackOverlap() const {return itsRaw->CanPullbackOverlap();}
 bool SymmetryAdapted_IBS::CanPullbackKinetic() const {return itsRaw->CanPullbackKinetic();}
 bool SymmetryAdapted_IBS::CanPullbackNuclear() const {return itsRaw->CanPullbackNuclear();}
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeOverlapPullback(const hmat_t<double>& D, const Structure* st) const
-{return itsRaw->MakeOverlapPullback(FoldUp(D), st);}
+Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeOverlapPullback(const PairWeights& w, const Structure* st) const
+{return itsRaw->MakeOverlapPullback(OnRaw(w, "overlap pullback"), st);}
 Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeKineticPullback(const PairWeights& w, const Structure* st) const
 {return itsRaw->MakeKineticPullback(OnRaw(w, "kinetic pullback"), st);}
 bool SymmetryAdapted_IBS::CanAdjoint() const {return itsRaw->CanAdjoint();}
@@ -272,8 +272,8 @@ PairProjection<double> SymmetryAdapted_IBS::MakePointCoulomb(const rvec3vec_t& p
 }
 bool SymmetryAdapted_IBS::CanVirialOverlap() const {return itsRaw->CanVirialOverlap();}
 bool SymmetryAdapted_IBS::CanVirialKinetic() const {return itsRaw->CanVirialKinetic();}
-Outcome<rmat3d_t,AD::NoGradient> SymmetryAdapted_IBS::MakeOverlapVirial(const hmat_t<double>& D, const Structure* st) const
-{return itsRaw->MakeOverlapVirial(FoldUp(D), st);}
+Outcome<rmat3d_t,AD::NoGradient> SymmetryAdapted_IBS::MakeOverlapVirial(const PairWeights& w, const Structure* st) const
+{return itsRaw->MakeOverlapVirial(OnRaw(w, "overlap virial"), st);}
 Outcome<rmat3d_t,AD::NoGradient> SymmetryAdapted_IBS::MakeKineticVirial(const PairWeights& w, const Structure* st) const
 {return itsRaw->MakeKineticVirial(OnRaw(w, "kinetic virial"), st);}
 Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeNuclearPullback(const PairWeights& w, const Structure* st) const

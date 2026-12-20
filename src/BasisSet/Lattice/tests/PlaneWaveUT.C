@@ -660,7 +660,7 @@ TEST_F(PlaneWaveTests, ThePWOverlapAndKineticPullbacksAreExactZeros)
     const size_t n=block.GetNumFunctions();
     hmat_t<dcmplx> A(n); for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) A(i,j)=dcmplx(0.1*((i+2*j)%5)-0.2, i==j ? 0.0 : 0.05*((i*j)%3));
     ASSERT_TRUE(block.CanPullbackOverlap()); ASSERT_TRUE(block.CanPullbackKinetic());
-    const auto FS=block.MakeOverlapPullback(A,&three), FK=block.MakeKineticPullback(BasisSet::DensePairWeights<dcmplx>(A),&three);
+    const auto FS=block.MakeOverlapPullback(BasisSet::DensePairWeights<dcmplx>(A),&three), FK=block.MakeKineticPullback(BasisSet::DensePairWeights<dcmplx>(A),&three);
     ASSERT_TRUE(FS && FK);
     ASSERT_EQ(FS->size(), 3u); ASSERT_EQ(FK->size(), 3u);
     for (size_t a=0;a<3;a++) { EXPECT_EQ(norm((*FS)[a]), 0.0); EXPECT_EQ(norm((*FK)[a]), 0.0); }
