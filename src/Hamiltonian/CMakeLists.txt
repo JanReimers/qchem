@@ -3,6 +3,7 @@ target_sources(qcHamiltonian PRIVATE
     Imp/Energy.C 
     Imp/Factory.C
     Imp/Model.C                           # the model vocabulary's bodies (split from Factory, D-BUILD-BLAST)
+    Imp/Difference.C                      # ΔH: the term-by-term difference of two Hamiltonian samples (D-TERMS-OMIT-HF step 3b)
     Imp/TermRole.C                        # the term role set's printed form (D-TERMS-OMIT-HF step 3, user rulings 2026-12-20)
     Imp/Dispersion.C                      # the D3 names and radius convergence (OpenWork §2 D3 row, lane A 2026-12-02)
     Internal/Imp/DiracKinetic.C
@@ -62,6 +63,7 @@ target_sources(qcHamiltonian PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     XCQuadrature.C                        # the built XC quadrature + molecular share records a caller hands in (D-BUILD-BLAST)
     Dispersion.C                          # the dispersion model and its D3 evaluation (simple-dftd3, OPTIONAL)
     Types.C
+    Difference.C                          # TermValues + ΔH, built by operator- (user rulings 2026-12-20)
     TermRole.C                            # what a term IS: the closed physics role list (user rulings 2026-12-20)
     Internal/HamiltonianImp.C 
     Internal/GeometryGradient.C           # the term face of the analytic force (GeometryOptimizationPlan §13.2; 2026-11-08)

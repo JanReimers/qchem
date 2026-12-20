@@ -8,6 +8,7 @@ import qchem.UnitCell;    // the cell a stress is taken in (its volume; CellHalf
 export import qchem.Energy;
 export import qchem.Hamiltonian.Types;
 export import qchem.Hamiltonian.TermRole;   // TermRole / TermRoles: what each term face's Role() answers (user rulings 2026-12-20)
+export import qchem.Hamiltonian.Difference; // TermValues / ΔH: what tHamiltonianAt::MakeTermValues hands out, and their operator-
 export import qchem.Hamiltonian.HubbardEstimator;   // HubbardUEstimator / HubbardEstimate / ACBN0Estimator (DFT+U increment 3, H5)
 export import qchem.Hamiltonian.HubbardUTarget;      // what a U estimator does TO the +U term (LinearResponsePlan §3d Q6)
 export import qchem.Hamiltonian.HubbardChannels;    // the +U projectors a linear response perturbs/measures (LinearResponsePlan R0)
@@ -424,6 +425,12 @@ public:
     //! antisymmetric part is a rotation and must vanish at a converged density (the client's gate).  Takes the CELL, so a molecule cannot
     //! ask (no cell, no stress, at compile time).  THROWS when MissingVirials() is not empty, as Forces does.
     rmat3d_t   Stress(const BlockedMatrix& W, const UnitCell& cell) const;
+    //! \brief THIS HAMILTONIAN'S TERMS FROZEN AT THIS DENSITY (CleanCode D-TERMS-OMIT-HF step 3b; user rulings 2026-12-20, "Yes to both:
+    //! eight roles, and Outcome from operator-"): every term's roles, label, own energy and own block on every channel (the run's spin
+    //! irreps outer, the composite basis's blocks inner), whole-system HF terms included.  OPAQUE: what a client does with it is subtract
+    //! another (\c operator-, an \c Outcome<ΔH>), which pairs the terms by role.  THE ONE HUB FACE ΔH needs: the walk stays internal.
+    //! THROWS unless this view has a composite basis and a density-MATRIX density (a sample holds every block and every energy).
+    TermValues<T> MakeTermValues() const;
     DensityID ID() const {return itsID;}   //!< by value: one serial, and RefreshFor() returns this view by value (user 2026-12-04, D-WARNINGS 2c)
 private:
     friend class tHamiltonian<T>;
@@ -586,6 +593,11 @@ public:
     //! itself, or answers "no static range".  Static blocks only, so it needs no density and may run before the seed.  The caller (the
     //! policy layer) decides what an excursion means: refuse before iteration 1, or report.  Empty for a Hamiltonian with no term list.
     virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>* wholeBasis, const std::vector<WeakDirections<T>>& weak) const {return {};}
+protected:
+    friend class tHamiltonianAt<T>;
+    //! The sample behind \c tHamiltonianAt::MakeTermValues, the only caller (PROTECTED: a client asks the refreshed view, so it never
+    //! refreshes by hand).  \a cd refreshed for over \a wholeBasis.
+    virtual TermValues<T> MakeTermValues(const tbs_t<T>* wholeBasis, const ρ* cd) const=0;
 };
 
 template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const
@@ -612,6 +624,10 @@ template <class T> rmat3d_t tHamiltonianAt<T>::Stress(const BlockedMatrix& W, co
     rmat3d_t σ(0,0,0, 0,0,0, 0,0,0);
     for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) σ(a,b)=V(a,b)/Ω;
     return σ;
+}
+template <class T> TermValues<T> tHamiltonianAt<T>::MakeTermValues() const
+{
+    return itsH->MakeTermValues(itsWholeBasis, itsCD);
 }
 template <class T> EnergyBreakdown tHamiltonianAt<T>::GetTotalEnergy() const
 {

@@ -415,6 +415,7 @@ export import qchem.ChargeDensity;
 export import qchem.Energy;
 export import qchem.Hamiltonian.Types;
 export import qchem.Hamiltonian.TermRole;
+export import qchem.Hamiltonian.Difference;
 export import qchem.Hamiltonian.HubbardEstimator;
 export import qchem.Hamiltonian.HubbardUTarget;
 export import qchem.Hamiltonian.HubbardChannels;
@@ -533,6 +534,7 @@ namespace qchem::Hamiltonian {
         EnergyBreakdown GetTotalEnergy() const;
         rvec3vec_t Forces(const BlockedMatrix& W, const Structure* st) const;
         rmat3d_t Stress(const BlockedMatrix& W, const UnitCell& cell) const;
+        TermValues<T> MakeTermValues() const;
         DensityID ID() const;
     private:
         friend class tHamiltonian<T>;
@@ -575,11 +577,15 @@ namespace qchem::Hamiltonian {
         virtual std::vector<TermVirial> MakeTermVirials(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const;
         virtual std::vector<hmat_t<T>> MakeTermMatrices(const tobs_t<T>*, const Spin&, const ρ*) const;
         virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>* wholeBasis, const std::vector<WeakDirections<T>>& weak) const;
+    protected:
+        friend class tHamiltonianAt<T>;
+        virtual TermValues<T> MakeTermValues(const tbs_t<T>* wholeBasis, const ρ* cd) const=0;
     };
     template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const;
     template <class T> hmat_t<double> tHamiltonianAt<T>::MakeMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
     template <class T> rvec3vec_t tHamiltonianAt<T>::Forces(const BlockedMatrix& W, const Structure* st) const;
     template <class T> rmat3d_t tHamiltonianAt<T>::Stress(const BlockedMatrix& W, const UnitCell& cell) const;
+    template <class T> TermValues<T> tHamiltonianAt<T>::MakeTermValues() const;
     template <class T> EnergyBreakdown tHamiltonianAt<T>::GetTotalEnergy() const;
     using rStatic_HT = tStatic_HT<double>;
     using cStatic_HT = tStatic_HT<dcmplx>;
