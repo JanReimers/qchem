@@ -71,6 +71,7 @@ template <class T> class IrrepCD_Core
     : public virtual tDM_CD<T>
     , public virtual tDensityMatrixDistance<T>
     , public virtual FoldableBlock
+    , public virtual tWeightedBlock<T>
 {
 public:
     typedef  mat_t<T>  DenMat;
@@ -96,8 +97,12 @@ public:
     virtual bool JoinFold(const BasisSet::PairProjector<dcmplx>& p, std::vector<BasisSet::FoldBlockRef>& blocks,
                           std::vector<BasisSet::FoldBlockD>& Ds) const override;
     //! \copydoc FoldableBlock::JoinPullback -- my \c DM_Pullback / \c DM_Virial are exactly the term's per-block call on (basis, spin, weights).
-    virtual bool JoinPullback(WeightedBlocks<double>& b, PairWeightStore& store) const override;
-    virtual bool JoinPullback(WeightedBlocks<dcmplx>& b, PairWeightStore& store) const override;
+    virtual bool JoinPullback(WeightedBlocks<double>& b) const override;
+    virtual bool JoinPullback(WeightedBlocks<dcmplx>& b) const override;
+    // tWeightedBlock: my irrep and my pair weights, for a whole-density derivative (V-BLOCK-DENSITY-SEAL).
+    virtual const tobs_t<T>* GetBasis() const override {return itsBasisSet;}
+    virtual const Spin&      GetSpin () const override {return itsSpin;}
+    virtual std::unique_ptr<BasisSet::PairWeights> MakePairWeights() const override;
     //! The old face, kept one commit (V-ONE-OF-N 3a): forwards to \c Project.
     virtual double GetTotalCharge(                      ) const override;
 
@@ -129,7 +134,6 @@ public:
 protected:
     bool IsZero() const;
     //! My D's pair weights on my block's parent pairs (V-BLOCK-DENSITY-SEAL): holds a reference to my D, valid for one derivative call.
-    std::unique_ptr<BasisSet::PairWeights> MakeWeights() const;
     //! Both \c MoveOnto overloads: \a U is the moved basis's scalar.
     template <class U> Outcome<size_t,MoveRefusal> MoveOntoBasis(const BasisSet::tBasisSet<U>& moved, CarryRule rule);
 

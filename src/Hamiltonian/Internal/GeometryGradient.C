@@ -83,13 +83,13 @@ template <class T> rvec3vec_t PullbackEachBlock(const tStatic_PC<T>& term, const
         if (f.size()!=F.size()) throw std::logic_error("PullbackEachBlock: two blocks answered for different atom counts");
         for (size_t A=0;A<F.size();A++) F[A]+=f[A];
     };
-    for (const auto& x : b.blocks) add(term.Pullback(x.bs, x.s, *x.w, st));
+    for (const auto* x : b.blocks) add(term.Pullback(x->GetBasis(), x->GetSpin(), *x->MakePairWeights(), st));
     if (b.real.empty()) return F;
-    if constexpr (std::is_same_v<T,double>) { for (const auto& x : b.real) add(term.Pullback(x.bs, x.s, *x.w, st)); }
+    if constexpr (std::is_same_v<T,double>) { for (const auto* x : b.real) add(term.Pullback(x->GetBasis(), x->GetSpin(), *x->MakePairWeights(), st)); }
     else
     {
         const auto& rv=RequireFace<tStatic_PC<double>>(term, "PullbackEachBlock", "a real TRIM block's pullback client");
-        for (const auto& x : b.real) add(rv.Pullback(x.bs, x.s, *x.w, st));
+        for (const auto* x : b.real) add(rv.Pullback(x->GetBasis(), x->GetSpin(), *x->MakePairWeights(), st));
     }
     return F;
 }
@@ -97,13 +97,13 @@ template <class T> rvec3vec_t PullbackEachBlock(const tStatic_PC<T>& term, const
 template <class T> rmat3d_t VirialEachBlock(const tStatic_VC<T>& term, const ChargeDensity::WeightedBlocks<T>& b, const Structure* st)
 {
     rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
-    for (const auto& x : b.blocks) V+=term.Virial(x.bs, x.s, *x.w, st);
+    for (const auto* x : b.blocks) V+=term.Virial(x->GetBasis(), x->GetSpin(), *x->MakePairWeights(), st);
     if (b.real.empty()) return V;
-    if constexpr (std::is_same_v<T,double>) { for (const auto& x : b.real) V+=term.Virial(x.bs, x.s, *x.w, st); }
+    if constexpr (std::is_same_v<T,double>) { for (const auto* x : b.real) V+=term.Virial(x->GetBasis(), x->GetSpin(), *x->MakePairWeights(), st); }
     else
     {
         const auto& rv=RequireFace<tStatic_VC<double>>(term, "VirialEachBlock", "a real TRIM block's virial client");
-        for (const auto& x : b.real) V+=rv.Virial(x.bs, x.s, *x.w, st);
+        for (const auto* x : b.real) V+=rv.Virial(x->GetBasis(), x->GetSpin(), *x->MakePairWeights(), st);
     }
     return V;
 }

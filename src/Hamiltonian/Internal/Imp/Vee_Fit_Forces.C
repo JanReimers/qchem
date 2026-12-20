@@ -61,25 +61,25 @@ namespace
 template <class T> void FitBlocks(const ChargeDensity::WeightedBlocks<T>& b, std::vector<BasisSet::FoldBlockRef>& refs,
                                   std::vector<BasisSet::FoldBlockD>& Ds, const char* who)
 {
-    for (const auto& x : b.blocks)
+    for (const auto* x : b.blocks)
     {
-        const auto* dft=DFTof<T>(x.bs);
+        const auto* dft=DFTof<T>(x->GetBasis());
         if (!dft) throw std::logic_error(std::string(who)+": the block has no DFT tier (MissingGradients() names it before a force is asked)");
         if constexpr (std::is_same_v<T,dcmplx>)
         {
             BasisSet::FoldBlockRef r;
             r.bloch=dft;
-            refs.push_back(r); Ds.push_back(x.w->Lend());   // lent (sealed: only the fold reads it)
+            refs.push_back(r); Ds.push_back(x->MakePairWeights()->Lend());   // lent (sealed: only the fold reads it)
         }
         else throw std::logic_error(std::string(who)+": a real-scalar density's blocks are not Bloch blocks");
     }
-    for (const auto& x : b.real)
+    for (const auto* x : b.real)
     {
-        const auto* dft=DFTof<T>(x.bs);
+        const auto* dft=DFTof<T>(x->GetBasis());
         if (!dft) throw std::logic_error(std::string(who)+": the block has no DFT tier (MissingGradients() names it before a force is asked)");
         BasisSet::FoldBlockRef r;
         r.real=dft;
-        refs.push_back(r); Ds.push_back(x.w->Lend());
+        refs.push_back(r); Ds.push_back(x->MakePairWeights()->Lend());
     }
 }
 } // namespace
@@ -90,11 +90,11 @@ template <class T> rvec3vec_t Vee_Fit<T>::PullbackBlocks(const ChargeDensity::We
     {   // a molecule's blocks: the fitter's whole-density face, which folds the SALC blocks of one raw basis (D-IRREPFOLD-SALC)
         if (!b.real.empty()) throw std::logic_error("Vee_Fit::PullbackBlocks: a real-scalar density carries no separate real TRIM blocks");
         std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*> refs; std::vector<const hmat_t<double>*> Ds;
-        for (const auto& x : b.blocks)
+        for (const auto* x : b.blocks)
         {
-            const auto* dft=DFTof<T>(x.bs);
+            const auto* dft=DFTof<T>(x->GetBasis());
             if (!dft) throw std::logic_error("Vee_Fit::PullbackBlocks: the block has no DFT tier (MissingGradients() names it before a force is asked)");
-            refs.push_back(dft); Ds.push_back(&this->template LentMatrix<double>(x.w->Lend(), "Vee_Fit::PullbackBlocks"));   // borrowed (ruling (b))
+            refs.push_back(dft); Ds.push_back(&this->template LentMatrix<double>(x->MakePairWeights()->Lend(), "Vee_Fit::PullbackBlocks"));   // borrowed (ruling (b))
         }
         const auto r=itsFit->MakeRepulsionPullbackBlocks(refs, Ds, st);
         if (!r) throw std::logic_error("Vee_Fit::PullbackBlocks: "+r.Error().why+" (MissingGradients() names it before a force is asked)");

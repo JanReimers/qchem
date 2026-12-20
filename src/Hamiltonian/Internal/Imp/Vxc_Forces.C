@@ -74,8 +74,8 @@ template <class T> const rvec_t& tVxc_DFT<T>::FieldFor(const Spin& s, const char
 template <class T> ChargeDensity::SampledBlocks<T> tVxc_DFT<T>::Sampled(const ChargeDensity::WeightedBlocks<T>& b, const char* who) const
 {
     ChargeDensity::SampledBlocks<T> s;
-    for (const auto& x : b.blocks) s.blocks.push_back({x.bs, &FieldFor(x.s, who), &this->template LentMatrix<T>(x.w->Lend(), who)});      // borrowed (ruling (b))
-    for (const auto& x : b.real)   s.real  .push_back({x.bs, &FieldFor(x.s, who), &this->template LentMatrix<double>(x.w->Lend(), who)});
+    for (const auto* x : b.blocks) s.blocks.push_back({x->GetBasis(), &FieldFor(x->GetSpin(), who), &this->template LentMatrix<T>(x->MakePairWeights()->Lend(), who)});      // borrowed (ruling (b))
+    for (const auto* x : b.real)   s.real  .push_back({x->GetBasis(), &FieldFor(x->GetSpin(), who), &this->template LentMatrix<double>(x->MakePairWeights()->Lend(), who)});
     return s;
 }
 template <class T> rvec3vec_t tVxc_DFT<T>::PullbackBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const

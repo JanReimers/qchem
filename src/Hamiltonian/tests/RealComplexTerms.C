@@ -1069,13 +1069,14 @@ TEST(RealComplexTerms, TheGPWHartreePullbackFoldsTheKBlocksOfOneLatticeBasisToTh
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(cx1.CreateCDFitBasisSet(&cell));
     Vee_Fit<dcmplx> vh(Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb);
     RefreshTerm(static_cast<const cDynamic_HT&>(vh), cd.get(), &cx1);
-    const auto w1=BasisSet::MakePairWeights(D1, dynamic_cast<const BasisSet::IrrepFold*>(&cx1));   // each block's weights, as its density builds them
-    const auto w2=BasisSet::MakePairWeights(D2, dynamic_cast<const BasisSet::IrrepFold*>(&cx2));
-    const auto wr=BasisSet::MakePairWeights(Dr, dynamic_cast<const BasisSet::IrrepFold*>(&re));
+    // The list is the density's own blocks (tWeightedBlock): three more leaves on the same D, as tBlocked_CD::DM_Pullback joins them.
+    const PeriodicIrrepCD<dcmplx> b1(D1, &cx1, ReadOnly<hmat_t<dcmplx>>(cx1.MakeOverlap()), cx1.GetIrrep(Spin::None));
+    const PeriodicIrrepCD<dcmplx> b2(D2, &cx2, ReadOnly<hmat_t<dcmplx>>(cx2.MakeOverlap()), cx2.GetIrrep(Spin::None));
+    const PeriodicIrrepCD<double> br(Dr, &re,  ReadOnly<hmat_t<double>>(re.MakeOverlap()),  re .GetIrrep(Spin::None));
     WeightedBlocks<dcmplx> b;
-    b.blocks.push_back({&cx1, Spin::None, w1.get()});
-    b.blocks.push_back({&cx2, Spin::None, w2.get()});
-    b.real  .push_back({&re,  Spin::None, wr.get()});
+    b.blocks.push_back(&b1);
+    b.blocks.push_back(&b2);
+    b.real  .push_back(&br);
     const tStatic_PC<dcmplx>& pc=vh;
     const rvec3vec_t Ff=pc.PullbackBlocks(b, st.get());
     const rvec3vec_t Fp=PullbackEachBlock<dcmplx>(pc, b, st.get());   // the per-block sum

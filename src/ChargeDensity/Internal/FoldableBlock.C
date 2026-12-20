@@ -14,10 +14,6 @@ export namespace qchem
 //!
 //! WHY THE LEAF DECIDES, NOT THE PROJECTOR: a leaf may project differently from the plain \f$D\f$ contraction (\c FactoredRho takes a
 //! thin factor where the projector's forward \c FactorPays), and only the leaf knows; folding it anyway would change its projection.
-//! The pair-weight objects of one whole-density derivative call, owned by the composite asking (each block's weights hold a reference to
-//! that block's D: valid for the call).
-using PairWeightStore = std::vector<std::unique_ptr<BasisSet::PairWeights>>;
-
 class FoldableBlock
 {
 public:
@@ -26,11 +22,11 @@ public:
     //! FALSE, appending nothing, when projecting through \a p must stay my own call.
     virtual bool JoinFold(const BasisSet::PairProjector<dcmplx>& p, std::vector<BasisSet::FoldBlockRef>& blocks,
                           std::vector<BasisSet::FoldBlockD>& Ds) const=0;
-    //! \brief Append my (block, spin, pair weights) to \a b, for ONE whole-density pullback or virial (\c tStatic_PC::PullbackBlocks, user
-    //! ruling 2026-11-22 "yes"; the weights, user rulings 2026-12-19), my weights object going into \a store, and answer TRUE -- or FALSE,
-    //! appending nothing, when my derivative must stay my own \c DM_Pullback call.  A real block in a complex run joins \a b's \c real list.
-    virtual bool JoinPullback(ChargeDensity::WeightedBlocks<double>& b, PairWeightStore& store) const=0;
-    virtual bool JoinPullback(ChargeDensity::WeightedBlocks<dcmplx>& b, PairWeightStore& store) const=0;
+    //! \brief Append MYSELF (my \c tWeightedBlock face) to \a b, for ONE whole-density pullback or virial (\c tStatic_PC::PullbackBlocks,
+    //! user ruling 2026-11-22 "yes"; the face, user rulings 2026-12-19), and answer TRUE -- or FALSE, appending nothing, when my derivative
+    //! must stay my own \c DM_Pullback call.  A real block in a complex run joins \a b's \c real list.
+    virtual bool JoinPullback(ChargeDensity::WeightedBlocks<double>& b) const=0;
+    virtual bool JoinPullback(ChargeDensity::WeightedBlocks<dcmplx>& b) const=0;
 };
 
 } // namespace qchem

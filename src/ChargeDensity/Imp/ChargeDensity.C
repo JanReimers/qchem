@@ -68,7 +68,8 @@ template <class T> struct Fold
     const tobs_t<double>* rbs=nullptr;
     Spin s=Spin::None;
     bool mixedSpin=false;
-    std::vector<const BasisSet::PairWeights*> w;
+    std::vector<std::unique_ptr<BasisSet::PairWeights>> own;   //!< the members' weights, built for the call (each reads its block's D)
+    std::vector<const BasisSet::PairWeights*> w;               //!< the same, as the fold's sum takes them
     std::array<uint64_t,2> domain{0,0};   //!< {0,0}: a block that folds with nothing
 };
 //! A block's fold domain through its record (an abstract -> abstract cross-cast); {0,0} for a basis with no fold (a molecule's raw block,
@@ -82,9 +83,11 @@ template <class B> std::array<uint64_t,2> DomainOf(const B* bs)
 template <class T> std::vector<Fold<T>> FoldsOf(const WeightedBlocks<T>& b)
 {
     std::vector<Fold<T>> out;
-    auto join=[&]<class U>(const tobs_t<U>* bs, Spin s, const BasisSet::PairWeights* w)
+    auto join=[&]<class U>(const tWeightedBlock<U>* blk)
     {
-        if (!w) throw std::logic_error("tStatic_PC::PullbackBlocks: a block arrived without its pair weights");
+        if (!blk) throw std::logic_error("tStatic_PC::PullbackBlocks: a null block in the list");
+        const tobs_t<U>* bs=blk->GetBasis();
+        const Spin s=blk->GetSpin();
         const std::array<uint64_t,2> d=DomainOf(bs);
         const bool folds= d[0]!=0 || d[1]!=0;
         size_t k=out.size();
@@ -92,12 +95,13 @@ template <class T> std::vector<Fold<T>> FoldsOf(const WeightedBlocks<T>& b)
         if (k==out.size()) { out.emplace_back(); out.back().s=s; if (folds) out.back().domain=d; }
         Fold<T>& f=out[k];
         if (s!=f.s) f.mixedSpin=true;
-        f.w.push_back(w);
+        f.own.push_back(blk->MakePairWeights());
+        f.w.push_back(f.own.back().get());
         if constexpr (std::is_same_v<U,T>) { if (!f.bs) f.bs=bs; }
         else                               { if (!f.rbs) f.rbs=bs; }
     };
-    for (const auto& x : b.blocks) join(x.bs, x.s, x.w);
-    for (const auto& x : b.real)   join(x.bs, x.s, x.w);
+    for (const auto* x : b.blocks) join(x);
+    for (const auto* x : b.real)   join(x);
     return out;
 }
 //! The term's real-block face, for a fold of real blocks only inside a complex run (an abstract -> abstract cross-cast, as \c tBlocked_CD's

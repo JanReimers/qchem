@@ -266,14 +266,16 @@ namespace qchem::ChargeDensity {
     public:
         virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&) const=0;
     };
-    template <class T> struct WeightedBlock {
-        const tobs_t<T>* bs=nullptr;
-        Spin s =Spin::None;
-        const BasisSet::PairWeights* w =nullptr;
+    template <class T> class tWeightedBlock {
+    public:
+        virtual ~tWeightedBlock() = default;
+        virtual const tobs_t<T>* GetBasis() const=0;
+        virtual const Spin& GetSpin () const=0;
+        virtual std::unique_ptr<BasisSet::PairWeights> MakePairWeights() const=0;
     };
     template <class T> struct WeightedBlocks {
-        std::vector<WeightedBlock<T>> blocks;
-        std::vector<WeightedBlock<double>> real;
+        std::vector<const tWeightedBlock<T>*> blocks;
+        std::vector<const tWeightedBlock<double>*> real;
     };
     template <class T> class tStatic_PC {
     public:

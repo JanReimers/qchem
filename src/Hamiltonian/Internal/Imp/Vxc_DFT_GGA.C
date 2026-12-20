@@ -308,8 +308,8 @@ template <class T> ChargeDensity::SampledBlocksGGA<T> tVxc_DFT_GGA<T>::SampledGG
 {
     const Refreshed& R=itsRefreshed;
     ChargeDensity::SampledBlocksGGA<T> s;
-    for (const auto& x : b.blocks) { const int c=FieldChannel(x.s, who); s.blocks.push_back({x.bs, &R.v[c], &R.w[c], &this->template LentMatrix<T>(x.w->Lend(), who)}); }   // borrowed (ruling (b))
-    for (const auto& x : b.real)   { const int c=FieldChannel(x.s, who); s.real  .push_back({x.bs, &R.v[c], &R.w[c], &this->template LentMatrix<double>(x.w->Lend(), who)}); }
+    for (const auto* x : b.blocks) { const int c=FieldChannel(x->GetSpin(), who); s.blocks.push_back({x->GetBasis(), &R.v[c], &R.w[c], &this->template LentMatrix<T>(x->MakePairWeights()->Lend(), who)}); }   // borrowed (ruling (b))
+    for (const auto* x : b.real)   { const int c=FieldChannel(x->GetSpin(), who); s.real  .push_back({x->GetBasis(), &R.v[c], &R.w[c], &this->template LentMatrix<double>(x->MakePairWeights()->Lend(), who)}); }
     return s;
 }
 template <class T> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const

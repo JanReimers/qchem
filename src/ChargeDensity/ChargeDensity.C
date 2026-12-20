@@ -165,22 +165,28 @@ public:
     virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&) const=0;
 };
 
-//! \brief ONE BLOCK of a density, as a whole-density derivative hands it to a term (user ruling 2026-11-22 "yes", the k-fold of the forces and
-//! the stress): the orbital block, its spin and the density's PAIR WEIGHTS on the block's parent pairs (user rulings 2026-12-19, "Yes let's
-//! try the PairWeights idea and remove BlockDensity", "Approve PairWeights hubs": D stays in the density, V-BLOCK-DENSITY-SEAL).  The weights
-//! are the density's, valid for one call.
-template <class T> struct WeightedBlock
+//! \brief ONE BLOCK of a density, as a whole-density derivative sees it (user ruling 2026-11-22 "yes", the k-fold of the forces and the
+//! stress): the density block ITSELF behind a data-free face, never a bag of its parts (user 2026-12-19 on the old \c BlockDensity bag: "a
+//! completely un-encapsulated version of Irrep_CD"; rulings "Yes let's try the PairWeights idea and remove BlockDensity", "Approve
+//! PairWeights hubs"; V-BLOCK-DENSITY-SEAL).  It answers its irrep, the (orbital block, spin) pair, and BUILDS its PAIR WEIGHTS on the
+//! block's parent pairs: D stays in the density.  CLIENTS: \c tStatic_PC::PullbackBlocks / \c tStatic_VC::VirialBlocks (the fold groups
+//! by the block's basis, calls the term at the block and spin, and walks the weights), and the Pulay sum's W blocks, which implement it too.
+template <class T> class tWeightedBlock
 {
-    const tobs_t<T>*                 bs=nullptr;
-    Spin                             s =Spin::None;
-    const BasisSet::PairWeights*     w =nullptr;
+public:
+    virtual ~tWeightedBlock() = default;
+    virtual const tobs_t<T>* GetBasis() const=0;   //!< my orbital block
+    virtual const Spin&      GetSpin () const=0;   //!< my spin
+    //! My pair weights on my block's parent pairs (\c BasisSet::MakePairWeights through the block's fold record), BUILT per call: they hold a
+    //! reference to my D, so they are valid while I am unchanged.
+    virtual std::unique_ptr<BasisSet::PairWeights> MakePairWeights() const=0;
 };
 //! \brief The blocks of ONE density for one derivative call: the blocks on the run's own scalar \a T and, in a complex (periodic) run, its
-//! real TRIM blocks (the lineage's two block types; \c real is empty when \a T is double).
+//! real TRIM blocks (the lineage's two block types; \c real is empty when \a T is double).  The density's own blocks, for the call.
 template <class T> struct WeightedBlocks
 {
-    std::vector<WeightedBlock<T>>      blocks;
-    std::vector<WeightedBlock<double>> real;
+    std::vector<const tWeightedBlock<T>*>      blocks;
+    std::vector<const tWeightedBlock<double>*> real;
 };
 
 //! \brief The PULLBACK client of a static term: the force twin of \c tStatic_CC (doc/GeometryOptimizationPlan.md §13.2; the user's ruling
