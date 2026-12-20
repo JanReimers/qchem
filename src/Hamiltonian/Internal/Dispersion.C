@@ -79,6 +79,7 @@ public:
     {
         for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=itsResult.virial(a,b);
     }
+    virtual TermRoles Role() const override {return TermRole::Correlation;}   //!< dispersion is correlation (user rulings 2026-12-20)
     //! One line (the audit tables label the term with it); the parameters and the radius are the policy row's and the run report's.
     virtual std::ostream& Write(std::ostream& os) const override
     {

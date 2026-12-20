@@ -182,6 +182,15 @@ template <class T> bool tMixedChildren<T>::PreservesReal() const
     for (const auto& c : itsHF)      if (!c.t->PreservesReal()) return false;
     return true;
 }
+template <class T> TermRoles tMixedChildren<T>::Role() const
+{
+    TermRoles r;
+    for (const auto& c : itsStatic)  r|=c.t->Role();
+    for (const auto& c : itsDynamic) r|=c.t->Role();
+    for (const auto& c : itsHF)      r|=c.t->Role();
+    return r;
+}
+
 template <class T> bool tMixedChildren<T>::IsRelativistic() const
 {
     for (const auto& c : itsStatic)  if (c.t->IsRelativistic()) return true;

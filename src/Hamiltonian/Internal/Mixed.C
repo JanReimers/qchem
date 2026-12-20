@@ -76,6 +76,7 @@ public:
     bool      IsVirialValid () const;          //!< every child
     bool      PreservesReal () const;          //!< every child
     bool      IsRelativistic() const;          //!< any child
+    TermRoles Role() const;                    //!< the union of the children's roles
     static DensityID NoDensity() {return DensityID(static_cast<const ρ*>(nullptr));}
     std::ostream& Write(std::ostream&) const;
 
@@ -104,6 +105,7 @@ public:
     virtual void          AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddForces(F,D,st);}
     virtual std::string   MissingVirial(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingVirial(bs,st);}
     virtual void          AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
+    virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::ostream& Write(std::ostream& os) const override {return itsChildren.Write(os);}
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs, const Spin& s) const override {return itsChildren.Sum(bs,s,tMixedChildren<T>::NoDensity(),nullptr,false);}
@@ -138,6 +140,7 @@ public:
     virtual void              AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddForces(F,D,st);}
     virtual std::string       MissingVirial(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingVirial(bs,st);}
     virtual void              AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
+    virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::ostream&     Write(std::ostream& os) const override {return itsChildren.Write(os);}
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id) const override {return itsChildren.Sum(bs,s,id,nullptr,false);}
@@ -168,6 +171,7 @@ public:
     virtual void              AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddForces(F,D,st);}
     virtual std::string       MissingVirial(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingVirial(bs,st);}
     virtual void              AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
+    virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::ostream&     Write(std::ostream& os) const override {return itsChildren.Write(os);}
 private:
     tMixedChildren<T> itsChildren;

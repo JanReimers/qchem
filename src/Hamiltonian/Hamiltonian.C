@@ -7,6 +7,7 @@ import qchem.Structure;   // the atoms a force is taken in (GeometryOptimization
 import qchem.UnitCell;    // the cell a stress is taken in (its volume; CellHalf_Design §5)
 export import qchem.Energy;
 export import qchem.Hamiltonian.Types;
+export import qchem.Hamiltonian.TermRole;   // TermRole / TermRoles: what each term face's Role() answers (user rulings 2026-12-20)
 export import qchem.Hamiltonian.HubbardEstimator;   // HubbardUEstimator / HubbardEstimate / ACBN0Estimator (DFT+U increment 3, H5)
 export import qchem.Hamiltonian.HubbardUTarget;      // what a U estimator does TO the +U term (LinearResponsePlan §3d Q6)
 export import qchem.Hamiltonian.HubbardChannels;    // the +U projectors a linear response perturbs/measures (LinearResponsePlan R0)
@@ -118,6 +119,11 @@ public:
     //! term TYPE: kinetic / Coulomb / XC / local-PP / KB all yes (the default); a spin-orbit
     //! (\f$L=-i\,r\times\nabla\f$) or vector-potential (\f$p\to p+A/c\f$) term answers no.
     virtual bool             PreservesReal () const {return true; }   //!< real basis block ⇒ real matrix?
+    //! \brief WHAT THIS TERM IS, in physics: the roles it plays over the closed \c TermRole list (user rulings 2026-12-20, "Yes to both:
+    //! eight roles, and Outcome from operator-"; CleanCode D-TERMS-OMIT-HF step 3).  Constant per term (a composite answers the union of
+    //! its parts).  What a client does with it: PAIR one Hamiltonian's terms with another's (the ΔH of two Hamiltonians at one D), and
+    //! FILTER them (a climb leaving out the Hartree term asks \c Has(TermRole::Hartree)).  PURE: every term answers.
+    virtual TermRoles        Role() const=0;
 };
 
 //! \brief A PER-IRREP density-dependent term (DFT/fitted Coulomb + \f$V_{xc}\f$): builds ONE irrep's block
@@ -191,6 +197,8 @@ public:
     virtual bool             IsVirialValid () const {return true; }   //!< virial theorem still meaningful?
     //! \copydoc tStatic_HT::PreservesReal
     virtual bool             PreservesReal () const {return true; }   //!< real basis block ⇒ real matrix?
+    //! \copydoc tStatic_HT::Role
+    virtual TermRoles        Role() const=0;
 };
 
 //! \brief A WHOLE-SYSTEM Hartree-Fock term: exact 4-index Coulomb \f$J\f$ / exchange \f$K\f$.
@@ -235,6 +243,8 @@ public:
     virtual bool             IsVirialValid () const {return true; }   //!< virial theorem still meaningful?
     //! \copydoc tStatic_HT::PreservesReal
     virtual bool             PreservesReal () const {return true; }   //!< real basis block ⇒ real matrix?
+    //! \copydoc tStatic_HT::Role
+    virtual TermRoles        Role() const=0;
 };
 
 //! ONE δ's first-order Fock change from ONE term: built by \c TermLinearisation::ForDelta, immutable afterwards.

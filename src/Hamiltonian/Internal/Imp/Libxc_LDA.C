@@ -29,6 +29,17 @@ Libxc_LDA::Libxc_LDA(int id)
 
 bool Libxc_LDA::IsExchangeCorrelation() const {return itsFunc.info->kind==XC_EXCHANGE_CORRELATION;}
 
+TermRoles Libxc_LDA::Role() const
+{
+    switch (itsFunc.info->kind)
+    {
+        case XC_EXCHANGE            : return TermRole::Exchange;
+        case XC_CORRELATION         : return TermRole::Correlation;
+        case XC_EXCHANGE_CORRELATION: return {TermRole::Exchange, TermRole::Correlation};
+    }
+    throw std::logic_error("Libxc_LDA::Role: libxc functional "+std::string(itsFunc.info->name)+" is neither exchange nor correlation");
+}
+
 Libxc_LDA::~Libxc_LDA()
 {
     xc_func_end(&itsFunc);

@@ -1,0 +1,71 @@
+// File: Hamiltonian/TermRole.C  What a Hamiltonian term IS, in physics: the closed list of roles a term plays.
+export module qchem.Hamiltonian.TermRole;
+import std.compat;
+
+export namespace qchem::Hamiltonian
+{
+
+//! \brief ONE PHYSICAL ROLE a Hamiltonian term plays (user rulings 2026-12-20, "Yes to both: eight roles, and Outcome from operator-";
+//! CleanCode D-TERMS-OMIT-HF step 3).
+//!
+//! ★ WHY AN ENUM DOES NOT BREAK THE OPEN-CLOSED PRINCIPLE HERE (user, 2026-12-20): "In general an enum in the public ... breaks the
+//! Open Closed Principle (SOLID::OCP).  IN specific cases it can be fine.  For example if we can imagine based purely on physics
+//! (nothing about grids, approximations, PPs, fit basis sets, exchange functional types) what the complete list or Roles is then we can
+//! use an enum without breaking SOLID::OCP.  New term types always implement *existing* roles."  So the list names PHYSICS only, and
+//! a new term (a new grid, fit, PP flavour or functional) answers roles already here:
+//!  - \c Kinetic          the electrons' kinetic (and, for Dirac, rest-mass) energy;
+//!  - \c ElectronNuclear  the electrons in the nuclei's field, a pseudopotential (local or non-local) included;
+//!  - \c NuclearNuclear   the nuclei's own repulsion (Ewald in a cell);
+//!  - \c Hartree          the electrons' classical Coulomb repulsion, however it is built (exact J, a fit, the G-space field);
+//!  - \c Exchange         exact exchange and DFT exchange alike;
+//!  - \c Correlation      DFT correlation, and dispersion (D3) with it;
+//!  - \c Hubbard          an on-site / inter-site occupation correction: +U, +V, +J;
+//!  - \c External         anything from outside the system: an applied field, solvation, embedding.
+//! A term may play SEVERAL roles (\c TermRoles): a jointly-coded exchange-correlation functional plays {Exchange, Correlation}, and a
+//! periodic G = 0 combination, which only converges as a sum, would play {Hartree, ElectronNuclear, NuclearNuclear}.
+enum class TermRole : std::uint8_t {Kinetic, ElectronNuclear, NuclearNuclear, Hartree, Exchange, Correlation, Hubbard, External};
+inline constexpr std::size_t NumTermRoles=8;   //!< how many TermRole values there are (the TermRoles bit set's width)
+
+//! The role's name, as a report prints it.
+constexpr std::string_view Name(TermRole r)
+{
+    switch (r)
+    {
+        case TermRole::Kinetic        : return "Kinetic";
+        case TermRole::ElectronNuclear: return "ElectronNuclear";
+        case TermRole::NuclearNuclear : return "NuclearNuclear";
+        case TermRole::Hartree        : return "Hartree";
+        case TermRole::Exchange       : return "Exchange";
+        case TermRole::Correlation    : return "Correlation";
+        case TermRole::Hubbard        : return "Hubbard";
+        case TermRole::External       : return "External";
+    }
+    return "?";
+}
+
+//! \brief THE SET OF ROLES one term plays (what \c Role() on a term face answers): a small value type over the closed \c TermRole list.
+//! A filter asks \c Has (the climb's "leave out the Hartree term" is \c Has(TermRole::Hartree)); a composite term answers the union of
+//! its parts (\c operator|).  One role converts implicitly, so a term playing one role writes `return TermRole::Kinetic;`.
+class TermRoles
+{
+public:
+    constexpr TermRoles() = default;   //!< no role (only a not-yet-filled value: every term answers at least one)
+    constexpr TermRoles(TermRole r) : itsBits(Bit(r)) {}
+    constexpr TermRoles(std::initializer_list<TermRole> rs) {for (TermRole r : rs) itsBits|=Bit(r);}
+
+    constexpr bool Has    (TermRole r) const {return (itsBits & Bit(r))!=0;}
+    constexpr bool IsEmpty()           const {return itsBits==0;}
+    constexpr TermRoles& operator|=(const TermRoles& b)       {itsBits|=b.itsBits; return *this;}
+    constexpr TermRoles  operator| (const TermRoles& b) const {TermRoles u(*this); return u|=b;}
+    constexpr bool operator==(const TermRoles&) const = default;
+
+private:
+    static constexpr std::uint8_t Bit(TermRole r) {return static_cast<std::uint8_t>(1u << static_cast<unsigned>(r));}
+    static_assert(NumTermRoles<=8, "TermRoles holds its roles in one byte");
+    std::uint8_t itsBits=0;
+};
+
+//! The set as a report prints it, e.g. "{Exchange, Correlation}"; "{}" when empty.
+std::string ToString(const TermRoles& rs);
+
+} //namespace

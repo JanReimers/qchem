@@ -3,6 +3,7 @@ export module qchem.Hamiltonian.Internal.GGAFunctional;
 import std.compat;
 import qchem.Streamable;
 export import qchem.Types;   // rvec_t -- the batch records
+export import qchem.Hamiltonian.TermRole;   // TermRoles: what Role() answers
 
 export namespace qchem::Hamiltonian
 {
@@ -81,6 +82,8 @@ public:
     //! build the GGA term with a density-gradient sampler, which then builds and caches \f$\nabla\rho\f$ at \c RefreshForDensity.
     //! The TYPE already says it (an \c ExFunctional answers false); the query lets a factory or a report ask either face the same way.
     virtual bool ConsumesDensityGradient() const final {return true;}
+    //! \copydoc ExFunctional::Role
+    virtual TermRoles Role() const=0;
 };
 
 //! \brief THE FORGOTTEN-GRADIENT DETECTOR, a live check the GGA term runs once per refresh (user, 2026-11-20: "I have no problem if want to
@@ -105,6 +108,8 @@ public:
     virtual void Evaluate(const GGAInput& in, GGAOutput& out) const {for (const auto& p : itsParts) p->Evaluate(in,out);}
     virtual void EvaluateKernel(const GGAInput& in, GGAKernel& out) const {for (const auto& p : itsParts) p->EvaluateKernel(in,out);}
     virtual std::ostream& Write(std::ostream& os) const {for (const auto& p : itsParts) p->Write(os); return os;}
+    //! The union of the parts' roles (GGA_X_PBE + GGA_C_PBE: {Exchange, Correlation}).
+    virtual TermRoles Role() const {TermRoles r; for (const auto& p : itsParts) r|=p->Role(); return r;}
 
 private:
     std::vector<std::shared_ptr<const GGAFunctional>> itsParts;
@@ -146,6 +151,7 @@ public:
             for (size_t i=0;i<6;i++) {out.rs[i][g]+=itsW*mine.rs[i][g]; out.ss[i][g]+=itsW*mine.ss[i][g];}
         }
     }
+    virtual TermRoles Role() const {return itsPart->Role();}   //!< a weight changes no role
     virtual std::ostream& Write(std::ostream& os) const {os << itsW << " x "; return itsPart->Write(os);}
 
 private:

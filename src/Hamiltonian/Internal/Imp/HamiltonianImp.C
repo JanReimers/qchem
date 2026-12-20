@@ -17,6 +17,15 @@ import qchem.Hamiltonian.Internal.Term;   // tHT_RangeAuditor: the quotient rang
 namespace qchem::Hamiltonian
 {
 
+//! EVERY TERM PLAYS A ROLE (user rulings 2026-12-20; CleanCode D-TERMS-OMIT-HF step 3): THROWS, naming the term, when \a t answers none.
+//! Checked once, at Add, so a term the pairing or a role filter could not place never reaches a Hamiltonian.
+template <class Term> static void RequireARole(const Term& t)
+{
+    if (!t.Role().IsEmpty()) return;
+    std::ostringstream os; t.Write(os);
+    throw std::logic_error("tHamiltonianImp::Add: a term plays no TermRole (every term answers at least one): "+os.str());
+}
+
 template <class T> tHamiltonianImp<T>::tHamiltonianImp(SpinGroup g)
     : itsSpinGroup(g)
     , itsIsRelativistic(false)
@@ -24,7 +33,8 @@ template <class T> tHamiltonianImp<T>::tHamiltonianImp(SpinGroup g)
 
 template <class T> void tHamiltonianImp<T>::Add(tStatic_HT<T>* p)
 {
-    itsSHTs.push_back(std::unique_ptr<tStatic_HT<T>>(p));
+    itsSHTs.push_back(std::unique_ptr<tStatic_HT<T>>(p));   // owned first, so a refusal below leaks nothing
+    RequireARole(*p);
     // AND, not OR: the virial holds only if EVERY term is Coulombic (V1.27).  One PP term kills it.
     itsIsVirialValid  = itsIsVirialValid  && p->IsVirialValid();
     itsIsRelativistic = itsIsRelativistic || p->IsRelativistic();
@@ -129,7 +139,8 @@ template <class T> std::unique_ptr<ResponseKernel<T>> tHamiltonianImp<T>::MakeRe
 
 template <class T> void tHamiltonianImp<T>::Add(tDynamic_HT<T>* p)
 {
-    itsDHTs.push_back(std::shared_ptr<tDynamic_HT<T>>(p));
+    itsDHTs.push_back(std::shared_ptr<tDynamic_HT<T>>(p));   // owned first, so a refusal below leaks nothing
+    RequireARole(*p);
     // AND, not OR: the virial holds only if EVERY term is Coulombic (V1.27).  One PP term kills it.
     itsIsVirialValid  = itsIsVirialValid  && p->IsVirialValid();
     itsIsRelativistic = itsIsRelativistic || p->IsRelativistic();
@@ -199,7 +210,8 @@ template <class T> double tHamiltonianImp<T>::DeltaRho(const ρ* in, const ρ* o
 
 template <class T> void tHamiltonianImp<T>::Add(tDynamic_HF_HT<T>* p)
 {
-    itsHF_HTs.push_back(std::unique_ptr<tDynamic_HF_HT<T>>(p));
+    itsHF_HTs.push_back(std::unique_ptr<tDynamic_HF_HT<T>>(p));   // owned first, so a refusal below leaks nothing
+    RequireARole(*p);
     // AND, not OR: the virial holds only if EVERY term is Coulombic (V1.27).  One PP term kills it.
     itsIsVirialValid  = itsIsVirialValid  && p->IsVirialValid();
     itsIsRelativistic = itsIsRelativistic || p->IsRelativistic();
@@ -417,6 +429,12 @@ template <class T> std::string TermView<T>::Label() const
     for (std::string line; std::getline(in, line); )
         if (const auto b=line.find_first_not_of(" \t"); b!=std::string::npos) return line.substr(b);
     return {};
+}
+template <class T> TermRoles TermView<T>::Role() const
+{
+    if (itsStatic)  return itsStatic ->Role();
+    if (itsDynamic) return itsDynamic->Role();
+    return itsHF->Role();
 }
 template <class T> void TermView<T>::GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const
 {

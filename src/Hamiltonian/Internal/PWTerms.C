@@ -101,6 +101,7 @@ public:
     virtual TermRangeAudit AuditRange(const robs_t* bs, const Spin& s, const mat_t<double>& v, const rvec_t& l) const override;
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
     virtual std::ostream& Write(std::ostream&) const override;
+    virtual TermRoles Role() const override {return TermRole::ElectronNuclear;}   //!< the short-range local pseudopotential
 private:
     virtual chmat_t MakeMatrix(const cobs_t*, const Spin&) const override;
     virtual rsmat_t MakeMatrix(const robs_t*, const Spin&) const override;    // Step 3c: the real TRIM block (V1.35: an overload)
@@ -173,6 +174,7 @@ public:
     virtual TermRangeAudit AuditRange(const robs_t* bs, const Spin& s, const mat_t<double>& v, const rvec_t& l) const override;
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
     virtual std::ostream& Write(std::ostream&) const override;
+    virtual TermRoles Role() const override {return TermRole::ElectronNuclear;}   //!< the KB projectors
 private:
     virtual chmat_t MakeMatrix(const cobs_t*, const Spin&) const override;
     virtual rsmat_t MakeMatrix(const robs_t*, const Spin&) const override;    // Step 3c: the real TRIM block (V1.35: an overload)
@@ -244,6 +246,7 @@ public:
     Ven_PP_Long(const st_t& st, const Pseudopotential::LocalPotential* loc, double numElectrons);
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
     virtual std::ostream& Write(std::ostream&) const override;
+    virtual TermRoles Role() const override {return TermRole::ElectronNuclear;}   //!< the long-range local pseudopotential
 private:
     virtual chmat_t MakeMatrix(const cobs_t*, const Spin&) const override;
     virtual rsmat_t MakeMatrix(const robs_t*, const Spin&) const override;    // Step 3c: the real TRIM block (V1.35: an overload)
@@ -400,6 +403,7 @@ public:
     //! The spins the Fock loop asks for: the imposed subgroup's (V1.41 stage 3: BuildBlocks builds exactly these).
     virtual std::vector<Spin> BlockSpins() const override {return SpinIrreps(itsGroup);}
     virtual std::ostream& Write(std::ostream&) const override;
+    virtual TermRoles Role() const override {return itsXc->Role();}   //!< the functional's own: Slater alone is {Exchange}
     //! \brief THE RESPONSE (doc/LinearResponsePlan.md R2/H3): \f$\delta v^\sigma(r_g)=\sum_{\sigma'}f_{xc}^{\sigma\sigma'}(\rho_{0\uparrow},
     //! \rho_{0\downarrow})\,\delta\rho_{\sigma'}(r_g)\f$, gathered by the SAME adjoint as \f$v_{xc}\f$ -- so the response is the derivative of
     //! exactly the operator the SCF used.  The kernel arrays at \a D0 live in the returned linearisation; δρ is sampled per δ, uncached
