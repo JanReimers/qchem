@@ -23,6 +23,7 @@ import qchem.Structure;
 import qchem.Parallel;                         // ScopedWorkerThreads (the serial-vs-threaded bit gate)
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
@@ -213,9 +214,9 @@ void SphericalBlocksAreElementwise(const char* what, const std::string& file)
         const auto t1=std::chrono::steady_clock::now();
         double dR=0, sR=0, dO=0, sO=0;
         for (size_t ic=0;ic<ecd->size();ic++) for (size_t ia=0;ia<N;ia++) for (size_t ib=ia;ib<N;ib++)
-        {   const double ref=e->RepulsionThreeC(ia, *e, ib, *ecd, ic); dR=std::max(dR,std::fabs(R.dense[ic](ia,ib)-ref)); sR=std::max(sR,std::fabs(ref)); }
+        {   const double ref=e->RepulsionThreeC(ia, *e, ib, *ecd, ic); dR=qchem::NanMax(dR,std::fabs(R.dense[ic](ia,ib)-ref)); sR=qchem::NanMax(sR,std::fabs(ref)); }
         for (size_t ic=0;ic<esf->size();ic++) for (size_t ia=0;ia<N;ia++) for (size_t ib=ia;ib<N;ib++)
-        {   const double ref=e->OverlapThreeC(ia, *e, ib, *esf, ic); dO=std::max(dO,std::fabs(O.dense[ic](ia,ib)-ref)); sO=std::max(sO,std::fabs(ref)); }
+        {   const double ref=e->OverlapThreeC(ia, *e, ib, *esf, ic); dO=qchem::NanMax(dO,std::fabs(O.dense[ic](ia,ib)-ref)); sO=qchem::NanMax(sO,std::fabs(ref)); }
         const double elementwise=std::chrono::duration<double>(std::chrono::steady_clock::now()-t1).count();
         // The species field: a GTH-like operator (polynomial x Gaussian) on each atom, and the Gaussian charge's Coulomb.
         double dF=0, sF=0, dQ=0, sQ=0;
@@ -228,8 +229,8 @@ void SphericalBlocksAreElementwise(const char* what, const std::string& file)
             for (size_t i=0;i<N;i++) for (size_t j=i;j<N;j++)
             {
                 const double f=e->OperatorThreeC(i,j,g), q=e->RepulsionThreeC(i,j,a.R,2.3);
-                dF=std::max(dF,std::fabs(F[i*N+j]-f)); sF=std::max(sF,std::fabs(f));
-                dQ=std::max(dQ,std::fabs(Q[i*N+j]-q)); sQ=std::max(sQ,std::fabs(q));
+                dF=qchem::NanMax(dF,std::fabs(F[i*N+j]-f)); sF=qchem::NanMax(sF,std::fabs(f));
+                dQ=qchem::NanMax(dQ,std::fabs(Q[i*N+j]-q)); sQ=qchem::NanMax(sQ,std::fabs(q));
             }
         }
         std::printf("  [3C spherical blocks] %-12s N %zu: Repulsion3C %.1e of %.1e, Overlap3C %.1e of %.1e, field %.1e of %.1e, charge %.1e of %.1e; "

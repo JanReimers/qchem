@@ -19,6 +19,7 @@ import qchem.Symmetry.Representation;
 import qchem.Structure;
 import qchem.Types;
 import qchem.Blaze;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian::PG_Cart;
 
@@ -31,7 +32,7 @@ rsmat_t RandomSymmetric(size_t n, unsigned seed)
     for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) X(i,j)=u(g);
     return blazem::declsym(0.5*(X+blazem::trans(X)));
 }
-double MaxAbs(const rmat_t& A) {double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=std::max(m,std::fabs(A(i,j))); return m;}
+double MaxAbs(const rmat_t& A) {double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m,std::fabs(A(i,j))); return m;}
 double Trace(const rmat_t& A) {double t=0; for (size_t i=0;i<A.rows();i++) t+=A(i,i); return t;}
 }
 

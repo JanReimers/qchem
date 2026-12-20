@@ -22,6 +22,7 @@ import qchem.ScalarFunction;
 import qchem.Structure;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::FieldRange;
@@ -112,7 +113,7 @@ std::shared_ptr<Molecule> TwoSpecies()
 double MaxDiff(const rsmat_t& a, const rsmat_t& b)
 {
     double d=0;
-    for (size_t i=0;i<a.rows();i++) for (size_t j=0;j<a.columns();j++) d=std::max(d,std::fabs(a(i,j)-b(i,j)));
+    for (size_t i=0;i<a.rows();i++) for (size_t j=0;j<a.columns();j++) d=qchem::NanMax(d,std::fabs(a(i,j)-b(i,j)));
     return d;
 }
 
@@ -191,7 +192,7 @@ TEST(PP_ClosedForm, CartesianPullbacksAreTheFiniteDifferenceOfItsOwnMatricesAndT
                                        const IBS b(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{0.45,1.6}, 2, m.get()); return value(b, m.get()); };
                 const double fd=(at(h)-at(-h))/(2*h), an = k==0 ? F[A].x : k==1 ? F[A].y : F[A].z;
                 EXPECT_NEAR(an, fd, 2e-6*std::max(1.0,std::fabs(fd))) << what << ", atom " << A << " axis " << k;
-                largest=std::max(largest, std::fabs(fd));
+                largest=qchem::NanMax(largest, std::fabs(fd));
             }
         }
         EXPECT_GT(largest, 1e-2) << what << " moves with the atoms";

@@ -27,6 +27,7 @@ import qchem.Mesh.Maker;              // qcMesh::SymmetrySource (the imposed-GGA
 import qchem.Symmetry.SymOp;
 import qchem.ChargeDensity.TransitionDensity;   // the molecular q = 0 transition density (the response faces' gate)
 import qchem.Symmetry.SelectionRule;            // Invariant
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 using namespace qchem::ChargeDensity;
 
@@ -83,7 +84,7 @@ struct Rig
     }
 };
 
-double MaxAbs(const rvec_t& v) {double m=0.0; for (double x : v) m=std::max(m,std::fabs(x)); return m;}
+double MaxAbs(const rvec_t& v) {double m=0.0; for (double x : v) m=qchem::NanMax(m,std::fabs(x)); return m;}
 } //anon
 
 TEST(SinglesSampler, TheRealDeltaFitterVendsTheForward)
@@ -114,7 +115,7 @@ TEST(SinglesSampler, TheForwardRhoIsThePointwiseOneElementwise)
     size_t nZeroW=0, nDiffAtZeroW=0;
     for (size_t g=0; g<ref.size(); g++)
     {
-        if (w[g]!=0.0) {worst=std::max(worst, std::fabs(rho[g]-ref[g])); continue;}
+        if (w[g]!=0.0) {worst=qchem::NanMax(worst, std::fabs(rho[g]-ref[g])); continue;}
         nZeroW++;
         if (rho[g]!=ref[g]) nDiffAtZeroW++;
         EXPECT_EQ(ref[g], 0.0) << "the pointwise δ fit at a zero-weight point is 0/0 -> 0 (point " << g << ")";
@@ -139,8 +140,8 @@ TEST(SinglesSampler, TheHxcFromTheForwardRhoIsThePointwiseOnesElementwise)
     double scale=0.0, worst=0.0;
     for (size_t i=0; i<H.rows(); i++) for (size_t j=0; j<H.columns(); j++)
     {
-        scale=std::max(scale, std::fabs(Href(i,j)));
-        worst=std::max(worst, std::fabs(H(i,j)-Href(i,j)));
+        scale=qchem::NanMax(scale, std::fabs(Href(i,j)));
+        worst=qchem::NanMax(worst, std::fabs(H(i,j)-Href(i,j)));
     }
     std::printf("  [singles H_xc] n %zu, max|H| %.3e, max|ΔH| %.3e\n", H.rows(), scale, worst);
     ASSERT_GT(scale, 1e-3);
@@ -176,8 +177,8 @@ TEST(SinglesGradientSampler, TheGradientIsTheDensitysOwnByCentralDifference)
             const double d1=((*rig.cd)(r+e[k])-(*rig.cd)(r-e[k]))/(2.0*h);
             const double d2=((*rig.cd)(r+2.0*e[k])-(*rig.cd)(r-2.0*e[k]))/(4.0*h);
             const double fd=(4.0*d1-d2)/3.0;   // Richardson: O(h⁴)
-            worst=std::max(worst, std::fabs(an[k]-fd));
-            scale=std::max(scale, std::fabs(fd));
+            worst=qchem::NanMax(worst, std::fabs(an[k]-fd));
+            scale=qchem::NanMax(scale, std::fabs(fd));
         }
         EXPECT_EQ(gUp[g].x, gDn[g].x) << "a spin-agnostic density splits its gradient evenly";
         n++;
@@ -222,14 +223,14 @@ TEST(SinglesGradientSampler, ItsRhoAndItsZeroWGatherAreTheLDAStrategys)
     const rvec_t r0=lda->Rho(rig.cd.get()), r1=gga->Rho(rig.cd.get());
     ASSERT_EQ(r0.size(), r1.size());
     double worst=0.0;
-    for (size_t g=0; g<r0.size(); g++) worst=std::max(worst, std::fabs(r0[g]-r1[g]));
+    for (size_t g=0; g<r0.size(); g++) worst=qchem::NanMax(worst, std::fabs(r0[g]-r1[g]));
     EXPECT_LE(worst, 1e-15*MaxAbs(r0)) << "ρ = ρ↑ + ρ↓ off the spin cache is the LDA strategy's ρ (ρ/2 + ρ/2)";
     rvec_t v(r0.size());
     for (size_t g=0; g<v.size(); g++) v[g]=-std::cbrt(std::max(r0[g],0.0));
     const hmat_t<double> H0=lda->Matrix(rig.block, v);
     const hmat_t<double> H1=gga->Matrix(rig.block, v, rvec3vec_t(v.size(), rvec3_t(0,0,0)));
     double dh=0.0, sc=0.0;
-    for (size_t i=0; i<H0.rows(); i++) for (size_t j=0; j<H0.columns(); j++) {dh=std::max(dh, std::fabs(H0(i,j)-H1(i,j))); sc=std::max(sc, std::fabs(H0(i,j)));}
+    for (size_t i=0; i<H0.rows(); i++) for (size_t j=0; j<H0.columns(); j++) {dh=qchem::NanMax(dh, std::fabs(H0(i,j)-H1(i,j))); sc=qchem::NanMax(sc, std::fabs(H0(i,j)));}
     EXPECT_LE(dh, 1e-14*sc) << "a zero w adds nothing: the {v, 0} gather is the LDA one";
 }
 
@@ -345,10 +346,10 @@ TEST(SinglesGradientSampler, AMoleculesTransitionDensityIsSampledAsItsGroundStat
     double big=0.0, d=0.0, bigG=0.0, dG=0.0;
     for (size_t g=0; g<N; g++)
     {
-        big=std::max(big, std::fabs(rho[g])); d=std::max(d, std::fabs(drho[g]-rho[g]));
+        big=qchem::NanMax(big, std::fabs(rho[g])); d=qchem::NanMax(d, std::fabs(drho[g]-rho[g]));
         const rvec3_t gr=gUp[g]+gDn[g];
         const double a[3]={gr.x, gr.y, gr.z};
-        for (size_t k=0;k<3;k++) {bigG=std::max(bigG, std::fabs(a[k])); dG=std::max(dG, std::fabs(dgrad[k][g]-a[k]));}
+        for (size_t k=0;k<3;k++) {bigG=qchem::NanMax(bigG, std::fabs(a[k])); dG=qchem::NanMax(dG, std::fabs(dgrad[k][g]-a[k]));}
     }
     ASSERT_GT(big, 1e-2);
     EXPECT_LE(d,  1e-12*big)  << "δρ is the ground-state route's ρ of D = δD";

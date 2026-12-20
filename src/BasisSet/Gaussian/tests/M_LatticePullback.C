@@ -32,6 +32,7 @@ import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.UnitCell;
 import qchem.Structure;
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
@@ -159,8 +160,8 @@ void PullbacksAreTheFiniteDifference(const Fixture& x)
     {
         std::printf("  [lattice pullback] %-22s %-10s S: analytic % .10e FD % .10e diff %.2e   T: analytic % .10e FD % .10e diff %.2e\n",
                     x.what, what, anS, fd.S, anS-fd.S, anT, fd.T, anT-fd.T);
-        bigS=std::max(bigS,std::fabs(fd.S)); worstS=std::max(worstS,std::fabs(anS-fd.S));
-        bigT=std::max(bigT,std::fabs(fd.T)); worstT=std::max(worstT,std::fabs(anT-fd.T));
+        bigS=qchem::NanMax(bigS,std::fabs(fd.S)); worstS=qchem::NanMax(worstS,std::fabs(anS-fd.S));
+        bigT=qchem::NanMax(bigT,std::fabs(fd.T)); worstT=qchem::NanMax(worstT,std::fabs(anT-fd.T));
     };
     const double h=1e-3;
     for (size_t a=0;a<x.atoms.size();a++)
@@ -233,8 +234,8 @@ void LibcintImagesAreTheEnergyEnginesImages(const Fixture& x)
                     {
                         if (P[p]>Q[q]) continue;   // the lower triangle holds conj(M_ji), the image -n0's
                         const double mnd=std::real(dcmplx(M(P[p],Q[q])));
-                        big=std::max(big,std::fabs(mnd));
-                        worst=std::max(worst,std::fabs(mnd-V(p,q)));
+                        big=qchem::NanMax(big,std::fabs(mnd));
+                        worst=qchem::NanMax(worst,std::fabs(mnd-V(p,q)));
                     }
                 }
         }
@@ -316,8 +317,8 @@ void PPPullbacksAreTheFiniteDifference(const Fixture& x, bool full=true)
     {
         std::printf("  [PP pullback] %-22s %-10s g: analytic % .10e FD % .10e diff %.2e   local: analytic % .10e FD % .10e diff %.2e\n",
                     x.what, what, anG, fd.S, anG-fd.S, anL, fd.T, anL-fd.T);
-        bigG=std::max(bigG,std::fabs(fd.S)); worstG=std::max(worstG,std::fabs(anG-fd.S));
-        bigL=std::max(bigL,std::fabs(fd.T)); worstL=std::max(worstL,std::fabs(anL-fd.T));
+        bigG=qchem::NanMax(bigG,std::fabs(fd.S)); worstG=qchem::NanMax(worstG,std::fabs(anG-fd.S));
+        bigL=qchem::NanMax(bigL,std::fabs(fd.T)); worstL=qchem::NanMax(worstL,std::fabs(anL-fd.T));
     };
     const double h=1e-3;
     for (size_t a=0;a<(full ? x.atoms.size() : 1);a++)
@@ -395,7 +396,7 @@ void PointPullbackIsTheFiniteDifference(const Fixture& x)
     auto tally=[&](const char* what, double an, double fd)
     {
         std::printf("  [point pullback] %-22s %-14s analytic % .10e  FD % .10e  diff %.2e\n", x.what, what, an, fd, an-fd);
-        big=std::max(big,std::fabs(fd)); worst=std::max(worst,std::fabs(an-fd));
+        big=qchem::NanMax(big,std::fabs(fd)); worst=qchem::NanMax(worst,std::fabs(an-fd));
     };
     auto rich=[](auto E, double hh){ auto ce=[&](double s){ return (E(s)-E(-s))/(2*s); }; return (4.0*ce(0.5*hh)-ce(hh))/3.0; };
     for (size_t a=0;a<x.atoms.size();a++)
@@ -484,8 +485,8 @@ void PointPullbackGGAIsTheFiniteDifference(const Fixture& x)
         const auto g0=lc->BlochPointPullbackGGA(P0, c, rvec3vec_t(P0.size(), rvec3_t(0,0,0)), D, PhaseOf(kNonTRIM), cell, &cell);
         const auto l0=lc->BlochPointPullback(P0, c, D, PhaseOf(kNonTRIM), cell, &cell);
         double d=0.0, s=0.0;
-        for (size_t a=0;a<x.atoms.size();a++) for (int k=0;k<3;k++) { d=std::max(d,std::fabs(Comp(g0.gradient[a],k)-Comp(l0.gradient[a],k))); s=std::max(s,std::fabs(Comp(l0.gradient[a],k))); }
-        for (int u=1;u<=3;u++) for (int v=1;v<=3;v++) d=std::max(d,std::fabs(g0.moment(u,v)-l0.moment(u,v)));
+        for (size_t a=0;a<x.atoms.size();a++) for (int k=0;k<3;k++) { d=qchem::NanMax(d,std::fabs(Comp(g0.gradient[a],k)-Comp(l0.gradient[a],k))); s=qchem::NanMax(s,std::fabs(Comp(l0.gradient[a],k))); }
+        for (int u=1;u<=3;u++) for (int v=1;v<=3;v++) d=qchem::NanMax(d,std::fabs(g0.moment(u,v)-l0.moment(u,v)));
         EXPECT_LT(d, 1e-13*std::max(1.0,s)) << x.what << ": at b = 0 the GGA pullback is not the LDA one";
     }
     const double h=1e-3;
@@ -493,7 +494,7 @@ void PointPullbackGGAIsTheFiniteDifference(const Fixture& x)
     auto tally=[&](const char* what, double an, double fd)
     {
         std::printf("  [GGA point pullback] %-22s %-14s analytic % .10e  FD % .10e  diff %.2e\n", x.what, what, an, fd, an-fd);
-        big=std::max(big,std::fabs(fd)); worst=std::max(worst,std::fabs(an-fd));
+        big=qchem::NanMax(big,std::fabs(fd)); worst=qchem::NanMax(worst,std::fabs(an-fd));
     };
     auto rich=[](auto E, double hh){ auto ce=[&](double s){ return (E(s)-E(-s))/(2*s); }; return (4.0*ce(0.5*hh)-ce(hh))/3.0; };
     for (size_t a=0;a<x.atoms.size();a++)
@@ -559,10 +560,10 @@ void FoldedGGAPullbackIsTheSumOfItsBlocks(const Fixture& x)
     const auto f =lc->BlochPointPullbackGGAFolded(pts, c, bq, {{&D1,&P1}, {&D2,&P2}}, cell, &cell);
     double d=0.0, s=0.0;
     for (size_t a=0;a<x.atoms.size();a++) for (int k=0;k<3;k++)
-    { d=std::max(d,std::fabs(Comp(f.gradient[a],k)-Comp(s1.gradient[a],k)-Comp(s2.gradient[a],k))); s=std::max(s,std::fabs(Comp(s1.gradient[a],k))); }
+    { d=qchem::NanMax(d,std::fabs(Comp(f.gradient[a],k)-Comp(s1.gradient[a],k)-Comp(s2.gradient[a],k))); s=qchem::NanMax(s,std::fabs(Comp(s1.gradient[a],k))); }
     for (size_t q=0;q<pts.size();q++) for (int k=0;k<3;k++)
-        d=std::max(d,std::fabs(Comp(f.perPoint[q],k)-Comp(s1.perPoint[q],k)-Comp(s2.perPoint[q],k)));
-    for (int u=1;u<=3;u++) for (int v=1;v<=3;v++) { d=std::max(d,std::fabs(f.moment(u,v)-s1.moment(u,v)-s2.moment(u,v))); s=std::max(s,std::fabs(s1.moment(u,v))); }
+        d=qchem::NanMax(d,std::fabs(Comp(f.perPoint[q],k)-Comp(s1.perPoint[q],k)-Comp(s2.perPoint[q],k)));
+    for (int u=1;u<=3;u++) for (int v=1;v<=3;v++) { d=qchem::NanMax(d,std::fabs(f.moment(u,v)-s1.moment(u,v)-s2.moment(u,v))); s=qchem::NanMax(s,std::fabs(s1.moment(u,v))); }
     ASSERT_GT(s, 1e-4) << x.what << ": a vanishing pullback cannot show the fold is wired";
     // Roundoff only: the fold sums its terms' weights per (point, image) before one multiply, the two calls multiply then add, over
     // ~16 points x the images x the functions (~1e4 terms of eps 1e-16 each).
