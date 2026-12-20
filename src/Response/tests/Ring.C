@@ -24,6 +24,7 @@ import qchem.Response.Probe;
 import qchem.Symmetry.Factory;   // BlochFactory
 import qchem.Symmetry.Irrep;
 import qchem.Blaze;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::Response;
@@ -320,7 +321,7 @@ MeshShift ShiftBy(const Reference& ref, ivec3_t Nq, ivec3_t steps)
 }
 double MaxDiff(const cmat_t& a, const cmat_t& b)
 {
-    double d=0; for (size_t i=0;i<a.rows();i++) for (size_t j=0;j<a.columns();j++) d=std::max(d, std::abs(a(i,j)-b(i,j)));
+    double d=0; for (size_t i=0;i<a.rows();i++) for (size_t j=0;j<a.columns();j++) d=qchem::NanMax(d, std::abs(a(i,j)-b(i,j)));
     return d;
 }
 } // namespace
