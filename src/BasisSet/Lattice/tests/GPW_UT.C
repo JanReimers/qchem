@@ -460,6 +460,35 @@ TEST(GPW, AnalyticCollocationCrystalChargeConservation)
 //       identity through the level ladder: per level the grid quadrature is Parseval-exact against the
 //       spectrally-restricted V_l, and the nested G-space combine matches the per-pair level assignment, so
 //       the multigrid density and multigrid KS matrix are exact adjoints too.
+// THREAD-COUNT IDENTITY OF THE PAIR SCATTER (lane S 2026-12-19, OpenWork §4 G9): the scatter's work units (box-task chunks of a set-pair
+// group) and its accumulator bins are fixed, independent of the thread count, and the bins fold in index order, so rho is BIT-IDENTICAL
+// at 1, 3 and 4 threads.  Two atoms in a small cell at a complex k, so there are several groups, many box tasks and live phases.
+TEST(GPW, PairScatterIsBitIdenticalAcrossThreads)
+{
+    UnitCell cell(7.0);
+    cell.AddAtom(14,{0.1,0.2,0.3});
+    cell.AddAtom(14,{0.6,0.55,0.7});
+    std::shared_ptr<const Real_BS> mol = MakeBasis(cell);
+    GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, /*densityEcut*/12.0);
+    const GPW_Evaluator& ev=gpw;
+    const auto* lat=dynamic_cast<const BasisSet::Gaussian::Periodic_Gaussian_IBS*>(OrbitalBlock<Real_OIBS>(*mol));
+    ASSERT_TRUE(lat);
+    const ivec3_t N=ev.DensityGrid().FFTGrid();
+    const size_t  n=ev.size();
+    auto phase=[](const ivec3_t& m)->dcmplx { return std::exp(dcmplx(0.0, 2.0*M_PI*(0.25*m.x-0.125*m.y))); };
+    chmat_t D(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)= i==j ? dcmplx(1.0+0.1*i) : dcmplx(0.3/(1.0+i+j), 0.05*std::sin(double(i)-2.0*j));
+    const double ecut=ev.DensityGrid().Ecut();
+    rvec_t r1, r3, r4;
+    { const ScopedWorkerThreads t(1); r1=lat->CollocateDensity(D, phase, cell, {N}, {ecut}, TheScreener())[0]; }
+    { const ScopedWorkerThreads t(3); r3=lat->CollocateDensity(D, phase, cell, {N}, {ecut}, TheScreener())[0]; }
+    { const ScopedWorkerThreads t(4); r4=lat->CollocateDensity(D, phase, cell, {N}, {ecut}, TheScreener())[0]; }
+    ASSERT_EQ(r1.size(), r4.size());
+    double mx=0.0; for (double v : r1) mx=std::max(mx, std::abs(v));
+    ASSERT_GT(mx, 1e-3) << "a live density";
+    for (size_t p=0;p<r1.size();p++) { ASSERT_EQ(r1[p], r3[p]) << "point " << p << " (3 threads)"; ASSERT_EQ(r1[p], r4[p]) << "point " << p << " (4 threads)"; }
+}
+
 TEST(GPW, AnalyticIntegrateBackAdjoint)
 {
     const double a=12.0;

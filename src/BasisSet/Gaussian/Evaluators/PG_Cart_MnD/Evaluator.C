@@ -3483,7 +3483,7 @@ public:
         const std::optional<CP2KList> cp2kList = CP2KTaskListOn() ? std::optional<CP2KList>(CP2KList{CP2KTaskListRadii(), itsPGTol.cp2kTaskList.epsRhoRspace})
                                                                    : std::nullopt;
         const CP2KList* cp2k = cp2kList ? &*cp2kList : nullptr;   // CP2K's task list (GPWTolerances::CP2KTaskList), else qchem's
-        auto scatterGroup=[&](size_t g, std::vector<rvec_t>& dst)
+        auto scatterGroup=[&](size_t g, size_t t0, size_t t1, std::vector<rvec_t>& dst)   // the group's box tasks [t0, t1)
         {
             const std::vector<size_t>& mem=spg.members[g];
             std::vector<ScatterMember> M(mem.size());
@@ -3538,8 +3538,9 @@ public:
             const size_t sA = cp2k ? cp2k->R.setOfLMultiplet[sprs[mem[m0]].first]  : 0;   // CP2K's set radii (its task list only)
             const size_t sB = cp2k ? cp2k->R.setOfLMultiplet[sprs[mem[m0]].second] : 0;
             const std::vector<BoxTask>& tasks=tl[mem[m0]].tasks;       // every member's (SetPairTaskGroups checked it)
-            for (const BoxTask& task : tasks)                           // the hoisted geometry (see BoxTasks)
+            for (size_t it=t0; it<std::min(t1, tasks.size()); it++)    // the hoisted geometry (see BoxTasks)
             {
+                const BoxTask& task=tasks[it];
                 const ivec3_t& n=task.n; const rvec3_t& Roff=task.Roff;
                 const double pf=task.pf;                                 // screen (1), shared by the set pair
                 // ONE phase query per TASK: the offset phase is a property of n (bit-identical to asking per component pair).
@@ -3650,58 +3651,69 @@ public:
                     }
             }
         };
-#ifdef QCHEM_OPENMP
-        if (const int nthreads=PairThreads(); nthreads>1)
+        // THE FIXED PARTITION (lane S 2026-12-19, OpenWork §4 G9; it replaces the per-thread round-robin of whole set-pair groups, which
+        // the census found serialising on LiCoO2 k222: a few groups, one dominant, ~4 of 12 cores).  The work unit is a CHUNK of one
+        // group's box tasks (at most kScatterTasksPerUnit), the units listed in the groups' longest-first order; unit u goes to accumulator
+        // BIN u % kScatterBins, a bin runs its units in list order on ONE thread (bins are handed to threads dynamically), and the bins
+        // are folded into rho in INDEX order.  Neither the units nor the bins depend on the thread count, so rho is BIT-IDENTICAL at any
+        // thread count, the serial run included (it walks the same bins); the price was one roundoff move against the old serial order.
+        // (History: until 2026-10-30 a dynamic schedule folded per-thread accumulators in arrival order, a run-to-run change at a fixed
+        // thread count; then a fixed round-robin of whole groups per thread, deterministic per count but not across counts.)
+        const std::vector<ScatterUnit> units=ScatterUnits(spg, tl);
+        const size_t nbin=std::min(kScatterBins, units.size());
+        std::vector<std::vector<rvec_t>> bins(nbin, std::vector<rvec_t>(K));
+        auto runBin=[&](size_t c)
         {
-            // OpenMP over the LMultiplet pairs.  Each thread owns a PRIVATE level-density accumulator `mine`
-            // (declared inside the parallel region -> genuinely thread-local, so no omp_get_thread_num /
-            // <omp.h> needed), scatters its share into it, then folds it into the shared rho under a
-            // critical section (the "per-thread accumulators + reduce").  The reduction reorders the
-            // cross-pair grid sums, so a threaded run drifts a few ULPs from serial -- accepted; the Si
-            // bit-anchors always run serial (QCHEM_OPENMP_THREADS unset -> nthreads==1 -> the branch below).
-            // LONGEST FIRST (plan 3c reason 2): the task list already knows each LMultiplet pair's size, so the
-            // dynamic loop cannot end on its biggest chunk.  Serial keeps the natural order (see BoxTaskOrder).
-            const std::vector<size_t>& order=spg.order;   // set-pair groups, longest first (SetPairTaskGroups)
-            // THROW CONTAINMENT: an exception escaping an OpenMP construct is an instant std::terminate
-            // (the intermittent threaded-NaF abort: "terminate called recursively" -- several workers
-            // throwing at once).  Capture the FIRST worker exception, finish the region, rethrow it
-            // serially -- so a throw surfaces as the ordinary exception it is on the serial path.
-            // RUN-TO-RUN REPRODUCIBLE (OpenWork §3 "The short tier is NOT green at QCHEM_OPENMP_THREADS=4", 2026-10-30): a dynamic
-            // schedule handed LMultiplet pairs to accumulators in a different way every run, and the fold under `omp critical` summed
-            // the accumulators in arrival order -- so the SAME thread count gave a different rho each run (NaF exact resume 3 vs 5
-            // iterations, O2Box 7e-7 Ha, in two 4-thread panels of the same code).  Now accumulator c takes the FIXED round-robin
-            // share q = c, c+n, ... of the longest-first order (balanced: every accumulator gets one of each size class), and the
-            // accumulators are folded in INDEX order after the region.  Deterministic at a fixed thread count; still not
-            // thread-count-invariant (a different n is a different partition), which is the row's other half.
-            const size_t nacc=size_t(nthreads);
-            std::vector<std::vector<rvec_t>> acc(nacc, std::vector<rvec_t>(K));
+            std::vector<rvec_t>& mine=bins[c];
+            for (size_t l=0;l<K;l++) mine[l]=rvec_t(rho[l].size(),0.0);
+            for (size_t u=c;u<units.size();u+=nbin) scatterGroup(units[u].group, units[u].t0, units[u].t1, mine);
+        };
+        RunBins(nbin, runBin);
+        if (census) ReportCollocationCensus(cc,N_L);
+        for (size_t c=0;c<nbin;c++)
+            for (size_t l=0;l<K;l++)
+                for (size_t g=0, m=rho[l].size(); g<m; g++) rho[l][g]+=bins[c][l][g];
+        return rho;
+    }
+    //! The scatter's and gather's fixed work unit: box tasks [t0, t1) of set-pair group \a group (see CollocateDensityFolded).
+    struct ScatterUnit { size_t group, t0, t1; };
+    //! CALIBRATION-FREE PARTITION CONSTANTS (lane S 2026-12-19): they fix the summation order, never a number's accuracy.  64 box tasks a unit
+    //! keeps the per-unit member preparation (O(components^2)) small beside the unit's cubes; 32 bins load-balance 8-16 threads (two to four
+    //! bins each) at 32 accumulator copies of the level grids (1.4 MB each on LiCoO2 k222 DZVP).
+    static constexpr size_t kScatterTasksPerUnit=64, kScatterBins=32;
+    static std::vector<ScatterUnit> ScatterUnits(const SetPairGroups& spg, const std::vector<LMultipletPairTasks>& tl)
+    {
+        std::vector<ScatterUnit> u;
+        for (size_t g : spg.order)                                    // longest first, so the round-robin bins get one of each size class
+        {
+            const size_t nt=tl[spg.members[g].front()].tasks.size();
+            for (size_t t0=0; t0<nt; t0+=kScatterTasksPerUnit) u.push_back({g, t0, std::min(nt, t0+kScatterTasksPerUnit)});
+        }
+        return u;
+    }
+    //! Run \a f(c) for every bin c in [0, n): bins to threads dynamically (each bin on one thread), in order when serial.  The FIRST
+    //! worker exception is rethrown after the region (an exception escaping an OpenMP construct is std::terminate).
+    template <class F> static void RunBins(size_t n, F&& f)
+    {
+#ifdef QCHEM_OPENMP
+        if (const int nthreads=PairThreads(); nthreads>1 && n>1)
+        {
             std::exception_ptr firstEx;
-            #pragma omp parallel for schedule(static,1) num_threads(nthreads)
-            for (size_t c=0;c<nacc;c++)
+            #pragma omp parallel for schedule(dynamic,1) num_threads(nthreads)
+            for (size_t c=0;c<n;c++)
             {
-                std::vector<rvec_t>& mine=acc[c];
-                for (size_t l=0;l<K;l++) mine[l]=rvec_t(rho[l].size(),0.0);
-                for (size_t q=c;q<order.size();q+=nacc)
+                try { f(c); }
+                catch (...)
                 {
-                    try { scatterGroup(order[q],mine); }
-                    catch (...)
-                    {
-                        #pragma omp critical (gpw_pair_throw)
-                        if (!firstEx) firstEx=std::current_exception();
-                    }
+                    #pragma omp critical (gpw_pair_throw)
+                    if (!firstEx) firstEx=std::current_exception();
                 }
             }
             if (firstEx) std::rethrow_exception(firstEx);
-            if (census) ReportCollocationCensus(cc,N_L);
-            for (size_t c=0;c<nacc;c++)
-                for (size_t l=0;l<K;l++)
-                    for (size_t g=0, m=rho[l].size(); g<m; g++) rho[l][g]+=acc[c][l][g];
-            return rho;
+            return;
         }
 #endif
-        for (size_t g=0;g<spg.members.size();g++) scatterGroup(g,rho);       // serial (fixed order: the groups in order of their first LMultiplet pair)
-        if (census) ReportCollocationCensus(cc,N_L);
-        return rho;
+        for (size_t c=0;c<n;c++) f(c);
     }
     //! \brief A k-phase TABULATED on a bounding box of lattice offsets (lane A 2026-11-22).  The phase is a std::function (an exp per call), and a
     //! sweep asks it for the same few thousand offsets over and over (every task of every LMultiplet pair; every pair of a memo replay), and under
