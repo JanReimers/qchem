@@ -4,6 +4,7 @@ module;
 
 module qchem.SCFIterator;
 import std.compat;
+import qchem.NanMax;   // NanMin: the GDM line search keeps a NaN trial, std::min dropped it (D-NAN-SWALLOW-PROD)
 import qchem.SCFIterator.Internal.Occupations;   // OccupiedConfiguration, AnElectronMoved -- the cfg '*'
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.SCFParams;
@@ -1306,13 +1307,13 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             if (!onFD)
             {
                 Et=lineEnergy();
-                best=std::min(best,Et);
+                best=NanMin(best,Et);
                 if (Et<E0) { found=true; break; }
             }
             else
             {   // at the floor: [F,D] decides alone, and E, which has no vote, is not evaluated (see above)
                 Gt=trialFD();
-                best=std::min(best,Gt);   // on the floor path best is the lowest [F,D] tried: the STALLED test below reads it
+                best=NanMin(best,Gt);   // on the floor path best is the lowest [F,D] tried: the STALLED test below reads it
                 if (trace)
                 {
                     qchem::report::FormatGuard keep(std::cout);
@@ -1395,7 +1396,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
                     if (tB<1.25*t) tB=0.5*t;
                     itsWaveFunction->MoveOrbitals(held,tB,false,mergeTol);
                     rB=trialFD()/G0;
-                    best=std::min(best,rB*G0);
+                    best=NanMin(best,rB*G0);
                 }
                 const bool aIsLo = t<tB;
                 const double rLo=aIsLo ? rA : rB, rHi=aIsLo ? rB : rA;
@@ -1414,7 +1415,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
                         tS=s;
                         itsWaveFunction->MoveOrbitals(held,tS,false,mergeTol);
                         rS=trialFD()/G0;
-                        best=std::min(best,rS*G0);
+                        best=NanMin(best,rS*G0);
                         const bool sWins = tS>tBest ? lowerAtLargerT(rS,rBest) : !lowerAtLargerT(rBest,rS);
                         if (sWins) { tBest=tS; rBest=std::min(rS,rBest); }
                     }
@@ -1445,7 +1446,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
                 std::cout << "[gdm] MEMORY probe 2t=" << std::scientific << setprecision(2) << 2.0*t << "  E(2t)-E(t)=" << (E2-Et)
                           << (E2<Et ? "  lower: taken (the memory grows)" : "  higher: brackets the line minimum") << std::endl;
             }
-            if (E2<Et) { t*=2.0; Et=E2; best=std::min(best,E2); }
+            if (E2<Et) { t*=2.0; Et=E2; best=NanMin(best,E2); }
             else       { E2t=E2; bracketed=true; }
         }
         if (found && bracketed && !onFD)
@@ -1534,6 +1535,15 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         // backoff can help (measured on MnO before the held fill: seven rejections, best(E_t−E_cur) = +1.45e+01
         // every time, identical to three figures across six shrinks).  Each retry costs a full 12-point
         // backtrack -- ~12 Fock builds -- so stop asking as soon as the answer stops changing.
+        // A NaN TRIAL (an E(t) or [F,D](t) that came out NaN: NanMin keeps it in best, where std::min dropped it, D-NAN-SWALLOW-PROD) is not
+        // a step-length failure either: no backoff makes the energy finite, so it is said and the geodesic abandoned, as a stall is.
+        if (std::isnan(best))
+        {
+            if (trace) std::cout << "[gdm] a NaN trial (E or [F,D] along the geodesic); abandoning the geodesic" << std::endl;
+            itsAccelerator->RejectStep();
+            while (itsAccelerator->RejectStep()) {}
+            return mixedStep("line search met a NaN trial (E or [F,D] along the geodesic)");
+        }
         const bool improved = best < prevBest - 1e-10*std::fabs(prevBest);
         const bool stalled  = (prevBest<1e299) && !improved;
         prevBest = std::min(prevBest,best);
