@@ -38,6 +38,7 @@ import qchem.Mesh;   // qcMesh::UnitCellKind (the field-mixer restart gate's XC 
 import qchem.RunPolicy;   // RunPolicy::Deviations (the policy-keys gate)
 import qchem.RunControl;  // RunControl, RunCommand (the mid-SCF save-and-stop gate)
 import qchem.Reporting;   // report::TimingWindow (the GDM read gate's ledger)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 namespace {
@@ -388,7 +389,7 @@ TEST(SolidState, FileLayoutIsWhatTheDocSays)
             {
                 double x=0.0;
                 for (size_t i=0;i<nmo;i++) x+=C[a*nmo+i]*fv[i]*C[c*nmo+i];
-                dmax=std::max(dmax, std::fabs(x-D[a*n+c]));
+                dmax=qchem::NanMax(dmax, std::fabs(x-D[a*n+c]));
             }
         EXPECT_LT(dmax, 1e-12);
         wsum+=g.AttrReal("weight");

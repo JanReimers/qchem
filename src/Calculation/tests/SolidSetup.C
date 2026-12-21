@@ -33,6 +33,7 @@ import qchem.Policy;                            // policy::Rows: a run's policy 
 import qchem.ChargeDensity.Seed;   // SeedStrategy (the Auto seed rule)
 import qchem.SeedPolicy;           // ResolveSeed (the Auto rule's uncovered branch, on a stated coverage)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::Gaussian::BasisSetData;
@@ -781,7 +782,7 @@ double OrthogonalityError(const Lattice_3D& lat)
     for (const auto& op : lat.GetSpaceGroup().Ops())
     {
         const Matrix3D<double> R=A*op.W*Ainv, RtR=Transpose(R)*R;
-        for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) e=std::max(e, std::abs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
+        for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) e=qchem::NanMax(e, std::abs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
     }
     return e;
 }

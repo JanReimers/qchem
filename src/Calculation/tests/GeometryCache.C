@@ -29,6 +29,7 @@ import qchem.BasisSet;
 import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.BasisSet.PairProjection;          // DensePairProjectionIntegrator: one dispatching contraction of the 3-centre record
 import qchem.BasisSet.Internal.BasisSetImp;     // NuclearBuilds: the point's basis's count (tests may cheat)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 //! What one geometry point holds, read through the point (a friend: the facade hands none of it out).
@@ -81,7 +82,7 @@ template <class M> double MaxAbsDiff(const M& x, const M& y)
 {
     EXPECT_EQ(x.rows(), y.rows()); EXPECT_EQ(x.columns(), y.columns());
     double d=0.0;
-    for (size_t i=0;i<x.rows();++i) for (size_t j=0;j<x.columns();++j) d=std::max(d, std::fabs(x(i,j)-y(i,j)));
+    for (size_t i=0;i<x.rows();++i) for (size_t j=0;j<x.columns();++j) d=qchem::NanMax(d, std::fabs(x(i,j)-y(i,j)));
     return d;
 }
 //! The largest element difference of every matrix in two snapshots, and the largest element (for a relative judgement).
@@ -92,7 +93,7 @@ Compared Compare(const GeometryCacheTests::Snapshot& x, const GeometryCacheTests
     auto one=[&](const rsmat_t& a, const rsmat_t& b)
     {
         c.diff=std::max(c.diff, MaxAbsDiff(a, b));
-        for (size_t i=0;i<a.rows();++i) for (size_t j=0;j<a.columns();++j) c.scale=std::max(c.scale, std::fabs(a(i,j)));
+        for (size_t i=0;i<a.rows();++i) for (size_t j=0;j<a.columns();++j) c.scale=qchem::NanMax(c.scale, std::fabs(a(i,j)));
     };
     one(x.metric, y.metric);
     one(x.inverse, y.inverse);
