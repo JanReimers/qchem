@@ -63,5 +63,62 @@
     "comment": "diatomic on z, Na-F 1.9259 A (experimental r_e); the partition-family table's size-contrast case: Bragg-Slater Na 1.80 / F 0.50 A (lane B 2026-12-08)",
     "atoms": [ { "el": "Na", "xyz": [0.0, 0.0, 0.0] },
                { "el": "F", "xyz": [0.0, 0.0, 3.639424] } ]
+  },
+  "H2O_x2": {
+   "comment": "N copies of H2O (its experimental geometry) 20 bohr apart, non-interacting to ~1e-10: the size series of OpenWork row 386 ([F,D] is not size-intensive; lane H 2026-12-21)",
+   "atoms": [
+    {"el":"O","xyz":[0.000,0.000,0.000]},
+    {"el":"H","xyz":[0.000,1.431,1.107]},
+    {"el":"H","xyz":[0.000,-1.431,1.107]},
+    {"el":"O","xyz":[20.000,0.000,0.000]},
+    {"el":"H","xyz":[20.000,1.431,1.107]},
+    {"el":"H","xyz":[20.000,-1.431,1.107]}
+   ]
+  },
+  "H2O_x4": {
+   "comment": "N copies of H2O (its experimental geometry) 20 bohr apart, non-interacting to ~1e-10: the size series of OpenWork row 386 ([F,D] is not size-intensive; lane H 2026-12-21)",
+   "atoms": [
+    {"el":"O","xyz":[0.000,0.000,0.000]},
+    {"el":"H","xyz":[0.000,1.431,1.107]},
+    {"el":"H","xyz":[0.000,-1.431,1.107]},
+    {"el":"O","xyz":[20.000,0.000,0.000]},
+    {"el":"H","xyz":[20.000,1.431,1.107]},
+    {"el":"H","xyz":[20.000,-1.431,1.107]},
+    {"el":"O","xyz":[0.000,20.000,0.000]},
+    {"el":"H","xyz":[0.000,21.431,1.107]},
+    {"el":"H","xyz":[0.000,18.569,1.107]},
+    {"el":"O","xyz":[20.000,20.000,0.000]},
+    {"el":"H","xyz":[20.000,21.431,1.107]},
+    {"el":"H","xyz":[20.000,18.569,1.107]}
+   ]
+  },
+  "H2O_x8": {
+   "comment": "N copies of H2O (its experimental geometry) 20 bohr apart, non-interacting to ~1e-10: the size series of OpenWork row 386 ([F,D] is not size-intensive; lane H 2026-12-21)",
+   "atoms": [
+    {"el":"O","xyz":[0.000,0.000,0.000]},
+    {"el":"H","xyz":[0.000,1.431,1.107]},
+    {"el":"H","xyz":[0.000,-1.431,1.107]},
+    {"el":"O","xyz":[0.000,0.000,20.000]},
+    {"el":"H","xyz":[0.000,1.431,21.107]},
+    {"el":"H","xyz":[0.000,-1.431,21.107]},
+    {"el":"O","xyz":[0.000,20.000,0.000]},
+    {"el":"H","xyz":[0.000,21.431,1.107]},
+    {"el":"H","xyz":[0.000,18.569,1.107]},
+    {"el":"O","xyz":[0.000,20.000,20.000]},
+    {"el":"H","xyz":[0.000,21.431,21.107]},
+    {"el":"H","xyz":[0.000,18.569,21.107]},
+    {"el":"O","xyz":[20.000,0.000,0.000]},
+    {"el":"H","xyz":[20.000,1.431,1.107]},
+    {"el":"H","xyz":[20.000,-1.431,1.107]},
+    {"el":"O","xyz":[20.000,0.000,20.000]},
+    {"el":"H","xyz":[20.000,1.431,21.107]},
+    {"el":"H","xyz":[20.000,-1.431,21.107]},
+    {"el":"O","xyz":[20.000,20.000,0.000]},
+    {"el":"H","xyz":[20.000,21.431,1.107]},
+    {"el":"H","xyz":[20.000,18.569,1.107]},
+    {"el":"O","xyz":[20.000,20.000,20.000]},
+    {"el":"H","xyz":[20.000,21.431,21.107]},
+    {"el":"H","xyz":[20.000,18.569,21.107]}
+   ]
   }
 }
