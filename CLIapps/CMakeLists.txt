@@ -48,7 +48,7 @@ add_library(qcRunControlOS)
 target_sources(qcRunControlOS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES RunControlOS/RunControlOS.C)
 target_compile_definitions(qcRunControlOS PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
 set_property(TARGET qcRunControlOS PROPERTY CXX_STANDARD 23)
-target_link_libraries(qcRunControlOS PUBLIC qcCommon)
+target_link_libraries(qcRunControlOS PUBLIC qchem qcCommon)   # qchem: the abstract qchem.RunControl face it implements (in src/Calculation since D-COMMON-RUN-SPECIFIC)
 
 add_executable(rundeck rundeck.C)
 target_compile_definitions(rundeck PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})

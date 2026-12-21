@@ -2,7 +2,7 @@
 # from VALUES, so the sum-over-states machinery is checked against an exactly solvable brute-force model
 # with no SCF in the loop.
 
-add_executable(UTResponse ../../Common/tests/gtestmain.C
+add_executable(UTResponse ../../SCFIterator/tests/gtestmainSCF.C   # the SCF-aware main: Kernel.C runs SCFs (H2O, GPW Si)
     Ring.C              # chi0(q) -> chi0(R) vs a brute-force finite ring (insulator + metal)
     Kernel.C            # the response kernel vs its finite-difference oracle (D6), on H2O
 )

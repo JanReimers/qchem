@@ -4,7 +4,8 @@
 # Linking `qchem` is not a layering inversion: SCFIterator and Calculation are both part of that ONE
 # aggregate library, so this exe pulls in no library that sits above the code under test.
 
-add_executable(UTSCFIterator ../../Common/tests/gtestmain.C
+add_executable(UTSCFIterator gtestmainSCF.C   # the SCF-aware main: a cap hit fails the test
+    SCFCap.C   # qchem.SCFCap: the convergence panel's IterationBudget / AuditSCF (moved up from qcCommon, D-COMMON-RUN-SPECIFIC)
     SCFTrace.C
     TaylorEnergy.C
     SigmaToZero.C

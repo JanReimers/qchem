@@ -1,4 +1,4 @@
-// File: src/Common/Imp/Climb.C  The bodies of qchem.Climb (the interface says why one engine, and what is where).
+// File: src/Calculation/Imp/Climb.C  The bodies of qchem.Climb (the interface says why one engine, and what is where).
 module qchem.Climb;
 import std.compat;
 import qchem.Reporting;

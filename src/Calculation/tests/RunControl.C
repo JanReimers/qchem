@@ -1,4 +1,4 @@
-// File: Common/tests/RunControl.C  The queued run control (qchem.RunControl's QueuedRunControl; lane G 2026-12-12, OpenWork "Run control"
+// File: Calculation/tests/RunControl.C  The queued run control (qchem.RunControl's QueuedRunControl; lane G 2026-12-12, OpenWork "Run control"
 // remainder 1): another thread posts, the SCF's thread drains at an iteration boundary, in posting order, and nothing is lost or repeated.
 #include <gtest/gtest.h>
 #include <string>
