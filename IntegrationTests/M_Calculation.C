@@ -449,7 +449,7 @@ TEST(DZVP_H2O, HF_Ladder_TheSeedRungSaddleIsSteppedOffToTheDIISAnswer)
 {
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
     qchem::AcceleratorOptions a; a.ladder.switchAt=10.0; a.ladder.signal=qchem::SCFAccelerators::ScheduleSignal::Error;
-    SCFParams loose; loose.MinFD=1e-4;
+    SCFParams loose; loose.MinFD=1e-5;
     report::ClearGlobal();
     double E=0.0;
     {
@@ -509,7 +509,7 @@ TEST(DZVP_H2O, HF_Ladder_ASaddleAtAnIntermediateStageIsFlaggedBeforeTheNextStage
 {
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
     qchem::AcceleratorOptions a; a.ladder.switchAt=10.0; a.ladder.signal=qchem::SCFAccelerators::ScheduleSignal::Error;
-    SCFParams loose; loose.MinFD=1e-4;
+    SCFParams loose; loose.MinFD=1e-5;
     std::vector<qchem::SCFStage> schedule(2);
     schedule[0].params=loose;
     schedule[1].accelerator=qchem::SCFAccelerators::Type::DIIS;

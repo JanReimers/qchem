@@ -99,7 +99,7 @@ TEST(SL_Rn, LDA_GDM_eqDIIS)
     auto run=[](SCFAccelerators::Type acc)
     {
         RunOptions o{.model=Model::LDA, .accelerator=acc, .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::High}};
-        SCFParams p; p.MinFD=1e-6; p.MinVirial=std::nullopt; o.scf=p;
+        SCFParams p; p.MinFD=1e-7; p.MinVirial=std::nullopt; o.scf=p;
         auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(86, 0, o)).TakeValue();
         (void)calc->Converge();
         EXPECT_TRUE(calc->IsConverged()) << (acc==SCFAccelerators::Type::GDM ? "GDM" : "DIIS") << " from SAD";

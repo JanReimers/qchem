@@ -41,7 +41,7 @@ const report::json& FiledRun(const std::string& prefix)
 }
 SCFParams Tight()
 {
-    return {.NMaxIter = 60, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = std::nullopt, .MinFD = 1e-7,
+    return {.NMaxIter = 60, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = std::nullopt, .MinFD = 3e-8,
             .StartingRelaxRo = 0.5, .MergeTol = 1e-7};
 }
 //! The Si pseudo-atom (GTH-PADE q4) under \a model; files its run as \a tag and returns its energy.

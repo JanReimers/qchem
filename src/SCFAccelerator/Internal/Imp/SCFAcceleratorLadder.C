@@ -138,6 +138,7 @@ bool SCFAcceleratorLadder::RejectStep()        { return Active()->RejectStep(); 
 void SCFAcceleratorLadder::ComputeDirection()  { Active()->ComputeDirection(); }
 
 double SCFAcceleratorLadder::GetError() const { return Active()->GetError(); }
+double SCFAcceleratorLadder::GetErrorPerOccupied() const { return Active()->GetErrorPerOccupied(); }
 void   SCFAcceleratorLadder::ShowLabels(std::ostream& os)      const { Active()->ShowLabels(os); }
 void   SCFAcceleratorLadder::ShowConvergence(std::ostream& os) const { Active()->ShowConvergence(os); }
 const char* SCFAcceleratorLadder::Tag()   const { return Active()->Tag(); }   // the live rung

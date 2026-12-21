@@ -83,7 +83,7 @@ TEST(SCFTrace, MolecularNonPP_ShowsTheVirialColumn)
 {
     std::string trace = CapturedTrace([]{
         auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(2, 0, {.scf={.NMaxIter = 40, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-6, .MinVirial = std::nullopt,
-             .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Low}})).TakeValue(); (void)calc->Converge();
+             .MinFD = 2e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Low}})).TakeValue(); (void)calc->Converge();
         calc->Energy();
     });
     const std::string h = HeaderLine(trace);
@@ -101,7 +101,7 @@ TEST(SCFTrace, HartreeFockShowsTheDensityMatrixNormNotDeltaRho)
     std::string trace = CapturedTrace([]{
         auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(2, 0, {.scf=// the default model is HF
             {.NMaxIter = 40, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-6, .MinVirial = std::nullopt,
-             .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Low}})).TakeValue(); (void)calc->Converge();
+             .MinFD = 2e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Low}})).TakeValue(); (void)calc->Converge();
         calc->Energy();
     });
     const std::string h = HeaderLine(trace);
@@ -120,7 +120,7 @@ TEST(SCFTrace, MolecularPP_HidesTheVirialColumn)
 {
     std::string trace = CapturedTrace([]{
         auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(14, 0, {.pp="gth-lda-valence", .species={{"Si",4}}, .scf={.NMaxIter = 60, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-6, .MinVirial = std::nullopt,
-             .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
+             .MinFD = 2e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
         calc->Energy();
     });
     const std::string h = HeaderLine(trace);
@@ -135,7 +135,7 @@ TEST(SCFTrace, ThresholdSubLineMatchesTheColumns)
 {
     std::string trace = CapturedTrace([]{
         auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(14, 0, {.pp="gth-lda-valence", .species={{"Si",4}}, .scf={.NMaxIter = 60, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-6, .MinVirial = std::nullopt,
-             .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
+             .MinFD = 2e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
         calc->Energy();
     });
     std::istringstream is(trace);
@@ -313,27 +313,28 @@ std::string TraceDifferences(const std::string& got, const std::string& golden)
 // RE-BANKED 2026-11-11 (lane A, a damped step under DIIS starts from the EXTRAPOLATED input, SCFAccelerator::ExtrapolationWeights):
 // rows 1-4 unchanged; DIIS engages at a step 0.97 and 0.99, so rows 5-16 move in the 4th digit (the base was this step's D_in);
 // still 16 iterations, E_tot identical, the breakdown terms <= 2e-10; the [handoff] line names the extrapolated base.
-const char* const kMolecularGolden = R"G(  #           E_T | E_KS      [F,D]       ΔE/E     Δ[F,D]      ‖ΔD‖      2+V/K  ρ_mix         accel   svMin    cfg       m_site
-         T: E_T  K: E_KS    (1e-06)               (1e-08)   (1e-06)    (1e+02)
+const char* const kMolecularGolden = R"G(  #           E_T | E_KS      [F,D]   [F,D]max       ΔE/E     Δ[F,D]      ‖ΔD‖      2+V/K  ρ_mix         accel   svMin    cfg       m_site
+         T: E_T  K: E_KS    (2e-07)                          (1e-08)   (1e-06)    (1e+02)
 ----------------------------------------------------------------------------------------------------
-  1  -150.860672827542 T   3.70e+00  -1.00e+00  -1.00e+10  2.15e-01   1.60e-01  Lin 0.50      ----    ----                 ----
-  2  -149.253865566251 T   1.21e+00   1.08e-02  -2.49e+00  8.32e-02   5.66e-02  Lin 0.81      ----    ----                 ----
-  3  -149.604239974139 T   2.96e-01  -2.34e-03  -9.11e-01  2.12e-02   5.55e-04  Lin 0.93      ----    ----                 ----
+  1  -150.860672827542 T   8.91e-01   3.70e+00  -1.00e+00  -1.00e+10  2.15e-01   1.60e-01  Lin 0.50      ----    ----                 ----
+  2  -149.253865566251 T   2.83e-01   1.21e+00   1.08e-02  -2.49e+00  8.32e-02   5.66e-02  Lin 0.81      ----    ----                 ----
+  3  -149.604239974139 T   7.24e-02   2.96e-01  -2.34e-03  -9.11e-01  2.12e-02   5.55e-04  Lin 0.93      ----    ----                 ----
 [handoff] iteration 4: Lin adaptive step -> DIIS extrapolation (the Fock accelerator extrapolates: the D mixer's step 0.972136 makes no downward move (no late cap, no retraction), damped from the extrapolated input; it may grow toward the ceiling 1)
-  4  -149.628364092134 T   7.86e-02  -1.61e-04  -2.17e-01  3.71e-03  -1.89e-03  Lin 0.97      DIIS:2  8.1e-02              ----
-  5  -149.629386623215 T   2.30e-02  -6.83e-06  -5.57e-02  1.56e-03  -4.16e-03  Lin 0.99      DIIS:3  3.6e-03              ----
-  6  -149.629544838702 T   4.20e-03  -1.06e-06  -1.88e-02  2.09e-04  -4.01e-03  Lin 1.00      DIIS:4  8.4e-05              ----
-  7  -149.629546790370 T   1.34e-03  -1.30e-08  -2.85e-03  5.95e-05  -4.10e-03  Lin 1.00      DIIS:4  1.2e-05              ----
-  8  -149.629546987104 T   2.65e-04  -1.31e-09  -1.08e-03  1.87e-05  -4.08e-03  Lin 1.00      DIIS:4  3.8e-07              ----
-  9  -149.629547021026 T   8.80e-05  -2.27e-10  -1.77e-04  8.31e-06  -4.08e-03  Lin 1.00      DIIS:4  2.2e-08              ----
- 10  -149.629547027594 T   1.07e-05  -4.39e-11  -7.73e-05  7.44e-07  -4.08e-03  Lin 1.00      DIIS:4  8.1e-10              ----
- 11  -149.629547027645 T   1.59e-06  -3.40e-13  -9.08e-06  7.57e-08  -4.08e-03  Lin 1.00      DIIS:4  1.6e-11              ----
- 12  -149.629547027645 T   4.92e-07  -4.18e-15  -1.10e-06  2.83e-08  -4.08e-03  Lin 1.00      DIIS:3  7.4e-13              ----
- 13  -149.629547027645 T   1.15e-07   3.80e-16  -3.77e-07  5.59e-09  -4.08e-03  Lin 1.00      DIIS:4  3.3e-14              ----
- 14  -149.629547027645 T   3.57e-08   5.70e-16  -7.92e-08  1.88e-09  -4.08e-03  Lin 1.00      DIIS:4  4.7e-15              ----
- 15  -149.629547027645 T   1.15e-08  -3.80e-16  -2.43e-08  7.45e-10  -4.08e-03  Lin 1.00      DIIS:4  5.3e-16              ----
- 16  -149.629547027645 T   2.99e-09  -7.60e-16  -8.47e-09  2.35e-10  -4.08e-03  Lin 1.00      DIIS:4  2.0e-18              ----
+  4  -149.628364092134 T   1.85e-02   7.86e-02  -1.61e-04  -2.17e-01  3.71e-03  -1.89e-03  Lin 0.97      DIIS:2  8.1e-02              ----
+  5  -149.629386623215 T   5.59e-03   2.30e-02  -6.83e-06  -5.57e-02  1.56e-03  -4.16e-03  Lin 0.99      DIIS:3  3.6e-03              ----
+  6  -149.629544838702 T   8.72e-04   4.20e-03  -1.06e-06  -1.88e-02  2.09e-04  -4.01e-03  Lin 1.00      DIIS:4  8.4e-05              ----
+  7  -149.629546790370 T   2.89e-04   1.34e-03  -1.30e-08  -2.85e-03  5.95e-05  -4.10e-03  Lin 1.00      DIIS:4  1.2e-05              ----
+  8  -149.629546987104 T   6.24e-05   2.65e-04  -1.31e-09  -1.08e-03  1.87e-05  -4.08e-03  Lin 1.00      DIIS:4  3.8e-07              ----
+  9  -149.629547021026 T   2.06e-05   8.80e-05  -2.27e-10  -1.77e-04  8.31e-06  -4.08e-03  Lin 1.00      DIIS:4  2.2e-08              ----
+ 10  -149.629547027594 T   2.34e-06   1.07e-05  -4.39e-11  -7.73e-05  7.44e-07  -4.08e-03  Lin 1.00      DIIS:4  8.1e-10              ----
+ 11  -149.629547027645 T   3.50e-07   1.59e-06  -3.40e-13  -9.08e-06  7.57e-08  -4.08e-03  Lin 1.00      DIIS:4  1.6e-11              ----
+ 12  -149.629547027645 T   1.04e-07   4.92e-07  -4.18e-15  -1.10e-06  2.83e-08  -4.08e-03  Lin 1.00      DIIS:3  7.4e-13              ----
+ 13  -149.629547027645 T   2.28e-08   1.15e-07   3.80e-16  -3.77e-07  5.59e-09  -4.08e-03  Lin 1.00      DIIS:4  3.3e-14              ----
+ 14  -149.629547027645 T   7.68e-09   3.57e-08   5.70e-16  -7.92e-08  1.88e-09  -4.08e-03  Lin 1.00      DIIS:4  4.7e-15              ----
+ 15  -149.629547027645 T   2.43e-09   1.15e-08  -3.80e-16  -2.43e-08  7.45e-10  -4.08e-03  Lin 1.00      DIIS:4  5.3e-16              ----
+ 16  -149.629547027645 T   7.14e-10   2.99e-09  -7.60e-16  -8.47e-09  2.35e-10  -4.08e-03  Lin 1.00      DIIS:4  2.0e-18              ----
 [energy] final E_KS[D_out] = -149.6295470276  (the trace's first-order E_T: |E_T - E_KS| = 5.68e-14 Ha, second order)
+[F,D] at stop: 7.144e-10 per occupied orbital (the gate's), 2.995e-09 worst block
 ----------------------------------------------------------------------------------------------------------
 Energy    Breakdown  Total:    -149.629547028  Kinetic:     149.022225360  Potential:    -298.651772387
 Potential Breakdown  Een  :    -410.569585400  Eee    :     100.155759300  Eex      :     -16.283520345
@@ -363,14 +364,15 @@ Virial               V/K  :    -2.00407537645  Eee/Exc:      -6.150743646
 // -7.115046167897 -> -7.115046165626 (+2.3 nHa, Eee +1.1e-9, Exc +1.2e-9).  The D-aware box truncated rho[D] by an amount that moved with D;
 // the geometry-only boxes are its superset (each at the floor tolerance).  Pin 10 on this route is the fixed-D gates' screening route
 // (densityEps tightened at the same D): it now reads within 1e-9 on MnO, MnO2 and NiO, where MnO's read -6.4e-7 under the D-aware screen.
-const char* const kSolidGolden = R"G(  #           E_T | E_KS      [F,D]       ΔE/E        Δρ   ρ_lost/N    XC ρ    samp/τ  ρ_mix         accel   svMin    cfg       gap  
-         T: E_T  K: E_KS               (1e-06)   (1e-03)
+const char* const kSolidGolden = R"G(  #           E_T | E_KS      [F,D]   [F,D]max       ΔE/E        Δρ   ρ_lost/N    XC ρ    samp/τ  ρ_mix         accel   svMin    cfg       gap  
+         T: E_T  K: E_KS                          (1e-06)   (1e-03)
 ----------------------------------------------------------------------------------------------------
-  1    -7.116172372635 T   2.70e-01  -1.00e+00  5.12e-02   3.95e-10      DM      ----  PulD 0.45     ----    ----          6.69e-02  
-  2    -7.115342438007 T   1.23e-02   1.17e-04  2.60e-02  -9.69e-11      DM      ----  PulD 0.45     ----    ----          6.83e-02  
-  3    -7.115133117172 T   6.46e-03   2.94e-05  1.34e-02  -3.50e-10      DM      ----  PulD 0.45     ----    ----          6.90e-02  
-  4    -7.115080443975 T   3.97e-03   7.40e-06  7.18e-03  -4.79e-10      DM      ----  PulD 0.45     ----    ----          6.93e-02  
+  1    -7.116172372635 T   4.77e-02   2.70e-01  -1.00e+00  5.12e-02   3.95e-10      DM      ----  PulD 0.45     ----    ----          6.69e-02  
+  2    -7.115342438007 T   2.17e-03   1.23e-02   1.17e-04  2.60e-02  -9.69e-11      DM      ----  PulD 0.45     ----    ----          6.83e-02  
+  3    -7.115133117172 T   1.14e-03   6.46e-03   2.94e-05  1.34e-02  -3.50e-10      DM      ----  PulD 0.45     ----    ----          6.90e-02  
+  4    -7.115080443975 T   7.01e-04   3.97e-03   7.40e-06  7.18e-03  -4.79e-10      DM      ----  PulD 0.45     ----    ----          6.93e-02  
 [energy] final E_KS[D_out] = -7.115046165626  (the trace's first-order E_T: |E_T - E_KS| = 3.43e-05 Ha, second order)
+[F,D] at stop: 7.015e-04 per occupied orbital (the gate's), 3.968e-03 worst block
 ----------------------------------------------------------------------------------------------------------
 Energy    Breakdown  Total:  -7.11504616563  Kinetic:   4.36164456814  Potential: -11.47669073377
 Potential Breakdown  Een  :  -1.13820983769  Eee    :   0.90114141332  Eex      :  -2.54426475741
@@ -397,7 +399,7 @@ TEST(SCFTrace, MolecularConsoleIsTheGoldenTrace)
         Molecule o2;
         o2.Insert(Site{8, Vector3D<double>(0, 0,  1.141)});
         o2.Insert(Site{8, Vector3D<double>(0, 0, -1.141)});
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.multiplicity=3, .model=Model::HF, .scf={.NMaxIter = 80, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-8, .MinVirial = 1e2, .MinFD = 1e-6,
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.multiplicity=3, .model=Model::HF, .scf={.NMaxIter = 80, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-8, .MinVirial = 1e2, .MinFD = 2e-7,
                           .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = true}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
         (void)calc->Result();
     }));
@@ -710,7 +712,7 @@ TEST(SCFTrace, TheObserverReceivesTheConsoleRow)
         Molecule o2;
         o2.Insert(Site{8, Vector3D<double>(0, 0,  1.141)});
         o2.Insert(Site{8, Vector3D<double>(0, 0, -1.141)});
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.multiplicity=3, .model=Model::HF, .scf={.NMaxIter = 80, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-8, .MinVirial = 1e2, .MinFD = 1e-6,
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.multiplicity=3, .model=Model::HF, .scf={.NMaxIter = 80, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-8, .MinVirial = 1e2, .MinFD = 2e-7,
                           .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = true}, .molecule={.basis="dzvp"}}), [&rows](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue(); (void)calc->Converge();
         (void)calc->Result();
     });

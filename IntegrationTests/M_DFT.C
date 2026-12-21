@@ -171,7 +171,7 @@ TEST(DZVP_O2, LDA_M3_LiesBelowTheSinglet_Panel)   // PANEL case 11: a degenerate
     // are curing", GPW_SiBox).  Compared on the INTERNAL energy E = A - (-TS), the free energy's entropy left out.
     // Integer occupations for the triplet (pi*x up, pi*y up: no tie).
     auto run = [](int mult) {
-        SCFParams p{.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinVirial = 1e2, .MinFD = 1e-7,
+        SCFParams p{.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinVirial = 1e2, .MinFD = 2e-8,
                     .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = false};
         if (mult==1) p.SmearingkT=1e-2;   // open row: doc/OpenWork.md §3 "Molecular SCF cannot converge a DEGENERATE open-shell density at small kT"
         auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeO2(), {.multiplicity=mult, .model=Model::LDA, .scf=p, .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();

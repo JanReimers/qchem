@@ -105,13 +105,61 @@ TEST(FDFloor, ARaggedInputIsRefused)
     EXPECT_THROW((void)TransformRoundoffBound<double>(V, F, D), std::invalid_argument);
 }
 
-// The run's floor is its worst block's transform floor; its J/K estimate the largest block's (report and warning only, ruling (c)).
-TEST(FDFloor, TheWorstBlockTakesTheLargerFloorAndTheLargerContractionBound)
+// THE STOP MEASURE [F,D]_occ (OpenWork row 386): what it must read the same, and what it must read as the gradient per occupied orbital.
+namespace
 {
-    const FDFloor a{.rigorousT=1e-5}, b{.rigorousT=1e-7, .rigorousJK=1e-2};
-    const FDFloor w=WorstBlock(a,b);
-    EXPECT_DOUBLE_EQ(w.Floor(), std::max(a.Floor(), b.Floor()));
-    EXPECT_DOUBLE_EQ(w.rigorousJK, std::max(a.rigorousJK, b.rigorousJK));
+    double Fold(std::initializer_list<OccupiedNorm> shares) {OccupiedNorm s; for (const auto& b : shares) s+=b; return s.Value();}
+}
+// An integer fill, one block: ||[F',D']|| = g sqrt2 ||F_vo|| and Tr D' = g N_occ, so the measure is ||F_vo||/sqrt(N_occ).
+TEST(OccupiedNorm, OneIntegerBlockReadsTheGradientPerOccupiedOrbital)
+{
+    const double Fvo=3.0, Nocc=5.0;
+    for (const double g : {1.0, 2.0})
+        EXPECT_NEAR(OccupiedNorm::Block(g*std::sqrt(2.0)*Fvo, 1.0, 1.0, g, g*Nocc).Value(), Fvo/std::sqrt(Nocc), 1e-14) << "g " << g;
+}
+// N copies of one block read as one block (N separated molecules, or a k mesh of identical points): the measure is intensive.
+TEST(OccupiedNorm, IdenticalBlocksReadAsOne)
+{
+    const OccupiedNorm b=OccupiedNorm::Block(0.7, 1.0, 1.0, 2.0, 10.0);
+    EXPECT_NEAR(Fold({b,b,b,b,b,b,b,b}), b.Value(), 1e-15);
+}
+// One state split two ways reads the same: two k points (weight 1/2 each) against the supercell that folds them into one block, whose
+// commutator is block diagonal (||X||^2 = X1^2 + X2^2) and whose trace is the sum.
+TEST(OccupiedNorm, AKMeshAndItsSupercellReadTheSame)
+{
+    const double X1=0.3, X2=0.8, tr=8.0;
+    const double mesh=Fold({OccupiedNorm::Block(X1, 0.5, 1.0, 2.0, tr), OccupiedNorm::Block(X2, 0.5, 1.0, 2.0, tr)});
+    const double cell=OccupiedNorm::Block(std::hypot(X1,X2), 1.0, 1.0, 2.0, 2.0*tr).Value();
+    EXPECT_NEAR(mesh, cell, 1e-15);
+}
+// A degenerate block (an IBZ wedge point's star, an atom's 2l+1) carries its degeneracy in D' (occupations up to g d): it reads as d
+// separate copies of D'/d, i.e. as the unfolded blocks.
+TEST(OccupiedNorm, ADegenerateBlockReadsAsItsCopies)
+{
+    const double X=0.4, tr=6.0, g=2.0, d=3.0;
+    const OccupiedNorm copy=OccupiedNorm::Block(X, 1.0/d, 1.0, g, tr);
+    const double unfolded=Fold({copy,copy,copy});
+    EXPECT_NEAR(OccupiedNorm::Block(d*X, 1.0/d, d, g*d, d*tr).Value(), unfolded, 1e-15) << "the wedge's own weight is the uniform 1/N";
+    EXPECT_NEAR(OccupiedNorm::Block(d*X, 1.0, d, g*d, d*tr).Value(), unfolded, 1e-15) << "an atom's l block: weight 1";
+}
+// No electron in any block: nothing to converge, 0 (as the worst block of empty blocks read).  A block with no capacity is a defect.
+TEST(OccupiedNorm, NoElectronsReadsZeroAndNoCapacityThrows)
+{
+    EXPECT_EQ(Fold({OccupiedNorm::Block(0.0, 1.0, 1.0, 2.0, 0.0)}), 0.0);
+    EXPECT_THROW((void)OccupiedNorm::Block(1.0, 1.0, 1.0, 0.0, 1.0), std::logic_error);
+}
+// The run's floor folds its blocks' bounds with the measure's own weights (the triangle inequality in that norm), so one block's floor is
+// that block's bound in the measure, and the J/K estimate is bounded only if every block's is.
+TEST(FDFloor, TheRunsFloorIsTheBlocksBoundsFoldedInTheStopMeasure)
+{
+    const FDFloor a{.rigorousT=1e-5, .rigorousJK=1e-3}, b{.rigorousT=1e-7, .rigorousJK=1e-2, .contractionBounded=false};
+    const FDFloor one=FoldedFloor({{a, 1.0, 1.0, 2.0, 10.0}});
+    EXPECT_NEAR(one.rigorousT, OccupiedNorm::Block(1e-5, 1.0, 1.0, 2.0, 10.0).Value(), 1e-20);
+    EXPECT_TRUE(one.contractionBounded);
+    const FDFloor two=FoldedFloor({{a, 0.5, 1.0, 2.0, 10.0}, {b, 0.5, 1.0, 2.0, 10.0}});
+    EXPECT_NEAR(two.rigorousT, Fold({OccupiedNorm::Block(1e-5, 0.5, 1.0, 2.0, 10.0), OccupiedNorm::Block(1e-7, 0.5, 1.0, 2.0, 10.0)}), 1e-20);
+    EXPECT_NEAR(two.rigorousJK, Fold({OccupiedNorm::Block(1e-3, 0.5, 1.0, 2.0, 10.0), OccupiedNorm::Block(1e-2, 0.5, 1.0, 2.0, 10.0)}), 1e-18);
+    EXPECT_FALSE(two.contractionBounded);
 }
 
 // The combination: the gate is minFD unless the calibrated floor is higher, and it says which governed.

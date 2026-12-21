@@ -58,7 +58,8 @@ TEST(SL_Li_q1, LandsJustAboveTheHFLimit)
 // Kr and Xe HF floor their [F,D] near 2e-8 / 9e-8 (the double-precision roundoff of F' = V^T F V; long double floors 1e3 lower), so a
 // minFD of 1e-11 is unreachable: before the ruling the run went to its cap.  Now the gate is max(MinFD, floor), the floor the calibrated
 // rigorous bound (SCFAccelerators::FDFloor), so the run CONVERGES at the floor and files policy FDFloor (verdict warn) saying MinFD was
-// unreachable.  The energy is the minFD 1e-8 run's to the floor's second-order scale (|dE| ~ [F,D]^2/gap, far below 1e-10).
+// unreachable.  The energy is the minFD 7e-10 run's to the floor's second-order scale (|dE| ~ [F,D]^2/gap, far below 1e-10).  (The
+// minFDs here were 1e-8 and 1e-6 in the old worst-block measure; OpenWork row 386 divided them by the Kr/Xe ratio of the two, ~15.)
 static void ConvergesAtTheFDFloor(int Z, const char* name, AtomType type)
 {
     auto opts=[type](double minFD){ qchem::RunOptions o{.spin=SpinGroup::UnPolarized, .model=Model::HF, .atom={.type=type, .basisPool=High}};
@@ -79,9 +80,9 @@ static void ConvergesAtTheFDFloor(int Z, const char* name, AtomType type)
         EXPECT_GT(floor, 1e-11) << "the floor governed, so it lies above the stated MinFD";
         EXPECT_LT(floor, 1e-6)  << "a floor this high is not roundoff: the bound or its calibration is broken";
     }
-    auto ref=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, opts(1e-8))).TakeValue();
+    auto ref=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, opts(7e-10))).TakeValue();
     ASSERT_TRUE(ref->Converge());
-    printf("  %s: E(floor) %.12f  E(minFD 1e-8) %.12f  diff %.2e\n", name, calc->Energy(), ref->Energy(), calc->Energy()-ref->Energy());
+    printf("  %s: E(floor) %.12f  E(minFD 7e-10) %.12f  diff %.2e\n", name, calc->Energy(), ref->Energy(), calc->Energy()-ref->Energy());
     EXPECT_NEAR(calc->Energy(), ref->Energy(), 1e-9*std::fabs(ref->Energy())) << "two stops near the floor, one fixed point";
     // On the Gaussian pool the transform's floor carries the floor and lies above the J/K estimate (Kr 9.7e-9 under 1.5e-8, Xe 3.2e-8 under
     // 4.0e-8), so neither stop is warned of its J/K roundoff: the trigger is the gate, not MinFD (lane H 2026-12-21).
@@ -119,11 +120,11 @@ TEST(SL_Xe, WarnsOfItsJKFloorUnderAnUnreachableMinFD) {WarnsOfItsJKFloor(54, "Xe
 TEST(SL_Xe, ConvergesWithNoFloorRowAtAReachableMinFD)
 {
     qchem::report::Run run("Xe Slater reachable MinFD");
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(54, 0, SlaterHF(1e-6, 100))).TakeValue();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(54, 0, SlaterHF(6e-8, 100))).TakeValue();
     ASSERT_TRUE(calc->Converge());
     const auto& rep=qchem::report::CurrentRunReport();
-    EXPECT_TRUE(qchem::policy::Rows(rep, "FDFloorContraction").empty()) << "MinFD 1e-6 lies above the J/K indicative floor: no warning";
-    EXPECT_TRUE(qchem::policy::Rows(rep, "FDFloor").empty())            << "MinFD 1e-6 lies above the transform floor: it governed nothing";
+    EXPECT_TRUE(qchem::policy::Rows(rep, "FDFloorContraction").empty()) << "MinFD 6e-8 lies above the J/K indicative floor: no warning";
+    EXPECT_TRUE(qchem::policy::Rows(rep, "FDFloor").empty())            << "MinFD 6e-8 lies above the transform floor: it governed nothing";
 }
 
 #ifdef DEBUG

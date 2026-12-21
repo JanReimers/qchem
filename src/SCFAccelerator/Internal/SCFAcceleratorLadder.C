@@ -116,6 +116,7 @@ public:
     virtual void   ShowLabels     (std::ostream&) const;
     virtual void   ShowConvergence(std::ostream&) const;
     virtual double GetError() const;
+    virtual double GetErrorPerOccupied() const;
     virtual const char* Tag  () const;
     virtual int         Count() const;
     virtual bool        Extrapolated() const;

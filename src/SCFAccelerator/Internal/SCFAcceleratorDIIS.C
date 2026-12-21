@@ -20,6 +20,7 @@ public:
     virtual ~DIIS_Block() {};
     virtual size_t GetNproj() const=0;                    //!< current history depth (lockstep across blocks)
     virtual double GetError() const=0;                    //!< this block's ||[F',D']||
+    virtual OccupiedNorm GetOccupiedShare() const=0;      //!< this block's share of [F,D]_occ (BlockShare)
     virtual double GetError(size_t i, size_t j) const=0;  //!< B-matrix contribution Re tr(E_i^H E_j)
     virtual void   Append1()=0;                           //!< bank the current (F',E) into the history
     virtual void   Purge1()=0;                            //!< drop the oldest history entry
@@ -50,6 +51,7 @@ private:
     // The DIIS_Block scalar face (private overrides are fine: the manager calls through DIIS_Block*).
     virtual size_t GetNproj() const {return itsEs.size();}
     virtual double GetError() const {return itsEn;}
+    virtual OccupiedNorm GetOccupiedShare() const {return itsShare;}
     //! B-matrix metric: Re tr(E_i^H E_j) = Re Sum_kl conj(E_i)_kl (E_j)_kl (real & symmetric, both paths).
     virtual double GetError(size_t i, size_t j) const {return std::real(blazem::sum(Schur(blazem::conj(itsEs[i]), itsEs[j])));}
     virtual void Append1();
@@ -61,6 +63,7 @@ private:
     hmat_t<T>  itsFPrime,itsDPrime;
     mat_t<T>   itsE;
     double     itsEn;  // ||[F',D']||
+    OccupiedNorm itsShare;  // its share of [F,D]_occ
     // Caches for F',E,En
     sv_t itsFPrimes;
     mv_t itsEs;  //Error matrices [F',D']
@@ -88,6 +91,7 @@ public:
     virtual void   ShowLabels     (std::ostream&) const;
     virtual void   ShowConvergence(std::ostream&) const;
     virtual double GetError() const;
+    virtual double GetErrorPerOccupied() const;
     virtual const char* Tag  () const {return "DIIS";}
     virtual bool ExtrapolatesFock() const {return true;}
     virtual int         Count() const {return (int)GetNProj();}   // projection depth = the accel column's number

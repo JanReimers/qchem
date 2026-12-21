@@ -58,7 +58,7 @@ TEST(SG_H, E1_TheOrbitalIsHydrogenic)
 {
     int N=40;
     double alpha=0.010,beta=1.6;
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(1, 0, {.spin=SpinGroup::UnPolarized, .model=Model::E1, .scf={.NMaxIter = 5, .MinΔρPerElectron = 1e-5, .MinVirial = 3e-5, .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Gaussian, .N=N, .emin=alpha, .emax=alpha*pow(beta,N-1)}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(1, 0, {.spin=SpinGroup::UnPolarized, .model=Model::E1, .scf={.NMaxIter = 5, .MinΔρPerElectron = 1e-5, .MinVirial = 3e-5, .MinFD = 7e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Gaussian, .N=N, .emin=alpha, .emax=alpha*pow(beta,N-1)}})).TakeValue(); (void)calc->Converge();
 
     auto qns=calc->GetIrreps(Spin::None);
     const auto* orb0=calc->GetOrbital(0,qns[0]);
@@ -75,7 +75,7 @@ TEST(SGRKB_H, DE1_Pol_TheOrbitalIsDiracHydrogenic)
     int Z=1;
     int N=32;
     double alpha=0.010,beta=1.6;
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(1, 0, {.spin=SpinGroup::Polarized, .model=Model::DE1, .scf={.NMaxIter = 5, .MinΔρPerElectron = Z*1e-5, .MinVirial = 3e-5, .MinFD = Z*1e-6, .StartingRelaxRo = Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Gaussian_RKB, .N=N, .emin=alpha, .emax=alpha*pow(beta,N-1)}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(1, 0, {.spin=SpinGroup::Polarized, .model=Model::DE1, .scf={.NMaxIter = 5, .MinΔρPerElectron = Z*1e-5, .MinVirial = 3e-5, .MinFD = Z*7e-7, .StartingRelaxRo = Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Gaussian_RKB, .N=N, .emin=alpha, .emax=alpha*pow(beta,N-1)}})).TakeValue(); (void)calc->Converge();
 
     auto qns=calc->GetIrreps(Spin::Up);
     const auto* orb0=calc->GetOrbital(0,qns[0]);
@@ -91,7 +91,7 @@ TEST(SLRKB_H, DE1_Pol_TheOrbitalIsDiracHydrogenic)
 {
     size_t N=37;
     double alpha=.04,beta=1.32;
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(1, 0, {.spin=SpinGroup::Polarized, .model=Model::DE1, .scf={.NMaxIter = 5, .MinΔρPerElectron = 1e-5, .MinVirial = 3e-5, .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = false}, .atom={.type=AtomType::Slater_RKB, .N=int(N), .emin=alpha, .emax=alpha*pow(beta,N-1)}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(1, 0, {.spin=SpinGroup::Polarized, .model=Model::DE1, .scf={.NMaxIter = 5, .MinΔρPerElectron = 1e-5, .MinVirial = 3e-5, .MinFD = 7e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = false}, .atom={.type=AtomType::Slater_RKB, .N=int(N), .emin=alpha, .emax=alpha*pow(beta,N-1)}})).TakeValue(); (void)calc->Converge();
 
     auto qns=calc->GetIrreps(Spin::Up);
     const auto* orb0=calc->GetOrbital(0,qns[0]);
@@ -111,7 +111,7 @@ TEST(SLRKB_H, DE1_Pol_TheOrbitalIsDiracHydrogenic)
 TEST_P(DHF, MatchesTheDHFTable)
 {
     const DHFCase c=GetParam();
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::UnPolarized, .model=Model::DHF, .scf={.NMaxIter = 50, .MinΔρPerElectron = 1e-5, .MinVirial = c.virial, .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=c.type, .basisPool=c.acc}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=SpinGroup::UnPolarized, .model=Model::DHF, .scf={.NMaxIter = 50, .MinΔρPerElectron = 1e-5, .MinVirial = c.virial, .MinFD = 7e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=c.type, .basisPool=c.acc}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->IsConverged());
     EXPECT_LT(fabs(RelativeDHFError(calc->Energy(), c.Z)), 5e-3); // Low-accuracy basis; Ne (Z=10) known gap
 }
@@ -124,7 +124,7 @@ INSTANTIATE_TEST_SUITE_P(SGRKB_Low,    DHF, ::testing::ValuesIn(DHFAtoms(AtomTyp
 //
 TEST(SLRKB_B, DHF_Pol_Its2pHalfLevelMatchesTheTable)
 {
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(5, 0, {.spin=SpinGroup::Polarized, .model=Model::DHF, .scf={.NMaxIter = 50, .MinΔρPerElectron = 1e-5, .MinVirial = 3e-5, .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Slater_RKB, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(5, 0, {.spin=SpinGroup::Polarized, .model=Model::DHF, .scf={.NMaxIter = 50, .MinΔρPerElectron = 1e-5, .MinVirial = 3e-5, .MinFD = 7e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Slater_RKB, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
 
     const qchem::Orbitals::Orbital* o2p=nullptr;
     for (const auto& ir:calc->GetIrreps(Spin::Up))
@@ -146,7 +146,7 @@ TEST(SLRKB_Xe, DHF_Its5pSpinOrbitSplitMatchesTheTable)
 #ifdef DEBUG
     GTEST_SKIP() << "Xe DHF (54 electrons) is too slow for Debug; runs in Release only.";
 #endif
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(54, 0, {.spin=SpinGroup::UnPolarized, .model=Model::DHF, .scf={.NMaxIter = 50, .MinΔρPerElectron = 1e-5, .MinVirial = std::nullopt, .MinFD = 1e-6, .StartingRelaxRo = 0.3, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Slater_RKB, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(54, 0, {.spin=SpinGroup::UnPolarized, .model=Model::DHF, .scf={.NMaxIter = 50, .MinΔρPerElectron = 1e-5, .MinVirial = std::nullopt, .MinFD = 2e-7, .StartingRelaxRo = 0.3, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Slater_RKB, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->IsConverged()) << "virial gate off: on a finite RKB basis it measures completeness, not convergence";
 
     // Valence 5p is the 4th occupied level (2p,3p,4p,5p) -> index 3 in each p irrep.

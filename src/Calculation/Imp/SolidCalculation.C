@@ -2031,6 +2031,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
         ReportSCFRecipe(resolved, AccelName(itsImp->stageAccel),
                         qchem::report::json{{"model", qchem::Hamiltonian::Name(*itsImp->setup->opts.model)},
                                             {"pol", itsImp->setup->Polarized() ? "P" : "U"}, {"nElectrons", itsImp->setup->Ne}});
+        policy::ReportFDStopMeasure(resolved.MinFD);   // what the [F,D] stop gate reads, and where MinFD came from (OpenWork row 386)
     }
     ReportRecipe(Tag(), itsImp->stageRecipe, itsImp->stageKind, AskedAccelerator(), itsImp->stageAccel,
                  resolved, itsImp->stageDeviations, itsImp->stageAskedBy);   // the policy that chose them, and why (its `policy` row)   // the run report's "what recipe am I running" header, as every facade files it

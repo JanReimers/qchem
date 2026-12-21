@@ -346,6 +346,7 @@ bool AtomCalculation::RunStage(const SCFParams& asked)
     {   // the "what recipe am I running" header
         rpt::Section scf("scf");
         ReportSCFRecipe(params, AcceleratorTag(), AtomRecipeKeys(itsSetup->opts, itsSetup->Ne, itsSetup->PseudoValence()));
+        policy::ReportFDStopMeasure(params.MinFD);   // what the [F,D] stop gate reads, and where MinFD came from (OpenWork row 386)
         // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe; filed by the atom since OOD-SOLID V-FACADE-HOIST (6)): an atom's Auto / Insulator
         // is the molecular column -- the stated accelerator (DIIS by default) beside linear D-mixing.
         const SCFStageKind kind = !RestartedFrom() ? SCFStageKind::Cold : RestartedFrom()->exact ? SCFStageKind::Restored : SCFStageKind::Carried;

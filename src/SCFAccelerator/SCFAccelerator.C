@@ -4,6 +4,7 @@ import std.compat;
 export import qchem.Symmetry.Irrep;
 export import qchem.LASolver;
 export import qchem.HandOff;   // HandOffRequest (TakeHandOff, R1.3)
+export import qchem.SCFAccelerator.FDFloor;   // OccupiedNorm: the stop measure's block sum, which every manager folds
 import qchem.Blaze;   // the gradient below is a TEMPLATE using Blaze operators: its definition context must see them
 
 export namespace qchem::SCFAccelerators
@@ -18,6 +19,12 @@ template <class T> double GradientNorm(const mat_t<T>& E) {return std::real(blaz
 //! \brief THE ONE IRREP COMBINATION (user ruling 2026-10-28): a convergence metric is judged on its WORST irrep -- for
 //! [F,D] the max over the blocks, in every manager.  Fold one block's norm into the running worst.
 inline double WorstIrrep(double worst, double blockNorm) {return blockNorm>worst ? blockNorm : worst;}
+//! \brief One block's share of THE STOP MEASURE [F,D]_occ (\c OccupiedNorm; OpenWork row 386), read off its \a irrep: its weight, spatial
+//! degeneracy and orbital capacity, its \a blockNorm = \c GradientNorm and its D'.  Every per-irrep accelerator keeps the share of its last
+//! \c UseFD; the managers fold them (\c SCFAccelerator::GetErrorPerOccupied) beside the worst block (\c GetError).
+OccupiedNorm BlockShare(const Irrep& irrep, double blockNorm, double traceDp);
+//! The real trace of an orthonormal-basis density block (Hermitian: the imaginary parts of its diagonal are roundoff).
+template <class T> double TraceOf(const hmat_t<T>& Dp) {double t=0.0; for (size_t i=0;i<Dp.rows();i++) t+=std::real(Dp(i,i)); return t;}
 
 // The PER-IRREP accelerator is templated on the BLOCK's matrix element type T (rX/cX convention); the
 // run-level manager below is NON-template (doc/RealComplexPlan.md §6).  For T=double, hmat_t<double> IS
@@ -79,7 +86,12 @@ public:
     virtual void ShowLabels     (std::ostream&) const=0;   // DEPRECATED (doc/GPWPlan1.md item 2): the free-form
     virtual void ShowConvergence(std::ostream&) const=0;   //   label/value blob, superseded by the compact
                                                            //   Tag()/Count() accel column; retire once it proves out.
+    //! The WORST block's [F',D'] (\c WorstIrrep): the accelerators' own measure, which their engage gates (EngageBelowFD), the ladder's
+    //! hand-offs and the adaptive mixer read.
     virtual double GetError() const=0;
+    //! THE STOP MEASURE [F,D]_occ (\c OccupiedNorm, OpenWork row 386): every block's share of its last \c UseFD, folded.  0 exactly when
+    //! \c GetError() is 0 (a seed row, a zero-density start, a fresh rung with no error yet: "not measured", as the worst block reads).
+    virtual double GetErrorPerOccupied() const=0;
     //! Compact self-identifier for the per-iteration \c accel column (doc/GPWPlan1.md item 2): a short tag
     //! ("Null", "DIIS", "GDM", ...) plus a \c Count() (DIIS projection depth; 0 when not meaningful).  The
     //! ladder delegates both to its active rung.  Distinct from \c GetError() (the [F,D] the column also shows).

@@ -52,6 +52,8 @@ public:
     //! and the terms' own roundoff bound at \a H carried to the same measure.
     //! \a termBound: the Hamiltonian's \c MakeRoundoffBound for this block's spin (keyed by spatial irrep; empty optional = unavailable).
     SCFAccelerators::FDFloor FDFloorAt(const std::optional<tBlockedMatrix<double>>& termBound) const;
+    //! Tr D' of the block's CURRENT density: its weight in the stop measure [F,D]_occ (\c SCFAccelerators::BlockShare; OpenWork row 386).
+    double TraceDPrime() const {return SCFAccelerators::TraceOf<T>(itsDPrime);}
     //! \name THE BLOCKED STEP (stage c2): the next-orbitals step split at its diagonalisation, so the composite solves every block's F'
     //! in ONE \c Blocked_LASolver::SolveOrtho.  \c DiagonalisingFock() first; then \c TakeDiagonalised with that F''s solution, or
     //! \c SelfStep when it gave nothing (a geodesic).

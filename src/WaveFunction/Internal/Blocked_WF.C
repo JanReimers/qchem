@@ -67,7 +67,7 @@ public:
     virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const ρ*,
                                             OccupationPolicy<T>&, double mergeTol);
     virtual bool            BuildFockAndComputeSteps(const qchem::Hamiltonian::tHamiltonianAt<T>&);
-    virtual double          GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<T>&);
+    virtual SCFAccelerators::FDReading FDAt(const qchem::Hamiltonian::tHamiltonianAt<T>&);
     virtual SCFAccelerators::FDFloor FDFloor(const qchem::Hamiltonian::tHamiltonianAt<T>&) const;
     virtual void            MoveOrbitals    (OccupationPolicy<T>&, double t, bool commit, double mergeTol);
     virtual const Orbitals* GetOrbitals     (const Irrep&) const;

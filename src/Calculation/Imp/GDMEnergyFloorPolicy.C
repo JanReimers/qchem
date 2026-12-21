@@ -57,4 +57,20 @@ void ReportFDFloorContraction(const std::optional<SCFAccelerators::FDFloor>& f, 
            {{"likelyFloor",likely},{"minFD",*minFD},{"gate",f->Gate(*minFD)},{"rigorousContraction",f->rigorousJK},{"etaIndicative",f->etaJKIndicative}});
 }
 
+void ReportFDStopMeasure(const Gate& minFD)
+{
+    std::ostringstream decided, why;
+    const bool isDefault = minFD && *minFD==DefaultMinFD;
+    decided<<std::scientific<<std::setprecision(1)<<"the [F,D] stop gate reads [F,D]_occ, the RMS orbital gradient per occupied orbital";
+    if (!minFD) decided<<"; MinFD is off (the stage stops on its other gates)";
+    else        decided<<", against MinFD "<<*minFD<<(isDefault ? " (the default)" : " (stated)");
+    why<<std::scientific<<std::setprecision(1)<<"[F,D]_occ = sqrt(sum_b w_b d_b ||[F'_b,D'_b]||^2/(2 c_b^2) / sum_b w_b d_b Tr D'_b/c_b) over every "
+       <<"block b (k weight w, spatial degeneracy d, orbital capacity c): intensive in the system size and the same for one state split into "
+       <<"k points, a supercell or irreps.  The worst block's ||[F',D']|| (the trace's [F,D]max, the accelerators' own measure) grows as "
+       <<"g sqrt(2 N_occ) of one block, so it held big cells and boxes of molecules tighter (OpenWork row 386, doc/Records/FDIntensive.md).  "
+       <<"The default "<<DefaultMinFD<<" is the old 1e-5 over that ratio on a small system (5.7 for Si, 6.3 for H2O)";
+    Report("FDStopMeasure", decided.str(), Verdict::Choose, why.str(), std::nullopt,
+           {{"measure","perOccupied"},{"minFD",minFD ? report::json(*minFD) : report::json("off")},{"default",DefaultMinFD},{"stated",bool(minFD) && !isDefault}});
+}
+
 } // namespace qchem::policy

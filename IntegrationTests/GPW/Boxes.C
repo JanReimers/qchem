@@ -375,7 +375,7 @@ double StatedD2hTriplet(double a, size_t& iterations)
     o.subgroup=RunOptions::StatedSubgroup{"D2h"};
     o.spins={1};
     o.accelerator=qchem::SCFAccelerators::Type::Ladder;
-    o.scf.MinFD=1e-6; o.scf.NMaxIter=60;
+    o.scf.MinFD=3e-7; o.scf.NMaxIter=60;
     o.accuracy.eps=0.0;   // the grids stated (densityEcut 10, the uniform raster), as measured: no pilot re-sizes them
     GpwReport report("Si "+o.label, false);
     auto c=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(cell), o)).TakeValue(); (void)c->Converge();
@@ -408,7 +408,7 @@ TEST(GPW_SiBox, Γ_Uni_M3_Ladder_FreeTripletWarnsOfAFlatDirection)
     const Lattice_3D lat=LatticeOf(box);
     RunOptions o=SiBoxRestoreOptions(box, "Si atom-in-box triplet, free", 3, SCFParams::DegenerateLevelFill::OrbitalByOrbital);
     o.accelerator=qchem::SCFAccelerators::Type::Ladder;
-    o.scf.MinFD=1e-6; o.scf.NMaxIter=30;
+    o.scf.MinFD=3e-7; o.scf.NMaxIter=30;
     o.accuracy.eps=0.0;
     GpwReport report("Si "+o.label, false);
     qchem::BoundedSCF bounded("the free triplet's crawl along its flat direction is the subject: the stop's health row is the claim");
