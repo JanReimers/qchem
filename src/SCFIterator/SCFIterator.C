@@ -334,6 +334,9 @@ public:
     //! run converged on the gate max(MinFD, floor) with the floor above MinFD, i.e. MinFD was below what this state can deliver.  The
     //! facade files it as policy FDFloor after the stage.
     virtual const std::optional<SCFAccelerators::FDFloor>& FDFloorAtStop() const = 0;
+    //! \brief The last [F,D] floor the last \c Iterate MEASURED (on a row meeting every other gate with [F,D] >= MinFD), governing or not.
+    //! The facade warns from it when the J/K contraction's indicative floor lies above MinFD (policy FDFloorContraction, ruling (c)).
+    virtual const std::optional<SCFAccelerators::FDFloor>& LastFDFloor() const = 0;
 };
 
 template <class T> class tSCFIterator : public virtual SCFIterator
@@ -456,6 +459,7 @@ public:
     const EnergyFloorRecord& EnergyFloor() const [[clang::lifetimebound]] override {return itsEnergyFloor;}
     const DegenerateFillRecord& DegenerateIntegerFills() const [[clang::lifetimebound]] override {return itsDegenerateFills;}
     const std::optional<SCFAccelerators::FDFloor>& FDFloorAtStop() const [[clang::lifetimebound]] override {return itsFDFloorAtStop;}
+    const std::optional<SCFAccelerators::FDFloor>& LastFDFloor  () const [[clang::lifetimebound]] override {return itsLastFDFloor;}
 
 protected:
     // --- PER-SYSTEM iteration display (doc/GPWPlan1.md item 2) -------------------------------------------
@@ -617,6 +621,7 @@ private:
     SCFAccelerators::FDFloor FDFloorAt(const ρ* cd);
     std::optional<SCFAccelerators::FDFloor> itsFDFloorAtStop;   //!< \c FDFloorAtStop: reset by every Iterate
     std::optional<SCFAccelerators::FDFloor> itsLastFDFloor;     //!< the last floor measured in this Iterate (the cap message names it)
+    bool itsContractionFloorSaid=false;                          //!< this Iterate printed the J/K indicative-floor line already
     double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
     EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate

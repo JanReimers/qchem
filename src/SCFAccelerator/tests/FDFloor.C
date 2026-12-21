@@ -105,20 +105,25 @@ TEST(FDFloor, ARaggedInputIsRefused)
     EXPECT_THROW((void)TransformRoundoffBound<double>(V, F, D), std::invalid_argument);
 }
 
-// The run's floor is its worst block's, whole (both parts from the same block).
-TEST(FDFloor, TheWorstBlockIsTheOneWithTheLargerFloor)
+// The run's floor is its worst block's transform floor; its J/K estimate the largest block's (report and warning only, ruling (c)).
+TEST(FDFloor, TheWorstBlockTakesTheLargerFloorAndTheLargerContractionBound)
 {
     const FDFloor a{.rigorousT=1e-5}, b{.rigorousT=1e-7, .rigorousJK=1e-2};
     const FDFloor w=WorstBlock(a,b);
     EXPECT_DOUBLE_EQ(w.Floor(), std::max(a.Floor(), b.Floor()));
-    EXPECT_DOUBLE_EQ(w.rigorousJK, b.Floor()>a.Floor() ? b.rigorousJK : a.rigorousJK);
+    EXPECT_DOUBLE_EQ(w.rigorousJK, std::max(a.rigorousJK, b.rigorousJK));
 }
 
 // The combination: the gate is minFD unless the calibrated floor is higher, and it says which governed.
 TEST(FDFloor, TheGateIsTheLargerOfMinFDAndTheCalibratedFloor)
 {
     const FDFloor f{.rigorousT=2e-5, .rigorousJK=3e-4};
-    EXPECT_DOUBLE_EQ(f.Floor(), TransformFloorEta*2e-5+ContractionFloorEta*3e-4);
+    EXPECT_DOUBLE_EQ(f.Floor(), TransformFloorEta*2e-5) << "the J/K part is reported and warned, never in the gate (user ruling (c))";
     EXPECT_DOUBLE_EQ(f.Gate(1e-11), f.Floor());   EXPECT_TRUE (f.FloorGoverns(1e-11));
     EXPECT_DOUBLE_EQ(f.Gate(1e-5), 1e-5);         EXPECT_FALSE(f.FloorGoverns(1e-5));
+    EXPECT_DOUBLE_EQ(f.IndicativeContractionFloor(), ContractionFloorIndicativeEta*3e-4);
+    EXPECT_TRUE (f.ContractionMayFloorAbove(1e-11));
+    EXPECT_FALSE(f.ContractionMayFloorAbove(1e-3));
+    const FDFloor unbounded{.rigorousT=2e-5, .contractionBounded=false};
+    EXPECT_FALSE(unbounded.ContractionMayFloorAbove(1e-11)) << "no J/K estimate exists: nothing to warn on";
 }

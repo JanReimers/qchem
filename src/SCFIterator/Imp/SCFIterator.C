@@ -599,7 +599,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     bool exhaustedStop=false;       // the opt-in ladder-exhaustion stage end (a deliberate early stop, not a cap)
     itsUnphysicalStop.clear();      // set when iteration 1's energy is physically impossible (UnphysicalStop)
     itsEnergyFloor={};              // set when a direct-min line search reaches GDM's energy floor (EnergyFloor)
-    itsFDFloorAtStop.reset(); itsLastFDFloor.reset();   // FDFloorAtStop: set only by a stop the roundoff floor governed
+    itsFDFloorAtStop.reset(); itsLastFDFloor.reset(); itsContractionFloorSaid=false;   // FDFloorAtStop: set only by a stop the roundoff floor governed
     itsLineMemoryT=1.0; itsFloorMemoryT=0.0; itsStepCurvature=1.0; itsENoiseLimited=false;
     itsHeldE0.reset(); itsCDRefreshed=false; itsCDRefreshedWithBasis=false;   // a stage's first E(t=0) is measured, never carried (DirectMinStep)   // the line search's step memory and measured curvature are per stage (DirectMinStep)
     itsStoppedByControl=false;      // set when the run-control boundary hook ends the loop (SetBoundaryHook)
@@ -947,7 +947,17 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             qchem::report::FormatGuard keep(cout);
             cout << "  converged at floor: [F,D] " << std::scientific << std::setprecision(3) << FD << ", floor " << rowFloor->Floor()
                  << ", MinFD " << *ipar.MinFD << "  (floor = transform " << rowFloor->rigorousT << " x " << std::defaultfloat << rowFloor->etaT
-                 << std::scientific << " + J/K " << rowFloor->rigorousJK << " x " << std::defaultfloat << rowFloor->etaJK << ")" << endl;
+                 << ")" << endl;
+        }
+        // THE J/K CONTRACTION'S SHARE, REPORTED NOT GATED (user ruling 2026-12-20, "(c) reported and warned, not deciding the stop."): said
+        // once per Iterate, at the first row whose indicative J/K floor lies above MinFD; the facade files the warning (policy FDFloorContraction).
+        if (rowFloor && !itsContractionFloorSaid && rowFloor->ContractionMayFloorAbove(*ipar.MinFD))
+        {
+            itsContractionFloorSaid=true;
+            qchem::report::FormatGuard keep(cout);
+            cout << "  [F,D] J/K roundoff may hold [F,D] near " << std::scientific << std::setprecision(3) << rowFloor->IndicativeContractionFloor()
+                 << " (bound " << rowFloor->rigorousJK << " x indicative " << std::defaultfloat << rowFloor->etaJKIndicative << std::scientific
+                 << "), above MinFD " << *ipar.MinFD << ": reported, not gating" << endl;
         }
         // 0h MOM GUARD (doc/GPWPlan 0h): a MOM reference is TRUSTED, never verified -- a stale/wrong one
         // (the grid-continuation transfer; a reference captured mid-transient) pins an EXCITED state whose
