@@ -266,7 +266,7 @@ TEST(SolidState, GDMResumeReadsTheRowEnergyItsLineSearchJustBuilt)
     // Gated on [F,D] alone, tight: the run then takes several steps below the energy floor, where the line search's trials refresh over
     // the basis and the next step's Fock can be a read (the default gates stop it on the handoff row, before any floor step commits).
     SCFParams p=Params();
-    p.MinΔρPerElectron=std::nullopt; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinFD=1e-10;
+    p.MinΔρPerElectron=std::nullopt; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinFD=2e-11;
     size_t rows=0;
     qchem::report::TimingWindow w("GDM resume", false);
     auto c=SolidCalculation::Restart(path, SolidSetup::Resolve(*si.lat, si.mol, o), p,
@@ -305,7 +305,7 @@ TEST(SolidState, ExactResume_Unconverged_FixedPointFirstRowIsNotRoundoff)
         RunOptions o=Options(0, "");
         o.accelerator=acc;   // fixed-point steps: no line search rebuilds the Fock
         SCFParams p=Params();
-        p.MinΔρPerElectron=std::nullopt; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinFD=1e-9;
+        p.MinΔρPerElectron=std::nullopt; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinFD=2e-10;
         std::vector<double> FD, depth;   // depth: the DIIS history behind each extrapolated row (NaN when the row was not extrapolated)
         testing::internal::CaptureStdout();
         auto c=SolidCalculation::Restart(path, SolidSetup::Resolve(*si.lat, si.mol, o), p,

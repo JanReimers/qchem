@@ -320,9 +320,9 @@ template <class T> bool tBlocked_WF<T>::BuildFockAndComputeSteps(const qchem::Ha
 }
 
 // The line-search trial's [F,D]: at the Hamiltonian the caller refreshed AT the trial density, read every child's Fock and measure it against the
-// child's current D' -- no accelerator is fed, nothing stored (tSCFWaveFunction::GradientNormAt).  The children run in parallel
-// like the Fock loop; the reduction is a MAX, exact in any order.
-template <class T> double tBlocked_WF<T>::GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<T>& H)
+// child's current D' -- no accelerator is fed, nothing stored (tSCFWaveFunction::FDAt).  The children run in parallel
+// like the Fock loop; the reductions run serially in block order (the worst block's MAX, and the stop measure's sum: OpenWork row 386).
+template <class T> SCFAccelerators::FDReading tBlocked_WF<T>::FDAt(const qchem::Hamiltonian::tHamiltonianAt<T>& H)
 {
     qchem::report::Timed timed("scf: line-search [F,D] trial (every block's Fock)");
     std::vector<double> g(itsIWFs.size(), 0.0);
@@ -337,13 +337,19 @@ template <class T> double tBlocked_WF<T>::GradientNormAt(const qchem::Hamiltonia
                 throw std::logic_error("tBlocked_WF: a complex child inside a real-faced run is impossible");
         }, itsIWFs[c]);
     });
-    double worst=0.0;
-    for (double x : g) worst=SCFAccelerators::WorstIrrep(worst, x);
-    return worst;
+    SCFAccelerators::FDReading r;
+    SCFAccelerators::OccupiedNorm occ;
+    for (size_t c=0;c<g.size();c++)
+    {
+        r.worstBlock=SCFAccelerators::WorstIrrep(r.worstBlock, g[c]);
+        occ+=std::visit([&](const auto& p){return SCFAccelerators::BlockShare(p->GetIrrep(), g[c], p->TraceDPrime());}, itsIWFs[c]);
+    }
+    r.perOccupied=occ.Value();
+    return r;
 }
 
-// The [F,D] roundoff floor (tSCFWaveFunction::FDFloor): every child's, the worst block's.  Children in parallel like the Fock loop; the
-// reduction keeps the larger Floor(), exact in any order.
+// The [F,D] roundoff floor (tSCFWaveFunction::FDFloor): every child's, folded in the stop measure (SCFAccelerators::FoldedFloor, OpenWork
+// row 386).  Children in parallel like the Fock loop; the fold runs serially in block order.
 template <class T> SCFAccelerators::FDFloor tBlocked_WF<T>::FDFloor(const qchem::Hamiltonian::tHamiltonianAt<T>& H) const
 {
     qchem::report::Timed timed("scf: [F,D] roundoff floor (every block's bound)");
@@ -359,9 +365,14 @@ template <class T> SCFAccelerators::FDFloor tBlocked_WF<T>::FDFloor(const qchem:
     {
         f[c]=std::visit([&](const auto& p) -> SCFAccelerators::FDFloor {return p->FDFloorAt(termBound.at(p->GetIrrep().ms));}, itsIWFs[c]);
     });
-    SCFAccelerators::FDFloor worst;
-    for (const auto& x : f) worst=SCFAccelerators::WorstBlock(worst, x);
-    return worst;
+    std::vector<SCFAccelerators::FloorBlock> blocks;
+    for (size_t c=0;c<f.size();c++)
+        blocks.push_back(std::visit([&](const auto& p)
+        {
+            const Irrep& irr=p->GetIrrep();
+            return SCFAccelerators::FloorBlock{f[c], irr.sym->GetWeight(), double(irr.sym->GetDegeneracy()), double(irr.GetDegeneracy()), p->TraceDPrime()};
+        }, itsIWFs[c]));
+    return SCFAccelerators::FoldedFloor(blocks);
 }
 
 // Move every irrep's orbitals to geodesic fraction t (commit=false for a line-search trial)

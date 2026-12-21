@@ -182,7 +182,7 @@ TEST(Deck, AMeshStatesItsPartitionByAxesOrByPaperName)
     EXPECT_NE(msg({{"structure","Si_diamond"},{"mesh",{{"partition",{{"cel","SSF"}}}}}}).find("cel"), std::string::npos) << "typo guard";
     EXPECT_NE(msg({{"structure","Si_diamond"},{"mesh",{{"partition","SSF"},{"beckeOrder",3}}}}).find("no order"), std::string::npos);
     const std::string relax=msg({{"structure","Si_diamond"},{"solid",{{"meshSymmetric",false}}},{"mesh",{{"cellKind","Becke"},{"partition","ModifiedBecke"}}},
-                                 {"scf",{{"minFD",1e-6}}},{"postSCF",{{{"gradient",json::object()}}}}});
+                                 {"scf",{{"minFD",2e-7}}},{"postSCF",{{{"gradient",json::object()}}}}});
     EXPECT_NE(relax.find("Laqua"), std::string::npos) << relax;
 }
 

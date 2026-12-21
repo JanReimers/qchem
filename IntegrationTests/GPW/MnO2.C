@@ -227,7 +227,7 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_PilotSeesTheBallRasterMissAtFixed
         if (!rasterTerm) continue;
         ++judged;
         const auto v=qchem::SolidCalculation::JudgeRasterTerm(t, t.x, eps*nAtoms, /*onH*/false, minFD, /*xConditioning*/0.0);
-        EXPECT_GT(v.need, 0.0) << t.label << ": the pilot must demand a finer raster at the right D ([dH,D] " << t.fdΔ << ", dE " << t.ΔE << ")";
+        EXPECT_GT(v.need, 0.0) << t.label << ": the pilot must demand a finer raster at the right D ([dH,D]_occ " << t.fdΔOcc << ", worst block " << t.fdΔ << ", dE " << t.ΔE << ")";
         EXPECT_TRUE(v.unstationary) << t.label << ": the demand is the STATIONARITY condition's (the energy meets: dE " << t.ΔE << ")";
     }
     ASSERT_GT(judged, 0u) << "the audit listed no raster term (V_long, Hartree) to judge";

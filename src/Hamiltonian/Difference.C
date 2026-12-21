@@ -87,13 +87,17 @@ public:
     //! channel (signed: it cancels, and carries no verdict alone), the largest channel's S-metric norm ‖V†ΔHV‖_F in the run's frame (an
     //! explicit S⁻¹ loses digits at small λ_min and counts directions the run dropped), and the largest channel's ‖[ΔH', D']‖_F (0 when no
     //! channel states \c Dframe): what the REFERENCE's [F,D] reads at a D the run converged.
+    //! \c fdΔByChannel: that commutator for EACH channel (0 where the term agrees exactly or no \c Dframe is given), so a policy can
+    //! weight the channels as the SCF's stop gate weights its blocks (the per-occupied [F,D]_occ, OpenWork row 386).
     struct TermFold
     {
         TermRoles roles; std::string label, entries; double ΔE=0.0, E=0.0;
         double maxAbs=0.0; Spin spin=Spin::None; std::size_t block=0, i=0, j=0; double absD=0.0;
         std::vector<double> trDdH; double sNorm=0.0, fdΔ=0.0;
+        std::vector<double> fdΔByChannel;
     };
-    struct Fold { std::vector<TermFold> terms; double fdTotal=0.0; };   //!< fdTotal: the largest channel's ‖[ΣΔH', D']‖_F
+    //! fdTotal: the largest channel's ‖[ΣΔH', D']‖_F; fdTotalByChannel: each channel's (as \c TermFold::fdΔByChannel).
+    struct Fold { std::vector<TermFold> terms; double fdTotal=0.0; std::vector<double> fdTotalByChannel; };
     //! THROWS when \a ctx is not one context per channel, a D does not match its channel's blocks, a frame is null, or an element of ΔH is
     //! NaN (said where it is first seen: a NaN would otherwise read as "identical" and be skipped; D-NAN-SWALLOW-PROD).
     Fold MakeFold(const std::vector<ChannelContext>& ctx) const;

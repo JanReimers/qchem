@@ -29,4 +29,11 @@ void ReportFDFloor(const std::optional<SCFAccelerators::FDFloor>& f, const Gate&
 //! families), named with the fix.  The stop is NOT changed by it: a run at a MinFD below that floor may cap.  Nothing otherwise.
 void ReportFDFloorContraction(const std::optional<SCFAccelerators::FDFloor>& f, const Gate& minFD);
 
+//! \brief POLICY FDStopMeasure (OpenWork row 386, user 2026-12-21: "OK got it, we can do both steps now."): file ONE row (verdict Choose)
+//! per stage recipe naming what the [F,D] stop gate reads -- [F,D]_occ, the RMS orbital gradient per occupied orbital over every block
+//! (\c SCFAccelerators::OccupiedNorm) -- and \a minFD with where it came from: the default \c DefaultMinFD, a stated value, or off.  The
+//! values at the stop, in both measures, are the iterator's own report keys (\c fdAtStop, \c fdMaxAtStop).  Called by every facade
+//! beside its \c ReportSCFRecipe.
+void ReportFDStopMeasure(const Gate& minFD);
+
 } // namespace qchem::policy

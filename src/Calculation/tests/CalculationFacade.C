@@ -286,9 +286,9 @@ TEST(CalculationFacade, TheResultFilesEveryGateAndAnEnergyOnlyRunsFDAsOff)
     };
     const auto on=gatesOf("gates FD on", SCFParams{});
     ASSERT_TRUE(on.count("[F,D]") && on.count("ΔE/E")) << "result.gates lists [F,D] and ΔE/E";
-    EXPECT_EQ(on.at("[F,D]")["threshold"].get<double>(), 1e-5);
+    EXPECT_EQ(on.at("[F,D]")["threshold"].get<double>(), DefaultMinFD) << "the default MinFD, in the stop measure [F,D]_occ (OpenWork row 386)";
     EXPECT_TRUE(on.at("[F,D]")["met"].get<bool>());
-    EXPECT_LT(on.at("[F,D]")["last"].get<double>(), 1e-5);
+    EXPECT_LT(on.at("[F,D]")["last"].get<double>(), DefaultMinFD);
     EXPECT_TRUE(on.at("ΔE/E")["threshold"].is_null()) << "ΔE/E is off by default";
     EXPECT_TRUE(on.at("ΔE/E")["met"].is_null());
     EXPECT_TRUE(on.at("ΔE/E")["last"].is_number()) << "an off gate still files its last value";

@@ -112,6 +112,7 @@ template <class T> void tSCFIrrepAcceleratorGDM<T>::UseFD(const hmat_t<T>& F, co
     itsFp = itsLASolver->Transform(F);           // F' = Vd F V (orthonormal basis)
     const mat_t<T> E = OrbitalGradient<T>(itsFp, DPrime);   // [F',D'] commutator (anti-Hermitian)
     itsEn = GradientNorm<T>(E);
+    itsShare = BlockShare(itsIrrep, itsEn, TraceOf<T>(DPrime));
     // Did this reading see a DENSITY (orbitals held, or a non-zero D')?  The composite decides from every block at once (see
     // SCFAcceleratorGDM::CanLineSearch): one block's zero D' may be an honest empty irrep or spin block.
     itsSawADensity = itsHaveC || std::real(blazem::norm(DPrime))>0.0;
@@ -518,6 +519,13 @@ double SCFAcceleratorGDM::GetError() const
     double e=0.0;
     for (auto k:itsIrreps) e=WorstIrrep(e, k->GetError());
     return e;
+}
+double SCFAcceleratorGDM::GetErrorPerOccupied() const
+{
+    if (GetError()==0.0) return 0.0;
+    OccupiedNorm s;
+    for (auto k:itsIrreps) s+=k->GetOccupiedShare();
+    return s.Value();
 }
 
 // The DIRECTION phase (every block has its gradient): each partition cell's model Steps over a view of its blocks.  A cell whose blocks

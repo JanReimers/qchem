@@ -75,16 +75,18 @@ public:
     //! already ran at that same density -- one collocation and one integrate-back saved per step.  A Read for a density the terms
     //! were not refreshed at throws (the DensityID stamp check), never a stale Fock.
     virtual bool       BuildFockAndComputeSteps(const Hamiltonian::tHamiltonianAt<T>& H) =0;
-    //! \brief The orbital gradient [F,D] AT A LINE-SEARCH TRIAL, in the SCF gate's own measure (every block's
-    //! \c GradientNorm(OrbitalGradient(F', D')), the worst block), with NO accelerator side effect: \a H is the Hamiltonian AT the
+    //! \brief The orbital gradient [F,D] AT A LINE-SEARCH TRIAL, in BOTH measures (\c SCFAccelerators::FDReading: the stop gate's [F,D]_occ,
+    //! every block's \c GradientNorm(OrbitalGradient(F', D')) folded by \c OccupiedNorm, and the worst block's, which the accelerators'
+    //! own gates read; OpenWork row 386, hub face and its rename from GradientNormAt approved by the user 2026-12-21: "Yes to both, rename to FDAt"), with NO accelerator side effect: \a H is the Hamiltonian AT the
     //! trial's density (the orbitals already moved there by \c MoveOrbitals; the caller refreshed it, as for
     //! \c BuildFockAndComputeSteps), each block's Fock is read from it and measured against the block's current D' -- nothing is fed to
     //! an accelerator, nothing stored.  The direct minimiser's line search asks it once the energy can no longer resolve a step (its
     //! energy floor, OpenWork 3D).
-    virtual double     GradientNormAt(const Hamiltonian::tHamiltonianAt<T>& H) =0;
+    virtual SCFAccelerators::FDReading FDAt(const Hamiltonian::tHamiltonianAt<T>& H) =0;
     //! \brief THE [F,D] ROUNDOFF FLOOR this state can deliver (OpenWork row 381, ruling A; hub face approved by the user 2026-12-20: "1(a)
     //! and 2(a), both faces", named FDFloor to pair with the deck's MinFD): the rigorous roundoff bounds of every block's [F',D'] measure
-    //! with their calibrations (\c SCFAccelerators::FDFloor), the worst block's.  The stop gate is max(MinFD, FDFloor().Floor()).
+    //! with their calibrations (\c SCFAccelerators::FDFloor), folded in the stop measure [F,D]_occ (\c SCFAccelerators::FoldedFloor; OpenWork
+    //! row 386, user 2026-12-21).  The stop gate is max(MinFD, FDFloor().Floor()).
     //! The bounds are read at each block's Fock of the LAST build (\c CalculateH / \c BuildFockAndComputeSteps) and its CURRENT D', and the
     //! terms' own roundoff at \a H (the Hamiltonian at the state the caller judges); a magnitude bound, so the one step between the two
     //! densities does not matter.  Cost: three real O(n^3) products per block, plus the terms' bound (an O(N^4) J/K sum on an HF run).

@@ -186,8 +186,8 @@ struct IterationTrace
     const char* accelTag;    //!< the accelerator that PRODUCED this iterate ("DIIS"/"GDM"), "----" when none did (a plain or mixed step)
     int    accelCount;       //!< accel number (DIIS projection depth; 0 when not meaningful)
     double accelMinSV;       //!< DIIS conditioning: smallest singular value of the bordered B (NaN if none)
-    double FD;               //!< [F,D] (the accelerator's orbital-gradient error)
-    double dFD;              //!< Δ[F,D] = [F,D] − [F,D]_old
+    double FD;               //!< [F,D]: THE STOP MEASURE [F,D]_occ (SCFAccelerators::OccupiedNorm; OpenWork row 386)
+    double dFD;              //!< Δ[F,D]max = [F,D]max − [F,D]max_old (the MinDeltaFD stagnation gate's measure; OpenWork row 386)
     double dRho;             //!< the density change per electron, \c tHamiltonian::DeltaRho
     double dE;               //!< relative total-energy change ΔE/|E|
     size_t idealVirial;      //!< 2 (non-relativistic) or 1 (relativistic): the virial column shows GetVirial()+idealVirial
@@ -210,6 +210,7 @@ struct IterationTrace
     // when the column is off; nnHole = a hole orbital's weight is over kNearNullHoleWeight (the cell's 'n').
     double nnW=std::numeric_limits<double>::quiet_NaN();
     bool   nnHole=false;
+    double FDmax=std::numeric_limits<double>::quiet_NaN();   //!< the worst block's [F,D] (the accelerators' measure; the "[F,D]max" column)
 };
 
 //! \brief ONE column of the SCF trace, carrying ALL THREE of its cells together.
@@ -597,7 +598,7 @@ private:
     bool            itsDeclinedRelaxApplied=false;   //!< the declined-GDM linear ceiling (SCFParams::DeclinedDirectMinRelax) is in force
     //! This Iterate began from a CARRIED density (SeedRole WorkingDensity / ExactResume): its iteration 1 is no seed.  A RESTORED stage
     //! decides its first linear step from [F[D_out],D_out] at its first output, read BEFORE the mix (not [F[D_in],D_in], which needs a new
-    //! WaveFunction hub face: the hub's GradientNormAt reads only its own orbitals' D), and caps a direct-min bail's fallback step.
+    //! WaveFunction hub face: the hub's FDAt reads only its own orbitals' D), and caps a direct-min bail's fallback step.
     bool            itsStageCarried=false;
     SCFParams       itsStageParams;          //!< this Iterate's resolved parameters (the restored stage's capped fallback rebuilds the mixer from them)
     bool            itsGeodesicTaken=false;   //!< the last \c DirectMinStep committed a geodesic (else it fell back to a MIXED step)
@@ -608,7 +609,7 @@ private:
     //! (exact D equality).  Anything that moves the t = 0 point between the two -- the GDM aufbau re-pick swapping columns into the
     //! occupied block (lane B review 2026-12-07), or any future change there -- then falls back to measuring E(0).
     //! \c fockRefreshed: the Hamiltonian's last refresh was over the whole basis AT \c cd (the commit was a line-search [F,D] trial's,
-    //! \c GradientNormAt), so the next step's Fock READS it instead of refreshing again (user ruling 2026-12-07 on the face).
+    //! \c FDAt), so the next step's Fock READS it instead of refreshing again (user ruling 2026-12-07 on the face).
     struct HeldE0 { double E; cd_t cd; bool fockRefreshed; };
     std::optional<HeldE0> itsHeldE0;
     //! The density \c DirectMinStep returned IS the one its last line-search evaluation refreshed the Hamiltonian at (the committed t was
@@ -616,7 +617,7 @@ private:
     bool            itsCDRefreshed=false;
     bool            itsCDRefreshedWithBasis=false;   //!< ...and that refresh was over the whole basis (an [F,D] trial): the next Fock may Read it
     //! THE [F,D] AT \a cd with a fresh refresh over the whole basis: the line-search trial's and the exact resume's measure.
-    double GradientNormRefreshedAt(const ρ* cd);
+    SCFAccelerators::FDReading FDRefreshedAt(const ρ* cd);
     //! THE [F,D] ROUNDOFF FLOOR at \a cd (\c tSCFWaveFunction::FDFloor at a READ view: no term refreshes).
     SCFAccelerators::FDFloor FDFloorAt(const ρ* cd);
     std::optional<SCFAccelerators::FDFloor> itsFDFloorAtStop;   //!< \c FDFloorAtStop: reset by every Iterate

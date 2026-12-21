@@ -575,7 +575,13 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
 
     double ChargeDensityChange=1;
     double  E=0, Eold=0, dE=1e10;
-    double FD=0,FDold=1e10,dFD=1e10;
+    // TWO [F,D] MEASURES (OpenWork row 386, user 2026-12-21: "OK got it, we can do both steps now."): FD is THE STOP MEASURE, [F,D]_occ
+    // (the RMS orbital gradient per occupied orbital over every block, SCFAccelerators::OccupiedNorm), which MinFD, the floor and the
+    // trace's gated "[F,D]" column read; FDmax is the worst block's, the accelerators' own measure, which the adaptive mixer reads (as the
+    // accelerators' engage gates do inside them), the trace prints beside it ("[F,D]max"), and the stagnation gate MinDeltaFD reads as
+    // |Delta FDmax| (retired as a default gate; the ruling restated MinFD only, so a stated MinDeltaFD keeps its meaning).
+    double FD=0,dFD=1e10;
+    double FDmax=0,FDmaxOld=1e10;
     // double Eoldold=0;
     EnergyBreakdown eb;
     bool energyIsTaylor=false;   //!< the last iteration's E is the first-order E_T, not E_KS[D_out] (see the energy pass)
@@ -667,7 +673,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             // It is the reading row 1 prints after a full step.  WHY THIS MEASURE AND NOT [F[D_in],D_in] (controller 2026-12-16, accepted):
             // the accelerator's own reading here is F[D_in] against the orbitals F[D_in] just gave -- roundoff by construction -- and
             // [F[D_in],D_in] needs the commutator of F with a density matrix that is NOT the wave function's own (the WaveFunction hub's
-            // GradientNormAt reads only its orbitals' D): a new face on a protected hub (CLAUDE.md tier-1).  D_out is read BEFORE the mix,
+            // FDAt reads only its orbitals' D): a new face on a protected hub (CLAUDE.md tier-1).  D_out is read BEFORE the mix,
             // so it still decides the step in time, and it is the trace's own quantity.
             // MEASURED: LiCoO2 PBE+U 3.32 k222 TZV2P, the raster pilot's restored stage, read 122 against the rung's gate 1.0 and stepped
             // 1.0: E -185.02 -> -173.6 -> -227.6 (voltage box 20261216-222306).
@@ -675,7 +681,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                 && itsAccelerator->WantsLineSearch() && itsMixer->GetRelax()>ipar.DeclinedDirectMinRelax)
             {
                 const double gate=itsAccelerator->DirectMinEngageGate();
-                const double fd=GradientNormRefreshedAt(&working);
+                const double fd=FDRefreshedAt(&working).worstBlock;   // the engage gate's own measure, the worst block's
                 qchem::report::Set("restoredFirstOutputFD", fd);
                 qchem::report::FormatGuard keep(cout);
                 cout << "[restored stage] iteration 1 [F,D] measured at its first output D_out: " << std::scientific << std::setprecision(3) << fd
@@ -798,13 +804,14 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (lineSearch && itsGeodesicTaken) itsHeldE0=HeldE0{E,itsCD,itsCDRefreshedWithBasis}; else itsHeldE0.reset();
         itsCDRefreshedWithBasis=false;   // the next geodesic's E(t=0) (DirectMinStep)
         itsAccelerator->SetEnergy(E); //the ladder gates its hand-off on the energy change
-        FD=itsAccelerator->GetError(); //i.e. [F,D]
+        FDmax=itsAccelerator->GetError();          // the worst block's [F,D]
+        FD   =itsAccelerator->GetErrorPerOccupied(); // the stop measure [F,D]_occ (0 exactly when FDmax is)
         // AN EXACT 0 IS "NOT MEASURED" (R2.7's reading; controller 2026-12-20): a rung that computed no error of its own -- the fresh
         // DIIS rung a Ladder retreats onto, the row it retreats in -- reports 0.0, a dead value that looks like a perfect one.  From here
         // on the row carries NaN: the trace prints "unmeas.", the observer row and the run report read NaN (no verdict, never "met"),
         // Meets() fails it, the adaptive mixer gets no signal, and FDold keeps the last MEASURED value.  (An empty irrep's exact 0 is
         // not this: WorstIrrep takes the occupied blocks' max, so the whole reading is 0 only when no block was computed.)
-        if (FD==0.0) FD=std::numeric_limits<double>::quiet_NaN();
+        if (FDmax==0.0) FD=FDmax=std::numeric_limits<double>::quiet_NaN();
         // THE FIRST ROW OF AN EXACT RESUME MEASURES ITS OWN [F,D] (OpenWork [G7], lane S's r007 finding, lane A 2026-12-06).  The saved
         // D_in drove this Fock, and the restored orbitals diagonalise F[D_in] itself, so the accelerator's [F',D'] above is F read in its
         // own eigenbasis: roundoff by construction (r007: 3.4e-14, then 7.1e-6 at iteration 2 against a saved 8.1e-6).  MEASURED as a
@@ -819,7 +826,8 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (exactResumeRow && !lineSearch)
         {
             const double roundoff=FD;
-            FD=GradientNormRefreshedAt(itsCD.get());
+            const SCFAccelerators::FDReading r=FDRefreshedAt(itsCD.get());
+            FD=r.perOccupied; FDmax=r.worstBlock;
             qchem::report::FormatGuard keep(cout);
             cout << "[exact resume] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD;
             if (roundoff!=0.0) cout << " (the accelerator read " << roundoff << ": F[D_in] against the restored orbitals, roundoff when they are F[D_in]'s own)";
@@ -837,12 +845,13 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                               && (!virialValid || Meets(ipar.MinVirial, fabs(eb.GetVirial()+idealVirial)));
         if (std::isnan(FD) && ipar.MinFD && !lineSearch && metBesideFD)
         {
-            FD=GradientNormRefreshedAt(itsCD.get());
+            const SCFAccelerators::FDReading r=FDRefreshedAt(itsCD.get());
+            FD=r.perOccupied; FDmax=r.worstBlock;
             qchem::report::FormatGuard keep(cout);
             cout << "[F,D] iteration " << itsIterationCount << ": the accelerator (" << itsAccelerator->Tag() << ") computed none on this "
                  << "row, which meets every other gate: measured at D_out " << std::scientific << std::setprecision(3) << FD << endl;
         }
-        dFD=(FD-FDold);
+        dFD=(FDmax-FDmaxOld);
         // THE ORDER PARAMETER (§9 diagnostic metric): the signed max-|μ| INTEGRATED site moment, read off the
         // breakdown the energy pass just filled (R1.0h) -- no probe, no second sampling.
         const bool   hasOrder = eb.charge.siteMoments.size()>0;
@@ -877,6 +886,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                                g.eHomo, g.eLumo, g.gap, g.haveHomo, g.haveLumo, g.metallic, g.hole,
                                hasOrder, order };
             tr->energyIsTaylor=energyIsTaylor;
+            tr->FDmax=FDmax;
             if (NearNullColumn())
             {
                 const NearNullFrontier nf=FrontierNearNull(itsWaveFunction.get(), *itsTraceColumns.nearNull, g);
@@ -913,11 +923,11 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // A mixer that ADAPTS its step (the linear D-mixer's [F,D]-keyed α) is told this step's signals and may re-mix the NEXT
         // Fock's D_in from this step's D_out.  The energy is not recomputed: it is E[D_out], which a re-damp does not touch
         // (2026-11-09; it used to be E of the re-mixed, non-idempotent D).  SKIPPED under direct-min: GDM/OT own the update.
-        if (!lineSearch && itsAdaptive && std::isfinite(FD)) itsAdaptive->Adapt({E,FD,FDold}, *itsCD);   // an unmeasured row: no signal
+        if (!lineSearch && itsAdaptive && std::isfinite(FDmax)) itsAdaptive->Adapt({E,FDmax,FDmaxOld}, *itsCD);   // an unmeasured row: no signal
 
         // Eoldold=Eold;
         Eold=E;
-        if (std::isfinite(FD)) FDold=FD;   // Δ[F,D] and the next Adapt compare against the last MEASURED [F,D]
+        if (std::isfinite(FDmax)) FDmaxOld=FDmax;   // Δ[F,D] and the next Adapt compare against the last MEASURED worst block
         // cout << "ChargeDensityChange    < ipar.MinΔρPerElectron " << (ChargeDensityChange < ipar.MinΔρPerElectron) << endl;
         // cout << "fabs(dFD)              < ipar.MinΔFD    " << (fabs(dFD)           < ipar.MinΔFD) << endl;
         // cout << "FD                     < ipar.MinFD   " << (FD                 < ipar.MinFD) << endl;
@@ -1043,6 +1053,15 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
 // │ │                      (1e+05)  (1e-02) (2e-05) (2e-06) 
     itsIterationCount--;
     qchem::ReportSCFIterations(itsIterationCount);   // the convergence panel's IterationBudget counts every Iterate
+    // THE STOP IN BOTH MEASURES (OpenWork row 386): the gate's [F,D]_occ and the worst block's [F,D], once per Iterate, while both are
+    // in use (a reader compares an old stop with a new one; anchordiff and the conversion of stated MinFDs read this line).
+    qchem::report::Set("fdAtStop", FD);
+    qchem::report::Set("fdMaxAtStop", FDmax);
+    {
+        qchem::report::FormatGuard keep(cout);
+        cout << "[F,D] at stop: " << std::scientific << std::setprecision(3) << FD << " per occupied orbital (the gate's), " << FDmax
+             << " worst block" << endl;
+    }
     // AN SCF THAT ENDS AT ITS CAP IS REPORTED (qchem.SCFCap; user 2026-10-29: "All SCF tests should fail if they hit max
     // iterations") -- the test mains make it a failure of the running test; a production driver installs no hook.
     if (!itsConverged && !exhaustedStop && !itsStoppedByControl && itsUnphysicalStop.empty())
@@ -1268,7 +1287,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // and stalled, and the stage left its plateau (2e-7..2e-6, gate 1e-7) by chance after up to 81 iterations.  So: the rigorous bound
     // (GDMEnergyFloorFD) evaluated with the calibrated sigmaE (SCFParams::GDMEnergyNoise x eps_mach x |E|), combined HERE and only here;
     // at or below it a trial is accepted on the DECREASE of the gate's own measure, [F,D] (a Fock build per trial, side-effect free:
-    // GradientNormAt), and E has NO vote.  A first build kept an E veto (refuse Et > E0 + sigmaE); MEASURED on Si k222's uniform-XC
+    // FDAt), and E has NO vote.  A first build kept an E veto (refuse Et > E0 + sigmaE); MEASURED on Si k222's uniform-XC
     // restored stage (GPW_Si.k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long, 2026-12-02) E(t)-E0 rose LINEARLY in t, +50 sigmaE
     // at t = 1, while [F,D](1) = 0.20 [F,D](0): there E's slope disagrees with F at the 1e-12 level (the uniform feed samples E and
     // Vxc differently), so the veto forced t = 1/64 and an 18-step crawl (8 -> 24 iterations).  The SCF's answer is the stationary
@@ -1302,7 +1321,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         cd_t cdt(itsWaveFunction->MakeChargeDensity());
         lastRefreshed=cdt;
         lastWithBasis=true;
-        return GradientNormRefreshedAt(cdt.get());
+        return FDRefreshedAt(cdt.get()).worstBlock;   // G0's measure: GDM's energy floor is a per-block bound
     };
     // DIAGNOSTIC gdm_fdscan (OpenWork [G7] "GDM below the energy floor converges LINEARLY", lane A 2026-12-06): on a floor step, print
     // [F,D](t)/[F,D](0) and (E(t)-E0)/sigmaE along this step's direction at fixed t, before the search.  Trial moves only (the search
@@ -1674,16 +1693,16 @@ private:
 };
 } // anon
 
-// The [F,D] at cd with a fresh refresh over the whole basis (tSCFWaveFunction::GradientNormAt takes the Hamiltonian AT cd; the iterator
+// The [F,D] at cd with a fresh refresh over the whole basis (tSCFWaveFunction::FDAt takes the Hamiltonian AT cd; the iterator
 // owns the refresh, user ruling 2026-12-07).
-template <class T> double tSCFIterator<T>::GradientNormRefreshedAt(const ρ* cd)
+template <class T> SCFAccelerators::FDReading tSCFIterator<T>::FDRefreshedAt(const ρ* cd)
 {
     std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
     {
         qchem::report::Timed timed("scf: line-search [F,D] trial refresh (density-derived, k-independent)");
         H.emplace(itsHamiltonian->RefreshFor(itsBS, cd));
     }
-    return itsWaveFunction->GradientNormAt(*H);
+    return itsWaveFunction->FDAt(*H);
 }
 
 // NO REFRESH (controller 2026-12-20): the transform's bound reads the Fock this row's own measurement built (each block's itsF), and the
@@ -1750,8 +1769,8 @@ static std::string Thresh(double t)
 // on LiCoO2 TZV2P (OpenWork §3 "An iteration column that says BASIS CONDITIONING vs GRIDS": row -185.49, E_KS -183.476).
 static const char* const kEnergyHead  ="E_T | E_KS";
 static const char* const kEnergyLegend="T: E_T  K: E_KS";
-static void WriteHeadPrefix(std::ostream& os)          // " #   E_T | E_KS   [F,D]"
-{ os << PadR("#",W_ITER) << " " << PadR(kEnergyHead,W_E) << " " << PadR("[F,D]",W_FD) << " "; }
+static void WriteHeadPrefix(std::ostream& os)          // " #   E_T | E_KS   [F,D]   [F,D]max"
+{ os << PadR("#",W_ITER) << " " << PadR(kEnergyHead,W_E) << " " << PadR("[F,D]",W_FD) << " " << PadR("[F,D]max",W_FD) << " "; }
 static void WriteHeadMixAccelCfg(std::ostream& os, bool lineSearch)     // "ρ_mix  accel  svMin  [t_ls]  cfg"
 { os << " " << PadL("ρ_mix",W_MIX) << " " << PadL("accel",W_ACC) << " " << PadL("svMin",W_SV);
   if (lineSearch) os << " " << PadL("t_ls",W_LS);
@@ -1801,7 +1820,8 @@ ColumnData EtotalCol()
              os << setw(W_E-2) << setprecision(12) << tr.eb.GetTotalEnergy() << ' ' << (tr.energyIsTaylor ? 'T' : 'K') << ' ';},
             [](const IterationTrace& tr){return tr.eb.GetTotalEnergy();}};
 }
-//! [F,D]: the accelerator's orbital gradient, its worst irrep -- every accelerator, Null included, measures it (OrbitalGradient).
+//! [F,D]: THE STOP MEASURE [F,D]_occ, the RMS orbital gradient per occupied orbital over every block (SCFAccelerators::OccupiedNorm,
+//! OpenWork row 386) -- every accelerator, Null included, measures each block (OrbitalGradient).  The gated column: MinFD reads it.
 ColumnData FDCol(const SCFParams& p)
 {
     return {"[F,D]", W_FD, p.MinFD,
@@ -1809,6 +1829,16 @@ ColumnData FDCol(const SCFParams& p)
             {if (std::isnan(tr.FD)) os << PadR("unmeas.",W_FD) << " ";   // the accelerator computed none on this row (never a bare 0)
              else os << std::scientific << setw(W_FD) << setprecision(2) << tr.FD << " ";},
             [](const IterationTrace& tr){return tr.FD;}, Scale::Log, true};
+}
+//! [F,D]max: the WORST block's \f$\|[F',D']\|_F\f$, the accelerators' own measure (their engage gates, the ladder, the adaptive mixer);
+//! no gate.  Printed beside the stop measure while both are in use (OpenWork row 386: the old stop measure, so a reader can compare).
+ColumnData FDMaxCol()
+{
+    return {"[F,D]max", W_FD, std::nullopt,
+            [](std::ostream& os, const IterationTrace& tr)
+            {if (std::isnan(tr.FDmax)) os << PadR("unmeas.",W_FD) << " ";
+             else os << std::scientific << setw(W_FD) << setprecision(2) << tr.FDmax << " ";},
+            [](const IterationTrace& tr){return tr.FDmax;}, Scale::Log, false};
 }
 //! ρ_mix: "Lin 1.00" (Lin/Ker/Pul + α) -- or "----" under direct-min (GDM/OT own the density update; NO mixing).
 ColumnData MixCol()
@@ -2028,7 +2058,7 @@ void tSCFIterator<T>::DisplayColumnHeaders(std::ostream& os, const SCFParams& ip
     // blank cell, so every later threshold stays under ITS label; trailing blanks are trimmed.
     std::ostringstream th;
     WriteThreshLead(th);
-    th << PadR(ipar.MinFD ? Thresh(*ipar.MinFD) : std::string(),W_FD);
+    th << PadR(ipar.MinFD ? Thresh(*ipar.MinFD) : std::string(),W_FD) << " " << PadR("",W_FD);   // [F,D]max gates nothing
     for (const auto& c:cols) th << " " << PadR(c.tolerance ? Thresh(*c.tolerance) : std::string(),c.width);
     std::string thresh=th.str(); thresh.erase(thresh.find_last_not_of(' ')+1);
     os << thresh << endl;
@@ -2084,7 +2114,7 @@ std::string IterationRow::GatesText() const
 template <class T> std::vector<ColumnData> tSCFIterator<T>::RowColumns(const SCFParams& ipar, size_t idealVirial) const
 {
     std::vector<ColumnData> var; AccumulateColumns(var, ipar, idealVirial);   // this layout's VARIABLE columns (a subclass edits
-    std::vector<ColumnData> cols{EtotalCol(), FDCol(ipar)};                   //  them by POSITION, so they are built on their own)
+    std::vector<ColumnData> cols{EtotalCol(), FDCol(ipar), FDMaxCol()};       //  them by POSITION, so they are built on their own)
     cols.insert(cols.end(), var.begin(), var.end());
     cols.push_back(MixCol()); cols.push_back(AccelCol()); cols.push_back(SvCol());
     if (itsAccelerator->MayLineSearch()) cols.push_back(LineCol());

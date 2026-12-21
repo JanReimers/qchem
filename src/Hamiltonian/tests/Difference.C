@@ -319,6 +319,8 @@ TEST(ΔH, TheFoldReadsEachChannelAsTheAuditsDid)
             const mat_t<double> G(dh*(*ctx[c].Dframe)-(*ctx[c].Dframe)*dh);
             double g2=0.0; for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) g2+=G(i,j)*G(i,j);
             fd=std::max(fd, std::sqrt(g2));
+            ASSERT_EQ(F.terms[t].fdΔByChannel.size(), 2u) << "one commutator per channel";
+            EXPECT_NEAR(F.terms[t].fdΔByChannel[c], std::sqrt(g2), 1e-13) << "each channel's own reading, for a policy's weighting";
             if (t==0) sum[c]=dh; else sum[c]+=dh;
         }
         EXPECT_NEAR(F.terms[t].sNorm, sNorm, 1e-13) << "S = 1: the frame norm is the Frobenius norm";
@@ -330,6 +332,8 @@ TEST(ΔH, TheFoldReadsEachChannelAsTheAuditsDid)
         const mat_t<double> G(sum[c]*(*ctx[c].Dframe)-(*ctx[c].Dframe)*sum[c]);
         double g2=0.0; for (size_t i=0;i<G.rows();i++) for (size_t j=0;j<G.columns();j++) g2+=G(i,j)*G(i,j);
         fdTotal=std::max(fdTotal, std::sqrt(g2));
+        ASSERT_EQ(F.fdTotalByChannel.size(), 2u);
+        EXPECT_NEAR(F.fdTotalByChannel[c], std::sqrt(g2), 1e-13);
     }
     EXPECT_NEAR(F.fdTotal, fdTotal, 1e-13);
 }

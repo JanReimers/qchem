@@ -2310,7 +2310,7 @@ TEST(GPW_Si, k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long)
     namespace fs=std::filesystem;
     const nlohmann::json deck={
         {"structure","Si_diamond"}, {"kmesh",{2,2,2}}, {"basis",{{"data","SIPP_SR"}}}, {"imposeSymmetry",true}, {"accuracy",1e-5},   // NO xc mesh
-        {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minFD",1e-7},{"minDeltaE","off"},{"minDeltaFD","off"},{"minVirial","off"}}}};
+        {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minFD",2e-8},{"minDeltaE","off"},{"minDeltaFD","off"},{"minVirial","off"}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
     const fs::path dir=fs::temp_directory_path()/("qchem_it_si_xc_switch_"+std::to_string(::getpid()));
     fs::remove_all(dir);

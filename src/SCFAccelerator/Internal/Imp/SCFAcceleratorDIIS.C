@@ -38,6 +38,7 @@ template <class T> void tSCFIrrepAcceleratorDIIS<T>::UseFD(const hmat_t<T>& F, c
     itsDPrime=DPrime;
     itsE=OrbitalGradient<T>(itsFPrime, itsDPrime);   // [F',D'] (anti-Hermitian)
     itsEn=GradientNorm<T>(itsE);
+    itsShare=BlockShare(itsIrrep, itsEn, TraceOf<T>(itsDPrime));
 }
 
 template <class T> typename LASolver<T>::UUd_t tSCFIrrepAcceleratorDIIS<T>::NextOrbitals()
@@ -264,6 +265,13 @@ double SCFAcceleratorDIIS::GetError() const
 {
 
     return itsEn;
+}
+double SCFAcceleratorDIIS::GetErrorPerOccupied() const
+{
+    if (itsEn==0.0) return 0.0;   // not measured on this row (seed row, unseeded start): as GetError reads
+    OccupiedNorm s;
+    for (const DIIS_Block* k : itsIrreps) s+=k->GetOccupiedShare();
+    return s.Value();
 }
 
 template class tSCFIrrepAcceleratorDIIS<double>;

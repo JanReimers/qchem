@@ -182,6 +182,7 @@ template <class T> typename ΔH<T>::Fold ΔH<T>::MakeFold(const std::vector<Chan
             double tr=0.0, largest=0.0;
             for (std::size_t i=0;i<n;i++) for (std::size_t j=0;j<n;j++) tr+=std::real(x.D(i,j)*d(j,i));
             T_.trDdH.push_back(x.weight*tr);
+            T_.fdΔByChannel.push_back(0.0);
             for (std::size_t i=0;i<n;i++) for (std::size_t j=i;j<n;j++)
             {
                 const double a=std::abs(d(i,j));
@@ -198,11 +199,15 @@ template <class T> typename ΔH<T>::Fold ΔH<T>::MakeFold(const std::vector<Chan
             T_.sNorm=NanMax(T_.sNorm, std::sqrt(f2));
             if (x.Dframe)
             {
-                T_.fdΔ=NanMax(T_.fdΔ, commutator(X, *x.Dframe));
+                const double fd=commutator(X, *x.Dframe);
+                T_.fdΔ=NanMax(T_.fdΔ, fd);
+                T_.fdΔByChannel.back()=fd;
                 if (sum) *sum+=X; else sum=X;
             }
         }
-        if (sum) F.fdTotal=NanMax(F.fdTotal, commutator(*sum, *x.Dframe));
+        const double fdSum = sum ? commutator(*sum, *x.Dframe) : 0.0;
+        F.fdTotal=NanMax(F.fdTotal, fdSum);
+        F.fdTotalByChannel.push_back(fdSum);
     }
     return F;
 }

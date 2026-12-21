@@ -10,6 +10,7 @@ template <class T> void tSCFIrrepAcceleratorNull<T>::UseFD(const hmat_t<T>& F, c
 {
     itsFPrime=itsLASolver->Transform(F);
     itsEn=GradientNorm<T>(OrbitalGradient<T>(itsFPrime, DPrime));
+    itsShare=BlockShare(itsIrrep, itsEn, TraceOf<T>(DPrime));
 }
 
 template <class T> typename LASolver<T>::UUd_t tSCFIrrepAcceleratorNull<T>::NextOrbitals()

@@ -42,7 +42,7 @@ using namespace qchem::tests;
 TEST(SL_Si, PP_CP2K)
 {
     const int Z=14, val=4;
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, {.pp="gth-lda-valence", .species={{"Si",val}}, .scf={.NMaxIter = 120, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();  // virial off (N/A to PP)
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, {.pp="gth-lda-valence", .species={{"Si",val}}, .scf={.NMaxIter = 120, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 3e-8, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();  // virial off (N/A to PP)
 
     EXPECT_NEAR(calc->Energy(),      -3.7470398442, 1e-6);  // pinned (Slater/Medium, δ Vxc default 2026-10-31: was -3.747078054
                                                             // on the radial fit, 33 μHa from CP2K; δ is 5 μHa); CP2K ATOM -3.747045
@@ -68,7 +68,7 @@ TEST(SL_Si, PP_CP2K)
 TEST(SIPP_Si, LDA_Smear_MatchesPySCF)
 {
     RunOptions opt{.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="sipp"}};
-    SCFParams par{.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-8, .MinFD = 1e-7};
+    SCFParams par{.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-8, .MinFD = 3e-8};
     // kT 1e-2 is the stated recipe until the open row doc/OpenWork.md §3 "Molecular SCF cannot converge a DEGENERATE open-shell density at small kT" lands a finite-kT method
     par.SmearingkT=1e-2;     // the degenerate 3p (see above)
 
@@ -132,7 +132,7 @@ TEST(SIPP_OSi, LDA_M5_Smear_RoutesEachSpeciesOwnZion)
 // ~/Code/cp2k-runs/o_atom_q6.inp) -- we land 255 uHa away.  Old pin -13.967 was the broken KB route.
 TEST(SL_O, PP_CP2K)
 {
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(8, 0, {.pp="gth-lda-valence", .species={{"O",6}}, .scf={.NMaxIter = 150, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7,
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(8, 0, {.pp="gth-lda-valence", .species={{"O",6}}, .scf={.NMaxIter = 150, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 3e-8,
          .StartingRelaxRo = 0.5, .MergeTol = 1e-7},.atom={.type=AtomType::Slater, .basisPool=High}})).TakeValue(); (void)calc->Converge();
 
     EXPECT_NEAR(calc->Energy(),      -15.7478192854, 1e-6);  // pinned (Slater/High, δ Vxc default 2026-10-31; was -15.747863986 on the
@@ -151,7 +151,7 @@ TEST(SL_Si, PP_Pol_LiesAtOrBelowUnPol)
 {
     const int Z=14, val=4;
     RunOptions opt{.spin=SpinGroup::Polarized, .pp="gth-lda-valence", .species={{"Si",val}}, .atom={.type=AtomType::Slater, .basisPool=High}};
-    const SCFParams       par{.NMaxIter = 150, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7,
+    const SCFParams       par{.NMaxIter = 150, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 3e-8,
                               .StartingRelaxRo = 0.5, .MergeTol = 1e-7};
     opt.scf=par; auto cPol=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, opt)).TakeValue(); (void)cPol->Converge();
 
@@ -278,7 +278,7 @@ namespace
 double SiPseudoAtom(const std::vector<RunOptions::IrrepOccupation>& fill)
 {
     RunOptions o{.spin=SpinGroup::Polarized, .pp="gth-lda-valence", .species={{"Si",4}}, .atom={.type=AtomType::Slater, .basisPool=High}};
-    o.scf=SCFParams{.NMaxIter = 150, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7};
+    o.scf=SCFParams{.NMaxIter = 150, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 3e-8, .StartingRelaxRo = 0.5, .MergeTol = 1e-7};
     o.occupations=fill;
     auto c=AtomCalculation::Prepare(AtomSetup::Resolve(14, 0, o)).TakeValue(); (void)c->Converge();
     EXPECT_TRUE(c->IsConverged());

@@ -5,6 +5,10 @@ export import qchem.Smearing;   // SCFParams::Smearing(): the occupation functio
 
 namespace qchem {
 
+//! The default \c SCFParams::MinFD in the stop measure [F,D]_occ (OpenWork row 386): 1e-5 in the old worst-block measure divided by the
+//! ratio of the two on a typical small system, \f$g\sqrt{2N_\mathrm{occ}}\approx 5.7..6.3\f$, rounded (doc/Records/FDIntensive.md §4).
+export inline constexpr double DefaultMinFD = 2e-6;
+
 // Defaults are the proven molecular-HF recipe (matches M_HF_U / the bridge): they converge a
 // neutral molecule (e.g. water/dzvp) out of the box, so a facade caller can write
 // `calc.Converge({.NMaxIter=60})` and override only what they care about.  Positional aggregate
@@ -55,7 +59,7 @@ export struct SCFParams
     //! It is a STAGNATION measure, not the orbital gradient: near convergence it is as large as [F,D] itself, so the old
     //! 1e-7 default silently demanded [F,D] ~ 1e-7 and overrode MinFD (1e-5) -- converged water runs ([F,D] 3.8e-7, still
     //! shrinking 1.5e-7 a step) never met it and ran out their caps -- and it passes by accident when [F,D] STALLS high.
-    //! Orbital convergence is MinFD (the worst irrep's [F,D]); tighten that for a run that needs more.
+    //! Orbital convergence is MinFD (the stop measure [F,D]_occ, OpenWork row 386); tighten that for a run that needs more.
     Gate   MinΔFD;
     Gate   MinΔE;                    //Minimum RELATIVE total-energy change |ΔE/E| for convergence (default
                                      //  off).  The physical gate for a NON-variational SCF (density-fit /
@@ -71,7 +75,13 @@ export struct SCFParams
                                      //  accuracy check (user 2026-08-10).  Meaningless under a
                                      //  pseudopotential -- V1.27's IsVirialValid() drops the gate there
                                      //  automatically, so no caller has to remember.
-    Gate   MinFD           = 1e-5;   //Minimum error from SCF accelerator.  i.e. [F,D] (orbital gradient).
+    //! THE ORBITAL-GRADIENT STOP GATE: converged when [F,D]_occ, the RMS orbital gradient PER OCCUPIED ORBITAL over every block
+    //! (\c SCFAccelerators::OccupiedNorm), is below it.  OpenWork row 386 (user 2026-12-21: "OK got it, we can do both steps now."):
+    //! the measure was the worst block's \f$\|[F',D']\|_F\f$, which grows as \f$g\sqrt{2N_\mathrm{occ}}\f$ of one block, so a supercell,
+    //! a box of molecules or a lower imposed symmetry was held tighter for the same state (doc/Records/FDIntensive.md).  The default
+    //! moved WITH the measure, 1e-5 -> \c DefaultMinFD, so a typical small system stops where it did (the ratio old/new is
+    //! \f$g\sqrt{2N_\mathrm{occ}}\f$ = 5.7 for Si's 4 occupied orbitals, 6.3 for H2O's 5).
+    Gate   MinFD           = DefaultMinFD;
     double StartingRelaxRo = 1.0;    //relaxation for mixing Ro.  Dynamically adjusted during iterations.
     //! The CEILING of linear D-mixing's adaptive step (\c StartingRelaxRo is only where it starts).  1.0 = passthrough allowed.
     //! A RESTART recipe sets 0.3 (CLAUDE.md: a restart's linear fallback runs at 0.2-0.3, not 1.0) -- capping only the start

@@ -34,6 +34,11 @@ export namespace qchem::tests
 //--------------------------------------------------------------------------------------------------------------------
 //! Per-group SCF knobs (Z-scaled where noted in PolHFParams / LibxcDFTParams).
 struct Knobs { std::size_t nmax; double droScale, dfd, vir, fdScale; };
+//! THE STOP MEASURE'S CONVERSION for every MinFD below (OpenWork row 386, user 2026-12-21): the knob tables were written for the old
+//! measure, the worst block's [F,D]; MinFD now gates [F,D]_occ, the gradient per occupied orbital.  Each value is divided by this, the
+//! median worst-block / [F,D]_occ ratio of the atom suites at their stops (the row's data sweep, 116 atom cases: quartiles 2.4 / 6.2),
+//! so the tables keep their reading and a re-tune states the new measure directly.
+constexpr double kAtomFDMeasureRatio = 5.0;
 
 //--------------------------------------------------------------------------------------------------------------------
 //  A_HF_P: open-shell HF atoms (the `Pol` fixture)
@@ -45,7 +50,7 @@ struct PolHFCase { AtomType type; BasisSetAccuracy acc; int Z; double tol; Knobs
 SCFParams PolHFParams(const PolHFCase& c)
 {
     return {.NMaxIter = c.k.nmax, .MinΔρPerElectron = c.Z*c.k.droScale, .MinΔFD = c.k.dfd, .MinVirial = c.k.vir,
-            .MinFD = c.Z*c.k.fdScale, .StartingRelaxRo = c.Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = true};
+            .MinFD = c.Z*c.k.fdScale/kAtomFDMeasureRatio, .StartingRelaxRo = c.Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = true};
 }
 
 // Expand a Z-list into cases sharing one basis family / accuracy / tolerance / SCF knobs.  (A_HF_P's `Cases`.)
@@ -92,7 +97,7 @@ SCFParams UnPolHFParams(const UnPolHFCase& c)
     using enum BasisSetAccuracy;
     auto P = [&](size_t nmax, double dro, double dfd, double vir, double fd) {
         return SCFParams{.NMaxIter = nmax, .MinΔρPerElectron = c.Z*dro, .MinΔFD = dfd, .MinVirial = vir,
-                         .MinFD = c.Z*fd, .StartingRelaxRo = c.Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = true};
+                         .MinFD = c.Z*fd/kAtomFDMeasureRatio, .StartingRelaxRo = c.Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = true};
     };
     const bool bspline = (c.type==AtomType::BSpline6 || c.type==AtomType::BSpliner6);
     if (bspline) switch (c.acc) {
@@ -125,7 +130,7 @@ struct DFTCase { AtomType type; int Z; double tol; Knobs k; };
 SCFParams LibxcDFTParams(const DFTCase& c)
 {
     return {.NMaxIter = c.k.nmax, .MinΔρPerElectron = c.Z*c.k.droScale, .MinΔFD = c.k.dfd, .MinVirial = c.k.vir,
-            .MinFD = c.Z*c.k.fdScale, .StartingRelaxRo = c.Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = true};
+            .MinFD = c.Z*c.k.fdScale/kAtomFDMeasureRatio, .StartingRelaxRo = c.Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = true};
 }
 //! (A_DFT_U's `Cases`.)
 std::vector<DFTCase> LibxcDFTCases(AtomType t, double tol, Knobs k, const std::vector<int>& Zs)
@@ -160,7 +165,7 @@ SCFParams DfPinParams(const PinCase& c)
 {
     const bool heavy = c.Z >= 40;
     return {.NMaxIter = 400, .MinΔρPerElectron = c.Z*1e-8, .MinVirial = 4e-2,
-            .MinFD = c.Z*1e-9, .StartingRelaxRo = heavy ? 0.2 : 0.5, .MergeTol = 1e-7, .Verbose = true};
+            .MinFD = c.Z*1e-9/kAtomFDMeasureRatio, .StartingRelaxRo = heavy ? 0.2 : 0.5, .MergeTol = 1e-7, .Verbose = true};
 }
 
 std::string FamilyName(AtomType t)
@@ -203,7 +208,7 @@ void VsSaito(const PinCase& c)
 // on Rb -- and any change to the accelerator's signals moved it past the oracle tolerance (2026-10-29, the [F,D] row).
 SCFParams dft_scf_params(int /*Z: no longer scales the gate*/)
 {
-    return {.NMaxIter = 100, .MinΔρPerElectron = 1e-6, .MinΔFD = std::nullopt, .MinVirial = std::nullopt, .MinFD = 1e-6, .StartingRelaxRo = 0.1, .MergeTol = 1e-8, .Verbose = true};
+    return {.NMaxIter = 100, .MinΔρPerElectron = 1e-6, .MinΔFD = std::nullopt, .MinVirial = std::nullopt, .MinFD = 1e-6/kAtomFDMeasureRatio, .StartingRelaxRo = 0.1, .MergeTol = 1e-8, .Verbose = true};
 }
 int slater_N(int Z) { return Z>50 ? 11 : Z>20 ? 10 : 8; }
 
@@ -367,7 +372,7 @@ void HydrogenicIon(int Z)
     // Cholesky left [F,D] scattering 7e-4..4e-3 at Z = 60, on the Z.1e-5 gate (OpenWork_History5 "Nd59+ [F,D] gate"), and Auto's
     // canonical trim meets the gate but drops 13 modes and 4 uHa (2e-9 relative) of the exact -Z^2/2.
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, Z-1, {.spin=SpinGroup::Polarized, .model=Model::HF, .ortho=qchem::CholeskyPivoted, .scf=// keep the wide even-tempered basis whole (no truncation)
-        {.NMaxIter = 20, .MinΔρPerElectron = Z*1e-4, .MinFD = Z*1e-5, .StartingRelaxRo = 1.0, .MergeTol = 1e-4, .Verbose = true}, .atom={.type=AtomType::Slater, .N=N, .emin=Z/20., .emax=Z*Z*5.}})).TakeValue(); (void)calc->Converge();
+        {.NMaxIter = 20, .MinΔρPerElectron = Z*1e-4, .MinFD = Z*1e-5/kAtomFDMeasureRatio, .StartingRelaxRo = 1.0, .MergeTol = 1e-4, .Verbose = true}, .atom={.type=AtomType::Slater, .N=N, .emin=Z/20., .emax=Z*Z*5.}})).TakeValue(); (void)calc->Converge();
     // One electron: J and K cancel, so F is D-independent and the first real diagonalization is exact -- but the SCF must still
     // CONFIRM it on its own gates (it used to stop at NMaxIter 2 behind a Δ[F,D] gate it could not meet: user 2026-10-29).
     ASSERT_TRUE(calc->IsConverged());
@@ -383,7 +388,7 @@ void DiracLevel_SLRKB(int Z)
     if (Z>50) N=40;
     // DHF wave functions have a weak singularity at the origin -- very large exponents (emax) mock it.
     double alpha=.05,beta=1.55;
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, Z-1, {.spin=SpinGroup::Polarized, .model=Model::DE1, .scf={.NMaxIter = 5, .MinΔρPerElectron = Z*1e-5, .MinVirial = 3e-5, .MinFD = Z*1e-6, .StartingRelaxRo = Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = false}, .atom={.type=AtomType::Slater_RKB, .N=N, .emin=alpha, .emax=alpha*pow(beta,N-1)}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, Z-1, {.spin=SpinGroup::Polarized, .model=Model::DE1, .scf={.NMaxIter = 5, .MinΔρPerElectron = Z*1e-5, .MinVirial = 3e-5, .MinFD = Z*1e-6/kAtomFDMeasureRatio, .StartingRelaxRo = Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = false}, .atom={.type=AtomType::Slater_RKB, .N=N, .emin=alpha, .emax=alpha*pow(beta,N-1)}})).TakeValue(); (void)calc->Converge();
 
     auto qns=calc->GetIrreps(Spin::Up);
     cout << qns[0] << endl;
@@ -408,7 +413,7 @@ void DiracLevel_SGRKB(int Z)
     double alpha=0.01,beta=1.8;
     if (Z>=20) { N=38; beta=2; }
     if (Z>=60) { N=48; beta=2; }
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, Z-1, {.spin=SpinGroup::Polarized, .model=Model::DE1, .ortho=Ortho::Cholesky, .scf={.NMaxIter = 5, .MinΔρPerElectron = Z*1e-5, .MinVirial = 3e-5, .MinFD = Z*1e-6, .StartingRelaxRo = Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Gaussian_RKB, .N=N, .emin=alpha, .emax=alpha*pow(beta,N-1)}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, Z-1, {.spin=SpinGroup::Polarized, .model=Model::DE1, .ortho=Ortho::Cholesky, .scf={.NMaxIter = 5, .MinΔρPerElectron = Z*1e-5, .MinVirial = 3e-5, .MinFD = Z*1e-6/kAtomFDMeasureRatio, .StartingRelaxRo = Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = true}, .atom={.type=AtomType::Gaussian_RKB, .N=N, .emin=alpha, .emax=alpha*pow(beta,N-1)}})).TakeValue(); (void)calc->Converge();
 
     auto qns=calc->GetIrreps(Spin::Up);
     const auto* orb0=calc->GetOrbital(0,qns[0]);
@@ -492,7 +497,7 @@ class DHF : public ::testing::TestWithParam<DHFCase> {};
 //! A pseudo-atom over a heavy core in the Gaussian High pool, against CP2K ATOM (the SG_Kr / SG_Gd / SG_I PP tests).
 void HeavyCorePseudoAtom(int Z, int q, const char* el, SpinGroup spin, double cp2k)
 {
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, {.spin=spin, .pp="gth-lda-valence", .species={{el,q}}, .scf={.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-6, .MergeTol = 1e-7}, .atom={.type=AtomType::Gaussian, .basisPool=BasisSetAccuracy::High}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, {.spin=spin, .pp="gth-lda-valence", .species={{el,q}}, .scf={.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-6/kAtomFDMeasureRatio, .MergeTol = 1e-7}, .atom={.type=AtomType::Gaussian, .basisPool=BasisSetAccuracy::High}})).TakeValue(); (void)calc->Converge();
     EXPECT_TRUE(calc->IsConverged());
     EXPECT_NEAR(calc->TotalCharge(), double(q), 1e-9);
     EXPECT_NEAR(calc->Energy(), cp2k, 3e-4);   // ORACLE: CP2K ATOM (ours within 0.07 mHa)

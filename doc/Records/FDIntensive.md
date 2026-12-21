@@ -1,7 +1,7 @@
 # [F,D] size-intensivity: oracle survey, measured scaling, proposed measure (OpenWork row 386)
 
-Lane H, 2026-12-21.  RECORD of the evidence; the proposal in §4 awaits a user ruling (changing what `minFD` means is a default/model
-question).  Row: `doc/OpenWork.md` "[F,D] is not size-intensive" (user 2026-12-20: "Yes please log size-intensive [F,D] as an open
+Lane H, 2026-12-21.  RECORD of the evidence; the proposal in §4 was RULED 2026-12-21 (user: "OK got it, we can do both steps now.")
+and is implemented as §5 records.  Row: `doc/OpenWork.md` "[F,D] is not size-intensive" (user 2026-12-20: "Yes please log size-intensive [F,D] as an open
 work row.  Also perhaps include how QE/CP2K/ABINIT/VASP/PySCF handle this (if at all).").
 
 ## 1. What the gate reads today
@@ -139,3 +139,31 @@ whole molecule's Z, §3a), the ladder's and GDM's [F,D]-scaled gates, and `minDe
 set without a pseudo-canonical eigensolve per block, and noisier row to row (§3b ±20%).  (ii) RMS per pair: dilutes with size and
 over-corrects with basis.  (iii) the Newton angle: undefined for metals and before aufbau settles (reads inf); worth keeping as a
 DIAGNOSTIC (`fd_measures` prints it).
+
+
+## 5. Implemented (lane H, 2026-12-21, lane-h-fdocc)
+
+Ruling (user 2026-12-21, verbatim): "OK got it, we can do both steps now."  Hub face (user 2026-12-21, verbatim): "Yes to both, rename to
+FDAt".
+
+- **The measure** is §4's, with per-block capacity: \([F,D]_\mathrm{occ}=\sqrt{\sum_b w_b d_b\|[F'_b,D'_b]\|^2/(2c_b^2)\,/\,\sum_b w_b d_b\,\mathrm{Tr}D'_b/c_b}\)
+  with w the block's sampling weight, d its spatial degeneracy (a wedge k point's star, an atom's 2l+1: a block's D' carries it in its
+  occupations) and c = g d its orbital capacity (`SCFAccelerators::OccupiedNorm`, `BlockShare`).  Each per-irrep accelerator keeps its
+  block's share; the managers fold them (`GetErrorPerOccupied`), the wave function too for a side-effect-free reading (`FDAt`, returning
+  both measures).
+- **What reads which.**  MinFD and the roundoff floor read [F,D]_occ (the trace's gated `[F,D]` column).  The worst block's
+  \(\|[F',D']\|_F\) stays the accelerators' own measure (DIIS/GDM engage gates, the ladder, the adaptive mixer, GDM's energy floor, the
+  restored-stage cap) and the stagnation gate MinDeltaFD; the trace prints it as `[F,D]max`, and every Iterate prints both at its stop
+  (`[F,D] at stop:`, report keys `fdAtStop` / `fdMaxAtStop`).
+- **The floor** folds its blocks' bounds with the same weights (`FoldedFloor`), η_T unchanged.  Kr/Xe Gaussian now floor at
+  [F,D]_occ 1.2e-9 / 2.7e-9 (worst block 9.6e-9 / 5.3e-8, as before).
+- **Default** `scf.minFD` 2e-6 (`DefaultMinFD`); policy `FDStopMeasure` (verdict choose) names the measure and where MinFD came from.
+- **Checks.**  H2O 16 iterations at the new default, as at the old (stop 4.1e-7 occ / 2.6e-6 max); eight separated waters stop at 5.4e-7
+  occ (9.6e-6 max: the old gate would have held them to 1e-5 of a measure 17.9x the per-orbital one).  Si k222 vs its 2x2x2 supercell at
+  Γ: the identical [F,D]_occ 2.915e-8 at the stop, 10 iterations each, the same E per primitive cell (worst block 1.7e-7 vs 4.7e-7).
+- **Conversion of stated minFDs.**  Every deck in the repo states `"off"`.  Every C++ statement was divided by the ratio worst/occ of
+  the tests that use it, read at their stops in a data sweep (`~/Code/qchem6-runs/sweeps/fdocc/ratios.tsv`, 631 tests; median 5.7,
+  range 1.4 (one-orbital blocks, DHF) to 34 (a 16-atom Si box)), rounded to one figure.  Molecules (M_DFT, the Molecule harness) 6.3,
+  A_PP 3.4, A_DHF 1.4, A_DFT 9.8, GPW boxes 3.7, NaF/Si 5.7, the radial Kr/Xe floor tests ~15; the atom harness's Z-scaled tables are
+  divided by a named `kAtomFDMeasureRatio` = 5 (the 116 atom cases' median).  M_Calculation's loose 1e-4 went to 1e-5 (the nearest,
+  2e-5, left its E anchor 1.1e-8 out at 1e-8).  The fixed-D operator pins read `[F,D]max`, the measure their anchors were set in.

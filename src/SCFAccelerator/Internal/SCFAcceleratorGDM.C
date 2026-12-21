@@ -37,6 +37,7 @@ class GDM_Block
 public:
     virtual ~GDM_Block() {};
     virtual double GetError()   const=0;   //!< this block's ||[F',D']||
+    virtual OccupiedNorm GetOccupiedShare() const=0;   //!< its share of [F,D]_occ (BlockShare)
     virtual bool   Ready()      const=0;   //!< geodesic step ready THIS iteration (seeded, gated, not forced-diag)
     virtual bool   Engageable() const=0;   //!< STANDING precondition (idempotent + leading-block D')
     virtual bool   Active()     const=0;   //!< contributing to the current step (the Nactive display)
@@ -89,6 +90,7 @@ public:
 private:
     // The GDM_Block scalar face (private overrides; the manager calls through GDM_Block*).
     virtual double GetError() const {return itsEn;}
+    virtual OccupiedNorm GetOccupiedShare() const {return itsShare;}
     //! Ready to take a geodesic step THIS iteration (mirrors ComputeStep's gate, minus the Fock build):
     //! seeded, a well-posed occ/virt split, and the residual [F,D] already below EngageBelowFD.  itsFp is empty
     //! before the first UseFD, so this is false (unsigned itsNocc < 0 rows) until seeded -- as intended.
@@ -129,6 +131,7 @@ private:
     mat_t<T>                itsCp;      //Orthonormal-basis orbitals (n x n), columns = MOs.
     hmat_t<T>               itsFp;      //Orthonormal-basis Fock matrix.
     double                  itsEn;      //||[F',D']|| error for this irrep.
+    OccupiedNorm            itsShare;   //its share of [F,D]_occ, of the last UseFD
     bool                    itsSawADensity=false;  //the last UseFD read against a density (orbitals held, or a non-zero D'): see UseFD
     bool                    itsActive;
     double                  itsTrust;      //LIVE trust radius (starts at itsParams.Trust; RejectStep shrinks
@@ -197,6 +200,7 @@ public:
     virtual void   ShowLabels     (std::ostream&) const;
     virtual void   ShowConvergence(std::ostream&) const;
     virtual double GetError() const;
+    virtual double GetErrorPerOccupied() const;
     virtual const char* Tag() const {return "GDM";}
     virtual bool   WantsLineSearch() const {return true;} //GDM is run by the direct-min loop.
     virtual bool   CanLineSearch() const; //true once every irrep is Ready() (seeded + [F,D]<EngageBelowFD)

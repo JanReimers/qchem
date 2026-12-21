@@ -16,6 +16,44 @@ export import qchem.Types;
 export namespace qchem::SCFAccelerators
 {
 
+//! \brief THE STOP MEASURE'S BLOCK SUM: [F,D]_occ, the RMS orbital gradient PER OCCUPIED ORBITAL over every block (OpenWork row 386,
+//! user 2026-12-21: "OK got it, we can do both steps now."; the derivation and measurements: doc/Records/FDIntensive.md §3-4).
+//!
+//! \f[ [F,D]_\mathrm{occ}=\sqrt{\frac{\sum_b w_b\,d_b\,\|X_b\|_F^2/(2c_b^2)}{\sum_b w_b\,d_b\,\mathrm{Tr}D'_b/c_b}} \f]
+//! with, per block \f$b\f$: \f$X_b\f$ its \f$\|[F'_b,D'_b]\|_F\f$ (or a bound on one: the floor), \f$w_b\f$ its sampling weight
+//! (\c Symmetry::GetWeight: 1/N_mesh on a k mesh, 1 for a molecule or an atom), \f$d_b\f$ its spatial degeneracy (\c Symmetry::GetDegeneracy:
+//! a wedge k point's star, an atom's 2l+1) and \f$c_b=g\,d_b\f$ its orbital capacity (\c Irrep::GetDegeneracy, g = 2 unpolarized, 1 per
+//! spin).  A block's D' carries its degeneracy in its occupations (up to c_b each), so the block stands for d_b copies of D'/d_b, and the
+//! sums above count every copy.  For an integer fill \f$\|[F',D']\|=g\sqrt2\|F_{vo}\|\f$ per copy and Tr counts g per occupied orbital,
+//! so \f$[F,D]_\mathrm{occ}=\sqrt{\sum\|F_{vo}\|^2/\sum N_\mathrm{occ}}\f$: the gradient per occupied orbital, INTENSIVE in the system
+//! size (N separated molecules read as one), flat in the basis, and the SAME for one state split into k points, a supercell or irreps
+//! (it is one weighted 2-norm over every partition).  The old measure, the worst block's \f$\|[F',D']\|_F\f$, grew as
+//! \f$\sqrt{N_\mathrm{occ}}\f$ of ONE block (§3).  Smearing: the commutator in the natural-orbital basis is
+//! \f$\sum|F_{pq}|^2(n_p-n_q)^2\f$ and Tr D' counts the electrons, so the measure keeps its meaning.
+//! A block sum: the managers and the wave function fold their blocks in a fixed order, so the value does not depend on the thread count.
+struct OccupiedNorm
+{
+    double gradient2=0.0;   //!< \f$\sum_b w_b d_b\|X_b\|^2/(2c_b^2)\f$
+    double orbitals =0.0;   //!< \f$\sum_b w_b d_b\mathrm{Tr}D'_b/c_b\f$: the occupied orbitals (weighted)
+    //! One block's share: its norm \a X, weight \a w, spatial degeneracy \a d, orbital capacity \a c and \a traceDp.
+    static OccupiedNorm Block(double X, double w, double d, double c, double traceDp)
+    {
+        if (!(c>0.0)) throw std::logic_error("OccupiedNorm::Block: a block with no orbital capacity");
+        return {w*d*X*X/(2.0*c*c), w*d*traceDp/c};
+    }
+    OccupiedNorm& operator+=(const OccupiedNorm& b) {gradient2+=b.gradient2; orbitals+=b.orbitals; return *this;}
+    //! The measure; 0 when no block holds an electron (nothing to converge, as the worst block of empty blocks read).
+    double Value() const {return orbitals>0.0 ? std::sqrt(gradient2/orbitals) : 0.0;}
+};
+//! \brief One [F,D] reading in BOTH measures: the stop gate's (\c OccupiedNorm) and the worst block's, which the accelerators' own gates
+//! read (DIIS/GDM EngageBelowFD, the ladder, GDM's energy floor).  Returned by a reading that can serve either client (the wave function's
+//! side-effect-free \c FDAt).
+struct FDReading
+{
+    double perOccupied=0.0;   //!< [F,D]_occ: THE STOP MEASURE (MinFD gates it)
+    double worstBlock =0.0;   //!< the worst block's \f$\|[F',D']\|_F\f$ (\c WorstIrrep)
+};
+
 //! The standard roundoff constant \f$\gamma_k = k u/(1-k u)\f$, \f$u = \varepsilon/2\f$ (Higham, Accuracy and Stability of Numerical
 //! Algorithms, 2nd ed., §3.1): a sum of \a k products carries a relative error of at most \f$\gamma_k\f$ in the sum of the magnitudes.
 double RoundoffGamma(double k);
@@ -72,10 +110,15 @@ inline constexpr double ContractionFloorIndicativeEta = 6e-7;
 
 //! \brief THE ONE PLACE the rigorous bounds and their calibrations combine (ruling A, J/K part ruled (c)): \c Floor() = etaT * rigorousT
 //! governs the gate; the contraction's part is reported (\c IndicativeContractionFloor) and warned, never added in.
+//! IN THE STOP MEASURE (OpenWork row 386): a run's bounds are its blocks' bounds folded by \c OccupiedNorm, the same weights as the
+//! measure.  Why that bounds the measure's roundoff: [F,D]_occ is a weighted 2-norm of the block norms, so by the triangle inequality
+//! \f$|\delta[F,D]_\mathrm{occ}|\le\|(\delta X_b)_b\|\le\|(\beta_b)_b\|\f$ in that norm.  The calibrations are ratios per block (delivered /
+//! bound, measured on single-block atoms, where the fold is one block's), so they carry over unchanged.  One block's bounds (\c
+//! tIrrepWF::FDFloorAt) are the plain per-block ones; the fold is \c FoldedFloor.
 struct FDFloor
 {
-    double rigorousT  = 0.0;                   //!< \c TransformRoundoffBound (the governing block's)
-    double rigorousJK = 0.0;                   //!< \c PropagatedFockBound of the terms' roundoff bound, the largest block's (0: none reported)
+    double rigorousT  = 0.0;                   //!< \c TransformRoundoffBound (a block's; a run's: its blocks' folded in the stop measure)
+    double rigorousJK = 0.0;                   //!< \c PropagatedFockBound of the terms' roundoff bound (likewise; 0: none reported)
     double etaT       = TransformFloorEta;     //!< the calibration (an expert knob: a different eta is a different measurement record)
     double etaJKIndicative = ContractionFloorIndicativeEta;   //!< the J/K scale: reported and warned only
     bool   contractionBounded = true;          //!< false: a term could not bound its blocks (no J/K estimate exists)
@@ -92,13 +135,22 @@ struct FDFloor
     //! indicative 3.2e-8 under its transform floor 4.0e-8 warned on every run at MinFD 1e-8).
     bool   ContractionMayFloorAbove(double minFD) const {return contractionBounded && IndicativeContractionFloor()>Gate(minFD);}
 };
-//! The run's floor is its worst block's transform floor; the J/K estimate is the largest block's (report and warning only).
-inline FDFloor WorstBlock(const FDFloor& a, const FDFloor& b)
+//! \brief A run's floor from its blocks' floors, in the stop measure: each bound folded by \c OccupiedNorm with the block's share weights
+//! (the same \c OccupiedNorm::Block arguments as the block's [F,D] share, the bound in the norm's place).  \a blocks pairs each block's
+//! floor with its weight w, spatial degeneracy d, capacity c and Tr D'.  The J/K estimate is bounded only if every block's is.
+struct FloorBlock {FDFloor floor; double w=1.0, d=1.0, c=2.0, traceDp=0.0;};
+inline FDFloor FoldedFloor(const std::vector<FloorBlock>& blocks)
 {
-    FDFloor w = b.Floor()>a.Floor() ? b : a;
-    w.rigorousJK = std::max(a.rigorousJK, b.rigorousJK);
-    w.contractionBounded = a.contractionBounded && b.contractionBounded;
-    return w;
+    OccupiedNorm T, JK;
+    FDFloor f;
+    for (const FloorBlock& b : blocks)
+    {
+        T +=OccupiedNorm::Block(b.floor.rigorousT , b.w, b.d, b.c, b.traceDp);
+        JK+=OccupiedNorm::Block(b.floor.rigorousJK, b.w, b.d, b.c, b.traceDp);
+        f.contractionBounded = f.contractionBounded && b.floor.contractionBounded;
+    }
+    f.rigorousT=T.Value(); f.rigorousJK=JK.Value();
+    return f;
 }
 
 } //namespace

@@ -32,6 +32,7 @@ import qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;   // rung 0 of the
 import qchem.LASolver;
 import qchem.Blaze;      // blazem::eigen (the passive block's diagonalization)
 import qchem.Symmetry;
+import qchem.Symmetry.Unit;   // UnitQN: the blocks' irrep (no symmetry), which the stop measure's share reads
 
 namespace
 {
@@ -42,6 +43,8 @@ constexpr auto PerBlock=qchem::SCFAccelerators::GDMParams::Partition::PerBlock;
 }
 
 using namespace qchem;
+//! A no-symmetry block's irrep (UnitQN, unpolarized): a real one, since every accelerator reads its share of the stop measure off it.
+static Irrep UnitIrrep() {return Irrep(Spin::None, sym_t(new UnitQN()));}
 using namespace qchem::SCFAccelerators;
 
 namespace
@@ -119,7 +122,7 @@ struct Rig
     Rig()
     {
         las->SetBasisOverlap(Identity(N));
-        irrep = acc.Create(las, Irrep(), (int)NOCC);
+        irrep = acc.Create(las, UnitIrrep(), (int)NOCC);
         irrep->UseFD(MakeFock(), MakeDPrime(rmat_t(Identity(N))));
         auto [U,Up,e] = irrep->NextOrbitals();     // diagonalize F1: caches orbitals (itsHaveC)
         irrep->UseFD(F2, MakeDPrime(Up));          // ...then MOVE to F2, so the o-v gradient is nonzero
@@ -156,7 +159,7 @@ TEST(SCFAcceleratorGDM, AFoldedDoubletEngagesAndStepsLikeItsPolarizedTwin)
     std::unique_ptr<LASolver<double>> las(LASolver<double>::Factory(qchem::Cholesky));
     las->SetBasisOverlap(Identity(N));
     SCFAcceleratorGDM acc{params, PerBlock, PRCG()};
-    auto* irrep = acc.Create(las.get(), Irrep(), (int)(2*NOCC));
+    auto* irrep = acc.Create(las.get(), UnitIrrep(), (int)(2*NOCC));
     auto Fold=[](rsmat_t D){ rsmat_t R(N); for (size_t i=0;i<N;i++) for (size_t j=0;j<=i;j++) R(i,j)=2.0*D(i,j); return R; };
     irrep->UseFD(MakeFock(), Fold(MakeDPrime(rmat_t(Identity(N)))));
     auto [U,Up,e] = irrep->NextOrbitals();
@@ -183,7 +186,7 @@ TEST(SCFAcceleratorGDM, TheBlockCountIsReadOffTheDensityNotTheReservoir)
     std::unique_ptr<LASolver<double>> las(LASolver<double>::Factory(qchem::Cholesky));
     las->SetBasisOverlap(Identity(N));
     SCFAcceleratorGDM acc{params, PerBlock, PRCG()};
-    auto* irrep = acc.Create(las.get(), Irrep(), (int)(5*NOCC));   // the reservoir's count, > N orbitals
+    auto* irrep = acc.Create(las.get(), UnitIrrep(), (int)(5*NOCC));   // the reservoir's count, > N orbitals
     irrep->UseFD(MakeFock(), MakeDPrime(rmat_t(Identity(N))));
     auto [U,Up,e] = irrep->NextOrbitals();
     irrep->UseFD(MakeFock2(), MakeDPrime(Up));
@@ -203,7 +206,7 @@ TEST(SCFAcceleratorGDM, AnEmptyBlockIsPassiveAndDoesNotVetoTheStep)
     Rig r;   // the live block
     std::unique_ptr<LASolver<double>> las(LASolver<double>::Factory(qchem::Cholesky));
     las->SetBasisOverlap(Identity(N));
-    auto* empty = r.acc.Create(las.get(), Irrep(), (int)NOCC);   // the reservoir has electrons; this block got none
+    auto* empty = r.acc.Create(las.get(), UnitIrrep(), (int)NOCC);   // the reservoir has electrons; this block got none
     empty->UseFD(MakeFock(), rsmat_t(N));
     (void)empty->NextOrbitals();
     empty->UseFD(MakeFock2(), rsmat_t(N));
@@ -219,7 +222,7 @@ TEST(SCFAcceleratorGDM, AnEmptyBlockIsPassiveAndDoesNotVetoTheStep)
 
     GDMParams params{ .EngageBelowFD=1e30, .Trust=0.1, .TrustBackoff=0.25, .TrustMin=1e-4 };
     SCFAcceleratorGDM lone{params, PerBlock, PRCG()};
-    auto* only = lone.Create(las.get(), Irrep(), (int)NOCC);
+    auto* only = lone.Create(las.get(), UnitIrrep(), (int)NOCC);
     only->UseFD(MakeFock(), rsmat_t(N));
     (void)only->NextOrbitals();
     only->UseFD(MakeFock2(), rsmat_t(N));
@@ -235,7 +238,7 @@ TEST(SCFAcceleratorGDM, AMomOccupationStillDeclines)
     std::unique_ptr<LASolver<double>> las(LASolver<double>::Factory(qchem::Cholesky));
     las->SetBasisOverlap(Identity(N));
     SCFAcceleratorGDM acc{params, PerBlock, PRCG()};
-    auto* irrep = acc.Create(las.get(), Irrep(), (int)NOCC);
+    auto* irrep = acc.Create(las.get(), UnitIrrep(), (int)NOCC);
     irrep->UseFD(MakeFock(), MakeDPrime(rmat_t(Identity(N))));
     auto [U,Up,e] = irrep->NextOrbitals();
     rsmat_t Dmom(N);
@@ -379,7 +382,7 @@ TEST(SCFAcceleratorGDM, ASmearedDensityIsNotEngageable)
     LASolver<double>* las = LASolver<double>::Factory(qchem::Cholesky);
     las->SetBasisOverlap(Identity(N));
     SCFAcceleratorGDM acc{params, PerBlock, PRCG()};
-    auto* irrep = acc.Create(las, Irrep(), (int)NOCC);
+    auto* irrep = acc.Create(las, UnitIrrep(), (int)NOCC);
 
     EXPECT_TRUE(acc.Engageable()) << "optimistically true before any UseFD (nothing is known yet)";
     irrep->UseFD(MakeFock(), MakeSmearedDPrime());
@@ -416,7 +419,7 @@ struct CrossedRig
     , acc{params, PerBlock, PRCG()}
     {
         las->SetBasisOverlap(Identity(N));
-        irrep = acc.Create(las, Irrep(), (int)NOCC);
+        irrep = acc.Create(las, UnitIrrep(), (int)NOCC);
         gdm   = dynamic_cast<tSCFIrrepAcceleratorGDM<double>*>(irrep);
         irrep->UseFD(MakeFock(), MakeDPrime(rmat_t(Identity(N))));
         auto [U,Up,e] = irrep->NextOrbitals();     // aufbau on F1: columns 0,1 occupied
@@ -460,7 +463,7 @@ TEST(SCFAcceleratorLadder, HandOffIsVetoedAndRetreatsOnANonEngageableRung)
                                       /*switchat*/1e-3, ScheduleSignal::EnergyChange);
     LASolver<double>* las = LASolver<double>::Factory(qchem::Cholesky);
     las->SetBasisOverlap(Identity(N));
-    auto* irrep = lad.Create(las, Irrep(), (int)NOCC);   // the per-irrep ladder feeds EVERY rung's UseFD
+    auto* irrep = lad.Create(las, UnitIrrep(), (int)NOCC);   // the per-irrep ladder feeds EVERY rung's UseFD
 
     // Tail hand-off wants to fire (|dE/E| ~ 1e-9 < switchat) but the GDM rung has seen a smeared D'.
     irrep->UseFD(MakeFock(), MakeSmearedDPrime());
@@ -576,7 +579,7 @@ size_t DriveDegenerateHistory(double svTolRel)
     LASolver<double>* las = LASolver<double>::Factory(qchem::Cholesky);
     las->SetBasisOverlap(Identity(N));
     SCFAcceleratorDIIS acc{p};
-    auto* irrep = acc.Create(las, Irrep(), (int)NOCC);
+    auto* irrep = acc.Create(las, UnitIrrep(), (int)NOCC);
     const rsmat_t D=MakeDPrime(rmat_t(Identity(N)));
     // [F,D] is LINEAR in F, so a one-direction perturbation family is exactly rank-2 and the ABSOLUTE
     // gate already prunes it (sv==0).  Perturb in a DIFFERENT direction each iteration, with magnitudes

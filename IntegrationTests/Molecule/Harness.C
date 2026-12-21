@@ -135,9 +135,9 @@ Molecule MakeWaterMoved(double a=0.7, double b=1.1, double c=0.3,
 //--------------------------------------------------------------------------------------------------------------------
 // THE TIGHT RE-CONVERGE these tests run after the constructor's default one.  It lives in the SETUP (\c RunOptions::scf, R10) and
 // \c Converge() runs it: a whole SCFParams handed to Converge would reset every unnamed field to its library default.
-inline const SCFParams kTight60 = {.NMaxIter = 60, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-9, .MinVirial = 1e2, .MinFD = 1e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = false};
-inline const SCFParams kTight80 = {.NMaxIter = 80, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-9, .MinVirial = 1e2, .MinFD = 1e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = false};
-inline const SCFParams kTightHF_Verbose = {.NMaxIter = 80, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-8, .MinVirial = 1e2, .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = true};   // Verbose => DisplayEigen
+inline const SCFParams kTight60 = {.NMaxIter = 60, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-9, .MinVirial = 1e2, .MinFD = 2e-8, .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = false};
+inline const SCFParams kTight80 = {.NMaxIter = 80, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-9, .MinVirial = 1e2, .MinFD = 2e-8, .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = false};
+inline const SCFParams kTightHF_Verbose = {.NMaxIter = 80, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-8, .MinVirial = 1e2, .MinFD = 2e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = true};   // Verbose => DisplayEigen
 
 //! The O2 triplet from the default (spin-resolved SAD) seed and from the core guess, on kTight80: both energies must agree.
 //! Used by LOWQVB_O2 / DZVP_O2 .LDA_M3_TheSpinResolvedSeedReachesTheCoreGuessState.
@@ -206,7 +206,7 @@ inline constexpr double kHFPPvsPySCF=1e-7;   // Ha: both analytic; this is the t
 //  M_GGA
 //--------------------------------------------------------------------------------------------------------------------
 //! M_GGA's tight gate (was its `kTight`).
-inline const SCFParams kGGATight = {.NMaxIter = 80, .MinΔρPerElectron = 1e-8, .MinΔFD = 1e-9, .MinVirial = 1e2, .MinFD = 1e-7, .StartingRelaxRo = 0.5,
+inline const SCFParams kGGATight = {.NMaxIter = 80, .MinΔρPerElectron = 1e-8, .MinΔFD = 1e-9, .MinVirial = 1e2, .MinFD = 2e-8, .StartingRelaxRo = 0.5,
                                     .MergeTol = 1e-4, .Verbose = false};
 //! ~7x the worst measured agreement (1.4e-8, O2), and far below what the gates guard: PBE - LDA is 0.06-0.9 Ha on these systems.
 inline constexpr double kOracleTol=1e-7;
@@ -263,7 +263,7 @@ rmat_t CheckedPolarizability(const MoleculeCalculation& calc)
 // No Δ[F,D] gate (retired as a default, CLAUDE.md): on the converged XC mesh (2026-10-31) [F,D] settles at ~1e-8 with 1e-8
 // wobble, so Δ[F,D] < 1e-9 was never met and the DFT runs hit the cap with Δρ/N 1e-9 and [F,D] 7e-9 -- both gates met.
 inline const SCFParams kSymTight = {.NMaxIter = 60, .MinΔρPerElectron = 1e-7, .MinVirial = 1e2,
-                                    .MinFD = 1e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = false};
+                                    .MinFD = 2e-8, .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = false};
 
 // One converged run through the facade.  symmetry=true SALC-blocks the (Cartesian PG) basis; everything
 // else is identical between the two, so any energy difference is a SALC-transform error.  (M_Sym's `Run`.)

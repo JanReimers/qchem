@@ -14,12 +14,13 @@ class NullBlock
 public:
     virtual ~NullBlock() {}
     virtual double GetError() const=0;
+    virtual OccupiedNorm GetOccupiedShare() const=0;   //!< its share of [F,D]_occ (BlockShare)
 };
 template <class T> class tSCFIrrepAcceleratorNull : public virtual tSCFIrrepAccelerator<T>, public NullBlock
 {
 public:
-    tSCFIrrepAcceleratorNull(const LASolver<T>* lasb,const Irrep&)
-        : itsLASolver(lasb) {};
+    tSCFIrrepAcceleratorNull(const LASolver<T>* lasb,const Irrep& qns)
+        : itsLASolver(lasb), itsIrrep(qns) {};
     virtual ~tSCFIrrepAcceleratorNull() {};
     //! Transform F, and measure [F',D'] (OrbitalGradient): a plain diagonalizer has no USE for the gradient, but the run
     //! does -- the convergence gate, the trace column and the linear mixer's adaptive step all read it (OpenWork §3, the
@@ -29,8 +30,11 @@ public:
     virtual typename LASolver<T>::UUd_t NextOrbitals() override;
     virtual std::optional<hmat_t<T>> DiagonalisingFock() override {return itsFPrime;}   //!< the plain F' (the blocked step)
     virtual double GetError() const override {return itsEn;}
+    virtual OccupiedNorm GetOccupiedShare() const override {return itsShare;}
 private:
     const LASolver<T>*   itsLASolver; //Knows the ortho transform
+    Irrep                itsIrrep;
+    OccupiedNorm         itsShare;    //!< its share of [F,D]_occ, of the last UseFD
     hmat_t<T>            itsFPrime;
     double               itsEn=0.0;   //!< ||[F',D']|| of the last UseFD
 };
@@ -56,6 +60,14 @@ public:
         double e=0.0;
         for (const NullBlock* k : itsIrreps) e=WorstIrrep(e, k->GetError());
         return e;
+    }
+    //! [F,D]_occ: every block's share folded (\c OccupiedNorm); 0 when the worst block reads 0.
+    virtual double GetErrorPerOccupied() const
+    {
+        if (GetError()==0.0) return 0.0;
+        OccupiedNorm s;
+        for (const NullBlock* k : itsIrreps) s+=k->GetOccupiedShare();
+        return s.Value();
     }
     virtual const char* Tag       ()              const {return "Null";}
 private:
