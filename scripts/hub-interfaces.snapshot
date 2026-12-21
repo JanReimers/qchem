@@ -231,6 +231,8 @@ namespace qchem::ChargeDensity {
         virtual ~tHF_System_CD() = default;
         virtual void AccumulateDirectAll (tBlockedMatrixBuilder<T>& Jall) const=0;
         virtual void AccumulateExchangeAll(tBlockedMatrixBuilder<T>& Kall) const=0;
+        virtual bool AccumulateDirectBoundAll (tBlockedMatrixBuilder<T>& Jall) const=0;
+        virtual bool AccumulateExchangeBoundAll(tBlockedMatrixBuilder<T>& Kall) const=0;
         virtual rvec3vec_t DirectPullback (const Structure* st) const=0;
         virtual rvec3vec_t ExchangePullback(const Structure* st) const=0;
     };
@@ -239,8 +241,12 @@ namespace qchem::ChargeDensity {
         virtual ~tHF_Pair_CD() = default;
         virtual void AccumulateDirectBoth (hmat_t<T>& Ji, hmat_t<T>& Jj, const tHF_Pair_CD<T>& other) const=0;
         virtual void AccumulateExchangeBoth(hmat_t<T>& Ki, hmat_t<T>& Kj, const tHF_Pair_CD<T>& other) const=0;
+        virtual bool AccumulateDirectBoundBoth (hmat_t<T>& Ji, hmat_t<T>& Jj, const tHF_Pair_CD<T>& other) const=0;
+        virtual bool AccumulateExchangeBoundBoth(hmat_t<T>& Ki, hmat_t<T>& Kj, const tHF_Pair_CD<T>& other) const=0;
         virtual void CompleteDirectPair (hmat_t<T>& Ji, hmat_t<T>& Jj, const hmat_t<T>& Di, const BasisSet::Orbital_HF_IBS<T>* bs_i) const=0;
         virtual void CompleteExchangePair(hmat_t<T>& Ki, hmat_t<T>& Kj, const hmat_t<T>& Di, const BasisSet::Orbital_HF_IBS<T>* bs_i) const=0;
+        virtual bool CompleteDirectBoundPair (hmat_t<T>& Ji, hmat_t<T>& Jj, const hmat_t<T>& absDi, const BasisSet::Orbital_HF_IBS<T>* bs_i) const=0;
+        virtual bool CompleteExchangeBoundPair(hmat_t<T>& Ki, hmat_t<T>& Kj, const hmat_t<T>& absDi, const BasisSet::Orbital_HF_IBS<T>* bs_i) const=0;
         virtual rvec3vec_t DirectPullbackWith (const tHF_Pair_CD<T>& other, const Structure* st) const=0;
         virtual rvec3vec_t ExchangePullbackWith (const tHF_Pair_CD<T>& other, const Structure* st) const=0;
         virtual rvec3vec_t CompleteDirectPullback (const hmat_t<T>& Di, const BasisSet::Orbital_HF_IBS<T>* bs_i, const Structure* st) const=0;
@@ -459,6 +465,7 @@ namespace qchem::Hamiltonian {
     public:
         virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&,DensityID, const tbs_t<T>* wholeBasis) const=0;
         virtual void RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const=0;
+        virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
@@ -534,6 +541,7 @@ namespace qchem::Hamiltonian {
         EnergyBreakdown GetTotalEnergy() const;
         rvec3vec_t Forces(const BlockedMatrix& W, const Structure* st) const;
         rmat3d_t Stress(const BlockedMatrix& W, const UnitCell& cell) const;
+        std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s) const;
         TermValues<T> MakeTermValues() const;
         TermEnergyValues MakeTermEnergyValues() const;
         DensityID ID() const;
@@ -562,6 +570,7 @@ namespace qchem::Hamiltonian {
         virtual void Add (tDynamic_HF_HT<T>*)=0;
         virtual hmat_t<T> MakeMatrix(const tobs_t<T>*,const Spin&,const ρ*,const tbs_t<T>* wholeBasis) const=0;
         virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs,const Spin& s,const ρ* cd) const;
+        virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const tbs_t<T>* wholeBasis, const Spin& s, const ρ* cd) const;
         virtual EnergyBreakdown GetTotalEnergy ( const tDM_CD<T>* ) const=0;
         virtual rvec_t SiteMoments(const ρ*) const;
         virtual double DeltaRho(const ρ* in, const ρ* out) const=0;
@@ -585,6 +594,7 @@ namespace qchem::Hamiltonian {
     };
     template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const;
     template <class T> hmat_t<double> tHamiltonianAt<T>::MakeMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
+    template <class T> std::optional<tBlockedMatrix<double>> tHamiltonianAt<T>::MakeRoundoffBound(const Spin& s) const;
     template <class T> rvec3vec_t tHamiltonianAt<T>::Forces(const BlockedMatrix& W, const Structure* st) const;
     template <class T> rmat3d_t tHamiltonianAt<T>::Stress(const BlockedMatrix& W, const UnitCell& cell) const;
     template <class T> TermValues<T> tHamiltonianAt<T>::MakeTermValues() const;

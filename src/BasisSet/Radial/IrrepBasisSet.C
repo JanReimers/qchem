@@ -5,6 +5,7 @@ module;
 
 export module qchem.BasisSet.Radial.IBS;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
 import qchem.BasisSet.Internal.Orbital_DHF_IBS;
@@ -225,7 +226,9 @@ public:
         rvec_t w; rmat_t V;
         blazem::eigen(G, w, V);
         double wmax=0.0;
-        for (size_t k=0;k<n;k++) wmax=std::max(wmax, w[k]);
+        for (size_t k=0;k<n;k++) wmax=qchem::NanMax(wmax, w[k]);
+        if (std::isnan(wmax))   // a NaN would drop no mode and invert G anyway (D-NAN-SWALLOW-PROD)
+            throw std::runtime_error("Radial IBS: the fit metric G has a NaN eigenvalue");
         bool drop=false;
         for (size_t k=0;k<n;k++) drop = drop || w[k]<kMetricRelTol*wmax;
         if (!drop) return blazem::inv(G);

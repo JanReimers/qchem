@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.Mesh.Folded;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
 namespace qchem::qcMesh
 {
@@ -166,8 +167,8 @@ double FoldedMesh::VectorGroupResidual(const rvec3vec_t& wUp, const rvec3vec_t& 
     double num=0.0, den=0.0;
     for (size_t i=0; i<wUp.size(); ++i)
     {
-        num=std::max({num, norm(pu[i]-wUp[i]), norm(pd[i]-wDn[i])});
-        den=std::max({den, norm(wUp[i]), norm(wDn[i])});
+        num=qchem::NanMax(num, qchem::NanMax(norm(pu[i]-wUp[i]), norm(pd[i]-wDn[i])));   // a NaN adjoint never reads as invariant
+        den=qchem::NanMax(den, qchem::NanMax(norm(wUp[i]), norm(wDn[i])));
     }
     return den>0.0 ? num/den : 0.0;
 }

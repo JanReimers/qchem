@@ -7,6 +7,7 @@
 // integration; the term owns no G-vectors or mesh.  Energies delegate to the density's DM_Contract.
 export module qchem.Hamiltonian.Internal.PWTerms;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Hamiltonian.Internal.Term;        // cStatic_HT / cDynamic_HT + their _Imp cache bases
 import qchem.Hamiltonian.Internal.GeometryGradient;   // the PP terms' force face (GeometryOptimizationPlan §13.2; lane B)
 import qchem.Parallel;                          // LazyLock (per-block writes from concurrent Fock blocks)
@@ -344,7 +345,10 @@ public:
         {
             const rvec_t& pot=R.v[sp==Spin::Down ? 1 : 0];
             double lo=pot[0], hi=0.0;
-            for (size_t g=0;g<pot.size();g++) { lo=std::min(lo,pot[g]); hi=std::max(hi,pot[g]); }
+            for (size_t g=0;g<pot.size();g++) { lo=qchem::NanMin(lo,pot[g]); hi=qchem::NanMax(hi,pot[g]); }
+            // a NaN potential would leave the range finite and the audit passing, with no rebuild (D-NAN-SWALLOW-PROD)
+            if (std::isnan(lo) || std::isnan(hi))
+                throw std::runtime_error("TermRangeAudit: the refreshed potential has a NaN point -- the density it was built from went NaN");
             const hmat_t<U> M=static_cast<const ChargeDensity::tDynamic_CC<U>&>(*this).GetMatrix(bs, sp, R.id).Ref();
             const TermRangeAudit a=AuditAlong<U>(M, lo, hi, v, l);
             if (!any || a.Excess()>worst.Excess()) worst=a;

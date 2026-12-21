@@ -51,6 +51,15 @@ public:
     //! only -- the caller (a single-spin density) supplies \a Di, \a Dj from one spin channel.
     virtual void AccumulateExchangeBoth(rsmat_t& Ki, rsmat_t& Kj, const smat_t<T>& Di, const smat_t<T>& Dj,
                                         const Orbital_HF_IBS<T>* cd) const=0;
+    //! \brief THE ROUNDOFF-BOUND TWINS of the two pair contractions (OpenWork row 381; user ruling 2026-12-20, "Yes, add the two bound
+    //! contractions"): the same traversal with every integral's magnitude, handed \a absDi = |D_i|, \a absDj = |D_j|, so \a Ji / \a Jj
+    //! gain \f$\sum|(ab|cd)||D|\f$ -- what the contraction's roundoff is bounded by.  \a cd == this is the DIAGONAL pair: only \a Ji is
+    //! fed (there is no bra-ket partner), from \a absDj.  Returns FALSE, writing nothing, when this family cannot give it (a SALC
+    //! decorator has no per-pair integrals): the caller reports the bound as unavailable, never as zero.
+    virtual bool AccumulateDirectBoundBoth  (rsmat_t& Ji, rsmat_t& Jj, const smat_t<T>& absDi, const smat_t<T>& absDj,
+                                             const Orbital_HF_IBS<T>* cd) const {return false;}
+    virtual bool AccumulateExchangeBoundBoth(rsmat_t& Ki, rsmat_t& Kj, const smat_t<T>& absDi, const smat_t<T>& absDj,
+                                             const Orbital_HF_IBS<T>* cd) const {return false;}
     //! Can this block give the two pullbacks below against \a other?  CLIENT: the HF terms' MissingGradients() entries.  False exactly
     //! when they would refuse.
     virtual bool CanPullbackERI4(const Orbital_HF_IBS<T>* other) const=0;

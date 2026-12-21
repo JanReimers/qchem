@@ -31,6 +31,7 @@ import qchem.Types;                  // Vector3D
 import qchem.Hamiltonian.Types;   // VxcFit
 import qchem.ChargeDensity.Seed;   // SeedStrategy (the Ionic SAD gates)
 import qchem.Tests.MoleculeHarness;   // the molecule makers, kTight60/80, and the run-and-compare drivers
+import qchem.Tests.Panel;             // VendoredState / RefreshPath / PrintRefresh (decks/states/: the TeF6 fixed-D gate)
 using namespace qchem;
 using namespace qchem::tests;
 
@@ -219,7 +220,40 @@ TEST(MOLOPTSR_TeF6, Sph_RIJ_LDA_CoreGuess_Converges_Long)
 // now holds every element NIST tabulates (scripts/gen-ae-seeds), and the Auto seed reads it: the SAD start reaches the SAME converged
 // state as the core guess -- a seed changes the path, never the answer.
 TEST(DZVP_H2S, LDA_eqCoreGuess)    { ExpectSADMatchesCoreGuess(MakeH2S(),  "dzvp", 1e-6); }
-TEST(DZVP_TeF6, LDA_eqCoreGuess_Long) { ExpectSADMatchesCoreGuess(MakeTeF6(), "dzvp", 1e-6); }
+// The TeF6 run is also the COLD OWNER of decks/states/TeF6_LDA_dzvp.h5 (its SAD run's converged state), the D of the fixed-D gate below.
+TEST(DZVP_TeF6, LDA_eqCoreGuess_Long)
+{
+    const std::string written=qchem::panel::RefreshPath("TeF6_LDA_dzvp");
+    ExpectSADMatchesCoreGuess(MakeTeF6(), "dzvp", 1e-6, written);
+    qchem::panel::PrintRefresh("TeF6_LDA_dzvp", written);
+}
+
+// TeF6 ALL-ELECTRON AT A FIXED D AGAINST PySCF (lane G 2026-12-21; OpenWork §3 history "TeF6 misses eps", a misreading: the run's first
+// CONVERGED line is the stage on the pilot's starting mesh, the answer is the pilot's re-convergence).  No other test checks TeF6's
+// absolute energy.  The vendored state (the cold owner above) restores EXACTLY, its XC mesh with it (the pilot's (120, 29)), so the first
+// iterate is the energy at the saved D: a change to any term at that D moves it, with no SCF in between.
+// ORACLE: PySCF 2.14 RKS lda,vwn, Cartesian, the same dzvp.bsd text (Te, F), exact J, atom grid 400x1202: -7203.364776397 (300x974
+// -7203.364776534, 200x590 -7203.364768833: converged < 1 uHa); ~/Code/pyscf-runs/TeF6/tef6_lda_dzvp_grid.py.  Ours -7203.3647798, -3.4 uHa,
+// inside eps = 1e-5 (the run's own target; its mesh pilot sized the XC mesh for it).
+// LONG, not short: 131 s, most of it the exact-J ERI4 tensor build (75 s), and exact J is what PySCF's number is (the delta Hartree misses
+// eps on all-electron TeF6, OpenWork §3); the libcint engine, which builds ERI4 faster, has no DFT face (Orbital_DFT_IBS).  Still 2.6x
+// cheaper than its cold owner (337 s), and it needs no SCF: one iteration at the restored D.
+TEST(DZVP_TeF6, LDA_Saved_MatchesPySCF_Long)
+{
+    constexpr double kPySCF=-7203.364776397, kAnchor=-7203.364779812;
+    Iterates it;
+    auto r=MoleculeCalculation::Restart(qchem::panel::VendoredState("TeF6_LDA_dzvp"),
+                                        MoleculeSetup::Resolve(MakeTeF6(), {.model=Model::LDA, .molecule={.basis="dzvp"}}), {}, it.Sink());
+    ASSERT_TRUE(r) << r.Error().details;
+    ASSERT_TRUE((*r)->RestartedFrom());
+    EXPECT_TRUE((*r)->RestartedFrom()->exact) << "the vendored state must resume exactly: its XC mesh and every setting";
+    ASSERT_TRUE((*r)->Result());
+    ASSERT_FALSE(it.E.empty());
+    std::cout << "[fixed D] TeF6 LDA/dzvp first iterate E = " << std::setprecision(12) << it.E.front() << ", converged " << (*r)->Energy() << std::endl;
+    EXPECT_NEAR(it.E.front(), kAnchor, 1e-7) << "the energy at the vendored D (anchor; re-judge against the oracle, pin 10)";
+    EXPECT_NEAR(it.E.front(), kPySCF, 1e-5) << "ORACLE: PySCF at the grid-converged limit, within eps";
+    EXPECT_NEAR((*r)->Energy(), it.E.front(), 1e-7) << "the restored D is converged: the restart stays at it";
+}
 
 // THE AUXILIARY Vxc FIT (VxcFit::Auxiliary -- the Gaussian A1 set), kept as a strategy since δ became the default (user ruling
 // "δ default, A1 kept"; pin 30: it keeps the ONE XC term honest over every fit basis).  At xc.rho exact (the W cell) the one XC term

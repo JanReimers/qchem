@@ -91,6 +91,20 @@ void AddScaled(EnergyBreakdown& e, const EnergyBreakdown& c, double w)
 template <class P> std::string NameOf(const P& t) {std::ostringstream os; os<<t; std::string l=os.str(); return l.substr(0,l.find('\n'));}
 } //anon
 
+template <class T> std::optional<tBlockedMatrix<double>> tMixedChildren<T>::RoundoffBound(const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const
+{
+    tBlockedMatrix<double> sum;
+    for (const auto& c : itsHF)
+    {
+        auto b=c.t->MakeRoundoffBound(s, cd, wholeBasis);
+        if (!b) return std::nullopt;
+        if (b->empty()) continue;
+        *b*=std::fabs(c.w);
+        if (sum.empty()) sum=std::move(*b); else sum+=*b;
+    }
+    return sum;
+}
+
 template <class T> void tMixedChildren<T>::Energy(EnergyBreakdown& e, const tDM_CD<T>* cd) const
 {
     auto one=[&](const auto& c) {EnergyBreakdown ec; c.t->GetEnergy(ec,cd); AddScaled(e,ec,c.w);};

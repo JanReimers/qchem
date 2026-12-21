@@ -6,6 +6,7 @@ import std.compat;
 import qchem.HDF5;
 import qchem.BasisSet.AoLMultipletSource;    // the orbital LMultiplets (the basis half of the fingerprint)
 import qchem.Blaze;                     // blazem::eigen (the Löwdin carry's S^{±1/2})
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
 namespace qchem
 {
@@ -718,8 +719,8 @@ Outcome<std::vector<mat_t<dcmplx>>, RestartRefusal> CheckedBlockDensities(const 
             // D = sum f c c^H of a real Hamiltonian's eigenvectors is real to that); anything larger is a state the real block cannot
             // hold, REFUSED, never cast (user ruling 2026-11-18).  Widening (a real-saved block restarting complex) is always exact.
             double imax=0.0, scale=1.0;
-            for (size_t a=0;a<n;a++) for (size_t c=0;c<n;c++) {imax=std::max(imax, std::fabs(sb.D(a,c).imag())); scale=std::max(scale, std::abs(sb.D(a,c)));}
-            if (imax>1e-12*scale)
+            for (size_t a=0;a<n;a++) for (size_t c=0;c<n;c++) {imax=qchem::NanMax(imax, std::fabs(sb.D(a,c).imag())); scale=qchem::NanMax(scale, std::abs(sb.D(a,c)));}
+            if (!(imax<=1e-12*scale))   // written so a NaN saved D is refused too (D-NAN-SWALLOW-PROD)
                 return O::Fail({RestartRefusal::Why::Realness, "block "+std::to_string(b)+" restarts REAL but its saved D has |Im D| up to "
                                 +std::to_string(imax)+" (a run that plans a response builds complex blocks; or resave)"});
         }

@@ -788,7 +788,7 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
             for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
             {
                 const hmat_t<double> Fr=Ham()->MakeMatrix(ibs,s,d,BasisView()), Ff=ref->MakeMatrix(ibs,s,d,BasisView());
-                for (size_t r=0;r<Fr.rows();r++) for (size_t c=r;c<Fr.columns();c++) R.maxAbsΔJ=std::max(R.maxAbsΔJ, std::fabs(Fr(r,c)-Ff(r,c)));
+                for (size_t r=0;r<Fr.rows();r++) for (size_t c=r;c<Fr.columns();c++) R.maxAbsΔJ=qchem::NanMax(R.maxAbsΔJ, std::fabs(Fr(r,c)-Ff(r,c)));
             }
     }
     R.wallSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
@@ -1043,14 +1043,14 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                 auto diff=probesE.at(MeshName(a))-probesE.at(MeshName(b));
                 if (!diff) throw refused(diff.Error().details);
                 const H::ΔE de = climbHartree ? std::move(*diff) : diff->Without(H::TermRole::Hartree);
-                for (const auto& t : de.MakeΔE()) { worst=NanMax(worst, std::fabs(t.ΔE)); scale=std::max(scale, t.scale); }   // a NaN reaches the climb,
+                for (const auto& t : de.MakeΔE()) { worst=NanMax(worst, std::fabs(t.ΔE)); scale=NanMax(scale, t.scale); }   // a NaN reaches the climb,
             }
             else
             {
                 auto diff=probesH.at(MeshName(a))-probesH.at(MeshName(b));
                 if (!diff) throw refused(diff.Error().details);
                 const H::ΔH<double> dh = climbHartree ? std::move(*diff) : diff->Without(H::TermRole::Hartree);
-                for (const auto& t : dh.MakeMaxAbs()) { worst=NanMax(worst, t.maxAbs); scale=std::max(scale, t.scale); }   // which refuses it (D-NAN-SWALLOW-PROD)
+                for (const auto& t : dh.MakeMaxAbs()) { worst=NanMax(worst, t.maxAbs); scale=NanMax(scale, t.scale); }   // which refuses it (D-NAN-SWALLOW-PROD)
             }
             return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(worst, SumRoundoff(pointsAtMost(a), scale)+SumRoundoff(pointsAtMost(b), scale)));
         };
@@ -1101,6 +1101,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         (void)Iterator()->Iterate(StageMixer(params));
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         policy::ReportFDFloor(Iterator()->FDFloorAtStop(), params.MinFD);   // a stop the [F,D] roundoff floor governed (OpenWork row 381)
+        policy::ReportFDFloorContraction(Iterator()->LastFDFloor(), params.MinFD);   // the J/K share: reported and warned (ruling (c))
         itsPilotCost.reconvergeIterations+=Iterator()->GetIterationCount();
         RebuildSampling();
         // this re-convergence's OWN result, in its round's row (as the solid's `gridPilot.reconvergences[i].scf.result`)

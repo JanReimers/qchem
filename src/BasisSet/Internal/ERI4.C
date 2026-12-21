@@ -26,6 +26,13 @@ public:
     //! Equivalent to MatMul(Si,Dj) plus Transpose().MatMul(Sj,Di) but reads J once and needs only the one
     //! canonical block in the cache.  All the (a,b) symmetry bookkeeping is here.  See doc/ERI4Rework.md.
     void ScatterBoth(rsmat_t& Si, rsmat_t& Sj, const rsmat_t& Di, const rsmat_t& Dj) const;
+    //! \name THE ROUNDOFF-BOUND TWINS (OpenWork row 381; user ruling 2026-12-20, "Yes, add the two bound contractions"): MatMul and
+    //! ScatterBoth over the SAME terms with every integral taken as its magnitude, |g_abcd|.  Handed |D|, they give
+    //! \f$\sum|g||D|\f$, the sum the roundoff of the contraction is bounded by (Higham §3.1).  Same loop structure, same cost.
+    //!@{
+    void MatMulAbs     (rsmat_t& Sab, const rsmat_t& absDcd) const;
+    void ScatterBothAbs(rsmat_t& Si, rsmat_t& Sj, const rsmat_t& absDi, const rsmat_t& absDj) const;
+    //!@}
     friend void MatMul(rsmat_t& Sab, const ERI4& gabcd,const rsmat_t& Scd); //thin delegate to the member
     ERI4 Transpose() const;  //convert Jabcd->Jcdab;
 };

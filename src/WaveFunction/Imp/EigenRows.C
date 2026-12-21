@@ -1,6 +1,7 @@
 // File: WaveFunction/Imp/EigenRows.C  The pure row builders behind the level tables (D10).
 module qchem.WaveFunction.EigenRows;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
 namespace qchem::WaveFunction
 {
@@ -51,7 +52,7 @@ std::vector<PolarizedEigenRow> PolarizedEigenRows(const EnergyLevels& up, const 
     // (The old rule was silently inconsistent between cold and smeared runs: under Fermi smearing no occupation is
     // exactly 0.0, so nothing was ever dropped.)
     double eHomo=-1e300;
-    for (const EnergyLevels* ch : {&up, &dn}) for (const auto& [e,el] : *ch) if (el.occ > 0.0) eHomo=std::max(eHomo, e);
+    for (const EnergyLevels* ch : {&up, &dn}) for (const auto& [e,el] : *ch) if (el.occ > 0.0) eHomo=qchem::NanMax(eHomo, e);
 
     // PAIRING (D10).  n indexes a DEGENERATE GROUP, and the exchange splitting reorders levels between the channels, so
     // pairing by (n, symmetry) mispaired every row past the first crossing (O2 triplet HF, no symmetry: sigma_g lies

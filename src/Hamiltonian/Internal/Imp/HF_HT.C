@@ -138,6 +138,29 @@ const tBlockedMatrix<double>& Dynamic_HF_HT_Imp::ContractAll(const ρ* cd, const
     return jk;
 }
 
+std::optional<tBlockedMatrix<double>> Dynamic_HF_HT_Imp::MakeRoundoffBound(const Spin& s, const ρ* cd, const rbs_t* wholeBasis) const
+{
+    const rbs_t* wb = wholeBasis ? wholeBasis : itsWholeBasis;
+    if (!wb) throw std::logic_error("HF term: MakeRoundoffBound before any refresh latched the composite basis, and none was given");
+    auto* sys=dynamic_cast<const ChargeDensity::tHF_System_CD<double>*>(DensityFor(cd, s));
+    if (!sys) throw std::runtime_error("HF term: this density does not span every irrep block, so its bound sweep cannot run.");
+    tBlockedMatrixBuilder<double> X;
+    double M=0.0;   // the products summed into one element: every block's n^2 (the scatter visits each block's whole inner matrix), per
+    for (auto* ob:wb->Iterate<robs_t>())   //   spin group (a polarized total sweeps two into one block: counted twice), plus the Scale
+    {
+        const size_t n=ob->GetNumFunctions();
+        X.Insert(ob->GetIrrep(Spin::None), blazem::zero<double>(n));
+        M+=2.0*double(n*n);
+    }
+    if (!AccumulateBoundAll(X,*sys)) return std::nullopt;
+    // gamma_k = k u/(1 - k u), u = eps/2 (Higham §3.1; the same constant as SCFAccelerators::RoundoffGamma, which this library does not
+    // import): a sum of k products carries at most gamma_k times the sum of the magnitudes.  +1: the Scale multiply.
+    const double u=std::numeric_limits<double>::epsilon()/2.0, ku=(M+1.0)*u;
+    if (!(ku<1.0)) throw std::logic_error("HF term: the bound sweep sums too many terms for a roundoff bound (k u >= 1)");
+    X*=ku/(1.0-ku)*std::fabs(Scale(s));
+    return std::move(X).Freeze();
+}
+
 const tBlockedMatrix<double>& Dynamic_HF_HT_Imp::Contract(Blocks& b, const ChargeDensity::tHF_System_CD<double>& sweep,
                                                                  size_t version, const Spin& s) const
 {

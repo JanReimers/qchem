@@ -54,7 +54,8 @@ inline ΔG_Map  operator- (ΔG_Map a, const ΔG_Map& b)   { return a-=b; }
 inline ΔG_Map  operator* (double s, ΔG_Map a)          { return a*=s; }
 inline ΔG_Map  operator* (ΔG_Map a, double s)          { return a*=s; }
 //! \f$\max_G|f(G)|\f$ -- the ∞-norm (a mixer's convergence gate).
-inline double  MaxAbs(const ΔG_Map& m) { double x=0.0; for (const auto& [k,v] : m) x=std::max(x,std::abs(v)); return x; }
+//! A NaN element gives NaN (std::max would drop it and a NaN residual would read as small: D-NAN-SWALLOW-PROD).
+inline double  MaxAbs(const ΔG_Map& m) { double x=0.0; for (const auto& [k,v] : m) { const double a=std::abs(v); if (std::isnan(a)) return a; x=std::max(x,a); } return x; }
 //! \f$\sum_i c_i f_i\f$ over any range of fields (a DIIS/Pulay extrapolation).
 template <class Range> inline ΔG_Map LinearCombination(const Range& fields, const rvec_t& c)
 {
@@ -103,8 +104,8 @@ struct LevelFields
     double MaxAbs() const
     {
         double x=0.0;
-        for (const rvec_t& r:rho) for (double v:r) x=std::max(x,std::abs(v));
-        for (const rvec_t& r:rung) for (double v:r) x=std::max(x,std::abs(v));
+        for (const rvec_t& r:rho) for (double v:r) { if (std::isnan(v)) return v; x=std::max(x,std::abs(v)); }   // a NaN gives NaN
+        for (const rvec_t& r:rung) for (double v:r) { if (std::isnan(v)) return v; x=std::max(x,std::abs(v)); }
         return x;
     }
 private:
@@ -172,7 +173,7 @@ public:
         if (itsKind==Kind::GMap) return qchem::MaxAbs(itsG);
         if (itsKind==Kind::Levels) return itsL.MaxAbs();
         double x=0.0;
-        for (double v : itsA) x=std::max(x,std::abs(v));
+        for (double v : itsA) { if (std::isnan(v)) return v; x=std::max(x,std::abs(v)); }   // a NaN gives NaN
         return x;
     }
     //@}

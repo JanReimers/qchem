@@ -1,6 +1,7 @@
 // File: Hamiltonian/Imp/Difference.C  The term-by-term difference of two Hamiltonian samples: pairing, the readings, ΔH − ΔH.
 module qchem.Hamiltonian.Difference;
 import qchem.Blaze;
+import qchem.NanMax;   // every max below keeps a NaN (D-NAN-SWALLOW-PROD): a dropped NaN would read as "identical"
 
 namespace qchem::Hamiltonian
 {
@@ -76,7 +77,7 @@ template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const TermValues<T>& a, 
         const auto& ta=a.itsTerms[i];
         const auto& tb=b.itsTerms[pair[i]];
         typename ΔH<T>::Term d{ta.roles, ta.label, ta.entries, ta.E-tb.E, ta.E};
-        if (ta.E!=tb.E) d.scaleE=std::max(std::fabs(ta.E), std::fabs(tb.E));
+        if (ta.E!=tb.E) d.scaleE=NanMax(std::fabs(ta.E), std::fabs(tb.E));
         for (std::size_t c=0;c<a.itsChannels.size();c++)
         {
             const hmat_t<T>& x=ta.blocks[c];
@@ -85,7 +86,7 @@ template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const TermValues<T>& a, 
                 return R::Fail({"ΔH: term "+ToString(ta.roles)+" '"+ta.label+"' has a "+std::to_string(x.rows())+" block on channel "
                                 +std::to_string(c)+" against "+std::to_string(y.rows())});
             for (std::size_t i=0;i<x.rows();i++) for (std::size_t j=i;j<x.columns();j++)
-                if (x(i,j)!=y(i,j)) d.scaleH=std::max({d.scaleH, std::abs(x(i,j)), std::abs(y(i,j))});
+                if (x(i,j)!=y(i,j)) d.scaleH=NanMax(d.scaleH, NanMax(std::abs(x(i,j)), std::abs(y(i,j))));
             d.blocks.push_back(hmat_t<T>(x-y));
         }
         terms.push_back(std::move(d));
@@ -110,7 +111,7 @@ template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const ΔH<T>& a, const �
         const auto& ta=a.itsTerms[t];   // A − B
         const auto& tb=b.itsTerms[t];   // A − C
         typename ΔH<T>::Term d{ta.roles, ta.label, ta.entries, ta.ΔE-tb.ΔE, tb.E-tb.ΔE,   // C − B; E_C = E_A − (E_A − E_C)
-                               std::max(ta.scaleE, tb.scaleE), std::max(ta.scaleH, tb.scaleH), {}};   // upper bounds (TermMaxAbs::scale)
+                               NanMax(ta.scaleE, tb.scaleE), NanMax(ta.scaleH, tb.scaleH), {}};   // upper bounds (TermMaxAbs::scale)
         for (std::size_t c=0;c<a.itsChannels.size();c++) d.blocks.push_back(hmat_t<T>(ta.blocks[c]-tb.blocks[c]));   // (A−B)−(A−C)
         terms.push_back(std::move(d));
     }
@@ -194,14 +195,14 @@ template <class T> typename ΔH<T>::Fold ΔH<T>::MakeFold(const std::vector<Chan
             const hmat_t<T> X=x.frame->Transform(d);
             double f2=0.0;
             for (std::size_t i=0;i<X.rows();i++) for (std::size_t j=0;j<X.columns();j++) f2+=std::norm(X(i,j));
-            T_.sNorm=std::max(T_.sNorm, std::sqrt(f2));
+            T_.sNorm=NanMax(T_.sNorm, std::sqrt(f2));
             if (x.Dframe)
             {
-                T_.fdΔ=std::max(T_.fdΔ, commutator(X, *x.Dframe));
+                T_.fdΔ=NanMax(T_.fdΔ, commutator(X, *x.Dframe));
                 if (sum) *sum+=X; else sum=X;
             }
         }
-        if (sum) F.fdTotal=std::max(F.fdTotal, commutator(*sum, *x.Dframe));
+        if (sum) F.fdTotal=NanMax(F.fdTotal, commutator(*sum, *x.Dframe));
     }
     return F;
 }
@@ -225,7 +226,7 @@ template <class T> std::vector<typename ΔH<T>::ChannelAlong> ΔH<T>::MakeAlong(
         {
             hmat_t<T> h=total; rvec_t e; mat_t<T> V;
             blazem::eigen(h, e, V);
-            for (std::size_t i=0;i<e.size();i++) out[c].spectralNorm=std::max(out[c].spectralNorm, std::fabs(e[i]));
+            for (std::size_t i=0;i<e.size();i++) out[c].spectralNorm=NanMax(out[c].spectralNorm, std::fabs(e[i]));
         }
         for (std::size_t k=0;k<U.columns();k++)
         {
@@ -274,7 +275,7 @@ Outcome<ΔE,ΔHRefusal> operator-(const TermEnergyValues& a, const TermEnergyVal
         const auto& ta=a.itsTerms[i];
         const auto& tb=b.itsTerms[pair[i]];
         TermΔE d{ta.roles, ta.label, ta.entries, ta.E-tb.E, ta.E};
-        if (ta.E!=tb.E) d.scale=std::max(std::fabs(ta.E), std::fabs(tb.E));
+        if (ta.E!=tb.E) d.scale=NanMax(std::fabs(ta.E), std::fabs(tb.E));
         terms.push_back(std::move(d));
     }
     return R::Ok(ΔE(std::move(terms)));

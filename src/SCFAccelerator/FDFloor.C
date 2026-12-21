@@ -59,29 +59,46 @@ template <class T> rmat_t AbsOf(const hmat_t<T>& A);
 //! above this mechanism's), and stretching this eta over that mechanism is forbidden (a separate bound, a separate eta).
 inline constexpr double TransformFloorEta = 1e-4;
 
-//! \brief THE CALIBRATION of the J/K contraction's bound: \f$\eta_{JK}\f$ = the floor an SCF delivers / the J/K rigorous bound (the
-//! Hamiltonian's term roundoff face, \c PropagatedFockBound), on a pool where the J/K contraction carries the floor.
-//! MEASUREMENT RECORD (lane H 2026-12-20, the probe and log of \c TransformFloorEta, its J/K bound gamma_M sum|G||D| with M the number
-//! of terms in one element's sum): Xe Slater High HF, bound 3.53e-3, floor median 1.23e-8 (eta 3.5e-6), largest 1.8e-8 (5.1e-6).
-//! PROVISIONAL at 1e-5 (the largest, rounded up), to be RE-MEASURED on the production face once it lands (its M may differ from the
-//! probe's).  Far below \c TransformFloorEta because gamma_M with M ~ n^2 is a far more pessimistic worst case than gamma_2n.
-inline constexpr double ContractionFloorEta = 1e-5;
+//! \brief AN INDICATIVE SCALE for the J/K contraction's share of the floor -- REPORTED AND WARNED, NEVER IN THE GATE (user ruling
+//! 2026-12-20, verbatim: "(c) reported and warned, not deciding the stop.").  \c IndicativeContractionFloor() = this x the terms' rigorous
+//! roundoff bound (\c tHamiltonian::MakeRoundoffBound carried by \c PropagatedFockBound) is "the [F,D] the contraction's roundoff may hold";
+//! a policy warns when it lies above MinFD.  It cannot GOVERN because one scale does not fit the basis families:
+//! MEASUREMENT RECORD (lane H 2026-12-20, OpenWork row 381; production runs, floor off, ~80 rows at the floor each; logs
+//! ~/Code/qchem6-runs/Atoms/floor-probe/etacal2.log, etacal3.log): (largest [F,D] - eta_T bound_T)/bound_JK =
+//!   Slater Kr 5.8e-7 (M 1.7e3), Slater Xe 1.5e-7 (M 2.2e3), DHF Xe RKB 1.2e-8 (M 9e3); Gaussian Kr/Xe: none needed (eta_T covers them).
+//! A 50x SPREAD (a sqrt(M) shape still leaves 21x).  Set to 6e-7, the largest: so the warning never misses a family measured, and may
+//! name a floor up to ~50x too high on others (an RKB pool).  The open fix -- a per-family table or a tighter bound -- is its own row.
+inline constexpr double ContractionFloorIndicativeEta = 6e-7;
 
-//! \brief THE ONE PLACE the rigorous bounds and their calibrations combine (ruling A): the [F,D] a run can deliver,
-//! \c Floor() = etaT * rigorousT + etaJK * rigorousJK, for ONE block; a run's is its worst block's (\c WorstBlock).
+//! \brief THE ONE PLACE the rigorous bounds and their calibrations combine (ruling A, J/K part ruled (c)): \c Floor() = etaT * rigorousT
+//! governs the gate; the contraction's part is reported (\c IndicativeContractionFloor) and warned, never added in.
 struct FDFloor
 {
-    double rigorousT  = 0.0;                   //!< \c TransformRoundoffBound
-    double rigorousJK = 0.0;                   //!< \c PropagatedFockBound of the terms' roundoff bound (0: no term reports one)
-    double etaT       = TransformFloorEta;     //!< the calibrations (expert knobs: a different eta is a different measurement record)
-    double etaJK      = ContractionFloorEta;
-    double Floor() const {return etaT*rigorousT+etaJK*rigorousJK;}
-    //! The stop gate of ruling (A): \a minFD, or the floor where the floor is higher.
+    double rigorousT  = 0.0;                   //!< \c TransformRoundoffBound (the governing block's)
+    double rigorousJK = 0.0;                   //!< \c PropagatedFockBound of the terms' roundoff bound, the largest block's (0: none reported)
+    double etaT       = TransformFloorEta;     //!< the calibration (an expert knob: a different eta is a different measurement record)
+    double etaJKIndicative = ContractionFloorIndicativeEta;   //!< the J/K scale: reported and warned only
+    bool   contractionBounded = true;          //!< false: a term could not bound its blocks (no J/K estimate exists)
+    double Floor() const {return etaT*rigorousT;}
+    //! The J/K contraction's roundoff MAY hold [F,D] about here (indicative: see \c ContractionFloorIndicativeEta's 50x spread).
+    double IndicativeContractionFloor() const {return etaJKIndicative*rigorousJK;}
+    //! The stop gate of ruling (A): \a minFD, or the transform's floor where it is higher.
     double Gate(double minFD) const {return std::max(minFD, Floor());}
     //! Which of the two governs \c Gate(minFD).
     bool   FloorGoverns(double minFD) const {return Floor()>minFD;}
+    //! Does the contraction's indicative floor lie above the stop GATE, max(\a minFD, the transform's floor) (the warning's trigger)?
+    //! Above the gate only: where the transform's floor already governs, a J/K share beneath it cannot hold the run off its stop, and
+    //! a warning there names a floor the gate already sits above (OpenWork row 381's sibling, lane H 2026-12-21: Gaussian Xe's
+    //! indicative 3.2e-8 under its transform floor 4.0e-8 warned on every run at MinFD 1e-8).
+    bool   ContractionMayFloorAbove(double minFD) const {return contractionBounded && IndicativeContractionFloor()>Gate(minFD);}
 };
-//! The run's floor is its worst block's: the one whose \c Floor() is larger (the [F,D] gate is a max over blocks, \c WorstIrrep).
-inline FDFloor WorstBlock(const FDFloor& a, const FDFloor& b) {return b.Floor()>a.Floor() ? b : a;}
+//! The run's floor is its worst block's transform floor; the J/K estimate is the largest block's (report and warning only).
+inline FDFloor WorstBlock(const FDFloor& a, const FDFloor& b)
+{
+    FDFloor w = b.Floor()>a.Floor() ? b : a;
+    w.rigorousJK = std::max(a.rigorousJK, b.rigorousJK);
+    w.contractionBounded = a.contractionBounded && b.contractionBounded;
+    return w;
+}
 
 } //namespace

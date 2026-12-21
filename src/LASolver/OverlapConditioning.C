@@ -4,6 +4,7 @@
 // Pure linear algebra: it knows no basis type and edits nothing.  Report only; a trim is a separate, stated decision.
 export module qchem.LASolver.OverlapConditioning;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 export import qchem.Types;
 import qchem.Blaze;
 import qchem.LASolver;
@@ -37,7 +38,9 @@ template <class T> OverlapConditioning AnalyzeOverlap(const OverlapSpectrum<T>& 
     if (S.rows()==0) return {};
     const rvec_t& d=spectrum.Eigenvalues();   // ascending
     double minAbs=std::fabs(d[0]);
-    for (double v : d) minAbs=std::min(minAbs, std::fabs(v));
+    for (double v : d) minAbs=qchem::NanMin(minAbs, std::fabs(v));
+    if (std::isnan(minAbs))   // a NaN eigenvalue would read as a finite, well-conditioned S (D-NAN-SWALLOW-PROD)
+        throw std::runtime_error("AnalyzeOverlap: the overlap matrix has a NaN eigenvalue");
     const double lmax=d[d.size()-1];
     return {.lambdaMin=d[0], .lambdaMax=lmax, .cond=minAbs>0.0 ? lmax/minAbs : std::numeric_limits<double>::max(),
             .wouldDrop=PivotedCholeskyDrops<T>(S, floor).size()};

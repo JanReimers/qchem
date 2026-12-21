@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.Hamiltonian.Internal.Hubbard;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Energy;
 import qchem.ChargeDensity;                     // cDM_CD, ChannelOf, tDM_Sourced_CD (the DM-backed source)
@@ -445,7 +446,7 @@ template <class U> LowdinProjector<U> Hubbard_U::AtomicProjector(const BasisSet:
         for (size_t M=0;M<itsManifolds.size();M++)
         {
             double mn=1e300;
-            for (size_t a=itsSet->Offset(M); a<itsSet->Offset(M)+itsSet->Size(M); a++) mn=std::min(mn, RealPart(R(a,a))/RealPart(O(a,a)));
+            for (size_t a=itsSet->Offset(M); a<itsSet->Offset(M)+itsSet->Size(M); a++) mn=qchem::NanMin(mn, RealPart(R(a,a))/RealPart(O(a,a)));
             os<<"  site "<<itsManifolds[M].site<<" l="<<itsManifolds[M].l<<(itsManifolds[M].orthoAtomic ? " (ortho)" : "")
               <<" "<<std::fixed<<std::setprecision(4)<<mn;
         }
@@ -777,7 +778,7 @@ void Hubbard_U::EnsureOccupations(const ρ* cd) const
             for (size_t M=0;M<itsManifolds.size();M++)
             {
                 double tr=0.0; for (double l : ch.occ[M]) tr+=l;
-                double mx=0.0; for (double l : ch.occ[M]) mx=std::max(mx,l);
+                double mx=0.0; for (double l : ch.occ[M]) mx=qchem::NanMax(mx,l);
                 os<<"  site "<<itsManifolds[M].site<<" l="<<itsManifolds[M].l
                   <<(s==Spin::Up ? " up" : s==Spin::Down ? " dn" : "")<<": N="<<std::fixed<<std::setprecision(4)<<tr
                   <<" max(lam)="<<mx;
