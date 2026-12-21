@@ -20,6 +20,7 @@ import qchem.Mesh.Angular;
 import qchem.Mesh.XCPolicy;   // BeckeXCParams -- ask for the RECIPE, never for cellKind alone     // MakeAngular (the GL direction-count baseline for the growth measure)
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.Parallel;                // ScopedWorkerThreads: the serial-vs-threaded rule gate
 
 using namespace qchem;
 using qchem::qcMesh::Mesh;
@@ -408,6 +409,27 @@ TEST(InvariantAngularMesh, C3vSiteAtTheGGADegreeBuildsInSeconds)
     std::vector<rvec3_t> co3;   // O's three nearest Co, below the plane
     for (int k=0;k<3;k++) co3.push_back(Polar(2.2, 2*M_PI*k/3));
     ExpectLowOrderSiteGroupBuildsFast(C3vOps(), co3, "C3v");
+}
+
+// The moment solve is THREADED (the residual rows, the free columns' gradients, the factor's dots, the moment columns), each entry into
+// its own slot with every choice made serially in index order: so the rule is the same BITS at any thread count.  O's C3v site at the
+// LiCoO2 census's settled degree (L=35), serial against 4 threads, every direction and weight compared exactly.
+TEST(SymmetrizeMesh, TheRuleIsBitIdenticalAcrossThreads)
+{
+    std::vector<rvec3_t> co3;
+    for (int k=0;k<3;k++) co3.push_back(Polar(2.2, 2*M_PI*k/3));
+    const int L=35;
+    auto build=[&](int threads) {ScopedWorkerThreads scope(threads); return MakeInvariantAngularMesh(C3vOps(), L, co3);};
+    const Mesh serial=build(1), threaded=build(4);
+    ASSERT_GT(serial.size(), 0u);
+    ASSERT_EQ(serial.size(), threaded.size());
+    for (size_t i=0;i<serial.size();++i)
+    {
+        ASSERT_EQ(serial.Weights()[i], threaded.Weights()[i]) << "weight " << i;
+        ASSERT_EQ(serial.Points()[i].x, threaded.Points()[i].x) << "direction " << i;
+        ASSERT_EQ(serial.Points()[i].y, threaded.Points()[i].y) << "direction " << i;
+        ASSERT_EQ(serial.Points()[i].z, threaded.Points()[i].z) << "direction " << i;
+    }
 }
 
 // The production path on the structure that hung (lane H's LiCoO2 R3m, the deck's cell): the whole site-adapted Becke mesh at the GGA
