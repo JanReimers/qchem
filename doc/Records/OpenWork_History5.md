@@ -5966,3 +5966,40 @@ is CleanCode D-PROVISIONAL-RESULT-LINE.
 
 The row it closes, verbatim:
 | **TeF₆ LDA/dzvp misses ε against PySCF: ours is 91 μHa BELOW a grid-converged PySCF** (lane G 2026-12-21, the land133 TeF₆ re-judge; LiF/dzvp meets it at 0.5 μHa) | Same .bsd text, lda,vwn, Cartesian: ours −7203.364867100 vs PySCF −7203.364776 (400×1202, converged < 1 μHa) on the corrected basis; −45 μHa on the old one, so it predates the basis fix and roughly doubled when the tight F p shell came back. The run reports ε = 1e-5 Ha. Below the reference is a quadrature, not a basis, signature. `DZVP_TeF6.LDA_eqCoreGuess_Long` asserts only seed agreement, so nothing gated it | a mesh-convergence ladder on the Te and F sites at a vendored converged D (the fixed-D direction); if the Becke mesh under-resolves the Te core or the tight F p, the ε-sizing rule that picked it is the defect; then pin TeF₆ to PySCF in a short fixed-D gate · PySCF scripts `~/Code/pyscf-runs/TeF6/` |
+## ✅ anchordiff compares a CAPPED known red's last iterate as if it were an anchor -- CLOSED 2026-12-21 (lane G, lane-g-anchordiffcap)
+
+**The marker.**  Every facade's result line (`Calculation::ReportResult`) reads `[<label>] NOT converged iters=N ... Etot=` for a run that
+did not converge, whatever stopped it: a cap hit (inside an `ExpectedCapHits` scope the test asserts it; outside, the cap hook already
+fails the test), a refused first iterate, a deliberately bounded run.  It is not tied to a test name, and every log since
+V-FACADE-RESULT-LINE (2026-11-04) has it.  The `[known red] cap hit recorded:` line was not used: a refused first iterate (the controller's
+extension, `GPW_MnO2...StatedRasterIsJudgedOnFailure_Long`) never reaches a cap, so it does not print one.
+
+**The rule** (`scripts/anchordiff`):
+- the energy on a `NOT converged` result line is dropped;
+- a run-control stop (`STOPPED by run control`) keeps its energy, the script's earlier ruling;
+- a restored stage the SCF replaced (row 290's boundary stop) is still dropped as a run;
+- the test keeps its other runs' energies (its pseudo-atom seeds, earlier stages) and both iteration counts.  A fix that converges a known
+  red changes its run count and iterations, so it still shows as a mover;
+- a test with no energy left never falls back to its trace rows, whose last row is the same unconverged iterate.
+
+The tests are listed apart: "not converged, energy skipped, other runs compared" or "not converged, energy not compared, iterations
+compared".  anchordiff never compared moments, so the row's "keep comparing its moments" amounts to its iteration counts; the cap and
+moment asserts stay in the tests themselves.
+
+**Gates (tol 1e-10):**
+- day 20 (`cloud/20261208-111136/{main-06cb1c05,land-day20}/LastTest.long.log`): `Kerker_Pulay_Converges_Panel_Long` +2.28e-5 →
+  listed; 5 → 4 movers, and the four left are iteration-count changes only (ΔE 0);
+- day 35 (`sweeps/LastTest.long.land133.log` vs `cloud/20261221-135403/long-threaded-cbc7ad62a/LastTest.long.log`):
+  `Kerker_Pulay_Converges_Panel_Long` −1.66e-5 and `StatedRasterIsJudgedOnFailure_Long` −9.98e-8 (the refused 23012.9 Ha first iterate)
+  → listed; 8 → 6 movers.  Of those 6, `DZVP_TeF6.LDA_eqCoreGuess_Long` sits at +1.0e-10 (thread roundoff at the tolerance), and the other
+  five are iteration-count changes only;
+- `Kerker_ConvergesAtU2eV_Panel_Long`, the U = 2 eV control known red (cap 80), is listed too in both;
+- the land130→131, 131→132, 132→133, 133→134 pairs, short / long / panel: identical mover lists, old script vs new.  Five short tests now drop
+  an energy: the known reds `GPW_MnOBox.Γ_M6_GDM_Converges_Panel` and `GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel`, the refusal
+  `GPW_Li.Γ_Becke_Imp_RefusesAFirstIterateBelowTheFreeAtoms`, the restored-first-step run of
+  `GPW_SiBox.Γ_Uni_M3_RestoredAboveTheGDMGateTakesACappedFirstStep` (bounded by design), and the synthetic
+  `CalculationFacade.EverySCFResultIsOneSchemaOneLevelIn` (Etot 0).  The panel tier has none.
+
+**The row, verbatim:**
+
+· **anchordiff compares a CAPPED known red's last iterate as if it were an anchor** (lane S 2026-12-08, controller-filed).  On the day-20 box, `GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long` (QCHEM_NIGHTLY known red, OpenWork §3 "Kerker+Pulay overshoots β-MnO₂'s U = 1 eV basin") read ΔE +2.28e-5 Ha vs same-box main.  It is iterate 40 of a run that hits NMaxIter (Δρ/N 4.5e-2): the two builds agree to ≤7e-12 for iterates 1-16 (the same D in, re-ordered sums) and the gap grows ~10× every few iterations to 2.3e-5 at the cap, same basin (Mn ±3.5259).  So any re-ordered sum makes every capped runaway an "anchor mover", and a controller has to clear each by hand | `scripts/anchordiff`: a test whose log shows a cap hit (the `qchem.SCFCap` / `ExpectedCapHits` line) is listed "capped, not compared" like a BoundedSCF scope; keep comparing its moments / the asserted cap reason.  Gate: the day-20 logs (`~/Code/qchem6-runs/cloud/20261208-111136/{main-06cb1c05,land-day20}/LastTest.long.log`) list MnO2 as capped, 0 energy movers · `scripts/anchordiff`

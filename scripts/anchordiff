@@ -14,14 +14,20 @@ their scopes, those outside values are compared; a test left with none, or whose
 predates the markers cannot say which of its lines were inside), is listed as "bounded, not compared", never as a mover.  A restored stage the SCF STOPS early and replaces with a fresh one
 (OpenWork row 290's boundary stop: `[<who>] the restored kT = 0 stage STOPPED at the end of iteration N`, after that stage's own
 `NOT converged ... Etot=` line) is not a run of the test: its energy and trace run are dropped, so the runs after it pair with
-the baseline's; its iterations still count.  A run-control stop (`STOPPED by run control`) is a real run and is kept.  Usage: anchordiff.py BASE.log NEW.log [--tol 1e-9]"""
+the baseline's; its iterations still count.  A run-control stop (`STOPPED by run control`) is a real run and is kept.
+A run the facade reports NOT converged (`[<label>] NOT converged iters=... Etot=`, Calculation::ReportResult) is not an anchor
+either (OpenWork, lane S 2026-12-08): a known red that ends at its cap (an ExpectedCapHits scope) prints its runaway's last
+iterate, and a test that asserts a failure (a refused first iterate) prints the refused energy; any re-ordered sum moves them,
+the capped runaway by ~10x every few iterations.  Their energies are dropped (a run-control stop's excepted, as above); the test
+keeps its other runs' energies (seeds, earlier stages) and its iteration counts, which a fix that converges it changes.  Listed
+as "not converged, energy skipped" (other runs compared) or "not converged, energy not compared" (nothing left).  Usage: anchordiff.py BASE.log NEW.log [--tol 1e-9]"""
 import re, sys
 
 def parse(path):
     # per test: (E, iters, rows, state), with state 'none' (no scope), 'scoped' (every scope closed: the values are the outside
     # ones) or 'open' (a scope never closed, e.g. a log from before the closing marker: the outside values cannot be trusted)
     # Es: EVERY printed Etot, in order; Ets: every SCF run's FINAL trace row (a run ends where the iteration number stops rising)
-    out = {}; name = None; Es = []; Ets = []; last_it = None; iters = 0; rows = 0; opened = depth = 0; unconv = False
+    out = {}; name = None; Es = []; Ets = []; last_it = None; iters = 0; rows = 0; opened = depth = 0; unconv = rcstop = False
     head = re.compile(r'^\d+/\d+ Testing: (.+)$')
     etot = re.compile(r'Etot\s*=\s*(-?\d+\.\d+)')
     it   = re.compile(r'iters=(\d+)')
@@ -29,13 +35,20 @@ def parse(path):
     stage = re.compile(r' stage \d+/\d+\] ')
     mark, close = '[bounded SCF] ', '[bounded SCF end]'
     stopped = re.compile(r'^\[[^]]*\] .*\bstage STOPPED at the end of iteration \d+')   # a stage the SCF replaced (row 290)
+    rcstopped = re.compile(r'STOPPED by run control')   # a run-control stop: its NOT converged result line is a real run
     def state(): return 'none' if not opened else ('open' if depth else 'scoped')
+    def finish():
+        # drop the NOT converged runs' energies; a test whose every Etot was one has no energy (never the trace-row fallback,
+        # whose last row would be the same unconverged iterate)
+        kept = [e for e, bad in Es if not bad]
+        return (kept if Es else Ets, iters, rows, state(), len(Es) - len(kept))
     with open(path, encoding='utf-8', errors='replace') as f:
         for line in f:
             m = head.match(line.rstrip('\n'))
             if m:
-                if name is not None: out[name] = (Es or Ets, iters, rows, state())
-                name, Es, Ets, last_it, iters, rows, opened, depth, unconv = m.group(1).strip(), [], [], None, 0, 0, 0, 0, False
+                if name is not None: out[name] = finish()
+                name, Es, Ets, last_it, iters, rows, opened, depth = m.group(1).strip(), [], [], None, 0, 0, 0, 0
+                unconv = rcstop = False
                 continue
             if name is None: continue
             if close in line: depth = max(depth-1, 0); continue
@@ -46,7 +59,10 @@ def parse(path):
                 if unconv and Es: Es.pop()
                 if Ets: Ets.pop()
                 last_it = None; unconv = False; continue
-            for v in etot.findall(line): Es.append(float(v)); unconv = 'NOT converged' in line
+            if rcstopped.search(line): rcstop = True
+            for v in etot.findall(line):
+                unconv = 'NOT converged' in line
+                Es.append((float(v), unconv and not rcstop)); rcstop = False
             if (r := row.match(line)):
                 k = int(r.group(1))
                 if last_it is not None and k > last_it: Ets[-1] = float(r.group(2))   # the same run, one iteration on
@@ -55,7 +71,7 @@ def parse(path):
             # a solid stage's summary line repeats the iteration count its result line already printed (MnO2 resume read 5 -> 10)
             if not stage.search(line):
                 for v in it.findall(line): iters += int(v)
-    if name is not None: out[name] = (Es or Ets, iters, rows, state())
+    if name is not None: out[name] = finish()
     return out
 
 def energy_move(Eb, En):
@@ -74,13 +90,14 @@ def main():
     tol = 1e-9
     if '--tol' in a: i = a.index('--tol'); tol = float(a[i+1]); del a[i:i+2]
     base, new = parse(a[0]), parse(a[1])
-    rows = []; common = set(base) & set(new); seenE = seenI = 0; bounded = []; kept = []
+    rows = []; common = set(base) & set(new); seenE = seenI = 0; bounded = []; kept = []; unconvKept = []; unconvNone = []
     for t in sorted(common):
-        (Eb, ib, rb, sb), (En, i_n, rn, sn) = base[t], new[t]
+        (Eb, ib, rb, sb, ub), (En, i_n, rn, sn, un) = base[t], new[t]
         if sb != 'none' or sn != 'none':
             if sb != 'scoped' or sn != 'scoped' or (not Eb and not En and not (ib or i_n or rb or rn)):
                 bounded.append(t); continue
             kept.append(t)
+        if ub or un: (unconvKept if Eb or En else unconvNone).append(t)
         dE, nb, nn = energy_move(Eb, En)
         seenE += dE is not None
         seenI += bool(ib or i_n or rb or rn)
@@ -95,6 +112,8 @@ def main():
         print(f"  {es}  iters {ib:>4} -> {i_n:<4}  rows {rb:>4} -> {rn:<4}  {t}{runs}")
     if kept: print(f"bounded scope skipped, compared outside it ({len(kept)}):", ", ".join(kept))
     if bounded: print(f"bounded, not compared ({len(bounded)}):", ", ".join(bounded))
+    if unconvKept: print(f"not converged, energy skipped, other runs compared ({len(unconvKept)}):", ", ".join(unconvKept))
+    if unconvNone: print(f"not converged, energy not compared, iterations compared ({len(unconvNone)}):", ", ".join(unconvNone))
     only = sorted(set(base) ^ set(new))
     if only: print("in one log only:", ", ".join(only[:20]))
 
