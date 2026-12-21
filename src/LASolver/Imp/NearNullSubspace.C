@@ -1,6 +1,7 @@
 // File: LASolver/Imp/NearNullSubspace.C  Each overlap block's near-null directions, and an orbital's weight in them.
 module qchem.LASolver.NearNullSubspace;
 import qchem.Blaze;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
 namespace qchem
 {
@@ -71,8 +72,8 @@ size_t NearNullSubspace::Directions() const
 double NearNullSubspace::LambdaMin() const
 {
     double l=std::numeric_limits<double>::infinity();
-    for (const auto& b : std::views::values(itsReal))    if (b.lambda.size()>0) l=std::min(l, b.lambda[0]);
-    for (const auto& b : std::views::values(itsComplex)) if (b.lambda.size()>0) l=std::min(l, b.lambda[0]);
+    for (const auto& b : std::views::values(itsReal))    if (b.lambda.size()>0) l=qchem::NanMin(l, b.lambda[0]);   // a NaN λ is kept, never skipped
+    for (const auto& b : std::views::values(itsComplex)) if (b.lambda.size()>0) l=qchem::NanMin(l, b.lambda[0]);
     return l;
 }
 
