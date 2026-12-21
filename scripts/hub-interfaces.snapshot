@@ -479,6 +479,7 @@ namespace qchem::Hamiltonian {
     public:
         virtual ~tResponse_HT() = default;
         virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const=0;
+        virtual std::string MissingLinearisation() const=0;
     };
     template <class T> class ResponseKernel {
     public:

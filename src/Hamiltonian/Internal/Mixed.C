@@ -72,6 +72,8 @@ public:
     //! The mixer's linearisation about \a D0: \f$\sum_i w_i\f$ (dynamic or HF child i's linearisation), the static children skipped (they
     //! do not depend on D).  THROWS naming every dynamic or HF child that has no \c tResponse_HT face.
     std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const;
+    //! Why \c Linearise would refuse: every dynamic or HF child with no \c tResponse_HT face or a refusal of its own, one per line.
+    std::string MissingLinearisation() const;
     bool      RequiresDensityMatrix() const;   //!< any child (an HF child that does not answer: yes, as tHamiltonianImp::Add(HF) assumes)
     bool      IsVirialValid () const;          //!< every child
     bool      PreservesReal () const;          //!< every child
@@ -127,6 +129,7 @@ public:
     explicit tMixed_Dynamic_HT(tMixedChildren<T>&& c) : itsChildren(std::move(c)) {}
     virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const override
         {return itsChildren.Linearise(wholeBasis,D0);}
+    virtual std::string MissingLinearisation() const override {return itsChildren.MissingLinearisation();}
     using tDynamic_HT_Imp<T>::GetMatrix;
     virtual void              RefreshForDensity(const ρ* cd) const override {itsChildren.RefreshState(nullptr,cd);}
     virtual void              BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override;
@@ -160,6 +163,7 @@ public:
     explicit tMixed_HF_HT(tMixedChildren<T>&& c) : itsChildren(std::move(c)) {}
     virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const override
         {return itsChildren.Linearise(wholeBasis,D0);}
+    virtual std::string MissingLinearisation() const override {return itsChildren.MissingLinearisation();}
     virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>* wholeBasis) const override;
     virtual void              RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const override;
     virtual void              GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const override {itsChildren.Energy(e,cd);}

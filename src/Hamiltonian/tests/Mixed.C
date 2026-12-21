@@ -280,6 +280,19 @@ TEST(Mixed, AHybridsResponseIsItsChildrensWeightedSumAndTheDerivativeOfItsFock)
     rTerm hybrid=Mix(std::move(withStub));
     const auto* hr=dynamic_cast<const tResponse_HT<double>*>(hybrid.hf.get());
     ASSERT_TRUE(hr);
+    // The mixer HAS the face and still refuses: MissingLinearisation says so first, naming the child (user ruling 2026-12-20, MissingResponse:
+    // the face alone is not the answer, as the XC term on a strategy that samples no transition density taught).
+    EXPECT_NE(hr->MissingLinearisation().find("StubHF"), std::string::npos) << hr->MissingLinearisation();
+    {
+        rHamiltonianImp H(SpinGroup::UnPolarized);
+        H.Add(static_cast<rDynamic_HF_HT*>(hybrid.hf.release()));
+        const TermGaps gaps=H.MissingResponse();
+        ASSERT_EQ(gaps.size(), 1u) << "the mixer, which has the face, is the one gap";
+        EXPECT_NE(gaps[0].why.find("StubHF"), std::string::npos) << gaps[0].why;
+    }
+    hybrid=Mix([&]{std::vector<tWeightedTerm<double>> v; v.push_back({1.0, rTerm::Of(new StubHF(hmat_t<double>(n)))}); v.push_back({0.25, rTerm::Of(new Vxc_HF)}); return v;}());
+    hr=dynamic_cast<const tResponse_HT<double>*>(hybrid.hf.get());
+    ASSERT_TRUE(hr);
     try
     {
         (void)hr->Linearise(rig.bs.get(), D0.get());

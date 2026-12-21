@@ -293,21 +293,31 @@ public:
 };
 } //anon
 
-template <class T> std::unique_ptr<const TermLinearisation<T>> tMixedChildren<T>::Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const
+template <class T> std::string tMixedChildren<T>::MissingLinearisation() const
 {
-    auto out=std::make_unique<MixedLinearisation<T>>();
     std::ostringstream missing;
-    auto add=[&](double w, const auto& child)
+    auto ask=[&](const auto& child)
     {
-        if (auto* r=dynamic_cast<const tResponse_HT<T>*>(&child)) { out->parts.emplace_back(w, r->Linearise(wholeBasis,D0)); return; }
+        const auto* r=dynamic_cast<const tResponse_HT<T>*>(&child);
+        const std::string why= r ? r->MissingLinearisation() : std::string("no tResponse_HT capability");
+        if (why.empty()) return;
         missing << "\n    ";
         child.Write(missing);
+        missing << "      (" << why << ")";
     };
+    for (const auto& c : itsDynamic) ask(*c.t);
+    for (const auto& c : itsHF)      ask(*c.t);
+    return missing.str().empty() ? "" : "these children cannot be linearised:"+missing.str();
+}
+
+template <class T> std::unique_ptr<const TermLinearisation<T>> tMixedChildren<T>::Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const
+{
+    if (std::string why=MissingLinearisation(); !why.empty())
+        throw std::logic_error("Hamiltonian mixer: "+why+"\n  so the mixer has no response");
+    auto out=std::make_unique<MixedLinearisation<T>>();
+    auto add=[&](double w, const auto& child) {out->parts.emplace_back(w, dynamic_cast<const tResponse_HT<T>&>(child).Linearise(wholeBasis,D0));};
     for (const auto& c : itsDynamic) add(c.w, *c.t);
     for (const auto& c : itsHF)      add(c.w, *c.t);
-    if (!missing.str().empty())
-        throw std::logic_error("Hamiltonian mixer: these children cannot be linearised (no tResponse_HT capability), so the mixer has no "
-                               "response:"+missing.str());
     return out;
 }
 

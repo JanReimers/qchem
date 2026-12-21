@@ -245,12 +245,17 @@ private:
 };
 } // namespace
 
+template <class T> std::string tVxc_DFT<T>::MissingLinearisation() const
+{
+    const bool samplesTransitions=static_cast<bool>(std::dynamic_pointer_cast<const ChargeDensity::tTransitionSampler<T>>(itsSampler));   // abstract -> abstract
+    return samplesTransitions ? "" : "this XC quadrature's strategy cannot sample a transition density (no tTransitionSampler face), so the term has no response";
+}
+
 template <class T> std::unique_ptr<const TermLinearisation<T>> tVxc_DFT<T>::Linearise(const tbs_t<T>*, const ρ* D0) const
 {
     if (!D0) throw std::logic_error("tVxc_DFT: the XC response needs the density it linearises about (D0)");
+    if (std::string why=MissingLinearisation(); !why.empty()) throw std::logic_error("tVxc_DFT: "+why);
     auto ts=std::dynamic_pointer_cast<const ChargeDensity::tTransitionSampler<T>>(itsSampler);   // abstract -> abstract: the capability
-    if (!ts) throw std::logic_error("tVxc_DFT: this XC quadrature's strategy cannot sample a transition density (no tTransitionSampler face), "
-                                    "so the term has no response");
     qchem::report::Timed timed("response: f_xc at rho0");
     rvec_t half;
     const Rasters r=ChannelRasters(D0, half);

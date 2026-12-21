@@ -122,6 +122,7 @@ protected:
     //! builds each δ's δv and δ𝐰 (V-RESPONSE-STATE stage 2), sampled and gathered through my sampler's \c tTransitionGradientSampler face
     //! (cross-cast: a strategy without it is NAMED here).  ONE body for both block scalars (lane A 2026-12-19).
     virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>*, const ρ* D0) const override;
+    virtual std::string MissingLinearisation() const override;
 private:
     //! The functional's input at my points for \a cd: the sampler's channels and the σ triple built from their gradients.
     GGAInput InputAt(const ρ* cd) const;

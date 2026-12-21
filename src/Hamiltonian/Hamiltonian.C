@@ -288,6 +288,10 @@ public:
     //! Linearise this term about \a D0 over the composite \a wholeBasis.  A linear term (J, K, Hartree) ignores \a D0; the XC kernel
     //! \f$f_{xc}[\rho_0]\f$ needs it (R2).  A term that cannot be linearised in its current state (an unfrozen +U) REFUSES here.
     virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const=0;
+    //! \brief Why \c Linearise would refuse, in the term's own words; EMPTY = it builds (the twin of \c tGeometryGradient_HT::MissingGradient;
+    //! user ruling 2026-12-20, "Yes, add MissingResponse()": the Hamiltonian's \c MissingResponse folds it).  PURE, so no term can answer
+    //! "" by default and leave a refusal unseen.  CLIENT: \c tHamiltonian::MissingResponse, before a kernel is built.
+    virtual std::string MissingLinearisation() const=0;
 };
 
 //! \brief THE HAMILTONIAN'S LINEARISATION at one density \f$D_0\f$: \f$\delta F=(\partial F/\partial D)\,\delta D\f$
@@ -537,7 +541,8 @@ public:
     //! S-orthonormal as it moves), and no physics role names them.  The facade asks the basis itself (each block's \c CanPullbackOverlap /
     //! \c CanVirialOverlap), and \c MakeForces / \c MakeVirial still THROW naming a block that refuses.
     //!@{
-    //! The DYNAMIC terms with no \c tResponse_HT capability: EMPTY = \c MakeResponseKernel builds (a static term is never asked).
+    //! The DYNAMIC terms with no \c tResponse_HT capability, or whose \c MissingLinearisation names a refusal (an XC strategy that samples
+    //! no transition density, an unfrozen +U, a fit with no response fit): EMPTY = \c MakeResponseKernel builds (a static term is never asked).
     //! CLIENT: the minimum check (doc/MinimumCheckPlan.md), which skips with a reason instead of catching the kernel's throw.
     virtual TermGaps MissingResponse() const=0;
     //! The terms that cannot give a geometry gradient on \a wholeBasis for \a st: EMPTY = every term's force is available

@@ -412,6 +412,7 @@ public:
     //! a molecule's real q = 0 δρ, a solid's complex Bloch-q one in the sampler's own representation (f_xc is periodic, so the pointwise
     //! product is too).
     virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>*, const ρ* D0) const override;
+    virtual std::string MissingLinearisation() const override;
 protected:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>*, const Spin&, DensityID) const override;
     friend class Vxc_DFT_BlochFaces<tVxc_DFT<T>>;

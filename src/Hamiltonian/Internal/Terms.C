@@ -210,6 +210,7 @@ public:
     //! response object (V-RESPONSE-STATE stage 2) -- a response build never touches the ground-state blocks.  \a D0 is not needed:
     //! the operators are linear.  Latches \a wholeBasis, as the ground-state refresh does.  q = 0 only (bra == ket).
     virtual std::unique_ptr<const TermLinearisation<double>> Linearise(const rbs_t* wholeBasis, const ρ* D0) const override;
+    virtual std::string MissingLinearisation() const override {return "";}   //!< J and K are linear: always
 protected:
     //! The one operation that distinguishes Coulomb from exchange: scatter the \a sweep operand across the
     //! canonical irrep pairs into the zeroed per-irrep blocks \a X (one per SPATIAL irrep, keyed by it: V-BLOCKED-MATRIX step B).
@@ -329,6 +330,7 @@ public:
     //! Linear in D at fixed N (the fit is affine), so \a D0 is unused: each δ's fit is \c DunlapDensityFit::FitResponse of δρ's own
     //! Coulomb projections (\c PairProjectableTransition), q = 0 and one block at a time.
     virtual std::unique_ptr<const TermLinearisation<double>> Linearise(const tbs_t<double>* wholeBasis, const ρ* D0) const override;
+    virtual std::string MissingLinearisation() const override {return "";}   //!< the Dunlap fit is affine: always
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Vee_DFT_Dunlap_Forces.C.
     virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
@@ -381,6 +383,8 @@ public:
     explicit Vee_Response(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb) : itsFitBasis(std::move(fb)) {}
     //! Linear, so stateless: the linearisation only carries the fit basis; each δ's response holds its own \f$\delta V_H(G+q)\f$.
     virtual std::unique_ptr<const TermLinearisation<dcmplx>> Linearise(const cbs_t* wholeBasis, const ρ* D0) const override;
+    virtual std::string MissingLinearisation() const override
+    {return itsFitBasis ? "" : "this fitted Hartree term was built without a CD fit basis for the response";}
 private:
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> itsFitBasis;   //!< the CD fit basis the transition density projects on
 };
@@ -399,6 +403,7 @@ public:
     //! Linear in D, so \a D0 is unused; REFUSES (names the fit) when the fitter gives no response fit.
     virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>*, const ρ*) const override
     {return static_cast<const D&>(*this).LineariseFit();}
+    virtual std::string MissingLinearisation() const override {return static_cast<const D&>(*this).MissingFitResponse();}
 };
 template <class D> class VeeFitCorners<dcmplx,D>
     : public Dynamic_HT_RealBlock_Imp
@@ -505,6 +510,8 @@ public:
     //! The real corner's linearisation: δρ projects itself onto my fitter (\c PairProjectableTransition), whose \c FitResponse holds δ's
     //! fit.  Public for the corner.
     std::unique_ptr<const TermLinearisation<double>> LineariseFit() const requires std::is_same_v<T,double>;
+    //! Why \c LineariseFit would refuse; empty when the fitter gives a response fit.
+    std::string MissingFitResponse() const requires std::is_same_v<T,double> {return itsFit->CanFitResponse() ? "" : "this first-order density fit gives no response fit, so the term has no linear response";}
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override {return MakeBlock<T>(bs,s,id);}
     void Fit(const ρ& cd) const;

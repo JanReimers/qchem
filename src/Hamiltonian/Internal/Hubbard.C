@@ -224,6 +224,7 @@ public:
     //! asking for it THROWS rather than returning a silently wrong zero.
     //!@{
     virtual std::unique_ptr<const TermLinearisation<dcmplx>> Linearise(const cbs_t* wholeBasis, const ρ* D0) const override;
+    virtual std::string MissingLinearisation() const override;
     //!@}
     //! What a manifold is on a block: its column indices (from the AoLMultipletSource face; throws on a Cartesian
     //! d) and the LMultiplets that carry its angular rep (ALL the selected ones: a LOWDIN manifold is every l LMultiplet).

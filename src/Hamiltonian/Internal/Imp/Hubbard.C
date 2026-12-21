@@ -1095,7 +1095,7 @@ public:
 };
 } // namespace
 
-std::unique_ptr<const TermLinearisation<dcmplx>> Hubbard_U::Linearise(const cbs_t*, const ρ*) const
+std::string Hubbard_U::MissingLinearisation() const
 {
     if (!itsFrozen)
         for (const auto& M : itsManifolds)
@@ -1103,9 +1103,15 @@ std::unique_ptr<const TermLinearisation<dcmplx>> Hubbard_U::Linearise(const cbs_
             bool zero = (M.U==0.0);
             for (double u : M.Uirrep) zero = zero && (u==0.0);
             if (!zero)
-                throw std::logic_error("Hubbard_U: the UNFROZEN +U response kernel is not built -- freeze the occupations "
-                                       "(Timrov eq 20: V_Hub held at its ground-state value) or run at U = 0 (the U_0 case)");
+                return "the UNFROZEN +U response kernel is not built -- freeze the occupations "
+                       "(Timrov eq 20: V_Hub held at its ground-state value) or run at U = 0 (the U_0 case)";
         }
+    return "";
+}
+
+std::unique_ptr<const TermLinearisation<dcmplx>> Hubbard_U::Linearise(const cbs_t*, const ρ*) const
+{
+    if (std::string why=MissingLinearisation(); !why.empty()) throw std::logic_error("Hubbard_U: "+why);
     return std::make_unique<ZeroLinearisation>();
 }
 

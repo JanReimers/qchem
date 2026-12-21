@@ -213,12 +213,18 @@ template <class T> std::unique_ptr<const TermResponse<T>> GGALinearisation<T>::F
 }
 } // namespace
 
+template <class T> std::string tVxc_DFT_GGA<T>::MissingLinearisation() const
+{
+    const bool samplesTransitionGradients=static_cast<bool>(std::dynamic_pointer_cast<const ChargeDensity::tTransitionGradientSampler<T>>(itsSampler));
+    return samplesTransitionGradients ? "" : "this XC quadrature's strategy cannot sample a transition density's gradient (no "
+                                             "tTransitionGradientSampler face), so the term has no response";
+}
+
 template <class T> std::unique_ptr<const TermLinearisation<T>> tVxc_DFT_GGA<T>::Linearise(const tbs_t<T>*, const ρ* D0) const
 {
     if (!D0) throw std::logic_error("tVxc_DFT_GGA: the XC response needs the density it linearises about (D0)");
+    if (std::string why=MissingLinearisation(); !why.empty()) throw std::logic_error("tVxc_DFT_GGA: "+why);
     auto ts=std::dynamic_pointer_cast<const ChargeDensity::tTransitionGradientSampler<T>>(itsSampler);   // abstract -> abstract: the capability
-    if (!ts) throw std::logic_error("tVxc_DFT_GGA: this XC quadrature's strategy cannot sample a transition density's gradient (no "
-                                    "tTransitionGradientSampler face), so the term has no response");
     qchem::report::Timed timed("response: GGA f_xc at rho0");
     itsSampler->WarmForDensity(D0, true);
     const GGAInput in=InputAt(D0);
