@@ -19,4 +19,3 @@ add_subdirectory(WaveFunction)
 add_subdirectory(Response)         # linear response (LinearResponsePlan): above WaveFunction, below the facade
 add_subdirectory(SCFIterator)
 add_subdirectory(Calculation)
-add_subdirectory(Umbrella)         # the `qchem` umbrella module -- must come after its re-exports

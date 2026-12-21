@@ -14,7 +14,7 @@ target_sources(qcAD PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
 set_property(TARGET qcAD PROPERTY CXX_STANDARD 23)
 target_compile_definitions(qcAD PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 target_include_directories(qcAD SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
-target_link_libraries(qcAD PUBLIC qcMath qcCommon)
+target_link_libraries(qcAD PUBLIC qcMath)   # its TUs import qchem.Types (qcMath) and their own modules only
 # The plugin rides every qcAD TU, per file (qchem_enzyme_sources, root CMakeLists.txt: the plugin and its headers at the tree's codegen
 # flags, and the plugin .so as an OBJECT_DEPENDS so a rebuilt plugin recompiles them).  The spike's per-target -O2
 # -mprefer-vector-width=128 dodged EnzymeAD/Enzyme#3747 and #3748, both fixed at the pin cdd0d1c2 (2026-11-13).  Repros and the record:
