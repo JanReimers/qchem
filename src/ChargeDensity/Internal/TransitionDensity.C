@@ -21,6 +21,7 @@ module;
 #include "forward.H"   // TransitionDensityTests -- the FD-kernel oracle's friend (ruling D6)
 export module qchem.ChargeDensity.Internal.TransitionDensity;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 export import qchem.ChargeDensity.TransitionDensity;
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.Factory;   // IrrepCD_Factory, RhoRoute
@@ -206,10 +207,10 @@ private:
         double scale=0.0, anti=0.0;
         for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
         {
-            scale=std::max(scale, std::abs(b.dD(i,j)));
-            anti =std::max(anti,  std::abs(b.dD(i,j)-b.dD(j,i)));
+            scale=qchem::NanMax(scale, std::abs(b.dD(i,j)));
+            anti =qchem::NanMax(anti,  std::abs(b.dD(i,j)-b.dD(j,i)));
         }
-        if (anti>1e-10*scale+1e-300)
+        if (!(anti<=1e-10*scale+1e-300))   // a NaN δD is refused too (D-NAN-SWALLOW-PROD)
             throw std::invalid_argument("AO_TransitionDensity: δD on the HF sweep path is not symmetric");
         hmat_t<T> H(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) H(i,j)=b.dD(i,j);

@@ -314,8 +314,8 @@ LinearResponse(const Reference& ref, const OrbitalFrame<T>& frame, const Hamilto
         double worst=0.0, scale=0.0;
         for (size_t I=0;I<d.chi0.rows();I++) for (size_t J=0;J<d.chi0.columns();J++)
         {
-            worst=std::max({worst, std::abs(g.chi0(I,J)-d.chi0(I,J)), std::abs(g.chi(I,J)-d.chi(I,J))});
-            scale=std::max({scale, std::abs(d.chi0(I,J)), std::abs(d.chi(I,J))});
+            worst=NanMax(worst, NanMax(std::abs(g.chi0(I,J)-d.chi0(I,J)), std::abs(g.chi(I,J)-d.chi(I,J))));   // a NaN chi fails the audit
+            scale=NanMax(scale, NanMax(std::abs(d.chi0(I,J)), std::abs(d.chi(I,J))));
         }
         std::cout << "[response] q-star audit at q = " << (*qs)[audit] << ": max|generated - solved| / max|chi| = "
                   << worst/scale << "  (tolerance " << starTol << ")" << std::endl;
@@ -344,7 +344,8 @@ namespace {
 double ChiRealnessTol(const QMeshResponse& r)
 {
     double res=0.0;
-    for (const auto& s : r.atQ) for (double x : s.residual) res=std::max(res, x);
+    for (const auto& s : r.atQ) for (double x : s.residual) res=NanMax(res, x);
+    if (std::isnan(res)) throw std::runtime_error("ChiRealnessTol: a Krylov residual is NaN -- the solved chi is not a number");
     return std::max(1e-8, 1e4*res);
 }
 } // namespace

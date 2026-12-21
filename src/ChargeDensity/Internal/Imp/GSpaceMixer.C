@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.ChargeDensity.Internal.GSpaceMixer;
 import qchem.Types;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
 namespace qchem::ChargeDensity
 {
@@ -42,7 +43,7 @@ double GSpaceMixer::MixFields(const std::vector<GField>& out)
         s.in =c.in.tilde;                                    // ρ̃_in: the field fed to this iteration's Fock
         s.out=out[ch].tilde;
         s.res=s.out-s.in;                                    // the residual ρ̃_out − ρ̃_in
-        resid=std::max(resid, MaxAbs(s.res));
+        resid=qchem::NanMax(resid, MaxAbs(s.res));
         // A raw answer with no raster filter is a WIRING defect (R7b): the factory pairs every raw route with its filter, so the shadow
         // is never silently dropped.
         if (out[ch].raster.size() && !c.pc.RasterEvaluator())

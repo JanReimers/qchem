@@ -3,6 +3,7 @@ module qchem.BandFields;
 import std.compat;
 import qchem.Policy;          // policy::Report: each choice made for the user reports itself where it fires
 import qchem.PointSampling;   // PointSampling: a band density samples each spin channel its own way
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
 namespace qchem::BandFields
 {
@@ -211,12 +212,12 @@ Outcome<std::unique_ptr<ScalarFunction<double>>, FieldRefusal> MakeSigned(const 
     // a real ψ times e^{iθ} has Σψ² = e^{2iθ}Σ|ψ|², so θ = ½ arg Σψ²; then the imaginary rest of e^{-iθ}ψ must be roundoff
     const vec_t<dcmplx> v=psi(probe);
     dcmplx s2(0.0); double vmax=0.0;
-    for (size_t q=0;q<v.size();q++) {s2+=v[q]*v[q]; vmax=std::max(vmax, std::abs(v[q]));}
+    for (size_t q=0;q<v.size();q++) {s2+=v[q]*v[q]; vmax=qchem::NanMax(vmax, std::abs(v[q]));}
     const dcmplx unphase=std::polar(1.0, -0.5*std::arg(s2));
     double imax=0.0;
-    for (size_t q=0;q<v.size();q++) imax=std::max(imax, std::abs((unphase*v[q]).imag()));
+    for (size_t q=0;q<v.size();q++) imax=qchem::NanMax(imax, std::abs((unphase*v[q]).imag()));
     constexpr double kRealRest=1e-6;   // relative to max|ψ|: a real-made ψ leaves roundoff (~1e-12); a mixed degenerate pair leaves O(1)
-    if (!(vmax>0.0) || imax>kRealRest*vmax)
+    if (!(vmax>0.0) || !(imax<=kRealRest*vmax))   // a NaN component is refused, never read as real
     {
         std::ostringstream why;
         why<<"level "<<label<<" at k = "<<KText(k)<<" is not real up to one phase (|Im|/max|ψ| = "<<imax/std::max(vmax, 1e-300)

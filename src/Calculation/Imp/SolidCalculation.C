@@ -537,7 +537,7 @@ static double MaxSiteMoment(const rvec_t& m, bool& hasBasins)
 {
     hasBasins = hasBasins || m.size()>0;
     double mx=0.0;
-    for (size_t a=0;a<m.size();a++) mx=std::max(mx, std::fabs(m[a]));
+    for (size_t a=0;a<m.size();a++) mx=qchem::NanMax(mx, std::fabs(m[a]));   // a NaN moment reads as NaN, never a stale peak
     return mx;
 }
 
@@ -1496,7 +1496,7 @@ std::optional<std::string> SolidCalculation::NoNearNullTraceBecause() const
 double RunDiagnostics::OrderPeak() const
 {
     double mx=itsSeedOrder;                       // the RAW seed counts: see the header on why both ends mislead
-    for (size_t i=0;i<itsOrder.size();i++) mx=std::max(mx, itsOrder[i]);
+    for (size_t i=0;i<itsOrder.size();i++) mx=qchem::NanMax(mx, itsOrder[i]);
     return mx;
 }
 double RunDiagnostics::OrderFinal() const {return itsOrder.empty() ? 0.0 : itsOrder.back();}
@@ -1525,7 +1525,7 @@ double RunDiagnostics::HartreeFloor() const
 double RunDiagnostics::HartreePeak() const
 {
     double mx=0.0;
-    for (size_t i=0;i<itsEee.size();i++) mx=std::max(mx, itsEee[i]);
+    for (size_t i=0;i<itsEee.size();i++) mx=qchem::NanMax(mx, itsEee[i]);
     return mx;
 }
 // THE RATIO IS TAKEN AT THE END, NOT AT THE PEAK, and that is the whole design of this detector.  Every
@@ -2670,11 +2670,11 @@ template <class M> void FoldΔH(const std::vector<M>& a, const std::vector<M>& b
         const hmat_t<dcmplx> X=frame.Transform(H);
         double f2=0.0;
         for (size_t i=0;i<X.rows();i++) for (size_t j=0;j<X.columns();j++) f2+=std::norm(X(i,j));
-        T.sNormDH=std::max(T.sNormDH, std::sqrt(f2));
-        T.fdΔ=std::max(T.fdΔ, FrameCommutator(X, Dp));
+        T.sNormDH=qchem::NanMax(T.sNormDH, std::sqrt(f2));
+        T.fdΔ=qchem::NanMax(T.fdΔ, FrameCommutator(X, Dp));
         if (sum) *sum+=X; else sum=X;
     }
-    if (sum) fdTotal=std::max(fdTotal, FrameCommutator(*sum, Dp));
+    if (sum) fdTotal=qchem::NanMax(fdTotal, FrameCommutator(*sum, Dp));
 }
 //! The channel's D in the run's orthonormal frame: V⁻¹ D V⁻† = V†(S D S)V (V†SV = 1), the D' the SCF's [F,D] reads.
 hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const LASolver<dcmplx>& frame)
@@ -2704,7 +2704,7 @@ template <class M> void NearNullOf(const std::vector<M>& a, const std::vector<M>
         dT.push_back(std::move(d));
     }
     double norm2=0.0;
-    { hmat_t<dcmplx> h=dH; rvec_t e; mat_t<dcmplx> V; blazem::eigen(h, e, V); for (size_t i=0;i<e.size();i++) norm2=std::max(norm2, std::fabs(e[i])); }
+    { hmat_t<dcmplx> h=dH; rvec_t e; mat_t<dcmplx> V; blazem::eigen(h, e, V); for (size_t i=0;i<e.size();i++) norm2=qchem::NanMax(norm2, std::fabs(e[i])); }
     auto quad=[&](const auto& X, size_t k)
     {
         dcmplx s(0.0);
@@ -4112,10 +4112,10 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     for (size_t k=0;k<n;k++)
     {
         const double du=upI[k]-upD[k], dd=dnI[k]-dnD[k];
-        A.rhoMax  =std::max(A.rhoMax, upD[k]+dnD[k]);
-        A.maxAbsδρ=std::max(A.maxAbsδρ, std::fabs(du+dd));
+        A.rhoMax  =qchem::NanMax(A.rhoMax, upD[k]+dnD[k]);
+        A.maxAbsδρ=qchem::NanMax(A.maxAbsδρ, std::fabs(du+dd));
         A.l1     +=w*(std::fabs(du)+std::fabs(dd));
-        A.vMax    =std::max(A.vMax, std::max(std::fabs(rD.vUp[k]), std::fabs(rD.vDn[k])));
+        A.vMax    =qchem::NanMax(A.vMax, qchem::NanMax(std::fabs(rD.vUp[k]), std::fabs(rD.vDn[k])));
         A.δE1    +=w*(rD.vUp[k]*du+rD.vDn[k]*dd);
         A.δE2    +=0.5*w*(rD.fUU[k]*du*du+2.0*rD.fUD[k]*du*dd+rD.fDD[k]*dd*dd);
         A.δE     +=w*(rI.e[k]-rD.e[k]);
@@ -4127,7 +4127,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     // δH per block: the pair sampler's adjoint of the first-order δv (unpolarized: the doublet's channel, δv_up = δv_dn).
     const std::vector<std::pair<Spin,const rvec_t*>> chans = pol ? std::vector<std::pair<Spin,const rvec_t*>>{{Spin::Up,&δvUp},{Spin::Down,&δvDn}}
                                                                  : std::vector<std::pair<Spin,const rvec_t*>>{{Spin::None,&δvUp}};
-    auto maxAbs=[&](const auto& H) {for (size_t r=0;r<H.rows();r++) for (size_t c=r;c<H.columns();c++) A.maxAbsδH=std::max(A.maxAbsδH, double(std::abs(H(r,c))));};
+    auto maxAbs=[&](const auto& H) {for (size_t r=0;r<H.rows();r++) for (size_t c=r;c<H.columns();c++) A.maxAbsδH=qchem::NanMax(A.maxAbsδH, double(std::abs(H(r,c))));};
     for (const auto& [s,δv] : chans)
         BasisView()->ForEachBlock([&](size_t, const auto* b) {maxAbs(sampler->Matrix(b, *δv));});
     // THE WHOLE MATRIX: H_ref = sum_g w phi_i^* phi_j v(rho[D]) from each block's own values at L0's points, chunk by chunk (the points are
@@ -4181,8 +4181,8 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
             {
                 for (size_t r=0;r<Hr.rows();r++) for (size_t c=0;c<Hr.columns();c++)
                 {
-                    A.maxAbsHref=std::max(A.maxAbsHref, double(std::abs(Hr(r,c))));
-                    A.maxAbsΔH =std::max(A.maxAbsΔH,  double(std::abs(Hp(r,c)-Hr(r,c))));
+                    A.maxAbsHref=qchem::NanMax(A.maxAbsHref, double(std::abs(Hr(r,c))));
+                    A.maxAbsΔH =qchem::NanMax(A.maxAbsΔH,  double(std::abs(Hp(r,c)-Hr(r,c))));
                 }
             };
             const auto* ev=dynamic_cast<const BasisSet::Evaluatable_IBS<U>*>(b);   // abstract -> abstract
@@ -4194,6 +4194,11 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
                                  {"bound",A.bound}, {"dE1",A.δE1}, {"dE2",A.δE2}, {"dE",A.δE}, {"maxAbsDeltaH",A.maxAbsδH},
                                  {"maxAbsDeltaHWhole",A.maxAbsΔH}, {"maxAbsHref",A.maxAbsHref},
                                  {"chargeInt",A.chargeInt}, {"chargeRef",A.chargeRef} });
+    // A NaN sample or matrix element must not certify the sampler (D-NAN-SWALLOW-PROD): every max above keeps it, and it is refused here.
+    const bool everyReadingFinite = std::isfinite(A.rhoMax) && std::isfinite(A.maxAbsδρ) && std::isfinite(A.l1) && std::isfinite(A.vMax)
+                                 && std::isfinite(A.δE) && std::isfinite(A.maxAbsδH) && std::isfinite(A.maxAbsΔH) && std::isfinite(A.maxAbsHref);
+    if (!everyReadingFinite)
+        return O::Fail("a NaN or Inf in the sampler audit's readings (rho, delta-rho, v, or an H element): the sampler cannot be certified");
     return O::Ok(A);
 }
 
