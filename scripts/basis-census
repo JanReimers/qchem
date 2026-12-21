@@ -17,6 +17,7 @@ regenerating the reference.  The sources (SOURCES below):
   CP2K:GTH_POTENTIALS  every GTH entry (element, functional, q) must equal CP2K's to 1e-9;
   GENERATED:<how>    files this project made (the valence_lowq family, sipp): recorded, not verified (their producer is the record);
   TEST-VARIANT:<why> a deliberately altered copy a unit test uses;
+  VERIFIED-ONCE:<what>  checked once against a source not kept on this box (the record says which, and when);
   UNVERIFIED:<why>   no oracle copy on this box: recorded with the reason, and listed by every --update until one is found.
 Numbers are compared at 1e-7 relative or 1e-9 absolute (the files' 8- and 10-decimal transcriptions round there; a corruption is a
 misplaced decimal point or a shifted column, far above that).  GTH potentials at 1e-9 relative (they are copied digit for digit).
@@ -42,7 +43,7 @@ SOURCES = {   # file -> source (see the docstring)
     "dzvp_molopt_gth.bsd": "CP2K:BASIS_MOLOPT", "dzvp_molopt_sr_gth.bsd": "CP2K:BASIS_MOLOPT", "dzvp_molopt_sr_pbe.bsd": "CP2K:BASIS_MOLOPT",
     "tzv2p_molopt_gth.bsd": "CP2K:BASIS_MOLOPT", "tzv2p_molopt_pbe.bsd": "CP2K:BASIS_MOLOPT_UZH",
     "dzvp_test.bsd": "TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read",
-    "tzvp.bsd": "UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org",
+    "tzvp.bsd": "VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored",
 }
 GENERATED = "GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header"
 RTOL = 1e-7

@@ -345,17 +345,17 @@ basis tzv2p_molopt_gth.bsd O	e5923b6c6f723f0c	CP2K:BASIS_MOLOPT
 basis tzv2p_molopt_pbe.bsd Li	d162db233b4f2d6e	CP2K:BASIS_MOLOPT_UZH
 basis tzv2p_molopt_pbe.bsd Co	f64344e018fe4010	CP2K:BASIS_MOLOPT_UZH
 basis tzv2p_molopt_pbe.bsd O	3353a7cc4cba27f0	CP2K:BASIS_MOLOPT_UZH
-basis tzvp.bsd H	62d5b42b3120d158	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
-basis tzvp.bsd C	aaa7282b1d4c4360	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
-basis tzvp.bsd N	a8533ac6b1a22001	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
-basis tzvp.bsd O	1698e3884955eef0	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
-basis tzvp.bsd F	34e9bd83b9e66cf6	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
-basis tzvp.bsd Al	49ca0a6a1440b806	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
-basis tzvp.bsd Si	a2015c3a4afe8ce8	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
-basis tzvp.bsd P	10f67f87443a5b4d	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
-basis tzvp.bsd S	7cb9149ad091fab5	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
-basis tzvp.bsd Cl	cd7607b7c7fa86c3	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
-basis tzvp.bsd Ar	14b37297803af35d	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis tzvp.bsd H	62d5b42b3120d158	VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored
+basis tzvp.bsd C	aaa7282b1d4c4360	VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored
+basis tzvp.bsd N	a8533ac6b1a22001	VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored
+basis tzvp.bsd O	1698e3884955eef0	VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored
+basis tzvp.bsd F	34e9bd83b9e66cf6	VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored
+basis tzvp.bsd Al	49ca0a6a1440b806	VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored
+basis tzvp.bsd Si	a2015c3a4afe8ce8	VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored
+basis tzvp.bsd P	10f67f87443a5b4d	VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored
+basis tzvp.bsd S	7cb9149ad091fab5	VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored
+basis tzvp.bsd Cl	cd7607b7c7fa86c3	VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored
+basis tzvp.bsd Ar	14b37297803af35d	VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored
 basis valence_lowq.bsd F	15909907db4ba743	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
 basis valence_lowq.bsd Na	dec2ed9b04f46012	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
 basis valence_lowq.bsd Al	6a9513ee39f82028	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
