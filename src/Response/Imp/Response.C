@@ -1,6 +1,7 @@
 // File: Response/Imp/Response.C  Walk a converged Bloch wave function into the response vocabulary.
 module qchem.Response;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Orbitals;                   // TOrbitals / TOrbital (the per-block orbital sets)
 import qchem.BasisSet.Orbital_DFT_IBS;   // the block basis the projector amplitudes are asked on
 import qchem.Mesh.Quadrature;            // MatrixOverlap: <chi_a| r_i |chi_b> on a mesh (the dipole probe)
@@ -140,7 +141,7 @@ OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveF
     {
         OrbitalOp image{g, {}, {}};
         OrbitalImages::Rejection worst{g, 0.0, "", 0};
-        auto note=[&](double r, const char* test, size_t b) {if (r>worst.resid) worst={g, r, test, b};};
+        auto note=[&](double r, const char* test, size_t b) {if (!std::isnan(worst.resid) && !(r<=worst.resid)) worst={g, r, test, b};};   // a NaN residual sticks and rejects the op
         for (size_t b=0;b<blocks.size() && worst.resid<inf;b++)   // every block: a rejection names its WORST test
         {
             const Block& src=blocks[b];
@@ -193,7 +194,7 @@ double EigenpairResidual(const WaveFunction::cWaveFunction& wf, Hamiltonian::cHa
             for (const auto* o : os.Iterate())
             {
                 for (size_t j=0;j<CFC.columns();j++)
-                    worst=std::max(worst, std::abs(CFC(i,j)-(i==j ? dcmplx(o->GetEigenEnergy()) : dcmplx(0.0))));
+                    worst=qchem::NanMax(worst, std::abs(CFC(i,j)-(i==j ? dcmplx(o->GetEigenEnergy()) : dcmplx(0.0))));
                 i++;
             }
         }

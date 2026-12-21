@@ -1,6 +1,7 @@
 // File: Response/Imp/Probe.C  The amplitude probe and the channel response matrix.
 module qchem.Response.Probe;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Blaze;
 import qchem.Reporting;   // FormatGuard
 
@@ -125,12 +126,12 @@ rmat_t ToRealSpace(ivec3_t Nq, const std::vector<MeshShift>& q, const std::vecto
                     }
                     s/=double(NR);
                     out(a*nr+I, c*nc+J)=s.real();
-                    maxRe=std::max(maxRe,std::abs(s.real()));
-                    maxIm=std::max(maxIm,std::abs(s.imag()));
+                    maxRe=qchem::NanMax(maxRe,std::abs(s.real()));
+                    maxIm=qchem::NanMax(maxIm,std::abs(s.imag()));
                 }
         }
     if (imagRatio) *imagRatio=maxIm/std::max(maxRe,1e-300);
-    if (maxIm>relTol*std::max(maxRe,1e-300))
+    if (!(maxIm<=relTol*std::max(maxRe,1e-300)))   // a NaN probe sum is refused, never read as real
     {
         std::ostringstream os;
         os << "ToRealSpace: the real-space quantity is not real (max |Im| " << maxIm << " vs max |Re| " << maxRe
