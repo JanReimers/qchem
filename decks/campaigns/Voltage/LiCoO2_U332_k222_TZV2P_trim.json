@@ -1,0 +1,91 @@
+{
+ "structure": {
+  "name": "LiCoO2_R3m_QErelaxU332",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     2.689490025796554,
+     -1.5527777833352039,
+     8.887594031091414
+    ],
+    [
+     0.0,
+     3.1055555760240297,
+     8.887594031091414
+    ],
+    [
+     -2.689490025796554,
+     -1.5527777833352039,
+     8.887594031091414
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Co",
+    "frac": [
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   {
+    "el": "Li",
+    "frac": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.2394548792,
+     0.2394548792,
+     0.2394548792
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.7605451208,
+     0.7605451208,
+     0.7605451208
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  2,
+  2,
+  2
+ ],
+ "basis": {
+  "data": "TZV2P_MOLOPT_PBE",
+  "angular": "spherical",
+        "autoTrim": true
+ },
+ "solid": {
+  "hubbard": [
+   {
+    "site": 0,
+    "l": 2,
+    "U_eV": 3.32
+   }
+  ],
+  "meshSymmetric": false
+ },
+ "label": "LiCoO2 R-3m PBE+U (U_Co3d 3.32 eV), NM, aufbau (kT 0), imposed, k222, at QE's U=3.32 k666 vc-relax cell (~/Code/qe-runs/LiCoO2/vconv/lco_k4.in: QE k444 E -370.08003588 Ry, k8 -370.08063771 Ry).  Voltage step, rung TZV2P (UZH TZV2P-MOLOPT-PBE-GTH).  k222 BASIS-OFFSET RUNG (controller 2026-12-13): E(TZV2P)-E(DZVP) at k222; the k444 deck of one end member confirms the offset's k-dependence is small; no QE match at k222.  Route (controller 2026-12-16, lane S XC study doc/diagrams/xcstudy): Becke at eps 1e-4  VARIANT (controller 2026-12-17, lane S diagnosis; added to main 2026-12-21 for the GDM zero-step trace, OpenWork §3 row \"GDM ITERATES UNCHANGED\"): basis.autoTrim + orthoTol 1e-5, cond(S) 1e7 at k(0,0,.5).",
+ "spin": "UnPolarized",
+ "imposeSymmetry": true,
+ "state": {
+  "save": "auto"
+ },
+ "accuracy": 0.0001,
+ "mesh": {
+  "cellKind": "Becke"
+ },
+    "orthoTol": 1e-05
+}
