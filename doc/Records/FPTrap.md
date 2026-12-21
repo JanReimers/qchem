@@ -20,7 +20,7 @@ work."  Approach left to the controller and lane A; built by lane G (branch `lan
   does not.
 - **Where it is armed:** the three gtest mains (`IntegrationTests/`, `src/Common/tests/`, `src/BasisSet/Radial/tests/`) and `rundeck`.
   It is a no-op unless the tree has `QCHEM_FPTRAP`.
-- **`QCHEM_FPTRAP` is OFF by default** until the RelChecked short tier runs trap-free (controller 2026-12-20); then it defaults to `QCHEM_RELCHECKED`.  It defines `QCHEM_FPTRAP` for
+- **`QCHEM_FPTRAP` defaults to `QCHEM_RELCHECKED`**: ON in the RelChecked tree, off elsewhere.  It landed OFF and was flipped ON with the fixes below (controller 2026-12-20).  It defines `QCHEM_FPTRAP` for
   `Imp/FPTrap.C` only and changes NO codegen.
 - **Canary:** `UTCommon FPTrap.*`.
   - In a trap tree: 0/0 dies by SIGABRT with the handler's lines; quiet operations and infinities live; a suspension lets a 0/0 through
@@ -42,7 +42,13 @@ The tree therefore keeps clang's default `ignore`, with one consequence: **a gua
 select can raise INVALID in a lane it discards**.  Example: `d==0 ? 0 : p/d` computed as a `vdivpd` over all lanes.  That is a CODEGEN
 false positive.
 - **How to tell one:** the scalar code guards the NaN away, and the fault is a packed instruction (`vdivpd`, `vsqrtpd`).
-- **The trap-clean form** keeps every lane finite: `(d==0 ? 0.0 : p) / (d==0 ? 1.0 : d)`.
+- **The trap-clean form floors the DENOMINATOR**, so the speculated quotient stays finite: `d==0 ? 0.0 : p/std::max(d, DBL_MIN)`.  Kept
+  lanes are bit-identical whenever the real denominator is never subnormal.
+  - Guarding both operands, `(c ? p : 0)/(c ? d : 1)`, is NOT robust: LLVM folds it back to `c ? p/d : 1` and speculates `p/d`
+    (site 3 still trapped that way).
+  - A guard that an `assert` makes provably redundant is folded away: after `assert(E>0)` the compiler drops `max(2E, 0)` and still
+    hoists the sqrt (site 10).  Put the guard BEFORE the assert.
+  - Constant DIVISORS packed by the SLP vectorizer get a zero padding lane (site 4: `{6,24,120,0}`).  Multiply by the reciprocal instead.
 
 If Enzyme gains constrained-FP support, revisit maytrap: it would remove this class.
 
@@ -75,7 +81,30 @@ If Enzyme gains constrained-FP support, revisit maytrap: it would remove this cl
   `ucomisd`.  They may still sit behind the masking sites, and a CleanCode row to move them to `std::optional` stands on its own merits.
 - **Cost:** none to codegen (the tree's flags are unchanged).  The trap itself costs nothing until it fires.
 
+## The fixes (lane-g-fptrap-fix, 2026-12-20)
+
+Each site was diagnosed in gdb at the SIGFPE (registers and the faulting instruction): `gdb -batch -ex "handle SIGFPE stop" -ex run
+-ex "bt" -ex "p $xmm0.v2_double" --args <test exe> --gtest_filter=<case>`.
+
+| # | verdict | fix | bits |
+|---|---|---|---|
+| 1 | codegen | denominator floored at DBL_MIN | identical |
+| 2 | real (0/0) | `loose = 0` for the image the point sits on: exactly the decision the NaN made (out of the P-set and the series' stop).  The continuous limit (ratio 0) KEEPS the image and changes the meshes (`FoldedMesh` refuses an on-nucleus orbit point; a GGA gate moves 1.1e-6 → 1.9e-6), so it is an OpenWork row, "Becke gather on a nucleus" | identical |
+| 3 | codegen | `itsTrust/std::max(amax, DBL_MIN)` inside the cap (lane A agreed; the uncapped path is untouched for any trust) | identical |
+| 4 | codegen (SLP padding lane, `{…,0}/{6,24,120,0}`) | multiply by `InvFactorial[k]` | roundoff (1 ulp per Taylor term) |
+| 5 | real (log10 of a positive Een) | `log10(max(|Een|, 1))` for the print width | print width only |
+| 6 | codegen | denominator floored at DBL_MIN | identical |
+| 7 | codegen (branchless MAXSD on the NaN the test feeds) | the max never sees a NaN | identical |
+| 8 | real, harmless (`lround(inf)` before the body refuses an infinite shift) | `std::isfinite(t) &&` | identical |
+| 9 | real (dzvp2.bsd S: exponents 0.0 and −0.2794, OpenWork §3) | the Gaussian94 reader refuses a non-positive or unparsed exponent BEFORE a primitive is built; the census's expected-unreadable set is unchanged | identical |
+| 10 | codegen (sqrt(2E) hoisted out of the l loop with Znuc ≠ 0, E < 0) | `sqrt(max(2E, 0))` placed BEFORE `assert(E>0)` | identical |
+
+A second layer showed up once these cleared.  `BeckeMeshUT`'s `UnwrapOntoNodes` (a test helper) divided before its `r>0` select; its
+denominator is now floored too.
+
+After the fixes: the 435 failed tests rerun 435/435 green with no trap.
+
 ## Landing note
 
-With the option ON by default in RelChecked, the nightly RelChecked tier reports every site above as a failure.  Today that is 435
-tests.  Either fix sites 1-2 first (two codegen-clean guards and one real 0/0), or land with the option OFF and turn it on with the fixes.
+Land the tooling OFF (`lane-g-fptrap`), then the fixes with the default flipped ON (`lane-g-fptrap-fix`).  Then tonight's RelChecked
+nightly runs with the trap armed, and any new trap is a fresh failure.

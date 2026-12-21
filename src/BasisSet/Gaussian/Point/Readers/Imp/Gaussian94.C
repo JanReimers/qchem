@@ -157,11 +157,25 @@ GaussianRF* Gaussian94Reader::ReadNext(const Site& atom)
     return ret;
 }
 
+namespace {
+//! A Gaussian exponent must PARSE and be POSITIVE: refuse it here, before a primitive is built on it.  A zero exponent made 1/(2a) = inf
+//! and then 0*inf = NaN inside Hermite1 before anything refused the element (the NaN trap, doc/Records/FPTrap.md site 9; the known
+//! dzvp2.bsd sulfur P block, OpenWork §3, carries 0.0 and -0.2794 from misaligned columns).
+void RequirePositiveExponent(const std::istream& in, double exponent, int Z)
+{
+    const bool parsedPositive=bool(in) && exponent>0.0;
+    if (!parsedPositive)
+        throw std::runtime_error("Gaussian94Reader: element Z="+std::to_string(Z)+" lists the exponent "+std::to_string(exponent)
+                                 +(in ? "" : " (unparsed)")+"; a Gaussian exponent must be a positive number -- the basis file entry is corrupt");
+}
+} // namespace
+
 GaussianRF* Gaussian94Reader::ReadPrimative(int maxL, const Site& atom)
 {
     assert(maxL>=0);
-    double exponent,c;
+    double exponent=0,c;
     itsStream >> exponent;
+    RequirePositiveExponent(itsStream, exponent, atom.Z);
     for (unsigned int l=0; l<itsLs.size(); l++) itsStream >> c; //These coeeficients should all be 1.0, and therefore ignored.
     return new GaussianRF(exponent,atom.R,maxL);
 }
@@ -177,6 +191,7 @@ GaussianRF* Gaussian94Reader::ReadContracted(int nCont, int maxL, const Site& at
     {
         double exponent=0;
         itsStream >> exponent;
+        RequirePositiveExponent(itsStream, exponent, atom.Z);
         for (unsigned int l=1; l<=itsLs.size(); l++) itsStream >> coeff(i-1,l-1);
         exponents[i-1]=exponent;
     }

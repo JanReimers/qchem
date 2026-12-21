@@ -115,7 +115,9 @@ Unwrapped UnwrapOntoNodes(const std::vector<rvec3_t>& L, const rvec3_t& p, const
             if (it==nd.end()) continue;
             if (fabs(r-*it)>1e-9*std::max(1.0,*it)) continue;
             out.r.push_back(*it);
-            out.u.push_back(r>0 ? rvec3_t(v.x/r,v.y/r,v.z/r) : rvec3_t(0,0,0));
+            // max(r, DBL_MIN): the optimizer divides before the select, and a point ON the atom's 0/0 trips the NaN trap (FPTrap.md).
+            const double rSafe=std::max(r, std::numeric_limits<double>::min());
+            out.u.push_back(r>0 ? rvec3_t(v.x/rSafe,v.y/rSafe,v.z/rSafe) : rvec3_t(0,0,0));
         }
     }
     return out;

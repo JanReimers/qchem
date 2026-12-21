@@ -15,8 +15,14 @@ export namespace qchem
 template <class T> constexpr T NanMax(T m, T x)
 {
     if constexpr (std::is_floating_point_v<T>)
-        if (std::isnan(m) || std::isnan(x)) return std::numeric_limits<T>::quiet_NaN();
-    return std::max(m, x);
+    {
+        // The max never SEES a NaN: the optimizer makes this branchless, computing the max (MAXSD) before the select, and MAXSD on a NaN
+        // operand trips the NaN trap (doc/Records/FPTrap.md site 7).  Same value for every non-NaN pair.
+        const bool eitherNaN=std::isnan(m) || std::isnan(x);
+        const T r=std::max(std::isnan(m) ? T(0) : m, std::isnan(x) ? T(0) : x);
+        return eitherNaN ? std::numeric_limits<T>::quiet_NaN() : r;
+    }
+    else return std::max(m, x);
 }
 
 } // namespace qchem
