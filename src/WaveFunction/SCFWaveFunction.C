@@ -14,6 +14,7 @@ export import qchem.WaveFunction;
 export import qchem.Hamiltonian;
 export import qchem.ChargeDensity;
 export import qchem.Orbitals;
+export import qchem.SCFAccelerator.FDFloor;   // FDFloor: the [F,D] roundoff floor the run can deliver (FDFloor face below)
 export import qchem.Symmetry.Irrep;
 export import qchem.BasisSet.FunctionLabels;   // FunctionLabel (MakeBasisLabels: the usage heat map's row labels)
 export import qchem.ElectronConfiguration.OccupationPolicy;  // the fills consume the iterator's policy (V1.11 inc 3)
@@ -81,6 +82,13 @@ public:
     //! an accelerator, nothing stored.  The direct minimiser's line search asks it once the energy can no longer resolve a step (its
     //! energy floor, OpenWork 3D).
     virtual double     GradientNormAt(const Hamiltonian::tHamiltonianAt<T>& H) =0;
+    //! \brief THE [F,D] ROUNDOFF FLOOR this state can deliver (OpenWork row 381, ruling A; hub face approved by the user 2026-12-20: "1(a)
+    //! and 2(a), both faces", named FDFloor to pair with the deck's MinFD): the rigorous roundoff bounds of every block's [F',D'] measure
+    //! with their calibrations (\c SCFAccelerators::FDFloor), the worst block's.  The stop gate is max(MinFD, FDFloor().Floor()).
+    //! The bounds are read at each block's Fock of the LAST build (\c CalculateH / \c BuildFockAndComputeSteps) and its CURRENT D', and the
+    //! terms' own roundoff at \a H (the Hamiltonian at the state the caller judges); a magnitude bound, so the one step between the two
+    //! densities does not matter.  Cost: three real O(n^3) products per block, plus the terms' bound (an O(N^4) J/K sum on an HF run).
+    virtual SCFAccelerators::FDFloor FDFloor(const Hamiltonian::tHamiltonianAt<T>& H) const =0;
     //   move the orbitals to geodesic fraction t (commit=false is a line-search trial) and refill.
     //! Move the orbitals to geodesic fraction \a t (\a commit=false is a line-search trial) and REFILL
     //! under \a pol.  The direct-min driver passes a \c HeldOccupationPolicy (keep the stored occupied

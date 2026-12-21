@@ -3,6 +3,7 @@ export module qchem.WaveFunction.Internal.Blocked_WF;
 import std.compat;
 export import qchem.WaveFunction.SCF;
 import qchem.SCFAccelerator;
+import qchem.SCFAccelerator.FDFloor;
 import qchem.ElectronConfiguration;
 import qchem.WaveFunction.Internal.IrrepWF;
 import qchem.ChargeDensity.Factory;   // DensityMaker
@@ -67,6 +68,7 @@ public:
                                             OccupationPolicy<T>&, double mergeTol);
     virtual bool            BuildFockAndComputeSteps(const qchem::Hamiltonian::tHamiltonianAt<T>&);
     virtual double          GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<T>&);
+    virtual SCFAccelerators::FDFloor FDFloor(const qchem::Hamiltonian::tHamiltonianAt<T>&) const;
     virtual void            MoveOrbitals    (OccupationPolicy<T>&, double t, bool commit, double mergeTol);
     virtual const Orbitals* GetOrbitals     (const Irrep&) const;
     virtual       Orbitals* GetOrbitals     (const Irrep&)      ;

@@ -1,7 +1,8 @@
 add_library(qcSCFAccelerator) 
-target_sources(qcSCFAccelerator PRIVATE Internal/Imp/SCFAcceleratorDIIS.C  Internal/Imp/SCFAcceleratorNull.C Internal/Imp/GDMDirection.C Internal/Imp/SCFAcceleratorGDM.C Internal/Imp/SCFAcceleratorLadder.C Imp/Factory.C)
+target_sources(qcSCFAccelerator PRIVATE Internal/Imp/SCFAcceleratorDIIS.C  Internal/Imp/SCFAcceleratorNull.C Internal/Imp/GDMDirection.C Internal/Imp/SCFAcceleratorGDM.C Internal/Imp/SCFAcceleratorLadder.C Imp/Factory.C Imp/FDFloor.C)
 target_sources(qcSCFAccelerator PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     SCFAccelerator.C
+    FDFloor.C
     Factory.C
     Internal/SCFAcceleratorDIIS.C
     Internal/SCFAcceleratorNull.C

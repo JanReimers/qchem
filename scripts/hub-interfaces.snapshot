@@ -637,6 +637,7 @@ export import qchem.WaveFunction;
 export import qchem.Hamiltonian;
 export import qchem.ChargeDensity;
 export import qchem.Orbitals;
+export import qchem.SCFAccelerator.FDFloor;
 export import qchem.Symmetry.Irrep;
 export import qchem.BasisSet.FunctionLabels;
 export import qchem.ElectronConfiguration.OccupationPolicy;
@@ -658,6 +659,7 @@ namespace qchem::WaveFunction {
         virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const ρ* seed, OccupationPolicy<T>& pol, double mergeTol)=0;
         virtual bool BuildFockAndComputeSteps(const Hamiltonian::tHamiltonianAt<T>& H) =0;
         virtual double GradientNormAt(const Hamiltonian::tHamiltonianAt<T>& H) =0;
+        virtual SCFAccelerators::FDFloor FDFloor(const Hamiltonian::tHamiltonianAt<T>& H) const =0;
         virtual void MoveOrbitals (OccupationPolicy<T>& pol, double t, bool commit, double mergeTol) =0;
         virtual void FillOrbitals (OccupationPolicy<T>&, double mergeTol) =0;
         virtual Orbitals* GetOrbitals (const Irrep&) =0;

@@ -14,6 +14,8 @@ import qchem.AtomCalculation;        // AtomCalculation, AtomType, BasisSetAccur
 import qchem.SCFIterator;            // SCFParams
 import qchem.PeriodicTable;          // RelativeHFError
 import qchem.Tests.AtomHarness;      // UnPolHFCase, UnPolHFCases, UnPolHFParams, UnPolHFCaseName
+import qchem.Policy;                 // policy::Rows (the FDFloor row)
+import qchem.Reporting;              // report::Run, CurrentRunReport
 // Named using-declarations, not `using namespace qchem`: the fixture is `Atom` (the test grammar's all-default axis point), which the
 // directive would make ambiguous with qchem::Atom (the one-atom structure).
 using qchem::AtomCalculation; using qchem::AtomSetup; using qchem::AtomType; using qchem::BasisSetAccuracy; using qchem::SCFParams;
@@ -50,6 +52,37 @@ TEST(SL_Li_q1, LandsJustAboveTheHFLimit)
     EXPECT_GT(dE, -1e-7) << "below the HF limit: the variational bound is broken (the limit is quoted to 1e-7)";
     EXPECT_LT(dE,  1e-6) << "further above the HF limit than the default basis's measured incompleteness (1.2e-7)";
 }
+
+// THE [F,D] ROUNDOFF FLOOR (OpenWork row 381, RULED 2026-12-20 option A; lane H).  On the radial atom's uncontracted High Gaussian pool,
+// Kr and Xe HF floor their [F,D] near 2e-8 / 9e-8 (the double-precision roundoff of F' = V^T F V; long double floors 1e3 lower), so a
+// minFD of 1e-11 is unreachable: before the ruling the run went to its cap.  Now the gate is max(MinFD, floor), the floor the calibrated
+// rigorous bound (SCFAccelerators::FDFloor), so the run CONVERGES at the floor and files policy FDFloor (verdict warn) saying MinFD was
+// unreachable.  The energy is the minFD 1e-8 run's to the floor's second-order scale (|dE| ~ [F,D]^2/gap, far below 1e-10).
+static void ConvergesAtTheFDFloor(int Z, const char* name)
+{
+    auto opts=[](double minFD){ qchem::RunOptions o{.spin=SpinGroup::UnPolarized, .model=Model::HF, .atom={.type=AtomType::Gaussian, .basisPool=High}};
+                                o.scf.MinFD=minFD; return o; };
+    qchem::report::Run run(std::string(name)+" FD floor");
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, opts(1e-11))).TakeValue();
+    ASSERT_TRUE(calc->Converge()) << name << ": minFD 1e-11 sits under the roundoff floor; the run must stop AT the floor, not at its cap";
+    const auto rows=qchem::policy::Rows(qchem::report::CurrentRunReport(), "FDFloor");
+    ASSERT_FALSE(rows.empty()) << name << ": a stop the floor governed reports itself (policy FDFloor)";
+    for (const auto& r : rows)
+    {
+        const double floor=r["detail"]["floor"].get<double>();
+        printf("  %s: converged at the [F,D] floor %.3e (rigorous transform %.3e x eta %.1e)\n", name, floor,
+               r["detail"]["rigorousTransform"].get<double>(), r["detail"]["etaTransform"].get<double>());
+        EXPECT_EQ(r["verdict"].get<std::string>(), "warn");
+        EXPECT_GT(floor, 1e-11) << "the floor governed, so it lies above the stated MinFD";
+        EXPECT_LT(floor, 1e-6)  << "a floor this high is not roundoff: the bound or its calibration is broken";
+    }
+    auto ref=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, opts(1e-8))).TakeValue();
+    ASSERT_TRUE(ref->Converge());
+    printf("  %s: E(floor) %.12f  E(minFD 1e-8) %.12f  diff %.2e\n", name, calc->Energy(), ref->Energy(), calc->Energy()-ref->Energy());
+    EXPECT_NEAR(calc->Energy(), ref->Energy(), 1e-9*std::fabs(ref->Energy())) << "two stops near the floor, one fixed point";
+}
+TEST(SG_Kr, ConvergesAtTheFDFloorUnderAnUnreachableMinFD) {ConvergesAtTheFDFloor(36, "Kr");}
+TEST(SG_Xe, ConvergesAtTheFDFloorUnderAnUnreachableMinFD) {ConvergesAtTheFDFloor(54, "Xe");}
 
 #ifdef DEBUG
 #define LOW

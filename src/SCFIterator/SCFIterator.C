@@ -6,6 +6,7 @@ import std.compat;
 import qchem.SCFIterator.Types;
 import qchem.ElectronConfiguration;
 export import qchem.SCFAccelerator;
+export import qchem.SCFAccelerator.FDFloor;   // FDFloor: the stop floor the facade files as a policy row
 export import qchem.WaveFunction;
 import qchem.WaveFunction.SCF;
 export import qchem.WaveFunction.Factory;   // the facade builds the wave function it hands the iterator (group E)
@@ -329,6 +330,10 @@ public:
     //! \brief The degenerate levels the last \c Iterate's FIRST fill split by integers (\c DegenerateFillRecord).  The facade files it as
     //! policy DegenerateIntegerFill after the stage.
     virtual const DegenerateFillRecord& DegenerateIntegerFills() const = 0;
+    //! \brief The [F,D] roundoff floor that GOVERNED the last \c Iterate's stop (OpenWork row 381, ruling A 2026-12-20): set only when the
+    //! run converged on the gate max(MinFD, floor) with the floor above MinFD, i.e. MinFD was below what this state can deliver.  The
+    //! facade files it as policy FDFloor after the stage.
+    virtual const std::optional<SCFAccelerators::FDFloor>& FDFloorAtStop() const = 0;
 };
 
 template <class T> class tSCFIterator : public virtual SCFIterator
@@ -450,6 +455,7 @@ public:
     const std::string&  UnphysicalStop() const [[clang::lifetimebound]] override {return itsUnphysicalStop;}
     const EnergyFloorRecord& EnergyFloor() const [[clang::lifetimebound]] override {return itsEnergyFloor;}
     const DegenerateFillRecord& DegenerateIntegerFills() const [[clang::lifetimebound]] override {return itsDegenerateFills;}
+    const std::optional<SCFAccelerators::FDFloor>& FDFloorAtStop() const [[clang::lifetimebound]] override {return itsFDFloorAtStop;}
 
 protected:
     // --- PER-SYSTEM iteration display (doc/GPWPlan1.md item 2) -------------------------------------------
@@ -607,6 +613,10 @@ private:
     bool            itsCDRefreshedWithBasis=false;   //!< ...and that refresh was over the whole basis (an [F,D] trial): the next Fock may Read it
     //! THE [F,D] AT \a cd with a fresh refresh over the whole basis: the line-search trial's and the exact resume's measure.
     double GradientNormRefreshedAt(const ρ* cd);
+    //! THE [F,D] ROUNDOFF FLOOR at \a cd (\c tSCFWaveFunction::FDFloor at a READ view: no term refreshes).
+    SCFAccelerators::FDFloor FDFloorAt(const ρ* cd);
+    std::optional<SCFAccelerators::FDFloor> itsFDFloorAtStop;   //!< \c FDFloorAtStop: reset by every Iterate
+    std::optional<SCFAccelerators::FDFloor> itsLastFDFloor;     //!< the last floor measured in this Iterate (the cap message names it)
     double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
     EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate

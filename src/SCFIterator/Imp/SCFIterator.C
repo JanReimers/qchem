@@ -600,6 +600,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     bool exhaustedStop=false;       // the opt-in ladder-exhaustion stage end (a deliberate early stop, not a cap)
     itsUnphysicalStop.clear();      // set when iteration 1's energy is physically impossible (UnphysicalStop)
     itsEnergyFloor={};              // set when a direct-min line search reaches GDM's energy floor (EnergyFloor)
+    itsFDFloorAtStop.reset(); itsLastFDFloor.reset();   // FDFloorAtStop: set only by a stop the roundoff floor governed
     itsLineMemoryT=1.0; itsFloorMemoryT=0.0; itsStepCurvature=1.0; itsENoiseLimited=false;
     itsHeldE0.reset(); itsCDRefreshed=false; itsCDRefreshedWithBasis=false;   // a stage's first E(t=0) is measured, never carried (DirectMinStep)   // the line search's step memory and measured curvature are per stage (DirectMinStep)
     itsStoppedByControl=false;      // set when the run-control boundary hook ends the loop (SetBoundaryHook)
@@ -921,14 +922,34 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // cout << "fabs(dFD)              < ipar.MinΔFD    " << (fabs(dFD)           < ipar.MinΔFD) << endl;
         // cout << "FD                     < ipar.MinFD   " << (FD                 < ipar.MinFD) << endl;
         // cout << "fabs(eb.GetVirial()+2) < ipar.MinVirial  " << (fabs(eb.GetVirial()+2) < ipar.MinVirial) << endl;
+        // THE [F,D] ROUNDOFF FLOOR (OpenWork row 381, RULED 2026-12-20 option A): an all-electron state on an uncontracted core cannot
+        // deliver an [F,D] below ~1e4 eps |E| (Xe ~1e-8), so a MinFD under that floor ran to the cap.  The gate is max(MinFD, floor), the
+        // floor = calibrated rigorous roundoff bounds (SCFAccelerators::FDFloor).  MEASURED only where it can change the verdict: a
+        // finite [F,D] above MinFD on a row that meets every other gate (iterate-keyed: no history).  Elsewhere MinFD is the gate as before.
+        Gate fdGate=ipar.MinFD;
+        std::optional<SCFAccelerators::FDFloor> rowFloor;
+        if (ipar.MinFD && std::isfinite(FD) && FD>=*ipar.MinFD && metBesideFD && Meets(ipar.MinΔFD, fabs(dFD)))
+        {
+            rowFloor=FDFloorAt(itsCD.get());
+            itsLastFDFloor=rowFloor;
+            if (rowFloor->FloorGoverns(*ipar.MinFD)) fdGate=rowFloor->Gate(*ipar.MinFD);
+        }
         itsConverged=  Meets(ipar.MinΔρPerElectron, ChargeDensityChange)
                  && Meets(ipar.MinΔFD,           fabs(dFD))
                  && Meets(ipar.MinΔE,            fabs(dE))      // relative total-energy change (default off)
-                 && Meets(ipar.MinFD,            FD)
+                 && Meets(fdGate,                FD)
                  && (!virialValid ||                                       // V1.27: no gate when the theorem
                      Meets(ipar.MinVirial, fabs(eb.GetVirial()+idealVirial)))  //   does not hold (PP runs)
                   ;
         if (itsConverged) RequireLiveGates(FD, ipar.MinFD, itsIterationCount);
+        if (itsConverged && rowFloor && rowFloor->FloorGoverns(*ipar.MinFD))
+        {
+            itsFDFloorAtStop=rowFloor;
+            qchem::report::FormatGuard keep(cout);
+            cout << "  converged at floor: [F,D] " << std::scientific << std::setprecision(3) << FD << ", floor " << rowFloor->Floor()
+                 << ", MinFD " << *ipar.MinFD << "  (floor = transform " << rowFloor->rigorousT << " x " << std::defaultfloat << rowFloor->etaT
+                 << std::scientific << " + J/K " << rowFloor->rigorousJK << " x " << std::defaultfloat << rowFloor->etaJK << ")" << endl;
+        }
         // 0h MOM GUARD (doc/GPWPlan 0h): a MOM reference is TRUSTED, never verified -- a stale/wrong one
         // (the grid-continuation transfer; a reference captured mid-transient) pins an EXCITED state whose
         // signature is a PERSISTENT HOLE: an unoccupied ε sitting below an occupied ε, iteration after
@@ -953,6 +974,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                 itsConverged=false;                          // the recovery needs further iterations
             }
         }
+        if (!itsConverged) itsFDFloorAtStop.reset();   // a veto above (the MOM guard) takes the floor's stop back with it
         // LADDER EXHAUSTION STAGE-END (doc/SCFStrategyPlan.md "Ladder exhaustion bail-out";
         // SCFParams::StopOnAccelExhausted): the accelerator's hand-off trigger fired but no further rung
         // can engage (e.g. DIIS out of steam, GDM vetoed by smeared occupations).  Under the opt-in policy
@@ -1018,7 +1040,9 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         auto gate=[](const Gate& g){std::ostringstream o; if (g) o << std::scientific << std::setprecision(2) << *g; else o << "off"; return o.str();};
         os << "the SCF ended at its iteration cap (NMaxIter " << ipar.NMaxIter << ") UNCONVERGED: last drho/N "
            << std::scientific << std::setprecision(2) << ChargeDensityChange << " (gate " << gate(ipar.MinΔρPerElectron) << "), [F,D] "
-           << FD << " (gate " << gate(ipar.MinFD) << "), " << StopEnergyText(E, lastRowET)
+           << FD << " (gate " << gate(ipar.MinFD);
+        if (itsLastFDFloor) os << ", roundoff floor " << itsLastFDFloor->Floor();
+        os << "), " << StopEnergyText(E, lastRowET)
            << " -- assert convergence with gates the run can meet, or wrap a deliberately bounded loop in qchem::BoundedSCF";
         qchem::ReportSCFCapHit({ipar.NMaxIter, ChargeDensityChange, FD, E, os.str()});
     }
@@ -1647,6 +1671,14 @@ template <class T> double tSCFIterator<T>::GradientNormRefreshedAt(const ρ* cd)
         H.emplace(itsHamiltonian->RefreshFor(itsBS, cd));
     }
     return itsWaveFunction->GradientNormAt(*H);
+}
+
+// NO REFRESH (controller 2026-12-20): the transform's bound reads the Fock this row's own measurement built (each block's itsF), and the
+// terms' roundoff bound is a contraction of cd's own blocks (|ERI| x |D|), not a read of refreshed term state -- so a READ view of the
+// Hamiltonian at cd carries everything, and no term rebuilds.
+template <class T> SCFAccelerators::FDFloor tSCFIterator<T>::FDFloorAt(const ρ* cd)
+{
+    return itsWaveFunction->FDFloor(itsHamiltonian->Read(itsBS, cd));
 }
 
 template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(const ρ& in, const tDM_CD<T>& out) const
