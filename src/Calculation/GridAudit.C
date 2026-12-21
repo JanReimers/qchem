@@ -23,7 +23,7 @@ export namespace qchem
 //! WHERE a term's max|ΔH_ij| sits: its (spin, block), its two functions as "atom, LMultiplet, l" (empty when the block is not an AO block,
 //! e.g. a SALC block), and |D_ij| there (does the density even see it?).
 struct GridAuditElement { std::string spin, functionI, functionJ; size_t block=0, i=0, j=0; double absD=0.0; };
-//! One term's row.  label/entries: \c TermEnergy's.  \c bound / \c eta: a raster term's RIGOROUS alias bound at the coarse side and the
+//! One term's row.  label/entries: the ΔH reading's (\c TermΔE).  \c bound / \c eta: a raster term's RIGOROUS alias bound at the coarse side and the
 //! measured eta = delivered / bound (the solid fills them; a mesh term has no rigorous bound: \c etaOn "measured").  Beside max|ΔH_ij|,
 //! never instead of it, and never a screen (doc/Pins.md pins 19/20): \c trDdH = the weighted Re Tr(D ΔH) of each (spin, block) channel,
 //! SIGNED (it cancels and carries no verdict alone), and \c sNormDH = the largest channel's S-metric norm ‖V†ΔHV‖_F in the run's frame.

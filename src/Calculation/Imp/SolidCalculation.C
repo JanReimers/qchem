@@ -76,7 +76,7 @@ Hamiltonian::DispersionTerm PointDispersion(const SolidSetup& S, const Lattice_3
     if (t.model!=Hamiltonian::Dispersion::None) t.lattice=lat.GetUnitCell().GetCellMatrix();
     return t;
 }
-//! The REAL-BLOCK face of a complex-run Hamiltonian, where the real-TRIM twins of MakeMatrix / MakeTermMatrices live: an UPCAST
+//! The REAL-BLOCK face of a complex-run Hamiltonian, where the real-TRIM twin of MakeMatrix lives: an UPCAST
 //! (Ham_RealBlock is a base of tHamiltonian<dcmplx>), checked at compile time, never a cast across the hierarchy.
 const Hamiltonian::Ham_RealBlock& RealBlockOf(const Hamiltonian::tHamiltonian<dcmplx>& h) {return h;}
 //! THE SOLID RUN'S ORTHO CHOICE, stated once: the deck's ortho and its truncation.  Every frame on the run's basis reads it here, never
@@ -4961,18 +4961,7 @@ SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFPa
 // THE FD ORACLE'S DOOR (friend only, forward.H).
 qchem::Hamiltonian::cHamiltonian& SolidCalculation::ResponseHamiltonian() const {return *Ham();}
 const qchem::Hamiltonian::HubbardHandle* SolidCalculation::ResponseHubbard() const {return itsImp->hubbardHandle ? &*itsImp->hubbardHandle : nullptr;}
-std::vector<Hamiltonian::TermForce> SolidCalculation::ForceTermForces() const
-{
-    if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::ForceTermForces: no converged run");
-    Ham()->RefreshForDensity(BasisView(), StageDensity());   // the terms' density state (a post-SCF audit may have moved it)
-    return Ham()->MakeTermForces(BasisView(), StageDensity(), itsImp->st.get());
-}
-std::vector<Hamiltonian::TermVirial> SolidCalculation::ForceTermVirials() const
-{
-    if (!Ham() || !StageDensity()) throw std::logic_error("SolidCalculation::ForceTermVirials: no converged run");
-    Ham()->RefreshForDensity(BasisView(), StageDensity());   // the terms' density state, as ForceTermForces
-    return Ham()->MakeTermVirials(BasisView(), StageDensity(), itsImp->st.get());
-}
+const Structure& SolidCalculation::ForceStructure() const {return *itsImp->st;}
 // The whole virial at the converged density and its energy-weighted W (the overlap's virial, the Pulay term, is W's).
 rmat3d_t SolidCalculation::ForceVirial() const
 {
@@ -4981,37 +4970,15 @@ rmat3d_t SolidCalculation::ForceVirial() const
     Ham()->RefreshForDensity(BasisView(), StageDensity());
     return Ham()->MakeVirial(BasisView(), StageDensity(), W, itsImp->st.get());
 }
-SolidCalculation::TermsAtD SolidCalculation::ForceTermsAt(const SavedState& state) const
+std::unique_ptr<ChargeDensity::cDM_CD> SolidCalculation::ForceDensityAt(const SavedState& state) const
 {
     const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
     auto cd=RestoreDensity(state, *BasisView(), g, itsImp->setup->densityMaker);
-    if (!cd) throw std::logic_error("SolidCalculation::ForceTermsAt: the stated D does not restore onto the run's basis: "+cd.Error().details);
-    const qchem::ChargeDensity::cDM_CD* d=cd->get();
-    Ham()->RefreshForDensity(BasisView(), d);
-    TermsAtD R{Ham()->MakeTermEnergies(d), {}};
-    const std::vector<Spin> spins = g==SpinGroup::Polarized ? std::vector<Spin>{Spin::Up,Spin::Down} : std::vector<Spin>{Spin::None};
-    for (Spin s : spins)
-        BasisView()->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* run)
-        {
-            std::vector<hmat_t<dcmplx>> hs;
-            auto take=[&](const auto& ms)
-            {
-                for (const auto& m : ms)
-                {
-                    const size_t n=m.rows();
-                    hmat_t<dcmplx> h(n);
-                    for (size_t r=0;r<n;r++) for (size_t c=r;c<n;c++) h(r,c)=dcmplx(m(r,c));
-                    hs.push_back(std::move(h));
-                }
-            };
-            if constexpr (std::is_same_v<U,double>) take(RealBlockOf(*Ham()).MakeTermMatrices(run,s,d));
-            else                                    take(Ham()->MakeTermMatrices(run,s,d));
-            R.H.push_back(std::move(hs));
-        });
-    return R;
+    if (!cd) throw std::logic_error("SolidCalculation::ForceDensityAt: the stated D does not restore onto the run's basis: "+cd.Error().details);
+    return cd.TakeValue();
 }
 
-std::vector<Hamiltonian::TermEnergy> SolidCalculation::FrozenTermEnergiesAt(const UnitCell& cell) const
+Hamiltonian::TermEnergyValues SolidCalculation::FrozenTermEnergiesAt(const UnitCell& cell) const
 {
     const SavedState D=MakeGeometryCarry();
     const SolidSetup& S=*itsImp->setup;
@@ -5032,8 +4999,7 @@ std::vector<Hamiltonian::TermEnergy> SolidCalculation::FrozenTermEnergiesAt(cons
     c->BuildRun(seed.TakeValue(), SCFParams{}, SCFAccelerators::Type::Auto, SCFRecipe::Auto, /*restored*/false, /*exactResume*/false);   // the Hamiltonian
     auto cd=RestoreDensity(D, *c->BasisView(), g, c->itsImp->setup->densityMaker);
     if (!cd) throw std::logic_error("SolidCalculation::FrozenTermEnergiesAt: the density does not fit the point: "+cd.Error().details);
-    c->Ham()->RefreshForDensity(c->BasisView(), cd->get());
-    return c->Ham()->MakeTermEnergies(cd->get());
+    return c->Ham()->RefreshFor(c->BasisView(), cd->get()).MakeTermEnergyValues();
 }
 const WaveFunction::cWaveFunction& SolidCalculation::ResponseWaveFunction() const
 {

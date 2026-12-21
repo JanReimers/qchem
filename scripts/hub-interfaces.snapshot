@@ -496,23 +496,10 @@ namespace qchem::Hamiltonian {
     public:
         virtual ~Ham_RealBlock();
         virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&,const ρ*, const tbs_t<dcmplx>* wholeBasis) const=0;
-        virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const ρ*) const;
     };
     struct NoHam_RealBlock {
     };
     template <class T> using HamRealBlockBase = std::conditional_t<std::is_same_v<T,dcmplx>, Ham_RealBlock, NoHam_RealBlock>;
-    struct TermEnergy {
-        std::string label, entries;
-        double E=0.0;
-    };
-    struct TermForce {
-        std::string label, missing;
-        rvec3vec_t F;
-    };
-    struct TermVirial {
-        std::string label, missing;
-        rmat3d_t V;
-    };
     template <class T> struct WeakDirections {
         mat_t<T> v;
         rvec_t lambda;
@@ -582,10 +569,6 @@ namespace qchem::Hamiltonian {
         virtual void RefreshForDensity(const tbs_t<T>*, const ρ*) const;
         tHamiltonianAt<T> RefreshFor(const tbs_t<T>* wholeBasis, const ρ* cd) const;
         tHamiltonianAt<T> Read(const tbs_t<T>* wholeBasis, const ρ* cd) const;
-        virtual std::vector<TermEnergy> MakeTermEnergies(const tDM_CD<T>*) const;
-        virtual std::vector<TermForce> MakeTermForces(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const;
-        virtual std::vector<TermVirial> MakeTermVirials(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const;
-        virtual std::vector<hmat_t<T>> MakeTermMatrices(const tobs_t<T>*, const Spin&, const ρ*) const;
         virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>* wholeBasis, const std::vector<WeakDirections<T>>& weak) const;
     protected:
         friend class tHamiltonianAt<T>;
