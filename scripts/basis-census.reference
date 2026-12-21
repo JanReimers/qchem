@@ -1,0 +1,854 @@
+# scripts/basis-census reference: <entry>\t<sha256[:16] of its normalized content>\t<source>.  Regenerate ONLY with --update,
+# which re-verifies every BSE / CP2K entry against its source first.
+basis A1_coul.bsd H	abc49e93dddc1ca3	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd He	ce28661a43eba1cc	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Li	5f9cf40fc9a4d7ba	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Be	3cb5aad8e1244ab0	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd B	def597d777d9a9aa	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd C	8350e2d5c246a158	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd N	b02f3a8234947ca3	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd O	0f3eb77cda3b4de7	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd F	95ce63943d63efb7	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Ne	3b94ce76c2053e57	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Na	b8c6e3b2a472c3d6	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Mg	cf7a72a66092b433	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Al	0181a1106c909492	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Si	e19ea6a9bd350848	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd P	2c84f5d863b887fa	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd S	802869c72e3edc10	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Cl	fc1e1e9c4810e062	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Ar	affa48a0cb463a66	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd K	9fba866a89b7af62	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Ca	01ff5f5341296dba	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Sc	a6374082c506677b	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Ti	3d61e1e2c9c8ac3d	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd V	fb494734d975c618	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Cr	f4ab5dd2cdc19d59	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Mn	bc9eb61c112e4ea8	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Fe	c103e896cb45f881	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Co	8e9141b80cd44a3e	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Ni	7557a1301e3d05da	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Cu	45ccee2cbbc0fe1e	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Zn	87660fc35cabb9e5	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Ga	e3e9139a7d727fd3	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Ge	1a22bee0f0d7c11c	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd As	ca99da6ef4b5ec59	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Se	add1ce1a9762649b	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Br	2229dde6307db739	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Kr	885e0022b6798a15	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Rb	b28b2e6508595dbe	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Sr	4c9003bb252e9f66	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Y	9d903f210b0c155c	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Zr	5f5f432cae2ce514	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Nb	d63f4f8bd6443613	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Mo	522262a1865f67f4	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Tc	965e4b75d6c9110c	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Ru	114ebb302b681c9e	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Rh	37e05e8558111350	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Pd	0889421c26232058	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Ag	6455dbda79df163f	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Cd	ef0fa4f2e7e6abfc	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd In	522262a1865f67f4	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Sn	917daf24c5b02e94	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Sb	0e9be633ac8a44b9	BSE:DgaussA1_dft_cfit.dat
+basis A1_coul.bsd Te	645f4e76bbb9eff9	BSE:DgaussA1_dft_cfit.dat
+basis A1_exch.bsd H	94f3166c116f9c03	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd He	99214ea46e347cbf	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Li	f397175244f9ff25	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Be	d9b6fce5b53f8c49	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd B	2ba911d712f6b223	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd C	153ec91af16510d2	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd N	2e0ad90a06808b44	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd O	228d22cf385ee823	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd F	53beb0efc4158232	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Ne	57ea10a6096d98bf	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Na	f4bd19996736fe86	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Mg	5740b3e2c9b38cd1	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Al	01684e7a29340291	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Si	683de95566cf2a5b	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd P	c7fa96f14c8b5095	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd S	972c24bfa5e134dc	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Cl	5de1f5866187a4c0	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Ar	3a5b99f546cbe4ae	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd K	e36d352bb1de5391	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Ca	460a5f910ba3c5d4	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Sc	f2bc499196015bc1	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Ti	ef19863813abba6d	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd V	0d605543b8097e29	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Cr	3fda83e558729558	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Mn	66897220454428bb	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Fe	166073e2e7b83eac	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Co	7017f841f27bc38f	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Ni	766d3468fd9b55e9	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Cu	3772040c93aee917	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Zn	b94185d42562a172	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Ga	8e5ba73e6330ce2a	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Ge	12230263ed712c32	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd As	915610f2513c3db8	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Se	32147aa268b01777	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Br	2ed340f0f9786799	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Kr	9edaeb14166dd2fd	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Rb	e89aeabbc58542f3	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Sr	5dc0c9d15ea8650c	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Y	a70da390912e71f1	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Zr	b819bc2dbe91480a	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Nb	21a1b5f884d5f45c	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Mo	a204aa247eddf67a	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Tc	bbfee3429c0b0e1d	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Ru	0a6fc1744b10b009	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Rh	6b6e8b37692a8499	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Pd	c934afd0ed29ae72	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Ag	13dc44ff83330886	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Cd	02170992fb514cd6	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd In	3c97e0d94c6b2266	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Sn	3365aa3104764743	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Sb	717e4b0e5eae1a10	BSE:DgaussA1_dft_xfit.dat
+basis A1_exch.bsd Te	bbb7259a6a39adf2	BSE:DgaussA1_dft_xfit.dat
+basis A2_coul.bsd H	35fd24f60f29e1fe	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd He	d72c5139278a571a	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Li	5f9cf40fc9a4d7ba	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Be	3cb5aad8e1244ab0	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd B	5d93f376ca4461b3	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd C	cde0526d25f193a9	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd N	b3931be14f6d4bc1	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd O	6a93900188f09d17	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd F	4256a5fd33456096	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Ne	3f6a59e48233e180	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Na	b8c6e3b2a472c3d6	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Mg	cf7a72a66092b433	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Al	0181a1106c909492	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Si	e19ea6a9bd350848	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd P	2c84f5d863b887fa	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd S	802869c72e3edc10	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Cl	fc1e1e9c4810e062	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Ar	affa48a0cb463a66	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Sc	a6374082c506677b	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Ti	3d61e1e2c9c8ac3d	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd V	fb494734d975c618	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Cr	f4ab5dd2cdc19d59	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Mn	bc9eb61c112e4ea8	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Fe	c103e896cb45f881	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Co	8e9141b80cd44a3e	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Ni	7557a1301e3d05da	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Cu	45ccee2cbbc0fe1e	BSE:DgaussA2_dft_cfit.dat
+basis A2_coul.bsd Zn	87660fc35cabb9e5	BSE:DgaussA2_dft_cfit.dat
+basis A2_exch.bsd H	d0dbf8793e75f92c	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd He	67655b9fe038ea48	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Li	f397175244f9ff25	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Be	d9b6fce5b53f8c49	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd B	47ae821a9fea99f9	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd C	bf93b942db83492b	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd N	0e791792b682f5f6	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd O	416cf6407581bdfa	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd F	368ae5a97b5b2632	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Ne	09cc6e5fc8036918	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Na	f4bd19996736fe86	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Mg	5740b3e2c9b38cd1	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Al	01684e7a29340291	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Si	683de95566cf2a5b	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd P	c7fa96f14c8b5095	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd S	972c24bfa5e134dc	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Cl	5de1f5866187a4c0	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Ar	3a5b99f546cbe4ae	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Sc	f2bc499196015bc1	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Ti	ef19863813abba6d	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd V	0d605543b8097e29	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Cr	3fda83e558729558	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Mn	66897220454428bb	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Fe	166073e2e7b83eac	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Co	7017f841f27bc38f	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Ni	766d3468fd9b55e9	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Cu	3772040c93aee917	BSE:DgaussA2_dft_xfit.dat
+basis A2_exch.bsd Zn	b94185d42562a172	BSE:DgaussA2_dft_xfit.dat
+basis cd.bsd H	abc49e93dddc1ca3	BSE:DgaussA1_dft_cfit.dat
+basis cd.bsd He	ce28661a43eba1cc	BSE:DgaussA1_dft_cfit.dat
+basis cd.bsd Li	5f9cf40fc9a4d7ba	BSE:DgaussA1_dft_cfit.dat
+basis cd.bsd Be	3cb5aad8e1244ab0	BSE:DgaussA1_dft_cfit.dat
+basis cd.bsd B	def597d777d9a9aa	BSE:DgaussA1_dft_cfit.dat
+basis cd.bsd C	8350e2d5c246a158	BSE:DgaussA1_dft_cfit.dat
+basis cd.bsd N	58c4a636b73e2647	BSE:DgaussA1_dft_cfit.dat
+basis cd.bsd O	7579dcc2236ca57b	BSE:DgaussA1_dft_cfit.dat
+basis cd.bsd F	95ce63943d63efb7	BSE:DgaussA1_dft_cfit.dat
+basis cd.bsd Ne	3b94ce76c2053e57	BSE:DgaussA1_dft_cfit.dat
+basis cd.bsd Mn	19ae867b30eefb9f	BSE:DgaussA1_dft_cfit.dat
+basis cd.bsd Ni	7557a1301e3d05da	BSE:DgaussA1_dft_cfit.dat
+basis dzvp.bsd H	7a1dd831d6200f10	BSE:dzvp.dat
+basis dzvp.bsd He	0d86d1007ba9dfbd	BSE:dzvp.dat
+basis dzvp.bsd Li	4dbb9b3faf1fb156	BSE:dzvp.dat
+basis dzvp.bsd Be	cdb3d67d79d95db1	BSE:dzvp.dat
+basis dzvp.bsd B	42df2b2ab9742fb6	BSE:dzvp.dat
+basis dzvp.bsd C	a7db16a142d2e894	BSE:dzvp.dat
+basis dzvp.bsd N	e574eddedc0fab9e	BSE:dzvp.dat
+basis dzvp.bsd O	f04a103e79d528ce	BSE:dzvp.dat
+basis dzvp.bsd F	a81ec519005d75dd	BSE:dzvp.dat
+basis dzvp.bsd Ne	0176b827d18bed4a	BSE:dzvp.dat
+basis dzvp.bsd Na	82f8dcb7eb7daf04	BSE:dzvp.dat
+basis dzvp.bsd Mg	0c16a7d2986235ab	BSE:dzvp.dat
+basis dzvp.bsd Al	6bf906ffb34baa01	BSE:dzvp.dat
+basis dzvp.bsd Si	8482c57e9ef4cc87	BSE:dzvp.dat
+basis dzvp.bsd P	e6c507394231c6e1	BSE:dzvp.dat
+basis dzvp.bsd S	24c98c85eb7303cf	BSE:dzvp.dat
+basis dzvp.bsd Cl	d8bd3dea59bde8df	BSE:dzvp.dat
+basis dzvp.bsd Ar	38751c13a07c3877	BSE:dzvp.dat
+basis dzvp.bsd K	ab601215a23e0c27	BSE:dzvp.dat
+basis dzvp.bsd Ca	af490e3577cb8377	BSE:dzvp.dat
+basis dzvp.bsd Sc	ab9a92592644faad	BSE:dzvp.dat
+basis dzvp.bsd Ti	e4ec3e293565dc23	BSE:dzvp.dat
+basis dzvp.bsd V	fbb73a9860863ce2	BSE:dzvp.dat
+basis dzvp.bsd Cr	afc15559bafea249	BSE:dzvp.dat
+basis dzvp.bsd Mn	7565eed8e310955e	BSE:dzvp.dat
+basis dzvp.bsd Fe	3c3099dfeb1812b7	BSE:dzvp.dat
+basis dzvp.bsd Co	8bd2aaa09297dd71	BSE:dzvp.dat
+basis dzvp.bsd Ni	03c1b21ccf174564	BSE:dzvp.dat
+basis dzvp.bsd Cu	3ebd47bdc5af25bc	BSE:dzvp.dat
+basis dzvp.bsd Zn	954a5056387bd998	BSE:dzvp.dat
+basis dzvp.bsd Ga	743acd664c0931ff	BSE:dzvp.dat
+basis dzvp.bsd Ge	b1b3b4d292c35857	BSE:dzvp.dat
+basis dzvp.bsd As	065464104009c8b7	BSE:dzvp.dat
+basis dzvp.bsd Se	772191d735bdefb7	BSE:dzvp.dat
+basis dzvp.bsd Br	722b07dac78b8c7e	BSE:dzvp.dat
+basis dzvp.bsd Kr	af84785d230aebc4	BSE:dzvp.dat
+basis dzvp.bsd Rb	1dcbb791b8a8489e	BSE:dzvp.dat
+basis dzvp.bsd Sr	3c1cb3a3921dd77d	BSE:dzvp.dat
+basis dzvp.bsd Y	175960497e56f8ab	BSE:dzvp.dat
+basis dzvp.bsd Zr	72b19db9a901c6f8	BSE:dzvp.dat
+basis dzvp.bsd Nb	30c211ccb9b876a7	BSE:dzvp.dat
+basis dzvp.bsd Mo	d503460da67247e0	BSE:dzvp.dat
+basis dzvp.bsd Tc	c65791fff5a5639b	BSE:dzvp.dat
+basis dzvp.bsd Ru	710ded8e15fa6a17	BSE:dzvp.dat
+basis dzvp.bsd Rh	94c23623042de9b5	BSE:dzvp.dat
+basis dzvp.bsd Pd	426a858c6dc4c32e	BSE:dzvp.dat
+basis dzvp.bsd Ag	4b7477f47b5a863e	BSE:dzvp.dat
+basis dzvp.bsd Cd	b2e64f54e45ff50a	BSE:dzvp.dat
+basis dzvp.bsd In	1546b3138cf5d3ad	BSE:dzvp.dat
+basis dzvp.bsd Sn	9b2f2031030d9e84	BSE:dzvp.dat
+basis dzvp.bsd Sb	c400832ff6550e62	BSE:dzvp.dat
+basis dzvp.bsd Te	6b2ea9780a019f46	BSE:dzvp.dat
+basis dzvp2.bsd H	166b805036f2500b	BSE:dzvp2.dat
+basis dzvp2.bsd He	1f10e9f56f6b1da1	BSE:dzvp2.dat
+basis dzvp2.bsd Li	fe6ec3c74ba1b888	BSE:dzvp2.dat
+basis dzvp2.bsd Be	6e0d6b0b558f762c	BSE:dzvp2.dat
+basis dzvp2.bsd B	fca4c7ad328ad457	BSE:dzvp2.dat
+basis dzvp2.bsd C	0ebbbeb71b8d3864	BSE:dzvp2.dat
+basis dzvp2.bsd N	d18e7383ab1bcbff	BSE:dzvp2.dat
+basis dzvp2.bsd O	880d892dfbca829d	BSE:dzvp2.dat
+basis dzvp2.bsd F	493f7898b2ca7b24	BSE:dzvp2.dat
+basis dzvp2.bsd Al	47358e762a17eed9	BSE:dzvp2.dat
+basis dzvp2.bsd Si	34b2896ca3f2d16f	BSE:dzvp2.dat
+basis dzvp2.bsd P	c30087d481a0c270	BSE:dzvp2.dat
+basis dzvp2.bsd S	444e8619b5b60e0c	BSE:dzvp2.dat
+basis dzvp2.bsd Cl	1a3d73dbf5318f04	BSE:dzvp2.dat
+basis dzvp2.bsd Ar	5b36ee4a7c74072b	BSE:dzvp2.dat
+basis dzvp2.bsd Sc	91e138bb280ea330	BSE:dzvp2.dat
+basis dzvp2.bsd Ti	de6837359198b4bb	BSE:dzvp2.dat
+basis dzvp2.bsd V	1ac3f4d2e5b92c14	BSE:dzvp2.dat
+basis dzvp2.bsd Cr	8d9b53b92f064be9	BSE:dzvp2.dat
+basis dzvp2.bsd Mn	42322bd905dc9025	BSE:dzvp2.dat
+basis dzvp2.bsd Fe	90f230c4d51fec33	BSE:dzvp2.dat
+basis dzvp2.bsd Co	dd36b3ea57fc345c	BSE:dzvp2.dat
+basis dzvp2.bsd Ni	ad39f5e5cebd51b4	BSE:dzvp2.dat
+basis dzvp2.bsd Cu	a208309a144a13dc	BSE:dzvp2.dat
+basis dzvp2.bsd Zn	8e9ff21295e6152e	BSE:dzvp2.dat
+basis dzvp_molopt_gth.bsd H	7c85a8fe1a876918	CP2K:BASIS_MOLOPT
+basis dzvp_molopt_gth.bsd C	37833abfad8af3e0	CP2K:BASIS_MOLOPT
+basis dzvp_molopt_gth.bsd N	c6c06e371db8baf4	CP2K:BASIS_MOLOPT
+basis dzvp_molopt_gth.bsd O	b071f7e1178fbf4c	CP2K:BASIS_MOLOPT
+basis dzvp_molopt_sr_gth.bsd Te	417f4fdca458cdf7	CP2K:BASIS_MOLOPT
+basis dzvp_molopt_sr_gth.bsd F	4bab024ad3f2d410	CP2K:BASIS_MOLOPT
+basis dzvp_molopt_sr_pbe.bsd Li	8f987043fd51881d	CP2K:BASIS_MOLOPT
+basis dzvp_molopt_sr_pbe.bsd Co	a979df3f348f4960	CP2K:BASIS_MOLOPT
+basis dzvp_molopt_sr_pbe.bsd O	ceb21f5cdaef1e73	CP2K:BASIS_MOLOPT
+basis dzvp_test.bsd H	1e30db14124ef728	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd He	0d86d1007ba9dfbd	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Li	3ef0ea2e8f29978e	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Be	7793276ac4940547	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd B	70f49a11e9d497c9	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd C	a7db16a142d2e894	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd N	e574eddedc0fab9e	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd O	f04a103e79d528ce	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd F	34e9bd83b9e66cf6	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Ne	0176b827d18bed4a	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Na	82f8dcb7eb7daf04	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Mg	0c16a7d2986235ab	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Al	6bf906ffb34baa01	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Si	8482c57e9ef4cc87	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd P	e6c507394231c6e1	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd S	24c98c85eb7303cf	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Cl	d8bd3dea59bde8df	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Ar	38751c13a07c3877	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd K	ab601215a23e0c27	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Ca	af490e3577cb8377	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Sc	ab9a92592644faad	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Ti	e4ec3e293565dc23	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd V	fbb73a9860863ce2	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Cr	afc15559bafea249	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Mn	7565eed8e310955e	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Fe	3c3099dfeb1812b7	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Co	8bd2aaa09297dd71	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Ni	03c1b21ccf174564	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Cu	3ebd47bdc5af25bc	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Zn	954a5056387bd998	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Ga	743acd664c0931ff	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Ge	b1b3b4d292c35857	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd As	065464104009c8b7	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Se	772191d735bdefb7	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Br	722b07dac78b8c7e	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Kr	af84785d230aebc4	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Rb	1dcbb791b8a8489e	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Sr	3c1cb3a3921dd77d	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Y	175960497e56f8ab	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Zr	72b19db9a901c6f8	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Nb	30c211ccb9b876a7	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Mo	d503460da67247e0	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Tc	c65791fff5a5639b	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Ru	0992053a7464cd89	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Rh	94c23623042de9b5	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Pd	426a858c6dc4c32e	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Ag	4b7477f47b5a863e	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Cd	b2e64f54e45ff50a	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd In	1546b3138cf5d3ad	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Sn	9b2f2031030d9e84	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Sb	c400832ff6550e62	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis dzvp_test.bsd Te	6b2ea9780a019f46	TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read
+basis orb.bsd H	7a1dd831d6200f10	BSE:dzvp.dat
+basis orb.bsd He	0d86d1007ba9dfbd	BSE:dzvp.dat
+basis orb.bsd Li	4dbb9b3faf1fb156	BSE:dzvp.dat
+basis orb.bsd Be	cdb3d67d79d95db1	BSE:dzvp.dat
+basis orb.bsd B	42df2b2ab9742fb6	BSE:dzvp.dat
+basis orb.bsd C	a7db16a142d2e894	BSE:dzvp.dat
+basis orb.bsd N	e574eddedc0fab9e	BSE:dzvp.dat
+basis orb.bsd O	f04a103e79d528ce	BSE:dzvp.dat
+basis orb.bsd F	a81ec519005d75dd	BSE:dzvp.dat
+basis orb.bsd Ne	0176b827d18bed4a	BSE:dzvp.dat
+basis orb.bsd Mn	7565eed8e310955e	BSE:dzvp.dat
+basis orb.bsd Ni	03c1b21ccf174564	BSE:dzvp.dat
+basis orb1.bsd H	7a1dd831d6200f10	BSE:dzvp.dat
+basis orb1.bsd He	0d86d1007ba9dfbd	BSE:dzvp.dat
+basis orb1.bsd Li	4dbb9b3faf1fb156	BSE:dzvp.dat
+basis orb1.bsd Be	cdb3d67d79d95db1	BSE:dzvp.dat
+basis orb1.bsd B	42df2b2ab9742fb6	BSE:dzvp.dat
+basis orb1.bsd C	a7db16a142d2e894	BSE:dzvp.dat
+basis orb1.bsd N	e574eddedc0fab9e	BSE:dzvp.dat
+basis orb1.bsd O	37ad2940e6c40bbe	BSE:dzvp.dat
+basis orb1.bsd F	a81ec519005d75dd	BSE:dzvp.dat
+basis orb1.bsd Ne	0176b827d18bed4a	BSE:dzvp.dat
+basis orb1.bsd Mn	7565eed8e310955e	BSE:dzvp.dat
+basis orb1.bsd Ni	03c1b21ccf174564	BSE:dzvp.dat
+basis sipp.bsd Si	91949d47f7bc1a11	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis sipp.bsd O	19a651e4594d1703	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis sipp_sr.bsd Si	74afaf7cac578ff1	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis sipp_sr.bsd O	3984e038f8762364	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis tzv2p_molopt_gth.bsd H	c94427b4745d728b	CP2K:BASIS_MOLOPT
+basis tzv2p_molopt_gth.bsd C	5131e0b5b3244319	CP2K:BASIS_MOLOPT
+basis tzv2p_molopt_gth.bsd N	0846f363631b0ffa	CP2K:BASIS_MOLOPT
+basis tzv2p_molopt_gth.bsd O	e5923b6c6f723f0c	CP2K:BASIS_MOLOPT
+basis tzv2p_molopt_pbe.bsd Li	d162db233b4f2d6e	CP2K:BASIS_MOLOPT_UZH
+basis tzv2p_molopt_pbe.bsd Co	f64344e018fe4010	CP2K:BASIS_MOLOPT_UZH
+basis tzv2p_molopt_pbe.bsd O	3353a7cc4cba27f0	CP2K:BASIS_MOLOPT_UZH
+basis tzvp.bsd H	62d5b42b3120d158	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis tzvp.bsd C	aaa7282b1d4c4360	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis tzvp.bsd N	a8533ac6b1a22001	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis tzvp.bsd O	1698e3884955eef0	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis tzvp.bsd F	34e9bd83b9e66cf6	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis tzvp.bsd Al	49ca0a6a1440b806	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis tzvp.bsd Si	a2015c3a4afe8ce8	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis tzvp.bsd P	10f67f87443a5b4d	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis tzvp.bsd S	7cb9149ad091fab5	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis tzvp.bsd Cl	cd7607b7c7fa86c3	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis tzvp.bsd Ar	14b37297803af35d	UNVERIFIED:no DGauss TZVP copy on this box (PySCF ships def2 only); check against basissetexchange.org
+basis valence_lowq.bsd F	15909907db4ba743	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq.bsd Na	dec2ed9b04f46012	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq.bsd Al	6a9513ee39f82028	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_aln.bsd Al	c4cfba597c5e5a6f	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_aln.bsd N	faa0c43023411069	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sph.bsd F	8247ece4204c322d	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sph.bsd Na	b29f2c185ef1be76	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sph.bsd Al	c4cfba597c5e5a6f	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sph.bsd Li	3e2b08d13c221afd	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sph.bsd Mn	364b687e5d31ef0e	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sph.bsd Ni	85e04cf1b3f1b338	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sph.bsd O	7c80d7c80510bc21	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sph.bsd V	6c45cc8b0bf8f4ac	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sph.bsd Sr	dec2ed9b04f46012	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sr.bsd F	8247ece4204c322d	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sr.bsd Na	b29f2c185ef1be76	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sr.bsd Al	c4cfba597c5e5a6f	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sr.bsd Mn	cada734ab983246a	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sr.bsd O	bec69708f8fe2fa2	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sr2.bsd F	8247ece4204c322d	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sr2.bsd Na	b44624e15dec64b2	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sr2_naq9.bsd F	8247ece4204c322d	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sr2_naq9.bsd Na	520ca1693dd55af7	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sr_mnq15.bsd Mn	cbc1d0e0841dc4a4	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_sr_mnq15.bsd O	bec69708f8fe2fa2	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd Li	e43c4e37ffd7c0b8	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd Ti	fc46c4c8fd1f52de	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd V	e001fb1fb0975d1c	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd Cr	e001fb1fb0975d1c	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd Fe	e001fb1fb0975d1c	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd Co	52d99905420f2663	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd Ni	0d1cb31e37ebfe6a	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd Cu	e001fb1fb0975d1c	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd K	b2e14b6628b08d6e	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd Sr	77b66abdea8d3a9d	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd S	a66c30b9788d8c4d	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd O	bec69708f8fe2fa2	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_tm.bsd F	8247ece4204c322d	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_va.bsd F	8247ece4204c322d	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_va.bsd Na	b29f2c185ef1be76	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_va.bsd Al	c4cfba597c5e5a6f	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_va.bsd Li	3e2b08d13c221afd	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_va.bsd Mn	84d6f41e21d1dbd6	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_va.bsd Ni	85e04cf1b3f1b338	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_va.bsd O	bec69708f8fe2fa2	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_va.bsd V	6c45cc8b0bf8f4ac	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_va.bsd Sr	dec2ed9b04f46012	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_va_liq3.bsd F	8247ece4204c322d	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_va_liq3.bsd Li	4b280210518019e1	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_vb.bsd F	8247ece4204c322d	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_vb.bsd Na	b29f2c185ef1be76	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_vb.bsd Al	c4cfba597c5e5a6f	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_vb.bsd Mn	364b687e5d31ef0e	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis valence_lowq_vb.bsd O	bec69708f8fe2fa2	GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header
+basis x.bsd H	94f3166c116f9c03	BSE:DgaussA1_dft_xfit.dat
+basis x.bsd He	99214ea46e347cbf	BSE:DgaussA1_dft_xfit.dat
+basis x.bsd Li	f397175244f9ff25	BSE:DgaussA1_dft_xfit.dat
+basis x.bsd Be	d9b6fce5b53f8c49	BSE:DgaussA1_dft_xfit.dat
+basis x.bsd B	2ba911d712f6b223	BSE:DgaussA1_dft_xfit.dat
+basis x.bsd C	153ec91af16510d2	BSE:DgaussA1_dft_xfit.dat
+basis x.bsd N	1062dc0edf68598e	BSE:DgaussA1_dft_xfit.dat
+basis x.bsd O	bb4863f4f7a89fa8	BSE:DgaussA1_dft_xfit.dat
+basis x.bsd F	53beb0efc4158232	BSE:DgaussA1_dft_xfit.dat
+basis x.bsd Ne	57ea10a6096d98bf	BSE:DgaussA1_dft_xfit.dat
+basis x.bsd Mn	e26e3f091c6b6e14	BSE:DgaussA1_dft_xfit.dat
+basis x.bsd Ni	766d3468fd9b55e9	BSE:DgaussA1_dft_xfit.dat
+gth Ac LDA q11	fa99ee19a688893c	CP2K:GTH_POTENTIALS
+gth Ac LDA q29	c63e9a3ca7cfac22	CP2K:GTH_POTENTIALS
+gth Ac PBE q11	7d2987c14c59bb4f	CP2K:GTH_POTENTIALS
+gth Ac PBE q29	ea4bb9f3c6c85cfd	CP2K:GTH_POTENTIALS
+gth Ag BLYP q11	0cc7b40326cd8523	CP2K:GTH_POTENTIALS
+gth Ag BLYP q19	3cd9ce996acbe5d4	CP2K:GTH_POTENTIALS
+gth Ag LDA q1	cf5843ec12fc73f8	CP2K:GTH_POTENTIALS
+gth Ag LDA q11	5db5e7d892734874	CP2K:GTH_POTENTIALS
+gth Ag LDA q19	c7cbcb8a3804aa8d	CP2K:GTH_POTENTIALS
+gth Ag PBE q11	1fcfe65db228f077	CP2K:GTH_POTENTIALS
+gth Ag PBE q19	8c2f59d3e087664c	CP2K:GTH_POTENTIALS
+gth Al BLYP q3	8d30baf9fb5ca83c	CP2K:GTH_POTENTIALS
+gth Al BP q3	6749bf834a829c4e	CP2K:GTH_POTENTIALS
+gth Al LDA q3	d7b8cdf892587782	CP2K:GTH_POTENTIALS
+gth Al PBE q3	870505748a49bfd9	CP2K:GTH_POTENTIALS
+gth Am LDA q17	6d3668700fc7e7f4	CP2K:GTH_POTENTIALS
+gth Am LDA q35	517e5a2417b890ef	CP2K:GTH_POTENTIALS
+gth Am PBE q17	629781247d02eae5	CP2K:GTH_POTENTIALS
+gth Am PBE q35	0e9f402e644a7764	CP2K:GTH_POTENTIALS
+gth Ar BLYP q8	6a4d956326418b41	CP2K:GTH_POTENTIALS
+gth Ar BP q8	6f2abc4d06d503f2	CP2K:GTH_POTENTIALS
+gth Ar HCTH120 q8	45a0e265ba986a62	CP2K:GTH_POTENTIALS
+gth Ar LDA q8	49fd43a6ff9c51c8	CP2K:GTH_POTENTIALS
+gth Ar PBE q8	50b0a827b6502cfd	CP2K:GTH_POTENTIALS
+gth As BLYP q5	df1a113128b6e85d	CP2K:GTH_POTENTIALS
+gth As BP q5	3db1b8e00eb433fc	CP2K:GTH_POTENTIALS
+gth As LDA q5	dd85d42c1088f473	CP2K:GTH_POTENTIALS
+gth As PBE q5	a49633ac51291bc8	CP2K:GTH_POTENTIALS
+gth At LDA q7	c3867931451b7198	CP2K:GTH_POTENTIALS
+gth At PBE q7	37668091b66a4774	CP2K:GTH_POTENTIALS
+gth Au BLYP q11	f7ec6f7c2bd82c0b	CP2K:GTH_POTENTIALS
+gth Au BLYP q19	3a245354d8b883fc	CP2K:GTH_POTENTIALS
+gth Au BP q11	d68c9320d0514b68	CP2K:GTH_POTENTIALS
+gth Au LDA q1	20b93a650fa6b179	CP2K:GTH_POTENTIALS
+gth Au LDA q11	ce9fac4c730d9c95	CP2K:GTH_POTENTIALS
+gth Au LDA q19	b66edac0355f3d6d	CP2K:GTH_POTENTIALS
+gth Au PBE q11	cad4f21c452b381f	CP2K:GTH_POTENTIALS
+gth Au PBE q19	9242bc1abd62d2c2	CP2K:GTH_POTENTIALS
+gth B BLYP q3	832031e479a6ffa7	CP2K:GTH_POTENTIALS
+gth B BP q3	ca91029fb8ec9399	CP2K:GTH_POTENTIALS
+gth B LDA q3	3597f998b30b9c22	CP2K:GTH_POTENTIALS
+gth B OLYP q3	30667a60cfca6745	CP2K:GTH_POTENTIALS
+gth B PBE q3	9781117396e3bcb5	CP2K:GTH_POTENTIALS
+gth B PBESOL q3	b015c59c99cf02f0	CP2K:GTH_POTENTIALS
+gth Ba BLYP q10	f62f5c1ab8bbcbc1	CP2K:GTH_POTENTIALS
+gth Ba BLYP q2	f79ad8274f91e17f	CP2K:GTH_POTENTIALS
+gth Ba LDA q10	9ef68c9734f7d3a1	CP2K:GTH_POTENTIALS
+gth Ba LDA q2	407f6988a947e471	CP2K:GTH_POTENTIALS
+gth Ba PBE q10	615b8725f6ad0986	CP2K:GTH_POTENTIALS
+gth Be BLYP q4	87d7240e0943de14	CP2K:GTH_POTENTIALS
+gth Be BP q4	47eabe9f2598b635	CP2K:GTH_POTENTIALS
+gth Be LDA q2	003e0c2ad3821558	CP2K:GTH_POTENTIALS
+gth Be LDA q4	d7e6b9c743dc9c1d	CP2K:GTH_POTENTIALS
+gth Be PBE q4	4813828f07d38c85	CP2K:GTH_POTENTIALS
+gth Bi BLYP q15	631eb3e7183b563f	CP2K:GTH_POTENTIALS
+gth Bi BLYP q5	579859542e2a2d11	CP2K:GTH_POTENTIALS
+gth Bi LDA q5	04c41d6930c13296	CP2K:GTH_POTENTIALS
+gth Bi PBE q15	f7276427692602f7	CP2K:GTH_POTENTIALS
+gth Bi PBE q5	ebb17da4850f2ecb	CP2K:GTH_POTENTIALS
+gth Bk LDA q19	595735f7a1e9f0c6	CP2K:GTH_POTENTIALS
+gth Bk LDA q37	c2900c3b4e908969	CP2K:GTH_POTENTIALS
+gth Bk PBE q19	d218180fa8786d14	CP2K:GTH_POTENTIALS
+gth Bk PBE q37	1c66b0ec45d0adbf	CP2K:GTH_POTENTIALS
+gth Br BLYP q7	a37fdd2841cb0c13	CP2K:GTH_POTENTIALS
+gth Br BP q7	e2da2873443177b7	CP2K:GTH_POTENTIALS
+gth Br LDA q7	e113f6a91b73e2a3	CP2K:GTH_POTENTIALS
+gth Br PBE q7	e7ed4e6a1328fd65	CP2K:GTH_POTENTIALS
+gth C BLYP q4	18efcc26c3e25359	CP2K:GTH_POTENTIALS
+gth C BP q4	6b4665c4678ddb70	CP2K:GTH_POTENTIALS
+gth C HCTH120 q4	fe4cdeb48cd5c37b	CP2K:GTH_POTENTIALS
+gth C HCTH407 q4	c4ecbca9c61522a8	CP2K:GTH_POTENTIALS
+gth C LDA q4	7a5ff167d29b37ba	CP2K:GTH_POTENTIALS
+gth C OLYP q4	bd129c5384d6a15d	CP2K:GTH_POTENTIALS
+gth C PBE q4	14a4a87f7b565353	CP2K:GTH_POTENTIALS
+gth Ca BLYP q10	2ee622bf04cfc283	CP2K:GTH_POTENTIALS
+gth Ca BP q10	cd4120f4d5055290	CP2K:GTH_POTENTIALS
+gth Ca LDA q10	edb4ce0944d374b0	CP2K:GTH_POTENTIALS
+gth Ca LDA q2	be531795341da102	CP2K:GTH_POTENTIALS
+gth Ca PBE q10	28fc73d8c2c1f70e	CP2K:GTH_POTENTIALS
+gth Cd LDA q12	27dbd59583a8979d	CP2K:GTH_POTENTIALS
+gth Cd LDA q2	3a2631eec0dbc264	CP2K:GTH_POTENTIALS
+gth Cd PBE q12	23aa4e99113fcef6	CP2K:GTH_POTENTIALS
+gth Ce BLYP q12	522f5c26f0b577ab	CP2K:GTH_POTENTIALS
+gth Ce LDA q12	3507ad97e46f1337	CP2K:GTH_POTENTIALS
+gth Ce PBE q12	63870323f51d345f	CP2K:GTH_POTENTIALS
+gth Ce PBE q30	9420617e77578e54	CP2K:GTH_POTENTIALS
+gth Cf LDA q20	abfb6b8869a3f829	CP2K:GTH_POTENTIALS
+gth Cf LDA q38	b1824d74137ee2c3	CP2K:GTH_POTENTIALS
+gth Cf PBE q20	0412918a74b43dbb	CP2K:GTH_POTENTIALS
+gth Cf PBE q38	9f33b5ffdcc42076	CP2K:GTH_POTENTIALS
+gth Cl BLYP q7	a2932d9dec364bad	CP2K:GTH_POTENTIALS
+gth Cl BP q7	52420d4a876da5d8	CP2K:GTH_POTENTIALS
+gth Cl LDA q7	70d04815342c5b27	CP2K:GTH_POTENTIALS
+gth Cl OLYP q7	2e2bd775c68d7bff	CP2K:GTH_POTENTIALS
+gth Cl PBE q7	fbabf674dedc40dc	CP2K:GTH_POTENTIALS
+gth Cm LDA q18	3144a9fcad02d002	CP2K:GTH_POTENTIALS
+gth Cm LDA q36	7e15dcefe52e45b8	CP2K:GTH_POTENTIALS
+gth Cm PBE q18	fcd844ed26bf0764	CP2K:GTH_POTENTIALS
+gth Cm PBE q36	d48d6f0c21682ea1	CP2K:GTH_POTENTIALS
+gth Co BLYP q17	7b5ee705e0be301a	CP2K:GTH_POTENTIALS
+gth Co BP q17	1f5016f3f1afbdbc	CP2K:GTH_POTENTIALS
+gth Co LDA q17	375d2d38f5352fde	CP2K:GTH_POTENTIALS
+gth Co LDA q9	c34c8fc9acc70529	CP2K:GTH_POTENTIALS
+gth Co PBE q17	1d3d0f73e90e906e	CP2K:GTH_POTENTIALS
+gth Cr BLYP q14	1cc4193059b464e8	CP2K:GTH_POTENTIALS
+gth Cr BP q14	1729cc6c8f61840e	CP2K:GTH_POTENTIALS
+gth Cr LDA q14	0593c2f5516e33e5	CP2K:GTH_POTENTIALS
+gth Cr LDA q6	1ad0b3b5fdb3af83	CP2K:GTH_POTENTIALS
+gth Cr PBE q14	8b7a8baee2b97963	CP2K:GTH_POTENTIALS
+gth Cs BLYP q9	6f4bda0ac9aa5a8d	CP2K:GTH_POTENTIALS
+gth Cs BP q1	680422b2f3441504	CP2K:GTH_POTENTIALS
+gth Cs BP q9	efeb04a91f5549d4	CP2K:GTH_POTENTIALS
+gth Cs LDA q1	bf565117d72d62b5	CP2K:GTH_POTENTIALS
+gth Cs LDA q9	23fa99d3c5de1972	CP2K:GTH_POTENTIALS
+gth Cs PBE q9	b40b4f117706e750	CP2K:GTH_POTENTIALS
+gth Cu BLYP q11	ece23dc9c6cfcdb2	CP2K:GTH_POTENTIALS
+gth Cu BLYP q19	410bfe26ed8fe79f	CP2K:GTH_POTENTIALS
+gth Cu BP q11	69f8c83ac6a98fd1	CP2K:GTH_POTENTIALS
+gth Cu LDA q1	2a25f0eb10dc4176	CP2K:GTH_POTENTIALS
+gth Cu LDA q11	0bac49fc1dea1b70	CP2K:GTH_POTENTIALS
+gth Cu LDA q19	717cf7742697209b	CP2K:GTH_POTENTIALS
+gth Cu PBE q11	8c564e5eb3c0a06f	CP2K:GTH_POTENTIALS
+gth Cu PBE q19	75b10883ef24d7be	CP2K:GTH_POTENTIALS
+gth Dy LDA q20	d810302b33712c48	CP2K:GTH_POTENTIALS
+gth Dy PBE q20	4ee74bd0da82324f	CP2K:GTH_POTENTIALS
+gth Er LDA q22	e1ebeee13fabddc2	CP2K:GTH_POTENTIALS
+gth Er PBE q22	f04e9a0c481b0c29	CP2K:GTH_POTENTIALS
+gth Es LDA q21	d06be7e890ae9fa9	CP2K:GTH_POTENTIALS
+gth Es LDA q39	87eb2875004dedc4	CP2K:GTH_POTENTIALS
+gth Es PBE q21	3cbfb65a147d8bf2	CP2K:GTH_POTENTIALS
+gth Es PBE q39	9fea7787cafb7869	CP2K:GTH_POTENTIALS
+gth Eu LDA q17	15fa8ee7234f1203	CP2K:GTH_POTENTIALS
+gth Eu PBE q17	33d5f573f733da32	CP2K:GTH_POTENTIALS
+gth F BLYP q7	cfc9caa43ee83c9d	CP2K:GTH_POTENTIALS
+gth F BP q7	beca456aa5c9559c	CP2K:GTH_POTENTIALS
+gth F HCTH120 q7	2aeab773cbeb3091	CP2K:GTH_POTENTIALS
+gth F LDA q7	c10c0f480df2add2	CP2K:GTH_POTENTIALS
+gth F OLYP q7	6ee3b3839283e186	CP2K:GTH_POTENTIALS
+gth F PBE q7	577ab63740d5ee4f	CP2K:GTH_POTENTIALS
+gth Fe BLYP q16	c659fd528c4c0f1a	CP2K:GTH_POTENTIALS
+gth Fe BP q16	50406689aca9a6ec	CP2K:GTH_POTENTIALS
+gth Fe LDA q16	a0c8819162276dad	CP2K:GTH_POTENTIALS
+gth Fe LDA q8	eed02fc59aa259e1	CP2K:GTH_POTENTIALS
+gth Fe PBE q16	41586b557954f97f	CP2K:GTH_POTENTIALS
+gth Fm LDA q22	1a2d83cd7a767652	CP2K:GTH_POTENTIALS
+gth Fm LDA q40	1a67ff28e7d5d9b3	CP2K:GTH_POTENTIALS
+gth Fm PBE q22	c1689399fadb57ff	CP2K:GTH_POTENTIALS
+gth Fm PBE q40	9276e4221fd02619	CP2K:GTH_POTENTIALS
+gth Ga BLYP q13	fa22cf5f0fc73ca5	CP2K:GTH_POTENTIALS
+gth Ga BLYP q3	e19b2a51fa75f937	CP2K:GTH_POTENTIALS
+gth Ga BP q13	9a42c59af406c746	CP2K:GTH_POTENTIALS
+gth Ga LDA q13	061568cd270643b9	CP2K:GTH_POTENTIALS
+gth Ga LDA q3	77b11f3901f32461	CP2K:GTH_POTENTIALS
+gth Ga PBE q13	db9392c374cebf18	CP2K:GTH_POTENTIALS
+gth Ga PBE q3	7a06dd55f0f4e380	CP2K:GTH_POTENTIALS
+gth Gd BLYP q18	71ccb88db969fc0e	CP2K:GTH_POTENTIALS
+gth Gd LDA q18	23a9ebe891bedbab	CP2K:GTH_POTENTIALS
+gth Gd PBE q18	082fd993c426935c	CP2K:GTH_POTENTIALS
+gth Ge BLYP q4	79ef867fc0c3d94d	CP2K:GTH_POTENTIALS
+gth Ge BP q4	b74b233214761bca	CP2K:GTH_POTENTIALS
+gth Ge LDA q4	c1617b84e6a52a49	CP2K:GTH_POTENTIALS
+gth Ge PBE q4	5242d88d84ec000a	CP2K:GTH_POTENTIALS
+gth H BLYP q1	208ac39e9080733c	CP2K:GTH_POTENTIALS
+gth H BP q1	4009ebb0816aaf9c	CP2K:GTH_POTENTIALS
+gth H HCTH120 q1	6d334ff9c1d95af1	CP2K:GTH_POTENTIALS
+gth H HCTH407 q1	0d75231cab5c812a	CP2K:GTH_POTENTIALS
+gth H LDA q1	8a93f2bfdabf7d8b	CP2K:GTH_POTENTIALS
+gth H OLYP q1	0f4bb3420198a13b	CP2K:GTH_POTENTIALS
+gth H PBE q1	21d68c9e036a5273	CP2K:GTH_POTENTIALS
+gth He BLYP q2	cfab4cb85e3a1119	CP2K:GTH_POTENTIALS
+gth He BP q2	672b366f60b5b222	CP2K:GTH_POTENTIALS
+gth He LDA q2	f59f6aa19088913d	CP2K:GTH_POTENTIALS
+gth He PBE q2	567ec872bbb10ab1	CP2K:GTH_POTENTIALS
+gth Hf LDA q12	f424ccfae990fcb6	CP2K:GTH_POTENTIALS
+gth Hf PBE q12	34f2b984af672648	CP2K:GTH_POTENTIALS
+gth Hg LDA q12	8390674ce4e6ac00	CP2K:GTH_POTENTIALS
+gth Hg LDA q2	2d12aa7a93677be9	CP2K:GTH_POTENTIALS
+gth Hg PBE q12	f5ec710a29ba5760	CP2K:GTH_POTENTIALS
+gth Ho LDA q21	d42b61ba3857682c	CP2K:GTH_POTENTIALS
+gth Ho PBE q21	0a6ac467af457ba8	CP2K:GTH_POTENTIALS
+gth I BLYP q7	e4a396b612e4f5f1	CP2K:GTH_POTENTIALS
+gth I LDA q7	13a523a00f6aee5d	CP2K:GTH_POTENTIALS
+gth I PBE q7	cb7f3e7aa4dd1e10	CP2K:GTH_POTENTIALS
+gth In BLYP q13	684cbb6aa86c881d	CP2K:GTH_POTENTIALS
+gth In BLYP q3	8f5260d8cf70b941	CP2K:GTH_POTENTIALS
+gth In LDA q13	6a9b5ac620bc6269	CP2K:GTH_POTENTIALS
+gth In LDA q3	efab88925531d355	CP2K:GTH_POTENTIALS
+gth In PBE q13	efff033581093b4e	CP2K:GTH_POTENTIALS
+gth In PBE q3	61426197ac24302f	CP2K:GTH_POTENTIALS
+gth Ir LDA q17	3c85db0995d3e686	CP2K:GTH_POTENTIALS
+gth Ir LDA q9	50875671e4cf6748	CP2K:GTH_POTENTIALS
+gth Ir PBE q17	7e76c96aa761ea46	CP2K:GTH_POTENTIALS
+gth Ir PBE q9	832b3ff645109024	CP2K:GTH_POTENTIALS
+gth K BLYP q9	0a3ef8df568b0e18	CP2K:GTH_POTENTIALS
+gth K BP q9	59019932ebb196d5	CP2K:GTH_POTENTIALS
+gth K LDA q1	8dfaaa32dc953860	CP2K:GTH_POTENTIALS
+gth K LDA q9	b00da86a6df16206	CP2K:GTH_POTENTIALS
+gth K PBE q9	71cdbffe7d3322df	CP2K:GTH_POTENTIALS
+gth Kr BLYP q8	25c456e95b5a651a	CP2K:GTH_POTENTIALS
+gth Kr BP q8	177b841fcc99f2cc	CP2K:GTH_POTENTIALS
+gth Kr LDA q8	fd524fef62e616c6	CP2K:GTH_POTENTIALS
+gth Kr PBE q8	f4eea9f7b0206426	CP2K:GTH_POTENTIALS
+gth La LDA q11	3d1b34df5d5f9af5	CP2K:GTH_POTENTIALS
+gth La PBE q11	d93f90b5bd0bd5e2	CP2K:GTH_POTENTIALS
+gth Li BLYP q3	e43d07e3f810c339	CP2K:GTH_POTENTIALS
+gth Li BP q3	704c90f952d1b577	CP2K:GTH_POTENTIALS
+gth Li LDA q1	489a364c32802e30	CP2K:GTH_POTENTIALS
+gth Li LDA q3	82c1286a6022bb98	CP2K:GTH_POTENTIALS
+gth Li PBE q3	4cef912078bdf163	CP2K:GTH_POTENTIALS
+gth Lr LDA q25	9d344e8d97996283	CP2K:GTH_POTENTIALS
+gth Lr LDA q43	25a310d8ff49dce6	CP2K:GTH_POTENTIALS
+gth Lr PBE q25	ee02a87c349d0a42	CP2K:GTH_POTENTIALS
+gth Lr PBE q43	294c2c14b735aadf	CP2K:GTH_POTENTIALS
+gth Lu LDA q25	b56b6e96ee424808	CP2K:GTH_POTENTIALS
+gth Lu PBE q25	ce7d7ccb2683de02	CP2K:GTH_POTENTIALS
+gth Md LDA q23	be921bca83f8e392	CP2K:GTH_POTENTIALS
+gth Md LDA q41	e09ece9082bf8317	CP2K:GTH_POTENTIALS
+gth Md PBE q23	929a15d6996a040f	CP2K:GTH_POTENTIALS
+gth Md PBE q41	d746747ea56760f3	CP2K:GTH_POTENTIALS
+gth Mg BLYP q10	ee49f0e005ffb240	CP2K:GTH_POTENTIALS
+gth Mg BLYP q2	065aea94931deed0	CP2K:GTH_POTENTIALS
+gth Mg BP q10	9478375f864b4afd	CP2K:GTH_POTENTIALS
+gth Mg LDA q10	465266d575316bad	CP2K:GTH_POTENTIALS
+gth Mg LDA q2	c8abdd3feb823564	CP2K:GTH_POTENTIALS
+gth Mg PBE q10	90aed48a5257ca03	CP2K:GTH_POTENTIALS
+gth Mg PBE q2	894d2aca2fd55575	CP2K:GTH_POTENTIALS
+gth Mn BLYP q15	5a7ff1f0dbd680c6	CP2K:GTH_POTENTIALS
+gth Mn BP q15	598043bb4c6f7d28	CP2K:GTH_POTENTIALS
+gth Mn LDA q15	3a54d57b509077ad	CP2K:GTH_POTENTIALS
+gth Mn LDA q7	28b6a134813b4a73	CP2K:GTH_POTENTIALS
+gth Mn PBE q15	90a9904b05b9eb62	CP2K:GTH_POTENTIALS
+gth Mo BLYP q14	0b71033ed1752856	CP2K:GTH_POTENTIALS
+gth Mo LDA q14	7161ada97515db53	CP2K:GTH_POTENTIALS
+gth Mo LDA q6	a0f8da2690b58621	CP2K:GTH_POTENTIALS
+gth Mo PBE q14	28a94584dd94378e	CP2K:GTH_POTENTIALS
+gth N BLYP q5	2be068402c74bf82	CP2K:GTH_POTENTIALS
+gth N BP q5	e0a8c46ec1dad510	CP2K:GTH_POTENTIALS
+gth N HCTH120 q5	4cba83d2ee08fb78	CP2K:GTH_POTENTIALS
+gth N HCTH407 q5	2ed2a18c76ce2c7d	CP2K:GTH_POTENTIALS
+gth N LDA q5	b5861b9b4fccbf28	CP2K:GTH_POTENTIALS
+gth N OLYP q5	551af9419286719f	CP2K:GTH_POTENTIALS
+gth N PBE q5	d172141032741538	CP2K:GTH_POTENTIALS
+gth Na BLYP q1	c8ac129f405a84e0	CP2K:GTH_POTENTIALS
+gth Na BLYP q9	ff318ccc1f27f024	CP2K:GTH_POTENTIALS
+gth Na BP q1	8ca2bc9aefac634d	CP2K:GTH_POTENTIALS
+gth Na BP q9	7cd54e74b94e0ab4	CP2K:GTH_POTENTIALS
+gth Na LDA q1	2eef3db1f9a926c4	CP2K:GTH_POTENTIALS
+gth Na LDA q9	9f9e22c2eb828fac	CP2K:GTH_POTENTIALS
+gth Na PBE q1	45cd339629a49645	CP2K:GTH_POTENTIALS
+gth Na PBE q9	d7a67c2088f893d8	CP2K:GTH_POTENTIALS
+gth Nb LDA q13	3c901f0970f784c5	CP2K:GTH_POTENTIALS
+gth Nb LDA q5	ab457a438ced68ac	CP2K:GTH_POTENTIALS
+gth Nb PBE q13	3f8e5b57081b5449	CP2K:GTH_POTENTIALS
+gth Nd LDA q14	5c791f10538d01c9	CP2K:GTH_POTENTIALS
+gth Nd PBE q14	20e19cee8f24cbfd	CP2K:GTH_POTENTIALS
+gth Ne BLYP q8	04b5c45050e30214	CP2K:GTH_POTENTIALS
+gth Ne BP q8	fee03f770926dd79	CP2K:GTH_POTENTIALS
+gth Ne LDA q8	04e1e02ed4ac8e56	CP2K:GTH_POTENTIALS
+gth Ne PBE q8	507c6a37a486c8ac	CP2K:GTH_POTENTIALS
+gth Ni BLYP q18	b751de7e9ddc9677	CP2K:GTH_POTENTIALS
+gth Ni BP q18	0d947cfdb57de47b	CP2K:GTH_POTENTIALS
+gth Ni LDA q10	c22dc1d401c77fc2	CP2K:GTH_POTENTIALS
+gth Ni LDA q18	34d2f1765299a585	CP2K:GTH_POTENTIALS
+gth Ni PBE q18	403f6384c0d5c99e	CP2K:GTH_POTENTIALS
+gth No LDA q24	3abe88787179a50b	CP2K:GTH_POTENTIALS
+gth No LDA q42	71da78a679f41c12	CP2K:GTH_POTENTIALS
+gth No PBE q24	1c37bff1d87ce389	CP2K:GTH_POTENTIALS
+gth No PBE q42	d6b0ec02cad8eb55	CP2K:GTH_POTENTIALS
+gth Np LDA q15	87625b0fe30cbae4	CP2K:GTH_POTENTIALS
+gth Np LDA q33	63a0ab34aefd1f23	CP2K:GTH_POTENTIALS
+gth Np PBE q15	cd49e3a2bc86c627	CP2K:GTH_POTENTIALS
+gth Np PBE q33	1706b242cbe43881	CP2K:GTH_POTENTIALS
+gth O BLYP q6	71f226ba2dbacd39	CP2K:GTH_POTENTIALS
+gth O BP q6	3b82f6e44110e74e	CP2K:GTH_POTENTIALS
+gth O HCTH120 q6	e39e48a1770217ff	CP2K:GTH_POTENTIALS
+gth O HCTH407 q6	d783de6d7b5c9075	CP2K:GTH_POTENTIALS
+gth O LDA q6	074505f47f2f0d54	CP2K:GTH_POTENTIALS
+gth O OLYP q6	30ec052e533cb8d2	CP2K:GTH_POTENTIALS
+gth O PBE q6	63290d6e83036e48	CP2K:GTH_POTENTIALS
+gth Os LDA q16	23125d6f0c8571e7	CP2K:GTH_POTENTIALS
+gth Os LDA q8	ab1101f1c4728251	CP2K:GTH_POTENTIALS
+gth Os PBE q16	79e4bcad6693d14f	CP2K:GTH_POTENTIALS
+gth Os PBE q8	f735adeaa0fff0ba	CP2K:GTH_POTENTIALS
+gth P BLYP q5	3fb26b66ea4d64d7	CP2K:GTH_POTENTIALS
+gth P BP q5	ec74b5382b238390	CP2K:GTH_POTENTIALS
+gth P HCTH120 q5	8dff841924484967	CP2K:GTH_POTENTIALS
+gth P LDA q5	5b430327e6089768	CP2K:GTH_POTENTIALS
+gth P OLYP q5	51c3cb2e1a528adb	CP2K:GTH_POTENTIALS
+gth P PBE q5	4170781ab2d3abcc	CP2K:GTH_POTENTIALS
+gth Pa LDA q13	4d7e7f7087f0a878	CP2K:GTH_POTENTIALS
+gth Pa LDA q31	a2ff7a4bbb64a416	CP2K:GTH_POTENTIALS
+gth Pa PBE q13	001e18ff61cd3426	CP2K:GTH_POTENTIALS
+gth Pa PBE q31	e6d8e399df756a75	CP2K:GTH_POTENTIALS
+gth Pb BLYP q4	01169eaf1af9fb87	CP2K:GTH_POTENTIALS
+gth Pb LDA q4	cd33b0d31046c232	CP2K:GTH_POTENTIALS
+gth Pb PBE q14	a669d021040d31a7	CP2K:GTH_POTENTIALS
+gth Pb PBE q4	682f23c9c5627548	CP2K:GTH_POTENTIALS
+gth Pd BLYP q18	01b3f1b6d643c311	CP2K:GTH_POTENTIALS
+gth Pd LDA q10	f23727920eb3b843	CP2K:GTH_POTENTIALS
+gth Pd LDA q18	e1847c01594f1224	CP2K:GTH_POTENTIALS
+gth Pd PBE q10	1321868725fa1b0f	CP2K:GTH_POTENTIALS
+gth Pd PBE q18	b82453824e1e3041	CP2K:GTH_POTENTIALS
+gth Pm LDA q15	263f56c4318f3e0a	CP2K:GTH_POTENTIALS
+gth Pm PBE q15	8168dfb26445d79b	CP2K:GTH_POTENTIALS
+gth Po LDA q6	45994ff4a6cd7e12	CP2K:GTH_POTENTIALS
+gth Po PBE q6	d5b6fd50f6a2d80e	CP2K:GTH_POTENTIALS
+gth Pr LDA q13	7433750ce38b0497	CP2K:GTH_POTENTIALS
+gth Pr PBE q13	b8638df79d6e872e	CP2K:GTH_POTENTIALS
+gth Pt LDA q10	3ff5d58b0a144e1f	CP2K:GTH_POTENTIALS
+gth Pt LDA q18	245bba8a77a28673	CP2K:GTH_POTENTIALS
+gth Pt PBE q10	ec7aabb4f7a68bdb	CP2K:GTH_POTENTIALS
+gth Pt PBE q18	53a73ad6b0d3f142	CP2K:GTH_POTENTIALS
+gth Pu LDA q16	b95bc4b1a664d12d	CP2K:GTH_POTENTIALS
+gth Pu LDA q34	a32f447e70517a86	CP2K:GTH_POTENTIALS
+gth Pu PBE q16	9702d483a741975d	CP2K:GTH_POTENTIALS
+gth Pu PBE q34	6cb55c890e9723ed	CP2K:GTH_POTENTIALS
+gth Rb BLYP q9	fa61edff6fc50f07	CP2K:GTH_POTENTIALS
+gth Rb LDA q1	b8bac0c1ae44fc69	CP2K:GTH_POTENTIALS
+gth Rb LDA q9	4ce855d3a7a25afb	CP2K:GTH_POTENTIALS
+gth Rb PBE q9	5d2d90cd97199f02	CP2K:GTH_POTENTIALS
+gth Re LDA q15	7537113c896103bf	CP2K:GTH_POTENTIALS
+gth Re LDA q7	c58885dc63127230	CP2K:GTH_POTENTIALS
+gth Re PBE q15	685c1fbc24640338	CP2K:GTH_POTENTIALS
+gth Re PBE q7	e1b306bdb968b3cc	CP2K:GTH_POTENTIALS
+gth Rh BLYP q17	72726bced4144eb3	CP2K:GTH_POTENTIALS
+gth Rh LDA q17	515b4adbd32cdea3	CP2K:GTH_POTENTIALS
+gth Rh LDA q9	b26e66c185d0655e	CP2K:GTH_POTENTIALS
+gth Rh PBE q17	62f9546745759a16	CP2K:GTH_POTENTIALS
+gth Rh PBE q9	41938870876ead3e	CP2K:GTH_POTENTIALS
+gth Rn LDA q8	9e82902e751b11f9	CP2K:GTH_POTENTIALS
+gth Rn PBE q8	0e2e13ab1a89fe4b	CP2K:GTH_POTENTIALS
+gth Ru BLYP q16	146d5cb4fe529220	CP2K:GTH_POTENTIALS
+gth Ru BP q16	702cb3151e2edb04	CP2K:GTH_POTENTIALS
+gth Ru LDA q16	af3cb39989234be9	CP2K:GTH_POTENTIALS
+gth Ru LDA q8	3bf517cb76466f75	CP2K:GTH_POTENTIALS
+gth Ru PBE q16	a5844ac2fe57f188	CP2K:GTH_POTENTIALS
+gth Ru PBE q8	2798c8b4445689da	CP2K:GTH_POTENTIALS
+gth S BLYP q6	2e945f0ee57bf9e7	CP2K:GTH_POTENTIALS
+gth S BP q6	b81259c7ce41e053	CP2K:GTH_POTENTIALS
+gth S LDA q6	dcb23b9f5cae4329	CP2K:GTH_POTENTIALS
+gth S OLYP q6	6c7c67c3440744f5	CP2K:GTH_POTENTIALS
+gth S PBE q6	488420de08645373	CP2K:GTH_POTENTIALS
+gth Sb BLYP q5	52ca526cb435e874	CP2K:GTH_POTENTIALS
+gth Sb LDA q5	77d5d52358dd3895	CP2K:GTH_POTENTIALS
+gth Sb PBE q5	235ba65fe34706cf	CP2K:GTH_POTENTIALS
+gth Sc BLYP q11	f920ae5a48d0b493	CP2K:GTH_POTENTIALS
+gth Sc BP q11	7f02a4e6e6d5686f	CP2K:GTH_POTENTIALS
+gth Sc LDA q11	8c364278b466aeb9	CP2K:GTH_POTENTIALS
+gth Sc LDA q3	230c1be5d19a5f5f	CP2K:GTH_POTENTIALS
+gth Sc PBE q11	d02ee1d43ff8248e	CP2K:GTH_POTENTIALS
+gth Se BLYP q6	9bed45b467c33c4b	CP2K:GTH_POTENTIALS
+gth Se BP q6	0f76c7a1926521ca	CP2K:GTH_POTENTIALS
+gth Se LDA q6	cda6400b98a013e3	CP2K:GTH_POTENTIALS
+gth Se PBE q6	2c2a1f221aa59b88	CP2K:GTH_POTENTIALS
+gth Si BLYP q4	006a317360a8f61b	CP2K:GTH_POTENTIALS
+gth Si BP q4	386220f5e31be4ea	CP2K:GTH_POTENTIALS
+gth Si LDA q4	7b591fa97eac0a17	CP2K:GTH_POTENTIALS
+gth Si PBE q4	539af13652c27efc	CP2K:GTH_POTENTIALS
+gth Sm LDA q16	4acb065f902f1f93	CP2K:GTH_POTENTIALS
+gth Sm PBE q16	4fd241d4b4241ffb	CP2K:GTH_POTENTIALS
+gth Sn LDA q4	41c9bbefe345b321	CP2K:GTH_POTENTIALS
+gth Sn PBE q4	f623996615b9193c	CP2K:GTH_POTENTIALS
+gth Sr BLYP q10	ea5d21832888aea9	CP2K:GTH_POTENTIALS
+gth Sr LDA q10	18f32fb495e38a85	CP2K:GTH_POTENTIALS
+gth Sr LDA q2	b338ea35220bb099	CP2K:GTH_POTENTIALS
+gth Sr PBE q10	20331619ed609ba1	CP2K:GTH_POTENTIALS
+gth Ta LDA q13	732dd1dc6164a88a	CP2K:GTH_POTENTIALS
+gth Ta LDA q5	c95cdf917727287c	CP2K:GTH_POTENTIALS
+gth Ta PBE q13	65af4bb25ba1a7a0	CP2K:GTH_POTENTIALS
+gth Ta PBE q5	481eb6e2073b7254	CP2K:GTH_POTENTIALS
+gth Tb LDA q19	9e95efcb6d3c8972	CP2K:GTH_POTENTIALS
+gth Tb PBE q19	7da11e70ec734525	CP2K:GTH_POTENTIALS
+gth Tc LDA q15	f91d7581d184716d	CP2K:GTH_POTENTIALS
+gth Tc LDA q7	d9399b90c62bd9d8	CP2K:GTH_POTENTIALS
+gth Tc PBE q15	024b60bc82ea65e2	CP2K:GTH_POTENTIALS
+gth Te BLYP q6	e9a7e5784f95f344	CP2K:GTH_POTENTIALS
+gth Te BP q6	7a1badb63929d469	CP2K:GTH_POTENTIALS
+gth Te LDA q6	cd605d8fdb108b97	CP2K:GTH_POTENTIALS
+gth Te PBE q6	709a7eb289d3519c	CP2K:GTH_POTENTIALS
+gth Th LDA q12	4db3f2adb187ac12	CP2K:GTH_POTENTIALS
+gth Th LDA q30	c159ba55a23486fe	CP2K:GTH_POTENTIALS
+gth Th PBE q12	71d58044c663f9f8	CP2K:GTH_POTENTIALS
+gth Th PBE q30	846f056f88c1925a	CP2K:GTH_POTENTIALS
+gth Ti BLYP q12	34222f22ec3a3558	CP2K:GTH_POTENTIALS
+gth Ti BP q12	3e13c329fcb41cfa	CP2K:GTH_POTENTIALS
+gth Ti LDA q12	b05f5261c5d7c5fc	CP2K:GTH_POTENTIALS
+gth Ti LDA q4	77be507877219e8b	CP2K:GTH_POTENTIALS
+gth Ti PBE q12	e4fb6c164c50f01a	CP2K:GTH_POTENTIALS
+gth Tl LDA q13	6a0b9d5adfe8afc4	CP2K:GTH_POTENTIALS
+gth Tl LDA q3	91706a62a4e12dce	CP2K:GTH_POTENTIALS
+gth Tl PBE q13	b55198517076d005	CP2K:GTH_POTENTIALS
+gth Tl PBE q3	18cee243abc328d3	CP2K:GTH_POTENTIALS
+gth Tm LDA q23	13867c8b8164ae9e	CP2K:GTH_POTENTIALS
+gth Tm PBE q23	b1e885fd80f430e4	CP2K:GTH_POTENTIALS
+gth U LDA q14	e2faa3e763c3574d	CP2K:GTH_POTENTIALS
+gth U LDA q32	40fe414074b7e1a0	CP2K:GTH_POTENTIALS
+gth U PBE q14	98958dfdf7c70ed6	CP2K:GTH_POTENTIALS
+gth U PBE q32	b96bf774d709a59d	CP2K:GTH_POTENTIALS
+gth V BLYP q13	58392d1dedfe10e4	CP2K:GTH_POTENTIALS
+gth V BP q13	7a1ce75e02c47476	CP2K:GTH_POTENTIALS
+gth V LDA q13	729aa662049ee324	CP2K:GTH_POTENTIALS
+gth V LDA q5	55745af9eabc8a58	CP2K:GTH_POTENTIALS
+gth V PBE q13	cf234306e65dc243	CP2K:GTH_POTENTIALS
+gth W BLYP q14	56096b6c23158eab	CP2K:GTH_POTENTIALS
+gth W LDA q14	bce848fe94e7f496	CP2K:GTH_POTENTIALS
+gth W LDA q6	78a728aa22bb7f83	CP2K:GTH_POTENTIALS
+gth W PBE q14	94f99e2bef0f93d2	CP2K:GTH_POTENTIALS
+gth W PBE q6	9774dd1f6236ddba	CP2K:GTH_POTENTIALS
+gth Xe BLYP q8	a51465d6c1131f3f	CP2K:GTH_POTENTIALS
+gth Xe LDA q8	64aca182b20d0448	CP2K:GTH_POTENTIALS
+gth Xe PBE q8	1708bbe1c7ef45b2	CP2K:GTH_POTENTIALS
+gth Y BLYP q11	53004ee44b976623	CP2K:GTH_POTENTIALS
+gth Y LDA q11	c3d26f90b3cd866e	CP2K:GTH_POTENTIALS
+gth Y LDA q3	825cb094c20cb982	CP2K:GTH_POTENTIALS
+gth Y PBE q11	c4a564fa4eab4e4c	CP2K:GTH_POTENTIALS
+gth Yb LDA q24	00d159f90ff0ec4c	CP2K:GTH_POTENTIALS
+gth Yb PBE q24	b286fd15eaf555da	CP2K:GTH_POTENTIALS
+gth Zn BLYP q12	faeecd8e62c86c5d	CP2K:GTH_POTENTIALS
+gth Zn BLYP q20	2d9c967575891209	CP2K:GTH_POTENTIALS
+gth Zn BP q12	d70b7e3df6172856	CP2K:GTH_POTENTIALS
+gth Zn LDA q12	ab316755a47a4fef	CP2K:GTH_POTENTIALS
+gth Zn LDA q2	ba5c8c3605e4181e	CP2K:GTH_POTENTIALS
+gth Zn LDA q20	bb6e17ede23e225e	CP2K:GTH_POTENTIALS
+gth Zn PBE q12	f079be2403b5426d	CP2K:GTH_POTENTIALS
+gth Zn PBE q20	a41a81449e2721b6	CP2K:GTH_POTENTIALS
+gth Zr BLYP q12	96c51856f6f4f446	CP2K:GTH_POTENTIALS
+gth Zr BP q12	668d872f58c905f2	CP2K:GTH_POTENTIALS
+gth Zr LDA q12	216190d256132174	CP2K:GTH_POTENTIALS
+gth Zr LDA q4	f918a67d5592dd7e	CP2K:GTH_POTENTIALS
+gth Zr PBE q12	be470c6c8604152c	CP2K:GTH_POTENTIALS

@@ -224,7 +224,7 @@ set(ChargeDensityDataPath "CHARGEDENSITY_DATA_PATH=\"${PROJECT_SOURCE_DIR}/src/C
 
 enable_language (Fortran)
 enable_testing()
-# The source audits below (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit, FoldBorrowerAudit) run python3.  Without it each one fails
+# The source audits below (HubInterfaceAudit, BasisDataCensus, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit, FoldBorrowerAudit) run python3.  Without it each one fails
 # in 0.01 s with "python3: command not found", a red that names no fix (stock Ubuntu 26.04 container, lane G 2026-12-06), so it is
 # refused here instead.  Not skipped: a skipped gate reads green.
 find_program(QCHEM_PYTHON3 NAMES python3)
@@ -238,6 +238,11 @@ add_test(NAME InternalReexportAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-
 # the checked-in snapshot; a change fails until the snapshot is regenerated (--update) in a commit citing the design ruling.
 add_test(NAME HubInterfaceAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-hub-interfaces ${PROJECT_SOURCE_DIR}/src
                                         ${PROJECT_SOURCE_DIR}/scripts/hub-interfaces.snapshot)
+# Every basis-file entry and GTH potential against the checked-in, source-verified reference (scripts/basis-census): the 2024-09-26
+# upload carried corrupt DZVP/DZVP2 entries that ran for two years (dzvp2 S, dzvp F and Ru, orb F).  --update re-verifies each entry
+# against its source (the BSE copy in pyscf-env, CP2K's data) and refuses one that disagrees.
+add_test(NAME BasisDataCensus COMMAND ${PROJECT_SOURCE_DIR}/scripts/basis-census ${PROJECT_SOURCE_DIR}/BasisSetData
+                                      ${PROJECT_SOURCE_DIR}/src/Pseudopotential/Data/gth_potentials.json ${PROJECT_SOURCE_DIR}/scripts/basis-census.reference)
 # Every environment variable the library reads must be on the settings reference page (src/Common/Settings.dox) -- D-ENV.
 add_test(NAME SettingsDocAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-settings-doc ${PROJECT_SOURCE_DIR}/src)
 add_test(NAME PPChoiceAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-pp-choice ${PROJECT_SOURCE_DIR}/src)
