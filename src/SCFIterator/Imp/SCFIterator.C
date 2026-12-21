@@ -605,6 +605,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     int holeRun=0, momReleases=0;   // 0h MOM-guard state (per run): consecutive hole iterations + releases
     bool exhaustedStop=false;       // the opt-in ladder-exhaustion stage end (a deliberate early stop, not a cap)
     itsUnphysicalStop.clear();      // set when iteration 1's energy is physically impossible (UnphysicalStop)
+    itsNoDescentStop.clear();       // set when a line search finds E not following its own first-order slope (NoDescentStop)
     itsEnergyFloor={};              // set when a direct-min line search reaches GDM's energy floor (EnergyFloor)
     itsFDFloorAtStop.reset(); itsLastFDFloor.reset(); itsContractionFloorSaid=false;   // FDFloorAtStop: set only by a stop the roundoff floor governed
     itsLineMemoryT=1.0; itsFloorMemoryT=0.0; itsStepCurvature=1.0; itsENoiseLimited=false;
@@ -920,6 +921,13 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             itsIterationCount++;   // match the for-increment the break skips (the -- below assumes it ran)
             break;
         }
+        // E DOES NOT DESCEND ALONG [F,D] (NoDescentStop): this iterate's line search said so; stopped AFTER the row is out, as the refusal above.
+        if (!itsNoDescentStop.empty())
+        {
+            cout << "  *** SCF STOPPED at iteration " << itsIterationCount << ": " << itsNoDescentStop << " ***" << endl;
+            itsIterationCount++;   // match the for-increment the break skips (the -- below assumes it ran)
+            break;
+        }
         // A mixer that ADAPTS its step (the linear D-mixer's [F,D]-keyed α) is told this step's signals and may re-mix the NEXT
         // Fock's D_in from this step's D_out.  The energy is not recomputed: it is E[D_out], which a re-damp does not touch
         // (2026-11-09; it used to be E of the re-mixed, non-idempotent D).  SKIPPED under direct-min: GDM/OT own the update.
@@ -1064,7 +1072,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     }
     // AN SCF THAT ENDS AT ITS CAP IS REPORTED (qchem.SCFCap; user 2026-10-29: "All SCF tests should fail if they hit max
     // iterations") -- the test mains make it a failure of the running test; a production driver installs no hook.
-    if (!itsConverged && !exhaustedStop && !itsStoppedByControl && itsUnphysicalStop.empty())
+    if (!itsConverged && !exhaustedStop && !itsStoppedByControl && itsUnphysicalStop.empty() && itsNoDescentStop.empty())
     {
         std::ostringstream os;
         auto gate=[](const Gate& g){std::ostringstream o; if (g) o << std::scientific << std::setprecision(2) << *g; else o << "off"; return o.str();};
@@ -1295,13 +1303,16 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // Above the floor, nothing changes.
     const double G0=itsAccelerator->GetError();   // [F,D] at the current D: this iteration's BuildFockAndComputeSteps fed it
     double floorFD=0.0, sigmaE=0.0, gapUsed=0.0, capacity=0.0;
+    // E's evaluation noise, the calibrated half of the floor below, defined at ANY gap: the no-descent stop (after the search) margins on it
+    // too, where a hole or a closed gap gives the floor no bound to evaluate.
+    const double sigmaENoise = energyNoise>0.0 ? energyNoise*std::numeric_limits<double>::epsilon()*std::fabs(E0) : 0.0;
     if (energyNoise>0.0)
     {
         const GapInfo gi=HomoLumo(itsWaveFunction.get());
         if (gi.haveHomo && gi.haveLumo && !gi.metallic && !gi.hole && gi.gap>0.0)
         {
             capacity = itsWaveFunction->GetSpinGroup()==SpinGroup::Polarized ? 1.0 : 2.0;
-            sigmaE   = energyNoise*std::numeric_limits<double>::epsilon()*std::fabs(E0);   // the calibrated half
+            sigmaE   = sigmaENoise;   // the calibrated half
             gapUsed  = gi.gap;
             // THE CURVATURE IS MEASURED, NOT ASSUMED (OpenWork [G7] LiCoO2, lane A 2026-12-05).  The bound's Hessian model is the
             // gap, g*Delta; the line search MEASURES the real curvature along the step it takes: the model step is t = 1, so a line
@@ -1391,6 +1402,50 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             std::cout << "[gdm] " << (found ? "DESCENT " : "FALLBACK") << " t=" << std::scientific << setprecision(2)
                       << t << " k=" << k << (onFD ? "  best [F,D]/[F,D](0)=" : "  best(Et-E0)=") << (onFD ? best/G0 : best-E0) << "  (from t0=" << t0 << ", kappa=" << itsStepCurvature
                       << ", floor " << floorFD << ")" << std::endl;
+        }
+        // E DOES NOT DESCEND ALONG [F,D]: STOP (OpenWork "Under an inconsistent H, GDM has no exit", lane A 2026-12-21; user 2026-12-21: "It
+        // should stop and say \"E does not descend along [F,D]: suspect H ≠ dE/dD\"").  Every trial failed to lower E.  At the SMALLEST
+        // trial (12 halvings below the start) the step is deep in its linear regime, and the accelerator states its first-order change
+        // exactly (LinearΔE: 2 g w Re<g_ov, H> times the fraction moved, derived at its declaration).  The measured curvature kappa (the
+        // model's quadratic term, kappa t / 2 of the linear one along a model step) is kept in the prediction, so the model drop is
+        //   drop(t) = -LinearΔE(t) (1 - kappa t / 2).
+        // A consistent H descends there by drop(t) up to E's noise.  When the model promises at least ResolvedDescentSigmas x sigmaE (the
+        // named calibration above: the margin a descent must clear to be RESOLVED) and E did not go down at all, F is not the derivative of
+        // the energy the search measures (doc/Pins.md pin 32a).  MEASURED (LiCoO2 PBE+U k222 TZV2P trim at a coarse pairRoutingEps
+        // 1.47e-4, cloud 20261217-122109): without this the search bailed STALLED onto a mixed step, [F,D] rose 2.3e-4 -> 8.4e-2, and the
+        // [F,D]-acceptance mode then took t = 0 to the cap.  Keyed on this iterate only: its trials, its slope, its sigmaE.  The floor path
+        // (onFD) is exempt by design: there E has no vote.
+        // THE PREDICTION NEEDS F AT THE SEARCH'S OWN START: F was built at the working density (itsCD), and the GDM aufbau re-pick (inside
+        // BuildFockAndComputeSteps, after that build) can swap a whole orbital into the occupied block, so t = 0 then sits on another
+        // manifold and F is not dE/dD there -- the slope is a stale one, not a broken H.  MEASURED (DZVP_Si.LDA_M3_GDM_ARepickedStepMeasuresItsE0,
+        // the Si LDA triplet's re-picks): a predicted 2.1e-8 Ha drop against +4.8e-10 at t 1.6e-4, right after a re-pick.  So the stop
+        // judges only a search whose start IS the Fock's density, to the roundoff of the pseudo-canonical rotation (kSameDensityRoundoff,
+        // the carried E(0)'s gate above).
+        const bool fockIsTheStarts = cd0->GetChangeFrom(*itsCD) <= kSameDensityRoundoff*std::sqrt(cd0->Dot(*cd0));
+        if (!found && !onFD && fockIsTheStarts && sigmaENoise>0.0 && std::isfinite(Et))
+        {
+            const double tMin=2.0*t;   // the last trial: the loop halved once more after it
+            if (const std::optional<double> lin=itsAccelerator->LinearΔE(tMin))
+            {
+                const double firstOrder=-*lin;
+                const double drop=firstOrder*(1.0-0.5*itsStepCurvature*tMin);
+                if (drop>=ResolvedDescentSigmas*sigmaENoise)
+                {
+                    std::ostringstream os;
+                    os << "E does not descend along [F,D]: suspect H ≠ dE/dD -- at the line search's smallest trial t " << std::scientific
+                       << std::setprecision(3) << tMin << " the step predicts a drop of " << drop << " Ha (first order " << firstOrder
+                       << " Ha, measured curvature kappa " << std::defaultfloat << itsStepCurvature << std::scientific << "), E moved "
+                       << std::showpos << (Et-E0) << std::noshowpos << " Ha, sigmaE " << sigmaENoise << " Ha (a resolved drop clears "
+                       << std::defaultfloat << ResolvedDescentSigmas << " sigmaE), at [F,D] " << std::scientific << G0
+                       << ": the Fock matrix is not the derivative of the energy it reports (doc/Pins.md pin 32a) -- To fix this, please run "
+                       << "the per-term finite-difference gate (H against dE/dD, HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_*) "
+                       << "to find the term whose F and energy disagree";
+                    itsNoDescentStop=os.str();
+                    if (trace) std::cout << "[gdm] NO DESCENT: " << itsNoDescentStop << std::endl;
+                    itsWaveFunction->MoveOrbitals(held,0.0,false,mergeTol);   // rewind the trials: the iterate is the search's start
+                    return cd0;
+                }
+            }
         }
         // THE LINE MINIMUM (lane A 2026-11-13, controller ruling (a); doc/SCFRobustnessPlan.md B6(a)).  Halving alone lands on a
         // FIXED FRACTION of the model step, never on the line minimum, and Polak-Ribiere CG needs a near-exact line minimum to stay

@@ -417,6 +417,28 @@ template <class T> bool tSCFIrrepAcceleratorGDM<T>::RejectStep()
     return true;
 }
 
+template <class T> double tSCFIrrepAcceleratorGDM<T>::StepFraction(double t) const
+{
+    double frac = t;                   // t is a fraction of the direction model's step
+    // Trust radius: cap the largest principal rotation angle (cf. ComputeStep).
+    const double amax = (itsSs.size()>0) ? blazem::max(itsSs)*frac : 0.0;
+    // The optimizer evaluates itsTrust/amax past this guard (inf at amax=0), then 0*inf at t=0: a discarded NaN that trips the NaN trap
+    // (doc/Records/FPTrap.md site 3).  max(amax, DBL_MIN) keeps that speculated quotient finite; where the cap applies amax > itsTrust >= 0,
+    // so the max IS amax and the bits are the old ones, for any trust.
+    if (amax>itsTrust) frac *= itsTrust/std::max(amax, std::numeric_limits<double>::min());
+    return frac;
+}
+
+// dE/ds(0) = 2 g w Re<Gradient, H>, times the fraction s the trial at t moves (the declaration derives it).
+template <class T> double tSCFIrrepAcceleratorGDM<T>::LinearΔE(double t) const
+{
+    if (!itsActive) return 0.0;   // PASSIVE (no occupied-virtual pair): its density is 0 or g, whatever its orbitals
+    if (!itsHaveDir) throw std::logic_error("GDM LinearΔE: no direction for this point (the manager's ComputeDirection was not called)");
+    const double w = itsIrrep.sym ? itsIrrep.sym->GetWeight() : 1.0;   // the block's weight in the run's density (1: no symmetry)
+    const double slope = 2.0*double(itsCap)*w*Dot(Gradient(), BlockTangent(mat_t<T>(itsSH)));
+    return slope*StepFraction(t);
+}
+
 // Orbitals at geodesic fraction t of the default step (subject to the trust radius).  With
 // commit=true the orbitals and the CG history are updated (a real step); with commit=false
 // it is a pure trial used to evaluate the energy in a line search.
@@ -429,15 +451,8 @@ template <class T> typename LASolver<T>::UUd_t tSCFIrrepAcceleratorGDM<T>::Orbit
         return itsPassiveStep;
     }
     if (!itsHaveDir) throw std::logic_error("GDM OrbitalsAt: no direction for this point (the manager's ComputeDirection was not called)");
-    rvec_t s=itsSs;
-    double frac = t;                   // t is a fraction of the direction model's step
-    // Trust radius: cap the largest principal rotation angle (cf. ComputeStep).
-    double amax = (s.size()>0) ? blazem::max(s)*frac : 0.0;
-    // The optimizer evaluates itsTrust/amax past this guard (inf at amax=0), then 0*inf at t=0: a discarded NaN that trips the NaN trap
-    // (doc/Records/FPTrap.md site 3).  max(amax, DBL_MIN) keeps that speculated quotient finite; where the cap applies amax > itsTrust >= 0,
-    // so the max IS amax and the bits are the old ones, for any trust.
-    if (amax>itsTrust) frac *= itsTrust/std::max(amax, std::numeric_limits<double>::min());
-    rvec_t theta = s*frac;
+    const double frac = StepFraction(t);   // t, trust-capped
+    rvec_t theta = itsSs*frac;
     blazem::DiagonalMatrix<mat_t<T>> Dc(no),Ds(no);
     for (size_t k=0;k<no;k++){ Dc(k,k)=std::cos(theta[k]); Ds(k,k)=std::sin(theta[k]); }
     // Geodesic Y(t) = Y V cos(theta) V^H + U sin(theta) V^H, with V = itsSVt^H (SVD H = U s itsSVt).
@@ -509,6 +524,13 @@ template <class T> tSCFIrrepAccelerator<T>* SCFAcceleratorGDM::CreateT(const LAS
     }
     return new tSCFIrrepAcceleratorNull<T>(las,qns);
 }
+std::optional<double> SCFAcceleratorGDM::LinearΔE(double t) const
+{
+    double sum=0.0;
+    for (const GDM_Block* b : itsIrreps) sum += b->LinearΔE(t);
+    return sum;
+}
+
 tSCFIrrepAccelerator<double>* SCFAcceleratorGDM::Create(const LASolver<double>* las,const Irrep& qns,int occ)
 { return CreateT(las,qns,occ); }
 tSCFIrrepAccelerator<dcmplx>* SCFAcceleratorGDM::Create(const LASolver<dcmplx>* las,const Irrep& qns,int occ)

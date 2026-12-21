@@ -28,3 +28,5 @@ class BlockedDensityTests;    // src/Calculation/tests/RunPolicyLeak.C -- WHICH 
                                 // direct): the composite's face never names its blocks' realization (D-MUTABLE-STATICS-RUNPOLICY leak).
 class BandsTests;               // src/Calculation/tests/Bands.C -- the band pass at the mesh's own k against the run's own basis and
                                 // Hamiltonian at the converged density (SolidCalculation keeps both private).
+class GDMNoDescentTests;        // src/Calculation/tests/GDMNoDescent.C -- a term whose F carries what its energy does not (H ≠ dE/dD on purpose) is added to
+                                // a prepared MoleculeCalculation's Hamiltonian, so GDM's no-descent stop can be gated end to end.

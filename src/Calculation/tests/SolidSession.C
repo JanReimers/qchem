@@ -431,7 +431,7 @@ TEST(SolidSession, AGeometryRunPairsTheSessionWithAMapThatKeepsItsGroup)
 // FORCES: the session names what is missing, from the point's own Hamiltonian, instead of a blanket refusal -- and spends NO SCF finding
 // out: MissingdE_dR needs the built terms and blocks, not a converged density.  The first point is built to its Hamiltonian, asked and
 // discarded; a later ask reads the point the session holds.  The optimizer over a factory-built run stops on that, named.
-TEST(SolidSession, AForceRequestNamesTheMissingGradientsBeforeAnySCF)
+TEST(SolidSession, AForceRequestNamesTheMissingdE_dRBeforeAnySCF)
 {
     size_t rows=0;
     // Si stretched along [111] (D3d, one free z: the map has a step to take) and IMPOSED on a Becke mesh, a point the session cannot

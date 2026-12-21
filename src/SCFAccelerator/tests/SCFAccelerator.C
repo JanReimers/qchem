@@ -33,6 +33,7 @@ import qchem.LASolver;
 import qchem.Blaze;      // blazem::eigen (the passive block's diagonalization)
 import qchem.Symmetry;
 import qchem.Symmetry.Unit;   // UnitQN: the blocks' irrep (no symmetry), which the stop measure's share reads
+import qchem.Symmetry.Factory;   // BlochFactory: a block with a k weight (the LinearΔE gates)
 
 namespace
 {
@@ -627,4 +628,107 @@ TEST(SCFAcceleratorFactory, AChainMissingAKnobIsRefusedByNameAndAStatedOneBuilds
     stated.ladderSignal=ScheduleSignal::EnergyChange;
     for (Type t : {Type::DIIS, Type::GDM, Type::Ladder})
         EXPECT_NO_THROW(std::unique_ptr<SCFAccelerator>(Factory(t, stated)));
+}
+
+//=== LinearΔE: the first-order energy change GDM predicts, checked against a finite difference of the energy it differentiates ======
+// The CONSISTENT toy: E(D') = w Re Tr(F D') with D' = g Y Y^H, so F is exactly dE/dD' divided by the block's weight w.  The prediction
+// 2 g w Re<g_ov, H> (derived at GDM_Block::LinearΔE) must then equal the slope of E along the trial path to roundoff, for each factor
+// the derivation names: the capacity g (1 per spin, 2 for an unpolarized doublet), the block weight w (1, or a Bloch block's 1/N_mesh)
+// and the scalar (real, complex).  A dropped or doubled factor is off by 2 or by 8, far outside the gate.
+namespace
+{
+template <class T> T ConjT(const T& x) { if constexpr (std::is_same_v<T,double>) return x; else return std::conj(x); }
+template <class T> T Coupling(double re, double im) { if constexpr (std::is_same_v<T,double>) return re+im; else return T(re,im); }
+template <class T> hmat_t<T> IdentityT(size_t n) { hmat_t<T> I(n); for (size_t i=0;i<n;i++) I(i,i)=T(1.0); return I; }
+//! The two gapped Focks (MakeFock / MakeFock2's pattern), complex couplings on a complex block.
+template <class T> hmat_t<T> SlopeFock(bool second)
+{
+    hmat_t<T> F(N);
+    F(0,0)=second ? -2.1 : -2.0;  F(1,1)=second ? -1.4 : -1.5;  F(2,2)=second ? 1.1 : 1.0;  F(3,3)=second ? 1.6 : 1.5;
+    F(2,0)=Coupling<T>(second ? 0.35 : 0.20, second ? 0.12 : 0.05);
+    F(3,1)=Coupling<T>(second ? 0.05 : 0.15, second ? -0.09 : 0.02);
+    F(3,0)=Coupling<T>(second ? 0.10 : 0.00, second ? 0.04 : 0.00);
+    return F;
+}
+//! D' = g sum_k c_k c_k^H over the leading NOCC columns of \a C.
+template <class T> hmat_t<T> DPrimeOf(const mat_t<T>& C, double g)
+{
+    hmat_t<T> D(N);
+    for (size_t i=0;i<N;i++)
+        for (size_t j=0;j<=i;j++)
+        {
+            T v(0.0);
+            for (size_t k=0;k<NOCC;k++) v += C(i,k)*ConjT(C(j,k));
+            D(i,j)=g*v;
+        }
+    return D;
+}
+template <class T> struct SlopeRig
+{
+    GDMParams         params;
+    std::unique_ptr<LASolver<T>> las{LASolver<T>::Factory(qchem::Cholesky)};
+    SCFAcceleratorGDM acc;
+    tSCFIrrepAccelerator<T>* irrep=nullptr;
+    hmat_t<T>         F=SlopeFock<T>(true);   // the Fock the block is ON (seeded on the other one, so the gradient is not zero)
+    double            g, w;
+    SlopeRig(double g_, const Irrep& ir, double trust)
+        : params{ .EngageBelowFD=1e30, .Trust=trust, .TrustBackoff=0.25, .TrustMin=1e-6 }, acc{params, PerBlock, PRCG()}, g(g_)
+        , w(ir.sym ? ir.sym->GetWeight() : 1.0)
+    {
+        las->SetBasisOverlap(IdentityT<T>(N));
+        irrep=acc.Create(las.get(), ir, int(g*NOCC));
+        irrep->UseFD(SlopeFock<T>(false), DPrimeOf<T>(mat_t<T>(IdentityT<T>(N)), g));
+        auto [U,Up,e]=irrep->NextOrbitals();
+        irrep->UseFD(F, DPrimeOf<T>(Up, g));
+        EXPECT_TRUE(irrep->ComputeStep());
+        acc.ComputeDirection();
+    }
+    //! The toy's energy at the trial t (OrbitalsAt moves nothing: commit false).
+    double E(double t)
+    {
+        auto [U,Up,e]=irrep->OrbitalsAt(t,false);
+        const hmat_t<T> D=DPrimeOf<T>(Up, g);
+        double tr=0.0;
+        for (size_t i=0;i<N;i++) for (size_t j=0;j<N;j++) tr += std::real(F(i,j)*D(j,i));
+        return w*tr;
+    }
+};
+//! Richardson on the central difference: slope with O(h^4) truncation.  Roundoff ~ eps |E| / h ~ 1e-12 at h = 1e-3, truncation
+//! ~ h^4 |E^(5)| ~ 1e-12: the gate below (1e-9 relative) sits three orders above both, and a wrong factor misses it by 50% or more.
+template <class T> void ExpectTheSlopeIsTheEnergysFD(double g, const Irrep& ir, const char* what)
+{
+    SlopeRig<T> r(g, ir, /*trust: uncapped at t = 1*/10.0);
+    const std::optional<double> lin=r.acc.LinearΔE(1.0);
+    ASSERT_TRUE(lin.has_value()) << what;
+    const double h=1e-3;
+    auto central=[&](double hh){ return (r.E(hh)-r.E(-hh))/(2.0*hh); };
+    const double fd=(4.0*central(0.5*h)-central(h))/3.0;
+    EXPECT_GT(std::fabs(fd), 1e-3) << what << ": the toy's slope must not vanish, or the gate is vacuous";
+    EXPECT_LT(*lin, 0.0) << what << ": the model step is a descent direction";
+    EXPECT_NEAR(*lin, fd, 1e-9*std::fabs(fd)) << what << ": LinearΔE(1) " << *lin << " vs the finite difference of E " << fd
+                                              << " (g " << g << ", w " << r.w << ")";
+    EXPECT_DOUBLE_EQ(*r.acc.LinearΔE(0.25), 0.25*(*lin)) << what << ": uncapped, the change is linear in t";
+}
+qchem::Irrep BlochBlock() { return qchem::Irrep(Spin::None, qchem::Symmetry::BlochFactory(ivec3_t(2,2,2), ivec3_t(1,0,0))); }
+} //anon
+
+TEST(SCFAcceleratorGDM, LinearΔEIsTheEnergysSlope_RealSpinBlock)          { ExpectTheSlopeIsTheEnergysFD<double>(1.0, Irrep(), "real, g 1, w 1"); }
+TEST(SCFAcceleratorGDM, LinearΔEIsTheEnergysSlope_RealDoubletAtAKPoint)   { ExpectTheSlopeIsTheEnergysFD<double>(2.0, BlochBlock(), "real, g 2, Bloch w"); }
+TEST(SCFAcceleratorGDM, LinearΔEIsTheEnergysSlope_ComplexSpinBlockAtAKPoint) { ExpectTheSlopeIsTheEnergysFD<dcmplx>(1.0, BlochBlock(), "complex, g 1, Bloch w"); }
+TEST(SCFAcceleratorGDM, LinearΔEIsTheEnergysSlope_ComplexDoublet)         { ExpectTheSlopeIsTheEnergysFD<dcmplx>(2.0, Irrep(), "complex, g 2, w 1"); }
+
+TEST(SCFAcceleratorGDM, LinearΔEIsNotVacuousOnTheKWeight)
+{
+    EXPECT_LT(BlochBlock().sym->GetWeight(), 1.0) << "the Bloch block's weight must differ from 1, or the w factor goes unchecked";
+}
+
+// THE TRUST CAP: past it every trial moves the same capped fraction Trust / max(angle), so the prediction stops growing with t.
+TEST(SCFAcceleratorGDM, LinearΔEFollowsTheTrustCap)
+{
+    SlopeRig<double> capped(1.0, Irrep(), /*trust*/1e-3), free(1.0, Irrep(), 10.0);
+    const double l1=*capped.acc.LinearΔE(1.0), lHalf=*capped.acc.LinearΔE(0.5), lFree=*free.acc.LinearΔE(1.0);
+    EXPECT_DOUBLE_EQ(l1, lHalf) << "both capped: the same fraction";
+    EXPECT_LT(std::fabs(l1), 0.1*std::fabs(lFree)) << "the cap shrinks the step";
+    // ...and the capped prediction is still the slope times the fraction actually moved: E(1) - E(0) to first order
+    EXPECT_NEAR(capped.E(1.0)-capped.E(0.0), l1, 0.02*std::fabs(l1)) << "the second-order remainder of a 1e-3 rotation is ~0.1% of it";
 }
