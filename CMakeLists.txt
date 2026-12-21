@@ -368,7 +368,7 @@ set(QCHEM_SLOW_LONG
 list(JOIN QCHEM_SLOW_LONG ":" _qchemSlowLong)
 # RUN CONTROL AT A ctest TIMEOUT (ITMain only; user 2026-11-25: "for ctest runs it would be useful to be able to control ITMain ... we don't
 # need it for the UT* tests").  By default ctest KILLS a timed-out case (SIGKILL: nothing can save); with these properties it sends SIGTERM,
-# waits the grace, then kills.  ITMain's main maps SIGTERM to save-and-stop at the next SCF iteration's end (qchem.FrontEnd.RunControl):
+# waits the grace, then kills.  ITMain's main maps SIGTERM to save-and-stop at the next SCF iteration's end (qchem.RunControlOS):
 # the case still FAILS as a Timeout, but its state is saved and the failure names where.  THE GRACE must cover one iteration plus the
 # save, but ctest REFUSES a grace of 60 s or more (measured, ctest 4.2.3: "TIMEOUT_SIGNAL_GRACE_PERIOD "300" is not less than the maximum
 # of "60" seconds" -- and the case is then Not Run), so 59 s, ctest's ceiling.  The slowest per-iteration walls in the banked logs are up

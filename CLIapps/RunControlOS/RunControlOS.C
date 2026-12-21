@@ -1,4 +1,4 @@
-// File: CLIapps/FrontEnd/RunControlFrontEnd.C  The run-control FRONT END shared by rundeck and ITMain (qchem.RunControl's deliverer).
+// File: CLIapps/RunControlOS/RunControlOS.C  The OS side of run control shared by rundeck and ITMain (qchem.RunControl's deliverer).
 //
 // OpenWork "Run control" (user 2026-11-25); design laneG-runcontrol-design.md, approved 2026-11-25.  Everything here is the front end's
 // business and never the library's: POSIX signals, the control directory under $HOME, the pid address, the heartbeat file.  The library
@@ -13,11 +13,11 @@
 module;
 #include <csignal>
 #include <unistd.h>   // getpid
-export module qchem.FrontEnd.RunControl;
+export module qchem.RunControlOS;
 import std.compat;
 export import qchem.RunControl;
 
-export namespace qchem::frontend
+export namespace qchem
 {
 
 //! \brief Parse ONE control-file line into a command: `threads N [blas M]`, `save-and-stop [PATH]`, `checkpoint [PATH]`, `stop`.
@@ -26,17 +26,17 @@ bool ParseControlLine(const std::string& line, RunCommand& out, std::string& why
 
 //! \brief rundeck's and ITMain's RunControl: the signal flag, the pid-keyed control file, the heartbeat.  ONE per process (the signal
 //! handlers are per process); construct it in \c main.
-class FrontEndRunControl : public RunControl
+class RunControlOS : public RunControl
 {
 public:
     //! \a who: what this process is, for `runctl list` ("rundeck NaF.json -> runs/NaF", "ITMain"); \a dir: the control directory;
     //! \a defaultSave: where a save with no other path goes (rundeck: its run dir's states/; ITMain: \a dir).
-    FrontEndRunControl(std::string who, std::filesystem::path dir, std::string defaultSave);
+    RunControlOS(std::string who, std::filesystem::path dir, std::string defaultSave);
     //! Removes this pid's heartbeat (a clean exit leaves nothing for runctl list to prune), and logs a command that arrived after the
     //! process's last boundary as NOT APPLIED (in \c .control.done and on stderr), so a late `runctl stop` is never silently dropped.
-    ~FrontEndRunControl() override;
-    FrontEndRunControl(const FrontEndRunControl&)=delete;
-    FrontEndRunControl& operator=(const FrontEndRunControl&)=delete;
+    ~RunControlOS() override;
+    RunControlOS(const RunControlOS&)=delete;
+    RunControlOS& operator=(const RunControlOS&)=delete;
 
     //! Install the SIGTERM / SIGINT / SIGUSR1 handlers (only the atomic flag below is touched in them).
     void InstallSignalHandlers();
@@ -62,11 +62,11 @@ private:
     std::time_t           itsStarted;
 };
 
-} // namespace qchem::frontend
+} // namespace qchem
 
 module :private;
 
-namespace qchem::frontend
+namespace qchem
 {
 
 namespace
@@ -75,7 +75,7 @@ namespace
 //!  - WHAT: a stop request a signal delivered (0 none, 1 save-and-stop) not yet seen by Poll.
 //!  - WHY PER-PROCESS: a POSIX signal is delivered to the process and its handler can reach no object; async-signal-safety allows only a
 //!    lock-free atomic store (a mutex, an allocation or a stream in a handler is undefined behaviour).
-//!  - THREAD SAFETY: a lock-free std::atomic, set by the handler and exchanged to 0 by FrontEndRunControl::Poll on the SCF thread.
+//!  - THREAD SAFETY: a lock-free std::atomic, set by the handler and exchanged to 0 by RunControlOS::Poll on the SCF thread.
 //!  It lives in the front end only (rundeck, ITMain); the library never sees it.
 std::atomic<int> g_signalRequest{0};
 static_assert(std::atomic<int>::is_always_lock_free, "a signal handler may only touch a lock-free atomic");
@@ -125,7 +125,7 @@ bool ParseControlLine(const std::string& raw, RunCommand& out, std::string& why)
     return true;
 }
 
-FrontEndRunControl::FrontEndRunControl(std::string who, std::filesystem::path dir, std::string defaultSave)
+RunControlOS::RunControlOS(std::string who, std::filesystem::path dir, std::string defaultSave)
     : itsWho(std::move(who)), itsDir(std::move(dir)), itsDefaultSave(std::move(defaultSave)), itsStarted(std::time(nullptr))
 {
     namespace fs=std::filesystem;
@@ -137,7 +137,7 @@ FrontEndRunControl::FrontEndRunControl(std::string who, std::filesystem::path di
     WriteHeartbeat("");
 }
 
-FrontEndRunControl::~FrontEndRunControl()
+RunControlOS::~RunControlOS()
 {
     namespace fs=std::filesystem;
     std::error_code ec;
@@ -159,7 +159,7 @@ FrontEndRunControl::~FrontEndRunControl()
     fs::remove(itsControl, ec);
 }
 
-void FrontEndRunControl::InstallSignalHandlers()
+void RunControlOS::InstallSignalHandlers()
 {
     struct sigaction once{};
     once.sa_handler=OnStopSignal;
@@ -173,13 +173,13 @@ void FrontEndRunControl::InstallSignalHandlers()
     sigaction(SIGUSR1, &again, nullptr);
 }
 
-void FrontEndRunControl::SetCurrent(const std::string& what)
+void RunControlOS::SetCurrent(const std::string& what)
 {
     std::lock_guard<std::mutex> g(itsLock);
     itsCurrent=what;
 }
 
-std::vector<RunCommand> FrontEndRunControl::Poll()
+std::vector<RunCommand> RunControlOS::Poll()
 {
     namespace fs=std::filesystem;
     std::lock_guard<std::mutex> g(itsLock);
@@ -231,14 +231,14 @@ std::vector<RunCommand> FrontEndRunControl::Poll()
     return cmds;
 }
 
-void FrontEndRunControl::NoteFileError(const std::string& what, const std::error_code& ec)
+void RunControlOS::NoteFileError(const std::string& what, const std::error_code& ec)
 {
     const std::string e=what+" "+itsControl.string()+": "+ec.message();
     if (e!=itsFileError) std::cerr<<"[run control] at poll "<<itsPolls<<": "<<e<<" -- its commands wait until it can be taken"<<std::endl;
     itsFileError=e;
 }
 
-void FrontEndRunControl::WriteHeartbeat(const std::string& lastCommand)
+void RunControlOS::WriteHeartbeat(const std::string& lastCommand)
 {
     namespace fs=std::filesystem;
     const ThreadCounts t=CurrentThreads();
@@ -254,4 +254,4 @@ void FrontEndRunControl::WriteHeartbeat(const std::string& lastCommand)
     fs::rename(tmp, itsProgress, ec);
 }
 
-} // namespace qchem::frontend
+} // namespace qchem

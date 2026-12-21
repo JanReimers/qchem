@@ -24,7 +24,7 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 import qchem.Deck;
-import qchem.FrontEnd.RunControl;   // FrontEndRunControl: runctl, the signals, the heartbeat
+import qchem.RunControlOS;   // RunControlOS: runctl, the signals, the heartbeat
 import qchem.Environment;   // RetiredEnvironmentSet / WarnRetiredEnvironment (D-ENV step 6a)
 import qchem.Reporting;     // report::Run: the driver opens the run the deck is read in
 import qchem.FPTrap;        // the NaN trap: armed once, here, in a QCHEM_FPTRAP tree (doc/Records/FPTrap.md)
@@ -117,7 +117,7 @@ int main(int argc, char** argv)
         // RUN CONTROL: the control directory is the front end's (HOME read here, never in the library); --control-dir overrides it.
         if (controlDir.empty()) { const char* h=std::getenv("HOME"); controlDir=(fs::path(h ? h : ".")/"Code"/"qchem6-runs"/"control").string(); }
         const std::string deckStem=fs::path(deckPath).stem().string();
-        auto control=std::make_shared<qchem::frontend::FrontEndRunControl>(
+        auto control=std::make_shared<qchem::RunControlOS>(
             "rundeck "+deckPath+" -> "+fs::absolute(out).string(), controlDir, (fs::absolute(out)/"states"/(deckStem+".stopped.h5")).string());
         control->InstallSignalHandlers();
         std::cout<<"[rundeck] run control: pid "<<::getpid()<<", commands via scripts/runctl "<<::getpid()<<" ... ("<<control->ControlFile().string()<<")\n";
