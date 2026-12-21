@@ -8,7 +8,7 @@ import qchem.UnitCell;    // the cell a stress is taken in (its volume; CellHalf
 export import qchem.Energy;
 export import qchem.Hamiltonian.Types;
 export import qchem.Hamiltonian.TermRole;   // TermRole / TermRoles: what each term face's Role() answers (user rulings 2026-12-20)
-export import qchem.Hamiltonian.Difference; // TermValues / ΔH: what tHamiltonianAt::MakeTermValues hands out, and their operator-
+export import qchem.Hamiltonian.Difference; // TermValues / ΔH, TermEnergyValues / ΔE: what tHamiltonianAt::MakeTermValues / MakeTermEnergyValues hand out, and their operator-
 export import qchem.Hamiltonian.HubbardEstimator;   // HubbardUEstimator / HubbardEstimate / ACBN0Estimator (DFT+U increment 3, H5)
 export import qchem.Hamiltonian.HubbardUTarget;      // what a U estimator does TO the +U term (LinearResponsePlan §3d Q6)
 export import qchem.Hamiltonian.HubbardChannels;    // the +U projectors a linear response perturbs/measures (LinearResponsePlan R0)
@@ -444,6 +444,11 @@ public:
     //! another (\c operator-, an \c Outcome<ΔH>), which pairs the terms by role.  THE ONE HUB FACE ΔH needs: the walk stays internal.
     //! THROWS unless this view has a composite basis and a density-MATRIX density (a sample holds every block and every energy).
     TermValues<T> MakeTermValues() const;
+    //! \brief THIS HAMILTONIAN'S TERM ENERGIES AT THIS DENSITY, NO BLOCK (user ruling 2026-12-21, option C: "For lane B: I agree with you
+    //! (C)"): every term's roles, label and own energy, whole-system HF terms included, as \c MakeTermValues has them, and no block built.
+    //! For a client that compares energies only; its difference (\c ΔE) has no block face, so asking one for a block does not compile.
+    //! THROWS unless this view has a density-MATRIX density (a seed has no energy).  Needs no composite basis.
+    TermEnergyValues MakeTermEnergyValues() const;
     DensityID ID() const {return itsID;}   //!< by value: one serial, and RefreshFor() returns this view by value (user 2026-12-04, D-WARNINGS 2c)
 private:
     friend class tHamiltonian<T>;
@@ -629,6 +634,8 @@ protected:
     //! The sample behind \c tHamiltonianAt::MakeTermValues, the only caller (PROTECTED: a client asks the refreshed view, so it never
     //! refreshes by hand).  \a cd refreshed for over \a wholeBasis.
     virtual TermValues<T> MakeTermValues(const tbs_t<T>* wholeBasis, const ρ* cd) const=0;
+    //! The energy-only sample behind \c tHamiltonianAt::MakeTermEnergyValues, the only caller (PROTECTED, as \c MakeTermValues).
+    virtual TermEnergyValues MakeTermEnergyValues(const tDM_CD<T>* cd) const=0;
 };
 
 template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const
@@ -663,6 +670,12 @@ template <class T> rmat3d_t tHamiltonianAt<T>::Stress(const BlockedMatrix& W, co
 template <class T> TermValues<T> tHamiltonianAt<T>::MakeTermValues() const
 {
     return itsH->MakeTermValues(itsWholeBasis, itsCD);
+}
+template <class T> TermEnergyValues tHamiltonianAt<T>::MakeTermEnergyValues() const
+{
+    auto* dm=dynamic_cast<const tDM_CD<T>*>(itsCD);   // abstract -> abstract
+    if (!dm) throw std::logic_error("tHamiltonianAt::MakeTermEnergyValues: an energy needs a density-MATRIX density (this one is a seed or a fit)");
+    return itsH->MakeTermEnergyValues(dm);
 }
 template <class T> EnergyBreakdown tHamiltonianAt<T>::GetTotalEnergy() const
 {

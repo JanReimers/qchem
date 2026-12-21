@@ -13,6 +13,13 @@ INLINE FUNCTION BODIES replaced by `;` (a body is implementation, not interface)
 surface.  The rendering is textual, not a compiler's: a body or brace form it misreads can only make the audit stricter (a false
 alarm, visible in the diff), never let a declaration through unseen.
 
+A hub's face is also what it RE-EXPORTS from its own family (controller 2026-12-20, after the ruled TermRole list -- re-exported by
+qchem.Hamiltonian -- could change with the audit green): every non-.Internal. module a hub re-exports whose name lies under the hub's
+library prefix (the first two dotted components: qchem.Hamiltonian.TermRole for qchem.Hamiltonian, qchem.BasisSet.PairWeights for
+qchem.BasisSet.Orbital_1E_IBS), and transitively the family modules those re-export, is rendered too, once each, after the hubs.
+Re-exports from OTHER libraries (qchem.Types, qchem.Symmetry, ...) are not followed: they are not the hub's face, and following them all
+(70 modules, ~2500 lines on 2026-12-20) would make every edit to a shared utility a hub change.
+
 Usage: audit-hub-interfaces SRC_DIR SNAPSHOT [--update]        (ctest: HubInterfaceAudit)
 """
 import difflib
@@ -281,8 +288,38 @@ def interface_units(src, module):
         if m:
             units.append((m.group(1) or '', p))
     if not units:
-        raise SystemExit(f"audit-hub-interfaces: no interface unit for tier-1 hub {module} under {src}")
+        raise SystemExit(f"audit-hub-interfaces: no interface unit for tier-1 hub (or hub re-export) {module} under {src}")
     return sorted(units, key=lambda u: u[0])
+
+
+def family(module):
+    """The library prefix a hub's followed re-exports must lie under: its first two dotted components plus a dot."""
+    return '.'.join(module.split('.')[:2]) + '.'
+
+
+def reexported_modules(src, module):
+    """The named modules (not partitions) the module's interface units re-export."""
+    names = []
+    for _, p in interface_units(src, module):
+        reexports, _ = surface(p)
+        names += [r[len('export import '):-1].strip() for r in reexports]
+    return [n for n in names if not n.startswith(':')]
+
+
+def followed_reexports(src):
+    """{module: [hubs that reach it]} for every family re-export of the hubs, transitively within the hub's family."""
+    reached, queue = {}, [(m, hub) for hub in HUBS for m in reexported_modules(src, hub)]
+    while queue:
+        m, hub = queue.pop(0)
+        if m in HUBS or '.Internal' in m or not m.startswith(family(hub)):
+            continue
+        if m in reached:
+            if hub not in reached[m]:
+                reached[m].append(hub)
+            continue
+        reached[m] = [hub]
+        queue += [(n, hub) for n in reexported_modules(src, m)]
+    return reached
 
 
 def render(src):
@@ -293,6 +330,14 @@ def render(src):
         for part, p in interface_units(src, hub):
             reexports, decls = surface(p)
             out.append(f"### {hub}{part}   ({p.relative_to(src.parent)})")
+            out.extend(reexports)
+            out.extend(decls)
+            out.append("")
+    out += ["# ---- RE-EXPORTED FROM THE HUBS' OWN FAMILIES: part of the protected face too (see the script's docstring) ----", ""]
+    for m, hubs in sorted(followed_reexports(src).items()):
+        for part, p in interface_units(src, m):
+            reexports, decls = surface(p)
+            out.append(f"### {m}{part}   ({p.relative_to(src.parent)})   re-exported by {', '.join(hubs)}")
             out.extend(reexports)
             out.extend(decls)
             out.append("")

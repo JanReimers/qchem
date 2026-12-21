@@ -674,31 +674,20 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
                         {{"reference", R.reference}});
         rpt::Scope hamiltonian("hamiltonian");
         std::unique_ptr<qchem::Hamiltonian::rHamiltonian> hamRef(MakeHamiltonianOn(reference, symmetry));
-        Ham()->RefreshForDensity(BasisView(), d);
-        hamRef->RefreshForDensity(BasisView(), d);
-        const std::vector<qchem::Hamiltonian::TermEnergy> eRun=Ham()->MakeTermEnergies(d), eRef=hamRef->MakeTermEnergies(d);
-        if (eRun.size()!=eRef.size()) throw std::logic_error("MeshAudit: the reference Hamiltonian has a different term list");
-        for (size_t t=0;t<eRun.size();t++)
-        {
-            // Matched by the ENERGY ENTRIES, not the label: a mesh term's description states its own point count, which is what differs.
-            if (eRun[t].entries!=eRef[t].entries)
-                throw std::logic_error("MeshAudit: term "+std::to_string(t)+" reports '"+eRun[t].entries+"' here, '"+eRef[t].entries+"' on the reference");
-            if (!std::isfinite(eRun[t].E) || !std::isfinite(eRef[t].E))   // a NaN term never reads as a small difference (D-NAN-SWALLOW-PROD)
-                throw std::runtime_error("MeshAudit: term '"+eRun[t].label+"' reads E = "+std::to_string(eRun[t].E)+" on the run and "
-                                         +std::to_string(eRef[t].E)+" on the reference -- a non-finite term energy no grid raise can answer");
-            R.terms.push_back({eRun[t].label, eRun[t].entries, 0.0, eRun[t].E-eRef[t].E, eRun[t].E});
-            R.ΔE+=eRun[t].E-eRef[t].E;
-        }
-        // The run's frames, one per spatial block, both spins on it: the solvers the SCF's wave function solved on (ruling Q4; stage c1).
+        // ΔH = H_run[D] − H_ref[D], term by term, paired by role (CleanCode D-TERMS-OMIT-HF step 3c): every term, the whole-system HF
+        // ones included (between two meshes they read 0).  A term with no partner is a broken invariant of the reference's build.
+        auto dh=Ham()->RefreshFor(BasisView(), d).MakeTermValues()-hamRef->RefreshFor(BasisView(), d).MakeTermValues();
+        if (!dh) throw std::logic_error("MeshAudit: the reference Hamiltonian does not pair with the run's: "+dh.Error().details);
+        // The fold's contexts, one per channel in the samples' order (spin outer, basis blocks inner): this run's D, and its frames, one per
+        // spatial block, both spins on it -- the solvers the SCF's wave function solved on (ruling Q4; stage c1).
         const Blocked_LASolver& frames=Frames();
+        std::vector<qchem::Hamiltonian::ΔH<double>::ChannelContext> ctx;
         for (Spin s : SpinIrreps(StateSpin()))
         {
             size_t block=0;
             for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
             {
-                const LASolver<double>& frame=frames.Of<double>(SpatialIrrep(ibs->GetSymt()));
-                const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
-                FoldΔH(Ham()->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D[ibs->GetIrrep(s)].Ref(), 1.0, frame, spin, block, R.terms);
+                ctx.push_back({mat_t<double>(D[ibs->GetIrrep(s)].Ref()), 1.0, &frames.Of<double>(SpatialIrrep(ibs->GetSymt())), std::nullopt});
                 if (lMultipletsOf.size()<=block)   // a block's LMultiplets, once (the spin channels share the blocks); a SALC block is not an AO block
                 {
                     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
@@ -706,6 +695,17 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
                 }
                 ++block;
             }
+        }
+        for (const auto& t : dh->MakeFold(ctx).terms)
+        {
+            if (!std::isfinite(t.E) || !std::isfinite(t.E-t.ΔE))   // a NaN term never reads as a small difference (D-NAN-SWALLOW-PROD)
+                throw std::runtime_error("MeshAudit: term '"+t.label+"' reads E = "+std::to_string(t.E)+" on the run and "
+                                         +std::to_string(t.E-t.ΔE)+" on the reference -- a non-finite term energy no grid raise can answer");
+            GridAuditTerm T{t.label, t.entries, t.maxAbs, t.ΔE, t.E};
+            T.trDdH=t.trDdH; T.sNormDH=t.sNorm;
+            if (t.maxAbs>0.0) T.maxElement={t.spin==Spin::Up ? "up" : t.spin==Spin::Down ? "down" : "none", "", "", t.block, t.i, t.j, t.absD};
+            R.terms.push_back(std::move(T));
+            R.ΔE+=t.ΔE;
         }
     }
     for (auto& t : R.terms) if (t.maxAbsΔH>0.0 && !lMultipletsOf.at(t.maxElement.block).empty())   // the largest element of each term, named
@@ -890,30 +890,27 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
         return;
     }
     const auto t0=std::chrono::steady_clock::now();
-    double Jfit=0.0, Jdelta=0.0;
+    double Jfit=0.0, Jdelta=0.0, residual=0.0;   // residual = J_delta − J_fit, the Hartree terms' ΔE as the pairing reads it
     {
         // A REFERENCE RUN: the delta reference's mesh and term reports go to a nested run, under its own `hamiltonian` (B1), so this
         // run's `hamiltonian` keeps describing what it USED.
         rpt::SubRun run("coulomb fit check "+when, "coulombFitCheck", {{"when", when}, {"reference", "delta"}});
         rpt::Scope hamiltonian("hamiltonian");
-        auto eee=[&](const H::rHamiltonian& h)
-        {
-            double E=0.0; bool found=false;
-            for (const auto& te : h.MakeTermEnergies(d)) if (te.entries=="Eee") { E+=te.E; found=true; }
-            if (!found) throw std::logic_error("MoleculeCalculation::CheckCoulombFit: a density model's Hamiltonian reports no Hartree (Eee) term");
-            return E;
-        };
         H::CoulombRoute deltaRoute=opts.coulomb; deltaRoute.fit=H::CoulombFit::Delta; deltaRoute.auxBasis.clear();
         deltaRoute.metric=H::CoulombMetric::Auto; deltaRoute.constraint=H::ChargeConstraint::Auto;   // the Gaussian fit's axes (V-FIT-AXES) are not the δ route's
         const H::CoulombFitSlot<double> none;   // the delta route reads no fit basis
         const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, deltaRoute, none, nullptr, itsXCShare));   // the run's mesh + Φ
-        ref->RefreshForDensity(BasisView(), d);
-        Jdelta=eee(*ref);
-        Ham()->RefreshForDensity(BasisView(), d);   // a read of the run's own Hartree at d (every iteration refreshes it again)
-        Jfit=eee(*Ham());
+        const H::TermEnergyValues eDelta=ref->RefreshFor(BasisView(), d).MakeTermEnergyValues();
+        // a read of the run's own Hartree at d (every iteration refreshes it again); energies only (user ruling 2026-12-21)
+        const auto diff=eDelta-Ham()->RefreshFor(BasisView(), d).MakeTermEnergyValues();
+        if (!diff) throw std::logic_error("MoleculeCalculation::CheckCoulombFit: the delta route's Hamiltonian does not pair with the run's: "+diff.Error().details);
+        const H::ΔE dJ=diff->Restricted(H::TermRole::Hartree);
+        if (dJ.GetNumTerms()==0) throw std::logic_error("MoleculeCalculation::CheckCoulombFit: a density model's Hamiltonian has no Hartree term");
+        for (const auto& t : dJ.MakeΔE()) Jdelta+=t.E;
+        residual=dJ.MakeTotalΔE();
+        Jfit=Jdelta-residual;
     }
     const double wall=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
-    const double residual=Jdelta-Jfit;
     itsFitResidual=std::fabs(residual);
     const bool over=std::fabs(residual)>target;
     report::FormatGuard keep(std::cout);
@@ -997,39 +994,38 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     for (int round=0; ; round++)
     {
         rpt::Row row("rounds");
-        // Each rung sampled ONCE at this D: every term's energy and every (term, channel) block, keyed by the rung's spelling.
-        struct Probe { std::vector<double> E; std::vector<bool> climbed; std::vector<std::vector<hmat_t<double>>> H; };   // H[term][channel]
+        // Each rung sampled ONCE at this D, keyed by the rung's spelling: on |ΔE| every term's energy alone (a TermEnergyValues, no block
+        // built: user ruling 2026-12-21), on max|ΔH| every term's energy and every (term, channel) block (a TermValues).
+        namespace H=qchem::Hamiltonian;
         const qchem::ChargeDensity::rDM_CD* d=StageDensity();
-        std::map<std::string, Probe> probes;
-        auto sample=[&](const qchem::Hamiltonian::rHamiltonian& h)
+        std::map<std::string, H::TermEnergyValues> probesE;
+        std::map<std::string, H::TermValues<double>> probesH;   // std::map: references stay valid across later inserts
+        auto sample=[&](const qcMesh::MeshParams& m, const H::tHamiltonianAt<double>& h)
         {
-            rpt::Timed timed("scf: mesh pilot sample (each term's energy and matrices on a rung)");   // the cost census: its term buckets nest
-            Probe p;
-            for (const auto& te : h.MakeTermEnergies(d)) { p.E.push_back(te.E); p.climbed.push_back(climbHartree || te.entries!="Eee"); }
-            p.H.resize(p.E.size());
-            for (Spin s : SpinIrreps(StateSpin()))
-                for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
-                {
-                    auto blocks=h.MakeTermMatrices(ibs, s, d);
-                    if (blocks.size()!=p.E.size()) throw std::logic_error("MoleculeCalculation::PilotMesh: a block's term list differs from the energies'");
-                    for (size_t t=0;t<blocks.size();t++) p.H[t].push_back(std::move(blocks[t]));
-                }
-            return p;
+            if (onE)
+            {
+                rpt::Timed timed("scf: mesh pilot sample (each term's energy on a rung)");   // the cost census: its term buckets nest
+                probesE.emplace(MeshName(m), h.MakeTermEnergyValues());
+            }
+            else
+            {
+                rpt::Timed timed("scf: mesh pilot sample (each term's energy and matrices on a rung)");
+                probesH.emplace(MeshName(m), h.MakeTermValues());
+            }
         };
-        Ham()->RefreshForDensity(BasisView(), d);
-        probes.emplace(MeshName(itsSetup->quadratureMesh), sample(*Ham()));
-        auto probe=[&](const qcMesh::MeshParams& m) -> const Probe&
+        sample(itsSetup->quadratureMesh, Ham()->RefreshFor(BasisView(), d));
+        auto ensure=[&](const qcMesh::MeshParams& m)
         {
-            if (auto it=probes.find(MeshName(m)); it!=probes.end()) return it->second;
+            if (onE ? probesE.contains(MeshName(m)) : probesH.contains(MeshName(m))) return;
             // A REFERENCE RUN: its own mesh and fit reports go to a nested run, under its own `hamiltonian` (B1), so this run's
             // `hamiltonian` keeps describing what it USED.
             rpt::Timed timed("scf: mesh pilot reference build (a Hamiltonian on a candidate rung, refreshed)");   // the census: mesh + terms nest
             rpt::SubRun run("mesh pilot reference "+MeshName(m), "gridPilot", {{"mesh", MeshName(m)}});
             rpt::Scope hamiltonian("hamiltonian");
-            const std::unique_ptr<qchem::Hamiltonian::rHamiltonian> h(MakeHamiltonianOn(m));
-            h->RefreshForDensity(BasisView(), d);
+            const std::unique_ptr<H::rHamiltonian> h(MakeHamiltonianOn(m));
+            const auto at=h->RefreshFor(BasisView(), d);
             ++itsPilotCost.referencesBuilt;
-            return probes.emplace(MeshName(m), sample(*h)).first->second;   // std::map: references stay valid across later inserts
+            sample(m, at);
         };
         // The roundoff of a rung's sums (SumRoundoff): its point count bounded ABOVE by atoms x radial x (L+1)^2 (a Lebedev or
         // Gauss-Legendre product rule of degree L has fewer than (L+1)^2 directions), the scale the largest element (or term energy) the mesh
@@ -1038,28 +1034,24 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         auto pointsAtMost=[&](const qcMesh::MeshParams& m){return nAtoms*m.nRadial*double(m.angularDegree+1)*double(m.angularDegree+1);};
         const BeckeMeshDistance distance=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b) -> Outcome<ClimbDifference, ClimbRefusal>
         {
-            const Probe& pa=probe(a);
-            const Probe& pb=probe(b);
-            if (pa.E.size()!=pb.E.size()) throw std::logic_error("MoleculeCalculation::PilotMesh: two meshes hand back different term lists");
+            // H(a) − H(b) term by term, paired by role; the Hartree left out when the mesh cannot size it (HartreeConvergesWithMesh).
+            ensure(a); ensure(b);
+            auto refused=[](const std::string& why)
+                {return std::logic_error("MoleculeCalculation::PilotMesh: two meshes' Hamiltonians do not pair: "+why);};
             double worst=0.0, scale=0.0;
-            for (size_t t=0;t<pa.E.size();t++)
+            if (onE)
             {
-                if (!pa.climbed[t]) continue;   // a Hartree the mesh cannot size (HartreeConvergesWithMesh)
-                if (onE)
-                {
-                    worst=NanMax(worst, std::fabs(pa.E[t]-pb.E[t]));   // a NaN reaches the climb, which refuses it (D-NAN-SWALLOW-PROD)
-                    if (pa.E[t]!=pb.E[t]) scale=qchem::NanMax(scale, qchem::NanMax(std::fabs(pa.E[t]), std::fabs(pb.E[t])));
-                    continue;
-                }
-                for (size_t k=0;k<pa.H[t].size();k++)
-                {
-                    const auto& x=pa.H[t][k]; const auto& y=pb.H[t][k];
-                    for (size_t r=0;r<x.rows();r++) for (size_t q=r;q<x.columns();q++)
-                    {
-                        worst=NanMax(worst, std::fabs(x(r,q)-y(r,q)));
-                        if (x(r,q)!=y(r,q)) scale=qchem::NanMax(scale, qchem::NanMax(std::fabs(x(r,q)), std::fabs(y(r,q))));
-                    }
-                }
+                auto diff=probesE.at(MeshName(a))-probesE.at(MeshName(b));
+                if (!diff) throw refused(diff.Error().details);
+                const H::ΔE de = climbHartree ? std::move(*diff) : diff->Without(H::TermRole::Hartree);
+                for (const auto& t : de.MakeΔE()) { worst=NanMax(worst, std::fabs(t.ΔE)); scale=NanMax(scale, t.scale); }   // a NaN reaches the climb,
+            }
+            else
+            {
+                auto diff=probesH.at(MeshName(a))-probesH.at(MeshName(b));
+                if (!diff) throw refused(diff.Error().details);
+                const H::ΔH<double> dh = climbHartree ? std::move(*diff) : diff->Without(H::TermRole::Hartree);
+                for (const auto& t : dh.MakeMaxAbs()) { worst=NanMax(worst, t.maxAbs); scale=NanMax(scale, t.scale); }   // which refuses it (D-NAN-SWALLOW-PROD)
             }
             return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(worst, SumRoundoff(pointsAtMost(a), scale)+SumRoundoff(pointsAtMost(b), scale)));
         };
