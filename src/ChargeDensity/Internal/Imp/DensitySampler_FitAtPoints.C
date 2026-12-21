@@ -9,6 +9,7 @@ module;
 #include <cassert>
 module qchem.ChargeDensity.Internal.DensitySampler;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.ChargeDensity;
 import qchem.BasisSet.G_FieldEvaluator;
 import qchem.BasisSet.Orbital_1E_IBS;   // the periodic A1 Gamma block's overlap and point values
@@ -76,7 +77,7 @@ rvec_t BallFitSpace::OnRaster(const rvec_t& atPoints) const
 void FitAtPointsDensitySampler::ReportHealth(const rvec_t& rhoP, double N) const
 {
     double minRho=rhoP.size() ? rhoP[0] : 0.0;
-    for (double x : rhoP) minRho=std::min(minRho, x);
+    for (double x : rhoP) minRho=qchem::NanMin(minRho, x);   // a NaN rho is reported, never skipped
     const double dq=Integrate(rhoP)-N;
     const double target=itsAccuracy.target;   // 0 = the run stated no target: report, and warn on a negative density only
     {
@@ -164,7 +165,9 @@ GaussianFitSpace::GaussianFitSpace(const rsmat_t& S, Evaluator eval, BasisSet::F
     rvec_t w; rmat_t V;
     blazem::eigen(Sd, w, V);
     double wmax=0.0;
-    for (size_t k=0;k<n;k++) wmax=std::max(wmax, w[k]);
+    for (size_t k=0;k<n;k++) wmax=qchem::NanMax(wmax, w[k]);
+    if (std::isnan(wmax))   // a NaN would drop no mode and invert the metric anyway (D-NAN-SWALLOW-PROD)
+        throw std::runtime_error("FitAtPointsDensitySampler: the fit metric has a NaN eigenvalue");
     size_t dropped=0;
     for (size_t k=0;k<n;k++) if (w[k]<kMetricRelTol*wmax) dropped++;
     if (dropped)

@@ -12,6 +12,7 @@ module;
 #include <cassert>
 module qchem.ChargeDensity.Internal.DensitySampler;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.RunPolicy;   // XCSourceRoute -- the declared XC-feed deviation (N5), handed in by the setup
 import qchem.ChargeDensity;
@@ -34,9 +35,9 @@ namespace {
 double GroupResidualOf(const rvec_t& rho0, const rvec_t& rho, const rvec_t& m0, const rvec_t& m, const rvec_t& scale)
 {
     double d=0.0, r=0.0;
-    for (size_t g=0; g<rho.size(); g++) d=std::max(d, std::abs(rho0[g]-rho[g]));
-    for (size_t g=0; g<m.size();   g++) d=std::max(d, std::abs(m0[g]-m[g]));
-    for (size_t g=0; g<scale.size(); g++) r=std::max(r, std::abs(scale[g]));
+    for (size_t g=0; g<rho.size(); g++) d=qchem::NanMax(d, std::abs(rho0[g]-rho[g]));   // a NaN density never reads as symmetric
+    for (size_t g=0; g<m.size();   g++) d=qchem::NanMax(d, std::abs(m0[g]-m[g]));
+    for (size_t g=0; g<scale.size(); g++) r=qchem::NanMax(r, std::abs(scale[g]));
     return r>0.0 ? d/r : d;
 }
 } // namespace
