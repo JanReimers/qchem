@@ -16,7 +16,7 @@
 #include "forward.H"
 import qchem.MoleculeCalculation;
 import qchem.AtomCalculation;         // the one-site H = dE/dD gate on the atom facade (its l = 0 radial route)
-import qchem.SolidCalculation;        // the GPW gate: a Bloch basis's MissingGradients
+import qchem.SolidCalculation;        // the GPW gate: a Bloch basis's MissingdE_dR
 import qchem.SCFState;                // SnapshotState (the shared energy-weighted snapshot)
 import qchem.SolidState;              // SolidStateBlocks (the k222 gate asserts its blocks are real)
 import qchem.Materials;
@@ -113,8 +113,8 @@ public:
         f.ops=c.itsMeshSymmetry->MeshOps();
         f.averages=!c.itsMeshSymmetry->AveragesDensityOverOrbits();
         const std::unique_ptr<Hamiltonian::rHamiltonian> h(c.MakeHamiltonianOn(c.itsSetup->quadratureMesh, f));
-        const auto missing=h->MissingGradients(c.BasisView(), c.itsStructure.get());
-        EXPECT_TRUE(missing.empty()) << (missing.empty() ? std::string() : missing.front());
+        const auto missing=h->MissingdE_dR(c.BasisView(), c.itsStructure.get());
+        EXPECT_TRUE(missing.empty()) << (missing.empty() ? std::string() : missing.front().why);
         return h->RefreshFor(c.BasisView(), c.StageDensity()).Forces(c.MakeEnergyWeightedDensity(), c.itsStructure.get());   // the face's own D
     }
     //! The setup's point at the POSITIONS of \a at (V-MESH-FACTORY: a point comes out of the setup's typed builder, with its mesh maker).
@@ -174,15 +174,16 @@ public:
         Wm.Of<double>()=W.D;
         return Forces(c, D, Wm);
     }
-    static std::vector<std::string> MissingGradients(const MoleculeCalculation& c) {return c.Ham()->MissingGradients(c.BasisView(), c.itsStructure.get());}
+    //! The molecule's refusals, as any driver asks them: the Hamiltonian's term gaps, the basis's Pulay need, a kinked partition.
+    static std::vector<std::string> MissingdE_dR(const MoleculeCalculation& c) {return c.MissingdE_dR();}
     static size_t NumBlocks(const MoleculeCalculation& c) {return c.BasisView()->GetNumIBS();}
     //! The solid's: its Hamiltonian's refusals over the Bloch basis (the Pulay sum included), and every term's force or refusal.
-    static std::vector<std::string>        MissingGradients(const SolidCalculation& c) {return c.MissingGradients();}
+    static std::vector<std::string>        MissingdE_dR(const SolidCalculation& c) {return c.MissingdE_dR();}
     static std::vector<Hamiltonian::TermForce> TermForces(const SolidCalculation& c) {return c.ForceTermForces();}
     //! The strain gates' door (CellHalf_Design §5): every term's virial, the whole virial, and every term's energy at a strained cell with
     //! the converged per-block D frozen.
     static std::vector<Hamiltonian::TermVirial> TermVirials(const SolidCalculation& c) {return c.ForceTermVirials();}
-    static std::vector<std::string>            MissingVirials(const SolidCalculation& c) {return c.MissingVirials();}
+    static std::vector<std::string>            MissingdE_dε(const SolidCalculation& c) {return c.MissingdE_dε();}
     static rmat3d_t                            Virial(const SolidCalculation& c) {return c.ForceVirial();}
     static std::vector<Hamiltonian::TermEnergy> FrozenAt(const SolidCalculation& c, const UnitCell& cell) {return c.FrozenTermEnergiesAt(cell);}
     static SavedState SolidFixedD(const SolidCalculation& c) {return c.FixedD();}   //!< the pin-32a gate's D: the run's last iterate
@@ -531,7 +532,7 @@ TEST(ADSpike, ItsDGradientIsTheTermsH)
 // THE HAMILTONIAN'S FORCE (GeometryOptimizationPlan §13; lane B 2026-11-08), layer by layer on the one-electron model E1 (Kinetic + Ven +
 // IonIon, no electron-electron term), where every term has its force: (1) at D = 0 and W = 0 it is the ion-ion force alone; (2) at the
 // converged D with W = 0 it is the terms' Hellmann-Feynman sum, the per-term finite difference at fixed D; (3) with W it is the whole force,
-// the finite difference of the RE-CONVERGED energy (the Pulay term is what makes the fixed-D sum into that).  MissingGradients() is empty
+// the finite difference of the RE-CONVERGED energy (the Pulay term is what makes the fixed-D sum into that).  MissingdE_dR() is empty
 // for E1 and names the electron-electron terms for HF and LDA.
 // ============================================================================================================================
 namespace
@@ -551,7 +552,7 @@ TEST(HamiltonianForces, OnBareNucleiTheForceIsTheIonIonForce)
     const auto setup=MoleculeSetup::Resolve(h2o, {.model=Model::E1, .scf=Tight(), .molecule={.basis="dzvp"}});
     auto c=MoleculeCalculation::Prepare(setup).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->IsConverged());
-    EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c).empty()) << "E1 has every term's force";
+    EXPECT_TRUE(ForceFacadeTests::MissingdE_dR(*c).empty()) << "E1 has every term's force";
     const auto D0=ForceFacadeTests::Zero(ForceFacadeTests::Carry(*c));
     const rvec3vec_t F=ForceFacadeTests::Forces(*c, D0, D0);   // D = 0, W = 0: the electrons contribute nothing
     // E_nn is a closed form, so the FD is limited by its own h²/6 |E‴| ~ 2e-10 at h = 1e-5: 1e-8.
@@ -615,19 +616,19 @@ TEST(HamiltonianForces, MissingGradientsNamesTheTermsWithoutAForce)
     // pullback yet.  It is the ONLY entry on that water run, and it names its term.
     auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA,
         .coulomb={.fit=Hamiltonian::CoulombFit::Delta, .solver=Hamiltonian::CoulombSolver::Analytic}, .molecule={.basis="dzvp"}})).TakeValue();
-    // No SCF: MissingGradients reads the built Hamiltonian and basis only (a converged water here cost 160 s on this solver).
-    const auto missing=ForceFacadeTests::MissingGradients(*c);
+    // No SCF: MissingdE_dR reads the built Hamiltonian and basis only (a converged water here cost 160 s on this solver).
+    const auto missing=ForceFacadeTests::MissingdE_dR(*c);
     for (const auto& m : missing) std::cout << "[forces] missing: " << m << std::endl;
     ASSERT_EQ(missing.size(), 1u) << "exactly the analytic delta Hartree refuses";
     EXPECT_NE(missing[0].find("Hartree"), std::string::npos) << missing[0];
 }
 
 //! NO SILENT INCOMPLETE FORCE ON A GPW BLOCK (controller request 2026-11-09, from lane H's factory wiring).  The danger is a term WITHOUT a
-//! GPW force that answers MissingGradient with "": once its neighbours gain theirs, the force would come back complete-looking and wrong.
+//! GPW force that answers MissingdE_dR with "": once its neighbours gain theirs, the force would come back complete-looking and wrong.
 //! Since 2026-11-19 (lane B, READY 1-4) EVERY GPW term has its force on a FREE run, on the raster XC route and on the Becke mesh alike: the
 //! kinetic, overlap (Pulay) and Hartree pullbacks, the Ewald sum, the three PP terms and XC.  So this gate now holds the remaining refusal to
 //! its NAME: XC on an IMPOSED-symmetry Becke mesh (orbit-rotated grids, a star-averaged ρ) names itself and is the only entry; on the free
-//! runs MissingGradients is empty.  The uniform arm computes every term's force (each one force per atom); the free Becke arm only asks
+//! runs MissingdE_dR is empty.  The uniform arm computes every term's force (each one force per atom); the free Becke arm only asks
 //! (its force costs ~3 mesh builds, gated by the _Long Becke gates below).
 TEST(HamiltonianForces, OnAGPWBlockEveryTermWithoutAPullbackNamesItself)
 {
@@ -642,7 +643,7 @@ TEST(HamiltonianForces, OnAGPWBlockEveryTermWithoutAPullbackNamesItself)
         const char* name= arm==Arm::Uniform ? "uniform" : arm==Arm::Becke ? "Becke" : "Becke imposed";
         o.scf=p; auto c=SolidCalculation::Prepare(SolidSetup::Resolve(Lattice_3D(UnitCell(*mat.cell), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o)).TakeValue(); (void)c->Converge();
         ASSERT_TRUE(c->Result());
-        const auto missing=ForceFacadeTests::MissingGradients(*c);
+        const auto missing=ForceFacadeTests::MissingdE_dR(*c);
         for (const auto& m : missing) std::cout << "[forces] GPW " << name << " missing: " << m << std::endl;
         if (arm==Arm::BeckeImposed)
         {
@@ -669,7 +670,7 @@ TEST(HamiltonianForces, OnAGPWBlockEveryTermWithoutAPullbackNamesItself)
 
 //! THE PLANE-WAVE WHOLE FORCE (doc/GeometryOptimizationPlan.md §13.2; lane B 2026-11-09).  On a plane-wave basis nothing has a centre: the
 //! kinetic, overlap, Hartree (its Coulomb tensor) and XC (the ball fit's overlap tensor) pullbacks are EXACT zeros, the PP terms carry their
-//! structure-factor forces and the ion-ion term its Ewald force.  So every term has its force (MissingGradients() is empty: no Pulay
+//! structure-factor forces and the ion-ion term its Ewald force.  So every term has its force (MissingdE_dR() is empty: no Pulay
 //! entry either, since the overlap pullback is an exact zero), the XC term's is identically zero, and their sum is the whole force: the
 //! Hellmann-Feynman theorem with no basis motion.  Gated against the central difference of the RE-CONVERGED energy at displaced atoms of a
 //! distorted two-atom Si cell (Γ, Ecut 4 Ha).
@@ -693,7 +694,7 @@ TEST(HamiltonianForces, OnPlaneWavesTheWholeForceIsTheFiniteDifferenceOfTheRecon
     };
     const auto c0=run(cell);
     ASSERT_TRUE(c0->Result());
-    const auto missing=ForceFacadeTests::MissingGradients(*c0);
+    const auto missing=ForceFacadeTests::MissingdE_dR(*c0);
     for (const auto& m : missing) ADD_FAILURE() << "a plane-wave term has no force: " << m;
     const auto terms=ForceFacadeTests::TermForces(*c0);
     std::vector<rvec3_t> R; cell.ForEachSite([&](int, const rvec3_t& r, bool){ R.push_back(r); });
@@ -837,7 +838,7 @@ TEST(HamiltonianStress, OnPlaneWavesEachTermsVirialAtFixedDIsItsEnergysStrainFin
 {
     auto c0=SolidCalculation::Prepare(PWStressSetup()).TakeValue(); (void)c0->Converge();
     ASSERT_TRUE(c0->Result());
-    for (const auto& m : ForceFacadeTests::MissingVirials(*c0)) ADD_FAILURE() << "a plane-wave term has no virial: " << m;
+    for (const auto& m : ForceFacadeTests::MissingdE_dε(*c0)) ADD_FAILURE() << "a plane-wave term has no virial: " << m;
     const auto V=ForceFacadeTests::TermVirials(*c0);
     const double h=1e-4;
     std::vector<std::vector<Hamiltonian::TermEnergy>> Ep(9), Em(9);
@@ -919,7 +920,7 @@ TEST(HamiltonianStress, OnAGPWBasisEachTermsVirialAtFixedDIsItsEnergysStrainFini
     const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
     auto c0=SolidCalculation::Prepare(setup).TakeValue(); (void)c0->Converge();
     ASSERT_TRUE(c0->Result());
-    for (const auto& m : ForceFacadeTests::MissingVirials(*c0)) std::cout << "[stress] GPW missing: " << m << std::endl;
+    for (const auto& m : ForceFacadeTests::MissingdE_dε(*c0)) std::cout << "[stress] GPW missing: " << m << std::endl;
     const auto V=ForceFacadeTests::TermVirials(*c0);
     const double h=1e-4;
     std::vector<std::vector<Hamiltonian::TermEnergy>> Ep(9), Em(9);
@@ -1107,7 +1108,7 @@ void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool 
 TEST(HamiltonianForces, OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDifference)          {ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(false);}
 TEST(HamiltonianForces, OnAGPWBasisTheUForceAtFixedDIsItsEnergysFiniteDifference_Pol)                 {ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(true);}
 // The two +U projectors WITHOUT a derivative yet (a matrix square root: S^{1/2} for the site LMultiplets, O^{-1/2} for ortho-atomic) are NAMED by
-// MissingGradients / MissingVirials, never a silent zero force: a relax on them is refused before its first SCF.  Prepared, not converged.
+// MissingdE_dR / MissingdE_dε, never a silent zero force: a relax on them is refused before its first SCF.  Prepared, not converged.
 TEST(HamiltonianForces, TheUProjectorsWithNoDerivativeAreNamedNotZero)
 {
     for (const bool ortho : {true, false})
@@ -1120,7 +1121,7 @@ TEST(HamiltonianForces, TheUProjectorsWithNoDerivativeAreNamedNotZero)
         const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
         auto c=SolidCalculation::Prepare(setup).TakeValue();
         const std::string want = ortho ? "ORTHO-ATOMIC" : "site-LMultiplet";
-        for (const auto& list : {ForceFacadeTests::MissingGradients(*c), ForceFacadeTests::MissingVirials(*c)})
+        for (const auto& list : {ForceFacadeTests::MissingdE_dR(*c), ForceFacadeTests::MissingdE_dε(*c)})
         {
             bool named=false;
             for (const auto& m : list) named = named || (m.find("Hubbard_U")!=std::string::npos && m.find(want)!=std::string::npos);
@@ -1147,8 +1148,8 @@ TEST(HamiltonianForces, OnAFreeBeckeMeshEachTermsForceAndVirialAtFixedDAreItsEne
     const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
     auto c0=SolidCalculation::Prepare(setup).TakeValue(); (void)c0->Converge();
     ASSERT_TRUE(c0->Result());
-    EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c0).empty());
-    EXPECT_TRUE(ForceFacadeTests::MissingVirials(*c0).empty());
+    EXPECT_TRUE(ForceFacadeTests::MissingdE_dR(*c0).empty());
+    EXPECT_TRUE(ForceFacadeTests::MissingdE_dε(*c0).empty());
     const auto F=ForceFacadeTests::TermForces(*c0);
     const auto V=ForceFacadeTests::TermVirials(*c0);
     ASSERT_EQ(F.size(), V.size());
@@ -1226,8 +1227,8 @@ void PBEForceAndVirialAtFixedDAreTheFiniteDifference(const char* what, const PBE
     const auto setup=SolidSetup::Resolve(Lattice_3D(MakeGateCell(g, g.A), kmesh), basis, o);
     auto c0=SolidCalculation::Prepare(setup).TakeValue(); (void)c0->Converge();
     ASSERT_TRUE(c0->Result()) << what;
-    EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c0).empty()) << what << ": every term has its force under PBE";
-    EXPECT_TRUE(ForceFacadeTests::MissingVirials(*c0).empty())   << what << ": every term has its virial under PBE";
+    EXPECT_TRUE(ForceFacadeTests::MissingdE_dR(*c0).empty()) << what << ": every term has its force under PBE";
+    EXPECT_TRUE(ForceFacadeTests::MissingdE_dε(*c0).empty())   << what << ": every term has its virial under PBE";
     const auto F=ForceFacadeTests::TermForces(*c0);
     const auto V=ForceFacadeTests::TermVirials(*c0);
     ASSERT_EQ(F.size(), V.size());
@@ -1677,7 +1678,7 @@ TEST(HamiltonianForces, TheBeckeXCForceAtFixedDIsItsEnergysFiniteDifference)
     // Nothing stated about the Hartree: the route policy's pick (exact J for water); every route has its force.
     auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.model=Model::LDA, .scf=AnyD(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->IsConverged());
-    EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c).empty()) << "LDA water: every term has its force";
+    EXPECT_TRUE(ForceFacadeTests::MissingdE_dR(*c).empty()) << "LDA water: every term has its force";
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
     const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
@@ -1716,7 +1717,7 @@ static void ExpectTheGGAXCForceIsItsEnergysFiniteDifference(const Molecule& mol,
     o.model=Model::PBE; o.scf=AnyD(); o.molecule.basis="dzvp";
     auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(mol, o)).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->IsConverged()) << what;
-    const auto missing=ForceFacadeTests::MissingGradients(*c);
+    const auto missing=ForceFacadeTests::MissingdE_dR(*c);
     for (const auto& m : missing) ADD_FAILURE() << what << ": " << m;
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
@@ -1766,7 +1767,7 @@ TEST(HamiltonianForces, WithTheGGAXCThePBEForceIsTheFiniteDifferenceOfTheReconve
     RunOptions opts{.model=Model::PBE, .molecule={.basis="dzvp"}};
     opts.scf=Tight(); auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, opts)).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->IsConverged());
-    ASSERT_TRUE(ForceFacadeTests::MissingGradients(*c).empty());
+    ASSERT_TRUE(ForceFacadeTests::MissingdE_dR(*c).empty());
     const rvec3vec_t F=ForceFacadeTests::Forces(*c, ForceFacadeTests::Carry(*c), ForceFacadeTests::EnergyWeighted(*c));
     const double h=1e-4;
     rvec3_t sum(0,0,0);
@@ -1798,7 +1799,7 @@ TEST(HamiltonianForces, WithTheBeckeXCTheLDAForceIsTheFiniteDifferenceOfTheRecon
     RunOptions opts{.model=Model::LDA, .coulomb={.auxBasis="A1_coul"}, .molecule={.basis="dzvp"}};   // STATED: the A1_coul Dunlap fit, not the δ default
     opts.scf=Tight(); auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, opts)).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->IsConverged());
-    ASSERT_TRUE(ForceFacadeTests::MissingGradients(*c).empty());
+    ASSERT_TRUE(ForceFacadeTests::MissingdE_dR(*c).empty());
     const rvec3vec_t F=ForceFacadeTests::Forces(*c, ForceFacadeTests::Carry(*c), ForceFacadeTests::EnergyWeighted(*c));
     const double h=1e-4;
     rvec3_t sum(0,0,0);
@@ -1832,7 +1833,7 @@ TEST(HamiltonianForces, TheDeltaHartreeForceAtFixedDIsItsEnergysFiniteDifference
     const Molecule h2o=GetMolecule("H2O");
     auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.model=Model::LDA, .coulomb={.fit=Hamiltonian::CoulombFit::Delta}, .scf=AnyD(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->IsConverged());
-    EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c).empty()) << "LDA water on the δ Hartree: every term has its force";
+    EXPECT_TRUE(ForceFacadeTests::MissingdE_dR(*c).empty()) << "LDA water on the δ Hartree: every term has its force";
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
     const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
@@ -2058,7 +2059,7 @@ TEST(HamiltonianForces, OnTheDeltaHartreeTheLDAForceIsTheFiniteDifferenceOfTheRe
     RunOptions opts{.model=Model::LDA, .coulomb={.fit=Hamiltonian::CoulombFit::Delta}, .molecule={.basis="dzvp"}};   // δ STATED (the route policy would pick exact J)
     opts.scf=Tight(); auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, opts)).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->IsConverged());
-    ASSERT_TRUE(ForceFacadeTests::MissingGradients(*c).empty());
+    ASSERT_TRUE(ForceFacadeTests::MissingdE_dR(*c).empty());
     const rvec3vec_t F=ForceFacadeTests::Forces(*c, ForceFacadeTests::Carry(*c), ForceFacadeTests::EnergyWeighted(*c));
     const double h=1e-4;
     rvec3_t sum(0,0,0);
@@ -2095,7 +2096,7 @@ TEST(HamiltonianForces, TheHFCoulombAndExchangeForcesAtFixedDAreTheirEnergysFini
     {
         auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.spin=spin, .model=Model::HF, .scf=AnyD(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();
         ASSERT_TRUE(c->IsConverged());
-        EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c).empty()) << "every HF term has its force";
+        EXPECT_TRUE(ForceFacadeTests::MissingdE_dR(*c).empty()) << "every HF term has its force";
         const auto D=ForceFacadeTests::Carry(*c);
         const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
         const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
@@ -2220,7 +2221,7 @@ TEST(HamiltonianForces, ASymmetryBlockedRunsForceIsTheUnblockedRunsForce)
         ASSERT_EQ(ForceFacadeTests::NumBlocks(*f), 1u) << what;
         ASSERT_GT(ForceFacadeTests::NumBlocks(*b), 1u) << what << ": the run is blocked";
         EXPECT_NEAR(b->Energy(), f->Energy(), 1e-8) << what << ": the same state";
-        EXPECT_EQ(ForceFacadeTests::MissingGradients(*b), ForceFacadeTests::MissingGradients(*f)) << what;
+        EXPECT_EQ(ForceFacadeTests::MissingdE_dR(*b), ForceFacadeTests::MissingdE_dR(*f)) << what;
 
         const auto Ff=ForceFacadeTests::TermForcesAt(f->SizedSetup(), ForceFacadeTests::Structure_(*f), ForceFacadeTests::Carry(*f));
         const auto Fb=ForceFacadeTests::TermForcesAt(b->SizedSetup(), ForceFacadeTests::Structure_(*b), ForceFacadeTests::Carry(*b));
@@ -2240,7 +2241,7 @@ TEST(HamiltonianForces, ASymmetryBlockedRunsForceIsTheUnblockedRunsForce)
         }
         EXPECT_GE(compared, 3u) << what;
         EXPECT_GT(largest, 1e-2) << what << ": the terms' forces are not trivially small";
-        if (!ForceFacadeTests::MissingGradients(*f).empty()) continue;
+        if (!ForceFacadeTests::MissingdE_dR(*f).empty()) continue;
         const rvec3vec_t Wf=ForceFacadeTests::Forces(*f, ForceFacadeTests::Carry(*f), ForceFacadeTests::EnergyWeighted(*f));
         const rvec3vec_t Wb=ForceFacadeTests::Forces(*b, ForceFacadeTests::Carry(*b), ForceFacadeTests::EnergyWeighted(*b));
         double total=0.0;

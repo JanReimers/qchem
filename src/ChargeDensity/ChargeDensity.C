@@ -88,7 +88,7 @@ public:
     //! THE PULLBACKS of the two sweeps (GeometryOptimizationPlan §13.2), at this fixed density, over EVERY ordered pair of its blocks
     //! (a, b): F[A] = Σ_ab Σ D^a_ij D^b_kl ∂(ij|kl)/∂R_A = ∂Tr(D J[D])/∂R_A (Coulomb), and the same with the exchange tensor,
     //! ∂Tr(D K[D])/∂R_A.  Exchange is same-spin, so its caller hands it ONE spin channel's density (or the folded RHF total).  The basis
-    //! centres move.  THROWS when a block's basis refuses: the term's MissingGradients() names it first.
+    //! centres move.  THROWS when a block's basis refuses: the term's MissingdE_dR() names it first.
     virtual rvec3vec_t DirectPullback  (const Structure* st) const=0;
     virtual rvec3vec_t ExchangePullback(const Structure* st) const=0;
 };

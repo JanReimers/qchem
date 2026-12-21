@@ -54,18 +54,18 @@ std::string Hubbard_U::MissingDerivative(const tbs_t<dcmplx>* bs, const char* wh
     });
     return why;
 }
-std::string Hubbard_U::MissingGradient(const tbs_t<dcmplx>* bs, const Structure*) const {return MissingDerivative(bs, "geometry gradient");}
-std::string Hubbard_U::MissingVirial  (const tbs_t<dcmplx>* bs, const Structure*) const {return MissingDerivative(bs, "virial");}
+std::string Hubbard_U::MissingdE_dR(const tbs_t<dcmplx>* bs, const Structure*) const {return MissingDerivative(bs, "geometry gradient");}
+std::string Hubbard_U::MissingdE_dε  (const tbs_t<dcmplx>* bs, const Structure*) const {return MissingDerivative(bs, "virial");}
 
 template <class U> mat_t<U> Hubbard_U::DerivativeWeight(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D) const
 {
-    if (!PseudoAtomic()) throw std::logic_error("Hubbard_U: a derivative on the site-LMultiplet projector (MissingGradients() names it first)");
+    if (!PseudoAtomic()) throw std::logic_error("Hubbard_U: a derivative on the site-LMultiplet projector (MissingdE_dR() names it first)");
     const Spin chan = (itsGroup==SpinGroup::UnPolarized) ? Spin::None : s;   // as MakeMatrix
     auto it=itsChannels.find(chan);
     if (it==itsChannels.end()) throw std::logic_error("Hubbard_U: a derivative asked for a spin block this term was not built for (SpinIrreps(g))");
     const Channel& ch=it->second;
     const auto* src=dynamic_cast<const BasisSet::AtomCentredOverlapSource<U>*>(bs);
-    if (!src) throw std::logic_error("Hubbard_U: the block has no overlap with the +U projector set (MissingGradients() names it first)");
+    if (!src) throw std::logic_error("Hubbard_U: the block has no overlap with the +U projector set (MissingdE_dR() names it first)");
     const mat_t<U> B=src->MakeAtomCentredOverlap(*itsSet);
     const size_t n=B.rows(), N=B.columns();
     mat_t<U> W(N, N, U(0));
@@ -89,7 +89,7 @@ namespace
 {
 template <class T> T Value(const Outcome<T,AD::NoGradient>& r, const char* what)
 {
-    if (!r) throw std::logic_error(std::string("Hubbard_U::")+what+": "+r.Error().why+" (MissingGradients() / MissingVirials() name it first)");
+    if (!r) throw std::logic_error(std::string("Hubbard_U::")+what+": "+r.Error().why+" (MissingdE_dR() / MissingdE_dε() name it first)");
     return *r;
 }
 } // namespace

@@ -42,13 +42,13 @@ target_link_libraries(gpwprobe PUBLIC qcGPW_Harness qchem qcMath qcCommon blas)
 
 # rundeck: run a periodic SCF from an input DECK (D-ENV step 6): structure NAME + options, --set overrides, a numbered resolved
 # revision written before the run starts.  Thin: all of it is qchem.Deck.
-# qcFrontEnd: the RUN-CONTROL FRONT END rundeck and ITMain share (qchem.FrontEnd.RunControl: signals, the pid-keyed control directory,
+# qcRunControlOS: the OS SIDE OF RUN CONTROL rundeck and ITMain share (qchem.RunControlOS: signals, the pid-keyed control directory,
 # the heartbeat).  Front-end code only: libqchem never links it (the library sees qchem.RunControl's abstract face alone).
-add_library(qcFrontEnd)
-target_sources(qcFrontEnd PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES FrontEnd/RunControlFrontEnd.C)
-target_compile_definitions(qcFrontEnd PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
-set_property(TARGET qcFrontEnd PROPERTY CXX_STANDARD 23)
-target_link_libraries(qcFrontEnd PUBLIC qcCommon)
+add_library(qcRunControlOS)
+target_sources(qcRunControlOS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES RunControlOS/RunControlOS.C)
+target_compile_definitions(qcRunControlOS PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
+set_property(TARGET qcRunControlOS PROPERTY CXX_STANDARD 23)
+target_link_libraries(qcRunControlOS PUBLIC qcCommon)
 
 add_executable(rundeck rundeck.C)
 target_compile_definitions(rundeck PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
@@ -57,7 +57,7 @@ target_include_directories(rundeck PRIVATE
     ${QCHEM_JSON_INCLUDE}
 )
 target_include_directories(rundeck SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
-target_link_libraries(rundeck PUBLIC qcFrontEnd qchem qcMath qcCommon blas)
+target_link_libraries(rundeck PUBLIC qcRunControlOS qchem qcMath qcCommon blas)
 
 # gth2upf: write a QE UPF for one of our GTH pseudopotentials with PP_CHI = our pseudo-atom's orbitals, so
 # pw.x/hp.x (the U oracle, DFT+U increment 3) run the same PP and the same `atomic` Hubbard projector.

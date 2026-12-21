@@ -61,7 +61,7 @@ public:
         te.Add("Edisp", itsResult.energy, EnergyRole::Constant, 0.0);
     }
 
-    virtual std::string MissingGradient(const tbs_t<T>*, const Structure* st) const override
+    virtual std::string MissingdE_dR(const tbs_t<T>*, const Structure* st) const override
     {
         return st ? "" : "Edisp_D3: no structure";
     }
@@ -71,7 +71,7 @@ public:
             throw std::logic_error("Edisp_D3::AddForces: the force array and the evaluated structure differ in atom count");
         for (size_t A=0;A<F.size();A++) F[A]-=itsResult.gradient[A];   // the force is minus the gradient
     }
-    virtual std::string MissingVirial(const tbs_t<T>*, const Structure* st) const override
+    virtual std::string MissingdE_dε(const tbs_t<T>*, const Structure* st) const override
     {
         return st ? "" : "Edisp_D3: no structure";
     }

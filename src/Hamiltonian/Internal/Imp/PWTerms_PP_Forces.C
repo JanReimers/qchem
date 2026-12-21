@@ -5,7 +5,7 @@
 // Each of Ven_PP_Short / Ven_PP_Long / Ven_PP_NonLocal is STATIC and LINEAR in D, E = Tr(D V) (+ the G = 0 alignment N·α, which a fixed
 // D and a fixed cell leave constant), so ∂E/∂τ_a = Tr(D ∂V/∂τ_a): each block's from its Orbital_PP_IBS pullback (the basis owns the
 // structure factor), summed by the density walk.  A real TRIM block inside a complex run is walked through the term's tStatic_PC<double>
-// face, the same body on the real scalar; a basis whose pullback refuses (GPW, a Bloch Gaussian) is a MissingGradients() entry.
+// face, the same body on the real scalar; a basis whose pullback refuses (GPW, a Bloch Gaussian) is a MissingdE_dR() entry.
 module qchem.Hamiltonian.Internal.PWTerms;
 import std.compat;
 import qchem.ChargeDensity;
@@ -32,7 +32,7 @@ template <class Can> std::string Missing(const tbs_t<dcmplx>* bs, const char* wh
 }
 rvec3vec_t Value(const Outcome<rvec3vec_t,AD::NoGradient>& r, const char* who)
 {
-    if (!r) throw std::logic_error(std::string(who)+"::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+    if (!r) throw std::logic_error(std::string(who)+"::Pullback: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
     return *r;
 }
 void Subtract(rvec3vec_t& F, const rvec3vec_t& g, const char* who)
@@ -48,11 +48,11 @@ template <class U> const BasisSet::Orbital_PP_IBS<U>& Need(const tobs_t<U>* b, c
 }
 } // namespace
 
-std::string Ven_PP_Short::MissingGradient(const tbs_t<dcmplx>* bs, const Structure*) const
+std::string Ven_PP_Short::MissingdE_dR(const tbs_t<dcmplx>* bs, const Structure*) const
 {return Missing(bs, "Ven_PP_Short", "species-field pullback", [&](const auto& pp){return pp.CanPullbackSpeciesField(*itsLocal, BasisSet::FieldRange::Short);});}
-std::string Ven_PP_Long::MissingGradient(const tbs_t<dcmplx>* bs, const Structure*) const
+std::string Ven_PP_Long::MissingdE_dR(const tbs_t<dcmplx>* bs, const Structure*) const
 {return Missing(bs, "Ven_PP_Long", "species-field pullback", [&](const auto& pp){return pp.CanPullbackSpeciesField(*itsLocal, BasisSet::FieldRange::Long);});}
-std::string Ven_PP_NonLocal::MissingGradient(const tbs_t<dcmplx>* bs, const Structure*) const
+std::string Ven_PP_NonLocal::MissingdE_dR(const tbs_t<dcmplx>* bs, const Structure*) const
 {return Missing(bs, "Ven_PP_NonLocal", "projector pullback", [&](const auto& pp){return pp.CanPullbackProjectors(*itsSep);});}
 
 // Each Pullback overload (the Bloch block, and a real TRIM block inside a complex run) is the same body on its own scalar.

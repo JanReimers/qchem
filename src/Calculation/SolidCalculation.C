@@ -38,6 +38,7 @@ import qchem.BasisSet;                        // Real_BS (orbital source), Compl
 import qchem.BasisSet.Lattice.BasisSet;    // GPWFactory, GPWParams, MakeRasterLadder, CellImages
 export import qchem.Hamiltonian.HubbardEstimator;   // ACBN0Estimate (EstimateHubbardU), HubbardEstimate (the loop)
 import qchem.Hamiltonian.HubbardHandle;             // the +U handle the friend door reads (ResponseHubbard)
+import qchem.Hamiltonian.Difference;                // ΔH / TermValues: the fixed-D comparison's difference and the run's sample (FixedDPoint)
 export import qchem.Response;                  // ChannelResponse / ResponseFailure (IndependentResponse, LinearResponsePlan R0)
 export import qchem.Response.Solver;           // SelfConsistentResponse / QMeshResponse + KrylovParams (HubbardLinearResponse)
 import qchem.SCFAccelerator.Factory;          // Type, AcceleratorParams, the typed solid door
@@ -748,9 +749,9 @@ public:
     //! hope the two agree.  It is a const view -- the calculation keeps ownership.
     const BasisSet::Complex_BS& Basis() const [[clang::lifetimebound]];
 
-    //! The point's Hamiltonian's \c MissingVirials over its Bloch basis: the terms (and the overlap) without a cell gradient, each named,
+    //! The point's Hamiltonian's \c MissingdE_dε over its Bloch basis: the terms (and the overlap) without a cell gradient, each named,
     //! plus the mesh partition's refusal.  (Public: see \c CalculationImp's geometry derivatives.)
-    std::vector<std::string> MissingVirials() const override;
+    std::vector<std::string> MissingdE_dε() const override;
     //! The stress at the stage's density and its W on \a cell (see \c CalculationImp::MakeStress).
     rmat3d_t   MakeStress() const override;
     //! \brief The point \c MakePoint built, converged (the base's \c ConvergeFrom: cold runs every stage, carried the last) from
@@ -772,7 +773,7 @@ private:
     //!@}
     //! \name THE FORCE GATES' DOOR (src/Calculation/tests/ForceFacade.C; lane B 2026-11-09) -- what the converged run's Hamiltonian says
     //! of its geometry gradient over the Bloch basis: every term's force or its refusal (MakeTermForces).  Friend only.  (The whole list of
-    //! refusals is the public \c MissingGradients / \c MissingVirials since V-PES-ISP step 1: the friend-only doubles are retired.)
+    //! refusals is the public \c MissingdE_dR / \c MissingdE_dε since V-PES-ISP step 1: the friend-only doubles are retired.)
     //!@{
     friend class ::BandsTests;
     //! \name THE BAND GATES' DOOR (src/Calculation/tests/Bands.C): the band engine run on the RUN'S OWN basis and Hamiltonian at the
@@ -841,7 +842,7 @@ private:
     //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP steps 3.3, 3.5): the model's point \a at (its cell, lattice and
     //! basis at R), its basis and meshes built (\c BuildPoint) on the model's setup re-bound for a geometry client, its run rasters
     //! admitted, and its static Hamiltonian (\c BuildHamiltonian, \a startParams being the stage it will start on: the XC sampler's
-    //! density gate reads them).  Nothing is seeded: \c MissingGradients / \c MissingVirials answer here, before any SCF is spent, and
+    //! density gate reads them).  Nothing is seeded: \c MissingdE_dR / \c MissingdE_dε answer here, before any SCF is spent, and
     //! \c ConvergeFrom starts it (the driver moves its carry by \c SolidGeometryModel::DensityCarry).  \a onIteration: the driver's
     //! observer, attached before the point's first iteration.  \a control: the driver's run control, handed over BEFORE the SCF (null:
     //! the process's default).  THROWS \c policy::Refused on resources.  The BO driver's typed door (\c tBOSurface).
@@ -921,15 +922,14 @@ private:
     //! ("gridAudit" | "gridPilot" | "meshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a quadratureMesh: the reference's XC
     //! quadrature (null = the run's own; the pilot's nested Becke audit passes the next ladder rung).  \a ballScale: the reference's density
     //! G-ball cutoff over the run's (1 = the run's own; the pilot's nested ball audit passes 2 -- \c cutoffFactor when the ball is auto,
-    //! \c densityEcut when it is stated).  \a termΔH: when given, also hands back H_run - H_reference for each term whose energy entries
-    //! name a KEY already in the map ("Exc", "Eee"), one matrix per (channel, matching term) in the fold's order -- the climbs' caches
-    //! (\c CalibrateRasters: the Becke climb reads "Exc", the density ball's climb "Eee"), which compare two REFERENCES through the run's.
-    using TermΔH = std::map<std::string, std::vector<hmat_t<dcmplx>>>;
+    //! \c densityEcut when it is stated).  \a keep: when given, also hands back the comparison's ΔH = H_run - H_reference (every term, a
+    //! value: the reference may die) -- the climbs' caches (\c CalibrateRasters: the Becke climb keeps its XC term, the density ball's climb
+    //! its Hartree term), which compare two REFERENCES through the run's: ΔH − ΔH, both against the one run sample of \a at.
     //! \a at: the fixed D and its density on the run's basis (\c MakeFixedDPoint), the caller's, shared by every comparison it makes.
     struct FixedDPoint;
     GridAuditResult CompareAtFixedD(const char* by, const FixedDPoint& at, const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift,
                                     const std::string& reference, const qcMesh::MeshParams* quadratureMesh=nullptr, double ballScale=1.0,
-                                    TermΔH* termΔH=nullptr) const;
+                                    std::optional<qchem::Hamiltonian::ΔH<dcmplx>>* keep=nullptr) const;
     //! The D every fixed-D audit compares at, with each block's overlap on the run's basis: the last iterate's (its wave function), else
     //! the D \c PrepareRestart restored.  THROWS when the run has neither.
     SavedState FixedD() const;
@@ -944,6 +944,10 @@ private:
     {
         SavedState state;                                     //!< the D and each block's overlap on the run's basis (\c FixedD)
         std::unique_ptr<qchem::ChargeDensity::cDM_CD> run;    //!< its density on the run's basis (\c RestoreDensity), never null
+        //! The run's Hamiltonian at this D, sampled ONCE (CleanCode D-TERMS-OMIT-HF step 3c): every comparison's first operand, so two
+        //! comparisons' ΔH share it (the climbs' ΔH − ΔH) and the run's term blocks are built once per point, not once per comparison.
+        std::optional<qchem::Hamiltonian::TermValues<dcmplx>> runTerms;
+        std::vector<hmat_t<dcmplx>> runH;   //!< the run's whole H on each channel (spin outer, blocks inner): the near-null reading's level
     };
     FixedDPoint MakeFixedDPoint() const;
     //! The reference tolerances of a grid audit: every raster demand at what the run's raster DELIVERS plus \a margin.
@@ -1020,7 +1024,7 @@ private:
 //! basis that, at these positions, would lose functions in the ortho step the trim was decided to avoid (ruling Q3: the frozen
 //! basis left its conditioning window -- checked when the setup states an \c orthoTol); a moved cell on a setup with no strain
 //! allowance, or one stretched beyond it (\c CellChange); forces (stress) while the point's Hamiltonian names a term without its
-//! geometry (cell) gradient (\c NoGradient lists them, \c MissingGradients / \c MissingVirials, from the session's current point before any
+//! geometry (cell) gradient (\c NoGradient lists them, \c MissingdE_dR / \c MissingdE_dε, from the session's current point before any
 //! SCF, or the first point once built).  Otherwise a converged point carries −dE/dR and σ at its D and energy-weighted W.  +U is held at the setup's values along the surface (ruling Q5).
 class SolidSession : public tBOSurface<SolidGeometryModel, SolidCalculation>
 {

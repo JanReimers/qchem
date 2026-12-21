@@ -1,4 +1,4 @@
-// File: Calculation/GridAudit.C  The FIXED-D GRID AUDIT's result and its fold, shared by the facades (doc/GeometryOptimizationPlan.md
+// File: Calculation/GridAudit.C  The FIXED-D GRID AUDIT's result and its writer, shared by the facades (doc/GeometryOptimizationPlan.md
 // §14.3; lane B, 2026-11-07).
 //
 // An audit compares one run's Hamiltonian against a REFERENCE Hamiltonian built on finer grids (a finer XC mesh, finer rasters, an
@@ -7,14 +7,13 @@
 // consumes an energy, max|ΔH_ij| against ε for one whose client consumes matrix elements (a surface, forces).
 //
 // The facades own how the reference is BUILT (a molecule rebuilds only the Hamiltonian on the same basis; a solid rebuilds its GPW
-// basis on reference rasters and restores D onto it).  What is common lives here: the result, the per-block fold, and the writer.
+// basis on reference rasters and restores D onto it).  What is common lives here: the result and the writer
+// (the per-block fold is ΔH::MakeFold, qchem.Hamiltonian.Difference; CleanCode D-TERMS-OMIT-HF step 3c).
 // SolidCalculation's own nested copies of these types adopt this module in a follow-up commit (the plan's §14.3 order).
 export module qchem.GridAudit;
 import std.compat;
-import qchem.NanMax;   // NanMax: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
 export import qchem.Structure;                       // Structure, Site (FunctionName)
 export import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet (FunctionName)
-export import qchem.LASolver;                        // LASolver: the run's orthonormal frame (the S-metric norm)
 import qchem.Types;
 import qchem.Reporting;
 
@@ -41,48 +40,6 @@ struct GridAuditResult
     std::vector<GridAuditTerm> terms;      //!< every term, in the Hamiltonian's order (a term the reference did not change reads 0)
     double maxAbsΔH=0.0, ΔE=0.0;           //!< the whole Hamiltonian's (ΔE = E_run - E_reference)
 };
-
-//! \brief Two term lists of one (spin, block) channel, folded into \a terms by position (one term order on both Hamiltonians): the
-//! largest |a_ij - b_ij| and where it sits, the \a weight-ed Re Tr(D ΔH), and the S-metric norm in \a frame = the run's orthonormal
-//! frame for this block (an explicit S⁻¹ loses digits at small λ_min, and would count directions the run dropped).  THROWS when the
-//! two sides' blocks or D do not match function for function.
-template <class M, class DM, class F>
-void FoldΔH(const std::vector<M>& a, const std::vector<M>& b, const DM& D, double weight, const LASolver<F>& frame,
-            const std::string& spin, size_t block, std::vector<GridAuditTerm>& terms)
-{
-    if (a.size()!=terms.size() || b.size()!=terms.size()) throw std::logic_error("GridAudit: a block's term list differs from the energies'");
-    for (size_t t=0;t<a.size();t++)
-    {
-        if (a[t].rows()!=b[t].rows() || a[t].columns()!=b[t].columns())
-            throw std::logic_error("GridAudit: term "+std::to_string(t)+"'s block is "+std::to_string(a[t].rows())+" on the run, "
-                                   +std::to_string(b[t].rows())+" on the reference -- the bases do not match function for function");
-        const size_t n=a[t].rows();
-        if (D.rows()!=n) throw std::logic_error("GridAudit: block "+std::to_string(block)+"'s D does not match its term matrices");
-        mat_t<F> ΔH(n,n);
-        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) ΔH(i,j)=F(a[t](i,j))-F(b[t](i,j));
-        auto& T=terms[t];
-        double tr=0.0, largest=0.0;
-        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) tr+=std::real(F(D(i,j))*ΔH(j,i));
-        T.trDdH.push_back(weight*tr);
-        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
-        {
-            const double d=std::abs(ΔH(i,j));
-            largest=NanMax(largest,d);
-            if (d>T.maxAbsΔH) { T.maxAbsΔH=d; T.maxElement.spin=spin; T.maxElement.block=block; T.maxElement.i=i; T.maxElement.j=j; T.maxElement.absD=std::abs(D(i,j)); }
-        }
-        // A NaN element would read as "identical" (largest 0) and be skipped: said instead, where it is first seen (D-NAN-SWALLOW-PROD).
-        if (std::isnan(largest))
-            throw std::runtime_error("GridAudit: term '"+T.label+"' has a NaN ΔH element in block "+std::to_string(block)+" ("+spin
-                                     +") -- the term went NaN on the run or the reference; no grid raise can answer it");
-        if (largest==0.0) continue;   // a term the reference did not change: identical on both sides
-        hmat_t<F> H(n);
-        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) H(i,j)=ΔH(i,j);
-        const hmat_t<F> X=frame.Transform(H);
-        double f2=0.0;
-        for (size_t i=0;i<X.rows();i++) for (size_t j=0;j<X.columns();j++) f2+=std::norm(X(i,j));
-        T.sNormDH=std::max(T.sNormDH, std::sqrt(f2));
-    }
-}
 
 //! One function of an AO block as a human reads it: its atom, its LMultiplet and l, and the LMultiplet's exponent range.  The LMultiplets' order is the
 //! block's function order (\c AoLMultipletSource).  THROWS when \a f is in no LMultiplet.

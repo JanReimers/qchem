@@ -7,7 +7,7 @@
 // and otherwise renamed after their file (PolHFCase / UnPolHFCase, ...).  The comment that states a test's CLAIM stays above the test.
 // One exception: A_HF_U's fixture `Atom` stays in A_HF_U.C, because exported here it would collide with qchem::Atom (the one-atom
 // structure) in every file that says `using namespace qchem` and names the structure (A_PP's KB oracle does).
-// Not L_PP.C or RunControlFrontEnd.C.
+// Not L_PP.C or RunControlOS.C.
 module;
 #include "gtest/gtest.h"
 export module qchem.Tests.AtomHarness;

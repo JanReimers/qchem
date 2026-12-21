@@ -92,7 +92,7 @@ public:
     //! the mesh's weight response against \f$e\f$.  A folded (unpolarized) block reads the Up field, as \c MakeMatrix does (\f$\zeta=0\f$).
     //! A periodic run's real TRIM block goes through the sampler's periodic face (\c PullbackBlock<double>).
     //!@{
-    virtual std::string MissingGradient(const tbs_t<T>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return PullbackBlock<T>(bs, s, w, st);}
@@ -105,7 +105,7 @@ public:
     //! \f$e\f$ (\c MakeQuadraturePullback's virial) + every block's GGA moment at the fixed \f$\{v,\mathbf w\}\f$ (\c MakeMatrixVirialGGA).
     //! A quadrature whose weights give no response refuses by name (a GGA runs only on the atom-centred δ route, GGARoute).
     //!@{
-    virtual std::string MissingVirial(const tbs_t<T>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override;
     virtual void        AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override;
     virtual rmat3d_t    Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return VirialBlock<T>(bs, s, w, st);}
@@ -122,6 +122,7 @@ protected:
     //! builds each δ's δv and δ𝐰 (V-RESPONSE-STATE stage 2), sampled and gathered through my sampler's \c tTransitionGradientSampler face
     //! (cross-cast: a strategy without it is NAMED here).  ONE body for both block scalars (lane A 2026-12-19).
     virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>*, const ρ* D0) const override;
+    virtual std::string MissingδF_δD() const override;
 private:
     //! The functional's input at my points for \a cd: the sampler's channels and the σ triple built from their gradients.
     GGAInput InputAt(const ρ* cd) const;

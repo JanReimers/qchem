@@ -5,7 +5,6 @@
 // can move between files (into IntegrationTests/<Basis>/<Material>.C) without carrying a helper with it.  Each helper says which
 // tests use it.  Where two files had a same-named helper, the copies were merged only when no test could see a difference, and
 // otherwise renamed after their file (kSymTight / kResponseTight, ...).  The comment that states a test's CLAIM stays above the test.
-// Not M_Umbrella.C: its claim is that `import qchem;` alone suffices.
 module;
 #include "gtest/gtest.h"
 #include <unistd.h>    // getpid: per-process temp names (ctest runs cases in parallel)

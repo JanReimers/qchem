@@ -110,6 +110,8 @@ public:
     virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>*, const std::vector<WeakDirections<T>>&) const override;
     //! \copydoc tHamiltonian::MakeTermValues
     virtual TermValues<T>   MakeTermValues(const tbs_t<T>* wholeBasis, const ρ* cd) const override;
+    //! \copydoc tHamiltonian::MakeTermEnergyValues
+    virtual TermEnergyValues MakeTermEnergyValues(const tDM_CD<T>* cd) const override;
     virtual SpinGroup       GetSpinGroup() const override {return itsSpinGroup;}
     virtual bool            IsRelativistic() const override {return itsIsRelativistic;}
     //! CONJUNCTIVE over the terms -- see the base declaration.  One non-Coulombic term (a PP) invalidates
@@ -137,10 +139,11 @@ public:
     std::optional<HubbardHandle> MakeHubbardHandle() const;
     virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis,
                                                                   const ρ* D0) const override;
+    virtual TermGaps MissingδF_δD() const override;
     // The force fold (GeometryOptimizationPlan §13): Imp/HamiltonianForces.C.
-    virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const override;
+    virtual TermGaps MissingdE_dR(const tbs_t<T>* wholeBasis, const Structure* st) const override;
     virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
-    virtual std::vector<std::string> MissingVirials(const tbs_t<T>* wholeBasis, const Structure* st) const override;
+    virtual TermGaps MissingdE_dε(const tbs_t<T>* wholeBasis, const Structure* st) const override;
     virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
     virtual std::vector<TermForce> MakeTermForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const override;
     virtual std::vector<TermVirial> MakeTermVirials(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const override;

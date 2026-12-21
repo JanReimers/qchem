@@ -201,13 +201,13 @@ public:
     //! set, so the block's \c AtomCentredOverlapSource pullback / virial at that G is the whole answer (the set rides its atoms; an
     //! overlap has no explicit cell dependence).  An unpolarized run's \f$E=2E_\sigma(n_{tot}/2)\f$ gives the same G on the total D.
     //! The site-LMultiplet (LOWDIN, \f$T=S^{1/2}[:,M]\f$) and ORTHO-ATOMIC (\f$T=BO^{-1/2}\f$) projectors need the derivative of a matrix
-    //! square root: not implemented, so \c MissingGradient / \c MissingVirial NAME them (never a silent zero).
+    //! square root: not implemented, so \c MissingdE_dR / \c MissingdE_dε NAME them (never a silent zero).
     //!@{
-    virtual std::string MissingGradient(const tbs_t<dcmplx>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<dcmplx>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const cDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
-    virtual std::string MissingVirial(const tbs_t<dcmplx>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure* st) const override;
     virtual void        AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const override;
     virtual rmat3d_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     virtual rmat3d_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
@@ -224,6 +224,7 @@ public:
     //! asking for it THROWS rather than returning a silently wrong zero.
     //!@{
     virtual std::unique_ptr<const TermLinearisation<dcmplx>> Linearise(const cbs_t* wholeBasis, const ρ* D0) const override;
+    virtual std::string MissingδF_δD() const override;
     //!@}
     //! What a manifold is on a block: its column indices (from the AoLMultipletSource face; throws on a Cartesian
     //! d) and the LMultiplets that carry its angular rep (ALL the selected ones: a LOWDIN manifold is every l LMultiplet).

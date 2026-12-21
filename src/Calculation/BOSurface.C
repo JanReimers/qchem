@@ -4,8 +4,8 @@
 // the fixed-D forces and stress; a DRIVER owns the sequence of R.  This is the Born-Oppenheimer driver: each ConvergeAt converges the
 // electrons at the asked R, seeded from the previous point's density.  Written ONCE (controller 2026-12-17, shape (a)): the template
 // supplies only TYPES -- the model's typed point and the kind's calculation (so Current() stays typed, with no cast) -- and the body uses
-// only kind-neutral faces: the model's (Reference, CheckGeometry, At, the frozen sizing) and CalculationImp's point faces (MissingGradients,
-// MissingVirials, ConvergeFrom, MakeGeometryCarry, MakeForces, MakeStress).  A per-kind need is a face on the model, never a branch here.
+// only kind-neutral faces: the model's (Reference, CheckGeometry, At, the frozen sizing) and CalculationImp's point faces (MissingdE_dR,
+// MissingdE_dε, ConvergeFrom, MakeGeometryCarry, MakeForces, MakeStress).  A per-kind need is a face on the model, never a branch here.
 // The body lives in Imp/BOSurface.C, explicitly instantiated for the solid and the molecule (a closed set).
 export module qchem.BOSurface;
 import std.compat;

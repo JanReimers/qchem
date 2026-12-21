@@ -3,7 +3,7 @@
 //
 // Each of Ven_PP_Short / Ven_PP_Long / Ven_PP_NonLocal is STATIC and LINEAR in D, E = Re Tr(D† V) (+ a local half's G = 0 alignment
 // E_α = N·α/Ω, N the FIXED electron count: Ven_PP_Short::itsNumElectrons), so at fixed D, ∂E/∂ε_ab = Σ_blocks
-// MakeSpeciesFieldVirial / MakeProjectorVirial (the basis owns Ω, G and the structure factor) − δ_ab E_α (α/Ω scales as 1/Ω).  A basis whose virial refuses is a MissingVirials() entry, never a silent zero.
+// MakeSpeciesFieldVirial / MakeProjectorVirial (the basis owns Ω, G and the structure factor) − δ_ab E_α (α/Ω scales as 1/Ω).  A basis whose virial refuses is a MissingdE_dε() entry, never a silent zero.
 module qchem.Hamiltonian.Internal.PWTerms;
 import std.compat;
 import qchem.ChargeDensity;
@@ -30,7 +30,7 @@ template <class Can> std::string Missing(const tbs_t<dcmplx>* bs, const char* wh
 }
 rmat3d_t Value(const Outcome<rmat3d_t,AD::NoGradient>& r, const char* who)
 {
-    if (!r) throw std::logic_error(std::string(who)+"::Virial: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
+    if (!r) throw std::logic_error(std::string(who)+"::Virial: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");
     return *r;
 }
 template <class U> const BasisSet::Orbital_PP_IBS<U>& Need(const tobs_t<U>* b, const char* who)
@@ -47,11 +47,11 @@ void Add(rmat3d_t& V, const rmat3d_t& v, double Ealpha)
 }
 } // namespace
 
-std::string Ven_PP_Short::MissingVirial(const tbs_t<dcmplx>* bs, const Structure*) const
+std::string Ven_PP_Short::MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure*) const
 {return Missing(bs, "Ven_PP_Short", "species-field virial", [&](const auto& pp){return pp.CanVirialSpeciesField(*itsLocal, BasisSet::FieldRange::Short);});}
-std::string Ven_PP_Long::MissingVirial(const tbs_t<dcmplx>* bs, const Structure*) const
+std::string Ven_PP_Long::MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure*) const
 {return Missing(bs, "Ven_PP_Long", "species-field virial", [&](const auto& pp){return pp.CanVirialSpeciesField(*itsLocal, BasisSet::FieldRange::Long);});}
-std::string Ven_PP_NonLocal::MissingVirial(const tbs_t<dcmplx>* bs, const Structure*) const
+std::string Ven_PP_NonLocal::MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure*) const
 {return Missing(bs, "Ven_PP_NonLocal", "projector virial", [&](const auto& pp){return pp.CanVirialProjectors(*itsSep);});}
 
 rmat3d_t Ven_PP_Short::Virial(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
