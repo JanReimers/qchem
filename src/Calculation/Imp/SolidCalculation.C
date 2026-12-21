@@ -5220,8 +5220,8 @@ SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
     if (const auto* row=LastRow()) g.gates=row->Gates();
     g.point.energy=Result() ? Result()->Energy() : 0.0;
     g.point.iterations=Result() ? Result()->IterationCount() : 0;
-    g.missing=MissingGradients();
-    if (stress) for (auto& m : MissingVirials()) g.missing.push_back(std::move(m));
+    g.missing=MissingdE_dR();
+    if (stress) for (auto& m : MissingdE_dε()) g.missing.push_back(std::move(m));
     if (!g.missing.empty()) return g;
     const rvec3vec_t F=MakeForces();
     std::vector<rvec3_t> f(F.size());
@@ -5231,10 +5231,10 @@ SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
     return g;
 }
 
-std::vector<std::string> SolidCalculation::MissingVirials() const
+std::vector<std::string> SolidCalculation::MissingdE_dε() const
 {
-    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingVirials: no Hamiltonian yet");
-    return DerivativeRefusal(Ham()->MissingVirials(BasisView(), itsImp->st.get()), Derivative::Cell);
+    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingdE_dε: no Hamiltonian yet");
+    return DerivativeRefusal(Ham()->MissingdE_dε(BasisView(), itsImp->st.get()), Derivative::Cell);
 }
 
 

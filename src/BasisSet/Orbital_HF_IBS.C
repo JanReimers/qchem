@@ -51,7 +51,7 @@ public:
     //! only -- the caller (a single-spin density) supplies \a Di, \a Dj from one spin channel.
     virtual void AccumulateExchangeBoth(rsmat_t& Ki, rsmat_t& Kj, const smat_t<T>& Di, const smat_t<T>& Dj,
                                         const Orbital_HF_IBS<T>* cd) const=0;
-    //! Can this block give the two pullbacks below against \a other?  CLIENT: the HF terms' MissingGradients() entries.  False exactly
+    //! Can this block give the two pullbacks below against \a other?  CLIENT: the HF terms' MissingdE_dR() entries.  False exactly
     //! when they would refuse.
     virtual bool CanPullbackERI4(const Orbital_HF_IBS<T>* other) const=0;
     //! THE PULLBACKS of the two contractions (GeometryOptimizationPlan §13.2), for the density pair (\a Da on this block, \a Db on

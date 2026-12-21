@@ -23,7 +23,7 @@ const ChargeDensity::DensitySampler* PeriodicOf(const ChargeDensity::tDensitySam
 [[maybe_unused]] const ChargeDensity::DensitySampler* PeriodicOf(const ChargeDensity::tDensitySampler<double>*) {return nullptr;}   // the double instantiation's branch is discarded
 } // namespace
 
-template <class T> std::string tVxc_DFT<T>::MissingVirial(const tbs_t<T>* bs, const Structure*) const
+template <class T> std::string tVxc_DFT<T>::MissingdE_dε(const tbs_t<T>* bs, const Structure*) const
 {
     if (!bs) return "cVxc_DFT: no basis to differentiate";
     if (!itsSampler->HasDilationVirial() && !itsSampler->HasQuadratureResponse())
@@ -56,14 +56,14 @@ template <class T> template <class U> rmat3d_t tVxc_DFT<T>::VirialBlock(const to
             return p->MakeMatrixVirial(bs, v, D, st);
         }
     }();
-    if (!r) throw std::logic_error("tVxc_DFT::Virial: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
+    if (!r) throw std::logic_error("tVxc_DFT::Virial: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");
     return *r;
 }
 
 template <class T> rmat3d_t tVxc_DFT<T>::VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     const auto r=itsSampler->MakeMatrixVirialBlocks(this->Sampled(b, "VirialBlocks"), st);
-    if (!r) throw std::logic_error("tVxc_DFT::VirialBlocks: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
+    if (!r) throw std::logic_error("tVxc_DFT::VirialBlocks: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");
     return *r;
 }
 
@@ -72,7 +72,7 @@ template <class T> void tVxc_DFT<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>* D, 
     if (!(DensityID(D)==itsRefreshed.id))
         throw std::logic_error("tVxc_DFT::AddVirial: the refresh built v_xc for another density (refresh with the basis for D first)");
     if (!itsSampler->HasDilationVirial() && !itsSampler->HasQuadratureResponse())
-        throw std::logic_error("tVxc_DFT::AddVirial: the quadrature gives no quadrature-side virial (MissingVirials() names it first)");
+        throw std::logic_error("tVxc_DFT::AddVirial: the quadrature gives no quadrature-side virial (MissingdE_dε() names it first)");
     // The orbital side, block by block and spin by spin.
     const rmat3d_t orb=D->DM_Virial(this, st);
     for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=orb(a,b);
@@ -81,7 +81,7 @@ template <class T> void tVxc_DFT<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>* D, 
     {
         // An atom-centred mesh: its weights' strain response, contracted against e (its blocks held the weights).
         const auto q=itsSampler->MakeQuadraturePullback(exc, st);
-        if (!q) throw std::logic_error("tVxc_DFT::AddVirial: "+q.Error().why+" (MissingVirials() names it before a stress is asked)");
+        if (!q) throw std::logic_error("tVxc_DFT::AddVirial: "+q.Error().why+" (MissingdE_dε() names it before a stress is asked)");
         for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=q->virial(a,b);
         return;
     }
@@ -105,8 +105,8 @@ template <class T> rvec_t tVxc_DFT<T>::EnergyDensityAt(const ρ* cd) const
     return exc;
 }
 
-template std::string tVxc_DFT<double>::MissingVirial(const tbs_t<double>*, const Structure*) const;
-template std::string tVxc_DFT<dcmplx>::MissingVirial(const tbs_t<dcmplx>*, const Structure*) const;
+template std::string tVxc_DFT<double>::MissingdE_dε(const tbs_t<double>*, const Structure*) const;
+template std::string tVxc_DFT<dcmplx>::MissingdE_dε(const tbs_t<dcmplx>*, const Structure*) const;
 template void tVxc_DFT<double>::AddVirial(rmat3d_t&, const tDM_CD<double>*, const Structure*) const;
 template rmat3d_t tVxc_DFT<double>::VirialBlocks(const ChargeDensity::WeightedBlocks<double>&, const Structure*) const;
 template rmat3d_t tVxc_DFT<dcmplx>::VirialBlocks(const ChargeDensity::WeightedBlocks<dcmplx>&, const Structure*) const;

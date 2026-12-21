@@ -71,9 +71,9 @@ private:
 //! The set as a report prints it, e.g. "{Exchange, Correlation}"; "{}" when empty.
 std::string ToString(const TermRoles& rs);
 
-//! \brief ONE TERM WITHOUT A CAPABILITY (a response, a geometry gradient, a virial): what the Hamiltonian's \c MissingResponse,
-//! \c MissingGradients and \c MissingVirials answer, one per term that lacks the face (user rulings 2026-12-20: "Yes, add
-//! MissingResponse()", then "only if the Role enum can replace the std::string name", then "Right we can still keep the name for
+//! \brief ONE TERM WITHOUT A CAPABILITY (a response, a geometry gradient, a virial): what the Hamiltonian's \c MissingδF_δD,
+//! \c MissingdE_dR and \c MissingdE_dε answer, one per term that lacks the face (user rulings 2026-12-20: "Yes, add
+//! MissingδF_δD()", then "only if the Role enum can replace the std::string name", then "Right we can still keep the name for
 //! reporting").  A caller DECIDES on \c roles (the closed physics list: rigid, no string matching); \c why is the term's own words for
 //! the run report and a refusal message, never parsed.
 struct TermGap

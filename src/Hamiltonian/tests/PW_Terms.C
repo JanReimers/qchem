@@ -393,7 +393,7 @@ TEST(PW_Terms, ThePPAndIonIonForcesAtFixedDAreTheirEnergysFiniteDifference)
     for (size_t t=0;t<terms.size();t++)
     {
         const auto& g=dynamic_cast<const qchem::Hamiltonian::tGeometryGradient_HT<dcmplx>&>(*terms[t].second);
-        EXPECT_EQ(g.MissingGradient(&whole, st.get()), "") << terms[t].first;
+        EXPECT_EQ(g.MissingdE_dR(&whole, st.get()), "") << terms[t].first;
         rvec3vec_t F(R.size(), rvec3_t(0,0,0));
         g.AddForces(F, &cd, st.get());
         const double dh=1e-4; double largest=0.0;

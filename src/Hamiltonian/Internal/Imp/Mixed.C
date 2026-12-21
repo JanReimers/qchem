@@ -112,13 +112,13 @@ template <class Face, class C, class F> void ForEachChild(const C& c, F&& f)
 }
 } //anon
 
-template <class T> std::string tMixedChildren<T>::MissingGradient(const tbs_t<T>* bs, const Structure* st) const
+template <class T> std::string tMixedChildren<T>::MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const
 {
     std::string why;
     auto ask=[&](double, const tGeometryGradient_HT<T>* g, const auto& t)
     {
         if (!why.empty()) return;
-        why = g ? g->MissingGradient(bs,st) : "Hamiltonian mixer: its child '"+NameOf(t)+"' has no force (tGeometryGradient_HT)";
+        why = g ? g->MissingdE_dR(bs,st) : "Hamiltonian mixer: its child '"+NameOf(t)+"' has no force (tGeometryGradient_HT)";
     };
     ForEachChild<tGeometryGradient_HT<T>>(itsStatic,ask); ForEachChild<tGeometryGradient_HT<T>>(itsDynamic,ask); ForEachChild<tGeometryGradient_HT<T>>(itsHF,ask);
     return why;
@@ -127,20 +127,20 @@ template <class T> void tMixedChildren<T>::AddForces(rvec3vec_t& F, const tDM_CD
 {
     auto add=[&](double w, const tGeometryGradient_HT<T>* g, const auto& t)
     {
-        if (!g) throw std::logic_error("Hamiltonian mixer: its child '"+NameOf(t)+"' has no force (MissingGradient says so first)");
+        if (!g) throw std::logic_error("Hamiltonian mixer: its child '"+NameOf(t)+"' has no force (MissingdE_dR says so first)");
         rvec3vec_t f(F.size(), rvec3_t(0.0,0.0,0.0));
         g->AddForces(f,D,st);
         for (size_t a=0;a<F.size();a++) F[a]+=w*f[a];
     };
     ForEachChild<tGeometryGradient_HT<T>>(itsStatic,add); ForEachChild<tGeometryGradient_HT<T>>(itsDynamic,add); ForEachChild<tGeometryGradient_HT<T>>(itsHF,add);
 }
-template <class T> std::string tMixedChildren<T>::MissingVirial(const tbs_t<T>* bs, const Structure* st) const
+template <class T> std::string tMixedChildren<T>::MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const
 {
     std::string why;
     auto ask=[&](double, const tStrainGradient_HT<T>* g, const auto& t)
     {
         if (!why.empty()) return;
-        why = g ? g->MissingVirial(bs,st) : "Hamiltonian mixer: its child '"+NameOf(t)+"' has no virial (tStrainGradient_HT)";
+        why = g ? g->MissingdE_dε(bs,st) : "Hamiltonian mixer: its child '"+NameOf(t)+"' has no virial (tStrainGradient_HT)";
     };
     ForEachChild<tStrainGradient_HT<T>>(itsStatic,ask); ForEachChild<tStrainGradient_HT<T>>(itsDynamic,ask); ForEachChild<tStrainGradient_HT<T>>(itsHF,ask);
     return why;
@@ -149,7 +149,7 @@ template <class T> void tMixedChildren<T>::AddVirial(rmat3d_t& V, const tDM_CD<T
 {
     auto add=[&](double w, const tStrainGradient_HT<T>* g, const auto& t)
     {
-        if (!g) throw std::logic_error("Hamiltonian mixer: its child '"+NameOf(t)+"' has no virial (MissingVirial says so first)");
+        if (!g) throw std::logic_error("Hamiltonian mixer: its child '"+NameOf(t)+"' has no virial (MissingdE_dε says so first)");
         rmat3d_t v(0,0,0, 0,0,0, 0,0,0);   // NOT rmat3d_t(): Matrix3D default-constructs the IDENTITY
         g->AddVirial(v,D,st);
         V+=w*v;
@@ -293,13 +293,13 @@ public:
 };
 } //anon
 
-template <class T> std::string tMixedChildren<T>::MissingLinearisation() const
+template <class T> std::string tMixedChildren<T>::MissingδF_δD() const
 {
     std::ostringstream missing;
     auto ask=[&](const auto& child)
     {
         const auto* r=dynamic_cast<const tResponse_HT<T>*>(&child);
-        const std::string why= r ? r->MissingLinearisation() : std::string("no tResponse_HT capability");
+        const std::string why= r ? r->MissingδF_δD() : std::string("no tResponse_HT capability");
         if (why.empty()) return;
         missing << "\n    ";
         child.Write(missing);
@@ -312,7 +312,7 @@ template <class T> std::string tMixedChildren<T>::MissingLinearisation() const
 
 template <class T> std::unique_ptr<const TermLinearisation<T>> tMixedChildren<T>::Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const
 {
-    if (std::string why=MissingLinearisation(); !why.empty())
+    if (std::string why=MissingδF_δD(); !why.empty())
         throw std::logic_error("Hamiltonian mixer: "+why+"\n  so the mixer has no response");
     auto out=std::make_unique<MixedLinearisation<T>>();
     auto add=[&](double w, const auto& child) {out->parts.emplace_back(w, dynamic_cast<const tResponse_HT<T>&>(child).Linearise(wholeBasis,D0));};

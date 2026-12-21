@@ -245,7 +245,7 @@ TEST(MoleculeSession, RefusalsAreOutcomesAndAWrongCountThrows)
     const std::vector<rvec3_t> R=pes.Reference().R;
     auto F=pes.ConvergeAt(std::nullopt, R, {.forces=true});
     ASSERT_FALSE(F); EXPECT_EQ(F.Error().why, PESFailure::Why::NoGradient);
-    EXPECT_NE(F.Error().details.find("MissingGradients"), std::string::npos) << F.Error().details;
+    EXPECT_NE(F.Error().details.find("MissingdE_dR"), std::string::npos) << F.Error().details;
     EXPECT_EQ(pes.Current(), nullptr) << "refused before any SCF: no point was kept";
     auto S=pes.ConvergeAt(std::nullopt, R, {.stress=true});
     ASSERT_FALSE(S); EXPECT_EQ(S.Error().why, PESFailure::Why::NoGradient) << "a molecule has no cell to strain";

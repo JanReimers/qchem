@@ -58,7 +58,7 @@ public:
     //! \name THE q-SLOPE beside \c ValueQ (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10, the derivative version beside an
     //! existing method): \f$d\tilde v_Z/d(q^2)\f$ for the given range, \f$q>0\f$.  CLIENT: a periodic basis's strain derivative of the field's
     //! matrix (a homogeneous strain moves every \f$|\Delta G|^2\f$).  \c CanSlopeQ is false exactly when \c SlopeQ throws: a field with no
-    //! closed-form slope keeps its matrix, and its stress is a named \c MissingVirials() entry.
+    //! closed-form slope keeps its matrix, and its stress is a named \c MissingdE_dε() entry.
     //!@{
     virtual bool   CanSlopeQ() const {return false;}
     virtual double SlopeQ(int, double, FieldRange) const

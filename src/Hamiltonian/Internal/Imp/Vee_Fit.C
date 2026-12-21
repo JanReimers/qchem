@@ -214,7 +214,7 @@ private:
 
 std::unique_ptr<const TermLinearisation<dcmplx>> Vee_Response::Linearise(const cbs_t*, const ρ*) const
 {
-    if (std::string why=MissingLinearisation(); !why.empty()) throw std::logic_error("Vee_Response: "+why);
+    if (std::string why=MissingδF_δD(); !why.empty()) throw std::logic_error("Vee_Response: "+why);
     return std::make_unique<VeeLinearisation>(itsFitBasis);
 }
 

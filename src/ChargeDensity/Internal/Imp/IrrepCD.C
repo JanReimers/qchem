@@ -131,7 +131,7 @@ template <class Leaf> rvec3vec_t IrrepCD_HFPair<Leaf>::CompletePullback(const rs
     if (!bs_j) throw std::logic_error("IrrepCD::CompletePullback: this block's basis has no HF contraction face");
     const auto r = exchange ? bs_i->MakeExchangePullback(Di, self().itsDensityMatrix, bs_j, st)
                             : bs_i->MakeDirectPullback  (Di, self().itsDensityMatrix, bs_j, st);
-    if (!r) throw std::logic_error("IrrepCD: "+r.Error().why+" (the HF term's MissingGradients() names it before a force is asked)");
+    if (!r) throw std::logic_error("IrrepCD: "+r.Error().why+" (the HF term's MissingdE_dR() names it before a force is asked)");
     return *r;
 }
 

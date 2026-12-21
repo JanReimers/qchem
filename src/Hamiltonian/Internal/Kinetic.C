@@ -75,7 +75,7 @@ public:
     }
 
     // --- the force (GeometryOptimizationPlan §13.2): E = ½ Tr(D K) at fixed D, so ∂E/∂R = ½ Tr(D ∂K/∂R), each block's from its basis face ---
-    virtual std::string MissingGradient(const tbs_t<T>* bs, const Structure*) const override
+    virtual std::string MissingdE_dR(const tbs_t<T>* bs, const Structure*) const override
     {
         if (!bs) return "Kinetic: no basis to differentiate";
         std::string why;
@@ -94,7 +94,7 @@ public:
 
     // --- the virial (CellHalf_Design §5): E = ½ Tr(D K) at fixed D, so ∂E/∂ε = ½ Σ_blocks MakeKineticVirial(D).  Kinetic carries no explicit
     // cell dependence beyond its functions' (channel A only: Gaussians keep their shape; a plane-wave block's channel B is its own face's).
-    virtual std::string MissingVirial(const tbs_t<T>* bs, const Structure*) const override
+    virtual std::string MissingdE_dε(const tbs_t<T>* bs, const Structure*) const override
     {
         if (!bs) return "Kinetic: no basis to differentiate";
         std::string why;
@@ -133,14 +133,14 @@ private:
     template <class U> rvec3vec_t PullbackBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
     {
         const auto r=bs->MakeKineticPullback(w, st);
-        if (!r) throw std::logic_error("Kinetic::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+        if (!r) throw std::logic_error("Kinetic::Pullback: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
         return *r;
     }
     //! ONE virial body for both block scalars, as PullbackBlock.
     template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
     {
         const auto r=bs->MakeKineticVirial(w, st);
-        if (!r) throw std::logic_error("Kinetic::Virial: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
+        if (!r) throw std::logic_error("Kinetic::Virial: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");
         return *r;
     }
     friend class Static_HT_RealBlock_Of<Kinetic<T>>;

@@ -467,9 +467,9 @@ std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(con
     if (!Options().minimumCheck.value_or(true)) return std::nullopt;
     const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
     if (!wf || !Iterator()->Converged()) return std::nullopt;   // no stationary point: the cap's own failure already speaks
-    // A term with no response kernel cannot be checked: ASK first (user ruling 2026-12-20, "Yes, add MissingResponse()"), and the row
+    // A term with no response kernel cannot be checked: ASK first (user ruling 2026-12-20, "Yes, add MissingδF_δD()"), and the row
     // names each such term in its own words.
-    if (const Hamiltonian::TermGaps gaps=Ham()->MissingResponse(); !gaps.empty())
+    if (const Hamiltonian::TermGaps gaps=Ham()->MissingδF_δD(); !gaps.empty())
     {
         std::string why="no response kernel: these density-dependent terms cannot be linearised yet ("+ToString(Hamiltonian::Roles(gaps))+"):";
         for (const auto& g : gaps) why+="\n    "+g.why;

@@ -119,15 +119,15 @@ template <class T> void CollectResponse(const TermView<T>& t, std::vector<const 
     t.Write(name);
     auto* r=t.template As<tResponse_HT<T>>();
     if (!r) {missing.push_back({t.Role(), name.str()+": no response (the term has no tResponse_HT capability yet)"}); return;}
-    if (std::string why=r->MissingLinearisation(); !why.empty()) {missing.push_back({t.Role(), name.str()+": "+why}); return;}
+    if (std::string why=r->MissingδF_δD(); !why.empty()) {missing.push_back({t.Role(), name.str()+": "+why}); return;}
     out.push_back(r);
 }
 
 } // namespace
 
 // Static terms are never asked: they do not depend on D.  Every DYNAMIC term must answer (ruling Q2).  ONE walk, shared by the
-// question (MissingResponse) and the build (MakeResponseKernel), so the two cannot disagree.
-template <class T> TermGaps tHamiltonianImp<T>::MissingResponse() const
+// question (MissingδF_δD) and the build (MakeResponseKernel), so the two cannot disagree.
+template <class T> TermGaps tHamiltonianImp<T>::MissingδF_δD() const
 {
     std::vector<const tResponse_HT<T>*> terms;
     TermGaps missing;
@@ -146,7 +146,7 @@ template <class T> std::unique_ptr<ResponseKernel<T>> tHamiltonianImp<T>::MakeRe
         std::string why;
         for (const TermGap& g : missing) why+="\n    "+g.why;
         throw std::logic_error("Hamiltonian::MakeResponseKernel: these density-dependent terms cannot be linearised "
-                               "(MissingResponse() says so), so this Hamiltonian has no response kernel:"
+                               "(MissingδF_δD() says so), so this Hamiltonian has no response kernel:"
                                + why);
     }
     return std::make_unique<FoldedResponseKernel<T>>(terms, wholeBasis, D0);

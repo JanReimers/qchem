@@ -14,7 +14,7 @@ import qchem.StatedOccupationPolicy;   // policies DegenerateIntegerFill / FlatD
 import qchem.SCFRecipe;             // SCFRecipe: a stage's recipe against the setup's (AdmitStageRecipe)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
 import qchem.MinimumCheckPolicy;    // policy MinimumCheck: the base's "not checked" row (a kind with no check yet)
-import qchem.PartitionPolicy;       // policy::PartitionForcesRefusal: a kinked partition refuses forces and stress (MissingGradients)
+import qchem.PartitionPolicy;       // policy::PartitionForcesRefusal: a kinked partition refuses forces and stress (MissingdE_dR)
 
 namespace qchem
 {
@@ -644,7 +644,7 @@ template <class T> void tCalculation<T>::CheckFinalMinimum(const SCFParams& para
     }
 }
 
-std::vector<std::string> CalculationImp::MissingVirials() const
+std::vector<std::string> CalculationImp::MissingdE_dε() const
 {
     return {"["+Tag()+"] a stress needs a periodic cell, and a "+StateKind()+" has none"};
 }
@@ -677,10 +677,10 @@ template <class T> std::vector<std::string> tCalculation<T>::DerivativeRefusal(c
     return missing;
 }
 
-template <class T> std::vector<std::string> tCalculation<T>::MissingGradients() const
+template <class T> std::vector<std::string> tCalculation<T>::MissingdE_dR() const
 {
-    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingGradients: no Hamiltonian yet");
-    return DerivativeRefusal(Ham()->MissingGradients(BasisView(), &StateStructure()), Derivative::Geometry);
+    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingdE_dR: no Hamiltonian yet");
+    return DerivativeRefusal(Ham()->MissingdE_dR(BasisView(), &StateStructure()), Derivative::Geometry);
 }
 
 template <class T> BlockedMatrix tCalculation<T>::MakeEnergyWeightedDensity() const

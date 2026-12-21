@@ -350,17 +350,17 @@ public:
     //!@{
     //! \brief The terms (and the Pulay sum, and a mesh partition that kinks) that cannot give this point's geometry gradient, each named;
     //! EMPTY = forces are available.  The BUILT Hamiltonian's answer, no density needed.  THROWS before the Hamiltonian is built.
-    virtual std::vector<std::string> MissingGradients() const = 0;
+    virtual std::vector<std::string> MissingdE_dR() const = 0;
     //! \brief The same for the CELL gradient (a stress).  A kind with no periodic cell answers one named entry, so a driver never
     //! special-cases a kind; the solid answers its Hamiltonian's list.
-    virtual std::vector<std::string> MissingVirials() const;
+    virtual std::vector<std::string> MissingdE_dε() const;
     //! \brief THE POINT'S FORCE, −dE/dR (Ha/bohr) in \c StateStructure's atom order, at the converged D and its energy-weighted W
     //! (\c tHamiltonianAt::Forces).  ONE body for every kind with a force (\c tCalculation::MakeForces; V-PES-ISP, the molecule-force
-    //! unification).  THROWS before a Converge, while \c MissingGradients is not empty, and on a kind with no force (the atom's own
+    //! unification).  THROWS before a Converge, while \c MissingdE_dR is not empty, and on a kind with no force (the atom's own
     //! override: its surface is flat, design note §5).
     virtual rvec3vec_t MakeForces() const;
     //! \brief THE POINT'S STRESS σ = V/Ω (Ha/bohr³, tensile positive) on the cell this point was built on (\c tHamiltonianAt::Stress;
-    //! the point knows its own cell, so a driver hands none, V-PES-ISP step 3.5).  THROWS before a Converge, while \c MissingVirials is
+    //! the point knows its own cell, so a driver hands none, V-PES-ISP step 3.5).  THROWS before a Converge, while \c MissingdE_dε is
     //! not empty, and on a kind with no cell.
     virtual rmat3d_t   MakeStress() const;
     //! \brief THIS POINT'S LAST ITERATE AS A SAVED STATE (per block its D's orbitals, occupations and weights: \c SnapshotState over
@@ -857,9 +857,9 @@ public:
     std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const final;
     std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const final;   //!< m(r); the zero field when unpolarized
 
-    //! \c CalculationImp::MissingGradients, every kind alike (the molecule's and the solid's were the same body): \c DerivativeRefusal over
+    //! \c CalculationImp::MissingdE_dR, every kind alike (the molecule's and the solid's were the same body): \c DerivativeRefusal over
     //! the Hamiltonian's term gaps on the run's basis and \c StateStructure.
-    std::vector<std::string> MissingGradients() const final;
+    std::vector<std::string> MissingdE_dR() const final;
     //! \brief THE POINT'S FORCE (\c CalculationImp::MakeForces), every kind with a force alike (V-PES-ISP, the molecule-force unification):
     //! the Hamiltonian refreshed ONCE at the stage's density (\c StageDensity: the D the final orbitals make, \c KeepStageDensity) with its
     //! energy-weighted W (\c MakeEnergyWeightedDensity), in \c StateStructure's atoms.  The molecule used to rebuild that D from its carry

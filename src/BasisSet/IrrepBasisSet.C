@@ -66,7 +66,7 @@ public:
 
     //! \name d/dR (the user's ruling 2026-11-08: a derivative version beside a hub face's method; GeometryOptimizationPlan §13.2)
     //!@{
-    //! Can this block give MakeOverlapPullback?  CLIENT: a term's MissingGradients() entry at setup (the Pulay sum asks it), before an
+    //! Can this block give MakeOverlapPullback?  CLIENT: a term's MissingdE_dR() entry at setup (the Pulay sum asks it), before an
     //! optimization starts.  False exactly when MakeOverlapPullback would refuse.
     virtual bool CanPullbackOverlap() const=0;
     //! THE PULLBACK of S: given the adjoint W = ∂E/∂S (the energy-weighted density, for the Pulay term) as its PAIR WEIGHTS \a w on the
@@ -175,7 +175,7 @@ public:
     //! \f$\sum_C(\partial E/\partial C)\otimes(C-r_q)\f$ over every unfolded centre (origin-free).  \c perPoint: \f$\partial E/\partial r_q\f$,
     //! the derivative with respect to the POINTS, the centres held.
     struct Result { rvec3vec_t gradient; rmat3d_t moment; rvec3vec_t perPoint; };
-    //! Can \c Adjoint answer?  False exactly when it would refuse.  CLIENT: the XC sampler's \c CanPullbackMatrix (the term's MissingGradients
+    //! Can \c Adjoint answer?  False exactly when it would refuse.  CLIENT: the XC sampler's \c CanPullbackMatrix (the term's MissingdE_dR
     //! entry, at setup).  A DECORATOR asks what it wraps (the SALC block over a raw AO basis).
     virtual bool CanAdjoint() const {return false;}
     virtual Outcome<Result,AD::NoGradient> Adjoint(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const hmat_t<T>& /*D*/, const Structure* /*st*/) const
@@ -195,7 +195,7 @@ public:
     virtual Outcome<Result,AD::NoGradient> AdjointGGA(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const rvec3vec_t& /*b*/, const hmat_t<T>& /*D*/,
                                                       const Structure* /*st*/) const
     {return Outcome<Result,AD::NoGradient>::Fail({"this block's point-set pullback has no density-gradient (GGA) part: its family has no basis Hessian yet"});}
-    //! Can \c AdjointGGA answer?  CLIENT: the GGA sampler's \c CanPullbackMatrixGGA (the GGA term's MissingGradients entry).
+    //! Can \c AdjointGGA answer?  CLIENT: the GGA sampler's \c CanPullbackMatrixGGA (the GGA term's MissingdE_dR entry).
     virtual bool CanAdjointGGA() const {return false;}
 };
 

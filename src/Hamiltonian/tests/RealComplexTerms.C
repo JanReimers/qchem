@@ -764,12 +764,12 @@ TEST(RealComplexTerms, TheForceWalksARealTRIMBlockThroughItsRealPullbackFace)
     kr.AddForces(Fr, real.get(),  &rig.cell);
     ExpectSameForces(Fc, Fr, "Kinetic");
 
-    // The Hamiltonian: MissingGradients walks the real child (no throw, no term missing), and MakeForces' Pulay sum reaches it (W = D).
+    // The Hamiltonian: MissingdE_dR walks the real child (no throw, no term missing), and MakeForces' Pulay sum reaches it (W = D).
     const qchem::tests::pw::OneBlockBS<dcmplx> mixedBS(rig.blk);
     const qchem::tests::pw::OneBlockBS<double> realBS(rig.blk);
     MixedHam hc; hc.Add(new Kinetic<dcmplx>);
     RealHam  hr; hr.Add(new Kinetic<double>);
-    EXPECT_TRUE(hc.MissingGradients(&mixedBS, &rig.cell).empty());
+    EXPECT_TRUE(hc.MissingdE_dR(&mixedBS, &rig.cell).empty());
     ExpectSameForces(hc.MakeForces(&mixedBS, mixed.get(), rig.W(), &rig.cell),
                      hr.MakeForces(&realBS,  real.get(),  rig.W(), &rig.cell), "Kinetic + Pulay");
 
@@ -782,8 +782,8 @@ TEST(RealComplexTerms, TheForceWalksARealTRIMBlockThroughItsRealPullbackFace)
     ASSERT_TRUE(pp->CanPullbackProjectors(gth.nonlocal));
     Ven_PP_Short    vs(st, &gth.local, 4.0*st->GetNumAtoms());
     Ven_PP_NonLocal vn(st, &gth.nonlocal);
-    EXPECT_TRUE(vs.MissingGradient(&mixedBS, st.get()).empty());
-    EXPECT_TRUE(vn.MissingGradient(&mixedBS, st.get()).empty());
+    EXPECT_TRUE(vs.MissingdE_dR(&mixedBS, st.get()).empty());
+    EXPECT_TRUE(vn.MissingdE_dR(&mixedBS, st.get()).empty());
     ExpectSameForces(mixed->DM_Pullback(static_cast<const tStatic_PC<dcmplx>*>(&vs), st.get()),
                      *pp->MakeSpeciesFieldPullback(st.get(), gth.local, BasisSet::FieldRange::Short,
                                                     *BasisSet::MakePairWeights(rig.D, dynamic_cast<const BasisSet::IrrepFold*>(rig.blk))), "Ven_PP_Short");
@@ -828,21 +828,21 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     Ven_PP_NonLocal vn(st, &gth.nonlocal);
     for (const auto* bs : {&cxBS, &reBS})
     {
-        EXPECT_EQ(kin.MissingGradient(bs, st.get()), "") << "a GPW block has the kinetic pullback";
-        EXPECT_EQ(kin.MissingVirial  (bs, st.get()), "") << "a GPW block has the kinetic virial";
+        EXPECT_EQ(kin.MissingdE_dR(bs, st.get()), "") << "a GPW block has the kinetic pullback";
+        EXPECT_EQ(kin.MissingdE_dε  (bs, st.get()), "") << "a GPW block has the kinetic virial";
         for (const auto* t : {static_cast<const tGeometryGradient_HT<dcmplx>*>(&vs), static_cast<const tGeometryGradient_HT<dcmplx>*>(&vl),
                               static_cast<const tGeometryGradient_HT<dcmplx>*>(&vn)})
-            EXPECT_EQ(t->MissingGradient(bs, st.get()), "") << "a GPW block has the PP pullbacks";
+            EXPECT_EQ(t->MissingdE_dR(bs, st.get()), "") << "a GPW block has the PP pullbacks";
         for (const auto* t : {static_cast<const tStrainGradient_HT<dcmplx>*>(&vs), static_cast<const tStrainGradient_HT<dcmplx>*>(&vl),
                               static_cast<const tStrainGradient_HT<dcmplx>*>(&vn)})
-            EXPECT_EQ(t->MissingVirial(bs, st.get()), "") << "a GPW block has the PP virials";
+            EXPECT_EQ(t->MissingdE_dε(bs, st.get()), "") << "a GPW block has the PP virials";
     }
     MixedHam ham; ham.Add(new Kinetic<dcmplx>); ham.Add(new Ven_PP_Short(st, &gth.local, N)); ham.Add(new Ven_PP_Long(st, &gth.local, N));
     ham.Add(new Ven_PP_NonLocal(st, &gth.nonlocal));
-    EXPECT_TRUE(ham.MissingGradients(&cxBS, st.get()).empty()) << "Kinetic + PP: no term missing on a Bloch GPW block";
-    EXPECT_TRUE(ham.MissingGradients(&reBS, st.get()).empty()) << "Kinetic + PP: no term missing on a real TRIM GPW block";
-    EXPECT_TRUE(ham.MissingVirials  (&cxBS, st.get()).empty()) << "Kinetic + PP virials: no term missing on a Bloch GPW block";
-    EXPECT_TRUE(ham.MissingVirials  (&reBS, st.get()).empty()) << "Kinetic + PP virials: no term missing on a real TRIM GPW block";
+    EXPECT_TRUE(ham.MissingdE_dR(&cxBS, st.get()).empty()) << "Kinetic + PP: no term missing on a Bloch GPW block";
+    EXPECT_TRUE(ham.MissingdE_dR(&reBS, st.get()).empty()) << "Kinetic + PP: no term missing on a real TRIM GPW block";
+    EXPECT_TRUE(ham.MissingdE_dε  (&cxBS, st.get()).empty()) << "Kinetic + PP virials: no term missing on a Bloch GPW block";
+    EXPECT_TRUE(ham.MissingdE_dε  (&reBS, st.get()).empty()) << "Kinetic + PP virials: no term missing on a real TRIM GPW block";
     // The Pulay sum's need is the BASIS's (no term, no role: the hub's comment), asked of the blocks themselves.
     EXPECT_TRUE(cx.CanPullbackOverlap() && cx.CanVirialOverlap() && re.CanPullbackOverlap() && re.CanVirialOverlap()) << "a GPW block gives the overlap pullback and virial";
 
@@ -887,13 +887,13 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     // HAS the face, and its GPW block refuses ("...gives no species-field virial").
     const Pseudopotential::GaussianSmearedNucleus smeared(0.5);
     MixedHam withPP; withPP.Add(new Kinetic<dcmplx>); withPP.Add(new Ven_PP_Short(st, &smeared, N));
-    const auto mv=withPP.MissingVirials(&cxBS, st.get());
+    const auto mv=withPP.MissingdE_dε(&cxBS, st.get());
     ASSERT_EQ(mv.size(), 1u) << "exactly the grid-swept short PP has no virial";
     EXPECT_NE(mv[0].why.find("Ven_PP_Short"), std::string::npos) << mv[0].why;
     EXPECT_NE(mv[0].why.find("virial"), std::string::npos) << mv[0].why;
     EXPECT_TRUE(mv[0].roles.Has(TermRole::ElectronNuclear)) << "the PP term plays ElectronNuclear: " << ToString(mv[0].roles);
     try { (void)withPP.RefreshFor(&cxBS, cdc.get()).Stress(Wc, cell); FAIL() << "a Stress with a missing virial must throw"; }
-    catch (const std::logic_error& e) { EXPECT_NE(std::string(e.what()).find("MissingVirials"), std::string::npos) << e.what(); }
+    catch (const std::logic_error& e) { EXPECT_NE(std::string(e.what()).find("MissingdE_dε"), std::string::npos) << e.what(); }
 }
 
 TEST(RealComplexTerms, AClientWithoutARealPullbackFaceThrowsByNameOnARealChild)
@@ -909,7 +909,7 @@ TEST(RealComplexTerms, AClientWithoutARealPullbackFaceThrowsByNameOnARealChild)
 }
 
 // THE GPW HARTREE FORCE AT THE TERM (GeometryOptimizationPlan §13.2; lane B 2026-11-09): Vee_Fit<dcmplx> on the plane-wave fit has its
-// force face, MissingGradient is empty for a Bloch AND a real TRIM GPW block, and the two arms give the same force (the real child walked
+// force face, MissingdE_dR is empty for a Bloch AND a real TRIM GPW block, and the two arms give the same force (the real child walked
 // through the term's tStatic_PC<double> face, its D promoted onto the same complex Coulomb tensor).  The force is the tensors' pullback,
 // gated against the energy's finite difference in UTLattice_BS (GPW_Force); here the PHYSICS check is translation: E_H at fixed D does
 // not move when every atom moves together, so the per-atom forces sum to the raster's egg-box while each one does not.
@@ -934,8 +934,8 @@ TEST(RealComplexTerms, TheGPWHartreeForceWalksBothBlockScalarsAndSumsToTheEggBox
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(cx.CreateCDFitBasisSet(&cell));
     Vee_Fit<dcmplx> vh(Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb);
     const qchem::tests::pw::OneBlockBS<dcmplx> cxBS(&cx), reBS(&re);
-    EXPECT_EQ(vh.MissingGradient(&cxBS, &cell), "") << "a Bloch GPW block has the Hartree force";
-    EXPECT_EQ(vh.MissingGradient(&reBS, &cell), "") << "a real TRIM GPW block has the Hartree force";
+    EXPECT_EQ(vh.MissingdE_dR(&cxBS, &cell), "") << "a Bloch GPW block has the Hartree force";
+    EXPECT_EQ(vh.MissingdE_dR(&reBS, &cell), "") << "a real TRIM GPW block has the Hartree force";
 
     rvec3vec_t Fc(2, rvec3_t(0,0,0)), Fr(2, rvec3_t(0,0,0));
     RefreshTerm(static_cast<const cDynamic_HT&>(vh), cdc.get(), &cx);

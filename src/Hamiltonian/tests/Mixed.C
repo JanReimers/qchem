@@ -204,7 +204,7 @@ TEST(Mixed, AnHFChildMakesTheMixerWholeSystemAndItsBlockIsTheWeightedSum)
         << "a block read for a density the mixer was not refreshed for";
 }
 
-// A child with no force face is NAMED by MissingGradient (never a silent zero); refusals at construction.
+// A child with no force face is NAMED by MissingdE_dR (never a silent zero); refusals at construction.
 TEST(Mixed, AChildWithoutAForceIsNamedAndBadMixesAreRefused)
 {
     Rig rig;
@@ -214,9 +214,9 @@ TEST(Mixed, AChildWithoutAForceIsNamedAndBadMixesAreRefused)
     rTerm mixed=Mix(std::move(parts));
     const auto* g=dynamic_cast<const tGeometryGradient_HT<double>*>(mixed.hf.get());
     ASSERT_TRUE(g);
-    const std::string why=g->MissingGradient(rig.bs.get(), &rig.mol);
+    const std::string why=g->MissingdE_dR(rig.bs.get(), &rig.mol);
     EXPECT_FALSE(why.empty());
-    std::printf("  [mixer] MissingGradient: %s\n", why.c_str());
+    std::printf("  [mixer] MissingdE_dR: %s\n", why.c_str());
 
     EXPECT_THROW(Mix(std::vector<tWeightedTerm<double>>{}), std::invalid_argument);
     std::vector<tWeightedTerm<double>> nan;
@@ -280,13 +280,13 @@ TEST(Mixed, AHybridsResponseIsItsChildrensWeightedSumAndTheDerivativeOfItsFock)
     rTerm hybrid=Mix(std::move(withStub));
     const auto* hr=dynamic_cast<const tResponse_HT<double>*>(hybrid.hf.get());
     ASSERT_TRUE(hr);
-    // The mixer HAS the face and still refuses: MissingLinearisation says so first, naming the child (user ruling 2026-12-20, MissingResponse:
+    // The mixer HAS the face and still refuses: MissingδF_δD says so first, naming the child (user ruling 2026-12-20, MissingδF_δD:
     // the face alone is not the answer, as the XC term on a strategy that samples no transition density taught).
-    EXPECT_NE(hr->MissingLinearisation().find("StubHF"), std::string::npos) << hr->MissingLinearisation();
+    EXPECT_NE(hr->MissingδF_δD().find("StubHF"), std::string::npos) << hr->MissingδF_δD();
     {
         rHamiltonianImp H(SpinGroup::UnPolarized);
         H.Add(static_cast<rDynamic_HF_HT*>(hybrid.hf.release()));
-        const TermGaps gaps=H.MissingResponse();
+        const TermGaps gaps=H.MissingδF_δD();
         ASSERT_EQ(gaps.size(), 1u) << "the mixer, which has the face, is the one gap";
         EXPECT_NE(gaps[0].why.find("StubHF"), std::string::npos) << gaps[0].why;
     }
@@ -313,9 +313,9 @@ TEST(Mixed, AHamiltonianWithATermThatCannotBeLinearisedRefusesItsKernelByName)
     Rig rig;
     rHamiltonianImp H(SpinGroup::UnPolarized);
     H.Add(static_cast<rDynamic_HF_HT*>(new StubHF(hmat_t<double>(rig.bs->GetNumFunctions()))));
-    // ASKED FIRST (user ruling 2026-12-20, "Yes, add MissingResponse()"): the same walk names the term, its roles for a caller to decide
+    // ASKED FIRST (user ruling 2026-12-20, "Yes, add MissingδF_δD()"): the same walk names the term, its roles for a caller to decide
     // on and its own words for the report.
-    const TermGaps gaps=H.MissingResponse();
+    const TermGaps gaps=H.MissingδF_δD();
     ASSERT_EQ(gaps.size(), 1u) << "exactly the stub cannot be linearised";
     EXPECT_EQ(gaps[0].roles, TermRoles(TermRole::Hartree)) << "the stub's own Role(): " << ToString(gaps[0].roles);
     EXPECT_EQ(Roles(gaps), TermRoles(TermRole::Hartree));

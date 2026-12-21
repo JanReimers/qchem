@@ -1095,7 +1095,7 @@ public:
 };
 } // namespace
 
-std::string Hubbard_U::MissingLinearisation() const
+std::string Hubbard_U::MissingδF_δD() const
 {
     if (!itsFrozen)
         for (const auto& M : itsManifolds)
@@ -1111,7 +1111,7 @@ std::string Hubbard_U::MissingLinearisation() const
 
 std::unique_ptr<const TermLinearisation<dcmplx>> Hubbard_U::Linearise(const cbs_t*, const ρ*) const
 {
-    if (std::string why=MissingLinearisation(); !why.empty()) throw std::logic_error("Hubbard_U: "+why);
+    if (std::string why=MissingδF_δD(); !why.empty()) throw std::logic_error("Hubbard_U: "+why);
     return std::make_unique<ZeroLinearisation>();
 }
 
