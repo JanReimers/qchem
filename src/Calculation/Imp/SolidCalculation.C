@@ -2621,60 +2621,6 @@ std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lM
     }
     throw std::logic_error("GridAudit: function "+std::to_string(f)+" is in no LMultiplet");
 }
-//! The SCF's [F,D] measure (\c OrbitalGradient's Frobenius norm) of \a Xp against \a Dp, both already in the orthonormal frame.
-double FrameCommutator(const hmat_t<dcmplx>& Xp, const hmat_t<dcmplx>& Dp)
-{
-    const mat_t<dcmplx> G(Xp*Dp-Dp*Xp);
-    double f2=0.0;
-    for (size_t i=0;i<G.rows();i++) for (size_t j=0;j<G.columns();j++) f2+=std::norm(G(i,j));
-    return std::sqrt(f2);
-}
-//! Two term lists of one (spin, block) channel, folded into \a terms (by position: one term order on both Hamiltonians): the largest
-//! |a_ij - b_ij| and where it sits, and beside it the D-weighted Re Tr(D ΔH) and the S-metric norm.  \a frame = the run's own orthonormal
-//! frame V for this block: an explicit S⁻¹ loses digits at small λ_min, and would count directions the run dropped.
-//! \a Dp = the channel's D in the run's orthonormal frame (V⁻¹ D V⁻†): the stationarity reading's right-hand side (\c GridAuditTerm::fdΔ).
-//! \a fdTotal: raised to this channel's reading of ΣΔH over the terms.
-template <class M> void FoldΔH(const std::vector<M>& a, const std::vector<M>& b, const SavedBlock& sb, const LASolver<dcmplx>& frame,
-                               const hmat_t<dcmplx>& Dp, const std::string& spin, size_t block, std::vector<SolidCalculation::GridAuditTerm>& terms,
-                               double& fdTotal)
-{
-    if (a.size()!=terms.size() || b.size()!=terms.size()) throw std::logic_error("GridAudit: a block's term list differs from the energies'");
-    std::optional<hmat_t<dcmplx>> sum;   // ΣΔH' over the terms, in the frame
-    for (size_t t=0;t<a.size();t++)
-    {
-        if (a[t].rows()!=b[t].rows() || a[t].columns()!=b[t].columns())
-            throw std::logic_error("GridAudit: term "+std::to_string(t)+"'s block is "+std::to_string(a[t].rows())+" on the run, "
-                                   +std::to_string(b[t].rows())+" on the reference -- the bases do not match function for function");
-        const size_t n=a[t].rows();
-        if (sb.D.rows()!=n) throw std::logic_error("GridAudit: block "+std::to_string(block)+"'s D does not match its term matrices");
-        mat_t<dcmplx> ΔH(n,n);
-        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) ΔH(i,j)=dcmplx(a[t](i,j))-dcmplx(b[t](i,j));
-        auto& T=terms[t];
-        double tr=0.0, largest=0.0;
-        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) tr+=std::real(sb.D(i,j)*ΔH(j,i));
-        T.trDdH.push_back(sb.weight*tr);
-        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
-        {
-            const double d=std::abs(ΔH(i,j));
-            largest=NanMax(largest,d);
-            if (d>T.maxAbsΔH) { T.maxAbsΔH=d; T.maxElement.spin=spin; T.maxElement.block=block; T.maxElement.i=i; T.maxElement.j=j; T.maxElement.absD=std::abs(sb.D(i,j)); }
-        }
-        // A NaN element would read as "identical" (largest 0) and be skipped: said instead, where it is first seen (D-NAN-SWALLOW-PROD).
-        if (std::isnan(largest))
-            throw std::runtime_error("GridAudit: term '"+T.label+"' has a NaN ΔH element in block "+std::to_string(block)+" ("+spin
-                                     +") -- the term went NaN on the run or the reference; no grid raise can answer it");
-        if (largest==0.0) continue;   // an analytic term: identical on both sides
-        hmat_t<dcmplx> H(n);
-        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) H(i,j)=ΔH(i,j);
-        const hmat_t<dcmplx> X=frame.Transform(H);
-        double f2=0.0;
-        for (size_t i=0;i<X.rows();i++) for (size_t j=0;j<X.columns();j++) f2+=std::norm(X(i,j));
-        T.sNormDH=std::max(T.sNormDH, std::sqrt(f2));
-        T.fdΔ=std::max(T.fdΔ, FrameCommutator(X, Dp));
-        if (sum) *sum+=X; else sum=X;
-    }
-    if (sum) fdTotal=std::max(fdTotal, FrameCommutator(*sum, Dp));
-}
 //! The channel's D in the run's orthonormal frame: V⁻¹ D V⁻† = V†(S D S)V (V†SV = 1), the D' the SCF's [F,D] reads.
 hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const LASolver<dcmplx>& frame)
 {
@@ -2682,46 +2628,6 @@ hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const
     hmat_t<dcmplx> h(SDS.rows());
     for (size_t i=0;i<h.rows();i++) for (size_t j=i;j<h.rows();j++) h(i,j)=SDS(i,j);
     return frame.Transform(h);
-}
-//! THE NEAR-NULL READING of one channel (\c SolidCalculation::NearNullRow): the k smallest eigenpairs of its S, and every term's ΔH = a - b
-//! read on each, with the whole ΔH's spectral norm for the rigorous bound.
-template <class M> void NearNullOf(const std::vector<M>& a, const std::vector<M>& b, const SavedBlock& sb, const hmat_t<dcmplx>& S,
-                                   const std::string& spin, size_t block, std::vector<SolidCalculation::NearNullRow>& out)
-{
-    const size_t n=S.rows();
-    if (n==0) return;
-    hmat_t<dcmplx> Sc=S; rvec_t w; mat_t<dcmplx> U;
-    blazem::eigen(Sc, w, U);   // ascending; the columns of U
-    hmat_t<dcmplx> dH(n);
-    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) dH(i,j)=0.0;
-    std::vector<mat_t<dcmplx>> dT;
-    for (size_t t=0;t<a.size();t++)
-    {
-        mat_t<dcmplx> d(n,n);
-        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) d(i,j)=dcmplx(a[t](i,j))-dcmplx(b[t](i,j));
-        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) dH(i,j)+=d(i,j);
-        dT.push_back(std::move(d));
-    }
-    double norm2=0.0;
-    { hmat_t<dcmplx> h=dH; rvec_t e; mat_t<dcmplx> V; blazem::eigen(h, e, V); for (size_t i=0;i<e.size();i++) norm2=std::max(norm2, std::fabs(e[i])); }
-    auto quad=[&](const auto& X, size_t k)
-    {
-        dcmplx s(0.0);
-        for (size_t i=0;i<n;i++) { dcmplx r(0.0); for (size_t j=0;j<n;j++) r+=dcmplx(X(i,j))*U(j,k); s+=std::conj(U(i,k))*r; }
-        return std::real(s);
-    };
-    for (size_t k=0;k<std::min(SolidCalculation::kNearNullDirections, n);k++)
-    {
-        if (!(w[k]>0.0)) continue;   // a direction the frame already dropped (a truncating ortho): no level lives there
-        SolidCalculation::NearNullRow r;
-        r.spin=spin; r.block=block; r.k=k; r.lambda=w[k];
-        r.occ=sb.weight*w[k]*quad(sb.D, k);
-        double tot=0.0;
-        for (const auto& d : dT) { const double q=quad(d, k)/w[k]; r.byTerm.push_back(q); tot+=q; }
-        r.shift=tot; r.weyl=norm2/w[k];
-        for (const auto& h : a) r.level+=quad(h, k)/w[k];
-        out.push_back(std::move(r));
-    }
 }
 } //anon
 
@@ -3173,20 +3079,18 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
             xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
         }
         auto withRung=[this](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};
-        // The two rungs' XC H_run - H_rung (the Becke climb's first cache entries) and the ball reference's Hartree H_run - H_2C (the ball
-        // climb's first, qchem.RasterPilotBall): keyed by the term's energy entries, as CompareAtFixedD fills them.
-        TermΔH ΔHangular, ΔHradial;
-        if (xcAngular) ΔHangular["Exc"];
-        if (xcRadial)  ΔHradial["Exc"];
-        ΔHradial["Eee"];
+        // The two references' ΔH = H_run - H_reference (CompareAtFixedD hands them back): the Becke climb's first cache entries are their
+        // XC terms, the ball climb's (qchem.RasterPilotBall) their Hartree terms.
+        using ΔHc=qchem::Hamiltonian::ΔH<dcmplx>;
+        using qchem::Hamiltonian::TermRole;
+        std::optional<ΔHc> ΔHangular, ΔHradial;
         // THE BALL PAIR'S ONE RASTER (BallPairRasters, controller ruling 2026-12-11): the x 2 ball is built on it, and so is the run's ball
         // it is read against -- R itself when R's rasters already reach it (the usual case: a small ball's own raster is under x + 8), else one
         // more reference.  The ball's reading is then the two references' difference, through the run (H(a) - H(b) = ΔH_b - ΔH_a).
         const double ballUp=RoundBallScale();   // twice the EFFECTIVE ball (controller ruling 2026-12-11, A): never a pair reaching one G set
         const G::GPWTolerances ballRasters=BallPairRasters(1.0, ballUp);
         const bool ballPairOnR=ballRasters==ReferenceRasters(kReferenceMargin);
-        TermΔH ΔHballLow{{"Eee",{}}};
-        if (ballPairOnR) ΔHangular["Eee"];
+        std::optional<ΔHc> ΔHballLow;
         // THE AUDIT RSS POLICY, EVERY ROUND (OpenWork (e)): round 0 repeats the preflight's sizes at the run's real usage; a raised round's
         // references are knowable only now.  A refusal keeps the converged run and this record, and ends the pilot NOT SETTLED.
         {
@@ -3224,8 +3128,15 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                                                  &ΔHradial);
         // The ball pair's lower member: R (same rasters, the run's ball), or its own reference on the pair's rasters.
         std::optional<GridAuditResult> ballLowOwn;
-        if (ballPairOnR) ΔHballLow["Eee"]=std::move(ΔHangular["Eee"]);
+        if (ballPairOnR) ΔHballLow=ΔHangular;
         else ballLowOwn=CompareAtFixedD("gridPilot", fixedD, ballRasters, rvec3_t(0,0,0), "density ball pair: the run's ball on the reference ball's rasters", nullptr, 1.0, &ΔHballLow);
+        // Keep only what the climbs read (the references' other terms are dropped here): the rungs' XC terms, the ball pair's Hartree terms.
+        ΔHballLow=ΔHballLow->Restricted(TermRole::Hartree);
+        const std::optional<ΔHc> ΔHradialEee=ΔHradial->Restricted(TermRole::Hartree);
+        std::optional<ΔHc> ΔHangularXc, ΔHradialXc;
+        if (xcAngular) ΔHangularXc=ΔHangular->Restricted(TermRole::Exchange);
+        if (xcRadial)  ΔHradialXc =ΔHradial ->Restricted(TermRole::Exchange);
+        ΔHangular.reset(); ΔHradial.reset();
         const GridAuditResult& ballLow = ballLowOwn ? *ballLowOwn : R;
         // THE CONDITIONING VERDICT (policy ConditioningVerdict; user ruling 2026-12-17 "1. yes"): the basis's near-null overlap directions read
         // on BOTH rung kinds at this D -- the ALIAS pair (R: the run against x + 8) and the BALL pair (Bl against ballLow, one raster: per
@@ -3367,10 +3278,12 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                 std::ostringstream os; os<<BeckeName(m)<<" rot "<<std::setprecision(17)<<m.angRot<<" kind "<<int(m.angular);
                 return os.str();
             };
-            std::map<std::string, std::vector<hmat_t<dcmplx>>> ΔHof;   // keyed by the rung's spelling (never a pointer); empty = the run itself
-            ΔHof[key(xcCur)]={};
-            if (xcAngular) ΔHof[key(*xcAngular)]=std::move(ΔHangular["Exc"]);
-            if (xcRadial)  ΔHof[key(*xcRadial)] =std::move(ΔHradial["Exc"]);
+            // Each rung's XC ΔH = H_run - H_rung, kept as a value (its reference freed): an XC term is the one carrying Exchange (a solid's
+            // functional; the HF exchange of a hybrid, were there one, reads 0 between two meshes).
+            std::map<std::string, std::optional<ΔHc>> ΔHof;   // keyed by the rung's spelling (never a pointer); empty = the run itself
+            ΔHof[key(xcCur)]=std::nullopt;
+            if (xcAngular) ΔHof[key(*xcAngular)]=ΔHangularXc;
+            if (xcRadial)  ΔHof[key(*xcRadial)] =ΔHradialXc;
             // ... and each mesh's E_xc - E_xc(run) at this D (the audit's Exc rows: E_run - E_reference, so the reference's own is minus it)
             auto excOf=[](const GridAuditResult& a){double e=0.0; for (const auto& T : a.terms) if (T.entries=="Exc") e-=T.ΔE; return e;};
             std::map<std::string, double> ΔEof;
@@ -3381,7 +3294,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
             // A climb rung the audit RSS policy refuses: the distance answers the refusal as a VALUE (qchem.Climb ends the climb Refused, NOT
             // SETTLED, at the last rung measured) and the pilot keeps its full account here for the report.
             std::optional<ResourceRefusal> climbRefusal;
-            auto ΔHat=[&](const qcMesh::MeshParams& m) -> const std::vector<hmat_t<dcmplx>>*
+            auto ΔHat=[&](const qcMesh::MeshParams& m) -> const std::optional<ΔHc>*
             {
                 if (auto it=ΔHof.find(key(m)); it!=ΔHof.end()) return &it->second;
                 if (auto r=AdmitReference(SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m),
@@ -3390,10 +3303,10 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                     climbRefusal=std::move(r);
                     return nullptr;
                 }
-                TermΔH d{{"Exc",{}}};
+                std::optional<ΔHc> d;
                 ΔEof[key(m)]=excOf(CompareAtFixedD("gridPilot", fixedD, itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), "Becke climb: "+BeckeName(m), &m, 1.0, &d));
                 ++built;
-                return &ΔHof.emplace(key(m), std::move(d["Exc"])).first->second;   // std::map: references stay valid across later inserts
+                return &ΔHof.emplace(key(m), d->Restricted(TermRole::Exchange)).first->second;   // std::map: references stay valid across later inserts
             };
             using Distance=Outcome<ClimbDifference, ClimbRefusal>;
             auto refused=[&]{return Distance::Fail({climbRefusal->Summary()});};
@@ -3401,20 +3314,19 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
             {
                 const auto* pa=ΔHat(a); if (!pa) return refused();
                 const auto* pb=ΔHat(b); if (!pb) return refused();
+                // H(a) - H(b) through the run: (H_run - H(b)) - (H_run - H(a)); the run's own rung is the empty entry (ΔH 0).
                 const auto& da=*pa;
                 const auto& db=*pb;
-                if (!da.empty() && !db.empty() && da.size()!=db.size())
-                    throw std::logic_error("CalibrateRasters: two Becke references hand back different XC block lists");
-                double worst=0.0;
-                for (size_t k=0;k<std::max(da.size(), db.size());k++)
+                std::optional<ΔHc> diff;
+                if (da && db)
                 {
-                    const size_t n = da.empty() ? db[k].rows() : da[k].rows();
-                    for (size_t r=0;r<n;r++) for (size_t c=r;c<n;c++)
-                    {
-                        const dcmplx x = (db.empty() ? dcmplx(0.0) : db[k](r,c)) - (da.empty() ? dcmplx(0.0) : da[k](r,c));
-                        worst=NanMax(worst, std::abs(x));   // a NaN reaches the climb, which refuses it (D-NAN-SWALLOW-PROD)
-                    }
+                    auto d=*da-*db;
+                    if (!d) throw std::logic_error("CalibrateRasters: two Becke references' XC ΔH do not subtract: "+d.Error().details);
+                    diff=std::move(*d);
                 }
+                const ΔHc* one = diff ? &*diff : da ? &*da : db ? &*db : nullptr;
+                double worst=0.0;
+                if (one) for (const auto& t : one->MakeMaxAbs()) worst=NanMax(worst, t.maxAbs);   // a NaN reaches the climb, which refuses it (D-NAN-SWALLOW-PROD)
                 return Distance::Ok(worst);
             };
             const BeckeMeshDistance distanceE=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b) -> Distance
@@ -3560,15 +3472,14 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
             // term's reading their difference through the run -- in energy E_low - E_Bl, and for the Hartree term on matrix elements
             // max|H_low - H_Bl| from the two cached ΔH.  A geometry run's OTHER terms are still read as Bl against the run (no ΔH is
             // cached for them): that reading carries the pair raster's change too, the raster audit's subject, so it can only be larger.
-            auto maxDiff=[](const std::vector<hmat_t<dcmplx>>& A, const std::vector<hmat_t<dcmplx>>& B)
+            // max|H_A - H_B| of two Hartree ΔH kept against the one run sample: (H_run - H_B) - (H_run - H_A) = H_A - H_B.
+            auto maxDiff=[](const std::optional<ΔHc>& A, const std::optional<ΔHc>& B)
             {
-                if (A.size()!=B.size()) throw std::logic_error("CalibrateRasters: two density-ball references hand back different Hartree block lists");
+                if (!A || !B) throw std::logic_error("CalibrateRasters: a density-ball reference kept no Hartree ΔH");
+                auto d=*B-*A;
+                if (!d) throw std::logic_error("CalibrateRasters: two density-ball references' Hartree ΔH do not subtract: "+d.Error().details);
                 double worst=0.0;
-                for (size_t k=0;k<A.size();k++)
-                {
-                    if (A[k].rows()!=B[k].rows()) throw std::logic_error("CalibrateRasters: two density-ball references hand back blocks of different sizes");
-                    for (size_t r=0;r<A[k].rows();r++) for (size_t c=r;c<A[k].rows();c++) worst=NanMax(worst, std::abs(B[k](r,c)-A[k](r,c)));
-                }
+                for (const auto& t : d->MakeMaxAbs()) worst=NanMax(worst, t.maxAbs);
                 return worst;
             };
             if (ballLow.terms.size()!=Bl.terms.size())
@@ -3581,7 +3492,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                 if (ballLow.terms[i].entries!=T.entries)
                     throw std::logic_error("CalibrateRasters: the ball pair's two references list their terms in different orders");
                 const double vRun = onH ? T.maxAbsΔH : std::fabs(T.ΔE);   // Bl against the run
-                const double v    = T.entries=="Eee" ? (onH ? maxDiff(ΔHballLow["Eee"], ΔHradial["Eee"]) : std::fabs(T.ΔE-ballLow.terms[i].ΔE))
+                const double v    = T.entries=="Eee" ? (onH ? maxDiff(ΔHballLow, ΔHradialEee) : std::fabs(T.ΔE-ballLow.terms[i].ΔE))
                                   : onH ? vRun : std::fabs(T.ΔE-ballLow.terms[i].ΔE);
                 // the uniform XC term's reading beside the ball stays Bl against the run (selector A's d_k: the XC raster moves with L0)
                 if (!xcOnBecke && T.entries=="Exc") xcUniformBeside=std::max(xcUniformBeside, vRun);   // read as well as judged below
@@ -3624,14 +3535,14 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                 // Each reference is a ball ON a set of rasters: a pair is read on ONE set (BallPairRasters, the finest either ball's own ladder
                 // delivers), so a reference is reused only by a pair whose rasters EQUAL its own (a value comparison, never a pointer or a key).
                 // Below the rung gate the upper ball's rasters are the pair's, and the upper ball is built once for every ball read against it.
-                struct BallRef { double ball=0.0, effective=0.0; G::GPWTolerances rasters; std::vector<hmat_t<dcmplx>> ΔH; double ΔE=0.0; };   // H_run - H_ref, E_run - E_ref (Hartree)
+                struct BallRef { double ball=0.0, effective=0.0; G::GPWTolerances rasters; std::optional<ΔHc> dh; double ΔE=0.0; };   // H_run - H_ref, E_run - E_ref (Hartree)
                 std::deque<BallRef> refs;   // a deque: a reference handed out stays valid while later ones are built
                 // THE CLIMB WORKS ON EFFECTIVE BALLS (controller ruling 2026-12-11, A; qchem.RasterPilotBall's BallReading): each reference is a
                 // cutoffFactor, each reading names the effective balls it compared, BallClimb proposes an effective ball and BallForEffective
                 // makes it a cutoffFactor.  A pair reaching one G set (cutoffFactor 8 vs 16) is never read: BallClimb::RequireDistinct throws.
                 const G::GPWTolerances roundPair=ballRasters;
-                refs.push_back({c0,        EffectiveBall(1.0),    roundPair, std::move(ΔHballLow["Eee"]), eeeOf(ballLow)});
-                refs.push_back({ballUp*c0, EffectiveBall(ballUp), roundPair, std::move(ΔHradial["Eee"]),  eeeOf(Bl)});
+                refs.push_back({c0,        EffectiveBall(1.0),    roundPair, ΔHballLow,   eeeOf(ballLow)});
+                refs.push_back({ballUp*c0, EffectiveBall(ballUp), roundPair, ΔHradialEee, eeeOf(Bl)});
                 auto find=[&](double c, const G::GPWTolerances& on) -> const BallRef*
                 {
                     for (const BallRef& r : refs) if (r.ball==c && r.rasters==on) return &r;
@@ -3650,16 +3561,16 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                         climbRefusal=std::move(r);
                         return nullptr;
                     }
-                    TermΔH dh{{"Eee",{}}};
+                    std::optional<ΔHc> dh;
                     const GridAuditResult A=CompareAtFixedD("gridPilot", fixedD, rasters, rvec3_t(0,0,0), name.str(), nullptr, c/c0, &dh);
-                    refs.push_back({c, EffectiveBall(c/c0), rasters, std::move(dh["Eee"]), eeeOf(A)});
+                    refs.push_back({c, EffectiveBall(c/c0), rasters, dh->Restricted(TermRole::Hartree), eeeOf(A)});
                     ++built;
                     return &refs.back();
                 };
                 auto distance=[&](const BallRef& A, const BallRef& B)   // two balls on ONE set of rasters
                 {
                     if (!(A.rasters==B.rasters)) throw std::logic_error("CalibrateRasters: a density-ball pair read across two sets of rasters");
-                    return onH ? maxDiff(A.ΔH, B.ΔH) : std::fabs(B.ΔE-A.ΔE);
+                    return onH ? maxDiff(A.dh, B.dh) : std::fabs(B.ΔE-A.ΔE);
                 };
                 // Effective ball e: the smallest ball reaching it, against the built ball reaching the nearest LARGER effective ball (else the
                 // one reaching twice it), both on the pair's rasters.
@@ -4199,16 +4110,28 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
 SolidCalculation::FixedDPoint SolidCalculation::MakeFixedDPoint() const
 {
     const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
-    FixedDPoint p{FixedD(), nullptr};
+    FixedDPoint p{FixedD(), nullptr, std::nullopt, {}};
     auto cd=RestoreDensity(p.state, *BasisView(), g, itsImp->setup->densityMaker);
     if (!cd) throw std::logic_error("SolidCalculation: the fixed D does not restore onto the run's own basis: "+cd.Error().details);
     p.run=cd.TakeValue();
+    // The run's side of every comparison at this point, sampled once: its terms (ΔH's first operand) and its whole H per channel.
+    const auto at=Ham()->RefreshFor(BasisView(), p.run.get());
+    p.runTerms=at.MakeTermValues();
+    for (Spin s : SpinIrreps(g))
+        BasisView()->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
+        {
+            const hmat_t<U> h=at.MakeMatrix(b, s);
+            hmat_t<dcmplx> w(h.rows());
+            for (size_t r=0;r<h.rows();r++) for (size_t c=r;c<h.rows();c++) w(r,c)=dcmplx(h(r,c));
+            p.runH.push_back(std::move(w));
+        });
     return p;
 }
 
 SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* by, const FixedDPoint& at, const BasisSet::Gaussian::GPWTolerances& raster,
                                                                     const rvec3_t& shift, const std::string& referenceName,
-                                                                    const qcMesh::MeshParams* quadratureMesh, double ballScale, TermΔH* termΔH) const
+                                                                    const qcMesh::MeshParams* quadratureMesh, double ballScale,
+                                                                    std::optional<qchem::Hamiltonian::ΔH<dcmplx>>* keep) const
 {
     namespace rpt=qchem::report;
     const SolidSetup&       S    = *itsImp->setup;
@@ -4321,11 +4244,8 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     }
     auto cdRef=RestoreDensity(st, *bsRef, g, itsImp->setup->densityMaker);
     if (!cdRef) throw std::logic_error("GridAudit: the converged D does not restore onto the reference basis: "+cdRef.Error().details);
-    if (!at.run) throw std::logic_error("GridAudit: the fixed-D point carries no density on the run's basis");
-    const qchem::ChargeDensity::cDM_CD* dRun=at.run.get();   // the caller's, shared by its comparisons (FixedDPoint)
+    if (!at.run || !at.runTerms) throw std::logic_error("GridAudit: the fixed-D point carries no density (or no sample) on the run's basis");
     const qchem::ChargeDensity::cDM_CD* dRef=cdRef->get();
-    Ham()->RefreshForDensity(BasisView(), dRun);
-    hamRef     ->RefreshForDensity(bsRef.get(),       dRef);
 
     GridAuditResult R; R.reference=referenceName;
     auto toVerdicts=[](const rpt::json& v)
@@ -4334,56 +4254,95 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         for (auto it=v.begin(); it!=v.end(); ++it) out.push_back({it.key(), it.value().value("status",std::string()), it.value().value("alias",0.0)});
         return out;
     };
-    const std::vector<qchem::Hamiltonian::TermEnergy> eRun=Ham()->MakeTermEnergies(dRun), eRef=hamRef->MakeTermEnergies(dRef);
-    if (eRun.size()!=eRef.size()) throw std::logic_error("GridAudit: the reference Hamiltonian has a different term list");
-    for (size_t t=0;t<eRun.size();t++)
-    {
-        // Matched by the ENERGY ENTRIES, not the label: a raster term's description states its own point count, which is what differs.
-        if (eRun[t].entries!=eRef[t].entries)
-            throw std::logic_error("GridAudit: term "+std::to_string(t)+" reports '"+eRun[t].entries+"' here, '"+eRef[t].entries+"' on the reference");
-        if (!std::isfinite(eRun[t].E) || !std::isfinite(eRef[t].E))   // a NaN term never reads as a small difference (D-NAN-SWALLOW-PROD)
-            throw std::runtime_error("GridAudit: term '"+eRun[t].label+"' reads E = "+std::to_string(eRun[t].E)+" on the run and "
-                                     +std::to_string(eRef[t].E)+" on the reference -- a non-finite term energy no grid raise can answer");
-        R.terms.push_back({eRun[t].label, eRun[t].entries, 0.0, eRun[t].E-eRef[t].E, eRun[t].E});
-        R.ΔE+=eRun[t].E-eRef[t].E;
-    }
-    const std::vector<Spin> spins = g==SpinGroup::Polarized ? std::vector<Spin>{Spin::Up,Spin::Down} : std::vector<Spin>{Spin::None};
-    size_t channel=0;   // the snapshot's canonical block order: spin irreps outer, basis blocks inner
+    // ΔH = H_run[D] − H_ref[D], term by term, paired by role (CleanCode D-TERMS-OMIT-HF step 3c): the run's side is the point's one sample.
+    auto dh=*at.runTerms-hamRef->RefreshFor(bsRef.get(), dRef).MakeTermValues();
+    if (!dh) throw std::logic_error("GridAudit: the reference Hamiltonian does not pair with the run's: "+dh.Error().details);
     // The reference basis's blocks at their own scalars, by index: block i of the run is paired with block i of the reference.
-    std::vector<std::variant<const BasisSet::Orbital_1E_IBS<double>*,const BasisSet::Orbital_1E_IBS<dcmplx>*>> refBlocks;
-    bsRef->ForEachBlock([&](size_t, const auto* b) {refBlocks.emplace_back(b);});
-    if (refBlocks.size()!=BasisView()->GetNumIBS()) throw std::logic_error("GridAudit: the reference basis has another block count");
-    for (Spin s : spins)
-        BasisView()->ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>* run)
+    std::vector<bool> refReal;
+    bsRef->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>*) {refReal.push_back(std::is_same_v<U,double>);});
+    if (refReal.size()!=BasisView()->GetNumIBS()) throw std::logic_error("GridAudit: the reference basis has another block count");
+    // Each channel's context (the snapshot's canonical block order: spin irreps outer, basis blocks inner, as the samples'): the saved
+    // D and its BZ weight, the run's frame on the saved S, D in that frame, and S's near-null directions for the conditioning reading.
+    struct NearNullChannel { std::string spin; size_t block=0; std::vector<size_t> k; rvec_t lambda; mat_t<dcmplx> U; };
+    std::vector<qchem::Hamiltonian::ΔH<dcmplx>::ChannelContext> ctx;
+    std::vector<std::unique_ptr<LASolver<dcmplx>>> frames;
+    std::vector<NearNullChannel> nn;
+    std::vector<mat_t<dcmplx>> directions;
+    size_t channel=0;
+    for (Spin s : SpinIrreps(g))
+        BasisView()->ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>*)
         {
-            const auto* const* refp=std::get_if<const BasisSet::Orbital_1E_IBS<U>*>(&refBlocks[i]);
-            if (!refp) throw std::logic_error("GridAudit: block "+std::to_string(i)+" is real on one basis and complex on the other");
-            const BasisSet::Orbital_1E_IBS<U>* ref=*refp;
+            if (refReal[i]!=std::is_same_v<U,double>) throw std::logic_error("GridAudit: block "+std::to_string(i)+" is real on one basis and complex on the other");
             if (channel>=st.blocks.size() || st.blocks[channel].ms!=int(s)) throw std::logic_error("GridAudit: the snapshot's block order is not the audit's");
             const SavedBlock& sb=st.blocks[channel];
-            hmat_t<dcmplx> S(sb.S.rows());
-            for (size_t a=0;a<S.rows();a++) for (size_t b=a;b<S.rows();b++) S(a,b)=sb.S(a,b);
-            const std::unique_ptr<LASolver<dcmplx>> frame=RunOrtho(opts).MakeSolver<dcmplx>();   // a saved block's S: no basis caches it
-            frame->SetBasisOverlap(S);
-            const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
-            const hmat_t<dcmplx> Dp=FrameDensity(sb, S, *frame);
-            auto fold=[&](const auto& a, const auto& b)
+            const size_t n=sb.S.rows();
+            hmat_t<dcmplx> S(n);
+            for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) S(a,b)=sb.S(a,b);
+            frames.push_back(RunOrtho(opts).MakeSolver<dcmplx>());   // a saved block's S: no basis caches it
+            frames.back()->SetBasisOverlap(S);
+            ctx.push_back({sb.D, sb.weight, frames.back().get(), FrameDensity(sb, S, *frames.back())});
+            // THE NEAR-NULL DIRECTIONS (SolidCalculation::NearNullRow): the kNearNullDirections smallest eigenpairs of S, less any the frame
+            // already dropped (a truncating ortho: no level lives there).
+            NearNullChannel c{s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none", i, {}, {}, {}};
+            mat_t<dcmplx> keepU(n, 0);
+            if (n>0)
             {
-                FoldΔH(a, b, sb, *frame, Dp, spin, i, R.terms, R.fdΔ);
-                NearNullOf(a, b, sb, S, spin, i, R.nearNull);   // the conditioning verdict's reading (every audit; the pilot judges it)
-                if (termΔH) for (size_t t=0;t<a.size();t++)   // the climbs' caches: H_run - H_reference, as FoldΔH reads it
-                    if (auto it=termΔH->find(R.terms[t].entries); it!=termΔH->end())
-                    {
-                        const size_t n=a[t].rows();
-                        hmat_t<dcmplx> d(n);
-                        for (size_t r=0;r<n;r++) for (size_t c=r;c<n;c++) d(r,c)=dcmplx(a[t](r,c))-dcmplx(b[t](r,c));
-                        it->second.push_back(std::move(d));
-                    }
-            };
-            if constexpr (std::is_same_v<U,double>) fold(RealBlockOf(*Ham()).MakeTermMatrices(run,s,dRun), RealBlockOf(*hamRef).MakeTermMatrices(ref,s,dRef));
-            else                                    fold(Ham()->MakeTermMatrices(run,s,dRun), hamRef->MakeTermMatrices(ref,s,dRef));
+                hmat_t<dcmplx> Sc=S; rvec_t w; mat_t<dcmplx> V;
+                blazem::eigen(Sc, w, V);   // ascending; the columns of V
+                std::vector<size_t> ks;
+                for (size_t k=0;k<std::min(kNearNullDirections, n);k++) if (w[k]>0.0) ks.push_back(k);
+                keepU.resize(n, ks.size());
+                c.lambda.resize(ks.size());
+                for (size_t q=0;q<ks.size();q++) { for (size_t r=0;r<n;r++) keepU(r,q)=V(r,ks[q]); c.lambda[q]=w[ks[q]]; }
+                c.k=ks;
+            }
+            c.U=keepU;
+            directions.push_back(std::move(keepU));
+            nn.push_back(std::move(c));
             ++channel;
         });
+    const auto F=dh->MakeFold(ctx);
+    for (const auto& t : F.terms)
+    {
+        if (!std::isfinite(t.E) || !std::isfinite(t.E-t.ΔE))   // a NaN term never reads as a small difference (D-NAN-SWALLOW-PROD)
+            throw std::runtime_error("GridAudit: term '"+t.label+"' reads E = "+std::to_string(t.E)+" on the run and "
+                                     +std::to_string(t.E-t.ΔE)+" on the reference -- a non-finite term energy no grid raise can answer");
+        GridAuditTerm T{t.label, t.entries, t.maxAbs, t.ΔE, t.E};
+        T.trDdH=t.trDdH; T.sNormDH=t.sNorm; T.fdΔ=t.fdΔ;
+        if (t.maxAbs>0.0) T.maxElement={t.spin==Spin::Up ? "up" : t.spin==Spin::Down ? "down" : "none", "", "", t.block, t.i, t.j, t.absD};
+        R.terms.push_back(std::move(T));
+        R.ΔE+=t.ΔE;
+    }
+    R.fdΔ=F.fdTotal;
+    // The conditioning verdict's reading (every audit; the pilot judges it): each near-null direction's level shift, term by term, its
+    // Weyl bound, its occupation, and the run's own level there.
+    {
+        const auto along=dh->MakeAlong(directions);
+        if (at.runH.size()!=nn.size()) throw std::logic_error("GridAudit: the fixed-D point's run H has another channel count");
+        for (size_t c=0;c<nn.size();c++)
+        {
+            const NearNullChannel& x=nn[c];
+            const size_t n=x.U.rows();
+            auto quad=[&](const auto& X, size_t q)
+            {
+                dcmplx sum(0.0);
+                for (size_t i=0;i<n;i++) { dcmplx r(0.0); for (size_t j=0;j<n;j++) r+=dcmplx(X(i,j))*x.U(j,q); sum+=std::conj(x.U(i,q))*r; }
+                return std::real(sum);
+            };
+            for (size_t q=0;q<x.k.size();q++)
+            {
+                NearNullRow r;
+                r.spin=x.spin; r.block=x.block; r.k=x.k[q]; r.lambda=x.lambda[q];
+                r.occ=ctx[c].weight*x.lambda[q]*quad(ctx[c].D, q);
+                double tot=0.0;
+                for (double v : along[c].byTerm[q]) { r.byTerm.push_back(v/x.lambda[q]); tot+=v/x.lambda[q]; }
+                r.shift=tot; r.weyl=along[c].spectralNorm/x.lambda[q];
+                r.level=quad(at.runH[c], q)/x.lambda[q];
+                R.nearNull.push_back(std::move(r));
+            }
+        }
+    }
+    if (keep) keep->emplace(std::move(*dh));
     {   // the largest element of each term, named: block 0's LMultiplets speak for every block (AoLMultipletSource's contract)
         const BasisSet::AoLMultipletSource* src=nullptr;
         BasisView()->ForEachBlock([&](size_t i, const auto* b) {if (i==0) src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b);});

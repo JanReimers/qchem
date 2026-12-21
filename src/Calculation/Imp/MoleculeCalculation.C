@@ -673,31 +673,20 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
                         {{"reference", R.reference}});
         rpt::Scope hamiltonian("hamiltonian");
         std::unique_ptr<qchem::Hamiltonian::rHamiltonian> hamRef(MakeHamiltonianOn(reference, symmetry));
-        Ham()->RefreshForDensity(BasisView(), d);
-        hamRef->RefreshForDensity(BasisView(), d);
-        const std::vector<qchem::Hamiltonian::TermEnergy> eRun=Ham()->MakeTermEnergies(d), eRef=hamRef->MakeTermEnergies(d);
-        if (eRun.size()!=eRef.size()) throw std::logic_error("MeshAudit: the reference Hamiltonian has a different term list");
-        for (size_t t=0;t<eRun.size();t++)
-        {
-            // Matched by the ENERGY ENTRIES, not the label: a mesh term's description states its own point count, which is what differs.
-            if (eRun[t].entries!=eRef[t].entries)
-                throw std::logic_error("MeshAudit: term "+std::to_string(t)+" reports '"+eRun[t].entries+"' here, '"+eRef[t].entries+"' on the reference");
-            if (!std::isfinite(eRun[t].E) || !std::isfinite(eRef[t].E))   // a NaN term never reads as a small difference (D-NAN-SWALLOW-PROD)
-                throw std::runtime_error("MeshAudit: term '"+eRun[t].label+"' reads E = "+std::to_string(eRun[t].E)+" on the run and "
-                                         +std::to_string(eRef[t].E)+" on the reference -- a non-finite term energy no grid raise can answer");
-            R.terms.push_back({eRun[t].label, eRun[t].entries, 0.0, eRun[t].E-eRef[t].E, eRun[t].E});
-            R.ΔE+=eRun[t].E-eRef[t].E;
-        }
-        // The run's frames, one per spatial block, both spins on it: the solvers the SCF's wave function solved on (ruling Q4; stage c1).
+        // ΔH = H_run[D] − H_ref[D], term by term, paired by role (CleanCode D-TERMS-OMIT-HF step 3c): every term, the whole-system HF
+        // ones included (between two meshes they read 0).  A term with no partner is a broken invariant of the reference's build.
+        auto dh=Ham()->RefreshFor(BasisView(), d).MakeTermValues()-hamRef->RefreshFor(BasisView(), d).MakeTermValues();
+        if (!dh) throw std::logic_error("MeshAudit: the reference Hamiltonian does not pair with the run's: "+dh.Error().details);
+        // The fold's contexts, one per channel in the samples' order (spin outer, basis blocks inner): this run's D, and its frames, one per
+        // spatial block, both spins on it -- the solvers the SCF's wave function solved on (ruling Q4; stage c1).
         const Blocked_LASolver& frames=Frames();
+        std::vector<qchem::Hamiltonian::ΔH<double>::ChannelContext> ctx;
         for (Spin s : SpinIrreps(StateSpin()))
         {
             size_t block=0;
             for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
             {
-                const LASolver<double>& frame=frames.Of<double>(SpatialIrrep(ibs->GetSymt()));
-                const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
-                FoldΔH(Ham()->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D[ibs->GetIrrep(s)].Ref(), 1.0, frame, spin, block, R.terms);
+                ctx.push_back({mat_t<double>(D[ibs->GetIrrep(s)].Ref()), 1.0, &frames.Of<double>(SpatialIrrep(ibs->GetSymt())), std::nullopt});
                 if (lMultipletsOf.size()<=block)   // a block's LMultiplets, once (the spin channels share the blocks); a SALC block is not an AO block
                 {
                     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
@@ -705,6 +694,17 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
                 }
                 ++block;
             }
+        }
+        for (const auto& t : dh->MakeFold(ctx).terms)
+        {
+            if (!std::isfinite(t.E) || !std::isfinite(t.E-t.ΔE))   // a NaN term never reads as a small difference (D-NAN-SWALLOW-PROD)
+                throw std::runtime_error("MeshAudit: term '"+t.label+"' reads E = "+std::to_string(t.E)+" on the run and "
+                                         +std::to_string(t.E-t.ΔE)+" on the reference -- a non-finite term energy no grid raise can answer");
+            GridAuditTerm T{t.label, t.entries, t.maxAbs, t.ΔE, t.E};
+            T.trDdH=t.trDdH; T.sNormDH=t.sNorm;
+            if (t.maxAbs>0.0) T.maxElement={t.spin==Spin::Up ? "up" : t.spin==Spin::Down ? "down" : "none", "", "", t.block, t.i, t.j, t.absD};
+            R.terms.push_back(std::move(T));
+            R.ΔE+=t.ΔE;
         }
     }
     for (auto& t : R.terms) if (t.maxAbsΔH>0.0 && !lMultipletsOf.at(t.maxElement.block).empty())   // the largest element of each term, named
