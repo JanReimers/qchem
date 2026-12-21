@@ -6,6 +6,7 @@ import qchem.Hamiltonian.Types;
 export import qchem.Hamiltonian.HubbardHandle;   // MakeHubbardHandle's record (the factory's, beside the Hamiltonian)
 import qchem.ChargeDensity.DensitySampler;   // the nonlinear integration mesh the Hamiltonian holds (V-NONLINEAR-MESH)
 import qchem.Structure;
+import qchem.Streamable;   // a TermView's term, whichever family (its Write and its capability cross-casts)
 
 export namespace qchem::Hamiltonian
 {
@@ -47,6 +48,45 @@ template <class T> struct tTerm
 using rTerm=tTerm<double>;
 using cTerm=tTerm<dcmplx>;   //!< the plane-wave (solid) factories' record (PWTermFactories)
 
+//! \brief ONE TERM AS THE WALK HANDS IT (CleanCode D-TERMS-OMIT-HF step 1; user 2026-12-20: "Yes the stepping stone sounds like a good
+//! plan"): whichever family the term belongs to, the same read-only questions.  Every per-term loop in this library is then ONE walk
+//! (\c tHamiltonianImp::ForEachTerm) in ONE order -- static, dynamic, then whole-system HF -- with ONE label.  The V-ONE-OF-N shape:
+//! exactly one family pointer is set.  BORROWED from the Hamiltonian: valid while it lives.  INTERNAL: a client outside the Hamiltonian
+//! library asks the Hamiltonian a question, it never walks the terms (tests may).
+template <class T> class TermView
+{
+public:
+    enum class Family { Static, Dynamic, WholeSystem };   //!< WholeSystem: an HF / DHF / exact-J term, whose block needs the whole basis
+    explicit TermView(const    tStatic_HT<T>& t) : itsStatic (&t), itsAny(&t), itsFamily(Family::Static)      {}
+    explicit TermView(const   tDynamic_HT<T>& t) : itsDynamic(&t), itsAny(&t), itsFamily(Family::Dynamic)     {}
+    explicit TermView(const tDynamic_HF_HT<T>& t) : itsHF     (&t), itsAny(&t), itsFamily(Family::WholeSystem) {}
+
+    Family GetFamily() const {return itsFamily;}
+    //! THE term's label: the first non-blank line of its \c Write, trimmed; EMPTY when it writes none (the caller picks its fallback).
+    std::string Label() const;
+    std::ostream& Write(std::ostream& os) const {return itsAny->Write(os);}
+    //! What the term IS (its face's \c Role(): the closed physics list, user rulings 2026-12-20): what pairing and filters read.
+    TermRoles Role() const;
+    //! Add this term's own energy at \a cd into \a e (the refresh for \a cd has run).
+    void GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const;
+    //! This term's block of \a bs / \a s at \a cd, a READ of what the refresh built: a static term ignores \a cd; a whole-system term reads
+    //! against \a wholeBasis, the composite basis its refresh latched (it THROWS on another one, or on null).
+    ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>* bs, const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const;
+    //! A REAL TRIM block of a complex run, through the term's real block face (\c tStatic_CC<double> / \c tDynamic_CC<double>, a
+    //! cross-cast between abstract faces).  THROWS for a whole-system term (no periodic exact exchange) and for a term without the face.
+    ReadOnly<hmat_t<double>> GetRealMatrix(const tobs_t<double>* bs, const Spin& s, const ρ* cd) const;
+    //! The term's capability face \a Face (a cross-cast between abstract faces: tGeometryGradient_HT, tResponse_HT, ...), or null.
+    template <class Face> const Face* As() const {return dynamic_cast<const Face*>(itsAny);}
+    //! The term itself, for a checked cross-cast (\c RequireFace) that must name what is missing.
+    const Streamable& Term() const {return *itsAny;}
+private:
+    const    tStatic_HT<T>* itsStatic =nullptr;
+    const   tDynamic_HT<T>* itsDynamic=nullptr;
+    const tDynamic_HF_HT<T>* itsHF     =nullptr;
+    const Streamable*        itsAny    =nullptr;
+    Family                   itsFamily;
+};
+
 // Templated on T (rX/cX convention): the bare rHamiltonianImp is the <double> alias the existing concrete
 // Hamiltonians derive from; cHamiltonianImp is the dcmplx (plane-wave) instantiation.
 template <class T> class tHamiltonianImp
@@ -68,6 +108,8 @@ public:
     virtual std::vector<TermEnergy>     MakeTermEnergies(const tDM_CD<T>*) const override;
     virtual std::vector<hmat_t<T>>      MakeTermMatrices(const tobs_t<T>*, const Spin&, const ρ*) const override;
     virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>*, const std::vector<WeakDirections<T>>&) const override;
+    //! \copydoc tHamiltonian::MakeTermValues
+    virtual TermValues<T>   MakeTermValues(const tbs_t<T>* wholeBasis, const ρ* cd) const override;
     virtual SpinGroup       GetSpinGroup() const override {return itsSpinGroup;}
     virtual bool            IsRelativistic() const override {return itsIsRelativistic;}
     //! CONJUNCTIVE over the terms -- see the base declaration.  One non-Coulombic term (a PP) invalidates
@@ -121,6 +163,7 @@ public:
         // SEPARATE hook on a SEPARATE face.  Both faces now inherit `HT_BlockOwner<T>` virtually, so a term
         // with two caches presents ONE `BuildBlocks` that prepares both -- the fold stopped needing to know
         // that two caches are even possible.
+        if (bs) itsWholeBasis=bs;   // the composite basis the HF terms latch too: what a per-term block read hands them (MakeTermMatrices)
         if (cd)
         {
             for (const auto& t : itsDHTs) t->RefreshForDensity(cd);           // each term's own state, for cd...
@@ -130,6 +173,15 @@ public:
         for (const auto& t : itsDHTs) t->BuildBlocks(bs, cd);   // ...then every block from it, STAMPED: GetMatrix only reads
     }
     virtual std::ostream&   Write(std::ostream&) const override;
+    //! \brief THE TERM WALK (CleanCode D-TERMS-OMIT-HF step 1): \a visit(TermView) for every term, static, then dynamic, then
+    //! whole-system HF -- the one order every per-term loop here uses (energies, matrices, forces, virials, the range audit, the response
+    //! kernel).  INTERNAL: this class is the Hamiltonian library's own (tests may import it).
+    template <class F> void ForEachTerm(F&& visit) const
+    {
+        for (const auto& t : itsSHTs)   visit(TermView<T>(*t));
+        for (const auto& t : itsDHTs)   visit(TermView<T>(*t));
+        for (const auto& t : itsHF_HTs) visit(TermView<T>(*t));
+    }
 
 protected:
     typedef std::shared_ptr<const Structure> st_t;
@@ -154,6 +206,10 @@ protected:
     dhtv_t   itsDHTs;
     mesh_t   itsNonlinearMesh;   //!< null when no term needs one (HF, 1-electron, an auxiliary-only route)
     hf_htv_t itsHF_HTs;   // HF capable terms require a widened interface for efficient J/K table handling.
+    //! The COMPOSITE basis of the last non-null refresh (\c RefreshForDensity): what \c MakeTermMatrices hands a whole-system HF term, whose
+    //! block reads against it (each HF term latches the same basis and THROWS on another).  A handle, not density state and not a key: one
+    //! Hamiltonian serves one wave function's basis, as its HF terms already assume.  Null until the first refresh with a basis.
+    mutable const tbs_t<T>* itsWholeBasis=nullptr;
 
     SpinGroup itsSpinGroup;
     bool   itsIsRelativistic;

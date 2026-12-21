@@ -32,6 +32,7 @@ import qchem.PeriodicTable;                      // the element of each header l
 import qchem.Mesh;                               // qcMesh::MeshParams (the Vxc fit's factory takes one)
 import qchem.Reporting;                          // the basis.elements rows ReadContractions files inside a "basis" section
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
@@ -204,7 +205,7 @@ TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
     const rvec_t p=sf->Overlap(one);   // the Vxc fit projects on its own mesh: <f_a|1> by quadrature, against the analytic Charge
     ASSERT_EQ(p.size(), sf->GetNumFunctions());
     const rvec_t q=sf->Charge();
-    double worst=0.0; for (size_t a=0; a<p.size(); a++) worst=std::max(worst, std::fabs(p[a]-q[a])/std::max(1.0,std::fabs(q[a])));
+    double worst=0.0; for (size_t a=0; a<p.size(); a++) worst=qchem::NanMax(worst, std::fabs(p[a]-q[a])/std::max(1.0,std::fabs(q[a])));
     EXPECT_LT(worst, 1e-4) << "the Vxc fit's projection of 1 is its charge, to the mesh's quadrature error";
 }
 

@@ -6,6 +6,7 @@ import std.compat;
 import qchem.Streamable;
 export import qchem.Symmetry.Spin;   // Spin -- the channel argument of the spin-native face
 export import qchem.Types;           // rvec_t -- the batch records
+export import qchem.Hamiltonian.TermRole;   // TermRoles: what Role() answers
 
 export namespace qchem::Hamiltonian
 {
@@ -51,6 +52,10 @@ class ExFunctional
     : public virtual Streamable
 {
 public:
+    //! \brief WHICH PHYSICAL ROLES this functional plays: {Exchange}, {Correlation}, or both for a jointly-coded one (user rulings
+    //! 2026-12-20; "[exchange and correlation as one role] this is not true!!").  The XC term that carries it answers this as its own
+    //! \c Role(), so an exchange-only Xα run's term is not labelled a correlation term.  PURE: every functional knows what it is.
+    virtual TermRoles Role() const=0;
     //! \name The \f$\zeta=0\f$ scalar face: the TOTAL density of a closed shell.
     //! The historical single-density formulation, and still the primitive a CHANNEL-SEPARABLE functional
     //! (exchange) is written in.  Both are pure: \f$\varepsilon_{xc}=\tfrac34 v_x\f$ is exact for Dirac/Slater exchange
@@ -185,6 +190,8 @@ public:
 
     std::ostream& Write(std::ostream& os) const
     {for (const auto& p : itsParts) p->Write(os); return os;}
+    //! The union of the parts' roles (Dirac exchange + VWN: {Exchange, Correlation}).
+    virtual TermRoles Role() const {TermRoles r; for (const auto& p : itsParts) r|=p->Role(); return r;}
 
 private:
     std::vector<std::shared_ptr<ExFunctional>> itsParts;
@@ -216,6 +223,7 @@ public:
         for (size_t g=0; g<in.size(); g++) {out.e[g]+=itsW*mine.e[g]; out.vUp[g]+=itsW*mine.vUp[g]; out.vDn[g]+=itsW*mine.vDn[g];}
     }
     virtual double GridCutoffFactor() const {return itsPart->GridCutoffFactor();}   //!< a weight adds no bandwidth
+    virtual TermRoles Role() const {return itsPart->Role();}                       //!< a weight changes no role
     std::ostream& Write(std::ostream& os) const {os << itsW << " x "; return itsPart->Write(os);}
 private:
     double                        itsW;

@@ -49,6 +49,7 @@ import qchem.BasisSet.Gaussian.PG_Cart;                           // Orbital_IBS
 import qchem.Structure;
 import qchem.UnitCell;
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator;
@@ -581,8 +582,8 @@ TEST(M_PG_BoxWalk, SeparableCollapseMatchesTheWalkPointwise)
                             const long i=long(idx/(size_t(fx.N.z)*size_t(fx.N.y)));
                             const rvec3_t r(double(i)*fx.G.h(), double(j)*fx.G.h(), double(k)*fx.G.h());
                             const double got=sc.At(r);
-                            peak =std::max(peak , std::fabs(ref));
-                            worst=std::max(worst, std::fabs(got-ref));
+                            peak =qchem::NanMax(peak , std::fabs(ref));
+                            worst=qchem::NanMax(worst, std::fabs(got-ref));
                             visited++;
                         }, 1e-10);
                     ASSERT_GT(visited, 100u) << "the fixture must actually produce a cube";
@@ -619,8 +620,8 @@ TEST(M_PG_BoxWalk, ContractionMatchesTheWalkOverTheCube)
     double worst=0.0, peak=0.0;
     for (size_t t=0;t<ref.size();t++)
     {
-        peak =std::max(peak ,std::fabs(ref[t]));
-        worst=std::max(worst,std::fabs(got[t]-ref[t]));
+        peak =qchem::NanMax(peak ,std::fabs(ref[t]));
+        worst=qchem::NanMax(worst,std::fabs(got[t]-ref[t]));
     }
     ASSERT_GT(peak, 1e-6) << "the cube must carry real density";
     // ABSOLUTE, against the cube's own peak: the two paths keep slightly different point sets at the
@@ -745,11 +746,11 @@ TEST(M_PG_BoxWalk, SkewContractionMatchesTheWalk)
     // scale from the wrong quantity: the boundary terms are set by exp(-lnCut), which has NOTHING to do
     // with the peak.  Measured here, the extra points sit at 4.4e-13 -- 4e-3 of the 1e-10 eps.
     double worst=0.0, peak=0.0, extra=0.0;
-    for (size_t t=0;t<npts;t++) peak=std::max(peak, std::fabs(ref[t]));
+    for (size_t t=0;t<npts;t++) peak=qchem::NanMax(peak, std::fabs(ref[t]));
     ASSERT_GT(peak, 1e-6) << "the cube must carry real density";
     for (size_t t=0;t<npts;t++)
-        if (visited[t]) worst=std::max(worst, std::fabs(got[t]-ref[t]));
-        else            extra=std::max(extra, std::fabs(got[t]));
+        if (visited[t]) worst=qchem::NanMax(worst, std::fabs(got[t]-ref[t]));
+        else            extra=qchem::NanMax(extra, std::fabs(got[t]));
     EXPECT_LT(worst, 1e-11*peak) << "skew contraction disagrees where the walk went (peak "<<peak<<")";
     EXPECT_LT(extra, 1e-10)      << "the points the contraction adds must be below the collocation eps";
 }
@@ -868,8 +869,8 @@ TEST(M_PG_BoxWalk, PerComponentScreenDropsSubEpsOnly)
     double worst=0.0, peak=0.0;
     for (size_t t=0;t<npts;t++)
     {
-        peak =std::max(peak , std::fabs(full[t]));
-        worst=std::max(worst, std::fabs(full[t]-screened[t]));
+        peak =qchem::NanMax(peak , std::fabs(full[t]));
+        worst=qchem::NanMax(worst, std::fabs(full[t]-screened[t]));
     }
     // The INTEGRATED loss is the one the SCF feels: these drops are the sub-eps TAIL of a pair product,
     // so for one pair they share a sign and do not cancel.
@@ -950,9 +951,9 @@ TEST(M_PG_BoxWalk, ContractedCubeReproducesThePairIntegrals)
                 gotAll+=V[t]*cube[t];
                 if (visited[t]) gotOn+=V[t]*cube[t];
             }
-            scale   =std::max(scale   , std::fabs(ref[a*nJ+b]));
-            worstOn =std::max(worstOn , std::fabs(gotOn -ref[a*nJ+b]));
-            worstAll=std::max(worstAll, std::fabs(gotAll-ref[a*nJ+b]));
+            scale   =qchem::NanMax(scale   , std::fabs(ref[a*nJ+b]));
+            worstOn =qchem::NanMax(worstOn , std::fabs(gotOn -ref[a*nJ+b]));
+            worstAll=qchem::NanMax(worstAll, std::fabs(gotAll-ref[a*nJ+b]));
         }
     ASSERT_GT(scale, 1e-8) << "the integrals must be non-trivial";
     std::printf("  [adjoint] per-pair integral deviation: on the walk's points %.3e, including the\n"
@@ -1382,11 +1383,11 @@ TEST(M_PG_BoxWalk, ProductionContractCubeMatchesTheWalk)
             ev.ContractCube(bg,q,N,got);
 
             double worst=0.0, peak=0.0, extra=0.0;
-            for (size_t t=0;t<npts;t++) peak=std::max(peak,std::fabs(ref[t]));
+            for (size_t t=0;t<npts;t++) peak=qchem::NanMax(peak,std::fabs(ref[t]));
             ASSERT_GT(peak, 1e-8) << "La="<<La<<" Lb="<<Lb;
             for (size_t t=0;t<npts;t++)
-                if (visited[t]) worst=std::max(worst, std::fabs(got[t]-ref[t]));
-                else            extra=std::max(extra, std::fabs(got[t]));
+                if (visited[t]) worst=qchem::NanMax(worst, std::fabs(got[t]-ref[t]));
+                else            extra=qchem::NanMax(extra, std::fabs(got[t]));
             // THE INTEGRATED difference, not just the pointwise one.  Pointwise errors that are RANDOM
             // cancel in an integral; ones that are SYSTEMATIC (e.g. the extra boundary points of a
             // positive-definite s-type pair all add) do not -- and it is the integral that the SCF sees.
@@ -1397,7 +1398,7 @@ TEST(M_PG_BoxWalk, ProductionContractCubeMatchesTheWalk)
                         std::fabs(sumGot-sumRef)/(std::fabs(sumRef)+1e-300));
             worstRel=std::max(worstRel, worst/peak);
             worstAbs=std::max(worstAbs, worst);
-            worstInt=std::max(worstInt, std::fabs(sumGot-sumRef)/(std::fabs(sumRef)+1e-300));
+            worstInt=qchem::NanMax(worstInt, std::fabs(sumGot-sumRef)/(std::fabs(sumRef)+1e-300));
             EXPECT_LT(extra, 1e-10) << "La="<<La<<" Lb="<<Lb<<": adds a point above the collocation eps";
         }
     std::printf("\n");
@@ -1489,12 +1490,12 @@ TEST(M_PG_BoxWalk, ContractionAccuracyBudgetVsTheWalk)
           }
 
         double peak=0.0, dWalk=0.0, dCube=0.0;
-        for (size_t t=0;t<npts;t++) peak=std::max(peak,std::fabs(exact[t]));
+        for (size_t t=0;t<npts;t++) peak=qchem::NanMax(peak,std::fabs(exact[t]));
         for (size_t t=0;t<npts;t++)
             if (visited[t])
             {
-                dWalk=std::max(dWalk, std::fabs(walk[t]-exact[t]));
-                dCube=std::max(dCube, std::fabs(cube[t]-exact[t]));
+                dWalk=qchem::NanMax(dWalk, std::fabs(walk[t]-exact[t]));
+                dCube=qchem::NanMax(dCube, std::fabs(cube[t]-exact[t]));
             }
         ASSERT_GT(peak, 1e-9);
         std::printf("  %5.2f %4d %4d %13.3e %13.3e %13.3e\n",

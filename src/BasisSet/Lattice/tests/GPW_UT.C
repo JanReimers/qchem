@@ -54,6 +54,7 @@ import qchem.Symmetry.Lattice_3D.BlochOperationRep; // BuildBlochOperationRep / 
 import qchem.Symmetry.Lattice_3D.BlochQN;           // Getk (a block's fractional k)
 import qchem.Parallel;                          // ScopedWorkerThreads (the +U overlap's thread-count identity gate)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -125,7 +126,7 @@ template <class CM> double MaxImag(const CM& A)
     const size_t n=A.rows();
     double m=0.0;
     for (size_t i=0;i<n;i++)
-        for (size_t j=0;j<n;j++) m=std::max(m, std::fabs(std::imag(A(i,j))));
+        for (size_t j=0;j<n;j++) m=qchem::NanMax(m, std::fabs(std::imag(A(i,j))));
     return m;
 }
 
@@ -353,7 +354,7 @@ TEST(GPW, IllConditionedChargeProbe)   // RE-ENABLED 2026-09-15 (TE phase 5): se
     double dmax=0.0;
     chmat_t D(n);
     for (size_t i=0;i<n;i++)
-        for (size_t j=i;j<n;j++) { D(i,j)=dcmplx(0.5*(Si(i,j)+Si(j,i)),0.0); dmax=std::max(dmax,std::fabs(Si(i,j))); }
+        for (size_t j=i;j<n;j++) { D(i,j)=dcmplx(0.5*(Si(i,j)+Si(j,i)),0.0); dmax=qchem::NanMax(dmax,std::fabs(Si(i,j))); }
 
     PairProjection<dcmplx> ov=ev.Overlap3CTensor();
     ASSERT_TRUE(bool(ov.apply));
@@ -507,7 +508,7 @@ TEST(GPW, PairScatterAndGatherAreBitIdenticalAcrossThreads)
     { const ScopedWorkerThreads t(3); r3=lat->CollocateDensity(D, phase, cell, {N}, {ecut}, TheScreener())[0]; }
     { const ScopedWorkerThreads t(4); r4=lat->CollocateDensity(D, phase, cell, {N}, {ecut}, TheScreener())[0]; }
     ASSERT_EQ(r1.size(), r4.size());
-    double mx=0.0; for (double v : r1) mx=std::max(mx, std::abs(v));
+    double mx=0.0; for (double v : r1) mx=qchem::NanMax(mx, std::abs(v));
     ASSERT_GT(mx, 1e-3) << "a live density";
     for (size_t p=0;p<r1.size();p++) { ASSERT_EQ(r1[p], r3[p]) << "point " << p << " (3 threads)"; ASSERT_EQ(r1[p], r4[p]) << "point " << p << " (4 threads)"; }
     // THE GATHER, the scatter's transpose on the same units (each unit its own partial sums, folded per group in task order): h at a smooth
@@ -643,9 +644,9 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
         out/=double(dops.size());
         return out;
     };
-    auto maxAbs =[](const rvec_t& r){ double m=0; for (double v:r) m=std::max(m,std::fabs(v)); return m; };
+    auto maxAbs =[](const rvec_t& r){ double m=0; for (double v:r) m=qchem::NanMax(m,std::fabs(v)); return m; };
     auto maxDiff=[](const rvec_t& a, const rvec_t& b)
-        { double m=0; for (size_t p=0;p<a.size();p++) m=std::max(m,std::fabs(a[p]-b[p])); return m; };
+        { double m=0; for (size_t p=0;p<a.size();p++) m=qchem::NanMax(m,std::fabs(a[p]-b[p])); return m; };
 
     // Frozen group-symmetric D: Re(S^Bloch) at Γ; the COMPLEX S^k at general k (satisfies the little-group
     // constraint analytically).  A group-symmetric V = P(smooth raster field).
@@ -710,8 +711,8 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     double dH=0.0, hScale=0.0;
     for (size_t i=0;i<nf;i++) for (size_t j=0;j<nf;j++)
     {
-        dH=std::max(dH, std::abs(dcmplx(hRed(i,j))-dcmplx(hFull(i,j))));
-        hScale=std::max(hScale, std::abs(dcmplx(hFull(i,j))));
+        dH=qchem::NanMax(dH, std::abs(dcmplx(hRed(i,j))-dcmplx(hFull(i,j))));
+        hScale=qchem::NanMax(hScale, std::abs(dcmplx(hFull(i,j))));
     }
     // Gate 2b: the SCREENED integrate-back (the per-iteration SCF path, which the plain gate above does NOT
     // exercise).  Its screenD is the collocation memo's Dscr -- a matrix of MAGNITUDES (|D| unioned over the
@@ -755,7 +756,7 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     const chmat_t hFullS=lat->IntegratePotential({V}, ph, cell, {N}, {ecut}, TheScreener(), 0.0, &Dabs);
     double dHS=0.0;
     for (size_t i=0;i<nf;i++) for (size_t j=0;j<nf;j++)
-        dHS=std::max(dHS, std::abs(dcmplx(hRedS(i,j))-dcmplx(hFullS(i,j))));
+        dHS=qchem::NanMax(dHS, std::abs(dcmplx(hRedS(i,j))-dcmplx(hFullS(i,j))));
     std::cout << "  [screened h] max|h_red-h_full| (D-aware screen)=" << dHS << " (scale " << hScale << ")" << std::endl;
     EXPECT_LT(dHS, kHSTol*hScale) << tag << ": the SCREENED reduced gather must match the full one";
     EXPECT_GT(maxDiff(rhoRedB, rhoFullB), 1e-8*scale)
@@ -925,7 +926,7 @@ TEST(GPW, TRIM_BlochMatricesAreExactlyReal)
         const GPW_Evaluator& ev = gpw;
         const cvec_t f = ev.Eval(cell.ToCartesian(rvec3_t(0.3,0.4,0.7)));
         double maxIm=0.0;
-        for (size_t i=0;i<f.size();i++) maxIm=std::max(maxIm,std::fabs(std::imag(f[i])));
+        for (size_t i=0;i<f.size();i++) maxIm=qchem::NanMax(maxIm,std::fabs(std::imag(f[i])));
         EXPECT_EQ(maxIm, 0.0) << "TRIM k=" << ik << ": chi^k(r) must be EXACTLY real";
     }
 }
@@ -1089,7 +1090,7 @@ TEST(GPW, AtomCentredOverlapOfBasisFunctionsIsOverlapColumns)
         double oworst=0.0;
         for (size_t c=0;c<O.rows();c++)
             for (size_t d=0;d<O.columns();d++)
-                oworst=std::max(oworst, std::abs(O(c,d)-match[c].second*match[d].second*S(match[c].first,match[d].first)));
+                oworst=qchem::NanMax(oworst, std::abs(O(c,d)-match[c].second*match[d].second*S(match[c].first,match[d].first)));
         std::cout << "[atom-centred set overlap] k index " << ik << ": max |O - S_sub| = " << oworst << std::endl;
         EXPECT_LT(oworst, 1e-12);
     }
@@ -1137,7 +1138,7 @@ TEST(GPW, AtomCentredOverlapDChannelOnSphericalView)
         double oworst=0.0;
         for (size_t c=0;c<O.rows();c++)
             for (size_t d=0;d<O.columns();d++)
-                oworst=std::max(oworst, std::abs(O(c,d)-match[c].second*match[d].second*S(match[c].first,match[d].first)));
+                oworst=qchem::NanMax(oworst, std::abs(O(c,d)-match[c].second*match[d].second*S(match[c].first,match[d].first)));
         std::cout << "[atom-centred set overlap d] k index " << ik << ": max |O - S_sub| = " << oworst << std::endl;
         EXPECT_LT(oworst, 1e-11);
     }
@@ -1163,7 +1164,7 @@ TEST(GPW, GeneralK_ConjugateUnderKtoMinusK)
     double m=0.0;
     for (size_t i=0;i<n;i++)
         for (size_t j=0;j<n;j++)
-            m=std::max(m, std::abs(B(i,j)-std::conj(A(i,j))));
+            m=qchem::NanMax(m, std::abs(B(i,j)-std::conj(A(i,j))));
     EXPECT_LT(m, 1e-12) << "S(-k) must equal conj(S(k))";
 }
 
@@ -1444,7 +1445,7 @@ TEST(GPW, AnalyticSeparablePPMatchesMesh)
             const dcmplx va=Va(i,j), vm=Vm(i,j);
             num += std::norm(va-vm);
             den += std::norm(vm);
-            imax = std::max(imax, std::fabs(va.imag()));
+            imax = qchem::NanMax(imax, std::fabs(va.imag()));
         }
     double rel=std::sqrt(num/den);
     std::cout << "[analytic KB] ||Va-Vm||_F/||Vm||_F = " << rel << "  max|Im(Va)| = " << imax << std::endl;
@@ -1493,8 +1494,8 @@ TEST(GPW, AnalyticSeparablePPMatchesMesh_DChannel)
         {
             const dcmplx va=Va(i,j), vm=Vm(i,j);
             num += std::norm(va-vm);  den += std::norm(vm);
-            imax = std::max(imax, std::fabs(va.imag()));
-            amax = std::max(amax, std::abs(va));  mmax = std::max(mmax, std::abs(vm));
+            imax = qchem::NanMax(imax, std::fabs(va.imag()));
+            amax = qchem::NanMax(amax, std::abs(va));  mmax = qchem::NanMax(mmax, std::abs(vm));
         }
     const double rel=std::sqrt(num/den);
     std::cout << "[analytic KB d] ||Va-Vm||_F/||Vm||_F = " << rel << "  max|Va| = " << amax
@@ -1634,8 +1635,8 @@ std::vector<SL_SymOp> MnOShubnikovReciprocal()
 double MapDiff(const ΔG_Map& a, const ΔG_Map& b)
 {
     double d=0;
-    for (const auto& [m,v] : a) { auto it=b.find(m); d=std::max(d, std::abs(v-(it==b.end()?dcmplx(0):it->second))); }
-    for (const auto& [m,v] : b) { auto it=a.find(m); d=std::max(d, std::abs(v-(it==a.end()?dcmplx(0):it->second))); }
+    for (const auto& [m,v] : a) { auto it=b.find(m); d=qchem::NanMax(d, std::abs(v-(it==b.end()?dcmplx(0):it->second))); }
+    for (const auto& [m,v] : b) { auto it=a.find(m); d=qchem::NanMax(d, std::abs(v-(it==a.end()?dcmplx(0):it->second))); }
     return d;
 }
 } //anon
@@ -1652,7 +1653,7 @@ TEST(GPW, ShubnikovGMapOddFixesStaggeredMagnetizationAndGreyKillsIt)
     // The EVEN average over the same ops (as if m were a charge) ERASES it -- the G-space form of
     // "the grey group averages the AFM away": every surviving coefficient collapses to ~0.
     auto grey = SymmetrizeGMap(mt, rops, /*odd*/false);
-    double worst=0; for (const auto& [m,v] : grey) worst=std::max(worst, std::abs(v));
+    double worst=0; for (const auto& [m,v] : grey) worst=qchem::NanMax(worst, std::abs(v));
     EXPECT_LT(worst, 1e-12);
 
     // The TOTAL density of the AFM state has EQUAL site charges (up's a+dn's b == up's b+dn's a), so
@@ -2153,7 +2154,7 @@ TEST(GPW, DiffuseDVshortMixedSpeciesOracle)
     // cell integral.
     const chmat_t Sb=ev.OverlapMatrix();
     double ws=0.0;
-    for (size_t p=0;p<n;p++) for (size_t q=p;q<n;q++) ws=std::max(ws, std::fabs(sOr(p,q)-std::real(dcmplx(Sb(p,q)))));
+    for (size_t p=0;p<n;p++) for (size_t q=p;q<n;q++) ws=qchem::NanMax(ws, std::fabs(sOr(p,q)-std::real(dcmplx(Sb(p,q)))));
     std::cout << "[Vshort oracle self-check] max|S_raster - S_Bloch| = "<<ws<<"   cell integral of V_short "<<wellInt
               <<" vs vbar*Omega "<<vbar*Omega<<std::endl;
     EXPECT_LT(ws, 1e-6) << "the oracle's Bloch sums / raster disagree with production's Bloch overlap";
@@ -2210,11 +2211,11 @@ TEST(GPW, VshortIsTranslationInvariant)
     double maxShift=0.0, maxMnPair=0.0, scale=0.0;
     for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
     {
-        maxShift=std::max(maxShift, std::abs(dcmplx(V0(i,j))-dcmplx(V1(i,j))));
-        scale=std::max(scale, std::abs(dcmplx(V0(i,j))));
+        maxShift=qchem::NanMax(maxShift, std::abs(dcmplx(V0(i,j))-dcmplx(V1(i,j))));
+        scale=qchem::NanMax(scale, std::abs(dcmplx(V0(i,j))));
     }
     for (size_t p=0;p<per;p++) for (size_t q=0;q<per;q++)
-        maxMnPair=std::max(maxMnPair, std::abs(dcmplx(V0(p,q))-dcmplx(V0(per+p,per+q))));   // the Mn1 block vs the Mn2 block
+        maxMnPair=qchem::NanMax(maxMnPair, std::abs(dcmplx(V0(p,q))-dcmplx(V0(per+p,per+q))));   // the Mn1 block vs the Mn2 block
     std::cout << "[Vshort translation] max|V(shifted)-V| = "<<maxShift<<"  max|V(Mn1 block)-V(Mn2 block)| = "<<maxMnPair
               <<"  (max|V| = "<<scale<<")"<<std::endl;
     EXPECT_LT(maxShift,  1e-8) << "V_short changes under a rigid translation of the crystal";
@@ -2255,8 +2256,8 @@ TEST(GPW, LatticeSumsAreTranslationEquivariant)
         double w=0.0, sc=0.0;
         for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
         {
-            w =std::max(w,  std::abs(dcmplx(M(P(i),P(j)))-dcmplx(M(i,j))));
-            sc=std::max(sc, std::abs(dcmplx(M(i,j))));
+            w =qchem::NanMax(w,  std::abs(dcmplx(M(P(i),P(j)))-dcmplx(M(i,j))));
+            sc=qchem::NanMax(sc, std::abs(dcmplx(M(i,j))));
         }
         return std::make_pair(w, sc);
     };
@@ -2393,7 +2394,7 @@ TEST(GPW, DiffuseDKBOracle)   // RE-ENABLED 2026-09-15 (TE phase 5): seconds, no
                 for (size_t p=0;p<n;p++)
                     for (size_t q=p;q<n;q++) Vo(p,q)+=slots[s].D*bs[s][p]*bs[s][q];
         double vmax=0.0;
-        for (size_t p=0;p<n;p++) for (size_t q=p;q<n;q++) vmax=std::max(vmax,std::fabs(Vo(p,q)));
+        for (size_t p=0;p<n;p++) for (size_t q=p;q<n;q++) vmax=qchem::NanMax(vmax,std::fabs(Vo(p,q)));
         double worst=0.0; size_t wi=0,wj=0; std::vector<double> ratios;
         for (size_t p=0;p<n;p++)
             for (size_t q=p;q<n;q++)
@@ -2527,7 +2528,7 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
         for (const auto& [dm,c] : g)
         {
             auto it=t.c.find(dm);
-            diff=std::max(diff, std::abs((it==t.c.end()?dcmplx(0.0):it->second)-c)); sc=std::max(sc, std::abs(c));
+            diff=qchem::NanMax(diff, std::abs((it==t.c.end()?dcmplx(0.0):it->second)-c)); sc=qchem::NanMax(sc, std::abs(c));
         }
         std::cout << "[B2] q=0 Hartree collocation vs Repulsion3C  rel " << maxRel(diff,sc) << std::endl;
         EXPECT_LT(maxRel(diff,sc), 1e-8) << "q = 0 Hartree field != the ground-state collocation";
@@ -2536,7 +2537,7 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
         const cvec_t t=ket.TransitionOnGrid(*sf, ket, Dm, q0);
         const rvec_t g=ket.Overlap3C(*sf).applyRaw(Dh);
         double diff=0, sc=0, im=0;
-        for (size_t r=0;r<g.size();r++) {diff=std::max(diff, std::fabs(t[r].real()-g[r])); sc=std::max(sc, std::fabs(g[r])); im=std::max(im, std::fabs(t[r].imag()));}
+        for (size_t r=0;r<g.size();r++) {diff=qchem::NanMax(diff, std::fabs(t[r].real()-g[r])); sc=qchem::NanMax(sc, std::fabs(g[r])); im=qchem::NanMax(im, std::fabs(t[r].imag()));}
         std::cout << "[B2] q=0 raw collocation vs applyRaw  rel " << maxRel(diff,sc) << "  max|Im| " << im << std::endl;
         EXPECT_LT(maxRel(diff,sc), 1e-8) << "q = 0 raw feed != the ground-state raw collocation";
         EXPECT_LT(im, 1e-12*sc) << "q = 0, Hermitian D: the raw feed must be real";
@@ -2553,7 +2554,7 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
         const auto& cdAsSF=dynamic_cast<const BasisSet::cFIT_SF_ABS&>(*cd);
         const chmat_t g=ket.Overlap3C(cdAsSF).applyAdjoint(field);
         double diff=0, sc=0;
-        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {diff=std::max(diff, std::abs(t(i,j)-dcmplx(g(i,j)))); sc=std::max(sc, std::abs(dcmplx(g(i,j))));}
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {diff=qchem::NanMax(diff, std::abs(t(i,j)-dcmplx(g(i,j)))); sc=qchem::NanMax(sc, std::abs(dcmplx(g(i,j))));}
         std::cout << "[B2] q=0 Hartree gather vs applyAdjoint  rel " << maxRel(diff,sc) << std::endl;
         EXPECT_LT(maxRel(diff,sc), 1e-12) << "q = 0 Hartree gather != the ground-state gather";
         // ...and the Coulomb integral IS the overlap gather of k(G)·f (doc/Records/VOneOfN_D2Design.md §1a (A), gate 1).
@@ -2561,7 +2562,7 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
         const chmat_t gc=ket.Repulsion3C(*cd).applyAdjoint(field);
         const chmat_t gk=ket.Overlap3C(cdAsSF).applyAdjoint([&](const ivec3_t& dm){return pk.CoulombKernel(dm)*field(dm);});
         double dk=0, sk=0;
-        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {dk=std::max(dk, std::abs(dcmplx(gc(i,j))-dcmplx(gk(i,j)))); sk=std::max(sk, std::abs(dcmplx(gk(i,j))));}
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {dk=qchem::NanMax(dk, std::abs(dcmplx(gc(i,j))-dcmplx(gk(i,j)))); sk=qchem::NanMax(sk, std::abs(dcmplx(gk(i,j))));}
         std::cout << "[B2] Repulsion3C adjoint vs overlap gather of k f  rel " << maxRel(dk,sk) << std::endl;
         EXPECT_LT(maxRel(dk,sk), 1e-14) << "the Coulomb 3-centre adjoint is not k(G) times the overlap gather";
     }
@@ -2573,7 +2574,7 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
         const mat_t<dcmplx> t=ket.TransitionGridAdjoint(*sf, ket, vc, q0);
         const chmat_t g=ket.Overlap3C(*sf).applyRawAdjoint(vre);
         double diff=0, sc=0;
-        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {diff=std::max(diff, std::abs(t(i,j)-dcmplx(g(i,j)))); sc=std::max(sc, std::abs(dcmplx(g(i,j))));}
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {diff=qchem::NanMax(diff, std::abs(t(i,j)-dcmplx(g(i,j)))); sc=qchem::NanMax(sc, std::abs(dcmplx(g(i,j))));}
         std::cout << "[B2] q=0 raw gather vs applyRawAdjoint  rel " << maxRel(diff,sc) << std::endl;
         EXPECT_LT(maxRel(diff,sc), 1e-12) << "q = 0 raw gather != the ground-state raw gather";
     }
@@ -2628,7 +2629,7 @@ TEST(GPW, TransitionGradPair_ExactAdjointAndQ0Reduction)
     const cvec_t t=dfit.TransitionGradForward(ket, ket, mat_t<dcmplx>(Dh));
     const rvec_t g=G.applyRaw(Dh);
     double diff=0, sc=0, im=0;
-    for (size_t a=0;a<g.size();a++) {diff=std::max(diff, std::abs(t[a].real()-g[a])); sc=std::max(sc, std::abs(g[a])); im=std::max(im, std::abs(t[a].imag()));}
+    for (size_t a=0;a<g.size();a++) {diff=qchem::NanMax(diff, std::abs(t[a].real()-g[a])); sc=qchem::NanMax(sc, std::abs(g[a])); im=qchem::NanMax(im, std::abs(t[a].imag()));}
     std::cout << "[GGA6] q=0 transition grad forward vs GradOverlap3C  rel " << diff/sc << "  max|Im| " << im << std::endl;
     EXPECT_LT(diff, 1e-12*sc) << "q = 0 transition gradient != the ground-state gradient tensor";
     EXPECT_LT(im, 1e-12*sc) << "q = 0, Hermitian D: the gradient must be real";
@@ -2638,7 +2639,7 @@ TEST(GPW, TransitionGradPair_ExactAdjointAndQ0Reduction)
     const mat_t<dcmplx> ht=dfit.TransitionGradAdjoint(ket, ket, Wc);
     const chmat_t hg=G.applyRawAdjoint(Wre);
     double dh=0, sh=0;
-    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {dh=std::max(dh, std::abs(ht(i,j)-dcmplx(hg(i,j)))); sh=std::max(sh, std::abs(dcmplx(hg(i,j))));}
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {dh=qchem::NanMax(dh, std::abs(ht(i,j)-dcmplx(hg(i,j)))); sh=qchem::NanMax(sh, std::abs(dcmplx(hg(i,j))));}
     std::cout << "[GGA6] q=0 transition grad adjoint vs applyRawAdjoint  rel " << dh/sh << std::endl;
     EXPECT_LT(dh, 1e-12*sh) << "q = 0 transition gradient gather != the ground-state gradient gather";
 }
@@ -2652,7 +2653,7 @@ TEST(GPW, TransitionGradPair_ExactAdjointAndQ0Reduction)
 // Both routes' timings print (the item's timing line).
 namespace
 {
-template <class T> double MaxAbs(const mat_t<T>& m) {double x=0; for (size_t i=0;i<m.rows();i++) for (size_t j=0;j<m.columns();j++) x=std::max(x, std::abs(m(i,j))); return x;}
+template <class T> double MaxAbs(const mat_t<T>& m) {double x=0; for (size_t i=0;i<m.rows();i++) for (size_t j=0;j<m.columns();j++) x=qchem::NanMax(x, std::abs(m(i,j))); return x;}
 
 template <class T> void PointSetGradientGate(const char* what, const BasisSet::Orbital_1E_IBS<T>& bs, const rvec3vec_t& pts)
 {
@@ -2877,7 +2878,7 @@ TEST(GPW, TightPrimitiveCollocationOracle)
                     const rvec3_t G(2*Pi*m.x/a, 2*Pi*m.y/a, 2*Pi*m.z/a);
                     const double exact=std::fabs(FT1DEven(2*n.x,pp,G.x)*FT1DEven(2*n.y,pp,G.y)*FT1DEven(2*n.z,pp,G.z)/f0);
                     const double got=std::abs(rho[m])/r0;
-                    worst=std::max(worst, std::fabs(got-exact));
+                    worst=qchem::NanMax(worst, std::fabs(got-exact));
                 }
             }
             std::cout<<"[tight collocation] alpha="<<alpha<<" densityEcut="<<(ecut<0 ? "AUTO" : std::to_string(ecut))
@@ -2967,7 +2968,7 @@ TEST(GPW, RasterAliasCalibration)
                 for (const auto& G : Gs)
                     orac += -FourPi*Z*std::exp(-0.5*(G*G)*rloc*rloc)/((G*G)*Omega)
                             *FT1DEven(2*n.x,pp,G.x)*FT1DEven(2*n.y,pp,G.y)*FT1DEven(2*n.z,pp,G.z);
-                evl=std::max(evl, std::fabs(std::real(Vl(p,p))/std::real(S(p,p)) - orac/f0));
+                evl=qchem::NanMax(evl, std::fabs(std::real(Vl(p,p))/std::real(S(p,p)) - orac/f0));
                 chmat_t D(nf);
                 for (size_t i=0;i<nf;i++) for (size_t j=i;j<nf;j++) D(i,j)=dcmplx(0.0);
                 D(p,p)=dcmplx(1.0);
@@ -2977,7 +2978,7 @@ TEST(GPW, RasterAliasCalibration)
                 {
                     const rvec3_t G(2*Pi*m.x/a, 2*Pi*m.y/a, 2*Pi*m.z/a);
                     const double exact=std::fabs(FT1DEven(2*n.x,pp,G.x)*FT1DEven(2*n.y,pp,G.y)*FT1DEven(2*n.z,pp,G.z)/f0);
-                    er=std::max(er, std::fabs(std::abs(rho[m])/r0-exact));
+                    er=qchem::NanMax(er, std::fabs(std::abs(rho[m])/r0-exact));
                 }
             }
             const Row r{alpha, c, rp==RP::TwiceBall, GNr*GNr/pr, er, GNv*GNv/pv, evl};
@@ -3009,7 +3010,7 @@ namespace SL3=qchem::Symmetry::Lattice_3D;
 
 double MaxAbs(const mat_t<dcmplx>& A)
 {
-    double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=std::max(m, std::abs(A(i,j))); return m;
+    double m=0; for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m, std::abs(A(i,j))); return m;
 }
 
 void OrbitalImageGate(const UnitCell& cell, const std::vector<SL3::AtomSite>& sites, std::shared_ptr<const Real_BS> mol,

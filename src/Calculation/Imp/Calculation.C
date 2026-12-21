@@ -13,6 +13,7 @@ import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row IterateGr
 import qchem.StatedOccupationPolicy;   // policies DegenerateIntegerFill / FlatDirection
 import qchem.SCFRecipe;             // SCFRecipe: a stage's recipe against the setup's (AdmitStageRecipe)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
+import qchem.MinimumCheckPolicy;    // policy MinimumCheck: the base's "not checked" row (a kind with no check yet)
 import qchem.PartitionPolicy;       // policy::PartitionForcesRefusal: a kinked partition refuses forces and stress (MissingGradients)
 
 namespace qchem
@@ -580,6 +581,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
     SCFParams params=Options().scf;
     if (edit) edit(params);
     (void)ConvergeStage(params);
+    if (!Stopped()) CheckFinalMinimum(params);
     if (!Stopped()) FinishSchedule(params);   // a single Converge is a one-stage schedule: the kind's pilot runs after it too (the solid's rasters)
     ReportRunSCF();
     ReportTiming();
@@ -608,6 +610,9 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
             return Outcome<Converged, SCFFailure>::Fail(std::move(f));
         }
         (void)ConvergeStage(stage.params);
+        // EVERY stage end is checked (user ruling 2026-12-20 (1)): a saddle is flagged before the next stage carries it.  Only the FINAL
+        // stage steps off one (M4): an intermediate stage's saddle is re-examined by the next stage under its own settings.
+        if (!Stopped()) { if (s+1==schedule.size()) CheckFinalMinimum(stage.params); else (void)CheckMinimum(stage.params); }
         LeaveStage(s, schedule.size(), stage.params);
         if (Stopped()) { ReportRunSCF(); return Result(); }   // a run-control stop ends the SCHEDULE: no later stage, no pilot
     }
@@ -615,6 +620,28 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
     ReportRunSCF();
     ReportTiming();
     return Result();
+}
+
+template <class T> std::optional<policy::MinimumCheckReading> tCalculation<T>::CheckMinimum(const SCFParams&)
+{
+    if (Options().minimumCheck.value_or(false))
+        policy::ReportMinimumNotChecked("minimumCheck is stated, and a "+StateKind()+"'s minimum check is not built yet (doc/MinimumCheckPlan.md: M6 solids, M7 atoms)");
+    return std::nullopt;
+}
+
+template <class T> void tCalculation<T>::CheckFinalMinimum(const SCFParams& params)
+{
+    using V=policy::MinimumCheckReading::Verdict;
+    const size_t cap=policy::MinimumCheckParams{}.maxKicks;
+    auto r=CheckMinimum(params);
+    for (size_t kick=1; r && r->verdict==V::Saddle && !Stopped(); ++kick)
+    {
+        if (kick>cap) { policy::ReportSaddleKickCap(*r, cap); break; }
+        if (!StepOffSaddle(*r, params, kick)) break;
+        (void)ConvergeStage(params);
+        if (Stopped()) break;
+        r=CheckMinimum(params);
+    }
 }
 
 std::vector<std::string> CalculationImp::MissingVirials() const

@@ -19,6 +19,7 @@
 #include <vector>
 import qchem.WyckoffMap;
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using Symmetry::Lattice_3D::SpaceGroup;
@@ -317,7 +318,7 @@ std::vector<double> NelderMead(const std::function<double(const std::vector<doub
         std::vector<size_t> o(n+1); for (size_t i=0;i<=n;++i) o[i]=i;
         std::sort(o.begin(), o.end(), [&](size_t a, size_t b){return f[a]<f[b];});
         const size_t lo=o[0], hi=o[n], nh=o[n-1];
-        double spread=0; for (size_t i=0;i<=n;++i) for (size_t k=0;k<n;++k) spread=std::max(spread, std::fabs(P[i][k]-P[lo][k]));
+        double spread=0; for (size_t i=0;i<=n;++i) for (size_t k=0;k<n;++k) spread=qchem::NanMax(spread, std::fabs(P[i][k]-P[lo][k]));
         if (spread<1e-9) break;
         std::vector<double> c(n, 0.0);
         for (size_t i=0;i<=n;++i) if (i!=hi) for (size_t k=0;k<n;++k) c[k]+=P[i][k]/double(n);
@@ -387,7 +388,7 @@ TEST(CellWyckoffMap, TheModelStressIsTheStrainDerivativeAndARotationCostsNothing
         std::vector<rvec3_t> RF; for (const auto& r : R) RF.push_back(F*r);
         return S.Energy(F*A, RF);
     };
-    double scale=0; for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j) scale=std::max(scale, std::fabs(Omega*sigma(i,j)));
+    double scale=0; for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j) scale=qchem::NanMax(scale, std::fabs(Omega*sigma(i,j)));
     ASSERT_GT(scale, 1e-3) << "a model far from its minimum has a sizable stress";
     for (size_t i=1;i<=3;++i) for (size_t j=1;j<=3;++j)
     {

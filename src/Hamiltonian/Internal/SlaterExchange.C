@@ -30,6 +30,7 @@ public:
 
 
     virtual std::ostream& Write(std::ostream&) const override;
+    virtual TermRoles Role() const override {return TermRole::Exchange;}   //!< Slater / Xα: exchange only
 
 private:
     double itsAlpha;

@@ -31,21 +31,23 @@ using ChargeDensity::DM_ChannelOf;
 class DiracKinetic : public virtual rStatic_HT, private rStatic_HT_Imp
 {
 public:
-    virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const;
-    virtual std::ostream& Write    (std::ostream&) const;
-    virtual bool          IsRelativistic() const {return true;}
+    virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
+    virtual std::ostream& Write    (std::ostream&) const override;
+    virtual TermRoles     Role() const override {return TermRole::Kinetic;}   //!< the Dirac kinetic operator c α·p
+    virtual bool          IsRelativistic() const override {return true;}
 private:
-    virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const;
+    virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const override;
 };
 
 class RestMass : public virtual rStatic_HT, private rStatic_HT_Imp
 {
 public:
-    virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const;
-    virtual std::ostream& Write    (std::ostream&) const;
-    virtual bool          IsRelativistic() const {return true;}
+    virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
+    virtual std::ostream& Write    (std::ostream&) const override;
+    virtual TermRoles     Role() const override {return TermRole::RestMass;}   //!< its own role (user ruling 2026-12-20)
+    virtual bool          IsRelativistic() const override {return true;}
 private:
-    virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const;
+    virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const override;
 };
 
 // The ion-ion (nuclear-nuclear) repulsion energy is now the T-templated IonIon<T>
@@ -63,6 +65,7 @@ public:
     Ven(const st_t& st, std::shared_ptr<NuclearShare> nuclear={});
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd) const override;
     virtual std::ostream& Write    (std::ostream&) const override;
+    virtual TermRoles     Role() const override {return TermRole::ElectronNuclear;}   //!< the nuclear attraction
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Ven_Forces.C.
     virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
@@ -115,6 +118,7 @@ public:
     PP_Local(const st_t& st, vloc_t vloc, mesh_t mesh);
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd) const override;   // Een (PP local) = DM_Contract
     virtual std::ostream& Write    (std::ostream&) const override;
+    virtual TermRoles     Role() const override {return TermRole::ElectronNuclear;}   //!< the local pseudopotential: electrons in the ions' field
 private:
     virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const override;
     st_t             theStructure;
@@ -160,6 +164,7 @@ public:
     PP_NonLocal(const st_t& st, sep_t sep, const qcMesh::MeshParams& mp, mesh_t mesh);
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd) const override;   // Een (PP nonlocal) = DM_Contract
     virtual std::ostream& Write    (std::ostream&) const override;
+    virtual TermRoles     Role() const override {return TermRole::ElectronNuclear;}   //!< the non-local (KB) pseudopotential: electrons in the ions' field
 private:
     virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const override;
     //! The ATOMIC (implicit-angular / radial) assembly -- see the body: a radial block's stored functions
@@ -269,6 +274,7 @@ public:
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
     virtual std::ostream& Write    (std::ostream&) const override;
+    virtual TermRoles     Role() const override {return TermRole::Hartree;}   //!< exact J
 protected:
     virtual void          AccumulateAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override;
     virtual bool          AccumulateBoundAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override
@@ -298,6 +304,7 @@ public:
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual void           GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
     virtual std::ostream&  Write    (std::ostream&) const override;
+    virtual TermRoles     Role() const override {return TermRole::Exchange;}   //!< exact exchange
 protected:
     virtual void          AccumulateAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override;
     virtual bool          AccumulateBoundAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override
@@ -353,6 +360,7 @@ public:
     //! would be wrong for it: taking a density MATRIX here is the one thing keeping a seed out, so this argument type is load-bearing.
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd) const override;
     virtual std::ostream& Write    (std::ostream& os) const override {return os;}
+    virtual TermRoles     Role() const override {return TermRole::Hartree;}   //!< the Dunlap-robust fitted Coulomb
     //! Hartree depends on the TOTAL density: one block for every spin channel.
     virtual Spin CacheSpin(const Spin&) const override {return Spin::None;}
     //! The ENERGY block GetEnergy contracts: BUILT from the fit the energy pass refreshed, with no memo -- the energy refresh has
@@ -494,6 +502,7 @@ public:
     }
     virtual void          GetEnergy(EnergyBreakdown&,const tDM_CD<T>* cd) const override;
     virtual std::ostream& Write    (std::ostream& os) const override;
+    virtual TermRoles     Role() const override {return TermRole::Hartree;}   //!< the fitted (or G-space) Coulomb
     //! Hartree depends on the TOTAL density: one block for every spin channel.
     virtual Spin CacheSpin(const Spin&) const override {return Spin::None;}
     //! The ENERGY block (read only by a fitter whose energy needs Tr(DV), and by the eh_trace A/B): BUILT from the fit the energy pass

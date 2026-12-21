@@ -75,6 +75,7 @@ public:
     virtual void RefreshForDensity(const rbs_t*, const ρ*) const override {++refreshes;}
     virtual void GetEnergy(EnergyBreakdown& e, const rDM_CD*) const override {e.Add("Eee", 1.25, EnergyRole::Potential, 2.5);}
     virtual std::ostream& Write(std::ostream& os) const override {return os << "StubHF";}
+    virtual TermRoles     Role() const override {return TermRole::Hartree;}   // it writes Eee
     mutable int refreshes=0;
 private:
     hmat_t<double> itsM;
@@ -183,6 +184,8 @@ TEST(Mixed, AnHFChildMakesTheMixerWholeSystemAndItsBlockIsTheWeightedSum)
     rTerm mixed=Mix(std::move(parts));
     ASSERT_TRUE(mixed.hf) << "an HF child makes the mixer whole-system";
     ASSERT_FALSE(mixed.dynamic);
+    EXPECT_EQ(mixed.hf->Role(), (TermRoles{TermRole::Hartree, TermRole::Exchange, TermRole::Correlation}))
+        << "a mixer plays the union of its children's roles (PBE: {Exchange, Correlation}; the stub: Hartree), got " << ToString(mixed.hf->Role());
     const auto ref=rig.Evaluate(*plain.dynamic, cd.get());
     qchem::tests::pw::OneBlockBS<double> one(rig.block);
     mixed.hf->RefreshForDensity(&one, cd.get());

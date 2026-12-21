@@ -27,6 +27,7 @@ import qchem.BasisSet.Gaussian.PG_Cart;                         // the Cartesian
 import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;    // MakeSphericalLatticeView
 import qchem.Structure;
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 
@@ -160,7 +161,7 @@ void ExpectSameTensor(const BasisSet::ERI4Block& a, const BasisSet::ERI4Block& b
 {
     ASSERT_EQ(a.Size(), b.Size());
     const size_t m=a.Size();
-    double big=0.0; for (size_t n=0;n<b.Data().size();n++) big=std::max(big,std::fabs(b.Data()[n]));
+    double big=0.0; for (size_t n=0;n<b.Data().size();n++) big=qchem::NanMax(big,std::fabs(b.Data()[n]));
     for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) for (size_t k=0;k<m;k++) for (size_t l=0;l<m;l++)
         EXPECT_NEAR(a(i,j,k,l), b(i,j,k,l), tol*big) << i << j << k << l;
 }

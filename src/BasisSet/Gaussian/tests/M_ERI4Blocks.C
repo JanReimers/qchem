@@ -26,6 +26,7 @@ import qchem.BasisSet.Internal.ERI4;
 import qchem.Structure;
 import qchem.Parallel;                                   // ScopedWorkerThreads (the serial-vs-threaded bit gate)
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
@@ -105,7 +106,7 @@ void BlockedIsElementwise(const std::vector<Atom>& atoms, const char* what, cons
         auto& Jc=const_cast<ERI4&>(J); auto& Kc=const_cast<ERI4&>(K);
         for (size_t a=0;a<N;a++) for (size_t b=a;b<N;b++) for (size_t c=0;c<N;c++) for (size_t d=c;d<N;d++)
         {
-            ++checked; big=std::max(big, std::fabs(Jr(a,b)(c,d)));
+            ++checked; big=qchem::NanMax(big, std::fabs(Jr(a,b)(c,d)));
             worst=std::max({worst, std::fabs(Jc(a,b)(c,d)-Jr(a,b)(c,d)), std::fabs(Kc(a,b)(c,d)-Kr(a,b)(c,d))});
         }
         std::printf("  [ERI4 blocks] %-10s N %zu: %zu entries, max|Δ| %.2e of max %.3e; unique-quartet J+K %.2f s, per-element %.2f s\n",
@@ -183,7 +184,7 @@ template <class Ev=MnD> void CrossThreadedIsSerial(std::vector<Atom> atoms, cons
     size_t differ=0, checked=0; double big=0.0;
     for (size_t i=0;i<N;i++) for (size_t j=i;j<N;j++) for (size_t k=0;k<M;k++) for (size_t l=k;l<M;l++, checked++)
     {
-        big=std::max(big, std::fabs(serial.first(i,j)(k,l)));
+        big=qchem::NanMax(big, std::fabs(serial.first(i,j)(k,l)));
         if (serial.first(i,j)(k,l)!=threaded.first(i,j)(k,l)) ++differ;
     }
     for (size_t i=0;i<N;i++) for (size_t j=i;j<N;j++) for (size_t k=0;k<M;k++) for (size_t l=k;l<M;l++)
@@ -221,11 +222,11 @@ void SphericalBlockedIsElementwise(const std::vector<Atom>& atoms, const char* w
             if ((a*7+b*5+c*3+d)%stride!=0) continue;
             ++checked;
             const double j=V(a,b,c,d);   // J(a,b)(c,d) = (ab|cd)
-            big=std::max(big, std::fabs(j));
-            worst=std::max(worst, std::fabs(J(a,b)(c,d)-j));
+            big=qchem::NanMax(big, std::fabs(j));
+            worst=qchem::NanMax(worst, std::fabs(J(a,b)(c,d)-j));
             // K(a,b)(c,d) with a <= b, c <= d: the Exchange packing reads it as K(ia=a, ic=b)(ib=c, id=d) = (a c | b d), halved off the diagonal
             const double k = (c==d) ? V(a,c,b,d) : 0.5*V(a,c,b,d)+0.5*V(a,d,b,c);
-            worst=std::max(worst, std::fabs(K(a,b)(c,d)-k));
+            worst=qchem::NanMax(worst, std::fabs(K(a,b)(c,d)-k));
         }
         const double elementwise=std::chrono::duration<double>(std::chrono::steady_clock::now()-t1).count();
         std::printf("  [ERI4 spherical blocks] %-12s N %zu (%zu LMultiplets, %zu groups): %zu sampled J and K entries, max|Δ| %.2e of max %.3e; "

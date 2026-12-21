@@ -36,6 +36,7 @@ import qchem.Lattice_3D;
 import qchem.UnitCell;
 import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSetData::SIPP_SR
 import qchem.Parallel;            // ScopedWorkerThreads (the blocked step's thread-count gate)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using StructureData::GetMolecule;
@@ -172,7 +173,7 @@ TEST(CalculationFacade, APolarizedSpinDensityInOneBatchIsItsPointwiseValues)
     for (size_t p=0;p<rs.size();p++)
     {
         EXPECT_EQ(batch[p], m(rs[p])) << "point " << p;
-        peak=std::max(peak, std::abs(batch[p]));
+        peak=qchem::NanMax(peak, std::abs(batch[p]));
     }
     EXPECT_GT(peak, 1e-3) << "the box holds the moment (around the atoms), so the check is not on zeros";
 }

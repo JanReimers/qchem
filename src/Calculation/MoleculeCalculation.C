@@ -37,6 +37,7 @@ export import qchem.LASolver.Krylov;       // KrylovParams (StaticPolarizability
 export import qchem.GridAudit;             // GridAuditResult (MeshAudit)
 import qchem.Hamiltonian.Model;      // CoulombFitSlot (the run's one Coulomb fit, S2b)
 import qchem.Hamiltonian.XCQuadrature;   // MolecularXCShare (the run point's XC quadrature + delta fit, held between builds)
+import qchem.MinimumCheckPolicy;       // policy::MinimumCheckReading: CheckMinimum / StepOffSaddle (M3, M4)
 
 export namespace qchem
 {
@@ -292,6 +293,8 @@ private:
     const Setup& GetSetup() const [[clang::lifetimebound]] override;
     //! One stage: the recipe's report, the graph (\c Prepare's, reused once, else rebuilt), the SCF, the mesh pilot, the result line.
     bool RunStage(const SCFParams& params) override;
+    std::optional<policy::MinimumCheckReading> CheckMinimum(const SCFParams& params) override;   //!< policy MinimumCheck: λ_min of the converged state's orbital Hessian (M3)
+    bool StepOffSaddle(const policy::MinimumCheckReading& r, const SCFParams& params, size_t kick) override;   //!< M4: rotate along the soft direction, hand the density on
     //! A schedule's stage (P4): on ITS accelerator (\c Auto: the setup's), admitted through the setup's door (\c AdmitAccelerator), under
     //! the setup's recipe (\c AdmitStageRecipe refuses another), from the density the last stage reached once any SCF has run.  Stage 0 of
     //! a \c Prepare'd graph runs on that graph when its accelerator is the one it was built on, else on a rebuild from the same start.

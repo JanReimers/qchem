@@ -17,6 +17,15 @@ import qchem.Hamiltonian.Internal.Term;   // tHT_RangeAuditor: the quotient rang
 namespace qchem::Hamiltonian
 {
 
+//! EVERY TERM PLAYS A ROLE (user rulings 2026-12-20; CleanCode D-TERMS-OMIT-HF step 3): THROWS, naming the term, when \a t answers none.
+//! Checked once, at Add, so a term the pairing or a role filter could not place never reaches a Hamiltonian.
+template <class Term> static void RequireARole(const Term& t)
+{
+    if (!t.Role().IsEmpty()) return;
+    std::ostringstream os; t.Write(os);
+    throw std::logic_error("tHamiltonianImp::Add: a term plays no TermRole (every term answers at least one): "+os.str());
+}
+
 template <class T> tHamiltonianImp<T>::tHamiltonianImp(SpinGroup g)
     : itsSpinGroup(g)
     , itsIsRelativistic(false)
@@ -24,7 +33,8 @@ template <class T> tHamiltonianImp<T>::tHamiltonianImp(SpinGroup g)
 
 template <class T> void tHamiltonianImp<T>::Add(tStatic_HT<T>* p)
 {
-    itsSHTs.push_back(std::unique_ptr<tStatic_HT<T>>(p));
+    itsSHTs.push_back(std::unique_ptr<tStatic_HT<T>>(p));   // owned first, so a refusal below leaks nothing
+    RequireARole(*p);
     // AND, not OR: the virial holds only if EVERY term is Coulombic (V1.27).  One PP term kills it.
     itsIsVirialValid  = itsIsVirialValid  && p->IsVirialValid();
     itsIsRelativistic = itsIsRelativistic || p->IsRelativistic();
@@ -103,10 +113,9 @@ private:
 };
 
 //! Collect \a t's response capability, or its description into \a missing.
-template <class T, class Term> void CollectResponse(const Term& t, std::vector<const tResponse_HT<T>*>& out,
-                                                   std::ostringstream& missing)
+template <class T> void CollectResponse(const TermView<T>& t, std::vector<const tResponse_HT<T>*>& out, std::ostringstream& missing)
 {
-    if (auto* r=dynamic_cast<const tResponse_HT<T>*>(&t)) {out.push_back(r); return;}
+    if (auto* r=t.template As<tResponse_HT<T>>()) {out.push_back(r); return;}
     std::ostringstream name;
     t.Write(name);
     missing << "\n    " << name.str();
@@ -120,8 +129,7 @@ template <class T> std::unique_ptr<ResponseKernel<T>> tHamiltonianImp<T>::MakeRe
 {
     std::vector<const tResponse_HT<T>*> terms;
     std::ostringstream missing;
-    for (const auto& t : itsDHTs)   CollectResponse<T>(*t, terms, missing);
-    for (const auto& t : itsHF_HTs) CollectResponse<T>(*t, terms, missing);
+    ForEachTerm([&](const TermView<T>& t){ if (t.GetFamily()!=TermView<T>::Family::Static) CollectResponse<T>(t, terms, missing); });
     if (!missing.str().empty())
         throw std::logic_error("Hamiltonian::MakeResponseKernel: these density-dependent terms cannot be linearised "
                                "yet (no tResponse_HT capability), so this Hamiltonian has no response kernel:"
@@ -131,7 +139,8 @@ template <class T> std::unique_ptr<ResponseKernel<T>> tHamiltonianImp<T>::MakeRe
 
 template <class T> void tHamiltonianImp<T>::Add(tDynamic_HT<T>* p)
 {
-    itsDHTs.push_back(std::shared_ptr<tDynamic_HT<T>>(p));
+    itsDHTs.push_back(std::shared_ptr<tDynamic_HT<T>>(p));   // owned first, so a refusal below leaks nothing
+    RequireARole(*p);
     // AND, not OR: the virial holds only if EVERY term is Coulombic (V1.27).  One PP term kills it.
     itsIsVirialValid  = itsIsVirialValid  && p->IsVirialValid();
     itsIsRelativistic = itsIsRelativistic || p->IsRelativistic();
@@ -201,7 +210,8 @@ template <class T> double tHamiltonianImp<T>::DeltaRho(const ρ* in, const ρ* o
 
 template <class T> void tHamiltonianImp<T>::Add(tDynamic_HF_HT<T>* p)
 {
-    itsHF_HTs.push_back(std::unique_ptr<tDynamic_HF_HT<T>>(p));
+    itsHF_HTs.push_back(std::unique_ptr<tDynamic_HF_HT<T>>(p));   // owned first, so a refusal below leaks nothing
+    RequireARole(*p);
     // AND, not OR: the virial holds only if EVERY term is Coulombic (V1.27).  One PP term kills it.
     itsIsVirialValid  = itsIsVirialValid  && p->IsVirialValid();
     itsIsRelativistic = itsIsRelativistic || p->IsRelativistic();
@@ -229,13 +239,8 @@ template <class T> hmat_t<T> tHamiltonianImp<T>::MakeMatrix(const tobs_t<T>* bs,
     assert((!cd || cd->isActive()) && "Hamiltonian::MakeMatrix computing with a superseded charge density");
     int n=bs->GetNumFunctions();
     hmat_t<T> H=blazem::zeroH<T>(n);
-    for (auto& t:itsSHTs) H+=t->GetMatrix(bs,S).Ref();                       // static: no density
-    // Leave these terms out if we don't have guess for the charge density.
-    if (cd)
-    {
-        for (auto& t:itsDHTs)   H+=t->GetMatrix(bs,S,DensityID(cd)).Ref();  // per-irrep dynamic (DFT/fitted)
-        for (auto& t:itsHF_HTs) H+=t->GetMatrix(bs,S,DensityID(cd),wholeBasis).Ref();  // whole-system HF (needs the composite basis)
-    }
+    // Static terms need no density; the others are left out while there is no guess for the charge density.
+    ForEachTerm([&](const TermView<T>& t){ if (cd || t.GetFamily()==TermView<T>::Family::Static) H+=t.GetMatrix(bs,S,cd,wholeBasis).Ref(); });
     return H;
 }
 
@@ -281,32 +286,21 @@ template <class Imp> hmat_t<double> HamiltonianImp_RealBlock<Imp>::MakeMatrix(co
                                                                              const ρ* cd,
                                                                              const tbs_t<dcmplx>*) const
 {
-    const auto& itsSHTs=self().itsSHTs; const auto& itsDHTs=self().itsDHTs; const auto& itsHF_HTs=self().itsHF_HTs;
     assert((!cd || cd->isActive()) && "Hamiltonian::MakeMatrix computing with a superseded charge density");
     int n=bs->GetNumFunctions();
     hmat_t<double> H=blazem::zeroH<double>(n);
-    for (auto& t:itsSHTs) H+=StaticRealOf(*t).GetMatrix(bs,S).Ref();
-    if (cd)
-    {
-        for (auto& t:itsDHTs) H+=DynamicRealOf(*t).GetMatrix(bs,S,DensityID(cd)).Ref();
-        // No whole-system HF on the periodic path (exact exchange is real-molecular-only by construction);
-        // a real block asked of an HF term would be a wiring error.
-        if (!itsHF_HTs.empty())
-            throw std::logic_error("Hamiltonian real-block assembly: whole-system HF terms cannot serve a "
-                                   "real TRIM block (no periodic exact exchange)");
-    }
+    // A whole-system HF term THROWS (no periodic exact exchange: a real block asked of one is a wiring error), as before only with a density.
+    self().ForEachTerm([&](const TermView<dcmplx>& t){ if (cd || t.GetFamily()==TermView<dcmplx>::Family::Static) H+=t.GetRealMatrix(bs,S,cd).Ref(); });
     return H;
 }
 
 template <class Imp> std::vector<hmat_t<double>> HamiltonianImp_RealBlock<Imp>::MakeTermMatrices(const tobs_t<double>* bs,const Spin& S,
                                                                                             const ρ* cd) const
 {
-    const auto& itsSHTs=self().itsSHTs; const auto& itsDHTs=self().itsDHTs; const auto& itsHF_HTs=self().itsHF_HTs;
     assert(cd && cd->isActive());
-    if (!itsHF_HTs.empty()) throw std::logic_error("Hamiltonian::MakeTermMatrices: whole-system HF terms cannot serve a real TRIM block");
+    if (self().itsHF_HTs.size()>0) throw std::logic_error("Hamiltonian::MakeTermMatrices: whole-system HF terms cannot serve a real TRIM block");
     std::vector<hmat_t<double>> out;
-    for (auto& t:itsSHTs) out.push_back(StaticRealOf(*t).GetMatrix(bs,S).Ref());
-    for (auto& t:itsDHTs) out.push_back(DynamicRealOf(*t).GetMatrix(bs,S,DensityID(cd)).Ref());
+    self().ForEachTerm([&](const TermView<dcmplx>& t){ out.push_back(t.GetRealMatrix(bs,S,cd).Ref()); });
     return out;
 }
 
@@ -316,9 +310,7 @@ template <class T> EnergyBreakdown tHamiltonianImp<T>::GetTotalEnergy( const tDM
     assert(cd->isActive() && "Hamiltonian::GetTotalEnergy computing with a superseded charge density");
     RefreshForDensity(nullptr, cd);   // the contract (KAxisPlan P2): every term is refreshed for cd before it is asked
     EnergyBreakdown e;
-    for (auto& t:itsSHTs)  t->GetEnergy(e,cd);
-    for (auto& t:itsDHTs)  t->GetEnergy(e,cd);
-    for (auto& t:itsHF_HTs)  t->GetEnergy(e,cd);
+    ForEachTerm([&](const TermView<T>& t){ t.GetEnergy(e,cd); });
     // The integrated site moments are the MESH's observable (V-NONLINEAR-MESH), written with the energy so the trace and the
     // observer read them off the breakdown they already hold (R1.0h); free -- the energy pass cached both channel rasters.
     e.charge.siteMoments=SiteMoments(cd);
@@ -326,19 +318,18 @@ template <class T> EnergyBreakdown tHamiltonianImp<T>::GetTotalEnergy( const tDM
 }
 
 
-// THE GRID AUDIT's per-term fold (doc/GridEpsilonPlan.md §3): GetTotalEnergy's / GetMatrix's loops, one entry per term instead of a sum.
+// THE GRID AUDIT's per-term fold (doc/GridEpsilonPlan.md §3): GetTotalEnergy's / GetMatrix's walk, one entry per term instead of a sum.
 namespace
 {
-template <class HT, class CD> TermEnergy EnergyOfTerm(const HT& t, const CD* cd)
+template <class T> TermEnergy EnergyOfTerm(const TermView<T>& t, const tDM_CD<T>* cd)
 {
     EnergyBreakdown e;
     t.GetEnergy(e,cd);
     TermEnergy r;
     for (const auto& [name,term] : e.Terms()) r.entries += (r.entries.empty() ? "" : "+") + name;
     r.E=e.GetTotalEnergy();
-    std::ostringstream os; os<<t;                                          // the term's own description, first line, trimmed
-    std::string l=os.str(); l=l.substr(0,l.find('\n'));
-    const size_t a=l.find_first_not_of(" \t"); r.label = a==std::string::npos ? r.entries : l.substr(a);
+    r.label=t.Label();
+    if (r.label.empty()) r.label=r.entries;
     return r;
 }
 } //anon
@@ -346,34 +337,71 @@ template <class HT, class CD> TermEnergy EnergyOfTerm(const HT& t, const CD* cd)
 template <class T> std::vector<TermEnergy> tHamiltonianImp<T>::MakeTermEnergies(const tDM_CD<T>* cd) const
 {
     assert(cd && cd->isActive());
-    // A whole-system HF term (HF, DHF, or a density model's exact J, coulomb.route Exact) has no raster in it, so a mesh audit has nothing
-    // of it to compare: it is LEFT OUT, as the hub's MakeTermForces note says (its forces follow the energies' terms).  MakeTermMatrices
-    // leaves it out too, so the two lists stay index for index.
+    // EVERY term, the whole-system HF ones included (CleanCode D-TERMS-OMIT-HF step 2): the walk's order, which MakeTermMatrices,
+    // MakeTermForces and MakeTermVirials share, so the four lists line up term for term.
     std::vector<TermEnergy> out;
-    for (auto& t:itsSHTs) out.push_back(EnergyOfTerm(*t,cd));
-    for (auto& t:itsDHTs) out.push_back(EnergyOfTerm(*t,cd));
+    ForEachTerm([&](const TermView<T>& t){ out.push_back(EnergyOfTerm(t,cd)); });
     return out;
+}
+
+template <class T> TermValues<T> tHamiltonianImp<T>::MakeTermValues(const tbs_t<T>* wholeBasis, const ρ* cd) const
+{
+    if (!wholeBasis) throw std::logic_error("Hamiltonian::MakeTermValues: no composite basis (a sample holds every block): refresh with one");
+    const auto* dm=dynamic_cast<const tDM_CD<T>*>(cd);   // abstract -> abstract
+    if (!dm) throw std::logic_error("Hamiltonian::MakeTermValues: a sample needs a density-MATRIX density (this one is a seed or a fit)");
+    assert(dm->isActive());
+    using TV=TermValues<T>;
+    std::vector<typename TV::Term> terms;
+    ForEachTerm([&](const TermView<T>& t)
+    {
+        const TermEnergy e=EnergyOfTerm(t,dm);
+        terms.push_back({t.Role(), e.label, e.entries, e.E, {}});
+    });
+    // Every channel, the run's spin irreps outer and the composite basis's blocks inner, each at the scalar it was built with: a real TRIM
+    // block of a complex run reads the term's real face and is held widened (exact), so one sample has one scalar.
+    std::vector<typename TV::Channel> channels;
+    for (Spin s : SpinIrreps(itsSpinGroup))
+        wholeBasis->ForEachBlock([&]<class U>(size_t i, const tobs_t<U>* b)
+        {
+            channels.push_back({s, i});
+            size_t k=0;
+            ForEachTerm([&](const TermView<T>& t)
+            {
+                if constexpr (std::is_same_v<U,T>) terms[k].blocks.push_back(t.GetMatrix(b,s,cd,wholeBasis).Ref());
+                else
+                {
+                    const ReadOnly<hmat_t<double>> held=t.GetRealMatrix(b,s,cd);   // keep the block alive while it is widened
+                    const hmat_t<double>& r=held.Ref();
+                    hmat_t<T> w(r.rows());
+                    for (size_t p=0;p<r.rows();p++) for (size_t q=p;q<r.columns();q++) w(p,q)=r(p,q);
+                    terms[k].blocks.push_back(std::move(w));
+                }
+                ++k;
+            });
+        });
+    return TV(std::move(channels), std::move(terms));
 }
 
 template <class T> std::vector<hmat_t<T>> tHamiltonianImp<T>::MakeTermMatrices(const tobs_t<T>* bs,const Spin& S,const ρ* cd) const
 {
     assert(cd && cd->isActive());
-    std::vector<hmat_t<T>> out;   // the whole-system HF terms left out, as MakeTermEnergies does
-    for (auto& t:itsSHTs) out.push_back(t->GetMatrix(bs,S).Ref());
-    for (auto& t:itsDHTs) out.push_back(t->GetMatrix(bs,S,DensityID(cd)).Ref());
+    // Every term, as MakeTermEnergies.  A whole-system HF term's block is a READ of the J/K its refresh built, against the composite
+    // basis that refresh latched (no extra exchange build); with no refresh by a basis yet it THROWS, naming the missing step.
+    if (!itsWholeBasis && !itsHF_HTs.empty())
+        throw std::logic_error("Hamiltonian::MakeTermMatrices: a whole-system HF term needs the composite basis, and no RefreshForDensity(wholeBasis, cd) has run");
+    std::vector<hmat_t<T>> out;
+    ForEachTerm([&](const TermView<T>& t){ out.push_back(t.GetMatrix(bs,S,cd,itsWholeBasis).Ref()); });
     return out;
 }
 
 
 namespace
 {
-//! A term's own description, the first line of its Write, trimmed (EnergyOfTerm's label).
-template <class HT> std::string LabelOf(const HT& t)
+//! A term's label for the range audit: the walk's one label, "(unnamed term)" when it writes none.
+template <class T> std::string LabelOf(const TermView<T>& t)
 {
-    std::ostringstream os; os<<t;
-    std::string l=os.str(); l=l.substr(0,l.find('\n'));
-    const size_t a=l.find_first_not_of(" \t");
-    return a==std::string::npos ? std::string("(unnamed term)") : l.substr(a);
+    const std::string l=t.Label();
+    return l.empty() ? std::string("(unnamed term)") : l;
 }
 //! The real part of a TRIM block's weak directions, which are real by construction (a real S): a complex part is a wiring error.
 inline mat_t<double> RealDirections(const mat_t<dcmplx>& v)
@@ -400,9 +428,9 @@ template <class T> std::vector<TermRangeAudit> tHamiltonianImp<T>::MakeTermRange
     std::vector<TermRangeAudit> out;
     // ONE body for both lists: a static term answers its operator's range, a density term the range of ITS operator at the density it was
     // last refreshed for (v2 §3, user ruling 2026-11-27: the XC term at the seed), or "no range" with its reason.
-    auto auditTerm=[&](const auto& t, const char* noFace)
+    auto auditTerm=[&](const TermView<T>& t, const char* noFace)
     {
-        TermRangeAudit worst; worst.label=LabelOf(*t);
+        TermRangeAudit worst; worst.label=LabelOf(t);
         bool any=false;
         std::string why;
         bs->ForEachBlock([&]<class U>(size_t i, const tobs_t<U>* b)   // each block at its own scalar (a real TRIM block: U=double)
@@ -410,7 +438,7 @@ template <class T> std::vector<TermRangeAudit> tHamiltonianImp<T>::MakeTermRange
             if (!why.empty()) return;    // the first block without a range decides the term
             const WeakDirections<T>& w=weak[i];
             if (w.v.columns()==0) return;
-            auto* aud=dynamic_cast<const tHT_RangeAuditor<U>*>(t.get());   // abstract to abstract (internal term face)
+            auto* aud=t.template As<tHT_RangeAuditor<U>>();   // abstract to abstract (internal term face)
             if (!aud) { why=noFace; return; }
             TermRangeAudit a;
             if constexpr (std::is_same_v<U,T>) a=aud->AuditRange(b, Spin::None, w.v, w.lambda);
@@ -420,11 +448,14 @@ template <class T> std::vector<TermRangeAudit> tHamiltonianImp<T>::MakeTermRange
             if (!any || a.Excess()>worst.Excess()) worst=a;
             any=true;
         });
-        if (!why.empty() || !any) { worst=TermRangeAudit{}; worst.label=LabelOf(*t); worst.why=why.empty() ? "no weak directions to probe" : why; }
+        if (!why.empty() || !any) { worst=TermRangeAudit{}; worst.label=LabelOf(t); worst.why=why.empty() ? "no weak directions to probe" : why; }
         out.push_back(worst);
     };
-    for (const auto& t : itsSHTs) auditTerm(t, "no static range: the term answers none");
-    for (const auto& t : itsDHTs) auditTerm(t, "density-dependent: the term answers no range");
+    ForEachTerm([&](const TermView<T>& t)
+    {
+        if      (t.GetFamily()==TermView<T>::Family::Static)  auditTerm(t, "no static range: the term answers none");
+        else if (t.GetFamily()==TermView<T>::Family::Dynamic) auditTerm(t, "density-dependent: the term answers no range");
+    });
     return out;
 }
 
@@ -441,6 +472,44 @@ template <class T> std::ostream& tHamiltonianImp<T>::Write(std::ostream& os) con
     return os;
 }
 
+//====================================================================================================
+//  THE TERM VIEW (CleanCode D-TERMS-OMIT-HF step 1): one term, whichever family
+//====================================================================================================
+template <class T> std::string TermView<T>::Label() const
+{
+    std::ostringstream os; itsAny->Write(os);
+    std::istringstream in(os.str());
+    for (std::string line; std::getline(in, line); )
+        if (const auto b=line.find_first_not_of(" \t"); b!=std::string::npos) return line.substr(b);
+    return {};
+}
+template <class T> TermRoles TermView<T>::Role() const
+{
+    if (itsStatic)  return itsStatic ->Role();
+    if (itsDynamic) return itsDynamic->Role();
+    return itsHF->Role();
+}
+template <class T> void TermView<T>::GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const
+{
+    if      (itsStatic)  itsStatic ->GetEnergy(e,cd);
+    else if (itsDynamic) itsDynamic->GetEnergy(e,cd);
+    else                 itsHF     ->GetEnergy(e,cd);
+}
+template <class T> ReadOnly<hmat_t<T>> TermView<T>::GetMatrix(const tobs_t<T>* bs, const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const
+{
+    if (itsStatic)  return itsStatic ->GetMatrix(bs,s);
+    if (itsDynamic) return itsDynamic->GetMatrix(bs,s,DensityID(cd));
+    return itsHF->GetMatrix(bs,s,DensityID(cd),wholeBasis);
+}
+template <class T> ReadOnly<hmat_t<double>> TermView<T>::GetRealMatrix(const tobs_t<double>* bs, const Spin& s, const ρ* cd) const
+{
+    if (itsStatic)  return StaticRealOf (*itsStatic ).GetMatrix(bs,s);
+    if (itsDynamic) return DynamicRealOf(*itsDynamic).GetMatrix(bs,s,DensityID(cd));
+    throw std::logic_error("Hamiltonian real-block assembly: whole-system HF terms cannot serve a real TRIM block (no periodic exact exchange)");
+}
+
+template class TermView<double>;
+template class TermView<dcmplx>;
 template class tHamiltonianImp<double>;
 template class tHamiltonianImp<dcmplx>;
 template class HamiltonianImp_RealBlock<tHamiltonianImp<dcmplx>>;

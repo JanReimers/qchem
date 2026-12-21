@@ -105,6 +105,7 @@ public:
         const rmat3d_t v=st->IonIonVirial(itsZionOf);
         for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=v(a,b);
     }
+    virtual TermRoles Role() const override {return TermRole::NuclearNuclear;}   //!< the nuclei's repulsion (Ewald in a cell)
     virtual std::ostream& Write(std::ostream& os) const override
     {
         os << "    Ion-Ion energy E_nn = " << itsEnn << " Ha over " << theStructure->GetNumAtoms()

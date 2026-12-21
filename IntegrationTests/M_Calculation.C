@@ -29,6 +29,8 @@ import qchem.Reporting;    // report:: -- the run report the facade emits (scf s
 import qchem.Hamiltonian.Types;   // CoulombRoute / CoulombFit (the δ-fit sharing gate)
 import qchem.Mesh;                // qcMesh::MeshParams
 import qchem.Diagnostics;         // Diagnostics::Scoped (the GDM trace, DZVP_Si repick gate)
+import qchem.Policy;               // policy::Rows (the MinimumCheck row)
+import qchem.SCFCap;               // BoundedSCF
 import qchem.Tests.MoleculeHarness;   // MakeBoron, MakeO2Along, ExpectO2SharedFromBothSeeds, StatePath, Iterates
 using namespace qchem;
 using namespace qchem::tests;
@@ -403,7 +405,10 @@ TEST(DZVP_H2O, HF_GDM_eqDIIS)
 // kind.  At the default hand-off (|dE/E| < 1e-6) the rung enters so close to the answer that no step reaches either radius (no molecule or
 // atom test clipped one at 0.1 or 0.5), so this run hands off at the SEED ([F,D] < 10, signal Error), where the trust binds.  Measured with a
 // temporary clip counter: H2O HF 42 clipped steps / 54 iterations at 0.1, 6 / 59 at 0.5; the same energy to 1e-10.  Claim: a rung entered
-// that far out still reaches the DIIS answer, inside a budget sized on the 59 (+5 for a thread-count path change).
+// that far out still reaches the DIIS answer, inside a budget sized on the 59 (+5 for a thread-count path change), and ends on a MINIMUM.
+// The walk passes the seed-rung saddle (-75.2124, DZVP_H2O.HF_Ladder_TheSeedRungSaddleIsSteppedOffToTheDIISAnswer below) and leaves it by
+// roundoff at this default gate, so on this box the minimum check finds a minimum and takes no step; a path where roundoff does not carry
+// it off converges ON the saddle, and the check's step (M4) then carries it to the same answer -- the energy gate holds either way.
 TEST(DZVP_H2O, HF_Ladder_ARungEnteredAtTheSeedStepsInsideItsTrustToTheDIISAnswer)
 {
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
@@ -411,9 +416,143 @@ TEST(DZVP_H2O, HF_Ladder_ARungEnteredAtTheSeedStepsInsideItsTrustToTheDIISAnswer
     ASSERT_TRUE(diis->Converge());
     qchem::AcceleratorOptions a; a.ladder.switchAt=10.0; a.ladder.signal=qchem::SCFAccelerators::ScheduleSignal::Error;
     auto ladder=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}}, a)).TakeValue();
-    ASSERT_TRUE(ladder->Converge());
+    report::ClearGlobal();
+    { report::Run run("H2O rung from the seed"); ASSERT_TRUE(ladder->Converge()); }
+    const auto rows=qchem::policy::Rows(report::GlobalReport(), "MinimumCheck");
+    ASSERT_FALSE(rows.empty());
+    EXPECT_EQ(rows.back()["detail"]["verdict"].get<std::string>(), "minimum") << rows.back().dump();
     EXPECT_NEAR(ladder->Energy(), diis->Energy(), 1e-8) << "the rung from the seed lands on another state";
     EXPECT_LE(ladder->IterationCount(), 64u) << "the rung's trust-clipped walk from the seed took longer than measured";
+}
+
+//====================================================================================================
+//  POLICY MinimumCheck (doc/MinimumCheckPlan.md M3; user ruling 2026-12-20): is the converged state a MINIMUM?
+//====================================================================================================
+namespace
+{
+//! The run's MinimumCheck rows (the test opens the run, so GlobalReport holds only it after ClearGlobal).
+std::vector<report::json> MinimumCheckRows() {return qchem::policy::Rows(report::GlobalReport(), "MinimumCheck");}
+}
+
+// THE SEED-RUNG SADDLE, CONVERGED (OpenWork G7): the Ladder's GDM rung entered at the seed walks to E = -75.2123728962 Ha, a stationary
+// point whose LUMO sits below its HOMO, and main leaves it only by roundoff growing along the descent direction
+// (DZVP_H2O.HF_Ladder_ARungEntered... above).  A [F,D] gate of 1e-4 -- one decade looser than the default, so a stationary point
+// passes it before roundoff takes it away (measured: 18 iterations at 1e-4 and 5e-5; at 3e-5 the walk reaches the DIIS answer
+// in 57) -- converges ON the saddle, as any faster convergence would.  Claim (M3 + M4): the check reports it a SADDLE, its soft rotation
+// the HOMO -> LUMO pair (orbital 4 -> 5), proven at the first application (the diagonal's negative gap); the final stage then STEPS off it
+// along that rotation (one kick, E falling) and re-converges to the DIIS answer, which the second check reports a MINIMUM.
+// No vendored state: the 18-iteration producer IS the cheap route here.  Measured: 18 + 22 iterations, E -76.0229031956 (the 1e-4 gate:
+// 3e-10 above the tight answer; gated 1e-8).
+// Under imposed C2v the same Ladder converges to the same E as a within-symmetry MINIMUM (lambda_min +0.472, 28 rotations): its descent
+// direction mixes irreps -- an EXTERNAL saddle there, the M5 gate.
+TEST(DZVP_H2O, HF_Ladder_TheSeedRungSaddleIsSteppedOffToTheDIISAnswer)
+{
+    const Molecule water=qchem::StructureData::GetMolecule("H2O");
+    qchem::AcceleratorOptions a; a.ladder.switchAt=10.0; a.ladder.signal=qchem::SCFAccelerators::ScheduleSignal::Error;
+    SCFParams loose; loose.MinFD=1e-4;
+    report::ClearGlobal();
+    double E=0.0;
+    {
+        report::Run run("H2O seed-rung saddle");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .scf=loose, .molecule={.basis="dzvp"}}, a)).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+        E=calc->Energy();
+    }
+    const auto rows=MinimumCheckRows();
+    ASSERT_EQ(rows.size(), 2u) << "the saddle's check, then the stepped run's";
+    const report::json& d=rows[0]["detail"];
+    EXPECT_EQ(d["verdict"].get<std::string>(), "saddle") << rows[0].dump();
+    EXPECT_EQ(rows[0]["verdict"].get<std::string>(), "warn") << "a saddle is a warning: the answer is not the model's ground state";
+    EXPECT_LT(d["lambdaMin"].get<double>(), -0.1) << "measured -0.4337 Ha: a Ritz value bounds lambda_min from above";
+    EXPECT_EQ(d["soft"]["i"].get<long>(), 4); EXPECT_EQ(d["soft"]["a"].get<long>(), 5);
+    EXPECT_GT(d["soft"]["share"].get<double>(), 0.9);
+    const auto steps=qchem::policy::Rows(report::GlobalReport(), "MinimumCheckStep");
+    ASSERT_EQ(steps.size(), 1u) << "one kick";
+    const report::json& st=steps[0]["detail"];
+    std::cout << "[minimum check] step " << st.dump() << std::endl;
+    EXPECT_EQ(steps[0]["verdict"].get<std::string>(), "choose") << steps[0].dump();
+    EXPECT_NEAR(st["e0"].get<double>(), -75.2123728962, 1e-6) << "the line search starts at the saddle";
+    EXPECT_LT(st["e"].get<double>(), st["e0"].get<double>()-0.1) << "the step lowers E by a lot (the saddle sits 0.81 Ha up)";
+    EXPECT_EQ(rows[1]["detail"]["verdict"].get<std::string>(), "minimum") << rows[1].dump();
+    EXPECT_NEAR(E, -76.0229031959, 1e-8) << "the stepped run reaches another state, not the DIIS answer";
+}
+
+// AT THE DIIS ANSWER every molecular run reports a MINIMUM, with the lowest eigenvalue of the singlet stability matrix (PySCF 2.14, the
+// same dzvp file: scripts/m2_h2o_orbital_hessian.py; the M2 gates hold these to 1e-7 at Davidson tol 1e-9).  The check stops at residual
+// 1e-4, so lambda_min is good to ~ r^2/gap ~ 1e-8 (HF); PBE0's mesh and fit move it ~1e-6 (M2: 4e-7).
+TEST(DZVP_H2O, HF_TheMinimumCheckFindsPySCFsLowestEigenvalue)
+{
+    report::ClearGlobal();
+    { report::Run run("H2O HF"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); ASSERT_TRUE(calc->Converge()); }
+    const auto rows=MinimumCheckRows();
+    ASSERT_EQ(rows.size(), 1u);
+    const report::json& d=rows[0]["detail"];
+    EXPECT_EQ(d["verdict"].get<std::string>(), "minimum") << rows[0].dump();
+    EXPECT_NEAR(d["lambdaMin"].get<double>(), 0.3693164687, 1e-6);
+    EXPECT_EQ(d["rotations"].get<long>(), 70) << "5 occupied x 14 virtual: dzvp H2O, C1, unpolarized";
+}
+TEST(DZVP_H2O, TheMinimumCheckFindsPySCFsLowestEigenvalue)
+{
+    report::ClearGlobal();
+    { report::Run run("H2O PBE0"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); ASSERT_TRUE(calc->Converge()); }
+    const auto rows=MinimumCheckRows();
+    ASSERT_EQ(rows.size(), 1u);
+    const report::json& d=rows[0]["detail"];
+    EXPECT_EQ(d["verdict"].get<std::string>(), "minimum") << rows[0].dump();
+    EXPECT_NEAR(d["lambdaMin"].get<double>(), 0.3297608074, 1e-5);
+}
+
+// EVERY STAGE END IS CHECKED (user ruling 2026-12-20 (1)): a two-stage schedule whose first stage stops on the seed-rung saddle (the
+// Ladder under the loose 1e-4 gate, as above) and whose second runs DIIS on from it.  Claim: the saddle is flagged at the end of stage 0,
+// before stage 1 carries it on, and stage 1's answer is reported a minimum -- one row per stage, in its `stages` row.
+TEST(DZVP_H2O, HF_Ladder_ASaddleAtAnIntermediateStageIsFlaggedBeforeTheNextStage)
+{
+    const Molecule water=qchem::StructureData::GetMolecule("H2O");
+    qchem::AcceleratorOptions a; a.ladder.switchAt=10.0; a.ladder.signal=qchem::SCFAccelerators::ScheduleSignal::Error;
+    SCFParams loose; loose.MinFD=1e-4;
+    std::vector<qchem::SCFStage> schedule(2);
+    schedule[0].params=loose;
+    schedule[1].accelerator=qchem::SCFAccelerators::Type::DIIS;
+    report::ClearGlobal();
+    double E=0.0;
+    {
+        report::Run run("H2O saddle, then DIIS");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}}, a)).TakeValue();
+        ASSERT_TRUE(calc->Converge(schedule));
+        E=calc->Energy();
+    }
+    EXPECT_NEAR(E, -76.0229031959, 1e-8) << "stage 1 must leave the saddle for the DIIS answer";
+    const auto rows=MinimumCheckRows();
+    ASSERT_EQ(rows.size(), 2u) << "one MinimumCheck row per stage end";
+    EXPECT_EQ(rows[0]["detail"]["verdict"].get<std::string>(), "saddle")  << rows[0].dump();
+    EXPECT_EQ(rows[1]["detail"]["verdict"].get<std::string>(), "minimum") << rows[1].dump();
+}
+
+// minimumCheck false skips it (no row); a restored stage is the run's answer, so a Restart is checked like Converge's final stage.
+TEST(DZVP_H2O, HF_MinimumCheckOffFilesNoRowAndARestartIsChecked)
+{
+    const Molecule water=qchem::StructureData::GetMolecule("H2O");
+    const std::string path=StatePath("h2o_mincheck.h5");
+    report::ClearGlobal();
+    {
+        report::Run run("H2O HF, check off");
+        RunOptions o; o.model=Model::HF; o.molecule.basis="dzvp"; o.minimumCheck=false;
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, o)).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+        calc->SaveState(path);
+    }
+    EXPECT_TRUE(MinimumCheckRows().empty()) << "minimumCheck false must file no row";
+    report::ClearGlobal();
+    {
+        report::Run run("H2O HF restart");
+        auto r=MoleculeCalculation::Restart(path, MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp"}}));
+        std::filesystem::remove(path);
+        ASSERT_TRUE(r) << r.Error().details;
+        ASSERT_TRUE((*r)->Result());
+    }
+    const auto rows=MinimumCheckRows();
+    ASSERT_EQ(rows.size(), 1u) << "a restart's stage is the run's answer: checked once";
+    EXPECT_EQ(rows[0]["detail"]["verdict"].get<std::string>(), "minimum");
 }
 
 //====================================================================================================

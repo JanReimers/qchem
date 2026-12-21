@@ -563,7 +563,7 @@ rmat_t Expm(const rmat_t& X)
     {
         term=term*X/double(k);
         U+=term;
-        double tn=0.0; for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) tn=std::max(tn, std::abs(term(i,j)));
+        double tn=0.0; for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) tn=qchem::NanMax(tn, std::abs(term(i,j)));
         if (tn<1e-18) break;
     }
     return U;
@@ -702,6 +702,36 @@ TEST(OrbitalHessian, H2O_PBE0_LowestEigenvaluesEqualPySCFsStabilityMatrix_UnPol)
     const rvec_t v=CheckOrbitalHessian(*calc, "PBE0 UnPol", 3);
     ASSERT_EQ(v.size(), 3u);
     for (size_t r=0;r<3;r++) EXPECT_NEAR(v[r], pyscf[r], 1e-5*pyscf[r]) << "root " << r;
+}
+
+//! THE ROTATED STATE M4 steps to (Response::MakeRotatedDensity): its energy equals the M2 gate's own rotated-state energy (EnergyAtRotation:
+//! a plain series exp and a hand-built density) along a random direction at a FINITE angle (t = 0.7, far past the quadratic regime, so a
+//! wrong sign or weight in X shows), and at t = 0 the converged energy.  Both routes are exact rotations, so they differ by roundoff
+//! only: two Fock builds on E ~ 76 Ha, ~1e3 eps x 76 ~ 2e-11; gated at 1e-9.
+TEST(OrbitalHessian, H2O_HF_TheRotatedDensityIsTheExactRotationsDensity)
+{
+    auto calc=ConvergedWaterHF(SpinGroup::UnPolarized);
+    const auto& wf=ResponseFacadeTests::WF(*calc);
+    auto& H=ResponseFacadeTests::Ham(*calc);
+    const auto* bs=ResponseFacadeTests::Basis(*calc);
+    const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false}, std::numeric_limits<double>::quiet_NaN());
+    const auto rot=ref.OrbitalRotations();
+    std::mt19937 g(20261221);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    vec_t<double> y(rot.size()); double yn=0.0; for (size_t i=0;i<y.size();i++) {y[i]=u(g); yn+=y[i]*y[i];} y/=std::sqrt(yn);
+    const ChargeDensity::DensityMaker maker(ChargeDensity::RhoRoute::Direct);
+    auto energyOf=[&](double t)
+    {
+        auto cd=Response::MakeRotatedDensity(ref, wf, bs->GetOverlap(), maker, y, t);
+        EXPECT_NEAR(cd->GetTotalCharge(), 10.0, 1e-10) << "an exact rotation keeps every occupation: t = " << t;
+        H.RefreshForDensity(bs, cd.get());
+        return H.GetTotalEnergy(cd.get()).GetTotalEnergy();
+    };
+    const double e0=energyOf(0.0), e7=energyOf(0.7), ref7=EnergyAtRotation(*calc, rot, y, 0.7);
+    std::cout << "[rotated density] E(0) " << std::setprecision(12) << e0 << "  E(0.7) " << e7 << "  M2 route " << ref7 << std::endl;
+    EXPECT_NEAR(e0, calc->Energy(), 1e-9) << "no rotation is the converged state";
+    EXPECT_NEAR(e7, ref7, 1e-9) << "MakeRotatedDensity is not the exact rotation's density";
+    EXPECT_GT(e7-e0, 1e-3) << "a finite rotation of a MINIMUM raises E (lambda_min 0.37: ~0.37 t^2 at least to second order)";
 }
 
 //=====================================================================================================

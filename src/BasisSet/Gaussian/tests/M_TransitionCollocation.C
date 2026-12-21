@@ -33,6 +33,7 @@ import qchem.UnitCell;
 import qchem.Types;
 import qchem.Blaze;
 import qchem.Parallel;   // ScopedWorkerThreads (the series' thread-count identity gate)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
@@ -144,9 +145,9 @@ void QZeroIsTheGroundState(const Periodic& p, const UnitCell& cell, const char* 
     for (size_t l=0;l<u.size();l++)
         for (size_t g=0;g<u[l].size();g++)
         {
-            d =std::max(d , std::abs(u[l][g].real()-rho[l][g]));
-            im=std::max(im, std::abs(u[l][g].imag()));
-            sc=std::max(sc, std::abs(rho[l][g]));
+            d =qchem::NanMax(d , std::abs(u[l][g].real()-rho[l][g]));
+            im=qchem::NanMax(im, std::abs(u[l][g].imag()));
+            sc=qchem::NanMax(sc, std::abs(rho[l][g]));
         }
     std::printf("  [transition q=0] %-28s max|u-rho| %.2e  max|Im u| %.2e  (max|rho| %.2e)\n", what, d, im, sc);
     ASSERT_GT(sc, 1e-6) << what;
@@ -240,8 +241,8 @@ TEST(M_TransitionCollocation, PeriodicPart_EqualsExplicitBlochSums)
         const rvec3_t f=cell.ToFractional(pts[t]);
         const double a=-kTwoPi*(q.x*f.x+q.y*f.y+q.z*f.z);
         const dcmplx ref=drho*dcmplx(std::cos(a),std::sin(a));
-        d =std::max(d , std::abs(u[0][idx[t]]-ref));
-        sc=std::max(sc, std::abs(ref));
+        d =qchem::NanMax(d , std::abs(u[0][idx[t]]-ref));
+        sc=qchem::NanMax(sc, std::abs(ref));
     }
     std::printf("  [transition vs Bloch sums] %zu points  max|u - e^{-iqr} drho| %.2e  (max|u| %.2e)\n", pts.size(), d, sc);
     ASSERT_GT(sc, 1e-6);
@@ -281,10 +282,10 @@ static void WalkAndContractionAgree(const UnitCell& cell, BasisSetData data, con
     double dRho=0, sRho=0;
     for (size_t l=0;l<rho[0].size();l++)
         for (size_t g=0;g<rho[0][l].size();g++)
-        { dRho=std::max(dRho, std::abs(rho[0][l][g]-rho[1][l][g])); sRho=std::max(sRho, std::abs(rho[0][l][g])); }
+        { dRho=qchem::NanMax(dRho, std::abs(rho[0][l][g]-rho[1][l][g])); sRho=qchem::NanMax(sRho, std::abs(rho[0][l][g])); }
     double dH=0, sH=0;
     for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
-    { dH=std::max(dH, std::abs(dcmplx(h[0](i,j))-dcmplx(h[1](i,j)))); sH=std::max(sH, std::abs(dcmplx(h[0](i,j)))); }
+    { dH=qchem::NanMax(dH, std::abs(dcmplx(h[0](i,j))-dcmplx(h[1](i,j)))); sH=qchem::NanMax(sH, std::abs(dcmplx(h[0](i,j)))); }
     std::printf("  [walk vs contraction] %-12s max|drho|/max|rho| = %.2e   max|dh|/max|h| = %.2e\n", what, dRho/sRho, dH/sH);
     ASSERT_GT(sRho, 1e-6) << what;
     ASSERT_GT(sH, 1e-8) << what;
@@ -371,7 +372,7 @@ TEST(GPWTolerances, BindTolerancesReachesThePairLoopsAndIsReversible)
     ASSERT_NE(bind, nullptr) << "the MnD Cartesian set offers the builder's door";
     const auto phase=PhaseOf(rvec3_t(0.25,0.0,0.125));
     auto diff=[&](const chmat_t& a, const chmat_t& b)
-    { double d=0; for (size_t i=0;i<p.n;i++) for (size_t j=i;j<p.n;j++) d=std::max(d,std::abs(dcmplx(a(i,j))-dcmplx(b(i,j)))); return d; };
+    { double d=0; for (size_t i=0;i<p.n;i++) for (size_t j=i;j<p.n;j++) d=qchem::NanMax(d,std::abs(dcmplx(a(i,j))-dcmplx(b(i,j)))); return d; };
     const chmat_t S0=pg->MakeOverlap(phase,cell);
     GPWTolerances loose; loose.screenEps=1e-3;
     bind->BindTolerances(loose);
@@ -419,7 +420,7 @@ TEST(GPWTolerances, TheExpRecurrenceIsUlpLevelAndTheRouteIsPerBasis)
     };
     const auto a=rho(true), b=rho(false);
     double d=0, sc=0;
-    for (size_t l=0;l<a.size();l++) for (size_t g=0;g<a[l].size();g++) { d=std::max(d,std::abs(a[l][g]-b[l][g])); sc=std::max(sc,std::abs(a[l][g])); }
+    for (size_t l=0;l<a.size();l++) for (size_t g=0;g<a[l].size();g++) { d=qchem::NanMax(d,std::abs(a[l][g]-b[l][g])); sc=qchem::NanMax(sc,std::abs(a[l][g])); }
     EXPECT_GT(sc,1e-6);
     EXPECT_LT(d, 1e-12*sc) << "the exp recurrence is a ~n*eps accurate rebuild of the same tables";
 }
@@ -452,7 +453,7 @@ void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what,
     {
         double d=0; scale=0;
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
-        {   d=std::max(d,std::abs(dcmplx(a(i,j))-dcmplx(b(i,j)))); scale=std::max(scale,std::abs(dcmplx(b(i,j)))); }
+        {   d=qchem::NanMax(d,std::abs(dcmplx(a(i,j))-dcmplx(b(i,j)))); scale=qchem::NanMax(scale,std::abs(dcmplx(b(i,j)))); }
         return d;
     };
     for (const rvec3_t& k : {rvec3_t(0,0,0), rvec3_t(0.5,0,0), rvec3_t(0.25,0.0,0.125), rvec3_t(0.1,0.3,-0.2)})
@@ -545,7 +546,7 @@ TEST(LatticeSeries, TheSetBlockedLocalGaussianEqualsThePerFunctionKernel_WaterMo
         const chmat_t a=ev->MakeLocalGaussian(PhaseOf(k),cell,&cell,opForZ), b=ev->MakeLocalGaussianPerK(PhaseOf(k),cell,&cell,opForZ);
         double d=0, scale=0;
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
-        {   d=std::max(d,std::abs(dcmplx(a(i,j))-dcmplx(b(i,j)))); scale=std::max(scale,std::abs(dcmplx(b(i,j)))); }
+        {   d=qchem::NanMax(d,std::abs(dcmplx(a(i,j))-dcmplx(b(i,j)))); scale=qchem::NanMax(scale,std::abs(dcmplx(b(i,j)))); }
         std::printf("  [series vs per-k] water dzvp_molopt_gth 14 bohr  local Gaussian k=(%g,%g,%g)  max|d| %.2e (scale %.2e)\n", k.x,k.y,k.z, d, scale);
         ASSERT_GT(scale, 0.0);
         EXPECT_LE(d, 1e-13*scale) << "the set-blocked series and the per-function kernel differ beyond summation roundoff";
@@ -599,8 +600,8 @@ void KernelBoundHolds(BasisSetData data, const UnitCell& cell, const char* what)
                     const double k=ev.ns[i]*ev.ns[j]*(K==NR::SeriesKernel::Overlap ? ev.radials[i]->Overlap2C(scratch,img,ev.pols[i],ev.pols[j])
                                                                                     : ev.radials[i]->Grad2   (scratch,img,ev.pols[i],ev.pols[j]));
                     const double b=ev.KernelBound(K,i,j,r);
-                    if (std::abs(k)>1e-300) worst=std::max(worst,std::abs(k)/b);
-                    if (r>reach) maxOut=std::max(maxOut,std::abs(k));
+                    if (std::abs(k)>1e-300) worst=qchem::NanMax(worst,std::abs(k)/b);
+                    if (r>reach) maxOut=qchem::NanMax(maxOut,std::abs(k));
                     checked++;
                 }
             }
@@ -630,7 +631,7 @@ void ScreenedSeriesConverges(BasisSetData data, const UnitCell& cell, const char
         for (const Op& o : ops)
         {
             double d=0;
-            for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) d=std::max(d,std::abs(dcmplx(o.a(i,j))-dcmplx(o.b(i,j))));
+            for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) d=qchem::NanMax(d,std::abs(dcmplx(o.a(i,j))-dcmplx(o.b(i,j))));
             // The screen is PER TERM (each dropped image is below eps), so an element's remainder is the sum of the first dropped
             // image layers' sub-eps terms, which add COHERENTLY at Gamma: measured 18.6 eps (MnO overlap, Gamma), 8.4 eps (MnO kinetic).
             // The prefactor screen it replaced left 400 eps (overlap) and 19 000 eps (kinetic) on the same MnO cell.
@@ -826,7 +827,7 @@ TEST(M_PrimitiveLevels, TheReferenceWalkRoutesEachPrimitivePair)
     rhoC=c.lc->CollocateDensity(D, PhaseOf(k), cell, L.N, L.ecut, screen, kHartreeOnly);
     GC=c.lc->IntegratePotentialPullback(rhoW, D, PhaseOf(k), cell, L.N, L.ecut, screen, kHartreeOnly, &cell);
     double dr=0, sr=0;
-    for (size_t l=0;l<rhoW.size();l++) for (size_t g=0;g<rhoW[l].size();g++) { dr=std::max(dr,std::abs(rhoW[l][g]-rhoC[l][g])); sr=std::max(sr,std::abs(rhoC[l][g])); }
+    for (size_t l=0;l<rhoW.size();l++) for (size_t g=0;g<rhoW[l].size();g++) { dr=qchem::NanMax(dr,std::abs(rhoW[l][g]-rhoC[l][g])); sr=qchem::NanMax(sr,std::abs(rhoC[l][g])); }
     double dg=0, sg=0;
     auto len=[](const rvec3_t& v){ return std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z); };
     for (size_t a=0;a<GC.size();a++) { dg=std::max(dg, len(GW[a]-GC[a])); sg=std::max(sg, len(GC[a])); }
@@ -1067,8 +1068,8 @@ void SetPointTablesAreThePerFunctionOnes(const char* what, const UnitCell& cell,
         }
         for (size_t i=0;i<n;i++)
         {
-            dv=std::max(dv,std::abs(Phi(q,i)-v[i])); sv=std::max(sv,std::abs(v[i]));
-            for (size_t a=0;a<3;a++) { dg=std::max(dg,std::abs(G[a](q,i)-g[a][i])); sg=std::max(sg,std::abs(g[a][i])); }
+            dv=qchem::NanMax(dv,std::abs(Phi(q,i)-v[i])); sv=qchem::NanMax(sv,std::abs(v[i]));
+            for (size_t a=0;a<3;a++) { dg=qchem::NanMax(dg,std::abs(G[a](q,i)-g[a][i])); sg=qchem::NanMax(sg,std::abs(g[a][i])); }
         }
     }
     std::printf("  [set point tables] %-24s %zu pts x %zu fns: Φ max|d| %.2e of %.2e, ∇Φ max|d| %.2e of %.2e\n", what, pts.size(), n, dv, sv, dg, sg);

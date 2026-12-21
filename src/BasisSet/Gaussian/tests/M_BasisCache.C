@@ -34,6 +34,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;   // GaussianR
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
 import qchem.Parallel;                 // OuterFor + ScopedWorkerThreads (the serial-vs-threaded store gate)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
 
@@ -147,8 +148,8 @@ TEST(M_BasisCache, TwoBlocksOfEqualSymmetryAskedOfOneDeltaFitGetTheirOwnTables)
     for (size_t i=0; i<A2.rows(); i++)
         for (size_t j=0; j<A2.columns(); j++)
         {
-            moved=std::max(moved, std::fabs(A2(i,j)-A1(i,j)));
-            stale=std::max(stale, std::fabs(A2(i,j)-F2(i,j)));
+            moved=qchem::NanMax(moved, std::fabs(A2(i,j)-A1(i,j)));
+            stale=qchem::NanMax(stale, std::fabs(A2(i,j)-F2(i,j)));
         }
     EXPECT_GT(moved, 1e-3) << "block 2's record must differ from block 1's (its H moved)";
     EXPECT_EQ(stale, 0.0) << "block 2's record must be the one a fresh fit builds for it";
