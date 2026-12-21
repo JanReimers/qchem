@@ -138,7 +138,12 @@ public:
     {
         double m=0.0;
         for (const auto& block : std::views::values(itsBlocks))
-            for (size_t r=0;r<block.rows();r++) for (size_t c=0;c<block.columns();c++) m=std::max(m, std::abs(block(r,c)));
+            for (size_t r=0;r<block.rows();r++) for (size_t c=0;c<block.columns();c++)
+            {
+                const double a=std::abs(block(r,c));
+                if (std::isnan(a)) return a;   // a NaN element gives NaN, never a finite max (D-NAN-SWALLOW-PROD)
+                m=std::max(m, a);
+            }
         return m;
     }
     //!@}
