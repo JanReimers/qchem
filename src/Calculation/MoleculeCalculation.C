@@ -207,6 +207,7 @@ private:
     //! density frozen, which needs this point's Hamiltonian and the carried density on its basis -- both private.
     friend class ::ForceFacadeTests;
     friend class ::GeometryCacheTests;   // S2b's gate reads a point's Coulomb fit and basis blocks
+    friend class ::GDMNoDescentTests;    // the no-descent gate adds an inconsistent term to the prepared run's Hamiltonian (OpenWork, lane A 2026-12-21)
     //! \name THE GEOMETRY POINT a MoleculeSession steps to (step 8)
     //!@{
     friend class tBOSurface<MoleculeGeometryModel, MoleculeCalculation>;   //!< the BO driver builds its points through MakePoint

@@ -25,6 +25,7 @@ add_executable(UTCalculation ../../Common/tests/gtestmain.C
     SolidRelaxation.C   # REAL relaxations: the optimizer over a SolidSession on plane waves, back to the symmetric site (OpenWork §2)
     SolidSetup.C        # the periodic run setup: the frozen basis recipe, provenance without a deck (step 6)
     SolidSession.C      # the solid potential energy surface: reference == single point, carried step == fresh (step 8)
+    GDMNoDescent.C      # GDM stops with "E does not descend along [F,D]" on an H whose F is not dE/dD (lane A 2026-12-21)
     DegenerateFill.C    # the degenerate-level fill policy beside GDM: the teaching `choose` row, the `warn` row (D-DEGEN-FILL follow-up)
     PhiTablesPolicy.C   # the δ fit's XC orbital tables: dense or shared images (lane S 2026-11-19)
     XCRungPolicy.C      # the uniform XC feed's rung route: B or C, the structural cost rule and Auto (lane A 2026-11-26)

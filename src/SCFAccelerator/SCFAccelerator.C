@@ -127,6 +127,11 @@ public:
     //! Joint partition), which is why it is the manager's call, made once all the blocks' gradients exist.  Default: nothing (a
     //! non-minimizer never line-searches); the ladder forwards to its active rung.
     virtual void ComputeDirection() {}
+    //! \brief The FIRST-ORDER energy change of the direct-min trial at line-search fraction \a t, after \c ComputeDirection: the slope
+    //! dE/dt at t = 0 along the trial path times the fraction each block moves (its trust cap applied).  The line search holds the energy
+    //! it measures against it (an F that is not dE/dD shows as an energy that does not follow its own slope, doc/Pins.md pin 32a).
+    //! nullopt: this accelerator predicts nothing (a non-minimizer).  GDM's override derives the factor; the ladder asks its active rung.
+    virtual std::optional<double> LinearΔE(double /*t*/) const {return std::nullopt;}
     //! MAY this accelerator ever run the direct-min loop in this run (any rung of a ladder, not only the active one)?  Asked once,
     //! when the iterator lays out its trace: a run that may line-search shows the line search's t column.  Default false.
     virtual bool MayLineSearch() const {return WantsLineSearch();}

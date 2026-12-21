@@ -54,6 +54,24 @@ public:
     virtual void         SetDirection(const BlockTangent&)=0;
     //! RejectStep's per-block half: break the history and shrink the trust radius; false = EXHAUSTED (a diagonalize is armed).
     virtual bool         ShrinkTrust()=0;
+    //! \brief The FIRST-ORDER change in the energy of the trial at line-search fraction \a t: this block's dE/dt at t = 0 times the
+    //! fraction of its direction it actually moves at \a t (the trust cap applied).  0 for a passive block.
+    //!
+    //! THE FACTOR IS EXACT, NOT CALIBRATED (the derivation).  The block holds D' = g Y Y^H in the orthonormal frame: Y the
+    //! occupied pseudo-canonical orbitals, g the level capacity read off D' (\c itsCap: 2 for an unpolarized doublet, 1 per spin
+    //! channel, times a block's own degeneracy where its occupations carry one -- a wedge k's star).  The trial moves Y along the
+    //! geodesic Y(s) = Y V cos(Σ s) V^H + U sin(Σ s) V^H, H = U Σ V^H the direction (t = 1), so Y(s) = Y + s H + O(s²) with s the
+    //! fraction actually taken: s = t, or t·Trust/(t·max Σ) = Trust/max Σ once the cap applies (\c OrbitalsAt).  Then
+    //!   dD'/ds = g (H Y^H + Y H^H),   dE/ds = Tr(F_D dD'/ds) = 2 g Re Tr(Y^H F_D H),
+    //! where F_D = dE/dD' is this block's derivative of the run's energy.  The run's density is Σ_k w_k D'_k (\c TOrbitals::
+    //! MakeChargeDensity weights a Bloch block by its \c Symmetry::GetWeight, 1/N_mesh; 1 for a molecule or an atom), so F_D = w F'
+    //! with F' the block's Fock (\c UseFD).  H = C_vir h with C_vir the pseudo-canonical virtuals (C_vir^H C_vir = 1, C_vir^H Y = 0),
+    //! so Re Tr(Y^H F' C_vir h) = Re Tr(g_ov^H h) with g_ov = C_vir^H F' Y the gradient this block lifts as \c Gradient().  Hence
+    //!   dE/ds (0) = 2 g w Re<Gradient, H>   (the Grassmann metric \c Dot of GDMDirection),
+    //! real and complex blocks alike (Re Tr is the real part of a Hermitian trace).  THE CLAIM F' = dE/dD' IS THE HAMILTONIAN'S
+    //! (doc/Pins.md pin 32a): where it fails this prediction and the energy disagree, and the line search says so.  Checked against a
+    //! finite difference of E = w Tr(F' D') on a consistent toy (SCFAcceleratorGDM.LinearΔE*, g 1 and 2, w 1 and 1/8, real and complex).
+    virtual double       LinearΔE(double t) const=0;
 };
 
 template <class T> class tSCFIrrepAcceleratorGDM
@@ -115,6 +133,10 @@ private:
     virtual BlockTangent LastStep() const;
     virtual void         SetDirection(const BlockTangent&);
     virtual bool         ShrinkTrust();
+    virtual double       LinearΔE(double t) const;
+    //! The fraction of the direction the trial at line-search \a t moves: t, or Trust/max Σ once the largest principal angle
+    //! t·max Σ passes the trust radius (one rule for \c OrbitalsAt and \c LinearΔE).
+    double               StepFraction(double t) const;
     void                 StepAlone();   //this block's direction from its solo model over a one-block space (no manager in the loop)
 
     GDMParams               itsParams;
@@ -210,6 +232,8 @@ public:
     //! The direction phase: build the spaces over the blocks per the partition (once, on first use: the block set is fixed by
     //! then), and let each space's model Step.  Passive blocks belong to no space (they diagonalize).
     virtual void   ComputeDirection();
+    //! Σ over the blocks of \c GDM_Block::LinearΔE (the derivation is there): the trial's first-order energy change.
+    virtual std::optional<double> LinearΔE(double t) const;
 private:
     template <class T> tSCFIrrepAccelerator<T>* CreateT(const LASolver<T>*,const Irrep&, int occ);
     void           Directions();          //every model Steps over its space (fresh after a reset)

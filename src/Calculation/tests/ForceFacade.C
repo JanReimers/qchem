@@ -609,7 +609,7 @@ TEST(HamiltonianForces, WithThePulayTermItIsTheFiniteDifferenceOfTheReconvergedE
     }
 }
 
-TEST(HamiltonianForces, MissingGradientsNamesTheTermsWithoutAForce)
+TEST(HamiltonianForces, MissingdE_dRNamesTheTermsWithoutAForce)
 {
     // Every DFT and HF XC term has its force since GGA stage 5c (lane S 2026-11-28: the periodic GGA through the GPW block's Bloch Hessian,
     // TheGGAXCForceAndVirialOnAGPWBasis...), so the refusal this gate holds is the ANALYTIC (ij|δ_g) Hartree's: its fitter has no repulsion

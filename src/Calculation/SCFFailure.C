@@ -30,6 +30,10 @@ struct SCFFailure
         //! the FIRST iterate's electronic energy was physically impossible (above the electrons-at-infinity limit 0) and the SCF refused to iterate it: the
         //! Hamiltonian is broken, so no number of iterations would make the answer trustworthy (\c tSCFIterator::UnphysicalStop)
         UnphysicalEnergy,
+        //! the energy does NOT DESCEND along [F,D]: a direct-min line search found E rising at a trial where the step's own first-order
+        //! slope promised a resolved drop, so the Fock matrix is not the derivative of the energy (doc/Pins.md pin 32a) and the minimizer has
+        //! no exit (\c tSCFIterator::NoDescentStop).  \c details carries the predicted drop, the observed change and sigmaE.
+        NoDescent,
         //! an audit reference the run needs (the raster pilot's) cannot fit in the memory available: REFUSED ON RESOURCES (CLAUDE.md, three
         //! outcomes).  \c resource carries the numbers and the escape; a refusal mid-pilot keeps the converged run and its record.
         ResourceRefused,

@@ -22,7 +22,8 @@ static std::string FailureSummary(const SCFFailure& f)
     return (f.why==SCFFailure::Why::ResourceRefused ? "REFUSED ON RESOURCES: "
           : f.why==SCFFailure::Why::StageRefused    ? "REFUSED: "
           : f.why==SCFFailure::Why::StateNotSaved   ? "converged, STATE NOT SAVED: "
-          : f.why==SCFFailure::Why::StoppedByUser   ? "STOPPED (resumable): " : "NOT converged: ")+f.details;
+          : f.why==SCFFailure::Why::StoppedByUser   ? "STOPPED (resumable): "
+          : f.why==SCFFailure::Why::NoDescent       ? "STOPPED (H is not dE/dD): " : "NOT converged: ")+f.details;
 }
 
 //! THE RUN REPORT IN THE RECORD (OpenWork partition row NEXT, lane B 2026-12-09): the run's own report document, as the run wrote it, is

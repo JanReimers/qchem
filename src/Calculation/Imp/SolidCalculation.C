@@ -1614,6 +1614,8 @@ std::optional<SCFFailure> SolidCalculation::MakeFailure() const
     if (!itsImp->converged && !Iterator()->UnphysicalStop().empty())
         return fail(SCFFailure::Why::UnphysicalEnergy, itsImp->statedConditioningFailure.empty() ? Iterator()->UnphysicalStop()
                                                                                                 : itsImp->statedConditioningFailure);
+    if (!itsImp->converged && !Iterator()->NoDescentStop().empty())
+        return fail(SCFFailure::Why::NoDescent, Iterator()->NoDescentStop());
     if (!itsImp->converged)
         return d.ChargeSloshed()
              ? fail(SCFFailure::Why::ChargeSlosh,

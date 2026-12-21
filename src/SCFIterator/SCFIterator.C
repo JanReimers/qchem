@@ -324,6 +324,13 @@ public:
     //! +4.19e4 Ha, an aliased raster amplified by an ill-conditioned S), and iterating it only turns the defect into a
     //! plausible-looking non-convergence.  The facade turns it into its failed Outcome.
     virtual const std::string& UnphysicalStop() const = 0;
+    //! \brief Why the last \c Iterate STOPPED because the energy does not descend along [F,D] (empty = it did not).  A direct-min line
+    //! search whose every trial failed to lower E, at a smallest trial where the step's own first-order prediction (\c SCFAccelerator::
+    //! LinearΔE, with the measured curvature) promised a drop of at least \c ResolvedDescentSigmas x sigmaE, has an F that is not the
+    //! derivative of the energy it reports (doc/Pins.md pin 32a): GDM has no exit there (OpenWork "Under an inconsistent H, GDM has no
+    //! exit"), and a mixed bail-out followed by a zero step to the cap only hides it (user 2026-12-21: "It should stop and say \"E does not
+    //! descend along [F,D]: suspect H ≠ dE/dD\"").  Keyed on the iterate, never on run history.  The facade turns it into its failed Outcome.
+    virtual const std::string& NoDescentStop() const = 0;
     //! \brief What the last \c Iterate's line search did at GDM's energy floor (\c EnergyFloorRecord; \c fired false = never reached it).
     //! The facade, which owns policy, files it as policy GDMEnergyFloor after the stage.
     virtual const EnergyFloorRecord& EnergyFloor() const = 0;
@@ -456,6 +463,7 @@ public:
     size_t              GetIterationCount() const override {return itsIterationCount;}
     bool                Converged() const override {return itsConverged;}
     const std::string&  UnphysicalStop() const [[clang::lifetimebound]] override {return itsUnphysicalStop;}
+    const std::string&  NoDescentStop() const [[clang::lifetimebound]] override {return itsNoDescentStop;}
     const EnergyFloorRecord& EnergyFloor() const [[clang::lifetimebound]] override {return itsEnergyFloor;}
     const DegenerateFillRecord& DegenerateIntegerFills() const [[clang::lifetimebound]] override {return itsDegenerateFills;}
     const std::optional<SCFAccelerators::FDFloor>& FDFloorAtStop() const [[clang::lifetimebound]] override {return itsFDFloorAtStop;}
@@ -642,6 +650,7 @@ private:
     bool            itsENoiseLimited=false;
     double          itsUnresolvedDrop=0.0;   //!< ...and that accept's E0 - E(t) (Ha), for the hand-off and the policy record
     std::string     itsUnphysicalStop;   //!< \c UnphysicalStop: empty unless the last Iterate refused its first energy
+    std::string     itsNoDescentStop;    //!< \c NoDescentStop: empty unless the last Iterate's line search found E not following [F,D]
     std::shared_ptr<tDM_CD<T>> itsCarried;   //!< a WorkingDensity / ExactResume seed, held to the first Iterate (see SeedRole)
     bool            itsCarriedIsWorking=false;   //!< ExactResume: the carried D becomes the working density there
     //! A FRESH seed's iteration-0 orbitals are pending a refill under the run's own degenerate-level rule (D-DEGEN-FILL): the
