@@ -1592,6 +1592,12 @@ namespace qchem::Hamiltonian {
         std::uint16_t itsBits=0;
     };
     std::string ToString(const TermRoles& rs);
+    struct TermGap {
+        TermRoles roles;
+        std::string why;
+    };
+    using TermGaps=std::vector<TermGap>;
+    TermRoles Roles(const TermGaps& gs);
 }
 
 ### qchem.Hamiltonian.TransitionFock   (src/Hamiltonian/TransitionFock.C)   re-exported by qchem.Hamiltonian
