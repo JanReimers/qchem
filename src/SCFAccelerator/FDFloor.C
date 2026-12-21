@@ -86,8 +86,11 @@ struct FDFloor
     double Gate(double minFD) const {return std::max(minFD, Floor());}
     //! Which of the two governs \c Gate(minFD).
     bool   FloorGoverns(double minFD) const {return Floor()>minFD;}
-    //! Does the contraction's indicative floor lie above \a minFD (the warning's trigger)?
-    bool   ContractionMayFloorAbove(double minFD) const {return contractionBounded && IndicativeContractionFloor()>minFD;}
+    //! Does the contraction's indicative floor lie above the stop GATE, max(\a minFD, the transform's floor) (the warning's trigger)?
+    //! Above the gate only: where the transform's floor already governs, a J/K share beneath it cannot hold the run off its stop, and
+    //! a warning there names a floor the gate already sits above (OpenWork row 381's sibling, lane H 2026-12-21: Gaussian Xe's
+    //! indicative 3.2e-8 under its transform floor 4.0e-8 warned on every run at MinFD 1e-8).
+    bool   ContractionMayFloorAbove(double minFD) const {return contractionBounded && IndicativeContractionFloor()>Gate(minFD);}
 };
 //! The run's floor is its worst block's transform floor; the J/K estimate is the largest block's (report and warning only).
 inline FDFloor WorstBlock(const FDFloor& a, const FDFloor& b)

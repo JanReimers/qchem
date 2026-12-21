@@ -47,14 +47,14 @@ void ReportFDFloorContraction(const std::optional<SCFAccelerators::FDFloor>& f, 
     if (!f || !minFD || !f->ContractionMayFloorAbove(*minFD)) return;
     const double likely=f->IndicativeContractionFloor();
     std::ostringstream decided, why;
-    decided<<std::scientific<<std::setprecision(1)<<"the J/K contraction's roundoff may hold [F,D] near "<<likely<<", above the stated MinFD "
-           <<*minFD<<"; the stop gate is unchanged (reported, not gating)";
+    decided<<std::scientific<<std::setprecision(1)<<"the J/K contraction's roundoff may hold [F,D] near "<<likely<<", above the stop gate "
+           <<f->Gate(*minFD)<<" = max(stated MinFD "<<*minFD<<", transform floor "<<f->Floor()<<"); the gate is unchanged (reported, not gating)";
     why<<std::scientific<<std::setprecision(3)<<"the HF terms' rigorous J/K roundoff bound, carried to the [F,D] measure, is "<<f->rigorousJK
        <<"; x the INDICATIVE scale "<<std::defaultfloat<<f->etaJKIndicative<<std::scientific<<" (SCFAccelerators::ContractionFloorIndicativeEta, "
        <<"measured on radial Slater/Gaussian/RKB pools with a 50x spread, so it may name a floor up to ~50x too high) that is "<<likely
        <<".  Below it [F,D] may only fluctuate, and the SCF may run to its cap -- To fix this, please state MinFD >= "<<std::setprecision(1)<<likely;
     Report("FDFloorContraction", decided.str(), Verdict::Warn, why.str(), std::nullopt,
-           {{"likelyFloor",likely},{"minFD",*minFD},{"rigorousContraction",f->rigorousJK},{"etaIndicative",f->etaJKIndicative}});
+           {{"likelyFloor",likely},{"minFD",*minFD},{"gate",f->Gate(*minFD)},{"rigorousContraction",f->rigorousJK},{"etaIndicative",f->etaJKIndicative}});
 }
 
 } // namespace qchem::policy
