@@ -950,14 +950,15 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                  << ")" << endl;
         }
         // THE J/K CONTRACTION'S SHARE, REPORTED NOT GATED (user ruling 2026-12-20, "(c) reported and warned, not deciding the stop."): said
-        // once per Iterate, at the first row whose indicative J/K floor lies above MinFD; the facade files the warning (policy FDFloorContraction).
+        // once per Iterate, at the first row whose indicative J/K floor lies above the gate max(MinFD, transform floor); the facade files
+        // the warning (policy FDFloorContraction).
         if (rowFloor && !itsContractionFloorSaid && rowFloor->ContractionMayFloorAbove(*ipar.MinFD))
         {
             itsContractionFloorSaid=true;
             qchem::report::FormatGuard keep(cout);
             cout << "  [F,D] J/K roundoff may hold [F,D] near " << std::scientific << std::setprecision(3) << rowFloor->IndicativeContractionFloor()
                  << " (bound " << rowFloor->rigorousJK << " x indicative " << std::defaultfloat << rowFloor->etaJKIndicative << std::scientific
-                 << "), above MinFD " << *ipar.MinFD << ": reported, not gating" << endl;
+                 << "), above the gate " << rowFloor->Gate(*ipar.MinFD) << ": reported, not gating" << endl;
         }
         // 0h MOM GUARD (doc/GPWPlan 0h): a MOM reference is TRUSTED, never verified -- a stale/wrong one
         // (the grid-continuation transfer; a reference captured mid-transient) pins an EXCITED state whose

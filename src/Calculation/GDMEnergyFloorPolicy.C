@@ -24,7 +24,7 @@ void ReportGDMEnergyFloor(const SCFIterator::EnergyFloorRecord& r);
 void ReportFDFloor(const std::optional<SCFAccelerators::FDFloor>& f, const Gate& minFD);
 
 //! \brief POLICY FDFloorContraction (user ruling 2026-12-20, verbatim: "(c) reported and warned, not deciding the stop."): file ONE row
-//! (verdict Warn) when the stage's last measured floor \a f says the J/K contraction's roundoff may hold [F,D] above \a minFD -- the
+//! (verdict Warn) when the stage's last measured floor \a f says the J/K contraction's roundoff may hold [F,D] above the stop gate max(\a minFD, the transform floor) -- the
 //! indicative floor (\c SCFAccelerators::ContractionFloorIndicativeEta x the rigorous J/K bound, a scale with a 50x spread across basis
 //! families), named with the fix.  The stop is NOT changed by it: a run at a MinFD below that floor may cap.  Nothing otherwise.
 void ReportFDFloorContraction(const std::optional<SCFAccelerators::FDFloor>& f, const Gate& minFD);

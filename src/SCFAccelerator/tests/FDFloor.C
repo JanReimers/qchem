@@ -122,8 +122,15 @@ TEST(FDFloor, TheGateIsTheLargerOfMinFDAndTheCalibratedFloor)
     EXPECT_DOUBLE_EQ(f.Gate(1e-11), f.Floor());   EXPECT_TRUE (f.FloorGoverns(1e-11));
     EXPECT_DOUBLE_EQ(f.Gate(1e-5), 1e-5);         EXPECT_FALSE(f.FloorGoverns(1e-5));
     EXPECT_DOUBLE_EQ(f.IndicativeContractionFloor(), ContractionFloorIndicativeEta*3e-4);
-    EXPECT_TRUE (f.ContractionMayFloorAbove(1e-11));
+    EXPECT_FALSE(f.ContractionMayFloorAbove(1e-11)) << "J/K 1.8e-10 lies under the governing transform floor 2e-9";
     EXPECT_FALSE(f.ContractionMayFloorAbove(1e-3));
+    // The trigger is the GATE, not MinFD: a J/K share under the transform's governing floor is not warned (Gaussian Xe, 2026-12-21).
+    const FDFloor underT{.rigorousT=4e-4, .rigorousJK=5e-2};     // floor 4e-8 (eta_T 1e-4), indicative J/K 3e-8 (eta 6e-7)
+    ASSERT_LT(underT.IndicativeContractionFloor(), underT.Floor());
+    EXPECT_FALSE(underT.ContractionMayFloorAbove(1e-11)) << "the transform's floor governs and lies above the J/K estimate";
+    EXPECT_FALSE(underT.ContractionMayFloorAbove(1e-8));
+    const FDFloor overT{.rigorousT=4e-5, .rigorousJK=5e-2};      // floor 4e-9, indicative J/K 3e-8
+    EXPECT_TRUE (overT.ContractionMayFloorAbove(1e-11)) << "a J/K estimate above both MinFD and the transform floor is warned";
     const FDFloor unbounded{.rigorousT=2e-5, .contractionBounded=false};
     EXPECT_FALSE(unbounded.ContractionMayFloorAbove(1e-11)) << "no J/K estimate exists: nothing to warn on";
 }

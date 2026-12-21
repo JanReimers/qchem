@@ -83,6 +83,10 @@ static void ConvergesAtTheFDFloor(int Z, const char* name, AtomType type)
     ASSERT_TRUE(ref->Converge());
     printf("  %s: E(floor) %.12f  E(minFD 1e-8) %.12f  diff %.2e\n", name, calc->Energy(), ref->Energy(), calc->Energy()-ref->Energy());
     EXPECT_NEAR(calc->Energy(), ref->Energy(), 1e-9*std::fabs(ref->Energy())) << "two stops near the floor, one fixed point";
+    // On the Gaussian pool the transform's floor carries the floor and lies above the J/K estimate (Kr 9.7e-9 under 1.5e-8, Xe 3.2e-8 under
+    // 4.0e-8), so neither stop is warned of its J/K roundoff: the trigger is the gate, not MinFD (lane H 2026-12-21).
+    EXPECT_TRUE(qchem::policy::Rows(qchem::report::CurrentRunReport(), "FDFloorContraction").empty())
+        << name << ": a J/K estimate under the governing transform floor is not warned";
 }
 TEST(SG_Kr, ConvergesAtTheFDFloorUnderAnUnreachableMinFD) {ConvergesAtTheFDFloor(36, "Kr Gaussian", AtomType::Gaussian);}
 TEST(SG_Xe, ConvergesAtTheFDFloorUnderAnUnreachableMinFD) {ConvergesAtTheFDFloor(54, "Xe Gaussian", AtomType::Gaussian);}
