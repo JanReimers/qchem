@@ -42,7 +42,7 @@ public:
     virtual const PairProjection<TFit>& Overlap3C  (const FIT_SF_ABS<TFit>& c) const=0;
     //! 3 centre repulsion used for DFT.  The fit \a c is a Coulomb-metric (charge-density) aux basis.
     virtual const PairProjection<TFit>& Repulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
-    //! Can this block give MakeRepulsion3CPullback against the fit \a c?  CLIENT: the Dunlap Hartree term's MissingGradients() entry,
+    //! Can this block give MakeRepulsion3CPullback against the fit \a c?  CLIENT: the Dunlap Hartree term's MissingdE_dR() entry,
     //! through its fitter.  False exactly when it would refuse.
     virtual bool CanPullbackRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
     //! THE PULLBACK of Repulsion3C(c) (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval of derivative faces), for the

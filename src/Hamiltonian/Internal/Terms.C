@@ -67,7 +67,7 @@ public:
     virtual std::ostream& Write    (std::ostream&) const override;
     virtual TermRoles     Role() const override {return TermRole::ElectronNuclear;}   //!< the nuclear attraction
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Ven_Forces.C.
-    virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     //! A PURE READ of the whole-basis matrix \c BuildBlocks built: the block of \a bs's spatial symmetry.  THROWS before the build.
@@ -103,7 +103,7 @@ class PP_Local : public virtual rStatic_HT, private rStatic_HT_Imp
 {
 public:
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/PP_Forces.C.
-    virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     //! The virial theorem needs a Coulombic (degree -1 homogeneous) potential; a pseudopotential is not
@@ -147,7 +147,7 @@ class PP_NonLocal : public virtual rStatic_HT, private rStatic_HT_Imp, private B
 {
 public:
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/PP_Forces.C.
-    virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     // A BORROWER (it reads its block's lent D): walked block by block, never folded (PullbackEachBlock; ruling (b) 2026-12-19).
@@ -213,6 +213,7 @@ public:
     //! THE ROUNDOFF BOUND (OpenWork row 381; user ruling 2026-12-20): \f$\gamma_M|w_s|\sum|(ab|cd)||D_{cd}|\f$ per block, the bound sweep
     //! of \a cd's own blocks (\c tHF_System_CD::Accumulate*BoundAll), M the terms in one element's sum.  No refreshed state is read.
     virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s, const ρ* cd, const rbs_t* wholeBasis) const override;
+    virtual std::string MissingδF_δD() const override {return "";}   //!< J and K are linear: always
 protected:
     //! The bound twin of \c AccumulateAll: the same sweep with magnitudes; false when the density's bases cannot give it.
     virtual bool   AccumulateBoundAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const=0;
@@ -270,7 +271,7 @@ class Vee_HF : public Dynamic_HF_HT_Imp
 {
 public:
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/HF_Forces.C.
-    virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
     virtual std::ostream& Write    (std::ostream&) const override;
@@ -300,7 +301,7 @@ class Vxc_HF : public Dynamic_HF_HT_Imp
 {
 public:
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/HF_Forces.C.
-    virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual void           GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
     virtual std::ostream&  Write    (std::ostream&) const override;
@@ -338,8 +339,9 @@ public:
     //! Linear in D at fixed N (the fit is affine), so \a D0 is unused: each δ's fit is \c DunlapDensityFit::FitResponse of δρ's own
     //! Coulomb projections (\c PairProjectableTransition), q = 0 and one block at a time.
     virtual std::unique_ptr<const TermLinearisation<double>> Linearise(const tbs_t<double>* wholeBasis, const ρ* D0) const override;
+    virtual std::string MissingδF_δD() const override {return "";}   //!< the Dunlap fit is affine: always
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Vee_DFT_Dunlap_Forces.C.
-    virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     // A BORROWER (it reads its block's lent D): walked block by block, never folded (PullbackEachBlock; ruling (b) 2026-12-19).
@@ -390,6 +392,8 @@ public:
     explicit Vee_Response(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb) : itsFitBasis(std::move(fb)) {}
     //! Linear, so stateless: the linearisation only carries the fit basis; each δ's response holds its own \f$\delta V_H(G+q)\f$.
     virtual std::unique_ptr<const TermLinearisation<dcmplx>> Linearise(const cbs_t* wholeBasis, const ρ* D0) const override;
+    virtual std::string MissingδF_δD() const override
+    {return itsFitBasis ? "" : "this fitted Hartree term was built without a CD fit basis for the response";}
 private:
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> itsFitBasis;   //!< the CD fit basis the transition density projects on
 };
@@ -408,6 +412,7 @@ public:
     //! Linear in D, so \a D0 is unused; REFUSES (names the fit) when the fitter gives no response fit.
     virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>*, const ρ*) const override
     {return static_cast<const D&>(*this).LineariseFit();}
+    virtual std::string MissingδF_δD() const override {return static_cast<const D&>(*this).MissingFitResponse();}
 };
 template <class D> class VeeFitCorners<dcmplx,D>
     : public Dynamic_HT_RealBlock_Imp
@@ -467,14 +472,14 @@ public:
         return AuditAlong<U>(M, -*B, *B, v, l);
     }
     // The virial (CellHalf_Design §5): the fitter's FIT side (MakeHartreeVirial) plus every block's ORBITAL side (MakeRepulsionVirial).
-    virtual std::string MissingVirial(const tbs_t<T>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override;
     virtual void        AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override;
     virtual rmat3d_t    Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return VirialBlock<T>(bs, s, w, st);}
     //! ONE virial body for both block scalars, as PullbackBlock.  Public for the mixin.
     template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const;
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Vee_Fit_Forces.C.
-    virtual std::string MissingGradient(const tbs_t<T>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return PullbackBlock<T>(bs, s, w, st);}
@@ -514,6 +519,8 @@ public:
     //! The real corner's linearisation: δρ projects itself onto my fitter (\c PairProjectableTransition), whose \c FitResponse holds δ's
     //! fit.  Public for the corner.
     std::unique_ptr<const TermLinearisation<double>> LineariseFit() const requires std::is_same_v<T,double>;
+    //! Why \c LineariseFit would refuse; empty when the fitter gives a response fit.
+    std::string MissingFitResponse() const requires std::is_same_v<T,double> {return itsFit->CanFitResponse() ? "" : "this first-order density fit gives no response fit, so the term has no linear response";}
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override {return MakeBlock<T>(bs,s,id);}
     void Fit(const ρ& cd) const;

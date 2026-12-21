@@ -14,7 +14,7 @@ import qchem.StatedOccupationPolicy;   // policies DegenerateIntegerFill / FlatD
 import qchem.SCFRecipe;             // SCFRecipe: a stage's recipe against the setup's (AdmitStageRecipe)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
 import qchem.MinimumCheckPolicy;    // policy MinimumCheck: the base's "not checked" row (a kind with no check yet)
-import qchem.PartitionPolicy;       // policy::PartitionForcesRefusal: a kinked partition refuses forces and stress (MissingGradients)
+import qchem.PartitionPolicy;       // policy::PartitionForcesRefusal: a kinked partition refuses forces and stress (MissingdE_dR)
 
 namespace qchem
 {
@@ -644,7 +644,7 @@ template <class T> void tCalculation<T>::CheckFinalMinimum(const SCFParams& para
     }
 }
 
-std::vector<std::string> CalculationImp::MissingVirials() const
+std::vector<std::string> CalculationImp::MissingdE_dε() const
 {
     return {"["+Tag()+"] a stress needs a periodic cell, and a "+StateKind()+" has none"};
 }
@@ -661,12 +661,26 @@ rmat3d_t CalculationImp::MakeStress() const
     throw std::logic_error("["+Tag()+"] MakeStress: a stress needs a periodic cell, and a "+StateKind()+" has none");
 }
 
-template <class T> std::vector<std::string> tCalculation<T>::MissingGradients() const
+template <class T> std::vector<std::string> tCalculation<T>::DerivativeRefusal(const Hamiltonian::TermGaps& gaps, Derivative d) const
 {
-    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingGradients: no Hamiltonian yet");
-    std::vector<std::string> missing=Ham()->MissingGradients(BasisView(), &StateStructure());
+    std::vector<std::string> missing;
+    for (const auto& g : gaps) missing.push_back(g.why);
+    const char* what = d==Derivative::Geometry ? "Pulay, Tr(W dS/dR)" : "Pulay, Tr(W dS/dε)";
+    if (!BasisView()) missing.push_back(std::string(what)+": no basis to differentiate");
+    else BasisView()->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
+    {
+        const bool blockGivesPulayNeed = d==Derivative::Geometry ? b->CanPullbackOverlap() : b->CanVirialOverlap();
+        if (!blockGivesPulayNeed)
+            missing.push_back(std::string(what)+": the basis block "+b->Name()+" gives no "+(d==Derivative::Geometry ? "overlap pullback" : "overlap virial"));
+    });
     if (auto why=policy::PartitionForcesRefusal(GetSetup().quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
     return missing;
+}
+
+template <class T> std::vector<std::string> tCalculation<T>::MissingdE_dR() const
+{
+    if (!Ham()) throw std::logic_error("["+Tag()+"] MissingdE_dR: no Hamiltonian yet");
+    return DerivativeRefusal(Ham()->MissingdE_dR(BasisView(), &StateStructure()), Derivative::Geometry);
 }
 
 template <class T> BlockedMatrix tCalculation<T>::MakeEnergyWeightedDensity() const

@@ -189,7 +189,7 @@ public:
     //! discontinuous; §2 rule 4).  A stated mesh stays stated.  The setup itself when nothing was piloted.
     std::shared_ptr<const MoleculeSetup> SizedSetup() const {return itsSetup;}
     //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP step 3.3): the point \a at (the model's \c At), its static
-    //! Hamiltonian built (\c BuildHamiltonian), nothing seeded: \c MissingGradients answers here, and \c ConvergeFrom starts it.
+    //! Hamiltonian built (\c BuildHamiltonian), nothing seeded: \c MissingdE_dR answers here, and \c ConvergeFrom starts it.
     //! The BO driver's typed door (\c tBOSurface): the model's setup, \a startParams unread (a molecule's Hamiltonian reads no SCF params).
     static std::unique_ptr<MoleculeCalculation> MakePoint(const MoleculeGeometryModel& model, const MoleculeSetup::Point& at,
                                                           const SCFParams& startParams, Observer onIteration, std::shared_ptr<RunControl> control);
@@ -352,7 +352,7 @@ private:
 //!
 //! WHAT A POINT REFUSES (a \c PESFailure, never a crash): positions that change the abelian point group the SALC blocks are
 //! built on, when the setup imposes one (\c RunOptions::symmetry; ruling Q4); forces while the point's Hamiltonian names a term
-//! without its geometry gradient (\c Hamiltonian::MissingGradients: a GGA's XC term, or the δ-mesh Hartree until its operator pullback lands), refused BEFORE any SCF; stress (a molecule has
+//! without its geometry gradient (\c Hamiltonian::MissingdE_dR: a GGA's XC term, or the δ-mesh Hartree until its operator pullback lands), refused BEFORE any SCF; stress (a molecule has
 //! no cell).  A forces request otherwise carries −dE/dR (the terms' forces and the Pulay sum at the converged D and W) at every point.
 //! The molecular basis is neither trimmed nor given an ortho tolerance by this facade, so it has no conditioning window to leave (Q3 is
 //! solid-only today).

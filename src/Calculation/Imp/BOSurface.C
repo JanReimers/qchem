@@ -60,15 +60,15 @@ template <class Model, class Calc> Outcome<PESPoint, PESFailure> tBOSurface<Mode
     // up to its Hamiltonian, asked, and discarded (below).  STRESS the same way, through the virials.
     auto missing=[](const char* what, const char* gradient, const std::vector<std::string>& names)
     {
-        std::string why=std::string(what)+": these cannot give their "+gradient+" gradient yet (Hamiltonian::Missing"
-                        +(std::string(what)=="forces" ? "Gradients" : "Virials")+"):";
+        std::string why=std::string(what)+": these cannot give their "+gradient+" gradient yet (Hamiltonian::"
+                        +(std::string(what)=="forces" ? "MissingdE_dR" : "MissingdE_dε")+"):";
         for (const auto& m : names) why+="\n    "+m;
         return O::Fail({Why::NoGradient, why});
     };
     if (want.forces && itsHeld)
-        if (auto m=itsHeld->calc->MissingGradients(); !m.empty()) return missing("forces", "geometry", m);
+        if (auto m=itsHeld->calc->MissingdE_dR(); !m.empty()) return missing("forces", "geometry", m);
     if (want.stress && itsHeld)
-        if (auto m=itsHeld->calc->MissingVirials(); !m.empty()) return missing("stress", "cell", m);
+        if (auto m=itsHeld->calc->MissingdE_dε(); !m.empty()) return missing("stress", "cell", m);
 
     auto answer=[&](const Calc& c, const auto& out, size_t iterations)
     {
@@ -114,9 +114,9 @@ template <class Model, class Calc> Outcome<PESPoint, PESFailure> tBOSurface<Mode
     std::unique_ptr<Calc> point=Calc::MakePoint(*itsModel, *at, start, itsObserver, GetControl());
     // unconverged when it names a gap: never held, so it never seeds the next point
     if (want.forces)
-        if (auto m=point->MissingGradients(); !m.empty()) return missing("forces", "geometry", m);
+        if (auto m=point->MissingdE_dR(); !m.empty()) return missing("forces", "geometry", m);
     if (want.stress)
-        if (auto m=point->MissingVirials(); !m.empty()) return missing("stress", "cell", m);
+        if (auto m=point->MissingdE_dε(); !m.empty()) return missing("stress", "cell", m);
     // THE MOVE, onto the point's FINAL basis: after its Hamiltonian, because that build may raise a raster and rebuild the basis (the
     // solid's quotient-range audit).  REFUSED (a symmetry-changing move; the model keeps an imposed group, so this is a guard): the point
     // starts cold, and its row says why.

@@ -6,7 +6,7 @@
 // basis functions move, and
 //     dE_xc/dR|_D = Σ_g w_g Σ_σ v^σ(r_g) ∂ρ_σ(r_g)/∂R = Σ_blocks,σ Re Tr(D_σ ∂_R Matrix(bs, v^σ))   at the FIXED v^σ = ∂e/∂ρ_σ,
 // the sampler's MakeMatrixPullback with the v the refresh built for D.  (On an atom-centred mesh the points and weights move too: that
-// strategy refuses, so it is a MissingGradients() entry, never a silent zero.)
+// strategy refuses, so it is a MissingdE_dR() entry, never a silent zero.)
 //
 // THE ROUTES.  A plane-wave block on the ball-fit route: an EXACT ZERO (the fitter's overlap tensor has no centre to move).  The raw
 // raster gather of a GPW block: the gather's own pullback at the fixed field (PairProjection::applyRawAdjointPullback, lane B 2026-11-19).
@@ -29,7 +29,7 @@ const ChargeDensity::DensitySampler* PeriodicOf(const ChargeDensity::tDensitySam
 [[maybe_unused]] const ChargeDensity::DensitySampler* PeriodicOf(const ChargeDensity::tDensitySampler<double>*) {return nullptr;}   // the double instantiation's branch is discarded
 } // namespace
 
-template <class T> std::string tVxc_DFT<T>::MissingGradient(const tbs_t<T>* bs, const Structure*) const
+template <class T> std::string tVxc_DFT<T>::MissingdE_dR(const tbs_t<T>* bs, const Structure*) const
 {
     if (!bs) return "cVxc_DFT: no basis to differentiate";
     std::string why;
@@ -61,7 +61,7 @@ template <class T> template <class U> rvec3vec_t tVxc_DFT<T>::PullbackBlock(cons
             return p->MakeMatrixPullback(bs, v, D, st);
         }
     }();
-    if (!r) throw std::logic_error("tVxc_DFT::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+    if (!r) throw std::logic_error("tVxc_DFT::Pullback: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
     return *r;
 }
 
@@ -81,7 +81,7 @@ template <class T> ChargeDensity::SampledBlocks<T> tVxc_DFT<T>::Sampled(const Ch
 template <class T> rvec3vec_t tVxc_DFT<T>::PullbackBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     const auto r=itsSampler->MakeMatrixPullbackBlocks(Sampled(b, "PullbackBlocks"), st);
-    if (!r) throw std::logic_error("tVxc_DFT::PullbackBlocks: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+    if (!r) throw std::logic_error("tVxc_DFT::PullbackBlocks: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
     return *r;
 }
 
@@ -99,15 +99,15 @@ template <class T> void tVxc_DFT<T>::AddForces(rvec3vec_t& F, const tDM_CD<T>* D
     if (itsSampler->HasQuadratureResponse())
     {
         const auto q=itsSampler->MakeQuadraturePullback(EnergyDensityAt(D), st);
-        if (!q) throw std::logic_error("tVxc_DFT::AddForces: "+q.Error().why+" (MissingGradients() names it before a force is asked)");
+        if (!q) throw std::logic_error("tVxc_DFT::AddForces: "+q.Error().why+" (MissingdE_dR() names it before a force is asked)");
         if (q->gradient.size()!=F.size()) throw std::logic_error("tVxc_DFT::AddForces: the weight response and the force array differ in atom count");
         for (size_t A=0;A<F.size();A++) F[A]-=q->gradient[A];
     }
 }
 
 // The members this TU defines (the class itself is instantiated in Imp/PWTerms_XC.C, where its other members live).
-template std::string tVxc_DFT<double>::MissingGradient(const tbs_t<double>*, const Structure*) const;
-template std::string tVxc_DFT<dcmplx>::MissingGradient(const tbs_t<dcmplx>*, const Structure*) const;
+template std::string tVxc_DFT<double>::MissingdE_dR(const tbs_t<double>*, const Structure*) const;
+template std::string tVxc_DFT<dcmplx>::MissingdE_dR(const tbs_t<dcmplx>*, const Structure*) const;
 template void tVxc_DFT<double>::AddForces(rvec3vec_t&, const tDM_CD<double>*, const Structure*) const;
 template void tVxc_DFT<dcmplx>::AddForces(rvec3vec_t&, const tDM_CD<dcmplx>*, const Structure*) const;
 template const rvec_t& tVxc_DFT<double>::FieldFor(const Spin&, const char*) const;

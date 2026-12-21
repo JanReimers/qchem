@@ -87,7 +87,7 @@ export namespace qchem::ChargeDensity
 //! iteration: without it the pair re-evaluated the Bloch image sums pointwise FOUR times per iteration
 //! (2 terms x (rho sample + matrix quadrature)) -- measured 4.8 s/iteration on NaF, ~all of the Becke
 //! route's runtime premium.
-//! Why the δ quadrature gives no force (§13.2): the ONE wording its refusals share (MissingGradients() prints it).
+//! Why the δ quadrature gives no force (§13.2): the ONE wording its refusals share (MissingdE_dR() prints it).
 inline std::string NoPullbackWhy(const std::string& block)
 {return "the delta XC quadrature has no geometry gradient on the block "+block+" (it needs the block's jets at its points, and an "
         "atom-centred mesh's points and weights move with the atoms)";}
