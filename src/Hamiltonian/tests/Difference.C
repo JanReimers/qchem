@@ -378,3 +378,19 @@ TEST(ΔH, AlongReadsEachTermOnEachDirectionAndBoundsItByTheSpectralNorm)
     for (size_t k=0;k<2;k++) EXPECT_LE(std::fabs(A[0].byTerm[k][0]+A[0].byTerm[k][1]), norm2*(1.0+1e-14)) << "Weyl: no unit direction reads more";
     EXPECT_THROW(d->MakeAlong({U}), std::logic_error) << "one direction set per channel";
 }
+
+TEST(ΔH, EachReadingCarriesTheMagnitudeTheSumsMovedAsItsRoundoffScale)
+{
+    // Term 0 differs by one element and in energy; term 1 is bit-equal on both sides (a value no sum moved): scale 0.
+    std::vector<TV::Term> at, bt;
+    at.push_back({TermRole::Correlation, "xc", "Exc", -3.0, {Block(3, 0.1), Block(4, 0.2)}});
+    at.push_back({TermRole::Kinetic,     "T",  "Ek",   5.0, {Block(3, 0.3), Block(4, 0.4)}});
+    bt=at;
+    bt[0].E=-3.5; bt[0].blocks[1](0,3)=7.0;   // |7| is the largest magnitude among the moved elements
+    const auto d=TV({{Spin::None,0},{Spin::None,1}}, std::move(at))-TV({{Spin::None,0},{Spin::None,1}}, std::move(bt));
+    ASSERT_TRUE(d.IsOk());
+    const auto e=d->MakeΔE(); const auto m=d->MakeMaxAbs();
+    EXPECT_EQ(e[0].scale, 3.5);  EXPECT_EQ(m[0].scale, 7.0);
+    EXPECT_EQ(e[1].scale, 0.0);  EXPECT_EQ(m[1].scale, 0.0) << "a bit-equal term is no sum's roundoff";
+    EXPECT_EQ(d->Without(TermRole::Correlation).MakeMaxAbs().at(0).scale, 0.0) << "Without keeps each term's own scale";
+}

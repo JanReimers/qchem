@@ -75,13 +75,18 @@ template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const TermValues<T>& a, 
     {
         const auto& ta=a.itsTerms[i];
         const auto& tb=b.itsTerms[pair[i]];
-        typename ΔH<T>::Term d{ta.roles, ta.label, ta.entries, ta.E-tb.E, ta.E, {}};
+        typename ΔH<T>::Term d{ta.roles, ta.label, ta.entries, ta.E-tb.E, ta.E};
+        if (ta.E!=tb.E) d.scaleE=std::max(std::fabs(ta.E), std::fabs(tb.E));
         for (std::size_t c=0;c<a.itsChannels.size();c++)
         {
-            if (ta.blocks[c].rows()!=tb.blocks[c].rows())
-                return R::Fail({"ΔH: term "+ToString(ta.roles)+" '"+ta.label+"' has a "+std::to_string(ta.blocks[c].rows())+" block on channel "
-                                +std::to_string(c)+" against "+std::to_string(tb.blocks[c].rows())});
-            d.blocks.push_back(hmat_t<T>(ta.blocks[c]-tb.blocks[c]));
+            const hmat_t<T>& x=ta.blocks[c];
+            const hmat_t<T>& y=tb.blocks[c];
+            if (x.rows()!=y.rows())
+                return R::Fail({"ΔH: term "+ToString(ta.roles)+" '"+ta.label+"' has a "+std::to_string(x.rows())+" block on channel "
+                                +std::to_string(c)+" against "+std::to_string(y.rows())});
+            for (std::size_t i=0;i<x.rows();i++) for (std::size_t j=i;j<x.columns();j++)
+                if (x(i,j)!=y(i,j)) d.scaleH=std::max({d.scaleH, std::abs(x(i,j)), std::abs(y(i,j))});
+            d.blocks.push_back(hmat_t<T>(x-y));
         }
         terms.push_back(std::move(d));
     }
@@ -104,7 +109,8 @@ template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const ΔH<T>& a, const �
     {
         const auto& ta=a.itsTerms[t];   // A − B
         const auto& tb=b.itsTerms[t];   // A − C
-        typename ΔH<T>::Term d{ta.roles, ta.label, ta.entries, ta.ΔE-tb.ΔE, tb.E-tb.ΔE, {}};   // C − B; E_C = E_A − (E_A − E_C)
+        typename ΔH<T>::Term d{ta.roles, ta.label, ta.entries, ta.ΔE-tb.ΔE, tb.E-tb.ΔE,   // C − B; E_C = E_A − (E_A − E_C)
+                               std::max(ta.scaleE, tb.scaleE), std::max(ta.scaleH, tb.scaleH), {}};   // upper bounds (TermMaxAbs::scale)
         for (std::size_t c=0;c<a.itsChannels.size();c++) d.blocks.push_back(hmat_t<T>(ta.blocks[c]-tb.blocks[c]));   // (A−B)−(A−C)
         terms.push_back(std::move(d));
     }
@@ -114,7 +120,7 @@ template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const ΔH<T>& a, const �
 template <class T> std::vector<typename ΔH<T>::TermΔE> ΔH<T>::MakeΔE() const
 {
     std::vector<TermΔE> out;
-    for (const Term& t : itsTerms) out.push_back({t.roles, t.label, t.entries, t.ΔE, t.E});
+    for (const Term& t : itsTerms) out.push_back({t.roles, t.label, t.entries, t.ΔE, t.E, t.scaleE});
     return out;
 }
 template <class T> double ΔH<T>::MakeTotalΔE() const
@@ -129,6 +135,7 @@ template <class T> std::vector<typename ΔH<T>::TermMaxAbs> ΔH<T>::MakeMaxAbs()
     for (const Term& t : itsTerms)
     {
         TermMaxAbs m{t.roles, t.label};
+        m.scale=t.scaleH;
         bool nan=false;   // a NaN element wins and stays: a max that drops a NaN hides a broken term (CleanCode D-NAN-SWALLOW-GATE)
         for (std::size_t c=0;c<itsChannels.size() && !nan;c++)
         {

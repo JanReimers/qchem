@@ -996,27 +996,16 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     for (int round=0; ; round++)
     {
         rpt::Row row("rounds");
-        // Each rung sampled ONCE at this D: every term's energy and every (term, channel) block, keyed by the rung's spelling.
-        struct Probe { std::vector<double> E; std::vector<bool> climbed; std::vector<std::vector<hmat_t<double>>> H; };   // H[term][channel]
+        // Each rung sampled ONCE at this D (a TermValues: every term's energy and every (term, channel) block), keyed by the rung's spelling.
+        using Probe=qchem::Hamiltonian::TermValues<double>;
         const qchem::ChargeDensity::rDM_CD* d=StageDensity();
         std::map<std::string, Probe> probes;
-        auto sample=[&](const qchem::Hamiltonian::rHamiltonian& h)
+        auto sample=[&](const qchem::Hamiltonian::tHamiltonianAt<double>& h)
         {
             rpt::Timed timed("scf: mesh pilot sample (each term's energy and matrices on a rung)");   // the cost census: its term buckets nest
-            Probe p;
-            for (const auto& te : h.MakeTermEnergies(d)) { p.E.push_back(te.E); p.climbed.push_back(climbHartree || te.entries!="Eee"); }
-            p.H.resize(p.E.size());
-            for (Spin s : SpinIrreps(StateSpin()))
-                for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
-                {
-                    auto blocks=h.MakeTermMatrices(ibs, s, d);
-                    if (blocks.size()!=p.E.size()) throw std::logic_error("MoleculeCalculation::PilotMesh: a block's term list differs from the energies'");
-                    for (size_t t=0;t<blocks.size();t++) p.H[t].push_back(std::move(blocks[t]));
-                }
-            return p;
+            return h.MakeTermValues();
         };
-        Ham()->RefreshForDensity(BasisView(), d);
-        probes.emplace(MeshName(itsSetup->quadratureMesh), sample(*Ham()));
+        probes.emplace(MeshName(itsSetup->quadratureMesh), sample(Ham()->RefreshFor(BasisView(), d)));
         auto probe=[&](const qcMesh::MeshParams& m) -> const Probe&
         {
             if (auto it=probes.find(MeshName(m)); it!=probes.end()) return it->second;
@@ -1026,9 +1015,9 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             rpt::SubRun run("mesh pilot reference "+MeshName(m), "gridPilot", {{"mesh", MeshName(m)}});
             rpt::Scope hamiltonian("hamiltonian");
             const std::unique_ptr<qchem::Hamiltonian::rHamiltonian> h(MakeHamiltonianOn(m));
-            h->RefreshForDensity(BasisView(), d);
+            const auto at=h->RefreshFor(BasisView(), d);
             ++itsPilotCost.referencesBuilt;
-            return probes.emplace(MeshName(m), sample(*h)).first->second;   // std::map: references stay valid across later inserts
+            return probes.emplace(MeshName(m), sample(at)).first->second;   // std::map: references stay valid across later inserts
         };
         // The roundoff of a rung's sums (SumRoundoff): its point count bounded ABOVE by atoms x radial x (L+1)^2 (a Lebedev or
         // Gauss-Legendre product rule of degree L has fewer than (L+1)^2 directions), the scale the largest element (or term energy) the mesh
@@ -1037,29 +1026,13 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         auto pointsAtMost=[&](const qcMesh::MeshParams& m){return nAtoms*m.nRadial*double(m.angularDegree+1)*double(m.angularDegree+1);};
         const BeckeMeshDistance distance=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b) -> Outcome<ClimbDifference, ClimbRefusal>
         {
-            const Probe& pa=probe(a);
-            const Probe& pb=probe(b);
-            if (pa.E.size()!=pb.E.size()) throw std::logic_error("MoleculeCalculation::PilotMesh: two meshes hand back different term lists");
+            // H(a) − H(b) term by term, paired by role; the Hartree left out when the mesh cannot size it (HartreeConvergesWithMesh).
+            auto diff=probe(a)-probe(b);
+            if (!diff) throw std::logic_error("MoleculeCalculation::PilotMesh: two meshes' Hamiltonians do not pair: "+diff.Error().details);
+            const qchem::Hamiltonian::ΔH<double> dh = climbHartree ? std::move(*diff) : diff->Without(qchem::Hamiltonian::TermRole::Hartree);
             double worst=0.0, scale=0.0;
-            for (size_t t=0;t<pa.E.size();t++)
-            {
-                if (!pa.climbed[t]) continue;   // a Hartree the mesh cannot size (HartreeConvergesWithMesh)
-                if (onE)
-                {
-                    worst=NanMax(worst, std::fabs(pa.E[t]-pb.E[t]));   // a NaN reaches the climb, which refuses it (D-NAN-SWALLOW-PROD)
-                    if (pa.E[t]!=pb.E[t]) scale=std::max({scale, std::fabs(pa.E[t]), std::fabs(pb.E[t])});
-                    continue;
-                }
-                for (size_t k=0;k<pa.H[t].size();k++)
-                {
-                    const auto& x=pa.H[t][k]; const auto& y=pb.H[t][k];
-                    for (size_t r=0;r<x.rows();r++) for (size_t q=r;q<x.columns();q++)
-                    {
-                        worst=NanMax(worst, std::fabs(x(r,q)-y(r,q)));
-                        if (x(r,q)!=y(r,q)) scale=std::max({scale, std::fabs(x(r,q)), std::fabs(y(r,q))});
-                    }
-                }
-            }
+            if (onE) for (const auto& t : dh.MakeΔE())     { worst=NanMax(worst, std::fabs(t.ΔE)); scale=std::max(scale, t.scale); }   // a NaN reaches the climb,
+            else     for (const auto& t : dh.MakeMaxAbs()) { worst=NanMax(worst, t.maxAbs);       scale=std::max(scale, t.scale); }   // which refuses it (D-NAN-SWALLOW-PROD)
             return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(worst, SumRoundoff(pointsAtMost(a), scale)+SumRoundoff(pointsAtMost(b), scale)));
         };
         const int cap = BeckePilotMaxRaises(BeckePilotRoleOf(stated), round);   // THE rule (qchem.BeckeMeshClimb), as the solid

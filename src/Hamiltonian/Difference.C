@@ -58,10 +58,13 @@ private:
 template <class T> class ΔH
 {
 public:
-    //! One term's energy difference.
-    struct TermΔE { TermRoles roles; std::string label, entries; double ΔE=0.0; double E=0.0; };   //!< E: the first operand's own energy
-    //! One term's largest |ΔH_ij| and where it sits (0 and no place when the term did not change).
-    struct TermMaxAbs { TermRoles roles; std::string label; double maxAbs=0.0; Spin spin=Spin::None; std::size_t block=0, i=0, j=0; };
+    //! \brief One term's energy difference.  \c E: the first operand's own energy.  \c scale: the ROUNDOFF SCALE of the reading, the
+    //! larger of the two sides' |E| when they differ (0 when bit-equal: a value no sum moved, e.g. an analytic term between two meshes).
+    struct TermΔE { TermRoles roles; std::string label, entries; double ΔE=0.0; double E=0.0; double scale=0.0; };
+    //! \brief One term's largest |ΔH_ij| and where it sits (0 and no place when the term did not change).  \c scale: the largest |a_ij|
+    //! or |b_ij| over the elements that DIFFER (the magnitude the sums moved: a reading's roundoff scale; a ΔH − ΔH keeps the larger of
+    //! its two operands' scales, an upper bound: an element where B and C differ differs from A on at least one side).
+    struct TermMaxAbs { TermRoles roles; std::string label; double maxAbs=0.0; Spin spin=Spin::None; std::size_t block=0, i=0, j=0; double scale=0.0; };
 
     std::vector<TermΔE>     MakeΔE() const;        //!< per term, in the first operand's term order
     double                  MakeTotalΔE() const;   //!< Σ_t ΔE_t
@@ -114,6 +117,7 @@ private:
         TermRoles              roles;
         std::string            label, entries;
         double                 ΔE=0.0, E=0.0;
+        double                 scaleE=0.0, scaleH=0.0;   //!< the readings' roundoff scales (TermΔE::scale, TermMaxAbs::scale)
         std::vector<hmat_t<T>> blocks;   //!< ΔH on each channel
     };
     using Channel=typename TermValues<T>::Channel;
