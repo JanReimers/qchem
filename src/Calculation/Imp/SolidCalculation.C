@@ -9,6 +9,7 @@ import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage f
 import qchem.PairRoutingNearNullPolicy;   // policy PairRoutingNearNull: the routing tolerance against the near-null directions (switches a derived route)
 import qchem.ConditioningVerdictPolicy;   // policy ConditioningVerdict: the raster and ball against the near-null directions
 import std.compat;
+import qchem.NanMax;   // NanMax: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
 
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;   // tGPW_IBS<double>: the real Gamma block over it
@@ -35,6 +36,7 @@ import qchem.PseudoAtomOrbital;                // the pseudo-atom l orbital: the
 import qchem.Orbitals;                         // TOrbitals/TOrbital -- the ACBN0 feed (EstimateHubbardU)
 import qchem.Diagnostics;                      // u_bands: the per-band +U slot weights (QCHEM_DIAGNOSTICS=u_bands[=N])
 import qchem.BasisSet.Orbital_DFT_IBS;         // the block an orbital set lives on (EstimateHubbardU)
+import qchem.BasisSet.AtomCentredSet;          // GaussianAtomCentredSet: the point's +U projector set (hubbardSet)
 import qchem.Environment;                   // WarnRetiredEnvironment (D-ENV step 6a)
 import qchem.SetupDecisions;                 // ResolveSpinGroup: the banner states the spin group the setup resolved (R6)
 import qchem.Mesh.XCPolicy;                     // BeckeXCParams / BeckeEntryRung and the rungs above (a geometry run's XC route and its nested ladder)
@@ -402,6 +404,21 @@ struct SolidCalculation::Imp
     //! The pilot audit has SETTLED this run's rasters (\c CalibrateRasters): \c setup->opts.solid.tolerances are the final demands.
     bool rastersSettled = false;
     SolidCalculation::RasterPilotCost pilotCost;   //!< what the pilot cost (\c PilotCost)
+    //! \brief THE POINT'S FIT-SIDE FUNCTION SETS, built ONCE per geometry point and handed to every Hamiltonian there -- the run's rounds, the
+    //! pilot's references, the band path (user 2026-12-20: "we don't [want] to cache an <ij|f> table and waste it by creating a new f (with a
+    //! new ID)").  Rebuilt per Hamiltonian they were the same f under a new identity, so no table over them could outlive one reference.
+    //! \c hubbardSet: the +U pseudo-atomic projector set (\c HubbardSetFor; kept while \c HubbardSetDiffers says it is the one the current
+    //! manifolds make -- a U move keeps it).  \c a1Set: the periodic A1 Vxc fit's Gamma block (\c A1SetFor; xc.fit Auxiliary), a pure function
+    //! of the cell.  Both are dropped by \c BuildPoint when the molecular basis (so the geometry) changes.
+    std::shared_ptr<const BasisSet::GaussianAtomCentredSet> hubbardSet;
+    std::optional<ChargeDensity::LatticeSummedSet>          a1Set;
+    //! THE POINT'S KB MATRICES (OpenWork row 288): carried across a pilot round's BuildPoint over the same molecular basis (its key is the
+    //! molecular basis's serial and the block label, so a block over anything else misses).
+    std::shared_ptr<BasisSet::Gaussian::SeparablePPStore> kbStore;
+    //! The point's +U set for \a hubbard (null on the site-LMultiplet route or with no +U): the kept one while it is the set they make, else built.
+    std::shared_ptr<const BasisSet::GaussianAtomCentredSet> HubbardSetFor(const std::vector<qchem::Hamiltonian::HubbardManifold>& hubbard);
+    //! The point's periodic A1 set (empty unless xc.fit Auxiliary), built on the first ask at this point.
+    ChargeDensity::LatticeSummedSet A1SetFor(const RunOptions& o);
     //! \brief The D's GENERATION: bumped by every SCF stage and every restored density, so an audit result can say which D it measured.
     size_t dGeneration = 0;
     //! \brief The pilot's last round's raster audit (x + kReferenceMargin, no XC rung) and the D generation it measured: a postSCF
@@ -520,7 +537,7 @@ static double MaxSiteMoment(const rvec_t& m, bool& hasBasins)
 {
     hasBasins = hasBasins || m.size()>0;
     double mx=0.0;
-    for (size_t a=0;a<m.size();a++) mx=std::max(mx, std::fabs(m[a]));
+    for (size_t a=0;a<m.size();a++) mx=qchem::NanMax(mx, std::fabs(m[a]));   // a NaN moment reads as NaN, never a stale peak
     return mx;
 }
 
@@ -845,6 +862,12 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
     itsImp->accOpts     = itsImp->setup->accParams;
     itsImp->st          = lat.GetStructure();
     itsImp->lat.emplace(lat);
+    if (mol!=itsImp->mol)   // ANOTHER POINT (or a remade molecular basis): the point's sets and KB matrices are not this point's
+    {
+        itsImp->hubbardSet.reset();
+        itsImp->a1Set.reset();
+        itsImp->kbStore.reset();
+    }
     itsImp->mol         = mol;
     const SolidSetup&       S    = *itsImp->setup;
     const RunOptions& opts = S.opts;
@@ -905,7 +928,8 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         itsImp->symmetry  =p.imposition;
         // THE POINT'S SHARED KB MATRICES (OpenWork row 288): one store per geometry point, filled by the run's blocks and read by every pilot
         // reference that keeps the run's molecular basis here (CompareAtFixedD), so a reference builds no separable PP of its own.
-        p.kbStore=std::make_shared<BasisSet::Gaussian::SeparablePPStore>();
+        if (!itsImp->kbStore) itsImp->kbStore=std::make_shared<BasisSet::Gaussian::SeparablePPStore>();   // a raised round over the same mol keeps it
+        p.kbStore=itsImp->kbStore;
         AdoptBasis(std::unique_ptr<BasisSet::Complex_BS>(L3::GPWFactory(lat, mol, itsImp->meshMaker, p)));
         itsImp->gpwParams=p;   // the RESOLVED recipe (imposition, ladder, screener, rung feed): a band path's basis is this one over other k
     }
@@ -1017,6 +1041,25 @@ static ChargeDensity::LatticeSummedSet PeriodicA1Set(const RunOptions& o, const 
     return {std::make_shared<const BasisSet::Gaussian::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1),
                                                                           ivec3_t(0,0,0), a1mol, 0.0),
             BasisSet::Forces(Hamiltonian::VxcFit::Auxiliary, Symmetry::Frame{.lattice=cell.GetCellMatrix(), .centre={}}).Value()};
+}
+
+std::shared_ptr<const BasisSet::GaussianAtomCentredSet> SolidCalculation::Imp::HubbardSetFor(const std::vector<qchem::Hamiltonian::HubbardManifold>& hubbard)
+{
+    if (hubbard.empty()) return nullptr;
+    if (hubbardSet && qchem::Hamiltonian::HubbardSetDiffers(hubbardSet.get(), *st, hubbard).empty()) return hubbardSet;   // the same f: kept
+    hubbardSet=qchem::Hamiltonian::MakeHubbardSet(*st, hubbard);   // null on the site-LMultiplet route
+    if (hubbardSet) pilotCost.hubbardSetBuilds++;
+    return hubbardSet;
+}
+
+ChargeDensity::LatticeSummedSet SolidCalculation::Imp::A1SetFor(const RunOptions& o)
+{
+    if (!a1Set)
+    {
+        a1Set=PeriodicA1Set(o, *st);
+        if (a1Set->set) pilotCost.a1SetBuilds++;
+    }
+    return *a1Set;
 }
 
 // THE PERIODIC A1 FIT'S COST (controller 2026-11-15: warn with an estimate, bytes as a range, beside the memory available -- the shape of the
@@ -1184,7 +1227,7 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
             xc.sampling.residualMargin=opts.solid.grid.samplerResidualMargin;
             xc.sampling.eta           =opts.solid.grid.samplerEta;
         }
-        const auto a1=PeriodicA1Set(opts, *itsImp->st);
+        const auto a1=itsImp->A1SetFor(opts);
         if (a1) ReportPeriodicA1Cost(*a1.set, SizeReference("periodic A1 Vxc fit", opts.solid.tolerances, 1.0, &xc), Tag());
         // The XC route carries the δ fit's orbital-table door: the user's stated xcOrbitalTables, judged at the fit factory on both
         // realizations' footprints (qchem.PhiTablesPolicy; user ruling 2026-11-19, option (a)).
@@ -1214,7 +1257,7 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
         auto builtHam=qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, BasisView(), itsImp->coulombFit, double(itsImp->setup->Ne), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
-            xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat));
+            xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature, .hubbardSet=itsImp->HubbardSetFor(hubbard)}, PointDispersion(S, *itsImp->lat));
         AdoptHamiltonian(std::move(builtHam.hamiltonian));   // the iterator over the previous one dies first
         itsImp->hubbardHandle=std::move(builtHam.hubbard);   // WITH ham: the handle co-owns ham's +U term
         {
@@ -1453,7 +1496,7 @@ std::optional<std::string> SolidCalculation::NoNearNullTraceBecause() const
 double RunDiagnostics::OrderPeak() const
 {
     double mx=itsSeedOrder;                       // the RAW seed counts: see the header on why both ends mislead
-    for (size_t i=0;i<itsOrder.size();i++) mx=std::max(mx, itsOrder[i]);
+    for (size_t i=0;i<itsOrder.size();i++) mx=qchem::NanMax(mx, itsOrder[i]);
     return mx;
 }
 double RunDiagnostics::OrderFinal() const {return itsOrder.empty() ? 0.0 : itsOrder.back();}
@@ -1482,7 +1525,7 @@ double RunDiagnostics::HartreeFloor() const
 double RunDiagnostics::HartreePeak() const
 {
     double mx=0.0;
-    for (size_t i=0;i<itsEee.size();i++) mx=std::max(mx, itsEee[i]);
+    for (size_t i=0;i<itsEee.size();i++) mx=qchem::NanMax(mx, itsEee[i]);
     return mx;
 }
 // THE RATIO IS TAKEN AT THE END, NOT AT THE PEAK, and that is the whole design of this detector.  Every
@@ -2615,20 +2658,24 @@ template <class M> void FoldΔH(const std::vector<M>& a, const std::vector<M>& b
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
         {
             const double d=std::abs(ΔH(i,j));
-            largest=std::max(largest,d);
+            largest=NanMax(largest,d);
             if (d>T.maxAbsΔH) { T.maxAbsΔH=d; T.maxElement.spin=spin; T.maxElement.block=block; T.maxElement.i=i; T.maxElement.j=j; T.maxElement.absD=std::abs(sb.D(i,j)); }
         }
+        // A NaN element would read as "identical" (largest 0) and be skipped: said instead, where it is first seen (D-NAN-SWALLOW-PROD).
+        if (std::isnan(largest))
+            throw std::runtime_error("GridAudit: term '"+T.label+"' has a NaN ΔH element in block "+std::to_string(block)+" ("+spin
+                                     +") -- the term went NaN on the run or the reference; no grid raise can answer it");
         if (largest==0.0) continue;   // an analytic term: identical on both sides
         hmat_t<dcmplx> H(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) H(i,j)=ΔH(i,j);
         const hmat_t<dcmplx> X=frame.Transform(H);
         double f2=0.0;
         for (size_t i=0;i<X.rows();i++) for (size_t j=0;j<X.columns();j++) f2+=std::norm(X(i,j));
-        T.sNormDH=std::max(T.sNormDH, std::sqrt(f2));
-        T.fdΔ=std::max(T.fdΔ, FrameCommutator(X, Dp));
+        T.sNormDH=qchem::NanMax(T.sNormDH, std::sqrt(f2));
+        T.fdΔ=qchem::NanMax(T.fdΔ, FrameCommutator(X, Dp));
         if (sum) *sum+=X; else sum=X;
     }
-    if (sum) fdTotal=std::max(fdTotal, FrameCommutator(*sum, Dp));
+    if (sum) fdTotal=qchem::NanMax(fdTotal, FrameCommutator(*sum, Dp));
 }
 //! The channel's D in the run's orthonormal frame: V⁻¹ D V⁻† = V†(S D S)V (V†SV = 1), the D' the SCF's [F,D] reads.
 hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const LASolver<dcmplx>& frame)
@@ -2658,7 +2705,7 @@ template <class M> void NearNullOf(const std::vector<M>& a, const std::vector<M>
         dT.push_back(std::move(d));
     }
     double norm2=0.0;
-    { hmat_t<dcmplx> h=dH; rvec_t e; mat_t<dcmplx> V; blazem::eigen(h, e, V); for (size_t i=0;i<e.size();i++) norm2=std::max(norm2, std::fabs(e[i])); }
+    { hmat_t<dcmplx> h=dH; rvec_t e; mat_t<dcmplx> V; blazem::eigen(h, e, V); for (size_t i=0;i<e.size();i++) norm2=qchem::NanMax(norm2, std::fabs(e[i])); }
     auto quad=[&](const auto& X, size_t k)
     {
         dcmplx s(0.0);
@@ -3367,7 +3414,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                     for (size_t r=0;r<n;r++) for (size_t c=r;c<n;c++)
                     {
                         const dcmplx x = (db.empty() ? dcmplx(0.0) : db[k](r,c)) - (da.empty() ? dcmplx(0.0) : da[k](r,c));
-                        worst=std::max(worst, std::abs(x));
+                        worst=NanMax(worst, std::abs(x));   // a NaN reaches the climb, which refuses it (D-NAN-SWALLOW-PROD)
                     }
                 }
                 return Distance::Ok(worst);
@@ -3522,7 +3569,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                 for (size_t k=0;k<A.size();k++)
                 {
                     if (A[k].rows()!=B[k].rows()) throw std::logic_error("CalibrateRasters: two density-ball references hand back blocks of different sizes");
-                    for (size_t r=0;r<A[k].rows();r++) for (size_t c=r;c<A[k].rows();c++) worst=std::max(worst, std::abs(B[k](r,c)-A[k](r,c)));
+                    for (size_t r=0;r<A[k].rows();r++) for (size_t c=r;c<A[k].rows();c++) worst=NanMax(worst, std::abs(B[k](r,c)-A[k](r,c)));
                 }
                 return worst;
             };
@@ -4066,10 +4113,10 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     for (size_t k=0;k<n;k++)
     {
         const double du=upI[k]-upD[k], dd=dnI[k]-dnD[k];
-        A.rhoMax  =std::max(A.rhoMax, upD[k]+dnD[k]);
-        A.maxAbsδρ=std::max(A.maxAbsδρ, std::fabs(du+dd));
+        A.rhoMax  =qchem::NanMax(A.rhoMax, upD[k]+dnD[k]);
+        A.maxAbsδρ=qchem::NanMax(A.maxAbsδρ, std::fabs(du+dd));
         A.l1     +=w*(std::fabs(du)+std::fabs(dd));
-        A.vMax    =std::max(A.vMax, std::max(std::fabs(rD.vUp[k]), std::fabs(rD.vDn[k])));
+        A.vMax    =qchem::NanMax(A.vMax, qchem::NanMax(std::fabs(rD.vUp[k]), std::fabs(rD.vDn[k])));
         A.δE1    +=w*(rD.vUp[k]*du+rD.vDn[k]*dd);
         A.δE2    +=0.5*w*(rD.fUU[k]*du*du+2.0*rD.fUD[k]*du*dd+rD.fDD[k]*dd*dd);
         A.δE     +=w*(rI.e[k]-rD.e[k]);
@@ -4081,7 +4128,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     // δH per block: the pair sampler's adjoint of the first-order δv (unpolarized: the doublet's channel, δv_up = δv_dn).
     const std::vector<std::pair<Spin,const rvec_t*>> chans = pol ? std::vector<std::pair<Spin,const rvec_t*>>{{Spin::Up,&δvUp},{Spin::Down,&δvDn}}
                                                                  : std::vector<std::pair<Spin,const rvec_t*>>{{Spin::None,&δvUp}};
-    auto maxAbs=[&](const auto& H) {for (size_t r=0;r<H.rows();r++) for (size_t c=r;c<H.columns();c++) A.maxAbsδH=std::max(A.maxAbsδH, double(std::abs(H(r,c))));};
+    auto maxAbs=[&](const auto& H) {for (size_t r=0;r<H.rows();r++) for (size_t c=r;c<H.columns();c++) A.maxAbsδH=qchem::NanMax(A.maxAbsδH, double(std::abs(H(r,c))));};
     for (const auto& [s,δv] : chans)
         BasisView()->ForEachBlock([&](size_t, const auto* b) {maxAbs(sampler->Matrix(b, *δv));});
     // THE WHOLE MATRIX: H_ref = sum_g w phi_i^* phi_j v(rho[D]) from each block's own values at L0's points, chunk by chunk (the points are
@@ -4135,8 +4182,8 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
             {
                 for (size_t r=0;r<Hr.rows();r++) for (size_t c=0;c<Hr.columns();c++)
                 {
-                    A.maxAbsHref=std::max(A.maxAbsHref, double(std::abs(Hr(r,c))));
-                    A.maxAbsΔH =std::max(A.maxAbsΔH,  double(std::abs(Hp(r,c)-Hr(r,c))));
+                    A.maxAbsHref=qchem::NanMax(A.maxAbsHref, double(std::abs(Hr(r,c))));
+                    A.maxAbsΔH =qchem::NanMax(A.maxAbsΔH,  double(std::abs(Hp(r,c)-Hr(r,c))));
                 }
             };
             const auto* ev=dynamic_cast<const BasisSet::Evaluatable_IBS<U>*>(b);   // abstract -> abstract
@@ -4148,6 +4195,11 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
                                  {"bound",A.bound}, {"dE1",A.δE1}, {"dE2",A.δE2}, {"dE",A.δE}, {"maxAbsDeltaH",A.maxAbsδH},
                                  {"maxAbsDeltaHWhole",A.maxAbsΔH}, {"maxAbsHref",A.maxAbsHref},
                                  {"chargeInt",A.chargeInt}, {"chargeRef",A.chargeRef} });
+    // A NaN sample or matrix element must not certify the sampler (D-NAN-SWALLOW-PROD): every max above keeps it, and it is refused here.
+    const bool everyReadingFinite = std::isfinite(A.rhoMax) && std::isfinite(A.maxAbsδρ) && std::isfinite(A.l1) && std::isfinite(A.vMax)
+                                 && std::isfinite(A.δE) && std::isfinite(A.maxAbsδH) && std::isfinite(A.maxAbsΔH) && std::isfinite(A.maxAbsHref);
+    if (!everyReadingFinite)
+        return O::Fail("a NaN or Inf in the sampler audit's readings (rho, delta-rho, v, or an H element): the sampler cannot be certified");
     return O::Ok(A);
 }
 
@@ -4270,8 +4322,9 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         hamRef=qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.Ne), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, *p.imposition,
                                                  routeRef,
                                                  itsImp->hubbard,
-                                                 qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *stRef),
-                                                 {.xcQuadrature = ptsRef.quadrature}, PointDispersion(S, latRef)).hamiltonian;   // a fixed-D reference reads no +U handle
+                                                 qchem::Hamiltonian::ModelToXC(*opts.model), eggBox ? PeriodicA1Set(opts, *stRef) : itsImp->A1SetFor(opts),
+                                                 {.xcQuadrature = ptsRef.quadrature, .hubbardSet = eggBox ? nullptr : itsImp->HubbardSetFor(itsImp->hubbard)},
+                                                 PointDispersion(S, latRef)).hamiltonian;   // a fixed-D reference reads no +U handle
     }
     auto cdRef=RestoreDensity(st, *bsRef, g, itsImp->setup->densityMaker);
     if (!cdRef) throw std::logic_error("GridAudit: the converged D does not restore onto the reference basis: "+cdRef.Error().details);
@@ -4295,6 +4348,9 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         // Matched by the ENERGY ENTRIES, not the label: a raster term's description states its own point count, which is what differs.
         if (eRun[t].entries!=eRef[t].entries)
             throw std::logic_error("GridAudit: term "+std::to_string(t)+" reports '"+eRun[t].entries+"' here, '"+eRef[t].entries+"' on the reference");
+        if (!std::isfinite(eRun[t].E) || !std::isfinite(eRef[t].E))   // a NaN term never reads as a small difference (D-NAN-SWALLOW-PROD)
+            throw std::runtime_error("GridAudit: term '"+eRun[t].label+"' reads E = "+std::to_string(eRun[t].E)+" on the run and "
+                                     +std::to_string(eRef[t].E)+" on the reference -- a non-finite term energy no grid raise can answer");
         R.terms.push_back({eRun[t].label, eRun[t].entries, 0.0, eRun[t].E-eRef[t].E, eRun[t].E});
         R.ΔE+=eRun[t].E-eRef[t].E;
     }
@@ -4584,13 +4640,19 @@ SolidCalculation::HubbardLoopResult SolidCalculation::ConvergeHubbardU(const SCF
         std::vector<double> Unext=Ucur;
         for (const auto& e : R.last) Unext[e.manifold]=e.U*eV;
         double dmax=0.0;
-        for (size_t M : R.estimated) dmax=std::max(dmax, std::abs(Unext[M]-Ucur[M]));
+        for (size_t M : R.estimated) dmax=NanMax(dmax, std::abs(Unext[M]-Ucur[M]));   // a NaN estimate never reads as dU = 0 (D-NAN-SWALLOW-PROD)
         R.U_eV.push_back(Unext);
         {
             std::ostringstream os;
             os<<"["<<who<<" loop "<<n<<"] U"<<(LR?"":"_eff")<<"(eV):"; for (size_t M : R.estimated) os<<" "<<std::fixed<<std::setprecision(4)<<Unext[M];
             os<<"  max|dU|="<<std::setprecision(5)<<dmax<<(itsImp->converged ? "" : "  (SCF NOT converged)");
             std::cout<<os.str()<<std::endl;
+        }
+        if (std::isnan(dmax))   // a NaN U is never applied: the loop stops NOT converged, saying why (as a failed response does)
+        {
+            R.failure="a NaN U estimate (the estimator's output) -- not applied";
+            std::cout<<"["<<who<<" loop "<<n<<"] "<<R.failure<<"; the loop stops"<<std::endl;
+            break;
         }
         if (dmax<loop.tolU_eV) { R.converged=true; break; }
         if (n+1==loop.maxOuter) break;
@@ -5569,8 +5631,8 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
         hamPath=qchem::Hamiltonian::Factory(
             S.Polarized() ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, bsPath.get(), coulombFitPath, double(S.Ne), *S.pp, itsImp->xcMesh, *itsImp->meshMaker, *itsImp->symmetry, route,
-            itsImp->hubbard, qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *itsImp->st),
-            {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat)).hamiltonian;   // a band path reads no +U handle
+            itsImp->hubbard, qchem::Hamiltonian::ModelToXC(*opts.model), itsImp->A1SetFor(opts),
+            {.xcQuadrature=itsImp->xcQuadrature, .hubbardSet=itsImp->HubbardSetFor(itsImp->hubbard)}, PointDispersion(S, *itsImp->lat)).hamiltonian;   // a band path reads no +U handle
     }
     const std::vector<BandBlock> blocks=DiagonaliseAtConvergedD(*bsPath, *hamPath, numBands);
     const size_t nb=kList.size();

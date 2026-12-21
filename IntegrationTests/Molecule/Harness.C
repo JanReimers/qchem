@@ -161,11 +161,13 @@ void SpinResolvedSeedReachesTheCoreGuessState(const RunOptions& base, const char
 }
 
 //! LDA from the Auto (SAD) seed and from the core guess must reach one converged state.  Used by DZVP_H2S / DZVP_TeF6 .LDA_eqCoreGuess.
-void ExpectSADMatchesCoreGuess(const Molecule& mol, const std::string& basis, double tol)
+//! A non-empty \a saveTo writes the SAD run's converged state there (the cold owner of a vendored state: DZVP_TeF6).
+void ExpectSADMatchesCoreGuess(const Molecule& mol, const std::string& basis, double tol, const std::string& saveTo="")
 {
     const auto sad=MoleculeSetup::Resolve(mol, {.model=Model::LDA, .molecule={.basis=basis}});
     ASSERT_EQ(sad->opts.seed, ChargeDensity::SeedStrategy::SAD) << "every element is in the all-electron library, so the Auto rule seeds from SAD";
     auto a=MoleculeCalculation::Prepare(sad).TakeValue(); (void)a->Converge();
+    if (!saveTo.empty() && a->Result()) a->SaveState(saveTo);
     auto b=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(mol, {.model=Model::LDA, .seed=ChargeDensity::SeedStrategy::CoreGuess, .molecule={.basis=basis}})).TakeValue(); (void)b->Converge();
     ASSERT_TRUE(a->Result()) << "the SAD start converges";
     ASSERT_TRUE(b->Result()) << "the core-guess start converges";

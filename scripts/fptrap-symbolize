@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""fptrap-symbolize -- turn the NaN trap's `[FP trap]` backtraces in a log into trap SITES (qchem.FPTrap, doc/Records/FPTrap.md).
+
+    scripts/fptrap-symbolize build/RelChecked/Testing/Temporary/LastTest.log            # sites, each with the tests that hit it
+    scripts/fptrap-symbolize --frames 8 LOG                                              # deeper stacks per site
+    scripts/fptrap-symbolize --per-test LOG                                              # one stack per test instead
+
+A QCHEM_FPTRAP tree's handler prints `[FP trap] frame <object>(<symbol>+<offset>) [<address>]` per frame (an unexported symbol, which is
+every symbol of the static libqchem, prints as `(+<offset>)`).  This resolves each frame with llvm-symbolizer (function, file:line,
+inlined frames expanded), drops the handler and the kernel's signal trampoline, and groups the tests by the FIRST frame left: the
+instruction that made the NaN (or compared one).  A third-party first frame (libm, libxc, OpenBLAS) is listed with the first qchem
+frame under it, the call to look at.  Works on a ctest LastTest.log (the test name comes from its `Testing:` lines) or on any plain
+stderr capture (one anonymous run).
+"""
+import argparse, collections, os, re, shutil, subprocess, sys
+
+FRAME = re.compile(r"\[FP trap\] frame (?P<obj>[^(\s]+)\((?P<sym>[^)+]*)\+?(?P<off>0x[0-9a-fA-F]+)?\) \[(?P<addr>0x[0-9a-fA-F]+)\]")
+TESTING = re.compile(r"^\s*\d+/\d+ Testing: (\S+)")
+KIND = re.compile(r"\[FP trap\] SIGFPE, (\S+?):")
+
+def symbolizer():
+    for c in ("/opt/LLVM-23.1.4-Linux-X64/bin/llvm-symbolizer", shutil.which("llvm-symbolizer") or "", shutil.which("addr2line") or ""):
+        if c and os.path.exists(c): return c
+    sys.exit("fptrap-symbolize: no llvm-symbolizer or addr2line found")
+
+def parse(path):
+    """Yield (test, kind, [frame dicts]) per trap in the log."""
+    test, kind, frames, inTrap = "(run)", "?", [], False
+    for line in open(path, errors="replace"):
+        m = TESTING.match(line)
+        if m: test = m.group(1)
+        m = KIND.search(line)
+        if m: kind, frames, inTrap = m.group(1), [], True; continue
+        if inTrap:
+            m = FRAME.search(line)
+            if m: frames.append(m.groupdict()); continue
+            if "[FP trap] end" in line: yield test, kind, frames; inTrap = False
+
+SNAPSHOT = re.compile(r"^.*/snapshots/[^/]+/")
+
+class Resolver:
+    def __init__(self, tree):
+        self.tool, self.cache, self.tree = symbolizer(), {}, tree
+    def locate(self, obj):
+        """A snaprun snapshot is deleted after its sweep: map its objects onto the live tree they were copied from."""
+        if os.path.exists(obj) or not SNAPSHOT.match(obj): return obj
+        return os.path.join(self.tree or ".", SNAPSHOT.sub("", obj))
+    def resolve(self, obj, off, sym, adjust):
+        obj = self.locate(obj)
+        """[(function, file:line)] for one frame, innermost inlined frame first."""
+        if not off:   # an exported symbol of a shared library: its name is all we get cheaply
+            return [(sym or "??", os.path.basename(obj))]
+        a = int(off, 16) - (1 if adjust else 0)
+        key = (obj, a)
+        if key not in self.cache:
+            if "llvm-symbolizer" in self.tool:
+                out = subprocess.run([self.tool, "--demangle", "--inlining", f"--obj={obj}", hex(a)], capture_output=True, text=True).stdout
+                lines = [l for l in out.splitlines() if l.strip()]
+                pairs = [(lines[i], lines[i+1] if i+1 < len(lines) else "??") for i in range(0, len(lines), 2)]
+            else:
+                out = subprocess.run([self.tool, "-Cfie", obj, hex(a)], capture_output=True, text=True).stdout.splitlines()
+                pairs = [(out[0] if out else "??", out[1] if len(out) > 1 else "??")]
+            self.cache[key] = [(f, re.sub(r"^.*/qchem[^/]*/", "", l)) for f, l in pairs] or [("??", "??")]
+        return self.cache[key]
+
+def short(func):
+    """A readable function name: template arguments, parameter lists and module attachments (@qchem.X) dropped."""
+    out, depth = [], 0
+    for c in func:
+        if c in "<(": depth += 1; continue
+        if c in ">)": depth = max(0, depth-1); continue
+        if depth == 0: out.append(c)
+    return re.sub(r"@[\w.]+", "", "".join(out)).replace("::'lambda'", "::lambda").strip()
+
+def isQchem(obj, func):
+    return not re.search(r"lib(c|m|gcc_s|xc|openblas|blas|lapack|omp|c\+\+|c\+\+abi)[.-]", os.path.basename(obj))
+
+def stack(res, frames):
+    """The frames below the handler and the signal trampoline, each expanded into its inlined chain: [(object, function, where)]."""
+    out, seenTrampoline = [], False
+    for i, f in enumerate(frames):
+        if not seenTrampoline:
+            if "libc.so" in f["obj"] or "__restore_rt" in (f["sym"] or ""): seenTrampoline = True
+            continue
+        for func, where in res.resolve(f["obj"], f["off"], f["sym"], adjust=bool(out)):
+            out.append((f["obj"], func, where))
+    return out
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("log")
+    ap.add_argument("--frames", type=int, default=4, help="frames shown per site (default 4)")
+    ap.add_argument("--per-test", action="store_true", help="one stack per test instead of grouping by site")
+    ap.add_argument("--tree", help="the build tree to resolve objects in when the log names a scripts/snaprun snapshot that is gone "
+                                   "(default: the snapshot's path if it exists, else ./)")
+    a = ap.parse_args()
+    res, sites = Resolver(a.tree), collections.OrderedDict()
+    traps = list(parse(a.log))
+    if not traps: print("no [FP trap] backtraces in", a.log); return
+    for test, kind, frames in traps:
+        st = stack(res, frames)
+        if not st: st = [("?", "?? (no frames below the trampoline)", "??")]
+        if a.per_test:
+            print(f"{test}  [{kind}]")
+            for obj, func, where in st[:a.frames]: print(f"    {short(func)}  {where}  ({os.path.basename(obj)})")
+            continue
+        top = st[0]
+        caller = next((s for s in st if isQchem(s[0], s[1])), None)
+        key = (top[2], caller[2] if caller and caller is not top else "")   # the SOURCE LINE: one site, whatever template it sits in
+        sites.setdefault(key, {"stack": st, "tests": [], "kind": kind})["tests"].append(test)
+    if a.per_test: return
+    print(f"{len(traps)} trap(s), {len(sites)} distinct site(s)\n")
+    for n, ((where, _), s) in enumerate(sorted(sites.items(), key=lambda kv: -len(kv[1]["tests"])), 1):
+        print(f"site {n}: {where}  [{s['kind']}]  {len(s['tests'])} test(s)")
+        for obj, f, w in s["stack"][:a.frames]: print(f"    {short(f)}  {w}  ({os.path.basename(obj)})")
+        for t in s["tests"][:12]: print(f"      - {t}")
+        if len(s["tests"]) > 12: print(f"      ... and {len(s['tests'])-12} more")
+        print()
+
+if __name__ == "__main__":
+    main()

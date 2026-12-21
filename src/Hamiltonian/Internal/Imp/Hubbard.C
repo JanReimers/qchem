@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.Hamiltonian.Internal.Hubbard;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Energy;
 import qchem.ChargeDensity;                     // cDM_CD, ChannelOf, tDM_Sourced_CD (the DM-backed source)
@@ -196,7 +197,8 @@ template class LowdinProjector<dcmplx>;
 
 //================================================================================================= Hubbard_U
 
-Hubbard_U::Hubbard_U(const std::shared_ptr<const Structure>& st, std::vector<HubbardManifold> manifolds, SpinGroup g)
+Hubbard_U::Hubbard_U(const std::shared_ptr<const Structure>& st, std::vector<HubbardManifold> manifolds, SpinGroup g,
+                     std::shared_ptr<const BasisSet::GaussianAtomCentredSet> set)
     : itsSt(st), itsManifolds(std::move(manifolds)), itsGroup(g), itsEigenForm(itsManifolds.empty() || itsManifolds.front().eigenForm)
 {
     if (itsManifolds.empty()) throw std::invalid_argument("Hubbard_U: no manifold -- a +U term with nothing to correct");
@@ -243,26 +245,82 @@ Hubbard_U::Hubbard_U(const std::shared_ptr<const Structure>& st, std::vector<Hub
     {
         if (nAtomic!=itsManifolds.size())
             throw std::invalid_argument("Hubbard_U: every manifold of a run must use the same projector kind (PseudoAtomic or SiteLMultiplets)");
-        auto set=std::make_shared<BasisSet::GaussianAtomCentredSet>();
-        for (const HubbardManifold& M : itsManifolds)
+        // A HANDED-IN set (the policy layer's, one per geometry point: every Hamiltonian there carries the same f) is checked exactly.
+        if (set)
         {
-            if (M.atomicFunction.empty())
-                throw std::invalid_argument("Hubbard_U: pseudo-atomic manifold (site "+std::to_string(M.site)+", l="+std::to_string(M.l)
-                                            +") has no atomicFunction -- the facade fills it from the pseudo-atom");
-            set->Add(itsSites[M.site], M.l, M.atomicFunction);
+            const std::string why=SetDiffers(set.get(), *itsSt, itsManifolds);
+            if (!why.empty()) throw std::invalid_argument("Hubbard_U: the handed-in pseudo-atomic projector set is not the one these manifolds make:"+why);
+            itsSet=std::move(set);
         }
-        itsSet=set;
+        else
+            itsSet=MakeSet(*itsSt, itsManifolds);
     }
     else
+    {
         for (const HubbardManifold& M : itsManifolds)
             if (M.orthoAtomic)
                 throw std::invalid_argument("Hubbard_U: orthoAtomic on a site-LMultiplet (LOWDIN) manifold (site "+std::to_string(M.site)
                                             +") -- LOWDIN is orthogonal over the whole block already; ortho-atomic is a pseudo-atomic option");
+        if (set) throw std::invalid_argument("Hubbard_U: a pseudo-atomic projector set handed to a site-LMultiplet (LOWDIN) run, which takes none");
+    }
     for (Spin s : SpinIrreps(g)) itsChannels[s];   // one slot per spin irrep, from construction (R1.0h)
     // itsNCoeff is fixed by the FIRST block seen (every block of one run has the same LMultiplet layout).
 }
 
 Hubbard_U::~Hubbard_U() = default;
+
+//------------------------------------------------------------------------------ the pseudo-atomic projector set
+namespace
+{
+// The set itself, untimed: MakeSet (a build, bucketed) and SetDiffers (the set it compares against) share it.
+std::shared_ptr<const BasisSet::GaussianAtomCentredSet> BuildHubbardSet(const Structure& st, const std::vector<HubbardManifold>& manifolds)
+{
+    size_t nAtomic=0;
+    for (const HubbardManifold& M : manifolds) if (M.projector==HubbardProjectorKind::PseudoAtomic) nAtomic++;
+    if (nAtomic==0) return nullptr;
+    if (nAtomic!=manifolds.size())
+        throw std::invalid_argument("Hubbard_U::MakeSet: every manifold of a run must use the same projector kind (PseudoAtomic or SiteLMultiplets)");
+    std::vector<rvec3_t> sites;
+    st.ForEachSite([&](int, const rvec3_t& R, bool){sites.push_back(R);});
+    auto set=std::make_shared<BasisSet::GaussianAtomCentredSet>();
+    for (const HubbardManifold& M : manifolds)
+    {
+        if (M.site>=sites.size())
+            throw std::out_of_range("Hubbard_U::MakeSet: manifold site "+std::to_string(M.site)+" -- the cell has "+std::to_string(sites.size())+" sites");
+        if (M.atomicFunction.empty())
+            throw std::invalid_argument("Hubbard_U: pseudo-atomic manifold (site "+std::to_string(M.site)+", l="+std::to_string(M.l)
+                                        +") has no atomicFunction -- the facade fills it from the pseudo-atom");
+        set->Add(sites[M.site], M.l, M.atomicFunction);
+    }
+    return set;
+}
+
+} //anon
+
+std::shared_ptr<const BasisSet::GaussianAtomCentredSet> Hubbard_U::MakeSet(const Structure& st, const std::vector<HubbardManifold>& manifolds)
+{
+    // A bucket although it is free: a gate counts the builds HERE, wherever they happen (a Hamiltonian building its own counts too).
+    qchem::report::Timed timed("setup: +U projector set (pseudo-atomic functions)");
+    return BuildHubbardSet(st, manifolds);
+}
+
+std::string Hubbard_U::SetDiffers(const BasisSet::GaussianAtomCentredSet* set, const Structure& st, const std::vector<HubbardManifold>& manifolds)
+{
+    const auto want=BuildHubbardSet(st, manifolds);   // free: no integral, only the normalised radials on the sites
+    if (!want) return set ? " these manifolds take the site-LMultiplet route, which has no set;" : "";
+    if (!set) return " no set, and these manifolds are pseudo-atomic;";
+    if (set->Count()!=want->Count())
+        return " "+std::to_string(set->Count())+" manifolds, these make "+std::to_string(want->Count())+";";
+    std::string why;
+    for (size_t M=0;M<want->Count();M++)
+    {
+        const std::string at=" manifold "+std::to_string(M);
+        if (set->L(M)!=want->L(M))                     why+=at+": l "+std::to_string(set->L(M))+", these make "+std::to_string(want->L(M))+";";
+        if (norm(set->Centre(M)-want->Centre(M))!=0.0) why+=at+": another centre;";
+        if (set->AsGaussians(M)!=want->AsGaussians(M)) why+=at+": another radial;";
+    }
+    return why;
+}
 
 //------------------------------------------------------------------------------ the manifold's functions
 namespace
@@ -388,7 +446,7 @@ template <class U> LowdinProjector<U> Hubbard_U::AtomicProjector(const BasisSet:
         for (size_t M=0;M<itsManifolds.size();M++)
         {
             double mn=1e300;
-            for (size_t a=itsSet->Offset(M); a<itsSet->Offset(M)+itsSet->Size(M); a++) mn=std::min(mn, RealPart(R(a,a))/RealPart(O(a,a)));
+            for (size_t a=itsSet->Offset(M); a<itsSet->Offset(M)+itsSet->Size(M); a++) mn=qchem::NanMin(mn, RealPart(R(a,a))/RealPart(O(a,a)));
             os<<"  site "<<itsManifolds[M].site<<" l="<<itsManifolds[M].l<<(itsManifolds[M].orthoAtomic ? " (ortho)" : "")
               <<" "<<std::fixed<<std::setprecision(4)<<mn;
         }
@@ -720,7 +778,7 @@ void Hubbard_U::EnsureOccupations(const ρ* cd) const
             for (size_t M=0;M<itsManifolds.size();M++)
             {
                 double tr=0.0; for (double l : ch.occ[M]) tr+=l;
-                double mx=0.0; for (double l : ch.occ[M]) mx=std::max(mx,l);
+                double mx=0.0; for (double l : ch.occ[M]) mx=qchem::NanMax(mx,l);
                 os<<"  site "<<itsManifolds[M].site<<" l="<<itsManifolds[M].l
                   <<(s==Spin::Up ? " up" : s==Spin::Down ? " dn" : "")<<": N="<<std::fixed<<std::setprecision(4)<<tr
                   <<" max(lam)="<<mx;

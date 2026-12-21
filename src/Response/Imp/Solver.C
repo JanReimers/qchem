@@ -1,6 +1,7 @@
 // File: Response/Imp/Solver.C  The self-consistent linear response by GMRES.
 module qchem.Response.Solver;
 import std.compat;
+import qchem.NanMax;   // NanMax: the unit-scale guard must not read a NaN dD as zero (D-NAN-SWALLOW-PROD)
 import qchem.Reporting;   // FormatGuard
 import qchem.Blaze;
 
@@ -73,7 +74,9 @@ public:
         BlockPairs dD=itsRef.HermitianPart(itsRed.Unpack(x), *itsRule);
         double s=0.0;                                   // InducedFockMO's unit-scale guard (see its declaration)
         for (const auto& m : dD.m)
-            for (size_t i=0;i<m.rows();i++) for (size_t j=0;j<m.columns();j++) s=std::max(s, std::abs(m(i,j)));
+            for (size_t i=0;i<m.rows();i++) for (size_t j=0;j<m.columns();j++) s=NanMax(s, std::abs(m(i,j)));
+        if (std::isnan(s))   // std::max dropped it: a NaN dD read as zero, and the operator returned x (D-NAN-SWALLOW-PROD)
+            throw std::runtime_error("ReducedResponseOperator::Apply: a NaN in the trial dD -- the Krylov vector went NaN");
         if (s==0.0) return x;
         for (auto& m : dD.m) m/=s;
         const auto delta=ChargeDensity::RestrictCoupling(itsFrame.ToAO(dD, itsRule), itsReps);
@@ -99,7 +102,9 @@ template <class T> BlockPairs InducedFockMO(const OrbitalFrame<T>& frame, const 
 {
     double s=0.0;
     for (const auto& m : dD.m)
-        for (size_t i=0;i<m.rows();i++) for (size_t j=0;j<m.columns();j++) s=std::max(s, std::abs(m(i,j)));
+        for (size_t i=0;i<m.rows();i++) for (size_t j=0;j<m.columns();j++) s=NanMax(s, std::abs(m(i,j)));
+    if (std::isnan(s))   // std::max dropped it: a NaN dD read as zero, and K[0] = 0 came back (D-NAN-SWALLOW-PROD)
+        throw std::runtime_error("InducedFockMO: a NaN in the dD handed in -- no induced Fock of a NaN density change");
     BlockPairs X;
     if (s==0.0)                                   // K[0] = 0: the zero vector, shaped as ToMO would give it
     {
@@ -309,8 +314,8 @@ LinearResponse(const Reference& ref, const OrbitalFrame<T>& frame, const Hamilto
         double worst=0.0, scale=0.0;
         for (size_t I=0;I<d.chi0.rows();I++) for (size_t J=0;J<d.chi0.columns();J++)
         {
-            worst=std::max({worst, std::abs(g.chi0(I,J)-d.chi0(I,J)), std::abs(g.chi(I,J)-d.chi(I,J))});
-            scale=std::max({scale, std::abs(d.chi0(I,J)), std::abs(d.chi(I,J))});
+            worst=NanMax(worst, NanMax(std::abs(g.chi0(I,J)-d.chi0(I,J)), std::abs(g.chi(I,J)-d.chi(I,J))));   // a NaN chi fails the audit
+            scale=NanMax(scale, NanMax(std::abs(d.chi0(I,J)), std::abs(d.chi(I,J))));
         }
         std::cout << "[response] q-star audit at q = " << (*qs)[audit] << ": max|generated - solved| / max|chi| = "
                   << worst/scale << "  (tolerance " << starTol << ")" << std::endl;
@@ -339,7 +344,8 @@ namespace {
 double ChiRealnessTol(const QMeshResponse& r)
 {
     double res=0.0;
-    for (const auto& s : r.atQ) for (double x : s.residual) res=std::max(res, x);
+    for (const auto& s : r.atQ) for (double x : s.residual) res=NanMax(res, x);
+    if (std::isnan(res)) throw std::runtime_error("ChiRealnessTol: a Krylov residual is NaN -- the solved chi is not a number");
     return std::max(1e-8, 1e4*res);
 }
 } // namespace

@@ -5,6 +5,7 @@ module;
 
 module qchem.ChargeDensity.Imp.IrrepCD;
 import std.compat;
+import qchem.NanMax;                          // NanMax: the Δρ gate must not drop a NaN element (D-NAN-SWALLOW-PROD)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Reporting;                       // report::Accumulate: the factored route's health (E-c)
 import qchem.Symmetry;
@@ -689,7 +690,7 @@ template <class T> double IrrepCD_Core<T>::GetMaxChangeFrom(const tMixableDensit
     double mx=0.0;
     const size_t n=itsDensityMatrix.rows();
     for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
-        mx=std::max(mx, std::abs(T(itsDensityMatrix(i,j))-T(eicd->itsDensityMatrix(i,j))));
+        mx=NanMax(mx, std::abs(T(itsDensityMatrix(i,j))-T(eicd->itsDensityMatrix(i,j))));   // a NaN element FAILS the MaxΔD gate (D-NAN-SWALLOW-PROD)
     return mx;
 }
 

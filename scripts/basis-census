@@ -1,0 +1,321 @@
+#!/usr/bin/env python3
+"""THE BASIS AND PSEUDOPOTENTIAL DATA CENSUS (ctest BasisDataCensus; lane G 2026-12-20, controller request after the NaN trap found
+dzvp2.bsd's sulfur).
+
+Every element entry of every basis file in BasisSetData/ and every GTH potential in src/Pseudopotential/Data/gth_potentials.json is
+hashed (its shells or its parameters, normalized) and compared with the checked-in reference (scripts/basis-census.reference), which
+also names each entry's SOURCE.  A change, a new file or element, or a removed one FAILS until the reference is regenerated.
+
+    scripts/basis-census BASISDIR GTHJSON REFERENCE             check (ctest; needs no oracle data)
+    scripts/basis-census BASISDIR GTHJSON REFERENCE --update    re-verify every entry against its SOURCE, then rewrite the reference
+
+--update is the gate: it refuses to record an entry that disagrees with its source, so a corrupt value cannot be "accepted" by
+regenerating the reference.  The sources (SOURCES below):
+  BSE:<file.dat>     the Basis Set Exchange copy PySCF ships (~/Code/pyscf-env/.../pyscf/gto/basis/<file.dat>): every shell of ours
+                     must be one of BSE's for that element (BSE's files append fitting shells, so extras are allowed);
+  CP2K:<BASIS file>  CP2K's own data (~/Code/cp2k/data/<file>): the element's shells must equal ONE of its entries named like ours;
+  CP2K:GTH_POTENTIALS  every GTH entry (element, functional, q) must equal CP2K's to 1e-9;
+  GENERATED:<how>    files this project made (the valence_lowq family, sipp): recorded, not verified (their producer is the record);
+  TEST-VARIANT:<why> a deliberately altered copy a unit test uses;
+  VERIFIED-ONCE:<what>  checked once against a source not kept on this box (the record says which, and when);
+  UNVERIFIED:<why>   no oracle copy on this box: recorded with the reason, and listed by every --update until one is found.
+Numbers are compared at 1e-7 relative or 1e-9 absolute (the files' 8- and 10-decimal transcriptions round there; a corruption is a
+misplaced decimal point or a shifted column, far above that).  GTH potentials at 1e-9 relative (they are copied digit for digit).
+
+The 2026-12-20 audit that built it (doc/Records/FPTrap.md, OpenWork §3 "Basis data from the 2024-09-26 upload"): dzvp2 S, dzvp F and
+Ru, orb/orb1 F were corrupt and are corrected from BSE; every MOLOPT entry and all 430 GTH potentials match CP2K.
+"""
+import collections
+import glob
+import hashlib
+import json
+import os
+import re
+import sys
+
+PYSCF = os.path.expanduser("~/Code/pyscf-env/lib/python3.14/site-packages/pyscf/gto/basis")
+CP2K = os.path.expanduser("~/Code/cp2k/data")
+
+SOURCES = {   # file -> source (see the docstring)
+    "dzvp.bsd": "BSE:dzvp.dat", "dzvp2.bsd": "BSE:dzvp2.dat", "orb.bsd": "BSE:dzvp.dat", "orb1.bsd": "BSE:dzvp.dat",
+    "A1_coul.bsd": "BSE:DgaussA1_dft_cfit.dat", "cd.bsd": "BSE:DgaussA1_dft_cfit.dat", "A1_exch.bsd": "BSE:DgaussA1_dft_xfit.dat",
+    "x.bsd": "BSE:DgaussA1_dft_xfit.dat", "A2_coul.bsd": "BSE:DgaussA2_dft_cfit.dat", "A2_exch.bsd": "BSE:DgaussA2_dft_xfit.dat",
+    "dzvp_molopt_gth.bsd": "CP2K:BASIS_MOLOPT", "dzvp_molopt_sr_gth.bsd": "CP2K:BASIS_MOLOPT", "dzvp_molopt_sr_pbe.bsd": "CP2K:BASIS_MOLOPT",
+    "tzv2p_molopt_gth.bsd": "CP2K:BASIS_MOLOPT", "tzv2p_molopt_pbe.bsd": "CP2K:BASIS_MOLOPT_UZH",
+    "dzvp_test.bsd": "TEST-VARIANT:DZVP with Be f and decontracted H for M_ThreeCBlocks (Be-O through f); only Be and O are read",
+    "tzvp.bsd": "VERIFIED-ONCE:BSE dgauss-tzvp (https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/, downloaded 2026-12-21 UTC with the user's OK): every shell of all 11 elements equal; the download is not vendored",
+}
+GENERATED = "GENERATED:this project's producer (scripts/cp2k2bsd recipes, ValenceBasisGen); see the file's own header"
+RTOL = 1e-7
+
+
+def close(a, b, rtol=RTOL, atol=1e-9):
+    """Relative RTOL, with an absolute floor: a 10-decimal transcription leaves a coefficient of 1e-4 only 7 significant digits."""
+    return abs(a - b) <= rtol * max(abs(a), abs(b)) or abs(a - b) <= atol
+
+
+# --- reading --------------------------------------------------------------------------------------------------------------------
+SHELL = re.compile(r'^\s*([SPDFGHI]+|L)\s+(\d+)\s+[\d.]+\s*$', re.I)
+ELEM = re.compile(r'^\s*([A-Za-z]{1,2})\s+0\s*$')
+
+
+def read_bsd(path):
+    """{Element: [(l-letter, ((exponent, coefficient), ...)), ...]} in file order, an SP/SPD shell split into one shell per l."""
+    lines = open(path).read().splitlines()
+    out, el, body, i = collections.OrderedDict(), None, False, 0
+    while i < len(lines):
+        l = lines[i]
+        if 'BASIS=' in l:
+            body = True
+        m = ELEM.match(l)
+        if body and m:
+            el = m.group(1).capitalize()
+            out.setdefault(el, [])
+        m = SHELL.match(l)
+        if body and m and el:
+            n = int(m.group(2))
+            rows = [[float(x.replace('D', 'E').replace('d', 'e')) for x in lines[i + 1 + k].split()] for k in range(n)]
+            labels = m.group(1).upper().replace('L', 'SP')
+            for li, lch in enumerate(labels):
+                out[el].append((lch, tuple((r[0], r[1 + li] if len(r) > 1 + li else r[-1]) for r in rows)))
+            i += n
+        i += 1
+    return out
+
+
+def read_nwchem(path):
+    """PySCF's BSE .dat (NWChem format): {Element: [(l-letter, ((exp, coef), ...)), ...]}, SP split per l."""
+    d, cur = collections.defaultdict(list), None
+
+    def flush():
+        if cur and cur[2]:
+            for li, lch in enumerate(cur[1]):
+                d[cur[0]].append((lch, tuple((r[0], r[1 + li]) for r in cur[2])))
+    for l in open(path):
+        s = l.strip()
+        m = re.match(r'^([A-Z][a-z]?)\s+([SPDFGHI]+)\s*$', s)
+        if m:
+            flush()
+            cur = [m.group(1), m.group(2), []]
+            continue
+        try:
+            v = [float(x) for x in s.split()]
+        except ValueError:
+            v = None
+        if cur is not None and v:
+            cur[2].append(v)
+        else:
+            flush()
+            cur = None
+    flush()
+    return d
+
+
+def read_cp2k_basis(path):
+    """{(Element, name): [(l-letter, ((exp, coef), ...)), ...]} for every entry of a CP2K basis file."""
+    L = [l.split('#')[0].strip() for l in open(path, errors='replace')]
+    out, i = {}, 0
+    while i < len(L):
+        t = L[i].split()
+        if len(t) >= 2 and re.match(r'^[A-Z][a-z]?$', t[0]) and i + 1 < len(L) and re.match(r'^\d+$', L[i + 1] or 'x'):
+            try:
+                nset, j, shells = int(L[i + 1]), i + 2, []
+                for _ in range(nset):
+                    h = [int(x) for x in L[j].split()]
+                    lmin, lmax, nexp, ns = h[1], h[2], h[3], h[4:]
+                    j += 1
+                    rows = [[float(x) for x in L[j + k].split()] for k in range(nexp)]
+                    j += nexp
+                    col = 1
+                    for li, l in enumerate(range(lmin, lmax + 1)):
+                        for _ in range(ns[li]):
+                            shells.append(("SPDFGHI"[l], tuple((r[0], r[col]) for r in rows)))
+                            col += 1
+                for nm in t[1:]:
+                    out.setdefault((t[0], nm), shells)
+                i = j
+                continue
+            except (ValueError, IndexError):
+                pass
+        i += 1
+    return out
+
+
+def read_cp2k_gth(path):
+    """{(Element, functional, q): (r_loc, c, [(l, r, H)], n_elec)} from CP2K's GTH_POTENTIALS (PADE = LDA)."""
+    L = [l.split('#')[0].rstrip() for l in open(path)]
+    out, i = {}, 0
+    while i < len(L):
+        t = L[i].split()
+        if t and re.match(r'^[A-Z][a-z]?$', t[0]) and len(t) > 1 and t[1].startswith('GTH-'):
+            try:
+                nel = [int(x) for x in L[i + 1].split()]
+                x = L[i + 2].split()
+                rloc, nc = float(x[0]), int(x[1])
+                c = [float(v) for v in x[2:2 + nc]]
+                nprj, j, ch = int(L[i + 3].split()[0]), i + 4, []
+                for l in range(nprj):
+                    x = L[j].split()
+                    r, n, vals = float(x[0]), int(x[1]), [float(v) for v in x[2:]]
+                    j += 1
+                    while len(vals) < n * (n + 1) // 2:
+                        vals += [float(v) for v in L[j].split()]
+                        j += 1
+                    H, k = [[0.0] * n for _ in range(n)], 0
+                    for a in range(n):
+                        for b in range(a, n):
+                            H[a][b] = H[b][a] = vals[k]
+                            k += 1
+                    ch.append((l, r, H))
+                for nm in t[1:]:
+                    m = re.match(r'^GTH-([A-Z0-9]+)-q(\d+)$', nm)
+                    if m:
+                        out.setdefault((t[0], {'PADE': 'LDA'}.get(m.group(1), m.group(1)), int(m.group(2))), (rloc, c, ch, nel))
+                i = j
+                continue
+            except (ValueError, IndexError):
+                pass
+        i += 1
+    return out
+
+
+# --- hashing --------------------------------------------------------------------------------------------------------------------
+def sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def hash_shells(shells):
+    return sha(";".join(l + ":" + ",".join("%.10g/%.10g" % ec for ec in rows) for l, rows in shells))
+
+
+def gth_entries(path):
+    d = json.load(open(path))
+    for el, fs in d.items():
+        if not isinstance(fs, dict):
+            continue
+        for f, zs in fs.items():
+            if not isinstance(zs, dict):
+                continue
+            for z, v in zs.items():
+                if isinstance(v, dict):
+                    yield el, f, int(z), v
+
+
+def census(basisdir, gthjson):
+    """{key: sha}: key = 'basis <file> <El>' or 'gth <El> <functional> q<z>'."""
+    out = {}
+    for path in sorted(glob.glob(os.path.join(basisdir, '*.bsd'))):
+        for el, shells in read_bsd(path).items():
+            out[f"basis {os.path.basename(path)} {el}"] = hash_shells(shells)
+    for el, f, z, v in gth_entries(gthjson):
+        out[f"gth {el} {f} q{z}"] = sha(json.dumps(v, sort_keys=True))
+    return out
+
+
+# --- verification against the sources (--update only) ---------------------------------------------------------------------------
+def same_shell(a, b):
+    return a[0] == b[0] and len(a[1]) == len(b[1]) and all(close(x[0], y[0]) and close(x[1], y[1])
+                                                           for x, y in zip(sorted(a[1]), sorted(b[1])))
+
+
+def verify_basis(fname, el, shells, cache):
+    src = SOURCES.get(fname, GENERATED)
+    kind, _, what = src.partition(':')
+    if kind == 'BSE':
+        key = ('bse', what)
+        if key not in cache:
+            p = os.path.join(PYSCF, what)
+            cache[key] = read_nwchem(p) if os.path.exists(p) else None
+        ref = cache[key]
+        if ref is None:
+            return src, f"the BSE copy {os.path.join(PYSCF, what)} is not on this box"
+        if el not in ref:
+            return src, f"{el} is not in {what}"
+        missing = [s for s in shells if not any(same_shell(s, r) for r in ref[el])]
+        return src, (f"{len(missing)} shell(s) not in BSE's {el}: " + "; ".join(f"{s[0]} {s[1][:3]}" for s in missing[:3])) if missing else None
+    if kind == 'CP2K':
+        key = ('cp2k', what)
+        if key not in cache:
+            p = os.path.join(CP2K, what)
+            cache[key] = read_cp2k_basis(p) if os.path.exists(p) else None
+        ref = cache[key]
+        if ref is None:
+            return src, f"CP2K's {os.path.join(CP2K, what)} is not on this box"
+        cands = [v for (e, nm), v in ref.items() if e == el]
+        ok = any(len(v) == len(shells) and all(any(same_shell(s, r) for r in v) for s in shells) for v in cands)
+        return src, None if ok else f"{el} equals none of the {len(cands)} {what} entries for {el}"
+    return src, None   # GENERATED / TEST-VARIANT / UNVERIFIED: recorded with their reason
+
+
+def verify_gth(el, f, z, v, cache):
+    if 'gth' not in cache:
+        p = os.path.join(CP2K, 'GTH_POTENTIALS')
+        cache['gth'] = read_cp2k_gth(p) if os.path.exists(p) else None
+    ref = cache['gth']
+    src = "CP2K:GTH_POTENTIALS"
+    if ref is None:
+        return src, "CP2K's GTH_POTENTIALS is not on this box"
+    if (el, f, z) not in ref:
+        return src, "not in GTH_POTENTIALS"
+    rloc, c, ch, nel = ref[(el, f, z)]
+    chv = [(x['l'], x['r'], x['h']) for x in v.get('channels', [])]
+    ok = close(v['r_loc'], rloc, 1e-9, 0) and len(v.get('c', [])) == len(c) and all(close(a, b, 1e-9, 0) for a, b in zip(v.get('c', []), c)) \
+        and len(chv) == len(ch) and all(l1 == l2 and close(r1, r2, 1e-9, 0) and all(close(a, b, 1e-9, 0) for ra, rb in zip(h1, h2) for a, b in zip(ra, rb))
+                                        for (l1, r1, h1), (l2, r2, h2) in zip(chv, ch))
+    return src, None if ok else "differs from GTH_POTENTIALS"
+
+
+def main():
+    if len(sys.argv) < 4:
+        sys.exit(__doc__)
+    basisdir, gthjson, refpath = sys.argv[1:4]
+    update = '--update' in sys.argv[4:]
+    now = census(basisdir, gthjson)
+    if update:
+        cache, lines, refused, unverified = {}, [], [], []
+        for path in sorted(glob.glob(os.path.join(basisdir, '*.bsd'))):
+            fname = os.path.basename(path)
+            for el, shells in read_bsd(path).items():
+                src, why = verify_basis(fname, el, shells, cache)
+                if why:
+                    refused.append(f"basis {fname} {el}: {why} (source {src})")
+                if src.startswith('UNVERIFIED'):
+                    unverified.append(f"basis {fname} {el}")
+                lines.append(f"basis {fname} {el}\t{now[f'basis {fname} {el}']}\t{src}")
+        for el, f, z, v in gth_entries(gthjson):
+            src, why = verify_gth(el, f, z, v, cache)
+            if why:
+                refused.append(f"gth {el} {f} q{z}: {why}")
+            lines.append(f"gth {el} {f} q{z}\t{now[f'gth {el} {f} q{z}']}\t{src}")
+        if refused:
+            print("basis-census --update REFUSED: these entries disagree with their source (fix the data, never the reference):")
+            print("\n".join("  " + r for r in refused))
+            sys.exit(1)
+        with open(refpath, 'w') as out:
+            out.write("# scripts/basis-census reference: <entry>\\t<sha256[:16] of its normalized content>\\t<source>.  Regenerate ONLY with --update,\n"
+                      "# which re-verifies every BSE / CP2K entry against its source first.\n")
+            out.write("\n".join(lines) + "\n")
+        print(f"basis-census: {len(lines)} entries verified and written to {refpath}")
+        if unverified:
+            print(f"  UNVERIFIED (no oracle copy on this box): {len(unverified)} entries, e.g. {unverified[:3]}")
+        return
+    ref = {}
+    for l in open(refpath):
+        if l.startswith('#') or not l.strip():
+            continue
+        key, h, src = l.rstrip('\n').split('\t')
+        ref[key] = (h, src)
+    bad = [f"  CHANGED  {k} (source {ref[k][1]})" for k in now if k in ref and now[k] != ref[k][0]]
+    bad += [f"  NEW      {k}" for k in now if k not in ref]
+    bad += [f"  REMOVED  {k}" for k in ref if k not in now]
+    if bad:
+        print("BasisDataCensus FAILED: basis or pseudopotential data differ from the verified reference.")
+        print("\n".join(bad[:60]) + ("\n  ..." if len(bad) > 60 else ""))
+        print("-- To fix this, please re-verify the entry against its source and run scripts/basis-census ... --update "
+              "(it refuses an entry that disagrees with its source).")
+        sys.exit(1)
+    print(f"BasisDataCensus: {len(now)} entries match the verified reference")
+
+
+if __name__ == '__main__':
+    main()

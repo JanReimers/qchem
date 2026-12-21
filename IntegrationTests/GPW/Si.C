@@ -2159,6 +2159,40 @@ TEST(GPW_Si, Γ_Becke_PBE_PilotBuildsEachXCTableOnce)
     EXPECT_EQ(cost.retiredPhiStoresAlive, 0u);
 }
 
+// ONE +U PROJECTOR SET PER GEOMETRY POINT (lane S 2026-12-20; user: "we don't [want] to cache an <ij|f> table and waste it by creating a
+// new f (with a new ID)").  The +U term built its pseudo-atomic set in its constructor, so every Hamiltonian -- each pilot round and each
+// fixed-D reference -- carried a NEW set: the same functions under a new identity, so a table over them could never outlive one reference.
+// The run now builds it once per point and hands it to all of them.  Si Gamma, pseudo-atomic U on Si p, the pilot sizing the rasters from eps
+// (its references are Hamiltonians too).  THE COUNT IS THE RUN'S (PilotCost: every build through the policy layer); the ledger's set-overlap
+// calls show that more than one Hamiltonian carried the term, so the claim is not vacuous.
+TEST(GPW_Si, Γ_U_PilotBuildsTheProjectorSetOnce)
+{
+    const Material si=qchem::Materials::Get("Si_diamond");
+    const Lattice_3D lat=LatticeOf(si);
+    RunOptions o=OptionsFor(si, "Si Gamma U=2 eV p (pseudo-atomic), pilot: one +U set");
+    o.solid.densityEcut=20.0;
+    o.solid.hubbard={HubbardU(0,1,2.0), HubbardU(1,1,2.0)};
+    o.scf=ProductionGates();
+    auto calls=[](const report::json& table, const std::string& bucket)
+    {
+        return table.contains(bucket) ? table.at(bucket).at("calls").get<size_t>() : size_t(0);
+    };
+    report::TimingWindow window("Si +U set gate", /*driver*/false);
+    auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
+    const report::json ledger=window.Breakdown();
+    auto R=calc->Result();
+    ASSERT_TRUE(R) << Why(R);
+    const auto cost=calc->PilotCost();
+    const size_t hams=calls(ledger, "setup: atom-centred set overlap (+U projectors)");   // one per (Hamiltonian, block); Gamma has one block
+    // THE LEDGER'S COUNT beside the run's (the table-store gate's lesson): a Hamiltonian that built a set of its own is counted there too.
+    const size_t sets=calls(ledger, "setup: +U projector set (pseudo-atomic functions)");
+    std::cout<<"[+U set] rounds "<<cost.rounds<<", Hamiltonians carrying +U "<<hams<<", sets built "<<cost.hubbardSetBuilds<<" (ledger "<<sets<<")"<<std::endl;
+    EXPECT_GT(hams, 1u) << "the pilot's references carry the +U term too (else the count below proves nothing)";
+    EXPECT_EQ(cost.hubbardSetBuilds, 1u) << "one geometry point: ONE set, handed to every Hamiltonian";
+    EXPECT_EQ(sets, 1u) << "and no Hamiltonian built one of its own";
+    EXPECT_EQ(cost.a1SetBuilds, 0u) << "xc.fit is not Auxiliary";
+}
+
 // ONE COLLOCATION PER DENSITY ON A BECKE-XC RUN (lane S 2026-12-07, from the LiCoO2 CP2K attribution).  The raw XC raster (rho[D] at L0's
 // points) is read only by a uniform-XC run; its route B collocates the completion rung's pairs a SECOND time per density.  Since the level
 // stage became eager (D-COLLOCMEMO-DENSITY-STATE, 1c1a68834) a Becke run carrying B paid that collocation unread: LiCoO2 k222 U=0, 42

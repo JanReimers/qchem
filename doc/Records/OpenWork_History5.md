@@ -5891,3 +5891,78 @@ Context, not a gate: CP2K converges the q3 cell (`~/Code/cp2k-runs/LiF/lif_lisit
 ours across bases, near the 0.63 mHa Li q3 offset recorded on the atom.  POLICY: nothing for setup to learn -- an ionic insulator's cold stage converges on the
 Auto recipe, so no Kerker rule is needed for this case.  The guard against a relapse is the Hermite3 fix's own unit gate
 `GPW.LocalPPShortAnalyticMatchesGrid_C3C4` (UTLattice_BS); no new SCF test.
+
+
+### ✅ Basis data from the 2024-09-26 upload: corrupt DGauss entries (CLOSED 2026-12-20, lane G, branch lane-g-bsdaudit)
+
+Found by the NaN trap (doc/Records/FPTrap.md site 9: `Hermite1` made 1/(2·0)·0 on dzvp2.bsd sulfur).  Source: commit 07855b38d
+(2024-09-26, "Add files via upload", a GitHub web upload of 13 DGauss files in the old EMSL Gaussian94 export format).  Audit: every
+element entry of every `BasisSetData/*.bsd` compared with the Basis Set Exchange copies PySCF ships
+(`~/Code/pyscf-env/lib/python3.14/site-packages/pyscf/gto/basis/*.dat`, "EMSL Basis Set Exchange Library 9/26/16"), the MOLOPT files
+with CP2K's `~/Code/cp2k/data/BASIS_MOLOPT{,_UZH}`, and `gth_potentials.json` with CP2K's `GTH_POTENTIALS`; `tzvp.bsd` with BSE's
+dgauss-tzvp, downloaded with the user's OK from https://www.basissetexchange.org/api/basis/dgauss-tzvp/format/gaussian94/ on
+2026-12-21 UTC (BSE v0.12).
+
+CORRECTED from BSE, one commit each:
+- `dzvp2.bsd` S (aad7197e6): the P set was a 6-term contraction cut after 4 rows, its last two rows read as exponent/coefficient pairs
+  (exponents 0.0 and -0.2794), the P2 (0.889, 0.310) and P1 (0.103) shells lost, D 0.889 instead of 0.65.  Refused at basis build, so
+  no run ever used it (the previous row: "ANY run with DZVP2 on a sulfur atom throws").
+- `dzvp.bsd` F (c07ef6cc3): P exponent 0.28640386 for 2.8640386 (a misplaced decimal point).  POSITIVE, so it RAN: every DZVP run on
+  fluorine since 2024 used a basis missing F's tight p.
+- `dzvp.bsd` Ru (c07ef6cc3): S exponent 88363.7 for 188363.7 (a dropped digit).  Ran silently too; no test reads DZVP Ru.
+- `orb.bsd`, `orb1.bsd` F (4932ad999, 864b9d122): P/D columns shifted (coefficients read as exponents).  Only the reader census reads them.
+LEFT: `dzvp_test.bsd` is a deliberately altered DZVP (Be f functions and decontracted H for `M_ThreeCBlocks`, which reads only Be and O);
+it still carries the Ru 88363.7 and a non-BSE F, harmless while nothing reads them (the census records it as TEST-VARIANT).
+CLEAN: every other DZVP/DZVP2 entry (to 8 significant digits), the DGauss A1/A2 fitting sets, all MOLOPT entries (last-digit rounding
+of cp2k2bsd's 10 decimals only), all 430 GTH potentials (to 1e-9), and tzvp.bsd (all 11 elements equal to BSE).
+
+WHO READ THEM (an instrumented Release short sweep printed every (file, element) the reader opened; the long, panel, nightly and periodic
+lists by name):
+- `DZVP_LiF.LDA_IonicSADReachesTheSADState` (dzvp F): the one anchor that MOVED.  Its SAD energy -105.167530195 -> -106.660342021 Ha
+  (1.49 Ha lower, iterations 17 -> 18).  RE-JUDGED against PySCF RKS lda,vwn, Cartesian, LiF 2.9555 bohr, grid (200, 590), basis text
+  from our files (`~/Code/pyscf-runs/LiF/lif_lda_dzvp.py`): old file -105.167530699, BSE file -106.660342540; ours sits 0.5 uHa above
+  PySCF with BOTH files (the grid), so the new value is the right one and the old file was the defect.  The test asserts seed
+  agreement, not this energy, so it passed before and after.
+- `GeometryDerivatives.SALCBlocksFillTheirPhiTablesFromOneRawPass`, `Deck.TheGuisCopiedRefusalsAreTheLibrarysFromADeck` (dzvp F; the
+  latter orb/orb1 F too): pass, no anchor moved.
+- `DZVP_TeF6.LDA_eqCoreGuess_Long` (dzvp F, long tier; SAD = CoreGuess to 1e-6): passes on the corrected basis (282 s).
+- `Gaussian94Reader.EveryShippedFileReadsEveryBlockItHolds` and `...NearEqualExponentListsOnOneSiteBecomeOneSetInEveryBasisFile` read
+  every entry; the latter's expected-unreadable set is now empty (c7ceafa9d).
+Release short tier on lane-g-bsdaudit: 2579/2579, anchordiff against lane-g-fptrap-fix: 1 moved (the LiF case above).
+
+THE GATE: ctest `BasisDataCensus` (`scripts/basis-census`, reference `scripts/basis-census.reference`, 54d127e46 / 7915102a8) hashes each
+of the 852 entries (basis element entries and GTH potentials) against a reference that names its source; `--update` re-verifies every
+BSE / CP2K entry against that source and REFUSES one that disagrees.  Run on the pre-fix files it fails exactly the five entries above.
+
+The row it closes, verbatim:
+| **`dzvp2.bsd` sulfur is unreadable: two P shells carry exponents 0.0 and −0.2794** (lane S 2026-12-08, found by the ExponentSet census `Gaussian94Reader.NearEqualExponentListsOnOneSiteBecomeOneSetInEveryBasisFile`) | `BasisSetData/dzvp2.bsd` S, lines ~313-318: a `P 2` block reads `0.00000000 1.76493200` / `4.88812770 -0.48011090` and the next `P 1` `-0.27939770 1.00000000` -- columns misaligned in transcription.  `PrimGaussian` refuses a negative exponent, so ANY run with DZVP2 on a sulfur atom throws at basis build (a refusal, not a wrong number).  Every other element entry of the 29 shipped files reads (418 checked) | re-transcribe S from the DGauss DZVP2 source (or the EMSL/BSE copy), then drop the census's expected-unreadable entry (it asserts `{"dzvp2.bsd S"}`, so it goes red when fixed) · `BasisSetData/dzvp2.bsd`, `src/BasisSet/Gaussian/tests/M_Gaussian94Reader.C` |
+
+
+## ✅ TeF₆ LDA/dzvp misses ε against PySCF -- CLOSED 2026-12-21 as a MISREADING (lane G, lane-g-tef6mesh; controller)
+
+THE MISREADING.  A molecule run prints `[molecule] CONVERGED` twice: first the SCF STAGE, converged on the mesh pilot's STARTING XC
+mesh (80, 29), then, after the pilot climbs at that converged density (TeF₆: radial 1.4e-4 over its 7e-5 target at (80, 29), so
+(80, 29) -> (120, 29)), the pilot's re-convergence on the mesh it settled, `[energy] final E_KS[D_out]`.  The land133 re-judge
+quoted the FIRST line as "ours".  The second is the run's answer (and what scripts/anchordiff reads, the last Etot printed).
+
+FINAL energies, ours after the climb vs PySCF 2.14 RKS lda,vwn, Cartesian, the same .bsd text, exact J, atom grid 400x1202 (300x974
+and 200x590 within 8 uHa; converged < 1 uHa):
+
+| | old dzvp (pre-fix F) | corrected dzvp | move |
+|---|---|---|---|
+| ours (land132 -> land133, final line) | -7194.6728381 | -7203.3647798 | -8.6919417 |
+| PySCF 400x1202 | -7194.6728331 | -7203.3647764 | -8.6919433 |
+| ours - PySCF | -5.0 uHa | -3.4 uHa | 1.6 uHa |
+
+Both inside eps = 1e-5 Ha: the mesh pilot sized the XC mesh for its target, and no sizing rule is at fault.  The quoted "91 uHa" (and
+"45 uHa on the old file", "doubled when the F p shell came back") compared the stage line on the rejected (80, 29) mesh.  The
+mesh-convergence ladder the row asked for was not run: there was nothing left for it to find.
+
+WHAT LANDED: `DZVP_TeF6.LDA_Saved_MatchesPySCF_Long` (long tier, 131 s: the exact-J ERI4 build is 75 s of it, and the libcint engine has no DFT face), a fixed-D gate: it restores the vendored converged state
+`decks/states/TeF6_LDA_dzvp.h5` exactly (its (120, 29) mesh with it) and pins the first iterate to PySCF within eps and to its anchor.
+Its cold owner is `DZVP_TeF6.LDA_eqCoreGuess_Long`, which now saves its SAD run's state and prints the refresh `cp`.  PySCF scripts:
+`~/Code/pyscf-runs/TeF6/` (`tef6_lda_dzvp.py`, `tef6_lda_dzvp_grid.py`; outputs `tef6.out`, `tef6_grid.out`).  The print that misled
+is CleanCode D-PROVISIONAL-RESULT-LINE.
+
+The row it closes, verbatim:
+| **TeF₆ LDA/dzvp misses ε against PySCF: ours is 91 μHa BELOW a grid-converged PySCF** (lane G 2026-12-21, the land133 TeF₆ re-judge; LiF/dzvp meets it at 0.5 μHa) | Same .bsd text, lda,vwn, Cartesian: ours −7203.364867100 vs PySCF −7203.364776 (400×1202, converged < 1 μHa) on the corrected basis; −45 μHa on the old one, so it predates the basis fix and roughly doubled when the tight F p shell came back. The run reports ε = 1e-5 Ha. Below the reference is a quadrature, not a basis, signature. `DZVP_TeF6.LDA_eqCoreGuess_Long` asserts only seed agreement, so nothing gated it | a mesh-convergence ladder on the Te and F sites at a vendored converged D (the fixed-D direction); if the Becke mesh under-resolves the Te core or the tight F p, the ε-sizing rule that picked it is the defect; then pin TeF₆ to PySCF in a short fixed-D gate · PySCF scripts `~/Code/pyscf-runs/TeF6/` |

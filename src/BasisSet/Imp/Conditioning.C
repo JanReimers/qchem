@@ -1,6 +1,7 @@
 // File: BasisSet/Imp/Conditioning.C  The basis conditioning report.
 module qchem.BasisSet.Conditioning;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.LASolver;
 import qchem.LASolver.OverlapConditioning;
@@ -78,7 +79,7 @@ template <class T> double MinOverlapEigenvalue(const tBasisSet<T>& bs)
     double lmin=1e300;
     ForEachBlockWithSpectrum(bs, [&](const auto*, const auto& sp)
     {
-        lmin=std::min(lmin, AnalyzeOverlap(sp).lambdaMin);
+        lmin=qchem::NanMin(lmin, AnalyzeOverlap(sp).lambdaMin);
     });
     return lmin;
 }

@@ -3,6 +3,7 @@ module qchem.OrthoDropFloorPolicy;
 import std.compat;
 import qchem.Policy;
 import qchem.Reporting;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
 namespace qchem::policy
 {
@@ -71,7 +72,7 @@ void ReportOrthoDropFloor(const OrthoChoice& choice, const OrthoFloorInputs& in,
         {
             const size_t n=frames.Spectrum().Of<U>(g).size(), m=frames.Of<U>(g).GetOrthoDim();
             const double k=kept.contains(g) ? kept.at(g) : 0.0;
-            keptMin=std::min(keptMin, k);
+            keptMin=qchem::NanMin(keptMin, k);
             if (m<n) {dropped+=n-m; ++droppingBlocks;}
             blocks.push_back({{"block",g.Label()},{"n",(long)n},{"kept",(long)m},{"lambdaMinFloor",choice.TolFor(g)},{"keptLambdaMin",k},
                               {"lambdaMin",frames.Spectrum().Of<U>(g).Eigenvalues().size()>0 ? frames.Spectrum().Of<U>(g).Eigenvalues()[0] : 0.0}});

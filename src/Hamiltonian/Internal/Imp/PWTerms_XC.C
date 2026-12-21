@@ -10,6 +10,7 @@ module;
 #include <cassert>
 module qchem.Hamiltonian.Internal.PWTerms;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Energy;
 import qchem.ChargeDensity;
 import qchem.BasisSet.Orbital_DFT_IBS;         // cast bs UP to the reciprocal-space DFT capability (Hartree/XC)
@@ -127,7 +128,9 @@ void tVxc_DFT<T>::SizeFourierSampling(const Spin& s, const Refreshed& R, Mat mat
     if (A.perElement)
     {
         const auto M=matrixOf(R.seedFxc[s==Spin::Down ? 1 : 0]);
-        for (size_t i=0; i<M.rows(); i++) itsSeedPH=std::max(itsSeedPH, std::abs(M(i,i)));
+        for (size_t i=0; i<M.rows(); i++) itsSeedPH=qchem::NanMax(itsSeedPH, std::abs(M(i,i)));
+        if (std::isnan(itsSeedPH))   // a NaN diagonal would be dropped and tau set from the rest (D-NAN-SWALLOW-PROD)
+            throw std::runtime_error("Vxc_DFT: the seed F_xc has a NaN diagonal element -- no XC tolerance can be set from it");
         if (itsSeedPH>0.0 && A.target/itsSeedPH<tau) {tau=A.target/itsSeedPH; from="the XC matrix elements";}
     }
     if (A.residualGate>0.0)

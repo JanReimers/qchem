@@ -11,6 +11,7 @@
 // SolidCalculation's own nested copies of these types adopt this module in a follow-up commit (the plan's §14.3 order).
 export module qchem.GridAudit;
 import std.compat;
+import qchem.NanMax;   // NanMax: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
 export import qchem.Structure;                       // Structure, Site (FunctionName)
 export import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet (FunctionName)
 export import qchem.LASolver;                        // LASolver: the run's orthonormal frame (the S-metric norm)
@@ -66,9 +67,13 @@ void FoldΔH(const std::vector<M>& a, const std::vector<M>& b, const DM& D, doub
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
         {
             const double d=std::abs(ΔH(i,j));
-            largest=std::max(largest,d);
+            largest=NanMax(largest,d);
             if (d>T.maxAbsΔH) { T.maxAbsΔH=d; T.maxElement.spin=spin; T.maxElement.block=block; T.maxElement.i=i; T.maxElement.j=j; T.maxElement.absD=std::abs(D(i,j)); }
         }
+        // A NaN element would read as "identical" (largest 0) and be skipped: said instead, where it is first seen (D-NAN-SWALLOW-PROD).
+        if (std::isnan(largest))
+            throw std::runtime_error("GridAudit: term '"+T.label+"' has a NaN ΔH element in block "+std::to_string(block)+" ("+spin
+                                     +") -- the term went NaN on the run or the reference; no grid raise can answer it");
         if (largest==0.0) continue;   // a term the reference did not change: identical on both sides
         hmat_t<F> H(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) H(i,j)=ΔH(i,j);

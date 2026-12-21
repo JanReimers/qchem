@@ -13,6 +13,7 @@ import qchem.Hamiltonian.Internal.SlaterExchange;        // the DiracVWN functio
 import qchem.Hamiltonian.Internal.VWN_Correlation;
 import qchem.Reporting;                                   // MakeXCQuadrature times its build
 import qchem.Symmetry.Group;                             // the pre-flight asks the structure's group (HasLattice, Contains O(3))
+import qchem.Hamiltonian.Internal.Hubbard;               // Hubbard_U::MakeSet / SetDiffers: the +U set a caller hands in (TermInputs)
 import qchem.Hamiltonian.Internal.Dispersion;            // Edisp_D3: the dispersion term the solid door adds (DispersionTerm)
 
 namespace qchem::Hamiltonian
@@ -377,10 +378,16 @@ namespace qchem::Hamiltonian
             throw std::invalid_argument("Hamiltonian::Factory (solid): "+Describe(xc)+" is a hybrid, and there is no periodic exact exchange");
         if (xc.kind==XC::LibXCGGA)   // GGA stage 3: the periodic point route (the setup admitted it: policy GGARoute)
             return new Ham_PW_DFT(st, bs, coulombFit, numElectrons, meshMaker, symmetry, pp.Species(*st), pp.Functional(), quadratureMesh, fit, p, std::move(hubbard), {},
-                                  std::move(vxcAux), MakeGGAFunctional(xc), given.xcQuadrature);
+                                  std::move(vxcAux), MakeGGAFunctional(xc), given);
         return new Ham_PW_DFT(st, bs, coulombFit, numElectrons, meshMaker, symmetry, pp.Species(*st), pp.Functional(), quadratureMesh, fit, p, std::move(hubbard), MakeXCParts(xc),
-                              std::move(vxcAux), {}, given.xcQuadrature);
+                              std::move(vxcAux), {}, given);
     }
+
+    // The +U projector set, built as the +U term builds its own (Hubbard_U::MakeSet), for a caller to build once per point and hand in.
+    std::shared_ptr<const BasisSet::GaussianAtomCentredSet> MakeHubbardSet(const Structure& st, const std::vector<HubbardManifold>& manifolds)
+    {return Hubbard_U::MakeSet(st, manifolds);}
+    std::string HubbardSetDiffers(const BasisSet::GaussianAtomCentredSet* set, const Structure& st, const std::vector<HubbardManifold>& manifolds)
+    {return Hubbard_U::SetDiffers(set, st, manifolds);}
 
     // The solid door's XC quadrature, built as the factory above would build it (the same parts, recipe and builder), for a caller to hand in.
     std::shared_ptr<const XCQuadrature> MakeXCQuadrature(const qcMesh::MeshParams& quadratureMesh, const XCRoute& route, const XCFunctional& xc,

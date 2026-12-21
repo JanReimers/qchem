@@ -240,6 +240,36 @@ TEST(MixerLineage, CompositeRefusesALeafPartner)
     EXPECT_NO_THROW(polK.GetChangeFrom(other));
 }
 
+// THE CP2K Δρ MEASURE KEEPS A NaN (D-NAN-SWALLOW-PROD): GetMaxChangeFrom is the SCF gate under Measure::MaxΔD, and std::max dropped a NaN
+// element (the block read Δρ = 0) and a NaN block (the composite read the other blocks), so a NaN iterate read as converged.  The NaN sits in
+// the SECOND block's off-diagonal, behind a finite change in the first: both levels of the max must keep it.
+TEST(CompositeChannels, TheMaxDensityChangeKeepsANaNElementAndANaNBlock)
+{
+    Irrep up; up.ms=Spin::Up;
+    Irrep dn; dn.ms=Spin::Down;
+    namespace L3 = ::qchem::BasisSet::Lattice;
+    UnitCell   cell(10.0);
+    cell.AddAtom(14, rvec3_t(0,0,0));
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0));
+    const auto* ftbs = dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx>*>((*bs)[0]);
+    ASSERT_TRUE(ftbs);
+    const size_t n=ftbs->GetNumFunctions();
+    ASSERT_GE(n, 2u);
+    auto block=[&](const Irrep& q, hmat_t<dcmplx> D) {return std::make_unique<PeriodicIrrepCD<dcmplx>>(std::move(D), ftbs, ReadOnly<hmat_t<dcmplx>>(ftbs->MakeOverlap()), q);};
+    hmat_t<dcmplx> zero(n), moved(n), poisoned(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) { zero(i,j)=0.0; moved(i,j)=0.0; poisoned(i,j)=0.0; }
+    moved(0,0)=1e-3;
+    poisoned(0,1)=dcmplx(std::numeric_limits<double>::quiet_NaN(), 0.0);
+    tBlocked_CD<dcmplx> now, before;
+    now   .Insert(block(up, moved), up); now   .Insert(block(dn, poisoned), dn);
+    before.Insert(block(up, zero),  up); before.Insert(block(dn, zero),     dn);
+    EXPECT_TRUE(std::isnan(now.GetMaxChangeFrom(before))) << "a NaN density change must FAIL the MaxΔD gate, never read as 1e-3";
+    tBlocked_CD<dcmplx> clean;
+    clean.Insert(block(up, moved), up); clean.Insert(block(dn, zero), dn);
+    EXPECT_EQ(clean.GetMaxChangeFrom(before), 1e-3) << "the control: a finite change reads as itself";
+}
+
 // THE CHANNEL VIEWS (V1.37): a polarized composite answers its Up/Down blocks as composite views that share
 // the parent's blocks (same serials, same total when summed); a spin-agnostic composite answers null.
 TEST(CompositeChannels, ViewsFilterByIrrepSpin)

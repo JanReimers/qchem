@@ -1,6 +1,7 @@
 // File: Response/Imp/LittleGroup.C  The little group of one perturbation, and the reduced packing.
 module qchem.Response.LittleGroup;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Symmetry.Lattice_3D.Fold;   // RequireClosedGroup
 import qchem.Blaze;
 import qchem.Reporting;   // FormatGuard
@@ -12,7 +13,7 @@ namespace {
 double MaxAbs(const cmat_t& A)
 {
     double m=0.0;
-    for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=std::max(m, std::abs(A(i,j)));
+    for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) m=qchem::NanMax(m, std::abs(A(i,j)));   // a NaN element is kept
     return m;
 }
 } // namespace
@@ -43,7 +44,7 @@ LittleGroupReduction::LittleGroupReduction(const Reference& ref, const OrbitalIm
     if (V.m.size()!=nb) throw std::invalid_argument("LittleGroupReduction: the perturbation is not one matrix per block");
     const std::vector<size_t>& p=itsPartner;
     double scaleV=0.0;
-    for (const auto& m : V.m) scaleV=std::max(scaleV, MaxAbs(m));
+    for (const auto& m : V.m) scaleV=qchem::NanMax(scaleV, MaxAbs(m));
     for (const auto& g : images.ops)
     {
         if (g.target.size()!=nb) throw std::invalid_argument("LittleGroupReduction: the images are not over this reference");
@@ -63,7 +64,7 @@ LittleGroupReduction::LittleGroupReduction(const Reference& ref, const OrbitalIm
         if (den==0.0) continue;
         const dcmplx chi=num/den;
         double resid=std::abs(std::abs(chi)-1.0)*scaleV;
-        for (size_t b=0;b<nb;b++) resid=std::max(resid, MaxAbs(cmat_t(V.m[g.target[b]]-chi*B[b])));
+        for (size_t b=0;b<nb;b++) resid=qchem::NanMax(resid, MaxAbs(cmat_t(V.m[g.target[b]]-chi*B[b])));
         if (!(resid<=tol*scaleV)) continue;
         itsWorstV=std::max(itsWorstV, resid/scaleV);
         itsOps.push_back(g);

@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.Blocked_CD;
 import std.compat;
+import qchem.NanMax;                          // NanMax: the Δρ gate must not drop a NaN element (D-NAN-SWALLOW-PROD)
 import qchem.BasisSet.G_RasterStarField; // the raster as a field my group star-averages
 import qchem.Blaze;
 import qchem.Parallel;                    // InnerThreads(): the batch op() threads over its points
@@ -615,7 +616,8 @@ template <class T> double tBlocked_CD<T>::GetMaxChangeFrom(const tMixableDensity
                                  "-- not the same irrep set (or the same imposed spin subgroup)");
     double ret=0;
     for (size_t i=0;i<itsBlocks.size();++i)
-        ret = std::max(ret, std::visit([&](const auto* mine, const auto* theirs) -> double
+        // NanMax: a NaN block FAILS the gate, never dropped (D-NAN-SWALLOW-PROD)
+        ret = NanMax(ret, std::visit([&](const auto* mine, const auto* theirs) -> double
         {
             if constexpr (std::is_same_v<std::decay_t<decltype(mine)>,std::decay_t<decltype(theirs)>>)
                 return mine->GetMaxChangeFrom(*theirs);

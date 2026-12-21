@@ -45,7 +45,7 @@ private:
 
 template <class V> inline void AuxillaryFJ::GetFjAt(double T, V& Fj) const
 {
-    constexpr double Factorial[]={1,1,2,6,24,120,720};
+    constexpr double InvFactorial[]={1.0, 1.0, 1.0/2, 1.0/6, 1.0/24, 1.0/120, 1.0/720};
     assert(size_t(Fj.size())==size_t(itsjMax+1)); // the size the constructor checked
     assert(T>=0                          );
     int jmax=itsjMax;
@@ -57,7 +57,10 @@ template <class V> inline void AuxillaryFJ::GetFjAt(double T, V& Fj) const
         double dt=Tstar-T;
         const double* FT=&theLookUp[it][0];
         double fjmax=FT[jmax];
-        for (int k=1; k<=6; k++) fjmax+=FT[k+jmax]*uintpow(dt,k)/Factorial[k];
+        // MULTIPLY by 1/k!, never divide by k!: the SLP vectorizer packs three of these terms into a 4-wide vector whose padding lane
+        // divides 0 by 0 (the NaN trap, doc/Records/FPTrap.md site 4; a discarded lane, so a codegen false positive).  A product's padding
+        // lane is 0*0.  Roundoff-level change (1/k! is inexact for k>=3), and one multiply is cheaper than one divide.
+        for (int k=1; k<=6; k++) fjmax+=FT[k+jmax]*uintpow(dt,k)*InvFactorial[k];
         Fj[jmax]=fjmax;
         for (int j=jmax-1; j>=0; j--) Fj[j]=(2*T*Fj[j+1]+et)/(2*j+1);
     }

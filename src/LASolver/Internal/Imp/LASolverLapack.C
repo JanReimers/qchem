@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.LASolver.Internal.Lapack;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Blaze;
 
 namespace qchem {
@@ -204,9 +205,9 @@ template <class T> void LASolverOrthonormal<T>::SetBasisOverlap(const OverlapSpe
         for (size_t j=i;j<n;j++)
             {
                 const T sij=S(i,j);
-                worst=std::max(worst, std::abs(sij-(i==j ? T(1.0) : T(0.0))));
+                worst=qchem::NanMax(worst, std::abs(sij-(i==j ? T(1.0) : T(0.0))));
             }
-    if (worst>1e-12)
+    if (!(worst<=1e-12))   // a NaN S is refused too (D-NAN-SWALLOW-PROD)
         throw std::invalid_argument("LASolverOrthonormal: Ortho::Orthonormal on a basis whose overlap is not the identity (max |S-I| = "
                                     +std::to_string(worst)+")");
     itsN=n;
@@ -328,7 +329,9 @@ template <class T> size_t PivotedCholeskyTieStable(mat_t<T>& A, std::vector<size
     piv.resize(n);
     for (size_t j=0;j<n;++j) piv[j]=j;
     double maxDiag=0.0;
-    for (size_t j=0;j<n;++j) maxDiag=std::max(maxDiag, std::real(A(j,j)));
+    for (size_t j=0;j<n;++j) maxDiag=qchem::NanMax(maxDiag, std::real(A(j,j)));
+    if (std::isnan(maxDiag))   // a NaN pivot would be dropped and the rank reveal go wrong (D-NAN-SWALLOW-PROD)
+        throw std::runtime_error("PivotedCholesky: the matrix has a NaN diagonal element");
     const double eps=std::numeric_limits<double>::epsilon();
     const double stop=(tol<0.0) ? n*eps*maxDiag : tol;
     const double tieBand=kTieRoundoff*n*eps*maxDiag;
@@ -336,7 +339,8 @@ template <class T> size_t PivotedCholeskyTieStable(mat_t<T>& A, std::vector<size
     for (;k<n && k<maxRank;++k)
     {
         double dmax=-std::numeric_limits<double>::infinity();
-        for (size_t j=k;j<n;++j) dmax=std::max(dmax, std::real(A(j,j)));
+        for (size_t j=k;j<n;++j) dmax=qchem::NanMax(dmax, std::real(A(j,j)));
+        if (std::isnan(dmax)) throw std::runtime_error("PivotedCholesky: the residual diagonal went NaN at step "+std::to_string(k));
         if (!(dmax>stop) || dmax<=0.0) break;             // rank revealed (or a non-PSD residual: stop, as pstrf does)
         size_t p=n;                                       // the tie: the LOWEST original index within the band wins
         for (size_t j=k;j<n;++j)

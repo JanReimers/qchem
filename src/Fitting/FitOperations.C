@@ -51,7 +51,10 @@ template <class T> inline rvec_t OrthogonalFit(const BasisSet::FIT_SF_Ortho<T>& 
     // minimum-norm choice) rather than 0/0.  Real on the molecular δ basis -- the Becke partition gives ~1% of a molecule's
     // mesh points an exactly-zero weight (906 of 72250 on water at 80/29), and a NaN coefficient there poisoned the whole
     // Fock matrix through w_g*c_g (2026-10-31); no periodic mesh has one, so that path is bit-identical.
-    for (size_t a=0; a<p.size(); a++) c[a] = blazem::real(d[a])==0.0 ? 0.0 : blazem::real(p[a])/blazem::real(d[a]);
+    // The denominator is floored at DBL_MIN: the loop vectorizes into a select over ALL lanes, and a guarded-away 0/0 lane still raises
+    // FE_INVALID under the NaN trap (doc/Records/FPTrap.md site 1).  A self-overlap is >= 0 and never subnormal, so kept lanes are unchanged.
+    for (size_t a=0; a<p.size(); a++)
+        c[a] = blazem::real(d[a])==0.0 ? 0.0 : blazem::real(p[a])/std::max(blazem::real(d[a]), std::numeric_limits<double>::min());
     return c;
 }
 
