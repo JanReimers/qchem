@@ -136,10 +136,11 @@ public:
     std::optional<HubbardHandle> MakeHubbardHandle() const;
     virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis,
                                                                   const ρ* D0) const override;
+    virtual TermGaps MissingResponse() const override;
     // The force fold (GeometryOptimizationPlan §13): Imp/HamiltonianForces.C.
-    virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const override;
+    virtual TermGaps MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const override;
     virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
-    virtual std::vector<std::string> MissingVirials(const tbs_t<T>* wholeBasis, const Structure* st) const override;
+    virtual TermGaps MissingVirials(const tbs_t<T>* wholeBasis, const Structure* st) const override;
     virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
     virtual std::vector<TermForce> MakeTermForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const override;
     virtual std::vector<TermVirial> MakeTermVirials(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const override;

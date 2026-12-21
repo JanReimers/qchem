@@ -114,7 +114,7 @@ public:
         f.averages=!c.itsMeshSymmetry->AveragesDensityOverOrbits();
         const std::unique_ptr<Hamiltonian::rHamiltonian> h(c.MakeHamiltonianOn(c.itsSetup->quadratureMesh, f));
         const auto missing=h->MissingGradients(c.BasisView(), c.itsStructure.get());
-        EXPECT_TRUE(missing.empty()) << (missing.empty() ? std::string() : missing.front());
+        EXPECT_TRUE(missing.empty()) << (missing.empty() ? std::string() : missing.front().why);
         return h->RefreshFor(c.BasisView(), c.StageDensity()).Forces(c.MakeEnergyWeightedDensity(), c.itsStructure.get());   // the face's own D
     }
     //! The setup's point at the POSITIONS of \a at (V-MESH-FACTORY: a point comes out of the setup's typed builder, with its mesh maker).
@@ -174,7 +174,8 @@ public:
         Wm.Of<double>()=W.D;
         return Forces(c, D, Wm);
     }
-    static std::vector<std::string> MissingGradients(const MoleculeCalculation& c) {return c.Ham()->MissingGradients(c.BasisView(), c.itsStructure.get());}
+    //! The molecule's refusals, as any driver asks them: the Hamiltonian's term gaps, the basis's Pulay need, a kinked partition.
+    static std::vector<std::string> MissingGradients(const MoleculeCalculation& c) {return c.MissingGradients();}
     static size_t NumBlocks(const MoleculeCalculation& c) {return c.BasisView()->GetNumIBS();}
     //! The solid's: its Hamiltonian's refusals over the Bloch basis (the Pulay sum included), and every term's force or refusal.
     static std::vector<std::string>        MissingGradients(const SolidCalculation& c) {return c.MissingGradients();}

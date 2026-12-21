@@ -417,13 +417,13 @@ public:
     //! the terms of their own derivative at this density, plus the orthonormality (Pulay) term +Tr(W ∂S/∂R_A).  \a W is the energy-weighted
     //! density MATRIX Σ f ε c c^† keyed by irrep (\c tWaveFunction::MakeEnergyWeightedDensity; a matrix, not a density, user ruling
     //! 2026-12-14: "yes that is fine"), in the same blocks, spin channels and weights as this value's density.  THROWS when MissingGradients()
-    //! is not empty: a caller that did not ask first is a defect, not an outcome (the Outcome was the session's, before the optimization).
+    //! is not empty or a basis block gives no overlap pullback (\c CanPullbackOverlap): a caller that did not ask first is a defect, not an outcome (the Outcome was the session's, before the optimization).
     rvec3vec_t Forces(const BlockedMatrix& W, const Structure* st) const;
     //! \brief The STRESS beside the forces (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10: "H just sums the term
     //! contributions"): σ = (1/Ω) ∂E/∂ε at this density and fractional k, Ha/bohr³, tensile positive, = (1/Ω)(Σ_terms V_term − V_S(W)), the
     //! last the overlap's virial at the energy-weighted density (the Pulay term, entering as in the forces).  UNSYMMETRISED: the
     //! antisymmetric part is a rotation and must vanish at a converged density (the client's gate).  Takes the CELL, so a molecule cannot
-    //! ask (no cell, no stress, at compile time).  THROWS when MissingVirials() is not empty, as Forces does.
+    //! ask (no cell, no stress, at compile time).  THROWS when MissingVirials() is not empty or a block gives no overlap virial, as Forces does.
     rmat3d_t   Stress(const BlockedMatrix& W, const UnitCell& cell) const;
     //! \brief THIS HAMILTONIAN'S TERMS FROZEN AT THIS DENSITY (CleanCode D-TERMS-OMIT-HF step 3b; user rulings 2026-12-20, "Yes to both:
     //! eight roles, and Outcome from operator-"): every term's roles, label, own energy and own block on every channel (the run's spin
@@ -526,17 +526,29 @@ public:
     //! the blocks δF is built on) -- doc/LinearResponsePlan.md H1.  Folded over the dynamic terms' \c tResponse_HT
     //! capabilities, so the caller never sees the term list.  THROWS, naming every dynamic term that lacks the
     //! capability (ruling Q2, 2026-09-28): at construction, never mid-solve.  Built once per linearisation point.
+    //! A caller that can do without asks \c MissingResponse first.
     virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis,
                                                                   const ρ* D0) const=0;
-    //! \brief The terms that cannot give a geometry gradient on \a wholeBasis for \a st, each as "<term>: <what is missing>", and the Pulay
-    //! sum's own need (the overlap pullback): EMPTY = Forces is available (GeometryOptimizationPlan §13, §13.2).  A session asks it BEFORE the
-    //! first SCF of an optimization and refuses with NoGradient listing them.  Folded over the terms like IsVirialValid.
-    virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
+    //! \name WHICH TERMS LACK A CAPABILITY (user rulings 2026-12-20: "Yes, add MissingResponse()", and the three answer \c TermGaps:
+    //! "only if the Role enum can replace the std::string name", "we can still keep the name for reporting").  One \c TermGap per term
+    //! without the face: its roles for the caller to decide on, its own words for the report.  EMPTY = the capability is available.
+    //!
+    //! ★ WHY THE PULAY SUM IS NOT A GAP HERE.  Tr(W ∂S/∂R) and Tr(W ∂S/∂ε) are not terms: they belong to the BASIS (the orbitals stay
+    //! S-orthonormal as it moves), and no physics role names them.  The facade asks the basis itself (each block's \c CanPullbackOverlap /
+    //! \c CanVirialOverlap), and \c MakeForces / \c MakeVirial still THROW naming a block that refuses.
+    //!@{
+    //! The DYNAMIC terms with no \c tResponse_HT capability: EMPTY = \c MakeResponseKernel builds (a static term is never asked).
+    //! CLIENT: the minimum check (doc/MinimumCheckPlan.md), which skips with a reason instead of catching the kernel's throw.
+    virtual TermGaps MissingResponse() const=0;
+    //! The terms that cannot give a geometry gradient on \a wholeBasis for \a st: EMPTY = every term's force is available
+    //! (GeometryOptimizationPlan §13, §13.2).  A session asks it BEFORE the first SCF of an optimization and refuses with NoGradient.
+    virtual TermGaps MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
     //! The force sum behind tHamiltonianAt::Forces: every term's own derivative at the density matrix \a D, plus the Pulay term from \a W.
     virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const=0;
-    //! \brief The terms that cannot give their virial (tStrainGradient_HT), each as "<term>: <what is missing>", and the Pulay term's need
-    //! (the overlap virial): EMPTY = Stress is available (CellHalf_Design §5).  Asked before a cell optimization, as MissingGradients.
-    virtual std::vector<std::string> MissingVirials(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
+    //! The terms that cannot give their virial (tStrainGradient_HT): EMPTY = every term's virial is available (CellHalf_Design §5).
+    //! Asked before a cell optimization, as MissingGradients.
+    virtual TermGaps MissingVirials(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
+    //!@}
     //! The virial sum behind tHamiltonianAt::Stress: Σ_terms ∂E_term/∂ε at \a D minus the overlap's virial at \a W, gradient sign, Ha.
     virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const=0;
     //! \brief Run the EAGER REFRESH PHASE over every term: fill the k-independent density-dependent memos

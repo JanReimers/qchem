@@ -857,8 +857,8 @@ public:
     std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const final;
     std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const final;   //!< m(r); the zero field when unpolarized
 
-    //! \c CalculationImp::MissingGradients, every kind alike (the molecule's and the solid's were the same body): the Hamiltonian's
-    //! list over the run's basis and \c StateStructure, plus the mesh partition's refusal (\c policy::PartitionForcesRefusal).
+    //! \c CalculationImp::MissingGradients, every kind alike (the molecule's and the solid's were the same body): \c DerivativeRefusal over
+    //! the Hamiltonian's term gaps on the run's basis and \c StateStructure.
     std::vector<std::string> MissingGradients() const final;
     //! \brief THE POINT'S FORCE (\c CalculationImp::MakeForces), every kind with a force alike (V-PES-ISP, the molecule-force unification):
     //! the Hamiltonian refreshed ONCE at the stage's density (\c StageDensity: the D the final orbitals make, \c KeepStageDensity) with its
@@ -978,6 +978,14 @@ protected:
     //! Take ownership of the run's basis \a b (null: drop it).  THROWS while a graph stands (\c CalculationImp::AdoptBasis).
     void AdoptBasis(std::unique_ptr<bs_t> b);
     //!@}
+
+    //! Which derivative \c DerivativeRefusal is asked about: the atoms' (a force) or the cell's (a stress).
+    enum class Derivative {Geometry, Cell};
+    //! \brief THE POINT'S REFUSAL LIST for a derivative, ONE body for forces and stress, every kind alike (user rulings 2026-12-20: the
+    //! Hamiltonian answers \c TermGaps, the Pulay need is no term's).  Three sources, each in its own words: the Hamiltonian's term gaps
+    //! \a gaps; the Pulay sum's need, asked of the BASIS itself, one named bool per block (\c CanPullbackOverlap for \c Geometry,
+    //! \c CanVirialOverlap for \c Cell); and the mesh partition's refusal (\c policy::PartitionForcesRefusal).  EMPTY = available.
+    std::vector<std::string> DerivativeRefusal(const Hamiltonian::TermGaps& gaps, Derivative d) const;
 
     //! \name THE STAGE'S DENSITY, TYPED (V-CALC-IMP step F): a view of the rho(r) \c CalculationImp owns
     //!@{

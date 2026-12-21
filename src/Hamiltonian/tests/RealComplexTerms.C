@@ -764,7 +764,7 @@ TEST(RealComplexTerms, TheForceWalksARealTRIMBlockThroughItsRealPullbackFace)
     kr.AddForces(Fr, real.get(),  &rig.cell);
     ExpectSameForces(Fc, Fr, "Kinetic");
 
-    // The Hamiltonian: MissingGradients walks the real child (no throw, nothing missing), and MakeForces' Pulay sum reaches it (W = D).
+    // The Hamiltonian: MissingGradients walks the real child (no throw, no term missing), and MakeForces' Pulay sum reaches it (W = D).
     const qchem::tests::pw::OneBlockBS<dcmplx> mixedBS(rig.blk);
     const qchem::tests::pw::OneBlockBS<double> realBS(rig.blk);
     MixedHam hc; hc.Add(new Kinetic<dcmplx>);
@@ -839,10 +839,12 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     }
     MixedHam ham; ham.Add(new Kinetic<dcmplx>); ham.Add(new Ven_PP_Short(st, &gth.local, N)); ham.Add(new Ven_PP_Long(st, &gth.local, N));
     ham.Add(new Ven_PP_NonLocal(st, &gth.nonlocal));
-    EXPECT_TRUE(ham.MissingGradients(&cxBS, st.get()).empty()) << "Kinetic + PP + Pulay: nothing missing on a Bloch GPW block";
-    EXPECT_TRUE(ham.MissingGradients(&reBS, st.get()).empty()) << "Kinetic + PP + Pulay: nothing missing on a real TRIM GPW block";
-    EXPECT_TRUE(ham.MissingVirials  (&cxBS, st.get()).empty()) << "Kinetic + PP + Pulay virials: nothing missing on a Bloch GPW block";
-    EXPECT_TRUE(ham.MissingVirials  (&reBS, st.get()).empty()) << "Kinetic + PP + Pulay virials: nothing missing on a real TRIM GPW block";
+    EXPECT_TRUE(ham.MissingGradients(&cxBS, st.get()).empty()) << "Kinetic + PP: no term missing on a Bloch GPW block";
+    EXPECT_TRUE(ham.MissingGradients(&reBS, st.get()).empty()) << "Kinetic + PP: no term missing on a real TRIM GPW block";
+    EXPECT_TRUE(ham.MissingVirials  (&cxBS, st.get()).empty()) << "Kinetic + PP virials: no term missing on a Bloch GPW block";
+    EXPECT_TRUE(ham.MissingVirials  (&reBS, st.get()).empty()) << "Kinetic + PP virials: no term missing on a real TRIM GPW block";
+    // The Pulay sum's need is the BASIS's (no term, no role: the hub's comment), asked of the blocks themselves.
+    EXPECT_TRUE(cx.CanPullbackOverlap() && cx.CanVirialOverlap() && re.CanPullbackOverlap() && re.CanVirialOverlap()) << "a GPW block gives the overlap pullback and virial";
 
     const rvec3vec_t Fc=ham.MakeForces(&cxBS, cdc.get(), Wc, st.get()), Fr=ham.MakeForces(&reBS, cdr.get(), Wr, st.get());
     const rmat3d_t   Vc=ham.MakeVirial(&cxBS, cdc.get(), Wc, st.get()), Vr=ham.MakeVirial(&reBS, cdr.get(), Wr, st.get());
@@ -887,8 +889,9 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     MixedHam withPP; withPP.Add(new Kinetic<dcmplx>); withPP.Add(new Ven_PP_Short(st, &smeared, N));
     const auto mv=withPP.MissingVirials(&cxBS, st.get());
     ASSERT_EQ(mv.size(), 1u) << "exactly the grid-swept short PP has no virial";
-    EXPECT_NE(mv[0].find("Ven_PP_Short"), std::string::npos) << mv[0];
-    EXPECT_NE(mv[0].find("virial"), std::string::npos) << mv[0];
+    EXPECT_NE(mv[0].why.find("Ven_PP_Short"), std::string::npos) << mv[0].why;
+    EXPECT_NE(mv[0].why.find("virial"), std::string::npos) << mv[0].why;
+    EXPECT_TRUE(mv[0].roles.Has(TermRole::ElectronNuclear)) << "the PP term plays ElectronNuclear: " << ToString(mv[0].roles);
     try { (void)withPP.RefreshFor(&cxBS, cdc.get()).Stress(Wc, cell); FAIL() << "a Stress with a missing virial must throw"; }
     catch (const std::logic_error& e) { EXPECT_NE(std::string(e.what()).find("MissingVirials"), std::string::npos) << e.what(); }
 }

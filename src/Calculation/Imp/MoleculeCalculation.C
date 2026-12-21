@@ -467,16 +467,17 @@ std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(con
     if (!Options().minimumCheck.value_or(true)) return std::nullopt;
     const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
     if (!wf || !Iterator()->Converged()) return std::nullopt;   // no stationary point: the cap's own failure already speaks
-    qchem::report::Timed timed("scf: minimum check (orbital Hessian, Davidson; its kernel builds nest)");   // the cost census
-    std::unique_ptr<Hamiltonian::ResponseKernel<double>> kernel;
-    try { kernel=Ham()->MakeResponseKernel(BasisView(), StageDensity()); }
-    // ⚠ PENDING HUB QUESTION (controller 2026-12-20, with the user): catching the kernel's throw is the workaround the hub rule warns
-    // about.  A Hamiltonian MissingResponse() query beside MissingGradients() would let this ask first; replace the catch once ruled.
-    catch (const std::logic_error& e)   // a term with no tResponse_HT: the kernel's own message names it
+    // A term with no response kernel cannot be checked: ASK first (user ruling 2026-12-20, "Yes, add MissingResponse()"), and the row
+    // names each such term in its own words.
+    if (const Hamiltonian::TermGaps gaps=Ham()->MissingResponse(); !gaps.empty())
     {
-        policy::ReportMinimumNotChecked(e.what());
+        std::string why="no response kernel: these density-dependent terms cannot be linearised yet ("+ToString(Hamiltonian::Roles(gaps))+"):";
+        for (const auto& g : gaps) why+="\n    "+g.why;
+        policy::ReportMinimumNotChecked(why);
         return std::nullopt;
     }
+    qchem::report::Timed timed("scf: minimum check (orbital Hessian, Davidson; its kernel builds nest)");   // the cost census
+    const std::unique_ptr<Hamiltonian::ResponseKernel<double>> kernel=Ham()->MakeResponseKernel(BasisView(), StageDensity());
     const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
                                                           std::numeric_limits<double>::quiet_NaN());
     const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap());

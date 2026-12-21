@@ -300,6 +300,13 @@ TEST(Mixed, AHamiltonianWithATermThatCannotBeLinearisedRefusesItsKernelByName)
     Rig rig;
     rHamiltonianImp H(SpinGroup::UnPolarized);
     H.Add(static_cast<rDynamic_HF_HT*>(new StubHF(hmat_t<double>(rig.bs->GetNumFunctions()))));
+    // ASKED FIRST (user ruling 2026-12-20, "Yes, add MissingResponse()"): the same walk names the term, its roles for a caller to decide
+    // on and its own words for the report.
+    const TermGaps gaps=H.MissingResponse();
+    ASSERT_EQ(gaps.size(), 1u) << "exactly the stub cannot be linearised";
+    EXPECT_EQ(gaps[0].roles, TermRoles(TermRole::Hartree)) << "the stub's own Role(): " << ToString(gaps[0].roles);
+    EXPECT_EQ(Roles(gaps), TermRoles(TermRole::Hartree));
+    EXPECT_NE(gaps[0].why.find("StubHF"), std::string::npos) << gaps[0].why;
     try
     {
         (void)H.MakeResponseKernel(rig.bs.get(), nullptr);
