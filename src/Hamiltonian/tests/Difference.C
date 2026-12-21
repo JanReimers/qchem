@@ -264,3 +264,117 @@ TEST(ΔH, AHamiltoniansSampleHoldsEveryTermsOwnEnergyAndBlockHFTermIncluded)
     diff-=J;
     EXPECT_LT(MaxAbs(diff), 1e-13);
 }
+
+namespace
+{
+//! An S = 1 frame (Cholesky on the identity: V = 1, so the frame reads ΔH as it is) and a symmetric "density" for a fold test.
+std::unique_ptr<LASolver<double>> UnitFrame(size_t n)
+{
+    std::unique_ptr<LASolver<double>> f(LASolver<double>::Factory(qchem::Cholesky, 0.0));
+    hmat_t<double> S(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) S(i,j) = i==j ? 1.0 : 0.0;
+    f->SetBasisOverlap(S);
+    return f;
+}
+mat_t<double> Dens(size_t n, double seed)
+{
+    mat_t<double> D(n,n);
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) D(i,j)=std::cos(seed+0.4*(i+j));
+    return D;
+}
+} //anon
+
+TEST(ΔH, TheFoldReadsEachChannelAsTheAuditsDid)
+{
+    // In an S = 1 frame the fold's readings are plain matrix sums: compare them with those sums term by term (CleanCode D-TERMS-OMIT-HF
+    // step 3c: MakeFold replaces the facades' FoldΔH).
+    const auto d=Sample({TermRole::Kinetic, TermRole::Hartree}, 0.2)-Sample({TermRole::Hartree, TermRole::Kinetic}, 1.1);
+    ASSERT_TRUE(d.IsOk()) << d.Error().details;
+    const auto f0=UnitFrame(3), f1=UnitFrame(4);
+    std::vector<ΔH<double>::ChannelContext> ctx(2);
+    ctx[0].D=Dens(3, 0.1); ctx[0].weight=0.25; ctx[0].frame=f0.get();
+    ctx[1].D=Dens(4, 0.9); ctx[1].weight=0.75; ctx[1].frame=f1.get();
+    for (auto& c : ctx) { hmat_t<double> h(c.D.rows()); for (size_t i=0;i<h.rows();i++) for (size_t j=i;j<h.rows();j++) h(i,j)=c.D(i,j); c.Dframe=h; }
+    const auto F=d->MakeFold(ctx);
+    const auto M=d->MakeMaxAbs();
+    ASSERT_EQ(F.terms.size(), M.size());
+    // The blocks a − b, rebuilt here from the Sample recipe: term t of a has seed 0.2 + t; its role partner in b sits at the other index.
+    const std::vector<double> seedA{0.2, 1.2}, seedB{2.1, 1.1};   // b = {Hartree (1.1), Kinetic (2.1)}: Kinetic's partner is b's term 1
+    std::vector<hmat_t<double>> sum(2);
+    for (size_t t=0;t<2;t++)
+    {
+        EXPECT_EQ(F.terms[t].maxAbs, M[t].maxAbs) << "the fold's largest element is MakeMaxAbs'";
+        EXPECT_EQ(F.terms[t].block, M[t].block);
+        ASSERT_EQ(F.terms[t].trDdH.size(), 2u) << "one trace per channel";
+        double sNorm=0.0, fd=0.0;
+        for (size_t c=0;c<2;c++)
+        {
+            const size_t n=3+c;
+            const hmat_t<double> dh=Block(n, seedA[t]+0.5*c)-Block(n, seedB[t]+0.5*c);
+            double tr=0.0;
+            for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) tr+=ctx[c].D(i,j)*dh(j,i);
+            EXPECT_NEAR(F.terms[t].trDdH[c], ctx[c].weight*tr, 1e-14*n*n);
+            double f2=0.0; for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) f2+=dh(i,j)*dh(i,j);
+            sNorm=std::max(sNorm, std::sqrt(f2));
+            const mat_t<double> G(dh*(*ctx[c].Dframe)-(*ctx[c].Dframe)*dh);
+            double g2=0.0; for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) g2+=G(i,j)*G(i,j);
+            fd=std::max(fd, std::sqrt(g2));
+            if (t==0) sum[c]=dh; else sum[c]+=dh;
+        }
+        EXPECT_NEAR(F.terms[t].sNorm, sNorm, 1e-13) << "S = 1: the frame norm is the Frobenius norm";
+        EXPECT_NEAR(F.terms[t].fdΔ,   fd,    1e-13);
+    }
+    double fdTotal=0.0;
+    for (size_t c=0;c<2;c++)
+    {
+        const mat_t<double> G(sum[c]*(*ctx[c].Dframe)-(*ctx[c].Dframe)*sum[c]);
+        double g2=0.0; for (size_t i=0;i<G.rows();i++) for (size_t j=0;j<G.columns();j++) g2+=G(i,j)*G(i,j);
+        fdTotal=std::max(fdTotal, std::sqrt(g2));
+    }
+    EXPECT_NEAR(F.fdTotal, fdTotal, 1e-13);
+}
+
+TEST(ΔH, TheFoldRefusesAMismatchedContextAndANaN)
+{
+    const auto d=Sample({TermRole::Kinetic}, 0.2)-Sample({TermRole::Kinetic}, 0.7);
+    ASSERT_TRUE(d.IsOk());
+    const auto f0=UnitFrame(3), f1=UnitFrame(4);
+    std::vector<ΔH<double>::ChannelContext> one(1);
+    EXPECT_THROW(d->MakeFold(one), std::logic_error) << "one context per channel";
+    std::vector<ΔH<double>::ChannelContext> ctx(2);
+    ctx[0].D=Dens(4, 0.1); ctx[0].frame=f0.get();   // the wrong size for channel 0's 3-block
+    ctx[1].D=Dens(4, 0.9); ctx[1].frame=f1.get();
+    EXPECT_THROW(d->MakeFold(ctx), std::logic_error);
+    ctx[0].D=Dens(3, 0.1);
+    std::vector<TV::Term> nanTerm{{TermRole::Kinetic, "T", "Ek", 0.0, {Block(3, 0.2), Block(4, 0.7)}}};
+    nanTerm[0].blocks[1](1,2)=std::numeric_limits<double>::quiet_NaN();
+    const auto dn=TV({{Spin::None,0},{Spin::None,1}}, std::move(nanTerm))-Sample({TermRole::Kinetic}, 0.7);
+    ASSERT_TRUE(dn.IsOk());
+    EXPECT_THROW(dn->MakeFold(ctx), std::runtime_error) << "a NaN element is said, never read as 'identical'";
+}
+
+TEST(ΔH, AlongReadsEachTermOnEachDirectionAndBoundsItByTheSpectralNorm)
+{
+    const auto d=Sample({TermRole::Kinetic, TermRole::Hartree}, 0.4)-Sample({TermRole::Kinetic, TermRole::Hartree}, 1.7);
+    ASSERT_TRUE(d.IsOk());
+    // Channel 0: the unit vectors e0, e2 (so a reading is a diagonal element); channel 1: skipped.
+    mat_t<double> U(3,2, 0.0); U(0,0)=1.0; U(2,1)=1.0;
+    const auto A=d->MakeAlong({U, mat_t<double>(4,0)});
+    ASSERT_EQ(A.size(), 2u);
+    ASSERT_EQ(A[0].byTerm.size(), 2u);
+    EXPECT_TRUE(A[1].byTerm.empty()) << "an empty direction set skips its channel";
+    hmat_t<double> total(3);
+    for (size_t i=0;i<3;i++) for (size_t j=i;j<3;j++) total(i,j)=0.0;
+    for (size_t t=0;t<2;t++)
+    {
+        const hmat_t<double> dh=Block(3, 0.4+t)-Block(3, 1.7+t);
+        total+=dh;
+        EXPECT_NEAR(A[0].byTerm[0][t], dh(0,0), 1e-15);
+        EXPECT_NEAR(A[0].byTerm[1][t], dh(2,2), 1e-15);
+    }
+    rvec_t e; mat_t<double> V; hmat_t<double> h=total; blazem::eigen(h, e, V);
+    double norm2=0.0; for (size_t i=0;i<e.size();i++) norm2=std::max(norm2, std::fabs(e[i]));
+    EXPECT_NEAR(A[0].spectralNorm, norm2, 1e-14);
+    for (size_t k=0;k<2;k++) EXPECT_LE(std::fabs(A[0].byTerm[k][0]+A[0].byTerm[k][1]), norm2*(1.0+1e-14)) << "Weyl: no unit direction reads more";
+    EXPECT_THROW(d->MakeAlong({U}), std::logic_error) << "one direction set per channel";
+}

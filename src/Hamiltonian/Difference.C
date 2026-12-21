@@ -5,6 +5,7 @@ export import qchem.Hamiltonian.TermRole;   // what the terms pair on, and what 
 export import qchem.Symmetry.Spin;          // a channel's spin
 export import qchem.Types;                  // hmat_t, dcmplx
 export import qchem.Outcome;                // operator- answers an Outcome
+export import qchem.LASolver;               // the run's orthonormal frame, which MakeFold reads ΔH in
 
 export namespace qchem::Hamiltonian
 {
@@ -65,6 +66,37 @@ public:
     std::vector<TermΔE>     MakeΔE() const;        //!< per term, in the first operand's term order
     double                  MakeTotalΔE() const;   //!< Σ_t ΔE_t
     std::vector<TermMaxAbs> MakeMaxAbs() const;    //!< per term, over every channel (the upper triangle: blocks are Hermitian)
+
+    //! \brief WHAT THE FOLD READS ΔH AGAINST, one per channel in the samples' channel order (the design note's \c BlockContexts; CleanCode
+    //! D-TERMS-OMIT-HF step 3c).  Built by the POLICY layer: the Hamiltonian library knows no saved state and no run frame.
+    struct ChannelContext
+    {
+        mat_t<T>                 D;              //!< the channel's density matrix in the basis (physical, unweighted)
+        double                   weight=1.0;     //!< its weight in Tr(D ΔH) (a k-point's BZ weight; 1 for a molecule or an atom)
+        const LASolver<T>*       frame=nullptr;  //!< the run's orthonormal frame for this channel's block (borrowed, never null)
+        std::optional<hmat_t<T>> Dframe;         //!< D in that frame (V⁻¹DV⁻†); given, the fold also reads ‖[ΔH', D']‖_F
+    };
+    //! One term's fold: its ΔE and largest |ΔH_ij| (as \c MakeΔE / \c MakeMaxAbs, with |D_ij| there), the weighted Re Tr(D ΔH) of EACH
+    //! channel (signed: it cancels, and carries no verdict alone), the largest channel's S-metric norm ‖V†ΔHV‖_F in the run's frame (an
+    //! explicit S⁻¹ loses digits at small λ_min and counts directions the run dropped), and the largest channel's ‖[ΔH', D']‖_F (0 when no
+    //! channel states \c Dframe): what the REFERENCE's [F,D] reads at a D the run converged.
+    struct TermFold
+    {
+        TermRoles roles; std::string label, entries; double ΔE=0.0, E=0.0;
+        double maxAbs=0.0; Spin spin=Spin::None; std::size_t block=0, i=0, j=0; double absD=0.0;
+        std::vector<double> trDdH; double sNorm=0.0, fdΔ=0.0;
+    };
+    struct Fold { std::vector<TermFold> terms; double fdTotal=0.0; };   //!< fdTotal: the largest channel's ‖[ΣΔH', D']‖_F
+    //! THROWS when \a ctx is not one context per channel, a D does not match its channel's blocks, a frame is null, or an element of ΔH is
+    //! NaN (said where it is first seen: a NaN would otherwise read as "identical" and be skipped; D-NAN-SWALLOW-PROD).
+    Fold MakeFold(const std::vector<ChannelContext>& ctx) const;
+
+    //! \brief ΔH ALONG GIVEN DIRECTIONS (controller ruling on Q3, 2026-12-20: the near-null reading is its own face; its verdict stays
+    //! the conditioning policy's).  \a directions: one matrix per channel, its columns the directions u_k (an empty matrix skips the
+    //! channel).  Per channel: Re u_k†ΔH_t u_k for each direction k and term t, and ‖Σ_t ΔH_t‖₂, the largest any direction can read
+    //! (Weyl).  The caller scales by its own metric (the near-null reading divides by λ_k).  THROWS on a count or size mismatch.
+    struct ChannelAlong { std::vector<std::vector<double>> byTerm; double spectralNorm=0.0; };   //!< byTerm[k][t]
+    std::vector<ChannelAlong> MakeAlong(const std::vector<mat_t<T>>& directions) const;
     std::size_t             GetNumTerms() const {return itsTerms.size();}
     //! Only the terms that play \a r (the Coulomb-fit check's Hartree), and every term but those (a climb that leaves the Hartree out).
     ΔH Restricted(TermRole r) const;

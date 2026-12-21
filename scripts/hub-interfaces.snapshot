@@ -1355,6 +1355,7 @@ export import qchem.Hamiltonian.TermRole;
 export import qchem.Symmetry.Spin;
 export import qchem.Types;
 export import qchem.Outcome;
+export import qchem.LASolver;
 namespace qchem::Hamiltonian {
     template <class T> class ΔH;
     struct ΔHRefusal {
@@ -1398,6 +1399,33 @@ namespace qchem::Hamiltonian {
         std::vector<TermΔE> MakeΔE() const;
         double MakeTotalΔE() const;
         std::vector<TermMaxAbs> MakeMaxAbs() const;
+        struct ChannelContext {
+            mat_t<T> D;
+            double weight=1.0;
+            const LASolver<T>* frame=nullptr;
+            std::optional<hmat_t<T>> Dframe;
+        };
+        struct TermFold {
+            TermRoles roles;
+            std::string label, entries;
+            double ΔE=0.0, E=0.0;
+            double maxAbs=0.0;
+            Spin spin=Spin::None;
+            std::size_t block=0, i=0, j=0;
+            double absD=0.0;
+            std::vector<double> trDdH;
+            double sNorm=0.0, fdΔ=0.0;
+        };
+        struct Fold {
+            std::vector<TermFold> terms;
+            double fdTotal=0.0;
+        };
+        Fold MakeFold(const std::vector<ChannelContext>& ctx) const;
+        struct ChannelAlong {
+            std::vector<std::vector<double>> byTerm;
+            double spectralNorm=0.0;
+        };
+        std::vector<ChannelAlong> MakeAlong(const std::vector<mat_t<T>>& directions) const;
         std::size_t GetNumTerms() const;
         ΔH Restricted(TermRole r) const;
         ΔH Without (TermRole r) const;

@@ -144,6 +144,98 @@ template <class T> std::vector<typename ΔH<T>::TermMaxAbs> ΔH<T>::MakeMaxAbs()
     }
     return out;
 }
+template <class T> typename ΔH<T>::Fold ΔH<T>::MakeFold(const std::vector<ChannelContext>& ctx) const
+{
+    if (ctx.size()!=itsChannels.size())
+        throw std::logic_error("ΔH::MakeFold: "+std::to_string(ctx.size())+" channel contexts for "+std::to_string(itsChannels.size())+" channels");
+    // [X, D'] in the frame, Frobenius: the SCF's own [F,D] measure (OrbitalGradient) applied to a difference.
+    auto commutator=[](const hmat_t<T>& X, const hmat_t<T>& Dp)
+    {
+        const mat_t<T> G(X*Dp-Dp*X);
+        double f2=0.0;
+        for (std::size_t i=0;i<G.rows();i++) for (std::size_t j=0;j<G.columns();j++) f2+=std::norm(G(i,j));
+        return std::sqrt(f2);
+    };
+    Fold F;
+    for (const Term& t : itsTerms) F.terms.push_back({t.roles, t.label, t.entries, t.ΔE, t.E});
+    for (std::size_t c=0;c<itsChannels.size();c++)
+    {
+        const ChannelContext& x=ctx[c];
+        if (!x.frame) throw std::logic_error("ΔH::MakeFold: channel "+std::to_string(c)+" has no frame");
+        const std::string where="block "+std::to_string(itsChannels[c].block)+" ("+SpinName(itsChannels[c].spin)+")";
+        std::optional<hmat_t<T>> sum;   // ΣΔH' over the terms, in the frame
+        for (std::size_t t=0;t<itsTerms.size();t++)
+        {
+            const hmat_t<T>& d=itsTerms[t].blocks[c];
+            const std::size_t n=d.rows();
+            if (x.D.rows()!=n || x.D.columns()!=n)
+                throw std::logic_error("ΔH::MakeFold: "+where+"'s D is "+std::to_string(x.D.rows())+" for a "+std::to_string(n)+" block");
+            TermFold& T_=F.terms[t];
+            double tr=0.0, largest=0.0;
+            for (std::size_t i=0;i<n;i++) for (std::size_t j=0;j<n;j++) tr+=std::real(x.D(i,j)*d(j,i));
+            T_.trDdH.push_back(x.weight*tr);
+            for (std::size_t i=0;i<n;i++) for (std::size_t j=i;j<n;j++)
+            {
+                const double a=std::abs(d(i,j));
+                if (std::isnan(a))
+                    throw std::runtime_error("ΔH::MakeFold: term '"+T_.label+"' has a NaN ΔH element in "+where
+                                             +" -- the term went NaN on one side; no grid raise can answer it");
+                largest=std::max(largest, a);
+                if (a>T_.maxAbs) { T_.maxAbs=a; T_.spin=itsChannels[c].spin; T_.block=itsChannels[c].block; T_.i=i; T_.j=j; T_.absD=std::abs(x.D(i,j)); }
+            }
+            if (largest==0.0) continue;   // a term the two sides agree on exactly
+            const hmat_t<T> X=x.frame->Transform(d);
+            double f2=0.0;
+            for (std::size_t i=0;i<X.rows();i++) for (std::size_t j=0;j<X.columns();j++) f2+=std::norm(X(i,j));
+            T_.sNorm=std::max(T_.sNorm, std::sqrt(f2));
+            if (x.Dframe)
+            {
+                T_.fdΔ=std::max(T_.fdΔ, commutator(X, *x.Dframe));
+                if (sum) *sum+=X; else sum=X;
+            }
+        }
+        if (sum) F.fdTotal=std::max(F.fdTotal, commutator(*sum, *x.Dframe));
+    }
+    return F;
+}
+
+template <class T> std::vector<typename ΔH<T>::ChannelAlong> ΔH<T>::MakeAlong(const std::vector<mat_t<T>>& directions) const
+{
+    if (directions.size()!=itsChannels.size())
+        throw std::logic_error("ΔH::MakeAlong: "+std::to_string(directions.size())+" direction sets for "+std::to_string(itsChannels.size())+" channels");
+    std::vector<ChannelAlong> out(itsChannels.size());
+    for (std::size_t c=0;c<itsChannels.size();c++)
+    {
+        const mat_t<T>& U=directions[c];
+        if (U.columns()==0 || itsTerms.empty()) continue;
+        const std::size_t n=itsTerms[0].blocks[c].rows();
+        if (U.rows()!=n)
+            throw std::logic_error("ΔH::MakeAlong: channel "+std::to_string(c)+"'s directions have "+std::to_string(U.rows())+" components for a "
+                                   +std::to_string(n)+" block");
+        hmat_t<T> total(n);
+        for (std::size_t i=0;i<n;i++) for (std::size_t j=i;j<n;j++) total(i,j)=T(0.0);
+        for (const Term& t : itsTerms) total+=t.blocks[c];
+        {
+            hmat_t<T> h=total; rvec_t e; mat_t<T> V;
+            blazem::eigen(h, e, V);
+            for (std::size_t i=0;i<e.size();i++) out[c].spectralNorm=std::max(out[c].spectralNorm, std::fabs(e[i]));
+        }
+        for (std::size_t k=0;k<U.columns();k++)
+        {
+            std::vector<double> row;
+            for (const Term& t : itsTerms)
+            {
+                const hmat_t<T>& d=t.blocks[c];
+                T q(0.0);
+                for (std::size_t i=0;i<n;i++) { T r(0.0); for (std::size_t j=0;j<n;j++) r+=d(i,j)*U(j,k); q+=blazem::conjs(U(i,k))*r; }
+                row.push_back(std::real(q));
+            }
+            out[c].byTerm.push_back(std::move(row));
+        }
+    }
+    return out;
+}
+
 template <class T> ΔH<T> ΔH<T>::Restricted(TermRole r) const
 {
     std::vector<Term> keep;
