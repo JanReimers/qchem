@@ -2843,3 +2843,50 @@ side of the same pattern is the new row D-NAN-SWALLOW-PROD (`doc/Records/NanSwal
 The live row, verbatim:
 
 | [G9] **D-NAN-SWALLOW-GATE** (lane A 2026-12-20, found on the Ne LDA atom kernel gate; controller: "if other gates can pass on NaN, add a CleanCode row"; **helper + sweep DONE on lane-a-nanswallow** except the 25 DEFERRED files: `src/BasisSet/Gaussian/tests` (15), `src/Calculation/tests` (8), `GPW_UT.C`, `SinglesSampler.C` -- lane S / B / G branches in them; run `nansweep` there when they land) | A max-error gate written `diff = std::max(diff, std::abs(a-b))` DROPS a NaN element: `std::max(d, NaN)` returns d, so a NaN quantity reads as a perfect 0 and the `EXPECT_LT(diff, tol)` passes.  It bit once: dropping VWN's 1e-12 kernel cutoff made the atom kernel NaN in the tail and `ResponseKernel.Ne_LDA_*` printed `max|analytic-FD| 0` and PASSED (fixed in `src/Response/tests/Kernel.C` by a NaN-propagating `NanMax`, 1b26822e7).  The pattern is everywhere: 319 sites in 77 test files (`grep -nE "=\s*std::max\(\s*\w+\s*,\s*std::(f?abs|norm)\("`; most in GPW_UT 36, ForceFacade 30, M_GeometryDerivatives 21, M_PG_BoxWalk 19, M_TransitionCollocation 17, M_LatticePullback 13, SinglesSampler 10).  Not every site is a gate, and not every operand can be NaN. | One shared NaN-propagating `MaxAbs`/`NanMax` in a test-support module (beside `qchem.SCFCap` in `src/Common`, which both test mains already import), then ONE mechanical sweep of the 77 files by one lane when nothing touches them, the gates' tolerances unchanged.  Unverified: whether Blaze's `max(abs(A-B))` propagates NaN (check it in the same pass).  Cheap interim habit for new gates: `NanMax`, or `ASSERT_TRUE(std::isfinite(diff))` before the `EXPECT_LT` |
+
+
+## D-NAN-SWALLOW-PROD -- CLOSED 2026-12-21 (lane S; land133 + land134)
+
+The high-risk groups landed in land133 (stage-lane-s-nanprod 2fa0a0870), the rest in land134 (stage-lane-s-nanrest 2ecf7a023): every max / min the survey `doc/Records/NanSwallowProdSurvey.md` kept now goes through `qchem::NanMax` / `NanMin`, so a NaN iterate fails its gate instead of passing it.
+
+The live row, verbatim:
+
+| [G9] **D-NAN-SWALLOW-PROD** (lane A 2026-12-20; controller: "The same pattern in PRODUCTION code matters more than in tests"; the test-side row D-NAN-SWALLOW-GATE is CLOSED, `doc/Records/CleanupHistory3.md`) | A max taken as `m = std::max(m, std::abs(x))` (or Blaze's `max(abs(v))`, `max_element`, `std::max({..})`, `if (d>m) m=d`, a `std::min` of a smallest gap) DROPS a NaN, so a gate `m < tol` PASSES on a NaN iterate.  The survey (`doc/Records/NanSwallowProdSurvey.md`, file:line and the risk per site): 268 hits in `src/` outside tests, 91 kept in 50 groups.  Most severe: the SCF Δρ gate under `Measure::MaxΔD` (`IrrepCD.C:660` `GetMaxChangeFrom`, `Blocked_CD.C:590`: a NaN D reads as converged); the outer +U loop (`SolidCalculation.C:4584`: a NaN U estimate sets converged); the D3 settle test (`Dispersion.C:60-61`); the geometry stop rule (`Minimize.C:13`, saved only by the Rms check); every grid / mesh pilot distance (`AtomCalculation.C:868`, `MoleculeCalculation.C:960-970`, `SolidCalculation.C:3268-3540`: a NaN term reads as distance 0, the climb stops) and the grid audit (`GridAudit.C:69`, `SolidCalculation.C:2615`: an all-NaN ΔH skipped as identical).  Then the accelerators (DIIS error scale `SCFAcceleratorDIIS.C:136`; the GDM line search's running `std::min`, `SCFIterator.C:1309-1539`), the response solver's scale guard (`Solver.C:76, 102`: a NaN δD returns zero), the conditioning / λ_min readings (`Conditioning.C:81`, `NearNullSubspace.C:74-75`, `OrthoDropFloorPolicy.C:74`), refusals that accept a NaN (`SCFState.C:721`, `LASolverLapack.C:207`, the response audits), and the density-aware screen (`PG_Cart_MnD/Evaluator.C:3270`: a NaN |D| screens the term out, hiding the NaN). | NOT fixed (controller sequences it).  Route each gate's max through `qchem::NanMax` (move it from test-support to a production home, `src/Common`) or check `isfinite` before the gate; one gate per commit for the stop gates (a NaN must now FAIL the stage, with a named reason, never read as converged).  First: a follow-up grep for `if (d>m) m=d` and `std::max({` (the survey did not search them on their own) |
+
+
+## D-UMBRELLA-RETIRE -- CLOSED 2026-12-21 (lane G, lane-g-runcontrolos)
+
+What landed:
+- `src/Umbrella/` (qcUmbrella, `export module qchem;`) and its one importer `IntegrationTests/M_Umbrella.C`
+  (`DZVP_H2O.HF_ConvergesThroughTheUmbrellaImport`, a compile check plus an HF SCF) are deleted;
+- qcUmbrella is dropped from the qcGPW_Harness, qcPW_Harness and ITMain links and from `src/CMakeLists.txt`;
+- the stale pointer comment in `IntegrationTests/Molecule/Harness.C` is gone.
+
+pybind/ never referenced it, and nothing else said `import qchem;`.  ctest -N: 2699 → 2698, short 2615 → 2614, exactly the one case.
+`doc/diagrams/library_dag.svg` was regenerated (28 libraries).
+
+The live row, verbatim:
+
+| **D-UMBRELLA-RETIRE** (user 2026-12-21, on doc/diagrams/library_dag.svg: "qcFrontEnd and qcUmbrella both look superfluous.  Or they need better names"; ruled the same day: "Yes I agree with you") | `qcUmbrella` (`src/Umbrella/Umbrella.C`, `export module qchem;`, the one-import consumer front door) has ONE importer, `IntegrationTests/M_Umbrella.C` (a compile check); pybind/ and the GUI do not use it, and qcGPW_Harness / qcPW_Harness link it without importing it. | Retire it: delete `src/Umbrella/` and `M_Umbrella.C`, drop qcUmbrella from both harnesses' links and the root CMake, regenerate `doc/diagrams/library_dag.svg`.  A single front-door import, if pybind ever wants one, belongs in pybind/ (binding-owned).  Build-only, no number can move.  Owner: lane G. |
+
+## D-FRONTEND-NAME -- CLOSED 2026-12-21 (lane G, lane-g-runcontrolos)
+
+What landed:
+- library qcFrontEnd → **qcRunControlOS**;
+- module `qchem.FrontEnd.RunControl` → **`qchem.RunControlOS`**;
+- file `CLIapps/FrontEnd/RunControlFrontEnd.C` → `CLIapps/RunControlOS/RunControlOS.C`;
+- ITMain's `IntegrationTests/RunControlFrontEnd.C` → `IntegrationTests/RunControlOS.C`;
+- importers `gtestmain.C` and `rundeck.C` updated.
+
+Beyond the row's list, since "FrontEnd names none of it", the class and its namespace went too:
+`qchem::frontend::FrontEndRunControl` → `qchem::RunControlOS`, and `qchem::frontend::ParseControlLine` → `qchem::ParseControlLine`
+(no clash).  So the gtest suite is now `RunControlOS.*` (3 cases, the same count).  qcRunControlOS still links only qcCommon and
+re-exports the abstract `qchem.RunControl` face.
+
+Same branch, a user ruling the same day ("Yes to both"): qcAD stops linking qcCommon.  Its TUs import `qchem.Types` (qcMath) and its own
+modules only.  UTAD now links qcCommon directly, because the shared `Common/tests/gtestmain.C` imports `qchem.FPTrap` / `qchem.SCFCap`.
+The other qcAD consumers (qcBasisSet, UTCalculation) take qcCommon through their other libraries.
+
+The live row, verbatim:
+
+| **D-FRONTEND-NAME** (user 2026-12-21, same message; ruled: "qcRunControlOS is a good name for me") | `qcFrontEnd` (`CLIapps/FrontEnd/RunControlFrontEnd.C`, module `qchem.FrontEnd.RunControl`) is the OS side of run control (signals, the pid-keyed control directory, the heartbeat) shared by rundeck and ITMain, kept out of libqchem behind the abstract `qchem.RunControl` face.  The job is sound; "FrontEnd" names none of it. | Rename the library `qcRunControlOS` and the module `qchem.RunControlOS` (file to match; ITMain's `IntegrationTests/RunControlFrontEnd.C` and `gtestmain.C`, `rundeck.C`), regenerate `doc/diagrams/library_dag.svg`.  Build-only.  Owner: lane G. |

@@ -81,7 +81,7 @@ public:
 
     // --- the force (GeometryOptimizationPlan §13.2): the structure's own, beside its energy (Structure::IonIonForces) -- the pair sum's
     //     closed form for a finite site set, the Ewald sum's for a periodic cell -- with the same ion charges as the energy (itsZionOf). ---
-    virtual std::string MissingGradient(const tbs_t<T>*, const Structure* st) const override
+    virtual std::string MissingdE_dR(const tbs_t<T>*, const Structure* st) const override
     {
         return st ? "" : "IonIon: no structure";
     }
@@ -95,7 +95,7 @@ public:
     // --- the virial (CellHalf_Design §5): the structure's own, beside its force (Structure::IonIonVirial) -- the Ewald sum strained term by
     //     term for a periodic cell -- with the same ion charges.  A finite structure answers the pair sum's (Stress takes a cell, so a
     //     molecule never reaches a stress through it). ---
-    virtual std::string MissingVirial(const tbs_t<T>*, const Structure* st) const override
+    virtual std::string MissingdE_dε(const tbs_t<T>*, const Structure* st) const override
     {
         return st ? "" : "IonIon: no structure";
     }

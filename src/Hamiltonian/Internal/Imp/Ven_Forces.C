@@ -11,7 +11,7 @@ import qchem.Structure;
 namespace qchem::Hamiltonian
 {
 
-std::string Ven::MissingGradient(const tbs_t<double>* bs, const Structure*) const
+std::string Ven::MissingdE_dR(const tbs_t<double>* bs, const Structure*) const
 {
     if (!bs) return "Ven: no basis to differentiate";
     for (const auto* b : bs->template Iterate<robs_t>())
@@ -22,7 +22,7 @@ std::string Ven::MissingGradient(const tbs_t<double>* bs, const Structure*) cons
 rvec3vec_t Ven::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const auto r=bs->MakeNuclearPullback(w, st);
-    if (!r) throw std::logic_error("Ven::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+    if (!r) throw std::logic_error("Ven::Pullback: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
     return *r;
 }
 

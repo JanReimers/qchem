@@ -745,9 +745,9 @@ public:
     //! hope the two agree.  It is a const view -- the calculation keeps ownership.
     const BasisSet::Complex_BS& Basis() const [[clang::lifetimebound]];
 
-    //! The point's Hamiltonian's \c MissingVirials over its Bloch basis: the terms (and the overlap) without a cell gradient, each named,
+    //! The point's Hamiltonian's \c MissingdE_dε over its Bloch basis: the terms (and the overlap) without a cell gradient, each named,
     //! plus the mesh partition's refusal.  (Public: see \c CalculationImp's geometry derivatives.)
-    std::vector<std::string> MissingVirials() const override;
+    std::vector<std::string> MissingdE_dε() const override;
     //! The stress at the stage's density and its W on \a cell (see \c CalculationImp::MakeStress).
     rmat3d_t   MakeStress() const override;
     //! \brief The point \c MakePoint built, converged (the base's \c ConvergeFrom: cold runs every stage, carried the last) from
@@ -771,7 +771,7 @@ private:
     //! converged run beyond its protected Hamiltonian, basis and density (which the friend reads itself): the run's structure, a D restored
     //! on the run's basis, and every term's energy at a strained point with D frozen.  The per-term force, virial and matrix lists are the
     //! Hamiltonian's INTERNAL faces (CleanCode D-TERMS-OMIT-HF step 4), which the test reaches itself.  Friend only.  (The whole list of
-    //! refusals is the public \c MissingGradients / \c MissingVirials since V-PES-ISP step 1: the friend-only doubles are retired.)
+    //! refusals is the public \c MissingdE_dR / \c MissingdE_dε since V-PES-ISP step 1: the friend-only doubles are retired.)
     //!@{
     friend class ::BandsTests;
     //! \name THE BAND GATES' DOOR (src/Calculation/tests/Bands.C): the band engine run on the RUN'S OWN basis and Hamiltonian at the
@@ -836,7 +836,7 @@ private:
     //! \brief A GEOMETRY POINT BUILT UP TO ITS HAMILTONIAN (V-PES-ISP steps 3.3, 3.5): the model's point \a at (its cell, lattice and
     //! basis at R), its basis and meshes built (\c BuildPoint) on the model's setup re-bound for a geometry client, its run rasters
     //! admitted, and its static Hamiltonian (\c BuildHamiltonian, \a startParams being the stage it will start on: the XC sampler's
-    //! density gate reads them).  Nothing is seeded: \c MissingGradients / \c MissingVirials answer here, before any SCF is spent, and
+    //! density gate reads them).  Nothing is seeded: \c MissingdE_dR / \c MissingdE_dε answer here, before any SCF is spent, and
     //! \c ConvergeFrom starts it (the driver moves its carry by \c SolidGeometryModel::DensityCarry).  \a onIteration: the driver's
     //! observer, attached before the point's first iteration.  \a control: the driver's run control, handed over BEFORE the SCF (null:
     //! the process's default).  THROWS \c policy::Refused on resources.  The BO driver's typed door (\c tBOSurface).
@@ -1018,7 +1018,7 @@ private:
 //! basis that, at these positions, would lose functions in the ortho step the trim was decided to avoid (ruling Q3: the frozen
 //! basis left its conditioning window -- checked when the setup states an \c orthoTol); a moved cell on a setup with no strain
 //! allowance, or one stretched beyond it (\c CellChange); forces (stress) while the point's Hamiltonian names a term without its
-//! geometry (cell) gradient (\c NoGradient lists them, \c MissingGradients / \c MissingVirials, from the session's current point before any
+//! geometry (cell) gradient (\c NoGradient lists them, \c MissingdE_dR / \c MissingdE_dε, from the session's current point before any
 //! SCF, or the first point once built).  Otherwise a converged point carries −dE/dR and σ at its D and energy-weighted W.  +U is held at the setup's values along the surface (ruling Q5).
 class SolidSession : public tBOSurface<SolidGeometryModel, SolidCalculation>
 {

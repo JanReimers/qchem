@@ -18,7 +18,7 @@ export namespace qchem::Hamiltonian
 //! \c EnergyBreakdown names it reports (two terms may share one, e.g. the local-PP halves both report Een); \c E = its own sum.
 struct TermEnergy { std::string label, entries; double E=0.0; };
 //! One term's force at fixed D (GeometryOptimizationPlan §13.2), MakeTermEnergies' derivative twin, index for index (HF terms included): \c label as there;
-//! \c missing = the term's MissingGradient (empty exactly when \c F holds its −∂E_term/∂R_A, one entry per atom).
+//! \c missing = the term's MissingdE_dR (empty exactly when \c F holds its −∂E_term/∂R_A, one entry per atom).
 struct TermForce { std::string label, missing; rvec3vec_t F; };
 //! One term's virial at fixed D (MakeTermVirials, the strain twin of TermForce): EMPTY missing = V is its ∂E/∂ε, gradient sign, Ha.
 struct TermVirial { std::string label, missing; rmat3d_t V; };
@@ -156,10 +156,11 @@ public:
     std::optional<HubbardHandle> MakeHubbardHandle() const;
     virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis,
                                                                   const ρ* D0) const override;
+    virtual TermGaps MissingδF_δD() const override;
     // The force fold (GeometryOptimizationPlan §13): Imp/HamiltonianForces.C.
-    virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const override;
+    virtual TermGaps MissingdE_dR(const tbs_t<T>* wholeBasis, const Structure* st) const override;
     virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
-    virtual std::vector<std::string> MissingVirials(const tbs_t<T>* wholeBasis, const Structure* st) const override;
+    virtual TermGaps MissingdE_dε(const tbs_t<T>* wholeBasis, const Structure* st) const override;
     virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
     //! THE PER-TERM FORCE and VIRIAL at \a D (tests only, as \c MakeTermEnergies): in its term order, with no Pulay term (that is the
     //! basis's, not a term's), for the gates that check each against the finite difference of the term's own energy at fixed D.

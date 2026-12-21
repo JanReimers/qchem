@@ -230,7 +230,7 @@ public:
     //! Re Tr(D ∂_R Matrix(bs, v)) at the FIXED field \a v -- the XC term's force at fixed D, since \f$\partial E_{xc}/\partial\rho\f$
     //! at the points IS v and this quadrature's \c Matrix is the exact adjoint of its \c Rho.  CLIENT: the XC term's force face.
     //! The default REFUSES by name: a strategy that has not stated its derivative has none (a moving mesh, a table on fixed points).
-    //! \c CanPullbackMatrix answers the same question without the work (CLIENT: the XC term's MissingGradient, at setup).
+    //! \c CanPullbackMatrix answers the same question without the work (CLIENT: the XC term's MissingdE_dR, at setup).
     virtual bool CanPullbackMatrix(const tobs_t<T>*) const {return false;}
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullback(const tobs_t<T>* bs, const rvec_t&, const hmat_t<T>&, const Structure*) const
     {return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"the XC quadrature's strategy gives no pullback of its matrix on the block "+bs->Name()});}

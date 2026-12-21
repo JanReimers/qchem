@@ -486,6 +486,7 @@ namespace qchem::Hamiltonian {
     public:
         virtual ~tResponse_HT() = default;
         virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const=0;
+        virtual std::string MissingδF_δD() const=0;
     };
     template <class T> class ResponseKernel {
     public:
@@ -562,9 +563,10 @@ namespace qchem::Hamiltonian {
         virtual rvec_t SiteMoments(const ρ*) const;
         virtual double DeltaRho(const ρ* in, const ρ* out) const=0;
         virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis, const ρ* D0) const=0;
-        virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
+        virtual TermGaps MissingδF_δD() const=0;
+        virtual TermGaps MissingdE_dR(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
         virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const=0;
-        virtual std::vector<std::string> MissingVirials(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
+        virtual TermGaps MissingdE_dε(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
         virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const=0;
         virtual void RefreshForDensity(const tbs_t<T>*, const ρ*) const;
         tHamiltonianAt<T> RefreshFor(const tbs_t<T>* wholeBasis, const ρ* cd) const;
@@ -1573,6 +1575,12 @@ namespace qchem::Hamiltonian {
         std::uint16_t itsBits=0;
     };
     std::string ToString(const TermRoles& rs);
+    struct TermGap {
+        TermRoles roles;
+        std::string why;
+    };
+    using TermGaps=std::vector<TermGap>;
+    TermRoles Roles(const TermGaps& gs);
 }
 
 ### qchem.Hamiltonian.TransitionFock   (src/Hamiltonian/TransitionFock.C)   re-exported by qchem.Hamiltonian

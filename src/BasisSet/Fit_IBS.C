@@ -72,7 +72,7 @@ public:
     //! (V-CACHED-TABLE-RETURN): a caching realization shares its table (one refcount), a direct one hands over a fresh one.  It
     //! cannot dangle, so no lifetimebound; \c .Ref() is the \c const M& for a Blaze expression.
     virtual ReadOnly<rsmat_t> Repulsion   () const=0;
-    //! Can this fit give MakeRepulsionPullback?  CLIENT: the Dunlap Hartree term's MissingGradients() entry, through its fitter.  False
+    //! Can this fit give MakeRepulsionPullback?  CLIENT: the Dunlap Hartree term's MissingdE_dR() entry, through its fitter.  False
     //! exactly when it would refuse.
     virtual bool CanPullbackRepulsion() const=0;
     //! THE PULLBACK of Repulsion() (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval of derivative faces): given the

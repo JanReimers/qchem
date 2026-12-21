@@ -80,6 +80,55 @@ template <class M> static void DumpH(const M& F, const M* Fprev)   // on the MAT
     std::cout << std::endl;
 }
 
+// DIAGNOSTIC fd_measures (OpenWork row 386, lane H 2026-12-21): per Fock build, this block's [F',D'] beside the candidate INTENSIVE
+// measures, so a size / basis / k series can be read off one run.  In the pseudo-canonical basis of D' (occupied = eigenvalue above half
+// the largest; the occ-occ and virt-virt blocks of F' diagonalised), F_vo: its Frobenius norm, its largest element, and the largest Newton
+// rotation |F_ai|/(e_a - e_i).  Integer fills only (a smeared D' splits at half the largest occupation).  Never changes a number.
+static bool FDMeasuresOn()
+{
+    // A cache of the environment (QCHEM_DIAGNOSTICS, a fixed input of the process): const after its thread-safe first-use init.
+    static const bool on=qchem::Diagnostics::Enabled("fd_measures");
+    return on;
+}
+template <class T> static hmat_t<T> HermPart(const mat_t<T>& B)
+{
+    const size_t n=B.rows();
+    hmat_t<T> H(n);
+    for (size_t i=0;i<n;i++)
+        for (size_t j=0;j<=i;j++)
+            H(i,j)=0.5*(B(i,j)+blazem::conjs(B(j,i)));
+    return H;
+}
+template <class T> static void FDMeasures(const hmat_t<T>& Fp, const hmat_t<T>& Dp, const Irrep& irrep)
+{
+    const size_t n=Dp.rows();
+    if (n==0) return;
+    rvec_t occ; mat_t<T> U;
+    blazem::eigen(Dp, occ, U);                                   // ascending: the occupied orbitals are the last
+    double nmax=0.0; for (double x : occ) nmax=std::max(nmax,x);
+    size_t no=0; for (double x : occ) if (x>0.5*nmax) no++;
+    const double comm=SCFAccelerators::GradientNorm<T>(SCFAccelerators::OrbitalGradient<T>(Fp, Dp));
+    qchem::report::FormatGuard keep(cout);
+    cout << std::scientific << std::setprecision(4) << "[fd_measures] " << irrep << " n=" << n << " nocc=" << no << " g=" << nmax << " comm=" << comm;
+    if (no==0 || no==n || nmax<1e-12) {cout << " fro=0 max=0 newton=0" << endl; return;}
+    const size_t nv=n-no;
+    const mat_t<T> Ft=blazem::ctrans(U)*Fp*U;                    // columns 0..nv-1 virtual, nv..n-1 occupied
+    rvec_t ev, eo; mat_t<T> Rv, Ro;
+    blazem::eigen(HermPart<T>(blazem::submatrix(Ft,0 ,0 ,nv,nv)), ev, Rv);
+    blazem::eigen(HermPart<T>(blazem::submatrix(Ft,nv,nv,no,no)), eo, Ro);
+    const mat_t<T> Fvo=blazem::ctrans(Rv)*blazem::submatrix(Ft,0,nv,nv,no)*Ro;
+    double fro2=0.0, mx=0.0, newton=0.0;
+    for (size_t a=0;a<nv;a++)
+        for (size_t i=0;i<no;i++)
+        {
+            const double f=std::abs(Fvo(a,i));
+            fro2+=f*f; mx=std::max(mx,f);
+            const double gap=ev[a]-eo[i];
+            newton=std::max(newton, gap>1e-8 ? f/gap : std::numeric_limits<double>::infinity());
+        }
+    cout << " fro=" << std::sqrt(fro2) << " max=" << mx << " newton=" << newton << " homo=" << eo[no-1] << " lumo=" << ev[0] << endl;
+}
+
 template <class T> template <class TRun> void tIrrepWF<T>::CalculateH(const qchem::Hamiltonian::tHamiltonianAt<TRun>& H)
 {
     assert(itsOrbitals);
@@ -98,6 +147,7 @@ template <class T> template <class TRun> void tIrrepWF<T>::CalculateH(const qche
         static_assert(std::is_same_v<T,double> && std::is_same_v<TRun,dcmplx>, "a complex child inside a real-faced run is impossible");
         itsF=H.MakeMatrix(itsBasisSet,itsIrrep.ms);
     }
+    if (FDMeasuresOn()) FDMeasures<T>(itsLASolver.Transform(itsF), itsDPrime, itsIrrep);
     itsAccelerator->UseFD(itsF,itsDPrime); //Feed non-ortho F into the accelerator with the (orthogonal-basis) density matrix.
 }
 template <class T> template <class TRun> double tIrrepWF<T>::GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<TRun>& H) const

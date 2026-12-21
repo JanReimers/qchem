@@ -231,7 +231,7 @@ template <class T> hmat_t<T> ContractAdjoint(const PairProjection<T>& g,
     return g.applyAdjoint(f);
 }
 
-//! Can \ref ContractAdjointPullback answer for \a g?  CLIENT: a fitter's \c CanPullbackRepulsion (a term's MissingGradients() entry).
+//! Can \ref ContractAdjointPullback answer for \a g?  CLIENT: a fitter's \c CanPullbackRepulsion (a term's MissingdE_dR() entry).
 template <class T> bool RealisesAdjointPullback(const PairProjection<T>& g) {return bool(g.applyAdjointPullback);}
 //! The PULLBACK of \ref ContractAdjoint (its derivative beside it): \f$\partial_{R_A}\mathrm{Re}\,\mathrm{Tr}(D\,\langle i|f|j\rangle)\f$ at fixed \a f
 //! and \a D, per site of \a st.  A realization that cannot give it (dense, delta columns, a GPW tensor without the closure) THROWS:
@@ -246,7 +246,7 @@ template <class T> rvec3vec_t ContractAdjointPullback(const PairProjection<T>& g
     return g.applyAdjointPullback(f, D, st);
 }
 
-//! Can \ref ContractAdjointVirial answer for \a g?  CLIENT: a fitter's \c CanVirialRepulsion / \c CanVirialOverlap (a MissingVirials() entry).
+//! Can \ref ContractAdjointVirial answer for \a g?  CLIENT: a fitter's \c CanVirialRepulsion / \c CanVirialOverlap (a MissingdE_dε() entry).
 template <class T> bool RealisesAdjointVirial(const PairProjection<T>& g) {return bool(g.applyAdjointVirial);}
 //! The orbital side of the strain derivative of \ref ContractAdjoint (\ref PairProjection::applyAdjointVirial).  THROWS when the
 //! realization has none: \ref RealisesAdjointVirial says so first.

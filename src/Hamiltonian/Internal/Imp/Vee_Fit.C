@@ -169,7 +169,7 @@ template <class T> std::ostream& Vee_Fit<T>::Write(std::ostream& os) const
 
 template <class T> std::unique_ptr<const TermLinearisation<double>> Vee_Fit<T>::LineariseFit() const requires std::is_same_v<T,double>
 {
-    if (!itsFit->CanFitResponse()) throw std::logic_error("Vee_Fit: this first-order density fit gives no response fit, so the term has no linear response");
+    if (std::string why=MissingFitResponse(); !why.empty()) throw std::logic_error("Vee_Fit: "+why);
     return std::make_unique<FirstOrderLinearisation>(*itsFit);
 }
 
@@ -214,7 +214,7 @@ private:
 
 std::unique_ptr<const TermLinearisation<dcmplx>> Vee_Response::Linearise(const cbs_t*, const ρ*) const
 {
-    if (!itsFitBasis) throw std::logic_error("Vee_Response: this fitted Hartree term was built without a CD fit basis for the response");
+    if (std::string why=MissingδF_δD(); !why.empty()) throw std::logic_error("Vee_Response: "+why);
     return std::make_unique<VeeLinearisation>(itsFitBasis);
 }
 

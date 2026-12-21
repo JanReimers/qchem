@@ -17,7 +17,7 @@
 // block query is a pure read, checked against the density it was built for.
 //
 // WHAT IT FORWARDS: E (every child's breakdown, scaled: "Exc" through AddXC with the child's pin-28 certificate), the Fock blocks, the forces
-// and virials (tGeometryGradient_HT / tStrainGradient_HT: a child without the face is NAMED by MissingGradient, never a silent zero), the
+// and virials (tGeometryGradient_HT / tStrainGradient_HT: a child without the face is NAMED by MissingdE_dR, never a silent zero), the
 // density-matrix requirement (any child), IsVirialValid / PreservesReal (all children), IsRelativistic (any).
 // THE LINEAR RESPONSE (tResponse_HT, lane A 2026-12-19): a mixer's dF/dD is sum_i w_i dF_i/dD, exactly (F is linear in the weights), so its
 // linearisation is the weighted sum of its dynamic and HF children's; a static child contributes nothing.  A child WITHOUT the face makes
@@ -65,15 +65,17 @@ public:
     hmat_t<T> Sum        (const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>* wholeBasis, bool energy) const;
     //! Each child's breakdown, scaled by its weight, into \a e.
     void      Energy     (EnergyBreakdown& e, const tDM_CD<T>* cd) const;
-    std::string MissingGradient(const tbs_t<T>* bs, const Structure* st) const;
+    std::string MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const;
     void      AddForces  (rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const;
-    std::string MissingVirial(const tbs_t<T>* bs, const Structure* st) const;
+    std::string MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const;
     void      AddVirial  (rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const;
     //! The mixer's linearisation about \a D0: \f$\sum_i w_i\f$ (dynamic or HF child i's linearisation), the static children skipped (they
     //! do not depend on D).  THROWS naming every dynamic or HF child that has no \c tResponse_HT face.
     std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const;
     //! The HF children's roundoff bounds, each scaled by |w| (OpenWork row 381); empty optional when one cannot bound.
     std::optional<tBlockedMatrix<double>> RoundoffBound(const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const;
+    //! Why \c Linearise would refuse: every dynamic or HF child with no \c tResponse_HT face or a refusal of its own, one per line.
+    std::string MissingδF_δD() const;
     bool      RequiresDensityMatrix() const;   //!< any child (an HF child that does not answer: yes, as tHamiltonianImp::Add(HF) assumes)
     bool      IsVirialValid () const;          //!< every child
     bool      PreservesReal () const;          //!< every child
@@ -103,9 +105,9 @@ public:
     virtual bool          IsRelativistic() const override {return itsChildren.IsRelativistic();}
     virtual bool          IsVirialValid () const override {return itsChildren.IsVirialValid ();}
     virtual bool          PreservesReal () const override {return itsChildren.PreservesReal ();}
-    virtual std::string   MissingGradient(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingGradient(bs,st);}
+    virtual std::string   MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dR(bs,st);}
     virtual void          AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddForces(F,D,st);}
-    virtual std::string   MissingVirial(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingVirial(bs,st);}
+    virtual std::string   MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dε(bs,st);}
     virtual void          AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::ostream& Write(std::ostream& os) const override {return itsChildren.Write(os);}
@@ -129,6 +131,7 @@ public:
     explicit tMixed_Dynamic_HT(tMixedChildren<T>&& c) : itsChildren(std::move(c)) {}
     virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const override
         {return itsChildren.Linearise(wholeBasis,D0);}
+    virtual std::string MissingδF_δD() const override {return itsChildren.MissingδF_δD();}
     using tDynamic_HT_Imp<T>::GetMatrix;
     virtual void              RefreshForDensity(const ρ* cd) const override {itsChildren.RefreshState(nullptr,cd);}
     virtual void              BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override;
@@ -138,9 +141,9 @@ public:
     virtual bool              IsRelativistic() const override {return itsChildren.IsRelativistic();}
     virtual bool              IsVirialValid () const override {return itsChildren.IsVirialValid ();}
     virtual bool              PreservesReal () const override {return itsChildren.PreservesReal ();}
-    virtual std::string       MissingGradient(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingGradient(bs,st);}
+    virtual std::string       MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dR(bs,st);}
     virtual void              AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddForces(F,D,st);}
-    virtual std::string       MissingVirial(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingVirial(bs,st);}
+    virtual std::string       MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dε(bs,st);}
     virtual void              AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::ostream&     Write(std::ostream& os) const override {return itsChildren.Write(os);}
@@ -162,6 +165,7 @@ public:
     explicit tMixed_HF_HT(tMixedChildren<T>&& c) : itsChildren(std::move(c)) {}
     virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const override
         {return itsChildren.Linearise(wholeBasis,D0);}
+    virtual std::string MissingδF_δD() const override {return itsChildren.MissingδF_δD();}
     virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>* wholeBasis) const override;
     virtual void              RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const override;
     virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const override
@@ -171,9 +175,9 @@ public:
     virtual bool              IsRelativistic() const override {return itsChildren.IsRelativistic();}
     virtual bool              IsVirialValid () const override {return itsChildren.IsVirialValid ();}
     virtual bool              PreservesReal () const override {return itsChildren.PreservesReal ();}
-    virtual std::string       MissingGradient(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingGradient(bs,st);}
+    virtual std::string       MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dR(bs,st);}
     virtual void              AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddForces(F,D,st);}
-    virtual std::string       MissingVirial(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingVirial(bs,st);}
+    virtual std::string       MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dε(bs,st);}
     virtual void              AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::ostream&     Write(std::ostream& os) const override {return itsChildren.Write(os);}

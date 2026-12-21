@@ -1,6 +1,6 @@
 // File: Calculation/tests/MolecularRelaxation.C  REAL MOLECULAR RELAXATIONS (doc/OpenWork.md §2 "Real relaxations end to end"): the
 // geometry optimizer over a MoleculeSession, SCF-driven, analytic forces.  HF/DZVP, because every HF term has its analytic force today
-// (LDA's XC term does not: MissingGradients names it).  The oracle is PySCF at the SAME model: the Cartesian DGauss DZVP basis read from
+// (LDA's XC term does not: MissingdE_dR names it).  The oracle is PySCF at the SAME model: the Cartesian DGauss DZVP basis read from
 // BasisSetData/dzvp.bsd, RHF, analytic gradients, scipy BFGS to max|g| < 1e-7 Ha/bohr (~/Code/pyscf-runs/Relax/hf_dzvp_relax.py, its
 // output beside it).  The starting geometries are experimental (H2O) and a torsion 54 degrees off the minimum (H2O2).  NH3 (the same
 // recipe, 4 steps, E and geometry on PySCF's to 1e-10 Ha / 3e-6 bohr) is banked in doc/GeometryOptimizationPlan.md §15, not gated.

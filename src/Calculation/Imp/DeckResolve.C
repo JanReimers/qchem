@@ -165,7 +165,7 @@ static Materials::Material ResolveUnfiled(RunSpec& spec)
                 if (!fin.MinFD && !fin.MinΔρPerElectron)
                     throw std::runtime_error(who+"forces need a stationary density, and the final SCF stage gates neither [F,D] nor the density change "
                                              "-- To fix this, please state scf.minFD (or minDeltaRhoPerElectron)");
-                // Known statically: these +U projectors have no derivative yet (Hubbard_U::MissingGradient names them at run time too).
+                // Known statically: these +U projectors have no derivative yet (Hubbard_U::MissingdE_dR names them at run time too).
                 for (size_t k=0;k<spec.opts.solid.hubbard.size();++k)
                 {
                     const auto& M=spec.opts.solid.hubbard[k];

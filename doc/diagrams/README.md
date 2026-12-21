@@ -4,6 +4,9 @@ Design diagrams (SVG) and measurement plots (PNG), one line each.  The records a
 
 ## Design diagrams
 
+- `library_dag.svg`: the link DAG of the project modules (every `qc*` library, plus `qchem` = Calculation + SCFIterator), drawn as the
+  transitive reduction of CMake's direct link edges, higher rows depending on lower ones; test / CLI support libraries dashed.  Redraw:
+  `cmake --graphviz=/tmp/qchem.dot build/Release` then `python3 -I doc/diagrams/library_dag.py /tmp/qchem.dot doc/diagrams/library_dag.svg`.
 - `chargedensity_hierarchy.svg`: qcChargeDensity's density-leaf class hierarchy after RealComplexPlan Step 3c-2b (lineage is the class
   axis, the block scalar the template axis; capability faces reached by cross-cast).
 - `delta_rho_dataflow.svg`: who needs what from whom for ρ on the delta (singles) XC route, across qcHamiltonian, qcFitting and

@@ -11,7 +11,7 @@ target_include_directories(qcGPW_Harness PRIVATE
     ${QCHEM_LIBXC_BUILD}
 )
 target_include_directories(qcGPW_Harness SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
-target_link_libraries(qcGPW_Harness PUBLIC qcUmbrella qchem qcMath qcCommon)
+target_link_libraries(qcGPW_Harness PUBLIC qchem qcMath qcCommon)
 
 # THE PLANE-WAVE SCF HARNESS (qchem.Tests.PW_Harness): the prototype loop + the framework driver PW runs on
 # until the facade grows a basis-family axis.  Over qcPW_TestFields (src/BasisSet/Lattice/tests).
@@ -24,7 +24,7 @@ target_include_directories(qcPW_Harness PRIVATE
     ${QCHEM_LIBXC_BUILD}
 )
 target_include_directories(qcPW_Harness SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
-target_link_libraries(qcPW_Harness PUBLIC qcPW_TestFields qcUmbrella qchem qcMath qcCommon)
+target_link_libraries(qcPW_Harness PUBLIC qcPW_TestFields qchem qcMath qcCommon)
 
 add_executable(ITMain gtestmain.C
     # THE PW SCF GRID (its unit-level tests left for src/ in phase 5)
@@ -34,8 +34,7 @@ add_executable(ITMain gtestmain.C
     GPW/Si.C GPW/Al.C GPW/Na.C GPW/NaF.C GPW/LiF.C GPW/Li.C GPW/MnO.C GPW/MnO2.C GPW/NiO.C GPW/TiO2.C GPW/AlN.C GPW/Boxes.C GPW/H2OBox.C
     M_Calculation.C
     M_Response.C
-    M_Umbrella.C
-    RunControlFrontEnd.C   # the run-control front end ITMain installs: the control-file grammar, the file channel, the sticky stop (user 2026-11-25)
+    RunControlOS.C   # the OS side of run control ITMain installs: the control-file grammar, the file channel, the sticky stop (user 2026-11-25)
     )
 # The QchemTester/TestAtom/TestDiracAtom/TestMolecule scaffold is RETIRED: every molecular test drives
 # qchem::Calculation and every atom/Dirac/PP test (and scfrun) drives qchem::AtomCalculation.  The shared
@@ -62,7 +61,7 @@ target_include_directories(ITMain PRIVATE
     ${QCHEM_LIBXC_BUILD}
 )
 target_include_directories(ITMain SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
-target_link_libraries(ITMain PRIVATE qcFrontEnd qcGPW_Harness qcPW_Harness qcUmbrella qchem qcMath qcCommon xc blas gtest)
+target_link_libraries(ITMain PRIVATE qcRunControlOS qcGPW_Harness qcPW_Harness qchem qcMath qcCommon xc blas gtest)
 
 
 
