@@ -1818,24 +1818,60 @@ std::map<int,chmat_t> GPW_Evaluator::MakeSeparablePPByL(const Structure* cl, con
         // pre-built inversion-symmetric list: substituting m=-n gives conj(phase(-m))=phase(m), i.e. the
         // PLAIN phase oracle with g imaged at +R_m.  Gate: AnalyticSeparablePPMatchesMesh == mesh.)
         // Home-only mode: the single finite term <chi_i|g> (the raw home orbital -- the box configuration).
+        // THREADED (lane S 2026-12-21, the LiCoO2 census serial residue: 8.8 s at 1.00 cores): the independent unit is one (projector
+        // column (a,p,m), radial term t) lattice overlap, each task writing only its own slot; each column's b is then summed over its
+        // terms in TERM ORDER and the rank-1 updates folded in COLUMN ORDER, serially -- exactly the unthreaded loop's order
+        // (ProjectOntoGaussianYlm, then V += D b b^H), so the channels are bit-identical at any thread count (the gate:
+        // GPW.SeparablePPIsBitIdenticalAcrossThreads).  The same task shape as MakeAtomCentredOverlap.
         auto phase=CellPhase();
+        struct Column { int l; double D; size_t first, count; };   // one projector column: its channel, weight and term tasks
+        std::vector<Column> cols;
+        std::vector<Gaussian::LatticeSum1E::GaussianFunction> terms;   // every column's radial terms, column by column, in order
         for (size_t a=0; a<cl->GetNumAtoms(); a++)
         {
             const Site& at=cl->Sites()[a];
-            int Z=at.Z;
+            const int Z=at.Z;
             for (size_t p=0; p<sep.Count(Z); p++)
             {
-                int    l=sep.L(Z,p);
-                double D=sep.Weight(Z,p);
-                auto   radial=gsep->AsGaussians(Z,p);
+                const int    l=sep.L(Z,p);
+                const double D=sep.Weight(Z,p);
+                const auto   radial=gsep->AsGaussians(Z,p);
                 for (int m=-l; m<=l; m++)
                 {
-                    const cvec_t b=ProjectOntoGaussianYlm(at.R, l, m, radial, phase);
-                    mat_t<dcmplx>& V=Vof(l);
-                    for (size_t i=0;i<n;i++)
-                        for (size_t j=0;j<n;j++) V(i,j)+=D*b[i]*std::conj(b[j]);
+                    const size_t first=terms.size();
+                    for (auto& g : GaussianYlmTerms(at.R, l, m, radial)) terms.push_back(std::move(g));
+                    cols.push_back({l, D, first, terms.size()-first});
                 }
             }
+        }
+        std::vector<cvec_t> bt(terms.size());
+        auto one=[&](size_t t) {bt[t] = itsHomeOnly ? itsLat->MakeOverlap(terms[t]) : itsLat->MakeOverlap(phase, itsCell, terms[t]);};
+#ifdef QCHEM_OPENMP
+        if (const int nthreads=qchem::InnerThreads(); nthreads>1 && terms.size()>1)
+        {
+            std::exception_ptr firstEx;
+            #pragma omp parallel for schedule(dynamic,1) num_threads(nthreads)
+            for (size_t t=0; t<terms.size(); t++)
+            {
+                try { one(t); }
+                catch (...)
+                {
+                    #pragma omp critical (gpw_separable_pp_throw)
+                    if (!firstEx) firstEx=std::current_exception();
+                }
+            }
+            if (firstEx) std::rethrow_exception(firstEx);
+        }
+        else
+#endif
+            for (size_t t=0; t<terms.size(); t++) one(t);
+        for (const Column& c : cols)                       // the in-order fold: column by column, term by term
+        {
+            cvec_t b(n, dcmplx(0.0));
+            for (size_t t=c.first; t<c.first+c.count; t++) for (size_t i=0;i<n;i++) b[i]+=bt[t][i];
+            mat_t<dcmplx>& V=Vof(c.l);
+            for (size_t i=0;i<n;i++)
+                for (size_t j=0;j<n;j++) V(i,j)+=c.D*b[i]*std::conj(b[j]);
         }
         return pack(Vl);
     }
