@@ -57,7 +57,16 @@ ohs = mol(OH, 'dzvp_molopt_gth.bsd', charge=-1, pseudo={'O': 'gth-pade-q6', 'H':
 h2os= mol(WATER, 'dzvp_molopt_gth.bsd', pseudo={'O': 'gth-pade-q6', 'H': 'gth-pade-q1'}, cart=False)
 print('F2   LDA  GTH q7  valence_lowq_vb cart   %.10f   (ours LOWQVB_F2.LDA_MatchesPySCF -48.2005468142, import check)' % ks(f2, 'lda,vwn'))
 print('F2   RHF  GTH q7  valence_lowq_vb cart   %.10f' % run(scf.RHF(f2)))
-print('O2   UHF  GTH q6  valence_lowq_vb cart   %.10f   (triplet)' % run(scf.UHF(o2)))
+# The O2 triplet's plain UHF answer (-31.3099453627) is an internal SADDLE (found by our minimum check's step, MinimumCheckPlan M4,
+# 2026-12-20): PySCF's own stability analysis agrees, and following it lands on -31.3101801842, ours to 1e-10.  The oracle is that minimum.
+def run_stable(mf):
+    E = run(mf)
+    for _ in range(4):
+        mo, _, stable, _ = mf.stability(internal=True, external=False, return_status=True)
+        if stable: return E
+        E = mf.kernel(mf.make_rdm1(mo, mf.mo_occ))
+    return float('nan')
+print('O2   UHF  GTH q6  valence_lowq_vb cart   %.10f   (triplet, internally STABLE: the stability step followed)' % run_stable(scf.UHF(o2)))
 print('OH-  RHF  GTH q6/q1 dzvp_molopt_gth cart %.10f' % run(scf.RHF(oh)))
 print('H2O  RHF  GTH q6/q1 dzvp_molopt_gth cart %.10f' % run(scf.RHF(h2o)))
 # Spherical MOLOPT (the only d shells here; valence_lowq_vb has none): ours agrees to 1e-10 on both (MOLOPT_Hydroxide / MOLOPT_H2O

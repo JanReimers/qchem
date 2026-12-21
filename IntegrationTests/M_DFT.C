@@ -485,9 +485,12 @@ TEST(LOWQVB_F2, HF_MatchesPySCF)
 {
     EXPECT_NEAR(HFUnderPP(MakeF2(), {.molecule={.basis="valence_lowq_vb"}}, "F2"), -47.7851419195, kHFPPvsPySCF);
 }
+// The O2 triplet's anchor was -31.3099453627 until 2026-12-20: PySCF's plain UHF and ours both converged on an internal SADDLE there.  The
+// minimum check's step (MinimumCheckPlan M4) left it, 0.235 mHa down, and PySCF's own stability analysis agrees: following it reaches
+// -31.3101801842 (the oracle script now follows it), ours to 1e-10.  Measured: 8 + 19 iterations, one kick.
 TEST(LOWQVB_O2, HF_M3_MatchesPySCF)
 {
-    EXPECT_NEAR(HFUnderPP(MakeO2(), {.multiplicity=3, .molecule={.basis="valence_lowq_vb"}}, "O2 triplet"), -31.3099453627, kHFPPvsPySCF);
+    EXPECT_NEAR(HFUnderPP(MakeO2(), {.multiplicity=3, .molecule={.basis="valence_lowq_vb"}}, "O2 triplet"), -31.3101801842, kHFPPvsPySCF);
 }
 TEST(MOLOPT_Hydroxide, HF_MatchesPySCF)
 {

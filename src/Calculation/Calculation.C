@@ -33,6 +33,7 @@ import qchem.Reporting;         // report::TimingWindow: the run's own timing br
 export import qchem.SCFParams;  // SCFParams (Converge's edit argument)
 import qchem.LASolver.NearNullSubspace;  // NearNullSubspace: the nnW column's directions (NearNullTrace)
 import qchem.OrthoDropFloorPolicy;      // policy::OrthoFloorInputs: what each kind states about its frames' floor
+import qchem.MinimumCheckPolicy;        // policy::MinimumCheckReading: CheckMinimum's answer, StepOffSaddle's input (M3, M4)
 export import qchem.LASolver.Blocked;  // Blocked_LASolver, OrthoChoice: CalculationImp's frames and the hook every kind answers
 export import qchem.Setup;      // Setup (a stage's optional setup) + RunOptions (Converge's settings, the checkpoint path) + SCFRecipe
 
@@ -920,6 +921,17 @@ protected:
     //! After the whole schedule, or a single \c Converge (a one-stage schedule): a pilot the kind runs once, at the final stage's density
     //! (the solid's raster pilot; the molecule's mesh pilot runs inside its \c RunStage).  Nothing by default.
     virtual void FinishSchedule(const SCFParams& last) {(void)last;}
+    //! \brief After EACH stage converged (user ruling 2026-12-20: every stage end), before \c LeaveStage: is the state a MINIMUM? (policy MinimumCheck, \c RunOptions::minimumCheck;
+    //! doc/MinimumCheckPlan.md M3).  The molecule checks; the base files a "not checked" row only when the option is STATED true (the
+    //! kind's check is not built yet), and nothing otherwise.
+    virtual std::optional<policy::MinimumCheckReading> CheckMinimum(const SCFParams& params);   //!< nullopt: not checked (the row says why)
+    //! \brief M4 (doc/MinimumCheckPlan.md; user ruling 2026-12-20: an internal saddle is STEPPED and the stage continues): rotate the converged
+    //! orbitals along the saddle's soft direction \a r.lowest by the angle an energy line search picks, and hand that density to the next
+    //! \c ConvergeStage as its start.  FALSE when the kind cannot step (nothing built for it yet: the base) or no trial lowered E; either way
+    //! its policy row says so.  Called only on the FINAL stage of a schedule (an intermediate saddle warns: the next stage re-examines it).
+    virtual bool StepOffSaddle(const policy::MinimumCheckReading& r, const SCFParams& params, size_t kick) {(void)r; (void)params; (void)kick; return false;}
+    //! The final stage's check, and its steps off an internal saddle: at most \c MinimumCheckParams::maxKicks per stage (a named SAFETY cap).
+    void CheckFinalMinimum(const SCFParams& params);
     //!@}
 
     //! \name THE RUN'S GRAPH, TYPED: THE HAMILTONIAN AND THE ITERATOR OVER IT (OOD-SOLID V-CALC-IMP placement N)

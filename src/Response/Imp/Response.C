@@ -8,6 +8,7 @@ import qchem.ScalarFunction;
 import qchem.BasisSet.OrbitalImageSource;          // M_g(k): an op on a Bloch orbital block (KAxisPlan P4)
 import qchem.Symmetry.Lattice_3D.BlochOperationRep; // ImageOfK
 import qchem.Blaze;
+import qchem.Blocked_CD;                 // tBlocked_CD: MakeRotatedDensity's whole density
 
 namespace qchem::Response
 {
@@ -218,6 +219,69 @@ template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const 
     });
     return OrbitalFrame<T>(ref, std::move(blocks));
 }
+namespace
+{
+//! exp(X) for a real antisymmetric X by scaling and squaring: the series on X / 2^s (norm <= 1/2, terms below 1e-17 within ~20), squared
+//! s times.  Exact to roundoff for the rotations a line search tries (|t X| of order 1).
+rmat_t ExpAntisymmetric(const rmat_t& X)
+{
+    const size_t m=X.rows();
+    double norm=0.0; for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) norm=std::max(norm, std::abs(X(i,j)));
+    norm*=double(m);   // >= the 2-norm
+    int s=0; while (norm>0.5) { norm*=0.5; s++; }
+    const rmat_t A=X*std::ldexp(1.0, -s);
+    rmat_t U(m, m, 0.0), term(m, m, 0.0);
+    for (size_t i=0;i<m;i++) {U(i,i)=1.0; term(i,i)=1.0;}
+    for (int k=1; k<40; ++k)
+    {
+        term=term*A/double(k);
+        U+=term;
+        double tn=0.0; for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) tn=std::max(tn, std::abs(term(i,j)));
+        if (!(tn>1e-18)) break;   // NaN-safe: a NaN term ends the series, and the NaN stays in U
+    }
+    for (int k=0;k<s;k++) U=U*U;
+    return U;
+}
+} // namespace
+
+std::unique_ptr<ChargeDensity::rDM_CD> MakeRotatedDensity(const Reference& ref, const WaveFunction::tWaveFunction<double>& wf,
+                                                          const SpatialBlockedMatrix& S, const ChargeDensity::DensityMaker& maker,
+                                                          const vec_t<double>& y, double t)
+{
+    const std::vector<OrbitalRotation> rot=ref.OrbitalRotations();
+    if (y.size()!=rot.size()) throw std::invalid_argument("Response::MakeRotatedDensity: y has "+std::to_string(y.size())+" components for "+std::to_string(rot.size())+" rotations");
+    auto cd=std::make_unique<ChargeDensity::tBlocked_CD<double>>();
+    size_t b=0;
+    ForEachBlock(wf, [&]<class U>(const Irrep& ir, const Orbitals::TOrbitals<U>& os)
+    {
+        if constexpr (!std::is_same_v<U,double>)
+            throw std::logic_error("Response::MakeRotatedDensity: a complex orbital block (the real rotation serves real blocks; M6 builds the complex one)");
+        else
+        {
+            const auto* bs=dynamic_cast<const ChargeDensity::tobs_t<double>*>(os.GetBasisSet());   // abstract -> abstract
+            if (!bs) throw std::logic_error("Response::MakeRotatedDensity: an orbital block that is not an Orbital_1E_IBS");
+            const size_t n=bs->GetNumFunctions(), m=os.GetNumOrbitals();
+            const rmat_t C=Coefficients(os, n);
+            rvec_t occ(m); size_t p=0;
+            for (const auto* o : os.Iterate()) occ[p++]=o->GetOccupation();
+            rmat_t X(m, m, 0.0);
+            for (size_t k=0;k<rot.size();k++)
+                if (rot[k].block==b) { const double kappa=t*y[k]/std::sqrt(rot[k].weight); X(rot[k].a, rot[k].i)+=kappa; X(rot[k].i, rot[k].a)-=kappa; }
+            const rmat_t CU=C*ExpAntisymmetric(X);
+            hmat_t<double> D(n);
+            for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
+            {
+                double d=0.0;
+                for (size_t q=0;q<m;q++) if (occ[q]!=0.0) d+=occ[q]*CU(i,q)*CU(j,q);
+                D(i,j)=d;
+            }
+            cd->Insert(maker.Make<double>(std::move(D), bs, S.template Of<double>()[SpatialIrrep(bs->GetSymt())], ir), ir);
+        }
+        b++;
+    });
+    return cd;
+}
+
 template OrbitalFrame<double> MakeOrbitalFrame<double>(const Reference&, const WaveFunction::tWaveFunction<double>&, const SpatialBlockedMatrix&);
 template OrbitalFrame<dcmplx> MakeOrbitalFrame<dcmplx>(const Reference&, const WaveFunction::tWaveFunction<dcmplx>&, const SpatialBlockedMatrix&);
 
