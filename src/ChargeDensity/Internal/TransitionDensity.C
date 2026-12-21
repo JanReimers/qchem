@@ -44,6 +44,8 @@ public:
     virtual Projections Project(const BasisSet::PairProjector<double>& p) const override {return static_cast<const Self&>(*this).Operand()->Project(p);}
     virtual void AccumulateDirectAll  (tBlockedMatrixBuilder<double>& Jall) const override {Sweep().AccumulateDirectAll(Jall);}
     virtual void AccumulateExchangeAll(tBlockedMatrixBuilder<double>& Kall) const override {Sweep().AccumulateExchangeAll(Kall);}
+    virtual bool AccumulateDirectBoundAll  (tBlockedMatrixBuilder<double>& Jall) const override {return Sweep().AccumulateDirectBoundAll(Jall);}
+    virtual bool AccumulateExchangeBoundAll(tBlockedMatrixBuilder<double>& Kall) const override {return Sweep().AccumulateExchangeBoundAll(Kall);}
     virtual rvec3vec_t DirectPullback  (const Structure* st) const override {return Sweep().DirectPullback(st);}
     virtual rvec3vec_t ExchangePullback(const Structure* st) const override {return Sweep().ExchangePullback(st);}
 private:

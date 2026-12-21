@@ -167,6 +167,38 @@ template <class Leaf> void IrrepCD_HFPair<Leaf>::CompleteExchangePair(rsmat_t& K
     bs_i->AccumulateExchangeBoth(Ki,Kj,Di,self().itsDensityMatrix,bs_j);
 }
 
+// THE ROUNDOFF-BOUND TWINS (OpenWork row 381; user ruling 2026-12-20): the same hand-over as the contraction, with magnitudes.  The
+// diagonal pair hands the basis this block on both sides (cd == this: only Ji is fed).  Both blocks empty: nothing to add, and that is
+// an answer (true), not an unavailable bound.
+template <class Leaf> bool IrrepCD_HFPair<Leaf>::AccumulateDirectBoundBoth(rsmat_t& Ji, rsmat_t& Jj, const tHF_Pair_CD<double>& other) const
+{
+    const rohfbs_t* bs_i=&RequireFace<rohfbs_t>(self().itsBasisSet, "IrrepCD::AccumulateDirectBoundBoth", "basis "+self().itsBasisSet->GetID());
+    const rsmat_t absDi=blazem::abs(self().itsDensityMatrix);
+    if (&other==this) return self().IsZero() || bs_i->AccumulateDirectBoundBoth(Ji,Ji,absDi,absDi,bs_i);
+    return other.CompleteDirectBoundPair(Ji,Jj,absDi,bs_i);
+}
+template <class Leaf> bool IrrepCD_HFPair<Leaf>::AccumulateExchangeBoundBoth(rsmat_t& Ki, rsmat_t& Kj, const tHF_Pair_CD<double>& other) const
+{
+    const rohfbs_t* bs_i=&RequireFace<rohfbs_t>(self().itsBasisSet, "IrrepCD::AccumulateExchangeBoundBoth", "basis "+self().itsBasisSet->GetID());
+    const rsmat_t absDi=blazem::abs(self().itsDensityMatrix);
+    if (&other==this) return self().IsZero() || bs_i->AccumulateExchangeBoundBoth(Ki,Ki,absDi,absDi,bs_i);
+    return other.CompleteExchangeBoundPair(Ki,Kj,absDi,bs_i);
+}
+template <class Leaf> bool IrrepCD_HFPair<Leaf>::CompleteDirectBoundPair(rsmat_t& Ji, rsmat_t& Jj, const rsmat_t& absDi,
+                                                                         const BasisSet::Orbital_HF_IBS<double>* bs_i) const
+{
+    if (blazem::isZero(absDi) && self().IsZero()) return true;
+    const rohfbs_t* bs_j=&RequireFace<rohfbs_t>(self().itsBasisSet, "IrrepCD::CompleteDirectBoundPair", "basis "+self().itsBasisSet->GetID());
+    return bs_i->AccumulateDirectBoundBoth(Ji,Jj,absDi,blazem::abs(self().itsDensityMatrix),bs_j);
+}
+template <class Leaf> bool IrrepCD_HFPair<Leaf>::CompleteExchangeBoundPair(rsmat_t& Ki, rsmat_t& Kj, const rsmat_t& absDi,
+                                                                           const BasisSet::Orbital_HF_IBS<double>* bs_i) const
+{
+    if (blazem::isZero(absDi) && self().IsZero()) return true;
+    const rohfbs_t* bs_j=&RequireFace<rohfbs_t>(self().itsBasisSet, "IrrepCD::CompleteExchangeBoundPair", "basis "+self().itsBasisSet->GetID());
+    return bs_i->AccumulateExchangeBoundBoth(Ki,Kj,absDi,blazem::abs(self().itsDensityMatrix),bs_j);
+}
+
 //------------------------------------------------------------------------------
 //
 //  Required by fitting routines.

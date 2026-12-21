@@ -101,6 +101,26 @@ template <class T> void Orbital_ERI4_IBS<T>::AccumulateExchangeBoth(rsmat_t& Ki,
     else                                      e.Exchange(*this).ScatterBoth(Kj,Ki,Dj,Di);  // canonical (cd,this): swap
 }
 
+// The roundoff-bound twins: the same canonical fetch and swap, the |g| loops of ERI4.  The diagonal pair (cd == this) feeds Ji alone.
+template <class T> bool Orbital_ERI4_IBS<T>::AccumulateDirectBoundBoth(rsmat_t& Ji, rsmat_t& Jj, const smat_t<T>& absDi, const smat_t<T>& absDj,
+                                                                       const Orbital_HF_IBS<T>* cd) const
+{
+    const Orbital_ERI4_IBS<T>& e=Substrate(cd);
+    if (&e==this)                 Direct(e).MatMulAbs(Ji,absDj);
+    else if (IsCanonical(e))      Direct(e).ScatterBothAbs(Ji,Jj,absDi,absDj);
+    else                          e.Direct(*this).ScatterBothAbs(Jj,Ji,absDj,absDi);
+    return true;
+}
+template <class T> bool Orbital_ERI4_IBS<T>::AccumulateExchangeBoundBoth(rsmat_t& Ki, rsmat_t& Kj, const smat_t<T>& absDi, const smat_t<T>& absDj,
+                                                                         const Orbital_HF_IBS<T>* cd) const
+{
+    const Orbital_ERI4_IBS<T>& e=Substrate(cd);
+    if (&e==this)                 Exchange(e).MatMulAbs(Ki,absDj);
+    else if (IsCanonical(e))      Exchange(e).ScatterBothAbs(Ki,Kj,absDi,absDj);
+    else                          e.Exchange(*this).ScatterBothAbs(Kj,Ki,absDj,absDi);
+    return true;
+}
+
 template class Orbital_ERI4_IBS<double>;
 
 } //namespace

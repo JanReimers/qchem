@@ -16,6 +16,7 @@ import qchem.PeriodicTable;          // RelativeHFError
 import qchem.Tests.AtomHarness;      // UnPolHFCase, UnPolHFCases, UnPolHFParams, UnPolHFCaseName
 import qchem.Policy;                 // policy::Rows (the FDFloor row)
 import qchem.Reporting;              // report::Run, CurrentRunReport
+import qchem.SCFCap;                 // BoundedSCF (a run deliberately under its J/K floor)
 // Named using-declarations, not `using namespace qchem`: the fixture is `Atom` (the test grammar's all-default axis point), which the
 // directive would make ambiguous with qchem::Atom (the one-atom structure).
 using qchem::AtomCalculation; using qchem::AtomSetup; using qchem::AtomType; using qchem::BasisSetAccuracy; using qchem::SCFParams;
@@ -58,9 +59,9 @@ TEST(SL_Li_q1, LandsJustAboveTheHFLimit)
 // minFD of 1e-11 is unreachable: before the ruling the run went to its cap.  Now the gate is max(MinFD, floor), the floor the calibrated
 // rigorous bound (SCFAccelerators::FDFloor), so the run CONVERGES at the floor and files policy FDFloor (verdict warn) saying MinFD was
 // unreachable.  The energy is the minFD 1e-8 run's to the floor's second-order scale (|dE| ~ [F,D]^2/gap, far below 1e-10).
-static void ConvergesAtTheFDFloor(int Z, const char* name)
+static void ConvergesAtTheFDFloor(int Z, const char* name, AtomType type)
 {
-    auto opts=[](double minFD){ qchem::RunOptions o{.spin=SpinGroup::UnPolarized, .model=Model::HF, .atom={.type=AtomType::Gaussian, .basisPool=High}};
+    auto opts=[type](double minFD){ qchem::RunOptions o{.spin=SpinGroup::UnPolarized, .model=Model::HF, .atom={.type=type, .basisPool=High}};
                                 o.scf.MinFD=minFD; return o; };
     qchem::report::Run run(std::string(name)+" FD floor");
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, opts(1e-11))).TakeValue();
@@ -70,8 +71,10 @@ static void ConvergesAtTheFDFloor(int Z, const char* name)
     for (const auto& r : rows)
     {
         const double floor=r["detail"]["floor"].get<double>();
-        printf("  %s: converged at the [F,D] floor %.3e (rigorous transform %.3e x eta %.1e)\n", name, floor,
-               r["detail"]["rigorousTransform"].get<double>(), r["detail"]["etaTransform"].get<double>());
+        printf("  %s: converged at the [F,D] floor %.3e (rigorous transform %.3e x eta %.1e; J/K bound %.3e, reported only)\n", name, floor,
+               r["detail"]["rigorousTransform"].get<double>(), r["detail"]["etaTransform"].get<double>(),
+               r["detail"]["rigorousContraction"].get<double>());
+        EXPECT_TRUE(r["detail"]["contractionBounded"].get<bool>()) << "an ERI4 pool bounds its J/K contraction";
         EXPECT_EQ(r["verdict"].get<std::string>(), "warn");
         EXPECT_GT(floor, 1e-11) << "the floor governed, so it lies above the stated MinFD";
         EXPECT_LT(floor, 1e-6)  << "a floor this high is not roundoff: the bound or its calibration is broken";
@@ -80,9 +83,48 @@ static void ConvergesAtTheFDFloor(int Z, const char* name)
     ASSERT_TRUE(ref->Converge());
     printf("  %s: E(floor) %.12f  E(minFD 1e-8) %.12f  diff %.2e\n", name, calc->Energy(), ref->Energy(), calc->Energy()-ref->Energy());
     EXPECT_NEAR(calc->Energy(), ref->Energy(), 1e-9*std::fabs(ref->Energy())) << "two stops near the floor, one fixed point";
+    // On the Gaussian pool the transform's floor carries the floor and lies above the J/K estimate (Kr 9.7e-9 under 1.5e-8, Xe 3.2e-8 under
+    // 4.0e-8), so neither stop is warned of its J/K roundoff: the trigger is the gate, not MinFD (lane H 2026-12-21).
+    EXPECT_TRUE(qchem::policy::Rows(qchem::report::CurrentRunReport(), "FDFloorContraction").empty())
+        << name << ": a J/K estimate under the governing transform floor is not warned";
 }
-TEST(SG_Kr, ConvergesAtTheFDFloorUnderAnUnreachableMinFD) {ConvergesAtTheFDFloor(36, "Kr");}
-TEST(SG_Xe, ConvergesAtTheFDFloorUnderAnUnreachableMinFD) {ConvergesAtTheFDFloor(54, "Xe");}
+TEST(SG_Kr, ConvergesAtTheFDFloorUnderAnUnreachableMinFD) {ConvergesAtTheFDFloor(36, "Kr Gaussian", AtomType::Gaussian);}
+TEST(SG_Xe, ConvergesAtTheFDFloorUnderAnUnreachableMinFD) {ConvergesAtTheFDFloor(54, "Xe Gaussian", AtomType::Gaussian);}
+// THE SLATER POOL: there the J/K CONTRACTION carries the floor (the transform's calibrated bound sits ~3x under it), and the J/K part is
+// REPORTED AND WARNED, never in the gate (user ruling 2026-12-20, "(c) reported and warned, not deciding the stop.": one J/K scale spans 50x
+// across basis families, OpenWork row 381's sibling).  So the claims are: under its J/K floor a run WARNS (policy FDFloorContraction,
+// naming the likely floor and the fix) -- deliberately bounded, since it may cap; at a reachable MinFD it converges with no floor row.
+static qchem::RunOptions SlaterHF(double minFD, size_t nMax)
+{
+    qchem::RunOptions o{.spin=SpinGroup::UnPolarized, .model=Model::HF, .atom={.type=AtomType::Slater, .basisPool=High}};
+    o.scf.MinFD=minFD; o.scf.NMaxIter=nMax; return o;
+}
+static void WarnsOfItsJKFloor(int Z, const char* name)
+{
+    qchem::report::Run run(std::string(name)+" J/K floor warning");
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, SlaterHF(1e-11, 40))).TakeValue();
+    { qchem::BoundedSCF bounded("minFD 1e-11 lies under the Slater pool's J/K-carried floor (~1e-8): the run may cap; the claim is the warning");
+      (void)calc->Converge(); }
+    const auto rows=qchem::policy::Rows(qchem::report::CurrentRunReport(), "FDFloorContraction");
+    ASSERT_FALSE(rows.empty()) << name << ": a MinFD under the J/K contraction's indicative floor is warned (policy FDFloorContraction)";
+    const double likely=rows.back()["detail"]["likelyFloor"].get<double>();
+    printf("  %s: warned, the J/K roundoff may hold [F,D] near %.2e\n", name, likely);
+    EXPECT_EQ(rows.back()["verdict"].get<std::string>(), "warn");
+    EXPECT_GT(likely, 1e-11) << "the warning fires only for a floor above MinFD";
+    EXPECT_LT(likely, 1e-5)  << "an indicative floor this high is not roundoff";
+    EXPECT_NE(rows.back()["reason"].get<std::string>().find("To fix this, please state MinFD >="), std::string::npos);
+}
+TEST(SL_Kr, WarnsOfItsJKFloorUnderAnUnreachableMinFD) {WarnsOfItsJKFloor(36, "Kr Slater");}
+TEST(SL_Xe, WarnsOfItsJKFloorUnderAnUnreachableMinFD) {WarnsOfItsJKFloor(54, "Xe Slater");}
+TEST(SL_Xe, ConvergesWithNoFloorRowAtAReachableMinFD)
+{
+    qchem::report::Run run("Xe Slater reachable MinFD");
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(54, 0, SlaterHF(1e-6, 100))).TakeValue();
+    ASSERT_TRUE(calc->Converge());
+    const auto& rep=qchem::report::CurrentRunReport();
+    EXPECT_TRUE(qchem::policy::Rows(rep, "FDFloorContraction").empty()) << "MinFD 1e-6 lies above the J/K indicative floor: no warning";
+    EXPECT_TRUE(qchem::policy::Rows(rep, "FDFloor").empty())            << "MinFD 1e-6 lies above the transform floor: it governed nothing";
+}
 
 #ifdef DEBUG
 #define LOW

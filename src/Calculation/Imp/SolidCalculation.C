@@ -2092,6 +2092,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")
     policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     policy::ReportFDFloor(Iterator()->FDFloorAtStop(), params.MinFD);   // a stop the [F,D] roundoff floor governed (OpenWork row 381)
+    policy::ReportFDFloorContraction(Iterator()->LastFDFloor(), params.MinFD);   // the J/K share: reported and warned (ruling (c))
     ReportStageSymmetryHealth();   // a degenerate level split by integers (warn + advise), and a flat-direction stop
     DropStandingGraph();   // it iterated: a schedule's stage 0 no longer finds this graph standing
     if (itsImp->samplingScfWorst>1.0)   // never silent: reported here, acted on (once) at the next SCF boundary

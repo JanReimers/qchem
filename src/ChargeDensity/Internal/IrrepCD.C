@@ -55,6 +55,10 @@ public:
                                         const BasisSet::Orbital_HF_IBS<double>* bs_i) const;
     virtual void CompleteExchangePair  (rsmat_t& Ki, rsmat_t& Kj, const rsmat_t& Di,
                                         const BasisSet::Orbital_HF_IBS<double>* bs_i) const;
+    virtual bool AccumulateDirectBoundBoth  (rsmat_t& Ji, rsmat_t& Jj, const tHF_Pair_CD<double>& other) const;
+    virtual bool AccumulateExchangeBoundBoth(rsmat_t& Ki, rsmat_t& Kj, const tHF_Pair_CD<double>& other) const;
+    virtual bool CompleteDirectBoundPair    (rsmat_t& Ji, rsmat_t& Jj, const rsmat_t& absDi, const BasisSet::Orbital_HF_IBS<double>* bs_i) const;
+    virtual bool CompleteExchangeBoundPair  (rsmat_t& Ki, rsmat_t& Kj, const rsmat_t& absDi, const BasisSet::Orbital_HF_IBS<double>* bs_i) const;
     virtual rvec3vec_t DirectPullbackWith      (const tHF_Pair_CD<double>& other, const Structure* st) const;
     virtual rvec3vec_t ExchangePullbackWith    (const tHF_Pair_CD<double>& other, const Structure* st) const;
     virtual rvec3vec_t CompleteDirectPullback  (const rsmat_t& Di, const BasisSet::Orbital_HF_IBS<double>* bs_i, const Structure* st) const;

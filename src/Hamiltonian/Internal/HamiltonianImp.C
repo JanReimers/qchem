@@ -102,6 +102,7 @@ public:
 
     using tHamiltonian<T>::MakeMatrix;   // keep the base 3-arg (null-basis) convenience overload visible
     virtual hmat_t<T>       MakeMatrix(const tobs_t<T>*,const Spin& S,const ρ*,const tbs_t<T>* wholeBasis) const override;
+    virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const tbs_t<T>* wholeBasis, const Spin& s, const ρ* cd) const override;
     //! The REAL-BLOCK assembly lives in \c HamiltonianImp_RealBlock (a base on the complex instantiation only).
     virtual EnergyBreakdown GetTotalEnergy  (const tDM_CD<T>* ) const override;
     virtual std::vector<TermEnergy>     MakeTermEnergies(const tDM_CD<T>*) const override;

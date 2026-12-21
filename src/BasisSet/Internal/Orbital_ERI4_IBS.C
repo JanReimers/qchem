@@ -46,6 +46,10 @@ public:
                                       const Orbital_HF_IBS<T>* cd) const;
     virtual void AccumulateExchangeBoth(rsmat_t& Ki, rsmat_t& Kj, const smat_t<T>& Di, const smat_t<T>& Dj,
                                         const Orbital_HF_IBS<T>* cd) const;
+    virtual bool AccumulateDirectBoundBoth  (rsmat_t& Ji, rsmat_t& Jj, const smat_t<T>& absDi, const smat_t<T>& absDj,
+                                             const Orbital_HF_IBS<T>* cd) const;
+    virtual bool AccumulateExchangeBoundBoth(rsmat_t& Ki, rsmat_t& Kj, const smat_t<T>& absDi, const smat_t<T>& absDj,
+                                             const Orbital_HF_IBS<T>* cd) const;
 protected:
     //! Cross-cast a contraction-face partner down to the ERI4 substrate (abstract base to abstract
     //! base, the sanctioned direction).  THROWS, naming both bases, if the partner has no ERI4 face:

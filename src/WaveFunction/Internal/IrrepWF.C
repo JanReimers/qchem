@@ -50,7 +50,8 @@ public:
     template <class TRun> double GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<TRun>&) const;
     //! This block's [F,D] roundoff floor (\c tSCFWaveFunction::FDFloor): the transform's bound at the last build's itsF and the current D',
     //! and the terms' own roundoff bound at \a H carried to the same measure.
-    template <class TRun> SCFAccelerators::FDFloor FDFloorAt(const qchem::Hamiltonian::tHamiltonianAt<TRun>&) const;
+    //! \a termBound: the Hamiltonian's \c MakeRoundoffBound for this block's spin (keyed by spatial irrep; empty optional = unavailable).
+    SCFAccelerators::FDFloor FDFloorAt(const std::optional<tBlockedMatrix<double>>& termBound) const;
     //! \name THE BLOCKED STEP (stage c2): the next-orbitals step split at its diagonalisation, so the composite solves every block's F'
     //! in ONE \c Blocked_LASolver::SolveOrtho.  \c DiagonalisingFock() first; then \c TakeDiagonalised with that F''s solution, or
     //! \c SelfStep when it gave nothing (a geodesic).

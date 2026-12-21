@@ -42,12 +42,16 @@ template <class Comp> class Blocked_HFSystem : public virtual tHF_System_CD<doub
 public:
     virtual void AccumulateDirectAll  (tBlockedMatrixBuilder<double>& Jall) const;
     virtual void AccumulateExchangeAll(tBlockedMatrixBuilder<double>& Kall) const;
+    virtual bool AccumulateDirectBoundAll  (tBlockedMatrixBuilder<double>& Jall) const;
+    virtual bool AccumulateExchangeBoundAll(tBlockedMatrixBuilder<double>& Kall) const;
     virtual rvec3vec_t DirectPullback  (const Structure* st) const;
     virtual rvec3vec_t ExchangePullback(const Structure* st) const;
 private:
     const Comp& self() const {return static_cast<const Comp&>(*this);}
     //! The pullbacks' one body: every ordered pair of blocks through the pair protocol.
     rvec3vec_t PairPullback(const Structure* st, bool exchange) const;
+    //! The bound twins' one body: one spin group's canonical-pair loop with magnitudes; false when the group's basis cannot give it.
+    bool SweepGroupBound(size_t begin, size_t end, tBlockedMatrixBuilder<double>& Fall, bool exchange) const;
     //! One spin group's sweep (blocks begin..end of the walk) into \a Fall -- Coulomb or exchange.
     void SweepGroup(size_t begin, size_t end, tBlockedMatrixBuilder<double>& Fall, bool exchange) const;
 };
