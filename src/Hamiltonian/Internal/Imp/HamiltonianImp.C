@@ -112,28 +112,43 @@ private:
     const tbs_t<T>*                                         itsWholeBasis;
 };
 
-//! Collect \a t's response capability, or its description into \a missing.
-template <class T> void CollectResponse(const TermView<T>& t, std::vector<const tResponse_HT<T>*>& out, std::ostringstream& missing)
+//! Collect \a t's response capability, or its gap (its roles and its own description) into \a missing.
+template <class T> void CollectResponse(const TermView<T>& t, std::vector<const tResponse_HT<T>*>& out, TermGaps& missing)
 {
-    if (auto* r=t.template As<tResponse_HT<T>>()) {out.push_back(r); return;}
     std::ostringstream name;
     t.Write(name);
-    missing << "\n    " << name.str();
+    auto* r=t.template As<tResponse_HT<T>>();
+    if (!r) {missing.push_back({t.Role(), name.str()+": no response (the term has no tResponse_HT capability yet)"}); return;}
+    if (std::string why=r->MissingδF_δD(); !why.empty()) {missing.push_back({t.Role(), name.str()+": "+why}); return;}
+    out.push_back(r);
 }
 
 } // namespace
 
-// Static terms are never asked: they do not depend on D.  Every DYNAMIC term must answer (ruling Q2).
+// Static terms are never asked: they do not depend on D.  Every DYNAMIC term must answer (ruling Q2).  ONE walk, shared by the
+// question (MissingδF_δD) and the build (MakeResponseKernel), so the two cannot disagree.
+template <class T> TermGaps tHamiltonianImp<T>::MissingδF_δD() const
+{
+    std::vector<const tResponse_HT<T>*> terms;
+    TermGaps missing;
+    ForEachTerm([&](const TermView<T>& t){ if (t.GetFamily()!=TermView<T>::Family::Static) CollectResponse<T>(t, terms, missing); });
+    return missing;
+}
+
 template <class T> std::unique_ptr<ResponseKernel<T>> tHamiltonianImp<T>::MakeResponseKernel(const tbs_t<T>* wholeBasis,
                                                                                             const ρ* D0) const
 {
     std::vector<const tResponse_HT<T>*> terms;
-    std::ostringstream missing;
+    TermGaps missing;
     ForEachTerm([&](const TermView<T>& t){ if (t.GetFamily()!=TermView<T>::Family::Static) CollectResponse<T>(t, terms, missing); });
-    if (!missing.str().empty())
+    if (!missing.empty())
+    {
+        std::string why;
+        for (const TermGap& g : missing) why+="\n    "+g.why;
         throw std::logic_error("Hamiltonian::MakeResponseKernel: these density-dependent terms cannot be linearised "
-                               "yet (no tResponse_HT capability), so this Hamiltonian has no response kernel:"
-                               + missing.str());
+                               "(MissingδF_δD() says so), so this Hamiltonian has no response kernel:"
+                               + why);
+    }
     return std::make_unique<FoldedResponseKernel<T>>(terms, wholeBasis, D0);
 }
 

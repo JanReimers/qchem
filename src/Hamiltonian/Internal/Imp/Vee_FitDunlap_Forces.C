@@ -21,7 +21,7 @@ import qchem.BasisSet.Orbital_DFT_IBS;   // the block's DFT face (what the fitte
 namespace qchem::Hamiltonian
 {
 
-std::string Vee_FitDunlap::MissingGradient(const tbs_t<double>* bs, const Structure*) const
+std::string Vee_FitDunlap::MissingdE_dR(const tbs_t<double>* bs, const Structure*) const
 {
     if (!bs) return "Vee_FitDunlap: no basis to differentiate";
     for (const auto* b : bs->template Iterate<robs_t>())
@@ -38,10 +38,10 @@ std::string Vee_FitDunlap::MissingGradient(const tbs_t<double>* bs, const Struct
 rvec3vec_t Vee_FitDunlap::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const auto* dft=dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>*>(bs);
-    if (!dft) throw std::logic_error("Vee_FitDunlap::Pullback: the block has no DFT tier (MissingGradients() names it before a force is asked)");
+    if (!dft) throw std::logic_error("Vee_FitDunlap::Pullback: the block has no DFT tier (MissingdE_dR() names it before a force is asked)");
     const hmat_t<double>& D=LentMatrix<double>(w.Lend(), "Vee_FitDunlap::Pullback");   // a borrower (ruling (b) 2026-12-19), until the Hartree step
     const auto r=itsFit->MakeRepulsionPullback(*dft, D, st);
-    if (!r) throw std::logic_error("Vee_FitDunlap::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+    if (!r) throw std::logic_error("Vee_FitDunlap::Pullback: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
     return *r;
 }
 
@@ -50,7 +50,7 @@ void Vee_FitDunlap::AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* s
     RequireFitFor(DensityID(D));   // a READ: c is the fit the refresh made of this D (tHamiltonianAt ran it)
     const rvec3vec_t g3=D->DM_Pullback(this, st);                        // Σ D c ∂(ij|k)/∂R
     const auto g2=itsFit->MakeSelfRepulsionPullback(st);                  // ½ Σ c c ∂(k|l)/∂R (the fitter's, scaled as SelfRepulsion)
-    if (!g2) throw std::logic_error("Vee_FitDunlap::AddForces: "+g2.Error().why+" (MissingGradients() names it before a force is asked)");
+    if (!g2) throw std::logic_error("Vee_FitDunlap::AddForces: "+g2.Error().why+" (MissingdE_dR() names it before a force is asked)");
     if (g3.size()!=F.size() || g2->size()!=F.size())
         throw std::logic_error("Vee_FitDunlap::AddForces: the pullbacks and the force array differ in atom count");
     for (size_t A=0;A<F.size();A++) F[A]-=g3[A]-(*g2)[A];

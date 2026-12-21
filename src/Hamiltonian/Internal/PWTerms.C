@@ -71,12 +71,12 @@ class Ven_PP_Short
 {
 public:
     // The force (GeometryOptimizationPlan §13.2; lane B): the structure-factor Hellmann-Feynman term, Imp/PWTerms_PP_Forces.C.
-    virtual std::string MissingGradient(const tbs_t<dcmplx>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<dcmplx>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const cDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     // The virial (CellHalf_Design §5; lane H): each block's Orbital_PP_IBS virial, plus a local half's G=0 alignment, Imp/PWTerms_PP_Virials.C.
-    virtual std::string MissingVirial(const tbs_t<dcmplx>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure* st) const override;
     virtual void        AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const override;
     virtual rmat3d_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     virtual rmat3d_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
@@ -139,12 +139,12 @@ class Ven_PP_NonLocal
 {
 public:
     // The force (GeometryOptimizationPlan §13.2; lane B): the structure-factor Hellmann-Feynman term, Imp/PWTerms_PP_Forces.C.
-    virtual std::string MissingGradient(const tbs_t<dcmplx>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<dcmplx>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const cDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     // The virial (CellHalf_Design §5; lane H): each block's Orbital_PP_IBS virial, plus a local half's G=0 alignment, Imp/PWTerms_PP_Virials.C.
-    virtual std::string MissingVirial(const tbs_t<dcmplx>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure* st) const override;
     virtual void        AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const override;
     virtual rmat3d_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     virtual rmat3d_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
@@ -220,12 +220,12 @@ public:
     virtual TermRangeAudit AuditRange(const cobs_t* bs, const Spin& s, const mat_t<dcmplx>& v, const rvec_t& l) const override;
     virtual TermRangeAudit AuditRange(const robs_t* bs, const Spin& s, const mat_t<double>& v, const rvec_t& l) const override;
     // The force (GeometryOptimizationPlan §13.2; lane B): the structure-factor Hellmann-Feynman term, Imp/PWTerms_PP_Forces.C.
-    virtual std::string MissingGradient(const tbs_t<dcmplx>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<dcmplx>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const cDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     // The virial (CellHalf_Design §5; lane H): each block's Orbital_PP_IBS virial, plus a local half's G=0 alignment, Imp/PWTerms_PP_Virials.C.
-    virtual std::string MissingVirial(const tbs_t<dcmplx>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dε(const tbs_t<dcmplx>* bs, const Structure* st) const override;
     virtual void        AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const override;
     virtual rmat3d_t    Virial(const cobs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
     virtual rmat3d_t    Virial(const robs_t* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override;
@@ -361,7 +361,7 @@ public:
     //! do not stay fractional refuses: \c HasDilationVirial), plus every block's orbital side (\c MakeMatrixVirial at the fixed v the refresh
     //! built for D; a plane-wave block: an exact zero).
     //!@{
-    virtual std::string MissingVirial(const tbs_t<T>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override;
     virtual void        AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override;
     virtual rmat3d_t    Virial(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return VirialBlock<T>(bs, s, w, st);}
@@ -375,9 +375,9 @@ public:
     //! sampler's \c Rho of D, whose \c Matrix is its exact adjoint; so at fixed D, \f$\partial E_{xc}/\partial R
     //! = \mathrm{Re\,Tr}(D\,\partial_R\,\mathrm{Matrix}(v))\f$ at the FIXED \f$v=\partial e/\partial\rho\f$ -- the sampler's
     //! \c MakeMatrixPullback, block by block and spin by spin, with the v the refresh built for D.  A plane-wave block's is an exact
-    //! zero; the δ and raw-raster routes refuse by name (a MissingGradients() entry, never a silent zero).
+    //! zero; the δ and raw-raster routes refuse by name (a MissingdE_dR() entry, never a silent zero).
     //!@{
-    virtual std::string MissingGradient(const tbs_t<T>* bs, const Structure* st) const override;
+    virtual std::string MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return PullbackBlock<T>(bs, s, w, st);}
@@ -416,6 +416,7 @@ public:
     //! a molecule's real q = 0 δρ, a solid's complex Bloch-q one in the sampler's own representation (f_xc is periodic, so the pointwise
     //! product is too).
     virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>*, const ρ* D0) const override;
+    virtual std::string MissingδF_δD() const override;
 protected:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>*, const Spin&, DensityID) const override;
     friend class Vxc_DFT_BlochFaces<tVxc_DFT<T>>;

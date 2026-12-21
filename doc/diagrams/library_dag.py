@@ -8,7 +8,9 @@ Usage (from the repo root, with a configured build tree):
 The edges are CMake's direct target_link_libraries edges between qc* targets (plus the qchem target, which holds Calculation
 and SCFIterator).  The picture draws the TRANSITIVE REDUCTION: an edge A -> B is left out when A reaches B through another
 drawn path, so every line is a dependency nothing else implies.  Layers are the longest path down to a library with no
-qc* dependency; a library sits as low as its dependencies allow.  No graphviz needed (none on this box): plain SVG.
+qc* dependency; a library sits as low as its dependencies allow.  No graphviz needed (none on this box): plain SVG with literal colours
+and NO dark-mode block: an image viewer ignores CSS variables (it drew them black), and librsvg on a dark desktop
+applies prefers-color-scheme, which turned the page near-black; a document diagram stays light everywhere.
 """
 import re, sys, html
 
@@ -32,6 +34,8 @@ GROUP = {  # colour class per library: what kind of layer it is
     'qcSCFAccelerator': 'phys', 'qcResponse': 'phys',
     'qchem': 'top'}
 SUB = {'qchem': 'Calculation + SCFIterator'}
+
+C = {'bg':'#ffffff','fg':'#1d1d1f','mut':'#6e6e73','edge':'#8e8e93','base':'#e8f0fe','basis':'#e6f4ea','phys':'#fef3e0','top':'#f3e8fd','sup':'#f5f5f7','sk':'#3c3c43'}
 
 def main(dot, out):
     nodes, edges = load(dot)
@@ -74,38 +78,32 @@ def main(dot, out):
     H = top + L * dy + 120
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" font-family="system-ui, -apple-system, Segoe UI, sans-serif">',
          '<title>qchem project-module DAG</title>',
-         '<style>',
-         ':root{--bg:#ffffff;--fg:#1d1d1f;--mut:#6e6e73;--edge:#8e8e93;--base:#e8f0fe;--basis:#e6f4ea;--phys:#fef3e0;--top:#f3e8fd;'
-         '--sup:#f5f5f7;--sk:#3c3c43}',
-         '@media (prefers-color-scheme: dark){:root{--bg:#1c1c1e;--fg:#f2f2f7;--mut:#aeaeb2;--edge:#8e8e93;--base:#1e3050;'
-         '--basis:#1d3b2a;--phys:#45331a;--top:#3a2650;--sup:#2c2c2e;--sk:#d1d1d6}}',
-         '.n rect{stroke:var(--sk);stroke-width:1.2}.n text{fill:var(--fg);font-size:14px;text-anchor:middle}',
-         '.n .s{fill:var(--mut);font-size:11px}.e{stroke:var(--edge);stroke-width:1.3;fill:none;marker-end:url(#a)}',
-         '.sup rect{stroke-dasharray:5 3}.t{fill:var(--fg)}.m{fill:var(--mut);font-size:12px}',
-         '</style>',
+
          '<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">'
-         '<path d="M0,0 L10,5 L0,10 z" fill="var(--edge)"/></marker></defs>',
-         f'<rect width="{W}" height="{H}" fill="var(--bg)"/>',
-         f'<text x="20" y="34" class="t" font-size="20" font-weight="600">qchem project modules: link DAG</text>',
-         f'<text x="20" y="58" class="m">Arrow A → B: A links B (CMake target_link_libraries).  Transitive reduction: {len(red)} of {len(edges)} '
+         f'<path d="M0,0 L10,5 L0,10 z" fill="{C["edge"]}"/></marker></defs>',
+         f'<rect class="bg" width="{W}" height="{H}" fill="{C["bg"]}"/>',
+         f'<text x="20" y="34" class="fg" fill="{C["fg"]}" font-size="20" font-weight="600">qchem project modules: link DAG</text>',
+         f'<text x="20" y="58" class="mut" fill="{C["mut"]}" font-size="12">Arrow A → B: A links B (CMake target_link_libraries).  Transitive reduction: {len(red)} of {len(edges)} '
          'direct edges drawn; the rest are implied by a drawn path.  Higher rows depend on lower rows.</text>']
     for a, b in red:
         (x1, y1), (x2, y2) = xy[a], xy[b]
         y1 += 17; y2 -= 19; c = (y2 - y1) * 0.45
-        o.append(f'<path class="e" d="M{x1:.1f},{y1:.1f} C{x1:.1f},{y1 + c:.1f} {x2:.1f},{y2 - c:.1f} {x2:.1f},{y2:.1f}"/>')
+        o.append(f'<path stroke="{C["edge"]}" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M{x1:.1f},{y1:.1f} C{x1:.1f},{y1 + c:.1f} {x2:.1f},{y2 - c:.1f} {x2:.1f},{y2:.1f}"/>')
     for n in nodes:
         x, y = xy[n]; w = wid[n]; g = GROUP.get(n, 'sup'); sub = SUB.get(n) or SUPPORT.get(n)
         h = 36 if sub else 30
-        cls = 'n sup' if n in SUPPORT else 'n'
-        o.append(f'<g class="{cls}"><rect x="{x - w / 2:.1f}" y="{y - h / 2:.1f}" width="{w:.1f}" height="{h}" rx="7" fill="var(--{g})"/>')
+        dash = ' stroke-dasharray="5 3"' if n in SUPPORT else ''
+        o.append(f'<g text-anchor="middle"><rect class="k-{g} sk" x="{x - w / 2:.1f}" y="{y - h / 2:.1f}" width="{w:.1f}" height="{h}" rx="7" '
+                 f'fill="{C[g]}" stroke="{C["sk"]}" stroke-width="1.2"{dash}/>')
         if sub:
-            o.append(f'<text x="{x:.1f}" y="{y - 1:.1f}">{html.escape(n)}</text><text class="s" x="{x:.1f}" y="{y + 13:.1f}">{html.escape(sub)}</text></g>')
+            o.append(f'<text class="fg" fill="{C["fg"]}" font-size="14" x="{x:.1f}" y="{y - 1:.1f}">{html.escape(n)}</text>'
+                     f'<text class="mut" fill="{C["mut"]}" font-size="11" x="{x:.1f}" y="{y + 13:.1f}">{html.escape(sub)}</text></g>')
         else:
-            o.append(f'<text x="{x:.1f}" y="{y + 5:.1f}">{html.escape(n)}</text></g>')
+            o.append(f'<text class="fg" fill="{C["fg"]}" font-size="14" x="{x:.1f}" y="{y + 5:.1f}">{html.escape(n)}</text></g>')
     ly = H - 30; lx = 20
     for g, t in [('base', 'foundation'), ('basis', 'basis sets'), ('phys', 'physics'), ('top', 'facades / umbrella'), ('sup', 'test / CLI support (dashed)')]:
-        o.append(f'<rect x="{lx}" y="{ly - 12}" width="16" height="16" rx="3" fill="var(--{g})" stroke="var(--sk)"/>'
-                 f'<text x="{lx + 22}" y="{ly + 1}" class="m">{t}</text>')
+        o.append(f'<rect class="k-{g} sk" x="{lx}" y="{ly - 12}" width="16" height="16" rx="3" fill="{C[g]}" stroke="{C["sk"]}"/>'
+                 f'<text class="mut" fill="{C["mut"]}" font-size="12" x="{lx + 22}" y="{ly + 1}">{t}</text>')
         lx += 40 + len(t) * 7.2
     o.append('</svg>')
     open(out, 'w').write('\n'.join(o) + '\n')

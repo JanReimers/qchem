@@ -264,7 +264,7 @@ template <class Blocks> static bool WholeSystemPullback(const Blocks& cds, const
         SameT<double>(b.cd).AddAODensity(Dao);
     }
     const auto r=ws0->MakeAOPullback(Dao, exchange, st);    // the ONE pullback
-    if (!r) throw std::logic_error("Blocked_HFSystem: "+r.Error().why+" (the HF term's MissingGradients() names it before a force is asked)");
+    if (!r) throw std::logic_error("Blocked_HFSystem: "+r.Error().why+" (the HF term's MissingdE_dR() names it before a force is asked)");
     if (r->size()!=F.size()) throw std::logic_error("Blocked_HFSystem: the whole-system pullback differs in atom count");
     F=*r;
     return true;

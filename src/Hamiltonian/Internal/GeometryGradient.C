@@ -1,6 +1,6 @@
 // File: Hamiltonian/Internal/GeometryGradient.C  The TERM face of the analytic force (doc/GeometryOptimizationPlan.md §13, §13.2; lane B
 // 2026-11-08).  A term that can give its own geometry gradient implements it; tHamiltonianImp reaches it by the sanctioned abstract ->
-// abstract cross-cast (as MakeResponseKernel reaches tResponse_HT), and a term WITHOUT it is a MissingGradients() entry: never a silent zero.
+// abstract cross-cast (as MakeResponseKernel reaches tResponse_HT), and a term WITHOUT it is a MissingdE_dR() entry: never a silent zero.
 export module qchem.Hamiltonian.Internal.GeometryGradient;
 import std.compat;
 export import qchem.Hamiltonian;   // tbs_t, tDM_CD and the Types vocabulary
@@ -18,10 +18,10 @@ template <class T> class tGeometryGradient_HT
 public:
     virtual ~tGeometryGradient_HT() = default;
     //! EMPTY when this term can give its force on every block of \a bs for \a st; otherwise why not, as "<term>: <what is missing>" (the
-    //! basis face that refuses, or the route).  CLIENT: the Hamiltonian's MissingGradients(), asked at setup before an optimization.
-    virtual std::string MissingGradient(const tbs_t<T>* bs, const Structure* st) const=0;
+    //! basis face that refuses, or the route).  CLIENT: the Hamiltonian's MissingdE_dR(), asked at setup before an optimization.
+    virtual std::string MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const=0;
     //! F[A] -= ∂E_term/∂R_A at the FIXED density \a D, per atom of \a st: the Hellmann-Feynman part with the basis motion included (the
-    //! Pulay part, Tr(W ∂S), is the Hamiltonian's).  THROWS when a face it needs refuses: MissingGradient said so first.
+    //! Pulay part, Tr(W ∂S), is the Hamiltonian's).  THROWS when a face it needs refuses: MissingdE_dR said so first.
     //! THE CONTRACT WITH THE PULAY SUM: W is built from the eigen-system of the terms' MATRICES, so a term's force is taken with ITS MATRIX
     //! as its D-gradient, and each term's force is its own energy's R-derivative at fixed D -- its per-term fixed-D finite difference, with
     //! no exception.  (A charge-constrained fit whose target Tr(DS) moved with the basis was one until 2026-11-09: the user ruled the
@@ -32,21 +32,21 @@ public:
 //! \brief The TERM face of the strain derivative, beside \c tGeometryGradient_HT (doc/Records/CellHalf_Design.md §5; user ruling §6.2,
 //! 2026-11-10: the per-term virial beside each pullback, and the Hamiltonian's Stress sums them).  A separate face, not two more methods on
 //! the force face: a term can have its force long before its virial (channel B, the explicit cell dependence, is per-term physics), and a
-//! term WITHOUT this face is a MissingVirials() entry, never a silent zero in the Stress.
+//! term WITHOUT this face is a MissingdE_dε() entry, never a silent zero in the Stress.
 template <class T> class tStrainGradient_HT
 {
 public:
     virtual ~tStrainGradient_HT() = default;
     //! EMPTY when this term can give its virial on every block of \a bs for \a st; otherwise why not, as "<term>: <what is missing>".
-    virtual std::string MissingVirial(const tbs_t<T>* bs, const Structure* st) const=0;
+    virtual std::string MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const=0;
     //! V += ∂E_term/∂ε_ab at the FIXED density \a D and fractional k (V_ab = Σ_X (∂E/∂X_a) X_b over every unfolded centre for what rides
     //! the strain, channel A, plus the term's explicit cell dependence, channel B), with the GRADIENT's sign, in Ha.  The Pulay part, the
-    //! overlap's virial at W, is the Hamiltonian's.  THROWS when a face it needs refuses: MissingVirial said so first.
+    //! overlap's virial at W, is the Hamiltonian's.  THROWS when a face it needs refuses: MissingdE_dε said so first.
     virtual void AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const=0;
 };
 
 //! Visits every block of \a bs with ITS OWN scalar: a complex set's real TRIM child as \c tobs_t<double>, every other block as
-//! \c tobs_t<T>, so \a f is a generic callable.  CLIENT: a term's MissingGradient (and the Pulay check), which must name a real TRIM
+//! \c tobs_t<T>, so \a f is a generic callable.  CLIENT: a term's MissingdE_dR (and the Pulay check), which must name a real TRIM
 //! block's missing pullback rather than throw on it: the typed \c Iterate view throws on a cross-scalar child.
 template <class T, class F> void ForEachBlock(const tbs_t<T>* bs, F&& f)
 {

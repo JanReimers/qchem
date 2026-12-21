@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Usage: scripts/fdmeasures RUN.out...          (per-iteration table)
+       scripts/fdmeasures --ratios RUN.out...   ([F,D] / each measure, median over the converging tail)
+Parse a rundeck console run under QCHEM_DIAGNOSTICS=fd_measures (OpenWork row 386, lane H): one row per SCF iteration with
+today's [F,D] (worst block's commutator Frobenius) and the candidate intensive measures aggregated over blocks."""
+import re, sys, math, statistics as st
+row=re.compile(r'^\s*(\d+)\s+(-?\d+\.\d+)\s')
+pr=re.compile(r'\[fd_measures\].*?n=(\d+) nocc=(\d+) g=(\S+) comm=(\S+) fro=(\S+) max=(\S+) newton=(\S+)')
+def parse(path):
+    rows=[]; blk=[]
+    for line in open(path, errors='replace'):
+        m=pr.search(line)
+        if m:
+            v=[float(x) for x in m.groups()]
+            if v[1]>0: blk.append(v)
+            continue
+        m=row.match(line)
+        if m and blk:
+            k=int(m.group(1)); E=float(m.group(2))
+            n=sum(b[0] for b in blk); no=sum(b[1] for b in blk); pairs=sum(b[1]*(b[0]-b[1]) for b in blk)
+            comm=max(b[3] for b in blk); fro=math.sqrt(sum(b[4]**2 for b in blk)); mx=max(b[5] for b in blk); nw=max(b[6] for b in blk)
+            rows.append(dict(k=k,E=E,n=n,nocc=no,nblk=len(blk),comm=comm,fro=fro,max=mx,newton=nw,
+                             rmsPair=fro/math.sqrt(pairs) if pairs else 0, perOcc=fro/math.sqrt(no) if no else 0))
+            blk=[]
+    if rows:
+        Ef=rows[-1]['E']
+        for r in rows: r['dE']=r['E']-Ef
+    return rows
+def main():
+    if len(sys.argv)>1 and sys.argv[1]=='--ratios':
+        print('%-28s %5s %5s %4s %4s | median over tail rows (1e-11<[F,D]<1e-4) of [F,D] / measure'%('run','nocc','nbas','blk','rows'))
+        print('%-28s %5s %5s %4s %4s   %8s %8s %8s %8s %8s'%('','','','','','fro','perOcc','rmsPair','max','newton'))
+        for p in sys.argv[2:]:
+            t=tail(p)
+            if t: print('%-28s %5d %5d %4d %4d   %8.2f %8.2f %8.1f %8.2f %8.2f'%(p,t['nocc'],t['n'],t['nblk'],t['rows'],t['c_fro'],t['c_perOcc'],t['c_rms'],t['c_max'],t['c_newton']))
+        return
+    for p in sys.argv[1:]:
+        rs=parse(p); print('#',p, 'blocks',rs[0]['nblk'] if rs else 0, 'n',rs[0]['n'] if rs else 0,'nocc',rs[0]['nocc'] if rs else 0)
+        print('%3s %18s %10s %10s %10s %10s %10s %10s %10s'%('k','E','dE','comm','fro','perOcc','rmsPair','max','newton'))
+        for r in rs: print('%3d %18.10f %10.2e %10.2e %10.2e %10.2e %10.2e %10.2e %10.2e'%(r['k'],r['E'],r['dE'],r['comm'],r['fro'],r['perOcc'],r['rmsPair'],r['max'],r['newton']))
+
+def first_meet(rs, key, tau):
+    for r in rs:
+        if r[key]<=tau: return r['k']
+    return None
+def tail(path, lo=1e-11, hi=1e-4):
+    rs=[r for r in parse(path) if lo<r['comm']<hi]
+    if not rs: return None
+    f=lambda k: st.median(r['comm']/r[k] for r in rs)
+    r=rs[-1]
+    return dict(nocc=r['nocc'],n=r['n'],nblk=r['nblk'],rows=len(rs),c_fro=f('fro'),c_perOcc=f('perOcc'),c_rms=f('rmsPair'),c_max=f('max'),c_newton=f('newton'))
+
+if __name__=='__main__':
+    main()

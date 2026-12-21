@@ -1,116 +1,109 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 1460" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
 <title>qchem project-module DAG</title>
-<style>
-:root{--bg:#ffffff;--fg:#1d1d1f;--mut:#6e6e73;--edge:#8e8e93;--base:#e8f0fe;--basis:#e6f4ea;--phys:#fef3e0;--top:#f3e8fd;--sup:#f5f5f7;--sk:#3c3c43}
-@media (prefers-color-scheme: dark){:root{--bg:#1c1c1e;--fg:#f2f2f7;--mut:#aeaeb2;--edge:#8e8e93;--base:#1e3050;--basis:#1d3b2a;--phys:#45331a;--top:#3a2650;--sup:#2c2c2e;--sk:#d1d1d6}}
-.n rect{stroke:var(--sk);stroke-width:1.2}.n text{fill:var(--fg);font-size:14px;text-anchor:middle}
-.n .s{fill:var(--mut);font-size:11px}.e{stroke:var(--edge);stroke-width:1.3;fill:none;marker-end:url(#a)}
-.sup rect{stroke-dasharray:5 3}.t{fill:var(--fg)}.m{fill:var(--mut);font-size:12px}
-</style>
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--edge)"/></marker></defs>
-<rect width="1180" height="1460" fill="var(--bg)"/>
-<text x="20" y="34" class="t" font-size="20" font-weight="600">qchem project modules: link DAG</text>
-<text x="20" y="58" class="m">Arrow A → B: A links B (CMake target_link_libraries).  Transitive reduction: 41 of 129 direct edges drawn; the rest are implied by a drawn path.  Higher rows depend on lower rows.</text>
-<path class="e" d="M732.8,1253.0 C732.8,1283.6 798.0,1290.4 798.0,1321.0"/>
-<path class="e" d="M814.4,941.0 C814.4,1065.2 732.8,1092.8 732.8,1217.0"/>
-<path class="e" d="M814.4,941.0 C814.4,1018.4 286.2,1035.6 286.2,1113.0"/>
-<path class="e" d="M814.4,941.0 C814.4,1018.4 606.4,1035.6 606.4,1113.0"/>
-<path class="e" d="M814.4,941.0 C814.4,971.6 590.0,978.4 590.0,1009.0"/>
-<path class="e" d="M799.4,733.0 C799.4,763.6 986.5,770.4 986.5,801.0"/>
-<path class="e" d="M286.2,1149.0 C286.2,1179.6 961.1,1186.4 961.1,1217.0"/>
-<path class="e" d="M271.8,629.0 C271.8,659.6 372.4,666.4 372.4,697.0"/>
-<path class="e" d="M271.8,629.0 C271.8,706.4 490.6,723.6 490.6,801.0"/>
-<path class="e" d="M986.5,837.0 C986.5,867.6 814.4,874.4 814.4,905.0"/>
-<path class="e" d="M380.6,109.0 C380.6,139.6 590.0,146.4 590.0,177.0"/>
-<path class="e" d="M372.4,733.0 C372.4,763.6 742.7,770.4 742.7,801.0"/>
-<path class="e" d="M807.6,525.0 C807.6,555.6 904.0,562.4 904.0,593.0"/>
-<path class="e" d="M807.6,525.0 C807.6,649.2 226.3,676.8 226.3,801.0"/>
-<path class="e" d="M606.4,1149.0 C606.4,1179.6 961.1,1186.4 961.1,1217.0"/>
-<path class="e" d="M585.9,629.0 C585.9,659.6 372.4,666.4 372.4,697.0"/>
-<path class="e" d="M910.2,1149.0 C910.2,1179.6 961.1,1186.4 961.1,1217.0"/>
-<path class="e" d="M504.6,1253.0 C504.6,1283.6 390.2,1290.4 390.2,1321.0"/>
-<path class="e" d="M504.6,1253.0 C504.6,1283.6 798.0,1290.4 798.0,1321.0"/>
-<path class="e" d="M904.0,629.0 C904.0,659.6 799.4,666.4 799.4,697.0"/>
-<path class="e" d="M803.5,109.0 C803.5,280.0 380.6,318.0 380.6,489.0"/>
-<path class="e" d="M803.5,109.0 C803.5,139.6 590.0,146.4 590.0,177.0"/>
-<path class="e" d="M380.6,525.0 C380.6,649.2 986.5,676.8 986.5,801.0"/>
-<path class="e" d="M380.6,525.0 C380.6,555.6 585.9,562.4 585.9,593.0"/>
-<path class="e" d="M380.6,525.0 C380.6,649.2 226.3,676.8 226.3,801.0"/>
-<path class="e" d="M742.7,837.0 C742.7,867.6 814.4,874.4 814.4,905.0"/>
-<path class="e" d="M226.3,837.0 C226.3,867.6 814.4,874.4 814.4,905.0"/>
-<path class="e" d="M490.6,837.0 C490.6,867.6 814.4,874.4 814.4,905.0"/>
-<path class="e" d="M590.0,317.0 C590.0,347.6 590.0,354.4 590.0,385.0"/>
-<path class="e" d="M235.3,1253.0 C235.3,1283.6 390.2,1290.4 390.2,1321.0"/>
-<path class="e" d="M390.2,941.0 C390.2,1018.4 606.4,1035.6 606.4,1113.0"/>
-<path class="e" d="M390.2,941.0 C390.2,971.6 590.0,978.4 590.0,1009.0"/>
-<path class="e" d="M590.0,1045.0 C590.0,1075.6 910.2,1082.4 910.2,1113.0"/>
-<path class="e" d="M961.1,1253.0 C961.1,1283.6 390.2,1290.4 390.2,1321.0"/>
-<path class="e" d="M961.1,1253.0 C961.1,1283.6 798.0,1290.4 798.0,1321.0"/>
-<path class="e" d="M590.0,421.0 C590.0,451.6 807.6,458.4 807.6,489.0"/>
-<path class="e" d="M590.0,421.0 C590.0,638.8 390.2,687.2 390.2,905.0"/>
-<path class="e" d="M590.0,213.0 C590.0,384.0 271.8,422.0 271.8,593.0"/>
-<path class="e" d="M590.0,213.0 C590.0,384.0 585.9,422.0 585.9,593.0"/>
-<path class="e" d="M590.0,213.0 C590.0,664.8 504.6,765.2 504.6,1217.0"/>
-<path class="e" d="M590.0,213.0 C590.0,243.6 590.0,250.4 590.0,281.0"/>
-<g class="n"><rect x="703.4" y="1221.0" width="58.8" height="30" rx="7" fill="var(--base)"/>
-<text x="732.8" y="1241.0">qcAD</text></g>
-<g class="n"><rect x="760.4" y="909.0" width="108.0" height="30" rx="7" fill="var(--basis)"/>
-<text x="814.4" y="929.0">qcBasisSet</text></g>
-<g class="n"><rect x="724.9" y="701.0" width="149.0" height="30" rx="7" fill="var(--phys)"/>
-<text x="799.4" y="721.0">qcChargeDensity</text></g>
-<g class="n"><rect x="344.4" y="1325.0" width="91.6" height="30" rx="7" fill="var(--base)"/>
-<text x="390.2" y="1345.0">qcCommon</text></g>
-<g class="n"><rect x="232.2" y="1117.0" width="108.0" height="30" rx="7" fill="var(--base)"/>
-<text x="286.2" y="1137.0">qcElConfig</text></g>
-<g class="n"><rect x="221.9" y="597.0" width="99.8" height="30" rx="7" fill="var(--basis)"/>
-<text x="271.8" y="617.0">qcFactory</text></g>
-<g class="n"><rect x="936.6" y="805.0" width="99.8" height="30" rx="7" fill="var(--phys)"/>
-<text x="986.5" y="825.0">qcFitting</text></g>
-<g class="n sup"><rect x="314.3" y="74.0" width="132.6" height="36" rx="7" fill="var(--sup)"/>
-<text x="380.6" y="91.0">qcGPW_Harness</text><text class="s" x="380.6" y="105.0">IntegrationTests</text></g>
-<g class="n"><rect x="306.1" y="701.0" width="132.6" height="30" rx="7" fill="var(--basis)"/>
-<text x="372.4" y="721.0">qcGaussian_BS</text></g>
-<g class="n"><rect x="741.3" y="493.0" width="132.6" height="30" rx="7" fill="var(--phys)"/>
-<text x="807.6" y="513.0">qcHamiltonian</text></g>
-<g class="n"><rect x="552.4" y="1117.0" width="108.0" height="30" rx="7" fill="var(--base)"/>
-<text x="606.4" y="1137.0">qcLASolver</text></g>
-<g class="n"><rect x="523.7" y="597.0" width="124.4" height="30" rx="7" fill="var(--basis)"/>
-<text x="585.9" y="617.0">qcLattice_BS</text></g>
-<g class="n"><rect x="760.4" y="1325.0" width="75.2" height="30" rx="7" fill="var(--base)"/>
-<text x="798.0" y="1345.0">qcMath</text></g>
-<g class="n"><rect x="872.6" y="1117.0" width="75.2" height="30" rx="7" fill="var(--base)"/>
-<text x="910.2" y="1137.0">qcMesh</text></g>
-<g class="n"><rect x="450.6" y="1221.0" width="108.0" height="30" rx="7" fill="var(--base)"/>
-<text x="504.6" y="1241.0">qcOptimize</text></g>
-<g class="n"><rect x="850.0" y="597.0" width="108.0" height="30" rx="7" fill="var(--phys)"/>
-<text x="904.0" y="617.0">qcOrbitals</text></g>
-<g class="n sup"><rect x="741.3" y="74.0" width="124.4" height="36" rx="7" fill="var(--sup)"/>
-<text x="803.5" y="91.0">qcPW_Harness</text><text class="s" x="803.5" y="105.0">IntegrationTests</text></g>
-<g class="n sup"><rect x="306.1" y="490.0" width="149.0" height="36" rx="7" fill="var(--sup)"/>
-<text x="380.6" y="507.0">qcPW_TestFields</text><text class="s" x="380.6" y="521.0">unit-test fields</text></g>
-<g class="n"><rect x="672.3" y="805.0" width="140.8" height="30" rx="7" fill="var(--basis)"/>
-<text x="742.7" y="825.0">qcPlaneWave_BS</text></g>
-<g class="n"><rect x="143.6" y="805.0" width="165.4" height="30" rx="7" fill="var(--basis)"/>
-<text x="226.3" y="825.0">qcPseudopotential</text></g>
-<g class="n"><rect x="432.5" y="805.0" width="116.2" height="30" rx="7" fill="var(--basis)"/>
-<text x="490.6" y="825.0">qcRadial_BS</text></g>
-<g class="n"><rect x="536.0" y="285.0" width="108.0" height="30" rx="7" fill="var(--phys)"/>
-<text x="590.0" y="305.0">qcResponse</text></g>
-<g class="n sup"><rect x="164.9" y="1218.0" width="140.8" height="36" rx="7" fill="var(--sup)"/>
-<text x="235.3" y="1235.0">qcRunControlOS</text><text class="s" x="235.3" y="1249.0">CLIapps</text></g>
-<g class="n"><rect x="311.6" y="909.0" width="157.2" height="30" rx="7" fill="var(--phys)"/>
-<text x="390.2" y="929.0">qcSCFAccelerator</text></g>
-<g class="n"><rect x="531.9" y="1013.0" width="116.2" height="30" rx="7" fill="var(--base)"/>
-<text x="590.0" y="1033.0">qcStructure</text></g>
-<g class="n"><rect x="907.1" y="1221.0" width="108.0" height="30" rx="7" fill="var(--base)"/>
-<text x="961.1" y="1241.0">qcSymmetry</text></g>
-<g class="n"><rect x="519.6" y="389.0" width="140.8" height="30" rx="7" fill="var(--phys)"/>
-<text x="590.0" y="409.0">qcWaveFunction</text></g>
-<g class="n"><rect x="497.1" y="178.0" width="185.9" height="36" rx="7" fill="var(--top)"/>
-<text x="590.0" y="195.0">qchem</text><text class="s" x="590.0" y="209.0">Calculation + SCFIterator</text></g>
-<rect x="20" y="1418" width="16" height="16" rx="3" fill="var(--base)" stroke="var(--sk)"/><text x="42" y="1431" class="m">foundation</text>
-<rect x="132.0" y="1418" width="16" height="16" rx="3" fill="var(--basis)" stroke="var(--sk)"/><text x="154.0" y="1431" class="m">basis sets</text>
-<rect x="244.0" y="1418" width="16" height="16" rx="3" fill="var(--phys)" stroke="var(--sk)"/><text x="266.0" y="1431" class="m">physics</text>
-<rect x="334.4" y="1418" width="16" height="16" rx="3" fill="var(--top)" stroke="var(--sk)"/><text x="356.4" y="1431" class="m">facades / umbrella</text>
-<rect x="504.0" y="1418" width="16" height="16" rx="3" fill="var(--sup)" stroke="var(--sk)"/><text x="526.0" y="1431" class="m">test / CLI support (dashed)</text>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8e8e93"/></marker></defs>
+<rect class="bg" width="1180" height="1460" fill="#ffffff"/>
+<text x="20" y="34" class="fg" fill="#1d1d1f" font-size="20" font-weight="600">qchem project modules: link DAG</text>
+<text x="20" y="58" class="mut" fill="#6e6e73" font-size="12">Arrow A → B: A links B (CMake target_link_libraries).  Transitive reduction: 41 of 130 direct edges drawn; the rest are implied by a drawn path.  Higher rows depend on lower rows.</text>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M590.0,1253.0 C590.0,1283.6 798.0,1290.4 798.0,1321.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M814.4,941.0 C814.4,1065.2 590.0,1092.8 590.0,1217.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M814.4,941.0 C814.4,1018.4 286.2,1035.6 286.2,1113.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M814.4,941.0 C814.4,1018.4 606.4,1035.6 606.4,1113.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M814.4,941.0 C814.4,971.6 590.0,978.4 590.0,1009.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M799.4,733.0 C799.4,763.6 986.5,770.4 986.5,801.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M286.2,1149.0 C286.2,1179.6 889.7,1186.4 889.7,1217.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M271.8,629.0 C271.8,659.6 372.4,666.4 372.4,697.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M271.8,629.0 C271.8,706.4 490.6,723.6 490.6,801.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M986.5,837.0 C986.5,867.6 814.4,874.4 814.4,905.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M271.9,109.0 C271.9,139.6 590.0,146.4 590.0,177.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M372.4,733.0 C372.4,763.6 742.7,770.4 742.7,801.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M807.6,525.0 C807.6,555.6 904.0,562.4 904.0,593.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M807.6,525.0 C807.6,649.2 226.3,676.8 226.3,801.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M606.4,1149.0 C606.4,1179.6 889.7,1186.4 889.7,1217.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M585.9,629.0 C585.9,659.6 372.4,666.4 372.4,697.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M910.2,1149.0 C910.2,1179.6 889.7,1186.4 889.7,1217.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M290.3,1253.0 C290.3,1283.6 390.2,1290.4 390.2,1321.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M290.3,1253.0 C290.3,1283.6 798.0,1290.4 798.0,1321.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M904.0,629.0 C904.0,659.6 799.4,666.4 799.4,697.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M585.9,109.0 C585.9,280.0 380.6,318.0 380.6,489.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M585.9,109.0 C585.9,139.6 590.0,146.4 590.0,177.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M380.6,525.0 C380.6,649.2 986.5,676.8 986.5,801.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M380.6,525.0 C380.6,555.6 585.9,562.4 585.9,593.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M380.6,525.0 C380.6,649.2 226.3,676.8 226.3,801.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M742.7,837.0 C742.7,867.6 814.4,874.4 814.4,905.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M226.3,837.0 C226.3,867.6 814.4,874.4 814.4,905.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M490.6,837.0 C490.6,867.6 814.4,874.4 814.4,905.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M590.0,317.0 C590.0,347.6 590.0,354.4 590.0,385.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M904.1,109.0 C904.1,139.6 590.0,146.4 590.0,177.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M390.2,941.0 C390.2,1018.4 606.4,1035.6 606.4,1113.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M390.2,941.0 C390.2,971.6 590.0,978.4 590.0,1009.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M590.0,1045.0 C590.0,1075.6 910.2,1082.4 910.2,1113.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M889.7,1253.0 C889.7,1283.6 390.2,1290.4 390.2,1321.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M889.7,1253.0 C889.7,1283.6 798.0,1290.4 798.0,1321.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M590.0,421.0 C590.0,451.6 807.6,458.4 807.6,489.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M590.0,421.0 C590.0,638.8 390.2,687.2 390.2,905.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M590.0,213.0 C590.0,384.0 271.8,422.0 271.8,593.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M590.0,213.0 C590.0,384.0 585.9,422.0 585.9,593.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M590.0,213.0 C590.0,664.8 290.3,765.2 290.3,1217.0"/>
+<path stroke="#8e8e93" stroke-width="1.3" fill="none" marker-end="url(#a)" d="M590.0,213.0 C590.0,243.6 590.0,250.4 590.0,281.0"/>
+<g text-anchor="middle"><rect class="k-base sk" x="560.6" y="1221.0" width="58.8" height="30" rx="7" fill="#e8f0fe" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="590.0" y="1241.0">qcAD</text></g>
+<g text-anchor="middle"><rect class="k-basis sk" x="760.4" y="909.0" width="108.0" height="30" rx="7" fill="#e6f4ea" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="814.4" y="929.0">qcBasisSet</text></g>
+<g text-anchor="middle"><rect class="k-phys sk" x="724.9" y="701.0" width="149.0" height="30" rx="7" fill="#fef3e0" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="799.4" y="721.0">qcChargeDensity</text></g>
+<g text-anchor="middle"><rect class="k-base sk" x="344.4" y="1325.0" width="91.6" height="30" rx="7" fill="#e8f0fe" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="390.2" y="1345.0">qcCommon</text></g>
+<g text-anchor="middle"><rect class="k-base sk" x="232.2" y="1117.0" width="108.0" height="30" rx="7" fill="#e8f0fe" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="286.2" y="1137.0">qcElConfig</text></g>
+<g text-anchor="middle"><rect class="k-basis sk" x="221.9" y="597.0" width="99.8" height="30" rx="7" fill="#e6f4ea" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="271.8" y="617.0">qcFactory</text></g>
+<g text-anchor="middle"><rect class="k-phys sk" x="936.6" y="805.0" width="99.8" height="30" rx="7" fill="#fef3e0" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="986.5" y="825.0">qcFitting</text></g>
+<g text-anchor="middle"><rect class="k-sup sk" x="205.6" y="74.0" width="132.6" height="36" rx="7" fill="#f5f5f7" stroke="#3c3c43" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="271.9" y="91.0">qcGPW_Harness</text><text class="mut" fill="#6e6e73" font-size="11" x="271.9" y="105.0">IntegrationTests</text></g>
+<g text-anchor="middle"><rect class="k-basis sk" x="306.1" y="701.0" width="132.6" height="30" rx="7" fill="#e6f4ea" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="372.4" y="721.0">qcGaussian_BS</text></g>
+<g text-anchor="middle"><rect class="k-phys sk" x="741.3" y="493.0" width="132.6" height="30" rx="7" fill="#fef3e0" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="807.6" y="513.0">qcHamiltonian</text></g>
+<g text-anchor="middle"><rect class="k-base sk" x="552.4" y="1117.0" width="108.0" height="30" rx="7" fill="#e8f0fe" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="606.4" y="1137.0">qcLASolver</text></g>
+<g text-anchor="middle"><rect class="k-basis sk" x="523.7" y="597.0" width="124.4" height="30" rx="7" fill="#e6f4ea" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="585.9" y="617.0">qcLattice_BS</text></g>
+<g text-anchor="middle"><rect class="k-base sk" x="760.4" y="1325.0" width="75.2" height="30" rx="7" fill="#e8f0fe" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="798.0" y="1345.0">qcMath</text></g>
+<g text-anchor="middle"><rect class="k-base sk" x="872.6" y="1117.0" width="75.2" height="30" rx="7" fill="#e8f0fe" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="910.2" y="1137.0">qcMesh</text></g>
+<g text-anchor="middle"><rect class="k-base sk" x="236.3" y="1221.0" width="108.0" height="30" rx="7" fill="#e8f0fe" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="290.3" y="1241.0">qcOptimize</text></g>
+<g text-anchor="middle"><rect class="k-phys sk" x="850.0" y="597.0" width="108.0" height="30" rx="7" fill="#fef3e0" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="904.0" y="617.0">qcOrbitals</text></g>
+<g text-anchor="middle"><rect class="k-sup sk" x="523.7" y="74.0" width="124.4" height="36" rx="7" fill="#f5f5f7" stroke="#3c3c43" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="585.9" y="91.0">qcPW_Harness</text><text class="mut" fill="#6e6e73" font-size="11" x="585.9" y="105.0">IntegrationTests</text></g>
+<g text-anchor="middle"><rect class="k-sup sk" x="306.1" y="490.0" width="149.0" height="36" rx="7" fill="#f5f5f7" stroke="#3c3c43" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="380.6" y="507.0">qcPW_TestFields</text><text class="mut" fill="#6e6e73" font-size="11" x="380.6" y="521.0">unit-test fields</text></g>
+<g text-anchor="middle"><rect class="k-basis sk" x="672.3" y="805.0" width="140.8" height="30" rx="7" fill="#e6f4ea" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="742.7" y="825.0">qcPlaneWave_BS</text></g>
+<g text-anchor="middle"><rect class="k-basis sk" x="143.6" y="805.0" width="165.4" height="30" rx="7" fill="#e6f4ea" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="226.3" y="825.0">qcPseudopotential</text></g>
+<g text-anchor="middle"><rect class="k-basis sk" x="432.5" y="805.0" width="116.2" height="30" rx="7" fill="#e6f4ea" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="490.6" y="825.0">qcRadial_BS</text></g>
+<g text-anchor="middle"><rect class="k-phys sk" x="536.0" y="285.0" width="108.0" height="30" rx="7" fill="#fef3e0" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="590.0" y="305.0">qcResponse</text></g>
+<g text-anchor="middle"><rect class="k-sup sk" x="833.7" y="74.0" width="140.8" height="36" rx="7" fill="#f5f5f7" stroke="#3c3c43" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="904.1" y="91.0">qcRunControlOS</text><text class="mut" fill="#6e6e73" font-size="11" x="904.1" y="105.0">CLIapps</text></g>
+<g text-anchor="middle"><rect class="k-phys sk" x="311.6" y="909.0" width="157.2" height="30" rx="7" fill="#fef3e0" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="390.2" y="929.0">qcSCFAccelerator</text></g>
+<g text-anchor="middle"><rect class="k-base sk" x="531.9" y="1013.0" width="116.2" height="30" rx="7" fill="#e8f0fe" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="590.0" y="1033.0">qcStructure</text></g>
+<g text-anchor="middle"><rect class="k-base sk" x="835.7" y="1221.0" width="108.0" height="30" rx="7" fill="#e8f0fe" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="889.7" y="1241.0">qcSymmetry</text></g>
+<g text-anchor="middle"><rect class="k-phys sk" x="519.6" y="389.0" width="140.8" height="30" rx="7" fill="#fef3e0" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="590.0" y="409.0">qcWaveFunction</text></g>
+<g text-anchor="middle"><rect class="k-top sk" x="497.1" y="178.0" width="185.9" height="36" rx="7" fill="#f3e8fd" stroke="#3c3c43" stroke-width="1.2"/>
+<text class="fg" fill="#1d1d1f" font-size="14" x="590.0" y="195.0">qchem</text><text class="mut" fill="#6e6e73" font-size="11" x="590.0" y="209.0">Calculation + SCFIterator</text></g>
+<rect class="k-base sk" x="20" y="1418" width="16" height="16" rx="3" fill="#e8f0fe" stroke="#3c3c43"/><text class="mut" fill="#6e6e73" font-size="12" x="42" y="1431">foundation</text>
+<rect class="k-basis sk" x="132.0" y="1418" width="16" height="16" rx="3" fill="#e6f4ea" stroke="#3c3c43"/><text class="mut" fill="#6e6e73" font-size="12" x="154.0" y="1431">basis sets</text>
+<rect class="k-phys sk" x="244.0" y="1418" width="16" height="16" rx="3" fill="#fef3e0" stroke="#3c3c43"/><text class="mut" fill="#6e6e73" font-size="12" x="266.0" y="1431">physics</text>
+<rect class="k-top sk" x="334.4" y="1418" width="16" height="16" rx="3" fill="#f3e8fd" stroke="#3c3c43"/><text class="mut" fill="#6e6e73" font-size="12" x="356.4" y="1431">facades / umbrella</text>
+<rect class="k-sup sk" x="504.0" y="1418" width="16" height="16" rx="3" fill="#f5f5f7" stroke="#3c3c43"/><text class="mut" fill="#6e6e73" font-size="12" x="526.0" y="1431">test / CLI support (dashed)</text>
 </svg>

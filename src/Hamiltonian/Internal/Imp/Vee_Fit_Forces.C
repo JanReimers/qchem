@@ -12,7 +12,7 @@
 // A plane-wave block: exactly zero (no centre).  A δ-mesh fit (the molecular first-order Hartree, lane S 2026-11-23): its mesh rides with the
 // atoms, so besides the blocks' leg (ρ at the moving points) the FIT moves too -- its weights and its operator -- and that fit side is
 // FirstOrderDensityFit::MakeHartreePullback, taken once per term (a plane-wave fit's is an explicit zero).  A fit with neither is a
-// MissingGradients() entry, never a silent zero.
+// MissingdE_dR() entry, never a silent zero.
 module qchem.Hamiltonian.Internal.Terms;
 import std.compat;
 import qchem.ChargeDensity;
@@ -29,7 +29,7 @@ namespace
 template <class T, class U> const BasisSet::Orbital_DFT_IBS<U,T>* DFTof(const tobs_t<U>* b) {return dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,T>*>(b);}
 } // namespace
 
-template <class T> std::string Vee_Fit<T>::MissingGradient(const tbs_t<T>* bs, const Structure*) const
+template <class T> std::string Vee_Fit<T>::MissingdE_dR(const tbs_t<T>* bs, const Structure*) const
 {
     if (!bs) return "Vee_Fit: no basis to differentiate";
     if (!itsFit->CanPullbackHartree()) return "Vee_Fit: its density fit gives no fit-side Hartree pullback";
@@ -47,10 +47,10 @@ template <class T> std::string Vee_Fit<T>::MissingGradient(const tbs_t<T>* bs, c
 template <class T> template <class U> rvec3vec_t Vee_Fit<T>::PullbackBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const
 {
     const auto* dft=DFTof<T>(bs);
-    if (!dft) throw std::logic_error("Vee_Fit::Pullback: the block has no DFT tier (MissingGradients() names it before a force is asked)");
+    if (!dft) throw std::logic_error("Vee_Fit::Pullback: the block has no DFT tier (MissingdE_dR() names it before a force is asked)");
     const hmat_t<U>& D=this->template LentMatrix<U>(w.Lend(), "Vee_Fit::Pullback");   // a borrower until the Hartree step (ruling (b) 2026-12-19)
     const auto r=itsFit->MakeRepulsionPullback(*dft, D, st);
-    if (!r) throw std::logic_error("Vee_Fit::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+    if (!r) throw std::logic_error("Vee_Fit::Pullback: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
     return *r;
 }
 
@@ -64,7 +64,7 @@ template <class T> void FitBlocks(const ChargeDensity::WeightedBlocks<T>& b, std
     for (const auto* x : b.blocks)
     {
         const auto* dft=DFTof<T>(x->GetBasis());
-        if (!dft) throw std::logic_error(std::string(who)+": the block has no DFT tier (MissingGradients() names it before a force is asked)");
+        if (!dft) throw std::logic_error(std::string(who)+": the block has no DFT tier (MissingdE_dR() names it before a force is asked)");
         if constexpr (std::is_same_v<T,dcmplx>)
         {
             BasisSet::FoldBlockRef r;
@@ -76,7 +76,7 @@ template <class T> void FitBlocks(const ChargeDensity::WeightedBlocks<T>& b, std
     for (const auto* x : b.real)
     {
         const auto* dft=DFTof<T>(x->GetBasis());
-        if (!dft) throw std::logic_error(std::string(who)+": the block has no DFT tier (MissingGradients() names it before a force is asked)");
+        if (!dft) throw std::logic_error(std::string(who)+": the block has no DFT tier (MissingdE_dR() names it before a force is asked)");
         BasisSet::FoldBlockRef r;
         r.real=dft;
         refs.push_back(r); Ds.push_back(x->MakePairWeights()->Lend());
@@ -93,11 +93,11 @@ template <class T> rvec3vec_t Vee_Fit<T>::PullbackBlocks(const ChargeDensity::We
         for (const auto* x : b.blocks)
         {
             const auto* dft=DFTof<T>(x->GetBasis());
-            if (!dft) throw std::logic_error("Vee_Fit::PullbackBlocks: the block has no DFT tier (MissingGradients() names it before a force is asked)");
+            if (!dft) throw std::logic_error("Vee_Fit::PullbackBlocks: the block has no DFT tier (MissingdE_dR() names it before a force is asked)");
             refs.push_back(dft); Ds.push_back(&this->template LentMatrix<double>(x->MakePairWeights()->Lend(), "Vee_Fit::PullbackBlocks"));   // borrowed (ruling (b))
         }
         const auto r=itsFit->MakeRepulsionPullbackBlocks(refs, Ds, st);
-        if (!r) throw std::logic_error("Vee_Fit::PullbackBlocks: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+        if (!r) throw std::logic_error("Vee_Fit::PullbackBlocks: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
         return *r;
     }
     else
@@ -105,7 +105,7 @@ template <class T> rvec3vec_t Vee_Fit<T>::PullbackBlocks(const ChargeDensity::We
         std::vector<BasisSet::FoldBlockRef> refs; std::vector<BasisSet::FoldBlockD> Ds;
         FitBlocks(b, refs, Ds, "Vee_Fit::PullbackBlocks");
         const auto r=itsFit->MakeRepulsionPullbackBlocks(refs, Ds, st);
-        if (!r) throw std::logic_error("Vee_Fit::PullbackBlocks: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+        if (!r) throw std::logic_error("Vee_Fit::PullbackBlocks: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
         return *r;
     }
 }
@@ -117,7 +117,7 @@ template <class T> rmat3d_t Vee_Fit<T>::VirialBlocks(const ChargeDensity::Weight
         std::vector<BasisSet::FoldBlockRef> refs; std::vector<BasisSet::FoldBlockD> Ds;
         FitBlocks(b, refs, Ds, "Vee_Fit::VirialBlocks");
         const auto r=itsFit->MakeRepulsionVirialBlocks(refs, Ds, st);
-        if (!r) throw std::logic_error("Vee_Fit::VirialBlocks: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
+        if (!r) throw std::logic_error("Vee_Fit::VirialBlocks: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");
         return *r;
     }
 }
@@ -129,14 +129,14 @@ template <class T> void Vee_Fit<T>::AddForces(rvec3vec_t& F, const tDM_CD<T>* D,
     if (g.size()!=F.size()) throw std::logic_error("Vee_Fit::AddForces: the pullback and the force array differ in atom count");
     for (size_t A=0;A<F.size();A++) F[A]-=g[A];
     const auto fit=itsFit->MakeHartreePullback(st);   // the fit's own geometry (a δ mesh's weights and operator), once
-    if (!fit) throw std::logic_error("Vee_Fit::AddForces: "+fit.Error().why+" (MissingGradients() names it before a force is asked)");
+    if (!fit) throw std::logic_error("Vee_Fit::AddForces: "+fit.Error().why+" (MissingdE_dR() names it before a force is asked)");
     if (fit->size()!=F.size()) throw std::logic_error("Vee_Fit::AddForces: the fit's pullback and the force array differ in atom count");
     for (size_t A=0;A<F.size();A++) F[A]-=(*fit)[A];
 }
 
 // The members this TU defines (the class itself is instantiated in Imp/Vee_Fit.C, where its other members live).
-template std::string Vee_Fit<double>::MissingGradient(const tbs_t<double>*, const Structure*) const;
-template std::string Vee_Fit<dcmplx>::MissingGradient(const tbs_t<dcmplx>*, const Structure*) const;
+template std::string Vee_Fit<double>::MissingdE_dR(const tbs_t<double>*, const Structure*) const;
+template std::string Vee_Fit<dcmplx>::MissingdE_dR(const tbs_t<dcmplx>*, const Structure*) const;
 template void Vee_Fit<double>::AddForces(rvec3vec_t&, const tDM_CD<double>*, const Structure*) const;
 template void Vee_Fit<dcmplx>::AddForces(rvec3vec_t&, const tDM_CD<dcmplx>*, const Structure*) const;
 template rvec3vec_t Vee_Fit<double>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const BasisSet::PairWeights&, const Structure*) const;

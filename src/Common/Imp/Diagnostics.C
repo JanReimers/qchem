@@ -32,6 +32,7 @@ const std::vector<Entry>& Registry()
         {"xc_alpha",         "GPW_XC_ALPHA",          "the XC mix's effective alpha each step"},
         {"xc_route",         "GPW_XCROUTE",           "which V_xc route fires each iteration"},
         {"angmesh_debug",    "QCHEM_ANGMESH_DEBUG",   "NNLS site-adapted angular-mesh debug print"},
+        {"fd_measures",      "",                      "per Fock build and block: [F',D'] beside its intensive candidates (F_vo Frobenius, largest element, largest Newton rotation; OpenWork row 386)"},
         {"dump_h",           "QCHEM_DUMP_H",          "||F||, trace and max imaginary part of each Hamiltonian"},
         {"mom_scores",       "QCHEM_MOM_SCORES",      "sorted head of the MOM scores at each fill"},
         {"u_trace",          "QCHEM_U_TRACE",         "per-refresh +U occupation line on stdout"},

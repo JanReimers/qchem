@@ -71,7 +71,7 @@ public:
     bool CanFitResponse() const override {return true;}
     std::unique_ptr<const DensityResponseFit> FitResponse(const Projections& dp) const override;
     //! The fixed-D force is not built yet (design note §4: legs 1-2 of the Poisson route at ½ṽ, leg 3' = the blocks' PointCoulomb
-    //! pullback): both say no, so a forces run names this term in MissingGradients.
+    //! pullback): both say no, so a forces run names this term in MissingdE_dR.
     bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const override {return false;}
     Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&, const hmat_t<double>&,
                                                              const Structure*) const override;

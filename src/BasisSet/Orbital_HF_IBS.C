@@ -60,7 +60,7 @@ public:
                                              const Orbital_HF_IBS<T>* cd) const {return false;}
     virtual bool AccumulateExchangeBoundBoth(rsmat_t& Ki, rsmat_t& Kj, const smat_t<T>& absDi, const smat_t<T>& absDj,
                                              const Orbital_HF_IBS<T>* cd) const {return false;}
-    //! Can this block give the two pullbacks below against \a other?  CLIENT: the HF terms' MissingGradients() entries.  False exactly
+    //! Can this block give the two pullbacks below against \a other?  CLIENT: the HF terms' MissingdE_dR() entries.  False exactly
     //! when they would refuse.
     virtual bool CanPullbackERI4(const Orbital_HF_IBS<T>* other) const=0;
     //! THE PULLBACKS of the two contractions (GeometryOptimizationPlan §13.2), for the density pair (\a Da on this block, \a Db on

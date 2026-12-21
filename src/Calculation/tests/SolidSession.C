@@ -429,7 +429,7 @@ TEST(SolidSession, AGeometryRunPairsTheSessionWithAMapThatKeepsItsGroup)
 }
 
 // FORCES: the session names what is missing, from the point's own Hamiltonian, instead of a blanket refusal -- and spends NO SCF finding
-// out: MissingGradients needs the built terms and blocks, not a converged density.  The first point is built to its Hamiltonian, asked and
+// out: MissingdE_dR needs the built terms and blocks, not a converged density.  The first point is built to its Hamiltonian, asked and
 // discarded; a later ask reads the point the session holds.  The optimizer over a factory-built run stops on that, named.
 TEST(SolidSession, AForceRequestNamesTheMissingGradientsBeforeAnySCF)
 {
@@ -445,16 +445,16 @@ TEST(SolidSession, AForceRequestNamesTheMissingGradientsBeforeAnySCF)
     auto F=run.surface->ConvergeAt(ref.cell, ref.R, {.forces=true});
     ASSERT_FALSE(F);
     EXPECT_EQ(F.Error().why, PESFailure::Why::NoGradient);
-    EXPECT_NE(F.Error().details.find("MissingGradients"), std::string::npos) << F.Error().details;
+    EXPECT_NE(F.Error().details.find("MissingdE_dR"), std::string::npos) << F.Error().details;
     EXPECT_NE(F.Error().details.find("\n    "), std::string::npos) << "at least one term named: " << F.Error().details;
     std::cout << "[Si Γ imposed Becke forces] " << F.Error().details << std::endl;
     EXPECT_EQ(rows, 0u) << "the refusal spent no SCF iteration";
     EXPECT_EQ(run.surface->Current(), nullptr) << "the unconverged point is discarded, never held as a carry";
-    // STRESS, the same way: the GPW terms without a virial (MissingVirials) are named, and no SCF is spent.
+    // STRESS, the same way: the GPW terms without a virial (MissingdE_dε) are named, and no SCF is spent.
     auto S=run.surface->ConvergeAt(ref.cell, ref.R, {.stress=true});
     ASSERT_FALSE(S);
     EXPECT_EQ(S.Error().why, PESFailure::Why::NoGradient);
-    EXPECT_NE(S.Error().details.find("MissingVirials"), std::string::npos) << S.Error().details;
+    EXPECT_NE(S.Error().details.find("MissingdE_dε"), std::string::npos) << S.Error().details;
     std::cout << "[Si Γ imposed Becke stress] " << S.Error().details << std::endl;
     EXPECT_EQ(rows, 0u) << "the stress refusal spent no SCF iteration";
     EXPECT_EQ(run.surface->Current(), nullptr);

@@ -47,8 +47,8 @@ void AddScaled(rvec3vec_t& F, const rvec3vec_t& g, double a, const char* who)
 }
 } // namespace
 
-std::string Vee_HF::MissingGradient(const tbs_t<double>* bs, const Structure*) const {return MissingERI4(bs, "Vee_HF (HF Coulomb)");}
-std::string Vxc_HF::MissingGradient(const tbs_t<double>* bs, const Structure*) const {return MissingERI4(bs, "Vxc_HF (HF exchange)");}
+std::string Vee_HF::MissingdE_dR(const tbs_t<double>* bs, const Structure*) const {return MissingERI4(bs, "Vee_HF (HF Coulomb)");}
+std::string Vxc_HF::MissingdE_dR(const tbs_t<double>* bs, const Structure*) const {return MissingERI4(bs, "Vxc_HF (HF exchange)");}
 
 void Vee_HF::AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const
 {

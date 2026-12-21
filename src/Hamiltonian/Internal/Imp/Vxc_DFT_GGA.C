@@ -213,12 +213,18 @@ template <class T> std::unique_ptr<const TermResponse<T>> GGALinearisation<T>::F
 }
 } // namespace
 
+template <class T> std::string tVxc_DFT_GGA<T>::MissingδF_δD() const
+{
+    const bool samplesTransitionGradients=static_cast<bool>(std::dynamic_pointer_cast<const ChargeDensity::tTransitionGradientSampler<T>>(itsSampler));
+    return samplesTransitionGradients ? "" : "this XC quadrature's strategy cannot sample a transition density's gradient (no "
+                                             "tTransitionGradientSampler face), so the term has no response";
+}
+
 template <class T> std::unique_ptr<const TermLinearisation<T>> tVxc_DFT_GGA<T>::Linearise(const tbs_t<T>*, const ρ* D0) const
 {
     if (!D0) throw std::logic_error("tVxc_DFT_GGA: the XC response needs the density it linearises about (D0)");
+    if (std::string why=MissingδF_δD(); !why.empty()) throw std::logic_error("tVxc_DFT_GGA: "+why);
     auto ts=std::dynamic_pointer_cast<const ChargeDensity::tTransitionGradientSampler<T>>(itsSampler);   // abstract -> abstract: the capability
-    if (!ts) throw std::logic_error("tVxc_DFT_GGA: this XC quadrature's strategy cannot sample a transition density's gradient (no "
-                                    "tTransitionGradientSampler face), so the term has no response");
     qchem::report::Timed timed("response: GGA f_xc at rho0");
     itsSampler->WarmForDensity(D0, true);
     const GGAInput in=InputAt(D0);
@@ -265,7 +271,7 @@ template <class T> template <class U> bool tVxc_DFT_GGA<T>::CanBlock(const tobs_
     else return itsPeriodic && itsPeriodic->CanPullbackMatrixGGA(b);
 }
 
-template <class T> std::string tVxc_DFT_GGA<T>::MissingGradient(const tbs_t<T>* bs, const Structure*) const
+template <class T> std::string tVxc_DFT_GGA<T>::MissingdE_dR(const tbs_t<T>* bs, const Structure*) const
 {
     if (!bs) return "Vxc_DFT_GGA: no basis to differentiate";
     std::string why;
@@ -302,7 +308,7 @@ template <class T> template <class U> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlock(
             return itsPeriodic->MakeMatrixPullbackGGA(bs, R.v[c], R.w[c], D, st);
         }
     }();
-    if (!r) throw std::logic_error("tVxc_DFT_GGA::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+    if (!r) throw std::logic_error("tVxc_DFT_GGA::Pullback: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
     return *r;
 }
 
@@ -317,13 +323,13 @@ template <class T> ChargeDensity::SampledBlocksGGA<T> tVxc_DFT_GGA<T>::SampledGG
 template <class T> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     const auto r=itsSampler->MakeMatrixPullbackBlocksGGA(SampledGGA(b, "PullbackBlocks"), st);
-    if (!r) throw std::logic_error("tVxc_DFT_GGA::PullbackBlocks: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+    if (!r) throw std::logic_error("tVxc_DFT_GGA::PullbackBlocks: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
     return *r;
 }
 template <class T> rmat3d_t tVxc_DFT_GGA<T>::VirialBlocks(const ChargeDensity::WeightedBlocks<T>& b, const Structure* st) const
 {
     const auto r=itsSampler->MakeMatrixVirialBlocksGGA(SampledGGA(b, "VirialBlocks"), st);
-    if (!r) throw std::logic_error("tVxc_DFT_GGA::VirialBlocks: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
+    if (!r) throw std::logic_error("tVxc_DFT_GGA::VirialBlocks: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");
     return *r;
 }
 
@@ -342,7 +348,7 @@ template <class T> void tVxc_DFT_GGA<T>::AddForces(rvec3vec_t& F, const tDM_CD<T
         GGAOutput out(in);
         itsXc->Evaluate(in, out);
         const auto q=itsSampler->MakeQuadraturePullback(out.e, st);
-        if (!q) throw std::logic_error("tVxc_DFT_GGA::AddForces: "+q.Error().why+" (MissingGradients() names it before a force is asked)");
+        if (!q) throw std::logic_error("tVxc_DFT_GGA::AddForces: "+q.Error().why+" (MissingdE_dR() names it before a force is asked)");
         if (q->gradient.size()!=F.size()) throw std::logic_error("tVxc_DFT_GGA::AddForces: the weight response and the force array differ in atom count");
         for (size_t A=0;A<F.size();A++) F[A]-=q->gradient[A];
     }
@@ -351,11 +357,11 @@ template <class T> void tVxc_DFT_GGA<T>::AddForces(rvec3vec_t& F, const tDM_CD<T
 // THE VIRIAL AT FIXED D (stage 5c; the physics at the declarations).  Two quadratures: an ATOM-CENTRED mesh, whose points ride their owners
 // (its weights' strain response against e), and since lane S 2026-12-09 (step R3) the RASTER fixed in fractional coordinates (the LDA
 // term's dilation branch, plus the strained spectral operator's own term: see AddVirial).
-template <class T> std::string tVxc_DFT_GGA<T>::MissingVirial(const tbs_t<T>* bs, const Structure* st) const
+template <class T> std::string tVxc_DFT_GGA<T>::MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const
 {
     if (!itsSampler->HasQuadratureResponse() && !itsSampler->HasDilationVirial())
         return "Vxc_DFT_GGA: no virial (its XC quadrature's points neither stay fractional under a strain nor give their weights' response)";
-    const std::string g=MissingGradient(bs, st);
+    const std::string g=MissingdE_dR(bs, st);
     return g.empty() ? g : "Vxc_DFT_GGA: no virial (its XC quadrature gives no GGA matrix virial on this run)";
 }
 
@@ -373,7 +379,7 @@ template <class T> template <class U> rmat3d_t tVxc_DFT_GGA<T>::VirialBlock(cons
             return itsPeriodic->MakeMatrixVirialGGA(bs, R.v[c], R.w[c], D, st);
         }
     }();
-    if (!r) throw std::logic_error("tVxc_DFT_GGA::Virial: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
+    if (!r) throw std::logic_error("tVxc_DFT_GGA::Virial: "+r.Error().why+" (MissingdE_dε() names it before a stress is asked)");
     return *r;
 }
 
@@ -382,7 +388,7 @@ template <class T> void tVxc_DFT_GGA<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>*
     if (!(DensityID(D)==itsRefreshed.id))
         throw std::logic_error("tVxc_DFT_GGA::AddVirial: the refresh built {v, w} for another density (refresh with the basis for D first)");
     if (!itsSampler->HasQuadratureResponse() && !itsSampler->HasDilationVirial())
-        throw std::logic_error("tVxc_DFT_GGA::AddVirial: "+MissingVirial(nullptr, st));
+        throw std::logic_error("tVxc_DFT_GGA::AddVirial: "+MissingdE_dε(nullptr, st));
     const rmat3d_t orb=D->DM_Virial(this, st);   // the orbital side, block by block and spin by spin
     for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=orb(a,b);
     const GGAInput in=InputAt(D);
@@ -419,7 +425,7 @@ template <class T> void tVxc_DFT_GGA<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>*
         return;
     }
     const auto q=itsSampler->MakeQuadraturePullback(out.e, st);   // the weights' strain response, against e
-    if (!q) throw std::logic_error("tVxc_DFT_GGA::AddVirial: "+q.Error().why+" (MissingVirials() names it before a stress is asked)");
+    if (!q) throw std::logic_error("tVxc_DFT_GGA::AddVirial: "+q.Error().why+" (MissingdE_dε() names it before a stress is asked)");
     for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=q->virial(a,b);
 }
 
