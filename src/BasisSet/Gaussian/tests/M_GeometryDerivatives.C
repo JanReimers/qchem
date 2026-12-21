@@ -48,6 +48,7 @@ import qchem.Structure.MeshFactory;                             // MakeMeshMaker
 import qchem.Symmetry.Unit;                                      // UnitQN: the hand-built δ basis's trivial irrep
 import qchem.Structure;
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using BasisSet::Gaussian::PG_Cart::Orbital_IBS;
@@ -150,12 +151,12 @@ TEST(GeometryDerivatives, PG_CartsPullbacksAgreeWithLibcintsGradientsContractedA
         {
             double s=0, kk=0, v=0;
             for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) { s+=A(i,j)*dS[at][k](i,j); kk+=A(i,j)*dK[at][k](i,j); v+=A(i,j)*dV[at][k](i,j); }
-            EXPECT_NEAR(C((*FS)[at],k), s,  1e-11*std::max(1.0,std::fabs(s)));  worstS=std::max(worstS,std::fabs(C((*FS)[at],k)-s));
-            EXPECT_NEAR(C((*FK)[at],k), kk, 1e-11*std::max(1.0,std::fabs(kk))); worstK=std::max(worstK,std::fabs(C((*FK)[at],k)-kk));
+            EXPECT_NEAR(C((*FS)[at],k), s,  1e-11*std::max(1.0,std::fabs(s)));  worstS=qchem::NanMax(worstS,std::fabs(C((*FS)[at],k)-s));
+            EXPECT_NEAR(C((*FK)[at],k), kk, 1e-11*std::max(1.0,std::fabs(kk))); worstK=qchem::NanMax(worstK,std::fabs(C((*FK)[at],k)-kk));
             // V at 1e-9, not 1e-11: the two engines' Boys F_j differ (MnD's tabulated Taylor vs libcint's own), so their nuclear VALUES agree
             // to ~1e-10 per element (M_LibCint.matrix_1E_matches_scalar's tolerance); measured 1.6e-10 contracted.  The force's own
             // correctness is the FD gate below and KetGradient.TheNuclearTwin...: it differentiates MnD's energy, Boys table included.
-            EXPECT_NEAR(C((*FV)[at],k), v,  1e-9*std::max(1.0,std::fabs(v)));   worstV=std::max(worstV,std::fabs(C((*FV)[at],k)-v));
+            EXPECT_NEAR(C((*FV)[at],k), v,  1e-9*std::max(1.0,std::fabs(v)));   worstV=qchem::NanMax(worstV,std::fabs(C((*FV)[at],k)-v));
         }
         sS+=(*FS)[at]; sK+=(*FK)[at]; sV+=(*FV)[at];
     }
@@ -273,7 +274,7 @@ TEST(GeometryDerivatives, PG_CartsHessianTimesIsTheFiniteDifferenceOfItsGradient
                         {
                             const double fd=(C(gp[i],k)-C(gm[i],k))/(2*h);
                             const double tol=1e-6*std::max(1.0,std::fabs(fd));
-                            worst=std::max(worst, std::fabs(C(Hv[i],k)-fd)/std::max(1.0,std::fabs(fd)));
+                            worst=qchem::NanMax(worst, std::fabs(C(Hv[i],k)-fd)/std::max(1.0,std::fabs(fd)));
                             EXPECT_NEAR(C(Hv[i],k), fd, tol) << "function " << i << " axis " << k << " at " << r << " along " << v;
                         }
                 }
@@ -473,7 +474,7 @@ TEST(GeometryDerivatives, PG_CartsCoulombFitPullbacksAreTheFiniteDifferenceOfIts
             EXPECT_NEAR(C((*F3)[at],k), f3, 2e-6*std::max(1.0,std::fabs(f3))) << "Σ D a ∂(ij|k)/∂R, atom " << at << " axis " << k;
             EXPECT_NEAR(C((*F2)[at],k), f2, 2e-6*std::max(1.0,std::fabs(f2))) << "Σ A ∂(k|l)/∂R, atom " << at << " axis " << k;
             largest=std::max({largest, std::fabs(f3), std::fabs(f2)});
-            worst3=std::max(worst3, std::fabs(C((*F3)[at],k)-f3)); worst2=std::max(worst2, std::fabs(C((*F2)[at],k)-f2));
+            worst3=qchem::NanMax(worst3, std::fabs(C((*F3)[at],k)-f3)); worst2=qchem::NanMax(worst2, std::fabs(C((*F2)[at],k)-f2));
         }
     }
     std::printf("  [Coulomb fit pullbacks] worst |pullback - FD|: 3-centre %.2e, metric %.2e (largest |FD| %.2e); |sum F|: %.1e, %.1e\n",
@@ -517,7 +518,7 @@ TEST(GeometryDerivatives, PG_CartsCoulombFitPullbacksAgreeWithLibcintsGradients)
             // that difference, not bit for bit (measured 2026-11-13: 3-centre 6.3e-12, metric 3.0e-11 against |g| up to ~20).
             EXPECT_NEAR(C((*F3)[at],k), C(g3[at],k), 1e-9*std::max(1.0,std::fabs(C(g3[at],k)))) << "3-centre, atom " << at << " axis " << k;
             EXPECT_NEAR(C((*F2)[at],k), C(g2[at],k), 1e-9*std::max(1.0,std::fabs(C(g2[at],k)))) << "metric, atom " << at << " axis " << k;
-            worst3=std::max(worst3, std::fabs(C((*F3)[at],k)-C(g3[at],k))); worst2=std::max(worst2, std::fabs(C((*F2)[at],k)-C(g2[at],k)));
+            worst3=qchem::NanMax(worst3, std::fabs(C((*F3)[at],k)-C(g3[at],k))); worst2=qchem::NanMax(worst2, std::fabs(C((*F2)[at],k)-C(g2[at],k)));
         }
     std::printf("  [Coulomb fit, MnD vs libcint] worst |Enzyme-MnD - libcint|: 3-centre %.2e, metric %.2e\n", worst3, worst2);
 }
@@ -540,8 +541,8 @@ double CompareForces(const rvec3vec_t& ours, const std::vector<rvec3_t>& lc, dou
         for (int k=0;k<3;k++)
         {
             EXPECT_NEAR(C(ours[at],k), C(lc[at],k), tol*std::max(1.0,std::fabs(C(lc[at],k)))) << what << ", atom " << at << " axis " << k;
-            worst=std::max(worst, std::fabs(C(ours[at],k)-C(lc[at],k)));
-            biggest=std::max(biggest, std::fabs(C(lc[at],k)));
+            worst=qchem::NanMax(worst, std::fabs(C(ours[at],k)-C(lc[at],k)));
+            biggest=qchem::NanMax(biggest, std::fabs(C(lc[at],k)));
         }
     return worst;
 }
@@ -715,7 +716,7 @@ TEST(GeometryDerivatives, PG_CartsERI4PullbacksAreTheFiniteDifferenceOfItsOwnCon
                 EXPECT_NEAR(C((*FJ)[at],k), fJ, 2e-6*std::max(1.0,std::fabs(fJ))) << label << "Coulomb, atom " << at << " axis " << k;
                 EXPECT_NEAR(C((*FK)[at],k), fK, 2e-6*std::max(1.0,std::fabs(fK))) << label << "exchange, atom " << at << " axis " << k;
                 largest=std::max({largest, std::fabs(fJ), std::fabs(fK)});
-                worstJ=std::max(worstJ, std::fabs(C((*FJ)[at],k)-fJ)); worstK=std::max(worstK, std::fabs(C((*FK)[at],k)-fK));
+                worstJ=qchem::NanMax(worstJ, std::fabs(C((*FJ)[at],k)-fJ)); worstK=qchem::NanMax(worstK, std::fabs(C((*FK)[at],k)-fK));
             }
         }
         EXPECT_GT(largest, 0.1) << "the contractions move with the atoms";
@@ -766,7 +767,7 @@ TEST(GeometryDerivatives, PG_CartsERI4PullbacksAgreeWithLibcintsGradients)
             {
                 EXPECT_NEAR(C((*FJ)[at],k), C(gJ[at],k), 1e-9*std::max(1.0,std::fabs(C(gJ[at],k)))) << int(pairing) << " (0 self, 1 cross, 2 one density) Coulomb, atom " << at << " axis " << k;
                 EXPECT_NEAR(C((*FK)[at],k), C(gK[at],k), 1e-9*std::max(1.0,std::fabs(C(gK[at],k)))) << int(pairing) << " (0 self, 1 cross, 2 one density) exchange, atom " << at << " axis " << k;
-                worst[0]=std::max(worst[0], std::fabs(C((*FJ)[at],k)-C(gJ[at],k))); worst[1]=std::max(worst[1], std::fabs(C((*FK)[at],k)-C(gK[at],k)));
+                worst[0]=qchem::NanMax(worst[0], std::fabs(C((*FJ)[at],k)-C(gJ[at],k))); worst[1]=qchem::NanMax(worst[1], std::fabs(C((*FK)[at],k)-C(gK[at],k)));
             }
     }
     std::printf("  [HF ERI4, MnD vs libcint] worst |Enzyme-MnD - libcint|: Coulomb %.2e, exchange %.2e\n", worst[0], worst[1]);
@@ -860,7 +861,7 @@ TEST(GeometryDerivatives, SALCPullbacksAreTheFiniteDifferenceOfTheirOwnBlocksWit
             {
                 const double fd=(p[q]-m[q])/(2*h);
                 EXPECT_NEAR(C((*F[q])[at],k), fd, 2e-6*std::max(1.0,std::fabs(fd))) << name[q] << ", atom " << at << " axis " << k;
-                largest=std::max(largest, std::fabs(fd));
+                largest=qchem::NanMax(largest, std::fabs(fd));
             }
         }
     }
@@ -925,11 +926,11 @@ TEST(GeometryDerivatives, SALCBlocksFoldTheirPointSetPullbackIntoOneRawPass)
         }
         double big=0.0, d=0.0;
         for (size_t A=0;A<R.size();A++) for (int k=0;k<3;k++)
-        { big=std::max(big, std::fabs(C(sum.gradient[A],k))); d=std::max(d, std::fabs(C(folded->gradient[A],k)-C(sum.gradient[A],k))); }
+        { big=qchem::NanMax(big, std::fabs(C(sum.gradient[A],k))); d=qchem::NanMax(d, std::fabs(C(folded->gradient[A],k)-C(sum.gradient[A],k))); }
         for (size_t q=0;q<pts.size();q++) for (int k=0;k<3;k++)
-        { big=std::max(big, std::fabs(C(sum.perPoint[q],k))); d=std::max(d, std::fabs(C(folded->perPoint[q],k)-C(sum.perPoint[q],k))); }
+        { big=qchem::NanMax(big, std::fabs(C(sum.perPoint[q],k))); d=qchem::NanMax(d, std::fabs(C(folded->perPoint[q],k)-C(sum.perPoint[q],k))); }
         for (int a=1;a<=3;a++) for (int bb=1;bb<=3;bb++)
-        { big=std::max(big, std::fabs(sum.moment(a,bb))); d=std::max(d, std::fabs(folded->moment(a,bb)-sum.moment(a,bb))); }
+        { big=qchem::NanMax(big, std::fabs(sum.moment(a,bb))); d=qchem::NanMax(d, std::fabs(folded->moment(a,bb)-sum.moment(a,bb))); }
         std::printf("  [SALC fold, %s] max %.3e  |folded - per-block sum| %.2e\n", what, big, d);
         EXPECT_GT(big, 1e-3) << what << ": a vanishing pullback cannot show the fold is wired";
         EXPECT_LT(d, 1e-12*big) << what << ": the folded SALC pullback differs from the per-block sum";
@@ -990,7 +991,7 @@ TEST(GeometryDerivatives, EveryPointGaussianFamilysGradientIsTheFiniteDifference
                     {
                         const double fd=(vp[i]-vm[i])/(2*h);
                         EXPECT_NEAR(C(g[i],k), fd, 1e-7*std::max(1.0,std::fabs(fd))) << name << ": function " << i << " axis " << k << " at " << r;
-                        largest=std::max(largest, std::fabs(fd));
+                        largest=qchem::NanMax(largest, std::fabs(fd));
                     }
                 }
             }
@@ -1037,9 +1038,9 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
                 const rvec3vec_t g=b->Gradient(pts[q]);
                 for (size_t i=0;i<v.size();i++)
                 {
-                    big=std::max(big, std::fabs(v[i])); d=std::max(d, std::fabs(F(q,i)-v[i]));
+                    big=qchem::NanMax(big, std::fabs(v[i])); d=qchem::NanMax(d, std::fabs(F(q,i)-v[i]));
                     const double ga[3]={g[i].x, g[i].y, g[i].z};
-                    for (size_t a=0;a<3;a++) { gbig=std::max(gbig, std::fabs(ga[a])); gd=std::max(gd, std::fabs(FG[a](q,i)-ga[a])); }
+                    for (size_t a=0;a<3;a++) { gbig=qchem::NanMax(gbig, std::fabs(ga[a])); gd=qchem::NanMax(gd, std::fabs(FG[a](q,i)-ga[a])); }
                 }
             }
             EXPECT_GT(big, 0.1) << name << " " << b->Name() << ": the values are not trivially small";
@@ -1070,13 +1071,13 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
             {
                 ASSERT_EQ(x.size(), y.size()) << name << " " << what;
                 double big=0.0, d=0.0;
-                for (size_t k=0;k<x.size();k++) { big=std::max(big, std::fabs(y[k])); d=std::max(d, std::fabs(x[k]-y[k])); }
+                for (size_t k=0;k<x.size();k++) { big=qchem::NanMax(big, std::fabs(y[k])); d=qchem::NanMax(d, std::fabs(x[k]-y[k])); }
                 EXPECT_LE(d, 1e-12*std::max(big,1.0)) << name << " " << b->Name() << ": " << what;
             };
             auto matClose=[&](const hmat_t<double>& x, const hmat_t<double>& y, const char* what)
             {
                 double big=0.0, d=0.0;
-                for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) { big=std::max(big, std::fabs(y(i,j))); d=std::max(d, std::fabs(x(i,j)-y(i,j))); }
+                for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) { big=qchem::NanMax(big, std::fabs(y(i,j))); d=qchem::NanMax(d, std::fabs(x(i,j)-y(i,j))); }
                 EXPECT_LE(d, 1e-12*std::max(big,1.0)) << name << " " << b->Name() << ": " << what;
             };
             const auto& pf=f3.Overlap3C(orb);   const auto& pa=alone.Overlap3C(orb);
@@ -1121,7 +1122,7 @@ TEST(GeometryDerivatives, AMoleculesRealTransitionPairIsTheGroundStateTensorAtQZ
     auto maxRel=[](const auto& x, const auto& y, size_t n)
     {
         double big=0.0, d=0.0;
-        for (size_t k=0;k<n;k++) { big=std::max(big, std::fabs(y[k])); d=std::max(d, std::fabs(x[k]-y[k])); }
+        for (size_t k=0;k<n;k++) { big=qchem::NanMax(big, std::fabs(y[k])); d=qchem::NanMax(d, std::fabs(x[k]-y[k])); }
         return d/std::max(big, 1e-300);
     };
     // (1) one block, symmetric δD: the ground-state tensor
@@ -1138,8 +1139,8 @@ TEST(GeometryDerivatives, AMoleculesRealTransitionPairIsTheGroundStateTensorAtQZ
         double big=0.0, d=0.0, bigG=0.0, dG=0.0;
         for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
         {
-            big =std::max(big , std::fabs(H(i,j)));  d =std::max(d , std::fabs(h(i,j)-H(i,j)));
-            bigG=std::max(bigG, std::fabs(HG(i,j))); dG=std::max(dG, std::fabs(hg(i,j)-HG(i,j)));
+            big =qchem::NanMax(big , std::fabs(H(i,j)));  d =qchem::NanMax(d , std::fabs(h(i,j)-H(i,j)));
+            bigG=qchem::NanMax(bigG, std::fabs(HG(i,j))); dG=qchem::NanMax(dG, std::fabs(hg(i,j)-HG(i,j)));
         }
         EXPECT_GT(big, 1e-3);
         EXPECT_LT(d/big, 1e-13) << "adjoint H";

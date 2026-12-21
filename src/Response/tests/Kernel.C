@@ -563,7 +563,7 @@ rmat_t Expm(const rmat_t& X)
     {
         term=term*X/double(k);
         U+=term;
-        double tn=0.0; for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) tn=std::max(tn, std::abs(term(i,j)));
+        double tn=0.0; for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) tn=qchem::NanMax(tn, std::abs(term(i,j)));
         if (tn<1e-18) break;
     }
     return U;

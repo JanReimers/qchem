@@ -36,6 +36,7 @@ import qchem.Structure;
 import qchem.Types;
 import qchem.Blaze;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;   // NR_Evaluator (the route's friend reaches it)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
@@ -166,7 +167,7 @@ void PullbackIsTheFiniteDifference(const Fixture& x)
             const double fd=(4.0*central(a,c,0.5*h)-central(a,c,h))/3.0;
             const double an= c==0 ? G[a].x : c==1 ? G[a].y : G[a].z;
             std::printf("  [gather pullback] %-22s atom %zu %c  analytic % .10e  FD % .10e  diff %.2e\n", x.what, a, "xyz"[c], an, fd, an-fd);
-            big=std::max(big,std::fabs(fd)); worst=std::max(worst,std::fabs(an-fd));
+            big=qchem::NanMax(big,std::fabs(fd)); worst=qchem::NanMax(worst,std::fabs(an-fd));
         }
     ASSERT_GT(big, 1e-4) << x.what << ": a vanishing pullback cannot show the walk is wired";
     EXPECT_LT(worst, 1e-6*big) << x.what << ": the gather pullback is not the finite difference of the gather";
@@ -218,7 +219,7 @@ void VirialIsTheFiniteDifference(const Fixture& x)
     {
         const double fd=(4.0*central(i,j,0.5*h)-central(i,j,h))/3.0, an=W(i,j);
         std::printf("  [gather virial] %-22s (%zu,%zu)  analytic % .10e  FD % .10e  diff %.2e\n", x.what, i, j, an, fd, an-fd);
-        big=std::max(big,std::fabs(fd)); worst=std::max(worst,std::fabs(an-fd));
+        big=qchem::NanMax(big,std::fabs(fd)); worst=qchem::NanMax(worst,std::fabs(an-fd));
     }
     ASSERT_GT(big, 1e-4) << x.what << ": a vanishing virial cannot show the walk is wired";
     EXPECT_LT(worst, 1e-6*big) << x.what << ": the gather virial is not the strain finite difference of the gather";
@@ -299,9 +300,9 @@ void CubeIsTheWalk(const Fixture& x)
         for (int c=0;c<3;c++)
         {
             const double w= c==0 ? Gw[a].x : c==1 ? Gw[a].y : Gw[a].z, q= c==0 ? Gc[a].x : c==1 ? Gc[a].y : Gc[a].z;
-            big=std::max(big,std::fabs(w)); worst=std::max(worst,std::fabs(w-q));
+            big=qchem::NanMax(big,std::fabs(w)); worst=qchem::NanMax(worst,std::fabs(w-q));
         }
-    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) { big=std::max(big,std::fabs(Ww(i,j))); worst=std::max(worst,std::fabs(Ww(i,j)-Wc(i,j))); }
+    for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) { big=qchem::NanMax(big,std::fabs(Ww(i,j))); worst=qchem::NanMax(worst,std::fabs(Ww(i,j)-Wc(i,j))); }
     std::printf("  [cube jets] %-22s max|walk-cube| %.2e of max %.3e   walk %.0f ms  cube %.0f ms\n", x.what, worst, big, msWalk, msCube);
     ASSERT_GT(big, 1e-4);
     EXPECT_LT(worst, 1e-9*big) << x.what << ": the contracted-cube jets are not the walk's";

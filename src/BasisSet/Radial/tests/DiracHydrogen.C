@@ -9,6 +9,7 @@
 import qchem.LASolver;
 import qchem.Types;
 import qchem.Blaze;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 using std::cout;
@@ -192,7 +193,10 @@ int main() {
     double E_H   = trans(y) * H * y;
     double Etot = Ekin + Epot + Erest;
     
-    double max_resid = blaze::max(blaze::abs(H * y - E_eig * S*y));
+    // blaze::max(abs(r)) is NOT NaN-safe: its scalar max is a<b ? b : a, so a NaN element is dropped unless it is the accumulator
+    // (CleanCode D-NAN-SWALLOW-GATE, checked 2026-12-20); the loop through NanMax propagates it.
+    const rvec_t resid = H * y - E_eig * S*y;
+    double max_resid = 0.0; for (size_t i=0;i<resid.size();i++) max_resid=qchem::NanMax(max_resid, std::abs(resid[i]));
     
     double Etot_bind = Etot;
 

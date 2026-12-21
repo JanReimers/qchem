@@ -31,6 +31,7 @@ import qchem.Structure;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
 import qchem.BasisSet.Fit_Types;   // FitQuadrature: the Vxc fit factory's quadrature argument (V-MESH-FACTORY §5)
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 
 using BasisSet::Gaussian::PG_Cart::Orbital_IBS;
@@ -217,7 +218,7 @@ TEST(M_LibCint, coulomb_fit_geometry_gradients_match_finite_differences_of_the_M
     const auto& metric=dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit).Repulsion();
     {
         const rsmat_t M2=lf.RepulsionTwoC_Matrix();
-        double worst=0.0; for (size_t k=0;k<nf;++k) for (size_t l=0;l<nf;++l) worst=std::max(worst, std::fabs(M2(k,l)-metric(k,l)));
+        double worst=0.0; for (size_t k=0;k<nf;++k) for (size_t l=0;l<nf;++l) worst=qchem::NanMax(worst, std::fabs(M2(k,l)-metric(k,l)));
         EXPECT_LT(worst, 1e-10) << "the 2-centre Coulomb metric";
     }
 

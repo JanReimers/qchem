@@ -21,6 +21,7 @@ import qchem.Structure;
 import qchem.Reporting;
 import qchem.Types;
 import qchem.Blaze;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian::PG_Cart;
 
@@ -37,7 +38,7 @@ Molecule Water(double dy=0.0)
 double MaxAbsDiff(const rmat_t& a, const rmat_t& b)
 {
     double d=0.0;
-    for (size_t i=0;i<a.rows();++i) for (size_t j=0;j<a.columns();++j) d=std::max(d, std::fabs(a(i,j)-b(i,j)));
+    for (size_t i=0;i<a.rows();++i) for (size_t j=0;j<a.columns();++j) d=qchem::NanMax(d, std::fabs(a(i,j)-b(i,j)));
     return d;
 }
 rsmat_t RandomSymmetric(size_t n, unsigned seed)

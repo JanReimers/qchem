@@ -25,6 +25,7 @@ import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
 import qchem.Symmetry.Molecule.SALC;                        // BuildAbelianGroup, BuildSALCs
 import qchem.Structure;
 import qchem.Types;
+import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 using namespace qchem;
 using BasisSet::Gaussian::PG_Cart::Orbital_IBS;
 
@@ -42,7 +43,7 @@ double TrAM(const hmat_t<double>& A, const hmat_t<double>& M)
 //! The points: one off-centre, one ON hydrogen 1's centre, one far.  The charges are water's Z in site order (O, H, H).
 std::vector<rvec3_t> Points(const std::vector<rvec3_t>& R) {return {rvec3_t(0.3,-0.2,0.5), R[1], rvec3_t(4.0,3.0,-2.0)};}
 rvec_t Charges() {rvec_t q(3); q[0]=8.0; q[1]=1.0; q[2]=1.0; return q;}
-double MaxAbs(const hmat_t<double>& M) {double m=0.0; for (size_t i=0;i<M.rows();i++) for (size_t j=0;j<M.rows();j++) m=std::max(m,std::fabs(M(i,j))); return m;}
+double MaxAbs(const hmat_t<double>& M) {double m=0.0; for (size_t i=0;i<M.rows();i++) for (size_t j=0;j<M.rows();j++) m=qchem::NanMax(m,std::fabs(M(i,j))); return m;}
 
 //! Both gates on one block \a b, whose nuclear matrix for a structure \a moved (water's atoms at \a pts) is \a V.
 void Gates(const BasisSet::PointCoulomb<double>& b, size_t n, const std::vector<rvec3_t>& p, const hmat_t<double>& V, const char* what)
