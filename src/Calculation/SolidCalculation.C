@@ -522,10 +522,13 @@ public:
     //! applied to the term's difference.  At a D the run converged, [F_run, D] ≈ 0, so this is what the REFERENCE's [F,D] reads there: how far
     //! the D is from stationary on the reference.  It sees what |ΔE| cannot: a matrix error on functions D barely populates, which the SCF
     //! is free to exploit (β-MnO₂ dense-d on the ball's rasters: ΔE 1e-6 at the right D, this 1.8e-1, the SCF 84 uHa off).
+    //! \c fdΔOcc = the same commutator in the STOP GATE's measure (OpenWork row 386): every channel's ‖[ΔH', D']‖_F folded per occupied
+    //! orbital (\c SCFAccelerators::OccupiedNorm, the SCF's [F,D]_occ), so the pilot's stationarity verdict compares it against MinFD in one
+    //! measure.  \c fdΔ stays beside it (the worst channel: where the miss sits).
     struct GridAuditTerm
     {
         std::string label, entries; double maxAbsΔH=0.0, ΔE=0.0, E=0.0, x=0.0, bound=0.0, eta=0.0; std::string etaOn;
-        std::vector<double> trDdH; double sNormDH=0.0, fdΔ=0.0; GridAuditElement maxElement;
+        std::vector<double> trDdH; double sNormDH=0.0, fdΔ=0.0, fdΔOcc=0.0; GridAuditElement maxElement;
     };
     struct GridAuditVerdict { std::string audit, status; double alias=0.0; };   //!< one grids.audit* entry (audit = its key)
     //! \brief ONE NEAR-NULL OVERLAP DIRECTION's reading (the conditioning verdict, user ruling 2026-12-17 "1. yes"; lane S): u is a unit
@@ -541,7 +544,7 @@ public:
         std::vector<GridAuditVerdict> runVerdicts, referenceVerdicts;   //!< each side's own grid-audit verdicts
         std::vector<GridAuditTerm> terms;      //!< every term, in the Hamiltonian's order (analytic terms read 0)
         double maxAbsΔH=0.0, ΔE=0.0;           //!< the whole Hamiltonian's (ΔE = E_run - E_reference)
-        double fdΔ=0.0;                        //!< the whole Hamiltonian's stationarity reading (\c GridAuditTerm::fdΔ of ΣΔH)
+        double fdΔ=0.0, fdΔOcc=0.0;            //!< the whole Hamiltonian's stationarity reading (\c GridAuditTerm::fdΔ / fdΔOcc of ΣΔH)
         std::vector<NearNullRow> nearNull;     //!< every block's near-null directions, canonical channel order then k (\c NearNullRow)
     };
     static constexpr double kReferenceMargin=8.0;   //!< EMPIRICAL: the audit's default x_ref - x_run, chosen for the tail ratio \c GridAudit derives
@@ -550,7 +553,8 @@ public:
     //! \brief THE RASTER PILOT'S VERDICT on one raster term (V_long, Hartree) of an audit at a D: what it demands of the term's raster.
     //! \c need = the raster exponent x it demands (0 = the term meets both conditions at \a xRun, its delivered x):
     //!   - the ENERGY (or, \a onH, the matrix element) against \a target, through the rigorous shape (\c GridAccuracy::MeasuredDemand);
-    //!   - STATIONARITY (lane B 2026-11-30, controller design): the term's \c fdΔ against the stage's own [F,D] gate \a minFD; an unstationary
+    //!   - STATIONARITY (lane B 2026-11-30, controller design): the term's \c fdΔOcc against the stage's own [F,D] gate \a minFD (both per occupied
+    //!     orbital since OpenWork row 386); an unstationary
     //!     term demands \a xConditioning, the conditioning verdict's raster (policy ConditioningVerdict; 0 = none), or one rung
     //!     (\c kQuotientRasterRung) above \a xRun, whichever is larger.
     //! Public so a fixed-D gate asks the pilot's own question (GPW_MnO2 ..._PilotSeesTheBallRasterMissAtFixedD).

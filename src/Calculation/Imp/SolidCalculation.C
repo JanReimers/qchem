@@ -2636,11 +2636,15 @@ double FrameCommutator(const hmat_t<dcmplx>& Xp, const hmat_t<dcmplx>& Dp)
 //! frame V for this block: an explicit S⁻¹ loses digits at small λ_min, and would count directions the run dropped.
 //! \a Dp = the channel's D in the run's orthonormal frame (V⁻¹ D V⁻†): the stationarity reading's right-hand side (\c GridAuditTerm::fdΔ).
 //! \a fdTotal: raised to this channel's reading of ΣΔH over the terms.
+//! \a occ / \a occTotal: each term's (and ΣΔH's) share of the per-occupied reading (\c GridAuditTerm::fdΔOcc), this channel's \a irrep
+//! weighting its ‖[ΔH',D']‖_F as the SCF's stop gate weights its [F,D]; an analytic term adds its orbitals with a zero norm.
 template <class M> void FoldΔH(const std::vector<M>& a, const std::vector<M>& b, const SavedBlock& sb, const LASolver<dcmplx>& frame,
                                const hmat_t<dcmplx>& Dp, const std::string& spin, size_t block, std::vector<SolidCalculation::GridAuditTerm>& terms,
-                               double& fdTotal)
+                               double& fdTotal, const Irrep& irrep, std::vector<SCFAccelerators::OccupiedNorm>& occ,
+                               SCFAccelerators::OccupiedNorm& occTotal)
 {
-    if (a.size()!=terms.size() || b.size()!=terms.size()) throw std::logic_error("GridAudit: a block's term list differs from the energies'");
+    if (a.size()!=terms.size() || b.size()!=terms.size() || occ.size()!=terms.size()) throw std::logic_error("GridAudit: a block's term list differs from the energies'");
+    const double traceDp=SCFAccelerators::TraceOf<dcmplx>(Dp);
     std::optional<hmat_t<dcmplx>> sum;   // ΣΔH' over the terms, in the frame
     for (size_t t=0;t<a.size();t++)
     {
@@ -2665,17 +2669,21 @@ template <class M> void FoldΔH(const std::vector<M>& a, const std::vector<M>& b
         if (std::isnan(largest))
             throw std::runtime_error("GridAudit: term '"+T.label+"' has a NaN ΔH element in block "+std::to_string(block)+" ("+spin
                                      +") -- the term went NaN on the run or the reference; no grid raise can answer it");
-        if (largest==0.0) continue;   // an analytic term: identical on both sides
+        if (largest==0.0) { occ[t]+=SCFAccelerators::BlockShare(irrep, 0.0, traceDp); continue; }   // an analytic term: identical on both sides
         hmat_t<dcmplx> H(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) H(i,j)=ΔH(i,j);
         const hmat_t<dcmplx> X=frame.Transform(H);
         double f2=0.0;
         for (size_t i=0;i<X.rows();i++) for (size_t j=0;j<X.columns();j++) f2+=std::norm(X(i,j));
         T.sNormDH=qchem::NanMax(T.sNormDH, std::sqrt(f2));
-        T.fdΔ=qchem::NanMax(T.fdΔ, FrameCommutator(X, Dp));
+        const double fd=FrameCommutator(X, Dp);
+        T.fdΔ=qchem::NanMax(T.fdΔ, fd);
+        occ[t]+=SCFAccelerators::BlockShare(irrep, fd, traceDp);
         if (sum) *sum+=X; else sum=X;
     }
-    if (sum) fdTotal=qchem::NanMax(fdTotal, FrameCommutator(*sum, Dp));
+    const double fdSum = sum ? FrameCommutator(*sum, Dp) : 0.0;
+    fdTotal=qchem::NanMax(fdTotal, fdSum);
+    occTotal+=SCFAccelerators::BlockShare(irrep, fdSum, traceDp);
 }
 //! The channel's D in the run's orthonormal frame: V⁻¹ D V⁻† = V†(S D S)V (V†SV = 1), the D' the SCF's [F,D] reads.
 hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const LASolver<dcmplx>& frame)
@@ -3338,11 +3346,11 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
             const bool unstationary=v.unstationary;
             *demand=std::max(*demand, need);
             std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<which<<std::right<<" delivered "<<d<<" at x "<<std::defaultfloat
-                     <<std::setprecision(4)<<xRun<<std::scientific<<std::setprecision(3)<<"  (C = "<<C<<" Ha)  [ΔH,D] "<<T.fdΔ<<"  ";
+                     <<std::setprecision(4)<<xRun<<std::scientific<<std::setprecision(3)<<"  (C = "<<C<<" Ha)  [ΔH,D]_occ "<<T.fdΔOcc<<"  ";
             if (need>0.0) std::cout<<"OVER"<<(unstationary ? " (stationarity: [ΔH,D] above the stage's [F,D] gate)" : "")<<": demands x "
                                    <<std::defaultfloat<<std::setprecision(4)<<need<<std::scientific<<std::setprecision(3)<<std::endl;
             else          std::cout<<"meets "<<target<<std::endl;
-            terms.push_back({{"term",which},{"operator",std::string(which).substr(0,std::string(which).find('_'))},{"delivered",d},{"x",xRun},{"C",C},{"fdDelta",T.fdΔ},{"stationary",!unstationary},{"demand",need}});
+            terms.push_back({{"term",which},{"operator",std::string(which).substr(0,std::string(which).find('_'))},{"delivered",d},{"x",xRun},{"C",C},{"fdDelta",T.fdΔ},{"fdDeltaOcc",T.fdΔOcc},{"stationary",!unstationary},{"demand",need}});
         }
         // THE BECKE XC MESH on a run whose client consumes H (no raster: its own nested ladder).  BeckeXCParams() is calibrated on the
         // ENERGY; a displacement reads H (lane B, NaF/LiF 2026-11-01: (20, 2, 24) 4-10x wrong on a 0.1 bohr curvature), so the mesh is held
@@ -3994,14 +4002,16 @@ SolidCalculation::RasterTermVerdict SolidCalculation::JudgeRasterTerm(const Grid
     // miss").  |dE| at the run's own D cannot see a matrix error on functions that D barely populates, and the SCF is free to exploit one:
     // beta-MnO2 dense-d on the ball's rasters read |dE| 1.5e-7 at its own D and landed 84 uHa off, because at the RIGHT D the ball's Hartree
     // and V_long were 1.3 / 0.55 Ha wrong on the tightest Mn d (|D| 1e-7) -- [dH, D] 1.8e-1 in the frame (the SCF's first step there: [F,D] 1e-3).  So the term's stationarity reading
-    // (GridAuditTerm::fdΔ: the reference's [F,D] at this D, the SCF's own measure) must also meet the stage's own [F,D] gate: a D the
-    // reference would not call converged is not this run's answer.  No calibration: the reading and the gate are one measure in one frame.
+    // (GridAuditTerm::fdΔOcc: the reference's [F,D] at this D, in the SCF's own STOP measure, per occupied orbital since OpenWork row 386)
+    // must also meet the stage's own [F,D] gate: a D the reference would not call converged is not this run's answer.  No calibration: the
+    // reading and the gate are one measure in one frame.  (Until row 386 both were the worst block's; reading the worst block against the
+    // per-occupied MinFD held the pilot ~6x tighter and sent beta-MnO2 dense-d to a fourth round, 64 audit iterations against 44.)
     // THE STEP: the reading has no rigorous shape in x to predict from, so the demand is the CONDITIONING VERDICT's raster (policy
     // ConditioningVerdict: the near-null shift's measured decay against the gap), or one rung a round when the verdict demands none.  It was the
     // bound x = ln(1/lambda_min) until 2026-12-17 -- the wrong scale (dense-d measures a near-null shift of 2e-3 Ha at x 14, not e^-14).  Measured on that run at the right D (lane B, 2026-11-30, the pilot's x + 8 reference): [dH,D] 1.8e-1 at the ball's x 4.0,
     // 8.1e-5 at x 8.5, 2.0e-5 at x 12, 2.8e-6 at x 14.2 = ln(1/6.75e-7) -- the first that meets 1e-5; one rung a round from x 4 would have
     // ended at the pilot's round cap short of it.
-    v.unstationary = minFD && T.fdΔ>*minFD;
+    v.unstationary = minFD && T.fdΔOcc>*minFD;
     if (v.unstationary) v.need=std::max(v.need, std::max(xRun+kQuotientRasterRung, xConditioning));
     return v;
 }
@@ -4356,6 +4366,8 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     }
     const std::vector<Spin> spins = g==SpinGroup::Polarized ? std::vector<Spin>{Spin::Up,Spin::Down} : std::vector<Spin>{Spin::None};
     size_t channel=0;   // the snapshot's canonical block order: spin irreps outer, basis blocks inner
+    std::vector<SCFAccelerators::OccupiedNorm> occ(R.terms.size());   // each term's per-occupied stationarity reading, folded over the channels
+    SCFAccelerators::OccupiedNorm occTotal;
     // The reference basis's blocks at their own scalars, by index: block i of the run is paired with block i of the reference.
     std::vector<std::variant<const BasisSet::Orbital_1E_IBS<double>*,const BasisSet::Orbital_1E_IBS<dcmplx>*>> refBlocks;
     bsRef->ForEachBlock([&](size_t, const auto* b) {refBlocks.emplace_back(b);});
@@ -4376,7 +4388,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             const hmat_t<dcmplx> Dp=FrameDensity(sb, S, *frame);
             auto fold=[&](const auto& a, const auto& b)
             {
-                FoldΔH(a, b, sb, *frame, Dp, spin, i, R.terms, R.fdΔ);
+                FoldΔH(a, b, sb, *frame, Dp, spin, i, R.terms, R.fdΔ, run->GetIrrep(s), occ, occTotal);
                 NearNullOf(a, b, sb, S, spin, i, R.nearNull);   // the conditioning verdict's reading (every audit; the pilot judges it)
                 if (termΔH) for (size_t t=0;t<a.size();t++)   // the climbs' caches: H_run - H_reference, as FoldΔH reads it
                     if (auto it=termΔH->find(R.terms[t].entries); it!=termΔH->end())
@@ -4391,6 +4403,8 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             else                                    fold(Ham()->MakeTermMatrices(run,s,dRun), hamRef->MakeTermMatrices(ref,s,dRef));
             ++channel;
         });
+    for (size_t t=0;t<R.terms.size();t++) R.terms[t].fdΔOcc=occ[t].Value();
+    R.fdΔOcc=occTotal.Value();
     {   // the largest element of each term, named: block 0's LMultiplets speak for every block (AoLMultipletSource's contract)
         const BasisSet::AoLMultipletSource* src=nullptr;
         BasisView()->ForEachBlock([&](size_t i, const auto* b) {if (i==0) src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b);});
@@ -4448,19 +4462,19 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         else if (t.etaOn=="measured")          std::cout<<"[MEASURED: no rigorous bound for the XC raster]  ";
         std::cout<<t.label<<" ["<<t.entries<<"]"<<std::endl;
         rows.push_back({{"term",t.label},{"entries",t.entries},{"maxAbsDH",t.maxAbsΔH},{"dE",t.ΔE},{"E",t.E},
-                        {"x",t.x},{"bound",t.bound},{"eta",t.eta},{"etaOn",t.etaOn},{"trDdH",t.trDdH},{"sNormDH",t.sNormDH},{"fdDelta",t.fdΔ}});
+                        {"x",t.x},{"bound",t.bound},{"eta",t.eta},{"etaOn",t.etaOn},{"trDdH",t.trDdH},{"sNormDH",t.sNormDH},{"fdDelta",t.fdΔ},{"fdDeltaOcc",t.fdΔOcc}});
         if (t.maxAbsΔH>0.0)
         {
             const auto& m=t.maxElement;
             double sum=0.0; for (double c : t.trDdH) sum+=c;
             std::cout<<"[grid audit]     Tr(D ΔH) "<<sum<<" = channels";
             for (double c : t.trDdH) std::cout<<" "<<c;
-            std::cout<<"  S-norm "<<t.sNormDH<<"  [ΔH,D] "<<t.fdΔ<<"  max element: spin "<<m.spin<<" block "<<m.block<<" ("<<m.i<<","<<m.j<<") |D_ij| "<<m.absD
+            std::cout<<"  S-norm "<<t.sNormDH<<"  [ΔH,D] "<<t.fdΔ<<" worst block, "<<t.fdΔOcc<<" per occupied  max element: spin "<<m.spin<<" block "<<m.block<<" ("<<m.i<<","<<m.j<<") |D_ij| "<<m.absD
                      <<": ["<<m.functionI<<"] x ["<<m.functionJ<<"]"<<std::endl;
             rows.back()["maxElement"]={{"spin",m.spin},{"block",m.block},{"i",m.i},{"j",m.j},{"absD",m.absD},{"functionI",m.functionI},{"functionJ",m.functionJ}};
         }
     }
-    std::cout<<"[grid audit]   max|ΔH_ij| "<<std::setw(10)<<R.maxAbsΔH<<"  ΔE "<<std::setw(11)<<R.ΔE<<" Ha  [ΔH,D] "<<R.fdΔ<<"  TOTAL"<<std::endl;
+    std::cout<<"[grid audit]   max|ΔH_ij| "<<std::setw(10)<<R.maxAbsΔH<<"  ΔE "<<std::setw(11)<<R.ΔE<<" Ha  [ΔH,D] "<<R.fdΔ<<" worst block, "<<R.fdΔOcc<<" per occupied  TOTAL"<<std::endl;
     for (const auto& [who,vs] : {std::pair<const char*,const rpt::json*>{"the run's own",&verdicts},{"the reference's",&refVerdicts}})
         for (auto it=vs->begin(); it!=vs->end(); ++it)
             std::cout<<"[grid audit]   "<<who<<" "<<it.key()<<": "<<it.value().value("status",std::string())
