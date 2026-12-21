@@ -21,6 +21,7 @@ add_executable(UTHamiltonian ../../Common/tests/gtestmain.C
    Mixed.C              # the linear mixer term: 1*T+0*T' = T bit for bit, a*T+(1-a)*T = T (V-HAM-COMPOSE step 3, 2026-11-26)
    XCQuadratureHandIn.C # the handed-in XC quadrature: accepted at its own geometry/recipe/ops, a throw elsewhere (hub option B stage 1, 2026-11-30)
    RangeAudit.C         # the quotient range audit's term body on a toy near-singular block (2026-11-26)
+   Difference.C         # ΔH = H1[D] - H2[D]: pairing by role, refusals, readings, ΔH - ΔH, a real sample (D-TERMS-OMIT-HF step 3b)
    TermRoles.C          # what a term IS: the role set and the XC functionals' own roles (D-TERMS-OMIT-HF step 3, user rulings 2026-12-20)
    Dispersion.C         # D3 in the code's conventions (FD of E), its radius converged to eps (OpenWork §2 D3 row, lane A 2026-12-02)
 )

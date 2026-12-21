@@ -329,6 +329,44 @@ template <class T> std::vector<TermEnergy> tHamiltonianImp<T>::MakeTermEnergies(
     return out;
 }
 
+template <class T> TermValues<T> tHamiltonianImp<T>::MakeTermValues(const tbs_t<T>* wholeBasis, const ρ* cd) const
+{
+    if (!wholeBasis) throw std::logic_error("Hamiltonian::MakeTermValues: no composite basis (a sample holds every block): refresh with one");
+    const auto* dm=dynamic_cast<const tDM_CD<T>*>(cd);   // abstract -> abstract
+    if (!dm) throw std::logic_error("Hamiltonian::MakeTermValues: a sample needs a density-MATRIX density (this one is a seed or a fit)");
+    assert(dm->isActive());
+    using TV=TermValues<T>;
+    std::vector<typename TV::Term> terms;
+    ForEachTerm([&](const TermView<T>& t)
+    {
+        const TermEnergy e=EnergyOfTerm(t,dm);
+        terms.push_back({t.Role(), e.label, e.entries, e.E, {}});
+    });
+    // Every channel, the run's spin irreps outer and the composite basis's blocks inner, each at the scalar it was built with: a real TRIM
+    // block of a complex run reads the term's real face and is held widened (exact), so one sample has one scalar.
+    std::vector<typename TV::Channel> channels;
+    for (Spin s : SpinIrreps(itsSpinGroup))
+        wholeBasis->ForEachBlock([&]<class U>(size_t i, const tobs_t<U>* b)
+        {
+            channels.push_back({s, i});
+            size_t k=0;
+            ForEachTerm([&](const TermView<T>& t)
+            {
+                if constexpr (std::is_same_v<U,T>) terms[k].blocks.push_back(t.GetMatrix(b,s,cd,wholeBasis).Ref());
+                else
+                {
+                    const ReadOnly<hmat_t<double>> held=t.GetRealMatrix(b,s,cd);   // keep the block alive while it is widened
+                    const hmat_t<double>& r=held.Ref();
+                    hmat_t<T> w(r.rows());
+                    for (size_t p=0;p<r.rows();p++) for (size_t q=p;q<r.columns();q++) w(p,q)=r(p,q);
+                    terms[k].blocks.push_back(std::move(w));
+                }
+                ++k;
+            });
+        });
+    return TV(std::move(channels), std::move(terms));
+}
+
 template <class T> std::vector<hmat_t<T>> tHamiltonianImp<T>::MakeTermMatrices(const tobs_t<T>* bs,const Spin& S,const ρ* cd) const
 {
     assert(cd && cd->isActive());
