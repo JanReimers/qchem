@@ -336,27 +336,11 @@ public:
     virtual ~Ham_RealBlock() {};
     virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&,const ρ*,
                                      const tbs_t<dcmplx>* wholeBasis) const=0;
-    //! The REAL-TRIM-block twin of \c tHamiltonian::MakeTermMatrices (per term, the real-block \c MakeMatrix's terms).  It lives here,
-    //! on the complex-run face, beside its \c MakeMatrix twin: on \c tHamiltonian<T> the two overloads differed only by the density's
-    //! T, and once the density is the T-free \c ρ they would be the same signature for T = double (V-RHO-UNTEMPLATE).  A caller holding
-    //! a \c tHamiltonian<dcmplx> reaches it by an upcast to this face (a base of that class).  Empty for a Hamiltonian with no term list.
-    virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const ρ*) const {return {};}
 };
 struct NoHam_RealBlock {};
 template <class T> using HamRealBlockBase =
     std::conditional_t<std::is_same_v<T,dcmplx>, Ham_RealBlock, NoHam_RealBlock>;
 
-
-//! \brief ONE TERM's identity and OWN energy at a density -- the GRID AUDIT's row (\c SolidCalculation::GridAudit,
-//! doc/GridEpsilonPlan.md §3): two rasters' SUMMED Fock can agree by cancellation while one term is off (which is what forces see), so
-//! the audit compares term by term.  \c label = the term's own description (its Write's first line); \c entries = the
-//! \c EnergyBreakdown names it reports (two terms may share one, e.g. the local-PP halves both report Een); \c E = its own sum.
-struct TermEnergy { std::string label, entries; double E=0.0; };
-//! One term's force at fixed D (GeometryOptimizationPlan §13.2), MakeTermEnergies' derivative twin, index for index (HF terms included): \c label as there;
-//! \c missing = the term's MissingdE_dR (empty exactly when \c F holds its −∂E_term/∂R_A, one entry per atom).
-struct TermForce { std::string label, missing; rvec3vec_t F; };
-//! One term's virial at fixed D (MakeTermVirials, the strain twin of TermForce): EMPTY missing = V is its ∂E/∂ε, gradient sign, Ha.
-struct TermVirial { std::string label, missing; rmat3d_t V; };
 
 //! \brief ONE BLOCK's WEAKEST directions, the probe of the quotient range audit (\c tHamiltonian::MakeTermRangeAudit; user rulings
 //! 2026-11-25, "Hamiltonian answers it" and "... by asking each term"): the lowest eigenpairs of the block's overlap,
@@ -382,7 +366,7 @@ enum class RasterRole { None, Density, VlocLong, XC };
 
 struct TermRangeAudit
 {
-    std::string label;                 //!< the term's own description (as TermEnergy's)
+    std::string label;                 //!< the term's own description (as the term samples' labels)
     bool        hasRange=false;        //!< does the term answer a rigorous operator range?
     std::string why;                   //!< when it does not: why not
     double      lower=0.0, upper=0.0;  //!< the operator's rigorous range, Ha (±infinity allowed: Kinetic is [0,∞))
@@ -606,22 +590,6 @@ public:
     {
         return tHamiltonianAt<T>(*this, wholeBasis, cd);
     }
-    //! \brief The GRID AUDIT's two faces (doc/GridEpsilonPlan.md §3): every term's own energy at \a cd, and its own block -- the SAME
-    //! assembly as \c MakeMatrix / \c GetTotalEnergy, NOT summed, in ONE term order (static, dynamic, then whole-system HF; V_loc long is
-    //! static), shared with \c MakeTermForces / \c MakeTermVirials.  For the audit only (it compares each term across two rasters at one
-    //! D); \a cd must have been refreshed for (\c RefreshFor / RefreshForDensity, with the whole basis: an HF term's block reads against
-    //! it).  The whole-system HF terms are IN both lists since CleanCode D-TERMS-OMIT-HF step 2 (2026-12-20), so their sum is the Fock
-    //! matrix.  Empty for a Hamiltonian with no term list.
-    virtual std::vector<TermEnergy>     MakeTermEnergies(const tDM_CD<T>*) const {return {};}
-    //! THE PER-TERM FORCE at \a cd (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval of derivative versions beside an
-    //! existing method): MakeTermEnergies' twin, in its term order (HF terms included), with no Pulay term (that is the basis's, not a
-    //! term's).  For the gates that check each term's force against the finite difference of its
-    //! own energy at fixed D; \a cd refreshed for, as there.
-    virtual std::vector<TermForce>      MakeTermForces(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const {return {};}
-    //! THE PER-TERM VIRIAL at \a cd, MakeTermForces' strain twin (CellHalf_Design §5): in its term order, with no Pulay term.  For the gates
-    //! that check each term's virial against the strain finite difference of its own energy at fixed D.
-    virtual std::vector<TermVirial>     MakeTermVirials(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const {return {};}
-    virtual std::vector<hmat_t<T>>      MakeTermMatrices(const tobs_t<T>*, const Spin&, const ρ*) const {return {};}
     //! \brief THE QUOTIENT RANGE AUDIT (user rulings 2026-11-25: "Hamiltonian answers it", sharpened "Hamiltonian answers it by asking
     //! each term"): ask EACH static term, block by block over \a wholeBasis (its real TRIM blocks included), for its Rayleigh quotients
     //! along that block's weakest directions \a weak[i] and its own rigorous operator range; one \c TermRangeAudit per static term, in

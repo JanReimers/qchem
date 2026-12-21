@@ -45,6 +45,7 @@ import qchem.Deck;                     // the Li bcc ball-pair gate's inline dec
 import qchem.RasterPilotBall;          // BallClimb::RequireDistinct (the Li bcc ball-pair gate)
 import qchem.BasisSet.IrrepFoldRecord;  // MakePairWeights: W's block as its pair weights (the overlap pullback, user ruling 2026-12-19)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Hamiltonian.Internal.Hamiltonian;   // the per-term lists (MakeTermEnergies/Matrices/Forces/Virials): internal since D-TERMS-OMIT-HF step 4
 
 using namespace qchem;
 using StructureData::GetMolecule;
@@ -66,6 +67,22 @@ static tBlockedMatrix<double> RandomLike(const tBlockedMatrix<double>& D, const 
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) b(i,j)=draw();
         out[irr]=std::move(b);
     }
+    return out;
+}
+
+//! The term-list Hamiltonian behind a facade's hub (a test may cheat: abstract -> concrete), whose per-term lists are internal faces.
+template <class T> const Hamiltonian::tHamiltonianImp<T>& Imp(const Hamiltonian::tHamiltonian<T>& h)
+{
+    return dynamic_cast<const Hamiltonian::tHamiltonianImp<T>&>(h);
+}
+//! Every term's own energy in a sample, read through its public difference: \c v − \c v pairs each term with itself, so each reading's
+//! \c E is the term's own energy (in the sample's walk order, the per-term lists' order).
+std::vector<Hamiltonian::TermEnergy> EnergiesOf(const Hamiltonian::TermEnergyValues& v)
+{
+    const auto self=v-v;
+    if (!self) throw std::logic_error("EnergiesOf: a sample does not pair with itself: "+self.Error().details);
+    std::vector<Hamiltonian::TermEnergy> out;
+    for (const auto& t : self->MakeΔE()) out.push_back({t.label, t.entries, t.E});
     return out;
 }
 
@@ -132,7 +149,7 @@ public:
         c.BuildGraph();
         const auto cd=DensityOn(c, D);
         c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
-        return c.Ham()->MakeTermEnergies(cd.get());
+        return Imp(*c.Ham()).MakeTermEnergies(cd.get());
     }
     //! Σ_ij D_ij dM_ij/dR_A by libcint on the converged point's (single, Cartesian) block: \a which 0 = kinetic, 1 = nuclear.
     static std::vector<rvec3_t> Contracted(const MoleculeCalculation& c, const FrozenD& D, int which)
@@ -179,15 +196,54 @@ public:
     static size_t NumBlocks(const MoleculeCalculation& c) {return c.BasisView()->GetNumIBS();}
     //! The solid's: its Hamiltonian's refusals over the Bloch basis (the Pulay sum included), and every term's force or refusal.
     static std::vector<std::string>        MissingdE_dR(const SolidCalculation& c) {return c.MissingdE_dR();}
-    static std::vector<Hamiltonian::TermForce> TermForces(const SolidCalculation& c) {return c.ForceTermForces();}
+    static std::vector<Hamiltonian::TermForce> TermForces(const SolidCalculation& c)
+    {
+        c.Ham()->RefreshForDensity(c.BasisView(), c.StageDensity());   // the terms' density state (a post-SCF audit may have moved it)
+        return Imp(*c.Ham()).MakeTermForces(c.BasisView(), c.StageDensity(), &c.ForceStructure());
+    }
     //! The strain gates' door (CellHalf_Design §5): every term's virial, the whole virial, and every term's energy at a strained cell with
     //! the converged per-block D frozen.
-    static std::vector<Hamiltonian::TermVirial> TermVirials(const SolidCalculation& c) {return c.ForceTermVirials();}
+    static std::vector<Hamiltonian::TermVirial> TermVirials(const SolidCalculation& c)
+    {
+        c.Ham()->RefreshForDensity(c.BasisView(), c.StageDensity());   // as TermForces
+        return Imp(*c.Ham()).MakeTermVirials(c.BasisView(), c.StageDensity(), &c.ForceStructure());
+    }
     static std::vector<std::string>            MissingdE_dε(const SolidCalculation& c) {return c.MissingdE_dε();}
     static rmat3d_t                            Virial(const SolidCalculation& c) {return c.ForceVirial();}
-    static std::vector<Hamiltonian::TermEnergy> FrozenAt(const SolidCalculation& c, const UnitCell& cell) {return c.FrozenTermEnergiesAt(cell);}
+    static std::vector<Hamiltonian::TermEnergy> FrozenAt(const SolidCalculation& c, const UnitCell& cell) {return EnergiesOf(c.FrozenTermEnergiesAt(cell));}
     static SavedState SolidFixedD(const SolidCalculation& c) {return c.FixedD();}   //!< the pin-32a gate's D: the run's last iterate
-    static auto       SolidTermsAt(const SolidCalculation& c, const SavedState& st) {return c.ForceTermsAt(st);}
+    //! THE PIN-32a HELPER: every term's energy, and its matrix on every (spin, block) channel (spin outer, blocks inner; \c H[channel][term]),
+    //! at \a st's per-block D restored on the run's basis and Hamiltonian, no SCF.  A real TRIM block's matrices are widened (exact).
+    struct SolidTerms { std::vector<Hamiltonian::TermEnergy> E; std::vector<std::vector<hmat_t<dcmplx>>> H; };
+    static SolidTerms SolidTermsAt(const SolidCalculation& c, const SavedState& st)
+    {
+        const auto cd=c.ForceDensityAt(st);
+        const qchem::ChargeDensity::cDM_CD* d=cd.get();
+        c.Ham()->RefreshForDensity(c.BasisView(), d);
+        const Hamiltonian::cHamiltonianImp& imp=Imp(*c.Ham());
+        const auto& real=static_cast<const Hamiltonian::HamiltonianImp_RealBlock<Hamiltonian::cHamiltonianImp>&>(imp);   // the real-TRIM twin
+        SolidTerms R{imp.MakeTermEnergies(d), {}};
+        const std::vector<Spin> spins = c.Ham()->GetSpinGroup()==SpinGroup::Polarized ? std::vector<Spin>{Spin::Up,Spin::Down} : std::vector<Spin>{Spin::None};
+        for (Spin s : spins)
+            c.BasisView()->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* run)
+            {
+                std::vector<hmat_t<dcmplx>> hs;
+                auto take=[&](const auto& ms)
+                {
+                    for (const auto& m : ms)
+                    {
+                        const size_t n=m.rows();
+                        hmat_t<dcmplx> h(n);
+                        for (size_t r=0;r<n;r++) for (size_t q=r;q<n;q++) h(r,q)=dcmplx(m(r,q));
+                        hs.push_back(std::move(h));
+                    }
+                };
+                if constexpr (std::is_same_v<U,double>) take(real.MakeTermMatrices(run,s,d));
+                else                                    take(imp.MakeTermMatrices(run,s,d));
+                R.H.push_back(std::move(hs));
+            });
+        return R;
+    }
     //! EVERY TERM'S FORCE at structure \a at with \a D frozen (MakeTermEnergies' twin, index for index): TermEnergiesAt's analytic partner.
     static std::vector<Hamiltonian::TermForce> TermForcesAt(std::shared_ptr<const MoleculeSetup> setup, const Structure& at,
                                                             const FrozenD& D)
@@ -196,7 +252,7 @@ public:
         c.BuildGraph();
         const auto cd=DensityOn(c, D);
         c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
-        return c.Ham()->MakeTermForces(c.BasisView(), cd.get(), c.itsStructure.get());
+        return Imp(*c.Ham()).MakeTermForces(c.BasisView(), cd.get(), c.itsStructure.get());
     }
     static BlockedMatrix EnergyWeighted(const MoleculeCalculation& c) {return c.MakeEnergyWeightedDensity();}
     static std::vector<StateBlock> Blocks(const MoleculeCalculation& c) {return c.StateBlocks(true);}
@@ -229,11 +285,11 @@ public:
         b.BuildGraph();
         const auto cd=DensityOn(b, D);
         b.Ham()->RefreshForDensity(b.BasisView(), cd.get());
-        const auto es=b.Ham()->MakeTermEnergies(cd.get());
+        const auto es=Imp(*b.Ham()).MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(b.itsSetup->opts.spin).front();
         for (auto ibs : b.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
-            const auto Hs=b.Ham()->MakeTermMatrices(ibs, s, cd.get());
+            const auto Hs=Imp(*b.Ham()).MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());   // Blaze zero-initialises
             for (size_t t=0;t<es.size();t++) if (es[t].entries==entries) H+=Hs[t];
             return H;   // one block (checked by the caller against the kernel's nbf)
@@ -251,7 +307,7 @@ public:
             const auto cd=DensityOn(b, D);
             b.Ham()->RefreshForDensity(b.BasisView(), cd.get());
             double e=0.0; bool found=false;
-            for (const auto& t : b.Ham()->MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) { e+=t.E; found=true; }
+            for (const auto& t : Imp(*b.Ham()).MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) { e+=t.E; found=true; }
             EXPECT_TRUE(found) << "no " << entries << " term";
             E.push_back(e);
         }
@@ -271,7 +327,7 @@ public:
         const auto cd=c.RestoredDensity();
         c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
         double e=0.0;
-        for (const auto& t : c.Ham()->MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) e+=t.E;
+        for (const auto& t : Imp(*c.Ham()).MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) e+=t.E;
         return e;
     }
     //! An atom's term \a entries' matrix on every block (the first spin: an unpolarized atom), at \a D.
@@ -280,12 +336,12 @@ public:
         c.itsRestored=D;
         const auto cd=c.RestoredDensity();
         c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
-        const auto es=c.Ham()->MakeTermEnergies(cd.get());
+        const auto es=Imp(*c.Ham()).MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(c.StateSpin()).front();
         tBlockedMatrix<double> out;
         for (auto ibs : c.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
-            const auto Hs=c.Ham()->MakeTermMatrices(ibs, s, cd.get());
+            const auto Hs=Imp(*c.Ham()).MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());
             for (size_t t=0;t<es.size();t++) if (entries=="*" || es[t].entries==entries) H+=Hs[t];
             out[ibs->GetIrrep(s)]=std::move(H);
@@ -299,12 +355,12 @@ public:
         b.BuildGraph();
         const auto cd=DensityOn(b, D);
         b.Ham()->RefreshForDensity(b.BasisView(), cd.get());
-        const auto es=b.Ham()->MakeTermEnergies(cd.get());
+        const auto es=Imp(*b.Ham()).MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(b.itsSetup->opts.spin).front();
         tBlockedMatrix<double> out;
         for (auto ibs : b.BasisView()->Iterate<BasisSet::Real_OIBS>())
         {
-            const auto Hs=b.Ham()->MakeTermMatrices(ibs, s, cd.get());
+            const auto Hs=Imp(*b.Ham()).MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());
             for (size_t t=0;t<es.size();t++) if (entries=="*" || es[t].entries==entries) H+=Hs[t];
             out[ibs->GetIrrep(s)]=std::move(H);

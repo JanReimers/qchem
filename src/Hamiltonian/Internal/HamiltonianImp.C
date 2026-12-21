@@ -11,6 +11,18 @@ import qchem.Streamable;   // a TermView's term, whichever family (its Write and
 export namespace qchem::Hamiltonian
 {
 
+//! \brief THE PER-TERM LISTS of a term-list Hamiltonian, in its one walk order (static, dynamic, then whole-system HF), for the tests that
+//! check each term's own derivative against the finite difference of its own energy (CleanCode D-TERMS-OMIT-HF step 4: they left the hub,
+//! whose clients compare terms through \c TermValues / \c TermEnergyValues and their differences; tests may import internals).
+//! One term's identity and OWN energy at a density: \c label = its own description (its Write's first line); \c entries = the
+//! \c EnergyBreakdown names it reports (two terms may share one, e.g. the local-PP halves both report Een); \c E = its own sum.
+struct TermEnergy { std::string label, entries; double E=0.0; };
+//! One term's force at fixed D (GeometryOptimizationPlan §13.2), MakeTermEnergies' derivative twin, index for index (HF terms included): \c label as there;
+//! \c missing = the term's MissingdE_dR (empty exactly when \c F holds its −∂E_term/∂R_A, one entry per atom).
+struct TermForce { std::string label, missing; rvec3vec_t F; };
+//! One term's virial at fixed D (MakeTermVirials, the strain twin of TermForce): EMPTY missing = V is its ∂E/∂ε, gradient sign, Ha.
+struct TermVirial { std::string label, missing; rmat3d_t V; };
+
 //! \brief The REAL-BLOCK assembly (Step 3c-2) of a COMPLEX-run Hamiltonian: fold the terms' real block faces
 //! (tStatic_CC<double> / tDynamic_CC<double>) into one real Fock/KS block for a real TRIM basis block -- the
 //! \c Ham_RealBlock face the real WF children drive.  CRTP on the implementation (\a Imp, whose term lists it reads),
@@ -22,7 +34,9 @@ template <class Imp> class HamiltonianImp_RealBlock : public virtual tHamiltonia
 public:
     virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin& S,const ρ*,
                                      const tbs_t<dcmplx>* wholeBasis) const override;
-    virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const ρ*) const override;
+    //! The REAL-TRIM-block twin of \c tHamiltonianImp::MakeTermMatrices (per term, the real-block \c MakeMatrix's terms).  A test holding a
+    //! complex-run Hamiltonian reaches it by an upcast to this base.
+    std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const ρ*) const;
 private:
     const Imp& self() const {return static_cast<const Imp&>(*this);}
 };
@@ -105,8 +119,11 @@ public:
     virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const tbs_t<T>* wholeBasis, const Spin& s, const ρ* cd) const override;
     //! The REAL-BLOCK assembly lives in \c HamiltonianImp_RealBlock (a base on the complex instantiation only).
     virtual EnergyBreakdown GetTotalEnergy  (const tDM_CD<T>* ) const override;
-    virtual std::vector<TermEnergy>     MakeTermEnergies(const tDM_CD<T>*) const override;
-    virtual std::vector<hmat_t<T>>      MakeTermMatrices(const tobs_t<T>*, const Spin&, const ρ*) const override;
+    //! \brief THE PER-TERM LISTS (tests only; off the hub since D-TERMS-OMIT-HF step 4): every term's own energy at \a cd, and its own
+    //! block -- the SAME assembly as \c MakeMatrix / \c GetTotalEnergy, NOT summed, in the one walk order, shared with \c MakeTermForces /
+    //! \c MakeTermVirials.  \a cd must have been refreshed for (with the whole basis: an HF term's block reads against it).
+    std::vector<TermEnergy>     MakeTermEnergies(const tDM_CD<T>*) const;
+    std::vector<hmat_t<T>>      MakeTermMatrices(const tobs_t<T>*, const Spin&, const ρ*) const;
     virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>*, const std::vector<WeakDirections<T>>&) const override;
     //! \copydoc tHamiltonian::MakeTermValues
     virtual TermValues<T>   MakeTermValues(const tbs_t<T>* wholeBasis, const ρ* cd) const override;
@@ -145,8 +162,10 @@ public:
     virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
     virtual TermGaps MissingdE_dε(const tbs_t<T>* wholeBasis, const Structure* st) const override;
     virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const override;
-    virtual std::vector<TermForce> MakeTermForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const override;
-    virtual std::vector<TermVirial> MakeTermVirials(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const override;
+    //! THE PER-TERM FORCE and VIRIAL at \a D (tests only, as \c MakeTermEnergies): in its term order, with no Pulay term (that is the
+    //! basis's, not a term's), for the gates that check each against the finite difference of the term's own energy at fixed D.
+    std::vector<TermForce>  MakeTermForces (const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const;
+    std::vector<TermVirial> MakeTermVirials(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const;
     //! THE EAGER REFRESH PHASE (doc/OpenWork.md item **KP**): pre-warm every term's k-independent,
     //! density-dependent memo, once, before the caller's per-block Fock loop.  Folded over the DYNAMIC
     //! terms only -- a static term is density-independent by definition, so it has nothing to warm.

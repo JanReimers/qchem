@@ -508,7 +508,7 @@ public:
     //! console and to the run report (section `gridAudit`).  THROWS on a plane-wave run (no raster) or a margin <= 0.
     //! REFUSED ON RESOURCES (the failure half, with a `policy` row) when even the low end of the reference's calibrated memory band
     //! (\c qchem.AuditFootprint) exceeds the memory available; it then builds nothing, and the run's result is untouched.
-    //! label/entries: \c TermEnergy's.  \c bound / \c eta: the term's RIGOROUS alias bound at the COARSE side's x (GPWTolerances.C
+    //! label/entries: the ΔH reading's (\c TermΔE).  \c bound / \c eta: the term's RIGOROUS alias bound at the COARSE side's x (GPWTolerances.C
     //! \c AliasTail) and the measured eta = delivered / bound -- on max|dH_ij| for V_loc long (what forces see), on |dE|/|E| for Hartree;
     //! \c etaOn names which ("H", "E"), or "measured" for the XC raster (no rigorous bound: v_xc[rho] is nonlinear), or "" (analytic).
     //! WHERE a term's max|ΔH_ij| sits: its (spin, block), its two functions as "atom, LMultiplet, l", and D_ij there (does the density even see it?).
@@ -771,8 +771,10 @@ private:
     //! replaces it with the Hamiltonian, which the friend checks (no handle onto an old term survives a rebuild).
     const qchem::Hamiltonian::HubbardHandle* ResponseHubbard   () const [[clang::lifetimebound]];
     //!@}
-    //! \name THE FORCE GATES' DOOR (src/Calculation/tests/ForceFacade.C; lane B 2026-11-09) -- what the converged run's Hamiltonian says
-    //! of its geometry gradient over the Bloch basis: every term's force or its refusal (MakeTermForces).  Friend only.  (The whole list of
+    //! \name THE FORCE GATES' DOOR (src/Calculation/tests/ForceFacade.C; lane B 2026-11-09) -- what the per-term derivative gates need of a
+    //! converged run beyond its protected Hamiltonian, basis and density (which the friend reads itself): the run's structure, a D restored
+    //! on the run's basis, and every term's energy at a strained point with D frozen.  The per-term force, virial and matrix lists are the
+    //! Hamiltonian's INTERNAL faces (CleanCode D-TERMS-OMIT-HF step 4), which the test reaches itself.  Friend only.  (The whole list of
     //! refusals is the public \c MissingdE_dR / \c MissingdE_dε since V-PES-ISP step 1: the friend-only doubles are retired.)
     //!@{
     friend class ::BandsTests;
@@ -786,20 +788,16 @@ private:
     std::vector<BandBlock> RunBasisBandsAtConvergedD(size_t numBands) const;   //!< the engine on the run's own basis and Hamiltonian
     //!@}
     friend class ::ForceFacadeTests;
-    std::vector<Hamiltonian::TermForce>     ForceTermForces      () const;
-    //! THE STRAIN GATES' DOOR (doc/Records/CellHalf_Design.md §5; lane H 2026-11-10): every term's virial or its refusal at the converged
-    //! density (MakeTermVirials), and its fixed-D partner -- every term's energy at the point \a lat of \a setup with the per-block density
-    //! \a D FROZEN on that point's basis (no SCF): the finite difference of these across a strain is what each term's virial must equal.
-    //! \a cell: this run's cell strained (the atoms at the same fractional positions), carrying the setup's sizing box.
-    std::vector<Hamiltonian::TermVirial>    ForceTermVirials     () const;
+    const Structure&                        ForceStructure       () const;   //!< the run's structure: what the per-term forces take
     rmat3d_t                                ForceVirial          () const;   //!< MakeVirial at the converged D and its energy-weighted W
-    std::vector<Hamiltonian::TermEnergy>    FrozenTermEnergiesAt (const UnitCell& cell) const;
-    //! THE PIN-32a DOOR (lane S 2026-12-16): every term's energy, and its matrix on every (spin, block) channel in the snapshot's order
-    //! (spin outer, blocks inner; \c H[channel][term]), at \a state's per-block D restored on this run's basis and Hamiltonian, no SCF.
-    //! \a state is \c FixedD with its blocks' D moved: the finite difference of the energies along a dD is what Tr(H dD) must equal
-    //! (doc/Pins.md pin 32a).  It refreshes the run's Hamiltonian on that D, so it is for a finished run only.
-    struct TermsAtD { std::vector<Hamiltonian::TermEnergy> E; std::vector<std::vector<hmat_t<dcmplx>>> H; };
-    TermsAtD                                ForceTermsAt         (const SavedState& state) const;
+    //! THE STRAIN GATES' DOOR (doc/Records/CellHalf_Design.md §5; lane H 2026-11-10): every term's energy at the point of \a cell (this run's
+    //! cell strained, the atoms at the same fractional positions, carrying the setup's sizing box) with the converged per-block D FROZEN on
+    //! that point's basis (no SCF).  The strain finite difference of two such samples (their \c ΔE) is what each term's virial must equal.
+    Hamiltonian::TermEnergyValues           FrozenTermEnergiesAt (const UnitCell& cell) const;
+    //! THE PIN-32a DOOR (lane S 2026-12-16): \a state's per-block D restored on this run's basis (no SCF; \a state is \c FixedD with its
+    //! blocks' D moved).  The test refreshes the run's Hamiltonian on it, so it is for a finished run only; the finite difference of the
+    //! terms' energies along a dD is what Tr(H dD) must equal (doc/Pins.md pin 32a).
+    std::unique_ptr<ChargeDensity::cDM_CD>  ForceDensityAt       (const SavedState& state) const;
     //!@}
     //! \name THE BUILD, in the two halves Restart needs a gap between (the fingerprint is judged against
     //! the BUILT basis, before anything expensive that depends on the seed)

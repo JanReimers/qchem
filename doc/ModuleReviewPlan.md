@@ -1,0 +1,107 @@
+# Module review plan: a bottom-up code review of every qc* library
+
+LIVE PLAN (born 2026-12-21; lane B keeps the checklist, the controller keeps landings, trackers, ordering and hub rulings).
+The user's words: *"I would like to start doing code reviews starting at the bottom of DAG and working upwards."*  The user talks to
+the reviewing lane directly during a review.  One RECORD per library, `doc/Records/ModuleReview_<lib>.md`, holds the evidence; this
+file holds only the checklist and the order.  It retires to `doc/OldPlans/` when the last row is done.
+
+## The steps (columns of the checklist)
+
+The user's eight, verbatim, then the controller's additions (accepted by the user 2026-12-21).
+
+1. **DAG** -- *"Review an DAG dependencies, are they all justified"* (`doc/diagrams/library_dag.svg`, the link DAG's transitive reduction).
+2. **Place** -- *"Review the internal classes/modules, are they in the right place?"*
+3. **OOD** -- *"Address/fix all open items in OOD_SOLID.md for this project module"* (`doc/OOD-SOLID-Cleanup.md`).
+4. **Clean** -- *"Address/fix all open items in CleanCode.md for this project module"*.
+5. **Work** -- *"Review open work items for this project module"* (`doc/OpenWork.md`).
+6. **Face** -- *"Review the primary external interfaces (clean, focused, brief human readable inline docs, proper latex formulas in doxygen output)."*
+7. **SOLID** -- *"Have an agent look for OOD::SOLID violations in the internal code"* (an independent read: the agent gets the code, not our conclusions).
+8. **Martin** -- *"Update the Robert Martin abstract/dependency diagram, how far are the classes from the main sequence."*  Run as a
+   BASELINE first (8a) and again at the end (8b): A vs I per module (`scripts/importprobe` + `scripts/importtable`,
+   `doc/Records/InterfaceFanIn.md`).  At the bottom of the DAG (stable, concrete utility code, in Martin's "zone of pain" by design)
+   also report VOLATILITY: git churn per module over ~60 days × its importer count (the rebuild blast).  And INTERFACE STABILITY: the
+   exported declarations diffed per module between commits (`scripts/audit-hub-interfaces` generalised), each change ADDED / CHANGED /
+   REMOVED, weighted by importers; per library the breaking changes per month, the added:breaking ratio, and the interface-unit edits
+   with NO declaration change (comment- or body-only: rebuild blast with no API change).
+- **Exp** -- the export audit: who imports each exported symbol; unused exports go; no `.Internal.` re-exports.
+- **Imp** -- *"move function bodies out module interfaces into separate TUs in ./Imp folders."* (user 2026-12-21; CLAUDE.md "Function
+  bodies belong in Imp/XXX.C"; CleanCode D-BUILD-BLAST).  Templates and `constexpr` stay.  Count the bodies moved; show 8's
+  "interface edits with no declaration change" before and after.
+- **Rules** -- the house-rule scan: mutable statics, `getenv`, `void*`, pointer keys, `dynamic_cast` to a concrete class, asserts on
+  user-reachable paths, NaN-dropping maxima, root-anchored report writes.
+- **Tests** -- the library's UT exe tests ITS OWN modules (user 2026-12-21: *"UTMath is reaching outside it's purview"*), its faces are
+  covered, no vacuous test (CleanCode D-VACUOUS-TEST), inside its time budget.
+- **Threads** -- its OpenMP regions checked against the weekly TSan summary (`~/Code/qchem6-runs/tsan-weekly.d/`).
+
+Suggested order inside a library: 8a → 1 → 2 → 7 → 3/4/5 → Exp/Imp/Rules/Tests/Threads → 6 → 8b.
+
+**Sweeps** (controller, 2026-12-21): a change that cannot move a number (moves, renames, links, docs, exports, bodies to Imp/) lands on
+the SHORT tier plus RelChecked and anchordiff at 0 movers.  Long or panel only when a change touches an SCF path, a grid or a routing
+rule, and READY says so.  User: *"Hopefully most of the changes at the lower levels can be confirmed with fast normal sweeps (no Long
+and Panel sweeps)."*  A tier-1 hub change still goes to the user as a ruling, through the controller.
+
+## The order: the link DAG's layers, bottom up
+
+Layer = the longest link path down to a library with no qc* dependency (CMake `target_link_libraries`, 2026-12-21).  Within a layer
+any order; a library is reviewed only after everything it links.
+
+| layer | libraries |
+|---|---|
+| 0 | qcCommon, qcMath |
+| 1 | qcAD, qcOptimize, qcSymmetry |
+| 2 | qcElConfig, qcLASolver, qcMesh |
+| 3 | qcStructure |
+| 4 | qcBasisSet, qcSCFAccelerator |
+| 5 | qcFitting, qcPlaneWave_BS, qcPseudopotential, qcRadial_BS |
+| 6 | qcChargeDensity, qcGaussian_BS |
+| 7 | qcFactory, qcLattice_BS, qcOrbitals |
+| 8 | qcHamiltonian (qcPW_TestFields: test support) |
+| 9 | qcWaveFunction |
+| 10 | qcResponse |
+| 11 | qchem (Calculation + SCFIterator) |
+
+## The checklist
+
+`·` = not started, `→` = in progress, `✓` = done (the record says what changed), `–` = nothing applies.
+
+| library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Threads | 6 Face | 8b | record |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qcCommon | → | · | · | · | · | · | · | · | · | · | · | · | · | · | ModuleReview_qcCommon.md |
+| qcMath | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcAD | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcStructure | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcBasisSet | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcSCFAccelerator | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcFitting | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcPlaneWave_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcPseudopotential | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcRadial_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcChargeDensity | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcGaussian_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcFactory | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcLattice_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcOrbitals | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcHamiltonian | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcWaveFunction | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcResponse | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qchem | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+
+## qcCommon: what is already known at the start
+
+- Coordinate with lane G's CleanCode D-COMMON-RUN-SPECIFIC step 1 (Climb, RunControl, SCFCap move up; the test main splits): lane B
+  edits none of those files while it is open.  Also on this library: D-NANMAX-HOME, OOD-SOLID V-MIXER-HOME and V-RUNPOLICY-IN-LIBRARIES.
+- **Tests** (first look): `src/Common/tests` holds qcMath's tests too (BlasProducts, Blaze, FFT, GaussianSlater, NUFFT, PositionJet,
+  ReadOnly, SpecialFunctions): UTCommon reaches outside its purview, as UTMath does.
+- **DAG** (first look): qcCommon links no qc* library; it links OpenBLAS (`PinBlasToOneThread`, qchem.Parallel) and HDF5 privately.
+  Fourteen libraries link it directly.
+
+## Notes banked for later rows
+
+- **qcResponse, Tests** (lane G via the controller, 2026-12-21): UTResponse's CMake header says "no SCF in the loop", but `Kernel.C`
+  converges H₂O and GPW Si runs, so it is closer to an integration test.  Likely fix (CLAUDE.md "Prefer fixed-D tests on saved
+  converged states"): restore a vendored D from `decks/states/` instead of converging one.
