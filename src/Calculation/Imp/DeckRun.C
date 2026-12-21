@@ -11,6 +11,7 @@ import qchem.Policy;                        // policy::Report: the two-run split
 import qchem.StructureData;   // KindOf
 import qchem.MoleculeCalculation;  // MoleculeCalculation::Prepare
 import qchem.AtomCalculation;      // AtomCalculation::Prepare, kAtomMeshDefault: an atom deck's (P0c)
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
 namespace qchem::deck
 {
@@ -481,9 +482,9 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
                 Fsym=m.SymmetricPart(F); nInt=m.Dimension(); held=m.HeldModes();
             }
             double maxG=0.0, offF=0.0, offS=0.0;
-            for (size_t i=0;i<g.size();++i) maxG=std::max(maxG, std::fabs(g[i]));
+            for (size_t i=0;i<g.size();++i) maxG=qchem::NanMax(maxG, std::fabs(g[i]));
             json fj=json::array();
-            for (size_t A=0;A<F.size();++A) { fj.push_back({F[A].x,F[A].y,F[A].z}); offF=std::max(offF, norm(F[A]-Fsym[A])); }
+            for (size_t A=0;A<F.size();++A) { fj.push_back({F[A].x,F[A].y,F[A].z}); offF=qchem::NanMax(offF, norm(F[A]-Fsym[A])); }
             rj["forces"]=fj;
             const double toGPa=ElasticModel::kHartreePerBohr3InGPa;
             if (G.point.stress)
@@ -493,7 +494,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
                 for (size_t i=1;i<=3;i++)
                 {
                     sj.push_back({s(i,1),s(i,2),s(i,3)}); sg.push_back({s(i,1)*toGPa,s(i,2)*toGPa,s(i,3)*toGPa});
-                    for (size_t j=1;j<=3;j++) offS=std::max(offS, std::fabs(s(i,j)-(*sigSym)(i,j)));
+                    for (size_t j=1;j<=3;j++) offS=qchem::NanMax(offS, std::fabs(s(i,j)-(*sigSym)(i,j)));
                 }
                 rj["stress"]=sj; rj["stress_GPa"]=sg; rj["pressure_GPa"]=-(s(1,1)+s(2,2)+s(3,3))/3.0*toGPa;
             }

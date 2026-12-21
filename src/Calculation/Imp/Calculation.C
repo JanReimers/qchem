@@ -291,9 +291,9 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeView(const SavedState&
         {
             const double dx=sp->second[3*a]-np->second[3*a], dy=sp->second[3*a+1]-np->second[3*a+1], dz=sp->second[3*a+2]-np->second[3*a+2];
             const double d=std::sqrt(dx*dx+dy*dy+dz*dz);
-            if (d>worst) {worst=d; atom=a;}
+            if (std::isnan(d) || d>worst) {worst=d; atom=a;}   // a NaN position sticks (D-NAN-SWALLOW-PROD)
         }
-    if (worst>kViewMoveTol)
+    if (!(worst<=kViewMoveTol))   // ... and is refused
     {
         std::ostringstream why;
         why<<std::setprecision(6)<<"atom "<<atom<<" is "<<worst<<" bohr from where the saved state has it (the largest move): the spec "
