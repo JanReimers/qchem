@@ -3,7 +3,7 @@
 #include "gtest/gtest.h"
 import qchem.SCFCap;     // an SCF that ends at its iteration cap FAILS the running test (user ruling 2026-10-29)
 import qchem.FPTrap;   // the NaN trap: armed once, here, in a QCHEM_FPTRAP tree
-import qchem.FrontEnd.RunControl;   // run control for a test process: runctl, SIGTERM (a ctest TIMEOUT), the heartbeat (user 2026-11-25)
+import qchem.RunControlOS;   // run control for a test process: runctl, SIGTERM (a ctest TIMEOUT), the heartbeat (user 2026-11-25)
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
@@ -17,11 +17,11 @@ namespace {
 class CurrentTest : public testing::EmptyTestEventListener
 {
 public:
-    explicit CurrentTest(qchem::frontend::FrontEndRunControl& c) : itsControl(c) {}
+    explicit CurrentTest(qchem::RunControlOS& c) : itsControl(c) {}
     void OnTestStart(const testing::TestInfo& t) override {itsControl.SetCurrent(std::string(t.test_suite_name())+"."+t.name());}
     void OnTestEnd  (const testing::TestInfo&)   override {itsControl.SetCurrent("");}
 private:
-    qchem::frontend::FrontEndRunControl& itsControl;
+    qchem::RunControlOS& itsControl;
 };
 }
 
@@ -42,7 +42,7 @@ int main(int argc, char **argv)
     // control directory is the front end's (HOME is read here, never in the library).
     const char* h=std::getenv("HOME");
     const std::filesystem::path dir=std::filesystem::path(h ? h : ".")/"Code"/"qchem6-runs"/"control";
-    auto control=std::make_shared<qchem::frontend::FrontEndRunControl>("ITMain", dir, (dir/("ITMain."+std::to_string(::getpid())+".stopped.h5")).string());
+    auto control=std::make_shared<qchem::RunControlOS>("ITMain", dir, (dir/("ITMain."+std::to_string(::getpid())+".stopped.h5")).string());
     control->InstallSignalHandlers();
     qchem::SetProcessRunControl(control);
     testing::UnitTest::GetInstance()->listeners().Append(new CurrentTest(*control));   // gtest owns the listener

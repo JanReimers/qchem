@@ -38,6 +38,7 @@ import qchem.BasisSet;                        // Real_BS (orbital source), Compl
 import qchem.BasisSet.Lattice.BasisSet;    // GPWFactory, GPWParams, MakeRasterLadder, CellImages
 export import qchem.Hamiltonian.HubbardEstimator;   // ACBN0Estimate (EstimateHubbardU), HubbardEstimate (the loop)
 import qchem.Hamiltonian.HubbardHandle;             // the +U handle the friend door reads (ResponseHubbard)
+import qchem.Hamiltonian.Difference;                // ΔH / TermValues: the fixed-D comparison's difference and the run's sample (FixedDPoint)
 export import qchem.Response;                  // ChannelResponse / ResponseFailure (IndependentResponse, LinearResponsePlan R0)
 export import qchem.Response.Solver;           // SelfConsistentResponse / QMeshResponse + KrylovParams (HubbardLinearResponse)
 import qchem.SCFAccelerator.Factory;          // Type, AcceleratorParams, the typed solid door
@@ -917,15 +918,14 @@ private:
     //! ("gridAudit" | "gridPilot" | "meshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a quadratureMesh: the reference's XC
     //! quadrature (null = the run's own; the pilot's nested Becke audit passes the next ladder rung).  \a ballScale: the reference's density
     //! G-ball cutoff over the run's (1 = the run's own; the pilot's nested ball audit passes 2 -- \c cutoffFactor when the ball is auto,
-    //! \c densityEcut when it is stated).  \a termΔH: when given, also hands back H_run - H_reference for each term whose energy entries
-    //! name a KEY already in the map ("Exc", "Eee"), one matrix per (channel, matching term) in the fold's order -- the climbs' caches
-    //! (\c CalibrateRasters: the Becke climb reads "Exc", the density ball's climb "Eee"), which compare two REFERENCES through the run's.
-    using TermΔH = std::map<std::string, std::vector<hmat_t<dcmplx>>>;
+    //! \c densityEcut when it is stated).  \a keep: when given, also hands back the comparison's ΔH = H_run - H_reference (every term, a
+    //! value: the reference may die) -- the climbs' caches (\c CalibrateRasters: the Becke climb keeps its XC term, the density ball's climb
+    //! its Hartree term), which compare two REFERENCES through the run's: ΔH − ΔH, both against the one run sample of \a at.
     //! \a at: the fixed D and its density on the run's basis (\c MakeFixedDPoint), the caller's, shared by every comparison it makes.
     struct FixedDPoint;
     GridAuditResult CompareAtFixedD(const char* by, const FixedDPoint& at, const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift,
                                     const std::string& reference, const qcMesh::MeshParams* quadratureMesh=nullptr, double ballScale=1.0,
-                                    TermΔH* termΔH=nullptr) const;
+                                    std::optional<qchem::Hamiltonian::ΔH<dcmplx>>* keep=nullptr) const;
     //! The D every fixed-D audit compares at, with each block's overlap on the run's basis: the last iterate's (its wave function), else
     //! the D \c PrepareRestart restored.  THROWS when the run has neither.
     SavedState FixedD() const;
@@ -940,6 +940,10 @@ private:
     {
         SavedState state;                                     //!< the D and each block's overlap on the run's basis (\c FixedD)
         std::unique_ptr<qchem::ChargeDensity::cDM_CD> run;    //!< its density on the run's basis (\c RestoreDensity), never null
+        //! The run's Hamiltonian at this D, sampled ONCE (CleanCode D-TERMS-OMIT-HF step 3c): every comparison's first operand, so two
+        //! comparisons' ΔH share it (the climbs' ΔH − ΔH) and the run's term blocks are built once per point, not once per comparison.
+        std::optional<qchem::Hamiltonian::TermValues<dcmplx>> runTerms;
+        std::vector<hmat_t<dcmplx>> runH;   //!< the run's whole H on each channel (spin outer, blocks inner): the near-null reading's level
     };
     FixedDPoint MakeFixedDPoint() const;
     //! The reference tolerances of a grid audit: every raster demand at what the run's raster DELIVERS plus \a margin.

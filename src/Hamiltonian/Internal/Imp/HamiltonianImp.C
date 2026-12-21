@@ -397,6 +397,19 @@ template <class T> TermValues<T> tHamiltonianImp<T>::MakeTermValues(const tbs_t<
     return TV(std::move(channels), std::move(terms));
 }
 
+template <class T> TermEnergyValues tHamiltonianImp<T>::MakeTermEnergyValues(const tDM_CD<T>* cd) const
+{
+    assert(cd && cd->isActive());
+    // MakeTermValues' energy walk alone: every term, the whole-system HF ones included, and no block.
+    std::vector<TermEnergyValues::Term> terms;
+    ForEachTerm([&](const TermView<T>& t)
+    {
+        const TermEnergy e=EnergyOfTerm(t,cd);
+        terms.push_back({t.Role(), e.label, e.entries, e.E});
+    });
+    return TermEnergyValues(std::move(terms));
+}
+
 template <class T> std::vector<hmat_t<T>> tHamiltonianImp<T>::MakeTermMatrices(const tobs_t<T>* bs,const Spin& S,const ρ* cd) const
 {
     assert(cd && cd->isActive());

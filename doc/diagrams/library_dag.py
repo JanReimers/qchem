@@ -24,7 +24,7 @@ def load(dot):
     return nodes, edges
 
 SUPPORT = {'qcGPW_Harness': 'IntegrationTests', 'qcPW_Harness': 'IntegrationTests', 'qcPW_TestFields': 'unit-test fields',
-           'qcFrontEnd': 'CLIapps'}
+           'qcRunControlOS': 'CLIapps'}
 GROUP = {  # colour class per library: what kind of layer it is
     'qcMath': 'base', 'qcCommon': 'base', 'qcAD': 'base', 'qcSymmetry': 'base', 'qcOptimize': 'base', 'qcMesh': 'base',
     'qcStructure': 'base', 'qcElConfig': 'base', 'qcLASolver': 'base',
@@ -32,8 +32,8 @@ GROUP = {  # colour class per library: what kind of layer it is
     'qcFactory': 'basis', 'qcPseudopotential': 'basis',
     'qcFitting': 'phys', 'qcChargeDensity': 'phys', 'qcOrbitals': 'phys', 'qcHamiltonian': 'phys', 'qcWaveFunction': 'phys',
     'qcSCFAccelerator': 'phys', 'qcResponse': 'phys',
-    'qchem': 'top', 'qcUmbrella': 'top'}
-SUB = {'qchem': 'Calculation + SCFIterator', 'qcUmbrella': 'import qchem'}
+    'qchem': 'top'}
+SUB = {'qchem': 'Calculation + SCFIterator'}
 
 C = {'bg':'#ffffff','fg':'#1d1d1f','mut':'#6e6e73','edge':'#8e8e93','base':'#e8f0fe','basis':'#e6f4ea','phys':'#fef3e0','top':'#f3e8fd','sup':'#f5f5f7','sk':'#3c3c43'}
 

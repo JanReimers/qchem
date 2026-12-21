@@ -1,0 +1,334 @@
+# Grid ownership: a basis owns no integration grid (design note, lane S, 2026-12-21)
+
+**Status: RULED 2026-12-21 (§10: the user's answers verbatim; Q4 decided by the controller and lane S).  No code yet**: stages S1-S5
+are scheduled by the controller after land137.  It replaces the decorator plan in the side-session note
+`lane-s-pilot-orbital-basis-design.md` (2026-12-20).  That plan asked the user to choose (a) a 50-override forwarding decorator or
+(b) a change to `Orbital_DFT_IBS`'s inheritance.  §4 below shows neither is needed.  The OOD-SOLID row is **V-GRID-HOME**.
+
+The user's starting points:
+- "Maybe that "ruling": "gets an already-built orbital basis as a constructor argument" is simply the wrong code pattern for fixing this."
+- "In general we struggle to find a home for grids (including rasters).  I think they have been bounced around a couple of times."
+
+The direction is the controller's.  The user accepted it "modulo the caveats I just made"; caveats (a)-(c) are answered in §1-§3.
+Code read on origin/main 53f5a2c77.  Numbers are the LiCoO₂ PBE+U k222 DZVP census
+(`~/Code/qchem6-runs/LiCoO2/lane-s-threads/run1_H9G/` and `lane-s-timing/`).
+
+## 0. The proposal in six lines
+
+1. **A basis owns no integration grid.**  A basis of either kind, orbital or fit, is a set of functions with three faces:
+   - values and gradients at r;
+   - integral tables over its own functions;
+   - symmetry exchange.
+
+   It never builds, chooses or holds a grid OBJECT (a raster or raster ladder, a Becke/Lebedev mesh, a radial mesh, an FFT r-grid and its
+   plans).  It may ANSWER what grid its functions require, as a value.  A fit may be built FROM a grid it is handed.  The rule has no
+   plane-wave exception (§1, the user's correction of 2026-12-21).
+2. **Grids belong to the run's numerical recipe**, one set per geometry point.  They live in the policy layer: `{Solid,Molecule,Atom}Calculation`
+   and their registries.  They are built there, handed down, and matched by CONTENT.  `XCPointsFor` and `MolecularXCShare` already work
+   this way for the XC points.
+3. **The GPW block splits in two:**
+   - The **orbital functions**, built once per geometry.  The caches that read no grid live here: S, T, local-PP short, KB, +U B and O,
+     bare Coulomb.
+   - The **collocation engine**: ladder, screener, GPW tolerances, stream fold, V_loc long levels.  The engine is reached through the
+     EXISTING 3-centre faces, from a fit basis built on a raster the policy layer handed it (§4).
+
+   `DensityGrid()` is `GPW_Evaluator`'s accessor, not a hub face, and it goes.
+4. **One fit-recipe argument.**  `CreateCDFitBasisSet` and `CreateVxcFitBasisSet` each take one `FitRecipe`, replacing Vxc's loose
+   `quad` / `fitCutoffFactor`.  Each family reads only what it needs (§5).
+5. **The pair-loop tolerances move to the engine.**  These are the ones `GaussianBasisRecipe::Make` binds into the molecular Gaussian
+   basis today.  After the move, one molecular basis serves every reference at a geometry (§6).
+6. **DONE already**: the +U projector set and the periodic A1 set are built once per point and handed to every Hamiltonian
+   (53fbbc190, 2026-12-20, `HubbardSetFor` / `A1SetFor` in `SolidCalculation.C`).
+
+## 1. Where function and point coincide: caveat (a)
+
+> (a) "yes and the delta fit basis is in the same situation.  For both of these the concept of basis function and grid point merge causing
+> code design confusion."
+
+There are two cases.
+
+| set | one function per | what an index means | its sampling grid (a different object) |
+|---|---|---|---|
+| plane-wave fit: the G-ball (`PlaneWaveFit_IBS`) | G vector: e^{iG·r} | a G vector | the FFT raster that represents the ball exactly (Nyquist cover) |
+| δ fit (`DeltaFit_IBS`) | quadrature point: w_g δ(r − r_g) | a point and its weight | none: the δ fit IS its points |
+
+**The name: a point-indexed function set.**  This is a function set whose functions are labelled by points: in reciprocal space for the
+ball, in real space for the δ fit.  The confusion comes from treating the label set as if it were an integration grid.  It is not one.
+Nothing integrates ON the G-ball.  The δ fit's points are the functions themselves; they are not where some other set gets integrated.
+
+Two consequences:
+- `CreateCDFitBasisSet`'s doc ("100% ANALYTIC, no grid", `Orbital_DFT_IBS.C:54`) is right about GPW once the ball is read as a function
+  set.  The GPW Coulomb fit is a plane-wave set.  The raster it is sampled on is built from that set's answer (the registry's object, S3); it is not a grid the set is integrated on.
+- **The plane-wave basis owns its G-ball, not its r-grid** (user, correcting the first reading of Q2: "the r grid is defined from the G
+  ball, but that does not mean that the r grid should live in the basis set.").  The PW basis may ANSWER what exact r-grid its ball
+  determines.  That answer is a VALUE: the alias-free FFT dims from its largest G component, padded to the 5-smooth menu (today's
+  `AutoGrid` / `FFTGrid` logic).  The r-grid OBJECT, with its points, weights and FFT plans, lives in the per-point grid registry.  It is
+  built there from that answer and matched by content, like every other grid.  So the rule is uniform:
+  - a basis owns no grid object;
+  - it may answer what grid its functions require;
+  - a fit may be built FROM a grid it is handed.
+
+  WHAT THE CODE DOES TODAY (lane S 2026-12-21):
+  - **The PW orbital basis already holds only the answer.**  `PlaneWave_IBS` derives from the grid-free `PW_Evaluator`, whose grid state is
+    three dims as values: `itsStatedN`, `itsAutoGrid`, `itsFFTGrid` (`PlaneWave/Evaluators/Evaluator.C:167-172`).  `AutoGrid()` reads the
+    largest integer component of its own G set (alias-free N > 2·(2·maxComp)) and `FFTGridOfAuto` rounds up to the 5-smooth menu
+    (`Evaluators/Imp/Evaluator.C`).  No ε is involved.
+  - **The grid OBJECT lives in the FIT.**  `PW_Grid_Evaluator` (`Evaluators/Evaluator.C:194-275`) builds a `PeriodicGridEvaluator(recip,
+    Volume(), FFTGrid())` in each of its four constructors (:207-216).  That object holds the mesh, the points, the FFT and the Poisson,
+    spectral-filter and spectral-derivative transforms.  `PlaneWaveFit_IBS` IS-A `PW_Grid_Evaluator`, so every PW fit, and every GPW ladder
+    level, builds its own r-grid object.  The comment there says it is "shareable across k", and today nothing shares it.
+  - **The fits' balls** are exact covers: the CD fit's 4·Ecut covers the orbital pair products (|G₁−G₂| ≤ 2 G_max).
+  - **Stated rasters** (`NyquistRaster`, `StatedRaster`, `CubeRaster`) are passed only by `GpwRasterLadder`
+    (`Gaussian/Lattice/Imp/RasterLadder.C:180-293`): the GPW engine's levels, which move to the `CollocationRecipe` (§4).  No PW basis
+    picks a grid by tolerance.
+  - FLAG, a nit for S1: the Vxc fit's ball is Ecut × max(4, `fitCutoffFactor`) (`PlaneWave/Imp/PlaneWave_IBS.C:473-482`).  A stated factor
+    below 4 is silently raised to the exact cover.  That is the right number, but a silent substitution (CLAUDE.md).  Under `FitRecipe` it is
+    either refused or reported as a policy row.
+
+  THE MOVE is stage S3b (§8): the registry builds the `PeriodicGridEvaluator` from the ball's answer, and the PW fit is built FROM it.
+
+## 2. A fit built FROM a grid it is handed: caveat (b)
+
+> (b) "yes except again the delta fit basis is going to need grid, which gets re-interpreted as a weighted list of basis functions."
+
+**The rule:**
+- A fit basis may be CONSTRUCTED FROM a point set it is handed, reading it as its own function set: the δ fit reads points and weights as
+  w_g δ(r − r_g), and a raster fit reads a raster as its G-ball.
+- A fit basis never BUILDS, CHOOSES or RESIZES a grid.  "The basis owns a grid" is ruled out.  "A fit is made from a grid the policy
+  layer made" is allowed.
+
+This is already the δ fit's constructor:
+- `DeltaFit_IBS(cache, FitQuadrature q, sym, …)` (`DeltaFit_IBS.C:151-169`) holds the quadrature it was given (`itsQuad`, :371).
+- The quadrature arrives from the caller (V-BS-SYMMETRY S2, 06e00e533; the doc at `BasisSet.C:450-453`).
+
+The PW raster fit needs the same constructor shape (§4).
+
+**Who creates the grid.**  The policy layer, per geometry point, through the point's `MeshMaker` and symmetry source.  The solid's
+registry is `SolidCalculation::Imp::XCPointsFor` (`Imp/SolidCalculation.C:315`, with the retention policy).  The molecule's is
+`MolecularXCShare` (3d7e3ae5d), and the atom's is its radial mesh in `AtomCalculation`.  Rasters join them (§4).
+
+**Identity: content to decide, instance to key.**  This is the user's 2026-12-20 concern, "we don't [want] to cache an <ij|f> table and
+waste it by creating a new f (with a new ID)".  Two identities are at work today:
+- **Is this the same grid?** A VALUE comparison.  `XCQuadratureDiffers` compares geometry, recipe, ops and averaging, with no key and no
+  pointer.  `GpwRasterLadder` is checked against its inputs the same way (`Lattice/Imp/BasisSet.C:170-174`).
+- **Which ⟨ab|c⟩ table belongs to f?** The fit's INSTANCE.  `BasisCache::Get` keys on (op, block index, `fit.Serial()`) and evicts dead
+  partners (`BasisCache.C:8-18, 85-96`).  The δ fit's own O3 / Φ tables are keyed by the orbital block's instance token
+  (`DeltaFit_IBS.C:352-370`).
+
+So a table survives exactly as long as the SAME fit OBJECT is handed around.  Equal content is not enough: two equal δ fits are two cache
+misses.  Today the solid registry shares the points and the Φ tables (the `PhiTableStore`), but each Hamiltonian builds its own δ fit
+object (`BasisSet/Imp/BasisSet.C:57-87, 103-153`).  So its O3 tables die with each reference.
+
+**The design: the registry entry holds the built fit, not only its points.**
+- One fit object per (point set, fit kind) per geometry point.
+- The registry decides "same" by content and hands the same instance, so the serial key is stable.
+
+The molecular side already does this: `MolecularXCShare` shares "the run's XC mesh and δ fit" (3d7e3ae5d).  I recommend keeping the
+instance key over a content key in `BasisCache`.  A content key would let two equal objects share a table, but it puts a hash of a large
+object on a hot path, and it hides who built f twice.  The build-count tally proposal (OpenWork §4, lane B 2026-12-13) catches that
+second kind of bug.
+
+## 3. The pilot: caveat (c)
+
+> (c) "GPW is the odd one out because it builds its raster ladder inside the basis."  We have the pilot concept for this, no?
+
+**Yes, confirmed in the code.**  The pilot is the POLICY that chooses the raster recipe.  The defect is that its choice is carried out by
+rebuilding the basis, because the ladder sits inside the basis:
+- `SolidCalculation::RunRasterPilot` (`Imp/SolidCalculation.C:3063`) sets the target from ε and the client.  Each round compares the run
+  against references through `CompareAtFixedD(by, fixedD, rasters, shift, name, mesh, ballScale)` (:3221-3223).  The inputs are a
+  `GPWTolerances` (the rasters) and a ball scale: a RECIPE.
+- `CompareAtFixedD` (:4214) turns that recipe into a fresh `GPWParams`, then `ResolveGpwPoint` (a new ladder), then
+  `bsRef.reset(L3::GPWFactory(latRef, molRef, makerRef, p))`.  That is a whole new orbital basis, so a new +U B, O, local-PP and the
+  rest (`setup` buckets ×72 in the census).
+- A round whose raster rises calls `BuildPoint` again (:1324, :2027), which rebuilds the run's own basis.
+- Where a reference moves a pair-loop tolerance (`referencePairLoopDiffers`), it also REMAKES the molecular basis
+  (`recipeRef.Make`).  The tolerances are bound into it (§6).
+
+What already moved the right way for the XC side: the reference's XC points come from the run's registry (`ptsRef = XCPointsFor(…)`), and
+so do its Φ tables when `mol` is shared.
+
+**Under the split**, the pilot's recipe flows to a RASTER registry beside `xcPoints`: one `GpwRasterLadder` per distinct content, built on
+a miss.
+- The reference's fit is built from that ladder (§4), against the run's own orbital basis.
+- A raised round swaps the run's ladder entry; it does not call `BuildPoint`.
+- The pilot keeps every decision it makes today.  It just stops paying for an orbital basis per decision.
+
+## 4. The collocation engine, reached through the faces we have
+
+**The finding that retires the decorator.**  `tGPW_IBS::MakeRepulsion3C(c)` / `MakeOverlap3C(c)` (`Gaussian/Lattice/Imp/GPW_IBS.C:274-287`)
+already build the tensor on the FIT's grid, not on the block's own:
+`RequireFace<PlaneWave::PW_Grid_Evaluator>(c, …)`, then `GPW_Evaluator::Repulsion3CTensor(grid)`.  The comment says why: "return the
+requested table rather than overriding the caller's fit-grid choice with the block's own".
+
+And the response route already caches a ladder per FIT CONTENT on the orbital block: `itsTransitionLadders`, keyed by the fit's
+content-ID string (`GPW_Evaluator.C:388-393`, "keyed by its content ID, never a pointer").  So the ground-state engine can take the
+transition route's shape:
+
+```
+policy layer (per point):  raster registry --(content)--> GpwRasterLadder + screener + GPW tolerances + stream fold
+                           = a CollocationRecipe (one object, immutable)
+fit creation:              orbital->CreateCDFitBasisSet(st, FitRecipe{.raster = recipe})  ->  a raster fit, constructed FROM the recipe
+                           (a PlaneWaveFit_IBS on the recipe's top level, which also carries the recipe: RequireFace<CollocationRecipeSource>)
+term:                      orbital->Repulsion3C(fit)  ->  tGPW_IBS reads fit's recipe  ->  engine cached on the orbital block, keyed by recipe CONTENT
+```
+
+What this buys:
+- **No hub inheritance change and no decorator.**  `Orbital_DFT_IBS` still derives from `Orbital_1E_IBS`.  The Hamiltonian still walks
+  the run's blocks.  The DFT terms still ask `Repulsion3C` / `Overlap3C`, and the raw-XC feed still asks `RasterPairCollocation` (a face
+  on the block, now answered per fit).
+- **The orbital block becomes one per geometry point**, and every grid-free cache on it lives once: S, T, local-PP short, KB, +U B and O,
+  the ACBN0 bare Coulomb, images, representations.
+- **The engine is per recipe content**, cached on the orbital block like `itsTransitionLadders`.  Its lifetime follows the registry
+  (retired with the recipe; the engine-held bytes are counted the way `XCPointsRetention` counts Φ tables).
+- **V_loc long is per ladder content.**  `GPW_Evaluator::MakeLongPPAssembly` reads `itsLadder->MakeVlocLongLevels(beta, lnE)`
+  (`Imp/GPW_Evaluator.C:1333-1341`) and returns it by value; nothing is stored.  The local-PP LONG term is handed the run's
+  `CollocationRecipe` by its factory (as the XC term is handed `xcQuadrature`).  The orbital block caches the assembled matrix keyed by
+  (recipe content, β).  The census deck has 7 distinct ladders among 18 bases (side note §4): **LONG 72 → 28 builds**.
+
+The face-level cost is one abstract face on the raster fit, `CollocationRecipeSource` (abstract to abstract, like `PW_Grid_Evaluator`
+today), and the `FitRecipe` argument (§5).  The engine's internals (the scatter, the gather, the screener walk) keep their code and lose
+their owner: `GPW_Evaluator`'s members `itsLadder`, `itsScreener`, `itsFold`, `itsTol`, `itsRelFieldSharp` and `itsFFT_R_G_Grids`
+(`GPW_Evaluator.C:309-362`) move into the engine object.
+
+**DECIDED (Q4; the user: "You and lane S can decide"; the controller and lane S, 2026-12-21): the raster fit CARRIES the recipe it was
+built from, and `Repulsion3C(c)` / `Overlap3C(c)` keep their signatures in every family.**  Reasons:
+- The recipe is part of that fit's identity, as the δ fit's quadrature is part of its identity.
+- The pairing is made once, at fit creation, by the policy layer (pin 2).
+- The change stays inside one family (GPW).  A `Repulsion3C(c, recipe)` argument would be a tier-1 signature change on every family, and
+  it would hand every client a pairing to keep consistent.
+
+## 5. The fit recipe argument
+
+```
+struct FitRecipe            // what a fit basis is built from; each family reads only its part
+{
+    double eps = 0;                                          // the fit's own tolerance (G2: a Gaussian aux fit sized from ε)
+    double cutoffFactor = 1;                                 // a G-set fit's cover multiplier (CP2K REL_CUTOFF), was fitCutoffFactor
+    std::shared_ptr<const FitQuadrature>     quad;           // the quadrature a δ / A1 / radial fit is made from (was quad)
+    std::shared_ptr<const CollocationRecipe> raster;         // the raster a GPW fit is made from (new)
+    PhiTableInputs phiTables;                                // the δ fit's table store and realization (was the whole-set arg)
+};
+```
+
+| family | CD fit reads | Vxc fit reads | today |
+|---|---|---|---|
+| PG_Cart (`PG_Cart/Imp/IrrepBasisSet.C:290-309`) | nothing (A1_coul from the .bsd; a placeholder until G2) → `eps` under G2 | `quad` (A1_exch on its mesh; throws if null) | Vxc reads `quad`, ignores `fitCutoffFactor` |
+| PG_Spherical (`Point/PG_Spherical/Imp/IrrepBasisSet.C:110-128`) | as PG_Cart | as PG_Cart | the same |
+| PlaneWave (`PlaneWave/Imp/PlaneWave_IBS.C:464-482`) | its own Ecut ×4 (exact cover, no tolerance) | Ecut × max(4, `cutoffFactor`) | the same, `fitCutoffFactor` loose |
+| GPW (`Gaussian/Lattice/Imp/GPW_IBS.C:89-116`) | `raster` (was the block's `DensityGrid()`) | `raster` (asserts `cutoffFactor` ≤ 1 today, an assert to turn into a refusal) | reads its own ladder |
+| Radial (atom, `Radial/BasisSet.C:129-135, 215-218`) | as today | `quad` (the radial mesh) | not inventoried in detail |
+| SALC (`Internal/Imp/SymmetryAdapted_IBS.C:93-94`) | forwards | forwards | forwards; holds no grid or tolerance |
+| whole set, δ (`BasisSet/Imp/BasisSet.C:57-87, 103-153`) | n/a | builds `DeltaFit_IBS` from `quad`, `phiTables` | the same, args loose |
+
+A family handed a part it cannot use REFUSES.  A GPW fit with no `raster` throws, as a Gaussian Vxc fit with no `quad` does today (CLAUDE.md:
+an assert is dead in Release).
+
+## 6. The pair-loop tolerances leave the molecular basis
+
+`GaussianBasisRecipe::Make` (`Calculation/Imp/SolidSetup.C:1402-1425`) builds the molecular basis and then binds the run's pair-loop
+tolerances into it:
+- `bind->BindTolerances(tolerances)` (:1419) stores screenEps, fieldSharp, relCutoff, densityEps, relCutoffSafety and pairRoutingEps
+  in `NR_Evaluator::itsPGTol` (`PG_Cart_MnD/Evaluator.C:5244`).  It refuses a change once collocation work exists (:113-124).
+- `bind->BindImageScreen(box, imageTailEps)` (:1421) stores τ in `PGData::itsScreenTau` and builds the per-function reaches
+  (`PGData.C:131-161`).
+- `GPW_Evaluator`'s constructor re-checks all of them against the run's `itsTol` (`Imp/GPW_Evaluator.C:146-159`).
+
+These are collocation tolerances living in an orbital object.  They are why a fixed-D reference that tightens one REMAKES the molecular
+basis (`referencePairLoopDiffers`, `Imp/SolidCalculation.C` in `CompareAtFixedD`).
+
+**The move**:
+- The engine holds the `GPWTolerances` and passes them into the pair loops it drives.  `CollocateDensityFolded` and the gather take a
+  tolerance view argument, not `itsPGTol`.
+- `ToleranceBinding` (on `PG_Cart` and its `BasisSet`, `PG_Cart/BasisSet.C:95, 193-194, 293`) is deleted.
+- The `SphericalView_IBS` forwarders of `Tolerances()` / `ImageScreenReach` (`SphericalLatticeView.C:306, 378`) go with it.
+
+**One thing to verify before this stage starts**: whether the image REACH bound by τ is also read by the 1E lattice sums (S, T, local-PP
+short).  If it is, τ is an orbital-side screen, the 1E side keeps it, and only the collocation's use moves.  In both cases the remake on a
+collocation tolerance disappears.
+
+## 7. Hub declarations that change
+
+| hub (tier 1) | change | stage |
+|---|---|---|
+| `Orbital_DFT_IBS` (`Orbital_DFT_IBS.C:58, 63`) | `CreateCDFitBasisSet(const Structure*, const FitRecipe&)`, `CreateVxcFitBasisSet(const Structure*, const FitRecipe&)` | S1 |
+| `qchem.BasisSet` (`BasisSet.C:436, 464-466`) | the whole-set twins: `CreateCDFitBasisSet(st, const FitRecipe&)`, `CreateVxcFitBasisSet(st, VxcFit, const FitRecipe&)` (folds `quad`, `fitCutoffFactor`, `phiTables`) | S1 |
+| `Orbital_1E_IBS` | none | |
+| `G_FieldEvaluator` | none: its raster transforms (`RasterSize`, `Sample`, `RhoOnGrid`, …, `G_FieldEvaluator.C:96-121`) stay faces of the PW FIT, which delegates them to the r-grid object it was handed (S3b), as it delegates to the one it builds today | |
+| `Fitting.FunctionFitter` | none | |
+| `Hamiltonian` | none: the term factories gain a `CollocationRecipe` input beside `xcQuadrature`, and those are not hub faces | |
+
+New, outside the hubs: `FitRecipe` and `CollocationRecipe` (in `qchem.BasisSet.Fit_Types` / the GPW lattice library), and the
+`CollocationRecipeSource` face on the raster fit.  The snapshot (`scripts/hub-interfaces.snapshot` :34-35, :60-61) is regenerated in S1's
+commit, citing the user's ruling.
+
+## 8. Staged order and gates
+
+Every stage lands with **0 movers** on the short tier and anchordiff at 1e-10 (none of them changes a formula).  Each landing also needs
+panel|periodic, because S3 and S4 change a grid's home.
+
+| stage | what | gate | census tally (LiCoO₂ k222 DZVP, 18 bases) |
+|---|---|---|---|
+| S0 | +U set and A1 set once per point | DONE 53fbbc190 | +U set builds 18 → 1 |
+| S1 | `FitRecipe` on the two hub faces and the whole set; every caller passes one; GPW's `cutoffFactor` assert → refusal | 0 movers; HubInterfaceAudit regenerated with the ruling | none (mechanical) |
+| S2 | the pair-loop tolerances leave `GaussianBasisRecipe::Make` (§6) | 0 movers; a fixed-D probe reference with tightened pair loops keeps the run's `mol` (unit test: molecular basis builds per point = 1) | `mol` remakes → 0 |
+| S3 | the raster registry, `CollocationRecipe`, the raster fit made from it, the engine on the orbital block keyed by recipe content; V_loc long by (recipe, β) | 0 movers; LONG builds = distinct ladders | **LONG 72 → 28** |
+| S3b | the PW r-grid OBJECT leaves the PW classes: the registry builds one `PeriodicGridEvaluator` per (cell, dims) content from the ball's ANSWER (`FFTGrid()` stays as a value, renamed to say it answers, e.g. `RequiredRaster()`), and `PW_Grid_Evaluator` / `PlaneWaveFit_IBS` take it in their constructors (a fit built FROM a grid it is handed); `FitRecipe.raster` generalises to carry it for the PW family; the GPW ladder levels get theirs from the same registry. TOUCHES: `PlaneWave/Evaluators/Evaluator.C` (4 ctors), `PlaneWaveFit_IBS.C`, `PlaneWave/Imp/PlaneWave_IBS.C` (the two fit factories), `RasterLadder.C`; the PW integration tests that build a `PW_Grid_Evaluator` or `PlaneWaveFit_IBS` directly (`IntegrationTests/PW/{Model,NaF,Boxes,CsI}.C`) and the unit tests (`src/BasisSet/Lattice/tests/{PW_Fields,PlaneWave_FieldsUT,GPW_UT,RasterLadderUT}.C`, `src/Hamiltonian/tests/{PW_Terms,GGA_Raster}.C`) | 0 movers (same dims, same transforms); r-grid objects built = distinct (cell, dims) | PW route: one r-grid object per distinct ball instead of one per fit and per ladder level |
+| S4 | one orbital basis per point: `BuildPoint` splits into "orbital basis per point" and "collocation per recipe"; `CompareAtFixedD` and raised rounds stop calling `GPWFactory`; the KB point store (`SeparablePPStore`, row 288) is deleted, because KB is a lazy `Get` on the one orbital block | 0 movers; a short-tier twin of the census tallies (a small +U cell with a 2-round pilot) | **B 72 → 4, O 72 → 1 (or 4), KB 16 → 4**, S/T/local-PP short once per block |
+| S5 | the registry entry holds the built fit (δ and raster) per point set, so its ⟨ab|c⟩ / O3 tables survive across references (§2) | 0 movers; O3 builds per point set = blocks | δ-fit O3 builds per reference → per point set |
+
+**What it buys, honestly.**  Before land130's threading, the census tallies were worth about 340 s of a 1674 s run (side note).
+After it, B is 26 s and LONG 23 s of a 490 s run, so the wall saving at 12 threads is about **40 s**.  The larger gains are:
+- RAM: 18 orbital bases and their caches alive across a pilot round become one.
+- No molecular-basis remakes.
+- One place where every grid lives, so the next grid has an obvious home.
+
+## 9. History: where grids have lived, and why each home did not stick
+
+| when | home | commits | why it moved again |
+|---|---|---|---|
+| 2025-06 | the old mesh code, made into its own library `qcMesh` | 17a4e2094, 316e0909b | "structural" problems (array-of-structs data, interface-segregation violations, an integrator as a class): `doc/OldPlans/qcMesh1Design.md` |
+| 2026-06-25 | each **fit basis** builds its own mesh (`Fit_IBS::SetMesh`) | c89dfaba3 (qcMesh1 310a70555) | every fit built a private mesh: the molecular A1 fit built a second mesh at the same recipe (`Records/MeshFactoryPlan.md` §4.2) |
+| 2026-07-04 | the **Structure** virtual `CreateIntegrationMesh(mp)`, "a property of the GEOMETRY, not the basis" | e23bbb920, f0a759d68 | the recipe type rode three tier-1 hubs, and `qchem.Mesh` reached 507 of 830 TUs, so a recipe edit rebuilt nearly everything (MeshFactoryPlan §0, §6) |
+| 2026-07-08 | the GPW density raster inside **`GPW_Evaluator`** (`DensityGrid()`), one ladder per k-block | cc123b3b6 | a k222 run "holds eight identical ladders", and three audits downcast to the concrete class to read it (`Records/CleanupHistory3.md:468`) |
+| 2026-08-07 | Becke-vs-uniform chosen in the **cell** (`CreateIntegrationMesh(mp, ops)`), not in GPW_IBS | 599f8eee1 (R2.17) | "a BASIS deciding how a STRUCTURE builds its own mesh"; the SymOp type stayed crystal-specific |
+| 2026-08-22 → 09-10 | the sampling engine: `XC_Quadrature` → `DensitySampler`, moved to qcChargeDensity | b5d5d363d, 42ff52371, c7272a229, bd11b9037 | landed by the library DAG ("settled the parked question before taste got a vote"); `LatchRoute` remains, the pairing "enforced ACROSS an ownership boundary" (`Records/CleanupHistory2.md:1372`) |
+| 2026-11-03 | the ladder becomes **one per geometry point**, built in setup and handed to every block | 2e8ca42e3 (V-BS-RASTER 1a), b97128bb2 | it stuck, but the blocks still HOLD it: the fit grids come from `DensityGrid()` (D-GPWPAIR), and a new ladder still means a new basis (§3) |
+| 2026-11-03 | the XC quadrature leaves the basis into `CrystalImposition`'s `XCMeshSource` + `MakeXCQuadrature` | 06e00e533 (V-BS-SYMMETRY S2) | lasted 19 days: `MakeXCQuadrature` was itself a hub signature and worked by cross-casting (MeshFactoryPlan §0.4, §4.1) |
+| 2026-11-22 | **the factory**: `StructureMeshMaker<S>` / `MeshMaker`, a maker per geometry point; `CreateIntegrationMesh` leaves Structure | 35cd53fbf, 600d6e33b, 70fc2d4cb | STUCK (a recipe edit 507 → 214 TUs).  Ruling: "A MAKER BELONGS TO A GEOMETRY POINT, NOT TO THE SETUP" |
+| 2026-12-01 | the solid's **registry of built point sets** `XCPointsFor` + retention policy, in the policy layer | 15b51f225, 7338761f6 (hub option B) | STUCK |
+| 2026-12-11 | the molecular twin `MolecularXCShare` | 3d7e3ae5d | STUCK (TeF6 mesh builds 5 → 3) |
+
+**The pattern.**
+- Each time, a grid went to whoever needed it first: the fit basis, the geometry, the k-block, the crystal imposition.  Each turned out to
+  be a CONSUMER.  Three kinds of evidence forced each move: duplicate builds (the A1 mesh twice, eight identical ladders, Φ held twice,
+  the mesh built five times); casts to reach a grid someone else owned privately; and the rebuild blast of a recipe type riding hub
+  imports.
+- Until V-MESH-FACTORY, the recipe (policy) and the built object (data) were bundled together.  After that split, the XC points settled
+  on "the geometry point's registry, matched by content, handed in", and that home has held for three weeks and two facades.
+- **This note gives the raster the same home.**  The raster is the last grid still owned by a consumer: the GPW block, through the ladder
+  it holds.
+
+Not found: a record of a grid moved by the molecular mesh PILOT (its duplicate builds came from `CheckCoulombFit`, lane S 2026-12-11), and
+`doc/OldPlans/qcMeshUpgradePlan.md` (cited by qcMesh1Design.md, not in the tree).
+
+## 10. The user's answers (2026-12-21, relayed by the controller, verbatim) and what they rule
+
+- **Q1** (the rule of §0.1 with §2's allowance): "1. Yes the sounds good."  RULED: a basis never builds, chooses or holds an integration
+  grid; a fit may be CONSTRUCTED FROM a grid the policy layer hands it.
+- **Q2** (the PW basis and its FFT raster): "2. I don't know, PlaneWave basis *is* a G ball.  That G ball happens to double as a raster.
+  But it also defines the corresponding r grid."  The first reading (the PW basis keeps its r-grid as part of what it is) was CORRECTED by
+  the user the same day: "the r grid is defined from the G ball, but that does not mean that the r grid should live in the basis set."
+  RULED (controller's corrected reading): the PW basis owns its G-ball and may ANSWER what exact r-grid the ball determines, as a value.
+  The r-grid OBJECT (points, FFT plans) lives in the per-point grid registry, built from that answer and matched by content.  There is no
+  PW exception to the rule.  Code check and move: §1 and stage S3b.
+- **Q3** (one `FitRecipe` on `Orbital_DFT_IBS`'s two fit factories and their `qchem.BasisSet` twins): "3. Yes".  APPROVED hub change.  S1's
+  commit, and its `scripts/hub-interfaces.snapshot` regeneration, cite "3. Yes" (user, 2026-12-21).
+- **Q4** (the raster fit carries its `CollocationRecipe` vs a recipe argument on the 3-centre faces): "4. You and lane S can decide".
+  DECIDED: the fit carries it (§4).
+- **Q5** (one point-level grid registry for the solid's `XCPointsFor`, the molecule's `MolecularXCShare` and the raster registry): "5.
+  Sure.  DO you mean a static compile time class/Type registry, or a run time object registry."  ANSWER: a **RUN-TIME OBJECT registry**.
+  It is one per geometry point, owned by the Calculation's point (the `Imp` of `{Solid,Molecule,Atom}Calculation`) in the policy layer.
+  It holds BUILT grids and the fits made from them, matched by CONTENT (as `XCQuadratureDiffers` matches today), and it is retired with
+  the point.  It is NOT a static or compile-time type registry: a process-wide one would be a mutable static (CLAUDE.md "a mutable static
+  needs a careful justification"), which leaks between runs in one process (a geometry series, a test binary, the GUI session) and races
+  under threads.  It is a separate OOD row once S3 lands.

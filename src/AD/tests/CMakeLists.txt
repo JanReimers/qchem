@@ -9,5 +9,5 @@ target_include_directories(UTAD PRIVATE
     ${QCHEM_GTEST_INCLUDE}
 )
 target_include_directories(UTAD SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
-target_link_libraries(UTAD PRIVATE qcAD qcMesh gtest)
+target_link_libraries(UTAD PRIVATE qcAD qcMesh qcCommon gtest)   # qcCommon: the shared gtestmain.C imports qchem.FPTrap and qchem.SCFCap
 qchem_discover_tests(UTAD)
