@@ -1,4 +1,4 @@
-// File: Common/tests/Climb.C  The one climb engine's SHARED rules (qchem.Climb, V-PILOT-CLIMB), on synthetic one- and two-axis ladders.
+// File: Calculation/tests/Climb.C  The one climb engine's SHARED rules (qchem.Climb, V-PILOT-CLIMB), on synthetic one- and two-axis ladders.
 // The engine's parity with the loops it replaces (ClimbBeckeLadder, BallClimb::Climb) is UTCalculation's ClimbParity; here are the rules
 // those loops each lacked: the empty-pair skip and throw, the per-axis stop, a stated axis, a refused reference on a ladder, the raise
 // admission, and the open end on a SingleDifference ladder's top.

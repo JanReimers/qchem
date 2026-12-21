@@ -1,4 +1,4 @@
-// File: Common/tests/SCFCap.C  The convergence panel's IterationBudget: what it counts, and what it counts APART.
+// File: SCFIterator/tests/SCFCap.C  The convergence panel's IterationBudget: what it counts, and what it counts APART.
 #include "gtest/gtest.h"
 import qchem.SCFCap;
 

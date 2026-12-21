@@ -1,6 +1,8 @@
 # Tests for the qchem::Calculation facades
 
-add_executable(UTCalculation ../../Common/tests/gtestmain.C
+add_executable(UTCalculation ../../SCFIterator/tests/gtestmainSCF.C   # the SCF-aware main: a cap hit fails the test
+    RunControl.C   # qchem.RunControl: the queued control a GUI thread posts to while the SCF polls (moved up from qcCommon, D-COMMON-RUN-SPECIFIC)
+    Climb.C   # qchem.Climb: the one climb engine's shared rules (V-PILOT-CLIMB; moved up from qcCommon, D-COMMON-RUN-SPECIFIC)
     RunDiagnostics.C
     Dispersion.C        # the D3 policy table vs the library, the deck key, a solid run's Edisp/force/stress (lane A 2026-12-02)
     MinimumCheck.C      # policy MinimumCheck: the verdict on model operators (MinimumCheckPlan M3)

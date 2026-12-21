@@ -1,4 +1,4 @@
-// File: Common/Imp/RunControl.C  The process's write-once default control.
+// File: Calculation/Imp/RunControl.C  The process's write-once default control.
 module qchem.RunControl;
 import std.compat;
 
