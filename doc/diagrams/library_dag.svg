@@ -1,8 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 1564" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
 <title>qchem project-module DAG</title>
-<style>
-@media (prefers-color-scheme: dark){.bg{fill:#1c1c1e}.fg{fill:#f2f2f7}.mut{fill:#aeaeb2}.k-base{fill:#1e3050}.k-basis{fill:#1d3b2a}.k-phys{fill:#45331a}.k-top{fill:#3a2650}.k-sup{fill:#2c2c2e}.sk{stroke:#d1d1d6}}
-</style>
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8e8e93"/></marker></defs>
 <rect class="bg" width="1180" height="1564" fill="#ffffff"/>
 <text x="20" y="34" class="fg" fill="#1d1d1f" font-size="20" font-weight="600">qchem project modules: link DAG</text>

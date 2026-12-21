@@ -9,7 +9,8 @@ The edges are CMake's direct target_link_libraries edges between qc* targets (pl
 and SCFIterator).  The picture draws the TRANSITIVE REDUCTION: an edge A -> B is left out when A reaches B through another
 drawn path, so every line is a dependency nothing else implies.  Layers are the longest path down to a library with no
 qc* dependency; a library sits as low as its dependencies allow.  No graphviz needed (none on this box): plain SVG with literal colours
-(an image viewer ignores CSS variables and drew it black), a dark-mode @media block overriding them by class.
+and NO dark-mode block: an image viewer ignores CSS variables (it drew them black), and librsvg on a dark desktop
+applies prefers-color-scheme, which turned the page near-black; a document diagram stays light everywhere.
 """
 import re, sys, html
 
@@ -77,10 +78,7 @@ def main(dot, out):
     H = top + L * dy + 120
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" font-family="system-ui, -apple-system, Segoe UI, sans-serif">',
          '<title>qchem project-module DAG</title>',
-         '<style>',
-         '@media (prefers-color-scheme: dark){.bg{fill:#1c1c1e}.fg{fill:#f2f2f7}.mut{fill:#aeaeb2}.k-base{fill:#1e3050}.k-basis{fill:#1d3b2a}'
-         '.k-phys{fill:#45331a}.k-top{fill:#3a2650}.k-sup{fill:#2c2c2e}.sk{stroke:#d1d1d6}}',
-         '</style>',
+
          '<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">'
          f'<path d="M0,0 L10,5 L0,10 z" fill="{C["edge"]}"/></marker></defs>',
          f'<rect class="bg" width="{W}" height="{H}" fill="{C["bg"]}"/>',
