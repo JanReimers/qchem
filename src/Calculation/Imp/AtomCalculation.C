@@ -845,11 +845,9 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         rpt::Row row("rounds");
         const qchem::ChargeDensity::rDM_CD* d=StageDensity();
         auto key=[](const Grids& g){return std::to_string(g.xcRadial)+"/"+std::to_string(g.coulomb.nRadial)+"/"+std::to_string(g.fitRung);};
-        std::map<std::string, std::vector<double>> probes;   // each grid sampled once at this D: every term's energy
-        auto sample=[&](const H::rHamiltonian& h){ std::vector<double> E; for (const auto& te : h.MakeTermEnergies(d)) E.push_back(te.E); return E; };
-        Ham()->RefreshForDensity(BasisView(), d);
-        probes.emplace(key(itsGrids), sample(*Ham()));
-        auto probe=[&](const Grids& g) -> const std::vector<double>&
+        std::map<std::string, H::TermEnergyValues> probes;   // each grid sampled once at this D: every term's energy, no block (ruling 2026-12-21)
+        probes.emplace(key(itsGrids), Ham()->RefreshFor(BasisView(), d).MakeTermEnergyValues());
+        auto probe=[&](const Grids& g) -> const H::TermEnergyValues&
         {
             if (auto it=probes.find(key(g)); it!=probes.end()) return it->second;
             // A REFERENCE RUN: its own mesh and fit reports go to a nested run, so this run's `hamiltonian` keeps describing what it USED;
@@ -858,15 +856,15 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
             rpt::Scope hamiltonian("hamiltonian");
             H::CoulombFitSlot<double> slot;   // a reference's own fit (a raised rung), never the run's
             const std::unique_ptr<H::rHamiltonian> h(MakeHamiltonianOn(g, slot));
-            h->RefreshForDensity(BasisView(), d);
-            return probes.emplace(key(g), sample(*h)).first->second;
+            return probes.emplace(key(g), h->RefreshFor(BasisView(), d).MakeTermEnergyValues()).first->second;
         };
         auto distance=[&](const Grids& a, const Grids& b)
         {
-            const auto& ea=probe(a); const auto& eb=probe(b);
-            if (ea.size()!=eb.size()) throw std::logic_error("AtomCalculation::PilotGrids: two grids hand back different term lists");
+            // E(a) − E(b) term by term, paired by role (ΔE: energies only, no block was built).
+            const auto diff=probe(a)-probe(b);
+            if (!diff) throw std::logic_error("AtomCalculation::PilotGrids: two grids' Hamiltonians do not pair: "+diff.Error().details);
             double worst=0.0;
-            for (size_t t=0;t<ea.size();t++) worst=NanMax(worst, std::fabs(ea[t]-eb[t]));   // a NaN reaches the climb, which refuses it (D-NAN-SWALLOW-PROD)
+            for (const auto& t : diff->MakeΔE()) worst=NanMax(worst, std::fabs(t.ΔE));   // a NaN reaches the climb, which refuses it (D-NAN-SWALLOW-PROD)
             return worst;
         };
         // THE CLIMB (V-PILOT-CLIMB step 3, controller 2026-12-12): qchem.Climb with the PER-AXIS stop -- each axis climbs alone, the earlier

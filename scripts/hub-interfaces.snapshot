@@ -535,6 +535,7 @@ namespace qchem::Hamiltonian {
         rvec3vec_t Forces(const BlockedMatrix& W, const Structure* st) const;
         rmat3d_t Stress(const BlockedMatrix& W, const UnitCell& cell) const;
         TermValues<T> MakeTermValues() const;
+        TermEnergyValues MakeTermEnergyValues() const;
         DensityID ID() const;
     private:
         friend class tHamiltonian<T>;
@@ -580,12 +581,14 @@ namespace qchem::Hamiltonian {
     protected:
         friend class tHamiltonianAt<T>;
         virtual TermValues<T> MakeTermValues(const tbs_t<T>* wholeBasis, const ρ* cd) const=0;
+        virtual TermEnergyValues MakeTermEnergyValues(const tDM_CD<T>* cd) const=0;
     };
     template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const;
     template <class T> hmat_t<double> tHamiltonianAt<T>::MakeMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
     template <class T> rvec3vec_t tHamiltonianAt<T>::Forces(const BlockedMatrix& W, const Structure* st) const;
     template <class T> rmat3d_t tHamiltonianAt<T>::Stress(const BlockedMatrix& W, const UnitCell& cell) const;
     template <class T> TermValues<T> tHamiltonianAt<T>::MakeTermValues() const;
+    template <class T> TermEnergyValues tHamiltonianAt<T>::MakeTermEnergyValues() const;
     template <class T> EnergyBreakdown tHamiltonianAt<T>::GetTotalEnergy() const;
     using rStatic_HT = tStatic_HT<double>;
     using cStatic_HT = tStatic_HT<dcmplx>;
@@ -1358,8 +1361,16 @@ export import qchem.Outcome;
 export import qchem.LASolver;
 namespace qchem::Hamiltonian {
     template <class T> class ΔH;
+    class ΔE;
     struct ΔHRefusal {
         std::string details;
+    };
+    struct TermΔE {
+        TermRoles roles;
+        std::string label, entries;
+        double ΔE=0.0;
+        double E=0.0;
+        double scale=0.0;
     };
     template <class T> class TermValues {
     public:
@@ -1383,13 +1394,7 @@ namespace qchem::Hamiltonian {
     };
     template <class T> class ΔH {
     public:
-        struct TermΔE {
-            TermRoles roles;
-            std::string label, entries;
-            double ΔE=0.0;
-            double E=0.0;
-            double scale=0.0;
-        };
+        using TermΔE=Hamiltonian::TermΔE;
         struct TermMaxAbs {
             TermRoles roles;
             std::string label;
@@ -1449,6 +1454,31 @@ namespace qchem::Hamiltonian {
     };
     template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const TermValues<T>& a, const TermValues<T>& b);
     template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const ΔH<T>& a, const ΔH<T>& b);
+    class TermEnergyValues {
+    public:
+        struct Term {
+            TermRoles roles;
+            std::string label, entries;
+            double E=0.0;
+        };
+        explicit TermEnergyValues(std::vector<Term> terms);
+    private:
+        friend Outcome<ΔE,ΔHRefusal> operator-(const TermEnergyValues& a, const TermEnergyValues& b);
+        std::vector<Term> itsTerms;
+    };
+    class ΔE {
+    public:
+        std::vector<TermΔE> MakeΔE() const;
+        double MakeTotalΔE() const;
+        std::size_t GetNumTerms() const;
+        ΔE Restricted(TermRole r) const;
+        ΔE Without (TermRole r) const;
+        friend Outcome<ΔE,ΔHRefusal> operator-(const TermEnergyValues& a, const TermEnergyValues& b);
+    private:
+        explicit ΔE(std::vector<TermΔE> terms);
+        std::vector<TermΔE> itsTerms;
+    };
+    Outcome<ΔE,ΔHRefusal> operator-(const TermEnergyValues& a, const TermEnergyValues& b);
 }
 
 ### qchem.Hamiltonian.HubbardChannels   (src/Hamiltonian/HubbardChannels.C)   re-exported by qchem.Hamiltonian

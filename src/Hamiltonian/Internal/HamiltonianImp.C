@@ -109,6 +109,8 @@ public:
     virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>*, const std::vector<WeakDirections<T>>&) const override;
     //! \copydoc tHamiltonian::MakeTermValues
     virtual TermValues<T>   MakeTermValues(const tbs_t<T>* wholeBasis, const ρ* cd) const override;
+    //! \copydoc tHamiltonian::MakeTermEnergyValues
+    virtual TermEnergyValues MakeTermEnergyValues(const tDM_CD<T>* cd) const override;
     virtual SpinGroup       GetSpinGroup() const override {return itsSpinGroup;}
     virtual bool            IsRelativistic() const override {return itsIsRelativistic;}
     //! CONJUNCTIVE over the terms -- see the base declaration.  One non-Coulombic term (a PP) invalidates

@@ -394,3 +394,77 @@ TEST(ΔH, EachReadingCarriesTheMagnitudeTheSumsMovedAsItsRoundoffScale)
     EXPECT_EQ(e[1].scale, 0.0);  EXPECT_EQ(m[1].scale, 0.0) << "a bit-equal term is no sum's roundoff";
     EXPECT_EQ(d->Without(TermRole::Correlation).MakeMaxAbs().at(0).scale, 0.0) << "Without keeps each term's own scale";
 }
+
+// THE ENERGY-ONLY SAMPLE (user ruling 2026-12-21, option C): TermEnergyValues / ΔE pair as TermValues / ΔH do, read the same energies, and
+// have no block face at all -- a client that sampled energies cannot ask for a block, and the compiler says so.
+namespace
+{
+template <class D> concept HasBlockFace = requires(const D& d) { d.MakeMaxAbs(); };
+static_assert( HasBlockFace<ΔH<double>>, "ΔH reads blocks");
+static_assert(!HasBlockFace<ΔE>,         "ΔE has no block face: an energy-only sample built none");
+
+TermEnergyValues Energies(const std::vector<TermRoles>& roles, double seed)
+{
+    std::vector<TermEnergyValues::Term> terms;
+    for (size_t t=0;t<roles.size();t++) terms.push_back({roles[t], "term "+ToString(roles[t]), "E"+std::to_string(t), seed+double(t)});
+    return TermEnergyValues(std::move(terms));
+}
+} //anon
+
+TEST(ΔE, EnergiesPairByRoleRefuseAnUnpairedTermAndFilterByRole)
+{
+    const TermEnergyValues a=Energies({TermRole::Kinetic, TermRole::ElectronNuclear, TermRole::ElectronNuclear, TermRole::Hartree}, 0.0);
+    // b: the same roles in another order, the two ElectronNuclear terms in their own order.
+    std::vector<TermEnergyValues::Term> bt{{TermRole::Hartree, "J", "Eee", 10.0}, {TermRole::ElectronNuclear, "PP0", "Een", 11.0},
+                                           {TermRole::Kinetic, "T", "Ek", 12.0}, {TermRole::ElectronNuclear, "PP1", "Een", 13.0}};
+    const auto d=a-TermEnergyValues(std::move(bt));
+    ASSERT_TRUE(d.IsOk()) << d.Error().details;
+    const auto e=d->MakeΔE();
+    ASSERT_EQ(e.size(), 4u);
+    EXPECT_EQ(e[0].ΔE, 0.0-12.0); EXPECT_EQ(e[1].ΔE, 1.0-11.0); EXPECT_EQ(e[2].ΔE, 2.0-13.0); EXPECT_EQ(e[3].ΔE, 3.0-10.0);
+    EXPECT_EQ(e[2].E, 2.0) << "E is the first operand's";
+    EXPECT_EQ(e[3].scale, 10.0) << "the larger |E| of the two sides";
+    EXPECT_EQ(d->MakeTotalΔE(), e[0].ΔE+e[1].ΔE+e[2].ΔE+e[3].ΔE);
+    EXPECT_EQ(d->Restricted(TermRole::Hartree).GetNumTerms(), 1u);
+    EXPECT_EQ(d->Restricted(TermRole::Hartree).MakeTotalΔE(), 3.0-10.0);
+    EXPECT_EQ(d->Without(TermRole::ElectronNuclear).GetNumTerms(), 2u);
+    const auto self=a-a;
+    ASSERT_TRUE(self.IsOk());
+    for (const auto& t : self->MakeΔE()) { EXPECT_EQ(t.ΔE, 0.0); EXPECT_EQ(t.scale, 0.0) << "bit-equal: no sum moved"; }
+    const auto refused=a-Energies({TermRole::Kinetic, TermRole::Hartree}, 0.0);
+    ASSERT_FALSE(refused.IsOk());
+    EXPECT_NE(refused.Error().details.find("ElectronNuclear"), std::string::npos) << refused.Error().details;
+    EXPECT_THROW(TermEnergyValues({{TermRoles{}, "nobody", "", 1.0}}), std::logic_error) << "a term with no role";
+}
+
+TEST(ΔE, AHamiltoniansEnergySampleReadsTheSameEnergiesAsItsFullSampleAndNeedsNoCompositeBasis)
+{
+    WaterRig rig;
+    const auto cd=rig.Density();
+    const size_t n=rig.block->GetNumFunctions();
+    qchem::tests::pw::OneBlockBS<double> one(rig.block);
+    const hmat_t<double> J=Block(n, 0.9), zero=blazem::zeroH<double>(n);
+    const auto H=rig.Ham(true, J), H0=rig.Ham(true, zero);
+    // The full samples' ΔH and the energy samples' ΔE agree term for term, bit for bit (one energy walk).
+    const auto dh=H->RefreshFor(&one, cd.get()).MakeTermValues()-H0->RefreshFor(&one, cd.get()).MakeTermValues();
+    const auto de=H->RefreshFor(&one, cd.get()).MakeTermEnergyValues()-H0->RefreshFor(&one, cd.get()).MakeTermEnergyValues();
+    ASSERT_TRUE(dh.IsOk()) << dh.Error().details;
+    ASSERT_TRUE(de.IsOk()) << de.Error().details;
+    const auto a=dh->MakeΔE(), b=de->MakeΔE();
+    ASSERT_EQ(a.size(), b.size());
+    for (size_t t=0;t<a.size();t++)
+    {
+        EXPECT_EQ(a[t].roles, b[t].roles);
+        EXPECT_EQ(a[t].label, b[t].label);
+        EXPECT_EQ(a[t].E, b[t].E) << a[t].label;
+        EXPECT_EQ(a[t].ΔE, b[t].ΔE) << a[t].label;
+    }
+    // No composite basis: the energy sample needs none (MakeTermValues refuses), and its energies sum to the total.
+    const auto Hxc=rig.Ham(false);
+    const rHamiltonianAt at=Hxc->RefreshFor(nullptr, cd.get());
+    EXPECT_THROW(at.MakeTermValues(), std::logic_error);
+    const auto self=at.MakeTermEnergyValues()-at.MakeTermEnergyValues();
+    ASSERT_TRUE(self.IsOk()) << self.Error().details;
+    ASSERT_EQ(self->GetNumTerms(), 1u);
+    EXPECT_NEAR(self->MakeΔE()[0].E, at.GetTotalEnergy().GetTotalEnergy(), 1e-12);
+}

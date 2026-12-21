@@ -256,6 +256,50 @@ template <class T> ΔH<T> ΔH<T>::Without(TermRole r) const
     return ΔH(itsChannels, std::move(keep), itsFirst, itsSecond);
 }
 
+TermEnergyValues::TermEnergyValues(std::vector<Term> terms) : itsTerms(std::move(terms))
+{
+    for (const Term& t : itsTerms)
+        if (t.roles.IsEmpty()) throw std::logic_error("TermEnergyValues: term '"+t.label+"' plays no TermRole");
+}
+
+Outcome<ΔE,ΔHRefusal> operator-(const TermEnergyValues& a, const TermEnergyValues& b)
+{
+    using R=Outcome<ΔE,ΔHRefusal>;
+    std::string why;
+    const std::vector<std::size_t> pair=PairByRole(a.itsTerms, b.itsTerms, why);
+    if (!why.empty()) return R::Fail({"ΔE: the two Hamiltonians do not pair term for term:\n"+why});
+    std::vector<TermΔE> terms;
+    for (std::size_t i=0;i<a.itsTerms.size();i++)
+    {
+        const auto& ta=a.itsTerms[i];
+        const auto& tb=b.itsTerms[pair[i]];
+        TermΔE d{ta.roles, ta.label, ta.entries, ta.E-tb.E, ta.E};
+        if (ta.E!=tb.E) d.scale=std::max(std::fabs(ta.E), std::fabs(tb.E));
+        terms.push_back(std::move(d));
+    }
+    return R::Ok(ΔE(std::move(terms)));
+}
+
+std::vector<TermΔE> ΔE::MakeΔE() const {return itsTerms;}
+double ΔE::MakeTotalΔE() const
+{
+    double s=0.0;
+    for (const TermΔE& t : itsTerms) s+=t.ΔE;
+    return s;
+}
+ΔE ΔE::Restricted(TermRole r) const
+{
+    std::vector<TermΔE> keep;
+    for (const TermΔE& t : itsTerms) if (t.roles.Has(r)) keep.push_back(t);
+    return ΔE(std::move(keep));
+}
+ΔE ΔE::Without(TermRole r) const
+{
+    std::vector<TermΔE> keep;
+    for (const TermΔE& t : itsTerms) if (!t.roles.Has(r)) keep.push_back(t);
+    return ΔE(std::move(keep));
+}
+
 template class TermValues<double>;  template class TermValues<dcmplx>;
 template class ΔH<double>;          template class ΔH<dcmplx>;
 template Outcome<ΔH<double>,ΔHRefusal> operator-(const TermValues<double>&, const TermValues<double>&);

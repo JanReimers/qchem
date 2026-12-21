@@ -11,15 +11,21 @@ export namespace qchem::Hamiltonian
 {
 
 template <class T> class ΔH;
+class ΔE;
 //! Why two samples (or two ΔH) could not be subtracted: every unpaired term on each side, or the first channel whose layout differs.
 struct ΔHRefusal { std::string details; };
+//! \brief One term's energy difference (\c ΔH::MakeΔE and \c ΔE::MakeΔE).  \c E: the first operand's own energy.  \c scale: the ROUNDOFF
+//! SCALE of the reading, the larger of the two sides' |E| when they differ (0 when bit-equal: a value no sum moved, e.g. an analytic term
+//! between two meshes).
+struct TermΔE { TermRoles roles; std::string label, entries; double ΔE=0.0; double E=0.0; double scale=0.0; };
 
 //! \brief A HAMILTONIAN'S TERMS FROZEN AT ONE DENSITY MATRIX D (CleanCode D-TERMS-OMIT-HF step 3b; the design note's revision 3): each
 //! term's roles, its display label and energy entries, its own energy, and its own block on every CHANNEL (spin outer, basis block inner).
 //!
 //! WHY A SAMPLE AND NOT TWO LIVE HAMILTONIANS.  The mesh climbs sample each rung ONCE at D, free its Hamiltonian (a rung's mesh can be
 //! large), and compare rung pairs later.  A ΔH over two live Hamiltonians would keep every compared rung alive; a ΔH over two samples
-//! does not.  Built by \c tHamiltonianAt::MakeTermValues (the one hub face, user rulings 2026-12-20); a unit test may build one by hand.
+//! does not.  Built by \c tHamiltonianAt::MakeTermValues (user rulings 2026-12-20); a unit test may build one by hand.  A client that
+//! compares energies only samples a \c TermEnergyValues instead (no block built).
 //!
 //! OPAQUE: a client holds samples and subtracts them (\c operator-), and reads nothing else.  Every reading is ΔH's.  The whole-system HF
 //! terms are IN (their block is a read of the J/K the refresh built).  A real TRIM block of a complex run is held widened to \c T (exact).
@@ -58,9 +64,7 @@ private:
 template <class T> class ΔH
 {
 public:
-    //! \brief One term's energy difference.  \c E: the first operand's own energy.  \c scale: the ROUNDOFF SCALE of the reading, the
-    //! larger of the two sides' |E| when they differ (0 when bit-equal: a value no sum moved, e.g. an analytic term between two meshes).
-    struct TermΔE { TermRoles roles; std::string label, entries; double ΔE=0.0; double E=0.0; double scale=0.0; };
+    using TermΔE=Hamiltonian::TermΔE;   //!< one term's energy difference (shared with the energy-only \c ΔE)
     //! \brief One term's largest |ΔH_ij| and where it sits (0 and no place when the term did not change).  \c scale: the largest |a_ij|
     //! or |b_ij| over the elements that DIFFER (the magnitude the sums moved: a reading's roundoff scale; a ΔH − ΔH keeps the larger of
     //! its two operands' scales, an upper bound: an element where B and C differ differs from A on at least one side).
@@ -130,5 +134,42 @@ private:
 
 template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const TermValues<T>& a, const TermValues<T>& b);
 template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const ΔH<T>& a, const ΔH<T>& b);
+
+//! \brief A HAMILTONIAN'S TERM ENERGIES AT ONE DENSITY MATRIX, AND NOTHING ELSE (user ruling 2026-12-21, option C: "For lane B: I agree with
+//! you (C)"): each term's roles, label, energy entries and own energy, no block.  Built by \c tHamiltonianAt::MakeTermEnergyValues for a
+//! client that compares ENERGIES only (the Coulomb-fit check's Hartree, the atom grid pilot, a mesh climb on |ΔE|): it pays for no Fock
+//! block.  OPAQUE, as \c TermValues: a client subtracts another (\c operator-, an \c Outcome<ΔE>) and reads nothing else.
+class TermEnergyValues
+{
+public:
+    //! One term: its roles, how it labels itself, its energy entries (display), its energy.
+    struct Term { TermRoles roles; std::string label, entries; double E=0.0; };
+    //! THROWS when a term plays no role (a broken invariant of the builder).
+    explicit TermEnergyValues(std::vector<Term> terms);
+private:
+    friend Outcome<ΔE,ΔHRefusal> operator-(const TermEnergyValues& a, const TermEnergyValues& b);
+    std::vector<Term> itsTerms;
+};
+
+//! \brief THE DIFFERENCE OF TWO HAMILTONIANS' TERM ENERGIES AT ONE D: \c a − \c b, term by term, paired BY ROLE exactly as \c ΔH pairs
+//! (the k-th term playing a role set with the k-th playing the same set).  A VALUE with NO BLOCK FACE: a client that sampled energies only
+//! cannot ask for a block, at compile time (user ruling 2026-12-21, option C, over a runtime throw).  Built only by \c operator-.
+class ΔE
+{
+public:
+    std::vector<TermΔE> MakeΔE() const;        //!< per term, in the first operand's term order
+    double              MakeTotalΔE() const;   //!< Σ_t ΔE_t
+    std::size_t         GetNumTerms() const {return itsTerms.size();}
+    //! Only the terms that play \a r (the Coulomb-fit check's Hartree), and every term but those (a climb that leaves the Hartree out).
+    ΔE Restricted(TermRole r) const;
+    ΔE Without   (TermRole r) const;
+
+    friend Outcome<ΔE,ΔHRefusal> operator-(const TermEnergyValues& a, const TermEnergyValues& b);
+private:
+    explicit ΔE(std::vector<TermΔE> terms) : itsTerms(std::move(terms)) {}
+    std::vector<TermΔE> itsTerms;
+};
+
+Outcome<ΔE,ΔHRefusal> operator-(const TermEnergyValues& a, const TermEnergyValues& b);
 
 } //namespace
