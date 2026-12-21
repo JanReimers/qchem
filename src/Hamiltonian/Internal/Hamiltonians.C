@@ -159,7 +159,7 @@ public:
                std::vector<HubbardManifold> hubbard={}, std::vector<std::shared_ptr<ExFunctional>> xc={},
                ChargeDensity::LatticeSummedSet vxcAux={},   //!< the periodic A1 Vxc fit's real Gamma set (xc.fit Auxiliary)
                std::shared_ptr<const GGAFunctional> gga={},   //!< a GGA (GGA stage 3): \a xc is then empty, the δ fit's gradient route is taken
-               std::shared_ptr<const XCQuadrature> given={});   //!< the XC quadrature built elsewhere (\c TermInputs); null = build it
+               TermInputs given={});   //!< inputs built elsewhere (\c TermInputs: the XC quadrature, the +U projector set); null members = build them
 private:
     //! \a xc: the functional's parts; EMPTY = Dirac + VWN5, the default LDA (every ctor but the facade's leaves it so).
     void BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const Pseudopotential::LocalPotential* loc,
@@ -168,7 +168,7 @@ private:
                     std::vector<std::shared_ptr<ExFunctional>> xc={},
                     ChargeDensity::LatticeSummedSet vxcAux={},
                     std::shared_ptr<const GGAFunctional> gga={},
-                    std::shared_ptr<const XCQuadrature> given={});
+                    TermInputs given={});
     //! Look up each (element, valence) from the GTH database, build + OWN the (per-Z router) local +
     //! separable models, and assemble the terms against them.  The single-species ctor is the 1-species case.
     void BuildFromGTH(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::vector<std::pair<std::string,int>>& species,
@@ -177,7 +177,7 @@ private:
                       std::vector<std::shared_ptr<ExFunctional>> xc={},
                       ChargeDensity::LatticeSummedSet vxcAux={},
                       std::shared_ptr<const GGAFunctional> gga={},
-                      std::shared_ptr<const XCQuadrature> given={});
+                      TermInputs given={});
     std::shared_ptr<const Pseudopotential::LocalPotential>     itsOwnedLocal;  //!< owned model (convenience ctors); null for explicit
     std::shared_ptr<const Pseudopotential::SeparablePotential> itsOwnedSep;
 };

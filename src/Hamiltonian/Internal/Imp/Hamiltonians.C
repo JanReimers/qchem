@@ -134,7 +134,7 @@ void RequireBuiltFrom(const XCQuadrature& q, const qcMesh::MeshParams& mp, const
 void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const Pseudopotential::LocalPotential* loc,
                             const Pseudopotential::SeparablePotential* nl, const qcMesh::MeshParams& quadratureMesh,
                             XCRoute route, std::vector<HubbardManifold> hubbard, std::vector<std::shared_ptr<ExFunctional>> functional,
-                            ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, std::shared_ptr<const XCQuadrature> given)
+                            ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, TermInputs given)
 {
     // THE MODEL, one Add per axis (V-HAM-COMPOSE, the PW remainder): the route decisions live in the PW term factories.  \a loc is required
     // (the PP terms and the Ewald sum read it); \a nl null = a local-only PP.
@@ -144,8 +144,8 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
     Add(new Kinetic<dcmplx>);
     Add(MakePWPPTerms(ctx, *loc, nl));                                  // short + long local, the KB projectors
     Add(MakePWCoulombTerm(ctx, coulombFit));                            // the Hartree term on the run's ONE density fit
-    Add(MakePWXCTerm(ctx, {std::move(functional), std::move(gga)}, route, std::move(vxcAux), std::move(given), GetSpinGroup()));
-    if (!hubbard.empty()) Add(new Hubbard_U(st, std::move(hubbard), GetSpinGroup()));   // DFT+U (programme step 5): the whole manifold list
+    Add(MakePWXCTerm(ctx, {std::move(functional), std::move(gga)}, route, std::move(vxcAux), std::move(given.xcQuadrature), GetSpinGroup()));
+    if (!hubbard.empty()) Add(new Hubbard_U(st, std::move(hubbard), GetSpinGroup(), std::move(given.hubbardSet)));   // DFT+U (programme step 5): the whole manifold list
     Add(MakePWIonIonTerm(ctx, *loc));                                   // the Ewald sum of the Zion cores
 }
 
@@ -177,7 +177,7 @@ Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcm
 Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::vector<std::pair<std::string,int>>& species,
                        const std::string& functional, const qcMesh::MeshParams& quadratureMesh, XCRoute fit, SpinGroup g,
                        std::vector<HubbardManifold> hubbard, std::vector<std::shared_ptr<ExFunctional>> xc,
-                       ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, std::shared_ptr<const XCQuadrature> given)
+                       ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, TermInputs given)
     : cHamiltonianImp(g)
 {
     BuildFromGTH(st, bs, coulombFit, numElectrons, meshMaker, symmetry, species, functional, quadratureMesh, fit, std::move(hubbard), std::move(xc), std::move(vxcAux),
@@ -191,7 +191,7 @@ Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcm
 void Ham_PW_DFT::BuildFromGTH(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::vector<std::pair<std::string,int>>& species,
                               const std::string& functional, const qcMesh::MeshParams& quadratureMesh, XCRoute fit,
                               std::vector<HubbardManifold> hubbard, std::vector<std::shared_ptr<ExFunctional>> xc,
-                              ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, std::shared_ptr<const XCQuadrature> given)
+                              ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, TermInputs given)
 {
     std::shared_ptr<const Pseudopotential::LocalPotential> loc;   // the ONE builder the GPW facade sizes its ladder from (V-BS-RASTER)
     auto sep=std::make_shared<Pseudopotential::MultiSpecies_SeparablePotential>();
