@@ -1,6 +1,7 @@
 # Grid ownership: a basis owns no integration grid (design note, lane S, 2026-12-21)
 
-**Status: DRAFT for the user's review.  No code.**  It replaces the decorator plan in the side-session note
+**Status: RULED 2026-12-21 (§10: the user's answers verbatim; Q4 decided by the controller and lane S).  No code yet**: stages S1-S5
+are scheduled by the controller after land137.  It replaces the decorator plan in the side-session note
 `lane-s-pilot-orbital-basis-design.md` (2026-12-20).  That plan asked the user to choose (a) a 50-override forwarding decorator or
 (b) a change to `Orbital_DFT_IBS`'s inheritance.  §4 below shows neither is needed.  The OOD-SOLID row is **V-GRID-HOME**.
 
@@ -56,9 +57,18 @@ Nothing integrates ON the G-ball.  The δ fit's points are the functions themsel
 Two consequences:
 - `CreateCDFitBasisSet`'s doc ("100% ANALYTIC, no grid", `Orbital_DFT_IBS.C:54`) is right about GPW once the ball is read as a function
   set.  The GPW Coulomb fit is a plane-wave set.  The raster it is sampled on is a representation of that set, not a grid that integrates it.
-- A PW basis's own FFT raster (`PW_Evaluator::itsRaster`, `PlaneWave/Evaluators/Evaluator.C:161-166`) is an exact function of its G set:
-  no ε and no choice.  It is the set's REPRESENTATION, and the PW basis keeps it.  **Question Q2 for the user**: is this the line?  "An
-  exact, ε-free transform of the function set may live on the basis; anything with a tolerance or a choice in it is a grid and may not."
+- **The plane-wave basis IS its G-ball** (user, Q2: "PlaneWave basis *is* a G ball.  That G ball happens to double as a raster.  But it
+  also defines the corresponding r grid.").  So the PW basis keeps its FFT r-grid as the EXACT DUAL of its own function set.  The rule bans
+  grids a basis CHOOSES; a dual its own function set DETERMINES is part of what the basis is.  CHECKED in the code (lane S 2026-12-21):
+  - The PW orbital basis's r-grid is `PW_Evaluator::FFTGrid()` (`PlaneWave/Evaluators/Imp/Evaluator.C`).  `AutoGrid()` reads the largest
+    integer component of its own G set (alias-free N > 2·(2·maxComp)), then rounds up to the 5-smooth FFT menu (`FFTGridOfAuto`).  That is
+    determined by the set; no ε is involved.  The menu only pads, and a larger grid "still resolves the difference set without aliasing".
+  - The PW fits' balls: the CD fit at 4·Ecut is the exact cover of the orbital pair products (|G₁−G₂| ≤ 2 G_max).
+  - The only callers that STATE a raster (`NyquistRaster`, `StatedRaster`) are in `GpwRasterLadder` (`Gaussian/Lattice/Imp/RasterLadder.C:180-293`).
+    Those are the GPW engine's levels, which move to the `CollocationRecipe` (§4).  No PW basis picks a grid by tolerance.
+  - FLAG, a nit for S1: the Vxc fit's ball is Ecut × max(4, `fitCutoffFactor`) (`PlaneWave/Imp/PlaneWave_IBS.C:473-482`).  A stated
+    factor below 4 is silently raised to the exact cover.  That is the right number, but a silent substitution (CLAUDE.md).  Under
+    `FitRecipe` it is either refused or reported as a policy row.
 
 ## 2. A fit built FROM a grid it is handed: caveat (b)
 
@@ -163,10 +173,12 @@ today), and the `FitRecipe` argument (§5).  The engine's internals (the scatter
 their owner: `GPW_Evaluator`'s members `itsLadder`, `itsScreener`, `itsFold`, `itsTol`, `itsRelFieldSharp` and `itsFFT_R_G_Grids`
 (`GPW_Evaluator.C:309-362`) move into the engine object.
 
-**Q4 for the user**: is "the fit carries the recipe it was built from" right?  The alternative is to pass the recipe beside the fit into
-`Repulsion3C(c, recipe)`.  That is a tier-1 signature change on every family, and it hands clients a pairing they must keep consistent.
-I recommend the fit-carries-it form: the δ fit already carries its quadrature, and the pairing is then made once, at fit creation, by the
-policy layer (pin 2).
+**DECIDED (Q4; the user: "You and lane S can decide"; the controller and lane S, 2026-12-21): the raster fit CARRIES the recipe it was
+built from, and `Repulsion3C(c)` / `Overlap3C(c)` keep their signatures in every family.**  Reasons:
+- The recipe is part of that fit's identity, as the δ fit's quadrature is part of its identity.
+- The pairing is made once, at fit creation, by the policy layer (pin 2).
+- The change stays inside one family (GPW).  A `Repulsion3C(c, recipe)` argument would be a tier-1 signature change on every family, and
+  it would hand every client a pairing to keep consistent.
 
 ## 5. The fit recipe argument
 
@@ -281,13 +293,22 @@ After it, B is 26 s and LONG 23 s of a 490 s run, so the wall saving at 12 threa
 Not found: a record of a grid moved by the molecular mesh PILOT (its duplicate builds came from `CheckCoulombFit`, lane S 2026-12-11), and
 `doc/OldPlans/qcMeshUpgradePlan.md` (cited by qcMesh1Design.md, not in the tree).
 
-## 10. Questions for the user
+## 10. The user's answers (2026-12-21, relayed by the controller, verbatim) and what they rule
 
-- **Q1.** The rule of §0.1 with §2's allowance: a basis never builds, chooses or holds an integration grid, and a fit may be CONSTRUCTED
-  FROM a grid the policy layer hands it.
-- **Q2.** The PW basis keeps its own FFT raster as an exact, ε-free representation of its G set (§1).
-- **Q3.** The S1 hub change: one `FitRecipe` on `Orbital_DFT_IBS`'s two fit factories and their `qchem.BasisSet` twins.
-- **Q4.** The raster fit carries the `CollocationRecipe` it was built from, so `Repulsion3C(c)` keeps its signature (§4), rather than a
-  recipe argument on the 3-centre faces.
-- **Q5 (later, not blocking).** The solid's `XCPointsFor` and the molecule's `MolecularXCShare` are two registries of one shape.  The
-  raster registry makes a third.  Should they become one point-level `GridRegistry` (a separate OOD row once S3 lands)?
+- **Q1** (the rule of §0.1 with §2's allowance): "1. Yes the sounds good."  RULED: a basis never builds, chooses or holds an integration
+  grid; a fit may be CONSTRUCTED FROM a grid the policy layer hands it.
+- **Q2** (the PW basis and its FFT raster): "2. I don't know, PlaneWave basis *is* a G ball.  That G ball happens to double as a raster.
+  But it also defines the corresponding r grid."  RULED (controller's reading): the PW basis keeps its FFT r-grid as the exact dual of its
+  own function set.  A grid the function set DETERMINES is part of the basis; a grid a basis CHOOSES is banned.  The code check is in §1
+  (nothing in the PW basis picks a grid by tolerance; one silent-raise nit).
+- **Q3** (one `FitRecipe` on `Orbital_DFT_IBS`'s two fit factories and their `qchem.BasisSet` twins): "3. Yes".  APPROVED hub change.  S1's
+  commit, and its `scripts/hub-interfaces.snapshot` regeneration, cite "3. Yes" (user, 2026-12-21).
+- **Q4** (the raster fit carries its `CollocationRecipe` vs a recipe argument on the 3-centre faces): "4. You and lane S can decide".
+  DECIDED: the fit carries it (§4).
+- **Q5** (one point-level grid registry for the solid's `XCPointsFor`, the molecule's `MolecularXCShare` and the raster registry): "5.
+  Sure.  DO you mean a static compile time class/Type registry, or a run time object registry."  ANSWER: a **RUN-TIME OBJECT registry**.
+  It is one per geometry point, owned by the Calculation's point (the `Imp` of `{Solid,Molecule,Atom}Calculation`) in the policy layer.
+  It holds BUILT grids and the fits made from them, matched by CONTENT (as `XCQuadratureDiffers` matches today), and it is retired with
+  the point.  It is NOT a static or compile-time type registry: a process-wide one would be a mutable static (CLAUDE.md "a mutable static
+  needs a careful justification"), which leaks between runs in one process (a geometry series, a test binary, the GUI session) and races
+  under threads.  It is a separate OOD row once S3 lands.
