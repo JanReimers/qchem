@@ -2213,7 +2213,7 @@ template <class T> double tSCFIterator<T>::AdoptConvergedOrbitals(const std::vec
         const AdoptedBlock* b=nullptr;
         for (const auto& x : blocks) if (x.irrep.SequenceIndex()==ir.SequenceIndex()) b=&x;
         size_t i=0;
-        for (const auto* o : static_cast<const scfwf_t&>(*itsWaveFunction).GetOrbitals(ir)->Iterate()) worst=std::max(worst, std::fabs(o->GetOccupation()-b->f[i++]));
+        for (const auto* o : static_cast<const scfwf_t&>(*itsWaveFunction).GetOrbitals(ir)->Iterate()) worst=qchem::NanMax(worst, std::fabs(o->GetOccupation()-b->f[i++]));   // a NaN occupation never reads as a match
     }
     SetWorkingCD(cd_t(itsWaveFunction->MakeChargeDensity().release()));   // the adopted orbitals' own D: what GetEnergy and the response read
     return worst;
