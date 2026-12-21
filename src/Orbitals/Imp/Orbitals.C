@@ -6,6 +6,7 @@ module;
 #include <cassert>
 module qchem.Orbitals;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
 
 namespace qchem::Orbitals
@@ -64,7 +65,9 @@ double FermiLevel(const rvec_t& e, const rvec_t& g, double target, const Smearin
     // and the level range brackets μ once padded by ±Reach σ, where every f is exactly 0 or 1.
     [[maybe_unused]] double cap=0.0;   // read only by the capacity assert (NDEBUG)
     double emin=e[0], emax=e[0];
-    for (size_t i=0;i<n;++i){ cap+=g[i]; emin=std::min(emin,e[i]); emax=std::max(emax,e[i]); }
+    for (size_t i=0;i<n;++i){ cap+=g[i]; emin=qchem::NanMin(emin,e[i]); emax=qchem::NanMax(emax,e[i]); }
+    if (std::isnan(emin) || std::isnan(emax))   // a NaN level would sit outside the bracket and the fill go on (D-NAN-SWALLOW-PROD)
+        throw std::runtime_error("FermiLevel: a NaN orbital energy -- no chemical potential can bracket it");
     assert(target<=cap+1e-9 && "Fermi fill: too few orbitals for the electron count (basis/mesh too small)");
     auto count=[&](double mu)->double
     {

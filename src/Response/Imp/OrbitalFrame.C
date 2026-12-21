@@ -1,6 +1,7 @@
 // File: Response/Imp/OrbitalFrame.C  The AO <-> MO bridge.
 module qchem.Response.OrbitalFrame;
 import std.compat;
+import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Blaze;
 
 namespace qchem::Response
@@ -23,15 +24,15 @@ template <class T> hmat_t<T> HermitianAO(const cmat_t& M, const Irrep& ir)
     for (size_t i=0;i<M.rows();i++)
         for (size_t j=0;j<M.columns();j++)
         {
-            scale=std::max(scale, std::abs(M(i,j)));
-            antiH=std::max(antiH, std::abs(M(i,j)-std::conj(M(j,i))));
-            imag =std::max(imag,  std::fabs(M(i,j).imag()));
+            scale=qchem::NanMax(scale, std::abs(M(i,j)));
+            antiH=qchem::NanMax(antiH, std::abs(M(i,j)-std::conj(M(j,i))));
+            imag =qchem::NanMax(imag,  std::fabs(M(i,j).imag()));
         }
     const double tol=1e-8*scale+1e-300;
     std::ostringstream os;
-    if (antiH>tol) os << "OrbitalFrame::ToAO: block " << ir << " -- δD is not Hermitian (" << antiH << " vs " << scale << ")";
+    if (!(antiH<=tol)) os << "OrbitalFrame::ToAO: block " << ir << " -- δD is not Hermitian (" << antiH << " vs " << scale << ")";
     if constexpr (std::is_floating_point_v<T>)
-        if (imag>tol) os << "OrbitalFrame::ToAO: block " << ir << " is REAL but δD has an imaginary part (" << imag << ")";
+        if (!(imag<=tol)) os << "OrbitalFrame::ToAO: block " << ir << " is REAL but δD has an imaginary part (" << imag << ")";
     if (!os.str().empty()) throw std::logic_error(os.str());
     const size_t n=M.rows();
     hmat_t<T> H(n);

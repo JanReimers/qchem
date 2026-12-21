@@ -347,17 +347,17 @@ template <class T> double tBlocked_WF<T>::GradientNormAt(const qchem::Hamiltonia
 template <class T> SCFAccelerators::FDFloor tBlocked_WF<T>::FDFloor(const qchem::Hamiltonian::tHamiltonianAt<T>& H) const
 {
     qchem::report::Timed timed("scf: [F,D] roundoff floor (every block's bound)");
+    // The terms' roundoff bound, ONE sweep per spin channel the blocks carry (serial: each is a whole-system sweep), then every block.
+    std::map<Spin,std::optional<tBlockedMatrix<double>>> termBound;
+    for (const auto& w : itsIWFs)
+    {
+        const Spin s=std::visit([](const auto& p){return p->GetIrrep().ms;}, w);
+        if (!termBound.contains(s)) termBound.emplace(s, H.MakeRoundoffBound(s));
+    }
     std::vector<SCFAccelerators::FDFloor> f(itsIWFs.size());
     qchem::OuterFor(itsIWFs.size(), [&](size_t c)
     {
-        f[c]=std::visit([&](const auto& p) -> SCFAccelerators::FDFloor
-        {
-            using WT=std::decay_t<decltype(*p)>;
-            if constexpr (std::is_same_v<WT,tIrrepWF<T>> || std::is_same_v<T,dcmplx>)
-                return p->FDFloorAt(H);
-            else
-                throw std::logic_error("tBlocked_WF: a complex child inside a real-faced run is impossible");
-        }, itsIWFs[c]);
+        f[c]=std::visit([&](const auto& p) -> SCFAccelerators::FDFloor {return p->FDFloorAt(termBound.at(p->GetIrrep().ms));}, itsIWFs[c]);
     });
     SCFAccelerators::FDFloor worst;
     for (const auto& x : f) worst=SCFAccelerators::WorstBlock(worst, x);

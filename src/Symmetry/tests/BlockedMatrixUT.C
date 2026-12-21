@@ -154,6 +154,17 @@ TEST(BlockedMatrix, TraceAndNormsAreTheBlockSums)
     EXPECT_NEAR(Tr(a, a), s, 1e-12*s);   // Tr(A A) = ||A||² for a Hermitian A
 }
 
+// MaxAbs keeps a NaN element (D-NAN-SWALLOW-PROD): std::max(m, NaN) returns m, so a NaN block read as its finite rest.  The NaN sits
+// in the SECOND block, after a finite max is already held.
+TEST(BlockedMatrix, MaxAbsKeepsANaNElement)
+{
+    tBlockedMatrix<double> a;
+    hmat_t<double> h=Block(4, -0.2);
+    h(1,2)=std::numeric_limits<double>::quiet_NaN();
+    a[s_up]=Block(3, 0.1); a[p_up]=std::move(h);
+    EXPECT_TRUE(std::isnan(a.MaxAbs()));
+}
+
 // Both scalars in one run, an irrep in EXACTLY one map: refused through the derived class AND through a base reference.
 TEST(BlockedMatrix, AnIrrepLivesInExactlyOneScalarsMap)
 {

@@ -41,6 +41,30 @@ void ERI4::ScatterBoth(rsmat_t& Si, rsmat_t& Sj, const rsmat_t& Di, const rsmat_
         }
 }
 
+void ERI4::MatMulAbs(rsmat_t& Sab, const rsmat_t& absDcd) const
+{
+    size_t nab=Nab();
+    assert(Sab.rows()==nab);
+    for (auto ia:iv_t(0,nab))
+        for (auto ib:iv_t(ia,nab))
+            Sab(ia,ib)+=blazem::sum(Schur(blazem::abs((*this)(ia,ib)), absDcd));
+}
+
+void ERI4::ScatterBothAbs(rsmat_t& Si, rsmat_t& Sj, const rsmat_t& absDi, const rsmat_t& absDj) const
+{
+    size_t nab=Nab();
+    assert(Si.rows()==nab && absDi.rows()==nab);
+    assert(Sj.rows()==Ncd() && absDj.rows()==Ncd());
+    for (auto ia:iv_t(0,nab))
+        for (auto ib:iv_t(ia,nab))
+        {
+            const rsmat_t Jab=blazem::abs((*this)(ia,ib));
+            Si(ia,ib)+=blazem::sum(Schur(Jab, absDj));
+            double w=(ia==ib) ? 1.0 : 2.0;
+            Sj+=(w*absDi(ia,ib))*Jab;
+        }
+}
+
 ERI4 ERI4::Transpose() const
 {
     ERI4 Jcdab(Ncd(),Nab());

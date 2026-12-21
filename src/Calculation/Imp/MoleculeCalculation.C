@@ -788,7 +788,7 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
             for (auto ibs : BasisView()->Iterate<BasisSet::Real_OIBS>())
             {
                 const hmat_t<double> Fr=Ham()->MakeMatrix(ibs,s,d,BasisView()), Ff=ref->MakeMatrix(ibs,s,d,BasisView());
-                for (size_t r=0;r<Fr.rows();r++) for (size_t c=r;c<Fr.columns();c++) R.maxAbsΔJ=std::max(R.maxAbsΔJ, std::fabs(Fr(r,c)-Ff(r,c)));
+                for (size_t r=0;r<Fr.rows();r++) for (size_t c=r;c<Fr.columns();c++) R.maxAbsΔJ=qchem::NanMax(R.maxAbsΔJ, std::fabs(Fr(r,c)-Ff(r,c)));
             }
     }
     R.wallSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
@@ -1047,7 +1047,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                 if (onE)
                 {
                     worst=NanMax(worst, std::fabs(pa.E[t]-pb.E[t]));   // a NaN reaches the climb, which refuses it (D-NAN-SWALLOW-PROD)
-                    if (pa.E[t]!=pb.E[t]) scale=std::max({scale, std::fabs(pa.E[t]), std::fabs(pb.E[t])});
+                    if (pa.E[t]!=pb.E[t]) scale=qchem::NanMax(scale, qchem::NanMax(std::fabs(pa.E[t]), std::fabs(pb.E[t])));
                     continue;
                 }
                 for (size_t k=0;k<pa.H[t].size();k++)
@@ -1056,7 +1056,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                     for (size_t r=0;r<x.rows();r++) for (size_t q=r;q<x.columns();q++)
                     {
                         worst=NanMax(worst, std::fabs(x(r,q)-y(r,q)));
-                        if (x(r,q)!=y(r,q)) scale=std::max({scale, std::fabs(x(r,q)), std::fabs(y(r,q))});
+                        if (x(r,q)!=y(r,q)) scale=qchem::NanMax(scale, qchem::NanMax(std::fabs(x(r,q)), std::fabs(y(r,q))));
                     }
                 }
             }
@@ -1109,6 +1109,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         (void)Iterator()->Iterate(StageMixer(params));
         policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
         policy::ReportFDFloor(Iterator()->FDFloorAtStop(), params.MinFD);   // a stop the [F,D] roundoff floor governed (OpenWork row 381)
+        policy::ReportFDFloorContraction(Iterator()->LastFDFloor(), params.MinFD);   // the J/K share: reported and warned (ruling (c))
         itsPilotCost.reconvergeIterations+=Iterator()->GetIterationCount();
         RebuildSampling();
         // this re-convergence's OWN result, in its round's row (as the solid's `gridPilot.reconvergences[i].scf.result`)

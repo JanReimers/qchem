@@ -78,6 +78,13 @@ public:
     virtual void AccumulateDirectAll  (tBlockedMatrixBuilder<T>& Jall) const=0;
     //! Exchange analogue.  Exchange is SAME-SPIN, so the whole-system build runs per single-spin density.
     virtual void AccumulateExchangeAll(tBlockedMatrixBuilder<T>& Kall) const=0;
+    //! \brief THE ROUNDOFF-BOUND TWINS of the two sweeps (OpenWork row 381; user ruling 2026-12-20, verbatim: "Yes, add the two bound
+    //! contractions."): the same canonical-pair sweep with every integral's magnitude and every density element's, so \a Jall / \a Kall
+    //! gain \f$\sum|(ab|cd)||D_{cd}|\f$ (resp. the exchange tensor's) -- the sum a contraction's roundoff is bounded by (Higham §3.1).  D
+    //! stays inside the density.  Returns FALSE when a block's basis cannot give it (the whole-system SALC route has no per-pair integrals):
+    //! the caller reports the bound unavailable, never zero; what was written by then is to be discarded.
+    virtual bool AccumulateDirectBoundAll  (tBlockedMatrixBuilder<T>& Jall) const=0;
+    virtual bool AccumulateExchangeBoundAll(tBlockedMatrixBuilder<T>& Kall) const=0;
     //! THE PULLBACKS of the two sweeps (GeometryOptimizationPlan §13.2), at this fixed density, over EVERY ordered pair of its blocks
     //! (a, b): F[A] = Σ_ab Σ D^a_ij D^b_kl ∂(ij|kl)/∂R_A = ∂Tr(D J[D])/∂R_A (Coulomb), and the same with the exchange tensor,
     //! ∂Tr(D K[D])/∂R_A.  Exchange is same-spin, so its caller hands it ONE spin channel's density (or the folded RHF total).  The basis
@@ -98,6 +105,10 @@ public:
     //! contraction into \a Ji, since there is no bra-ket partner.
     virtual void AccumulateDirectBoth  (hmat_t<T>& Ji, hmat_t<T>& Jj, const tHF_Pair_CD<T>& other) const=0;
     virtual void AccumulateExchangeBoth(hmat_t<T>& Ki, hmat_t<T>& Kj, const tHF_Pair_CD<T>& other) const=0;
+    //! The roundoff-bound twins of the two above (\c tHF_System_CD::AccumulateDirectBoundAll): |integrals| x |densities|, false when a
+    //! basis cannot give it.
+    virtual bool AccumulateDirectBoundBoth  (hmat_t<T>& Ji, hmat_t<T>& Jj, const tHF_Pair_CD<T>& other) const=0;
+    virtual bool AccumulateExchangeBoundBoth(hmat_t<T>& Ki, hmat_t<T>& Kj, const tHF_Pair_CD<T>& other) const=0;
 
     // The two below are called by a PEER partner, not by clients -- protected would not do, since a sibling
     // instance is not `this`.  Public on a face that is itself the composite<->leaf protocol is honest: the
@@ -117,6 +128,11 @@ public:
                                       const BasisSet::Orbital_HF_IBS<T>* bs_i) const=0;
     virtual void CompleteExchangePair(hmat_t<T>& Ki, hmat_t<T>& Kj, const hmat_t<T>& Di,
                                       const BasisSet::Orbital_HF_IBS<T>* bs_i) const=0;
+    //! The partner's half of the roundoff-bound twins: \a absDi is the caller's |D_i|; this block presents its own |D_j|.
+    virtual bool CompleteDirectBoundPair  (hmat_t<T>& Ji, hmat_t<T>& Jj, const hmat_t<T>& absDi,
+                                           const BasisSet::Orbital_HF_IBS<T>* bs_i) const=0;
+    virtual bool CompleteExchangeBoundPair(hmat_t<T>& Ki, hmat_t<T>& Kj, const hmat_t<T>& absDi,
+                                           const BasisSet::Orbital_HF_IBS<T>* bs_i) const=0;
     //! The pullback twins of the pair protocol (GeometryOptimizationPlan §13.2): this block (D_i, bs_i) against \a other's,
     //! Σ D^i D^j ∂(ij|kl)/∂R (or the exchange tensor), finished by the partner exactly as the Complete*Pair methods finish a contraction.
     virtual rvec3vec_t DirectPullbackWith    (const tHF_Pair_CD<T>& other, const Structure* st) const=0;
