@@ -20,7 +20,9 @@ Code read on origin/main 53f5a2c77.  Numbers are the LiCoO₂ PBE+U k222 DZVP ce
    - integral tables over its own functions;
    - symmetry exchange.
 
-   It never builds, chooses or holds an integration grid (a raster or raster ladder, a Becke/Lebedev mesh, a radial mesh).
+   It never builds, chooses or holds a grid OBJECT (a raster or raster ladder, a Becke/Lebedev mesh, a radial mesh, an FFT r-grid and its
+   plans).  It may ANSWER what grid its functions require, as a value.  A fit may be built FROM a grid it is handed.  The rule has no
+   plane-wave exception (§1, the user's correction of 2026-12-21).
 2. **Grids belong to the run's numerical recipe**, one set per geometry point.  They live in the policy layer: `{Solid,Molecule,Atom}Calculation`
    and their registries.  They are built there, handed down, and matched by CONTENT.  `XCPointsFor` and `MolecularXCShare` already work
    this way for the XC points.
@@ -56,19 +58,34 @@ Nothing integrates ON the G-ball.  The δ fit's points are the functions themsel
 
 Two consequences:
 - `CreateCDFitBasisSet`'s doc ("100% ANALYTIC, no grid", `Orbital_DFT_IBS.C:54`) is right about GPW once the ball is read as a function
-  set.  The GPW Coulomb fit is a plane-wave set.  The raster it is sampled on is a representation of that set, not a grid that integrates it.
-- **The plane-wave basis IS its G-ball** (user, Q2: "PlaneWave basis *is* a G ball.  That G ball happens to double as a raster.  But it
-  also defines the corresponding r grid.").  So the PW basis keeps its FFT r-grid as the EXACT DUAL of its own function set.  The rule bans
-  grids a basis CHOOSES; a dual its own function set DETERMINES is part of what the basis is.  CHECKED in the code (lane S 2026-12-21):
-  - The PW orbital basis's r-grid is `PW_Evaluator::FFTGrid()` (`PlaneWave/Evaluators/Imp/Evaluator.C`).  `AutoGrid()` reads the largest
-    integer component of its own G set (alias-free N > 2·(2·maxComp)), then rounds up to the 5-smooth FFT menu (`FFTGridOfAuto`).  That is
-    determined by the set; no ε is involved.  The menu only pads, and a larger grid "still resolves the difference set without aliasing".
-  - The PW fits' balls: the CD fit at 4·Ecut is the exact cover of the orbital pair products (|G₁−G₂| ≤ 2 G_max).
-  - The only callers that STATE a raster (`NyquistRaster`, `StatedRaster`) are in `GpwRasterLadder` (`Gaussian/Lattice/Imp/RasterLadder.C:180-293`).
-    Those are the GPW engine's levels, which move to the `CollocationRecipe` (§4).  No PW basis picks a grid by tolerance.
-  - FLAG, a nit for S1: the Vxc fit's ball is Ecut × max(4, `fitCutoffFactor`) (`PlaneWave/Imp/PlaneWave_IBS.C:473-482`).  A stated
-    factor below 4 is silently raised to the exact cover.  That is the right number, but a silent substitution (CLAUDE.md).  Under
-    `FitRecipe` it is either refused or reported as a policy row.
+  set.  The GPW Coulomb fit is a plane-wave set.  The raster it is sampled on is built from that set's answer (the registry's object, S3); it is not a grid the set is integrated on.
+- **The plane-wave basis owns its G-ball, not its r-grid** (user, correcting the first reading of Q2: "the r grid is defined from the G
+  ball, but that does not mean that the r grid should live in the basis set.").  The PW basis may ANSWER what exact r-grid its ball
+  determines.  That answer is a VALUE: the alias-free FFT dims from its largest G component, padded to the 5-smooth menu (today's
+  `AutoGrid` / `FFTGrid` logic).  The r-grid OBJECT, with its points, weights and FFT plans, lives in the per-point grid registry.  It is
+  built there from that answer and matched by content, like every other grid.  So the rule is uniform:
+  - a basis owns no grid object;
+  - it may answer what grid its functions require;
+  - a fit may be built FROM a grid it is handed.
+
+  WHAT THE CODE DOES TODAY (lane S 2026-12-21):
+  - **The PW orbital basis already holds only the answer.**  `PlaneWave_IBS` derives from the grid-free `PW_Evaluator`, whose grid state is
+    three dims as values: `itsStatedN`, `itsAutoGrid`, `itsFFTGrid` (`PlaneWave/Evaluators/Evaluator.C:167-172`).  `AutoGrid()` reads the
+    largest integer component of its own G set (alias-free N > 2·(2·maxComp)) and `FFTGridOfAuto` rounds up to the 5-smooth menu
+    (`Evaluators/Imp/Evaluator.C`).  No ε is involved.
+  - **The grid OBJECT lives in the FIT.**  `PW_Grid_Evaluator` (`Evaluators/Evaluator.C:194-275`) builds a `PeriodicGridEvaluator(recip,
+    Volume(), FFTGrid())` in each of its four constructors (:207-216).  That object holds the mesh, the points, the FFT and the Poisson,
+    spectral-filter and spectral-derivative transforms.  `PlaneWaveFit_IBS` IS-A `PW_Grid_Evaluator`, so every PW fit, and every GPW ladder
+    level, builds its own r-grid object.  The comment there says it is "shareable across k", and today nothing shares it.
+  - **The fits' balls** are exact covers: the CD fit's 4·Ecut covers the orbital pair products (|G₁−G₂| ≤ 2 G_max).
+  - **Stated rasters** (`NyquistRaster`, `StatedRaster`, `CubeRaster`) are passed only by `GpwRasterLadder`
+    (`Gaussian/Lattice/Imp/RasterLadder.C:180-293`): the GPW engine's levels, which move to the `CollocationRecipe` (§4).  No PW basis
+    picks a grid by tolerance.
+  - FLAG, a nit for S1: the Vxc fit's ball is Ecut × max(4, `fitCutoffFactor`) (`PlaneWave/Imp/PlaneWave_IBS.C:473-482`).  A stated factor
+    below 4 is silently raised to the exact cover.  That is the right number, but a silent substitution (CLAUDE.md).  Under `FitRecipe` it is
+    either refused or reported as a policy row.
+
+  THE MOVE is stage S3b (§8): the registry builds the `PeriodicGridEvaluator` from the ball's answer, and the PW fit is built FROM it.
 
 ## 2. A fit built FROM a grid it is handed: caveat (b)
 
@@ -236,7 +253,7 @@ collocation tolerance disappears.
 | `Orbital_DFT_IBS` (`Orbital_DFT_IBS.C:58, 63`) | `CreateCDFitBasisSet(const Structure*, const FitRecipe&)`, `CreateVxcFitBasisSet(const Structure*, const FitRecipe&)` | S1 |
 | `qchem.BasisSet` (`BasisSet.C:436, 464-466`) | the whole-set twins: `CreateCDFitBasisSet(st, const FitRecipe&)`, `CreateVxcFitBasisSet(st, VxcFit, const FitRecipe&)` (folds `quad`, `fitCutoffFactor`, `phiTables`) | S1 |
 | `Orbital_1E_IBS` | none | |
-| `G_FieldEvaluator` | none: its raster transforms (`RasterSize`, `Sample`, `RhoOnGrid`, …, `G_FieldEvaluator.C:96-121`) are PW evaluators' transforms of their own G sets, the representation of §1 | |
+| `G_FieldEvaluator` | none: its raster transforms (`RasterSize`, `Sample`, `RhoOnGrid`, …, `G_FieldEvaluator.C:96-121`) stay faces of the PW FIT, which delegates them to the r-grid object it was handed (S3b), as it delegates to the one it builds today | |
 | `Fitting.FunctionFitter` | none | |
 | `Hamiltonian` | none: the term factories gain a `CollocationRecipe` input beside `xcQuadrature`, and those are not hub faces | |
 
@@ -255,6 +272,7 @@ panel|periodic, because S3 and S4 change a grid's home.
 | S1 | `FitRecipe` on the two hub faces and the whole set; every caller passes one; GPW's `cutoffFactor` assert → refusal | 0 movers; HubInterfaceAudit regenerated with the ruling | none (mechanical) |
 | S2 | the pair-loop tolerances leave `GaussianBasisRecipe::Make` (§6) | 0 movers; a fixed-D probe reference with tightened pair loops keeps the run's `mol` (unit test: molecular basis builds per point = 1) | `mol` remakes → 0 |
 | S3 | the raster registry, `CollocationRecipe`, the raster fit made from it, the engine on the orbital block keyed by recipe content; V_loc long by (recipe, β) | 0 movers; LONG builds = distinct ladders | **LONG 72 → 28** |
+| S3b | the PW r-grid OBJECT leaves the PW classes: the registry builds one `PeriodicGridEvaluator` per (cell, dims) content from the ball's ANSWER (`FFTGrid()` stays as a value, renamed to say it answers, e.g. `RequiredRaster()`), and `PW_Grid_Evaluator` / `PlaneWaveFit_IBS` take it in their constructors (a fit built FROM a grid it is handed); `FitRecipe.raster` generalises to carry it for the PW family; the GPW ladder levels get theirs from the same registry. TOUCHES: `PlaneWave/Evaluators/Evaluator.C` (4 ctors), `PlaneWaveFit_IBS.C`, `PlaneWave/Imp/PlaneWave_IBS.C` (the two fit factories), `RasterLadder.C`; the PW integration tests that build a `PW_Grid_Evaluator` or `PlaneWaveFit_IBS` directly (`IntegrationTests/PW/{Model,NaF,Boxes,CsI}.C`) and the unit tests (`src/BasisSet/Lattice/tests/{PW_Fields,PlaneWave_FieldsUT,GPW_UT,RasterLadderUT}.C`, `src/Hamiltonian/tests/{PW_Terms,GGA_Raster}.C`) | 0 movers (same dims, same transforms); r-grid objects built = distinct (cell, dims) | PW route: one r-grid object per distinct ball instead of one per fit and per ladder level |
 | S4 | one orbital basis per point: `BuildPoint` splits into "orbital basis per point" and "collocation per recipe"; `CompareAtFixedD` and raised rounds stop calling `GPWFactory`; the KB point store (`SeparablePPStore`, row 288) is deleted, because KB is a lazy `Get` on the one orbital block | 0 movers; a short-tier twin of the census tallies (a small +U cell with a 2-round pilot) | **B 72 → 4, O 72 → 1 (or 4), KB 16 → 4**, S/T/local-PP short once per block |
 | S5 | the registry entry holds the built fit (δ and raster) per point set, so its ⟨ab|c⟩ / O3 tables survive across references (§2) | 0 movers; O3 builds per point set = blocks | δ-fit O3 builds per reference → per point set |
 
@@ -298,9 +316,11 @@ Not found: a record of a grid moved by the molecular mesh PILOT (its duplicate b
 - **Q1** (the rule of §0.1 with §2's allowance): "1. Yes the sounds good."  RULED: a basis never builds, chooses or holds an integration
   grid; a fit may be CONSTRUCTED FROM a grid the policy layer hands it.
 - **Q2** (the PW basis and its FFT raster): "2. I don't know, PlaneWave basis *is* a G ball.  That G ball happens to double as a raster.
-  But it also defines the corresponding r grid."  RULED (controller's reading): the PW basis keeps its FFT r-grid as the exact dual of its
-  own function set.  A grid the function set DETERMINES is part of the basis; a grid a basis CHOOSES is banned.  The code check is in §1
-  (nothing in the PW basis picks a grid by tolerance; one silent-raise nit).
+  But it also defines the corresponding r grid."  The first reading (the PW basis keeps its r-grid as part of what it is) was CORRECTED by
+  the user the same day: "the r grid is defined from the G ball, but that does not mean that the r grid should live in the basis set."
+  RULED (controller's corrected reading): the PW basis owns its G-ball and may ANSWER what exact r-grid the ball determines, as a value.
+  The r-grid OBJECT (points, FFT plans) lives in the per-point grid registry, built from that answer and matched by content.  There is no
+  PW exception to the rule.  Code check and move: §1 and stage S3b.
 - **Q3** (one `FitRecipe` on `Orbital_DFT_IBS`'s two fit factories and their `qchem.BasisSet` twins): "3. Yes".  APPROVED hub change.  S1's
   commit, and its `scripts/hub-interfaces.snapshot` regeneration, cite "3. Yes" (user, 2026-12-21).
 - **Q4** (the raster fit carries its `CollocationRecipe` vs a recipe argument on the 3-centre faces): "4. You and lane S can decide".
