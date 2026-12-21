@@ -509,10 +509,9 @@ TEST(Gaussian94Reader, NearEqualExponentListsOnOneSiteBecomeOneSetInEveryBasisFi
     }
     EXPECT_GT(files, 0u);
     std::printf("  [exponent sets] %zu basis files, %zu element entries checked\n", files, elements);
-    // THE KNOWN DATA DEFECT (OpenWork §3 "dzvp2.bsd sulfur", found by this census 2026-12-08): S's P Contractions carry exponents 0.0 and
-    // -0.2794 (misaligned columns), so the library refuses the element.  Asserted as ITS specific failure: a fix, or a second broken
-    // entry, turns this red.
-    EXPECT_EQ(unreadable, (std::set<std::string>{"dzvp2.bsd S"})) << "FIXED or a new defect: the basis entries the library refuses changed";
+    // Every entry reads.  The one known data defect this census found (2026-12-08: dzvp2.bsd S, exponents 0.0 and -0.2794 from misaligned
+    // columns) was corrected from the BSE copy on 2026-12-20 (lane G aad7197e6; the BasisDataCensus ctest now guards every entry).
+    EXPECT_EQ(unreadable, (std::set<std::string>{})) << "a basis entry the library refuses: a data defect (check it against its source)";
     // The example: Sr's d at 0.2502 joins the SP set at 0.25 in the exchange fit basis, and the merge is reported.
     Molecule sr; sr.Insert(Site{38, Vector3D(0,0,0)});
     Gaussian94Reader reader(BasisFile("A1_exch.bsd"));

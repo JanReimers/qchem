@@ -144,7 +144,9 @@ public:
 class PlainNormalisation
 {
 public:
-    double Mu(double di, double dj, double Rij) const {return (Rij>0.0) ? (di-dj)/Rij : 0.0;}
+    //! The denominator is floored at DBL_MIN: the vectorized select computes every lane, and a coincident pair's 0/0 lane trips the NaN
+    //! trap (doc/Records/FPTrap.md site 6).  An interatomic distance is never subnormal, so every kept lane is unchanged.
+    double Mu(double di, double dj, double Rij) const {return (Rij>0.0) ? (di-dj)/std::max(Rij, std::numeric_limits<double>::min()) : 0.0;}
     //! The interval of THIS μ given a bound \a x on the plain μ: the plain μ itself.
     double AtLeast(double x) const {return x;}
     double AtMost (double x) const {return x;}
@@ -486,7 +488,13 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
             double out=0.0;
             for (size_t ib=0; ib<im.size(); ib++)
             {
-                loose[ib]=part.MaxS((im[ib].d-dNear)/(im[ib].d+dNear), im[ib].atom, aNear);
+                // A point ON the nearest nucleus has d = dNear = 0 for that image: (d-dNear)/(d+dNear) was 0/0, a NaN that dropped the image
+                // from the P-set and from the series' stop (doc/Records/FPTrap.md site 2).  loose = 0 is the same decision without the NaN:
+                // the meshes and every anchor built on them are unchanged.  (The continuous limit, ratio 0, would KEEP the image and changes
+                // the meshes: an on-nucleus orbit point the fold refuses.  Open: OpenWork "Becke gather on a nucleus".)  max(.., DBL_MIN):
+                // the optimizer may divide before the select, so the quotient must stay finite in either arm.
+                const bool onTheImage=!(im[ib].d+dNear>0.0);
+                loose[ib]=onTheImage ? 0.0 : part.MaxS((im[ib].d-dNear)/std::max(im[ib].d+dNear, std::numeric_limits<double>::min()), im[ib].atom, aNear);
                 pb[ib]= loose[ib]<eps ? loose[ib] : std::min(loose[ib], Tight(ib));
                 pc.retest++;
                 im[ib].inPSet=(pb[ib]>=eps);

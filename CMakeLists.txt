@@ -224,7 +224,7 @@ set(ChargeDensityDataPath "CHARGEDENSITY_DATA_PATH=\"${PROJECT_SOURCE_DIR}/src/C
 
 enable_language (Fortran)
 enable_testing()
-# The source audits below (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit, FoldBorrowerAudit) run python3.  Without it each one fails
+# The source audits below (HubInterfaceAudit, BasisDataCensus, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit, FoldBorrowerAudit) run python3.  Without it each one fails
 # in 0.01 s with "python3: command not found", a red that names no fix (stock Ubuntu 26.04 container, lane G 2026-12-06), so it is
 # refused here instead.  Not skipped: a skipped gate reads green.
 find_program(QCHEM_PYTHON3 NAMES python3)
@@ -238,6 +238,11 @@ add_test(NAME InternalReexportAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-
 # the checked-in snapshot; a change fails until the snapshot is regenerated (--update) in a commit citing the design ruling.
 add_test(NAME HubInterfaceAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-hub-interfaces ${PROJECT_SOURCE_DIR}/src
                                         ${PROJECT_SOURCE_DIR}/scripts/hub-interfaces.snapshot)
+# Every basis-file entry and GTH potential against the checked-in, source-verified reference (scripts/basis-census): the 2024-09-26
+# upload carried corrupt DZVP/DZVP2 entries that ran for two years (dzvp2 S, dzvp F and Ru, orb F).  --update re-verifies each entry
+# against its source (the BSE copy in pyscf-env, CP2K's data) and refuses one that disagrees.
+add_test(NAME BasisDataCensus COMMAND ${PROJECT_SOURCE_DIR}/scripts/basis-census ${PROJECT_SOURCE_DIR}/BasisSetData
+                                      ${PROJECT_SOURCE_DIR}/src/Pseudopotential/Data/gth_potentials.json ${PROJECT_SOURCE_DIR}/scripts/basis-census.reference)
 # Every environment variable the library reads must be on the settings reference page (src/Common/Settings.dox) -- D-ENV.
 add_test(NAME SettingsDocAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-settings-doc ${PROJECT_SOURCE_DIR}/src)
 add_test(NAME PPChoiceAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-pp-choice ${PROJECT_SOURCE_DIR}/src)
@@ -651,6 +656,15 @@ else()
     set(CMAKE_CXX_FLAGS_RELEASE "${QCHEM_RELEASE_CODEGEN} -g -fno-omit-frame-pointer -DNDEBUG")
 endif()
 set(CMAKE_CXX_FLAGS_DEBUG   "-g -O0")
+# THE NaN TRAP (QCHEM_FPTRAP; user 2026-12-20: "Is there a way to have any and all nans to just throw?"; recipe doc/Records/FPTrap.md).
+# ON in the RelChecked tree, off elsewhere (flipped ON with the fixes that made the RelChecked short tier trap-free, controller 2026-12-20).
+# The mains arm FE_INVALID (qchem.FPTrap), so the instruction that MAKES a NaN raises SIGFPE
+# and the handler prints a backtrace.  It changes NO codegen: the tree keeps clang's default -ffp-exception-behavior=ignore.  maytrap
+# (which stops the optimizer computing a lane it then discards) was tried first and REFUSED by Enzyme: it turns every FP op into a
+# constrained intrinsic, which Enzyme at the pin cannot differentiate, and an Enzyme TU inherits it from every BMI it imports (qchem.Types'
+# Vector3D in BeckePartition), so no per-file exemption works.  So a trap in code that guards the NaN (`x>0 ? sqrt(x) : 0`, vectorized
+# with both arms computed) is a CODEGEN false positive, recognised by reading the guard at the site (doc/Records/FPTrap.md).
+option(QCHEM_FPTRAP "Arm the hardware NaN trap (FE_INVALID -> SIGFPE + backtrace) in the test mains and rundeck" ${QCHEM_RELCHECKED})
 
 # A class that marks SOME overrides `override` and leaves others unmarked is an ERROR (user ruling 2026-11-19, lane H's
 # warning cleanup).  clang raises -Winconsistent-missing-override only then, and in a module interface it is re-reported by

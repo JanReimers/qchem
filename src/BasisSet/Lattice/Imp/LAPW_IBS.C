@@ -60,8 +60,10 @@ std::vector<rvec2d_t> SolveRadial(int l,double E,double Znuc,const rvec_t& r)
     std::vector<rvec2d_t> us(NQ+1, rvec2d_t(0,0));
     if (Znuc==0.0)
     {
+        // The max comes BEFORE the assert: the optimizer hoists this sqrt out of the caller's l loop even when Znuc!=0 (E<0 there), and a
+        // hoisted sqrt(<0) trips the NaN trap (doc/Records/FPTrap.md site 10).  After assert(E>0) it would fold the max away.
+        double q=std::sqrt(std::max(2.0*E,0.0));
         assert(E>0.0);                                       // free radial solution j_l(sqrt(2E) r)
-        double q=std::sqrt(2.0*E);
         for (int i=0;i<=NQ;i++){ double x=q*r[i];
             rvec_t j =SpecialFunctions::SphericalBessel(l,x);
             rvec_t jp=SpecialFunctions::SphericalBesselPrime(l,x,j);
@@ -94,8 +96,10 @@ RadialTable BuildRadial(int l,double E,double Znuc,const rvec_t& r)
     std::vector<rmat2d_t> Phi(NQ+1);
     if (Znuc==0.0)
     {
+        // The max comes BEFORE the assert: the optimizer hoists this sqrt out of the caller's l loop even when Znuc!=0 (E<0 there), and a
+        // hoisted sqrt(<0) trips the NaN trap (doc/Records/FPTrap.md site 10).  After assert(E>0) it would fold the max away.
+        double q=std::sqrt(std::max(2.0*E,0.0));
         assert(E>0.0);                                       // free radial solution j_l(sqrt(2E) r)
-        double q=std::sqrt(2.0*E);
         for (int i=0;i<=NQ;i++){ double rr=r[i],x=q*rr;
             rvec_t j =SpecialFunctions::SphericalBessel(l,x);
             rvec_t jp=SpecialFunctions::SphericalBesselPrime(l,x,j);

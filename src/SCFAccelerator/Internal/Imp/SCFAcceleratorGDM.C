@@ -432,7 +432,10 @@ template <class T> typename LASolver<T>::UUd_t tSCFIrrepAcceleratorGDM<T>::Orbit
     double frac = t;                   // t is a fraction of the direction model's step
     // Trust radius: cap the largest principal rotation angle (cf. ComputeStep).
     double amax = (s.size()>0) ? blazem::max(s)*frac : 0.0;
-    if (amax>itsTrust) frac *= itsTrust/amax;
+    // The optimizer evaluates itsTrust/amax past this guard (inf at amax=0), then 0*inf at t=0: a discarded NaN that trips the NaN trap
+    // (doc/Records/FPTrap.md site 3).  max(amax, DBL_MIN) keeps that speculated quotient finite; where the cap applies amax > itsTrust >= 0,
+    // so the max IS amax and the bits are the old ones, for any trust.
+    if (amax>itsTrust) frac *= itsTrust/std::max(amax, std::numeric_limits<double>::min());
     rvec_t theta = s*frac;
     blazem::DiagonalMatrix<mat_t<T>> Dc(no),Ds(no);
     for (size_t k=0;k<no;k++){ Dc(k,k)=std::cos(theta[k]); Ds(k,k)=std::sin(theta[k]); }

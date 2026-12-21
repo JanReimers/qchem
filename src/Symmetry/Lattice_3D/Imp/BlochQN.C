@@ -21,7 +21,8 @@ BlochQN::BlochQN(ivec3_t _N, ivec3_t _ik, double _weight, rvec3_t _shift)
     // and any other shift fails t==round(t) outright (correctly: such a k is never TRIM).  No tolerance.
     , isReal([&]{ auto trim1=[](long ik, double shift, long N)
                   { const double t=2.0*(double(ik)+shift);
-                    return t==round(t) && lround(t)%N==0; };
+                    return std::isfinite(t) && t==round(t) && lround(t)%N==0; };   // isfinite: inf==round(inf), and lround(inf) is a NaN-trap
+                                                                                    // INVALID before the body refuses the shift (FPTrap.md site 8)
                   return trim1(_ik.x,_shift.x,_N.x) && trim1(_ik.y,_shift.y,_N.y)
                       && trim1(_ik.z,_shift.z,_N.z); }())
 {

@@ -1046,7 +1046,9 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
            << " -- assert convergence with gates the run can meet, or wrap a deliberately bounded loop in qchem::BoundedSCF";
         qchem::ReportSCFCapHit({ipar.NMaxIter, ChargeDensityChange, FD, E, os.str()});
     }
-    size_t nprec=12,ndigits=log10(-eb["Een"])+1,w=1+ndigits+1+nprec;
+    // The print width from the LARGEST energy term's integer digits.  |Een|, floored at 1: a GPW Een can be POSITIVE (Al, Na: the local
+    // PP's repulsive part), and log10 of a negative is a NaN whose size_t is UB (the NaN trap, doc/Records/FPTrap.md site 5).
+    size_t nprec=12,ndigits=size_t(std::log10(std::max(std::abs(eb["Een"]),1.0)))+1,w=1+ndigits+1+nprec;
     nprec-=ndigits;
     if (ipar.Verbose)
     {
