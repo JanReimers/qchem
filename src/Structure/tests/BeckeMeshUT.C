@@ -42,6 +42,7 @@ import qchem.StructureData;           // the real cells the screen is gated on (
 import qchem.Matrix3D;                // Invert / Transpose: the cell's interplanar floor, as the build computes it
 import qchem.SymmetrizeMesh;           // StabilizerOrbitReps + MakeInvariantAngularMesh: the per-orbit partition gate
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Reporting;               // TimingWindow: the W2b bucket's build count (the angular-set memo gate)
 
 using namespace qchem;
 using qcMesh::Mesh;
@@ -259,6 +260,36 @@ TEST(BeckeMesh, TheSiteAdaptedBuilderRefusesAnUnresolvedAngularDegree)
 // The same, on the IMPOSED (site-adapted, W2b) build.  Its angular sets are built per orbit inside
 // MakeMesh(cell, mp, ops) and are not reproducible from outside, so only the RADIAL axis is asserted --
 // which is enough: the radii are what the wrapped coordinate destroyed.
+// THE ANGULAR-SET MEMO (lane S 2026-12-21, the LiCoO2 census): a cell's mesh maker builds each degree's site angular sets ONCE for the degree
+// probe (AngularRuleOn, the Becke climb's question) and the mesh build alike.  Gate: probe then build is ONE build in the W2b bucket (two
+// without the memo), and the memo's mesh is the memo-free mesh point for point, weight for weight, bit for bit.
+TEST(BeckeMesh, TheDegreeProbeAndTheBuildShareOneSetOfSiteAngularSets)
+{
+    const UnitCell cell=SiPrimitive();
+    const qcMesh::MeshParams mp=Recipe();
+    const std::vector<SL::SymOp> ops=Ops(cell);
+    const Mesh plain=MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry);   // no memo
+    const auto memo=MakeSiteAngularSetMemo();
+    size_t builds=0;
+    {
+        report::TimingWindow window("angular-set memo gate", /*driver*/false);
+        ASSERT_TRUE(SiteAdaptedAngularRule(cell, mp.angularDegree, ops, memo.get()));                     // the probe builds them
+        const Mesh shared=MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry, memo.get());     // the build reads them
+        const report::json ledger=window.Breakdown();
+        const std::string W2b="setup: site-adapted angular sets (W2b)";
+        builds = ledger.contains(W2b) ? ledger.at(W2b).at("calls").get<size_t>() : size_t(0);
+        ASSERT_EQ(shared.size(), plain.size());
+        for (size_t i=0;i<plain.size();i++)
+        {
+            ASSERT_EQ(shared.Points()[i].x, plain.Points()[i].x) << "point " << i;
+            ASSERT_EQ(shared.Points()[i].y, plain.Points()[i].y) << "point " << i;
+            ASSERT_EQ(shared.Points()[i].z, plain.Points()[i].z) << "point " << i;
+            ASSERT_EQ(shared.Weights()[i], plain.Weights()[i]) << "weight " << i;
+        }
+    }
+    EXPECT_EQ(builds, 1u) << "the degree probe and the mesh build must share one build of the site angular sets";
+}
+
 TEST(BeckeMesh, ImposedSiteBlockDecomposesOntoTheRadialNodesOfItsOwnAtom)
 {
     const UnitCell cell=SiPrimitive();

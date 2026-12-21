@@ -557,6 +557,8 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
                                                                                 std::optional<qcMesh::MeshInvariance> why)
 {
     namespace SL = Symmetry::Lattice_3D;
+    // Every BUILD is charged here, the degree probe's and the mesh's alike (a memo hit charges nothing): the bucket counts what was built.
+    qchem::report::Timed timed("setup: site-adapted angular sets (W2b)");
     std::vector<rvec3_t> F;                         // fractional atom sites
     for (const Site& a : cell.Sites()) F.push_back(cell.ToFractional(a.R));
     SL::Fold af = SL::FoldPointsPeriodic(F, ops, 1e-6);   // atom orbits + the rep->partner edge ops
@@ -640,15 +642,66 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
     return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Ok({std::move(ang), std::move(F), std::move(af), std::move(stab)});
 }
 
-Outcome<int, qcMesh::AngularRuleMissing> SiteAdaptedAngularRule(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops)
+//! The maker's memo of BUILT site angular sets (SiteAngularSetMemo's doc in the interface).  The key is (L, the ops' W and tau, exactly):
+//! the sets are a pure function of them and of the maker's fixed cell (the spin action does not enter).  Only successes are kept: a failure's
+//! message names the caller's way out (\a why), and a failed degree ends the climb's angular axis, so it is not asked twice.
+class SiteAngularSetMemo
+{
+public:
+    std::shared_ptr<const SiteAngularSets> Find(int L, const std::vector<Symmetry::SymOp>& ops) const
+    {
+        for (const Entry& e : itsEntries) if (e.L==L && SameOps(e.ops, ops)) return e.sets;
+        return nullptr;
+    }
+    void Keep(int L, const std::vector<Symmetry::SymOp>& ops, std::shared_ptr<const SiteAngularSets> sets) {itsEntries.push_back({L, ops, std::move(sets)});}
+    std::mutex lock;   //!< held across a lookup and its build, so two threads asking one degree build it once
+private:
+    static bool SameOps(const std::vector<Symmetry::SymOp>& a, const std::vector<Symmetry::SymOp>& b)
+    {
+        if (a.size()!=b.size()) return false;
+        for (size_t o=0;o<a.size();o++)
+        {
+            if (!(a[o].tau.x==b[o].tau.x && a[o].tau.y==b[o].tau.y && a[o].tau.z==b[o].tau.z)) return false;
+            for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (!(a[o].W(i,j)==b[o].W(i,j))) return false;
+        }
+        return true;
+    }
+    struct Entry { int L; std::vector<Symmetry::SymOp> ops; std::shared_ptr<const SiteAngularSets> sets; };
+    std::vector<Entry> itsEntries;
+};
+std::shared_ptr<SiteAngularSetMemo> MakeSiteAngularSetMemo() {return std::make_shared<SiteAngularSetMemo>();}
+
+//! The sets at (L, ops): from \a memo when it holds them, else built (and kept there on success).  No memo: built every time.
+static Outcome<std::shared_ptr<const SiteAngularSets>, qcMesh::AngularRuleMissing> SiteAngularSetsAt(const UnitCell& cell, int L,
+                                                                                                     const std::vector<Symmetry::SymOp>& ops,
+                                                                                                     std::optional<qcMesh::MeshInvariance> why,
+                                                                                                     SiteAngularSetMemo* memo)
+{
+    using O=Outcome<std::shared_ptr<const SiteAngularSets>, qcMesh::AngularRuleMissing>;
+    std::unique_lock<std::mutex> held;
+    if (memo)
+    {
+        held=std::unique_lock<std::mutex>(memo->lock);
+        if (auto found=memo->Find(L, ops)) return O::Ok(std::move(found));
+    }
+    auto built=BuildSiteAngularSets(cell, L, ops, why);
+    if (!built) return O::Fail(built.Error());
+    auto sets=std::make_shared<const SiteAngularSets>(built.TakeValue());
+    if (memo) memo->Keep(L, ops, sets);
+    return O::Ok(std::move(sets));
+}
+
+Outcome<int, qcMesh::AngularRuleMissing> SiteAdaptedAngularRule(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops,
+                                                                 SiteAngularSetMemo* memo)
 {
     if (ops.empty()) return Outcome<int, qcMesh::AngularRuleMissing>::Ok(L);
-    auto sets=BuildSiteAngularSets(cell, L, ops, std::nullopt);
+    auto sets=SiteAngularSetsAt(cell, L, ops, std::nullopt, memo);
     if (!sets) return Outcome<int, qcMesh::AngularRuleMissing>::Fail(sets.Error());
     return Outcome<int, qcMesh::AngularRuleMissing>::Ok(L);
 }
 
-qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why)
+qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why,
+                      SiteAngularSetMemo* memo)
 {
     (void)CellMeshForces(cell, mp);   // refuse what cannot exist on a cell, before any point is built
     namespace SL = Symmetry::Lattice_3D;
@@ -677,21 +730,21 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
         throw std::logic_error("MakeMesh(cell, ops): the site-adapted Becke mesh needs a resolved angular degree, got "+std::to_string(L)+
                                " (the policy layer resolves an unset one: policy InvariantAngularRule)");
 
-    // Priced with the rest of the imposed build (1.1(b)); stopped explicitly just before the Becke build, which has its own bucket.
-    auto angTimer = std::make_unique<qchem::report::Timed>("setup: site-adapted angular sets (W2b)");
-    auto sets=BuildSiteAngularSets(cell, L, ops, why);
+    // The sets: the maker's memo when the degree probe built them already (the bucket "setup: site-adapted angular sets (W2b)" is charged
+    // inside the build itself).
+    auto sets=SiteAngularSetsAt(cell, L, ops, why, memo);
     if (!sets) throw std::runtime_error(sets.Error().why);   // this caller DEMANDS the rule (the stated or climbed degree): nothing here can act on its absence
-    angTimer.reset();                       // the site-adapted angular sets are built; stop that bucket
-    const std::vector<rvec3_t>& F=sets.Value().F;
-    const SL::Fold& af=sets.Value().af;
-    const std::vector<qcMesh::AngularMesh>& ang=sets.Value().ang;
+    const SiteAngularSets& built=*sets.Value();
+    const std::vector<rvec3_t>& F=built.F;
+    const SL::Fold& af=built.af;
+    const std::vector<qcMesh::AngularMesh>& ang=built.ang;
     // V1.22: one partition per ATOM ORBIT, copied to its members point for point (see MakePeriodicBeckeMesh) -- the mesh is
     // orbit-consistent by construction.  This replaced the post-filter that dropped orbit-INCOMPLETE eps-borderline points
     // (the builder's per-point tail drops were bit-different across an orbit) with a SECOND full orbit fold over ~97k points.
     std::vector<size_t> repOf(F.size());
     for (size_t o = 0; o < af.Reps(); ++o)
         for (auto [mi, oi] : af.members[o]) repOf[mi] = size_t(af.repRaw[o]);
-    qcMesh::Mesh mb = MakePeriodicBeckeMesh(cell, mp, &ang, &repOf, &sets.Value().stab);
+    qcMesh::Mesh mb = MakePeriodicBeckeMesh(cell, mp, &ang, &repOf, &built.stab);
     RequireSiteBlocks(mb, "MakeMesh(UnitCell, imposed, Becke)");
     ReportMeshPlaneWaveOrtho(cell, mb);   // the BECKE arm: built for cusps, asked about plane waves
     return mb;
@@ -1019,9 +1072,9 @@ qcMesh::Mesh MakeMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std:
                                     "state the radial-only set (mesh angular None), whose angular part is analytic");
     return MakeMesh(atom, mp);
 }
-qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
+qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, SiteAngularSetMemo* memo)
 {
-    return FoldOrbits(cell, MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry), ops);   // folded: the run averages over the orbits
+    return FoldOrbits(cell, MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry, memo), ops);   // folded: the run averages over the orbits
 }
 qcMesh::FoldedMesh MakeFoldedMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
 {
