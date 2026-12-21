@@ -2,6 +2,7 @@
 // the names, and the radius-convergence loop over EvaluateD3AtRadius (which is the library-dependent unit's).
 module qchem.Hamiltonian.Dispersion;
 import std;
+import qchem.NanMax;   // NanMax: the D3 settle must not drop a NaN component (D-NAN-SWALLOW-PROD)
 
 namespace qchem::Hamiltonian
 {
@@ -57,10 +58,11 @@ namespace qchem::Hamiltonian
         double Change(const D3Result& a, const D3Result& b, double N)
         {
             double d=std::fabs(a.energy-b.energy)/N;
-            for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) d=std::max(d, std::fabs(a.virial(i,j)-b.virial(i,j))/N);
-            for (size_t k=0;k<a.gradient.size();k++) d=std::max(d, std::max({std::fabs(a.gradient[k].x-b.gradient[k].x),
-                                                                              std::fabs(a.gradient[k].y-b.gradient[k].y),
-                                                                              std::fabs(a.gradient[k].z-b.gradient[k].z)}));
+            // NanMax: a NaN component must not read as settled (std::max and std::max({..}) drop it; D-NAN-SWALLOW-PROD)
+            for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) d=NanMax(d, std::fabs(a.virial(i,j)-b.virial(i,j))/N);
+            for (size_t k=0;k<a.gradient.size();k++)
+                d=NanMax(NanMax(NanMax(d, std::fabs(a.gradient[k].x-b.gradient[k].x)), std::fabs(a.gradient[k].y-b.gradient[k].y)),
+                         std::fabs(a.gradient[k].z-b.gradient[k].z));
             return d;
         }
     }

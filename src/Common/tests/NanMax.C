@@ -17,3 +17,16 @@ TEST(NanMax, PropagatesANaNFromEitherSideWhereStdMaxDropsIt)
     EXPECT_EQ(qchem::NanMax(2.0f, 1.0f), 2.0f);
     EXPECT_EQ(qchem::NanMax(std::size_t(3), std::size_t(7)), std::size_t(7));
 }
+
+TEST(NanMax, NanMinPropagatesANaNFromEitherSideWhereStdMinDropsIt)
+{
+    const double nan=std::numeric_limits<double>::quiet_NaN();
+    EXPECT_EQ(std::min(0.5, nan), 0.5) << "the mirror trap: a running smallest gap / trial energy drops a NaN";
+    EXPECT_TRUE(std::isnan(qchem::NanMin(0.5, nan)));
+    EXPECT_TRUE(std::isnan(qchem::NanMin(nan, 0.5)));
+    double best=1e300;
+    for (double x : {3.0, nan, 1.0}) best=qchem::NanMin(best, x);
+    EXPECT_TRUE(std::isnan(best));
+    EXPECT_EQ(qchem::NanMin(1.0, 2.0), 1.0);
+    EXPECT_EQ(qchem::NanMin(std::size_t(3), std::size_t(7)), std::size_t(3));
+}

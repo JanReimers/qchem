@@ -21,6 +21,7 @@ module;
 // private-buffer + critical-reduce pattern below needs no <omp.h> (no omp_*() calls), only the pragmas.
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;
 import std.compat;
+import qchem.NanMax;   // NanMax: the D-aware screen must not drop a NaN |D| (D-NAN-SWALLOW-PROD)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.BasisSet.Gaussian.Evaluators;                             // Evaluator + concepts
 import qchem.Parallel;                                                // InnerThreads (QCHEM_OPENMP_THREADS) + LazyLock
@@ -3267,10 +3268,15 @@ public:
             const PairEdge& pe=sf->pairs[i*nn+j];
             if (pe.dead) continue;
             double& dst=m[size_t(pe.rep)];
-            dst=std::max(dst, std::abs(dcmplx(scr(i,j))));
+            dst=NanMax(dst, std::abs(dcmplx(scr(i,j))));   // std::max dropped a NaN member and screened the orbit on the others
         }
+        for (double& x : m) x=ScreenMagnitude(x);
         return m;
     }
+    //! A screen magnitude that never screens a NaN out (D-NAN-SWALLOW-PROD): a NaN |D| keeps the term, so H is the unscreened one and the
+    //! NaN stays in D, where the energy and the SCF gates read it.  A huge FINITE value, not +inf: a zero bound times it is still 0 (a term
+    //! that is exactly zero stays dead), where inf x 0 would be NaN again; /16 leaves room for the off-diagonal x2 and the fold's weights.
+    static double ScreenMagnitude(double x) {return std::isnan(x) ? std::numeric_limits<double>::max()/16.0 : x;}
 
     //! Announce the T3 pair-term fold in the shared [fold] format -- ALWAYS, including when it is off,
     //! because a disarmed run looks identical to an armed one on the console otherwise.  Emitted once, from
@@ -4085,7 +4091,7 @@ public:
                         // LatticeSum1E::IntegratePotential's note on why the two directions hand the screener DIFFERENT weights.  NO
                         // screenD = a UNIT weight, which every rule answers at its floor (the static sharp-field sweeps, the KS gather).
                         const double Dmag = screenD ? ((i==j)?1.0:2.0)
-                                                    * (Dscreen.empty() ? std::abs(dcmplx((*screenD)(i,j)))
+                                                    * (Dscreen.empty() ? ScreenMagnitude(std::abs(dcmplx((*screenD)(i,j))))
                                                                        : Dscreen[key])
                                                     : 1.0;
                         m.cij(i-si.begin, j-sj.begin)=Dmag;

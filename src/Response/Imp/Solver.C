@@ -1,6 +1,7 @@
 // File: Response/Imp/Solver.C  The self-consistent linear response by GMRES.
 module qchem.Response.Solver;
 import std.compat;
+import qchem.NanMax;   // NanMax: the unit-scale guard must not read a NaN dD as zero (D-NAN-SWALLOW-PROD)
 import qchem.Reporting;   // FormatGuard
 import qchem.Blaze;
 
@@ -73,7 +74,9 @@ public:
         BlockPairs dD=itsRef.HermitianPart(itsRed.Unpack(x), *itsRule);
         double s=0.0;                                   // InducedFockMO's unit-scale guard (see its declaration)
         for (const auto& m : dD.m)
-            for (size_t i=0;i<m.rows();i++) for (size_t j=0;j<m.columns();j++) s=std::max(s, std::abs(m(i,j)));
+            for (size_t i=0;i<m.rows();i++) for (size_t j=0;j<m.columns();j++) s=NanMax(s, std::abs(m(i,j)));
+        if (std::isnan(s))   // std::max dropped it: a NaN dD read as zero, and the operator returned x (D-NAN-SWALLOW-PROD)
+            throw std::runtime_error("ReducedResponseOperator::Apply: a NaN in the trial dD -- the Krylov vector went NaN");
         if (s==0.0) return x;
         for (auto& m : dD.m) m/=s;
         const auto delta=ChargeDensity::RestrictCoupling(itsFrame.ToAO(dD, itsRule), itsReps);
@@ -99,7 +102,9 @@ template <class T> BlockPairs InducedFockMO(const OrbitalFrame<T>& frame, const 
 {
     double s=0.0;
     for (const auto& m : dD.m)
-        for (size_t i=0;i<m.rows();i++) for (size_t j=0;j<m.columns();j++) s=std::max(s, std::abs(m(i,j)));
+        for (size_t i=0;i<m.rows();i++) for (size_t j=0;j<m.columns();j++) s=NanMax(s, std::abs(m(i,j)));
+    if (std::isnan(s))   // std::max dropped it: a NaN dD read as zero, and K[0] = 0 came back (D-NAN-SWALLOW-PROD)
+        throw std::runtime_error("InducedFockMO: a NaN in the dD handed in -- no induced Fock of a NaN density change");
     BlockPairs X;
     if (s==0.0)                                   // K[0] = 0: the zero vector, shaped as ToMO would give it
     {

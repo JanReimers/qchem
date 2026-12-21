@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.SCFAccelerator.Internal.SCFAcceleratorDIIS;
 import std.compat;
+import qchem.NanMax;   // NanMax: the error scale must not drop a NaN (D-NAN-SWALLOW-PROD)
 import qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;
 import qchem.Blaze;
 import qchem.Reporting;   // the accelerator files what it was BUILT with, one level into its builder's context
@@ -133,7 +134,12 @@ SCFAcceleratorDIIS::md_t SCFAcceleratorDIIS::BuildB() const
     for (size_t  i=0;i<N;i++)
         for (size_t  j=i;j<N;j++)
             for (auto k:itsIrreps) Braw(i,j)+=k->GetError(i,j);
-    for (size_t  i=0;i<N;i++) scale=std::max(scale,double(Braw(i,i)));
+    for (size_t  i=0;i<N;i++) scale=NanMax(scale,double(Braw(i,i)));
+    // A NaN error norm is a NaN Fock or density upstream: no prune or extrapolation can act on it, and std::max would have DROPPED it (the
+    // history then purged as "exact", or the relative prune blind).  Said here, where it is first seen (D-NAN-SWALLOW-PROD).
+    if (std::isnan(scale))
+        throw std::runtime_error("SCFAcceleratorDIIS: a NaN in the DIIS error history (an <E_i,E_i> of the "+std::to_string(N)
+                                 +" entries) -- the Fock matrix or the density went NaN upstream");
     rsmat_t B=qchem::Math::DIIS::Bordered(Braw);    // the (N+1) bordered Pulay system
     return {B,qchem::Math::DIIS::MinSV(B),scale};
 }

@@ -1,4 +1,5 @@
-// File: NanMax.C  A max that PROPAGATES a NaN, for every max-error gate (CleanCode D-NAN-SWALLOW-GATE, lane A 2026-12-20).
+// File: NanMax.C  A max (and a min) that PROPAGATES a NaN, for every max-error gate (CleanCode D-NAN-SWALLOW-GATE, lane A 2026-12-20;
+// production gates D-NAN-SWALLOW-PROD).
 //
 // std::max(m, x) is (m < x) ? x : m, and every comparison with a NaN is false, so std::max(m, NaN) returns m: a gate written
 // `diff = std::max(diff, std::abs(a-b))` DROPS a NaN element, and a NaN quantity reads as a perfect 0 that passes EXPECT_LT(diff, tol).
@@ -17,6 +18,15 @@ template <class T> constexpr T NanMax(T m, T x)
     if constexpr (std::is_floating_point_v<T>)
         if (std::isnan(m) || std::isnan(x)) return std::numeric_limits<T>::quiet_NaN();
     return std::max(m, x);
+}
+
+//! min(m, x), except that a NaN on either side gives NaN (std::min(m, NaN) returns m): a running SMALLEST gap / eigenvalue / trial energy
+//! (CleanCode D-NAN-SWALLOW-PROD).  Integral types behave as std::min.
+template <class T> constexpr T NanMin(T m, T x)
+{
+    if constexpr (std::is_floating_point_v<T>)
+        if (std::isnan(m) || std::isnan(x)) return std::numeric_limits<T>::quiet_NaN();
+    return std::min(m, x);
 }
 
 } // namespace qchem

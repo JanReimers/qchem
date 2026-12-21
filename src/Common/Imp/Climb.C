@@ -151,6 +151,10 @@ struct Engine
         RequireDistinct(a, b);
         auto r=client.Distance(a, b);
         if (!r) { out.refusal=r.Error(); return std::nullopt; }
+        // A NaN distance compares false against every target, so the axis would read SETTLED (est > target is false): a term went NaN on one
+        // of the two grids, and no raise answers that.  Said here, for every client (D-NAN-SWALLOW-PROD).
+        if (std::isnan(r->delivered))
+            throw std::runtime_error("Climb: the distance between "+Name(a)+" and "+Name(b)+" is NaN -- a term went NaN on one of the two grids");
         measured.push_back({a, b, *r});
         return *r;
     }
