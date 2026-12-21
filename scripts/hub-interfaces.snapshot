@@ -544,6 +544,7 @@ namespace qchem::Hamiltonian {
         rmat3d_t Stress(const BlockedMatrix& W, const UnitCell& cell) const;
         std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s) const;
         TermValues<T> MakeTermValues() const;
+        TermEnergyValues MakeTermEnergyValues() const;
         DensityID ID() const;
     private:
         friend class tHamiltonian<T>;
@@ -591,6 +592,7 @@ namespace qchem::Hamiltonian {
     protected:
         friend class tHamiltonianAt<T>;
         virtual TermValues<T> MakeTermValues(const tbs_t<T>* wholeBasis, const ρ* cd) const=0;
+        virtual TermEnergyValues MakeTermEnergyValues(const tDM_CD<T>* cd) const=0;
     };
     template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const;
     template <class T> hmat_t<double> tHamiltonianAt<T>::MakeMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
@@ -598,6 +600,7 @@ namespace qchem::Hamiltonian {
     template <class T> rvec3vec_t tHamiltonianAt<T>::Forces(const BlockedMatrix& W, const Structure* st) const;
     template <class T> rmat3d_t tHamiltonianAt<T>::Stress(const BlockedMatrix& W, const UnitCell& cell) const;
     template <class T> TermValues<T> tHamiltonianAt<T>::MakeTermValues() const;
+    template <class T> TermEnergyValues tHamiltonianAt<T>::MakeTermEnergyValues() const;
     template <class T> EnergyBreakdown tHamiltonianAt<T>::GetTotalEnergy() const;
     using rStatic_HT = tStatic_HT<double>;
     using cStatic_HT = tStatic_HT<dcmplx>;
@@ -887,6 +890,830 @@ namespace qchem {
         virtual Site& GetSite(size_t i) override;
     private:
         std::vector<Site> itsSites;
+    };
+}
+
+# ---- RE-EXPORTED FROM THE HUBS' OWN FAMILIES: part of the protected face too (see the script's docstring) ----
+
+### qchem.BasisSet.DBCacheClient   (src/BasisSet/DBCacheClient.C)   re-exported by qchem.BasisSet.Orbital_DFT_IBS
+namespace qchem::BasisSet {
+    struct DBCacheClient {
+        virtual ~DBCacheClient() = default;
+        virtual std::string BasisSetID() const = 0;
+        virtual size_t CacheDim() const = 0;
+    };
+}
+
+### qchem.BasisSet.Fit_Types   (src/BasisSet/Fit_Types.C)   re-exported by qchem.BasisSet
+export import qchem.Mesh;
+export import qchem.Mesh.Folded;
+export import qchem.Symmetry.Lattice_3D.Fold;
+namespace qchem::BasisSet {
+    using FitQuadrature = qcMesh::FoldedMesh;
+    enum class VxcFit {
+        Auto, PlaneWave, Delta, Auxiliary, Multipole
+    };
+    Outcome<Symmetry::GroupPtr,std::string> Forces(VxcFit fit, const Symmetry::Frame& frame);
+}
+
+### qchem.BasisSet.GridResolution   (src/BasisSet/GridResolution.C)   re-exported by qchem.BasisSet
+namespace qchem::BasisSet {
+    struct Resolution {
+        double cutoff = 0.0;
+        double coarseCutoff = 0.0;
+        double radius = std::numeric_limits<double>::infinity();
+    };
+    class GridResolution {
+    public:
+        virtual ~GridResolution() = default;
+        virtual Resolution MakeResolution(double eps) const = 0;
+    };
+}
+
+### qchem.BasisSet.IrrepBasisSet   (src/BasisSet/IrrepBasisSet.C)   re-exported by qchem.BasisSet.Orbital_DFT_IBS, qchem.BasisSet.Orbital_1E_IBS
+export import :CentreJets;
+export import qchem.AD;
+export import qchem.Outcome;
+export import qchem.Structure;
+export import qchem.Symmetry.Irrep;
+export import qchem.BasisSet.DBCacheClient;
+export import qchem.VectorFunction;
+export import qchem.Symmetry.Representation;
+export import qchem.InstanceToken;
+export import qchem.BasisSet.PairWeights;
+export import qchem.Math.ReadOnly;
+namespace qchem::BasisSet {
+    class IrrepBasisSet_IDs : public virtual DBCacheClient {
+    public:
+        virtual std::string Name () const=0;
+        virtual std::string BasisSetID() const override =0;
+        virtual std::string GetID() const;
+        virtual const InstanceToken& Instance() const=0;
+    };
+    template <class V> Outcome<V,AD::NoGradient> NoGeometryDerivativeYet(const std::string& family, const std::string& what);
+    template <class T> class Integrals_Overlap : public virtual IrrepBasisSet_IDs {
+    public:
+        virtual hmat_t<T> MakeOverlap() const=0;
+        virtual bool CanPullbackOverlap() const=0;
+        virtual Outcome<rvec3vec_t,AD::NoGradient> MakeOverlapPullback(const PairWeights& w, const Structure* st) const=0;
+        virtual bool CanVirialOverlap() const;
+        virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const PairWeights&, const Structure*) const;
+    };
+    template <class T> class IrrepBasisSet : public virtual IrrepBasisSet_IDs , public virtual Streamable , public virtual Symmetry::Representation<T> {
+    public:
+        virtual const Symmetry::Symmetry& GetSymmetry() const=0;
+        virtual const sym_t & GetSymt () const=0;
+        virtual Irrep GetIrrep(const Spin& s) const=0;
+        bool IsReal() const;
+        virtual size_t GetNumFunctions() const=0;
+        virtual size_t CacheDim() const override;
+    };
+    typedef IrrepBasisSet<double> Real_IBS;
+    typedef IrrepBasisSet<dcmplx> Complex_IBS;
+    template <class T> class CentreForward {
+    public:
+        virtual ~CentreForward() = default;
+        virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t& pts, size_t owner, const Structure* st, CentreJets<T>& out) const=0;
+    protected:
+        static typename CentreJets<T>::Tables FillJets(CentreJets<T>& out, size_t owner, size_t nPoints, const std::vector<size_t>& centres);
+    };
+    template <class T> class CentreAdjoint {
+    public:
+        virtual ~CentreAdjoint() = default;
+        struct Result {
+            rvec3vec_t gradient;
+            rmat3d_t moment;
+            rvec3vec_t perPoint;
+        };
+        virtual bool CanAdjoint() const;
+        virtual Outcome<Result,AD::NoGradient> Adjoint(const rvec3vec_t& , const rvec_t& , const hmat_t<T>& , const Structure* ) const;
+        virtual Outcome<Result,AD::NoGradient> AdjointGGA(const rvec3vec_t& , const rvec_t& , const rvec3vec_t& , const hmat_t<T>& , const Structure* ) const;
+        virtual bool CanAdjointGGA() const;
+    };
+    template <class T> class Evaluatable_IBS : public virtual IrrepBasisSet<T> , public virtual VectorFunction<T> , public virtual CentreForward<T> , public virtual CentreAdjoint<T> {
+    public:
+        size_t GetVectorSize() const override;
+    };
+}
+
+### qchem.BasisSet.IrrepBasisSet:CentreJets   (src/BasisSet/CentreJets.C)   re-exported by qchem.BasisSet.Orbital_DFT_IBS, qchem.BasisSet.Orbital_1E_IBS
+export import qchem.PositionJet;
+export import qchem.Types;
+namespace qchem::BasisSet {
+    template <class T> class CentreForward;
+    template <class T> class CentreJets {
+    public:
+        size_t NumPoints () const;
+        size_t NumFunctions() const;
+        size_t Owner () const;
+        PositionJet<double> Jet(size_t q, size_t i) const;
+        PositionJet<double> Density(size_t q, const rmat_t& D) const;
+        void AddDensityPullback(const rmat_t& D, const rvec_t& a, rvec3vec_t& F) const;
+        struct Tables {
+            rmat_t& phi;
+            std::array<rmat_t,3>& grad;
+        };
+    private:
+        friend class CentreForward<T>;
+        friend class ::CentreJetsTests;
+        Tables Fill(size_t owner, size_t nPoints, const std::vector<size_t>& centres);
+        rvec3_t Grad(size_t q, size_t i) const;
+        double SymDPhi(const rmat_t& D, size_t q, size_t i) const;
+        void CheckD(const rmat_t& D, const char* who) const;
+        size_t itsOwner=0, itsNumPoints=0;
+        rmat_t itsPhi;
+        std::array<rmat_t,3> itsGradPhi;
+        std::vector<size_t> itsCentre;
+    };
+}
+
+### qchem.BasisSet.IrrepFoldRecord   (src/BasisSet/IrrepFoldRecord.C)   re-exported by qchem.BasisSet.Orbital_DFT_IBS
+export import qchem.Types;
+export import qchem.BasisSet.KFoldable;
+export import qchem.BasisSet.PairWeights;
+namespace qchem::BasisSet {
+    class IrrepFoldTransform {
+    public:
+        static IrrepFoldTransform Bloch(const KFoldable& phases);
+        static IrrepFoldTransform SALC (const rmat_t& O);
+        const KFoldable& Bloch() const;
+        const rmat_t& SALC() const;
+        std::unique_ptr<PairWeights> Weights(const hmat_t<double>& D) const;
+        std::unique_ptr<PairWeights> Weights(const hmat_t<dcmplx>& D) const;
+    private:
+        template <class T> std::unique_ptr<PairWeights> WeightsOf(const hmat_t<T>& D) const;
+        const KFoldable* itsBloch=nullptr;
+        const rmat_t* itsSALC =nullptr;
+    };
+    class IrrepFold {
+    public:
+        virtual ~IrrepFold() = default;
+        virtual std::array<uint64_t,2> FoldDomain() const=0;
+        virtual IrrepFoldTransform FoldTransform() const=0;
+    };
+    inline std::unique_ptr<PairWeights> MakePairWeights(const hmat_t<double>& D, const IrrepFold* fold);
+    inline std::unique_ptr<PairWeights> MakePairWeights(const hmat_t<dcmplx>& D, const IrrepFold* fold);
+}
+
+### qchem.BasisSet.KFoldable   (src/BasisSet/KFoldable.C)   re-exported by qchem.BasisSet.Orbital_1E_IBS, qchem.BasisSet.Orbital_DFT_IBS
+export import qchem.Types;
+namespace qchem::BasisSet {
+    class KFoldable {
+    public:
+        virtual ~KFoldable() = default;
+        virtual std::array<uint64_t,2> FoldDomain() const=0;
+        virtual dcmplx FoldPhase(const ivec3_t& n) const=0;
+    };
+    struct KFoldTerm {
+        const KFoldable* block=nullptr;
+        const chmat_t* D =nullptr;
+    };
+}
+
+### qchem.BasisSet.PairProjection   (src/BasisSet/PairProjection.C)   re-exported by qchem.BasisSet.Orbital_DFT_IBS
+export import qchem.Types;
+export import qchem.Projections;
+export import qchem.Mesh.Integrator;
+export import qchem.BasisSet.IrrepFoldRecord;
+namespace qchem {
+    struct ΔGq_Map {
+        rvec3_t q{0,0,0};
+        ΔG_Map c;
+    };
+    template <class T> struct PairProjection {
+        std::vector<smat_t<T>> dense;
+        struct Column {
+            ivec3_t dm;
+            std::vector<std::pair<int,int>> pairs;
+        };
+        std::vector<Column> columns;
+        double volume=0.0;
+        double heldBytes=0.0;
+        std::function<ΔG_Map(const hmat_t<T>& D)> apply;
+        const BasisSet::IrrepFold* fold=nullptr;
+        std::array<uint64_t,2> FoldDomain() const;
+        std::function<ΔG_Map(const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms)> applyFolded;
+        std::function<rvec_t(const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms)> applyRawFolded;
+        std::function<LevelFields(const hmat_t<T>& D)> applyLevels;
+        std::function<LevelFields(const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms)> applyLevelsFolded;
+        std::function<hmat_t<T>(const std::function<T(const ivec3_t&)>& f)> applyAdjoint;
+        std::function<rvec3vec_t(const std::function<T(const ivec3_t&)>& f, const hmat_t<T>& D, const Structure* st)> applyAdjointPullback;
+        std::function<rmat3d_t(const std::function<T(const ivec3_t&)>& f, const hmat_t<T>& D, const Structure* st)> applyAdjointVirial;
+        std::function<rvec3vec_t(const std::function<T(const ivec3_t&)>& f, const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms, const Structure* st)> applyAdjointPullbackFolded;
+        std::function<rmat3d_t(const std::function<T(const ivec3_t&)>& f, const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms, const Structure* st)> applyAdjointVirialFolded;
+        std::function<rvec_t(const hmat_t<T>& D)> applyRaw;
+        std::function<hmat_t<T>(const rvec_t& v)> applyRawAdjoint;
+        std::function<rvec3vec_t(const rvec_t& v, const hmat_t<T>& D, const Structure* st)> applyRawAdjointPullback;
+        std::function<rmat3d_t (const rvec_t& v, const hmat_t<T>& D, const Structure* st)> applyRawAdjointVirial;
+        std::function<rvec_t(const mat_t<T>& L)> applyRawFactored;
+    };
+    template <class T> ΔG_Map Contract(const PairProjection<T>& g, const hmat_t<T>& D);
+    template <class T> hmat_t<T> ContractAdjoint(const PairProjection<T>& g, const std::type_identity_t<std::function<T(const ivec3_t&)>>& f);
+    template <class T> bool RealisesAdjointPullback(const PairProjection<T>& g);
+    template <class T> rvec3vec_t ContractAdjointPullback(const PairProjection<T>& g, const std::type_identity_t<std::function<T(const ivec3_t&)>>& f, const hmat_t<T>& D, const Structure* st);
+    template <class T> bool RealisesAdjointVirial(const PairProjection<T>& g);
+    template <class T> rmat3d_t ContractAdjointVirial(const PairProjection<T>& g, const std::type_identity_t<std::function<T(const ivec3_t&)>>& f, const hmat_t<T>& D, const Structure* st);
+    template <class T> double fnorm(const PairProjection<T>& a, const PairProjection<T>& b);
+    template <class T> double relative_fnorm(const PairProjection<T>& a, const PairProjection<T>& b);
+    template <class T> class ScreenedMatrixIntegrator : public virtual qcMesh::MatrixForward<T> , public virtual qcMesh::MatrixAdjoint<T> {
+    public:
+        ScreenedMatrixIntegrator(const PairProjection<T>& g, std::shared_ptr<const rvec_t> weights, std::function<double(const rvec_t&)> rule={});
+        ScreenedMatrixIntegrator(const PairProjection<T>& g, rvec_t weights, std::function<double(const rvec_t&)> rule={});
+        using qcMesh::MatrixForward<T>::Forward;
+        virtual Projections Forward(const hmat_t<T>& D) const override;
+        virtual Projections Forward(const mat_t<T>& L) const override;
+        virtual bool FactorPays() const override;
+        virtual hmat_t<T> Adjoint(const rvec_t& v) const override;
+        virtual double Integrate(const rvec_t& f) const override;
+        virtual size_t NumCoefficients() const override;
+    private:
+        const PairProjection<T>& itsG;
+        std::shared_ptr<const rvec_t> itsW;
+        std::function<double(const rvec_t&)> itsRule;
+    };
+    template <class T> class DensePairProjectionIntegrator : public virtual qcMesh::MatrixForward<T> , public virtual qcMesh::MatrixAdjoint<T> {
+    public:
+        DensePairProjectionIntegrator(const PairProjection<T>& g, rvec_t integrals);
+        using qcMesh::MatrixForward<T>::Forward;
+        virtual Projections Forward(const hmat_t<T>& D) const override;
+        virtual hmat_t<T> Adjoint(const rvec_t& v) const override;
+        virtual double Integrate(const rvec_t& f) const override;
+        virtual size_t NumCoefficients() const override;
+    private:
+        template <class U> static double IReal(const U& x);
+        const PairProjection<T>& itsG;
+        rvec_t itsInt;
+    };
+    template <class U> class GSpacePairProjectionIntegrator : public virtual qcMesh::MatrixForward<U> {
+    public:
+        explicit GSpacePairProjectionIntegrator(const PairProjection<dcmplx>& g);
+        using qcMesh::MatrixForward<U>::Forward;
+        virtual Projections Forward(const hmat_t<U>& D) const override;
+        hmat_t<dcmplx> Adjoint(const ΔG_Map& f) const;
+        virtual size_t NumCoefficients() const override;
+    private:
+        const PairProjection<dcmplx>& itsG;
+    };
+}
+
+### qchem.BasisSet.PairWeights   (src/BasisSet/PairWeights.C)   re-exported by qchem.BasisSet.Orbital_1E_IBS, qchem.BasisSet.Orbital_DFT_IBS
+export import qchem.Types;
+export import qchem.BasisSet.KFoldable;
+namespace qchem::BasisSet {
+    class FoldBorrower;
+    class FoldBlockD {
+    public:
+        explicit FoldBlockD(const hmat_t<double>& D);
+        explicit FoldBlockD(const hmat_t<dcmplx>& D);
+    private:
+        friend class FoldBorrower;
+        const hmat_t<double>* real =nullptr;
+        const hmat_t<dcmplx>* bloch=nullptr;
+    };
+    class FoldBorrower {
+    protected:
+        struct Lent {
+            const hmat_t<double>* real;
+            const hmat_t<dcmplx>* bloch;
+        };
+        static Lent LentD(const FoldBlockD& d);
+        template <class U> static const hmat_t<U>& LentMatrix(const FoldBlockD& d, const char* who);
+        FoldBorrower() = default;
+        ~FoldBorrower() = default;
+    };
+    class PairWeights {
+    public:
+        virtual ~PairWeights() = default;
+        virtual size_t NumFunctions() const=0;
+        virtual void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const=0;
+        virtual void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const=0;
+        virtual FoldBlockD Lend() const=0;
+    };
+    template <class T> class DensePairWeights : public PairWeights {
+    public:
+        explicit DensePairWeights(const hmat_t<T>& D);
+        size_t NumFunctions() const override;
+        void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override;
+        void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const override;
+        FoldBlockD Lend() const override;
+    private:
+        const hmat_t<T>& itsD;
+    };
+    template <class T> class BlochPairWeights : public PairWeights {
+    public:
+        BlochPairWeights(const hmat_t<T>& D, const KFoldable& phases);
+        size_t NumFunctions() const override;
+        void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override;
+        void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const override;
+        FoldBlockD Lend() const override;
+    private:
+        const hmat_t<T>& itsD;
+        const KFoldable& itsPhases;
+    };
+    class SALCPairWeights : public PairWeights {
+    public:
+        SALCPairWeights(const hmat_t<double>& D, const rmat_t& O);
+        size_t NumFunctions() const override;
+        void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override;
+        void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const override;
+        FoldBlockD Lend() const override;
+    private:
+        const hmat_t<double>& itsD;
+        hmat_t<double> itsDao;
+    };
+    class SummedPairWeights : public PairWeights {
+    public:
+        explicit SummedPairWeights(std::vector<const PairWeights*> members);
+        size_t NumFunctions() const override;
+        void Fill(size_t i0, size_t ni, size_t j0, size_t nj, const ivec3_t& n, double* W) const override;
+        void Fill(size_t i0, size_t ni, size_t j0, size_t nj, dcmplx* W) const override;
+        FoldBlockD Lend() const override;
+    private:
+        std::vector<const PairWeights*> itsMembers;
+    };
+}
+
+### qchem.BasisSet.PointImages   (src/BasisSet/PointImages.C)   re-exported by qchem.BasisSet
+export import qchem.Types;
+export import qchem.InstanceToken;
+export import qchem.Mesh;
+namespace qchem::BasisSet {
+    class PointImages {
+    public:
+        using Transform = std::vector<std::vector<std::pair<size_t,double>>>;
+        PointImages() = default;
+        PointImages(size_t nInner, std::vector<ivec3_t> offsets);
+        void AddImage(size_t img, const rvec_t& chi);
+        void AddImageSparse(size_t img, const std::pair<uint32_t,double>* e, size_t n);
+        void EndPoint();
+        void Append(const PointImages& tail);
+        void SetTransform(Transform t, size_t nOut);
+        size_t NumPoints () const;
+        size_t NumFunctions() const;
+        size_t NumNonzero () const;
+        const std::vector<ivec3_t>& Offsets() const [[clang::lifetimebound]];
+        double Bytes() const;
+        mat_t<dcmplx> Bloch(const cvec_t& phases, size_t lo, size_t hi) const;
+    private:
+        size_t itsNInner=0;
+        size_t itsNOut=0;
+        std::vector<ivec3_t> itsOffsets;
+        std::vector<size_t> itsRow{0};
+        std::vector<uint32_t> itsSegImg;
+        std::vector<size_t> itsSegBegin{0};
+        std::vector<uint32_t> itsCol;
+        std::vector<double> itsVal;
+        Transform itsTransform;
+    };
+    class BlochImageSource {
+    public:
+        virtual ~BlochImageSource() = default;
+        virtual bool CanMakePointImages() const = 0;
+        virtual const InstanceToken& ImageSource() const = 0;
+        virtual PointImages MakePointImages(const rvec3vec_t& pts) const = 0;
+        virtual std::array<PointImages,3> MakePointGradientImages(const rvec3vec_t& pts) const = 0;
+        virtual cvec_t ImagePhases(const PointImages& images) const = 0;
+    };
+    enum class PhiRealization {
+        Dense, Images
+    };
+    struct PhiFootprint {
+        size_t points=0;
+        size_t complexBlocks=0;
+        size_t realBlocks=0;
+        size_t imageSources=0;
+        size_t maxFunctions=0;
+        bool imagesAvailable=false;
+        double denseBytes=0.0;
+        double imagesBytes=0.0;
+        size_t sampleStride=0;
+        double imagesBuildBytes=0.0;
+        double imagesWorkBytes=0.0;
+        double denseHeldBytes=0.0;
+        double imagesHeldBytes=0.0;
+    };
+    using PhiRealizationChooser = std::function<PhiRealization(const PhiFootprint&)>;
+    class PhiTableStore {
+    public:
+        struct Key {
+            uint64_t source=0;
+            std::string block;
+            bool real=false;
+            auto operator<=>(const Key&) const = default;
+        };
+        template <class U> using GradRows=std::array<mat_t<U>,3>;
+        using GradImageRecords=std::array<PointImages,3>;
+        explicit PhiTableStore(std::shared_ptr<const qcMesh::Mesh> points);
+        void RequireBoundTo(const std::shared_ptr<const qcMesh::Mesh>& points, const std::string& who) const;
+        template <class U, class F> std::shared_ptr<const mat_t<U>> Dense(const Key& k, size_t cols, F&& build);
+        template <class U, class F> std::shared_ptr<const GradRows<U>> Grad(const Key& k, size_t cols, F&& build);
+        template <class F> std::shared_ptr<const PointImages> Images(uint64_t source, F&& build);
+        template <class F> std::shared_ptr<const GradImageRecords> GradImages(uint64_t source, F&& build);
+        template <class F> void FillAcrossK(uint64_t source, bool gradient, F&& fill);
+        template <class U> void Deposit(const Key& k, mat_t<U> phi);
+        template <class U> void DepositGrad(const Key& k, GradRows<U> g);
+        size_t PhiBuilds () const;
+        size_t GradBuilds () const;
+        size_t ImageBuilds() const;
+        size_t GradImageBuilds() const;
+        size_t NumPoints () const;
+        double HeldDenseBytes(const std::vector<Key>& keys) const;
+        double HeldImageBytes(const std::vector<uint64_t>& sources) const;
+        double HeldBytes() const;
+    private:
+        template <class U> struct Slot {
+            std::once_flag phiOnce, gradOnce;
+            std::shared_ptr<const mat_t<U>> phi;
+            std::shared_ptr<const GradRows<U>> grad;
+        };
+        struct ImageSlot {
+            std::once_flag once;
+            std::shared_ptr<const PointImages> images;
+        };
+        struct GradImageSlot {
+            std::once_flag once;
+            std::shared_ptr<const GradImageRecords> images;
+        };
+        template <class U> std::shared_ptr<Slot<U>>& SlotFor(const Key& k);
+        template <class U> void Check(const mat_t<U>& m, const Key& k, size_t cols, const char* what) const;
+        std::shared_ptr<const qcMesh::Mesh> itsPoints;
+        mutable std::mutex itsMutex;
+        std::map<Key, std::shared_ptr<Slot<double>>> itsReal;
+        std::map<Key, std::shared_ptr<Slot<dcmplx>>> itsComplex;
+        std::map<uint64_t, std::shared_ptr<ImageSlot>> itsImages;
+        std::map<uint64_t, std::shared_ptr<GradImageSlot>> itsGradImages;
+        std::map<uint64_t, std::shared_ptr<std::once_flag>> itsPhiGroups, itsGradGroups;
+        std::atomic<size_t> itsPhiBuilds{0}, itsGradBuilds{0}, itsImageBuilds{0}, itsGradImageBuilds{0};
+    };
+    struct PhiTableInputs {
+        PhiRealizationChooser choose;
+        std::shared_ptr<PhiTableStore> store;
+    };
+}
+
+### qchem.ChargeDensity.Carry   (src/ChargeDensity/Carry.C)   re-exported by qchem.ChargeDensity
+export import qchem.Types;
+namespace qchem::ChargeDensity {
+    enum class CarryRule {
+        AO, Lowdin
+    };
+    std::string CarryRuleName(CarryRule rule);
+    struct MoveRefusal {
+        std::string why;
+    };
+    template <class T> mat_t<T> LowdinFrame(const hmat_t<T>& Sold, const hmat_t<T>& Snew);
+    template <class T, class U> const BasisSet::Orbital_1E_IBS<T>* MovedBlock(const BasisSet::tBasisSet<U>& moved, const SpatialIrrep& irrep);
+}
+
+### qchem.Hamiltonian.Difference   (src/Hamiltonian/Difference.C)   re-exported by qchem.Hamiltonian
+export import qchem.Hamiltonian.TermRole;
+export import qchem.Symmetry.Spin;
+export import qchem.Types;
+export import qchem.Outcome;
+export import qchem.LASolver;
+namespace qchem::Hamiltonian {
+    template <class T> class ΔH;
+    class ΔE;
+    struct ΔHRefusal {
+        std::string details;
+    };
+    struct TermΔE {
+        TermRoles roles;
+        std::string label, entries;
+        double ΔE=0.0;
+        double E=0.0;
+        double scale=0.0;
+    };
+    template <class T> class TermValues {
+    public:
+        struct Channel {
+            Spin spin;
+            std::size_t block;
+        };
+        struct Term {
+            TermRoles roles;
+            std::string label;
+            std::string entries;
+            double E=0.0;
+            std::vector<hmat_t<T>> blocks;
+        };
+        TermValues(std::vector<Channel> channels, std::vector<Term> terms);
+    private:
+        template <class U> friend Outcome<ΔH<U>,ΔHRefusal> operator-(const TermValues<U>& a, const TermValues<U>& b);
+        std::vector<Channel> itsChannels;
+        std::vector<Term> itsTerms;
+        std::uint64_t itsSerial;
+    };
+    template <class T> class ΔH {
+    public:
+        using TermΔE=Hamiltonian::TermΔE;
+        struct TermMaxAbs {
+            TermRoles roles;
+            std::string label;
+            double maxAbs=0.0;
+            Spin spin=Spin::None;
+            std::size_t block=0, i=0, j=0;
+            double scale=0.0;
+        };
+        std::vector<TermΔE> MakeΔE() const;
+        double MakeTotalΔE() const;
+        std::vector<TermMaxAbs> MakeMaxAbs() const;
+        struct ChannelContext {
+            mat_t<T> D;
+            double weight=1.0;
+            const LASolver<T>* frame=nullptr;
+            std::optional<hmat_t<T>> Dframe;
+        };
+        struct TermFold {
+            TermRoles roles;
+            std::string label, entries;
+            double ΔE=0.0, E=0.0;
+            double maxAbs=0.0;
+            Spin spin=Spin::None;
+            std::size_t block=0, i=0, j=0;
+            double absD=0.0;
+            std::vector<double> trDdH;
+            double sNorm=0.0, fdΔ=0.0;
+        };
+        struct Fold {
+            std::vector<TermFold> terms;
+            double fdTotal=0.0;
+        };
+        Fold MakeFold(const std::vector<ChannelContext>& ctx) const;
+        struct ChannelAlong {
+            std::vector<std::vector<double>> byTerm;
+            double spectralNorm=0.0;
+        };
+        std::vector<ChannelAlong> MakeAlong(const std::vector<mat_t<T>>& directions) const;
+        std::size_t GetNumTerms() const;
+        ΔH Restricted(TermRole r) const;
+        ΔH Without (TermRole r) const;
+        template <class U> friend Outcome<ΔH<U>,ΔHRefusal> operator-(const TermValues<U>& a, const TermValues<U>& b);
+        template <class U> friend Outcome<ΔH<U>,ΔHRefusal> operator-(const ΔH<U>& a, const ΔH<U>& b);
+    private:
+        struct Term {
+            TermRoles roles;
+            std::string label, entries;
+            double ΔE=0.0, E=0.0;
+            double scaleE=0.0, scaleH=0.0;
+            std::vector<hmat_t<T>> blocks;
+        };
+        using Channel=typename TermValues<T>::Channel;
+        ΔH(std::vector<Channel> channels, std::vector<Term> terms, std::uint64_t first, std::uint64_t second);
+        std::vector<Channel> itsChannels;
+        std::vector<Term> itsTerms;
+        std::uint64_t itsFirst, itsSecond;
+    };
+    template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const TermValues<T>& a, const TermValues<T>& b);
+    template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const ΔH<T>& a, const ΔH<T>& b);
+    class TermEnergyValues {
+    public:
+        struct Term {
+            TermRoles roles;
+            std::string label, entries;
+            double E=0.0;
+        };
+        explicit TermEnergyValues(std::vector<Term> terms);
+    private:
+        friend Outcome<ΔE,ΔHRefusal> operator-(const TermEnergyValues& a, const TermEnergyValues& b);
+        std::vector<Term> itsTerms;
+    };
+    class ΔE {
+    public:
+        std::vector<TermΔE> MakeΔE() const;
+        double MakeTotalΔE() const;
+        std::size_t GetNumTerms() const;
+        ΔE Restricted(TermRole r) const;
+        ΔE Without (TermRole r) const;
+        friend Outcome<ΔE,ΔHRefusal> operator-(const TermEnergyValues& a, const TermEnergyValues& b);
+    private:
+        explicit ΔE(std::vector<TermΔE> terms);
+        std::vector<TermΔE> itsTerms;
+    };
+    Outcome<ΔE,ΔHRefusal> operator-(const TermEnergyValues& a, const TermEnergyValues& b);
+}
+
+### qchem.Hamiltonian.HubbardChannels   (src/Hamiltonian/HubbardChannels.C)   re-exported by qchem.Hamiltonian
+namespace qchem::Hamiltonian {
+    struct HubbardChannel {
+        size_t site=0;
+        int l=2;
+        bool carriesU=false;
+    };
+    struct HubbardSlot {
+        std::string label;
+        size_t irrepDim=1;
+        rmat_t P;
+    };
+    struct HubbardSlots {
+        std::vector<std::string> components;
+        std::vector<HubbardSlot> slots;
+    };
+    class HubbardChannels {
+    public:
+        virtual ~HubbardChannels() = default;
+        virtual std::vector<HubbardChannel> Channels() const = 0;
+        virtual std::vector<mat_t<double>> ProjectorAmplitudes(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& block, const mat_t<double>& C) const = 0;
+        virtual std::vector<mat_t<dcmplx>> ProjectorAmplitudes(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& block, const mat_t<dcmplx>& C) const = 0;
+        virtual HubbardSlots SlotProjectors(size_t M) const = 0;
+        virtual std::vector<rvec_t> OccupationSpectra() const = 0;
+        virtual void CompleteKSum(std::vector<rmat_t>& perManifold) const = 0;
+    };
+}
+
+### qchem.Hamiltonian.HubbardEstimator   (src/Hamiltonian/HubbardEstimator.C)   re-exported by qchem.Hamiltonian
+namespace qchem::Hamiltonian {
+    struct HubbardEstimate {
+        size_t manifold=0;
+        size_t site=0;
+        int l=2;
+        double U=0;
+    };
+    class HubbardUEstimator {
+    public:
+        virtual ~HubbardUEstimator() = default;
+        virtual std::vector<HubbardEstimate> Evaluate() const = 0;
+        virtual std::ostream& Write(std::ostream&) const = 0;
+    };
+    struct ACBN0Estimate {
+        size_t site=0;
+        int l=2;
+        double Ubar=0;
+        double Jbar=0;
+        double Ueff() const;
+        rvec_t Nup, Ndn;
+        double chargeUp=0, chargeDn=0;
+        double chargeUpBare=0, chargeDnBare=0;
+        double UbarBare=0, JbarBare=0;
+    };
+    enum class ACBN0Occupancy {
+        Matrix, PerOrbital,
+    };
+    class ACBN0Estimator : public virtual HubbardUEstimator {
+    public:
+        virtual void Accumulate(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& block, const Spin& s, double w, const mat_t<double>& C, const rvec_t& f) = 0;
+        virtual void Accumulate(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& block, const Spin& s, double w, const mat_t<dcmplx>& C, const rvec_t& f) = 0;
+        virtual std::vector<ACBN0Estimate> Details() const = 0;
+    };
+}
+
+### qchem.Hamiltonian.HubbardUTarget   (src/Hamiltonian/HubbardUTarget.C)   re-exported by qchem.Hamiltonian
+namespace qchem::Hamiltonian {
+    class HubbardUTarget {
+    public:
+        virtual ~HubbardUTarget() = default;
+        virtual void SetU(size_t M, double U) = 0;
+        virtual void SetPerturbation(size_t M, double alpha) = 0;
+        virtual void FreezeOccupations(bool frozen) = 0;
+        virtual bool OccupationsFrozen() const = 0;
+    };
+}
+
+### qchem.Hamiltonian.TermRole   (src/Hamiltonian/TermRole.C)   re-exported by qchem.Hamiltonian
+namespace qchem::Hamiltonian {
+    enum class TermRole : std::uint8_t {
+        Kinetic, RestMass, ElectronNuclear, NuclearNuclear, Hartree, Exchange, Correlation, Hubbard, External
+    };
+    inline constexpr std::size_t NumTermRoles=9;
+    constexpr std::string_view Name(TermRole r);
+    class TermRoles {
+    public:
+        constexpr TermRoles() = default;
+        constexpr TermRoles(TermRole r);
+        constexpr TermRoles(std::initializer_list<TermRole> rs);
+        constexpr bool Has (TermRole r) const;
+        constexpr bool IsEmpty() const;
+        constexpr TermRoles& operator|=(const TermRoles& b);
+        constexpr TermRoles operator| (const TermRoles& b) const;
+        constexpr bool operator==(const TermRoles&) const = default;
+    private:
+        static constexpr std::uint16_t Bit(TermRole r);
+        static_assert(NumTermRoles<=16, "TermRoles holds its roles in two bytes");
+        std::uint16_t itsBits=0;
+    };
+    std::string ToString(const TermRoles& rs);
+}
+
+### qchem.Hamiltonian.TransitionFock   (src/Hamiltonian/TransitionFock.C)   re-exported by qchem.Hamiltonian
+export import qchem.Symmetry.SelectionRule;
+export import qchem.Symmetry.Irrep;
+namespace qchem::Hamiltonian {
+    template <class T> class TransitionFock {
+    public:
+        virtual ~TransitionFock() = default;
+        virtual std::shared_ptr<const Symmetry::SelectionRule> Coupling() const = 0;
+        virtual mat_t<T> Matrix(const Irrep& bra, const Irrep& ket) const = 0;
+    };
+    template <class T> class AO_TransitionFock : public virtual TransitionFock<T> {
+        using rule_t=std::shared_ptr<const Symmetry::SelectionRule>;
+    public:
+        explicit AO_TransitionFock(rule_t rule);
+        virtual rule_t Coupling() const override;
+        virtual mat_t<T> Matrix(const Irrep& bra, const Irrep& ket) const override;
+        void Add(const Irrep& bra, const Irrep& ket, const mat_t<T>& m);
+    private:
+        struct Less {
+            bool operator()(const std::pair<Irrep,Irrep>& a, const std::pair<Irrep,Irrep>& b) const;
+        };
+        rule_t itsRule;
+        std::map<std::pair<Irrep,Irrep>,mat_t<T>,Less> itsPairs;
+    };
+    using rTransitionFock=TransitionFock<double>;
+    using cTransitionFock=TransitionFock<dcmplx>;
+}
+
+### qchem.Hamiltonian.Types   (src/Hamiltonian/Types.C)   re-exported by qchem.Hamiltonian
+export import qchem.BasisSet;
+export import qchem.BasisSet.Orbital_HF_IBS;
+export import qchem.BasisSet.Orbital_DFT_IBS;
+export import qchem.BasisSet.Orbital_DHF_IBS;
+export import qchem.BasisSet.Orbital_1E_IBS;
+export import qchem.RunPolicy;
+namespace qchem::Hamiltonian {
+    template <class T> using tbs_t=BasisSet::tBasisSet<T>;
+    using rbs_t =tbs_t<double>;
+    using cbs_t =tbs_t<dcmplx>;
+    template <class T> using tobs_t=BasisSet::Orbital_1E_IBS<T>;
+    using robs_t =tobs_t<double>;
+    using cobs_t=tobs_t<dcmplx>;
+    using rohfbs_t =BasisSet::Orbital_HF_IBS<double>;
+    using odftbs_t=BasisSet::Orbital_DFT_IBS<double>;
+    using orkbbs_t=BasisSet::Orbital_RKB_IBS<double>;
+    using VxcFit = BasisSet::VxcFit;
+    enum class XCρ {
+        Exact, Fit
+    };
+    struct XCRoute {
+        VxcFit fit = VxcFit::Auto;
+        XCρ rho = XCρ::Exact;
+        BasisSet::PhiTableInputs phiTables = {};
+        XCSourceRoute xcSource = {};
+        XCRoute() = default;
+        XCRoute(VxcFit f, XCρ r=XCρ::Exact);
+    };
+    enum class CoulombFit {
+        Auto, Auxiliary, Delta, Multipole
+    };
+    enum class CoulombSolver {
+        Auto, RadialPoisson, DirectSum, Analytic
+    };
+    enum class CoulombMetric {
+        Auto, Coulomb, Overlap
+    };
+    enum class ChargeConstraint {
+        Auto, Charge, None
+    };
+    enum class HartreeRoute {
+        Auto, Fit, Exact
+    };
+    struct CoulombRoute {
+        HartreeRoute route = HartreeRoute::Auto;
+        CoulombFit fit = CoulombFit::Auto;
+        CoulombSolver solver = CoulombSolver::Auto;
+        CoulombMetric metric = CoulombMetric::Auto;
+        ChargeConstraint constraint = ChargeConstraint::Auto;
+        int lMax = 0;
+        int nRadial = 0;
+        std::string auxBasis;
+        bool operator==(const CoulombRoute&) const = default;
+    };
+    inline int MultipoleLMaxBound(int angularDegree);
+    inline int ResolvedLMax(const CoulombRoute& route, bool multipoleFit, int angularDegree);
+}
+
+### qchem.LASolver.OverlapSpectrum   (src/LASolver/OverlapSpectrum.C)   re-exported by qchem.LASolver
+export import qchem.Types;
+export import qchem.Math.ReadOnly;
+namespace qchem {
+    template <class T> class OverlapSpectrum {
+    public:
+        explicit OverlapSpectrum(ReadOnly<hmat_t<T>> S);
+        OverlapSpectrum(const OverlapSpectrum&) = delete;
+        OverlapSpectrum& operator=(const OverlapSpectrum&) = delete;
+        const hmat_t<T>& S () const;
+        size_t size () const;
+        const rvec_t& Eigenvalues () const;
+        const mat_t<T>& Eigenvectors() const;
+    private:
+        void Build() const;
+        ReadOnly<hmat_t<T>> itsS;
+        mutable std::once_flag itsOnce;
+        mutable rvec_t itsW;
+        mutable mat_t<T> itsU;
+    };
+}
+
+### qchem.Symmetry.SymOp   (src/Symmetry/SymOp.C)   re-exported by qchem.Symmetry.Representation
+export import qchem.Types;
+export import qchem.Matrix3D;
+namespace qchem::Symmetry {
+    enum class SpinAction {
+        None, Flip
+    };
+    struct SymOp {
+        Matrix3D<double> W;
+        rvec3_t tau;
+        SpinAction sigma = SpinAction::None;
     };
 }
 
