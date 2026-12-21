@@ -3,6 +3,7 @@
 module qchem.SymmetrizeMesh;
 import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
+import qchem.Parallel;                        // InnerThreads: the moment-system loops below are threaded, bit-identically
 
 //-----------------------------------------------------------------------------------------------
 //  Module-private helpers + the definitions.
@@ -219,7 +220,13 @@ static bool OpAxis(const Matrix3D<double>& R, rvec3_t& axis)
 //! expected support, nY / nOps ~ the invariant moment count) x the pool's largest column norm^2 -- the re-forming ridge at a full
 //! support.  It sits ~12 decades below the moments, so it moves the rule by roundoff only; the Td/Oh fingerprints in SymmetrizeMeshUT
 //! (taken from the re-forming solver) hold that.
-static bool SolveNNLS(const std::vector<double>& A, int nY, int K, const std::vector<double>& cost,
+//!
+//! THREADED, BIT-IDENTICALLY (lane S, 2026-12-21; the LiCoO2 census's W2b bucket, 31 s on one core).  Every threaded loop computes
+//! one independent entry into its own slot -- a residual row r_j (its P-sum in P order), a gradient g_k, a dot G_{P_a,k} -- and the
+//! choices (the entering column, the factor's forward solve) are made SERIALLY over those slots in index order, exactly as before.
+//! No reduction is partitioned, so the rule is the same bits at any thread count (gate SymmetrizeMesh.TheRuleIsBitIdenticalAcrossThreads).
+//! \a At is the moment matrix column by column: At[k*nY + j] = sum over orbit k of Y_j.
+static bool SolveNNLS(const std::vector<double>& At, int nY, int K, const std::vector<double>& cost,
                       std::vector<double>& w, double tol, int expectedSupport)
 {
     const double b0 = sqrt(4.0*Pi);
@@ -227,10 +234,8 @@ static bool SolveNNLS(const std::vector<double>& A, int nY, int K, const std::ve
     std::vector<int>    P;                                // passive (support) set
     std::vector<char>   inP(K, 0);
     std::vector<double> r(nY);
+    const int nthreads = qchem::InnerThreads();
 
-    std::vector<double> At(size_t(K)*nY);                 // column k of A, contiguous: At[k*nY + j] = A[j*K + k]
-    for (int j = 0; j < nY; ++j)
-        for (int k = 0; k < K; ++k) At[size_t(k)*nY + j] = A[size_t(j)*K + k];
     auto col = [&](int k) {return &At[size_t(k)*nY];};
     auto dot = [&](int k, int l)
     {
@@ -239,8 +244,11 @@ static bool SolveNNLS(const std::vector<double>& A, int nY, int K, const std::ve
         for (int j = 0; j < nY; ++j) s += a[j]*b[j];
         return s;
     };
+    std::vector<double> slot(K);                          // one entry per column: a norm, a gradient or a dot, filled in parallel
+    #pragma omp parallel for schedule(static) num_threads(nthreads)
+    for (int k = 0; k < K; ++k) slot[k] = dot(k, k);
     double maxNorm2 = 0.0;
-    for (int k = 0; k < K; ++k) maxNorm2 = std::max(maxNorm2, dot(k, k));
+    for (int k = 0; k < K; ++k) maxNorm2 = std::max(maxNorm2, slot[k]);
     const double delta = 1e-14*double(std::max(expectedSupport, 1))*maxNorm2;
 
     // L: the lower Cholesky factor of G_P + delta I, rows in P order, stored row by row (row a holds a+1 entries).
@@ -249,9 +257,11 @@ static bool SolveNNLS(const std::vector<double>& A, int nY, int K, const std::ve
     {
         const int m = int(L.size());
         std::vector<double> row(m+1);
-        for (int a = 0; a < m; ++a)                       // forward solve L l = G_{P,k}
+        #pragma omp parallel for schedule(static) num_threads(nthreads) if (m > 16)
+        for (int a = 0; a < m; ++a) slot[a] = dot(P[a], k);   // G_{P,k}: independent dots (m < K, so slot has room)
+        for (int a = 0; a < m; ++a)                       // forward solve L l = G_{P,k}, serial
         {
-            double v = dot(P[a], k);
+            double v = slot[a];
             for (int c = 0; c < a; ++c) v -= L[a][c]*row[c];
             row[a] = v/L[a][a];
         }
@@ -298,24 +308,39 @@ static bool SolveNNLS(const std::vector<double>& A, int nY, int K, const std::ve
 
     for (int iter = 0; iter < 3*K + 100; ++iter)
     {
-        for (int j = 0; j < nY; ++j) r[j] = (j == 0) ? b0 : 0.0;   // residual r = b - A w (drift-free recompute)
-        for (int k : P)
+        // Residual r = b - A w (drift-free recompute): each row j subtracts the passive columns in P order, so a block of rows per
+        // thread gives every r_j the serial bits.
+        constexpr int kRowBlock = 64;
+        const int nRowBlocks = (nY + kRowBlock - 1)/kRowBlock;
+        #pragma omp parallel for schedule(static) num_threads(nthreads)
+        for (int blk = 0; blk < nRowBlocks; ++blk)
         {
-            const double* a = col(k);
-            for (int j = 0; j < nY; ++j) r[j] -= a[j]*w[k];
+            const int j0 = blk*kRowBlock, j1 = std::min(nY, j0 + kRowBlock);
+            for (int j = j0; j < j1; ++j) r[j] = (j == 0) ? b0 : 0.0;
+            for (int k : P)
+            {
+                const double* a = col(k);
+                for (int j = j0; j < j1; ++j) r[j] -= a[j]*w[k];
+            }
         }
         double rmax = 0.0;
         for (double x : r) rmax = std::max(rmax, fabs(x));
         if (rmax < tol) return true;
 
-        int jin = -1; double best = 0.0;
-        for (int k = 0; k < K; ++k)
+        #pragma omp parallel for schedule(static) num_threads(nthreads)
+        for (int k = 0; k < K; ++k)                       // each free column's gradient (A^T r)_k, independently
         {
             if (inP[k]) continue;
             const double* a = col(k);
             double g = 0.0;
             for (int j = 0; j < nY; ++j) g += a[j]*r[j];
-            if (g/cost[k] > best) {best = g/cost[k]; jin = k;}
+            slot[k] = g;
+        }
+        int jin = -1; double best = 0.0;                  // the entering column: chosen serially, first maximum in k order
+        for (int k = 0; k < K; ++k)
+        {
+            if (inP[k]) continue;
+            if (slot[k]/cost[k] > best) {best = slot[k]/cost[k]; jin = k;}
         }
         if (jin < 0) return false;                        // gradient exhausted: the pool is too small
         P.push_back(jin); inP[jin] = 1;
@@ -456,18 +481,21 @@ Outcome<qcMesh::Mesh, std::string> TryInvariantAngularMesh(const std::vector<Mat
         while (int(orbits.size()) < K && addGeneric()) {}
         const int nOrb = int(orbits.size());
 
-        // Rows: sum of Ylm over each orbit.  b: sqrt(4pi) on the Y00 row.
-        std::vector<double> A(size_t(nY)*nOrb, 0.0), cost(nOrb);
+        // Column k: the sum of Ylm over orbit k (b: sqrt(4pi) on the Y00 row).  The columns are independent and each sums its members
+        // in order, so they build threaded with the serial bits.
+        std::vector<double> At(size_t(nOrb)*nY, 0.0), cost(nOrb);
+        #pragma omp parallel for schedule(dynamic, 4) num_threads(qchem::InnerThreads()) private(Y)
         for (int k = 0; k < nOrb; ++k)
         {
             cost[k] = double(orbits[k].size());
+            double* a = &At[size_t(k)*nY];
             for (const auto& m : orbits[k])
             {
                 EvalRealYlm(m, L, Y);
-                for (int j = 0; j < nY; ++j) A[size_t(j)*nOrb + k] += Y[j];
+                for (int j = 0; j < nY; ++j) a[j] += Y[j];
             }
         }
-        const bool ok = SolveNNLS(A, nY, nOrb, cost, w, 1e-9, nY/nG);
+        const bool ok = SolveNNLS(At, nY, nOrb, cost, w, 1e-9, nY/nG);
         if (qchem::Diagnostics::Enabled("angmesh_debug"))
         {
             int    sup = 0; size_t nd = 0;

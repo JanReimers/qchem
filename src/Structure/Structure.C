@@ -107,6 +107,7 @@ public:
     //! the other sites of a finite structure; every lattice image too on a \c UnitCell, summed layer by layer until a whole layer adds
     //! below 1e-16 of the total (an eps-converged series, never a radius: doc/Pins.md pin 1).  \a g must DECAY with \a d (a rigorous
     //! envelope, e.g. the quotient range audit's PP bounds, \c Ven_PP_Short / \c Ven_PP_NonLocal); a sum that does not converge THROWS.
+    //! \a g is called CONCURRENTLY (a layer's terms are threaded, then summed in the serial order): it must be a pure read.
     virtual double SumAroundSite    (size_t a, const std::function<double(int Z, double d)>& g) const;
 
     //! \brief A SUM OVER THE RECIPROCAL LATTICE PER CELL VOLUME, \f$\frac1\Omega\sum_{\mathbf G\ne0}g(\mathbf G)\f$, for a periodic
@@ -115,6 +116,7 @@ public:
     //! e.g. V_long's \f$|\tilde V(\mathbf G)|\f$ for the quotient range audit, \c Ven_PP_Long); a sum that does not converge THROWS.
     //! (User ruling 2026-11-27: "do what we need, to get things working for now"; the Structure network's lattice-sum faces get an
     //! OOD review once they settle.)
+    //! \a g is called CONCURRENTLY (a layer's terms are threaded, then summed in the serial order): it must be a pure read.
     virtual std::optional<double> SumOverReciprocalLattice(const std::function<double(const rvec3_t& G)>& g) const;
 
     //! \brief The structure's own symmetry group G_struct, in the Cartesian frame (lane H Group face, migration step 2), detected at

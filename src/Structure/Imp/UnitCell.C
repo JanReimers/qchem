@@ -10,6 +10,7 @@ import qchem.Vector3D;       // norm(rvec3_t)
 import qchem.Ewald;          // EwaldEnergy (IonIonEnergy: a periodic cell's ion-ion sum)
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect (MakeSymmetry)
 import qchem.Reporting;      // the uniform grid's fields, one level into the caller's report scope (inert when no run is open)
+import qchem.Parallel;       // InnerThreads: the layer sums' terms are threaded, bit-identically
 
 namespace qchem {
 
@@ -245,6 +246,29 @@ double UnitCell::G0Background(const std::function<double(int)>& f) const
     return s/GetCellVolume();
 }
 
+//! One layer's terms, term t into slot t: threaded when the layer is wide enough to pay for a region (the census's PP range bounds ran
+//! these sums serially, 7 s of the LiCoO2 setup), the caller then summing the slots in order -- so the sum is the serial one's bits at
+//! any thread count.  \a term must be a pure read (the faces' contract); the first exception thrown is rethrown.
+template <class F> static std::vector<double> LayerTerms(size_t n, const F& term)
+{
+    std::vector<double> out(n);
+    constexpr size_t kMinThreaded=64;
+    if (n<kMinThreaded) { for (size_t t=0;t<n;t++) out[t]=term(t); return out; }
+    std::exception_ptr firstEx;
+    #pragma omp parallel for schedule(static) num_threads(qchem::InnerThreads())
+    for (size_t t=0;t<n;t++)
+    {
+        try { out[t]=term(t); }
+        catch (...)
+        {
+            #pragma omp critical (unitcell_layer_throw)
+            if (!firstEx) firstEx=std::current_exception();
+        }
+    }
+    if (firstEx) std::rethrow_exception(firstEx);
+    return out;
+}
+
 // The layer-by-layer reciprocal sum (Structure::SumOverReciprocalLattice's contract): layer n holds the G = n1 b1 + n2 b2 + n3 b3 with
 // max|n_i| == n, n >= 1 (G = 0 excluded).  The same stop and the same throw as SumAroundSite below.
 std::optional<double> UnitCell::SumOverReciprocalLattice(const std::function<double(const rvec3_t& G)>& g) const
@@ -252,14 +276,15 @@ std::optional<double> UnitCell::SumOverReciprocalLattice(const std::function<dou
     constexpr int kMaxLayers=200;
     const CellGeometry B=MakeReciprocal();
     double total=0.0;
+    std::vector<rvec3_t> pts;
     for (int n=1;n<=kMaxLayers;n++)
     {
-        double layer=0.0;
+        pts.clear();
         for (int i=-n;i<=n;i++) for (int j=-n;j<=n;j++) for (int k=-n;k<=n;k++)
-        {
-            if (std::max(std::abs(i),std::max(std::abs(j),std::abs(k)))!=n) continue;
-            layer+=g(B.ToCartesian(rvec3_t(i,j,k)));
-        }
+            if (std::max(std::abs(i),std::max(std::abs(j),std::abs(k)))==n) pts.push_back(B.ToCartesian(rvec3_t(i,j,k)));
+        const std::vector<double> terms=LayerTerms(pts.size(), [&](size_t t){return g(pts[t]);});
+        double layer=0.0;
+        for (double x : terms) layer+=x;   // the serial order: the same bits at any thread count
         total+=layer;
         if (std::abs(layer)<=1e-16*std::abs(total)) return total/GetCellVolume();
         if (n>=2 && total==0.0) return 0.0;
@@ -276,9 +301,10 @@ double UnitCell::SumAroundSite(size_t a, const std::function<double(int Z, doubl
     constexpr int kMaxLayers=200;
     const rvec3_t ra=Sites()[a].R;
     double total=0.0;
+    std::vector<std::pair<int,double>> img;   // (Z_b, |tau_b + R - tau_a|) of the layer, in the serial order
     for (int n=0;n<=kMaxLayers;n++)
     {
-        double layer=0.0;
+        img.clear();
         for (int i=-n;i<=n;i++) for (int j=-n;j<=n;j++) for (int k=-n;k<=n;k++)
         {
             if (std::max(std::abs(i),std::max(std::abs(j),std::abs(k)))!=n) continue;
@@ -287,9 +313,12 @@ double UnitCell::SumAroundSite(size_t a, const std::function<double(int Z, doubl
             {
                 if (n==0 && b==a) continue;
                 const rvec3_t d=Sites()[b].R+R-ra;
-                layer+=g(Sites()[b].Z, norm(d));
+                img.push_back({Sites()[b].Z, norm(d)});
             }
         }
+        const std::vector<double> terms=LayerTerms(img.size(), [&](size_t t){return g(img[t].first, img[t].second);});
+        double layer=0.0;
+        for (double x : terms) layer+=x;   // the serial order: the same bits at any thread count
         total+=layer;
         if (n>=1 && std::abs(layer)<=1e-16*std::abs(total)) return total;
         if (n>=2 && total==0.0) return 0.0;

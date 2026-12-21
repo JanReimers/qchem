@@ -19,6 +19,7 @@ import qchem.Fitting.FunctionFitter;        // Fitting::Factory (both PW fitters
 import qchem.Structure;                       // Structure::G0Background() -- the G=0 alignment (term-side)
 import qchem.FaceMissing;                     // RequireFace: a basis without the species-field service is said, with its ID
 import qchem.Constants;                       // FourPi (the KB range bound)
+import qchem.Parallel;                        // InnerThreads: the envelopes' radial samples are threaded, bit-identically
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
 
 
@@ -60,12 +61,17 @@ struct RadialEnvelope
 {
     double h=0.0, rmax=0.0, margin=0.0, sup=0.0, inf=0.0, l1=0.0, l2=0.0;   //!< margin = the largest local margin; l1 = \f$\int|f|r^2dr\f$, l2 = \f$\int f^2r^2dr\f$
     std::vector<double> env;
+    std::vector<double> v;   //!< the samples f(i h), i = 0..n-1 (kept: a same-grid overlap integral reads them, \c SameGrid)
     std::function<double(double)> f;
     RadialEnvelope(std::function<double(double)> fn, double scale) : f(std::move(fn))
     {
         h=scale/400.0; rmax=std::max(40.0, 60.0*scale);
         const size_t n=size_t(rmax/h)+1;
-        std::vector<double> v(n), d2(n,0.0);
+        std::vector<double> d2(n,0.0);
+        v.resize(n);
+        // ~3e4 independent samples per envelope, and the census rebuilt them per Hamiltonian (the term ctors' 7 s on one core): threaded,
+        // sample i into slot i, so every number below is the serial one's (f is a pure model read).
+        #pragma omp parallel for schedule(static) num_threads(qchem::InnerThreads())
         for (size_t i=0;i<n;i++) v[i]=f(i*h);
         for (size_t i=1;i+1<n;i++) d2[i]=std::abs(v[i+1]-2.0*v[i]+v[i-1]);
         d2[0]=d2[1]; d2[n-1]=d2[n-2];
@@ -94,6 +100,8 @@ struct RadialEnvelope
         if (x>=rmax) return std::abs(f(x));
         return env[size_t(x/h)];   // the node at or below x: env is decreasing, so this bounds every s >= x
     }
+    //! Same sample grid as \a o: then o's f(i h) is \c o.v[i], the very number a fresh call would return.
+    bool SameGrid(const RadialEnvelope& o) const {return h==o.h && rmax==o.rmax;}
 };
 
 struct OperatorRangeBound { double lower=0.0, upper=0.0; std::string none; };
@@ -175,7 +183,16 @@ OperatorRangeBound ProjectorRangeBound(const Structure& st, const Pseudopotentia
                     {
                         double c=0.0;   // C_pq on the p grid (both radials share r_l in one channel)
                         const RadialEnvelope& ep=pa[p].env;
-                        for (size_t i=0;i*ep.h<=ep.rmax;i++) { const double r=i*ep.h; c+=ep.h*ep.f(r)*pa[q].env.f(r)*r*r; }
+                        const RadialEnvelope& eq=pa[q].env;
+                        if (ep.SameGrid(eq))   // the samples ARE f(i h): the same products, read instead of recomputed
+                            for (size_t i=0;i*ep.h<=ep.rmax;i++)
+                            {
+                                const double r=i*ep.h;
+                                const bool held=i<ep.v.size();   // a last node past the samples (rmax/h rounding) is computed
+                                c+=ep.h*(held ? ep.v[i] : ep.f(r))*(held ? eq.v[i] : eq.f(r))*r*r;
+                            }
+                        else
+                            for (size_t i=0;i*ep.h<=ep.rmax;i++) { const double r=i*ep.h; c+=ep.h*ep.f(r)*eq.f(r)*r*r; }
                         row+=std::sqrt(Dp*w(pa[q].D))*std::abs(c);
                     }
                 row+=st.SumAroundSite(a, [&](int Zb, double d)

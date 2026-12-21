@@ -1059,6 +1059,33 @@ TEST(GPW, AtomCentredOverlapsAreBitIdenticalAcrossThreads)
     }
 }
 
+// THREAD-COUNT IDENTITY (lane S 2026-12-21, the LiCoO2 census serial residue): the analytic separable PP (KB) is threaded by fixed tasks
+// (one (projector column, radial term) lattice overlap per task), each column summed in term order and the rank-1 updates folded in column
+// order, so every l channel is BIT-IDENTICAL at 1 and 4 threads, at Gamma and at the complex k=(1/4,0,0).
+TEST(GPW, SeparablePPIsBitIdenticalAcrossThreads)
+{
+    UnitCell cell(8.0);
+    cell.AddAtom(14,{0.5,0.5,0.5});
+    std::shared_ptr<const Real_BS> molCell = MakeBasis(cell);
+    const auto gth = Pseudopotential::GetGTH("Si","LDA",4);
+    using BasisSet::Gaussian::tGPW_IBS;
+    for (const ivec3_t ik : {ivec3_t(0,0,0), ivec3_t(1,0,0)})
+    {
+        tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ik, molCell, /*densityEcut=*/0.0);
+        const GPW_Evaluator& ev = cx;   // the evaluator directly: the IBS face is cached by BasisSetID
+        std::map<int,chmat_t> V1, V4;
+        { const ScopedWorkerThreads t(1); V1=ev.MakeSeparablePPByL(&cell, gth.nonlocal); }
+        { const ScopedWorkerThreads t(4); V4=ev.MakeSeparablePPByL(&cell, gth.nonlocal); }
+        ASSERT_EQ(V1.size(), V4.size()); ASSERT_GE(V1.size(), 2u) << "Si q4 carries s and p KB channels";
+        for (const auto& [l,M1] : V1)
+        {
+            const chmat_t& M4=V4.at(l);
+            ASSERT_EQ(M1.rows(), M4.rows());
+            for (size_t i=0;i<M1.rows();i++) for (size_t j=i;j<M1.columns();j++) ASSERT_EQ(M1(i,j), M4(i,j)) << "V_l=" << l << "(" << i << "," << j << ") k " << ik;
+        }
+    }
+}
+
 TEST(GPW, AtomCentredOverlapOfBasisFunctionsIsOverlapColumns)
 {
     const double a=8.0;                          // small cell: the image sums are live
