@@ -8,6 +8,8 @@ add_executable(UTCommon gtestmain.C
     RunPolicy.C
     Diagnostics.C
     HDF5.C   # the saved-SCF-state carrier (CK-1)
+    Environment.C   # the retired environment variables: reported with their deck key, never honoured
+    InstanceToken.C   # an object's instance identity: a serial never reused, a weak handle that expires with it
     SlotMap.C   # qchem.SlotMap: the owner-held keyed cache (cache-ownership S1)
     ConsoleWidth.C   # the console tables' display-width probe (cmake/tabulate-override): columns, not bytes, and no locale
     FPTrap.C   # QCHEM_FPTRAP (RelChecked): making a NaN aborts with a backtrace (the NaN-trap canary)

@@ -100,6 +100,9 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
 | E4 | this record and the step-8 tooling (`scripts/interface-stability`, `scripts/importstatic`, `doc/diagrams/module_review_plots.py`) | |
 | F1 (step 7 #3) | PeriodicTable throws on a bad Z, Z=0 and a missing data file; `nobleGasZ` constexpr; Iterators' unused `<cassert>`; Settings.dox's dead `\ref` | 86326bbb7 |
 | F2 (step 7 #9) | `Outcome::TakeValue` returns `T`, not `T&&` | 6a2a89b52 |
+| G1 (export audit) | un-export Parallel's `InOuterLoop`, `OuterLoopScope`, `OuterThreads`, `FixBlasThreads`, `StopOmpThreadsBusyWaiting` and FPTrap's `FPTrapConfigured`; `PhysicalCores` stays exported for its unit test | see git log |
+| G2 (face coverage) | UTCommon tests for Environment (3) and InstanceToken (4) | see git log |
+| S6 (step 6) | doxygen for Outcome, FaceMissing, SlotMap, InstanceToken, FPTrap, Diagnostics, Parallel: five plain-comment module headers become `\file`/`\brief`, undocumented faces get a line, history wording becomes present tense; doxygen 0 warnings over the seven (Accuracy waits for step 3; Reporting, Strings, PeriodicTable, Environment, HDF5, HandOff, RunPolicy wait for their rulings) | 624d5d880 |
 | F3 (step 7 #4) | Parallel's thread overrides module-private, justified at the declaration as a process resource's setting written only in a RAII scope (controller ruling 2026-12-21, a new accepted category); `SetRunThreads` throws outside a `ScopedWorkerThreads`; ITMain opens a process-long 0/0 scope | 20565d705 |
 
 ## Placement questions put to the user (2026-12-21, through the controller)
@@ -184,3 +187,25 @@ more with one or two.  Only RunPolicy, PeriodicTable and Parallel carry enough e
 **Faces with no UTCommon test**: Accuracy, Environment (the retired-variable check has logic), HandOff, InstanceToken (`Alive`,
 `Serial`), Iterators, stl_io, Streamable, Json (a re-export).  Environment and InstanceToken are the two worth a test here; HandOff
 moves with V-MIXER-HOME.
+
+## Threads (2026-12-22)
+
+**Step 7 finding 6 (the `Accumulate`/`Max` vs cursor-writer race): not reached by any current path.**  `Accumulate` and `Max` take
+`g_accumulateMutex`, but the cursor writers (`Set`, `Section`, `Row`, `Scope`, `Log`, `EmitFold`, `Begin`/`End`/`SubRun`) take no lock:
+the contract (Imp/Reporting.C, at `g_stack`) is that parallel bodies never write sections.  An unlocked write inside a parallel region
+would race a worker's tally, and would also misfile it, at whatever cursor the run's thread had open.  The evidence that nothing does:
+- the weekly TSan run 2026-12-16 (e1611047, 4 threads, 2461 tests): 0 races;
+- a stricter diagnostic (lane B, a temporary patch, reverted, never committed): every unlocked writer aborted when `omp_in_parallel()`,
+  and `Accumulate`/`Max` logged when they ran in a region.  Over the short tier at `QCHEM_OPENMP_THREADS=4` (2645 tests, all passed):
+  **0 writers and 0 tallies inside a parallel region**.  A positive control (a `Set` and an `Accumulate` inside `OuterFor(8)` at 4
+  threads) aborted and logged as designed, so the zero is real.  (Diagnostic tree: its timings and numbers are not anchors.)
+
+So no tally runs on a worker today; the lock guards a path the code may take later (the header's "a k-block fill" is a possibility, not
+a measured call).  Two follow-ups for the Reporting split (doc/ReportingSplitDesign.md), not done here because they edit the interface:
+the header says `Accumulate` "takes the same lock as the timing ledger" -- it is a separate mutex (`g_accumulateMutex`, not
+`g_timesMutex`); and the cursor writers could refuse a call from inside an active parallel region (one `omp_in_parallel()` per write, not
+a hot path) so that a later violation is loud in every build rather than found only by the weekly TSan run.
+
+The rest of qcCommon's thread surface, read: SlotMap (mutex; its threaded-fill test), the timing ledger (`g_timesMutex`), `Phase` (a
+per-thread stack), InstanceToken (atomic; G2's four-thread test), Parallel's overrides (F3: scope-only writes outside regions),
+`Diagnostics::Scoped` (calling thread, outside regions), FPTrap (process mask set in main before any region).  Nothing else to change.

@@ -34,8 +34,9 @@ bool Enabled(const std::string& id);
 //! or nullopt when it is off.
 std::optional<std::string> Value(const std::string& id);
 
-//! \brief Every registered diagnostic: id, legacy environment name, one-line description.
+//! \brief One registered diagnostic: its id, its legacy environment name, and a one-line description.
 struct Entry { std::string id, legacyEnv, what; };
+//! \brief Every registered diagnostic (\c Describe prints it; exported for its unit test).
 const std::vector<Entry>& Registry();
 //! \brief Print the registry (id, legacy name, description) -- what `QCHEM_DIAGNOSTICS=list` shows.
 void Describe(std::ostream& os);
