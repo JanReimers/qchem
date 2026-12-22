@@ -98,6 +98,9 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
 | E2 (Tests) | new UTMath takes qcMath's nine tests out of UTCommon; UTCommon links qcCommon only; `ctest -N -LE long` 2637 unchanged | 8d2a07d05 |
 | E3 (Rules) | qchem.Strings' five mutable exported arrays become `constexpr`; the unused mutable `κ_names` pointer is deleted | 4e8223439 |
 | E4 | this record and the step-8 tooling (`scripts/interface-stability`, `scripts/importstatic`, `doc/diagrams/module_review_plots.py`) | |
+| F1 (step 7 #3) | PeriodicTable throws on a bad Z, Z=0 and a missing data file; `nobleGasZ` constexpr; Iterators' unused `<cassert>`; Settings.dox's dead `\ref` | 86326bbb7 |
+| F2 (step 7 #9) | `Outcome::TakeValue` returns `T`, not `T&&` | 6a2a89b52 |
+| F3 (step 7 #4) | Parallel's thread overrides module-private, justified at the declaration as a process resource's setting written only in a RAII scope (controller ruling 2026-12-21, a new accepted category); `SetRunThreads` throws outside a `ScopedWorkerThreads`; ITMain opens a process-long 0/0 scope | 20565d705 |
 
 ## Placement questions put to the user (2026-12-21, through the controller)
 
@@ -156,3 +159,28 @@ A read-only agent was given the code and the house rules, not this review's conc
 Clean by its read: Outcome (bar 9), FaceMissing, InstanceToken, SlotMap, FPTrap, Json, Streamable, Accuracy, HDF5's interface,
 Iterators, Diagnostics' interface.  C-API `void*` (FaceMissing's free deleter, FPTrap's handler, HDF5 callbacks) is forced at the
 boundary.
+
+## Export audit, bodies in interfaces, face coverage (2026-12-21)
+
+**Exported names with no production client outside qcCommon** (a name grep over src/, IntegrationTests/, CLIapps/, pybind/; private
+members and names used only by an exported template or inline in the same interface are excluded):
+
+| module | exported, no production client | reading |
+|---|---|---|
+| Parallel | `PhysicalCores`, `ParseThreadCount` (tests), `FixBlasThreads` (Imp only); `InOuterLoop`, `OuterLoopScope`, `OuterThreads` (only `OuterFor` / `InnerThreads` in the interface) | un-export or move under `detail`; the template still reaches module-linkage helpers |
+| Reporting | `NowIso`, `RunElapsed`, `AddTime`, `RenderJson` (tests only); `FormatHint`, `HintFor` (nobody) | = ReportingSplitDesign R3/R4 |
+| PeriodicTable | `GetEnergyDHF`, `GetDHFOrbitals`, `DHFOrbitalRecord` (nobody, beside the DHF `RelativeError` printer); `GetEnergyHF`/`DFT`, `GetMaxL` (tests) | rides the oracle-printer question to the user |
+| RunPolicy | `Deviates`, `AtParity` (tests); `XCDMMixOverride`, `XCDMBoost` (one deck test) | step 3 (V-RUNPOLICY-IN-LIBRARIES) |
+| Diagnostics | `Registry`, `ParseList` (tests) | test seams; keep, say so at the declaration |
+| HDF5 | `ReadInt` (tests) | test seam |
+| FPTrap | `FPTrapConfigured` (nobody), `FPTrapArmed` (tests) | un-export `FPTrapConfigured` |
+
+**Non-template function bodies in interface units** (CLAUDE.md: bodies belong in `Imp/`; a body edit rewrites the BMI): RunPolicy 14
+(waits on step 3), PeriodicTable 10 accessors (one-liners; move with F1's follow-up if the printers leave), Parallel 4
+(`InOuterLoop`, `InnerThreads`, the two RAII bodies; `WorkerThreads` and `ParseThreadCount` already moved in F3), Outcome 5, SlotMap 4,
+FaceMissing 4 and Iterators 4 (templates' or trivial accessors), Reporting 5 (`Run`, `SubRun`, `FormatGuard`: RAII one-liners), five
+more with one or two.  Only RunPolicy, PeriodicTable and Parallel carry enough edit history to matter (8a's blast table).
+
+**Faces with no UTCommon test**: Accuracy, Environment (the retired-variable check has logic), HandOff, InstanceToken (`Alive`,
+`Serial`), Iterators, stl_io, Streamable, Json (a re-export).  Environment and InstanceToken are the two worth a test here; HandOff
+moves with V-MIXER-HOME.
