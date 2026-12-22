@@ -91,3 +91,13 @@ template <class T> std::ostream& operator<<(std::ostream& os,const Matrix2D<T>& 
 }
 
 } // namespace qchem
+
+// The 2D aliases live with the type, not in qchem.Types: their one client (the LAPW basis) imports this module, so an edit here rebuilds
+// it alone instead of every importer of Types (module review of qcMath, M1).
+export
+{
+template <typename T> using vec2_t = qchem::Vector2D<T>;
+template <typename T> using mat2d_t = qchem::Matrix2D<T>;
+using rvec2d_t=vec2_t<double>;     // fixed 2-vector (e.g. LAPW matching coefficients)
+using rmat2d_t=mat2d_t<double>;    // fixed 2x2 matrix (e.g. LAPW {u,udot}-basis blocks)
+}

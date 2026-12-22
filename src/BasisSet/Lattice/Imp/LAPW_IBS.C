@@ -23,6 +23,7 @@ import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs
 import qchem.BasisSet.PlaneWave.Internal.KPlusG;     // KPlusG (Cartesian k+G, |k+G|, cos gamma) + kZeroTol
 import qchem.Blaze;              // zeroH
 import qchem.Vector3D;           // dot product (operator*), norm
+import qchem.Matrix2D;           // rmat2d_t, rvec2d_t
 
 namespace qchem {
 namespace
