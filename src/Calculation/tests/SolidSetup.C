@@ -726,6 +726,46 @@ TEST(SolidSetup, APlannedResponseBuildsEveryBlockComplexAndSaysWhy)
     for (const auto& r : rows) EXPECT_NE(r.value("decided","").find("[1,1,1]"), std::string::npos) << "it names the q-mesh: " << r.dump();
 }
 
+// POLICY QECompat (user ruling 2026-12-22, doc/Records/QECompatInventory.md): the umbrella files ONE row naming each route it resolved
+// (here beckeXC off, so the Becke mesh is vetoed onto the uniform grid; an LDA's correlation PZ81), and refuses BY NAME what pw.x has
+// and we cannot match yet: its dense FFT grid on plane waves.  Never a silent difference.
+TEST(SolidSetup, QECompatReportsEachRouteItResolvedAndRefusesWhatItCannotMatchByName)
+{
+    const auto mat=Materials::Get("Si_diamond");
+    const Lattice_3D lat(*mat.cell, ivec3_t(1,1,1));
+    RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; o.model=Hamiltonian::Model::PADE; o.solid.policy.qeCompat=true;
+    o.quadratureMesh=qcMesh::BeckeXCParams(20, -1.0, 11);   // a Becke mesh asked for: the umbrella's beckeXC off vetoes it
+    { report::Run run("qeCompat GPW"); (void)SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::SIPP_SR}, o); }
+    const auto rows=PolicyRows("qeCompat GPW", "QECompat");
+    ASSERT_EQ(rows.size(), 1u);
+    const auto& beckeXC=rows[0].at("detail").at("routes").at("policy.beckeXC");
+    EXPECT_FALSE(beckeXC.at("value").get<bool>()) << rows[0].dump();
+    EXPECT_EQ(beckeXC.at("source").get<std::string>(), "qeCompat");
+    EXPECT_FALSE(PolicyRows("qeCompat GPW", "SolidQuadratureMeshVetoed").empty()) << "the Becke mesh went to the uniform grid, and said so";
+
+    auto refusal=[&](RunOptions r, const std::string& tag)
+    {
+        try { report::Run run(tag); (void)SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::SIPP_SR}, r); }
+        catch (const policy::Refused& e) { EXPECT_EQ(e.Name(), "QECompat"); return std::string(e.what()); }
+        return std::string("ran");
+    };
+    // An LDA's correlation: unstated, it takes pw.x's (PZ81); stated, it wins.  Another model refuses the option by name.
+    RunOptions lda=o; lda.model=Hamiltonian::Model::LDA;
+    std::optional<Hamiltonian::LDACorrelation> c;
+    { report::Run run("qeCompat LDA"); c=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::SIPP_SR}, lda)->opts.ldaCorrelation; }
+    EXPECT_EQ(c, Hamiltonian::LDACorrelation::PZ81);
+    EXPECT_EQ(PolicyRows("qeCompat LDA", "QECompat").at(0).at("detail").at("routes").at("xc.ldaCorrelation").at("source").get<std::string>(), "qeCompat");
+    RunOptions vwn=lda; vwn.ldaCorrelation=Hamiltonian::LDACorrelation::VWN5;
+    { report::Run run("qeCompat LDA VWN5"); c=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::SIPP_SR}, vwn)->opts.ldaCorrelation; }
+    EXPECT_EQ(c, Hamiltonian::LDACorrelation::VWN5) << "a stated correlation wins over qeCompat";
+    RunOptions pade=o; pade.ldaCorrelation=Hamiltonian::LDACorrelation::PZ81;
+    try { report::Run run("PADE PZ81"); (void)SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::SIPP_SR}, pade); ADD_FAILURE() << "PADE took an LDA correlation"; }
+    catch (const policy::Refused& e) { EXPECT_EQ(e.Name(), "LDACorrelation") << e.what(); }
+    RunOptions pw=o; pw.solid.orbitalBasis=RunOptions::Solid::OrbitalBasis::PlaneWave; pw.solid.planeWaveEcut=4.0; pw.quadratureMesh={};
+    const std::string whyPW=refusal(pw, "qeCompat PW");
+    EXPECT_NE(whyPW.find("nr1, nr2, nr3"), std::string::npos) << whyPW;
+}
+
 // SELECTOR A's HOME-CELL RULE (lane B, 2026-11-28): an unstated xc.mesh on an energy run the pilot measures tries the uniform route first,
 // EXCEPT on a home-cell-only basis (solid.images HomeCellOnly, the finite-molecule mode), which keeps Becke: the uniform XC raster is
 // periodic and does not honour that model (the Si atom in a box: 151 uHa from Becke and the finite molecule; Periodic images agree to

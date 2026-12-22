@@ -173,6 +173,10 @@ struct SolidSetup : Setup
     //! cell, its pseudopotential's fit (CP2K label + libxc ids) against \c opts.model, match yes/no, and the model to state to match it.  What the
     //! run will warn about, answered without running; a GUI reads it here and never recomputes it.  THROWS on a fit with no libxc mapping.
     std::vector<Hamiltonian::PPFunctionalCheck> PPFunctionalChecks() const;
+    //! THE RUN'S FUNCTIONAL, as resolved: the model with its LDA correlation (xc.ldaCorrelation, or PZ81 under policy.qeCompat; VWN5 unstated).
+    //! Every solid consumer of the functional (the Hamiltonian builds, the XC points, the PP-fit check) asks HERE, never ModelToXC(model),
+    //! so an option on the functional cannot be dropped at one site.  THROWS for a non-DFT model (\c ModelToXC's rule).
+    Hamiltonian::XCFunctional Functional() const;
 
     //! The shared decisions are the base's (\c Setup): \c opts (\c ortho: a plane-wave run's default Cholesky becomes Orthonormal; \c seed
     //! and \c Nelec resolved; \c solid.tolerances' raster demands, see \c rastersResolved), \c acc and \c accParams (resolved over the GPW

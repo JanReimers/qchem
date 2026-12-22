@@ -43,6 +43,10 @@ export namespace qchem
 struct RunPolicySpec
 {
     bool cp2kCompat = false;                      //!< the umbrella: every unstated route takes CP2K's value
+    //! The QE umbrella (user ruling 2026-12-22, doc/Records/QECompatInventory.md): every unstated route that HAS a pw.x setting takes
+    //! QE's value; a route with no QE counterpart (the CP2K-only exact-math accelerations) keeps the qchem default.  Refused beside
+    //! \c cp2kCompat (the two reference codes disagree: the XC quadrature, symmetry), at the deck and by \c RunPolicy's constructor.
+    bool qeCompat   = false;
     std::optional<bool> dmLowRank, streamFold, mixRhoM, xcFromDM, imposeSymmetry, beckeXC, dAwareScreen, hubbardEigen, prefactorTaskList;
     //! CONTROLS of the xcFromDM route (D-ENV 6c; were QCHEM_XC_DM_MIX / _BOOST): \c xcDMMix overrides the XC-from-D mixing alpha (1 = the
     //! undamped route; unset = the mixer's own); \c xcDMBoost scales it (measured: alpha_eff ~0.20 NaF / ~0.35 MnO, MnO 53 -> 39 iterations at 2).
@@ -72,6 +76,7 @@ struct Deviation
     const char* knob;    //!< the deck key a user would set, e.g. "policy.dmLowRank"
     const char* what;    //!< one line: what it changes
     bool cp2kValue;      //!< the value CP2K parity requires
+    std::optional<bool> qeValue;   //!< the value pw.x parity requires; none = the route has no QE setting (qeCompat keeps the qchem default)
     bool value;          //!< what THIS process resolved to
     bool stated;         //!< the user named this knob explicitly (so CP2K_COMPAT did not overrule it)
     //! The route changes the HAMILTONIAN or its quadrature, so the converged state moves with it: a saved state's fingerprint records
@@ -177,6 +182,7 @@ public:
     //! The three together, as the XC sampler consumes them.
     XCSourceRoute XCSource() const {return {XCFromDM(), XCDMMixOverride(), XCDMBoost()};}
     bool CP2KCompat() const {return itsCP2KCompat;}   //!< the umbrella was asked for
+    bool QECompat()   const {return itsQECompat;}     //!< the QE umbrella was asked for (doc/Records/QECompatInventory.md)
     //! Every deviation, in one list, whatever its value -- the banner prints the WHOLE table, because a
     //! row that lists only what is ON cannot be read as evidence that the rest is OFF.
     std::vector<Deviation> Deviations() const
@@ -187,10 +193,11 @@ public:
     std::string Banner() const;
 
 private:
-    Deviation Resolve(const char* knob, const char* what, bool cp2kValue, bool qchemDefault, const std::optional<bool>& stated,
-                      bool movesState);
+    Deviation Resolve(const char* knob, const char* what, bool cp2kValue, std::optional<bool> qeValue, bool qchemDefault,
+                      const std::optional<bool>& stated, bool movesState);
     RunPolicySpec itsSpec;
     bool      itsCP2KCompat = false;
+    bool      itsQECompat   = false;
     Deviation itsDMLowRank{}, itsStreamFold{}, itsMixRhoM{}, itsXCFromDM{}, itsImpose{}, itsBeckeXC{},
               itsDAware{}, itsUEigen{}, itsPrefactorTL{};
 };
