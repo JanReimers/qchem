@@ -2890,3 +2890,9 @@ The other qcAD consumers (qcBasisSet, UTCalculation) take qcCommon through their
 The live row, verbatim:
 
 | **D-FRONTEND-NAME** (user 2026-12-21, same message; ruled: "qcRunControlOS is a good name for me") | `qcFrontEnd` (`CLIapps/FrontEnd/RunControlFrontEnd.C`, module `qchem.FrontEnd.RunControl`) is the OS side of run control (signals, the pid-keyed control directory, the heartbeat) shared by rundeck and ITMain, kept out of libqchem behind the abstract `qchem.RunControl` face.  The job is sound; "FrontEnd" names none of it. | Rename the library `qcRunControlOS` and the module `qchem.RunControlOS` (file to match; ITMain's `IntegrationTests/RunControlFrontEnd.C` and `gtestmain.C`, `rundeck.C`), regenerate `doc/diagrams/library_dag.svg`.  Build-only.  Owner: lane G. |
+
+## D-NANMAX-HOME -- ✅ CLOSED 2026-12-22 (land139, lane B module review qcCommon E1, 8d2a07d05)
+
+| **D-NANMAX-HOME** (user 2026-12-21, on the library DAG: "Possibly becuse there are some math items showing in qcCommon: FPTrap.C, NanMax.C ?"; ruled "Yes to both, log the NanMax row") | `qchem.NanMax` (`src/Common/NanMax.C`: the NaN-propagating max / min every max-error gate uses) is pure numerics in qcCommon, so a library wanting NaN-safe maxima on Blaze objects must link qcCommon for it.  Importers today: 13 libraries plus IntegrationTests.  FPTrap stays (it sets the process FP environment: run-time machinery, not numerics). | Move it to qcMath (module name may stay `qchem.NanMax`); re-point the importers' links where qcCommon was only there for it; regenerate `doc/diagrams/library_dag.svg`.  Build-only. |
+
+Verdict: `qchem.NanMax` moved to qcMath (module name kept); its tests moved to the new UTMath; no library link changed (every importer already linked qcMath).
