@@ -6,7 +6,7 @@ import std.compat;
 // (no math import: the periodic table is pure data -- string/double -- so qcCommon stays math-free.  The json readers are the Imp's:
 // the records are plain data, V-JSON-AT-THE-EDGE remainder.)
 
-export
+export namespace qchem   // was the global namespace (module review of qcCommon, step 7 finding 3)
 {
     const int N_Elements=110;
 
@@ -100,4 +100,4 @@ export
     //! the function-local static also side-steps the static-initialization-order fiasco (see common_data_dir).
     //! Returned by const reference -- the table is immutable reference data, safe to share everywhere.
     const PeriodicTableSaito& thePeriodicTable();
-} //export block
+} //export namespace qchem
