@@ -5,7 +5,6 @@ add_executable(UTCommon gtestmain.C
     Reporting.C
     Outcome.C
     FaceMissing.C   # RequireFace: the face, or a FaceMissing naming what, which, who and where (V-INTERFACE-TIERS R4)
-    RunPolicy.C
     Diagnostics.C
     HDF5.C   # the saved-SCF-state carrier (CK-1)
     Scratch.C   # qchem.Testing.Scratch (qcTesting): the per-test scratch directory (CleanCode D-TEST-TMP-LEAK)

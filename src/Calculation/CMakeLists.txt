@@ -5,7 +5,7 @@
 target_sources(qchem PRIVATE Imp/MoleculeCalculation.C Imp/Calculation.C
     Imp/AtomCalculation.C Imp/SolidCalculation.C Imp/SolidSetup.C Imp/MoleculeSetup.C Imp/AtomSetup.C Imp/ValenceBasisGen.C Imp/Materials.C Imp/SolidState.C Imp/SCFState.C Imp/StateDensity.C Imp/SolidGeometryModel.C Imp/MoleculeGeometryModel.C Imp/BOSurface.C Imp/StateView.C Imp/BandFields.C Imp/DeckJson.C Imp/DeckResolve.C Imp/DeckFiles.C Imp/DeckFactory.C Imp/DeckRun.C Internal/Imp/DeckHelpers.C Internal/Imp/DeckAdmission.C Internal/Imp/DeckRelax.C Imp/PseudoAtomOrbital.C Imp/AuditFootprint.C Imp/SetupDecisions.C Imp/SCFRecipe.C Imp/BasisMenu.C Imp/RasterPilotXC.C Imp/RasterPilotBall.C Imp/BeckeMeshClimb.C Imp/XCRoutePolicy.C Imp/Policy.C Imp/ConditioningVerdictPolicy.C Imp/PPBasisCorePolicy.C Imp/BasisKindPolicy.C Imp/KindDefaultsPolicy.C Imp/DispersionPolicy.C Imp/PartitionPolicy.C Imp/StatedOccupationPolicy.C Imp/GDMEnergyFloorPolicy.C Imp/MinimumCheckPolicy.C Imp/PairRoutingNearNullPolicy.C
     Imp/NearNullTracePolicy.C Imp/OrthoDropFloorPolicy.C Imp/BasisUsageHistory.C Imp/GeometryOptimizer.C Imp/WyckoffMap.C
-    Imp/RunControl.C Imp/Climb.C Imp/Environment.C)
+    Imp/RunControl.C Imp/Climb.C Imp/Environment.C Imp/RunPolicy.C)
 # qchem.Materials reads the `pp` (pseudopotential set name) field of src/Structure/Data/materials.json at run time; the set is qchem.Pseudopotential.Set's.
 # The structure fields are qcStructure's (qchem.StructureData).
 target_compile_definitions(qchem PRIVATE ${StructureDataPath})
@@ -15,6 +15,7 @@ target_sources(qchem PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES
     BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
     FILES
     Calculation.C
+    RunPolicy.C                           # the run's CP2K / QE deviation policy: POLICY, so the policy layer's (moved up from qcCommon, qcCommon review step 3, 2026-12-22)
     Environment.C                         # the retired environment variables, reported at each run's entry (moved up from qcCommon, qcCommon review 2026-12-22)
     RunControl.C                          # commands to a running calculation: stop, save-and-stop, checkpoint, threads
     Climb.C                               # the ONE climb engine: a pilot's grid ladders to eps at a fixed D (V-PILOT-CLIMB)

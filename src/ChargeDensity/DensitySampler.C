@@ -39,7 +39,7 @@ export import qchem.Mesh.SitePartition;     // qcMesh::SitePartition: MakeDensit
 export import qchem.Mesh.Integrator;        // qcMesh::MatrixAdjoint -- the ONE face this engine names
 export import qchem.BasisSet.IrrepFold;     // FoldPlan: the factories' which-blocks-fold argument (D-KFOLDABLE-CAST; molecular: D-IRREPFOLD-SALC)
 import qchem.Types;
-import qchem.RunPolicy;                      // XCSourceRoute: the XC-from-D route the singles strategy is handed
+import qchem.XCSourceRoute;                      // XCSourceRoute: the XC-from-D route the singles strategy is handed
 import qchem.Symmetry.Group;                 // Symmetry::GroupPtr: what a fit FORCES (Forces, Group face step 3a)
 import qchem.Mesh.Recipe;                    // SamplingSlot (FourierTarget's slot), SamplingAccuracy
 

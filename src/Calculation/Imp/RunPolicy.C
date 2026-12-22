@@ -1,4 +1,4 @@
-// File: Common/Imp/RunPolicy.C  Resolving the deviation set once (see the interface for WHY).
+// File: Calculation/Imp/RunPolicy.C  Resolving the deviation set once (see the interface for WHY).
 //
 // THE SITES THAT CONSULT THIS POLICY (each handed its value from the run's SolidSetup::policy since D-MUTABLE-STATICS-RUNPOLICY; there is
 // no process-wide policy to read) -- the decisions as first placed, kept so the list is checkable against a grep:

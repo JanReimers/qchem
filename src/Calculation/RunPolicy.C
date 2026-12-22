@@ -1,4 +1,4 @@
-// File: Common/RunPolicy.C  THE ONE PLACE A RUN'S DEVIATIONS FROM CP2K ARE DECIDED AND NAMED.
+// File: Calculation/RunPolicy.C  THE ONE PLACE A RUN'S DEVIATIONS FROM CP2K ARE DECIDED AND NAMED.
 //
 // WHY THIS EXISTS (doc/OpenWork.md N5, user 2026-08-25: "there will eventually be a number of CP2K
 // deviations so we will need one env bool (like CP2K_COMPAT) to trigger off").  This tree runs several
@@ -21,6 +21,10 @@
 // `RunOptions::policy`) states it.  The CP2K_COMPAT / QCHEM_* / GPW_* variables are retired (ignored, reported).  Names below that read as
 // env variables are historical: the knob is now the deck key `policy.<camelCase>`.
 //
+// WHERE IT LIVES (module review of qcCommon, step 3; user 2026-12-22, "yes those sound like good sensible moves to me"): in the POLICY
+// layer (the qchem library), beside RunOptions.  It sat in qcCommon only because library factories once read the process-wide global
+// below; with that gone, the one fact a library still consumes -- the XC-from-D source route -- is qchem.XCSourceRoute in qcChargeDensity.
+//
 // D-MUTABLE-STATICS-RUNPOLICY (2026-11-24): THERE IS NO PROCESS-WIDE POLICY.  The solid setup resolves the spec into ITS OWN \c RunPolicy
 // (\c SolidSetup::policy) and hands each factory the one value it consumes (doc/Records/RunPolicyOnTheRun.md, groups A-E).  The old
 // installed global (\c SetRunPolicy / \c theRunPolicy / \c ScopedRunPolicy) is retired: a molecule after a cp2kCompat solid in one process
@@ -34,6 +38,7 @@
 // STANDING RULE (doc/Benchmark.md): a new accelerator is NOT FINISHED until it is in the table below.
 export module qchem.RunPolicy;
 import std.compat;
+export import qchem.XCSourceRoute;   // RunPolicy::XCSource() answers one (the struct lives beside the sampler that consumes it)
 
 export namespace qchem
 {
@@ -54,18 +59,6 @@ struct RunPolicySpec
     std::optional<double> xcDMMix;
     double                xcDMBoost = 1.0;
     bool operator==(const RunPolicySpec&) const = default;
-};
-
-//! \brief The XC-from-D SOURCE route, RESOLVED (D-MUTABLE-STATICS-RUNPOLICY group D): the setup reads it off its \c RunPolicy and the
-//! Hamiltonian hands it to the XC sampler that consumes it (\c XCRoute::xcSource).  \c fromDM: V_xc reads the wholesale rho[D] a mixed
-//! field retained (policy.xcFromDM); \c mix / \c boost: that route's damping controls (policy.xcDMMix / xcDMBoost), consulted only when
-//! \c fromDM is armed.  Default = the qchem default (off).
-struct XCSourceRoute
-{
-    bool   fromDM = false;
-    double mix    = -1.0;   //!< the alpha override; negative = none (the mix's own alpha)
-    double boost  = 1.0;    //!< the alpha scale
-    bool operator==(const XCSourceRoute&) const = default;
 };
 
 //! \brief ONE deviation: a named route or acceleration this tree runs and CP2K does not.

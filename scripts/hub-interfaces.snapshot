@@ -1628,7 +1628,7 @@ export import qchem.BasisSet.Orbital_HF_IBS;
 export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.BasisSet.Orbital_DHF_IBS;
 export import qchem.BasisSet.Orbital_1E_IBS;
-export import qchem.RunPolicy;
+export import qchem.XCSourceRoute;
 namespace qchem::Hamiltonian {
     template <class T> using tbs_t=BasisSet::tBasisSet<T>;
     using rbs_t =tbs_t<double>;

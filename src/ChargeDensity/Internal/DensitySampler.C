@@ -25,7 +25,7 @@ import qchem.ChargeDensity.Types;           // tobs_t/cobs_t/robs_t -- this libr
                                             // qcHamiltonian typedefs the engine used to borrow (R1.0e, 2026-09-10)
                                             // with no Hamiltonian dependency of its own; it moves with the engine
 import qchem.ChargeDensity;
-import qchem.RunPolicy;                      // XCSourceRoute (the singles strategy holds it)
+import qchem.XCSourceRoute;                      // XCSourceRoute (the singles strategy holds it)
 import qchem.Mesh;                          // qcMesh::Mesh/MeshParams (the quadrature the engine integrates on)
 import qchem.Mesh.Recipe;                   // SamplingAccuracy / SamplingSlot (my sampling slot)
 import qchem.Mesh.SiteMultipoles;           // MultipoleFitSpace: the site multipole transforms

@@ -29,6 +29,7 @@ target_sources(qcChargeDensity PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES F
     SeedCD.C
     Types.C
     DensitySampler.C                      # abstract face + factory: the whole client surface
+    XCSourceRoute.C                       # the XC-from-D source route the sampler is handed (moved down from qcCommon's RunPolicy, 2026-12-22)
     Internal/DensitySampler.C             # the three concrete strategies
     Internal/FoldableBlock.C              # the k-fold face a periodic block answers (the composite gathers them)
     Internal/IrrepCD.C
