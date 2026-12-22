@@ -20,6 +20,8 @@ import qchem.Symmetry.Atom.Spherical;    // Symmetry::Atom::Getκ (pick p1/2 vs 
 import qchem.Symmetry.Spin;         // Spin
 import qchem.Types;                 // Vector3D
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.Policy;                  // policy::Rows: the MinimumCheck row (M7)
+import qchem.Reporting;               // report::Run, CurrentRunReport
 import qchem.Tests.AtomHarness;      // HydrogenicIon, DiracLevel_*, the DE1/DHF cases and fixtures, IntegrateAgainstHydrogenic
 using namespace qchem;
 
@@ -163,4 +165,17 @@ TEST(SLRKB_Xe, DHF_Its5pSpinOrbitSplitMatchesTheTable)
          << " split=" << split << " ref=" << ref << endl;
     EXPECT_GT(split,0.0);                 //5p1/2 more bound than 5p3/2
     EXPECT_NEAR(split,ref,0.2*ref);       //within 20% of the reference splitting
+}
+
+// M7: a four-component state is a MINIMAX (rotations into the negative-energy states lower E by ~2c^2), so the minimum check says so and
+// does not judge it.
+TEST(SLRKB_B, DHF_Pol_TheMinimumCheckSaysADiracStateIsNotChecked)
+{
+    qchem::report::Run run("B DHF minimum check");
+    auto calc=qchem::AtomCalculation::Prepare(qchem::AtomSetup::Resolve(5, 0, {.spin=qchem::SpinGroup::Polarized, .model=qchem::Model::DHF, .scf={.NMaxIter = 50, .MinΔρPerElectron = 1e-5, .MinVirial = 3e-5, .MinFD = 7e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7}, .atom={.type=qchem::AtomType::Slater_RKB, .basisPool=qchem::BasisSetAccuracy::Medium}})).TakeValue();
+    ASSERT_TRUE(calc->Converge());
+    const auto rows=qchem::policy::Rows(qchem::report::CurrentRunReport(), "MinimumCheck");
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0]["detail"]["verdict"], "not checked");
+    EXPECT_NE(rows[0]["reason"].get<std::string>().find("minimax"), std::string::npos);
 }

@@ -12,7 +12,6 @@
 #include <gtest/gtest.h>
 #include <optional>   // std::nullopt: an OFF SCF gate
 #include <algorithm>  // std::any_of (the samp/τ column)
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -39,12 +38,12 @@ import qchem.RunPolicy;   // RunPolicy::Deviations (the policy-keys gate)
 import qchem.RunControl;  // RunControl, RunCommand (the mid-SCF save-and-stop gate)
 import qchem.Reporting;   // report::TimingWindow (the GDM read gate's ledger)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 namespace {
 
 //! Per PROCESS (ctest runs each case as its own process, in parallel, and the cached saved states are rebuilt in each).
-std::string TempPath(const std::string& leaf) {return (std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_"+leaf)).string();}
 
 struct SiRun
 {
@@ -87,6 +86,7 @@ std::shared_ptr<const SolidSetup> ResolvedSetup(const SiRun& si, const RunOption
 //! One converged-and-saved state per (spin, ansatz), built once for the whole suite.
 struct Saved
 {
+    std::shared_ptr<qchem::testsupport::ScratchDir> dir;   // the state's directory, removed when the cache goes at process exit
     std::string path;
     double      energy=0.0;
     size_t      iterations=0;
@@ -97,7 +97,8 @@ Saved& SavedState(int multiplicity, bool complexBlocks)
     auto key=std::make_pair(multiplicity, complexBlocks);
     if (auto i=cache.find(key); i!=cache.end()) return i->second;
     Saved s;
-    s.path=TempPath("ck1_si_m"+std::to_string(multiplicity)+(complexBlocks?"_c":"_r")+".h5");
+    s.dir=std::make_shared<qchem::testsupport::ScratchDir>("SavedState");
+    s.path=s.dir->File("ck1_si_m"+std::to_string(multiplicity)+(complexBlocks?"_c":"_r")+".h5");
     SiRun si=Si(ivec3_t(2,2,2));
     auto calc=SolidCalculation::Prepare(ResolvedSetup(si, Options(multiplicity, s.path), complexBlocks)).TakeValue(); (void)calc->Converge();
     auto r=calc->Result();
@@ -162,7 +163,8 @@ static std::vector<double> SaveStoppedSi(const SiRun& si, const std::string& pat
 TEST(SolidState, ExactResume_Unconverged_GDMStartsFromTheTrueGradient)
 {
     SiRun si=Si(ivec3_t(2,2,2));
-    const std::string path=TempPath("ck1_si_stopped.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("ck1_si_stopped.h5");
     const std::vector<double> stoppedFD=SaveStoppedSi(si, path);
     ASSERT_EQ(stoppedFD.size(), 3u);
     RunOptions o=Options(0, "");
@@ -258,7 +260,8 @@ TEST(SolidRunControl, AStopQueuedAfterTheLastIterationAppliesBetweenTheGridPilot
 TEST(SolidState, GDMResumeReadsTheRowEnergyItsLineSearchJustBuilt)
 {
     SiRun si=Si(ivec3_t(2,2,2));
-    const std::string path=TempPath("ck1_si_stopped_gdmreads.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("ck1_si_stopped_gdmreads.h5");
     const std::vector<double> stoppedFD=SaveStoppedSi(si, path);
     ASSERT_EQ(stoppedFD.size(), 3u);
     RunOptions o=Options(0, "");
@@ -294,7 +297,8 @@ TEST(SolidState, GDMResumeReadsTheRowEnergyItsLineSearchJustBuilt)
 TEST(SolidState, ExactResume_Unconverged_FixedPointFirstRowIsNotRoundoff)
 {
     SiRun si=Si(ivec3_t(2,2,2));
-    const std::string path=TempPath("ck1_si_stopped_fp.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("ck1_si_stopped_fp.h5");
     const std::vector<double> stoppedFD=SaveStoppedSi(si, path);
     ASSERT_EQ(stoppedFD.size(), 3u);
     // Null: the fixed-point driver with nothing between the Fock and the next orbitals.  DIIS: the accelerator's own row-1 error is
@@ -336,7 +340,8 @@ TEST(SolidState, ExactResume_Unconverged_FixedPointFirstRowIsNotRoundoff)
 // ball is simply larger than the resume's default; the resume must land on the SAVED fixed point.
 TEST(SolidState, ASizedStateResumesOnItsOwnDensityBall)
 {
-    const std::string path=TempPath("ck1_si_ball4.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("ck1_si_ball4.h5");
     SiRun si=Si(ivec3_t(1,1,1));
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .label="ck1", .saveStateTo=path, .solid={.cutoffFactor=4.0}};
     o.scf=Params(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, o)).TakeValue(); (void)calc->Converge();
@@ -636,7 +641,8 @@ TEST(SolidState, AVendoredStatesOldMeshKeyReadsAsTheNewOne)
 TEST(SolidState, AFormat10StateStillRestores)
 {
     const Saved& s=SavedState(0, false);
-    const std::string old=TempPath("ck1_si_format10.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string old=scratch.File("ck1_si_format10.h5");
     {
         auto o=H5::File::Open(s.path);
         ASSERT_TRUE(o) << o.Error();
@@ -721,7 +727,8 @@ TEST(SolidState, SmearedExactResume_StartsAtTheSavedState)
     SiRun si=Si(ivec3_t(2,2,2));
     SCFParams p=Params();
     p.SmearingkT=0.02;                                       // Si's gap is ~0.02 Ha: the frontier is genuinely fractional
-    const std::string path=TempPath("ck1_si_smeared.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("ck1_si_smeared.h5");
     double saved=0.0;
     {
         RunOptions o=Options(0, path); o.scf=p;
@@ -756,7 +763,8 @@ void ExpectFieldMixerExactResume(double kerkerG0)
     SiRun si=Si(ivec3_t(2,2,2));
     SCFParams p=Params();
     p.Mixer=SCFParams::Mixing::Pulay; p.PulayDepth=8; p.PulayStart=2; p.KerkerG0=kerkerG0;
-    const std::string path=TempPath("ck1_si_fieldmix_m1_"+std::to_string(int(kerkerG0*10))+".h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("ck1_si_fieldmix_m1_"+std::to_string(int(kerkerG0*10))+".h5");
     RunOptions o=Options(1, path);               // POLARIZED: the (ρ,m) mixer, as on the TiO2 / NiO campaign decks
     o.accelerator=SCFAccelerators::Type::Null;
     SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);     // the singles route: rho[D] only through the N4 correction
@@ -831,7 +839,8 @@ TEST(SolidState, RefusedOnAnotherKMesh_OrSpinGroup_OrMissingFile)
     }
     {
         SiRun si=Si(ivec3_t(2,2,2));
-        auto c=SolidCalculation::Restart(TempPath("ck1_no_such_state.h5"), SolidSetup::Resolve(*si.lat, si.mol, Options(0, "")), Params());
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        auto c=SolidCalculation::Restart(scratch.File("ck1_no_such_state.h5"), SolidSetup::Resolve(*si.lat, si.mol, Options(0, "")), Params());
         ASSERT_FALSE(c);
         EXPECT_EQ(c.Error().why, RestartRefusal::Why::Unreadable);
     }
@@ -848,7 +857,8 @@ RunOptions PWOptions(size_t numBands, const std::string& save)
 }
 void ExpectPlaneWaveExactResume(size_t numBands)
 {
-    const std::string path=TempPath("ck1_si_pw_"+std::to_string(numBands)+".h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("ck1_si_pw_"+std::to_string(numBands)+".h5");
     SiRun si=Si(ivec3_t(1,1,1));
     auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, PWOptions(numBands, path))).TakeValue(); (void)calc->Converge();
     auto r=calc->Result();

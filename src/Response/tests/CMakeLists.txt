@@ -17,6 +17,6 @@ target_include_directories(UTResponse PRIVATE
 )
 target_include_directories(UTResponse SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
-target_link_libraries(UTResponse PRIVATE qcResponse qchem lapack gtest)   # qchem: the Gaussian basis factory (the H2O kernel gates)
+target_link_libraries(UTResponse PRIVATE qcResponse qchem lapack qcTesting gtest)   # qchem: the Gaussian basis factory (the H2O kernel gates)
 
 qchem_discover_tests(UTResponse)

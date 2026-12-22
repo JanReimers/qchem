@@ -17,7 +17,6 @@
 #include <vector>
 #include <string>
 #include <utility>
-#include <unistd.h>
 #include <sstream>
 #include <filesystem>
 #include <stdexcept>
@@ -34,6 +33,7 @@ import qchem.Structure;                  // Molecule, Atom
 import qchem.BasisSet;                   // Real_BS
 import qchem.BasisSet.Gaussian.Point.Factory;  // Gaussian::Factory, BasisSetData
 import qchem.Reporting;                  // report::GlobalReport -- inspect the recorded scf.basisUsage.usage
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 
@@ -423,7 +423,8 @@ TEST(ValenceBasisGen, ASharedSPWindowValidatesAndReadsBackWithEveryL)
     ASSERT_EQ(byL['P'].size(), w.size());
     for (size_t i=0; i<w.size(); i++) { EXPECT_NEAR(byL['S'][i], w[i], 1e-6*w[i]); EXPECT_NEAR(byL['P'][i], w[i], 1e-6*w[i]); }
     // read back: every l of every shared exponent (6 s + 6x3 p Cartesian)
-    const std::string path=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_al_shared_sp.bsd")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("al_shared_sp.bsd");
     std::ofstream(path) << AssembleBasisFile("shared SP test", {g.block});
     Molecule m; m.Insert(Site{13, {0,0,0}});
     std::unique_ptr<qchem::BasisSet::Real_BS> bs(qchem::BasisSet::Gaussian::FactoryFromFile(path, &m));

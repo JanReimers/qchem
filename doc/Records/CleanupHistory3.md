@@ -2891,6 +2891,33 @@ The live row, verbatim:
 
 | **D-FRONTEND-NAME** (user 2026-12-21, same message; ruled: "qcRunControlOS is a good name for me") | `qcFrontEnd` (`CLIapps/FrontEnd/RunControlFrontEnd.C`, module `qchem.FrontEnd.RunControl`) is the OS side of run control (signals, the pid-keyed control directory, the heartbeat) shared by rundeck and ITMain, kept out of libqchem behind the abstract `qchem.RunControl` face.  The job is sound; "FrontEnd" names none of it. | Rename the library `qcRunControlOS` and the module `qchem.RunControlOS` (file to match; ITMain's `IntegrationTests/RunControlFrontEnd.C` and `gtestmain.C`, `rundeck.C`), regenerate `doc/diagrams/library_dag.svg`.  Build-only.  Owner: lane G. |
 
+## D-TEST-TMP-LEAK -- CLOSED 2026-12-22 (lane H, lane-h-tmpleak)
+
+What landed:
+- a new test-support library, qcTesting (`src/Testing`), module `qchem.Testing.Scratch`: `qchem::testsupport::ScratchDir`, an RAII
+  directory `<temp_directory_path()>/qchem-test-scratch/<Suite.Name>[.tag].<pid>.<serial>`.  Its destructor removes it unless the
+  running test (or, outside a test body, its suite) failed; then it is kept and printed as `[scratch kept] <path>`.  `File(leaf)` gives
+  the string paths the state, deck and basis APIs take.  `SweepStaleScratch()`, called by the four gtest mains, removes what crashed
+  or killed runs left under the root (older than a day).  The namespace is `testsupport`, not `testing`: in a file that says
+  `using namespace qchem`, gtest's `testing::` would be ambiguous.
+- every test exe links qcTesting; UTCommon's `ScratchDir.*` cases check the naming, the removal and the sweep's age cut.
+- every writer is converted (about 30 test files):
+  - the per-file `TempPath` / `StatePath` / `TmpDir` helpers are gone, and each test declares its own ScratchDir;
+  - suite-level caches (SolidState's SavedState, CrystalOrbitals' Si runs, NaF's restart fixture) hold theirs in a `shared_ptr`,
+    removed at process exit;
+  - the RAII helpers (Gaussian94 ScratchFile, StructureData TempLibrary, AuditFootprint MockTree, the panel deck runner) own one as
+    a member.
+- not converted, on purpose: the cold gates' `RefreshPath` (a vendored-state refresh that a human copies; long and panel tiers), and
+  RunControlOS's default save path (written only on a stop).
+
+Gate: a short sweep with `TMPDIR`/`TEST_TMPDIR` on a fresh directory (so other lanes' concurrent sweeps on the shared /tmp could not
+blur it) ran 2639/2639.  Afterwards the scratch root was empty and no `.h5` was anywhere.  What remained were 4 content-hashed
+`qchem-inline-bases/*.bsd`: the library's deck inline-basis cache, a bounded set, not a test leak.  Anchordiff vs land138: 0 movers of
+2605.  RelChecked allTests builds.
+
+The live row, verbatim:
+
+| **D-TEST-TMP-LEAK** (controller 2026-12-22, from two sweep reds) | Tests write HDF5 states to `/tmp` under PID-suffixed names (`ck1_si_m0_r.<pid>.h5`, `crystal_orbitals_*`, `naf_restart_*`, `<pid>_facade_matrix_h2o.h5.tmp`, ...) and never remove them.  `/tmp` is a 7.5 GB tmpfs (RAM): by 2026-12-22 it held 12,463 such files, 3.3 GB, and the land139 short sweep lost 8 save/restart tests and lane S's S3 sweep one (`HDF5 (...): cannot create the file`).  Controller deleted the >6 h-old ones (back to 27 %). | One RAII scratch directory per test (e.g. `qchem::testing::ScratchDir`, under `$TMPDIR` or the build tree, removed in its dtor, kept and printed on failure), used by every test that writes a state; a ctest fixture or the gtest mains sweep leftovers older than a day.  Test-only, build-only. |
 ## D-NANMAX-HOME -- ✅ CLOSED 2026-12-22 (land139, lane B module review qcCommon E1, 8d2a07d05)
 
 | **D-NANMAX-HOME** (user 2026-12-21, on the library DAG: "Possibly becuse there are some math items showing in qcCommon: FPTrap.C, NanMax.C ?"; ruled "Yes to both, log the NanMax row") | `qchem.NanMax` (`src/Common/NanMax.C`: the NaN-propagating max / min every max-error gate uses) is pure numerics in qcCommon, so a library wanting NaN-safe maxima on Blaze objects must link qcCommon for it.  Importers today: 13 libraries plus IntegrationTests.  FPTrap stays (it sets the process FP environment: run-time machinery, not numerics). | Move it to qcMath (module name may stay `qchem.NanMax`); re-point the importers' links where qcCommon was only there for it; regenerate `doc/diagrams/library_dag.svg`.  Build-only. |

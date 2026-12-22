@@ -12,7 +12,6 @@
 // M_PrimitiveLevels.MoloptWaterPairsCollocateOnTheirOwnLevelAndGatherIsTheAdjoint (UTGaussian_BS: the same box and ladder, one collocation
 // and one gather, no SCF); this one carries what only an SCF can: the run's own collocations and the energy anchor (controller 2026-12-07).
 #include "gtest/gtest.h"
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <cstdio>
 #include <string>
 #include <filesystem>
@@ -20,6 +19,7 @@
 import qchem.Deck;          // deck::Run: the gate is a deck
 import qchem.Reporting;     // the run report the census writes into
 import qchem.Diagnostics;   // collocate_census
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 namespace
 {
@@ -58,7 +58,8 @@ TEST(GPW_H2OBox, Γ_Becke_PrimitivePairsTakeTheirOwnLevel_Long)
 {
     qchem::Diagnostics::Scoped on("collocate_census");
     qchem::deck::RunSpec spec; qchem::deck::FromJson(H2ODeck(), spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_h2o_molopt_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_h2o_molopt");
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     const auto out=qchem::deck::Run(spec, pv, dir);

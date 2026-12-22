@@ -17,6 +17,7 @@ import qchem.SCFParams;
 import qchem.SCFIterator;
 import qchem.Types;
 import qchem.SCFCap;   // BoundedSCF: the SCF-failure arm
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using StructureData::GetMolecule;
@@ -310,8 +311,8 @@ TEST(MoleculeSession, ItsRunControlReachesEveryPointItBuilds)
     std::vector<rvec3_t> R=pes.Reference().R;
     auto P0=pes.ConvergeAt(std::nullopt, R);
     ASSERT_TRUE(P0) << "nothing posted yet: " << P0.Error().details;
-    const std::string saved=testing::TempDir()+"/molsession_saveandstop.h5";
-    std::remove(saved.c_str());
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string saved=scratch.File("molsession_saveandstop.h5");
     control->Post({.kind=RunCommand::Kind::SaveAndStop, .path=saved});
     R[1].x+=0.05;
     CaptureStops stops;

@@ -625,7 +625,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
 template <class T> std::optional<policy::MinimumCheckReading> tCalculation<T>::CheckMinimum(const SCFParams&)
 {
     if (Options().minimumCheck.value_or(false))
-        policy::ReportMinimumNotChecked("minimumCheck is stated, and a "+StateKind()+"'s minimum check is not built yet (doc/MinimumCheckPlan.md: M6 solids, M7 atoms)");
+        policy::ReportMinimumNotChecked("minimumCheck is stated, and a "+StateKind()+"'s minimum check is not built yet (doc/MinimumCheckPlan.md)");
     return std::nullopt;
 }
 

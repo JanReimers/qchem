@@ -31,22 +31,27 @@ template <class T> OrbitalHessian<T>::OrbitalHessian(const Reference& ref, const
     const auto partners=itsRef.Partners(*itsRule);
     for (size_t b=0; b<partners.size(); ++b)
         if (partners[b]!=b) throw std::logic_error("Response::OrbitalHessian: a block is not its own partner under the Invariant rule");
-    itsGap.resize(itsRot.size());
-    for (size_t k=0; k<itsRot.size(); ++k) itsGap[k]=itsRot[k].gap;
+    if (kind==RotationKind::SpinPolarising && kPerRotation!=1)
+        throw std::invalid_argument("Response::OrbitalHessian: the spin-polarising rotations are built for real blocks only (molecules, M5)");
+    itsGap.resize(Dimension());
+    for (size_t k=0; k<itsRot.size(); ++k) for (size_t c=0; c<kPerRotation; ++c) itsGap[k*kPerRotation+c]=itsRot[k].gap;
 }
 
 template <class T> vec_t<double> OrbitalHessian<T>::Apply(const vec_t<double>& y, double) const
 {
-    if (y.size()!=itsRot.size()) throw std::invalid_argument("Response::OrbitalHessian::Apply: the vector does not match the rotations");
+    if (y.size()!=Dimension()) throw std::invalid_argument("Response::OrbitalHessian::Apply: the vector does not match the rotations");
     if (itsKind==RotationKind::SpinPolarising) return ApplySpinPolarising(y);
+    // y_k = p + i q (q = 0 on a real block).  δD_ai = sqrt(w) y_k / w_b and δD_ia = its conjugate (the Hermitian partner).  Then
+    // Re( conj(δF_ai) y_k ) = Re δF_ai p + Im δF_ai q, so (Hy) is (gap p + sqrt(w) Re δF_ai, gap q + sqrt(w) Im δF_ai).
     BlockPairs dD;
     for (size_t b=0; b<itsRef.NumBlocks(); ++b) dD.m.emplace_back(itsRef.NumOrbitals(b), itsRef.NumOrbitals(b), dcmplx(0.0));
     for (size_t k=0; k<itsRot.size(); ++k)
     {
         const auto& r=itsRot[k];
-        const double v=std::sqrt(r.weight)*y[k]/itsRef.Weight(r.block);
+        const dcmplx yk = kPerRotation==2 ? dcmplx(y[2*k], y[2*k+1]) : dcmplx(y[k], 0.0);
+        const dcmplx v=std::sqrt(r.weight)*yk/itsRef.Weight(r.block);
         dD.m[r.block](r.a, r.i)+=v;
-        dD.m[r.block](r.i, r.a)+=v;   // Hermitian (real here): the (i, a) partner of the rotation
+        dD.m[r.block](r.i, r.a)+=std::conj(v);   // Hermitian: the (i, a) partner of the rotation
     }
     const BlockPairs dF=InducedFockMO(itsFrame, itsK, dD, itsRule);
     itsApplications++;
@@ -54,7 +59,13 @@ template <class T> vec_t<double> OrbitalHessian<T>::Apply(const vec_t<double>& y
     for (size_t k=0; k<itsRot.size(); ++k)
     {
         const auto& r=itsRot[k];
-        Hy[k]=r.gap*y[k]+std::sqrt(r.weight)*dF.m[r.block](r.a, r.i).real();
+        const dcmplx f=dF.m[r.block](r.a, r.i);
+        if constexpr (kPerRotation==2)
+        {
+            Hy[2*k]  =r.gap*y[2*k]  +std::sqrt(r.weight)*f.real();
+            Hy[2*k+1]=r.gap*y[2*k+1]+std::sqrt(r.weight)*f.imag();
+        }
+        else Hy[k]=r.gap*y[k]+std::sqrt(r.weight)*f.real();
     }
     return Hy;
 }
@@ -89,13 +100,20 @@ template <class T> vec_t<double> OrbitalHessian<T>::ApplySpinPolarising(const ve
 
 template <class T> RotationShare OrbitalHessian<T>::Dominant(const vec_t<double>& y) const
 {
-    if (y.size()!=itsRot.size()) throw std::invalid_argument("Response::OrbitalHessian::Dominant: the vector does not match the rotations");
-    double tot=0.0; size_t best=0;
-    for (size_t k=0; k<y.size(); ++k) { tot+=y[k]*y[k]; if (std::abs(y[k])>std::abs(y[best])) best=k; }
+    if (y.size()!=Dimension()) throw std::invalid_argument("Response::OrbitalHessian::Dominant: the vector does not match the rotations");
+    double tot=0.0, bestW=-1.0; size_t best=0;
+    for (size_t k=0; k<itsRot.size(); ++k)
+    {
+        double wk=0.0;
+        for (size_t c=0; c<kPerRotation; ++c) wk+=y[k*kPerRotation+c]*y[k*kPerRotation+c];
+        tot+=wk;
+        if (wk>bestW) { bestW=wk; best=k; }
+    }
     const auto& r=itsRot[best];
-    return {itsRef.BlockIrrep(r.block), r.a, r.i, tot>0.0 ? y[best]*y[best]/tot : 0.0};
+    return {itsRef.BlockIrrep(r.block), r.a, r.i, tot>0.0 ? bestW/tot : 0.0};
 }
 
 template class OrbitalHessian<double>;
+template class OrbitalHessian<dcmplx>;
 
 } // namespace

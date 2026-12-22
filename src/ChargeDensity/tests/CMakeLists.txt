@@ -27,6 +27,6 @@ target_include_directories(UTChargeDensity SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   
 
 # qcLattice_BS supplies the plane-wave block (SeedCD); qcChargeDensity the density types.
 # lapack/blas resolve the linear-algebra symbols qcBasisSet/qcLASolver pull in transitively.
-target_link_libraries(UTChargeDensity PRIVATE qcChargeDensity qcLattice_BS lapack blas gtest)
+target_link_libraries(UTChargeDensity PRIVATE qcChargeDensity qcLattice_BS lapack blas qcTesting gtest)
 
 qchem_discover_tests(UTChargeDensity)

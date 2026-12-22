@@ -8,5 +8,5 @@ target_include_directories(UTOptimize PRIVATE
     ${QCHEM_GTEST_INCLUDE}
 )
 target_include_directories(UTOptimize SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
-target_link_libraries(UTOptimize PRIVATE qcOptimize gtest)
+target_link_libraries(UTOptimize PRIVATE qcOptimize qcTesting gtest)
 qchem_discover_tests(UTOptimize)

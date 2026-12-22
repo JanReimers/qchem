@@ -10,6 +10,7 @@ import qchem.Hamiltonian.Factory;
 import qchem.DispersionPolicy;
 import qchem.Deck;
 import qchem.Policy;
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using qchem::deck::json;
@@ -105,7 +106,8 @@ TEST(Dispersion, ASolidRunAddsEdispToItsEnergyForceAndStressAndNothingElse)
     auto run=[&](const char* disp)
     {
         deck::RunSpec spec; deck::FromJson(deckWith(disp), spec);
-        const fs::path dir=fs::temp_directory_path()/("qchem_ut_d3_"+std::string(disp[0]=='n' ? "off" : "on")+"_"+std::to_string(::getpid()));
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const fs::path dir=scratch.Path()/("qchem_ut_d3_"+std::string(disp[0]=='n' ? "off" : "on"));
         fs::remove_all(dir);
         deck::Provenance pv; pv.codeVersion="ut";
         const auto out=deck::Run(spec, pv, dir);
