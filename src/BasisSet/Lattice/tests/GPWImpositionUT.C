@@ -25,7 +25,7 @@ TEST(GPWImposition, AHandedInImpositionBuildsTheSameIBZAndAMismatchIsRefused)
     const Lattice_3D lat(cell, ivec3_t(2,2,2));
     const std::shared_ptr<const Real_BS> mol(BasisSet::Gaussian::Factory(BasisSetData::SIPP, lat.GetStructure().get(),
                                              BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-    BasisSet::Lattice::GPWParams p{.densityEcut=0.0, .imposeSymmetry=true};
+    BasisSet::Lattice::GPWParams p{.densityEcut=0.0, .imposeSymmetry=true, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()};
     const std::unique_ptr<BasisSet::Complex_BS> own(BasisSet::Lattice::GPWFactory(lat, mol, MakeMeshMaker(lat.GetUnitCell()), p));
 
     p.imposition=std::make_shared<const CrystalImposition>(ResolveImposition(lat, {.imposeSymmetry=true, .freeMeshInvariant=p.freeMeshInvariant}));

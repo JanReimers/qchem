@@ -21,7 +21,7 @@ export import qchem.ReciprocalLattice;   // ReciprocalLattice / UnitCell (the B 
 export import qchem.BasisSet.PairProjection;   // ΔG_Map, PairProjection
 export import qchem.BasisSet.G_FieldEvaluator;  // the abstract grid-engine seam PW_Evaluator implements
 export import qchem.BasisSet.G_RasterSpectralDerivative;   // the raster's spectral gradient / divergence (GGA on the uniform XC grid)
-import qchem.BasisSet.PlaneWave.Evaluators.PeriodicGrid; // the shared FFT/Poisson grid engine (held, delegated to)
+export import qchem.Mesh.RasterGrid;     // the r-grid object a grid evaluator is BUILT FROM, and the registry (S3b, qcMesh)
 import qchem.Types;                      // ivec3_t, rvec3_t, rvec_t, rvec3vec_t, cvec_t, cvec3vec_t, chmat_t, dcmplx
 import qchem.Structure;                  // Structure, Atom (MakeFourierDensity's structure-factor sum)
 
@@ -71,7 +71,7 @@ enum class RasterFields { HartreeXC, HartreeOnly };
 
 //! \brief The ORBITAL evaluator of a plane-wave block: holds \f$(B,k,E_{cut},\{G\})\f$ and answers the per-k,
 //! orbital questions -- evaluate a wave at \a r, the overlap/kinetic/nuclear/potential matrices, the D-free
-//! 3-centre tensors.  It is GRID-FREE by design: the FFT/Poisson density grid (a stored \c PeriodicGridEvaluator)
+//! 3-centre tensors.  It is GRID-FREE by design: the FFT/Poisson density grid (a stored \c qcMesh::RasterGrid)
 //! lives on \c PW_Grid_Evaluator below, carried only by the auxiliary density/fit basis -- so an orbital block
 //! never drags the grid it does not use (and GPW's Gaussian orbital evaluator, a grid-free sibling, reuses that
 //! same grid for its density).  A concrete IBS derives this as a base subobject and the Lattice::*_IBS mixins
@@ -149,7 +149,7 @@ private:
 public:
 
     // --- FFT grid RESOLUTION N (derived from THIS block's {G}); the grid ITSELF (the FFT quadrature) is on
-    //     PW_Grid_Evaluator, which sizes its PeriodicGridEvaluator from FFTGrid() below. ---
+    //     PW_Grid_Evaluator, which is built FROM the r-grid object on FFTGrid() below. ---
     ivec3_t AutoGrid() const;   //!< divisions per the RasterPolicy: 4m+1 (AliasFree) / 2m+1 (BallOnly), or per the stated NyquistRaster
     ivec3_t FFTGrid()  const;   //!< AutoGrid padded to 5-smooth numbers (the mixed-radix FFT menu)
     RasterPolicy Raster() const {return itsRaster;}   //!< the FFT-raster policy (printed by ReportGrids)
@@ -186,7 +186,7 @@ ivec3_t PredictFFTGrid(const ReciprocalLattice& recip, double Ecut, NyquistRaste
 ivec3_t PredictFFTGrid(const ReciprocalLattice& recip, double Ecut, StatedRaster raster);
 
 //! \brief The DENSITY/FIT evaluator: a \c PW_Evaluator PLUS the FFT/Poisson grid (a held, k-independent
-//! \c PeriodicGridEvaluator) and the \c G_FieldEvaluator face.  The auxiliary density/potential fit basis
+//! \c qcMesh::RasterGrid) and the \c G_FieldEvaluator face.  The auxiliary density/potential fit basis
 //! (\c PlaneWaveFit_IBS) carries THIS; the orbital basis carries the grid-free \c PW_Evaluator.  (GPW's
 //! density grid is a \c PW_Grid_Evaluator too -- the density lives on a plane-wave grid whatever the orbitals
 //! are -- so this is shared across the plane-wave and GPW density paths.)  The grid virtuals delegate to the
@@ -201,19 +201,14 @@ class PW_Grid_Evaluator
     , public virtual G_RasterSpectralDerivative   // the spectral gradient / divergence on my raster (GGA on the uniform XC grid)
 {
 public:
-    PW_Grid_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut,
-                      RasterPolicy raster = RasterPolicy::AliasFree)
-        : PW_Evaluator(recip, k, Ecut, raster)
-        , itsGrid(std::make_shared<const PeriodicGridEvaluator>(recip, Volume(), FFTGrid())) {}
-    PW_Grid_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut, NyquistRaster raster)
-        : PW_Evaluator(recip, k, Ecut, raster)
-        , itsGrid(std::make_shared<const PeriodicGridEvaluator>(recip, Volume(), FFTGrid())) {}
-    PW_Grid_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut, StatedRaster raster)
-        : PW_Evaluator(recip, k, Ecut, raster)
-        , itsGrid(std::make_shared<const PeriodicGridEvaluator>(recip, Volume(), FFTGrid())) {}
-    PW_Grid_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut, CubeRaster raster)
-        : PW_Evaluator(recip, k, Ecut, raster)
-        , itsGrid(std::make_shared<const PeriodicGridEvaluator>(recip, Volume(), FFTGrid())) {}
+    //! \brief A grid evaluator BUILT FROM the r-grid object it is handed (GridOwnershipDesign S3b): \a ball is the plane-wave set (its
+    //! \f$\{G\}\f$, which ANSWERS the raster it requires, \c FFTGrid()), \a grid the policy layer's r-grid object on that raster
+    //! (\c qcMesh::RasterGridRegistry).  It never builds or resizes a grid.  THROWS when \a grid is null or is not on \a ball's cell and raster.
+    PW_Grid_Evaluator(const PW_Evaluator& ball, std::shared_ptr<const qcMesh::RasterGrid> grid);
+    //! The same, the r-grid object asked of \a grids for \a ball's answer (one object per distinct raster).
+    PW_Grid_Evaluator(const PW_Evaluator& ball, qcMesh::RasterGridRegistry& grids) : PW_Grid_Evaluator(ball, RasterOf(ball, grids)) {}
+    //! The r-grid object \a ball requires, asked of \a grids: the cell handed over as its matrices (qcMesh imports no lattice).
+    static std::shared_ptr<const qcMesh::RasterGrid> RasterOf(const PW_Evaluator& ball, qcMesh::RasterGridRegistry& grids);
 
     //! \copydoc BasisSet::G_PoissonKernel::CoulombKernel
     //! The lattice metric owns the physics; this is the fit basis's seam onto it.
@@ -255,9 +250,11 @@ public:
     //! \c G_RasterTransform face's quadrature.  Algebraically \c qcMesh::Integrate over \c Mesh(); kept as
     //! this summation order because the periodic energies are pinned to 10 digits against it.
     double   Integral   (const rvec_t& f) const override        {return itsGrid->Integral(f);}
-    //! Forward the construction-time grid announcement to the engine (non-virtual -- reporting is the
-    //! owning fit basis's own act, not a G_FieldEvaluator capability).
-    void     AnnounceGrid(const std::string& role) const        {itsGrid->AnnounceGrid(role);}
+    //! \brief Announce THIS grid into the run report as \c <role>, one level into the caller's context -- \f$N\f$, total points, and
+    //! the real-space spacing \f$\Delta r_i=|a_i|/N_i\f$ (a.u.).  Called by the OWNING fit basis at ITS construction with the role its
+    //! factory knows ("vxcFitGrid" / "densityFit") -- providers self-report; no external trigger (user ruling 2026-08-16).  Non-virtual:
+    //! reporting is the owning fit's own act, not a G_FieldEvaluator capability.  The cell does the formatting (UnitCell is the one owner).
+    void     AnnounceGrid(const std::string& role) const;
     double   EvalField        (const ΔG_Map& c, const rvec3_t& r) const override {return itsGrid->EvalField(c,r);}
     rvec3_t  EvalFieldGradient(const ΔG_Map& c, const rvec3_t& r) const override {return itsGrid->EvalFieldGradient(c,r);}
     //! Gather \f$c(G)=\tilde V(G)\f$ over this evaluator's \f$\{G\}\f$ (the fitted field for op(r) plotting).
@@ -269,7 +266,7 @@ public:
                           const std::function<double(int Z, double g2)>& formFactor) const override;
 
 private:
-    std::shared_ptr<const PeriodicGridEvaluator> itsGrid; //!< FFT/Poisson grid (B, Omega, N); shareable across k
+    std::shared_ptr<const qcMesh::RasterGrid> itsGrid; //!< the r-grid object (A, B, Omega, N); shared across k and fits (S3b)
 };
 
 } //namespace

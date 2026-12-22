@@ -79,8 +79,8 @@ struct Rig
         cell.AddAtom(14, {0.5,0.5,0.5});
         namespace M = qchem::BasisSet::Gaussian;
         mol.reset(M::Factory(M::BasisSetData::SIPP, &cell, M::Engine::MnD, M::Angular::Cartesian));
-        cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(3,1,1), ivec3_t(1,0,0), mol, ecut);
-        re=std::make_unique<M::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, ecut);
+        cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(3,1,1), ivec3_t(1,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), ecut);
+        re=std::make_unique<M::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), ecut);
         fb.reset(cx->CreateVxcFitBasisSet(&cell, {}));
         sampler=ChargeDensity::MakeDensityGradientSampler(fb);
     }

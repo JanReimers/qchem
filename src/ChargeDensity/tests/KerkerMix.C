@@ -145,7 +145,7 @@ TEST(KerkerMix, APeriodicBlockDensitysGradientIsTheFiniteDifferenceOfItsValues)
     UnitCell   cell(6.0);
     cell.AddAtom(14, rvec3_t(0,0,0));
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0));
+    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0, std::make_shared<qcMesh::RasterGridRegistry>()));
     const auto* ftbs = dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx>*>((*bs)[0]);
     ASSERT_TRUE(ftbs);
     const size_t n=ftbs->GetNumFunctions();
@@ -229,7 +229,7 @@ TEST(MixerLineage, CompositeRefusesALeafPartner)
     UnitCell   cell(10.0);
     cell.AddAtom(14, rvec3_t(0,0,0));
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0));
+    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0, std::make_shared<qcMesh::RasterGridRegistry>()));
     const auto* ftbs = dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx>*>((*bs)[0]);
     ASSERT_TRUE(ftbs);
     const size_t n=ftbs->GetNumFunctions();
@@ -251,7 +251,7 @@ TEST(CompositeChannels, TheMaxDensityChangeKeepsANaNElementAndANaNBlock)
     UnitCell   cell(10.0);
     cell.AddAtom(14, rvec3_t(0,0,0));
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0));
+    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0, std::make_shared<qcMesh::RasterGridRegistry>()));
     const auto* ftbs = dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx>*>((*bs)[0]);
     ASSERT_TRUE(ftbs);
     const size_t n=ftbs->GetNumFunctions();
@@ -327,7 +327,7 @@ struct MnBox
     const qchem::ChargeDensity::SeedKey key{"LDA", {{25,7}}};   //!< the library holds Mn q7 AND q15: name the variant
     MnBox() : lat((cell.AddAtom(25, rvec3_t(0.5,0.5,0.5)), cell), ivec3_t(1,1,1))
             , st(lat.GetStructure())
-            , bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, /*Ecut*/4.0))
+            , bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, /*Ecut*/4.0, std::make_shared<qcMesh::RasterGridRegistry>()))
             , fitCD(bs->CreateCDFitBasisSet (st.get(), {}))
             , fitSF(BasisSet::ProjectionFaceOf(fitCD))
     {}
@@ -596,7 +596,7 @@ TEST(LinearMixer, ARetractionNeverShrinksTheStepBelowTheFloor)
     UnitCell   cell(10.0);
     cell.AddAtom(14, rvec3_t(0,0,0));
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0));
+    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0, std::make_shared<qcMesh::RasterGridRegistry>()));
     const auto* ftbs = dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx>*>((*bs)[0]);
     ASSERT_TRUE(ftbs);
     const size_t n=ftbs->GetNumFunctions();

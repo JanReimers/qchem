@@ -34,7 +34,10 @@ enum class Type { PW };
 //!   generalises this to the full BZ k-list (intended to be the only k-loop in the framework).
 //! \param siteSpins a MAGNETIC decoration (+1/-1/0 per site) to IMPOSE as a Shubnikov group on the Γ block, by the
 //!   (D↑, D↓) pair projection (\c Symmetry::ProjectSpinPair over the block's representation, OpenWork §2 PW-5); {} = a free run.  Γ-only.
-Complex_BS* Factory(Type type, const ::qchem::Lattice_3D& lat, double Ecut, const std::vector<int>& siteSpins={});
+//! \param rasterGrids the point's r-grid registry (GridOwnershipDesign S3b), DEMANDED (null throws): the set's density and Vxc fits take
+//!   the r-grid object on their rasters from it, so a run's fits on one ball share one.  A caller that is its own point makes one.
+Complex_BS* Factory(Type type, const ::qchem::Lattice_3D& lat, double Ecut, std::shared_ptr<qcMesh::RasterGridRegistry> rasterGrids,
+                    const std::vector<int>& siteSpins={});
 
 //! \brief Build a GPW basis (periodic Gaussians on the lattice) over \a lat from a molecular Gaussian basis
 //! \a mol built on the cell's atoms, at density-collocation cutoff \a densityEcut.
@@ -150,6 +153,10 @@ struct GPWParams
     //! (the default): each block builds its own, as before.
     std::shared_ptr<Gaussian::SeparablePPStore> kbStore = {};
     std::shared_ptr<Gaussian::LocalPPLongStore> longStore = {};
+    //! The point's r-grid registry (GridOwnershipDesign S3b): the ladder's levels take their r-grid objects from it, so the references a
+    //! raster pilot builds at this point share every raster they have in common.  REQUIRED whenever the factory builds a ladder with a density tier (no
+    //! \c ladder handed in): null is refused, never replaced by a private one.  A caller that is its own point makes one.
+    std::shared_ptr<qcMesh::RasterGridRegistry> rasterGrids = {};
 };
 //! The struct-parameter factory (preferred surface; the positional overload above forwards here).
 //! \a meshMaker: the maker over \a lat's cell (the point's \c StructureMeshMaker<UnitCell>, V-MESH-FACTORY §4.4), shared by every k-block

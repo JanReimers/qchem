@@ -32,7 +32,7 @@ TEST(DensityVersion, DistinctAndMonotonicAcrossKinds)
     UnitCell   cell(10.0);
     cell.AddAtom(14, rvec3_t(0,0,0));            // Si (Z=14)
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0));
+    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0, std::make_shared<qcMesh::RasterGridRegistry>()));
     const auto* ftbs = dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx>*>((*bs)[0]);
     ASSERT_TRUE(ftbs);
 
@@ -42,7 +42,7 @@ TEST(DensityVersion, DistinctAndMonotonicAcrossKinds)
     FiniteIrrepCD     a;                                          v.push_back(a.Version());
     NumericCD c1(8.0, OnePoint);                                   v.push_back(c1.Version());
     FiniteIrrepCD     b;                                         v.push_back(b.Version());
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(ftbs->CreateCDFitBasisSet(lat.GetStructure().get(), {}));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(bs->CreateCDFitBasisSet(lat.GetStructure().get(), {}));   // the whole set: its point's r-grid registry (S3b)
     SeedCD     f(fb, lat.GetUnitCell(), "LDA");    v.push_back(f.Version());
     NumericCD c2(4.0, OnePoint);                                   v.push_back(c2.Version());
 
@@ -81,7 +81,7 @@ TEST(DensityPin28, OnlyADensityMatrixHasNoFitComponent)
     UnitCell   cell(10.0);
     cell.AddAtom(14, rvec3_t(0,0,0));
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0));
+    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0, std::make_shared<qcMesh::RasterGridRegistry>()));
     const auto* ftbs = dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx>*>((*bs)[0]);
     ASSERT_TRUE(ftbs);
     const auto OnePoint=std::make_shared<const qcMesh::Mesh>(rvec3vec_t{rvec3_t(0,0,0)}, rvec_t(1,1.0));
@@ -95,7 +95,7 @@ TEST(DensityPin28, OnlyADensityMatrixHasNoFitComponent)
     EXPECT_TRUE(composite.HasNoFitComponent()) << "a composite of density matrices forwards their answer";
     NumericCD numeric(8.0, OnePoint);
     EXPECT_FALSE(numeric.HasNoFitComponent()) << "a numeric density keeps the fail-closed default";
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(ftbs->CreateCDFitBasisSet(lat.GetStructure().get(), {}));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(bs->CreateCDFitBasisSet(lat.GetStructure().get(), {}));   // the whole set: its point's r-grid registry (S3b)
     SeedCD seed(fb, lat.GetUnitCell(), "LDA");
     EXPECT_FALSE(seed.HasNoFitComponent()) << "the seed is a fitted density";
 }

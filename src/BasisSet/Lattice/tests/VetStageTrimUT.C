@@ -49,7 +49,7 @@ UnitCell TwoNa(double a)
 //! How many AOs the ortho step would drop, summed over every k-block of the full mesh.
 size_t OrthoDrops(const Lattice_3D& lat, std::shared_ptr<const Real_BS> mol)
 {
-    std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::GPWFactory(lat, mol, MakeMeshMaker(lat.GetUnitCell()), {}));
+    std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::GPWFactory(lat, mol, MakeMeshMaker(lat.GetUnitCell()), {.rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()}));
     auto* imp=dynamic_cast<const BasisSet::BasisSetImp<dcmplx>*>(bs.get());
     size_t n=0;
     for (size_t i=0;i<bs->GetNumIBS();++i)

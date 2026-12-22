@@ -97,7 +97,8 @@ public:
     //!        here).  STEP 1 states it as this one number; step 2 replaces it with the PP set's own resolution answer, combined with
     //!        the basis's (the PP sharper than the orbital basis is exactly what it must size).
     GpwRasterLadder(const UnitCell& cell, const Resolution& resolution, double resolutionEps, double densityEcut, double cutoffFactor,
-                    double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol, double ppSharpness=0.0);
+                    double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol,
+                    std::shared_ptr<qcMesh::RasterGridRegistry> grids, double ppSharpness=0.0);
 
     //! \brief THE SIZES this constructor would build, from the same arguments, WITHOUT building a level (\c RasterLadderSizes): the same
     //! level plan (\c PlanLevels), each level's divisions from \c PlaneWave::PredictFFTGrid.  The ladder the constructor builds is
@@ -222,6 +223,12 @@ private:
     GPWTolerances itsTol;
     double        itsL0Ecut=0.0;    //!< L0's cutoff (the auto floor, or the stated densityEcut); 0: the DFT tier is off
     bool          itsL0Rung=false;  //!< a completion rung sits above L0 (L0's pair cap is then the relative rule's, not every pair's)
+    //! The point's r-grid registry (GridOwnershipDesign S3b): every level's r-grid object comes from it, so a level on a raster another
+    //! ladder (a pilot reference, a V_loc long sub-ladder) already holds shares that object.  Required, never null.
+    //! The point's r-grid registry the levels' r-grid objects come from.  DEMANDED by a ladder with a density tier (the constructor
+    //! refuses a null one); a ladder with none (densityEcut 0: the analytic vet, an A1 fit block) builds no raster and may carry none.
+    std::shared_ptr<qcMesh::RasterGridRegistry> itsGrids;
+    qcMesh::RasterGridRegistry& Grids() const;   //!< \c itsGrids, or a throw naming the missing registry
     std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> itsGrid;
     RasterLevels  itsLevels;
     InstanceToken itsInstance;
@@ -230,8 +237,10 @@ private:
 //! \brief Build a ladder over \a cell from \a mol's one Gaussian orbital block (its \c MakeResolution).  The one place a ladder is made
 //! from a molecular basis: \c BasisSet::Lattice::MakeRasterLadder (per geometry point) and a bare block's convenience ctor both call it.
 //! Throws if \a mol has more than one orbital block, or none that is Gaussian.
+//! \a grids: the point's r-grid registry, DEMANDED by a ladder with a density tier (null throws): its levels' r-grid objects come from it.  A caller that is its own point
+//! (a unit test, a bare block) makes one.
 std::shared_ptr<const GpwRasterLadder> MakeRasterLadder(const UnitCell& cell, const Real_BS& mol, const RasterLadderInputs& in,
-                                                        double ppSharpness=0.0);
+                                                        std::shared_ptr<qcMesh::RasterGridRegistry> grids, double ppSharpness=0.0);
 //! \brief The SIZES \c MakeRasterLadder would build (\c GpwRasterLadder::PredictSizes), from the same inputs, building no level.
 RasterLadderSizes PredictRasterLadderSizes(const UnitCell& cell, const Real_BS& mol, const RasterLadderInputs& in);
 

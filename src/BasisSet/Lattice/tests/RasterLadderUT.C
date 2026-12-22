@@ -36,8 +36,9 @@ std::shared_ptr<const Real_BS> Mol(BasisSetData d, const Structure& st)
 }
 
 //! Every level the ladder files (grids.ladder) is its own: FFT divisions, cutoff (bitwise), |{G}| and role.
-void ExpectSameLadder(const Lattice_3D& lat, std::shared_ptr<const Real_BS> mol, const BasisSet::Lattice::GPWParams& p, const std::string& name)
+void ExpectSameLadder(const Lattice_3D& lat, std::shared_ptr<const Real_BS> mol, BasisSet::Lattice::GPWParams p, const std::string& name)
 {
+    if (!p.rasterGrids) p.rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>();   // the test is its own point
     const auto ladder=BasisSet::Lattice::MakeRasterLadder(lat, mol, p);
     report::json filed;
     {
@@ -127,7 +128,7 @@ TEST(RasterLadder, ABoxedMoleculeAndTheLadderKnobsFileTheirLevels)
     const auto mol=Mol(BasisSetData::VALENCE_LOWQ_SR, *lat.GetStructure());
     ExpectSameLadder(lat, mol, {.densityEcut=40.0}, "O2 box Ecut 40");
     ExpectSameLadder(lat, mol, {.densityEcut=40.0, .ladderFactor=3.0}, "O2 box progression 3");
-    BasisSet::Lattice::GPWParams mg{.densityEcut=40.0};
+    BasisSet::Lattice::GPWParams mg{.densityEcut=40.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()};
     mg.tol.mgridEcuts={13.33, 4.444};
     ExpectSameLadder(lat, mol, mg, "O2 box mgridEcuts");
 }
@@ -138,7 +139,7 @@ TEST(RasterLadder, TheRungOnAMultipleOfL0FilesItsLevels)
     const auto cell=SiDiamond();
     const Lattice_3D g(cell, ivec3_t(1,1,1));
     const auto mol=Mol(BasisSetData::SIPP, *g.GetStructure());
-    BasisSet::Lattice::GPWParams c{.densityEcut=20.0};
+    BasisSet::Lattice::GPWParams c{.densityEcut=20.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()};
     c.tol.xcRungFeed=BasisSet::Gaussian::XCRungFeed::RungMultiple;
     ASSERT_TRUE(BasisSet::Lattice::MakeRasterLadder(g, mol, c)->DensityRungShape().HasRung()) << "the case must carry a completion rung";
     ExpectSameLadder(g, mol, c, "Si Γ Ecut 20, rung C");
@@ -178,7 +179,7 @@ TEST(RasterLadder, NoDensityGridMeansNoLadder)
 {
     const auto cell=SiDiamond();
     const Lattice_3D lat(cell, ivec3_t(1,1,1));
-    const auto ladder=BasisSet::Lattice::MakeRasterLadder(lat, Mol(BasisSetData::SIPP, *lat.GetStructure()), {.densityEcut=0.0});
+    const auto ladder=BasisSet::Lattice::MakeRasterLadder(lat, Mol(BasisSetData::SIPP, *lat.GetStructure()), {.densityEcut=0.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()});
     EXPECT_FALSE(ladder->DensityGrid());
     EXPECT_THROW((void)ladder->Levels(), std::logic_error);
 }
@@ -190,13 +191,50 @@ TEST(RasterLadder, AHandedInLadderIsSharedAndAMismatchIsRefused)
     const auto cell=SiDiamond();
     const Lattice_3D k(cell, ivec3_t(2,2,2));
     const auto mol=Mol(BasisSetData::SIPP, *k.GetStructure());
-    BasisSet::Lattice::GPWParams p{.densityEcut=20.0};
+    BasisSet::Lattice::GPWParams p{.densityEcut=20.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()};
     p.ladder=BasisSet::Lattice::MakeRasterLadder(k, mol, p);
     std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::GPWFactory(k, mol, MakeMeshMaker(k.GetUnitCell()), p));
     EXPECT_GT(bs->GetNumIBS(), 1u);
     BasisSet::Lattice::GPWParams q=p;
     q.densityEcut=30.0;                           // the params now state another ball than the ladder was built for
     EXPECT_THROW(std::unique_ptr<BasisSet::Complex_BS>(BasisSet::Lattice::GPWFactory(k, mol, MakeMeshMaker(k.GetUnitCell()), q)), std::invalid_argument);
+}
+
+//! THE POINT'S r-GRID REGISTRY (GridOwnershipDesign S3b): two ladders handed one registry share the r-grid OBJECT of every raster they have in
+//! common, and a ladder on another ball builds only the rasters it does not share.  The levels' rasters are each ladder's own (the sharing
+//! changes no division), a ladder on a registry of its own builds the same rasters, and a ladder handed no registry is refused (never given
+//! a private one in silence).
+TEST(RasterLadder, LaddersOnOneRegistryShareTheRGridObjectOfEachRaster)
+{
+    const auto cell=SiDiamond();
+    const Lattice_3D g(cell, ivec3_t(1,1,1));
+    const auto mol=Mol(BasisSetData::SIPP, *g.GetStructure());
+    auto grids=std::make_shared<qcMesh::RasterGridRegistry>();
+    BasisSet::Lattice::GPWParams p{.densityEcut=20.0};
+    p.rasterGrids=grids;
+    const auto a=BasisSet::Lattice::MakeRasterLadder(g, mol, p);
+    const size_t built=grids->Builds();
+    std::set<std::array<int,3>> distinct;
+    for (const ivec3_t& n : a->Levels().N) distinct.insert({n.x, n.y, n.z});
+    EXPECT_EQ(built, distinct.size()) << "one r-grid object per distinct raster of the ladder";
+    const auto b=BasisSet::Lattice::MakeRasterLadder(g, mol, p);   // a pilot reference at the run's rasters
+    EXPECT_EQ(grids->Builds(), built) << "a second ladder on the same rasters builds no r-grid object";
+    ASSERT_EQ(a->Levels().levels.size(), b->Levels().levels.size());
+    for (size_t l=0; l<a->Levels().levels.size(); l++)
+        EXPECT_EQ(&a->Levels().levels[l]->GridPoints(), &b->Levels().levels[l]->GridPoints()) << "L" << l << ": the same r-grid object";
+    BasisSet::Lattice::GPWParams q=p;
+    q.densityEcut=40.0;                           // another ball: a finer L0, the coarse levels possibly shared
+    const auto c=BasisSet::Lattice::MakeRasterLadder(g, mol, q);
+    std::set<std::array<int,3>> all=distinct;
+    for (const ivec3_t& n : c->Levels().N) all.insert({n.x, n.y, n.z});
+    EXPECT_EQ(grids->Builds(), all.size()) << "the other ball built only the rasters the first ladder did not have";
+    EXPECT_THROW((void)BasisSet::Lattice::MakeRasterLadder(g, mol, {.densityEcut=20.0}), std::invalid_argument) << "no registry: refused";
+    const auto own=BasisSet::Lattice::MakeRasterLadder(g, mol, {.densityEcut=20.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()});   // its own point
+    for (size_t l=0; l<a->Levels().levels.size(); l++)
+    {
+        const ivec3_t na=a->Levels().N[l], no=own->Levels().N[l];
+        EXPECT_TRUE(na.x==no.x && na.y==no.y && na.z==no.z) << "L" << l << ": the registry changes no raster";
+    }
 }
 
 //! V_loc long's audit row is the LADDER's: present exactly when it was sized for a local PP with a closed Gaussian sharpness, and a
@@ -209,8 +247,9 @@ TEST(RasterLadder, VlocLongsAuditIsAFunctionOfTheLadderAndThePP)
     const auto gth=Pseudopotential::GetGTH("Si","LDA",4);
     const double beta=BasisSet::Gaussian::LocalPPSharpness(*lat.GetStructure(), gth.local);
     ASSERT_GT(beta, 0.0) << "the Si GTH local has a closed Gaussian short part";
-    const auto bare =BasisSet::Lattice::MakeRasterLadder(lat, mol, {.densityEcut=20.0});
-    const auto sized=BasisSet::Lattice::MakeRasterLadder(lat, mol, {.densityEcut=20.0}, beta);
+    const BasisSet::Lattice::GPWParams p{.densityEcut=20.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()};
+    const auto bare =BasisSet::Lattice::MakeRasterLadder(lat, mol, p);
+    const auto sized=BasisSet::Lattice::MakeRasterLadder(lat, mol, p, beta);
     EXPECT_EQ(bare ->DeliveredRasterVerdicts().size(), 1u) << "no PP sharpness: the density row only";
     const auto v=sized->DeliveredRasterVerdicts();
     ASSERT_EQ(v.size(), 2u);
@@ -240,7 +279,7 @@ TEST(RasterLadder, AStrainedCellCarryingTheReferencesSizingBoxKeepsEverySet)
     EXPECT_TRUE(strained.MakeReciprocal().HasSizingCell()) << "the reciprocal box carries the sizing box on";
 
     const Lattice_3D lr(ref, ivec3_t(1,1,1)), ls(strained, ivec3_t(1,1,1)), lp(plain, ivec3_t(1,1,1));
-    const BasisSet::Lattice::GPWParams p{.densityEcut=20.0};
+    const BasisSet::Lattice::GPWParams p{.densityEcut=20.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()};
     const auto Lref=BasisSet::Lattice::MakeRasterLadder(lr, Mol(BasisSetData::SIPP, *lr.GetStructure()), p);
     const auto Lstr=BasisSet::Lattice::MakeRasterLadder(ls, Mol(BasisSetData::SIPP, *ls.GetStructure()), p);
     const auto Lpln=BasisSet::Lattice::MakeRasterLadder(lp, Mol(BasisSetData::SIPP, *lp.GetStructure()), p);
@@ -255,9 +294,9 @@ TEST(RasterLadder, AStrainedCellCarryingTheReferencesSizingBoxKeepsEverySet)
     }
     EXPECT_GT(R.levels.front()->size(), Lpln->Levels().levels.front()->size()) << "the sizing box enlarges the reference's own density ball";
 
-    std::unique_ptr<BasisSet::Complex_BS> pwr(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lr, 4.0));
-    std::unique_ptr<BasisSet::Complex_BS> pws(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, ls, 4.0));
-    std::unique_ptr<BasisSet::Complex_BS> pwp(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lp, 4.0));
+    std::unique_ptr<BasisSet::Complex_BS> pwr(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lr, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
+    std::unique_ptr<BasisSet::Complex_BS> pws(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, ls, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
+    std::unique_ptr<BasisSet::Complex_BS> pwp(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lp, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
     EXPECT_EQ(pwr->GetNumIBS(), pws->GetNumIBS());
     EXPECT_EQ(pwr->GetNumFunctions(), pws->GetNumFunctions()) << "the plane-wave orbital set, frozen";
     // >=, not >: at Ecut 4 Ha Si's orbital ball has no G between r and 1.03 r (measured: 113 both); the density ball above shows growth.
@@ -311,7 +350,7 @@ double HartreeOnLevel(const BasisSet::PlaneWave::PW_Grid_Evaluator& g, const Uni
 double HartreeAnalytic(const UnitCell& cell, double p)
 {
     const ReciprocalLattice recip(cell.MakeReciprocal());
-    const BasisSet::PlaneWave::PW_Grid_Evaluator probe(recip, rvec3_t(0,0,0), 1.0);   // Volume and G = B m
+    const BasisSet::PlaneWave::PW_Evaluator probe(recip, rvec3_t(0,0,0), 1.0);        // Volume and G = B m (the ball alone)
     const double gmax=std::sqrt(2*p*45.0);                                           // e^{-G^2/2p} < 1e-19 beyond it
     const rvec3_t a1=cell.ToCartesian(rvec3_t(1,0,0)), a2=cell.ToCartesian(rvec3_t(0,1,0)), a3=cell.ToCartesian(rvec3_t(0,0,1));
     const int M1=int(std::ceil(gmax*norm(a1)/(2*Pi)))+1, M2=int(std::ceil(gmax*norm(a2)/(2*Pi)))+1, M3=int(std::ceil(gmax*norm(a3)/(2*Pi)))+1;
@@ -363,8 +402,10 @@ TEST(RasterLadder, ACubeLevelKeepsTheSharpPairsHartreeThatTheSphereDrops)
     const auto cell=NaFRocksalt();
     const ReciprocalLattice recip(cell.MakeReciprocal());
     const double p=80.0, ecut=400.0;
-    const PW_Grid_Evaluator sphere(recip, rvec3_t(0,0,0), ecut, NyquistRaster{0.0});   // the ball's own raster: 60^3 here
-    const PW_Grid_Evaluator cube  (recip, rvec3_t(0,0,0), ecut, CubeRaster{sphere.FFTGrid()});
+    qcMesh::RasterGridRegistry grids;   // the test's point: one r-grid object, shared by the sphere and the cube (one raster)
+    const PW_Grid_Evaluator sphere(PW_Evaluator(recip, rvec3_t(0,0,0), ecut, NyquistRaster{0.0}), grids);   // the ball's own raster: 60^3 here
+    const PW_Grid_Evaluator cube  (PW_Evaluator(recip, rvec3_t(0,0,0), ecut, CubeRaster{sphere.FFTGrid()}), grids);
+    EXPECT_EQ(grids.Builds(), 1u) << "the sphere and the cube are on one raster: one r-grid object (GridOwnershipDesign S3b)";
     const ivec3_t N=sphere.FFTGrid();
     ASSERT_EQ(cube.FFTGrid().x, N.x); ASSERT_EQ(cube.FFTGrid().y, N.y); ASSERT_EQ(cube.FFTGrid().z, N.z);
     EXPECT_EQ(cube.size(), size_t(N.x-1+N.x%2)*size_t(N.y-1+N.y%2)*size_t(N.z-1+N.z%2)) << "every Hermitian-paired index of the raster";
@@ -388,7 +429,7 @@ TEST(RasterLadder, CP2KCompatLevelsAreTheirRastersWholeCubes)
     const auto cell=NaFRocksalt();
     const Lattice_3D lat(cell, ivec3_t(1,1,1));
     const auto mol=Mol(BasisSetData::VALENCE_LOWQ_SR, *lat.GetStructure());
-    BasisSet::Lattice::GPWParams mg{.densityEcut=400.0};
+    BasisSet::Lattice::GPWParams mg{.densityEcut=400.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()};
     mg.tol.mgridEcuts={400.0/3, 400.0/9, 400.0/27};
     mg.tol.levelCube=true;
     ExpectSameLadder(lat, mol, mg, "NaF cube levels");

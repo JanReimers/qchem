@@ -34,7 +34,15 @@ public:
     //! for an N=(1,1,1) mesh).  The basis ctor is the sole place that enumerates k -- the framework's
     //! per-irrep loop then IS the BZ sum \f$\sum_k w_k\f$.
     //! \a siteSpins: a magnetic decoration to impose as a Shubnikov group (Γ only; {} = free) -- see \c Factory.
-    PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, const std::vector<int>& siteSpins={});
+    //! \a rasterGrids: the point's r-grid registry (GridOwnershipDesign S3b), DEMANDED: every fit this set builds takes its raster from it.
+    PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, std::shared_ptr<qcMesh::RasterGridRegistry> rasterGrids,
+                const std::vector<int>& siteSpins={});
+    //! The whole-set fit factories with the point's registry stated in the recipe (a recipe stating ANOTHER registry is refused).
+    FIT_CD_ABS<dcmplx>* CreateCDFitBasisSet (const Structure* cl, const FitRecipe& recipe) const override;
+    FIT_SF_ABS<dcmplx>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const override;
+private:
+    FitRecipe WithRasterGrids(const FitRecipe& recipe) const;
+    std::shared_ptr<qcMesh::RasterGridRegistry> itsRasterGrids;   //!< the point's (the facade's), shared with the run's other bases
     // The pair projection is \c Symmetry::ProjectSpinPair over the Γ block's \c MonomialRepresentation (V-BS-SYMMETRY S3); this set
     // only records the imposition it built the block under (\c GetImposition).
 };
@@ -56,8 +64,11 @@ public:
 // the framework's per-irrep loop (each k IS a Bloch irrep) becomes the BZ sum Sum_k w_k.  The KMesh carries
 // the points + weights (uniform 1/Nk for an unreduced grid; symmetry-reduced points/weights will plug in
 // here later).  N=(1,1,1) -> a single Gamma block.
-PW_BasisSet::PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, const std::vector<int>& siteSpins)
+PW_BasisSet::PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, std::shared_ptr<qcMesh::RasterGridRegistry> rasterGrids,
+                         const std::vector<int>& siteSpins)
+    : itsRasterGrids(std::move(rasterGrids))
 {
+    if (!itsRasterGrids) throw std::invalid_argument("PW_BasisSet: no r-grid registry was handed in (the point's; its fits' rasters come from it)");
     ReciprocalLattice recip=lat.Reciprocal();
     const ivec3_t N=lat.GetLimits();
     for (const auto& kp : lat.MakeKMesh())
@@ -84,10 +95,34 @@ PW_BasisSet::PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, const std:
     std::cout << "[symmetry] the plane-wave block imposes it by the (D_up, D_dn) pair projection" << std::endl;
 }
 
-Complex_BS* Factory(Type type, const ::qchem::Lattice_3D& lat, double Ecut, const std::vector<int>& siteSpins)
+// NOT A FALLBACK (controller question 2026-12-22, on the user's "too clever by half"): nothing here BUILDS a registry.  This basis was
+// constructed with the point's registry, the facade's (SolidCalculation, one per geometry point; the ctor throws on a null one), and this
+// writes THAT pointer into a recipe that states none, so the Hamiltonian's, the seed's and the mixer's fits share the point's grids
+// without each caller restating it.  A recipe stating a DIFFERENT registry is refused below; a bare plane-wave BLOCK's fit factories
+// (PlaneWave_IBS, RequireRasterGrids) refuse a null one.  So a caller that forgets the registry either gets the point's or an error,
+// never a private one.
+FitRecipe PW_BasisSet::WithRasterGrids(const FitRecipe& recipe) const
+{
+    if (recipe.rasterGrids && recipe.rasterGrids!=itsRasterGrids.get())
+        throw std::invalid_argument("PW_BasisSet: the fit recipe states another r-grid registry than the point's this basis was built with");
+    FitRecipe r=recipe;
+    r.rasterGrids=itsRasterGrids.get();
+    return r;
+}
+FIT_CD_ABS<dcmplx>* PW_BasisSet::CreateCDFitBasisSet(const Structure* cl, const FitRecipe& recipe) const
+{
+    return BasisSetImp<dcmplx>::CreateCDFitBasisSet(cl, WithRasterGrids(recipe));
+}
+FIT_SF_ABS<dcmplx>* PW_BasisSet::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const
+{
+    return BasisSetImp<dcmplx>::CreateVxcFitBasisSet(cl, fit, WithRasterGrids(recipe));
+}
+
+Complex_BS* Factory(Type type, const ::qchem::Lattice_3D& lat, double Ecut, std::shared_ptr<qcMesh::RasterGridRegistry> rasterGrids,
+                    const std::vector<int>& siteSpins)
 {
     assert(type==Type::PW);
-    return new PW_BasisSet(lat, Ecut, siteSpins);
+    return new PW_BasisSet(lat, Ecut, std::move(rasterGrids), siteSpins);
 }
 
 // GPW: one Bloch block of periodic Gaussians per Brillouin-zone k-point, built from the molecular basis over
@@ -171,7 +206,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         throw std::invalid_argument("GPW_BasisSet: GPWParams::ladder was built from other settings than this GPWParams states "
                                     "(densityEcut / cutoffFactor / ladderFactor / rasterFields / tol)");
     const std::shared_ptr<const Gaussian::GpwRasterLadder> ladder = p.ladder ? p.ladder
-                                                                 : Gaussian::MakeRasterLadder(lat.GetUnitCell(), *mol, LadderInputs(p));
+                                                                 : Gaussian::MakeRasterLadder(lat.GetUnitCell(), *mol, LadderInputs(p), p.rasterGrids);
     // T3 route (b) STREAM FOLD (doc/SymmetryUpgradePlan.md §6b/T3.2): on an IMPOSED Γ-ONLY run, fold the
     // shared molecular evaluator's (pair, R) collocation streams under the crystal ops -- reduced build +
     // replay (demand and per-iteration scatter/gather ÷ ~orbit factor); the existing per-iteration
@@ -261,7 +296,7 @@ std::shared_ptr<const Gaussian::GpwRasterLadder> MakeRasterLadder(const ::qchem:
                                                                   const GPWParams& p, double ppSharpness)
 {
     if (!mol) throw std::invalid_argument("MakeRasterLadder: no molecular basis");
-    return Gaussian::MakeRasterLadder(lat.GetUnitCell(), *mol, LadderInputs(p), ppSharpness);
+    return Gaussian::MakeRasterLadder(lat.GetUnitCell(), *mol, LadderInputs(p), p.rasterGrids, ppSharpness);
 }
 
 Gaussian::RasterLadderSizes PredictRasterLadderSizes(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol, const GPWParams& p)
