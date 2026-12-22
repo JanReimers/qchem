@@ -361,6 +361,9 @@ Two landings, smallest-hub-surface first, because lane H's qeCompat step (b) wai
     - One instance per fit, built where the fit is requested.  The user rejected one shared instance: a run makes several Vxc-family
       fits on different quadratures (the XC δ on `Quadrature()`, the Hartree-route δ on `XCQuadrature()`).
     - Each family REFUSES, with a To-fix, a recipe lacking what it needs: a δ fit without `quad`, a plane-wave fit without a registry.
+    - SHAPE (user 2026-12-22, "Agree"): two INDEPENDENT aggregates, each holding its own `qcMesh::RasterRecipe raster`, with NO
+      inheritance.  A private base would break the designated-initializer call sites; a public one would let a Vxc recipe slice into
+      the CD factory.
 - THE STATED RASTER (lane H's note `laneH-qecompat-b-statedraster-NOTE.md`):
   - The plane-wave block's two fit factories (`PlaneWave_IBS.C` ~466-482) build their `PW_Grid_Evaluator` on `StatedRaster{N}` from the
     registry (`grids->Get(A, B, Ω, N)`) when `statedFFT` is set, on today's alias-free 4m+1 otherwise.
