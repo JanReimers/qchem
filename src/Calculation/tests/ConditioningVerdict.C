@@ -3,9 +3,12 @@
 #include <gtest/gtest.h>
 #include <cmath>
 #include <string>
+#include <span>
+#include <vector>
 import qchem.ConditioningVerdictPolicy;
 import qchem.Policy;
 import qchem.Reporting;
+import qchem.Blaze;   // the synthetic S and its eigensolve (ItReadsOnlyTheDirectionsTheOrthoRetains)
 
 using namespace qchem;
 using namespace qchem::policy;
@@ -106,4 +109,35 @@ TEST(ConditioningVerdict, NoFrontierJudgesAccuracyOnly)
     EXPECT_EQ(JudgeConditioning(in).xRaster, 0.0) << "no gap: the shift alone decides nothing";
     in.alias.occShift=1e-3;   // over the target 6e-5
     EXPECT_GT(JudgeConditioning(in).xRaster, 4.0) << "the accuracy miss raises one rung";
+}
+
+// WHICH directions the verdict reads (lane H 2026-12-22; Li bcc ccGRB-Q under Eigen 1e-6, cloud 20261222-162235): a synthetic S = V diag(λ) V^T
+// with a NULL direction (2.5e-13, as ccGRB-Q's) and a near-null one (2e-7) below an Eigen ortho's drop floor 1e-6.  The verdict must read the
+// four smallest eigen-directions ABOVE the floor -- the ones the SCF keeps -- and under a pivoted Cholesky (floor 0) the four smallest, null included.
+TEST(ConditioningVerdict, ItReadsOnlyTheDirectionsTheOrthoRetains)
+{
+    const std::vector<double> lam{2.5e-13, 2e-7, 1.13e-6, 5e-6, 1e-4, 0.1, 0.7, 1.9};
+    const size_t n=lam.size();
+    // a dense orthogonal V (a Householder reflection), so S is not diagonal and the picker meets S's own eigensolve
+    rvec_t h(n); for (size_t i=0;i<n;i++) h[i]=1.0+0.37*i;
+    const double hh=blaze::dot(h,h);
+    rmat_t V(n,n);
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) V(i,j)=(i==j ? 1.0 : 0.0)-2.0*h[i]*h[j]/hh;
+    hmat_t<double> S(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) { double v=0.0; for (size_t k=0;k<n;k++) v+=V(i,k)*lam[k]*V(j,k); S(i,j)=v; }
+    rvec_t w; rmat_t U;
+    blazem::eigen(S, w, U);   // ascending
+    ASSERT_EQ(w.size(), n);
+    for (size_t k=0;k<n;k++) EXPECT_NEAR(w[k], lam[k], 1e-14*lam.back()) << "the synthetic S's spectrum, k " << k;
+
+    const std::span<const double> ws(w.data(), w.size());
+    const std::vector<size_t> eigen=NearNullDirections(ws, 4, 1e-6);   // Eigen / SVD at orthoTol 1e-6
+    EXPECT_EQ(eigen, (std::vector<size_t>{2,3,4,5})) << "the dropped null and near-null directions must not be read";
+    for (size_t k : eigen) EXPECT_GT(w[k], 1e-6);
+
+    const std::vector<size_t> pivoted=NearNullDirections(ws, 4, 0.0);   // pivoted Cholesky / Cholesky: no eigenvalue floor
+    EXPECT_EQ(pivoted.size(), 4u);
+    EXPECT_EQ(pivoted.front(), 0u) << "with no drop floor the null direction is read";
+
+    EXPECT_EQ(NearNullDirections(ws, 4, 0.5), (std::vector<size_t>{6,7})) << "fewer than count above the floor: all of them";
 }
