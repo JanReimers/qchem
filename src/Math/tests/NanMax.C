@@ -1,10 +1,16 @@
 // File: NanMax.C  qchem::NanMax propagates a NaN from either side, which std::max does not (CleanCode D-NAN-SWALLOW-GATE).
 #include "gtest/gtest.h"
 import qchem.NanMax;
+import qchem.FPTrap;   // the NaN input is these tests' SUBJECT, so the trap stands aside for them (below)
 import std;
+
+//! Each test feeds NanMax / NanMin a NaN ON PURPOSE and compares against std::max / std::min, whose ordered comparison with a NaN raises
+//! FE_INVALID: in a QCHEM_FPTRAP tree (RelChecked) the armed trap aborted the test (nightly RelChecked 2026-12-21, NanMin).  The guard is
+//! scoped to the test body; FPTrap's own rule ("never wrap our own code") is about a NaN code MAKES, and here the NaN is the input.
 
 TEST(NanMax, PropagatesANaNFromEitherSideWhereStdMaxDropsIt)
 {
+    const qchem::FPTrapSuspended nanIsTheSubject("NanMax's tests feed a NaN on purpose: it is their subject");
     const double nan=std::numeric_limits<double>::quiet_NaN();
     EXPECT_EQ(std::max(0.5, nan), 0.5) << "the trap this module exists for: std::max(m, NaN) returns m";
     EXPECT_TRUE(std::isnan(qchem::NanMax(0.5, nan)));
@@ -20,6 +26,7 @@ TEST(NanMax, PropagatesANaNFromEitherSideWhereStdMaxDropsIt)
 
 TEST(NanMax, NanMinPropagatesANaNFromEitherSideWhereStdMinDropsIt)
 {
+    const qchem::FPTrapSuspended nanIsTheSubject("NanMax's tests feed a NaN on purpose: it is their subject");
     const double nan=std::numeric_limits<double>::quiet_NaN();
     EXPECT_EQ(std::min(0.5, nan), 0.5) << "the mirror trap: a running smallest gap / trial energy drops a NaN";
     EXPECT_TRUE(std::isnan(qchem::NanMin(0.5, nan)));

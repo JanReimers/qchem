@@ -1,4 +1,4 @@
-// File: src/Common/tests/FFT.C  Tests for the radix-2 Cooley-Tukey FFT (qchem.FFT).
+// File: src/Math/tests/FFT.C  Tests for the radix-2 Cooley-Tukey FFT (qchem.FFT).
 #include "gtest/gtest.h"
 #include <complex>
 #include <cmath>

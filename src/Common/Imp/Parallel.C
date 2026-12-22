@@ -9,32 +9,77 @@ import std.compat;
 
 namespace qchem {
 
+namespace {
+//! \brief THE PROCESS'S THREAD SETTING for our OpenMP regions and the BLAS pool, > 0 = set by a run.  MUTABLE STATIC, justified
+//! (CLAUDE.md, user 2026-11-22; the category "a process resource's setting, written only inside a RAII scope", controller ruling
+//! 2026-12-21 on the module review of qcCommon F3):
+//! - WHAT: the counts every region and the OpenBLAS pool use.  Both resources are per process (libomp's team, OpenBLAS's pool), so the
+//!   setting is too; handing it down each library's call chain would not make the pool per run.
+//! - WHO WRITES: only a \c ScopedWorkerThreads (a run's scope: DeckRun, the binding, a test), which restores the previous value on exit,
+//!   and \c SetRunThreads (a run-control command between SCF iterations), which THROWS unless such a scope is open (\c g_scopes), so
+//!   every write is undone when its run ends and nothing leaks into the next run in the process.
+//! - THREADS: written only on the calling thread outside any parallel region (a scope's ctor/dtor, an SCF iteration boundary); read
+//!   inside regions.  The OpenMP fork orders the write before every read, so a plain int is race-free; the weekly TSan run is the check.
+//!   Two runs at once in one process would share it; the GUI runs one computation at a time.
+//! - NOT importer-writable: module-private here (it was an exported \c inline in the interface until F3).
+int g_workerOverride=0;
+int g_blasOverride=0;
+int g_scopes=0;   //!< open ScopedWorkerThreads (same thread and ordering discipline as the two counts above)
+}
+
+int ParseThreadCount(const char* s, int dflt, int autoCount)
+{
+    if (!s || !*s) return dflt;
+    char* end=nullptr;
+    const long v=std::strtol(s, &end, 10);
+    if (end==s || *end!='\0' || v<0) return 1;
+    return v==0 ? autoCount : int(v);
+}
+
+int WorkerThreads()
+{
+    if (g_workerOverride>0) return g_workerOverride;
+    static const int n=[]
+    {
+        const char* s=std::getenv("QCHEM_OPENMP_THREADS");
+        if (!s) s=std::getenv("GPW_OMP_THREADS");            // deprecated alias
+        return ParseThreadCount(s, 1, PhysicalCores());
+    }();
+    return n;
+}
+
 int BlasThreads()
 {
-    if (detail::g_blasOverride>0) return detail::g_blasOverride;      // a run's scope (ScopedWorkerThreads)
+    if (g_blasOverride>0) return g_blasOverride;      // a run's scope (ScopedWorkerThreads)
     static const int n=[]{ const char* s=std::getenv("QCHEM_BLAS_THREADS"); const int v=s?std::atoi(s):1;
                            return v<1 ? 1 : v; }();
     return n;
 }
 
 ScopedWorkerThreads::ScopedWorkerThreads(int openmp, int blas)
-    : itsOld(detail::g_workerOverride), itsOldBlasOverride(detail::g_blasOverride), itsOldBlasPool(openblas_get_num_threads())
+    : itsOld(g_workerOverride), itsOldBlasOverride(g_blasOverride), itsOldBlasPool(openblas_get_num_threads())
 {
-    if (openmp>0) detail::g_workerOverride=openmp;
-    if (blas>0) { detail::g_blasOverride=blas; openblas_set_num_threads(blas); }
+    ++g_scopes;
+    if (openmp>0) g_workerOverride=openmp;
+    if (blas>0) { g_blasOverride=blas; openblas_set_num_threads(blas); }
 }
 
 ScopedWorkerThreads::~ScopedWorkerThreads()
 {
-    if (detail::g_blasOverride!=itsOldBlasOverride || openblas_get_num_threads()!=itsOldBlasPool) openblas_set_num_threads(itsOldBlasPool);
-    detail::g_blasOverride=itsOldBlasOverride;
-    detail::g_workerOverride=itsOld;
+    if (g_blasOverride!=itsOldBlasOverride || openblas_get_num_threads()!=itsOldBlasPool) openblas_set_num_threads(itsOldBlasPool);
+    g_blasOverride=itsOldBlasOverride;
+    g_workerOverride=itsOld;
+    --g_scopes;
 }
 
 void SetRunThreads(const ThreadCounts& c)
 {
-    if (c.openmp>0) detail::g_workerOverride=c.openmp;
-    if (c.blas>0)   { detail::g_blasOverride=c.blas; openblas_set_num_threads(c.blas); }
+    if (g_scopes==0)
+        throw std::logic_error("SetRunThreads: no ScopedWorkerThreads is open -- a run's thread change must sit inside the run's scope "
+                               "(DeckRun, the binding, a test), which restores the counts when the run ends; unscoped, it would leak "
+                               "into the next run in this process");
+    if (c.openmp>0) g_workerOverride=c.openmp;
+    if (c.blas>0)   { g_blasOverride=c.blas; openblas_set_num_threads(c.blas); }
 }
 
 ThreadCounts CurrentThreads() {return ThreadCounts{WorkerThreads(), openblas_get_num_threads()};}
@@ -62,13 +107,13 @@ std::string ThreadSummary()
     const char* q=std::getenv("QCHEM_OPENMP_THREADS");
     const char* g=std::getenv("GPW_OMP_THREADS");
     return "OpenMP regions=" + std::to_string(WorkerThreads()) + " ("
-         + (detail::g_workerOverride>0 ? std::string("the run's threads.openmp")
+         + (g_workerOverride>0 ? std::string("the run's threads.openmp")
             : q ? "QCHEM_OPENMP_THREADS="+std::string(q)
               : g ? "deprecated GPW_OMP_THREADS="+std::string(g)+" -- use QCHEM_OPENMP_THREADS"
                   : std::string("QCHEM_OPENMP_THREADS unset => serial")) + "), BLAS="
          // The count OpenBLAS ACTUALLY runs, not the request: an unpinned pool printed "BLAS=1" here while 16 threads ran (2026-10-31).
          + std::to_string(openblas_get_num_threads())
-         + (detail::g_blasOverride>0 ? std::string(" (the run's threads.blas)")
+         + (g_blasOverride>0 ? std::string(" (the run's threads.blas)")
             : " (QCHEM_BLAS_THREADS" + (std::getenv("QCHEM_BLAS_THREADS") ? "="+std::string(std::getenv("QCHEM_BLAS_THREADS")) : std::string(" unset => 1")) + ")")
          + (openblas_get_num_threads()!=BlasThreads() ? "  [WARNING: BLAS is NOT pinned to the requested "+std::to_string(BlasThreads())+"]" : "")
          // ⚠ N BLAS threads INSIDE each of N OpenMP threads is the nesting that measured as a net loss (oversubscription;

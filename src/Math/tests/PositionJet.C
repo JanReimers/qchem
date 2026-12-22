@@ -1,4 +1,4 @@
-// File: Common/tests/PositionJet.C  PositionJet<T> (qchem.PositionJet, qcMath): the first-order jet in the atom positions.  Its arithmetic is
+// File: src/Math/tests/PositionJet.C  PositionJet<T> (qchem.PositionJet, qcMath): the first-order jet in the atom positions.  Its arithmetic is
 // the chain rule, checked against analytic derivatives and central finite differences; it stays sparse in atoms; a translation-invariant
 // quantity's differential sums to zero; the pullback accumulates a weighted differential into a force array.
 #include <gtest/gtest.h>

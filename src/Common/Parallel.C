@@ -31,17 +31,11 @@ int PhysicalCores();
 //! \brief The pure parse behind the thread-count knob: null/empty \a s gives \a dflt; "0" means AUTO = \a autoCount;
 //! a positive integer is itself; anything else (negative, garbage) is 1.  A function of its arguments so it is
 //! unit-testable; the env read below happens once per process.
-inline int ParseThreadCount(const char* s, int dflt, int autoCount)
-{
-    if (!s || !*s) return dflt;
-    char* end=nullptr;
-    const long v=std::strtol(s, &end, 10);
-    if (end==s || *end!='\0' || v<0) return 1;
-    return v==0 ? autoCount : int(v);
-}
+int ParseThreadCount(const char* s, int dflt, int autoCount);
 
 //! \brief THE thread count for every OpenMP region we own (pair loops, XC-mesh tables and quadrature, the
-//! Becke-mesh build, the seed/FT sampling ...): \c QCHEM_OPENMP_THREADS, read ONCE per process.
+//! Becke-mesh build, the seed/FT sampling ...): a run's \c ScopedWorkerThreads count when one is open, else
+//! \c QCHEM_OPENMP_THREADS, read ONCE per process.
 //!   - unset  => 1: SERIAL.  Serial-by-default is not timidity: a threaded reduction sums in a load-dependent
 //!     order, so the bit-anchors only mean what they say on the serial path, and the suite runs many test
 //!     binaries at once (ctest -j8).
@@ -50,18 +44,8 @@ inline int ParseThreadCount(const char* s, int dflt, int autoCount)
 //! ONE rule for every region (2026-10-02, user): the Becke-mesh build used to default to ALL cores while the others
 //! defaulted to 1, which made a "serial" run show 500% CPU.  The old name \c GPW_OMP_THREADS (it had nothing to do
 //! with basis sets) is still read as a DEPRECATED ALIAS when \c QCHEM_OPENMP_THREADS is absent.
-namespace detail { inline int g_workerOverride=0; inline int g_blasOverride=0; }   //!< >0: a ScopedWorkerThreads' counts (see below)
-inline int WorkerThreads()
-{
-    if (detail::g_workerOverride>0) return detail::g_workerOverride;
-    static const int n=[]
-    {
-        const char* s=std::getenv("QCHEM_OPENMP_THREADS");
-        if (!s) s=std::getenv("GPW_OMP_THREADS");            // deprecated alias
-        return ParseThreadCount(s, 1, PhysicalCores());
-    }();
-    return n;
-}
+//! (Out of line since the module review of qcCommon, F3: the run's override it reads is module-private, Imp/Parallel.C.)
+int WorkerThreads();
 
 //--------------------------------------------------------------------------------------------------------------------
 //  ONE LEVEL OF THREADS AT A TIME (doc/KAxisPlan.md §5 ruling 2, 2026-10-27).
@@ -144,8 +128,9 @@ private:
 };
 //! \brief CHANGE a run's thread counts mid-run (qchem.RunControl's SetThreads, applied at an SCF iteration boundary): \a c.openmp for
 //! \c WorkerThreads() and \a c.blas for the BLAS pool, each when > 0 (0 keeps that pool as it is).  It writes the same overrides a
-//! \c ScopedWorkerThreads owns, so the ENCLOSING scope (a deck run's) still restores the counts it found when the run ends; with no
-//! scope open (a test binary) the change lasts for the process.  Call it on the SCF's own thread, outside any parallel region.
+//! \c ScopedWorkerThreads owns, so the ENCLOSING scope (a deck run's, the binding's, a test's) restores the counts it found when the
+//! run ends.  THROWS std::logic_error when no \c ScopedWorkerThreads is open: an unscoped change would outlive its run and leak into
+//! the next one in the process (module review of qcCommon F3).  Call it on the SCF's own thread, outside any parallel region.
 //! A partitioned-by-output loop stays bit-identical at the new count; a threaded REDUCTION may move by round-off.
 void SetRunThreads(const ThreadCounts& c);
 //! The counts the next parallel region will use: \c WorkerThreads() and the BLAS pool's live size.
