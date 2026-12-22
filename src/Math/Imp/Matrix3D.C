@@ -10,9 +10,14 @@ namespace
 //! Cyclic Jacobi on 3x3 converges quadratically: a handful of sweeps.  Reaching this bound means the input is not a finite symmetric
 //! matrix, so SymEigen3 throws rather than return a half-rotated answer.
 constexpr int kMaxSweeps=50;
+//! THE STOP: the off-diagonal sum at or below this share of the diagonal's size (sum |a_ii|).  Relative, so a tensor of any magnitude
+//! stops at the same precision (the old absolute 1e-15 ran all its sweeps on a large tensor and stopped early on a tiny one).  And it
+//! is at roundoff on purpose: an off-diagonal element that is roundoff of an already-diagonal tensor (a molecule in its own principal
+//! frame) is NOT rotated away, so its axes come back as the exact unit vectors the point-group code then matches operations against.
+//! Rotating by a 1e-17 angle there broke exactly that (the first M10 stopped only at exact zeros: nine SALC / fold tests failed).
+constexpr double kRelativeStop=1e-15;
 //! After this many sweeps an off-diagonal element too small to change the diagonal elements it couples is set to zero (the classic
-//! Jacobi test, Numerical Recipes 11.1): the scale-free stop.  The first sweeps always rotate, so a small but significant coupling
-//! of a matrix with large diagonal elements is still removed.
+//! Jacobi test, Numerical Recipes 11.1): a backstop that ends the loop whatever roundoff the rotations leave.
 constexpr int kNegligibleAfterSweep=3;
 }
 
@@ -25,7 +30,11 @@ Eigen3 SymEigen3(const Matrix3D<double>& M)
         if (!std::isfinite(a[i][j]))
             throw std::invalid_argument("SymEigen3: element ("+std::to_string(i+1)+","+std::to_string(j+1)+") is not finite");
     }
-    auto Diagonal=[&a]{ return a[0][1]==0.0 && a[0][2]==0.0 && a[1][2]==0.0; };
+    auto Diagonal=[&a]
+    {
+        const double off=fabs(a[0][1])+fabs(a[0][2])+fabs(a[1][2]);
+        return off<=kRelativeStop*(fabs(a[0][0])+fabs(a[1][1])+fabs(a[2][2]));
+    };
     for (int sweep=0; sweep<kMaxSweeps && !Diagonal(); ++sweep)
     {
         for (int p=0;p<3;p++) for (int q=p+1;q<3;q++)
