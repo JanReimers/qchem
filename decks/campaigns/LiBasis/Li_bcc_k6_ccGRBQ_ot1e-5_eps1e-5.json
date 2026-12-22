@@ -54,11 +54,14 @@
  "state": {
   "save": "auto"
  },
- "label": "Li bcc PBE k6, FD kT 0.0025 Ha (read at sigma->0), imposed, QE relaxed cell; lane H Li basis-offset study phase 2 (2026-12-22): rung ccGRB-Q-q3 (UZH), Eigen ortho dropping lambda < 1e-5 (phase 1 at 1e-6 was refused by the seed's Hartree quotient at lambda 1.75e-6, after a pilot climb driven by dropped directions), eps 1e-5, pilot grids",
+ "label": "Li bcc PBE k6, FD kT 0.0025 Ha (read at sigma->0), imposed, QE relaxed cell; lane H Li basis-offset study phase 2 (2026-12-22): rung ccGRB-Q-q3 (UZH), Eigen ortho dropping lambda < 1e-5 (phase 1 at 1e-6 was refused by the seed's Hartree quotient at lambda 1.75e-6, after a pilot climb driven by dropped directions), eps 1e-5, pilot grids; xcPointsRetention rebuild (phase 1 held 10.7 GB of reference XC points beside 22.6 GB)",
  "accuracy": 1e-05,
  "mesh": {
   "cellKind": "Becke"
  },
  "ortho": "Eigen",
- "orthoTol": 1e-05
+ "orthoTol": 1e-05,
+ "solid": {
+  "xcPointsRetention": "rebuild"
+ }
 }
