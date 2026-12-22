@@ -108,6 +108,21 @@ TEST(Parallel, ParseThreadCountIsTheOneRule)
     EXPECT_EQ(qchem::ParseThreadCount("abc",   4, 8), 1);
     EXPECT_EQ(qchem::ParseThreadCount("4x",    4, 8), 1) << "trailing garbage is not a number";
 }
+//! F3 (module review of qcCommon): a run's thread change lives inside the run's scope, so it cannot outlive the run.
+TEST(Parallel, SetRunThreadsRefusesOutsideAScopeAndTheScopeRestores)
+{
+    const int before=qchem::WorkerThreads();
+    EXPECT_THROW(qchem::SetRunThreads({before+1, 0}), std::logic_error) << "no ScopedWorkerThreads open: an unscoped change would leak";
+    EXPECT_EQ(qchem::WorkerThreads(), before) << "a refused change changes nothing";
+    {
+        const qchem::ScopedWorkerThreads run(0, 0);   // 0/0: the process's own counts, as a deck run with no `threads` opens it
+        EXPECT_EQ(qchem::WorkerThreads(), before);
+        qchem::SetRunThreads({before+2, 0});
+        EXPECT_EQ(qchem::WorkerThreads(), before+2) << "inside the run's scope the change applies";
+    }
+    EXPECT_EQ(qchem::WorkerThreads(), before) << "the run's scope put the count back when it closed";
+    EXPECT_THROW(qchem::SetRunThreads({before+1, 0}), std::logic_error) << "the closed scope no longer counts as open";
+}
 TEST(Parallel, PhysicalCoresIsPositiveAndNoMoreThanTheHardwareThreads)
 {
     EXPECT_GE(qchem::PhysicalCores(), 1);
