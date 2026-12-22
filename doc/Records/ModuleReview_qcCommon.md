@@ -100,6 +100,8 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
 | E4 | this record and the step-8 tooling (`scripts/interface-stability`, `scripts/importstatic`, `doc/diagrams/module_review_plots.py`) | |
 | F1 (step 7 #3) | PeriodicTable throws on a bad Z, Z=0 and a missing data file; `nobleGasZ` constexpr; Iterators' unused `<cassert>`; Settings.dox's dead `\ref` | 86326bbb7 |
 | F2 (step 7 #9) | `Outcome::TakeValue` returns `T`, not `T&&` | 6a2a89b52 |
+| G1 (export audit) | un-export Parallel's `InOuterLoop`, `OuterLoopScope`, `OuterThreads`, `FixBlasThreads`, `StopOmpThreadsBusyWaiting` and FPTrap's `FPTrapConfigured`; `PhysicalCores` stays exported for its unit test | see git log |
+| G2 (face coverage) | UTCommon tests for Environment (3) and InstanceToken (4) | see git log |
 | F3 (step 7 #4) | Parallel's thread overrides module-private, justified at the declaration as a process resource's setting written only in a RAII scope (controller ruling 2026-12-21, a new accepted category); `SetRunThreads` throws outside a `ScopedWorkerThreads`; ITMain opens a process-long 0/0 scope | 20565d705 |
 
 ## Placement questions put to the user (2026-12-21, through the controller)
