@@ -239,7 +239,8 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                                     p.images,
                                     ops.densityGroup,     // the imposed density group (null = {E}): the T1 {G}-star fold asks it
                                     p.tol,                // the typed GPW tolerances (D-ENV step 5)
-                                    p.kbStore);           // the run's shared KB matrices (null = each block's own)
+                                    p.kbStore,            // the run's shared KB matrices (null = each block's own)
+                                    p.longStore);         // the point's shared V_loc long matrices (null = each block's own)
             Insert(b);
         };
         if (p.hamPreservesReal && irrep->IsReal()) build.template operator()<double>();
