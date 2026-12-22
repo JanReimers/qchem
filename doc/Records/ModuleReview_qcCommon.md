@@ -107,3 +107,52 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
   that, it is generic I/O.
 - Kept by the controller's ruling: InstanceToken, Iterators.  To step 3: Accuracy (with V-RUNPOLICY-IN-LIBRARIES), HandOff
   (V-MIXER-HOME), RunPolicy (V-RUNPOLICY-IN-LIBRARIES).
+
+## Step 1: the dependencies (2026-12-21)
+
+- **No qc\* library.**  qcCommon is a leaf of the link DAG, as it should be.
+- **Third-party, each owned by one module:** OpenBLAS (PRIVATE, `Imp/Parallel.C`: the BLAS thread pin), serial HDF5 (PRIVATE,
+  `Imp/HDF5.C`; its placement is with the user), nlohmann/json (`qchem.Json`, the one owner), tabulate (`Imp/Strings.C`,
+  `Imp/Reporting.C`).  ONE LEAK: `qchem.Strings`' interface includes tabulate in its global module fragment and exports
+  `MeasureDisplayWidth(tabulate::Table&)` and `l_colors` of `tabulate::Color`, so every importer carries tabulate through the BMI.
+- **Inside the library** the module graph is acyclic: Reporting → Json; Imp/Reporting → Strings; SlotMap → InstanceToken;
+  Iterators → FaceMissing; HDF5 → Outcome; PeriodicTable → Reporting.  The last is the one odd edge: a data table imports the run
+  report only for `FormatGuard`, inside the inline test-oracle printers `RelativeError` & co. (see step 2).
+- **Fan-in the link DAG does not show:** qcBasisSet (58 TUs), qchem/Calculation (66), qcSCFIterator (3) and qcElConfig (2) import
+  qcCommon modules while reaching the library only through other libraries' PUBLIC links.  Every library that links qcCommon directly
+  does import it.  Whether a library should link what it imports is a question for those libraries' own rows (step 1 there).
+
+## Step 2: placement (2026-12-21)
+
+Stays (generic machinery, broad clients): Reporting, Parallel, Outcome, FaceMissing, Json, Streamable, Diagnostics, stl_io, FPTrap,
+SlotMap, InstanceToken and Iterators (controller ruling), PeriodicTable's data.  With the user: Environment, HDF5.  To step 3:
+Accuracy, HandOff (V-MIXER-HOME), RunPolicy (V-RUNPOLICY-IN-LIBRARIES).  New candidates:
+
+- **PeriodicTable's oracle helpers** (`RelativeError`, `RelativeHFError`, `RelativeDFTError`, `RelativeDHFError`: inline, printing
+  to `std::cout`).  Their clients are IntegrationTests (8 files) and CLIapps/scfrun; they are test/report code beside a data table,
+  and they are the only reason PeriodicTable imports Reporting.
+- **Strings' physics labels** (`SPDFG`, `j2s`, `spins`, `superscripts`, `l_colors`).  Their clients are qcSymmetry's quantum-number
+  writers (SphericalQNs, Irrep), WaveFunction's level tables and an ElConfig test.  `spins[]` is indexed by `static_cast<int>(Spin)`
+  with `Spin {Down, None, Up}` defined in qcSymmetry: nothing ties the two together at compile time.  A `Label(Spin)` beside `Spin`,
+  and the l/j labels beside the spherical quantum numbers, would leave `qchem.Strings` as the generic width probe.
+
+## Step 7: the independent SOLID read (2026-12-21)
+
+A read-only agent was given the code and the house rules, not this review's conclusions.  Its findings, each checked against the tree
+(CONFIRMED = read in the code; PLAUSIBLE = consistent with the code, not demonstrated):
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | **Reporting does seven jobs** (sink/cursor, tabulate renderer, field-format hints, the timing ledger, peak RSS, the symmetry `EmitFold`, `FormatGuard`); some is SCF vocabulary in the leaf (`HintFor` names `kerkerG0`, `smearingkT`, `minFD`; `LedgerTable` splits on "setup:"/"scf:"); about 10 importers use only `FormatGuard`.  The rebuild blast of 8a follows from it. | CONFIRMED |
+| 2 | **RunPolicy is policy inside a library**; libraries need only `XCSourceRoute`, but `Hamiltonian/Types.C` re-exports the whole module. | CONFIRMED; = OOD V-RUNPOLICY-IN-LIBRARIES |
+| 3 | **PeriodicTable guards a run-time index with asserts only**: `get(Z)` asserts its bounds, `GetZ` returns 0 for an unknown symbol, so in Release `GetSymbol(GetZ("Xx"))` reads `elements[-1]`; three data-file opens are `assert(file)`; `nobleGasZ` is a mutable namespace-scope set; the class sits in the global namespace. | CONFIRMED |
+| 4 | **Parallel exports two mutable globals** (`detail::g_workerOverride`, `g_blasOverride`, `inline int`, non-atomic) that carry a run's thread counts; any importer can write them. | CONFIRMED |
+| 5 | **Writers that bypass the pluggable console sink** and print to `std::cout`: `EmitFold`, `TimingWindow::Report`, `PrintHandOff`, `RelativeError`. | CONFIRMED (by reading) |
+| 6 | **`Accumulate`/`Max` lock only against each other**: a Scope opened on the main thread inside an `OuterFor` item races a worker's accumulate and moves its cursor. | PLAUSIBLE (threads step; check the TSan summary) |
+| 7 | HandOff is SCF vocabulary; `Imp/Environment.C` hard-codes deck keys. | CONFIRMED; already with the rows / the user |
+| 8 | `spins[]` indexed by a higher library's enum; tabulate leaks through Strings. | CONFIRMED (steps 1, 2 above) |
+| 9 | Small: `Outcome::TakeValue()` returns `T&&` (dangles on a temporary); `Settings.dox` cites the deleted `qchem::Env`; `Iterators.C` includes an unused `<cassert>`; process-wide `H5Eset_auto2`; a load-time `setenv` in Parallel; `stl_io` puts a generic `operator<<` in the global namespace. | CONFIRMED |
+
+Clean by its read: Outcome (bar 9), FaceMissing, InstanceToken, SlotMap, FPTrap, Json, Streamable, Accuracy, HDF5's interface,
+Iterators, Diagnostics' interface.  C-API `void*` (FaceMissing's free deleter, FPTrap's handler, HDF5 callbacks) is forced at the
+boundary.
