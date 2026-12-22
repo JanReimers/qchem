@@ -8,7 +8,6 @@
 #include <ranges>
 
 import qchem.PeriodicTable;
-using namespace qchem;
 
 class PeriodicTableTests : public ::testing::Test
 {};

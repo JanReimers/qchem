@@ -15,7 +15,8 @@ import std.compat;
 export import qchem.AtomCalculation;        // AtomCalculation, AtomSetup, AtomType, BasisSetAccuracy, Model, SpinGroup, RunOptions
 export import qchem.MoleculeCalculation;    // MoleculeCalculation (the DZVP atoms of A_DFT)
 export import qchem.SCFIterator;            // SCFParams, IterationRow
-export import qchem.PeriodicTable;          // thePeriodicTable(), RelativeError / RelativeHFError / RelativeDFTError
+export import qchem.PeriodicTable;          // thePeriodicTable()
+export import qchem.Oracle;                 // RelativeError / RelativeHFError / RelativeDFTError
 export import qchem.Hamiltonian.Factory;    // Hamiltonian::CoulombFit
 export import qchem.Structure;              // Molecule, Site, Structure
 export import qchem.Types;                  // Vector3D, rvec_t

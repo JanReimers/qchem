@@ -18,7 +18,8 @@ import qchem.AtomCalculation;             // AtomCalculation, RunOptions, AtomTy
 import qchem.MoleculeCalculation;                 // MoleculeCalculation, RunOptions, AcceleratorOptions (the MOLECULAR facade)
 import qchem.Structure;                    // Molecule, Atom (build a molecular geometry)
 import qchem.Hamiltonian.Factory;         // XCFunctional (the exchange-functional selector)
-import qchem.PeriodicTable;               // thePeriodicTable(): symbol / per-Z Slater alpha; RelativeHF/DHFError (Z-keyed oracle)
+import qchem.PeriodicTable;               // thePeriodicTable(): symbol / per-Z Slater alpha
+import qchem.Oracle;                      // RelativeHF/DHFError (Z-keyed oracle printers)
 import qchem.SCFIterator;                 // SCFParams
 import qchem.Reporting;                    // report::SetConsole -- render the run header to the terminal
 import qchem.Symmetry.Irrep;              // Irrep

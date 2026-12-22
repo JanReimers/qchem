@@ -12,7 +12,7 @@
 #include <cmath>
 import qchem.AtomCalculation;        // AtomCalculation, AtomType, BasisSetAccuracy, Model, SpinGroup
 import qchem.SCFIterator;            // SCFParams, EnergyBreakdown
-import qchem.PeriodicTable;          // RelativeError, RelativeDHFError (Z-keyed oracle)
+import qchem.Oracle;                 // RelativeError, RelativeDHFError (Z-keyed oracle)
 import qchem.Orbitals;              // Orbital, TOrbital
 import qchem.Structure;             // Structure
 import qchem.Mesh;                  // qcMesh::Mesh / MeshParams

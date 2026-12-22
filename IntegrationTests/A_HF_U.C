@@ -12,7 +12,7 @@
 #include <vector>
 import qchem.AtomCalculation;        // AtomCalculation, AtomType, BasisSetAccuracy, Model, SpinGroup
 import qchem.SCFIterator;            // SCFParams
-import qchem.PeriodicTable;          // RelativeHFError
+import qchem.Oracle;                 // RelativeHFError
 import qchem.Tests.AtomHarness;      // UnPolHFCase, UnPolHFCases, UnPolHFParams, UnPolHFCaseName
 import qchem.Policy;                 // policy::Rows (the FDFloor row)
 import qchem.Reporting;              // report::Run, CurrentRunReport

@@ -21,7 +21,8 @@ import qchem.SCFIterator;            // SCFParams
 import qchem.Hamiltonian.Factory;    // Hamiltonian::CoulombFit (the heavy-atom routes)
 import qchem.Structure;              // Molecule, Atom
 import qchem.Types;                  // Vector3D
-import qchem.PeriodicTable;          // thePeriodicTable(): Slater alpha + NIST DFT oracle; RelativeError, RelativeDFTError
+import qchem.PeriodicTable;          // thePeriodicTable(): Slater alpha + NIST DFT oracle
+import qchem.Oracle;                 // RelativeError, RelativeDFTError
 import qchem.ChargeDensity.Seed;     // SeedStrategy
 import qchem.Reporting;              // report::Run, CurrentRunReport (the pilot warm start's policy row)
 import qchem.SCFAccelerator.Factory; // SCFAccelerators::Type (the Rn GDM cold start)
