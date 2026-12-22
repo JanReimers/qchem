@@ -29,7 +29,6 @@
 #include <filesystem>
 #include <map>
 #include <tuple>
-#include <unistd.h>  // getpid: a per-process state file (ctest runs cases in parallel)
 #include <stdexcept>
 #include <algorithm>
 #include <functional>
@@ -78,6 +77,7 @@ import qchem.Pseudopotential.GTH_Potentials;      // GetGTH, GTH_PP (the PP mode
 import qchem.MoleculeCalculation;                        // qchem::MoleculeCalculation, RunOptions (finite reference)
 import qchem.AtomCalculation;                    // AtomCalculation, AtomType, BasisSetAccuracy (Slater/High pseudo-atom ref)
 import qchem.Types;
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -323,7 +323,8 @@ TEST(GPW_SiBox, Γ_Uni_M3_RestoredAboveTheGDMGateTakesACappedFirstStep)
 {
     const Material box=qchem::Materials::Get("Si_box16");
     const Lattice_3D lat=LatticeOf(box);
-    const std::string path=(std::filesystem::path(testing::TempDir())/("si_triplet_iter1."+std::to_string(::getpid())+".h5")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("si_triplet_iter1.h5");
     {
         RunOptions o=SiBoxRestoreOptions(box, "Si atom-in-box triplet, one iteration, saved", 3, SCFParams::DegenerateLevelFill::OrbitalByOrbital);
         o.saveStateTo=path;
@@ -1025,7 +1026,8 @@ TEST(GPW_Mn2Box, Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long)   // ~3 mi
         o.scf=par;
         return o;
     };
-    const std::string path=(std::filesystem::path(testing::TempDir())/("mn2_unpol."+std::to_string(::getpid())+".h5")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("mn2_unpol.h5");
     {
         RunOptions o=options("Mn2 unpolarized, saved");
         o.spin=SpinGroup::UnPolarized; o.multiplicity=1;

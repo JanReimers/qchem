@@ -9,5 +9,5 @@ set_property(TARGET UTWaveFunction PROPERTY CXX_STANDARD 23)
 target_include_directories(UTWaveFunction PRIVATE
     ${QCHEM_GTEST_INCLUDE}
 )
-target_link_libraries(UTWaveFunction PRIVATE qcWaveFunction qcOrbitals qcSymmetry gtest)
+target_link_libraries(UTWaveFunction PRIVATE qcWaveFunction qcOrbitals qcSymmetry qcTesting gtest)
 qchem_discover_tests(UTWaveFunction)

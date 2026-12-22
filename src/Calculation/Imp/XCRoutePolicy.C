@@ -41,9 +41,9 @@ qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& mp, const qcM
         u.cellKind=UnitCellKind::Uniform;
         u.eCut    = s.Known() ? qcMesh::RequiredUniformCutoff(s) : mp.eCut;
         Report("SolidQuadratureMeshVetoed", UniformXCRouteName(planeWaveFit, u.eCut), Verdict::Choose,
-               planeWaveFit ? "the Becke mesh is vetoed by the run policy (policy.beckeXC / policy.cp2kCompat): the plane-wave Vxc fit samples "
+               planeWaveFit ? "the Becke mesh is vetoed by the run policy (policy.beckeXC / policy.cp2kCompat / policy.qeCompat): the plane-wave Vxc fit samples "
                               "rho[D] at the density raster's own points, as CP2K's XC grid does"
-                            : "the Becke mesh is vetoed by the run policy (policy.beckeXC / policy.cp2kCompat): the uniform mesh is sized from the basis");
+                            : "the Becke mesh is vetoed by the run policy (policy.beckeXC / policy.cp2kCompat / policy.qeCompat): the uniform mesh is sized from the basis");
         return u;
     }
     RefuseRecipeUnderAuto(mp);

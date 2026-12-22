@@ -89,6 +89,9 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                           //   splits a degenerate level WARNS and advises these two keys (policy DegenerateIntegerFill).
   "accuracy": 1e-5,                       // THE ONE accuracy target eps (pin 31)
   "xc": { "fit": "Auto", "rho": "exact",  // the Vxc fit basis, the density XC sees
+          "ldaCorrelation": "VWN5",       // model LDA's correlation, by its literature name: "VWN5" (Vosko-Wilk-Nusair 1980, default) | "PZ81"
+                                          //   (Perdew-Zunger 1981, libxc LDA_C_PZ: pw.x's 'sla+pz', CP2K's PZ81).  Unstated under policy.qeCompat:
+                                          //   PZ81.  Another model refuses it (policy LDACorrelation); a solid's only so far (molecule/atom refuse it).
           "exactExchange": 0.25 },        // a MOLECULE's hybrid fraction a in (0,1]: a*K_HF + (1-a)*E_x^LDA + E_c (absent = 0, pure DFT).  LDA
                                           //   models only for now (a GGA / PBE / PADE hybrid is REFUSED, policy row Hybrid); a solid or an atom
                                           //   refuses the key.  Needs the four-index tensor (the ERI4 RAM check fires).  V-HAM-COMPOSE step 3, lane S 2026-11-27
@@ -157,6 +160,9 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                           //   The [policy] XCPointsRetention row prints each entry's bytes, what is held and the choice.
     "tolerances": { "screenEps": 1e-10, "densityEps": 1e-10, "vlocEps": 1e-5, "fieldSharp": 0.667, "relCutoff": 0, "mgridEcuts": [], ... },
     "policy": { "cp2kCompat": false, "streamFold": true, ... },     // the declared CP2K deviations; ONLY stated routes are recorded
+    // policy.qeCompat (user ruling 2026-12-22; doc/Records/QECompatInventory.md): the pw.x umbrella -- every unstated route with a QE
+    //   setting takes QE's value (beckeXC off: the uniform XC grid; hubbardEigen on), a stated route wins, the [policy] QECompat row lists
+    //   each resolution.  What we cannot match yet is REFUSED by name (QECompat).  Both umbrellas true is refused.
     "hubbard": [ { "site":0, "l":2, "U_eV":4.0, "orthoAtomic":true, "Uirrep_eV":[...], "alpha_eV":0 } ],
     // "projector": "pseudoAtomic" (DEFAULT since 2026-10-25: the GTH pseudo-atom's l orbital in its OWN 16-exponent pool,
     //              independent of the orbital basis -- QE/hp.x's projector; "orthoAtomic" = QE's ortho-atomic over the set)

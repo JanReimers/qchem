@@ -16,7 +16,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <unistd.h>
 #include <vector>
 
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
@@ -33,6 +32,7 @@ import qchem.Mesh;                               // qcMesh::MeshParams (the Vxc 
 import qchem.Reporting;                          // the basis.elements rows ReadContractions files inside a "basis" section
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature an A1 Vxc fit projects on (V-MESH-FACTORY step 4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
@@ -44,10 +44,10 @@ namespace
 //! is done with it.  Bind it to a local before handing its path to a reader that opens the file later.
 struct ScratchFile
 {
+    qchem::testsupport::ScratchDir scratch;   // the file's home, removed with the object (kept on failure); declared first: path is built in it
     std::filesystem::path path;
     ScratchFile(const std::string& stem, const std::string& text)
-        : path(std::filesystem::path(testing::TempDir())/(stem+"_"+std::to_string(::getpid())+".bsd")) {std::ofstream(path) << text;}
-    ~ScratchFile() {std::filesystem::remove(path);}
+        : path(scratch.Path()/(stem+".bsd")) {std::ofstream(path) << text;}
     ScratchFile(const ScratchFile&)=delete;
     ScratchFile& operator=(const ScratchFile&)=delete;
     std::string string() const {return path.string();}
@@ -231,7 +231,8 @@ TEST(Gaussian94Reader, AnOrbitalBasisLoadsEveryContractionOfASharedExponent)
 // to the reader (it sits before the lone `!`).
 TEST(PPProvenance, AQ3RunOnAQ1BlockThrowsNamingBoth)
 {
-    const std::string path=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_provenance.bsd")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("provenance.bsd");
     {
         std::ofstream f(path);
         f<<"title\nPP-PROVENANCE LI=1 F=7\n\n!\nBASIS=\"t\"\n";
@@ -246,7 +247,7 @@ TEST(PPProvenance, AQ3RunOnAQ1BlockThrowsNamingBoth)
         EXPECT_NE(m.find("q1"),std::string::npos) << m;
         EXPECT_NE(m.find("q3"),std::string::npos) << m;
     }
-    const std::string bare=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_noprov.bsd")).string();
+    const std::string bare=scratch.File("noprov.bsd");
     { std::ofstream f(bare); f<<"title\n\n!\nBASIS=\"t\"\n"; }
     EXPECT_NO_THROW(CheckPPProvenance(bare, {{"Li",3}})) << "an untagged (legacy) file declares nothing";
 }
@@ -267,9 +268,10 @@ TEST(CartesianOnly, ThePreambleNamesTheBlocksAndTheSRFileDeclaresItsMn)
 // THROWS with the four spellings; a line after the lone `!` is not preamble; no line reads Unstated.
 TEST(BasisKind, TheKindLineIsReadAndAMalformedOneThrows)
 {
-    const auto file=[](const std::string& tag, const std::string& text)
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const auto file=[&scratch](const std::string& tag, const std::string& text)
     {
-        const std::string path=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_kind_"+tag+".bsd")).string();
+        const std::string path=scratch.File("kind_"+tag+".bsd");
         std::ofstream(path) << text;
         return path;
     };

@@ -70,6 +70,6 @@ target_include_directories(UTCalculation PRIVATE
 )
 target_include_directories(UTCalculation SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
-target_link_libraries(UTCalculation PRIVATE qchem qcAD gtest)
+target_link_libraries(UTCalculation PRIVATE qchem qcAD qcTesting gtest)
 
 qchem_discover_tests(UTCalculation)

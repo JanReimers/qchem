@@ -29,6 +29,6 @@ target_include_directories(UTSymmetry PRIVATE
     ${QCHEM_GTEST_INCLUDE}
 )
 
-target_link_libraries(UTSymmetry PRIVATE qcSymmetry gtest)
+target_link_libraries(UTSymmetry PRIVATE qcSymmetry qcTesting gtest)
 
 qchem_discover_tests(UTSymmetry)
