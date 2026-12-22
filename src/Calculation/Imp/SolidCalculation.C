@@ -1997,7 +1997,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
             {
                 double v=0.0;
                 for (size_t k=0;k<row.byTerm.size() && k<A.terms.size();k++)
-                    if (A.terms[k].entries=="Eee" || A.terms[k].label.find("LONG-range")!=std::string::npos) v+=row.byTerm[k];
+                    if (A.terms[k].entries=="Eee" || A.terms[k].label=="Ven_PP_Long") v+=row.byTerm[k];   // by NAME: no typed query says "sampled on the V_loc raster" yet (OOD V-VLONG-BY-NAME)
                 if (std::fabs(v)>r.maxShift) { r.maxShift=std::fabs(v); r.lambda=row.lambda; r.weyl=row.weyl; r.where="spin "+row.spin+", block "+std::to_string(row.block); }
             }
             return r;
@@ -3164,7 +3164,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                 std::vector<bool> m;
                 for (const auto& T : R.terms)
                     m.push_back(ball ? T.entries=="Eee"
-                                     : (T.entries=="Eee" || T.label.find("LONG-range")!=std::string::npos || (T.entries=="Exc" && !xcOnBecke)));
+                                     : (T.entries=="Eee" || T.label=="Ven_PP_Long" || (T.entries=="Exc" && !xcOnBecke))   /* V_long by NAME: OOD V-VLONG-BY-NAME */);
                 return m;
             };
             auto reading=[](const std::vector<NearNullRow>& rows, const std::vector<NearNullRow>* minus, const std::vector<bool>& use)
@@ -3221,7 +3221,8 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
         for (const auto& T : R.terms)
         {
             double* demand=nullptr; double xRun=0.0; const char* which=nullptr;
-            if      (T.label.find("LONG-range")!=std::string::npos) { demand = x.vlocLong>0.0 ? &dV : &dDens; xRun=xV; which="Ven_PP_Long"; }
+            if      (T.label=="Ven_PP_Long") {   // by NAME (OOD V-VLONG-BY-NAME)
+                demand = x.vlocLong>0.0 ? &dV : &dDens; xRun=xV; which="Ven_PP_Long"; }
             else if (T.entries=="Eee")                              { demand=&dHartree; xRun=x.density; which="Vee_Fit"; }
             else if (T.entries=="Exc" && T.maxAbsΔH>0.0 && !xcOnBecke)   // on Becke this row is the angular rung's, read below
             {
@@ -3511,9 +3512,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
                 else if (v>dOther)
                 {
                     dOther=v;
-                    std::string name=T.label.substr(0, T.label.find('('));   // the label less its parenthesised detail ...
-                    name.erase(name.find_last_not_of(' ')+1);                  // ... and the space before it (D-REPORT-TREE-REVIEW D4b)
-                    otherTerm=T.entries+": "+name;
+                    otherTerm=T.entries+": "+T.label;   // the term's canonical name (D-REPORT-TREE-REVIEW D4b)
                 }
             }
             const std::string worst="Eee";
@@ -4405,7 +4404,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     namespace G = BasisSet::Gaussian;
     for (auto& t : R.terms)
     {
-        if (t.label.find("LONG-range")!=std::string::npos)
+        if (t.label=="Ven_PP_Long")   // by NAME (it matched Write's "LONG-range" prose until 2026-12-22): no typed query yet (OOD V-VLONG-BY-NAME)
         {
             t.x=coarseX("auditVlocLong"); if (t.x<=0.0) t.x=coarseX("auditDensity");   // the kappa-sweep path has no V_long audit
             t.bound=G::kVlocLongTail.Bound(t.x); t.eta=t.bound>0.0 ? t.maxAbsΔH/t.bound : 0.0; t.etaOn="H";

@@ -707,7 +707,7 @@ TEST(HamiltonianForces, OnAGPWBlockEveryTermWithoutAPullbackNamesItself)
             EXPECT_NE(missing[0].find("cVxc_DFT"), std::string::npos) << missing[0];
             EXPECT_NE(missing[0].find("IMPOSED-symmetry Becke mesh"), std::string::npos) << "the refusal names its cause: " << missing[0];
             for (const auto& t : ForceFacadeTests::TermForces(*c))   // the refusing term computes nothing; the others answer
-                if (t.label.rfind("XC-mesh",0)==0) { EXPECT_EQ(t.missing, missing[0]); EXPECT_EQ(t.F.size(), 0u); }
+                if (t.label=="Vxc_DFT") { EXPECT_EQ(t.missing, missing[0]); EXPECT_EQ(t.F.size(), 0u); }
                 else EXPECT_TRUE(t.missing.empty()) << t.label;
             continue;
         }
@@ -761,7 +761,7 @@ TEST(HamiltonianForces, OnPlaneWavesTheWholeForceIsTheFiniteDifferenceOfTheRecon
         ASSERT_TRUE(t.missing.empty()) << t.label << ": " << t.missing;
         ASSERT_EQ(t.F.size(), R.size()) << t.label;
         std::cout << "[forces] PW " << t.label << ": F0 = " << t.F[0] << "  F1 = " << t.F[1] << std::endl;
-        if (t.label.find("XC")!=std::string::npos)
+        if (t.label=="Vxc_DFT")
         {
             sawXC=true;
             for (size_t A=0;A<R.size();A++) EXPECT_EQ(norm(t.F[A]), 0.0) << t.label << ": a plane wave has no centre, so its XC force at fixed D is EXACTLY zero";
@@ -991,8 +991,8 @@ TEST(HamiltonianStress, OnAGPWBasisEachTermsVirialAtFixedDIsItsEnergysStrainFini
     for (size_t t=0;t<V.size();t++)
     {
         if (!V[t].missing.empty()) { std::cout << "[stress] GPW " << V[t].label << ": " << V[t].missing << std::endl; continue; }
-        if (V[t].label.rfind("Fitted Hartree",0)==0) sawHartree=true;
-        if (V[t].label.rfind("XC-mesh",0)==0) sawXC=true;
+        if (V[t].label=="Vee_Fit") sawHartree=true;
+        if (V[t].label=="Vxc_DFT") sawXC=true;
         for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++)
         {
             const size_t k=3*(i-1)+j-1;
@@ -1231,7 +1231,7 @@ TEST(HamiltonianForces, OnAFreeBeckeMeshEachTermsForceAndVirialAtFixedDAreItsEne
             const double fd=-(Ep[t].E-Em[t].E)/(2*h), an=C(F[t].F[1],k);
             std::cout << "[forces] Becke " << F[t].label.substr(0,30) << " axis " << k << ": analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << F[t].label << " axis " << k;
-            if (F[t].label.rfind("XC-mesh",0)==0) { sawXC=true; bigF=qchem::NanMax(bigF, std::fabs(fd)); }
+            if (F[t].label=="Vxc_DFT") { sawXC=true; bigF=qchem::NanMax(bigF, std::fabs(fd)); }
         }
     }
     const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
@@ -1244,7 +1244,7 @@ TEST(HamiltonianForces, OnAFreeBeckeMeshEachTermsForceAndVirialAtFixedDAreItsEne
             const double fd=(Ep[t].E-Em[t].E)/(2*h), an=V[t].V(i,j);
             std::cout << "[stress] Becke " << V[t].label.substr(0,30) << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << V[t].label << " (" << i << "," << j << ")";
-            if (V[t].label.rfind("XC-mesh",0)==0) bigV=qchem::NanMax(bigV, std::fabs(fd));
+            if (V[t].label=="Vxc_DFT") bigV=qchem::NanMax(bigV, std::fabs(fd));
         }
     }
     EXPECT_TRUE(sawXC);
@@ -1317,7 +1317,7 @@ void PBEForceAndVirialAtFixedDAreTheFiniteDifference(const char* what, const PBE
             const double fd=-(Ep[t].E-Em[t].E)/(2*h), an=C(F[t].F[atom],k);
             std::cout << "[forces] " << what << " " << F[t].label.substr(0,30) << " axis " << k << ": analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << what << " " << F[t].label << " axis " << k;
-            if (F[t].label.rfind("XC-mesh GGA",0)==0) { sawXC=true; bigF=qchem::NanMax(bigF, std::fabs(fd)); }
+            if (F[t].label=="Vxc_DFT") { sawXC=true; bigF=qchem::NanMax(bigF, std::fabs(fd)); }
         }
     }
     const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
@@ -1335,7 +1335,7 @@ void PBEForceAndVirialAtFixedDAreTheFiniteDifference(const char* what, const PBE
             const double fd= raster ? (4.0*(Ep2[t]-Em2[t])/h - d1)/3.0 : d1, an=V[t].V(i,j);
             std::cout << "[stress] " << what << " " << V[t].label.substr(0,30) << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << what << " " << V[t].label << " (" << i << "," << j << ")";
-            if (V[t].label.rfind("XC-mesh GGA",0)==0) bigV=qchem::NanMax(bigV, std::fabs(fd));
+            if (V[t].label=="Vxc_DFT") bigV=qchem::NanMax(bigV, std::fabs(fd));
         }
     }
     EXPECT_TRUE(sawXC) << what << ": the GGA XC term was gated";
@@ -1663,8 +1663,8 @@ TEST(HamiltonianForces, UnderAPseudopotentialEachTermsForceAtFixedDIsItsEnergysF
     for (size_t t=0;t<Ft.size();t++)
     {
         if (!Ft[t].missing.empty()) { ++missing; std::cout<<"[forces] PP water still missing: "<<Ft[t].missing<<std::endl; continue; }
-        local |= Et[t].label.rfind("Local pseudopotential",0)==0;
-        kb    |= Et[t].label.rfind("Separable (KB)",0)==0;
+        local |= Et[t].label=="Ven_PP_Local";
+        kb    |= Et[t].label=="Ven_PP_NonLocal";
         gated.push_back(t);
     }
     EXPECT_EQ(missing, 0u) << "every term has its force (the δ XC term since lane B 2026-11-22)";
@@ -2157,10 +2157,10 @@ TEST(HamiltonianForces, TheHFCoulombAndExchangeForcesAtFixedDAreTheirEnergysFini
         const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
         const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
         ASSERT_EQ(Ft.size(), Et.size()) << "one force per term energy, the HF terms included";
-        for (const auto& [label, entry] : {std::pair<std::string,std::string>{"Coulomb potential", "Eee"}, {"Hartree-Fock exchange", "Exc"}})
+        for (const auto& [label, entry] : {std::pair<std::string,std::string>{"Vee_Exact", "Eee"}, {"Vxc_HF", "Exc"}})
         {
             size_t k=Ft.size();
-            for (size_t i=0;i<Ft.size();i++) if (Ft[i].label.rfind(label,0)==0) k=i;
+            for (size_t i=0;i<Ft.size();i++) if (Ft[i].label==label) k=i;
             ASSERT_LT(k, Ft.size()) << "no term labelled " << label;
             ASSERT_EQ(Et[k].label, Ft[k].label) << "the energies and the forces list one term order";
             ASSERT_EQ(Et[k].entries, entry);

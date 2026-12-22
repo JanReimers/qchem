@@ -1546,12 +1546,12 @@ TEST(GPW_Si, Γ_GridAuditSeparatesTheRasterTerms)
     {
         const std::string e=t["entries"], label=t["term"];
         sum+=t["dE"].get<double>();
-        const bool analytic = e=="Kinetic" || e=="Enn" || label.find("SHORT")!=std::string::npos || label.find("nonlocal")!=std::string::npos;
+        const bool analytic = e=="Kinetic" || e=="Enn" || label=="Ven_PP_Short" || label=="Ven_PP_NonLocal";
         const bool raster   = e=="Eee" || e=="Exc";
         if (analytic) EXPECT_EQ(t["maxAbsDH"].get<double>(), 0.0) << label << ": an analytic term must not see the raster";
         if (raster) { sawRaster=true; EXPECT_GT(t["maxAbsDH"].get<double>(), 0.0) << label << ": a raster term on a different raster"; }
         // the rigorous half beside the delivered error: V_long judged on H (what forces see), Hartree on E, the XC raster MEASURED only
-        if (label.find("LONG-range")!=std::string::npos) EXPECT_EQ(t["etaOn"], "H") << label;
+        if (label=="Ven_PP_Long") EXPECT_EQ(t["etaOn"], "H") << label;
         if (e=="Eee") { EXPECT_EQ(t["etaOn"], "E"); EXPECT_GT(t["bound"].get<double>(), 0.0); EXPECT_GE(t["eta"].get<double>(), 0.0); }
         if (e=="Exc") EXPECT_EQ(t["etaOn"], "measured") << "no rigorous bound may be claimed for the XC raster";
     }
@@ -1689,7 +1689,7 @@ TEST(GPW_Si, Γ_EggBoxLeavesTheAnalyticTermsInvariant)
     for (const auto& t : a["terms"])
     {
         const std::string e=t["entries"], label=t["term"];
-        const bool analytic = e=="Kinetic" || e=="Enn" || label.find("SHORT")!=std::string::npos || label.find("nonlocal")!=std::string::npos;
+        const bool analytic = e=="Kinetic" || e=="Enn" || label=="Ven_PP_Short" || label=="Ven_PP_NonLocal";
         if (analytic)
         {
             EXPECT_LT(t["maxAbsDH"].get<double>(), 1e-10) << label << ": an analytic term is translation-invariant";
