@@ -2,14 +2,15 @@
 // with both faces the framework consumes (Hartree reads the total, the spin-native XC the channels), and the channel basis.
 module;
 #include <cassert>
-export module qchem.ChargeDensity.Internal.PolarizedMixCD;
+export module qchem.DensityMixing.Internal.PolarizedMixCD;
 import std.compat;
-export import qchem.ChargeDensity.Internal.FieldMixer;   // FourierMixCD, the field algebra
+export import qchem.DensityMixing.Internal.FieldMixer;   // FourierMixCD, the field algebra
 import qchem.ReciprocalLattice;
 import qchem.Types;
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
-export namespace qchem::ChargeDensity
+namespace qchem::DensityMixing { using namespace qchem::ChargeDensity; }   // the density faces I mix (hub qchem.ChargeDensity)
+export namespace qchem::DensityMixing
 {
 
 

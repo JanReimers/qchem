@@ -16,7 +16,7 @@
 // CHARGE IS CONSERVED BY CONSTRUCTION: f_K(G=0)=0, so the G=0 component (the total charge N = Omega*rho(0)) is
 // NEVER mixed -- rho_mix(0)=rho_in(0).  So a Kerker-mixed density always integrates to the seed's N, immune to
 // the aliasing that dropped integral rho_grid to 2.4 under linear mixing.
-export module qchem.ChargeDensity.FourierMixCD;
+export module qchem.DensityMixing.FourierMixCD;
 import std.compat;
 export import qchem.ChargeDensity;                 // ρ
 export import qchem.BasisSet.RasterDensityProjector; // RasterValuedField: the mix's raw-raster shadow, as the raster projector asks it (R1.0n/o)
@@ -25,7 +25,8 @@ import qchem.BasisSet.Orbital_DFT_IBS;                      // cFIT_CD_ABS / cFI
 import qchem.Types;                                 // dcmplx
 import qchem.PointSampling;                         // PointSampling, FourierSampler (SampleOn)
 
-export namespace qchem::ChargeDensity
+namespace qchem::DensityMixing { using namespace qchem::ChargeDensity; }   // the density faces I mix (hub qchem.ChargeDensity)
+export namespace qchem::DensityMixing
 {
 
 //! A periodic density holding a raw \f$\tilde\rho(G)\f$ (a \c ΔG_Map) + the reciprocal lattice (for \f$|G|\f$ and

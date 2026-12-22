@@ -1,13 +1,14 @@
 // File: ChargeDensity/Internal/Imp/FieldExtrapolators.C  The Pulay extrapolation over every channel's ρ̃ history.
 module;
 #include <cassert>
-module qchem.ChargeDensity.Internal.FieldExtrapolators;
+module qchem.DensityMixing.Internal.FieldExtrapolators;
 import qchem.Math.DIIS;                             // the shared Pulay/DIIS bordered-solve engine
 import qchem.Blaze;                                 // rsmat_t + blazem::zero
 import qchem.Types;
 
-namespace qchem::ChargeDensity
+namespace qchem::DensityMixing
 {
+using namespace qchem::ChargeDensity;   // the density faces I mix (hub qchem.ChargeDensity)
 
 std::vector<ChannelStep> PulayExtrapolation::Extrapolate(std::vector<ChannelStep> staged)
 {

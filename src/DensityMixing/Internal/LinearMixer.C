@@ -2,13 +2,14 @@
 module;
 #include <cassert>
 #include <cassert>
-export module qchem.ChargeDensity.Internal.LinearMixer;
+export module qchem.DensityMixing.Internal.LinearMixer;
 import std.compat;
-export import qchem.ChargeDensity.DensityMixer;
+export import qchem.DensityMixing.DensityMixer;
 import qchem.Math.DIIS;   // Bordered / Coefficients -- the shared extrapolator (the ρ̃ Pulay and the Fock DIIS use it too)
 import qchem.Blaze;
 
-export namespace qchem::ChargeDensity
+namespace qchem::DensityMixing { using namespace qchem::ChargeDensity; }   // the density faces I mix (hub qchem.ChargeDensity)
+export namespace qchem::DensityMixing
 {
 
 //! \brief The mixed D_in a density-MATRIX mixer owns (2026-11-09).  The loop's working density is the idempotent D_out of the

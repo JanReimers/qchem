@@ -18,7 +18,7 @@ import qchem.Mesh.Maker; // qcMesh::MeshParams + MeshMaker: the mesh a SAD seed 
 import qchem.LASolver.NearNullSubspace;   // NearNullSubspace: the nnW column's directions (TraceColumns::nearNull)
 import qchem.LASolver;   // qchem::Ortho (the basis-overlap orthogonalisation knob, forwarded to the WF)
 import qchem.BasisSet.Orbital_DFT_IBS;   // BasisSet::FIT_SF_ABS<T> (the G-space fit basis for Kerker rho-tilde extraction)
-export import qchem.ChargeDensity.DensityMixer;   // tDensityMixer<T> (the density-face of SCF convergence)
+export import qchem.DensityMixing.DensityMixer;   // tDensityMixer<T> (the density-face of SCF convergence)
 import qchem.SCFIterator.LoopDriver;   // tLoopDriver<T> + Fixed/DirectMin concretes (the loop-face seam)
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
@@ -541,7 +541,7 @@ protected:
     //! the class, so asking it again at run time (the old \c MakeDensityMixer capability probe, which fell
     //! back to linear mixing with a warning) put the decision one layer too low.  Everything the override
     //! needs is passed in, so iterator state stays private.
-    virtual std::unique_ptr<qchem::ChargeDensity::tDensityMixer<T>>
+    virtual std::unique_ptr<qchem::DensityMixing::tDensityMixer<T>>
         CreateMixer(const SCFParams& ipar, const tbs_t<T>* bs, const tDM_CD<T>* seed) const;
     //! Can this run mix the density in G space (Kerker, Kerker-preconditioned Pulay)?  \c Iterate's invariant check: the policy layer
     //! knows it by structure (a cell yes, a molecule or an atom no) and resolves the mixer from that.
@@ -685,15 +685,15 @@ private:
     TraceColumns    itsTraceColumns;              //!< the trace's optional columns, the facade's (\c SetTraceColumns)
     bool            itsStoppedByControl=false;    //!< the last Iterate was ended by \c itsBoundaryHook
 
-    // Density-face state.  The mixer (Linear / Kerker; see qchem.ChargeDensity.DensityMixer) is built per-run
+    // Density-face state.  The mixer (Linear / Kerker; see qchem.DensityMixing.DensityMixer) is built per-run
     // from SCFParams at the top of Iterate and owns the mixing policy + state (relax, the Kerker ρ̃, ...).
     //! The HF/DHF SAD bootstrap's sibling (the SeedStrategy ctor's \c seedSibling); empty from the explicit-seed ctor, whose seed is
     //! matrix-backed, so a matrix-free seed arriving there with no sibling THROWS rather than building one.
     seed_sibling_t itsSeedSibling;
     const tbs_t<T>*  itsBS = nullptr;         //!< orbital basis (for the Kerker G-space fit basis) -- from the ctor
     double             itsResidual=0.0;   //!< this iteration's \c tHamiltonian::DeltaRho (the driver writes it)
-    std::unique_ptr<qchem::ChargeDensity::tDensityMixer<T>> itsMixer;  //!< the density-face concrete for this run
-    qchem::ChargeDensity::tAdaptiveMixer<T>* itsAdaptive=nullptr;      //!< its step-adapting face, if it has one (cross-cast once)
+    std::unique_ptr<qchem::DensityMixing::tDensityMixer<T>> itsMixer;  //!< the density-face concrete for this run
+    qchem::DensityMixing::tAdaptiveMixer<T>* itsAdaptive=nullptr;      //!< its step-adapting face, if it has one (cross-cast once)
     //! THE INPUT OF EVERY FOCK THE ACCELERATOR WAS FED, newest last (lane A, 2026-11-11): one entry per \c CalculateProjections, i.e.
     //! per Fock build (the seed's, a carried state's refill, every step's), so an age in \c SCFAccelerator::ExtrapolationWeights indexes
     //! it (0 = the newest).  A damped step under the Fock DIIS starts from their weighted mean \f$\bar D\f$ (\c ExtrapolatedInput,
@@ -745,7 +745,7 @@ protected:
     //! The resolved \c SCFParams::Mixer: the periodic Kerker or Kerker/Pulay G-space mixer, or the base linear D-mixer.
     //! A solid run HAS the periodic basis/cell/density by construction, so the G-space mixer factories treat them as
     //! preconditions -- no capability probe, no silent fallback.
-    std::unique_ptr<qchem::ChargeDensity::tDensityMixer<dcmplx>>
+    std::unique_ptr<qchem::DensityMixing::tDensityMixer<dcmplx>>
         CreateMixer(const SCFParams&, const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*) const override;
     //! Yes when the G-space factories' precondition holds (a basis, a density with a Fourier face) -- GPW and PW alike.
     bool MixesInGSpace(const tbs_t<dcmplx>*, const tDM_CD<dcmplx>*) const override;

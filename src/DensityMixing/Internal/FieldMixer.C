@@ -3,17 +3,18 @@
 // ΔG_Map arithmetic.  Internal: the only consumers are the mixer, its extrapolators (and their unit tests).
 module;
 #include <cassert>
-export module qchem.ChargeDensity.Internal.FieldMixer;
+export module qchem.DensityMixing.Internal.FieldMixer;
 import std.compat;
 export import qchem.ChargeDensity;                        // ρ::Project, ΔG_Map + its field algebra
-export import qchem.ChargeDensity.FourierMixCD;           // FourierMixCD (the field's PRESENTATION as a density)
+export import qchem.DensityMixing.FourierMixCD;           // FourierMixCD (the field's PRESENTATION as a density)
 export import qchem.ReciprocalLattice;                    // KerkerStep's |G|
 export import qchem.HandOff;                              // HandOffRequest (FieldExtrapolator::TakeHandOff, R1.3)
 export import qchem.BasisSet.G_FieldEvaluator;     // G_SpectralFilter: the raster Kerker step (0.5(f2)), held by DensityGSpace
 import qchem.Blaze;                                 // rvec_t / ivec3_t
 import qchem.Types;
 
-export namespace qchem::ChargeDensity
+namespace qchem::DensityMixing { using namespace qchem::ChargeDensity; }   // the density faces I mix (hub qchem.ChargeDensity)
+export namespace qchem::DensityMixing
 {
 
 // --- The RASTER-SPACE Kerker step (the raw-XC shadow of FourierMixCD::KerkerMix; doc/GPWPlan 0.5(f2)) ---
@@ -132,7 +133,7 @@ public:
     GField FieldOf(const ρ& d) const
     {
         if (!itsG.rho) throw std::logic_error("KerkerPreconditioner::FieldOf: built with no ρ̃ projector, so it has no G-space to project onto");
-        return ChargeDensity::FieldOf(d, *itsG.rho, itsG.raster.get());
+        return DensityMixing::FieldOf(d, *itsG.rho, itsG.raster.get());
     }
     //! The filtered step on the (in, out) pair the extrapolator chose (\c KerkerStep).
     KerkerStepResult Step(const ΔG_Map& in, const ΔG_Map& out) const { return KerkerStep(in, out, itsRelax, itsG0, itsG.recip); }

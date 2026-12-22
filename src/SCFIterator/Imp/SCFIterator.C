@@ -589,7 +589,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     // Density-face mixer for this run (the density-mixing policy + state; doc/SCFStrategyPlan.md): the RESOLVED
     // ipar.Mixer -- Kerker/Pulay ρ̃-mixing on a periodic run, else linear D-mixing at α=StartingRelaxRo (1.0 = passthrough).
     itsMixer = CreateMixer(ipar, itsBS, itsCD.get());
-    itsAdaptive = dynamic_cast<qchem::ChargeDensity::tAdaptiveMixer<T>*>(itsMixer.get());   // null = fixed step
+    itsAdaptive = dynamic_cast<qchem::DensityMixing::tAdaptiveMixer<T>*>(itsMixer.get());   // null = fixed step
     itsDeclinedRelaxApplied=false;   // a new mixer, at this Iterate's own recipe
     // THE FIRST FIELD'S PROVENANCE (OpenWork §3 "A CARRIED density's first iteration feeds XC the FITTED rho", 2026-10-28): a
     // field mixer PRESENTS the working D as its first field, but the D it came from was only ever seated after a Mix -- so
@@ -1136,7 +1136,7 @@ template <class T> void tSCFIterator<T>::CapLinearStepForDirectMin(const SCFPara
     capped.MaxRelaxRo     =std::min(ipar.MaxRelaxRo,      ipar.DeclinedDirectMinRelax);
     capped.MinRelaxRo     =std::min(ipar.MinRelaxRo,      capped.MaxRelaxRo);
     itsMixer   =CreateMixer(capped, itsBS, itsCD.get());
-    itsAdaptive=dynamic_cast<qchem::ChargeDensity::tAdaptiveMixer<T>*>(itsMixer.get());
+    itsAdaptive=dynamic_cast<qchem::DensityMixing::tAdaptiveMixer<T>*>(itsMixer.get());
     SeatDMSource(*itsMixer, itsCD);
     HandOff({itsAccelerator->Tag(), "mixed fixed-point steps", why}, false);
     itsDeclinedRelaxApplied=true;
@@ -1687,7 +1687,7 @@ template <class T> void tSCFIterator<T>::DisplayEigen() const
     itsWaveFunction->DisplayEigen();
 }
 
-// (KerkerSetup/KerkerUpdate/FockDensity moved into qchem.ChargeDensity.DensityMixer -- the density-face
+// (KerkerSetup/KerkerUpdate/FockDensity moved into qchem.DensityMixing.DensityMixer -- the density-face
 //  seam.  The iterator now builds a tDensityMixer at the top of Iterate and delegates via Mix/FockDensity.)
 
 template <class T> bool tSCFIterator<T>::EnergyDensityIsTheOutput() const
@@ -2249,12 +2249,12 @@ template <class T> void tSCFIterator<T>::DisplayColumns(std::ostream& os, const 
 // --- Density mixing, per system type (doc/CleanupCandidates.md V1.10b) ---
 // The base answer is the structure-neutral LINEAR D-mixer.  It ignores the basis/cell/seed: a molecular
 // run has no G-space rho to mix.  SolidSCFIterator overrides this with the periodic mixer.
-template <class T> std::unique_ptr<qchem::ChargeDensity::tDensityMixer<T>>
+template <class T> std::unique_ptr<qchem::DensityMixing::tDensityMixer<T>>
 tSCFIterator<T>::CreateMixer(const SCFParams& ipar, const tbs_t<T>*, const tDM_CD<T>*) const
 {
     if (ipar.Mixer==SCFParams::Mixing::Pulay)   // the policy (ResolveStageMixer) lets it through only at KerkerG0 = 0: Pulay on D
-        return qchem::ChargeDensity::PulayDMixerFactory<T>(ipar.StartingRelaxRo, ipar.PulayDepth, ipar.PulayStart);
-    return qchem::ChargeDensity::LinearMixerFactory<T>(ipar.StartingRelaxRo, ipar.MaxRelaxRo, ipar.MinRelaxRo);
+        return qchem::DensityMixing::PulayDMixerFactory<T>(ipar.StartingRelaxRo, ipar.PulayDepth, ipar.PulayStart);
+    return qchem::DensityMixing::LinearMixerFactory<T>(ipar.StartingRelaxRo, ipar.MaxRelaxRo, ipar.MinRelaxRo);
 }
 
 template <class T> std::string tSCFIterator<T>::FirstEnergyRefusal(const EnergyBreakdown& eb, double) const
@@ -2385,13 +2385,13 @@ SolidSCFIterator::SolidSCFIterator(const tbs_t<dcmplx>* bs, const ElectronConfig
 // wants, so it names the factory and supplies that recipe's knobs and nothing else (V1.18).
 bool SolidSCFIterator::MixesInGSpace(const tbs_t<dcmplx>* bs, const tDM_CD<dcmplx>* seed) const
 {
-    return qchem::ChargeDensity::CanMixInGSpace(bs, seed);
+    return qchem::DensityMixing::CanMixInGSpace(bs, seed);
 }
 
-std::unique_ptr<qchem::ChargeDensity::tDensityMixer<dcmplx>>
+std::unique_ptr<qchem::DensityMixing::tDensityMixer<dcmplx>>
 SolidSCFIterator::CreateMixer(const SCFParams& ipar, const tbs_t<dcmplx>* bs, const tDM_CD<dcmplx>* seed) const
 {
-    namespace CD = qchem::ChargeDensity;
+    namespace Mix = qchem::DensityMixing;
     using M = SCFParams::Mixing;
     assert(ipar.Mixer!=M::Auto && "CreateMixer: Iterate demands a resolved SCFParams::Mixer (RequireResolvedMixer)");
     switch (ipar.Mixer)
@@ -2399,20 +2399,20 @@ SolidSCFIterator::CreateMixer(const SCFParams& ipar, const tbs_t<dcmplx>* bs, co
     case M::Pulay:
     {
         // "Pulay without Kerker" mixes D, never a fitted ρ̃ (OpenWork §3, pin 28): the history lives on density matrices.
-        if (ipar.KerkerG0<=0.0) return CD::PulayDMixerFactory<dcmplx>(ipar.StartingRelaxRo, ipar.PulayDepth, ipar.PulayStart);
-        CD::PulayParams p;
+        if (ipar.KerkerG0<=0.0) return Mix::PulayDMixerFactory<dcmplx>(ipar.StartingRelaxRo, ipar.PulayDepth, ipar.PulayStart);
+        Mix::PulayParams p;
         p.relax=ipar.StartingRelaxRo; p.G0=ipar.KerkerG0; p.cuspDeficit=ipar.XCCuspDeficit;
         p.depth=ipar.PulayDepth;      p.start=ipar.PulayStart;    p.mixRhoM=itsMixRhoM;
-        return CD::PulayMixerFactory(p, bs, itsCell, seed);
+        return Mix::PulayMixerFactory(p, bs, itsCell, seed);
     }
     case M::Kerker:
-        return CD::KerkerMixerFactory({.relax=ipar.StartingRelaxRo, .G0=ipar.KerkerG0, .cuspDeficit=ipar.XCCuspDeficit, .mixRhoM=itsMixRhoM},
+        return Mix::KerkerMixerFactory({.relax=ipar.StartingRelaxRo, .G0=ipar.KerkerG0, .cuspDeficit=ipar.XCCuspDeficit, .mixRhoM=itsMixRhoM},
                                       bs, itsCell, seed);
     case M::Linear:
     case M::Auto:
         break;
     }
-    return CD::LinearMixerFactory<dcmplx>(ipar.StartingRelaxRo, ipar.MaxRelaxRo, ipar.MinRelaxRo);
+    return Mix::LinearMixerFactory<dcmplx>(ipar.StartingRelaxRo, ipar.MaxRelaxRo, ipar.MinRelaxRo);
 }
 
 } //namespace

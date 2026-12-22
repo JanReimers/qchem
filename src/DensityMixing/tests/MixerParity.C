@@ -19,10 +19,10 @@
 #include <vector>
 #include <functional>
 
-import qchem.ChargeDensity.Internal.GSpaceMixer;          // GSpaceMixer, ChannelSpec, the shared field vocabulary
-import qchem.ChargeDensity.Internal.FieldExtrapolators;   // NoExtrapolation, PulayExtrapolation
-import qchem.ChargeDensity.DensityMixer;                  // tDensityMixer (the legacy mixers' face)
-import qchem.ChargeDensity.FourierMixCD;
+import qchem.DensityMixing.Internal.GSpaceMixer;          // GSpaceMixer, ChannelSpec, the shared field vocabulary
+import qchem.DensityMixing.Internal.FieldExtrapolators;   // NoExtrapolation, PulayExtrapolation
+import qchem.DensityMixing.DensityMixer;                  // tDensityMixer (the legacy mixers' face)
+import qchem.DensityMixing.FourierMixCD;
 import qchem.BasisSet.G_FieldEvaluator;                   // G_SpectralFilter (the fake raster filter)
 import qchem.UnitCell;
 import qchem.ReciprocalLattice;
@@ -32,12 +32,13 @@ import qchem.Types;
 
 using namespace qchem;
 using namespace qchem::ChargeDensity;
+using namespace qchem::DensityMixing;
 
 //------------------------------------------------------------------------------------------------------------------------------
 //  THE REFERENCE: the pre-D9 mixers (b2759b3e4), verbatim but for stripped comment lines.  GField, DensityGSpace, Present,
 //  PresentFromD, RasterKerker, RawCombine and ResidualInnerRe are unchanged by D9 and shared.
 //------------------------------------------------------------------------------------------------------------------------------
-namespace qchem::ChargeDensity::legacy
+namespace qchem::DensityMixing::legacy
 {
 using cd_t = tDensityMixer<dcmplx>::cd_t;
 
@@ -88,7 +89,7 @@ public:
     GField FieldOf(const ρ& d) const
     {
         if (!itsG.rho) throw std::logic_error("KerkerPreconditioner::FieldOf: built with no ρ̃ projector, so it has no G-space to project onto");
-        return ChargeDensity::FieldOf(d, *itsG.rho, itsG.raster.get());
+        return DensityMixing::FieldOf(d, *itsG.rho, itsG.raster.get());
     }
     KerkerStepResult Step(const ΔG_Map& in, const ΔG_Map& out, bool cusp=false) const
     { return KerkerStep(in, out, itsRelax, itsG0, itsG.recip, cusp); }
@@ -304,11 +305,11 @@ private:
     Pending itsPending;                                    //!< staged, not yet committed
     bool    itsStaged=false;
 };
-} // namespace qchem::ChargeDensity::legacy
+} // namespace qchem::DensityMixing::legacy
 
 namespace
 {
-namespace L = qchem::ChargeDensity::legacy;
+namespace L = qchem::DensityMixing::legacy;
 
 //! A stand-in for the raster's spectral filter: a deterministic per-point multiplier that reaches k(0) (the G = 0 branch).  Both
 //! sides call the same RasterKerker through it, so what is compared is the shadow's BOOKKEEPING (activation, history, stars).

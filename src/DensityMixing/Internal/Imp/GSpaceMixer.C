@@ -1,12 +1,13 @@
 // File: ChargeDensity/Internal/Imp/GSpaceMixer.C  The ρ̃ mixer's step: residuals -> one extrapolator -> per-channel filters.
 module;
 #include <cassert>
-module qchem.ChargeDensity.Internal.GSpaceMixer;
+module qchem.DensityMixing.Internal.GSpaceMixer;
 import qchem.Types;
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
-namespace qchem::ChargeDensity
+namespace qchem::DensityMixing
 {
+using namespace qchem::ChargeDensity;   // the density faces I mix (hub qchem.ChargeDensity)
 
 GSpaceMixer::GSpaceMixer(std::vector<ChannelSpec> channels, std::unique_ptr<FieldExtrapolator> x, DensityGSpace g,
                          ChannelBasis basis, bool spinCusp)

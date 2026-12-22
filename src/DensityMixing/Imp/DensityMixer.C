@@ -1,21 +1,22 @@
 // File: ChargeDensity/Imp/DensityMixer.C  The mixer factories -- the one place that names the concretes.
-module qchem.ChargeDensity.DensityMixer;
+module qchem.DensityMixing.DensityMixer;
 import std.compat;
-import qchem.ChargeDensity.Internal.LinearMixer;
-import qchem.ChargeDensity.Internal.FieldMixer;
+import qchem.DensityMixing.Internal.LinearMixer;
+import qchem.DensityMixing.Internal.FieldMixer;
 import qchem.BasisSet.GSpaceDensityProjector;   // the ρ̃ projector factory
 import qchem.BasisSet.RasterDensityProjector;   // the raw ρ_DM projector factory + the lineage face that decides it (R1.0n/o)
 import qchem.FaceMissing;   // RequireFace: the raw shadow's filter is a required face (R7b)
-import qchem.ChargeDensity.Internal.GSpaceMixer;          // the ρ̃ mixer: per-channel filters + ONE extrapolator (D9)
-import qchem.ChargeDensity.Internal.FieldExtrapolators;   // NoExtrapolation (Kerker), PulayExtrapolation
+import qchem.DensityMixing.Internal.GSpaceMixer;          // the ρ̃ mixer: per-channel filters + ONE extrapolator (D9)
+import qchem.DensityMixing.Internal.FieldExtrapolators;   // NoExtrapolation (Kerker), PulayExtrapolation
 import qchem.BasisSet.Orbital_DFT_IBS;             // cFIT_CD_ABS (the density fit the mixer's G-space is read off) + the periodic face
 import qchem.ReciprocalLattice;
 import qchem.Mesh;                                 // qcMesh::MeshParams
 import qchem.Reporting;                            // report::Scope (the mixer's G-space grid)
 import qchem.Types;
 
-namespace qchem::ChargeDensity
+namespace qchem::DensityMixing
 {
+using namespace qchem::ChargeDensity;   // the density faces I mix (hub qchem.ChargeDensity)
 
 namespace {
 

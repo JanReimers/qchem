@@ -1,10 +1,11 @@
 // File: ChargeDensity/Internal/FieldExtrapolators.C  The realizations of the ONE ρ̃ extrapolator (OOD D9): none (Kerker) and Pulay.
-export module qchem.ChargeDensity.Internal.FieldExtrapolators;
+export module qchem.DensityMixing.Internal.FieldExtrapolators;
 import std.compat;
-export import qchem.ChargeDensity.Internal.FieldMixer;   // FieldExtrapolator, ChannelStep
+export import qchem.DensityMixing.Internal.FieldMixer;   // FieldExtrapolator, ChannelStep
 import qchem.Types;
 
-export namespace qchem::ChargeDensity
+namespace qchem::DensityMixing { using namespace qchem::ChargeDensity; }   // the density faces I mix (hub qchem.ChargeDensity)
+export namespace qchem::DensityMixing
 {
 
 //! NO HISTORY: every step hands the staged pairs back unchanged, so each channel's filter steps on its own (in, out).  With a

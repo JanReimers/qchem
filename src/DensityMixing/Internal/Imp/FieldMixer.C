@@ -1,13 +1,14 @@
 // File: ChargeDensity/Internal/Imp/FieldMixer.C  The Kerker step on a G-space field (the body that used to be
 // FourierMixCD::KerkerMix, before the mixers owned their fields -- V1.18).
-module qchem.ChargeDensity.Internal.FieldMixer;
+module qchem.DensityMixing.Internal.FieldMixer;
 import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Types;
 import qchem.Reporting;                       // FormatGuard
 
-namespace qchem::ChargeDensity
+namespace qchem::DensityMixing
 {
+using namespace qchem::ChargeDensity;   // the density faces I mix (hub qchem.ChargeDensity)
 
 KerkerStepResult KerkerStep(const ΔG_Map& in, const ΔG_Map& out, double alpha, double G0, const ReciprocalLattice& recip)
 {

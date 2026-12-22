@@ -1,12 +1,13 @@
 // File: ChargeDensity/Internal/GSpaceMixer.C  THE ρ̃ MIXER (OOD D9): per-channel preconditioners feeding ONE joint extrapolator.
-export module qchem.ChargeDensity.Internal.GSpaceMixer;
+export module qchem.DensityMixing.Internal.GSpaceMixer;
 import std.compat;
-export import qchem.ChargeDensity.DensityMixer;
-export import qchem.ChargeDensity.Internal.FieldMixer;       // GField, DensityGSpace, KerkerPreconditioner, FieldExtrapolator
-export import qchem.ChargeDensity.Internal.PolarizedMixCD;   // PolarizedMixCD, ChannelBasis
+export import qchem.DensityMixing.DensityMixer;
+export import qchem.DensityMixing.Internal.FieldMixer;       // GField, DensityGSpace, KerkerPreconditioner, FieldExtrapolator
+export import qchem.DensityMixing.Internal.PolarizedMixCD;   // PolarizedMixCD, ChannelBasis
 import qchem.Types;
 
-export namespace qchem::ChargeDensity
+namespace qchem::DensityMixing { using namespace qchem::ChargeDensity; }   // the density faces I mix (hub qchem.ChargeDensity)
+export namespace qchem::DensityMixing
 {
 
 //---------------------------------------------------------------------------------------------------------

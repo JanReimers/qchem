@@ -22,7 +22,6 @@ target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     RunPolicy.C
     HDF5.C
     Accuracy.C
-    HandOff.C
     SlotMap.C
     FPTrap.C                              # the NaN trap: FE_INVALID armed by the mains in a QCHEM_FPTRAP tree (doc/Records/FPTrap.md)
     InstanceToken.C                       # an object's instance identity: a never-reused serial + a weak handle (IntegralCacheOwnershipPlan §3b)

@@ -1,12 +1,13 @@
 // File: ChargeDensity/Imp/FourierMixCD.C  Kerker-mixable G-space density (see FourierMixCD.C).
-module qchem.ChargeDensity.FourierMixCD;
+module qchem.DensityMixing.FourierMixCD;
 import std.compat;
 import qchem.Types;        // rvec3_t, dcmplx
 import qchem.PointSampling; // FourierSampler, MakeNUFFTSampler (the batched sampler)
 import qchem.Parallel;     // WorkerThreads (QCHEM_OPENMP_THREADS -- the batched inverse FT over mesh points)
 
-namespace qchem::ChargeDensity
+namespace qchem::DensityMixing
 {
+using namespace qchem::ChargeDensity;   // the density faces I mix (hub qchem.ChargeDensity)
 
 FourierMixCD::FourierMixCD(ΔG_Map rhoTilde, ReciprocalLattice recip, double charge)
     : itsRho(std::move(rhoTilde)), itsRecip(std::move(recip))

@@ -22,9 +22,9 @@
 #include <memory>
 #include <vector>
 
-import qchem.ChargeDensity.Internal.GSpaceMixer;          // GSpaceMixer, ChannelSpec (+ GField via FieldMixer) -- tests may import Internal
-import qchem.ChargeDensity.Internal.FieldExtrapolators;   // NoExtrapolation, PulayExtrapolation
-import qchem.ChargeDensity.FourierMixCD;   // FourierMixCD
+import qchem.DensityMixing.Internal.GSpaceMixer;          // GSpaceMixer, ChannelSpec (+ GField via FieldMixer) -- tests may import Internal
+import qchem.DensityMixing.Internal.FieldExtrapolators;   // NoExtrapolation, PulayExtrapolation
+import qchem.DensityMixing.FourierMixCD;   // FourierMixCD
 import qchem.UnitCell;                     // UnitCell + MakeReciprocal
 import qchem.ReciprocalLattice;            // ReciprocalLattice
 import qchem.Math.DIIS;                    // the bordered solve (the reference's own calls)
@@ -34,6 +34,7 @@ import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-
 
 using namespace qchem;
 using namespace qchem::ChargeDensity;
+using namespace qchem::DensityMixing;
 
 namespace
 {

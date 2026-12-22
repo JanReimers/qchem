@@ -7,7 +7,7 @@
 // in their own modules under Internal/ (linear D-mixing; Kerker and Pulay on the G-space field; the polarized
 // channel composition) and nothing outside this library names them: a client asks a factory for a mixer and
 // talks to it through tDensityMixer alone.
-export module qchem.ChargeDensity.DensityMixer;
+export module qchem.DensityMixing.DensityMixer;
 import std.compat;
 export import qchem.HandOff;                       // HandOffRequest (TakeHandOff, R1.3)
 export import qchem.ChargeDensity;                 // ρ, tDM_CD<T>, tMixableDensity<T>
@@ -15,7 +15,8 @@ import qchem.BasisSet;                             // tBasisSet<T> (the periodic
 import qchem.UnitCell;                             // UnitCell (the periodic factories' cell)
 import qchem.Types;                                // dcmplx
 
-export namespace qchem::ChargeDensity
+namespace qchem::DensityMixing { using namespace qchem::ChargeDensity; }   // the density faces I mix (hub qchem.ChargeDensity)
+export namespace qchem::DensityMixing
 {
 
 //! Signals available to an adaptive density-mixing policy once the energy + orbital gradient are known.

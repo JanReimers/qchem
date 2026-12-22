@@ -14,10 +14,10 @@
 #include <string>
 #include <algorithm>
 
-import qchem.ChargeDensity.FourierMixCD;         // FourierMixCD, ΔG_Map
-import qchem.ChargeDensity.Internal.FieldMixer;  // KerkerStep (tests may import Internal)
-import qchem.ChargeDensity.Internal.GSpaceMixer;   // the ρ̃ mixer: its channel count is the factory's polarized product
-import qchem.ChargeDensity.DensityMixer;         // KerkerMixerFactory, KerkerParams
+import qchem.DensityMixing.FourierMixCD;         // FourierMixCD, ΔG_Map
+import qchem.DensityMixing.Internal.FieldMixer;  // KerkerStep (tests may import Internal)
+import qchem.DensityMixing.Internal.GSpaceMixer;   // the ρ̃ mixer: its channel count is the factory's polarized product
+import qchem.DensityMixing.DensityMixer;         // KerkerMixerFactory, KerkerParams
 import qchem.BasisSet.GSpaceDensityProjector;    // ρ̃ through the one projection face
 import qchem.ChargeDensity.SeedCD;               // PolarizedSeedCD (the spin-SAD seed, no SCF)
 import qchem.Blocked_CD;                   // tBlocked_CD -- the SCF density (one composite over full Irreps, V1.37)
@@ -34,6 +34,7 @@ import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-
 
 using namespace qchem;
 using namespace qchem::ChargeDensity;
+using namespace qchem::DensityMixing;
 
 namespace
 {
