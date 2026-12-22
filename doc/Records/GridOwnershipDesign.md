@@ -325,7 +325,10 @@ or a LONG cache there is never shared: S3 as specified would deliver none of its
 - THE CARRIAGE.  GPW: `GPWParams::rasterGrids` to the ladder (`MakeRasterLadder` and the bare `tGPW_IBS` constructors DEMAND one).
   Plane waves: `FitRecipe::rasterGrids` (non-owning, like `quad`); a plane-wave block's fit factories refuse a null one.  The plane-wave
   whole set (`PW_BasisSet`, from `Lattice::Factory`, which now demands the registry) stamps its point's registry into every recipe it
-  forwards, so the Hamiltonian's fits, the seed's and the mixer's need no new argument.  No caller gets a private registry in silence:
+  forwards, so the Hamiltonian's fits, the seed's and the mixer's need no new argument.  That write-in is NOT a null-then-build
+  fallback (controller 2026-12-22): it creates nothing; it writes the pointer the basis was CONSTRUCTED with (the facade's, refused if
+  null), a recipe stating another registry is refused, and the bare block factories refuse a null one.  The one line in the library that
+  constructs a registry is the facade's per point (`SolidCalculation`).  No caller gets a private registry in silence:
   a test that is its own point makes one and says so.
 - Gates: `RasterLadder.LaddersOnOneRegistryShareTheRGridObjectOfEachRaster` (builds = distinct rasters; a second ladder builds none and
   holds the same objects; another ball builds only its new rasters; a registry changes no raster; no registry is refused) and the short
