@@ -1,4 +1,4 @@
-# SCF mixing's home, and a Hamiltonian term's name (design note, lane B, 2026-12-22)
+# Density mixing's home, and a Hamiltonian term's name (design note, lane B, 2026-12-22)
 
 Two OOD rows, one note, because the second is a prerequisite of the Reporting split's R7 and both touch the SCF layer:
 **V-MIXER-HOME** (the density mixers live in the density library, so `qchem.HandOff` sits in qcCommon) and **V-TERM-NAME-FROM-WRITE**
@@ -38,12 +38,12 @@ About 975 interface lines + 640 Imp lines; 3 test files (KerkerMix 17 tests, Joi
   (`tMixableDensity`, `ρ`, `SpinResolved_CD`, `cDM_Sourced_CD`, `cDM_SourceSink`, BasisSet's `AnalyticFourier` / `RasterValuedField`)
   stays where it is.  Implementing a hub face from another library is ordinary.  `HubInterfaceAudit` should not move.
 
-### The proposal: a library qcSCFMixing; HandOff to qcSCFAccelerator
+### The proposal: a library qcDensityMixing; HandOff to qcSCFAccelerator
 
-1. **New library qcSCFMixing** (`src/SCFMixing/`), linking qcChargeDensity and qcSCFAccelerator.  The whole cluster moves into it as a
-   unit, the three test files into a `UTSCFMixing` (added to `allTests`).  Module names `qchem.SCFMixing.*`, namespace
-   `qchem::SCFMixing`; the iterator's two imports change.
-2. **`qchem.HandOff` moves into qcSCFAccelerator**, its lowest remaining user; qcSCFMixing and the qchem library see it there.  qcCommon
+1. **New library qcDensityMixing** (`src/DensityMixing/`), linking qcChargeDensity and qcSCFAccelerator.  The whole cluster moves into it as a
+   unit, the three test files into a `UTDensityMixing` (added to `allTests`).  Module names `qchem.DensityMixing.*`, namespace
+   `qchem::DensityMixing`; the iterator's two imports change.
+2. **`qchem.HandOff` moves into qcSCFAccelerator**, its lowest remaining user; qcDensityMixing and the qchem library see it there.  qcCommon
    loses the module.  `PrintHandOff`'s `std::cout` goes with R5 (one console sink) wherever it lands.
 3. **Ordering:** after the small qcCommon branch (RunPolicy, Accuracy), before the Reporting split; delete-and-move only, 0 movers.
 
@@ -73,8 +73,18 @@ your ruling, and the snapshot commit cites it.  Then R7 can remove `Write` witho
 **Not proposed:** deriving the name from `Role()` (a role is several terms: Exchange is Vxc_HF, Slater, a libxc part) or from the
 class name (types are not user vocabulary).
 
-## Asks
+## Rulings (user, 2026-12-22, lane B's session)
 
-1. The mixers move as one cluster into a new library **qcSCFMixing** (above qcChargeDensity and qcSCFAccelerator), and `qchem.HandOff`
+- Both asks: "Yes for both."
+- The library's NAME: the user asked whether qcDensityMixing is more specific and accurate, "or are we mixing other things in addition to
+  ρ?"  Checked: every mixer mixes a DENSITY in one of its representations -- the density matrix D (the linear and Pulay D-mixers, through
+  `tMixableDensity`), the field ρ̃(G) (Kerker, the G-space mixer), and the spin channels (ρ,m) or (↑,↓) (PolarizedMixCD).  No potential
+  is mixed (V_H is only presented from the mixed ρ), and the Fock-matrix DIIS lives in qcSCFAccelerator.  So the library is
+  **qcDensityMixing** (`src/DensityMixing/`, `qchem.DensityMixing.*`, namespace `qchem::DensityMixing`, `UTDensityMixing`); the name
+  also separates it cleanly from the Fock accelerators.
+
+## Asks (answered above)
+
+1. The mixers move as one cluster into a new library **qcDensityMixing** (above qcChargeDensity and qcSCFAccelerator), and `qchem.HandOff`
    moves into **qcSCFAccelerator**: yes / another home?
 2. **`Name()`** on the Hamiltonian term faces, the canonical term name, used by the two refusal sites: yes (a tier-1 hub addition)?
