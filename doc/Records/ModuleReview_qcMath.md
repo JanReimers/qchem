@@ -103,8 +103,11 @@ A read-only agent was given the code and the house rules, not this review's conc
 Clean by its read: BlasProducts, ReadOnly, NanMax, GaussianSlater, Gaussian, IntPow, CMath, Math, BlazeCore, VectorFunction,
 ScalarFunction, PositionJet, the M2 FFT split (bar 8), the 2D types after M1; PointSampling's `CachedBound` static is justified and locked.
 
-Open from step 7, held: findings 2-4 (placement: Smearing, PointSampling's policy half, Projections) and 10's `c_light` value
-went to the user through the controller (2026-12-22).  Not yet done: 11 (`SymEigen3`'s relative stop and sorted output), 12 (the
+Rulings (2026-12-22, through the controller): **Smearing** moves to qcElConfig (user: "yes qcElConfig").  **`c_light`** moves to
+CODATA 2018, 137.035999084 (user: "you decide"; the controller's decision), in its own commit so its movers are attributable: each
+relativistic mover is re-judged against its oracle, naming any oracle that used another c and the size of the shift against the
+oracle agreement; M9's bit test then pins the new value.  Still with the user: PointSampling's policy half and Projections' placement
+(so finding 3's NaN-max triplicate waits with it).  Not yet done: 11 (`SymEigen3`'s relative stop and sorted output), 12 (the
 Blaze using-lists), 13 (member stepping by pointer arithmetic), and finding 3's three hand-written NaN-propagating maxes.
 
 Gate for M1-M9 (on land139, merge 4c4a86c5f): Release and RelChecked green; UTMath 55/55 in both trees; short 2661/2661 (+16 = the
