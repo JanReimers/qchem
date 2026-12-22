@@ -167,6 +167,18 @@ sits in the block the smallest diagonal does not reach: MINIMUM before, SADDLE n
   RHF (unstable past ~2.3 bohr) and N₂ / H₂O at equilibrium (stable), each against PySCF `stability(external=True)`.
 - (b) real → complex (missing piece 2): K-only on imaginary δD.  Gates: a known real → complex case against PySCF's complex-RHF stability (the
   case is picked from the literature at the step; a planar ring with a small gap is the usual one).
+  - ✅ **R1 BUILT (lane A 2026-12-22, lane-a-m5b; user ruling "A: complex δD", stepped plan R1-R7 in side-session-notes
+    `laneA-M5b-A-PLAN.md`)**: STABLE BY CONSTRUCTION where no term sees an imaginary δD.  An imaginary rotation's δD is antisymmetric and
+    carries no density (ρ, ∇ρ, τ see only D's symmetric part in a real basis), so with no exact exchange and no +U the real → complex
+    Hessian IS the gap diagonal and λ_min = the smallest gap over the rotations.  `CheckAndReportRealBlocks` then files a
+    MinimumCheckExternal row toward "complex orbitals": STABLE BY CONSTRUCTION (choose) only for a smallest gap > 0; a gap at or below zero
+    (a degenerate frontier, a held or non-aufbau fill) is NOT claimed (warn: the internal check's business).  HF, a hybrid (and +U, a
+    solid's) keep the internal row's scope saying real → complex is not checked; R2-R7 build that response.  Molecule and atom only (the
+    real-block kinds); a solid's real TRIM blocks are R5's question.  Gates: `UTCalculation`
+    `MinimumCheck.ComplexStabilityByConstructionNeedsAPositiveSmallestGap` (the row at gap 0.3 / 0 / −0.01 / none);
+    `SL_Ne.LDA_TheMinimumCheckFindsAMinimum` (smallest gap 0.52263 Ha, 2p → 3p, beside the internal λ_min 0.52370: the kernel barely
+    moves Ne's soft pair); `DZVP_H2O.PBE_RealToComplexIsStableByConstruction` (0.28517 Ha, within an irrep); `SL_Ne` HF keeps one
+    external row and the not-checked scope.  No hub face, no number moves.
 - (c) a lower subgroup (missing piece 3): after OpenWork §2's cross-irrep row clears its hub question.  The row names the subgroup and irrep.
 Each verdict carries the asymmetry reading, and an unreliable one says so.  Lands: the "broken-symmetry probe" of CLAUDE.md priority 1, for molecules.
 
