@@ -530,8 +530,11 @@ TEST(LOWQVB_O2, HF_M3_MatchesPySCF)
 // non-aufbau, GDM at [F,D] ~4e-4).  CLOSED 2026-12-22 (lane A): today's default recipe converges it in ~7 iterations from the SAD seed, every
 // accelerator lands on the same energy, and the minimum check reads a minimum.  Oracle: CP2K GPW, `~/Code/cp2k-runs/O2/O2.r001.inp` (the
 // same basis transcribed, GTH-PADE-q6, LDA_X + LDA_C_VWN, UKS triplet, R = 2.283 bohr as here, 200 Ry, PERIODIC NONE + MT Poisson):
-// -31.698100634.  Ours (exact molecular J, the Becke XC mesh) -31.6976661, +0.43 mHa: CP2K's own 200 Ry grid and MT box against our
-// quadrature, a cross-code gate at 1 mHa.  The twins pin each accelerator to the default's fixed point at the SCF's own convergence level.
+// -31.698100634.  Ours (exact molecular J, the Becke XC mesh) -31.6977090, +0.39 mHa: CP2K's own 200 Ry grid and MT box against our
+// quadrature, a cross-code gate at 1 mHa.  The tight independent route is PySCF (scripts/pyscf_lowq_o2_oracle.py: UKS lda,vwn, exact J,
+// gth-pade-q6, the same .bsd, (200, 590) grid): -31.69770836, 0.7 μHa from ours.  The twins pin each accelerator to the default's fixed
+// point at the SCF's own convergence level.  (valence_lowq_sph lands 136 mHa lower, -31.83339758, and PySCF agrees to 0.8 μHa,
+// -31.83339681: its restored diffuse O s/p shells, 42 functions against 34 -- basis completeness, a model choice, not a defect.)
 namespace
 {
 Molecule MakeO2AsCP2K() { Molecule m; m.Insert(Site{8, Vector3D<double>(0,0,-1.1415)}); m.Insert(Site{8, Vector3D<double>(0,0,1.1415)}); return m; }
@@ -547,6 +550,10 @@ TEST(LOWQVB_O2, LDA_M3_CP2K)
 {
     qchem::IterationBudget budget(15, "O2 triplet LDA under GTH q6 (7 measured 2026-12-22; the row-401 failure hit the cap of 100)");
     EXPECT_NEAR(O2TripletLDAUnderPP(qchem::SCFAccelerators::Type::Auto), -31.698100634, 1e-3);
+}
+TEST(LOWQVB_O2, LDA_M3_MatchesPySCF)
+{
+    EXPECT_NEAR(O2TripletLDAUnderPP(qchem::SCFAccelerators::Type::Auto), -31.69770836, 1e-5);   // the Becke mesh vs PySCF's (200, 590): 0.7 μHa measured
 }
 TEST(LOWQVB_O2, LDA_M3_GDM_eqDefault)
 {
