@@ -485,10 +485,30 @@ std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(con
     const bool polarized  = StateSpin()==SpinGroup::Polarized;
     const bool blocked    = ref.NumBlocks() > (polarized ? 2u : 1u);
     std::string scope="the INTERNAL check (each block's rotations onto itself, real)";
-    if (!polarized) scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are not checked (the external check, M5)";
-    if (blocked)    scope+="; rotations that mix irreps (they would break the imposed symmetry) are not checked (the external check, M5)";
+    if (!polarized) scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are the external check (its own row)";
+    scope+="; real -> complex rotations are not checked (doc/MinimumCheckPlan.md M5 (b))";
+    if (blocked)    scope+="; rotations that mix irreps (they would break the imposed symmetry) are not checked (M5 (c))";
     auto r=policy::CheckMinimum(ref, frame, *kernel);
     policy::ReportMinimumCheck(r, scope);
+    // THE EXTERNAL CHECK RHF -> UHF (M5 (a); user ruling 2026-12-20: "giving user info on External saddles is critically important"):
+    // only on a MINIMUM (at an internal saddle the answer is not the model's ground state, so a widening question is premature; M4 steps
+    // first and the re-converged stage is checked again), and only on an UnPolarized run (a Polarized run's internal check holds these).
+    if (!polarized && r.verdict==policy::MinimumCheckReading::Verdict::Minimum)
+    {
+        const std::string widened="Polarized (UHF / UKS)";
+        // An XC term's spin-polarising response (f_up,up - f_up,down at zeta = 0) is not built: its kernel refuses a spin-resolved δ.
+        const bool everyTermAnswersASpinResolvedDelta = !qchem::Hamiltonian::IsDFT(*itsSetup->opts.model);
+        if (!everyTermAnswersASpinResolvedDelta)
+            policy::ReportExternalNotChecked(widened, "an UnPolarized XC term's spin-polarising response (f_up,up - f_up,down at zeta = 0) is not "
+                                             "built yet (doc/MinimumCheckPlan.md M5 (a)); run the same deck Polarized to have its internal check see "
+                                             "these rotations");
+        else
+        {
+            std::string extScope="the spin-polarising rotations (kappa_up = -kappa_down) of each block onto itself, real";
+            if (blocked) extScope+="; rotations that also mix irreps are not checked (M5 (c))";
+            policy::ReportExternalCheck(policy::CheckExternalSpin(ref, frame, *kernel), widened, extScope);
+        }
+    }
     return r;
 }
 
