@@ -4,7 +4,6 @@ module;
 module qchem.Symmetry.Irrep;
 import std.compat;
 import qchem.Streamable;
-import qchem.Strings;
 
 namespace qchem {
 
@@ -36,7 +35,7 @@ size_t Irrep::GetDegeneracy() const
 
 std::ostream& Irrep::Write(std::ostream& os) const
 {
-    return os  << (*sym) << spins[static_cast<int>(ms)];
+    return os  << (*sym) << SpinLabel(ms);
 }
 
 SpatialIrrep::SpatialIrrep(sym_t s) : sym(std::move(s))
@@ -52,7 +51,7 @@ std::string SpatialIrrep::Label() const
 std::string Irrep::Label() const
 {
     std::ostringstream os; os << (*sym);
-    if (ms!=Spin::None) os << spins[static_cast<int>(ms)];
+    if (ms!=Spin::None) os << SpinLabel(ms);
     return os.str();
 }
 

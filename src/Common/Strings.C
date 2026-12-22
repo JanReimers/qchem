@@ -1,7 +1,8 @@
-// File: Common/Strings.C List of strings used for human readable output.
+// File: Common/Strings.C  The console tables' display-width probe.  (The physics labels -- l letters, j, superscripts, the spin arrow --
+// moved to qcSymmetry, beside the quantum numbers they label, and the level colours to their one client, Blocked_WF: qcCommon review,
+// user ruling 2026-12-22.)
 module;
-#include "tabulate/table.hpp"
-using namespace tabulate;
+namespace tabulate { class Table; }   // declared, not included: tabulate stays out of this BMI; the Imp and the callers include it
 
 export module qchem.Strings;
 import std.compat;
@@ -16,11 +17,3 @@ import std.compat;
 //! SCFTrace.GoldenTracesUnderThePOSIXLocale, which still guards it).
 //! Call it after the last row is added: a cell added later inherits the table's probe.
 export void MeasureDisplayWidth(tabulate::Table& t);
-
-//! The display labels.  CONSTANT: a mutable namespace-scope array is process-wide state any importer could rewrite (CLAUDE.md, mutable
-//! statics; module review of qcCommon E3).  The unused \c κ_names (a mutable pointer into a mutable array) went with it.
-export constexpr Color            l_colors[]={Color::none,Color::cyan,Color::magenta,Color::red};   //!< the level tables' per-l row colour
-export constexpr std::string_view SPDFG[]={"s","p","d","f","g"};
-export constexpr std::string_view spins[]={"↓"," ","↑"};   //!< indexed by static_cast<int>(Spin): Down, None, Up
-export constexpr std::string_view superscripts[]={"⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹","¹⁰","¹¹","¹²","¹³","¹⁴","¹⁵","¹⁶","¹⁷","¹⁸"};
-export constexpr std::string_view j2s[]={"1/2","3/2","5/2","7/2","9/2"};

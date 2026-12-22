@@ -15,6 +15,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    RepresentationUT.C   # Representation<T> + the spin-pair projector on hand-built reps (V-BS-SYMMETRY S3)
    FaceMissingQN.C      # R4 gate: a QN accessor asked of another family's label is a FaceMissing naming it (lane G 2026-12-12)
    StarTableUT.C        # the cached star table against the per-op averages it replaces (lane B star-table landing)
+   LabelsUT.C           # the angular and spin display labels, moved from qcCommon's qchem.Strings (qcCommon review 2026-12-22)
    BlockedMatrixUT.C    # tBlockedMatrix / BlockedMatrix: blocks by irrep, ReadOnly shares, whole-run sums (V-BLOCKED-MATRIX step A)
 )
 
