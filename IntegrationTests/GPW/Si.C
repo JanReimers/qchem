@@ -2193,6 +2193,35 @@ TEST(GPW_Si, Γ_U_PilotBuildsTheProjectorSetOnce)
     EXPECT_EQ(cost.a1SetBuilds, 0u) << "xc.fit is not Auxiliary";
 }
 
+// ONE V_loc LONG MATRIX PER DISTINCT ASSEMBLY AT A GEOMETRY POINT (GridOwnershipDesign S3, lane S 2026-12-22).  Every GPW basis the pilot
+// builds (the run's, each raised round, each fixed-D reference) assembled V_loc long again: LiCoO2 k222 ran `setup: local-PP LONG` 72 times
+// for 7 distinct assemblies.  The point's store now keys the matrix by its assembly's content.  Si Gamma, the pilot sizing the rasters from
+// eps (its references are GPW bases over the run's molecular basis).  THE COUNT IS THE LEDGER'S beside the store's: every gather is a store
+// build, and the pilot asked for more matrices than it built.
+TEST(GPW_Si, Γ_PilotGathersEachLocalPPLongAssemblyOnce)
+{
+    const Material si=qchem::Materials::Get("Si_diamond");
+    const Lattice_3D lat=LatticeOf(si);
+    RunOptions o=OptionsFor(si, "Si Gamma, pilot: one V_loc long matrix per assembly");
+    o.solid.densityEcut=20.0;
+    o.scf=ProductionGates();
+    auto calls=[](const report::json& table, const std::string& bucket)
+    {
+        return table.contains(bucket) ? table.at(bucket).at("calls").get<size_t>() : size_t(0);
+    };
+    report::TimingWindow window("Si V_loc long store gate", /*driver*/false);
+    auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
+    const report::json ledger=window.Breakdown();
+    auto R=calc->Result();
+    ASSERT_TRUE(R) << Why(R);
+    const auto cost=calc->PilotCost();
+    const size_t gathers=calls(ledger, "setup: local-PP LONG (custom G-ball)");
+    std::cout<<"[V_loc long store] rounds "<<cost.rounds<<", asked "<<cost.vlocLongAsks<<", built "<<cost.vlocLongBuilds<<" (ledger "<<gathers<<")"<<std::endl;
+    EXPECT_GE(cost.rounds, 1) << "the pilot ran (else there are no references to share with)";
+    EXPECT_EQ(gathers, cost.vlocLongBuilds) << "every V_loc long gather at this point went through the store";
+    EXPECT_GT(cost.vlocLongAsks, cost.vlocLongBuilds) << "some basis read a matrix another basis built";
+}
+
 // ONE COLLOCATION PER DENSITY ON A BECKE-XC RUN (lane S 2026-12-07, from the LiCoO2 CP2K attribution).  The raw XC raster (rho[D] at L0's
 // points) is read only by a uniform-XC run; its route B collocates the completion rung's pairs a SECOND time per density.  Since the level
 // stage became eager (D-COLLOCMEMO-DENSITY-STATE, 1c1a68834) a Becke run carrying B paid that collocation unread: LiCoO2 k222 U=0, 42

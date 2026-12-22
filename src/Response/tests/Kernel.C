@@ -704,6 +704,57 @@ TEST(OrbitalHessian, H2O_PBE0_LowestEigenvaluesEqualPySCFsStabilityMatrix_UnPol)
     for (size_t r=0;r<3;r++) EXPECT_NEAR(v[r], pyscf[r], 1e-5*pyscf[r]) << "root " << r;
 }
 
+//! RHF -> UHF ON THE UNPOLARIZED RUN ITSELF (doc/MinimumCheckPlan.md M5 (a)): the spin-polarising rotations κ↑ = -κ↓ of the converged
+//! closed shell, through the frame's spin-resolved door (\c RotationKind::SpinPolarising) -- no Polarized run is built.  Two routes: PySCF's
+//! triplet stability matrix (scripts/m5_external_stability.py, PySCF 2.14.0 2026-12-21, = M2's banked triplet roots) and M2's Polarized run,
+//! whose internal check reached the same roots (the gate just above).  The dense operator must be symmetric to roundoff (pin 32a).  Gated
+//! at 1e-7, the Real gates' PySCF run-to-run spread.
+TEST(OrbitalHessian, H2O_HF_SpinPolarisingRotationsOfAnUnPolarizedRunArePySCFsTripletRoots)
+{
+    auto calc=ConvergedWaterHF(SpinGroup::UnPolarized);
+    auto parts=MakeHessianParts(*calc);
+    Response::OrbitalHessian<double> H(*parts.ref, *parts.frame, *parts.K, Response::RotationKind::SpinPolarising);
+    DavidsonParams p; p.nRoots=3; p.tol=1e-9;
+    auto out=SolveDavidson<double>(H, &H.GetDiagonal(), {}, p);
+    ASSERT_TRUE(out.IsOk()) << out.Error().detail;
+    std::cout << "[orbital hessian] HF UnPol SPIN-POLARISING lowest"; for (double v : out->values) std::cout << " " << std::setprecision(10) << v;
+    std::cout << "  applications " << out->iterations << std::endl;
+    const double pyscf[4]={0.2894759026, 0.3213904178, 0.3639885948, 0.3703545029};
+    EXPECT_NEAR(out->values[0], pyscf[0], 1e-7) << "lambda_min, the root the check reads";
+    // The dense operator: symmetric, and its lowest four eigenvalues are PySCF's.  (Davidson from the smallest-gap start vectors found
+    // roots 1, 2 and 4: root 3's eigenvector has no component in its start space -- a symmetry the run does not impose -- so the
+    // spectrum is gated on the dense matrix, and Davidson only on lambda_min.)
+    const size_t n=H.Dimension();
+    rsmat_t M(n);
+    rmat_t A(n, n);
+    for (size_t k=0;k<n;k++) {vec_t<double> e(n, 0.0); e[k]=1.0; const auto c=H.Apply(e, 0.0); for (size_t i=0;i<n;i++) A(i,k)=c[i];}
+    double asym=0.0, scale=0.0;
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {asym=qchem::NanMax(asym, std::abs(A(i,j)-A(j,i))); scale=qchem::NanMax(scale, std::abs(A(i,j)));}
+    EXPECT_LT(asym, 1e3*std::numeric_limits<double>::epsilon()*scale) << "the spin-polarising operator is not symmetric (pin 32a)";
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) M(i,j)=0.5*(A(i,j)+A(j,i));
+    rvec_t w; rmat_t U;
+    blazem::eigen(M, w, U);
+    for (size_t r=0;r<4;r++) EXPECT_NEAR(w[r], pyscf[r], 1e-7) << "dense root " << r;
+}
+//! A Polarized reference already holds these rotations (its internal check): the external operator refuses it, naming why.
+TEST(OrbitalHessian, SpinPolarisingRotationsRefuseAPolarizedReference)
+{
+    auto calc=ConvergedWaterHF(SpinGroup::Polarized);
+    auto parts=MakeHessianParts(*calc);
+    try { Response::OrbitalHessian<double> H(*parts.ref, *parts.frame, *parts.K, Response::RotationKind::SpinPolarising); FAIL() << "accepted a Polarized reference"; }
+    catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find("already resolves spin"), std::string::npos) << e.what(); }
+}
+//! An UnPolarized XC term refuses a spin-resolved δ (its f↑↑ - f↑↓ door is not built), never answering with the shared-spin response.
+TEST(OrbitalHessian, SpinPolarisingRotationsOfAnUnPolarizedDFTRunAreRefusedByTheXCTerm)
+{
+    auto calc=ConvergedWater(Model::PBE0, SpinGroup::UnPolarized);
+    auto parts=MakeHessianParts(*calc);
+    Response::OrbitalHessian<double> H(*parts.ref, *parts.frame, *parts.K, Response::RotationKind::SpinPolarising);
+    vec_t<double> y(H.Dimension(), 0.0); y[0]=1.0;
+    try { (void)H.Apply(y, 0.0); FAIL() << "an UnPolarized XC term answered a spin-resolved δ"; }
+    catch (const std::logic_error& e) { EXPECT_NE(std::string(e.what()).find("spin-polarising response"), std::string::npos) << e.what(); }
+}
+
 //! THE ROTATED STATE M4 steps to (Response::MakeRotatedDensity): its energy equals the M2 gate's own rotated-state energy (EnergyAtRotation:
 //! a plain series exp and a hand-built density) along a random direction at a FINITE angle (t = 0.7, far past the quadratic regime, so a
 //! wrong sign or weight in X shows), and at t = 0 the converged energy.  Both routes are exact rotations, so they differ by roundoff

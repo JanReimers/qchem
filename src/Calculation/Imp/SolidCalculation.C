@@ -414,6 +414,9 @@ struct SolidCalculation::Imp
     //! THE POINT'S KB MATRICES (OpenWork row 288): carried across a pilot round's BuildPoint over the same molecular basis (its key is the
     //! molecular basis's serial and the block label, so a block over anything else misses).
     std::shared_ptr<BasisSet::Gaussian::SeparablePPStore> kbStore;
+    //! THE POINT'S V_loc LONG MATRICES (GridOwnershipDesign S3): one per distinct V_long assembly and k-block, filled by the run's blocks and
+    //! read by every basis at this point over the run's molecular basis (raised rounds, the pilot's references).  Scoped like \c kbStore.
+    std::shared_ptr<BasisSet::Gaussian::LocalPPLongStore> longStore;
     //! The point's +U set for \a hubbard (null on the site-LMultiplet route or with no +U): the kept one while it is the set they make, else built.
     std::shared_ptr<const BasisSet::GaussianAtomCentredSet> HubbardSetFor(const std::vector<qchem::Hamiltonian::HubbardManifold>& hubbard);
     //! The point's periodic A1 set (empty unless xc.fit Auxiliary), built on the first ask at this point.
@@ -866,6 +869,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         itsImp->hubbardSet.reset();
         itsImp->a1Set.reset();
         itsImp->kbStore.reset();
+        itsImp->longStore.reset();
     }
     itsImp->mol         = mol;
     const SolidSetup&       S    = *itsImp->setup;
@@ -929,6 +933,8 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         // reference that keeps the run's molecular basis here (CompareAtFixedD), so a reference builds no separable PP of its own.
         if (!itsImp->kbStore) itsImp->kbStore=std::make_shared<BasisSet::Gaussian::SeparablePPStore>();   // a raised round over the same mol keeps it
         p.kbStore=itsImp->kbStore;
+        if (!itsImp->longStore) itsImp->longStore=std::make_shared<BasisSet::Gaussian::LocalPPLongStore>();   // likewise kept by a raised round
+        p.longStore=itsImp->longStore;
         AdoptBasis(std::unique_ptr<BasisSet::Complex_BS>(L3::GPWFactory(lat, mol, itsImp->meshMaker, p)));
         itsImp->gpwParams=p;   // the RESOLVED recipe (imposition, ladder, screener, rung feed): a band path's basis is this one over other k
     }
@@ -2943,6 +2949,7 @@ SolidCalculation::RasterPilotCost  SolidCalculation::PilotCost() const
 {
     RasterPilotCost c=itsImp->pilotCost;
     c.phiBuilds=itsImp->retiredPhiBuilds; c.gradBuilds=itsImp->retiredGradBuilds; c.imageBuilds=itsImp->retiredImageBuilds;
+    if (itsImp->longStore) {c.vlocLongBuilds=itsImp->longStore->Builds(); c.vlocLongAsks=itsImp->longStore->Asks();}
     for (const auto& e : itsImp->xcPoints)
     { c.phiBuilds+=e.store->PhiBuilds(); c.gradBuilds+=e.store->GradBuilds(); c.imageBuilds+=e.store->ImageBuilds(); }
     for (const auto& w : itsImp->retiredPhiStores) if (!w.expired()) c.retiredPhiStoresAlive++;
@@ -4221,9 +4228,15 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         ResolveGpwPoint(latRef, molRef, *S.pp, p, S.opts.solid.xcRungFeed, S.xcFitOnRaster);   // the reference's own ladder (its rasters / ball differ), sized for the same PP
         ladderRef=p.ladder;
         const auto makerRef=MakeMeshMaker(latRef.GetUnitCell());
-        // The run's KB matrices (OpenWork row 288) when this reference keeps the run's molecular basis at the run's geometry: they do not read
-        // the rasters, the ball or the XC mesh.  Not at moved atoms (the egg-box), nor over a remade molecular basis.
-        if (!eggBox && molRef==itsImp->mol && itsImp->gpwParams) p.kbStore=itsImp->gpwParams->kbStore;
+        // The run's KB matrices (OpenWork row 288) and V_loc long matrices (GridOwnershipDesign S3) when this reference keeps the run's
+        // molecular basis at the run's geometry: KB does not read the rasters, the ball or the XC mesh, and a V_long matrix is keyed by its
+        // assembly's content.  Not at moved atoms (the egg-box), nor over a remade molecular basis (a tolerance audit at other pair-loop
+        // tolerances takes the egg-box's remake path above).
+        if (!eggBox && molRef==itsImp->mol && itsImp->gpwParams)
+        {
+            p.kbStore  =itsImp->gpwParams->kbStore;
+            p.longStore=itsImp->gpwParams->longStore;
+        }
         bsRef.reset(L3::GPWFactory(latRef, molRef, makerRef, p));
         if (rpt::Depth()>0)   // the reference's grids + verdicts, as setup files the run's
         {

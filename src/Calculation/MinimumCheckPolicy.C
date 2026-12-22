@@ -79,6 +79,20 @@ MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& 
 MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
                                  const Hamiltonian::ResponseKernel<double>& kernel, const MinimumCheckParams& p={});
 
+//! \brief THE EXTERNAL CHECK RHF -> UHF (doc/MinimumCheckPlan.md M5 (a)): λ_min over the SPIN-POLARISING rotations κ↑ = -κ↓ of an
+//! UNPOLARIZED converged state (\c Response::RotationKind::SpinPolarising), the same Davidson and thresholds as \c CheckMinimum.  A
+//! negative λ_min says a lower energy exists if the model is widened to Polarized: a MODEL question, so it is reported, never acted on
+//! (user ruling 2026-12-20, doc/Pins.md pin 31).  THROWS when \a ref already resolves spin (a Polarized run's internal check holds them).
+MinimumCheckReading CheckExternalSpin(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
+                                      const Hamiltonian::ResponseKernel<double>& kernel, const MinimumCheckParams& p={});
+
+//! \brief POLICY MinimumCheckExternal: file ONE row for an external check toward the widened model \a widened (e.g. "Polarized
+//! (UHF / UKS)").  Minimum -> Choose ("stable against ..."); Saddle -> Warn, naming the widened model, the soft rotation and that the run
+//! keeps the model it was given; Unreliable / Undecided -> Warn, with why.  \a scope says which rotations were checked.
+void ReportExternalCheck(const MinimumCheckReading& r, const std::string& widened, const std::string& scope);
+//! \brief POLICY MinimumCheckExternal, not checked: why the check toward \a widened could not run (verdict Warn; silence would read as stable).
+void ReportExternalNotChecked(const std::string& widened, const std::string& why);
+
 //! \brief POLICY MinimumCheck: file ONE row.  Minimum -> verdict Choose ("the stage stopped on a minimum", λ_min); Saddle -> Warn, naming the
 //! soft rotation i -> a and that the run's answer is NOT the ground state of its model; Unreliable / Undecided -> Warn, with why.  \a scope
 //! says which rotations were checked (the row's reason carries it: the internal check, and what it cannot see).

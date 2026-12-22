@@ -156,7 +156,8 @@ public:
             CellImages images = CellImages::Periodic,
             std::shared_ptr<const Symmetry::StarGroup> group = nullptr,   //!< the imposed density group the T1 {G}-star fold asks (null = {E})
             const GPWTolerances& tol = {},                                //!< the typed numerical tolerances (D-ENV step 5)
-            std::shared_ptr<SeparablePPStore> kbStore = nullptr);         //!< the run's shared KB matrices (\c GPWParams::kbStore); null = this block's own
+            std::shared_ptr<SeparablePPStore> kbStore = nullptr,          //!< the run's shared KB matrices (\c GPWParams::kbStore); null = this block's own
+            std::shared_ptr<LocalPPLongStore> longStore = nullptr);       //!< the point's shared V_loc long matrices (\c GPWParams::longStore); null = own
 
     //! \brief A block built BARE (the unit tests): its OWN ladder from \a densityEcut (\f$<0\f$ AUTO floor
     //! \a cutoffFactor\f$\cdot\alpha_{\max}\f$, \f$0\f$ DFT tier off, \f$>0\f$ explicit Ha) and the other grid settings, by the same
@@ -269,6 +270,8 @@ private:
     //! molecular basis builds none of its own; OpenWork row 288), else built here.  Complex, as the evaluator assembles them.
     std::shared_ptr<const SeparablePPStore::Channels> KBChannels(const Structure* cl, const SpeciesProjectorSet_R& sep) const;
     std::shared_ptr<SeparablePPStore> itsKBStore;
+    std::shared_ptr<LocalPPLongStore> itsLongStore;   //!< the point's V_loc long matrices (GridOwnershipDesign S3); null = build per block
+    std::string StoreLabel() const;   //!< this block's key within the point stores: its symmetry ordering key and label (k and irrep)
 
 };
 

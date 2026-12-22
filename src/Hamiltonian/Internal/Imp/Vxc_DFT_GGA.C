@@ -171,6 +171,10 @@ template <class T> std::unique_ptr<const TermResponse<T>> GGALinearisation<T>::F
     }
     else
     {
+        // A spin-RESOLVED δ on an UnPolarized term: refused, as tVxc_DFT's LDA response (doc/MinimumCheckPlan.md M5 (a)).
+        if (delta.Channel(Spin::Up) && delta.Channel(Spin::Down))
+            throw std::logic_error("tVxc_DFT_GGA: a spin-resolved transition density on an UnPolarized XC term (the spin-polarising response) "
+                                   "is not built yet");
         drho[0]=0.5*itsPeriodic->Sample(delta, Spin::None); drho[1]=drho[0];
         dgrad[0]=itsPeriodic->SampleGradient(delta, Spin::None);
         for (auto& c : dgrad[0]) c*=0.5;

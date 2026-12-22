@@ -211,6 +211,11 @@ struct IterationTrace
     double nnW=std::numeric_limits<double>::quiet_NaN();
     bool   nnHole=false;
     double FDmax=std::numeric_limits<double>::quiet_NaN();   //!< the worst block's [F,D] (the accelerators' measure; the "[F,D]max" column)
+    // The λmin column (TraceColumns::lambdaMin, MinimumCheckPlan M3b): the lowest eigenvalue of THIS iterate's orbital Hessian, NaN when the
+    // column is off; lambdaMinLoose = Davidson did not reach its residual in the applications allowed (the value is then its last Ritz
+    // value, an upper bound on λ_min; the cell's '~').
+    double lambdaMin=std::numeric_limits<double>::quiet_NaN();
+    bool   lambdaMinLoose=false;
 };
 
 //! \brief ONE column of the SCF trace, carrying ALL THREE of its cells together.
@@ -278,6 +283,17 @@ struct TraceColumns
     //! SetNearNullTrace).  Null, or a subspace with no direction: no column.  It reads the frontier orbitals the gap is computed from on
     //! every row, whether or not the gap is a shown column.
     std::shared_ptr<const NearNullSubspace> nearNull;
+    //! \brief THE λmin COLUMN (MinimumCheckPlan M3b; user ruling 2026-12-20 (2): "Yes, add both.  This opt-in would one of the expert type
+    //! flags."): the lowest eigenvalue of each ITERATE's orbital Hessian, for investigating a stuck or crawling run.  The facade builds the
+    //! probe (it owns the Hamiltonian's response kernel and the policy that the deck stated the column; \c SetLambdaMinTrace) and the
+    //! iterator calls it once per row, after the fill, and prints what it returns.  Unset (the default): no column and no cost.  Off
+    //! convergence a NEGATIVE value is normal (a walk crosses negative curvature), so nothing reads it: no gate, no verdict.
+    struct LambdaMinCell
+    {
+        double value=std::numeric_limits<double>::quiet_NaN();   //!< the lowest Ritz value (Hartree); NaN: the probe could not answer
+        bool   converged=false;                                  //!< its residual met the probe's tolerance
+    };
+    std::function<LambdaMinCell()> lambdaMin;
 };
 
 //! \brief THE ITERATOR'S SCALAR-FREE FACE (V-CALC-IMP, lane B 2026-12-15; the user's N ruling 2026-12-15, the iterator half: "(i) the
@@ -311,6 +327,9 @@ public:
     //! The nnW column's near-null subspace (\c TraceColumns::nearNull), handed by the calculation every kind shares (\c CalculationImp::
     //! AdoptIterator) after the kind states its layout, so the column is the same on an atom, a molecule and a solid.  Null: no column.
     virtual void SetNearNullTrace(std::shared_ptr<const NearNullSubspace> nn) = 0;
+    //! The λmin column's probe (\c TraceColumns::lambdaMin), handed by a facade whose deck stated the column, after \c SetTraceColumns.
+    //! Empty: no column.
+    virtual void SetLambdaMinTrace(std::function<TraceColumns::LambdaMinCell()> probe) = 0;
     //! Whether the last Iterate was ended by its boundary hook (a run-control stop), not by convergence or the cap.
     virtual bool StoppedByControl() const = 0;
     //! The labels of the basis blocks its rows' usage reports (the heat map's rows; \c tSCFWaveFunction::MakeBasisLabels), for the facade
@@ -420,6 +439,7 @@ public:
     void SetBoundaryHook(BoundaryHook hook) override {itsBoundaryHook=std::move(hook);}
     void SetTraceColumns(const TraceColumns& c) override {itsTraceColumns=c;}
     void SetNearNullTrace(std::shared_ptr<const NearNullSubspace> nn) override {itsTraceColumns.nearNull=std::move(nn);}
+    void SetLambdaMinTrace(std::function<TraceColumns::LambdaMinCell()> probe) override {itsTraceColumns.lambdaMin=std::move(probe);}
     bool StoppedByControl() const override {return itsStoppedByControl;}
 
     // (No SetOrderParameter any more -- 2026-09-14.  The order parameter is the INTEGRATED site moment the
@@ -494,6 +514,8 @@ protected:
     bool GapIsPermanent() const {return itsTraceColumns.gapAlways;}
     //! Is the nnW column shown?  When the calculation handed a near-null subspace with a direction in it, on every kind.
     bool NearNullColumn() const {return itsTraceColumns.nearNull && itsTraceColumns.nearNull->Directions()>0;}
+    //! Is the λmin column shown?  When the facade handed a probe (\c SetLambdaMinTrace).
+    bool LambdaMinColumn() const {return bool(itsTraceColumns.lambdaMin);}
     //! The iteration-1 refusal (\c UnphysicalStop): the reason \a eb (\a nElectrons in the system) is impossible for this layout's
     //! system, or empty.  A FINITE system's energy measured from the electrons dispersed to infinity, E minus the structure constants
     //! (rest mass and -TS included), is <= 0 for a ground state at any geometry and charge (the TOTAL can be positive: H2 at
