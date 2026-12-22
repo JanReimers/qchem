@@ -305,6 +305,12 @@ struct RunOptions
     //! kind's default: a molecule ON; an atom and a solid not built yet (M7, M6), so a STATED true there files a "not checked" row.
     //! \c false skips it (a geometry series, a test whose subject is elsewhere).  It only WARNS so far; stepping off a saddle is M4.
     std::optional<bool> minimumCheck;
+    //! \brief THE PER-ITERATION λmin COLUMN, an EXPERT trace option (MinimumCheckPlan M3b; user ruling 2026-12-20 (2): "Yes, add both.  This
+    //! opt-in would one of the expert type flags."): each SCF row also prints the lowest eigenvalue of that iterate's orbital Hessian, for
+    //! investigating a stuck or crawling run.  OFF by default (it costs a response-kernel build and a few Hessian applications per row: the
+    //! ledger bucket "scf: λmin column" says how much).  A molecule's; an atom and a solid refuse it (their orbital Hessians are M7 / M6).
+    //! Display only: off convergence a negative value is normal, so no gate, verdict or policy reads it.
+    bool lambdaMinColumn=false;
     //!@}
 
     //! \brief THE ATOM-ONLY OPTIONS: the radial exponent pool (the atom's basis), its functional override, the stated configuration.  Any other kind REFUSES a stated one.  (The accelerator is every kind's: \c accelerator and the typed

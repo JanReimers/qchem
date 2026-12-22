@@ -103,7 +103,19 @@ producer gated nightly; the check runs on it at a fixed D (the "saved converged 
 its i → a character; H₂O HF / PBE0 at the DIIS answer reported minimum with λ_min = PySCF's; a synthetic non-Hessian kernel reported UNRELIABLE.
 Second ruling (1): EVERY stage end is checked (an intermediate saddle warns; only the final stage steps, M4).  Lands: every molecular run reports whether it stopped on a minimum.  Runs AFTER the NaN-sweep Calculation batch, which touches `src/Calculation/tests`.
 
-**M3b The per-iteration λ_min column (expert; second ruling (2)).**  `TraceColumns::lambdaMin` (deck: the trace-column block beside
+**M3b The per-iteration λ_min column (expert; second ruling (2)).** ✅ BUILT (lane A, 2026-12-22, lane-a-m3b).  Deck `lambdaMinColumn: true`
+(top level, beside `minimumCheck`; `RunOptions::lambdaMinColumn`), a molecule's; an atom and a solid REFUSE it (ForeignOption, naming M7 / M6).
+The facade hands the iterator a probe (`SetLambdaMinTrace`, a `TraceColumns` member beside `nearNull`; `SCFIterator` is not a hub); each row
+rebuilds the kernel at the iterate's D_out, the iterate's orbital Hessian, and Davidson's lowest root at residual 1e-3 (≤ 20 applications;
+past that the last Ritz value prints with '~'), warm-started from the previous row's Ritz vector plus a 0.1 fixed-seed random part (the M5
+sector lesson).  A Hamiltonian with a term lacking a kernel files a `LambdaMinColumn` WARN row and runs without the column.  Measured, H₂O
+HF dzvp, the seed-rung Ladder at MinFD 1e-5: NEGATIVE on every row of the saddle stage (−0.443 from row 8; at the converged saddle
+−0.4428333, below the M3 check's Sign-stop Ritz bound −0.43367), POSITIVE on every row of the stepped stage, 0.369325 at the answer (PySCF
+0.3693164687); 41 rows at 2.3 ms each (HF).  PBE0 H₂O: 7 rows at 28 ms, last row within 1e-4 of PySCF's 0.3297608074; the energy
+unchanged to 1e-10.  Gates: ITMain `DZVP_H2O.HF_Ladder_TheLambdaMinColumn*`, `DZVP_H2O.TheLambdaMinColumnReadsAPBE0Run`; UTCalculation
+`Deck.TheLambdaMinColumnIsAnExpertKeyOffByDefaultThatRoundTrips`, `AtomSetup.TheLambdaMinColumnIsRefused`.  Found on the way: a molecule's
+record never wrote a stated `minimumCheck` (a stated false reloaded ON); fixed with the new key.  Not re-measured: the plan's "[F,D] starts
+to RISE" picture at the DEFAULT gate (the G7 walk that leaves the saddle by roundoff).  The original spec, for the record:  `TraceColumns::lambdaMin` (deck: the trace-column block beside
 `nearNull`), off by default.  Each iteration: the orbital Hessian of the iterate (its orbitals, its D; the kernel rebuilt at D, since the
 linearisation point moves), Davidson with `Stop::Converged` at a loose residual, started from the previous iteration's Ritz vector, so a quiet run
 costs ~1-2 applications per row.  The column prints λ_min, nothing else: off convergence a negative value is normal (a GDM walk crosses negative

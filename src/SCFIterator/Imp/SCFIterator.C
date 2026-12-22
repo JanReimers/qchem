@@ -893,6 +893,11 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                 const NearNullFrontier nf=FrontierNearNull(itsWaveFunction.get(), *itsTraceColumns.nearNull, g);
                 tr->nnW=nf.weight; tr->nnHole=nf.hole;
             }
+            if (LambdaMinColumn())   // M3b: the iterate's own orbital Hessian, AFTER its fill (the facade's probe; display only)
+            {
+                const TraceColumns::LambdaMinCell c=itsTraceColumns.lambdaMin();
+                tr->lambdaMin=c.value; tr->lambdaMinLoose=!c.converged;
+            }
             if (ipar.Verbose) DisplayColumns(cout, ipar, *tr);
             prevConfig=std::move(config);
         }
@@ -1803,7 +1808,7 @@ template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(
 
 // --- Column-width constants: the header labels and the value rows share these, so they line up exactly
 //     regardless of the UTF-8 label glyphs (Δ, ρ, ε are multi-byte but one display column). --------------
-namespace { enum : int { W_ITER=3, W_E=20, W_FD=10, W_DELTA=10, W_RHO=9, W_VIR=10, W_LOST=10, W_MIX=13, W_ACC=7, W_SV=8, W_LS=6, W_CFG=3, W_GAP=9, W_ORD=12, W_XCR=7, W_SAMP=9, W_NNW=8 }; }
+namespace { enum : int { W_ITER=3, W_E=20, W_FD=10, W_DELTA=10, W_RHO=9, W_VIR=10, W_LOST=10, W_MIX=13, W_ACC=7, W_SV=8, W_LS=6, W_CFG=3, W_GAP=9, W_ORD=12, W_XCR=7, W_SAMP=9, W_NNW=8, W_LMIN=10 }; }
 
 // Display width of a UTF-8 string (counts leading bytes only, so Δ/ρ/ε each count as one column).
 static size_t VisWidth(const std::string& s)
@@ -1982,6 +1987,21 @@ ColumnData NnWCol()
             },
             [](const IterationTrace& tr){return tr.nnW;}};
 }
+//! λmin (M3b): the lowest eigenvalue of the iterate's orbital Hessian (Hartree, scaled rotations), signed, + a flag '~' when Davidson stopped
+//! at its application cap before its residual (the value is then an upper bound).  "----" when the probe could not answer.  A probe: no
+//! tolerance cell, and nothing reads it.
+ColumnData LambdaMinCol()
+{
+    return {"λmin", W_LMIN, std::nullopt,
+            [](std::ostream& os, const IterationTrace& tr)
+            {
+                os << " ";
+                if (std::isnan(tr.lambdaMin)) os << PadR("----",W_LMIN);
+                else                          os << std::scientific << std::showpos << setw(W_LMIN) << setprecision(2) << tr.lambdaMin << std::noshowpos;
+                os << ' ' << (tr.lambdaMinLoose && !std::isnan(tr.lambdaMin) ? '~' : ' ');
+            },
+            [](const IterationTrace& tr){return tr.lambdaMin;}};
+}
 //! m_site (§9): the signed max-|μ| integrated site moment, in FIXED notation -- the point of the column is to watch a value DECAY
 //! toward zero (or flip sign), which scientific notation hides behind a shrinking exponent.  "----" with no basins.
 ColumnData OrderCol()
@@ -2107,6 +2127,7 @@ void tSCFIterator<T>::DisplayColumnHeaders(std::ostream& os, const SCFParams& ip
     WriteHeadMixAccelCfg(os, itsAccelerator->MayLineSearch());
     if (GapIsPermanent()) os << " " << PadR("gap",W_GAP) << "  ";  // 2 trailing: the row cell carries h/m
     if (NearNullColumn()) os << " " << PadR("nnW",W_NNW) << "  ";  // 2 trailing: the row cell carries n
+    if (LambdaMinColumn()) os << " " << PadR("λmin",W_LMIN) << "  ";  // 2 trailing: the row cell carries ~
     WriteHeadOrder(os);
     os << endl;
     // The tolerance line: a gate's threshold under its label; a column that gates nothing (an OFF gate included) gets a
@@ -2176,6 +2197,7 @@ template <class T> std::vector<ColumnData> tSCFIterator<T>::RowColumns(const SCF
     cols.push_back(CfgCol());
     if (GapIsPermanent()) cols.push_back(GapCol());       // solids show it always (folds the old ReportBandGap)
     if (NearNullColumn()) cols.push_back(NnWCol());       // the frontier's near-null weight, every kind (TraceColumns::nearNull)
+    if (LambdaMinColumn()) cols.push_back(LambdaMinCol());  // the iterate's orbital-Hessian λ_min (TraceColumns::lambdaMin, M3b)
     if (itsHamiltonian->GetSpinGroup()==SpinGroup::Polarized) cols.push_back(OrderCol());
     return cols;
 }
