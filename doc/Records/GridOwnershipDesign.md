@@ -1,7 +1,7 @@
 # Grid ownership: a basis owns no integration grid (design note, lane S, 2026-12-21)
 
-**Status: RULED 2026-12-21 (§10: the user's answers verbatim; Q4 decided by the controller and lane S).  S1 BUILT 2026-12-21** (branch
-`lane-s-gridS1`, §8); S2-S5 follow, one stage per landing.  It replaces the decorator plan in the side-session note
+**Status: RULED 2026-12-21 (§10: the user's answers verbatim; Q4 decided by the controller and lane S).  S1 BUILT 2026-12-21** (land138,
+§8); S2 DEFERRED 2026-12-22 (row V-PAIRLOOP-TOL-HOME, §6); S3, S3b, S4, S5 follow, one stage per landing.  It replaces the decorator plan in the side-session note
 `lane-s-pilot-orbital-basis-design.md` (2026-12-20).  That plan asked the user to choose (a) a 50-override forwarding decorator or
 (b) a change to `Orbital_DFT_IBS`'s inheritance.  §4 below shows neither is needed.  The OOD-SOLID row is **V-GRID-HOME**.
 
@@ -240,8 +240,13 @@ tolerances into it:
   (`PGData.C:131-161`).
 - `GPW_Evaluator`'s constructor re-checks all of them against the run's `itsTol` (`Imp/GPW_Evaluator.C:146-159`).
 
-These are collocation tolerances living in an orbital object.  They are why a fixed-D reference that tightens one REMAKES the molecular
-basis (`referencePairLoopDiffers`, `Imp/SolidCalculation.C` in `CompareAtFixedD`).
+They are why a fixed-D reference that tightens one REMAKES the molecular basis (`referencePairLoopDiffers`, `Imp/SolidCalculation.C` in
+`CompareAtFixedD`).  NOT all of them are collocation tolerances (lane S scope check, 2026-12-22, on main b28577434):
+- `screenEps` is the ORBITAL side's 1E screen: the magnitude screen of the analytic lattice sums S, T, V_local, the 3-centre and
+  local-Gaussian sums (`kScreenEps()` in the MnD evaluator; its report line reads "analytic 1E/V_local").
+- τ (`imageTailEps`) screens the orbitals' values AT POINTS (`PGData::itsReach`: the δ-fit Φ / ∇Φ tables, the point pullbacks, and
+  `GPW_Evaluator`'s image list through `ImageScreenReach`).  The 1E lattice sums do not read it, and neither do the pair loops.
+- Only densityEps, pairRoutingEps, relCutoff, relCutoffSafety, fieldSharp and cp2kTaskList feed the pair loops.
 
 **The move**:
 - The engine holds the `GPWTolerances` and passes them into the pair loops it drives.  `CollocateDensityFolded` and the gather take a
@@ -249,9 +254,14 @@ basis (`referencePairLoopDiffers`, `Imp/SolidCalculation.C` in `CompareAtFixedD`
 - `ToleranceBinding` (on `PG_Cart` and its `BasisSet`, `PG_Cart/BasisSet.C:95, 193-194, 293`) is deleted.
 - The `SphericalView_IBS` forwarders of `Tolerances()` / `ImageScreenReach` (`SphericalLatticeView.C:306, 378`) go with it.
 
-**One thing to verify before this stage starts**: whether the image REACH bound by τ is also read by the 1E lattice sums (S, T, local-PP
-short).  If it is, τ is an orbital-side screen, the 1E side keeps it, and only the collocation's use moves.  In both cases the remake on a
-collocation tolerance disappears.
+**DEFERRED (controller, 2026-12-22): OOD-SOLID-Cleanup row V-PAIRLOOP-TOL-HOME.**  The pre-stage check found:
+- No production reference remakes `mol`.  The pilot, Becke-climb and conditioning references copy the run's pair-loop tolerances and move
+  only raster x's.  Only the opt-in `ToleranceAudit` (`gpwprobe routing-audit`) and the egg-box (moved atoms: a remake anyway) remake it,
+  so the stage's census tally was already 0.
+- The move is a tolerance argument on ~30 non-hub faces of `qchem.BasisSet.Gaussian.Lattice.LatticeSum1E`, with the MnD evaluator's
+  tolerance-dependent caches keyed by tolerance content: a design gain only.
+- S3 and S4 do not need it.  `ToleranceAudit` rides the egg-box's remake path, wired when S3 or S4 touches `CompareAtFixedD`.
+- When it is done, screenEps stays with the 1E side and τ with the point-value side; only the pair-loop tolerances above move.
 
 ## 7. Hub declarations that change
 
@@ -277,7 +287,7 @@ panel|periodic, because S3 and S4 change a grid's home.
 |---|---|---|---|
 | S0 | +U set and A1 set once per point | DONE 53fbbc190 | +U set builds 18 → 1 |
 | S1 | `FitRecipe` on the two hub faces and the whole set; every caller passes one; GPW's `cutoffFactor` assert → refusal | 0 movers; HubInterfaceAudit regenerated with the ruling | none (mechanical).  BUILT 2026-12-21, `lane-s-gridS1` |
-| S2 | the pair-loop tolerances leave `GaussianBasisRecipe::Make` (§6) | 0 movers; a fixed-D probe reference with tightened pair loops keeps the run's `mol` (unit test: molecular basis builds per point = 1) | `mol` remakes → 0 |
+| S2 | the pair-loop tolerances leave `GaussianBasisRecipe::Make` (§6) | **S2 deferred, row V-PAIRLOOP-TOL-HOME** (controller 2026-12-22): no production reference remakes `mol`; the stages run S3 → S3b → S4 → S5 | `mol` remakes: already 0 in the census |
 | S3 | the raster registry, `CollocationRecipe`, the raster fit made from it, the engine on the orbital block keyed by recipe content; V_loc long by (recipe, β) | 0 movers; LONG builds = distinct ladders | **LONG 72 → 28** |
 | S3b | the PW r-grid OBJECT leaves the PW classes: the registry builds one `PeriodicGridEvaluator` per (cell, dims) content from the ball's ANSWER (`FFTGrid()` stays as a value, renamed to say it answers, e.g. `RequiredRaster()`), and `PW_Grid_Evaluator` / `PlaneWaveFit_IBS` take it in their constructors (a fit built FROM a grid it is handed); `FitRecipe.raster` generalises to carry it for the PW family; the GPW ladder levels get theirs from the same registry. TOUCHES: `PlaneWave/Evaluators/Evaluator.C` (4 ctors), `PlaneWaveFit_IBS.C`, `PlaneWave/Imp/PlaneWave_IBS.C` (the two fit factories), `RasterLadder.C`; the PW integration tests that build a `PW_Grid_Evaluator` or `PlaneWaveFit_IBS` directly (`IntegrationTests/PW/{Model,NaF,Boxes,CsI}.C`) and the unit tests (`src/BasisSet/Lattice/tests/{PW_Fields,PlaneWave_FieldsUT,GPW_UT,RasterLadderUT}.C`, `src/Hamiltonian/tests/{PW_Terms,GGA_Raster}.C`) | 0 movers (same dims, same transforms); r-grid objects built = distinct (cell, dims) | PW route: one r-grid object per distinct ball instead of one per fit and per ladder level |
 | S4 | one orbital basis per point: `BuildPoint` splits into "orbital basis per point" and "collocation per recipe"; `CompareAtFixedD` and raised rounds stop calling `GPWFactory`; the KB point store (`SeparablePPStore`, row 288) is deleted, because KB is a lazy `Get` on the one orbital block | 0 movers; a short-tier twin of the census tallies (a small +U cell with a 2-round pilot) | **B 72 → 4, O 72 → 1 (or 4), KB 16 → 4**, S/T/local-PP short once per block |
