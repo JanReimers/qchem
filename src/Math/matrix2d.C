@@ -1,3 +1,5 @@
+module;
+#include <cassert>
 export module qchem.Matrix2D;
 import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
 export import qchem.Vector2D;
@@ -22,8 +24,17 @@ public:
    Vector2D<T> GetRow(size_t r) const {return Vector2D<T>((*this)(r,1),(*this)(r,2));}
    Vector2D<T> GetCol(size_t c) const {return Vector2D<T>((*this)(1,c),(*this)(2,c));}
 
-   const T& operator()(size_t i, size_t j) const {return (&M11)[2*(i-1)+j-1];}
-         T& operator()(size_t i, size_t j)       {return (&M11)[2*(i-1)+j-1];}
+   //! Element (i,j), 1-indexed.  Through a table of pointers-to-member, not by stepping from &M11: the members are separate
+   //! objects, so pointer arithmetic between them is undefined (qcMath review M11); the table costs one load, as the offset did.
+   const T& operator()(size_t i, size_t j) const {return this->*At(i,j);}
+         T& operator()(size_t i, size_t j)       {return this->*At(i,j);}
+private:
+   static constexpr T Matrix2D::* kElement[4]={&Matrix2D::M11, &Matrix2D::M12, &Matrix2D::M21, &Matrix2D::M22};
+   static constexpr T Matrix2D::* At(size_t i, size_t j)
+   {
+       assert(1<=i && i<=2 && 1<=j && j<=2);   // an internal index, inside hot loops: an assert, not a throw
+       return kElement[2*(i-1)+j-1];
+   }
 };
 
 
