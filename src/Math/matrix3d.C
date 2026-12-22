@@ -4,9 +4,8 @@ export import qchem.Vector3D;
 
 //------------------------------------------------------------------------
 //
-//  Hard coded 3x3 matrix.  Most algeabraic operators have
-//  been overloaded. Also has convenient methods for making
-//  3D rotation matricies.
+//  Hard coded 3x3 matrix.  Most algebraic operators have
+//  been overloaded.
 //
 export namespace qchem {
 template <class T> class Matrix3D
@@ -199,15 +198,6 @@ Matrix3D<T> operator/(const Matrix3D<T>& m, const T& c)
       );
 }
 
-template <class T> inline T SumSquares(const Matrix3D<T>& a)
-{
-  return
-     a.M11*a.M11 + a.M12*a.M12 + a.M13*a.M13 +
-     a.M21*a.M21 + a.M22*a.M22 + a.M23*a.M23 +
-     a.M31*a.M31 + a.M32*a.M32 + a.M33*a.M33
-     ;
-}
-
 //! -m, element by element (not transposed: the 9-argument constructor is row-major).
 template <class T> inline Matrix3D<T> operator-(const Matrix3D<T>& m)
 {
@@ -300,34 +290,6 @@ struct Eigen3
 //! Symmetric 3x3 eigendecomposition by cyclic Jacobi.  Dependency-free (no LAPACK) -- the matrix is tiny.
 //! \c M is ASSUMED symmetric (only the upper triangle's symmetry is relied on).
 Eigen3 SymEigen3(const Matrix3D<double>& M);
-
-//------------------------------------------------------------------------
-//
-//  Matrix Rotations.
-//
-template <class T> inline void RotateX(Matrix3D<T>& a,T theta)
-{
-  a.M12=a.M13=a.M21=a.M31=0;
-  a.M11=1;
-  a.M32=-(a.M23=(T)sin(theta));
-  a.M22= a.M33=(T)cos(theta);
-}
-
-template <class T> inline void RotationY(Matrix3D<T>& a,T theta)
-{
-  a.M21=a.M23=a.M12=a.M32=0;
-  a.M22=1;
-  a.M31=-(a.M13=(T)sin(theta));
-  a.M11= a.M33=(T)cos(theta);
-}
-
-template <class T> inline void RotationZ(Matrix3D<T>& a,T theta)
-{
-  a.M13=a.M23=a.M31=a.M32=0;
-  a.M33=1;
-  a.M21=-(a.M12=(T)sin(theta));
-  a.M11= a.M22=(T)cos(theta);
-}
 
 template <class T> std::ostream& operator<<(std::ostream& os,const Matrix3D<T>& a);
 

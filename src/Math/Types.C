@@ -29,7 +29,6 @@ template <typename T> using  vec_t = blaze::DynamicVector<T>;
 template <typename T> using  row_t = blaze::DynamicVector<T,blaze::rowVector>;
 template <typename T> using  col_t = blaze::DynamicVector<T,blaze::columnVector>;
 template <typename T> using vec3vec_t = vec_t<vec3_t<T>>;
-template <typename T> using vec3mat_t = mat_t<vec3_t<T>>;
 
 using  rvec_t= vec_t<double>;
 using  ivec_t= vec_t<int>;

@@ -14,12 +14,10 @@ export import qchem.CMath;
   - \c Cross(\a a, \a b) is the vector cross product (there is no \c %: it read as a cross product and was an element-wise modulo; D-VEC3-PERCENT).
   - \c * is a dot product.
   - /, *=, /= for scalers.
-  - <, >, <=, >= all compare magnitudes.
+  - No <, >: there is no natural order on vectors (they compared MAGNITUDES, so two distinct vectors of one length were
+    equivalent as map keys; removed, qcMath review M8).  A container key uses an explicit lexicographic comparator.
   - Unary + and -
-  - \a a| \a b returns the angle in radians between \a a and \a b.
-  - \a a|| \a b returns the angle in degrees between \a a and \a b.
-  - ! \a a returns the magnitude of \a a.
-  - ~ \a a returns a unit vector in the direction of \a a.
+  - \c norm(\a a) is the magnitude, \c normalize(\a a) the unit vector.
   - For complex values \c conj, \c real, \c imag and \c norm are defined.
 
   This class is much more efficient that \c Vector<double>(3) would be.
@@ -164,30 +162,6 @@ bool operator !=(const Vector3D<T>& a,const Vector3D<T>& b)
   return !(a==b);
 }
 
-template <class T> inline
-bool operator > (const Vector3D<T>& a,const Vector3D<T>& b)
-{
-  return (norm(a) > norm(b));
-}
-
-template <class T> inline
-bool operator < (const Vector3D<T>& a,const Vector3D<T>& b)
-{
-  return (norm(a) < norm(b));
-}
-
-template <class T> inline
-bool operator >=(const Vector3D<T>& a,const Vector3D<T>& b)
-{
-  return (norm(a) >= norm(b));
-}
-
-template <class T> inline
-bool operator <=(const Vector3D<T>& a,const Vector3D<T>& b)
-{
-  return (norm(a) <= norm(b));
-}
-
 //-----------------------------------------------------------------------------
 //
 //  Unary operators
@@ -202,26 +176,6 @@ template <class T> inline
 Vector3D<T>  operator +(const Vector3D<T>& a)
 {
   return a;
-}
-
-//-----------------------------------------------------------------------------
-//
-//  Angle between two vectors (Radians).
-//
-template <class T> inline
-T angle(const Vector3D<T>& a,const Vector3D<T>& b)
-{
-  return (T)acos( normalize(a) * normalize(b) );
-}
-
-//-----------------------------------------------------------------------------
-//
-//  Angle between two vectors (Degrees).
-//
-template <class T> inline
-T angle_degrees(const Vector3D<T>& a,const Vector3D<T>& b)
-{
-  return static_cast<T>(acos( normalize(a) * normalize(b) )/Pi*180.0);
 }
 
 //-----------------------------------------------------------------------------
