@@ -130,6 +130,31 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
 - Order of work (controller): the placement moves (Environment, the oracle printers, Strings' labels, and qcMath's Smearing), then
   qcMath's `c_light`, then the Reporting split.
 
+## Step 3 rulings (user, 2026-12-22, in lane B's session)
+
+- **The step-7 plan**: "Yes, in that order" (the status column; a small qcCommon branch after `c_light`; the `setenv` justification; a
+  step-3 proposal before the Reporting split).  `stl_io`'s global `operator<<`: "I agree just leave it for now".  The HDF5 error scope and
+  Parallel's load-time `setenv` are lane B's to judge (the user: "I don't understand them well enough").
+- **RunPolicy** (V-RUNPOLICY-IN-LIBRARIES): "yes those sound like good sensible moves to me".  `RunPolicy`, `RunPolicySpec`, `Deviation`
+  and the banner move up to the qchem library; `XCSourceRoute` (the only library residue, 3 fields) moves to qcChargeDensity beside the
+  sampler that consumes it.  The user's diagnosis, confirmed: it sat in qcCommon for a DAG reason that a design flaw higher up created --
+  the process-wide `theRunPolicy()` global that library factories read -- and that flaw was removed 2026-11-24
+  (D-MUTABLE-STATICS-RUNPOLICY).  Sequencing (controller): start from a main that holds lane H's lane-h-libasis (`policy.qeCompat`).
+- **HandOff** (V-MIXER-HOME): the same pattern; its header says it sits in qcCommon because qcSCFAccelerator and qcChargeDensity both
+  report through it.  The flaw higher up is the mixers' home (SCF iteration machinery inside the density library).  A design note comes
+  to the user before any code (ChargeDensity is a tier-1 hub).
+- **Accuracy**: "Yes, add it".  The user's two objections: the `eps = 1.0e-5` default in a qcCommon type is a user knob's default
+  hidden in a library ("that default value smells off"), and "why just that one type of basis function needs it!?".  Finding: every
+  facade consumes eps in the POLICY layer (the atom pilot sizes an atom's meshes for any basis, Slater included; the molecule pilot sizes
+  the Becke mesh; the solid sizes the GPW rasters, V_loc routing, image tails and the Becke mesh); a pure-PW cutoff is a basis choice
+  (pin 31's exemption).  qcGaussian_BS is the only LIBRARY importer, and only because `GridAccuracy` INHERITS `AccuracyTarget`; its
+  GPW raster calibration (Gaussian pair-spectrum alias tails) is Gaussian-specific and stays, but needs eps only as a number.  The
+  module header's "it lives this LOW because the term libraries consume it" is the RunPolicy excuse again.  The move: `GridAccuracy`
+  takes eps as a plain double (no inheritance), so qcGaussian_BS drops the import; `qchem.Accuracy` (`AccuracyTarget`,
+  `ClientConsumes`) moves up beside `RunOptions`; 1e-5 becomes a named default at `RunOptions::accuracy` with its justification, and
+  the type's own default is 0 (= no target, stated grids).  Libraries then see a per-term tolerance in Ha, as qcMesh's
+  `SamplingAccuracy` already does.  Rides the small qcCommon branch with RunPolicy.
+
 ## Step 1: the dependencies (2026-12-21)
 
 - **No qc\* library.**  qcCommon is a leaf of the link DAG, as it should be.
