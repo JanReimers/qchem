@@ -115,3 +115,14 @@ TEST(MinimumCheck, ALowerRootInASectorTheSmallestGapDoesNotReachIsStillFound)
     EXPECT_EQ(r.verdict, V::Saddle) << "lambda " << r.lambda;
     EXPECT_LT(r.lambda, 0.0);
 }
+
+// THE SOLID'S SCREEN (M6): checked below the calibrated gap or on a held frontier at any gap; an unread gap is checked, never screened out.
+TEST(MinimumCheck, TheSolidScreenChecksASmallGapOrAHeldFrontierAndClearsAWideGap)
+{
+    const double L=policy::kMinimumCheckGapLevel;
+    EXPECT_TRUE (policy::ScreenMinimumCheck(0.5*L, false).check);
+    EXPECT_FALSE(policy::ScreenMinimumCheck(2.0*L, false).check);
+    EXPECT_TRUE (policy::ScreenMinimumCheck(2.0*L, true).check)  << "a held degenerate frontier's gap is an artefact of the fill";
+    EXPECT_TRUE (policy::ScreenMinimumCheck(std::numeric_limits<double>::quiet_NaN(), false).check);
+    EXPECT_EQ(policy::ScreenMinimumCheck(2.0*L, false).level, L);
+}

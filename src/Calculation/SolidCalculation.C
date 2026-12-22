@@ -37,6 +37,7 @@ import qchem.ScalarFunction;                  // ScalarFunction<double> (the rho
 import qchem.BasisSet;                        // Real_BS (orbital source), Complex_BS (the Bloch basis)
 import qchem.BasisSet.Lattice.BasisSet;    // GPWFactory, GPWParams, MakeRasterLadder, CellImages
 export import qchem.Hamiltonian.HubbardEstimator;   // ACBN0Estimate (EstimateHubbardU), HubbardEstimate (the loop)
+import qchem.MinimumCheckPolicy;       // policy::MinimumCheckReading: CheckMinimum (M6)
 import qchem.Hamiltonian.HubbardHandle;             // the +U handle the friend door reads (ResponseHubbard)
 import qchem.Hamiltonian.Difference;                // ΔH / TermValues: the fixed-D comparison's difference and the run's sample (FixedDPoint)
 export import qchem.Response;                  // ChannelResponse / ResponseFailure (IndependentResponse, LinearResponsePlan R0)
@@ -888,6 +889,9 @@ private:
     //! One stage: the audit RSS preflight (FALSE = refused before any iteration), the restored step and the recipe's knobs, then
     //! \c IterateStage (and its one conditioning-aware restart).
     bool RunStage(const SCFParams& params) override;
+    //! POLICY MinimumCheck on a solid (doc/MinimumCheckPlan.md M6): a STATED check only (its setup made every Bloch block complex), behind
+    //! the gap screen; a smeared stage is not checked.  WARN only: a solid does not step off a saddle (M4 is the molecule's).
+    std::optional<policy::MinimumCheckReading> CheckMinimum(const SCFParams& params) override;
     //! A schedule's stage: stage 0 runs on the standing graph when that graph has not iterated and was built for the stage's accelerator,
     //! recipe and kT (what \c Prepare built for the setup); otherwise the stage is rebuilt over the density the last stage reached (over the
     //! seed, before any SCF).  Every later stage is rebuilt over the carried density, MOM continuation included (\c BuildStage).
