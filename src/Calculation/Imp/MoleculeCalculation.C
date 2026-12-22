@@ -29,6 +29,8 @@ import qchem.Hamiltonian.Factory;
 import qchem.MinimumCheckPolicy;   // policy MinimumCheck (doc/MinimumCheckPlan.md M3)
 import qchem.Response;          // MakeReference, MakeOrbitalFrame, MakeDipoleProbe
 import qchem.Response.Solver;   // LinearResponse
+import qchem.Response.OrbitalHessian;   // OrbitalHessian: the λmin column's operator (M3b)
+import qchem.LASolver.Davidson;         // SolveDavidson: the λmin column's lowest root (M3b)
 import qchem.BasisSet.AoLMultipletSource;   // MeshAudit: the largest element named by atom, LMultiplet and l
 import qchem.BeckeMeshClimb;           // ClimbBeckeMesh: the mesh pilot's climb at a fixed D (qchem.Climb's Becke client)
 import qchem.LASolver.Blocked;         // Blocked_LASolver, OrthoChoice: the run's frames on its basis, from one choice
@@ -325,6 +327,7 @@ void MoleculeCalculation::StartFrom()
             CheckCoulombFit(D0.get(), "seed");
         }
     }
+    if (itsSetup->opts.lambdaMinColumn) InstallLambdaMinColumn();   // the expert per-iteration λmin column (M3b), before the header prints
     ReportBasisFunctions(Iterator()->MakeBasisLabels());   // basis.functions, once, where the basis is built (D-USAGE-LABELS)
 }
 
@@ -490,6 +493,86 @@ std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(con
     auto r=policy::CheckMinimum(ref, frame, *kernel);
     policy::ReportMinimumCheck(r, scope);
     return r;
+}
+
+// M3b: THE PER-ITERATION λmin COLUMN (doc/MinimumCheckPlan.md; user ruling 2026-12-20 (2)).  Each row: the orbital Hessian of THE ITERATE --
+// its orbitals and their gaps, its D_out, the kernel rebuilt there (the linearisation point moves) -- and Davidson's lowest root to a LOOSE
+// residual, warm-started from the previous row's Ritz vector.  Off convergence the orbitals are F[D_in]'s, not F[D_out]'s, so the operator is
+// the Hessian of the iterate's orbital manifold at the iterate's gaps: exact at the fixed point, where it is the M3 check's.  It prints, and
+// nothing reads it.  Like M3 it is the INTERNAL check only (each block's real rotations onto itself).
+namespace
+{
+// The probe's Davidson.  kTol: a column a human reads at 3 digits, far looser than M3's verdict residual (1e-4).  kMaxApplications: a quiet
+// run costs 1-2 per row from the warm start; a row that needs more shows its last Ritz value with '~'.  kRandomShare: the start carries a
+// fixed-seed random part so it reaches every symmetry sector (the M5 lesson: a start in one sector keeps Davidson there), small, so the
+// warm start still dominates.
+constexpr double kLambdaColumnTol    =1e-3;
+constexpr size_t kLambdaColumnMaxApps=20;
+constexpr double kLambdaColumnRandom =0.1;
+
+qchem::SCFIterator::TraceColumns::LambdaMinCell LowestRitz(const LinearOperator<double>& H, const rvec_t& gaps, vec_t<double>& warm)
+{
+    qchem::SCFIterator::TraceColumns::LambdaMinCell cell;
+    const size_t n=H.Dimension();
+    if (n==0) return cell;   // no rotation: no lowest eigenvalue to print
+    vec_t<double> v(n);
+    if (warm.size()==n) v=warm;                 // the previous row's Ritz vector (the same rotations: the occupations did not move)
+    else
+    {
+        v=0.0;
+        size_t k=0;
+        for (size_t i=1; i<n; ++i) if (gaps[i]<gaps[k]) k=i;
+        v[k]=1.0;                               // a cold start: the smallest gap
+    }
+    {
+        std::mt19937_64 g(20261222);   // fixed: the same start on every run (a local engine: no shared state)
+        std::uniform_real_distribution<double> u(-1.0, 1.0);
+        vec_t<double> r(n);
+        double nr=0.0;
+        for (size_t i=0; i<n; ++i) { r[i]=u(g); nr+=r[i]*r[i]; }
+        v+=(kLambdaColumnRandom/std::sqrt(nr))*r;
+    }
+    double last=std::numeric_limits<double>::quiet_NaN();
+    DavidsonParams dp;
+    dp.nRoots=1; dp.tol=kLambdaColumnTol; dp.maxIter=kLambdaColumnMaxApps; dp.stop=DavidsonParams::Stop::Converged;
+    dp.observer=[&last](const DavidsonStep& s){ last=s.lowest; };
+    auto out=SolveDavidson<double>(H, &gaps, {v}, dp);
+    if (out)
+    {
+        cell.value=out->values[0]; cell.converged=true;
+        warm=out->vectors[0];
+    }
+    else
+    {
+        cell.value=last;             // an upper bound on λ_min (Courant-Fischer), flagged '~'
+        warm=vec_t<double>();        // no Ritz vector came back: the next row starts cold
+    }
+    return cell;
+}
+} // namespace
+
+void MoleculeCalculation::InstallLambdaMinColumn()
+{
+    if (const Hamiltonian::TermGaps gaps=Ham()->MissingδF_δD(); !gaps.empty())
+    {   // a stated expert column this Hamiltonian cannot answer: WARN AND RUN without it (the SCF itself is unaffected)
+        std::string why="lambdaMinColumn: no response kernel for these density-dependent terms ("+ToString(Hamiltonian::Roles(gaps))+"):";
+        for (const auto& g : gaps) why+="\n    "+g.why;
+        policy::Report("LambdaMinColumn", "no λmin column", policy::Verdict::Warn, why);
+        return;
+    }
+    auto warm=std::make_shared<vec_t<double>>();   // the previous row's Ritz vector: this run's, owned by the probe (no shared state)
+    Iterator()->SetLambdaMinTrace([this, warm]()
+    {
+        qchem::report::Timed timed("scf: λmin column (the iterate's orbital Hessian, warm Davidson; its kernel builds nest)");   // the cost census
+        const auto* wf=Iterator()->GetWaveFunction();
+        const std::unique_ptr<ChargeDensity::ρ> D=wf->MakeChargeDensity();   // the iterate's D_out
+        const std::unique_ptr<Hamiltonian::ResponseKernel<double>> kernel=Ham()->MakeResponseKernel(BasisView(), D.get());
+        const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
+                                                              std::numeric_limits<double>::quiet_NaN());
+        const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap());
+        const Response::OrbitalHessian<double> H(ref, frame, *kernel);
+        return LowestRitz(H, H.GetDiagonal(), *warm);
+    });
 }
 
 // M4: STEP OFF AN INTERNAL SADDLE (doc/MinimumCheckPlan.md; user ruling 2026-12-20).  The converged orbitals rotated along the soft direction
