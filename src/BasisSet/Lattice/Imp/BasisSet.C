@@ -95,6 +95,12 @@ PW_BasisSet::PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, std::share
     std::cout << "[symmetry] the plane-wave block imposes it by the (D_up, D_dn) pair projection" << std::endl;
 }
 
+// NOT A FALLBACK (controller question 2026-12-22, on the user's "too clever by half"): nothing here BUILDS a registry.  This basis was
+// constructed with the point's registry, the facade's (SolidCalculation, one per geometry point; the ctor throws on a null one), and this
+// writes THAT pointer into a recipe that states none, so the Hamiltonian's, the seed's and the mixer's fits share the point's grids
+// without each caller restating it.  A recipe stating a DIFFERENT registry is refused below; a bare plane-wave BLOCK's fit factories
+// (PlaneWave_IBS, RequireRasterGrids) refuse a null one.  So a caller that forgets the registry either gets the point's or an error,
+// never a private one.
 FitRecipe PW_BasisSet::WithRasterGrids(const FitRecipe& recipe) const
 {
     if (recipe.rasterGrids && recipe.rasterGrids!=itsRasterGrids.get())
