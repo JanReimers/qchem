@@ -461,7 +461,7 @@ chmat_t PlaneWave_IBS::MakeSetOverlap(const AtomCentredSet& set) const
 // and it takes no mesh knob (user 2026-11-11, "the rho fit should be 100% analytic, no grid").  It read
 // max(4, mp.relCutoff) until then, and relCutoff is 1 for every functional, so the ball is unchanged.  A GGA's
 // denser grid is the Vxc fit's (CreateVxcFitBasisSet below), where v_xc[rho] is NOT band-limited.
-BasisSet::cFIT_CD_ABS* PlaneWave_IBS::CreateCDFitBasisSet(const Structure*) const
+BasisSet::cFIT_CD_ABS* PlaneWave_IBS::CreateCDFitBasisSet(const Structure*, const FitRecipe&) const
 {
     PW_Grid_Evaluator gamma(Recip(), rvec3_t(0.0,0.0,0.0), Ecut()*4.0);
     return new PlaneWaveFit_IBS(std::make_shared<BasisCache>(), gamma, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "densityFit", /*holdsOrbitalPairs*/true);
@@ -470,14 +470,16 @@ BasisSet::cFIT_CD_ABS* PlaneWave_IBS::CreateCDFitBasisSet(const Structure*) cons
 // The overlap-metric (Vxc) sibling: a DISTINCT fit-basis instance (same k=0 Gamma grid as the CD one when
 // relCutoff matches; a GGA's denser Vxc grid diverges them via a larger GridCutoffFactor()).
 // PlaneWaveFit_IBS IS-A cFIT_SF_ABS.
-BasisSet::cFIT_SF_ABS* PlaneWave_IBS::CreateVxcFitBasisSet(const Structure*, const FitQuadrature*, double fitCutoffFactor) const
+BasisSet::cFIT_SF_ABS* PlaneWave_IBS::CreateVxcFitBasisSet(const Structure*, const FitRecipe& recipe) const
 {
     // A BLOCK builds only its OWN fitted representation (see the GPW sibling): delta-vs-fitted is the
     // whole-set tBasisSet factory's decision.
     // THE 4x FLOOR (pin 28, 2026-10-26): XC must see rho[D], and rho[D] of a plane-wave basis reaches |G_i - G_j| <= 2 G_max, i.e.
     // Ecut_fit = 4 Ecut -- the density ball, as the CD fit above and QE's density grid.  At relCutoff 1 (every LDA) this ball was
     // the WAVEFUNCTION ball: XC saw rho[D] with its G_max..2 G_max layer cut off (the PW harness anchors; RequirePin28 caught it).
-    PW_Grid_Evaluator gamma(Recip(), rvec3_t(0.0,0.0,0.0), Ecut()*std::max(4.0, fitCutoffFactor));
+    // NOT a silent substitution (checked 2026-12-21, GridOwnershipDesign S1): recipe.cutoffFactor is the functional's GridCutoffFactor (the
+    // Hamiltonian sets it; no deck key reaches it), a densification ABOVE the wavefunction ball, and the floor is pin 28's invariant.
+    PW_Grid_Evaluator gamma(Recip(), rvec3_t(0.0,0.0,0.0), Ecut()*std::max(4.0, recipe.cutoffFactor));
     return new PlaneWaveFit_IBS(std::make_shared<BasisCache>(), gamma, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "vxcFitGrid", /*holdsOrbitalPairs*/true);
 }
 

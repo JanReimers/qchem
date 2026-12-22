@@ -1752,7 +1752,7 @@ TEST(GPW, OverlapDiagonalPerRepresentation)
 
     // (1) The PLANE-WAVE fit representation: ones, one per {G}.
     // R1.0: the diagonal is the FIT_SF_Ortho face's, reached by the admission a factory makes (RequireDiagonalMetric).
-    const auto pwFit=BasisSet::RequireDiagonalMetric(std::shared_ptr<const BasisSet::cFIT_SF_ABS>(gpw.CreateVxcFitBasisSet(&cell, nullptr, mp.relCutoff)), "the test");
+    const auto pwFit=BasisSet::RequireDiagonalMetric(std::shared_ptr<const BasisSet::cFIT_SF_ABS>(gpw.CreateVxcFitBasisSet(&cell, {.cutoffFactor=mp.relCutoff})), "the test");
     const vec_t<dcmplx> dPW=pwFit->OverlapDiagonal();
     ASSERT_EQ(dPW.size(), pwFit->GetNumFunctions()) << "one metric diagonal entry per fit function";
     for (size_t g=0; g<dPW.size(); g++) EXPECT_EQ(dPW[g], dcmplx(1.0)) << "plane waves are orthoNORMAL";
@@ -1835,7 +1835,7 @@ TEST(GPW, FitProjectionAndIntegralsPerRepresentation)
     // (2) PLANE WAVE: <e^{iG r}/sqrt(Omega)|1> = sqrt(Omega) delta_{G,0} -- a cell integral kills every
     // wave but the constant one.
     // R1.0: the diagonal is the FIT_SF_Ortho face's, reached by the admission a factory makes (RequireDiagonalMetric).
-    const auto pwFit=BasisSet::RequireDiagonalMetric(std::shared_ptr<const BasisSet::cFIT_SF_ABS>(gpw.CreateVxcFitBasisSet(&cell, nullptr, mp.relCutoff)), "the test");
+    const auto pwFit=BasisSet::RequireDiagonalMetric(std::shared_ptr<const BasisSet::cFIT_SF_ABS>(gpw.CreateVxcFitBasisSet(&cell, {.cutoffFactor=mp.relCutoff})), "the test");
     const vec_t<dcmplx> iPW=pwFit->Charge();
     ASSERT_EQ(iPW.size(), pwFit->GetNumFunctions());
     size_t nNonZero=0;
@@ -2485,8 +2485,8 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
     GPW_IBS bra(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), N, ivec3_t(2,0,0), mol, /*densityEcut*/6.0);
     const rvec3_t q(1.0/3.0, 0.0, 0.0);
     qcMesh::MeshParams mp;
-    std::unique_ptr<const BasisSet::cFIT_CD_ABS> cd(ket.CreateCDFitBasisSet(&cell));
-    std::unique_ptr<const BasisSet::cFIT_SF_ABS> sf(ket.CreateVxcFitBasisSet(&cell, nullptr, mp.relCutoff));
+    std::unique_ptr<const BasisSet::cFIT_CD_ABS> cd(ket.CreateCDFitBasisSet(&cell, {}));
+    std::unique_ptr<const BasisSet::cFIT_SF_ABS> sf(ket.CreateVxcFitBasisSet(&cell, {.cutoffFactor=mp.relCutoff}));
     const auto& grid=dynamic_cast<const BasisSet::PlaneWave::PW_Grid_Evaluator&>(*cd);   // tests may cheat
     const double Omega=grid.Volume();
     const size_t n=ket.GetNumFunctions();

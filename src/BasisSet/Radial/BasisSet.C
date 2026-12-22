@@ -126,12 +126,13 @@ public:
         };
 
 
-        virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*) const override
+        virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe&) const override
         {
             return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator::Rescale(2.0, this->GetSymt()));   // the Coulomb fit: no mesh
         }
-        virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitQuadrature* quad, double) const override
+        virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitRecipe& recipe) const override
         {
+            const FitQuadrature* quad=recipe.quad;
             if (!quad) throw std::invalid_argument("Radial::CreateVxcFitBasisSet: an Auxiliary Vxc fit projects on the run's quadrature, and none was handed in");
             return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator::Rescale(2.0/3.0, this->GetSymt()), *cl, quad->GetMesh());
         }
@@ -191,7 +192,7 @@ public:
         if (rung<0 || rung>=kCoulombFitRungs)
             throw std::out_of_range("Radial::BasisSet_HF::MakeCoulombFitRung: rung "+std::to_string(rung)+" outside [0, "+std::to_string(kCoulombFitRungs)+")");
         if (itsBlocks.empty()) throw std::logic_error("Radial::BasisSet_HF::MakeCoulombFitRung: a basis with no blocks has no Coulomb fit");
-        if (rung==0) return itsBlocks.front()->CreateCDFitBasisSet(nullptr);   // the hub's own fit, verbatim
+        if (rung==0) return itsBlocks.front()->CreateCDFitBasisSet(nullptr, {});   // the hub's own fit, verbatim
         std::vector<rvec_t> perBlock;
         for (const auto* b : itsBlocks) perBlock.push_back(b->CoulombFitExponents());
         // A family whose fit functions carry their own radial power (Slater) fits each l LMultiplet with its own shape, r^{2l} e^{-2 zeta r};
@@ -212,10 +213,10 @@ public:
     //! wires that evaluation in by name (these are its own concrete blocks), so the SCF never asks a block's 3-D face -- display work,
     //! to become an honest \f$Y_{lm}\f$ per (i, m).  Every other representation is the hub's.  The same values as the 3-D face gives
     //! today, which evaluates \f$\chi_i(|r|)\f$ too.
-    virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitQuadrature* quad, double fitCutoffFactor=1.0,
-                                              const PhiTableInputs& phiTables={}) const override
+    virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const override
     {
-        if (fit!=VxcFit::Delta) return BasisSetImp<double>::CreateVxcFitBasisSet(cl, fit, quad, fitCutoffFactor, phiTables);
+        if (fit!=VxcFit::Delta) return BasisSetImp<double>::CreateVxcFitBasisSet(cl, fit, recipe);
+        const FitQuadrature* quad=recipe.quad;
         if (!quad) throw std::invalid_argument("Radial::BasisSet_HF::CreateVxcFitBasisSet: VxcFit::Delta is built over a quadrature, and none "
                                                "was handed in");
         std::map<uint64_t, const EOrbital_HF_IBS*> mine;   // these blocks by instance: the closure is handed one of them, alive

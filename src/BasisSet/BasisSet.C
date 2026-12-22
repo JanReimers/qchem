@@ -433,7 +433,7 @@ template <class T> class tBasisSet
 public:
     typedef Orbital_1E_IBS<T> obs_t;
 
-    virtual FIT_CD_ABS<T>* CreateCDFitBasisSet(const Structure* cl) const;   //!< analytic: no mesh (Orbital_DFT_IBS::CreateCDFitBasisSet)
+    virtual FIT_CD_ABS<T>* CreateCDFitBasisSet(const Structure* cl, const FitRecipe& recipe) const;   //!< analytic: no mesh (Orbital_DFT_IBS::CreateCDFitBasisSet)
     //! \brief The \f$v_{xc}\f$ fit basis for this run: \a fit picks the REPRESENTATION and \a mp the
     //! POINTS, and ONE object comes back carrying both -- because a fit basis is a family of weight vectors
     //! over shared points, so its mesh is constitutive of it, not a sibling return value.
@@ -442,7 +442,7 @@ public:
     //! lineage's fitted basis): \c VxcFit::Delta returns the \f$\delta\f$ basis over the run's XC
     //! quadrature, anything else the lineage's fitted one.  A molecular caller passes \c Auto and gets its Gaussian
     //! auxiliary basis, as always.
-    //! \param quad the real-space QUADRATURE a \c VxcFit::Delta basis is built over -- REQUIRED for Delta, ignored otherwise.
+    //! \a recipe.quad: the real-space QUADRATURE a \c VxcFit::Delta basis is built over -- REQUIRED for Delta, ignored otherwise.
     //! It comes IN (V-BS-SYMMETRY S2, 2026-11-03): it is constitutive of a δ basis, and the CALLER builds it (through the run point's
     //! mesh maker and symmetry source, V-MESH-FACTORY §4.1) -- this factory used to build it and hand a copy
     //! back out, because the basis held the ops it is built under.  The caller hands the same quadrature to the XC term.
@@ -454,16 +454,16 @@ public:
     //! question).  Handing the sibling fields the same way as the mesh removes both members and lets the
     //! consumer call the free \c SymmetrizeValues / \c SymmetrizeValuesSigned directly.  The mesh alone is
     //! still what the ATOMIC PARTITION observable needs, which is why it was the first field to travel.
-    //! \a phiTables (user ruling 2026-11-19, "Yes a all the way.  Good call."): the POLICY layer's door for HOW a δ fit holds its per-k
+    //! \a recipe.phiTables (user ruling 2026-11-19, "Yes a all the way.  Good call."): the POLICY layer's door for HOW a δ fit holds its per-k
     //! orbital tables (dense, or one shared image record -- a memory-vs-speed choice) AND, since user ruling 2026-12-01 (C) ("Everything Phi related
     //! in struct/object"), the run's shared store of built tables for this quadrature: \c PhiTableInputs.  Injected at creation so the factory
     //! that gathers the blocks decides with them; empty = dense (every lineage without lattice images, and every caller that states none).
-    //! \a fitCutoffFactor (V-MESH-FACTORY §5, user ruling 2026-11-21): the fit-grid multiplier a G-grid fit reads (CP2K REL_CUTOFF), which
+    //! \a recipe.cutoffFactor (V-MESH-FACTORY §5, user ruling 2026-11-21): the fit-grid multiplier a G-grid fit reads (CP2K REL_CUTOFF), which
     //! rode in \c MeshParams::relCutoff until then; a quadrature fit reads \a quad instead.  Neither realization reads a mesh RECIPE: the
     //! caller builds the quadrature once and every fit that projects on points shares it.
-    virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitQuadrature* quad,
-                                                double fitCutoffFactor=1.0,
-                                                const PhiTableInputs& phiTables={}) const;
+    //! ONE \c FitRecipe since 2026-12-21 (GridOwnershipDesign §5, the user's ruling "3. Yes"): \a recipe.quad, \a recipe.cutoffFactor and
+    //! \a recipe.phiTables are the three loose arguments described above, folded into the one record each family reads its part of.
+    virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const;
 
 
 

@@ -42,7 +42,7 @@ TEST(DensityVersion, DistinctAndMonotonicAcrossKinds)
     FiniteIrrepCD     a;                                          v.push_back(a.Version());
     NumericCD c1(8.0, OnePoint);                                   v.push_back(c1.Version());
     FiniteIrrepCD     b;                                         v.push_back(b.Version());
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(ftbs->CreateCDFitBasisSet(lat.GetStructure().get()));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(ftbs->CreateCDFitBasisSet(lat.GetStructure().get(), {}));
     SeedCD     f(fb, lat.GetUnitCell(), "LDA");    v.push_back(f.Version());
     NumericCD c2(4.0, OnePoint);                                   v.push_back(c2.Version());
 
@@ -95,7 +95,7 @@ TEST(DensityPin28, OnlyADensityMatrixHasNoFitComponent)
     EXPECT_TRUE(composite.HasNoFitComponent()) << "a composite of density matrices forwards their answer";
     NumericCD numeric(8.0, OnePoint);
     EXPECT_FALSE(numeric.HasNoFitComponent()) << "a numeric density keeps the fail-closed default";
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(ftbs->CreateCDFitBasisSet(lat.GetStructure().get()));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(ftbs->CreateCDFitBasisSet(lat.GetStructure().get(), {}));
     SeedCD seed(fb, lat.GetUnitCell(), "LDA");
     EXPECT_FALSE(seed.HasNoFitComponent()) << "the seed is a fitted density";
 }

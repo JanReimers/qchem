@@ -399,7 +399,7 @@ TEST(RealComplexTerms, HartreeAndBeckeXcServeTheRealBlockBitwise)
     auto cd  = rig.MakeDensity();       // the complex arm's density (complex child on cx)
     auto cdr = rig.MakeRealDensity();   // the real arm's TWIN (real child on re -- the 3c-3 mixed shape)
 
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(rig.cx->CreateCDFitBasisSet(rig.st.get()));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(rig.cx->CreateCDFitBasisSet(rig.st.get(), {}));
     Vee_Fit<dcmplx> vh(Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb);
     {
         auto* rb=dynamic_cast<const tDynamic_CC<double>*>(&vh);
@@ -486,7 +486,7 @@ TEST(RealComplexTerms, SeedDensityTrioMatches_FccDiamond)
     PeriodicIrrepCD<dcmplx> cdc(Dc, rig.cx.get(), ReadOnly<hmat_t<dcmplx>>(rig.cx->MakeOverlap()), rig.cx->GetIrrep(Spin::None));
     EXPECT_NEAR(cdr.GetTotalCharge(), cdc.GetTotalCharge(), 1e-13);
 
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf(rig.cx->CreateVxcFitBasisSet(rig.st.get(), nullptr, 1.0));
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf(rig.cx->CreateVxcFitBasisSet(rig.st.get(), {}));
     // ρ̃(dm) through the one projection face (V-ONE-OF-N 3c; V_H = k·ρ̃ is the Hartree fitter's, so this was the V_H claim too).
     const auto proj=BasisSet::MakeGSpaceDensityProjector(sf);
     const ΔG_Map rr=cdr.Project(*proj).GMap(), rc=cdc.Project(*proj).GMap();
@@ -525,7 +525,7 @@ TEST(RealComplexTerms, TheRasterProjectorIsTheBlocksRawCollocationBitForBit)
     rsmat_t Dr(n); chmat_t Dc(n);
     for (size_t i=0;i<n;i++) { Dr(i,i)=8.0/double(n); Dc(i,i)=8.0/double(n); }
     Dr(0,1)=Dr(1,0)=0.25; Dc(0,1)=Dc(1,0)=0.25;   // an off-diagonal pair, so the collocation sums pairs
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf(rig.cx->CreateVxcFitBasisSet(rig.st.get(), nullptr, 1.0));
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf(rig.cx->CreateVxcFitBasisSet(rig.st.get(), {}));
     const auto raster=BasisSet::MakeRasterDensityProjector(sf);
     EXPECT_NE(dynamic_cast<const BasisSet::RasterPairCollocation*>(rig.cx.get()), nullptr) << "a GPW block has the raw route";
 
@@ -559,7 +559,7 @@ TEST(RealComplexTerms, RawRouteXcServesTheRealBlockBitwise)
     Rig rig;
     auto cd  = rig.MakeDensity();       // the complex arm's density
     auto cdr = rig.MakeRealDensity();   // the real arm's twin (screen-consistent pairing; file header)
-    ChargeDensity::fitbasis_t fb(rig.cx->CreateVxcFitBasisSet(rig.st.get(), nullptr, 1.0));
+    ChargeDensity::fitbasis_t fb(rig.cx->CreateVxcFitBasisSet(rig.st.get(), {}));
     cVxc_DFT vxc(std::make_shared<SlaterExchange>(2.0/3.0), ChargeDensity::MakeDensitySampler(fb), SpinGroup::UnPolarized);
     auto* rb=dynamic_cast<const tDynamic_CC<double>*>(&vxc);
     ASSERT_NE(rb,nullptr) << "cVxc_DFT must carry the real-block capability (Step 3c)";
@@ -589,7 +589,7 @@ TEST(RealComplexTerms, HamiltonianAssemblyServesTheRealBlockBitwise)
     ham.Add(new Ven_PP_Long    (rig.st, &gth.local, 4.0*rig.st->GetNumAtoms()));
     ham.Add(new Ven_PP_NonLocal(rig.st, &gth.nonlocal));
     {
-        std::shared_ptr<const BasisSet::cFIT_CD_ABS> hfb(rig.cx->CreateCDFitBasisSet(rig.st.get()));
+        std::shared_ptr<const BasisSet::cFIT_CD_ABS> hfb(rig.cx->CreateCDFitBasisSet(rig.st.get(), {}));
         ham.Add(new Vee_Fit<dcmplx>(Fitting::MakeGSpaceDensityFitter(hfb), 0.0, hfb));
     }
 
@@ -621,7 +621,7 @@ TEST(RealComplexTerms, RealPeriodicLeafFourierTrioMatchesComplexBitwise)
     // NEITHER leaf carries the finite (HF) faces -- the honest probe.
     EXPECT_EQ(dynamic_cast<const tHF_Pair_CD<double>*>(&cdr), nullptr);
 
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf(rig.cx->CreateVxcFitBasisSet(rig.st.get(), nullptr, 1.0));
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf(rig.cx->CreateVxcFitBasisSet(rig.st.get(), {}));
     // ρ̃(dm) through the one projection face (V-ONE-OF-N 3c; V_H = k·ρ̃ is the Hartree fitter's, so this was the V_H claim too).
     const auto proj=BasisSet::MakeGSpaceDensityProjector(sf);
     const ΔG_Map rr=cdr.Project(*proj).GMap(), rc=cdc.Project(*proj).GMap();
@@ -664,7 +664,7 @@ TEST(RealComplexTerms, MixedCompositeEnergyAndRhoMatchComplex)
     // DYNAMIC arm: the real block face tDynamic_CC<double>::GetEMatrix, which the periodic Hartree term BUILDS from its refreshed fit (the
     // energy pass builds no blocks, V1.41 stage 3), against the complex one.
     auto cdrun = rig.MakeDensity();   // the run's density (defines V_H)
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> vfb(rig.cx->CreateCDFitBasisSet(rig.st.get()));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> vfb(rig.cx->CreateCDFitBasisSet(rig.st.get(), {}));
     Vee_Fit<dcmplx> vh(Fitting::MakeGSpaceDensityFitter(vfb), 0.0, vfb);
     static_cast<const cDynamic_HT&>(vh).RefreshForDensity(cdrun.get());   // the contract (KAxisPlan P2): the energy pass's refresh
     EXPECT_EQ(mixed.DM_Contract(static_cast<const cDynamic_CC*>(&vh), cdrun.get()),
@@ -684,7 +684,7 @@ TEST(RealComplexTerms, MixedCompositeEnergyAndRhoMatchComplex)
     for (size_t g=0; g<pts.size(); g++) EXPECT_EQ(rm[g], rc[g]) << "rho mismatch at point "<<g;
 
     // And the composite's ρ̃ (the generic visit, through the one projection face) reaches the REAL child too.
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf2(rig.cx->CreateVxcFitBasisSet(rig.st.get(), nullptr, 1.0));
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf2(rig.cx->CreateVxcFitBasisSet(rig.st.get(), {}));
     const auto proj2=BasisSet::MakeGSpaceDensityProjector(sf2);
     const ΔG_Map vm=mixed.Project(*proj2).GMap(), vc=cplx.Project(*proj2).GMap();
     ASSERT_EQ(vm.size(), vc.size());
@@ -931,7 +931,7 @@ TEST(RealComplexTerms, TheGPWHartreeForceWalksBothBlockScalarsAndSumsToTheEggBox
     auto cdr=std::make_unique<tBlocked_CD<dcmplx>>();
     cdr->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(Dr, &re, ReadOnly<hmat_t<double>>(re.MakeOverlap()), re.GetIrrep(Spin::None))), re.GetIrrep(Spin::None));
 
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(cx.CreateCDFitBasisSet(&cell));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(cx.CreateCDFitBasisSet(&cell, {}));
     Vee_Fit<dcmplx> vh(Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb);
     const qchem::tests::pw::OneBlockBS<dcmplx> cxBS(&cx), reBS(&re);
     EXPECT_EQ(vh.MissingdE_dR(&cxBS, &cell), "") << "a Bloch GPW block has the Hartree force";
@@ -1070,7 +1070,7 @@ TEST(RealComplexTerms, TheGPWHartreePullbackFoldsTheKBlocksOfOneLatticeBasisToTh
     cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D1, &cx1, ReadOnly<hmat_t<dcmplx>>(cx1.MakeOverlap()), cx1.GetIrrep(Spin::None))), cx1.GetIrrep(Spin::None));
     cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D2, &cx2, ReadOnly<hmat_t<dcmplx>>(cx2.MakeOverlap()), cx2.GetIrrep(Spin::None))), cx2.GetIrrep(Spin::None));
     cd->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(Dr, &re, ReadOnly<hmat_t<double>>(re.MakeOverlap()),  re .GetIrrep(Spin::None))), re .GetIrrep(Spin::None));
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(cx1.CreateCDFitBasisSet(&cell));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(cx1.CreateCDFitBasisSet(&cell, {}));
     Vee_Fit<dcmplx> vh(Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb);
     RefreshTerm(static_cast<const cDynamic_HT&>(vh), cd.get(), &cx1);
     // The list is the density's own blocks (tWeightedBlock): three more leaves on the same D, as tBlocked_CD::DM_Pullback joins them.

@@ -16,6 +16,7 @@ export import qchem.Mesh;                       // qcMesh::Mesh / MeshParams
 export import qchem.Mesh.Folded;                // qcMesh::FoldedMesh -- WHAT FitQuadrature now IS
 export import qchem.Symmetry.Lattice_3D.Fold;   // Fold -- re-exported: callers still build one to hand over
 import qchem.Symmetry.Group;                    // Frame / GroupPtr: what a fit family FORCES (Forces, Group face step 3b)
+export import qchem.BasisSet.PointImages;       // PhiTableInputs -- the δ fit's tables, a member of FitRecipe
 
 export namespace qchem::BasisSet
 {
@@ -61,6 +62,24 @@ using FitQuadrature = qcMesh::FoldedMesh;
 //! was busy unwelding them.  It does not live in qcHamiltonian either, because the factory that reads it is
 //! here.  \c qchem::Hamiltonian::VxcFit is an alias, so the user-facing spelling is unchanged.
 enum class VxcFit {Auto, PlaneWave, Delta, Auxiliary, Multipole};
+
+//! \brief WHAT A FIT BASIS IS BUILT FROM: the ONE argument of the fit factories (\c Orbital_DFT_IBS::CreateCDFitBasisSet /
+//! \c CreateVxcFitBasisSet and their \c tBasisSet twins; doc/Records/GridOwnershipDesign.md §5, the user's ruling "3. Yes", 2026-12-21).
+//! It replaced the loose \a quad / \a fitCutoffFactor / \a phiTables arguments, so a new input (a Gaussian fit sized from ε, the raster a
+//! GPW fit is built on) is a member, not a signature change on every family.  EACH FAMILY READS ONLY ITS PART:
+//!  - \c quad: the quadrature a δ, A1 or radial fit is built over (a quadrature fit THROWS when it is null);
+//!  - \c cutoffFactor: a G-set fit's cover multiplier (CP2K REL_CUTOFF; was \c fitCutoffFactor);
+//!  - \c phiTables: how a δ fit holds its per-k tables, and the run's store for them (empty = dense, the fit's own caches).
+//! A family handed a part it cannot honour REFUSES, naming it; it never substitutes.  The recipe is read during the factory call and owns
+//! nothing: \c quad is the CALLER's quadrature, and a fit that keeps it copies it (\c DeltaFit_IBS holds its own \c FitQuadrature).
+//! The Coulomb fits read no member today (each family builds its own analytic or exact-cover fit); the argument is there so the GPW raster
+//! fit can be built from the raster it is handed (GridOwnershipDesign S3).
+struct FitRecipe
+{
+    const FitQuadrature* quad = nullptr;   //!< the quadrature a δ / A1 / radial fit projects on (the caller's; not owned)
+    double cutoffFactor = 1.0;             //!< a G-set fit's cover multiplier (CP2K REL_CUTOFF)
+    PhiTableInputs phiTables = {};         //!< the δ fit's table realization and the run's store (empty = dense)
+};
 
 //! \brief WHAT A Vxc FIT FAMILY FORCES on the potential it carries, as a Group in \a frame (doc/Pins.md pin 30; Group face step 3b).  The
 //! family fixes the group's TYPE and the frame supplies where -- nothing is built:

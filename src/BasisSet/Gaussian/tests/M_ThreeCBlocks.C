@@ -57,8 +57,8 @@ void GroupedIsElementwise(const char* what, const std::string& file, bool expect
         const auto* e=dynamic_cast<const MnD*>(ibs);   // a test may cheat: the block IS its evaluator
         ASSERT_TRUE(e) << what;
         if (expectGroups) EXPECT_LT(e->LContractionGroups().size(), e->LMultipletRanges().size()) << what << ": no general contraction to group";
-        std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(ibs->CreateCDFitBasisSet (&mol));
-        std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(ibs->CreateVxcFitBasisSet(&mol, &quad, 1.0));
+        std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(ibs->CreateCDFitBasisSet (&mol, {}));
+        std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(ibs->CreateVxcFitBasisSet(&mol, {.quad=&quad}));
         const auto* ecd=dynamic_cast<const MnD*>(cd.get());
         const auto* esf=dynamic_cast<const MnD*>(sf.get());
         ASSERT_TRUE(ecd && esf) << what;
@@ -104,8 +104,8 @@ void ThreadedIsSerial(const char* what, const std::string& file, int workers)
         {
             qchem::ScopedWorkerThreads scope(n);
             EXPECT_EQ(MnD::GroupBlockThreads(), n) << what << ": the fill would not run at " << n << " workers (a vacuous gate)";
-            std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(ibs->CreateCDFitBasisSet (&mol));   // fresh instances: a MISS, built in this scope
-            std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(ibs->CreateVxcFitBasisSet(&mol, &quad, 1.0));
+            std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(ibs->CreateCDFitBasisSet (&mol, {}));   // fresh instances: a MISS, built in this scope
+            std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(ibs->CreateVxcFitBasisSet(&mol, {.quad=&quad}));
             const auto t0=std::chrono::steady_clock::now();
             std::pair<std::vector<rsmat_t>,std::vector<rsmat_t>> RO{ibs->Repulsion3C(*cd).dense, ibs->Overlap3C(*sf).dense};   // copies
             sec=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
@@ -201,8 +201,8 @@ void SphericalBlocksAreElementwise(const char* what, const std::string& file)
     {
         const auto* e=dynamic_cast<const Sph*>(ibs);
         ASSERT_TRUE(e) << what << ": not the spherical MnD evaluator";
-        std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(ibs->CreateCDFitBasisSet (&mol));
-        std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(ibs->CreateVxcFitBasisSet(&mol, &quad, 1.0));
+        std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(ibs->CreateCDFitBasisSet (&mol, {}));
+        std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(ibs->CreateVxcFitBasisSet(&mol, {.quad=&quad}));
         const auto* ecd=dynamic_cast<const Sph*>(cd.get());
         const auto* esf=dynamic_cast<const Sph*>(sf.get());
         ASSERT_TRUE(ecd && esf) << what;

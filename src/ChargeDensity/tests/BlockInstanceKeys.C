@@ -84,10 +84,10 @@ TEST(FitterBlockKeys, TwoBlocksOfEqualSymmetryAskedOfOneFitterGetTheirOwnViews)
     const qcMesh::MeshParams mesh{.radial=qcMesh::RadialKind::MHL, .nRadial=40, .mhl_m=3, .mhl_alpha=2.0,
                                   .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2};
     BasisSet::FitQuadrature quad=MakeMeshMaker(mol1)->Make(mesh, qcMesh::NoSymmetry());
-    std::shared_ptr<const BasisSet::FIT_SF_ABS<double>> delta(bs1->CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, &quad));
+    std::shared_ptr<const BasisSet::FIT_SF_ABS<double>> delta(bs1->CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, {.quad=&quad}));
     const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(delta, "the test"),
                                                                              qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), sym_t(new UnitQN));
-    const std::shared_ptr<const BasisSet::rFIT_CD_ABS> gauss(bs1->CreateCDFitBasisSet(&mol1));
+    const std::shared_ptr<const BasisSet::rFIT_CD_ABS> gauss(bs1->CreateCDFitBasisSet(&mol1, {}));
 
     // Each maker builds a fresh fitter over the SAME fit basis; the fitter is held through its forward face.
     struct Case {std::string name; std::function<std::shared_ptr<const BasisSet::PairProjector<double>>()> make;};

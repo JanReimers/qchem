@@ -131,8 +131,8 @@ TEST(M_BasisCache, TwoBlocksOfEqualSymmetryAskedOfOneDeltaFitGetTheirOwnTables)
     const qcMesh::MeshParams mesh{.radial=qcMesh::RadialKind::MHL, .nRadial=40, .mhl_m=3, .mhl_alpha=2.0,
                                   .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2};
     BasisSet::FitQuadrature quad=MakeMeshMaker(mol1)->Make(mesh, qcMesh::NoSymmetry());
-    std::unique_ptr<const BasisSet::rFIT_SF_ABS> delta(bs1->CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, &quad));
-    std::unique_ptr<const BasisSet::rFIT_SF_ABS> fresh(bs1->CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, &quad));
+    std::unique_ptr<const BasisSet::rFIT_SF_ABS> delta(bs1->CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, {.quad=&quad}));
+    std::unique_ptr<const BasisSet::rFIT_SF_ABS> fresh(bs1->CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, {.quad=&quad}));
 
     const PairProjection<double>& r1=delta->Overlap3C(*b1);
     const PairProjection<double>& r2=delta->Overlap3C(*b2);

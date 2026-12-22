@@ -104,8 +104,8 @@ public:
     //! functions for a d, not one LMultiplet per Primitive (D-CONTRACTED-SHELL).
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets);
 
-    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure *) const override;
-    virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure *, const FitQuadrature* quad, double fitCutoffFactor) const override;
+    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe& recipe) const override;
+    virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure*, const FitRecipe& recipe) const override;
 
     //! This basis's AO LMultiplets in Cartesian-monomial form (delegates to ExtractAoLMultiplets on its own PGData).
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS

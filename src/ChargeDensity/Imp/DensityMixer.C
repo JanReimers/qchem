@@ -62,7 +62,7 @@ std::unique_ptr<tDensityMixer<dcmplx>> ComposePeriodic(
     // periodic block; a non-periodic basis fails loudly there), gathered ONCE into the record every channel shares.  It was the Vxc fit
     // set until this date -- the same ball on GPW (both DensityGrid()) and on plane-wave orbitals (both 4 Ecut), so no number moved.
     auto densityFit=[&]{ qchem::report::Scope here("densityMixer");   // the mixer's G-space grid reports one level in
-                         return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(basis->CreateCDFitBasisSet(&cell)); }();
+                         return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(basis->CreateCDFitBasisSet(&cell, {})); }();
     const auto sf=BasisSet::ProjectionFaceOf(densityFit);
     // THE RAW SHADOW NEEDS ITS FILTER (R7b, 2026-12-14): with a raw route the shadow is stepped by the raster's Kerker face, so the
     // density fit MUST answer it -- a wiring invariant (the fit's projection face is the plane-wave evaluator, which always does), never
