@@ -1,6 +1,4 @@
 // File: Iterators.H  helps class to support range based iteration
-module;
-#include <cassert>
 export module qchem.Iterators;
 import std.compat;
 import qchem.FaceMissing;   // RequireFace: Iterate<D> over an element that is not a D says which element

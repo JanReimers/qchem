@@ -296,6 +296,8 @@ private:
     bool RunStage(const SCFParams& params) override;
     std::optional<policy::MinimumCheckReading> CheckMinimum(const SCFParams& params) override;   //!< policy MinimumCheck: λ_min of the converged state's orbital Hessian (M3)
     bool StepOffSaddle(const policy::MinimumCheckReading& r, const SCFParams& params, size_t kick) override;   //!< M4: rotate along the soft direction, hand the density on
+    //! M3b: hand the iterator the λmin column's probe (\c RunOptions::lambdaMinColumn), which builds each iterate's orbital Hessian.
+    void InstallLambdaMinColumn();
     //! A schedule's stage (P4): on ITS accelerator (\c Auto: the setup's), admitted through the setup's door (\c AdmitAccelerator), under
     //! the setup's recipe (\c AdmitStageRecipe refuses another), from the density the last stage reached once any SCF has run.  Stage 0 of
     //! a \c Prepare'd graph runs on that graph when its accelerator is the one it was built on, else on a rebuild from the same start.

@@ -66,7 +66,7 @@ any order; a library is reviewed only after everything it links.
 
 | library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Threads | 6 Face | 8b | record |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qcCommon | → | · | · | · | · | · | · | · | · | · | · | · | · | · | ModuleReview_qcCommon.md |
+| qcCommon | ✓ | ✓ | ✓ | ✓ | · | → | · | · | · | → | → | · | · | · | ModuleReview_qcCommon.md |
 | qcMath | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcAD | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
@@ -105,3 +105,5 @@ any order; a library is reviewed only after everything it links.
 - **qcResponse, Tests** (lane G via the controller, 2026-12-21): UTResponse's CMake header says "no SCF in the loop", but `Kernel.C`
   converges H₂O and GPW Si runs, so it is closer to an integration test.  Likely fix (CLAUDE.md "Prefer fixed-D tests on saved
   converged states"): restore a vendored D from `decks/states/` instead of converging one.
+- **qcRadial_BS, Tests** (lane B, 2026-12-21): `src/BasisSet/Radial/tests` carries its own copy of `gtestmain.C`, which UTLattice_BS and
+  UTGaussian_BS use too; every other plain unit exe uses `src/Common/tests/gtestmain.C`.  One main, or say why not.

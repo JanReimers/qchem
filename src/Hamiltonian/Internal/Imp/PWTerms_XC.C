@@ -229,7 +229,15 @@ public:
     {
         vec_t<T> du, dd;
         if (itsGroup==SpinGroup::Polarized) {du=itsSampler->Sample(delta, Spin::Up); dd=itsSampler->Sample(delta, Spin::Down);}
-        else                                {du=0.5*itsSampler->Sample(delta, Spin::None); dd=du;}
+        else
+        {
+            // A spin-RESOLVED δ on an UnPolarized term is the spin-polarising (RHF -> UHF) channel (doc/MinimumCheckPlan.md M5 (a)):
+            // halving the TOTAL would hand back the shared-spin answer (zero on δD↑ = -δD↓) and silently drop f↑↑ - f↑↓.  Refused.
+            if (delta.Channel(Spin::Up) && delta.Channel(Spin::Down))
+                throw std::logic_error("tVxc_DFT: a spin-resolved transition density on an UnPolarized XC term (the spin-polarising response) "
+                                       "is not built yet");
+            du=0.5*itsSampler->Sample(delta, Spin::None); dd=du;
+        }
         const rvec3_t q=qchem::ChargeDensity::WaveVectorOf(*delta.Coupling());
         const size_t n=du.size();
         if (n!=itsF.fuu.size()) throw std::logic_error("tVxc_DFT: δρ and the kernel live on different quadratures");

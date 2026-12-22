@@ -15,6 +15,7 @@ export import qchem.BasisSet.Gaussian.Lattice.CellImages;    // Gaussian::CellIm
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // Gaussian::GpwRasterLadder (MakeRasterLadder, V-BS-RASTER)
 export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;  // GPWParams::screener + MakeLatticeScreener (V-SCREENER-ON-BASIS)
 export import qchem.BasisSet.Gaussian.Lattice.SeparablePPStore; // GPWParams::kbStore (OpenWork row 288)
+export import qchem.BasisSet.Gaussian.Lattice.LocalPPLongStore; // GPWParams::longStore (GridOwnershipDesign S3)
 export import qchem.BasisSet.PlaneWave.Evaluators; // PlaneWave::RasterFields (GPWParams::rasterFields)
 export import qchem.BasisSet.Gaussian.Point.LMultipletTrim;   // LMultipletTrim (VetStageTrim's decision, pin 22)
 import qchem.Types;                                    // dcmplx
@@ -148,6 +149,7 @@ struct GPWParams
     //! point, never handed to a basis over a remade molecular basis or moved atoms (the key's molecular-basis serial makes those miss).  Unset
     //! (the default): each block builds its own, as before.
     std::shared_ptr<Gaussian::SeparablePPStore> kbStore = {};
+    std::shared_ptr<Gaussian::LocalPPLongStore> longStore = {};
 };
 //! The struct-parameter factory (preferred surface; the positional overload above forwards here).
 //! \a meshMaker: the maker over \a lat's cell (the point's \c StructureMeshMaker<UnitCell>, V-MESH-FACTORY §4.4), shared by every k-block

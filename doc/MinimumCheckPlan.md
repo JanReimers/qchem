@@ -103,7 +103,19 @@ producer gated nightly; the check runs on it at a fixed D (the "saved converged 
 its i → a character; H₂O HF / PBE0 at the DIIS answer reported minimum with λ_min = PySCF's; a synthetic non-Hessian kernel reported UNRELIABLE.
 Second ruling (1): EVERY stage end is checked (an intermediate saddle warns; only the final stage steps, M4).  Lands: every molecular run reports whether it stopped on a minimum.  Runs AFTER the NaN-sweep Calculation batch, which touches `src/Calculation/tests`.
 
-**M3b The per-iteration λ_min column (expert; second ruling (2)).**  `TraceColumns::lambdaMin` (deck: the trace-column block beside
+**M3b The per-iteration λ_min column (expert; second ruling (2)).** ✅ BUILT (lane A, 2026-12-22, lane-a-m3b).  Deck `lambdaMinColumn: true`
+(top level, beside `minimumCheck`; `RunOptions::lambdaMinColumn`), a molecule's; an atom and a solid REFUSE it (ForeignOption, naming M7 / M6).
+The facade hands the iterator a probe (`SetLambdaMinTrace`, a `TraceColumns` member beside `nearNull`; `SCFIterator` is not a hub); each row
+rebuilds the kernel at the iterate's D_out, the iterate's orbital Hessian, and Davidson's lowest root at residual 1e-3 (≤ 20 applications;
+past that the last Ritz value prints with '~'), warm-started from the previous row's Ritz vector plus a 0.1 fixed-seed random part (the M5
+sector lesson).  A Hamiltonian with a term lacking a kernel files a `LambdaMinColumn` WARN row and runs without the column.  Measured, H₂O
+HF dzvp, the seed-rung Ladder at MinFD 1e-5: NEGATIVE on every row of the saddle stage (−0.443 from row 8; at the converged saddle
+−0.4428333, below the M3 check's Sign-stop Ritz bound −0.43367), POSITIVE on every row of the stepped stage, 0.369325 at the answer (PySCF
+0.3693164687); 41 rows at 2.3 ms each (HF).  PBE0 H₂O: 7 rows at 28 ms, last row within 1e-4 of PySCF's 0.3297608074; the energy
+unchanged to 1e-10.  Gates: ITMain `DZVP_H2O.HF_Ladder_TheLambdaMinColumn*`, `DZVP_H2O.TheLambdaMinColumnReadsAPBE0Run`; UTCalculation
+`Deck.TheLambdaMinColumnIsAnExpertKeyOffByDefaultThatRoundTrips`, `AtomSetup.TheLambdaMinColumnIsRefused`.  Found on the way: a molecule's
+record never wrote a stated `minimumCheck` (a stated false reloaded ON); fixed with the new key.  Not re-measured: the plan's "[F,D] starts
+to RISE" picture at the DEFAULT gate (the G7 walk that leaves the saddle by roundoff).  The original spec, for the record:  `TraceColumns::lambdaMin` (deck: the trace-column block beside
 `nearNull`), off by default.  Each iteration: the orbital Hessian of the iterate (its orbitals, its D; the kernel rebuilt at D, since the
 linearisation point moves), Davidson with `Stop::Converged` at a loose residual, started from the previous iteration's Ritz vector, so a quiet run
 costs ~1-2 applications per row.  The column prints λ_min, nothing else: off convergence a negative value is normal (a GDM walk crosses negative
@@ -130,7 +142,27 @@ safety cap, reported when it bites.  Gates: from the vendored saddle the run rea
 is RESTATED as "a rung entered at the seed ends at a MINIMUM, the DIIS answer" (the check carries it, not roundoff); the GDM line-search extension
 (reverted on lane-a-gdmspin 6064cdaa9) comes back on top, its 18-test iteration savings re-measured.
 
-**M5 External instabilities, WARN.**  The same Davidson on a widened δD, never substituting.  In order:
+**M5 External instabilities, WARN.**  (a) on HF ✅ BUILT (lane A 2026-12-21, lane-a-m5): `Response::RotationKind::SpinPolarising` on
+`OrbitalHessian` (κ↑ = −κ↓ on an UnPolarized reference, the derivation at the enum) through a new spin-resolved door on `OrbitalFrame`
+(`ToAO(up, dn, rule)`, `ToMO(dF, spin)`): it hands the kernel a δD of a Polarized run's SHAPE on the UnPol run's own blocks, so the
+kernel's spin loop and the HF term's per-channel exchange (Scale −1 per spin, Coulomb on the zero total) answer it with NO term or hub
+change; `policy::CheckExternalSpin` + row `MinimumCheckExternal` (STABLE = choose / UNSTABLE toward "Polarized (UHF / UKS)" = warn, never
+substituted), run after an internal MINIMUM on an UnPol molecule.  MEASURED vs PySCF (`scripts/m5_external_stability.py`): H₂O HF triplet
+0.2894758985 (4e-9; the dense operator's four lowest to 1e-7, symmetric to roundoff); H₂ dzvp R 1.4 STABLE +0.26889, R 2.5 UNSTABLE (Ritz
+−1.04e-2, an upper bound on PySCF's −0.05274: the Sign stop), R 4.0 UNSTABLE (PySCF −0.25887).  DFT: an UnPol XC term (LDA, GGA) now REFUSES a spin-resolved δ (it used to
+halve the total, which would have silently dropped f↑↑ − f↑↓), and the row says NOT checked with why.  REMAINS: (a) on DFT -- the UnPol XC
+terms' spin-resolved δ at ζ = 0 (LDA: sample per channel and the f^{σσ'} arrays, if the UnPol functional answers spin-resolved f_xc; GGA
+likewise), gated on PySCF's PBE0 triplet 0.2723085136; (b) needs an ANTI-HERMITIAN real transition density (the real q = 0 path is Hermitian
+by construction: `OrbitalFrame::ToAO` throws, `AO_TransitionDensity` builds an hmat_t leaf), giving K only and zero from every projection
+face -- ChargeDensity work (an OpenWork §3D row; a face on the protected ChargeDensity hub would be a design discussion with the user first), its WIP diff in side-session-notes `laneA-m5b-imaginary-wip.diff`, oracle H₂O HF 0.3374968605 / PBE0
+0.3041191661.  FOUND AND FIXED here: Davidson from the smallest-gap start vector MISSED the triplet's third root (its eigenvector has no
+component in that start space under a symmetry the C1 run does not impose; it found roots 1, 2, 4), and the same blind spot could hide
+λ_min itself -- a false MINIMUM / STABLE.  A random vector BESIDE the unit vector does not cure it: the unit vector can be an exact
+eigenvector, whose zero residual meets the Sign stop at once.  `JudgeMinimum` (M3 and M5 alike) now starts from ONE vector, the
+smallest-gap unit vector plus a fixed-seed random part of norm 0.3 (a component in every sector, off every exact eigenvector, the
+smallest gap still dominant so M4's soft direction stays resolved: the seed-rung saddle's HOMO → LUMO share stays > 0.9).  Gate:
+`UTCalculation` `MinimumCheck.ALowerRootInASectorTheSmallestGapDoesNotReachIsStillFound` (a block-diagonal operator whose negative root
+sits in the block the smallest diagonal does not reach: MINIMUM before, SADDLE now).  Plan as written:  The same Davidson on a widened δD, never substituting.  In order:
 - (a) RHF → UHF (missing piece 1): the triplet operator; on λ < 0 the row says "a lower energy exists as Polarized (UHF/UKS)".  Gates: stretched H₂
   RHF (unstable past ~2.3 bohr) and N₂ / H₂O at equilibrium (stable), each against PySCF `stability(external=True)`.
 - (b) real → complex (missing piece 2): K-only on imaginary δD.  Gates: a known real → complex case against PySCF's complex-RHF stability (the

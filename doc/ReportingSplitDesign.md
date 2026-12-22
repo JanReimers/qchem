@@ -1,0 +1,94 @@
+# Reporting split: a design note (module review of qcCommon, step 7 finding 1 and finding 5)
+
+DESIGN NOTE for a user ruling (lane B, 2026-12-21).  No code is changed by it.  Evidence: `doc/Records/ModuleReview_qcCommon.md`
+(step 8a: the rebuild blast; step 7: the independent SOLID read).  If the ruling is "go", this note becomes the plan and moves to
+`doc/Records/` when the last step lands.
+
+## The problem, measured
+
+`qchem.Reporting` (`src/Common/Reporting.C`, 425 lines; `Imp/Reporting.C`, 982 lines) is imported by **166 files outside qcCommon**,
+more than any other qc module but `qchem.Types` and `qchem.Blaze`.  Over two months **20 landings touched its interface**; each one
+rebuilt all 166 (20 × 169 importer files = 3380, 7× the next qcCommon module).
+
+It does seven jobs:
+
+| job | interface | importers using it (heuristic grep of 166) | interface landings in 60 days that touched it |
+|---|---|---|---|
+| A. the run bracket: `Begin`/`End`/`Run`/`SubRun`, `GlobalReport`, `NestedRuns`, `Depth`, `RunElapsed`, `NowIso` | :41-124 | ~74 | 6 |
+| B. the cursor writers: `Set`, `Section`, `Row`, `Scope`, `Accumulate`, `Max`, `InSection`, `Log` | :256-380 | ~65 | 9 |
+| C. console config + renderer: `SetConsole`/`ClearConsole`, `RenderConsole`, `RenderJson`, `Detail`, `FormatHint`, `HintFor` | :126-142, :382-402 | ~6 | 4 |
+| D. the timing ledger: `AddTime`, `Timed`, `Phase`, `TimingWindow` | :144-247 | ~43 | 7 |
+| E. `PeakRSS_MB` | :291-298 | 1 | 0 |
+| F. `EmitFold`, the symmetry-fold announcement | :300-319 | 3 (all in qcBasisSet) | 2 |
+| G. `FormatGuard`, a stream-format RAII guard | :404-423 | ~33 | 1 |
+
+Some importers use almost nothing of it: **15 use only `FormatGuard`**, about **19 only the `report::json` type** (or nothing we could
+detect), and **15 only the timing ledger**; 51 use nothing beyond timing and the guard.  Three landings in the window were
+timing-only and two renderer-only, yet each rebuilt every reporting client.
+
+Two smaller defects ride on the same code:
+
+- **SCF vocabulary in the leaf (OCP).**  `HintFor` (Imp :660-678) is a table of field names and units: `kerkerG0`, `smearingkT`,
+  `minFD`, `momSmearPenalty`, `densityEcut` ... ("grows with each migrated section"): every new reported quantity edits qcCommon.
+  `TimingWindow`'s table splits its totals on the bucket prefixes `setup:` / `scf:` and computes SCF s/iteration (Imp :804-852).
+- **Console writers that bypass the sink (finding 5).**  `SetConsole`/`ClearConsole` make the console pluggable (the GUI detaches
+  it), but four writers print to `std::cout` regardless: `EmitFold` (Imp :540-558, "unconditionally"), `TimingWindow::Report`
+  (Imp :977, "ALWAYS: a facade run driven from a test or a session has no console attached"), `PrintHandOff` (`HandOff.C:23`) and
+  PeriodicTable's `RelativeError`.  A GUI that detaches the console still gets them on stdout, and the hand-off line never reaches the
+  json.
+
+## Proposal
+
+Split by what a client NEEDS, keeping the name of the face most clients use, so the bulk of the importers change nothing.
+
+| step | new home | takes | importer edits | what it buys |
+|---|---|---|---|---|
+| R1 | **`qchem.FormatGuard`** (qcCommon, no imports) | G | ~33 files gain `import qchem.FormatGuard;`; the ~15 guard-only ones drop `qchem.Reporting` | the guard's users leave the 425-line BMI |
+| R2 | **`qchem.Timing`** (qcCommon, imports Reporting for `TimingWindow::Report`'s cursor write) | D, E | ~43 files import it; ~15 timing-only drop Reporting | a timing edit rebuilds ~43, not ~166 (7 of 20 landings were timing) |
+| R3 | renderer **out of the interface** | C's `RenderConsole`/`RenderJson`/`FormatHint`/`HintFor` stay exported only for the ~6 that call them, in a `qchem.Reporting.Render` module; `SetConsole`/`ClearConsole`/`Detail` stay in Reporting | ~6 | a renderer edit (4 of 20 landings) rebuilds ~6 |
+| R4 | **units travel with the data** | `HintFor`'s field table | each writer of a listed field (about 20 keys) | qcCommon stops naming SCF fields; the GUI gets the units too |
+| R5 | **one console sink** | the four `std::cout` writers | the 4 sites | a detached console is silent; a hand-off is filed |
+| R6 | **`EmitFold` to its owner** | F | 3 sites in qcBasisSet | a fold edit rebuilds qcBasisSet only |
+
+After R1-R3 and R6 the face `qchem.Reporting` is A + B + the console switch: the run bracket and the cursor writers, which is what
+"the run report" means in CLAUDE.md, and what ~110 clients use.
+
+### R4: how a unit reaches the renderer (the one real design choice)
+
+1. **Carried with the value (recommended).**  `report::Set(key, value, Unit{"Ha", 6})` writes the value and a sidecar
+   `"@units": {key: {unit, precision, fixed}}` in the same node; `RenderConsole` reads the sidecar; `HintFor` keeps only the generic
+   fallback.  The json carries its own units, so the GUI and HDF5 readers get them for free.  Cost: the about 20 writing sites name
+   their unit (they know it; today the leaf guesses it from the key).
+2. A registry each library fills at load.  Rejected: a process-wide mutable table filled by static initialisers is exactly what the
+   mutable-statics rule forbids, and its order is unspecified.
+3. Leave the table where it is.  Zero cost now; every new quantity keeps editing the bottom of the DAG.
+
+The `setup:` / `scf:` split in the timing table is the same question for the ledger: the policy layer opens the run's
+`TimingWindow`, so it can hand the window its total groups (`{"setup:", "SETUP TOTAL"}, {"scf:", "SCF TOTAL"}`) and the
+per-iteration denominator.  The ledger then names no SCF phase.
+
+### R5: the console sink
+
+Today the configured console is null (silent) until a driver calls `SetConsole`, which is why `TimingWindow::Report` and `EmitFold`
+write to `std::cout` directly: a facade run from a test has no console attached and was silent.  Proposal: the four writers go
+through ONE function, `report::Console()`, which answers the configured stream, or `std::cout` when none was ever configured, and
+nothing after `ClearConsole()`.  A test or a session keeps printing exactly as now; a GUI that detached the console is silent.  The
+hand-off line also files a `handoffs` row at the cursor, so it reaches the json.  (`PrintHandOff` moves with OOD V-MIXER-HOME and
+`RelativeError` with the step-2 placement question; R5 applies wherever they land.)
+
+## Risks and checks
+
+- **Golden console traces.**  `SCFTrace.GoldenTracesUnderThePOSIXLocale` / `SolidConsoleIsTheGoldenTrace` compare console text.
+  R1, R2, R3 and R6 move code without changing output.  R4 must print the same units and precision as the table did (the golden traces
+  check it); R5 must not change what a test sees on stdout.  Each step lands on the short tier + RelChecked + anchordiff at 0 movers,
+  plus the golden-trace tests by name.
+- **Nothing moves a number**: every step is reporting, timing or formatting.  No long or panel tier.
+- **Thread safety is unchanged** by the split.  The `Accumulate`/`Max` lock covers only those two calls (step 7 finding 6, PLAUSIBLE):
+  that is the threads step's question, checked against the weekly TSan summary, and independent of this note.
+- **Rebuild cost of the split itself**: R1 and R2 each rebuild everything once.
+
+## The asks
+
+1. Split as above (R1-R3, R6), in that order, each its own landing?
+2. R4: units carried with the value (option 1)?
+3. R5: one console sink, `std::cout` by default, silent after `ClearConsole()`?

@@ -8,7 +8,7 @@ Every environment variable the library reads, grouped by what it is for.  **A se
 - **Default** — what you get with the variable unset.  *Moves numbers?* — **no** (output or timing only), **~ulp** (bit-level,
   below ~1e-12) or **yes** (changes a converged value or the trajectory).
 - A name followed by *(alias GPW_…)* is the **renamed** form; the old `GPW_` name still works and prints a one-time
-  deprecation notice (\ref qchem::Env).  The `GPW_` prefix is kept only for settings specific to the Gaussian-plane-wave basis.
+  deprecation notice.  The `GPW_` prefix is kept only for settings specific to the Gaussian-plane-wave basis.
 - These are being replaced by typed options in the run description (D-ENV, `doc/CleanCode.md`); until then this page is the reference.
 
 \section settings_resources Resources — never change a number

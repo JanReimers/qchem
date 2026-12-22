@@ -3,6 +3,7 @@
 #include "gtest/gtest.h"
 import qchem.SCFCap;     // an SCF that ends at its iteration cap FAILS the running test (user ruling 2026-10-29)
 import qchem.FPTrap;   // the NaN trap: armed once, here, in a QCHEM_FPTRAP tree
+import qchem.Parallel;       // ScopedWorkerThreads: the process-long thread scope a runctl `threads` command needs (below)
 import qchem.Testing.Scratch;   // the per-test scratch directories: the stale ones swept once, here (CleanCode D-TEST-TMP-LEAK)
 import qchem.RunControlOS;   // run control for a test process: runctl, SIGTERM (a ctest TIMEOUT), the heartbeat (user 2026-11-25)
 #include <cstdlib>
@@ -48,5 +49,9 @@ int main(int argc, char **argv)
     control->InstallSignalHandlers();
     qchem::SetProcessRunControl(control);
     testing::UnitTest::GetInstance()->listeners().Append(new CurrentTest(*control));   // gtest owns the listener
+    // A runctl `threads` command reaches SetRunThreads, which refuses outside a ScopedWorkerThreads (module review of qcCommon F3: an
+    // unscoped change would outlive its run).  A test binary has no deck run around its tests, so the process opens one scope here,
+    // with 0/0 = the process's own counts: it changes nothing until a command does, and a test's own scope nests inside it.
+    const qchem::ScopedWorkerThreads processScope(0, 0);
     return RUN_ALL_TESTS();
 }

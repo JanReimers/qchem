@@ -21,12 +21,14 @@ namespace qchem::BasisSet::Gaussian
 template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
                  std::shared_ptr<const Real_BS> mol, std::shared_ptr<const GpwRasterLadder> ladder,
                  std::shared_ptr<const LatticeScreener> screener, std::shared_ptr<const StreamFold> streamFold, CellImages images,
-                 std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol, std::shared_ptr<SeparablePPStore> kbStore)
+                 std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol, std::shared_ptr<SeparablePPStore> kbStore,
+                 std::shared_ptr<LocalPPLongStore> longStore)
     : ::qchem::BasisSet::IrrepBasisSetImp<T>(irrep, cache)
     // irrep IS k; IsReal() = the exact TRIM fact (doc/RealComplexPlan.md Step 1); group = what the evaluator's T1 {G} fold asks
     , GPW_Evaluator(std::move(mol), cell, std::move(meshMaker), std::move(ladder), Symmetry::Lattice_3D::Getk(irrep), irrep->IsReal(),
                     images==CellImages::HomeCellOnly, std::move(group), tol, std::move(screener), std::move(streamFold))
     , itsKBStore(std::move(kbStore))
+    , itsLongStore(std::move(longStore))
 {}
 
 // A bare block: its own ladder from the same builder the factory uses, the default screener, then the primary constructor.
@@ -135,7 +137,7 @@ template <class T> hmat_t<T> tGPW_IBS<T>::MakeSpeciesFieldMatrix(const Structure
 {
     switch (rng)
     {
-    case FieldRange::Long:  return Lattice::ToScalar<T>(GPW_Evaluator::MakeLocalPPLong (cl, f));
+    case FieldRange::Long:  return Lattice::ToScalar<T>(GPW_Evaluator::MakeLocalPPLong (cl, f, itsLongStore.get(), itsLongStore ? StoreLabel() : std::string()));
     case FieldRange::Short: return Lattice::ToScalar<T>(GPW_Evaluator::MakeLocalPPShort(cl, f));
     default:                return Lattice::ToScalar<T>(GPW_Evaluator::MakeLocalPP     (cl, f));
     }
@@ -145,9 +147,14 @@ template <class T> std::shared_ptr<const SeparablePPStore::Channels> tGPW_IBS<T>
 {
     auto build=[&]{return GPW_Evaluator::MakeSeparablePPByL(cl, sep);};
     if (!itsKBStore) return std::make_shared<const SeparablePPStore::Channels>(build());
+    return itsKBStore->Get({ImageSource().Serial(), StoreLabel()}, this->GetNumFunctions(), build);
+}
+
+template <class T> std::string tGPW_IBS<T>::StoreLabel() const
+{
     std::ostringstream label;
     label<<this->GetSymmetry().SequenceIndex()<<"|"<<this->GetSymmetry();
-    return itsKBStore->Get({ImageSource().Serial(), label.str()}, this->GetNumFunctions(), build);
+    return label.str();
 }
 
 template <class T> hmat_t<T> tGPW_IBS<T>::MakeProjectorMatrix(const Structure* cl, const SpeciesProjectorSet& nl) const

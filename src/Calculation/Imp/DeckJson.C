@@ -571,6 +571,7 @@ json ToJson(const RunOptions& o)
     SymmetryChoicesToJson(o,out);   // only when stated
     if (o.dispersion!=Hamiltonian::Dispersion::None) out["dispersion"]=NameOf(o.dispersion,kDispersion);   // only when stated: older records reload unchanged
     if (o.minimumCheck) out["minimumCheck"]=*o.minimumCheck;   // policy MinimumCheck, only when stated (unstated = the kind's default)
+    if (o.lambdaMinColumn) out["lambdaMinColumn"]=true;   // the expert per-iteration λmin column (M3b), only when on
     return out;
 }
 
@@ -895,6 +896,7 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     f.Get("label",o.label); f.Get("saveStateTo",o.saveStateTo);
     f.GetEnum("dispersion",o.dispersion,kDispersion);   // a model choice (D3(BJ) / D3(BJ)-ATM); a solid's so far (ForeignOption elsewhere)
     if (j.contains("minimumCheck")) { bool check=true; f.Get("minimumCheck",check); o.minimumCheck=check; }   // policy MinimumCheck (MinimumCheckPlan M3)
+    f.Get("lambdaMinColumn",o.lambdaMinColumn);   // the expert per-iteration λmin trace column (MinimumCheckPlan M3b), a molecule's
     f.Get("xalpha",o.xalpha); f.Get("symmetryTol",o.symmetryTol); f.Get("snapToSymmetry",o.snapToSymmetry);   // xalpha: a molecule's or an atom's; symmetryTol: every kind but the atom; snapToSymmetry: a solid's (ForeignOption)
     if (j.contains("coulomb"))   // the Hartree route (a molecule's; an atom refuses auxBasis, a solid any of it -- ForeignOption)
     {
@@ -1178,6 +1180,8 @@ static json NonPeriodicJson(const RunOptions& o, RunKind kind)
     if (o.orthoTol!=0.0) j["orthoTol"]=o.orthoTol;                       // a stated floor (policy OrthoDropFloor), only when stated
     if (o.orthoGapRule) j["orthoGapRule"]=OrthoGapRuleJson(*o.orthoGapRule);   // the expert gap rule, only when stated
     if (!o.spins.empty()) j["spins"]=o.spins;   // a widening restore's per-site seed (policy SpinWiden), only when stated
+    if (o.minimumCheck) j["minimumCheck"]=*o.minimumCheck;   // policy MinimumCheck, only when stated (this record never wrote it until M3b)
+    if (o.lambdaMinColumn) j["lambdaMinColumn"]=true;        // the expert per-iteration λmin column (M3b), only when on
     SymmetryChoicesToJson(o,j);   // the stated subgroup / occupations, only when stated
     {
         json species=json::array();
