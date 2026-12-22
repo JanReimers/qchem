@@ -60,6 +60,8 @@ chains, `--files`; the table's `files` counts direct importers).  The re-export 
 | M7 (7.8) | entry throws: FFT length/size, NUFFT tol/box/k/grid, `NarrowExact`'s imaginary part | f10487dde |
 | M8 (7.9) | dead exports deleted (rotations, `SumSquares`, `angle*`, `vec3mat_t`); Vector3D magnitude `<`/`>` removed (no user: -k 0 build green) | fd6104b9a |
 | M9 (7.10) | `qchem.Constants` constexpr, bit-identical (UTMath EXPECT_EQ vs the old initialisers); `Rad90` deleted; `c_light` value held for the user | 593d6e58b |
+| M10 (7.11) | `SymEigen3`: scale-free Jacobi stop, throws on a non-finite input or no convergence, eigenvalues ascending (ClassifyTop's sort moved in, same tie order); oblate-top test in UTSymmetry | 625cef85f |
+| M11 (7.13) | Matrix2D/3D `operator()` through a constexpr pointer-to-member table, no pointer stepping between members; index assert | 53b88882f |
 
 ## Step 2: placement (2026-12-22)
 
@@ -107,8 +109,10 @@ Rulings (2026-12-22, through the controller): **Smearing** moves to qcElConfig (
 CODATA 2018, 137.035999084 (user: "you decide"; the controller's decision), in its own commit so its movers are attributable: each
 relativistic mover is re-judged against its oracle, naming any oracle that used another c and the size of the shift against the
 oracle agreement; M9's bit test then pins the new value.  Still with the user: PointSampling's policy half and Projections' placement
-(so finding 3's NaN-max triplicate waits with it).  Not yet done: 11 (`SymEigen3`'s relative stop and sorted output), 12 (the
-Blaze using-lists), 13 (member stepping by pointer arithmetic), and finding 3's three hand-written NaN-propagating maxes.
+(so finding 3's NaN-max triplicate waits with it).  11 and 13 are M10 and M11.  12, no change (controller, 2026-12-22): the four using-lists serve four
+lookup scopes (namespace `blaze` for the reduced-BMI ADL set, `qchem::blazem` for qualified names, the global namespace and `qchem`
+for operators), `zero`/`zeroH` return different types, and the misplaced comment went in M7.  Finding 3's NaN-propagating maxes wait
+with Projections' placement.
 
 Gate for M1-M9 (on land139, merge 4c4a86c5f): Release and RelChecked green; UTMath 55/55 in both trees; short 2661/2661 (+16 = the
 new UTMath cases); anchordiff 0 movers against land138 and against land139's rerun of its 8 first-run restart failures
