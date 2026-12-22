@@ -46,3 +46,52 @@ chains, `--files`; the table's `files` counts direct importers).  The re-export 
 - **Fan-in the link DAG does not show**: qcBasisSet (22 qcMath modules imported), qcGaussian_BS (12), qcPlaneWave_BS (8),
   qcRadial_BS (8), qcLattice_BS (5) and qcRunControlOS (5) import qcMath while reaching it only through other libraries' PUBLIC links
   (the same pattern step 1 found for qcCommon).  For those libraries' own rows.
+
+## Edits
+
+| step | change | commit |
+|---|---|---|
+| M1 (8a) | Matrix2D/Vector2D leave `qchem.Types`; the 2D aliases move into `qchem.Matrix2D`; LAPW imports it (reach ~800 TUs -> the LAPW files) | see git log |
+| M2 (step 1) | `FFT1D`/`FFT3D` bodies to `Imp/FFT.C` with the PocketFFT include: PocketFFT leaves the `qchem.FFT` BMI | see git log |
+
+## Step 2: placement (2026-12-22)
+
+Importers by library (direct imports, outside qcMath) say most modules are generic math with broad or basis-level clients and stay:
+Types, Blaze(.Core), Vector3D/Matrix3D, CMath/Constants/Factorials/IntPow, Math (the umbrella), Angular, SolidHarmonics, Gaussian,
+GaussianSlater (deliberately below both radial and atom-centred sets, D-RK-ONCE), SpecialFunctions, FFT/NUFFT, BlasProducts, ReadOnly,
+ScalarFunction/VectorFunction, PositionJet, DIIS (ChargeDensity and SCFAccelerator), NanMax.  Candidates to move UP, each with a
+consumer-side reason:
+- **Smearing** (importers: ElectronConfigurations' `OrbitalView`, SCFIterator's `SCFParams`; its tests already live in UTElConfig):
+  occupations, the chemical potential and -TS are electronic-structure physics, and `DeckName()` is input-deck spelling used only by
+  `Calculation/Imp/DeckJson.C`.  Home: qcElConfig (layer 2, below both importers), with `DeckName` moving to DeckJson.
+- **PointSampling** (importers in qcMesh, qcChargeDensity, qcHamiltonian, Calculation): `SamplingAccuracy` carries SCF/run policy
+  (Ha targets, `residualGate` = MinΔρPerElectron, `tauScale` set by SolidCalculation); the math reads only `eta`, `tau`, `tauTarget`.
+  The policy half belongs in qcMesh or the policy layer (step 7 finding 2).
+- **Projections** (importers: qcBasisSet, qcMesh): `LevelFinish` / `LevelFields` are the GPW ladder's basis/XC-feed vocabulary.  Home:
+  qcMesh, below qcBasisSet's use of it.
+Naming, no action: six modules are `qchem.Math.X`, the rest `qchem.X`; `Constants.cpp` is the one `.cpp`.  A rename churns every
+importer for no behaviour; noted only.
+
+## Step 7: the independent SOLID read (2026-12-22)
+
+A read-only agent was given the code and the house rules, not this review's conclusions.  Its findings, checked against the tree
+(CONFIRMED = read in the code here; PLAUSIBLE = consistent with the code, not demonstrated):
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | **Unary `-` on Matrix3D returns `-Transpose(m)`** (`matrix3d.C:211`, the 9-argument constructor is row-major); the binary `-` takes a non-const left operand; the `Matrix3D(T&)` / `(T&,T&)` constructors take non-const references.  UTMath has no Matrix3D test.  A textual scan found no caller of unary `-` on a Matrix3D (SpaceGroup writes `-1.0*op.W`), not proof. | CONFIRMED (the defect); callers PLAUSIBLY none |
+| 2 | `SamplingAccuracy` mixes run policy into the math; `FourierTarget()` is `const` but returns a mutable `SamplingTarget*` the sampler writes statistics through (an output hidden in an input; two samplers sharing one target would race). | CONFIRMED (the shape); the race PLAUSIBLE |
+| 3 | `Projections.C` holds GPW ladder vocabulary and non-trivial inline bodies; the NaN-propagating max is hand-written three times beside `qchem::NanMax`. | CONFIRMED |
+| 4 | `Smearing` is physics + deck spelling (`DeckName`); `kSqrtPi` & co duplicate `qchem.Constants`. | CONFIRMED |
+| 5 | Cancellation at small x: `SphericalBesselPrime` at l=0 (`cos x/x - sin x/x^2`, ~ -x/3) and `SphericalBessel1` for 1e-6 < x < ~1e-2; x = 0 gives inf/NaN; `lmax < 0` writes out of bounds.  LAPW's `SolveRadial` evaluates at q*r[0] on a log grid starting near 0. | CONFIRMED (the formulas); the LAPW impact PLAUSIBLE |
+| 6 | `Fact`/`DFact`/`Twon` are raw exported `std::array`s (NMax 19) indexed by callers with no check or an assert only: the Hermite3 failure mode CLAUDE.md names.  `DFact`/`Twon` have no client outside qcMath. | CONFIRMED |
+| 7 | Non-trivial non-template bodies in interfaces: NUFFT's `Type2`, SolidHarmonics (`RealYlm`, `YlmCartesian`, `MultiplyR2`), SpecialFunctions, Angular's `GenerateSolidHarmonics`, DIIS, `SymEigen3`. | CONFIRMED |
+| 8 | Asserts where a cheap entry throw belongs: FFT's pow2 / size checks, NUFFT's k-in-box and `tol > 0`, Blaze's `NarrowExact`. | CONFIRMED |
+| 9 | Dead or trap exports: `RotateX`/`RotationY`/`RotationZ`, `SumSquares`, `angle`, `angle_degrees`, `Rad`, `Rad90`, `vec3mat_t`; Vector3D's `<`/`>` compare MAGNITUDES (two distinct vectors of equal length are equivalent: a map-key trap, which is why `IVec3Less` exists). | CONFIRMED (names to be re-grepped before deletion) |
+| 10 | `Constants.cpp`: `const double` with dynamic init where `constexpr` (via `std::numbers`) is the rule; `c_light = 137.035999139` is CODATA 2014 (2018: 137.035999084), and a physics constant in the math leaf. | CONFIRMED; the value is a physics question for the user (it moves relativistic anchors) |
+| 11 | `SymEigen3`: absolute 1e-15 stop not scaled by the matrix, silent at 100 sweeps, eigenvalues unsorted. | PLAUSIBLE |
+| 12 | Blaze's using-lists kept three times; `zero`/`zeroH` duplicates; a doc comment on the wrong function. | CONFIRMED, minor |
+| 13 | Matrix2D/3D `operator()` and `(&M11)[k]` step between members by pointer arithmetic (formally UB), unchecked. | CONFIRMED, minor |
+
+Clean by its read: BlasProducts, ReadOnly, NanMax, GaussianSlater, Gaussian, IntPow, CMath, Math, BlazeCore, VectorFunction,
+ScalarFunction, PositionJet, the M2 FFT split (bar 8), the 2D types after M1; PointSampling's `CachedBound` static is justified and locked.
