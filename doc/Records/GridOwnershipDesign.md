@@ -417,6 +417,15 @@ Two landings, smallest-hub-surface first, because lane H's qeCompat step (b) wai
 - The ladder never becomes a `FitRecipe` member: a GPW whole set is a view over ONE recipe, so the hub recipe needs no Gaussian handle.
 - S2 (V-PAIRLOOP-TOL-HOME) stays deferred; S4b needs no tolerance argument on the pair loops (same tolerances, other rasters).
 
+*S6 (controller sequencing 2026-12-22): the local-basis collocation seam (OOD-SOLID V-LOCAL-COLLOCATION-SEAM), its own stage after S4b
+with its own 0-mover gate.*  Inside S4b only the free part: no new raw-exponent reads.  Design inputs for S6's plan:
+- The face answers reach as a FUNCTION of ε (spatial and spectral), plus the pair-with-field combination for V_loc long's top level.
+  This also fits a B-spline's algebraic spectral tail.
+- The moved ladder outputs qcMesh raster specs (`RasterGrid`s from the registry), and the plane-wave fit is built in its own library
+  (qcBasisSet sits below qcPlaneWave_BS).
+- The hub shape: a NON-hub qcBasisSet module, reached by an abstract-to-abstract cross-cast from a block.  The controller brings it to
+  the user with S6's plan, since the user may prefer it reachable from `BasisSet` (that would be a hub change).
+
 **What it buys, honestly.**  Before land130's threading, the census tallies were worth about 340 s of a 1674 s run (side note).
 After it, B is 26 s and LONG 23 s of a 490 s run, so the wall saving at 12 threads is about **40 s**.  The larger gains are:
 - RAM: 18 orbital bases and their caches alive across a pilot round become one.
