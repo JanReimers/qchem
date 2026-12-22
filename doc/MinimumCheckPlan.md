@@ -197,8 +197,8 @@ refused at setup, so atoms check HF and LDA.  Gates: Ne HF / LDA minimum; a held
   `SearchAlongSoftDirection`), called by both kinds.  The atom steps off an internal saddle like the molecule (2-kick cap): the rotated
   density is handed to the next stage as a working density (`itsCarried`, the pilot's carry path).
   - A Dirac (four-component) state is a MINIMAX, so it is not checked, and its row says why.
-  - Gates (ITMain): `SL_Ne.HF_…` λ 0.76062 and RHF→UHF stable 0.67357; `SL_Ne.LDA_…` λ 0.52370, external not checked (UnPol XC);
-    `SL_B.HF_Pol_TheHeldOpenShellIsAMinimumWithinItsBlocks` λ 0.22664; `SLRKB_B.DHF_…` not checked.
+  - Gates (ITMain): `SL_Ne.…` λ 0.76062 and RHF→UHF stable 0.67357; `SL_Ne.LDA_…` λ 0.52370, external not checked (UnPol XC);
+    `SL_B.Pol_TheHeldPartialFillIsAMinimumWithinItsBlocks` λ 0.22664; `SLRKB_B.DHF_…` not checked.
   - THE B 2p¹ GATE IS RESTATED: within its l blocks a held open shell is a MINIMUM, because each block fills aufbau and the kernel does not
     beat the 2p → 3p gap.  The choice among p orbitals is a lower-symmetry (cross-m / cross-l) rotation: M5 (c).  So no atom saddle is
     reachable by the within-block check on these cases.  So the atom's STEP path is DRIVEN by a test instead
