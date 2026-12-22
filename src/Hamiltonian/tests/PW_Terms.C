@@ -69,7 +69,7 @@ namespace
 qchem::Hamiltonian::Vee_Fit<dcmplx>* NewPWHartree(const PlaneWave_IBS& pw)
 {
     // The periodic Hartree term is the first-order fitted term on the plane-wave density fitter (V-ONE-OF-N 3b).
-    std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr));
+    std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr, {}));
     return new qchem::Hamiltonian::Vee_Fit<dcmplx>(qchem::Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb);
 }
 // The XC term takes a QUADRATURE, and MakeDensitySampler reads off the strategy the fit basis supports --
@@ -77,7 +77,7 @@ qchem::Hamiltonian::Vee_Fit<dcmplx>* NewPWHartree(const PlaneWave_IBS& pw)
 qchem::Hamiltonian::cVxc_DFT* NewPWXC(const PlaneWave_IBS& pw, const qchem::Hamiltonian::cVxc_DFT::xc_t& xc)
 {
     return new qchem::Hamiltonian::cVxc_DFT(xc, qchem::ChargeDensity::MakeDensitySampler(
-        qchem::ChargeDensity::fitbasis_t(pw.CreateVxcFitBasisSet(nullptr, nullptr, 1.0))), SpinGroup::UnPolarized);
+        qchem::ChargeDensity::fitbasis_t(pw.CreateVxcFitBasisSet(nullptr, {}))), SpinGroup::UnPolarized);
 }
 
 
@@ -240,7 +240,7 @@ TEST(PW_Terms, ItemK_RelCutoffDensifiesAndConvergesVxc)
     auto vxcAt=[&](double relCutoff, size_t& nGfit)
     {
         qcMesh::MeshParams mp; mp.relCutoff=relCutoff;
-        auto fb=qchem::ChargeDensity::fitbasis_t(F.pw.CreateVxcFitBasisSet(nullptr, nullptr, mp.relCutoff));
+        auto fb=qchem::ChargeDensity::fitbasis_t(F.pw.CreateVxcFitBasisSet(nullptr, {.cutoffFactor=mp.relCutoff}));
         nGfit=fb->GetNumFunctions();
         std::unique_ptr<qchem::Hamiltonian::cVxc_DFT> xc(
             new qchem::Hamiltonian::cVxc_DFT(dirac, qchem::ChargeDensity::MakeDensitySampler(fb), SpinGroup::UnPolarized));
@@ -488,7 +488,7 @@ TEST(PW_Terms, TheBallAtBeckePointsIsItsEnergysDerivative)
     }
     const qcMesh::MeshParams becke=qcMesh::BeckeXCParams(30, -1.0, 11);
     BasisSet::FitQuadrature quad=MakeMeshMaker(*cell)->Make(becke, qcMesh::NoSymmetry());
-    const qchem::ChargeDensity::fitbasis_t fb(pw.CreateVxcFitBasisSet(nullptr, nullptr, 1.0));
+    const qchem::ChargeDensity::fitbasis_t fb(pw.CreateVxcFitBasisSet(nullptr, {}));
     const auto s=qchem::ChargeDensity::MakeDensitySampler(fb, quad);
     auto energy=[&](double t)
     {

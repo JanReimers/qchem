@@ -104,7 +104,7 @@ static int PeriodicValence(int Z)
 static std::shared_ptr<const BasisSet::cFIT_CD_ABS> SeedFit(const BasisSet::tBasisSet<dcmplx>* bs, const Structure* st)
 {
     qchem::report::Scope here("seedDensity");
-    return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(bs->CreateCDFitBasisSet(st));
+    return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(bs->CreateCDFitBasisSet(st, {}));
 }
 
 //! rho(r) = N/V on the first block: the seed both lineages share.

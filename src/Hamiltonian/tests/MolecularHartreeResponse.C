@@ -64,7 +64,7 @@ struct Rig
         bs.reset(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, &mol,
                                              BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
         block=dynamic_cast<const BasisSet::Orbital_1E_IBS<double>*>((*bs)[0]);
-        fit.reset(bs->CreateCDFitBasisSet(&mol));
+        fit.reset(bs->CreateCDFitBasisSet(&mol, {}));
     }
     Irrep Ir() const {return bs->GetIrreps(Spin::None)[0];}
     ReadOnly<hmat_t<double>> S() const {return bs->GetOverlap().Of<double>()[SpatialIrrep(block->GetSymt())];}
@@ -77,7 +77,7 @@ struct Rig
         const qcMesh::MeshParams mp{.radial=qcMesh::RadialKind::MHL, .nRadial=30, .mhl_m=3, .mhl_alpha=2.0,
                                     .angular=qcMesh::AngularKind::Lebedev, .angularDegree=11, .beckeOrder=2};
         quad=MakeMeshMaker(mol)->Make(mp, qcMesh::NoSymmetry());
-        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(bs->CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Delta, &quad));
+        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(bs->CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Delta, {.quad=&quad}));
     }
     hmat_t<double> Fock(const tDynamic_HT<double>& t, const hmat_t<double>& D) const
     {

@@ -434,7 +434,7 @@ TEST(GeometryDerivatives, PG_CartsCoulombFitPullbacksAreTheFiniteDifferenceOfIts
     auto build=[&](const Structure* st)
     {
         auto b=Dzvp(st);
-        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(b->CreateCDFitBasisSet(st));
+        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(b->CreateCDFitBasisSet(st, {}));
         return std::pair{std::move(b), std::move(f)};
     };
     auto [ibs, fit]=build(h2o.get());
@@ -492,7 +492,7 @@ TEST(GeometryDerivatives, PG_CartsCoulombFitPullbacksAgreeWithLibcintsGradients)
 {
     const auto h2o=Water();
     auto ibs=Dzvp(h2o.get());
-    std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(ibs->CreateCDFitBasisSet(h2o.get()));
+    std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(ibs->CreateCDFitBasisSet(h2o.get(), {}));
     const BasisSet::Orbital_DFT_IBS<double>& dft=*ibs;
     const auto& metric=dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit);
     const size_t n=dft.GetNumFunctions(), nf=fit->GetNumFunctions();
@@ -626,7 +626,7 @@ TEST(GeometryDerivatives, EachCoulombFitCanQueryAgreesWithWhetherItsMethodAnswer
     const auto cart=Dzvp(h2o.get());
     for (const BasisSet::Orbital_DFT_IBS<double>* b : {static_cast<const BasisSet::Orbital_DFT_IBS<double>*>(&sph), static_cast<const BasisSet::Orbital_DFT_IBS<double>*>(cart.get())})
     {
-        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(b->CreateCDFitBasisSet(h2o.get()));
+        std::unique_ptr<BasisSet::rFIT_CD_ABS> f(b->CreateCDFitBasisSet(h2o.get(), {}));
         const auto& metric=dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*f);
         const auto r3=b->MakeRepulsion3CPullback(*f, hmat_t<double>(b->GetNumFunctions()), rvec_t(f->GetNumFunctions(), 0.0), h2o.get());
         const auto r2=metric.MakeRepulsionPullback(rsmat_t(f->GetNumFunctions()), h2o.get());
@@ -634,7 +634,7 @@ TEST(GeometryDerivatives, EachCoulombFitCanQueryAgreesWithWhetherItsMethodAnswer
         if (!r3) EXPECT_FALSE(r3.Error().why.empty());
         if (!r2) EXPECT_FALSE(r2.Error().why.empty());
     }
-    std::unique_ptr<BasisSet::rFIT_CD_ABS> fc(cart->CreateCDFitBasisSet(h2o.get())), fs(sph.CreateCDFitBasisSet(h2o.get()));
+    std::unique_ptr<BasisSet::rFIT_CD_ABS> fc(cart->CreateCDFitBasisSet(h2o.get(), {})), fs(sph.CreateCDFitBasisSet(h2o.get(), {}));
     EXPECT_TRUE(cart->CanPullbackRepulsion3C(*fc)) << "PG_Cart with its own fit gives it";
     EXPECT_FALSE(sph.CanPullbackRepulsion3C(*fs)) << "PG_Spherical has no geometry derivative yet";
     EXPECT_FALSE(cart->CanPullbackRepulsion3C(*fs)) << "a fit of another family: refused, not cast";
@@ -1053,7 +1053,7 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
             << name << ": a SALC block reads a dense parent; a Bloch image record throws";
 
         // (2) the factory's δ basis (folded) against a hand-built unfolded one on the same quadrature
-        std::unique_ptr<BasisSet::rFIT_SF_ABS> folded(sab.CreateVxcFitBasisSet(mol.get(), BasisSet::VxcFit::Delta, &quad));
+        std::unique_ptr<BasisSet::rFIT_SF_ABS> folded(sab.CreateVxcFitBasisSet(mol.get(), BasisSet::VxcFit::Delta, {.quad=&quad}));
         BasisSet::DeltaFit_IBS<double> alone(std::make_shared<BasisSet::BasisCache>(), quad, sym_t(new UnitQN));
         const auto& f3 =dynamic_cast<const BasisSet::Integrals_Overlap3C<double,double>&>(*folded);
         const auto& fg3=dynamic_cast<const BasisSet::Integrals_GradOverlap3C<double,double>&>(*folded);
@@ -1108,7 +1108,7 @@ TEST(GeometryDerivatives, AMoleculesRealTransitionPairIsTheGroundStateTensorAtQZ
     for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(&dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>&>(*oi));
     ASSERT_GE(B.size(), 2u);
     const BasisSet::FitQuadrature quad=MakeMeshMaker(*mol)->Make(qcMesh::MeshParams{}, qcMesh::NoSymmetry());
-    std::unique_ptr<BasisSet::rFIT_SF_ABS> fit(sab.CreateVxcFitBasisSet(mol.get(), BasisSet::VxcFit::Delta, &quad));
+    std::unique_ptr<BasisSet::rFIT_SF_ABS> fit(sab.CreateVxcFitBasisSet(mol.get(), BasisSet::VxcFit::Delta, {.quad=&quad}));
     const auto& t3 =dynamic_cast<const BasisSet::Transition_Overlap3C<double>&>(*fit);
     const auto& tg3=dynamic_cast<const BasisSet::Transition_GradOverlap3C<double>&>(*fit);
     const auto& f3 =dynamic_cast<const BasisSet::Integrals_Overlap3C<double,double>&>(*fit);

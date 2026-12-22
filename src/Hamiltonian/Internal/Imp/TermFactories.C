@@ -122,7 +122,7 @@ std::shared_ptr<const BasisSet::rFIT_SF_ABS> MolecularTermContext::Delta(bool& b
     built=!itsShare->delta;
     if (built)
     {
-        itsShare->delta.reset(itsBs->CreateVxcFitBasisSet(itsSt.get(), VxcFit::Delta, &Quadrature(), itsMp.relCutoff));
+        itsShare->delta.reset(itsBs->CreateVxcFitBasisSet(itsSt.get(), VxcFit::Delta, {.quad=&Quadrature(), .cutoffFactor=itsMp.relCutoff}));
         itsShare->basis=itsBs;
     }
     return itsShare->delta;
@@ -148,7 +148,7 @@ std::shared_ptr<const BasisSet::rFIT_SF_ABS> MolecularTermContext::XCDelta(bool&
     built=!itsShare->repDelta;
     if (built)
     {
-        itsShare->repDelta.reset(itsBs->CreateVxcFitBasisSet(itsSt.get(), VxcFit::Delta, &XCQuadrature(), itsMp.relCutoff));
+        itsShare->repDelta.reset(itsBs->CreateVxcFitBasisSet(itsSt.get(), VxcFit::Delta, {.quad=&XCQuadrature(), .cutoffFactor=itsMp.relCutoff}));
         itsShare->basis=itsBs;
     }
     return itsShare->repDelta;
@@ -272,7 +272,7 @@ rmesh_t MolecularNonlinearMesh(const st_t& st, const rbs_t* bs, MolecularTermCon
             if (!built) qchem::report::Set("sharedWith", "Vee_Fit");
             return d;
         }
-        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(bs->CreateVxcFitBasisSet(st.get(), resolved, &quad, mp.relCutoff));
+        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(bs->CreateVxcFitBasisSet(st.get(), resolved, {.quad=&quad, .cutoffFactor=mp.relCutoff}));
     });
     const auto points=quad.GetMesh();   // held past the move: the point set answers for itself
     // THE METRIC picks the sampler (R1.0, a visitor: no type test).  Diagonal: the fit's points ARE the sampling (δ singles).  A solve:
@@ -343,7 +343,7 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
     if (UsesCoulombFitBasis(coulomb))
     {
         Vee_FitDunlap::fbs_t fb=BuildTermFit<BasisSet::rFIT_CD_ABS>("Vee_Fit_Dunlap", "Hartree ρ fit",
-            [&]{return OneCoulombFit(coulombFit, [&]{return bs->CreateCDFitBasisSet(st.get());});});
+            [&]{return OneCoulombFit(coulombFit, [&]{return bs->CreateCDFitBasisSet(st.get(), {});});});
         // Dunlap needs a Coulomb METRIC, so a δ basis (none) cannot reach it: the route enum picks the fit, and this branch only
         // ever builds the Gaussian one.  Ruling (g)'s "refuse Dunlap on a δ basis" has no deck path to fire on today.
         // The constraint axis (V-FIT-AXES), resolved by the policy layer; an unresolved Auto (an atom, a test) is Dunlap's, constrained.
@@ -388,7 +388,7 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
             qchem::report::Set("perOrbit", std::to_string(quad.size())+" points in "+std::to_string(quad.NumOrbits())
                                            +" orbits: the δ-fit Hartree samples one point per orbit");
         }
-        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(bs->CreateVxcFitBasisSet(st.get(), VxcFit::Delta, &fitQuad, hmp.relCutoff));
+        return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(bs->CreateVxcFitBasisSet(st.get(), VxcFit::Delta, {.quad=&fitQuad, .cutoffFactor=hmp.relCutoff}));
     });
     const qcMesh::Mesh& mesh=*quad.GetMesh();
     // The δ basis carries its Coulomb integrals (V-ONE-OF-N 3b-ii, ruling (f)): the operator is the BASIS's physics, chosen here.

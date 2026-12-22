@@ -246,8 +246,8 @@ TEST(DensityProjectionMemo, RhoTildeAndTheRawRasterFinishOneLevelCollocation)
     const GammaRig rig;
     // TWO fit-basis objects over ONE grid, as in production (the ρ̃ fitter and the XC raster each make their own; Si Γ: instances 7
     // and 8).  The stage is keyed by the grid's content, so the two finishes still share one collocation.
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf (rig.cx->CreateVxcFitBasisSet(rig.st.get(), nullptr, 1.0));
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf2(rig.cx->CreateVxcFitBasisSet(rig.st.get(), nullptr, 1.0));
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf (rig.cx->CreateVxcFitBasisSet(rig.st.get(), {}));
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf2(rig.cx->CreateVxcFitBasisSet(rig.st.get(), {}));
     ASSERT_NE(sf->Instance().Serial(), sf2->Instance().Serial()) << "the rig must hold two instances, or it cannot catch an instance key";
     const auto rhoP=BasisSet::MakeGSpaceDensityProjector(sf);
     const auto rawP=BasisSet::MakeRasterDensityProjector(sf2);

@@ -3999,7 +3999,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     if (!cdo) throw std::logic_error("SolidCalculation::AuditXCSampler: the converged D does not restore onto its own basis");
     const qchem::ChargeDensity::cDM_CD* d=cdo->get();
     // The run's own raster and the sampler the XC term builds on it (the plane-wave fit on L0, the raster pair route).
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> fb(BasisView()->CreateVxcFitBasisSet(itsImp->st.get(), qchem::Hamiltonian::VxcFit::PlaneWave, nullptr, 1.0));
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> fb(BasisView()->CreateVxcFitBasisSet(itsImp->st.get(), qchem::Hamiltonian::VxcFit::PlaneWave, {}));
     const auto* raster=dynamic_cast<const BasisSet::G_RasterTransform*>(fb.get());   // abstract -> abstract
     if (!raster) throw std::logic_error("SolidCalculation::AuditXCSampler: the plane-wave XC fit has no raster face");
     const auto sampler=qchem::ChargeDensity::MakeDensitySampler(fb, {});

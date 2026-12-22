@@ -328,7 +328,7 @@ struct MnBox
     MnBox() : lat((cell.AddAtom(25, rvec3_t(0.5,0.5,0.5)), cell), ivec3_t(1,1,1))
             , st(lat.GetStructure())
             , bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, /*Ecut*/4.0))
-            , fitCD(bs->CreateCDFitBasisSet (st.get()))
+            , fitCD(bs->CreateCDFitBasisSet (st.get(), {}))
             , fitSF(BasisSet::ProjectionFaceOf(fitCD))
     {}
 };
@@ -435,7 +435,7 @@ TEST(KerkerMix, TheMixersGSpaceIsTheDensityFits)
     for (Spin s : {Spin::Up, Spin::Down})
         ExpectSameMap(RhoTildeOf(ChannelOf(fock, s), *rhoFace), RhoTildeOf(ChannelOf(&seed, s), *rhoFace), 1e-12,
                       "a presented channel is the seed's on the density fit");
-    const std::shared_ptr<const BasisSet::cFIT_SF_ABS> vxcFit(box.bs->CreateVxcFitBasisSet(box.st.get(), BasisSet::VxcFit::Auto, nullptr));
+    const std::shared_ptr<const BasisSet::cFIT_SF_ABS> vxcFit(box.bs->CreateVxcFitBasisSet(box.st.get(), BasisSet::VxcFit::Auto, {}));
     ExpectSameMap(RhoTildeOf(ChannelOf(&seed, Spin::Up), *rhoFace), RhoTildeOf(ChannelOf(&seed, Spin::Up), *vxcFit), 0.0,
                   "on plane-wave orbitals the density fit and the old Vxc-fit borrow are one ball");
 }
