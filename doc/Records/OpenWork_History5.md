@@ -6020,3 +6020,28 @@ Consoles: `~/Code/qchem6-runs/cloud/20261221-135403/gdmspin-licoo2-trace-cbc7ad6
 **The row, verbatim:**
 
 · **GDM ITERATES UNCHANGED: 70 iterations at a zero step** (lane S 2026-12-17, same run as the autoTrim row in 3J).  On a frontier of 0.37 mHa with an integer fill holding a −0.35 mHa hole, GDM's line search went to t = 0 ("0.00h" rows) and the run sat 70 iterations with ΔE ~1e-15, Δρ 5e-13 and [F,D] stuck at 8.4e-2 (earlier floors 2.3e-4, 2.5e-3): a "line search STALLED" hand-off took one mixed step, and GDM re-engaged on the same stall each time.  LOCALISATION (lane A 2026-12-19, lane-a-gdmspin): NOT reproduced locally -- the DZVP rung of the same deck has no hole (gap +9.7e-2, converges in 57); the vendored Si integer triplet on standalone GDM holds a hole (gap -2.5e-3, cross-spin under its fixed multiplicity) but CRAWLS at t = 1 instead (E -1e-11 per step, [F,D] 9e-7 -> 1.1e-6 in 60), exposing a separate defect: a first-trial descent at the model step never tries t > 1 (fix stacked on lane-a-gdmspin).  Ruled out by reading: the direction (PCFloor keeps P positive), a step-memory ratchet (the 2t probe), the degenerate merge (MergeTol 1e-4 < 3.5e-4).  GDM's AUFBAU RE-PICK compares levels only WITHIN one block (it fired 0 times), while the gap column pools every block and spin: a cross-block or cross-spin hole under a STATED fixed fill is BY DESIGN, so cause (A) -- the held fill is a saddle GDM cannot leave -- is a stated-fill question, not a GDM defect, unless the trace says otherwise; cause (B) -- the frontier sits in the trimmed basis's near-null space, where E cannot resolve the [F,D] it reads -- is the other candidate.  **NEXT, PARKED on one cloud run** (first queue after the threading fix lands): `job=gdmspin-licoo2-trace` at lane S's commit 89e03bc7c with `QCHEM_DIAGNOSTICS=gdm_trace`; the trace tells (A) from (B).  Then fix what it shows, keyed on the iterate (never on run history). · console ~/Code/qchem6-runs/cloud/20261217-122109/licoo2-tzv2p-trim
+
+## [G7] The RHF → UKS external check for DFT — ✅ CLOSED 2026-12-22 (lane A, lane-a-m5a-dft; MinimumCheckPlan M5 (a))
+
+The row, verbatim:
+
+| [G7] **The RHF → UKS external check is NOT run for DFT: the UnPolarized XC terms have no spin-polarising response** (lane A 2026-12-22, lane-a-m5 / land140; MinimumCheckPlan M5 (a)) | An UnPol molecule's `MinimumCheckExternal` row runs on HF only.  For a DFT model (PBE0 is the molecular default) it files "NOT checked" with the reason, because the UnPol LDA / GGA `ForDelta` (`PWTerms_XC.C`, `Vxc_DFT_GGA.C`) used to halve the total δ (silently dropping f↑↑ − f↑↓ for a triplet δ) and now THROW on a spin-resolved δ.  The operator, frame door and policy are built (`RotationKind::SpinPolarising`); only the XC kernel's spin channel is missing.  Oracle banked: H₂O dzvp PBE0 triplet 0.2723085136 (`scripts/m5_external_stability.py`). | Build the UnPol XC response to a spin-resolved δ (the spin kernel f↑↑ − f↑↓ at ζ = 0, LDA then GGA, its own FD gate), drop the throw, let `MoleculeCalculation::CheckMinimum` run CheckExternalSpin for DFT, gate H₂O PBE0 on 0.2723085136; the row then reads STABLE / UNSTABLE instead of NOT checked · `doc/MinimumCheckPlan.md` M5 · lane A |
+
+VERDICT.  The UnPol LDA and GGA kernels were already spin-resolved: `tVxc_DFT::Linearise` fills f↑↑, f↑↓, f↓↑, f↓↓ at the ζ = 0 rasters
+(VWN5 and libxc through their polarized forms, Slater by spin scaling), and `Libxc_GGA::EvaluateKernel` always calls libxc's POLARIZED fxc.
+Only `ForDelta` collapsed the δ: it halved the total.  So the fix is to sample a spin-resolved δ per channel, exactly as a Polarized term
+does (`PWTerms_XC.C`, `Vxc_DFT_GGA.C`), and the policy flag that filed "not checked" for DFT is deleted (every term now answers).
+
+| H₂O dzvp, triplet λ (Ha) | ours (dense, UnPol run) | PySCF (`scripts/m5_external_stability.py`, grid 5) | rel |
+|---|---|---|---|
+| LDA (VWN5) | 0.2628503357 | 0.2628506665 | 1.3e-6 |
+| PBE | 0.2566173118 | 0.2566183479 | 4.0e-6 |
+| PBE0 | 0.2723077993 | 0.2723085136 | 2.6e-6 |
+
+Second route (the atom, no PySCF basis twin): Ne LDA's UnPol external λ_min 0.520399722 equals the Polarized run's internal λ_min 0.5203996944
+(3e-8, both Davidsons residual-limited).
+
+Gates: UTResponse `OrbitalHessian.H2O_{LDA,PBE,PBE0}_SpinPolarisingRotationsOfAnUnPolarizedRunArePySCFsTripletRoots` (1e-5 relative, the
+dense operator symmetric to 1e-9; replaces the refusal test), ITMain `DZVP_H2O.TheExternalCheckFindsPySCFsTripletRoot` (PBE0, the molecular
+default; replaces `TheExternalCheckSaysItIsNotBuiltForAnUnPolarizedXCTerm`), `DZVP_H2O.PBE_RealToComplexIsStableByConstruction` (now also
+PBE's triplet root), `SL_Ne.LDA_TheExternalCheck_eqPolarizedInternal`, `SL_Ne.LDA_TheMinimumCheckFindsAMinimum` (row 0 now STABLE).

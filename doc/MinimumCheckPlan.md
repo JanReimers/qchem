@@ -149,10 +149,12 @@ kernel's spin loop and the HF term's per-channel exchange (Scale −1 per spin, 
 change; `policy::CheckExternalSpin` + row `MinimumCheckExternal` (STABLE = choose / UNSTABLE toward "Polarized (UHF / UKS)" = warn, never
 substituted), run after an internal MINIMUM on an UnPol molecule.  MEASURED vs PySCF (`scripts/m5_external_stability.py`): H₂O HF triplet
 0.2894758985 (4e-9; the dense operator's four lowest to 1e-7, symmetric to roundoff); H₂ dzvp R 1.4 STABLE +0.26889, R 2.5 UNSTABLE (Ritz
-−1.04e-2, an upper bound on PySCF's −0.05274: the Sign stop), R 4.0 UNSTABLE (PySCF −0.25887).  DFT: an UnPol XC term (LDA, GGA) now REFUSES a spin-resolved δ (it used to
-halve the total, which would have silently dropped f↑↑ − f↑↓), and the row says NOT checked with why.  REMAINS: (a) on DFT -- the UnPol XC
-terms' spin-resolved δ at ζ = 0 (LDA: sample per channel and the f^{σσ'} arrays, if the UnPol functional answers spin-resolved f_xc; GGA
-likewise), gated on PySCF's PBE0 triplet 0.2723085136; (b) needs an ANTI-HERMITIAN real transition density (the real q = 0 path is Hermitian
+−1.04e-2, an upper bound on PySCF's −0.05274: the Sign stop), R 4.0 UNSTABLE (PySCF −0.25887).  DFT (BUILT 2026-12-22, lane A, lane-a-m5a-dft): an UnPol XC term
+answers a spin-resolved δ by sampling it per channel against its kernel arrays, which were already the spin-resolved f^{σσ'} at ζ = 0 (every
+LDA functional answers GetFxc per channel pair; Libxc_GGA's kernel is always libxc's polarized fxc), so the external row runs for DFT too.
+MEASURED vs PySCF's triplet matrix (dense operator, symmetric to 1e-16): H₂O dzvp LDA 0.2628503357 (PySCF 0.2628506665), PBE 0.2566173118
+(0.2566183479), PBE0 0.2723077993 (0.2723085136), all ≤ 4e-6 relative, the mesh / fit level of the internal gates; Ne LDA's UnPol external
+λ_min equals the Polarized run's internal one to 3e-8 (0.520399722).  REMAINS: (b) needs an ANTI-HERMITIAN real transition density (the real q = 0 path is Hermitian
 by construction: `OrbitalFrame::ToAO` throws, `AO_TransitionDensity` builds an hmat_t leaf), giving K only and zero from every projection
 face -- ChargeDensity work (an OpenWork §3D row; a face on the protected ChargeDensity hub would be a design discussion with the user first), its WIP diff (option B-shaped, SUPERSEDED by the ruling: see `doc/Records/MinimumCheckRealComplex.md`), oracle H₂O HF 0.3374968605 / PBE0
 0.3041191661.  FOUND AND FIXED here: Davidson from the smallest-gap start vector MISSED the triplet's third root (its eigenvector has no
