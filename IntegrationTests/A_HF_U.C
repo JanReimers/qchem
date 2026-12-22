@@ -168,7 +168,7 @@ namespace
 {
 std::vector<qchem::report::json> AtomRows(const char* name) { return qchem::policy::Rows(qchem::report::CurrentRunReport(), name); }
 }
-TEST(SL_Ne, HF_TheMinimumCheckFindsAMinimumAndRHFStable)
+TEST(SL_Ne, TheMinimumCheckFindsAMinimumAndRHFStable)
 {
     qchem::report::Run run("Ne HF minimum check");
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, {.spin=SpinGroup::UnPolarized, .model=Model::HF})).TakeValue();
@@ -195,7 +195,7 @@ TEST(SL_Ne, LDA_TheMinimumCheckFindsAMinimum)
 // B 2p^1, Polarized HF: the held open shell.  Which p orbital holds the electron is a choice among m (a lower symmetry), so within its l
 // blocks the state is a MINIMUM (each block fills aufbau, and the kernel does not beat the 2p -> 3p gap); the row says rotations that mix l
 // are not checked.
-TEST(SL_B, HF_Pol_TheHeldOpenShellIsAMinimumWithinItsBlocks)
+TEST(SL_B, Pol_TheHeldPartialFillIsAMinimumWithinItsBlocks)
 {
     qchem::report::Run run("B HF minimum check");
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(5, 0, {.spin=SpinGroup::Polarized, .model=Model::HF})).TakeValue();

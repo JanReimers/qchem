@@ -2440,7 +2440,7 @@ TEST(GPW_Si, Γ_MinimumCheckPlansComplexBlocksOnlyWhenStated)
 
 // The check itself on Si Γ (gap 0.07 Ha, under the screen): a MINIMUM, λ_min just above the smallest gap (measured 0.07480932; the Davidson
 // residual 1e-4 gives λ to ~1e-7, the gate absorbs roundoff of the SCF's converged state, ΔE 1e-6).
-TEST(GPW_Si, Γ_MinimumCheck_IsAMinimum)
+TEST(GPW_Si, Γ_TheMinimumCheckReadsAMinimum)
 {
     const Material si=qchem::Materials::Get("Si_diamond");
     RunOptions o=OptionsFor(si, "Si minimum check"); o.solid.densityEcut=20.0; o.minimumCheck=true;
