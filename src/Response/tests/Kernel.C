@@ -60,6 +60,8 @@ import qchem.BasisSet.Gaussian.Point.BasisFiles;           // BasisFile: the dat
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the factory doors take the point's mesh maker and a symmetry source)
 import qchem.Response.OrbitalHessian;   // the orbital Hessian (MinimumCheckPlan M2)
 import qchem.LASolver.Davidson;          // its lowest eigenpairs
+import qchem.MinimumCheckPolicy;   // the atom's step hand-off gate (M7)
+import qchem.Policy;               // policy::Rows
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
@@ -78,6 +80,10 @@ public:
     static Hamiltonian::rHamiltonian&                   Ham  (AtomCalculation& c)       {return *c.Ham();}
     static const WaveFunction::tWaveFunction<double>&   WF   (const AtomCalculation& c) {return *c.Iterator()->GetWaveFunction();}
     static const BasisSet::Real_BS*                     Basis(const AtomCalculation& c) {return c.BasisView();}
+    // M7: the atom's minimum-check hooks (private overrides; the step's hand-off has no reachable within-block saddle, so a test drives it).
+    static bool StepOffSaddle(AtomCalculation& c, const policy::MinimumCheckReading& r, const SCFParams& p) {return c.StepOffSaddle(r, p, 1);}
+    static std::optional<policy::MinimumCheckReading> CheckMinimum(AtomCalculation& c, const SCFParams& p) {return c.CheckMinimum(p);}
+    static bool ConvergeStage(AtomCalculation& c, const SCFParams& p) {return bool(c.ConvergeStage(p));}
     // The periodic facade (R2): its Hamiltonian and wave function, through its private door.
     static Hamiltonian::cHamiltonian&                   Ham  (const SolidCalculation& c) {return c.ResponseHamiltonian();}
     static const WaveFunction::cWaveFunction&           WF   (const SolidCalculation& c) {return c.ResponseWaveFunction();}
@@ -2281,4 +2287,61 @@ TEST(ResponseLittleGroup, GPW_Si_Γ_Becke_ConsumerStatedIsSilent)
 {
     const std::string out=LittleGroupConsole(true);
     EXPECT_EQ(out.find("LittleGroupOnAPlainMesh"), std::string::npos) << "the consumer stated at setup: the mesh is invariant, nothing to warn";
+}
+
+
+//=====================================================================================================
+//  M7: THE ATOM'S STEP HAND-OFF, DRIVEN.  No within-block saddle is reachable on an atom: each l block fills aufbau and the kernel does not
+//  beat the within-block gap (doc/MinimumCheckPlan.md M7), so a converged atom never asks to step.  This gate runs the SAME code a saddle
+//  would: from a LOOSELY converged Ne HF state (off the minimum, a nonzero orbital gradient) it hands StepOffSaddle a soft direction that
+//  is the measured DOWNHILL one (y = -g/|g|, g by central differences of E over the rotations), and checks: the step row shows a lower E,
+//  the rotated density drives the next stage, which converges to the cold tight answer, and the final check reads a minimum.
+//=====================================================================================================
+TEST(MinimumCheck, Ne_HF_AtomStepHandsTheRotatedDensityToTheNextStage)
+{
+    auto atomOpts=[](const SCFParams& p){ RunOptions o{.spin=SpinGroup::UnPolarized, .model=Hamiltonian::Model::HF}; o.scf=p; return o; };
+    report::Run run("Ne HF step hand-off");
+    // ONE iteration from the core guess: the orbitals of F[seed], far from the minimum (an atom converges in a handful of iterations, so
+    // any loose gate still lands within 1e-5 of it).  The bound is the subject's starting point, not a recipe.
+    auto calc=[&]{ qchem::BoundedSCF bounded("the step hand-off needs a state OFF the minimum: one core-guess iteration");
+                   auto o=atomOpts({.NMaxIter=1, .MinΔρPerElectron=1e-9, .MinΔFD=std::nullopt, .MinVirial=1e2});
+                   o.seed=ChargeDensity::SeedStrategy::CoreGuess;
+                   auto c=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, o)).TakeValue(); (void)c->Converge(); return c; }();
+    const auto& wf=ResponseFacadeTests::WF(*calc);
+    const Response::Reference ref=calc->MakeResponseReference();
+    const auto rot=ref.OrbitalRotations();
+    const size_t n=rot.size();
+    ASSERT_GT(n, 0u);
+    auto energyAt=[&](const vec_t<double>& y, double t)
+    {
+        auto cd=Response::MakeRotatedDensity(ref, wf, ResponseFacadeTests::Basis(*calc)->GetOverlap(), calc->GetSetup().densityMaker, y, t);
+        auto& H=ResponseFacadeTests::Ham(*calc);
+        H.RefreshForDensity(ResponseFacadeTests::Basis(*calc), cd.get());
+        return H.GetTotalEnergy(cd.get()).GetTotalEnergy();
+    };
+    vec_t<double> g(n, 0.0);
+    constexpr double h=1e-3;
+    for (size_t k=0;k<n;k++) { vec_t<double> e(n, 0.0); e[k]=1.0; g[k]=(energyAt(e, h)-energyAt(e, -h))/(2*h); }
+    double gn=0.0; for (size_t k=0;k<n;k++) gn+=g[k]*g[k]; gn=std::sqrt(gn);
+    std::cout << "[atom step] one-iteration Ne HF: " << n << " rotations, |g| " << gn << std::endl;
+    ASSERT_GT(gn, 1e-1) << "the state must be well off the minimum (the line search's first trial t = 0.1 must already descend)";
+    policy::MinimumCheckReading r; r.verdict=policy::MinimumCheckReading::Verdict::Saddle; r.lambda=-gn; r.lowest=vec_t<double>(n);
+    for (size_t k=0;k<n;k++) r.lowest[k]=-g[k]/gn;
+    {   // the reading names its dominant rotation, as a real one does (the step row prints it)
+        const auto frame=calc->MakeResponseFrame(ref);
+        const auto kernel=calc->MakeResponseKernel();
+        r.soft=Response::OrbitalHessian<double>(ref, frame, *kernel).Dominant(r.lowest);
+    }
+    ASSERT_TRUE(ResponseFacadeTests::StepOffSaddle(*calc, r, tight)) << "E falls along the downhill direction, so the step is taken";
+    const auto steps=policy::Rows(report::CurrentRunReport(), "MinimumCheckStep");
+    ASSERT_EQ(steps.size(), 1u);
+    EXPECT_EQ(steps[0]["verdict"], "choose");
+    ASSERT_TRUE(ResponseFacadeTests::ConvergeStage(*calc, tight)) << "the stage the rotated density starts converges";
+    const auto check=ResponseFacadeTests::CheckMinimum(*calc, tight);
+    ASSERT_TRUE(check) << "the run states minimumCheck, so the re-converged stage is checked";
+    EXPECT_EQ(check->verdict, policy::MinimumCheckReading::Verdict::Minimum);
+    auto cold=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, atomOpts(tight))).TakeValue();
+    ASSERT_TRUE(cold->Converge());
+    std::cout << std::setprecision(12) << "[atom step] after the step " << calc->Energy() << "  cold tight " << cold->Energy() << std::endl;
+    EXPECT_NEAR(calc->Energy(), cold->Energy(), 1e-9) << "the handed density converges to the same minimum";
 }

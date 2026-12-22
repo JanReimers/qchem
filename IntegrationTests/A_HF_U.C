@@ -159,3 +159,50 @@ INSTANTIATE_TEST_SUITE_P(SL_Low, Atom, ::testing::ValuesIn(UnPolHFCases(AtomType
 INSTANTIATE_TEST_SUITE_P(SL_Low, Atom, ::testing::ValuesIn(UnPolHFCases(AtomType::Slater, Low,0.01,false,{2,88})), UnPolHFCaseName);
 #endif
 #endif
+
+// THE ATOM'S MINIMUM CHECK (doc/MinimumCheckPlan.md M7): ON by default, as a molecule's.  The internal check covers each l block's rotations
+// onto itself; an UnPolarized HF atom adds the external RHF -> UHF check; a four-component (DHF) state is a minimax and is not checked.
+// λ values measured 2026-12-22 (lane A); Davidson's residual (<= 1e-4) gives λ to ~ r^2 / gap << 1e-6, the gate absorbs the SCF's own
+// convergence.  Cost measured against the SCF: Ne HF 0.3x, Kr HF 0.07x, Xe HF 0.2x (54 Hessian applications), B 0.07x.
+namespace
+{
+std::vector<qchem::report::json> AtomRows(const char* name) { return qchem::policy::Rows(qchem::report::CurrentRunReport(), name); }
+}
+TEST(SL_Ne, TheMinimumCheckFindsAMinimumAndRHFStable)
+{
+    qchem::report::Run run("Ne HF minimum check");
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, {.spin=SpinGroup::UnPolarized, .model=Model::HF})).TakeValue();
+    ASSERT_TRUE(calc->Converge());
+    const auto in=AtomRows("MinimumCheck"), ex=AtomRows("MinimumCheckExternal");
+    ASSERT_EQ(in.size(), 1u); ASSERT_EQ(ex.size(), 1u);
+    EXPECT_EQ(in[0]["detail"]["verdict"], "minimum");
+    EXPECT_NEAR(in[0]["detail"]["lambdaMin"].get<double>(), 0.76062, 1e-4);
+    EXPECT_NE(in[0]["reason"].get<std::string>().find("mix l"), std::string::npos) << "the scope names what a within-l check cannot see";
+    EXPECT_EQ(ex[0]["verdict"], "choose");
+    EXPECT_NEAR(ex[0]["detail"]["lambdaMin"].get<double>(), 0.67357, 1e-4);
+}
+TEST(SL_Ne, LDA_TheMinimumCheckFindsAMinimum)
+{
+    qchem::report::Run run("Ne LDA minimum check");
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, {.spin=SpinGroup::UnPolarized, .model=Model::LDA})).TakeValue();
+    ASSERT_TRUE(calc->Converge());
+    const auto in=AtomRows("MinimumCheck"), ex=AtomRows("MinimumCheckExternal");
+    ASSERT_EQ(in.size(), 1u); ASSERT_EQ(ex.size(), 1u);
+    EXPECT_EQ(in[0]["detail"]["verdict"], "minimum");
+    EXPECT_NEAR(in[0]["detail"]["lambdaMin"].get<double>(), 0.52370, 1e-4);
+    EXPECT_EQ(ex[0]["detail"]["verdict"], "not checked") << "an UnPol XC term's spin-polarising response is not built: said, not skipped";
+}
+// B 2p^1, Polarized HF: the held open shell.  Which p orbital holds the electron is a choice among m (a lower symmetry), so within its l
+// blocks the state is a MINIMUM (each block fills aufbau, and the kernel does not beat the 2p -> 3p gap); the row says rotations that mix l
+// are not checked.
+TEST(SL_B, Pol_TheHeldPartialFillIsAMinimumWithinItsBlocks)
+{
+    qchem::report::Run run("B HF minimum check");
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(5, 0, {.spin=SpinGroup::Polarized, .model=Model::HF})).TakeValue();
+    ASSERT_TRUE(calc->Converge());
+    const auto in=AtomRows("MinimumCheck");
+    ASSERT_EQ(in.size(), 1u);
+    EXPECT_EQ(in[0]["detail"]["verdict"], "minimum");
+    EXPECT_NEAR(in[0]["detail"]["lambdaMin"].get<double>(), 0.22664, 1e-4);
+    EXPECT_TRUE(AtomRows("MinimumCheckExternal").empty()) << "a Polarized run's internal check holds the spin rotations";
+}

@@ -487,31 +487,16 @@ std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(con
     const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap());
     const bool polarized  = StateSpin()==SpinGroup::Polarized;
     const bool blocked    = ref.NumBlocks() > (polarized ? 2u : 1u);
-    std::string scope="the INTERNAL check (each block's rotations onto itself, real)";
-    if (!polarized) scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are the external check (its own row)";
-    scope+="; real -> complex rotations are not checked (doc/MinimumCheckPlan.md M5 (b))";
-    if (blocked)    scope+="; rotations that mix irreps (they would break the imposed symmetry) are not checked (M5 (c))";
-    auto r=policy::CheckMinimum(ref, frame, *kernel);
-    policy::ReportMinimumCheck(r, scope);
-    // THE EXTERNAL CHECK RHF -> UHF (M5 (a); user ruling 2026-12-20: "giving user info on External saddles is critically important"):
-    // only on a MINIMUM (at an internal saddle the answer is not the model's ground state, so a widening question is premature; M4 steps
-    // first and the re-converged stage is checked again), and only on an UnPolarized run (a Polarized run's internal check holds these).
-    if (!polarized && r.verdict==policy::MinimumCheckReading::Verdict::Minimum)
-    {
-        const std::string widened="Polarized (UHF / UKS)";
+    policy::RealBlockCheckContext ctx{.polarized=polarized,
         // An XC term's spin-polarising response (f_up,up - f_up,down at zeta = 0) is not built: its kernel refuses a spin-resolved δ.
-        const bool everyTermAnswersASpinResolvedDelta = !qchem::Hamiltonian::IsDFT(*itsSetup->opts.model);
-        if (!everyTermAnswersASpinResolvedDelta)
-            policy::ReportExternalNotChecked(widened, "an UnPolarized XC term's spin-polarising response (f_up,up - f_up,down at zeta = 0) is not "
-                                             "built yet (doc/MinimumCheckPlan.md M5 (a)); run the same deck Polarized to have its internal check see "
-                                             "these rotations");
-        else
-        {
-            std::string extScope="the spin-polarising rotations (kappa_up = -kappa_down) of each block onto itself, real";
-            if (blocked) extScope+="; rotations that also mix irreps are not checked (M5 (c))";
-            policy::ReportExternalCheck(policy::CheckExternalSpin(ref, frame, *kernel), widened, extScope);
-        }
-    }
+        .everyTermAnswersASpinResolvedDelta = !qchem::Hamiltonian::IsDFT(*itsSetup->opts.model)};
+    ctx.scope="the INTERNAL check (each block's rotations onto itself, real)";
+    if (!polarized) ctx.scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are the external check (its own row)";
+    ctx.scope+="; real -> complex rotations are not checked (doc/MinimumCheckPlan.md M5 (b))";
+    if (blocked)    ctx.scope+="; rotations that mix irreps (they would break the imposed symmetry) are not checked (M5 (c))";
+    ctx.externalScope="the spin-polarising rotations (kappa_up = -kappa_down) of each block onto itself, real";
+    if (blocked)    ctx.externalScope+="; rotations that also mix irreps are not checked (M5 (c))";
+    auto r=policy::CheckAndReportRealBlocks(ref, frame, *kernel, ctx);
     return r;
 }
 
@@ -613,33 +598,8 @@ bool MoleculeCalculation::StepOffSaddle(const policy::MinimumCheckReading& r, co
         Ham()->RefreshForDensity(BasisView(), cd.get());
         return std::make_pair(Ham()->GetTotalEnergy(cd.get()).GetTotalEnergy(), std::move(cd));
     };
-    constexpr double kFirstTrial=0.1;    // a tenth of a scaled radian: E falls by ~|lambda_min| 1e-2 there, far above its noise
-    constexpr size_t kMaxDoublings=8;    // t up to 25.6: past any swap (the trials stop at the first rise)
-    policy::SaddleStep step; step.kick=kick;
-    step.e0=energyAt(0.0).first;
-    step.trials.push_back({0.0, step.e0});
-    double tBest=0.0, eBest=step.e0, tPrev=0.0, ePrev=step.e0;
-    double t=kFirstTrial;
-    for (size_t k=0; k<=kMaxDoublings; ++k, t*=2.0)
-    {
-        const double e=energyAt(t).first;
-        step.trials.push_back({t, e});
-        if (!(e<eBest)) {   // the first rise (or a NaN): the minimum is bracketed by tPrev's neighbours
-            if (tBest>0.0)
-            {   // the parabola through (tPrev, ePrev), (tBest, eBest), (t, e) -- its vertex, if it lies inside and is lower
-                const double a=tPrev, b=tBest, c=t, fa=ePrev, fb=eBest, fc=e;
-                const double num=(b-a)*(b-a)*(fb-fc)-(b-c)*(b-c)*(fb-fa), den=(b-a)*(fb-fc)-(b-c)*(fb-fa);
-                if (den!=0.0)
-                {
-                    const double tv=b-0.5*num/den;
-                    if (tv>a && tv<c) { const double ev=energyAt(tv).first; step.trials.push_back({tv, ev}); if (ev<eBest) { tBest=tv; eBest=ev; } }
-                }
-            }
-            break;
-        }
-        tPrev=tBest; ePrev=eBest; tBest=t; eBest=e;
-    }
-    step.t=tBest; step.e=eBest;
+    const policy::SaddleStep step=policy::SearchAlongSoftDirection([&](double t){ return energyAt(t).first; }, kick);
+    const double tBest=step.t, eBest=step.e;
     policy::ReportSaddleStep(r, step);
     if (!(eBest<step.e0)) return false;
     itsHandedStart=energyAt(tBest).second;   // the rotated density, on this basis
