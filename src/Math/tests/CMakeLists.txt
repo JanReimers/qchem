@@ -9,6 +9,7 @@ add_executable(UTMath ../../Common/tests/gtestmain.C
     NanMax.C   # qchem.NanMax: the NaN-propagating max of every max-error gate
     PositionJet.C   # qchem.PositionJet: the first-order jet in the atom positions
     SpecialFunctions.C   # qchem.SpecialFunctions: SphericalBessel against a hard-coded reference table
+    Factorials.C   # qchem.Factorials: the n! table and its checked runtime lookup (qcMath review M4)
     Matrix3D.C   # qchem.Matrix3D: layout, negation, transpose, products, inverse, SymEigen3 (qcMath review M3)
     GaussianSlater.C   # qchem.Math.GaussianSlater: the Gaussian R^k kernel against a hard-coded reference table (D-RK-ONCE)
     ReadOnly.C   # qchem.Math.ReadOnly: the owning read-only matrix a cached or a direct accessor returns (V-CACHED-TABLE-RETURN)

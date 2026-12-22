@@ -21,6 +21,11 @@ namespace qchem::Slater
 RkEngine::RkEngine(double _eab, double _ecd, size_t _LMax)
  : eab(_eab), ecd(_ecd), itsLMax(_LMax), Iab(2*itsLMax+2,4*itsLMax+4,0.0), Icd(2*itsLMax+2,4*itsLMax+4,0.0)
  {
+    // The loops below index qchem::Fact up to (4*LMax+3)-1 (the L2 loop) and 2*LMax+1 (fk's k): checked HERE, once, and thrown --
+    // a raw table read past NMax is garbage in Release (CLAUDE.md "Where to check"; qcMath review M4).
+    if (4*itsLMax+2 > size_t(qchem::NMax))
+        throw std::out_of_range("Slater::RkEngine: LMax="+std::to_string(itsLMax)+" needs factorials to "+std::to_string(4*itsLMax+2)
+                                +", past the table's NMax="+std::to_string(qchem::NMax));
     rvec_t f(2*itsLMax+1,0.0);
     const PascalTriangle& c1(PascalTriangle::thePascalTriangle); //Binomial coefficients.
     double eabcd=eab+ecd;
