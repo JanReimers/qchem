@@ -102,6 +102,7 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
 | F2 (step 7 #9) | `Outcome::TakeValue` returns `T`, not `T&&` | 6a2a89b52 |
 | G1 (export audit) | un-export Parallel's `InOuterLoop`, `OuterLoopScope`, `OuterThreads`, `FixBlasThreads`, `StopOmpThreadsBusyWaiting` and FPTrap's `FPTrapConfigured`; `PhysicalCores` stays exported for its unit test | see git log |
 | G2 (face coverage) | UTCommon tests for Environment (3) and InstanceToken (4) | see git log |
+| S6 (step 6) | doxygen for Outcome, FaceMissing, SlotMap, InstanceToken, FPTrap, Diagnostics, Parallel: five plain-comment module headers become `\file`/`\brief`, undocumented faces get a line, history wording becomes present tense; doxygen 0 warnings over the seven (Accuracy waits for step 3; Reporting, Strings, PeriodicTable, Environment, HDF5, HandOff, RunPolicy wait for their rulings) | 624d5d880 |
 | F3 (step 7 #4) | Parallel's thread overrides module-private, justified at the declaration as a process resource's setting written only in a RAII scope (controller ruling 2026-12-21, a new accepted category); `SetRunThreads` throws outside a `ScopedWorkerThreads`; ITMain opens a process-long 0/0 scope | 20565d705 |
 
 ## Placement questions put to the user (2026-12-21, through the controller)
