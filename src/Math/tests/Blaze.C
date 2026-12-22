@@ -45,3 +45,16 @@ TEST(Schur, IsTheElementWiseProduct)
     for (size_t i=0;i<2;i++) for (size_t j=0;j<2;j++) EXPECT_DOUBLE_EQ(C(i,j), A(i,j)*B(i,j));
     EXPECT_DOUBLE_EQ(blazem::sum(Schur(A, blazem::trans(B))), 1.0*5.0+2.0*0.5+3.0*(-1.0)+4.0*2.0);   // Tr(A B), the callers' use
 }
+
+// qcMath review M7: NarrowExact checks the imaginary part is EXACTLY zero and throws (was an assert: dead in Release, where a
+// non-zero imaginary part was dropped silently).
+TEST(Blaze, NarrowExactKeepsAnExactlyRealMatrixAndRefusesAnyImaginaryPart)
+{
+    hmat_t<dcmplx> m(2);
+    m(0,0)=dcmplx(1.0); m(0,1)=dcmplx(2.0); m(1,1)=dcmplx(3.0);
+    const hmat_t<double> r=blazem::NarrowExact<double>(m);
+    EXPECT_EQ(r(0,1), 2.0);
+    EXPECT_EQ(r(1,1), 3.0);
+    m(0,1)=dcmplx(2.0, 1e-300);
+    EXPECT_THROW(blazem::NarrowExact<double>(m), std::logic_error);
+}

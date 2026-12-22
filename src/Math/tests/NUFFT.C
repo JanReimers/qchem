@@ -101,3 +101,16 @@ TEST(NUFFT, Type2BoundCoversTheDeliveredError)
         if (rel>1e-14) EXPECT_LT(B, 1e3*rel) << "w " << w << ": the bound is uselessly loose";
     }
 }
+
+// qcMath review M7: what were asserts (dead in Release) are entry throws: a tolerance <= 0 (int(inf) is UB), an empty box, a
+// coefficient outside the box (it read past the deconvolution table) and a grid of the wrong size.
+TEST(NUFFT, Type2RefusesWhatItCannotComputeAtItsEntry)
+{
+    const ivec3_t lo(-2,-2,-2), hi(2,2,2);
+    EXPECT_THROW(NUFFT::Type2(lo,hi,0.0), std::invalid_argument);
+    EXPECT_THROW(NUFFT::Type2(lo,hi,-1e-8), std::invalid_argument);
+    EXPECT_THROW(NUFFT::Type2(hi,lo,1e-8), std::invalid_argument);
+    const NUFFT::Type2 plan(lo,hi,1e-8);
+    EXPECT_THROW(plan.Grid(Terms{{ivec3_t(3,0,0), dcmplx(1.0)}}), std::invalid_argument);
+    EXPECT_THROW(plan.Interpolate(cvec_t(7, dcmplx(0.0)), rvec3_t(0.1,0.2,0.3)), std::invalid_argument);
+}

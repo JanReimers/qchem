@@ -179,3 +179,11 @@ TEST(FFT, Forward3DMixedPow2AxesMatchesDirect)
         EXPECT_LT(std::abs(X[(k0*n1+k1)*n2+k2]-s), 1e-9);
     }
 }
+
+// qcMath review M7: the radix-2 length and the 3-D size are checked at the entry and thrown (were asserts, dead in Release).
+TEST(FFT, AWrongLengthOrSizeThrows)
+{
+    cvec_t a(6, dcmplx(0.0));
+    EXPECT_THROW(FFT1D(a, +1), std::invalid_argument);
+    EXPECT_THROW(FFT3D(cvec_t(7, dcmplx(0.0)), ivec3_t(2,2,2), +1), std::invalid_argument);
+}

@@ -20,33 +20,10 @@ export namespace qchem::Math::DIIS
 {
 
 //! Build the (n+1) BORDERED matrix from the raw n×n error-overlap B (Pulay 1980, Eq (6)).
-inline rsmat_t Bordered(const rsmat_t& B)
-{
-    size_t n=B.rows();
-    rsmat_t Bb=blazem::zero<double>(n+1);
-    for (size_t i=0;i<n;++i)
-    {
-        Bb(i,n)=1.0;                             // the border of 1 (symmetric storage mirrors Bb(n,i))
-        for (size_t j=i;j<n;++j) Bb(i,j)=B(i,j); // B in the top-left (upper triangle; rsmat_t is symmetric)
-    }
-    return Bb;                                   // Bb(n,n)=0 already
-}
-
+rsmat_t Bordered(const rsmat_t& B);
 //! Smallest singular value of the bordered system — the DIIS conditioning gauge (prune history when it drops).
-inline double MinSV(const rsmat_t& Bb)
-{
-    rvec_t s; rmat_t U,Vt;
-    blazem::svd(Bb,U,s,Vt);
-    return s[s.size()-1];
-}
-
+double MinSV(const rsmat_t& Bb);
 //! Solve the bordered system for the coefficients c (Pulay 1980, Eq (6)).  RHS = e_last (the Σcᵢ=1 row).
-inline rvec_t Coefficients(const rsmat_t& Bb)
-{
-    size_t N=Bb.rows();                          // n+1
-    rvec_t rhs(N,0.0); rhs[N-1]=1.0;             // [0,…,0,1]
-    rvec_t c=blazem::solve(Bb,rhs);
-    return blazem::subvector(c,0,N-1);           // the n coefficients c (drop λ)
-}
+rvec_t Coefficients(const rsmat_t& Bb);
 
 } //namespace

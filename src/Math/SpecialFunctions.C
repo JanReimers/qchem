@@ -1,4 +1,4 @@
-// File: Common/SpecialFunctions.C  Special functions (spherical Bessel, Legendre) returning rvec_t.
+// File: Math/SpecialFunctions.C  Special functions (spherical Bessel, Legendre) returning rvec_t.
 //
 // These live in their own module rather than qchem.Math because they return rvec_t: qchem.Math is
 // below qchem.Types in the module DAG (qchem.Vector3D re-imports qchem.Math, qchem.Types imports
@@ -13,59 +13,27 @@ import qchem.Types;   // rvec_t
 export namespace qchem::SpecialFunctions
 {
     //! Spherical Bessel functions \f$j_0(x)\dots j_{lmax}(x)\f$ via the stable downward (Miller) recurrence.  \f$j_l(0)=\delta_{l0}\f$.
-    //! Three details, each earned by a wrong value against the reference table (src/Common/tests/SpecialFunctions.C, 2026-11-24):
-    //!   - NORMALISE on whichever of \f$j_0=\sin x/x\f$, \f$j_1=\sin x/x^2-\cos x/x\f$ is larger in magnitude: they have no common
-    //!     zero.  Normalising on \f$j_0\f$ alone gave every \f$j_{l\ge1}\f$ 40-90% wrong at \f$x=n\pi\f$.  \f$j_0\f$ itself is then
-    //!     set from its closed form (the recurrence gets it by cancellation near its zeros).
+    //! Three details, each earned by a wrong value against the reference table (src/Math/tests/SpecialFunctions.C, 2026-11-24):
+    //!   - NORMALISE on whichever of \f$j_0=\sin x/x\f$, \f$j_1\f$ is larger in magnitude: they have no common zero.  Normalising on
+    //!     \f$j_0\f$ alone gave every \f$j_{l\ge1}\f$ 40-90% wrong at \f$x=n\pi\f$.  \f$j_0\f$ itself is then set from its closed form (the
+    //!     recurrence gets it by cancellation near its zeros).
     //!   - START at \f$\max(lmax,x)+20+4\sqrt{x}\f$: the recurrence must begin well above \f$x\f$, where it is stable.  The old
     //!     \f$lmax+15+x\f$ left \f$j_2(50)\f$ wrong by 4e-10 (relative) when lmax=3.
     //!   - RESCALE as the trial values grow (\f$\prod (2l+1)/x\f$ overflows a double for tiny \f$x\f$ and large lmax).
-    inline rvec_t SphericalBessel(int lmax, double x)
-    {
-        rvec_t j(lmax+1, 0.0);
-        if (std::fabs(x)<1e-12) { j[0]=1.0; return j; }
-        const int top=std::max(lmax,static_cast<int>(std::fabs(x)))+20+static_cast<int>(4.0*std::sqrt(std::fabs(x)));
-        rvec_t t(top+2, 0.0);
-        t[top]=1e-30;
-        for (int l=top; l>=1; --l)
-        {
-            t[l-1]=(2*l+1)/x*t[l]-t[l+1];
-            if (std::fabs(t[l-1])>1e250)
-                for (int k=l-1; k<=top; ++k) t[k]*=1e-250;
-        }
-        const double j0=std::sin(x)/x, j1=std::sin(x)/(x*x)-std::cos(x)/x;
-        const double scale = std::fabs(j0)>=std::fabs(j1) ? j0/t[0] : j1/t[1];
-        for (int l=0; l<=lmax; ++l) j[l]=t[l]*scale;
-        j[0]=j0;
-        return j;
-    }
+    //! Throws std::invalid_argument for \a lmax < 0.
+    rvec_t SphericalBessel(int lmax, double x);
 
-    //! Spherical Bessel \f$j_1(x)\f$ in closed form (convenience scalar; avoids a vector allocation).
-    inline double SphericalBessel1(double x)
-    {
-        if (std::fabs(x)<1e-6) return x/3.0;
-        return std::sin(x)/(x*x) - std::cos(x)/x;
-    }
+    //! Spherical Bessel \f$j_1(x)\f$ as a scalar (avoids a vector allocation).  The closed form \f$\sin x/x^2-\cos x/x\f$ subtracts two
+    //! terms of size \f$1/x\f$ to leave \f$\approx x/3\f$, losing \f$\log_{10}(3/x^2)\f$ digits, so below \f$|x|=0.5\f$ the power series
+    //! \f$j_1(x)=\sum_k (-x^2/2)^k\,x/(k!\,(2k+3)!!)\f$ is summed instead (qcMath review M5).
+    double SphericalBessel1(double x);
 
-    //! Derivatives \f$j_0'(x)\dots j_{lmax}'(x)\f$ from a precomputed j array (\a x>0):
-    //! \f$j_l'=j_{l-1}-\tfrac{l+1}{x}j_l\f$, with \f$j_{-1}(x)=\cos x/x\f$.
-    inline rvec_t SphericalBesselPrime(int lmax, double x, const rvec_t& j)
-    {
-        rvec_t jp(lmax+1, 0.0);
-        for (int l=0; l<=lmax; ++l)
-        {
-            double jprev=(l==0) ? std::cos(x)/x : j[l-1];
-            jp[l]=jprev - (l+1)/x*j[l];
-        }
-        return jp;
-    }
+    //! Derivatives \f$j_0'(x)\dots j_{lmax}'(x)\f$ from a precomputed \a j array (\f$j_0\dots j_{lmax}\f$ at the same \a x):
+    //! \f$j_0'=-j_1\f$ and \f$j_l'=j_{l-1}-\tfrac{l+1}{x}j_l\f$ for \f$l\ge1\f$.  (The \f$l=0\f$ case used to be
+    //! \f$\cos x/x-j_0/x\f$, two \f$1/x\f$ terms cancelling to \f$-x/3\f$: 6 digits left at \f$x=10^{-5}\f$, inf at 0.)  At \f$x=0\f$
+    //! the limits \f$j_1'(0)=1/3\f$, \f$j_{l\ne1}'(0)=0\f$.  Throws std::invalid_argument for \a lmax < 0 or a \a j shorter than lmax+1.
+    rvec_t SphericalBesselPrime(int lmax, double x, const rvec_t& j);
 
-    //! Legendre polynomials \f$P_0(x)\dots P_{lmax}(x)\f$ via the (stable) upward recurrence.
-    inline rvec_t LegendreP(int lmax, double x)
-    {
-        rvec_t P(lmax+1, 0.0);
-        P[0]=1.0; if (lmax>=1) P[1]=x;
-        for (int l=1; l<lmax; ++l) P[l+1]=((2*l+1)*x*P[l]-l*P[l-1])/(l+1);
-        return P;
-    }
+    //! Legendre polynomials \f$P_0(x)\dots P_{lmax}(x)\f$ via the (stable) upward recurrence.  Throws std::invalid_argument for \a lmax < 0.
+    rvec_t LegendreP(int lmax, double x);
 }

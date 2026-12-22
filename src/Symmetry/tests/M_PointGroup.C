@@ -137,6 +137,19 @@ static std::vector<SymPoint> Benzene()  // D6h, ring in the xy-plane, C6 axis = 
     return b;
 }
 
+// An OBLATE symmetric top (two equal small moments, the unique axis the largest): benzene, C6 along z.  qcMath review M10 moved the
+// ascending sort into SymEigen3; this and the prolate NH3 case above pin that the classification and unique axis did not move.
+TEST(PointGroup, Top_benzene_oblate_axis_z)
+{
+    auto b = Benzene();
+    PrincipalAxes pa = ClassifyTop(b, Centroid(b));
+    EXPECT_EQ(pa.top, TopType::Symmetric);
+    EXPECT_EQ(pa.uniqueAxis, 2) << "oblate: m0 = m1 < m2";
+    EXPECT_NEAR(AxisAlongZ(pa), 1.0, 1e-12);
+    EXPECT_LE(pa.moment[0], pa.moment[1]);
+    EXPECT_LE(pa.moment[1], pa.moment[2]);
+}
+
 TEST(PointGroup, Axes_water)
 {
     auto w = Water();
