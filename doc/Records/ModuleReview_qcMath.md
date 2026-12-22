@@ -51,8 +51,15 @@ chains, `--files`; the table's `files` counts direct importers).  The re-export 
 
 | step | change | commit |
 |---|---|---|
-| M1 (8a) | Matrix2D/Vector2D leave `qchem.Types`; the 2D aliases move into `qchem.Matrix2D`; LAPW imports it (reach ~800 TUs -> the LAPW files) | see git log |
-| M2 (step 1) | `FFT1D`/`FFT3D` bodies to `Imp/FFT.C` with the PocketFFT include: PocketFFT leaves the `qchem.FFT` BMI | see git log |
+| M1 (8a) | Matrix2D/Vector2D leave `qchem.Types`; the 2D aliases move into `qchem.Matrix2D`; LAPW imports it (reach ~800 TUs -> the LAPW files) | d7af84a1c |
+| M2 (step 1) | `FFT1D`/`FFT3D` bodies to `Imp/FFT.C` with the PocketFFT include: PocketFFT leaves the `qchem.FFT` BMI | 8d390a1d4 |
+| M3 (7.1) | Matrix3D unary `-` no longer transposes; binary `-` and the scalar constructors take `const&`; first Matrix3D unit tests | f754651ab |
+| M4 (7.6) | checked `Factorial(n)`; Slater `RkEngine` checks 4·LMax+2 ≤ NMax once and throws; `Slater::Integral` uses `Factorial`; `DFact`/`Twon` deleted | 36fb8302f |
+| M5 (7.5) | `j_0' = -j_1`; `j_1` by series below 0.5; x=0 limits; `lmax<0` throws; bodies to `Imp/SpecialFunctions.C`; tests vs the 500-digit series | 1b1ba6a5d |
+| M6 (7.7) | bodies to Imp: NUFFT `Type2`, Angular's generators, SolidHarmonics, DIIS, `SymEigen3` | 044e24543 |
+| M7 (7.8) | entry throws: FFT length/size, NUFFT tol/box/k/grid, `NarrowExact`'s imaginary part | f10487dde |
+| M8 (7.9) | dead exports deleted (rotations, `SumSquares`, `angle*`, `vec3mat_t`); Vector3D magnitude `<`/`>` removed (no user: -k 0 build green) | fd6104b9a |
+| M9 (7.10) | `qchem.Constants` constexpr, bit-identical (UTMath EXPECT_EQ vs the old initialisers); `Rad90` deleted; `c_light` value held for the user | 593d6e58b |
 
 ## Step 2: placement (2026-12-22)
 
@@ -95,3 +102,13 @@ A read-only agent was given the code and the house rules, not this review's conc
 
 Clean by its read: BlasProducts, ReadOnly, NanMax, GaussianSlater, Gaussian, IntPow, CMath, Math, BlazeCore, VectorFunction,
 ScalarFunction, PositionJet, the M2 FFT split (bar 8), the 2D types after M1; PointSampling's `CachedBound` static is justified and locked.
+
+Open from step 7, held: findings 2-4 (placement: Smearing, PointSampling's policy half, Projections) and 10's `c_light` value
+went to the user through the controller (2026-12-22).  Not yet done: 11 (`SymEigen3`'s relative stop and sorted output), 12 (the
+Blaze using-lists), 13 (member stepping by pointer arithmetic), and finding 3's three hand-written NaN-propagating maxes.
+
+Gate for M1-M9 (on land139, merge 4c4a86c5f): Release and RelChecked green; UTMath 55/55 in both trees; short 2661/2661 (+16 = the
+new UTMath cases); anchordiff 0 movers against land138 and against land139's rerun of its 8 first-run restart failures
+(`LastTest.short.land139.rerun8.log`; the 5 "movers" against `land139.log` are those first-run failures).  So M3 (Matrix3D
+negation) and M5 (Bessel at small x) moved no anchor at 1e-10: no caller relied on the transposed negation, and the LAPW/APW
+gates did not move.  Log: `~/Code/qchem6-runs/laneB-blocked/LastTest.short.review-math-M39.log`.
