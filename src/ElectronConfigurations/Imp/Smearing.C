@@ -1,4 +1,4 @@
-// File: Math/Imp/Smearing.C  The smearing functions' bodies (see the interface for the derivations).
+// File: ElectronConfigurations/Imp/Smearing.C  The smearing functions' bodies (see the interface for the derivations).
 module qchem.Smearing;
 import std.compat;
 
@@ -7,8 +7,10 @@ namespace qchem
 
 namespace
 {
+// sqrt(pi) and sqrt(2 pi) correctly rounded from the TRUE values (0x1.c5bf891b4ef6bp+0, 0x1.40d931ff62706p+1).  Not qchem.Constants'
+// Pi12: that is std::sqrt(M_PI), the root of the ROUNDED pi, one ulp lower (0x...6ap+0) -- the same name, a different double.
 constexpr double kSqrtPi  =1.7724538509055160273;
-constexpr double kSqrt2   =1.4142135623730950488;
+constexpr double kSqrt2   =std::numbers::sqrt2;   // == 1.4142135623730950488, bit for bit
 constexpr double kSqrt2Pi =2.5066282746310005024;
 constexpr double kGaussReach=8.0;    // e^{-64} ~ 1.6e-28: every Gaussian-weighted term is below double roundoff of 1
 constexpr double kFermiReach=40.0;   // e^{-40} ~ 4e-18 (the old FermiOccupancy guard)
@@ -128,17 +130,6 @@ std::string Smearing::Name() const
         case Kind::MarzariVanderbilt: return "Marzari-Vanderbilt (cold)";
     }
     throw std::logic_error("Smearing::Name: unknown kind");
-}
-
-std::string Smearing::DeckName() const
-{
-    switch (kind)
-    {
-        case Kind::FermiDirac:        return "fd";
-        case Kind::MethfesselPaxton:  return order==0 ? "gaussian" : "mp";
-        case Kind::MarzariVanderbilt: return "mv";
-    }
-    throw std::logic_error("Smearing::DeckName: unknown kind");
 }
 
 } // namespace qchem

@@ -180,6 +180,18 @@ static void FromJsonUnfiled(const json& j, BasisSet::Gaussian::GPWTolerances& t)
 }
 
 //=== SCFParams ==================================================================================
+//! The deck's spelling of a smearing flavour, the inverse of the `scf.smearing.kind` parser below: "fd", "gaussian" (MP order 0), "mp",
+//! "mv".  It was Smearing::DeckName in qcMath; deck spelling belongs to the deck reader (qcMath review, Smearing's move 2026-12-22).
+static std::string SmearingDeckName(const Smearing& s)
+{
+    switch (s.kind)
+    {
+        case Smearing::Kind::FermiDirac:        return "fd";
+        case Smearing::Kind::MethfesselPaxton:  return s.order==0 ? "gaussian" : "mp";
+        case Smearing::Kind::MarzariVanderbilt: return "mv";
+    }
+    throw std::logic_error("deck: a smearing kind with no deck spelling");
+}
 json ToJson(const SCFParams& p)
 {
     json j={{"NMaxIter",p.NMaxIter},{"minDeltaRhoPerElectron",GateJson(p.MinΔρPerElectron)},{"deltaRhoMeasure",NameOf(p.Δρmeasure,kMeasure)},{"minDeltaFD",GateJson(p.MinΔFD)},
@@ -193,7 +205,7 @@ json ToJson(const SCFParams& p)
     {
         j.erase("smearingkT");
         const Smearing s=p.SmearingFunction();
-        j["smearing"]={{"kind",s.DeckName()},{"width",s.width}};
+        j["smearing"]={{"kind",SmearingDeckName(s)},{"width",s.width}};
         if (s.kind==Smearing::Kind::MethfesselPaxton && s.order>0) j["smearing"]["order"]=s.order;
     }
     return j;

@@ -1,4 +1,4 @@
-// File: Math/Smearing.C  The occupation SMEARING functions: Fermi-Dirac, Methfessel-Paxton (order N, N = 0 is Gaussian) and
+// File: ElectronConfigurations/Smearing.C  The occupation SMEARING functions: Fermi-Dirac, Methfessel-Paxton (order N, N = 0 is Gaussian) and
 // Marzari-Vanderbilt (cold).
 //
 // One value type answers, for one level at energy e under a chemical potential mu, with y = (e - mu)/sigma:
@@ -10,6 +10,9 @@
 // Marzari et al. PRL 82, 3296 (1999)), and forces / stress keep the Fermi-Dirac form.  For Fermi-Dirac w = f ln f + (1-f) ln(1-f),
 // the Mermin entropy.  Each closed form below is checked against w' = y delta by the unit gates (src/ElectronConfigurations/tests/
 // Smearing.C), never trusted from a table.
+//
+// Electronic-structure physics, so it lives in qcElConfig (below both its importers, OrbitalView and SCFParams): moved from qcMath by
+// the qcMath module review (user ruling 2026-12-22, "yes qcElConfig").
 export module qchem.Smearing;
 import std.compat;
 
@@ -43,10 +46,9 @@ struct Smearing
     //! (the Sommerfeld \f$(E+A)/2\f$); MP order \f$\ge1\f$ and MV are BUILT with \f$M_2=0\f$, so their \f$A\f$ has no \f$\sigma^2\f$ bias and is
     //! itself the estimate (\f$w_0=0\f$): its residual is \f$O(\sigma^{2N+2})\f$ (MP) or \f$O(\sigma^3)\f$ (MV).
     double SigmaToZeroWeight() const;
-    //! "Fermi-Dirac", "Gaussian", "Methfessel-Paxton order N", "Marzari-Vanderbilt (cold)".
+    //! "Fermi-Dirac", "Gaussian", "Methfessel-Paxton order N", "Marzari-Vanderbilt (cold)".  (The deck's spellings, "fd", "gaussian",
+    //! "mp", "mv", are the deck reader's: Calculation/Imp/DeckJson.C, beside the parser of the same words.)
     std::string Name() const;
-    //! The deck's spelling: "fd", "gaussian", "mp", "mv".
-    std::string DeckName() const;
 
     friend bool operator==(const Smearing&, const Smearing&) = default;
 };
