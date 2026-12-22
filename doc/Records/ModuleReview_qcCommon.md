@@ -164,8 +164,12 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
   Readers (by grep): tests and debugging (`cout << *bs`, gtest messages, `[fd_measures] <irrep>`), which is its purpose and stays; a
   few console lines straight to `std::cout` (step-7 #5's class, R5); and ONE production misuse: the Hamiltonian `Write`s a term into a
   string to NAME it in a response-gap refusal (`HamiltonianImp.C` `CollectResponse`, `Mixed.C`'s missing-response list), a debug dump
-  used as a label (CLAUDE.md: name the query for what the client consumes).  Verdict: KEEP Streamable as the debug printer; being
-  compulsory on the hubs is an interface-segregation smell, not worth a hub change now.  The term-name query (`Name()`, the
+  used as a label (CLAUDE.md: name the query for what the client consumes).  First verdict (keep it as the debug printer) REVISED by
+  the user: "I think it has mostly been eclipsed by the Report concept", then "Yes, retire it as the last step".  RETIRE Streamable as
+  the Reporting split's final step, after R5: (1) the term-name query replaces the print-to-name use (V-TERM-NAME-FROM-WRITE); (2) R5
+  moves the production `Write(std::cout)` lines into report scopes; (3) then each face drops the base and its implementers drop
+  `Write`, delete-only, no numbers move; a test that wants to see an object reads the report or prints the facts it needs.  The face
+  list (three are tier-1 hubs: Hamiltonian, BasisSet, IrrepBasisSet) goes to the user before step 3.  The term-name query (`Name()`, the
   `Vee_HF`-style names) is a hub face: it goes to the user with the HandOff design note (OOD V-TERM-NAME-FROM-WRITE).  Minor: the file
   is `stream.C`, its header says `Common/Stream.C`, the module is `qchem.Streamable`.
 
