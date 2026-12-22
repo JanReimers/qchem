@@ -53,7 +53,7 @@ template <class T> tSinglesDensitySampler<T>::tSinglesDensitySampler(fit_t fit, 
     , itsFoldPlan(std::move(folds))
     , itsSites(std::move(sites))
 {
-    itsTarget.accuracy=accuracy;
+    itsTarget.Stated(accuracy);
     // A delta basis, so the delta fitter, by type (V1.34).  A named lvalue because the factory takes its argument by non-const
     // reference, as its siblings do.
     std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fb=itsFit;

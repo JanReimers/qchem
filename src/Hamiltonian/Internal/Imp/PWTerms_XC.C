@@ -18,7 +18,7 @@ import qchem.Fitting.FunctionFitter;        // Fitting::Factory (both PW fitters
 import qchem.Blaze;                            // blazem::zeroH<dcmplx> (the null-PP V_long block)
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
 import qchem.Reporting;                       // Timed (the setup/scf timing ledger)
-import qchem.PointSampling;                   // SamplingTarget / SamplingAccuracy (the rho-tilde sampler's tolerance, step 2)
+import qchem.Mesh.Recipe;                     // SamplingSlot / SamplingAccuracy (the rho-tilde sampler's tolerance, step 2)
 
 
 namespace qchem::Hamiltonian
@@ -114,7 +114,7 @@ template <class T> template <class Mat>
 void tVxc_DFT<T>::SizeFourierSampling(const Spin& s, const Refreshed& R, Mat matrixOf) const
 {
     const rvec_t& v=R.v[s==Spin::Down ? 1 : 0];
-    SamplingTarget* tgt=itsSampler->FourierTarget();
+    SamplingSlot* tgt=itsSampler->FourierTarget();
     if (!tgt || tgt->loads>0 || !(tgt->accuracy.target>0.0)) return;   // no stated accuracy, or tau already frozen by its first use
     std::lock_guard<std::mutex> lock(itsSamplingLock.m);
     const SamplingAccuracy& A=tgt->accuracy;
@@ -147,7 +147,7 @@ void tVxc_DFT<T>::SizeFourierSampling(const Spin& s, const Refreshed& R, Mat mat
 
 template <class T> void tVxc_DFT<T>::ReportFourierSampling() const
 {
-    const SamplingTarget* tgt=itsSampler->FourierTarget();
+    const SamplingSlot* tgt=itsSampler->FourierTarget();
     if (!tgt || tgt->loads==0 || itsSamplingReported) return;
     std::lock_guard<std::mutex> lock(itsSamplingLock.m);
     if (itsSamplingReported) return;
@@ -192,7 +192,7 @@ template <class T> void tVxc_DFT<T>::GetEnergy(EnergyBreakdown& te, const tDM_CD
     ReportFourierSampling();
     // THE samp/τ COLUMN: the worst audited delivered/tau of the sized samplings since the last energy that saw new ones (one iteration's:
     // the Fock build's correction and the residual pair).  An energy pass with no new samplings (GDM's line search) repeats the value.
-    if (SamplingTarget* tgt=itsSampler->FourierTarget(); tgt && tgt->loads>0)
+    if (SamplingSlot* tgt=itsSampler->FourierTarget(); tgt && tgt->loads>0)
     {
         std::lock_guard<std::mutex> lock(itsSamplingLock.m);
         if (tgt->loads!=itsSamplingLastLoads) {itsSamplingShown=tgt->TakeWindow(); itsSamplingLastLoads=tgt->loads;}
@@ -327,7 +327,7 @@ template <class T> void tVxc_DFT<T>::BuildPotential(const tbs_t<T>* bs, const ρ
     const int nc = pol ? 2 : 1;               // a folded doublet (Spin::None) is the same field either channel would see: Up
     for (int c=0; c<nc; c++) R.v[c]=PotentialAt(c==1 ? Spin::Down : Spin::Up, r);
     for (int c=nc; c<2; c++) R.v[c]=rvec_t();
-    const SamplingTarget* tgt=itsSampler->FourierTarget();
+    const SamplingSlot* tgt=itsSampler->FourierTarget();
     const bool sizing = tgt && tgt->loads==0 && tgt->accuracy.target>0.0;
     for (int c=0; c<2; c++) R.seedFxc[c]=rvec_t();
     R.seedN=0.0;
