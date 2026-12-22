@@ -6,7 +6,6 @@
 // that level's |psi|^2 weighted by its k weight and capacity.  Beside them: |psi|^2 = (signed psi)^2 at a TRIM, the spin channels add up,
 // and the refusals name their reason.
 #include <gtest/gtest.h>
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -26,6 +25,7 @@ import qchem.SCFParams;
 import qchem.Types;
 import qchem.ScalarFunction;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 namespace {
@@ -40,6 +40,7 @@ struct SiRun
     std::unique_ptr<Lattice_3D>               lat;
     std::shared_ptr<const BasisSet::Real_BS>  mol;
     std::shared_ptr<const SolidSetup>         setup;
+    std::shared_ptr<qchem::testsupport::ScratchDir>  dir;     //!< the state's directory, removed when the cache goes at process exit
     std::string                               saved;   //!< the converged state, for a view of it
     std::unique_ptr<SolidCalculation>         calc;
 };
@@ -60,7 +61,8 @@ SiRun& Si(bool polarized, bool complexBlocks, int multiplicity=1)
         BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell, BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     SCFParams p;
     p.NMaxIter=80; p.MinΔρPerElectron=1e-8; p.MinΔE=1e-11; p.MinΔFD=1e-8; p.MinVirial=std::nullopt; p.MinFD=std::nullopt;
-    r.saved=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_crystal_orbitals_"+(polarized?"p":"u")+(complexBlocks?"c":"r")+std::to_string(multiplicity)+".h5")).string();
+    r.dir=std::make_shared<qchem::testsupport::ScratchDir>("SiRun");
+    r.saved=r.dir->File(std::string("crystal_orbitals_")+(polarized?"p":"u")+(complexBlocks?"c":"r")+std::to_string(multiplicity)+".h5");
     RunOptions o{.Nelec=8, .multiplicity=polarized ? multiplicity : 0, .spin=polarized ? SpinGroup::Polarized : SpinGroup::UnPolarized, .species={{"Si",4}},
                  .label="crystal orbitals", .saveStateTo=r.saved, .scf=p, .solid={.densityEcut=20.0}};
     auto s=std::make_shared<SolidSetup>(*SolidSetup::Resolve(*r.lat, r.mol, o));

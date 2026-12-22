@@ -1,7 +1,6 @@
 // File: Calculation/tests/SolidSetup.C  The periodic RUN SETUP (doc/CalcNetworkReview.md §7, step 6): its basis recipe
 // freezes the vet-stage trim at the reference geometry, and checks the basis's pseudopotential provenance with no deck.
 #include <gtest/gtest.h>
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -34,6 +33,7 @@ import qchem.ChargeDensity.Seed;   // SeedStrategy (the Auto seed rule)
 import qchem.SeedPolicy;           // ResolveSeed (the Auto rule's uncovered branch, on a stated coverage)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using BasisSet::Gaussian::BasisSetData;
@@ -439,7 +439,8 @@ TEST(SolidSetup, ARecipeBindsTheRunsGPWTolerancesAndAPreBuiltBasisCannotTakeOthe
 
 TEST(SolidSetup, ARecipeChecksTheBasisProvenanceWithNoDeck)
 {
-    const std::string path=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_na9.bsd")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("na9.bsd");
     { std::ofstream f(path); f<<"title\nPP-PROVENANCE NA=9\n\n!\nBASIS=\"t\"\n"; }
     UnitCell cell=TwoNa(20.0);
     Lattice_3D lat(cell, ivec3_t(1,1,1));

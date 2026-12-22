@@ -15,6 +15,6 @@ target_include_directories(UTPseudopotential PRIVATE
 target_include_directories(UTPseudopotential SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
 # qcMesh supplies the radial mesh for the Bessel-transform quadrature.
-target_link_libraries(UTPseudopotential PRIVATE qcPseudopotential qcMesh gtest)
+target_link_libraries(UTPseudopotential PRIVATE qcPseudopotential qcMesh qcTesting gtest)
 
 qchem_discover_tests(UTPseudopotential)

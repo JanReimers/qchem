@@ -11,7 +11,6 @@
 // HF sweep face -> the term's response slot -> the kernel fold -> the TransitionFock -- on real ERIs.
 #include "gtest/gtest.h"
 #include <optional>   // std::nullopt: an OFF SCF gate
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <cmath>
 #include <cstdlib>
 #include <complex>
@@ -63,6 +62,7 @@ import qchem.LASolver.Davidson;          // its lowest eigenpairs
 import qchem.MinimumCheckPolicy;   // the atom's step hand-off gate (M7)
 import qchem.Policy;               // policy::Rows
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using ChargeDensity::TransitionBlock;
@@ -1356,8 +1356,9 @@ std::unique_ptr<SolidCalculation> ConvergedSiWithD()
     std::string txt=all.str();
     const size_t si=txt.find(" SI "); const size_t end=txt.find(" ****", si);
     EXPECT_NE(si, std::string::npos); EXPECT_NE(end, std::string::npos);
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
     txt.insert(end, " D   1  1.00\n      0.55000000      1.00000000\n");   // a d LMultiplet on its own exponent (sharing a p exponent would be fine too: the reader keeps every l since e7cd6cab)
-    const std::string path=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_sipp_sr_plus_d.bsd")).string();
+    const std::string path=scratch.File("sipp_sr_plus_d.bsd");
     std::ofstream(path)<<txt;
     FCCUnitCell cell(10.26);
     cell.AddAtom(14, {0,0,0});

@@ -28,6 +28,6 @@ target_include_directories(UTStructure PRIVATE
     # ${QCHEM_TABULATE_INCLUDE}
 )
 
-target_link_libraries(UTStructure PRIVATE qcStructure qcMesh gtest)
+target_link_libraries(UTStructure PRIVATE qcStructure qcMesh qcTesting gtest)
 
 qchem_discover_tests(UTStructure)

@@ -5,7 +5,6 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
-#include <unistd.h>    // getpid: a per-PROCESS mock tree (ctest runs each case as its own process, in parallel)
 #include <chrono>
 #include <functional>
 #include <string>
@@ -21,6 +20,7 @@ import qchem.Mesh;
 import qchem.Reporting;
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.Types;
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 
@@ -152,19 +152,18 @@ namespace
 //! RssAnon, and each entry of \a files is written under the cgroup mount (path relative to it, text).  Removed with the object.
 struct MockTree
 {
+    qchem::testsupport::ScratchDir scratch;   // the mock tree's home, removed with the object (kept on failure)
     std::filesystem::path root;
     MemorySources src;
     MockTree(const std::string& scope, double ownKB, const std::vector<std::pair<std::string,std::string>>& files)
-        : root(std::filesystem::temp_directory_path()/("qchem_memmock_"+std::to_string(getpid())))
+        : root(scratch.Path())
     {
-        std::filesystem::remove_all(root);
         src.proc=(root/"proc").string(); src.cgroup=(root/"cg").string();
         Put("proc/self/cgroup", "0::"+scope+"\n");
         Put("proc/self/status", "Name:\tUTCalculation\nRssAnon:\t"+std::to_string(long(ownKB))+" kB\nRssFile:\t  500000 kB\nRssShmem:\t       0 kB\n");
         Put("proc/meminfo", "MemTotal:       14000000 kB\nMemAvailable:    6000000 kB\n");
         for (const auto& [f, text] : files) Put("cg"+f, text);
     }
-    ~MockTree() {std::filesystem::remove_all(root);}
     void Put(const std::string& rel, const std::string& text)
     {
         const std::filesystem::path p=root/rel;
@@ -405,7 +404,8 @@ TEST(AuditFootprint, APilotThatCannotFitIsRefusedAtPrepare)
 //! where before it escaped them as a throw.
 TEST(AuditFootprint, ASavedStateThatNoLongerFitsIsRefusedAtTheRestartAndViewDoors)
 {
-    const std::string path=(std::filesystem::temp_directory_path()/("qchem_restartroom_"+std::to_string(getpid())+".h5")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("qchem_restartroom.h5");
     const auto mat=Materials::Get("Si_diamond");
     const Lattice_3D lat(*mat.cell, ivec3_t(1,1,1));
     const GaussianBasisRecipe recipe{.data=BasisSet::Gaussian::BasisSetData::SIPP_SR};

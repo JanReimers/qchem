@@ -41,6 +41,6 @@ target_include_directories(UTHamiltonian SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # 
 # qcHamiltonian supplies the production VWN_Correlation under test.
 # qcLattice_BS + qcChargeDensity + qcFactory: the moved tests build GPW / periodic densities / a hydrogen atom
 # basis as FIXTURES for the terms under test.  Siblings and leaves of qcHamiltonian, never anything above it.
-target_link_libraries(UTHamiltonian PRIVATE qcPW_TestFields qcHamiltonian qcLattice_BS qcChargeDensity qcFactory xc lapack blas gtest)
+target_link_libraries(UTHamiltonian PRIVATE qcPW_TestFields qcHamiltonian qcLattice_BS qcChargeDensity qcFactory xc lapack blas qcTesting gtest)
 
 qchem_discover_tests(UTHamiltonian)
