@@ -1,7 +1,7 @@
 # Grid ownership: a basis owns no integration grid (design note, lane S, 2026-12-21)
 
 **Status: RULED 2026-12-21 (§10: the user's answers verbatim; Q4 decided by the controller and lane S).  S1 BUILT 2026-12-21** (land138,
-§8); S2 DEFERRED 2026-12-22 (row V-PAIRLOOP-TOL-HOME, §6); S3 BUILT 2026-12-22 as the V_loc long store (§8); S3b, S4, S5 follow, one stage per landing.  It replaces the decorator plan in the side-session note
+§8); S2 DEFERRED 2026-12-22 (row V-PAIRLOOP-TOL-HOME, §6); S3 BUILT 2026-12-22 as the V_loc long store (§8); S3b BUILT 2026-12-22 (the r-grid object in qcMesh, user "11 C, go with qcMesh"; §8); S4, S5 follow, one stage per landing.  It replaces the decorator plan in the side-session note
 `lane-s-pilot-orbital-basis-design.md` (2026-12-20).  That plan asked the user to choose (a) a 50-override forwarding decorator or
 (b) a change to `Orbital_DFT_IBS`'s inheritance.  §4 below shows neither is needed.  The OOD-SOLID row is **V-GRID-HOME**.
 
@@ -289,7 +289,7 @@ panel|periodic, because S3 and S4 change a grid's home.
 | S1 | `FitRecipe` on the two hub faces and the whole set; every caller passes one; GPW's `cutoffFactor` assert → refusal | 0 movers; HubInterfaceAudit regenerated with the ruling | none (mechanical).  BUILT 2026-12-21, `lane-s-gridS1` |
 | S2 | the pair-loop tolerances leave `GaussianBasisRecipe::Make` (§6) | **S2 deferred, row V-PAIRLOOP-TOL-HOME** (controller 2026-12-22): no production reference remakes `mol`; the stages run S3 → S3b → S4 → S5 | `mol` remakes: already 0 in the census |
 | S3 | the raster registry, `CollocationRecipe`, the raster fit made from it, the engine on the orbital block keyed by recipe content; V_loc long by (recipe, β) | 0 movers; LONG builds = distinct ladders | **LONG 72 → 28**.  BUILT 2026-12-22 (lane-s-gridS3) AS THE LONG STORE ONLY, see "S3 as built" below |
-| S3b | the PW r-grid OBJECT leaves the PW classes: the registry builds one `PeriodicGridEvaluator` per (cell, dims) content from the ball's ANSWER (`FFTGrid()` stays as a value, renamed to say it answers, e.g. `RequiredRaster()`), and `PW_Grid_Evaluator` / `PlaneWaveFit_IBS` take it in their constructors (a fit built FROM a grid it is handed); `FitRecipe.raster` generalises to carry it for the PW family; the GPW ladder levels get theirs from the same registry. TOUCHES: `PlaneWave/Evaluators/Evaluator.C` (4 ctors), `PlaneWaveFit_IBS.C`, `PlaneWave/Imp/PlaneWave_IBS.C` (the two fit factories), `RasterLadder.C`; the PW integration tests that build a `PW_Grid_Evaluator` or `PlaneWaveFit_IBS` directly (`IntegrationTests/PW/{Model,NaF,Boxes,CsI}.C`) and the unit tests (`src/BasisSet/Lattice/tests/{PW_Fields,PlaneWave_FieldsUT,GPW_UT,RasterLadderUT}.C`, `src/Hamiltonian/tests/{PW_Terms,GGA_Raster}.C`) | 0 movers (same dims, same transforms); r-grid objects built = distinct (cell, dims) | PW route: one r-grid object per distinct ball instead of one per fit and per ladder level |
+| S3b | the PW r-grid OBJECT leaves the PW classes: the registry builds one `PeriodicGridEvaluator` per (cell, dims) content from the ball's ANSWER (`FFTGrid()` stays as a value, renamed to say it answers, e.g. `RequiredRaster()`), and `PW_Grid_Evaluator` / `PlaneWaveFit_IBS` take it in their constructors (a fit built FROM a grid it is handed); `FitRecipe.raster` generalises to carry it for the PW family; the GPW ladder levels get theirs from the same registry. TOUCHES: `PlaneWave/Evaluators/Evaluator.C` (4 ctors), `PlaneWaveFit_IBS.C`, `PlaneWave/Imp/PlaneWave_IBS.C` (the two fit factories), `RasterLadder.C`; the PW integration tests that build a `PW_Grid_Evaluator` or `PlaneWaveFit_IBS` directly (`IntegrationTests/PW/{Model,NaF,Boxes,CsI}.C`) and the unit tests (`src/BasisSet/Lattice/tests/{PW_Fields,PlaneWave_FieldsUT,GPW_UT,RasterLadderUT}.C`, `src/Hamiltonian/tests/{PW_Terms,GGA_Raster}.C`) | 0 movers (same dims, same transforms); r-grid objects built = distinct (cell, dims) | PW route: one r-grid object per distinct ball instead of one per fit and per ladder level.  BUILT 2026-12-22 (lane-s-gridS3b), see "S3b as built" below |
 | S4 | one orbital basis per point: `BuildPoint` splits into "orbital basis per point" and "collocation per recipe"; `CompareAtFixedD` and raised rounds stop calling `GPWFactory`; the KB point store (`SeparablePPStore`, row 288) is deleted, because KB is a lazy `Get` on the one orbital block | 0 movers; a short-tier twin of the census tallies (a small +U cell with a 2-round pilot) | **B 72 → 4, O 72 → 1 (or 4), KB 16 → 4**, S/T/local-PP short once per block |
 | S5 | the registry entry holds the built fit (δ and raster) per point set, so its ⟨ab|c⟩ / O3 tables survive across references (§2) | 0 movers; O3 builds per point set = blocks | δ-fit O3 builds per reference → per point set |
 
@@ -310,6 +310,27 @@ or a LONG cache there is never shared: S3 as specified would deliver none of its
 - S4 splits the orbital block from the collocation per recipe: the raster registry, `CollocationRecipe`, `FitRecipe.raster` and the
   `CollocationRecipeSource` face arrive there, where the shared orbital block can hold the engine; the KB and LONG stores then fold into
   that block (KB a lazy `Get`, LONG keyed by recipe content).
+
+**S3b as built (lane S, 2026-12-22): the r-grid object lives in qcMesh, and the point's registry reaches every fit.**
+- THE HOME (user ruling 2026-12-22, "11 C, go with qcMesh"): `PlaneWave::PeriodicGridEvaluator` became `qcMesh::RasterGrid`
+  (`src/Mesh/RasterGrid.C`), beside `qcMesh::Mesh`, with `qcMesh::RasterGridRegistry` (one object per (B, Ω, N) content; `Builds()` /
+  `Asks()`).  qcStructure links qcMesh, so the cell arrives as plain numbers (A, B, Ω): G = B m and r = A f are the products the cell's
+  own `ToCartesian` forms, so no point or G moved.  The grid ANNOUNCEMENT needs the cell's report formatting, so it moved to the owning
+  fit (`PW_Grid_Evaluator::AnnounceGrid`).  The lazy mesh build is now under a `once_flag` (the object is shared by threads and fits).
+- NOT A GLOBAL: the facade makes one registry per geometry point (`SolidCalculation::Imp::rasterGrids`, reset with the point) and hands
+  it down by `shared_ptr`; nothing in it is static.
+- `PW_Grid_Evaluator(ball, grid)` is built FROM the r-grid object (it throws on a null one, or one on another cell or raster);
+  `PW_Grid_Evaluator(ball, registry)` asks the registry for the ball's answer (`FFTGrid()`, name kept: controller 2026-12-22).
+  `PlaneWaveFit_IBS` takes the grid evaluator, so it holds the shared object too.
+- THE CARRIAGE.  GPW: `GPWParams::rasterGrids` to the ladder (`MakeRasterLadder` and the bare `tGPW_IBS` constructors DEMAND one).
+  Plane waves: `FitRecipe::rasterGrids` (non-owning, like `quad`); a plane-wave block's fit factories refuse a null one.  The plane-wave
+  whole set (`PW_BasisSet`, from `Lattice::Factory`, which now demands the registry) stamps its point's registry into every recipe it
+  forwards, so the Hamiltonian's fits, the seed's and the mixer's need no new argument.  No caller gets a private registry in silence:
+  a test that is its own point makes one and says so.
+- Gates: `RasterLadder.LaddersOnOneRegistryShareTheRGridObjectOfEachRaster` (builds = distinct rasters; a second ladder builds none and
+  holds the same objects; another ball builds only its new rasters; a registry changes no raster; no registry is refused) and the short
+  census twin `GPW_Si.Γ_PilotBuildsEachRasterGridOnce` (Si Γ pilot: asked 43, built 3).  `PilotCost` reports `rasterGridBuilds` /
+  `rasterGridAsks`.  0 movers expected (same rasters, same transforms).
 
 **What it buys, honestly.**  Before land130's threading, the census tallies were worth about 340 s of a 1674 s run (side note).
 After it, B is 26 s and LONG 23 s of a 490 s run, so the wall saving at 12 threads is about **40 s**.  The larger gains are:
