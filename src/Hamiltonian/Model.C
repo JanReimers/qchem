@@ -70,6 +70,15 @@ export namespace qchem::Hamiltonian
     //! The DFT \a m as its functional (LDA -> DiracVWN, PADE -> libxc 20, Xalpha -> SlaterXalpha at \a xalpha, PBE -> libxc GGA {101,130},
     //! PBEsol -> {116,133}, BLYP -> {106,131}, PBE0 -> PBE's ids at exactExchange 1/4).  THROWS for a non-DFT model.
     XCFunctional ModelToXC(Model m, double xalpha=2.0/3.0);
+    //! \brief The LDA's CORRELATION, an option under its literature name (user's standing "options experts recognize" preference; added
+    //! for policy.qeCompat 2026-12-22, doc/Records/QECompatInventory.md).  \c VWN5 (Vosko-Wilk-Nusair 1980, our default: Dirac + VWN5, in
+    //! house); \c PZ81 (Perdew-Zunger 1981, libxc LDA_C_PZ id 9 on libxc's Dirac exchange): pw.x's "LDA" ('sla+pz'), CP2K's PZ81.
+    enum class LDACorrelation { VWN5, PZ81 };
+    std::string Name(LDACorrelation);                                     //!< "VWN5" | "PZ81", as a deck spells it
+    std::optional<LDACorrelation> LDACorrelationFromName(const std::string&);   //!< the inverse; empty for a name no option has
+    //! \a m's functional with the LDA correlation \a c: \a c changes \c Model::LDA only (VWN5 = \c ModelToXC(m)); any other model with a
+    //! \a c other than VWN5 THROWS (the setups refuse that first: the correlation names LDA's, another model carries its own).
+    XCFunctional ModelToXC(Model m, double xalpha, LDACorrelation c);
     //! The model's NAME, as decks, the facades' reports, saved states and a GUI spell it ("LDA", "PADE", "Xalpha", "HF", ...).
     std::string Name(Model);
     //! The inverse of \c Name (exact spelling); empty for a name no model has -- the caller refuses it, naming the choices.

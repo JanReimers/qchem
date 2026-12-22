@@ -580,6 +580,26 @@ TEST(Deck, PolicyRecordsOnlyWhatWasStatedSoTheUmbrellaStillMeansWhatItSays)
     EXPECT_TRUE(viaSet.solid.policy.cp2kCompat); EXPECT_TRUE(viaSet.solid.policy.beckeXC.value_or(false)) << "--set policy.<route> states it";
 }
 
+// policy.qeCompat (user ruling 2026-12-22): recorded only when stated (an older record reloads unchanged), and refused beside cp2kCompat
+// with the reason and the fix.
+TEST(Deck, QECompatAndTheLDACorrelationAreRecordedWhenStated)
+{
+    RunOptions o;
+    EXPECT_FALSE(deck::ToJson(o).at("solid").at("policy").contains("qeCompat")) << "unstated: not written";
+    deck::FromJson(json{{"solid",json{{"policy",{{"qeCompat",true}}}}}}, o);
+    EXPECT_TRUE(o.solid.policy.qeCompat);
+    EXPECT_EQ(deck::ToJson(o).at("solid").at("policy"), json({{"cp2kCompat",false},{"qeCompat",true}}));
+    RunOptions both;
+    try { deck::FromJson(json{{"solid",json{{"policy",{{"cp2kCompat",true},{"qeCompat",true}}}}}}, both); ADD_FAILURE() << "both umbrellas ran"; }
+    catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find("To fix this"), std::string::npos) << e.what(); }
+    // xc.ldaCorrelation (the LDA's correlation, by its literature name): written only when stated, read back, an unknown name refused.
+    RunOptions pz; deck::FromJson(json{{"xc",{{"ldaCorrelation","PZ81"}}}}, pz);
+    EXPECT_EQ(pz.ldaCorrelation, Hamiltonian::LDACorrelation::PZ81);
+    EXPECT_EQ(deck::ToJson(pz).at("xc").at("ldaCorrelation"), "PZ81");
+    EXPECT_FALSE(deck::ToJson(RunOptions{}).at("xc").contains("ldaCorrelation")) << "unstated: not written (the umbrella re-decides it)";
+    EXPECT_THROW(deck::FromJson(json{{"xc",{{"ldaCorrelation","PW92"}}}}, pz), std::runtime_error);
+}
+
 // ---- D-ENV 6d.1: eV in the file / a.u. in RAM, basis trim+autoTrim, saved states with lineage ----
 TEST(Deck, UIsEvInTheFileAndAtomicUnitsInRamAndTheRecordReproducesTheBits)
 {
