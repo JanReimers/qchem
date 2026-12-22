@@ -30,6 +30,7 @@ import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands it
 import qchem.Symmetry.Factory;                         // BlochFactory (the shared-KB gate's blocks through the primary ctor)
 import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // MakeRasterLadder (ditto: one ladder per block, different balls)
 import qchem.BasisSet.Gaussian.Lattice.SeparablePPStore; // the run's shared KB matrices (OpenWork row 288)
+import qchem.BasisSet.Gaussian.Lattice.LocalPPLongStore; // the point's shared V_loc long matrices (GridOwnershipDesign S3)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 using namespace qchem;
@@ -329,4 +330,43 @@ TEST(GPW_Force, ABlockOverTheRunsMolecularBasisReadsTheRunsKBMatricesFromTheStor
     chmat_t sum=blazem::zeroH<dcmplx>(n);
     for (const auto& [l,m] : byL) sum+=m;
     for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) EXPECT_EQ(dcmplx(sum(i,j)), dcmplx(Href(i,j))) << "lumped == the sum of the stored channels";
+}
+
+// THE SHARED V_loc LONG MATRICES (GridOwnershipDesign S3): the point's store keys a V_long matrix by its assembly's CONTENT, so a basis whose
+// V_long levels repeat another's over the same molecular basis builds nothing, and one on other levels builds its own.  Every matrix read
+// from the store is exactly the one a block without a store builds.
+TEST(GPW_Force, AStoredLocalPPLongMatrixIsSharedByContentAndIsTheOneABlockBuilds)
+{
+    const auto gth=Pseudopotential::GetGTH("Si","LDA",4);
+    const UnitCell cell=CellOf();
+    const auto mol=Mol(cell);
+    const auto store=std::make_shared<BasisSet::Gaussian::LocalPPLongStore>();
+    const auto irrep=Symmetry::BlochFactory(kMesh, kIndex);
+    auto block=[&](double ecut, std::shared_ptr<BasisSet::Gaussian::LocalPPLongStore> s)
+    {
+        return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol,
+                                         BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=ecut}),
+                                         BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
+                                         nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{},
+                                         nullptr, s);
+    };
+    auto vLong=[&](const GPW_IBS& b) {const BasisSet::Orbital_PP_IBS<dcmplx>& pp=b; return pp.MakeSpeciesFieldMatrix(&cell, gth.local, BasisSet::FieldRange::Long);};
+    const auto run=block(6.0, store), twin=block(6.0, store), finer=block(12.0, store), own6=block(6.0, nullptr), own12=block(12.0, nullptr);
+    const chmat_t Hrun=vLong(*run);
+    EXPECT_EQ(store->Builds(), 1u) << "the run's block fills the store";
+    const chmat_t Htwin=vLong(*twin);
+    EXPECT_EQ(store->Builds(), 1u) << "a second basis on the same V_long levels builds no matrix of its own";
+    const chmat_t Hfiner=vLong(*finer);
+    EXPECT_EQ(store->Builds(), 2u) << "a basis on another ball has other V_long levels: its own matrix";
+    EXPECT_EQ(store->Asks(), 3u);
+    const chmat_t H6=vLong(*own6), H12=vLong(*own12);
+    const size_t n=H6.rows();
+    ASSERT_EQ(Hrun.rows(), n);
+    for (size_t i=0;i<n;i++)
+        for (size_t j=i;j<n;j++)
+        {
+            EXPECT_EQ(dcmplx(Hrun(i,j)),   dcmplx(H6(i,j)))  << "the stored matrix is the one a block builds: bit-identical (" << i << "," << j << ")";
+            EXPECT_EQ(dcmplx(Htwin(i,j)),  dcmplx(H6(i,j)))  << "the twin reads the run's matrix (" << i << "," << j << ")";
+            EXPECT_EQ(dcmplx(Hfiner(i,j)), dcmplx(H12(i,j))) << "the finer basis reads its own (" << i << "," << j << ")";
+        }
 }

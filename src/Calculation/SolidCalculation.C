@@ -630,7 +630,8 @@ public:
     //! (the run's rounds, the references, a band path): one per geometry point, handed to all of them (user 2026-12-20: no new f per reference).
     struct RasterPilotCost { int rounds=0; size_t reconvergeIterations=0; bool settled=false; bool statedOver=false; size_t xcQuadratureBuilds=0;
                              size_t phiBuilds=0, gradBuilds=0, imageBuilds=0, retiredPhiStoresAlive=0;
-                             size_t hubbardSetBuilds=0, a1SetBuilds=0; };
+                             size_t hubbardSetBuilds=0, a1SetBuilds=0;
+                             size_t vlocLongBuilds=0, vlocLongAsks=0; };   //!< the point's V_loc long store (GridOwnershipDesign S3): matrices built / asked
     RasterPilotCost PilotCost() const;
     //! \brief THE EGG-BOX GATE (doc/GridEpsilonPlan.md §5 verdict 5): every atom translated rigidly by \a shift (bohr), basis and Hamiltonian
     //! rebuilt there (the molecular basis remade from the setup's frozen recipe), the SAME AO density matrix restored (a rigid

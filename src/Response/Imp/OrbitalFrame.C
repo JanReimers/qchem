@@ -98,6 +98,51 @@ OrbitalFrame<T>::ToAO(const BlockPairs& dD, std::shared_ptr<const Symmetry::Sele
     return ChargeDensity::AO_TransitionDensity_Factory<T>(std::move(out), std::move(rule));
 }
 
+template <class T> std::unique_ptr<ChargeDensity::TransitionDensity<T>>
+OrbitalFrame<T>::ToAO(const BlockPairs& up, const BlockPairs& dn, std::shared_ptr<const Symmetry::SelectionRule> rule) const
+{
+    const std::vector<size_t> p=itsRef.Partners(*rule);
+    if (up.m.size()!=itsBlocks.size() || dn.m.size()!=itsBlocks.size())
+        throw std::invalid_argument("OrbitalFrame::ToAO (spin-resolved): one matrix per block and spin");
+    std::vector<ChargeDensity::TransitionBlock<T>> out;
+    out.reserve(2*itsBlocks.size());
+    for (size_t b=0;b<itsBlocks.size();b++)
+    {
+        const auto& f=itsBlocks[b];
+        if (f.irrep.ms!=Spin::None)
+        {
+            std::ostringstream os;
+            os << "OrbitalFrame::ToAO (spin-resolved): block " << f.irrep << " already resolves spin -- a Polarized frame's own blocks carry "
+                  "the spin-polarising rotations";
+            throw std::logic_error(os.str());
+        }
+        if (p[b]!=b) throw std::logic_error("OrbitalFrame::ToAO (spin-resolved): q = 0 only (every block paired with itself)");
+        for (const auto& [s, dD] : {std::pair<Spin, const cmat_t*>{Spin::Up, &up.m[b]}, {Spin::Down, &dn.m[b]}})
+        {
+            const cmat_t M=itsRef.Weight(b)*Complexify(f.C)*(*dD)*blazem::ctrans(Complexify(f.C));   // the BZ weight: see ToAO above
+            const Irrep ir=f.bs->GetIrrep(s);
+            const hmat_t<T> H=HermitianAO<T>(M, ir);
+            mat_t<T> A(M.rows(), M.columns());
+            for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) A(i,j)=H(i,j);
+            out.push_back({ir, ir, f.bs, f.bs, A, f.S});
+        }
+    }
+    return ChargeDensity::AO_TransitionDensity_Factory<T>(std::move(out), std::move(rule));
+}
+
+template <class T> BlockPairs OrbitalFrame<T>::ToMO(const Hamiltonian::TransitionFock<T>& dF, const Spin& s) const
+{
+    BlockPairs X;
+    X.m.reserve(itsBlocks.size());
+    for (const auto& f : itsBlocks)
+    {
+        const Irrep ir=f.bs->GetIrrep(s);
+        const cmat_t F=Complexify(dF.Matrix(ir, ir));
+        X.m.push_back(cmat_t(blazem::ctrans(Complexify(f.C))*F*Complexify(f.C)));
+    }
+    return X;
+}
+
 template <class T> BlockPairs OrbitalFrame<T>::ToMO(const Hamiltonian::TransitionFock<T>& dF, const Symmetry::SelectionRule& rule) const
 {
     const std::vector<size_t> p=itsRef.Partners(rule);

@@ -167,6 +167,16 @@ TEST(AtomSetup, ACoulombFitFileIsRefused)
     EXPECT_EQ(r.Error().policy, "ForeignOption");
 }
 
+// The per-iteration λmin column reads a molecule's orbital Hessian (MinimumCheckPlan M3b); the radial atom's is M7, so a stated column is
+// refused by name, never silently dropped.
+TEST(AtomSetup, TheLambdaMinColumnIsRefused)
+{
+    RunOptions o; o.lambdaMinColumn=true;
+    const auto r=AtomSetup::Admit(Atom(8), o);
+    ASSERT_FALSE(r);
+    EXPECT_EQ(r.Error().policy, "ForeignOption");
+}
+
 // POLICY DiracSeed (CleanCode D-DHF-SAD-ASSERT): DHF's exact exchange needs the density MATRIX, and a matrix-free seed is bootstrapped through a
 // NON-relativistic LDA sibling a Dirac basis does not have.  A stated SAD / IonicSAD under DHF is REFUSED at setup, naming the seed to state
 // (it was an assert in the SCFIterator, dead in Release).  The matrix-backed seeds run, and DE1 reads no density, so its seed is not judged.

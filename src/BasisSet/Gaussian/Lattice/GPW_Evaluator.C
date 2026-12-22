@@ -24,6 +24,7 @@ export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // the typed tole
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;    // GpwRasterLadder: the density grid + its levels, shared by every block (V-BS-RASTER)
 export import qchem.BasisSet.PlaneWave.Evaluators; // PlaneWave::PW_Grid_Evaluator + RasterFields
                                                        // (re-exported: RasterFields is a public knob; the raster itself is GPWTolerances::rasterX, C2 step 3)
+export import qchem.BasisSet.Gaussian.Lattice.LocalPPLongStore;   // the point's shared V_loc long matrices (MakeLocalPPLong's store)
 export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;   // LatticeScreener + MakeLatticeScreener: the ctor's injected screener (V-SCREENER-ON-BASIS)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;       // Gaussian::LatticeSum1E (the periodic-1E capability we call)
 import qchem.BasisSet.Orbital_PP_IBS;              // SpeciesRadialField / SpeciesProjectorSet(_R): the species-field arguments (V1.2)
@@ -208,7 +209,11 @@ public:
                             FieldRange part=FieldRange::Full) const;
     //! \brief The LONG-range (softened-Coulomb) local-PP matrix \f$\langle i|V_{long}|j\rangle\f$, folded into
     //! the Hartree Poisson by \c PW_Hartree (doc/GPWPlan.md 0e-PP).  Convenience for \c MakeLocalPP(Long).
-    chmat_t MakeLocalPPLong(const Structure* cl, const SpeciesRadialField& loc) const;
+    //! \param store  the point's shared V_loc long matrices (GridOwnershipDesign S3): when non-null the matrix is looked up by the
+    //!               assembly's CONTENT (\c LocalPPLongContent) under \a block, and built only on a miss.  null = build here.
+    //! \param block  the asking block's key within the store (its symmetry ordering key and label); unused without a store.
+    chmat_t MakeLocalPPLong(const Structure* cl, const SpeciesRadialField& loc, LocalPPLongStore* store=nullptr,
+                            const std::string& block={}) const;
     //! \brief The SHORT-range (compact poly \f$\times\f$ Gaussian) local-PP matrix \f$\langle i|V_{short}|j\rangle\f$.
     //! ANALYTIC when the model exposes its short part in closed Gaussian form (\c SpeciesRadialField_Gaussian): a
     //! lattice-summed 3-centre \c Overlap3C (\c LatticeSum1E::MakeLocalGaussian), NO grid sweep -- the
@@ -480,6 +485,10 @@ private:
     //! harmonic pair routing (\c StaticFieldRoute), a G-space field put on every level, and the gather on that routing.
     struct LongPPAssembly { RasterLevels lad; StaticFieldRoute route; };
     LongPPAssembly MakeLongPPAssembly(double beta) const;
+    //! The CONTENT of a V_long assembly: everything \c GatherLongPP and \c LongPPFields read beyond the block (each level's raster, cutoff
+    //! and G count, the routing, the screener, the fold group, the sites).  The \c LocalPPLongStore key (GridOwnershipDesign S3).
+    std::string LocalPPLongContent(const LongPPAssembly& a, const Structure* cl) const;
+    chmat_t BuildLocalPPLong(const LongPPAssembly& a, const Structure* cl, const SpeciesRadialField& loc) const;   //!< the gather itself
     //! \a Vt on each level's {G} (dG = 0 dropped by the caller's closure); \a symmetric folds by the run's density group (only for a field
     //! with the group's symmetry: V_long itself, never a derivative field).
     std::vector<rvec_t> LongPPFields(const LongPPAssembly& a, const std::function<dcmplx(const ivec3_t&)>& Vt, bool symmetric) const;
