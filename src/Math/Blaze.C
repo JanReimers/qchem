@@ -1,6 +1,4 @@
 // File: Common/Convert.C
-module;
-#include <cassert>     // NarrowExact's exactness assert
 export module qchem.Blaze;
 import std.compat;   // std::conj (conjs below; blaze::conj is NOT scalar conjugation), <utility>, <type_traits> (NarrowExact)
 export import qchem.Blaze.Core;   // Blaze has ONE owner (BlazeCore.C)
@@ -18,16 +16,14 @@ export namespace qchem::blazem
         return z;
     }
 
-    // Hermitian counterpart of zero(): an NxN zeroed hmat_t (SymmetricMatrix for real T,
-    // HermitianMatrix for complex T).  A zero matrix is trivially Hermitian, so the per-column
-    // scalar zeroing keeps the adaptor's invariant.
     //! \brief EXACT narrow of a Hermitian complex matrix to scalar \a U: identity for \c dcmplx, and for
-    //! \c double the real part with the imaginary part ASSERTED bitwise zero.
+    //! \c double the real part with the imaginary part CHECKED bitwise zero (throws std::logic_error otherwise).
     //!
     //! The real-TRIM-block faces need it (doc/RealComplexPlan.md Step 3c): at a TRIM k every Bloch phase is
     //! exactly ±1, so a complex-assembled block's imaginary part is 0.0 EXACTLY, not merely small -- and the
-    //! assert is what keeps that a THEOREM rather than a hope (gate:
-    //! \c GPW.TRIM_RealBlockMatchesComplexBitwise).
+    //! check is what keeps that a THEOREM rather than a hope (gate: \c GPW.TRIM_RealBlockMatchesComplexBitwise).  It was an
+    //! assert, dead in Release, where a non-zero imaginary part was dropped silently; one compare per element beside the copy
+    //! (once per block, not in a hot loop; qcMath review M7).
     //!
     //! It lives here because it now has THREE call sites in two libraries -- \c qcHamiltonian's periodic
     //! terms, the XC quadrature engine, and \c BasisSet::Lattice::ToScalar -- which is exactly the
@@ -43,13 +39,17 @@ export namespace qchem::blazem
             for (size_t i=0;i<m.rows();i++)
                 for (size_t j=i;j<m.columns();j++)
                 {
-                    assert(std::imag(m(i,j))==0.0 && "NarrowExact: imaginary part must be EXACTLY zero");
+                    if (std::imag(m(i,j))!=0.0)
+                        throw std::logic_error("blazem::NarrowExact: element ("+std::to_string(i)+","+std::to_string(j)+") has imaginary part "
+                                               +std::to_string(std::imag(m(i,j)))+"; a real narrow needs it EXACTLY zero");
                     r(i,j)=std::real(m(i,j));
                 }
             return r;
         }
     }
 
+    //! Hermitian counterpart of zero(): an NxN zeroed hmat_t (SymmetricMatrix for real T, HermitianMatrix for complex T).  A zero
+    //! matrix is trivially Hermitian, so the per-column scalar zeroing keeps the adaptor's invariant.
     template <typename T> hmat_t<T> zeroH(size_t N)
     {
         hmat_t<T> z(N);

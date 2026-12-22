@@ -6,12 +6,12 @@
 #include <fstream>
 #include <functional>
 #include <stdexcept>
-#include <unistd.h>
 #include <string>
 #include <vector>
 
 import qchem.StructureData;
 import qchem.Types;
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 namespace SD=qchem::StructureData;
@@ -65,14 +65,13 @@ namespace
 {
 struct TempLibrary
 {
+    qchem::testsupport::ScratchDir scratch;   // the library file's home, removed with the object (kept on failure)
     std::string path;
     SD::LibraryFile file;
     explicit TempLibrary(SD::Layer l=SD::Layer::User)
-        : path((std::filesystem::temp_directory_path() / ("qchem-ut-materials-"+std::to_string(::getpid())+"-"+std::to_string(++n)+".json")).string())
+        : path(scratch.File("materials.json"))
         , file{l, path}
-    { std::filesystem::remove(path); }
-    ~TempLibrary() { std::filesystem::remove(path); }
-    static inline int n=0;
+    {}
 };
 const char* kRocksalt=R"({"comment": "an import", "lattice": {"vectors_bohr": [[0,4,4],[4,0,4],[4,4,0]]},
                           "atoms": [{"el":"Mg","frac":[0,0,0]},{"el":"O","frac":[0.5,0.5,0.5]}], "provenance": {"source":"x.cif"}})";

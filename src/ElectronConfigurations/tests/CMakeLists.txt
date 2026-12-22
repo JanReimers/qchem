@@ -18,6 +18,6 @@ target_include_directories(UTElConfig PRIVATE
     ${QCHEM_GTEST_INCLUDE}
 )
 
-target_link_libraries(UTElConfig PRIVATE qcElConfig gtest)
+target_link_libraries(UTElConfig PRIVATE qcElConfig qcTesting gtest)
 
 qchem_discover_tests(UTElConfig)

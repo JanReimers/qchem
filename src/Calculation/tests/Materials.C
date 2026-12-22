@@ -6,7 +6,6 @@
 // reaches the atoms.  A lattice constant in the file that drifts moves an anchor -- these tests do not pin
 // the constants themselves (the anchored SCF tests do), only that the file says what the tests expect.
 #include <filesystem>
-#include <unistd.h>    // getpid: a per-process user library file (sweeps run side by side)
 #include "gtest/gtest.h"
 #include <set>
 #include <stdexcept>
@@ -18,6 +17,7 @@ import qchem.StructureData;   // SaveMaterial, GetCellEntry: the user layer
 import qchem.CrystalFiles;   // an imported entry IS an entry: it runs through Inline
 import qchem.Pseudopotential.Set;
 import qchem.Types;
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 namespace M=qchem::Materials;
@@ -149,8 +149,9 @@ TEST(Materials, AnImportedCrystalIsAnInlineMaterial)
 // material of the user's own enters it as the entry itself -- which Inline takes, provenance and all -- and Get refuses its name.
 TEST(Materials, AUserMaterialRunsInlineNeverByName)
 {
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
     const StructureData::LibraryFile mine{StructureData::Layer::User,
-                                          (std::filesystem::path(testing::TempDir()) / ("qchem-ut-calc-materials-"+std::to_string(::getpid())+".json")).string()};  // per process
+                                          scratch.File("materials.json")};
     std::filesystem::remove(mine.path);
     StructureData::SaveMaterial(mine, "NaF_mine", R"({"lattice":{"vectors_bohr":[[0,4.365,4.365],[4.365,0,4.365],[4.365,4.365,0]]},"atoms":[{"el":"Na","frac":[0,0,0]},{"el":"F","frac":[0.5,0.5,0.5]}],"provenance":{"source":"NaF.cif"}})");
     try { (void)Materials::Get("NaF_mine"); ADD_FAILURE() << "a user material ran by name"; }

@@ -9,6 +9,13 @@ target_sources(qcMath PRIVATE
     Imp/PointSampling.C
     Imp/GaussianSlater.C
     Imp/Smearing.C
+    Imp/SpecialFunctions.C  # the spherical Bessel / Legendre bodies (qcMath review M5)
+    Imp/NUFFT.C         # the type-2 NUFFT plan bodies (qcMath review M6)
+    Imp/Angular.C       # the solid-harmonic generators (M6)
+    Imp/SolidHarmonics.C  # RealYlm, YlmCartesian, MultiplyR2 (M6)
+    Imp/DIIS.C          # the DIIS bordered-system solve (M6)
+    Imp/Matrix3D.C      # SymEigen3 (M6)
+    Imp/FFT.C           # the FFT bodies: PocketFFT stays out of the qchem.FFT BMI
     Imp/Projections.C   # the projections record's out-of-line bodies (HeldBytes)
     Imp/BlasProducts.C  # the explicit BLAS products (cblas_*)
     )
@@ -48,7 +55,7 @@ set_property(TARGET qcMath PROPERTY CXX_STANDARD 23)
 target_compile_definitions(qcMath PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 
 target_include_directories(qcMath PRIVATE
-    ${QCHEM_POCKETFFT_DIR}   # pocketfft_hdronly.h (qchem.FFT mixed-radix engine)
+    ${QCHEM_POCKETFFT_DIR}   # pocketfft_hdronly.h (Imp/FFT.C only: the mixed-radix engine)
 )
 target_include_directories(qcMath SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(qcMath PUBLIC)

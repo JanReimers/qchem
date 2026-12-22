@@ -72,6 +72,21 @@ TEST(PPFittedFunctional, TheModelNamesRoundTripAndPadeIsLibxcTeter93)
 }
 
 // The comparison is on LIBXC IDS, never on names across schemes (user 2026-11-12): the CP2K name only labels the fit.
+// THE LDA CORRELATION OPTION (lane H 2026-12-22, for policy.qeCompat): VWN5 is the LDA as before; PZ81 is Dirac + libxc LDA_C_PZ (id 9),
+// whose canonical identity is {1, 9}; any other model refuses a non-default LDA correlation.
+TEST(PPFittedFunctional, TheLDACorrelationOptionIsVWN5OrPZ81)
+{
+    using Hamiltonian::LDACorrelation;
+    EXPECT_EQ(Hamiltonian::ModelToXC(Model::LDA, 2.0/3.0, LDACorrelation::VWN5), Hamiltonian::ModelToXC(Model::LDA));
+    const auto pz=Hamiltonian::ModelToXC(Model::LDA, 2.0/3.0, LDACorrelation::PZ81);
+    EXPECT_EQ(Hamiltonian::LibxcIDs(pz), (std::vector<int>{1,9}));
+    EXPECT_NE(Hamiltonian::Describe(pz).find("PZ81"), std::string::npos) << Hamiltonian::Describe(pz);
+    EXPECT_THROW((void)Hamiltonian::ModelToXC(Model::PBE, 2.0/3.0, LDACorrelation::PZ81), std::invalid_argument);
+    EXPECT_EQ(Hamiltonian::ModelToXC(Model::PBE, 2.0/3.0, LDACorrelation::VWN5), Hamiltonian::ModelToXC(Model::PBE));
+    for (LDACorrelation c : {LDACorrelation::VWN5, LDACorrelation::PZ81}) EXPECT_EQ(Hamiltonian::LDACorrelationFromName(Hamiltonian::Name(c)), c);
+    EXPECT_FALSE(Hamiltonian::LDACorrelationFromName("PW92").has_value());
+}
+
 TEST(PPFittedFunctional, TheFitAndTheRunCompareAsLibxcIDs)
 {
     EXPECT_EQ(Hamiltonian::LibxcIDs(Hamiltonian::ModelToXC(Model::LDA)),  (std::vector<int>{1, 7}))  << "Dirac (LDA_X) + VWN5 (LDA_C_VWN)";

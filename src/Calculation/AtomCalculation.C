@@ -34,6 +34,7 @@ export import qchem.Response;       // Reference, OrbitalFrame: the within-block
 import qchem.Orbitals;              // Orbital, Orbitals
 import qchem.ChargeDensity;         // rDM_CD
 import qchem.ChargeDensity.Seed;    // SeedStrategy
+import qchem.MinimumCheckPolicy;           // policy::MinimumCheckReading: CheckMinimum / StepOffSaddle (M7)
 import qchem.MoleculeCalculation;           // reuse AcceleratorOptions (read-only; does NOT modify MoleculeCalculation)
 export import qchem.RunOptions;             // RunOptions: the one options tree (V-FACADE-PARITY P0b-2)
 export import qchem.AtomSetup;              // AtomSetup: the run setup an AtomCalculation is built from (V-FACADE-PARITY P1)
@@ -171,6 +172,11 @@ private:
     //!@{
     //! One stage: the recipe's report, the graph (\c Prepare's, reused once, else rebuilt), the SCF, the grid pilot, the result line.
     bool RunStage(const SCFParams& params) override;
+    //! POLICY MinimumCheck on an atom (doc/MinimumCheckPlan.md M7): ON by default, as a molecule's (user rulings 2026-12-20 and "no odd
+    //! man out across kinds", 2026-12-17): the internal check within each l block, then the external RHF -> UHF check on a minimum.
+    std::optional<policy::MinimumCheckReading> CheckMinimum(const SCFParams& params) override;
+    //! M4 on an atom: rotate along the soft direction (within each l block, the occupations kept), hand the density to the next stage.
+    bool StepOffSaddle(const policy::MinimumCheckReading& r, const SCFParams& params, size_t kick) override;
     //! A schedule's stage (P4): on ITS accelerator (\c Auto: the setup's), admitted through the setup's door (\c AdmitAccelerator), under
     //! the setup's recipe (\c AdmitStageRecipe refuses another), from the density the last stage reached once any SCF has run.  Stage 0 of
     //! a \c Prepare'd graph runs on that graph when its accelerator is the one it was built on, else on a rebuild from the same start.

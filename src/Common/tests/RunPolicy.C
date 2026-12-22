@@ -94,6 +94,37 @@ TEST(RunPolicy, StatedFalseCountsAsStated)
     EXPECT_EQ(p.Spec(), spec) << "the policy remembers what was STATED (the record's `policy` block)";
 }
 
+// THE QE UMBRELLA (user ruling 2026-12-22, doc/Records/QECompatInventory.md): a route with a pw.x setting takes QE's value, a route with
+// none (a CP2K-only exact-math acceleration) keeps the qchem default, and a stated route still wins.
+TEST(RunPolicy, QECompatTakesQEsValueWhereQEHasOneAndTheQchemDefaultElsewhere)
+{
+    RunPolicySpec spec; spec.qeCompat=true;
+    const RunPolicy p(spec), plain;
+    EXPECT_TRUE (p.QECompat());
+    EXPECT_FALSE(p.CP2KCompat());
+    EXPECT_FALSE(p.BeckeXC())            << "pw.x integrates V_xc on its uniform FFT grid";
+    EXPECT_TRUE (p.HubbardEigen())       << "QE's simplified Dudarev form is rotationally invariant";
+    EXPECT_TRUE (p.SymmetryImposition()) << "pw.x uses symmetry: the caller's choice stands";
+    for (const Deviation& d : p.Deviations())
+    {
+        EXPECT_FALSE(d.stated) << d.knob;
+        const bool qchemDefault=[&]{ for (const Deviation& q : plain.Deviations()) if (std::string(q.knob)==d.knob) return q.value; return !d.value; }();
+        if (d.qeValue) EXPECT_EQ(d.value, *d.qeValue) << d.knob << ": QE has a setting, so the umbrella takes it";
+        else           EXPECT_EQ(d.value, qchemDefault) << d.knob << ": no pw.x setting, so the qchem default";
+    }
+    EXPECT_NE(p.Banner().find("policy.qeCompat=1"), std::string::npos);
+
+    RunPolicySpec stated=spec; stated.beckeXC=true;
+    EXPECT_TRUE(RunPolicy(stated).BeckeXC()) << "a stated route wins over qeCompat, as over cp2kCompat";
+}
+
+// Both umbrellas cannot hold: the deck refuses the pair by name, and a spec built in code that asks for both is a broken invariant.
+TEST(RunPolicy, CP2KCompatAndQECompatTogetherThrow)
+{
+    RunPolicySpec spec; spec.cp2kCompat=true; spec.qeCompat=true;
+    EXPECT_THROW(RunPolicy{spec}, std::invalid_argument);
+}
+
 // ---- D-THREADS: the ONE thread-count rule (qchem.Parallel) ----
 #include "gtest/gtest.h"
 import qchem.Parallel;

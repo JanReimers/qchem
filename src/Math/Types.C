@@ -7,7 +7,6 @@ export import std.compat;
 import qchem.Blaze.Core;   // Blaze has ONE owner (BlazeCore.C); the aliases below name its exported types
 export import qchem.Vector3D;
 export import qchem.Matrix3D;   // fixed 3x3 (brings Vector3D too)
-export import qchem.Matrix2D;   // brings in Vector2D too (fixed 2x2 / 2-vector)
 
 export
 {
@@ -20,8 +19,6 @@ using dcmplx=std::complex<double>;
 
 template <typename T> using vec3_t = qchem::Vector3D<T>;
 template <typename T> using mat3d_t = qchem::Matrix3D<T>;
-template <typename T> using vec2_t = qchem::Vector2D<T>;
-template <typename T> using mat2d_t = qchem::Matrix2D<T>;
 template <typename T> using  mat_t = blaze::DynamicMatrix<T,blaze::columnMajor>;
 template <typename T> using smat_t = blaze::SymmetricMatrix<mat_t<T>>;
 template <typename T> using hmat_t = std::conditional_t<
@@ -32,7 +29,6 @@ template <typename T> using  vec_t = blaze::DynamicVector<T>;
 template <typename T> using  row_t = blaze::DynamicVector<T,blaze::rowVector>;
 template <typename T> using  col_t = blaze::DynamicVector<T,blaze::columnVector>;
 template <typename T> using vec3vec_t = vec_t<vec3_t<T>>;
-template <typename T> using vec3mat_t = mat_t<vec3_t<T>>;
 
 using  rvec_t= vec_t<double>;
 using  ivec_t= vec_t<int>;
@@ -45,8 +41,6 @@ using rvec3_t=vec3_t<double>;
 using rmat3d_t=mat3d_t<double>;    // fixed 3x3 matrix (e.g. inertia tensor, unit cell, rotations)
 using rvec3vec_t=vec3vec_t<double>;
 using ivec3_t = vec3_t<int>;
-using rvec2d_t=vec2_t<double>;     // fixed 2-vector (e.g. LAPW matching coefficients)
-using rmat2d_t=mat2d_t<double>;    // fixed 2x2 matrix (e.g. LAPW {u,udot}-basis blocks)
 
 // Complex (dcmplx) counterparts of the real aliases above, for plane-wave / Bloch work.
 // Hermitian (chmat_t), not symmetric: a complex-symmetric matrix is rarely physical, whereas
