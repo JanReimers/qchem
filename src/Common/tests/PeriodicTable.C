@@ -5,9 +5,9 @@
 #include <fstream>
 #include <iomanip>
 #include <nlohmann/json.hpp>
+#include <ranges>
 
 import qchem.PeriodicTable;
-import qchem.Types;
 using namespace qchem;
 
 class PeriodicTableTests : public ::testing::Test
@@ -28,7 +28,7 @@ TEST_F(PeriodicTableTests,DumpToCSV)
 {
     PeriodicTableSaito pt;
     std::vector<ElementRecord> recs;
-    for (size_t Z:iv_t(1,92+1))
+    for (size_t Z:std::views::iota(size_t{1},size_t{92+1}))
     {
         size_t NUnp=static_cast<size_t>(pt.GetNumUnpairedElectrons(Z));
         size_t MaxL=static_cast<size_t>(pt.GetMaxL(Z));

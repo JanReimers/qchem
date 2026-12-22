@@ -1,4 +1,4 @@
-// File: src/Common/tests/SpecialFunctions.C  qchem.SpecialFunctions::SphericalBessel against a hard-coded reference table.
+// File: src/Math/tests/SpecialFunctions.C  qchem.SpecialFunctions::SphericalBessel against a hard-coded reference table.
 //
 // The table is the project's own oracle for j_l (user, 2026-11-24: "UT our own SphericalBessel against a hard coded table of known
 // values"); libc++ ships no std::sph_bessel, so no test may lean on the standard library's.

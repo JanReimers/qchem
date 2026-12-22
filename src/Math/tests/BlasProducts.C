@@ -1,4 +1,4 @@
-// File: src/Common/tests/BlasProducts.C  qchem.BlasProducts (qcMath): the explicit BLAS products against the plain Blaze product.
+// File: src/Math/tests/BlasProducts.C  qchem.BlasProducts (qcMath): the explicit BLAS products against the plain Blaze product.
 #include "gtest/gtest.h"
 import qchem.BlasProducts;
 import qchem.Blaze;
