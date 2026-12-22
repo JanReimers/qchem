@@ -11,6 +11,7 @@ namespace qchem::Hamiltonian
 
     //! libxc's id for the Goedecker-Teter-Hutter Padé LDA (LDA_XC_TETER93): CP2K's XC_FUNCTIONAL PADE, the GTH-PADE PPs' own.
     static constexpr int kLibxcPADE=20;
+    static constexpr int kLibxcPZ81=9;   // LDA_C_PZ: Perdew & Zunger, PRB 23, 5048 (1981)
     //! The GGAs' libxc ids (xc_funcs.h): PBE = GGA_X_PBE 101 + GGA_C_PBE 130; PBEsol = GGA_X_PBE_SOL 116 + GGA_C_PBE_SOL 133;
     //! BLYP = GGA_X_B88 106 + GGA_C_LYP 131 -- the same pairs the GTH table's "fitted" names map to (LibxcIDsOfFitted).
     static constexpr int kLibxcPBEx=101, kLibxcPBEc=130, kLibxcPBEsolx=116, kLibxcPBEsolc=133, kLibxcB88=106, kLibxcLYP=131;
@@ -40,7 +41,8 @@ namespace qchem::Hamiltonian
         {
             case XC::SlaterXalpha: return "Slater Xalpha (alpha "+std::to_string(xc.alpha)+")";
             case XC::DiracVWN:     return "LDA (Dirac + VWN5)";
-            case XC::LibXC:        return xc.libxcId==kLibxcPADE ? "PADE (libxc LDA_XC_TETER93)" : "libxc LDA id "+std::to_string(xc.libxcId);
+            case XC::LibXC:        return xc.libxcId==kLibxcPADE ? "PADE (libxc LDA_XC_TETER93)"
+                                        : xc.libxcId==kLibxcPZ81 ? "LDA (Dirac + PZ81, libxc LDA_X + LDA_C_PZ)" : "libxc LDA id "+std::to_string(xc.libxcId);
             case XC::LibXCGGA:
                 if (xc.exactExchange!=0.0)
                 {
@@ -134,6 +136,21 @@ namespace qchem::Hamiltonian
             case Model::PBE0:   return {.kind=XC::LibXCGGA, .libxcId=kLibxcPBEx,    .libxcCorrId=kLibxcPBEc, .exactExchange=kPBE0ExactExchange};
             default: throw std::invalid_argument("Hamiltonian::ModelToXC: "+Name(m)+" is not a DFT model, so it has no functional");
         }
+    }
+
+    std::string Name(LDACorrelation c) {return c==LDACorrelation::PZ81 ? "PZ81" : "VWN5";}
+    std::optional<LDACorrelation> LDACorrelationFromName(const std::string& n)
+    {
+        if (n=="VWN5") return LDACorrelation::VWN5;
+        if (n=="PZ81") return LDACorrelation::PZ81;
+        return std::nullopt;
+    }
+    XCFunctional ModelToXC(Model m, double xalpha, LDACorrelation c)
+    {
+        if (c==LDACorrelation::VWN5) return ModelToXC(m, xalpha);
+        if (m!=Model::LDA)
+            throw std::invalid_argument("Hamiltonian::ModelToXC: the LDA correlation "+Name(c)+" names LDA's correlation; "+Name(m)+" carries its own");
+        return {.kind=XC::LibXC, .libxcId=kLibxcPZ81};
     }
 
     //! A CORRECTNESS LIMIT, NOT A POLICY (user ruling 2026-11-06; the one exception to "every combination").

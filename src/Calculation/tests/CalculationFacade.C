@@ -15,7 +15,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
-#include <unistd.h>    // getpid: a per-process state file (ctest runs cases in parallel)
 import qchem.MoleculeCalculation;
 import qchem.AtomCalculation;   // AtomCalculation::Prepare (the atom's Build -> Run)
 import qchem.Structure;         // Atom (the atom's report ID)
@@ -37,6 +36,7 @@ import qchem.UnitCell;
 import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSetData::SIPP_SR
 import qchem.Parallel;            // ScopedWorkerThreads (the blocked step's thread-count gate)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using StructureData::GetMolecule;
@@ -437,7 +437,8 @@ TEST(CalculationFacade, AnAccuracyTargetIsRecordedNotComparedTheMeshesJudgeIt)
         o.quadratureMesh=qcMesh::MeshParams{}; o.quadratureMesh->nRadial=40; o.quadratureMesh->angular=qcMesh::AngularKind::Lebedev; o.quadratureMesh->angularDegree=11;
         return o;
     };
-    const std::string state=(std::filesystem::temp_directory_path()/("qchem_UT_epsRecorded_"+std::to_string(::getpid())+".h5")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string state=scratch.File("qchem_UT_epsRecorded.h5");
     auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), opts(1e-5))).TakeValue();
     ASSERT_TRUE(c->Converge());
     c->SaveState(state);
@@ -460,7 +461,8 @@ TEST(CalculationFacade, AnAccuracyTargetIsRecordedNotComparedTheMeshesJudgeIt)
 TEST(CalculationFacade, AStatedBasisFileIsItsContentsAndASavedStateRefusesAChangedBasisByItsLMultiplets)
 {
     namespace fs=std::filesystem;
-    const fs::path dir=fs::path(testing::TempDir())/("qchem_UT_basisFile_"+std::to_string(::getpid()));  // per process: sweeps run side by side
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_UT_basisFile");
     fs::remove_all(dir); fs::create_directories(dir);
     const fs::path copy=dir/"mine.bsd", edited=dir/"edited.bsd", changed=dir/"changed.bsd", state=dir/"water.h5";
     fs::copy_file(BasisSet::Gaussian::BasisFile("dzvp.bsd"), copy, fs::copy_options::overwrite_existing);
@@ -534,7 +536,8 @@ TEST(CalculationFacade, EachAuxiliaryFitFilesInItsOwnTerm)
 TEST(CalculationFacade, ARunWhoseStateCannotBeSavedIsNotGreen)
 {
     // PER PROCESS: a fixed name let a concurrent sweep's remove_all take this run's saved file (OpenWork §3J, 2026-12-04).
-    const std::string dir=(std::filesystem::path(testing::TempDir())/("qchem_no_such_dir_StateNotSaved_"+std::to_string(::getpid()))).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string dir=scratch.File("qchem_no_such_dir_StateNotSaved");
     std::filesystem::remove_all(dir);
     const std::string path=dir+"/o_atom.h5";
     RunOptions opts{.model=Model::LDA, .atom={.type=AtomType::Gaussian}};
@@ -886,7 +889,8 @@ TEST(AtomPilot, AnExactResumeAdoptsTheGridsThePilotSized)
     for (int i=0;i<16;i++) pool.push_back(0.05*std::pow(200.0/0.05, i/15.0));
     for (int l=0;l<=2;l++) o.atom.exponentsByL.push_back({l, pool});
     o.scf.MinVirial=std::nullopt; o.scf.NMaxIter=120;
-    const std::string path=(std::filesystem::path(testing::TempDir())/("atom_resume_grids_"+std::to_string(::getpid())+".h5")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("atom_resume_grids.h5");
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(25, 0, o)).TakeValue();
     ASSERT_TRUE(calc->Converge());
     calc->SaveState(path);
@@ -1352,7 +1356,8 @@ TEST(BlockedSCFStep, ASymmetryBlockedPolarizedRunIsBitIdenticalAtOneAndFourThrea
 TEST(CalculationFacade, AWarmRestoredSharedFillOffGDMsManifoldGoesCold)
 {
     using SCFAccelerators::Type;
-    const std::string file=(std::filesystem::path(testing::TempDir())/("offmanifold_o2_"+std::to_string(::getpid())+".h5")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string file=scratch.File("offmanifold_o2.h5");
     auto opts=[](int nR, int L)
     {
         RunOptions o{.model=Model::LDA, .accelerator=Type::Ladder, .molecule={.basis="dzvp"}};
@@ -1396,7 +1401,8 @@ TEST(CalculationFacade, ASameGeometryWarmRestoreStartsTheLadderOnItsGDMRung)
                 for (const auto& c : r.cells) if (c.title.find("acc")!=std::string::npos) return c.text;
         return "(no such iteration)";
     };
-    auto path=[](const char* tag){ return (std::filesystem::path(testing::TempDir())/(std::string(tag)+"_"+std::to_string(::getpid())+".h5")).string(); };
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    auto path=[&](const char* tag){ return scratch.File(std::string(tag)+".h5"); };
     auto water=[](double dz)
     {
         Molecule w;
@@ -1477,8 +1483,9 @@ TEST(CalculationFacade, APreparedRestartArmedAtKT0ThenASmearedConvergeLandsOnThe
         o.scf.SmearingkT=kT;
         return MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), o);
     };
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
     const double kT=0.05;   // H2O's gap is ~0.25 Ha: at 0.05 the smeared answer lies 12.6 mHa below the integer one (measured)
-    const std::string path=(std::filesystem::path(testing::TempDir())/("prepared_kt0_"+std::to_string(::getpid())+".h5")).string();
+    const std::string path=scratch.File("prepared_kt0.h5");
     double E0=0.0, Eref=0.0;
     { auto c=MoleculeCalculation::Prepare(setup(0.0, path)).TakeValue(); ASSERT_TRUE(c->Converge()); E0=c->Energy(); }
     { auto c=MoleculeCalculation::Prepare(setup(kT, "")).TakeValue(); ASSERT_TRUE(c->Converge()) << "the cold smeared reference"; Eref=c->Energy(); }
@@ -1532,7 +1539,8 @@ TEST(CalculationFacade, APreparedGraphAtKT0DoesNotStandForASmearedStage)
         RunOptions o{.model=Model::LDA, .pp="gth-lda-valence", .accelerator=Type::Ladder, .saveStateTo=save, .molecule={.basis="dzvp"}};
         return MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), o);
     };
-    const std::string path=(std::filesystem::path(testing::TempDir())/("standing_kt0_"+std::to_string(::getpid())+".h5")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("standing_kt0.h5");
     { auto c=MoleculeCalculation::Prepare(setup(path)).TakeValue(); ASSERT_TRUE(c->Converge()); }
     // Every accelerator a filed run built, wherever its `accelerators` row sits.
     std::function<size_t(const report::json&)> built=[&](const report::json& j) -> size_t
@@ -1578,7 +1586,8 @@ TEST(CalculationFacade, APreparedGraphAtKT0DoesNotStandForASmearedStage)
 TEST(CalculationFacade, AMoleculeWithANearNullOverlapDirectionShowsTheNnWColumn)
 {
     namespace fs=std::filesystem;
-    const fs::path dir=fs::path(testing::TempDir())/("qchem_UT_nnW_"+std::to_string(::getpid()));  // per process: sweeps run side by side
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_UT_nnW");
     fs::remove_all(dir); fs::create_directories(dir);
     const fs::path diffuse=dir/"dzvp_nearcopy.bsd";
     {
@@ -1621,7 +1630,8 @@ TEST(CalculationFacade, AMoleculeWithANearNullOverlapDirectionShowsTheNnWColumn)
 TEST(CalculationFacade, ThePrecisionFloorKeepsANearCopyTheGapRuleDropped)
 {
     namespace fs=std::filesystem;
-    const fs::path dir=fs::path(testing::TempDir())/("qchem_UT_orthoFloor_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_UT_orthoFloor");
     fs::remove_all(dir); fs::create_directories(dir);
     const fs::path diffuse=dir/"dzvp_nearcopy.bsd";
     {
@@ -1679,7 +1689,8 @@ TEST(CalculationFacade, ThePrecisionFloorKeepsANearCopyTheGapRuleDropped)
 TEST(CalculationFacade, AHoleLevelHeldInTheNearNullDirectionsFlagsN)
 {
     namespace fs=std::filesystem;
-    const fs::path dir=fs::path(testing::TempDir())/("qchem_UT_nnWn_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_UT_nnWn");
     fs::remove_all(dir); fs::create_directories(dir);
     const fs::path basis=dir/"h_two_s.bsd";
     std::ofstream(basis) << "H two s (contrived: CalculationFacade.AHoleLevelHeldInTheNearNullDirectionsFlagsN)\nKIND all-electron\n\n!\n"
@@ -1714,7 +1725,8 @@ TEST(CalculationFacade, AHoleLevelHeldInTheNearNullDirectionsFlagsN)
 TEST(CalculationFacade, TwoSitesCloserThanTheRadialMatchBuildAWholeImposedBasis)
 {
     namespace fs=std::filesystem;
-    const fs::path dir=fs::path(testing::TempDir())/("qchem_UT_closeH_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_UT_closeH");
     fs::remove_all(dir); fs::create_directories(dir);
     const fs::path basis=dir/"h_two_s.bsd";
     std::ofstream(basis) << "H two s (contrived: CalculationFacade.TwoSitesCloserThanTheRadialMatchBuildAWholeImposedBasis)\nKIND all-electron\n\n!\n"

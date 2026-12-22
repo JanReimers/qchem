@@ -26,6 +26,7 @@ import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the fami
 export import qchem.ReciprocalLattice;
 import qchem.Structure;
 import qchem.Types;
+import qchem.Matrix2D;   // rmat2d_t, rvec2d_t: the 2x2 radial blocks and matching coefficients (not re-exported by Types)
 
 export namespace qchem::BasisSet::Lattice
 {

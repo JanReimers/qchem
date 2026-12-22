@@ -4,13 +4,13 @@
 // at a FROZEN D: each geometry's converged D re-evaluated on a finer reference mesh (the postSCF `meshAudit`; a restart with NMaxIter 1 is
 // NOT a frozen D -- it rebuilds and re-diagonalises).
 #include "gtest/gtest.h"
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <cmath>
 #include <fstream>
 #include <string>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 import qchem.Deck;     // deck::Run -- the gate is run FROM A DECK, so it also gates the meshAudit action
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 namespace
 {
@@ -37,7 +37,8 @@ struct Audited { double energy, dExc, dHxc; };
 Audited RunAudited(double dx, const std::string& tag)
 {
     qchem::deck::RunSpec spec; qchem::deck::FromJson(LiFDeck(dx), spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_lif_xcaudit_"+tag+"_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_lif_xcaudit_"+tag);
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     const auto out=qchem::deck::Run(spec, pv, dir);

@@ -89,3 +89,71 @@ TEST(SpecialFunctions, SphericalBesselAtZeroIsTheDelta)
     EXPECT_EQ(j[0], 1.0);
     for (size_t l=1; l<j.size(); ++l) EXPECT_EQ(j[l], 0.0);
 }
+
+// qcMath review M5: the scalar j_1 and the derivatives against the same 500-digit series (generator above; the derivative is the
+// series differentiated term by term, d/dx x^{l+2k} = (l+2k) x^{l+2k-1}).  The small x are where the closed forms cancelled:
+// j_1 = sin x/x^2 - cos x/x and j_0' = cos x/x - j_0/x subtract two terms of size 1/x to leave ~x/3.
+namespace
+{
+struct J1Row { double x; double j1; };
+const std::vector<J1Row> theJ1Table=
+{
+    {1e-07, 3.33333333333333009e-08},
+    {1e-05, 3.33333333330000046e-06},
+    {0.001, 3.33333300000001188e-04},
+    {0.05,  1.66625003720065890e-02},
+    {0.3,   9.91028880406418788e-02},
+    {0.7,   2.22098277833773783e-01},
+    {2.0,   4.35397774979991603e-01},
+};
+struct JpRow { double x; double jp[4]; };   // j_0'(x) .. j_3'(x)
+const std::vector<JpRow> theJpTable=
+{
+    {1e-05, {-3.33333333330000046e-06, 3.33333333323333314e-01, 1.33333333331428576e-06, 2.85714285711640254e-12}},
+    {0.001, {-3.33333300000001188e-04, 3.33333233333339307e-01, 1.33333314285715094e-04, 2.85714259259260109e-08}},
+    {0.1,   {-3.33000119025575747e-02, 3.32333928417130109e-01, 1.33142936491905100e-02, 2.85449819610946072e-04}},
+    {1.0,   {-3.01168678939756795e-01, 2.39133626928382942e-01, 1.15063522905635207e-01, 2.60087275429237950e-02}},
+    {5.0,   { 9.50894080791707952e-02,-1.53749091700959378e-01,-1.75928134130245911e-01,-4.91252844463115901e-02}},
+    {20.0,  { 1.81217399638505285e-02, 4.74594365327664358e-02,-1.08669114342066862e-02,-4.95715953471811202e-02}},
+};
+}
+
+// Relative 1e-13 at every x: the series regime keeps full precision, where the closed form kept log10(x^2/3)+16 digits.
+TEST(SpecialFunctions, SphericalBessel1MatchesTheSeriesAtEveryX)
+{
+    for (const J1Row& r : theJ1Table)
+    {
+        EXPECT_NEAR(qchem::SpecialFunctions::SphericalBessel1(r.x)/r.j1, 1.0, 1e-13) << "x=" << r.x;
+        EXPECT_NEAR(qchem::SpecialFunctions::SphericalBessel1(-r.x)/r.j1, -1.0, 1e-13) << "j_1 is odd, x=" << -r.x;
+    }
+}
+
+TEST(SpecialFunctions, SphericalBesselPrimeMatchesTheSeriesDerivative)
+{
+    for (const JpRow& r : theJpTable)
+        for (int lmax=0; lmax<=3; ++lmax)
+        {
+            const rvec_t j=qchem::SpecialFunctions::SphericalBessel(lmax, r.x);
+            const rvec_t jp=qchem::SpecialFunctions::SphericalBesselPrime(lmax, r.x, j);
+            for (int l=0; l<=lmax; ++l)
+                EXPECT_NEAR(jp[l]/r.jp[l], 1.0, 1e-12) << "j_" << l << "'(" << r.x << ") with lmax=" << lmax;
+        }
+}
+
+TEST(SpecialFunctions, SphericalBesselPrimeAtZeroIsTheLimit)
+{
+    const rvec_t jp=qchem::SpecialFunctions::SphericalBesselPrime(3, 0.0, qchem::SpecialFunctions::SphericalBessel(3, 0.0));
+    EXPECT_EQ(jp[0], 0.0);
+    EXPECT_EQ(jp[1], 1.0/3.0);
+    EXPECT_EQ(jp[2], 0.0);
+    EXPECT_EQ(jp[3], 0.0);
+}
+
+TEST(SpecialFunctions, ANegativeLMaxOrAShortJArrayThrows)
+{
+    using namespace qchem::SpecialFunctions;
+    EXPECT_THROW(SphericalBessel(-1, 1.0), std::invalid_argument);
+    EXPECT_THROW(LegendreP(-1, 0.5), std::invalid_argument);
+    EXPECT_THROW(SphericalBesselPrime(-1, 1.0, rvec_t(1, 0.0)), std::invalid_argument);
+    EXPECT_THROW(SphericalBesselPrime(3, 1.0, SphericalBessel(2, 1.0)), std::invalid_argument);
+}

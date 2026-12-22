@@ -94,6 +94,7 @@ import qchem.Pseudopotential.GTH_Potentials;      // GetGTH, GTH_PP (the PP mode
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -1505,7 +1506,8 @@ TEST(GPW_Si, Γ_Imp_eqK211)
         {"imposeSymmetry",true},{"seed","Uniform"},{"solid",{{"densityEcut",20.0}}},
         {"scf",{{"NMaxIter",60},{"minDeltaRhoPerElectron",1e-3},{"minDeltaE",1e-6},{"minDeltaFD","off"},{"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.3},{"mergeTol",1e-4}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_fold_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_si_fold");
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     const auto out=qchem::deck::Run(spec, pv, dir);
@@ -1531,7 +1533,8 @@ TEST(GPW_Si, Γ_GridAuditSeparatesTheRasterTerms)
         {"scf",{{"NMaxIter",60},{"minDeltaRhoPerElectron",1e-6},{"minDeltaE",1e-9},{"minDeltaFD","off"},{"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.3},{"mergeTol",1e-4}}},
         {"postSCF",{{{"gridAudit",nlohmann::json::object()}}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_gridaudit_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_si_gridaudit");
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     const auto out=qchem::deck::Run(spec, pv, dir);
@@ -1579,7 +1582,8 @@ TEST(GPW_Si, Γ_GridAuditReusesThePilotsLastRound)
     const json scf={{"NMaxIter",200},{"minDeltaRhoPerElectron",1e-9},{"deltaRhoMeasure","MaxDeltaD"}};
     json deck={{"structure","Si_diamond"},{"kmesh",{1,1,1}},{"basis",{{"data","SIPP_SR"}}},{"solid",json::object()},{"scf",scf},
                {"postSCF",{{{"gridAudit",json::object()}}, {{"gridAudit",{{"referenceMargin",12.0}}}}}}};
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_reuse_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_si_reuse");
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     auto run=[&](const json& d, std::string& console)
@@ -1635,7 +1639,8 @@ TEST(GPW_Si, Γ_ARunRestatedFromItsOwnLineReproducesItsEnergy)
     using nlohmann::json;
     const json scf={{"NMaxIter",200},{"minDeltaRhoPerElectron",1e-10},{"deltaRhoMeasure","MaxDeltaD"}};
     const json deck={{"structure","Si_diamond"},{"kmesh",{1,1,1}},{"basis",{{"data","SIPP_SR"}}},{"solid",json::object()},{"scf",scf}};
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_restate_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_si_restate");
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     auto run=[&](const json& d, std::string& console)
@@ -1677,7 +1682,8 @@ TEST(GPW_Si, Γ_EggBoxLeavesTheAnalyticTermsInvariant)
         {"scf",{{"NMaxIter",60},{"minDeltaRhoPerElectron",1e-6},{"minDeltaE",1e-9},{"minDeltaFD","off"},{"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.3},{"mergeTol",1e-4}}},
         {"postSCF",{{{"eggBox",{{"shift",{0.11,0.07,0.03}}}}}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_eggbox_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_si_eggbox");
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     const auto out=qchem::deck::Run(spec, pv, dir);
@@ -1727,7 +1733,8 @@ TEST(GPW_Si, k211_Uni_U_LMult_Cplx_ChiRealSpaceEqSupercell_Long)   // ~3.5 min C
                     {"pulayDepth",8},{"pulayStart",5},{"kerkerG0",1.0},{"startingRelaxRo",0.45}}},
             {"postSCF",{{{"hubbardLinearResponse",{{"nq",nq}}}}}}};
         qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-        const fs::path dir=fs::temp_directory_path()/("qchem_it_si_qmesh_"+structure+"_"+std::to_string(::getpid()));
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const fs::path dir=scratch.Path()/("qchem_it_si_qmesh_"+structure);
         fs::remove_all(dir);
         qchem::deck::Provenance pv; pv.codeVersion="it";
         const auto out=qchem::deck::Run(spec, pv, dir);
@@ -1836,7 +1843,8 @@ TEST(GPW_Si, Γ_U_LMult_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel)   
             {"solid",{{"densityEcut",20.0},{"hubbard",{{{"site",0},{"l",1},{"U_eV",U_eV},{"projector","siteLMultiplets"}}}}}},
             {"scf",scf}, {"postSCF",post}};
         qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-        const fs::path dir=fs::temp_directory_path()/("qchem_it_si_lrloop_"+tag+"_"+std::to_string(::getpid()));
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const fs::path dir=scratch.Path()/("qchem_it_si_lrloop_"+tag);
         fs::remove_all(dir);
         qchem::deck::Provenance pv; pv.codeVersion="it";
         const auto out=qchem::deck::Run(spec, pv, dir);
@@ -1893,7 +1901,8 @@ TEST(GPW_Si, Γ_U_LMult_LinearResponseAdoptsTheRealGroundState)
                       {"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteLMultiplets"}}}}}},
             {"scf",scf}, {"postSCF",post}};
         qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-        const fs::path dir=fs::temp_directory_path()/("qchem_it_si_lr_adopt_"+tag+"_"+std::to_string(::getpid()));
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const fs::path dir=scratch.Path()/("qchem_it_si_lr_adopt_"+tag);
         fs::remove_all(dir);
         qchem::deck::Provenance pv; pv.codeVersion="it";
         qchem::report::ClearGlobal();
@@ -1962,7 +1971,8 @@ TEST(GPW_Si, Γ_U_LMult_FiniteDifferencePlansComplexBlocks)
         {"solid",{{"densityEcut",20.0},{"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteLMultiplets"}}}}}},
         {"scf",scf}, {"postSCF",{{{"hubbardFiniteDifference",{{"perturb",{0}},{"alpha_eV",0.1}}}}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_fd_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_si_fd");
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     qchem::report::ClearGlobal();
@@ -2010,7 +2020,8 @@ TEST(GPW_Si, Γ_U_LMult_Ladder_LinearResponseUIsAFixedPoint_Panel)
         {"scf",scf},
         {"postSCF",{{{"hubbardLoop",{{"estimator","linearResponse"},{"perturb",{0}},{"tolU_eV",1e-4},{"maxOuter",12}}}}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_lrloop_ladder_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_si_lrloop_ladder");
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     const auto out=qchem::deck::Run(spec, pv, dir);
@@ -2341,7 +2352,8 @@ TEST(GPW_Si, k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long)
         {"structure","Si_diamond"}, {"kmesh",{2,2,2}}, {"basis",{{"data","SIPP_SR"}}}, {"imposeSymmetry",true}, {"accuracy",1e-5},   // NO xc mesh
         {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minFD",2e-8},{"minDeltaE","off"},{"minDeltaFD","off"},{"minVirial","off"}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_xc_switch_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_si_xc_switch");
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     const auto out=qchem::deck::Run(spec, pv, dir);
@@ -2377,7 +2389,8 @@ TEST(GPW_Si, Γ_PBE_GDM_LBFGS_eqPRCG)
 {
     namespace fs=std::filesystem;
     using nlohmann::json;
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_lbfgs_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_si_lbfgs");
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     auto run=[&](const char* direction)

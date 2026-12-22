@@ -1,0 +1,121 @@
+# Module review: qcMath
+
+RECORD of the qcMath row of `doc/ModuleReviewPlan.md` (lane B, started 2026-12-22 on `lane-b-review-math`: the staged qcCommon review
+48977e447 merged with origin/main 46adb462f, so qcMath is seen as it stands after land139/140 -- NanMax and UTMath already in it).
+Evidence and verdicts only; open work goes to the trackers.
+
+## The library
+
+qcMath (`src/Math`) is a leaf of the link DAG: it links no qc\* library (the one outside import, `qchem.FPTrap`, is in its tests).
+29 module interfaces, 5 implementation units (`Imp/`), the unit-test exe UTMath (10 test files).  Third party: Blaze (header-only, one
+owner `qchem.Blaze.Core`), PocketFFT (header-only, `qchem.FFT`), OpenBLAS (PRIVATE, `Imp/BlasProducts.C`).
+
+## Step 8a: the baseline
+
+![qcMath main sequence](../diagrams/ModuleReview_qcMath_8a_main_sequence.svg)
+
+From `scripts/importstatic` + `scripts/importtable` (1077 TUs, unprobed: an upper bound on Ca/Ce).  As in qcCommon, most modules have
+no non-value class and so no A; those with one sit at I ≈ 0 and A ≈ 0 (Blaze D 0.99, Matrix3D 0.97, ReadOnly 0.88): value types
+everyone depends on, the zone of pain by Martin's measure and by design for a math leaf.  The abstract ones (VectorFunction A 1.0,
+ScalarFunction 0.67, PointSampling 0.60, Projections 0.50) sit near the main sequence.
+
+![qcMath rebuild blast](../diagrams/ModuleReview_qcMath_8a_volatility.svg)
+
+From `scripts/interface-stability . src/Math 2026-10-23` (origin/main, 37 first-parent landings touched a qcMath interface): **64
+module-landings, 13 only added declarations, 15 changed or removed one, 36 (56%) changed no declaration** (a comment or a body in an
+interface unit).  NanMax's history is in `src/Common` (it moved with land139) and is not counted.
+
+**The blast is set by RE-EXPORT REACH, not by direct importers** (the plot's bars use the TUs a module reaches through `export import`
+chains, `--files`; the table's `files` counts direct importers).  The re-export hubs:
+- `qchem.Types` re-exports Vector3D, Matrix3D and Matrix2D (so Vector2D): every one reaches ~800 TUs.  **Matrix2D and Vector2D have ONE
+  client** (`BasisSet/Lattice/LAPW_IBS.C` and its Imp, through the `rvec2d_t`/`rmat2d_t` aliases in Types), yet their three and two
+  comment-only landings rebuilt ~800 TUs each.
+- `qchem.PointSampling` has 8 direct importers but reaches 478 TUs, because `qchem.Mesh` and `qchem.Mesh.Recipe` re-export it; its 7
+  landings (3 breaking) make it the second-largest blast.  ScalarFunction (427, re-exported by five hub faces), Projections (414) and
+  PositionJet (400) are the same pattern.  Whether those hubs should re-export them is for the qcMesh / qcBasisSet rows.
+- CMath, Factorials and IntPow reach ~805 TUs through Vector3D -> CMath; they rarely change (1-2 comment-only landings).
+
+## Step 1: the dependencies (2026-12-22)
+
+- **No qc\* library**: a leaf, as it should be.  UTMath links qcCommon for the shared gtest main and `qchem.FPTrap`.
+- **Third party, one owner each**: Blaze in `qchem.Blaze.Core` only (the duplicate-specialization lesson, its file comment); OpenBLAS in
+  `Imp/BlasProducts.C` (PRIVATE).  **One leak: PocketFFT is included by the INTERFACE unit `FFT.C`**, because `FFT1D` / `FFT3D` are
+  inline bodies there, so all six importers carry `pocketfft_hdronly.h` in the `qchem.FFT` BMI and its include path is needed to read it.
+- **Inside the library** the graph is acyclic and shallow: CMath -> {Constants, Factorials, IntPow}; Vector3D -> CMath; Matrix3D ->
+  Vector3D; Matrix2D -> Vector2D -> CMath; Types -> {Vector3D, Matrix3D, Matrix2D}; Blaze -> {Blaze.Core, Types}.
+- **Fan-in the link DAG does not show**: qcBasisSet (22 qcMath modules imported), qcGaussian_BS (12), qcPlaneWave_BS (8),
+  qcRadial_BS (8), qcLattice_BS (5) and qcRunControlOS (5) import qcMath while reaching it only through other libraries' PUBLIC links
+  (the same pattern step 1 found for qcCommon).  For those libraries' own rows.
+
+## Edits
+
+| step | change | commit |
+|---|---|---|
+| M1 (8a) | Matrix2D/Vector2D leave `qchem.Types`; the 2D aliases move into `qchem.Matrix2D`; LAPW imports it (reach ~800 TUs -> the LAPW files) | d7af84a1c |
+| M2 (step 1) | `FFT1D`/`FFT3D` bodies to `Imp/FFT.C` with the PocketFFT include: PocketFFT leaves the `qchem.FFT` BMI | 8d390a1d4 |
+| M3 (7.1) | Matrix3D unary `-` no longer transposes; binary `-` and the scalar constructors take `const&`; first Matrix3D unit tests | f754651ab |
+| M4 (7.6) | checked `Factorial(n)`; Slater `RkEngine` checks 4·LMax+2 ≤ NMax once and throws; `Slater::Integral` uses `Factorial`; `DFact`/`Twon` deleted | 36fb8302f |
+| M5 (7.5) | `j_0' = -j_1`; `j_1` by series below 0.5; x=0 limits; `lmax<0` throws; bodies to `Imp/SpecialFunctions.C`; tests vs the 500-digit series | 1b1ba6a5d |
+| M6 (7.7) | bodies to Imp: NUFFT `Type2`, Angular's generators, SolidHarmonics, DIIS, `SymEigen3` | 044e24543 |
+| M7 (7.8) | entry throws: FFT length/size, NUFFT tol/box/k/grid, `NarrowExact`'s imaginary part | f10487dde |
+| M8 (7.9) | dead exports deleted (rotations, `SumSquares`, `angle*`, `vec3mat_t`); Vector3D magnitude `<`/`>` removed (no user: -k 0 build green) | fd6104b9a |
+| M9 (7.10) | `qchem.Constants` constexpr, bit-identical (UTMath EXPECT_EQ vs the old initialisers); `Rad90` deleted; `c_light` value held for the user | 593d6e58b |
+| M10 (7.11) | `SymEigen3`: scale-free Jacobi stop, throws on a non-finite input or no convergence, eigenvalues ascending (ClassifyTop's sort moved in, same tie order); oblate-top test in UTSymmetry | 625cef85f |
+| M11 (7.13) | Matrix2D/3D `operator()` through a constexpr pointer-to-member table, no pointer stepping between members; index assert | 53b88882f |
+
+## Step 2: placement (2026-12-22)
+
+Importers by library (direct imports, outside qcMath) say most modules are generic math with broad or basis-level clients and stay:
+Types, Blaze(.Core), Vector3D/Matrix3D, CMath/Constants/Factorials/IntPow, Math (the umbrella), Angular, SolidHarmonics, Gaussian,
+GaussianSlater (deliberately below both radial and atom-centred sets, D-RK-ONCE), SpecialFunctions, FFT/NUFFT, BlasProducts, ReadOnly,
+ScalarFunction/VectorFunction, PositionJet, DIIS (ChargeDensity and SCFAccelerator), NanMax.  Candidates to move UP, each with a
+consumer-side reason:
+- **Smearing** (importers: ElectronConfigurations' `OrbitalView`, SCFIterator's `SCFParams`; its tests already live in UTElConfig):
+  occupations, the chemical potential and -TS are electronic-structure physics, and `DeckName()` is input-deck spelling used only by
+  `Calculation/Imp/DeckJson.C`.  Home: qcElConfig (layer 2, below both importers), with `DeckName` moving to DeckJson.
+- **PointSampling** (importers in qcMesh, qcChargeDensity, qcHamiltonian, Calculation): `SamplingAccuracy` carries SCF/run policy
+  (Ha targets, `residualGate` = MinΔρPerElectron, `tauScale` set by SolidCalculation); the math reads only `eta`, `tau`, `tauTarget`.
+  The policy half belongs in qcMesh or the policy layer (step 7 finding 2).
+- **Projections** (importers: qcBasisSet, qcMesh): `LevelFinish` / `LevelFields` are the GPW ladder's basis/XC-feed vocabulary.  Home:
+  qcMesh, below qcBasisSet's use of it.
+Naming, no action: six modules are `qchem.Math.X`, the rest `qchem.X`; `Constants.cpp` is the one `.cpp`.  A rename churns every
+importer for no behaviour; noted only.
+
+## Step 7: the independent SOLID read (2026-12-22)
+
+A read-only agent was given the code and the house rules, not this review's conclusions.  Its findings, checked against the tree
+(CONFIRMED = read in the code here; PLAUSIBLE = consistent with the code, not demonstrated):
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | **Unary `-` on Matrix3D returns `-Transpose(m)`** (`matrix3d.C:211`, the 9-argument constructor is row-major); the binary `-` takes a non-const left operand; the `Matrix3D(T&)` / `(T&,T&)` constructors take non-const references.  UTMath has no Matrix3D test.  A textual scan found no caller of unary `-` on a Matrix3D (SpaceGroup writes `-1.0*op.W`), not proof. | CONFIRMED (the defect); callers PLAUSIBLY none |
+| 2 | `SamplingAccuracy` mixes run policy into the math; `FourierTarget()` is `const` but returns a mutable `SamplingTarget*` the sampler writes statistics through (an output hidden in an input; two samplers sharing one target would race). | CONFIRMED (the shape); the race PLAUSIBLE |
+| 3 | `Projections.C` holds GPW ladder vocabulary and non-trivial inline bodies; the NaN-propagating max is hand-written three times beside `qchem::NanMax`. | CONFIRMED |
+| 4 | `Smearing` is physics + deck spelling (`DeckName`); `kSqrtPi` & co duplicate `qchem.Constants`. | CONFIRMED |
+| 5 | Cancellation at small x: `SphericalBesselPrime` at l=0 (`cos x/x - sin x/x^2`, ~ -x/3) and `SphericalBessel1` for 1e-6 < x < ~1e-2; x = 0 gives inf/NaN; `lmax < 0` writes out of bounds.  LAPW's `SolveRadial` evaluates at q*r[0] on a log grid starting near 0. | CONFIRMED (the formulas); the LAPW impact PLAUSIBLE |
+| 6 | `Fact`/`DFact`/`Twon` are raw exported `std::array`s (NMax 19) indexed by callers with no check or an assert only: the Hermite3 failure mode CLAUDE.md names.  `DFact`/`Twon` have no client outside qcMath. | CONFIRMED |
+| 7 | Non-trivial non-template bodies in interfaces: NUFFT's `Type2`, SolidHarmonics (`RealYlm`, `YlmCartesian`, `MultiplyR2`), SpecialFunctions, Angular's `GenerateSolidHarmonics`, DIIS, `SymEigen3`. | CONFIRMED |
+| 8 | Asserts where a cheap entry throw belongs: FFT's pow2 / size checks, NUFFT's k-in-box and `tol > 0`, Blaze's `NarrowExact`. | CONFIRMED |
+| 9 | Dead or trap exports: `RotateX`/`RotationY`/`RotationZ`, `SumSquares`, `angle`, `angle_degrees`, `Rad`, `Rad90`, `vec3mat_t`; Vector3D's `<`/`>` compare MAGNITUDES (two distinct vectors of equal length are equivalent: a map-key trap, which is why `IVec3Less` exists). | CONFIRMED (names to be re-grepped before deletion) |
+| 10 | `Constants.cpp`: `const double` with dynamic init where `constexpr` (via `std::numbers`) is the rule; `c_light = 137.035999139` is CODATA 2014 (2018: 137.035999084), and a physics constant in the math leaf. | CONFIRMED; the value is a physics question for the user (it moves relativistic anchors) |
+| 11 | `SymEigen3`: absolute 1e-15 stop not scaled by the matrix, silent at 100 sweeps, eigenvalues unsorted. | PLAUSIBLE |
+| 12 | Blaze's using-lists kept three times; `zero`/`zeroH` duplicates; a doc comment on the wrong function. | CONFIRMED, minor |
+| 13 | Matrix2D/3D `operator()` and `(&M11)[k]` step between members by pointer arithmetic (formally UB), unchecked. | CONFIRMED, minor |
+
+Clean by its read: BlasProducts, ReadOnly, NanMax, GaussianSlater, Gaussian, IntPow, CMath, Math, BlazeCore, VectorFunction,
+ScalarFunction, PositionJet, the M2 FFT split (bar 8), the 2D types after M1; PointSampling's `CachedBound` static is justified and locked.
+
+Rulings (2026-12-22, through the controller): **Smearing** moves to qcElConfig (user: "yes qcElConfig").  **`c_light`** moves to
+CODATA 2018, 137.035999084 (user: "you decide"; the controller's decision), in its own commit so its movers are attributable: each
+relativistic mover is re-judged against its oracle, naming any oracle that used another c and the size of the shift against the
+oracle agreement; M9's bit test then pins the new value.  Still with the user: PointSampling's policy half and Projections' placement
+(so finding 3's NaN-max triplicate waits with it).  11 and 13 are M10 and M11.  12, no change (controller, 2026-12-22): the four using-lists serve four
+lookup scopes (namespace `blaze` for the reduced-BMI ADL set, `qchem::blazem` for qualified names, the global namespace and `qchem`
+for operators), `zero`/`zeroH` return different types, and the misplaced comment went in M7.  Finding 3's NaN-propagating maxes wait
+with Projections' placement.
+
+Gate for M1-M9 (on land139, merge 4c4a86c5f): Release and RelChecked green; UTMath 55/55 in both trees; short 2661/2661 (+16 = the
+new UTMath cases); anchordiff 0 movers against land138 and against land139's rerun of its 8 first-run restart failures
+(`LastTest.short.land139.rerun8.log`; the 5 "movers" against `land139.log` are those first-run failures).  So M3 (Matrix3D
+negation) and M5 (Bessel at small x) moved no anchor at 1e-10: no caller relied on the transposed negation, and the LAPW/APW
+gates did not move.  Log: `~/Code/qchem6-runs/laneB-blocked/LastTest.short.review-math-M39.log`.

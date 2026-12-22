@@ -1,6 +1,4 @@
 // File: BasisSet/Radial/Evaluators/Slater/Internal/Integrals.C   Slater radial integral functions.
-module;
-#include <cassert>
 export module qchem.BasisSet.Radial.Evaluators.Slater.Internal.Integrals; 
 import std.compat;
 import qchem.Math;
@@ -13,8 +11,7 @@ export namespace qchem::Slater
 //     /
 inline double Integral(double a, int l)
 {
-    assert(l>=-2);
-    return FourPi* qchem::Fact[l+2]/pow(a,l+3);
+    return FourPi* qchem::Factorial(l+2)/pow(a,l+3);   // Factorial throws for l+2 outside [0,NMax] (l<-2, or a large power-m fit)
 }
 
 //--------------------------------------------------------------------

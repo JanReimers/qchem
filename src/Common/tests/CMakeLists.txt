@@ -8,6 +8,7 @@ add_executable(UTCommon gtestmain.C
     RunPolicy.C
     Diagnostics.C
     HDF5.C   # the saved-SCF-state carrier (CK-1)
+    Scratch.C   # qchem.Testing.Scratch (qcTesting): the per-test scratch directory (CleanCode D-TEST-TMP-LEAK)
     Environment.C   # the retired environment variables: reported with their deck key, never honoured
     InstanceToken.C   # an object's instance identity: a serial never reused, a weak handle that expires with it
     SlotMap.C   # qchem.SlotMap: the owner-held keyed cache (cache-ownership S1)
@@ -26,6 +27,6 @@ target_include_directories(UTCommon PRIVATE
     ${QCHEM_TABULATE_INCLUDE}   # ConsoleWidth: the width probe it gates
 )
 
-target_link_libraries(UTCommon PRIVATE qcCommon gtest)   # qcCommon only: qcMath's tests are UTMath's (module review of qcCommon, E2)
+target_link_libraries(UTCommon PRIVATE qcCommon qcTesting gtest)   # qcCommon (+ qcTesting for the scratch dir) only: qcMath's tests are UTMath's (module review of qcCommon, E2)
 
 qchem_discover_tests(UTCommon)

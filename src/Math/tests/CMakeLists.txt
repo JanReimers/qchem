@@ -9,6 +9,9 @@ add_executable(UTMath ../../Common/tests/gtestmain.C
     NanMax.C   # qchem.NanMax: the NaN-propagating max of every max-error gate
     PositionJet.C   # qchem.PositionJet: the first-order jet in the atom positions
     SpecialFunctions.C   # qchem.SpecialFunctions: SphericalBessel against a hard-coded reference table
+    Constants.C   # qchem.Constants: constexpr, bit-identical to the old runtime initialisers (qcMath review M9)
+    Factorials.C   # qchem.Factorials: the n! table and its checked runtime lookup (qcMath review M4)
+    Matrix3D.C   # qchem.Matrix3D: layout, negation, transpose, products, inverse, SymEigen3 (qcMath review M3)
     GaussianSlater.C   # qchem.Math.GaussianSlater: the Gaussian R^k kernel against a hard-coded reference table (D-RK-ONCE)
     ReadOnly.C   # qchem.Math.ReadOnly: the owning read-only matrix a cached or a direct accessor returns (V-CACHED-TABLE-RETURN)
 )
@@ -16,6 +19,6 @@ add_executable(UTMath ../../Common/tests/gtestmain.C
 target_compile_definitions(UTMath PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
 set_property(TARGET UTMath PROPERTY CXX_STANDARD 23)
 target_include_directories(UTMath PRIVATE ${QCHEM_GTEST_INCLUDE})
-target_link_libraries(UTMath PRIVATE qcMath qcCommon gtest)   # qcCommon: the shared gtestmain.C imports qchem.FPTrap
+target_link_libraries(UTMath PRIVATE qcMath qcCommon qcTesting gtest)   # qcCommon / qcTesting: the shared gtestmain.C imports qchem.FPTrap and qchem.Testing.Scratch
 
 qchem_discover_tests(UTMath)

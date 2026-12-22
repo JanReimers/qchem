@@ -236,6 +236,37 @@ static void RefuseUnrealizedRoutes(const RunOptions& o)
 // LiCoO₂ PBE+U k222 255k -> 788k).  So: INVARIANT when RunOptions::littleGroupResponse, else PLAIN.  A stated value wins; an imposed run's
 // mesh is its group's, and a plane-wave run's XC is its FFT raster, so neither decides anything here (resolved false, no row).  Resolved in
 // place, so every reader after Resolve sees a value.  Returns whether the policy decided (its row is filed once the recipe is known).
+//! POLICY QECompat (user ruling 2026-12-22: "It is too easy to get far into the comparison campaign and suddenly realize all your data
+//! points are not actually comparable, because of some setting you forgot about."; the inventory is doc/Records/QECompatInventory.md).
+//! One row naming every route the umbrella resolved and every one a statement overruled, so a comparison row can show it ran at QE's
+//! settings.  A route pw.x has and we cannot match yet is REFUSED by name here, never run differently in silence.
+static void ReportQECompat(SolidSetup& s)
+{
+    report::json routes=report::json::object();
+    for (const Deviation& d : s.policy.Deviations())
+        if (d.qeValue)
+            routes[d.knob]={{"value", d.value}, {"qe", *d.qeValue}, {"source", d.stated ? "stated (wins over qeCompat)" : "qeCompat"}};
+    if (s.planeWave)
+        policy::Refuse("QECompat", "qeCompat on basis.family planeWave",
+                       "qeCompat cannot match pw.x's dense FFT grid (nr1, nr2, nr3: per axis, the smallest FFT-friendly grid holding the "
+                       "ecutrho sphere) yet: the plane-wave route samples v_xc on its own isotropic grid, about twice QE's per axis "
+                       "(OpenWork, the qeCompat rows) -- To fix this, please drop policy.qeCompat and compare at a converged XC grid");
+    if (*s.opts.model==Hamiltonian::Model::LDA)   // pw.x's "LDA" ('sla+pz') is Perdew-Zunger 81: an unstated LDA correlation takes it
+    {
+        auto& c=s.opts.ldaCorrelation;
+        const bool stated=c.has_value();
+        if (!stated) c=Hamiltonian::LDACorrelation::PZ81;
+        routes["xc.ldaCorrelation"]={{"value", Hamiltonian::Name(*c)}, {"qe", "PZ81"},
+                                     {"source", stated ? "stated (wins over qeCompat; state QE's input_dft to match it)" : "qeCompat"}};
+    }
+    policy::Report("QECompat", "every unstated route with a pw.x setting takes QE's value", policy::Verdict::Choose,
+                   "policy.qeCompat: beckeXC off (pw.x integrates V_xc on its dense uniform FFT grid), an LDA's correlation PZ81 "
+                   "(pw.x's 'sla+pz'), hubbardEigen on (QE's "
+                   "rotationally invariant Dudarev form), imposeSymmetry as the caller states (pw.x uses symmetry); the CP2K-only "
+                   "exact-math accelerations keep the qchem default (no pw.x setting); a stated route wins",
+                   std::nullopt, {{"routes", routes}});
+}
+
 static bool ResolveQuadratureMeshInvariance(SolidSetup& s)
 {
     auto& sym=s.opts.solid.quadratureMeshSymmetric;
@@ -539,7 +570,12 @@ Lattice_3D SizedForStrain(const Lattice_3D& lat, const RunOptions& opts)
 
 std::vector<Hamiltonian::PPFunctionalCheck> SolidSetup::PPFunctionalChecks() const
 {
-    return Hamiltonian::PPFunctionalChecks(*pp, *structure, Hamiltonian::ModelToXC(*opts.model));
+    return Hamiltonian::PPFunctionalChecks(*pp, *structure, Functional());
+}
+
+Hamiltonian::XCFunctional SolidSetup::Functional() const
+{
+    return Hamiltonian::ModelToXC(*opts.model, 2.0/3.0, opts.ldaCorrelation.value_or(Hamiltonian::LDACorrelation::VWN5));
 }
 
 // THE DOORS.  Admit is the one for user input; Resolve, its throwing twin, is for code that states its own options.  Every refusal on
@@ -567,6 +603,9 @@ RunOptions SolidOptions(const RunOptions& asked)
         o.model=kSolidDefaultModel;
         filled.push_back({"model", Hamiltonian::Name(kSolidDefaultModel), "the functional the GTH-LDA pseudopotentials and the seed library were made for"});
     }
+    if (asked.ldaCorrelation && *o.model!=Hamiltonian::Model::LDA)
+        policy::RefuseAs("LDACorrelation", "xc.ldaCorrelation "+Hamiltonian::Name(*asked.ldaCorrelation)+" names the LDA's correlation; model "
+                         +Hamiltonian::Name(*o.model)+" carries its own -- To fix this, please drop xc.ldaCorrelation, or state model LDA");
     const bool modelIsAHybrid = Hamiltonian::IsDFT(*o.model) && Hamiltonian::ModelToXC(*o.model).exactExchange!=0.0;
     if (modelIsAHybrid)
         refuse("model "+Hamiltonian::Name(*o.model), "a hybrid's exact exchange is a molecule's (no periodic exact exchange) -- state its "
@@ -1249,6 +1288,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         // factors per spin block.  A stated non-default ortho is obeyed (an A/B door).
         if (s->opts.ortho==qchem::Cholesky) s->opts.ortho=qchem::Orthonormal;
     }
+    if (s->policy.QECompat()) ReportQECompat(*s);
 
     // DECISION 1 -- the XC quadrature.  Resolve Auto HERE, once, from facts about the run.  Downstream
     // consumers compare ==Becke, so an unresolved Auto would silently read as Uniform; resolving it at the

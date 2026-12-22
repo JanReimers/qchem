@@ -114,6 +114,19 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
 - Kept by the controller's ruling: InstanceToken, Iterators.  To step 3: Accuracy (with V-RUNPOLICY-IN-LIBRARIES), HandOff
   (V-MIXER-HOME), RunPolicy (V-RUNPOLICY-IN-LIBRARIES).
 
+## Rulings (user, 2026-12-22, through the controller)
+
+- **Environment** moves up into the qchem library: "yes".
+- **HDF5** stays in qcCommon: "qcCommon".
+- **The oracle printers** (`RelativeError`, `RelativeHFError`, `RelativeDFTError`, `RelativeDHFError`): "move them to the test harness
+  plus a command-line helper".  PeriodicTable then drops its Reporting import.
+- **Strings' physics labels** (`SPDFG`, `j2s`, `spins`, `superscripts`, `l_colors`): "yes move them to qcSymmetry".
+- **The thread-count mutable static** (F3's category): "yes fine"; recorded in CLAUDE.md (02f40c84c).
+- **The Reporting split** (doc/ReportingSplitDesign.md): the user said "you decide"; the controller took R1-R3+R6, R4 (units with the
+  value) and R5 (one console sink), landing in the design's order R1 → R2 → R3 → R6, then R4, then R5, each its own landing.
+- Order of work (controller): the placement moves (Environment, the oracle printers, Strings' labels, and qcMath's Smearing), then
+  qcMath's `c_light`, then the Reporting split.
+
 ## Step 1: the dependencies (2026-12-21)
 
 - **No qc\* library.**  qcCommon is a leaf of the link DAG, as it should be.

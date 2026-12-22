@@ -10,7 +10,6 @@
 // The fixtures are the cheapest of each kind that exercise a DFT run with every grid: the O atom (Gaussian, LDA), H2O (dzvp, GTH
 // LDA: XC + PP quadratures + the auxiliary fit) and Si Γ (SIPP_SR, densityEcut 20) -- seconds each.
 #include <gtest/gtest.h>
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <cmath>
 #include <exception>
 #include <functional>
@@ -46,6 +45,7 @@ import qchem.SCFIterator;                       // IterationRow
 import qchem.SCFAccelerator.Factory;            // SCFAccelerators::Type, AcceleratorParams
 import qchem.Reporting;
 import qchem.Types;
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using json  = nlohmann::json;   // the deck's
@@ -145,7 +145,6 @@ std::string Holds(const rjson& got, const rjson& want, const std::string& path)
     return got==want ? "" : path+" is "+got.dump()+", asked "+want.dump()+"; ";
 }
 
-std::string TempPath(const std::string& leaf) {return (std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_"+leaf)).string();}
 
 //! The newest FILED run whose key starts with \a prefix (e.g. "<ID> build@"); null when none.
 const rjson* FiledRun(const std::string& prefix)
@@ -553,7 +552,8 @@ template <class C> std::string StagedAccelerators(const std::function<std::uniqu
     std::ostringstream why;
     double Estaged=0.0, Efirst=0.0;
     size_t staged2=0;   // the GDM stage's iterations, the resume's reference
-    const std::string path=TempPath("facade_matrix_staged_"+std::to_string(std::hash<std::string>{}(id))+".h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("facade_matrix_staged_"+std::to_string(std::hash<std::string>{}(id))+".h5");
     const auto built=[&](const std::string& run){ std::vector<std::string> t; if (const rjson* f=FiledRun(run+"@")) BuiltAccelerators(*f, t); return t; };
     {
         report::Run run(id+" staged");
@@ -751,7 +751,8 @@ public:
     }
     std::string SaveRestartRoundTrips() override
     {
-        const std::string path=TempPath("facade_matrix_o_atom.h5");
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const std::string path=scratch.File("facade_matrix_o_atom.h5");
         auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, Options())).TakeValue(); (void)calc->Converge();
         if (!calc->IsConverged()) return "the O atom reference did not converge";
         calc->SaveState(path);
@@ -772,7 +773,8 @@ public:
     //! and every level's orbital must answer.  Refused: another element's spec, a missing file.
     std::string ViewMatchesTheLiveState() override
     {
-        const std::string path=TempPath("facade_matrix_view_o_atom.h5");
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const std::string path=scratch.File("facade_matrix_view_o_atom.h5");
         auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, Options())).TakeValue(); (void)calc->Converge();
         if (!calc->IsConverged()) return "the O atom did not converge";
         calc->SaveState(path);
@@ -798,7 +800,8 @@ public:
     }
     std::string EveryConvergeCheckpoints() override
     {
-        const std::string path=TempPath("facade_matrix_checkpoint_o_atom.h5");
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const std::string path=scratch.File("facade_matrix_checkpoint_o_atom.h5");
         RunOptions o=Options(); o.saveStateTo=path;
         auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, o)).TakeValue();
         return Checkpoints(*calc, path);
@@ -807,7 +810,8 @@ public:
     {
         auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, Options())).TakeValue();
         auto fresh=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, Options())).TakeValue();
-        return ControlledByRunControl(*calc, *fresh, TempPath("facade_matrix_runctl_ckpt_atom.h5"), TempPath("facade_matrix_runctl_stop_atom.h5"));
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        return ControlledByRunControl(*calc, *fresh, scratch.File("facade_matrix_runctl_ckpt_atom.h5"), scratch.File("facade_matrix_runctl_stop_atom.h5"));
     }
     std::string IterateDensityIsSampleable() override
     {
@@ -869,7 +873,8 @@ public:
     }
     std::string SaveRestartRoundTrips() override
     {
-        const std::string path=TempPath("facade_matrix_h2o.h5");
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const std::string path=scratch.File("facade_matrix_h2o.h5");
         const auto setup=Setup();
         auto calc=MoleculeCalculation::Prepare(setup).TakeValue(); (void)calc->Converge();
         auto saved=calc->Result();
@@ -904,8 +909,9 @@ public:
     //! moved by 0.01 bohr (the refusal names the atom and the remedy), the spherical basis, an atom's state, a missing file.
     std::string ViewMatchesTheLiveState() override
     {
-        const std::string path=TempPath("facade_matrix_view_h2o.h5"), path2=TempPath("facade_matrix_view_o2.h5"),
-                          atomPath=TempPath("facade_matrix_view_atom.h5");
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const std::string path=scratch.File("facade_matrix_view_h2o.h5"), path2=scratch.File("facade_matrix_view_o2.h5"),
+                          atomPath=scratch.File("facade_matrix_view_atom.h5");
         std::string why;
         {
             auto calc=MoleculeCalculation::Prepare(Setup()).TakeValue(); (void)calc->Converge();
@@ -974,7 +980,8 @@ public:
     }
     std::string EveryConvergeCheckpoints() override
     {
-        const std::string path=TempPath("facade_matrix_checkpoint_h2o.h5");
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const std::string path=scratch.File("facade_matrix_checkpoint_h2o.h5");
         auto calc=MoleculeCalculation::Prepare(Setup({}, SCFAccelerators::Type::Auto, path)).TakeValue();
         return Checkpoints(*calc, path);
     }
@@ -982,7 +989,8 @@ public:
     {
         auto calc=MoleculeCalculation::Prepare(Setup()).TakeValue();
         auto fresh=MoleculeCalculation::Prepare(Setup()).TakeValue();
-        return ControlledByRunControl(*calc, *fresh, TempPath("facade_matrix_runctl_ckpt_h2o.h5"), TempPath("facade_matrix_runctl_stop_h2o.h5"));
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        return ControlledByRunControl(*calc, *fresh, scratch.File("facade_matrix_runctl_ckpt_h2o.h5"), scratch.File("facade_matrix_runctl_stop_h2o.h5"));
     }
     std::string IterateDensityIsSampleable() override
     {
@@ -1074,7 +1082,8 @@ public:
     }
     std::string SaveRestartRoundTrips() override
     {
-        const std::string path=TempPath("facade_matrix_si.h5");
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const std::string path=scratch.File("facade_matrix_si.h5");
         const auto setup=Setup();
         auto calc=SolidCalculation::Prepare(setup).TakeValue(); (void)calc->Converge();
         auto saved=calc->Result();
@@ -1105,7 +1114,8 @@ public:
     //! its json is written and re-read, and the state is drawn on the re-read spec -- an exact resume of the positions, bit for bit.
     std::string ViewMatchesTheLiveState() override
     {
-        const std::string path=TempPath("facade_matrix_view_si.h5"), deckPath=TempPath("facade_matrix_view_si_deck.h5");
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const std::string path=scratch.File("facade_matrix_view_si.h5"), deckPath=scratch.File("facade_matrix_view_si_deck.h5");
         std::string why;
         {
             auto calc=SolidCalculation::Prepare(Setup()).TakeValue(); (void)calc->Converge();
@@ -1149,7 +1159,8 @@ public:
     }
     std::string EveryConvergeCheckpoints() override
     {
-        const std::string path=TempPath("facade_matrix_checkpoint_si.h5");
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const std::string path=scratch.File("facade_matrix_checkpoint_si.h5");
         auto calc=SolidCalculation::Prepare(Setup(SCFAccelerators::Type::Auto, {}, path)).TakeValue();
         return Checkpoints(*calc, path);
     }
@@ -1157,7 +1168,8 @@ public:
     {
         auto calc=SolidCalculation::Prepare(Setup()).TakeValue();
         auto fresh=SolidCalculation::Prepare(Setup()).TakeValue();
-        return ControlledByRunControl(*calc, *fresh, TempPath("facade_matrix_runctl_ckpt_si.h5"), TempPath("facade_matrix_runctl_stop_si.h5"));
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        return ControlledByRunControl(*calc, *fresh, scratch.File("facade_matrix_runctl_ckpt_si.h5"), scratch.File("facade_matrix_runctl_stop_si.h5"));
     }
     std::string IterateDensityIsSampleable() override
     {

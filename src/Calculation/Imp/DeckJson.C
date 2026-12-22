@@ -456,6 +456,7 @@ static void FromJsonUnfiled(const json& j, qcMesh::MeshParams& m)
 json ToJson(const RunPolicySpec& p)
 {
     json j={{"cp2kCompat",p.cp2kCompat}};
+    if (p.qeCompat) j["qeCompat"]=true;   // only when stated: older records reload unchanged
     if (p.xcDMMix) j["xcDMMix"]=*p.xcDMMix;
     if (p.xcDMBoost!=1.0) j["xcDMBoost"]=p.xcDMBoost;
     auto put=[&](const char* k, const std::optional<bool>& v){ if (v) j[k]=*v; };
@@ -467,6 +468,11 @@ static void FromJsonUnfiled(const json& j, RunPolicySpec& p)
 {
     Fields f(j,"policy");
     f.Get("cp2kCompat",p.cp2kCompat);
+    f.Get("qeCompat",p.qeCompat);   // the QE umbrella (user ruling 2026-12-22, doc/Records/QECompatInventory.md)
+    if (p.cp2kCompat && p.qeCompat)
+        throw std::runtime_error("deck: 'policy.cp2kCompat' and 'policy.qeCompat' are both true -- the two reference codes disagree "
+                                 "(CP2K uses no symmetry, pw.x does; their LDA and +U defaults differ), so no run matches both.  To fix "
+                                 "this, please state the one code this run is compared against");
     if (j.contains("xcDMMix")) { double m=0; f.Get("xcDMMix",m); p.xcDMMix=m; } else f.At("xcDMMix");
     f.Get("xcDMBoost",p.xcDMBoost);
     auto get=[&](const char* k, std::optional<bool>& v){ if (j.contains(k)) { bool b=false; f.Get(k,b); v=b; } else f.At(k); };
@@ -570,6 +576,7 @@ json ToJson(const RunOptions& o)
     if (o.orthoGapRule) out["orthoGapRule"]=OrthoGapRuleJson(*o.orthoGapRule);   // the expert gap rule (policy OrthoDropFloor), only when stated
     SymmetryChoicesToJson(o,out);   // only when stated
     if (o.dispersion!=Hamiltonian::Dispersion::None) out["dispersion"]=NameOf(o.dispersion,kDispersion);   // only when stated: older records reload unchanged
+    if (o.ldaCorrelation) out["xc"]["ldaCorrelation"]=Hamiltonian::Name(*o.ldaCorrelation);   // only when stated: the umbrella re-decides an unstated one
     if (o.minimumCheck) out["minimumCheck"]=*o.minimumCheck;   // policy MinimumCheck, only when stated (unstated = the kind's default)
     if (o.lambdaMinColumn) out["lambdaMinColumn"]=true;   // the expert per-iteration λmin column (M3b), only when on
     return out;
@@ -934,6 +941,15 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     {
         Fields xf(f.At("xc"),"xc"); xf.GetEnum("fit",o.vxcFit,kVxc); xf.GetEnum("rho",o.xcRho,kRho);
         GetOpt(xf,j.at("xc"),"exactExchange",o.exactExchange);   // the hybrid's exact-exchange fraction (a molecule's; policy Hybrid)
+        if (j.at("xc").contains("ldaCorrelation"))   // the LDA's correlation, by its literature name (only when stated: the umbrella decides)
+        {
+            std::string c; xf.Get("ldaCorrelation",c);
+            const auto lc=Hamiltonian::LDACorrelationFromName(c);
+            if (!lc) throw std::runtime_error("deck: xc.ldaCorrelation '"+c+"' is not an LDA correlation -- state \"VWN5\" (Vosko-Wilk-Nusair "
+                                              "1980, the default) or \"PZ81\" (Perdew-Zunger 1981, pw.x's LDA)");
+            o.ldaCorrelation=*lc;
+        }
+        else xf.At("ldaCorrelation");
         xf.At("mesh");   // the mesh's OLD place, read below as an alias
         xf.Done();
     }

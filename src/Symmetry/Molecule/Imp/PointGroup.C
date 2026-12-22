@@ -88,16 +88,10 @@ Matrix3D<double> InertiaTensor(const std::vector<SymPoint>& pts, const rvec3_t& 
 
 PrincipalAxes ClassifyTop(const std::vector<SymPoint>& pts, const rvec3_t& origin, double rtol)
 {
-    Eigen3 e = SymEigen3(InertiaTensor(pts,origin));   // real symmetric 3x3 (now a Matrix3D capability)
-    auto& ev   = e.eval;
-    auto& evec = e.evec;
-
-    int idx[3]={0,1,2};                                   // sort ascending by moment
-    for (int i=0;i<3;i++) for (int j=i+1;j<3;j++)
-        if (ev[idx[j]]<ev[idx[i]]) std::swap(idx[i],idx[j]);
+    Eigen3 e = SymEigen3(InertiaTensor(pts,origin));   // real symmetric 3x3, eigenvalues ascending (equal ones in a fixed order)
 
     PrincipalAxes pa;
-    for (int k=0;k<3;k++) { pa.moment[k]=ev[idx[k]]; pa.axis[k]=Normalize(evec[idx[k]]); }
+    for (int k=0;k<3;k++) { pa.moment[k]=e.eval[k]; pa.axis[k]=Normalize(e.evec[k]); }
 
     double scale = (pa.moment[2]>0.0) ? pa.moment[2] : 1.0;
     auto eq = [&](double x,double y){ return fabs(x-y) <= rtol*scale; };

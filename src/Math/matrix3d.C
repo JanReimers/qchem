@@ -1,12 +1,13 @@
+module;
+#include <cassert>
 export module qchem.Matrix3D;
 import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
 export import qchem.Vector3D;
 
 //------------------------------------------------------------------------
 //
-//  Hard coded 3x3 matrix.  Most algeabraic operators have
-//  been overloaded. Also has convenient methods for making
-//  3D rotation matricies.
+//  Hard coded 3x3 matrix.  Most algebraic operators have
+//  been overloaded.
 //
 export namespace qchem {
 template <class T> class Matrix3D
@@ -22,16 +23,25 @@ public:
  	   const T&,const T&,const T&,
 	   const T&,const T&,const T&
 	  );
-  Matrix3D(T& all);
-  Matrix3D(T& diag, T& offdiag);
+  explicit Matrix3D(const T& all);   //!< every element \a all (explicit: a scalar never converts to a matrix in an expression)
+  Matrix3D(const T& diag, const T& offdiag);
   Matrix3D(const Matrix3D<T>& m);
 
   Matrix3D& operator =(const Matrix3D<T>&);
   Vector3D<T> GetRow(size_t) const;
   Vector3D<T> GetCol(size_t) const;
 
-  const T& operator()(size_t i, size_t j) const {return (&M11)[3*(i-1)+j-1];}
-        T& operator()(size_t i, size_t j)       {return (&M11)[3*(i-1)+j-1];}
+  //! Element (i,j), 1-indexed.  Through a table of pointers-to-member, not by stepping from &M11: the members are separate
+  //! objects, so pointer arithmetic between them is undefined (qcMath review M11); the table costs one load, as the offset did.
+  const T& operator()(size_t i, size_t j) const {return this->*At(i,j);}
+        T& operator()(size_t i, size_t j)       {return this->*At(i,j);}
+private:
+  static constexpr T Matrix3D::* kElement[9]={&Matrix3D::M11, &Matrix3D::M12, &Matrix3D::M13, &Matrix3D::M21, &Matrix3D::M22, &Matrix3D::M23, &Matrix3D::M31, &Matrix3D::M32, &Matrix3D::M33};
+  static constexpr T Matrix3D::* At(size_t i, size_t j)
+  {
+      assert(1<=i && i<=3 && 1<=j && j<=3);   // an internal index, inside hot loops: an assert, not a throw
+      return kElement[3*(i-1)+j-1];
+  }
 };
 
 //------------------------------------------------------------------------
@@ -53,13 +63,13 @@ template <class T> inline Matrix3D<T>::Matrix3D
   M31(m31),M32(m32),M33(m33)
   {}
 
-template <class T> inline Matrix3D<T>::Matrix3D(T& all) :
+template <class T> inline Matrix3D<T>::Matrix3D(const T& all) :
   M11(all),M12(all),M13(all),
   M21(all),M22(all),M23(all),
   M31(all),M32(all),M33(all)
   {}
 
-template <class T> inline Matrix3D<T>::Matrix3D(T& diag, T& offdiag) :
+template <class T> inline Matrix3D<T>::Matrix3D(const T& diag, const T& offdiag) :
   M11(diag   ),M12(offdiag),M13(offdiag),
   M21(offdiag),M22(diag   ),M23(offdiag),
   M31(offdiag),M32(offdiag),M33(diag   )
@@ -151,7 +161,7 @@ Matrix3D<T1>& operator+=(Matrix3D<T1>& a,const Matrix3D<T2>& b)
 }
 
 template <class T1, class T2> inline
-auto operator-(Matrix3D<T1>& a,const Matrix3D<T2>& b)
+auto operator-(const Matrix3D<T1>& a,const Matrix3D<T2>& b)
 {
   return Matrix3D
   (
@@ -199,22 +209,14 @@ Matrix3D<T> operator/(const Matrix3D<T>& m, const T& c)
       );
 }
 
-template <class T> inline T SumSquares(const Matrix3D<T>& a)
-{
-  return
-     a.M11*a.M11 + a.M12*a.M12 + a.M13*a.M13 +
-     a.M21*a.M21 + a.M22*a.M22 + a.M23*a.M23 +
-     a.M31*a.M31 + a.M32*a.M32 + a.M33*a.M33
-     ;
-}
-
+//! -m, element by element (not transposed: the 9-argument constructor is row-major).
 template <class T> inline Matrix3D<T> operator-(const Matrix3D<T>& m)
 {
    return Matrix3D<T>
      (
-      -m.M11 , -m.M21 , -m.M31,
-      -m.M12 , -m.M22 , -m.M32,
-      -m.M13 , -m.M23 , -m.M33
+      -m.M11 , -m.M12 , -m.M13,
+      -m.M21 , -m.M22 , -m.M23,
+      -m.M31 , -m.M32 , -m.M33
       );
 }
 
@@ -297,70 +299,12 @@ struct Eigen3
 };
 
 //! Symmetric 3x3 eigendecomposition by cyclic Jacobi.  Dependency-free (no LAPACK) -- the matrix is tiny.
-//! \c M is ASSUMED symmetric (only the upper triangle's symmetry is relied on).
-inline Eigen3 SymEigen3(const Matrix3D<double>& M)
-{
-    double a[3][3], v[3][3]={{1,0,0},{0,1,0},{0,0,1}};
-    for (int i=0;i<3;i++) for (int j=0;j<3;j++) a[i][j]=M(i+1,j+1); // Matrix3D is 1-indexed
-    for (int sweep=0; sweep<100; ++sweep)
-    {
-        if (fabs(a[0][1])+fabs(a[0][2])+fabs(a[1][2]) < 1e-15) break;
-        for (int p=0;p<3;p++) for (int q=p+1;q<3;q++)
-        {
-            if (fabs(a[p][q]) < 1e-300) continue;
-            double theta = (a[q][q]-a[p][p])/(2.0*a[p][q]);
-            double t = ((theta>=0)?1.0:-1.0)/(fabs(theta)+sqrt(theta*theta+1.0));
-            double c = 1.0/sqrt(t*t+1.0), s = t*c;
-            double app=a[p][p], aqq=a[q][q], apq=a[p][q];
-            a[p][p]=c*c*app - 2*s*c*apq + s*s*aqq;
-            a[q][q]=s*s*app + 2*s*c*apq + c*c*aqq;
-            a[p][q]=a[q][p]=0.0;
-            for (int k=0;k<3;k++) if (k!=p && k!=q)
-            {
-                double akp=a[k][p], akq=a[k][q];
-                a[k][p]=a[p][k]=c*akp - s*akq;
-                a[k][q]=a[q][k]=s*akp + c*akq;
-            }
-            for (int k=0;k<3;k++)
-            {
-                double vkp=v[k][p], vkq=v[k][q];
-                v[k][p]=c*vkp - s*vkq;
-                v[k][q]=s*vkp + c*vkq;
-            }
-        }
-    }
-    Eigen3 e;
-    for (int i=0;i<3;i++) { e.eval[i]=a[i][i]; e.evec[i]=Vector3D<double>(v[0][i],v[1][i],v[2][i]); }
-    return e;
-}
-
-//------------------------------------------------------------------------
-//
-//  Matrix Rotations.
-//
-template <class T> inline void RotateX(Matrix3D<T>& a,T theta)
-{
-  a.M12=a.M13=a.M21=a.M31=0;
-  a.M11=1;
-  a.M32=-(a.M23=(T)sin(theta));
-  a.M22= a.M33=(T)cos(theta);
-}
-
-template <class T> inline void RotationY(Matrix3D<T>& a,T theta)
-{
-  a.M21=a.M23=a.M12=a.M32=0;
-  a.M22=1;
-  a.M31=-(a.M13=(T)sin(theta));
-  a.M11= a.M33=(T)cos(theta);
-}
-
-template <class T> inline void RotationZ(Matrix3D<T>& a,T theta)
-{
-  a.M13=a.M23=a.M31=a.M32=0;
-  a.M33=1;
-  a.M21=-(a.M12=(T)sin(theta));
-  a.M11= a.M22=(T)cos(theta);
-}
+//! \c M is ASSUMED symmetric (only the upper triangle's symmetry is relied on).  Eigenvalues come back ASCENDING, each with its
+//! vector; equal eigenvalues keep a fixed order (a selection sort on Jacobi's diagonal, the order PointGroup's ClassifyTop used).
+//! The stop is relative (off-diagonal sum <= 1e-15 of the diagonal's), so a tensor of any magnitude converges to the same precision,
+//! and roundoff off-diagonals of an already-diagonal tensor are left alone (its axes come back exact).  THROWS std::invalid_argument on a non-finite entry and
+//! std::runtime_error if the sweeps do not converge.
+Eigen3 SymEigen3(const Matrix3D<double>& M);
 
 template <class T> std::ostream& operator<<(std::ostream& os,const Matrix3D<T>& a);
 

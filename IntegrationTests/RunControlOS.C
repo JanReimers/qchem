@@ -9,6 +9,7 @@
 #include <vector>
 #include <unistd.h>
 import qchem.RunControlOS;
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using qchem::ParseControlLine;
@@ -38,7 +39,8 @@ TEST(RunControlOS, EveryControlLineParsesOrSaysWhy)
 
 TEST(RunControlOS, TheControlFileIsTakenAppliedLoggedAndAStopIsSticky)
 {
-    const fs::path dir=fs::path(testing::TempDir())/("runctl_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("runctl");
     fs::remove_all(dir);
     {
         RunControlOS control("test", dir, (dir/"default.h5").string());
@@ -73,7 +75,8 @@ TEST(RunControlOS, TheControlFileIsTakenAppliedLoggedAndAStopIsSticky)
 // after a run's last poll used to sit in <pid>.control with no `.done` line, the run ending as if it had never been sent.
 TEST(RunControlOS, ACommandLeftAtExitIsLoggedAsNotApplied)
 {
-    const fs::path dir=fs::path(testing::TempDir())/("runctl_late_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("runctl_late");
     fs::remove_all(dir);
     fs::path controlFile;
     {

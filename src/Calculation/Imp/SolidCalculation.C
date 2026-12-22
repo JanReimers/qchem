@@ -1245,7 +1245,7 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
         // KEPT across a pilot round whose recipe, geometry, ops and averaging are unchanged (a round raises rasters and the Hartree ball, not
         // the XC mesh: LiCoO₂ PBE+U k222 rebuilt the same points 3 times), and shared with every fit on the same points (the fixed-D
         // references, CompareAtFixedD).  The match is the factory's own rule (XCQuadratureDiffers), and the factory checks the hand-in again.
-        const auto xcKind=qchem::Hamiltonian::ModelToXC(*opts.model);
+        const auto xcKind=S.Functional();
         bool built=false;
         const Imp::XCPoints pts=itsImp->XCPointsFor(xc, route, xcKind, *itsImp->meshMaker, *itsImp->symmetry,
                                                     itsImp->pilotCost.xcQuadratureBuilds>0 ? "the run (a later pilot round)" : "the run", &built);
@@ -1337,10 +1337,10 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
             else if (onARaster)
                 fix<<(stalled ? "(the last rung did not halve the excess: the raster is no longer the term's error) " : "")<<"tighten the term's routing tolerances (for V_long solid.tolerances.vlocEps, here "<<opts.solid.tolerances.vlocEps
                    <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<BasisSet::Gaussian::PairRoutingEps(opts.solid.tolerances)
-                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term is still outside at the ladder's cap x "
+                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them): the term is still outside at the ladder's cap x "
                    <<xRig<<" (lambda_min "<<lmin<<"), so a finer raster does not cure it";
             else
-                fix<<"trim the basis (basis.autoTrim true with an orthoTol > 0), or report the term: its matrix is wrong along the basis's "
+                fix<<"trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them), or report the term: its matrix is wrong along the basis's "
                      "weakest direction";
             RefuseOutOfRange(*outside, opts.solid.quotientAllowance, fix.str());
         }
@@ -1430,7 +1430,7 @@ void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed,
         }
         if (outside)
             RefuseOutOfRange(*outside, opts.solid.quotientAllowance, outside->raster==qchem::Hamiltonian::RasterRole::None
-                ? std::string("raise the XC mesh (mesh nRadial / L), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term's "
+                ? std::string("raise the XC mesh (mesh nRadial / L), or trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them): the term's "
                               "quadrature is wrong along the basis's weakest direction at the seed density")
                 : std::string("raise ")+RasterKeyOf(outside->raster)+" (the term's raster), or trim the basis");
     }
@@ -2268,7 +2268,12 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
 
 const Structure& SolidCalculation::StateStructure() const {return *itsImp->st;}
 
-std::string SolidCalculation::StateFunctional() const {return qchem::Hamiltonian::Name(*itsImp->setup->opts.model);}   // the model's name, LDA or PADE (it was the PP set's functional)
+std::string SolidCalculation::StateFunctional() const   // the model's name, plus a non-default LDA correlation (older states keep their string)
+{
+    const auto& o=itsImp->setup->opts;
+    const bool pz=o.ldaCorrelation==qchem::Hamiltonian::LDACorrelation::PZ81;
+    return qchem::Hamiltonian::Name(*o.model)+(pz ? " ("+qchem::Hamiltonian::Name(*o.ldaCorrelation)+")" : std::string());
+}   // the model's name, LDA or PADE (it was the PP set's functional)
 void SolidCalculation::AddBlockIdentity(StateBlock& b) const {SolidBlockIdentity(b);}   // the base's walk (StateBlocks), the solid's k and weight
 StateSummary SolidCalculation::MakeStateSummary() const
 {
@@ -4033,7 +4038,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     const SolidSetup& S=*itsImp->setup;
     if (ResolvedQuadratureMesh().cellKind!=qcMesh::UnitCellKind::Uniform)
         return O::Fail("the run's XC quadrature is not the uniform raster (an atom-centred mesh samples rho[D] pointwise: nothing interpolates)");
-    const qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*S.opts.model);
+    const qchem::Hamiltonian::XCFunctional xc=S.Functional();
     if (qchem::Hamiltonian::ConsumesDensityGradient(xc))
         return O::Fail("a GGA has no uniform-raster XC route (it samples on the delta fit)");
     // Two references are not rho[D] yet, so the audit REFUSES them rather than report a false error (measured 2026-11-26, lane A):
@@ -4302,14 +4307,14 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         qchem::Hamiltonian::XCRoute routeRef(opts.vxcFit, opts.xcRho); routeRef.xcSource=S.policy.XCSource();
         Imp::XCPoints ptsRef;
         if (!eggBox)
-            ptsRef=itsImp->XCPointsFor(quadratureMesh ? *quadratureMesh : S.quadratureMesh, routeRef, qchem::Hamiltonian::ModelToXC(*opts.model), *makerRef, *p.imposition,
+            ptsRef=itsImp->XCPointsFor(quadratureMesh ? *quadratureMesh : S.quadratureMesh, routeRef, S.Functional(), *makerRef, *p.imposition,
                                        "the reference '"+referenceName+"'");
         if (sharesTables) routeRef.phiTables.store=ptsRef.store;
         retain.emplace(RetainAtEnd{*itsImp, ptsRef.quadrature.get(), "the reference '"+referenceName+"'", opts.solid.xcPointsRetention});
         hamRef=qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.Ne), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, *p.imposition,
                                                  routeRef,
                                                  itsImp->hubbard,
-                                                 qchem::Hamiltonian::ModelToXC(*opts.model), eggBox ? PeriodicA1Set(opts, *stRef) : itsImp->A1SetFor(opts),
+                                                 S.Functional(), eggBox ? PeriodicA1Set(opts, *stRef) : itsImp->A1SetFor(opts),
                                                  {.xcQuadrature = ptsRef.quadrature, .hubbardSet = eggBox ? nullptr : itsImp->HubbardSetFor(itsImp->hubbard)},
                                                  PointDispersion(S, latRef)).hamiltonian;   // a fixed-D reference reads no +U handle
     }
@@ -5629,7 +5634,7 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
         hamPath=qchem::Hamiltonian::Factory(
             S.Polarized() ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, bsPath.get(), coulombFitPath, double(S.Ne), *S.pp, itsImp->xcMesh, *itsImp->meshMaker, *itsImp->symmetry, route,
-            itsImp->hubbard, qchem::Hamiltonian::ModelToXC(*opts.model), itsImp->A1SetFor(opts),
+            itsImp->hubbard, S.Functional(), itsImp->A1SetFor(opts),
             {.xcQuadrature=itsImp->xcQuadrature, .hubbardSet=itsImp->HubbardSetFor(itsImp->hubbard)}, PointDispersion(S, *itsImp->lat)).hamiltonian;   // a band path reads no +U handle
     }
     const std::vector<BandBlock> blocks=DiagonaliseAtConvergedD(*bsPath, *hamPath, numBands);

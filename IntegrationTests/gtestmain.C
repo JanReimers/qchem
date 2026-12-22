@@ -4,6 +4,7 @@
 import qchem.SCFCap;     // an SCF that ends at its iteration cap FAILS the running test (user ruling 2026-10-29)
 import qchem.FPTrap;   // the NaN trap: armed once, here, in a QCHEM_FPTRAP tree
 import qchem.Parallel;       // ScopedWorkerThreads: the process-long thread scope a runctl `threads` command needs (below)
+import qchem.Testing.Scratch;   // the per-test scratch directories: the stale ones swept once, here (CleanCode D-TEST-TMP-LEAK)
 import qchem.RunControlOS;   // run control for a test process: runctl, SIGTERM (a ctest TIMEOUT), the heartbeat (user 2026-11-25)
 #include <cstdlib>
 #include <filesystem>
@@ -29,6 +30,7 @@ private:
 int main(int argc, char **argv)
 {
     testing::InitGoogleTest(&argc, argv);
+    qchem::testsupport::SweepStaleScratch();   // what crashed or killed runs left under the scratch root (older than a day)
     // THE NaN TRAP (QCHEM_FPTRAP, the RelChecked tree; doc/Records/FPTrap.md): armed here, ONCE, before any test or OpenMP region, so
     // making a NaN anywhere aborts the test with a backtrace.  A no-op in any other tree.
     qchem::InstallFPTrap(argv[0]);

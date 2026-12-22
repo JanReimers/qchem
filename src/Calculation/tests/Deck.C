@@ -18,6 +18,7 @@ import qchem.Mesh;
 import qchem.Mesh.Recipe;          // UnitCellKind (the kind-alone xc.mesh test)
 import qchem.Mesh.XCPolicy;        // QuadratureMeshDefault: a cell's stated mesh fills from it
 import qchem.MoleculeSetup;        // kMolecularMeshDefault: a molecule's stated mesh fills from it
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 import qchem.AtomSetup;            // kAtomMeshDefault: an atom's
 import qchem.Materials;
 import qchem.StructureData;   // MoleculeNames
@@ -39,11 +40,6 @@ using qchem::deck::json;
 namespace fs = std::filesystem;
 
 namespace {
-fs::path TmpDir(const char* tag)
-{
-    fs::path d=fs::temp_directory_path()/("qchem_deck_"+std::string(tag)+"_"+std::to_string(::getpid()));
-    fs::remove_all(d); fs::create_directories(d); return d;
-}
 }
 
 TEST(Deck, DefaultOptionsRoundTripExactlyAndAreComplete)
@@ -342,7 +338,8 @@ TEST(Deck, SetAppliesADottedPathAndParsesTheValue)
 
 TEST(Deck, RevisionsAreNumberedNeverReusedAndTheFileIsTheCompleteRecord)
 {
-    const fs::path dir=TmpDir("rev");
+    qchem::testsupport::ScratchDir scratch("rev");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     const fs::path a=deck::ClaimRevision(dir,"MnO"), b=deck::ClaimRevision(dir,"MnO"), c=deck::ClaimRevision(dir,"NaF");
     EXPECT_EQ(a.filename(),"MnO.r001.json"); EXPECT_EQ(b.filename(),"MnO.r002.json"); EXPECT_EQ(c.filename(),"NaF.r001.json");
     EXPECT_TRUE(fs::exists(a)) << "a claim creates the file, so a parallel job sees the number as taken";
@@ -373,7 +370,8 @@ TEST(Deck, RevisionsAreNumberedNeverReusedAndTheFileIsTheCompleteRecord)
 
 TEST(Deck, ALaterSchemaIsRefusedAndAHandWrittenDeckIsThePayload)
 {
-    const fs::path dir=TmpDir("schema");
+    qchem::testsupport::ScratchDir scratch("schema");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     { std::ofstream(dir/"new.json") << R"({"deck":{"schema":999},"run":{}})"; }
     EXPECT_THROW(deck::LoadDeck(dir/"new.json","x"),std::runtime_error);
     { std::ofstream(dir/"hand.json") << R"({"solid":{"Nelec":8}})"; }
@@ -484,7 +482,8 @@ TEST(Deck, ADeckRunMeetsTheCP2KAnchorAndItsRecordReloads_Si_Gamma)
         {"scf",{{"NMaxIter",60},{"minDeltaRhoPerElectron",1e-3},{"minDeltaE",1e-6},{"minDeltaFD","off"},{"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.3},{"mergeTol",1e-4}}}};
     deck::RunSpec spec; deck::FromJson(payload,spec);
 
-    const fs::path dir=TmpDir("run");
+    qchem::testsupport::ScratchDir scratch("run");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     deck::Provenance pv; pv.commandLine="test"; pv.codeVersion="t";
     const deck::RunOutcome out=deck::Run(spec,pv,dir);
     ASSERT_TRUE(out.converged) << out.summary;
@@ -581,6 +580,26 @@ TEST(Deck, PolicyRecordsOnlyWhatWasStatedSoTheUmbrellaStillMeansWhatItSays)
     EXPECT_TRUE(viaSet.solid.policy.cp2kCompat); EXPECT_TRUE(viaSet.solid.policy.beckeXC.value_or(false)) << "--set policy.<route> states it";
 }
 
+// policy.qeCompat (user ruling 2026-12-22): recorded only when stated (an older record reloads unchanged), and refused beside cp2kCompat
+// with the reason and the fix.
+TEST(Deck, QECompatAndTheLDACorrelationAreRecordedWhenStated)
+{
+    RunOptions o;
+    EXPECT_FALSE(deck::ToJson(o).at("solid").at("policy").contains("qeCompat")) << "unstated: not written";
+    deck::FromJson(json{{"solid",json{{"policy",{{"qeCompat",true}}}}}}, o);
+    EXPECT_TRUE(o.solid.policy.qeCompat);
+    EXPECT_EQ(deck::ToJson(o).at("solid").at("policy"), json({{"cp2kCompat",false},{"qeCompat",true}}));
+    RunOptions both;
+    try { deck::FromJson(json{{"solid",json{{"policy",{{"cp2kCompat",true},{"qeCompat",true}}}}}}, both); ADD_FAILURE() << "both umbrellas ran"; }
+    catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find("To fix this"), std::string::npos) << e.what(); }
+    // xc.ldaCorrelation (the LDA's correlation, by its literature name): written only when stated, read back, an unknown name refused.
+    RunOptions pz; deck::FromJson(json{{"xc",{{"ldaCorrelation","PZ81"}}}}, pz);
+    EXPECT_EQ(pz.ldaCorrelation, Hamiltonian::LDACorrelation::PZ81);
+    EXPECT_EQ(deck::ToJson(pz).at("xc").at("ldaCorrelation"), "PZ81");
+    EXPECT_FALSE(deck::ToJson(RunOptions{}).at("xc").contains("ldaCorrelation")) << "unstated: not written (the umbrella re-decides it)";
+    EXPECT_THROW(deck::FromJson(json{{"xc",{{"ldaCorrelation","PW92"}}}}, pz), std::runtime_error);
+}
+
 // ---- D-ENV 6d.1: eV in the file / a.u. in RAM, basis trim+autoTrim, saved states with lineage ----
 TEST(Deck, UIsEvInTheFileAndAtomicUnitsInRamAndTheRecordReproducesTheBits)
 {
@@ -671,7 +690,8 @@ TEST(Deck, BasisFileOverridesTheRegisteredDataFileAndABadPathFails)
 // cell's refusal row is the same policy AdmitVxc the molecule and atom setups file (below).
 TEST(Deck, VetRefusesAPin30CellBeforeRun)
 {
-    const auto tmp=std::filesystem::temp_directory_path();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const auto tmp=scratch.Path();
     const json si={{"data","SIPP_SR"}};
     deck::RunSpec ok;  deck::FromJson(json{{"structure","Si_diamond"},{"basis",si}}, ok);
     EXPECT_NO_THROW(deck::Vet(ok, tmp));
@@ -711,7 +731,8 @@ TEST(Deck, ANonShippedBasisFileIsInlinedForTheElementsItUsesWithItsAttribution)
 {
     namespace fs=std::filesystem;
     const fs::path shipped=fs::path(DECKS_DIR).parent_path()/"BasisSetData"/"valence_lowq_va.bsd";
-    const fs::path dir=TmpDir("inline_basis");
+    qchem::testsupport::ScratchDir scratch("inline_basis");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     const fs::path mine=dir/"mine.bsd";
     {
         std::ifstream in(shipped); std::ofstream out(mine);
@@ -756,7 +777,8 @@ TEST(Deck, ASetupRefusalIsTheRunsOutcomeAndItsRecordNamesThePolicy)
 {
     const json payload={{"structure","Si_diamond"}, {"basis",{{"data","SIPP_SR"}}}, {"Nelec",6},{"solid",{{"densityEcut",20.0}}}};
     deck::RunSpec spec; deck::FromJson(payload,spec);
-    const fs::path dir=TmpDir("refused");
+    qchem::testsupport::ScratchDir scratch("refused");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     deck::Provenance pv; pv.commandLine="test"; pv.codeVersion="t";
     const deck::RunOutcome out=deck::Run(spec,pv,dir);
     EXPECT_FALSE(out.converged);
@@ -789,7 +811,8 @@ TEST(Deck, TheBasisIsAFileStemAndAnUnknownOneIsRefusedListingTheNames)
 
 TEST(Deck, ASavedStateRestartsAndTheRevisionNamesItsParent)
 {
-    const fs::path dir=TmpDir("restart");
+    qchem::testsupport::ScratchDir scratch("restart");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     const json base={{"structure","Si_diamond"},{"basis",{{"data","SIPP_SR"}}},{"imposeSymmetry",true},{"solid",{{"densityEcut",20.0}}},
         {"scf",{{"NMaxIter",60},{"minDeltaRhoPerElectron",1e-6},{"minDeltaE",1e-10},{"minDeltaFD","off"},{"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.3}}}};
     json d1=base; d1["state"]={{"save","auto"}};
@@ -826,7 +849,8 @@ TEST(Deck, ASavedStateRestartsAndTheRevisionNamesItsParent)
 // loaded (by a path relative to the cwd), vetted and run from an unrelated working directory.  A bare name stays a name (<out>/states/).
 TEST(Deck, ADeckRelativeRestartFromResolvesBesideTheDeckFromAnyWorkingDirectory)
 {
-    const fs::path dir=TmpDir("relrestart"), elsewhere=TmpDir("relrestart_cwd");
+    qchem::testsupport::ScratchDir scratch("relrestart"), scratchCwd("relrestart_cwd");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path(), elsewhere=scratchCwd.Path();
     const json base={{"structure","Si_diamond"},{"basis",{{"data","SIPP_SR"}}},{"imposeSymmetry",true},{"solid",{{"densityEcut",20.0}}},
         {"scf",{{"NMaxIter",60},{"minDeltaRhoPerElectron",1e-6},{"minDeltaE",1e-10},{"minDeltaFD","off"},{"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.3}}}};
     json d1=base; d1["state"]={{"save","auto"}};
@@ -869,7 +893,8 @@ TEST(Deck, ADeckRelativeRestartFromResolvesBesideTheDeckFromAnyWorkingDirectory)
 // seed, naming lambda_min and the deck keys that cure it; the record files the refusal.
 TEST(Deck, ANumericallySingularOverlapOnTheDefaultOrthoIsRefusedWithItsCure)
 {
-    const fs::path dir=TmpDir("singular_S");
+    qchem::testsupport::ScratchDir scratch("singular_S");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     const json d={{"structure",{{"name","LiF_rocksalt"},
                                 {"lattice",{{"vectors_bohr",{{0,3.80765,3.80765},{3.80765,0,3.80765},{3.80765,3.80765,0}}}}},
                                 {"atoms",{{{"el","Li"},{"frac",{0,0,0}}},{{"el","F"},{"frac",{0.5,0.5,0.5}}}}},
@@ -988,7 +1013,8 @@ TEST(Deck, PostSCFPreflightRejectsADeckThatCannotWorkBeforeAnySCF)
 TEST(Deck, ARelativeBasisFileResolvesBesideTheDeck)
 {
     namespace fs=std::filesystem;
-    const fs::path dir=TmpDir("basis_file");
+    qchem::testsupport::ScratchDir scratch("basis_file");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     { std::ofstream(dir/"beside.bsd")<<"# a stand-in\n"; }
     json beside={{"basis",{{"file","beside.bsd"}}}}, shipped={{"basis",{{"file","valence_lowq_va.bsd"}}}}, none=json::object();
     deck::ResolveBasisFile(beside, dir);
@@ -1011,7 +1037,8 @@ TEST(Deck, ARelativeBasisFileResolvesBesideTheDeck)
 // portable spelling; an absolute path elsewhere (a downloaded basis, a run-data state) is the user's to state.
 TEST(Deck, AnAbsolutePathIntoTheRepoIsRefusedWithItsPortableSpelling)
 {
-    const fs::path dir=TmpDir("abspath"), repo=fs::weakly_canonical(fs::path(DECKS_DIR).parent_path());
+    qchem::testsupport::ScratchDir scratch("abspath");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path(), repo=fs::weakly_canonical(fs::path(DECKS_DIR).parent_path());
     auto load=[&](const json& payload) -> std::string
     {
         { std::ofstream(dir/"d.json")<<payload.dump(); }
@@ -1175,7 +1202,8 @@ TEST(Deck, AVlocRoutingCalibrationReachesTheEvaluatorAndAStatedVlocEpsWins)
     EXPECT_DOUBLE_EQ(s->opts.solid.tolerances.vlocEps, 5e-6) << "the evaluator is built from these tolerances";
     EXPECT_TRUE(s->opts.solid.tolerances.VlocEpsDerived());
     {   // the same options through a deck run, which files its report: the evaluator's grids section names the vlocEps that ran
-        const fs::path dir=TmpDir("vlocrouting");
+        qchem::testsupport::ScratchDir scratch("vlocrouting");   // the files this test writes, removed after it (kept on failure)
+        const fs::path dir=scratch.Path();
         json dj={{"structure","Si_diamond"},{"basis",{{"data","SIPP_SR"}}},{"accuracy",1e-5},
                  {"solid",{{"densityEcut",20.0},{"accuracyCalibration",{{"vlocLong",1.0},{"density",1.0},{"vlocRouting",2.0}}}}},
                  {"scf",{{"NMaxIter",1},{"minDeltaFD","off"},{"minVirial","off"},{"minFD","off"}}}};
@@ -1366,7 +1394,8 @@ TEST(Deck, AMixerTheRunWouldRefuseIsRefusedAtResolve)
 
 TEST(Deck, PostSCFRunsOnTheConvergedCalculationAndTheRecordKeepsTheResults)
 {
-    const fs::path dir=TmpDir("post");
+    qchem::testsupport::ScratchDir scratch("post");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     json d={{"structure","Si_diamond"},{"basis",{{"data","SIPP_SR"}}},
         {"solid",{{"densityEcut",20.0},{"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0}},{{"site",1},{"l",1},{"U_eV",0.0}}}}}},
         {"scf",{{"NMaxIter",60},{"minDeltaRhoPerElectron",1e-3},{"minDeltaE",1e-6},{"minDeltaFD","off"},{"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.3}}},
@@ -1826,7 +1855,9 @@ TEST(Deck, PrepareStopsBeforeTheSCFAndRunIsPreparePlusConverge)
     ASSERT_TRUE(R);
     EXPECT_GT(seen,0u) << "the observer was not attached before the first iteration";
 
-    const fs::path dir=TmpDir("build");
+    qchem::testsupport::ScratchDir scratch("build");   // the files this test writes, removed after it (kept on failure)
+
+    const fs::path dir=scratch.Path();
     deck::Provenance pv; pv.commandLine="test"; pv.codeVersion="t";
     const deck::RunOutcome out=deck::Run(spec,pv,dir);
     ASSERT_TRUE(out.converged) << out.summary;
@@ -1857,7 +1888,8 @@ TEST(Deck, PrepareAsAnswersTheKindsFacadeAndRefusesAnotherKindByName)
 //! rows the run filed.
 TEST(Deck, AK222RunFilesEachRasterVerdictOnceAndTheAuditAsksTheBasisForIt)
 {
-    const fs::path dir=TmpDir("writeonly");
+    qchem::testsupport::ScratchDir scratch("writeonly");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     json d={{"structure","Si_diamond"},{"kmesh",{2,2,2}},{"basis",{{"data","SIPP_SR"}}},{"solid",{{"densityEcut",20.0}}},
         {"scf",{{"NMaxIter",60},{"minDeltaRhoPerElectron",1e-6},{"minDeltaE",1e-8},{"minDeltaFD","off"},{"minVirial","off"},{"minFD","off"}}},
         {"postSCF",{{{"gridAudit",json::object()}}}}};
@@ -2094,7 +2126,8 @@ TEST(Deck, TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup)
                   {"basis",{{"data","sipp_sr"}}},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
                   {"postSCF",{{{"gradient",{{"cell",true}}}}}}};
     deck::RunSpec spec; deck::FromJson(d, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_ut_gradient_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_ut_gradient");
     fs::remove_all(dir);
     deck::Provenance pv; pv.codeVersion="ut";
     const auto out=deck::Run(spec, pv, dir);
@@ -2138,7 +2171,8 @@ TEST(Deck, TheRelaxActionStepsADisplacedAtomTowardItsSiteAndACappedRelaxLeavesIt
                   {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"accuracy",1e-3},{"scf",{{"minDeltaRhoPerElectron",1e-7}}},
                   {"solid",{{"meshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false},{"maxSteps",1},{"eps",1e-5}}}}}}};
     deck::RunSpec spec; deck::FromJson(d, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_ut_relax1_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_ut_relax1");
     fs::remove_all(dir);
     deck::Provenance pv; pv.codeVersion="ut";
     const auto out=deck::Run(spec, pv, dir);
@@ -2191,7 +2225,8 @@ TEST(Deck, ACappedRelaxResumedFromItsWrittenDeckIsExactCarriesItsCurvatureAndFin
                   {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"accuracy",1e-4},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
                   {"solid",{{"meshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false},{"maxSteps",1}}}}}}};
     deck::RunSpec spec; deck::FromJson(d, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_ut_relaxresume_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_ut_relaxresume");
     fs::remove_all(dir);
     deck::Provenance pv; pv.codeVersion="ut";
     const auto capped=deck::Run(spec, pv, dir);
@@ -2238,7 +2273,8 @@ TEST(Deck, TheRelaxActionReturnsADisplacedAtomToItsSiteFromTheConvergedRun_Long)
                   {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"accuracy",1e-4},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
                   {"solid",{{"meshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false}}}}}}};
     deck::RunSpec spec; deck::FromJson(d, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_ut_relax_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_ut_relax");
     fs::remove_all(dir);
     deck::Provenance pv; pv.codeVersion="ut";
     const auto out=deck::Run(spec, pv, dir);
@@ -2282,7 +2318,8 @@ TEST(Deck, ACellRelaxsWrittenDeckReRunsStressFree_Long)
                   {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
                   {"solid",{{"meshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",true}}}}}}};
     deck::RunSpec spec; deck::FromJson(d, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_ut_relaxcell_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_ut_relaxcell");
     fs::remove_all(dir);
     deck::Provenance pv; pv.codeVersion="ut";
     const auto out=deck::Run(spec, pv, dir);
@@ -2317,7 +2354,8 @@ TEST(Deck, AMoleculeDeckRunsWritesItsRecordAndEqualsTheSameRunBuiltByHand)
     const json payload={{"structure","H2O"},{"model","LDA"},{"pp","gth-lda-valence"},{"basis",{{"data","dzvp"}}}};
     deck::RunSpec spec; deck::FromJson(payload,spec);
     ASSERT_EQ(deck::KindOf(spec), deck::RunKind::Molecule);
-    const fs::path dir=TmpDir("molrun");
+    qchem::testsupport::ScratchDir scratch("molrun");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     deck::Provenance pv; pv.commandLine="test"; pv.codeVersion="t";
     const deck::RunOutcome out=deck::Run(spec,pv,dir);
     ASSERT_TRUE(out.converged) << out.summary;
@@ -2405,7 +2443,9 @@ TEST(Deck, AMoleculesCoulombAuditIsAPostSCFActionAndEqualsTheFacadesAudit)
     EXPECT_EQ(cut.postSCF[0].coulombReference.nRadial, 100);
     deck::RunSpec cutBack; deck::FromJson(deck::ToJson(cut),cutBack); EXPECT_EQ(deck::ToJson(cutBack), deck::ToJson(cut));
 
-    const fs::path dir=TmpDir("molaudit");
+    qchem::testsupport::ScratchDir scratch("molaudit");   // the files this test writes, removed after it (kept on failure)
+
+    const fs::path dir=scratch.Path();
     deck::Provenance pv; pv.codeVersion="t";
     const auto out=deck::Run(spec,pv,dir);
     ASSERT_TRUE(out.converged) << out.summary;
@@ -2435,7 +2475,8 @@ TEST(Deck, AMoleculesCoulombAuditIsAPostSCFActionAndEqualsTheFacadesAudit)
 
 TEST(Deck, AMoleculeScheduleSavesAndAStemRestartIsAnExactResumeWithItsViewDrawn)
 {
-    const fs::path dir=TmpDir("molrestart");
+    qchem::testsupport::ScratchDir scratch("molrestart");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     deck::Provenance pv; pv.codeVersion="t";
     const json base={{"structure","H2O"},{"model","LDA"},{"pp","gth-lda-valence"},{"basis",{{"data","dzvp"}}}};
     json d1=base; d1["state"]={{"save","auto"}};
@@ -2464,7 +2505,8 @@ TEST(Deck, AnAtomDeckRunsAndEqualsTheSameRunBuiltByHand)
     const json payload={{"structure","B"},{"model","LDA"},{"atom",{{"type","Gaussian"}}}};
     deck::RunSpec spec; deck::FromJson(payload,spec);
     ASSERT_EQ(deck::KindOf(spec), deck::RunKind::Atom);
-    const fs::path dir=TmpDir("atomrun");
+    qchem::testsupport::ScratchDir scratch("atomrun");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     deck::Provenance pv; pv.codeVersion="t";
     const deck::RunOutcome out=deck::Run(spec,pv,dir);
     ASSERT_TRUE(out.converged) << out.summary;
@@ -2484,7 +2526,8 @@ TEST(Deck, AMoleculeOrAnAtomStatingACellsKeyIsRefusedBeforeAnythingIsClaimed)
     deck::RunSpec m; deck::FromJson(json{{"structure","H2O"},{"model","LDA"},{"pp","gth-lda-valence"},{"basis",{{"data","dzvp"}}}}, m);
     deck::RunSpec post=m; post.postSCF.push_back({});
     deck::RunSpec k=m; k.kmesh=ivec3_t(2,2,2);
-    const fs::path dir=TmpDir("molrefused");
+    qchem::testsupport::ScratchDir scratch("molrefused");   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path();
     deck::Provenance pv; pv.codeVersion="t";
     auto refuses=[](auto f, const std::string& phrase)
     {
