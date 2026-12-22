@@ -1,7 +1,7 @@
 # Grid ownership: a basis owns no integration grid (design note, lane S, 2026-12-21)
 
 **Status: RULED 2026-12-21 (§10: the user's answers verbatim; Q4 decided by the controller and lane S).  S1 BUILT 2026-12-21** (land138,
-§8); S2 DEFERRED 2026-12-22 (row V-PAIRLOOP-TOL-HOME, §6); S3, S3b, S4, S5 follow, one stage per landing.  It replaces the decorator plan in the side-session note
+§8); S2 DEFERRED 2026-12-22 (row V-PAIRLOOP-TOL-HOME, §6); S3 BUILT 2026-12-22 as the V_loc long store (§8); S3b, S4, S5 follow, one stage per landing.  It replaces the decorator plan in the side-session note
 `lane-s-pilot-orbital-basis-design.md` (2026-12-20).  That plan asked the user to choose (a) a 50-override forwarding decorator or
 (b) a change to `Orbital_DFT_IBS`'s inheritance.  §4 below shows neither is needed.  The OOD-SOLID row is **V-GRID-HOME**.
 
@@ -288,10 +288,28 @@ panel|periodic, because S3 and S4 change a grid's home.
 | S0 | +U set and A1 set once per point | DONE 53fbbc190 | +U set builds 18 → 1 |
 | S1 | `FitRecipe` on the two hub faces and the whole set; every caller passes one; GPW's `cutoffFactor` assert → refusal | 0 movers; HubInterfaceAudit regenerated with the ruling | none (mechanical).  BUILT 2026-12-21, `lane-s-gridS1` |
 | S2 | the pair-loop tolerances leave `GaussianBasisRecipe::Make` (§6) | **S2 deferred, row V-PAIRLOOP-TOL-HOME** (controller 2026-12-22): no production reference remakes `mol`; the stages run S3 → S3b → S4 → S5 | `mol` remakes: already 0 in the census |
-| S3 | the raster registry, `CollocationRecipe`, the raster fit made from it, the engine on the orbital block keyed by recipe content; V_loc long by (recipe, β) | 0 movers; LONG builds = distinct ladders | **LONG 72 → 28** |
+| S3 | the raster registry, `CollocationRecipe`, the raster fit made from it, the engine on the orbital block keyed by recipe content; V_loc long by (recipe, β) | 0 movers; LONG builds = distinct ladders | **LONG 72 → 28**.  BUILT 2026-12-22 (lane-s-gridS3) AS THE LONG STORE ONLY, see "S3 as built" below |
 | S3b | the PW r-grid OBJECT leaves the PW classes: the registry builds one `PeriodicGridEvaluator` per (cell, dims) content from the ball's ANSWER (`FFTGrid()` stays as a value, renamed to say it answers, e.g. `RequiredRaster()`), and `PW_Grid_Evaluator` / `PlaneWaveFit_IBS` take it in their constructors (a fit built FROM a grid it is handed); `FitRecipe.raster` generalises to carry it for the PW family; the GPW ladder levels get theirs from the same registry. TOUCHES: `PlaneWave/Evaluators/Evaluator.C` (4 ctors), `PlaneWaveFit_IBS.C`, `PlaneWave/Imp/PlaneWave_IBS.C` (the two fit factories), `RasterLadder.C`; the PW integration tests that build a `PW_Grid_Evaluator` or `PlaneWaveFit_IBS` directly (`IntegrationTests/PW/{Model,NaF,Boxes,CsI}.C`) and the unit tests (`src/BasisSet/Lattice/tests/{PW_Fields,PlaneWave_FieldsUT,GPW_UT,RasterLadderUT}.C`, `src/Hamiltonian/tests/{PW_Terms,GGA_Raster}.C`) | 0 movers (same dims, same transforms); r-grid objects built = distinct (cell, dims) | PW route: one r-grid object per distinct ball instead of one per fit and per ladder level |
 | S4 | one orbital basis per point: `BuildPoint` splits into "orbital basis per point" and "collocation per recipe"; `CompareAtFixedD` and raised rounds stop calling `GPWFactory`; the KB point store (`SeparablePPStore`, row 288) is deleted, because KB is a lazy `Get` on the one orbital block | 0 movers; a short-tier twin of the census tallies (a small +U cell with a 2-round pilot) | **B 72 → 4, O 72 → 1 (or 4), KB 16 → 4**, S/T/local-PP short once per block |
 | S5 | the registry entry holds the built fit (δ and raster) per point set, so its ⟨ab|c⟩ / O3 tables survive across references (§2) | 0 movers; O3 builds per point set = blocks | δ-fit O3 builds per reference → per point set |
+
+**S3 as built (lane S, 2026-12-22): the V_loc long point store; the registry, `CollocationRecipe` and the raster fit move to S4.**
+The design's engine lives "on the orbital block", but until S4 every reference and raised round builds a NEW orbital block, so an engine
+or a LONG cache there is never shared: S3 as specified would deliver none of its tally.  What S3 delivers instead:
+- `LocalPPLongStore` (`Gaussian/Lattice/LocalPPLongStore.C`), the shape of row 288's `SeparablePPStore`: one per geometry point, made by
+  `BuildPoint`, handed (`GPWParams::longStore`) to the run's basis, its raised rounds, and every reference that keeps the run's molecular
+  basis at the run's geometry; never to the egg-box or a remade molecular basis.
+- The key is the V_long ASSEMBLY'S CONTENT (`GPW_Evaluator::LocalPPLongContent`: each level's raster, cutoff and G count, β, ln(1/ε),
+  the relative field sharpness, the screener's type and floor, the fold group, k and the sites) under the block's label and the molecular
+  basis's serial.  So two bases on different density balls whose V_long levels coincide share one matrix: the census's 7 assemblies.
+- Gates: `GPW_Force.AStoredLocalPPLongMatrixIsSharedByContentAndIsTheOneABlockBuilds` (bit-identical to a block without a store; a twin
+  hits, another ball misses) and the short census twin `GPW_Si.Γ_PilotGathersEachLocalPPLongAssemblyOnce` (ledger gathers = store
+  builds, asks > builds; Si Γ: asked 4, built 3).  `PilotCost` reports `vlocLongBuilds` / `vlocLongAsks`.
+- `ToleranceAudit` at other pair-loop tolerances already takes the egg-box's remake path (`eggBox || referencePairLoopDiffers` in
+  `CompareAtFixedD`), so it gets no store.
+- S4 splits the orbital block from the collocation per recipe: the raster registry, `CollocationRecipe`, `FitRecipe.raster` and the
+  `CollocationRecipeSource` face arrive there, where the shared orbital block can hold the engine; the KB and LONG stores then fold into
+  that block (KB a lazy `Get`, LONG keyed by recipe content).
 
 **What it buys, honestly.**  Before land130's threading, the census tallies were worth about 340 s of a 1674 s run (side note).
 After it, B is 26 s and LONG 23 s of a 490 s run, so the wall saving at 12 threads is about **40 s**.  The larger gains are:
