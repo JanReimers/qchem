@@ -130,6 +130,25 @@ void ReportExternalNotChecked(const std::string& widened, const std::string& why
 //! says which rotations were checked (the row's reason carries it: the internal check, and what it cannot see).
 void ReportMinimumCheck(const MinimumCheckReading& r, const std::string& scope);
 
+//! \brief THE ONE CHECK every real-block kind runs (molecule and atom, M3 + M5 (a); "no odd man out across kinds", user 2026-12-17): the
+//! internal check over \a ref's rotations, its row with \a scope, then -- only on a MINIMUM of an UNPOLARIZED run, and only when every term
+//! answers a spin-resolved δ (\a everyTermAnswersASpinResolvedDelta; an UnPol XC term does not yet) -- the external RHF -> UHF check and its
+//! row (\a externalScope).  Returns the internal reading (the caller's step decision).
+struct RealBlockCheckContext
+{
+    bool        polarized=false;                          //!< the run resolves spin (its internal check holds the spin rotations)
+    bool        everyTermAnswersASpinResolvedDelta=true;  //!< false: the external check files "not checked", with why
+    std::string scope;                                    //!< the internal row's scope (what was checked, and what was not)
+    std::string externalScope;                            //!< the external row's scope
+};
+MinimumCheckReading CheckAndReportRealBlocks(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
+                                            const Hamiltonian::ResponseKernel<double>& kernel, const RealBlockCheckContext& ctx);
+
+//! \brief M4's LINE SEARCH along a saddle's soft direction, shared by every kind that steps: E(t) = E0 + λ_min t² + O(t³) falls, so t doubles
+//! from \c kFirstTrial while E keeps falling (a HOMO <-> LUMO swap sits near t = π/√(2w)), then the vertex of the parabola through the best
+//! trial and its neighbours, kept only if it is lower still.  \a energyAt(t) is the kind's energy of the rotated density.
+SaddleStep SearchAlongSoftDirection(const std::function<double(double)>& energyAt, size_t kick);
+
 //! \brief POLICY MinimumCheckStep (M4): the stage stepped off the saddle \a r along its soft rotation by \a step and runs again (verdict
 //! Choose), or -- \a step.e not below \a step.e0 -- found no lower energy along it and stops on the saddle (Warn).
 void ReportSaddleStep(const MinimumCheckReading& r, const SaddleStep& step);
