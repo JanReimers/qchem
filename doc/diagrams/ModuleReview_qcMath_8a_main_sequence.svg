@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 600" width="840" height="600">
+<style>
+ .bg{fill:#ffffff} .ink{fill:#191919} .ink2{fill:#666666} .grid{stroke:#e7e7e7} .axis{stroke:#c2c2c2} .seq{stroke:#9c9c9c}
+ .s1{fill:#257de0} .s2{fill:#f47230} .s3{fill:#00b894} .s1l{stroke:#ffffff}
+ @media (prefers-color-scheme: dark){ .bg{fill:#191919} .ink{fill:#efefef} .ink2{fill:#9c9c9c} .grid{stroke:#303030}
+   .axis{stroke:#474747} .seq{stroke:#666666} .s1{fill:#338ced} .s2{fill:#e76624} .s3{fill:#00a888} .s1l{stroke:#191919} }
+ text{font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+</style>
+<rect class="bg" width="840" height="600"/>
+<text class="ink" x="70" y="28" font-size="17" font-weight="600">qcMath: abstractness A against instability I (Martin)</text>
+<text class="ink2" x="70" y="46" font-size="12">One dot per module with a defined A.  Dashed: the main sequence A + I = 1; distance D = |A + I − 1|.</text>
+<line class="grid" x1="70" y1="60" x2="70" y2="500"/><line class="grid" x1="70" y1="500" x2="510" y2="500"/>
+<text class="ink2" x="70" y="516" font-size="11" text-anchor="middle">0</text><text class="ink2" x="62" y="504" font-size="11" text-anchor="end">0</text>
+<line class="grid" x1="180.0" y1="60" x2="180.0" y2="500"/><line class="grid" x1="70" y1="390.0" x2="510" y2="390.0"/>
+<text class="ink2" x="180.0" y="516" font-size="11" text-anchor="middle">0.25</text><text class="ink2" x="62" y="394.0" font-size="11" text-anchor="end">0.25</text>
+<line class="grid" x1="290.0" y1="60" x2="290.0" y2="500"/><line class="grid" x1="70" y1="280.0" x2="510" y2="280.0"/>
+<text class="ink2" x="290.0" y="516" font-size="11" text-anchor="middle">0.5</text><text class="ink2" x="62" y="284.0" font-size="11" text-anchor="end">0.5</text>
+<line class="grid" x1="400.0" y1="60" x2="400.0" y2="500"/><line class="grid" x1="70" y1="170.0" x2="510" y2="170.0"/>
+<text class="ink2" x="400.0" y="516" font-size="11" text-anchor="middle">0.75</text><text class="ink2" x="62" y="174.0" font-size="11" text-anchor="end">0.75</text>
+<line class="grid" x1="510" y1="60" x2="510" y2="500"/><line class="grid" x1="70" y1="60" x2="510" y2="60"/>
+<text class="ink2" x="510" y="516" font-size="11" text-anchor="middle">1</text><text class="ink2" x="62" y="64" font-size="11" text-anchor="end">1</text>
+<line class="axis" x1="70" y1="500" x2="510" y2="500"/><line class="axis" x1="70" y1="60" x2="70" y2="500"/>
+<line class="seq" x1="70" y1="60" x2="510" y2="500" stroke-dasharray="6 5" stroke-width="2"/>
+<text class="ink2" x="290.0" y="536" font-size="12" text-anchor="middle">I = Ce / (Ca + Ce)   (0 = everyone depends on it)</text>
+<text class="ink2" transform="translate(22 280.0) rotate(-90)" font-size="12" text-anchor="middle">A = abstract / non-value classes</text>
+<text class="ink2" x="83.2" y="476.4" font-size="11">zone of pain</text><text class="ink2" x="496.8" y="87.20000000000002" font-size="11" text-anchor="end">zone of uselessness</text>
+<circle class="s1 s1l" cx="74.4" cy="500.0" r="6" stroke-width="2"><title>Blaze (I=0.01, A=0.0)</title></circle>
+<circle class="s1 s1l" cx="83.2" cy="500.0" r="6" stroke-width="2"><title>Matrix3D (I=0.03, A=0.0)</title></circle>
+<circle class="s1 s1l" cx="92.0" cy="205.2" r="6" stroke-width="2"><title>ScalarFunction (I=0.05, A=0.67)</title></circle>
+<circle class="s1 s1l" cx="96.4" cy="60.0" r="6" stroke-width="2"><title>VectorFunction (I=0.06, A=1.0)</title></circle>
+<circle class="s1 s1l" cx="122.8" cy="500.0" r="6" stroke-width="2"><title>Math.ReadOnly (I=0.12, A=0.0)</title></circle>
+<circle class="s1 s1l" cx="188.8" cy="236.0" r="6" stroke-width="2"><title>PointSampling (I=0.27, A=0.6)</title></circle>
+<circle class="s1 s1l" cx="215.20000000000002" cy="500.0" r="6" stroke-width="2"><title>PositionJet (I=0.33, A=0.0)</title></circle>
+<circle class="s1 s1l" cx="246.0" cy="280.0" r="6" stroke-width="2"><title>Projections (I=0.4, A=0.5)</title></circle>
+<circle class="s1 s1l" cx="290.0" cy="500.0" r="6" stroke-width="2"><title>NUFFT, Matrix2D (I=0.5, A=0.0)</title></circle>
+<text class="ink" x="540" y="64" font-size="12" font-weight="600">qcMath module</text><text class="ink" x="710" y="64" font-size="12" font-weight="600" text-anchor="end">I</text><text class="ink" x="750" y="64" font-size="12" font-weight="600" text-anchor="end">A</text><text class="ink" x="790" y="64" font-size="12" font-weight="600" text-anchor="end">D</text>
+<text class="ink" x="540" y="84" font-size="12">Blaze</text><text class="ink2" x="710" y="84" font-size="12" text-anchor="end">0.01</text><text class="ink2" x="750" y="84" font-size="12" text-anchor="end">0.00</text><text class="ink" x="790" y="84" font-size="12" text-anchor="end">0.99</text>
+<text class="ink" x="540" y="100" font-size="12">Matrix3D</text><text class="ink2" x="710" y="100" font-size="12" text-anchor="end">0.03</text><text class="ink2" x="750" y="100" font-size="12" text-anchor="end">0.00</text><text class="ink" x="790" y="100" font-size="12" text-anchor="end">0.97</text>
+<text class="ink" x="540" y="116" font-size="12">Math.ReadOnly</text><text class="ink2" x="710" y="116" font-size="12" text-anchor="end">0.12</text><text class="ink2" x="750" y="116" font-size="12" text-anchor="end">0.00</text><text class="ink" x="790" y="116" font-size="12" text-anchor="end">0.88</text>
+<text class="ink" x="540" y="132" font-size="12">PositionJet</text><text class="ink2" x="710" y="132" font-size="12" text-anchor="end">0.33</text><text class="ink2" x="750" y="132" font-size="12" text-anchor="end">0.00</text><text class="ink" x="790" y="132" font-size="12" text-anchor="end">0.67</text>
+<text class="ink" x="540" y="148" font-size="12">NUFFT</text><text class="ink2" x="710" y="148" font-size="12" text-anchor="end">0.50</text><text class="ink2" x="750" y="148" font-size="12" text-anchor="end">0.00</text><text class="ink" x="790" y="148" font-size="12" text-anchor="end">0.50</text>
+<text class="ink" x="540" y="164" font-size="12">Matrix2D</text><text class="ink2" x="710" y="164" font-size="12" text-anchor="end">0.50</text><text class="ink2" x="750" y="164" font-size="12" text-anchor="end">0.00</text><text class="ink" x="790" y="164" font-size="12" text-anchor="end">0.50</text>
+<text class="ink" x="540" y="180" font-size="12">ScalarFunction</text><text class="ink2" x="710" y="180" font-size="12" text-anchor="end">0.05</text><text class="ink2" x="750" y="180" font-size="12" text-anchor="end">0.67</text><text class="ink" x="790" y="180" font-size="12" text-anchor="end">0.28</text>
+<text class="ink" x="540" y="196" font-size="12">PointSampling</text><text class="ink2" x="710" y="196" font-size="12" text-anchor="end">0.27</text><text class="ink2" x="750" y="196" font-size="12" text-anchor="end">0.60</text><text class="ink" x="790" y="196" font-size="12" text-anchor="end">0.13</text>
+<text class="ink" x="540" y="212" font-size="12">Projections</text><text class="ink2" x="710" y="212" font-size="12" text-anchor="end">0.40</text><text class="ink2" x="750" y="212" font-size="12" text-anchor="end">0.50</text><text class="ink" x="790" y="212" font-size="12" text-anchor="end">0.10</text>
+<text class="ink" x="540" y="228" font-size="12">VectorFunction</text><text class="ink2" x="710" y="228" font-size="12" text-anchor="end">0.06</text><text class="ink2" x="750" y="228" font-size="12" text-anchor="end">1.00</text><text class="ink" x="790" y="228" font-size="12" text-anchor="end">0.06</text>
+<circle class="s1" cx="76" cy="554" r="6"/><text class="ink" x="88" y="558" font-size="12">qcMath</text>
+<text class="ink2" x="70" y="578" font-size="11">No A (no non-value class): BlasProducts, Blaze.Core, CMath, FFT, Factorials, IntPow, Math, Math.Angular, Math.DIIS, Math.Gaussian</text>
+<text class="ink2" x="70" y="592" font-size="11">Math.GaussianSlater, Math.SolidHarmonics, NanMax, Smearing, SpecialFunctions, Types, Vector2D, Vector3D</text>
+</svg>

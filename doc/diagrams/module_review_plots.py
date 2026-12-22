@@ -7,7 +7,9 @@
                            split by what the landing did to the exported declarations (scripts/interface-stability): added only,
                            changed/removed, or none at all (a comment or body edit: rebuild with no API change).
 Literal colours (an image viewer ignores CSS variables; doc/diagrams/library_dag.svg's lesson) with a class-level dark override.
-Usage: doc/diagrams/module_review_plots.py TABLE.md STABILITY.txt LIB OUT_PREFIX [--compare LIB2] [--title TEXT]"""
+  --files TSV: "module<TAB>count" per line overrides the importer-file count (e.g. the TUs a module REACHES through re-export
+  chains, which is what an interface edit rebuilds when a widely imported module re-exports it; the table counts direct importers).
+Usage: doc/diagrams/module_review_plots.py TABLE.md STABILITY.txt LIB OUT_PREFIX [--compare LIB2] [--title TEXT] [--files TSV]"""
 import re, sys, html
 a=sys.argv[1:]
 table, stab, lib, out = a[:4]
@@ -19,6 +21,10 @@ for l in open(table):
         m=c[1].strip('`')
         f=lambda s: None if s in ('—','') else float(s)
         rows[m]=dict(lib=c[2], files=int(c[3]), I=f(c[7]), A=f(c[8]))
+if '--files' in a:
+    for l in open(a[a.index('--files')+1]):
+        m,n=l.split()
+        if m in rows: rows[m]['files']=int(n)
 st={}
 for l in open(stab):
     p=l.split()
@@ -83,7 +89,7 @@ mods.sort(key=val,reverse=True)
 W2,L2,R2,bh,gap=860,150,110,18,8; T2=70; H2=T2+len(mods)*(bh+gap)+80
 vmax=max(val(m) for m in mods); sx=lambda v:(W2-L2-R2)*v/vmax
 o=[f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W2} {H2}" width="{W2}" height="{H2}">',CSS,f'<rect class="bg" width="{W2}" height="{H2}"/>',
-   f'<text class="ink" x="20" y="28" font-size="17" font-weight="600">{esc(lib)}: rebuild blast = interface landings × importer files</text>',
+   f'<text class="ink" x="20" y="28" font-size="17" font-weight="600">{esc(lib)}: rebuild blast = interface landings × '+('files reached' if '--files' in a else 'importer files')+'</text>',
    f'<text class="ink2" x="20" y="46" font-size="12">First-parent landings on main that touched the module\'s interface unit, split by what they did to its exported declarations.</text>']
 for i,m in enumerate(mods):
     yy=T2+i*(bh+gap); f=rows[m]['files']; xx=L2
