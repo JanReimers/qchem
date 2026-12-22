@@ -1,19 +1,20 @@
-// File: Common/SlotMap.C  THE keyed cache of the code: find-or-create under a lock, a once-fill per slot, two disciplines.
-//
-// doc/IntegralCacheOwnershipPlan.md S1 (user rulings 2026-11-12, §8).  Every owner-held cache (a Hamiltonian term's blocks now; the
-// basis-owned integral slots from S2 on) is one of these, so the locking and the fill rule are written ONCE.
-//
-// TWO DISCIPLINES, chosen by the type, so a misuse does not compile (CLAUDE.md "lazy caching only for what never changes"):
-//   - \c SlotDiscipline::FillOnce: a pure function of fixed inputs (an integral, a static term's block).  \c GetOrFill builds on the first
-//     ask and serves the same value forever.
-//   - \c SlotDiscipline::Refresh: anything that depends on the density.  There is NO lazy fill: the only way to fill is through the
-//     \c RefreshScope that \c BeginRefresh opens (it clears the map first), which is the "everybody, start using this density" line of
-//     the SCF loop (V1.41).  Outside it a query is a pure \c Read.
-//
-// THREADING (the plan §3): the map lock is held only to find or create a node, never across a fill, so a fill that itself asks another
-// slot of the same map does not deadlock, and fills of different slots run concurrently.  Each slot carries a \c std::once_flag, so two
-// threads asking the SAME slot build it once (the other waits).  A fill that throws leaves its slot unfilled (the next ask retries).
-// std::map nodes are stable, so a reference handed out stays valid until the map is cleared (a Refresh) or destroyed.
+//! \file Common/SlotMap.C
+//! \brief THE keyed cache of the code: find-or-create under a lock, a once-fill per slot, two disciplines.
+//!
+//! doc/IntegralCacheOwnershipPlan.md S1 (user rulings 2026-11-12, §8).  Every owner-held cache (a Hamiltonian term's blocks now; the
+//! basis-owned integral slots from S2 on) is one of these, so the locking and the fill rule are written ONCE.
+//!
+//! TWO DISCIPLINES, chosen by the type, so a misuse does not compile (CLAUDE.md "lazy caching only for what never changes"):
+//!   - \c SlotDiscipline::FillOnce: a pure function of fixed inputs (an integral, a static term's block).  \c GetOrFill builds on the first
+//!     ask and serves the same value forever.
+//!   - \c SlotDiscipline::Refresh: anything that depends on the density.  There is NO lazy fill: the only way to fill is through the
+//!     \c RefreshScope that \c BeginRefresh opens (it clears the map first), which is the "everybody, start using this density" line of
+//!     the SCF loop (V1.41).  Outside it a query is a pure \c Read.
+//!
+//! THREADING (the plan §3): the map lock is held only to find or create a node, never across a fill, so a fill that itself asks another
+//! slot of the same map does not deadlock, and fills of different slots run concurrently.  Each slot carries a \c std::once_flag, so two
+//! threads asking the SAME slot build it once (the other waits).  A fill that throws leaves its slot unfilled (the next ask retries).
+//! std::map nodes are stable, so a reference handed out stays valid until the map is cleared (a Refresh) or destroyed.
 export module qchem.SlotMap;
 import std.compat;
 import qchem.InstanceToken;
@@ -21,6 +22,7 @@ import qchem.InstanceToken;
 export namespace qchem
 {
 
+//! \brief How a \c SlotMap may be filled: lazily for fixed inputs, or only inside a refresh for density-dependent state (file comment).
 enum class SlotDiscipline
 {
     FillOnce,   //!< fixed inputs: built on first ask, never cleared
@@ -155,7 +157,9 @@ private:
 template <class V> class OnceSlot
 {
 public:
+    //! The value, built by \a make() on the first ask.
     template <class F> const V& GetOrFill(F&& make) const {return itsSlot.GetOrFill(0, std::forward<F>(make));}
+    //! The value if built, else null; never builds.
     const V* Read() const {return itsSlot.Read(0);}
     template <class F> size_t Bytes(F&& bytesOf) const {return itsSlot.Bytes(std::forward<F>(bytesOf));}
 private:
@@ -171,6 +175,7 @@ private:
 template <class V> class InstanceSlotMap
 {
 public:
+    //! The slot for \a partner, built by \a make() on the first ask; dead partners' slots are freed first.
     template <class F> const V& GetOrFill(const InstanceToken& partner, F&& make) const
     {
         EvictDead();
@@ -193,7 +198,9 @@ public:
         if (dead.empty()) return 0;
         return itsSlots.EraseIf([&](uint64_t k){for (uint64_t d:dead) if (d==k) return true; return false;});
     }
+    //! The number of filled slots (live partners only after an \c EvictDead).
     size_t Filled() const {return itsSlots.Filled();}
+    //! The bytes the filled slots hold, each measured by \a bytesOf(const V&).
     template <class F> size_t Bytes(F&& bytesOf) const {return itsSlots.Bytes(std::forward<F>(bytesOf));}
 
     InstanceSlotMap() = default;

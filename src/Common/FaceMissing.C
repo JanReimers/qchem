@@ -1,16 +1,17 @@
-// File: Common/FaceMissing.C  THE checked cross-cast: RequireFace<To>(from, who, context), and the typed exception it throws.
-//
-// WHY (V-INTERFACE-TIERS (c), lane G 2026-12-12; the user's TODO "throw custom exceptions full of relevant information in the event
-// they fail").  The survey found 418 production dynamic_casts.  49 were checked by an assert alone (compiled out under NDEBUG, so a
-// null deref in every sweep build) and 63 were reference casts whose failure is a bare std::bad_cast: neither says WHICH object
-// lacked WHICH face, or who asked.  This is the one idiom that replaces both:
-//     const auto& pp = RequireFace<Orbital_PP_IBS>(*bs, "Ven_PP_Short", bs->Name());
-// returns the face, or throws FaceMissing naming the object's DYNAMIC type, the face wanted, the caller and its context.
-//
-// WHEN NOT TO USE IT: a cast that MAY legitimately fail is a capability query (`if (auto* f = dynamic_cast<...>)`), not a
-// requirement.  And a failure a user can reach from a deck is REFUSED with an Outcome where the caller can return one
-// (CLAUDE.md: an Outcome for what can legitimately fail, a throw for a broken invariant no caller can act on).  FaceMissing is
-// the throw: a broken wiring invariant, said loudly.
+//! \file Common/FaceMissing.C
+//! \brief THE checked cross-cast: `RequireFace<To>(from, who, context)`, and the typed exception it throws.
+//!
+//! WHY (V-INTERFACE-TIERS (c), lane G 2026-12-12; the user's TODO "throw custom exceptions full of relevant information in the event
+//! they fail").  The survey found 418 production dynamic_casts.  49 were checked by an assert alone (compiled out under NDEBUG, so a
+//! null deref in every sweep build) and 63 were reference casts whose failure is a bare std::bad_cast: neither says WHICH object
+//! lacked WHICH face, or who asked.  This is the one idiom that replaces both:
+//!     const auto& pp = RequireFace<Orbital_PP_IBS>(*bs, "Ven_PP_Short", bs->Name());
+//! returns the face, or throws FaceMissing naming the object's DYNAMIC type, the face wanted, the caller and its context.
+//!
+//! WHEN NOT TO USE IT: a cast that MAY legitimately fail is a capability query (`if (auto* f = dynamic_cast<...>)`), not a
+//! requirement.  And a failure a user can reach from a deck is REFUSED with an Outcome where the caller can return one
+//! (CLAUDE.md: an Outcome for what can legitimately fail, a throw for a broken invariant no caller can act on).  FaceMissing is
+//! the throw: a broken wiring invariant, said loudly.
 export module qchem.FaceMissing;
 import std.compat;
 
@@ -30,10 +31,13 @@ class FaceMissing : public std::logic_error
 {
 public:
     FaceMissing(std::string found, std::string wanted, std::string who, std::string context, std::string fix={});
+    //! \name The four facts, each also in what()
+    //!@{
     const std::string& Found  () const { return itsFound; }
     const std::string& Wanted () const { return itsWanted; }
     const std::string& Who    () const { return itsWho; }
     const std::string& Context() const { return itsContext; }
+    //!@}
 private:
     std::string itsFound, itsWanted, itsWho, itsContext;
 };

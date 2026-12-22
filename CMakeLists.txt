@@ -756,7 +756,7 @@ endif()
 add_custom_target(allTests
     COMMENT "Build all unit test executables"
 )
-add_dependencies(allTests allApps allBenches ITMain UTAD UTCommon UTOptimize UTCalculation UTHamiltonian UTChargeDensity UTPseudopotential UTMesh UTStructure UTSymmetry UTElConfig UTRadial_BS UTGaussian_BS UTLattice_BS UTLASolver UTSCFAccelerator UTSCFIterator UTResponse UTWaveFunction)   # add_dependencies, not DEPENDS: the executable audit below reads it
+add_dependencies(allTests allApps allBenches ITMain UTAD UTCommon UTMath UTOptimize UTCalculation UTHamiltonian UTChargeDensity UTPseudopotential UTMesh UTStructure UTSymmetry UTElConfig UTRadial_BS UTGaussian_BS UTLattice_BS UTLASolver UTSCFAccelerator UTSCFIterator UTResponse UTWaveFunction)   # add_dependencies, not DEPENDS: the executable audit below reads it
 if(QCHEM_DFTD3_FOUND)
     add_dependencies(allTests Dftd3Smoke)
 endif()

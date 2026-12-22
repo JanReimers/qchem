@@ -1,4 +1,4 @@
-// File: src/Common/tests/NUFFT.C  The type-2 NUFFT (qchem.NUFFT) against the direct series it replaces.
+// File: src/Math/tests/NUFFT.C  The type-2 NUFFT (qchem.NUFFT) against the direct series it replaces.
 #include "gtest/gtest.h"
 #include <complex>
 #include <cmath>

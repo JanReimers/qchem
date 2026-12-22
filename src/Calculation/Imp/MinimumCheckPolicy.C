@@ -20,7 +20,30 @@ MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& 
     dp.tol=p.residualTol;
     dp.maxIter=p.maxApplications;
     dp.stop=DavidsonParams::Stop::Sign;
-    auto out=SolveDavidson<double>(H, &diagonal, {}, dp);
+    // THE START SPACE MUST REACH EVERY SECTOR (OpenWork "Davidson can miss lambda_min itself", lane A 2026-12-21).  An operator that
+    // commutes with a symmetry the run does not impose keeps Davidson's space inside its start vectors' sectors, so a lower root in
+    // another sector is never seen: a false MINIMUM (measured: H2O's triplet operator skipped its third root from the default smallest-gap
+    // start).  Nor may the smallest-gap unit vector sit BESIDE a random one: on such an operator it can be an exact eigenvector, whose
+    // zero residual meets the Sign stop's "lowest root converged" at once (UTCalculation MinimumCheck.ALowerRootInASector...).  So the
+    // start is ONE vector: the smallest-gap unit vector (where a saddle's soft rotation usually lives, so M4 steps along a direction the
+    // Sign stop has already resolved) PLUS a pseudo-random part of norm kRandomShare, which gives it a component in every sector and keeps
+    // it off any exact eigenvector.  Davidson's preconditioned expansion then finds the extreme root from it, as Lanczos does.  The seed
+    // is fixed, so the check is deterministic.
+    std::vector<vec_t<double>> start;
+    {
+        constexpr double kRandomShare=0.3;   // a CHOICE: large enough that every sector is reached at roundoff-safe amplitude, small enough to keep the smallest gap dominant
+        size_t k=0;
+        for (size_t i=1; i<r.dimension; ++i) if (diagonal[i]<diagonal[k]) k=i;
+        std::mt19937_64 g(20261221);   // fixed: the same start vector on every run (a local engine: no shared state)
+        std::uniform_real_distribution<double> u(-1.0, 1.0);
+        vec_t<double> v(r.dimension);
+        double nv=0.0;
+        for (size_t i=0; i<r.dimension; ++i) { v[i]=u(g); nv+=v[i]*v[i]; }
+        for (size_t i=0; i<r.dimension; ++i) v[i]*=kRandomShare/std::sqrt(nv);
+        v[k]+=1.0;
+        start.push_back(std::move(v));
+    }
+    auto out=SolveDavidson<double>(H, &diagonal, start, dp);
     if (!out)
     {
         r.verdict=V::Unreliable;
@@ -47,6 +70,16 @@ MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response:
                                  const Hamiltonian::ResponseKernel<double>& kernel, const MinimumCheckParams& p)
 {
     const Response::OrbitalHessian<double> H(ref, frame, kernel);
+    MinimumCheckReading r=JudgeMinimum(H, H.GetDiagonal(), p);
+    r.blocks=ref.NumBlocks();
+    if (r.lowest.size()>0) r.soft=H.Dominant(r.lowest);
+    return r;
+}
+
+MinimumCheckReading CheckExternalSpin(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
+                                      const Hamiltonian::ResponseKernel<double>& kernel, const MinimumCheckParams& p)
+{
+    const Response::OrbitalHessian<double> H(ref, frame, kernel, Response::RotationKind::SpinPolarising);
     MinimumCheckReading r=JudgeMinimum(H, H.GetDiagonal(), p);
     r.blocks=ref.NumBlocks();
     if (r.lowest.size()>0) r.soft=H.Dominant(r.lowest);
@@ -146,6 +179,50 @@ void ReportSaddleKickCap(const MinimumCheckReading& r, size_t cap)
     why<<"MinimumCheckParams::maxKicks = "<<cap<<" per stage, a net like NMaxIter (user ruling 2026-12-20: \"2 kicks per stage\"); a run that "
        <<"needs more is landing on saddles faster than the steps leave them";
     Report("MinimumCheckStep", decided.str(), Verdict::Warn, why.str(), std::nullopt, {{"cap",(long)cap},{"lambdaMin",r.lambda}});
+}
+
+void ReportExternalCheck(const MinimumCheckReading& r, const std::string& widened, const std::string& scope)
+{
+    using V=MinimumCheckReading::Verdict;
+    std::ostringstream decided, why;
+    decided<<std::scientific<<std::setprecision(4);
+    why<<std::scientific<<std::setprecision(3);
+    switch (r.verdict)
+    {
+        case V::Minimum:
+            decided<<"STABLE against "<<widened<<": the lowest eigenvalue over its rotations is "<<r.lambda<<" Ha";
+            why<<"Davidson's lowest root converged (residual "<<r.residual<<" Ha) above zero after "<<r.applications<<" Hessian applications";
+            break;
+        case V::Saddle:
+            decided<<"UNSTABLE toward "<<widened<<": a LOWER energy exists in the "<<widened<<" model (lowest eigenvalue "<<r.lambda
+                   <<" Ha, rotating "<<Rotation(r.soft)<<").  The run keeps the model it was given; to look for the lower state, run it as "
+                   <<widened;
+            why<<"an EXTERNAL instability is a model choice: the code warns and never substitutes (user ruling 2026-12-20, doc/Pins.md pin 31).  "
+               <<"A Ritz value below zero bounds the lowest eigenvalue from above (Courant-Fischer), after "<<r.applications<<" Hessian applications";
+            break;
+        case V::Unreliable:
+            decided<<"NO verdict on "<<widened<<": the operator is not reliable here";
+            if (!r.detail.empty()) why<<"Davidson failed: "<<r.detail;
+            else why<<"its asymmetry on Davidson's subspace, "<<r.asymmetry<<", is comparable to |lambda_min| = "<<std::abs(r.lambda)
+                    <<" Ha: H is not dE/dD for some term (doc/Pins.md pin 32a)";
+            break;
+        case V::Undecided:
+            decided<<"NO verdict on "<<widened<<": the lowest eigenvalue "<<r.lambda<<" Ha is not told from zero";
+            why<<"its residual "<<r.residual<<" Ha after "<<r.applications<<" Hessian applications (the cap) does not settle its sign";
+            break;
+    }
+    why<<".  Checked: "<<r.dimension<<" rotations, "<<scope;
+    report::json detail={{"widened",widened},{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"residual",r.residual},
+                         {"asymmetry",r.asymmetry},{"rotations",(long)r.dimension},{"applications",(long)r.applications},{"blocks",(long)r.blocks}};
+    if (r.verdict!=V::Unreliable && r.dimension>0)
+        detail["soft"]={{"block",r.soft.irrep.Label()},{"i",(long)r.soft.i},{"a",(long)r.soft.a},{"share",r.soft.share}};
+    Report("MinimumCheckExternal", decided.str(), r.verdict==V::Minimum ? Verdict::Choose : Verdict::Warn, why.str(), std::nullopt, detail);
+}
+
+void ReportExternalNotChecked(const std::string& widened, const std::string& why)
+{
+    Report("MinimumCheckExternal", "NOT checked: whether "+widened+" would lower the energy is unknown", Verdict::Warn, why, std::nullopt,
+           {{"widened",widened},{"verdict","not checked"}});
 }
 
 void ReportMinimumNotChecked(const std::string& why)

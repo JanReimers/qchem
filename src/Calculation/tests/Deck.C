@@ -2509,3 +2509,21 @@ TEST(Deck, AMoleculeOrAnAtomStatingACellsKeyIsRefusedBeforeAnythingIsClaimed)
     EXPECT_FALSE(fs::exists(dir/"H2O.r001.json")) << "a refused deck claims no revision";
     fs::remove_all(dir);
 }
+
+// THE EXPERT λmin TRACE COLUMN (MinimumCheckPlan M3b; user ruling 2026-12-20 (2): "This opt-in would one of the expert type flags."): a deck
+// key, OFF unless stated, written to the record only when on, and the record reloads it.
+TEST(Deck, TheLambdaMinColumnIsAnExpertKeyOffByDefaultThatRoundTrips)
+{
+    auto read=[](const json& j){ deck::RunSpec r; deck::FromJson(j,r); return r; };
+    EXPECT_FALSE(read({{"structure","H2O"}}).opts.lambdaMinColumn);
+    EXPECT_FALSE(deck::ToJson(read({{"structure","H2O"}})).contains("lambdaMinColumn")) << "an unstated expert key stays out of the record";
+    const deck::RunSpec on=read({{"structure","H2O"},{"lambdaMinColumn",true}});
+    EXPECT_TRUE(on.opts.lambdaMinColumn);
+    EXPECT_TRUE(read(deck::ToJson(on)).opts.lambdaMinColumn) << "the record reloads it";
+    // its neighbour, a stated minimumCheck, reloads from a molecule's record too (the record left it out until M3b: a stated false came back ON)
+    const deck::RunSpec off=read({{"structure","H2O"},{"minimumCheck",false}});
+    ASSERT_TRUE(off.opts.minimumCheck.has_value());
+    const deck::RunSpec back=read(deck::ToJson(off));
+    ASSERT_TRUE(back.opts.minimumCheck.has_value()) << "a stated minimumCheck must survive the record";
+    EXPECT_FALSE(*back.opts.minimumCheck);
+}

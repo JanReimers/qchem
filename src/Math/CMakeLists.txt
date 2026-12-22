@@ -41,6 +41,7 @@ target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Projections.C
     PositionJet.C
     Smearing.C                            # the occupation smearing functions (FD, MP, MV): f, delta, -TS share
+    NanMax.C                              # a max that propagates a NaN: every max-error gate (CleanCode D-NAN-SWALLOW-GATE; here since D-NANMAX-HOME)
 )
 
 set_property(TARGET qcMath PROPERTY CXX_STANDARD 23)
@@ -52,3 +53,5 @@ target_include_directories(qcMath PRIVATE
 target_include_directories(qcMath SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(qcMath PUBLIC)
 target_link_libraries(qcMath PRIVATE openblas)   # qchem.BlasProducts calls cblas_* whatever QCHEM_BLAZE_BLAS says (OpenBLAS is required)
+
+add_subdirectory(tests)
