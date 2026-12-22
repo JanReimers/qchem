@@ -502,6 +502,107 @@ TEST(DZVP_H2O, TheMinimumCheckFindsPySCFsLowestEigenvalue)
     EXPECT_NEAR(d["lambdaMin"].get<double>(), 0.3297608074, 1e-5);
 }
 
+// THE EXTERNAL CHECK RHF -> UHF (doc/MinimumCheckPlan.md M5 (a); user ruling 2026-12-20: "giving user info on External saddles is critically
+// important").  An UnPolarized run at a MINIMUM is also checked along its spin-polarising rotations (kappa_up = -kappa_down), with the same
+// Davidson, and files a MinimumCheckExternal row: STABLE (choose) or UNSTABLE toward Polarized (warn), never acting on it (doc/Pins.md pin
+// 31).  Oracle: PySCF's triplet stability matrix, scripts/m5_external_stability.py (PySCF 2.14.0, 2026-12-21; the dzvp file and geometry as
+// here).  The check stops at residual 1e-4, so lambda_min is good to ~ r^2/gap ~ 1e-8; gated at 1e-6, as the internal gates.
+namespace
+{
+std::vector<report::json> ExternalRows() {return qchem::policy::Rows(report::GlobalReport(), "MinimumCheckExternal");}
+Molecule HydrogenMolecule(double R)
+{
+    Molecule h2;
+    h2.Insert(Site{1, Vector3D<double>(0,0,0)});
+    h2.Insert(Site{1, Vector3D<double>(0,0,R)});
+    return h2;
+}
+//! H2 HF/dzvp at bond length \a R (bohr), UnPolarized: its run's MinimumCheck and MinimumCheckExternal rows.
+std::pair<std::vector<report::json>, std::vector<report::json>> StretchedH2(double R, double& E)
+{
+    report::ClearGlobal();
+    {
+        report::Run run("H2 HF R="+std::to_string(R));
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(HydrogenMolecule(R), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue();
+        EXPECT_TRUE(calc->Converge());
+        E=calc->Energy();
+    }
+    return {MinimumCheckRows(), ExternalRows()};
+}
+}
+TEST(DZVP_H2O, HF_TheExternalCheckFindsPySCFsTripletRoot)
+{
+    report::ClearGlobal();
+    { report::Run run("H2O HF"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); ASSERT_TRUE(calc->Converge()); }
+    const auto rows=ExternalRows();
+    ASSERT_EQ(rows.size(), 1u);
+    const report::json& d=rows[0]["detail"];
+    EXPECT_EQ(rows[0]["verdict"].get<std::string>(), "choose") << rows[0].dump();
+    EXPECT_EQ(d["verdict"].get<std::string>(), "minimum") << rows[0].dump();
+    EXPECT_NEAR(d["lambdaMin"].get<double>(), 0.2894759026, 1e-6) << "PySCF's lowest triplet root";
+    EXPECT_EQ(d["widened"].get<std::string>(), "Polarized (UHF / UKS)");
+}
+// PBE0 (the molecular default): an UnPolarized XC term has no spin-polarising response yet, so the row says NOT checked and why -- silence
+// would read as stable.
+TEST(DZVP_H2O, TheExternalCheckSaysItIsNotBuiltForAnUnPolarizedXCTerm)
+{
+    report::ClearGlobal();
+    { report::Run run("H2O PBE0"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); ASSERT_TRUE(calc->Converge()); }
+    const auto rows=ExternalRows();
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0]["verdict"].get<std::string>(), "warn") << rows[0].dump();
+    EXPECT_EQ(rows[0]["detail"]["verdict"].get<std::string>(), "not checked") << rows[0].dump();
+    EXPECT_NE(rows[0]["reason"].get<std::string>().find("spin-polarising response"), std::string::npos) << rows[0].dump();
+}
+// STRETCHED H2 (the textbook case): RHF is a minimum of the RESTRICTED model at every R, but past the Coulson-Fischer point (~2.3 bohr) a
+// spin-broken UHF state lies lower.  At R = 1.4 the triplet root is +0.2689 (stable); at R = 2.5 it is -0.0527: the run keeps its RHF
+// answer, its internal check says minimum, and the external row WARNS that a lower energy exists as Polarized.  (The widened run itself
+// is DZVP_H2.HF_Pol_Saved_WidenedBreaksTheStretchedBond.)
+TEST(DZVP_H2, HF_AtItsBondTheExternalCheckFindsRHFStable)
+{
+    double E=0.0;
+    const auto [internal, external]=StretchedH2(1.4, E);
+    EXPECT_NEAR(E, -1.1271966381, 1e-7) << "PySCF's RHF energy";
+    ASSERT_EQ(internal.size(), 1u);
+    EXPECT_EQ(internal[0]["detail"]["verdict"].get<std::string>(), "minimum");
+    ASSERT_EQ(external.size(), 1u);
+    EXPECT_EQ(external[0]["detail"]["verdict"].get<std::string>(), "minimum") << external[0].dump();
+    EXPECT_NEAR(external[0]["detail"]["lambdaMin"].get<double>(), 0.2688947004, 1e-6);
+}
+TEST(DZVP_H2, HF_StretchedTheExternalCheckWarnsThatAPolarizedStateLiesLower)
+{
+    double E=0.0;
+    const auto [internal, external]=StretchedH2(2.5, E);
+    EXPECT_NEAR(E, -1.0317675363, 1e-7) << "the RHF answer is kept: an external instability is warned, never substituted";
+    ASSERT_EQ(internal.size(), 1u);
+    EXPECT_EQ(internal[0]["detail"]["verdict"].get<std::string>(), "minimum") << "a minimum of the RESTRICTED model";
+    ASSERT_EQ(external.size(), 1u);
+    const report::json& row=external[0];
+    std::cout << "[external check] " << row["decided"].get<std::string>() << std::endl;
+    EXPECT_EQ(row["verdict"].get<std::string>(), "warn") << row.dump();
+    EXPECT_EQ(row["detail"]["verdict"].get<std::string>(), "saddle") << row.dump();
+    // The check stops on the SIGN (Davidson's Stop::Sign): its lambda is a Ritz value, an UPPER bound on PySCF's -0.0527433975 (measured -1.04e-2).
+    EXPECT_LT(row["detail"]["lambdaMin"].get<double>(), 0.0);
+    EXPECT_GT(row["detail"]["lambdaMin"].get<double>(), -0.0527433975-1e-6) << "a Ritz value bounds lambda_min from ABOVE";
+    EXPECT_NE(row["decided"].get<std::string>().find("UNSTABLE toward Polarized (UHF / UKS)"), std::string::npos) << row.dump();
+}
+
+// Further out (R = 4.0 bohr, PySCF's RHF energy -0.9021284640) the spin-broken state is deeper (PySCF's triplet root -0.2588746754), and the
+// row warns the same way: the claim is the SIGN at both stretched bonds, never a substitution.
+TEST(DZVP_H2, HF_FurtherStretchedTheExternalCheckStillWarns)
+{
+    double E=0.0;
+    const auto [internal, external]=StretchedH2(4.0, E);
+    EXPECT_NEAR(E, -0.9021284640, 1e-7) << "the RHF answer is kept";
+    ASSERT_EQ(internal.size(), 1u);
+    EXPECT_EQ(internal[0]["detail"]["verdict"].get<std::string>(), "minimum");
+    ASSERT_EQ(external.size(), 1u);
+    EXPECT_EQ(external[0]["verdict"].get<std::string>(), "warn") << external[0].dump();
+    EXPECT_EQ(external[0]["detail"]["verdict"].get<std::string>(), "saddle") << external[0].dump();
+    EXPECT_LT(external[0]["detail"]["lambdaMin"].get<double>(), 0.0);
+    EXPECT_GT(external[0]["detail"]["lambdaMin"].get<double>(), -0.2588746754-1e-6) << "a Ritz value bounds lambda_min from ABOVE";
+}
+
 // EVERY STAGE END IS CHECKED (user ruling 2026-12-20 (1)): a two-stage schedule whose first stage stops on the seed-rung saddle (the
 // Ladder under the loose 1e-4 gate, as above) and whose second runs DIIS on from it.  Claim: the saddle is flagged at the end of stage 0,
 // before stage 1 carries it on, and stage 1's answer is reported a minimum -- one row per stage, in its `stages` row.

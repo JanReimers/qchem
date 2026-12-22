@@ -34,12 +34,26 @@ struct RotationShare
     double share=0.0;      //!< |y_ai|^2 / |y|^2
 };
 
+//! \brief WHICH ROTATIONS the operator acts on (doc/MinimumCheckPlan.md M5).
+//!  * \c Internal: each block's rotations onto itself, as the model stands (M2, M3).
+//!  * \c SpinPolarising: on an UNPOLARIZED reference, the rotations that move the two spins OPPOSITE ways, κ↑ = -κ↓: the RHF -> UHF
+//!    (RKS -> UKS) EXTERNAL instability, the model widened to Polarized.  Derivation: write a spin-summed orbital's occupation f as f/2
+//!    per spin; a Polarized run's scaled variables are y_σ = sqrt(w_σ) κ_σ with w_σ = w_ai / 2 (\c OrbitalRotation::weight halved), and
+//!    its Hessian on the unit triplet vector y↑ = y/√2, y↓ = -y/√2 is
+//!        (H_T y)_ai = (ε_a - ε_i) y_ai + (sqrt(w_ai)/2) [δF↑ - δF↓]_ai,   δD↑ = -δD↓ = sqrt(w_ai) y_ai / (2 w_b)  (MO, before w_b),
+//!    applied through the frame's spin-resolved door (\c OrbitalFrame::ToAO(up, dn, rule)): Coulomb and Hartree see a zero total, exact
+//!    exchange acts per spin, an XC term needs its f↑↑ - f↑↓.  CHECKED: H₂O/dzvp HF = PySCF's triplet stability roots (M2 reached them
+//!    through a Polarized run's internal check; here the UnPolarized run reaches them itself).
+enum class RotationKind { Internal, SpinPolarising };
+
 template <class T> class OrbitalHessian : public LinearOperator<double>
 {
 public:
     //! \a ref, \a frame and \a kernel must outlive the operator (it holds references).  THROWS when the reference has no rotation
-    //! (nothing to check) or a block's partner is not itself (the frame's q = 0 precondition).
-    OrbitalHessian(const Reference& ref, const OrbitalFrame<T>& frame, const Hamiltonian::ResponseKernel<T>& kernel);
+    //! (nothing to check), a block's partner is not itself (the frame's q = 0 precondition), or \a kind is SpinPolarising on a
+    //! reference whose blocks already resolve spin (a Polarized run's internal check holds those rotations).
+    OrbitalHessian(const Reference& ref, const OrbitalFrame<T>& frame, const Hamiltonian::ResponseKernel<T>& kernel,
+                   RotationKind kind=RotationKind::Internal);
     virtual size_t     Dimension() const override {return itsRot.size();}
     //! \f$Hy\f$: one kernel application (\c InducedFockMO: ToAO, InducedFock, ToMO).  \a tol is unused (the kernel is exact).
     virtual vec_t<double> Apply(const vec_t<double>& y, double tol) const override;
@@ -49,12 +63,14 @@ public:
     RotationShare Dominant(const vec_t<double>& y) const;
     size_t Applications() const {return itsApplications;}
 private:
+    vec_t<double> ApplySpinPolarising(const vec_t<double>& y) const;
     const Reference&                         itsRef;
     const OrbitalFrame<T>&                   itsFrame;
     const Hamiltonian::ResponseKernel<T>&    itsK;
     std::shared_ptr<const Symmetry::SelectionRule> itsRule;
     std::vector<OrbitalRotation>             itsRot;
     rvec_t                                   itsGap;
+    RotationKind                             itsKind;
     mutable size_t                           itsApplications=0;   //!< a count for the report, never read by the numerics
 };
 

@@ -98,3 +98,20 @@ TEST(MinimumCheck, NoRotationIsTriviallyAMinimum)
     EXPECT_EQ(r.verdict, V::Minimum);
     EXPECT_EQ(r.applications, 0u);
 }
+
+// A LOWER ROOT IN ANOTHER SECTOR (OpenWork "Davidson can miss lambda_min itself"): a block-diagonal operator whose smallest diagonal entry
+// sits in a positive-definite block, while the OTHER block (no coupling to the first) holds a negative eigenvalue.  From the smallest-gap
+// unit vector alone Davidson never leaves the first block and reports a MINIMUM; the check's start space reaches every sector, so it is a
+// SADDLE, with the other block's lambda_min as an upper bound.
+TEST(MinimumCheck, ALowerRootInASectorTheSmallestGapDoesNotReachIsStillFound)
+{
+    const size_t n=12;
+    rmat_t A(n, n, 0.0);
+    for (size_t i=0;i<6;i++) A(i,i)=0.1+0.1*double(i);                 // block 1: the smallest diagonal (0.1), positive definite
+    for (size_t i=6;i<n;i++) A(i,i)=0.4+0.05*double(i-6);              // block 2: larger diagonals ...
+    for (size_t i=6;i<n;i++) for (size_t j=6;j<n;j++) if (i!=j) A(i,j)=-0.2;   // ... strongly coupled: its lowest eigenvalue is < 0
+    const DenseOperator H(A);
+    const auto r=policy::JudgeMinimum(H, Diagonal(A));
+    EXPECT_EQ(r.verdict, V::Saddle) << "lambda " << r.lambda;
+    EXPECT_LT(r.lambda, 0.0);
+}
