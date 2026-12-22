@@ -712,10 +712,10 @@ template <class T> void ExpectTheSlopeIsTheEnergysFD(double g, const Irrep& ir, 
 qchem::Irrep BlochBlock() { return qchem::Irrep(Spin::None, qchem::Symmetry::BlochFactory(ivec3_t(2,2,2), ivec3_t(1,0,0))); }
 } //anon
 
-TEST(SCFAcceleratorGDM, LinearΔEIsTheEnergysSlope_RealSpinBlock)          { ExpectTheSlopeIsTheEnergysFD<double>(1.0, Irrep(), "real, g 1, w 1"); }
+TEST(SCFAcceleratorGDM, LinearΔEIsTheEnergysSlope_RealSpinBlock)          { ExpectTheSlopeIsTheEnergysFD<double>(1.0, UnitIrrep(), "real, g 1, w 1"); }
 TEST(SCFAcceleratorGDM, LinearΔEIsTheEnergysSlope_RealDoubletAtAKPoint)   { ExpectTheSlopeIsTheEnergysFD<double>(2.0, BlochBlock(), "real, g 2, Bloch w"); }
 TEST(SCFAcceleratorGDM, LinearΔEIsTheEnergysSlope_ComplexSpinBlockAtAKPoint) { ExpectTheSlopeIsTheEnergysFD<dcmplx>(1.0, BlochBlock(), "complex, g 1, Bloch w"); }
-TEST(SCFAcceleratorGDM, LinearΔEIsTheEnergysSlope_ComplexDoublet)         { ExpectTheSlopeIsTheEnergysFD<dcmplx>(2.0, Irrep(), "complex, g 2, w 1"); }
+TEST(SCFAcceleratorGDM, LinearΔEIsTheEnergysSlope_ComplexDoublet)         { ExpectTheSlopeIsTheEnergysFD<dcmplx>(2.0, UnitIrrep(), "complex, g 2, w 1"); }
 
 TEST(SCFAcceleratorGDM, LinearΔEIsNotVacuousOnTheKWeight)
 {
@@ -725,7 +725,7 @@ TEST(SCFAcceleratorGDM, LinearΔEIsNotVacuousOnTheKWeight)
 // THE TRUST CAP: past it every trial moves the same capped fraction Trust / max(angle), so the prediction stops growing with t.
 TEST(SCFAcceleratorGDM, LinearΔEFollowsTheTrustCap)
 {
-    SlopeRig<double> capped(1.0, Irrep(), /*trust*/1e-3), free(1.0, Irrep(), 10.0);
+    SlopeRig<double> capped(1.0, UnitIrrep(), /*trust*/1e-3), free(1.0, UnitIrrep(), 10.0);
     const double l1=*capped.acc.LinearΔE(1.0), lHalf=*capped.acc.LinearΔE(0.5), lFree=*free.acc.LinearΔE(1.0);
     EXPECT_DOUBLE_EQ(l1, lHalf) << "both capped: the same fraction";
     EXPECT_LT(std::fabs(l1), 0.1*std::fabs(lFree)) << "the cap shrinks the step";
