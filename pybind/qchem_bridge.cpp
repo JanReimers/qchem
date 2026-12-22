@@ -274,6 +274,7 @@ std::string why_name(qchem::SCFFailure::Why w)
         case Why::ChargeSlosh:  return "charge slosh (the Hartree term ran away)";
         case Why::OrderLost:    return "magnetic order lost";
         case Why::UnphysicalEnergy: return "unphysical first iterate (electronic energy > 0)";
+        case Why::NoDescent:        return "E does not descend along [F,D]: suspect H != dE/dD";
         case Why::ResourceRefused:  return "refused on resources (the run would not fit)";
         case Why::StageRefused:     return "schedule stage refused (the kind cannot run it as stated)";
         case Why::StateNotSaved:    return "converged, but the requested state was NOT saved";
