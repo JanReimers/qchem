@@ -288,7 +288,11 @@ struct Eigen3
 };
 
 //! Symmetric 3x3 eigendecomposition by cyclic Jacobi.  Dependency-free (no LAPACK) -- the matrix is tiny.
-//! \c M is ASSUMED symmetric (only the upper triangle's symmetry is relied on).
+//! \c M is ASSUMED symmetric (only the upper triangle's symmetry is relied on).  Eigenvalues come back ASCENDING, each with its
+//! vector; equal eigenvalues keep a fixed order (a selection sort on Jacobi's diagonal, the order PointGroup's ClassifyTop used).
+//! The stop is scale-free: an off-diagonal element is dropped once it no longer changes either diagonal element it couples, so a
+//! tensor of any magnitude converges to working precision.  THROWS std::invalid_argument on a non-finite entry and
+//! std::runtime_error if the sweeps do not converge.
 Eigen3 SymEigen3(const Matrix3D<double>& M);
 
 template <class T> std::ostream& operator<<(std::ostream& os,const Matrix3D<T>& a);

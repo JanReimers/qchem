@@ -5,16 +5,38 @@ import std.compat;
 namespace qchem
 {
 
+namespace
+{
+//! Cyclic Jacobi on 3x3 converges quadratically: a handful of sweeps.  Reaching this bound means the input is not a finite symmetric
+//! matrix, so SymEigen3 throws rather than return a half-rotated answer.
+constexpr int kMaxSweeps=50;
+//! After this many sweeps an off-diagonal element too small to change the diagonal elements it couples is set to zero (the classic
+//! Jacobi test, Numerical Recipes 11.1): the scale-free stop.  The first sweeps always rotate, so a small but significant coupling
+//! of a matrix with large diagonal elements is still removed.
+constexpr int kNegligibleAfterSweep=3;
+}
+
 Eigen3 SymEigen3(const Matrix3D<double>& M)
 {
     double a[3][3], v[3][3]={{1,0,0},{0,1,0},{0,0,1}};
-    for (int i=0;i<3;i++) for (int j=0;j<3;j++) a[i][j]=M(i+1,j+1); // Matrix3D is 1-indexed
-    for (int sweep=0; sweep<100; ++sweep)
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++)
     {
-        if (fabs(a[0][1])+fabs(a[0][2])+fabs(a[1][2]) < 1e-15) break;
+        a[i][j]=M(i+1,j+1); // Matrix3D is 1-indexed
+        if (!std::isfinite(a[i][j]))
+            throw std::invalid_argument("SymEigen3: element ("+std::to_string(i+1)+","+std::to_string(j+1)+") is not finite");
+    }
+    auto Diagonal=[&a]{ return a[0][1]==0.0 && a[0][2]==0.0 && a[1][2]==0.0; };
+    for (int sweep=0; sweep<kMaxSweeps && !Diagonal(); ++sweep)
+    {
         for (int p=0;p<3;p++) for (int q=p+1;q<3;q++)
         {
-            if (fabs(a[p][q]) < 1e-300) continue;
+            const double g=100.0*fabs(a[p][q]);
+            if (sweep>kNegligibleAfterSweep && fabs(a[p][p])+g==fabs(a[p][p]) && fabs(a[q][q])+g==fabs(a[q][q]))
+            {
+                a[p][q]=a[q][p]=0.0;
+                continue;
+            }
+            if (a[p][q]==0.0) continue;
             double theta = (a[q][q]-a[p][p])/(2.0*a[p][q]);
             double t = ((theta>=0)?1.0:-1.0)/(fabs(theta)+sqrt(theta*theta+1.0));
             double c = 1.0/sqrt(t*t+1.0), s = t*c;
@@ -36,8 +58,18 @@ Eigen3 SymEigen3(const Matrix3D<double>& M)
             }
         }
     }
+    if (!Diagonal()) throw std::runtime_error("SymEigen3: cyclic Jacobi did not converge in "+std::to_string(kMaxSweeps)+" sweeps");
+
+    int idx[3]={0,1,2};   // ascending; a strict < keeps equal eigenvalues in the order ClassifyTop's own sort gave them
+    for (int i=0;i<3;i++) for (int j=i+1;j<3;j++)
+        if (a[idx[j]][idx[j]]<a[idx[i]][idx[i]]) std::swap(idx[i],idx[j]);
     Eigen3 e;
-    for (int i=0;i<3;i++) { e.eval[i]=a[i][i]; e.evec[i]=Vector3D<double>(v[0][i],v[1][i],v[2][i]); }
+    for (int i=0;i<3;i++)
+    {
+        const int k=idx[i];
+        e.eval[i]=a[k][k];
+        e.evec[i]=Vector3D<double>(v[0][k],v[1][k],v[2][k]);
+    }
     return e;
 }
 
