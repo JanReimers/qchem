@@ -10,6 +10,11 @@ target_sources(qcMath PRIVATE
     Imp/GaussianSlater.C
     Imp/Smearing.C
     Imp/SpecialFunctions.C  # the spherical Bessel / Legendre bodies (qcMath review M5)
+    Imp/NUFFT.C         # the type-2 NUFFT plan bodies (qcMath review M6)
+    Imp/Angular.C       # the solid-harmonic generators (M6)
+    Imp/SolidHarmonics.C  # RealYlm, YlmCartesian, MultiplyR2 (M6)
+    Imp/DIIS.C          # the DIIS bordered-system solve (M6)
+    Imp/Matrix3D.C      # SymEigen3 (M6)
     Imp/FFT.C           # the FFT bodies: PocketFFT stays out of the qchem.FFT BMI
     Imp/Projections.C   # the projections record's out-of-line bodies (HeldBytes)
     Imp/BlasProducts.C  # the explicit BLAS products (cblas_*)
