@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 566" width="860" height="566">
+<style>
+ .bg{fill:#ffffff} .ink{fill:#191919} .ink2{fill:#666666} .grid{stroke:#e7e7e7} .axis{stroke:#c2c2c2} .seq{stroke:#9c9c9c}
+ .s1{fill:#257de0} .s2{fill:#f47230} .s3{fill:#00b894} .s1l{stroke:#ffffff}
+ @media (prefers-color-scheme: dark){ .bg{fill:#191919} .ink{fill:#efefef} .ink2{fill:#9c9c9c} .grid{stroke:#303030}
+   .axis{stroke:#474747} .seq{stroke:#666666} .s1{fill:#338ced} .s2{fill:#e76624} .s3{fill:#00a888} .s1l{stroke:#191919} }
+ text{font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+</style>
+<rect class="bg" width="860" height="566"/>
+<text class="ink" x="20" y="28" font-size="17" font-weight="600">qcCommon: rebuild blast = interface landings × importer files</text>
+<text class="ink2" x="20" y="46" font-size="12">First-parent landings on main that touched the module's interface unit, split by what they did to its exported declarations.</text>
+<text class="ink" x="142" y="83" font-size="12" text-anchor="end">Reporting</text>
+<rect class="s2" x="150.0" y="70" width="208.0" height="18" rx="3"><title>qchem.Reporting: 7 changed/removed × 169 files = 1183</title></rect>
+<rect class="s1" x="360.0" y="70" width="238.0" height="18" rx="3"><title>qchem.Reporting: 8 added only × 169 files = 1352</title></rect>
+<rect class="s3" x="600.0" y="70" width="148.0" height="18" rx="3"><title>qchem.Reporting: 5 no declaration change × 169 files = 845</title></rect>
+<text class="ink2" x="756.0" y="83" font-size="11">20 × 169 = 3380</text>
+<text class="ink" x="142" y="109" font-size="12" text-anchor="end">Parallel</text>
+<rect class="s2" x="150.0" y="96" width="8.5" height="18" rx="3"><title>qchem.Parallel: 1 changed/removed × 59 files = 59</title></rect>
+<rect class="s1" x="160.5" y="96" width="18.9" height="18" rx="3"><title>qchem.Parallel: 2 added only × 59 files = 118</title></rect>
+<rect class="s3" x="181.4" y="96" width="50.4" height="18" rx="3"><title>qchem.Parallel: 5 no declaration change × 59 files = 295</title></rect>
+<text class="ink2" x="239.8" y="109" font-size="11">8 × 59 = 472</text>
+<text class="ink" x="142" y="135" font-size="12" text-anchor="end">PeriodicTable</text>
+<rect class="s2" x="150.0" y="122" width="6.3" height="18" rx="3"><title>qchem.PeriodicTable: 1 changed/removed × 47 files = 47</title></rect>
+<rect class="s1" x="158.3" y="122" width="14.7" height="18" rx="3"><title>qchem.PeriodicTable: 2 added only × 47 files = 94</title></rect>
+<rect class="s3" x="175.0" y="122" width="23.0" height="18" rx="3"><title>qchem.PeriodicTable: 3 no declaration change × 47 files = 141</title></rect>
+<text class="ink2" x="206.1" y="135" font-size="11">6 × 47 = 282</text>
+<text class="ink" x="142" y="161" font-size="12" text-anchor="end">RunPolicy</text>
+<rect class="s2" x="150.0" y="148" width="6.5" height="18" rx="3"><title>qchem.RunPolicy: 4 changed/removed × 12 files = 48</title></rect>
+<rect class="s1" x="158.5" y="148" width="1.0" height="18" rx="3"><title>qchem.RunPolicy: 1 added only × 12 files = 12</title></rect>
+<rect class="s3" x="160.7" y="148" width="8.7" height="18" rx="3"><title>qchem.RunPolicy: 5 no declaration change × 12 files = 60</title></rect>
+<text class="ink2" x="177.3" y="161" font-size="11">10 × 12 = 120</text>
+<text class="ink" x="142" y="187" font-size="12" text-anchor="end">SlotMap</text>
+<rect class="s2" x="150.0" y="174" width="1.0" height="18" rx="3"><title>qchem.SlotMap: 1 changed/removed × 17 files = 17</title></rect>
+<rect class="s1" x="153.0" y="174" width="10.1" height="18" rx="3"><title>qchem.SlotMap: 4 added only × 17 files = 68</title></rect>
+<rect class="s3" x="165.1" y="174" width="1.0" height="18" rx="3"><title>qchem.SlotMap: 1 no declaration change × 17 files = 17</title></rect>
+<text class="ink2" x="174.1" y="187" font-size="11">6 × 17 = 102</text>
+<text class="ink" x="142" y="213" font-size="12" text-anchor="end">Outcome</text>
+<rect class="s3" x="150.0" y="200" width="4.7" height="18" rx="3"><title>qchem.Outcome: 1 no declaration change × 38 files = 38</title></rect>
+<text class="ink2" x="162.7" y="213" font-size="11">1 × 38 = 38</text>
+<text class="ink" x="142" y="239" font-size="12" text-anchor="end">Streamable</text>
+<rect class="s3" x="150.0" y="226" width="2.3" height="18" rx="3"><title>qchem.Streamable: 1 no declaration change × 24 files = 24</title></rect>
+<text class="ink2" x="160.3" y="239" font-size="11">1 × 24 = 24</text>
+<text class="ink" x="142" y="265" font-size="12" text-anchor="end">Diagnostics</text>
+<rect class="s3" x="150.0" y="252" width="2.3" height="18" rx="3"><title>qchem.Diagnostics: 1 no declaration change × 24 files = 24</title></rect>
+<text class="ink2" x="160.3" y="265" font-size="11">1 × 24 = 24</text>
+<text class="ink" x="142" y="291" font-size="12" text-anchor="end">Strings</text>
+<rect class="s2" x="150.0" y="278" width="1.0" height="18" rx="3"><title>qchem.Strings: 1 changed/removed × 6 files = 6</title></rect>
+<rect class="s1" x="151.1" y="278" width="1.0" height="18" rx="3"><title>qchem.Strings: 2 added only × 6 files = 12</title></rect>
+<rect class="s3" x="153.2" y="278" width="1.0" height="18" rx="3"><title>qchem.Strings: 1 no declaration change × 6 files = 6</title></rect>
+<text class="ink2" x="160.3" y="291" font-size="11">4 × 6 = 24</text>
+<text class="ink" x="142" y="317" font-size="12" text-anchor="end">InstanceToken</text>
+<rect class="s3" x="150.0" y="304" width="1.0" height="18" rx="3"><title>qchem.InstanceToken: 2 no declaration change × 5 files = 10</title></rect>
+<text class="ink2" x="157.8" y="317" font-size="11">2 × 5 = 10</text>
+<text class="ink" x="142" y="343" font-size="12" text-anchor="end">Accuracy</text>
+<rect class="s3" x="150.0" y="330" width="1.0" height="18" rx="3"><title>qchem.Accuracy: 1 no declaration change × 7 files = 7</title></rect>
+<text class="ink2" x="157.2" y="343" font-size="11">1 × 7 = 7</text>
+<text class="ink" x="142" y="369" font-size="12" text-anchor="end">Environment</text>
+<rect class="s2" x="150.0" y="356" width="1.0" height="18" rx="3"><title>qchem.Environment: 1 changed/removed × 3 files = 3</title></rect>
+<rect class="s3" x="150.5" y="356" width="1.0" height="18" rx="3"><title>qchem.Environment: 1 no declaration change × 3 files = 3</title></rect>
+<text class="ink2" x="157.1" y="369" font-size="11">2 × 3 = 6</text>
+<text class="ink" x="142" y="395" font-size="12" text-anchor="end">Iterators</text>
+<rect class="s3" x="150.0" y="382" width="1.0" height="18" rx="3"><title>qchem.Iterators: 2 no declaration change × 2 files = 4</title></rect>
+<text class="ink2" x="156.7" y="395" font-size="11">2 × 2 = 4</text>
+<text class="ink" x="142" y="421" font-size="12" text-anchor="end">stl_io</text>
+<rect class="s3" x="150.0" y="408" width="1.0" height="18" rx="3"><title>qchem.stl_io: 1 no declaration change × 3 files = 3</title></rect>
+<text class="ink2" x="156.5" y="421" font-size="11">1 × 3 = 3</text>
+<text class="ink" x="142" y="447" font-size="12" text-anchor="end">HDF5</text>
+<rect class="s3" x="150.0" y="434" width="1.0" height="18" rx="3"><title>qchem.HDF5: 1 no declaration change × 3 files = 3</title></rect>
+<text class="ink2" x="156.5" y="447" font-size="11">1 × 3 = 3</text>
+<text class="ink" x="142" y="473" font-size="12" text-anchor="end">HandOff</text>
+<rect class="s3" x="150.0" y="460" width="1.0" height="18" rx="3"><title>qchem.HandOff: 1 no declaration change × 3 files = 3</title></rect>
+<text class="ink2" x="156.5" y="473" font-size="11">1 × 3 = 3</text>
+<rect class="s2" x="150" y="499" width="12" height="12" rx="2"/><text class="ink" x="168" y="510" font-size="12">changed or removed a declaration</text>
+<rect class="s1" x="400" y="499" width="12" height="12" rx="2"/><text class="ink" x="418" y="510" font-size="12">only added declarations</text>
+<rect class="s3" x="600" y="499" width="12" height="12" rx="2"/><text class="ink" x="618" y="510" font-size="12">no declaration change (comment / body)</text>
+</svg>
