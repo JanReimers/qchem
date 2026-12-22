@@ -46,6 +46,20 @@ public:
     //! The same on the ket blocks \a kets only (a little-group reduction's representatives, doc/KAxisPlan.md P5); every other
     //! entry is 0 x 0.  \a dF need answer only those pairs.
     BlockPairs ToMO(const Hamiltonian::TransitionFock<T>& dF, const Symmetry::SelectionRule& rule, const std::vector<size_t>& kets) const;
+    //! \name THE SPIN-RESOLVED DOOR ON AN UNPOLARIZED FRAME (doc/MinimumCheckPlan.md M5 (a), RHF -> UHF).
+    //! An UnPolarized run's blocks carry no spin (\c Spin::None), so its δD is spin-summed and its kernel can only answer a change
+    //! both spins share.  The spin-POLARISING change (δD↑ = -δD↓, the triplet channel) is a δD on the SAME spatial blocks, one per spin:
+    //! exactly the shape a Polarized run's transition density has, so the kernel's spin loop and every term's per-channel response
+    //! (exchange per spin, Coulomb on the total) answer it as they answer a Polarized run's.  No Polarized run is built.
+    //!@{
+    //! \a up and \a dn (MO, one matrix per block, each Hermitian; \a rule must pair every block with itself) -> the AO transition
+    //! density over both spin channels of each block, \f$w_b C\,\delta D_\sigma C^\dagger\f$.  THROWS on a frame that already resolves
+    //! spin (a Polarized run's internal check holds these rotations) or a block paired with another.
+    std::unique_ptr<ChargeDensity::TransitionDensity<T>> ToAO(const BlockPairs& up, const BlockPairs& dn,
+                                                              std::shared_ptr<const Symmetry::SelectionRule> rule) const;
+    //! The \a s channel of \a dF (a spin-resolved δF over this unpolarized frame's blocks) -> MO, \f$C^\dagger\delta F_s C\f$, q = 0.
+    BlockPairs ToMO(const Hamiltonian::TransitionFock<T>& dF, const Spin& s) const;
+    //!@}
     size_t NumBlocks() const {return itsBlocks.size();}
 private:
     const Reference&             itsRef;

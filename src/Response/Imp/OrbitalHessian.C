@@ -14,9 +14,19 @@ import qchem.Blaze;
 namespace qchem::Response
 {
 
-template <class T> OrbitalHessian<T>::OrbitalHessian(const Reference& ref, const OrbitalFrame<T>& frame, const Hamiltonian::ResponseKernel<T>& kernel)
-    : itsRef(ref), itsFrame(frame), itsK(kernel), itsRule(std::make_shared<Symmetry::Invariant>()), itsRot(ref.OrbitalRotations())
+template <class T> OrbitalHessian<T>::OrbitalHessian(const Reference& ref, const OrbitalFrame<T>& frame, const Hamiltonian::ResponseKernel<T>& kernel,
+                                                     RotationKind kind)
+    : itsRef(ref), itsFrame(frame), itsK(kernel), itsRule(std::make_shared<Symmetry::Invariant>()), itsRot(ref.OrbitalRotations()), itsKind(kind)
 {
+    if (kind==RotationKind::SpinPolarising)
+        for (size_t b=0; b<itsRef.NumBlocks(); ++b)
+            if (itsRef.BlockIrrep(b).ms!=Spin::None)
+            {
+                std::ostringstream os;
+                os << "Response::OrbitalHessian: the spin-polarising rotations are the external check of an UNPOLARIZED reference; block "
+                   << itsRef.BlockIrrep(b) << " already resolves spin (its internal check holds them)";
+                throw std::invalid_argument(os.str());
+            }
     if (itsRot.empty()) throw std::invalid_argument("Response::OrbitalHessian: the reference has no orbital rotation that moves charge");
     const auto partners=itsRef.Partners(*itsRule);
     for (size_t b=0; b<partners.size(); ++b)
@@ -28,6 +38,7 @@ template <class T> OrbitalHessian<T>::OrbitalHessian(const Reference& ref, const
 template <class T> vec_t<double> OrbitalHessian<T>::Apply(const vec_t<double>& y, double) const
 {
     if (y.size()!=itsRot.size()) throw std::invalid_argument("Response::OrbitalHessian::Apply: the vector does not match the rotations");
+    if (itsKind==RotationKind::SpinPolarising) return ApplySpinPolarising(y);
     BlockPairs dD;
     for (size_t b=0; b<itsRef.NumBlocks(); ++b) dD.m.emplace_back(itsRef.NumOrbitals(b), itsRef.NumOrbitals(b), dcmplx(0.0));
     for (size_t k=0; k<itsRot.size(); ++k)
@@ -44,6 +55,34 @@ template <class T> vec_t<double> OrbitalHessian<T>::Apply(const vec_t<double>& y
     {
         const auto& r=itsRot[k];
         Hy[k]=r.gap*y[k]+std::sqrt(r.weight)*dF.m[r.block](r.a, r.i).real();
+    }
+    return Hy;
+}
+
+// THE TRIPLET CHANNEL (the derivation is at RotationKind): δD↑ = -δD↓ on the same blocks, through the frame's spin-resolved door.
+template <class T> vec_t<double> OrbitalHessian<T>::ApplySpinPolarising(const vec_t<double>& y) const
+{
+    BlockPairs up, dn;
+    for (size_t b=0; b<itsRef.NumBlocks(); ++b)
+    {
+        up.m.emplace_back(itsRef.NumOrbitals(b), itsRef.NumOrbitals(b), dcmplx(0.0));
+        dn.m.emplace_back(itsRef.NumOrbitals(b), itsRef.NumOrbitals(b), dcmplx(0.0));
+    }
+    for (size_t k=0; k<itsRot.size(); ++k)
+    {
+        const auto& r=itsRot[k];
+        const double v=0.5*std::sqrt(r.weight)*y[k]/itsRef.Weight(r.block);
+        up.m[r.block](r.a, r.i)+=v;  up.m[r.block](r.i, r.a)+=v;
+        dn.m[r.block](r.a, r.i)-=v;  dn.m[r.block](r.i, r.a)-=v;
+    }
+    const auto dF=itsK.InducedFock(*itsFrame.ToAO(up, dn, itsRule));
+    const BlockPairs Fu=itsFrame.ToMO(*dF, Spin::Up), Fd=itsFrame.ToMO(*dF, Spin::Down);
+    itsApplications++;
+    vec_t<double> Hy(y.size());
+    for (size_t k=0; k<itsRot.size(); ++k)
+    {
+        const auto& r=itsRot[k];
+        Hy[k]=r.gap*y[k]+0.5*std::sqrt(r.weight)*(Fu.m[r.block](r.a, r.i)-Fd.m[r.block](r.a, r.i)).real();
     }
     return Hy;
 }
