@@ -1302,7 +1302,8 @@ chmat_t GPW_Evaluator::MakeLocalPP(const Structure* cl, const SpeciesRadialField
 // multi-k pays the assembly once.  eps defaults 1e-5 (the kappa-sweep-parity class: its rung-160 tails
 // were e^{-8.5}, measured sub-mHa vs CP2K); GPWTolerances::vlocEps (env override GPW_VLOC_EPS) for the self-convergence check.
 // Non-Gaussian local models (no closed beta) fall back to the kappa-sweep path (the old GPW_LONG_SWEEP A/B switch is retired).
-chmat_t GPW_Evaluator::MakeLocalPPLong(const Structure* cl, const SpeciesRadialField& loc) const
+chmat_t GPW_Evaluator::MakeLocalPPLong(const Structure* cl, const SpeciesRadialField& loc, LocalPPLongStore* store,
+                                       const std::string& block) const
 {
     // beta = the long part's effective exponent = the SHARPEST species' 1/(2 rloc^2) (V_long sums over atoms): the ONE helper the
     // facade sized the ladder with, so a ladder that knows a sharpness must have been sized for THIS field.
@@ -1311,8 +1312,30 @@ chmat_t GPW_Evaluator::MakeLocalPPLong(const Structure* cl, const SpeciesRadialF
         throw std::logic_error("GPW_Evaluator::MakeLocalPPLong: the raster ladder was sized for a local PP of sharpness "
                                +std::to_string(itsLadder->PPSharpness())+", this field's is "+std::to_string(beta));
     if (beta<=0.0) return MakeLocalPP(cl, loc, FieldRange::Long);   // no closed Gaussian beta: the kappa-sweep path (GPW_LONG_SWEEP A/B retired, D-ENV 6c)
-    qchem::report::Timed timed("setup: local-PP LONG (custom G-ball)");
     const LongPPAssembly a=MakeLongPPAssembly(beta);
+    // THE POINT'S STORE (GridOwnershipDesign S3): a basis whose V_long assembly another basis over this molecular basis already gathered
+    // reads that matrix.  The key is the assembly's content, so two bases on different density balls with the same V_long levels share it.
+    if (store) return *store->Get({ImageSource().Serial(), block, LocalPPLongContent(a, cl)}, itsN, [&]{return BuildLocalPPLong(a, cl, loc);});
+    return BuildLocalPPLong(a, cl, loc);
+}
+
+std::string GPW_Evaluator::LocalPPLongContent(const LongPPAssembly& a, const Structure* cl) const
+{
+    const LatticeScreener& screener=*itsScreener;   // its dynamic type is part of the content (a D-aware screen gathers differently)
+    std::string s="nBase="+std::to_string(a.lad.nBase);
+    for (size_t L=0;L<a.lad.levels.size();L++)
+        s+="|L"+std::to_string(L)+"="+std::to_string(a.lad.N[L].x)+"x"+std::to_string(a.lad.N[L].y)+"x"+std::to_string(a.lad.N[L].z)
+          +"@"+KeyString(a.lad.ecut[L])+"#"+std::to_string(a.lad.levels[L]->Gs().size());
+    s+="|beta="+KeyString(a.route.beta)+"|lnE="+KeyString(a.route.lnEps)+"|relFS="+KeyString(itsRelFieldSharp)
+      +"|screen="+std::string(typeid(screener).name())+"@"+KeyString(screener.Floor())
+      +"|group="+std::to_string(itsGroup->size())+"|k="+KeyString(itsk);
+    for (const Site& at : cl->Sites()) s+="|"+std::to_string(at.Z)+KeyString(at.R);
+    return s;
+}
+
+chmat_t GPW_Evaluator::BuildLocalPPLong(const LongPPAssembly& a, const Structure* cl, const SpeciesRadialField& loc) const
+{
+    qchem::report::Timed timed("setup: local-PP LONG (custom G-ball)");
     // (Its audit row is the LADDER's -- GpwRasterLadder::ReportGrids / DeliveredRasterVerdicts, a pure function of the ladder and the
     // PP sharpness it was sized with -- so nothing here depends on whether this sweep ran or a cached matrix stood in for it.)
     // Vtilde(dm) = (1/Omega) Sum_a f_long(Z_a,|dG|^2) e^{-i dG.tau_a}, dG=0 DROPPED (the E_alphaZ
