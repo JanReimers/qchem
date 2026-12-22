@@ -6020,3 +6020,28 @@ Consoles: `~/Code/qchem6-runs/cloud/20261221-135403/gdmspin-licoo2-trace-cbc7ad6
 **The row, verbatim:**
 
 · **GDM ITERATES UNCHANGED: 70 iterations at a zero step** (lane S 2026-12-17, same run as the autoTrim row in 3J).  On a frontier of 0.37 mHa with an integer fill holding a −0.35 mHa hole, GDM's line search went to t = 0 ("0.00h" rows) and the run sat 70 iterations with ΔE ~1e-15, Δρ 5e-13 and [F,D] stuck at 8.4e-2 (earlier floors 2.3e-4, 2.5e-3): a "line search STALLED" hand-off took one mixed step, and GDM re-engaged on the same stall each time.  LOCALISATION (lane A 2026-12-19, lane-a-gdmspin): NOT reproduced locally -- the DZVP rung of the same deck has no hole (gap +9.7e-2, converges in 57); the vendored Si integer triplet on standalone GDM holds a hole (gap -2.5e-3, cross-spin under its fixed multiplicity) but CRAWLS at t = 1 instead (E -1e-11 per step, [F,D] 9e-7 -> 1.1e-6 in 60), exposing a separate defect: a first-trial descent at the model step never tries t > 1 (fix stacked on lane-a-gdmspin).  Ruled out by reading: the direction (PCFloor keeps P positive), a step-memory ratchet (the 2t probe), the degenerate merge (MergeTol 1e-4 < 3.5e-4).  GDM's AUFBAU RE-PICK compares levels only WITHIN one block (it fired 0 times), while the gap column pools every block and spin: a cross-block or cross-spin hole under a STATED fixed fill is BY DESIGN, so cause (A) -- the held fill is a saddle GDM cannot leave -- is a stated-fill question, not a GDM defect, unless the trace says otherwise; cause (B) -- the frontier sits in the trimmed basis's near-null space, where E cannot resolve the [F,D] it reads -- is the other candidate.  **NEXT, PARKED on one cloud run** (first queue after the threading fix lands): `job=gdmspin-licoo2-trace` at lane S's commit 89e03bc7c with `QCHEM_DIAGNOSTICS=gdm_trace`; the trace tells (A) from (B).  Then fix what it shows, keyed on the iterate (never on run history). · console ~/Code/qchem6-runs/cloud/20261217-122109/licoo2-tzv2p-trim
+
+## ✅ O₂ triplet (GTH q6, valence_lowq_vb) does not converge on the molecular facade -- CLOSED 2026-12-22 (lane A, lane-a-o2q6)
+
+**The row, verbatim:**
+
+| [G7] **O₂ triplet (GTH q6, valence_lowq) does not converge on the molecular facade** (lane G S4, 2026-10-30) | DIIS, GDM and Ladder all hit 100 iterations and end non-aufbau; GDM stalls at [F,D] ≈ 4e-4.  CP2K converges the same basis/PP to −31.698101 in 16 steps (200 Ry) | add it to the SCF panel (P4), then diagnose in C1 · lane A |
+
+**VERDICT: it does not reproduce on main 914700e1e (land141).**  The basis is `valence_lowq_vb`: plain `valence_lowq` has no O block (refused by
+name), and CP2K's oracle deck transcribes `valence_lowq_vb` (`~/Code/cp2k-runs/O2/O2.r001.basis`, "SOLID2-VALENCE_LOWQ_VB").  On the molecule
+facade, triplet, `.pp="gth-lda-valence"`, the SAD seed (the default; the core guess lands on an excited UHF state, M_DFT's note):
+
+| model | accelerator | E (Ha) | iterations | minimum check |
+|---|---|---|---|---|
+| LDA (Dirac + VWN5) | DIIS / GDM / Ladder | −31.69766608 (all three) | 7 (default) | minimum |
+| PADE | DIIS / GDM / Ladder | −31.69180986 (all three) | ~7 | minimum |
+
+CP2K's oracle is LDA_X + LDA_C_VWN (not PADE: `O2.r001.inp`), GTH-PADE-q6, UKS triplet, R = 2.283 bohr, 200 Ry, PERIODIC NONE + MT Poisson,
+converged in 16 steps to −31.698100634; ours at the same geometry is +0.43 mHa (CP2K's 200 Ry grid and MT box against our exact J and Becke
+mesh), gated at 1 mHa.  WHAT FIXED IT is not bisected: between 2026-10-30 and today the SAD seed became the molecular default for open shells,
+GDM's first iterate from a SAD seed was repaired (lane-a-floorlinear, 2026-12-07), the fit bases gained their D shells and the Coulomb route
+moved to exact J (2026-11-27/28), and the minimum check steps off saddles (M3/M4, 2026-12-20).  No per-term FD gate was needed (pin 32a's
+symptom, an SCF that will not settle, is absent).  Gates (ITMain, the short tier: ~1 s each): `LOWQVB_O2.LDA_M3_CP2K` (CP2K at 1 mHa,
+iteration budget 15), `LOWQVB_O2.LDA_M3_GDM_eqDefault` and `LOWQVB_O2.LDA_M3_Ladder_eqDefault` (each accelerator on the default's fixed point
+at 1e-7).  Not a panel case: it converges in 7 iterations from the default seed, so it pins a number and a budget, not robustness.
+
