@@ -7,7 +7,6 @@
 #include <functional>
 #include <filesystem>
 #include <fstream>
-#include <unistd.h>   // getpid: a per-process scratch basis file
 #include <nlohmann/json.hpp>
 import qchem.MoleculeCalculation;
 import qchem.Structure;
@@ -19,6 +18,7 @@ import qchem.Structure.MeshFactory; // MakeMesh: what a point's maker must build
 import qchem.Reporting;             // report::Run / GlobalReport: the MeshSymmetry rows
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // ImportGaussian94: a downloaded set with ECPs for other elements
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 
@@ -546,7 +546,8 @@ s-ul potential
     const auto imp=BasisSet::Gaussian::ImportGaussian94(g94, "def2-SVP-shaped");
     ASSERT_TRUE(imp) << imp.Error();
     ASSERT_EQ(imp->ecpOmitted, (std::vector<std::string>{"RB"}));
-    const std::string path=(std::filesystem::path(testing::TempDir())/("ecp_admission_"+std::to_string(::getpid())+".bsd")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("ecp_admission.bsd");
     std::ofstream(path) << imp->bsd;
 
     Molecule water;

@@ -1,4 +1,5 @@
 add_subdirectory(Common)
+add_subdirectory(Testing)           # qcTesting: test-executable support only (the per-test scratch directory)
 add_subdirectory(Math)
 add_subdirectory(Symmetry)
 add_subdirectory(ElectronConfigurations)

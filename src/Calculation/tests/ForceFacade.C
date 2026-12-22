@@ -1538,6 +1538,23 @@ TEST(HamiltonianStress, OnPlaneWavesSisStressIsQEs)
     EXPECT_NEAR(c->Result()->Energy(), Eqe, 1e-6);
 }
 
+// THE PZ81 LDA OPTION (xc.ldaCorrelation, lane H 2026-12-22, for policy.qeCompat): the same cell and sphere with pw.x's 'sla+pz'
+// (~/Code/qe-runs/Si/si_shear_e10_pz.scf.out: E = -14.58258331 Ry, 1.66 mHa below the VWN5 run, so the option cannot pass by doing
+// nothing).  Energy only, on the VWN gate's footing (1.7e-7 Ha there: the XC rasters differ, ours from the density ball, QE's 24^3).
+TEST(HamiltonianStress, OnPlaneWavesSisPZ81EnergyIsQEs)
+{
+    RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=40.0; o.label="pw PZ81 vs QE";
+    o.solid.orbitalBasis=RunOptions::Solid::OrbitalBasis::PlaneWave; o.solid.planeWaveEcut=10.0;
+    o.ldaCorrelation=Hamiltonian::LDACorrelation::PZ81;
+    o.scf=PWStressParams();
+    const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
+    auto c=SolidCalculation::Prepare(setup).TakeValue(); (void)c->Converge();
+    ASSERT_TRUE(c->Result());
+    const double Eqe=-14.58258331*0.5;
+    std::cout << std::setprecision(10) << "[PZ81 vs QE] E = " << c->Result()->Energy() << "  QE " << Eqe << "  diff " << c->Result()->Energy()-Eqe << std::endl;
+    EXPECT_NEAR(c->Result()->Energy(), Eqe, 1e-6);
+}
+
 // The two-species twin: NaF (Na q1, F q7) on the same shear, rocksalt a = 8.73 bohr with F off its site at (0.52, 0.47, 0.51), Ecut
 // 15 Ha (ecutwfc 30 Ry), density ball 60 Ha (ecutrho 120 Ry), Γ.  ~/Code/qe-runs/NaF/naf_shear_e15.scf.{in,out} (2026-11-10):
 // E = −44.66120417 Ry, P = −1996.64 kbar (the GTH F q7 at this cutoff is far from converged, which is beside the point: both codes

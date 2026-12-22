@@ -139,6 +139,10 @@ struct RunOptions
     //! takes LDA (Dirac + VWN5) or PADE (the GTH-PADE PPs' own, user ruling 2026-11-12), STATED, never switched for you: a PP fitted
     //! with another functional is a warn-and-run row (\c PPFittedFunctional).
     std::optional<Hamiltonian::Model> model;
+    //! THE LDA's CORRELATION (deck `xc.ldaCorrelation`: "VWN5" | "PZ81"; lane H 2026-12-22, for policy.qeCompat): unstated = VWN5 (our
+    //! default, Dirac + VWN5), or PZ81 under qeCompat (pw.x's "LDA"); a stated one wins.  Model LDA only (another model refuses it); a
+    //! solid's for now (a molecule and an atom refuse it by name until their Hamiltonian doors take the functional, not the model).
+    std::optional<Hamiltonian::LDACorrelation> ldaCorrelation;
     //! THE DISPERSION CORRECTION (deck `dispersion`, a MODEL choice beside \c model; OpenWork §2 D3 row, lane A 2026-12-02): none (the default),
     //! "D3(BJ)" (two-body) or "D3(BJ)-ATM" (with the three-body term).  Its parameters are the functional's (qchem.DispersionPolicy, a
     //! `policy` row); a model with no D3(BJ) fit is refused.  A SOLID's for now: a molecule or an atom refuses it (ForeignOption).

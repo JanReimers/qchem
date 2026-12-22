@@ -1245,7 +1245,7 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
         // KEPT across a pilot round whose recipe, geometry, ops and averaging are unchanged (a round raises rasters and the Hartree ball, not
         // the XC mesh: LiCoO₂ PBE+U k222 rebuilt the same points 3 times), and shared with every fit on the same points (the fixed-D
         // references, CompareAtFixedD).  The match is the factory's own rule (XCQuadratureDiffers), and the factory checks the hand-in again.
-        const auto xcKind=qchem::Hamiltonian::ModelToXC(*opts.model);
+        const auto xcKind=S.Functional();
         bool built=false;
         const Imp::XCPoints pts=itsImp->XCPointsFor(xc, route, xcKind, *itsImp->meshMaker, *itsImp->symmetry,
                                                     itsImp->pilotCost.xcQuadratureBuilds>0 ? "the run (a later pilot round)" : "the run", &built);
@@ -1337,10 +1337,10 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
             else if (onARaster)
                 fix<<(stalled ? "(the last rung did not halve the excess: the raster is no longer the term's error) " : "")<<"tighten the term's routing tolerances (for V_long solid.tolerances.vlocEps, here "<<opts.solid.tolerances.vlocEps
                    <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<BasisSet::Gaussian::PairRoutingEps(opts.solid.tolerances)
-                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term is still outside at the ladder's cap x "
+                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them): the term is still outside at the ladder's cap x "
                    <<xRig<<" (lambda_min "<<lmin<<"), so a finer raster does not cure it";
             else
-                fix<<"trim the basis (basis.autoTrim true with an orthoTol > 0), or report the term: its matrix is wrong along the basis's "
+                fix<<"trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them), or report the term: its matrix is wrong along the basis's "
                      "weakest direction";
             RefuseOutOfRange(*outside, opts.solid.quotientAllowance, fix.str());
         }
@@ -1430,7 +1430,7 @@ void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed,
         }
         if (outside)
             RefuseOutOfRange(*outside, opts.solid.quotientAllowance, outside->raster==qchem::Hamiltonian::RasterRole::None
-                ? std::string("raise the XC mesh (mesh nRadial / L), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term's "
+                ? std::string("raise the XC mesh (mesh nRadial / L), or trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them): the term's "
                               "quadrature is wrong along the basis's weakest direction at the seed density")
                 : std::string("raise ")+RasterKeyOf(outside->raster)+" (the term's raster), or trim the basis");
     }
@@ -1949,6 +1949,54 @@ void ReportBandSlotWeights(const std::string& label, const qchem::WaveFunction::
 const Setup& SolidCalculation::GetSetup() const {return *itsImp->setup;}
 
 namespace { std::string RasterName(const BasisSet::Gaussian::GPWTolerances& t); }   // below, beside the grid audit
+// M6: THE SOLID'S MINIMUM CHECK.  The internal check on every Bloch block at q = 0 (each block's rotations onto itself, complex: (Re κ,
+// Im κ) per pair), behind the gap screen.  Not here: rotations k -> k+q (q != 0, a supercell's instabilities: a CDW, an AFM that doubles
+// the cell), spin-polarising rotations of an unpolarized run (M5 is the molecule's), and a smeared stage (the free energy's Hessian has
+// the occupation response, not built).
+std::optional<policy::MinimumCheckReading> SolidCalculation::CheckMinimum(const SCFParams& params)
+{
+    if (!Options().minimumCheck.value_or(false)) return std::nullopt;   // unstated: the setup's MinimumCheckSolid row says it is not checked and why
+    const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (!wf || !Iterator()->Converged()) return std::nullopt;            // no stationary point: the cap's own failure already speaks
+    if (params.SmearingkT>0.0)
+    {
+        policy::ReportMinimumNotChecked("a smeared stage (kT > 0): its Hessian is the FREE energy's and includes the occupation response "
+                                        "(fractional fills move with the levels), which the first scope does not build (doc/MinimumCheckPlan.md M6)");
+        return std::nullopt;
+    }
+    if (const Hamiltonian::TermGaps gaps=Ham()->MissingδF_δD(); !gaps.empty())
+    {
+        std::string why="no response kernel: these density-dependent terms cannot be linearised yet ("+ToString(Hamiltonian::Roles(gaps))+"):";
+        for (const auto& g : gaps) why+="\n    "+g.why;
+        policy::ReportMinimumNotChecked(why);
+        return std::nullopt;
+    }
+    const qchem::Response::Reference ref=qchem::Response::MakeReference(*wf, itsImp->lastOccupation,
+        {.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi},
+        std::numeric_limits<double>::quiet_NaN());
+    double minGap=std::numeric_limits<double>::infinity();
+    for (const auto& r : ref.OrbitalRotations()) minGap=std::min(minGap, r.gap);
+    const bool held=!Iterator()->DegenerateIntegerFills().levels.empty();
+    const policy::MinimumCheckScreen screen=policy::ScreenMinimumCheck(minGap, held);
+    if (!screen.check) { policy::ReportMinimumCheckScreened(screen); return std::nullopt; }
+    qchem::report::Timed timed("scf: minimum check (orbital Hessian, Davidson; its kernel builds nest)");   // the cost census
+    std::optional<qchem::Response::OrbitalFrame<dcmplx>> frame;
+    try { frame.emplace(qchem::Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap())); }
+    catch (const std::logic_error& e)
+    {   // a REAL block reached the check (a restored state built before its setup made the blocks complex): say so, never guess
+        policy::ReportMinimumNotChecked(std::string("the response frame could not be built on these blocks: ")+e.what());
+        return std::nullopt;
+    }
+    const auto D0=wf->MakeChargeDensity();
+    const auto kernel=Ham()->MakeResponseKernel(BasisView(), D0.get());
+    auto r=policy::CheckMinimum(ref, *frame, *kernel);
+    const std::string scope=std::format("the INTERNAL check at q = 0 (each Bloch block's rotations onto itself, complex; smallest gap {:.4f} Ha, "
+        "screen level {:.2f} Ha{}); rotations k -> k+q (a supercell's instabilities) and spin-polarising rotations are not checked; "
+        "a solid does not step off a saddle (warn only)", minGap, screen.level, held ? ", held degenerate frontier" : "");
+    policy::ReportMinimumCheck(r, scope);
+    return r;
+}
+
 bool SolidCalculation::RunStage(const SCFParams& params)
 {
     assert(Iterator());
@@ -2220,7 +2268,12 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
 
 const Structure& SolidCalculation::StateStructure() const {return *itsImp->st;}
 
-std::string SolidCalculation::StateFunctional() const {return qchem::Hamiltonian::Name(*itsImp->setup->opts.model);}   // the model's name, LDA or PADE (it was the PP set's functional)
+std::string SolidCalculation::StateFunctional() const   // the model's name, plus a non-default LDA correlation (older states keep their string)
+{
+    const auto& o=itsImp->setup->opts;
+    const bool pz=o.ldaCorrelation==qchem::Hamiltonian::LDACorrelation::PZ81;
+    return qchem::Hamiltonian::Name(*o.model)+(pz ? " ("+qchem::Hamiltonian::Name(*o.ldaCorrelation)+")" : std::string());
+}   // the model's name, LDA or PADE (it was the PP set's functional)
 void SolidCalculation::AddBlockIdentity(StateBlock& b) const {SolidBlockIdentity(b);}   // the base's walk (StateBlocks), the solid's k and weight
 StateSummary SolidCalculation::MakeStateSummary() const
 {
@@ -3984,7 +4037,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     const SolidSetup& S=*itsImp->setup;
     if (ResolvedQuadratureMesh().cellKind!=qcMesh::UnitCellKind::Uniform)
         return O::Fail("the run's XC quadrature is not the uniform raster (an atom-centred mesh samples rho[D] pointwise: nothing interpolates)");
-    const qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*S.opts.model);
+    const qchem::Hamiltonian::XCFunctional xc=S.Functional();
     if (qchem::Hamiltonian::ConsumesDensityGradient(xc))
         return O::Fail("a GGA has no uniform-raster XC route (it samples on the delta fit)");
     // Two references are not rho[D] yet, so the audit REFUSES them rather than report a false error (measured 2026-11-26, lane A):
@@ -4253,14 +4306,14 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         qchem::Hamiltonian::XCRoute routeRef(opts.vxcFit, opts.xcRho); routeRef.xcSource=S.policy.XCSource();
         Imp::XCPoints ptsRef;
         if (!eggBox)
-            ptsRef=itsImp->XCPointsFor(quadratureMesh ? *quadratureMesh : S.quadratureMesh, routeRef, qchem::Hamiltonian::ModelToXC(*opts.model), *makerRef, *p.imposition,
+            ptsRef=itsImp->XCPointsFor(quadratureMesh ? *quadratureMesh : S.quadratureMesh, routeRef, S.Functional(), *makerRef, *p.imposition,
                                        "the reference '"+referenceName+"'");
         if (sharesTables) routeRef.phiTables.store=ptsRef.store;
         retain.emplace(RetainAtEnd{*itsImp, ptsRef.quadrature.get(), "the reference '"+referenceName+"'", opts.solid.xcPointsRetention});
         hamRef=qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.Ne), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, *p.imposition,
                                                  routeRef,
                                                  itsImp->hubbard,
-                                                 qchem::Hamiltonian::ModelToXC(*opts.model), eggBox ? PeriodicA1Set(opts, *stRef) : itsImp->A1SetFor(opts),
+                                                 S.Functional(), eggBox ? PeriodicA1Set(opts, *stRef) : itsImp->A1SetFor(opts),
                                                  {.xcQuadrature = ptsRef.quadrature, .hubbardSet = eggBox ? nullptr : itsImp->HubbardSetFor(itsImp->hubbard)},
                                                  PointDispersion(S, latRef)).hamiltonian;   // a fixed-D reference reads no +U handle
     }
@@ -5580,7 +5633,7 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
         hamPath=qchem::Hamiltonian::Factory(
             S.Polarized() ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, bsPath.get(), coulombFitPath, double(S.Ne), *S.pp, itsImp->xcMesh, *itsImp->meshMaker, *itsImp->symmetry, route,
-            itsImp->hubbard, qchem::Hamiltonian::ModelToXC(*opts.model), itsImp->A1SetFor(opts),
+            itsImp->hubbard, S.Functional(), itsImp->A1SetFor(opts),
             {.xcQuadrature=itsImp->xcQuadrature, .hubbardSet=itsImp->HubbardSetFor(itsImp->hubbard)}, PointDispersion(S, *itsImp->lat)).hamiltonian;   // a band path reads no +U handle
     }
     const std::vector<BandBlock> blocks=DiagonaliseAtConvergedD(*bsPath, *hamPath, numBands);

@@ -7,7 +7,6 @@
 // otherwise renamed after their file (kSymTight / kResponseTight, ...).  The comment that states a test's CLAIM stays above the test.
 module;
 #include "gtest/gtest.h"
-#include <unistd.h>    // getpid: per-process temp names (ctest runs cases in parallel)
 export module qchem.Tests.MoleculeHarness;
 import std.compat;
 export import qchem.MoleculeCalculation;   // MoleculeCalculation, RunOptions, Model, SpinGroup, Angular
@@ -344,11 +343,6 @@ void ExpectO2SharedFromBothSeeds(const Molecule& o2, bool symmetry)
     }
 }
 
-//! A per-process temp path for a saved state (the SAVE / RESTART tests).
-std::string StatePath(const std::string& leaf)
-{
-    return (std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_"+leaf)).string();
-}
 
 //! A restart's iterates, as its observer sees them (the first one is the claim: CLAUDE.md, pin a restart's FIRST iterate).
 struct Iterates
