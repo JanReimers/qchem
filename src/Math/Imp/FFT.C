@@ -2,7 +2,6 @@
 // Out of line so PocketFFT stays out of the qchem.FFT BMI (module review of qcMath, M2): one call per transform, nothing beside the
 // transform itself.
 module;
-#include <cassert>
 #include "pocketfft_hdronly.h"   // submodules/pocketfft (header-only; include path on qcMath, PRIVATE)
 module qchem.FFT;
 import std.compat;
@@ -13,7 +12,7 @@ namespace qchem::FFT
 void FFT1D(cvec_t& a, int sign)
 {
     const size_t n=a.size();
-    assert(IsPow2(n));
+    if (!IsPow2(n)) throw std::invalid_argument("FFT::FFT1D: length "+std::to_string(n)+" is not a power of two");
     // Decimation-in-time bit-reversal permutation.
     for (size_t i=1, j=0; i<n; ++i)
     {
@@ -43,7 +42,9 @@ void FFT1D(cvec_t& a, int sign)
 
 cvec_t FFT3D(cvec_t data, const ivec3_t& n, int sign)
 {
-    assert(data.size()==size_t(n.x)*n.y*n.z);
+    if (data.size()!=size_t(n.x)*n.y*n.z)
+        throw std::invalid_argument("FFT::FFT3D: "+std::to_string(data.size())+" values for a "+std::to_string(n.x)+"x"+std::to_string(n.y)
+                                    +"x"+std::to_string(n.z)+" grid");
     const size_t n0=n.x, n1=n.y, n2=n.z;
     if (!(IsPow2(n0) && IsPow2(n1) && IsPow2(n2)))
     {

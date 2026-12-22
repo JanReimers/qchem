@@ -15,7 +15,7 @@ template <class T> T At(const Vector3D<T>& v, int a) {return a==0 ? v.x : (a==1 
 
 int Type2::WidthFor(double tol)
 {
-    assert(tol>0.0);
+    if (!(tol>0.0)) throw std::invalid_argument("NUFFT::Type2: tolerance "+std::to_string(tol)+" must be > 0");
     return std::clamp(int(std::ceil(std::log10(1.0/tol)))+1, 2, 16);
 }
 
@@ -58,7 +58,9 @@ Type2::Type2(const ivec3_t& lo, const ivec3_t& hi, int w, int)
     {
         // The alias error is governed by max|k|/n, not by the box's extent, so size from the SYMMETRIC hull
         // (an asymmetric box sized by its extent runs below sigma on that axis: measured 12x short at w 8).
-        assert(At(hi,a)>=At(lo,a));
+        if (At(hi,a)<At(lo,a))
+            throw std::invalid_argument("NUFFT::Type2: an empty index box on axis "+std::to_string(a)+" (hi "+std::to_string(At(hi,a))
+                                        +" < lo "+std::to_string(At(lo,a))+")");
         const int nk=2*std::max(std::abs(At(lo,a)),std::abs(At(hi,a)))+1;
         n[a]=int(FFT::Next5Smooth(size_t(std::max(int(std::ceil(sigma*nk)), 2*itsW))));
     }
@@ -68,7 +70,8 @@ Type2::Type2(const ivec3_t& lo, const ivec3_t& hi, int w, int)
 
 dcmplx Type2::Interpolate(const cvec_t& g, const rvec3_t& s) const
 {
-    assert(g.size()==size_t(itsN.x)*itsN.y*itsN.z);
+    if (g.size()!=size_t(itsN.x)*itsN.y*itsN.z)
+        throw std::invalid_argument("NUFFT::Type2::Interpolate: a grid of "+std::to_string(g.size())+" values is not this plan's");
     constexpr int wMax=16;
     int    idx[3][wMax];
     double wt [3][wMax];

@@ -20,8 +20,6 @@
 //
 // Pure math, no threading: Grid() runs once per coefficient set, Interpolate() is const and per point, so a
 // caller threads the point loop itself (and each point is one thread's gather -- bit-identical at any count).
-module;
-#include <cassert>
 export module qchem.NUFFT;
 import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
 import qchem.Types;   // cvec_t, ivec3_t, rvec3_t, dcmplx
@@ -76,7 +74,8 @@ public:
         cvec_t g(n0*n1*n2, dcmplx(0.0));
         for (const auto& [k, c] : terms)
         {
-            assert(k.x>=itsLo.x && k.x<=itsHi.x && k.y>=itsLo.y && k.y<=itsHi.y && k.z>=itsLo.z && k.z<=itsHi.z);
+            if (!(k.x>=itsLo.x && k.x<=itsHi.x && k.y>=itsLo.y && k.y<=itsHi.y && k.z>=itsLo.z && k.z<=itsHi.z))
+                throw std::invalid_argument("NUFFT::Type2::Grid: a coefficient's k lies outside the plan's index box");   // read past itsDeconv
             const size_t j0=Wrap(k.x,itsN.x), j1=Wrap(k.y,itsN.y), j2=Wrap(k.z,itsN.z);
             const double d=itsDeconv[0][k.x-itsLo.x]*itsDeconv[1][k.y-itsLo.y]*itsDeconv[2][k.z-itsLo.z];
             g[(j0*n1+j1)*n2+j2] += d*dcmplx(c);
