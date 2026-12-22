@@ -154,7 +154,7 @@ halve the total, which would have silently dropped f↑↑ − f↑↓), and the
 terms' spin-resolved δ at ζ = 0 (LDA: sample per channel and the f^{σσ'} arrays, if the UnPol functional answers spin-resolved f_xc; GGA
 likewise), gated on PySCF's PBE0 triplet 0.2723085136; (b) needs an ANTI-HERMITIAN real transition density (the real q = 0 path is Hermitian
 by construction: `OrbitalFrame::ToAO` throws, `AO_TransitionDensity` builds an hmat_t leaf), giving K only and zero from every projection
-face -- ChargeDensity work (an OpenWork §3D row; a face on the protected ChargeDensity hub would be a design discussion with the user first), its WIP diff in side-session-notes `laneA-m5b-imaginary-wip.diff`, oracle H₂O HF 0.3374968605 / PBE0
+face -- ChargeDensity work (an OpenWork §3D row; a face on the protected ChargeDensity hub would be a design discussion with the user first), its WIP diff (option B-shaped, SUPERSEDED by the ruling: see `doc/Records/MinimumCheckRealComplex.md`), oracle H₂O HF 0.3374968605 / PBE0
 0.3041191661.  FOUND AND FIXED here: Davidson from the smallest-gap start vector MISSED the triplet's third root (its eigenvector has no
 component in that start space under a symmetry the C1 run does not impose; it found roots 1, 2, 4), and the same blind spot could hide
 λ_min itself -- a false MINIMUM / STABLE.  A random vector BESIDE the unit vector does not cure it: the unit vector can be an exact
@@ -167,8 +167,10 @@ sits in the block the smallest diagonal does not reach: MINIMUM before, SADDLE n
   RHF (unstable past ~2.3 bohr) and N₂ / H₂O at equilibrium (stable), each against PySCF `stability(external=True)`.
 - (b) real → complex (missing piece 2): K-only on imaginary δD.  Gates: a known real → complex case against PySCF's complex-RHF stability (the
   case is picked from the literature at the step; a planar ring with a small gap is the usual one).
-  - ✅ **R1 BUILT (lane A 2026-12-22, lane-a-m5b; user ruling "A: complex δD", stepped plan R1-R7 in side-session-notes
-    `laneA-M5b-A-PLAN.md`)**: STABLE BY CONSTRUCTION where no term sees an imaginary δD.  An imaginary rotation's δD is antisymmetric and
+  - ⏸ **R2-R7 PARKED (user 2026-12-22; restart at R2, ~6-7 days): the design note, the stepped plan, the R2 antisymmetric-exchange
+    finding and the per-family estimates are banked in `doc/Records/MinimumCheckRealComplex.md`.**
+  - ✅ **R1 BUILT (lane A 2026-12-22, lane-a-m5b; user ruling "A: complex δD", stepped plan R1-R7 in
+    `doc/Records/MinimumCheckRealComplex.md` §2)**: STABLE BY CONSTRUCTION where no term sees an imaginary δD.  An imaginary rotation's δD is antisymmetric and
     carries no density (ρ, ∇ρ, τ see only D's symmetric part in a real basis), so with no exact exchange and no +U the real → complex
     Hessian IS the gap diagonal and λ_min = the smallest gap over the rotations.  `CheckAndReportRealBlocks` then files a
     MinimumCheckExternal row toward "complex orbitals": STABLE BY CONSTRUCTION (choose) only for a smallest gap > 0; a gap at or below zero
