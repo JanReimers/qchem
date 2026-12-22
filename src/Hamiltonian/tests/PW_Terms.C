@@ -69,15 +69,17 @@ namespace
 qchem::Hamiltonian::Vee_Fit<dcmplx>* NewPWHartree(const PlaneWave_IBS& pw)
 {
     // The periodic Hartree term is the first-order fitted term on the plane-wave density fitter (V-ONE-OF-N 3b).
-    std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr, {}));
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+    std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr, {.rasterGrids=&ownGrids}));
     return new qchem::Hamiltonian::Vee_Fit<dcmplx>(qchem::Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb);
 }
 // The XC term takes a QUADRATURE, and MakeDensitySampler reads off the strategy the fit basis supports --
 // here a plane-wave (raster) basis, so the pair/collocation one.
 qchem::Hamiltonian::cVxc_DFT* NewPWXC(const PlaneWave_IBS& pw, const qchem::Hamiltonian::cVxc_DFT::xc_t& xc)
 {
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
     return new qchem::Hamiltonian::cVxc_DFT(xc, qchem::ChargeDensity::MakeDensitySampler(
-        qchem::ChargeDensity::fitbasis_t(pw.CreateVxcFitBasisSet(nullptr, {}))), SpinGroup::UnPolarized);
+        qchem::ChargeDensity::fitbasis_t(pw.CreateVxcFitBasisSet(nullptr, {.rasterGrids=&ownGrids}))), SpinGroup::UnPolarized);
 }
 
 
@@ -240,7 +242,8 @@ TEST(PW_Terms, ItemK_RelCutoffDensifiesAndConvergesVxc)
     auto vxcAt=[&](double relCutoff, size_t& nGfit)
     {
         qcMesh::MeshParams mp; mp.relCutoff=relCutoff;
-        auto fb=qchem::ChargeDensity::fitbasis_t(F.pw.CreateVxcFitBasisSet(nullptr, {.cutoffFactor=mp.relCutoff}));
+        qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+        auto fb=qchem::ChargeDensity::fitbasis_t(F.pw.CreateVxcFitBasisSet(nullptr, {.cutoffFactor=mp.relCutoff, .rasterGrids=&ownGrids}));
         nGfit=fb->GetNumFunctions();
         std::unique_ptr<qchem::Hamiltonian::cVxc_DFT> xc(
             new qchem::Hamiltonian::cVxc_DFT(dirac, qchem::ChargeDensity::MakeDensitySampler(fb), SpinGroup::UnPolarized));
@@ -488,7 +491,8 @@ TEST(PW_Terms, TheBallAtBeckePointsIsItsEnergysDerivative)
     }
     const qcMesh::MeshParams becke=qcMesh::BeckeXCParams(30, -1.0, 11);
     BasisSet::FitQuadrature quad=MakeMeshMaker(*cell)->Make(becke, qcMesh::NoSymmetry());
-    const qchem::ChargeDensity::fitbasis_t fb(pw.CreateVxcFitBasisSet(nullptr, {}));
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+    const qchem::ChargeDensity::fitbasis_t fb(pw.CreateVxcFitBasisSet(nullptr, {.rasterGrids=&ownGrids}));
     const auto s=qchem::ChargeDensity::MakeDensitySampler(fb, quad);
     auto energy=[&](double t)
     {

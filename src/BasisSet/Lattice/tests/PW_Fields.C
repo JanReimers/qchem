@@ -40,7 +40,8 @@ using Pseudopotential::GTH_PP;
 // orbital-intrinsic).  Mirrors IrrepCD::GetFourierDensity(cFIT_SF_ABS).
 ΔG_Map RhoTilde(const PlaneWave_IBS& pw, const chmat_t& D)
 {
-    std::unique_ptr<const qchem::BasisSet::cFIT_SF_ABS> vxcfb(pw.CreateVxcFitBasisSet(nullptr, {}));
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+    std::unique_ptr<const qchem::BasisSet::cFIT_SF_ABS> vxcfb(pw.CreateVxcFitBasisSet(nullptr, {.rasterGrids=&ownGrids}));
     return Contract(pw.Overlap3C(*vxcfb), D);
 }
 // Hartree matrix from a rho-tilde: <i|V_H|j> = 4pi/|G_i-G_j|^2 rho-tilde(G_i-G_j) (dm=0 dropped).  This is
@@ -103,7 +104,8 @@ inline ΔG_Map ForwardDFTDiffSet(const std::vector<ivec3_t>& G, const std::vecto
 // density-grid evaluator themselves -- exactly the "test the evaluators directly" path.
 inline qchem::BasisSet::PlaneWave::PW_Grid_Evaluator GridOf(const PlaneWave_IBS& pw)
 {
-    return qchem::BasisSet::PlaneWave::PW_Grid_Evaluator(pw.Recip(), pw.kFrac(), pw.Ecut());
+    qchem::qcMesh::RasterGridRegistry grids;   // the oracle's own point: the r-grid object outlives it (held by the evaluator)
+    return qchem::BasisSet::PlaneWave::PW_Grid_Evaluator(qchem::BasisSet::PlaneWave::PW_Evaluator(pw.Recip(), pw.kFrac(), pw.Ecut()), grids);
 }
 
 // <i|f|j> weighted overlap for a real-space scalar field f: sample f on the (Cartesian) grid, forward-DFT to
@@ -160,7 +162,8 @@ inline chmat_t OverlapOnGrid(const PlaneWave_IBS& pw, const rvec_t& V) { return 
 // term samples rho[D] on since the 4x floor (pin 28, 2026-10-26: the orbital grid GridOf cuts rho[D]'s G_max..2G_max layer).
 inline qchem::BasisSet::PlaneWave::PW_Grid_Evaluator DensityGridOf(const PlaneWave_IBS& pw)
 {
-    return qchem::BasisSet::PlaneWave::PW_Grid_Evaluator(pw.Recip(), pw.kFrac(), 4.0*pw.Ecut());
+    qchem::qcMesh::RasterGridRegistry grids;
+    return qchem::BasisSet::PlaneWave::PW_Grid_Evaluator(qchem::BasisSet::PlaneWave::PW_Evaluator(pw.Recip(), pw.kFrac(), 4.0*pw.Ecut()), grids);
 }
 
 // Order ivec3_t lexicographically so it can key the rho~ map.

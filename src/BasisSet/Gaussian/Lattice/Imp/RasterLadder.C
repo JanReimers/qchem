@@ -122,10 +122,13 @@ GpwRasterLadder::GpwRasterLadder(PlanOnly, const UnitCell& cell, const Resolutio
 }
 
 GpwRasterLadder::GpwRasterLadder(const UnitCell& cell, const Resolution& res, double resEps, double densityEcut, double cutoffFactor,
-                                 double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol, double ppSharpness)
+                                 double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol,
+                                 std::shared_ptr<qcMesh::RasterGridRegistry> grids, double ppSharpness)
     : GpwRasterLadder(PlanOnly{}, cell, res, resEps, densityEcut, cutoffFactor, ladderFactor, rasterFields, tol, ppSharpness)
 {
-    if (itsL0Ecut==0.0) return;                         // the DFT tier is off: no grid, no ladder
+    itsGrids=std::move(grids);
+    if (itsL0Ecut==0.0) return;                         // the DFT tier is off: no grid, no ladder (and no r-grid object to ask for)
+    Grids();                                            // a ladder with rasters DEMANDS the point's registry: refused here, at construction
     const double floor = cutoffFactor * itsAlphaMax;
     if (densityEcut > 0.0 && densityEcut < floor)       // EXPLICIT but under-resolved: warn, honour as given
         std::cerr << "[GPW] WARNING: densityEcut=" << densityEcut << " < " << cutoffFactor
@@ -173,11 +176,19 @@ double GpwRasterLadder::PairCap(double ecut, double ecutRef, bool finest) const
     return std::min(pmax, ecut/PairRoutingEcut(1.0, PairRoutingEps(itsTol)));
 }
 
+qcMesh::RasterGridRegistry& GpwRasterLadder::Grids() const
+{
+    if (!itsGrids) throw std::invalid_argument("GpwRasterLadder: no r-grid registry was handed in (its levels' r-grid objects come from the "
+                                               "point's: GPWParams::rasterGrids, or the caller's own when it is its own point)");
+    return *itsGrids;
+}
+
 std::shared_ptr<const PlaneWave::PW_Grid_Evaluator>
 GpwRasterLadder::MakeLevel(const ReciprocalLattice& recip, double ecut, double pCap, double x) const
 {
     assert(x>=0.0 && pCap>0.0);
-    return std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), ecut, PlaneWave::NyquistRaster{std::sqrt(x*pCap)});
+    return std::make_shared<const PlaneWave::PW_Grid_Evaluator>(PlaneWave::PW_Evaluator(recip, rvec3_t(0,0,0), ecut, PlaneWave::NyquistRaster{std::sqrt(x*pCap)}),
+                                                                Grids());
 }
 
 GpwRasterLadder::LevelPlan GpwRasterLadder::PlanL0() const
@@ -254,15 +265,16 @@ std::vector<GpwRasterLadder::LevelPlan> GpwRasterLadder::PlanLevels(const Recipr
 std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> GpwRasterLadder::BuildLevel(const ReciprocalLattice& recip, const LevelPlan& l) const
 {
     // A CUBE level (GPWTolerances::levelCube, cp2kCompat): the raster its sphere would have had, every index of it kept.
-    auto g = l.cube        ? std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::CubeRaster{l.N})
-           : l.statedN.x>0 ? std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::StatedRaster{l.statedN})
-           :                 std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::NyquistRaster{l.nyquistG});
-    const ivec3_t n=g->FFTGrid();
+    // The BALL first (its {G} answers the raster it requires), then the level FROM the point's r-grid object on that raster (S3b).
+    const PlaneWave::PW_Evaluator ball = l.cube        ? PlaneWave::PW_Evaluator(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::CubeRaster{l.N})
+                                       : l.statedN.x>0 ? PlaneWave::PW_Evaluator(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::StatedRaster{l.statedN})
+                                       :                 PlaneWave::PW_Evaluator(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::NyquistRaster{l.nyquistG});
+    const ivec3_t n=ball.FFTGrid();
     if (!(n.x==l.N.x && n.y==l.N.y && n.z==l.N.z))
         throw std::logic_error("GpwRasterLadder: a level at Ecut "+std::to_string(l.ecut)+" built "+std::to_string(n.x)+"x"+std::to_string(n.y)+"x"
                                +std::to_string(n.z)+" but its plan (PlaneWave::PredictFFTGrid) said "+std::to_string(l.N.x)+"x"+std::to_string(l.N.y)
                                +"x"+std::to_string(l.N.z)+" -- the sizes a resource policy admits would be wrong");
-    return g;
+    return std::make_shared<const PlaneWave::PW_Grid_Evaluator>(ball, Grids());
 }
 
 RasterLevels GpwRasterLadder::MakeLevels(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
@@ -437,14 +449,14 @@ RasterLevels GpwRasterLadder::MakeVlocLongLevels(double beta, double lnE) const
 }
 
 std::shared_ptr<const GpwRasterLadder> MakeRasterLadder(const UnitCell& cell, const Real_BS& mol, const RasterLadderInputs& in,
-                                                        double ppSharpness)
+                                                        std::shared_ptr<qcMesh::RasterGridRegistry> grids, double ppSharpness)
 {
     size_t nOrb=0;                               // the single orbital block of the raw molecular basis (the evaluator's itsOrb)
     for ([[maybe_unused]] auto ibs : mol.Iterate<Real_OIBS>()) nOrb++;
     if (nOrb!=1) throw std::logic_error("MakeRasterLadder: a molecular basis with "+std::to_string(nOrb)+" orbital blocks (one expected)");
     const double eps=GpwRasterLadder::kResolutionEps;
     return std::make_shared<const GpwRasterLadder>(cell, mol.MakeResolution(eps), eps, in.densityEcut, in.cutoffFactor, in.ladderFactor,
-                                                   in.rasterFields, in.tol, ppSharpness);
+                                                   in.rasterFields, in.tol, std::move(grids), ppSharpness);
 }
 
 RasterLadderSizes PredictRasterLadderSizes(const UnitCell& cell, const Real_BS& mol, const RasterLadderInputs& in)

@@ -84,7 +84,7 @@ TEST(DensityMatrixDistance, IsTheFrobeniusNormInAnOrthonormalBasis)
     UnitCell   cell(10.0);
     cell.AddAtom(14, rvec3_t(0,0,0));
     Lattice_3D lat(cell, ivec3_t(1,1,1));
-    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0));
+    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0, std::make_shared<qcMesh::RasterGridRegistry>()));
     const auto* block=(*bs)[0];
     const size_t n=block->GetNumFunctions();
     const hmat_t<dcmplx> Da=SomeD<dcmplx>(n,0.3), Db=SomeD<dcmplx>(n,1.9);

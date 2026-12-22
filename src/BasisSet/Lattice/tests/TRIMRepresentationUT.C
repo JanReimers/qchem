@@ -51,8 +51,8 @@ TEST(TRIMRepresentation, ARealXBlockIsARepresentationAutomaticallyAndAgreesWithT
     const Lattice_3D lat(cell, ivec3_t(2,2,2));
     const std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(BasisSetData::SIPP, lat.GetStructure().get(),
                                                        BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-    BasisSet::Lattice::GPWParams pr{.densityEcut=0.0}; pr.hamPreservesReal=true;    // TRIM blocks real
-    BasisSet::Lattice::GPWParams pc{.densityEcut=0.0};                              // all complex
+    BasisSet::Lattice::GPWParams pr{.densityEcut=0.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()}; pr.hamPreservesReal=true;    // TRIM blocks real
+    BasisSet::Lattice::GPWParams pc{.densityEcut=0.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()};                              // all complex
     const std::unique_ptr<BasisSet::Complex_BS> real(BasisSet::Lattice::GPWFactory(lat, mol, MakeMeshMaker(lat.GetUnitCell()), pr)), cplx(BasisSet::Lattice::GPWFactory(lat, mol, MakeMeshMaker(lat.GetUnitCell()), pc));
     const BasisSet::Complex_BS& rs=*real;
     const auto& ci=dynamic_cast<const BasisSet::BasisSetImp<dcmplx>&>(*cplx);

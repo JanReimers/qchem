@@ -58,7 +58,7 @@ struct Box   // the cell + the cheapest PW block for a seed's density-fit basis
     std::unique_ptr<BasisSet::Complex_BS> bs;
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> fitCD;
     explicit Box(std::shared_ptr<UnitCell> c) : cell(c), lat(*c, ivec3_t(1,1,1)), st(lat.GetStructure())
-        , bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, /*Ecut*/2.0))
+        , bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, /*Ecut*/2.0, std::make_shared<qcMesh::RasterGridRegistry>()))
         , fitCD(bs->CreateCDFitBasisSet(st.get(), {})) {}
 };
 

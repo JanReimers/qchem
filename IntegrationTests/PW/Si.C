@@ -171,7 +171,8 @@ TEST(PW_Si, Γ_eqPrototype)
     // a manual Hamiltonian must add it explicitly or it drops V_long entirely.
     ham.Add(new Ven_PP_Long(si, &loc, 8.0));                             // electron-ion LONG-range
     {
-        std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr, {}));
+        qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+        std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr, {.rasterGrids=&ownGrids}));
         ham.Add(new Vee_Fit<dcmplx>(qchem::Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb));   // the periodic Hartree term (V-ONE-OF-N 3b)
     }
     ham.Add(NewPWXC(pw, std::make_shared<SlaterExchange> (2.0/3.0)));   // Dirac exchange
@@ -257,7 +258,7 @@ TEST(PW_Si, Γ_SAD_Anchor)
         using namespace qchem::Hamiltonian;
         // The basis is an abstract tBasisSet<dcmplx> owning its plane-wave Bloch block(s); the PP model lives
         // on the Hamiltonian term (the pseudo-wall), NOT the basis.
-        std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, Ecut));
+        std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, Ecut, std::make_shared<qcMesh::RasterGridRegistry>()));
         Irrep      irr=bs->GetIrreps(Spin::None)[0];
         Crystal_EC ec(irr, 8);   // Si insulator: 8 valence electrons (2 atoms x Zion 4)
         // Plane-wave LDA Kohn-Sham Hamiltonian: kinetic + external(pseudo) + Hartree + Dirac X + VWN5
@@ -395,7 +396,7 @@ TEST(PW_Si, k222_Anchor)
     Lattice_3D  lat(cell, ivec3_t(2,2,2));       // 2x2x2 = 8 k-points
 
     namespace L3=BasisSet::Lattice;
-    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 4.0));
+    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
     BasisSet::irrepv_t irreps=bs->GetIrreps(Spin::None);   // one Bloch irrep per k-block (8)
 
     const int Nelec=8;

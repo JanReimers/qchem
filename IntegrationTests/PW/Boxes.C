@@ -74,7 +74,8 @@ TEST(PW_Mn2Box, Γ_Pol_SeedStaggered)
 
     Lattice_3D lat(*cellA, ivec3_t(1,1,1));
     PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS>  fb (pw.CreateCDFitBasisSet (cellA.get(), {}));
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS>  fb (pw.CreateCDFitBasisSet(cellA.get(), {.rasterGrids=&ownGrids}));
 
     const qchem::ChargeDensity::SeedKey key("LDA", {{25,7}});   // the library holds Mn q7 AND q15: name the variant
     PolarizedSeedCD A(fb, *cellA, key);

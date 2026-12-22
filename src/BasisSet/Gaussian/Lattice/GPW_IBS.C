@@ -162,14 +162,15 @@ public:
     //! \brief A block built BARE (the unit tests): its OWN ladder from \a densityEcut (\f$<0\f$ AUTO floor
     //! \a cutoffFactor\f$\cdot\alpha_{\max}\f$, \f$0\f$ DFT tier off, \f$>0\f$ explicit Ha) and the other grid settings, by the same
     //! builder the factory uses, and the default (D-aware) collocation screener at \a tol's floor (\c MakeLatticeScreener).  No imposed ops.
+    //! \a grids: the r-grid registry of the caller's point (the block is its own point), DEMANDED: the ladder's levels come from it.
     tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
-            std::shared_ptr<const Real_BS> mol, double densityEcut = 0.0,
+            std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids, double densityEcut = 0.0,
             CellImages images = CellImages::Periodic, double cutoffFactor = 2.0, double ladderFactor = 4.0,
             RasterFields rasterFields = RasterFields::HartreeXC, const GPWTolerances& tol = {});
 
     //! \brief The bare block in BZ-grid indices: builds the Bloch irrep \c BlochFactory(N,kIndex).
     tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const ivec3_t& N, const ivec3_t& kIndex,
-            std::shared_ptr<const Real_BS> mol, double densityEcut = 0.0,
+            std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids, double densityEcut = 0.0,
             CellImages images = CellImages::Periodic, double cutoffFactor = 2.0, double ladderFactor = 4.0,
             RasterFields rasterFields = RasterFields::HartreeXC, const GPWTolerances& tol = {});
 

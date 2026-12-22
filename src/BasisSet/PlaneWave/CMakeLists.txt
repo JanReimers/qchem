@@ -1,7 +1,7 @@
 # src/BasisSet/PlaneWave — the PLANE-WAVE engine library (doc/BasisSetTaxonomyPlan.md §3, split out of
 # qcLattice_BS at step 1a, 2026-09-13).  FAMILY = exponential e^{i(k+G).r}; G = T (the Bloch label).
 #
-# Contents: the PW_Evaluator / PW_Grid_Evaluator engines + the shared FFT/Poisson PeriodicGridEvaluator,
+# Contents: the PW_Evaluator / PW_Grid_Evaluator engines (built FROM a qcMesh::RasterGrid, S3b),
 # the orbital PlaneWave_IBS and the auxiliary PlaneWaveFit_IBS (density + Vxc fit faces), and the
 # Internal G-vector / k+G helpers.  The G=T SPEC these engines satisfy (isLattice_{1E,DFT}_Evaluator +
 # the Lattice::*_IBS mixins) lives in the core (qchem.BasisSet.Lattice_IBS), not here.
@@ -11,7 +11,6 @@
 # reverse).  Modules: qchem.BasisSet.PlaneWave.* ; namespace qchem::BasisSet::PlaneWave (step 2, 2026-09-13).
 add_library(qcPlaneWave_BS)
 target_sources(qcPlaneWave_BS PRIVATE
-    Evaluators/Imp/PeriodicGridEvaluator.C
     Evaluators/Imp/Evaluator.C
     Imp/PlaneWave_IBS.C
     Imp/PlaneWaveFit_IBS.C
@@ -19,7 +18,6 @@ target_sources(qcPlaneWave_BS PRIVATE
 target_sources(qcPlaneWave_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Internal/GVectors.C
     Internal/KPlusG.C
-    Evaluators/PeriodicGridEvaluator.C
     Evaluators/Evaluator.C
     PlaneWave_IBS.C
     PlaneWaveFit_IBS.C

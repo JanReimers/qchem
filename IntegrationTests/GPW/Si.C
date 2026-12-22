@@ -422,7 +422,7 @@ TEST(GPW_Si, Γ_TranslationInvariant)   // RE-ENABLED 2026-09-15: 0.3 s, invaria
         Lattice_3D lat(cell, ivec3_t(1,1,1));
         auto st=lat.GetStructure();
         Pseudopotential::GTH_PP pp=Pseudopotential::GetGTH("Si","LDA",4);
-        GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), MakeBasisSR(cell), dE);  // eps-complete enumeration
+        GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), MakeBasisSR(cell), std::make_shared<qcMesh::RasterGridRegistry>(), dE);  // eps-complete enumeration
         const BasisSet::Complex_OIBS& g=gpw;
         kin =tr(g.MakeKinetic());
         vloc=tr(gpw.MakeSpeciesFieldMatrix(st.get(), pp.local, qchem::BasisSet::FieldRange::Full));
@@ -2220,6 +2220,27 @@ TEST(GPW_Si, Γ_PilotGathersEachLocalPPLongAssemblyOnce)
     EXPECT_GE(cost.rounds, 1) << "the pilot ran (else there are no references to share with)";
     EXPECT_EQ(gathers, cost.vlocLongBuilds) << "every V_loc long gather at this point went through the store";
     EXPECT_GT(cost.vlocLongAsks, cost.vlocLongBuilds) << "some basis read a matrix another basis built";
+}
+
+// ONE r-GRID OBJECT PER RASTER AT A POINT (GridOwnershipDesign S3b, lane S 2026-12-22).  Each raster pilot reference built a whole ladder,
+// and every level of it built its own r-grid object (mesh, FFT engine), though the references share most rasters with the run and with each
+// other.  The point's registry now builds one per distinct (cell, divisions) and hands the same object to every ladder level on it.  Si
+// Gamma, the pilot sizing the rasters from eps: it asked for more r-grid objects than it built.
+TEST(GPW_Si, Γ_PilotBuildsEachRasterGridOnce)
+{
+    const Material si=qchem::Materials::Get("Si_diamond");
+    const Lattice_3D lat=LatticeOf(si);
+    RunOptions o=OptionsFor(si, "Si Gamma, pilot: one r-grid object per raster");
+    o.solid.densityEcut=20.0;
+    o.scf=ProductionGates();
+    auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
+    auto R=calc->Result();
+    ASSERT_TRUE(R) << Why(R);
+    const auto cost=calc->PilotCost();
+    std::cout<<"[r-grid registry] rounds "<<cost.rounds<<", asked "<<cost.rasterGridAsks<<", built "<<cost.rasterGridBuilds<<std::endl;
+    EXPECT_GE(cost.rounds, 1) << "the pilot ran (else there are no references to share with)";
+    EXPECT_GE(cost.rasterGridBuilds, 1u) << "the run's ladder took its r-grid objects from the point's registry";
+    EXPECT_GT(cost.rasterGridAsks, cost.rasterGridBuilds) << "some ladder level reused an r-grid object another level or reference built";
 }
 
 // ONE COLLOCATION PER DENSITY ON A BECKE-XC RUN (lane S 2026-12-07, from the LiCoO2 CP2K attribution).  The raw XC raster (rho[D] at L0's

@@ -98,7 +98,7 @@ TEST(GPW_XC, PotentialConsistencyFD)
     cell.AddAtom(14,{0,0,0});
     cell.AddAtom(14,{0.25,0.25,0.25});
     std::shared_ptr<const Real_BS> mol=MakeBasis(cell);
-    GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, /*densityEcut*/6.0, BasisSet::Gaussian::CellImages::Periodic, 2.0,
+    GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0, BasisSet::Gaussian::CellImages::Periodic, 2.0,
                 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, DifferenceSetRasters());   // EXACT-QUADRATURE gate (production: sized from eps)
     const GPW_Evaluator& ev=gpw;
     const auto& grid=ev.DensityGrid();
@@ -222,7 +222,7 @@ TEST(GPW_XC, RawConsistencyFD)
     cell.AddAtom(14,{0,0,0});
     cell.AddAtom(14,{0.25,0.25,0.25});
     std::shared_ptr<const Real_BS> mol=MakeBasis(cell);
-    GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, /*densityEcut*/6.0, BasisSet::Gaussian::CellImages::Periodic, 2.0,
+    GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0, BasisSet::Gaussian::CellImages::Periodic, 2.0,
                 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, DifferenceSetRasters());   // EXACT-QUADRATURE gate (production: sized from eps)
     const GPW_Evaluator& ev=gpw;
     const auto& grid=ev.DensityGrid();
@@ -321,7 +321,7 @@ TEST(GPW_XC, RawRungFeedsAgree)
     cell.AddAtom(14,{0.25,0.25,0.25});
     std::shared_ptr<const Real_BS> mol=MakeBasis(cell);
     auto make=[&](G::GPWTolerances t){ return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell),
-                   ivec3_t(1,1,1), ivec3_t(0,0,0), mol, /*densityEcut*/6.0, G::CellImages::Periodic, 2.0, 4.0,
+                   ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0, G::CellImages::Periodic, 2.0, 4.0,
                    BasisSet::PlaneWave::RasterFields::HartreeXC, t); };
     G::GPWTolerances tB=DifferenceSetRasters(), tC=tB;
     tB.xcRungFeed=G::XCRungFeed::PairsOnL0;
@@ -330,7 +330,7 @@ TEST(GPW_XC, RawRungFeedsAgree)
     const GPW_Evaluator& eB=*gB; const GPW_Evaluator& eC=*gC;
     // The rung's shape, off a ladder built from the blocks' own inputs (the public face; the evaluator's levels are private).
     auto shapeOf=[&](const G::GPWTolerances& t){ return G::MakeRasterLadder(cell, *mol, G::RasterLadderInputs{.densityEcut=6.0, .cutoffFactor=2.0,
-                       .ladderFactor=4.0, .rasterFields=BasisSet::PlaneWave::RasterFields::HartreeXC, .tol=t})->DensityRungShape(); };
+                       .ladderFactor=4.0, .rasterFields=BasisSet::PlaneWave::RasterFields::HartreeXC, .tol=t}, std::make_shared<qcMesh::RasterGridRegistry>())->DensityRungShape(); };
     const auto sh=shapeOf(tB);
     ASSERT_TRUE(sh.HasRung()) << "the gate needs a completion rung";
     std::cout<<"[rung feeds] L0 N="<<sh.N0.x<<"  rung own N="<<sh.Nown.x<<"  m "<<sh.m.x<<"  (C's rung raster "<<sh.MultipleN().x<<")"<<std::endl;
