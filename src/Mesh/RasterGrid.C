@@ -129,4 +129,22 @@ private:
     std::atomic<size_t>                              itsBuilds{0}, itsAsks{0};
 };
 
+//! \brief HOW A RASTER IS ASKED FOR (GridOwnershipDesign S4a, lane S 2026-12-22): the raster part of a fit's recipe, plain numbers only (qcMesh
+//! cannot see a basis).  Each fit recipe (\c BasisSet::FitRecipe_CD, \c FitRecipe_Vxc) holds one; a family that builds no raster ignores it.
+//!  - \c grids: the point's r-grid registry, from which a plane-wave fit takes the r-grid OBJECT on the raster its ball requires.  The CALLER's
+//!    (the facade's one per geometry point, S3b); a fit holds the object it was given, never the registry.  REQUIRED where a raster is built:
+//!    a plane-wave fit refuses a null one, it never makes its own.
+//!  - \c cover: a G-set fit's cover multiplier above the ball the family requires (CP2K REL_CUTOFF; the functional's GridCutoffFactor, set by
+//!    the Hamiltonian, no deck key).  Was \c FitRecipe::cutoffFactor.
+//!  - \c statedFFT: the raster's FFT divisions (N1, N2, N3), STATED: exactly these, never rounded.  Each N_i must hold the ball's own raster on
+//!    THAT axis (N_i >= 2 m_i + 1) and be 5-smooth (the FFT menu), else the fit factory THROWS naming the axis.  Unstated = the family's own
+//!    sizing.  Plane-wave fits only: a GPW fit's raster is its ladder's answer and REFUSES a stated one.  CLIENT: lane H's qeCompat step (b),
+//!    pw.x's dense grid, and the deck's \c basis.fftGrid.
+struct RasterRecipe
+{
+    RasterGridRegistry*    grids = nullptr;   //!< the point's r-grid registry (the caller's; not owned)
+    double                 cover = 1.0;       //!< a G-set fit's cover multiplier (CP2K REL_CUTOFF)
+    std::optional<ivec3_t> statedFFT;         //!< stated FFT divisions, or unstated: the family sizes its raster
+};
+
 } //namespace qchem::qcMesh

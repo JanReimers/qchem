@@ -31,8 +31,8 @@ namespace qchem::BasisSet {
     template <class T> class tBasisSet : public virtual BasisSet , public virtual Streamable {
     public:
         typedef Orbital_1E_IBS<T> obs_t;
-        virtual FIT_CD_ABS<T>* CreateCDFitBasisSet(const Structure* cl, const FitRecipe& recipe) const;
-        virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const;
+        virtual FIT_CD_ABS<T>* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const;
+        virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const;
         template <class F> void ForEachBlock(F&& f) const;
         auto Iterate() const;
         template <class D> auto Iterate() const;
@@ -57,8 +57,8 @@ namespace qchem::BasisSet {
         virtual const PairProjection<TFit>& Repulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
         virtual bool CanPullbackRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
         virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsion3CPullback(const FIT_CD_ABS<TFit>& c, const hmat_t<T>& D, const vec_t<TFit>& a, const Structure* st) const=0;
-        virtual FIT_CD_ABS<TFit>* CreateCDFitBasisSet (const Structure*, const FitRecipe& recipe) const=0;
-        virtual FIT_SF_ABS<TFit>* CreateVxcFitBasisSet(const Structure*, const FitRecipe& recipe) const=0;
+        virtual FIT_CD_ABS<TFit>* CreateCDFitBasisSet (const Structure*, const FitRecipe_CD& recipe) const=0;
+        virtual FIT_SF_ABS<TFit>* CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc& recipe) const=0;
     protected:
         virtual PairProjection<TFit> MakeOverlap3C (const FIT_SF_ABS<TFit>& c) const=0;
         virtual PairProjection<TFit> MakeRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
@@ -897,11 +897,13 @@ namespace qchem::BasisSet {
     enum class VxcFit {
         Auto, PlaneWave, Delta, Auxiliary, Multipole
     };
-    struct FitRecipe {
+    struct FitRecipe_CD {
+        qcMesh::RasterRecipe raster = {};
+    };
+    struct FitRecipe_Vxc {
         const FitQuadrature* quad = nullptr;
-        double cutoffFactor = 1.0;
+        qcMesh::RasterRecipe raster = {};
         PhiTableInputs phiTables = {};
-        qcMesh::RasterGridRegistry* rasterGrids = nullptr;
     };
     Outcome<Symmetry::GroupPtr,std::string> Forces(VxcFit fit, const Symmetry::Frame& frame);
 }

@@ -126,14 +126,14 @@ public:
         };
 
 
-        virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe&) const override
+        virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe_CD&) const override
         {
             return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator::Rescale(2.0, this->GetSymt()));   // the Coulomb fit: no mesh
         }
-        virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitRecipe& recipe) const override
+        virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitRecipe_Vxc& recipe) const override
         {
             const FitQuadrature* quad=recipe.quad;
-            if (!quad) throw std::invalid_argument("Radial::CreateVxcFitBasisSet: an Auxiliary Vxc fit projects on the run's quadrature, and none was handed in");
+            if (!quad) throw std::invalid_argument("Radial::CreateVxcFitBasisSet: an Auxiliary Vxc fit projects on the run's quadrature, and none was handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
             return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator::Rescale(2.0/3.0, this->GetSymt()), *cl, quad->GetMesh());
         }
         //! This block's Coulomb-fit exponents (its own x 2), for \c CoulombFitLadder's merged rungs.
@@ -213,12 +213,12 @@ public:
     //! wires that evaluation in by name (these are its own concrete blocks), so the SCF never asks a block's 3-D face -- display work,
     //! to become an honest \f$Y_{lm}\f$ per (i, m).  Every other representation is the hub's.  The same values as the 3-D face gives
     //! today, which evaluates \f$\chi_i(|r|)\f$ too.
-    virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const override
+    virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const override
     {
         if (fit!=VxcFit::Delta) return BasisSetImp<double>::CreateVxcFitBasisSet(cl, fit, recipe);
         const FitQuadrature* quad=recipe.quad;
         if (!quad) throw std::invalid_argument("Radial::BasisSet_HF::CreateVxcFitBasisSet: VxcFit::Delta is built over a quadrature, and none "
-                                               "was handed in");
+                                               "was handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
         std::map<uint64_t, const EOrbital_HF_IBS*> mine;   // these blocks by instance: the closure is handed one of them, alive
         for (const auto* b : itsBlocks) mine.emplace(b->Instance().Serial(), b);
         auto radial=[mine](const ::qchem::BasisSet::Orbital_1E_IBS<double>& orb, const rvec3vec_t& R)
