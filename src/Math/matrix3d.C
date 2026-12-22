@@ -22,8 +22,8 @@ public:
  	   const T&,const T&,const T&,
 	   const T&,const T&,const T&
 	  );
-  Matrix3D(T& all);
-  Matrix3D(T& diag, T& offdiag);
+  explicit Matrix3D(const T& all);   //!< every element \a all (explicit: a scalar never converts to a matrix in an expression)
+  Matrix3D(const T& diag, const T& offdiag);
   Matrix3D(const Matrix3D<T>& m);
 
   Matrix3D& operator =(const Matrix3D<T>&);
@@ -53,13 +53,13 @@ template <class T> inline Matrix3D<T>::Matrix3D
   M31(m31),M32(m32),M33(m33)
   {}
 
-template <class T> inline Matrix3D<T>::Matrix3D(T& all) :
+template <class T> inline Matrix3D<T>::Matrix3D(const T& all) :
   M11(all),M12(all),M13(all),
   M21(all),M22(all),M23(all),
   M31(all),M32(all),M33(all)
   {}
 
-template <class T> inline Matrix3D<T>::Matrix3D(T& diag, T& offdiag) :
+template <class T> inline Matrix3D<T>::Matrix3D(const T& diag, const T& offdiag) :
   M11(diag   ),M12(offdiag),M13(offdiag),
   M21(offdiag),M22(diag   ),M23(offdiag),
   M31(offdiag),M32(offdiag),M33(diag   )
@@ -151,7 +151,7 @@ Matrix3D<T1>& operator+=(Matrix3D<T1>& a,const Matrix3D<T2>& b)
 }
 
 template <class T1, class T2> inline
-auto operator-(Matrix3D<T1>& a,const Matrix3D<T2>& b)
+auto operator-(const Matrix3D<T1>& a,const Matrix3D<T2>& b)
 {
   return Matrix3D
   (
@@ -208,13 +208,14 @@ template <class T> inline T SumSquares(const Matrix3D<T>& a)
      ;
 }
 
+//! -m, element by element (not transposed: the 9-argument constructor is row-major).
 template <class T> inline Matrix3D<T> operator-(const Matrix3D<T>& m)
 {
    return Matrix3D<T>
      (
-      -m.M11 , -m.M21 , -m.M31,
-      -m.M12 , -m.M22 , -m.M32,
-      -m.M13 , -m.M23 , -m.M33
+      -m.M11 , -m.M12 , -m.M13,
+      -m.M21 , -m.M22 , -m.M23,
+      -m.M31 , -m.M32 , -m.M33
       );
 }
 
