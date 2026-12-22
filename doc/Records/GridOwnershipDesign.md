@@ -1,7 +1,7 @@
 # Grid ownership: a basis owns no integration grid (design note, lane S, 2026-12-21)
 
-**Status: RULED 2026-12-21 (§10: the user's answers verbatim; Q4 decided by the controller and lane S).  No code yet**: stages S1-S5
-are scheduled by the controller after land137.  It replaces the decorator plan in the side-session note
+**Status: RULED 2026-12-21 (§10: the user's answers verbatim; Q4 decided by the controller and lane S).  S1 BUILT 2026-12-21** (branch
+`lane-s-gridS1`, §8); S2-S5 follow, one stage per landing.  It replaces the decorator plan in the side-session note
 `lane-s-pilot-orbital-basis-design.md` (2026-12-20).  That plan asked the user to choose (a) a 50-override forwarding decorator or
 (b) a change to `Orbital_DFT_IBS`'s inheritance.  §4 below shows neither is needed.  The OOD-SOLID row is **V-GRID-HOME**.
 
@@ -83,7 +83,9 @@ Two consequences:
     picks a grid by tolerance.
   - FLAG, a nit for S1: the Vxc fit's ball is Ecut × max(4, `fitCutoffFactor`) (`PlaneWave/Imp/PlaneWave_IBS.C:473-482`).  A stated factor
     below 4 is silently raised to the exact cover.  That is the right number, but a silent substitution (CLAUDE.md).  Under `FitRecipe` it is
-    either refused or reported as a policy row.
+    either refused or reported as a policy row.  RESOLVED at S1 (2026-12-21): not a substitution.  The factor is the functional's
+    `GridCutoffFactor` (set by the Hamiltonian, `Hamiltonians.C:94`; no deck key reaches it), a densification above the wavefunction ball,
+    and the 4× floor is pin 28's invariant.  Kept, with that reason at the factory.
 
   THE MOVE is stage S3b (§8): the registry builds the `PeriodicGridEvaluator` from the ball's answer, and the PW fit is built FROM it.
 
@@ -220,6 +222,11 @@ struct FitRecipe            // what a fit basis is built from; each family reads
 | SALC (`Internal/Imp/SymmetryAdapted_IBS.C:93-94`) | forwards | forwards | forwards; holds no grid or tolerance |
 | whole set, δ (`BasisSet/Imp/BasisSet.C:57-87, 103-153`) | n/a | builds `DeltaFit_IBS` from `quad`, `phiTables` | the same, args loose |
 
+AS BUILT at S1 (2026-12-21): the record holds only the members a family reads today, `quad`, `cutoffFactor` and `phiTables`; `eps` arrives
+with G2 and `raster` with S3, each in the stage that first reads it.  `quad` stays a NON-OWNING pointer, as the loose argument was: the
+recipe is read during the factory call, and a fit that keeps its quadrature copies it (`DeltaFit_IBS` holds its own `FitQuadrature`).  The
+Coulomb fits take the recipe and read no member yet.  Callers write a braced initializer (`{.quad=&q}`, `{}` for a Coulomb fit).
+
 A family handed a part it cannot use REFUSES.  A GPW fit with no `raster` throws, as a Gaussian Vxc fit with no `quad` does today (CLAUDE.md:
 an assert is dead in Release).
 
@@ -269,7 +276,7 @@ panel|periodic, because S3 and S4 change a grid's home.
 | stage | what | gate | census tally (LiCoO₂ k222 DZVP, 18 bases) |
 |---|---|---|---|
 | S0 | +U set and A1 set once per point | DONE 53fbbc190 | +U set builds 18 → 1 |
-| S1 | `FitRecipe` on the two hub faces and the whole set; every caller passes one; GPW's `cutoffFactor` assert → refusal | 0 movers; HubInterfaceAudit regenerated with the ruling | none (mechanical) |
+| S1 | `FitRecipe` on the two hub faces and the whole set; every caller passes one; GPW's `cutoffFactor` assert → refusal | 0 movers; HubInterfaceAudit regenerated with the ruling | none (mechanical).  BUILT 2026-12-21, `lane-s-gridS1` |
 | S2 | the pair-loop tolerances leave `GaussianBasisRecipe::Make` (§6) | 0 movers; a fixed-D probe reference with tightened pair loops keeps the run's `mol` (unit test: molecular basis builds per point = 1) | `mol` remakes → 0 |
 | S3 | the raster registry, `CollocationRecipe`, the raster fit made from it, the engine on the orbital block keyed by recipe content; V_loc long by (recipe, β) | 0 movers; LONG builds = distinct ladders | **LONG 72 → 28** |
 | S3b | the PW r-grid OBJECT leaves the PW classes: the registry builds one `PeriodicGridEvaluator` per (cell, dims) content from the ball's ANSWER (`FFTGrid()` stays as a value, renamed to say it answers, e.g. `RequiredRaster()`), and `PW_Grid_Evaluator` / `PlaneWaveFit_IBS` take it in their constructors (a fit built FROM a grid it is handed); `FitRecipe.raster` generalises to carry it for the PW family; the GPW ladder levels get theirs from the same registry. TOUCHES: `PlaneWave/Evaluators/Evaluator.C` (4 ctors), `PlaneWaveFit_IBS.C`, `PlaneWave/Imp/PlaneWave_IBS.C` (the two fit factories), `RasterLadder.C`; the PW integration tests that build a `PW_Grid_Evaluator` or `PlaneWaveFit_IBS` directly (`IntegrationTests/PW/{Model,NaF,Boxes,CsI}.C`) and the unit tests (`src/BasisSet/Lattice/tests/{PW_Fields,PlaneWave_FieldsUT,GPW_UT,RasterLadderUT}.C`, `src/Hamiltonian/tests/{PW_Terms,GGA_Raster}.C`) | 0 movers (same dims, same transforms); r-grid objects built = distinct (cell, dims) | PW route: one r-grid object per distinct ball instead of one per fit and per ladder level |
