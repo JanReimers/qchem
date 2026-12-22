@@ -1949,6 +1949,54 @@ void ReportBandSlotWeights(const std::string& label, const qchem::WaveFunction::
 const Setup& SolidCalculation::GetSetup() const {return *itsImp->setup;}
 
 namespace { std::string RasterName(const BasisSet::Gaussian::GPWTolerances& t); }   // below, beside the grid audit
+// M6: THE SOLID'S MINIMUM CHECK.  The internal check on every Bloch block at q = 0 (each block's rotations onto itself, complex: (Re κ,
+// Im κ) per pair), behind the gap screen.  Not here: rotations k -> k+q (q != 0, a supercell's instabilities: a CDW, an AFM that doubles
+// the cell), spin-polarising rotations of an unpolarized run (M5 is the molecule's), and a smeared stage (the free energy's Hessian has
+// the occupation response, not built).
+std::optional<policy::MinimumCheckReading> SolidCalculation::CheckMinimum(const SCFParams& params)
+{
+    if (!Options().minimumCheck.value_or(false)) return std::nullopt;   // unstated: the setup's MinimumCheckSolid row says it is not checked and why
+    const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (!wf || !Iterator()->Converged()) return std::nullopt;            // no stationary point: the cap's own failure already speaks
+    if (params.SmearingkT>0.0)
+    {
+        policy::ReportMinimumNotChecked("a smeared stage (kT > 0): its Hessian is the FREE energy's and includes the occupation response "
+                                        "(fractional fills move with the levels), which the first scope does not build (doc/MinimumCheckPlan.md M6)");
+        return std::nullopt;
+    }
+    if (const Hamiltonian::TermGaps gaps=Ham()->MissingδF_δD(); !gaps.empty())
+    {
+        std::string why="no response kernel: these density-dependent terms cannot be linearised yet ("+ToString(Hamiltonian::Roles(gaps))+"):";
+        for (const auto& g : gaps) why+="\n    "+g.why;
+        policy::ReportMinimumNotChecked(why);
+        return std::nullopt;
+    }
+    const qchem::Response::Reference ref=qchem::Response::MakeReference(*wf, itsImp->lastOccupation,
+        {.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi},
+        std::numeric_limits<double>::quiet_NaN());
+    double minGap=std::numeric_limits<double>::infinity();
+    for (const auto& r : ref.OrbitalRotations()) minGap=std::min(minGap, r.gap);
+    const bool held=!Iterator()->DegenerateIntegerFills().levels.empty();
+    const policy::MinimumCheckScreen screen=policy::ScreenMinimumCheck(minGap, held);
+    if (!screen.check) { policy::ReportMinimumCheckScreened(screen); return std::nullopt; }
+    qchem::report::Timed timed("scf: minimum check (orbital Hessian, Davidson; its kernel builds nest)");   // the cost census
+    std::optional<qchem::Response::OrbitalFrame<dcmplx>> frame;
+    try { frame.emplace(qchem::Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap())); }
+    catch (const std::logic_error& e)
+    {   // a REAL block reached the check (a restored state built before its setup made the blocks complex): say so, never guess
+        policy::ReportMinimumNotChecked(std::string("the response frame could not be built on these blocks: ")+e.what());
+        return std::nullopt;
+    }
+    const auto D0=wf->MakeChargeDensity();
+    const auto kernel=Ham()->MakeResponseKernel(BasisView(), D0.get());
+    auto r=policy::CheckMinimum(ref, *frame, *kernel);
+    const std::string scope=std::format("the INTERNAL check at q = 0 (each Bloch block's rotations onto itself, complex; smallest gap {:.4f} Ha, "
+        "screen level {:.2f} Ha{}); rotations k -> k+q (a supercell's instabilities) and spin-polarising rotations are not checked; "
+        "a solid does not step off a saddle (warn only)", minGap, screen.level, held ? ", held degenerate frontier" : "");
+    policy::ReportMinimumCheck(r, scope);
+    return r;
+}
+
 bool SolidCalculation::RunStage(const SCFParams& params)
 {
     assert(Iterator());

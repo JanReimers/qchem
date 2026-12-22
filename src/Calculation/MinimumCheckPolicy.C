@@ -79,6 +79,38 @@ MinimumCheckReading JudgeMinimum(const LinearOperator<double>& H, const rvec_t& 
 MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
                                  const Hamiltonian::ResponseKernel<double>& kernel, const MinimumCheckParams& p={});
 
+//! The same check on COMPLEX blocks (a solid's Bloch blocks, M6): parameters (Re κ, Im κ) per pair (\c Response::OrbitalHessian<dcmplx>).
+MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response::OrbitalFrame<dcmplx>& frame,
+                                 const Hamiltonian::ResponseKernel<dcmplx>& kernel, const MinimumCheckParams& p={});
+
+//! \brief THE SOLID'S SCREEN (doc/MinimumCheckPlan.md M6; the user's 2026-12-20 ruling: solids are checked "behind an iterate-keyed screen").
+//! A converged solid is checked only where a saddle is PLAUSIBLE: λ_min = gap_min + (the kernel's contribution along the soft direction),
+//! and in the scaled variables the diagonal IS the gap, so λ_min < 0 needs the kernel to lower the softest pair by more than its whole gap.
+//! RIGOROUS PART: none cheap -- the kernel's most negative eigenvalue is itself a response solve (it costs what the check does), so the
+//! screen is a CALIBRATION:
+//! \c kMinimumCheckGapLevel, the gap below which the check runs.  Also checked whatever the gap: a held degenerate frontier (a level split
+//! by integers at the first fill, policy DegenerateIntegerFill), where the gap is an artefact of the fill.
+struct MinimumCheckScreen
+{
+    double minGap=std::numeric_limits<double>::quiet_NaN();   //!< the smallest ε_a - ε_i over the rotations that move charge (Ha)
+    double level=0.0;                                          //!< the calibration it was screened against (Ha)
+    bool   heldFrontier=false;                                 //!< a degenerate level was split by integers at the first fill
+    bool   check=false;                                        //!< run the Hessian
+};
+//! \brief THE CALIBRATION (a named heuristic, CLAUDE.md "a problem-dependent choice is a HEURISTIC"): check when gap_min < this.
+//! MEASURED (lane A 2026-12-22, the stated check on every state, LDA GPW, kT 0; L = gap_min - λ_min is the kernel's lowering of the soft pair):
+//!     Si Γ      gap_min 0.0697 Ha   λ_min 0.0748   L -0.005   19 applications   (the check's response builds ~22 s, about twice the SCF)
+//!     Si k222   gap_min 0.0835      λ_min 0.0868   L -0.003   28 applications
+//!     NaF Γ     gap_min 0.2305      λ_min 0.8694   L -0.64    20 applications
+//! No solid measured so far LOWERS its soft pair (L <= 0 on all three: the Hartree response outweighs LDA's xc), so the level cannot yet be
+//! "a few times the largest L"; it is set to CHECK every case measured (0.25 Ha ~ 6.8 eV), so the screen only clears wide-gap insulators,
+//! where a saddle would need a kernel lowering past any gap seen.  PROVISIONAL: re-set it from the first solid whose L > 0 (a held
+//! frontier, a TM oxide's d manifold).  A held degenerate frontier is checked at any gap.
+inline constexpr double kMinimumCheckGapLevel=0.25;
+MinimumCheckScreen ScreenMinimumCheck(double minGap, bool heldFrontier, double level=kMinimumCheckGapLevel);
+//! \brief POLICY MinimumCheck, screened out: the check did not run because the screen cleared the state (verdict Choose), with its reading.
+void ReportMinimumCheckScreened(const MinimumCheckScreen& s);
+
 //! \brief THE EXTERNAL CHECK RHF -> UHF (doc/MinimumCheckPlan.md M5 (a)): λ_min over the SPIN-POLARISING rotations κ↑ = -κ↓ of an
 //! UNPOLARIZED converged state (\c Response::RotationKind::SpinPolarising), the same Davidson and thresholds as \c CheckMinimum.  A
 //! negative λ_min says a lower energy exists if the model is widened to Polarized: a MODEL question, so it is reported, never acted on

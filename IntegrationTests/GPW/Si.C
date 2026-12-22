@@ -2400,3 +2400,75 @@ TEST(GPW_Si, Γ_PBE_GDM_LBFGS_eqPRCG)
     EXPECT_NEAR(Elb, Ecg, 1e-9) << "two search directions, one fixed point";
     fs::remove_all(dir);
 }
+
+//================================================================================================
+//  THE SOLID'S MINIMUM CHECK (doc/MinimumCheckPlan.md M6).  A STATED minimumCheck makes every Bloch block complex (policy Ansatz) and checks
+//  the converged state's orbital Hessian at q = 0 behind the gap screen; an UNSTATED solid keeps its real TRIM blocks and its setup files
+//  MinimumCheckSolid ("NOT checked", and why); a smeared stage is not checked (the free energy's Hessian has the occupation response).
+//================================================================================================
+namespace
+{
+std::vector<report::json> RowsNamed(const std::string& name)
+{
+    std::vector<report::json> rows;
+    const auto& G=report::GlobalReport();
+    for (auto it=G.begin(); it!=G.end(); ++it) for (const auto& r : qchem::policy::Rows(it.value(), name)) rows.push_back(r);
+    return rows;
+}
+}
+
+// Setup only (no SCF): the unstated solid says it is not checked; the stated one plans complex blocks and says why.
+TEST(GPW_Si, Γ_MinimumCheckPlansComplexBlocksOnlyWhenStated)
+{
+    const Material si=qchem::Materials::Get("Si_diamond");
+    RunOptions o=OptionsFor(si, "Si minimum check plan"); o.solid.densityEcut=20.0;
+    auto prepare=[&](){ GpwReport report("Si "+o.label, false); ASSERT_TRUE(qchem::SolidCalculation::Prepare(SolidSetup::Resolve(LatticeOf(si), MakeBasisSR(*si.cell), o))); };
+    report::ClearGlobal();
+    prepare();
+    auto unstated=RowsNamed("MinimumCheckSolid");
+    ASSERT_EQ(unstated.size(), 1u);
+    EXPECT_NE(unstated[0]["decided"].get<std::string>().find("NOT checked"), std::string::npos);
+    EXPECT_NE(unstated[0]["reason"].get<std::string>().find("complex"), std::string::npos) << "the row says why: the response face is complex-only";
+    o.minimumCheck=true;
+    report::ClearGlobal();
+    prepare();
+    EXPECT_TRUE(RowsNamed("MinimumCheckSolid").empty()) << "a stated check files no not-checked row";
+    bool complexAnsatz=false;
+    for (const auto& r : RowsNamed("Ansatz")) complexAnsatz |= r["decided"].get<std::string>().find("COMPLEX")!=std::string::npos;
+    EXPECT_TRUE(complexAnsatz) << "the stated check makes every Bloch block complex, and says so";
+}
+
+// The check itself on Si Γ (gap 0.07 Ha, under the screen): a MINIMUM, λ_min just above the smallest gap (measured 0.07480932; the Davidson
+// residual 1e-4 gives λ to ~1e-7, the gate absorbs roundoff of the SCF's converged state, ΔE 1e-6).
+TEST(GPW_Si, Γ_MinimumCheck_IsAMinimum)
+{
+    const Material si=qchem::Materials::Get("Si_diamond");
+    RunOptions o=OptionsFor(si, "Si minimum check"); o.solid.densityEcut=20.0; o.minimumCheck=true;
+    o.scf=ProductionGates();
+    report::ClearGlobal();
+    { GpwReport report("Si "+o.label, false);
+      auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(LatticeOf(si), MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
+      ASSERT_TRUE(calc->Result()); }
+    const auto rows=RowsNamed("MinimumCheck");
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0]["verdict"], "choose");
+    EXPECT_EQ(rows[0]["detail"]["verdict"], "minimum");
+    EXPECT_NEAR(rows[0]["detail"]["lambdaMin"].get<double>(), 0.0748093, 2e-4);
+    EXPECT_NE(rows[0]["reason"].get<std::string>().find("k -> k+q"), std::string::npos) << "the scope names what the q = 0 check cannot see";
+}
+
+// A smeared stage is not checked, and says why (never silence).
+TEST(GPW_Si, Γ_Smear_MinimumCheckSaysASmearedStageIsNotChecked)
+{
+    const Material si=qchem::Materials::Get("Si_diamond");
+    RunOptions o=OptionsFor(si, "Si minimum check smeared"); o.solid.densityEcut=20.0; o.minimumCheck=true;
+    o.scf=ProductionGates(); o.scf.SmearingkT=1e-3;
+    report::ClearGlobal();
+    { GpwReport report("Si "+o.label, false);
+      auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(LatticeOf(si), MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
+      ASSERT_TRUE(calc->Result()); }
+    const auto rows=RowsNamed("MinimumCheck");
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0]["detail"]["verdict"], "not checked");
+    EXPECT_NE(rows[0]["reason"].get<std::string>().find("kT > 0"), std::string::npos);
+}

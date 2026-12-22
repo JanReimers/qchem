@@ -76,6 +76,32 @@ MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response:
     return r;
 }
 
+MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response::OrbitalFrame<dcmplx>& frame,
+                                 const Hamiltonian::ResponseKernel<dcmplx>& kernel, const MinimumCheckParams& p)
+{
+    const Response::OrbitalHessian<dcmplx> H(ref, frame, kernel);
+    MinimumCheckReading r=JudgeMinimum(H, H.GetDiagonal(), p);
+    r.blocks=ref.NumBlocks();
+    if (r.lowest.size()>0) r.soft=H.Dominant(r.lowest);
+    return r;
+}
+
+MinimumCheckScreen ScreenMinimumCheck(double minGap, bool heldFrontier, double level)
+{
+    MinimumCheckScreen s{.minGap=minGap, .level=level, .heldFrontier=heldFrontier};
+    s.check = heldFrontier || !(minGap>=level);   // NaN-safe: an unread gap is checked, never screened out
+    return s;
+}
+
+void ReportMinimumCheckScreened(const MinimumCheckScreen& s)
+{
+    Report("MinimumCheck", std::format("NOT checked: the screen cleared it (smallest gap {:.4f} Ha >= level {:.2f} Ha)", s.minGap, s.level),
+           Verdict::Choose,
+           "a saddle needs the response kernel to lower the softest rotation by more than its whole gap; at this gap that is far past "
+           "the lowering measured on any solid (kMinimumCheckGapLevel, its record at the declaration), so the orbital Hessian is not built",
+           std::nullopt, {{"verdict","screened"},{"minGap",s.minGap},{"level",s.level},{"heldFrontier",s.heldFrontier}});
+}
+
 MinimumCheckReading CheckExternalSpin(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
                                       const Hamiltonian::ResponseKernel<double>& kernel, const MinimumCheckParams& p)
 {
