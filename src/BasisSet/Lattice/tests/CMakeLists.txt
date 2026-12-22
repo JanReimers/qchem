@@ -48,6 +48,6 @@ target_include_directories(UTLattice_BS PRIVATE
 )
 target_include_directories(UTLattice_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
-target_link_libraries(UTLattice_BS PRIVATE qcPW_TestFields qcLattice_BS qcPseudopotential qcFitting lapack gtest)   # the tests use the GTH models directly; qcFitting = OrthogonalFit (GPW_UT's per-representation fit gates), a leaf
+target_link_libraries(UTLattice_BS PRIVATE qcPW_TestFields qcLattice_BS qcPseudopotential qcFitting lapack qcTesting gtest)   # the tests use the GTH models directly; qcFitting = OrthogonalFit (GPW_UT's per-representation fit gates), a leaf
 
 qchem_discover_tests(UTLattice_BS)

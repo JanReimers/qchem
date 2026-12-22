@@ -1,7 +1,6 @@
 // qchem.HDF5: the saved-SCF-state carrier (CK-1).  Round trips through a real file, the h5py-facing layout
 // facts (C order, the {r,i} complex compound), and the one fallible call (Open on a missing file).
 #include <gtest/gtest.h>
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <complex>
 #include <cstdio>
 #include <cstdint>
@@ -10,16 +9,16 @@
 #include <string>
 #include <vector>
 import qchem.HDF5;
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 namespace {
 
-//! Per PROCESS (ctest runs each case as its own process, in parallel, and the cached saved states are rebuilt in each).
-std::string TempPath(const std::string& leaf) {return (std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_"+leaf)).string();}
 
 TEST(HDF5, DatasetsAttributesAndGroupsRoundTrip)
 {
-    const std::string path=TempPath("qchem_hdf5_roundtrip.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("qchem_hdf5_roundtrip.h5");
     const std::vector<double>               r{1.0, -2.5, 3.25, 4.0, 5.5, -6.0};
     const std::vector<std::complex<double>> c{{1,2}, {-3,0.5}, {0,-1}, {7,8}};
     const std::vector<std::int64_t>         i{3, -1, 4, 1, 5};
@@ -68,9 +67,10 @@ TEST(HDF5, DatasetsAttributesAndGroupsRoundTrip)
 
 TEST(HDF5, OpenFailsAsAValueOnAMissingOrForeignFile)
 {
-    auto missing=H5::File::Open(TempPath("qchem_hdf5_does_not_exist.h5"));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    auto missing=H5::File::Open(scratch.File("qchem_hdf5_does_not_exist.h5"));
     EXPECT_FALSE(missing);
-    const std::string txt=TempPath("qchem_hdf5_not_hdf5.h5");
+    const std::string txt=scratch.File("qchem_hdf5_not_hdf5.h5");
     { FILE* fp=std::fopen(txt.c_str(), "w"); std::fputs("not an HDF5 file\n", fp); std::fclose(fp); }
     EXPECT_FALSE(H5::File::Open(txt));
     std::filesystem::remove(txt);
@@ -78,7 +78,8 @@ TEST(HDF5, OpenFailsAsAValueOnAMissingOrForeignFile)
 
 TEST(HDF5, ShapeMismatchAndDuplicateNamesThrow)
 {
-    const std::string path=TempPath("qchem_hdf5_errors.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("qchem_hdf5_errors.h5");
     H5::File f=H5::File::Create(path);
     EXPECT_THROW(f.Write("x", std::vector<double>{1,2,3}, {2,2}), std::runtime_error);
     f.Write("y", std::vector<double>{1,2});

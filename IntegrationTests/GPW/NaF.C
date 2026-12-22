@@ -12,7 +12,6 @@
 //   GPW_NaF.Γ_PathIsContinuous_Long (a SolidSession's 20-point displacement path has no jump: CalcNetworkReview gate (c))
 
 #include "gtest/gtest.h"
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <memory>
 #include <vector>
 #include <cmath>
@@ -67,6 +66,7 @@ import qchem.Types;
 import qchem.GeometryOptimizer;                   // GeometryOptimizer, CellWyckoffMap (the rocksalt cell relaxation)
 import qchem.Matrix3D;                           // Matrix3D<double> (the fcc start cell)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -163,6 +163,7 @@ namespace
 {
 struct NaFRestartFixture
 {
+    std::shared_ptr<qchem::testsupport::ScratchDir> dir;   // the two states' directory, removed when the fixture goes at process exit
     std::string coarsePath, finePath;
     double      coldEnergy=0.0, coarseEnergy=0.0;
     size_t      coldIterations=0;
@@ -187,12 +188,11 @@ const NaFRestartFixture& NaFRestart()
         NaFRestartFixture r;
         const Material naf=qchem::Materials::Get("NaF_rocksalt");
         const Lattice_3D lat=LatticeOf(naf);
-        const auto dir=std::filesystem::path(testing::TempDir());
-        // PER PROCESS: ctest runs Γ_Imp_eqColdStart and Γ_Imp_eqExactResume as separate processes, in parallel, each
-        // building this fixture -- a shared name let one restart from the other's half-written file (2026-10-21).
-        const std::string pid=std::to_string(::getpid());
-        r.coarsePath=(dir/("naf_restart_coarse."+pid+".h5")).string();
-        r.finePath  =(dir/("naf_restart_fine."+pid+".h5")).string();
+        // PER PROCESS (a ScratchDir names its process): ctest runs Γ_Imp_eqColdStart and Γ_Imp_eqExactResume as separate processes, in
+        // parallel, each building this fixture -- a shared name let one restart from the other's half-written file (2026-10-21).
+        r.dir=std::make_shared<qchem::testsupport::ScratchDir>("NaFRestartFixture");
+        r.coarsePath=r.dir->File("naf_restart_coarse.h5");
+        r.finePath  =r.dir->File("naf_restart_fine.h5");
         {   // the CHEAP coarse stage: Ecut=40 is SUB-FLOOR (below C*alpha_max=80), so it needs a finer raster than its ball's own --
             // stated (accuracy 0): x 16, twice the ball's G_N (C2 step 3)
             RunOptions o=NaFAnchorOptions(naf, "NaF restart coarse");
@@ -345,7 +345,8 @@ TEST(GPW_NaF, Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long)
             {"xc",{{"mesh",{{"cellKind","Becke"}}}}},   // the KIND stated, the recipe sized by eps (since selector A an unstated mesh tries uniform first)
             {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minFD",2e-8},{"minDeltaE","off"},{"minDeltaFD","off"},{"minVirial","off"}}}};
         qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-        const fs::path dir=fs::temp_directory_path()/("qchem_it_naf_becke_eps_"+std::to_string(::getpid()));
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const fs::path dir=scratch.Path()/("qchem_it_naf_becke_eps");
         fs::remove_all(dir);
         qchem::deck::Provenance pv; pv.codeVersion="it";
         const auto out=qchem::deck::Run(spec, pv, dir);
@@ -390,7 +391,8 @@ TEST(GPW_NaF, Γ_Imp_EnergyRunSettlesOnUniform_Long)
         {"ortho","CholeskyPivoted"}, {"orthoTol",1e-4}, {"accelerator","Ladder"}, {"imposeSymmetry",true}, {"accuracy",1e-5},   // NO xc mesh
         {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minFD",2e-8},{"minDeltaE","off"},{"minDeltaFD","off"},{"minVirial","off"}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_naf_xc_uniform_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_naf_xc_uniform");
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     const auto out=qchem::deck::Run(spec, pv, dir);
@@ -714,7 +716,8 @@ double NaFRasterEnergy(const std::string& model, const char* tag)
                   {"policy",{{"cp2kCompat",true}}}}},
         {"xc",{{"mesh",{{"cellKind","Uniform"}}}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_naf_rastergga_"+std::string(tag)+"_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_naf_rastergga_"+std::string(tag));
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     const auto out=qchem::deck::Run(spec, pv, dir);

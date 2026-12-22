@@ -7,7 +7,6 @@
 #include "gtest/gtest.h"
 #include <filesystem>
 #include <fstream>
-#include <unistd.h>    // getpid: a per-process scratch file
 #include <memory>
 #include <string>
 #include <vector>
@@ -17,6 +16,7 @@ import qchem.BasisSet.Gaussian.Point.Factory;   // FactoryFromFile: the translat
 import qchem.BasisSet;
 import qchem.Structure;
 import qchem.Types;
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
@@ -109,10 +109,10 @@ SP   1   1.00
 //! is done with it.  Bind it to a local before handing its path to a reader that opens the file later.
 struct ScratchFile
 {
+    qchem::testsupport::ScratchDir scratch;   // the file's home, removed with the object (kept on failure); declared first: path is built in it
     std::filesystem::path path;
     ScratchFile(const std::string& stem, const std::string& text)
-        : path(std::filesystem::path(testing::TempDir())/(stem+"_"+std::to_string(::getpid())+".bsd")) {std::ofstream(path) << text;}
-    ~ScratchFile() {std::filesystem::remove(path);}
+        : path(scratch.Path()/(stem+".bsd")) {std::ofstream(path) << text;}
     ScratchFile(const ScratchFile&)=delete;
     ScratchFile& operator=(const ScratchFile&)=delete;
     std::string string() const {return path.string();}

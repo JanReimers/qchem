@@ -5,7 +5,6 @@
 // energy: lane H's Li_bcc_q1_k4_u at 8 threads read Etot -0.272725 vs -0.252040 serial (-20.7 mHa, almost all E_xc, no warning).  The
 // Si k311 Fock bit-identity gates (UTResponse) passed through that defect, so this one runs the real thing: the deck, to convergence.
 #include "gtest/gtest.h"
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <cstdio>
 #include <iomanip>
 #include <iostream>
@@ -20,6 +19,7 @@ import qchem.Parallel;     // ScopedWorkerThreads -- one process runs the same d
 import qchem.Tests.Panel;  // panel::BasisDataDir (the in-tree VALENCE_LOWQ_VA file)
 import qchem.Reporting;    // the PP / functional policy rows the Li box runs file
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 namespace
 {
@@ -42,7 +42,8 @@ double RunAt(int workers, const std::string& tag)
 {
     qchem::ScopedWorkerThreads scope(workers);
     qchem::deck::RunSpec spec; qchem::deck::FromJson(LiDeck(), spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_li_thr_"+tag+"_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_li_thr_"+tag);
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     const auto out=qchem::deck::Run(spec, pv, dir);
@@ -117,7 +118,8 @@ size_t PPFunctionalRows(const std::string& prefix)
 std::pair<qchem::deck::RunOutcome,size_t> RunLiBox(const std::string& model)
 {
     qchem::deck::RunSpec spec; qchem::deck::FromJson(LiBoxDeck(model), spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_libox_q3_"+model+"_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_libox_q3_"+model);
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     auto out=qchem::deck::Run(spec, pv, dir);
@@ -171,7 +173,8 @@ const char* kLiQ3Aug =
 }
 TEST(GPW_Li, Γ_Becke_Imp_RefusesAFirstIterateBelowTheFreeAtoms)
 {
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_li_floor_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_li_floor");
     fs::remove_all(dir); fs::create_directories(dir);
     { std::FILE* f=std::fopen((dir/"liq3_aug.bsd").c_str(), "w"); ASSERT_TRUE(f); std::fputs(kLiQ3Aug, f); std::fclose(f); }
     const double h=3.260725;
@@ -230,7 +233,8 @@ struct Smeared { double A, E0; };
 Smeared RunLiPBE(double kT, const std::string& tag, const nlohmann::json& smearing=nullptr)
 {
     qchem::deck::RunSpec spec; qchem::deck::FromJson(LiPBEDeck(kT, smearing), spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_it_li_sigma0_"+tag+"_"+std::to_string(::getpid()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const fs::path dir=scratch.Path()/("qchem_it_li_sigma0_"+tag);
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     const auto out=qchem::deck::Run(spec, pv, dir);

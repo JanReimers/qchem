@@ -16,6 +16,6 @@ target_include_directories(UTLASolver PRIVATE
     ${QCHEM_GTEST_INCLUDE}
 )
 
-target_link_libraries(UTLASolver PRIVATE qcLASolver lapack gtest)
+target_link_libraries(UTLASolver PRIVATE qcLASolver lapack qcTesting gtest)
 
 qchem_discover_tests(UTLASolver)
