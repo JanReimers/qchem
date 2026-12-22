@@ -13,6 +13,7 @@ add_executable(UTMath ../../Common/tests/gtestmain.C
     Factorials.C   # qchem.Factorials: the n! table and its checked runtime lookup (qcMath review M4)
     Matrix3D.C   # qchem.Matrix3D: layout, negation, transpose, products, inverse, SymEigen3 (qcMath review M3)
     GaussianSlater.C   # qchem.Math.GaussianSlater: the Gaussian R^k kernel against a hard-coded reference table (D-RK-ONCE)
+    Projections.C   # qchem.Projections: the MaxAbs norm in each realization, NaN kept (qcMath review finding 3)
     ReadOnly.C   # qchem.Math.ReadOnly: the owning read-only matrix a cached or a direct accessor returns (V-CACHED-TABLE-RETURN)
 )
 
