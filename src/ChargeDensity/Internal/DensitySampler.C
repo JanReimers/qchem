@@ -27,6 +27,7 @@ import qchem.ChargeDensity.Types;           // tobs_t/cobs_t/robs_t -- this libr
 import qchem.ChargeDensity;
 import qchem.RunPolicy;                      // XCSourceRoute (the singles strategy holds it)
 import qchem.Mesh;                          // qcMesh::Mesh/MeshParams (the quadrature the engine integrates on)
+import qchem.Mesh.Recipe;                   // SamplingAccuracy / SamplingSlot (my sampling slot)
 import qchem.Mesh.SiteMultipoles;           // MultipoleFitSpace: the site multipole transforms
 import qchem.Mesh.SitePartition;            // SitePartition / SiteShares: the raster's site integrals (no site blocks on a raster)
 import qchem.Symmetry.Lattice_3D.Fold;      // Fold + SymmetrizeValues (the Becke rho star-average, §6a W1)
