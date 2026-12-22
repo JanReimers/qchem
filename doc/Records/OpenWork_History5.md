@@ -6037,11 +6037,14 @@ facade, triplet, `.pp="gth-lda-valence"`, the SAD seed (the default; the core gu
 | PADE | DIIS / GDM / Ladder | −31.69180986 (all three) | ~7 | minimum |
 
 CP2K's oracle is LDA_X + LDA_C_VWN (not PADE: `O2.r001.inp`), GTH-PADE-q6, UKS triplet, R = 2.283 bohr, 200 Ry, PERIODIC NONE + MT Poisson,
-converged in 16 steps to −31.698100634; ours at the same geometry is +0.43 mHa (CP2K's 200 Ry grid and MT box against our exact J and Becke
-mesh), gated at 1 mHa.  WHAT FIXED IT is not bisected: between 2026-10-30 and today the SAD seed became the molecular default for open shells,
+converged in 16 steps to −31.698100634; ours at that geometry is −31.6977090, +0.39 mHa (CP2K's 200 Ry grid and MT box against our exact J
+and Becke mesh; the table's −31.69766608 is at M_DFT's R = 2.282), gated at 1 mHa.  THE TIGHT ROUTE is PySCF (`scripts/pyscf_lowq_o2_oracle.py`:
+UKS lda,vwn, exact J, gth-pade-q6, the same .bsd, (200, 590) grid): −31.69770836, 0.7 μHa from ours, gated at 1e-5.  `valence_lowq_sph` lands
+136 mHa LOWER (−31.83339758), and PySCF agrees to 0.8 μHa (−31.83339681), min eig S 2.58e-3 in both codes: its restored diffuse O s / p shells
+(42 functions against vb's 34).  Basis completeness, a model choice (pin 31), not a basis-file defect or a variational collapse.  WHAT FIXED IT is not bisected: between 2026-10-30 and today the SAD seed became the molecular default for open shells,
 GDM's first iterate from a SAD seed was repaired (lane-a-floorlinear, 2026-12-07), the fit bases gained their D shells and the Coulomb route
 moved to exact J (2026-11-27/28), and the minimum check steps off saddles (M3/M4, 2026-12-20).  No per-term FD gate was needed (pin 32a's
 symptom, an SCF that will not settle, is absent).  Gates (ITMain, the short tier: ~1 s each): `LOWQVB_O2.LDA_M3_CP2K` (CP2K at 1 mHa,
-iteration budget 15), `LOWQVB_O2.LDA_M3_GDM_eqDefault` and `LOWQVB_O2.LDA_M3_Ladder_eqDefault` (each accelerator on the default's fixed point
+iteration budget 15), `LOWQVB_O2.LDA_M3_MatchesPySCF` (1e-5), `LOWQVB_O2.LDA_M3_GDM_eqDefault` and `LOWQVB_O2.LDA_M3_Ladder_eqDefault` (each accelerator on the default's fixed point
 at 1e-7).  Not a panel case: it converges in 7 iterations from the default seed, so it pins a number and a budget, not robustness.
 
