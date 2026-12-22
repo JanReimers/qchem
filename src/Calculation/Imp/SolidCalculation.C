@@ -1337,10 +1337,10 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
             else if (onARaster)
                 fix<<(stalled ? "(the last rung did not halve the excess: the raster is no longer the term's error) " : "")<<"tighten the term's routing tolerances (for V_long solid.tolerances.vlocEps, here "<<opts.solid.tolerances.vlocEps
                    <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<BasisSet::Gaussian::PairRoutingEps(opts.solid.tolerances)
-                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term is still outside at the ladder's cap x "
+                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them): the term is still outside at the ladder's cap x "
                    <<xRig<<" (lambda_min "<<lmin<<"), so a finer raster does not cure it";
             else
-                fix<<"trim the basis (basis.autoTrim true with an orthoTol > 0), or report the term: its matrix is wrong along the basis's "
+                fix<<"trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them), or report the term: its matrix is wrong along the basis's "
                      "weakest direction";
             RefuseOutOfRange(*outside, opts.solid.quotientAllowance, fix.str());
         }
@@ -1430,7 +1430,7 @@ void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed,
         }
         if (outside)
             RefuseOutOfRange(*outside, opts.solid.quotientAllowance, outside->raster==qchem::Hamiltonian::RasterRole::None
-                ? std::string("raise the XC mesh (mesh nRadial / L), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term's "
+                ? std::string("raise the XC mesh (mesh nRadial / L), or trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them): the term's "
                               "quadrature is wrong along the basis's weakest direction at the seed density")
                 : std::string("raise ")+RasterKeyOf(outside->raster)+" (the term's raster), or trim the basis");
     }
