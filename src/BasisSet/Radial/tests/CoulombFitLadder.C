@@ -27,7 +27,7 @@ TEST(CoulombFitLadder, RungZeroIsTheBasissOwnFitAndTheRungsAboveAreNested)
             const auto bs=HighPool(t, Z);
             const auto* ladder=dynamic_cast<const CoulombFitLadder*>(bs.get());
             ASSERT_NE(ladder, nullptr) << "a Slater / Gaussian NR basis carries the ladder";
-            const std::unique_ptr<BasisSet::rFIT_CD_ABS> own(bs->CreateCDFitBasisSet(nullptr));
+            const std::unique_ptr<BasisSet::rFIT_CD_ABS> own(bs->CreateCDFitBasisSet(nullptr, {}));
             const std::unique_ptr<BasisSet::rFIT_CD_ABS> r0(ladder->MakeCoulombFitRung(0));
             EXPECT_EQ(r0->GetNumFunctions(), own->GetNumFunctions()) << "Z " << Z;
             const std::unique_ptr<BasisSet::rFIT_CD_ABS> r1(ladder->MakeCoulombFitRung(1));

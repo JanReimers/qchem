@@ -50,14 +50,13 @@ template <class T> static const Orbital_DFT_IBS<double>* FirstRealDFT(const tBas
         "recoverable condition.");
 }
 
-template <class T> FIT_CD_ABS<T>* tBasisSet<T>::CreateCDFitBasisSet(const Structure* cl) const
+template <class T> FIT_CD_ABS<T>* tBasisSet<T>::CreateCDFitBasisSet(const Structure* cl, const FitRecipe& recipe) const
 {
-    return FirstRealDFT(*this, "tBasisSet::CreateCDFitBasisSet")->CreateCDFitBasisSet(cl);
+    return FirstRealDFT(*this, "tBasisSet::CreateCDFitBasisSet")->CreateCDFitBasisSet(cl,recipe);
 }
-template <class T> FIT_SF_ABS<T>* tBasisSet<T>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitQuadrature* quad,
-                                                                    double fitCutoffFactor,
-                                                                    const PhiTableInputs&) const   // real blocks: no lattice images, dense
-{
+template <class T> FIT_SF_ABS<T>* tBasisSet<T>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const
+{   // recipe.phiTables is not read: real blocks have no lattice images, so their δ tables are dense
+    const FitQuadrature* quad=recipe.quad;
     // The REAL (molecular) path's two representations (2026-10-31, user: "replace the Vxc fit basis with delta functions
     // ... if our OOD design (LSP) is working correctly, this should just work"):
     //   Delta -- the delta basis over this structure's own XC mesh (the Becke build at \a mp), with the molecular fit
@@ -83,15 +82,15 @@ template <class T> FIT_SF_ABS<T>* tBasisSet<T>::CreateVxcFitBasisSet(const Struc
     if (fit==VxcFit::PlaneWave)
         throw std::logic_error("tBasisSet: VxcFit::PlaneWave has no realization on a non-periodic (molecular / atom) basis -- an open "
                                "gap of the Vxc product space (pin 30); use Delta or Auxiliary");
-    return FirstRealDFT(*this, "tBasisSet::CreateVxcFitBasisSet")->CreateVxcFitBasisSet(cl,quad,fitCutoffFactor);
+    return FirstRealDFT(*this, "tBasisSet::CreateVxcFitBasisSet")->CreateVxcFitBasisSet(cl,recipe);
 }
 
 // The plane-wave (dcmplx) density-fit basis is created THROUGH the orbital basis's own factory, exactly
 // as the double path delegates to Orbital_DFT_IBS: iterate to the Orbital_DFT_IBS<dcmplx> (the reciprocal-space DFT
 // capability, realized by the plane-wave basis) and let it build its auxiliary cFIT_CD_ABS.
-template <> FIT_CD_ABS<dcmplx>* tBasisSet<dcmplx>::CreateCDFitBasisSet (const Structure* cl) const
+template <> FIT_CD_ABS<dcmplx>* tBasisSet<dcmplx>::CreateCDFitBasisSet (const Structure* cl, const FitRecipe& recipe) const
 {
-    return FirstPeriodicDFT(*this, [&](const auto* dft){return dft->CreateCDFitBasisSet(cl);});
+    return FirstPeriodicDFT(*this, [&](const auto* dft){return dft->CreateCDFitBasisSet(cl,recipe);});
 }
 
 // The periodic (dcmplx) Vxc fit basis.  THE ONE SITE THAT CHOOSES A REPRESENTATION (2026-08-22):
@@ -100,10 +99,10 @@ template <> FIT_CD_ABS<dcmplx>* tBasisSet<dcmplx>::CreateCDFitBasisSet (const St
 //            and hands in.  Gamma Bloch irrep: the mesh is cell-periodic and carries no crystal momentum of its own.
 //   else  -- the lineage's own fitted representation, from the first periodic DFT block's factory (an
 //            unresolved Auto lands here, the historical pairing).
-template <> FIT_SF_ABS<dcmplx>* tBasisSet<dcmplx>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitQuadrature* quad,
-                                                                       double fitCutoffFactor,
-                                                                       const PhiTableInputs& phiTables) const
+template <> FIT_SF_ABS<dcmplx>* tBasisSet<dcmplx>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const
 {
+    const FitQuadrature* quad=recipe.quad;
+    const PhiTableInputs& phiTables=recipe.phiTables;
     if (fit==VxcFit::Auxiliary)
         throw std::logic_error("tBasisSet<dcmplx>: VxcFit::Auxiliary (a molecular / atom auxiliary fit) has no realization on a periodic basis -- an "
                                "open gap of the Vxc product space (pin 30); use Delta or PlaneWave");
@@ -149,7 +148,7 @@ template <> FIT_SF_ABS<dcmplx>* tBasisSet<dcmplx>::CreateVxcFitBasisSet(const St
         d->UseFolds(cblocks, [foldOf](const Orbital_1E_IBS<dcmplx>& b){return foldOf(b);}, rblocks, [foldOf](const Orbital_1E_IBS<double>& b){return foldOf(b);});
         return d;
     }
-    return FirstPeriodicDFT(*this, [&](const auto* dft){return dft->CreateVxcFitBasisSet(cl,quad,fitCutoffFactor);});
+    return FirstPeriodicDFT(*this, [&](const auto* dft){return dft->CreateVxcFitBasisSet(cl,recipe);});
 }
 
 template class tBasisSet<double>;

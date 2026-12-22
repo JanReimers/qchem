@@ -71,7 +71,7 @@ struct HartreeFixture
         const qcMesh::MeshParams mp{.radial=qcMesh::RadialKind::MHL, .nRadial=40, .mhl_m=3, .mhl_alpha=2.0,
                                     .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2};
         quad=MakeMeshMaker(mol)->Make(mp, qcMesh::NoSymmetry());
-        delta.reset(bs->CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Delta, &quad));
+        delta.reset(bs->CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Delta, {.quad=&quad}));
     }
 };
 //! E_H and V of fitter \a f at D (one block).

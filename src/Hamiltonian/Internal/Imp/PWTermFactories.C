@@ -47,7 +47,7 @@ cTerm MakePWCoulombTerm(const PWTermContext& ctx, const CoulombFitSlot<dcmplx>& 
         qchem::report::Timed timed("setup: Hartree CD fit basis");
         // The run's ONE Coulomb fit (S2b): every Hamiltonian the facade builds on this basis shares it through the slot.
         CFitBasis=BuildTermFit<BasisSet::cFIT_CD_ABS>("Vee_Fit", "Hartree ρ fit",
-            [&]{return OneCoulombFit(coulombFit, [&]{return ctx.Basis()->CreateCDFitBasisSet(ctx.St().get());});});
+            [&]{return OneCoulombFit(coulombFit, [&]{return ctx.Basis()->CreateCDFitBasisSet(ctx.St().get(), {});});});
     }
     // electron-electron Hartree V_H[rho]: the first-order fitted term on the plane-wave density fitter (V-ONE-OF-N 3b); the fit basis also
     // carries the response half's δV_H(G+q).  The cell's VALENCE count (the run's resolved Nelec, the same N the two Ven_PP_* G=0 terms
@@ -188,7 +188,7 @@ cTerm MakePWXCTerm(const PWTermContext& ctx, const XCChoice& xcChoice, const XCR
         // factory returns a complex fit, and a real one there would change a tier-1 hub): XFitBasis is then the delta basis on the XC points,
         // through which its strategy samples rho[D], and the A1 set comes from the caller and is held by the strategy.
         const VxcFit asFitBasis = resolved==VxcFit::Auxiliary ? VxcFit::Delta : resolved;
-        XFitBasis=BuildTermFit<BasisSet::cFIT_SF_ABS>("Vxc_DFT", "Vxc fit", [&]{return bs->CreateVxcFitBasisSet(st.get(), asFitBasis, &quadrature, xc.relCutoff, route.phiTables);});
+        XFitBasis=BuildTermFit<BasisSet::cFIT_SF_ABS>("Vxc_DFT", "Vxc fit", [&]{return bs->CreateVxcFitBasisSet(st.get(), asFitBasis, {.quad=&quadrature, .cutoffFactor=xc.relCutoff, .phiTables=route.phiTables});});
     }
     // THE RHO AXIS ON THE PLANE-WAVE FIT (the solid door's, since step 4).  A ball that holds every orbital pair has P rho = rho[D]: both
     // values of xc.rho are one cell.  Any other ball (GPW) splits them, and a cell with no realization is REFUSED (invalid_argument: the

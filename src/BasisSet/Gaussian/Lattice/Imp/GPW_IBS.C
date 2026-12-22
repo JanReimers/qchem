@@ -86,13 +86,13 @@ template <class T> mat_t<dcmplx> tGPW_IBS<T>::OrbitalImage(const Symmetry::SymOp
 // So a reader sees BOTH bases here, and for LDA both are the one density grid.  (History: a temporary
 // GPW_CDFIT_SCALE knob that forked a SECOND, denser grid is RETIRED -- resolving the product is cutoffFactor's
 // job, one grid.  doc/GPWPlan §0e step 2.)
-template <class T> cFIT_CD_ABS* tGPW_IBS<T>::CreateCDFitBasisSet(const Structure*) const
+template <class T> cFIT_CD_ABS* tGPW_IBS<T>::CreateCDFitBasisSet(const Structure*, const FitRecipe&) const
 {
     // {G}_rho = DensityGrid() (cutoffFactor*alpha_max, resolving the density product); no relCutoff on the CD grid.
     return new PlaneWave::PlaneWaveFit_IBS(std::make_shared<BasisCache>(),   // a fit basis gets its OWN cache from its factory (S3a)
                                 GPW_Evaluator::DensityGrid(), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "densityFit");
 }
-template <class T> cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structure*, const FitQuadrature*, [[maybe_unused]] double fitCutoffFactor) const
+template <class T> cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structure*, const FitRecipe& recipe) const
 {
     // A BLOCK builds only its OWN fitted representation -- here the plane-wave {G} one.  Choosing BETWEEN
     // representations (delta vs fitted) is the WHOLE-SET factory's job, one level up in tBasisSet, since
@@ -101,8 +101,11 @@ template <class T> cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structur
     // INTERNAL invariant, not a user choice (checked 2026-11-22): no functional returns GridCutoffFactor() > 1 (the base answers 1, a
     // composite the max of its parts; the GGAs answer 1 too, and the raster GGA (lane S 2026-12-09) runs on this same density raster, as CP2K
     // does without xc_smooth), so no deck or facade reaches this G-grid factory with a factor above 1.  A functional that raises it must
-    // wire the denser grid here first.
-    assert(fitCutoffFactor<=1.0 && "GPW: relCutoff>1 (GGA denser Vxc grid) not wired -- the LDA Vxc grid = the CD grid");
+    // wire the denser grid here first.  A REFUSAL, not an assert (GridOwnershipDesign S1, 2026-12-21): the factor arrives in the caller's
+    // FitRecipe, and an assert is dead in Release, where a factor above 1 would be silently ignored.
+    if (recipe.cutoffFactor>1.0)
+        throw std::invalid_argument("tGPW_IBS::CreateVxcFitBasisSet: a GPW Vxc fit is the density ball, and a cutoffFactor of "
+                                    +std::to_string(recipe.cutoffFactor)+" (a denser Vxc grid, relCutoff > 1) is not wired; state 1");
     // The SAME basis as CreateCDFitBasisSet's (same {G} ball, same BasisSetID): since 2026-11-09 it stores no crystal ops -- the
     // run's group star-averages the raster through G_RasterStarField -- so the two instances are identical.
     // ROLE = "vxcFitGrid", NOT "xcQuadrature" (2026-08-20).  This object is the PLANE-WAVE Vxc fit grid;

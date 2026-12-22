@@ -59,7 +59,7 @@ struct Box   // the cell + the cheapest PW block for a seed's density-fit basis
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> fitCD;
     explicit Box(std::shared_ptr<UnitCell> c) : cell(c), lat(*c, ivec3_t(1,1,1)), st(lat.GetStructure())
         , bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, /*Ecut*/2.0))
-        , fitCD(bs->CreateCDFitBasisSet(st.get())) {}
+        , fitCD(bs->CreateCDFitBasisSet(st.get(), {})) {}
 };
 
 // The seeds' PP variant: the library holds Mn q7 AND q15, so an unkeyed neutral-Mn lookup is ambiguous (it throws).
@@ -387,9 +387,9 @@ TEST(SADSeed, ItsGridIsItsOwnAndGoneOnceItHasProjected)
                                                 BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     // Two Coulomb fits on opposite sides of the face: the analytic Gaussian (Dunlap), which asks the seed to integrate itself, and
     // the δ basis with the direct-sum operator, whose own points ARE its functions, so it asks the seed only for values there.
-    const std::shared_ptr<const BasisSet::rFIT_CD_ABS> fb(bs->CreateCDFitBasisSet(&h2o));
+    const std::shared_ptr<const BasisSet::rFIT_CD_ABS> fb(bs->CreateCDFitBasisSet(&h2o, {}));
     BasisSet::FitQuadrature quad=MakeMeshMaker(h2o)->Make(kSeedMesh, qcMesh::NoSymmetry());
-    const std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(bs->CreateVxcFitBasisSet(&h2o, BasisSet::VxcFit::Delta, &quad));
+    const std::shared_ptr<const BasisSet::rFIT_SF_ABS> delta(bs->CreateVxcFitBasisSet(&h2o, BasisSet::VxcFit::Delta, {.quad=&quad}));
     const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(delta, "the test"), qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), sym_t(new UnitQN));
     const auto dunlap=Fitting::MakeDunlapDensityFitter(fb);
     const auto grid  =Fitting::MakeDeltaDensityFitter(cdelta, quad);

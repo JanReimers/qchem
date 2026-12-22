@@ -102,7 +102,7 @@ public:
         for (auto ibs1:bs1->Iterate<Real_DFT_OIBS>())
         {
             const BasisSet::FitQuadrature quad=MakeMeshMaker(dynamic_cast<const Atom&>(*cl_hydrogen))->Make(qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=30, .mhl_m=2, .mhl_alpha=2.0, .angular=qcMesh::AngularKind::Lebedev, .angularDegree=3, .beckeOrder=3}, qcMesh::NoSymmetry());
-            auto ff=ibs1->CreateVxcFitBasisSet(cl_hydrogen, &quad, 1.0);
+            auto ff=ibs1->CreateVxcFitBasisSet(cl_hydrogen, {.quad=&quad});
             const PairProjection<double>& E1=ibs1->Overlap3C(*ff);
             const PairProjection<double>& E2=(*ibs2)->Overlap3C(*ff);
             EXPECT_EQ(&E1,&ibs1->Overlap3C(*ff));
@@ -118,7 +118,7 @@ public:
         auto ibs2=bs2->Iterate<Real_DFT_OIBS>().begin();
         for (auto ibs1:bs1->Iterate<Real_DFT_OIBS>())
         {
-            auto ff=ibs1->CreateCDFitBasisSet(cl_hydrogen);
+            auto ff=ibs1->CreateCDFitBasisSet(cl_hydrogen, {});
             const PairProjection<double>& E1=ibs1->Repulsion3C(*ff);
             const PairProjection<double>& E2=(*ibs2)->Repulsion3C(*ff);
             EXPECT_EQ(&E1,&ibs1->Repulsion3C(*ff));

@@ -96,9 +96,9 @@ TEST(M_LibCint, matrix_3C_4C_match_scalar)
     EXPECT_LT(fnorm(lc.ExchangeMatrix(lc), hf.Exchange(ibs)), 1e-10);
 
     // 3-centre (DFT): a real Coulomb-fit basis from the orbital IBS; reference = public Overlap3C/Repulsion3C.
-    auto  cdfit = ibs.CreateCDFitBasisSet(h2o);
+    auto  cdfit = ibs.CreateCDFitBasisSet(h2o, {});
     const BasisSet::FitQuadrature vxcq=MakeMeshMaker(*h2o)->Make(qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=30, .mhl_m=2, .mhl_alpha=2.0, .angular=qcMesh::AngularKind::Lebedev, .angularDegree=3, .beckeOrder=3}, qcMesh::NoSymmetry());
-    auto vxcfit = ibs.CreateVxcFitBasisSet(h2o, &vxcq, 1.0);
+    auto vxcfit = ibs.CreateVxcFitBasisSet(h2o, {.quad=&vxcq});
     LibCintEval lcdfit(dynamic_cast<const PGData&>(*cdfit), h2o);
     LibCintEval lvxcfit(dynamic_cast<const PGData&>(*vxcfit), h2o);
     const BasisSet::Orbital_DFT_IBS<double>& dft = ibs;
@@ -209,7 +209,7 @@ TEST(M_LibCint, coulomb_fit_geometry_gradients_match_finite_differences_of_the_M
     auto build=[&](const Structure* st)
     {
         auto ibs=std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, st);                 // s + p
-        std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(ibs->CreateCDFitBasisSet(st));
+        std::unique_ptr<BasisSet::rFIT_CD_ABS> fit(ibs->CreateCDFitBasisSet(st, {}));
         return std::pair{std::move(ibs), std::move(fit)};
     };
     auto [ibs, fit]=build(h2o);
