@@ -16,6 +16,6 @@ target_include_directories(UTDensityMixing PRIVATE
 target_include_directories(UTDensityMixing SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
 # qcLattice_BS supplies the plane-wave blocks the mixers are exercised on; lapack/blas resolve the linear-algebra symbols pulled in transitively.
-target_link_libraries(UTDensityMixing PRIVATE qcDensityMixing qcLattice_BS lapack blas gtest)
+target_link_libraries(UTDensityMixing PRIVATE qcDensityMixing qcLattice_BS lapack blas qcTesting gtest)
 
 qchem_discover_tests(UTDensityMixing)
