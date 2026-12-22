@@ -9,6 +9,7 @@ target_sources(qcMath PRIVATE
     Imp/PointSampling.C
     Imp/GaussianSlater.C
     Imp/Smearing.C
+    Imp/SpecialFunctions.C  # the spherical Bessel / Legendre bodies (qcMath review M5)
     Imp/FFT.C           # the FFT bodies: PocketFFT stays out of the qchem.FFT BMI
     Imp/Projections.C   # the projections record's out-of-line bodies (HeldBytes)
     Imp/BlasProducts.C  # the explicit BLAS products (cblas_*)
