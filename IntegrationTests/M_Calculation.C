@@ -6,7 +6,6 @@
 // sampling surface (Density/HOMO/Orbital), the win the API-ergonomics review highlighted.
 #include "gtest/gtest.h"
 #include <set>
-#include <unistd.h>    // getpid: per-process temp names (ctest runs cases in parallel)
 #include <cmath>
 #include <filesystem>
 #include <functional>
@@ -31,7 +30,8 @@ import qchem.Mesh;                // qcMesh::MeshParams
 import qchem.Diagnostics;         // Diagnostics::Scoped (the GDM trace, DZVP_Si repick gate)
 import qchem.Policy;               // policy::Rows (the MinimumCheck row)
 import qchem.SCFCap;               // BoundedSCF
-import qchem.Tests.MoleculeHarness;   // MakeBoron, MakeO2Along, ExpectO2SharedFromBothSeeds, StatePath, Iterates
+import qchem.Tests.MoleculeHarness;   // MakeBoron, MakeO2Along, ExpectO2SharedFromBothSeeds, Iterates
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 using namespace qchem;
 using namespace qchem::tests;
 
@@ -713,7 +713,8 @@ TEST(DZVP_H2O, HF_Ladder_ASaddleAtAnIntermediateStageIsFlaggedBeforeTheNextStage
 TEST(DZVP_H2O, HF_MinimumCheckOffFilesNoRowAndARestartIsChecked)
 {
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
-    const std::string path=StatePath("h2o_mincheck.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("h2o_mincheck.h5");
     report::ClearGlobal();
     {
         report::Run run("H2O HF, check off");
@@ -757,7 +758,8 @@ TEST(DZVP_H2, HF_Pol_Saved_WidenedBreaksTheStretchedBond)
         o.spin=g; o.multiplicity=1; o.spins=std::move(spins);
         return o;
     };
-    const std::string path=StatePath("h2_rhf.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("h2_rhf.h5");
     double Erhf=0.0;
     {
         auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2, options(SpinGroup::UnPolarized, {}))).TakeValue(); (void)calc->Converge();
@@ -791,7 +793,8 @@ TEST(DZVP_H2, HF_Pol_Saved_WidenedBreaksTheStretchedBond)
 // open shell (a degenerate 2p level filled by the integer rule).
 TEST(DZVP_B, HF_M2_Ladder_AnExactResumeStartsAtTheSavedAnswer)
 {
-    const std::string path=StatePath("boron_uhf.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("boron_uhf.h5");
     const auto setup=[]{ return MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}}); };
     auto calc=MoleculeCalculation::Prepare(setup()).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -812,7 +815,8 @@ TEST(DZVP_B, HF_M2_Ladder_AnExactResumeStartsAtTheSavedAnswer)
 // The same claim for a closed shell under DFT on a symmetry-blocked (SALC) basis: H2O LDA/dzvp, C2v.
 TEST(DZVP_H2O, LDA_Imp_AnExactResumeStartsAtTheSavedAnswer)
 {
-    const std::string path=StatePath("h2o_lda_c2v.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("h2o_lda_c2v.h5");
     const auto setup=[]{ return MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
                                                        {.model=qchem::Model::LDA, .imposeSymmetry=true, .molecule={.basis="dzvp"}}); };
     auto calc=MoleculeCalculation::Prepare(setup()).TakeValue(); (void)calc->Converge();
@@ -837,7 +841,8 @@ TEST(DZVP_H2O, LDA_Imp_AnExactResumeStartsAtTheSavedAnswer)
 // (The spherical crossing refuses by the same key; no libcint-spherical state can be written yet -- its GetAoLMultiplets is not wired, S3b.)
 TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)
 {
-    const std::string path=StatePath("h2o_hf_mnd.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("h2o_hf_mnd.h5");
     const auto setup=[](Engine e){ return MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=qchem::Model::HF, .molecule={.basis="dzvp", .engine=e}}); };
     auto calc=MoleculeCalculation::Prepare(setup(Engine::MnD)).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -863,7 +868,8 @@ TEST(DZVP_H2O, HF_ASymmetryBlockedStateIdentifiesItsBasisByItsLMultiplets)
 {
     const auto lMultipletKeys=[](bool symmetry)
     {
-        const std::string path=StatePath(symmetry ? "h2o_salc_id.h5" : "h2o_ao_id.h5");
+        qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+        const std::string path=scratch.File(symmetry ? "h2o_salc_id.h5" : "h2o_ao_id.h5");
         auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=symmetry, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
         EXPECT_TRUE(calc->Result());
         calc->SaveState(path);
@@ -888,7 +894,8 @@ TEST(DZVP_H2O, HF_ASymmetryBlockedStateIdentifiesItsBasisByItsLMultiplets)
 // seeded afresh at the displaced atoms starts 4.1 Ha out (MoleculeSession.EveryStepsFirstIterateStartsNearItsAnswer, carry off).
 TEST(DZVP_H2O, HF_ARestartAtMovedAtomsStartsNearItsAnswer)
 {
-    const std::string path=StatePath("h2o_moved.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("h2o_moved.h5");
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
@@ -930,7 +937,8 @@ TEST(DZVP_H2O, HF_ARestartAtMovedAtomsStartsNearItsAnswer)
 // by KIND.
 TEST(DZVP_H2O, HF_ASavedStateIsJudgedByClass)
 {
-    const std::string path=StatePath("h2o_judged.h5");
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("h2o_judged.h5");
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());

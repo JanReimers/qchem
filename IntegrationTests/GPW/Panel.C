@@ -13,6 +13,7 @@ export import qchem.Deck;     // deck::RunOutcome
 export import qchem.SCFCap;   // IterationBudget
 import qchem.Materials;       // Material: Resolve's answer, its cell's atom count (EnergyTarget)
 import qchem.Accuracy;        // ClientConsumes (EnergyTarget)
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 export namespace qchem::panel
 {
@@ -98,8 +99,8 @@ Outcome Run(const nlohmann::json& deck, std::size_t budget, const char* what)
 {
     namespace fs=std::filesystem;
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-    const fs::path dir=fs::temp_directory_path()/("qchem_panel_"+std::to_string(::getpid()));
-    fs::remove_all(dir);
+    qchem::testsupport::ScratchDir scratch("panel");   // the run's records, removed afterwards (kept on failure)
+    const fs::path dir=scratch.Path();
     qchem::deck::Provenance pv; pv.codeVersion="panel";
     Outcome o;
     {

@@ -418,6 +418,64 @@ const qchem::WaveFunction::tWaveFunction<double>& ConvergedWaveFunction(const qc
 }
 } // namespace
 
+// POLICY MinimumCheck (doc/MinimumCheckPlan.md M7): the molecule's check through the atom's response door.  The rotations are those of each
+// irrep block onto itself: within l (and within m on a Ylm run), so a rotation that mixes l (a lower symmetry, M5 (c)) is not checked.
+std::optional<policy::MinimumCheckReading> AtomCalculation::CheckMinimum(const SCFParams&)
+{
+    if (!Options().minimumCheck.value_or(true)) return std::nullopt;
+    const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (!wf || !Iterator()->Converged()) return std::nullopt;   // no stationary point: the cap's own failure already speaks
+    const Hamiltonian::Model model=*itsSetup->opts.model;
+    if (IsDirac(model))
+    {   // a four-component state is a MINIMAX: rotations into the negative-energy sea lower E by ~2c^2, so "lowest eigenvalue < 0" says nothing
+        policy::ReportMinimumNotChecked("a Dirac (four-component) state is a minimax, not a minimum: its rotations into the negative-energy "
+                                        "states lower the energy by ~2c^2, so the orbital Hessian's lowest eigenvalue does not judge it");
+        return std::nullopt;
+    }
+    if (const Hamiltonian::TermGaps gaps=Ham()->MissingδF_δD(); !gaps.empty())
+    {
+        std::string why="no response kernel: these density-dependent terms cannot be linearised yet ("+ToString(Hamiltonian::Roles(gaps))+"):";
+        for (const auto& g : gaps) why+="\n    "+g.why;
+        policy::ReportMinimumNotChecked(why);
+        return std::nullopt;
+    }
+    qchem::report::Timed timed("scf: minimum check (orbital Hessian, Davidson; its kernel builds nest)");   // the cost census
+    const Response::Reference ref=MakeResponseReference();
+    const Response::OrbitalFrame<double> frame=MakeResponseFrame(ref);
+    const auto kernel=MakeResponseKernel();
+    const bool polarized=StateSpin()==SpinGroup::Polarized;
+    const bool aDFTTermIsPresent = Hamiltonian::IsDFT(model) || itsSetup->opts.atom.xc.has_value();   // an xc override on an HF model is DFT too
+    policy::RealBlockCheckContext ctx{.polarized=polarized, .everyTermAnswersASpinResolvedDelta=!aDFTTermIsPresent};
+    ctx.scope="the INTERNAL check (each l block's rotations onto itself, real)";
+    if (!polarized) ctx.scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are the external check (its own row)";
+    ctx.scope+="; rotations that mix l (a lower symmetry) are not checked (doc/MinimumCheckPlan.md M5 (c)); real -> complex rotations are not "
+               "checked (M5 (b))";
+    ctx.externalScope="the spin-polarising rotations (kappa_up = -kappa_down) of each l block onto itself, real; rotations that also mix l are "
+                      "not checked (M5 (c))";
+    return policy::CheckAndReportRealBlocks(ref, frame, *kernel, ctx);
+}
+
+bool AtomCalculation::StepOffSaddle(const policy::MinimumCheckReading& r, const SCFParams&, size_t kick)
+{
+    const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (!wf || r.lowest.size()==0) return false;
+    qchem::report::Timed timed("scf: step off a saddle (line search along the soft rotation)");   // the cost census
+    const Response::Reference ref=MakeResponseReference();
+    auto rotated=[&](double t){ return Response::MakeRotatedDensity(ref, *wf, BasisView()->GetOverlap(), itsSetup->densityMaker, r.lowest, t); };
+    auto energyAt=[&](double t)
+    {
+        auto cd=rotated(t);
+        Ham()->RefreshForDensity(BasisView(), cd.get());
+        return Ham()->GetTotalEnergy(cd.get()).GetTotalEnergy();
+    };
+    const policy::SaddleStep step=policy::SearchAlongSoftDirection(energyAt, kick);
+    policy::ReportSaddleStep(r, step);
+    if (!(step.e<step.e0)) return false;
+    itsCarried=rotated(step.t);   // the rotated density drives the next stage's first Fock (BuildGraph: a working density, as a pilot's carry)
+    StartNotExact();
+    return true;
+}
+
 Response::Reference AtomCalculation::MakeResponseReference() const
 {
     return Response::MakeReference(ConvergedWaveFunction(Iterator(), "MakeResponseReference"), OccupationConfig{},

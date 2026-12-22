@@ -17,6 +17,6 @@ target_include_directories(UTMesh PRIVATE
 )
 target_include_directories(UTMesh SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
-target_link_libraries(UTMesh PRIVATE qcMesh gtest)
+target_link_libraries(UTMesh PRIVATE qcMesh qcTesting gtest)
 
 qchem_discover_tests(UTMesh)

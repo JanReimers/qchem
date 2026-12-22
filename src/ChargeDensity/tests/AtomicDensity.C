@@ -1,6 +1,5 @@
 // File: UnitTests/AtomicDensityUT.C  Tests for the SAD atomic-density database reader + interpolation.
 #include "gtest/gtest.h"
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -13,6 +12,7 @@
 
 import qchem.ChargeDensity.AtomicDensity;   // GetAtomicDensity, RadialDensity, RecentredAtomicDensity
 import qchem.Types;                          // rvec3_t
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 using namespace qchem;
 
 using namespace qchem::ChargeDensity;
@@ -100,7 +100,8 @@ TEST(AtomicDensity, SpinPairAbsentForUnpolarizedEntries)
 // and so is "the Nelec=1 Li" -- both must THROW rather than pick the first in file order; "Nelec=3" is unique.
 TEST(AtomicDensity, AmbiguousPseudopotentialVariantThrowsInsteadOfPickingTheFirst)
 {
-    const std::string path=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_seed_ambiguity.json")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("seed_ambiguity.json");
     {
         auto entry=[](int nelec, int q)
         {
@@ -121,7 +122,8 @@ TEST(AtomicDensity, AmbiguousPseudopotentialVariantThrowsInsteadOfPickingTheFirs
 // q is its own Nelec.  The unkeyed request (q=-1, the all-electron SeedKey) finds the neutral and, asked by Nelec, the cation.
 TEST(AtomicDensity, AnAllElectronIonSitsBesideItsNeutral)
 {
-    const std::string path=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_seed_ae_ion.json")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("seed_ae_ion.json");
     {
         const std::string grid=",\"grid\":{\"rmin\":1e-3,\"rmax\":10.0},\"rho\":[";
         std::ofstream f(path);
@@ -139,7 +141,8 @@ TEST(AtomicDensity, AnAllElectronIonSitsBesideItsNeutral)
 // pick different entries (different rho), and a q the library lacks is absence.
 TEST(AtomicDensity, TheQKeyPicksTheVariantsOwnEntry)
 {
-    const std::string path=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_seed_qkey.json")).string();
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("seed_qkey.json");
     {
         auto entry=[](int nelec, int q, double rho0)
         {

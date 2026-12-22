@@ -1,0 +1,62 @@
+{
+ "structure": {
+  "name": "Li_bcc_QErelax",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     3.245147234498988,
+     3.245147234498988,
+     3.245147234498988
+    ],
+    [
+     -3.245147234498988,
+     3.245147234498988,
+     3.245147234498988
+    ],
+    [
+     -3.245147234498988,
+     -3.245147234498988,
+     3.245147234498988
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Li",
+    "frac": [
+     0,
+     0,
+     0
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  6,
+  6,
+  6
+ ],
+ "basis": {
+  "data": "DZVP_MOLOPT_SR_PBE",
+  "angular": "spherical"
+ },
+ "spin": "UnPolarized",
+ "imposeSymmetry": true,
+ "scf": {
+  "smearing": {
+   "kind": "fd",
+   "width": 0.0025
+  },
+  "NMaxIter": 200
+ },
+ "state": {
+  "save": "auto"
+ },
+ "label": "Li bcc PBE k6, FD kT 0.0025 Ha (read at sigma->0), imposed, QE relaxed cell; lane H Li basis-offset study 2026-12-22 (OpenWork row \"LiCoO2 fitted-U voltage ... Li basis offset\"): rung DZVP (banked baseline), eps 1e-5 (the pilot sizes the grids; phase 2 pins one set)",
+ "accuracy": 1e-05,
+ "mesh": {
+  "cellKind": "Becke"
+ }
+}

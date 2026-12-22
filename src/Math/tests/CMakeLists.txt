@@ -20,6 +20,6 @@ add_executable(UTMath ../../Common/tests/gtestmain.C
 target_compile_definitions(UTMath PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
 set_property(TARGET UTMath PROPERTY CXX_STANDARD 23)
 target_include_directories(UTMath PRIVATE ${QCHEM_GTEST_INCLUDE})
-target_link_libraries(UTMath PRIVATE qcMath qcCommon gtest)   # qcCommon: the shared gtestmain.C imports qchem.FPTrap
+target_link_libraries(UTMath PRIVATE qcMath qcCommon qcTesting gtest)   # qcCommon / qcTesting: the shared gtestmain.C imports qchem.FPTrap and qchem.Testing.Scratch
 
 qchem_discover_tests(UTMath)

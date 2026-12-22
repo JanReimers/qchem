@@ -76,6 +76,32 @@ MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response:
     return r;
 }
 
+MinimumCheckReading CheckMinimum(const Response::Reference& ref, const Response::OrbitalFrame<dcmplx>& frame,
+                                 const Hamiltonian::ResponseKernel<dcmplx>& kernel, const MinimumCheckParams& p)
+{
+    const Response::OrbitalHessian<dcmplx> H(ref, frame, kernel);
+    MinimumCheckReading r=JudgeMinimum(H, H.GetDiagonal(), p);
+    r.blocks=ref.NumBlocks();
+    if (r.lowest.size()>0) r.soft=H.Dominant(r.lowest);
+    return r;
+}
+
+MinimumCheckScreen ScreenMinimumCheck(double minGap, bool heldFrontier, double level)
+{
+    MinimumCheckScreen s{.minGap=minGap, .level=level, .heldFrontier=heldFrontier};
+    s.check = heldFrontier || !(minGap>=level);   // NaN-safe: an unread gap is checked, never screened out
+    return s;
+}
+
+void ReportMinimumCheckScreened(const MinimumCheckScreen& s)
+{
+    Report("MinimumCheck", std::format("NOT checked: the screen cleared it (smallest gap {:.4f} Ha >= level {:.2f} Ha)", s.minGap, s.level),
+           Verdict::Choose,
+           "a saddle needs the response kernel to lower the softest rotation by more than its whole gap; at this gap that is far past "
+           "the lowering measured on any solid (kMinimumCheckGapLevel, its record at the declaration), so the orbital Hessian is not built",
+           std::nullopt, {{"verdict","screened"},{"minGap",s.minGap},{"level",s.level},{"heldFrontier",s.heldFrontier}});
+}
+
 MinimumCheckReading CheckExternalSpin(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
                                       const Hamiltonian::ResponseKernel<double>& kernel, const MinimumCheckParams& p)
 {
@@ -231,4 +257,60 @@ void ReportMinimumNotChecked(const std::string& why)
            {{"verdict","not checked"}});
 }
 
+} // namespace qchem::policy
+
+namespace qchem::policy
+{
+MinimumCheckReading CheckAndReportRealBlocks(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
+                                            const Hamiltonian::ResponseKernel<double>& kernel, const RealBlockCheckContext& ctx)
+{
+    auto r=CheckMinimum(ref, frame, kernel);
+    ReportMinimumCheck(r, ctx.scope);
+    // THE EXTERNAL CHECK RHF -> UHF (M5 (a)): only on a MINIMUM (at an internal saddle the answer is not the model's ground state, so a
+    // widening question is premature; M4 steps first and the re-converged stage is checked again), and only on an UnPolarized run.
+    if (!ctx.polarized && r.verdict==MinimumCheckReading::Verdict::Minimum)
+    {
+        const std::string widened="Polarized (UHF / UKS)";
+        if (!ctx.everyTermAnswersASpinResolvedDelta)
+            ReportExternalNotChecked(widened, "an UnPolarized XC term's spin-polarising response (f_up,up - f_up,down at zeta = 0) is not "
+                                     "built yet (doc/MinimumCheckPlan.md M5 (a)); run the same deck Polarized to have its internal check see "
+                                     "these rotations");
+        else
+            ReportExternalCheck(CheckExternalSpin(ref, frame, kernel), widened, ctx.externalScope);
+    }
+    return r;
+}
+
+SaddleStep SearchAlongSoftDirection(const std::function<double(double)>& energyAt, size_t kick)
+{
+    constexpr double kFirstTrial=0.1;    // a tenth of a scaled radian: E falls by ~|lambda_min| 1e-2 there, far above its noise
+    constexpr size_t kMaxDoublings=8;    // t up to 25.6: past any swap (the trials stop at the first rise)
+    SaddleStep step; step.kick=kick;
+    step.e0=energyAt(0.0);
+    step.trials.push_back({0.0, step.e0});
+    double tBest=0.0, eBest=step.e0, tPrev=0.0, ePrev=step.e0;
+    double t=kFirstTrial;
+    for (size_t k=0; k<=kMaxDoublings; ++k, t*=2.0)
+    {
+        const double e=energyAt(t);
+        step.trials.push_back({t, e});
+        if (!(e<eBest))
+        {   // the first rise (or a NaN): the minimum is bracketed by tPrev's neighbours
+            if (tBest>0.0)
+            {   // the parabola through (tPrev, ePrev), (tBest, eBest), (t, e) -- its vertex, if it lies inside and is lower
+                const double a=tPrev, b=tBest, c=t, fa=ePrev, fb=eBest, fc=e;
+                const double num=(b-a)*(b-a)*(fb-fc)-(b-c)*(b-c)*(fb-fa), den=(b-a)*(fb-fc)-(b-c)*(fb-fa);
+                if (den!=0.0)
+                {
+                    const double tv=b-0.5*num/den;
+                    if (tv>a && tv<c) { const double ev=energyAt(tv); step.trials.push_back({tv, ev}); if (ev<eBest) { tBest=tv; eBest=ev; } }
+                }
+            }
+            break;
+        }
+        tPrev=tBest; ePrev=eBest; tBest=t; eBest=e;
+    }
+    step.t=tBest; step.e=eBest;
+    return step;
+}
 } // namespace qchem::policy

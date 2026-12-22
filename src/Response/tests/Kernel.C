@@ -11,7 +11,6 @@
 // HF sweep face -> the term's response slot -> the kernel fold -> the TransitionFock -- on real ERIs.
 #include "gtest/gtest.h"
 #include <optional>   // std::nullopt: an OFF SCF gate
-#include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <cmath>
 #include <cstdlib>
 #include <complex>
@@ -60,7 +59,10 @@ import qchem.BasisSet.Gaussian.Point.BasisFiles;           // BasisFile: the dat
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the factory doors take the point's mesh maker and a symmetry source)
 import qchem.Response.OrbitalHessian;   // the orbital Hessian (MinimumCheckPlan M2)
 import qchem.LASolver.Davidson;          // its lowest eigenpairs
+import qchem.MinimumCheckPolicy;   // the atom's step hand-off gate (M7)
+import qchem.Policy;               // policy::Rows
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 
 using namespace qchem;
 using ChargeDensity::TransitionBlock;
@@ -78,6 +80,10 @@ public:
     static Hamiltonian::rHamiltonian&                   Ham  (AtomCalculation& c)       {return *c.Ham();}
     static const WaveFunction::tWaveFunction<double>&   WF   (const AtomCalculation& c) {return *c.Iterator()->GetWaveFunction();}
     static const BasisSet::Real_BS*                     Basis(const AtomCalculation& c) {return c.BasisView();}
+    // M7: the atom's minimum-check hooks (private overrides; the step's hand-off has no reachable within-block saddle, so a test drives it).
+    static bool StepOffSaddle(AtomCalculation& c, const policy::MinimumCheckReading& r, const SCFParams& p) {return c.StepOffSaddle(r, p, 1);}
+    static std::optional<policy::MinimumCheckReading> CheckMinimum(AtomCalculation& c, const SCFParams& p) {return c.CheckMinimum(p);}
+    static bool ConvergeStage(AtomCalculation& c, const SCFParams& p) {return bool(c.ConvergeStage(p));}
     // The periodic facade (R2): its Hamiltonian and wave function, through its private door.
     static Hamiltonian::cHamiltonian&                   Ham  (const SolidCalculation& c) {return c.ResponseHamiltonian();}
     static const WaveFunction::cWaveFunction&           WF   (const SolidCalculation& c) {return c.ResponseWaveFunction();}
@@ -1007,6 +1013,133 @@ TEST(ResponseKernel, GPW_Si_AnalyticEqualsFiniteDifference_UnPol) {PeriodicAnaly
 TEST(ResponseKernel, GPW_Si_AnalyticEqualsFiniteDifference_Pol)   {PeriodicAnalyticEqualsFD(SpinGroup::Polarized);}
 
 //=====================================================================================================
+//  THE COMPLEX ORBITAL HESSIAN (MinimumCheckPlan M6): OrbitalHessian<dcmplx> on a converged GPW Si, every block complex (responseQMeshes,
+//  as the stated minimum check plans them).  Its parameters are (Re y, Im y) per pair.  Gates (pin 32a, the molecular M2 gates' twins):
+//  the dense H symmetric to roundoff, and E''(0) along the lowest eigenvector and a random direction = 2 y^T H y, E from a HAND-BUILT exact
+//  rotation (U = exp(X), X anti-Hermitian, D = C U n U^† C^†), an independent route from the operator's δD bookkeeping.
+//=====================================================================================================
+namespace {
+//! exp(X) for an anti-Hermitian X: scaling and squaring on a plain series (the test's own, independent of the library's).
+mat_t<dcmplx> ExpAntiHermitian(const mat_t<dcmplx>& X)
+{
+    const size_t m=X.rows();
+    double nrm=0.0; for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) nrm=std::max(nrm, std::abs(X(i,j)));
+    nrm*=double(m);
+    int s=0; while (nrm>0.5) {nrm*=0.5; s++;}
+    const mat_t<dcmplx> A=X*std::ldexp(1.0, -s);
+    mat_t<dcmplx> U(m, m, dcmplx(0.0)), term(m, m, dcmplx(0.0));
+    for (size_t i=0;i<m;i++) {U(i,i)=1.0; term(i,i)=1.0;}
+    for (int k=1;k<40;k++) {term=term*A/double(k); U+=term;}
+    for (int k=0;k<s;k++) U=U*U;
+    return U;
+}
+//! E at the exact rotation by t along y (parameters 2k = Re y_k, 2k+1 = Im y_k; X_ai = t y_k / sqrt(w_k), X_ia = -conj X_ai).
+double EnergyAtComplexRotation(const SolidCalculation& calc, const std::vector<Response::OrbitalRotation>& rot, const vec_t<double>& y, double t)
+{
+    const auto& wf=ResponseFacadeTests::WF(calc);
+    auto& H=ResponseFacadeTests::Ham(calc);
+    const auto* wb=&calc.Basis();
+    auto cd=std::make_unique<ChargeDensity::tBlocked_CD<dcmplx>>();
+    size_t b=0;
+    for (const auto& [ir, blk] : wf.OrbitalBlocks())
+    {
+        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(&blk);
+        if (!os) throw std::logic_error("EnergyAtComplexRotation: a real block");
+        const auto* bs=dynamic_cast<const Hamiltonian::cobs_t*>(os->GetBasisSet());
+        const size_t n=bs->GetNumFunctions(), m=os->GetNumOrbitals();
+        mat_t<dcmplx> C(n, m); rvec_t o(m); size_t p=0;
+        for (const auto* orb : os->Iterate<Orbitals::TOrbital<dcmplx>>()) {const cvec_t& c=orb->GetCoeff(); for (size_t a=0;a<n;a++) C(a,p)=c[a]; o[p]=orb->GetOccupation(); p++;}
+        mat_t<dcmplx> X(m, m, dcmplx(0.0));
+        for (size_t k=0;k<rot.size();k++)
+            if (rot[k].block==b)
+            {
+                const dcmplx kappa=t*dcmplx(y[2*k], y[2*k+1])/std::sqrt(rot[k].weight);
+                X(rot[k].a, rot[k].i)+=kappa; X(rot[k].i, rot[k].a)-=std::conj(kappa);
+            }
+        const mat_t<dcmplx> CU=C*ExpAntiHermitian(X);
+        const double wk=ir.sym->GetWeight();   // the block's BZ weight: a block's density matrix carries it (TOrbitals::MakeChargeDensity)
+        chmat_t D(n);
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
+        {
+            dcmplx d=0.0;
+            for (size_t q=0;q<m;q++) if (o[q]!=0.0) d+=o[q]*CU(i,q)*std::conj(CU(j,q));
+            D(i,j)=wk*d;
+        }
+        cd->Insert(std::unique_ptr<ChargeDensity::tDM_CD<dcmplx>>(
+            ChargeDensity::IrrepCD_Factory<dcmplx>(D, bs, wb->GetOverlap().template Of<dcmplx>()[SpatialIrrep(bs->GetSymt())], ir, ChargeDensity::RhoRoute::Direct)), ir);
+        b++;
+    }
+    H.RefreshForDensity(wb, cd.get());
+    return H.GetTotalEnergy(cd.get()).GetTotalEnergy();
+}
+
+void CheckComplexOrbitalHessian(const SolidCalculation& calc, const char* name)
+{
+    const auto& wf=ResponseFacadeTests::WF(calc);
+    auto& Ham=ResponseFacadeTests::Ham(calc);
+    const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false}, std::numeric_limits<double>::quiet_NaN());
+    const auto frame=Response::MakeOrbitalFrame(ref, wf, calc.Basis().GetOverlap());
+    const auto D0=wf.MakeChargeDensity();
+    const auto K=Ham.MakeResponseKernel(&calc.Basis(), D0.get());
+    const Response::OrbitalHessian<dcmplx> H(ref, frame, *K);
+    const size_t n=H.Dimension();
+    ASSERT_EQ(n, 2*ref.OrbitalRotations().size()) << "a complex block has (Re, Im) per pair";
+    // Symmetry: the dense H on a small space (each column one induced-Fock build); past 200 parameters, u_i^T H u_j = u_j^T H u_i on
+    // four random unit vectors (the same pin-32a reading at 4 applications instead of n).
+    double asym=0.0, scale=0.0;
+    if (n<=200)
+    {
+        rmat_t M(n, n);
+        for (size_t k=0;k<n;k++) {vec_t<double> e(n, 0.0); e[k]=1.0; const auto c=H.Apply(e, 0.0); for (size_t i=0;i<n;i++) M(i,k)=c[i];}
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {asym=qchem::NanMax(asym, std::abs(M(i,j)-M(j,i))); scale=qchem::NanMax(scale, std::abs(M(i,j)));}
+    }
+    else
+    {
+        std::mt19937 gs(20261223);
+        std::uniform_real_distribution<double> us(-1.0, 1.0);
+        std::vector<vec_t<double>> u(4, vec_t<double>(n)), Hu;
+        for (auto& v : u) {double vn=0.0; for (size_t i=0;i<n;i++) {v[i]=us(gs); vn+=v[i]*v[i];} v/=std::sqrt(vn); Hu.push_back(H.Apply(v, 0.0));}
+        for (size_t a=0;a<4;a++) for (size_t b=0;b<4;b++)
+        {
+            double x=0.0, y=0.0; for (size_t i=0;i<n;i++) {x+=u[a][i]*Hu[b][i]; y+=u[b][i]*Hu[a][i];}
+            asym=qchem::NanMax(asym, std::abs(x-y)); scale=qchem::NanMax(scale, std::abs(x));
+        }
+    }
+    DavidsonParams p; p.nRoots=1; p.tol=1e-8;
+    auto out=SolveDavidson<double>(H, &H.GetDiagonal(), {}, p);
+    ASSERT_TRUE(out.IsOk()) << (out ? "" : out.Error().detail);
+    const auto dom=H.Dominant(out->vectors[0]);
+    std::cout << "[complex orbital hessian] " << name << " dim " << n << " lowest " << std::setprecision(10) << out->values[0]
+              << " soft " << dom.irrep << " " << dom.i << "->" << dom.a << " share " << dom.share
+              << "  max asymmetry " << asym << "  max|H| " << scale << std::endl;
+    // The bound: a column is one induced-Fock build on the GPW grids; its roundoff is far below 1e3 eps of its largest entry (the
+    // molecular gate's derivation; the grids' sums are of the same size).
+    EXPECT_LT(asym, 1e3*std::numeric_limits<double>::epsilon()*scale) << name << ": the complex kernel is not a Hessian (pin 32a)";
+    std::mt19937 g(20261222);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    vec_t<double> r(n); double rn=0.0; for (size_t i=0;i<n;i++) {r[i]=u(g); rn+=r[i]*r[i];} r/=std::sqrt(rn);
+    const auto rot=ref.OrbitalRotations();
+    for (const auto& [label, y] : {std::pair<const char*, vec_t<double>>{"soft", out->vectors[0]}, {"random", r}})
+    {
+        const auto Hy=H.Apply(y, 0.0);
+        double yHy=0.0; for (size_t i=0;i<n;i++) yHy+=y[i]*Hy[i];
+        const double t=1e-2;
+        const double E0=EnergyAtComplexRotation(calc, rot, y, 0.0), Ep=EnergyAtComplexRotation(calc, rot, y, t), Em=EnergyAtComplexRotation(calc, rot, y, -t),
+                     E2p=EnergyAtComplexRotation(calc, rot, y, 2*t), E2m=EnergyAtComplexRotation(calc, rot, y, -2*t);
+        const double d2E=(-E2p+16*Ep-30*E0+16*Em-E2m)/(12*t*t);
+        std::cout << "[complex orbital hessian] " << name << " " << label << ": 2 y^T H y " << std::setprecision(12) << 2*yHy << "  E''(FD) " << d2E
+                  << "  rel " << (d2E-2*yHy)/(2*yHy) << std::endl;
+        // Error budget: truncation t^4 E^(6)/90 ~ 1e-10; roundoff ~64 x 1e-13 / (12 t^2) ~ 5e-9 on E ~ 8 Ha; the grids' own linearity
+        // (the R2 kernel gates' 7e-7 FD floor on Si): gated at 1e-5 relative.
+        EXPECT_NEAR(d2E, 2*yHy, 1e-5*std::abs(2*yHy)) << name << " " << label << ": the Hessian is not the energy's second derivative (pin 32a)";
+    }
+}
+} // namespace
+
+TEST(OrbitalHessian, GPW_Si_Γ_ComplexBlocksAreTheEnergysSecondDerivative)      {auto c=ConvergedSi(SpinGroup::UnPolarized); CheckComplexOrbitalHessian(*c, "Si Γ");}
+TEST(OrbitalHessian, GPW_Si_k311_ComplexBlocksAreTheEnergysSecondDerivative)   {auto c=ConvergedSi(SpinGroup::UnPolarized, 0.0, 0.0, false, ivec3_t(3,1,1)); CheckComplexOrbitalHessian(*c, "Si k311");}
+
+//=====================================================================================================
 //  GGA STAGE 6: THE PBE KERNEL (Hartree + the GGA f_xc with its gradient terms) against the same FD oracle, on a PBE Si at Γ on the
 //  free Becke δ route (the only one a GGA takes).  The state is the bounded SiState: the identity holds about ANY positive ρ0, and an
 //  unstated GGA mesh would make the pilot climb it (8-14 min a test, measured; this is ~1.5 min).  δD is the OCCUPIED-SUBSPACE rotation C_occ X C_occ† (X random Hermitian): its
@@ -1223,8 +1356,9 @@ std::unique_ptr<SolidCalculation> ConvergedSiWithD()
     std::string txt=all.str();
     const size_t si=txt.find(" SI "); const size_t end=txt.find(" ****", si);
     EXPECT_NE(si, std::string::npos); EXPECT_NE(end, std::string::npos);
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
     txt.insert(end, " D   1  1.00\n      0.55000000      1.00000000\n");   // a d LMultiplet on its own exponent (sharing a p exponent would be fine too: the reader keeps every l since e7cd6cab)
-    const std::string path=(std::filesystem::path(testing::TempDir())/(std::to_string(::getpid())+"_sipp_sr_plus_d.bsd")).string();
+    const std::string path=scratch.File("sipp_sr_plus_d.bsd");
     std::ofstream(path)<<txt;
     FCCUnitCell cell(10.26);
     cell.AddAtom(14, {0,0,0});
@@ -2154,4 +2288,61 @@ TEST(ResponseLittleGroup, GPW_Si_Γ_Becke_ConsumerStatedIsSilent)
 {
     const std::string out=LittleGroupConsole(true);
     EXPECT_EQ(out.find("LittleGroupOnAPlainMesh"), std::string::npos) << "the consumer stated at setup: the mesh is invariant, nothing to warn";
+}
+
+
+//=====================================================================================================
+//  M7: THE ATOM'S STEP HAND-OFF, DRIVEN.  No within-block saddle is reachable on an atom: each l block fills aufbau and the kernel does not
+//  beat the within-block gap (doc/MinimumCheckPlan.md M7), so a converged atom never asks to step.  This gate runs the SAME code a saddle
+//  would: from a LOOSELY converged Ne HF state (off the minimum, a nonzero orbital gradient) it hands StepOffSaddle a soft direction that
+//  is the measured DOWNHILL one (y = -g/|g|, g by central differences of E over the rotations), and checks: the step row shows a lower E,
+//  the rotated density drives the next stage, which converges to the cold tight answer, and the final check reads a minimum.
+//=====================================================================================================
+TEST(MinimumCheck, Ne_HF_AtomStepHandsTheRotatedDensityToTheNextStage)
+{
+    auto atomOpts=[](const SCFParams& p){ RunOptions o{.spin=SpinGroup::UnPolarized, .model=Hamiltonian::Model::HF}; o.scf=p; return o; };
+    report::Run run("Ne HF step hand-off");
+    // ONE iteration from the core guess: the orbitals of F[seed], far from the minimum (an atom converges in a handful of iterations, so
+    // any loose gate still lands within 1e-5 of it).  The bound is the subject's starting point, not a recipe.
+    auto calc=[&]{ qchem::BoundedSCF bounded("the step hand-off needs a state OFF the minimum: one core-guess iteration");
+                   auto o=atomOpts({.NMaxIter=1, .MinΔρPerElectron=1e-9, .MinΔFD=std::nullopt, .MinVirial=1e2});
+                   o.seed=ChargeDensity::SeedStrategy::CoreGuess;
+                   auto c=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, o)).TakeValue(); (void)c->Converge(); return c; }();
+    const auto& wf=ResponseFacadeTests::WF(*calc);
+    const Response::Reference ref=calc->MakeResponseReference();
+    const auto rot=ref.OrbitalRotations();
+    const size_t n=rot.size();
+    ASSERT_GT(n, 0u);
+    auto energyAt=[&](const vec_t<double>& y, double t)
+    {
+        auto cd=Response::MakeRotatedDensity(ref, wf, ResponseFacadeTests::Basis(*calc)->GetOverlap(), calc->GetSetup().densityMaker, y, t);
+        auto& H=ResponseFacadeTests::Ham(*calc);
+        H.RefreshForDensity(ResponseFacadeTests::Basis(*calc), cd.get());
+        return H.GetTotalEnergy(cd.get()).GetTotalEnergy();
+    };
+    vec_t<double> g(n, 0.0);
+    constexpr double h=1e-3;
+    for (size_t k=0;k<n;k++) { vec_t<double> e(n, 0.0); e[k]=1.0; g[k]=(energyAt(e, h)-energyAt(e, -h))/(2*h); }
+    double gn=0.0; for (size_t k=0;k<n;k++) gn+=g[k]*g[k]; gn=std::sqrt(gn);
+    std::cout << "[atom step] one-iteration Ne HF: " << n << " rotations, |g| " << gn << std::endl;
+    ASSERT_GT(gn, 1e-1) << "the state must be well off the minimum (the line search's first trial t = 0.1 must already descend)";
+    policy::MinimumCheckReading r; r.verdict=policy::MinimumCheckReading::Verdict::Saddle; r.lambda=-gn; r.lowest=vec_t<double>(n);
+    for (size_t k=0;k<n;k++) r.lowest[k]=-g[k]/gn;
+    {   // the reading names its dominant rotation, as a real one does (the step row prints it)
+        const auto frame=calc->MakeResponseFrame(ref);
+        const auto kernel=calc->MakeResponseKernel();
+        r.soft=Response::OrbitalHessian<double>(ref, frame, *kernel).Dominant(r.lowest);
+    }
+    ASSERT_TRUE(ResponseFacadeTests::StepOffSaddle(*calc, r, tight)) << "E falls along the downhill direction, so the step is taken";
+    const auto steps=policy::Rows(report::CurrentRunReport(), "MinimumCheckStep");
+    ASSERT_EQ(steps.size(), 1u);
+    EXPECT_EQ(steps[0]["verdict"], "choose");
+    ASSERT_TRUE(ResponseFacadeTests::ConvergeStage(*calc, tight)) << "the stage the rotated density starts converges";
+    const auto check=ResponseFacadeTests::CheckMinimum(*calc, tight);
+    ASSERT_TRUE(check) << "the run states minimumCheck, so the re-converged stage is checked";
+    EXPECT_EQ(check->verdict, policy::MinimumCheckReading::Verdict::Minimum);
+    auto cold=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, atomOpts(tight))).TakeValue();
+    ASSERT_TRUE(cold->Converge());
+    std::cout << std::setprecision(12) << "[atom step] after the step " << calc->Energy() << "  cold tight " << cold->Energy() << std::endl;
+    EXPECT_NEAR(calc->Energy(), cold->Energy(), 1e-9) << "the handed density converges to the same minimum";
 }

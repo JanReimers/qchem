@@ -45,6 +45,6 @@ target_include_directories(UTGaussian_BS PRIVATE
 )
 target_include_directories(UTGaussian_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
-target_link_libraries(UTGaussian_BS PRIVATE qcGaussian_BS lapack gtest)
+target_link_libraries(UTGaussian_BS PRIVATE qcGaussian_BS lapack qcTesting gtest)
 
 qchem_discover_tests(UTGaussian_BS)
