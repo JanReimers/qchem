@@ -26,6 +26,7 @@ export namespace qchem {
 //! `thread_siblings_list`, else \c hardware_concurrency().  8 on an i7-10700 (16 hardware threads).  What
 //! \c QCHEM_OPENMP_THREADS=0 ("auto") resolves to: SMT adds little for these floating-point loops, so half the
 //! hardware threads is the right number only when SMT is on -- this reads the truth.
+//! Exported for its unit test (UTCommon Parallel.PhysicalCores...); production reads it through \c WorkerThreads.
 int PhysicalCores();
 
 //! \brief The pure parse behind the thread-count knob: null/empty \a s gives \a dflt; "0" means AUTO = \a autoCount;
@@ -47,6 +48,8 @@ int ParseThreadCount(const char* s, int dflt, int autoCount);
 //! (Out of line since the module review of qcCommon, F3: the run's override it reads is module-private, Imp/Parallel.C.)
 int WorkerThreads();
 
+} // export namespace qchem
+
 //--------------------------------------------------------------------------------------------------------------------
 //  ONE LEVEL OF THREADS AT A TIME (doc/KAxisPlan.md §5 ruling 2, 2026-10-27).
 //
@@ -59,6 +62,9 @@ int WorkerThreads();
 //  serially.  So an outer-threaded loop is BIT-IDENTICAL to the serial one -- unlike an inner region that partitions a
 //  reduction (per-thread buffers combined in arrival order), which is not.
 //--------------------------------------------------------------------------------------------------------------------
+// Not exported (module review of qcCommon, the export audit): only InnerThreads and OuterFor below use these, and a template in this
+// interface reaches module-linkage names from its definition context.  No importer marks or tests the outer-loop state itself.
+namespace qchem {
 // The outer-loop nesting depth of THIS thread (a thread_local RAII counter, so per-thread by construction and never shared; the
 // marker below increments it on entry and decrements it on exit).  CLAUDE.md, mutable statics.
 namespace detail { inline thread_local int g_outerDepth=0; }
@@ -72,8 +78,6 @@ struct OuterLoopScope
     OuterLoopScope(const OuterLoopScope&)=delete;
     OuterLoopScope& operator=(const OuterLoopScope&)=delete;
 };
-//! The thread count for an INNER region (pairs, points): 1 inside an outer-loop item, else \c WorkerThreads().
-inline int InnerThreads() {return InOuterLoop() ? 1 : WorkerThreads();}
 //! The thread count for an OUTER loop over \a width independent items: \c WorkerThreads() when the loop is at least
 //! that wide (and not itself inside an outer item), else 1 -- the inner regions then keep the threads.
 inline int OuterThreads(size_t width)
@@ -81,6 +85,12 @@ inline int OuterThreads(size_t width)
     const int n=WorkerThreads();
     return (n>1 && !InOuterLoop() && width>=size_t(n)) ? n : 1;
 }
+} // namespace qchem
+
+export namespace qchem {
+
+//! The thread count for an INNER region (pairs, points): 1 inside an outer-loop item, else \c WorkerThreads().
+inline int InnerThreads() {return InOuterLoop() ? 1 : WorkerThreads();}
 //! \brief Run \a f(i) for i in [0, n): concurrently when \c OuterThreads(n) > 1, else in order.  \a f writes ONLY its
 //! own result slot (the caller reduces in item order afterwards, which is what keeps the loop bit-identical to serial).
 //! The FIRST exception a worker throws is rethrown here, after the loop; later ones are dropped.
@@ -159,6 +169,13 @@ int BlasThreads();
 //! \brief The EFFECTIVE thread state of a run, one line, for the run banner: the OpenMP worker count and the BLAS count,
 //! each with the knob that set it.
 std::string ThreadSummary();
+
+
+
+} // export namespace qchem
+
+// Not exported (module review of qcCommon, the export audit): Imp/Parallel.C's load-time initialiser is their ONE caller.
+namespace qchem {
 
 //! \brief Fix the BLAS to exactly \c BlasThreads() threads.  **Runs automatically when qcCommon loads** (with
 //! \c StopOmpThreadsBusyWaiting; 2026-10-31, after rundeck/gpwprobe were found running an unpinned 16-thread pool), so every

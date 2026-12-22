@@ -28,11 +28,15 @@
 export module qchem.FPTrap;
 import std;
 
-export namespace qchem
+// Not exported (module review of qcCommon, the export audit): no importer asks; InstallFPTrap's banner says it.
+namespace qchem
 {
-
 //! Was this tree built with the NaN trap (QCHEM_FPTRAP)?
 bool FPTrapConfigured();
+}
+
+export namespace qchem
+{
 //! \brief Arm the NaN trap for this PROCESS: unmask FE_INVALID on the calling thread (threads made later, and libomp's workers, inherit
 //! it) and install the SIGFPE handler.  Call it once, from main, before any OpenMP region; \a who names the program in the banner.
 //! Returns false (and arms nothing) in a tree built without QCHEM_FPTRAP.  A second call throws std::logic_error.
