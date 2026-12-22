@@ -330,7 +330,13 @@ or a LONG cache there is never shared: S3 as specified would deliver none of its
 - Gates: `RasterLadder.LaddersOnOneRegistryShareTheRGridObjectOfEachRaster` (builds = distinct rasters; a second ladder builds none and
   holds the same objects; another ball builds only its new rasters; a registry changes no raster; no registry is refused) and the short
   census twin `GPW_Si.Γ_PilotBuildsEachRasterGridOnce` (Si Γ pilot: asked 43, built 3).  `PilotCost` reports `rasterGridBuilds` /
-  `rasterGridAsks`.  0 movers expected (same rasters, same transforms).
+  `rasterGridAsks`.
+- ONE EXCEPTION TO "DEMAND": a GPW ladder with NO density tier (densityEcut 0: the analytic vet trim, `VetStageTrim` /
+  `ContractionConditioning`, the A1 block) builds no raster, so it may carry a null registry; `Grids()` throws if such a ladder is ever
+  asked for one.  Every other null-then-build default the S3b work met (the GPW_BasisSet ladder, imposition, screener, kbStore/longStore)
+  is OOD-SOLID V-NULL-THEN-BUILD, not fixed here.
+- LANDING SWEEP (merged with land140, 1d842435a): short 2663/2663, panel|periodic 33/33, RelChecked built; anchordiff against the land140
+  logs 0 movers of 2629 (short) and 31 (panel).  The hub snapshot was regenerated for the one new `FitRecipe` member (`rasterGrids`).
 
 **What it buys, honestly.**  Before land130's threading, the census tallies were worth about 340 s of a 1674 s run (side note).
 After it, B is 26 s and LONG 23 s of a 490 s run, so the wall saving at 12 threads is about **40 s**.  The larger gains are:
