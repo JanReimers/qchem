@@ -2,7 +2,7 @@
 
 Two OOD rows, one note, because the second is a prerequisite of the Reporting split's R7 and both touch the SCF layer:
 **V-MIXER-HOME** (the density mixers live in the density library, so `qchem.HandOff` sits in qcCommon) and **V-TERM-NAME-FROM-WRITE**
-(a Hamiltonian term is named by printing it).  Asks at the end.  Nothing here is built yet.
+(a Hamiltonian term is named by printing it).  Asks at the end.  Part 1 BUILT 2026-12-22 on lane-b-density-mixing (a973d8935): module names below are the pre-move ones.
 
 ## 1. The mixers leave qcChargeDensity
 

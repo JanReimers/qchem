@@ -31,7 +31,7 @@ GROUP = {  # colour class per library: what kind of layer it is
     'qcBasisSet': 'basis', 'qcGaussian_BS': 'basis', 'qcRadial_BS': 'basis', 'qcPlaneWave_BS': 'basis', 'qcLattice_BS': 'basis',
     'qcFactory': 'basis', 'qcPseudopotential': 'basis',
     'qcFitting': 'phys', 'qcChargeDensity': 'phys', 'qcOrbitals': 'phys', 'qcHamiltonian': 'phys', 'qcWaveFunction': 'phys',
-    'qcSCFAccelerator': 'phys', 'qcResponse': 'phys',
+    'qcSCFAccelerator': 'phys', 'qcDensityMixing': 'phys', 'qcResponse': 'phys',
     'qchem': 'top'}
 SUB = {'qchem': 'Calculation + SCFIterator'}
 
