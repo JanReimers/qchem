@@ -157,6 +157,17 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
   (stated grids, accuracy 0) is genuinely needed it is EXPLICIT (a named constant or its own factory), and every consumer that needs a
   target refuses it with a To-fix.  Libraries then see a per-term tolerance in Ha, as qcMesh's
   `SamplingAccuracy` already does.  Rides the small qcCommon branch with RunPolicy.
+- **Streamable**: "Yes, record it" (user asked who its clients are and whether it is still useful).  `qchem.Streamable` (file
+  `src/Common/stream.C`) is a data-free face: `Write(std::ostream&)` plus `operator<<`.  About 20 abstract faces derive from it --
+  the tier-1 hubs Hamiltonian (four faces), BasisSet and IrrepBasisSet; Orbitals, Structure, KMesh, ReciprocalLattice, Symmetry,
+  Irrep; the radial and Gaussian evaluators; the XC functionals -- so ~82 `Write` overrides exist, some test stubs `return os;`.
+  Readers (by grep): tests and debugging (`cout << *bs`, gtest messages, `[fd_measures] <irrep>`), which is its purpose and stays; a
+  few console lines straight to `std::cout` (step-7 #5's class, R5); and ONE production misuse: the Hamiltonian `Write`s a term into a
+  string to NAME it in a response-gap refusal (`HamiltonianImp.C` `CollectResponse`, `Mixed.C`'s missing-response list), a debug dump
+  used as a label (CLAUDE.md: name the query for what the client consumes).  Verdict: KEEP Streamable as the debug printer; being
+  compulsory on the hubs is an interface-segregation smell, not worth a hub change now.  The term-name query (`Name()`, the
+  `Vee_HF`-style names) is a hub face: it goes to the user with the HandOff design note (OOD V-TERM-NAME-FROM-WRITE).  Minor: the file
+  is `stream.C`, its header says `Common/Stream.C`, the module is `qchem.Streamable`.
 
 ## Step 1: the dependencies (2026-12-21)
 
