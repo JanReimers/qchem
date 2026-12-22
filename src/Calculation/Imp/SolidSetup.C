@@ -1164,7 +1164,20 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     // THE ANSATZ (OpenWork "LR on REAL TRIM blocks", option 1, user ruling 2026-11-18: "decide once based on k and q").  Every term of
     // the GPW stack preserves realness, so a TRIM block runs real unless the run plans a response.  No knob forces complex (user
     // 2026-11-19, OpenWork G4: "we can prove rigorously whether it is needed or not"; forceComplex retired).
-    s->realTRIMBlocks = opts.solid.responseQMeshes.empty();
+    // POLICY MinimumCheckSolid (doc/MinimumCheckPlan.md M6, controller ruling 2026-12-22 option (B)): the orbital Hessian's response face is
+    // complex-only, so a STATED minimum check makes every Bloch block complex too; an unstated one leaves the blocks real and is NOT checked
+    // (the real-block response sibling is OpenWork's row; default-on is the user's decision).
+    const bool minimumCheckStated = opts.minimumCheck.value_or(false);
+    s->realTRIMBlocks = opts.solid.responseQMeshes.empty() && !minimumCheckStated;
+    if (minimumCheckStated && opts.solid.responseQMeshes.empty())
+        policy::Report("Ansatz", "every Bloch block COMPLEX, TRIM ones included (the stated minimum check)", policy::Verdict::Choose,
+                       "the orbital Hessian is built on the complex response face only (the real-block sibling is not built), so the check needs "
+                       "complex blocks: a TRIM block that would run real runs complex (the same numbers to roundoff, a complex block's cost)");
+    if (!opts.minimumCheck.has_value())
+        policy::Report("MinimumCheckSolid", "NOT checked: a periodic run checks its minimum only when minimumCheck is stated", policy::Verdict::Choose,
+                       "the check needs every Bloch block complex (the response face is complex-only; a real TRIM block has no response sibling "
+                       "yet), which changes the run's blocks and pays the screen's cost, so an UNSTATED solid keeps its real TRIM blocks and "
+                       "is not checked -- state minimumCheck true to check it (whether solids default to checked is a pending user decision)");
     if (!opts.solid.responseQMeshes.empty())
     {
         std::string qs;

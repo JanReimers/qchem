@@ -175,6 +175,19 @@ smallest gap min(ε_a − ε_i) below `MinimumCheckGapLevel` (a named calibratio
 degenerate frontier (the `DegenerateIntegerFill` pattern); a skip is reported with the screen's reading.  Smeared runs (kT > 0): the Hessian there is
 the free energy's and includes occupation response, so the first scope SKIPS them and says so.  Gates: Si Γ checked minimum; a vendored
 held-frontier state checked; the skip row on a wide-gap solid.
+- ✅ **BUILT (lane A 2026-12-22, lane-a-m6), WARN only, a STATED check only** (controller ruling 2026-12-22, option (B)).
+  - `OrbitalHessian<dcmplx>`: two real parameters per pair (Re κ, Im κ).  Gates (UTResponse, `OrbitalHessian.GPW_Si_{Γ,k311}_ComplexBlocksAreTheEnergysSecondDerivative`):
+    symmetric to 4e-16; 2yᵀHy = the 5-point FD of E along the soft direction to 5e-10 (Γ) / 4e-9 (k311), and along a random one to 2e-8 / 2e-7.
+  - Setup: a stated `minimumCheck` makes every Bloch block complex (policy `Ansatz`): the response face is complex-only.  An UNSTATED
+    solid keeps its real TRIM blocks and is NOT checked; it files `MinimumCheckSolid` saying so and why.  Whether solids default to
+    checked is the user's decision; the real-block response sibling is OpenWork row (C).
+  - `SolidCalculation::CheckMinimum` checks the q = 0 rotations of each Bloch block.  It is behind `ScreenMinimumCheck`
+    (`kMinimumCheckGapLevel` 0.25 Ha, PROVISIONAL), and a held frontier is checked at any gap.  It does not check a smeared stage, a
+    stage with a missing kernel, or real blocks it meets; each of those files a not-checked row.
+  - Calibration (record at the declaration): Si Γ L = gap − λ = −0.005 Ha, Si k222 −0.003, NaF Γ −0.64.  No measured solid lowers its
+    soft pair, so the level checks every case measured.  On Si Γ the check costs about twice the SCF.
+  - NOT DONE: the vendored held-frontier gate.  No held-frontier solid state is vendored; the screen's held branch is unit-tested only.
+    Re-set the level from the first solid with L > 0.
 
 **M7 Atoms.**  The atom door `AtomCalculation::MakeResponseReference / Frame / Kernel` (lane-a-atomresp, Ne HF / LDA kernel = FD to 1e-9) gives the
 within-l internal check now; cross-l rotations are a lower symmetry (M5 (c)'s machinery, the angular atom mesh of the §2 row).  An atom GGA is
