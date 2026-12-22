@@ -192,6 +192,21 @@ held-frontier state checked; the skip row on a wide-gap solid.
 **M7 Atoms.**  The atom door `AtomCalculation::MakeResponseReference / Frame / Kernel` (lane-a-atomresp, Ne HF / LDA kernel = FD to 1e-9) gives the
 within-l internal check now; cross-l rotations are a lower symmetry (M5 (c)'s machinery, the angular atom mesh of the §2 row).  An atom GGA is
 refused at setup, so atoms check HF and LDA.  Gates: Ne HF / LDA minimum; a held open shell (B 2p¹) whose stated fill is a saddle reported as one.
+- ✅ **BUILT (lane A 2026-12-22, lane-a-m7), ON by default as the molecule's** (controller: "no odd man out across kinds").  The molecule's
+  internal + external check and its M4 line search are now ONE pair of policy functions (`CheckAndReportRealBlocks`,
+  `SearchAlongSoftDirection`), called by both kinds.  The atom steps off an internal saddle like the molecule (2-kick cap): the rotated
+  density is handed to the next stage as a working density (`itsCarried`, the pilot's carry path).
+  - A Dirac (four-component) state is a MINIMAX, so it is not checked, and its row says why.
+  - Gates (ITMain): `SL_Ne.HF_…` λ 0.76062 and RHF→UHF stable 0.67357; `SL_Ne.LDA_…` λ 0.52370, external not checked (UnPol XC);
+    `SL_B.HF_Pol_TheHeldOpenShellIsAMinimumWithinItsBlocks` λ 0.22664; `SLRKB_B.DHF_…` not checked.
+  - THE B 2p¹ GATE IS RESTATED: within its l blocks a held open shell is a MINIMUM, because each block fills aufbau and the kernel does not
+    beat the 2p → 3p gap.  The choice among p orbitals is a lower-symmetry (cross-m / cross-l) rotation: M5 (c).  So no atom saddle is
+    reachable by the within-block check on these cases.  So the atom's STEP path is DRIVEN by a test instead
+    (`MinimumCheck.Ne_HF_AtomStepHandsTheRotatedDensityToTheNextStage`, UTResponse).  From one core-guess iteration (|g| 8.0) it hands
+    `StepOffSaddle` the measured downhill direction.  The step row shows a lower E, the handed density re-converges to the cold tight
+    answer (−128.547070397, same to 1e-9), and the check then reads a minimum.  The user's follow-up (the saddle may show at a 1/3-per-p_m
+    fill, an OCCUPATION move) is OpenWork's M8 proposal row.
+  - Cost vs the SCF: Ne HF 0.3×, Ne LDA / B 0.07×, Kr HF 0.07×, Xe HF 0.2× (54 Hessian applications).
 
 ## 3. Sequencing against other work
 
