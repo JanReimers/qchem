@@ -411,6 +411,9 @@ Two landings, smallest-hub-surface first, because lane H's qeCompat step (b) wai
   qcBasisSet in the library DAG.  "11 C" put the raster GRID and its registry in qcMesh (done in S3b) and S4a adds the raster RECIPE
   there; the ladder stays the GPW lattice library's, carried by the fit.  If the user reads "11 C" as covering the ladder too, it
   needs the GPW tolerances and the routing enum moved down first; I recommend against it.
+  **RULED (user 2026-12-22): "Keep it Gaussian for now, add the OOD row."**  The row is OOD-SOLID V-LOCAL-COLLOCATION-SEAM.  Inside
+  S4b, where it costs little, the ladder's level assignment, cube radius and screener are written in terms of three named per-pair
+  quantities (centre, spatial reach at ε, spectral reach at ε), with the Gaussian formulas in one place; what costs more goes in the row.
 - The ladder never becomes a `FitRecipe` member: a GPW whole set is a view over ONE recipe, so the hub recipe needs no Gaussian handle.
 - S2 (V-PAIRLOOP-TOL-HOME) stays deferred; S4b needs no tolerance argument on the pair loops (same tolerances, other rasters).
 
