@@ -1,4 +1,4 @@
-// File: Common/tests/Environment.C  The retired environment variables (D-ENV step 6): a set one is REPORTED with its replacement and
+// File: Calculation/tests/Environment.C  The retired environment variables (D-ENV step 6): a set one is REPORTED with its replacement and
 // never honoured.  Module review of qcCommon (face coverage): the face had no unit test.
 #include "gtest/gtest.h"
 #include <cstdlib>
@@ -60,4 +60,16 @@ TEST(Environment, AnUnretiredVariableIsNeverReported)
     EXPECT_FALSE(Reported("QCHEM_NOT_A_RETIRED_NAME"));
     for (const auto& r : RetiredEnvironmentSet())
         EXPECT_TRUE(std::getenv(r.name.c_str())) << r.name << " is reported but not set in this process";
+}
+
+// The two GPW-era names (moved here from UTBasisSet's GPWTolerances test when Environment moved up, qcCommon review 2026-12-22).
+TEST(Environment, TheGPWToleranceAndBeckeNamesReportTheirDeckKeys)
+{
+    const EnvScope screen("GPW_SCREEN_EPS", "1e-6");
+    const EnvScope nr("QCHEM_BECKE_NR", "12");
+    const auto s=Reported("GPW_SCREEN_EPS");
+    const auto n=Reported("QCHEM_BECKE_NR");
+    ASSERT_TRUE(s && n);
+    EXPECT_EQ(s->deckKey, "solid.tolerances.screenEps");
+    EXPECT_EQ(n->deckKey, "mesh.nRadial");
 }

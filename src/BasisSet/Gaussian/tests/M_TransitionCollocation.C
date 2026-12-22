@@ -301,8 +301,7 @@ TEST(M_TransitionCollocation, WalkAndContractionRoutesAgree)
 // ---- D-ENV step 5/6a: the typed GPW tolerances; the environment is NOT a way to set them ----
 #include <cstdlib>
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;
-import qchem.Environment;
-TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnoredAndReported)
+TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnored)
 {
     using namespace qchem::BasisSet::Gaussian;
     GPWTolerances t;
@@ -340,21 +339,11 @@ TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnoredA
     EXPECT_NE(t.Describe().find("mgridEcuts=53.33,17.78"), std::string::npos);
     EXPECT_FALSE(t == GPWTolerances{});
 
-    // 6a: the old variables are retired -- reported with the deck key that replaces them, and they change NOTHING (no ApplyEnvOverrides exists)
-    unsetenv("GPW_SCREEN_EPS"); unsetenv("QCHEM_BECKE_NR");
-    EXPECT_TRUE(qchem::RetiredEnvironmentSet().empty());
-    setenv("GPW_SCREEN_EPS","1e-6",1); setenv("QCHEM_BECKE_NR","12",1);
-    const auto set=qchem::RetiredEnvironmentSet();
-    ASSERT_EQ(set.size(),2u);
-    bool sawScreen=false, sawNR=false;
-    for (const auto& r : set)
-    {
-        if (r.name=="GPW_SCREEN_EPS")  { sawScreen=true; EXPECT_EQ(r.deckKey,"solid.tolerances.screenEps"); }
-        if (r.name=="QCHEM_BECKE_NR")  { sawNR=true;     EXPECT_EQ(r.deckKey,"mesh.nRadial"); }
-    }
-    EXPECT_TRUE(sawScreen && sawNR);
+    // 6a: the old variables are retired and change NOTHING here (no ApplyEnvOverrides exists).  That they are REPORTED with the deck key
+    // that replaces them is qchem.Environment's claim, tested beside it in UTCalculation (Environment moved up, qcCommon review 2026-12-22).
+    setenv("GPW_SCREEN_EPS","1e-6",1);
     EXPECT_EQ(GPWTolerances{}.screenEps, 1e-10) << "a retired variable must not reach the typed default";
-    unsetenv("GPW_SCREEN_EPS"); unsetenv("QCHEM_BECKE_NR");
+    unsetenv("GPW_SCREEN_EPS");
 }
 
 // A tolerance BOUND on the molecular basis (ToleranceBinding, the builder's door -- D-ENV-TOL option A) REACHES its pair loops (a looser

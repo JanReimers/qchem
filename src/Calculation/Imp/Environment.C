@@ -1,4 +1,4 @@
-// File: Common/Imp/Environment.C  See the interface.
+// File: Calculation/Imp/Environment.C  See the interface.
 module qchem.Environment;
 import std.compat;
 
