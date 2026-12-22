@@ -492,8 +492,6 @@ std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(con
     // molecule builds no +U (policy ForeignOption refuses solid.hubbard).
     const bool aTermSeesAnImaginaryδD = *o.model==Hamiltonian::Model::HF || o.exactExchange.value_or(0.0)!=0.0;
     policy::RealBlockCheckContext ctx{.polarized=polarized,
-        // An XC term's spin-polarising response (f_up,up - f_up,down at zeta = 0) is not built: its kernel refuses a spin-resolved δ.
-        .everyTermAnswersASpinResolvedDelta = !qchem::Hamiltonian::IsDFT(*o.model),
         .complexRotationsSeeOnlyTheirGap = !aTermSeesAnImaginaryδD};
     ctx.scope="the INTERNAL check (each block's rotations onto itself, real)";
     if (!polarized) ctx.scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are the external check (its own row)";

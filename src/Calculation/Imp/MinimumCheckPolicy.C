@@ -274,12 +274,7 @@ MinimumCheckReading CheckAndReportRealBlocks(const Response::Reference& ref, con
     if (!ctx.polarized && r.verdict==MinimumCheckReading::Verdict::Minimum)
     {
         const std::string widened="Polarized (UHF / UKS)";
-        if (!ctx.everyTermAnswersASpinResolvedDelta)
-            ReportExternalNotChecked(widened, "an UnPolarized XC term's spin-polarising response (f_up,up - f_up,down at zeta = 0) is not "
-                                     "built yet (doc/MinimumCheckPlan.md M5 (a)); run the same deck Polarized to have its internal check see "
-                                     "these rotations");
-        else
-            ReportExternalCheck(CheckExternalSpin(ref, frame, kernel), widened, ctx.externalScope);
+        ReportExternalCheck(CheckExternalSpin(ref, frame, kernel), widened, ctx.externalScope);
     }
     // THE REAL -> COMPLEX DIRECTION (M5 (b) R1): by construction where no term sees an imaginary δD, at any internal verdict (the gap
     // diagonal is the state's, saddle or not).  Otherwise the internal row's scope says it is not checked.

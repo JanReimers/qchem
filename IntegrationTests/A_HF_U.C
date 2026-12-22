@@ -191,7 +191,9 @@ TEST(SL_Ne, LDA_TheMinimumCheckFindsAMinimum)
     ASSERT_EQ(in.size(), 1u); ASSERT_EQ(ex.size(), 2u) << "RHF -> UHF, then real -> complex";
     EXPECT_EQ(in[0]["detail"]["verdict"], "minimum");
     EXPECT_NEAR(in[0]["detail"]["lambdaMin"].get<double>(), 0.52370, 1e-4);
-    EXPECT_EQ(ex[0]["detail"]["verdict"], "not checked") << "an UnPol XC term's spin-polarising response is not built: said, not skipped";
+    // M5 (a): the UnPol XC term answers the spin-polarising rotations (f^{σσ'} at ζ = 0); SL_Ne.LDA_TheExternalCheck_eqPolarizedInternal
+    // checks the root against the Polarized run's own internal check
+    EXPECT_EQ(ex[0]["detail"]["verdict"], "minimum") << ex[0].dump();
     // M5 (b) R1: LDA sees no imaginary δD, so real -> complex is the gap diagonal, stable by construction at Ne's smallest gap (2p -> 3p)
     EXPECT_EQ(ex[1]["detail"]["verdict"], "stable by construction") << ex[1].dump();
     std::cout << "[R1] Ne LDA smallest gap " << ex[1]["detail"]["minGap"].get<double>() << " Ha" << std::endl;
@@ -210,4 +212,30 @@ TEST(SL_B, Pol_TheHeldPartialFillIsAMinimumWithinItsBlocks)
     EXPECT_EQ(in[0]["detail"]["verdict"], "minimum");
     EXPECT_NEAR(in[0]["detail"]["lambdaMin"].get<double>(), 0.22664, 1e-4);
     EXPECT_TRUE(AtomRows("MinimumCheckExternal").empty()) << "a Polarized run's internal check holds the spin rotations";
+}
+// THE TWIN ROUTE for an UnPol XC term's spin-polarising response (M5 (a), lane A 2026-12-22): the Polarized run of the same closed shell holds the
+// spin-polarising rotations among its own (internal) ones, and its lowest root is the triplet one, so the UnPolarized run's EXTERNAL lambda_min must
+// equal the Polarized run's INTERNAL lambda_min.  Both Davidsons stop at residual <= 1e-4, so each root is good to ~r^2/gap ~ 1e-8; measured 2.8e-8
+// apart, gated at 1e-6.
+TEST(SL_Ne, LDA_TheExternalCheck_eqPolarizedInternal)
+{
+    double external=0.0, internal=0.0;
+    {
+        qchem::report::Run run("Ne LDA UnPol");
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, {.spin=SpinGroup::UnPolarized, .model=Model::LDA})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+        const auto ex=AtomRows("MinimumCheckExternal");
+        ASSERT_GE(ex.size(), 1u);
+        external=ex[0]["detail"]["lambdaMin"].get<double>();
+    }
+    {
+        qchem::report::Run run("Ne LDA Pol");
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, {.spin=SpinGroup::Polarized, .model=Model::LDA})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+        const auto in=AtomRows("MinimumCheck");
+        ASSERT_EQ(in.size(), 1u);
+        internal=in[0]["detail"]["lambdaMin"].get<double>();
+    }
+    std::cout << "[M5a] Ne LDA external (UnPol) " << std::setprecision(10) << external << "  internal (Pol) " << internal << std::endl;
+    EXPECT_NEAR(external, internal, 1e-6);
 }

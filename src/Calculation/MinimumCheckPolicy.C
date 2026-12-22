@@ -131,13 +131,11 @@ void ReportExternalNotChecked(const std::string& widened, const std::string& why
 void ReportMinimumCheck(const MinimumCheckReading& r, const std::string& scope);
 
 //! \brief THE ONE CHECK every real-block kind runs (molecule and atom, M3 + M5 (a); "no odd man out across kinds", user 2026-12-17): the
-//! internal check over \a ref's rotations, its row with \a scope, then -- only on a MINIMUM of an UNPOLARIZED run, and only when every term
-//! answers a spin-resolved δ (\a everyTermAnswersASpinResolvedDelta; an UnPol XC term does not yet) -- the external RHF -> UHF check and its
-//! row (\a externalScope).  Returns the internal reading (the caller's step decision).
+//! internal check over \a ref's rotations, its row with \a scope, then -- only on a MINIMUM of an UNPOLARIZED run -- the external RHF -> UHF
+//! check and its row (\a externalScope; every term answers its spin-resolved δ, an UnPol XC term with f^{σσ'} at ζ = 0 since M5 (a)).  Returns the internal reading (the caller's step decision).
 struct RealBlockCheckContext
 {
     bool        polarized=false;                          //!< the run resolves spin (its internal check holds the spin rotations)
-    bool        everyTermAnswersASpinResolvedDelta=true;  //!< false: the external check files "not checked", with why
     std::string scope;                                    //!< the internal row's scope (what was checked, and what was not)
     std::string externalScope;                            //!< the external row's scope
     //! THE REAL -> COMPLEX DIRECTION (M5 (b) R1): true when NO term responds to an imaginary δD -- no exact exchange and no +U.  An imaginary
