@@ -42,7 +42,7 @@ static OrbitalRecordSaito ReadOrbital(nlohmann::json& j)
     return o;
 }
 
-std::set<size_t> nobleGasZ({2,10,18,36,54,86,118});
+namespace { constexpr size_t nobleGasZ[]={2,10,18,36,54,86,118}; }   // a constant: was a mutable namespace-scope std::set
 
 // Relativistic orbital labels in physical (n,l,j) order, matching doc/DHF_GS_Energies_rel.json.
 const std::vector<std::string> theDHFOrbitalLabels({
@@ -113,7 +113,7 @@ static ElementRecordSaito ReadElement(nlohmann::json& j)
     for (size_t l=0; l<4; l++)   // (plain loop: PeriodicTable no longer pulls qchem.Types for iv_t)
     {
         assert(e.ValConfig[l]<=2*(2*l+1));
-        if (nobleGasZ.find(e.Z)!=nobleGasZ.end()) e.ValConfig[l]=0; //Clear out full manifolds.
+        if (std::ranges::find(nobleGasZ, e.Z)!=std::end(nobleGasZ)) e.ValConfig[l]=0; //Clear out full manifolds.
     }
     return e;
 }
@@ -124,7 +124,7 @@ PeriodicTableSaito::PeriodicTableSaito()
     // Read in Saito HF data.
     {
         std::ifstream file(common_data_dir() / "saito.json");
-        assert(file);
+        if (!file) throw std::runtime_error("PeriodicTable: cannot open "+(common_data_dir() / "saito.json").string());
         nlohmann::json jsondata;
         file >> jsondata;
         for (auto e:jsondata)
@@ -133,7 +133,7 @@ PeriodicTableSaito::PeriodicTableSaito()
     // Read in NIST DFT data
     {
         std::ifstream file(common_data_dir() / "nistLDA.json");
-        assert(file);
+        if (!file) throw std::runtime_error("PeriodicTable: cannot open "+(common_data_dir() / "nistLDA.json").string());
         nlohmann::json jsondata;
         file >> jsondata;
         for (auto& jse:jsondata)
@@ -176,7 +176,7 @@ PeriodicTableSaito::PeriodicTableSaito()
     // Read in relativistic DHF data (total energy + spin-orbit split orbital eigenvalues).
     {
         std::ifstream file(common_data_dir() / "DHF_GS_Energies_rel.json");
-        assert(file);
+        if (!file) throw std::runtime_error("PeriodicTable: cannot open "+(common_data_dir() / "DHF_GS_Energies_rel.json").string());
         nlohmann::json jsondata;
         file >> jsondata;
         for (auto& jse:jsondata)
@@ -241,7 +241,7 @@ namespace
 
 double PeriodicTableSaito::GetSlaterAlpha(size_t Z) const
 {
-    assert(Z>0);
+    if (Z==0) throw std::out_of_range("PeriodicTable::GetSlaterAlpha: Z=0 is not an element (GetZ gives 0 for an unknown symbol)");
     double ret = (Z<nSlaterAlpha) ? theSlaterAlpha[Z] : 0.0;
     if (ret==0.0) ret=0.70;   // default for un-tabulated / zero entries
     return ret;
@@ -279,7 +279,7 @@ std::optional<double> PeriodicTableSaito::GetBraggSlaterRadius(size_t Z) const
 
 double PeriodicTableSaito::GetElectronegativity(size_t Z) const
 {
-    assert(Z>0);
+    if (Z==0) throw std::out_of_range("PeriodicTable::GetElectronegativity: Z=0 is not an element (GetZ gives 0 for an unknown symbol)");
     return (Z<nPaulingEN) ? thePaulingEN[Z] : 0.0;   // 0.0 = un-tabulated / noble gas (no ion)
 }
 
