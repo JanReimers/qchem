@@ -151,8 +151,11 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
   GPW raster calibration (Gaussian pair-spectrum alias tails) is Gaussian-specific and stays, but needs eps only as a number.  The
   module header's "it lives this LOW because the term libraries consume it" is the RunPolicy excuse again.  The move: `GridAccuracy`
   takes eps as a plain double (no inheritance), so qcGaussian_BS drops the import; `qchem.Accuracy` (`AccuracyTarget`,
-  `ClientConsumes`) moves up beside `RunOptions`; 1e-5 becomes a named default at `RunOptions::accuracy` with its justification, and
-  the type's own default is 0 (= no target, stated grids).  Libraries then see a per-term tolerance in Ha, as qcMesh's
+  `ClientConsumes`) moves up beside `RunOptions`; 1e-5 becomes a named default at `RunOptions::accuracy` with its justification.  Where a
+  library takes eps there is NO default (controller 2026-12-22, after the user's remark on silent fallbacks, "too clever by half"): eps
+  is a required constructor argument, so a forgotten eps fails to compile instead of quietly meaning "no target".  Where "no target"
+  (stated grids, accuracy 0) is genuinely needed it is EXPLICIT (a named constant or its own factory), and every consumer that needs a
+  target refuses it with a To-fix.  Libraries then see a per-term tolerance in Ha, as qcMesh's
   `SamplingAccuracy` already does.  Rides the small qcCommon branch with RunPolicy.
 
 ## Step 1: the dependencies (2026-12-21)
