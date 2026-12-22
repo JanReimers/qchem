@@ -287,6 +287,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
     virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return TermRole::Hubbard;}   //!< +U (and its +J)
+    virtual std::string_view Name() const override {return "Hubbard_U";}   //!< my canonical name (CLAUDE.md term naming)
     virtual bool          IsVirialValid() const override {return false;}   //!< an occupation functional is not Coulombic
 
     //! The current occupation eigenvalues of manifold \a M, channel \a s (empty before the first refresh).

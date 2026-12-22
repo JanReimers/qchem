@@ -22,8 +22,7 @@ namespace qchem::Hamiltonian
 template <class Term> static void RequireARole(const Term& t)
 {
     if (!t.Role().IsEmpty()) return;
-    std::ostringstream os; t.Write(os);
-    throw std::logic_error("tHamiltonianImp::Add: a term plays no TermRole (every term answers at least one): "+os.str());
+    throw std::logic_error("tHamiltonianImp::Add: a term plays no TermRole (every term answers at least one): "+std::string(t.Name()));
 }
 
 template <class T> tHamiltonianImp<T>::tHamiltonianImp(SpinGroup g)
@@ -115,11 +114,10 @@ private:
 //! Collect \a t's response capability, or its gap (its roles and its own description) into \a missing.
 template <class T> void CollectResponse(const TermView<T>& t, std::vector<const tResponse_HT<T>*>& out, TermGaps& missing)
 {
-    std::ostringstream name;
-    t.Write(name);
+    const std::string name(t.Name());
     auto* r=t.template As<tResponse_HT<T>>();
-    if (!r) {missing.push_back({t.Role(), name.str()+": no response (the term has no tResponse_HT capability yet)"}); return;}
-    if (std::string why=r->MissingδF_δD(); !why.empty()) {missing.push_back({t.Role(), name.str()+": "+why}); return;}
+    if (!r) {missing.push_back({t.Role(), name+": no response (the term has no tResponse_HT capability yet)"}); return;}
+    if (std::string why=r->MissingδF_δD(); !why.empty()) {missing.push_back({t.Role(), name+": "+why}); return;}
     out.push_back(r);
 }
 
@@ -516,6 +514,12 @@ template <class T> TermRoles TermView<T>::Role() const
     if (itsStatic)  return itsStatic ->Role();
     if (itsDynamic) return itsDynamic->Role();
     return itsHF->Role();
+}
+template <class T> std::string_view TermView<T>::Name() const
+{
+    if (itsStatic)  return itsStatic ->Name();
+    if (itsDynamic) return itsDynamic->Name();
+    return itsHF->Name();
 }
 template <class T> void TermView<T>::GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const
 {
