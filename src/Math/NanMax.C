@@ -5,7 +5,8 @@
 // `diff = std::max(diff, std::abs(a-b))` DROPS a NaN element, and a NaN quantity reads as a perfect 0 that passes EXPECT_LT(diff, tol).
 // It bit once: VWN's atom kernel went NaN in the far tail and ResponseKernel.Ne_LDA_* printed max|analytic-FD| 0 and passed.  Write
 // `diff = NanMax(diff, std::abs(a-b))` instead: a NaN on either side gives NaN, which then fails any EXPECT_LT / EXPECT_NEAR.
-// Header-only (a template, no Imp/): any test exe reaches it through qcCommon with no heavy import.
+// Header-only (a template, no Imp/): any test exe reaches it through qcMath with no heavy import.  It lives in qcMath, not qcCommon
+// (CleanCode D-NANMAX-HOME, user 2026-12-21): it is numerics, not run-time machinery.
 export module qchem.NanMax;
 import std;
 

@@ -1,4 +1,4 @@
-// File: src/Common/tests/GaussianSlater.C  qchem.Math.GaussianSlater (CleanCode D-RK-ONCE) against a hard-coded reference table.
+// File: src/Math/tests/GaussianSlater.C  qchem.Math.GaussianSlater (CleanCode D-RK-ONCE) against a hard-coded reference table.
 //
 // SOURCE of the table: the s<r half H = int_0^inf dr r^{Pout-k-1} e^{-alpha r^2} int_0^r ds s^{Pin+k} e^{-beta s^2} through its closed
 // form, 0.25 Gamma(c) alpha^{a-c} beta^{-a} B_x(a,b) with x = beta/(alpha+beta), a = (Pin+k+1)/2, b = (Pout-k)/2, c = a+b and the

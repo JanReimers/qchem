@@ -17,11 +17,10 @@ import std.compat;
 //! Call it after the last row is added: a cell added later inherits the table's probe.
 export void MeasureDisplayWidth(tabulate::Table& t);
 
-export Color l_colors[]={Color::none,Color::cyan,Color::magenta ,Color::red};
-export std::string SPDFG[]={"s","p","d","f","g"};
-export std::string spins[]={"↓"," ","↑"};
-export std::string superscripts[]={"⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹","¹⁰","¹¹","¹²","¹³","¹⁴","¹⁵","¹⁶","¹⁷","¹⁸"};
-export std::string j2s[]={"1/2","3/2","5/2","7/2","9/2"};
-//               index:      -4     -3     -2     -1      0       1      2      3
-std::string  κ_names1[]={"f⁷/₂","d⁵/₂","p³/₂","s¹/₂","κ=0!","p¹/₂","d³/₂","f⁵/₂"};
-export std::string* κ_names=&κ_names1[4];
+//! The display labels.  CONSTANT: a mutable namespace-scope array is process-wide state any importer could rewrite (CLAUDE.md, mutable
+//! statics; module review of qcCommon E3).  The unused \c κ_names (a mutable pointer into a mutable array) went with it.
+export constexpr Color            l_colors[]={Color::none,Color::cyan,Color::magenta,Color::red};   //!< the level tables' per-l row colour
+export constexpr std::string_view SPDFG[]={"s","p","d","f","g"};
+export constexpr std::string_view spins[]={"↓"," ","↑"};   //!< indexed by static_cast<int>(Spin): Down, None, Up
+export constexpr std::string_view superscripts[]={"⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹","¹⁰","¹¹","¹²","¹³","¹⁴","¹⁵","¹⁶","¹⁷","¹⁸"};
+export constexpr std::string_view j2s[]={"1/2","3/2","5/2","7/2","9/2"};

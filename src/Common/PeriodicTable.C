@@ -1,8 +1,5 @@
 // File: PeriodicTable.C  Implement a periodic table.
 module;
-#include <cassert>
-// #include <fstream>
-
 
 export module qchem.PeriodicTable;
 import std.compat;
@@ -86,10 +83,13 @@ export
         //! copies from the vendored doc/GSData/NIST-dftdata-tar.gz (dftdata/configurations): an importer at the edge, JSON inside.
         const std::string& GetFirstCationConfiguration(size_t Z) const {return get(Z).FirstCationConfig;}
     private:
+        //! The record of element \a Z.  THROWS on a Z outside 1..N: Z is a run-time value (a deck's species, \c GetZ's 0 for an unknown
+        //! symbol), so the table checks it at its entry, never with an assert that Release compiles out (CLAUDE.md, fixed-size tables).
         const ElementRecordSaito& get(size_t Z) const
         {
-            assert(Z>=1);
-            assert(Z<=elements.size());
+            if (Z<1 || Z>elements.size())
+                throw std::out_of_range("PeriodicTable: Z="+std::to_string(Z)+" is not an element of the table (1.."
+                                        +std::to_string(elements.size())+"; GetZ gives 0 for an unknown symbol)");
             return elements[Z-1];
         }
         std::vector<ElementRecordSaito> elements;

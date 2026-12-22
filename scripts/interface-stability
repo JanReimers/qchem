@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Interface stability per module from git history (module review step 8, read-only).
+For every first-parent commit on REF in the window that touches an interface unit of LIBDIR (top-level *.C, not Imp/ or tests/),
+render the exported surface before and after (audit-hub-interfaces' renderer) and classify the edit:
+  ADDED     surface lines only added
+  BREAKING  surface lines removed or changed
+  NODECL    the file changed but its exported surface did not (comment/body/non-exported edit: rebuild blast, no API change)
+Usage: scripts/interface-stability REPO LIBDIR SINCE [REF]      (REF defaults to origin/main; module review step 8, doc/ModuleReviewPlan.md)"""
+import sys, subprocess, pathlib, importlib.util, importlib.machinery, tempfile, collections, re
+repo, libdir, since = sys.argv[1], sys.argv[2], sys.argv[3]
+ref = sys.argv[4] if len(sys.argv) > 4 else 'origin/main'
+loader = importlib.machinery.SourceFileLoader('ahi', f'{repo}/scripts/audit-hub-interfaces')
+spec = importlib.util.spec_from_loader('ahi', loader); ahi = importlib.util.module_from_spec(spec); loader.exec_module(ahi)
+def git(*a): return subprocess.run(['git','-C',repo,*a],capture_output=True,text=True).stdout
+def surf(sha, path):
+    txt = subprocess.run(['git','-C',repo,'show',f'{sha}:{path}'],capture_output=True,text=True)
+    if txt.returncode: return None
+    with tempfile.NamedTemporaryFile('w',suffix='.C',delete=False) as f: f.write(txt.stdout); p=f.name
+    re_, lines = ahi.surface(pathlib.Path(p)); pathlib.Path(p).unlink()
+    return [f'export import {x};' for x in re_] + lines
+def modname(sha, path):
+    t = git('show', f'{sha}:{path}'); m = re.search(r'^export module ([^;]+);', t, re.M); return m.group(1) if m else path
+commits = git('log','--first-parent','--format=%H %cs',f'--since={since}',ref,'--',f'{libdir}/*.C').split('\n')
+stats = collections.defaultdict(lambda: collections.Counter())
+for line in filter(None, commits):
+    sha, day = line.split()
+    files = [f for f in git('diff','--name-only',f'{sha}^1',sha,'--',libdir).split() if re.fullmatch(re.escape(libdir)+r'/[^/]+\.C', f)]
+    for f in files:
+        a, b = surf(f'{sha}^1', f), surf(sha, f)
+        key = modname(sha if b is not None else f'{sha}^1', f)
+        if a is None: stats[key]['NEW']+=1; continue
+        if b is None: stats[key]['DELETED']+=1; continue
+        sa, sb = collections.Counter(a), collections.Counter(b)
+        rem, add = sa - sb, sb - sa
+        if not rem and not add: stats[key]['NODECL']+=1
+        elif not rem: stats[key]['ADDED']+=1
+        else: stats[key]['BREAKING']+=1
+        stats[key]['commits']+=1
+for k,v in sorted(stats.items(), key=lambda kv:-kv[1]['commits']):
+    print(f"{k:28s} commits={v['commits']:3d} ADDED={v['ADDED']:3d} BREAKING={v['BREAKING']:3d} NODECL={v['NODECL']:3d} NEW={v['NEW']} DEL={v['DELETED']}")

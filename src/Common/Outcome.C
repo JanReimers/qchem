@@ -53,7 +53,9 @@ public:
                                               "operator bool) first, then read Error() for the reason.");
         return std::get<0>(itsSlot);
     }
-    T&& TakeValue()
+    //! The value MOVED OUT, by value: a \c T&& return dangled when bound to a reference on a temporary Outcome
+    //! (`auto&& x = Make().TakeValue();`).  THROWS on a failure, as \c Value does.
+    T TakeValue()
     {
         if (!IsOk()) throw std::runtime_error("Outcome::TakeValue() on a FAILED outcome -- check IsOk() first.");
         return std::move(std::get<0>(itsSlot));
