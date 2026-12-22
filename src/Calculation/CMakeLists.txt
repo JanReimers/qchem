@@ -15,6 +15,7 @@ target_sources(qchem PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES
     BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
     FILES
     Calculation.C
+    Accuracy.C                            # the ONE accuracy target eps and its named default: POLICY (moved up from qcCommon, qcCommon review step 3, 2026-12-22)
     RunPolicy.C                           # the run's CP2K / QE deviation policy: POLICY, so the policy layer's (moved up from qcCommon, qcCommon review step 3, 2026-12-22)
     Environment.C                         # the retired environment variables, reported at each run's entry (moved up from qcCommon, qcCommon review 2026-12-22)
     RunControl.C                          # commands to a running calculation: stop, save-and-stop, checkpoint, threads

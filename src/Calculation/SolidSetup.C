@@ -77,10 +77,16 @@ inline constexpr qchem::Ortho kSolidDefaultOrtho = qchem::Cholesky;
 //! (the density's own product exponent).  Only a START: the raster pilot judges it; at accuracy 0 (no pilot) an unstated ball is REFUSED.
 inline constexpr double kSolidDefaultCutoffFactor = 2.0;
 //! THE SOLID'S VIEW of the options tree: \a asked with the solid's defaults filled (\c kSolidDefaultModel, \c kSolidDefaultPP, \c QuadratureMeshDefault,
-//! \c kSolidDefaultOrtho; \c solid.grid.eps = \c accuracy.eps; policy KindDefaults names each one filled) and what a periodic run does not consume REFUSED (policy ForeignOption): the
-//! `molecule` block, xalpha, a Hartree route, symmetryTol, a stated \c solid.grid.eps; and (policy DensityBall) a GPW run at accuracy 0
+//! \c kSolidDefaultOrtho; policy KindDefaults names each one filled) and what a periodic run does not consume REFUSED (policy ForeignOption): the
+//! `molecule` block, xalpha, a Hartree route, symmetryTol; and (policy DensityBall) a GPW run at accuracy 0
 //! stating neither \c solid.densityEcut nor \c solid.cutoffFactor.  Fills \c solid.cutoffFactor (\c kSolidDefaultCutoffFactor).
 RunOptions SolidOptions(const RunOptions& asked);
+//! \brief THE ONE PLACE a GPW run's rigorous target and its calibrations meet (module review of qcCommon step 3, 2026-12-22): the run's
+//! \c accuracy (eps, the rigorous side) with \c solid.accuracyCalibration (the empirical side).  accuracy 0 builds the EXPLICIT
+//! \c GridAccuracy::NoTarget (stated rasters); a negative accuracy is REFUSED.
+BasisSet::Gaussian::GridAccuracy GridAccuracyOf(const RunOptions& o);
+//! The error measure the library's client-split calibrations are judged on, for what the run's client consumes.
+BasisSet::Gaussian::ErrorMeasure MeasureOf(ClientConsumes c);
 //! A caller that edits ONE field of a periodic run's XC mesh starts from the solid's default (\c qcMesh::QuadratureMeshDefault), filled on first use.
 inline qcMesh::MeshParams& SolidQuadratureMesh(RunOptions& o) { if (!o.quadratureMesh) o.quadratureMesh=qcMesh::QuadratureMeshDefault(); return *o.quadratureMesh; }
 void RequireStatedMagneticOrdering(const RunOptions& o, const Structure& st);

@@ -396,7 +396,7 @@ struct SolidCalculation::Imp
     std::shared_ptr<const qcMesh::MeshMaker>                  meshMaker;
     std::shared_ptr<const qcMesh::SymmetrySource>             symmetry;
     //! What the run's client consumes (\c SolidCalculation::Consumes): an energy, unless a SolidSession built this point.
-    BasisSet::Gaussian::ClientConsumes consumes = BasisSet::Gaussian::ClientConsumes::Energy;
+    ClientConsumes consumes = ClientConsumes::Energy;
     //! Built by a RESTART or VIEW door from a saved state: a RunRastersAndTablesMemory refusal then names restoring on a larger machine first
     //! (the state was saved where it fit; controller 2026-12-11, the RunRefused follow-up).  Set before BuildPoint, read by AdmitRunRasters.
     bool restoringASavedState = false;
@@ -600,7 +600,7 @@ static void EmitRunBanner(const RunOptions& o, int Ne, const RunPolicy& policy, 
     else                                          std::cout<<" (eCut="<<xc.eCut<<" Ha)";
     std::cout<<std::endl;
     // The ONE accuracy target and what it implies (doc/GridEpsilonPlan.md §1): the rigorous demand beside the knobs the sizing uses.
-    if (o.solid.planeWaveEcut<=0.0) std::cout<<"["<<o.label<<" run] accuracy: "<<o.solid.grid.Describe(o.solid.tolerances)<<std::endl;
+    if (o.solid.planeWaveEcut<=0.0) std::cout<<"["<<o.label<<" run] accuracy: "<<GridAccuracyOf(o).Describe(o.solid.tolerances)<<std::endl;
     std::cout<<"["<<o.label<<" run] symmetry: "
              <<(imposed ? (o.solid.greyImposition ? "IMPOSED (grey -- the erasure control)"
                                             : "IMPOSED (Shubnikov from the decoration)")
@@ -770,7 +770,7 @@ Outcome<std::unique_ptr<SolidCalculation>, BuildRefusal> SolidCalculation::Prepa
     using O=Outcome<std::unique_ptr<SolidCalculation>, BuildRefusal>;
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->CalculationImp::OnIteration(std::move(onIteration));
-    c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;   // before the build: the pilot's target reads it
+    c->itsImp->consumes=ClientConsumes::MatrixElements;   // before the build: the pilot's target reads it
     setup=GeometryClientSetup(std::move(setup));
     qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
     const SCFParams params=setup->opts.scf;
@@ -1224,13 +1224,13 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
             }
             itsImp->samplingPending=0.0;
             xc.sampling.tauScale=itsImp->samplingTauScale;
-            const bool onH=itsImp->consumes==BasisSet::Gaussian::ClientConsumes::MatrixElements;
-            xc.sampling.target        =opts.solid.grid.Target(itsImp->consumes, itsImp->st->GetNumAtoms());
+            const bool onH=itsImp->consumes==ClientConsumes::MatrixElements;
+            xc.sampling.target        =opts.accuracy.Target(itsImp->consumes, itsImp->st->GetNumAtoms());
             xc.sampling.perElement    =onH;
             xc.sampling.residualGate  =(params.Δρmeasure==SCFParams::Measure::L1PerElectron && params.MinΔρPerElectron)
                                        ? *params.MinΔρPerElectron : 0.0;   // a MaxΔD gate is not an L1 of the sampled pair
-            xc.sampling.residualMargin=opts.solid.grid.samplerResidualMargin;
-            xc.sampling.eta           =opts.solid.grid.samplerEta;
+            xc.sampling.residualMargin=opts.solid.accuracyCalibration.samplerResidualMargin;
+            xc.sampling.eta           =opts.solid.accuracyCalibration.samplerEta;
         }
         const auto a1=itsImp->A1SetFor(opts);
         if (a1) ReportPeriodicA1Cost(*a1.set, SizeReference("periodic A1 Vxc fit", opts.solid.tolerances, 1.0, &xc), Tag());
@@ -2393,7 +2393,7 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
         c.reset(new SolidCalculation(BuildOnly{}));
         c->CalculationImp::OnIteration(std::move(onIteration));
         c->itsImp->restoringASavedState=true;
-        if (geometry) c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;   // as PrepareGeometryPoint: its later pilot's target
+        if (geometry) c->itsImp->consumes=ClientConsumes::MatrixElements;   // as PrepareGeometryPoint: its later pilot's target
         const Lattice_3D& reference=setup->lattice;
         auto mol=setup->mol;
         c->BuildPoint(std::move(setup), reference, std::move(mol));
@@ -3049,10 +3049,10 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
     }
     // THE TARGET, by what the client consumes (user ruling 2026-10-31): an energy run holds each raster term's |dE| to eps x the atom
     // count; a geometry run holds its max|dH_ij| to eps (the energy error cancels inside Tr D dH, M2c verdict 3).
-    const G::ClientConsumes c=itsImp->consumes;
-    const bool   onH   =c==G::ClientConsumes::MatrixElements;
+    const ClientConsumes c=itsImp->consumes;
+    const bool   onH   =c==ClientConsumes::MatrixElements;
     const size_t nAtoms=itsImp->lat->GetUnitCell().GetNumAtoms();
-    const double target=itsImp->setup->opts.solid.grid.Target(c, nAtoms);
+    const double target=itsImp->setup->opts.accuracy.Target(c, nAtoms);
     // THE BECKE CLIMB'S MEASURE FOLLOWS THE CLIENT (user ruling 2026-11-21, option A): a geometry run's climb settles on max|dH_xc| <= eps, an
     // ENERGY run's (LDA or GGA since D-BECKE-ENERGY-AUDIT) on |dE_xc| between rungs <= eps x atoms -- every other term of an energy run is judged on its energy.  max|dH_xc| is still
     // MEASURED and REPORTED on an energy run, beside dE_xc (ruling part 1), but does not steer it.  WHY not max|dH| there: NaF Gamma PBE at eps 1e-5
@@ -5111,14 +5111,14 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
     // user 2026-12-12): eps / η_tail,H and eps / η_H(alpha_max), tighter than the energy run's the setup resolved, since this client holds
     // max|ΔH_ij| <= eps per element.  It re-binds the frozen recipe and remakes the reference basis, so it comes before anything reads
     // setup->mol.  A no-op on stated or target-free tolerances, and on a setup already re-bound.
-    if (auto h=setup->ForClient(BasisSet::Gaussian::ClientConsumes::MatrixElements)) setup=std::move(h);
+    if (auto h=setup->ForClient(ClientConsumes::MatrixElements)) setup=std::move(h);
     // ITS PILOT STARTS AT THE BOUND (the controller's condition 2): a geometry run settles near the rigorous L(eps) (eta = 1) anyway --
     // NaF's path settled at x 17.1 / 16.7 against 19.4 / 21.6 -- so starting there replaces a ball-raster SCF plus a re-convergence by one
     // SCF the audit usually just confirms (it can still raise; it never lowers).  An energy run keeps the ball start: it settles at x 0-7,
     // and the bound would cost it up to ~10x the raster on every run.
     if (!setup->rastersResolved && !setup->planeWave)
     {
-        BasisSet::Gaussian::GridAccuracy rig=setup->opts.solid.grid; rig.eta=BasisSet::Gaussian::AccuracyCalibration{};
+        BasisSet::Gaussian::GridAccuracy rig=GridAccuracyOf(setup->opts); rig.cal.eta=BasisSet::Gaussian::AccuracyCalibration{};
         setup=setup->Regridded({.tolerances=rig.Stated(setup->opts.solid.tolerances),
                                 .why="a geometry run's pilot starts at the rigorous bound (eta = 1), not on the ball's own rasters"});
     }
@@ -5142,7 +5142,7 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
             SolidSetup::GridEdit route{.xcUniformFirst=false, .why="a geometry run's XC mesh must follow the atoms: the Becke route"};
             if (toBecke) { route.quadratureMesh=qcMesh::BeckeXCParams(setup->quadratureMesh.partition); route.reRoute=true; }
             std::shared_ptr<SolidSetup> becke=setup->Regridded(route);
-            const double target=setup->opts.accuracy.eps;   // per matrix element on this consumer (GridAccuracy::Target)
+            const double target=setup->opts.accuracy.eps;   // per matrix element on this consumer (AccuracyTarget::Target)
             if (!setup->rastersResolved)
                 becke=becke->Regridded({.quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder),
                                         .why="a geometry run's first point enters the Becke ladder at the rung the target needs"});
@@ -5168,7 +5168,7 @@ std::unique_ptr<SolidCalculation> SolidCalculation::MakePoint(const SolidGeometr
     c->CalculationImp::OnIteration(std::move(onIteration));
     c->Control(std::move(control));   // the session's run control, before any SCF of this point polls it
     // A SURFACE POINT: its client consumes matrix elements (a geometry -- forces, a path), so a pilot sizes on max|dH_ij|.
-    c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;
+    c->itsImp->consumes=ClientConsumes::MatrixElements;
     auto setup=GeometryClientSetup(model.Setup());   // the rigorous pilot start and the XC mesh that follows the atoms (PrepareGeometryPoint too)
     qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
     c->BuildPoint(std::move(setup), at.lattice, at.mol);

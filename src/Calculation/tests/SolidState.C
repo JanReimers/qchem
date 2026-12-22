@@ -895,7 +895,7 @@ TEST(SolidState, AnOverTargetSamplerIsFlaggedAndTightenedOnceAtTheNextSCF)
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .label="sampler"};
     o.accelerator=SCFAccelerators::Type::Null;
     SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);     // the singles route: the N4 correction is NUFFT-sampled every iteration
-    o.solid.grid.samplerEta=1e-3;   // ~150x below the measured 0.147: the NUFFT runs over its tau, by an error still far below what moves the SCF
+    o.solid.accuracyCalibration.samplerEta=1e-3;   // ~150x below the measured 0.147: the NUFFT runs over its tau, by an error still far below what moves the SCF
     std::vector<std::optional<double>> col;
     testing::internal::CaptureStdout();
     o.scf=p; auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, o), [&col](const SCFIterator::IterationRow& r){ col.push_back(r.eb.charge.samplingOverTau); }).TakeValue(); (void)calc->Converge();

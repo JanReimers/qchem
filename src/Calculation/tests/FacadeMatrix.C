@@ -1016,7 +1016,7 @@ public:
             [](const std::string& path){ auto r=MoleculeCalculation::PrepareRestart(path, Setup()); return r ? r.TakeValue() : nullptr; },
                                                        SCFParams{}, ID(), SCFAccelerators::Type::Null, "AcceleratorType",
             []{ return MoleculeCalculation::Prepare(MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), {.model=Model::LDA,
-                        .pp="gth-lda-valence", .accuracy={.eps=1e-7}, .molecule={.basis="dzvp"}})).TakeValue(); });
+                        .pp="gth-lda-valence", .accuracy=AccuracyTarget(1e-7), .molecule={.basis="dzvp"}})).TakeValue(); });
     }
     std::string SetupRefusesAnUnrealisableRequest() override
     {

@@ -3219,9 +3219,9 @@ TEST(GridAccuracy, TheAliasExponentIsTheRootOfTheFittedTail)
     EXPECT_THROW(kVlocLongTail.Exponent(10.0), std::invalid_argument) << "above the tail's maximum: no raster is needed";
     EXPECT_THROW(kVlocLongTail.Exponent(0.0),  std::invalid_argument);
     // eta = delivered/bound <= 1 (M2c): a term meets eps when eta*Bound(x) <= eps, so the calibrated x is L(eps/eta) -- LOOSER.
-    GridAccuracy a; a.eps=1e-6; a.eta=AccuracyCalibration{.vlocLong=0.1};
-    EXPECT_NEAR(a.Calibrated(kVlocLongTail,a.eta->vlocLong), kVlocLongTail.Exponent(1e-5), 1e-12) << "the calibration is L(eps/eta), nothing else";
-    EXPECT_LT(a.Calibrated(kVlocLongTail,a.eta->vlocLong), a.Rigorous(kVlocLongTail)) << "a measured eta < 1 can only loosen the raster";
+    GridAccuracy a(1e-6, {.eta=AccuracyCalibration{.vlocLong=0.1}});
+    EXPECT_NEAR(a.Calibrated(kVlocLongTail,a.cal.eta->vlocLong), kVlocLongTail.Exponent(1e-5), 1e-12) << "the calibration is L(eps/eta), nothing else";
+    EXPECT_LT(a.Calibrated(kVlocLongTail,a.cal.eta->vlocLong), a.Rigorous(kVlocLongTail)) << "a measured eta < 1 can only loosen the raster";
     EXPECT_EQ(a.Calibrated(kDensityTail,1e-6), kDensityTail.n) << "eps/eta above the tail's maximum: the floor";
     EXPECT_THROW(a.Calibrated(kDensityTail,2.0), std::invalid_argument) << "eta > 1 would claim the bound is optimistic";
     EXPECT_NE(a.Describe(GPWTolerances{}).find("MEASURED"), std::string::npos) << "the XC raster is never presented as rigorous";
@@ -3247,15 +3247,15 @@ TEST(GridAccuracy, ThePilotDemandSolvesTheMeasuredTail)
     EXPECT_NEAR(GridAccuracy::MeasuredDemand(9.2e-2, 4.20, 1e-5), 17.6, 0.1);
     EXPECT_THROW(GridAccuracy::MeasuredDemand(1e-3, 4.0, 0.0), std::invalid_argument);
 
-    GridAccuracy a;
+    GridAccuracy a(1e-5, {});
     EXPECT_THROW(a.Stated(GPWTolerances{}), std::logic_error) << "no stated calibration: the run self-calibrates";
-    a.eta=AccuracyCalibration{.vlocLong=1.0, .density=1.0};
+    a.cal.eta=AccuracyCalibration{.vlocLong=1.0, .density=1.0};
     const GPWTolerances t=a.Stated(GPWTolerances{});
     EXPECT_NEAR(t.rasterX,     kDensityTail.Exponent(a.eps),  1e-12);
     EXPECT_NEAR(t.vlocRasterX, kVlocLongTail.Exponent(a.eps), 1e-12);
     EXPECT_EQ(t.xcRasterX, t.rasterX) << "the XC raster has no bound of its own";
-    EXPECT_EQ(a.Target(ClientConsumes::Energy, 8), 8e-5);
-    EXPECT_EQ(a.Target(ClientConsumes::MatrixElements, 8), 1e-5);
+    EXPECT_THROW(GridAccuracy(0.0, {}), std::invalid_argument) << "no target is EXPLICIT (NoTarget), never a zero eps";
+    EXPECT_FALSE(GridAccuracy::NoTarget({}).HasTarget());
 }
 
 // C2 step 3's SIZING: a stated demand x is DELIVERED by every raster (the finest density level, L0 for the XC, V_long's own ladder), and

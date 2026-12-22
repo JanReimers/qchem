@@ -75,6 +75,14 @@ double AliasTail::Exponent(double eps) const
     throw std::logic_error("AliasTail::Exponent: Newton did not converge");
 }
 
+GridAccuracy::GridAccuracy(double e, const GridCalibration& calibration) : eps(e), cal(calibration)
+{
+    if (!(eps>0.0))
+        throw std::invalid_argument("GridAccuracy: an accuracy target must be > 0 (got "+std::to_string(eps)+"); a run with no target says so "
+                                    "with GridAccuracy::NoTarget");
+}
+GridAccuracy GridAccuracy::NoTarget(const GridCalibration& calibration) {return GridAccuracy(calibration);}
+
 double GridAccuracy::Calibrated(const AliasTail& t, double etaTerm) const
 {
     if (!(etaTerm>0.0 && etaTerm<=1.0)) throw std::invalid_argument("GridAccuracy: eta = delivered/bound must be in (0, 1] (1 = rigorous)");
@@ -84,9 +92,9 @@ double GridAccuracy::Calibrated(const AliasTail& t, double etaTerm) const
 
 GPWTolerances GridAccuracy::Stated(GPWTolerances t) const
 {
-    if (!eta) throw std::logic_error("GridAccuracy::Stated: no stated calibration -- this run self-calibrates (the pilot audit)");
-    t.rasterX    =Calibrated(kDensityTail, eta->density);
-    t.vlocRasterX=Calibrated(kVlocLongTail, eta->vlocLong);
+    if (!cal.eta) throw std::logic_error("GridAccuracy::Stated: no stated calibration -- this run self-calibrates (the pilot audit)");
+    t.rasterX    =Calibrated(kDensityTail, cal.eta->density);
+    t.vlocRasterX=Calibrated(kVlocLongTail, cal.eta->vlocLong);
     t.xcRasterX  =t.rasterX;
     return t;
 }
@@ -119,7 +127,7 @@ std::string GridAccuracy::Describe(const GPWTolerances& used) const
         return os.str();
     }
     os<<std::setprecision(3)<<"eps="<<eps<<" Ha";
-    if (eta) os<<"  eta(V_long, density)=("<<eta->vlocLong<<", "<<eta->density<<") STATED";
+    if (cal.eta) os<<"  eta(V_long, density)=("<<cal.eta->vlocLong<<", "<<cal.eta->density<<") STATED";
     else     os<<"  eta SELF-CALIBRATED (the pilot audit sizes the rasters)";
     os<<"  rigorous x=G_N^2/p: V_long "<<std::setprecision(4)<<Rigorous(kVlocLongTail)<<", density "<<Rigorous(kDensityTail)
       <<";  XC raster: MEASURED (no rigorous bound)"

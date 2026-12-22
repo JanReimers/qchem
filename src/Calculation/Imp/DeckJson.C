@@ -553,19 +553,19 @@ json ToJson(const RunOptions& o)
             {"siteCharges",o.solid.siteCharges}};
     if (o.solid.cutoffFactor) solid["cutoffFactor"]=*o.solid.cutoffFactor;   // stated only: unstated is the solid's default, and at accuracy 0 a refusal
     if (o.solid.quadratureMeshSymmetric) solid["meshSymmetric"]=*o.solid.quadratureMeshSymmetric;   // stated only: unstated is policy QuadratureMeshInvariance
-    if (o.solid.grid.eta) solid["accuracyCalibration"]={{"vlocLong",o.solid.grid.eta->vlocLong},{"density",o.solid.grid.eta->density}};   // stated only
-    if (o.solid.grid.vlocRoutingEta!=BasisSet::Gaussian::GridAccuracy{}.vlocRoutingEta) solid["accuracyCalibration"]["vlocRouting"]=o.solid.grid.vlocRoutingEta;
-    if (o.solid.grid.etaTailEnergy!=BasisSet::Gaussian::GridAccuracy{}.etaTailEnergy) solid["accuracyCalibration"]["imageTailEnergy"]=o.solid.grid.etaTailEnergy;
-    if (o.solid.grid.etaTailMatrix!=BasisSet::Gaussian::GridAccuracy{}.etaTailMatrix) solid["accuracyCalibration"]["imageTailMatrix"]=o.solid.grid.etaTailMatrix;
-    if (o.solid.grid.rungGateC!=BasisSet::Gaussian::GridAccuracy{}.rungGateC) solid["accuracyCalibration"]["rungGateC"]=o.solid.grid.rungGateC;
-    if (o.solid.grid.pairRoutingEtaE.coefficient!=BasisSet::Gaussian::kPairRoutingEtaEnergy.coefficient)
-        solid["accuracyCalibration"]["pairRoutingE"]=o.solid.grid.pairRoutingEtaE.coefficient;
-    if (o.solid.grid.pairRoutingEtaH.coefficient!=BasisSet::Gaussian::kPairRoutingEtaMatrix.coefficient)
-        solid["accuracyCalibration"]["pairRoutingH"]=o.solid.grid.pairRoutingEtaH.coefficient;
-    if (o.solid.grid.relCutoffSafety!=BasisSet::Gaussian::GridAccuracy{}.relCutoffSafety) solid["accuracyCalibration"]["relCutoffSafety"]=o.solid.grid.relCutoffSafety;
-    if (o.solid.grid.samplerEta!=BasisSet::Gaussian::GridAccuracy{}.samplerEta) solid["accuracyCalibration"]["samplerEta"]=o.solid.grid.samplerEta;
-    if (o.solid.grid.samplerResidualMargin!=BasisSet::Gaussian::GridAccuracy{}.samplerResidualMargin)
-        solid["accuracyCalibration"]["samplerResidualMargin"]=o.solid.grid.samplerResidualMargin;
+    if (o.solid.accuracyCalibration.eta) solid["accuracyCalibration"]={{"vlocLong",o.solid.accuracyCalibration.eta->vlocLong},{"density",o.solid.accuracyCalibration.eta->density}};   // stated only
+    if (o.solid.accuracyCalibration.vlocRoutingEta!=BasisSet::Gaussian::GridCalibration{}.vlocRoutingEta) solid["accuracyCalibration"]["vlocRouting"]=o.solid.accuracyCalibration.vlocRoutingEta;
+    if (o.solid.accuracyCalibration.etaTailEnergy!=BasisSet::Gaussian::GridCalibration{}.etaTailEnergy) solid["accuracyCalibration"]["imageTailEnergy"]=o.solid.accuracyCalibration.etaTailEnergy;
+    if (o.solid.accuracyCalibration.etaTailMatrix!=BasisSet::Gaussian::GridCalibration{}.etaTailMatrix) solid["accuracyCalibration"]["imageTailMatrix"]=o.solid.accuracyCalibration.etaTailMatrix;
+    if (o.solid.accuracyCalibration.rungGateC!=BasisSet::Gaussian::GridCalibration{}.rungGateC) solid["accuracyCalibration"]["rungGateC"]=o.solid.accuracyCalibration.rungGateC;
+    if (o.solid.accuracyCalibration.pairRoutingEtaE.coefficient!=BasisSet::Gaussian::kPairRoutingEtaEnergy.coefficient)
+        solid["accuracyCalibration"]["pairRoutingE"]=o.solid.accuracyCalibration.pairRoutingEtaE.coefficient;
+    if (o.solid.accuracyCalibration.pairRoutingEtaH.coefficient!=BasisSet::Gaussian::kPairRoutingEtaMatrix.coefficient)
+        solid["accuracyCalibration"]["pairRoutingH"]=o.solid.accuracyCalibration.pairRoutingEtaH.coefficient;
+    if (o.solid.accuracyCalibration.relCutoffSafety!=BasisSet::Gaussian::GridCalibration{}.relCutoffSafety) solid["accuracyCalibration"]["relCutoffSafety"]=o.solid.accuracyCalibration.relCutoffSafety;
+    if (o.solid.accuracyCalibration.samplerEta!=BasisSet::Gaussian::GridCalibration{}.samplerEta) solid["accuracyCalibration"]["samplerEta"]=o.solid.accuracyCalibration.samplerEta;
+    if (o.solid.accuracyCalibration.samplerResidualMargin!=BasisSet::Gaussian::GridCalibration{}.samplerResidualMargin)
+        solid["accuracyCalibration"]["samplerResidualMargin"]=o.solid.accuracyCalibration.samplerResidualMargin;
     if (o.solid.firstIterateMargin!=kFirstIterateMargin) solid["firstIterateMargin"]=o.solid.firstIterateMargin;
     if (o.solid.quotientAllowance!=kQuotientAllowance) solid["quotientAllowance"]=o.solid.quotientAllowance;
     if (o.solid.auditFootprint!=kAuditFootprintCalibration)
@@ -654,42 +654,42 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         BasisSet::Gaussian::AccuracyCalibration eta;
         Fields c(f.At("accuracyCalibration"),"solid.accuracyCalibration");
         c.Get("vlocLong",eta.vlocLong); c.Get("density",eta.density);
-        c.Get("vlocRouting",o.solid.grid.vlocRoutingEta);
+        c.Get("vlocRouting",o.solid.accuracyCalibration.vlocRoutingEta);
         if (cj.is_object() && cj.contains("imageTail") && cj.contains("imageTailEnergy"))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.imageTail' is the alias of 'imageTailEnergy' (η_tail,E, an energy run's image-tail "
                                      "calibration): state one, not both");
-        c.Get("imageTail",o.solid.grid.etaTailEnergy);   // the alias (the η_tail,E / η_tail,H split, user 2026-12-14)
-        c.Get("imageTailEnergy",o.solid.grid.etaTailEnergy);
-        c.Get("imageTailMatrix",o.solid.grid.etaTailMatrix);
-        c.Get("rungGateC",o.solid.grid.rungGateC);
-        c.Get("relCutoffSafety",o.solid.grid.relCutoffSafety);
-        c.Get("samplerEta",o.solid.grid.samplerEta);
-        c.Get("samplerResidualMargin",o.solid.grid.samplerResidualMargin);
-        c.Get("pairRoutingE",o.solid.grid.pairRoutingEtaE.coefficient);   // the eta(alpha_max) laws' coefficients; the exponents are the fit's
-        c.Get("pairRoutingH",o.solid.grid.pairRoutingEtaH.coefficient);
+        c.Get("imageTail",o.solid.accuracyCalibration.etaTailEnergy);   // the alias (the η_tail,E / η_tail,H split, user 2026-12-14)
+        c.Get("imageTailEnergy",o.solid.accuracyCalibration.etaTailEnergy);
+        c.Get("imageTailMatrix",o.solid.accuracyCalibration.etaTailMatrix);
+        c.Get("rungGateC",o.solid.accuracyCalibration.rungGateC);
+        c.Get("relCutoffSafety",o.solid.accuracyCalibration.relCutoffSafety);
+        c.Get("samplerEta",o.solid.accuracyCalibration.samplerEta);
+        c.Get("samplerResidualMargin",o.solid.accuracyCalibration.samplerResidualMargin);
+        c.Get("pairRoutingE",o.solid.accuracyCalibration.pairRoutingEtaE.coefficient);   // the eta(alpha_max) laws' coefficients; the exponents are the fit's
+        c.Get("pairRoutingH",o.solid.accuracyCalibration.pairRoutingEtaH.coefficient);
         c.Done();
-        if (!(o.solid.grid.pairRoutingEtaE.coefficient>0.0 && o.solid.grid.pairRoutingEtaH.coefficient>0.0))
+        if (!(o.solid.accuracyCalibration.pairRoutingEtaE.coefficient>0.0 && o.solid.accuracyCalibration.pairRoutingEtaH.coefficient>0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.pairRoutingE' / 'pairRoutingH' are the pair routing's eta = coefficient x alpha_max^b "
                                      "coefficients (delivered / bound), > 0 (a stated 'solid.tolerances.pairRoutingEps' wins over them)");
-        if (!(o.solid.grid.rungGateC>=0.0))
+        if (!(o.solid.accuracyCalibration.rungGateC>=0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.rungGateC' is the C of the ladder's rung gate, >= 0 (0 = no completion rung)");
-        if (!(o.solid.grid.relCutoffSafety>0.0))
+        if (!(o.solid.accuracyCalibration.relCutoffSafety>0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.relCutoffSafety' is the stiffness of the pair->level rule, > 0 (default 2)");
-        if (!(o.solid.grid.samplerEta>0.0 && o.solid.grid.samplerEta<=1.0))
+        if (!(o.solid.accuracyCalibration.samplerEta>0.0 && o.solid.accuracyCalibration.samplerEta<=1.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.samplerEta' is the rho-tilde NUFFT's delivered/bound, in (0, 1] (1 = rigorous)");
-        if (!(o.solid.grid.samplerResidualMargin>0.0 && o.solid.grid.samplerResidualMargin<=1.0))
+        if (!(o.solid.accuracyCalibration.samplerResidualMargin>0.0 && o.solid.accuracyCalibration.samplerResidualMargin<=1.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.samplerResidualMargin' is the share of the SCF density gate the sampling may use, in (0, 1]");
         if (!(eta.vlocLong>0.0 && eta.vlocLong<=1.0 && eta.density>0.0 && eta.density<=1.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration' factors are eta = delivered/bound, in (0, 1] (1 = rigorous)");
-        if (!(o.solid.grid.vlocRoutingEta>0.0))
+        if (!(o.solid.accuracyCalibration.vlocRoutingEta>0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.vlocRouting' is V_loc long's routing calibration eta = delivered/bound, > 0 "
                                      "(a stated 'solid.tolerances.vlocEps' wins over it)");
-        if (!(o.solid.grid.etaTailEnergy>=0.0 && o.solid.grid.etaTailMatrix>=0.0))
+        if (!(o.solid.accuracyCalibration.etaTailEnergy>=0.0 && o.solid.accuracyCalibration.etaTailMatrix>=0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.imageTailEnergy' / 'imageTailMatrix' are the image-tail screen's calibrations "
                                      "eta = delivered/bound (η_tail,E for an energy run, η_tail,H for a geometry run): > 0 replaces the formula in "
                                      "alpha_min (and, for η_tail,E, a Gamma-only sampling), 0 = the formula; a stated 'solid.tolerances.imageTailEps' "
                                      "wins over them");
-        if (etaStated) o.solid.grid.eta=eta;
+        if (etaStated) o.solid.accuracyCalibration.eta=eta;
     }
     if (j.contains("policy"))     FromJson(f.At("policy"),o.solid.policy);         else f.At("policy");
     if (j.contains("vxcFit"))             // RETIRED 2026-11-10 (V-XC-ONE-TERM step 3): the fit basis is one of the run's XC choices

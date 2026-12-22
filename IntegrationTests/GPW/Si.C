@@ -801,7 +801,7 @@ void RungFeedArms(const Lattice_3D& lat, const std::string& where, bool imposed)
         // The audit measures the WHOLE sampler (the coarse levels' interpolants too: 1.5e-6 on the imposed Γ x 16/16 arm, the same before B/C
         // existed), so the routes' claim is that they agree on it; each must also meet a share of the default eps (half: the XC sampler's).
         EXPECT_NEAR(b.auditE, c.auditE, 1e-10) << "B and C put the same rho[D] at L0's points";
-        const double share=0.5*AccuracyTarget{}.eps;
+        const double share=0.5*kDefaultAccuracyEps;
         EXPECT_LT(std::fabs(b.auditE), share) << "B's XC feed against the direct pointwise rho[D]";
         EXPECT_LT(std::fabs(c.auditE), share) << "C's XC feed against the direct pointwise rho[D]";
         EXPECT_EQ(a.E, std::string(arm.autoPick)==b.chosen ? b.E : c.E) << "Auto runs the route its row names";

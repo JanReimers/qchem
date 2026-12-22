@@ -9,7 +9,7 @@ export import qchem.Symmetry.Spin;              // SpinGroup
 export import qchem.Hamiltonian.Model;          // Model, VxcFit, XCρ, CoulombRoute, HubbardManifold
 export import qchem.Mesh;                       // qcMesh::MeshParams
 export import qchem.Mesh.XCPolicy;              // qcMesh::BeckeLadderCalibration, QuadratureMeshDefault
-export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // GPWTolerances, GridAccuracy (V-RUNOPTIONS-BLAST (a): not Lattice.BasisSet, which drags the PW block + BasisCache)
+export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // GPWTolerances, GridCalibration (V-RUNOPTIONS-BLAST (a): not Lattice.BasisSet, which drags the PW block + BasisCache)
 export import qchem.BasisSet.Gaussian.Lattice.CellImages;      // CellImages
 export import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSet::Gaussian::Angular
 export import qchem.RunPolicy;                  // RunPolicySpec
@@ -189,8 +189,9 @@ struct RunOptions
     //! first-order energy and the mesh's charge error reported.  See \c Hamiltonian::CoulombRoute.
     Hamiltonian::CoulombRoute coulomb = {};
     //! \brief THE ONE accuracy target eps (doc/Pins.md pin 31; V-FACADE-ACCURACY): Ha per atom on an energy run, per matrix element on
-    //! a geometry run.  A solid's grid calibrations ride \c solid.grid; its eps is THIS one.
-    AccuracyTarget accuracy = {};
+    //! a geometry run.  A solid's grid calibrations ride \c solid.accuracyCalibration; its eps is THIS one.  Starts from the named
+    //! default \c kDefaultAccuracyEps (qchem.Accuracy, with its justification).
+    AccuracyTarget accuracy {kDefaultAccuracyEps};
     //!@}
 
     //! \name Convergence machinery
@@ -530,9 +531,9 @@ struct RunOptions
         //! consume it).  See \c RequireConsistentSiteCharges.
         std::vector<int> siteCharges = {};
         //! The grid accuracy CALIBRATIONS (doc/GridEpsilonPlan.md §1; deck `solid.accuracyCalibration`): the eta of each raster, the
-        //! V_loc routing, the ladder's rung gate, the sampler.  Its eps is the run's \c accuracy (set by \c SolidSetup::Resolve; a stated
-        //! one here is refused).
-        qchem::BasisSet::Gaussian::GridAccuracy grid = {};
+        //! V_loc routing, the ladder's rung gate, the sampler -- the EMPIRICAL side only.  The rigorous side is the run's \c accuracy;
+        //! the setup combines the two (\c GridAccuracyOf).
+        qchem::BasisSet::Gaussian::GridCalibration accuracyCalibration = {};
         bool operator==(const Solid&) const = default;   //!< "is the block stated?" (a non-periodic kind refuses it)
     } solid;
 };
