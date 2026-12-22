@@ -66,6 +66,7 @@ chains, `--files`; the table's `files` counts direct importers).  The re-export 
 | P4 (placement) | Smearing to qcElConfig; `DeckName` to DeckJson's `SmearingDeckName`; `kSqrt2` = `std::numbers::sqrt2`, `kSqrtPi` kept (the true root, one ulp from `Pi12`) | 244deb75b |
 | P5 (placement) | `SamplingAccuracy` (run policy) to qcMesh's Recipe.C; qcMath's `SamplingTarget` keeps `eta`; the consumer's slot is `SamplingSlot` | 7f1a625bf |
 | F3 (7.3) | Projections' three hand-written NaN-safe maxes become `qchem::NanMax`; UTMath test | 1d11cb3c3 |
+| C1 (7.10) | `c_light` to CODATA 2018, 137.035999084: 11 relativistic movers (Fm q99 Dirac level -1.1e-6 Ha, each equal to the analytic Dirac shift at the same c; Xe DHF -2.2e-7, Ne -2e-10 vs gates orders larger); M9's bit test pins it | 632eaf59d |
 
 ## Step 2: placement (2026-12-22)
 
