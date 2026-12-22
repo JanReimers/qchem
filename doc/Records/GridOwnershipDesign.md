@@ -353,6 +353,14 @@ Two landings, smallest-hub-surface first, because lane H's qeCompat step (b) wai
     `rasterGrids` and gains `qcMesh::RasterRecipe raster`.**  The one protected-hub change in S4.  The `Orbital_DFT_IBS` and whole-set
     factory SIGNATURES do not change (they already take a `FitRecipe`).  Snapshot regenerated in the commit citing the ruling.
   - Not a fallback anywhere: `grids` stays REQUIRED where a raster is built (S3b's refusals carry over unchanged).
+  - **RULED (user 2026-12-22, "OK go with the two types."): `FitRecipe` SPLITS by family**, in the same hub-snapshot commit (citing
+    this ruling, "3. Yes" and "11 C"):
+    - `FitRecipe_CD { qcMesh::RasterRecipe raster; }` for `CreateCDFitBasisSet`, and `FitRecipe_Vxc { quad, raster, phiTables }` for
+      `CreateVxcFitBasisSet`, on `Orbital_DFT_IBS` and the whole-set twins (`qchem.BasisSet`).  A CD caller can no longer pass a `quad`
+      that is ignored.
+    - One instance per fit, built where the fit is requested.  The user rejected one shared instance: a run makes several Vxc-family
+      fits on different quadratures (the XC δ on `Quadrature()`, the Hartree-route δ on `XCQuadrature()`).
+    - Each family REFUSES, with a To-fix, a recipe lacking what it needs: a δ fit without `quad`, a plane-wave fit without a registry.
 - THE STATED RASTER (lane H's note `laneH-qecompat-b-statedraster-NOTE.md`):
   - The plane-wave block's two fit factories (`PlaneWave_IBS.C` ~466-482) build their `PW_Grid_Evaluator` on `StatedRaster{N}` from the
     registry (`grids->Get(A, B, Ω, N)`) when `statedFFT` is set, on today's alias-free 4m+1 otherwise.
