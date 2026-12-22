@@ -114,6 +114,7 @@ MinimumCheckReading CheckExternalSpin(const Response::Reference& ref, const Resp
 
 namespace
 {
+constexpr const char* kComplexOrbitals="complex orbitals (real -> complex rotations)";   // the widened model of the M5 (b) row
 std::string Rotation(const Response::RotationShare& s)
 {
     std::ostringstream o;
@@ -265,7 +266,9 @@ MinimumCheckReading CheckAndReportRealBlocks(const Response::Reference& ref, con
                                             const Hamiltonian::ResponseKernel<double>& kernel, const RealBlockCheckContext& ctx)
 {
     auto r=CheckMinimum(ref, frame, kernel);
-    ReportMinimumCheck(r, ctx.scope);
+    ReportMinimumCheck(r, ctx.scope+(ctx.complexRotationsSeeOnlyTheirGap
+        ? "; real -> complex rotations: stable by construction where the smallest gap is > 0 (no term sees an imaginary δD; their own row)"
+        : "; real -> complex rotations are not checked: exact exchange or +U sees an imaginary δD (doc/MinimumCheckPlan.md M5 (b))"));
     // THE EXTERNAL CHECK RHF -> UHF (M5 (a)): only on a MINIMUM (at an internal saddle the answer is not the model's ground state, so a
     // widening question is premature; M4 steps first and the re-converged stage is checked again), and only on an UnPolarized run.
     if (!ctx.polarized && r.verdict==MinimumCheckReading::Verdict::Minimum)
@@ -278,7 +281,42 @@ MinimumCheckReading CheckAndReportRealBlocks(const Response::Reference& ref, con
         else
             ReportExternalCheck(CheckExternalSpin(ref, frame, kernel), widened, ctx.externalScope);
     }
+    // THE REAL -> COMPLEX DIRECTION (M5 (b) R1): by construction where no term sees an imaginary δD, at any internal verdict (the gap
+    // diagonal is the state's, saddle or not).  Otherwise the internal row's scope says it is not checked.
+    if (ctx.complexRotationsSeeOnlyTheirGap) ReportComplexByConstruction(SmallestGapRotation(ref), ref.OrbitalRotations().size());
     return r;
+}
+
+std::optional<Response::OrbitalRotation> SmallestGapRotation(const Response::Reference& ref)
+{
+    std::optional<Response::OrbitalRotation> best;
+    for (const auto& rot : ref.OrbitalRotations())
+        if (!best || rot.gap<best->gap) best=rot;
+    return best;
+}
+
+void ReportComplexByConstruction(const std::optional<Response::OrbitalRotation>& soft, size_t rotations)
+{
+    if (!soft)
+    {
+        ReportExternalNotChecked(kComplexOrbitals, "the state has no rotations that move charge (every block full or empty)");
+        return;
+    }
+    const std::string pair=std::format("block {} orbital {} -> {}", soft->block, soft->i, soft->a);
+    const std::string because="no term sees the imaginary part of δD (no exact exchange, no +U): an imaginary rotation's δD is antisymmetric "
+                              "and carries no density, so J and a semilocal XC answer zero and the real -> complex Hessian is its gap diagonal";
+    report::json detail={{"widened",kComplexOrbitals},{"verdict", soft->gap>0.0 ? "stable by construction" : "not claimed"},
+                         {"minGap",soft->gap},{"rotations",(long)rotations},
+                         {"soft",{{"block",(long)soft->block},{"i",(long)soft->i},{"a",(long)soft->a}}}};
+    if (soft->gap>0.0)
+        Report("MinimumCheckExternal", std::format("STABLE BY CONSTRUCTION against {}: the lowest eigenvalue over its rotations is the smallest "
+                                                   "gap, {:.4e} Ha ({})", kComplexOrbitals, soft->gap, pair),
+               Verdict::Choose, because, std::nullopt, detail);
+    else
+        Report("MinimumCheckExternal", std::format("NOT claimed stable against {}: the smallest gap is {:.4e} Ha ({}), at or below zero",
+                                                   kComplexOrbitals, soft->gap, pair),
+               Verdict::Warn, because+"; a gap at or below zero (a degenerate frontier, a held or non-aufbau fill) is the internal check's "
+               "business, never stable by construction", std::nullopt, detail);
 }
 
 SaddleStep SearchAlongSoftDirection(const std::function<double(double)>& energyAt, size_t kick)

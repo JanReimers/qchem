@@ -140,6 +140,11 @@ struct RealBlockCheckContext
     bool        everyTermAnswersASpinResolvedDelta=true;  //!< false: the external check files "not checked", with why
     std::string scope;                                    //!< the internal row's scope (what was checked, and what was not)
     std::string externalScope;                            //!< the external row's scope
+    //! THE REAL -> COMPLEX DIRECTION (M5 (b) R1): true when NO term responds to an imaginary δD -- no exact exchange and no +U.  An imaginary
+    //! rotation κ = iθ gives an ANTISYMMETRIC imaginary δD, which carries no density (ρ, ∇ρ and τ see only D's symmetric part in a real
+    //! basis), so J and a semilocal XC answer zero to it and the real -> complex Hessian IS its gap diagonal: λ_min = the smallest gap.
+    //! False (HF, a hybrid, +U): K and the +U occupations see Im D, and the row says the direction is not checked yet.
+    bool        complexRotationsSeeOnlyTheirGap=false;
 };
 MinimumCheckReading CheckAndReportRealBlocks(const Response::Reference& ref, const Response::OrbitalFrame<double>& frame,
                                             const Hamiltonian::ResponseKernel<double>& kernel, const RealBlockCheckContext& ctx);
@@ -147,6 +152,14 @@ MinimumCheckReading CheckAndReportRealBlocks(const Response::Reference& ref, con
 //! \brief M4's LINE SEARCH along a saddle's soft direction, shared by every kind that steps: E(t) = E0 + λ_min t² + O(t³) falls, so t doubles
 //! from \c kFirstTrial while E keeps falling (a HOMO <-> LUMO swap sits near t = π/√(2w)), then the vertex of the parabola through the best
 //! trial and its neighbours, kept only if it is lower still.  \a energyAt(t) is the kind's energy of the rotated density.
+//! \brief POLICY MinimumCheckExternal toward complex orbitals (M5 (b) R1), when no term responds to an imaginary δD
+//! (\c RealBlockCheckContext::complexRotationsSeeOnlyTheirGap): λ_min over the real -> complex rotations is the smallest gap ε_a - ε_i over
+//! \a ref's rotations (scaled variables).  STABLE BY CONSTRUCTION only when that gap is > 0 (verdict Choose).  A gap at or below zero (a
+//! degenerate frontier, a held or non-aufbau fill) is never called stable (Warn): a negative gap is the internal check's business.
+//! \a soft: the rotation with the smallest gap (\c SmallestGapRotation; \c nullopt: no rotation moves charge), of \a rotations in all.
+void ReportComplexByConstruction(const std::optional<Response::OrbitalRotation>& soft, size_t rotations);
+//! \brief The \a ref rotation with the smallest gap (the real -> complex λ_min when no term sees an imaginary δD); \c nullopt with no rotations.
+std::optional<Response::OrbitalRotation> SmallestGapRotation(const Response::Reference& ref);
 SaddleStep SearchAlongSoftDirection(const std::function<double(double)>& energyAt, size_t kick);
 
 //! \brief POLICY MinimumCheckStep (M4): the stage stepped off the saddle \a r along its soft rotation by \a step and runs again (verdict
