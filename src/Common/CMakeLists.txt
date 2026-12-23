@@ -17,6 +17,7 @@ target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Strings.C
     Json.C                                # the ONE owner of nlohmann/json (BlazeCore.C pattern)
     Reporting.C
+    FormatGuard.C                 # the stream-format RAII guard (the Reporting split R1)
     Parallel.C
     Diagnostics.C
     HDF5.C

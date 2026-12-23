@@ -19,6 +19,7 @@ import qchem.Orbitals;                               // Orbital, Orbitals
 import qchem.Types;                                  // Vector3D / rvec3_t
 import qchem.BasisSet.Conditioning;                  // ReportConditioning
 import qchem.Reporting;                              // report:: run sink + the scf-section writer
+import qchem.FormatGuard;   // FormatGuard
 import qchem.SCFRecipeReport;                        // ReportSCFRecipe: the `scf` header every facade files (V-FACADE-PARITY)
 import qchem.SCFRecipe;                              // ReportRecipe: the recipe policy's row
 import qchem.DegenerateFillReport;                   // the `choose` row for a kT = 0 fill of a partly filled degenerate level
@@ -875,7 +876,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
     const auto* ladder=dynamic_cast<const BasisSet::Radial::CoulombFitLadder*>(BasisView());
     const bool  dunlap=itsGrids.coulomb.fit==H::CoulombFit::Auxiliary;
     const std::string tag="[atom pilot] ";
-    report::FormatGuard keep(std::cout);
+    qchem::FormatGuard keep(std::cout);
     // ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4, lane B 2026-12-03): the grid pilot is `gridPilot` in every facade (it was atomPilot /
     // xcMeshPilot / rasterPilot), with `sizes` saying which grid it sizes, so a reader finds it under one key.
     rpt::Section pilot("gridPilot");

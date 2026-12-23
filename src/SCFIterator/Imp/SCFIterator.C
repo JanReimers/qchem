@@ -16,6 +16,7 @@ import qchem.Orbitals;            // TOrbitals<U>: AdoptConvergedOrbitals instal
 
 import qchem.Hamiltonian;
 import qchem.Reporting;             // report::Timed -- the SCF loop's own buckets (ParallelAndOraclePlan 1.1)
+import qchem.FormatGuard;   // FormatGuard
 import qchem.SCFCap;                // ReportSCFCapHit: an SCF that ends at its cap (the test mains fail on it)
 import qchem.Energy;
 import qchem.ChargeDensity;
@@ -684,7 +685,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                 const double gate=itsAccelerator->DirectMinEngageGate();
                 const double fd=FDRefreshedAt(&working).worstBlock;   // the engage gate's own measure, the worst block's
                 qchem::report::Set("restoredFirstOutputFD", fd);
-                qchem::report::FormatGuard keep(cout);
+                qchem::FormatGuard keep(cout);
                 cout << "[restored stage] iteration 1 [F,D] measured at its first output D_out: " << std::scientific << std::setprecision(3) << fd
                      << " against the direct minimiser's engage gate " << gate;
                 if (fd>=gate)
@@ -793,7 +794,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (useTaylor && qchem::Diagnostics::Enabled("energy_taylor"))
         {
             const double EKS=TotalEnergy(itsCD.get()).GetTotalEnergy(), ET=eb.GetTotalEnergy();
-            qchem::report::FormatGuard keep(cout);
+            qchem::FormatGuard keep(cout);
             cout << "[energy_taylor] it " << itsIterationCount << std::setprecision(15) << " E_T " << ET << " E_KS " << EKS
                  << std::scientific << std::setprecision(6) << " gap " << std::fabs(ET-EKS) << " step " << eb.Diagnostic("TaylorStep")
                  << std::defaultfloat << endl;
@@ -829,7 +830,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             const double roundoff=FD;
             const SCFAccelerators::FDReading r=FDRefreshedAt(itsCD.get());
             FD=r.perOccupied; FDmax=r.worstBlock;
-            qchem::report::FormatGuard keep(cout);
+            qchem::FormatGuard keep(cout);
             cout << "[exact resume] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD;
             if (roundoff!=0.0) cout << " (the accelerator read " << roundoff << ": F[D_in] against the restored orbitals, roundoff when they are F[D_in]'s own)";
             else               cout << " (the accelerator took this row as a seed row: no error read)";
@@ -848,7 +849,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         {
             const SCFAccelerators::FDReading r=FDRefreshedAt(itsCD.get());
             FD=r.perOccupied; FDmax=r.worstBlock;
-            qchem::report::FormatGuard keep(cout);
+            qchem::FormatGuard keep(cout);
             cout << "[F,D] iteration " << itsIterationCount << ": the accelerator (" << itsAccelerator->Tag() << ") computed none on this "
                  << "row, which meets every other gate: measured at D_out " << std::scientific << std::setprecision(3) << FD << endl;
         }
@@ -968,7 +969,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (itsConverged && rowFloor && rowFloor->FloorGoverns(*ipar.MinFD))
         {
             itsFDFloorAtStop=rowFloor;
-            qchem::report::FormatGuard keep(cout);
+            qchem::FormatGuard keep(cout);
             cout << "  converged at floor: [F,D] " << std::scientific << std::setprecision(3) << FD << ", floor " << rowFloor->Floor()
                  << ", MinFD " << *ipar.MinFD << "  (floor = transform " << rowFloor->rigorousT << " x " << std::defaultfloat << rowFloor->etaT
                  << ")" << endl;
@@ -979,7 +980,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (rowFloor && !itsContractionFloorSaid && rowFloor->ContractionMayFloorAbove(*ipar.MinFD))
         {
             itsContractionFloorSaid=true;
-            qchem::report::FormatGuard keep(cout);
+            qchem::FormatGuard keep(cout);
             cout << "  [F,D] J/K roundoff may hold [F,D] near " << std::scientific << std::setprecision(3) << rowFloor->IndicativeContractionFloor()
                  << " (bound " << rowFloor->rigorousJK << " x indicative " << std::defaultfloat << rowFloor->etaJKIndicative << std::scientific
                  << "), above the gate " << rowFloor->Gate(*ipar.MinFD) << ": reported, not gating" << endl;
@@ -1051,7 +1052,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         }
         if (ipar.Verbose)
         {
-            qchem::report::FormatGuard keep(cout);
+            qchem::FormatGuard keep(cout);
             cout << "[energy] final E_KS[D_out] = " << std::defaultfloat << std::setprecision(13) << E << "  (the trace's first-order E_T: |E_T - E_KS| = "
                  << std::scientific << std::setprecision(2) << std::fabs(ET-E) << " Ha, second order)" << endl;
         }
@@ -1071,7 +1072,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     qchem::report::Set("fdAtStop", FD);
     qchem::report::Set("fdMaxAtStop", FDmax);
     {
-        qchem::report::FormatGuard keep(cout);
+        qchem::FormatGuard keep(cout);
         cout << "[F,D] at stop: " << std::scientific << std::setprecision(3) << FD << " per occupied orbital (the gate's), " << FDmax
              << " worst block" << endl;
     }
@@ -1095,7 +1096,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     nprec-=ndigits;
     if (ipar.Verbose)
     {
-        qchem::report::FormatGuard keep(cout);
+        qchem::FormatGuard keep(cout);
         cout << "----------------------------------------------------------------------------------------------------------" << endl;
         // cout << "ndigits=" << ndigits << " nprec=" << nprec << endl;
         cout << "Energy    Breakdown  "
@@ -1344,7 +1345,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // below moves the orbitals again), so it changes no number; it costs a Fock build and an energy per point.
     if (onFD && qchem::Diagnostics::Enabled("gdm_fdscan"))
     {
-        qchem::report::FormatGuard keep(std::cout);
+        qchem::FormatGuard keep(std::cout);
         std::cout << "[gdm scan] [F,D](0)=" << std::scientific << setprecision(3) << G0 << "  kappa=" << itsStepCurvature
                   << "  floorMemory=" << itsFloorMemoryT << std::endl;
         for (double ts : {2.0, 1.5, 1.0, 0.75, 0.5, 0.375, 0.25, 0.125, 0.0625})
@@ -1388,7 +1389,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
                 best=NanMin(best,Gt);   // on the floor path best is the lowest [F,D] tried: the STALLED test below reads it
                 if (trace)
                 {
-                    qchem::report::FormatGuard keep(std::cout);
+                    qchem::FormatGuard keep(std::cout);
                     std::cout << "[gdm] floor trial t=" << std::scientific << setprecision(2) << t << "  [F,D](t)/[F,D](0)=" << Gt/G0 << std::endl;
                 }
                 if (Gt<G0) { found=true; break; }
@@ -1403,7 +1404,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         // apart by eye, which is why the number is printed and not just the verdict.
         if (trace)
         {
-            qchem::report::FormatGuard keep(std::cout);
+            qchem::FormatGuard keep(std::cout);
             std::cout << "[gdm] " << (found ? "DESCENT " : "FALLBACK") << " t=" << std::scientific << setprecision(2)
                       << t << " k=" << k << (onFD ? "  best [F,D]/[F,D](0)=" : "  best(Et-E0)=") << (onFD ? best/G0 : best-E0) << "  (from t0=" << t0 << ", kappa=" << itsStepCurvature
                       << ", floor " << floorFD << ")" << std::endl;
@@ -1538,7 +1539,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
                 }
                 if (trace)
                 {
-                    qchem::report::FormatGuard g(std::cout);
+                    qchem::FormatGuard g(std::cout);
                     std::cout << "[gdm] [F,D] LINE MINIMUM  t " << std::scientific << setprecision(2) << t << " -> " << rA << ",  t " << tB
                               << " -> " << rB;
                     if (std::isfinite(tS)) std::cout << ",  vertex t " << tS << " -> " << rS;
@@ -1558,7 +1559,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             const double E2=lineEnergy();
             if (trace)
             {
-                qchem::report::FormatGuard g(std::cout);
+                qchem::FormatGuard g(std::cout);
                 std::cout << "[gdm] MEMORY probe 2t=" << std::scientific << setprecision(2) << 2.0*t << "  E(2t)-E(t)=" << (E2-Et)
                           << (E2<Et ? "  lower: taken (the memory grows)" : "  higher: brackets the line minimum") << std::endl;
             }
@@ -1578,7 +1579,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             }
             if (trace)
             {
-                qchem::report::FormatGuard g(std::cout);
+                qchem::FormatGuard g(std::cout);
                 std::cout << "[gdm] LINE MINIMUM t*=" << std::scientific << setprecision(3) << m.t << (m.ok ? "" : " (parabola refused)")
                           << (keep ? "  taken, E(t*)-E(t)=" : "  FALLBACK to the halving t, E(t*)-E(t)=") << (m.ok ? Es-Et : 0.0) << std::endl;
             }
@@ -1599,7 +1600,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
                 if (halvedOnNoise) { itsENoiseLimited=true; itsUnresolvedDrop=E0-Et; }
                 if (trace)
                 {
-                    qchem::report::FormatGuard g(std::cout);
+                    qchem::FormatGuard g(std::cout);
                     std::cout << "[gdm] UNRESOLVED descent E0-E(t)=" << std::scientific << setprecision(2) << E0-Et << " < "
                               << ResolvedDescentSigmas << " sigmaE " << sigmaE
                               << ": memory and kappa kept" << (halvedOnNoise ? ", [F,D] judges from the next step (it halved on noise)" : "") << std::endl;
@@ -1614,7 +1615,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
                 if (lineMinimum) itsStepCurvature=std::max(1.0, 1.0/t);
                 if (trace)
                 {
-                    qchem::report::FormatGuard g(std::cout);
+                    qchem::FormatGuard g(std::cout);
                     std::cout << "[gdm] memory t0 -> " << std::scientific << setprecision(2) << itsLineMemoryT << ", kappa "
                               << (lineMinimum ? "MEASURED (line minimum) = " : "kept (a halving accept only bounds it) = ")
                               << std::defaultfloat << itsStepCurvature << std::endl;
@@ -2220,7 +2221,7 @@ template <class T> IterationRow tSCFIterator<T>::MakeRow(const SCFParams& ipar, 
 template <class T> void tSCFIterator<T>::DisplayColumns(std::ostream& os, const SCFParams& ipar,
                                                        const IterationTrace& tr) const
 {
-    qchem::report::FormatGuard keep(os);   // every cell sets its own format; the row leaves the stream as it found it
+    qchem::FormatGuard keep(os);   // every cell sets its own format; the row leaves the stream as it found it
     os.setf(ios::fixed,ios::floatfield);
     os << setw(W_ITER) << tr.iteration << " ";            // "#" -- the row's key, not a cell
     for (const auto& c : RowColumns(ipar, tr.idealVirial)) c.value(os,tr);   // the ONE list the observer's row is built from

@@ -5,7 +5,7 @@ module;
 module qchem.PeriodicTable;
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
-import qchem.Reporting;   // FormatGuard
+import qchem.FormatGuard;   // FormatGuard
 
 namespace qchem
 {
@@ -13,7 +13,7 @@ namespace qchem
 
 std::ostream& operator<<(std::ostream& os, const OrbitalRecordSaito& o)
 {
-    qchem::report::FormatGuard keep(os);
+    qchem::FormatGuard keep(os);
     os << std::fixed;
     os << "    " << o.Symbol << " " << std::setw(14) << std::setprecision(11) << o.Energy_HF;
     os << std::fixed;
@@ -24,7 +24,7 @@ std::ostream& operator<<(std::ostream& os, const OrbitalRecordSaito& o)
 
 std::ostream& operator<<(std::ostream& os, const ElementRecordSaito& e)
 {
-    qchem::report::FormatGuard keep(os);
+    qchem::FormatGuard keep(os);
     os << e.Symbol << "(" << e.Z << ") " << e.ValConfigString << " " << e.Term
     << " E_HF=" << std::setw(14) << std::setprecision(6) << e.Energy_HF
     << " E_DHF=" << std::setw(14) << std::setprecision(6) << e.Energy_DHF

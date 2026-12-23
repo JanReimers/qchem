@@ -21,7 +21,7 @@ import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSetData (the Gaussian re
 import qchem.SCFParams;
 import qchem.SCFAccelerator.Factory;            // SCFAccelerators::Type
 import qchem.Types;
-import qchem.Reporting;                         // report::FormatGuard
+import qchem.FormatGuard;                         // qchem::FormatGuard
 
 using namespace qchem;
 
@@ -43,7 +43,7 @@ OptimizedGeometry Relax(std::shared_ptr<const SolidSetup> setup, const std::stri
     auto r=GeometryOptimizer(*run.surface, *run.map, o).Run();
     EXPECT_TRUE(bool(r)) << what << ": " << (r ? std::string() : r.Error().details);
     if (!r) return {};
-    report::FormatGuard keep(std::cout);
+    qchem::FormatGuard keep(std::cout);
     std::cout<<"[relax] "<<what<<": "<<r->Steps()<<" steps, "<<r->history.size()<<" evaluations"<<std::endl;
     for (const auto& h : r->history)
         std::cout<<"[relax]   "<<std::setw(3)<<h.index<<"  E "<<std::setprecision(10)<<std::fixed<<h.value<<std::defaultfloat

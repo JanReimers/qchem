@@ -3,6 +3,7 @@
 module qchem.BOSurface;
 import std.compat;
 import qchem.Reporting;              // report::Set (the point's row), report::TimingWindow (its breakdown)
+import qchem.FormatGuard;   // FormatGuard
 import qchem.SolidCalculation;       // SolidCalculation, SolidGeometryModel: the solid's instantiation
 import qchem.MoleculeCalculation;    // MoleculeCalculation, MoleculeGeometryModel: the molecule's
 import qchem.SolidGeometryModel;
@@ -129,7 +130,7 @@ template <class Model, class Calc> Outcome<PESPoint, PESFailure> tBOSurface<Mode
         else
         {
             report::Set("carryRefused", moved.Error().why);
-            report::FormatGuard keep(std::cout);
+            qchem::FormatGuard keep(std::cout);
             std::cout<<"["<<itsModel->Kind()<<" session] the previous point's density cannot move onto this point's basis ("
                      <<moved.Error().why<<"): this point starts from the seed"<<std::endl;
             moving.reset();

@@ -14,7 +14,7 @@ module;
 module qchem.Symmetry.Atom.Internal.SphericalQNs;
 import std.compat;
 import qchem.Symmetry.Labels;   // LLabel / JLabel
-import qchem.Reporting; // FormatGuard
+import qchem.FormatGuard; // FormatGuard
 
 using std::cout;
 using std::endl;
@@ -151,7 +151,7 @@ size_t Ωκmj::GetDegeneracy() const
 
 std::ostream& Ωκmj::Write(std::ostream& os) const
 {
-    report::FormatGuard keep(os);
+    qchem::FormatGuard keep(os);
     os << LLabel(static_cast<int>(Getl())) << JLabel(static_cast<int>(std::lround(2.0*Getj()))) << " κ=" << std::setw(2) << κ << " mj={";
     for (double mj:mjs) os << std::fixed << std::setw(4) << std::setprecision(1) << mj << " ";
     os << "}";

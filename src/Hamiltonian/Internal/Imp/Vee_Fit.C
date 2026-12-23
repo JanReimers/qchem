@@ -7,6 +7,7 @@ import qchem.ChargeDensity;
 import qchem.Hamiltonian.Types;
 import qchem.Diagnostics;                      // eh_trace (the first-order energy vs Tr(DV) A/B)
 import qchem.Reporting;                        // report::Timed
+import qchem.FormatGuard;   // FormatGuard
 import qchem.BasisSet.Orbital_DFT_IBS;          // the block's DFT face (what the fitter's physics round takes)
 import qchem.BasisSet.Transition_DFT_IBS;       // the (k+q, k) pair's adjoint gather (the response, R3)
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
@@ -155,7 +156,7 @@ template <class T> void Vee_Fit<T>::GetEnergy(EnergyBreakdown& te,const tDM_CD<T
     if (qchem::Diagnostics::Enabled("eh_trace"))
     {
         const double eTrace=0.5*cd->DM_Contract(this,cd);
-        report::FormatGuard keep(std::cout);
+        qchem::FormatGuard keep(std::cout);
         std::cout << "[E_H A/B] first-order=" << std::setprecision(12) << e << " trace=" << eTrace
                   << " diff=" << e-eTrace << " rel=" << (eTrace!=0.0 ? (e-eTrace)/eTrace : 0.0)
                   << std::endl;

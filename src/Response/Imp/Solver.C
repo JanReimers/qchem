@@ -2,7 +2,7 @@
 module qchem.Response.Solver;
 import std.compat;
 import qchem.NanMax;   // NanMax: the unit-scale guard must not read a NaN dD as zero (D-NAN-SWALLOW-PROD)
-import qchem.Reporting;   // FormatGuard
+import qchem.FormatGuard;   // FormatGuard
 import qchem.Blaze;
 
 namespace qchem::Response
@@ -165,7 +165,7 @@ LinearResponse(const Reference& ref, const OrbitalFrame<T>& frame, const Hamilto
                       << "[krylov]      #   residual" << std::endl;
             kpc.observer=[](const KrylovStep& st)
             {
-                qchem::report::FormatGuard keep(std::cout);
+                qchem::FormatGuard keep(std::cout);
                 std::cout << "[krylov] " << std::setw(6) << st.iteration << "   " << std::scientific << std::setprecision(3)
                           << st.residual << std::defaultfloat << (st.trueResidual ? "   (TRUE, restart)" : "") << std::endl;
             };

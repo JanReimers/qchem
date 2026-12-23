@@ -14,6 +14,7 @@ import qchem.Symmetry.Molecule.SphericalRep;    // SphericalLMultipletRep -- the
 import qchem.Math.Angular;                      // Math::SphericalLMultiplet (the set's m convention)
 import qchem.BasisSet.AtomCentredSet;           // the pseudo-atomic projector functions + the block's overlaps with them
 import qchem.Reporting;                         // the term's own [+U] line (pin 17: contemporaneous)
+import qchem.FormatGuard;   // FormatGuard
 import qchem.Vector3D;                          // norm(rvec3_t) -- the site match
 import qchem.Symmetry.Irrep;                    // Spin, SpinIrreps
 import qchem.Blaze;
@@ -366,7 +367,7 @@ SelectOn(const BasisSet::Orbital_1E_IBS<U>& orb, const std::vector<HubbardManifo
 // The group theory (irreps, projectors, branching, labelling) is Symmetry::IsotypicDecomposition (V1.40).
 std::ostream& WriteSlots(std::ostream& os, const SlotTable& T, double U, const std::vector<double>& Uirrep)
 {
-    report::FormatGuard keep(os);
+    qchem::FormatGuard keep(os);
     for (size_t k=0;k<T.Branches().size();k++)
     {
         const Slot& S=T.Branches()[k];

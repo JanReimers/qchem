@@ -15,6 +15,7 @@ import qchem.SymmetrizeMesh; // MakeInvariantAngularMesh + FoldPointsPeriodic + 
 import qchem.Mesh.XCPolicy;   // AngularRuleMissing: a site with no invariant rule at a degree (an Outcome the Becke climb acts on)
 import qchem.Symmetry.Group; // Symmetry::Frame, TrivialGroup, kAdmissionTolerance (what each mesh forces, pin 30)
 import qchem.Reporting;      // the meshes' fields, one level into the caller's report scope (inert when no run is open)
+import qchem.FormatGuard;   // FormatGuard
 import qchem.Symmetry.Lattice_3D.Fold;   // FlipFixedPointsPeriodic (a Shubnikov fold's m = 0 points)
 import qchem.Matrix3D;                   // Invert (fractional mesh coordinates)
 
@@ -387,7 +388,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
         // translation of the whole crystal -- an exact symmetry -- moves the answer by 56 Ha).
         if (qchem::Diagnostics::Enabled("becke_atoms"))
         {
-            report::FormatGuard keep_(std::cout);
+            qchem::FormatGuard keep_(std::cout);
             size_t nk=0; double wsum=0.0;
             for (size_t q=0; q<nq; q++) if (keep[q]) { ++nk; wsum+=kwt[q]; }
             std::cout<<"[Becke atom] ia="<<ia<<" R=("<<R[ia].x<<","<<R[ia].y<<","<<R[ia].z<<")"
@@ -432,7 +433,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     {
         const double perPt=tot.live>0 ? double(tot.live) : 1.0;   // per LIVE point: the tail drops do no work
         const size_t calls=tot.retest+tot.final_+tot.bound;
-        report::FormatGuard keep_(std::cout);
+        qchem::FormatGuard keep_(std::cout);
         std::cout<<std::setprecision(4)
                  <<"[Becke count] pts="<<tot.pts<<" live="<<tot.live
                  <<" images/pt="<<tot.im/perPt<<" (max "<<tot.imMax<<", layers<="<<tot.layerMax<<")"
