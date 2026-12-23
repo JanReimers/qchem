@@ -34,6 +34,11 @@ void ReportSCFRecipe(const SCFParams& p, const std::string& accelerator, report:
     standard["accelerator"] = accelerator;
     standard["smearingkT"]  = p.SmearingkT;                                    // the smearing WIDTH (kT for Fermi-Dirac)
     if (p.SmearingkT>0.0) standard["smearing"] = p.SmearingFunction().Name();  // which occupation function it is the width of
+    // THE UNITS TRAVEL WITH THE VALUES (Reporting split R4, user ruling 2026-12-23 "Carried with value"): the gates at 2 figures, the
+    // Kerker wavevector in a.u., the smearing width in Ha -- as the leaf's field table printed them, which no longer names SCF fields.
+    for (const char* g : {"minDrho", "minDFD", "minDE", "minFD"}) rpt::AddUnit(standard, g, {"", 2});
+    rpt::AddUnit(standard, "kerkerG0",   {"a.u.", 3});
+    rpt::AddUnit(standard, "smearingkT", {"Ha", 6});
 
     rpt::json advanced;
     advanced["pulayDepth"]      = p.PulayDepth;
@@ -41,6 +46,7 @@ void ReportSCFRecipe(const SCFParams& p, const std::string& accelerator, report:
     advanced["useMOM"]          = p.UseMOM;
     advanced["momStartIter"]    = p.MOMStartIter;
     advanced["momSmearPenalty"] = p.MOMSmearPenalty;
+    rpt::AddUnit(advanced, "momSmearPenalty", {"Ha", 3});
     advanced["guard"]["holePersistence"] = p.Guard.HolePersistence;
     advanced["guard"]["maxReleases"]     = p.Guard.MaxReleases;
     // the threads this SCF runs on, as the run's scope (ScopedWorkerThreads) or the process set them -- every facade files them here

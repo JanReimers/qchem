@@ -163,6 +163,7 @@ inline BasisSet::Gaussian::XCRungFeed XCRungPolicy(XCRungRoute stated, const Bas
         detail["extraB_overR"]=d.cost.relB; detail["extraC_overR"]=d.cost.relC;
         detail["R_seconds_estimate"]=d.R; detail["extraB_seconds_estimate"]=d.R*d.cost.relB; detail["extraC_seconds_estimate"]=d.R*d.cost.relC;
         detail["kappa"]=kXCRungScatterSecondsPerPoint;
+        qchem::report::AddUnit(detail, "kappa", {"",4});   // the display precision travels with the value (Reporting R4)
     }
     Report("XCRungFeed", std::string("the uniform XC feed sees the completion rung as ")+NameOf(d.feed),
            d.warn ? Verdict::Warn : Verdict::Choose, d.why,

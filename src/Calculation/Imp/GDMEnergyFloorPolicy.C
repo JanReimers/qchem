@@ -38,8 +38,8 @@ void ReportFDFloor(const std::optional<SCFAccelerators::FDFloor>& f, const Gate&
        <<" = what a run delivers, SCFAccelerators::TransformFloorEta).  The gate was max(MinFD, floor); a MinFD below the floor would only run to the cap -- "
        <<"To fix this, please state scf.minFD at or above the floor, or contract the core basis";
     Report("FDFloor", decided.str(), Verdict::Warn, why.str(), std::nullopt,
-           {{"floor",f->Floor()},{"minFD",*minFD},{"rigorousTransform",f->rigorousT},{"etaTransform",f->etaT},
-            {"rigorousContraction",f->rigorousJK},{"contractionBounded",f->contractionBounded}});
+           report::WithUnits({{"floor",f->Floor()},{"minFD",*minFD},{"rigorousTransform",f->rigorousT},{"etaTransform",f->etaT},
+                              {"rigorousContraction",f->rigorousJK},{"contractionBounded",f->contractionBounded}}, {{"minFD",{"",2}}}));
 }
 
 void ReportFDFloorContraction(const std::optional<SCFAccelerators::FDFloor>& f, const Gate& minFD)
@@ -54,7 +54,8 @@ void ReportFDFloorContraction(const std::optional<SCFAccelerators::FDFloor>& f, 
        <<"measured on radial Slater/Gaussian/RKB pools with a 50x spread, so it may name a floor up to ~50x too high) that is "<<likely
        <<".  Below it [F,D] may only fluctuate, and the SCF may run to its cap -- To fix this, please state MinFD >= "<<std::setprecision(1)<<likely;
     Report("FDFloorContraction", decided.str(), Verdict::Warn, why.str(), std::nullopt,
-           {{"likelyFloor",likely},{"minFD",*minFD},{"gate",f->Gate(*minFD)},{"rigorousContraction",f->rigorousJK},{"etaIndicative",f->etaJKIndicative}});
+           report::WithUnits({{"likelyFloor",likely},{"minFD",*minFD},{"gate",f->Gate(*minFD)},{"rigorousContraction",f->rigorousJK},{"etaIndicative",f->etaJKIndicative}},
+                             {{"minFD",{"",2}}}));
 }
 
 void ReportFDStopMeasure(const Gate& minFD)
@@ -70,7 +71,8 @@ void ReportFDStopMeasure(const Gate& minFD)
        <<"g sqrt(2 N_occ) of one block, so it held big cells and boxes of molecules tighter (OpenWork row 386, doc/Records/FDIntensive.md).  "
        <<"The default "<<DefaultMinFD<<" is the old 1e-5 over that ratio on a small system (5.7 for Si, 6.3 for H2O)";
     Report("FDStopMeasure", decided.str(), Verdict::Choose, why.str(), std::nullopt,
-           {{"measure","perOccupied"},{"minFD",minFD ? report::json(*minFD) : report::json("off")},{"default",DefaultMinFD},{"stated",bool(minFD) && !isDefault}});
+           report::WithUnits({{"measure","perOccupied"},{"minFD",minFD ? report::json(*minFD) : report::json("off")},{"default",DefaultMinFD},{"stated",bool(minFD) && !isDefault}},
+                             {{"minFD",{"",2}}}));
 }
 
 } // namespace qchem::policy

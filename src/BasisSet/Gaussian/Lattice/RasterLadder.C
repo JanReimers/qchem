@@ -23,6 +23,7 @@ import qchem.Symmetry.StarGroup;                                 // StarGroup: t
 import qchem.Structure;
 import qchem.UnitCell;
 export import qchem.InstanceToken;   // Instance(): which ladder a block collocates through (the k-fold's domain)
+import qchem.Reporting;   // report::Unit: a Decision's facts carry their units (Reporting split R4)
 import qchem.ReciprocalLattice;
 import qchem.Types;
 
@@ -173,6 +174,7 @@ public:
     {
         std::string rule, decided, reason;
         std::vector<std::pair<std::string, double>> facts;   //!< the numbers the rule decided from (the row's detail)
+        std::vector<std::pair<std::string, qchem::report::Unit>> units;   //!< the units of those facts that have one (Reporting split R4)
     };
     //! The decisions, in the order the ladder makes them: L0's cutoff, the completion level, the pair caps, the rasters, the coarse levels.
     //! \pre the DFT tier is on (a built ladder).

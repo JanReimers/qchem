@@ -468,8 +468,11 @@ qchem::report::json CellParameters(const UnitCell& c)
     const Matrix3D<double>& A=c.GetCellMatrix();
     auto col=[&](size_t j){ return A.GetCol(j); };
     auto deg=[](const rvec3_t& u, const rvec3_t& v){ return std::acos(u*v/(norm(u)*norm(v)))*180.0/Pi; };
-    return {{"a",norm(col(1))},{"b",norm(col(2))},{"c",norm(col(3))},
-            {"alpha",deg(col(2),col(3))},{"beta",deg(col(1),col(3))},{"gamma",deg(col(1),col(2))}};
+    // The units travel with the values (Reporting split R4): the leaf's field table labelled any "alpha" an exponent in a.u., so the
+    // angle alpha printed "a.u." and beta, gamma none.
+    return qchem::report::WithUnits({{"a",norm(col(1))},{"b",norm(col(2))},{"c",norm(col(3))},
+                                     {"alpha",deg(col(2),col(3))},{"beta",deg(col(1),col(3))},{"gamma",deg(col(1),col(2))}},
+                                    {{"a",{"bohr",6}},{"b",{"bohr",6}},{"c",{"bohr",6}},{"alpha",{"deg",6}},{"beta",{"deg",6}},{"gamma",{"deg",6}}});
 }
 
 //! \brief THE SYMMETRY SNAP POLICY (user ruling 2026-11-30: "I agree I think we should snap.  99% of time this works towards priority 1

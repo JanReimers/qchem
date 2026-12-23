@@ -4,6 +4,7 @@ module qchem.BOSurface;
 import std.compat;
 import qchem.Reporting;              // report::Set (the point's row), report::TimingWindow (its breakdown)
 import qchem.Timing;      // the timing ledger
+import qchem.Policy;      // policy::RunTimingGroups: the totals a point's timing window sums
 import qchem.FormatGuard;   // FormatGuard
 import qchem.SolidCalculation;       // SolidCalculation, SolidGeometryModel: the solid's instantiation
 import qchem.MoleculeCalculation;    // MoleculeCalculation, MoleculeGeometryModel: the molecule's
@@ -55,7 +56,7 @@ template <class Model, class Calc> Outcome<PESPoint, PESFailure> tBOSurface<Mode
         report::TimingWindow w; const size_t& it;
         ~PointTiming() { w.Report(it); }
     } timing{report::TimingWindow((itsModel->Setup()->opts.label.empty() ? itsModel->Kind() : itsModel->Setup()->opts.label)
-                                  +" point "+std::to_string(++itsPointsRun)), pointIterations};
+                                  +" point "+std::to_string(++itsPointsRun), /*driver*/true, policy::RunTimingGroups()), pointIterations};
 
     // FORCES: the point's own Hamiltonian names what it lacks (GeometryOptimizationPlan §13), and NO SCF is spent finding out: the term
     // set is the SETUP's, the same at every point, so a surface that already holds a point asks THAT one here; the first point is built

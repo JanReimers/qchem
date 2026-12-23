@@ -260,7 +260,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     const Close close;
     // A DRIVER timing window for the whole deck run: its calculations stay quiet (the deck emits ONE `timing` section at its end, below,
     // what scripts/bench greps); a displaced point or a geometry step still reports its own.
-    qchem::report::TimingWindow deckTiming(stem);
+    qchem::report::TimingWindow deckTiming(stem, /*driver*/true, qchem::policy::RunTimingGroups());
     if (kind!=RunKind::Solid)
     {
         RunNonPeriodic(spec, kind, stages, control, out);
