@@ -622,17 +622,35 @@ TEST(DZVP_H2O, HF_TheExternalCheckFindsPySCFsTripletRoot)
     EXPECT_NEAR(d["lambdaMin"].get<double>(), 0.2894759026, 1e-6) << "PySCF's lowest triplet root";
     EXPECT_EQ(d["widened"].get<std::string>(), "Polarized (UHF / UKS)");
 }
-// PBE0 (the molecular default): an UnPolarized XC term has no spin-polarising response yet, so the row says NOT checked and why -- silence
-// would read as stable.
-TEST(DZVP_H2O, TheExternalCheckSaysItIsNotBuiltForAnUnPolarizedXCTerm)
+// PBE0 (the molecular default): the UnPol XC term answers the spin-polarising rotations with f^{σσ'} at ζ = 0 (M5 (a), 2026-12-22), so the
+// row reads STABLE at PySCF's lowest PBE0 triplet root (scripts/m5_external_stability.py, grid level 5).  Our energy agrees with PySCF to
+// ~1e-6 relative (the mesh and fit), so the gate is 1e-5 relative, as the internal PBE0 gate; measured 2.6e-6.
+TEST(DZVP_H2O, TheExternalCheckFindsPySCFsTripletRoot)
 {
     report::ClearGlobal();
     { report::Run run("H2O PBE0"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); ASSERT_TRUE(calc->Converge()); }
     const auto rows=ExternalRows();
     ASSERT_EQ(rows.size(), 1u);
-    EXPECT_EQ(rows[0]["verdict"].get<std::string>(), "warn") << rows[0].dump();
-    EXPECT_EQ(rows[0]["detail"]["verdict"].get<std::string>(), "not checked") << rows[0].dump();
-    EXPECT_NE(rows[0]["reason"].get<std::string>().find("spin-polarising response"), std::string::npos) << rows[0].dump();
+    EXPECT_EQ(rows[0]["verdict"].get<std::string>(), "choose") << rows[0].dump();
+    EXPECT_EQ(rows[0]["detail"]["verdict"].get<std::string>(), "minimum") << rows[0].dump();
+    EXPECT_NEAR(rows[0]["detail"]["lambdaMin"].get<double>(), 0.2723085136, 1e-5*0.2723085136) << "PySCF's lowest PBE0 triplet root";
+}
+// M5 (b) R1: a hybrid's exact exchange sees an imaginary δD (above: no real -> complex row, its scope says not checked); a pure GGA does not,
+// so its real -> complex Hessian is the gap diagonal and the row says STABLE BY CONSTRUCTION at the smallest gap (within an irrep block).
+TEST(DZVP_H2O, PBE_RealToComplexIsStableByConstruction)
+{
+    report::ClearGlobal();
+    { report::Run run("H2O PBE"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::PBE, .molecule={.basis="dzvp"}})).TakeValue(); ASSERT_TRUE(calc->Converge()); }
+    const auto rows=ExternalRows();
+    ASSERT_EQ(rows.size(), 2u) << "RHF -> UHF, then real -> complex";
+    EXPECT_NEAR(rows[0]["detail"]["lambdaMin"].get<double>(), 0.2566183479, 1e-5*0.2566183479) << "PySCF's lowest PBE triplet root";
+    EXPECT_EQ(rows[1]["verdict"].get<std::string>(), "choose") << rows[1].dump();
+    EXPECT_EQ(rows[1]["detail"]["verdict"].get<std::string>(), "stable by construction") << rows[1].dump();
+    std::cout << "[R1] H2O PBE smallest gap " << rows[1]["detail"]["minGap"].get<double>() << " Ha" << std::endl;
+    EXPECT_GT(rows[1]["detail"]["minGap"].get<double>(), 0.1) << "H2O's PBE HOMO-LUMO gap is ~0.2 Ha";
+    const auto in=MinimumCheckRows();
+    ASSERT_EQ(in.size(), 1u);
+    EXPECT_NE(in[0]["reason"].get<std::string>().find("stable by construction"), std::string::npos) << in[0].dump();
 }
 // STRETCHED H2 (the textbook case): RHF is a minimum of the RESTRICTED model at every R, but past the Coulson-Fischer point (~2.3 bohr) a
 // spin-broken UHF state lies lower.  At R = 1.4 the triplet root is +0.2689 (stable); at R = 2.5 it is -0.0527: the run keeps its RHF

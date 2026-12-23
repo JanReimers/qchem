@@ -6,6 +6,9 @@
 #include "gtest/gtest.h"
 import std;
 import qchem.MinimumCheckPolicy;
+import qchem.Policy;
+import qchem.Reporting;
+import qchem.Response;
 import qchem.LASolver.Krylov;
 import qchem.Blaze;
 import qchem.Types;
@@ -125,4 +128,30 @@ TEST(MinimumCheck, TheSolidScreenChecksASmallGapOrAHeldFrontierAndClearsAWideGap
     EXPECT_TRUE (policy::ScreenMinimumCheck(2.0*L, true).check)  << "a held degenerate frontier's gap is an artefact of the fill";
     EXPECT_TRUE (policy::ScreenMinimumCheck(std::numeric_limits<double>::quiet_NaN(), false).check);
     EXPECT_EQ(policy::ScreenMinimumCheck(2.0*L, false).level, L);
+}
+
+// M5 (b) R1: where no term sees an imaginary δD (no exact exchange, no +U) the real -> complex Hessian is the gap diagonal, so its row is
+// STABLE BY CONSTRUCTION only for a smallest gap > 0.  A zero gap (a degenerate frontier) or a negative one (a held or non-aufbau fill) is
+// never called stable: it warns, and the internal check owns it.
+TEST(MinimumCheck, ComplexStabilityByConstructionNeedsAPositiveSmallestGap)
+{
+    auto row=[](std::optional<qchem::Response::OrbitalRotation> soft)
+    {
+        qchem::report::Run run("R1 row");
+        policy::ReportComplexByConstruction(soft, 7);
+        const auto rows=policy::Rows(qchem::report::CurrentRunReport(), "MinimumCheckExternal");
+        EXPECT_EQ(rows.size(), 1u);
+        return rows.empty() ? qchem::report::json{} : rows[0];
+    };
+    const auto stable=row(qchem::Response::OrbitalRotation{.block=1, .a=5, .i=4, .weight=2.0, .gap=0.3});
+    EXPECT_EQ(stable["verdict"], "choose");
+    EXPECT_EQ(stable["detail"]["verdict"], "stable by construction");
+    EXPECT_EQ(stable["detail"]["minGap"].get<double>(), 0.3);
+    for (double gap : {0.0, -0.01})
+    {
+        const auto r=row(qchem::Response::OrbitalRotation{.block=0, .a=3, .i=2, .weight=1.0, .gap=gap});
+        EXPECT_EQ(r["verdict"], "warn") << "gap " << gap;
+        EXPECT_EQ(r["detail"]["verdict"], "not claimed") << "gap " << gap;
+    }
+    EXPECT_EQ(row(std::nullopt)["detail"]["verdict"], "not checked") << "no rotation moves charge: nothing to judge";
 }

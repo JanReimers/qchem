@@ -164,17 +164,17 @@ template <class T> std::unique_ptr<const TermResponse<T>> GGALinearisation<T>::F
     // δρ_σ and δ∇ρ_σ at my points (complex on a Bloch run, real for a molecule's q = 0 pair).
     vec_t<T> drho[2];
     std::array<vec_t<T>,3> dgrad[2];
-    if (itsGroup==SpinGroup::Polarized)
+    // A spin-RESOLVED δ on an UnPolarized term (the spin-polarising response, doc/MinimumCheckPlan.md M5 (a)) is sampled per channel, as a
+    // Polarized term samples it: the kernel is libxc's POLARIZED f at ζ = 0 (Libxc_GGA::EvaluateKernel always calls the polarized functional),
+    // so its spin-flip combinations act on δρ↑ = -δρ↓, δ∇ρ↑ = -δ∇ρ↓.
+    const bool spinResolvedDelta = itsGroup==SpinGroup::Polarized || (delta.Channel(Spin::Up) && delta.Channel(Spin::Down));
+    if (spinResolvedDelta)
     {
         drho[0]=itsPeriodic->Sample(delta, Spin::Up);   drho[1]=itsPeriodic->Sample(delta, Spin::Down);
         dgrad[0]=itsPeriodic->SampleGradient(delta, Spin::Up); dgrad[1]=itsPeriodic->SampleGradient(delta, Spin::Down);
     }
     else
     {
-        // A spin-RESOLVED δ on an UnPolarized term: refused, as tVxc_DFT's LDA response (doc/MinimumCheckPlan.md M5 (a)).
-        if (delta.Channel(Spin::Up) && delta.Channel(Spin::Down))
-            throw std::logic_error("tVxc_DFT_GGA: a spin-resolved transition density on an UnPolarized XC term (the spin-polarising response) "
-                                   "is not built yet");
         drho[0]=0.5*itsPeriodic->Sample(delta, Spin::None); drho[1]=drho[0];
         dgrad[0]=itsPeriodic->SampleGradient(delta, Spin::None);
         for (auto& c : dgrad[0]) c*=0.5;
