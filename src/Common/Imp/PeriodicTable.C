@@ -47,17 +47,6 @@ static OrbitalRecordSaito ReadOrbital(nlohmann::json& j)
 
 namespace { constexpr size_t nobleGasZ[]={2,10,18,36,54,86,118}; }   // a constant: was a mutable namespace-scope std::set
 
-// Relativistic orbital labels in physical (n,l,j) order, matching doc/DHF_GS_Energies_rel.json.
-const std::vector<std::string> theDHFOrbitalLabels({
-    "1s+",
-    "2s+", "2p-", "2p+",
-    "3s+", "3p-", "3p+", "3d-", "3d+",
-    "4s+", "4p-", "4p+", "4d-", "4d+", "4f-", "4f+",
-    "5s+", "5p-", "5p+", "5d-", "5d+", "5f-", "5f+",
-    "6s+", "6p-", "6p+", "6d-", "6d+",
-    "7s+",
-});
-
 #ifndef COMMON_DATA_PATH
 #error "COMMON_DATA_PATH must be defined by CMake"
 #endif
@@ -176,7 +165,8 @@ PeriodicTableSaito::PeriodicTableSaito()
             braggSlater[Z]=r.template get<double>()/kAngstromPerBohr;
         }
     }
-    // Read in relativistic DHF data (total energy + spin-orbit split orbital eigenvalues).
+    // Read in the relativistic DHF total energies.  (The file also holds the spin-orbit split orbital eigenvalues; nothing read them, so
+    // their record and accessor went in the module review of qcCommon, 2026-12-23.)
     {
         std::ifstream file(common_data_dir() / "DHF_GS_Energies_rel.json");
         if (!file) throw std::runtime_error("PeriodicTable: cannot open "+(common_data_dir() / "DHF_GS_Energies_rel.json").string());
@@ -187,12 +177,6 @@ PeriodicTableSaito::PeriodicTableSaito()
             size_t Z=jse["Z"].template get<size_t>();
             ElementRecordSaito& e=elements[Z-1];
             e.Energy_DHF=jse["TE_rel"].template get<double>();
-            for (const std::string& label:theDHFOrbitalLabels)
-            {
-                const auto& val=jse[label];
-                if (val.is_null()) continue;
-                e.DHFOrbitals.push_back({label,val.template get<double>()});
-            }
         }
     }
 
@@ -203,6 +187,24 @@ const PeriodicTableSaito& thePeriodicTable()
     static const PeriodicTableSaito theTable;   // loaded once, on first use
     return theTable;
 }
+
+// THE ACCESSORS (bodies out of the interface, module review of qcCommon: a body edit rewrote the BMI every importer reads).
+const ElementRecordSaito& PeriodicTableSaito::get(size_t Z) const
+{
+    if (Z<1 || Z>elements.size())
+        throw std::out_of_range("PeriodicTable: Z="+std::to_string(Z)+" is not an element of the table (1.."
+                                +std::to_string(elements.size())+"; GetZ gives 0 for an unknown symbol)");
+    return elements[Z-1];
+}
+std::string        PeriodicTableSaito::GetSymbol              (size_t Z) const {return get(Z).Symbol;}
+size_t             PeriodicTableSaito::GetNumElements         ()         const {return elements.size();}
+double             PeriodicTableSaito::GetEnergyHF            (size_t Z) const {return get(Z).Energy_HF;}
+double             PeriodicTableSaito::GetEnergyDFT           (size_t Z) const {return get(Z).Energy_DFT;}
+double             PeriodicTableSaito::GetEnergyDHF           (size_t Z) const {return get(Z).Energy_DHF;}
+double             PeriodicTableSaito::GetNumUnpairedElectrons(size_t Z) const {return get(Z).NUnpaired;}
+int                PeriodicTableSaito::GetMaxL                (size_t Z) const {return get(Z).MaxL;}
+const size_t*      PeriodicTableSaito::GetValanceConfiguration(size_t Z) const {return &(get(Z).ValConfig[0]);}
+const std::string& PeriodicTableSaito::GetFirstCationConfiguration(size_t Z) const {return get(Z).FirstCationConfig;}
 
 size_t PeriodicTableSaito::GetZ(const std::string& symbol) const
 {

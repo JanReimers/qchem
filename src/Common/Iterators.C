@@ -1,4 +1,7 @@
-// File: Iterators.H  helps class to support range based iteration
+// File: Common/Iterators.C  Range-based iteration over a container with indexed read access.
+//! \file
+//! \brief qchem.Iterators: a generic forward iterator over any container with \c operator[](size_t), and \c Iterate<D>, which
+//! walks the elements as their \c D face (\c RequireFace: an element that is not a \c D says which element).
 export module qchem.Iterators;
 import std.compat;
 import qchem.FaceMissing;   // RequireFace: Iterate<D> over an element that is not a D says which element

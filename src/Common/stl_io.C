@@ -1,4 +1,9 @@
-// File: Common/stl_io.C
+// File: Common/stl_io.C  Write/read a container's size and elements, and print a vector or a list.
+//! \file
+//! \brief qchem.stl_io: \c Write / \c Read of a container's size and data, and a generic \c operator<< for a vector or a list.
+//!
+//! The \c operator<< sits in the GLOBAL namespace, so argument-dependent lookup reaches it from any namespace (kept there: moving it
+//! risks lookup for no gain, user 2026-12-22, module review of qcCommon step 7 #9).
 export module qchem.stl_io;
 import std.compat;
 
