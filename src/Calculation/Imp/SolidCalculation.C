@@ -1000,7 +1000,8 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             const auto v=policy::JudgePairRoutingNearNull(in, [&](double eps)
             {
                 L3::GPWParams p=base; p.tol.pairRoutingEps=eps;
-                return L3::PredictRasterLadderSizes(lat, itsImp->mol, p).ecut;
+                const auto z=L3::PredictRasterLadderSizes(lat, itsImp->mol, p);
+                return policy::RoutingPlan{z.ecut, z.routingFloor};
             }, [](const policy::PrimitivePairClass& c, double eps){ return BasisSet::Gaussian::SpectralReach(c.p, c.L, eps); });
             const policy::PairRoutingAction act=policy::ActionFor(in, S.recipe.has_value());
             policy::ReportPairRoutingNearNull(in, v, act);

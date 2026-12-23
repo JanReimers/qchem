@@ -22,8 +22,15 @@
 //      WHY NOT THE PLAN: the plan's coarse end is set by the most diffuse pair alone (2 alpha_min), so it misses a pair that changes level
 //      INSIDE an unchanged plan -- Li bcc TZV2P + d0.0725 + f0.127 (OpenWork §3A, the routing row, 2026-12-22): the same two levels at both
 //      tolerances, while its f x diffuse-s pairs sat on the coarse one and the Fitted Hartree's quotient read -33.6 Ha at lambda 2.45e-6.
-//      NOT MODELLED: the field floor a raster-XC ladder adds (RasterFields::HartreeXC); it seats both tolerances' pairs alike or not at all,
-//      so ignoring it can only report a move the floor would hide (conservative).  The default Becke-XC ladder has no floor.
+//      THE FIELD FLOOR (lane H 2026-12-23, OpenWork §3A, the over-trigger row): a raster-XC ladder (RasterFields::HartreeXC) seats no pair
+//      below \c RoutingFieldFloor (~2/3 of the reference level), so every pair sits on the reference or finer at either tolerance.  Each
+//      pair is routed at max(reach, the plan's floor), as the router does, so the check can never report a move the floor hides.  The
+//      Becke-XC ladder (HartreeOnly) has no floor.
+//      NOT MODELLED: whether a moved pair carries anything.  Si Gamma LDA switches (7.81e-5 -> 4.22e-5) because s0.7 x p0.16 (p 0.86, L 1)
+//      really moves from the 20 Ha reference to the 40 Ha rung -- the router agrees, instrumented 2026-12-23 -- yet the energy is
+//      bit-identical: at Gamma diamond's occupied states are Gamma1 (s) and Gamma25' (p), so every s x p density element is zero by
+//      symmetry, and under imposition s and p sit in different blocks.  Telling such a pair apart needs the imposition's blocks; the
+//      cost of not doing so is one setup rebuild (OpenWork §3A, the over-trigger row).
 // A STATED pairRoutingEps always wins: its row says "stated, not judged".
 export module qchem.PairRoutingNearNullPolicy;
 import std.compat;
@@ -71,6 +78,13 @@ struct PairRoutingNearNullInputs
     std::vector<PrimitivePairClass> pairs;   //!< the basis's distinct primitive pairs, each routed at both tolerances
 };
 
+//! A level plan at one routing tolerance, as the router reads it: the ladder's density levels and the field floor no pair is seated below.
+struct RoutingPlan
+{
+    std::vector<double> levels;          //!< the density levels (Ha, reference first, the completion rung last)
+    double              floor = 0.0;     //!< the router's field floor (Ha, \c RoutingFieldFloor; 0 = none)
+};
+
 //! What the rule decided, with every number that decided it (the row's detail).
 struct PairRoutingNearNullVerdict
 {
@@ -78,6 +92,7 @@ struct PairRoutingNearNullVerdict
     double              bound        = 0.0;     //!< NearNullRoutingEps at the calibrations (the rigorous formula's value)
     double              epsRef       = 0.0;     //!< min(epsRun, bound): the reference the run is checked against
     std::vector<double> levelsRun, levelsRef;   //!< each plan's density levels (Ha, reference first, the completion rung last)
+    double              floorRun = 0.0, floorRef = 0.0;   //!< each plan's field floor (Ha; 0 = none)
     std::vector<double> onlyRun, onlyRef;       //!< levels one plan has and the other lacks (reported; the pairs decide)
     size_t              nPairs       = 0;       //!< the primitive pairs routed
     size_t              nMoved       = 0;       //!< of them, those whose level differs at eps_ref
@@ -91,11 +106,11 @@ struct PairRoutingNearNullVerdict
 //! \pre \a levels non-empty.
 double RoutedLevel(double reach, const std::vector<double>& levels);
 
-//! \brief POLICY PairRoutingNearNull, the judge (pure: \a levelsAt is the ladder's level plan at a routing tolerance, the facade's
-//! \c PredictRasterLadderSizes; \a reachAt a pair's spectral reach at a tolerance, the facade's \c SpectralReach).  Nothing is built or
-//! switched.
+//! \brief POLICY PairRoutingNearNull, the judge (pure: \a planAt is the ladder's level plan and field floor at a routing tolerance, the
+//! facade's \c PredictRasterLadderSizes; \a reachAt a pair's spectral reach at a tolerance, the facade's \c SpectralReach).  Each pair is
+//! routed at max(reach, floor) by \c RoutedLevel, as the router does.  Nothing is built or switched.
 PairRoutingNearNullVerdict JudgePairRoutingNearNull(const PairRoutingNearNullInputs& in,
-                                                    const std::function<std::vector<double>(double)>& levelsAt,
+                                                    const std::function<RoutingPlan(double)>& planAt,
                                                     const std::function<double(const PrimitivePairClass&, double)>& reachAt);
 
 //! What the facade does with a verdict that would switch.

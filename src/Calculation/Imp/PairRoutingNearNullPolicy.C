@@ -37,6 +37,8 @@ std::vector<double> Missing(const std::vector<double>& a, const std::vector<doub
     return out;
 }
 
+std::string Floor(double f) {return f>0.0 ? std::format("{:.4g} Ha", f) : std::string("none");}
+
 std::string Levels(const std::vector<double>& e)
 {
     if (e.empty()) return "none";
@@ -55,7 +57,7 @@ double RoutedLevel(double reach, const std::vector<double>& levels)
 }
 
 PairRoutingNearNullVerdict JudgePairRoutingNearNull(const PairRoutingNearNullInputs& in,
-                                                    const std::function<std::vector<double>(double)>& levelsAt,
+                                                    const std::function<RoutingPlan(double)>& planAt,
                                                     const std::function<double(const PrimitivePairClass&, double)>& reachAt)
 {
     PairRoutingNearNullVerdict v;
@@ -65,22 +67,24 @@ PairRoutingNearNullVerdict JudgePairRoutingNearNull(const PairRoutingNearNullInp
     v.judged=true;
     v.bound =NearNullRoutingEps(in.lambdaMin, kNearNullGapScale, kNearNullOperatorScale);
     v.epsRef=std::min(in.epsRun, v.bound);
-    v.levelsRun=levelsAt(in.epsRun);
-    v.levelsRef=v.epsRef==in.epsRun ? v.levelsRun : levelsAt(v.epsRef);
+    const RoutingPlan run=planAt(in.epsRun);
+    const RoutingPlan ref=v.epsRef==in.epsRun ? run : planAt(v.epsRef);
+    v.levelsRun=run.levels;  v.floorRun=run.floor;
+    v.levelsRef=ref.levels;  v.floorRef=ref.floor;
     v.onlyRun=Missing(v.levelsRun, v.levelsRef);
     v.onlyRef=Missing(v.levelsRef, v.levelsRun);
-    // THE PAIR CHECK: each pair on its own level at both tolerances, each on its own plan.
+    // THE PAIR CHECK: each pair on its own level at both tolerances, each on its own plan, never below that plan's field floor.
     v.nPairs=in.pairs.size();
     double worstStep=0.0;
     if (!v.levelsRun.empty() && !v.levelsRef.empty())
         for (const PrimitivePairClass& c : in.pairs)
         {
-            const double run=RoutedLevel(reachAt(c, in.epsRun), v.levelsRun);
-            const double ref=v.epsRef==in.epsRun ? run : RoutedLevel(reachAt(c, v.epsRef), v.levelsRef);
-            if (std::abs(run-ref)<=1e-9*std::max(run, ref)) continue;
+            const double atRun=RoutedLevel(std::max(reachAt(c, in.epsRun), v.floorRun), v.levelsRun);
+            const double atRef=v.epsRef==in.epsRun ? atRun : RoutedLevel(std::max(reachAt(c, v.epsRef), v.floorRef), v.levelsRef);
+            if (std::abs(atRun-atRef)<=1e-9*std::max(atRun, atRef)) continue;
             v.nMoved++;
-            const double step=ref/run;
-            if (step>worstStep) { worstStep=step; v.worst=c; v.worstRun=run; v.worstRef=ref; }
+            const double step=atRef/atRun;
+            if (step>worstStep) { worstStep=step; v.worst=c; v.worstRun=atRun; v.worstRef=atRef; }
         }
     v.wouldSwitch=v.nMoved>0;
     return v;
@@ -111,6 +115,7 @@ void ReportPairRoutingNearNull(const PairRoutingNearNullInputs& in, const PairRo
     detail["bound"]=v.bound;                 detail["epsRef"]=v.epsRef;
     detail["gapScale"]=kNearNullGapScale;    detail["operatorScale"]=kNearNullOperatorScale;
     detail["levelsRun"]=v.levelsRun;         detail["levelsRef"]=v.levelsRef;
+    detail["floorRun"]=v.floorRun;           detail["floorRef"]=v.floorRef;
     detail["onlyRun"]=v.onlyRun;             detail["onlyRef"]=v.onlyRef;
     detail["nPairs"]=v.nPairs;               detail["nMoved"]=v.nMoved;
     if (v.nMoved>0) detail["worstMoved"]={{"p",v.worst.p},{"L",v.worst.L},{"levelRun",v.worstRun},{"levelRef",v.worstRef}};
@@ -120,8 +125,9 @@ void ReportPairRoutingNearNull(const PairRoutingNearNullInputs& in, const PairRo
         "kNearNullGapScale and kNearNullOperatorScale, the setup's stand-ins for the run's own), so eps_ref = min(eps_run {:.3g}, {:.3g}) = {:.3g}",
         in.lambdaMin, kNearNullGapScale, kNearNullOperatorScale, v.bound, in.epsRun, v.bound, v.epsRef);
     const std::string plans=std::format("the ladder's levels at eps_run: {}; at eps_ref: {} (the most diffuse pair product 2 alpha_min {:.4g} "
-        "bohr^-2 sets the coarsest level a plan keeps); each of the basis's {} distinct primitive pairs routed at both, on its own spectral "
-        "reach SpectralReach(p, L, eps): {} change level", Levels(v.levelsRun), Levels(v.levelsRef), in.pairMin, v.nPairs, v.nMoved);
+        "bohr^-2 sets the coarsest level a plan keeps); the router's field floor (RoutingFieldFloor: no pair seated below it) at eps_run: {}; "
+        "at eps_ref: {}; each of the basis's {} distinct primitive pairs routed at both, on max(its own spectral reach SpectralReach(p, L, eps), "
+        "the floor): {} change level", Levels(v.levelsRun), Levels(v.levelsRef), in.pairMin, Floor(v.floorRun), Floor(v.floorRef), v.nPairs, v.nMoved);
     const std::string worst = v.nMoved==0 ? std::string("")
         : std::format(" (the largest step: p {:.4g} bohr^-2, L {}, from {:.4g} to {:.4g} Ha)", v.worst.p, v.worst.L, v.worstRun, v.worstRef);
     if (!v.wouldSwitch)

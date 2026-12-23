@@ -1492,8 +1492,8 @@ public:
         // needs, s ecut_0 beta/(2 alpha_max) -- i.e. on the reference or finer.  relFieldSharp >= 0 is the caller's explicit beta;
         // 0 (RasterFields::HartreeOnly, the Becke-XC partner: the raster serves only the smoothing Poisson solve) is no floor at all.
         // MAX not ADD: a diffuse pair times a sharp field is as sharp as the FIELD alone.
-        const double beta  = relFieldSharp>=0.0 ? relFieldSharp : itsPGTol.fieldSharp*MaxExponent();
-        const double floor = beta>0.0 ? kRelSafety()*ecut_L[0]*beta/(2.0*MaxExponent()) : 0.0;
+        const double floor = RoutingFieldFloor(ecut_L[0], RoutingFieldBeta(relFieldSharp, itsPGTol.fieldSharp, MaxExponent()), MaxExponent(),
+                                               kRelSafety());
         const double req = kappa>0.0
             ? kappa*std::max(p, fieldSharpness)
             : std::max(itsRouteReach(p, deg), floor);   // = SpectralReach(p, deg, PairRoutingEps(itsPGTol))
