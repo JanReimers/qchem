@@ -603,8 +603,8 @@ template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::AdjointDenseT(c
 // MY integral, so it belongs beside its adjoint, and having the two GEMMs in one file is also where the
 // shared BLAS-dispatch reasoning above belongs.  Threaded by OUTPUT BLOCK -- row g depends on row g alone,
 // so the result is bit-identical at any thread count.  Opt-in via QCHEM_OPENMP_THREADS (qchem.Parallel).
-// The two forwards on either realization: the dense table keeps its own body (ForwardDenseT / the factored one below, unchanged); the
-// images realization forms each point batch's rows and runs the same per-row reduction on them.  Row g depends on row g alone, so the
+// The two forwards on either realization: the dense table runs its rows on the same fixed batches (ForwardDenseT / the factored one
+// below, each batch one BLAS slab product); the images realization forms each point batch's rows and runs the same per-row reduction.  Row g depends on row g alone, so the
 // batches thread with no reduction and the result is bit-identical at any thread count.
 template <class T, class U, class F> static void ForEachRowBatch(size_t npts, F&& batch)
 {
@@ -658,53 +658,26 @@ template <class T> template <class U> rvec_t DeltaFit_IBS<T>::ForwardDenseT(cons
     const size_t npts=P.rows();
     assert(P.columns()==D.rows());
     rvec_t ro(npts, 0.0);
-    // D as a PLAIN matrix: an adaptor operand (HermitianMatrix) is not BLAS-dispatchable, so under
-    // BLAZE_BLAS_MODE the product would silently fall back to blaze's own kernel -- 16x slower than zgemm
-    // on this shape (measured).  One n x n copy per call is nothing beside the npts x n x n GEMM.
+    // D as a PLAIN matrix: an adaptor operand (HermitianMatrix) is not BLAS-dispatchable (16x slower than zgemm on this shape, measured).
     const mat_t<U> Dp(D);
-    auto block=[&](size_t g0, size_t g1)
+    // THE FIXED ROW PARTITION (lane S 2026-12-22, the cloud GGATerm tier escape, OpenWork §3B): the kRowBatch batches, serial and threaded
+    // alike, each batch's Phi D one explicit BLAS slab product.  It was cut into ceil(npts/nthreads) blocks (serial: the whole table), so
+    // a row's place in its GEMM moved with the thread count, and BLAS does not promise a row's bits are independent of its place
+    // (edge tiles; OpenBLAS's AVX-512 small-matrix path is chosen from M N K): GGATerm's thread-identity gate went red at 7 threads on
+    // the cloud's Genoa and never on janr2's AVX2.  Now every row sits in a batch fixed by npts alone.
+    ForEachRowBatch<T,U>(npts, [&](size_t lo, size_t hi)
     {
-        auto Pb = blazem::submatrix(P, g0, size_t(0), g1-g0, P.columns());
-        mat_t<U> PD = Pb*Dp;
-        for (size_t g=g0; g<g1; g++)
+        mat_t<U> PD;
+        blasm::SlabProduct(PD, P, Dp, lo, hi);
+        for (size_t g=lo; g<hi; g++)
         {
             U acc{};
             for (size_t j=0; j<PD.columns(); j++)
-                if constexpr (std::is_same_v<U,dcmplx>) acc+=PD(g-g0,j)*std::conj(P(g,j));
-                else                                    acc+=PD(g-g0,j)*P(g,j);
+                if constexpr (std::is_same_v<U,dcmplx>) acc+=PD(g-lo,j)*std::conj(P(g,j));
+                else                                    acc+=PD(g-lo,j)*P(g,j);
             ro[g]=std::real(acc);
         }
-    };
-#ifdef QCHEM_OPENMP
-    if (const int nthreads=qchem::InnerThreads(); nthreads>1 && npts>size_t(nthreads))
-    {
-        const size_t blk=(npts+size_t(nthreads)-1)/size_t(nthreads);
-        std::exception_ptr firstEx;                   // throw containment (an escape = std::terminate)
-        #pragma omp parallel for schedule(static,1) num_threads(nthreads)
-        for (size_t b=0; b<(npts+blk-1)/blk; b++)
-        {
-            try { block(b*blk, std::min(npts, (b+1)*blk)); }
-            catch (...)
-            {
-                #pragma omp critical (cd_rho_throw)
-                if (!firstEx) firstEx=std::current_exception();
-            }
-        }
-        if (firstEx) std::rethrow_exception(firstEx);
-        return ro;
-    }
-#endif
-    // Serial: multiply the WHOLE table, not a full-height view -- a submatrix operand costs blaze its
-    // aligned/padded kernel choice, and this is the default (unthreaded) path every suite run takes.
-    mat_t<U> PD = P*Dp;
-    for (size_t g=0; g<npts; g++)
-    {
-        U acc{};
-        for (size_t j=0; j<PD.columns(); j++)
-            if constexpr (std::is_same_v<U,dcmplx>) acc+=PD(g,j)*std::conj(P(g,j));
-            else                                    acc+=PD(g,j)*P(g,j);
-        ro[g]=std::real(acc);
-    }
+    });
     return ro;
 }
 
@@ -735,37 +708,19 @@ template <class T> template <class U> rvec_t DeltaFit_IBS<T>::ForwardFactoredT(c
     const size_t npts=P.rows();
     assert(P.columns()==L.rows());
     rvec_t ro(npts, 0.0);
-    auto block=[&](size_t g0, size_t g1)
+    // The fixed kRowBatch partition, serial and threaded alike (see ForwardDenseT: a ceil(npts/nthreads) cut moved a row's place in its
+    // GEMM with the thread count).
+    ForEachRowBatch<T,U>(npts, [&](size_t lo, size_t hi)
     {
-        auto Pb = blazem::submatrix(P, g0, size_t(0), g1-g0, P.columns());
-        mat_t<U> Psi = Pb*L;                          // (npts_b x rank) -- the thin GEMM
-        for (size_t g=g0; g<g1; g++)
+        mat_t<U> Psi;
+        blasm::SlabProduct(Psi, P, L, lo, hi);       // (rows x rank) -- the thin GEMM
+        for (size_t g=lo; g<hi; g++)
         {
             double acc=0.0;
-            for (size_t m=0; m<Psi.columns(); m++) acc+=std::norm(std::complex<double>(Psi(g-g0,m)));
+            for (size_t m=0; m<Psi.columns(); m++) acc+=std::norm(std::complex<double>(Psi(g-lo,m)));
             ro[g]=acc;
         }
-    };
-#ifdef QCHEM_OPENMP
-    if (const int nthreads=qchem::InnerThreads(); nthreads>1 && npts>size_t(nthreads))
-    {
-        const size_t blk=(npts+size_t(nthreads)-1)/size_t(nthreads);
-        std::exception_ptr firstEx;
-        #pragma omp parallel for schedule(static,1) num_threads(nthreads)
-        for (size_t b=0; b<(npts+blk-1)/blk; b++)
-        {
-            try { block(b*blk, std::min(npts, (b+1)*blk)); }
-            catch (...)
-            {
-                #pragma omp critical (cd_rho_throw)
-                if (!firstEx) firstEx=std::current_exception();
-            }
-        }
-        if (firstEx) std::rethrow_exception(firstEx);
-        return ro;
-    }
-#endif
-    block(0, npts);
+    });
     return ro;
 }
 
