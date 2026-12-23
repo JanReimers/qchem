@@ -114,12 +114,8 @@ template <class T> rmat3d_t PulayVirial(const tbs_t<T>* bs, const BlockedMatrix&
     const OverlapTerm<T> S(who);
     return static_cast<const tStatic_VC<T>&>(S).VirialBlocks(b.list(), st);
 }
-//! A term's name: the walk's one label, "(unnamed term)" when it writes none.
-template <class T> std::string NameOf(const TermView<T>& t)
-{
-    const std::string l=t.Label();
-    return l.empty() ? std::string("(unnamed term)") : l;
-}
+//! A term's name: its canonical name.
+template <class T> std::string NameOf(const TermView<T>& t) {return std::string(t.Name());}
 } // namespace
 
 namespace

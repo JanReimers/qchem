@@ -103,6 +103,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
     virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return TermRole::ElectronNuclear;}   //!< the short-range local pseudopotential
+    virtual std::string_view Name() const override {return "Ven_PP_Short";}   //!< my canonical name (CLAUDE.md term naming)
 private:
     virtual chmat_t MakeMatrix(const cobs_t*, const Spin&) const override;
     virtual rsmat_t MakeMatrix(const robs_t*, const Spin&) const override;    // Step 3c: the real TRIM block (V1.35: an overload)
@@ -176,6 +177,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
     virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return TermRole::ElectronNuclear;}   //!< the KB projectors
+    virtual std::string_view Name() const override {return "Ven_PP_NonLocal";}   //!< my canonical name (CLAUDE.md term naming)
 private:
     virtual chmat_t MakeMatrix(const cobs_t*, const Spin&) const override;
     virtual rsmat_t MakeMatrix(const robs_t*, const Spin&) const override;    // Step 3c: the real TRIM block (V1.35: an overload)
@@ -248,6 +250,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
     virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return TermRole::ElectronNuclear;}   //!< the long-range local pseudopotential
+    virtual std::string_view Name() const override {return "Ven_PP_Long";}   //!< my canonical name (CLAUDE.md term naming)
 private:
     virtual chmat_t MakeMatrix(const cobs_t*, const Spin&) const override;
     virtual rsmat_t MakeMatrix(const robs_t*, const Spin&) const override;    // Step 3c: the real TRIM block (V1.35: an overload)
@@ -408,6 +411,7 @@ public:
     virtual std::vector<Spin> BlockSpins() const override {return SpinIrreps(itsGroup);}
     virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return itsXc->Role();}   //!< the functional's own: Slater alone is {Exchange}
+    virtual std::string_view Name() const override {return "Vxc_DFT";}   //!< my canonical name (CLAUDE.md term naming)
     //! \brief THE RESPONSE (doc/LinearResponsePlan.md R2/H3): \f$\delta v^\sigma(r_g)=\sum_{\sigma'}f_{xc}^{\sigma\sigma'}(\rho_{0\uparrow},
     //! \rho_{0\downarrow})\,\delta\rho_{\sigma'}(r_g)\f$, gathered by the SAME adjoint as \f$v_{xc}\f$ -- so the response is the derivative of
     //! exactly the operator the SCF used.  The kernel arrays at \a D0 live in the returned linearisation; δρ is sampled per δ, uncached

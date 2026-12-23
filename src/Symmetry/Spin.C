@@ -12,6 +12,18 @@ export namespace qchem
     inline bool   IsPolarized  (Spin s) {return !(s==Spin::None);}          //!< true unless \c None
     inline int    GetDegeneracy(Spin s) {return IsPolarized(s) ? 1 : 2;}    //!< 1 per polarized channel, 2 for \c None
     inline size_t SequenceIndex(Spin s) {return static_cast<size_t>(s);}    //!< ordering key (Down<None<Up)
+    //! The display arrow of a channel: "↑", "↓", and a blank for \c None (one column, so unpolarized labels line up).  A switch on the
+    //! enum, so the label cannot drift from the order of \c Spin's values (it was an array indexed by the cast, in qcCommon).
+    constexpr std::string_view SpinLabel(Spin s)
+    {
+        switch (s)
+        {
+            case Spin::Up:   return "↑";
+            case Spin::Down: return "↓";
+            case Spin::None: return " ";
+        }
+        throw std::logic_error("SpinLabel: not a Spin value");
+    }
 
     //! \brief THE IMPOSED SPIN SUBGROUP (doc/CleanupCandidates.md V1.37; doc/BasisSetTaxonomyPlan.md §1.4).
     //!

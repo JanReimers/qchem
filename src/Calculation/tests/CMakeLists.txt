@@ -2,6 +2,7 @@
 
 add_executable(UTCalculation ../../SCFIterator/tests/gtestmainSCF.C   # the SCF-aware main: a cap hit fails the test
     RunControl.C   # qchem.RunControl: the queued control a GUI thread posts to while the SCF polls (moved up from qcCommon, D-COMMON-RUN-SPECIFIC)
+    Environment.C   # qchem.Environment: the retired variables, reported with their deck key, never honoured (moved up from qcCommon, qcCommon review 2026-12-22)
     Climb.C   # qchem.Climb: the one climb engine's shared rules (V-PILOT-CLIMB; moved up from qcCommon, D-COMMON-RUN-SPECIFIC)
     RunDiagnostics.C
     Dispersion.C        # the D3 policy table vs the library, the deck key, a solid run's Edisp/force/stress (lane A 2026-12-02)
@@ -55,6 +56,7 @@ add_executable(UTCalculation ../../SCFIterator/tests/gtestmainSCF.C   # the SCF-
     StageMixer.C        # policy StageMixer: what Auto and the explicit mixers resolve to, and what is refused (OOD-SOLID G5, moved from UTSCFIterator)
     SCFRecipe.C         # the SCF recipe policy: Auto == the pre-B5 policy cell for cell, the named regimes, the deck key (B5)
     BasisMenu.C         # the orbital-basis menu a structure offers (qchem.BasisMenu, lane G 2026-11-21)
+    RunPolicy.C         # the CP2K / QE deviation policy's resolution rule (moved with qchem.RunPolicy from UTCommon, 2026-12-22)
     RunPolicyLeak.C     # a run's density route is its own, not the last solid's (D-MUTABLE-STATICS-RUNPOLICY; knownRed until group E)
     FacadeMatrix.C      # the facade PARITY MATRIX: {atom, molecule, solid} x every capability, expected failures named (V-FACADE-MATRIX)
 )

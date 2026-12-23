@@ -9,7 +9,7 @@
 import qchem.AtomCalculation;        // AtomCalculation, AtomType, Model, SpinGroup
 import qchem.Hamiltonian.Factory;    // XCFunctional, XC (the exchange-functional selector)
 import qchem.SCFIterator;            // SCFParams
-import qchem.PeriodicTable;          // RelativeDFTError
+import qchem.Oracle;                 // RelativeDFTError
 import qchem.Tests.AtomHarness;      // DFTCase, LibxcDFTParams, LibxcDFTCases, LibxcDFTCaseName, the `LDA_Libxc` fixture
 using namespace qchem;
 using enum BasisSetAccuracy;         // High

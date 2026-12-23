@@ -14,7 +14,7 @@ module qchem.ChargeDensity.Internal.DensitySampler;
 import std.compat;
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
-import qchem.RunPolicy;   // XCSourceRoute -- the declared XC-feed deviation (N5), handed in by the setup
+import qchem.XCSourceRoute;   // XCSourceRoute -- the declared XC-feed deviation (N5), handed in by the setup
 import qchem.ChargeDensity;
 import qchem.BasisSet.Orbital_DFT_IBS;         // cast bs UP to the reciprocal-space DFT capability (Hartree/XC)
 import qchem.BasisSet.G_FieldEvaluator;    // G_RasterTransform: the fit basis's FFT pair (RhoOnGrid, the BALL route)
@@ -53,7 +53,7 @@ template <class T> tSinglesDensitySampler<T>::tSinglesDensitySampler(fit_t fit, 
     , itsFoldPlan(std::move(folds))
     , itsSites(std::move(sites))
 {
-    itsTarget.accuracy=accuracy;
+    itsTarget.Stated(accuracy);
     // A delta basis, so the delta fitter, by type (V1.34).  A named lvalue because the factory takes its argument by non-const
     // reference, as its siblings do.
     std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fb=itsFit;

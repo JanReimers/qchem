@@ -3,11 +3,10 @@ module;
 
 export module qchem.PeriodicTable;
 import std.compat;
-import qchem.Reporting;   // FormatGuard (RelativeError prints)
 // (no math import: the periodic table is pure data -- string/double -- so qcCommon stays math-free.  The json readers are the Imp's:
 // the records are plain data, V-JSON-AT-THE-EDGE remainder.)
 
-export
+export namespace qchem   // was the global namespace (module review of qcCommon, step 7 finding 3)
 {
     const int N_Elements=110;
 
@@ -101,38 +100,4 @@ export
     //! the function-local static also side-steps the static-initialization-order fiasco (see common_data_dir).
     //! Returned by const reference -- the table is immutable reference data, safe to share everywhere.
     const PeriodicTableSaito& thePeriodicTable();
-} //export block
-
-// Oracle helpers (moved from qchem.Unittests.TestUtils, R2.20): thin wrappers over the reference-energy
-// tables above.  They are PRODUCTION data consumers -- CLIapps/scfrun reports against them -- so they live
-// beside the tables they wrap, not in a test module.
-export namespace qchem
-{
-//! Signed relative error (Eref - E)/Eref of a computed energy E against the reference Eref.  Prints a
-//! human ppm/ppb/ppt report (suppress with quiet=true).  Caller asserts on fabs(RelativeError(...)).
-inline double RelativeError(double E, double Eref, bool quiet = false)
-{
-    const double error = (Eref - E) / Eref;
-    if (!quiet)
-    {
-        report::FormatGuard keep(std::cout);
-        std::cout.precision(9);
-        std::cout << "E relative error=" << error * 100.0 << "%, ";
-        std::cout.precision(2);
-        if (std::fabs(error) > 1e-7)       std::cout << error * 1e6  << "(ppm)" << std::endl;
-        else if (std::fabs(error) > 1e-10) std::cout << error * 1e9  << "(ppb)" << std::endl;
-        else                               std::cout << error * 1e12 << "(ppt)" << std::endl;
-    }
-    return error;
-}
-
-//! Z-keyed oracle checks: the computed atomic energy E vs the stored NIST (HF/DFT) or Dirac (DHF)
-//! reference for element Z.  All return the SIGNED relative error (callers bound fabs of it).
-inline double RelativeHFError (double E, int Z, bool quiet = false)
-    {return RelativeError(E, thePeriodicTable().GetEnergyHF (Z), quiet);}
-inline double RelativeDFTError(double E, int Z, bool quiet = false)
-    {return RelativeError(E, thePeriodicTable().GetEnergyDFT(Z), quiet);}
-inline double RelativeDHFError(double E, int Z, bool quiet = false)
-    {return RelativeError(E, thePeriodicTable().GetEnergyDHF(Z), quiet);}
-} // namespace qchem
-
+} //export namespace qchem

@@ -17,7 +17,7 @@
 #include <iostream>
 import qchem.AtomCalculation;        // AtomCalculation, AtomType, BasisSetAccuracy, Model, SpinGroup
 import qchem.SCFIterator;            // SCFParams
-import qchem.PeriodicTable;          // RelativeHFError (Saito oracle)
+import qchem.Oracle;                 // RelativeHFError (Saito oracle)
 import qchem.Tests.AtomHarness;      // PinCase, SelfPin, VsSaito
 using namespace qchem;
 using enum BasisSetAccuracy;         // High, Medium, Low

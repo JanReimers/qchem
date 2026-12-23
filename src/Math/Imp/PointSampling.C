@@ -51,7 +51,7 @@ public:
         SamplingTarget& T=*itsTarget;
         double l1=0.0;
         for (const auto& kc : t) l1+=std::abs(kc.second);
-        const double eta=T.accuracy.eta;
+        const double eta=T.eta;
         int w=2;
         while (w<16 && eta*CachedBound(itsBox.lo,itsBox.hi,w)*l1>T.tau) w++;
         itsPlan=std::make_unique<NUFFT::Type2>(NUFFT::Type2::OfWidth(itsBox.lo, itsBox.hi, w));

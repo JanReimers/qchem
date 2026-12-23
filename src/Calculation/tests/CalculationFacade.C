@@ -588,14 +588,14 @@ TEST(CalculationFacade, EveryFacadeCarriesTheAccuracyTargetAndSaysWhoConsumesIt)
     };
     {
         qchem::report::Run run("eps atom");
-        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(2, 0, {.accuracy={.eps=3e-6}, .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::Low}})).TakeValue(); (void)calc->Converge();
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(2, 0, {.accuracy=AccuracyTarget(3e-6), .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::Low}})).TakeValue(); (void)calc->Converge();
         const Calculation& base=*calc;
         EXPECT_EQ(base.Consumes(), ClientConsumes::Energy);
     }
     expectReported("eps atom", 3e-6);
     {
         qchem::report::Run run("eps molecule");
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .accuracy={.eps=4e-6}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .accuracy=AccuracyTarget(4e-6), .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
         const Calculation& base=*calc;
         EXPECT_EQ(base.Consumes(), ClientConsumes::Energy);
     }

@@ -8,7 +8,6 @@
 //! (`solid.tolerances.*`, or `--set`); the old GPW_* variables are retired, ignored and reported (qchem::WarnRetiredEnvironment).
 export module qchem.BasisSet.Gaussian.Lattice.GPWTolerances;
 import std.compat;
-export import qchem.Accuracy;   // AccuracyTarget + ClientConsumes: GridAccuracy derives from the one, Target() names the other
 
 export namespace qchem::BasisSet::Gaussian
 {
@@ -288,9 +287,10 @@ struct AccuracyCalibration
     bool operator==(const AccuracyCalibration&) const = default;
 };
 
-//! What the run's client consumes (the facade-neutral \c qchem::ClientConsumes, V-FACADE-ACCURACY): named here too, where the GPW
-//! clients have always spelt it.
-using ::qchem::ClientConsumes;
+//! \brief The error MEASURE a client-split calibration is judged on: the energy (eps per atom) or the matrix elements (eps per element,
+//! max|dH_ij|).  The policy layer maps the run's \c ClientConsumes onto it; the library needs only which measure, not who the client is
+//! (module review of qcCommon step 3, 2026-12-22: qchem.Accuracy moved up to the policy layer).
+enum class ErrorMeasure { Energy, MatrixElements };
 
 //! \brief Which of the two MEASURED η_tail,H curves a cell reads (user ruling 2026-12-15 on doc/Records/ImageTailEtaStudy.md §9.7: "I am
 //! thinking for now we should treat molecules in big boxes separately").  The bound's slack is the cell circumradius delta (\c
@@ -310,24 +310,15 @@ struct ImageTailInputs
     double XDelta() const {return cellRadius*std::sqrt(alphaMin);}   //!< delta in diffuse decay lengths, the η_tail,H regressor
 };
 
-//! \brief The ONE accuracy target (\c AccuracyTarget, deck `accuracy`) and the GPW raster calibration (`solid.accuracyCalibration`,
-//! expert).  C2 step 3: the raster demands (\c GPWTolerances::rasterX ...) are DERIVED from it -- by the stated calibration when there
-//! is one (eta = 1 is the rigorous mode), else by the run's own PILOT audit (self-calibrated: M2c found eta not flat across materials).
-struct GridAccuracy : AccuracyTarget
+//! \brief THE GPW RASTER CALIBRATIONS (`solid.accuracyCalibration`, expert): every EMPIRICAL factor that turns a rigorous per-term bound into
+//! the tolerance a run uses -- the eta of each raster (stated, or none = SELF-CALIBRATED by the run's pilot audit), the V_loc / pair routing
+//! and image-tail calibrations, the ladder's rung gate, the sampler.  No accuracy target in here: that is \c GridAccuracy's eps, the RIGOROUS
+//! side (CLAUDE.md "keep a rigorous formula and its empirical correction apart": eps is the target, these are the named corrections, and
+//! \c GridAccuracy combines the two in one visible place per term).  Default-constructible: the defaults ARE the measured calibrations.
+struct GridCalibration
 {
     //! The STATED calibration (expert); none = SELF-CALIBRATED by a pilot audit (the default).
     std::optional<AccuracyCalibration> eta;
-    //! L_rigorous (eta = 1) and L_calibrated = L(eps/eta) (eta = delivered/bound <= 1 loosens) for one tail.  Clamped at x = n (the
-    //! tail's maximum) when eps/eta exceeds the bound's maximum: no raster beyond the floor is needed for that term.
-    double Rigorous(const AliasTail& t) const {return t.Exponent(eps);}
-    double Calibrated(const AliasTail& t, double etaTerm) const;
-    //! \brief RIGOROUS: the per-pair RELATIVE bound.  MakeLocalPPLong's harmonic rule (lnE = -ln vlocEps, ball edge 2 p_h lnE) routes each
-    //! (pair, offset) to a level whose spectral tail, RELATIVE to that pair's own contribution, is bounded by vlocEps -- no S prefactor,
-    //! no x^3 Hermite factor (S_Vlong = 2.35 is the RASTER alias tail's prefactor, a different error).  Turning that into Ha needs two
-    //! things the bound does not give: a TERM SCALE (the pair's matrix-element magnitude) and the PAIR COUNT (an element, and a cell
-    //! energy, sum many pairs and offsets whose truncation errors may add or cancel).  Neither is provable, so the rigorous map is the
-    //! identity: the per-pair relative bound = eps.  \c vlocRoutingEta carries the scale and the pair sum together, MEASURED.
-    double RigorousVlocEps() const {return eps;}
     //! \brief EMPIRICAL: the V_loc long routing calibration eta = delivered / bound (expert `solid.accuracyCalibration.vlocRouting`); it
     //! carries the term scale and the pair sum the rigorous piece cannot.  The default 10 is NOT itself measured; it decomposes as
     //! (measured max delivered/bound) x (margin), rounded up:
@@ -340,15 +331,6 @@ struct GridAccuracy : AccuracyTarget
     //! 4e-5 target, alternating in sign as the ball doubled (the multigrid levels re-place the pairs).  A STATED absolute
     //! \c GPWTolerances::vlocEps (> 0) wins over both pieces.
     double vlocRoutingEta = 10.0;
-    //! The routing tolerance the facade derives: the rigorous per-pair relative bound corrected by the measured calibration -- the ONE
-    //! place the two pieces meet.
-    double VlocEps() const {return RigorousVlocEps()/vlocRoutingEta;}
-    //! \brief RIGOROUS: the image-tail screen's per-function bound (\c GPWTolerances::imageTailEps).  It bounds a POINTWISE error of every
-    //! Bloch orbital, every k; turning that into Ha needs what the bound does not see -- the field it is integrated against (v_xc), the
-    //! density matrix that weights the pair products, and the point weights -- so, as for \c RigorousVlocEps, the rigorous map is the
-    //! identity and the calibrations \c etaTailEnergy / \c etaTailMatrix carry the rest, MEASURED -- one per client measure, as the grid
-    //! pilot's target is (user 2026-12-14: "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition.").
-    double RigorousImageTailEps() const {return eps;}
     //! \brief EMPIRICAL η_tail,E: the image-tail calibration eta = delivered / bound for an ENERGY run, the energy error per atom the screen
     //! delivers per unit of its per-orbital tail tau, a PROVISIONAL FORMULA in the basis's most diffuse exponent alpha_min and the k sampling
     //! (user ruling 2026-12-15 on doc/Records/ImageTailEtaStudy.md §7, relayed by the controller: "The gamma plot for E looks good. The
@@ -383,7 +365,7 @@ struct GridAccuracy : AccuracyTarget
     double EtaTailEnergy(double alphaMin, bool gammaOnly) const
     {
         if (etaTailEnergy>0.0) return etaTailEnergy;
-        if (!(alphaMin>0.0)) throw std::invalid_argument("GridAccuracy::EtaTailEnergy: eta_tail,E is a formula in the basis's most diffuse exponent, "
+        if (!(alphaMin>0.0)) throw std::invalid_argument("GridCalibration::EtaTailEnergy: eta_tail,E is a formula in the basis's most diffuse exponent, "
                                                          "and alpha_min was not given (> 0)");
         return etaTailEnergyCoef*std::pow(alphaMin, -etaTailEnergyPower)*(gammaOnly ? etaTailEnergyGammaFactor : 1.0);
     }
@@ -428,7 +410,7 @@ struct GridAccuracy : AccuracyTarget
     {
         if (etaTailMatrix>0.0) return etaTailMatrix;
         if (!(in.alphaMin>0.0 && in.cellRadius>0.0))
-            throw std::invalid_argument("GridAccuracy::EtaTailMatrix: eta_tail,H is a formula in delta sqrt(alpha_min), and alpha_min or the "
+            throw std::invalid_argument("GridCalibration::EtaTailMatrix: eta_tail,H is a formula in delta sqrt(alpha_min), and alpha_min or the "
                                         "cell radius delta was not given (> 0)");
         const bool vac = in.regime==ImageTailRegime::VacuumCell;
         const double x=std::max(in.XDelta(), vac ? etaTailMatrixVacuumXMin : etaTailMatrixXMin);
@@ -441,18 +423,11 @@ struct GridAccuracy : AccuracyTarget
     //! whenever the max picks η_tail,E.
     //! The max binds on η_tail,E only where the x_delta law has fallen under the Γ-only energy cover: a large cell sampled at Γ (Na bcc at
     //! a = 20 bohr, x_delta ~4: 0.37 against 0.54).  η_tail,H's max over blocks does not read the sampling; η_tail,E reads no regime (§9.8).
-    double ImageTailEta(ClientConsumes c, const ImageTailInputs& in) const
+    double ImageTailEta(ErrorMeasure m, const ImageTailInputs& in) const
     {
         const double etaE=EtaTailEnergy(in.alphaMin, in.gammaOnly);
-        return c==ClientConsumes::MatrixElements ? std::max(EtaTailMatrix(in), etaE) : etaE;
+        return m==ErrorMeasure::MatrixElements ? std::max(EtaTailMatrix(in), etaE) : etaE;
     }
-    //! The image-tail bound the facade derives for client \a c: the rigorous piece over that client's calibration -- the ONE place they meet.
-    double ImageTailEps(ClientConsumes c, const ImageTailInputs& in) const {return RigorousImageTailEps()/ImageTailEta(c, in);}
-    //! \brief RIGOROUS: the pair->level routing's per-pair bound.  \c PairRoutingEcut bounds each pair's dropped spectral tail RELATIVE to the
-    //! pair's own G = 0 term by eps_route; as for V_loc long, the term scale and the pair count that turn it into Ha are not provable, so the
-    //! rigorous map is the identity and the measured eta carries both.  Per atom for an energy client (the target is eps N_atoms), per
-    //! element for a matrix-element client.
-    double RigorousPairRoutingEps() const {return eps;}
     //! \brief EMPIRICAL: the pair routing's calibration laws (expert `solid.accuracyCalibration.pairRoutingE` / `pairRoutingH`, the
     //! coefficients; the exponents are the fit's): \c kPairRoutingEtaEnergy, \c kPairRoutingEtaMatrix, their measurement record there.
     PairRoutingEtaLaw pairRoutingEtaE = kPairRoutingEtaEnergy;
@@ -460,13 +435,11 @@ struct GridAccuracy : AccuracyTarget
     //! eta = delivered / bound for what the client consumes, at the basis's sharpest exponent \a alphaMax (bohr^-2): eta_E for an energy; for
     //! MATRIX ELEMENTS the larger of eta_H and eta_E, because a geometry run consumes its energy too and must meet both gates (the user's rule
     //! for every client-split calibration, 2026-12-14; as \c ImageTailEta).  On the measured laws eta_H is the larger for alpha_max > 4e-4.
-    double PairRoutingEta(ClientConsumes c, double alphaMax) const
+    double PairRoutingEta(ErrorMeasure m, double alphaMax) const
     {
         const double etaE=pairRoutingEtaE.At(alphaMax);
-        return c==ClientConsumes::MatrixElements ? std::max(pairRoutingEtaH.At(alphaMax), etaE) : etaE;
+        return m==ErrorMeasure::MatrixElements ? std::max(pairRoutingEtaH.At(alphaMax), etaE) : etaE;
     }
-    //! The routing tolerance the facade derives: the rigorous per-pair bound over the measured eta -- the ONE place the two pieces meet.
-    double PairRoutingEps(ClientConsumes c, double alphaMax) const {return RigorousPairRoutingEps()/PairRoutingEta(c, alphaMax);}
     double rungGateC = kRungGateC;   //!< EMPIRICAL: see \c kRungGateC
     double relCutoffSafety = kRelCutoffSafety;   //!< EMPIRICAL: see \c kRelCutoffSafety
     //! \brief EMPIRICAL: the rho-tilde sampler's NUFFT calibration eta = delivered / bound (expert `solid.accuracyCalibration.samplerEta`),
@@ -488,6 +461,58 @@ struct GridAccuracy : AccuracyTarget
     //! 1e-16 perturbation already moves the iteration count where the residual sits within 2x of its gate).  0.1 = an order of
     //! magnitude of headroom.
     double samplerResidualMargin = 0.1;
+    bool operator==(const GridCalibration&) const = default;
+};
+
+//! \brief The ONE accuracy target eps of a GPW run and its calibrations: the raster demands (\c GPWTolerances::rasterX ...) are DERIVED
+//! from it -- by the stated calibration when there is one (eta = 1 is the rigorous mode), else by the run's own PILOT audit (self-calibrated:
+//! M2c found eta not flat across materials).  eps is the RIGOROUS side (each \c Rigorous* below is a bound in it), \c cal the EMPIRICAL side,
+//! and each derived tolerance (\c VlocEps, \c ImageTailEps, \c PairRoutingEps, \c Calibrated) is the ONE place the two meet; \c Describe
+//! prints both and the result.
+//! eps is REQUIRED (module review of qcCommon step 3, user 2026-12-22 "Yes, add it"; controller: a library takes eps with NO default, so a
+//! forgotten one fails to compile instead of quietly meaning "no target").  "No target" (stated rasters, accuracy 0) is EXPLICIT:
+//! \c NoTarget.  The policy layer builds it from the run's \c accuracy (\c SolidSetup's \c GridAccuracyOf).
+struct GridAccuracy
+{
+    //! A run with a target: \a eps > 0 (THROWS otherwise: "no target" is \c NoTarget, never a zero passed here).
+    GridAccuracy(double eps, const GridCalibration& calibration);
+    //! A run with NO accuracy target (stated rasters): eps 0, which every derived tolerance's consumer checks (it falls back to its
+    //! named no-target constant, e.g. \c kVlocEpsNoTarget, or refuses).
+    static GridAccuracy NoTarget(const GridCalibration& calibration);
+    bool HasTarget() const {return eps>0.0;}
+
+    double          eps;   //!< Ha per atom (an energy run) or per matrix element (a geometry run); 0 = no target (\c NoTarget only)
+    GridCalibration cal;   //!< the empirical side
+
+    //! L_rigorous (eta = 1) and L_calibrated = L(eps/eta) (eta = delivered/bound <= 1 loosens) for one tail.  Clamped at x = n (the
+    //! tail's maximum) when eps/eta exceeds the bound's maximum: no raster beyond the floor is needed for that term.
+    double Rigorous(const AliasTail& t) const {return t.Exponent(eps);}
+    double Calibrated(const AliasTail& t, double etaTerm) const;
+    //! \brief RIGOROUS: the per-pair RELATIVE bound.  MakeLocalPPLong's harmonic rule (lnE = -ln vlocEps, ball edge 2 p_h lnE) routes each
+    //! (pair, offset) to a level whose spectral tail, RELATIVE to that pair's own contribution, is bounded by vlocEps -- no S prefactor,
+    //! no x^3 Hermite factor (S_Vlong = 2.35 is the RASTER alias tail's prefactor, a different error).  Turning that into Ha needs two
+    //! things the bound does not give: a TERM SCALE (the pair's matrix-element magnitude) and the PAIR COUNT (an element, and a cell
+    //! energy, sum many pairs and offsets whose truncation errors may add or cancel).  Neither is provable, so the rigorous map is the
+    //! identity: the per-pair relative bound = eps.  \c vlocRoutingEta carries the scale and the pair sum together, MEASURED.
+    double RigorousVlocEps() const {return eps;}
+    //! The routing tolerance the facade derives: the rigorous per-pair relative bound corrected by the measured calibration -- the ONE
+    //! place the two pieces meet.
+    double VlocEps() const {return RigorousVlocEps()/cal.vlocRoutingEta;}
+    //! \brief RIGOROUS: the image-tail screen's per-function bound (\c GPWTolerances::imageTailEps).  It bounds a POINTWISE error of every
+    //! Bloch orbital, every k; turning that into Ha needs what the bound does not see -- the field it is integrated against (v_xc), the
+    //! density matrix that weights the pair products, and the point weights -- so, as for \c RigorousVlocEps, the rigorous map is the
+    //! identity and the calibrations \c etaTailEnergy / \c etaTailMatrix carry the rest, MEASURED -- one per client measure, as the grid
+    //! pilot's target is (user 2026-12-14: "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition.").
+    double RigorousImageTailEps() const {return eps;}
+    //! The image-tail bound the facade derives for the measure \a m: the rigorous piece over that client's calibration -- the ONE place they meet.
+    double ImageTailEps(ErrorMeasure m, const ImageTailInputs& in) const {return RigorousImageTailEps()/cal.ImageTailEta(m, in);}
+    //! \brief RIGOROUS: the pair->level routing's per-pair bound.  \c PairRoutingEcut bounds each pair's dropped spectral tail RELATIVE to the
+    //! pair's own G = 0 term by eps_route; as for V_loc long, the term scale and the pair count that turn it into Ha are not provable, so the
+    //! rigorous map is the identity and the measured eta carries both.  Per atom for an energy client (the target is eps N_atoms), per
+    //! element for a matrix-element client.
+    double RigorousPairRoutingEps() const {return eps;}
+    //! The routing tolerance the facade derives: the rigorous per-pair bound over the measured eta -- the ONE place the two pieces meet.
+    double PairRoutingEps(ErrorMeasure m, double alphaMax) const {return RigorousPairRoutingEps()/cal.PairRoutingEta(m, alphaMax);}
     //! \brief The STATED calibration's raster demands written into \a t (rasterX = the density tail's L(eps/eta), vlocRasterX = V_long's,
     //! xcRasterX = rasterX: the XC raster has no bound of its own).  THROWS when there is no stated calibration (that run self-calibrates).
     GPWTolerances Stated(GPWTolerances t) const;
@@ -505,6 +530,8 @@ struct GridAccuracy : AccuracyTarget
     //! rho~ is band-limited -- Si k222 434x over the rho-pair bound, M2c), so it is labelled MEASURED, never rigorous.
     std::string Describe(const GPWTolerances& used) const;
     bool operator==(const GridAccuracy&) const = default;
+private:
+    GridAccuracy(const GridCalibration& calibration) : eps(0.0), cal(calibration) {}   //!< \c NoTarget's
 };
 
 } // namespace qchem::BasisSet::Gaussian

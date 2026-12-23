@@ -10,7 +10,7 @@
 #include <vector>
 import qchem.AtomCalculation;        // AtomCalculation, AtomType, BasisSetAccuracy, Model, SpinGroup
 import qchem.SCFIterator;            // SCFParams
-import qchem.PeriodicTable;          // RelativeHFError
+import qchem.Oracle;                 // RelativeHFError
 import qchem.Tests.AtomHarness;      // PolHFCase, PolHFParams, PolHFCases, PolHFCaseName, the `Pol` fixture
 using namespace qchem;
 using enum BasisSetAccuracy;         // High, Medium, Low

@@ -8,7 +8,6 @@
 #include <ranges>
 
 import qchem.PeriodicTable;
-using namespace qchem;
 
 class PeriodicTableTests : public ::testing::Test
 {};
@@ -26,7 +25,7 @@ struct ElementRecord
 
 TEST_F(PeriodicTableTests,DumpToCSV)
 {
-    PeriodicTableSaito pt;
+    qchem::PeriodicTableSaito pt;
     std::vector<ElementRecord> recs;
     for (size_t Z:std::views::iota(size_t{1},size_t{92+1}))
     {
@@ -56,7 +55,7 @@ TEST_F(PeriodicTableTests,DumpToCSV)
 
 TEST_F(PeriodicTableTests,Electronegativity)
 {
-    const PeriodicTableSaito& pt = thePeriodicTable();
+    const qchem::PeriodicTableSaito& pt = qchem::thePeriodicTable();
     // Spot-check the Z-indexing alignment across the table (a shift would misplace these).
     EXPECT_NEAR(pt.GetElectronegativity(1),  2.20, 1e-9);   // H
     EXPECT_NEAR(pt.GetElectronegativity(9),  3.98, 1e-9);   // F  (most electronegative)
@@ -75,7 +74,7 @@ TEST_F(PeriodicTableTests,ReadSaito)
 {
     // The Saito records are read by the table's own reader (the json format is the Imp's since V-JSON-AT-THE-EDGE): every element is there,
     // in Z order, with its symbol, its reverse lookup and a negative HF energy.
-    const PeriodicTableSaito pt;
+    const qchem::PeriodicTableSaito pt;
     ASSERT_GE(pt.GetNumElements(), 100u);
     for (size_t Z=1; Z<=pt.GetNumElements(); ++Z)
     {

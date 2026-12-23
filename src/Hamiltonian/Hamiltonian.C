@@ -125,6 +125,10 @@ public:
     //! its parts).  What a client does with it: PAIR one Hamiltonian's terms with another's (the ΔH of two Hamiltonians at one D), and
     //! FILTER them (a climb leaving out the Hartree term asks \c Has(TermRole::Hartree)).  PURE: every term answers.
     virtual TermRoles        Role() const=0;
+    //! \brief My CANONICAL NAME, \c <Operator>_<Theory>[_<Variant>] (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
+    //! refusal or a listing names the term by (user 2026-12-22, "Yes for both", doc/DensityMixingHomeDesign.md §2).  NOT its \c Write, which is prose
+    //! for a console listing and goes with Streamable (Reporting R7).  A composite answers its own name ("Mixed"), not its children's.  PURE.
+    virtual std::string_view Name() const=0;
 };
 
 //! \brief A PER-IRREP density-dependent term (DFT/fitted Coulomb + \f$V_{xc}\f$): builds ONE irrep's block
@@ -200,6 +204,10 @@ public:
     virtual bool             PreservesReal () const {return true; }   //!< real basis block ⇒ real matrix?
     //! \copydoc tStatic_HT::Role
     virtual TermRoles        Role() const=0;
+    //! \brief My CANONICAL NAME, \c <Operator>_<Theory>[_<Variant>] (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
+    //! refusal or a listing names the term by (user 2026-12-22, "Yes for both", doc/DensityMixingHomeDesign.md §2).  NOT its \c Write, which is prose
+    //! for a console listing and goes with Streamable (Reporting R7).  A composite answers its own name ("Mixed"), not its children's.  PURE.
+    virtual std::string_view Name() const=0;
 };
 
 //! \brief A WHOLE-SYSTEM Hartree-Fock term: exact 4-index Coulomb \f$J\f$ / exchange \f$K\f$.
@@ -253,6 +261,10 @@ public:
     virtual bool             PreservesReal () const {return true; }   //!< real basis block ⇒ real matrix?
     //! \copydoc tStatic_HT::Role
     virtual TermRoles        Role() const=0;
+    //! \brief My CANONICAL NAME, \c <Operator>_<Theory>[_<Variant>] (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
+    //! refusal or a listing names the term by (user 2026-12-22, "Yes for both", doc/DensityMixingHomeDesign.md §2).  NOT its \c Write, which is prose
+    //! for a console listing and goes with Streamable (Reporting R7).  A composite answers its own name ("Mixed"), not its children's.  PURE.
+    virtual std::string_view Name() const=0;
 };
 
 //! ONE δ's first-order Fock change from ONE term: built by \c TermLinearisation::ForDelta, immutable afterwards.

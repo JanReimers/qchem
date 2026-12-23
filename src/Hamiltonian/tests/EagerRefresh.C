@@ -48,6 +48,7 @@ public:
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
     virtual std::ostream& Write(std::ostream& os) const override {return os;}
     virtual TermRoles     Role() const override {return TermRole::External;}   // a spy plays no physical role
+    virtual std::string_view Name() const override {return "SpyDynamic";}   //!< my canonical name (CLAUDE.md term naming)
 private:
     rsmat_t itsM;
 };
@@ -69,6 +70,7 @@ public:
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
     virtual std::ostream& Write(std::ostream& os) const override {return os;}
     virtual TermRoles     Role() const override {return TermRole::External;}   // a spy plays no physical role
+    virtual std::string_view Name() const override {return "SilentDynamic";}   //!< my canonical name (CLAUDE.md term naming)
 private:
     rsmat_t itsM;
 };
@@ -84,6 +86,7 @@ public:
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
     virtual std::ostream& Write(std::ostream& os) const override {return os;}
     virtual TermRoles     Role() const override {return TermRole::External;}   // a spy plays no physical role
+    virtual std::string_view Name() const override {return "SpyStatic";}   //!< my canonical name (CLAUDE.md term naming)
 private:
     rsmat_t itsM;
 };

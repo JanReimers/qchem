@@ -5,9 +5,6 @@ add_executable(UTChargeDensity ../../Common/tests/gtestmain.C
    DensityMatrixDistance.C
    IonicCharges.C
    IonicSADSeed.C
-   KerkerMix.C
-   JointPulay.C
-   MixerParity.C          # D9: the pre-D9 mixers vs GSpaceMixer, bit for bit
    AtomicDensity.C
    SinglesSampler.C
    BlockInstanceKeys.C

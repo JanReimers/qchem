@@ -1,8 +1,16 @@
 # Command-line applications (not tests).
 
+# qcOracle: the oracle printers (qchem.Oracle: RelativeError and the Z-keyed HF/DFT/DHF ones) shared by scfrun and ITMain, over
+# qchem.PeriodicTable's reference energies (moved out of PeriodicTable, user ruling 2026-12-22).  Front-end code only, like qcRunControlOS.
+add_library(qcOracle)
+target_sources(qcOracle PRIVATE Oracle/Imp/Oracle.C)
+target_sources(qcOracle PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES Oracle/Oracle.C)
+target_compile_definitions(qcOracle PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
+set_property(TARGET qcOracle PROPERTY CXX_STANDARD 23)
+target_link_libraries(qcOracle PUBLIC qcCommon)
+
 # scfrun: command-line SCF driver for accelerator tuning (no recompile).  Drives qchem::AtomCalculation
-# directly (no QchemTester); the RelativeHF/DHFError oracle helpers come from qchem.PeriodicTable (R2.20)
-# -- no test module imported.
+# directly (no QchemTester); the RelativeHF/DHFError oracle printers come from qcOracle -- no test module imported.
 add_executable(scfrun scfrun.C)
 target_compile_definitions(scfrun PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
 set_property(TARGET scfrun PROPERTY CXX_STANDARD 23)
@@ -12,7 +20,7 @@ target_include_directories(scfrun PRIVATE
     ${QCHEM_TABULATE_INCLUDE}
 )
 target_include_directories(scfrun SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
-target_link_libraries(scfrun PUBLIC qchem qcMath qcCommon blas)
+target_link_libraries(scfrun PUBLIC qcOracle qchem qcMath qcCommon blas)
 
 # valgen: command-line valence-basis generator (GPWPlan1 step 1).  A thin arg-parser over the
 # qchem.ValenceBasisGen library; dogfoods qchem.Reporting for its console output.
