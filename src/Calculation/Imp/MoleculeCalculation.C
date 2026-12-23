@@ -463,9 +463,7 @@ bool MoleculeCalculation::IterateStage(const SCFParams& params, SCFStageKind kin
     RebuildSampling();
     // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
     // run's total is the base's `scfTotal` (ReportRunSCF).
-    ReportResult(Tag(), Iterator()->Converged(), GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(),
-                 itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()));
-    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
+    ReportStageResult(itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()));
     return Iterator()->Converged();
 }
 
@@ -1172,18 +1170,13 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         // RAISED: rebuild the point on the settled rung and re-converge ONCE from this D (handed on itself: the same basis).
         itsSetup=itsSetup->Remeshed({.quadratureMesh=climbed.Stop(), .why="the XC-mesh pilot's round "+std::to_string(round)+" raised the mesh to the target"});
         itsHandedStart=ReleaseStageDensity();   // the D just audited, itself, on the same basis (only the XC mesh is rebuilt)
-        BuildGraph();
-        WireIteratorToCaller();
-        (void)Iterator()->Iterate(StageMixer(params));
-        policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
-        policy::ReportFDFloor(Iterator()->FDFloorAtStop(), params.MinFD);   // a stop the [F,D] roundoff floor governed (OpenWork row 381)
-        policy::ReportFDFloorContraction(Iterator()->LastFDFloor(), params.MinFD);   // the J/K share: reported and warned (ruling (c))
+        // THE RE-CONVERGENCE IS A STAGE (OOD-SOLID V-FACADE-HOIST (5), lane B 2026-12-23), as the solid's pilot round is: its own header,
+        // graph, iterate (IterateGraph: the policy rows and the stage's symmetry health), and its OWN result in its round's row.  The run's
+        // count is the stage the pilot started from plus the rounds (RunStage's CountPilotIterations), so the stage's shares are put back.
+        const SCFIterationShares stage=IterationShares();
+        (void)IterateStage(params, SCFStageKind::Carried);
+        RestoreIterationShares(stage);
         itsPilotCost.reconvergeIterations+=Iterator()->GetIterationCount();
-        RebuildSampling();
-        // this re-convergence's OWN result, in its round's row (as the solid's `gridPilot.reconvergences[i].scf.result`)
-        ReportResult(Tag(), Iterator()->Converged(), Iterator()->GetIterationCount(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(),
-                     LastRow(), itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()));
-        ReportBasisUsage();
         if (!Iterator()->Converged()) { itsPilotCost.settled=false; endWhy="the re-convergence on "+MeshName(itsSetup->quadratureMesh)+" did not converge"; break; }
     }
     // FREEZE (§2 rule 4): a session steps every later point on this mesh.  A stated mesh stays stated (it was never the pilot's to move).

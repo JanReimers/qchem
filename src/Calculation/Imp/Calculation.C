@@ -1160,6 +1160,16 @@ bool CalculationImp::IterateGraph(const SCFParams& params, const SCFParams& reso
     return ok;   // a stage the watch stopped answers false here; the kind goes cold after its own result (GoColdIfOffManifold)
 }
 
+// THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its round's row, and the run's
+// total is ReportRunSCF's.  The converged flag is the ITERATOR's (every gate it ran met), never Iterate's return, which reads the drho gate
+// alone: until 2026-12-23 the atom filed that one, so an atom stage capped with drho met read CONVERGED.
+void CalculationImp::ReportStageResult(double energyTarget)
+{
+    if (!itsScf) throw std::logic_error("["+Tag()+"] ReportStageResult: no iterator");
+    ReportResult(Tag(), itsScf->Converged(), GraphIterations(), ProofCharge(), itsScf->GetEnergy(), LastRow(), energyTarget);
+    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
+}
+
 void CalculationImp::WatchOffManifold(bool restoredStage, double kT)
 {
     itsRetreatStopAt.reset();

@@ -341,6 +341,10 @@ public:
     //! The run's SCF iterations (\c GraphIterations: the final stage's own, a policy-stopped stage before it, a pilot's re-convergences),
     //! every kind alike (V-FACADE-HOIST, lane B 2026-12-17: it was three identical per-kind bodies).
     size_t IterationCount() const {return GraphIterations();}
+    //! The share of \c IterationCount run by a restored stage a policy STOPPED before the final one (RestoredOffDirectMinManifold), every
+    //! kind alike (controller 2026-12-23: the run summary's was the solid's alone), so a summary can say what the stop cost.  0 when
+    //! nothing stopped.  A pilot's stopped rounds are in its re-convergence share, not here.
+    size_t StoppedStageIterations() const {return itsIterations.stopped;}
 
     //! \name THE POINT'S GEOMETRY DERIVATIVES: what any driver asks a point without knowing its kind (V-PES-ISP step 1, lane B
     //! 2026-12-17; doc: the design note lane-b-pes-isp-DESIGN.md §2 (S)).
@@ -510,6 +514,12 @@ protected:
     //! cold: a stage the watch stopped files its own result first, and the kind then calls \c GoColdIfOffManifold (ONE SHAPE FOR EVERY
     //! KIND, controller 2026-12-22 under the user's ruling (c) of 2026-12-17: "scf.result is THIS SCF's own in every kind").
     bool IterateGraph(const SCFParams& params, const SCFParams& resolved, bool restoredStage);
+    //! \brief THIS SCF's OWN RESULT, where its stage ended, every kind (OOD-SOLID V-CALC-IMP, lane B 2026-12-23: the three kinds each passed
+    //! the same five facts to \c ReportResult): the iterator's \c Converged, the stage's own count (\c GraphIterations, as \c IterateGraph left
+    //! it), the stage density's charge (\c ProofCharge), the iterator's energy terms and the last row, then \c ReportBasisUsage.  \a energyTarget
+    //! is the eps target the Hartree mesh-charge energy is judged against (0 = none stated).  Call after the kind has kept the stage's density
+    //! (\c tCalculation::KeepStageDensity); THROWS with no density or no iterator (a broken invariant, as \c ProofCharge).
+    void ReportStageResult(double energyTarget=0.0);
     //! \name POLICY RestoredOffDirectMinManifold, ONE WATCH FOR EVERY KIND (OpenWork 3A [G2][G7]; user ruling 2026-12-16, "(A) go with the
     //! cold recipe.  Follow the data."; hoisted from the solid by lane B 2026-12-20, controller: "The rule itself is kind-neutral: a restored
     //! D outside GDM's manifold starts cold").  A restored kT = 0 density whose fill left GDM's integer-occupation manifold (a shared partly

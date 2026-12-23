@@ -200,6 +200,7 @@ private:
     mat_t<T> itsSTr;                 //transport operator from the last point (valid when itsHavePrev)
     // The DIRECTION handed in by SetDirection, consumed by OrbitalsAt.
     bool     itsHaveDir=false;
+    bool     itsManagerDirected=false;   //the manager's direction phase ran at this point (passive blocks too): SelfStep takes it, history kept
     mat_t<T> itsSH;                  //the projected tangent H (ambient), t = 1 of the line search
     mat_t<T> itsSU, itsSVt;          //its SVD H = itsSU diag(itsSs) itsSVt
     rvec_t   itsSs;
