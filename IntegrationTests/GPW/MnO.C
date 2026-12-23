@@ -122,7 +122,7 @@ TEST(GPW_MnO, Γ_Pol_SeedMirror)
     // (Mn2+ => 5 of the q7 valence, O2- => 8 of the q6).  Built directly -- no SCF, no Hamiltonian.
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
     qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {.rasterGrids=&ownGrids}));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {.raster={.grids=&ownGrids}}));
     const std::vector<int> ionic{5,5,8,8};   // per site: Mn2+ Mn2+ O2- O2-
     qchem::ChargeDensity::PolarizedSeedCD seedCD(fb, cell, kMnQ7, ionic);
     const auto* up=seedCD.GetChannel(Spin::Up);
@@ -229,7 +229,7 @@ TEST(GPW_MnO, Γ_Becke_Pol_SeedVxcMirror)
     // The seed the run uses (identical to GPW_MnO.Γ_Pol_SeedMirror).
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
     qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {.rasterGrids=&ownGrids}));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {.raster={.grids=&ownGrids}}));
     const std::vector<int> ionic{5,5,8,8};   // per site: Mn2+ Mn2+ O2- O2-
     qchem::ChargeDensity::PolarizedSeedCD seedCD(fb, cell, kMnQ7, ionic);
 
@@ -372,7 +372,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     // The seed (the same PolarizedSeedCD the run uses), through the engine's channel-pair projector.
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
     qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {.rasterGrids=&ownGrids}));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {.raster={.grids=&ownGrids}}));
     const std::vector<int> ionic{5,5,8,8};   // per site: Mn2+ Mn2+ O2- O2-
     PolarizedSeedCD seedCD(fb, cell, kMnQ7, ionic);
 
@@ -442,7 +442,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedReadsTheStatedOrdering)
 
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
     qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&spinless, {.rasterGrids=&ownGrids}));
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&spinless, {.raster={.grids=&ownGrids}}));
     const std::vector<int> ionic{5,5,8,8};   // Mn2+ Mn2+ O2- O2- (O2- is closed: no moment either way)
     SeedKey key=kMnQ7; key.siteSpins=stated;
     auto engine=SinglesEngineOver(q);

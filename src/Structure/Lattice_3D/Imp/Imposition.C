@@ -5,6 +5,7 @@ import std.compat;
 import qchem.Symmetry.Lattice_3D.Fold;   // RequireClosedGroup (the imposition gate), MapsMeshOntoItself
 import qchem.Matrix3D;                   // Transpose (the G-index scatter U = W^T)
 import qchem.Reporting;                  // report::Timed -- the XC-mesh buckets (ParallelAndOraclePlan 1.1(b))
+import qchem.Timing;      // the timing ledger
 
 namespace qchem
 {

@@ -29,7 +29,7 @@ import qchem.BasisSet;          // BasisSet::BasisSet: the run's basis, owned by
 import qchem.Hamiltonian;       // tHamiltonian<T>: the run's Hamiltonian, owned by tCalculation<T> (V-CALC-IMP step C)
 import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis usage, kept beside the last row
 export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
-import qchem.Reporting;         // report::TimingWindow: the run's own timing breakdown at the end of each Converge
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 export import qchem.SCFParams;  // SCFParams (Converge's edit argument)
 import qchem.LASolver.NearNullSubspace;  // NearNullSubspace: the nnW column's directions (NearNullTrace)
 import qchem.OrthoDropFloorPolicy;      // policy::OrthoFloorInputs: what each kind states about its frames' floor
@@ -341,6 +341,10 @@ public:
     //! The run's SCF iterations (\c GraphIterations: the final stage's own, a policy-stopped stage before it, a pilot's re-convergences),
     //! every kind alike (V-FACADE-HOIST, lane B 2026-12-17: it was three identical per-kind bodies).
     size_t IterationCount() const {return GraphIterations();}
+    //! The share of \c IterationCount run by a restored stage a policy STOPPED before the final one (RestoredOffDirectMinManifold), every
+    //! kind alike (controller 2026-12-23: the run summary's was the solid's alone), so a summary can say what the stop cost.  0 when
+    //! nothing stopped.  A pilot's stopped rounds are in its re-convergence share, not here.
+    size_t StoppedStageIterations() const {return itsIterations.stopped;}
 
     //! \name THE POINT'S GEOMETRY DERIVATIVES: what any driver asks a point without knowing its kind (V-PES-ISP step 1, lane B
     //! 2026-12-17; doc: the design note lane-b-pes-isp-DESIGN.md §2 (S)).
@@ -504,9 +508,12 @@ protected:
     //! The plain wiring (the atom, the molecule): a fresh last-row record, kept behind the caller's observer (\c IterationObserver).
     void WireIteratorToCaller();
     //! \brief ONE STAGE'S ITERATE, every kind: \a resolved = \a params with the mixer the kind's stage policy resolved (never \c Auto:
-    //! qchem.SCFRecipe \c ResolveStageMixer), the exact-resume Pulay rule (\c ExactResumeMixing), \c Iterate, then the GDM energy-floor row
-    //! (policy GDMEnergyFloor) if the line search reached it.  Answers \c Iterate's.  THROWS with no iterator (a broken invariant).
-    bool IterateGraph(const SCFParams& params, const SCFParams& resolved);
+    //! qchem.SCFRecipe \c ResolveStageMixer), the off-manifold watch armed when \a restoredStage (\c WatchOffManifold), the exact-resume
+    //! Pulay rule (\c ExactResumeMixing), \c Iterate, the stage's own count (\c CountStageIterations), then the stage's policy rows (GDM
+    //! energy floor, [F,D] floor, symmetry health).  Answers \c Iterate's.  THROWS with no iterator (a broken invariant).  It does NOT go
+    //! cold: a stage the watch stopped files its own result first, and the kind then calls \c GoColdIfOffManifold (ONE SHAPE FOR EVERY
+    //! KIND, controller 2026-12-22 under the user's ruling (c) of 2026-12-17: "scf.result is THIS SCF's own in every kind").
+    bool IterateGraph(const SCFParams& params, const SCFParams& resolved, bool restoredStage);
     //! \name POLICY RestoredOffDirectMinManifold, ONE WATCH FOR EVERY KIND (OpenWork 3A [G2][G7]; user ruling 2026-12-16, "(A) go with the
     //! cold recipe.  Follow the data."; hoisted from the solid by lane B 2026-12-20, controller: "The rule itself is kind-neutral: a restored
     //! D outside GDM's manifold starts cold").  A restored kT = 0 density whose fill left GDM's integer-occupation manifold (a shared partly
@@ -520,28 +527,28 @@ protected:
     //! Arm the watch on the built iterator, composed with run control (\c RunControlHook), when \a restoredStage and \a kT = 0; otherwise
     //! the plain run-control poll stands.  Call after the iterator is wired, before its \c Iterate.
     void WatchOffManifold(bool restoredStage, double kT);
-    //! After the stage's \c Iterate: did the watch stop it?  If so, file the row (and the stopped stage's `restoredStageStopped` health),
+    //! After the stage's own result (its \c IterateGraph and the kind's \c ReportResult): did the watch stop it?  If so, file the row (and the stopped stage's `restoredStageStopped` health),
     //! count its iterations as stopped (\c CountStoppedStageIterations), and run the kind's cold stage (\c RunColdStage) on \a recipe's cold
     //! knobs at \a params (the run's NMaxIter held over both stages).  Answers the cold stage's convergence, or nullopt when nothing stopped.
     std::optional<bool> GoColdIfOffManifold(SCFRecipe recipe, const SCFParams& params);
     //! THE KIND'S COLD STAGE: a new graph on accelerator Null from the stopped stage's density, iterated at \a cold (its \a deviations
-    //! reported beside the recipe), \a why its hand-off line.  Answers whether it converged.
+    //! reported beside the recipe), \a why its hand-off line, run as a FULL stage that files its own recipe and result (the iterations
+    //! THIS SCF ran; the stopped stage's are a share of the run's count, \c CountStoppedStageIterations).  Answers whether it converged.
     virtual bool RunColdStage(const SCFParams& cold, std::vector<std::string> deviations, const std::string& why) = 0;
-    //! The graph's start is a RESTORED state (\c KeepGraphStart of an \c ArmStart): the atom's and the molecule's watch condition.
+    //! The graph's start is a RESTORED state (\c KeepGraphStart of an \c ArmStart): the atom's and the molecule's \a restoredStage (the
+    //! solid keeps its own stage's, set where its stage is built).
     bool GraphStartRestored() const {return itsGraphStartRestored;}
     //!@}
     //! The stage's symmetry health, after its \c Iterate: policies DegenerateIntegerFill (a degenerate level its first fill split by integers:
-    //! warn + advise) and FlatDirection (that stage stopped unconverged: the energy it may still be off by).  \c IterateGraph calls it; a kind
-    //! that iterates its own way (the solid) calls it after its \c Iterate.
+    //! warn + advise) and FlatDirection (that stage stopped unconverged: the energy it may still be off by).  \c IterateGraph calls it.
     void ReportStageSymmetryHealth();
     //! \brief The failure the iterator shows, the atom's and the molecule's detectors: EMPTY when it converged; with none built, "no SCF
     //! has run"; else its refusal of a broken first energy (\c UnphysicalStop), or a run out of \a iterations (the kind's count: a pilot's
     //! re-convergences included) with the last iterate's gates.
     std::optional<SCFFailure> IteratorFailure(size_t iterations) const;
     //! \brief THE RUN'S SCF ITERATIONS, every kind (V-CALC-IMP step E, lane B 2026-12-16; the solid's since the user's ruling 2026-12-17,
-    //! "(a) count them, same as atom and molecule"): the stage's own (\c IterateGraph sets them to its iterator's count; the solid, which
-    //! iterates through its own \c IterateStage, with \c CountStageIterations), a stage a policy stopped before it (the solid's
-    //! RestoredOffDirectMinManifold, \c CountStoppedStageIterations), and a pilot's re-convergences (\c CountPilotIterations), so the count
+    //! "(a) count them, same as atom and molecule"): the stage's own (\c IterateGraph sets them to its iterator's count), a stage a policy
+    //! stopped before it (RestoredOffDirectMinManifold, \c CountStoppedStageIterations), and a pilot's re-convergences (\c CountPilotIterations), so the count
     //! is the run's, a pilot's included.  A fixed-D audit or a climb is not an iteration.  \c ReportRunSCF files the shares.
     struct SCFIterationShares
     {

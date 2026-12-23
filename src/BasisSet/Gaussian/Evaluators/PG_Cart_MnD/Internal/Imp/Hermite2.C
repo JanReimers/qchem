@@ -1,7 +1,7 @@
 // File: BasisSet/Gaussian/Evaluators/PG_Cart_MnD/Internal/Imp/Hermite2.C  Class for managing 2 function Hermite coefficients
 module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;
 import std.compat;
-import qchem.Reporting;   // FormatGuard
+import qchem.FormatGuard;   // FormatGuard
 
 std::ostream& operator << (std::ostream& os, const std::vector<double>& v)
 {
@@ -65,7 +65,7 @@ inline bool near(double a, double b)
     double err=fabs(a)<1 ? fabs(a-b) : fabs(a-b)/fabs(a) ;
     if (err>=eps)
     {
-        qchem::report::FormatGuard keep(cout);
+        qchem::FormatGuard keep(cout);
         cout << std::setprecision(14) << a << " " << b << " " << err << endl;
     }
     return err<eps;
@@ -79,7 +79,7 @@ inline bool near(const rvec3_t& a, const rvec3_t& b)
 // The constructor, destructor, Assign and operator() are INLINE in the module interface (Enzyme differentiates through them).
 std::ostream& Hermite2::Write(std::ostream& os) const
 {
-    qchem::report::FormatGuard keep(os);
+    qchem::FormatGuard keep(os);
     os << ": LA=" << LA << ", LB = " << LB << std::endl;
     os.precision(4);
     os.width(8);

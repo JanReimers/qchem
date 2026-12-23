@@ -10,7 +10,7 @@ import qchem.Symmetry;                     // StarGroup, StarField
 import qchem.SlotMap;                      // InstanceSlotMap: the per-block forwards, by the block's instance
 import qchem.Parallel;                     // LazyLock
 import qchem.Mesh.Integrator;              // MatrixForward<U>
-import qchem.Reporting;                    // report::Timed (the raster star-average's ledger row)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 
 namespace qchem::BasisSet
 {

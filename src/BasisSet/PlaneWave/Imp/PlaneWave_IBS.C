@@ -17,7 +17,7 @@ import qchem.BasisSet.PlaneWave.Internal.KPlusG;     // KPlusG (Cartesian k+G, |
 import qchem.BasisSet.Internal.PairWeightTable;   // ComplexWeightTable: the one-electron sums' dense table
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs (the enlarged sphere of MakeSetOverlap)
 import qchem.Math.Angular;       // SphericalLMultiplet (the set's raw solid harmonics)
-import qchem.Reporting;          // report::Timed (the +U set-overlap bucket)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Blaze;
 import qchem.Vector3D;           // dot product (operator*) + vector arithmetic
 
@@ -462,36 +462,50 @@ chmat_t PlaneWave_IBS::MakeSetOverlap(const AtomCentredSet& set) const
 // max(4, mp.relCutoff) until then, and relCutoff is 1 for every functional, so the ball is unchanged.  A GGA's
 // denser grid is the Vxc fit's (CreateVxcFitBasisSet below), where v_xc[rho] is NOT band-limited.
 // THE r-GRID OBJECT IS HANDED IN (GridOwnershipDesign S3b): the ball answers the raster it requires and the point's registry
-// (recipe.rasterGrids) supplies the object on it, so the CD and Vxc fits on one ball share it.  No registry: refused.
-static qcMesh::RasterGridRegistry& RequireRasterGrids(const FitRecipe& recipe, const char* who)
+// (recipe.raster.grids) supplies the object on it, so the CD and Vxc fits on one ball share it.  No registry: refused.
+// A STATED raster (recipe.raster.statedFFT, S4a): the ball is sampled on exactly those divisions, each of which must hold the ball's own
+// raster on its axis (2 m_i + 1) and be 5-smooth -- PW_Evaluator's StatedRaster constructor and its FFTGrid() check it, and refuse naming
+// the axis.  Unstated: today's alias-free raster (4m+1) on the fit ball.
+static PW_Grid_Evaluator FitGrid(const ReciprocalLattice& recip, double fitEcut, const qcMesh::RasterRecipe& raster, const char* who)
 {
-    if (!recipe.rasterGrids)
+    if (!raster.grids)
         throw std::invalid_argument(std::string("PlaneWave_IBS::")+who+": a plane-wave fit is built on the r-grid object the point's registry "
-                                    "hands it, and FitRecipe::rasterGrids is null (the whole-set factory states the point's; a bare block's "
-                                    "caller states one)");
-    return *recipe.rasterGrids;
+                                    "hands it, and the recipe's raster.grids is null.  To fix: the whole-set factory states the point's; a "
+                                    "bare block's caller states one");
+    const rvec3_t k0(0.0,0.0,0.0);
+    if (!raster.statedFFT) return PW_Grid_Evaluator(PW_Evaluator(recip, k0, fitEcut), *raster.grids);
+    try
+    {
+        PW_Evaluator ball(recip, k0, fitEcut, StatedRaster{*raster.statedFFT});
+        (void)ball.FFTGrid();   // the per-axis check, here and not at first use
+        return PW_Grid_Evaluator(ball, *raster.grids);
+    }
+    catch (const std::invalid_argument& e)
+    {
+        throw std::invalid_argument(std::string("PlaneWave_IBS::")+who+": the stated FFT raster is refused: "+e.what()
+                                    +".  To fix: state divisions that hold the fit ball per axis and are 5-smooth, or leave the raster unstated");
+    }
 }
 
-BasisSet::cFIT_CD_ABS* PlaneWave_IBS::CreateCDFitBasisSet(const Structure*, const FitRecipe& recipe) const
+BasisSet::cFIT_CD_ABS* PlaneWave_IBS::CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const
 {
-    PW_Grid_Evaluator gamma(PW_Evaluator(Recip(), rvec3_t(0.0,0.0,0.0), Ecut()*4.0), RequireRasterGrids(recipe, "CreateCDFitBasisSet"));
+    PW_Grid_Evaluator gamma=FitGrid(Recip(), Ecut()*4.0, recipe.raster, "CreateCDFitBasisSet");
     return new PlaneWaveFit_IBS(std::make_shared<BasisCache>(), gamma, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "densityFit", /*holdsOrbitalPairs*/true);
 }
 
 // The overlap-metric (Vxc) sibling: a DISTINCT fit-basis instance (same k=0 Gamma grid as the CD one when
 // relCutoff matches; a GGA's denser Vxc grid diverges them via a larger GridCutoffFactor()).
 // PlaneWaveFit_IBS IS-A cFIT_SF_ABS.
-BasisSet::cFIT_SF_ABS* PlaneWave_IBS::CreateVxcFitBasisSet(const Structure*, const FitRecipe& recipe) const
+BasisSet::cFIT_SF_ABS* PlaneWave_IBS::CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc& recipe) const
 {
     // A BLOCK builds only its OWN fitted representation (see the GPW sibling): delta-vs-fitted is the
     // whole-set tBasisSet factory's decision.
     // THE 4x FLOOR (pin 28, 2026-10-26): XC must see rho[D], and rho[D] of a plane-wave basis reaches |G_i - G_j| <= 2 G_max, i.e.
     // Ecut_fit = 4 Ecut -- the density ball, as the CD fit above and QE's density grid.  At relCutoff 1 (every LDA) this ball was
     // the WAVEFUNCTION ball: XC saw rho[D] with its G_max..2 G_max layer cut off (the PW harness anchors; RequirePin28 caught it).
-    // NOT a silent substitution (checked 2026-12-21, GridOwnershipDesign S1): recipe.cutoffFactor is the functional's GridCutoffFactor (the
+    // NOT a silent substitution (checked 2026-12-21, GridOwnershipDesign S1): recipe.raster.cover is the functional's GridCutoffFactor (the
     // Hamiltonian sets it; no deck key reaches it), a densification ABOVE the wavefunction ball, and the floor is pin 28's invariant.
-    PW_Grid_Evaluator gamma(PW_Evaluator(Recip(), rvec3_t(0.0,0.0,0.0), Ecut()*std::max(4.0, recipe.cutoffFactor)),
-                            RequireRasterGrids(recipe, "CreateVxcFitBasisSet"));
+    PW_Grid_Evaluator gamma=FitGrid(Recip(), Ecut()*std::max(4.0, recipe.raster.cover), recipe.raster, "CreateVxcFitBasisSet");
     return new PlaneWaveFit_IBS(std::make_shared<BasisCache>(), gamma, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "vxcFitGrid", /*holdsOrbitalPairs*/true);
 }
 

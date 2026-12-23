@@ -20,7 +20,8 @@ import qchem.BasisSet.G_FieldEvaluator;    // G_RasterTransform: the fit basis's
 import qchem.Fitting.FunctionFitter;        // Fitting::Factory (both PW fitters) + ProjectedDensity_G / ProjectedScalar_R
 import qchem.BasisSet.Transition_DFT_IBS;    // the (k+q, k) pair faces the transition Sample/Matrix go through (R3)
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
-import qchem.Reporting;                       // Timed (the setup/scf timing ledger)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
+import qchem.FormatGuard;   // FormatGuard
 import qchem.Blaze;
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
@@ -234,7 +235,7 @@ void PairDensitySampler::Refresh(const ρ* cd) const
     // DIAGNOSTIC (env GPW_XCROUTE): which V_xc route fires this iteration -- RAW (applyRawAdjoint, FD-exact/
     // variational; gate GPW.RawXCConsistencyFD) vs BALL (DoFit/Overlap, non-variational on the ball's own raster;
     // gate GPW.XCPotentialConsistencyFD).  Answers whether GDM is fighting the ball non-variationality.
-    report::FormatGuard keep(std::cout);   // the three diagnostics below set precision; restore it for the run's later prints
+    qchem::FormatGuard keep(std::cout);   // the three diagnostics below set precision; restore it for the run's later prints
     if (qchem::Diagnostics::Enabled("xc_route"))
     {
         double rmin=1e300, rmax=-1e300;

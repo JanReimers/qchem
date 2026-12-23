@@ -22,7 +22,7 @@ import qchem.BasisSet.Gaussian.Point.Factory;   // Angular
 import qchem.SCFParams;
 import qchem.SCFAccelerator.Factory;            // SCFAccelerators::Type
 import qchem.Types;
-import qchem.Reporting;                         // report::FormatGuard
+import qchem.FormatGuard;                         // qchem::FormatGuard
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 TEST(GPW_TiO2, k222_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
@@ -99,7 +99,7 @@ void RelaxRutileToCP2KsCell(double a0, double c0, double u0, const char* label)
     {
         auto r=GeometryOptimizer(pes, map, OptimizerOptions::FromEps(1e-6)).Run();
         ASSERT_TRUE(bool(r)) << r.Error().details;
-        report::FormatGuard keep(std::cout);
+        qchem::FormatGuard keep(std::cout);
         std::cout<<"[relax] rutile: "<<r->Steps()<<" steps, "<<r->history.size()<<" evaluations"<<std::endl;
         for (const auto& h : r->history)
             std::cout<<"[relax]   "<<std::setw(3)<<h.index<<"  E "<<std::setprecision(10)<<std::fixed<<h.value<<std::defaultfloat
@@ -154,7 +154,7 @@ TEST(GPW_TiO2, k222_CP2KsCellIsStationary_Long)
         const rvec_t grad=map.Project(q, map.Gradient(q, *point));
         double gmax=0.0;
         for (size_t i=0;i<grad.size();++i) gmax=qchem::NanMax(gmax, std::fabs(grad[i]));
-        report::FormatGuard keep(std::cout);
+        qchem::FormatGuard keep(std::cout);
         std::cout<<std::setprecision(10)<<"[stationary] rutile at CP2K's cell: E "<<point->energy<<" (CP2K -71.337813131)  max|g| "
                  <<std::setprecision(3)<<std::scientific<<gmax<<"  g";
         for (size_t i=0;i<grad.size();++i) std::cout<<" "<<grad[i];

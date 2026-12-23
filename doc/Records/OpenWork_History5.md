@@ -6089,3 +6089,13 @@ Gates: UTResponse `OrbitalHessian.H2O_{LDA,PBE,PBE0}_SpinPolarisingRotationsOfAn
 dense operator symmetric to 1e-9; replaces the refusal test), ITMain `DZVP_H2O.TheExternalCheckFindsPySCFsTripletRoot` (PBE0, the molecular
 default; replaces `TheExternalCheckSaysItIsNotBuiltForAnUnPolarizedXCTerm`), `DZVP_H2O.PBE_RealToComplexIsStableByConstruction` (now also
 PBE's triplet root), `SL_Ne.LDA_TheExternalCheck_eqPolarizedInternal`, `SL_Ne.LDA_TheMinimumCheckFindsAMinimum` (row 0 now STABLE).
+
+## ✅ PES / run-setup remainders -- HARVESTED 2026-12-22 (lane B; checked against the tree on lane-b-solid-iterate over main 58026f6c9)
+
+| **PES / run-setup remainders** (V-CALCNET steps 6–8 landed on lane B 2026-10-30; `doc/Records/CalcNetworkReview.md` §7) | LANDED: `SolidSetup` + `GaussianBasisRecipe` (the trim's one home, frozen at the reference), `MoleculeSetup`, `PotentialEnergySurface` with `SolidSession` / `MoleculeSession` (energy only, D carried block for block); (1)–(3) DONE 2026-10-30 (`Records/OpenWork_History5.md`): gate (c) on NaF Γ (`GPW_NaF.Γ_PathIsContinuous_Long`, which found and closed the per-geometry XC mesh row below), the Q3 refusal UT, the Löwdin carry (no lever: Si 41 vs 42, NaF 110 vs 96 carried iterations; default AO).  (4) DONE 2026-10-31 (`96421e74`): `SCFFailure` has its own module `qchem.SCFFailure`; `Calculation::Converge`/`Result` return `Outcome<Converged, SCFFailure>` (the molecular proof: Energy, EnergyTerms, IterationCount, Density); `PESFailure::scf` carries it -- REMAINDER: the molecular `Energy()`/`Density()`... accessors still sit beside the proof (pybind + GUI read them; moving them is the binding owner's call too), and `AtomCalculation` is still a bool; (6) D-ENV-TOL option A DONE 2026-10-31 (`fea23e1a`, CleanCode → H3).  OPEN: (5) molecular decks (7b); (7) the deck's vet loop now runs AFTER the run policy is installed (it ran under the previous policy before) -- moved nothing in the suite, only campaign decks use `vet` | (5) molecular decks, or the accessors onto the molecular proof (with the binding owner) · `doc/Records/CalcNetworkReview.md` §7 |
+
+Verdict, item by item: (5) molecular decks: DONE by later work (the deck's `RunKind::Molecule`, `DeckRun.C` / `DeckFactory.C`, molecules
+from `molecules.json`).  The atom "still a bool": DONE (`Calculation::Converge` / `Result` return `Outcome<Converged, SCFFailure>` for every
+kind, the base's template method, V-FACADE-PARITY P3).  (7) the vet loop's order: MOOT (`basis.vet` is retired, refused by name in
+`DeckJson.C`).  LIVE REMAINDER, kept as the stub in `OpenWork.md`: the molecular `Energy()` / `EnergyTerms()` beside the proof, read by
+pybind's `qchem_bridge.cpp` and the GUI (the binding owner's call).

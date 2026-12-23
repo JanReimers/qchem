@@ -18,6 +18,7 @@ export import qchem.BasisSet.Gaussian.Point.Factory;     // Gaussian::Factory, B
 export import qchem.SCFParams;                           // SCFParams
 export import qchem.SCFIterator;                         // IterationRow, SolidSCFIterator::Observer
 export import qchem.Reporting;                           // report:: (the run bracket)
+import qchem.FormatGuard;   // FormatGuard
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.OrthoDropFloorPolicy;               // policy::kOrthoPrecisionFloor: the floor VetBasis counts redundant AOs under
 export import qchem.Mesh;                                // qcMesh::MeshParams / UnitCellKind
@@ -407,7 +408,7 @@ XCProbe UniformXCProbe(const GpwHandles& h, const std::shared_ptr<const Structur
     auto exch=std::make_shared<Hamiltonian::SlaterExchange>(2.0/3.0);
     auto corr=std::make_shared<Hamiltonian::VWN_Correlation>();
     qcMesh::MeshParams mp; mp.relCutoff=std::max(exch->GridCutoffFactor(), corr->GridCutoffFactor());
-    ChargeDensity::fitbasis_t vfb(h.bs->CreateVxcFitBasisSet(st.get(), BasisSet::VxcFit::Auto, {.cutoffFactor=mp.relCutoff}));
+    ChargeDensity::fitbasis_t vfb(h.bs->CreateVxcFitBasisSet(st.get(), BasisSet::VxcFit::Auto, {.raster={.cover=mp.relCutoff}}));
     auto pair=ChargeDensity::MakeDensitySampler(vfb);   // raster fit basis -> the pair/collocation strategy
     Hamiltonian::cVxc_DFT x(exch,pair,SpinGroup::UnPolarized), c(corr,pair,SpinGroup::UnPolarized);
     EnergyBreakdown e; x.GetEnergy(e,h.cd); c.GetEnergy(e,h.cd);
@@ -586,7 +587,7 @@ struct OracleForcesAndStress
 std::string ForceAndStressMisfit(const PESPoint& p, const OracleForcesAndStress& oracle, double tolF, double tolS, const std::string& label)
 {
     std::ostringstream bad;
-    report::FormatGuard keep(std::cout);
+    qchem::FormatGuard keep(std::cout);
     std::cout<<std::scientific<<std::setprecision(6);
     if (!p.forces || p.forces->size()!=oracle.F.size()) bad<<"forces: "<<(p.forces ? p.forces->size() : 0)<<" atoms, the oracle "<<oracle.F.size()<<"\n";
     else

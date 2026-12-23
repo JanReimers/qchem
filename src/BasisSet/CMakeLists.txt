@@ -1,6 +1,7 @@
 add_library(qcBasisSet) 
 target_sources(qcBasisSet PRIVATE 
   Imp/BasisSet.C
+  Imp/FoldReport.C                      # EmitFold: every fold site announces itself in one format (the Reporting split R6)
   Imp/Fit_Types.C
   Imp/Fit_IBS.C                         # the scalar fit faces' metric dispatch and RequireDiagonalMetric (R1.0)
   Imp/Conditioning.C
@@ -34,6 +35,7 @@ target_sources(qcBasisSet PRIVATE
 
 )
 target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES 
+    FoldReport.C
     DBCacheClient.C                       # the integral cache's KEY CONTRACT (V1.20d; the mechanism stays Internal)
     Orbital_PP_IBS.C                      # the species-field INTEGRAL SERVICE + its ARGUMENT vocabulary (V1.2; absorbed SpeciesField.C 2026-09-15)
     KFoldable.C                           # a k-block that shares its real-space walk with its lattice basis's other k (lane A 2026-11-22)

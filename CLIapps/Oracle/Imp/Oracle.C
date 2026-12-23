@@ -2,7 +2,7 @@
 module qchem.Oracle;
 import std.compat;
 import qchem.PeriodicTable;   // thePeriodicTable(): the reference energies
-import qchem.Reporting;       // FormatGuard: put std::cout's precision back after the line
+import qchem.FormatGuard;       // FormatGuard: put std::cout's precision back after the line
 
 namespace qchem
 {
@@ -11,7 +11,7 @@ double RelativeError(double E, double Eref, bool quiet)
     const double error = (Eref - E) / Eref;
     if (!quiet)
     {
-        report::FormatGuard keep(std::cout);
+        qchem::FormatGuard keep(std::cout);
         std::cout.precision(9);
         std::cout << "E relative error=" << error * 100.0 << "%, ";
         std::cout.precision(2);

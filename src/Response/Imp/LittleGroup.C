@@ -4,7 +4,7 @@ import std.compat;
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 import qchem.Symmetry.Lattice_3D.Fold;   // RequireClosedGroup
 import qchem.Blaze;
-import qchem.Reporting;   // FormatGuard
+import qchem.FormatGuard;   // FormatGuard
 
 namespace qchem::Response
 {
@@ -20,7 +20,7 @@ double MaxAbs(const cmat_t& A)
 
 std::ostream& OrbitalImages::Write(std::ostream& os) const
 {
-    report::FormatGuard keep(os);
+    qchem::FormatGuard keep(os);
     os << "[little group] the ground state keeps " << ops.size() << " of " << tried << " ops (measured on the orbitals: "
        << "eigenvalue, occupation and unitarity residuals <= " << std::scientific << std::setprecision(1) << tol << "; worst kept "
        << std::setprecision(3) << worstKept << ")";
@@ -151,7 +151,7 @@ BlockPairs LittleGroupReduction::Unfold(const BlockPairs& onReps) const
 
 std::ostream& LittleGroupReduction::Write(std::ostream& os) const
 {
-    report::FormatGuard keep(os);
+    qchem::FormatGuard keep(os);
     return os << "[little group] " << itsOps.size() << " ops keep q and the perturbation (phase residual "
               << std::setprecision(3) << itsWorstV << "): " << itsReps.size() << " of "
               << itsRef.NumBlocks() << " k-blocks solved" << std::endl;

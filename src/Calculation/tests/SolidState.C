@@ -36,7 +36,7 @@ import qchem.Types;
 import qchem.Mesh;   // qcMesh::UnitCellKind (the field-mixer restart gate's XC mesh)
 import qchem.RunPolicy;   // RunPolicy::Deviations (the policy-keys gate)
 import qchem.RunControl;  // RunControl, RunCommand (the mid-SCF save-and-stop gate)
-import qchem.Reporting;   // report::TimingWindow (the GDM read gate's ledger)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
 

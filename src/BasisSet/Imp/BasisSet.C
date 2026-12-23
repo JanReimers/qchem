@@ -5,7 +5,7 @@ import qchem.BasisSet.Orbital_DFT_IBS;   // the per-block fit factories this who
 import qchem.BasisSet.DeltaFit_IBS;      // DeltaFit_IBS -- the delta representation this layer builds itself
 import qchem.Symmetry.Factory;           // BlochFactory (the delta basis's Gamma irrep)
 import qchem.Symmetry.Unit;              // UnitQN: the molecular fit lineage's trivial irrep (the real delta basis's)
-import qchem.Reporting;                  // report::Timed -- splitting the delta-fit build (ParallelAndOraclePlan 1.1(b))
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 
 namespace qchem::BasisSet
 {
@@ -50,11 +50,11 @@ template <class T> static const Orbital_DFT_IBS<double>* FirstRealDFT(const tBas
         "recoverable condition.");
 }
 
-template <class T> FIT_CD_ABS<T>* tBasisSet<T>::CreateCDFitBasisSet(const Structure* cl, const FitRecipe& recipe) const
+template <class T> FIT_CD_ABS<T>* tBasisSet<T>::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const
 {
     return FirstRealDFT(*this, "tBasisSet::CreateCDFitBasisSet")->CreateCDFitBasisSet(cl,recipe);
 }
-template <class T> FIT_SF_ABS<T>* tBasisSet<T>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const
+template <class T> FIT_SF_ABS<T>* tBasisSet<T>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const
 {   // recipe.phiTables is not read: real blocks have no lattice images, so their δ tables are dense
     const FitQuadrature* quad=recipe.quad;
     // The REAL (molecular) path's two representations (2026-10-31, user: "replace the Vxc fit basis with delta functions
@@ -70,7 +70,7 @@ template <class T> FIT_SF_ABS<T>* tBasisSet<T>::CreateVxcFitBasisSet(const Struc
     if (fit==VxcFit::Delta)
     {
         if (!quad) throw std::invalid_argument("tBasisSet::CreateVxcFitBasisSet: VxcFit::Delta is built over a quadrature, and none was "
-                                               "handed in");
+                                               "handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
         auto* d=new DeltaFit_IBS<double>(std::make_shared<BasisCache>(), *quad, sym_t(new UnitQN));   // a fit basis gets its OWN cache (S3a)
         // THE FORWARD FOLD (D-IRREPFOLD-FORWARD): the SALC blocks of one raw basis fill their Φ tables in one raw pass.  The concrete wiring is
         // HERE: the closure is the factory's abstract-to-abstract cross-cast (as the periodic path's imageSourceOf), and the δ fit never casts.
@@ -88,7 +88,7 @@ template <class T> FIT_SF_ABS<T>* tBasisSet<T>::CreateVxcFitBasisSet(const Struc
 // The plane-wave (dcmplx) density-fit basis is created THROUGH the orbital basis's own factory, exactly
 // as the double path delegates to Orbital_DFT_IBS: iterate to the Orbital_DFT_IBS<dcmplx> (the reciprocal-space DFT
 // capability, realized by the plane-wave basis) and let it build its auxiliary cFIT_CD_ABS.
-template <> FIT_CD_ABS<dcmplx>* tBasisSet<dcmplx>::CreateCDFitBasisSet (const Structure* cl, const FitRecipe& recipe) const
+template <> FIT_CD_ABS<dcmplx>* tBasisSet<dcmplx>::CreateCDFitBasisSet (const Structure* cl, const FitRecipe_CD& recipe) const
 {
     return FirstPeriodicDFT(*this, [&](const auto* dft){return dft->CreateCDFitBasisSet(cl,recipe);});
 }
@@ -99,7 +99,7 @@ template <> FIT_CD_ABS<dcmplx>* tBasisSet<dcmplx>::CreateCDFitBasisSet (const St
 //            and hands in.  Gamma Bloch irrep: the mesh is cell-periodic and carries no crystal momentum of its own.
 //   else  -- the lineage's own fitted representation, from the first periodic DFT block's factory (an
 //            unresolved Auto lands here, the historical pairing).
-template <> FIT_SF_ABS<dcmplx>* tBasisSet<dcmplx>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const
+template <> FIT_SF_ABS<dcmplx>* tBasisSet<dcmplx>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const
 {
     const FitQuadrature* quad=recipe.quad;
     const PhiTableInputs& phiTables=recipe.phiTables;
@@ -113,7 +113,7 @@ template <> FIT_SF_ABS<dcmplx>* tBasisSet<dcmplx>::CreateVxcFitBasisSet(const St
         // carries and the ORBIT FOLD and the Shubnikov tags for the rho star-average.  Both hold the same immutable Mesh through
         // the same shared_ptr, so their orderings agree by construction rather than by convention.
         if (!quad) throw std::invalid_argument("tBasisSet<dcmplx>::CreateVxcFitBasisSet: VxcFit::Delta is built over a quadrature, and "
-                                               "none was handed in");
+                                               "none was handed in.  To fix: state FitRecipe_Vxc::quad, the run's quadrature from the point's mesh maker");
         FitQuadrature q;
         {
             // A full COPY of the quadrature -- mesh handle (cheap), but also the orbit fold, the σ tags and the flip-fixed flags

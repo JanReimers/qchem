@@ -25,6 +25,7 @@ import qchem.Diagnostics;                     // the ONE diagnostics registry (D
 import qchem.Blaze;
 import qchem.BlasProducts;   // blasm::AddAdjointProduct / AddSlabProduct: the mesh reductions go to BLAS explicitly
 import qchem.Reporting;   // report::Timed -- the setup timing bucket
+import qchem.Timing;      // the timing ledger
 import qchem.Parallel;    // WorkerThreads (QCHEM_OPENMP_THREADS): the table build is per-point-block parallel
 
 namespace qchem::BasisSet
@@ -446,8 +447,8 @@ template <class U> U Cj(U x) {if constexpr (std::is_same_v<U,dcmplx>) return std
 // q = 0 pair is the same formula; on a real block every conjugate is the identity): the ground-state forward and adjoint with the
 // bra's table on one side and the ket's on the other.  δρ_a = Σ_j [Φ^bra δD]_aj conj(Φ^ket_aj), and its adjoint
 // Φ^bra† diag(w v) Φ^ket -- so Σ_ij conj(δD_ij) h_ij = Σ_a w_a conj(δρ_a) v_a exactly.  Point values (complex for a
-// Bloch-q function), not Hermitian, never folded.  Serial and unscreened: a response applies this a few hundred
-// times per material, and the tables are the ground state's (efficiency is the deferred ledger's, §3d).
+// Bloch-q function), not Hermitian, never folded.  Unscreened, on the ground state's tables; threaded over row batches (forward) and the
+// fixed group partition (adjoint), identical at any thread count (lane A 2026-12-22).
 template <class T> vec_t<T> DeltaFit_IBS<T>::TransitionForward(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const mat_t<T>& dD) const
 {
     qchem::report::Timed timed("response: XC-mesh transition forward");
@@ -455,22 +456,21 @@ template <class T> vec_t<T> DeltaFit_IBS<T>::TransitionForward(const Orbital_DFT
     const PhiRows<T>& Pk=Table(PhiCache<T>(), ket);
     if (dD.rows()!=Pb.NumCols() || dD.columns()!=Pk.NumCols())
         throw std::invalid_argument("DeltaFit_IBS::TransitionForward: δD is not bra x ket");
-    const size_t npts=Pk.NumRows();
+    const size_t npts=Pk.NumRows(), nk=Pk.NumCols();
     vec_t<T> ro(npts);
-    // Whole tables when both are dense (one GEMM, as before); a point batch at a time otherwise (the images realization).
-    const size_t B = (Pb.IsDense() && Pk.IsDense()) ? std::max<size_t>(npts,1) : kRowBatch;
-    for (size_t lo=0; lo<npts; lo+=B)
+    // One row batch at a time for BOTH realizations (a dense table's batch is a copy of its rows), threaded over the batches: each writes
+    // its own rows, so the result is identical at any thread count (lane A 2026-12-22: the dense whole-table GEMM ran on one core).
+    ForEachIndex((npts+kRowBatch-1)/kRowBatch, [&](size_t b)
     {
-        const size_t hi=std::min(npts, lo+B);
-        const mat_t<T> PD = Pb.IsDense() && Pk.IsDense() ? mat_t<T>(Pb.Dense()*dD) : mat_t<T>(Rows(Pb,lo,hi)*dD);
-        const mat_t<T> Kb = Pk.IsDense() ? mat_t<T>() : Rows(Pk,lo,hi);
+        const size_t lo=b*kRowBatch, hi=std::min(npts, lo+kRowBatch);
+        const mat_t<T> PD=Rows(Pb,lo,hi)*dD, Kb=Rows(Pk,lo,hi);
         for (size_t g=lo; g<hi; g++)
         {
             T acc=0.0;
-            for (size_t j=0; j<PD.columns(); j++) acc+=PD(g-lo,j)*Cj(Pk.IsDense() ? Pk.Dense()(g,j) : Kb(g-lo,j));
+            for (size_t j=0; j<nk; j++) acc+=PD(g-lo,j)*Cj(Kb(g-lo,j));
             ro[g]=acc;
         }
-    }
+    });
     return ro;
 }
 template <class T> mat_t<T> DeltaFit_IBS<T>::TransitionAdjoint(const Orbital_DFT_IBS<T,T>& bra, const Orbital_DFT_IBS<T,T>& ket, const vec_t<T>& v) const
@@ -479,32 +479,32 @@ template <class T> mat_t<T> DeltaFit_IBS<T>::TransitionAdjoint(const Orbital_DFT
     const PhiRows<T>& Pb=Table(PhiCache<T>(), bra);
     const PhiRows<T>& Pk=Table(PhiCache<T>(), ket);
     const rvec_t& w=itsQuad.GetMesh()->Weights();
-    const size_t npts=Pk.NumRows();
+    const size_t npts=Pk.NumRows(), nb=Pb.NumCols(), nk=Pk.NumCols();
     if (v.size()!=npts) throw std::invalid_argument("DeltaFit_IBS::TransitionAdjoint: the field is not on my points");
-    if (Pb.IsDense() && Pk.IsDense())      // the former single GEMM, unchanged
+    // Φ^bra† diag(w v) Φ^ket over the FIXED group partition (kAdjointGroups; each group sums its batches in order, the partials are added in
+    // group order): bit-identical at any thread count.  Each batch's product is explicit BLAS (blasm::AddAdjointProduct: Blaze keeps a small
+    // n x n result on its own kernel however long the reduction, the GroupedAdjoint note).
+    const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
+    const size_t ngrp=std::max<size_t>(1, std::min(kAdjointGroups, nbat));
+    std::vector<mat_t<T>> parts(ngrp, mat_t<T>(nb, nk, T(0.0)));
+    ForEachIndex(ngrp, [&](size_t gi)
     {
-        const mat_t<T>& K=Pk.Dense();
-        mat_t<T> WP(K.rows(), K.columns());
-        for (size_t g=0; g<K.rows(); g++)
+        const size_t b0=gi*nbat/ngrp, b1=(gi+1)*nbat/ngrp;
+        for (size_t b=b0; b<b1; b++)
         {
-            const T wv=w[g]*v[g];
-            for (size_t j=0; j<K.columns(); j++) WP(g,j)=wv*K(g,j);
+            const size_t lo=b*kRowBatch, hi=std::min(npts, lo+kRowBatch);
+            const mat_t<T> Bb=Rows(Pb,lo,hi);
+            mat_t<T> WP=Rows(Pk,lo,hi);
+            for (size_t g=lo; g<hi; g++)
+            {
+                const T wv=w[g]*v[g];
+                for (size_t j=0; j<nk; j++) WP(g-lo,j)*=wv;
+            }
+            blasm::AddAdjointProduct(parts[gi], Bb, WP, 0, hi-lo);
         }
-        return mat_t<T>(blazem::trans(blazem::conj(Pb.Dense()))*WP);
-    }
-    mat_t<T> M(Pb.NumCols(), Pk.NumCols(), T(0.0));
-    for (size_t lo=0; lo<npts; lo+=kRowBatch)       // a point batch at a time (the images realization), summed in batch order
-    {
-        const size_t hi=std::min(npts, lo+kRowBatch);
-        const mat_t<T> Kb=Rows(Pk,lo,hi), Bb=Rows(Pb,lo,hi);
-        mat_t<T> WP(hi-lo, Kb.columns());
-        for (size_t g=lo; g<hi; g++)
-        {
-            const T wv=w[g]*v[g];
-            for (size_t j=0; j<Kb.columns(); j++) WP(g-lo,j)=wv*Kb(g-lo,j);
-        }
-        M+=mat_t<T>(blazem::trans(blazem::conj(Bb))*WP);
-    }
+    });
+    mat_t<T> M=std::move(parts[0]);
+    for (size_t gi=1; gi<ngrp; gi++) M+=parts[gi];
     return M;
 }
 
@@ -1185,7 +1185,8 @@ template <class T> vec_t<T> DeltaFit_IBS<T>::TransitionGradForward(const Orbital
                 }
             }
         };
-        if (Pb.IsDense() && Pk.IsDense() && Gb.IsDense() && Gk.IsDense()) {rows(Pb.Dense(), Pk.Dense(), Gb.Dense(), Gk.Dense(), 0); return out;}
+        // Row batches for BOTH realizations, threaded (each batch writes its own rows: identical at any thread count).  The dense whole-table
+        // product used to run here on one core (lane A 2026-12-22: ~75% of a molecular minimum check).
         const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
         ForEachIndex(nbat, [&](size_t b)
         {
@@ -1207,7 +1208,7 @@ template <class T> mat_t<T> DeltaFit_IBS<T>::TransitionGradAdjoint(const Orbital
         const size_t npts=Pk.NumRows(), nb=Pb.NumCols(), nk=Pk.NumCols();
         if (W.size()!=3*npts) throw std::invalid_argument("DeltaFit_IBS::TransitionGradAdjoint: the field is not three components on my points");
         // h = B^dagger Phi^ket + Phi^bra^dagger C,  B_gi = sum_a conj(w_g W_ag) d_a Phi^bra_gi,  C_gj = sum_a w_g W_ag d_a Phi^ket_gj.
-        auto part=[&](const mat_t<T>& Pbb, const mat_t<T>& Pkb, const GradRows<T>& Gbb, const GradRows<T>& Gkb, size_t lo)
+        auto part=[&](mat_t<T>& acc, const mat_t<T>& Pbb, const mat_t<T>& Pkb, const GradRows<T>& Gbb, const GradRows<T>& Gkb, size_t lo)
         {
             const size_t m=Pkb.rows();
             mat_t<T> B(m, nb), C(m, nk);
@@ -1218,9 +1219,11 @@ template <class T> mat_t<T> DeltaFit_IBS<T>::TransitionGradAdjoint(const Orbital
                 for (size_t i=0; i<nb; i++) B(q,i)=Cj(wx)*Gbb[0](q,i)+Cj(wy)*Gbb[1](q,i)+Cj(wz)*Gbb[2](q,i);
                 for (size_t j=0; j<nk; j++) C(q,j)=wx*Gkb[0](q,j)+wy*Gkb[1](q,j)+wz*Gkb[2](q,j);
             }
-            return mat_t<T>(blazem::trans(blazem::conj(B))*Pkb + blazem::trans(blazem::conj(Pbb))*C);
+            blasm::AddAdjointProduct(acc, B, Pkb, 0, m);   // explicit BLAS: Blaze keeps a small n x n result on its own kernel (GroupedAdjoint)
+            blasm::AddAdjointProduct(acc, Pbb, C, 0, m);
         };
-        if (Pb.IsDense() && Pk.IsDense() && Gb.IsDense() && Gk.IsDense()) return part(Pb.Dense(), Pk.Dense(), Gb.Dense(), Gk.Dense(), 0);
+        // Row batches for BOTH realizations over the FIXED group partition (bit-identical at any thread count); the dense whole-table
+        // product used to run here on one core.
         const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
         const size_t ngrp=std::max<size_t>(1, std::min(kAdjointGroups, nbat));
         std::vector<mat_t<T>> parts(ngrp, mat_t<T>(nb, nk, T(0.0)));
@@ -1230,7 +1233,7 @@ template <class T> mat_t<T> DeltaFit_IBS<T>::TransitionGradAdjoint(const Orbital
             for (size_t b=b0; b<b1; b++)
             {
                 const size_t lo=b*kRowBatch, hi=std::min(npts, lo+kRowBatch);
-                parts[gi]+=part(Rows(Pb, lo, hi), Rows(Pk, lo, hi), GradBatch(Gb, lo, hi), GradBatch(Gk, lo, hi), lo);
+                part(parts[gi], Rows(Pb, lo, hi), Rows(Pk, lo, hi), GradBatch(Gb, lo, hi), GradBatch(Gk, lo, hi), lo);
             }
         });
         mat_t<T> h=std::move(parts[0]);

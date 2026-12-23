@@ -3,7 +3,7 @@
 module qchem.Mesh.Internal.RadialPoissonCoulomb;
 import std.compat;
 import qchem.Parallel;   // OuterFor: every item writes only its own slots
-import qchem.Reporting;  // report::Timed -- the Delta route's Poisson bucket (the molecular cost census, 2026-12-05)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Types;
 import qchem.Mesh.Folded;
 

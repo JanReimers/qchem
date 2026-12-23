@@ -13,7 +13,7 @@ import qchem.ElectronConfiguration;
 import qchem.LASolver;
 import qchem.Orbitals;          // Orbital (eigen-energy, degeneracy) for the aufbau
 import qchem.Parallel;          // OuterFor (the Fock loop over basis blocks, KAxisPlan P2)
-import qchem.Reporting;         // the run report
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Streamable;
 import qchem.WaveFunction.EigenRows;   // the pure row builders behind the level tables (D10)
 import qchem.Strings;           // MeasureDisplayWidth -- the level tables' display-width probe
@@ -285,6 +285,13 @@ template <class T> void tBlocked_WF<T>::DoSCFIteration(tHamiltonian<T>& ham,cons
             else selfStep[c]=true;
         }, itsIWFs[c]);
     const BlockedEigen E=itsFrames.SolveOrtho(Fp);
+    // THE DIRECTION PHASE of a step every block takes itself (GDM, a fixed-point step outside the line search): each block built its
+    // gradient in DiagonalisingFock above, so the accelerator chooses the directions now, once all exist, as the direct-min loop does
+    // (tSCFIterator, before its line search).  A direction may span blocks (GDM's Joint partition), and so does its history: the step
+    // then continues it instead of breaking it (OpenWork "GDM direction chosen by data", lane A 2026-12-22).  When any block
+    // diagonalises, the others step alone, as before: the diagonalisation breaks a spanning history anyway.  A no-op for DIIS / Null.
+    const bool everyBlockStepsItself=std::all_of(selfStep.begin(), selfStep.end(), [](bool b){return b;});
+    if (everyBlockStepsItself) itsAccelerator->ComputeDirection();
     for (size_t c=0;c<itsIWFs.size();c++)
         std::visit([&](const auto& p)
         {

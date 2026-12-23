@@ -18,7 +18,7 @@ import qchem.SCFParams;
 import qchem.Mesh.XCPolicy;                     // BeckeXCParams (the stated XC mesh)
 import qchem.SCFAccelerator.Factory;            // SCFAccelerators::Type
 import qchem.Types;
-import qchem.Reporting;                         // report::FormatGuard
+import qchem.FormatGuard;                         // qchem::FormatGuard
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
 //------------------------------------------------------------------------------------------------------------------------------------
@@ -87,7 +87,7 @@ TEST(GPW_AlN, k222_CP2KsCellIsStationary_Long)
         auto point=pes.ConvergeAt(g.cell, g.R, map.PointRequest());
         ASSERT_TRUE(bool(point)) << point.Error().details;
         const rvec_t grad=map.Project(q, map.Gradient(q, *point));
-        report::FormatGuard keep(std::cout);
+        qchem::FormatGuard keep(std::cout);
         std::cout<<std::setprecision(10)<<"[stationary] AlN at CP2K's cell: E "<<point->energy<<" (CP2K -24.2074417)  g";
         double gmax=0.0;
         for (size_t i=0; i<grad.size(); ++i) { std::cout<<" "<<std::setprecision(3)<<std::scientific<<grad[i]; gmax=qchem::NanMax(gmax, std::fabs(grad[i])); }

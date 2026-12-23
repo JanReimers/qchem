@@ -34,7 +34,7 @@
 
 import qchem.ValenceBasisGen;   // ValenceBasisRecipe, GenerateValenceBasis/GenerateSeedDensity/AssembleBasisFile
 import qchem.PeriodicTable;     // thePeriodicTable(): symbol <-> Z (for the recipe report)
-import qchem.Reporting;         // report::SetConsole / Begin / Section / Set -- the console output framework
+import qchem.Reporting.Render;  // report::SetConsole / Begin / Section / Set, and RenderConsole for the grouped table
 import qchem.Pseudopotential.GTH_Potentials;   // GetGTHValences (enumerate valence/semicore PP variants)
 
 using namespace qchem;

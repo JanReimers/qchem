@@ -43,6 +43,7 @@ import qchem.Matrix3D;                // Invert / Transpose: the cell's interpla
 import qchem.SymmetrizeMesh;           // StabilizerOrbitReps + MakeInvariantAngularMesh: the per-orbit partition gate
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 import qchem.Reporting;               // TimingWindow: the W2b bucket's build count (the angular-set memo gate)
+import qchem.Timing;      // the timing ledger
 
 using namespace qchem;
 using qcMesh::Mesh;

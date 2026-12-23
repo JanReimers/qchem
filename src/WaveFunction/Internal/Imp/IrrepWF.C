@@ -8,7 +8,7 @@ import qchem.SCFAccelerator;
 import qchem.SCFAccelerator.FDFloor;
 import qchem.Orbitals.Factory;
 import qchem.Blaze;
-import qchem.Reporting;   // FormatGuard
+import qchem.FormatGuard;   // FormatGuard
 
 namespace qchem::WaveFunction
 {
@@ -73,7 +73,7 @@ template <class M> static void DumpH(const M& F, const M* Fprev)   // on the MAT
             for (size_t j=0;j<F.columns();j++)
             { const dcmplx d=dcmplx(F(i,j))-dcmplx((*Fprev)(i,j));
               dFro+=std::norm(d); dMaxIm=std::max(dMaxIm,std::abs(std::imag(d))); }
-    report::FormatGuard keep(std::cout);
+    qchem::FormatGuard keep(std::cout);
     std::cout << "[H dump] n=" << F.rows() << "  ||F||=" << std::setprecision(12) << std::sqrt(fro)
               << "  Tr=" << std::real(tr) << "  maxIm=" << maxIm;
     if (havePrev) std::cout << "   | dV=F-Fprev: ||dV||=" << std::sqrt(dFro) << "  maxIm(dV)=" << dMaxIm;
@@ -108,7 +108,7 @@ template <class T> static void FDMeasures(const hmat_t<T>& Fp, const hmat_t<T>& 
     double nmax=0.0; for (double x : occ) nmax=std::max(nmax,x);
     size_t no=0; for (double x : occ) if (x>0.5*nmax) no++;
     const double comm=SCFAccelerators::GradientNorm<T>(SCFAccelerators::OrbitalGradient<T>(Fp, Dp));
-    qchem::report::FormatGuard keep(cout);
+    qchem::FormatGuard keep(cout);
     cout << std::scientific << std::setprecision(4) << "[fd_measures] " << irrep << " n=" << n << " nocc=" << no << " g=" << nmax << " comm=" << comm;
     if (no==0 || no==n || nmax<1e-12) {cout << " fro=0 max=0 newton=0" << endl; return;}
     const size_t nv=n-no;

@@ -88,13 +88,25 @@ template <class T> mat_t<dcmplx> tGPW_IBS<T>::OrbitalImage(const Symmetry::SymOp
 // So a reader sees BOTH bases here, and for LDA both are the one density grid.  (History: a temporary
 // GPW_CDFIT_SCALE knob that forked a SECOND, denser grid is RETIRED -- resolving the product is cutoffFactor's
 // job, one grid.  doc/GPWPlan §0e step 2.)
-template <class T> cFIT_CD_ABS* tGPW_IBS<T>::CreateCDFitBasisSet(const Structure*, const FitRecipe&) const
+// A STATED FFT raster (S4a, FitRecipe_*::raster.statedFFT) is refused: a GPW fit's raster is its LADDER's answer, sized from the accuracy
+// target or the stated densityEcut, so a stated division count has nothing to state.  A refusal, never ignored.
+static void RefuseStatedRaster(const qcMesh::RasterRecipe& raster, const char* who)
 {
+    if (raster.statedFFT)
+        throw std::invalid_argument(std::string("tGPW_IBS::")+who+": a stated FFT raster ("+std::to_string(raster.statedFFT->x)+"x"
+                                    +std::to_string(raster.statedFFT->y)+"x"+std::to_string(raster.statedFFT->z)+") is plane-wave only: a GPW "
+                                    "fit's raster is its ladder's.  To fix: leave basis.fftGrid unstated on a Gaussian basis, and state "
+                                    "solid.densityEcut to size the GPW density raster");
+}
+
+template <class T> cFIT_CD_ABS* tGPW_IBS<T>::CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const
+{
+    RefuseStatedRaster(recipe.raster, "CreateCDFitBasisSet");
     // {G}_rho = DensityGrid() (cutoffFactor*alpha_max, resolving the density product); no relCutoff on the CD grid.
     return new PlaneWave::PlaneWaveFit_IBS(std::make_shared<BasisCache>(),   // a fit basis gets its OWN cache from its factory (S3a)
                                 GPW_Evaluator::DensityGrid(), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "densityFit");
 }
-template <class T> cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structure*, const FitRecipe& recipe) const
+template <class T> cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc& recipe) const
 {
     // A BLOCK builds only its OWN fitted representation -- here the plane-wave {G} one.  Choosing BETWEEN
     // representations (delta vs fitted) is the WHOLE-SET factory's job, one level up in tBasisSet, since
@@ -104,10 +116,11 @@ template <class T> cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structur
     // composite the max of its parts; the GGAs answer 1 too, and the raster GGA (lane S 2026-12-09) runs on this same density raster, as CP2K
     // does without xc_smooth), so no deck or facade reaches this G-grid factory with a factor above 1.  A functional that raises it must
     // wire the denser grid here first.  A REFUSAL, not an assert (GridOwnershipDesign S1, 2026-12-21): the factor arrives in the caller's
-    // FitRecipe, and an assert is dead in Release, where a factor above 1 would be silently ignored.
-    if (recipe.cutoffFactor>1.0)
-        throw std::invalid_argument("tGPW_IBS::CreateVxcFitBasisSet: a GPW Vxc fit is the density ball, and a cutoffFactor of "
-                                    +std::to_string(recipe.cutoffFactor)+" (a denser Vxc grid, relCutoff > 1) is not wired; state 1");
+    // recipe, and an assert is dead in Release, where a factor above 1 would be silently ignored.
+    RefuseStatedRaster(recipe.raster, "CreateVxcFitBasisSet");
+    if (recipe.raster.cover>1.0)
+        throw std::invalid_argument("tGPW_IBS::CreateVxcFitBasisSet: a GPW Vxc fit is the density ball, and a raster cover of "
+                                    +std::to_string(recipe.raster.cover)+" (a denser Vxc grid, relCutoff > 1) is not wired; state 1");
     // The SAME basis as CreateCDFitBasisSet's (same {G} ball, same BasisSetID): since 2026-11-09 it stores no crystal ops -- the
     // run's group star-averages the raster through G_RasterStarField -- so the two instances are identical.
     // ROLE = "vxcFitGrid", NOT "xcQuadrature" (2026-08-20).  This object is the PLANE-WAVE Vxc fit grid;

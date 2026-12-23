@@ -6,7 +6,7 @@ import std.compat;
 import qchem.Blaze;   // blazem:: in the asserts: invisible to an NDEBUG build
 import qchem.BasisSet.Internal.ERI4;
 import qchem.BasisSet.BasisCache;
-import qchem.Reporting;   // report::Timed -- the ERI4 build and contraction buckets (the molecular cost census, 2026-12-05)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 
 namespace qchem::BasisSet
 {

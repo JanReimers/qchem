@@ -14,6 +14,7 @@ import qchem.ChargeDensity;
 import qchem.BasisSet.G_FieldEvaluator;
 import qchem.BasisSet.Orbital_1E_IBS;   // the periodic A1 Gamma block's overlap and point values
 import qchem.Reporting;
+import qchem.Timing;      // the timing ledger
 import qchem.Blaze;
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 

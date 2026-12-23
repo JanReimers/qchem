@@ -3,6 +3,7 @@ module qchem.Calculation;
 import qchem.NearNullTracePolicy;   // policy NearNullTrace: the nnW column's subspace, every kind's
 import std.compat;
 import qchem.Reporting;
+import qchem.Timing;      // the timing ledger
 import qchem.RunControl;         // RunCommand, ProcessRunControl (the poll)
 import qchem.Parallel;           // SetRunThreads, CurrentThreads (a SetThreads command)
 import qchem.SCFCap;             // ReportSCFStopped: a stop fails the running test (a test main's hook)
@@ -1110,19 +1111,18 @@ void CalculationImp::WireIteratorToCaller()
     WireIterator(KeepingLastRow([this](const SCFIterator::IterationRow& row){ if (IterationObserver()) IterationObserver()(row); }));
 }
 
-bool CalculationImp::IterateGraph(const SCFParams& params, const SCFParams& resolved)
+bool CalculationImp::IterateGraph(const SCFParams& params, const SCFParams& resolved, bool restoredStage)
 {
     SCFIterator::SCFIterator* it=IteratorFace();
     if (!it) throw std::logic_error(Tag()+": IterateGraph with no iterator built");
-    WatchOffManifold(GraphStartRestored(), params.SmearingkT);   // policy RestoredOffDirectMinManifold's watch, every kind
+    WatchOffManifold(restoredStage, params.SmearingkT);   // policy RestoredOffDirectMinManifold's watch, every kind
     const bool ok=it->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy
     CountStageIterations(it->GetIterationCount());   // the stage's own; a pilot adds its re-convergences (CountPilotIterations)
     policy::ReportGDMEnergyFloor(it->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     policy::ReportFDFloor(it->FDFloorAtStop(), params.MinFD);   // a stop the [F,D] roundoff floor governed (OpenWork row 381)
     policy::ReportFDFloorContraction(it->LastFDFloor(), params.MinFD);   // the J/K share: reported and warned (ruling (c))
     ReportStageSymmetryHealth();
-    if (auto cold=GoColdIfOffManifold(Options().recipe, params)) return *cold;   // the watch stopped it: the cold stage's answer
-    return ok;
+    return ok;   // a stage the watch stopped answers false here; the kind goes cold after its own result (GoColdIfOffManifold)
 }
 
 void CalculationImp::WatchOffManifold(bool restoredStage, double kT)

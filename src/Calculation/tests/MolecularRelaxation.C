@@ -17,7 +17,7 @@ import qchem.StructureData;
 import qchem.Structure;
 import qchem.SCFParams;
 import qchem.Types;
-import qchem.Reporting;   // report::FormatGuard
+import qchem.FormatGuard;   // qchem::FormatGuard
 
 using namespace qchem;
 
@@ -64,7 +64,7 @@ OptimizedGeometry Relax(const Molecule& m, OptimizerOptions::Algorithm algorithm
     auto r=opt.Run();
     EXPECT_TRUE(bool(r)) << what << ": " << (r ? std::string() : r.Error().details);
     if (!r) return {};
-    report::FormatGuard keep(std::cout);
+    qchem::FormatGuard keep(std::cout);
     std::cout<<"[relax] "<<what<<(algorithm==OptimizerOptions::Algorithm::L_BFGS ? " L-BFGS" : " BFGS-RFO")<<": "<<r->Steps()
              <<" steps, "<<r->history.size()<<" evaluations"<<std::endl;
     for (const auto& h : r->history)
