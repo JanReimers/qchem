@@ -10,6 +10,7 @@ import qchem.Reporting;                 // the grids facts and audit rows, writt
 import qchem.Vector3D;                  // norm (the raster Nyquist radius, |G|)
 import qchem.Math;                      // Pi
 import qchem.FFT;                       // Next5Smooth (the rung multiple's FFT menu)
+import qchem.BasisSet.AoLMultipletSource;   // PrimitivePairSpectrum: the LMultiplets' centres, l and exponents
 
 namespace qchem::BasisSet::Gaussian
 {
@@ -165,15 +166,16 @@ double GpwRasterLadder::PairCap(double ecut, double ecutRef, bool finest) const
     const double beta=itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*amax;   // the relative rule's field floor
     const double pmax=std::max(2.0*amax, beta);                                              // the tightest p_eff of any pair
     if (finest) return pmax;
-    // The tightest pair the routing can seat on a level of this cutoff: the inverse of its bound.  The ABSOLUTE rule (PairRoutingEcut,
-    // the density route and, since 2026-12-11, the static field's quadrature floor) seats p on ecut >= 2 p ln(1/eps), so p <= ecut /
-    // (2 ln(1/eps)); a grid-matching kappa (relCutoff) seats p on ecut >= kappa p.
+    // The tightest pair the routing can seat on a level of this cutoff: the inverse of its bound.  The ABSOLUTE rule (SpectralReach,
+    // the density route and, since 2026-12-11, the static field's quadrature floor) seats an s pair p on ecut >= 2 p ln(1/eps), so p <= ecut /
+    // (2 ln(1/eps)); a grid-matching kappa (relCutoff) seats p on ecut >= kappa p.  The L = 0 reach is the SMALLEST at a given p (an
+    // l > 0 pair reaches further, SpectralReach), so its inverse is the tightest p any pair seated here can have: the cap stays conservative.
     // THE REFERENCE LEVEL (ecut = ecutRef) keeps the relative cap 2 alpha_max / s: its raster is also the uniform XC feed's (rho[D] at
     // L0's points, the rung's pairs collocated onto it, XCRungFeed B), and every stated raster x (decks, saved states, the pilot's
     // calibration) is measured against that cap.  Only the COARSE levels below it serve their own pairs alone.
     if (itsTol.relCutoff>0.0) return std::min(pmax, ecut/itsTol.relCutoff);
     if (ecut>=ecutRef)        return std::min(pmax, ecut*2.0*amax/(itsRelCutoffSafety*ecutRef));
-    return std::min(pmax, ecut/PairRoutingEcut(1.0, PairRoutingEps(itsTol)));
+    return std::min(pmax, ecut/SpectralReach(1.0, 0, PairRoutingEps(itsTol)));
 }
 
 qcMesh::RasterGridRegistry& GpwRasterLadder::Grids() const
@@ -235,7 +237,7 @@ std::vector<GpwRasterLadder::LevelPlan> GpwRasterLadder::PlanLevels(const Recipr
     // The coarsest level that can hold a pair: the most diffuse product (exponent 2 amin) under the routing's bound -- the absolute rule
     // seats it at 2 (2 amin) ln(1/eps), so a level below that receives no pair (lane A 2026-12-11; was the relative rule's efine amin/amax).
     // A grid-matching kappa (relCutoff) keeps the relative floor.
-    const double ecoarse=itsTol.relCutoff>0.0 ? efine*amin/amax : PairRoutingEcut(2.0*amin, PairRoutingEps(itsTol));
+    const double ecoarse=itsTol.relCutoff>0.0 ? efine*amin/amax : SpectralReach(2.0*amin, 0, PairRoutingEps(itsTol));
     const double f=itsLadderFactor>1.0 ? itsLadderFactor : 4.0;
     double e=efine;
     while (e/f>=ecoarse)                                // factor-f coarsening down to the diffuse floor
@@ -468,6 +470,36 @@ RasterLadderSizes PredictRasterLadderSizes(const UnitCell& cell, const Real_BS& 
     return GpwRasterLadder::PredictSizes(cell, mol.MakeResolution(eps), eps, in.densityEcut, in.cutoffFactor, in.ladderFactor, in.rasterFields, in.tol);
 }
 
+std::vector<PrimitivePairClass> PrimitivePairSpectrum(const Real_BS& mol)
+{
+    const Real_OIBS* orb=nullptr;
+    size_t nOrb=0;
+    for (auto ibs : mol.Iterate<Real_OIBS>()) { orb=ibs; nOrb++; }
+    if (nOrb!=1) throw std::logic_error("PrimitivePairSpectrum: a molecular basis with "+std::to_string(nOrb)+" orbital blocks (one expected)");
+    const auto* src=dynamic_cast<const AoLMultipletSource*>(orb);   // abstract -> abstract
+    if (!src) throw std::logic_error("PrimitivePairSpectrum: the orbital block has no AoLMultipletSource face");
+    const std::vector<Symmetry::Molecule::AoLMultiplet> lm=src->GetAoLMultiplets();
+    // Each LMultiplet's routing degree: the largest l over the LMultiplets on its centre with the same exponent list (its ExponentSet).
+    std::vector<int> deg(lm.size(), 0);
+    for (size_t a=0; a<lm.size(); a++)
+    {
+        if (lm[a].exponents.size()==0) throw std::logic_error("PrimitivePairSpectrum: LMultiplet "+std::to_string(a)+" carries no exponents (not Gaussian)");
+        for (size_t b=0; b<lm.size(); b++)
+            if (lm[b].center==lm[a].center && lm[b].exponents.size()==lm[a].exponents.size()
+             && std::ranges::equal(lm[b].exponents, lm[a].exponents)) deg[a]=std::max(deg[a], lm[b].rep->L());
+    }
+    std::vector<PrimitivePairClass> out;
+    for (size_t a=0; a<lm.size(); a++)
+        for (size_t b=a; b<lm.size(); b++)
+            for (double ea : lm[a].exponents)
+                for (double eb : lm[b].exponents)
+                {
+                    const PrimitivePairClass c{ea+eb, deg[a]+deg[b]};
+                    if (std::ranges::find(out, c)==out.end()) out.push_back(c);
+                }
+    return out;
+}
+
 double LocalPPSharpness(const Structure& cl, const SpeciesRadialField& loc)
 {
     // V_loc decays in G as e^{-G^2 rloc^2/2}: its effective Gaussian exponent is beta = 1/(2 rloc^2), the short-range Gaussian's alpha.
@@ -529,14 +561,16 @@ void GpwRasterLadder::ReportGrids(const Symmetry::StarGroup* group) const
     rpt::Set("densityEcutFloor", itsInputs.cutoffFactor * itsAlphaMax);
     rpt::Set("cutoffFactor", itsInputs.cutoffFactor);
     rpt::Set("raster",       { {"x", itsTol.rasterX}, {"vlocX", itsTol.vlocRasterX}, {"xcX", itsTol.xcRasterX} });   // the demands (0 = the ball's own)
-    // THE PAIR RULE: the RIGOROUS bound (PairRoutingEcut: a pair p goes to ecut >= 2 p ln(1/eps)), the CALIBRATED eps it is evaluated
+    // THE PAIR RULE: the RIGOROUS bound (SpectralReach: a pair of exponent p and degree L goes to ecut >= 2 p t_L(eps), t_0 = ln(1/eps)), the CALIBRATED eps it is evaluated
     // at (kPairRoutingEps, its measurement record there, or a stated value), and the FIELD FLOOR (a separate piece, only when V_xc rides
     // the raster).  The RESULT: the pair exponent above which the bound outruns the finest level (those pairs sit there), and the tail
     // the finest level leaves on the tightest pair, 2 alpha_max -- the ladder's completeness, which the charge calibration owns.
     {
         const double eps=PairRoutingEps(itsTol);
         const double beta=itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*itsAlphaMax;
-        rpt::json rule={ {"bound", "ecut >= 2 p ln(1/eps)"}, {"eps", eps},
+        rpt::json rule={ {"bound", "ecut >= SpectralReach(p, L, eps) = 2 p t_L(eps), t_0 = ln(1/eps)"}, {"eps", eps},
+                         {"tLOverT0", {{"L2", SpectralReach(1.0, 2, eps)/SpectralReach(1.0, 0, eps)}, {"L4", SpectralReach(1.0, 4, eps)/SpectralReach(1.0, 0, eps)},
+                                       {"L6", SpectralReach(1.0, 6, eps)/SpectralReach(1.0, 0, eps)}}},
                          {"epsSource", itsTol.PairRoutingEpsDerived() ? "derived" : itsTol.pairRoutingEps>0.0 ? "stated" : "calibration kPairRoutingEps (no target)"},
                          {"fieldFloor", beta>0.0 ? "ecut >= relCutoffSafety * ecut_ref * beta / (2 alpha_max)" : "none"}, {"beta", beta},
                          {"relCutoffSafety", itsRelCutoffSafety}, {"alphaMax", itsAlphaMax}, {"alphaMin", itsAlphaMin} };
@@ -545,7 +579,7 @@ void GpwRasterLadder::ReportGrids(const Symmetry::StarGroup* group) const
         if (itsGrid)
         {
             const double eFine=itsLevels.ecut[FinestLevel(itsLevels)];
-            rule["pSaturates"]  = eFine/PairRoutingEcut(1.0, eps);           // pairs tighter than this sit on the finest level
+            rule["pSaturates"]  = eFine/SpectralReach(1.0, 0, eps);           // pairs tighter than this sit on the finest level
             rule["finestTail"]  = std::exp(-eFine/(2.0*2.0*itsAlphaMax));    // e^{-E_fine/2p} at p = 2 alpha_max
         }
         rpt::Set("pairRule", rule);

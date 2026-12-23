@@ -14,11 +14,16 @@
 // THE RULE (steps 1 and 2 of the accepted shape; step 3, the measured Hartree difference, is deferred until real runs ask for it):
 //   1. A BOUND: the reference tolerance eps_ref the near-null directions can carry (\c NearNullRoutingEps, its derivation there), with the
 //      run's gap and operator scale -- unknown at setup -- as NAMED calibrations (\c kNearNullGapScale, \c kNearNullOperatorScale).
-//   2. A LADDER CHECK: the coarse levels depend on the routing tolerance only through the most diffuse pair (the ladder's coarsening floor
-//      2 (2 alpha_min) ln(1/eps)), so the ladder's level plan at eps_run and at eps_ref answers EXACTLY whether a near-null pair changes
-//      level.  Same plan: keep eps_run.  A different plan on a DERIVED route (accuracy > 0): SWITCH to eps_ref and warn (the facade rebuilds
-//      the point at it, \c SolidSetup::WithPairRouting).  On the CALIBRATION route (no accuracy target, kPairRoutingEps) the row says what it
-//      would do and applies nothing, so a future case shows in the log before anyone measures it.
+//   2. A PAIR CHECK (lane H 2026-12-22, replacing the plan check): every primitive pair of the basis is routed at eps_run on eps_run's level
+//      plan and at eps_ref on eps_ref's, by the router's own rule (the coarsest level at or above its spectral reach, \c SpectralReach, else
+//      the finest).  No pair changes level: keep eps_run.  One does on a DERIVED route (accuracy > 0): SWITCH to eps_ref and warn (the facade
+//      rebuilds the point at it, \c SolidSetup::WithPairRouting).  On the CALIBRATION route (no accuracy target, kPairRoutingEps) the row
+//      says what it would do and applies nothing, so a future case shows in the log before anyone measures it.
+//      WHY NOT THE PLAN: the plan's coarse end is set by the most diffuse pair alone (2 alpha_min), so it misses a pair that changes level
+//      INSIDE an unchanged plan -- Li bcc TZV2P + d0.0725 + f0.127 (OpenWork §3A, the routing row, 2026-12-22): the same two levels at both
+//      tolerances, while its f x diffuse-s pairs sat on the coarse one and the Fitted Hartree's quotient read -33.6 Ha at lambda 2.45e-6.
+//      NOT MODELLED: the field floor a raster-XC ladder adds (RasterFields::HartreeXC); it seats both tolerances' pairs alike or not at all,
+//      so ignoring it can only report a move the floor would hide (conservative).  The default Becke-XC ladder has no floor.
 // A STATED pairRoutingEps always wins: its row says "stated, not judged".
 export module qchem.PairRoutingNearNullPolicy;
 import std.compat;
@@ -47,6 +52,14 @@ inline constexpr double kNearNullOperatorScale = 16.0;
 enum class PairRoute { Stated, Derived, Calibration };
 const char* NameOf(PairRoute r);
 
+//! One primitive pair as the router sees it: its product exponent p = alpha_i + alpha_j (bohr^-2) and its routing degree L (the polynomial
+//! degree the spectral reach reads; each side's ExponentSet's largest l).
+struct PrimitivePairClass
+{
+    double p = 0.0;
+    int    L = 0;
+};
+
 //! What the rule reads at setup.
 struct PairRoutingNearNullInputs
 {
@@ -55,6 +68,7 @@ struct PairRoutingNearNullInputs
     double      lambdaMin    = 0.0;   //!< the smallest overlap eigenvalue over the run's blocks (analytic S)
     double      pairMin      = 0.0;   //!< the most diffuse pair product 2 alpha_min (bohr^-2): the pair the coarsening floor seats
     std::string notJudged;            //!< non-empty: why no bound applies (the levels are stated or kappa-ruled; lambda_min <= 0)
+    std::vector<PrimitivePairClass> pairs;   //!< the basis's distinct primitive pairs, each routed at both tolerances
 };
 
 //! What the rule decided, with every number that decided it (the row's detail).
@@ -64,14 +78,25 @@ struct PairRoutingNearNullVerdict
     double              bound        = 0.0;     //!< NearNullRoutingEps at the calibrations (the rigorous formula's value)
     double              epsRef       = 0.0;     //!< min(epsRun, bound): the reference the run is checked against
     std::vector<double> levelsRun, levelsRef;   //!< each plan's density levels (Ha, reference first, the completion rung last)
-    std::vector<double> onlyRun, onlyRef;       //!< levels one plan has and the other lacks
-    bool                wouldSwitch  = false;   //!< the plans differ: a near-null pair changes level
+    std::vector<double> onlyRun, onlyRef;       //!< levels one plan has and the other lacks (reported; the pairs decide)
+    size_t              nPairs       = 0;       //!< the primitive pairs routed
+    size_t              nMoved       = 0;       //!< of them, those whose level differs at eps_ref
+    //! The moved pair with the largest coarse-to-fine step (ecutRef / ecutRun), when any moved.
+    PrimitivePairClass  worst;
+    double              worstRun     = 0.0, worstRef = 0.0;   //!< its level at eps_run and at eps_ref (Ha)
+    bool                wouldSwitch  = false;   //!< a pair changes level
 };
 
+//! The router's rule, the one \c LevelForExponent applies: the coarsest of \a levels at or above \a reach, else the finest (Ha).
+//! \pre \a levels non-empty.
+double RoutedLevel(double reach, const std::vector<double>& levels);
+
 //! \brief POLICY PairRoutingNearNull, the judge (pure: \a levelsAt is the ladder's level plan at a routing tolerance, the facade's
-//! \c PredictRasterLadderSizes).  Nothing is built or switched.
+//! \c PredictRasterLadderSizes; \a reachAt a pair's spectral reach at a tolerance, the facade's \c SpectralReach).  Nothing is built or
+//! switched.
 PairRoutingNearNullVerdict JudgePairRoutingNearNull(const PairRoutingNearNullInputs& in,
-                                                    const std::function<std::vector<double>(double)>& levelsAt);
+                                                    const std::function<std::vector<double>(double)>& levelsAt,
+                                                    const std::function<double(const PrimitivePairClass&, double)>& reachAt);
 
 //! What the facade does with a verdict that would switch.
 enum class PairRoutingAction
@@ -83,9 +108,9 @@ enum class PairRoutingAction
 //! The action for \a in's route (\a canRemake: the setup holds a basis recipe).  Meaningful only when the verdict would switch.
 PairRoutingAction ActionFor(const PairRoutingNearNullInputs& in, bool canRemake);
 
-//! \brief File ONE row: "stated, not judged" (choose), "same ladder, keep" (choose), or, when the plans differ, "SWITCHED" / "would switch,
-//! not applied" (warn) by \a act -- with the route, the rigorous formula, the calibrations, both tolerances, both level plans and the
-//! levels that differ.
+//! \brief File ONE row: "stated, not judged" (choose), "no pair moves, keep" (choose), or, when a pair moves, "SWITCHED" / "would switch,
+//! not applied" (warn) by \a act -- with the route, the rigorous formula, the calibrations, both tolerances, both level plans, the pair
+//! count, the moved count and the worst moved pair.
 void ReportPairRoutingNearNull(const PairRoutingNearNullInputs& in, const PairRoutingNearNullVerdict& v, PairRoutingAction act);
 
 } // namespace qchem::policy

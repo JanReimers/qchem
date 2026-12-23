@@ -92,6 +92,14 @@ OrthoChoice RunOrtho(const RunOptions& opts, size_t numBands=0)
     if (c.ortho==qchem::Auto) c.tol=policy::UniformOrthoFloor({opts.orthoTol, opts.orthoGapRule});
     return c;
 }
+//! THE RUN'S EIGENVALUE DROP FLOOR, stated once for every reader of S's weakest directions (the quotient range audit, the conditioning
+//! verdict's near-null readings): an Eigen / SVD ortho drops S's eigen-directions below orthoTol, so a direction there carries no level and
+//! is not judged; a PIVOTED Cholesky keeps directions far below its pivot tolerance (Li bcc q3, tol 1e-7: the defect sat at lambda ~1e-9),
+//! and Cholesky / Auto drop no eigen-directions, so their floor is 0.
+double EigenDropFloor(const RunOptions& opts)
+{
+    return (opts.ortho==qchem::Eigen || opts.ortho==qchem::SVD) ? opts.orthoTol : 0.0;
+}
 } //anon
 namespace {
 //! The occupation rule a stage's \a params state, as the iterator converts it: what the response's reference reads (lastOccupation).
@@ -969,8 +977,8 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             qchem::report::Log("basis is rank-deficient ("+std::to_string(nRedundant)+" redundant functions, see basis.redundant)");
         RefuseASingularOverlapOnANonTruncatingOrtho(*BasisView(), opts);
         // POLICY PairRoutingNearNull (lane S 2026-12-18; user: "record all the decisions and the numbers that decide things"): the pair
-        // routing tolerance against S's near-null directions -- the bound, and the ladder's level plan at both tolerances.  A DERIVED route
-        // whose plans differ is SWITCHED: the point is rebuilt below at eps_ref, once (the rebuilt point's eps_run IS eps_ref, so it keeps).
+        // routing tolerance against S's near-null directions -- the bound, and every primitive pair's level at both tolerances (lane H
+        // 2026-12-22: per pair, not the plan).  A DERIVED route on which a pair changes level is SWITCHED: the point is rebuilt below at eps_ref, once (the rebuilt point's eps_run IS eps_ref, so it keeps).
         // Any other route's row says what the rule would do and applies nothing (qchem.PairRoutingNearNullPolicy).
         if (itsImp->ladder && itsImp->ladder->DensityGrid() && itsImp->gpwParams)
         {
@@ -985,12 +993,15 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             if      (t.relCutoff>0.0)          in.notJudged="a grid-matching kappa (solid.tolerances.relCutoff) seats the pairs, not the routing tolerance";
             else if (!t.mgridEcuts.empty())    in.notJudged="the levels are stated (solid.tolerances.mgridEcuts), not planned from the routing tolerance";
             else if (!(in.lambdaMin>0.0))      in.notJudged=std::format("lambda_min {:.3g} <= 0: the ortho truncates the near-null directions", in.lambdaMin);
+            if (in.notJudged.empty())
+                for (const BasisSet::Gaussian::PrimitivePairClass& c : BasisSet::Gaussian::PrimitivePairSpectrum(*itsImp->mol))
+                    in.pairs.push_back({c.p, c.L});
             const L3::GPWParams base=*itsImp->gpwParams;
             const auto v=policy::JudgePairRoutingNearNull(in, [&](double eps)
             {
                 L3::GPWParams p=base; p.tol.pairRoutingEps=eps;
                 return L3::PredictRasterLadderSizes(lat, itsImp->mol, p).ecut;
-            });
+            }, [](const policy::PrimitivePairClass& c, double eps){ return BasisSet::Gaussian::SpectralReach(c.p, c.L, eps); });
             const policy::PairRoutingAction act=policy::ActionFor(in, S.recipe.has_value());
             policy::ReportPairRoutingNearNull(in, v, act);
             if (v.wouldSwitch && act==policy::PairRoutingAction::Switch) nearNullSwitch=S.WithPairRouting(v.epsRef);
@@ -1010,8 +1021,12 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         const bool reference = mol==S.mol;
         std::shared_ptr<const BasisSet::Real_BS> molSwitched = reference ? nearNullSwitch->mol
             : nearNullSwitch->recipe->Make(*lat.GetStructure(), lat.GetUnitCell(), *nearNullSwitch->pp);
+        // The reference point's lat IS the old setup's lattice (BuildFirstStage), and the rebuild below replaces itsImp->setup, which
+        // frees it: hand the rebuild the switched setup's own lattice, which itsImp->setup then keeps alive (lane H 2026-12-22: a use
+        // after free once the per-pair check made the switch routine).  Another point's lat is the caller's and outlives the call.
+        const Lattice_3D& latSwitched = reference ? nearNullSwitch->lattice : lat;
         AdoptBasis(nullptr);
-        BuildPoint(std::move(nearNullSwitch), lat, std::move(molSwitched));
+        BuildPoint(std::move(nearNullSwitch), latSwitched, std::move(molSwitched));
         return;
     }
     // The electron configuration over THIS basis's k-blocks, from the setup's spin counts (decision 2).
@@ -1290,8 +1305,7 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
         std::optional<qchem::Hamiltonian::TermRangeAudit> outside;
         {
             qchem::report::Timed timed("setup: quotient range audit (S eigenpairs + static term quotients)");
-            const bool eigenFloor = opts.ortho==qchem::Eigen || opts.ortho==qchem::SVD;   // a pivoted Cholesky's tolerance is no eigenvalue floor
-            outside=AuditTermRanges(*BasisView(), *Ham(), eigenFloor ? opts.orthoTol : 0.0, opts.solid.quotientAllowance);
+            outside=AuditTermRanges(*BasisView(), *Ham(), EigenDropFloor(opts), opts.solid.quotientAllowance);
         }
         if (outside)
         {
@@ -1430,8 +1444,7 @@ void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed,
         std::optional<qchem::Hamiltonian::TermRangeAudit> outside;
         {
             qchem::report::Timed timed("setup: quotient range audit at the seed (density terms' blocks)");
-            const bool eigenFloor = opts.ortho==qchem::Eigen || opts.ortho==qchem::SVD;
-            outside=AuditTermRanges(*BasisView(), *Ham(), eigenFloor ? opts.orthoTol : 0.0, opts.solid.quotientAllowance, "quotientRangeAtSeed");
+            outside=AuditTermRanges(*BasisView(), *Ham(), EigenDropFloor(opts), opts.solid.quotientAllowance, "quotientRangeAtSeed");
         }
         if (outside)
             RefuseOutOfRange(*outside, opts.solid.quotientAllowance, outside->raster==qchem::Hamiltonian::RasterRole::None
@@ -4357,16 +4370,15 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             frames.back()->SetBasisOverlap(S);
             ctx.push_back({sb.D, sb.weight, frames.back().get(), FrameDensity(sb, S, *frames.back())});
             occWeights.emplace_back(blk->GetIrrep(s), SCFAccelerators::TraceOf<dcmplx>(*ctx.back().Dframe));
-            // THE NEAR-NULL DIRECTIONS (SolidCalculation::NearNullRow): the kNearNullDirections smallest eigenpairs of S, less any the frame
-            // already dropped (a truncating ortho: no level lives there).
+            // THE NEAR-NULL DIRECTIONS (SolidCalculation::NearNullRow): the kNearNullDirections smallest eigenpairs of S ABOVE the run's
+            // eigenvalue drop floor (policy::NearNullDirections, EigenDropFloor): a direction an Eigen / SVD ortho dropped carries no level.
             NearNullChannel c{s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none", i, {}, {}, {}};
             mat_t<dcmplx> keepU(n, 0);
             if (n>0)
             {
                 hmat_t<dcmplx> Sc=S; rvec_t w; mat_t<dcmplx> V;
                 blazem::eigen(Sc, w, V);   // ascending; the columns of V
-                std::vector<size_t> ks;
-                for (size_t k=0;k<std::min(kNearNullDirections, n);k++) if (w[k]>0.0) ks.push_back(k);
+                const std::vector<size_t> ks=policy::NearNullDirections(std::span<const double>(w.data(), w.size()), kNearNullDirections, EigenDropFloor(opts));
                 keepU.resize(n, ks.size());
                 c.lambda.resize(ks.size());
                 for (size_t q=0;q<ks.size();q++) { for (size_t r=0;r<n;r++) keepU(r,q)=V(r,ks[q]); c.lambda[q]=w[ks[q]]; }

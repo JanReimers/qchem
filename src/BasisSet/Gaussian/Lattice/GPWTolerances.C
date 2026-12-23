@@ -21,20 +21,34 @@ inline constexpr double kVlocEpsNoTarget = 1.0e-5;
 //! deliberately decoupled from cutoffFactor when that fell to 2 (BuildLevels in Imp/GPW_Evaluator.C).
 inline constexpr double kRungGateC = 8.0;
 
-//! \brief RIGOROUS: the cutoff at which a Gaussian pair product of exponent \a p (Bohr^-2) keeps a spectral tail of at most \a eps,
-//! relative to its own G = 0 term -- the pair->level ROUTING bound (lane A, 2026-11-24).  The product of two Gaussians is a Gaussian of
-//! exponent \f$p=\alpha_i+\alpha_j\f$ (times a polynomial for l > 0), whose Fourier transform is \f$\propto e^{-G^2/4p}\f$.  A level of
-//! cutoff \f$E\f$ keeps \f$G^2\le 2E\f$, so what it drops is bounded by \f$e^{-2E/4p}=e^{-E/2p}\f$, and
-//! \f[ E \ge 2\,p\,\ln(1/\varepsilon) \f]
-//! bounds it by \f$\varepsilon\f$.  ABSOLUTE in p: no reference grid and no \f$\alpha_{\max}\f$ enter, so a coarse reference (a seed
-//! stage, a small cutoffFactor) cannot make the rule lean.  (The relative rule it replaces, \f$s\,e^{ref}_{cut}p/2\alpha_{\max}\f$, read
-//! \f$e^{-2}\f$..\f$e^{-4}\f$ tails at a typical reference and \f$e^{-1/4}\f$ on NaF's Ecut-40 seed stage: -98 mHa there once the field
-//! floor stopped hiding it.)  The polynomial prefactor of an l > 0 pair shifts the bound by O(ln l) -- inside the calibrated eps.
-//! A pair whose bound exceeds the finest level sits on the finest level: its tail is then the ladder's completeness, which the charge
-//! calibration and the grid audit own, not the routing.  THROWS for p <= 0 or eps outside (0,1).
-double PairRoutingEcut(double p, double eps);
+//! \brief RIGOROUS: a Gaussian pair product's SPECTRAL REACH at \a eps -- the cutoff a level needs so that the pair's dropped spectral tail
+//! is at most \a eps of its own spectral peak.  It is the pair->level ROUTING bound (lane A 2026-11-24 for l = 0; the l > 0 prefactor lane H
+//! 2026-12-22) and ONE of the per-pair quantities the collocation seam names (GridOwnershipDesign "S4 PLAN", V-LOCAL-COLLOCATION-SEAM:
+//! centre, spatial reach, spectral reach): every routing reader goes through it, none re-derives the formula.
+//!
+//! The product of two primitive Cartesian Gaussians of exponents \f$\alpha_a,\alpha_b\f$ and degrees \f$l_a,l_b\f$ is, about the product
+//! centre \f$P\f$, a polynomial of degree at most \f$L=l_a+l_b\f$ in \f$\mathbf r-P\f$ times \f$e^{-p|\mathbf r-P|^2}\f$, \f$p=\alpha_a+\alpha_b\f$.
+//! Its Fourier transform is a polynomial of degree at most \f$L\f$ in \f$\mathbf G\f$ times \f$e^{-G^2/4p}\f$: a degree-\f$n\f$ monomial transforms
+//! into an \f$n\f$-th derivative of the Gaussian, a Hermite polynomial in \f$G/2\sqrt p\f$, whose large-\f$G\f$ envelope is
+//! \f$t^{n/2}e^{-t}\f$, \f$t=G^2/4p\f$.  That envelope peaks at \f$t=n/2\f$; relative to its own peak it is
+//! \f[ R_n(t)=\Big(\frac{2t}{n}\Big)^{n/2}e^{\,n/2-t},\qquad t\ge n/2 \f]
+//! and \f$\partial_n\ln R_n=\tfrac12\ln(2t/n)\ge0\f$ there, so the TOP degree \f$L\f$ bounds every lower one.  A level of cutoff \f$E\f$ keeps
+//! \f$G^2\le2E\f$, i.e. \f$t\le E/2p\f$, so the reach is \f$E=2p\,t_L(\varepsilon)\f$ with \f$t_L\ge L/2\f$ the root of
+//! \f[ t-\tfrac L2\ln\frac{2t}{L}-\tfrac L2=\ln(1/\varepsilon) \f]
+//! (\f$L=0\f$: \f$t_0=\ln(1/\varepsilon)\f$, the s-pair bound \f$E\ge2p\ln(1/\varepsilon)\f$).  The prefactor is NOT \f$O(\ln L)\f$, as the l = 0 rule
+//! assumed: at \f$\varepsilon=2.7\times10^{-5}\f$, \f$t_L/t_0\f$ = 1.35, 1.60, 1.81 for \f$L\f$ = 2, 4, 6 -- an f x diffuse-d pair under the
+//! l = 0 bound kept a 1e-2 relative tail on Li bcc TZV2P + d0.0725 + f0.127, and the fitted Hartree left its rigorous range by 30 Ha along
+//! a retained weak direction (OpenWork §3A, the routing row).
+//!
+//! ABSOLUTE in \a p: no reference grid and no \f$\alpha_{\max}\f$ enter, so a coarse reference (a seed stage, a small cutoffFactor) cannot make
+//! the rule lean.  (The relative rule it replaced, \f$s\,e^{ref}_{cut}p/2\alpha_{\max}\f$, read \f$e^{-2}\f$..\f$e^{-4}\f$ tails at a typical
+//! reference and \f$e^{-1/4}\f$ on NaF's Ecut-40 seed stage: -98 mHa there once the field floor stopped hiding it.)  No calibration is folded
+//! in: the EMPIRICAL part is the eps it is evaluated at (\c GridAccuracy::PairRoutingEps, eps / eta(alpha_max)).  A pair whose reach exceeds
+//! the finest level sits on the finest level: its tail is then the ladder's completeness, which the charge calibration and the grid audit
+//! own, not the routing.  THROWS for p <= 0 or eps outside (0,1).
+double SpectralReach(double p, int L, double eps);
 
-//! \brief CALIBRATION: the routing tolerance \c PairRoutingEcut is evaluated at (\c GPWTolerances::pairRoutingEps, deck
+//! \brief CALIBRATION: the routing tolerance \c SpectralReach is evaluated at (\c GPWTolerances::pairRoutingEps, deck
 //! `solid.tolerances.pairRoutingEps`).  The bound is per pair and relative; the cell energy sums many pairs whose truncations may add or
 //! cancel, so the eps that DELIVERS a given energy accuracy is measured, not derived (like \c GridAccuracy::vlocRoutingEta).
 //! MEASURED 2026-11-24 (lane A, ~/Code/qchem6-runs/TiO2/lanea_routing, `GPW_TiO2.k222_CP2KsCellIsStationary_Long`, every level but the
@@ -62,6 +76,8 @@ struct PairRoutingEtaLaw
 //! squares: eta_E/atom ~ alpha_max^0.83 (rms 0.29 dex), eta_H ~ alpha_max^1.06 (rms 0.38 dex).  The law is the ENVELOPE: the fit's exponent,
 //! its coefficient the max over the 13 cases (0.0710 at LiF, 0.4419 at MnO2 dD) rounded UP so every measured case is bounded.
 //! Plots, data and script: doc/diagrams/pair_routing_eta_round{1,2}.png, pair_routing_eta.py.
+//! MEASURED UNDER THE s-PAIR BOUND (2p ln(1/eps) for every L): since 2026-12-22 \c SpectralReach seats an l > 0 pair at least as fine at
+//! the same eps, so the delivered error can only fall and this envelope stays an upper bound (conservative, never lean).  Not re-measured.
 inline constexpr PairRoutingEtaLaw kPairRoutingEtaEnergy{.coefficient=0.072, .exponent=0.83};
 inline constexpr PairRoutingEtaLaw kPairRoutingEtaMatrix{.coefficient=0.45,  .exponent=1.06};
 
@@ -73,7 +89,7 @@ inline constexpr PairRoutingEtaLaw kPairRoutingEtaMatrix{.coefficient=0.45,  .ex
 //! Gamma sat ~5 mHa below CP2K at s = 1.  s = 2 moves only the MID pairs one level up (the diffuse tail stays coarse) and squares the tail
 //! to ~e^{-5}.  CP2K's REL_CUTOFF default (30 Ry) is a ~3x stiffer ratio than the auto floor, so 2 is still on the lean side.
 //! One number for the ladder's completion rung (at \f$s\,e_{cut}^{ref}\f$) and the HartreeXC field floor; moved off the basis to the
-//! ladder's tolerances by V-BS-RASTER step 2 (2026-11-07).  Since 2026-11-24 it no longer routes the PAIRS: \c PairRoutingEcut does
+//! ladder's tolerances by V-BS-RASTER step 2 (2026-11-07).  Since 2026-11-24 it no longer routes the PAIRS: \c SpectralReach does
 //! (absolute in p), and this stiffness only scales the field floor \f$s\,e^{ref}_{cut}\beta/2\alpha_{\max}\f$ that seats every pair on
 //! the reference or finer when V_xc rides the raster.
 inline constexpr double kRelCutoffSafety = 2.0;
@@ -131,7 +147,7 @@ struct GPWTolerances
     //! The relative pair->level rule's stiffness: the facade writes \c GridAccuracy::relCutoffSafety; bound on the molecular basis with
     //! the other pair-loop tolerances (its \c PairLevel reads it), so the pair rule and the ladder read ONE value.
     double relCutoffSafety = kRelCutoffSafety;
-    //! The pair->level ROUTING tolerance: a pair of product exponent p goes to the coarsest level of cutoff >= \c PairRoutingEcut(p,
+    //! The pair->level ROUTING tolerance: a pair of product exponent p goes to the coarsest level of cutoff >= \c SpectralReach(p,
     //! pairRoutingEps) (the field floor aside).  Bound on the molecular basis with the other pair-loop tolerances (its \c PairLevel reads
     //! it) and printed by the ladder's pairRule report row.  The same bound floors the static field's (V_long) route, sizes the coarse
     //! levels' rasters (PairCap; the reference level keeps the relative cap, it carries the uniform XC feed) and ends the ladder at the
@@ -153,7 +169,7 @@ struct GPWTolerances
     //! The HartreeOnly raster routing floor, as a FRACTION of alpha_max (only used with \c RasterFields::HartreeOnly); 0 = none, pure
     //! pair routing.  It was 1/3 after NaF SR2 Becke DIVERGED at 0 (+904 Ha, 2026-07-31): an under-resolved diffuse pair folded high G
     //! into rho-tilde's low G.  EXPLAINED 2026-11-24 (lane A): that was the RELATIVE pair rule's lean tail (e^{-2} at the then s ~ 1),
-    //! which the floor hid by seating every pair on the reference; with the absolute \c PairRoutingEcut the floor protects nothing --
+    //! which the floor hid by seating every pair on the reference; with the absolute \c SpectralReach the floor protects nothing --
     //! NaF q9 k222 at 0 reads the floored energy to 3 nHa; TiO2 is eps-converged (kPairRoutingEps); Na / Li / MnO / Si read
     //! their eps 1e-12 and all-pairs-on-the-finest-level energies to <= 5 nHa (~/Code/qchem6-runs/anchors/lane-a-pin10).  The Hartree field
     //! is smooth (V_H(G) ~ rho(G)/G^2), so the pair's own bandwidth is the whole requirement.
@@ -506,8 +522,8 @@ struct GridAccuracy
     double RigorousImageTailEps() const {return eps;}
     //! The image-tail bound the facade derives for the measure \a m: the rigorous piece over that client's calibration -- the ONE place they meet.
     double ImageTailEps(ErrorMeasure m, const ImageTailInputs& in) const {return RigorousImageTailEps()/cal.ImageTailEta(m, in);}
-    //! \brief RIGOROUS: the pair->level routing's per-pair bound.  \c PairRoutingEcut bounds each pair's dropped spectral tail RELATIVE to the
-    //! pair's own G = 0 term by eps_route; as for V_loc long, the term scale and the pair count that turn it into Ha are not provable, so the
+    //! \brief RIGOROUS: the pair->level routing's per-pair bound.  \c SpectralReach bounds each pair's dropped spectral tail RELATIVE to the
+    //! pair's own spectral peak by eps_route; as for V_loc long, the term scale and the pair count that turn it into Ha are not provable, so the
     //! rigorous map is the identity and the measured eta carries both.  Per atom for an energy client (the target is eps N_atoms), per
     //! element for a matrix-element client.
     double RigorousPairRoutingEps() const {return eps;}

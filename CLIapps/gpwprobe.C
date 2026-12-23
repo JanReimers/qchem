@@ -138,7 +138,7 @@ int BeckeRecipeLadder(const std::string& system)
 
 //========================================================================================================
 // THE PAIR ROUTING'S DELIVERED ERROR (lane A 2026-12-11, OpenWork "pair routing's eps from the accuracy target"): the routing bound
-// PairRoutingEcut is per pair and relative; what it DELIVERS on a cell energy and on H_ij is measured here, at a FIXED D, against the
+// SpectralReach is per pair and relative; what it DELIVERS on a cell energy and on H_ij is measured here, at a FIXED D, against the
 // independent route (every pair on the finest level, pairRoutingEps 1e-300).  The run itself is built at 1e-300 (so ToleranceAudit's
 // run - reference is (finest) - (routed at EPS) directly), restored from the deck's state when it names one, else converged cold.
 //========================================================================================================
