@@ -17,7 +17,7 @@ export import qchem.BasisSet.Gaussian.Lattice.CellImages;    // Gaussian::CellIm
                                                               // basis stays behind the factory (D-BUILD-BLAST: it put GPW_IBS in 132 TUs' rebuild)
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // Gaussian::GpwRasterLadder (MakeRasterLadder, V-BS-RASTER)
 export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;  // GPWParams::screener + MakeLatticeScreener (V-SCREENER-ON-BASIS)
-export import qchem.BasisSet.Gaussian.Lattice.SeparablePPStore; // GPWParams::kbStore (OpenWork row 288)
+export import qchem.BasisSet.Gaussian.Lattice.GPW_OrbitalCore;  // GPWParams::cores (GridOwnershipDesign S4b)
 export import qchem.BasisSet.Gaussian.Lattice.LocalPPLongStore; // GPWParams::longStore (GridOwnershipDesign S3)
 export import qchem.BasisSet.PlaneWave.Evaluators; // PlaneWave::RasterFields (GPWParams::rasterFields)
 export import qchem.BasisSet.Gaussian.Point.LMultipletTrim;   // LMultipletTrim (VetStageTrim's decision, pin 22)
@@ -150,11 +150,11 @@ struct GPWParams
     //! pass, never an SCF.  Empty (the default): the lattice's Monkhorst-Pack mesh, as before.  Each label must lie in [-N, N].
     std::vector<ivec3_t> kList = {};
     ivec3_t              kListMesh = ivec3_t(1,1,1);   //!< the grid \c kList is labelled on
-    //! \brief The run's SHARED separable-PP (KB) channel matrices (OpenWork row 288): handed to every block, so a basis over the same molecular
-    //! basis at the same geometry -- the raster pilot's references -- builds none of its own.  The caller's contract: one store per geometry
-    //! point, never handed to a basis over a remade molecular basis or moved atoms (the key's molecular-basis serial makes those miss).  Unset
-    //! (the default): each block builds its own, as before.
-    std::shared_ptr<Gaussian::SeparablePPStore> kbStore = {};
+    //! \brief THE POINT'S ORBITAL CORES (GridOwnershipDesign S4b): each block takes the core of its k-block from here, so every basis over the
+    //! same functions at this point -- a raised round, the raster pilot's references, the band path -- shares their grid-free tables (S, T,
+    //! nuclear, local-PP short, KB) instead of building its own.  Keyed by content (the molecular basis's serial, the cell, k, the mode), so a
+    //! basis over a remade molecular basis or moved atoms gets cores of its own.  Unset (the default): each block makes its own core.
+    std::shared_ptr<Gaussian::GPW_OrbitalCores> cores = {};
     std::shared_ptr<Gaussian::LocalPPLongStore> longStore = {};
     //! The point's r-grid registry (GridOwnershipDesign S3b): the ladder's levels take their r-grid objects from it, so the references a
     //! raster pilot builds at this point share every raster they have in common.  REQUIRED whenever the factory builds a ladder with a density tier (no
