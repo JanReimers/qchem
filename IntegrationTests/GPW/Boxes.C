@@ -68,6 +68,7 @@ import qchem.WaveFunction;                       // cWaveFunction (the converged
 import qchem.Energy;                             // EnergyBreakdown
 import qchem.Symmetry.Irrep;                     // Irrep
 import qchem.Reporting;                          // report:: -- bracket the GPW run so grids/basis sections land
+import qchem.Timing;      // the timing ledger
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.Symmetry.Spin;                      // Spin
 import qchem.LASolver;                           // qchem::Ortho (Cholesky | Eigen | SVD -- basis orthogonalisation)

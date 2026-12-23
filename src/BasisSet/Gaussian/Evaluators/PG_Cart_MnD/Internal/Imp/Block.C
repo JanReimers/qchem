@@ -1,7 +1,7 @@
 // File: Block.C  A block of basis functions with the same radial function.
 module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
 import std.compat;
-import qchem.Reporting;   // FormatGuard
+import qchem.FormatGuard;   // FormatGuard
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 
 namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
@@ -34,7 +34,7 @@ size_t Block::LMax() const
 
 std::ostream& Block::Write(std::ostream& os) const
 {
-    qchem::report::FormatGuard keep(os);
+    qchem::FormatGuard keep(os);
     os << "Block start:" << std::endl;
     os.setf(std::ios::fixed,std::ios::floatfield);
     os << std::setw(5) << std::setprecision(2) << itsRadial->GetCenter() << " "

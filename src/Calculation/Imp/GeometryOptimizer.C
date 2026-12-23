@@ -6,6 +6,7 @@ import qchem.Optimize;                 // the cost faces, the stepper, Minimize,
 import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3d_t
 import qchem.Blaze;                           // eigen
 import qchem.Reporting;                       // the point's SCF iterations, into the minimizer's row
+import qchem.Timing;      // the timing ledger
 import qchem.Policy;                          // the Auto algorithm choice reports itself
 
 namespace qchem

@@ -13,7 +13,7 @@ import qchem.Hamiltonian.Types;
 import qchem.Structure;
 import qchem.Pseudopotential.GTH_Potentials;       // GetGTH + GTH_PP + HGH_*/MultiSpecies_* (re-exported)
 import qchem.PeriodicTable;                       // PeriodicTable::GetZ(symbol) -> atomic number (the composite key)
-import qchem.Reporting;                           // the setup buckets (report::Timed)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 
 namespace qchem::Hamiltonian
 {

@@ -781,6 +781,39 @@ TEST(OrbitalHessian, H2O_PBE_SpinPolarisingRotationsOfAnUnPolarizedRunArePySCFsT
 TEST(OrbitalHessian, H2O_PBE0_SpinPolarisingRotationsOfAnUnPolarizedRunArePySCFsTripletRoots)
 {const double p[3]={0.2723085136, 0.3365664917, 0.3512695540}; SpinPolarisingRootsArePySCFsTriplet(Model::PBE0, "PBE0", p);}
 
+//! THE MOLECULAR XC-MESH TRANSITION PAIR THREADED (lane A 2026-12-22, OpenWork §4 "minimum check on a molecule: the transition sampler on one
+//! core"): the orbital Hessian of an UnPol H2O PBE run (dense Becke-mesh tables: the plain and gradient transition forward / adjoint) applied
+//! to one fixed vector is BIT-IDENTICAL serial and threaded -- the forward writes disjoint row batches, the adjoint sums a FIXED group
+//! partition in group order.  Both kinds (Internal, SpinPolarising: M5 (a)'s spin-resolved δ) take the same doors.  It also prints the per-application wall at each count.
+TEST(OrbitalHessian, H2O_PBE_ApplyIsBitIdenticalAcrossThreads)
+{
+    auto calc=ConvergedWater(Model::PBE, SpinGroup::UnPolarized);
+    auto parts=MakeHessianParts(*calc);
+    for (auto kind : {Response::RotationKind::Internal, Response::RotationKind::SpinPolarising})
+    {
+        Response::OrbitalHessian<double> H(*parts.ref, *parts.frame, *parts.K, kind);
+        vec_t<double> y(H.Dimension());
+        for (size_t i=0;i<y.size();i++) y[i]=std::sin(1.0+0.37*double(i));   // fixed, every rotation touched
+        auto apply=[&](int workers, double& wall)
+        {
+            qchem::ScopedWorkerThreads scope(workers);
+            (void)H.Apply(y, 0.0);                                             // warm (tables, kernel arrays)
+            const auto t0=std::chrono::steady_clock::now();
+            auto r=H.Apply(y, 0.0);
+            wall=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+            return r;
+        };
+        double w1=0.0, wn=0.0;
+        const auto a=apply(1, w1);
+        const auto b=apply(4, wn);
+        size_t differing=0;
+        for (size_t i=0;i<a.size();i++) differing += (a[i]!=b[i]);
+        std::cout << "[transition threads] " << (kind==Response::RotationKind::Internal ? "Internal" : "SpinPolarising") << " apply wall 1 thread "
+                  << w1 << " s, 4 threads " << wn << " s" << std::endl;
+        EXPECT_EQ(differing, 0u) << "H y differs between 1 and 4 threads in " << differing << " of " << a.size() << " entries (a race or an unordered sum)";
+    }
+}
+
 //! THE ROTATED STATE M4 steps to (Response::MakeRotatedDensity): its energy equals the M2 gate's own rotated-state energy (EnergyAtRotation:
 //! a plain series exp and a hand-built density) along a random direction at a FINITE angle (t = 0.7, far past the quadratic regime, so a
 //! wrong sign or weight in X shows), and at t = 0 the converged energy.  Both routes are exact rotations, so they differ by roundoff

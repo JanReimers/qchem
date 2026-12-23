@@ -3,7 +3,7 @@ module qchem.Symmetry.StarGroup;
 import std.compat;
 import qchem.Symmetry.Lattice_3D.Fold;         // FoldGVectors (the general fold), IsClosedGroup
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // ImageOfGIndex: the one plane-wave rule (m -> W^T m, e^{+2πi m·τ})
-import qchem.Reporting;                        // report::Timed (the table build's ledger row)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 
 namespace qchem::Symmetry
 {

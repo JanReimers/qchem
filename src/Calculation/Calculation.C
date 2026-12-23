@@ -29,7 +29,7 @@ import qchem.BasisSet;          // BasisSet::BasisSet: the run's basis, owned by
 import qchem.Hamiltonian;       // tHamiltonian<T>: the run's Hamiltonian, owned by tCalculation<T> (V-CALC-IMP step C)
 import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis usage, kept beside the last row
 export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
-import qchem.Reporting;         // report::TimingWindow: the run's own timing breakdown at the end of each Converge
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 export import qchem.SCFParams;  // SCFParams (Converge's edit argument)
 import qchem.LASolver.NearNullSubspace;  // NearNullSubspace: the nnW column's directions (NearNullTrace)
 import qchem.OrthoDropFloorPolicy;      // policy::OrthoFloorInputs: what each kind states about its frames' floor

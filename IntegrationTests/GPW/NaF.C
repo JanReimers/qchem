@@ -61,6 +61,7 @@ import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;         // GPW_IBS (build a conc
 import qchem.BasisSet.GMap;              // PairProjection<dcmplx> (the collocation weight tensor); SymmetryDefects (§3 diagnostic)
 import qchem.Deck;                                // deck::Run -- the eps gate runs the path rundeck and the GUI run
 import qchem.Reporting;                           // the eps gate reads the run's XC-mesh policy row
+import qchem.FormatGuard;   // FormatGuard
 import qchem.Pseudopotential.GTH_Potentials;      // GetGTH, GTH_PP (the PP model, for the matrix-trace probe)
 import qchem.Types;
 import qchem.GeometryOptimizer;                   // GeometryOptimizer, CellWyckoffMap (the rocksalt cell relaxation)
@@ -572,7 +573,7 @@ TEST(GPW_NaF, k222_RelaxesToCP2KsCell_Long)
     {
         auto r=GeometryOptimizer(pes, map, OptimizerOptions::FromEps(1e-6)).Run();
         ASSERT_TRUE(bool(r)) << r.Error().details;
-        report::FormatGuard keep(std::cout);
+        qchem::FormatGuard keep(std::cout);
         std::cout<<"[relax] NaF: "<<r->Steps()<<" steps, "<<r->history.size()<<" evaluations"<<std::endl;
         for (const auto& it : r->history)
             std::cout<<"[relax]   "<<std::setw(3)<<it.index<<"  E "<<std::setprecision(10)<<std::fixed<<it.value<<std::defaultfloat
@@ -599,7 +600,7 @@ TEST(GPW_NaF, k222_CP2KsCellIsStationary_Long)
         auto point=pes.ConvergeAt(g.cell, g.R, map.PointRequest());
         ASSERT_TRUE(bool(point)) << point.Error().details;
         const rvec_t grad=map.Project(q, map.Gradient(q, *point));
-        report::FormatGuard keep(std::cout);
+        qchem::FormatGuard keep(std::cout);
         std::cout<<std::setprecision(10)<<"[stationary] NaF at CP2K's cell: E "<<point->energy<<" (CP2K -72.0950276)  g "
                  <<std::setprecision(3)<<std::scientific<<grad[0]<<std::defaultfloat<<std::endl;
         EXPECT_LT(std::fabs(grad[0]), 1e-4);

@@ -35,7 +35,7 @@ import qchem.Structure;
 import qchem.Symmetry.Representation;               // DenseRepresentation (AoLMultipletRepresentation, S3)
 import qchem.Symmetry.Molecule.OperationRep;         // BuildOperationRep (the Cartesian SymOp overload)
 import qchem.Types;
-import qchem.Reporting;   // report::Timed: the fit-tensor builds are named buckets
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.FaceMissing;   // RequireFace: a partner of another family is said, naming the method
 
 namespace qchem::BasisSet::Gaussian

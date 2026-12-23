@@ -66,6 +66,8 @@ import qchem.Outcome;                           // Outcome<Converged,SCFFailure>
 import qchem.SolidCalculation;                    // the NAMED periodic facade (Step 4 3/3)
 import qchem.Deck;                            // deck::Run -- the supercell gate below is run FROM A DECK (D-ENV step 6d.5)
 import qchem.Reporting;                       // the run report: the split's policy rows and run #2's adoption numbers
+import qchem.Timing;      // the timing ledger
+import qchem.FormatGuard;   // FormatGuard
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.Tests.GPW_Harness;                   // THE HARNESS (IntegrationTests/GPW/Harness.C): Materials cells, gates, recipes, the XC probes
 import qchem.Materials;                           // Materials::Get -- the cells come from src/Structure/Data/materials.json (row MD)
@@ -2088,7 +2090,7 @@ TEST(GPW_Si, k333_RelaxesToCP2KsCell_Long)
     {
         auto r=GeometryOptimizer(pes, map, OptimizerOptions::FromEps(1e-6)).Run();
         ASSERT_TRUE(bool(r)) << r.Error().details;
-        report::FormatGuard keep(std::cout);
+        qchem::FormatGuard keep(std::cout);
         std::cout<<"[relax] Si: "<<r->Steps()<<" steps, "<<r->history.size()<<" evaluations"<<std::endl;
         for (const auto& it : r->history)
             std::cout<<"[relax]   "<<std::setw(3)<<it.index<<"  E "<<std::setprecision(10)<<std::fixed<<it.value<<std::defaultfloat
@@ -2120,7 +2122,7 @@ TEST(GPW_Si, k333_CP2KsCellIsStationary_Long)
         auto point=pes.ConvergeAt(g.cell, g.R, map.PointRequest());
         ASSERT_TRUE(bool(point)) << point.Error().details;
         const rvec_t grad=map.Project(q, map.Gradient(q, *point));
-        report::FormatGuard keep(std::cout);
+        qchem::FormatGuard keep(std::cout);
         std::cout<<std::setprecision(10)<<"[stationary] Si at CP2K's cell: E "<<point->energy<<" (CP2K -7.849454525)  g "
                  <<std::setprecision(3)<<std::scientific<<grad[0]<<std::defaultfloat<<std::endl;
         EXPECT_LT(std::fabs(grad[0]), 1e-4);

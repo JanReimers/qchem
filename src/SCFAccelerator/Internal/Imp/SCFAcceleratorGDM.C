@@ -13,6 +13,7 @@ import std.compat;
 import qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;
 import qchem.Diagnostics;   // gdm_angle: the stage-switch measure, printed only
 import qchem.Reporting;   // the accelerator files what it was BUILT with, one level into its builder's context
+import qchem.FormatGuard;   // FormatGuard
 import qchem.Blaze;
 
 namespace qchem::SCFAccelerators
@@ -641,7 +642,7 @@ bool SCFAcceleratorGDM::Engageable() const
 void SCFAcceleratorGDM::ShowLabels(std::ostream& os) const { os << "  |∇|  Nactive"; }
 void SCFAcceleratorGDM::ShowConvergence(std::ostream& os) const
 {
-    report::FormatGuard keep(os);
+    qchem::FormatGuard keep(os);
     os << std::scientific << GetError() << " ";
     size_t nactive=0;
     for (auto k:itsIrreps)
