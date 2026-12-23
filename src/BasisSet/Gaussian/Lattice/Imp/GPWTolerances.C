@@ -48,11 +48,26 @@ std::string GPWTolerances::KeyFragment() const
     return k;
 }
 
-double PairRoutingEcut(double p, double eps)
+double SpectralReach(double p, int L, double eps)
 {
-    if (!(p>0.0)) throw std::invalid_argument("PairRoutingEcut: the pair exponent must be > 0 (got "+std::to_string(p)+")");
-    if (!(eps>0.0 && eps<1.0)) throw std::invalid_argument("PairRoutingEcut: eps must lie in (0,1) (got "+std::to_string(eps)+")");
-    return 2.0*p*std::log(1.0/eps);
+    if (!(p>0.0)) throw std::invalid_argument("SpectralReach: the pair exponent must be > 0 (got "+std::to_string(p)+")");
+    if (!(eps>0.0 && eps<1.0)) throw std::invalid_argument("SpectralReach: eps must lie in (0,1) (got "+std::to_string(eps)+")");
+    if (L<0) throw std::invalid_argument("SpectralReach: the pair's degree L must be >= 0 (got "+std::to_string(L)+")");
+    const double lnInv=std::log(1.0/eps);
+    if (L==0) return 2.0*p*lnInv;
+    // f(t) = t - (L/2) ln(2t/L) - L/2 - ln(1/eps): increasing and convex for t > L/2, f(L/2) = -ln(1/eps) < 0.  Start right of the root and
+    // Newton from there: on a convex increasing f the iterates fall monotonically onto it.
+    const double h=0.5*L;
+    auto f=[&](double t){return t-h*std::log(t/h)-h-lnInv;};
+    double t=h+lnInv;
+    while (f(t)<0.0) t*=2.0;
+    for (int it=0; it<60; it++)
+    {
+        const double dt=f(t)/(1.0-h/t);
+        t-=dt;
+        if (std::abs(dt)<=1e-14*t) break;
+    }
+    return 2.0*p*t;
 }
 
 double AliasTail::Bound(double x) const {return S*std::pow(x,n)*std::exp(-x);}

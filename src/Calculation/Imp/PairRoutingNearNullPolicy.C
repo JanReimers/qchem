@@ -46,8 +46,17 @@ std::string Levels(const std::vector<double>& e)
 }
 } // anon
 
+double RoutedLevel(double reach, const std::vector<double>& levels)
+{
+    if (levels.empty()) throw std::invalid_argument("RoutedLevel: an empty level plan");
+    double finest=levels.front(), best=std::numeric_limits<double>::infinity();
+    for (double e : levels) { finest=std::max(finest, e); if (e>=reach) best=std::min(best, e); }
+    return std::isfinite(best) ? best : finest;
+}
+
 PairRoutingNearNullVerdict JudgePairRoutingNearNull(const PairRoutingNearNullInputs& in,
-                                                    const std::function<std::vector<double>(double)>& levelsAt)
+                                                    const std::function<std::vector<double>(double)>& levelsAt,
+                                                    const std::function<double(const PrimitivePairClass&, double)>& reachAt)
 {
     PairRoutingNearNullVerdict v;
     if (in.route==PairRoute::Stated || !in.notJudged.empty()) return v;
@@ -60,7 +69,20 @@ PairRoutingNearNullVerdict JudgePairRoutingNearNull(const PairRoutingNearNullInp
     v.levelsRef=v.epsRef==in.epsRun ? v.levelsRun : levelsAt(v.epsRef);
     v.onlyRun=Missing(v.levelsRun, v.levelsRef);
     v.onlyRef=Missing(v.levelsRef, v.levelsRun);
-    v.wouldSwitch=!v.onlyRun.empty() || !v.onlyRef.empty();
+    // THE PAIR CHECK: each pair on its own level at both tolerances, each on its own plan.
+    v.nPairs=in.pairs.size();
+    double worstStep=0.0;
+    if (!v.levelsRun.empty() && !v.levelsRef.empty())
+        for (const PrimitivePairClass& c : in.pairs)
+        {
+            const double run=RoutedLevel(reachAt(c, in.epsRun), v.levelsRun);
+            const double ref=v.epsRef==in.epsRun ? run : RoutedLevel(reachAt(c, v.epsRef), v.levelsRef);
+            if (std::abs(run-ref)<=1e-9*std::max(run, ref)) continue;
+            v.nMoved++;
+            const double step=ref/run;
+            if (step>worstStep) { worstStep=step; v.worst=c; v.worstRun=run; v.worstRef=ref; }
+        }
+    v.wouldSwitch=v.nMoved>0;
     return v;
 }
 
@@ -90,24 +112,29 @@ void ReportPairRoutingNearNull(const PairRoutingNearNullInputs& in, const PairRo
     detail["gapScale"]=kNearNullGapScale;    detail["operatorScale"]=kNearNullOperatorScale;
     detail["levelsRun"]=v.levelsRun;         detail["levelsRef"]=v.levelsRef;
     detail["onlyRun"]=v.onlyRun;             detail["onlyRef"]=v.onlyRef;
+    detail["nPairs"]=v.nPairs;               detail["nMoved"]=v.nMoved;
+    if (v.nMoved>0) detail["worstMoved"]={{"p",v.worst.p},{"L",v.worst.L},{"levelRun",v.worstRun},{"levelRef",v.worstRef}};
     detail["wouldSwitch"]=v.wouldSwitch;
     const std::string bound=std::format("the bound eps_ref = lambda_min (gap/4) / |H| = {:.3g} x ({:.3g}/4) / {:.3g} = {:.3g} (RIGOROUS formula "
         "NearNullRoutingEps: a routing error is amplified 1/lambda along a near-null direction, held under gap/4; gap and |H| are the CALIBRATIONS "
         "kNearNullGapScale and kNearNullOperatorScale, the setup's stand-ins for the run's own), so eps_ref = min(eps_run {:.3g}, {:.3g}) = {:.3g}",
         in.lambdaMin, kNearNullGapScale, kNearNullOperatorScale, v.bound, in.epsRun, v.bound, v.epsRef);
     const std::string plans=std::format("the ladder's levels at eps_run: {}; at eps_ref: {} (the most diffuse pair product 2 alpha_min {:.4g} "
-        "bohr^-2 sets the coarsest level a plan keeps, so the plans differ exactly when that pair -- the near-null directions' -- changes level)",
-        Levels(v.levelsRun), Levels(v.levelsRef), in.pairMin);
+        "bohr^-2 sets the coarsest level a plan keeps); each of the basis's {} distinct primitive pairs routed at both, on its own spectral "
+        "reach SpectralReach(p, L, eps): {} change level", Levels(v.levelsRun), Levels(v.levelsRef), in.pairMin, v.nPairs, v.nMoved);
+    const std::string worst = v.nMoved==0 ? std::string("")
+        : std::format(" (the largest step: p {:.4g} bohr^-2, L {}, from {:.4g} to {:.4g} Ha)", v.worst.p, v.worst.L, v.worstRun, v.worstRef);
     if (!v.wouldSwitch)
     {
-        Report("PairRoutingNearNull", std::format("route {}: same ladder, keep pairRoutingEps {:.3g}", route, in.epsRun), Verdict::Choose,
+        Report("PairRoutingNearNull", std::format("route {}: no pair changes level, keep pairRoutingEps {:.3g}", route, in.epsRun), Verdict::Choose,
                (v.epsRef==in.epsRun ? std::string("eps_run is already under the bound: ") : std::string("")) + bound + "; " + plans, std::nullopt, detail);
         return;
     }
     detail["action"]= act==PairRoutingAction::Switch ? "switch" : act==PairRoutingAction::PreBuilt ? "preBuilt" : "notApplied";
-    const std::string why=bound+"; "+plans+"; levels only eps_run has: "+Levels(v.onlyRun)+", only eps_ref has: "+Levels(v.onlyRef)
-        +".  A level that only eps_run has seats the near-null pairs on a coarse raster, where the measured Hartree quotient moved by Ha "
-         "(LiCoO2 DZVP -3.75 vs -1.60 Ha at lambda 1.24e-4; TZV2P failed its SCF at the derived 1.47e-4 and converged at 1e-7)";
+    const std::string why=bound+"; "+plans+worst+"; levels only eps_run has: "+Levels(v.onlyRun)+", only eps_ref has: "+Levels(v.onlyRef)
+        +".  A pair seated too coarse at eps_run carries a routing error the near-null directions amplify by 1/lambda: the measured Hartree "
+         "quotient moved by Ha (LiCoO2 DZVP -3.75 vs -1.60 Ha at lambda 1.24e-4; TZV2P failed its SCF at the derived 1.47e-4 and converged at "
+         "1e-7; Li bcc TZV2P + d + f read -33.6 Ha at lambda 2.45e-6 under the s-pair bound)";
     switch (act)
     {
     case PairRoutingAction::Switch:

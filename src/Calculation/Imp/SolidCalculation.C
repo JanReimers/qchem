@@ -971,8 +971,8 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             qchem::report::Log("basis is rank-deficient ("+std::to_string(nRedundant)+" redundant functions, see basis.redundant)");
         RefuseASingularOverlapOnANonTruncatingOrtho(*BasisView(), opts);
         // POLICY PairRoutingNearNull (lane S 2026-12-18; user: "record all the decisions and the numbers that decide things"): the pair
-        // routing tolerance against S's near-null directions -- the bound, and the ladder's level plan at both tolerances.  A DERIVED route
-        // whose plans differ is SWITCHED: the point is rebuilt below at eps_ref, once (the rebuilt point's eps_run IS eps_ref, so it keeps).
+        // routing tolerance against S's near-null directions -- the bound, and every primitive pair's level at both tolerances (lane H
+        // 2026-12-22: per pair, not the plan).  A DERIVED route on which a pair changes level is SWITCHED: the point is rebuilt below at eps_ref, once (the rebuilt point's eps_run IS eps_ref, so it keeps).
         // Any other route's row says what the rule would do and applies nothing (qchem.PairRoutingNearNullPolicy).
         if (itsImp->ladder && itsImp->ladder->DensityGrid() && itsImp->gpwParams)
         {
@@ -987,12 +987,15 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             if      (t.relCutoff>0.0)          in.notJudged="a grid-matching kappa (solid.tolerances.relCutoff) seats the pairs, not the routing tolerance";
             else if (!t.mgridEcuts.empty())    in.notJudged="the levels are stated (solid.tolerances.mgridEcuts), not planned from the routing tolerance";
             else if (!(in.lambdaMin>0.0))      in.notJudged=std::format("lambda_min {:.3g} <= 0: the ortho truncates the near-null directions", in.lambdaMin);
+            if (in.notJudged.empty())
+                for (const BasisSet::Gaussian::PrimitivePairClass& c : BasisSet::Gaussian::PrimitivePairSpectrum(*itsImp->mol))
+                    in.pairs.push_back({c.p, c.L});
             const L3::GPWParams base=*itsImp->gpwParams;
             const auto v=policy::JudgePairRoutingNearNull(in, [&](double eps)
             {
                 L3::GPWParams p=base; p.tol.pairRoutingEps=eps;
                 return L3::PredictRasterLadderSizes(lat, itsImp->mol, p).ecut;
-            });
+            }, [](const policy::PrimitivePairClass& c, double eps){ return BasisSet::Gaussian::SpectralReach(c.p, c.L, eps); });
             const policy::PairRoutingAction act=policy::ActionFor(in, S.recipe.has_value());
             policy::ReportPairRoutingNearNull(in, v, act);
             if (v.wouldSwitch && act==policy::PairRoutingAction::Switch) nearNullSwitch=S.WithPairRouting(v.epsRef);

@@ -329,7 +329,7 @@ TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnoredA
     EXPECT_GE(kPairRoutingEtaEnergy.At(40.0), 1.517903) << "the envelope bounds LiF's measured eta_E/atom";
     EXPECT_GE(kPairRoutingEtaMatrix.At(36.0), 19.726)   << "the envelope bounds MnO2 dD's measured eta_H";
     { GPWTolerances s; s.pairRoutingEps=1e-9; EXPECT_EQ(PairRoutingEps(s), 1e-9) << "stated wins"; }
-    EXPECT_DOUBLE_EQ(PairRoutingEcut(1.0, 1e-7), 2.0*std::log(1e7)) << "the rigorous bound: ecut >= 2 p ln(1/eps)";
+    EXPECT_DOUBLE_EQ(SpectralReach(1.0, 0, 1e-7), 2.0*std::log(1e7)) << "the rigorous bound: ecut >= 2 p ln(1/eps)";
     EXPECT_TRUE(t.mgridEcuts.empty());
     EXPECT_EQ(t.screenEps, 1e-10);  EXPECT_EQ(t.densityEps, 1e-10);  EXPECT_EQ(t.relCutoff, 0.0);
     EXPECT_NEAR(t.fieldSharp, 2.0/3.0, 1e-15);
