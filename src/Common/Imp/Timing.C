@@ -328,9 +328,12 @@ void TimingWindow::Report(size_t nIterations, const std::string& key, const std:
     const json j=Breakdown(nIterations);
     Restart();
     if (Depth()>0) Set(key, j);                          // one level in, where the caller stands
-    std::cout << "\n[timing] " << (label.empty() ? itsLabel : label) << "\n";      // ALWAYS: a facade run driven from a test or a session has no console attached
-    RenderConsole(ConsoleTable(j), std::cout, Detail::Normal);
-    std::cout << std::flush;
+    // ALWAYS on the console (Console(): std::cout when a facade run from a test or a session has none attached), composed whole first so
+    // the sink receives the table in one write (Reporting.C, "THE CONSOLE").
+    std::ostringstream os;
+    os << "\n[timing] " << (label.empty() ? itsLabel : label) << "\n";
+    RenderConsole(ConsoleTable(j), os, Detail::Normal);
+    Console() << os.str() << std::flush;
 }
 
 

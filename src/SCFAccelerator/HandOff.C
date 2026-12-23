@@ -21,9 +21,7 @@ struct HandOffRequest
     std::string from, to, why;
 };
 
-//! THE one line: `[handoff] iteration N: <from> -> <to> (<why>)<note>`.  Iteration 0 = before the stage's first iteration.
-inline void PrintHandOff(std::size_t iteration, const HandOffRequest& h, const std::string& note={})
-{
-    std::cout << "[handoff] iteration " << iteration << ": " << h.from << " -> " << h.to << " (" << h.why << ")" << note << std::endl;
-}
+//! THE one line: `[handoff] iteration N: <from> -> <to> (<why>)<note>`.  Iteration 0 = before the stage's first iteration.  It goes to
+//! the run's console (\c report::Console(): std::cout when none is attached), one composed line per call.
+void PrintHandOff(std::size_t iteration, const HandOffRequest& h, const std::string& note={});
 } // namespace qchem

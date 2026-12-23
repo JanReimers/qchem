@@ -11,6 +11,7 @@
 import qchem.Reporting;
 import qchem.Reporting.Render;   // RenderConsole, RenderJson
 import qchem.Timing;      // the timing ledger
+import qchem.Parallel;    // OuterFor, ScopedWorkerThreads: the parallel-region refusal
 
 using namespace qchem::report;
 
@@ -906,5 +907,87 @@ TEST(Reporting, AnAtRunEndTallyRendersOnceInItsFinalCount)
     const json& run=Filed("tally@t0");
     EXPECT_EQ(run.at("rootTally").at("events"), 3.0) << "the json record is unchanged";
     EXPECT_EQ(run.at("quietTally").at("events"), 1.0);
+    ClearGlobal();
+}
+
+// -- THE CONSOLE: one sink (ReportingSplitDesign R5; user 2026-12-23, "Yes, one sink", and the GUI's log window "will have to be Liskov
+//    substitutatble for std::cout") ------------------------------------------------------------------------------------------------
+namespace
+{
+//! Points std::cout at a string for its lifetime (what a test reads as "what went to stdout").
+struct CoutCapture
+{
+    std::ostringstream text;
+    std::streambuf*    old;
+    CoutCapture() : old(std::cout.rdbuf(text.rdbuf())) {}
+    ~CoutCapture() { std::cout.rdbuf(old); }
+};
+}
+
+TEST(Reporting, TheConsoleIsStdoutUntilAttachedAndSilentOnlyWhenSilenced)
+{
+    ClearConsole();
+    EXPECT_EQ(&Console(), &std::cout) << "DEFAULT: a facade run from a test or a session prints on stdout";
+    std::ostringstream a, b;
+    SetConsole(a);
+    EXPECT_EQ(&Console(), &a) << "ATTACHED";
+    {
+        const ConsoleScope scope(b);
+        EXPECT_EQ(&Console(), &b);
+    }
+    EXPECT_EQ(&Console(), &a) << "a ConsoleScope hands back the stream that was attached before it";
+    ClearConsole();
+    EXPECT_EQ(&Console(), &std::cout) << "ClearConsole returns to DEFAULT, not to silence: a later run in the process keeps its lines";
+    SilenceConsole();
+    {
+        const ConsoleScope scope(b);
+        EXPECT_EQ(&Console(), &b);
+    }
+    {
+        CoutCapture out;
+        Console() << "dropped" << std::endl;
+        EXPECT_TRUE(Console().good()) << "the discarding sink never enters a fail state";
+        EXPECT_EQ(out.text.str(), "") << "SILENT, and a ConsoleScope restored silence";
+    }
+    ClearConsole();
+}
+
+TEST(Reporting, TheTimingTableGoesToTheAttachedConsoleAndNowhereElse)
+{
+    std::ostringstream attached;
+    CoutCapture out;
+    {
+        const ConsoleScope scope(attached);
+        TimingWindow w("one sink");
+        w.Report(0);
+    }
+    EXPECT_NE(attached.str().find("[timing] one sink"), std::string::npos) << attached.str();
+    EXPECT_EQ(out.text.str(), "") << "nothing reached std::cout while a console was attached";
+    {
+        TimingWindow w("default");
+        w.Report(0);
+    }
+    EXPECT_NE(out.text.str().find("[timing] default"), std::string::npos) << "DEFAULT: the table prints on stdout, as it always did";
+}
+
+TEST(Reporting, AReportWriteFromInsideAParallelRegionIsRefused)
+{
+    const qchem::ScopedWorkerThreads two(2);
+    ASSERT_EQ(qchem::WorkerThreads(), 2);
+    Begin("parallel refusal", "t0");
+    {
+        EXPECT_THROW(qchem::OuterFor(2, [](size_t){ Set("fromAWorker", 1); }), std::logic_error)
+            << "a cursor write on an outer-loop item would race and land wherever the schedule put it";
+        EXPECT_THROW(qchem::OuterFor(2, [](size_t){ const Scope s("fromAWorker"); }), std::logic_error);
+        EXPECT_THROW(qchem::OuterFor(2, [](size_t){ Console() << ""; }), std::logic_error);
+        EXPECT_NO_THROW(qchem::OuterFor(2, [](size_t){ Accumulate("tally", "events", 1.0); }))
+            << "Accumulate takes its own lock: the one report call a worker may make";
+        EXPECT_NO_THROW(Set("fromTheRunThread", 1));
+    }
+    End();
+    const json& run=Filed("parallel refusal@t0");
+    EXPECT_EQ(run.at("tally").at("events"), 2.0);
+    EXPECT_FALSE(run.contains("fromAWorker"));
+    EXPECT_EQ(run.at("fromTheRunThread"), 1);
     ClearGlobal();
 }
