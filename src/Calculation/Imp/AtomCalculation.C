@@ -283,9 +283,7 @@ bool AtomCalculation::RunColdStage(const SCFParams& cold, std::vector<std::strin
     itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();   // the stopped stage's density drives the cold graph's first Fock (as a pilot's carry)
     StartNotExact();
     AskAccelerator(SCFAccelerators::Type::Null);
-    BuildGraph();
-    WireIteratorToCaller();
-    const bool ok=IterateGraph(cold, StageMixer(cold));
+    const bool ok=IterateStage(cold, SCFStageKind::Carried);   // a full stage: its recipe and its own result (the solid's shape)
     AskAccelerator(asked);
     return ok;
 }
@@ -330,9 +328,6 @@ SCFParams AtomCalculation::StageMixer(const SCFParams& p) const
 
 bool AtomCalculation::RunStage(const SCFParams& asked)
 {
-    // The atomic SCF writes into the CALLER'S report run, as every facade does (user ruling D, 2026-11-02): scfrun, valgen, the
-    // valence-basis generator and the tests that read the report open it.  With no run open every write is a no-op.
-    namespace rpt = qchem::report;
     // An atom mixes as a molecule does: the stated accelerator beside linear D-mixing (no G space).
     const SCFParams mixing=StageMixer(asked);
     // THE DEGENERATE-LEVEL RULE (D-DEGEN-FILL, user 2026-11-08; filed by the atom since OOD-SOLID V-FACADE-HOIST (6)): a stated rule
@@ -346,13 +341,27 @@ bool AtomCalculation::RunStage(const SCFParams& asked)
         "orders only a block's own radial levels", true,
         // A GDM run (user 2026-11-08: guide the user; GDM works only on integer occupations): the fallback is the atom's D-mixing.
         DegenerateFillContext{.directMin=AskedAccelerator()==SCFAccelerators::Type::GDM, .fallback=DescribeDeclinedFallback(mixing)});
+    const SCFStageKind kind = !RestartedFrom() ? SCFStageKind::Cold : RestartedFrom()->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
+    bool ok=IterateStage(params, kind);
+    // POLICY RestoredOffDirectMinManifold (CalculationImp::WatchOffManifold, every kind): the watch IterateGraph armed stopped a restored
+    // kT = 0 stage whose Ladder retreated off GDM; it has filed its own result, and a NEW stage starts here on the cold recipe (RunColdStage).
+    if (auto cold=GoColdIfOffManifold(Options().recipe, params)) ok=*cold;
+    // The pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14).
+    if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) CountPilotIterations(PilotGrids(params));
+    return true;
+}
+
+bool AtomCalculation::IterateStage(const SCFParams& params, SCFStageKind kind)
+{
+    // The atomic SCF writes into the CALLER'S report run, as every facade does (user ruling D, 2026-11-02): scfrun, valgen, the
+    // valence-basis generator and the tests that read the report open it.  With no run open every write is a no-op.
+    namespace rpt = qchem::report;
     {   // the "what recipe am I running" header
         rpt::Section scf("scf");
         ReportSCFRecipe(params, AcceleratorTag(), AtomRecipeKeys(itsSetup->opts, itsSetup->Ne, itsSetup->PseudoValence()));
         policy::ReportFDStopMeasure(params.MinFD);   // what the [F,D] stop gate reads, and where MinFD came from (OpenWork row 386)
         // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe; filed by the atom since OOD-SOLID V-FACADE-HOIST (6)): an atom's Auto / Insulator
         // is the molecular column -- the stated accelerator (DIIS by default) beside linear D-mixing.
-        const SCFStageKind kind = !RestartedFrom() ? SCFStageKind::Cold : RestartedFrom()->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
         ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), StageMixer(params),
                      {}, "accelerator (Auto = DIIS)", "the atom's column, the molecular one: the accelerator + linear D-mixing");
         ReportAccuracy(itsSetup->opts.accuracy, itsSizesAMesh && itsSetup->opts.accuracy.eps>0.0
@@ -363,7 +372,7 @@ bool AtomCalculation::RunStage(const SCFParams& asked)
     WireIteratorToCaller();
 
     RecordSmearing(params.SmearingFunction());
-    const bool ok = IterateGraph(params, StageMixer(params));   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
+    const bool ok = IterateGraph(params, StageMixer(params), GraphStartRestored());   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
     itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
@@ -371,9 +380,7 @@ bool AtomCalculation::RunStage(const SCFParams& asked)
     // run's total is the base's `scfTotal` (ReportRunSCF).
     ReportResult(Tag(), ok, GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow());
     ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
-    // The pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14).
-    if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) CountPilotIterations(PilotGrids(params));
-    return true;
+    return ok;
 }
 
 

@@ -2148,17 +2148,12 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
                        + " MOM="+(params.UseMOM?"on":"off")+" KerkerG0="+std::to_string(resolved.KerkerG0)
                        + " PulayDepth="+std::to_string(resolved.PulayDepth)+" NMaxIter="+std::to_string(params.NMaxIter);
     itsImp->samplingScfWorst=0.0; itsImp->samplingScfFirstOver=0;
-    // POLICY RestoredOffDirectMinManifold's WATCH (CalculationImp::WatchOffManifold, every kind): a restored kT = 0 stage ends at the
-    // boundary of the iteration whose Ladder retreated off GDM, and RunStage starts a NEW stage on the cold recipe.  Nothing is swapped
-    // inside Iterate: the stop is the run-control hook's (composed, so run control keeps working).
-    WatchOffManifold(itsImp->stageRestored, params.SmearingkT);
-    Iterator()->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy (here: only the kind holds these params)
-    CountStageIterations(Iterator()->GetIterationCount());   // the stage's own (IterateGraph's twin); CalibrateRasters adds the pilot's
+    // THE BASE'S STAGE ITERATE (CalculationImp::IterateGraph, every kind): the off-manifold watch on THIS stage's restored flag (policy
+    // RestoredOffDirectMinManifold: a restored kT = 0 stage ends at the boundary of the iteration whose Ladder retreated off GDM, and
+    // RunStage starts a NEW stage on the cold recipe after this one files its own result), the exact-resume Pulay policy, Iterate, the
+    // stage's own count (CalibrateRasters adds the pilot's) and the stage's policy rows.
+    (void)IterateGraph(params, resolved, itsImp->stageRestored);
     qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")
-    policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
-    policy::ReportFDFloor(Iterator()->FDFloorAtStop(), params.MinFD);   // a stop the [F,D] roundoff floor governed (OpenWork row 381)
-    policy::ReportFDFloorContraction(Iterator()->LastFDFloor(), params.MinFD);   // the J/K share: reported and warned (ruling (c))
-    ReportStageSymmetryHealth();   // a degenerate level split by integers (warn + advise), and a flat-direction stop
     DropStandingGraph();   // it iterated: a schedule's stage 0 no longer finds this graph standing
     if (itsImp->samplingScfWorst>1.0)   // never silent: reported here, acted on (once) at the next SCF boundary
     {
