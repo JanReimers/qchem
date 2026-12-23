@@ -341,7 +341,7 @@ or a LONG cache there is never shared: S3 as specified would deliver none of its
 - LANDING SWEEP (merged with land140, 1d842435a): short 2663/2663, panel|periodic 33/33, RelChecked built; anchordiff against the land140
   logs 0 movers of 2629 (short) and 31 (panel).  The hub snapshot was regenerated for the one new `FitRecipe` member (`rasterGrids`).
 
-**S6 PLAN (lane S, 2026-12-23; design only, no code until S4b lands; for the controller to take to the user: Q1-Q3 below).**
+**S6 PLAN (lane S, 2026-12-23; design only, no code until S4b lands; Q1-Q3 RULED 2026-12-23, below).**
 
 *What is Gaussian today, measured on origin/main 58026f6c9.*  Three places, each with a different cure:
 - THE LADDER (`Gaussian/Lattice/RasterLadder.C` + `Imp/`, ~920 lines).  It reads one basis answer, `MakeResolution(1e-10)` (already a
@@ -418,7 +418,14 @@ class LocalPairSpectrum                       // reached like GridResolution (se
 - S6d, the reports (Q2).
 - Cost estimate: S6a half a day, S6b one day, S6c two days (most of it the ~40 α sites and their report rows).  No new physics.
 
-*QUESTIONS for the user (through the controller).*
+*RULED (user 2026-12-23, relayed by the controller; each the recommended option):*
+- Q1 "Separate face (Recommended)": `LocalPairSpectrum` is a new NON-hub qcBasisSet module, reached by an abstract-to-abstract
+  cross-cast.  No tier-1 hub change.
+- Q2 "Keep + add reach (Recommended)": the Gaussian implementation keeps writing `alphaMax` / `alphaMin`, and the basis-neutral
+  reach keys in Ha go beside them.
+- Q3 "Move to qcMesh (Recommended)": `PredictFFTGrid` and its sphere predicate move down to qcMesh.
+
+*QUESTIONS for the user (through the controller), as put; answered above.*
 - Q1, where the face hangs.  The design input says a NON-hub module reached by an abstract-to-abstract cross-cast from a block,
   like `GridResolution` today.  But `MakeResolution` is already on the `BasisSet` hub (`BasisSet.C:395`), reduced over blocks there.
   The alternative is to grow that hub method into `MakeLocalPairSpectrum()` returning a value-type reducer: a hub change.
