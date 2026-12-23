@@ -9,7 +9,7 @@ module;
 module qchem.Timing;
 import std.compat;
 import qchem.Json;        // nlohmann::ordered_json
-import qchem.Reporting;   // json, Depth, Set, RenderConsole, Detail: TimingWindow::Report files and prints its table
+import qchem.Reporting.Render;   // json, Depth, Set, RenderConsole, Detail: TimingWindow::Report files and prints its table
 
 namespace qchem::report {
 

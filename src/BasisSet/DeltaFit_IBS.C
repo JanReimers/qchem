@@ -42,7 +42,7 @@ import qchem.Symmetry.Group;   // Symmetry::GroupPtr / TrivialGroup (Forces, Gro
 import qchem.Types;                                      // dcmplx, rvec3_t, vec_t
 import qchem.Mesh.Quadrature;                            // qcMesh::SiteIntegrals (the atomic-partition observable)
 import qchem.SlotMap;                                    // InstanceSlotMap: the per-block caches, keyed by the block's instance (S3c)
-import qchem.Reporting;                                  // EmitFold -- this basis announces its own star-average
+import qchem.BasisSet.FoldReport;                        // EmitFold -- this basis announces its own star-average
 
 export namespace qchem::BasisSet
 {
@@ -164,7 +164,7 @@ public:
         // Providers self-report (user ruling 2026-08-16): the star-average this basis will apply to rho on
         // EVERY iteration announces itself at birth, armed or not.  nOps is known only for a magnetic fold
         // (sigmas run parallel to the ops); 0 = "not reported", NOT "not armed".
-        qchem::report::EmitFold(itsQuad.Role(), itsQuad.NumSpinOps(), itsQuad.GetMesh()->size(),   // the mesh's role, as its builder named it
+        qchem::BasisSet::EmitFold(itsQuad.Role(), itsQuad.NumSpinOps(), itsQuad.GetMesh()->size(),   // the mesh's role, as its builder named it
                                 itsQuad.NumOrbits(),
                                 (itsQuad.NumSpinOps()==0) ? std::string() : std::string("magnetic (Shubnikov)"));
     }

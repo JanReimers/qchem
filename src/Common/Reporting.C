@@ -184,26 +184,15 @@ void Max(const std::string& object, const std::string& key, double value);
 
 
 
-//! \brief Announce ONE symmetry FOLD, in the one format every fold site uses.
-//!
-//! WHY THIS EXISTS (doc/OpenWork.md Step 0b; standing user complaint): the folds are the largest
-//! reductions in the code — 12–24× on a magnetic group, up to 48× cubic, 71× measured on the pair-stream
-//! cache — and until now NONE of them printed anything.  A reduction nobody can see is a reduction nobody
-//! trusts, and an ARMED fold is indistinguishable on the console from a disarmed one, which is exactly how
-//! an opt-in 71× lever stays opt-in for months.  So every site that folds says so, in one line, ALWAYS —
-//! including when it did NOT fold, because "no fold here" is the more actionable message.
-//! WHERE IT FILES (D-REPORT-TREE-REVIEW A2, lane B 2026-12-03): a `folds` row {site, ops, raw, reps, factor[, note]} AT THE CALLER'S
-//! CURSOR, so each fold files under the builder that made it -- the seed's δ fit under the seed, the SCF's XC mesh under its Hamiltonian.
-//! Run-root rows let a later builder of the same site overwrite an earlier one (the seed's 72250-point mesh replaced the SCF's 71344).
-//! A site that re-announces at the same cursor updates its row (the dedup is cursor-scoped).
-//! \param site  where the fold acts ("XC mesh", "collocation streams", "V_loc {G}-star", …)
-//! \param nOps  ops the DENSITY is averaged over by this fold (0 = none, or not reported: a magnetic fold's op count is known, others'
-//!               may not be).  NOT a mesh's own invariance: a FREE run's XC mesh is built invariant under the detected point group
-//!               (`pointGroupOps` N, symmetric numerics) but the density is NOT averaged, so its fold reads NONE with ops 0 beside it.
-//! \param raw   items before folding; \a reps items actually evaluated.  Factor = raw/reps.
-//! \param note  optional qualifier (e.g. "magnetic (Shubnikov)", "opt-in GPW_STREAM_FOLD").
-void EmitFold(const std::string& site, size_t nOps, size_t raw, size_t reps,
-              const std::string& note = std::string());
+//! \brief Put \a row into the array \a array at the cursor, keyed by its field \a keyField: a row with the same key is REPLACED in place
+//! (the array keeps first-announcement order), a new key is appended.  Returns false only when an IDENTICAL row is already there, so a
+//! caller that also prints can print once per change (a site that re-announces per k-block); true otherwise, including when no run is
+//! open (nothing is filed then).  Cursor-scoped, like \c Set.  Not locked (like \c Set: the main thread's writer).
+bool UpsertRow(const std::string& array, const std::string& keyField, json row);
+
+//! \brief The run clock as the console stamps a heading: "  [t=12.34 s]" at \c RunElapsed() -- for a one-line announcement printed
+//! outside a \c Section, so it carries the same WHEN as every rendered item.
+std::string ClockStamp();
 
 //! RAII: open a TOP-LEVEL section `name` (cursor descends into it) and RENDER it to
 //! the console once, complete, when the scope closes (the incremental unit -- a crash
@@ -265,27 +254,5 @@ private:
     json        itsBefore;   //!< the node as it stood at OPEN: close renders only what changed
     double      itsT0;
 };
-
-//============================================================================
-// Renderers -- json -> representation.  The SINK (stdout, a file, a rolling log,
-// an HDF5 group) is just the caller's ostream; the renderer stays GENERIC.
-//============================================================================
-
-//! Generic console renderer: layout INFERRED from json structure -- an object of
-//! scalars renders as a two-column key/value table, an array of uniform objects as
-//! a multi-column table (>=2 rows), anything more nested as an indented tree.  NO
-//! per-section renderers; renders ANY subtree (that is what makes Emit incremental).
-void RenderConsole(const json& node, std::ostream& os, Detail = Detail::Normal);
-
-//! The trivial renderer: the model, verbatim (for the GUI/HDF5).
-std::string RenderJson(const json& node);
-
-//============================================================================
-// Format hints -- field name -> unit + precision, consulted by RenderConsole so
-// units live HERE (and in the schema doc), never baked into the data values.
-// Unknown fields fall back to a %g-ish default.
-//============================================================================
-struct FormatHint { std::string unit; int precision; bool fixed = false; };  //!< fixed => decimal places, not sig-figs
-FormatHint HintFor(const std::string& field);
 
 } // export namespace qchem::report
