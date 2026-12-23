@@ -88,7 +88,8 @@ hand-off line also files a `handoffs` row at the cursor, so it reaches the json.
 console log window.  That new sink will have to be Liskov substitutatble for std::cout."*).  Three console states, documented at
 `SetConsole` in `qchem.Reporting`: DEFAULT (sections render nowhere, `Console()` = std::cout), ATTACHED (`SetConsole(os)` or a
 `ConsoleScope`: sections and `Console()` on `os`), SILENT (`SilenceConsole()`: nothing prints, the json as ever).  Two departures from
-the proposal above, each for the proposal's own invariant ("a test or a session keeps printing exactly as now"):
+the proposal above, each for the proposal's own invariant ("a test or a session keeps printing exactly as now"), both ACCEPTED by
+the user 2026-12-23 ("Accept the split (Recommended)"; the deferred row as described):
 - **`ClearConsole()` returns to DEFAULT, not to silence**, and silence is its own call.  The deck runner and the GPW harness clear the
   console at every run's end, so "silent after `ClearConsole()`" would have muted the `[timing]` / `[fold]` / `[handoff]` lines of every
   later run in the same process (a gtest binary run whole, as TestMate does).
