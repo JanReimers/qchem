@@ -15,6 +15,7 @@ import qchem.BasisSet.GridResolution;
 import qchem.BasisSet.AoLMultipletSource;                  // the LMultiplets (their l and exponents) the margin is checked over
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // GaussianSharpness: the exponent range the answer must agree with
 import qchem.BasisSet.Gaussian.Point.Factory;
+import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // SpectralReach: the pair routing's per-pair spectral reach
 import qchem.Structure;
 import qchem.Types;
 import qchem.Blaze;   // range-for over rvec_t (the exported iterator operator!=)
@@ -127,4 +128,43 @@ TEST(GridResolution, AnLMultipletsTailStaysWithinItsPrefactorMargin)
         }
     }
     EXPECT_GT(nl, 0u) << "DZVP water has p and d LMultiplets: the margin must have been exercised";
+}
+
+// THE PAIR ROUTING'S SPECTRAL REACH, against its DEFINITION (lane H 2026-12-22; OpenWork §3A, the routing row).  A primitive pair of degree L
+// has, per axis, the transform H_L(u) e^{-u^2}, u = G/2 sqrt(p) (a degree-L monomial's transform; the top degree bounds the lower ones).  At
+// the cutoff SpectralReach(p, L, eps) = 2 p t, i.e. u^2 = t, every |H_L(u)| e^{-u^2} beyond it must sit at or below eps of its own peak --
+// evaluated here on a fine u grid by the Hermite recurrence, independently of the formula.  And today's s-pair bound 2 p ln(1/eps) must
+// FAIL that for L >= 1: the gap the Li bcc TZV2P + d0.0725 + f0.127 run fell into (an f x diffuse-s pair seated on the 3.565 Ha level).
+TEST(SpectralReach, AnLPairsTransformBeyondItsReachIsBelowEpsOfItsPeak)
+{
+    auto hermiteEnvelope=[](int L, double u)   // |H_L(u)| e^{-u^2}, physicists' Hermite by the three-term recurrence
+    {
+        double h0=1.0, h1=2.0*u;
+        if (L==0) return std::exp(-u*u);
+        for (int n=1; n<L; n++) { const double h2=2.0*u*h1-2.0*n*h0; h0=h1; h1=h2; }
+        return std::abs(h1)*std::exp(-u*u);
+    };
+    for (const double eps : {2.72e-5, 1e-7, 1e-3})
+        for (int L=0; L<=6; L++)
+        {
+            const double p=0.7;   // any p: the reach is linear in it
+            double peak=0.0;
+            for (int k=0; k<=120000; k++) peak=std::max(peak, hermiteEnvelope(L, 1e-4*k));
+            auto tailBeyond=[&](double ecut)   // the largest |transform| / peak at u^2 >= ecut / 2p
+            {
+                const double uc=std::sqrt(ecut/(2.0*p));
+                double t=0.0;
+                for (int k=0; k<=120000; k++) { const double u=uc+1e-4*k; t=std::max(t, hermiteEnvelope(L, u)); }
+                return t/peak;
+            };
+            EXPECT_LE(tailBeyond(SpectralReach(p, L, eps)), eps*(1.0+1e-6)) << "L " << L << ", eps " << eps;
+            if (L>=1)
+                EXPECT_GT(tailBeyond(2.0*p*std::log(1.0/eps)), 5.0*eps) << "L " << L << ", eps " << eps
+                    << ": the s-pair bound 2 p ln(1/eps) under-reaches an l > 0 pair -- if this holds, the routing gap is closed by other means";
+        }
+    // The Li case in numbers: f(0.127) x s(0.0382), p 0.1652, L 3, at the derived eps 2.72e-5, against Li bcc's levels {3.565, 14.26} Ha.
+    EXPECT_LT(SpectralReach(0.1652, 0, 2.72e-5), 3.565) << "the s-pair bound seated it on the coarse level";
+    EXPECT_GT(SpectralReach(0.1652, 3, 2.72e-5), 3.565) << "its reach is past the coarse level: it routes to 14.26 Ha";
+    EXPECT_THROW(SpectralReach(0.1, -1, 1e-5), std::invalid_argument);
+    EXPECT_THROW(SpectralReach(0.0,  0, 1e-5), std::invalid_argument);
 }

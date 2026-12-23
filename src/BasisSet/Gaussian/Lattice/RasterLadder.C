@@ -246,6 +246,20 @@ std::shared_ptr<const GpwRasterLadder> MakeRasterLadder(const UnitCell& cell, co
 //! \brief The SIZES \c MakeRasterLadder would build (\c GpwRasterLadder::PredictSizes), from the same inputs, building no level.
 RasterLadderSizes PredictRasterLadderSizes(const UnitCell& cell, const Real_BS& mol, const RasterLadderInputs& in);
 
+//! \brief One primitive pair as the router sees it: p = alpha_i + alpha_j (bohr^-2) and its routing degree L (each side's ExponentSet's
+//! largest l: a set pair walks one cube for all its members, so its level is the set pair's, \c NR_Evaluator::RoutingDegrees).
+struct PrimitivePairClass
+{
+    double p = 0.0;
+    int    L = 0;
+    bool operator==(const PrimitivePairClass&) const = default;
+};
+//! \brief The DISTINCT primitive pairs of \a mol's one orbital block, as the pair router seats them (lane H 2026-12-22, for policy
+//! PairRoutingNearNull's per-pair check): over every pair of its atom-centred LMultiplets (any two centres, the level does not read the
+//! distance), every primitive exponent pair, deduplicated on (p, L).  Read through the block's \c AoLMultipletSource face; THROWS if the
+//! block has none or carries no exponents (not Gaussian), or \a mol has more than one orbital block.
+std::vector<PrimitivePairClass> PrimitivePairSpectrum(const Real_BS& mol);
+
 //! One diagnostic line for any stored grid: FFT divisions, Ecut, nG and the spectral extent |G|min / |G|max (also printed by the fit
 //! factories for the grid they wrap).
 std::ostream& PrintGrid(std::ostream& os, const std::string& tag, const PlaneWave::PW_Grid_Evaluator& g);

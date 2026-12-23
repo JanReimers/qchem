@@ -382,7 +382,7 @@ void ResolveRasterRouting(SolidSetup& s, Hamiltonian::VxcFit asked)
     const VxcFit fit= asked==VxcFit::Auto ? (becke ? VxcFit::Delta : VxcFit::PlaneWave) : asked;   // as the Hamiltonian resolves it (Ham_PW_DFT)
     const bool hartreeOnly = becke && fit==VxcFit::Delta;
     if (hartreeOnly)
-        policy::Report("RasterRouting", "the GPW raster serves V_H only: every pair routes on its own bound, 2 p ln(1/eps)",
+        policy::Report("RasterRouting", "the GPW raster serves V_H only: every pair routes on its own bound, SpectralReach(p, L, eps)",
                        policy::Verdict::Choose, "V_xc is sampled on the Becke points through the delta fit, so no field on the raster "
                        "is sharper than the pair itself (V_H(G) ~ rho(G)/G^2)");
     else
@@ -872,7 +872,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, st
 }
 
 //! \brief POLICY PairRoutingEps (user ruling 2026-12-12, "Yes, have lane A code the alpha_max rule"): the pair->level routing tolerance
-//! (\c GPWTolerances::pairRoutingEps; the bound at \c PairRoutingEcut).  Resolved BEFORE the basis is built, since the recipe binds it: a
+//! (\c GPWTolerances::pairRoutingEps; the bound at \c SpectralReach).  Resolved BEFORE the basis is built, since the recipe binds it: a
 //! stated value wins; with an accuracy target it is eps / eta(alpha_max) for the client \a c (\c GridAccuracy::PairRoutingEps, the
 //! rigorous per-pair bound over the measured envelope law, one law per client measure); otherwise the calibration \c kPairRoutingEps.
 //! \a alphaMax: the basis file's steepest primitive over the run's species.  \a derivedOnly: a re-derivation for another client
@@ -904,7 +904,7 @@ static bool ResolvePairRouting(RunOptions& opts, double alphaMax, ClientConsumes
         t.pairRoutingEta=eta;
         t.pairRoutingAlphaMax=alphaMax;
         const G::PairRoutingEtaLaw& law=onE ? a.cal.pairRoutingEtaE : a.cal.pairRoutingEtaH;
-        why=std::format("derived for {}: rigorous {:.3g} (= eps; a pair's dropped spectral tail relative to its own G = 0 term, ecut >= 2 p ln(1/eps_route)) "
+        why=std::format("derived for {}: rigorous {:.3g} (= eps; a pair's dropped spectral tail relative to its own spectral peak, ecut >= SpectralReach(p, L, eps_route)) "
                         "/ calibration eta = {:.3g} alpha_max^{:.3g} = {:.3g} at the basis's steepest primitive alpha_max {:.4g} bohr^-2 "
                         "(the envelope of lane A's 13-case eps_route campaign, 2026-12-12) = {:.3g}",
                         onE ? "an energy run (|dE| <= eps per atom), so eta_E" : "a client that consumes matrix elements (a geometry run: max|dH_ij| <= eps per element), so eta_H",

@@ -122,7 +122,7 @@ public:
         if (!itsBoxTasks.empty() || !itsIntegrateMemos.empty())
             throw std::runtime_error("NR_Evaluator::BindTolerances: tolerances changed after this basis computed collocation work "
                                      "(old: "+itsPGTol.Describe()+" ; new: "+t.Describe()+") -- one molecular basis cannot serve two tolerance settings");
-        itsPGTol=t;
+        itsPGTol=t; itsRouteReach=ReachPerExponent(itsPGTol);
         itsBoxTasks.clear(); itsBoxTaskOrder.clear(); itsSetPairGroups={}; itsCP2KRadii={}; itsIntegrateMemos.clear(); itsFieldHistory.clear(); itsSeries.clear(); itsReach.clear();
     }
     //! \brief ⛔ THE TOLERANCE POLICY IS NOT DECIDED HERE ANY MORE (doc/OldPlans/ScreeningPlan.md, 2026-09-04).
@@ -1423,6 +1423,28 @@ public:
         for (double e:radials[i]->GetExponents()) a=std::max(a,e);
         return a;
     }
+    //! \brief The pair's ROUTING DEGREE: the polynomial degree \c SpectralReach reads for functions \a i and \a j (an l > 0 pair's spectral
+    //! tail falls as G^L e^{-G^2/4p}, not e^{-G^2/4p}).  Each side is the largest total Cartesian degree on its function's EXPONENTSET, not
+    //! its own l: a set pair walks ONE cube for every member (\c SetPairTaskGroups), so its level is a set-pair property, set by its
+    //! highest-degree member (a lower-l member rides that level, conservative).
+    int PairDegree(size_t i, size_t j) const {const std::vector<int>& d=RoutingDegrees(); return d[i]+d[j];}
+    //! Per function, the largest total Cartesian degree on its ExponentSet (lazy; geometry-fixed; a pure function of the basis).
+    const std::vector<int>& RoutingDegrees() const
+    {
+        const std::vector<LMultiplet>& lm=LMultiplets();             // each lazy takes its OWN lock: before ours
+        const std::vector<std::vector<size_t>>& X=ExponentSets();
+        std::lock_guard<std::mutex> lock(itsRoutingDegreesLock.m);
+        if (!itsRoutingDegrees.empty() || size()==0) return itsRoutingDegrees;
+        std::vector<int> d(size(), 0);
+        for (const std::vector<size_t>& set : X)
+        {
+            int top=0;
+            for (size_t m : set) top=std::max(top, pols[lm[m].begin].GetTotalL());
+            for (size_t m : set) for (size_t f=lm[m].begin; f<lm[m].end; f++) d[f]=top;
+        }
+        itsRoutingDegrees=std::move(d);
+        return itsRoutingDegrees;
+    }
     // The radial's MOST DIFFUSE primitive (smallest exponent = longest reach): the conservative exponent for a
     // magnitude screen (screening on it drops only sub-eps terms).  Used by the 3-centre local-PP screen.
     double MinExponent(size_t i) const
@@ -1452,15 +1474,15 @@ public:
         // present (the completion rung when the ladder is complete; the reference grid when it is not).
         // GRID-MATCHING OVERRIDE (doc/GPWPlan §0e; verification instrument): relCutoff > 0 forces CP2K's absolute kappa rule for EVERY
         // assignment (density side included); a positive absRelCutoff is the local-PP sweep's own kappa.
-        return LevelForExponent(MaxExponent(i)+MaxExponent(j), ecut_L, absRelCutoff, fieldSharpness, relFieldSharp);
+        return LevelForExponent(MaxExponent(i)+MaxExponent(j), PairDegree(i,j), ecut_L, absRelCutoff, fieldSharpness, relFieldSharp);
     }
     //! \brief The body of \c PairLevel for a product exponent \a p: what an LMultiplet pair gets at p = its most compact primitives' sum, and
     //! what the collocation census (\c collocate_census) asks for one PRIMITIVE pair (CP2K's per-primitive-pair grid level).
-    size_t LevelForExponent(double p, const std::vector<double>& ecut_L, double absRelCutoff,
+    size_t LevelForExponent(double p, int deg, const std::vector<double>& ecut_L, double absRelCutoff,
                             double fieldSharpness=0.0, double relFieldSharp=-1.0) const
     {
         const double kappa = itsPGTol.relCutoff>0.0 ? itsPGTol.relCutoff : absRelCutoff;
-        // THE PAIR'S OWN BOUND (GPWTolerances PairRoutingEcut, its derivation there): the cutoff that keeps this pair's spectral tail
+        // THE PAIR'S OWN BOUND (GPWTolerances SpectralReach, its derivation there): the cutoff that keeps this pair's spectral tail
         // below pairRoutingEps, absolute in p.  It replaced the relative s ecut_0 p/(2 alpha_max) on 2026-11-24, which went lean
         // whenever the reference was coarse against alpha_max (NaF's seed stage, TiO2's mid pairs: e^{-1/4} .. e^{-8} tails).
         //
@@ -1474,7 +1496,7 @@ public:
         const double floor = beta>0.0 ? kRelSafety()*ecut_L[0]*beta/(2.0*MaxExponent()) : 0.0;
         const double req = kappa>0.0
             ? kappa*std::max(p, fieldSharpness)
-            : std::max(PairRoutingEcut(p, PairRoutingEps(itsPGTol)), floor);
+            : std::max(itsRouteReach(p, deg), floor);   // = SpectralReach(p, deg, PairRoutingEps(itsPGTol))
         size_t L=0;
         for (size_t l=1; l<ecut_L.size(); l++) if (ecut_L[l]>ecut_L[L]) L=l;          // fallback: finest present
         bool sat=false;
@@ -1499,35 +1521,37 @@ public:
         const StaticFieldRoute* staticField=nullptr;   //!< a static external field's harmonic rule, else the density rule
     };
     //! The level a Gaussian pair of product exponent \a p takes under \a r: the static field's rule when it has one, else the density rule.
-    size_t RouteLevel(const LevelRoute& r, double p) const
+    size_t RouteLevel(const LevelRoute& r, double p, int deg) const
     {
-        return r.staticField ? StaticLevelForExponent(p, *r.ecut, *r.staticField)
-                             : LevelForExponent(p, *r.ecut, r.absRelCutoff, r.fieldSharpness, r.relFieldSharp);
+        return r.staticField ? StaticLevelForExponent(p, deg, *r.ecut, *r.staticField)
+                             : LevelForExponent(p, deg, *r.ecut, r.absRelCutoff, r.fieldSharpness, r.relFieldSharp);
     }
-    size_t PrimitivePairLevel(const LevelRoute& r, size_t contractionPairLevel, double ai, double aj) const
+    size_t PrimitivePairLevel(const LevelRoute& r, size_t contractionPairLevel, double ai, double aj, int deg) const
     {
-        const size_t L=RouteLevel(r, ai+aj);
+        const size_t L=RouteLevel(r, ai+aj, deg);
         assert((*r.ecut)[L]<=(*r.ecut)[contractionPairLevel] && "a primitive pair must never need a finer level than its contraction pair");
         return L;
     }
     //! The level of contraction pair (\a i, \a j) under \a r: its most compact primitives' p, the FINEST any of its primitive pairs needs.
     size_t ContractionPairLevel(const LevelRoute& r, size_t i, size_t j) const
-    { return RouteLevel(r, MaxExponent(i)+MaxExponent(j)); }
+    { return RouteLevel(r, MaxExponent(i)+MaxExponent(j), PairDegree(i,j)); }
     //! STATIC-EXTERNAL-FIELD pair->level assignment (LatticeSum1E face; the physics doc there).  The
     //! requirement is the HARMONIC rule 2 lnEps p beta/(p+beta) -- the exact ball that bounds the
     //! truncation SUMMAND e^{-G^2(1/4p+1/4beta)} of a pair p against a static field beta by eps -- floored
-    //! by the pair's OWN quadrature requirement (the density route's absolute bound \c PairRoutingEcut at the run's
+    //! by the pair's OWN quadrature requirement (the density route's absolute bound \c SpectralReach at the run's
     //! pairRoutingEps, since 2026-12-11 -- it was the relative s ecut_0 p/(2 alpha_max); no field floor: the field term
     //! already covers sharp fields, and a static field needs no density-side low-G floor).  Selection = coarsest
     //! satisfying, else finest present (same convention as PairLevel).
     //! (\c StaticFieldRoute carries the physics doc.)  For a pair of product exponent \a p.
-    size_t StaticLevelForExponent(double p, const std::vector<double>& ecut_L, const StaticFieldRoute& f) const
+    size_t StaticLevelForExponent(double p, int deg, const std::vector<double>& ecut_L, const StaticFieldRoute& f) const
     {
         assert(f.beta>0.0 && f.lnEps>0.0);
         size_t Lf=0;                                                       // finest present (the fallback)
         for (size_t l=1; l<ecut_L.size(); l++) if (ecut_L[l]>ecut_L[Lf]) Lf=l;
-        const double req=std::max(PairRoutingEcut(p, PairRoutingEps(itsPGTol)),      // the pair's own quadrature (the density route's bound)
-                                  2.0*f.lnEps*p*f.beta/(p+f.beta));             // static-field truncation
+        // The static-field truncation is the pair against the field's Gaussian: its summand is the pair's degree-deg polynomial times
+        // e^{-G^2(1/4p+1/4beta)}, i.e. the SPECTRAL REACH of the harmonic exponent p beta/(p+beta) at e^{-lnEps} (deg 0: 2 lnEps p beta/(p+beta)).
+        const double req=std::max(itsRouteReach(p, deg),                                             // the pair's own quadrature (SpectralReach)
+                                  SpectralReach(p*f.beta/(p+f.beta), deg, std::exp(-f.lnEps)));    // static-field truncation
         size_t L=Lf;
         bool sat=false;
         for (size_t l=0; l<ecut_L.size(); l++)
@@ -2439,13 +2463,13 @@ public:
         for (size_t ip=0;ip<ei.size();ip++)
             for (size_t jp=0;jp<ej.size();jp++)
             {
-                const size_t L=PrimitivePairLevel(route, contractionPairLevel, ei[ip], ej[jp]);
+                const size_t L=PrimitivePairLevel(route, contractionPairLevel, ei[ip], ej[jp], PairDegree(i0,j0));
                 const BoxGeom bg=MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N_L[L], eps);
                 if (!bg.live) continue;
                 ContractCube(bg, MakePrimPairPoly(i0,nI,j0,nJ,Roff,w,ip,jp), N_L[L], dst[L]);
                 if (census)   // the level its own exponent asks for, by the rule itself (not PrimitivePairLevel): what the cube SHOULD be on
                 {
-                    const size_t own=RouteLevel(route, ei[ip]+ej[jp]);
+                    const size_t own=RouteLevel(route, ei[ip]+ej[jp], PairDegree(i0,j0));
                     census->Walked(L, (*route.ecut)[L]>(*route.ecut)[own], BoxPoints(bg));
                 }
             }
@@ -2479,11 +2503,11 @@ public:
         for (size_t ip=0;ip<ei.size();ip++)
             for (size_t jp=0;jp<ej.size();jp++)
             {
-                const size_t L=PrimitivePairLevel(route, contractionPairLevel, ei[ip], ej[jp]);
+                const size_t L=PrimitivePairLevel(route, contractionPairLevel, ei[ip], ej[jp], PairDegree(i0,j0));
                 const BoxGeom bg=MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N_L[L], eps);
                 if (!bg.live) continue;
                 const double wr=LevelWeightRatio(sizes, L, contractionPairLevel);
-                if (census) census->Walked(L, (*route.ecut)[L]>(*route.ecut)[RouteLevel(route,ei[ip]+ej[jp])], BoxPoints(bg));
+                if (census) census->Walked(L, (*route.ecut)[L]>(*route.ecut)[RouteLevel(route,ei[ip]+ej[jp],PairDegree(i0,j0))], BoxPoints(bg));
                 const PairPoly pq=MakePrimPairPoly(i0,nI,j0,nJ,Roff,nullptr,ip,jp);
                 GridPoly W;
                 GatherCube(bg,pq,N_L[L],V_L[L],W);
@@ -2539,12 +2563,12 @@ public:
         for (size_t ip=0;ip<ei.size();ip++)
             for (size_t jp=0;jp<ej.size();jp++)
             {
-                const size_t L = contracted ? PrimitivePairLevel(route, contractionPairLevel, ei[ip], ej[jp]) : contractionPairLevel;
+                const size_t L = contracted ? PrimitivePairLevel(route, contractionPairLevel, ei[ip], ej[jp], PairDegree(i0,j0)) : contractionPairLevel;
                 const ivec3_t& N=N_L[L];
                 const BoxGeom bg = contracted ? MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N, eps) : MakeBoxGeom(i0,j0,Roff,A,N,eps);
                 if (!bg.live) continue;
                 const double wr=LevelWeightRatio(sizes, L, contractionPairLevel);   // the caller's weight is the LMultiplet pair level's
-                if (census) census->Walked(L, contracted && (*route.ecut)[L]>(*route.ecut)[RouteLevel(route,ei[ip]+ej[jp])], BoxPoints(bg));
+                if (census) census->Walked(L, contracted && (*route.ecut)[L]>(*route.ecut)[RouteLevel(route,ei[ip]+ej[jp],PairDegree(i0,j0))], BoxPoints(bg));
                 PairPoly pq=MakePrimPairPoly(i0,1,j0,1,Roff,nullptr,ip,jp);
                 pq.lp=lp+lpj+extra;
                 GridPoly W;
@@ -2630,11 +2654,11 @@ public:
         for (size_t ip=0;ip<ei.size();ip++)
             for (size_t jp=0;jp<ej.size();jp++)
             {
-                const size_t L = whole ? contractionPairLevel : PrimitivePairLevel(route, contractionPairLevel, ei[ip], ej[jp]);
+                const size_t L = whole ? contractionPairLevel : PrimitivePairLevel(route, contractionPairLevel, ei[ip], ej[jp], PairDegree(i0,j0));
                 if (census)
                 {
                     const BoxGeom g=MakeBoxGeomFor(ei[ip],Ri,ej[jp],Rj,A,N_L[L],epsEff);
-                    const size_t own=RouteLevel(route, ei[ip]+ej[jp]);
+                    const size_t own=RouteLevel(route, ei[ip]+ej[jp], PairDegree(i0,j0));
                     if (g.live) census->Walked(L, (*route.ecut)[L]>(*route.ecut)[own], BoxPoints(g));
                 }
                 WalkLMultipletPairBox<kJets>(i0,nI,j0,nJ,Roff,A,N_L[L],
@@ -3361,7 +3385,7 @@ public:
             auto [tw,tfresh]=cc.twinKeys.try_emplace(std::min(h1,h2),lp);
             if (!tfresh) tw->second=std::max(tw->second,lp);
         };
-        if (contracted) { for (double ai : ei) for (double aj : ej) one(ai,aj,PrimitivePairLevel(route,L,ai,aj),true); }
+        if (contracted) { for (double ai : ei) for (double aj : ej) one(ai,aj,PrimitivePairLevel(route,L,ai,aj,lp),true); }
         else
         {
             double aMinI=ei[0]; for (double e:ei) aMinI=std::min(aMinI,e);
@@ -3650,12 +3674,13 @@ public:
                 }
                 if (!anyCube) continue;
                 // THE SET-PAIR CUBES: one per primitive pair, on its OWN level (PrimitivePairLevel), every active member summed in.
+                const int setDeg=PairDegree(M[m0].si->begin, M[m0].sj->begin);   // a set-pair property (RoutingDegrees)
                 const rvec3_t Rj=Rj0+Roff;
                 const double dAB=norm(Ri-Rj);
                 for (size_t ip=0;ip<ei.size();ip++)
                     for (size_t jp=0;jp<ej.size();jp++)
                     {
-                        const size_t Lp=PrimitivePairLevel(route, L, ei[ip], ej[jp]);
+                        const size_t Lp=PrimitivePairLevel(route, L, ei[ip], ej[jp], setDeg);
                         BoxGeom bg;
                         if (cp2k)   // CP2K: the pair if its primitives' radii reach (task_list_inner_loop), the cube at EPS_RHO (compute_pgf_properties)
                         {
@@ -3669,7 +3694,7 @@ public:
                             if (m.active) AddMemberPoly(q, m.si->begin, m.nIs, m.sj->begin, m.nJs, m.wd.data(), m.gi[ip]*m.gj[jp]);
                         ContractCube(bg, q, N_L[Lp], dst[Lp]);
                         if (census)   // the level its own exponent asks for, by the rule itself (not PrimitivePairLevel)
-                            cc.Walked(Lp, ecut_L[Lp]>ecut_L[RouteLevel(route, ei[ip]+ej[jp])], BoxPoints(bg));
+                            cc.Walked(Lp, ecut_L[Lp]>ecut_L[RouteLevel(route, ei[ip]+ej[jp], setDeg)], BoxPoints(bg));
                     }
             }
         };
@@ -4133,6 +4158,7 @@ public:
                     finish(m,n);
                 }
                 if (!anyCube) continue;
+                const int setDeg=PairDegree(i0, j0);   // a set-pair property (RoutingDegrees): the scatter's, so the two stay adjoint
                 // THE GATHER, the exact transpose of the scatter (doc/CollocationRewritePlan.md step 6): the same cubes, the same tables,
                 // the same chord -- both directions on the SAME kernel flag, or they stop being adjoints (Si's Etot moved 2.4e-7, step 5a).
                 const rvec3_t Rj=Rj0+Roff;
@@ -4140,7 +4166,7 @@ public:
                 for (size_t ip=0;ip<ei.size();ip++)
                     for (size_t jp=0;jp<ej.size();jp++)
                     {
-                        const size_t Lp=PrimitivePairLevel(route, l, ei[ip], ej[jp]);
+                        const size_t Lp=PrimitivePairLevel(route, l, ei[ip], ej[jp], setDeg);
                         BoxGeom bg;
                         if (cp2k)   // the scatter's CP2K cubes, exactly
                         {
@@ -4150,7 +4176,7 @@ public:
                         else bg=MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N_L[Lp], epsSet);
                         if (!bg.live) continue;
                         const double wr=LevelWeightRatio(sizes, Lp, l);
-                        if (census) cc.Walked(Lp, (*route.ecut)[Lp]>(*route.ecut)[RouteLevel(route,ei[ip]+ej[jp])], BoxPoints(bg));
+                        if (census) cc.Walked(Lp, (*route.ecut)[Lp]>(*route.ecut)[RouteLevel(route,ei[ip]+ej[jp],setDeg)], BoxPoints(bg));
                         const PairPoly q=PrimPairGaussian(ei[ip], Ri, ej[jp], Rj, lpSet);
                         GridPoly W;
                         GatherCube(bg,q,N_L[Lp],V_L[Lp],W);
@@ -4793,7 +4819,7 @@ public:
             for (size_t ip=0;ip<ei.size();ip++)
                 for (size_t jp=0;jp<ej.size();jp++)
                 {
-                    const size_t L=PrimitivePairLevel(route, contractionPairLevel, ei[ip], ej[jp]);   // each primitive pair on its own level
+                    const size_t L=PrimitivePairLevel(route, contractionPairLevel, ei[ip], ej[jp], PairDegree(si.begin,sj.begin));   // each primitive pair on its own level
                     const BoxGeom bg=MakeBoxGeomFor(ei[ip], radials[si.begin]->GetCenter(), ej[jp],
                                                     radials[sj.begin]->GetCenter()+task.Roff, A, N_L[L], kDensityEps());
                     if (!bg.live) continue;
@@ -5244,6 +5270,18 @@ private:
     }
 
     GPWTolerances                      itsPGTol;           //!< the pair-loop tolerances (BindTolerances, by the builder); defaults = historical
+    //! \brief The routing reach per unit pair exponent, \c SpectralReach(1, L, PairRoutingEps(itsPGTol)) for L = 0..kMaxDeg: the reach is
+    //! LINEAR in p, so the hot routing loops multiply instead of re-solving the degree-L root (~150 ns) per primitive pair.  A pure function
+    //! of the bound tolerances, refilled by \c BindTolerances; a degree past the table solves directly.
+    struct ReachPerExponent
+    {
+        static constexpr int kMaxDeg=16;
+        std::array<double,kMaxDeg+1> t{};
+        double eps=0.0;
+        explicit ReachPerExponent(const GPWTolerances& tol) : eps(PairRoutingEps(tol)) { for (int L=0; L<=kMaxDeg; L++) t[L]=SpectralReach(1.0, L, eps); }
+        double operator()(double p, int deg) const { return deg<=kMaxDeg ? p*t[deg] : SpectralReach(p, deg, eps); }
+    };
+    ReachPerExponent                   itsRouteReach{itsPGTol};   //!< from itsPGTol (declared just above: initialised first)
     //! \brief The collocation KERNEL: two exact algorithms for the SAME integral tables (the separable cube or the reference box walk; the
     //! exp recurrence or a direct exp), so the choice is this evaluator's own implementation detail -- face 2, like an ERI algorithm -- and
     //! not a run input.  PRIVATE and FIXED at production: no public setter (the user, 2026-11-23: a basis describes functions through
@@ -5257,6 +5295,8 @@ private:
     mutable std::vector<std::pair<size_t,size_t>> itsFieldHistory;  //!< GPW_INTEGRATE_CENSUS (field, screen) hashes
     mutable std::vector<LMultipletPairTasks> itsBoxTasks;      //!< the (LMultiplet pair, offset) geometry, derived once
     mutable std::vector<size_t>        itsBoxTaskOrder;  //!< its longest-first permutation (threaded loops)
+    mutable std::vector<int>           itsRoutingDegrees;   //!< per function, its ExponentSet's largest degree (lazy; geometry-fixed; under its lock)
+    qchem::LazyLock                    itsRoutingDegreesLock;
     mutable SetPairGroups              itsSetPairGroups; //!< the set-pair task groups (lazy; geometry-fixed; under itsSetPairLock)
     mutable CP2KRadii                  itsCP2KRadii;     //!< CP2K's radii (lazy; geometry-fixed; under itsCP2KRadiiLock; CP2K task list only)
     qchem::LazyLock                    itsCP2KRadiiLock;

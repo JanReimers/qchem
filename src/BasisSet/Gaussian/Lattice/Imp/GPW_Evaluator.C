@@ -172,7 +172,7 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
     // removed, D-ENV.  State the policy in the options.)
 
     // HartreeOnly routing beta: the LADDER's (it sizes the levels by it); GPWTolerances::relFieldSharp, 0 by default since the absolute
-    // pair bound (PairRoutingEcut) explained the July 2026 beta = 0 divergence -- the record is at relFieldSharp.
+    // pair bound (SpectralReach) explained the July 2026 beta = 0 divergence -- the record is at relFieldSharp.
     itsRelFieldSharp=itsLadder->RelFieldSharp();
     // The image list covers the basis's own screen (lane S 2026-12-14): the pointwise floor's sqrt(-ln 1e-10/alpha) radii, widened to
     // the image-tail screen's reach when the builder bound one (ImageScreenReach, 0 otherwise -- so the floor's list is unchanged).

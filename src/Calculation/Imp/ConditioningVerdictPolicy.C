@@ -105,4 +105,12 @@ std::string JudgeStatedRasterOnFailure(const NearNullReading& r5, const NearNull
     return "policy ConditioningVerdict: the stated rasters cannot hold the basis's near-null directions -- "+why;
 }
 
+std::vector<size_t> NearNullDirections(std::span<const double> ascending, size_t count, double dropFloor)
+{
+    std::vector<size_t> ks;
+    for (size_t k=0;k<ascending.size() && ks.size()<count;k++)
+        if (ascending[k]>0.0 && ascending[k]>dropFloor) ks.push_back(k);
+    return ks;
+}
+
 } // namespace qchem::policy

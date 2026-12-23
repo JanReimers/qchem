@@ -364,28 +364,33 @@ Virial               V/K  :    -2.00407537645  Eee/Exc:      -6.150743646
 // -7.115046167897 -> -7.115046165626 (+2.3 nHa, Eee +1.1e-9, Exc +1.2e-9).  The D-aware box truncated rho[D] by an amount that moved with D;
 // the geometry-only boxes are its superset (each at the floor tolerance).  Pin 10 on this route is the fixed-D gates' screening route
 // (densityEps tightened at the same D): it now reads within 1e-9 on MnO, MnO2 and NiO, where MnO's read -6.4e-7 under the D-aware screen.
+// RE-JUDGED 2026-12-22 (lane H, the l-aware pair routing, SpectralReach): E_KS -7.115046165626 -> -7.115046154833 (+10.8 nHa).  The
+// setup is pre-built (no recipe), so PairRoutingNearNull cannot switch it: the move is the evaluator seating l > 0 pairs on their own
+// spectral reach.  Pin 10, this Si Gamma's deck converged (densityEcut 20, SIPP_SR): pairRoutingEps 1e-12 reads -7.1150606837, the new
+// default -7.1150611215 (4.4e-7 below it), main's ~8.3e-7 below: the l > 0 seating moves the default UP toward the tight route, as here.
+// ~/Code/qchem6-runs/anchors/lane-h-lroute/Si.{def,stated,tight}.log.
 const char* const kSolidGolden = R"G(  #           E_T | E_KS      [F,D]   [F,D]max       ΔE/E        Δρ   ρ_lost/N    XC ρ    samp/τ  ρ_mix         accel   svMin    cfg       gap  
          T: E_T  K: E_KS                          (1e-06)   (1e-03)
 ----------------------------------------------------------------------------------------------------
-  1    -7.116172372635 T   4.77e-02   2.70e-01  -1.00e+00  5.12e-02   3.95e-10      DM      ----  PulD 0.45     ----    ----          6.69e-02  
-  2    -7.115342438007 T   2.17e-03   1.23e-02   1.17e-04  2.60e-02  -9.69e-11      DM      ----  PulD 0.45     ----    ----          6.83e-02  
-  3    -7.115133117172 T   1.14e-03   6.46e-03   2.94e-05  1.34e-02  -3.50e-10      DM      ----  PulD 0.45     ----    ----          6.90e-02  
-  4    -7.115080443975 T   7.01e-04   3.97e-03   7.40e-06  7.18e-03  -4.79e-10      DM      ----  PulD 0.45     ----    ----          6.93e-02  
-[energy] final E_KS[D_out] = -7.115046165626  (the trace's first-order E_T: |E_T - E_KS| = 3.43e-05 Ha, second order)
+  1    -7.116172361876 T   4.77e-02   2.70e-01  -1.00e+00  5.12e-02   3.95e-10      DM      ----  PulD 0.45     ----    ----          6.69e-02  
+  2    -7.115342427219 T   2.17e-03   1.23e-02   1.17e-04  2.60e-02  -9.69e-11      DM      ----  PulD 0.45     ----    ----          6.83e-02  
+  3    -7.115133106376 T   1.14e-03   6.46e-03   2.94e-05  1.34e-02  -3.50e-10      DM      ----  PulD 0.45     ----    ----          6.90e-02  
+  4    -7.115080433178 T   7.01e-04   3.97e-03   7.40e-06  7.18e-03  -4.79e-10      DM      ----  PulD 0.45     ----    ----          6.93e-02  
+[energy] final E_KS[D_out] = -7.115046154833  (the trace's first-order E_T: |E_T - E_KS| = 3.43e-05 Ha, second order)
 [F,D] at stop: 7.015e-04 per occupied orbital (the gate's), 3.968e-03 worst block
 ----------------------------------------------------------------------------------------------------------
-Energy    Breakdown  Total:  -7.11504616563  Kinetic:   4.36164456814  Potential: -11.47669073377
-Potential Breakdown  Een  :  -1.13820983769  Eee    :   0.90114141332  Eex      :  -2.54426475741
-Een       Breakdown  Eloc :  -2.86253644051  EenNL  :   1.72432660282
-Virial               V/K  :  -2.63127601401  Eee/Exc:  -0.35418539313  
+Energy    Breakdown  Total:  -7.11504615483  Kinetic:   4.36164455736  Potential: -11.47669071219
+Potential Breakdown  Een  :  -1.13820981203  Eee    :   0.90114140667  Eex      :  -2.54426475485
+Een       Breakdown  Eloc :  -2.86253641345  EenNL  :   1.72432660142
+Virial               V/K  :  -2.63127601556  Eee/Exc:  -0.35418539087  
 +-----------+-------------+----------+
 | Occ/Degen |      ϵ (au) | Symmetry |
 +-----------+-------------+----------+
 |    2/2    | -0.11636222 | 2(0,0,0) |
 |    6/6    |  0.32414676 | 3(0,0,0) |
 +-----------+-------------+----------+
-[gpw] NOT converged iters=4 charge=8.00000000000 Eelec=1.58031138636 Etot=-7.1150461656  (Ekin=4.36164456814 Een=-1.13820983769 Eee=0.90114141332 Exc=-2.54426475741 Enn=-8.40046478619 E_alphaZ=-0.29489276580)
-[gpw] Hartree mesh charge error=-1.010e-08 energy=-2.274e-09
+[gpw] NOT converged iters=4 charge=8.00000000000 Eelec=1.58031139716 Etot=-7.1150461548  (Ekin=4.36164455736 Een=-1.13820981203 Eee=0.90114140667 Exc=-2.54426475485 Enn=-8.40046478619 E_alphaZ=-0.29489276580)
+[gpw] Hartree mesh charge error=-1.016e-08 energy=-2.288e-09
 [gpw raster pilot] SKIPPED: the SCF did not converge, so there is no D to audit -- the rasters stay the ball's own
 )G";
 }
@@ -630,35 +635,52 @@ TEST(SCFTrace, GDMEnergyFloorIsWhereTheLargestDecreaseMeetsTheNoise)
     EXPECT_EQ(SCFIterator::GDMEnergyFloorFD(g, gap, 0.0), 0.0) << "GDMEnergyNoise 0: the switch is off";
 }
 
-// ...and the trace SHOWS it: a run that may line-search has a t_ls column; every committed geodesic row carries its t in (0, 1]
-// (a fallback 'h' is a halving t, also in (0, 1]), and every other row reads "----" (no number).
-TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT)
+// ...and the trace SHOWS it: a run that may line-search has a t_ls column; every committed geodesic row carries its t, and every other
+// row reads "----" (no number).  The bound depends on which path judged the step: E (a fallback 'h' is a halving t) never goes past the
+// model step, t in (0, 1]; [F,D] below the energy floor (flagged 'f') may extrapolate past it, t in (0, GDMMaxFloorT] (lane A
+// 2026-12-23: an L-BFGS run committed a floor step at t 1.41, which the old (0, 1] bound, written before the floor path, refused).
+// Returns the number of floor-path rows, so a case that states a direction reaching the floor can say it did.
+static size_t CheckEachGeodesicStepsT(const qchem::AcceleratorOptions& acc)
 {
     std::vector<SCFIterator::IterationRow> rows;
-    (void)CapturedTrace([&rows]{
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=qchem::Model::LDA, .accelerator=qchem::SCFAccelerators::Type::Ladder, .scf={.NMaxIter = 80, .Verbose = true}, .molecule={.basis="dzvp"}}), [&rows](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue(); (void)calc->Converge();
+    (void)CapturedTrace([&rows, &acc]{
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=qchem::Model::LDA, .accelerator=qchem::SCFAccelerators::Type::Ladder, .scf={.NMaxIter = 80, .Verbose = true}, .molecule={.basis="dzvp"}}, acc), [&rows](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue(); (void)calc->Converge();
         (void)calc->Result();
     });
-    ASSERT_FALSE(rows.empty());
+    EXPECT_FALSE(rows.empty());
     auto text=[](const SCFIterator::IterationRow& r, const char* title)
     {
         for (const auto& c : r.cells) if (c.title==title) return c.text;
         return std::string("<no column>");
     };
-    size_t geodesic=0;
+    size_t geodesic=0, floorRows=0;
     for (size_t i=0; i<rows.size(); i++)
     {
-        ASSERT_NE(text(rows[i],"t_ls"), "<no column>") << "a Ladder may line-search, so its rows carry t_ls";
+        EXPECT_NE(text(rows[i],"t_ls"), "<no column>") << "a Ladder may line-search, so its rows carry t_ls";
         const double t=rows[i].ValueOf("t_ls");
         if (text(rows[i],"accel").rfind("GDM",0)==0)
         {
             ++geodesic;
             EXPECT_GT(t, 0.0) << "row " << i+1;
-            EXPECT_LE(t, 1.0) << "row " << i+1;
+            const bool onFloor = text(rows[i],"t_ls").ends_with("f");
+            if (onFloor) ++floorRows;
+            EXPECT_LE(t, onFloor ? SCFIterator::GDMMaxFloorT : 1.0) << "row " << i+1 << (onFloor ? " ([F,D] judged it: the floor path)" : " (E judged it)");
         }
         else EXPECT_TRUE(std::isnan(t)) << "row " << i+1 << " took no geodesic but shows t " << t;
     }
     EXPECT_GT(geodesic, 0u) << "the Ladder never took a geodesic step";
+    return floorRows;
+}
+TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT)
+{
+    (void)CheckEachGeodesicStepsT({});
+}
+// ...the same run with the Ladder's GDM rung on L-BFGS reaches GDM's energy floor and commits a floor step past the model step (t 1.41,
+// [F,D] x 0.034, lane A 2026-12-23), so the floor path's own bound runs in the short tier whatever the default direction is.
+TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT_LBFGS)
+{
+    qchem::AcceleratorOptions acc; acc.ladder.gdm.direction=SCFAccelerators::GDMParams::Direction::LBFGS;
+    EXPECT_GT(CheckEachGeodesicStepsT(acc), 0u) << "L-BFGS's run took no floor step: the floor path's bound went unchecked";
 }
 
 // ...and on a SYMMETRY-BLOCKED molecule whose electrons span several irreps (OpenWork, user 2026-11-03): CH4 C2v HF, a1 holding 3
