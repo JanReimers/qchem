@@ -292,10 +292,6 @@ public:
     //! Did it converge?  A cheap STATUS question, kept because reporting and tests ask it without wanting
     //! the answers.  It is NOT the gate on the results any more -- \c Converge()/\c Result() are.
     bool                   DidConverge()    const;
-    //! The iterations of the restored stages the last stage's run STOPPED before it (policy RestoredOffDirectMinManifold: a Ladder that
-    //! left GDM's manifold, restarted cold), PART of \c IterationCount (as a stopped pilot round is part of the pilot's re-convergences),
-    //! so a summary can say what the stop cost.  0 when nothing stopped.
-    size_t                 StoppedStageIterations() const;
 
     //! \brief What the OUTCOME DETECTORS saw (doc/OpenWork.md N1/T3-T4).  Available whether the run
     //! succeeded or failed -- on a failure it is the evidence behind \c SCFFailure::details, and on a

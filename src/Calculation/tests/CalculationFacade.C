@@ -1371,6 +1371,7 @@ TEST(CalculationFacade, AWarmRestoredSharedFillOffGDMsManifoldGoesCold)
     double Ecold=0.0;
     { auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, opts(70, 23))).TakeValue(); ASSERT_TRUE(calc->Converge()); Ecold=calc->Energy(); }
     std::optional<report::json> filed;
+    size_t stoppedAsked=0;   // the run's own answer (what rundeck's run summary files), beside the report's share below
     {
         report::Run run("off-manifold o2 shared restore");
         auto R=MoleculeCalculation::Restart(file, MoleculeSetup::Resolve(o2, opts(70, 23)));
@@ -1379,6 +1380,7 @@ TEST(CalculationFacade, AWarmRestoredSharedFillOffGDMsManifoldGoesCold)
         ASSERT_TRUE((*R)->RestartedFrom() && !(*R)->RestartedFrom()->exact && !(*R)->RestartedFrom()->moved) << "a same-geometry WARM restore";
         ASSERT_TRUE((*R)->IsConverged());
         EXPECT_NEAR((*R)->Energy(), Ecold, 1e-8) << "the cold answer at the restore's own mesh";
+        stoppedAsked=(*R)->StoppedStageIterations();
     }
     const auto& G=report::GlobalReport();
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind("off-manifold o2 shared restore",0)==0) filed=it.value();
@@ -1399,6 +1401,7 @@ TEST(CalculationFacade, AWarmRestoredSharedFillOffGDMsManifoldGoesCold)
     EXPECT_TRUE((*filed)["scf"]["result"]["converged"].get<bool>()) << "the last result filed is the cold stage's";
     EXPECT_EQ(total["iterations"].get<long>(), (*filed)["scf"]["result"]["iterations"].get<long>()+stopped)
         << "the cold stage's result counts THIS SCF's own iterations: " << total.dump();
+    EXPECT_EQ((long)stoppedAsked, stopped) << "the run summary's stopped share is the run's own, every kind (it was the solid's alone)";
 }
 
 TEST(CalculationFacade, ASameGeometryWarmRestoreStartsTheLadderOnItsGDMRung)

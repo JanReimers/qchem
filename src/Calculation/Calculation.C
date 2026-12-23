@@ -341,6 +341,10 @@ public:
     //! The run's SCF iterations (\c GraphIterations: the final stage's own, a policy-stopped stage before it, a pilot's re-convergences),
     //! every kind alike (V-FACADE-HOIST, lane B 2026-12-17: it was three identical per-kind bodies).
     size_t IterationCount() const {return GraphIterations();}
+    //! The share of \c IterationCount run by a restored stage a policy STOPPED before the final one (RestoredOffDirectMinManifold), every
+    //! kind alike (controller 2026-12-23: the run summary's was the solid's alone), so a summary can say what the stop cost.  0 when
+    //! nothing stopped.  A pilot's stopped rounds are in its re-convergence share, not here.
+    size_t StoppedStageIterations() const {return itsIterations.stopped;}
 
     //! \name THE POINT'S GEOMETRY DERIVATIVES: what any driver asks a point without knowing its kind (V-PES-ISP step 1, lane B
     //! 2026-12-17; doc: the design note lane-b-pes-isp-DESIGN.md §2 (S)).

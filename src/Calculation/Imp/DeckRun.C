@@ -62,12 +62,11 @@ static void FileRefusal(RunOutcome& out, const std::string& policy, const std::s
 template <class Calc> static json RunSummary(const Calc& calc, double setupSeconds, double scfSeconds)
 {
     json j={{"setupSeconds",setupSeconds},{"scfSeconds",scfSeconds},{"iterations",calc.IterationCount()},{"peakRSS_MB",qchem::report::PeakRSS_MB()}};
-    if constexpr (std::is_same_v<Calc, SolidCalculation>)   // a restored stage STOPPED before the final one (RestoredOffDirectMinManifold): its cost,
-        if (const size_t s=calc.StoppedStageIterations(); s>0)   // PART of `iterations` (one rule with a stopped pilot round)
-        {
-            j["stoppedStageIterations"]=s;
-            j["stages"]=2;
-        }
+    if (const size_t s=calc.StoppedStageIterations(); s>0)   // a restored stage STOPPED before the final one (RestoredOffDirectMinManifold), every
+    {                                                        // kind: its cost, PART of `iterations`
+        j["stoppedStageIterations"]=s;
+        j["stages"]=2;
+    }
     if constexpr (std::is_same_v<Calc, MoleculeCalculation>)
     {
         const auto S=calc.SizedSetup();
