@@ -372,15 +372,16 @@ bool AtomCalculation::IterateStage(const SCFParams& params, SCFStageKind kind)
     WireIteratorToCaller();
 
     RecordSmearing(params.SmearingFunction());
-    const bool ok = IterateGraph(params, StageMixer(params), GraphStartRestored());   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
+    (void)IterateGraph(params, StageMixer(params), GraphStartRestored());   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
     itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
     // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
     // run's total is the base's `scfTotal` (ReportRunSCF).
-    ReportResult(Tag(), ok, GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow());
-    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
-    return ok;
+    ReportStageResult();
+    // The stage answers the ITERATOR's verdict (every gate met), as the molecule's and the solid's do; Iterate's own return reads the drho
+    // gate alone, so a capped stage with drho met used to answer true here and the grid pilot ran on an unconverged density.
+    return Iterator()->Converged();
 }
 
 
