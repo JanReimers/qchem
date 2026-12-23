@@ -1000,17 +1000,13 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         if (next.fitRung!=itsGrids.fitRung) itsCoulombFit=std::make_unique<H::CoulombFitSlot<double>>();
         itsGrids=next;
         itsCarried=Iterator()->GetWaveFunction()->MakeChargeDensity();
-        BuildGraph();
-        WireIteratorToCaller();
-        Iterator()->Iterate(StageMixer(PilotWarmStart(params)));
-        policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());
-        policy::ReportFDFloor(Iterator()->FDFloorAtStop(), params.MinFD);   // a stop the [F,D] roundoff floor governed (OpenWork row 381)
-        policy::ReportFDFloorContraction(Iterator()->LastFDFloor(), params.MinFD);   // the J/K share: reported and warned (ruling (c))
+        // THE RE-CONVERGENCE IS A STAGE (OOD-SOLID V-FACADE-HOIST (5), lane B 2026-12-23), as the solid's pilot round is: its own header,
+        // graph, iterate (IterateGraph: the policy rows and the stage's symmetry health), and its OWN result in its round's row.  The run's
+        // count is the stage the pilot started from plus the rounds (RunStage's CountPilotIterations), so the stage's shares are put back.
+        const SCFIterationShares stage=IterationShares();
+        (void)IterateStage(PilotWarmStart(params), SCFStageKind::Carried);
+        RestoreIterationShares(stage);
         reconverged+=Iterator()->GetIterationCount();
-        RebuildSampling();
-        // this re-convergence's OWN result, in its round's row (as the solid's `gridPilot.reconvergences[i].scf.result`)
-        ReportResult(Tag(), Iterator()->Converged(), Iterator()->GetIterationCount(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow());
-        ReportBasisUsage();
         if (!Iterator()->Converged()) { std::cout<<tag<<"WARNING: the re-convergence on the raised grids did not converge"<<std::endl; break; }
         if (round+1==kAtomPilotRounds) break;
     }
