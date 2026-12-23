@@ -6038,3 +6038,30 @@ count.
 **The row, verbatim:**
 
 | **TIER ESCAPE (cloud only): `GGATerm.ItsMatrixAndEnergyAreIdenticalAtAnyThreadCount` is red at 7 threads on the cloud's AMD EPYC Genoa, green on janr2** (controller 2026-12-22, cloud main 1d842435a; lane S diagnosis; `src/Hamiltonian/tests/GGA_Term.C:154`, H(0,6) 0.0042225326979315981 differs from serial, E_xc equal) | WHEN: NOT a regression after a5443b80e: the test was born 2026-12-17 (843d83934, lane A, explicit BLAS for the Φ-table products), and the last cloud main before it was 12-14, so 1d842435a is its FIRST cloud run.  There is nothing to bisect; it has probably been red on AVX-512 since birth.  WHY JANR2 CANNOT SEE IT: not the thread count (the test scopes 3, 4 and 7 itself, `ScopedWorkerThreads`, and passes at each on janr2, 36 concurrent runs under 12-way oversubscription all identical); it is the CPU.  janr2 is an i7-10700 (AVX2), so the system OpenBLAS runs its Haswell kernels.  The cloud box is Genoa (AVX-512), so it runs the SkylakeX/Cooperlake kernels, which janr2 cannot run at all (`OPENBLAS_CORETYPE=SKYLAKEX` crashes here).  Both trees build `-march=native` with no vector math library, so our own per-row loops compute alike in vector body and scalar tail.  SUSPECT (read, not yet proven on the box): two forwards in `src/BasisSet/Imp/DeltaFit_IBS.C` cut their rows into a THREAD-COUNT-DEPENDENT partition, blk = ceil(npts/nthreads), one GEMM per block, against the file's own rule that every partition is fixed by npts: `ForwardDenseT` (ρ on the dense Φ table, line ~681) and the factored forward (line ~752).  Every other path (`GroupedAdjoint`, `GradForward`, `GradAdjoint`, `ForEachRowBatch`) is already fixed by npts.  The blocked forwards assume a row of Φ·D comes out with the same bits wherever it sits in the product.  BLAS does not promise that: edge tiles, a small-matrix path chosen from M·N·K (OpenBLAS has one on the AVX-512 kernels only) and Blaze's own size-based kernel choice all key on the block height.  It holds on janr2's kernels; it plausibly fails on Genoa at 7 threads (blk 1868; 3 and 4 threads give 4357 and 3268).  ρ moving by an ulp at some points leaves E_xc (ulp ~4e-16 Ha) bit-equal but moves an H element (ulp ~1e-18), which is the logged pattern.  FIX: cut both forwards on the fixed `kRowBatch` partition (`ForEachRowBatch` + `blasm::SlabProduct`, as `GradForward`'s dense branch), serial and threaded alike.  It moves the serial ρ by roundoff once (the serial path stops multiplying the whole table), so it needs a short sweep + anchordiff.  WHICH SHORT GATE CATCHES IT: none on janr2 can, since its kernels hide the defect; the cloud's threaded tiers are the detector (CLAUDE.md, thread rule), and this test is the gate there once green.  The structural catch is a review rule: no partition in a threaded reduction or forward may depend on the thread count (grep `/size_t(nthreads)`; after the fix there are none in `DeltaFit_IBS.C`) | lane S, after S3b's READY: make both forwards partition-fixed, short sweep + anchordiff, then a cloud run of this test (janr2 cannot confirm) · cloud log `~/Code/qchem6-runs/cloud/20261222-162235/main-1d842435a/LastTest.short.log` |
+## ✅ O₂ triplet (GTH q6, valence_lowq_vb) does not converge on the molecular facade -- CLOSED 2026-12-22 (lane A, lane-a-o2q6)
+
+**The row, verbatim:**
+
+| [G7] **O₂ triplet (GTH q6, valence_lowq) does not converge on the molecular facade** (lane G S4, 2026-10-30) | DIIS, GDM and Ladder all hit 100 iterations and end non-aufbau; GDM stalls at [F,D] ≈ 4e-4.  CP2K converges the same basis/PP to −31.698101 in 16 steps (200 Ry) | add it to the SCF panel (P4), then diagnose in C1 · lane A |
+
+**VERDICT: it does not reproduce on main 914700e1e (land141).**  The basis is `valence_lowq_vb`: plain `valence_lowq` has no O block (refused by
+name), and CP2K's oracle deck transcribes `valence_lowq_vb` (`~/Code/cp2k-runs/O2/O2.r001.basis`, "SOLID2-VALENCE_LOWQ_VB").  On the molecule
+facade, triplet, `.pp="gth-lda-valence"`, the SAD seed (the default; the core guess lands on an excited UHF state, M_DFT's note):
+
+| model | accelerator | E (Ha) | iterations | minimum check |
+|---|---|---|---|---|
+| LDA (Dirac + VWN5) | DIIS / GDM / Ladder | −31.69766608 (all three) | 7 (default) | minimum |
+| PADE | DIIS / GDM / Ladder | −31.69180986 (all three) | ~7 | minimum |
+
+CP2K's oracle is LDA_X + LDA_C_VWN (not PADE: `O2.r001.inp`), GTH-PADE-q6, UKS triplet, R = 2.283 bohr, 200 Ry, PERIODIC NONE + MT Poisson,
+converged in 16 steps to −31.698100634; ours at that geometry is −31.6977090, +0.39 mHa (CP2K's 200 Ry grid and MT box against our exact J
+and Becke mesh; the table's −31.69766608 is at M_DFT's R = 2.282), gated at 1 mHa.  THE TIGHT ROUTE is PySCF (`scripts/pyscf_lowq_o2_oracle.py`:
+UKS lda,vwn, exact J, gth-pade-q6, the same .bsd, (200, 590) grid): −31.69770836, 0.7 μHa from ours, gated at 1e-5.  `valence_lowq_sph` lands
+136 mHa LOWER (−31.83339758), and PySCF agrees to 0.8 μHa (−31.83339681), min eig S 2.58e-3 in both codes: its restored diffuse O s / p shells
+(42 functions against vb's 34).  Basis completeness, a model choice (pin 31), not a basis-file defect or a variational collapse.  WHAT FIXED IT is not bisected: between 2026-10-30 and today the SAD seed became the molecular default for open shells,
+GDM's first iterate from a SAD seed was repaired (lane-a-floorlinear, 2026-12-07), the fit bases gained their D shells and the Coulomb route
+moved to exact J (2026-11-27/28), and the minimum check steps off saddles (M3/M4, 2026-12-20).  No per-term FD gate was needed (pin 32a's
+symptom, an SCF that will not settle, is absent).  Gates (ITMain, the short tier: ~1 s each): `LOWQVB_O2.LDA_M3_CP2K` (CP2K at 1 mHa,
+iteration budget 15), `LOWQVB_O2.LDA_M3_MatchesPySCF` (1e-5), `LOWQVB_O2.LDA_M3_GDM_eqDefault` and `LOWQVB_O2.LDA_M3_Ladder_eqDefault` (each accelerator on the default's fixed point
+at 1e-7).  Not a panel case: it converges in 7 iterations from the default seed, so it pins a number and a budget, not robustness.
+
