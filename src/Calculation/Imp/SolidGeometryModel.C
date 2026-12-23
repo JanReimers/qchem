@@ -84,7 +84,7 @@ SolidGeometryModel::SolidGeometryModel(std::shared_ptr<const SolidSetup> setup, 
     // A SESSION'S POINTS ARE GEOMETRY CLIENTS (they consume H): their image-tail screen and pair routing are the matrix-element calibrations (policies ImageTailScreen, PairRoutingEps), bound HERE
     // so every point's basis, made from this setup's frozen recipe (or the reference basis itself), carries it.  MakePoint's
     // GeometryClientSetup then finds it already re-bound.
-    if (auto h=itsSetup->ForClient(BasisSet::Gaussian::ClientConsumes::MatrixElements)) itsSetup=std::move(h);
+    if (auto h=itsSetup->ForClient(ClientConsumes::MatrixElements)) itsSetup=std::move(h);
     if (!itsSetup->imposed && !itsSetup->planeWave && itsSetup->opts.solid.quadratureMeshSymmetric.value())
         throw std::invalid_argument("SolidSession: a FREE setup with meshSymmetric=true builds its XC mesh invariant under the group "
                                     "detected at EACH geometry, so the mesh switches as the atoms move and the surface jumps -- resolve "

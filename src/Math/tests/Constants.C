@@ -15,7 +15,7 @@ TEST(Constants, EachConstexprValueIsBitIdenticalToItsOldRuntimeInitialiser)
     EXPECT_EQ(Pi52, vpi*(vpi*pi12));
     EXPECT_EQ(FourPi, 4*vpi);
     EXPECT_EQ(FourPi2, 4*4*vpi*vpi);
-    EXPECT_EQ(c_light, 137.035999139);
+    EXPECT_EQ(c_light, 137.035999084);   // CODATA 2018
     EXPECT_EQ(Rad(90.0), 90.0/180.0*vpi);
 }
 

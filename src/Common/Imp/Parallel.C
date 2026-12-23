@@ -157,6 +157,14 @@ namespace {
 // (16 spinning threads, ~1300% CPU beside a 6-thread run) while the banner said BLAS=1 (2026-10-31 perf of a β-MnO₂ PW run).
 // Load order is safe: libopenblas is a dependency of qcCommon, so its own constructor (the pool) has run, and the libraries
 // that call BLAS depend on qcCommon, so they load after this.  This is the ONE home: no main() calls these.
+// ★ WHY A LOAD-TIME setenv IS ACCEPTABLE HERE (module review of qcCommon, step 7; CLAUDE.md asks a justification of hidden process state):
+//  - it SETS NO NUMBER: the three variables are the runtimes' idle policies (OpenBLAS's spin timeout, libomp's block time, the standard
+//    OMP_WAIT_POLICY), so they change CPU use between parallel regions, never a result (D-ENV: env sets no numbers -- this is the
+//    opposite direction, our defaults written FOR the runtimes, never read back by our code);
+//  - the runtimes read them ONCE, when their pools start, so the only correct time is before the first parallel region or BLAS call:
+//    load time is the one point that reaches every executable (the rundeck / gpwprobe lesson above);
+//  - overwrite=0: a value the user exports wins, so nothing is hidden from a user who sets one, and the A/B rows above stay runnable;
+//  - single-threaded by construction: static initialisation runs before main() starts any thread, and nothing writes them again.
 [[maybe_unused]] const bool theThreadPolicyIsSet=[]{ FixBlasThreads(); StopOmpThreadsBusyWaiting(); return true; }();
 }
 

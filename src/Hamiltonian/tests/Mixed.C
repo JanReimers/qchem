@@ -76,6 +76,7 @@ public:
     virtual void GetEnergy(EnergyBreakdown& e, const rDM_CD*) const override {e.Add("Eee", 1.25, EnergyRole::Potential, 2.5);}
     virtual std::ostream& Write(std::ostream& os) const override {return os << "StubHF";}
     virtual TermRoles     Role() const override {return TermRole::Hartree;}   // it writes Eee
+    virtual std::string_view Name() const override {return "StubHF";}   //!< my canonical name (CLAUDE.md term naming)
     mutable int refreshes=0;
 private:
     hmat_t<double> itsM;

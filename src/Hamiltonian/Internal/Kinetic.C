@@ -69,6 +69,7 @@ public:
     }
 
     virtual TermRoles Role() const override {return TermRole::Kinetic;}
+    virtual std::string_view Name() const override {return "Kinetic";}   //!< my canonical name (CLAUDE.md term naming)
     virtual std::ostream& Write(std::ostream& os) const override
     {
         return os << "    Kinetic energy 1/2<p^2>." << std::endl;

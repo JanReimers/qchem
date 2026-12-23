@@ -15,7 +15,7 @@ export
     constexpr double  Pi52 = Pi*Pi32;
     constexpr double  FourPi =4*Pi;
     constexpr double  FourPi2=4*4*Pi*Pi;
-    constexpr double  c_light = 137.035999139; // speed of light in atomic units (CODATA 2014; the 2018 value is a user question)
+    constexpr double  c_light = 137.035999084; // speed of light in atomic units, 1/alpha (CODATA 2018; was CODATA 2014 137.035999139)
 
     constexpr double Square(double x)
     {

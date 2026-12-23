@@ -14,12 +14,22 @@ namespace qchem::H5
 //---------------------------------------------------------------------------------------------------
 namespace
 {
-// HDF5 prints its whole error stack to stderr on every failed call -- including the EXPECTED ones (probing a
-// file that is not there).  Silence it once; every failure below throws with its own message instead.
-// A one-time, idempotent configuration of the HDF5 library (process-wide state OF THAT LIBRARY, so per process is the only
-// granularity there is); the function-local static makes the first call thread-safe and every later one free.
-struct Silence { Silence() {H5Eset_auto2(H5E_DEFAULT, nullptr, nullptr);} };
-void Quiet() {static Silence s;}
+// HDF5 prints its whole error stack to stderr on every failed call -- including the EXPECTED ones (probing a file that is not there,
+// asking for an absent dataset).  Every failure below throws with its own message instead, so OUR calls run with the printer off.
+// SCOPED to each entry point, not switched off for the process (module review of qcCommon, step 7; it was a function-local static
+// that silenced HDF5 for every other user of the library in the process, the pybind module's h5py included): the scope saves the
+// printer it finds and puts it back.  Not thread-safe, as nothing in a serial HDF5 build is; the calls run on one thread.
+class QuietErrors
+{
+public:
+    QuietErrors()  {H5Eget_auto2(H5E_DEFAULT, &itsPrinter, &itsData); H5Eset_auto2(H5E_DEFAULT, nullptr, nullptr);}
+    ~QuietErrors() {H5Eset_auto2(H5E_DEFAULT, itsPrinter, itsData);}
+    QuietErrors(const QuietErrors&)=delete;
+    QuietErrors& operator=(const QuietErrors&)=delete;
+private:
+    H5E_auto2_t itsPrinter=nullptr;
+    void*       itsData=nullptr;   // HDF5's C callback cookie, handed back to HDF5 untouched (the C API's type, not ours)
+};
 
 [[noreturn]] void Fail(const std::string& path, const std::string& what)
 {
@@ -144,16 +154,18 @@ static std::string Child(const std::string& path, const std::string& name)
 }
 Group Group::CreateGroup(const std::string& name)
 {
+    const QuietErrors quiet;
     hid_t g=Check(H5Gcreate2(itsId, name.c_str(), H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT), itsPath,
                   "cannot create group '"+name+"' (does it already exist?)");
     return Group(g, Child(itsPath, name));
 }
 Group Group::OpenGroup(const std::string& name) const
 {
+    const QuietErrors quiet;
     hid_t g=Check(H5Gopen2(itsId, name.c_str(), H5P_DEFAULT), itsPath, "no group '"+name+"'");
     return Group(g, Child(itsPath, name));
 }
-bool Group::Has(const std::string& name) const {return H5Lexists(itsId, name.c_str(), H5P_DEFAULT)>0;}
+bool Group::Has(const std::string& name) const {const QuietErrors quiet; return H5Lexists(itsId, name.c_str(), H5P_DEFAULT)>0;}
 
 static herr_t CollectLink(hid_t, const char* name, const H5L_info2_t*, void* out)
 {
@@ -162,6 +174,7 @@ static herr_t CollectLink(hid_t, const char* name, const H5L_info2_t*, void* out
 }
 std::vector<std::string> Group::Children() const
 {
+    const QuietErrors quiet;
     std::vector<std::string> out;
     Check(H5Literate2(itsId, H5_INDEX_NAME, H5_ITER_INC, nullptr, CollectLink, &out), itsPath, "listing the group", 0);
     return out;
@@ -169,36 +182,43 @@ std::vector<std::string> Group::Children() const
 
 void Group::Write(const std::string& name, const std::vector<double>& data, std::vector<size_t> shape)
 {
+    const QuietErrors quiet;
     WriteDataset(itsId, itsPath, name, data, std::move(shape), H5T_NATIVE_DOUBLE);
 }
 void Group::Write(const std::string& name, const std::vector<std::complex<double>>& data, std::vector<size_t> shape)
 {
+    const QuietErrors quiet;
     Handle t(ComplexType(), H5Tclose);
     WriteDataset(itsId, itsPath, name, data, std::move(shape), t);
 }
 void Group::Write(const std::string& name, const std::vector<std::int64_t>& data, std::vector<size_t> shape)
 {
+    const QuietErrors quiet;
     WriteDataset(itsId, itsPath, name, data, std::move(shape), H5T_NATIVE_INT64);
 }
 
 bool Group::IsComplex(const std::string& name) const
 {
+    const QuietErrors quiet;
     Handle ds(Check(H5Dopen2(itsId, name.c_str(), H5P_DEFAULT), itsPath, "no dataset '"+name+"'"), H5Dclose);
     Handle t(Check(H5Dget_type(ds), itsPath, "type of '"+name+"'"), H5Tclose);
     return H5Tget_class(t)==H5T_COMPOUND;
 }
 std::vector<size_t> Group::Shape(const std::string& name) const
 {
+    const QuietErrors quiet;
     Handle ds(Check(H5Dopen2(itsId, name.c_str(), H5P_DEFAULT), itsPath, "no dataset '"+name+"'"), H5Dclose);
     return DatasetShape(ds, itsPath, name);
 }
 std::vector<double> Group::ReadReal(const std::string& name) const
 {
+    const QuietErrors quiet;
     if (IsComplex(name)) Fail(itsPath, "dataset '"+name+"' is COMPLEX; read it with ReadComplex");
     return ReadDataset<double>(itsId, itsPath, name, H5T_NATIVE_DOUBLE);
 }
 std::vector<std::complex<double>> Group::ReadComplex(const std::string& name) const
 {
+    const QuietErrors quiet;
     if (!IsComplex(name))                                       // a real dataset promotes exactly
     {
         const std::vector<double> r=ReadReal(name);
@@ -209,20 +229,23 @@ std::vector<std::complex<double>> Group::ReadComplex(const std::string& name) co
 }
 std::vector<std::int64_t> Group::ReadInt(const std::string& name) const
 {
+    const QuietErrors quiet;
     return ReadDataset<std::int64_t>(itsId, itsPath, name, H5T_NATIVE_INT64);
 }
 
-void Group::SetAttr(const std::string& name, double v)       {WriteAttr(itsId, itsPath, name, H5T_NATIVE_DOUBLE, &v);}
-void Group::SetAttr(const std::string& name, std::int64_t v) {WriteAttr(itsId, itsPath, name, H5T_NATIVE_INT64,  &v);}
+void Group::SetAttr(const std::string& name, double v)       {const QuietErrors quiet; WriteAttr(itsId, itsPath, name, H5T_NATIVE_DOUBLE, &v);}
+void Group::SetAttr(const std::string& name, std::int64_t v) {const QuietErrors quiet; WriteAttr(itsId, itsPath, name, H5T_NATIVE_INT64,  &v);}
 void Group::SetAttr(const std::string& name, const std::string& v)
 {
+    const QuietErrors quiet;
     Handle t(StringType(), H5Tclose);
     const char* s=v.c_str();
     WriteAttr(itsId, itsPath, name, t, &s);
 }
-bool Group::HasAttr(const std::string& name) const {return H5Aexists(itsId, name.c_str())>0;}
+bool Group::HasAttr(const std::string& name) const {const QuietErrors quiet; return H5Aexists(itsId, name.c_str())>0;}
 bool Group::AttrIsString(const std::string& name) const
 {
+    const QuietErrors quiet;
     Handle a(Check(H5Aopen(itsId, name.c_str(), H5P_DEFAULT), itsPath, "no attribute '"+name+"'"), H5Aclose);
     Handle t(Check(H5Aget_type(a), itsPath, "type of attribute '"+name+"'"), H5Tclose);
     return H5Tget_class(t)==H5T_STRING;
@@ -234,24 +257,28 @@ static herr_t CollectAttr(hid_t, const char* name, const H5A_info_t*, void* out)
 }
 std::vector<std::string> Group::AttrNames() const
 {
+    const QuietErrors quiet;
     std::vector<std::string> out;
     Check(H5Aiterate2(itsId, H5_INDEX_NAME, H5_ITER_INC, nullptr, CollectAttr, &out), itsPath, "listing the attributes", 0);
     return out;
 }
 double Group::AttrReal(const std::string& name) const
 {
+    const QuietErrors quiet;
     double v=0.0;
     ReadAttr(itsId, itsPath, name, H5T_NATIVE_DOUBLE, &v);
     return v;
 }
 std::int64_t Group::AttrInt(const std::string& name) const
 {
+    const QuietErrors quiet;
     std::int64_t v=0;
     ReadAttr(itsId, itsPath, name, H5T_NATIVE_INT64, &v);
     return v;
 }
 std::string Group::AttrString(const std::string& name) const
 {
+    const QuietErrors quiet;
     Handle t(StringType(), H5Tclose);
     char* s=nullptr;
     ReadAttr(itsId, itsPath, name, t, &s);
@@ -283,7 +310,7 @@ File::~File()
 
 File File::Create(const std::string& path)
 {
-    Quiet();
+    const QuietErrors quiet;
     hid_t f=Check(H5Fcreate(path.c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT), path, "cannot create the file");
     hid_t g=H5Gopen2(f, "/", H5P_DEFAULT);
     if (g<0) {H5Fclose(f); Fail(path, "cannot open the root group");}
@@ -292,8 +319,8 @@ File File::Create(const std::string& path)
 
 Outcome<File,std::string> File::Open(const std::string& path)
 {
+    const QuietErrors quiet;
     using O=Outcome<File,std::string>;
-    Quiet();
     if (H5Fis_accessible(path.c_str(), H5P_DEFAULT)<=0)
         return O::Fail("'"+path+"' is absent or is not an HDF5 file");
     hid_t f=H5Fopen(path.c_str(), H5F_ACC_RDONLY, H5P_DEFAULT);
@@ -303,6 +330,6 @@ Outcome<File,std::string> File::Open(const std::string& path)
     return O::Ok(File(f, g, path));
 }
 
-void File::Flush() {Check(H5Fflush(itsFile, H5F_SCOPE_GLOBAL), itsPath, "flush", 0);}
+void File::Flush() {const QuietErrors quiet; Check(H5Fflush(itsFile, H5F_SCOPE_GLOBAL), itsPath, "flush", 0);}
 
 } //namespace qchem::H5

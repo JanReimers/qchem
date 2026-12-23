@@ -140,7 +140,6 @@ TEST(SolidSession, ACarriedStepEqualsAFreshRunAtTheNewPositionsInFewerIterations
 // the single point's; the session FREEZES them at its first point, so a later step samples the same grids (no surface jump).
 TEST(SolidSession, SessionSizesItsRastersOnMatrixElements)
 {
-    using BasisSet::Gaussian::ClientConsumes;
     // The AUTO density floor (the ball's own raster delivers x ~ 4) and the Becke XC mesh: the LINEAR raster terms (Hartree, V_long) are
     // what an H-graded pilot raises here, in one round.  (A uniform XC raster cannot reach 1e-5 per element on Si at any affordable x --
     // 3e-5 at x 137, C2 step 3 -- which the pilot reports as NOT SETTLED with its advice; not a unit test's cost.)

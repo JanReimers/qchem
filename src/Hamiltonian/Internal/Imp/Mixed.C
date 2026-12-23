@@ -315,9 +315,7 @@ template <class T> std::string tMixedChildren<T>::MissingδF_δD() const
         const auto* r=dynamic_cast<const tResponse_HT<T>*>(&child);
         const std::string why= r ? r->MissingδF_δD() : std::string("no tResponse_HT capability");
         if (why.empty()) return;
-        missing << "\n    ";
-        child.Write(missing);
-        missing << "      (" << why << ")";
+        missing << "\n    " << child.Name() << "      (" << why << ")";
     };
     for (const auto& c : itsDynamic) ask(*c.t);
     for (const auto& c : itsHF)      ask(*c.t);

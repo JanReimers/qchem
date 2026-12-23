@@ -110,6 +110,7 @@ public:
     virtual std::string   MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dε(bs,st);}
     virtual void          AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
+    virtual std::string_view Name() const override {return "Mixed";}   //!< my canonical name (CLAUDE.md term naming)
     virtual std::ostream& Write(std::ostream& os) const override {return itsChildren.Write(os);}
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs, const Spin& s) const override {return itsChildren.Sum(bs,s,tMixedChildren<T>::NoDensity(),nullptr,false);}
@@ -146,6 +147,7 @@ public:
     virtual std::string       MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dε(bs,st);}
     virtual void              AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
+    virtual std::string_view Name() const override {return "Mixed";}   //!< my canonical name (CLAUDE.md term naming)
     virtual std::ostream&     Write(std::ostream& os) const override {return itsChildren.Write(os);}
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id) const override {return itsChildren.Sum(bs,s,id,nullptr,false);}
@@ -180,6 +182,7 @@ public:
     virtual std::string       MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const override {return itsChildren.MissingdE_dε(bs,st);}
     virtual void              AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
+    virtual std::string_view Name() const override {return "Mixed";}   //!< my canonical name (CLAUDE.md term naming)
     virtual std::ostream&     Write(std::ostream& os) const override {return itsChildren.Write(os);}
 private:
     tMixedChildren<T> itsChildren;

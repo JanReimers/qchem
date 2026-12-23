@@ -445,11 +445,13 @@ std::optional<policy::MinimumCheckReading> AtomCalculation::CheckMinimum(const S
     const auto kernel=MakeResponseKernel();
     const bool polarized=StateSpin()==SpinGroup::Polarized;
     const bool aDFTTermIsPresent = Hamiltonian::IsDFT(model) || itsSetup->opts.atom.xc.has_value();   // an xc override on an HF model is DFT too
-    policy::RealBlockCheckContext ctx{.polarized=polarized, .everyTermAnswersASpinResolvedDelta=!aDFTTermIsPresent};
+    // HF exchange sees the imaginary part of δD; J and the radial atom's semilocal XC do not (M5 (b) R1; the atom builds no hybrid, no +U)
+    const bool aTermSeesAnImaginaryδD = model==Hamiltonian::Model::HF && !aDFTTermIsPresent;
+    policy::RealBlockCheckContext ctx{.polarized=polarized,
+                                      .complexRotationsSeeOnlyTheirGap=!aTermSeesAnImaginaryδD};
     ctx.scope="the INTERNAL check (each l block's rotations onto itself, real)";
     if (!polarized) ctx.scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are the external check (its own row)";
-    ctx.scope+="; rotations that mix l (a lower symmetry) are not checked (doc/MinimumCheckPlan.md M5 (c)); real -> complex rotations are not "
-               "checked (M5 (b))";
+    ctx.scope+="; rotations that mix l (a lower symmetry) are not checked (doc/MinimumCheckPlan.md M5 (c))";
     ctx.externalScope="the spin-polarising rotations (kappa_up = -kappa_down) of each l block onto itself, real; rotations that also mix l are "
                       "not checked (M5 (c))";
     return policy::CheckAndReportRealBlocks(ref, frame, *kernel, ctx);

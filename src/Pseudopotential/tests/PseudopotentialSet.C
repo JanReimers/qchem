@@ -63,9 +63,9 @@ TEST(PseudopotentialSet, EveryElementTheDatabaseCoversResolvesToItsSmallestValen
 {
     const PseudopotentialSet s=PseudopotentialSet::Get("gth-lda-valence");
     size_t seen=0;
-    for (size_t Z=1; Z<=thePeriodicTable().GetNumElements(); Z++)
+    for (size_t Z=1; Z<=qchem::thePeriodicTable().GetNumElements(); Z++)
     {
-        const std::string el=thePeriodicTable().GetSymbol(Z);
+        const std::string el=qchem::thePeriodicTable().GetSymbol(Z);
         const auto qs=GetGTHValences(el, s.Functional());
         EXPECT_EQ(s.Covers(el), !qs.empty()) << el;
         if (qs.empty()) continue;

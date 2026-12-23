@@ -240,7 +240,7 @@ It deliberately does NOT refuse "imposeSymmetry + a response": whether an impose
 | the deck types, readers/writers, `Run`, `Vet`, `--set`, revisions | `src/Calculation/Deck.C`, `Imp/Deck.C` (module `qchem.Deck`); tests `src/Calculation/tests/Deck.C` |
 | the CLI | `CLIapps/rundeck.C` |
 | shipped decks | `decks/` (recipes), `decks/bench/` (CP2K-parity benchmark rows; `scripts/retake5a` runs them), `decks/ladder/`, `decks/probes/`, `decks/campaigns/{NiO,MnO,MnO2,LiMn2O4}/` (see §5) |
-| the retired-variable table (name → deck key) | `src/Common/Imp/Environment.C` `RetiredEnvironmentSet`; the settings reference page `src/Common/Settings.dox` (Doxygen) |
+| the retired-variable table (name → deck key) | `src/Calculation/Imp/Environment.C` `RetiredEnvironmentSet`; the settings reference page `src/Common/Settings.dox` (Doxygen) |
 | what each old knob became | `Records/EnvKnobInventory.md` §6–§11 (esp. §10.2 mapping table, §11 the campaigns) |
 | supercell structures | `materials.json` (`Si_diamond_2x1x1|2x2x1|2x2x2`) |
 | the `scripts/` | `vet-decks`, `audit-getenv`, `audit-settings-doc`, `retake5a`, `rundir` (run-data home) |

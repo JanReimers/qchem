@@ -5,11 +5,9 @@ add_executable(UTCommon gtestmain.C
     Reporting.C
     Outcome.C
     FaceMissing.C   # RequireFace: the face, or a FaceMissing naming what, which, who and where (V-INTERFACE-TIERS R4)
-    RunPolicy.C
     Diagnostics.C
     HDF5.C   # the saved-SCF-state carrier (CK-1)
     Scratch.C   # qchem.Testing.Scratch (qcTesting): the per-test scratch directory (CleanCode D-TEST-TMP-LEAK)
-    Environment.C   # the retired environment variables: reported with their deck key, never honoured
     InstanceToken.C   # an object's instance identity: a serial never reused, a weak handle that expires with it
     SlotMap.C   # qchem.SlotMap: the owner-held keyed cache (cache-ownership S1)
     ConsoleWidth.C   # the console tables' display-width probe (cmake/tabulate-override): columns, not bytes, and no locale

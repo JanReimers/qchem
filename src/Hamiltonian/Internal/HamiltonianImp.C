@@ -76,11 +76,11 @@ public:
     explicit TermView(const tDynamic_HF_HT<T>& t) : itsHF     (&t), itsAny(&t), itsFamily(Family::WholeSystem) {}
 
     Family GetFamily() const {return itsFamily;}
-    //! THE term's label: the first non-blank line of its \c Write, trimmed; EMPTY when it writes none (the caller picks its fallback).
-    std::string Label() const;
     std::ostream& Write(std::ostream& os) const {return itsAny->Write(os);}
     //! What the term IS (its face's \c Role(): the closed physics list, user rulings 2026-12-20): what pairing and filters read.
     TermRoles Role() const;
+    //! The term's canonical name (its face's \c Name()): what a refusal names it by.
+    std::string_view Name() const;
     //! Add this term's own energy at \a cd into \a e (the refresh for \a cd has run).
     void GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const;
     //! This term's block of \a bs / \a s at \a cd, a READ of what the refresh built: a static term ignores \a cd; a whole-system term reads
