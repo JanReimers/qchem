@@ -200,7 +200,10 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchorAtTheBeckeLimit)
     // ~/Code/qchem6-runs/anchors/lane-a-veefit/fixedD.log.
     EXPECT_NEAR(p.E1, -93.3833576012, 1e-8) << "the first iterate's energy at the vendored D, partition at its limit";
     // Band 1e-3 relative = 1.8e-9: roundoff in F (~1e-13) is four decades inside it, the beckeEps 1e-9 -> 1e-11 step (3.6e-9) outside it.
-    EXPECT_NEAR(p.FD1, 1.776566e-6, 1e-3*1.776566e-6) << "the first iterate's [F,D] at the vendored D, partition at its limit";
+    // RE-JUDGED 2026-12-22 (lane H, pin 10; the l-aware pair routing): FD1 1.776566e-6 -> 1.597971e-6 (-10%), E1 unmoved (2e-10).  The same
+    // D's routing route (every pair on the finest level, its default-mesh twin above) read max|dH| 1.23e-7 on main, 7.4e-10 now: the
+    // operator moved by main's routing error, toward the finest route.  Cloud day-38 short.
+    EXPECT_NEAR(p.FD1, 1.597971e-6, 1e-3*1.597971e-6) << "the first iterate's [F,D] at the vendored D, partition at its limit";
 }
 
 // THE BALL-RASTER FIXED-D GATE (lane B 2026-11-30, doc/OpenWork.md §3 "the Becke route's density-raster miss"; a TIER ESCAPE: only the panel's
@@ -270,8 +273,13 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // moved the default and the tight route by the same +14.1 uHa and the 15.9 uHa between them (the deck's stated x-0 raster) is
     // unchanged.  The 14 uHa was the D-aware box's truncation on these coarse ball rasters; densityEps 1e-13 moves the tight route a further
     // 0.9 uHa (-93.4359441638).  ~/Code/qchem6-runs/anchors/lane-a-veefit/{fixedD.log,dD.tight_*}.
-    EXPECT_NEAR(p.E1, -93.4359609323, 1e-8) << "the first iterate's energy at the vendored D";
-    EXPECT_NEAR(p.FD1, 2.159859e-3, 1e-3*2.159859e-3) << "the first iterate's [F,D] at the vendored D";
+    // RE-JUDGED 2026-12-22 (lane H, pin 10; the l-aware pair routing, SpectralReach): -93.4359609323 -> -93.4359630737 (-2.14 uHa), [F,D]
+    // 2.159859e-3 -> 2.159443e-3.  At the same D: pairRoutingEps 1e-12 alone reads -93.4359630772 (the routing error 2.15 uHa -> 3.6 nHa),
+    // vlocEps 1e-12 alone -93.4359450544, both -93.4359450670 (lane A's -93.4359450672 on the old code).  So the 18.0 uHa to the tight route
+    // is all the deck's stated x-0 V_long raster; main's 15.9 uHa was that minus the old routing error.  ~/Code/qchem6-runs/anchors/
+    // lane-h-lroute/MnO2_dD_BallRasters_FixedD.{def,pr,vl,tight}.log.
+    EXPECT_NEAR(p.E1, -93.4359630737, 1e-8) << "the first iterate's energy at the vendored D";
+    EXPECT_NEAR(p.FD1, 2.159443e-3, 1e-3*2.159443e-3) << "the first iterate's [F,D] at the vendored D";
 }
 
 // The DENSE-d basis (lane H's p5f3_dD, Mn d midpoints 0.56 ... 24.66, vendored): S's smallest eigenvalue is 6.75e-7, and the orthonormal frame
@@ -371,7 +379,10 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_ConvergesThroughARefusedFirstIte
                                    "beta-MnO2 dense-d, default accuracy: refused on the ball rasters, restarted on conditioned ones, the verdict's ball doubling (27 measured + 44 audit, 2026-12-17)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
-    EXPECT_LE(o.audit, 55u) << "the pilot's re-convergences (44 measured 2026-12-17 with the verdict, 23 on land81; x 1.25)";
+    // RE-JUDGED 2026-12-22 (lane H, the l-aware pair routing): the per-pair PairRoutingNearNull check SWITCHES this deck (7.09e-6 -> 1.1e-9;
+    // the old plan comparison kept it), and the pilot runs a fourth round: 64 re-convergences, ending at -93.4407712704, 0.5 uHa from the
+    // grid-limit anchor below (main's three rounds ended 40.6 uHa above it).  The bound follows the measurement, x 1.25.  Cloud day-38 panel.
+    EXPECT_LE(o.audit, 80u) << "the pilot's re-convergences (64 measured 2026-12-22 with the per-pair switch, 44 with the verdict; x 1.25)";
     // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -93.4407550223 ->
     // -93.4407407263 (+14.3 uHa).  That value was this deck at land81's grids, x 14.17, not the grid limit.
     // RE-JUDGED 2026-12-17 (lane S, pin 10; user ruling "2. (a)"): the ANCHOR is the grid limit, -93.4407708.  Warm from the vendored
