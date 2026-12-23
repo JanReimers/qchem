@@ -378,8 +378,7 @@ bool AtomCalculation::IterateStage(const SCFParams& params, SCFStageKind kind)
     RebuildSampling();
     // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
     // run's total is the base's `scfTotal` (ReportRunSCF).
-    ReportResult(Tag(), ok, GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow());
-    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
+    ReportStageResult();
     return ok;
 }
 

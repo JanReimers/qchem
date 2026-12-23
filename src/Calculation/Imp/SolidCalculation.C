@@ -2171,8 +2171,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     KeepStageDensity(*wf, "SolidCalculation");
     itsImp->charge = StageDensity()->GetTotalCharge();
     const bool polarizedRun = wf->GetSpinGroup()==SpinGroup::Polarized;
-    ReportResult(Tag(), itsImp->converged, Iterator()->GetIterationCount(), itsImp->charge, Iterator()->GetEnergy(), LastRow());
-    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
+    ReportStageResult();   // THIS SCF's own result, every kind's writer (its count is the stage's own: IterateGraph's CountStageIterations)
     {
         const qchem::EnergyBreakdown& E=Iterator()->GetEnergy();
         const std::streamsize prec0=std::cout.precision();
