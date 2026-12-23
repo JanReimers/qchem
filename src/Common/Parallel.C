@@ -62,33 +62,28 @@ int WorkerThreads();
 //--------------------------------------------------------------------------------------------------------------------
 // Not exported (module review of qcCommon, the export audit): only InnerThreads and OuterFor below use these, and a template in this
 // interface reaches module-linkage names from its definition context.  No importer marks or tests the outer-loop state itself.
+// Bodies in Imp/Parallel.C (module review of qcCommon: a body edit rewrote the BMI every importer reads), with the per-thread depth
+// counter they share.  The cost is one call per outer ITEM or per inner REGION, never per point.
 namespace qchem {
-// The outer-loop nesting depth of THIS thread (a thread_local RAII counter, so per-thread by construction and never shared; the
-// marker below increments it on entry and decrements it on exit).  CLAUDE.md, mutable statics.
-namespace detail { inline thread_local int g_outerDepth=0; }
 //! Is this thread running an item of an outer loop?
-inline bool InOuterLoop() {return detail::g_outerDepth>0;}
+bool InOuterLoop();
 //! Marks the current thread as running an outer-loop item for its lifetime (RAII; nests).
 struct OuterLoopScope
 {
-    OuterLoopScope()  {++detail::g_outerDepth;}
-    ~OuterLoopScope() {--detail::g_outerDepth;}
+    OuterLoopScope();
+    ~OuterLoopScope();
     OuterLoopScope(const OuterLoopScope&)=delete;
     OuterLoopScope& operator=(const OuterLoopScope&)=delete;
 };
 //! The thread count for an OUTER loop over \a width independent items: \c WorkerThreads() when the loop is at least
 //! that wide (and not itself inside an outer item), else 1 -- the inner regions then keep the threads.
-inline int OuterThreads(size_t width)
-{
-    const int n=WorkerThreads();
-    return (n>1 && !InOuterLoop() && width>=size_t(n)) ? n : 1;
-}
+int OuterThreads(size_t width);
 } // namespace qchem
 
 export namespace qchem {
 
 //! The thread count for an INNER region (pairs, points): 1 inside an outer-loop item, else \c WorkerThreads().
-inline int InnerThreads() {return InOuterLoop() ? 1 : WorkerThreads();}
+int InnerThreads();
 //! \brief Run \a f(i) for i in [0, n): concurrently when \a n is at least \c WorkerThreads() (and this is not already an outer-loop
 //! item), else in order on the calling thread.  Inside an item \c InnerThreads() answers 1.  \a f writes ONLY its
 //! own result slot (the caller reduces in item order afterwards, which is what keeps the loop bit-identical to serial).

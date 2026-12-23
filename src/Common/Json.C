@@ -1,4 +1,6 @@
 // File: Json.C  The ONE owner of nlohmann/json's header (module qchem.Json).
+//! \file
+//! \brief qchem.Json: nlohmann/json's header in exactly one BMI, and the names the code uses exported.
 //
 // json is header-only templates, so every module interface that #included it absorbed ~28-32 MB of it into its BMI (Deck,
 // AtomCalculation, RunOptions, SetupDecisions, Reporting ... were the biggest BMIs after Blaze; laneG-json-module-options.md

@@ -33,6 +33,14 @@ export namespace qchem::policy
     //! The step a raster takes when no slope can be trusted (the plateau): one rung of the pilot's ladder, in x.
     inline constexpr double kConditioningPlateauStep = 5.0;
 
+    //! \brief WHICH near-null directions the verdict reads: the indices of the \a count smallest eigenvalues of S that lie ABOVE \a dropFloor
+    //! (and above 0), from \a ascending (S's eigenvalues, ascending).  \a dropFloor is the run's eigenvalue drop floor -- an Eigen / SVD ortho's
+    //! orthoTol, else 0 (a pivoted Cholesky keeps directions far below its pivot tolerance, so it has no eigenvalue floor) -- the SAME floor the
+    //! quotient range audit reads (\c WeakDirectionsOf).  A direction the ortho dropped carries no level, so a shift read there is no reason to
+    //! raise a grid: Li bcc ccGRB-Q under Eigen 1e-6 (lane H 2026-12-22, cloud 20261222-162235) read 4.2 Ha (alias) and 1.6e6 Ha (ball) at a
+    //! DROPPED lambda 2.5e-13 and raised the rasters to x 15 and the ball x 2 for it.  Fewer than \a count above the floor: all of them.
+    std::vector<size_t> NearNullDirections(std::span<const double> ascending, size_t count, double dropFloor);
+
     //! One rung kind's reading at the fixed D (a \c SolidCalculation::NearNullRow summary).
     struct NearNullReading
     {

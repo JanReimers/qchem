@@ -72,13 +72,17 @@ TEST(GPW_NiO, k222_Pol_Smear_Kerker_Pulay_Null_Saved_RestoresOnItsOwnHistory_Pan
     // controller OK 2026-12-18 after the panel sweep):
     // -106.3510381777 -> -106.3510380559 (+1.22e-7), the fixed-D twin's E1 at the same D (its screening route, densityEps tightened,
     // reads 3.6e-10 away).  ~/Code/qchem6-runs/sweeps/LastTest.panel.lane-a-veefit.log.
-    EXPECT_NEAR(E.front(), -106.3510380559, 1e-8) << "the first iterate of the warm restore";
+    // RE-JUDGED 2026-12-22 (lane H, pin 10; the l-aware pair routing, SpectralReach): -106.3510380559 -> -106.3510380832 (-2.73e-8).  The
+    // fixed-D twin's routing route (every pair on the finest level, the same D) read 2.54e-8 from the default on main and 1.9e-9 now; the
+    // finest route itself agrees between the two codes to 3e-11 (-106.35103808125 / -106.35103808128).  Cloud day-38 panel, 6 threads.
+    EXPECT_NEAR(E.front(), -106.3510380832, 1e-8) << "the first iterate of the warm restore";
     EXPECT_GE(used, 2u) << "a moved density cannot be certified at iteration 1 (row 4 stopped there, 147 nHa high)";
     // Re-judged with the first iterate above (2026-12-10, lane B, pin 10): -106.3510376538 -> -106.3510376720 at the default beckeEps 1e-7
     // (the first iterate's +4.2e-9 from eps -> 0, carried to the fixed point; 8 iterations at 6 threads, as before).
     // Re-judged with the first iterate above (2026-12-11, lane A): -106.3510376720 -> -106.3510381810 (7 iterations, was 8).
     // Re-judged with the first iterate above (2026-12-18, lane A): -106.3510381810 -> -106.3510380592 (+1.22e-7, 7 iterations as before).
-    EXPECT_NEAR(calc->Result()->Energy(), -106.3510380592, 1e-8) << "the fixed point on these grids";
+    // Re-judged with the first iterate above (2026-12-22, lane H): -106.3510380592 -> -106.3510380865 (-2.73e-8).
+    EXPECT_NEAR(calc->Result()->Energy(), -106.3510380865, 1e-8) << "the fixed point on these grids";
     const auto mu=calc->LastIterateTerms().charge.siteMoments;
     ASSERT_EQ(mu.size(), 4u) << "one Becke basin per site (Ni, Ni, O, O)";
     EXPECT_NEAR(mu[0],  1.376, 0.01) << "AFM-II survives the restore";
@@ -110,7 +114,10 @@ TEST(GPW_NiO, k222_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~15 min seria
     // vendored state's producer ran it ON, stated above until the periodic tier refreshes it):
     // -106.3510381777 -> -106.3510380559 (+1.22e-7), the D-aware box's truncation of rho[D]; the screening route (densityEps tightened, the
     // same D) now reads 3.6e-10 away.  ~/Code/qchem6-runs/anchors/lane-a-veefit/fixedD.log.
-    EXPECT_NEAR(p.E1, -106.3510380559, 1e-8) << "the first iterate's energy at the vendored D";
+    // RE-JUDGED 2026-12-22 (lane H, pin 10; the l-aware pair routing, SpectralReach): -106.3510380559 -> -106.3510380832 (-2.73e-8).  The
+    // fixed-D twin's routing route (every pair on the finest level, the same D) read 2.54e-8 from the default on main and 1.9e-9 now; the
+    // finest route itself agrees between the two codes to 3e-11 (-106.35103808125 / -106.35103808128).  Cloud day-38 panel, 6 threads.
+    EXPECT_NEAR(p.E1, -106.3510380832, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] measured 3.0553e-5 (2026-11-29, serial): a WARM restore onto other grids, so F at the saved D is off its fixed point by that.
     // Gate 1e-3 relative: roundoff in F is ~1e-13, a rule change worth 1e-7 Ha moves [F,D] by ~1e-8 -- inside 3e-8, so the E1 pin is the sharper one.
     // Re-judged with E1 above (2026-12-10): 3.0553e-5 -> 3.050199e-5 at the default beckeEps 1e-7 (6 threads).

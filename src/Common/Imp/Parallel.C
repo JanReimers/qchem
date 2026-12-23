@@ -168,4 +168,19 @@ namespace {
 [[maybe_unused]] const bool theThreadPolicyIsSet=[]{ FixBlasThreads(); StopOmpThreadsBusyWaiting(); return true; }();
 }
 
+
+// THE OUTER-LOOP MARKER (declared in the interface, module-linkage; OuterFor and InnerThreads are its only users).  The nesting depth of
+// THIS thread: a thread_local RAII counter, so per-thread by construction and never shared; OuterLoopScope increments it on entry and
+// decrements it on exit.  CLAUDE.md, mutable statics.
+namespace { thread_local int g_outerDepth=0; }
+bool InOuterLoop() {return g_outerDepth>0;}
+OuterLoopScope::OuterLoopScope()  {++g_outerDepth;}
+OuterLoopScope::~OuterLoopScope() {--g_outerDepth;}
+int OuterThreads(size_t width)
+{
+    const int n=WorkerThreads();
+    return (n>1 && !InOuterLoop() && width>=size_t(n)) ? n : 1;
+}
+int InnerThreads() {return InOuterLoop() ? 1 : WorkerThreads();}
+
 } // namespace qchem

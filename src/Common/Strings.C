@@ -1,4 +1,7 @@
-// File: Common/Strings.C  The console tables' display-width probe.  (The physics labels -- l letters, j, superscripts, the spin arrow --
+// File: Common/Strings.C  The console tables' display-width probe.
+//! \file
+//! \brief qchem.Strings: \c MeasureDisplayWidth, which makes a tabulate table measure UTF-8 cells in display columns.
+//!  (The physics labels -- l letters, j, superscripts, the spin arrow --
 // moved to qcSymmetry, beside the quantum numbers they label, and the level colours to their one client, Blocked_WF: qcCommon review,
 // user ruling 2026-12-22.)
 module;
