@@ -378,6 +378,19 @@ Two landings, smallest-hub-surface first, because lane H's qeCompat step (b) wai
     the ball per axis but not isotropically is accepted; one short on an axis is refused naming it).
 - Gate: 0 movers (unstated = today's dims); `HubInterfaceAudit` regenerated.
 
+**S4a as built (lane S, 2026-12-22, `lane-s-gridS4a`, code 149acd1bd, merged with land143 0bf0bd8c9).**
+- `qcMesh::RasterRecipe {grids, cover, statedFFT}` in `qchem.Mesh.RasterGrid`; `FitRecipe` split into `FitRecipe_CD {raster}` and
+  `FitRecipe_Vxc {quad, raster, phiTables}`, independent aggregates; call sites `.cutoffFactor=A, .rasterGrids=&B` became
+  `.raster={.grids=&B, .cover=A}`.  Hub snapshot diff = the two structs and the four factory signatures.
+- The PW fit factories build `PW_Evaluator(..., StatedRaster{N})` on the registry when `statedFFT` is set; `AutoGridOfExtent` checks per
+  axis (N_i >= 2m_i+1, 5-smooth), refusing with the axis named and the ball's own raster in the message.  GPW refuses any stated raster
+  (`RefuseStatedRaster`, naming `basis.fftGrid` as plane-wave only).  Null-`quad` refusals now carry a To-fix.
+- Gates: `PlaneWaveTests.StatedFFTRasterIsCheckedPerAxis` (5x5x10 cell: 12x12x24 / 12x12x25 accepted, z / x short and a non-5-smooth y
+  refused by axis), `GPW.FitFactoriesRefuseAStatedFFTRaster`.
+- LANDING SWEEP (merged tree): short 2721/2721, panel|periodic 33/33, RelChecked built.  anchordiff vs land143 short: 0 movers of 2687;
+  panel vs the S3b panel log: 0 movers of 31; vs the density-mixing cloud panel log: one iteration count (TiO2 k222 Kerker Pulay
+  41 -> 42, dE 0), absent against S3b, so not S4a's.
+
 *S4b: one orbital basis per point; the collocation per recipe.*  No protected-hub change.
 - THE CRUX: today a GPW Bloch block's `GPW_Evaluator` holds the ladder from its constructor (`Imp/GPW_Evaluator.C:105-211`: density
   grid, field sharpness, the XC feeds, V_long's levels), so a reference at another raster needs a NEW orbital block, and with it new
