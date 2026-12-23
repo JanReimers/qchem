@@ -1,4 +1,7 @@
 // File: Math/Angular.C  Foundational angular / polynomial basis-math shared by qcSymmetry and the basis
+//! \file Math/Angular.C
+//! \brief Foundational angular / polynomial basis-math shared by qcSymmetry and the basis evaluators.
+//! \ingroup qcMath
 // evaluators.  Lives in qcMath (a PUBLIC dependency of both) so neither has to depend on the other -- in
 // particular the low-level Cartesian/spherical integral evaluators must NOT depend on group theory
 // (qcSymmetry), and qcSymmetry's rep builders must not depend on the evaluators.  Angular math (Cartesian

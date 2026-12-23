@@ -1,4 +1,7 @@
 // File: Calculation/SetupDecisions.C  The STRUCTURE-NEUTRAL decisions of a run setup, in ONE place every setup calls
+//! \file Calculation/SetupDecisions.C
+//! \brief The STRUCTURE-NEUTRAL decisions of a run setup, in ONE place every setup calls (doc/OOD-SOLID-Cleanup.md V-FACADE-SETUP).
+//! \ingroup qchem
 // (doc/OOD-SOLID-Cleanup.md V-FACADE-SETUP).
 //
 // MoleculeSetup and SolidSetup each re-derived the same decisions in their own words, so a fix to one (the multiplicity-1 odd-count

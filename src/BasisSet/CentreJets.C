@@ -1,4 +1,8 @@
 // File: BasisSet/CentreJets.C  CentreJets<T>: a block's functions on a slab of points, as jets in the atom positions (doc/GeometryOptimizationPlan.md
+//! \file BasisSet/CentreJets.C
+//! \brief CentreJets\<T\>: a block's functions on a slab of points, as jets in the atom positions (doc/GeometryOptimizationPlan.md
+//! §13.1-§13.2; lane B 2026-11-08).
+//! \ingroup qcBasisSet
 // §13.1-§13.2; lane B 2026-11-08).  A PARTITION of qchem.BasisSet.IrrepBasisSet, because CentreForward<T>::Forward is its one writer
 // (a friend), and a friend declaration cannot name a class attached to ANOTHER module.
 //

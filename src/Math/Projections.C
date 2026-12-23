@@ -1,4 +1,7 @@
 // File: Projections.C  A density's projections <c|rho> onto ONE basis's functions: a one-of-N record.
+//! \file Math/Projections.C
+//! \brief A density's projections <c|rho> onto ONE basis's functions: a one-of-N record.
+//! \ingroup qcMath
 //
 // ONE operation, "this density's projections onto that basis", has two realizations chosen by the PRODUCER (a
 // MatrixForward): an rvec_t (<f_a|rho> on a Gaussian basis; rho(r_g) on a delta basis or a mesh; occupation blocks for

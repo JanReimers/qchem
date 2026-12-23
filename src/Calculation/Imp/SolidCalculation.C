@@ -938,6 +938,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             {
                 qchem::report::json facts=qchem::report::json::object();
                 for (const auto& [k, v] : d.facts) facts[k]=v;
+                for (const auto& [k, u] : d.units) qchem::report::AddUnit(facts, k, u);
                 policy::Report(d.rule, d.decided, policy::Verdict::Choose, d.reason, std::nullopt, facts);
             }
         itsImp->meshMaker =MakeMeshMaker(lat.GetUnitCell());
@@ -1335,8 +1336,8 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
                    <<opts.solid.quotientAllowance<<"): rebuilt one rung finer, "<<key<<" x "<<x<<" (the ladder's cap is the conditioning cap x "
                    <<xRig<<"; lambda_min "<<lmin<<")";
                 policy::Report("QuotientRangeRaster", "rebuild the term one rung finer at setup", policy::Verdict::Choose, why.str(), std::nullopt,
-                               qchem::report::json{{"term",outside->label},{"key",key},{"xHad",had},{"xNew",x},{"xCap",xRig},
-                                                   {"lambdaMin",lmin},{"excess",outside->Excess()}});
+                               qchem::report::WithUnits({{"term",outside->label},{"key",key},{"xHad",had},{"xNew",x},{"xCap",xRig},
+                                                         {"lambdaMin",lmin},{"excess",outside->Excess()}}, {{"lambdaMin",{"",3}}}));
                 { qchem::FormatGuard keep(std::cout); std::cout<<"["<<Tag()<<" quotient range] "<<why.str()<<std::endl; }
                 BasisSet::Gaussian::GPWTolerances raised=S.opts.solid.tolerances;
                 double& demand=RasterDemandOf(raised, outside->raster);
@@ -2965,11 +2966,12 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitRunRasters(const BasisSet:
     // WHY THE RASTER IS THIS SIZE, for the row: each level's divisions and cutoff, and the basis's steepest exponent -- the auto ball's
     // floor is cutoffFactor x alpha_max, read as the ladder reads it (its density's Resolution).
     report::json levels=report::json::array();
-    for (size_t i=0;i<sizes.N.size();++i) levels.push_back({{"N",{sizes.N[i].x,sizes.N[i].y,sizes.N[i].z}},{"ecut",sizes.ecut.at(i)}});
+    for (size_t i=0;i<sizes.N.size();++i)
+        levels.push_back(report::WithUnits({{"N",{sizes.N[i].x,sizes.N[i].y,sizes.N[i].z}},{"ecut",sizes.ecut.at(i)}}, {{"ecut",{"Ha",6}}}));
     const double eps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
-    report::json why{{"levels",levels},{"densityEcutStated",S.opts.solid.densityEcut},{"cutoffFactor",S.opts.solid.cutoffFactor.value()},
+    report::json why=report::WithUnits({{"levels",levels},{"densityEcutStated",S.opts.solid.densityEcut},{"cutoffFactor",S.opts.solid.cutoffFactor.value()},
                      {"alphaMax",BasisSet::Gaussian::ExponentAtCutoff(itsImp->mol->MakeResolution(eps).cutoff, eps)},
-                     {"blocksKnown",!beforeTheLadder}};
+                     {"blocksKnown",!beforeTheLadder}}, {{"cutoffFactor",{"",3}}});
     std::string escape=std::string(itsImp->restoringASavedState ? "restore on a machine with more memory, or " : "")
                       +"state a smaller densityEcut, or use a basis matched to the pseudopotential (see policy PPBasisCoreMismatch)";
     if (S.recipe && S.opts.solid.densityEcut<0.0)   // an AUTO ball's floor: the basis file names which species carries the steepest exponent

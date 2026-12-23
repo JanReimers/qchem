@@ -1,0 +1,15 @@
+/*!
+\defgroup qcDensityMixing qcDensityMixing: density mixing: Kerker and Pulay
+\ingroup libraries
+\brief Mixes the density between SCF iterations, in real or Fourier space.
+
+What it holds:
+- the density mixer;
+- the Fourier-space mixed density.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/DensityMixing
+\brief qcDensityMixing: density mixing: Kerker and Pulay (library page: \ref qcDensityMixing "qcDensityMixing").
+
+*/

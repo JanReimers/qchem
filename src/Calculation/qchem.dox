@@ -1,0 +1,21 @@
+/*!
+\defgroup qchem qchem: the policy layer: calculations, setups, decks and the SCF loop
+\ingroup libraries
+\brief The top of the library graph: the facades a user drives, and every POLICY (CLAUDE.md: policies live only here and report themselves).
+
+What it holds:
+- the facades: `AtomCalculation`, `MoleculeCalculation`, `SolidCalculation`, their setups, and the deck (`rundeck`'s input);
+- the policies, one module each (`...Policy`), and their report rows (`qchem.Policy`);
+- geometry: potential-energy surfaces, the BO surface, the geometry optimizer;
+- the SCF loop (src/SCFIterator): the iterator, its parameters, the iteration cap;
+- run control, saved states, materials, the basis menu.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Calculation
+\brief qchem: the policy layer: calculations, setups, decks and the SCF loop (library page: \ref qchem "qchem").
+
+\dir src/SCFIterator
+\brief qchem: the policy layer: calculations, setups, decks and the SCF loop (library page: \ref qchem "qchem").
+
+*/

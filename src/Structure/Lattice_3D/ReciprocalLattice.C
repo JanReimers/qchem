@@ -1,4 +1,7 @@
 // File: Structure/Lattice_3D/ReciprocalLattice.C  The reciprocal lattice dual to a Lattice_3D.
+//! \file Structure/Lattice_3D/ReciprocalLattice.C
+//! \brief The reciprocal lattice dual to a Lattice_3D.
+//! \ingroup qcStructure
 export module qchem.ReciprocalLattice;
 import std.compat;
 export import qchem.UnitCell;

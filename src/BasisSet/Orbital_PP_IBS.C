@@ -1,4 +1,8 @@
 // File: BasisSet/Orbital_PP_IBS.C  The species-field integral service of an orbital basis, AND its argument
+//! \file BasisSet/Orbital_PP_IBS.C
+//! \brief The species-field integral service of an orbital basis, AND its argument vocabulary -- one module, because neither half means
+//! anything without the other (absorbed SpeciesField.C, user 2026-09-15).
+//! \ingroup qcBasisSet
 // vocabulary -- one module, because neither half means anything without the other (absorbed SpeciesField.C,
 // user 2026-09-15).
 //

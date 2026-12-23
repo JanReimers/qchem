@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Evaluators/Internal/MnD/MnD.C  Umbrella for the generic McMurchie-Davidson core.
+//! \file BasisSet/Gaussian/Evaluators/Internal/MnD/MnD.C
+//! \brief Umbrella for the generic McMurchie-Davidson core.
+//! \ingroup qcGaussian_BS
 //
 // Convenience aggregator: a single `import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD` pulls in the
 // whole generic MnD surface (Index3, Triangle3D, RNLM, and the Hermite recursion as it lands here), so

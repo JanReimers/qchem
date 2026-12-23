@@ -1,4 +1,7 @@
 // File: BasisSet/Fit_Types.C  The VOCABULARY of the fit-basis factories -- not a fit-basis interface.
+//! \file BasisSet/Fit_Types.C
+//! \brief The VOCABULARY of the fit-basis factories -- not a fit-basis interface.
+//! \ingroup qcBasisSet
 //
 // Two plain value types that a factory takes in or hands back.  They lived in Fit_IBS.C until 2026-08-23,
 // which was wrong for a simple reason (user): that file DEFINES THE FIT-BASIS INTERFACES, and neither of

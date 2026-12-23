@@ -1,4 +1,6 @@
 // File: BasisSet/Radial/Evaluators/Internal/PascalTriangle.C
+//! \file BasisSet/Radial/Evaluators/Internal/PascalTriangle.C
+//! \ingroup qcRadial_BS
 export module qchem.BasisSet.Radial.Internal.PascalTriangle;
 import std.compat;
 

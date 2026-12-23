@@ -1,0 +1,16 @@
+/*!
+\defgroup qcLattice_BS qcLattice_BS: crystal basis sets: Bloch sums, APW and LAPW, band structures
+\ingroup libraries
+\brief The periodic basis built on a family's functions, k block by k block; a member of the \ref qcBasisSet "qcBasisSet" family.
+
+What it holds:
+- the lattice basis set (Bloch blocks);
+- APW and LAPW irrep bases;
+- band structures.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/BasisSet/Lattice
+\brief qcLattice_BS: crystal basis sets: Bloch sums, APW and LAPW, band structures (library page: \ref qcLattice_BS "qcLattice_BS").
+
+*/

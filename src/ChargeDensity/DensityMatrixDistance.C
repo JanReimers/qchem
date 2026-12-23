@@ -1,4 +1,7 @@
 // File: ChargeDensity/DensityMatrixDistance.C  How far apart two density matrices are, in the basis's own metric.
+//! \file ChargeDensity/DensityMatrixDistance.C
+//! \brief How far apart two density matrices are, in the basis's own metric.
+//! \ingroup qcChargeDensity
 //
 // A capability face, not part of tMixableDensity: only an SCF whose Hamiltonian owns no real-space quadrature asks, and the
 // densities that can answer are the matrix-backed ones (an irrep leaf, a composite of them).  The SCF cross-casts to it.

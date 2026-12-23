@@ -1,4 +1,7 @@
 // File: Mesh/FoldedMesh.C  A quadrature mesh TOGETHER WITH the orbit partition it is invariant under.
+//! \file Mesh/FoldedMesh.C
+//! \brief A quadrature mesh TOGETHER WITH the orbit partition it is invariant under.
+//! \ingroup qcMesh
 //
 // ★ WHY THIS IS ONE TYPE AND NOT TWO THINGS PASSED SIDE BY SIDE (user, 2026-09-08).
 //

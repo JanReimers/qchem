@@ -1,4 +1,7 @@
 // File: Response/LittleGroup.C  The k-mesh of ONE perturbation reduced by its little group (doc/KAxisPlan.md P5, D5-a).
+//! \file Response/LittleGroup.C
+//! \brief The k-mesh of ONE perturbation reduced by its little group (doc/KAxisPlan.md P5, D5-a).
+//! \ingroup qcResponse
 //
 // A response to the perturbation V_J e^{iq.R} needs dD on every (k+q, k) pair of the full mesh -- but an op g of the ground
 // state's group that maps q to itself (mod G) and the perturbation onto itself (up to a phase chi_g) maps the solution onto

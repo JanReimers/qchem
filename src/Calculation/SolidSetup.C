@@ -1,4 +1,9 @@
 // File: Calculation/SolidSetup.C
+//! \file Calculation/SolidSetup.C
+//! \brief qchem::SolidSetup -- THE RUN SETUP of a periodic calculation (doc/CalcNetworkReview.md §2 and §7, step 6): the options as asked,
+//! and every decision RESOLVED from them ONCE -- the pseudopotential set, the imposition (the run policy's veto applied), the magnetic
+//! decoration, the XC quadrature (Auto resolved), the spin counts.
+//! \ingroup qchem
 //
 // qchem::SolidSetup -- THE RUN SETUP of a periodic calculation (doc/CalcNetworkReview.md §2 and §7, step 6): the options as
 // asked, and every decision RESOLVED from them ONCE -- the pseudopotential set, the imposition (the run policy's veto applied),

@@ -1,4 +1,7 @@
 // File: Symmetry/Imposition.C  What a run IMPOSES, as its consumers ask it, and the spin-pair projector (V-BS-SYMMETRY S3).
+//! \file Symmetry/Imposition.C
+//! \brief What a run IMPOSES, as its consumers ask it, and the spin-pair projector (V-BS-SYMMETRY S3).
+//! \ingroup qcSymmetry
 //
 // The interface is structure-neutral on purpose (user ruling B, 2026-11-03): a crystal's imposition realizes it today
 // (qchem::CrystalImposition, resolved from the lattice and the options), and a molecule's imposed point group can realize it

@@ -1,4 +1,7 @@
 // File: BasisSet/PointImages.C  The k-INDEPENDENT lattice-image values of a Bloch basis on a point set, and the face that makes them.
+//! \file BasisSet/PointImages.C
+//! \brief The k-INDEPENDENT lattice-image values of a Bloch basis on a point set, and the face that makes them.
+//! \ingroup qcBasisSet
 //
 // THE SHARED-Φ IDEA (lane S 2026-11-19, OpenWork "dense δ Φ table" row; design note lane-s-phi-memory-design.md).  A Bloch orbital
 // on a point is \f$\chi^k_i(r_g)=\sum_R e^{ik\cdot R}\chi_i(r_g-R)\f$, and the image values \f$\chi_i(r_g-R)\f$ do not depend on k.

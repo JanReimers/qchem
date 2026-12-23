@@ -1,4 +1,7 @@
 // File: Structure/UnitCell.C  Unit cell for a lattice.
+//! \file Structure/UnitCell.C
+//! \brief Unit cell for a lattice.
+//! \ingroup qcStructure
 export module qchem.UnitCell;
 import std.compat;
 export import qchem.Types;

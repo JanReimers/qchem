@@ -1,4 +1,7 @@
 // File: LASolver/OverlapSpectrum.C  One overlap block's eigendecomposition, built once, on first ask (BasisSet stage 3b).
+//! \file LASolver/OverlapSpectrum.C
+//! \brief One overlap block's eigendecomposition, built once, on first ask (BasisSet stage 3b).
+//! \ingroup qcLASolver
 //
 // User ruling Q6 2026-12-13 ("I agree with your recommendations for Q{4,5,6}", on the BasisSet design note §2b): the basis caches only
 // the PURE per-block eigendecomposition of S, a function of the basis alone.  The orthoTol-trimmed transform depends on a run setting

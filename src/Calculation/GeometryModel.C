@@ -1,4 +1,8 @@
 // File: Calculation/GeometryModel.C  THE MODEL of a potential energy surface: the setup's frozen recipe with the geometry as its degree of
+//! \file Calculation/GeometryModel.C
+//! \brief THE MODEL of a potential energy surface: the setup's frozen recipe with the geometry as its degree of freedom (V-PES-ISP, user
+//! ruling 2026-12-16: "The Model, Hamiltonian, Driver distinctions looks like a well done separation of concerns").
+//! \ingroup qchem
 // freedom (V-PES-ISP, user ruling 2026-12-16: "The Model, Hamiltonian, Driver distinctions looks like a well done separation of concerns").
 //
 // The frame: a MODEL maps a geometry R to the point a static Hamiltonian is built on (the structure, the cell, the basis at R); whatever

@@ -1,0 +1,14 @@
+/*!
+\defgroup qcOrbitals qcOrbitals: orbitals and energy levels
+\ingroup libraries
+\brief The eigenvectors a solve produces, and their energy levels.
+
+What it holds:
+- `qchem.Orbitals`, `EnergyLevel`, the orbitals factory.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Orbitals
+\brief qcOrbitals: orbitals and energy levels (library page: \ref qcOrbitals "qcOrbitals").
+
+*/

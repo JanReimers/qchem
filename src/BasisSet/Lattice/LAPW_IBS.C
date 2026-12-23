@@ -1,4 +1,7 @@
 // File: BasisSet/Lattice/LAPW_IBS.C  Linearized Augmented Plane Wave (LAPW) basis for one k-point.
+//! \file BasisSet/Lattice/LAPW_IBS.C
+//! \brief Linearized Augmented Plane Wave (LAPW) basis for one k-point.
+//! \ingroup qcLattice_BS
 //
 // Lineage B, second IBS (see doc/OldPlans/PlaneWavePlan.md).  LAPW fixes APW's energy-dependent (nonlinear)
 // secular equation: inside the muffin-tin sphere the single energy-dependent radial function is replaced

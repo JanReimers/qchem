@@ -39,9 +39,9 @@ template <class T> size_t ReportConditioning(const tBasisSet<T>& bs, double drop
             rpt::Set("nFunctions", (long)b->GetNumFunctions());
             rpt::Set("real",       b->IsReal());   // TRIM fact from the irrep (doc/RealComplexPlan.md Step 1)
             rpt::Set("runsReal",   std::is_same_v<typename std::decay_t<decltype(S)>::ElementType,double>);   // the block's CONSTRUCTED scalar (3c-3 evidence)
-            rpt::Set("lambdaMin",  c.lambdaMin);
-            rpt::Set("lambdaMax",  c.lambdaMax);
-            rpt::Set("cond",       c.cond);
+            rpt::Set("lambdaMin",  c.lambdaMin, {"",3});   // the display precision travels with the value (Reporting R4)
+            rpt::Set("lambdaMax",  c.lambdaMax, {"",3});
+            rpt::Set("cond",       c.cond, {"",3});
         }
         // REDUNDANT AOs, a REPORT: what a pivoted Cholesky would drop (empty on a healthy basis).  Nothing is removed here -- the
         // trim that removes LMultiplets is the vet stage (basis.autoTrim); the key said "removed" once and was read as a removal.
@@ -60,9 +60,9 @@ template <class T> size_t ReportConditioning(const tBasisSet<T>& bs, double drop
     });
     {
         rpt::Scope summary("conditioning");
-        rpt::Set("lambdaMin",   lambdaMin);
+        rpt::Set("lambdaMin",   lambdaMin, {"",3});
         rpt::Set("lambdaMinAt", lambdaMinAt);
-        rpt::Set("cond",        cond);
+        rpt::Set("cond",        cond, {"",3});
         rpt::Set("condAt",      condAt);
         rpt::Set("floor",       ConditioningFloor);
         rpt::Set("wouldDrop",   (long)wouldDrop);

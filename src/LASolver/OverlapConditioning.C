@@ -1,4 +1,8 @@
 // File: LASolver/OverlapConditioning.C  How well conditioned one overlap matrix S is: the ONE analysis every facade's basis
+//! \file LASolver/OverlapConditioning.C
+//! \brief How well conditioned one overlap matrix S is: the ONE analysis every facade's basis report rests on (doc/OpenWork.md "The basis
+//! conditioning report", doc/Pins.md pin 7).
+//! \ingroup qcLASolver
 // report rests on (doc/OpenWork.md "The basis conditioning report", doc/Pins.md pin 7).
 //
 // Pure linear algebra: it knows no basis type and edits nothing.  Report only; a trim is a separate, stated decision.

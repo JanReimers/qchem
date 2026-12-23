@@ -1,0 +1,15 @@
+/*!
+\defgroup qcPlaneWave_BS qcPlaneWave_BS: plane-wave basis sets and plane-wave fits
+\ingroup libraries
+\brief Plane waves as an orbital basis and as a fitting basis; a member of the \ref qcBasisSet "qcBasisSet" family.
+
+What it holds:
+- plane-wave irrep bases and their evaluators;
+- plane-wave fitting bases.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/BasisSet/PlaneWave
+\brief qcPlaneWave_BS: plane-wave basis sets and plane-wave fits (library page: \ref qcPlaneWave_BS "qcPlaneWave_BS").
+
+*/

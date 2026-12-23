@@ -1,4 +1,7 @@
 // File: Block.C  A block of basis functions with the same radial function.
+//! \file BasisSet/Gaussian/Evaluators/PG_Cart_MnD/Internal/Block.C
+//! \brief A block of basis functions with the same radial function.
+//! \ingroup qcGaussian_BS
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;

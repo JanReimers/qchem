@@ -1,4 +1,7 @@
 // File: Product.C  Single-center radial (x) angular tensor product -> Mesh.
+//! \file Mesh/Product.C
+//! \brief Single-center radial (x) angular tensor product -> Mesh.
+//! \ingroup qcMesh
 //
 // GEOMETRY-FREE: the mesh is centered at the origin (use Mesh::ShiftOrigin to place it at an atom).
 //   point  r_i Omega_j      weight  w_i^rad * w_j^ang.

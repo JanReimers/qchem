@@ -1,4 +1,7 @@
 // File: Mesh/CoulombOperator.C  The Coulomb integrals of a point set: how the potential of charges on a mesh is found.
+//! \file Mesh/CoulombOperator.C
+//! \brief The Coulomb integrals of a point set: how the potential of charges on a mesh is found.
+//! \ingroup qcMesh
 //
 // MOVED HERE from qcFitting (V-ONE-OF-N 3b-ii, user ruling 2026-11-08 (f), doc/Records/VOneOfN_D2Design.md §1a): 1/r12 on a δ
 // basis is that basis's COULOMB INTEGRALS, the physics a fitted Hartree term asks for -- not a fitter's private strategy.  The δ

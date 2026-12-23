@@ -6,6 +6,11 @@ import qchem.Reporting;
 namespace qchem::policy
 {
 
+std::vector<report::TimingGroup> RunTimingGroups()
+{
+    return {{"setup:", "SETUP TOTAL (pre-SCF, s)", ""}, {"scf:", "SCF TOTAL (s)", "SCF s/ITERATION"}};
+}
+
 namespace
 {
 //! RENAMED POLICIES: {current name, former name}.  A row filed under either name answers a query for either, so a run record banked

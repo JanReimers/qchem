@@ -1,4 +1,7 @@
 // File: BasisSet/Lattice/BandStructure.C  k-sampling + one-electron band solve for lattice IBSs.
+//! \file BasisSet/Lattice/BandStructure.C
+//! \brief k-sampling + one-electron band solve for lattice IBSs.
+//! \ingroup qcLattice_BS
 //
 // The shared "k layer" for plane-wave-based solids: solve the one-electron problem at a k-point, and
 // generate a high-symmetry k-path.  Lineage-agnostic -- SolveBands takes any Orbital_1E_IBS<dcmplx>

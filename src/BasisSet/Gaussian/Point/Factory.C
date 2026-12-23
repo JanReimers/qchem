@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Point/Factory.C  Public entry point for building a molecular orbital basis set.
+//! \file BasisSet/Gaussian/Point/Factory.C
+//! \brief Public entry point for building a molecular orbital basis set.
+//! \ingroup qcGaussian_BS
 //
 // A molecular basis is chosen along THREE ORTHOGONAL axes; every combination is valid.  Mind the word
 // "basis": in code a `BasisSet` is an OBJECT (what this Factory returns) -- it is NOT what the first axis

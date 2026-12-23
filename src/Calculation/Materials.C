@@ -1,4 +1,8 @@
 // File: Calculation/Materials.C  Pre-defined materials and molecules -- DATA, read from
+//! \file Calculation/Materials.C
+//! \brief Pre-defined materials and molecules -- DATA, read from src/Structure/Data/materials.json (structure: qchem.StructureData;
+//! pseudopotential vocabulary: the named set of qchem.Pseudopotential.Set) (doc/OpenWork.md row MD, 2026-09-15).
+//! \ingroup qchem
 // src/Structure/Data/materials.json (structure: qchem.StructureData; pseudopotential vocabulary: the named set of qchem.Pseudopotential.Set) (doc/OpenWork.md row MD, 2026-09-15).
 export module qchem.Materials;
 import std.compat;

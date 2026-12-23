@@ -1,4 +1,7 @@
 // File: WaveFunction/Types.C  Define types used throughout the WaveFunction module.
+//! \file WaveFunction/Types.C
+//! \brief Define types used throughout the WaveFunction module.
+//! \ingroup qcWaveFunction
 module;
 
 export module qchem.WaveFunction.Types;

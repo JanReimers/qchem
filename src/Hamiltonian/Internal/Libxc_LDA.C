@@ -1,4 +1,7 @@
 // File: Hamiltonian/Internal/Libxc_LDA.C  One LDA functional (exchange OR correlation) from libxc.
+//! \file Hamiltonian/Internal/Libxc_LDA.C
+//! \brief One LDA functional (exchange OR correlation) from libxc.
+//! \ingroup qcHamiltonian
 module;
 #include <src/xc.h>
 export module qchem.Hamiltonian.Internal.Libxc_LDA;

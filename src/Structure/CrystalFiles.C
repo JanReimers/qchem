@@ -1,4 +1,5 @@
 //! \file Structure/CrystalFiles.C
+//! \ingroup qcStructure
 //! \brief Crystal structure FILES (CIF, POSCAR, extended xyz) <-> one \c materials.json entry (OpenWork §2, design ruled
 //! by the user 2026-11-09).
 //!

@@ -1,11 +1,21 @@
 // File: Common/stream.C  Make classes streamable with op<<.
 //! \file
+//! \ingroup qcCommon
 //! \brief qchem.Streamable: a data-free face, \c Write(std::ostream&), and the \c operator<< that calls it.
 //!
 //! About 20 abstract faces derive from it (the Hamiltonian term faces, BasisSet, IrrepBasisSet, Orbitals, Structure, the lattices,
 //! Symmetry, Irrep, the evaluators, the XC functionals), so an object can be printed for a test or while debugging.  It is RETIRED as
 //! the Reporting split's last step (user 2026-12-22: "I think it has mostly been eclipsed by the Report concept" ... "Yes, retire it as
 //! the last step"; doc/ReportingSplitDesign.md R7): an object shows itself through the run report.  Do not derive new faces from it.
+
+//! \brief qchem.Streamable: the data-free \c Write(std::ostream&) face and its \c operator<<.  RETIRING: derive no new face from it.
+//! \ingroup qcCommon
+//!
+//! \par Usage (existing faces only)
+//! \code
+//! import qchem.Streamable;
+//! std::cout << *basisSet << "\n";   // calls basisSet->Write(std::cout)
+//! \endcode
 export module qchem.Streamable;
 import std.compat;
 

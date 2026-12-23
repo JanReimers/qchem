@@ -1,4 +1,5 @@
 //! \file Common/FaceMissing.C
+//! \ingroup qcCommon
 //! \brief THE checked cross-cast: `RequireFace<To>(from, who, context)`, and the typed exception it throws.
 //!
 //! WHY (V-INTERFACE-TIERS (c), lane G 2026-12-12; the user's TODO "throw custom exceptions full of relevant information in the event
@@ -8,10 +9,32 @@
 //!     const auto& pp = RequireFace<Orbital_PP_IBS>(*bs, "Ven_PP_Short", bs->Name());
 //! returns the face, or throws FaceMissing naming the object's DYNAMIC type, the face wanted, the caller and its context.
 //!
-//! WHEN NOT TO USE IT: a cast that MAY legitimately fail is a capability query (`if (auto* f = dynamic_cast<...>)`), not a
-//! requirement.  And a failure a user can reach from a deck is REFUSED with an Outcome where the caller can return one
-//! (CLAUDE.md: an Outcome for what can legitimately fail, a throw for a broken invariant no caller can act on).  FaceMissing is
-//! the throw: a broken wiring invariant, said loudly.
+//! \par A cast that MAY fail is a design smell, not a use for this
+//! Asking an object "what type are you?" and branching on the answer (`if (auto* f = dynamic_cast<...>)`) breaks Liskov
+//! substitution: the caller then depends on which concrete kinds exist, and a new kind silently takes the wrong branch.  The
+//! cure is in the design, not in a better cast: a question the FACE answers (a virtual named for what the caller will do with
+//! the answer, CLAUDE.md "name a capability query for what the CLIENT consumes"), or a constructor that DEMANDS the specific
+//! object, gathered by a factory (CLAUDE.md "constructors pass concrete objects").  \c RequireFace is for the cast that can
+//! fail only through a wiring bug; the one other sanctioned cast is a symmetry family's single quantum-number accessor
+//! (CLAUDE.md, the \c getl / \c Getk exception), which uses it too.
+//!
+//! \par Not for a user's mistake
+//! A failure a user can reach from a deck is REFUSED with an Outcome where the caller can return one (CLAUDE.md: an Outcome for
+//! what can legitimately fail, a throw for a broken invariant no caller can act on).  FaceMissing is the throw: a broken wiring
+//! invariant, said loudly.
+
+//! \brief qchem.FaceMissing: \c RequireFace, the checked cross-cast to a REQUIRED face, and the exception it throws.
+//! \ingroup qcCommon
+//!
+//! \par Usage
+//! \code
+//! import qchem.FaceMissing;
+//! // A term that NEEDS the pseudopotential face of the basis it was built on:
+//! const auto& pp = qchem::RequireFace<Orbital_PP_IBS>(*bs, "Ven_PP_Short", bs->Name());
+//! // From a pointer (a null one is reported as "a null pointer"), with the fix the user should apply (RestMass.C):
+//! auto* sbs = &qchem::RequireFace<orkbbs_t>(bs, "RestMass", "basis "+bs->GetID(), "state a Dirac (RKB) basis for a relativistic model");
+//! \endcode
+//! A failure throws \c qchem::FaceMissing, whose \c what() names the object's dynamic type, the face wanted, who asked and the context.
 export module qchem.FaceMissing;
 import std.compat;
 
@@ -43,7 +66,7 @@ private:
 };
 
 //! \brief THE CHECKED CROSS-CAST: \a from as its face \a To, or a \c FaceMissing naming \a from's dynamic type, \a To, \a who and
-//! \a context (and \a fix, if given).  For a REQUIRED face only; an optional capability stays a plain \c dynamic_cast with a branch.
+//! \a context (and \a fix, if given).  For a REQUIRED face only; a face that may be missing is a design smell (see the file's notes).
 template <class To, class From> requires (!std::is_pointer_v<From>)
 const To& RequireFace(const From& from, std::string_view who, std::string_view context={}, std::string_view fix={})
 {

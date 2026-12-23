@@ -1,0 +1,15 @@
+/*!
+\defgroup qcWaveFunction qcWaveFunction: wave functions: the SCF's orbitals and occupations
+\ingroup libraries
+\brief The state an SCF iterates: orbitals, occupations and the density they make.
+
+What it holds:
+- `qchem.WaveFunction` (a tier-1 hub), its factory and SCF face;
+- eigen rows and the wave-function types.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/WaveFunction
+\brief qcWaveFunction: wave functions: the SCF's orbitals and occupations (library page: \ref qcWaveFunction "qcWaveFunction").
+
+*/

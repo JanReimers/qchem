@@ -1,4 +1,7 @@
 // File: BlazeCore.C  The ONE owner of Blaze's headers (module qchem.Blaze.Core).
+//! \file Math/BlazeCore.C
+//! \brief The ONE owner of Blaze's headers (module qchem.Blaze.Core).
+//! \ingroup qcMath
 //
 // Blaze is textual (header-only expression templates), so whichever module interface #includes it absorbs it into its BMI.
 // Before this module two interfaces did (qchem.Types and qchem.Blaze), so every importer of both saw two copies of each Blaze

@@ -1,4 +1,7 @@
 // File: Structure/MeshFactory.C  THE STRUCTURE MESH FACTORY: one MakeMesh overload per concrete structure (V-MESH-FACTORY, doc/MeshFactoryPlan.md §3).
+//! \file Structure/MeshFactory.C
+//! \brief THE STRUCTURE MESH FACTORY: one MakeMesh overload per concrete structure (V-MESH-FACTORY, doc/MeshFactoryPlan.md §3).
+//! \ingroup qcStructure
 //
 // Which quadrature a geometry gets is decided HERE, by overload resolution on the concrete structure type: no runtime switch on a kind,
 // no cast, and no library that is not the structure's ever switches on a recipe kind (the R2.17 ruling, UnitCell.C history: "a BASIS was

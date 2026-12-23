@@ -1,4 +1,7 @@
 // File: Hamiltonian/Difference.C  ΔH = H₁[D] − H₂[D]: the difference of two Hamiltonians at one density, term by term, as a value.
+//! \file Hamiltonian/Difference.C
+//! \brief ΔH = H₁[D] − H₂[D]: the difference of two Hamiltonians at one density, term by term, as a value.
+//! \ingroup qcHamiltonian
 export module qchem.Hamiltonian.Difference;
 import std.compat;
 export import qchem.Hamiltonian.TermRole;   // what the terms pair on, and what Restricted / Without filter by

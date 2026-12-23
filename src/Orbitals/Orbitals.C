@@ -1,4 +1,7 @@
 // File: Orbital.C  Interface for Orbitals.
+//! \file Orbitals/Orbitals.C
+//! \brief Interface for Orbitals.
+//! \ingroup qcOrbitals
 export module qchem.Orbitals;
 import std.compat;
 export import qchem.ChargeDensity;

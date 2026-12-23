@@ -1,4 +1,7 @@
 // File: Hamiltonian/Internal/Kinetic.C  Non-relativistic kinetic ENERGY term.
+//! \file Hamiltonian/Internal/Kinetic.C
+//! \brief Non-relativistic kinetic ENERGY term.
+//! \ingroup qcHamiltonian
 //
 // The T-templated collapse of the former Kinetic (double, molecular) and PW_Kinetic (dcmplx,
 // plane-wave) terms -- they were the SAME term differing only in scalar type.  Both computed

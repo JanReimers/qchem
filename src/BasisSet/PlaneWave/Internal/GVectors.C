@@ -1,4 +1,7 @@
 // File: BasisSet/PlaneWave/Internal/GVectors.C  Shared plane-wave G-vector set from an energy cutoff.
+//! \file BasisSet/PlaneWave/Internal/GVectors.C
+//! \brief Shared plane-wave G-vector set from an energy cutoff.
+//! \ingroup qcPlaneWave_BS
 module;
 #include <cassert>
 

@@ -1,4 +1,7 @@
 // File: BasisSet/PlaneWave/Internal/KPlusG.C  Shared reciprocal vectors K=k+G with angular helpers.
+//! \file BasisSet/PlaneWave/Internal/KPlusG.C
+//! \brief Shared reciprocal vectors K=k+G with angular helpers.
+//! \ingroup qcPlaneWave_BS
 //
 // Every plane-wave-based lattice basis set (PlaneWave KB nonlocal, APW/LAPW sphere terms) needs the same
 // per-plane-wave geometry: the Cartesian reciprocal vector K=k+G, its magnitude |K|, and the angle

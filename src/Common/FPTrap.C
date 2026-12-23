@@ -1,4 +1,5 @@
 //! \file Common/FPTrap.C
+//! \ingroup qcCommon
 //! \brief The NaN TRAP: in a tree built with QCHEM_FPTRAP (the RelChecked tree), making a NaN kills the process at the
 //! instruction that made it, with a backtrace.
 //!
@@ -26,6 +27,24 @@
 //! MAY compute a lane it then discards (a vectorized select computing both arms): a trap under a guard that excludes the NaN is a CODEGEN
 //! false positive, told apart by reading the guard at the site.
 //! In any other tree InstallFPTrap does nothing and says so; the guard is free.  The recipe: doc/Records/FPTrap.md.
+
+//! \brief qchem.FPTrap: in the RelChecked tree, making a NaN stops the process at the instruction that made it.
+//! \ingroup qcCommon
+//!
+//! \par Usage
+//! \code
+//! import qchem.FPTrap;
+//! int main(int argc, char** argv)
+//! {
+//!     qchem::InstallFPTrap("rundeck");   // once, before any OpenMP region; a no-op (it says so) outside QCHEM_FPTRAP
+//!     ...
+//! }
+//! // Around a third-party call that makes and cleans NaNs on purpose, with the reason:
+//! {
+//!     qchem::FPTrapSuspended quiet("<the library> makes 0/0 at an empty point and masks it itself");
+//!     ThirdPartyKernel(...);
+//! }
+//! \endcode
 export module qchem.FPTrap;
 import std;
 

@@ -1,4 +1,8 @@
 // File: Optimize/Cost.C  The COST face every minimizer drives, and the CAPABILITY faces beside it (V-OPTIMIZE-DIP,
+//! \file Optimize/Cost.C
+//! \brief The COST face every minimizer drives, and the CAPABILITY faces beside it (V-OPTIMIZE-DIP, doc/Records/VOptimizeDIP_Design.md §1;
+//! design approved by the user 2026-11-09).
+//! \ingroup qcOptimize
 // doc/Records/VOptimizeDIP_Design.md §1; design approved by the user 2026-11-09).
 //
 // A cost is a function of its PARAMETERS q: give it q, get back a value and, when asked, a gradient.  That is all every algorithm

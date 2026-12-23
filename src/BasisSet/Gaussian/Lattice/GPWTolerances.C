@@ -1,4 +1,5 @@
 //! \file GPWTolerances.C
+//! \ingroup qcGaussian_BS
 //! \brief The numerical tolerances of the Gaussian-plane-wave basis, as ONE typed value (D-ENV step 5).
 //!
 //! These were environment variables read inside the evaluator (a different process-wide static each).  They are tier-2

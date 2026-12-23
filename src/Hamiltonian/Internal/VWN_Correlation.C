@@ -1,4 +1,7 @@
 // File: VWN_Correlation.C  Vosko-Wilk-Nusair (VWN5) LDA correlation functional.
+//! \file Hamiltonian/Internal/VWN_Correlation.C
+//! \brief Vosko-Wilk-Nusair (VWN5) LDA correlation functional.
+//! \ingroup qcHamiltonian
 export module qchem.Hamiltonian.Internal.VWN_Correlation;
 import std.compat;
 import qchem.Hamiltonian.Internal.ExFunctional;

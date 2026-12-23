@@ -1,0 +1,16 @@
+/*!
+\defgroup qcLASolver qcLASolver: overlap spectra, orthogonalisation and eigensolvers
+\ingroup libraries
+\brief Solves H C = e S C for every block: the overlap's spectrum, the orthogonalising transform, and the eigensolvers.
+
+What it holds:
+- `qchem.LASolver` (a tier-1 hub): the solver face and its orthogonalisation methods (Auto, Cholesky, Eigen, SVD, CholeskyPivoted, Orthonormal);
+- the overlap's spectrum, built once per block (`OverlapSpectrum`, `BlockedSpectrum`), its conditioning and near-null subspace;
+- iterative solvers: Davidson and Krylov; the LAPACK back end (Internal).
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/LASolver
+\brief qcLASolver: overlap spectra, orthogonalisation and eigensolvers (library page: \ref qcLASolver "qcLASolver").
+
+*/

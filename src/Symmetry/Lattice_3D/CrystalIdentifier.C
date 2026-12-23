@@ -1,4 +1,7 @@
 // File: Symmetry/Lattice_3D/CrystalIdentifier.C  THE FACE that identifies and standardizes a crystal (lane G 2026-12-11; the shape the user
+//! \file Symmetry/Lattice_3D/CrystalIdentifier.C
+//! \brief THE FACE that identifies and standardizes a crystal (lane G 2026-12-11; the shape the user approved: "Make a common abs.
+//! \ingroup qcSymmetry
 // approved: "Make a common abs. interface so that 99% of our code has no idea whether it is using spglib or our own SG code (sort of like
 // the MnD vs libCint Gaussian integral engines) ... Like libCint we don't [want] any low level C structs, void* and malloc/free stuff
 // leaking into our main code.").

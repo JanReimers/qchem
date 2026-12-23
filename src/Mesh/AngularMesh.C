@@ -1,4 +1,7 @@
 // File: AngularMesh.C  Angular quadrature mesh (concrete value type) + typed factory.
+//! \file Mesh/AngularMesh.C
+//! \brief Angular quadrature mesh (concrete value type) + typed factory.
+//! \ingroup qcMesh
 //
 // Unit directions Omega_i and weights w_i normalised so that  sum_i w_i = 4*pi.  The schemes
 // (Lebedev / GaussLegendre) are plain builder FUNCTIONS that return an AngularMesh --

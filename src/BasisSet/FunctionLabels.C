@@ -1,4 +1,8 @@
 // File: BasisSet/FunctionLabels.C  "Name my functions": the OPT-IN capability face a report reader needs to label a per-function table
+//! \file BasisSet/FunctionLabels.C
+//! \brief "Name my functions": the OPT-IN capability face a report reader needs to label a per-function table (the basis-usage heat map,
+//! D-EMITAT-LOOP spec item 3; user ruling 2026-12-03 "Heat-map labels: Yes a) ...
+//! \ingroup qcBasisSet
 // (the basis-usage heat map, D-EMITAT-LOOP spec item 3; user ruling 2026-12-03 "Heat-map labels: Yes a) ... heat map is probably pointless
 // for PW or delta").
 //

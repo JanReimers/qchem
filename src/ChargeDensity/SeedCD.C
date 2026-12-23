@@ -1,4 +1,7 @@
 // File: ChargeDensity/SeedCD.C  Plane-wave (G-space) superposition-of-atomic-densities seed.
+//! \file ChargeDensity/SeedCD.C
+//! \brief Plane-wave (G-space) superposition-of-atomic-densities seed.
+//! \ingroup qcChargeDensity
 //
 // The reciprocal-space twin of NumericCD: the SAD seed for the plane-wave (dcmplx) path.  rho-tilde(G) =
 // Sum_atoms F(Z,|G|) e^{-iG.R} -- the ANALYTIC structure-factor assembly of the per-species radial form

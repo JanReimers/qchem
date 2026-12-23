@@ -1,4 +1,7 @@
 // File: Calculation/Internal/Deck.C  qchem.Deck.Internal: what the deck's implementation units share (D-DECK-SRP, lane A 2026-12-17).
+//! \file Calculation/Internal/Deck.C
+//! \brief qchem.Deck.Internal: what the deck's implementation units share (D-DECK-SRP, lane A 2026-12-17).
+//! \ingroup qchem
 //
 // qchem.Deck's implementation is one Imp unit per job (Imp/DeckJson: the schema; DeckResolve: a structure becomes a material;
 // DeckFiles: the deck and revision files; DeckFactory: Vet, Setup, Prepare, View; DeckRun: Run).  What crosses between them is

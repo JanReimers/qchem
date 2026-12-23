@@ -1,4 +1,7 @@
 // File: Calculation/CoulombRoutePolicy.C  THE MOLECULAR COULOMB-ROUTE HEURISTIC (policy CoulombRoute; lane S 2026-11-27, Q2 follow-up).
+//! \file Calculation/CoulombRoutePolicy.C
+//! \brief THE MOLECULAR COULOMB-ROUTE HEURISTIC (policy CoulombRoute; lane S 2026-11-27, Q2 follow-up).
+//! \ingroup qchem
 //
 // THE RULING (user 2026-11-27, relayed by the controller): ""The memory grows as N⁴" right and right ... so it is very problem dependent,
 // which means emphasizing fixed defaults is folly.  However if we can make a heuristic guess at the fasted route, that is very useful.  It

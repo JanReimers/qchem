@@ -1,4 +1,8 @@
 // File: Calculation/ConditioningVerdictPolicy.C  POLICY ConditioningVerdict: is a GPW run's raster (and its density ball) fine enough for the
+//! \file Calculation/ConditioningVerdictPolicy.C
+//! \brief POLICY ConditioningVerdict: is a GPW run's raster (and its density ball) fine enough for the basis's NEAR-NULL overlap
+//! directions?
+//! \ingroup qchem
 // basis's NEAR-NULL overlap directions?  User ruling 2026-12-17 ("1. yes"; the design: side-session note lane-s-conditioning-verdict-PROPOSAL.md).
 //
 // THE MEASURED QUANTITY.  An orthonormalised near-null direction u of S (eigenvalue λ_u) moves its level by δε_u = ⟨u|ΔH|u⟩/λ_u when H moves

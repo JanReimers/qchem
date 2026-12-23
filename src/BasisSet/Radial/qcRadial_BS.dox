@@ -1,0 +1,15 @@
+/*!
+\defgroup qcRadial_BS qcRadial_BS: radial basis sets for atoms: Gaussian, Slater and B-spline
+\ingroup libraries
+\brief One-centre radial bases for the atom calculations; a member of the \ref qcBasisSet "qcBasisSet" family.
+
+What it holds:
+- Gaussian, Slater and B-spline radial irrep bases and their evaluators;
+- the radial basis factory.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/BasisSet/Radial
+\brief qcRadial_BS: radial basis sets for atoms: Gaussian, Slater and B-spline (library page: \ref qcRadial_BS "qcRadial_BS").
+
+*/

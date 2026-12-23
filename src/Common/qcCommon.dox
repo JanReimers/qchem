@@ -1,0 +1,18 @@
+/*!
+\defgroup qcCommon qcCommon: the run report, timing, threads and small shared utilities
+\ingroup libraries
+\brief The bottom of the library graph: it links no other qchem library, and nearly every library uses it.
+
+What it holds:
+- the run report (`qchem.Reporting`, `qchem.Reporting.Render`): every run records itself as json, and the console is rendered from it (overview: \ref run_report);
+- the timing ledger (`qchem.Timing`) and the worker-thread settings (`qchem.Parallel`);
+- `qchem.Outcome` (a call that can legitimately fail) and `qchem.FaceMissing` (a failed cross-cast, with context);
+- data: the periodic table, json (`qchem.Json`), HDF5 files;
+- small utilities: `FormatGuard`, `InstanceToken`, `SlotMap`, strings, iterators, floating-point traps, diagnostics.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Common
+\brief qcCommon: the run report, timing, threads and small shared utilities (library page: \ref qcCommon "qcCommon").
+
+*/

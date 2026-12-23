@@ -1,11 +1,25 @@
 // File: Common/PeriodicTable.C  The periodic table: reference data per element.
 //! \file
+//! \ingroup qcCommon
 //! \brief qchem.PeriodicTable: per-element reference data read once from src/Common/Data (symbols and valence configurations,
 //! Saito's HF energies, NIST's LDA energies and first-cation configurations, Tatewaki's DHF energies, Bragg-Slater radii, Slater's
 //! alpha and Pauling electronegativities), through \c thePeriodicTable().  Pure data: the oracle printers that compare a run against
 //! it live in qcOracle (CLIapps/Oracle; user ruling 2026-12-22).
 module;
 
+//! \brief qchem.PeriodicTable: per-element reference data (symbols, valence configurations, reference atom energies, radii), read once.
+//! \ingroup qcCommon
+//!
+//! \par Usage
+//! \code
+//! import qchem.PeriodicTable;
+//! const auto& pt = qchem::thePeriodicTable();      // the one shared, immutable table
+//! size_t Z  = pt.GetZ("Fe");                       // 26; 0 for an unknown symbol
+//! std::string s = pt.GetSymbol(8);                 // "O"
+//! double Ehf = pt.GetEnergyHF(Z);                  // Saito's HF energy (Ha), an oracle for the atom tests
+//! std::optional<double> r = pt.GetBraggSlaterRadius(Z);   // bohr; empty where the table has none
+//! \endcode
+//! A \a Z outside the table THROWS (it is a run-time value, so the table checks it at its entry).
 export module qchem.PeriodicTable;
 import std.compat;
 // (no math import: the periodic table is pure data -- string/double -- so qcCommon stays math-free.  The json readers are the Imp's:

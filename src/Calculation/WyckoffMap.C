@@ -1,4 +1,8 @@
 // File: Calculation/WyckoffMap.C
+//! \file Calculation/WyckoffMap.C
+//! \brief qchem::WyckoffMap -- the level-1 SOLID coordinate map (doc/GeometryOptimizationPlan.md §1; OpenWork §2 "Geometry optimization:
+//! imposed relaxation"): q are the FREE Wyckoff parameters of the atoms under the imposed space group, the cell held fixed.
+//! \ingroup qchem
 //
 // qchem::WyckoffMap -- the level-1 SOLID coordinate map (doc/GeometryOptimizationPlan.md §1; OpenWork §2 "Geometry optimization:
 // imposed relaxation"): q are the FREE Wyckoff parameters of the atoms under the imposed space group, the cell held fixed.

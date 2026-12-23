@@ -1,4 +1,7 @@
 // File: LASolver/BlockedSpectrum.C  Each block's overlap spectrum, keyed as the basis's S is (BasisSet stage 3b).
+//! \file LASolver/BlockedSpectrum.C
+//! \brief Each block's overlap spectrum, keyed as the basis's S is (BasisSet stage 3b).
+//! \ingroup qcLASolver
 //
 // User ruling Q6 2026-12-13 ("I agree with your recommendations for Q{4,5,6}", on the BasisSet design note §2b): S is block-diagonal
 // by symmetry, so its eigendecomposition is too, and the basis caches it per block beside S.  Only the PURE part lives here; the

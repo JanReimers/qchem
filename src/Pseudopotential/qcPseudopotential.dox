@@ -1,0 +1,15 @@
+/*!
+\defgroup qcPseudopotential qcPseudopotential: pseudopotentials: GTH, local and separable parts
+\ingroup libraries
+\brief The pseudopotential data and its local and separable (Kleinman-Bylander) parts.
+
+What it holds:
+- GTH potentials and the potential set;
+- the local and separable potentials.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Pseudopotential
+\brief qcPseudopotential: pseudopotentials: GTH, local and separable parts (library page: \ref qcPseudopotential "qcPseudopotential").
+
+*/

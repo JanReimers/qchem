@@ -1,4 +1,8 @@
 // File: Calculation/SCFState.C  An SCF state ON DISK, for every kind of calculation (atom, molecule, solid): what is saved, the
+//! \file Calculation/SCFState.C
+//! \brief An SCF state ON DISK, for every kind of calculation (atom, molecule, solid): what is saved, the fingerprint that decides whether
+//! a later run may start from it, the file framing, and the carry of a density across a moved basis.
+//! \ingroup qchem
 // fingerprint that decides whether a later run may start from it, the file framing, and the carry of a density across a moved basis.
 //
 // V-FACADE-STATE (doc/OOD-SOLID-Cleanup.md; user ruling via lane G 2026-11-02, executed by lane A 2026-11-09): the abstract

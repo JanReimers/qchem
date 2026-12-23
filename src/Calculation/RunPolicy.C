@@ -1,4 +1,7 @@
 // File: Calculation/RunPolicy.C  THE ONE PLACE A RUN'S DEVIATIONS FROM CP2K ARE DECIDED AND NAMED.
+//! \file Calculation/RunPolicy.C
+//! \brief THE ONE PLACE A RUN'S DEVIATIONS FROM CP2K ARE DECIDED AND NAMED.
+//! \ingroup qchem
 //
 // WHY THIS EXISTS (doc/OpenWork.md N5, user 2026-08-25: "there will eventually be a number of CP2K
 // deviations so we will need one env bool (like CP2K_COMPAT) to trigger off").  This tree runs several

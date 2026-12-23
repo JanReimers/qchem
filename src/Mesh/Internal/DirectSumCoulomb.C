@@ -1,4 +1,7 @@
 // File: Mesh/Internal/DirectSumCoulomb.C  The plain Coulomb sum over a mesh's points.
+//! \file Mesh/Internal/DirectSumCoulomb.C
+//! \brief The plain Coulomb sum over a mesh's points.
+//! \ingroup qcMesh
 //
 // The simplest operator that must exist.  It is not the one to use: a Becke mesh is dense at nuclei and sparse between them,
 // which is a poor rule for a singular kernel near each point (TeF₆: J good to about 1e-2 where radial Poisson reaches the

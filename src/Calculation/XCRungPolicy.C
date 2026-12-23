@@ -1,4 +1,8 @@
 // File: Calculation/XCRungPolicy.C  How the uniform XC feed sees the completion rung's pairs: B (pairs onto L0) or C (the rung on a multiple
+//! \file Calculation/XCRungPolicy.C
+//! \brief How the uniform XC feed sees the completion rung's pairs: B (pairs onto L0) or C (the rung on a multiple of L0), a COST choice
+//! between two exact routes, made at setup.
+//! \ingroup qchem
 // of L0), a COST choice between two exact routes, made at setup.
 //
 // THE CHOICE (user ruling 2026-11-26, via the controller: "I think B and C can each be valid in certain circumstances.  I am leaning
@@ -163,6 +167,7 @@ inline BasisSet::Gaussian::XCRungFeed XCRungPolicy(XCRungRoute stated, const Bas
         detail["extraB_overR"]=d.cost.relB; detail["extraC_overR"]=d.cost.relC;
         detail["R_seconds_estimate"]=d.R; detail["extraB_seconds_estimate"]=d.R*d.cost.relB; detail["extraC_seconds_estimate"]=d.R*d.cost.relC;
         detail["kappa"]=kXCRungScatterSecondsPerPoint;
+        qchem::report::AddUnit(detail, "kappa", {"",4});   // the display precision travels with the value (Reporting R4)
     }
     Report("XCRungFeed", std::string("the uniform XC feed sees the completion rung as ")+NameOf(d.feed),
            d.warn ? Verdict::Warn : Verdict::Choose, d.why,

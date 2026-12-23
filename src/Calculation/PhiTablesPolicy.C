@@ -1,4 +1,7 @@
 // File: Calculation/PhiTablesPolicy.C  How the δ fit holds its per-k orbital tables on the XC mesh: a memory-vs-speed choice, made at setup.
+//! \file Calculation/PhiTablesPolicy.C
+//! \brief How the δ fit holds its per-k orbital tables on the XC mesh: a memory-vs-speed choice, made at setup.
+//! \ingroup qchem
 //
 // THE CHOICE (lane S 2026-11-19; user via the controller, the FINAL SHAPE in the design note).  The δ fit needs \f$\Phi^k_{gi}=\chi^k_i(r_g)\f$
 // for every k-block.  Two realizations give the SAME numbers (the image record is the dense table bit for bit; the contractions agree to

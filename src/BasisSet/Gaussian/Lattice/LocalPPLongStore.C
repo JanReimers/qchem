@@ -1,4 +1,8 @@
 // File: BasisSet/Gaussian/Lattice/LocalPPLongStore.C  THE POINT'S LOCAL-PP LONG MATRICES, shared by every GPW basis over one molecular
+//! \file BasisSet/Gaussian/Lattice/LocalPPLongStore.C
+//! \brief THE POINT'S LOCAL-PP LONG MATRICES, shared by every GPW basis over one molecular basis at one geometry whose V_loc long assembly
+//! is the same (GridOwnershipDesign S3, lane S 2026-12-22).
+//! \ingroup qcGaussian_BS
 // basis at one geometry whose V_loc long assembly is the same (GridOwnershipDesign S3, lane S 2026-12-22).
 //
 // WHY.  The raster pilot builds a fresh GPW basis for each reference and each raised round (18 on the LiCoO2 k222 census deck), and each

@@ -1,4 +1,7 @@
 // File: BasisSet/PointCoulombIntegrals.C  The abstract face a point set's Coulomb integrals are asked through.
+//! \file BasisSet/PointCoulombIntegrals.C
+//! \brief The abstract face a point set's Coulomb integrals are asked through.
+//! \ingroup qcBasisSet
 //
 // Its own module (V-RUNOPTIONS-BLAST (c), lane A 2026-12-16): it lived in qchem.BasisSet.CoulombDeltaFit_IBS, whose concrete class
 // re-exports BasisCache for its constructor, so the δ density fitter -- which needs only this face -- rebuilt on every BasisCache

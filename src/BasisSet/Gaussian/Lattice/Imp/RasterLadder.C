@@ -326,7 +326,8 @@ std::vector<GpwRasterLadder::Decision> GpwRasterLadder::Decisions() const
     out.push_back({"LadderDensityBall", "L0 at Ecut "+num(itsL0Ecut)+" Ha",
                    stated ? "densityEcut as stated"
                           : "cutoffFactor "+num(itsInputs.cutoffFactor)+" x alpha_max "+num(amax)+" (the basis's tightest exponent at its resolution eps)",
-                   {{"cutoffFactor",itsInputs.cutoffFactor},{"densityEcut",itsInputs.densityEcut},{"alphaMax",amax},{"ecutL0",itsL0Ecut}}});
+                   {{"cutoffFactor",itsInputs.cutoffFactor},{"densityEcut",itsInputs.densityEcut},{"alphaMax",amax},{"ecutL0",itsL0Ecut}},
+                   {{"cutoffFactor",{"",3}},{"densityEcut",{"Ha",6}}}});
     // 2. THE COMPLETION LEVEL: where the density's top |G| layer is, beside the ball stated.
     {
         Decision d{"LadderCompletionLevel", "", "", {{"statedBall",stated ? itsInputs.densityEcut : itsInputs.cutoffFactor},{"ecutL0",itsL0Ecut},
@@ -558,8 +559,8 @@ void GpwRasterLadder::ReportGrids(const Symmetry::StarGroup* group) const
     rpt::Set("densityEcut",  { {"value", statedEcut ? itsInputs.densityEcut : itsInputs.cutoffFactor * itsAlphaMax}, {"source", statedEcut ? "stated" : "floor"} });
     // The floor under its OWN name, stated or not (OpenWork "The grids report prints the AUTO floor under the name densityEcut", 2026-11-14):
     // a stated value is judged against it (the under-resolution warning), so a reader of the report sees both numbers the judgement used.
-    rpt::Set("densityEcutFloor", itsInputs.cutoffFactor * itsAlphaMax);
-    rpt::Set("cutoffFactor", itsInputs.cutoffFactor);
+    rpt::Set("densityEcutFloor", itsInputs.cutoffFactor * itsAlphaMax, rpt::Unit{"Ha",6});
+    rpt::Set("cutoffFactor", itsInputs.cutoffFactor, rpt::Unit{"",3});
     rpt::Set("raster",       { {"x", itsTol.rasterX}, {"vlocX", itsTol.vlocRasterX}, {"xcX", itsTol.xcRasterX} });   // the demands (0 = the ball's own)
     // THE PAIR RULE: the RIGOROUS bound (SpectralReach: a pair of exponent p and degree L goes to ecut >= 2 p t_L(eps), t_0 = ln(1/eps)), the CALIBRATED eps it is evaluated
     // at (kPairRoutingEps, its measurement record there, or a stated value), and the FIELD FLOOR (a separate piece, only when V_xc rides
@@ -584,7 +585,8 @@ void GpwRasterLadder::ReportGrids(const Symmetry::StarGroup* group) const
         }
         rpt::Set("pairRule", rule);
     }
-    rpt::Set("rungGate",     { {"relCutoffSafety", itsRelCutoffSafety}, {"C", itsTol.rungGateC}, {"ecut", RungGateEcut(itsRelCutoffSafety, itsTol.rungGateC, itsAlphaMax)} });
+    rpt::Set("rungGate",     rpt::WithUnits({ {"relCutoffSafety", itsRelCutoffSafety}, {"C", itsTol.rungGateC}, {"ecut", RungGateEcut(itsRelCutoffSafety, itsTol.rungGateC, itsAlphaMax)} },
+                                            {{"ecut",{"Ha",6}}}));
     rpt::Set("routing",      itsRelFieldSharp>=0.0 ? "HartreeOnly" : "HartreeXC");   // field-sharpness routing policy
     rpt::Set("routingBeta",  itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*itsAlphaMax);
     if (!itsGrid) return;                                              // DFT tier off: no grids
@@ -604,6 +606,7 @@ void GpwRasterLadder::ReportGrids(const Symmetry::StarGroup* group) const
         row["level"] = (long)L;
         row["N"]     = { N.x, N.y, N.z };
         row["ecut"]  = lv.Ecut();
+        rpt::AddUnit(row, "ecut", {"Ha",6});
         row["nG"]    = (long)lv.size();
         {   // the alias exponent this level DELIVERS at the tightest pair the rule can route to it (C2 step 3: >= the demand)
             const double GN=RasterNyquist(N, itsCell);
@@ -618,7 +621,7 @@ void GpwRasterLadder::ReportGrids(const Symmetry::StarGroup* group) const
     if (fold)
         rpt::Set("GstarFold", { { "ops", (long)group->size() },
                                 { "activeOn", "static local-PP sweeps (T1); per-iteration G fields unfolded" } });
-    rpt::Set("localPP", { { "kappa", itsTol.localPPRelCutoff } });
+    rpt::Set("localPP", rpt::WithUnits({ { "kappa", itsTol.localPPRelCutoff } }, {{"kappa",{"",4}}}));
     // the V_loc long routing tolerance that RUNS, and where it came from (MakeLocalPPLong's rule)
     rpt::json ve = { { "value",  VlocEps(itsTol) },
                      { "source", itsTol.VlocEpsDerived() ? "derived" : itsTol.vlocEps>0.0 ? "stated" : "no-target fallback" } };

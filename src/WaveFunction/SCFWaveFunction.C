@@ -1,4 +1,7 @@
 // File: SCFWaveFunction.C  The SCF-driver face of a wave function.
+//! \file WaveFunction/SCFWaveFunction.C
+//! \brief The SCF-driver face of a wave function.
+//! \ingroup qcWaveFunction
 //
 // Interface Segregation: WaveFunction is the const, queryable "what is the electronic state"
 // interface that every client uses (testers, persistence, future property/post-HF code).

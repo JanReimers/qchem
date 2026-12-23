@@ -1,4 +1,7 @@
 // File: LASolver/Internal/LASolverLapack.C  Concrete eigen/SVD/Cholesky LASolver implementations.
+//! \file LASolver/Internal/LASolverLapack.C
+//! \brief Concrete eigen/SVD/Cholesky LASolver implementations.
+//! \ingroup qcLASolver
 export module qchem.LASolver.Internal.Lapack;
 import std.compat;
 export import qchem.LASolver;

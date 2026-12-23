@@ -1,4 +1,7 @@
 // File: Symmetry/Lattice_3D/BlochOperationRep.C  A crystal op {W|tau} on a BLOCH orbital basis (doc/KAxisPlan.md P4).
+//! \file Symmetry/Lattice_3D/BlochOperationRep.C
+//! \brief A crystal op {W|tau} on a BLOCH orbital basis (doc/KAxisPlan.md P4).
+//! \ingroup qcSymmetry
 //
 // The lattice sibling of Molecule::BuildOperationRep: the same LMultiplet permutation x per-LMultiplet angular rep x per-component
 // normalisation, plus what a crystal adds -- the image centre wraps back into the stored cell by a lattice vector t, and

@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Internal/Wigner3j.C  Compile-time Wigner 3j symbols (home-grown).
+//! \file BasisSet/Radial/Evaluators/Internal/Wigner3j.C
+//! \brief Compile-time Wigner 3j symbols (home-grown).
+//! \ingroup qcRadial_BS
 //
 // The Wigner 3j / Clebsch-Gordan symbols for the angular ERI integrals are computed from the Racah single-
 // sum formula -- no wignerSymbols submodule, no runtime "Initializing..." pass, no mutable global table.

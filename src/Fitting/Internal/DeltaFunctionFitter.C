@@ -1,4 +1,7 @@
 // File: Fitting/Internal/DeltaFunctionFitter.C  Scalar fitter on a DELTA (identity) fit basis.
+//! \file Fitting/Internal/DeltaFunctionFitter.C
+//! \brief Scalar fitter on a DELTA (identity) fit basis.
+//! \ingroup qcFitting
 //
 // The third scalar fitter, and the one that makes the delta representation Liskov-substitutable with the
 // other two: the XC term now obtains a fitter from the same Factory, calls the same DoFit/Overlap, and

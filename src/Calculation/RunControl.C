@@ -1,4 +1,7 @@
 // File: Calculation/RunControl.C  Commands to a RUNNING calculation: stop, save-and-stop, checkpoint, change the thread count.
+//! \file Calculation/RunControl.C
+//! \brief Commands to a RUNNING calculation: stop, save-and-stop, checkpoint, change the thread count.
+//! \ingroup qchem
 //
 // OpenWork "Run control: commands to a running calculation" (user 2026-11-01, re-asked 2026-11-25: "it would still be nice to have a way
 // to send signals to rundeck: 1) change thread count, 2) stop and save after the next iter completes").  Design: the lane G note

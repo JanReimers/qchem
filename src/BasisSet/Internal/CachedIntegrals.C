@@ -1,4 +1,7 @@
 // File: BasisSet/Internal/CachedIntegrals.C  The cached fit metric and 3-centre accessors, read through a block's CacheSlot.
+//! \file BasisSet/Internal/CachedIntegrals.C
+//! \brief The cached fit metric and 3-centre accessors, read through a block's CacheSlot.
+//! \ingroup qcBasisSet
 //
 // D-BASISCACHE-FANIN (the user's ruling 2026-11-18, option (a)): the faces declare these Gets pure virtual and never see the cache; a
 // family lists the mixin beside the family mixin that supplies the matching Make* (see Internal/CacheSlot.C).

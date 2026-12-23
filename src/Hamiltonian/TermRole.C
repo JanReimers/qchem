@@ -1,4 +1,7 @@
 // File: Hamiltonian/TermRole.C  What a Hamiltonian term IS, in physics: the closed list of roles a term plays.
+//! \file Hamiltonian/TermRole.C
+//! \brief What a Hamiltonian term IS, in physics: the closed list of roles a term plays.
+//! \ingroup qcHamiltonian
 export module qchem.Hamiltonian.TermRole;
 import std.compat;
 

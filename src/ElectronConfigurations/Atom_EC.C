@@ -1,4 +1,7 @@
 // File: ElectronConfigurations/Atom_EC.C  Electron configuration for atoms.
+//! \file ElectronConfigurations/Atom_EC.C
+//! \brief Electron configuration for atoms.
+//! \ingroup qcElConfig
 module;
 #include "forward.H"
 

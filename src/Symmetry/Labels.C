@@ -1,4 +1,5 @@
 //! \file Symmetry/Labels.C
+//! \ingroup qcSymmetry
 //! \brief The display labels of the angular quantum numbers: l as a spectroscopic letter, j as a half-integer, an occupation count as
 //! a superscript.  CHECKED: a value outside what the label can spell throws, where the raw arrays these replace read past their end.
 //!

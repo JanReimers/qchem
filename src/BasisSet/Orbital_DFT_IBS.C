@@ -1,4 +1,7 @@
 // File: BasisSet/Orbital_DFT_IBS.C  Interface for a Density Functional Theory (DFT) Orbital Irrep Basis Set.
+//! \file BasisSet/Orbital_DFT_IBS.C
+//! \brief Interface for a Density Functional Theory (DFT) Orbital Irrep Basis Set.
+//! \ingroup qcBasisSet
 module;
 export module qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.BasisSet.IrrepBasisSet;

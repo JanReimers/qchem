@@ -1,4 +1,7 @@
 // File: Mesh/Integrator.C  MatrixForward / MatrixAdjoint -- the two halves of a density-matrix <-> operator
+//! \file Mesh/Integrator.C
+//! \brief MatrixForward / MatrixAdjoint -- the two halves of a density-matrix <-> operator assembly, and the dense realization of both.
+//! \ingroup qcMesh
 // assembly, and the dense realization of both.
 //
 // ★ WHY A CLASS AND NOT TWO FREE FUNCTIONS (user, 2026-09-08).

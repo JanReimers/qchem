@@ -1,4 +1,8 @@
 // File: Response/Response.C  qchem.Response -- the linear-response library's front door, and the ADAPTERS
+//! \file Response/Response.C
+//! \brief qchem.Response -- the linear-response library's front door, and the ADAPTERS from a converged Bloch wave function to the
+//! library's own vocabulary (doc/LinearResponsePlan.md, stage R0).
+//! \ingroup qcResponse
 // from a converged Bloch wave function to the library's own vocabulary (doc/LinearResponsePlan.md, stage R0).
 //
 // The Reference and the probes are built from VALUES (ReferenceBlock, amplitude matrices) so a unit test can

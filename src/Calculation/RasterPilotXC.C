@@ -1,4 +1,8 @@
 // File: Calculation/RasterPilotXC.C  The raster pilot's demand rule for the UNIFORM XC term (lane A, 2026-11-25/26; OpenWork "the raster
+//! \file Calculation/RasterPilotXC.C
+//! \brief The raster pilot's demand rule for the UNIFORM XC term (lane A, 2026-11-25/26; OpenWork "the raster pilot never weighs a bigger
+//! ball against a finer raster, and its XC demand underestimates every jump").
+//! \ingroup qchem
 // pilot never weighs a bigger ball against a finer raster, and its XC demand underestimates every jump").
 //
 // v_xc[rho] on the uniform route is sampled on ladder level L0, so the XC term's QUADRATURE error is L0's: xcRasterX, booked at L0's

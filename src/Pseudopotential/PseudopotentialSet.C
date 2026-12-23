@@ -1,4 +1,8 @@
 // File: Pseudopotential/PseudopotentialSet.C  A NAMED pseudopotential choice: for each element, which valence variant (q) of the
+//! \file Pseudopotential/PseudopotentialSet.C
+//! \brief A NAMED pseudopotential choice: for each element, which valence variant (q) of the GTH database the run uses, for which
+//! functional.
+//! \ingroup qcPseudopotential
 // GTH database the run uses, for which functional.
 //
 // WHY IT EXISTS (doc/CalcNetworkReview.md §4, option D).  The choice of pseudopotential is made ONCE per run, by the run setup, and

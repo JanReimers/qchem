@@ -1,4 +1,7 @@
 // File: ElectronConfigurations/Crystal_EC.C  Electron configuration for a crystal (Bloch) calculation.
+//! \file ElectronConfigurations/Crystal_EC.C
+//! \brief Electron configuration for a crystal (Bloch) calculation.
+//! \ingroup qcElConfig
 export module qchem.ElectronConfiguration.Crystal;
 import std.compat;
 export import qchem.ElectronConfiguration;

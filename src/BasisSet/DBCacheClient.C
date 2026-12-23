@@ -1,4 +1,7 @@
 // File: BasisSet/DBCacheClient.C  The integral cache's KEY CONTRACT -- what a basis promises the cache.
+//! \file BasisSet/DBCacheClient.C
+//! \brief The integral cache's KEY CONTRACT -- what a basis promises the cache.
+//! \ingroup qcBasisSet
 //
 // V1.20d: this struct is implemented by the PUBLIC face IrrepBasisSet_IDs, so it is public vocabulary and
 // must not live in an .Internal. module (CLAUDE.md: never re-export an Internal module from a public one).

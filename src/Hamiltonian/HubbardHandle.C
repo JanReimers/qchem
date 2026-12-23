@@ -1,4 +1,7 @@
 // File: Hamiltonian/HubbardHandle.C  The run's handle on its +U term: the projectors (read), the writes, and ACBN0's estimator.
+//! \file Hamiltonian/HubbardHandle.C
+//! \brief The run's handle on its +U term: the projectors (read), the writes, and ACBN0's estimator.
+//! \ingroup qcHamiltonian
 //
 // WHY A HANDLE, NOT HUB ACCESSORS (user ruling 2026-12-12, via the controller: "I agree on the factory returns the Hamiltonian plus an
 // optional HubbardHandle. I think the same pattern applies to MakeACBN0Estimator.").  The +U capabilities were three accessors on the

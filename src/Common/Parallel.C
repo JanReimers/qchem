@@ -1,4 +1,5 @@
 //! \file Common/Parallel.C
+//! \ingroup qcCommon
 //! \brief The ONE opt-in worker-thread count, shared by every parallel region.
 //!
 //! The GPW pair loops (PG_Cart_MnD::NR_Evaluator::PairThreads) established the project's threading
@@ -16,6 +17,21 @@
 //! A caller that partitions by OUTPUT ELEMENT (each element still accumulated in one thread, in the
 //! serial order) is bit-identical at any thread count; one that partitions a REDUCTION is not, and
 //! must say so where it does it.
+
+//! \brief qchem.Parallel: the one worker-thread count every parallel region reads, its RAII scope, and the outer/inner loop split.
+//! \ingroup qcCommon
+//!
+//! \par Usage
+//! \code
+//! import qchem.Parallel;
+//! // An inner region (pairs, points): 1 thread inside an outer-loop item, else WorkerThreads().
+//! #pragma omp parallel for schedule(static) num_threads(qchem::InnerThreads())
+//! for (size_t i = 0; i < n; i++) out[i] = f(i);
+//! // An outer loop over independent items; each writes only its own slot, so the result is bit-identical to serial:
+//! qchem::OuterFor(pairs.size(), [&](size_t i) { slots[i] = Build(pairs[i]); });
+//! // A run's thread counts, for its lifetime (a deck's "threads"):
+//! const qchem::ScopedWorkerThreads threads(spec.threads);
+//! \endcode
 export module qchem.Parallel;
 import std.compat;
 

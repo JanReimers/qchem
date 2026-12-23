@@ -1,3 +1,5 @@
+//! \file BasisSet/Gaussian/PG_Cart/BasisSet.C
+//! \ingroup qcGaussian_BS
 // File BasisSet/Gaussian/PG_Cart/BasisSet.C
 export module qchem.BasisSet.Gaussian.PG_Cart;
 import std.compat;

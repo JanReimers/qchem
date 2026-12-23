@@ -1,4 +1,8 @@
 // File: Optimize/TrustRegion.C  The trust radius every no-line-search stepper shares, with the noise rules of
+//! \file Optimize/TrustRegion.C
+//! \brief The trust radius every no-line-search stepper shares, with the noise rules of doc/Records/VOptimizeDIP_Design.md §4 in ONE place
+//! (so BFGS-RFO and L-BFGS judge a rise identically: the LSP pair of §8 step 3).
+//! \ingroup qcOptimize
 // doc/Records/VOptimizeDIP_Design.md §4 in ONE place (so BFGS-RFO and L-BFGS judge a rise identically: the LSP pair of §8 step 3).
 //
 //   RULE 1: only a rise beyond the noise (δ(here) + δ(there)) is a rise.  It rejects the step and cuts the radius x 1/4; a radius cut

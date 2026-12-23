@@ -1,4 +1,8 @@
 // File: Calculation/RasterPilotBall.C  The raster pilot's density-ball CLIMB at a fixed D (lane B, 2026-12-04; OpenWork "The ball-first
+//! \file Calculation/RasterPilotBall.C
+//! \brief The raster pilot's density-ball CLIMB at a fixed D (lane B, 2026-12-04; OpenWork "The ball-first Hartree raster on LiCoO2: bank
+//! the saving"; design side-session-notes/.../laneB-ball-policy-DESIGN.md, controller-ruled B1 + B2).
+//! \ingroup qchem
 // Hartree raster on LiCoO2: bank the saving"; design side-session-notes/.../laneB-ball-policy-DESIGN.md, controller-ruled B1 + B2).
 //
 // The density ball (the auto cutoffFactor C, the Hartree term's G-space quadrature) is judged each pilot round by the Hartree term against a

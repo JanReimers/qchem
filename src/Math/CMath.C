@@ -1,4 +1,7 @@
 // File: Common/CMath.C  The <cmath> leaf: std math functions + the cheap stable numeric primitives.
+//! \file Math/CMath.C
+//! \brief The \<cmath\> leaf: std math functions + the cheap stable numeric primitives.
+//! \ingroup qcMath
 // (Imported by code INSIDE the math library; outside code imports the qchem.Math umbrella instead.)
 module;
 export module qchem.CMath;

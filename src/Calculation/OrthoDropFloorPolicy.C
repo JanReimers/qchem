@@ -1,4 +1,8 @@
 // File: Calculation/OrthoDropFloorPolicy.C  POLICY OrthoDropFloor: the overlap eigenvalue floor lambda_min below which a run's frames drop
+//! \file Calculation/OrthoDropFloorPolicy.C
+//! \brief POLICY OrthoDropFloor: the overlap eigenvalue floor lambda_min below which a run's frames drop near-null directions, per spatial
+//! block, for every kind.
+//! \ingroup qchem
 // near-null directions, per spatial block, for every kind.
 //
 // User rulings 2026-12-19 (OpenWork §3 "The orthogonalisation's drop is a LIBRARY HEURISTIC, not a policy-chosen λ_min"): "the drop should

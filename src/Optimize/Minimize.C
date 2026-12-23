@@ -1,4 +1,8 @@
 // File: Optimize/Minimize.C  The minimizer: an ask/tell STEPPER per algorithm, a STOPPING RULE from the client, and the \c Minimize
+//! \file Optimize/Minimize.C
+//! \brief The minimizer: an ask/tell STEPPER per algorithm, a STOPPING RULE from the client, and the \c Minimize driver between them
+//! (V-OPTIMIZE-DIP, doc/Records/VOptimizeDIP_Design.md §2-§4; user ruling 2026-11-09, decisions 3 and 4).
+//! \ingroup qcOptimize
 // driver between them (V-OPTIMIZE-DIP, doc/Records/VOptimizeDIP_Design.md §2-§4; user ruling 2026-11-09, decisions 3 and 4).
 //
 // WHY A STEPPER.  Each algorithm is written ONCE as ask/tell: \c Propose a step from where it stands, be \c Told what the cost said at

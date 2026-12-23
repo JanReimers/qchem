@@ -1,4 +1,8 @@
 // File: BasisSet/Gaussian/Lattice/SeparablePPStore.C  THE RUN'S SEPARABLE-PP (KB) MATRICES, shared by every GPW basis over one molecular
+//! \file BasisSet/Gaussian/Lattice/SeparablePPStore.C
+//! \brief THE RUN'S SEPARABLE-PP (KB) MATRICES, shared by every GPW basis over one molecular basis at one geometry (OpenWork row 288, lane
+//! S 2026-12-16).
+//! \ingroup qcGaussian_BS
 // basis at one geometry (OpenWork row 288, lane S 2026-12-16).
 //
 // WHY.  The raster pilot builds REFERENCE bases over the run's molecular basis at the run's geometry (raised rasters, a bigger ball, a

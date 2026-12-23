@@ -1,4 +1,7 @@
 // File: Structure/Lattice_3D/SymmetrizeMesh.C  Symmetry folding of quadrature meshes (T2 groundwork).
+//! \file Structure/Lattice_3D/SymmetrizeMesh.C
+//! \brief Symmetry folding of quadrature meshes (T2 groundwork).
+//! \ingroup qcStructure
 //
 // doc/SymmetryUpgradePlan.md §2a: qcSymmetry owns the FOLD (a pure partition over primitive vectors);
 // the Mesh-typed convenience lives CLIENT-side.  It sits HERE, in qcStructure, where Mesh and Symmetry

@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Lattice/CellImages.C  The GPW lattice-image MODE, on its own.
+//! \file BasisSet/Gaussian/Lattice/CellImages.C
+//! \brief The GPW lattice-image MODE, on its own.
+//! \ingroup qcGaussian_BS
 //
 // A two-value enum that the GPW factory takes as an argument and the run options and setups carry.  It lives apart from GPW_IBS so a
 // client that only names the mode does not import the concrete GPW basis: Lattice.BasisSet re-exported all of GPW_IBS for this enum

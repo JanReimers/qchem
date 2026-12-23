@@ -1,4 +1,7 @@
 // File: SCFParams.C Parameters used for controling SCF iteration and convergence.
+//! \file SCFIterator/SCFParams.C
+//! \brief Parameters used for controling SCF iteration and convergence.
+//! \ingroup qchem
 export module qchem.SCFParams;
 import std.compat;
 export import qchem.Smearing;   // SCFParams::Smearing(): the occupation function a smeared stage fills with

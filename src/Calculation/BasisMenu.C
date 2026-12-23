@@ -1,4 +1,7 @@
 // File: Calculation/BasisMenu.C  Which orbital bases a structure admits: the menu a front end offers, as facts it can sort.
+//! \file Calculation/BasisMenu.C
+//! \brief Which orbital bases a structure admits: the menu a front end offers, as facts it can sort.
+//! \ingroup qchem
 //
 // The user, 2026-11-21: "for a single atom structure the user should automatically see only atom friendly orbital basis sets in the
 // drop down menu.  The GUI cannot be structure neutral, but this particular aspect is on track to be that."  So a front end ASKS

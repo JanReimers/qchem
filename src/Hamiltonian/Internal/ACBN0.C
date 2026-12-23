@@ -1,4 +1,8 @@
 // File: Hamiltonian/Internal/ACBN0.C  ACBN0 -- (U-bar, J-bar) per Hubbard manifold from OUR OWN bare on-site
+//! \file Hamiltonian/Internal/ACBN0.C
+//! \brief ACBN0 -- (U-bar, J-bar) per Hubbard manifold from OUR OWN bare on-site two-electron integrals and a RENORMALISED density matrix
+//! (Agapito, Curtarolo, Buongiorno Nardelli, PRX 5, 011006 (2015), arXiv:1406.3259; doc/OpenWork.md step 5 increment 3; pin 23).
+//! \ingroup qcHamiltonian
 // two-electron integrals and a RENORMALISED density matrix (Agapito, Curtarolo, Buongiorno Nardelli, PRX 5,
 // 011006 (2015), arXiv:1406.3259; doc/OpenWork.md step 5 increment 3; pin 23).
 //

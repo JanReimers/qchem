@@ -1,4 +1,7 @@
 // File: Symmetry/Group.C  The Group face: ONE vocabulary for every group the symmetry chain H ⊆ G_ρ ⊆ Go ∩ G_Ven compares.
+//! \file Symmetry/Group.C
+//! \brief The Group face: ONE vocabulary for every group the symmetry chain H ⊆ G_ρ ⊆ Go ∩ G_Ven compares.
+//! \ingroup qcSymmetry
 //
 // Design: lane H's Group-face note (side-session notes, 2026-11-19), ruled by the user 2026-11-19 ("1-7) Agree with all of your
 // recommendations"; face comments: ONE name `Contains` for a generator and for a group; no public generator list).  This is

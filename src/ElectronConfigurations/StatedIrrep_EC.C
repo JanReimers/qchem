@@ -1,4 +1,7 @@
 // File: ElectronConfigurations/StatedIrrep_EC.C  Occupations STATED per irrep and spin, held through the SCF.
+//! \file ElectronConfigurations/StatedIrrep_EC.C
+//! \brief Occupations STATED per irrep and spin, held through the SCF.
+//! \ingroup qcElConfig
 export module qchem.ElectronConfiguration.StatedIrrep;
 import std.compat;
 export import qchem.ElectronConfiguration;

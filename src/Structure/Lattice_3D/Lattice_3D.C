@@ -1,4 +1,7 @@
 // File: Structure/Lattice_3D/Lattice_3D.C Define a 3D infinite lattice.
+//! \file Structure/Lattice_3D/Lattice_3D.C
+//! \brief Define a 3D infinite lattice.
+//! \ingroup qcStructure
 export module qchem.Lattice_3D;
 import std.compat;
 export import qchem.Structure;

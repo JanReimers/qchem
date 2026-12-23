@@ -1,4 +1,7 @@
 // File: Orbitals/Types.C  Define types used throughout the Orbitals module.
+//! \file Orbitals/Types.C
+//! \brief Define types used throughout the Orbitals module.
+//! \ingroup qcOrbitals
 module;
 
 export module qchem.Orbitals.Types;

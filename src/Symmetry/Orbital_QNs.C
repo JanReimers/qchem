@@ -1,4 +1,7 @@
 // File: Orbital_QNs.C  Encapsulate and sort a group of QNs associated with Atom/Molecule/LAttice orbitals.
+//! \file Symmetry/Orbital_QNs.C
+//! \brief Encapsulate and sort a group of QNs associated with Atom/Molecule/LAttice orbitals.
+//! \ingroup qcSymmetry
 export module qchem.Symmetry.Orbital;
 import std.compat;
 export import qchem.Symmetry.Irrep;

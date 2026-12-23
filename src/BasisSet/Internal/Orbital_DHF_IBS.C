@@ -1,4 +1,7 @@
 // File: BasisSet/Orbital_DHF_IBS.C Interface for a Dirac-Hartree-Fock (HF) Orbital Irrep Basis Set.
+//! \file BasisSet/Internal/Orbital_DHF_IBS.C
+//! \brief Interface for a Dirac-Hartree-Fock (HF) Orbital Irrep Basis Set.
+//! \ingroup qcBasisSet
 module;
 #include <cassert>
 #include "forward.H"

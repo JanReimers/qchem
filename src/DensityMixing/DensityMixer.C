@@ -1,4 +1,7 @@
 // File: DensityMixer.C  The DENSITY-FACE of SCF convergence (doc/SCFStrategyPlan.md).
+//! \file DensityMixing/DensityMixer.C
+//! \brief The DENSITY-FACE of SCF convergence (doc/SCFStrategyPlan.md).
+//! \ingroup qcDensityMixing
 //
 // A density mixer folds a freshly diagonalised density (rho_out) into the running one (rho_in) and returns
 // the convergence gate ‖Δρ‖.  It is one of the four SCF role-seams: the SCFIterator owns the density

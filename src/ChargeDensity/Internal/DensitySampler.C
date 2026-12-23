@@ -1,4 +1,8 @@
 // File: ChargeDensity/Internal/DensitySampler.C  The two concrete sampling strategies behind
+//! \file ChargeDensity/Internal/DensitySampler.C
+//! \brief The two concrete sampling strategies behind `qchem.ChargeDensity.DensitySampler`, plus the helper both implementation units
+//! share.
+//! \ingroup qcChargeDensity
 // `qchem.ChargeDensity.DensitySampler`, plus the helper both implementation units share.
 //
 // INTERNAL, deliberately: a client asks `MakeDensitySampler` which strategy fits its fit basis and holds the

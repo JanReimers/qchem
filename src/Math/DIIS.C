@@ -1,4 +1,7 @@
 // File: DIIS.C  Pulay's DIIS bordered-system solve — the shared extrapolator engine.
+//! \file Math/DIIS.C
+//! \brief Pulay's DIIS bordered-system solve — the shared extrapolator engine.
+//! \ingroup qcMath
 //
 // DIIS (Direct Inversion of the Iterative Subspace): P. Pulay, Chem. Phys. Lett. 73, 393 (1980);
 // P. Pulay, J. Comput. Chem. 3, 556 (1982).  This is the ONE paper-faithful engine that serves BOTH

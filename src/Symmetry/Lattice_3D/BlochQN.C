@@ -1,4 +1,7 @@
 // File: Symmetry/Lattice_3D/BlochQN.C  A Quantum Number translational symmetry, i.e. a wave vector.
+//! \file Symmetry/Lattice_3D/BlochQN.C
+//! \brief A Quantum Number translational symmetry, i.e.
+//! \ingroup qcSymmetry
 export module qchem.Symmetry.Lattice_3D.BlochQN;
 import std.compat;
 export import qchem.Types;

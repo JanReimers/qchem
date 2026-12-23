@@ -1,4 +1,7 @@
 // File: Cache3.C  Cache object based on three unsigned integer indices.
+//! \file BasisSet/Internal/Cache3.C
+//! \brief Cache object based on three unsigned integer indices.
+//! \ingroup qcBasisSet
 //
 // The 3-index sibling of Cache2/Cache4.  For molecules it caches the 3-centre Hermite block
 // (GaussianH3) used by the DFT Overlap3C path, keyed by the primitive triple -- the analogue of

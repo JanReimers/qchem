@@ -1,4 +1,8 @@
 // File: Hamiltonian/Model.C  The Hamiltonian MODEL vocabulary and its admission rules: which model, which functional, which +U
+//! \file Hamiltonian/Model.C
+//! \brief The Hamiltonian MODEL vocabulary and its admission rules: which model, which functional, which +U manifolds, which dispersion
+//! term, and whether a (structure x fit x point set) cell is admissible.
+//! \ingroup qcHamiltonian
 // manifolds, which dispersion term, and whether a (structure x fit x point set) cell is admissible.
 //
 // Split out of qchem.Hamiltonian.Factory (CleanCode D-BUILD-BLAST, lane B 2026-12-12; name: controller).  The policy layer (Policy,

@@ -1,4 +1,7 @@
 // File: BasisSet/Internal/PairWeightTable.C  A walk's WHOLE weight table, for kernels that contract a dense matrix.
+//! \file BasisSet/Internal/PairWeightTable.C
+//! \brief A walk's WHOLE weight table, for kernels that contract a dense matrix.
+//! \ingroup qcBasisSet
 //
 // INTERNAL to the BasisSet family (CLAUDE.md: no .Internal. import across a library boundary).  For a block that is its own parent (a
 // raw molecular block, a plane-wave block) the whole table IS the block's D, so exporting it beside the PairWeights face would be a door

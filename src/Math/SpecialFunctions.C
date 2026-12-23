@@ -1,4 +1,7 @@
 // File: Math/SpecialFunctions.C  Special functions (spherical Bessel, Legendre) returning rvec_t.
+//! \file Math/SpecialFunctions.C
+//! \brief Special functions (spherical Bessel, Legendre) returning rvec_t.
+//! \ingroup qcMath
 //
 // These live in their own module rather than qchem.Math because they return rvec_t: qchem.Math is
 // below qchem.Types in the module DAG (qchem.Vector3D re-imports qchem.Math, qchem.Types imports

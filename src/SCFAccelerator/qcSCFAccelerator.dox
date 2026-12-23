@@ -1,0 +1,15 @@
+/*!
+\defgroup qcSCFAccelerator qcSCFAccelerator: SCF accelerators: DIIS, GDM and their hand-offs
+\ingroup libraries
+\brief What moves the SCF from one iterate to the next: the accelerator face, its factory, and the hand-off between rungs.
+
+What it holds:
+- `qchem.SCFAccelerator` and its factory;
+- the [F,D] floor estimate, the hand-off.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/SCFAccelerator
+\brief qcSCFAccelerator: SCF accelerators: DIIS, GDM and their hand-offs (library page: \ref qcSCFAccelerator "qcSCFAccelerator").
+
+*/

@@ -1,4 +1,7 @@
 // File: Symmetry/OperationRep.C  Representation of an orthogonal operation on a whole AO basis.
+//! \file Symmetry/Molecule/OperationRep.C
+//! \brief Representation of an orthogonal operation on a whole AO basis.
+//! \ingroup qcSymmetry
 //
 // The angular-agnostic "whole-basis" layer above the per-LMultiplet reps: it combines the center
 // permutation (an LMultiplet's center C -> R C, matched by lMultipletType) with each LMultiplet's own angular rep --

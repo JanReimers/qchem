@@ -1,4 +1,10 @@
 // File: Calculation/AtomSetup.C
+//! \file Calculation/AtomSetup.C
+//! \brief qchem::AtomSetup -- THE RUN SETUP of a radial-atom calculation (V-FACADE-PARITY P1, user ruling R3 2026-11-17: "OK Yes we need
+//! AtomSetup even if it seems trivial"), the twin of MoleculeSetup and SolidSetup: the options as asked, and every decision RESOLVED from
+//! them ONCE -- the atom's view of the options, the accelerator by name (an unknown one REFUSED, where the atom used to run DIIS silently),
+//! its engage gate, the seed and the seed library's key.
+//! \ingroup qchem
 //
 // qchem::AtomSetup -- THE RUN SETUP of a radial-atom calculation (V-FACADE-PARITY P1, user ruling R3 2026-11-17: "OK Yes we need
 // AtomSetup even if it seems trivial"), the twin of MoleculeSetup and SolidSetup: the options as asked, and every decision RESOLVED

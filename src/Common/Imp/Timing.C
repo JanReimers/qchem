@@ -149,20 +149,20 @@ long long NowNs()
 {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
-//! THE TABLE from a share of the ledger (\a times, \a calls: what was charged in a window), sorted by cost.  The split into SETUP and SCF is
-//! by bucket PREFIX, which is why every bucket in the tree is named "setup: ..." or "scf: ..." -- that convention is load-bearing here.
+//! THE TABLE from a share of the ledger (\a times, \a calls: what was charged in a window), sorted by cost, then the \a groups' totals: each
+//! sums its buckets by name PREFIX, so the opener's convention (a calculation's "setup: ..." / "scf: ...") is load-bearing there, not here.
 //! One bucket's per-call samples in a window: the first call, the rest's mean, the min and the max.
 struct CallSpread { double first=0.0, restPerCall=0.0, min=0.0, max=0.0; };
 using PhaseTally=std::map<std::string,std::map<std::string,std::pair<size_t,double>>>;
 json LedgerTable(const std::map<std::string,double>& times, const std::map<std::string,size_t>& calls, size_t nIterations,
-                 std::optional<double> wall, const std::map<std::string,CallSpread>& spread={}, const PhaseTally& phases={},
-                 const std::map<std::string,double>& cpu={})
+                 std::optional<double> wall, const std::vector<TimingGroup>& groups, const std::map<std::string,CallSpread>& spread={},
+                 const PhaseTally& phases={}, const std::map<std::string,double>& cpu={})
 {
-    double setupTotal=0.0, scfTotal=0.0, all=0.0;
+    std::vector<double> groupTotal(groups.size(), 0.0);
+    double all=0.0;
     for (const auto& [k,v] : times)
     {
-        if      (k.rfind("setup:",0)==0) setupTotal+=v;
-        else if (k.rfind("scf:"  ,0)==0) scfTotal  +=v;
+        for (auto&& [g, total] : std::views::zip(groups, groupTotal)) if (k.rfind(g.prefix,0)==0) total+=v;
         all+=v;
     }
     std::vector<std::pair<std::string,double>> rows(times.begin(), times.end());
@@ -194,9 +194,9 @@ json LedgerTable(const std::map<std::string,double>& times, const std::map<std::
     // PEAK RAM beside the time buckets.  VmHWM is the process-wide high-water mark, so on a multi-run process it is the WATERMARK SO FAR.
     if (const double mb=PeakRSS_MB(); mb>0.0) j["PEAK RSS (MB, process high-water)"]=mb;
     // LAST, so they sit at the foot of the table where a reader looking for the comparison numbers finds them.
-    j["SETUP TOTAL (pre-SCF, s)"]=setupTotal;
-    j["SCF TOTAL (s)"]=scfTotal;
-    if (nIterations>0) j["SCF s/ITERATION"]=scfTotal/double(nIterations);
+    for (auto&& [g, total] : std::views::zip(groups, groupTotal)) j[g.total]=total;
+    if (nIterations>0)
+        for (auto&& [g, total] : std::views::zip(groups, groupTotal)) if (!g.perIteration.empty()) j[g.perIteration]=total/double(nIterations);
     if (wall)
     {
         j["WALL (s)"]=*wall;
@@ -303,7 +303,8 @@ void Since(const std::map<std::string,double>& t0, const std::map<std::string,si
 std::atomic<int>             g_driversOpen{0};
 }
 
-TimingWindow::TimingWindow(std::string label, bool driver) : itsLabel(std::move(label)), itsDriver(driver), itsT0(NowNs())
+TimingWindow::TimingWindow(std::string label, bool driver, std::vector<TimingGroup> groups)
+    : itsLabel(std::move(label)), itsDriver(driver), itsGroups(std::move(groups)), itsT0(NowNs())
 {
     Snapshot(itsTimes, itsCalls, itsPhases, itsCpu);
     if (itsDriver) ++g_driversOpen;
@@ -319,7 +320,7 @@ json TimingWindow::Breakdown(size_t nIterations) const
     std::map<std::string,double> dt; std::map<std::string,size_t> dc; std::map<std::string,CallSpread> spread; PhaseTally dp;
     std::map<std::string,double> dcpu;
     Since(itsTimes, itsCalls, itsPhases, dt, dc, spread, dp, itsCpu, dcpu);
-    return LedgerTable(dt, dc, nIterations, double(NowNs()-itsT0)*1e-9, spread, dp, dcpu);
+    return LedgerTable(dt, dc, nIterations, double(NowNs()-itsT0)*1e-9, itsGroups, spread, dp, dcpu);
 }
 
 void TimingWindow::Report(size_t nIterations, const std::string& key, const std::string& label)

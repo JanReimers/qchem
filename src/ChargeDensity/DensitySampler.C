@@ -1,4 +1,7 @@
 // File: ChargeDensity/DensitySampler.C  The SCF iteration's rho on a fit basis's sampling axis --
+//! \file ChargeDensity/DensitySampler.C
+//! \brief The SCF iteration's rho on a fit basis's sampling axis -- the ABSTRACT face and its factory.
+//! \ingroup qcChargeDensity
 // the ABSTRACT face and its factory.  Nothing else.
 //
 // ★★ WHY IT LIVES IN qcChargeDensity (R1.0e, settled 2026-09-10).  Its whole interface takes a

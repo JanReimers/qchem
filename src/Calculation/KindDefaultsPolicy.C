@@ -1,4 +1,7 @@
 // File: Calculation/KindDefaultsPolicy.C  Policy KindDefaults: an unstated option takes its structure KIND's default, and says so.
+//! \file Calculation/KindDefaultsPolicy.C
+//! \brief Policy KindDefaults: an unstated option takes its structure KIND's default, and says so.
+//! \ingroup qchem
 //
 // One options tree (RunOptions, V-FACADE-PARITY P0) serves the atom, the molecule and the solid, but some defaults differ by kind (model:
 // atom HF, molecule PBE0, solid LDA; pp; ortho; the XC mesh).  Each kind's Options function (AtomOptions, MoleculeOptions, SolidOptions)

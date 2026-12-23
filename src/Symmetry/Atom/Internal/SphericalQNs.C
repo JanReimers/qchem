@@ -1,4 +1,7 @@
 // File: Symmetry/Atom/Internal/SphericalQNs.C  Concrete atomic spherical & spinor QN labels
+//! \file Symmetry/Atom/Internal/SphericalQNs.C
+//! \brief Concrete atomic spherical & spinor QN labels (Yl/Ylm = non-relativistic l,{ml}; Ωκ/Ωκmj = Dirac κ,{mj}).
+//! \ingroup qcSymmetry
 // (Yl/Ylm = non-relativistic l,{ml}; Ωκ/Ωκmj = Dirac κ,{mj}).  Hidden behind the Symmetry Factory.
 export module qchem.Symmetry.Atom.Internal.SphericalQNs;
 import std.compat;

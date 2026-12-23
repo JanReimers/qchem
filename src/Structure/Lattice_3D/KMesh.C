@@ -1,4 +1,7 @@
 // File: Structure/Lattice_3D/KMesh.C  A sampling of the Brillouin zone.
+//! \file Structure/Lattice_3D/KMesh.C
+//! \brief A sampling of the Brillouin zone.
+//! \ingroup qcStructure
 export module qchem.KMesh;
 import std.compat;
 export import qchem.Types;

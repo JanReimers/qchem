@@ -1,4 +1,7 @@
 // File: BasisSet/Internal/Fit_IBS.C  The shared IMPLEMENTATION base of a Gaussian-family fit basis.
+//! \file BasisSet/Internal/Fit_IBS.C
+//! \brief The shared IMPLEMENTATION base of a Gaussian-family fit basis.
+//! \ingroup qcBasisSet
 //
 // INTERNAL since 2026-08-25 (user), and the code had been asking for it: the class carried the comment
 // "Design question: Does the client code really need to see this class, or should it just be working with
