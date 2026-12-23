@@ -1752,7 +1752,7 @@ TEST(GPW, OverlapDiagonalPerRepresentation)
 
     // (1) The PLANE-WAVE fit representation: ones, one per {G}.
     // R1.0: the diagonal is the FIT_SF_Ortho face's, reached by the admission a factory makes (RequireDiagonalMetric).
-    const auto pwFit=BasisSet::RequireDiagonalMetric(std::shared_ptr<const BasisSet::cFIT_SF_ABS>(gpw.CreateVxcFitBasisSet(&cell, {.cutoffFactor=mp.relCutoff})), "the test");
+    const auto pwFit=BasisSet::RequireDiagonalMetric(std::shared_ptr<const BasisSet::cFIT_SF_ABS>(gpw.CreateVxcFitBasisSet(&cell, {.raster={.cover=mp.relCutoff}})), "the test");
     const vec_t<dcmplx> dPW=pwFit->OverlapDiagonal();
     ASSERT_EQ(dPW.size(), pwFit->GetNumFunctions()) << "one metric diagonal entry per fit function";
     for (size_t g=0; g<dPW.size(); g++) EXPECT_EQ(dPW[g], dcmplx(1.0)) << "plane waves are orthoNORMAL";
@@ -1835,7 +1835,7 @@ TEST(GPW, FitProjectionAndIntegralsPerRepresentation)
     // (2) PLANE WAVE: <e^{iG r}/sqrt(Omega)|1> = sqrt(Omega) delta_{G,0} -- a cell integral kills every
     // wave but the constant one.
     // R1.0: the diagonal is the FIT_SF_Ortho face's, reached by the admission a factory makes (RequireDiagonalMetric).
-    const auto pwFit=BasisSet::RequireDiagonalMetric(std::shared_ptr<const BasisSet::cFIT_SF_ABS>(gpw.CreateVxcFitBasisSet(&cell, {.cutoffFactor=mp.relCutoff})), "the test");
+    const auto pwFit=BasisSet::RequireDiagonalMetric(std::shared_ptr<const BasisSet::cFIT_SF_ABS>(gpw.CreateVxcFitBasisSet(&cell, {.raster={.cover=mp.relCutoff}})), "the test");
     const vec_t<dcmplx> iPW=pwFit->Charge();
     ASSERT_EQ(iPW.size(), pwFit->GetNumFunctions());
     size_t nNonZero=0;
@@ -2486,7 +2486,7 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
     const rvec3_t q(1.0/3.0, 0.0, 0.0);
     qcMesh::MeshParams mp;
     std::unique_ptr<const BasisSet::cFIT_CD_ABS> cd(ket.CreateCDFitBasisSet(&cell, {}));
-    std::unique_ptr<const BasisSet::cFIT_SF_ABS> sf(ket.CreateVxcFitBasisSet(&cell, {.cutoffFactor=mp.relCutoff}));
+    std::unique_ptr<const BasisSet::cFIT_SF_ABS> sf(ket.CreateVxcFitBasisSet(&cell, {.raster={.cover=mp.relCutoff}}));
     const auto& grid=dynamic_cast<const BasisSet::PlaneWave::PW_Grid_Evaluator&>(*cd);   // tests may cheat
     const double Omega=grid.Volume();
     const size_t n=ket.GetNumFunctions();
@@ -3327,4 +3327,29 @@ TEST(GPW, AnInjectedScreenerMustBeGivenAndSitAtTheBlocksFloor)
     EXPECT_THROW((void)make(BasisSet::Gaussian::MakeLatticeScreener(true, 100.0*t.densityEps)), std::invalid_argument) << "off the floor";
     EXPECT_NO_THROW((void)make(BasisSet::Gaussian::MakeLatticeScreener(true,  t.densityEps)))                  << "the qchem default";
     EXPECT_NO_THROW((void)make(BasisSet::Gaussian::MakeLatticeScreener(false, t.densityEps)))                  << "CP2K's geometry-only rule";
+}
+
+// A GPW FIT REFUSES A STATED FFT RASTER (GridOwnershipDesign S4a): its raster is the LADDER's answer (densityEcut / the ε pilot), so a stated
+// division count is plane-wave only.  Both factories refuse, naming basis.fftGrid; an unstated recipe builds as before.
+TEST(GPW, FitFactoriesRefuseAStatedFFTRaster)
+{
+    FCCUnitCell cell(10.26);
+    cell.AddAtom(14,{0,0,0});
+    cell.AddAtom(14,{0.25,0.25,0.25});
+    std::shared_ptr<const Real_BS> mol=MakeBasis(cell);
+    GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol,
+                std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0);
+    const ivec3_t N(24,24,24);
+    auto refusal=[](auto&& make) -> std::string
+    {
+        try { make(); } catch (const std::invalid_argument& e) { return e.what(); }
+        return "";
+    };
+    const std::string cd =refusal([&]{ std::unique_ptr<const BasisSet::cFIT_CD_ABS> f(gpw.CreateCDFitBasisSet (&cell, {.raster={.statedFFT=N}})); });
+    const std::string vxc=refusal([&]{ std::unique_ptr<const BasisSet::cFIT_SF_ABS> f(gpw.CreateVxcFitBasisSet(&cell, {.raster={.statedFFT=N}})); });
+    EXPECT_NE(cd.find("plane-wave only"),  std::string::npos) << "the CD factory refuses a stated raster: " << cd;
+    EXPECT_NE(vxc.find("plane-wave only"), std::string::npos) << "the Vxc factory refuses a stated raster: " << vxc;
+    EXPECT_NE(cd.find("basis.fftGrid"),    std::string::npos) << "naming the deck key: " << cd;
+    std::unique_ptr<const BasisSet::cFIT_CD_ABS> unstated(gpw.CreateCDFitBasisSet(&cell, {}));
+    EXPECT_TRUE(unstated) << "an unstated raster builds on the ladder's density grid, as before";
 }

@@ -526,7 +526,7 @@ TEST_F(PlaneWaveTests, FitBasisAnswersPoissonKernelAndVolume)
     Lattice_3D lat(cell,ivec3_t(1,1,1));
     PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(),ivec3_t(1,1,1),ivec3_t(0,0,0),5.0);
     qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
-    std::unique_ptr<const BasisSet::cFIT_CD_ABS> fit(pw.CreateCDFitBasisSet(nullptr, {.rasterGrids=&ownGrids}));
+    std::unique_ptr<const BasisSet::cFIT_CD_ABS> fit(pw.CreateCDFitBasisSet(nullptr, {.raster={.grids=&ownGrids}}));
 
     auto* pk=dynamic_cast<const BasisSet::G_PoissonKernel*>(fit.get());
     ASSERT_TRUE(pk) << "the CD fit basis must carry the Poisson-kernel seam (the plane-wave density fitter asks it)";
@@ -540,6 +540,49 @@ TEST_F(PlaneWaveTests, FitBasisAnswersPoissonKernelAndVolume)
     auto* rt=dynamic_cast<const BasisSet::G_RasterTransform*>(fit.get());
     ASSERT_TRUE(rt) << "the CD fit basis must carry the raster seam (the plane-wave density fitter's Omega)";
     EXPECT_NEAR(rt->Integral(rvec_t(rt->RasterSize(),1.0)), a*a*a, 1e-9*a*a*a);   // Omega = integral of 1
+}
+
+// A STATED FFT RASTER IS CHECKED PER AXIS (GridOwnershipDesign S4a; lane H's qeCompat needs pw.x's per-axis dense grid).  An orthorhombic
+// 5 x 5 x 10 bohr cell at Ecut 5 Ha: the fit ball (4 Ecut, |G|^2 < 40) reaches m = (5, 5, 10), so the ball's own raster is 11 x 11 x 21 --
+// per axis.  The old isotropic test (every N_i >= 2 max(m) + 1 = 21) refused a 12 x 12 x 24 grid that holds the ball on every axis.
+// One short on an axis, or a non-5-smooth division, is refused naming that axis; a GPW fit refuses any stated raster (GPW_UT).
+TEST_F(PlaneWaveTests, StatedFFTRasterIsCheckedPerAxis)
+{
+    UnitCell cell(5.0, 5.0, 10.0, 90.0, 90.0, 90.0);
+    Lattice_3D lat(cell,ivec3_t(1,1,1));
+    PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(),ivec3_t(1,1,1),ivec3_t(0,0,0),5.0);
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point (S3b)
+    auto rasterOf=[](const auto* fit){ return dynamic_cast<const BasisSet::G_RasterTransform&>(*fit).RasterSize(); };
+
+    {   // held per axis, not isotropically: accepted, and the fits sample on exactly the stated divisions
+        const ivec3_t N(12,12,24);
+        std::unique_ptr<const BasisSet::cFIT_CD_ABS> cd (pw.CreateCDFitBasisSet (nullptr, {.raster={.grids=&ownGrids, .statedFFT=N}}));
+        std::unique_ptr<const BasisSet::cFIT_SF_ABS> vxc(pw.CreateVxcFitBasisSet(nullptr, {.raster={.grids=&ownGrids, .statedFFT=N}}));
+        EXPECT_EQ(rasterOf(cd.get()),  size_t(12*12*24)) << "the CD fit samples on the stated raster";
+        EXPECT_EQ(rasterOf(vxc.get()), size_t(12*12*24)) << "the Vxc fit samples on the stated raster";
+        EXPECT_EQ(ownGrids.Builds(), 1u) << "the two fits on one stated raster share the registry's r-grid object";
+    }
+    {   // the ball's own raster exactly: accepted at the edge (11 and 21 are not 5-smooth, so the edge test is the smooth 12 x 12 x 25)
+        std::unique_ptr<const BasisSet::cFIT_CD_ABS> cd(pw.CreateCDFitBasisSet(nullptr, {.raster={.grids=&ownGrids, .statedFFT=ivec3_t(12,12,25)}}));
+        EXPECT_EQ(rasterOf(cd.get()), size_t(12*12*25));
+    }
+    auto refusal=[&](const ivec3_t& N) -> std::string
+    {
+        try { std::unique_ptr<const BasisSet::cFIT_CD_ABS> cd(pw.CreateCDFitBasisSet(nullptr, {.raster={.grids=&ownGrids, .statedFFT=N}})); }
+        catch (const std::invalid_argument& e) { return e.what(); }
+        return "";
+    };
+    const std::string shortZ=refusal(ivec3_t(12,12,20));
+    EXPECT_NE(shortZ.find("on axis z"), std::string::npos) << "one short on z (20 < 21) is refused naming z: " << shortZ;
+    EXPECT_NE(shortZ.find("11x11x21"),  std::string::npos) << "and the ball's own raster per axis: " << shortZ;
+    EXPECT_NE(shortZ.find("To fix"),    std::string::npos) << "with how to fix it: " << shortZ;
+    const std::string shortX=refusal(ivec3_t(10,12,24));
+    EXPECT_NE(shortX.find("on axis x"), std::string::npos) << "one short on x (10 < 11) is refused naming x: " << shortX;
+    const std::string rough=refusal(ivec3_t(12,14,24));
+    EXPECT_NE(rough.find("5-smooth"),   std::string::npos) << "14 = 2 x 7 is off the FFT menu: " << rough;
+    EXPECT_NE(rough.find("on axis y"),  std::string::npos) << "named on its axis: " << rough;
+    EXPECT_THROW((void)pw.CreateCDFitBasisSet(nullptr, {.raster={.statedFFT=ivec3_t(12,12,24)}}), std::invalid_argument)
+        << "a stated raster still needs the point's registry";
 }
 
 //------------------------------------------------------------------------------------------------------------

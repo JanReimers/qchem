@@ -72,8 +72,8 @@ public:
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, Reader*, const Structure*);
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L, const Structure*);
 
-    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe& recipe) const override;
-    virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure*, const FitRecipe& recipe) const override;
+    virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const override;
+    virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc& recipe) const override;
 
     //! This basis's AO LMultiplets in real-solid-harmonic form (delegates to ExtractAoLMultiplets on its own SphData).
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS

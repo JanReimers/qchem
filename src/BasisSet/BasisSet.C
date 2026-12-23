@@ -433,7 +433,7 @@ template <class T> class tBasisSet
 public:
     typedef Orbital_1E_IBS<T> obs_t;
 
-    virtual FIT_CD_ABS<T>* CreateCDFitBasisSet(const Structure* cl, const FitRecipe& recipe) const;   //!< analytic: no mesh (Orbital_DFT_IBS::CreateCDFitBasisSet)
+    virtual FIT_CD_ABS<T>* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const;   //!< analytic: no mesh (Orbital_DFT_IBS::CreateCDFitBasisSet)
     //! \brief The \f$v_{xc}\f$ fit basis for this run: \a fit picks the REPRESENTATION and \a mp the
     //! POINTS, and ONE object comes back carrying both -- because a fit basis is a family of weight vectors
     //! over shared points, so its mesh is constitutive of it, not a sibling return value.
@@ -458,12 +458,13 @@ public:
     //! orbital tables (dense, or one shared image record -- a memory-vs-speed choice) AND, since user ruling 2026-12-01 (C) ("Everything Phi related
     //! in struct/object"), the run's shared store of built tables for this quadrature: \c PhiTableInputs.  Injected at creation so the factory
     //! that gathers the blocks decides with them; empty = dense (every lineage without lattice images, and every caller that states none).
-    //! \a recipe.cutoffFactor (V-MESH-FACTORY §5, user ruling 2026-11-21): the fit-grid multiplier a G-grid fit reads (CP2K REL_CUTOFF), which
+    //! \a recipe.raster.cover (V-MESH-FACTORY §5, user ruling 2026-11-21): the fit-grid multiplier a G-grid fit reads (CP2K REL_CUTOFF), which
     //! rode in \c MeshParams::relCutoff until then; a quadrature fit reads \a quad instead.  Neither realization reads a mesh RECIPE: the
     //! caller builds the quadrature once and every fit that projects on points shares it.
-    //! ONE \c FitRecipe since 2026-12-21 (GridOwnershipDesign §5, the user's ruling "3. Yes"): \a recipe.quad, \a recipe.cutoffFactor and
-    //! \a recipe.phiTables are the three loose arguments described above, folded into the one record each family reads its part of.
-    virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const;
+    //! ONE recipe since 2026-12-21 (GridOwnershipDesign §5, the user's ruling "3. Yes"): \a recipe.quad, \a recipe.raster.cover and
+    //! \a recipe.phiTables are the three loose arguments described above, folded into the one record each family reads its part of; the Vxc
+    //! family's own \c FitRecipe_Vxc since 2026-12-22 (S4a, "OK go with the two types.").
+    virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const;
 
 
 

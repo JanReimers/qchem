@@ -173,7 +173,7 @@ TEST(PW_Cosine, Γ_Prototype_VxcFitConverges)
     {
         qcMesh::MeshParams mp; mp.relCutoff=rc;
         qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
-        auto fb=qchem::ChargeDensity::fitbasis_t(pw.CreateVxcFitBasisSet(nullptr, {.cutoffFactor=mp.relCutoff, .rasterGrids=&ownGrids}));
+        auto fb=qchem::ChargeDensity::fitbasis_t(pw.CreateVxcFitBasisSet(nullptr, {.raster={.grids=&ownGrids, .cover=mp.relCutoff}}));
         // The fit BASIS counts its own {G} FUNCTIONS; the RASTER counts voxels and owns the uniform
         // quadrature rule over them.  Two different numbers, asked of the two different faces
         // (2026-08-23: NumPoints/Integrate came off the fit face, which is about functions).
