@@ -1,4 +1,7 @@
 // File: Fitting/CoulombOperator.C  The DENSITY fits a Hartree term holds: the first-order face and the Dunlap face, and their factories.
+//! \file Fitting/CoulombOperator.C
+//! \brief The DENSITY fits a Hartree term holds: the first-order face and the Dunlap face, and their factories.
+//! \ingroup qcFitting
 //
 // (The module keeps its 2026-11-06 name; its operators moved to qcMesh in V-ONE-OF-N 3b-ii, and since 3c it is the home of the
 // density-fit faces the qchem.Fitting.FunctionFitter hub used to carry.)  A fit basis says what a function is and answers its own

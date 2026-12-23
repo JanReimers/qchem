@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Point/Readers/Gaussian94.C  Reader for Gaussian-94 formatted basis-set files.
+//! \file BasisSet/Gaussian/Point/Readers/Gaussian94.C
+//! \brief Reader for Gaussian-94 formatted basis-set files.
+//! \ingroup qcGaussian_BS
 export module qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import std.compat;
 import qchem.BasisSet.Gaussian.Point.Reader;

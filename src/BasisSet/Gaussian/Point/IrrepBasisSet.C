@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Point/IrrepBasisSet.C  Molecule-generic, evaluator-templated orbital IBS mixins.
+//! \file BasisSet/Gaussian/Point/IrrepBasisSet.C
+//! \brief Molecule-generic, evaluator-templated orbital IBS mixins.
+//! \ingroup qcGaussian_BS
 //
 // The molecular analog of BasisSet/Radial/IrrepBasisSet.C (module qchem.BasisSet.Radial.IBS): the i,j /
 // 3-centre / 4-centre matrix-build loops are basis-agnostic and driven purely by the evaluator's inline

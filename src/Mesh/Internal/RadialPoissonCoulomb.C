@@ -1,4 +1,7 @@
 // File: Mesh/Internal/RadialPoissonCoulomb.C  The Coulomb potential of a mesh's charges, by a radial Poisson solve per (site, l, m).
+//! \file Mesh/Internal/RadialPoissonCoulomb.C
+//! \brief The Coulomb potential of a mesh's charges, by a radial Poisson solve per (site, l, m).
+//! \ingroup qcMesh
 //
 // Becke & Dickson 1988.  qchem.Mesh.SiteMultipoles turns the charges into each site's RadialSphere moments Q_lm(i) and carries channels
 // back to the points; what is here is the solve between the two.  Each (A,l,m) channel has the 1-D potential

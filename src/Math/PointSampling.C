@@ -1,4 +1,7 @@
 // File: Math/PointSampling.C  A point set that answers how a Fourier series is best evaluated on its own points.
+//! \file Math/PointSampling.C
+//! \brief A point set that answers how a Fourier series is best evaluated on its own points.
+//! \ingroup qcMath
 //
 // WHY (doc/OpenWork.md §4, the rho-tilde sampler; user rulings 2026-11-04): a density held as Fourier coefficients
 // is sampled on a quadrature mesh every Kerker/Pulay iteration.  HOW is a property of the POINTS, not of the

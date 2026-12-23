@@ -1,4 +1,7 @@
 // File: Blocked_CD.C  Composite charge density: ONE set of irrep block densities over the FULL Irrep (spatial ⊗ Spin).
+//! \file ChargeDensity/Blocked_CD.C
+//! \brief Composite charge density: ONE set of irrep block densities over the FULL Irrep (spatial ⊗ Spin).
+//! \ingroup qcChargeDensity
 module;
 #include "forward.H"   // BlockedDensityTests -- the run-policy leak test's friend
 export module qchem.Blocked_CD;

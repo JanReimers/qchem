@@ -1,4 +1,7 @@
 // File: BasisSet/Internal/SymmetryAdapted_IBS.C  Symmetry-adapted (SALC) decorator over an orbital IBS.
+//! \file BasisSet/Internal/SymmetryAdapted_IBS.C
+//! \brief Symmetry-adapted (SALC) decorator over an orbital IBS.
+//! \ingroup qcBasisSet
 //
 // Stage 4 of the molecular-symmetry plan (doc/MolecularSymmetryPlan.md): one point-group
 // irrep of a molecular basis, presented as a normal IrrepBasisSet so the SCF/accelerator

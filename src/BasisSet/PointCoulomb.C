@@ -1,4 +1,8 @@
 // File: BasisSet/PointCoulomb.C  A block's point-charge Coulomb integrals (ij|δ_g): what the δ-projection Hartree asks of an orbital block
+//! \file BasisSet/PointCoulomb.C
+//! \brief A block's point-charge Coulomb integrals (ij|δ_g): what the δ-projection Hartree asks of an orbital block (lane S 2026-11-25;
+//! design note lane-s-design-ij-delta.md, the user's ruling on its Q1 2026-11-25).
+//! \ingroup qcBasisSet
 // (lane S 2026-11-25; design note lane-s-design-ij-delta.md, the user's ruling on its Q1 2026-11-25).
 //
 // The δ fit basis keeps its points private (DeltaFit_IBS, ruling 2026-08-22: it answers, it does not hand out), so the CLIENT that holds the

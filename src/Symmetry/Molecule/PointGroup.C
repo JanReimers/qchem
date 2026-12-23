@@ -1,4 +1,7 @@
 // File: Symmetry/PointGroup.C  Point-group symmetry operations + detection primitives.
+//! \file Symmetry/Molecule/PointGroup.C
+//! \brief Point-group symmetry operations + detection primitives.
+//! \ingroup qcSymmetry
 //
 // Stage 1 of the molecular-symmetry plan (doc/MolecularSymmetryPlan.md).  This is the
 // basis-agnostic group-theory foundation: a SymOp is one orthogonal operation about a

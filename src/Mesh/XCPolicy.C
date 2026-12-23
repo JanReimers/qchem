@@ -1,4 +1,8 @@
 // File: XCPolicy.C  The XC-quadrature RECIPES and COST MODEL: the calibrated Becke recipe and its ladder, the uniform sizing, the two
+//! \file Mesh/XCPolicy.C
+//! \brief The XC-quadrature RECIPES and COST MODEL: the calibrated Becke recipe and its ladder, the uniform sizing, the two meshes' point
+//! counts, the radial-adequacy statistic, and the Auto-recipe check.
+//! \ingroup qcMesh
 // meshes' point counts, the radial-adequacy statistic, and the Auto-recipe check.
 //
 // Split from qchem.Mesh deliberately.  qchem.Mesh is the geometry-free VALUE layer (Mesh, MeshParams, the

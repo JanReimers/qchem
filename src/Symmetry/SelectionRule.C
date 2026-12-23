@@ -1,4 +1,7 @@
 // File: Symmetry/SelectionRule.C  Which symmetry block a perturbation couples to which
+//! \file Symmetry/SelectionRule.C
+//! \brief Which symmetry block a perturbation couples to which (doc/LinearResponsePlan.md §3 row S1, §3c).
+//! \ingroup qcSymmetry
 // (doc/LinearResponsePlan.md §3 row S1, §3c).
 //
 // A first-order perturbation of symmetry Γ_pert couples a ket block of symmetry Γ_ket only to the bra blocks

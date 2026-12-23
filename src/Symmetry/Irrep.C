@@ -1,4 +1,7 @@
 // File: Irrep.C  Combine Symmetry with Spin.
+//! \file Symmetry/Irrep.C
+//! \brief Combine Symmetry with Spin.
+//! \ingroup qcSymmetry
 export module qchem.Symmetry.Irrep;
 import std.compat;
 export import qchem.Symmetry;

@@ -1,12 +1,28 @@
 // File: Common/Strings.C  The console tables' display-width probe.
 //! \file
+//! \ingroup qcCommon
 //! \brief qchem.Strings: \c MeasureDisplayWidth, which makes a tabulate table measure UTF-8 cells in display columns.
-//!  (The physics labels -- l letters, j, superscripts, the spin arrow --
-// moved to qcSymmetry, beside the quantum numbers they label, and the level colours to their one client, Blocked_WF: qcCommon review,
-// user ruling 2026-12-22.)
+//
+// (The physics labels -- l letters, j, superscripts, the spin arrow -- moved to qcSymmetry, beside the quantum numbers they label, and
+// the level colours to their one client, Blocked_WF: qcCommon review, user ruling 2026-12-22.)
 module;
 namespace tabulate { class Table; }   // declared, not included: tabulate stays out of this BMI; the Imp and the callers include it
 
+//! \brief qchem.Strings: \c MeasureDisplayWidth, so a console table lines up when its cells hold UTF-8 (Γ, superscripts, arrows).
+//! \ingroup qcCommon
+//!
+//! tabulate counts bytes, so a cell holding "3d⁵ ↑" is measured too wide and the columns drift.  Call this on a table before printing it.
+//!
+//! \par Usage
+//! \code
+//! #include "tabulate/table.hpp"
+//! import qchem.Strings;
+//! tabulate::Table t;
+//! t.add_row({"irrep", "occ"});
+//! t.add_row({"Γ₁", "2"});
+//! qchem::MeasureDisplayWidth(t);   // measure the UTF-8 cells in display columns
+//! std::cout << t << "\n";
+//! \endcode
 export module qchem.Strings;
 import std.compat;
 

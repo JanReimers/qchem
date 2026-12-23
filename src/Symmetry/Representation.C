@@ -1,4 +1,9 @@
 // File: Symmetry/Representation.C  The matrix representation of a symmetry operation on a set of functions, and the two
+//! \file Symmetry/Representation.C
+//! \brief The matrix representation of a symmetry operation on a set of functions, and the two similarity transforms it induces
+//! (V-BS-SYMMETRY S3, user ruling 2026-11-03: "group-theory similarity transforms belong in qcSymmetry; the IBS only does them because it
+//! holds M").
+//! \ingroup qcSymmetry
 // similarity transforms it induces (V-BS-SYMMETRY S3, user ruling 2026-11-03: "group-theory similarity transforms belong in
 // qcSymmetry; the IBS only does them because it holds M").
 //

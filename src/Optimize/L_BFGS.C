@@ -1,4 +1,8 @@
 // File: Optimize/L_BFGS.C  Limited-memory BFGS + a trust radius, as an ask/tell Stepper (V-OPTIMIZE-DIP §8 step 3: the second
+//! \file Optimize/L_BFGS.C
+//! \brief Limited-memory BFGS + a trust radius, as an ask/tell Stepper (V-OPTIMIZE-DIP §8 step 3: the second optimizer that must SUBSTITUTE
+//! for BFGS-RFO on the same cost, the LSP proof that hardens the emergent faces).
+//! \ingroup qcOptimize
 // optimizer that must SUBSTITUTE for BFGS-RFO on the same cost, the LSP proof that hardens the emergent faces).
 //
 // THE METHOD.  The two-loop recursion (Nocedal & Wright, Alg. 7.4) applies the inverse-Hessian estimate of the last \c memory

@@ -1,4 +1,7 @@
 // File: Hamiltonian/TransitionFock.C  The first-order Fock change of a linear response
+//! \file Hamiltonian/TransitionFock.C
+//! \brief The first-order Fock change of a linear response (doc/LinearResponsePlan.md §3 row C2, §3c).
+//! \ingroup qcHamiltonian
 // (doc/LinearResponsePlan.md §3 row C2, §3c).
 //
 // A DISTINCT TYPE FROM THE TRANSITION DENSITY (pin 20, ask what a matrix MEANS).  δD is contravariant and δF

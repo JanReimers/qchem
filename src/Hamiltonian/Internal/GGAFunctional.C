@@ -1,4 +1,7 @@
 // File: Hamiltonian/Internal/GGAFunctional.C  A GGA exchange-correlation functional: its own input type, sigma REQUIRED.
+//! \file Hamiltonian/Internal/GGAFunctional.C
+//! \brief A GGA exchange-correlation functional: its own input type, sigma REQUIRED.
+//! \ingroup qcHamiltonian
 export module qchem.Hamiltonian.Internal.GGAFunctional;
 import std.compat;
 import qchem.Streamable;

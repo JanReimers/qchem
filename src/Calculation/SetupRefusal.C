@@ -1,4 +1,7 @@
 // File: Calculation/SetupRefusal.C  WHY a setup refused the options it was given -- the failure half of the setups' Admit doors.
+//! \file Calculation/SetupRefusal.C
+//! \brief WHY a setup refused the options it was given -- the failure half of the setups' Admit doors.
+//! \ingroup qchem
 //
 // Its own module (2026-11-14, OpenWork "SolidSetup refusals are throws, not Outcomes"), as SCFFailure is: both setups (SolidSetup,
 // MoleculeSetup) declare their Admit doors with it, and neither should import the policy layer's helpers (qchem.Policy) to do so.

@@ -1,4 +1,8 @@
 // File: Math/FFT.C  Complex FFT for the plane-wave transforms: radix-2 Cooley-Tukey (power-of-two N,
+//! \file Math/FFT.C
+//! \brief Complex FFT for the plane-wave transforms: radix-2 Cooley-Tukey (power-of-two N, the historical engine, kept BIT-IDENTICAL) +
+//! PocketFFT (submodules/pocketfft, header-only BSD-3 -- the engine NumPy/SciPy ship) for ARBITRARY N.
+//! \ingroup qcMath
 // the historical engine, kept BIT-IDENTICAL) + PocketFFT (submodules/pocketfft, header-only BSD-3 --
 // the engine NumPy/SciPy ship) for ARBITRARY N.
 //

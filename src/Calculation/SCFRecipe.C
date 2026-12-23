@@ -1,4 +1,8 @@
 // File: Calculation/SCFRecipe.C  THE SCF RECIPE POLICY: which accelerator and which mixer knobs a stage runs, from the MATERIAL REGIME
+//! \file Calculation/SCFRecipe.C
+//! \brief THE SCF RECIPE POLICY: which accelerator and which mixer knobs a stage runs, from the MATERIAL REGIME the caller names (or Auto)
+//! and the STAGE KIND the facade knows.
+//! \ingroup qchem
 // the caller names (or Auto) and the STAGE KIND the facade knows.  doc/SCFRobustnessPlan.md §3 (the regime matrix) and R4.1 as ruled
 // for B5 (user, 2026-11-12).
 //

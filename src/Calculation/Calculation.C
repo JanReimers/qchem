@@ -1,4 +1,7 @@
 // File: Calculation/Calculation.C  The abstract base of the three SCF facades (atom, molecule, solid).
+//! \file Calculation/Calculation.C
+//! \brief The abstract base of the three SCF facades (atom, molecule, solid).
+//! \ingroup qchem
 //
 // USER RULING (2026-11-02, V-FACADE-PARITY): the abstract base takes the name \c Calculation, the concrete molecular facade became
 // \c MoleculeCalculation.  The base is where the TEMPLATE METHOD lives -- the high-level policy setup -> Prepare -> Converge ->
@@ -30,6 +33,7 @@ import qchem.Hamiltonian;       // tHamiltonian<T>: the run's Hamiltonian, owned
 import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis usage, kept beside the last row
 export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
 import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
+import qchem.Policy;      // policy::RunTimingGroups: the totals the calculation's timing window sums
 export import qchem.SCFParams;  // SCFParams (Converge's edit argument)
 import qchem.LASolver.NearNullSubspace;  // NearNullSubspace: the nnW column's directions (NearNullTrace)
 import qchem.OrthoDropFloorPolicy;      // policy::OrthoFloorInputs: what each kind states about its frames' floor
@@ -800,7 +804,7 @@ private:
     bool ApplyRunCommand(const RunCommand& c, const std::string& at, std::optional<size_t> iteration);
     //! Every command \a control has, applied \a at one boundary (the body \c RunControlHook and \c PollRunControl share); TRUE = stop.
     bool ApplyRunCommands(const std::string& at, std::optional<size_t> iteration);
-    report::TimingWindow itsTiming{"calculation", /*driver*/false};
+    report::TimingWindow itsTiming{"calculation", /*driver*/false, policy::RunTimingGroups()};
     size_t               itsTimedIterations=0;   //!< GraphIterations() at the previous report
     bool itsAttempted=false;   //!< an SCF stage has run (\c ConvergeStage, \c RunStage answered TRUE): \c LastAttempt* may draw
     // THE GRAPH, in its destruction order reversed: a plain destruction frees the iterator, then the Hamiltonian, then the accelerator.

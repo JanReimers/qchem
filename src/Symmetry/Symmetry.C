@@ -1,4 +1,7 @@
 // File: Symmetry.C  Abstract interface for a symmetry-group irrep label.  Most concretes are spatial (spin
+//! \file Symmetry/Symmetry.C
+//! \brief Abstract interface for a symmetry-group irrep label.
+//! \ingroup qcSymmetry
 // is added on top by Irrep), but the relativistic double group (SphericalSpinor, Ωκ) is spin-orbit coupled --
 // see CarriesSpin().
 export module qchem.Symmetry;

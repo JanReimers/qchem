@@ -1,4 +1,7 @@
 // File: ChargeDensity/Internal/FieldExtrapolators.C  The realizations of the ONE ρ̃ extrapolator (OOD D9): none (Kerker) and Pulay.
+//! \file DensityMixing/Internal/FieldExtrapolators.C
+//! \brief The realizations of the ONE ρ̃ extrapolator (OOD D9): none (Kerker) and Pulay.
+//! \ingroup qcDensityMixing
 export module qchem.DensityMixing.Internal.FieldExtrapolators;
 import std.compat;
 export import qchem.DensityMixing.Internal.FieldMixer;   // FieldExtrapolator, ChannelStep

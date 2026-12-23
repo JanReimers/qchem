@@ -1,4 +1,7 @@
 // File: Calculation/SolidCalculation.C
+//! \file Calculation/SolidCalculation.C
+//! \brief qchem::SolidCalculation -- the production front door for a PERIODIC (GPW / plane-wave) SCF.
+//! \ingroup qchem
 //
 // qchem::SolidCalculation -- the production front door for a PERIODIC (GPW / plane-wave) SCF.  The
 // solid peer of qchem::MoleculeCalculation (molecules) and qchem::AtomCalculation (atoms): it owns the whole

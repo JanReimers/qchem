@@ -1,4 +1,6 @@
 // File: BasisSet/Radial/Evaluators/Slater/Evaluator.C
+//! \file BasisSet/Radial/Evaluators/Slater/Evaluator.C
+//! \ingroup qcRadial_BS
 module;
 #include <cassert>
 #include "forward.H"

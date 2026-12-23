@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/BSpline/Internal/GLQuadrature.C Perform Gauss-Legendre quadrature integration over B-Splines.
+//! \file BasisSet/Radial/Evaluators/BSpline/Internal/GLQuadrature.C
+//! \brief Perform Gauss-Legendre quadrature integration over B-Splines.
+//! \ingroup qcRadial_BS
 module;
 #include <bspline/Core.h>
 #include <cassert>

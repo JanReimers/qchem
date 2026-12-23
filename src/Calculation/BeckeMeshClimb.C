@@ -1,4 +1,8 @@
 // File: Calculation/BeckeMeshClimb.C  The Becke XC mesh's CLIMB at one fixed density: qchem.Climb's client for the Becke ladder, shared by
+//! \file Calculation/BeckeMeshClimb.C
+//! \brief The Becke XC mesh's CLIMB at one fixed density: qchem.Climb's client for the Becke ladder, shared by the solid's and the
+//! molecule's pilots (V-PILOT-CLIMB step 2; it replaces qcMesh::ClimbBeckeLadder, whose loop the engine now runs).
+//! \ingroup qchem
 // the solid's and the molecule's pilots (V-PILOT-CLIMB step 2; it replaces qcMesh::ClimbBeckeLadder, whose loop the engine now runs).
 //
 // WHY A CLIMB AT FIXED D (lane B, 2026-11-07; OpenWork "Size every mesh from the seed density").  The pilot judges the Becke mesh against the

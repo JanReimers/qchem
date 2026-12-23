@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Internal/RKBL_Angular.C
+//! \file BasisSet/Radial/Evaluators/Internal/RKBL_Angular.C
+//! \brief Mixin for RKB large-component angular ERIs.
+//! \ingroup qcRadial_BS
 // Mixin for RKB large-component angular ERIs. Holds κ and optional mj occupations
 // and overrides DirectAk/ExchangeAk via RelAngularIntegrals.
 export module qchem.BasisSet.Radial.Evaluators.Internal.RKBL_Angular;

@@ -1,9 +1,22 @@
 // File: Common/FormatGuard.C  A print that changes a stream's format restores it.
 //! \file
+//! \ingroup qcCommon
 //! \brief qchem.FormatGuard: an RAII guard that puts back a stream's flags, precision and fill.
 //!
 //! Its own module (the Reporting split R1, doc/ReportingSplitDesign.md; module review of qcCommon step 7 finding 1): about 35 files
 //! use the guard, and 20 of them used nothing else of qchem.Reporting, yet every edit of the report's interface rebuilt them all.
+
+//! \brief qchem.FormatGuard: a print that changes a stream's format puts it back.
+//! \ingroup qcCommon
+//!
+//! \par Usage
+//! \code
+//! import qchem.FormatGuard;
+//! {
+//!     qchem::FormatGuard keep(std::cout);   // saves flags, precision and fill
+//!     std::cout << std::fixed << std::setprecision(10) << E << "\n";
+//! }                                         // restored here, also on an exception
+//! \endcode
 export module qchem.FormatGuard;
 import std;
 

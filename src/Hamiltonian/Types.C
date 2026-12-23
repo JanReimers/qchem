@@ -1,4 +1,7 @@
 // File: Hamiltonian/Types.C  Define types used throughout the Hamiltonian module.
+//! \file Hamiltonian/Types.C
+//! \brief Define types used throughout the Hamiltonian module.
+//! \ingroup qcHamiltonian
 export module qchem.Hamiltonian.Types;
 import std.compat;
 

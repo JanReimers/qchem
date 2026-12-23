@@ -1,4 +1,7 @@
 // File: ChargeDensity/XCSourceRoute.C  The XC-from-D source route, as the XC sampler consumes it.
+//! \file ChargeDensity/XCSourceRoute.C
+//! \brief The XC-from-D source route, as the XC sampler consumes it.
+//! \ingroup qcChargeDensity
 //
 // Lives beside the sampler that consumes it (module review of qcCommon, step 3; user 2026-12-22, "yes those sound like good sensible
 // moves to me").  It was the one piece of qchem.RunPolicy a LIBRARY needed; the policy that resolves it (qchem.RunPolicy) is the policy

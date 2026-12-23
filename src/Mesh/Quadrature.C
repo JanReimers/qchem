@@ -1,4 +1,7 @@
 // File: Quadrature.C  Free-function quadrature over a Mesh.
+//! \file Mesh/Quadrature.C
+//! \brief Free-function quadrature over a Mesh.
+//! \ingroup qcMesh
 //
 // MeshIntegrator-the-class is gone; these are plain functions taking const Mesh& first.  The
 // physics stays with the CALLER (it supplies the field V); qcMesh only knows  sum_i w_i (...).

@@ -1,4 +1,7 @@
 // File: ChargeDensity/TransitionDensity.C  The first-order density of a linear response
+//! \file ChargeDensity/TransitionDensity.C
+//! \brief The first-order density of a linear response (doc/LinearResponsePlan.md §3 row C1, §3c).
+//! \ingroup qcChargeDensity
 // (doc/LinearResponsePlan.md §3 row C1, §3c).
 //
 // WHAT IT IS.  δD, the change of the density matrix under a perturbation of symmetry Γ_pert: on the block

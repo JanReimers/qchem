@@ -1,4 +1,7 @@
 // File: Structure/Lattice_3D/SymmetrySnap.C  Move a cell onto the EXACT geometry of the space group it carries within a tolerance.
+//! \file Structure/Lattice_3D/SymmetrySnap.C
+//! \brief Move a cell onto the EXACT geometry of the space group it carries within a tolerance.
+//! \ingroup qcStructure
 export module qchem.Lattice_3D.SymmetrySnap;
 import std.compat;
 export import qchem.UnitCell;

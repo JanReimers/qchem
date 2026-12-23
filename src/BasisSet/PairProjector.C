@@ -1,4 +1,7 @@
 // File: BasisSet/PairProjector.C  The three-index object a caller hands a density: "project yourself onto my basis".
+//! \file BasisSet/PairProjector.C
+//! \brief The three-index object a caller hands a density: "project yourself onto my basis".
+//! \ingroup qcBasisSet
 //
 // ★ THE DENSITY'S ONE OPERATION (user rulings 2026-11-08, doc/Records/VOneOfN_D2Design.md §2).  A density answers ONE
 // question, \f$\langle c|\rho\rangle\f$ for every function \f$c\f$ of some basis, and returns it as \c Projections.  It

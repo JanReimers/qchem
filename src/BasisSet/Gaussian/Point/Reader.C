@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Point/Reader.C  Abstract interface for a molecular basis-set reader.
+//! \file BasisSet/Gaussian/Point/Reader.C
+//! \brief Abstract interface for a molecular basis-set reader.
+//! \ingroup qcGaussian_BS
 export module qchem.BasisSet.Gaussian.Point.Reader;
 import std.compat;
 export import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;

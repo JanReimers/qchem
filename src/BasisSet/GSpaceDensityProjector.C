@@ -1,4 +1,7 @@
 // File: BasisSet/GSpaceDensityProjector.C  A density's ρ̃(G) on a plane-wave fit basis: the OVERLAP projector over {G}.
+//! \file BasisSet/GSpaceDensityProjector.C
+//! \brief A density's ρ̃(G) on a plane-wave fit basis: the OVERLAP projector over {G}.
+//! \ingroup qcBasisSet
 //
 // V-ONE-OF-N 3c (doc/Records/VOneOfN_D2Design.md §2a row 10, §3): what every G-space client of a density asks for -- the Hartree
 // fitter (GSpaceDensityFitter), the ρ̃ mixers, the XC and local-PP terms -- is the density's overlap projections on an orthonormal

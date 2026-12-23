@@ -1,4 +1,7 @@
 // File: Calculation/PPBasisCorePolicy.C  A pseudopotential meets a basis that describes the core it removed: WARN, never refuse.
+//! \file Calculation/PPBasisCorePolicy.C
+//! \brief A pseudopotential meets a basis that describes the core it removed: WARN, never refuse.
+//! \ingroup qchem
 //
 // A GTH pseudopotential replaces an element's core by a smooth local field of radius r_loc; a basis built for the valence electrons
 // of that PP has no function much steeper than 1/r_loc^2.  An ALL-ELECTRON basis keeps its core Contractions (Si DZVP: alpha_max 17,269 against

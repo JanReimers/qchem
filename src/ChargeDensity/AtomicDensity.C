@@ -1,4 +1,7 @@
 // File: ChargeDensity/AtomicDensity.C  Reader for the SAD atomic-density database (radial rho(r) per element).
+//! \file ChargeDensity/AtomicDensity.C
+//! \brief Reader for the SAD atomic-density database (radial rho(r) per element).
+//! \ingroup qcChargeDensity
 //
 // The database (Data/atomic_densities.json) is generated offline by `scfrun --model LDA --out ...`: one
 // neutral-atom radial density per element x functional, sampled on a log-radial grid (see

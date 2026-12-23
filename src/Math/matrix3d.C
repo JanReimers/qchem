@@ -1,3 +1,5 @@
+//! \file Math/matrix3d.C
+//! \ingroup qcMath
 module;
 #include <cassert>
 export module qchem.Matrix3D;

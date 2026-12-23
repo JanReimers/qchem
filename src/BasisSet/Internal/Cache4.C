@@ -1,4 +1,7 @@
 // File: Cache4.C Cache object based on four unsigned integer indices.
+//! \file BasisSet/Internal/Cache4.C
+//! \brief Cache object based on four unsigned integer indices.
+//! \ingroup qcBasisSet
 export module qchem.BasisSet.Internal.Cache4;
 import std.compat;
 

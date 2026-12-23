@@ -1,4 +1,8 @@
 // File: Calculation/ValenceBasisGen.C
+//! \file Calculation/ValenceBasisGen.C
+//! \brief qchem::GenerateValenceBasis -- generate a valence Gaussian basis for one element under its GTH pseudopotential, straight from an
+//! atomic pseudo-atom SCF.
+//! \ingroup qchem
 //
 // qchem::GenerateValenceBasis -- generate a valence Gaussian basis for one element under its GTH
 // pseudopotential, straight from an atomic pseudo-atom SCF.  The dream (doc/GPWPlan.md sec 1): a grad

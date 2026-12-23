@@ -1,13 +1,28 @@
-// File: Common/Reporting.C  A JSON-ready reporting layer -- the report IS json.
-//
-//   Data providers write key-free into CurrentRunReport(); renderers turn the
-//   json into console text (a single GENERIC renderer -- table vs tree, layout
-//   INFERRED from the json's structure, NO per-section renderers) or a json
-//   string for the GUI/HDF5.  See doc/RunReportPlan.md for the full design.
-//
-//   Typed physics, schemaless display: a report is display, not physics, so we
-//   trade compile-time key-safety for an extensible schema and recover it with
-//   thin typed writer helpers + a schema-check unit test.
+//! \file Common/Reporting.C
+//! \ingroup qcCommon
+//! \brief qchem.Reporting: the run report's writers, scopes, run bracket and console sink (overview: \ref run_report).
+
+//! \brief qchem.Reporting: the run report, json written by each piece of code as it runs and rendered to the console as it goes.
+//! \ingroup qcCommon
+//!
+//! The overview (intent, the globals production uses, the write rule) is \ref run_report "The run report".
+//!
+//! \par Usage
+//! \code
+//! import qchem.Reporting;
+//! namespace rpt = qchem::report;
+//! rpt::SetConsole(std::cout);                  // once (the deck runner does this for rundeck)
+//! {
+//!     rpt::Run run("H2O pbe0");                // brackets one run; filed into GlobalReport() at scope exit
+//!     {
+//!         rpt::Section scf("scf");             // the CALLER names the context ...
+//!         Converge();                          // ... and code inside, however deep, writes one level in:
+//!     }
+//! }
+//! // Somewhere inside Converge(), five layers down, with no report parameter:
+//! rpt::Set("iterations", 12L);
+//! rpt::Set("Etot", -76.0242, {"Ha", 8, true});  // a unit travels with the value
+//! \endcode
 export module qchem.Reporting;
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
@@ -163,6 +178,21 @@ void ClearConsole();
 //! is any json-convertible primitive (number/bool/string); stringify domain types at
 //! the call site (the leaf carries no domain types).
 void Set(const std::string& key, json value);
+//! \brief THE UNIT A VALUE IS SHOWN IN, carried with the value (the Reporting split R4, user ruling 2026-12-23: "Carried with value
+//! (Recommended)"; doc/ReportingSplitDesign.md).  The WRITER knows its quantity's unit and display precision, so it states them; the
+//! leaf names no field.  \a unit is appended to a key/value line and put in a table column's header; \a precision is significant
+//! figures, or decimal places when \a fixed.  Stored beside the value as the node's \c kUnitsKey sidecar,
+//! `"@units": {key: {"unit", "precision", "fixed"}}`, so a json reader (the GUI, HDF5) gets the units too.
+struct Unit { std::string unit; int precision = 6; bool fixed = false; };
+//! The sidecar's key in a node (\c Set with a \c Unit, \c AddUnit).  The console renderer reads it and never prints it.
+inline constexpr char kUnitsKey[] = "@units";
+//! \c Set, with the value's \a unit (\c Unit) filed in the cursor node's sidecar.
+void Set(const std::string& key, json value, const Unit& unit);
+//! File \a unit for \a key in \a object's sidecar: for an object the caller builds and files whole (a table row, a policy row's
+//! detail).  \a object must be a json object (or null, which becomes one).
+void AddUnit(json& object, const std::string& key, const Unit& unit);
+//! \a object with \a units filed in its sidecar (\c AddUnit for each): for a json literal written in one expression.
+json WithUnits(json object, std::initializer_list<std::pair<std::string, Unit>> units);
 //! ADD \a delta to the number \a object.key at the current cursor node (creating it at 0 first): for a provider that reports a quantity
 //! growing over several events in ONE scope -- an owner-held cache reporting each fill's bytes as it fills (IntegralCacheOwnershipPlan S6:
 //! the callee writes one level in, as it runs, never collected after the fact).  Safe to call from an outer-loop worker thread (a k-block

@@ -1,4 +1,7 @@
 // File: Hamiltonian/Energy.C  The energy (and charge) accounting of one density: keyed contributions with ROLES.
+//! \file Hamiltonian/Energy.C
+//! \brief The energy (and charge) accounting of one density: keyed contributions with ROLES.
+//! \ingroup qcHamiltonian
 //
 // V1.12 (user review 2026-09-13).  This used to be a struct of 13 public doubles, of which eight summed to the
 // total, five were diagnostics that must NOT be summed (EenNL is a subset of Een; the Dunlap fit pieces are

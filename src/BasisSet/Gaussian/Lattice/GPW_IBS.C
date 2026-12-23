@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Lattice/GPW_IBS.C  Gaussian-And-Plane-Waves irrep basis set for one k-point.
+//! \file BasisSet/Gaussian/Lattice/GPW_IBS.C
+//! \brief Gaussian-And-Plane-Waves irrep basis set for one k-point.
+//! \ingroup qcGaussian_BS
 //
 // The GPW sibling of PlaneWave::PlaneWave_IBS: a complex (dcmplx) Orbital_1E_IBS whose functions are periodic GAUSSIANS
 // (Bloch sums of contracted Gaussians standing at the cell's atoms) rather than plane waves.  As with the PW

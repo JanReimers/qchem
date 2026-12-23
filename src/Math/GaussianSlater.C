@@ -1,4 +1,7 @@
 // File: Math/GaussianSlater.C  Slater integrals R^k between radial Gaussian densities: the ONE kernel (CleanCode D-RK-ONCE).
+//! \file Math/GaussianSlater.C
+//! \brief Slater integrals R^k between radial Gaussian densities: the ONE kernel (CleanCode D-RK-ONCE).
+//! \ingroup qcMath
 //
 // Two consumers in two libraries: the radial atom's RkEngine (qcRadial_BS, a table per exponent pair for the HF loops) and the
 // atom-centred set's bare one-centre integrals (qcBasisSet, ACBN0 over a pseudo-atomic manifold).  qcRadial_BS links qcBasisSet, so

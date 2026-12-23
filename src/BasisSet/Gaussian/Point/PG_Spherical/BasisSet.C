@@ -1,3 +1,5 @@
+//! \file BasisSet/Gaussian/Point/PG_Spherical/BasisSet.C
+//! \ingroup qcGaussian_BS
 // File BasisSet/Gaussian/PG_Spherical/BasisSet.C
 //
 // The spherical-Gaussian molecular orbital basis -- the IBS tree parallel to PG_Cart, but built on the

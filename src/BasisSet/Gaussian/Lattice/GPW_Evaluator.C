@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Lattice/GPW_Evaluator.C  Gaussian-And-Plane-Waves orbital evaluator.
+//! \file BasisSet/Gaussian/Lattice/GPW_Evaluator.C
+//! \brief Gaussian-And-Plane-Waves orbital evaluator.
+//! \ingroup qcGaussian_BS
 //
 // The GPW sibling of PlaneWave::PW_Evaluator (BasisSet/PlaneWave/Evaluators): a periodic ORBITAL evaluator whose
 // orbitals are GAUSSIANS (compact, good for core/valence) instead of plane waves, standing on a lattice.  It

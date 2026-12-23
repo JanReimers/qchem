@@ -426,7 +426,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         {
             qchem::report::Row row("passes");                      // one per pass: why it cut, and the LMultiplet it cut
             std::ostringstream text; Gaussian::LMultipletTrim one; one.removed.push_back(r.trim.removed.back()); one.Write(text);
-            qchem::report::Set("lambdaMin", lmin.value);
+            qchem::report::Set("lambdaMin", lmin.value, {"",3});   // the display precision travels with the value (Reporting R4)
             qchem::report::Set("at", lmin.k);
             qchem::report::Set("aoDrops", (long)nDrops);
             qchem::report::Set("removes", text.str());
@@ -596,9 +596,9 @@ ContractionConditioning::Answer ContractionConditioning::Analyze(const std::vect
     // THE RECORD, one level in (the caller opened the scope): the verdict, then a row per k and a row per Contraction.
     qchem::report::Set("floor", floor);
     qchem::report::Set("healthy", a.Healthy());
-    qchem::report::Set("lambdaMin", a.lambdaMin);
+    qchem::report::Set("lambdaMin", a.lambdaMin, {"",3});
     qchem::report::Set("worstK", a.worstK);
-    qchem::report::Set("cond", a.cond);
+    qchem::report::Set("cond", a.cond, {"",3});
     qchem::report::Set("aoDrops", (long)a.aoDrops);
     qchem::report::Set("nFunctions", (long)a.nFunctions);
     for (const Block& blk : a.blocks)
@@ -606,8 +606,8 @@ ContractionConditioning::Answer ContractionConditioning::Analyze(const std::vect
         qchem::report::Row row("blocks");
         qchem::report::Set("k", blk.k);
         qchem::report::Set("nFunctions", (long)blk.nFunctions);
-        qchem::report::Set("lambdaMin", blk.lambdaMin);
-        qchem::report::Set("cond", blk.cond);
+        qchem::report::Set("lambdaMin", blk.lambdaMin, {"",3});
+        qchem::report::Set("cond", blk.cond, {"",3});
         qchem::report::Set("aoDrops", (long)blk.aoDrops);
     }
     for (size_t k=0;k<itsContractions.size();++k)

@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Internal/RelWigner3j.C  Wigner 3j symbols with half-integer arguments.
+//! \file BasisSet/Radial/Evaluators/Internal/RelWigner3j.C
+//! \brief Wigner 3j symbols with half-integer arguments.
+//! \ingroup qcRadial_BS
 module;
 export module qchem.BasisSet.Radial.Evaluators.Internal.RelWigner3j;
 

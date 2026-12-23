@@ -282,6 +282,19 @@ void Set(const std::string& key, json value)
 {
     if (json* n = cursorNode()) (*n)[key] = std::move(value);
 }
+void AddUnit(json& object, const std::string& key, const Unit& unit)
+{
+    object[kUnitsKey][key] = json{{"unit", unit.unit}, {"precision", unit.precision}, {"fixed", unit.fixed}};
+}
+json WithUnits(json object, std::initializer_list<std::pair<std::string, Unit>> units)
+{
+    for (const auto& [k, u] : units) AddUnit(object, k, u);
+    return object;
+}
+void Set(const std::string& key, json value, const Unit& unit)
+{
+    if (json* n = cursorNode()) { (*n)[key] = std::move(value); AddUnit(*n, key, unit); }
+}
 
 namespace { std::mutex g_accumulateMutex; }   //!< Accumulate may run on outer-loop workers (a k-block's cache fill)
 void Accumulate(const std::string& object, const std::string& key, double delta, TallyConsole console)
@@ -419,6 +432,9 @@ Scope::~Scope()
         if (v.is_object() || (v.is_array() && !v.empty() && v.front().is_object())) continue;
         if (!itsBefore.contains(it.key()) || itsBefore[it.key()] != v) fresh[it.key()] = v;
     }
+    // ...and the units of those members (the node's sidecar is an object, so the loop skipped it; Reporting split R4).
+    if (node->contains(kUnitsKey))
+        for (const auto& [k, u] : node->at(kUnitsKey).items()) if (fresh.contains(k)) fresh[kUnitsKey][k] = u;
     g_cursor.resize(itsDepth);
     if (fresh.empty()) return;
     const double t = RunElapsed();

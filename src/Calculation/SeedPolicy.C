@@ -1,4 +1,8 @@
 // File: Calculation/SeedPolicy.C  The SCF seed's Auto rule: ONE function for every structure (user, 2026-11-12: "we should strive to make
+//! \file Calculation/SeedPolicy.C
+//! \brief The SCF seed's Auto rule: ONE function for every structure (user, 2026-11-12: "we should strive to make seeding and
+//! spherical/Cartesian options structure neutral"; rulings of the same day: "(1) Derived only if periodic", "Core guess + WARN, both").
+//! \ingroup qchem
 // seeding and spherical/Cartesian options structure neutral"; rulings of the same day: "(1) Derived only if periodic", "Core guess + WARN,
 // both").
 //

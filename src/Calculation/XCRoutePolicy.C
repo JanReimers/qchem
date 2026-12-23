@@ -1,4 +1,8 @@
 // File: Calculation/XCRoutePolicy.C  The XC ROUTE POLICIES of a solid run: which XC mesh an unstated run takes (the point-count selector),
+//! \file Calculation/XCRoutePolicy.C
+//! \brief The XC ROUTE POLICIES of a solid run: which XC mesh an unstated run takes (the point-count selector), what a stated one is told,
+//! and selector A's switch, when the raster pilot leaves the uniform XC route for the Becke mesh.
+//! \ingroup qchem
 // what a stated one is told, and selector A's switch, when the raster pilot leaves the uniform XC route for the Becke mesh.
 //
 // The setup tries the uniform XC route first on an energy run its pilot measures (SolidSetup's ResolveXCRoute, policy SolidXCRoute); this

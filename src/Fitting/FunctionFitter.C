@@ -1,4 +1,7 @@
 // File: Fitting/FunctionFitter.C  Abstract least-squares function fitter + its client callbacks.
+//! \file Fitting/FunctionFitter.C
+//! \brief Abstract least-squares function fitter + its client callbacks.
+//! \ingroup qcFitting
 //
 // There are only TWO actors here -- a Client (the thing being fit / using the fit) and the Fitter:
 //

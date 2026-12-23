@@ -1,0 +1,15 @@
+/*!
+\defgroup qcOptimize qcOptimize: minimizers: BFGS-RFO, L-BFGS and trust regions
+\ingroup libraries
+\brief Generic minimization over a cost face; the geometry optimizer and the response solvers drive it.
+
+What it holds:
+- the cost faces and `Minimize`;
+- BFGS-RFO, L-BFGS, trust regions.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Optimize
+\brief qcOptimize: minimizers: BFGS-RFO, L-BFGS and trust regions (library page: \ref qcOptimize "qcOptimize").
+
+*/

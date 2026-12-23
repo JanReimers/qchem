@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Evaluators/Internal/MnD/Index3.C
+//! \file BasisSet/Gaussian/Evaluators/Internal/MnD/Index3.C
+//! \brief Generic 3-index (N,L,M) for the McMurchie-Davidson Hermite machinery.
+//! \ingroup qcGaussian_BS
 //
 // Generic 3-index (N,L,M) for the McMurchie-Davidson Hermite machinery.  This is the seam that keeps the
 // generic MnD core (RNLM, the Hermite recursion, the Boys function) independent of any *angular*

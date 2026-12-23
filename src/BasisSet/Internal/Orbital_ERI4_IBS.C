@@ -1,4 +1,7 @@
 // File: BasisSet/Internal/Orbital_ERI4_IBS.C  The ERI4 SUBSTRATE face behind the HF contraction.
+//! \file BasisSet/Internal/Orbital_ERI4_IBS.C
+//! \brief The ERI4 SUBSTRATE face behind the HF contraction.
+//! \ingroup qcBasisSet
 module;
 export module qchem.BasisSet.Internal.Orbital_ERI4_IBS;
 export import qchem.BasisSet.Orbital_HF_IBS;

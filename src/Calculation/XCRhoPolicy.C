@@ -1,4 +1,8 @@
 // File: Calculation/XCRhoPolicy.C  The XC ρ-axis policy (user ruling 2026-11-09, V-XC-ONE-TERM): which ρ XC sees, ρ[D] or the Vxc fit's
+//! \file Calculation/XCRhoPolicy.C
+//! \brief The XC ρ-axis policy (user ruling 2026-11-09, V-XC-ONE-TERM): which ρ XC sees, ρ[D] or the Vxc fit's projection Pρ, and what the
+//! policy layer says about the combination stated.
+//! \ingroup qchem
 // projection Pρ, and what the policy layer says about the combination stated.
 //
 // THE ρ AXIS IS RETIRED (user 2026-11-15, "Your plan sounds good"): XC sees ρ[D] (doc/Pins.md pin 28), so xc.rho fit is accepted only where

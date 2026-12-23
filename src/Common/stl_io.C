@@ -1,16 +1,30 @@
-// File: Common/stl_io.C  Write/read a container's size and elements, and print a vector or a list.
+// File: Common/stl_io.C  Print a vector's or a set's elements.
 //! \file
-//! \brief qchem.stl_io: \c Write / \c Read of a container's size and data, and a generic \c operator<< for a vector or a list.
+//! \ingroup qcCommon
+//! \brief qchem.stl_io: \c operator<< for a \c std::vector or \c std::set, printing the elements space-separated, and the \c Write
+//! it calls.
 //!
 //! The \c operator<< sits in the GLOBAL namespace, so argument-dependent lookup reaches it from any namespace (kept there: moving it
 //! risks lookup for no gain, user 2026-12-22, module review of qcCommon step 7 #9).
+
+//! \brief qchem.stl_io: print a container's elements: \c operator<< for \c std::vector and \c std::set, and the \c Write it uses.
+//! \ingroup qcCommon
+//!
+//! \par Usage
+//! \code
+//! import qchem.stl_io;
+//! std::vector<int> v{1, 2, 3};
+//! std::cout << v << "\n";          // "1 2 3 " (elements, space-separated; no size, no brackets)
+//! qchem::Write(std::cout, owned);  // a vector of unique_ptr: prints each pointee
+//! \endcode
+//! For a test or a debug print; a run's output goes through the run report.
 export module qchem.stl_io;
 import std.compat;
 
 export 
 {
 //
-//  W/R size and data
+//  Write the elements, space-separated (no size: the commented-out line below was the old size prefix)
 //
 template <template<class> class V,class T> std::ostream& Write(std::ostream& os,const V<T>& v)
 {

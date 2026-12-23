@@ -1,4 +1,7 @@
 // File: Cache2.C  Cache object based on two unsigned integer indices.
+//! \file BasisSet/Internal/Cache2.C
+//! \brief Cache object based on two unsigned integer indices.
+//! \ingroup qcBasisSet
 //
 // The molecular analogue of Cache4.  Atoms cache the expensive 4-index Slater integrals Rk (Cache4);
 // molecules cache the expensive 2-index charge distributions Omega_ab -- the Hermite expansion for a

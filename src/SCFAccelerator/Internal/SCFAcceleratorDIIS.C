@@ -1,3 +1,5 @@
+//! \file SCFAccelerator/Internal/SCFAcceleratorDIIS.C
+//! \ingroup qcSCFAccelerator
 // FIle: SCFAcceleratorDIIS.H  Direct Inversion of the Iterative Subspace (DIIS) algorithm
 export module qchem.SCFAccelerator.Internal.SCFAcceleratorDIIS;
 import std.compat;

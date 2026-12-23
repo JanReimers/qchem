@@ -1,4 +1,7 @@
 // File: VectorFunction.C  Mixin interface for real-space vector (basis) functions.
+//! \file Math/VectorFunction.C
+//! \brief Mixin interface for real-space vector (basis) functions.
+//! \ingroup qcMath
 //
 // When evaluated at a point r it returns a vector of values
 // [phi_i(r)].  

@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/IBS.C Atom specific irrep basis sets.
+//! \file BasisSet/Radial/IrrepBasisSet.C
+//! \brief Atom specific irrep basis sets.
+//! \ingroup qcRadial_BS
 module;
 #include <cassert>
 #include "forward.H"

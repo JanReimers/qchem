@@ -1,4 +1,7 @@
 // File: ChargeDensity/Seed.C  SCF seed-density strategy + factory (see doc/SCFSeedingPlan.md).
+//! \file ChargeDensity/Seed.C
+//! \brief SCF seed-density strategy + factory (see doc/SCFSeedingPlan.md).
+//! \ingroup qcChargeDensity
 export module qchem.ChargeDensity.Seed;
 import std.compat;
 export import qchem.ChargeDensity;   // tDM_CD<T>

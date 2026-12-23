@@ -1,4 +1,7 @@
 // File: ChargeDensity/Factory.C  Create some charge densitytypes.
+//! \file ChargeDensity/Factory.C
+//! \brief Create some charge densitytypes.
+//! \ingroup qcChargeDensity
 export module qchem.ChargeDensity.Factory;
 import std.compat;
 export import qchem.ChargeDensity;

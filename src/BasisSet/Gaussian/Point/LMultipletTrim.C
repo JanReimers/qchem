@@ -1,4 +1,8 @@
 // File: BasisSet/Gaussian/Point/LMultipletTrim.C  The VET-STAGE basis trim, as a VALUE, and the reader decorator that
+//! \file BasisSet/Gaussian/Point/LMultipletTrim.C
+//! \brief The VET-STAGE basis trim, as a VALUE, and the reader decorator that applies it (doc/Pins.md pin 22; doc/OpenWork.md §2
+//! "Diffuse-basis ACTUATOR").
+//! \ingroup qcGaussian_BS
 // applies it (doc/Pins.md pin 22; doc/OpenWork.md §2 "Diffuse-basis ACTUATOR").
 //
 // WHAT IT REPLACES.  A near-dependent diffuse LMultiplet used to be removed in one of two ways, both refuted: by

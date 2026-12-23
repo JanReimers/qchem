@@ -1,4 +1,7 @@
 // File: Hamiltonian/Internal/GeometryGradient.C  The TERM face of the analytic force (doc/GeometryOptimizationPlan.md §13, §13.2; lane B
+//! \file Hamiltonian/Internal/GeometryGradient.C
+//! \brief The TERM face of the analytic force (doc/GeometryOptimizationPlan.md §13, §13.2; lane B 2026-11-08).
+//! \ingroup qcHamiltonian
 // 2026-11-08).  A term that can give its own geometry gradient implements it; tHamiltonianImp reaches it by the sanctioned abstract ->
 // abstract cross-cast (as MakeResponseKernel reaches tResponse_HT), and a term WITHOUT it is a MissingdE_dR() entry: never a silent zero.
 export module qchem.Hamiltonian.Internal.GeometryGradient;

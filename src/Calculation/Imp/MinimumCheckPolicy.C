@@ -165,8 +165,8 @@ void ReportMinimumCheck(const MinimumCheckReading& r, const std::string& scope)
             break;
     }
     why<<".  Checked: "<<r.dimension<<" rotations, "<<scope;
-    report::json detail={{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"residual",r.residual},{"asymmetry",r.asymmetry},
-                         {"rotations",(long)r.dimension},{"applications",(long)r.applications},{"blocks",(long)r.blocks}};
+    report::json detail=report::WithUnits({{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"residual",r.residual},{"asymmetry",r.asymmetry},
+                         {"rotations",(long)r.dimension},{"applications",(long)r.applications},{"blocks",(long)r.blocks}}, {{"lambdaMin",{"",3}}});
     if (r.verdict!=V::Unreliable && r.dimension>0)
         detail["soft"]={{"block",r.soft.irrep.Label()},{"i",(long)r.soft.i},{"a",(long)r.soft.a},{"share",r.soft.share}};
     Report("MinimumCheck", decided.str(), r.verdict==V::Minimum ? Verdict::Choose : Verdict::Warn, why.str(), std::nullopt, detail);
@@ -176,8 +176,8 @@ void ReportSaddleStep(const MinimumCheckReading& r, const SaddleStep& step)
 {
     report::json trials=report::json::array();
     for (const auto& [t, e] : step.trials) trials.push_back({t, e});
-    const report::json detail={{"kick",(long)step.kick},{"t",step.t},{"e0",step.e0},{"e",step.e},{"lambdaMin",r.lambda},
-                               {"soft",{{"block",r.soft.irrep.Label()},{"i",(long)r.soft.i},{"a",(long)r.soft.a}}},{"trials",trials}};
+    const report::json detail=report::WithUnits({{"kick",(long)step.kick},{"t",step.t},{"e0",step.e0},{"e",step.e},{"lambdaMin",r.lambda},
+                               {"soft",{{"block",r.soft.irrep.Label()},{"i",(long)r.soft.i},{"a",(long)r.soft.a}}},{"trials",trials}}, {{"lambdaMin",{"",3}}});
     std::ostringstream decided, why;
     decided<<std::setprecision(10);
     why<<std::scientific<<std::setprecision(3);
@@ -205,7 +205,7 @@ void ReportSaddleKickCap(const MinimumCheckReading& r, size_t cap)
            <<" Ha along "<<Rotation(r.soft)<<".  This answer is NOT the ground state of the model";
     why<<"MinimumCheckParams::maxKicks = "<<cap<<" per stage, a net like NMaxIter (user ruling 2026-12-20: \"2 kicks per stage\"); a run that "
        <<"needs more is landing on saddles faster than the steps leave them";
-    Report("MinimumCheckStep", decided.str(), Verdict::Warn, why.str(), std::nullopt, {{"cap",(long)cap},{"lambdaMin",r.lambda}});
+    Report("MinimumCheckStep", decided.str(), Verdict::Warn, why.str(), std::nullopt, report::WithUnits({{"cap",(long)cap},{"lambdaMin",r.lambda}}, {{"lambdaMin",{"",3}}}));
 }
 
 void ReportExternalCheck(const MinimumCheckReading& r, const std::string& widened, const std::string& scope)
@@ -239,8 +239,8 @@ void ReportExternalCheck(const MinimumCheckReading& r, const std::string& widene
             break;
     }
     why<<".  Checked: "<<r.dimension<<" rotations, "<<scope;
-    report::json detail={{"widened",widened},{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"residual",r.residual},
-                         {"asymmetry",r.asymmetry},{"rotations",(long)r.dimension},{"applications",(long)r.applications},{"blocks",(long)r.blocks}};
+    report::json detail=report::WithUnits({{"widened",widened},{"verdict",VerdictName(r.verdict)},{"lambdaMin",r.lambda},{"residual",r.residual},
+                         {"asymmetry",r.asymmetry},{"rotations",(long)r.dimension},{"applications",(long)r.applications},{"blocks",(long)r.blocks}}, {{"lambdaMin",{"",3}}});
     if (r.verdict!=V::Unreliable && r.dimension>0)
         detail["soft"]={{"block",r.soft.irrep.Label()},{"i",(long)r.soft.i},{"a",(long)r.soft.a},{"share",r.soft.share}};
     Report("MinimumCheckExternal", decided.str(), r.verdict==V::Minimum ? Verdict::Choose : Verdict::Warn, why.str(), std::nullopt, detail);

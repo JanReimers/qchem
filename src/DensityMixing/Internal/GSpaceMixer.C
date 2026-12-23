@@ -1,4 +1,7 @@
 // File: ChargeDensity/Internal/GSpaceMixer.C  THE ρ̃ MIXER (OOD D9): per-channel preconditioners feeding ONE joint extrapolator.
+//! \file DensityMixing/Internal/GSpaceMixer.C
+//! \brief THE ρ̃ MIXER (OOD D9): per-channel preconditioners feeding ONE joint extrapolator.
+//! \ingroup qcDensityMixing
 export module qchem.DensityMixing.Internal.GSpaceMixer;
 import std.compat;
 export import qchem.DensityMixing.DensityMixer;

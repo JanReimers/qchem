@@ -1,4 +1,7 @@
 // File: Hamiltonian/Internal/Libxc_GGA.C  One GGA functional (exchange OR correlation) from libxc.
+//! \file Hamiltonian/Internal/Libxc_GGA.C
+//! \brief One GGA functional (exchange OR correlation) from libxc.
+//! \ingroup qcHamiltonian
 module;
 #include <src/xc.h>
 export module qchem.Hamiltonian.Internal.Libxc_GGA;

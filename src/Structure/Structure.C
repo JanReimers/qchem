@@ -1,4 +1,7 @@
 // File: Structure.C  A structure of atoms, Molecule, unit cell, solid all with spatial struture defined.
+//! \file Structure/Structure.C
+//! \brief A structure of atoms, Molecule, unit cell, solid all with spatial struture defined.
+//! \ingroup qcStructure
 export module qchem.Structure;
 import std.compat;
 import qchem.Types;

@@ -1,4 +1,7 @@
 // File: BasisSet/Lattice_IBS.C  The LATTICE spec tier: the G=T concepts + the evaluator-templated IBS mixins.
+//! \file BasisSet/Lattice_IBS.C
+//! \brief The LATTICE spec tier: the G=T concepts + the evaluator-templated IBS mixins.
+//! \ingroup qcBasisSet
 //
 // doc/BasisSetTaxonomyPlan.md §1.7 -- the four tiers.  This module is the SPEC tier for the translation
 // group T: it says what an engine must answer to drive one Bloch block (the concepts) and turns a

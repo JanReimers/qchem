@@ -1,4 +1,7 @@
 // File: SCFAccelerator/Factory.H  Create SCFAccelerators
+//! \file SCFAccelerator/Factory.C
+//! \brief Create SCFAccelerators
+//! \ingroup qcSCFAccelerator
 export module qchem.SCFAccelerator.Factory;
 import std;
 export import qchem.SCFAccelerator;

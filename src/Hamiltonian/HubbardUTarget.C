@@ -1,4 +1,8 @@
 // File: Hamiltonian/HubbardUTarget.C  What a U-ESTIMATOR does TO the +U term, as a public capability
+//! \file Hamiltonian/HubbardUTarget.C
+//! \brief What a U-ESTIMATOR does TO the +U term, as a public capability (doc/LinearResponsePlan.md §3d, Q6 -- H5's HubbardUTarget, pulled
+//! forward for R3).
+//! \ingroup qcHamiltonian
 // (doc/LinearResponsePlan.md §3d, Q6 -- H5's HubbardUTarget, pulled forward for R3).
 //
 // WHY A FACE HERE.  The +U term lives behind the .Internal. Hubbard module, and the facade that runs a linear

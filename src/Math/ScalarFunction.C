@@ -1,4 +1,7 @@
 // File: ScalarFunction.C  Mixin interface for real-space scalar functions.
+//! \file Math/ScalarFunction.C
+//! \brief Mixin interface for real-space scalar functions.
+//! \ingroup qcMath
 module;
 export module qchem.ScalarFunction;
 export import qchem.Types;

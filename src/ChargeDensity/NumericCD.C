@@ -1,4 +1,8 @@
 // File: ChargeDensity/NumericCD.C  A DFT-only charge density built as a sum of (fitted) atomic
+//! \file ChargeDensity/NumericCD.C
+//! \brief A DFT-only charge density built as a sum of (fitted) atomic densities -- the molecular SAD seed (see doc/SCFSeedingPlan.md
+//! section 9).
+//! \ingroup qcChargeDensity
 // densities -- the molecular SAD seed (see doc/SCFSeedingPlan.md section 9).
 //
 // It is a superposition of per-atom real-space densities rho(r) (e.g. RecentredAtomicDensity).  It carries

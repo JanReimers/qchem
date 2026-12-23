@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Internal/Rk.C Interface for all Rk Slater Integrals.
+//! \file BasisSet/Radial/Evaluators/Internal/Rk.C
+//! \brief Interface for all Rk Slater Integrals.
+//! \ingroup qcRadial_BS
 module;
 
 export module qchem.BasisSet.Radial.Evaluators.Internal.Rk;

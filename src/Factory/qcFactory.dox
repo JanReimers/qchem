@@ -1,0 +1,14 @@
+/*!
+\defgroup qcFactory qcFactory: the basis-set factory
+\ingroup libraries
+\brief Builds a basis set of any family from its description: the one place the concrete families are wired together.
+
+What it holds:
+- `qchem.Factory`.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Factory
+\brief qcFactory: the basis-set factory (library page: \ref qcFactory "qcFactory").
+
+*/

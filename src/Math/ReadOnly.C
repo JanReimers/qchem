@@ -1,4 +1,8 @@
 // File: ReadOnly.C  An OWNING read-only matrix returned by value: the one return type for a cached table and a
+//! \file Math/ReadOnly.C
+//! \brief An OWNING read-only matrix returned by value: the one return type for a cached table and a freshly built one (OOD-SOLID-Cleanup
+//! V-CACHED-TABLE-RETURN, prototype 2026-12-07).
+//! \ingroup qcMath
 // freshly built one (OOD-SOLID-Cleanup V-CACHED-TABLE-RETURN, prototype 2026-12-07).
 //
 // THE PROBLEM (user 2026-12-04: "a chronic problem for me since 1988"): a cached accessor returns `const rmat_t&`

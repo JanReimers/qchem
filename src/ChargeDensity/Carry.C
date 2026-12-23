@@ -1,4 +1,7 @@
 // File: ChargeDensity/Carry.C  How a density reaches a basis at MOVED atoms: the rule, the refusal, the one Löwdin step (V-PES-ISP step 5b).
+//! \file ChargeDensity/Carry.C
+//! \brief How a density reaches a basis at MOVED atoms: the rule, the refusal, the one Löwdin step (V-PES-ISP step 5b).
+//! \ingroup qcChargeDensity
 //
 // THE RULING (user 2026-12-18, "1. yes, MoveOnto.  2. yes, AO default"): a geometry step's density MOVES ITSELF onto the next point's basis
 // (\c tDM_CD::MoveOnto), in place -- the old instance is reused, never copied out and rebuilt.  This module holds the vocabulary that face

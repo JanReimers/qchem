@@ -1,4 +1,7 @@
 // File: IrrepCD.C  Exact charged density for ONE irreducable representation basis set.
+//! \file ChargeDensity/Internal/IrrepCD.C
+//! \brief Exact charged density for ONE irreducable representation basis set.
+//! \ingroup qcChargeDensity
 //
 // STEP 3c-2b (doc/RealComplexPlan.md): the leaf family is split by LINEAGE, not scalar.  V1.6/V1.7
 // attached the finite faces (AO projection, HF pair partner) to T==double and the periodic face (the

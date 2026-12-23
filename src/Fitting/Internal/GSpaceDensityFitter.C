@@ -1,4 +1,7 @@
 // File: Fitting/Internal/GSpaceDensityFitter.C  The first-order density fit on a PLANE-WAVE fit basis.
+//! \file Fitting/Internal/GSpaceDensityFitter.C
+//! \brief The first-order density fit on a PLANE-WAVE fit basis.
+//! \ingroup qcFitting
 //
 // V-ONE-OF-N 3b (user rulings 2026-11-08, doc/Records/VOneOfN_D2Design.md §1a, §2a row 7).  An orthonormal {G} basis is an
 // ordinary fit basis whose metric happens to be diagonal, so this is the plane-wave member of the same family as the δ-mesh

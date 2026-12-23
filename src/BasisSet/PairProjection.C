@@ -1,4 +1,7 @@
 // File: BasisSet/PairProjection.C  The orbital-PAIR to fit-basis projection <ab|c> -- ONE type, several realizations.
+//! \file BasisSet/PairProjection.C
+//! \brief The orbital-PAIR to fit-basis projection <ab|c> -- ONE type, several realizations.
+//! \ingroup qcBasisSet
 //
 // NAMED FOR WHAT IT IS (V-ONE-OF-N, user 2026-11-07; was Projector3): it projects an orbital-pair product onto a fit
 // basis, and by realization it is a 3-index (dense <ab|c>), 2-index (PW columns) or 1-index-per-call (the

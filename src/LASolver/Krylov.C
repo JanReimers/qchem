@@ -1,4 +1,7 @@
 // File: LASolver/Krylov.C  A matrix-free linear operator and a restarted GMRES solver over it
+//! \file LASolver/Krylov.C
+//! \brief A matrix-free linear operator and a restarted GMRES solver over it (doc/LinearResponsePlan.md §3 M1 / §3c).
+//! \ingroup qcLASolver
 // (doc/LinearResponsePlan.md §3 M1 / §3c).
 //
 // WHY A KRYLOV SOLVER, AND WHY NOT THE DENSITY MIXERS.  A linear response is the LINEAR fixed point

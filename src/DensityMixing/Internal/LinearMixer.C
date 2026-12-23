@@ -1,4 +1,7 @@
 // File: ChargeDensity/Internal/LinearMixer.C  The density-MATRIX mixers: linear (legacy adaptive α) and D-space Pulay.
+//! \file DensityMixing/Internal/LinearMixer.C
+//! \brief The density-MATRIX mixers: linear (legacy adaptive α) and D-space Pulay.
+//! \ingroup qcDensityMixing
 module;
 #include <cassert>
 #include <cassert>

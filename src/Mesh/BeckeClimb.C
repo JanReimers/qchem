@@ -1,4 +1,7 @@
 // File: BeckeClimb.C  The Becke XC mesh's ONE-ROUND CLIMB: the nested ladder walked to SETTLED at one fixed density.
+//! \file Mesh/BeckeClimb.C
+//! \brief The Becke XC mesh's ONE-ROUND CLIMB: the nested ladder walked to SETTLED at one fixed density.
+//! \ingroup qcMesh
 //
 // WHY A CLIMB AT FIXED D (lane B, 2026-11-07; OpenWork "Size every mesh from the seed density").  The geometry pilot judges the Becke mesh
 // against the next rung up on each axis and, until now, RE-CONVERGED the SCF after every raise: MnO at eps 1e-5 from the smallest rung is

@@ -1,4 +1,7 @@
 // File: GaussianRF.C  The single radial-function type: a contracted Gaussian.
+//! \file BasisSet/Gaussian/Evaluators/PG_Cart_MnD/GaussianRF.C
+//! \brief The single radial-function type: a contracted Gaussian.
+//! \ingroup qcGaussian_BS
 //
 // Stage-1 collapse of the old 4-way virtual dispatch.  There is now exactly ONE RadialFunction
 // implementation, GaussianRF, which always holds a list of primitive Gaussians (an uncontracted

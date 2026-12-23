@@ -1,3 +1,5 @@
+//! \file BasisSet/Internal/ERI4T.C
+//! \ingroup qcBasisSet
 // File ERI4T.C  Generical containter for and ERI (Electron Repulsion Integral) 4 index super matrix.
 module;
 export module qchem.BasisSet.Internal.ERI4T;

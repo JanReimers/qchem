@@ -1,4 +1,7 @@
 // File: BlockedMatrix.C  A symmetry-blocked Hermitian matrix: one block per Irrep (spin included), each a ReadOnly share.
+//! \file Symmetry/BlockedMatrix.C
+//! \brief A symmetry-blocked Hermitian matrix: one block per Irrep (spin included), each a ReadOnly share.
+//! \ingroup qcSymmetry
 //
 // OOD-SOLID-Cleanup V-BLOCKED-MATRIX (user idea 2026-11-06; shape RULED 2026-12-12 on lane B's design note: "Approve the shape",
 // "Orthonormal frame").  Per-irrep matrices were a hand-rolled shape repeated across the tree -- std::map<Irrep,hmat_t<T>> in

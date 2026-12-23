@@ -1,0 +1,16 @@
+/*!
+\defgroup qcGaussian_BS qcGaussian_BS: Gaussian basis sets, molecular and periodic (GPW)
+\ingroup libraries
+\brief Polarized Gaussians for molecules and, through the GPW route, for crystals; a member of the \ref qcBasisSet "qcBasisSet" family.
+
+What it holds:
+- the evaluators: Cartesian and spherical McMurchie-Davidson, and libcint;
+- exponent sets and the basis files;
+- the lattice route: GPW evaluators, cell images, the lattice screener, lattice sums, the raster ladder, separable PPs.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/BasisSet/Gaussian
+\brief qcGaussian_BS: Gaussian basis sets, molecular and periodic (GPW) (library page: \ref qcGaussian_BS "qcGaussian_BS").
+
+*/

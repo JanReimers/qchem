@@ -1,4 +1,8 @@
 // File: BasisSet/Gaussian/Point/Readers/Gaussian94Import.C  A Gaussian94 basis from OUTSIDE (the Basis Set Exchange's
+//! \file BasisSet/Gaussian/Point/Readers/Gaussian94Import.C
+//! \brief A Gaussian94 basis from OUTSIDE (the Basis Set Exchange's "gaussian94" format, a journal's supplement) translated into the
+//! BasisSetData layout the Gaussian94Reader reads.
+//! \ingroup qcGaussian_BS
 // "gaussian94" format, a journal's supplement) translated into the BasisSetData layout the Gaussian94Reader reads.
 //
 // OpenWork §2 "GUI: browse and download a basis from the Basis Set Exchange" (user 2026-11-05; lane G 2026-11-10).  The

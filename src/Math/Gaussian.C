@@ -1,4 +1,7 @@
 // File: Math/Gaussian.C  One radial Gaussian term -- a function, with no context.
+//! \file Math/Gaussian.C
+//! \brief One radial Gaussian term -- a function, with no context.
+//! \ingroup qcMath
 module;
 export module qchem.Math.Gaussian;
 

@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Every module interface unit carries `\\ingroup <its library>` in its `\\file` block, so the doxygen docs show the LIBRARY layer
+(main -> libraries -> modules and files).  The owner is read from the CMake `FILE_SET ... TYPE CXX_MODULES` lists, so a file moved
+to another library is caught; an `Imp/` file is never tagged (it is the library's implementation, and doxygen lists it under the
+interface's module anyway).  User 2026-12-23: build the groups INTO THE SOURCES, not a doc-time filter.
+
+usage: library-groups ROOT            report each interface unit whose tag is missing or names the wrong library; exit 1 if any
+                                      (ctest LibraryGroupAudit)
+       library-groups ROOT --apply    add or correct the tags: after the `//! \\file` line, or a new `//! \\file` block below the
+                                      file's `// File:` line (every original line kept)
+       library-groups ROOT --owners   print 'path<TAB>library' for every interface unit"""
+import os, re, sys
+
+root = sys.argv[1]
+mode = sys.argv[2] if len(sys.argv) > 2 else '--check'
+
+def owners():
+    out = {}
+    for d, dirs, files in os.walk(os.path.join(root, 'src')):
+        dirs[:] = sorted(dirs)
+        if 'CMakeLists.txt' not in files: continue
+        text = re.sub(r'#[^\n]*', '', open(os.path.join(d, 'CMakeLists.txt')).read())
+        for m in re.finditer(r'target_sources\(\s*(\w+)\s+(.*?)\)', text, re.S):
+            lib, body = m.group(1), m.group(2)
+            for fs in re.finditer(r'FILE_SET\s+\w+\s+TYPE\s+CXX_MODULES\s+(?:BASE_DIRS\s+\S+\s+)?FILES\s+(.*?)(?=\b(?:PUBLIC|PRIVATE|INTERFACE|FILE_SET)\b|$)',
+                                  body, re.S):
+                for f in re.findall(r'[\w./${}-]+\.C\b', fs.group(1)):
+                    p = os.path.normpath(os.path.relpath(os.path.join(d, f), root))
+                    if '/Imp/' in p or '/tests/' in p: continue
+                    if p in out and out[p] != lib: sys.exit(f'{p}: listed by both {out[p]} and {lib}')
+                    out[p] = lib
+    return out
+
+own = owners()
+if mode == '--owners':
+    for p in sorted(own): print(f'{p}\t{own[p]}')
+    sys.exit(0)
+
+def new_file_block(s, lib, rel):
+    """A file with no \\file block gets one BELOW its leading `// File:` line (or on top when there is none), and every original line
+    stays as it was, so a lane that edits the same header merges additively (controller, 2026-12-23).  The \\file names the file's
+    REAL path under src/ (\\a rel): a `// File:` path can be bare or stale, and several files share a name (Evaluator.C).  The \\brief
+    is the first sentence of the `// File:` line's description, or of the paragraph after a bare `// File:` line."""
+    lines = s.split('\n')
+    m = re.match(r'//\s*File:\s*(\S+)\s*(.*)$', lines[0])
+    if not m:
+        return '\n'.join([f'//! \\file {rel}', f'//! \\ingroup {lib}'] + lines)
+    text, i = m.group(2).strip(), 1
+    if not text:                                      # `// File: X`, a blank `//`, then the description paragraph
+        while i < len(lines) and re.match(r'//\s*$', lines[i]): i += 1
+        text = re.sub(r'^//\s*', '', lines[i]).strip() if i < len(lines) and re.match(r'//(?!!)\s*\S', lines[i]) else ''
+        i += 1
+    while text and not re.search(r'[.!?](?=\s|$)', text):
+        if i >= len(lines) or not re.match(r'//(?!!)\s*\S', lines[i]): break
+        text += ' ' + re.sub(r'^//\s*', '', lines[i]).strip()
+        i += 1
+    e = re.search(r'[.!?](?=\s|$)', text)
+    if e: text = text[:e.end()]
+    head = [f'//! \\file {rel}']
+    if text:
+        text = re.sub(r'<([A-Za-z_][\w:,]*)>', r'\\<\1\\>', text)    # <cmath>, <T>: doxygen would read an HTML tag
+        cur = '//! \\brief'
+        for w in text.split():                        # wrap at 140 columns, the house width
+            if len(cur) + 1 + len(w) > 140: head.append(cur); cur = '//!'
+            cur += ' ' + w
+        head.append(cur)
+    head.append(f'//! \\ingroup {lib}')
+    return '\n'.join(lines[:1] + head + lines[1:])
+
+FILE = re.compile(r'^//!\s*\\file\b.*$', re.M)
+TAG = re.compile(r'^//!\s*\\ingroup\s+(\S+)\s*$', re.M)
+bad, created, fixed = [], [], []
+for p, lib in sorted(own.items()):
+    path = os.path.join(root, p)
+    s = open(path).read()
+    f = FILE.search(s)
+    # The \file block: its \file line and the //! lines straight after it.
+    if f:
+        end = f.end()
+        while s.startswith('//!', end + 1):
+            nl = s.find('\n', end + 1)
+            end = nl if nl >= 0 else len(s)
+        tags = TAG.findall(s[f.start():end])
+    else:
+        tags = []
+    if tags == [lib]: continue
+    bad.append(f'{p}: {"no \\file block" if not f else ("no \\ingroup" if not tags else "\\ingroup " + " ".join(tags))}; '
+               f'its library is {lib} (CMake)')
+    if mode != '--apply': continue
+    if not f:
+        s = new_file_block(s, lib, os.path.relpath(p, 'src'))
+        created.append(p)
+    else:
+        block = TAG.sub('', s[f.start():end]).replace('\n\n', '\n')
+        line_end = block.find('\n') if '\n' in block else len(block)
+        block = block[:line_end] + f'\n//! \\ingroup {lib}' + block[line_end:]
+        s = s[:f.start()] + block + s[end:]
+        fixed.append(p)
+    open(path, 'w').write(s)
+
+if mode == '--apply':
+    print(f'tagged {len(fixed)} files in their \\file block; created a \\file block in {len(created)}:')
+    for p in created: print('  ' + p)
+    sys.exit(0)
+for b in bad: print(b)
+if bad:
+    print(f'{len(bad)} interface units lack their library tag.  Fix: scripts/library-groups {root} --apply')
+    sys.exit(1)
+print(f'{len(own)} interface units, each tagged with its library')

@@ -1,4 +1,7 @@
 // File: SCFAcceleratorGDM.C  Geometric Direct Minimization (Grassmann-manifold SCF).
+//! \file SCFAccelerator/Internal/SCFAcceleratorGDM.C
+//! \brief Geometric Direct Minimization (Grassmann-manifold SCF).
+//! \ingroup qcSCFAccelerator
 //
 // First cut: preconditioned steepest descent on the Grassmann manifold, per irrep.
 //   - gradient            g   = occupied-virtual block of the (pseudo-canonical) Fock matrix

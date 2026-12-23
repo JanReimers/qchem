@@ -1,4 +1,8 @@
 // File: BasisSet/Gaussian/Point/PG_LibCint/BasisSet.C
+//! \file BasisSet/Gaussian/Point/PG_LibCint/BasisSet.C
+//! \brief Production orbital-basis tree for the PG basis integrated by libcint -- the IBS parallel to PG_Cart / PG_Spherical, but built on
+//! the matrix-delivery PG_LibCint evaluator instead of PG_Cart_MnD.
+//! \ingroup qcGaussian_BS
 //
 // Production orbital-basis tree for the PG basis integrated by libcint -- the IBS parallel to PG_Cart /
 // PG_Spherical, but built on the matrix-delivery PG_LibCint evaluator instead of PG_Cart_MnD.  The data

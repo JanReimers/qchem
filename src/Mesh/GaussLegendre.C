@@ -1,4 +1,7 @@
 // File: GaussLegendre.C  Shared 1D Gauss-Legendre quadrature.
+//! \file Mesh/GaussLegendre.C
+//! \brief Shared 1D Gauss-Legendre quadrature.
+//! \ingroup qcMesh
 //
 // ONE implementation, to be used by the radial meshes, the angular Gauss-Legendre scheme, the PW
 // real-space grid, and (on migration) the Atom BSpline integrator -- each of which historically

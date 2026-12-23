@@ -1,4 +1,8 @@
 // File: BasisSet/GridResolution.C  "How sharp is your sharpest function and how diffuse your most diffuse": the capability face a
+//! \file BasisSet/GridResolution.C
+//! \brief "How sharp is your sharpest function and how diffuse your most diffuse": the capability face a GRID BUILDER asks a basis
+//! (V-BS-RASTER, user 2026-11-02).
+//! \ingroup qcBasisSet
 // GRID BUILDER asks a basis (V-BS-RASTER, user 2026-11-02).
 //
 // A grid that samples a basis's density (a GPW raster ladder, a molecular radial mesh) must reach as far in G as the density's

@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Internal/ExponentGrouper.C Group Slater or Gaussian basis functions by unique exponents.
+//! \file BasisSet/Radial/Evaluators/Internal/Grouper.C
+//! \brief Group Slater or Gaussian basis functions by unique exponents.
+//! \ingroup qcRadial_BS
 module;
 #include "forward.H"
 export module qchem.BasisSet.Radial.Evaluators.Internal.Grouper;

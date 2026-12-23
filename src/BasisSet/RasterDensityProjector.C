@@ -1,4 +1,7 @@
 // File: BasisSet/RasterDensityProjector.C  A density's RAW ρ_DM on a plane-wave fit basis's raster: the δ projector on the raster points.
+//! \file BasisSet/RasterDensityProjector.C
+//! \brief A density's RAW ρ_DM on a plane-wave fit basis's raster: the δ projector on the raster points.
+//! \ingroup qcBasisSet
 //
 // R1.0n/o (lane S 2026-11-19, controller-accepted design lane-s-V139-R10no-design.md).  The GPW XC feed and the ρ̃ mixers' raster
 // shadow want \f$\rho_{DM}(r_g)\f$ on a plane-wave fit basis's uniform raster, collocated RAW (out-of-ball content included: pin 28).

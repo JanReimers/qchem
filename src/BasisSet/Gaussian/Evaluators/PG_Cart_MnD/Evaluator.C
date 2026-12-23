@@ -1,4 +1,8 @@
 // File: BasisSet/Gaussian/Evaluators/PG_Cart_MnD/Evaluator.C
+//! \file BasisSet/Gaussian/Evaluators/PG_Cart_MnD/Evaluator.C
+//! \brief First concrete molecular evaluator (Goal B): the NON-RELATIVISTIC, CARTESIAN polarized-Gaussian basis integrated by
+//! McMurchie-Davidson (hence PG_Cart_MnD::NR_Evaluator).
+//! \ingroup qcGaussian_BS
 //
 // First concrete molecular evaluator (Goal B): the NON-RELATIVISTIC, CARTESIAN polarized-Gaussian basis
 // integrated by McMurchie-Davidson (hence PG_Cart_MnD::NR_Evaluator).  IS-A PolarizedGaussian PGData --

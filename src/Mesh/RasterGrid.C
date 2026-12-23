@@ -1,4 +1,7 @@
 // File: Mesh/RasterGrid.C  A periodic cell's FFT raster as an r-grid OBJECT, and the point's registry of them.
+//! \file Mesh/RasterGrid.C
+//! \brief A periodic cell's FFT raster as an r-grid OBJECT, and the point's registry of them.
+//! \ingroup qcMesh
 //
 // The k-INDEPENDENT density/potential grid machinery shared by every periodic evaluator (plane waves and GPW).  Given the direct cell
 // A, the reciprocal cell B, the direct-cell volume Omega, and an FFT grid resolution N, it answers the pure {r} <-> {G} FFT-quadrature

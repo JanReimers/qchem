@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Gaussian/Internal/Rk.C  Slater inrtegrals for radial Gaussian functions. 
+//! \file BasisSet/Radial/Evaluators/Gaussian/Internal/Rk.C
+//! \brief Slater inrtegrals for radial Gaussian functions.
+//! \ingroup qcRadial_BS
 module;
 export module qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.Rk; 
 export import qchem.BasisSet.Radial.Evaluators.Internal.Rk;

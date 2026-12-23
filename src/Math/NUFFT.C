@@ -1,4 +1,7 @@
 // File: Math/NUFFT.C  Type-2 non-uniform FFT on an integer index box: f(s) = Sum_k c_k e^{2 pi i k.s}.
+//! \file Math/NUFFT.C
+//! \brief Type-2 non-uniform FFT on an integer index box: f(s) = Sum_k c_k e^{2 pi i k.s}.
+//! \ingroup qcMath
 //
 // WHY (doc/OpenWork.md §4, the rho-tilde sampler, 2026-11-04): a density held as Fourier coefficients on a
 // G-ball is sampled at every point of an atom-centred (Becke) mesh EVERY Kerker/Pulay iteration.  The direct

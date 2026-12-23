@@ -1,4 +1,7 @@
 // File: Types.C  Some common types used everywhere in the code
+//! \file Math/Types.C
+//! \brief Some common types used everywhere in the code
+//! \ingroup qcMath
 module;
 export module qchem.Types;
 // std as a MODULE, RE-EXPORTED: every importer of Types sees std's operators on dcmplx (operator*, std::conj).  A plain import would leave

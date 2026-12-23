@@ -1,4 +1,7 @@
 // File: Hamiltonian/Internal/Vxc_DFT_GGA.C  The GGA exchange-correlation term (GGA stage 2, the molecular point route; GGA design note §4).
+//! \file Hamiltonian/Internal/Vxc_DFT_GGA.C
+//! \brief The GGA exchange-correlation term (GGA stage 2, the molecular point route; GGA design note §4).
+//! \ingroup qcHamiltonian
 //
 // E_xc = Σ_g w_g e(ρ↑, ρ↓, σ↑↑, σ↑↓, σ↓↓) on the Hamiltonian's nonlinear integration mesh, and its KS matrix per spin
 //     H^σ_ij = Σ_g w_g [ v_ρσ χ_iχ_j + w_σ · ∇(χ_iχ_j) ],   w_σ = 2 v_σσσ ∇ρ_σ + v_σ↑↓ ∇ρ_σ̄,

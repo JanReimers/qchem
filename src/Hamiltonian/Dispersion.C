@@ -1,4 +1,8 @@
 // File: Hamiltonian/Dispersion.C  An empirical DISPERSION correction (Grimme's D3) as a library call: the geometry in, the energy, its
+//! \file Hamiltonian/Dispersion.C
+//! \brief An empirical DISPERSION correction (Grimme's D3) as a library call: the geometry in, the energy, its gradient and its strain
+//! derivative out.
+//! \ingroup qcHamiltonian
 // gradient and its strain derivative out.
 //
 // OpenWork §2 D3 row (user ruling 2026-12-02: "Yes we should try both.  I suggest we start by linking simple-dftd3 and then decide about

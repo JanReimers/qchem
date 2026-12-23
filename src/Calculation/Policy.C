@@ -1,4 +1,8 @@
 // File: Calculation/Policy.C  How a policy reports itself: one row in the run report where it fired (doc/OpenWork.md, "Every existing
+//! \file Calculation/Policy.C
+//! \brief How a policy reports itself: one row in the run report where it fired (doc/OpenWork.md, "Every existing policy reports itself
+//! under policy").
+//! \ingroup qchem
 // policy reports itself under policy").
 //
 // Policies live only in the policy layer (the facades, their setups and factories; CLAUDE.md framework-vs-efficiency), and each one
@@ -11,6 +15,7 @@
 export module qchem.Policy;
 import std.compat;
 import qchem.Reporting;
+export import qchem.Timing;        // report::TimingGroup (RunTimingGroups' answer)
 import qchem.SetupRefusal;         // SetupRefusal + Outcome: what a setup's Admit door returns (AdmitBy)
 import qchem.Hamiltonian.Model;     // PPFunctionalCheck (PPFittedFunctional's input, the pre-run query's record)
 
@@ -18,6 +23,14 @@ export namespace qchem::policy
 {
 
 enum class Verdict { Refuse, Resource, Warn, Choose };
+
+//! \brief THE TOTALS A RUN'S TIMING TABLE SUMS: the "setup:" buckets as SETUP TOTAL (pre-SCF) and the "scf:" buckets as SCF TOTAL, with SCF
+//! s/ITERATION beside it.  The phases of a run are the policy layer's, so the window's opener names them (Reporting split R4,
+//! doc/ReportingSplitDesign.md: the ledger in qcCommon names no phase of anybody's run).  Every bucket writer in the tree names its
+//! bucket "setup: ..." or "scf: ..." by this convention.  ⚠ WHY BOTH ARE MANDATORY FOR PERF WORK (user, 2026-09-07): "for performance
+//! work we always need to report pre-SCF startup time and then average seconds/iteration so that #iterations does not muck up the
+//! interpretation."  The keys are what scripts/retake5a greps.
+std::vector<report::TimingGroup> RunTimingGroups();
 
 //! What a warn-and-run expects to spend, or what a resource refusal would have needed; either half alone is fine.
 struct Cost

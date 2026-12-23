@@ -1,4 +1,7 @@
 // File: Fitting/Types.C  Define types used throughout the Fitting module.
+//! \file Fitting/Types.C
+//! \brief Define types used throughout the Fitting module.
+//! \ingroup qcFitting
 module;
 
 export module qchem.Fitting.Types;

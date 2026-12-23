@@ -1,5 +1,6 @@
 //! \file Common/SlotMap.C
-//! \brief THE keyed cache of the code: find-or-create under a lock, a once-fill per slot, two disciplines.
+//! \ingroup qcCommon
+//! \brief THE keyed cache of the project: find-or-create under a lock, a once-fill per slot, two disciplines.
 //!
 //! doc/IntegralCacheOwnershipPlan.md S1 (user rulings 2026-11-12, §8).  Every owner-held cache (a Hamiltonian term's blocks now; the
 //! basis-owned integral slots from S2 on) is one of these, so the locking and the fill rule are written ONCE.
@@ -15,6 +16,26 @@
 //! slot of the same map does not deadlock, and fills of different slots run concurrently.  Each slot carries a \c std::once_flag, so two
 //! threads asking the SAME slot build it once (the other waits).  A fill that throws leaves its slot unfilled (the next ask retries).
 //! std::map nodes are stable, so a reference handed out stays valid until the map is cleared (a Refresh) or destroyed.
+
+//! \brief qchem.SlotMap: the project's keyed cache, find-or-create under a lock with a once-fill per slot, in two disciplines.
+//! \ingroup qcCommon
+//!
+//! \par Usage: a fixed-input cache (FillOnce)
+//! \code
+//! import qchem.SlotMap;
+//! mutable qchem::SlotMap<Irrep, std::shared_ptr<const rmat_t>, qchem::SlotDiscipline::FillOnce> itsBlocks;
+//! const auto& S = itsBlocks.GetOrFill(irrep, [&]{ return std::make_shared<const rmat_t>(MakeOverlap(irrep)); });
+//! \endcode
+//! \par Usage: a density-dependent cache (Refresh)
+//! \code
+//! mutable qchem::SlotMap<Irrep, std::shared_ptr<const hmat_t<T>>, qchem::SlotDiscipline::Refresh> itsCache;
+//! void RefreshForDensity(const ChargeDensity& cd)          // the SCF's "everybody, use this density" line
+//! {
+//!     const auto refresh = itsCache.BeginRefresh();         // clears the previous density's blocks
+//!     for (const auto& irrep : irreps) refresh.Fill(irrep, [&]{ return Build(irrep, cd); });
+//! }
+//! if (const auto* F = itsCache.Read(irrep)) Use(**F);       // outside the refresh: a pure read (null if absent), never a fill
+//! \endcode
 export module qchem.SlotMap;
 import std.compat;
 import qchem.InstanceToken;

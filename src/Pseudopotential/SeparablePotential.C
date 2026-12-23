@@ -1,4 +1,7 @@
 // File: Pseudopotential/SeparablePotential.C  Separable (Kleinman-Bylander) NONLOCAL potential.
+//! \file Pseudopotential/SeparablePotential.C
+//! \brief Separable (Kleinman-Bylander) NONLOCAL potential.
+//! \ingroup qcPseudopotential
 //
 // Rung 2 of "lineage A" (see doc/OldPlans/PlaneWavePlan.md): a norm-conserving pseudopotential's nonlocal part
 // in Kleinman-Bylander separable form,

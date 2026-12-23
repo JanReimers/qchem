@@ -1,4 +1,7 @@
 // File: TOrbitalImp.C  Implementation of an orbital.
+//! \file Orbitals/Internal/TOrbital.C
+//! \brief Implementation of an orbital.
+//! \ingroup qcOrbitals
 export module qchem.Orbitals.Internal.OrbitalImp;
 import std.compat;
 import qchem.Orbitals;
