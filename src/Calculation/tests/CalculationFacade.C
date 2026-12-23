@@ -817,6 +817,48 @@ TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndEachSCFFilesItsOwn)
     EXPECT_DOUBLE_EQ(total["Etot"].get<double>(), calc->Energy()) << "the total carries the ANSWER's energy";
 }
 
+// A CAPPED ATOM STAGE IS NOT CONVERGED, AND ITS GRID PILOT DOES NOT RUN (lane B 2026-12-23, a7ff74563; controller: "fixes a real bug that no
+// test reaches"): the atom's stage answered Iterate's return, which reads the drho gate ALONE, so a stage that stopped at its cap with drho met
+// but [F,D] missed filed CONVERGED and RunStage piloted the grids on that density.  The same Mn q7 pseudo-atom as above (its pilot raises
+// xcRadial when it runs): a loose drho gate the cap meets, an [F,D] gate it cannot, and a small cap.  The result must say NOT converged, its
+// gates must show the case (drho met, [F,D] missed), and no pilot may have run.
+TEST(AtomPilot, AStageCappedWithDrhoMetIsNotConvergedAndIsNotPiloted)
+{
+    constexpr double kLooseDrho=0.5, kUnreachableFD=1e-14;
+    RunOptions o{.pp="gth-lda-valence", .species={{"Mn",7}}, .atom={.type=AtomType::Gaussian}};
+    o.vxcFit=Hamiltonian::VxcFit::Auxiliary;
+    std::vector<double> pool;
+    for (int i=0;i<16;i++) pool.push_back(0.05*std::pow(200.0/0.05, i/15.0));
+    for (int l=0;l<=2;l++) o.atom.exponentsByL.push_back({l, pool});
+    o.scf.MinVirial=std::nullopt; o.scf.NMaxIter=6; o.scf.MinΔρPerElectron=kLooseDrho; o.scf.MinFD=kUnreachableFD;
+    std::unique_ptr<AtomCalculation> calc;
+    {
+        qchem::report::Run run("atom capped drho met");
+        calc=AtomCalculation::Prepare(AtomSetup::Resolve(25, 0, o)).TakeValue();
+        qchem::BoundedSCF bounded("the cap is the subject: [F,D] 1e-14 is out of reach in 6 iterations, drho 0.5 is met");
+        EXPECT_FALSE(calc->Converge()) << "a stage stopped at its cap is not converged";
+    }
+    const auto* filed=FiledRun("atom capped drho met@");
+    ASSERT_TRUE(filed);
+    ASSERT_TRUE(filed->contains("scf") && (*filed)["scf"].contains("result")) << "the stage files its own result";
+    const auto& result=(*filed)["scf"]["result"];
+    EXPECT_EQ(result["iterations"].get<long>(), 6) << "the stage ran to its cap";
+    std::optional<bool> drhoMet, fdMet;
+    for (const auto& g : result["gates"])
+    {
+        if (g["threshold"].is_null() || g["met"].is_null()) continue;
+        const double th=g["threshold"].get<double>();
+        if (th==kLooseDrho)     drhoMet=g["met"].get<bool>();
+        if (th==kUnreachableFD) fdMet  =g["met"].get<bool>();
+    }
+    ASSERT_TRUE(drhoMet && fdMet) << "both gates measured on the last iterate: " << result["gates"].dump(1);
+    ASSERT_TRUE(*drhoMet)  << "the case needs drho MET at the cap (Iterate answers true), or it does not test the bug";
+    ASSERT_FALSE(*fdMet)   << "[F,D] missed";
+    EXPECT_FALSE(result["converged"].get<bool>()) << "the result is the iterator's verdict, every gate, not drho alone";
+    EXPECT_FALSE(filed->contains("gridPilot")) << "no grid pilot on an unconverged density";
+    EXPECT_FALSE((*filed)["scfTotal"].contains("pilotIterations")) << "no pilot re-convergence counted: " << (*filed)["scfTotal"].dump(1);
+}
+
 // AN EXACT RESUME KEEPS THE GRIDS THE PILOT SIZED (V-FACADE-HOIST (b), controller's facade survey 2026-11-25): the molecule and the solid
 // adopt a saved state's sized grids (their SizedBySavedState) and fingerprint the grids they RAN on.  The atom fingerprinted the ENTRY
 // mesh (opts.quadratureMesh) and adopted nothing, so its own state read as an exact resume and then re-piloted from 50 radial points.  The same Mn
