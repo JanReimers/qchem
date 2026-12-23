@@ -630,8 +630,10 @@ TEST(SCFTrace, GDMEnergyFloorIsWhereTheLargestDecreaseMeetsTheNoise)
     EXPECT_EQ(SCFIterator::GDMEnergyFloorFD(g, gap, 0.0), 0.0) << "GDMEnergyNoise 0: the switch is off";
 }
 
-// ...and the trace SHOWS it: a run that may line-search has a t_ls column; every committed geodesic row carries its t in (0, 1]
-// (a fallback 'h' is a halving t, also in (0, 1]), and every other row reads "----" (no number).
+// ...and the trace SHOWS it: a run that may line-search has a t_ls column; every committed geodesic row carries its t, and every other
+// row reads "----" (no number).  The bound depends on which path judged the step: E (a fallback 'h' is a halving t) never goes past the
+// model step, t in (0, 1]; [F,D] below the energy floor (flagged 'f') may extrapolate past it, t in (0, GDMMaxFloorT] (lane A
+// 2026-12-23: an L-BFGS run committed a floor step at t 1.41, which the old (0, 1] bound, written before the floor path, refused).
 TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT)
 {
     std::vector<SCFIterator::IterationRow> rows;
@@ -654,7 +656,8 @@ TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT)
         {
             ++geodesic;
             EXPECT_GT(t, 0.0) << "row " << i+1;
-            EXPECT_LE(t, 1.0) << "row " << i+1;
+            const bool onFloor = text(rows[i],"t_ls").ends_with("f");
+            EXPECT_LE(t, onFloor ? SCFIterator::GDMMaxFloorT : 1.0) << "row " << i+1 << (onFloor ? " ([F,D] judged it: the floor path)" : " (E judged it)");
         }
         else EXPECT_TRUE(std::isnan(t)) << "row " << i+1 << " took no geodesic but shows t " << t;
     }
