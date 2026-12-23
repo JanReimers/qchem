@@ -174,9 +174,10 @@ TEST(SL_Ne, TheMinimumCheckFindsAMinimumAndRHFStable)
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, {.spin=SpinGroup::UnPolarized, .model=Model::HF})).TakeValue();
     ASSERT_TRUE(calc->Converge());
     const auto in=AtomRows("MinimumCheck"), ex=AtomRows("MinimumCheckExternal");
-    ASSERT_EQ(in.size(), 1u); ASSERT_EQ(ex.size(), 1u);
+    ASSERT_EQ(in.size(), 1u); ASSERT_EQ(ex.size(), 1u) << "HF exchange sees an imaginary δD: no by-construction row (M5 (b))";
     EXPECT_EQ(in[0]["detail"]["verdict"], "minimum");
     EXPECT_NEAR(in[0]["detail"]["lambdaMin"].get<double>(), 0.76062, 1e-4);
+    EXPECT_NE(in[0]["reason"].get<std::string>().find("real -> complex rotations are not checked"), std::string::npos);
     EXPECT_NE(in[0]["reason"].get<std::string>().find("mix l"), std::string::npos) << "the scope names what a within-l check cannot see";
     EXPECT_EQ(ex[0]["verdict"], "choose");
     EXPECT_NEAR(ex[0]["detail"]["lambdaMin"].get<double>(), 0.67357, 1e-4);
@@ -187,10 +188,14 @@ TEST(SL_Ne, LDA_TheMinimumCheckFindsAMinimum)
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, {.spin=SpinGroup::UnPolarized, .model=Model::LDA})).TakeValue();
     ASSERT_TRUE(calc->Converge());
     const auto in=AtomRows("MinimumCheck"), ex=AtomRows("MinimumCheckExternal");
-    ASSERT_EQ(in.size(), 1u); ASSERT_EQ(ex.size(), 1u);
+    ASSERT_EQ(in.size(), 1u); ASSERT_EQ(ex.size(), 2u) << "RHF -> UHF, then real -> complex";
     EXPECT_EQ(in[0]["detail"]["verdict"], "minimum");
     EXPECT_NEAR(in[0]["detail"]["lambdaMin"].get<double>(), 0.52370, 1e-4);
     EXPECT_EQ(ex[0]["detail"]["verdict"], "not checked") << "an UnPol XC term's spin-polarising response is not built: said, not skipped";
+    // M5 (b) R1: LDA sees no imaginary δD, so real -> complex is the gap diagonal, stable by construction at Ne's smallest gap (2p -> 3p)
+    EXPECT_EQ(ex[1]["detail"]["verdict"], "stable by construction") << ex[1].dump();
+    std::cout << "[R1] Ne LDA smallest gap " << ex[1]["detail"]["minGap"].get<double>() << " Ha" << std::endl;
+    EXPECT_GT(ex[1]["detail"]["minGap"].get<double>(), 0.0);
 }
 // B 2p^1, Polarized HF: the held open shell.  Which p orbital holds the electron is a choice among m (a lower symmetry), so within its l
 // blocks the state is a MINIMUM (each block fills aufbau, and the kernel does not beat the 2p -> 3p gap); the row says rotations that mix l

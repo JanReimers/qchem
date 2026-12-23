@@ -634,6 +634,22 @@ TEST(DZVP_H2O, TheExternalCheckSaysItIsNotBuiltForAnUnPolarizedXCTerm)
     EXPECT_EQ(rows[0]["detail"]["verdict"].get<std::string>(), "not checked") << rows[0].dump();
     EXPECT_NE(rows[0]["reason"].get<std::string>().find("spin-polarising response"), std::string::npos) << rows[0].dump();
 }
+// M5 (b) R1: a hybrid's exact exchange sees an imaginary δD (above: no real -> complex row, its scope says not checked); a pure GGA does not,
+// so its real -> complex Hessian is the gap diagonal and the row says STABLE BY CONSTRUCTION at the smallest gap (within an irrep block).
+TEST(DZVP_H2O, PBE_RealToComplexIsStableByConstruction)
+{
+    report::ClearGlobal();
+    { report::Run run("H2O PBE"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::PBE, .molecule={.basis="dzvp"}})).TakeValue(); ASSERT_TRUE(calc->Converge()); }
+    const auto rows=ExternalRows();
+    ASSERT_EQ(rows.size(), 2u) << "RHF -> UHF (not built for an UnPol XC term), then real -> complex";
+    EXPECT_EQ(rows[1]["verdict"].get<std::string>(), "choose") << rows[1].dump();
+    EXPECT_EQ(rows[1]["detail"]["verdict"].get<std::string>(), "stable by construction") << rows[1].dump();
+    std::cout << "[R1] H2O PBE smallest gap " << rows[1]["detail"]["minGap"].get<double>() << " Ha" << std::endl;
+    EXPECT_GT(rows[1]["detail"]["minGap"].get<double>(), 0.1) << "H2O's PBE HOMO-LUMO gap is ~0.2 Ha";
+    const auto in=MinimumCheckRows();
+    ASSERT_EQ(in.size(), 1u);
+    EXPECT_NE(in[0]["reason"].get<std::string>().find("stable by construction"), std::string::npos) << in[0].dump();
+}
 // STRETCHED H2 (the textbook case): RHF is a minimum of the RESTRICTED model at every R, but past the Coulson-Fischer point (~2.3 bohr) a
 // spin-broken UHF state lies lower.  At R = 1.4 the triplet root is +0.2689 (stable); at R = 2.5 it is -0.0527: the run keeps its RHF
 // answer, its internal check says minimum, and the external row WARNS that a lower energy exists as Polarized.  (The widened run itself
