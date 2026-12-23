@@ -44,7 +44,7 @@ Split by what a client NEEDS, keeping the name of the face most clients use, so 
 | step | new home | takes | importer edits | what it buys |
 |---|---|---|---|---|
 | R1 ✅ | **`qchem.FormatGuard`** (qcCommon, no imports) | G | ~33 files gain `import qchem.FormatGuard;`; the ~15 guard-only ones drop `qchem.Reporting` | the guard's users leave the 425-line BMI.  **DONE** 2026-12-22, lane-b-reporting 1d8dd53fd: 35 users, 20 drop Reporting; the class is now `qchem::FormatGuard` |
-| R2 | **`qchem.Timing`** (qcCommon, imports Reporting for `TimingWindow::Report`'s cursor write) | D, E | ~43 files import it; ~15 timing-only drop Reporting | a timing edit rebuilds ~43, not ~166 (7 of 20 landings were timing) |
+| R2 ✅ | **`qchem.Timing`** (qcCommon, imports Reporting for `TimingWindow::Report`'s cursor write) | D, E | ~43 files import it; ~15 timing-only drop Reporting | a timing edit rebuilds ~43, not ~166 (7 of 20 landings were timing).  **DONE** 2026-12-22, lane-b-reporting 77d29c47e: 42 users, 20 drop Reporting; the interface imports no Reporting (only its Imp does), names unchanged in `qchem::report` |
 | R3 | renderer **out of the interface** | C's `RenderConsole`/`RenderJson`/`FormatHint`/`HintFor` stay exported only for the ~6 that call them, in a `qchem.Reporting.Render` module; `SetConsole`/`ClearConsole`/`Detail` stay in Reporting | ~6 | a renderer edit (4 of 20 landings) rebuilds ~6 |
 | R4 | **units travel with the data** | `HintFor`'s field table | each writer of a listed field (about 20 keys) | qcCommon stops naming SCF fields; the GUI gets the units too |
 | R5 | **one console sink** | the four `std::cout` writers | the 4 sites | a detached console is silent; a hand-off is filed |
