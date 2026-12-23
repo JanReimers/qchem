@@ -634,34 +634,48 @@ TEST(SCFTrace, GDMEnergyFloorIsWhereTheLargestDecreaseMeetsTheNoise)
 // row reads "----" (no number).  The bound depends on which path judged the step: E (a fallback 'h' is a halving t) never goes past the
 // model step, t in (0, 1]; [F,D] below the energy floor (flagged 'f') may extrapolate past it, t in (0, GDMMaxFloorT] (lane A
 // 2026-12-23: an L-BFGS run committed a floor step at t 1.41, which the old (0, 1] bound, written before the floor path, refused).
-TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT)
+// Returns the number of floor-path rows, so a case that states a direction reaching the floor can say it did.
+static size_t CheckEachGeodesicStepsT(const qchem::AcceleratorOptions& acc)
 {
     std::vector<SCFIterator::IterationRow> rows;
-    (void)CapturedTrace([&rows]{
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=qchem::Model::LDA, .accelerator=qchem::SCFAccelerators::Type::Ladder, .scf={.NMaxIter = 80, .Verbose = true}, .molecule={.basis="dzvp"}}), [&rows](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue(); (void)calc->Converge();
+    (void)CapturedTrace([&rows, &acc]{
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=qchem::Model::LDA, .accelerator=qchem::SCFAccelerators::Type::Ladder, .scf={.NMaxIter = 80, .Verbose = true}, .molecule={.basis="dzvp"}}, acc), [&rows](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue(); (void)calc->Converge();
         (void)calc->Result();
     });
-    ASSERT_FALSE(rows.empty());
+    EXPECT_FALSE(rows.empty());
     auto text=[](const SCFIterator::IterationRow& r, const char* title)
     {
         for (const auto& c : r.cells) if (c.title==title) return c.text;
         return std::string("<no column>");
     };
-    size_t geodesic=0;
+    size_t geodesic=0, floorRows=0;
     for (size_t i=0; i<rows.size(); i++)
     {
-        ASSERT_NE(text(rows[i],"t_ls"), "<no column>") << "a Ladder may line-search, so its rows carry t_ls";
+        EXPECT_NE(text(rows[i],"t_ls"), "<no column>") << "a Ladder may line-search, so its rows carry t_ls";
         const double t=rows[i].ValueOf("t_ls");
         if (text(rows[i],"accel").rfind("GDM",0)==0)
         {
             ++geodesic;
             EXPECT_GT(t, 0.0) << "row " << i+1;
             const bool onFloor = text(rows[i],"t_ls").ends_with("f");
+            if (onFloor) ++floorRows;
             EXPECT_LE(t, onFloor ? SCFIterator::GDMMaxFloorT : 1.0) << "row " << i+1 << (onFloor ? " ([F,D] judged it: the floor path)" : " (E judged it)");
         }
         else EXPECT_TRUE(std::isnan(t)) << "row " << i+1 << " took no geodesic but shows t " << t;
     }
     EXPECT_GT(geodesic, 0u) << "the Ladder never took a geodesic step";
+    return floorRows;
+}
+TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT)
+{
+    (void)CheckEachGeodesicStepsT({});
+}
+// ...the same run with the Ladder's GDM rung on L-BFGS reaches GDM's energy floor and commits a floor step past the model step (t 1.41,
+// [F,D] x 0.034, lane A 2026-12-23), so the floor path's own bound runs in the short tier whatever the default direction is.
+TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT_LBFGS)
+{
+    qchem::AcceleratorOptions acc; acc.ladder.gdm.direction=SCFAccelerators::GDMParams::Direction::LBFGS;
+    EXPECT_GT(CheckEachGeodesicStepsT(acc), 0u) << "L-BFGS's run took no floor step: the floor path's bound went unchecked";
 }
 
 // ...and on a SYMMETRY-BLOCKED molecule whose electrons span several irreps (OpenWork, user 2026-11-03): CH4 C2v HF, a1 holding 3
