@@ -784,12 +784,12 @@ TEST(OrbitalHessian, H2O_PBE0_SpinPolarisingRotationsOfAnUnPolarizedRunArePySCFs
 //! THE MOLECULAR XC-MESH TRANSITION PAIR THREADED (lane A 2026-12-22, OpenWork §4 "minimum check on a molecule: the transition sampler on one
 //! core"): the orbital Hessian of an UnPol H2O PBE run (dense Becke-mesh tables: the plain and gradient transition forward / adjoint) applied
 //! to one fixed vector is BIT-IDENTICAL serial and threaded -- the forward writes disjoint row batches, the adjoint sums a FIXED group
-//! partition in group order.  The spin-polarising kind takes the same doors.  It also prints the per-application wall at each count.
+//! partition in group order.  Both kinds (Internal, SpinPolarising: M5 (a)'s spin-resolved δ) take the same doors.  It also prints the per-application wall at each count.
 TEST(OrbitalHessian, H2O_PBE_ApplyIsBitIdenticalAcrossThreads)
 {
     auto calc=ConvergedWater(Model::PBE, SpinGroup::UnPolarized);
     auto parts=MakeHessianParts(*calc);
-    for (auto kind : {Response::RotationKind::Internal})   // + SpinPolarising once the UnPol XC term answers a spin-resolved δ (lane-a-m5a-dft)
+    for (auto kind : {Response::RotationKind::Internal, Response::RotationKind::SpinPolarising})
     {
         Response::OrbitalHessian<double> H(*parts.ref, *parts.frame, *parts.K, kind);
         vec_t<double> y(H.Dimension());
