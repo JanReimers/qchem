@@ -1023,8 +1023,12 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         const bool reference = mol==S.mol;
         std::shared_ptr<const BasisSet::Real_BS> molSwitched = reference ? nearNullSwitch->mol
             : nearNullSwitch->recipe->Make(*lat.GetStructure(), lat.GetUnitCell(), *nearNullSwitch->pp);
+        // The reference point's lat IS the old setup's lattice (BuildFirstStage), and the rebuild below replaces itsImp->setup, which
+        // frees it: hand the rebuild the switched setup's own lattice, which itsImp->setup then keeps alive (lane H 2026-12-22: a use
+        // after free once the per-pair check made the switch routine).  Another point's lat is the caller's and outlives the call.
+        const Lattice_3D& latSwitched = reference ? nearNullSwitch->lattice : lat;
         AdoptBasis(nullptr);
-        BuildPoint(std::move(nearNullSwitch), lat, std::move(molSwitched));
+        BuildPoint(std::move(nearNullSwitch), latSwitched, std::move(molSwitched));
         return;
     }
     // The electron configuration over THIS basis's k-blocks, from the setup's spin counts (decision 2).
