@@ -51,7 +51,7 @@ public:
     std::vector<size_t> Shape(const std::string& name) const;
     std::vector<double>               ReadReal   (const std::string& name) const;  //!< THROWS on a complex dataset
     std::vector<std::complex<double>> ReadComplex(const std::string& name) const;  //!< a REAL dataset is promoted
-    std::vector<std::int64_t>         ReadInt    (const std::string& name) const;
+    std::vector<std::int64_t>         ReadInt    (const std::string& name) const;   //!< no production reader yet: its unit test's (HDF5 tests)
     //!@}
 
     //! \name Attributes: scalars and strings on this group

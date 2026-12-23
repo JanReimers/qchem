@@ -1,4 +1,9 @@
-// File: PeriodicTable.C  Implement a periodic table.
+// File: Common/PeriodicTable.C  The periodic table: reference data per element.
+//! \file
+//! \brief qchem.PeriodicTable: per-element reference data read once from src/Common/Data (symbols and valence configurations,
+//! Saito's HF energies, NIST's LDA energies and first-cation configurations, Tatewaki's DHF energies, Bragg-Slater radii, Slater's
+//! alpha and Pauling electronegativities), through \c thePeriodicTable().  Pure data: the oracle printers that compare a run against
+//! it live in qcOracle (CLIapps/Oracle; user ruling 2026-12-22).
 module;
 
 export module qchem.PeriodicTable;
@@ -23,14 +28,6 @@ export namespace qchem   // was the global namespace (module review of qcCommon,
         std::vector<double> r_moments; //<r^2>, <r^1>, <r^-1>, <r^-2>, <r^-3>,
     };
 
-    // Relativistic Dirac-Hartree-Fock orbital eigenvalue, labelled by the spin-orbit
-    // split symbol, e.g. "1s+", "2p-", "2p+".  Source: doc/DHF_GS_Energies_rel.json.
-    struct DHFOrbitalRecord
-    {
-        std::string Label;
-        double      Energy;
-    };
-
     struct ElementRecordSaito
     {
         ElementRecordSaito() = default;
@@ -50,7 +47,6 @@ export namespace qchem   // was the global namespace (module review of qcCommon,
         double      Energy_DHF=0.0; //Relativistic DHF total energy (TE_rel) from doc/DHF_GS_Energies_rel.json
         std::string FirstCationConfig; //NIST's q = +1 configuration ("[Ar] 3d^4"); empty where NIST tabulates none (H, Z > 92)
         std::vector<OrbitalRecordSaito> Orbitals;
-        std::vector<DHFOrbitalRecord>   DHFOrbitals;
     };
 
     std::ostream& operator<<(std::ostream& os, const OrbitalRecordSaito& o);
@@ -60,37 +56,30 @@ export namespace qchem   // was the global namespace (module review of qcCommon,
     {
         public:
         PeriodicTableSaito();
-        std::string GetSymbol(size_t Z) const {return get(Z).Symbol;}
+        std::string GetSymbol(size_t Z) const;
         size_t      GetZ     (const std::string& symbol) const;        //!< reverse symbol -> Z lookup (0 if not found)
-        size_t      GetNumElements() const {return elements.size();}   //!< tabulated element count (max valid Z)
+        size_t      GetNumElements() const;                            //!< tabulated element count (max valid Z)
         double GetSlaterAlpha         (size_t Z) const;                //!< Schwarz X-alpha optimized exchange parameter (0.70 default)
         double GetElectronegativity   (size_t Z) const;                //!< Pauling electronegativity (0.0 = noble gas / un-tabulated)
         //! \brief The BRAGG-SLATER radius of element \a Z in BOHR (J. C. Slater, J. Chem. Phys. 41, 3199 (1964); H is Becke's 0.35 Å),
         //! read from src/Common/Data/bragg_slater_radii.json, or EMPTY for an element the table does not carry (the noble gases, At,
         //! Fr, Z > 95): a client that needs one refuses that element rather than guess.  CLIENT: the size-adjusted site partitions.
         std::optional<double> GetBraggSlaterRadius(size_t Z) const;
-        double GetEnergyHF            (size_t Z) const {return get(Z).Energy_HF;} //Saito, Shiro L. Hartree–Fock–Roothaan energies and expectation values for the neutral atoms He to Uuo: The B-spline expansion method, Atomic Data and Nuclear Data Tables, 95,6, 836--870
-        double GetEnergyDFT           (size_t Z) const {return get(Z).Energy_DFT;} //NIST https://math.nist.gov/DFTdata/atomdata/tables/ptable.html
-        double GetEnergyDHF           (size_t Z) const {return get(Z).Energy_DHF;} //Tatewaki et.al. ACS Omega 2017, 2, 9, 6072–6080
-        const std::vector<DHFOrbitalRecord>& GetDHFOrbitals(size_t Z) const {return get(Z).DHFOrbitals;}
-        double GetNumUnpairedElectrons(size_t Z) const {return get(Z).NUnpaired;}
-        int    GetMaxL                (size_t Z) const {return get(Z).MaxL;}
-        const size_t*   GetValanceConfiguration(size_t Z) const {return &(get(Z).ValConfig[0]);}
+        double GetEnergyHF            (size_t Z) const;   //!< Saito, Atomic Data and Nuclear Data Tables 95, 836 (2009): HF-Roothaan, B-spline expansion
+        double GetEnergyDFT           (size_t Z) const;   //!< NIST https://math.nist.gov/DFTdata/atomdata/tables/ptable.html
+        double GetEnergyDHF           (size_t Z) const;   //!< Tatewaki et al., ACS Omega 2, 6072 (2017): relativistic DHF total energy
+        double GetNumUnpairedElectrons(size_t Z) const;
+        int    GetMaxL                (size_t Z) const;
+        const size_t*   GetValanceConfiguration(size_t Z) const;   //!< the s, p, d, f valence counts (4 entries)
         //! \brief NIST's configuration of the FIRST CATION (q = +1), in NIST's notation ("[Ar] 3d^4"), or EMPTY where NIST tabulates none
         //! (H, and Z > 92).  It is the LDA/LSD ground state, which follows no removal rule (V+ 3d^4, Y+ 5s^2, La+ 5d^2, Hf+ 5d^1 6s^2,
         //! U+ 5f^3 7s^2).  Read from the `config` field of src/Common/Data/nistLSDcations.json, which scripts/import-nist-configurations
         //! copies from the vendored doc/GSData/NIST-dftdata-tar.gz (dftdata/configurations): an importer at the edge, JSON inside.
-        const std::string& GetFirstCationConfiguration(size_t Z) const {return get(Z).FirstCationConfig;}
+        const std::string& GetFirstCationConfiguration(size_t Z) const;
     private:
         //! The record of element \a Z.  THROWS on a Z outside 1..N: Z is a run-time value (a deck's species, \c GetZ's 0 for an unknown
         //! symbol), so the table checks it at its entry, never with an assert that Release compiles out (CLAUDE.md, fixed-size tables).
-        const ElementRecordSaito& get(size_t Z) const
-        {
-            if (Z<1 || Z>elements.size())
-                throw std::out_of_range("PeriodicTable: Z="+std::to_string(Z)+" is not an element of the table (1.."
-                                        +std::to_string(elements.size())+"; GetZ gives 0 for an unknown symbol)");
-            return elements[Z-1];
-        }
+        const ElementRecordSaito& get(size_t Z) const;
         std::vector<ElementRecordSaito> elements;
         std::vector<double> braggSlater;   //!< bohr, Z-indexed (slot 0 a filler); 0 = not tabulated
     };

@@ -1811,10 +1811,10 @@ void SolidCalculation::AttachProbes()
         // number the trace reported, not a second pull.
         itsImp->diag.itsOrder.push_back(MaxSiteMoment(row.eb.charge.siteMoments, itsImp->diag.itsHasBasins));
         itsImp->diag.itsEee  .push_back(row.eb["Eee"]);
-        // A Null accelerator computes NO [F,D]: its cell carries 0 (the trace hides it by tag), which
-        // must not read as a MEASURED zero eigenvalue noise (found 2026-09-27, the NiO R0 gate) -- NaN instead.
-        itsImp->lastCommutator = itsImp->stageAccel==SCFAccelerators::Type::Null
-                               ? std::numeric_limits<double>::quiet_NaN() : row.ValueOf("[F,D]");
+        // THE ROW'S [F,D], EVERY ACCELERATOR (OpenWork "The solid discards a Null accelerator's MEASURED [F,D] as NaN", lane B 2026-12-23):
+        // the Null special case (2026-09-27, the NiO R0 gate: Null then computed none and its cell read 0) is retired.  Null measures [F,D]
+        // now (the orbital gradient), and a row that measured none already carries NaN (769e6167f), which the response reads as unmeasured.
+        itsImp->lastCommutator = row.ValueOf("[F,D]");
         itsImp->lastDensityChange = row.ValueOf("Δρ");
         KeepLastRow(row);   // the base keeps the last iterate (V-FACADE-HOIST): a run that misses its gates says by how much
         if (const auto& r=row.eb.charge.samplingOverTau; r)   // the rho-tilde sampler's audit (the samp/τ column)
@@ -4752,7 +4752,7 @@ SolidCalculation::IndependentResponse(ivec3_t Nq) const
                                      "response channels ARE the +U manifolds (list them at U=0 to probe without +U)");
     const auto* wf=Iterator()->GetWaveFunction();
     if (!wf) throw std::logic_error("SolidCalculation::IndependentResponse: no wave function yet");
-    // NaN (a recipe with no [F,D], e.g. the Null accelerator) is passed on as UNMEASURED, never as 0.
+    // NaN (a row that measured no [F,D]) is passed on as UNMEASURED, never as 0.
     const double noise=std::isfinite(itsImp->lastCommutator) ? std::fabs(itsImp->lastCommutator)
                                                              : std::numeric_limits<double>::quiet_NaN();
     qchem::Response::Reference ref=qchem::Response::MakeReference(*wf, itsImp->lastOccupation,
