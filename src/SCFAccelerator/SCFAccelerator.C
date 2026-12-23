@@ -1,3 +1,5 @@
+//! \file SCFAccelerator/SCFAccelerator.C
+//! \ingroup qcSCFAccelerator
 // FIle: SCFAccelerator.C  Interface for an SCF accelerator alogrithm
 export module qchem.SCFAccelerator;
 import std.compat;

@@ -1,4 +1,7 @@
 // File: Structure/Ewald.C  Ewald summation of the point-ion electrostatic energy of a periodic cell.
+//! \file Structure/Ewald.C
+//! \brief Ewald summation of the point-ion electrostatic energy of a periodic cell.
+//! \ingroup qcStructure
 //
 // Computes the electrostatic energy of a set of point charges {qₐ at τₐ} repeated on the lattice of a
 // UnitCell, immersed in a uniform neutralising background of charge −Q (Q=Σqₐ).  This is the ion–ion

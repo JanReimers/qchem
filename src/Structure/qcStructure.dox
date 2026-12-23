@@ -1,0 +1,16 @@
+/*!
+\defgroup qcStructure qcStructure: atoms, molecules, unit cells, lattices and k meshes
+\ingroup libraries
+\brief The geometry a calculation runs on: a structure of atoms, and for a crystal its cell, lattice, k mesh and Ewald sums.
+
+What it holds:
+- `Structure`, `StructureData` and the crystal files;
+- `UnitCell`, `Lattice_3D` (imposition, the symmetry snap), the reciprocal lattice and lattice points;
+- k meshes, Ewald sums, the mesh factory and mesh symmetrization.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Structure
+\brief qcStructure: atoms, molecules, unit cells, lattices and k meshes (library page: \ref qcStructure "qcStructure").
+
+*/

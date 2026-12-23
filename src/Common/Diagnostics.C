@@ -1,4 +1,5 @@
 //! \file Common/Diagnostics.C
+//! \ingroup qcCommon
 //! \brief ONE place for every diagnostic switch (D-ENV step 2, ruled 2026-10-03).
 //!
 //! A DIAGNOSTIC prints or records something and NEVER changes a number: a trace, a census, a dump.  Before this module
@@ -17,6 +18,20 @@
 //! usual case against globals (hidden coupling in BEHAVIOUR) does not apply: nothing computed may depend on a diagnostic.
 //! That is the rule that keeps it honest -- if a switch changes a number it is a TYPED OPTION or an A/B hatch, not a
 //! diagnostic.  Read once at first use; \c Scoped overrides one id for a test (single-threaded; restore on destruction).
+
+//! \brief qchem.Diagnostics: one registry of print-only switches, read from QCHEM_DIAGNOSTICS.
+//! \ingroup qcCommon
+//!
+//! \par Usage
+//! \code
+//! import qchem.Diagnostics;
+//! // In a leaf: print a trace only when the user asked for it (QCHEM_DIAGNOSTICS=nl_per_l).
+//! if (qchem::Diagnostics::Enabled("nl_per_l")) std::cout << "  [nl] l=" << l << " E=" << e << "\n";
+//! // A diagnostic with an argument (QCHEM_DIAGNOSTICS=mesh_ortho=4):
+//! if (auto v = qchem::Diagnostics::Value("mesh_ortho")) depth = std::stoi(*v);
+//! // In a test: switch one on for this scope only.
+//! qchem::Diagnostics::Scoped on("group");
+//! \endcode
 export module qchem.Diagnostics;
 import std.compat;
 

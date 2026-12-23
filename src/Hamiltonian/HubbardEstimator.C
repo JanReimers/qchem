@@ -1,4 +1,9 @@
 // File: Hamiltonian/HubbardEstimator.C  The U-ESTIMATOR faces of DFT+U: the STRATEGY face the outer U loop consumes
+//! \file Hamiltonian/HubbardEstimator.C
+//! \brief The U-ESTIMATOR faces of DFT+U: the STRATEGY face the outer U loop consumes (doc/LinearResponsePlan.md H5, ruling D4: ACBN0 or
+//! linear response, the facade picks), and ACBN0's own INPUT face -- (U-bar, J-bar) per Hubbard manifold FROM THE CONVERGED ORBITALS,
+//! Agapito/Curtarolo/Buongiorno Nardelli 2015 (doc/OpenWork.md step 5 increment 3, doc/Pins.md pin 23).
+//! \ingroup qcHamiltonian
 // (doc/LinearResponsePlan.md H5, ruling D4: ACBN0 or linear response, the facade picks), and ACBN0's own INPUT face --
 // (U-bar, J-bar) per Hubbard manifold FROM THE CONVERGED ORBITALS, Agapito/Curtarolo/Buongiorno Nardelli 2015
 // (doc/OpenWork.md step 5 increment 3, doc/Pins.md pin 23).

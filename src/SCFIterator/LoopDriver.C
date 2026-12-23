@@ -1,4 +1,7 @@
 // File: LoopDriver.C  The LOOP-FACE seam of SCF convergence (doc/SCFStrategyPlan.md).
+//! \file SCFIterator/LoopDriver.C
+//! \brief The LOOP-FACE seam of SCF convergence (doc/SCFStrategyPlan.md).
+//! \ingroup qchem
 //
 // One SCF macro-iteration's density update, as VIRTUAL DISPATCH instead of an `if (WantsLineSearch())`
 // mode conditional.  Two concretes:

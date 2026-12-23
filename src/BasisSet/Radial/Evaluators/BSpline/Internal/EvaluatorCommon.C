@@ -1,4 +1,6 @@
 // File: BasisSet/Radial/Evaluators/BSpline/Internal/EvaluatorCommon.C
+//! \file BasisSet/Radial/Evaluators/BSpline/Internal/EvaluatorCommon.C
+//! \ingroup qcRadial_BS
 module;
 #include <bspline/Core.h>
 

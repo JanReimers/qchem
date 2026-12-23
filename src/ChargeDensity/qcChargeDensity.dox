@@ -1,0 +1,16 @@
+/*!
+\defgroup qcChargeDensity qcChargeDensity: charge densities: density matrices, samplers and seeds
+\ingroup libraries
+\brief The electron density in every form the SCF needs: density matrices per irrep, sampled densities, and the seed density.
+
+What it holds:
+- `qchem.ChargeDensity` (a tier-1 hub) and the blocked density;
+- density samplers and the XC source route;
+- atomic densities and the seed, numeric and transition densities, density-matrix distances.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/ChargeDensity
+\brief qcChargeDensity: charge densities: density matrices, samplers and seeds (library page: \ref qcChargeDensity "qcChargeDensity").
+
+*/

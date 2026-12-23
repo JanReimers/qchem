@@ -1,4 +1,7 @@
 // File: Calculation/StateView.C  A SAVED STATE, DRAWN: the fields of a run that is not live, from its state file and its spec.
+//! \file Calculation/StateView.C
+//! \brief A SAVED STATE, DRAWN: the fields of a run that is not live, from its state file and its spec.
+//! \ingroup qchem
 //
 // WHY (doc/OpenWork.md §2 "Fields from a saved state, cheaply, on the structure-neutral face"; user 2026-11-12: a reopened run
 // "will expect the 3D plot to come back just the way they left it"; design accepted by the controller 2026-11-13).  The live

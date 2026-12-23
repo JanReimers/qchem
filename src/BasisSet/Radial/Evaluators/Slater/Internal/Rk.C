@@ -1,4 +1,7 @@
 // File: src/BasisSet/Radial/Evaluators/Slater/Internal/Rk.C  Slater integrals for radial Slater functions.
+//! \file BasisSet/Radial/Evaluators/Slater/Internal/Rk.C
+//! \brief Slater integrals for radial Slater functions.
+//! \ingroup qcRadial_BS
 module;
 export module qchem.BasisSet.Radial.Evaluators.Slater.Internal.Rk; 
 export import qchem.BasisSet.Radial.Evaluators.Internal.Rk;

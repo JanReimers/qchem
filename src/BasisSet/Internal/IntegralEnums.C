@@ -1,4 +1,7 @@
 // File: BasisSet/Imp/IntegralEnums.C  Define some enums for integral types;
+//! \file BasisSet/Internal/IntegralEnums.C
+//! \brief Define some enums for integral types;
+//! \ingroup qcBasisSet
 export module qchem.BasisSet.Internal.IntegralEnums;
 
 export namespace qchem

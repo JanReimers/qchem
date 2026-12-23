@@ -1,4 +1,7 @@
 // File: Calculation/Setup.C  qchem::Setup -- what EVERY run setup holds, whatever the structure (V-FACADE-PARITY P1, rulings R3/R4/R6).
+//! \file Calculation/Setup.C
+//! \brief qchem::Setup -- what EVERY run setup holds, whatever the structure (V-FACADE-PARITY P1, rulings R3/R4/R6).
+//! \ingroup qchem
 //
 // The three setups (AtomSetup, MoleculeSetup, SolidSetup) grew apart, each naming the same decision in its own words: a solid's
 // `polarized` was a molecule's promoted `opts.spin`, a molecule's `seed` was a solid's `opts.seed`, `mesh` and `quadratureMesh`, `reference` and

@@ -1,4 +1,8 @@
 // File: RunOptions.C  THE ONE OPTIONS TREE every structure kind takes (V-FACADE-PARITY P0b-2, 2026-11-17; was SolidCalcOptions,
+//! \file Calculation/RunOptions.C
+//! \brief THE ONE OPTIONS TREE every structure kind takes (V-FACADE-PARITY P0b-2, 2026-11-17; was SolidCalcOptions, CalcOptions and
+//! AtomCalcOptions).
+//! \ingroup qchem
 // CalcOptions and AtomCalcOptions).  Flat at the top -- the schema-2 deck's top-level keys, one to one -- with one sub-block per
 // geometry (`molecule`, `solid`; `atom` in step iii) and the accelerator block.  A kind REFUSES what it does not consume (a stated
 // field or block another kind owns), never ignores it.  Defaults that differ by kind are UNSTATED here (std::optional) and each kind's

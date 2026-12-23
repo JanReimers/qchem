@@ -1,4 +1,8 @@
 // File: BasisSet/AtomCentredSet.C  An ATOM-CENTRED FUNCTION SET, and the overlap service an orbital basis
+//! \file BasisSet/AtomCentredSet.C
+//! \brief An ATOM-CENTRED FUNCTION SET, and the overlap service an orbital basis offers against one -- one module, because neither half
+//! means anything without the other (the Orbital_PP_IBS pattern).
+//! \ingroup qcBasisSet
 // offers against one -- one module, because neither half means anything without the other (the
 // Orbital_PP_IBS pattern).  doc/HubbardProjectorPlan.md D1 + D2.
 //

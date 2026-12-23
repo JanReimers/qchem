@@ -1,4 +1,7 @@
 // File: BasisSet/PlaneWave/PlaneWaveFit_IBS.C  Plane-wave auxiliary (density + potential) fit basis.
+//! \file BasisSet/PlaneWave/PlaneWaveFit_IBS.C
+//! \brief Plane-wave auxiliary (density + potential) fit basis.
+//! \ingroup qcPlaneWave_BS
 //
 // The auxiliary fit partner of PlaneWave_IBS: a plane-wave {G} basis implementing BOTH the density-fit face
 // cFIT_CD_ABS and the potential-fit face cFIT_SF_ABS (like the molecular EFit_IBS), over the same tunable

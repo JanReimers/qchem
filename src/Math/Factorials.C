@@ -1,4 +1,7 @@
 // File: Factorials.C  The compile-time factorial table and its checked runtime lookup.
+//! \file Math/Factorials.C
+//! \brief The compile-time factorial table and its checked runtime lookup.
+//! \ingroup qcMath
 module;
 
 export module qchem.Factorials;

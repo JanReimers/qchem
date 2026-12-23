@@ -1,4 +1,7 @@
 // File: src/BasisSet/Internal/BasisSetImp.C  Common implementation for a full basis set.
+//! \file BasisSet/Internal/BasisSetImp.C
+//! \brief Common implementation for a full basis set.
+//! \ingroup qcBasisSet
 module;
 #include <cassert>
 #include "forward.H"

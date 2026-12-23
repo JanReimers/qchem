@@ -1,13 +1,28 @@
-// File: Common/Reporting.C  A JSON-ready reporting layer -- the report IS json.
-//
-//   Data providers write key-free into CurrentRunReport(); renderers turn the
-//   json into console text (a single GENERIC renderer -- table vs tree, layout
-//   INFERRED from the json's structure, NO per-section renderers) or a json
-//   string for the GUI/HDF5.  See doc/RunReportPlan.md for the full design.
-//
-//   Typed physics, schemaless display: a report is display, not physics, so we
-//   trade compile-time key-safety for an extensible schema and recover it with
-//   thin typed writer helpers + a schema-check unit test.
+//! \file Common/Reporting.C
+//! \ingroup qcCommon
+//! \brief qchem.Reporting: the run report's writers, scopes, run bracket and console sink (overview: \ref run_report).
+
+//! \brief qchem.Reporting: the run report, json written by each piece of code as it runs and rendered to the console as it goes.
+//! \ingroup qcCommon
+//!
+//! The overview (intent, the globals production uses, the write rule) is \ref run_report "The run report".
+//!
+//! \par Usage
+//! \code
+//! import qchem.Reporting;
+//! namespace rpt = qchem::report;
+//! rpt::SetConsole(std::cout);                  // once (the deck runner does this for rundeck)
+//! {
+//!     rpt::Run run("H2O pbe0");                // brackets one run; filed into GlobalReport() at scope exit
+//!     {
+//!         rpt::Section scf("scf");             // the CALLER names the context ...
+//!         Converge();                          // ... and code inside, however deep, writes one level in:
+//!     }
+//! }
+//! // Somewhere inside Converge(), five layers down, with no report parameter:
+//! rpt::Set("iterations", 12L);
+//! rpt::Set("Etot", -76.0242, {"Ha", 8, true});  // a unit travels with the value
+//! \endcode
 export module qchem.Reporting;
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)

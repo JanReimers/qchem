@@ -1,4 +1,8 @@
 // File: BasisSet/Internal/LevelCollocationProjector.C  The STAGE the ρ̃ and raw-raster projectors finish from: a density's collocation
+//! \file BasisSet/Internal/LevelCollocationProjector.C
+//! \brief The STAGE the ρ̃ and raw-raster projectors finish from: a density's collocation on a ladder of rasters (lane G option A step 2,
+//! controller ruling 2026-12-06, on the user's ProjectionKey ruling of 2026-12-05).
+//! \ingroup qcBasisSet
 // on a ladder of rasters (lane G option A step 2, controller ruling 2026-12-06, on the user's ProjectionKey ruling of 2026-12-05).
 //
 // A ladder basis (GPW) collocates D level by level; ρ̃ (the Hartree fit, the mixer) and the raw XC raster are two linear finishes of that

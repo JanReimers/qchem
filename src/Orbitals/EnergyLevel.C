@@ -1,4 +1,7 @@
 // File: EnergyLevel.C  Energy level with degeneracy and orbital list.
+//! \file Orbitals/EnergyLevel.C
+//! \brief Energy level with degeneracy and orbital list.
+//! \ingroup qcOrbitals
 export module qchem.EnergyLevel;
 import std.compat;
 export import qchem.Symmetry.Orbital;

@@ -1,4 +1,7 @@
 // File: BasisSet/Internal/CacheSlot.C  A block's way into its PARENT's cache (the cached Gets read through it: Internal/CachedIntegrals.C).
+//! \file BasisSet/Internal/CacheSlot.C
+//! \brief A block's way into its PARENT's cache (the cached Gets read through it: Internal/CachedIntegrals.C).
+//! \ingroup qcBasisSet
 //
 // D-BASISCACHE-FANIN (the user's ruling 2026-11-18, option (a): "IrrepBasisSetImp has historically been (almost) everything except
 // integrals").  The public faces used to declare Cache() / CacheIndex() on IrrepBasisSet_IDs, and that one protected pair forced

@@ -1,4 +1,8 @@
 // File: ChargeDensity/Internal/FieldMixer.C  The G-SPACE mixing vocabulary of GSpaceMixer: the mixable FIELD (GField), the
+//! \file DensityMixing/Internal/FieldMixer.C
+//! \brief The G-SPACE mixing vocabulary of GSpaceMixer: the mixable FIELD (GField), the density's G-space, the per-channel preconditioner
+//! (Kerker), the ONE extrapolator face, the raster-space Kerker step and the ΔG_Map arithmetic.
+//! \ingroup qcDensityMixing
 // density's G-space, the per-channel preconditioner (Kerker), the ONE extrapolator face, the raster-space Kerker step and the
 // ΔG_Map arithmetic.  Internal: the only consumers are the mixer, its extrapolators (and their unit tests).
 module;

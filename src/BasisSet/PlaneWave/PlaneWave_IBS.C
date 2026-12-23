@@ -1,4 +1,7 @@
 // File: BasisSet/PlaneWave/PlaneWave_IBS.C  Plane-wave irrep basis set for one k-point.
+//! \file BasisSet/PlaneWave/PlaneWave_IBS.C
+//! \brief Plane-wave irrep basis set for one k-point.
+//! \ingroup qcPlaneWave_BS
 //
 // A complex (dcmplx) Orbital_1E_IBS whose functions are the normalised plane waves
 // e^{i(k+G).r}/sqrt(V) for the reciprocal lattice vectors G in the cutoff set

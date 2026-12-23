@@ -1,4 +1,5 @@
 //! \file
+//! \ingroup qcGaussian_BS
 //! \brief A molecular basis re-expressed in symmetry-adapted (SALC) blocks: one \c SymmetryAdapted_IBS per
 //! point-group irrep, each carrying its Mulliken label.  The SCF iterator / accelerators iterate these IBSs
 //! exactly as they do the \f$l\f$-channels of an atom -- the molecular case is now "atoms with

@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Internal/FillPower.C  power series to create tempered basis set exponents.
+//! \file BasisSet/Radial/Evaluators/Internal/FillPower.C
+//! \brief power series to create tempered basis set exponents.
+//! \ingroup qcRadial_BS
 module;
 #include <cassert>
 

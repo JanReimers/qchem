@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/PG_Cart/SymmetryAdapt.C
+//! \file BasisSet/Gaussian/PG_Cart/SymmetryAdapt.C
+//! \brief PG's factory hook for building a (Molecule-general) SymmetryAdaptedBasisSet from a raw PG basis.
+//! \ingroup qcGaussian_BS
 // PG's factory hook for building a (Molecule-general) SymmetryAdaptedBasisSet from a raw PG basis.
 // The SymmetryAdaptedBasisSet class itself is basis-agnostic (qchem.BasisSet.Gaussian.Point.*); only this
 // glue is PG-specific (it extracts AO LMultiplets from PG's PGData).  Lives in the PG namespace so it

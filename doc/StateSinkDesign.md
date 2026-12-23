@@ -1,0 +1,202 @@
+# Objects that save themselves: StateSink / StateSource (a design note)
+
+DESIGN NOTE for a user ruling (lane B, 2026-12-23).  No code is changed by it.  It generalizes OOD V-STATE-SELF-SAVE and replaces the
+`qchem.HDF5.Blaze` helper of OpenWork 3J (held at the user's word, below).  If the ruling is "go", it becomes the plan and moves to
+`doc/Records/` when the last step lands.
+
+The user, 2026-12-23: *"last week we discussed something like void ρ::Save(ostream& or file& or something generic like that) const;  The
+same should apply for other classes that need to save internal/encapsulated data."*  And on the abstract sink: *"Yes that looks good.
+StateSink& is our abs. interface?  If yes that is perfect.  Then when in compatible HDF6 comes out we just write a new driver derived from
+StateSink and we have SOLID::OCP working for us."*  Earlier (2026-12-14, V-STATE-SELF-SAVE): *"don't try pry the D/W out of the CD, do
+Chargednsity->SaveMe(some HF5 file handle)."*
+
+## 1. What the code does today (facts, file:line on lane-b-solid-iterate)
+
+- ONE writer and ONE reader, both in the policy layer: `WriteState` / `ReadState` (`src/Calculation/SCFState.C:183`, `:189`; bodies in
+  `Imp/SCFState.C`), the only `qchem.HDF5` client.  The writer is handed `StateBlock`s (`SCFState.C:92`: the irrep, the basis block, the
+  orbitals, the basis's cached S, the weight, a solid's extras) built by `tCalculation::StateBlocks` (`Imp/Calculation.C:713`).
+- The writer PRIES: it casts each block's orbitals to `Orbitals::TOrbitals<U>` (`Imp/SCFState.C:258`), reads C, ε, f through
+  `TOrbital<U>`, and rebuilds D = Σ f c c† itself (`:319-347`; `BlockD`, `:266-295`).  It never asks the density.
+- The reader returns ONE all-complex record: `SavedBlock` holds `mat_t<dcmplx>` D, S and C (`SCFState.C:117`), because
+  `H5::Group::ReadComplex` promotes a real dataset (`src/Common/Imp/HDF5.C:219`).  A real block is narrowed back later, behind a realness
+  refusal (`CheckedBlockDensities`, `Imp/SCFState.C:716-733`).  So a real molecule's D, S and C live as complex in memory in between --
+  against the 2026-12-14 ruling that structure and scalar type are orthogonal.  ON DISK it is already right: each block carries a `real`
+  attribute and D, C, S are written at the block's own scalar (`Imp/SCFState.C:319`, `:350`, `:409`).
+- The restore: one shared core (`CalculationImp::RestoreStart`, `Imp/Calculation.C:1029`: judge the fingerprint, then
+  `CheckedBlockedDensity`), then a per-kind tail: atom `PrepareRestart` (`AtomCalculation.C:649`), molecule (`MoleculeCalculation.C:1337`,
+  `MakeDensityFrom` `:682`), solid `RestoreDensity` (`Imp/SolidState.C:241`, with the Shubnikov `ProjectSpinPairs`).  All three end in
+  `DensityOnBlocks<T>` (`Imp/StateDensity.C:10`), which builds a `tBlocked_CD<T>` through the `ChargeDensity::DensityMaker`.
+- The geometry carry (`CarryToMovedAtoms`, `LowdinCarry`, `CarryOnto`, `SCFState.C:220-237`) and `SnapshotState` work on the same
+  all-complex record.
+- Producer settings: the facade builds a `StateFingerprint` (refuse / warm / record maps, `SCFState.C:70`) from free functions that read
+  the structure, the electrons and the basis (`AddStructure`, `AddElectrons`, `AddBlocks`, `AddLMultiplets`, `:151-161`), plus each
+  kind's own keys (atom `:546`, molecule `:1236`, solid `Imp/SolidState.C:60-148`).  `CompareFingerprints` refuses on any refuse-key
+  difference and reports warm ones (`Imp/SCFState.C:218-240`).
+- The file: format `qchem-state 2.0` (`Imp/SCFState.C:14`); root attributes (format, kind, summary), `/fingerprint/{refuse,warm,record}`,
+  `/blocks/<b>` (attributes ms, irrep, weight, real, n, nmo; datasets D, C, eps, f, S, one per extra).  The reader also takes any `2.x`
+  and the solid's `qchem-solid-state 1.x`, with fingerprint migrations (`RecordOnlyLegacy` `:433-455`, `MigrateSolidFingerprint`
+  `Imp/SolidState.C:152-200`).  Nine vendored states in `decks/states/` (50 kB to 6.4 MB), read by `src/Calculation/tests/SolidState.C`
+  (`:597`, and every file in the directory at `:621-640`), the GPW panel (`IntegrationTests/GPW/Panel.C:28-41`) and three panel decks.
+
+## 2. The faces
+
+```
+// qchem.StateSink: where an object writes what it must keep.  Abstract, data-free; a FORMAT is a driver.
+class StateSink
+{
+public:
+    virtual ~StateSink() = default;
+    //! A named sub-scope (a group, a directory): the CALLER opens it, the object writes one level in.
+    virtual std::unique_ptr<StateSink> Open(const std::string& name) = 0;
+    virtual void Write(const std::string& name, const rvec_t&) = 0;
+    virtual void Write(const std::string& name, const cvec_t&) = 0;
+    virtual void Write(const std::string& name, const rmat_t&) = 0;     // row-major on disk, whatever Blaze's storage order
+    virtual void Write(const std::string& name, const mat_t<dcmplx>&) = 0;     // {r,i} compound in the HDF5 driver (h5py: complex128)
+    virtual void Write(const std::string& name, const std::vector<std::int64_t>&) = 0;
+    virtual void SetAttr(const std::string& name, double) = 0;
+    virtual void SetAttr(const std::string& name, std::int64_t) = 0;
+    virtual void SetAttr(const std::string& name, const std::string&) = 0;
+};
+// qchem.StateSource: the matching read face.
+class StateSource
+{
+public:
+    virtual ~StateSource() = default;
+    virtual std::unique_ptr<StateSource> Open(const std::string& name) const = 0;     // THROWS if absent (Has first)
+    virtual bool Has(const std::string& name) const = 0;
+    virtual std::vector<std::string> Children() const = 0;
+    virtual bool IsComplex(const std::string& name) const = 0;
+    template <class T> mat_t<T> ReadMatrix(const std::string& name) const;   // over the virtuals below; see the scalar rule (§5)
+    virtual rmat_t ReadRealMatrix   (const std::string& name) const = 0;     // THROWS on a complex dataset: never narrows
+    virtual mat_t<dcmplx> ReadComplexMatrix(const std::string& name) const = 0;     // a real dataset is PROMOTED (stated: §5)
+    ... vectors, int64, attributes, AttrNames, the same way
+};
+```
+
+- **The writes are typed, not flat buffers** (`rmat_t` = `mat_t<double>`; a Hermitian `hmat_t<T>` such as D passes as its dense copy, or
+  gets its own overload if the copy shows in a profile).  The saver hands its Blaze matrix; the driver owns the on-disk order (row-major, h5py's) and
+  the complex layout.  No saver flattens by hand (today's `C[a*nmo+i]=c[a]`).
+- **No HDF5 type in either face**, and no `Outcome`: past the opening of the file, a missing dataset in a file that claims to be ours is a
+  broken file and THROWS with the path (today's rule).  Opening is the driver's factory and returns an `Outcome` (a missing or foreign file
+  is the ordinary "nothing saved yet").
+- **Drivers**: `H5StateSink` / `H5StateSource` over `qchem.HDF5` (today's layout, §7); `MemoryStateSink` / `MemoryStateSource` (a tree of
+  maps in RAM) for unit tests: every saver gets a save → load round trip with no file, and a test can assert what was written by name.  A
+  new format is one new driver pair and nothing else: the user's "HDF6" OCP case.
+- **Where the faces and drivers live**: §6.
+
+## 3. The pattern: the run report's, with the sink passed explicitly
+
+The caller opens the scope; the object writes one level in and never chooses a path above its own.  Unlike the report the sink is an
+explicit argument, not a process global: a state file is an object the caller owns (a checkpoint, a geometry series, two states open at
+once to compare), and `void Save(StateSink&) const` is the shape the user named.
+
+```
+void tCalculation<T>::SaveState(const std::string& path) const        // the facade: the file, the root, the order
+{
+    auto file = H5StateSink::Create(path);                             // the driver, chosen in the policy layer
+    WriteSummary(*file);                                               // format, kind, summary (root attributes)
+    Fingerprint().Save(*file->Open("fingerprint"));
+    auto blocks = file->Open("blocks");
+    for (const auto& [b, irrep] : Blocks())                            // the facade knows the block order and keys
+    {
+        auto blk = blocks->Open(std::to_string(b));
+        Basis().SaveBlock(irrep, *blk);                                // ms, irrep, weight, real, n, S, a solid's k
+        Density().SaveBlock(irrep, *blk);                              // D, at its own scalar
+        WaveFunction().SaveBlock(irrep, *blk);                         // C, eps, f (nmo)
+    }
+}
+```
+
+## 4. Who saves what (and the hub faces it touches)
+
+| object | writes | face | tier-1 hub? |
+|---|---|---|---|
+| the facade (`Calculation`) | file, root attributes, block order, the fingerprint's kind keys | policy layer | no |
+| the CHARGE DENSITY (`tBlocked_CD` → each `IrrepCD`) | D per block, at its scalar | `ChargeDensity` / `tDM_CD<T>`: `SaveBlock(Irrep, StateSink&) const` | **yes** |
+| the WAVE FUNCTION → its `Orbitals` | C, ε, f per block | `WaveFunction`: `SaveBlock(Irrep, StateSink&) const`; `Orbitals::Save(StateSink&) const` | **yes** (WaveFunction); Orbitals no |
+| the BASIS SET → its irrep block | n, the cached S, the block's identity (ms, irrep label, weight, a solid's k) | `BasisSet` / `IrrepBasisSet`: `SaveBlock(Irrep, StateSink&) const` | **yes** |
+| the STRUCTURE | Z, positions (today `AddStructure`) | `Structure::Save(StateSink&) const` | no |
+| the basis's fingerprint | shellL, exponents, coefficients, components (today `AddBlocks`, `AddLMultiplets`) | through the basis's `Save` (a `fingerprint` scope) | **yes** (same face) |
+
+- **The density first**: it is the restore's payload (every restore ends in `DensityOnBlocks`), it closes V-STATE-SELF-SAVE's "pry" (no
+  cast to `TOrbitals<U>`, no Σ f c c† outside the density's own contraction engine: the IrrepCD ruling of 2026-12-19, V-BLOCK-DENSITY-SEAL),
+  and the density already holds D.  Then the orbitals (the GUI's and `AdoptSavedOrbitals`'s), then the basis (S and identity), then the
+  fingerprint pieces.
+- **Three hub faces change** (`ChargeDensity`, `WaveFunction`, `BasisSet`): a DESIGN DISCUSSION per CLAUDE.md, which this note is.  Each
+  gains a const `Save...` member and the matching restore entry (§5); nothing is removed in the same step.
+- **An open physics question the density step must answer**: today the saved D is Σ f c c† of the FINAL ORBITALS.  The SCF's charge
+  density at the end of the loop may be the MIXER's output (Pulay on D), not that sum.  Which D is "the state" (the restart restores it, so
+  a converged run must restore at its answer)?  Proposal: the density saves the D it holds, and the facade saves only a CONVERGED density's
+  state or the D the run's final orbitals made (the same as today, through the density's own contraction); the step measures the
+  difference on the vendored states before it lands.
+- **W is not saved** today and stays unsaved (forces recompute it).
+
+## 5. The restore side, and the scalar per block
+
+- **A factory from a source**: `ChargeDensity::DensityMaker::Load(const StateSource& block, basis block, Irrep)` returns the
+  `tDM_CD<U>` at the RUN block's scalar U (the factory owns the concrete wiring, CLAUDE.md "constructors pass concrete objects").  The
+  orbitals likewise (`Orbitals::Load`).  The three per-kind restore tails collapse onto one: read, judge, load per block, and the kind adds
+  only what is truly its own (the solid's k match and the Shubnikov spin-pair projection).
+- **Producer-settings refusals stay** where they are and run FIRST: the facade reads `/fingerprint`, `CompareFingerprints` refuses or
+  warns, and only then are blocks loaded.  The realness refusal (a complex saved D restored onto a real run block whose imaginary part
+  exceeds 1e-12 of its scale) moves into the density's `Load`, the one place that knows both scalars.
+- **Each saver writes its own scalar** (a real block writes `rmat_t`, a complex one `mat_t<dcmplx>`), which the file already does.  On read:
+  - saved real, run real: `ReadRealMatrix`, never promoted (today's promotion goes);
+  - saved complex, run complex: `ReadComplexMatrix`;
+  - saved real, run complex (a forced-complex restart, a TRIM block now complex): promoted, by the reader, stated in the restore record;
+  - saved complex, run real: the realness refusal above, else the real part.
+  This REPLACES the scalar fix that was folded into the `qchem.HDF5.Blaze` helper (OpenWork 3J).  Gate: a molecule save → restore keeps
+  `double` blocks end to end (no `mat_t<dcmplx>` on the path), a solid keeps `dcmplx`, and a real-at-TRIM solid keeps `double`.
+- **The carry and the snapshot** (`CarryToMovedAtoms`, `LowdinCarry`, `SnapshotState`) move off the all-complex `SavedState` record onto
+  per-block typed data (a `MemoryStateSource` is a natural in-RAM carrier for a snapshot).  `SavedBlock`'s three `mat_t<dcmplx>` go.
+
+## 6. Where the faces, the drivers and the Blaze overloads live (revisits the 3J placement)
+
+The 3J ruling ("go with the helper beside SCFState") was made when the only caller was SCFState.  With self-save the CALLERS are the
+density (qcChargeDensity), the wave function (qcWaveFunction), the orbitals (qcOrbitals), the basis (qcBasisSet) and the structure
+(qcStructure), so the face must sit below all of them, and it carries Blaze types (§2).  **The 3J placement needs re-asking.**
+
+| option | faces | HDF5 driver | memory driver | new arrows in the library graph |
+|---|---|---|---|---|
+| (a) faces in qcMath | `qchem.StateSink` in src/Math (std + Blaze only, no HDF5) | policy layer, beside SCFState (the 3J ruling survives for the driver) | qcMath | **none** (every saver already links qcMath; the policy layer already links qcCommon) |
+| (b) a new library `qcState` (src/State) | qcState | qcState, and `qchem.HDF5` MOVES there from qcCommon | qcState | qcState → qcMath, qcState → qcCommon; qcChargeDensity, qcWaveFunction, qcOrbitals, qcBasisSet, qcStructure → qcState (most collapse in the reduced graph through qcBasisSet) |
+| (c) faces in qcCommon | flat buffers + shape (no Blaze) | qcCommon | qcCommon | none, but every saver flattens by hand again: the problem 3J was opened for |
+| (d) faces in qcCommon with Blaze | qcCommon imports qcMath | qcCommon | qcCommon | qcCommon → qcMath: qcCommon stops being the leaf |
+
+Lane B's reading: **(b)**, then (a).  (b) names the concept, keeps serialization out of the math library, and puts the format and its one
+system dependency (`hdf5_serial`) in one place, where a second format's driver obviously goes; HDF5 leaving qcCommon also lightens the
+leaf every library links.  (a) is the cheapest (no arrow at all) but asks a reader to look for a file-format face in qcMath.  (c) undoes
+the point; (d) breaks the leaf.  The decision is the user's.
+
+## 7. The file layout, and the states already on disk
+
+- **The HDF5 driver writes TODAY's layout, name for name** (`qchem-state 2.0`: root attributes, `/fingerprint`, `/blocks/<b>` with D, C,
+  eps, f, S and the extras).  Each object's scope is a group that already exists (the block group), and the names it writes are the
+  dataset names already used, so the self-saved file is the same file.  No version bump is needed; the format string stays `2.0` until a
+  field is ADDED (a minor bump, read optionally, as now).
+- **Every existing file keeps reading**: the 2.x and solid 1.x readers, and the fingerprint migrations (`RecordOnlyLegacy`,
+  `MigrateSolidFingerprint`), stay in the facade's read path; they are fingerprint-level and format-level, not per object.  The nine
+  vendored states in `decks/states/` need no refresh (none is rewritten; CLAUDE.md: a refresh is an explicit `cp` the cold gate prints).
+- **Gate**: `src/Calculation/tests/SolidState.C`'s every-file read (`:621-640`) runs before and after each step; a save → load of each
+  vendored state through the new path gives the same D, S, C, ε, f to the bit (a re-ordered row-major copy is exact), and a file written
+  by the new path reads in the OLD reader (byte layout aside, the same groups, datasets and attributes; checked with the HDF5 driver's
+  `Children` / `AttrNames`).
+
+## 8. Steps, if the ruling is "go"
+
+1. The faces, the memory driver and the HDF5 driver (placement per §6); `WriteState` / `ReadState` route through them with no change to
+   the file.  Gate §7.  (No hub change.)
+2. The scalar per block (§5): the typed reads, `SavedBlock` per scalar, the carry and the snapshot per block.  Gate §5.
+3. The density saves and loads itself (hub `ChargeDensity`, after the user's yes on §4): `WriteState`'s cast and Σ f c c† go; the
+   "which D" measurement (§4) first.  Closes V-STATE-SELF-SAVE's pry.
+4. The orbitals and the wave function (hub `WaveFunction`); the basis block and its fingerprint (hub `BasisSet`); the structure.
+5. The three restore tails collapse (§5).
+
+Each step: short tier + `ctest -L "panel|periodic"` (the restores are panel anchors) + RelChecked, the vendored-state reads unchanged.
+
+## Questions for the user
+
+1. The faces as sketched in §2 (typed Blaze writes, nested `Open` scopes, throw past the file's opening)?
+2. Placement (§6): (b) a new `qcState` library with HDF5 moved into it, (a) faces in qcMath with the HDF5 driver beside SCFState, or other?
+3. The three hub faces (§4: `ChargeDensity`, `WaveFunction`, `BasisSet` each gain a const `Save...` and a restore entry), in the order of §8?
+4. Which D is the state (§4): the density's own D, or the final orbitals' Σ f c c† computed by the density?

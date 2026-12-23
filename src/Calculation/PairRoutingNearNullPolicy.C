@@ -1,4 +1,7 @@
 // File: Calculation/PairRoutingNearNullPolicy.C  POLICY PairRoutingNearNull: is the pair routing tolerance tight enough for the basis's
+//! \file Calculation/PairRoutingNearNullPolicy.C
+//! \brief POLICY PairRoutingNearNull: is the pair routing tolerance tight enough for the basis's near-null overlap directions?
+//! \ingroup qchem
 // near-null overlap directions?  It switches a DERIVED route and reports the rest (lane S 2026-12-18; user ruling: "record all the decisions
 // and the numbers that decide things, in CurrentReport ... then if we get a few examples ... we can just read the console log and see what
 // happened and why"; controller: the report-only sweep found no calibration-route case that would switch, so the switch is derived-only).

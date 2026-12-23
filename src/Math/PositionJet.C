@@ -1,4 +1,8 @@
 // File: Math/PositionJet.C  PositionJet<T>: a value and its first derivatives in the atom positions, sparse in atoms (lane B, 2026-11-08;
+//! \file Math/PositionJet.C
+//! \brief PositionJet\<T\>: a value and its first derivatives in the atom positions, sparse in atoms (lane B, 2026-11-08;
+//! doc/GeometryOptimizationPlan.md §13.1, approved by the user).
+//! \ingroup qcMath
 // doc/GeometryOptimizationPlan.md §13.1, approved by the user).
 //
 // THE OBJECT.  The first-order JET of a quantity in the atom positions R_1..R_N (Ehresmann's term in differential geometry): its value and

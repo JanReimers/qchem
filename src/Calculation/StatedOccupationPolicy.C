@@ -1,4 +1,8 @@
 // File: Calculation/StatedOccupationPolicy.C  POLICY StatedOccupations: the per-irrep fill a deck states, judged against the run's imposed
+//! \file Calculation/StatedOccupationPolicy.C
+//! \brief POLICY StatedOccupations: the per-irrep fill a deck states, judged against the run's imposed group and electron count (user
+//! ruling 2026-12-17, "(A) build both keys, for all kinds").
+//! \ingroup qchem
 // group and electron count (user ruling 2026-12-17, "(A) build both keys, for all kinds").  Every kind takes the same key and the same rules.
 export module qchem.StatedOccupationPolicy;
 import std.compat;

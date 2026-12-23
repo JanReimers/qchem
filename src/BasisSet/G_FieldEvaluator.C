@@ -1,4 +1,7 @@
 // File: BasisSet/G_FieldEvaluator.C  The plane-wave grid-engine DIP seams, segregated by client (V1.5).
+//! \file BasisSet/G_FieldEvaluator.C
+//! \brief The plane-wave grid-engine DIP seams, segregated by client (V1.5).
+//! \ingroup qcBasisSet
 //
 // The dependency-inversion (SOLID DIP) seams between the structure-neutral fitting / Hamiltonian /
 // ChargeDensity layers and a plane-wave {G} fit basis: those layers must not know the reciprocal lattice B,

@@ -1,4 +1,8 @@
 // File: NanMax.C  A max (and a min) that PROPAGATES a NaN, for every max-error gate (CleanCode D-NAN-SWALLOW-GATE, lane A 2026-12-20;
+//! \file Math/NanMax.C
+//! \brief A max (and a min) that PROPAGATES a NaN, for every max-error gate (CleanCode D-NAN-SWALLOW-GATE, lane A 2026-12-20; production
+//! gates D-NAN-SWALLOW-PROD).
+//! \ingroup qcMath
 // production gates D-NAN-SWALLOW-PROD).
 //
 // std::max(m, x) is (m < x) ? x : m, and every comparison with a NaN is false, so std::max(m, NaN) returns m: a gate written

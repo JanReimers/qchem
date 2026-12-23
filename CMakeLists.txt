@@ -234,6 +234,10 @@ if(NOT QCHEM_PYTHON3)
 endif()
 # The written module rule as a test: no PUBLIC module unit may re-export an .Internal. module (V1.20c/d).
 add_test(NAME InternalReexportAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-internal-reexports ${PROJECT_SOURCE_DIR}/src)
+# The doxygen LIBRARY layer (user 2026-12-23: the groups are built into the sources): every module interface unit carries `\ingroup <its
+# library>`, read from the CMake FILE_SET lists (LibraryGroupAudit), and src/Libraries.dot is the CMake link graph, reduced (LibraryGraphCurrent).
+add_test(NAME LibraryGroupAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/library-groups ${PROJECT_SOURCE_DIR})
+add_test(NAME LibraryGraphCurrent COMMAND ${PROJECT_SOURCE_DIR}/scripts/library-graph ${PROJECT_SOURCE_DIR} --check)
 # The tier-1 abstract hubs are PROTECTED faces (V-INTERFACE-TIERS step 3): each one's exported declarations and re-exports against
 # the checked-in snapshot; a change fails until the snapshot is regenerated (--update) in a commit citing the design ruling.
 add_test(NAME HubInterfaceAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-hub-interfaces ${PROJECT_SOURCE_DIR}/src

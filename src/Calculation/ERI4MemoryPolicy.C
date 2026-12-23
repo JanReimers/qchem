@@ -1,4 +1,8 @@
 // File: Calculation/ERI4MemoryPolicy.C  The ERI4 RAM cap as a SETUP policy (doc/IntegralCacheOwnershipPlan.md S6; user ruling 6, 2026-11-12:
+//! \file Calculation/ERI4MemoryPolicy.C
+//! \brief The ERI4 RAM cap as a SETUP policy (doc/IntegralCacheOwnershipPlan.md S6; user ruling 6, 2026-11-12: "Setup policy
+//! (Recommended)": WARN AND RUN / REFUSE ON RESOURCES at setup, not a silent GC).
+//! \ingroup qchem
 // "Setup policy (Recommended)": WARN AND RUN / REFUSE ON RESOURCES at setup, not a silent GC).
 //
 // Until S6 the process-wide cache ran a garbage collector over its ERI4 maps above a fixed 4096 MB: it evicted Coulomb/exchange tensors

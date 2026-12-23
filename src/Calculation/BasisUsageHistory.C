@@ -1,4 +1,7 @@
 // File: Calculation/BasisUsageHistory.C  The run report's basis-usage blocks, and policy BasisUsageHistory (their size cap).
+//! \file Calculation/BasisUsageHistory.C
+//! \brief The run report's basis-usage blocks, and policy BasisUsageHistory (their size cap).
+//! \ingroup qchem
 //
 // CleanCode D-EMITAT-LOOP (user ruling 2026-12-02, (b) with the usage kept outside the rows, and its heat-map extension: "This data
 // would be excellent for making a popout heat map in GUI.  It would let the user see holes and hopping etc. ... this should stay in the

@@ -1,4 +1,7 @@
 // File: src/Math/BlasProducts.C  Explicit BLAS products for the shapes Blaze will not hand to BLAS.
+//! \file Math/BlasProducts.C
+//! \brief Explicit BLAS products for the shapes Blaze will not hand to BLAS.
+//! \ingroup qcMath
 //
 // WHY THIS EXISTS (lane A 2026-12-17, OpenWork §4 "A Becke-route GGA SCF iteration runs ~2/3 serial").  Blaze chooses its product kernel
 // by the size of the RESULT alone: C = A^T B goes to BLAS only when C.rows()*C.columns() >= BLAZE_DMATDMATMULT_THRESHOLD (4900, a 70 x 70

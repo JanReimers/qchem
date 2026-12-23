@@ -1,4 +1,8 @@
 // File: Calculation/PartitionPolicy.C  The SITE PARTITION's refusals, policies of the policy layer (user rulings 2026-12-08; the partition
+//! \file Calculation/PartitionPolicy.C
+//! \brief The SITE PARTITION's refusals, policies of the policy layer (user rulings 2026-12-08; the partition classes are
+//! qchem.Mesh.BeckePartition's, the recipe's tags qchem.Mesh.Recipe's PartitionRecipe).
+//! \ingroup qchem
 // classes are qchem.Mesh.BeckePartition's, the recipe's tags qchem.Mesh.Recipe's PartitionRecipe).  Each files its own `policy` row.
 export module qchem.PartitionPolicy;
 import std.compat;

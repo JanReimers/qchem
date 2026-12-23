@@ -1,0 +1,70 @@
+/*! \page run_report The run report
+
+Every run records itself as json, and the console is rendered from that json while the run goes.  Two modules share the work:
+\c qchem.Reporting (the writers, scopes, run bracket and console sink) and \c qchem.Reporting.Render (json to console text, json to
+json text).  The timing ledger, \c qchem.Timing, charges its buckets beside it and writes its tables through it.
+
+\section run_report_intent The intent
+
+- **The report IS json.**  There is no per-section C++ struct and no per-section renderer: one generic renderer infers the layout
+  (key/value lines, a table, a tree) from the json's shape.  A report is display, not physics, so it trades compile-time key safety
+  for an extensible schema.
+- **Each piece of code adds its own facts as it runs.**  Never "class A tells class B to EmitReport()", and never a facade
+  collecting facts after the fact.
+- **The caller sets the context, the callee writes one level in.**  A caller opens an RAII scope naming itself (\c Section at the top
+  level, \c Row for an array entry, \c Scope for a nested object) just before it calls in.  The code it calls, however many layers
+  down, writes cursor-relative \c Set(key, value) and never chooses a section path, a key prefix or a run ID.
+- **So the console is a trace of the run SEQUENCE.**  A section renders the moment it closes, in execution order, so an unexpected
+  nesting on the console shows a peculiar run sequence at once.  When a report nests oddly, fix the run sequence, never the path.
+- **A unit travels with its value** (user ruling 2026-12-23): \c Set(key, value, {unit, precision, fixed}) files the value and its
+  display unit together, in the node's \c "@units" sidecar; the renderer prints the unit and never prints the sidecar.
+
+\section run_report_globals The globals production uses
+
+The report is a process global by design (the user, 2026-09-11): the callee writes with no report object threaded through it.
+
+| what | where | who touches it |
+|---|---|---|
+| the run stack | \c Begin / \c End, or the RAII \c Run and \c SubRun | a driver: \c rundeck's deck runner (\c DeckRun.C), the facades' nested runs (a seed's bootstrap, a pilot's reference runs) |
+| the current run's document | \c CurrentRunReport() | a reader during the run (an observer's row callback); writers use \c Set |
+| the cursor (where the next \c Set lands) | \c Section, \c Row, \c Scope | every caller that names a context; restored when a nested run ends |
+| every filed run | \c GlobalReport(), keyed <tt>name\@startTime\#seq</tt>; \c NestedRuns(); \c ClearGlobal() | readers after \c End(): the GUI, a saved record, the tests |
+| the console sink | \c SetConsole(os, detail) / \c ClearConsole(); \c Log for a progress pulse | the deck runner (\c DeckRun.C) and the CLIs (\c rundeck, \c scfrun, \c valgen) point it at \c std::cout; a test opts in (the GPW harness when verbose), else it stays silent |
+| the running tallies | \c Accumulate, \c Max (their own mutex) | code that may run inside an outer-loop worker |
+
+\par Threads
+The run stack, the cursor and the console are written by the run's own thread: setup is serial, and OpenMP regions (the pair
+loops, the outer loops) do not open sections.  The calls a worker may make, \c Accumulate and \c Max and the timing ledger's
+\c AddTime, take their own locks.
+
+\section run_report_sample A run, end to end
+\code
+import qchem.Reporting;
+namespace rpt = qchem::report;
+
+int main()
+{
+    rpt::SetConsole(std::cout);                    // the console sink (the deck runner does this for rundeck)
+    rpt::Run run("H2O pbe0");                      // a run: filed into GlobalReport() when it ends
+    {
+        rpt::Section basis("basis");               // renders "basis" on the console when it closes
+        BuildBasis();                              // inside: rpt::Set("functions", 24L);
+    }
+    {
+        rpt::Section scf("scf");
+        for (int i = 0; i < n; i++)
+        {
+            rpt::Row row("iterations");            // one entry of the "iterations" array: a table row
+            Iterate();                             // inside: rpt::Set("dE", dE, {"Ha", 2});
+        }
+    }
+}
+// After the run: read the record, never rebuild it.
+const auto& all = rpt::GlobalReport();
+\endcode
+
+\section run_report_more Where to read more
+- The interfaces: src/Common/Reporting.C and src/Common/ReportingRender.C.
+- The design: doc/Records/RunReportPlan.md (the original plan) and doc/ReportingSplitDesign.md (the module split and the units).
+- The house rules: CLAUDE.md, "THE RUN REPORT".
+*/

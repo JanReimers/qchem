@@ -1,4 +1,7 @@
 // File: BasisSet/Internal/IrrepBasisSetImp.C Implement a generic IrrepBasisSet
+//! \file BasisSet/Internal/IrrepBasisSetImp.C
+//! \brief Implement a generic IrrepBasisSet
+//! \ingroup qcBasisSet
 module;
 #include <cassert>
 export module qchem.BasisSet.Internal.IrrepBasisSetImp;

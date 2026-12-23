@@ -1,4 +1,8 @@
 // File: Symmetry/Lattice_3D/BandPathHPKOT.C  The literature band path of any crystal: Hinuma, Pizzi, Kumagai, Oba and Tanaka's HPKOT
+//! \file Symmetry/Lattice_3D/BandPathHPKOT.C
+//! \brief The literature band path of any crystal: Hinuma, Pizzi, Kumagai, Oba and Tanaka's HPKOT convention, "Band structure diagram paths
+//! based on crystallography", Comp.
+//! \ingroup qcSymmetry
 // convention, "Band structure diagram paths based on crystallography", Comp. Mat. Sci. 128, 140 (2017), DOI 10.1016/j.commatsci.2016.10.015.
 //
 // WHY (OpenWork "Band paths from the space group"; user ruling 2026-12-11, "A: link spglib (Recommended)").  A band plot's path is a

@@ -1,4 +1,7 @@
 // File: BasisSet/Internal/PrimitiveStore.C  The primitive-level caches of ONE owner: charge distributions Ω, RNLM tables, Hermite3 blocks.
+//! \file BasisSet/Internal/PrimitiveStore.C
+//! \brief The primitive-level caches of ONE owner: charge distributions Ω, RNLM tables, Hermite3 blocks.
+//! \ingroup qcBasisSet
 //
 // doc/IntegralCacheOwnershipPlan.md S5 (user rulings 1 and 4, 2026-11-12; controller rulings 2026-11-14 on the two open choices):
 //   - It belongs to an OWNER and dies with it.  A basis set's BasisCache holds one for its blocks (the within-geometry reuse: Ω across

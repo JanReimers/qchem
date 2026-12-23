@@ -1,4 +1,5 @@
 //! \file Calculation/Environment.C
+//! \ingroup qchem
 //! \brief The RETIRED environment variables (D-ENV step 6): set in a shell, they are ignored and reported.
 //!
 //! (D-ENV step 4's \c Env(name, legacy) -- a renamed knob read with its old name as a deprecated alias, warning once -- had no caller

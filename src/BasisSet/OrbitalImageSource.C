@@ -1,4 +1,9 @@
 // File: BasisSet/OrbitalImageSource.C  "Under this crystal op, my orbitals become these": the capability face the
+//! \file BasisSet/OrbitalImageSource.C
+//! \brief "Under this crystal op, my orbitals become these": the capability face the little-group machinery needs from a Bloch block
+//! (doc/KAxisPlan.md P4 + §6 ruling: the basis ANSWERS, it does not hand out its LMultiplets, centres or Cartesian powers for a caller to
+//! rotate).
+//! \ingroup qcBasisSet
 // little-group machinery needs from a Bloch block (doc/KAxisPlan.md P4 + §6 ruling: the basis ANSWERS, it does not
 // hand out its LMultiplets, centres or Cartesian powers for a caller to rotate).
 //

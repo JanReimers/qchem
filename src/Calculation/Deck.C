@@ -1,4 +1,7 @@
 // File: Calculation/Deck.C  The INPUT DECK: a run as one serialized, versioned JSON value (D-ENV step 6;
+//! \file Calculation/Deck.C
+//! \brief The INPUT DECK: a run as one serialized, versioned JSON value (D-ENV step 6; doc/Records/EnvKnobInventory.md §9).
+//! \ingroup qchem
 // doc/Records/EnvKnobInventory.md §9).
 //
 // THE RULES (user, 2026-10-03):

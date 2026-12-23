@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Evaluators/PG_Spherical_MnD/Evaluator.C
+//! \file BasisSet/Gaussian/Evaluators/PG_Spherical_MnD/Evaluator.C
+//! \brief The spherical-Gaussian evaluator (transform-on-Cartesian).
+//! \ingroup qcGaussian_BS
 //
 // The spherical-Gaussian evaluator (transform-on-Cartesian).  Each basis component is one real solid
 // harmonic chi_{l,m} on one radial; its Cartesian expansion (SolidHarmonics) lets every integral reduce

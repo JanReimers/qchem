@@ -1,4 +1,7 @@
 // File: Mesh.C  Clean-room replacement for qcMesh.  The geometry-free Mesh value type.
+//! \file Mesh/Mesh.C
+//! \brief Clean-room replacement for qcMesh.
+//! \ingroup qcMesh
 //
 // A Mesh is a concrete VALUE type = quadrature points + weights, stored SEPARATELY (SoA).
 // Points are streamed by evaluators (phi(r)); weights by integrators.  They live in totally

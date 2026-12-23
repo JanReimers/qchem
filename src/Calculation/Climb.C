@@ -1,4 +1,7 @@
 // File: Climb.C  THE CLIMB ENGINE: a pilot's grid ladders walked to eps at ONE fixed density, for every grid family (V-PILOT-CLIMB).
+//! \file Calculation/Climb.C
+//! \brief THE CLIMB ENGINE: a pilot's grid ladders walked to eps at ONE fixed density, for every grid family (V-PILOT-CLIMB).
+//! \ingroup qchem
 //
 // WHY ONE ENGINE (OOD V-PILOT-CLIMB, controller 2026-12-12, design side-session-notes/.../lane-s-V-PILOT-CLIMB-shape.md).  Three pilots climb
 // a ladder of grids to eps at a fixed D: the Becke XC mesh (angular + radial; the solid and the molecule), the solid's density ball, and the

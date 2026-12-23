@@ -1,4 +1,8 @@
 // File: Symmetry/IsotypicDecomposition.C  A finite orthogonal matrix representation decomposed into its irreps,
+//! \file Symmetry/IsotypicDecomposition.C
+//! \brief A finite orthogonal matrix representation decomposed into its irreps, their isotypic projectors, and the BRANCHING of a
+//! subgroup's irreps against a parent group's.
+//! \ingroup qcSymmetry
 // their isotypic projectors, and the BRANCHING of a subgroup's irreps against a parent group's.
 //
 // Moved out of qcHamiltonian (OOD-SOLID-Cleanup V1.40, 2026-12-07): it was three quarters of the DFT+U term's

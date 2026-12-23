@@ -1,4 +1,7 @@
 // File: GDMDirection.C  The GDM SEARCH-DIRECTION seam: a block-blind direction model over a tangent space.
+//! \file SCFAccelerator/Internal/GDMDirection.C
+//! \brief The GDM SEARCH-DIRECTION seam: a block-blind direction model over a tangent space.
+//! \ingroup qcSCFAccelerator
 //
 // GDM (SCFAcceleratorGDM) keeps the GEOMETRY: the Grassmann manifold of each block, its pseudo-canonical frame, the
 // preconditioner, parallel transport, the geodesic and the trust radius.  WHICH direction to take -- steepest descent,

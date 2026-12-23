@@ -1,4 +1,9 @@
 // File: BasisSet/BareCoulombSource.C  "I can hand you the BARE two-electron integrals over a chosen subset of
+//! \file BasisSet/BareCoulombSource.C
+//! \brief "I can hand you the BARE two-electron integrals over a chosen subset of my functions": the capability face the ACBN0 estimator of
+//! DFT+U needs (doc/OpenWork.md step 5 increment 3, 2026-09-21) -- the on-site Hartree-Fock energy of a Hubbard manifold is built from (m1
+//! m2|m3 m4) over the manifold's own functions, unscreened and in the CENTRAL CELL ONLY (Agapito et al.
+//! \ingroup qcBasisSet
 // my functions": the capability face the ACBN0 estimator of DFT+U needs (doc/OpenWork.md step 5 increment 3,
 // 2026-09-21) -- the on-site Hartree-Fock energy of a Hubbard manifold is built from (m1 m2|m3 m4) over the
 // manifold's own functions, unscreened and in the CENTRAL CELL ONLY (Agapito et al. 2015 eq 4 with g=l=m=0):

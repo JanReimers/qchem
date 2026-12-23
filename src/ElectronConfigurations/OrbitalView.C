@@ -1,4 +1,7 @@
 // File: ElectronConfigurations/OrbitalView.C  The OccupationPolicy's view of one orbital block (DIP).
+//! \file ElectronConfigurations/OrbitalView.C
+//! \brief The OccupationPolicy's view of one orbital block (DIP).
+//! \ingroup qcElConfig
 //
 // V1.11 increment 3.  The policy (this library) needs to read orbital occupations, degeneracies and
 // orthonormal-basis coefficients for its MOM reference capture and overlap scores -- but qcOrbitals sits

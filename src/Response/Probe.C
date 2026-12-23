@@ -1,4 +1,8 @@
 // File: Response/Probe.C  What a linear response PERTURBS and MEASURES, and the channel response matrix
+//! \file Response/Probe.C
+//! \brief What a linear response PERTURBS and MEASURES, and the channel response matrix assembled from it (doc/LinearResponsePlan.md §2,
+//! stage R0).
+//! \ingroup qcResponse
 // assembled from it (doc/LinearResponsePlan.md §2, stage R0).
 //
 // THE PAIR.  A channel J is perturbed with \f$\alpha\hat P_Je^{i\mathbf q\cdot\mathbf R}\f$ and every channel

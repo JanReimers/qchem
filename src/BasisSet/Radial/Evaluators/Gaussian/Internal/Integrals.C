@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Gaussian/Internal/Integrals.C     Gaussian radial integral functions.
+//! \file BasisSet/Radial/Evaluators/Gaussian/Internal/Integrals.C
+//! \brief Gaussian radial integral functions.
+//! \ingroup qcRadial_BS
 module;
 #include <cassert>
 export module qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.GaussianIntegrals; 

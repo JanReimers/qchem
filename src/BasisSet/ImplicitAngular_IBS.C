@@ -1,4 +1,7 @@
 // File: BasisSet/ImplicitAngular_IBS.C  Capability: an irrep basis whose ANGULAR factor is implicit.
+//! \file BasisSet/ImplicitAngular_IBS.C
+//! \brief Capability: an irrep basis whose ANGULAR factor is implicit.
+//! \ingroup qcBasisSet
 module;
 export module qchem.BasisSet.ImplicitAngular_IBS;
 import qchem.Types;   // rvec_t

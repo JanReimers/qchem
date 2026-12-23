@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Slater/Internal/ExponentScaler.C  Rescale Slater exponents based in angular momentum L.
+//! \file BasisSet/Radial/Evaluators/Slater/Internal/ExponentScaler.C
+//! \brief Rescale Slater exponents based in angular momentum L.
+//! \ingroup qcRadial_BS
 module;
 export module qchem.BasisSet.Radial.Evaluators.Slater.Internal.ExponentScaler;
 import qchem.Types;

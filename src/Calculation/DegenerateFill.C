@@ -1,4 +1,8 @@
 // File: Calculation/DegenerateFill.C  The facades' policy for a kT = 0 fill of a partly filled DEGENERATE level that nothing stated
+//! \file Calculation/DegenerateFill.C
+//! \brief The facades' policy for a kT = 0 fill of a partly filled DEGENERATE level that nothing stated (D-DEGEN-FILL, user rulings
+//! 2026-11-08), and its one report row.
+//! \ingroup qchem
 // (D-DEGEN-FILL, user rulings 2026-11-08), and its one report row.
 //
 // The fill RULE is an injected object (qchem.ElectronConfiguration.OccupationPolicy's occupancy axis): IntegerOccupancy fills

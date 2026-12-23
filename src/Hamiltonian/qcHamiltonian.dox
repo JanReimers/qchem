@@ -1,0 +1,17 @@
+/*!
+\defgroup qcHamiltonian qcHamiltonian: Hamiltonians and their terms
+\ingroup libraries
+\brief The Fock or Kohn-Sham operator as a sum of terms (`<Operator>_<Theory>`), and the energy they give.
+
+What it holds:
+- `qchem.Hamiltonian` (a tier-1 hub), its model and term roles, the factory;
+- the energy breakdown, XC quadrature, dispersion;
+- DFT+U: the Hubbard channels, handles, estimators and targets;
+- difference Hamiltonians and transition Fock builds.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Hamiltonian
+\brief qcHamiltonian: Hamiltonians and their terms (library page: \ref qcHamiltonian "qcHamiltonian").
+
+*/

@@ -1,4 +1,7 @@
 // File:: BasisSet/Factory.C  Interfaces for various basis set factories.
+//! \file BasisSet/Radial/Factory.C
+//! \brief BasisSet/Factory.C Interfaces for various basis set factories.
+//! \ingroup qcRadial_BS
 export module qchem.BasisSet.Radial.Factory;
 import std;
 export import qchem.BasisSet;

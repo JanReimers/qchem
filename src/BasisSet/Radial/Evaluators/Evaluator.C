@@ -1,4 +1,6 @@
 // File: BasisSet/Radial/Evaluator.C
+//! \file BasisSet/Radial/Evaluators/Evaluator.C
+//! \ingroup qcRadial_BS
 module;
 #include "forward.H"
 export module qchem.BasisSet.Radial.Evaluators;

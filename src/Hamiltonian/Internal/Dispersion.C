@@ -1,4 +1,7 @@
 // File: Hamiltonian/Internal/Dispersion.C  The empirical dispersion ENERGY term (Grimme's D3, through qchem.Hamiltonian.Dispersion).
+//! \file Hamiltonian/Internal/Dispersion.C
+//! \brief The empirical dispersion ENERGY term (Grimme's D3, through qchem.Hamiltonian.Dispersion).
+//! \ingroup qcHamiltonian
 //
 // The IonIon<T> shape (its sibling: a geometry-only constant): NO matrix contribution, one energy, its force and its virial -- all three
 // from ONE library call at construction, because all three depend only on the geometry, which a Hamiltonian never changes (a moved

@@ -1,4 +1,7 @@
 // File: BasisSet/Lattice/APW_IBS.C  Augmented Plane Wave (APW) basis for one k-point.
+//! \file BasisSet/Lattice/APW_IBS.C
+//! \brief Augmented Plane Wave (APW) basis for one k-point.
+//! \ingroup qcLattice_BS
 //
 // Lineage B, first IBS (see doc/OldPlans/PlaneWavePlan.md): plane waves in the interstitial region, matched
 // (value-continuous) to free-particle radial solutions inside a single muffin-tin sphere at the cell

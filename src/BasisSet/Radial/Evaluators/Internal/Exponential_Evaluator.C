@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Internal/Exponential_Evaluator.C  Common base for Slater and Gaussian evaluators
+//! \file BasisSet/Radial/Evaluators/Internal/Exponential_Evaluator.C
+//! \brief Common base for Slater and Gaussian evaluators
+//! \ingroup qcRadial_BS
 module;
 #include <cassert>
 #include "forward.H"

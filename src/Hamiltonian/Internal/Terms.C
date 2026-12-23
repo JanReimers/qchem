@@ -1,3 +1,5 @@
+//! \file Hamiltonian/Internal/Terms.C
+//! \ingroup qcHamiltonian
 // Hamiltonian/Internal/Terms.C  Declare and export all Hamiltonian term types.
 export module qchem.Hamiltonian.Internal.Terms;
 import std.compat;

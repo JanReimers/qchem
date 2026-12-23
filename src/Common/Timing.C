@@ -1,11 +1,32 @@
 // File: Common/Timing.C  The timing ledger: where a run's wall (and CPU) seconds went, by named bucket and phase; and the peak RSS.
 //! \file
+//! \ingroup qcCommon
 //! \brief qchem.Timing: \c Timed, \c Phase, \c AddTime, \c TimingWindow and \c PeakRSS_MB, in namespace \c qchem::report.
 //!
 //! Its own module (the Reporting split R2, doc/ReportingSplitDesign.md; module review of qcCommon step 7 finding 1): about 43 files charge
 //! the ledger and 7 of 20 report-interface landings were timing-only, yet each rebuilt every report client.  The interface imports no
 //! Reporting: a file that only times its work does not rebuild when the report's interface changes.  The implementation writes the
 //! window's table through Reporting's public face.
+
+//! \brief qchem.Timing: the timing ledger (where a run's wall and CPU seconds went, by named bucket), its windows, and the peak RSS.
+//! \ingroup qcCommon
+//!
+//! \par Usage
+//! \code
+//! import qchem.Timing;
+//! namespace rpt = qchem::report;
+//! {
+//!     rpt::Timed t("scf: Fock build");            // charges this scope's wall time to the bucket
+//!     BuildFock();
+//! }
+//! rpt::AddTime("setup: grid", seconds);           // or charge a measured time directly
+//! // A driver opens a window; at its end Breakdown() tabulates the buckets charged inside it:
+//! rpt::TimingWindow window("calculation", true,
+//!                          {{"setup:", "SETUP TOTAL (pre-SCF, s)", ""}, {"scf:", "SCF TOTAL (s)", "SCF s/ITERATION"}});
+//! ...
+//! auto table = window.Breakdown(nIterations);     // the buckets, then each group's total and s/iteration
+//! \endcode
+//! The production windows take their groups from the policy layer (\c qchem::policy::RunTimingGroups()).
 export module qchem.Timing;
 import std.compat;
 import qchem.Json;   // nlohmann::ordered_json, TimingWindow::Breakdown's record

@@ -1,4 +1,7 @@
 // File: SCFAccelerator/FDFloor.C  The roundoff floor of the SCF's [F,D] measure: a rigorous bound and its named calibration.
+//! \file SCFAccelerator/FDFloor.C
+//! \brief The roundoff floor of the SCF's [F,D] measure: a rigorous bound and its named calibration.
+//! \ingroup qcSCFAccelerator
 //
 // OpenWork row 381, RULED 2026-12-20 (user: "Right on all counts.  I agree A makes good sense."): an all-electron run on an UNCONTRACTED
 // core floors its [F,D] at ~1e4 eps |E| (Xe ~1e-8), because F' = V^dag F V cancels terms ~1e5 larger than its result.  A minFD below that

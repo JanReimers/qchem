@@ -1,4 +1,7 @@
 // File: Calculation/PseudoAtomOrbital.C  THE PSEUDO-ATOM'S OWN l ORBITAL -- what a +U projector is
+//! \file Calculation/PseudoAtomOrbital.C
+//! \brief THE PSEUDO-ATOM'S OWN l ORBITAL -- what a +U projector is (doc/HubbardProjectorPlan.md D5).
+//! \ingroup qchem
 // (doc/HubbardProjectorPlan.md D5).
 //
 // QE and hp.x define a Hubbard projector as an atomic function (the UPF's PP_CHI, which our own gth2upf wrote

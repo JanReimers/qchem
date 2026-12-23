@@ -1,4 +1,7 @@
 // File: Symmetry/Unit.C  Abstract interface for no symmetry.
+//! \file Symmetry/Unit.C
+//! \brief Abstract interface for no symmetry.
+//! \ingroup qcSymmetry
 export module qchem.Symmetry.Unit;
 import std.compat;
 export import qchem.Symmetry;

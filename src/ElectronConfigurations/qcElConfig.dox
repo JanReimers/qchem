@@ -1,0 +1,16 @@
+/*!
+\defgroup qcElConfig qcElConfig: electron configurations, occupations and smearing
+\ingroup libraries
+\brief How many electrons go where: per atom, molecule or crystal, per irrep and spin, and how the occupations are filled.
+
+What it holds:
+- electron configurations for atoms (non-relativistic and Dirac), molecules and crystals;
+- occupation policies, stated irreps, electron counts;
+- smearing functions.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/ElectronConfigurations
+\brief qcElConfig: electron configurations, occupations and smearing (library page: \ref qcElConfig "qcElConfig").
+
+*/

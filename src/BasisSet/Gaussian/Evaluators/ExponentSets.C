@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Evaluators/ExponentSets.C  The basis's partition into ExponentSets: what every integral engine shares.
+//! \file BasisSet/Gaussian/Evaluators/ExponentSets.C
+//! \brief The basis's partition into ExponentSets: what every integral engine shares.
+//! \ingroup qcGaussian_BS
 //
 // THE EXPONENTSET NOTE, step S1 (lane S 2026-12-08; note `lane-s-exponentset-DESIGN.md` in the session notes; user rulings the same day:
 // the names, "Keep 0.1 % merge", geometry-life caches).  An ExponentSet is ONE list of Gaussian exponents shared by several contractions

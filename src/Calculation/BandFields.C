@@ -1,4 +1,7 @@
 // File: Calculation/BandFields.C  A crystal's orbitals in a 3D view: a level's |psi|^2 or signed psi, and the band density of a window.
+//! \file Calculation/BandFields.C
+//! \brief A crystal's orbitals in a 3D view: a level's |psi|^2 or signed psi, and the band density of a window.
+//! \ingroup qchem
 //
 // WHY (OpenWork §2 "Crystal orbitals in the GUI's 3D view"; lane G design note lane-g-crystal-orbitals-DESIGN.md, the user's picks
 // 2026-12-09: |psi|^2 of a level, the band density in total / up / down / up - down, the signed orbital at Γ and the TRIMs only).

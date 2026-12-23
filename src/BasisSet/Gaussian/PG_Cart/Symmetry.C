@@ -1,4 +1,5 @@
 //! \file
+//! \ingroup qcGaussian_BS
 //! \brief Bridge from the Cartesian-Gaussian molecular basis to the symmetry machinery: extract the
 //! \c AoLMultiplet layout (centres, monomials, normalization, LMultiplet types) the representation/SALC builders
 //! consume, plus the nuclear point set for point-group detection.  Feeds \c Symmetry::Molecule::BuildAbelianGroup /

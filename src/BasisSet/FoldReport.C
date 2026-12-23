@@ -1,5 +1,6 @@
 // File: BasisSet/FoldReport.C  THE ONE FORMAT every symmetry-fold site announces itself in (console line + a `folds` row in the report).
 //! \file
+//! \ingroup qcBasisSet
 //! \brief qchem.BasisSet.FoldReport: \c EmitFold.
 //!
 //! Moved here from qchem.Reporting (the Reporting split R6, doc/ReportingSplitDesign.md; module review of qcCommon step 7 finding 1):

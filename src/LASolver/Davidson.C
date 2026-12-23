@@ -1,4 +1,7 @@
 // File: LASolver/Davidson.C  The lowest eigenpairs of a matrix-free Hermitian operator (Davidson-Liu), a general solver.
+//! \file LASolver/Davidson.C
+//! \brief The lowest eigenpairs of a matrix-free Hermitian operator (Davidson-Liu), a general solver.
+//! \ingroup qcLASolver
 //
 // WHY.  A converged SCF point is checked to be a MINIMUM by the sign of the orbital Hessian's lowest eigenvalue
 // (doc/MinimumCheckPlan.md M1; user 2026-12-20: "We will need a Davidson eigen solver for other applications as well.").  So

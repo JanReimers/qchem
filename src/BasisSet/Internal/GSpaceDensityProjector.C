@@ -1,4 +1,7 @@
 // File: BasisSet/Internal/GSpaceDensityProjector.C  The ρ̃ projector's CLASS (the face is BasisSet::PairProjector<dcmplx>).
+//! \file BasisSet/Internal/GSpaceDensityProjector.C
+//! \brief The ρ̃ projector's CLASS (the face is BasisSet::PairProjector\<dcmplx\>).
+//! \ingroup qcBasisSet
 //
 // Internal by design (user 2026-11-08): every client only asks density.Project(p), a PairProjector<dcmplx> call, so only the
 // factory (qchem.BasisSet.GSpaceDensityProjector) and this unit name the concrete type.  What it does: see the factory's header.

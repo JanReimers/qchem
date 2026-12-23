@@ -1,4 +1,7 @@
 // File: Optimize/BFGS_RFO.C  BFGS + a rational-function (RFO) step + a trust radius, as an ask/tell Stepper.  MOVED from
+//! \file Optimize/BFGS_RFO.C
+//! \brief BFGS + a rational-function (RFO) step + a trust radius, as an ask/tell Stepper.
+//! \ingroup qcOptimize
 // qchem::GeometryOptimizer (lane B, 2026-11-07) with the three noise rules of doc/Records/VOptimizeDIP_Design.md §4 (lane H, 2026-11-09).
 //
 // THE METHOD.  BFGS on the Hessian in q, initialised from the cost's \c ModelHessian when it has one; an RFO step in the cost's step

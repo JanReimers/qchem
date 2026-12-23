@@ -1,4 +1,8 @@
 // File: Calculation/BasisCoverage.C  The basis-coverage policy: a basis that lacks an element of the structure is refused at SETUP,
+//! \file Calculation/BasisCoverage.C
+//! \brief The basis-coverage policy: a basis that lacks an element of the structure is refused at SETUP, before anything is built, naming
+//! the element, the basis and the registered bases that DO cover it.
+//! \ingroup qchem
 // before anything is built, naming the element, the basis and the registered bases that DO cover it.
 //
 // The test is the reader's own (Gaussian94Reader::FindAtom), so the pre-flight cannot disagree with the build that would follow --

@@ -1,4 +1,7 @@
 // File: BasisSet/Lattice/BasisSet.C  Factory + container for 3D-periodic (plane-wave) basis sets.
+//! \file BasisSet/Lattice/BasisSet.C
+//! \brief Factory + container for 3D-periodic (plane-wave) basis sets.
+//! \ingroup qcLattice_BS
 //
 // The public entry point for building a crystal basis set: hand it a Lattice_3D (the cell + its
 // Brillouin-zone grid) and a cutoff, get back an abstract tBasisSet<dcmplx>.  The concrete container

@@ -1,4 +1,7 @@
 // File: Mesh/SiteMultipoles.C  A field on an atom-centred mesh as radial channels per (site, l, m), and back at the points.
+//! \file Mesh/SiteMultipoles.C
+//! \brief A field on an atom-centred mesh as radial channels per (site, l, m), and back at the points.
+//! \ingroup qcMesh
 //
 // An atom-centred mesh's weights already carry the partition, so a field weighted by them is split into per-site shares, and
 // each share's moments RadialSphere by RadialSphere need no solve and no separate partition function:

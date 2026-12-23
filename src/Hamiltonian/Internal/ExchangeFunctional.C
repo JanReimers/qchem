@@ -1,4 +1,7 @@
 // File: ExchangeFunctional.C   Exchange potential for DFT.
+//! \file Hamiltonian/Internal/ExchangeFunctional.C
+//! \brief Exchange potential for DFT.
+//! \ingroup qcHamiltonian
 module;
 #include <cassert>
 export module qchem.Hamiltonian.Internal.ExFunctional;

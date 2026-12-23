@@ -1,4 +1,7 @@
 // File: BasisSet/IrrepBasisSet.C  Interface for an Irrep Basis Set (IBS)
+//! \file BasisSet/IrrepBasisSet.C
+//! \brief Interface for an Irrep Basis Set (IBS)
+//! \ingroup qcBasisSet
 export module qchem.BasisSet.IrrepBasisSet;
 import std.compat;
 export import :CentreJets;            // the slab of function jets CentreForward::Forward fills (GeometryOptimizationPlan §13.2)

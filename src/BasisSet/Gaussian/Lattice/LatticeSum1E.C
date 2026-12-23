@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Lattice/LatticeSum1E.C  The periodic capabilities of a molecular Gaussian basis,
+//! \file BasisSet/Gaussian/Lattice/LatticeSum1E.C
+//! \brief The periodic capabilities of a molecular Gaussian basis, SEGREGATED BY CLIENT (ISP split, 2026-09-08).
+//! \ingroup qcGaussian_BS
 // SEGREGATED BY CLIENT (ISP split, 2026-09-08).
 //
 // A molecular Gaussian orbital basis is a set of contracted Gaussians standing at the atoms.  Placed in a

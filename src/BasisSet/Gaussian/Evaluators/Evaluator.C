@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Evaluators/Evaluator.C
+//! \file BasisSet/Gaussian/Evaluators/Evaluator.C
+//! \brief Molecular evaluator interfaces.
+//! \ingroup qcGaussian_BS
 //
 // Molecular evaluator interfaces.  COPIED from BasisSet/Radial/Evaluators/Evaluator.C and left free to
 // diverge (the "copy, don't share" approach): once the molecular evaluators work end to end we can see

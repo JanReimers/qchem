@@ -1,4 +1,8 @@
 // File: BasisSet/Transition_DFT_IBS.C  The DFT integrals of a (k+q, k) TRANSITION density -- the basis side of a
+//! \file BasisSet/Transition_DFT_IBS.C
+//! \brief The DFT integrals of a (k+q, k) TRANSITION density -- the basis side of a q != 0 linear response (doc/LinearResponsePlan.md §3d,
+//! row B2).
+//! \ingroup qcBasisSet
 // q != 0 linear response (doc/LinearResponsePlan.md §3d, row B2).
 //
 // A transition density of wave vector q is

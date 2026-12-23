@@ -1,4 +1,7 @@
 // File: src/Hamiltonian/Internal/Mixed.C  THE LINEAR MIXER TERM: sum_i w_i T_i over ANY Hamiltonian terms (V-HAM-COMPOSE step 3, lane S 2026-11-26).
+//! \file Hamiltonian/Internal/Mixed.C
+//! \brief THE LINEAR MIXER TERM: sum_i w_i T_i over ANY Hamiltonian terms (V-HAM-COMPOSE step 3, lane S 2026-11-26).
+//! \ingroup qcHamiltonian
 //
 // User, 2026-11-25: "you can make a generic linear mixer term that mixes *any* two H terms."  The weights are FIXED at construction, never
 // density-dependent (a density-dependent weight is a different functional, with its own derivative terms).  Design note:

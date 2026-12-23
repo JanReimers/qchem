@@ -1,4 +1,5 @@
 //! \file Structure/StructureData.C
+//! \ingroup qcStructure
 //! \brief Pre-defined STRUCTURES -- molecules and crystal cells -- read from
 //! src/Structure/Data/{molecules,materials}.json (D-STRUCTDATA, ruled 2026-10-02).
 //!

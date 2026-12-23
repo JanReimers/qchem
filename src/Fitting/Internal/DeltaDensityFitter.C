@@ -1,4 +1,7 @@
 // File: Fitting/Internal/DeltaDensityFitter.C  A density fit on a δ fit basis: the projection is the fit, the operator finds v.
+//! \file Fitting/Internal/DeltaDensityFitter.C
+//! \brief A density fit on a δ fit basis: the projection is the fit, the operator finds v.
+//! \ingroup qcFitting
 //
 // The density-side sibling of DeltaScalarFitter, on the same δ fit basis and the same forward/adjoint pair:
 //     forward    rho(r_g)                          -- the density contracts its own D, per block, as it does for a Gaussian fit

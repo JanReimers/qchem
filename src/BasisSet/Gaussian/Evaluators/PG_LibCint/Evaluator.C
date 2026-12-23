@@ -1,4 +1,8 @@
 // File: BasisSet/Gaussian/Evaluators/PG_LibCint/Evaluator.C
+//! \file BasisSet/Gaussian/Evaluators/PG_LibCint/Evaluator.C
+//! \brief A second engine for the polarized-Gaussian basis: instead of evaluating each integral natively with McMurchie-Davidson
+//! (PG_Cart_MnD), this one hands the basis to the external block-oriented library libcint and assembles whole matrices / ERIs.
+//! \ingroup qcGaussian_BS
 //
 // A second engine for the polarized-Gaussian basis: instead of evaluating each integral natively with
 // McMurchie-Davidson (PG_Cart_MnD), this one hands the basis to the external block-oriented library libcint

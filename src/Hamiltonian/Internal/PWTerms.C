@@ -1,4 +1,7 @@
 // File: Hamiltonian/Internal/PWTerms.C  Plane-wave (dcmplx) Kohn-Sham Hamiltonian terms.
+//! \file Hamiltonian/Internal/PWTerms.C
+//! \brief Plane-wave (dcmplx) Kohn-Sham Hamiltonian terms.
+//! \ingroup qcHamiltonian
 //
 // These are the THIN terms that complete the dependency inversion: each derives from the dcmplx term
 // base (cStatic_HT/cDynamic_HT in qcHamiltonian), holds the abstract orbital basis cobs_t, dynamic_casts

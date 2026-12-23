@@ -1,4 +1,7 @@
 // File: RadialMesh.C  The radial quadrature mesh's typed factory (the value type RadialMesh is in qchem.Mesh).
+//! \file Mesh/RadialMesh.C
+//! \brief The radial quadrature mesh's typed factory (the value type RadialMesh is in qchem.Mesh).
+//! \ingroup qcMesh
 //
 // A 1D radial mesh: nodes r_i and weights w_i with the r^2 jacobian ALREADY folded into w_i, so
 // that  sum_i w_i f(r_i) ~ integral_0^inf r^2 f(r) dr.  The schemes (MHL/Log/Linear/DE2) are plain

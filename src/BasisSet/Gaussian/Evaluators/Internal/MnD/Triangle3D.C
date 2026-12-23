@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Evaluators/Internal/MnD/Triangle3D.C  A 3-index triangular data structure.
+//! \file BasisSet/Gaussian/Evaluators/Internal/MnD/Triangle3D.C
+//! \brief A 3-index triangular data structure.
+//! \ingroup qcGaussian_BS
 export module qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Triangle3D;
 import std.compat;
 import qchem.Streamable;

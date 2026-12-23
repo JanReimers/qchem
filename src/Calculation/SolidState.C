@@ -1,4 +1,8 @@
 // File: Calculation/SolidState.C  A periodic SCF state ON DISK: the SOLID's half -- its fingerprint (cell, k-blocks, GPW knobs, +U),
+//! \file Calculation/SolidState.C
+//! \brief A periodic SCF state ON DISK: the SOLID's half -- its fingerprint (cell, k-blocks, GPW knobs, +U), its block walk, and the
+//! rebuild of the density it carries (doc/OpenWork.md §2 "SCF checkpoint/restart", CK-1).
+//! \ingroup qchem
 // its block walk, and the rebuild of the density it carries (doc/OpenWork.md §2 "SCF checkpoint/restart", CK-1).  What every kind
 // shares (the framing, the writer and reader, the comparison, the Löwdin carry) is \c qchem.SCFState since 2026-11-09
 // (V-FACADE-STATE); this module re-exports it.

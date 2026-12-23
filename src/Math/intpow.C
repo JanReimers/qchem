@@ -1,4 +1,7 @@
 // File: IntPower.H  real**int functions since C doesn't provide them.
+//! \file Math/intpow.C
+//! \brief real**int functions since C doesn't provide them.
+//! \ingroup qcMath
 module;
 
 export module qchem.IntPow;

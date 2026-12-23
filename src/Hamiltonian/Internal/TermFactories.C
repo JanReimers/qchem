@@ -1,4 +1,8 @@
 // File: Hamiltonian/Internal/TermFactories.C  THE MOLECULAR TERM FACTORIES (V-HAM-COMPOSE step 1, lane S 2026-11-25; design note
+//! \file Hamiltonian/Internal/TermFactories.C
+//! \brief THE MOLECULAR TERM FACTORIES (V-HAM-COMPOSE step 1, lane S 2026-11-25; design note lane-s-V-HAM-COMPOSE-design.md; user
+//! 2026-11-25: "What we want to avoid is lots of if statements inside those Hamiltonian constructors.
+//! \ingroup qcHamiltonian
 // lane-s-V-HAM-COMPOSE-design.md; user 2026-11-25: "What we want to avoid is lots of if statements inside those Hamiltonian constructors.
 // Ideally they are a succinct set of easily readable Add(new XXX) calls.").
 //

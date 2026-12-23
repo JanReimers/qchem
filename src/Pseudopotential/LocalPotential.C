@@ -1,4 +1,7 @@
 // File: Pseudopotential/LocalPotential.C  One-body LOCAL external potentials (plane-wave / pseudopotential).
+//! \file Pseudopotential/LocalPotential.C
+//! \brief One-body LOCAL external potentials (plane-wave / pseudopotential).
+//! \ingroup qcPseudopotential
 //
 // A local external potential is a SPECIES RADIAL FIELD (qchem.BasisSet.Orbital_PP_IBS): per nuclear species Z
 // a radial function v_Z(r) with both spectral views, v_Z(r) and its form factor v~_Z(q^2).  The basis folds in

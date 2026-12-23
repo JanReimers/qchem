@@ -1,4 +1,7 @@
 // File: SlaterExchange.C Slater exchange potential.
+//! \file Hamiltonian/Internal/SlaterExchange.C
+//! \brief Slater exchange potential.
+//! \ingroup qcHamiltonian
 export module qchem.Hamiltonian.Internal.SlaterExchange;
 import std.compat;
 import qchem.Hamiltonian.Internal.ExFunctional;

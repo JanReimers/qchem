@@ -1,4 +1,7 @@
 // File: Calculation/StateDensity.C  The density on a run's blocks, from a blocked D: every kind's one builder.
+//! \file Calculation/StateDensity.C
+//! \brief The density on a run's blocks, from a blocked D: every kind's one builder.
+//! \ingroup qchem
 //
 // WHY A MODULE OF ITS OWN (lane B 2026-12-17, the controller's two checks on V-FACADE-HOIST (1)): the builder needs the density stack
 // (tBlocked_CD, DensityMaker), which qchem.SCFState does not import.  Adding it there was safe for the dependency direction (nothing in

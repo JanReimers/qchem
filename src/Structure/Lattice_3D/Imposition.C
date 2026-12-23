@@ -1,4 +1,8 @@
 // File: Structure/Lattice_3D/Imposition.C  THE RUN'S SYMMETRY IMPOSITION: what a crystal run imposes, decided once from the
+//! \file Structure/Lattice_3D/Imposition.C
+//! \brief THE RUN'S SYMMETRY IMPOSITION: what a crystal run imposes, decided once from the lattice and the options (V-BS-SYMMETRY, user +
+//! controller 2026-11-02).
+//! \ingroup qcStructure
 // lattice and the options (V-BS-SYMMETRY, user + controller 2026-11-02).
 //
 // DETECTION is the lattice's (Lattice_3D::GetSpaceGroup / ShubnikovOps); the DECISION -- which of the detected ops a run

@@ -1,4 +1,6 @@
 // File: Common/Convert.C
+//! \file Math/Blaze.C
+//! \ingroup qcMath
 export module qchem.Blaze;
 import std.compat;   // std::conj (conjs below; blaze::conj is NOT scalar conjugation), <utility>, <type_traits> (NarrowExact)
 export import qchem.Blaze.Core;   // Blaze has ONE owner (BlazeCore.C)

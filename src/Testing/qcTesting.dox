@@ -1,0 +1,14 @@
+/*!
+\defgroup qcTesting qcTesting: test support
+\ingroup libraries
+\brief Helpers the unit and integration tests share; no production code links it.
+
+What it holds:
+- `qchem.Testing.Scratch`: scratch directories for tests.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Testing
+\brief qcTesting: test support (library page: \ref qcTesting "qcTesting").
+
+*/

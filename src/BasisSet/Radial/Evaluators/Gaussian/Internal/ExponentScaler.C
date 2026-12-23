@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Gaussian/Internal/ExponentScaler.C  Rescale Gaussian exponents based in angular momentum L.
+//! \file BasisSet/Radial/Evaluators/Gaussian/Internal/ExponentScaler.C
+//! \brief Rescale Gaussian exponents based in angular momentum L.
+//! \ingroup qcRadial_BS
 module;
 export module qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.ExponentScaler; 
 import qchem.Types;

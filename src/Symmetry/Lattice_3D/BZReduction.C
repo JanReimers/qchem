@@ -1,4 +1,7 @@
 // File: Symmetry/Lattice_3D/BZReduction.C  Irreducible-BZ reduction of a Monkhorst-Pack mesh.
+//! \file Symmetry/Lattice_3D/BZReduction.C
+//! \brief Irreducible-BZ reduction of a Monkhorst-Pack mesh.
+//! \ingroup qcSymmetry
 //
 // Tier A of the space-group plan (doc/OldPlans/SpaceGroupPlan.md): fold a uniform Monkhorst-Pack
 // k-mesh under the crystal point group (+ time reversal) into its irreducible wedge, with

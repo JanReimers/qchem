@@ -1,4 +1,7 @@
 // File: ElectronConfigurations/OccupationPolicy.C  The occupation seam -- WHO decides how orbitals fill,
+//! \file ElectronConfigurations/OccupationPolicy.C
+//! \brief The occupation seam -- WHO decides how orbitals fill, and WHERE the decision's memory lives.
+//! \ingroup qcElConfig
 // and WHERE the decision's memory lives.
 //
 // V1.11 increment 3 (design: doc/SCFStrategyPlan.md §5b, user rulings 2026-08-17) moved the occupation

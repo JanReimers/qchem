@@ -1,4 +1,7 @@
 // File: BasisSet/BasisCache.C  The cache a BasisSet MAKES and hands to every block it builds: the tables over its own functions.
+//! \file BasisSet/BasisCache.C
+//! \brief The cache a BasisSet MAKES and hands to every block it builds: the tables over its own functions.
+//! \ingroup qcBasisSet
 //
 // doc/IntegralCacheOwnershipPlan.md S3a (the user's rulings 2026-11-12, §8: one local framework, nothing process-global; the handle is a
 // shared_ptr; "the cache becomes a constructor argument of the irrep basis set.  The actual BasisSet will make a cache.").

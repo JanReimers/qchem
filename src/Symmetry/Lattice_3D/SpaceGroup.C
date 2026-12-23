@@ -1,4 +1,7 @@
 // File: Symmetry/Lattice_3D/SpaceGroup.C  Crystal space-group detection from a unit cell.
+//! \file Symmetry/Lattice_3D/SpaceGroup.C
+//! \brief Crystal space-group detection from a unit cell.
+//! \ingroup qcSymmetry
 //
 // Tier A of the space-group plan (doc/OldPlans/SpaceGroupPlan.md): detect the symmetry operations
 // {R|tau} of a crystal from its cell matrix + atom basis, and expose the linear parts as

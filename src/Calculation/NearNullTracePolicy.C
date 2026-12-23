@@ -1,4 +1,9 @@
 // File: Calculation/NearNullTracePolicy.C  POLICY NearNullTrace: which overlap directions the SCF trace's nnW column counts as near-null
+//! \file Calculation/NearNullTracePolicy.C
+//! \brief POLICY NearNullTrace: which overlap directions the SCF trace's nnW column counts as near-null (lane S 2026-12-19; OpenWork §3 "An
+//! iteration column that says BASIS CONDITIONING vs GRIDS when an SCF fails", user 2026-12-18: "Maybe we need another column in the
+//! iteration log.
+//! \ingroup qchem
 // (lane S 2026-12-19; OpenWork §3 "An iteration column that says BASIS CONDITIONING vs GRIDS when an SCF fails", user 2026-12-18: "Maybe we
 // need another column in the iteration log.  Something that (immediatly) points us in the right direction (grids vs. orbital basis
 // conditioning) when convergence fails."; on nnW: "yes this sounds like a very good idea").

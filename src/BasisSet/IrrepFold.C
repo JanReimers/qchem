@@ -1,4 +1,7 @@
 // File: BasisSet/IrrepFold.C  The IRREP FOLD: irrep blocks of one parent basis share one real-space pass of a derivative that is linear in D.
+//! \file BasisSet/IrrepFold.C
+//! \brief The IRREP FOLD: irrep blocks of one parent basis share one real-space pass of a derivative that is linear in D.
+//! \ingroup qcBasisSet
 //
 // D-KFOLDABLE-CAST (user rulings 2026-12-04: "(a) F, the lattice-only face (recommended)", and the question "If we think k folding as
 // really irrep folding, does the concept of irrep folding apply to molecules?  COnnection with SALC?").  A Bloch block is its parent cell

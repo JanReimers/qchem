@@ -1,4 +1,9 @@
 // File: Calculation/DispersionPolicy.C  WHICH dispersion correction a run adds, with WHICH parameters: a policy of the policy layer
+//! \file Calculation/DispersionPolicy.C
+//! \brief WHICH dispersion correction a run adds, with WHICH parameters: a policy of the policy layer (OpenWork §2 D3 row; user ruling
+//! 2026-12-02 "start by linking simple-dftd3"; controller addendum: "D3(BJ)" is TWO-BODY, s9 = 0 stated explicitly, "D3(BJ)-ATM" the expert
+//! three-body option).
+//! \ingroup qchem
 // (OpenWork §2 D3 row; user ruling 2026-12-02 "start by linking simple-dftd3"; controller addendum: "D3(BJ)" is TWO-BODY, s9 = 0
 // stated explicitly, "D3(BJ)-ATM" the expert three-body option).
 //

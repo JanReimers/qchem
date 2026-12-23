@@ -1,4 +1,7 @@
 // File: BasisSet/Fit_IBS.C  Interfaces for a fitting (auxiliary) Basis Set -- INTERFACES ONLY.
+//! \file BasisSet/Fit_IBS.C
+//! \brief Interfaces for a fitting (auxiliary) Basis Set -- INTERFACES ONLY.
+//! \ingroup qcBasisSet
 //
 // The concrete Gaussian-family implementation base moved to Internal/Fit_IBS.C 2026-08-25: nothing above
 // the basis-set libraries ever named it (measured -- see that file), so it is not part of this contract.

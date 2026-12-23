@@ -1,4 +1,7 @@
 // File: BasisSet/Lattice/GTH_Potentials.C  Reader for the CP2K GTH/HGH pseudopotential database.
+//! \file Pseudopotential/GTH_Potentials.C
+//! \brief Reader for the CP2K GTH/HGH pseudopotential database.
+//! \ingroup qcPseudopotential
 //
 // The CP2K GTH_POTENTIALS database is transcoded once, offline, into hierarchical JSON
 // (doc/scripts/ParseGTH.py -> Data/gth_potentials.json); this module reads that JSON and builds the

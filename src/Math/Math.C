@@ -1,4 +1,7 @@
 // File: Common/Math.C  The qchem.Math umbrella -- a convenience aggregator for outside consumers.
+//! \file Math/Math.C
+//! \brief The qchem.Math umbrella -- a convenience aggregator for outside consumers.
+//! \ingroup qcMath
 //
 // Re-exports the STABLE, CHEAP numeric core: the <cmath> leaf (qchem.CMath, which itself brings the small
 // Constants/IntPow/Factorials leaves) plus the fixed-size geometry types (Vector3D/Matrix3D).  Deliberately

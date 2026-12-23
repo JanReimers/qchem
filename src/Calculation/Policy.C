@@ -1,4 +1,8 @@
 // File: Calculation/Policy.C  How a policy reports itself: one row in the run report where it fired (doc/OpenWork.md, "Every existing
+//! \file Calculation/Policy.C
+//! \brief How a policy reports itself: one row in the run report where it fired (doc/OpenWork.md, "Every existing policy reports itself
+//! under policy").
+//! \ingroup qchem
 // policy reports itself under policy").
 //
 // Policies live only in the policy layer (the facades, their setups and factories; CLAUDE.md framework-vs-efficiency), and each one

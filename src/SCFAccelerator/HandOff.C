@@ -1,4 +1,7 @@
 // File: SCFAccelerator/HandOff.C  THE SCF HAND-OFF LINE (doc/SCFRobustnessPlan.md R1.3, 2026-10-30).
+//! \file SCFAccelerator/HandOff.C
+//! \brief THE SCF HAND-OFF LINE (doc/SCFRobustnessPlan.md R1.3, 2026-10-30).
+//! \ingroup qcSCFAccelerator
 //
 // Every point where one extrapolator, mixer regime or stage gives way to another prints ONE line in ONE format, so a run's
 // hand-offs can be read (and grepped) off the console without knowing which object made them.  The object that DECIDES a

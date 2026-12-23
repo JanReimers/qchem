@@ -1,4 +1,8 @@
 // File: AD/XCKernel.C  The Becke-mesh delta XC energy at FIXED D as a pure kernel of (R, D), and its AD gradients (lane B, 2026-11-08;
+//! \file AD/XCKernel.C
+//! \brief The Becke-mesh delta XC energy at FIXED D as a pure kernel of (R, D), and its AD gradients (lane B, 2026-11-08;
+//! doc/GeometryOptimizationPlan.md, the AD spike).
+//! \ingroup qcAD
 // doc/GeometryOptimizationPlan.md, the AD spike).
 //
 // THE ENERGY.  The production molecular route (Vxc fit = delta on the Becke mesh, LDA = Dirac exchange + VWN5) is a quadrature:

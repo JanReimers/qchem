@@ -1,4 +1,7 @@
 // File: ChargeDensity/Types.C  Define types used throughout the ChargeDensity module.
+//! \file ChargeDensity/Types.C
+//! \brief Define types used throughout the ChargeDensity module.
+//! \ingroup qcChargeDensity
 module;
 
 export module qchem.ChargeDensity.Types;

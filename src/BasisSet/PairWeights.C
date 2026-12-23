@@ -1,4 +1,7 @@
 // File: BasisSet/PairWeights.C  THE DENSITY'S BULK FACE TO A PAIR WALK: the weight of every (function pair, image) a derivative walk visits.
+//! \file BasisSet/PairWeights.C
+//! \brief THE DENSITY'S BULK FACE TO A PAIR WALK: the weight of every (function pair, image) a derivative walk visits.
+//! \ingroup qcBasisSet
 //
 // ★ D STAYS IN THE DENSITY (user rulings 2026-12-19, OOD-SOLID V-BLOCK-DENSITY-SEAL: "Yes let's try the PairWeights idea and remove
 // BlockDensity", and on what IrrepCD is: "It is a D contraction engine"; then "Approve PairWeights hubs").  A static term's geometry or

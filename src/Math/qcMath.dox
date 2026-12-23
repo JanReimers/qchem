@@ -1,0 +1,17 @@
+/*!
+\defgroup qcMath qcMath: linear algebra, vectors, special functions and FFTs
+\ingroup libraries
+\brief The numeric vocabulary every other library speaks: the Blaze types and the small fixed-size vectors and matrices.
+
+What it holds:
+- the Blaze matrices and vectors (`qchem.Blaze`, `qchem.Types`: `rvec_t`, `rmat_t`, ...) and BLAS products;
+- `Vector3D`, `Matrix3D`, `Vector2D`, `Matrix2D`, position jets;
+- special functions, factorials, Gaussian and Slater integrals, solid harmonics and angular algebra;
+- FFT and NUFFT, DIIS, scalar and vector functions, point sampling.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Math
+\brief qcMath: linear algebra, vectors, special functions and FFTs (library page: \ref qcMath "qcMath").
+
+*/

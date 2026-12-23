@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/BSpline/Internal/SplineGrouper.C Group spline basis functions by unique rmin values.
+//! \file BasisSet/Radial/Evaluators/BSpline/Internal/SplineGrouper.C
+//! \brief Group spline basis functions by unique rmin values.
+//! \ingroup qcRadial_BS
 module;
 #include <bspline/Core.h>
 export module qchem.BasisSet.Radial.Evaluators.BSpline.Internal.SplineGrouper;

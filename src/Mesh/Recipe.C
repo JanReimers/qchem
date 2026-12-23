@@ -1,4 +1,7 @@
 // File: Mesh/Recipe.C  qchem.Mesh.Recipe -- what a mesh is TO BE (MeshParams and its kinds), apart from the BUILT point set (qchem.Mesh).
+//! \file Mesh/Recipe.C
+//! \brief qchem.Mesh.Recipe -- what a mesh is TO BE (MeshParams and its kinds), apart from the BUILT point set (qchem.Mesh).
+//! \ingroup qcMesh
 //
 // V-MESH-FACTORY step 1 (user ruling 2026-11-21, "Please proceed with the plan"; lane H design note §3): a RECIPE churns -- a new
 // radial kind, a partition kind, a Becke knob -- while the built Mesh every hub holds rarely changes.  Sharing one module made every
