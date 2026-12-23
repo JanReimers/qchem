@@ -1,4 +1,7 @@
 // File: Calculation/BasisKindPolicy.C  Policy BasisKind: a run judges the KIND its orbital basis file states.
+//! \file Calculation/BasisKindPolicy.C
+//! \brief Policy BasisKind: a run judges the KIND its orbital basis file states.
+//! \ingroup qchem
 //
 // A shipped basis file states what it is FOR on its KIND line (qchem.BasisSet.Gaussian.Point.BasisFiles: all-electron, pp-valence <set>,
 // fit-coulomb, fit-exchange).  Until 2026-12-02 only the front ends' menu (qchem.BasisMenu) read it, so a deck or the facade could run a

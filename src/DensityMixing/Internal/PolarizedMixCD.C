@@ -1,4 +1,8 @@
 // File: ChargeDensity/Internal/PolarizedMixCD.C  The polarized ρ̃ mixer's PRESENTATION: two spin channels shown as ONE density
+//! \file DensityMixing/Internal/PolarizedMixCD.C
+//! \brief The polarized ρ̃ mixer's PRESENTATION: two spin channels shown as ONE density with both faces the framework consumes (Hartree
+//! reads the total, the spin-native XC the channels), and the channel basis.
+//! \ingroup qcDensityMixing
 // with both faces the framework consumes (Hartree reads the total, the spin-native XC the channels), and the channel basis.
 module;
 #include <cassert>

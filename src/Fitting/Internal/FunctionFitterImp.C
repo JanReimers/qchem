@@ -1,4 +1,7 @@
 // File: FunctionFitterImp.C  Concrete least-squares fitters implementing the two Fitting faces.
+//! \file Fitting/Internal/FunctionFitterImp.C
+//! \brief Concrete least-squares fitters implementing the two Fitting faces.
+//! \ingroup qcFitting
 export module qchem.Fitting.Internal.FunctionFitterImp;
 import std.compat;
 export import qchem.Fitting.FunctionFitter;  // FunctionFitter_Scalar/_Density, the *FFClients, ScalarFunction

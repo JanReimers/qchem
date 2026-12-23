@@ -1,0 +1,36 @@
+/*!
+\defgroup libraries Libraries (project modules)
+\hidegroupgraph
+\brief The layer between the whole project and its C++ modules: each library is one CMake target (`qc...`) and one directory under src/.
+
+The hierarchy has three levels: a LIBRARY (a CMake target) holds many C++ MODULES (`qchem....`), which hold many classes.  The
+compiler forbids cycles between modules, and the linker forbids cycles between libraries (CLAUDE.md, "Modules & libraries").
+Each library's page says what it is for and lists its files, with the classes and functions declared in them; its directory page
+carries the same one-line title and a graph of the directories it uses.
+
+\section libraries_graph Who links whom
+An arrow A → B means library A links library B.  An arrow implied by a longer path is left out, so the picture shows the layering
+rather than every link.  The dashed node is an external library we wrap.
+\dotfile Libraries.dot "The library graph, from the CMake link lists"
+
+\section libraries_layers The layers, bottom first
+A library links only libraries in its own row or in the rows above it.
+| layer | libraries |
+|---|---|
+| leaves | \ref qcCommon "qcCommon", \ref qcMath "qcMath", \ref qcTesting "qcTesting" |
+| foundations | \ref qcSymmetry "qcSymmetry", \ref qcAD "qcAD", \ref qcOptimize "qcOptimize", \ref qcMesh "qcMesh", \ref qcElConfig "qcElConfig", \ref qcLASolver "qcLASolver" |
+| geometry | \ref qcStructure "qcStructure" |
+| basis sets | the basis-set family: \ref qcBasisSet "qcBasisSet", \ref qcPlaneWave_BS "qcPlaneWave_BS", \ref qcGaussian_BS "qcGaussian_BS", \ref qcRadial_BS "qcRadial_BS", \ref qcLattice_BS "qcLattice_BS", \ref qcFactory "qcFactory" |
+| on a basis | \ref qcFitting "qcFitting", \ref qcPseudopotential "qcPseudopotential", \ref qcChargeDensity "qcChargeDensity" |
+| the SCF's parts | \ref qcOrbitals "qcOrbitals", \ref qcSCFAccelerator "qcSCFAccelerator", \ref qcHamiltonian "qcHamiltonian", \ref qcDensityMixing "qcDensityMixing", \ref qcWaveFunction "qcWaveFunction", \ref qcResponse "qcResponse" |
+| the policy layer | \ref qchem "qchem" (src/Calculation and src/SCFIterator) |
+
+\section libraries_upkeep Keeping this layer current
+- A NEW module interface unit needs `//! \ingroup <its library>` in its `\file` block.  ctest `LibraryGroupAudit`
+  (`scripts/library-groups`) reads each file's library from the CMake `FILE_SET ... CXX_MODULES` lists and fails on a missing or
+  wrong tag; `scripts/library-groups . --apply` writes the tags.
+- A changed link list changes the graph above.  ctest `LibraryGraphCurrent` fails until `scripts/library-graph .` regenerates
+  `src/Libraries.dot`.
+- A NEW library gets a `\defgroup` page in `src/<dir>/<lib>.dox` (with `\ingroup libraries` and a `\dir` block) and a cell in the
+  table above.
+*/

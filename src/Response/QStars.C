@@ -1,4 +1,7 @@
 // File: Response/QStars.C  ONE q PER STAR (doc/KAxisPlan.md P3; doc/Records/LinearResponsePlan.md Q9).
+//! \file Response/QStars.C
+//! \brief ONE q PER STAR (doc/KAxisPlan.md P3; doc/Records/LinearResponsePlan.md Q9).
+//! \ingroup qcResponse
 //
 // The q-mesh response computes chi_q for every q, but symmetry-equivalent q are related exactly.  With ToRealSpace's
 // convention chi(I,R_a; J,R_c) = (1/N) Sum_q e^{2 pi i q.(R_a-R_c)} X_q(I,J), and an op g = {W|tau} of the GROUND STATE's

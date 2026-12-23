@@ -1,4 +1,8 @@
 // File: Calculation/AuditFootprint.C  How much memory an audit reference will take, and how much the run has: the resource half of
+//! \file Calculation/AuditFootprint.C
+//! \brief How much memory an audit reference will take, and how much the run has: the resource half of the raster pilot's and the postSCF
+//! audits' policy (OpenWork (e), "the audit RSS refusal", ruled 2026-11-07).
+//! \ingroup qchem
 // the raster pilot's and the postSCF audits' policy (OpenWork (e), "the audit RSS refusal", ruled 2026-11-07).
 //
 // An audit (the pilot's x + 8 and density-ball x 2 references, a Becke climb rung, a postSCF gridAudit / meshAudit / eggBox) builds a

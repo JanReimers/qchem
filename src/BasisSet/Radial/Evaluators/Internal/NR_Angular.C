@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Internal/NR_Angular.C
+//! \file BasisSet/Radial/Evaluators/Internal/NR_Angular.C
+//! \brief Mixin for NR (non-relativistic) angular ERIs.
+//! \ingroup qcRadial_BS
 // Mixin for NR (non-relativistic) angular ERIs. Holds integer ml occupations
 // and overrides DirectAk/ExchangeAk via AngularIntegrals.
 export module qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;

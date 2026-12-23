@@ -1,4 +1,7 @@
 // File: ElectronConfigurations/Molecule_EC.C  Electron configuration for a Molecule.
+//! \file ElectronConfigurations/Molecule_EC.C
+//! \brief Electron configuration for a Molecule.
+//! \ingroup qcElConfig
 export module qchem.ElectronConfiguration.Molecule;
 export import qchem.ElectronConfiguration;
 

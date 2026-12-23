@@ -1,4 +1,7 @@
 // File: Symmetry/AbelianGroup.C  The concrete abelian point group used for SCF blocking.
+//! \file Symmetry/Molecule/AbelianGroup.C
+//! \brief The concrete abelian point group used for SCF blocking.
+//! \ingroup qcSymmetry
 //
 // Stage 3a-ii: detect the full group, take its abelian-subgroup character table, and build a
 // concrete SymOp for each operation tag in the molecule's own axis frame (principal axis = z,

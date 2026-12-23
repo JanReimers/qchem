@@ -1,4 +1,7 @@
 // File: SCFIterator/Internal/Occupations.C  The occupied configuration the cfg '*' compares, and the comparison.
+//! \file SCFIterator/Internal/Occupations.C
+//! \brief The occupied configuration the cfg '*' compares, and the comparison.
+//! \ingroup qchem
 export module qchem.SCFIterator.Internal.Occupations;
 import std.compat;
 

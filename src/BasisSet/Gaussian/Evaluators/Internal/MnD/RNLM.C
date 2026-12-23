@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Evaluators/Internal/MnD/RNLM.C  Manage the R_NLM Hermite Coulomb auxiliaries.
+//! \file BasisSet/Gaussian/Evaluators/Internal/MnD/RNLM.C
+//! \brief Manage the R_NLM Hermite Coulomb auxiliaries.
+//! \ingroup qcGaussian_BS
 //
 // Generic MnD: addressed by a plain Hermite index (Index3), NOT the Cartesian Polarization -- that is the
 // seam that lets PG_Cart_MnD, a future PG_Spherical_MnD, etc. share this.  (Polarization is implicitly an

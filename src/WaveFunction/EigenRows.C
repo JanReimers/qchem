@@ -1,4 +1,5 @@
 //! \file WaveFunction/EigenRows.C
+//! \ingroup qcWaveFunction
 //! \brief The ROWS of the eigenvalue/occupation level tables, as pure values (D10).
 //!
 //! WHY THIS EXISTS.  `DisplayEigen` used to build each row and render it in ONE pass, so nothing about a row

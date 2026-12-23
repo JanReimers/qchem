@@ -1,4 +1,7 @@
 // File: HamiltonianTerm.C  General implementation of a HamiltonianTerm term in the Hamiltonian.
+//! \file Hamiltonian/Internal/HamiltonianTerm.C
+//! \brief General implementation of a HamiltonianTerm term in the Hamiltonian.
+//! \ingroup qcHamiltonian
 //
 // Templated on the matrix element type T (double for atoms/molecules; dcmplx for the plane-wave
 // lattice lineage).  hmat_t<double> IS rsmat_t and tobs_t<double> IS robs_t, so the <double> aliases

@@ -1,0 +1,17 @@
+/*!
+\defgroup qcSymmetry qcSymmetry: point groups, space groups, irreps and the symmetry labels
+\ingroup libraries
+\brief Every symmetry family the code blocks by: atoms (spherical), molecules (point groups, SALCs) and crystals (space groups, Bloch labels).
+
+What it holds:
+- the `Symmetry` face, irreps, orbits, labels and blocked matrices (`qchem.Symmetry.Representation` is a tier-1 hub);
+- molecular point groups, character tables and SALCs;
+- space groups, Bloch quantum numbers, the BZ reduction and fold, the HPKOT band path (spglib behind `CrystalIdentifier`);
+- imposition: running a calculation in a chosen subgroup.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Symmetry
+\brief qcSymmetry: point groups, space groups, irreps and the symmetry labels (library page: \ref qcSymmetry "qcSymmetry").
+
+*/

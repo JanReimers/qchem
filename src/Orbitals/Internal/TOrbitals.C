@@ -1,4 +1,6 @@
 // File: TOrbitals.C  
+//! \file Orbitals/Internal/TOrbitals.C
+//! \ingroup qcOrbitals
 export module qchem.Orbitals.Internal.OrbitalsImp;
 import std.compat;
 export import qchem.Orbitals;

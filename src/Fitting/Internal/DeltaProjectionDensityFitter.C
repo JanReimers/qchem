@@ -1,4 +1,8 @@
 // File: Fitting/Internal/DeltaProjectionDensityFitter.C  The δ-projection Hartree: a density fit on a δ fit basis whose Coulomb side is the
+//! \file Fitting/Internal/DeltaProjectionDensityFitter.C
+//! \brief The δ-projection Hartree: a density fit on a δ fit basis whose Coulomb side is the analytic point-charge integrals (ij|δ_g),
+//! contracted -- no Poisson operator (lane S 2026-11-25; design note lane-s-design-ij-delta.md).
+//! \ingroup qcFitting
 // analytic point-charge integrals (ij|δ_g), contracted -- no Poisson operator (lane S 2026-11-25; design note lane-s-design-ij-delta.md).
 //
 // The sibling of DeltaDensityFitter on the SAME δ fit basis and the same overlap projection; it differs in where the potential comes from:

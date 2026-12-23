@@ -1,4 +1,7 @@
 // File: ChargeDensity.C  Interface for a charge density
+//! \file ChargeDensity/ChargeDensity.C
+//! \brief Interface for a charge density
+//! \ingroup qcChargeDensity
 module;
 #include <cassert>
 export module qchem.ChargeDensity;

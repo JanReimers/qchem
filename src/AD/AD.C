@@ -1,4 +1,7 @@
 // File: AD/AD.C  Automatic differentiation by Enzyme: what a client of a geometry gradient sees (lane B, 2026-11-08).
+//! \file AD/AD.C
+//! \brief Automatic differentiation by Enzyme: what a client of a geometry gradient sees (lane B, 2026-11-08).
+//! \ingroup qcAD
 //
 // Enzyme (an LLVM plugin) differentiates a function's IR at compile time.  It is REQUIRED (user ruling 2026-11-09; the root
 // CMakeLists.txt stops configure without it), so an AD derivative never refuses for want of it.  No hand-coded derivative is kept

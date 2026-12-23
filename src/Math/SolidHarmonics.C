@@ -1,4 +1,7 @@
 // File: Math/SolidHarmonics.C  Real spherical harmonics and their Cartesian-Gaussian forms.
+//! \file Math/SolidHarmonics.C
+//! \brief Real spherical harmonics and their Cartesian-Gaussian forms.
+//! \ingroup qcMath
 //
 // A separable or local field on a Gaussian basis is integrated analytically by writing it as Cartesian
 // Gaussians, so the same polynomials serve every structure: the periodic KB and +U projections

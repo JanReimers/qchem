@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Internal/RelAngularIntegrals.C
+//! \file BasisSet/Radial/Evaluators/Internal/RelAngularIntegrals.C
+//! \brief Angular coefficients Ak for <LL|LL> relativistic ERIs.
+//! \ingroup qcRadial_BS
 // Angular coefficients Ak for <LL|LL> relativistic ERIs.
 // The large component of spinor (κ,mj) is Σ_{ms} CG(la,mj-ms;½,ms|ja,mj) Y_la^{mj-ms} χ_ms.
 // Spin integration reduces each integral to a sum over ms of squared CG weights

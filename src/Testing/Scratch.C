@@ -1,4 +1,7 @@
 // File: Testing/Scratch.C  A per-test scratch directory for every file a test writes (CleanCode D-TEST-TMP-LEAK, lane H 2026-12-22).
+//! \file Testing/Scratch.C
+//! \brief A per-test scratch directory for every file a test writes (CleanCode D-TEST-TMP-LEAK, lane H 2026-12-22).
+//! \ingroup qcTesting
 //
 // Tests used to write their HDF5 states, decks and basis files straight into /tmp under PID-suffixed names and never remove them.
 // /tmp on the dev box is a 7.5 GB tmpfs (RAM): by 2026-12-22 it held 12,463 such files (3.3 GB) and a short sweep lost 8 save/restart

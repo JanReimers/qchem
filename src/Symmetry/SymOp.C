@@ -1,4 +1,7 @@
 // File: Symmetry/SymOp.C  The structure-NEUTRAL symmetry operation {W|tau} (+ its spin action).
+//! \file Symmetry/SymOp.C
+//! \brief The structure-NEUTRAL symmetry operation {W|tau} (+ its spin action).
+//! \ingroup qcSymmetry
 //
 // Promoted out of Symmetry/Lattice_3D/Fold.C (R2.17.3, user 2026-08-07).  The struct was always
 // generic -- its own doc comment said so -- but its ADDRESS was not: living in the Lattice_3D folder

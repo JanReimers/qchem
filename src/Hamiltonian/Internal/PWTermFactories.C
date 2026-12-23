@@ -1,4 +1,7 @@
 // File: Hamiltonian/Internal/PWTermFactories.C  THE PLANE-WAVE (SOLID) TERM FACTORIES (V-HAM-COMPOSE, the PW remainder; lane G 2026-12-12)
+//! \file Hamiltonian/Internal/PWTermFactories.C
+//! \brief THE PLANE-WAVE (SOLID) TERM FACTORIES (V-HAM-COMPOSE, the PW remainder; lane G 2026-12-12)
+//! \ingroup qcHamiltonian
 //
 // The twin of the molecular \c qchem.Hamiltonian.Internal.TermFactories (lane S 2026-11-25).  User 2026-11-25: "What we want to avoid is
 // lots of if statements inside those Hamiltonian constructors.  Ideally they are a succinct set of easily readable Add(new XXX) calls."

@@ -1,4 +1,7 @@
 // File: Calculation/Accuracy.C  THE ONE ACCURACY TARGET eps (doc/Pins.md pin 31), as a facade-neutral value (V-FACADE-ACCURACY, 2026-11-03).
+//! \file Calculation/Accuracy.C
+//! \brief THE ONE ACCURACY TARGET eps (doc/Pins.md pin 31), as a facade-neutral value (V-FACADE-ACCURACY, 2026-11-03).
+//! \ingroup qchem
 //
 // Pin 31 (extended 2026-11-03): one target eps governs every numerical approximation, for every structure type -- atom, molecule and
 // solid alike.  This is the part every facade shares: the number and what it means for the run's client.  A term that consumes it

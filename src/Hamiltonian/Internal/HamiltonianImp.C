@@ -1,4 +1,7 @@
 // File: HamiltonianImp.C  General matrix implementation of a Hamiltonian operator.
+//! \file Hamiltonian/Internal/HamiltonianImp.C
+//! \brief General matrix implementation of a Hamiltonian operator.
+//! \ingroup qcHamiltonian
 export module qchem.Hamiltonian.Internal.Hamiltonian;
 import std.compat;
 export import qchem.Hamiltonian;

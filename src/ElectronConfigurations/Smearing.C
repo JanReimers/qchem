@@ -1,4 +1,7 @@
 // File: ElectronConfigurations/Smearing.C  The occupation SMEARING functions: Fermi-Dirac, Methfessel-Paxton (order N, N = 0 is Gaussian) and
+//! \file ElectronConfigurations/Smearing.C
+//! \brief The occupation SMEARING functions: Fermi-Dirac, Methfessel-Paxton (order N, N = 0 is Gaussian) and Marzari-Vanderbilt (cold).
+//! \ingroup qcElConfig
 // Marzari-Vanderbilt (cold).
 //
 // One value type answers, for one level at energy e under a chemical potential mu, with y = (e - mu)/sigma:

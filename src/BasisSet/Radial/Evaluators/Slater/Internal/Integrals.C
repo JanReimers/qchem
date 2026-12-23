@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Slater/Internal/Integrals.C   Slater radial integral functions.
+//! \file BasisSet/Radial/Evaluators/Slater/Internal/Integrals.C
+//! \brief Slater radial integral functions.
+//! \ingroup qcRadial_BS
 export module qchem.BasisSet.Radial.Evaluators.Slater.Internal.Integrals; 
 import std.compat;
 import qchem.Math;

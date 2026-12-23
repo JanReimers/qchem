@@ -1,4 +1,6 @@
 // File: BasisSet/Radial/Evaluators/BSpline/Evaluator.C
+//! \file BasisSet/Radial/Evaluators/BSpline/Evaluator.C
+//! \ingroup qcRadial_BS
 module;
 #include <bspline/Core.h>
 export module qchem.BasisSet.Radial.Evaluators.BSpline.IBS;

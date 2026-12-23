@@ -1,4 +1,7 @@
 // File: SCFIterator/Types.C  Define types used throughout the SCFIterator module.
+//! \file SCFIterator/Types.C
+//! \brief Define types used throughout the SCFIterator module.
+//! \ingroup qchem
 module;
 
 export module qchem.SCFIterator.Types;

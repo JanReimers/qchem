@@ -1,4 +1,7 @@
 // File: Hamiltonian/Internal/Hubbard.C  DFT+U -- the Hubbard on-site correction, ORBITAL-RESOLVED by
+//! \file Hamiltonian/Internal/Hubbard.C
+//! \brief DFT+U -- the Hubbard on-site correction, ORBITAL-RESOLVED by construction, born on the MatrixForward/MatrixAdjoint pair.
+//! \ingroup qcHamiltonian
 // construction, born on the MatrixForward/MatrixAdjoint pair.  Programme step 5 (doc/OpenWork.md section 1);
 // the ruling is doc/Pins.md pin 23.
 //

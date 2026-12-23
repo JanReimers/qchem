@@ -1,4 +1,7 @@
 // File: LASolver/Blocked.C  One LASolver per spatial block of a run, and the blocked eigen-solution it gives.
+//! \file LASolver/Blocked.C
+//! \brief One LASolver per spatial block of a run, and the blocked eigen-solution it gives.
+//! \ingroup qcLASolver
 //
 // User rulings 2026-12-14 on lane B's blocked LASolver / WF / CD note:
 //   Q1 "Blocked_LASolver, in general: Blocked_* everywhere, for one vocabulary";

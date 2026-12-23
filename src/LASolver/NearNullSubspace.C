@@ -1,4 +1,7 @@
 // File: LASolver/NearNullSubspace.C  Each overlap block's near-null directions, and an orbital's weight in them (the SCF trace's nnW).
+//! \file LASolver/NearNullSubspace.C
+//! \brief Each overlap block's near-null directions, and an orbital's weight in them (the SCF trace's nnW).
+//! \ingroup qcLASolver
 //
 // OpenWork §3 "An iteration column that says BASIS CONDITIONING vs GRIDS when an SCF fails" (user 2026-12-18: "Maybe we need another
 // column in the iteration log.  Something that (immediatly) points us in the right direction (grids vs. orbital basis conditioning) when

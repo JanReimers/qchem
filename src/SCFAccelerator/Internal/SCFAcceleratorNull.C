@@ -1,3 +1,5 @@
+//! \file SCFAccelerator/Internal/SCFAcceleratorNull.C
+//! \ingroup qcSCFAccelerator
 // FIle: SCFAccelerator_Null.H  A simple pass-through accelerator proxy that does no acceleration.
 export module qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;
 import std.compat;

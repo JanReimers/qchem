@@ -1,4 +1,7 @@
 // File: Blocked_WF.H  Wave function as a list of Irrep wave functions.
+//! \file WaveFunction/Internal/Blocked_WF.C
+//! \brief Wave function as a list of Irrep wave functions.
+//! \ingroup qcWaveFunction
 export module qchem.WaveFunction.Internal.Blocked_WF;
 import std.compat;
 export import qchem.WaveFunction.SCF;

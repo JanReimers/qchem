@@ -1,4 +1,7 @@
 // File: Response/OrbitalHessian.C  The ORBITAL HESSIAN of a converged state, matrix-free, from the response kernel (doc/MinimumCheckPlan.md M2).
+//! \file Response/OrbitalHessian.C
+//! \brief The ORBITAL HESSIAN of a converged state, matrix-free, from the response kernel (doc/MinimumCheckPlan.md M2).
+//! \ingroup qcResponse
 //
 // WHAT IT IS.  The energy's second variation under the orbital rotations a converged state's model allows (same blocks, same spin
 // group, same scalar type: INTERNAL stability).  With U = exp(X), X_ai = κ_ai, X_ia = -κ̄_ai, D(κ) = U D U^†, and F = dE/dD diagonal

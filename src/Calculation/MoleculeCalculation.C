@@ -1,4 +1,7 @@
 // File: Calculation/MoleculeCalculation.C (was Calculation.C: renamed 2026-11-02, user ruling -- qchem::Calculation is now the
+//! \file Calculation/MoleculeCalculation.C
+//! \brief (was Calculation.C: renamed 2026-11-02, user ruling -- qchem::Calculation is now the abstract base of the three facades)
+//! \ingroup qchem
 // abstract base of the three facades)
 //
 // qchem::MoleculeCalculation -- the production front door for a molecular SCF.  It owns the whole object

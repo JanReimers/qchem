@@ -1,4 +1,8 @@
 // File: ChargeDensity/FourierMixCD.C  A G-space density carrying a raw rho-tilde(G) -- the vehicle for
+//! \file DensityMixing/FourierMixCD.C
+//! \brief A G-space density carrying a raw rho-tilde(G) -- the vehicle for KERKER (preconditioned) density mixing on the periodic
+//! (plane-wave / GPW) SCF path.
+//! \ingroup qcDensityMixing
 // KERKER (preconditioned) density mixing on the periodic (plane-wave / GPW) SCF path.
 //
 // WHY this exists.  The SCF mixes the DENSITY MATRIX D linearly (IrrepCD::MixIn).  For an ionic crystal that

@@ -1,4 +1,7 @@
 // File: Mesh/SitePartition.C  The site partition of ANY point set: how much of each point belongs to each atom of a structure.
+//! \file Mesh/SitePartition.C
+//! \brief The site partition of ANY point set: how much of each point belongs to each atom of a structure.
+//! \ingroup qcMesh
 //
 // WHY (controller ruling 2026-11-28, lane B; the user's framework-vs-efficiency rule): the integrated site moments and charges
 // \f$\mu_A=\int w_A(\rho_\uparrow-\rho_\downarrow)\f$ were answerable only on an atom-centred Becke mesh, whose points come in site

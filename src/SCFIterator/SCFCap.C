@@ -1,4 +1,7 @@
 // File: SCFCap.C  An SCF that ENDS AT ITS ITERATION CAP unconverged is reported -- and a test main makes that a failure.
+//! \file SCFIterator/SCFCap.C
+//! \brief An SCF that ENDS AT ITS ITERATION CAP unconverged is reported -- and a test main makes that a failure.
+//! \ingroup qchem
 //
 // User ruling 2026-10-29: "All SCF tests should fail if they hit max iterations."  The A_DFT_atom suite had measured the
 // energy of iteration 20 of runs that never converged, for months, and nothing said so.  A per-test assert gets forgotten,

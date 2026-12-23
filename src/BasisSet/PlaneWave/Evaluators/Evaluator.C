@@ -1,4 +1,7 @@
 // File: BasisSet/PlaneWave/Evaluators/Evaluator.C  Plane-wave grid evaluator.
+//! \file BasisSet/PlaneWave/Evaluators/Evaluator.C
+//! \brief Plane-wave grid evaluator.
+//! \ingroup qcPlaneWave_BS
 //
 // The plane-wave analog of the molecular Evaluators (BasisSet/Gaussian/Evaluators): the pure grid
 // geometry of a plane-wave block -- the reciprocal lattice, the crystal momentum k, the cutoff set

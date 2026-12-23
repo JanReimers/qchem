@@ -1,4 +1,7 @@
 // File: Hamiltonian/XCQuadrature.C  The XC quadrature a caller hands a Hamiltonian factory, built: the record and the molecular share.
+//! \file Hamiltonian/XCQuadrature.C
+//! \brief The XC quadrature a caller hands a Hamiltonian factory, built: the record and the molecular share.
+//! \ingroup qcHamiltonian
 //
 // Split out of qchem.Hamiltonian.Factory (CleanCode D-BUILD-BLAST, lane B 2026-12-12).  MoleculeCalculation HOLDS a share between its
 // builds, so its interface needs the record's definition, and a definition cannot be forward-declared across modules: with the records in

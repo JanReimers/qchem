@@ -1,4 +1,7 @@
 // File: SCFAcceleratorLadder.C  Chain of SCF accelerators (e.g. DIIS -> GDM).
+//! \file SCFAccelerator/Internal/SCFAcceleratorLadder.C
+//! \brief Chain of SCF accelerators (e.g.
+//! \ingroup qcSCFAccelerator
 //
 // A composite accelerator: it IS-A SCFAccelerator, so the WaveFunction/SCFIterator see one
 // accelerator and never know there is a queue behind it.  It runs the active rung until that

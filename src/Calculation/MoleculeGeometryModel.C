@@ -1,4 +1,7 @@
 // File: Calculation/MoleculeGeometryModel.C  THE MOLECULE'S MODEL: one fixed MoleculeSetup with the atoms as its degrees of freedom.
+//! \file Calculation/MoleculeGeometryModel.C
+//! \brief THE MOLECULE'S MODEL: one fixed MoleculeSetup with the atoms as its degrees of freedom.
+//! \ingroup qchem
 // V-PES-ISP step 2a (lane B 2026-12-17): the geometry half of MoleculeSession, moved here unchanged (the point at R through the setup's
 // typed point builder, the imposed abelian group's check, the frozen mesh sizing).  The session keeps the SCF, the carry and the forces
 // preflight.

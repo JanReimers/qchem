@@ -1,4 +1,9 @@
 // File: Calculation/GeometryOptimizer.C
+//! \file Calculation/GeometryOptimizer.C
+//! \brief qchem::GeometryOptimizer -- the GEOMETRY CLIENT of qcOptimize (V-OPTIMIZE-DIP §8 step 2, doc/Records/VOptimizeDIP_Design.md; user
+//! rulings 2026-11-07, doc/GeometryOptimizationPlan.md §12: Cartesian behind a coordinate map, the force threshold derived from eps by a
+//! named calibration, no finite-difference forces).
+//! \ingroup qchem
 //
 // qchem::GeometryOptimizer -- the GEOMETRY CLIENT of qcOptimize (V-OPTIMIZE-DIP §8 step 2, doc/Records/VOptimizeDIP_Design.md; user
 // rulings 2026-11-07, doc/GeometryOptimizationPlan.md §12: Cartesian behind a coordinate map, the force threshold derived from eps by a

@@ -1,4 +1,7 @@
 // File: BasisSet/GMap.C  Reciprocal-space (G-space) SYMMETRY currencies for the plane-wave / GPW paths.
+//! \file BasisSet/GMap.C
+//! \brief Reciprocal-space (G-space) SYMMETRY currencies for the plane-wave / GPW paths.
+//! \ingroup qcBasisSet
 //
 // The ΔG_Map container and the 3-centre tensor now live in qchem.BasisSet.PairProjection (V1.1: one
 // PairProjection<T> type serves the molecular dense and the reciprocal-space realizations); this module keeps the

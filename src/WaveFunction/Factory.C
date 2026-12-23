@@ -1,4 +1,7 @@
 // File: WaveFunction/Factory.H  Create wavefunctions.
+//! \file WaveFunction/Factory.C
+//! \brief Create wavefunctions.
+//! \ingroup qcWaveFunction
 module;
 export module qchem.WaveFunction.Factory;
 import qchem.WaveFunction.Types;

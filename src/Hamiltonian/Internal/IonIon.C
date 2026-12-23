@@ -1,4 +1,7 @@
 // File: Hamiltonian/Internal/IonIon.C  Ion-ion (nuclear-nuclear) repulsion ENERGY term.
+//! \file Hamiltonian/Internal/IonIon.C
+//! \brief Ion-ion (nuclear-nuclear) repulsion ENERGY term.
+//! \ingroup qcHamiltonian
 //
 // The T-templated collapse of the former Vnn (double, molecular) and PW_IonIon (dcmplx, plane-wave)
 // terms -- they were the SAME energy-only term differing only in scalar type: each adds NO matrix

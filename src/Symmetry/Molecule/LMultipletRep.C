@@ -1,4 +1,5 @@
 //! \file
+//! \ingroup qcSymmetry
 //! \brief Abstract per-LMultiplet operation representation -- the angular capability an \c AoLMultiplet needs, as an
 //! abstraction (Dependency Inversion): "given an orthogonal operation \f$R\f$, hand me the
 //! \f$n_c\times n_c\f$ rep matrix on my components."  Concrete implementations know whether the components

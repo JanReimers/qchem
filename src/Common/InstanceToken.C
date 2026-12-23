@@ -1,4 +1,5 @@
 //! \file Common/InstanceToken.C
+//! \ingroup qcCommon
 //! \brief An object's INSTANCE identity: a never-reused serial, and a weak handle that says whether it still lives.
 //!
 //! doc/IntegralCacheOwnershipPlan.md §3b.  A cache that keys a table by ANOTHER object (an orbital block's ⟨ab|c⟩ against a fit basis c)
@@ -10,6 +11,26 @@
 //!
 //! A 64-bit serial, not a GUID: no cache key outlives its process (the stores are RAM only), so uniqueness inside one process is all a
 //! key needs, and a serial is cheap, ordered and readable in a report.
+
+//! \brief qchem.InstanceToken: an object's identity for a cache keyed by it, a never-reused serial plus a weak "still alive?" handle.
+//! \ingroup qcCommon
+//!
+//! \par Usage
+//! \code
+//! import qchem.InstanceToken;
+//! class FitBasis
+//! {
+//! public:
+//!     const qchem::InstanceToken& Instance() const {return itsInstance;}
+//! private:
+//!     qchem::InstanceToken itsInstance;   // a copy of the object mints a NEW serial
+//! };
+//! // A cache keyed by the partner, never by its address:
+//! std::map<uint64_t, Entry> cache;
+//! cache[fit.Instance().Serial()] = Entry{fit.Instance().Alive(), table};
+//! // Later: an entry whose partner is gone can never be hit again.
+//! if (entry.alive.expired()) cache.erase(serial);
+//! \endcode
 export module qchem.InstanceToken;
 import std.compat;
 

@@ -1,4 +1,7 @@
 // File: Calculation/MinimumCheckPolicy.C  Is the converged state a MINIMUM?  Policy MinimumCheck (doc/MinimumCheckPlan.md M3).
+//! \file Calculation/MinimumCheckPolicy.C
+//! \brief Is the converged state a MINIMUM?
+//! \ingroup qchem
 //
 // An SCF stops where the gradient [F,D] vanishes, and a vanishing gradient is a STATIONARY point: a minimum, or a saddle (the H₂O
 // seed rung once stopped at E = -75.2124 Ha, 0.81 Ha above the DIIS answer, with [F,D] at its gate).  The orbital Hessian of the

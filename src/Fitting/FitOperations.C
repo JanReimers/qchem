@@ -1,4 +1,7 @@
 // File: Fitting/FitOperations.C  A free ALGORITHM over the scalar fit-basis face.
+//! \file Fitting/FitOperations.C
+//! \brief A free ALGORITHM over the scalar fit-basis face.
+//! \ingroup qcFitting
 //
 // OrthogonalFit is not an interface, so it does not belong in Fit_IBS.C (user, 2026-08-23) -- it is a
 // generic operation WRITTEN IN TERMS OF one.  And since 2026-08-24 it is not in qcBasisSet either (user:

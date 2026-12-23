@@ -1,4 +1,7 @@
 // File: Symmetry/Lattice_3D/Fold.C  Shared orbit-fold primitive for symmetry reductions.
+//! \file Symmetry/Lattice_3D/Fold.C
+//! \brief Shared orbit-fold primitive for symmetry reductions.
+//! \ingroup qcSymmetry
 //
 // doc/SymmetryUpgradePlan.md §2: ONE fold algorithm serves every reduction surface --
 // {k} (BZReduction is re-expressed on FoldGrid), {G} sums (T1), the {r}/Becke quadrature

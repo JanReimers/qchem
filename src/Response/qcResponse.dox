@@ -1,0 +1,16 @@
+/*!
+\defgroup qcResponse qcResponse: linear response: orbital Hessians and response solvers
+\ingroup libraries
+\brief The response of a converged state: the orbital Hessian, probes, and the solvers that use them (linear-response U, minimum checks).
+
+What it holds:
+- `qchem.Response` and its solver;
+- the orbital Hessian and frame, probes, references;
+- little groups and q stars.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Response
+\brief qcResponse: linear response: orbital Hessians and response solvers (library page: \ref qcResponse "qcResponse").
+
+*/

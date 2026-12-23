@@ -1,4 +1,8 @@
 // File: BasisSet/IrrepFoldRecord.C  THE IRREP FOLD RECORD: what a block that folds IS (its fold domain and its fold transform), apart from
+//! \file BasisSet/IrrepFoldRecord.C
+//! \brief THE IRREP FOLD RECORD: what a block that folds IS (its fold domain and its fold transform), apart from the clients that consume a
+//! fold (qchem.BasisSet.IrrepFold: the folded adjoint and forward faces, the FoldPlan).
+//! \ingroup qcBasisSet
 // the clients that consume a fold (qchem.BasisSet.IrrepFold: the folded adjoint and forward faces, the FoldPlan).
 //
 // Split out (lane B 2026-12-19, OOD-SOLID V-ONE-FOLD (i)) so a low-level record can CARRY a block's fold without importing the orbital-basis

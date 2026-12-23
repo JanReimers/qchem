@@ -1,4 +1,7 @@
 // File: Symmetry/StarGroup.C  The group a run star-averages its density under, and the face a field offers it.
+//! \file Symmetry/StarGroup.C
+//! \brief The group a run star-averages its density under, and the face a field offers it.
+//! \ingroup qcSymmetry
 //
 // ★ THE OPS STAY WITH THE GROUP (V-SYM-SEQUESTER-OPS, first piece; user 2026-11-08/09).  A k-composite density used to hold a
 // vector of reciprocal ops and hand it to whoever averaged (the projector for ρ̃, the fit basis -- which stored its OWN copy --

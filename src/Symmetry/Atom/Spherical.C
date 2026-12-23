@@ -1,4 +1,7 @@
 // File: Symmetry/Atom/Spherical.C Common interface for various atomic (spherical) symmetries.
+//! \file Symmetry/Atom/Spherical.C
+//! \brief Common interface for various atomic (spherical) symmetries.
+//! \ingroup qcSymmetry
 module;
 export module qchem.Symmetry.Atom.Spherical;
 export import qchem.Symmetry;

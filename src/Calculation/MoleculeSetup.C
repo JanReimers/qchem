@@ -1,4 +1,9 @@
 // File: Calculation/MoleculeSetup.C
+//! \file Calculation/MoleculeSetup.C
+//! \brief qchem::MoleculeSetup -- THE RUN SETUP of a molecular calculation (doc/CalcNetworkReview.md §2 and §7, step 7), the twin of
+//! qchem::SolidSetup: the options as asked, and every decision RESOLVED from them ONCE -- the pseudopotential set (or all-electron), the
+//! spin group (an open shell promoted to polarized), the electron counts, the seed, the accelerator.
+//! \ingroup qchem
 //
 // qchem::MoleculeSetup -- THE RUN SETUP of a molecular calculation (doc/CalcNetworkReview.md §2 and §7, step 7), the twin of
 // qchem::SolidSetup: the options as asked, and every decision RESOLVED from them ONCE -- the pseudopotential set (or

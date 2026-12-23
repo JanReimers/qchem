@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Evaluators/Internal/Boys/AuxillaryFJ.C  The Boys auxiliary function F_j(T).
+//! \file BasisSet/Gaussian/Evaluators/Internal/Boys/AuxillaryFJ.C
+//! \brief The Boys auxiliary function F_j(T).
+//! \ingroup qcGaussian_BS
 //
 // Not MnD-specific: every analytic Gaussian integral scheme (MnD, PRISM, OS, HGP, ...) needs the Boys
 // function, so it lives in its own folder beside MnD.  Multiple implementations may land here later.

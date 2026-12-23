@@ -1,4 +1,8 @@
 // File: BasisSet/AoLMultipletSource.C  "I am built from atom-centred LMultiplets": the capability face a consumer
+//! \file BasisSet/AoLMultipletSource.C
+//! \brief "I am built from atom-centred LMultiplets": the capability face a consumer selecting functions by (site, l) needs -- a Hubbard
+//! MANIFOLD (+U, 2026-09-19), a SALC induction.
+//! \ingroup qcBasisSet
 // selecting functions by (site, l) needs -- a Hubbard MANIFOLD (+U, 2026-09-19), a SALC induction.
 //
 // It was a pure virtual on the molecular Gaussian block alone (Gaussian::Point::Orbital_1E_IBS::GetAoLMultiplets,

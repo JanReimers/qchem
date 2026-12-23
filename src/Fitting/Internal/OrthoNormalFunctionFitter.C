@@ -1,4 +1,7 @@
 // File: Fitting/Internal/OrthoNormalFunctionFitter.C  Scalar fitter for an ORTHONORMAL fit basis.
+//! \file Fitting/Internal/OrthoNormalFunctionFitter.C
+//! \brief Scalar fitter for an ORTHONORMAL fit basis.
+//! \ingroup qcFitting
 //
 // THE METRIC IT ASSUMES IS IN ITS NAME (user, 2026-08-22).  FIT_SF_Ortho (R1.0) is ORTHOGONAL -- metric DIAGONAL,
 // so no linear SOLVE -- and that admits two cases: orthoNORMAL (metric = I), where the projection IS the

@@ -1,4 +1,5 @@
 //! \file
+//! \ingroup qcSymmetry
 //! \brief Symmetry-adapted linear combinations (the transform \f$O\f$).
 //!
 //! For each irrep \f$\Gamma\f$ of the abelian group, the projection operator

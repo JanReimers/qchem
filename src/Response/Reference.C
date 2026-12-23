@@ -1,4 +1,8 @@
 // File: Response/Reference.C  The UNPERTURBED STATE a linear response linearises about, and its
+//! \file Response/Reference.C
+//! \brief The UNPERTURBED STATE a linear response linearises about, and its independent-particle response R0 (doc/LinearResponsePlan.md
+//! §1–§3, stage R0).
+//! \ingroup qcResponse
 // independent-particle response R0 (doc/LinearResponsePlan.md §1–§3, stage R0).
 //
 // WHAT IT ANSWERS.  Given a first-order Fock change on the block pairs a wave-vector shift q couples,

@@ -1,4 +1,7 @@
 // File: Symmetry/Molecule/Irrep.C  A 1-D molecular point-group irrep (carries its Mulliken label).
+//! \file Symmetry/Molecule/Irrep.C
+//! \brief A 1-D molecular point-group irrep (carries its Mulliken label).
+//! \ingroup qcSymmetry
 //
 // The Symmetry object a SymmetryAdapted_IBS carries: GetLabel() (= Write()) returns the
 // Mulliken symbol ("A1", "B2", "Ag", ...), which is what decorates the orbital eigenvalue /

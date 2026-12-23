@@ -1,4 +1,7 @@
 // File: WaveFunction.C  Interface for a wave function.
+//! \file WaveFunction/WaveFunction.C
+//! \brief Interface for a wave function.
+//! \ingroup qcWaveFunction
 export module qchem.WaveFunction;
 import std.compat;
 export import qchem.EnergyLevel;

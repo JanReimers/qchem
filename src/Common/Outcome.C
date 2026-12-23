@@ -1,4 +1,5 @@
 //! \file Common/Outcome.C
+//! \ingroup qcCommon
 //! \brief The project's vocabulary type for a call that can LEGITIMATELY fail.
 //!
 //! THE RULE THIS ENCODES (user, 2026-08-25; doc/OpenWork.md N1).  Two different things get confused under
@@ -23,6 +24,24 @@
 //! forget, because the accessor is not reachable without the proof.  Outcome carries the WHY of the
 //! transition; the proof type carries the capability.  (CLAUDE.md: give capabilities only to types that
 //! have them.)
+
+//! \brief qchem.Outcome: \c Outcome<T,E>, the value of a call that can legitimately fail, a T or the reason E.
+//! \ingroup qcCommon
+//!
+//! \par Usage
+//! \code
+//! import qchem.Outcome;
+//! using R = qchem::Outcome<double, std::string>;
+//! R Dispersion(const Geometry& g)
+//! {
+//!     if (g.Z.empty()) return R::Fail("Dispersion: the geometry has no atoms");
+//!     return R::Ok(sum);
+//! }
+//! // The caller must act on it:
+//! auto e = Dispersion(g);
+//! if (!e) return Refuse(e.Error());        // operator bool == IsOk()
+//! double ed3 = e.Value();                  // Value() on a failed Outcome THROWS, in every build
+//! \endcode
 export module qchem.Outcome;
 import std.compat;
 

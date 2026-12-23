@@ -1,4 +1,7 @@
 // File: Response/Solver.C  The SELF-CONSISTENT linear response: (1 - R0 K) δD = R0 V by a Krylov solve
+//! \file Response/Solver.C
+//! \brief The SELF-CONSISTENT linear response: (1 - R0 K) δD = R0 V by a Krylov solve (doc/LinearResponsePlan.md §1-§2, stage R1).
+//! \ingroup qcResponse
 // (doc/LinearResponsePlan.md §1-§2, stage R1).
 //
 // THE FOUR OBJECTS MEET HERE, AND ONLY HERE (§2):

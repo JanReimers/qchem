@@ -1,4 +1,7 @@
 // File: Response/OrbitalFrame.C  The AO <-> MO bridge of a linear response (doc/LinearResponsePlan.md §3c).
+//! \file Response/OrbitalFrame.C
+//! \brief The AO <-> MO bridge of a linear response (doc/LinearResponsePlan.md §3c).
+//! \ingroup qcResponse
 //
 // WHY A SEPARATE OBJECT FROM THE REFERENCE.  The Reference is R0 in the ORBITAL basis -- scalar-agnostic
 // (complex throughout), validated in R0, and it never needed a coefficient.  The response KERNEL speaks the

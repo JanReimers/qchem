@@ -1,4 +1,7 @@
 // File: Builder.C  Incremental Mesh accumulation, the efficient way.
+//! \file Mesh/Builder.C
+//! \brief Incremental Mesh accumulation, the efficient way.
+//! \ingroup qcMesh
 //
 // When a builder appends points one at a time and the final count is not known up front (the Becke
 // molecular mesh: each atom contributes a variable number of surviving points), Mesh::Append's

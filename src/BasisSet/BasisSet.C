@@ -1,4 +1,7 @@
 // File: BasisSet.C Quantum Chemistry basis set expressed as a sequence of Irrep basis sets.
+//! \file BasisSet/BasisSet.C
+//! \brief Quantum Chemistry basis set expressed as a sequence of Irrep basis sets.
+//! \ingroup qcBasisSet
 
 /*!
 \page basisset_taxonomy The basis-set taxonomy: one road map for every basis type and every engine

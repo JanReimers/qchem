@@ -1,4 +1,7 @@
 // File: Calculation/GDMEnergyFloorPolicy.C  A direct minimiser's line search reached the energy's floor: policy GDMEnergyFloor.
+//! \file Calculation/GDMEnergyFloorPolicy.C
+//! \brief A direct minimiser's line search reached the energy's floor: policy GDMEnergyFloor.
+//! \ingroup qchem
 //
 // Below [F,D] = sqrt(2 g Delta sigmaE) no step on the orbital manifold can lower the energy by more than the energy's own evaluation
 // noise, so an energy line search decides on noise (OpenWork 3D: NaF Gamma's warm re-convergence wandered 81 iterations on a plateau

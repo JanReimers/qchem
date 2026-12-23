@@ -1,4 +1,7 @@
 // File: BasisSet/Gaussian/Evaluators/PG_Cart_MnD/PGData.C  Flattened rep of PG IBS suitable for integral evaluation.
+//! \file BasisSet/Gaussian/Evaluators/PG_Cart_MnD/PGData.C
+//! \brief Flattened rep of PG IBS suitable for integral evaluation.
+//! \ingroup qcGaussian_BS
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;

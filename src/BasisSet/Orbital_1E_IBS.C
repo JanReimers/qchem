@@ -1,4 +1,7 @@
 // File: BasisSet/Orbital_1E_IBS.C Orbital that knows enough integrals for a 1 electron calculation.
+//! \file BasisSet/Orbital_1E_IBS.C
+//! \brief Orbital that knows enough integrals for a 1 electron calculation.
+//! \ingroup qcBasisSet
 module;
 export module qchem.BasisSet.Orbital_1E_IBS;
 export import qchem.BasisSet.IrrepBasisSet;

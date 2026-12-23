@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/Evaluators/Internal/AngularIntegrals.C  Handle the angular part of 2-electron ERIs
+//! \file BasisSet/Radial/Evaluators/Internal/AngularIntegrals.C
+//! \brief Handle the angular part of 2-electron ERIs
+//! \ingroup qcRadial_BS
 module;
 export module qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
 import qchem.Types;

@@ -1,0 +1,15 @@
+/*!
+\defgroup qcFitting qcFitting: function fitting: the fitter face and the Coulomb operator
+\ingroup libraries
+\brief Fits a density or a field in a fitting basis (CLAUDE.md: a fit is an integration grid times a fit basis).
+
+What it holds:
+- `qchem.Fitting.FunctionFitter` (a tier-1 hub);
+- fit operations, the Coulomb operator, the fit-coefficient types.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/Fitting
+\brief qcFitting: function fitting: the fitter face and the Coulomb operator (library page: \ref qcFitting "qcFitting").
+
+*/

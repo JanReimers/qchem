@@ -1,4 +1,7 @@
 // File: ChargeDensity/Internal/TransitionDensity.C  The AO-matrix transition density -- the concrete.
+//! \file ChargeDensity/Internal/TransitionDensity.C
+//! \brief The AO-matrix transition density -- the concrete.
+//! \ingroup qcChargeDensity
 //
 // INTERNAL: production code reaches it only through AO_TransitionDensity_Factory and the TransitionDensity
 // face.  It is a module of its own (not hidden in the Imp unit) for ONE client: the finite-difference kernel

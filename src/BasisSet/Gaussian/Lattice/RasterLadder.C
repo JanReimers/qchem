@@ -1,4 +1,8 @@
 // File: BasisSet/Gaussian/Lattice/RasterLadder.C  THE GPW RASTER LADDER: the density grid and its REL_CUTOFF multigrid levels, as ONE
+//! \file BasisSet/Gaussian/Lattice/RasterLadder.C
+//! \brief THE GPW RASTER LADDER: the density grid and its REL_CUTOFF multigrid levels, as ONE object (V-BS-RASTER, user + controller
+//! 2026-11-02).
+//! \ingroup qcGaussian_BS
 // object (V-BS-RASTER, user + controller 2026-11-02).
 //
 // A basis set has TWO jobs (user): serve its irrep blocks, and create the CD / XC fit bases.  The raster ladder is neither, yet every

@@ -1,4 +1,7 @@
 // File: BasisSet/G_RasterStarField.C  A raster that knows how its voxels transform under a crystal op.
+//! \file BasisSet/G_RasterStarField.C
+//! \brief A raster that knows how its voxels transform under a crystal op.
+//! \ingroup qcBasisSet
 //
 // The raster half of the density star-average (V-SYM-SEQUESTER-OPS, first piece; user rulings 2026-11-08/09).  The k-composite
 // holds the GROUP and asks it to average its summed raster ρ_DM; the group iterates its own ops, and the raster supplies the

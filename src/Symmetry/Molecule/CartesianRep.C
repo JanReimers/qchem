@@ -1,4 +1,5 @@
 //! \file
+//! \ingroup qcSymmetry
 //! \brief Representation of an orthogonal operation on a Cartesian LMultiplet -- how a Cartesian-Gaussian angular
 //! LMultiplet transforms under a point-group operation.  A Cartesian basis function has an angular monomial
 //! \f$p(x,y,z)=x^{n_x}y^{n_y}z^{n_z}\f$ of total degree \f$L\f$.  Under the operation with matrix \f$R\f$

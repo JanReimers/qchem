@@ -1,4 +1,8 @@
 // File: Calculation/PotentialEnergySurface.C
+//! \file Calculation/PotentialEnergySurface.C
+//! \brief qchem::PotentialEnergySurface -- what a geometry optimizer (or an MD / NEB / phonon driver) consumes: the energy, and later its
+//! gradient, at positions IT chooses, many times, over ONE fixed run setup (doc/CalcNetworkReview.md §3.1, ruling Q2).
+//! \ingroup qchem
 //
 // qchem::PotentialEnergySurface -- what a geometry optimizer (or an MD / NEB / phonon driver) consumes: the energy, and later
 // its gradient, at positions IT chooses, many times, over ONE fixed run setup (doc/CalcNetworkReview.md §3.1, ruling Q2).

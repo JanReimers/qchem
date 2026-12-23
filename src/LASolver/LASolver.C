@@ -1,4 +1,7 @@
 // File: LASolver/LASolver.C  Linear algebra for Lowden orthogonalization and eigen solutions.
+//! \file LASolver/LASolver.C
+//! \brief Linear algebra for Lowden orthogonalization and eigen solutions.
+//! \ingroup qcLASolver
 export module qchem.LASolver;
 import std.compat;
 export import qchem.Types;

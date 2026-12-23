@@ -1,4 +1,7 @@
 // File: Orbitals/Factory.C  Create orbitals.
+//! \file Orbitals/Factory.C
+//! \brief Create orbitals.
+//! \ingroup qcOrbitals
 export module qchem.Orbitals.Factory;
 import qchem.Orbitals.Types;
 export import qchem.ChargeDensity.Factory;   // DensityMaker (its callers hand one in)

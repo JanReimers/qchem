@@ -1,4 +1,8 @@
 // File: Calculation/SolidGeometryModel.C  THE SOLID'S MODEL: one fixed SolidSetup with the atoms (and, within the setup's strain
+//! \file Calculation/SolidGeometryModel.C
+//! \brief THE SOLID'S MODEL: one fixed SolidSetup with the atoms (and, within the setup's strain allowance, the cell) as its degrees of
+//! freedom.
+//! \ingroup qchem
 // allowance, the cell) as its degrees of freedom.  V-PES-ISP step 2a (lane B 2026-12-17): the geometry half of SolidSession, moved
 // here unchanged (the geometry-client re-bind, the meshSymmetric refusal, the cell-following rule, the imposed-group check, the basis
 // at R and its re-vet, the frozen raster sizing).  The session keeps the SCF, the carry, the held point and the forces preflight.

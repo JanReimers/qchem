@@ -1,4 +1,5 @@
 //! \file
+//! \ingroup qcSymmetry
 //! \brief Representation of an orthogonal operation on a real-spherical LMultiplet -- the spherical counterpart
 //! of \c CartesianLMultipletRep.  A real solid harmonic \f$\chi_{l,m}\f$ is a fixed linear combination of the
 //! same-degree Cartesian monomials, so the \f$(2l+1)\times(2l+1)\f$ operation rep on the harmonic LMultiplet is

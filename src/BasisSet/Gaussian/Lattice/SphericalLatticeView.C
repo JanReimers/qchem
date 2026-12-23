@@ -1,4 +1,9 @@
 // File: BasisSet/Gaussian/Lattice/SphericalLatticeView.C
+//! \file BasisSet/Gaussian/Lattice/SphericalLatticeView.C
+//! \brief The SPHERICAL LATTICE VIEW (doc/SphericalLatticePlan.md I1): a Real_BS whose single orbital block answers Real_OIBS +
+//! Gaussian::LatticeSum1E in the SPHERICAL span -- the peer implementation the GPW factory consumes by plain virtual dispatch (it never
+//! learns which family answered).
+//! \ingroup qcGaussian_BS
 //
 // The SPHERICAL LATTICE VIEW (doc/SphericalLatticePlan.md I1): a Real_BS whose single orbital block
 // answers Real_OIBS + Gaussian::LatticeSum1E in the SPHERICAL span -- the peer implementation the GPW

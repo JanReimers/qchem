@@ -1,11 +1,26 @@
 // File: Common/ReportingRender.C  The report's renderers and format hints: json -> console text, json -> json text.
 //! \file
+//! \ingroup qcCommon
 //! \brief qchem.Reporting.Render: \c RenderConsole and \c RenderJson, in namespace \c qchem::report.
 //!
 //! Its own module (the Reporting split R3, doc/ReportingSplitDesign.md; module review of qcCommon step 7 finding 1): the run report's
 //! own console sink renders every section, so almost no client calls a renderer itself -- the few that do (a CLI's grouped table, the
 //! timing window's table, the renderer's tests) import this.  A renderer edit (4 of 20 report-interface landings) now rebuilds those,
 //! not every report client.  The console switch (\c SetConsole, \c ClearConsole, \c Detail) stays in qchem.Reporting.
+
+//! \brief qchem.Reporting.Render: the run report's renderers, json to console text and json to json text.
+//! \ingroup qcCommon
+//!
+//! Most code never calls these: the report's console sink renders each section as it closes.  The overview is \ref run_report
+//! "The run report".
+//!
+//! \par Usage
+//! \code
+//! import qchem.Reporting.Render;
+//! namespace rpt = qchem::report;
+//! rpt::RenderConsole(rpt::GlobalReport(), std::cout, rpt::Detail::Verbose);   // the whole record, as the console shows it
+//! std::string text = rpt::RenderJson(rpt::GlobalReport());                    // for a file or the GUI
+//! \endcode
 export module qchem.Reporting.Render;
 import std.compat;
 export import qchem.Reporting;   // json, Detail: the renderers' argument types

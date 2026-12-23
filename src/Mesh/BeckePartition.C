@@ -1,4 +1,7 @@
 // File: BeckePartition.C  The site partition (Becke's fuzzy Voronoi cells and their published variants), and its GEOMETRY GRADIENT.
+//! \file Mesh/BeckePartition.C
+//! \brief The site partition (Becke's fuzzy Voronoi cells and their published variants), and its GEOMETRY GRADIENT.
+//! \ingroup qcMesh
 //
 // One home for the weight an atom-centred mesh point carries, so the force's grid response differentiates exactly the weight the
 // mesh was built with (doc/GeometryOptimizationPlan.md §4, the XC row's part (b); lane B, 2026-11-07).  qcStructure's mesh factory

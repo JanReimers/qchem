@@ -1,4 +1,7 @@
 // File: Calculation/BOSurface.C  THE BORN-OPPENHEIMER DRIVER: one loop over a sequence of geometries, for every kind (V-PES-ISP step 3.5).
+//! \file Calculation/BOSurface.C
+//! \brief THE BORN-OPPENHEIMER DRIVER: one loop over a sequence of geometries, for every kind (V-PES-ISP step 3.5).
+//! \ingroup qchem
 //
 // The user's frame (2026-12-16): a MODEL maps R to the point a static Hamiltonian is built on; the static HAMILTONIAN answers E, dE/dD and
 // the fixed-D forces and stress; a DRIVER owns the sequence of R.  This is the Born-Oppenheimer driver: each ConvergeAt converges the

@@ -1,0 +1,15 @@
+/*!
+\defgroup qcAD qcAD: automatic differentiation through Enzyme
+\ingroup libraries
+\brief Derivatives by Enzyme (the clang plugin is required: CLAUDE.md), and the XC kernel built on it.
+
+What it holds:
+- `qchem.AD`: the Enzyme entry points;
+- `qchem.AD.XCKernel`: the exchange-correlation kernel by AD.
+
+What it links: its directory graph (the directory page), and the library graph on \ref libraries.
+
+\dir src/AD
+\brief qcAD: automatic differentiation through Enzyme (library page: \ref qcAD "qcAD").
+
+*/

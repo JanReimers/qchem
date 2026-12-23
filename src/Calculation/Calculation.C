@@ -1,4 +1,7 @@
 // File: Calculation/Calculation.C  The abstract base of the three SCF facades (atom, molecule, solid).
+//! \file Calculation/Calculation.C
+//! \brief The abstract base of the three SCF facades (atom, molecule, solid).
+//! \ingroup qchem
 //
 // USER RULING (2026-11-02, V-FACADE-PARITY): the abstract base takes the name \c Calculation, the concrete molecular facade became
 // \c MoleculeCalculation.  The base is where the TEMPLATE METHOD lives -- the high-level policy setup -> Prepare -> Converge ->

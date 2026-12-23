@@ -1,19 +1,52 @@
-// File: Common/HDF5.C  A thin RAII carrier over the serial HDF5 C library -- the on-disk format of a saved
-// SCF state (doc/OpenWork.md §2 "SCF checkpoint/restart", CK-1) and, by the Viz/GUI plan's choice, of the
-// run-report sidecar, so `h5py` reads what we write.
-//
-// WHAT IT IS NOT.  It knows no Blaze type and no physics: datasets are FLAT buffers plus a shape, in C (row-
-// major) order -- h5py's order -- so qcCommon stays the pure-utility leaf it is.  A caller holding a column-
-// major Blaze matrix flattens it row by row itself; the layout decision belongs to the one who knows the
-// data (the SolidCalculation state layer, src/Calculation/SolidState.C).
-//
-// COMPLEX is the {r,i} compound -- the layout h5py maps to complex128 natively, so a stored D(k) reads in
-// Python as a complex array with no conversion.
-//
-// ERRORS.  Every failure THROWS (the project's `throw is a marker` policy) with the path and the name, and
-// HDF5's own stderr error stack is silenced: the thrown message is the report.  The one exception is
-// File::Open, which returns an Outcome -- a missing or foreign file is the ordinary "no saved state yet"
-// case a restarting campaign must act on, not a broken invariant.
+//! \file Common/HDF5.C
+//! \ingroup qcCommon
+//! \brief qchem.HDF5: \c H5::File and \c H5::Group over the serial HDF5 library (saved SCF states; h5py reads them).
+
+//! \brief qchem.HDF5: \c H5::File and \c H5::Group, a thin RAII carrier over the serial HDF5 library, the on-disk format of a saved
+//! SCF state (h5py reads what we write).
+//! \ingroup qcCommon
+//!
+//! \par Usage: write a file
+//! \code
+//! import qchem.HDF5;
+//! qchem::H5::File f = qchem::H5::File::Create("state.h5");   // truncates; THROWS if the path cannot be written
+//! f.SetAttr("format", "2.1");                                // attributes: double, int64, string
+//! qchem::H5::Group blocks = f.CreateGroup("blocks");
+//! qchem::H5::Group g = blocks.CreateGroup("0");
+//! g.Write("eps", eps);                                       // a std::vector<double>: a 1-D dataset
+//! f.Flush();
+//! \endcode
+//!
+//! \par Usage: write a Blaze matrix
+//! qcCommon knows no Blaze (it sits beside qcMath, not above it), so a dataset is a FLAT \c std::vector plus a shape, in C
+//! (row-major) order, h5py's order.  Flatten row by row; the caller knows the layout of its data:
+//! \code
+//! const size_t n = D.rows(), m = D.columns();          // D: an rmat_t (Blaze, column-major storage)
+//! std::vector<double> flat(n*m);
+//! for (size_t i = 0; i < n; i++)
+//!     for (size_t j = 0; j < m; j++) flat[i*m + j] = D(i, j);
+//! g.Write("D", flat, {n, m});                          // h5py: f["blocks/0/D"] is an n x m array
+//! \endcode
+//! A complex matrix (\c std::vector<std::complex<double>>) is stored as the {r,i} compound, which h5py reads as complex128.
+//! src/Calculation/Imp/SCFState.C is the production writer and reader.
+//!
+//! \par Usage: read it back
+//! \code
+//! auto opened = qchem::H5::File::Open("state.h5");     // an Outcome: a missing or foreign file is ordinary, not an error
+//! if (!opened) return Refuse(opened.Error());
+//! qchem::H5::File f = opened.TakeValue();
+//! qchem::H5::Group g = f.OpenGroup("blocks").OpenGroup("0");
+//! auto shape = g.Shape("D");                           // check it before trusting the data
+//! std::vector<double> flat = g.ReadReal("D");
+//! \endcode
+//!
+//! \par What it is not
+//! It knows no Blaze type and no physics: datasets are flat buffers plus a shape, so qcCommon stays the pure-utility leaf it is.
+//!
+//! \par Errors
+//! Every failure THROWS (the project's "throw is a marker" policy) with the path and the name, and HDF5's own stderr error stack is
+//! silenced: the thrown message is the report.  The one exception is \c File::Open, which returns an Outcome -- a missing or foreign
+//! file is the ordinary "no saved state yet" case a restarting campaign must act on, not a broken invariant.
 export module qchem.HDF5;
 import std.compat;
 export import qchem.Outcome;
@@ -21,7 +54,8 @@ export import qchem.Outcome;
 export namespace qchem::H5
 {
 
-//! \brief A group (a directory of datasets, sub-groups and attributes).  Move-only; closes itself.
+//! \brief A group: a directory of datasets, sub-groups and attributes, like a folder in the file.  Move-only; closes itself.
+//! A dataset is a flat \c std::vector (double, complex or int64) plus a shape in C order; an attribute is a scalar or a string.
 class Group
 {
 public:
@@ -40,7 +74,7 @@ public:
     std::vector<std::string> Children() const;
     //!@}
 
-    //! \name Datasets: \a data in C order, \f$\prod\f$ \a shape elements (an empty shape = a 1-D array)
+    //! \name Datasets: data in C (row-major) order, as many elements as the shape's product (an empty shape = a 1-D array)
     //!@{
     void Write(const std::string& name, const std::vector<double>&               data, std::vector<size_t> shape={});
     void Write(const std::string& name, const std::vector<std::complex<double>>& data, std::vector<size_t> shape={});

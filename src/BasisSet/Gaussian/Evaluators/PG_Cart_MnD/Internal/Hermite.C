@@ -1,4 +1,8 @@
 // File: BasisSet/Gaussian/Evaluators/PG_Cart_MnD/Internal/Hermite.C
+//! \file BasisSet/Gaussian/Evaluators/PG_Cart_MnD/Internal/Hermite.C
+//! \brief The Cartesian McMurchie-Davidson Hermite-coefficient blocks for the PG integrals, gathered into one module (the Imp stays split
+//! across Imp/Hermite1.C, Imp/Hermite2.C, Imp/Hermite3.C): Hermite1 -- 1-function Hermite expansion coefficients.
+//! \ingroup qcGaussian_BS
 //
 // The Cartesian McMurchie-Davidson Hermite-coefficient blocks for the PG integrals, gathered into one
 // module (the Imp stays split across Imp/Hermite1.C, Imp/Hermite2.C, Imp/Hermite3.C):

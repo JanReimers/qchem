@@ -1,4 +1,8 @@
 // File: Calculation/XCRungPolicy.C  How the uniform XC feed sees the completion rung's pairs: B (pairs onto L0) or C (the rung on a multiple
+//! \file Calculation/XCRungPolicy.C
+//! \brief How the uniform XC feed sees the completion rung's pairs: B (pairs onto L0) or C (the rung on a multiple of L0), a COST choice
+//! between two exact routes, made at setup.
+//! \ingroup qchem
 // of L0), a COST choice between two exact routes, made at setup.
 //
 // THE CHOICE (user ruling 2026-11-26, via the controller: "I think B and C can each be valid in certain circumstances.  I am leaning

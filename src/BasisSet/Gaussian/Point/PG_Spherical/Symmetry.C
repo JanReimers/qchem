@@ -1,4 +1,5 @@
 //! \file
+//! \ingroup qcGaussian_BS
 //! \brief Bridge from the in-house spherical-Gaussian molecular basis (PG_Spherical_MnD) to the symmetry
 //! machinery: extract the \c AoLMultiplet layout the representation/SALC builders consume -- the spherical
 //! counterpart of \c PG_Cart::ExtractAoLMultiplets.  Each LMultiplet's components are the real solid harmonics, and

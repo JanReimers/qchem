@@ -1,4 +1,8 @@
 // File: Calculation/GridAudit.C  The FIXED-D GRID AUDIT's result and its writer, shared by the facades (doc/GeometryOptimizationPlan.md
+//! \file Calculation/GridAudit.C
+//! \brief The FIXED-D GRID AUDIT's result and its writer, shared by the facades (doc/GeometryOptimizationPlan.md §14.3; lane B,
+//! 2026-11-07).
+//! \ingroup qchem
 // §14.3; lane B, 2026-11-07).
 //
 // An audit compares one run's Hamiltonian against a REFERENCE Hamiltonian built on finer grids (a finer XC mesh, finer rasters, an

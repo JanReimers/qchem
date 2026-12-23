@@ -1,4 +1,7 @@
 // File: BasisSet/DeltaFit_IBS.C  The delta (identity) v_xc fit basis over a real-space mesh.
+//! \file BasisSet/DeltaFit_IBS.C
+//! \brief The delta (identity) v_xc fit basis over a real-space mesh.
+//! \ingroup qcBasisSet
 //
 // The OTHER representation a periodic Vxc fit basis can take (PlaneWaveFit_IBS being the {G} one): the
 // delta basis, whose n_pts functions are the mesh's own delta functions.  Everything it knows is the

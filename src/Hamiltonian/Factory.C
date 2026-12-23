@@ -1,4 +1,7 @@
 // File: Hamiltonian/Factory.C Construct and return various Hamiltonian types.
+//! \file Hamiltonian/Factory.C
+//! \brief Construct and return various Hamiltonian types.
+//! \ingroup qcHamiltonian
 export module qchem.Hamiltonian.Factory;
 import std.compat;
 export import qchem.Hamiltonian.Model;   // the model vocabulary and its admission rules (split out, D-BUILD-BLAST): every builder below takes it

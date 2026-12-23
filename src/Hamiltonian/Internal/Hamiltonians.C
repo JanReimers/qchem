@@ -1,4 +1,7 @@
 // File:: Hamiltonian/Internal/Hamiltonians.C  Create fully implemented Hamiltonians
+//! \file Hamiltonian/Internal/Hamiltonians.C
+//! \brief Hamiltonian/Internal/Hamiltonians.C Create fully implemented Hamiltonians
+//! \ingroup qcHamiltonian
 export module qchem.Hamiltonian.Internal.Hamiltonians;
 import std.compat;
 import qchem.Hamiltonian.Internal.ExFunctional;   // ExFunctional (the DFT ctor's functional list)

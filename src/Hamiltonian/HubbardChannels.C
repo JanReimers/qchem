@@ -1,4 +1,8 @@
 // File: Hamiltonian/HubbardChannels.C  The +U term's PROJECTORS, as a public capability: what a linear
+//! \file Hamiltonian/HubbardChannels.C
+//! \brief The +U term's PROJECTORS, as a public capability: what a linear response PERTURBS and MEASURES (doc/LinearResponsePlan.md §2,
+//! stage R0).
+//! \ingroup qcHamiltonian
 // response PERTURBS and MEASURES (doc/LinearResponsePlan.md §2, stage R0).
 //
 // WHY A FACE HERE.  A response probe perturbs Hubbard channel J with \f$\alpha\hat P_J\f$ and measures the

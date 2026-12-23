@@ -1,4 +1,7 @@
 // File: BasisSet/G_RasterSpectralDerivative.C  A raster that can differentiate a field on its own voxels spectrally.
+//! \file BasisSet/G_RasterSpectralDerivative.C
+//! \brief A raster that can differentiate a field on its own voxels spectrally.
+//! \ingroup qcBasisSet
 //
 // The raster half of a GGA on the uniform XC grid (OpenWork §3B "GGA on the uniform grid is a missing library feature"; lane S
 // 2026-12-09, controller-approved plan R1).  A GGA needs \f$\nabla\rho\f$ at the XC points and gives back a potential with a divergence

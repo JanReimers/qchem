@@ -1,4 +1,7 @@
 // File: BasisSet/Orbital_HF_IBS.C  Interface for a Hartree-Fock (HF) Orbital Irrep Basis Set.
+//! \file BasisSet/Orbital_HF_IBS.C
+//! \brief Interface for a Hartree-Fock (HF) Orbital Irrep Basis Set.
+//! \ingroup qcBasisSet
 module;
 export module qchem.BasisSet.Orbital_HF_IBS;
 export import qchem.BasisSet.IrrepBasisSet;   // IrrepBasisSet_IDs

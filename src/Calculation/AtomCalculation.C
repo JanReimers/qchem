@@ -1,4 +1,8 @@
 // File: Calculation/AtomCalculation.C
+//! \file Calculation/AtomCalculation.C
+//! \brief qchem::AtomCalculation -- the production front door for a single-atom SCF (the atom/Dirac/PP analogue of
+//! qchem::MoleculeCalculation, which is molecule-only by deliberate design).
+//! \ingroup qchem
 //
 // qchem::AtomCalculation -- the production front door for a single-atom SCF (the atom/Dirac/PP analogue
 // of qchem::MoleculeCalculation, which is molecule-only by deliberate design).  It owns the whole object graph

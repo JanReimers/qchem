@@ -1,4 +1,7 @@
 // File: Hamiltonian.C  Interface a Hamiltonianian operator.
+//! \file Hamiltonian/Hamiltonian.C
+//! \brief Interface a Hamiltonianian operator.
+//! \ingroup qcHamiltonian
 export module qchem.Hamiltonian;
 import std.compat;
 export import qchem.ChargeDensity;

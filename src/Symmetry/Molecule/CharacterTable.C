@@ -1,4 +1,7 @@
 // File: Symmetry/CharacterTable.C  Character tables of the abelian (D2h-family) point groups.
+//! \file Symmetry/Molecule/CharacterTable.C
+//! \brief Character tables of the abelian (D2h-family) point groups.
+//! \ingroup qcSymmetry
 //
 // Stage 3 of the molecular-symmetry plan.  SCF blocking uses only the 8 abelian point groups
 // (D2h and its subgroups); their irreps are all 1-dimensional with characters +/-1, so each

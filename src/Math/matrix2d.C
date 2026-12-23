@@ -1,3 +1,5 @@
+//! \file Math/matrix2d.C
+//! \ingroup qcMath
 module;
 #include <cassert>
 export module qchem.Matrix2D;

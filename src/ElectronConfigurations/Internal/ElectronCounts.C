@@ -1,4 +1,7 @@
 // File:  ElectronConfigurations/ElectronCounts.C  Simple structure that store electron configuration counts for each l state.
+//! \file ElectronConfigurations/Internal/ElectronCounts.C
+//! \brief Simple structure that store electron configuration counts for each l state.
+//! \ingroup qcElConfig
 export module qchem.ElectronConfiguration.ElectronCounts;
 export import qchem.Symmetry.Spin;
 

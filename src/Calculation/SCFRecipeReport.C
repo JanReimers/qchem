@@ -1,4 +1,7 @@
 // File: Calculation/SCFRecipeReport.C  The run report's `scf` header -- "what recipe am I running" -- for every facade.
+//! \file Calculation/SCFRecipeReport.C
+//! \brief The run report's `scf` header -- "what recipe am I running" -- for every facade.
+//! \ingroup qchem
 //
 // Its own module (V-FACADE-PARITY, 2026-11-02): the molecular and atomic facades each built their own header (two copies of the
 // same knobs, the atom's a subset), and the solid facade filed none.  The header is a function of the SCF KNOBS, which are

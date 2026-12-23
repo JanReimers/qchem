@@ -1,4 +1,7 @@
 // File: ChargeDensity/Internal/FoldableBlock.C  A density block that can join a k-FOLD: its orbital block and its D, for one call.
+//! \file ChargeDensity/Internal/FoldableBlock.C
+//! \brief A density block that can join a k-FOLD: its orbital block and its D, for one call.
+//! \ingroup qcChargeDensity
 export module qchem.ChargeDensity.Internal.FoldableBlock;
 import std.compat;
 export import qchem.BasisSet.PairProjector;   // FoldBlockRef, FoldBlockD, PairProjector<dcmplx>

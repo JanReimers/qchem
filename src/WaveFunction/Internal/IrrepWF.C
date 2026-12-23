@@ -1,4 +1,7 @@
 // File: IrrepWF.H  Wave function for an irreducable representation.
+//! \file WaveFunction/Internal/IrrepWF.C
+//! \brief Wave function for an irreducable representation.
+//! \ingroup qcWaveFunction
 export module qchem.WaveFunction.Internal.IrrepWF;
 import std.compat;
 import qchem.WaveFunction.Types;

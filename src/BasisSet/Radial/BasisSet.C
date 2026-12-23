@@ -1,4 +1,7 @@
 // File: BasisSet/Radial/BSpline/NR/BSpline_BS_Evaluator.C BSpline Basis Set for atoms.
+//! \file BasisSet/Radial/BasisSet.C
+//! \brief BSpline Basis Set for atoms.
+//! \ingroup qcRadial_BS
 module;
 #include <cassert>
 export module qchem.BasisSet.Radial.BasisSet;

@@ -1,4 +1,8 @@
 // File: BasisSet/GradOverlap3C.C  The GRADIENT 3-centre overlap of a point (δ) fit basis: what a GGA's density gradient and its
+//! \file BasisSet/GradOverlap3C.C
+//! \brief The GRADIENT 3-centre overlap of a point (δ) fit basis: what a GGA's density gradient and its gradient term of H are contracted
+//! through (GGA stage 2, the molecular point route; GGA design note §3b).
+//! \ingroup qcBasisSet
 // gradient term of H are contracted through (GGA stage 2, the molecular point route; GGA design note §3b).
 //
 // A GGA's energy reads \f$\sigma_{\sigma\tau}=\nabla\rho_\sigma\cdot\nabla\rho_\tau\f$ at the XC points, and its KS matrix gains

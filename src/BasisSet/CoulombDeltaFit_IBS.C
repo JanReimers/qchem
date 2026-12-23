@@ -1,4 +1,7 @@
 // File: BasisSet/CoulombDeltaFit_IBS.C  A δ basis WITH its Coulomb integrals: the point set a fitted Hartree term runs on.
+//! \file BasisSet/CoulombDeltaFit_IBS.C
+//! \brief A δ basis WITH its Coulomb integrals: the point set a fitted Hartree term runs on.
+//! \ingroup qcBasisSet
 //
 // V-ONE-OF-N 3b-ii (user ruling 2026-11-08 (f), doc/Records/VOneOfN_D2Design.md §1a): 1/r12 plays two roles, and on a mesh the
 // PHYSICS one is the point set's Coulomb integrals.  A Gaussian fit basis answers it analytically (⟨ab|1/r|f⟩, ⟨f|1/r|g⟩); a plane-
