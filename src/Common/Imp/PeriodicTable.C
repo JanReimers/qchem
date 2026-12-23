@@ -166,7 +166,8 @@ PeriodicTableSaito::PeriodicTableSaito()
         }
     }
     // Read in the relativistic DHF total energies.  (The file also holds the spin-orbit split orbital eigenvalues; nothing read them, so
-    // their record and accessor went in the module review of qcCommon, 2026-12-23.)
+    // their record DHFOrbitalRecord, the accessor GetDHFOrbitals and this reader's loop over them were deleted in commit d68dd8acb
+    // (module review of qcCommon, 2026-12-23): `git show d68dd8acb` brings them back.)
     {
         std::ifstream file(common_data_dir() / "DHF_GS_Energies_rel.json");
         if (!file) throw std::runtime_error("PeriodicTable: cannot open "+(common_data_dir() / "DHF_GS_Energies_rel.json").string());
