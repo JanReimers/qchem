@@ -11,6 +11,7 @@ module;
 module qchem.SCFAccelerator.Internal.SCFAcceleratorGDM;
 import std.compat;
 import qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;
+import qchem.Diagnostics;   // gdm_angle: the stage-switch measure, printed only
 import qchem.Reporting;   // the accelerator files what it was BUILT with, one level into its builder's context
 import qchem.Blaze;
 
@@ -308,6 +309,15 @@ template <class T> bool tSCFIrrepAcceleratorGDM<T>::ComputeStep()
         for (size_t i=0;i<no;i++)
             PG(a,i) = g(a,i)/std::max(ev[a]-eo[i], itsParams.PCFloor);
 
+    // THE STAGE-SWITCH MEASURE, printed only (row "GDM direction chosen by data"; row 392's (ii): intensive, free of g and block size): the
+    // largest Newton rotation angle max_ai |F_ai|/(e_a - e_i) at the floored denominator, beside [F,D] and the frontier gap.
+    if (qchem::Diagnostics::Enabled("gdm_angle"))
+    {
+        double theta=0.0;
+        for (size_t a=0;a<nv;a++) for (size_t i=0;i<no;i++) theta=std::max(theta, std::abs(PG(a,i)));
+        DiagLine() << "[gdm_angle] occ " << no << "/" << n << (itsHavePrev ? " cont " : " FRESH ") << "FD " << itsEn << " gap " << ev[0]-eo[no-1]
+                   << " theta " << theta << std::endl;
+    }
     // (3) The transport from the last point, when a committed geodesic connects us to it (the direction model's history
     // crosses it through Transport/LastStep).  Built here, at the point, because it is a pure function of this point.
     if (itsHavePrev) itsSTr = TransportOp<T>(itsYprev,itsUgeo,itsSgeo,itsVtgeo);
