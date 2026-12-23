@@ -1704,6 +1704,8 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
         }
     }
     // A restored stage's GDM rung is armed in ao by the one rule (RestoredStartOnGDM) where the restore builds it.
+    // ...and its GDM direction by the one rule every kind shares, on the stage's KIND (a carried stage is cold: it did not restore).
+    ChooseStageGDMDirection(ao, kind==SCFStageKind::Restored, itsImp->setup->acc, t);
     // A direct minimiser rotates the occupied block into the WHOLE virtual space, which a partial eigensolve never built.
     if (itsImp->setup->opts.solid.numBands>0 && (t==T::GDM || t==T::Ladder))
         throw std::invalid_argument("solid.numBands > 0 (a partial eigensolve) beside the GDM / Ladder accelerator: a direct minimiser needs "

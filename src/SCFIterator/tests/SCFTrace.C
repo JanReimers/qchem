@@ -666,12 +666,15 @@ static size_t CheckEachGeodesicStepsT(const qchem::AcceleratorOptions& acc)
     EXPECT_GT(geodesic, 0u) << "the Ladder never took a geodesic step";
     return floorRows;
 }
-TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT)
+// Each direction model is STATED (a cold stage's default is L-BFGS since the user's ruling of 2026-12-23), so both run whatever the
+// default is.  PR-CG:
+TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT_PRCG)
 {
-    (void)CheckEachGeodesicStepsT({});
+    qchem::AcceleratorOptions acc; acc.ladder.gdm.direction=SCFAccelerators::GDMParams::Direction::PolakRibiereCG;
+    (void)CheckEachGeodesicStepsT(acc);
 }
 // ...the same run with the Ladder's GDM rung on L-BFGS reaches GDM's energy floor and commits a floor step past the model step (t 1.41,
-// [F,D] x 0.034, lane A 2026-12-23), so the floor path's own bound runs in the short tier whatever the default direction is.
+// [F,D] x 0.034, lane A 2026-12-23), so the floor path's own bound runs in the short tier.
 TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT_LBFGS)
 {
     qchem::AcceleratorOptions acc; acc.ladder.gdm.direction=SCFAccelerators::GDMParams::Direction::LBFGS;

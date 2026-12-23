@@ -264,8 +264,10 @@ SCFIterator::SeedRole CalculationImp::StartIterator(SCFIterator::SeedRole role, 
     return role;
 }
 
-std::unique_ptr<SCFAccelerators::SCFAccelerator> CalculationImp::MakeGraphAccelerator(SCFAccelerators::AcceleratorParams params)
+std::unique_ptr<SCFAccelerators::SCFAccelerator> CalculationImp::MakeGraphAccelerator(SCFAccelerators::AcceleratorParams params,
+                                                                                     const AcceleratorOptions& asked)
 {
+    ChooseStageGDMDirection(params, itsStartRestored, asked, AskedAccelerator());   // before ConsumeGDMStart: it reads the start's restore bit
     ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the start rule
     report::Row built("accelerators");
     return std::unique_ptr<SCFAccelerators::SCFAccelerator>(SCFAccelerators::Factory(AskedAccelerator(), params));
@@ -1054,6 +1056,39 @@ bool CalculationImp::RestoredStartOnGDM(bool sameGeometry, double kT)
                         "apply the smearing (Si k222 kT 0.02: 6 mHa off the cold smeared run)";
     policy::Report("RestoredStartRung", gdm ? "a Ladder enters at its GDM rung" : "a Ladder starts on its first rung", policy::Verdict::Choose, why);
     return gdm;
+}
+
+void CalculationImp::ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, bool restored, const AcceleratorOptions& asked,
+                                             SCFAccelerators::Type t)
+{
+    using GDMP=SCFAccelerators::GDMParams;
+    const GDMP::Direction direction=restored ? GDMP::Direction::PolakRibiereCG : GDMP::Direction::LBFGS;
+    const GDMP::Partition partition=GDMP::Partition::Joint;
+    auto apply=[&](std::optional<GDMP>& g, const AcceleratorOptions::GDM& stated)
+    {
+        if (!g) return;
+        if (!stated.direction) g->DirectionModel=direction;
+        if (!stated.partition) g->BlockPartition=partition;
+    };
+    apply(p.gdm, asked.gdm);
+    apply(p.ladderGdm, asked.ladder.gdm);
+    using T=SCFAccelerators::Type;
+    if (t!=T::GDM && t!=T::Ladder) return;   // no GDM in this accelerator: nothing was decided that runs
+    const AcceleratorOptions::GDM& stated=t==T::GDM ? asked.gdm : asked.ladder.gdm;
+    const std::optional<GDMP>& g=t==T::GDM ? p.gdm : p.ladderGdm;
+    if (!g) return;
+    auto name=[](GDMP::Direction d){ return d==GDMP::Direction::LBFGS ? "L-BFGS" : "PR-CG"; };
+    auto part=[](GDMP::Partition q){ return q==GDMP::Partition::Joint ? "Joint" : "PerBlock"; };
+    const std::string decided=std::string(name(g->DirectionModel))+" x "+part(g->BlockPartition)
+                             +(restored ? " (a restored stage)" : " (a cold stage)")
+                             +(stated.direction || stated.partition ? ", the stated part kept" : "");
+    const std::string why = restored
+        ? "a restored stage starts at or next to the answer, where L-BFGS's curvature pairs cost the warm restores iterations (H2O moved "
+          "restore 6 -> 8, O atom 4 -> 5) and PR-CG keeps them; user ruling 2026-12-23, option (c)"
+        : "a cold stage descends far, where L-BFGS x Joint saves iterations (short tier: 29 tests fewer, 6 more, summed 1175 -> 929; panel "
+          "33/33); user ruling 2026-12-23, option (c)";
+    policy::Report("StageGDMDirection", decided, policy::Verdict::Choose,
+                   why+(stated.direction || stated.partition ? "; a stated direction or partition always wins" : ""));
 }
 
 void CalculationImp::ArmStart(bool exact, bool sameGeometry, double kT, SCFAccelerators::Type t)

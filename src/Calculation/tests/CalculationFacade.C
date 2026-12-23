@@ -1475,6 +1475,53 @@ TEST(CalculationFacade, ASameGeometryWarmRestoreStartsTheLadderOnItsGDMRung)
     EXPECT_EQ(accelAt(rows, 2), "GDM") << "the O atom, radial 30 -> 120: a same-geometry warm restore runs GDM from iteration 2";
 }
 
+// THE STAGE'S GDM DIRECTION (user ruling 2026-12-23, option (c) "L-BFGS cold, PR-CG warm"): a COLD stage's GDM rung searches with L-BFGS x
+// Joint, a RESTORED stage's with PR-CG x Joint, each filed as policy row StageGDMDirection; a stated direction wins over either.  H2O LDA
+// on the Ladder: cold, restored at the same geometry, and cold with PR-CG stated.
+TEST(CalculationFacade, AStageGDMDirectionIsLBFGSColdAndPRCGRestoredAndAStatedOneWins)
+{
+    using SCFAccelerators::Type;
+    using GDMP=SCFAccelerators::GDMParams;
+    qchem::testsupport::ScratchDir scratch;
+    const std::string file=scratch.File("stage_gdm_direction.h5");
+    Molecule w;
+    w.Insert(Site{8, Vector3D<double>(0.0, 0.0, 0.0)});
+    w.Insert(Site{1, Vector3D<double>(0.0, 1.431, 1.107)});
+    w.Insert(Site{1, Vector3D<double>(0.0, -1.431, 1.107)});
+    const RunOptions o{.model=Model::LDA, .accelerator=Type::Ladder, .molecule={.basis="dzvp"}};
+    auto filedRow=[](const std::string& runName) -> std::string
+    {
+        std::optional<report::json> filed;
+        const auto& G=report::GlobalReport();
+        for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(runName,0)==0) filed=it.value();
+        if (!filed) return "(no run filed)";
+        const auto rows=policy::Rows(*filed, "StageGDMDirection");
+        return rows.empty() ? "(no StageGDMDirection row)" : rows.front()["decided"].get<std::string>();
+    };
+    {
+        report::Run run("stage gdm direction cold");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(w, o)).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+        calc->SaveState(file);
+    }
+    EXPECT_EQ(filedRow("stage gdm direction cold"), "L-BFGS x Joint (a cold stage)");
+    {
+        report::Run run("stage gdm direction restored");
+        auto R=MoleculeCalculation::Restart(file, MoleculeSetup::Resolve(w, o));
+        ASSERT_TRUE(R) << R.Error().details;
+        ASSERT_TRUE((*R)->IsConverged());
+    }
+    EXPECT_EQ(filedRow("stage gdm direction restored"), "PR-CG x Joint (a restored stage)");
+    {
+        AcceleratorOptions acc;
+        acc.ladder.gdm.direction=GDMP::Direction::PolakRibiereCG;
+        report::Run run("stage gdm direction stated");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(w, o, acc)).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    EXPECT_EQ(filedRow("stage gdm direction stated"), "PR-CG x Joint (a cold stage), the stated part kept");
+}
+
 // A PREPARED RESTART ARMED AT kT 0, THEN A SMEARED CONVERGE (OpenWork §3H, lane B 2026-12-16).  An atom's or a molecule's PrepareRestart
 // arms the Ladder's GDM rung at ITS params' kT (an exact resume at kT 0), and the first stage then runs on that prepared graph without
 // comparing kT: through the C++ facade, PrepareRestart's default params ({}: kT 0) under a smeared setup, or a schedule whose stage 0 is
