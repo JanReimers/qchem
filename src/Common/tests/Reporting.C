@@ -115,6 +115,28 @@ TEST(Reporting, EmptySectionsAreSkipped)
 
 // -- the sink: Begin/End keying, nesting, Depth -----------------------------
 
+// -- UpsertRow: a keyed row at the cursor, replaced in place, deduplicated (EmitFold's filing, the Reporting split R6) ----------
+TEST(Reporting, UpsertRowFilesAKeyedRowReplacesItInPlaceAndSaysWhenNothingChanged)
+{
+    ClearConsole();
+    EXPECT_TRUE(UpsertRow("folds", "site", {{"site","A"},{"reps",1}})) << "no run open: nothing filed, but the caller still prints";
+    Begin("Upsert", "2026-12-22T00:00:00");
+    {
+        Section s("builder");
+        EXPECT_TRUE (UpsertRow("folds", "site", {{"site","A"},{"reps",4}}));
+        EXPECT_TRUE (UpsertRow("folds", "site", {{"site","B"},{"reps",2}}));
+        EXPECT_FALSE(UpsertRow("folds", "site", {{"site","A"},{"reps",4}})) << "an identical row: nothing to announce";
+        EXPECT_TRUE (UpsertRow("folds", "site", {{"site","A"},{"reps",8}})) << "new numbers for a known key";
+    }
+    End();
+    const json& rows=Filed("Upsert@2026-12-22T00:00:00").at("builder").at("folds");
+    ASSERT_EQ(rows.size(), 2u) << "one row per key";
+    EXPECT_EQ(rows[0].at("site"), "A") << "first-announcement order kept";
+    EXPECT_EQ(rows[0].at("reps"), 8)   << "replaced in place";
+    EXPECT_EQ(rows[1].at("site"), "B");
+    EXPECT_EQ(ClockStamp().rfind("  [t=",0), 0u);
+}
+
 TEST(Reporting, BeginEndKeysAndFilesTheRun)
 {
     ClearConsole();
