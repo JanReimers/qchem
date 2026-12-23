@@ -1,0 +1,67 @@
+{
+ "structure": {
+  "name": "Li_bcc_QErelax",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     3.245147234498988,
+     3.245147234498988,
+     3.245147234498988
+    ],
+    [
+     -3.245147234498988,
+     3.245147234498988,
+     3.245147234498988
+    ],
+    [
+     -3.245147234498988,
+     -3.245147234498988,
+     3.245147234498988
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Li",
+    "frac": [
+     0,
+     0,
+     0
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  6,
+  6,
+  6
+ ],
+ "basis": {
+  "data": "TZV2P_MOLOPT_PBE",
+  "angular": "spherical"
+ },
+ "spin": "UnPolarized",
+ "imposeSymmetry": true,
+ "scf": {
+  "smearing": {
+   "kind": "fd",
+   "width": 0.0025
+  },
+  "NMaxIter": 200
+ },
+ "state": {
+  "save": "auto"
+ },
+ "label": "Li bcc PBE k6, FD kT 0.0025 Ha (read at sigma->0), imposed, QE relaxed cell; lane H Li basis-offset study phase 2 (2026-12-22): rung TZV2P on ONE pinned grid set (density ball densityEcut 110 Ha, Becke nR 100 L 53: TZV2P-t2's settled ball and the pilot's settled mesh; the raster oversampling x stays the pilot's at eps, ~9-10 on every phase-1 rung), eps 1e-5",
+ "accuracy": 1e-05,
+ "mesh": {
+  "cellKind": "Becke",
+  "nRadial": 100,
+  "angularDegree": 53
+ },
+ "solid": {
+  "densityEcut": 110.0
+ }
+}

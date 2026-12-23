@@ -90,6 +90,14 @@ OrthoChoice RunOrtho(const RunOptions& opts, size_t numBands=0)
     if (c.ortho==qchem::Auto) c.tol=policy::UniformOrthoFloor({opts.orthoTol, opts.orthoGapRule});
     return c;
 }
+//! THE RUN'S EIGENVALUE DROP FLOOR, stated once for every reader of S's weakest directions (the quotient range audit, the conditioning
+//! verdict's near-null readings): an Eigen / SVD ortho drops S's eigen-directions below orthoTol, so a direction there carries no level and
+//! is not judged; a PIVOTED Cholesky keeps directions far below its pivot tolerance (Li bcc q3, tol 1e-7: the defect sat at lambda ~1e-9),
+//! and Cholesky / Auto drop no eigen-directions, so their floor is 0.
+double EigenDropFloor(const RunOptions& opts)
+{
+    return (opts.ortho==qchem::Eigen || opts.ortho==qchem::SVD) ? opts.orthoTol : 0.0;
+}
 } //anon
 namespace {
 //! The occupation rule a stage's \a params state, as the iterator converts it: what the response's reference reads (lastOccupation).
@@ -1295,8 +1303,7 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
         std::optional<qchem::Hamiltonian::TermRangeAudit> outside;
         {
             qchem::report::Timed timed("setup: quotient range audit (S eigenpairs + static term quotients)");
-            const bool eigenFloor = opts.ortho==qchem::Eigen || opts.ortho==qchem::SVD;   // a pivoted Cholesky's tolerance is no eigenvalue floor
-            outside=AuditTermRanges(*BasisView(), *Ham(), eigenFloor ? opts.orthoTol : 0.0, opts.solid.quotientAllowance);
+            outside=AuditTermRanges(*BasisView(), *Ham(), EigenDropFloor(opts), opts.solid.quotientAllowance);
         }
         if (outside)
         {
@@ -1435,8 +1442,7 @@ void SolidCalculation::StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed,
         std::optional<qchem::Hamiltonian::TermRangeAudit> outside;
         {
             qchem::report::Timed timed("setup: quotient range audit at the seed (density terms' blocks)");
-            const bool eigenFloor = opts.ortho==qchem::Eigen || opts.ortho==qchem::SVD;
-            outside=AuditTermRanges(*BasisView(), *Ham(), eigenFloor ? opts.orthoTol : 0.0, opts.solid.quotientAllowance, "quotientRangeAtSeed");
+            outside=AuditTermRanges(*BasisView(), *Ham(), EigenDropFloor(opts), opts.solid.quotientAllowance, "quotientRangeAtSeed");
         }
         if (outside)
             RefuseOutOfRange(*outside, opts.solid.quotientAllowance, outside->raster==qchem::Hamiltonian::RasterRole::None
@@ -4370,16 +4376,15 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             frames.back()->SetBasisOverlap(S);
             ctx.push_back({sb.D, sb.weight, frames.back().get(), FrameDensity(sb, S, *frames.back())});
             occWeights.emplace_back(blk->GetIrrep(s), SCFAccelerators::TraceOf<dcmplx>(*ctx.back().Dframe));
-            // THE NEAR-NULL DIRECTIONS (SolidCalculation::NearNullRow): the kNearNullDirections smallest eigenpairs of S, less any the frame
-            // already dropped (a truncating ortho: no level lives there).
+            // THE NEAR-NULL DIRECTIONS (SolidCalculation::NearNullRow): the kNearNullDirections smallest eigenpairs of S ABOVE the run's
+            // eigenvalue drop floor (policy::NearNullDirections, EigenDropFloor): a direction an Eigen / SVD ortho dropped carries no level.
             NearNullChannel c{s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none", i, {}, {}, {}};
             mat_t<dcmplx> keepU(n, 0);
             if (n>0)
             {
                 hmat_t<dcmplx> Sc=S; rvec_t w; mat_t<dcmplx> V;
                 blazem::eigen(Sc, w, V);   // ascending; the columns of V
-                std::vector<size_t> ks;
-                for (size_t k=0;k<std::min(kNearNullDirections, n);k++) if (w[k]>0.0) ks.push_back(k);
+                const std::vector<size_t> ks=policy::NearNullDirections(std::span<const double>(w.data(), w.size()), kNearNullDirections, EigenDropFloor(opts));
                 keepU.resize(n, ks.size());
                 c.lambda.resize(ks.size());
                 for (size_t q=0;q<ks.size();q++) { for (size_t r=0;r<n;r++) keepU(r,q)=V(r,ks[q]); c.lambda[q]=w[ks[q]]; }
