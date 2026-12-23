@@ -225,6 +225,38 @@ void ReportFieldSpectrum(const ΔG_Map& m, const ReciprocalLattice& recip)
     std::cout<<std::endl;
 }
 
+std::shared_ptr<const qcMesh::RasterGrid> PW_Grid_Evaluator::RasterOf(const PW_Evaluator& ball, qcMesh::RasterGridRegistry& grids)
+{
+    const CellGeometry B=ball.Recip().GetCell();
+    return grids.Get(B.MakeReciprocal().GetCellMatrix(), B.GetCellMatrix(), ball.Volume(), ball.FFTGrid());
+}
+
+// The cell recovers the direct box from the reciprocal one (A = 2 pi B^-T) and formats the line: UnitCell is the one owner of
+// uniform-grid reporting.  This fit passes the role its factory constructed it with.
+void PW_Grid_Evaluator::AnnounceGrid(const std::string& role) const
+{
+    Recip().GetCell().MakeReciprocal().EmitUniformGridReport(role, FFTGrid());
+}
+
+PW_Grid_Evaluator::PW_Grid_Evaluator(const PW_Evaluator& ball, std::shared_ptr<const qcMesh::RasterGrid> grid)
+    : PW_Evaluator(ball), itsGrid(std::move(grid))
+{
+    if (!itsGrid)
+        throw std::invalid_argument("PW_Grid_Evaluator: no r-grid object was handed in (a fit is built FROM the policy layer's grid, "
+                                    "qcMesh::RasterGridRegistry; it never builds one)");
+    const ivec3_t n=FFTGrid(), g=itsGrid->FFTGrid();
+    bool sameCell = itsGrid->Volume()==Volume();
+    for (int i=0;i<3 && sameCell;i++)
+    {
+        const ivec3_t m(i==0, i==1, i==2);
+        sameCell = itsGrid->GetGCartesian(m)==GetGCartesian(m);
+    }
+    if (n!=g || !sameCell)
+        throw std::invalid_argument("PW_Grid_Evaluator: the r-grid object handed in ("+std::to_string(g.x)+"x"+std::to_string(g.y)+"x"
+                                    +std::to_string(g.z)+") is not the raster this ball requires ("+std::to_string(n.x)+"x"+std::to_string(n.y)
+                                    +"x"+std::to_string(n.z)+") on its cell"+(sameCell ? "" : " (the cell differs)"));
+}
+
 ΔG_Map PW_Grid_Evaluator::FieldCoeffs(const cvec_t& Vt) const
 {
     ΔG_Map m;

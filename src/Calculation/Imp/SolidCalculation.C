@@ -417,6 +417,10 @@ struct SolidCalculation::Imp
     //! THE POINT'S V_loc LONG MATRICES (GridOwnershipDesign S3): one per distinct V_long assembly and k-block, filled by the run's blocks and
     //! read by every basis at this point over the run's molecular basis (raised rounds, the pilot's references).  Scoped like \c kbStore.
     std::shared_ptr<BasisSet::Gaussian::LocalPPLongStore> longStore;
+    //! THE POINT'S r-GRID REGISTRY (GridOwnershipDesign S3b): one r-grid object per distinct (cell, raster), handed to the run's ladder and to
+    //! every pilot reference's (egg-box included: an r-grid reads only the cell, never the atoms), so a reference shares every raster it has
+    //! in common with the run.  Reset with the point, which bounds what it retains.
+    std::shared_ptr<qcMesh::RasterGridRegistry> rasterGrids;
     //! The point's +U set for \a hubbard (null on the site-LMultiplet route or with no +U): the kept one while it is the set they make, else built.
     std::shared_ptr<const BasisSet::GaussianAtomCentredSet> HubbardSetFor(const std::vector<qchem::Hamiltonian::HubbardManifold>& hubbard);
     //! The point's periodic A1 set (empty unless xc.fit Auxiliary), built on the first ask at this point.
@@ -870,6 +874,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         itsImp->a1Set.reset();
         itsImp->kbStore.reset();
         itsImp->longStore.reset();
+        itsImp->rasterGrids.reset();
     }
     itsImp->mol         = mol;
     const SolidSetup&       S    = *itsImp->setup;
@@ -887,10 +892,11 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
     // build, the Hamiltonian ctor's non-mesh half, the seed and the ortho landed in no bucket at all.  That
     // was ~48 s of a 119 s threaded MnO run, i.e. the largest non-scaling block in it, and unnamed.  Labels
     // match the GPW_SCF harness's so the two paths' ledgers read the same.
+    if (!itsImp->rasterGrids) itsImp->rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>();   // the point's (S3b); a raised round keeps it
     if (S.planeWave)
     {
         qchem::report::Timed timed("setup: PW basis build");
-        AdoptBasis(std::unique_ptr<BasisSet::Complex_BS>(L3::Factory(L3::Type::PW, lat, opts.solid.planeWaveEcut, S.spins)));   // {} unless a magnetic imposition
+        AdoptBasis(std::unique_ptr<BasisSet::Complex_BS>(L3::Factory(L3::Type::PW, lat, opts.solid.planeWaveEcut, itsImp->rasterGrids, S.spins)));   // {} unless a magnetic imposition
         itsImp->meshMaker=MakeMeshMaker(lat.GetUnitCell());
         itsImp->symmetry =std::make_shared<const qcMesh::NoSymmetry>();
         std::cout<<"["<<Tag()<<" run] plane-wave orbital basis: Ecut "<<opts.solid.planeWaveEcut<<" Ha, "
@@ -910,6 +916,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
             .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroupW = S.subgroupW, .subgroupName = S.subgroupName, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = tol,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), tol.densityEps), .streamFold = S.policy.StreamFold()};
+        p.rasterGrids=itsImp->rasterGrids;
         // POLICY RunRastersAndTablesMemory before the ladder (a lower bound: no blocks yet), so its G spheres are never built for a run that cannot fit.
         ResolveGpwPoint(lat, mol, *S.pp, p, opts.solid.xcRungFeed, S.xcFitOnRaster, [&](const BasisSet::Gaussian::RasterLadderSizes& z)
         {
@@ -1029,7 +1036,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
 // GPW block at Gamma -- its analytic lattice-summed overlap and image-summed point values are the fit space's (ChargeDensity's
 // GaussianFitSpace).  Built HERE, the run's concrete wiring: the Hamiltonian library does not link the Gaussian factories, and the complex
 // lineage's fit-basis factory cannot return a real fit without changing a tier-1 hub (controller 2026-11-15).  Empty unless xc.fit Auxiliary.
-static ChargeDensity::LatticeSummedSet PeriodicA1Set(const RunOptions& o, const Structure& st)
+static ChargeDensity::LatticeSummedSet PeriodicA1Set(const RunOptions& o, const Structure& st, std::shared_ptr<qcMesh::RasterGridRegistry> grids)
 {
     if (o.vxcFit!=Hamiltonian::VxcFit::Auxiliary) return {};
     const auto& cell=RequireFace<UnitCell>(st, "SolidCalculation PeriodicA1Set", "the solid's structure");   // the facade's concrete wiring: a solid's structure IS its cell
@@ -1044,7 +1051,7 @@ static ChargeDensity::LatticeSummedSet PeriodicA1Set(const RunOptions& o, const 
     // The block is summed over THIS cell's lattice, so a fit space over it forces what the A1 family forces in the cell's frame (T(cell),
     // BasisSet::Forces) -- issued here, where the cell is concrete.
     return {std::make_shared<const BasisSet::Gaussian::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1),
-                                                                          ivec3_t(0,0,0), a1mol, 0.0),
+                                                                          ivec3_t(0,0,0), a1mol, std::move(grids), 0.0),   // no density tier: no raster
             BasisSet::Forces(Hamiltonian::VxcFit::Auxiliary, Symmetry::Frame{.lattice=cell.GetCellMatrix(), .centre={}}).Value()};
 }
 
@@ -1061,7 +1068,7 @@ ChargeDensity::LatticeSummedSet SolidCalculation::Imp::A1SetFor(const RunOptions
 {
     if (!a1Set)
     {
-        a1Set=PeriodicA1Set(o, *st);
+        a1Set=PeriodicA1Set(o, *st, rasterGrids);
         if (a1Set->set) pilotCost.a1SetBuilds++;
     }
     return *a1Set;
@@ -2706,7 +2713,7 @@ BasisSet::Gaussian::RasterExponents SolidCalculation::Imp::DeliveredAtBall(doubl
     if (autoBall) in.cutoffFactor*=ballScale; else in.densityEcut*=ballScale;
     const std::shared_ptr<const Structure> held=lat->GetStructure();
     const double ppSharpness=G::LocalPPSharpness(*held, *Pseudopotential::MakeMultiSpeciesLocal(setup->pp->Species(*held), setup->pp->Functional()));
-    return G::MakeRasterLadder(lat->GetUnitCell(), *mol, in, ppSharpness)->DeliveredRasterExponents();
+    return G::MakeRasterLadder(lat->GetUnitCell(), *mol, in, rasterGrids, ppSharpness)->DeliveredRasterExponents();
 }
 
 namespace {
@@ -3003,6 +3010,7 @@ SolidCalculation::RasterPilotCost  SolidCalculation::PilotCost() const
     RasterPilotCost c=itsImp->pilotCost;
     c.phiBuilds=itsImp->retiredPhiBuilds; c.gradBuilds=itsImp->retiredGradBuilds; c.imageBuilds=itsImp->retiredImageBuilds;
     if (itsImp->longStore) {c.vlocLongBuilds=itsImp->longStore->Builds(); c.vlocLongAsks=itsImp->longStore->Asks();}
+    if (itsImp->rasterGrids) {c.rasterGridBuilds=itsImp->rasterGrids->Builds(); c.rasterGridAsks=itsImp->rasterGrids->Asks();}
     for (const auto& e : itsImp->xcPoints)
     { c.phiBuilds+=e.store->PhiBuilds(); c.gradBuilds+=e.store->GradBuilds(); c.imageBuilds+=e.store->ImageBuilds(); }
     for (const auto& w : itsImp->retiredPhiStores) if (!w.expired()) c.retiredPhiStoresAlive++;
@@ -4277,6 +4285,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
             .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroupW = S.subgroupW, .subgroupName = S.subgroupName, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), raster.densityEps), .streamFold = S.policy.StreamFold()};
+        p.rasterGrids=itsImp->rasterGrids;   // the point's r-grid objects (S3b): any reference, the egg-box included, on the run's cell
         ResolveGpwPoint(latRef, molRef, *S.pp, p, S.opts.solid.xcRungFeed, S.xcFitOnRaster);   // the reference's own ladder (its rasters / ball differ), sized for the same PP
         ladderRef=p.ladder;
         const auto makerRef=MakeMeshMaker(latRef.GetUnitCell());
@@ -4313,7 +4322,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         hamRef=qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.Ne), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, *p.imposition,
                                                  routeRef,
                                                  itsImp->hubbard,
-                                                 S.Functional(), eggBox ? PeriodicA1Set(opts, *stRef) : itsImp->A1SetFor(opts),
+                                                 S.Functional(), eggBox ? PeriodicA1Set(opts, *stRef, itsImp->rasterGrids) : itsImp->A1SetFor(opts),
                                                  {.xcQuadrature = ptsRef.quadrature, .hubbardSet = eggBox ? nullptr : itsImp->HubbardSetFor(itsImp->hubbard)},
                                                  PointDispersion(S, latRef)).hamiltonian;   // a fixed-D reference reads no +U handle
     }

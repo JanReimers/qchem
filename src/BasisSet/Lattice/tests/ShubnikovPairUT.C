@@ -49,6 +49,8 @@ struct Fixture
                 BasisSet::Gaussian::Factory(BasisSetData::VALENCE_LOWQ_VA, &cell)));
         lat=std::make_unique<Lattice_3D>(cell, ivec3_t(1,1,1));
         BasisSet::Lattice::GPWParams p;
+    p.rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>();
+        p.rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>();
         p.densityEcut=20.0; p.imposeSymmetry=true; p.siteSpins={1,-1};
         bs.reset(BasisSet::Lattice::GPWFactory(*lat, mol, MakeMeshMaker(lat->GetUnitCell()), p));
     }
@@ -135,6 +137,7 @@ TEST(ShubnikovPair, AFreeRunIsLeftAlone)
 {
     Fixture f;
     BasisSet::Lattice::GPWParams p;
+    p.rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>();
     p.densityEcut=20.0; p.siteSpins={1,-1};                       // decorated but NOT imposed
     std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::GPWFactory(*f.lat, f.mol, MakeMeshMaker(f.lat->GetUnitCell()), p));
     const size_t n=f.Block().GetNumFunctions();
@@ -151,7 +154,7 @@ namespace
 std::unique_ptr<BasisSet::Complex_BS> PWBasis(const Fixture& f, const std::vector<int>& siteSpins)
 {
     // Ecut 3 Ha on the 6 bohr cube: ~60 waves, enough that a random D has real-space structure at every test point.
-    return std::unique_ptr<BasisSet::Complex_BS>(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, *f.lat, 3.0, siteSpins));
+    return std::unique_ptr<BasisSet::Complex_BS>(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, *f.lat, 3.0, std::make_shared<qcMesh::RasterGridRegistry>(), siteSpins));
 }
 } // namespace
 

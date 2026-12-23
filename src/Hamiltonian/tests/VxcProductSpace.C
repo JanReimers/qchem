@@ -215,7 +215,7 @@ std::optional<Symmetry::GroupPtr> BuiltFitForces(Kind k, const std::shared_ptr<c
                                                       Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0))).Forces();
             }
             Lattice_3D lat(*cell, ivec3_t(1,1,1));
-            std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, 4.0));
+            std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
             std::unique_ptr<const BasisSet::cFIT_SF_ABS> fit(bs->CreateVxcFitBasisSet(st.get(), f, {}));
             return fit->Forces();
         }
@@ -349,8 +349,8 @@ TEST(VxcProductSpace, TheProductionsBuildTheOneTerm)
         const qcMesh::MeshParams mesh=PointsFor(points);
         ASSERT_TRUE(Hamiltonian::AdmitVxc(cell, fit, mesh)) << name;
         std::unique_ptr<BasisSet::Complex_BS> bs(orbitals==Orbitals::GPW
-            ? BasisSet::Lattice::GPWFactory(lat, mol, MakeMeshMaker(lat.GetUnitCell()), {.densityEcut=8.0})
-            : BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, 4.0));
+            ? BasisSet::Lattice::GPWFactory(lat, mol, MakeMeshMaker(lat.GetUnitCell()), {.densityEcut=8.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()})
+            : BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
         Hamiltonian::CoulombFitSlot<dcmplx> coulombFit;
         // What the solid facade hands: the cell's maker, and the GPW basis's imposition as the source (none on plane waves).
         const qcMesh::NoSymmetry none;
@@ -393,7 +393,7 @@ TEST(VxcProductSpace, EveryFitClassForcesTheGroupItImposesInItsOwnFrame)
         const double a=8.0;
         UnitCell cell(a); cell.AddAtom(14, {0.5,0.5,0.5});
         Lattice_3D lat(cell, ivec3_t(1,1,1));
-        std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, 4.0));
+        std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, 4.0, std::make_shared<qcMesh::RasterGridRegistry>()));
         std::unique_ptr<const BasisSet::cFIT_SF_ABS> pw(bs->CreateVxcFitBasisSet(&cell, VxcFit::PlaneWave, {}));
         const auto H=pw->Forces();
         EXPECT_TRUE (H->Contains(Generator::Translations(cell.GetCellMatrix())));
@@ -451,7 +451,7 @@ SamplerPair SampleBoth(double densityEcut, double rasterX)
         BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell, BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     BasisSet::Gaussian::GPWTolerances tol;
     tol.rasterX=tol.vlocRasterX=tol.xcRasterX=rasterX;
-    BasisSet::Gaussian::tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, densityEcut,
+    BasisSet::Gaussian::tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), densityEcut,
                                             BasisSet::Gaussian::CellImages::Periodic, 2.0, 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, tol);
 
     // Two electrons spread over the block's first two functions: a density with structure, not one Gaussian
@@ -517,7 +517,7 @@ TEST(VxcProductSpace, ThePlaneWaveBallAtBeckePointsOverGPWOrbitalsIsRefused)
     std::shared_ptr<const Structure> st=cell.Clone();
     std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(
         BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell, BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-    BasisSet::Gaussian::tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, 12.0,
+    BasisSet::Gaussian::tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 12.0,
                                             BasisSet::Gaussian::CellImages::Periodic, 2.0, 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, {});
     const qcMesh::MeshParams becke=qcMesh::BeckeXCParams(30, -1.0, 11);
     BasisSet::FitQuadrature quad=MeshMakerFor(*st)->Make(becke, qcMesh::NoSymmetry());
@@ -594,11 +594,11 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         std::shared_ptr<const Structure> st=cell.Clone();
         std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(
             BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell, BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-        BasisSet::Gaussian::tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, 12.0,
+        BasisSet::Gaussian::tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 12.0,
                                                 BasisSet::Gaussian::CellImages::Periodic, 2.0, 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, {});
         std::shared_ptr<const BasisSet::Real_BS> a1mol(BasisSet::Gaussian::FactoryFromFile("A1_exch.bsd", &cell));
         auto a1=std::make_shared<const BasisSet::Gaussian::tGPW_IBS<double>>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell),
-                                                                               ivec3_t(1,1,1), ivec3_t(0,0,0), a1mol, 0.0);
+                                                                               ivec3_t(1,1,1), ivec3_t(0,0,0), a1mol, std::make_shared<qcMesh::RasterGridRegistry>(), 0.0);
         const size_t n=cx.GetNumFunctions();
         chmat_t D(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)= i==j ? dcmplx(4.0/double(n),0.0) : dcmplx(0.004*((3*i+5*j)%7)-0.012, 0.0);
@@ -609,7 +609,7 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         {   // THE PAIR RASTER at a raster that resolves every pair: measured 2026-11-15, its rho sits 3.9e-3 / 3.2e-3 (relative, at the nucleus)
             // from pointwise rho[D] at densityEcut 12 / 24 and 4.4e-10 at 48 -- grid convergence of the raster, not a fit (doc/OpenWork.md row
             // "the GPW pair raster's rho at the nuclei"), so the certificate is checked where the raster is converged.
-            BasisSet::Gaussian::tGPW_IBS<dcmplx> fine(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, 48.0,
+            BasisSet::Gaussian::tGPW_IBS<dcmplx> fine(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 48.0,
                                                       BasisSet::Gaussian::CellImages::Periodic, 2.0, 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, {});
             auto cdFine=std::make_unique<tBlocked_CD<dcmplx>>();
             cdFine->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &fine, ReadOnly<hmat_t<dcmplx>>(fine.MakeOverlap()), fine.GetIrrep(Spin::None))), fine.GetIrrep(Spin::None));
@@ -639,12 +639,13 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         const Irrep irr=pw.GetIrrep(Spin::None);
         auto cd=std::make_unique<tBlocked_CD<dcmplx>>();
         cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr)), irr);
-        std::shared_ptr<const BasisSet::cFIT_SF_ABS> ball(pw.CreateVxcFitBasisSet(st.get(), {}));
+        qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+        std::shared_ptr<const BasisSet::cFIT_SF_ABS> ball(pw.CreateVxcFitBasisSet(st.get(), {.rasterGrids=&ownGrids}));
         add("PW orbitals: ball raster", *MakeDensitySampler(ball, {}), cd.get(),
             dynamic_cast<const BasisSet::G_RasterTransform&>(*ball).Sample(*cd));
         const qcMesh::MeshParams becke=qcMesh::BeckeXCParams(30, -1.0, 11);
         BasisSet::FitQuadrature quad=MeshMakerFor(*st)->Make(becke, qcMesh::NoSymmetry());
-        std::shared_ptr<const BasisSet::cFIT_SF_ABS> ballBecke(pw.CreateVxcFitBasisSet(st.get(), {.cutoffFactor=becke.relCutoff}));
+        std::shared_ptr<const BasisSet::cFIT_SF_ABS> ballBecke(pw.CreateVxcFitBasisSet(st.get(), {.cutoffFactor=becke.relCutoff, .rasterGrids=&ownGrids}));
         add("PW orbitals: ball at Becke", *MakeDensitySampler(ballBecke, quad), cd.get(), RhoDAt(*cd, quad));
     }
 
@@ -689,7 +690,7 @@ TEST(VxcProductSpace, ThePairRastersInterpolationPumpedThroughVxcIsBoundedAndCon
     double δE48=1.0;
     for (double ecut : {12.0, 24.0, 48.0})
     {
-        BasisSet::Gaussian::tGPW_IBS<dcmplx> bs(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, ecut,
+        BasisSet::Gaussian::tGPW_IBS<dcmplx> bs(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), ecut,
                                                 BasisSet::Gaussian::CellImages::Periodic, 2.0, 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, {});
         const size_t n=bs.GetNumFunctions();
         chmat_t D(n);
@@ -795,7 +796,7 @@ TEST(VxcProductSpace, DeltaSinglesAreTheirEnergysDerivativeOnEveryGridKind)
         UnitCell cell(8.0); cell.AddAtom(14, {0.5,0.5,0.5});
         std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(
             BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell, BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-        BasisSet::Gaussian::tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, 12.0,
+        BasisSet::Gaussian::tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 12.0,
                                                 BasisSet::Gaussian::CellImages::Periodic, 2.0, 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, {});
         BasisSet::FitQuadrature quad=MakeMeshMaker(cell)->Make(qcMesh::MeshParams{.nUniform=16, .cellKind=UnitCellKind::Uniform}, qcMesh::NoSymmetry());
         auto delta=std::make_shared<const BasisSet::DeltaFit_IBS<dcmplx>>(std::make_shared<::qchem::BasisSet::BasisCache>(), quad,

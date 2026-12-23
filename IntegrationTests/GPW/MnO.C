@@ -121,7 +121,8 @@ TEST(GPW_MnO, Γ_Pol_SeedMirror)
     // The seed the run actually uses: PolarizedSeedCD over this cell, with the IonicSAD targets
     // (Mn2+ => 5 of the q7 valence, O2- => 8 of the q6).  Built directly -- no SCF, no Hamiltonian.
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {}));
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {.rasterGrids=&ownGrids}));
     const std::vector<int> ionic{5,5,8,8};   // per site: Mn2+ Mn2+ O2- O2-
     qchem::ChargeDensity::PolarizedSeedCD seedCD(fb, cell, kMnQ7, ionic);
     const auto* up=seedCD.GetChannel(Spin::Up);
@@ -227,7 +228,8 @@ TEST(GPW_MnO, Γ_Becke_Pol_SeedVxcMirror)
 
     // The seed the run uses (identical to GPW_MnO.Γ_Pol_SeedMirror).
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {}));
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {.rasterGrids=&ownGrids}));
     const std::vector<int> ionic{5,5,8,8};   // per site: Mn2+ Mn2+ O2- O2-
     qchem::ChargeDensity::PolarizedSeedCD seedCD(fb, cell, kMnQ7, ionic);
 
@@ -360,7 +362,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
 
     // The magnetically IMPOSED GPW basis (coarse everything: this gate tests symmetry, not accuracy).
     std::unique_ptr<Complex_BS> bs(L3::GPWFactory(lat, MakeBasisLowQ(cell, BasisSetData::VALENCE_LOWQ_SR), MakeMeshMaker(lat.GetUnitCell()),
-        L3::GPWParams{.densityEcut=8.0, .imposeSymmetry=true, .siteSpins=spins}));
+        L3::GPWParams{.densityEcut=8.0, .imposeSymmetry=true, .siteSpins=spins, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()}));
     BasisSet::FitQuadrature q = MakeMeshMaker(lat.GetUnitCell())->Make(qcMesh::BeckeXCParams(20, -1.0, 11), dynamic_cast<const qcMesh::SymmetrySource&>(*bs->GetImposition()));
     ASSERT_EQ(q.NumSpinOps(), 24u) << "the Shubnikov group of the AFM-II cell has 24 ops (12+12)";
     size_t nFlip=0; for (auto s : q.GetSpinOps()) if (s==Symmetry::SpinAction::Flip) nFlip++;
@@ -369,7 +371,8 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
 
     // The seed (the same PolarizedSeedCD the run uses), through the engine's channel-pair projector.
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {}));
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&cell, {.rasterGrids=&ownGrids}));
     const std::vector<int> ionic{5,5,8,8};   // per site: Mn2+ Mn2+ O2- O2-
     PolarizedSeedCD seedCD(fb, cell, kMnQ7, ionic);
 
@@ -433,12 +436,13 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedReadsTheStatedOrdering)
     Lattice_3D lat(spinless, ivec3_t(1,1,1));
     auto st=lat.GetStructure();
     std::unique_ptr<Complex_BS> bs(L3::GPWFactory(lat, MakeBasisLowQ(spinless, BasisSetData::VALENCE_LOWQ_SR), MakeMeshMaker(lat.GetUnitCell()),
-        L3::GPWParams{.densityEcut=8.0, .imposeSymmetry=true, .siteSpins=stated}));
+        L3::GPWParams{.densityEcut=8.0, .imposeSymmetry=true, .siteSpins=stated, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()}));
     BasisSet::FitQuadrature q = MakeMeshMaker(lat.GetUnitCell())->Make(qcMesh::BeckeXCParams(20, -1.0, 11), dynamic_cast<const qcMesh::SymmetrySource&>(*bs->GetImposition()));
     ASSERT_EQ(q.NumSpinOps(), 24u) << "the stated ordering imposes the Shubnikov group whatever the cell's own spins";
 
     qchem::BasisSet::PlaneWave::PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
-    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&spinless, {}));
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(&spinless, {.rasterGrids=&ownGrids}));
     const std::vector<int> ionic{5,5,8,8};   // Mn2+ Mn2+ O2- O2- (O2- is closed: no moment either way)
     SeedKey key=kMnQ7; key.siteSpins=stated;
     auto engine=SinglesEngineOver(q);

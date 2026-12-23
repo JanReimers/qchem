@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS;
+import qchem.Mesh.RasterGrid;   // qcMesh::RasterGridRegistry: the test is its own point (S3b)
 import qchem.BasisSet.Orbital_1E_IBS;        // the derivative methods on the 1E faces (GeometryOptimizationPlan §13.2)
 import qchem.BasisSet.Orbital_PP_IBS;        // the species-field / projector pullbacks (the structure-factor force)
 import qchem.Structure;                       // Molecule, Site (the atoms a pullback is sized to)
@@ -524,7 +525,8 @@ TEST_F(PlaneWaveTests, FitBasisAnswersPoissonKernelAndVolume)
     UnitCell cell(a);
     Lattice_3D lat(cell,ivec3_t(1,1,1));
     PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(),ivec3_t(1,1,1),ivec3_t(0,0,0),5.0);
-    std::unique_ptr<const BasisSet::cFIT_CD_ABS> fit(pw.CreateCDFitBasisSet(nullptr, {}));
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+    std::unique_ptr<const BasisSet::cFIT_CD_ABS> fit(pw.CreateCDFitBasisSet(nullptr, {.rasterGrids=&ownGrids}));
 
     auto* pk=dynamic_cast<const BasisSet::G_PoissonKernel*>(fit.get());
     ASSERT_TRUE(pk) << "the CD fit basis must carry the Poisson-kernel seam (the plane-wave density fitter asks it)";

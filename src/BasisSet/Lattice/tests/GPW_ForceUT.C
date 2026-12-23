@@ -76,7 +76,7 @@ std::shared_ptr<const Real_BS> Mol(const Structure& st)
 }
 std::unique_ptr<GPW_IBS> Block(const UnitCell& cell)
 {
-    return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), kMesh, kIndex, Mol(cell), /*densityEcut*/6.0);
+    return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), kMesh, kIndex, Mol(cell), std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0);
 }
 chmat_t RandomHermitian(size_t n)
 {
@@ -304,7 +304,7 @@ TEST(GPW_Force, ABlockOverTheRunsMolecularBasisReadsTheRunsKBMatricesFromTheStor
     auto block=[&](double ecut, std::shared_ptr<BasisSet::Gaussian::SeparablePPStore> s)
     {
         return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol,
-                                         BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=ecut}),
+                                         BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=ecut}, std::make_shared<qcMesh::RasterGridRegistry>()),
                                          BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
                                          nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{}, s);
     };
@@ -345,7 +345,7 @@ TEST(GPW_Force, AStoredLocalPPLongMatrixIsSharedByContentAndIsTheOneABlockBuilds
     auto block=[&](double ecut, std::shared_ptr<BasisSet::Gaussian::LocalPPLongStore> s)
     {
         return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol,
-                                         BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=ecut}),
+                                         BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=ecut}, std::make_shared<qcMesh::RasterGridRegistry>()),
                                          BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
                                          nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{},
                                          nullptr, s);

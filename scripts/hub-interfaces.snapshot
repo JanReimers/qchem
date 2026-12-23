@@ -904,6 +904,7 @@ namespace qchem::BasisSet {
         const FitQuadrature* quad = nullptr;
         double cutoffFactor = 1.0;
         PhiTableInputs phiTables = {};
+        qcMesh::RasterGridRegistry* rasterGrids = nullptr;
     };
     Outcome<Symmetry::GroupPtr,std::string> Forces(VxcFit fit, const Symmetry::Frame& frame);
 }

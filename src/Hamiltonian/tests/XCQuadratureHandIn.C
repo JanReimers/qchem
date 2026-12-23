@@ -42,7 +42,7 @@ void BuildOn(const UnitCell& cell, const qcMesh::MeshParams& mesh, const Hamilto
     std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(
         BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell, BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     const auto maker=MakeMeshMaker(lat.GetUnitCell());
-    std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::GPWFactory(lat, mol, maker, {.densityEcut=8.0}));
+    std::unique_ptr<BasisSet::Complex_BS> bs(BasisSet::Lattice::GPWFactory(lat, mol, maker, {.densityEcut=8.0, .rasterGrids=std::make_shared<qcMesh::RasterGridRegistry>()}));
     Hamiltonian::CoulombFitSlot<dcmplx> coulombFit;
     const qcMesh::NoSymmetry none;
     std::unique_ptr<Hamiltonian::cHamiltonian> ham(Hamiltonian::Factory(SpinGroup::UnPolarized, lat.GetStructure(), bs.get(), coulombFit, 4.0,

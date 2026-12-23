@@ -56,15 +56,17 @@ using Pseudopotential::GTH_PP;
 qchem::Hamiltonian::Vee_Fit<dcmplx>* NewPWHartree(const PlaneWave_IBS& pw)
 {
     // The periodic Hartree term is the first-order fitted term on the plane-wave density fitter (V-ONE-OF-N 3b).
-    std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr, {}));
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
+    std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr, {.rasterGrids=&ownGrids}));
     return new qchem::Hamiltonian::Vee_Fit<dcmplx>(qchem::Fitting::MakeGSpaceDensityFitter(fb), 0.0, fb);
 }
 // The XC term takes a QUADRATURE, and MakeDensitySampler reads off the strategy the fit basis supports --
 // here a plane-wave (raster) basis, so the pair/collocation one.
 qchem::Hamiltonian::cVxc_DFT* NewPWXC(const PlaneWave_IBS& pw, const qchem::Hamiltonian::cVxc_DFT::xc_t& xc)
 {
+    qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
     return new qchem::Hamiltonian::cVxc_DFT(xc, qchem::ChargeDensity::MakeDensitySampler(
-        qchem::ChargeDensity::fitbasis_t(pw.CreateVxcFitBasisSet(nullptr, {}))), SpinGroup::UnPolarized);
+        qchem::ChargeDensity::fitbasis_t(pw.CreateVxcFitBasisSet(nullptr, {.rasterGrids=&ownGrids}))), SpinGroup::UnPolarized);
 }
 
 //! Evaluate v_xc(rho(r)) on the uniform grid (returns the field + its coordinates \a rf), and by
@@ -338,7 +340,7 @@ FwResult RunFrameworkGamma(const Lattice_3D& lat, double Ecut, int Nelec,
                            const qchem::ChargeDensity::SeedKey& seedKey={})   // per-Z PP variant: a species with two in the seed library must name one
 {
     namespace L3=BasisSet::Lattice;
-    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, Ecut));
+    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, Ecut, std::make_shared<qcMesh::RasterGridRegistry>()));
     qchem::Hamiltonian::CoulombFitSlot<dcmplx> coulombFit;   // the run's Coulomb-fit slot lives beside its basis (S2b)
     qchem::Hamiltonian::cHamiltonian* ham=mkHam(bs.get(), coulombFit);   // build the Ham WITH the basis (fit-basis seam)
     std::unique_ptr<qchem::Hamiltonian::cHamiltonian> hamOwner(ham);   // R2.22: the iterator borrows; this scope owns
