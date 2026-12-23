@@ -37,10 +37,10 @@ ConditioningDecision JudgeConditioning(const ConditioningInputs& in)
                            kind, r.maxShift, r.lambda, r.where.empty() ? std::string("-") : r.where, r.weyl, r.occShift);
     };
     const std::string readings=reading("alias (x + 8)", in.alias)+"; "+reading("density ball", in.ball);
-    const qchem::report::json detail={{"alias",{{"maxShift",in.alias.maxShift},{"occShift",in.alias.occShift},{"lambda",in.alias.lambda},{"weyl",in.alias.weyl},{"where",in.alias.where}}},
+    const qchem::report::json detail=qchem::report::WithUnits({{"alias",{{"maxShift",in.alias.maxShift},{"occShift",in.alias.occShift},{"lambda",in.alias.lambda},{"weyl",in.alias.weyl},{"where",in.alias.where}}},
                                       {"ball",{{"maxShift",in.ball.maxShift},{"occShift",in.ball.occShift},{"lambda",in.ball.lambda},{"weyl",in.ball.weyl},{"where",in.ball.where}}},
                                       {"frontier",in.frontier},{"smeared",in.smeared},{"limit",limit},{"margin",kConditioningStabilityMargin},{"target",in.target},
-                                      {"xRun",in.xRun},{"lambdaMin",in.lambdaMin}};
+                                      {"xRun",in.xRun},{"lambdaMin",in.lambdaMin}}, {{"lambdaMin",{"",3}}});
     if (aliasBreach || aliasMiss)
     {
         const double want = aliasBreach ? PredictConditioningRaster(in.alias.maxShift, in.xRun, limit, in.before) : in.xRun+kConditioningPlateauStep;
@@ -100,8 +100,8 @@ std::string JudgeStatedRasterOnFailure(const NearNullReading& r5, const NearNull
         frontier>0.0 ? std::format(", against {} {:.3e} Ha / {}", smeared ? "the smearing width" : "the gap", frontier, kConditioningStabilityMargin) : std::string(),
         want, want);
     Report("ConditioningVerdict", "REFUSE: the stated rasters cannot hold the basis's near-null directions", Verdict::Refuse, why, std::nullopt,
-           qchem::report::json{{"x",x},{"shiftAt5",r5.maxShift},{"shiftAt10",r10.maxShift},{"lambda",r10.lambda},{"lambdaMin",lambdaMin},
-                               {"weyl",r10.weyl},{"frontier",frontier},{"predictedX",want}});
+           qchem::report::WithUnits({{"x",x},{"shiftAt5",r5.maxShift},{"shiftAt10",r10.maxShift},{"lambda",r10.lambda},{"lambdaMin",lambdaMin},
+                                     {"weyl",r10.weyl},{"frontier",frontier},{"predictedX",want}}, {{"lambdaMin",{"",3}}}));
     return "policy ConditioningVerdict: the stated rasters cannot hold the basis's near-null directions -- "+why;
 }
 

@@ -74,8 +74,9 @@ void ReportOrthoDropFloor(const OrthoChoice& choice, const OrthoFloorInputs& in,
             const double k=kept.contains(g) ? kept.at(g) : 0.0;
             keptMin=qchem::NanMin(keptMin, k);
             if (m<n) {dropped+=n-m; ++droppingBlocks;}
-            blocks.push_back({{"block",g.Label()},{"n",(long)n},{"kept",(long)m},{"lambdaMinFloor",choice.TolFor(g)},{"keptLambdaMin",k},
-                              {"lambdaMin",frames.Spectrum().Of<U>(g).Eigenvalues().size()>0 ? frames.Spectrum().Of<U>(g).Eigenvalues()[0] : 0.0}});
+            blocks.push_back(qchem::report::WithUnits({{"block",g.Label()},{"n",(long)n},{"kept",(long)m},{"lambdaMinFloor",choice.TolFor(g)},{"keptLambdaMin",k},
+                              {"lambdaMin",frames.Spectrum().Of<U>(g).Eigenvalues().size()>0 ? frames.Spectrum().Of<U>(g).Eigenvalues()[0] : 0.0}},
+                              {{"lambdaMin",{"",3}}}));
         }
     };
     walk.template operator()<double>();

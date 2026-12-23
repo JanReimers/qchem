@@ -21,6 +21,7 @@ std::shared_ptr<const NearNullSubspace> NearNullTrace(const Blocked_LASolver& fr
         return nn;
     }
     detail["lambdaMin"]=nn->LambdaMin();
+    qchem::report::AddUnit(detail, "lambdaMin", {"",3});   // the display precision travels with the value (Reporting R4)
     Report("NearNullTrace", std::format("nnW column: {} overlap directions below {:.0e}, lambda_min {:.2e}", n, kNearNullTraceLambda,
                                         nn->LambdaMin()), Verdict::Choose,
            std::format("the nnW column is the largest weight, in S's directions below the near-null level {:.0e} (EMPIRICAL kNearNullTraceLambda: "

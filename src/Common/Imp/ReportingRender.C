@@ -23,6 +23,8 @@ namespace qchem::report {
 //============================================================================
 namespace {
 
+struct FormatHint { std::string unit; int precision = 6; bool fixed = false; };  //!< fixed => decimal places, not sig-figs
+
 bool isScalar(const json& v)                       // primitive leaf, or a flat list of them
 {
     if (v.is_primitive()) return true;
@@ -48,9 +50,24 @@ std::string fmtOne(const json& v, const FormatHint& h)
     return v.dump();
 }
 
-std::string fmtScalar(const std::string& field, const json& v, bool withUnit)
+// THE UNITS A NODE CARRIES (R4, user ruling 2026-12-23 "Carried with value"): the writer filed them in the node's sidecar (Set with a
+// Unit, AddUnit); a field without one takes the generic default, 6 significant figures and no unit.  The leaf names no field.
+using Hints = std::map<std::string, FormatHint>;
+void addHints(const json& node, Hints& h)
 {
-    const FormatHint h = HintFor(field);
+    if (!node.is_object() || !node.contains(kUnitsKey)) return;
+    for (const auto& [k, u] : node.at(kUnitsKey).items())
+        h[k] = FormatHint{ u.value("unit", std::string()), u.value("precision", 6), u.value("fixed", false) };
+}
+FormatHint hintIn(const Hints& h, const std::string& field)
+{
+    const auto it = h.find(field);
+    return it != h.end() ? it->second : FormatHint{};
+}
+
+std::string fmtScalar(const std::string& field, const json& v, bool withUnit, const Hints& hints)
+{
+    const FormatHint h = hintIn(hints, field);
     if (v.is_array())                               // flat list -> "a, b, c"
     {
         std::string s;
@@ -71,11 +88,11 @@ std::string pad(int indent) { return std::string(std::size_t(indent) * 2, ' '); 
 
 // A two-column key/value table (the degenerate depth-1 layout: an object of scalars).
 void renderKeyValue(const std::vector<std::pair<std::string, const json*>>& rows,
-                    std::ostream& os, int indent)
+                    std::ostream& os, int indent, const Hints& hints)
 {
     Table t;
     for (const auto& [k, v] : rows)
-        t.add_row(Table::Row_t{ k, fmtScalar(k, *v, /*withUnit*/ true) });
+        t.add_row(Table::Row_t{ k, fmtScalar(k, *v, /*withUnit*/ true, hints) });
     t.format().hide_border();                       // key/value reads better without a grid
     MeasureDisplayWidth(t);   // DISPLAY width where a cell holds UTF-8 (ΔE/E is one column a character); the byte count elsewhere
     // Named so a run's console cost is visible beside its physics (the molecular cost census, 2026-12-05: tabulate's old width probe
@@ -89,15 +106,19 @@ void renderKeyValue(const std::vector<std::pair<std::string, const json*>>& rows
 void renderTable(const json& arr, std::ostream& os, int indent)
 {
     std::vector<std::string> cols;
+    Hints hints;                                    // every row's sidecar: a column takes the unit its rows carry
     for (const auto& row : arr)
+    {
+        addHints(row, hints);
         for (auto it = row.begin(); it != row.end(); ++it)
-            if (std::find(cols.begin(), cols.end(), it.key()) == cols.end()) cols.push_back(it.key());
+            if (it.key() != kUnitsKey && std::find(cols.begin(), cols.end(), it.key()) == cols.end()) cols.push_back(it.key());
+    }
 
     Table t;
     Table::Row_t header;
     for (const auto& c : cols)
     {
-        const FormatHint h = HintFor(c);
+        const FormatHint h = hintIn(hints, c);
         header.push_back(h.unit.empty() ? c : c + " (" + h.unit + ")");
     }
     t.add_row(header);
@@ -106,7 +127,7 @@ void renderTable(const json& arr, std::ostream& os, int indent)
     {
         Table::Row_t cells;
         for (const auto& c : cols)
-            cells.push_back(row.contains(c) ? fmtScalar(c, row.at(c), /*withUnit*/ false) : "-");
+            cells.push_back(row.contains(c) ? fmtScalar(c, row.at(c), /*withUnit*/ false, hints) : "-");
         t.add_row(cells);
     }
     t.row(0).format().font_style({ FontStyle::bold });
@@ -116,7 +137,7 @@ void renderTable(const json& arr, std::ostream& os, int indent)
     // irrep) drop every inter-row rule for a compact list.  Row 1's top (the header rule) is always kept.
     const std::string key0 = cols.empty() ? std::string() : cols.front();
     auto lead = [&](std::size_t r) -> std::string {                        // leading-column value of arr row r
-        return arr[r].contains(key0) ? fmtScalar(key0, arr[r].at(key0), false) : std::string();
+        return arr[r].contains(key0) ? fmtScalar(key0, arr[r].at(key0), false, hints) : std::string();
     };
     bool grouped = false;
     for (std::size_t r = 1; r < arr.size(); ++r) if (lead(r) == lead(r - 1)) { grouped = true; break; }
@@ -156,7 +177,7 @@ void renderNode(const json& node, std::ostream& os, int indent, Detail d)
             for (const auto& e : node) renderNode(e, os, indent, d);
             return;
         }
-        if (isScalar(node)) { os << pad(indent) << fmtScalar("", node, true) << "\n"; return; }
+        if (isScalar(node)) { os << pad(indent) << fmtScalar("", node, true, {}) << "\n"; return; }
         for (const auto& e : node) renderNode(e, os, indent, d);         // ragged array -> recurse
         return;
     }
@@ -167,13 +188,16 @@ void renderNode(const json& node, std::ostream& os, int indent, Detail d)
         // member gated above the current detail level.  Insertion order is preserved (ordered_json).
         std::vector<std::pair<std::string, const json*>> scalars;
         std::vector<std::pair<std::string, const json*>> containers;
+        Hints hints;
+        addHints(node, hints);
         for (auto it = node.begin(); it != node.end(); ++it)
         {
+            if (it.key() == kUnitsKey) continue;                         // the units sidecar: read above, never printed
             if ((int)keyMinDetail(it.key()) > (int)d) continue;          // Verbose-only block, below threshold
             (isScalar(it.value()) ? scalars : containers).emplace_back(it.key(), &it.value());
         }
 
-        if (!scalars.empty()) renderKeyValue(scalars, os, indent);
+        if (!scalars.empty()) renderKeyValue(scalars, os, indent, hints);
         for (const auto& [k, v] : containers)
         {
             if (v->empty()) continue;                                    // skip empty sections
@@ -183,7 +207,7 @@ void renderNode(const json& node, std::ostream& os, int indent, Detail d)
         return;
     }
 
-    os << pad(indent) << fmtScalar("", node, true) << "\n";              // bare scalar
+    os << pad(indent) << fmtScalar("", node, true, {}) << "\n";          // bare scalar
 }
 
 } // anonymous namespace
@@ -196,24 +220,5 @@ void RenderConsole(const json& node, std::ostream& os, Detail d)
 std::string RenderJson(const json& node) { return node.dump(2); }
 
 
-FormatHint HintFor(const std::string& field)
-{
-    // Field -> (unit, precision).  Small on purpose; grows with each migrated section.
-    // Units: energies Hartree, lengths Bohr, exponents a.u.  Unknown -> {"", 6}.
-    static const std::vector<std::pair<std::string, FormatHint>> hints = {
-        { "densityEcut",   { "Ha", 6 } }, { "ecut",       { "Ha", 6 } }, { "densityEcutFloor", { "Ha", 6 } },
-        { "cond",          { "",   3 } }, { "lambdaMin",  { "",   3 } },
-        { "lambdaMax",     { "",   3 } }, { "ramMB",      { "MB", 3, true } },
-        { "reusePct",      { "%",  1, true } }, { "pct",   { "%",  1, true } },
-        { "alpha",         { "a.u.", 4 } }, { "kappa",    { "",   4 } },
-        { "cutoffFactor",  { "",   3 } }, { "fieldSharpness", { "", 4 } },
-        { "smearingkT",    { "Ha", 6 } }, { "minDE",      { "",   2 } },
-        { "minDrho",       { "",   2 } }, { "minDFD",     { "",   2 } },
-        { "minFD",         { "",   2 } }, { "kerkerG0",   { "a.u.", 3 } },
-        { "momSmearPenalty", { "Ha", 3 } },
-    };
-    for (const auto& [k, h] : hints) if (k == field) return h;
-    return FormatHint{ "", 6 };
-}
 
 } // namespace qchem::report

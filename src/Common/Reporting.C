@@ -163,6 +163,21 @@ void ClearConsole();
 //! is any json-convertible primitive (number/bool/string); stringify domain types at
 //! the call site (the leaf carries no domain types).
 void Set(const std::string& key, json value);
+//! \brief THE UNIT A VALUE IS SHOWN IN, carried with the value (the Reporting split R4, user ruling 2026-12-23: "Carried with value
+//! (Recommended)"; doc/ReportingSplitDesign.md).  The WRITER knows its quantity's unit and display precision, so it states them; the
+//! leaf names no field.  \a unit is appended to a key/value line and put in a table column's header; \a precision is significant
+//! figures, or decimal places when \a fixed.  Stored beside the value as the node's \c kUnitsKey sidecar,
+//! `"@units": {key: {"unit", "precision", "fixed"}}`, so a json reader (the GUI, HDF5) gets the units too.
+struct Unit { std::string unit; int precision = 6; bool fixed = false; };
+//! The sidecar's key in a node (\c Set with a \c Unit, \c AddUnit).  The console renderer reads it and never prints it.
+inline constexpr char kUnitsKey[] = "@units";
+//! \c Set, with the value's \a unit (\c Unit) filed in the cursor node's sidecar.
+void Set(const std::string& key, json value, const Unit& unit);
+//! File \a unit for \a key in \a object's sidecar: for an object the caller builds and files whole (a table row, a policy row's
+//! detail).  \a object must be a json object (or null, which becomes one).
+void AddUnit(json& object, const std::string& key, const Unit& unit);
+//! \a object with \a units filed in its sidecar (\c AddUnit for each): for a json literal written in one expression.
+json WithUnits(json object, std::initializer_list<std::pair<std::string, Unit>> units);
 //! ADD \a delta to the number \a object.key at the current cursor node (creating it at 0 first): for a provider that reports a quantity
 //! growing over several events in ONE scope -- an owner-held cache reporting each fill's bytes as it fills (IntegralCacheOwnershipPlan S6:
 //! the callee writes one level in, as it runs, never collected after the fact).  Safe to call from an outer-loop worker thread (a k-block

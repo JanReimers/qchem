@@ -8,7 +8,7 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 import qchem.Reporting;
-import qchem.Reporting.Render;   // RenderConsole, RenderJson, HintFor
+import qchem.Reporting.Render;   // RenderConsole, RenderJson
 import qchem.Timing;      // the timing ledger
 
 using namespace qchem::report;
@@ -102,6 +102,71 @@ TEST(Reporting, RenderArrayOfObjectsAsTable)
     EXPECT_NE(out.find("nFunctions"), std::string::npos);
     EXPECT_NE(out.find("A1"), std::string::npos);
     EXPECT_NE(out.find("B2"), std::string::npos);
+}
+
+// THE UNIT TRAVELS WITH THE VALUE (Reporting split R4, user ruling 2026-12-23 "Carried with value"): the writer states it beside the
+// value, the json carries it in the node's "@units" sidecar for every reader, and the console renders it -- the unit after a key/value
+// line, in a table column's header, at the stated precision -- and never prints the sidecar.  A field without one: no unit, 6 figures.
+TEST(Reporting, AUnitStatedBesideTheValueIsFiledInTheSidecarAndRendered)
+{
+    std::ostringstream os;
+    SetConsole(os, Detail::Normal);
+    Begin("units", "t1");
+    {
+        Section s("grids");
+        Set("densityEcut", 22.912345678, Unit{"Ha", 6});
+        Set("ramMB", 1234.56789, Unit{"MB", 1, true});
+        Set("plain", 0.123456789);
+        json row1={{"level",0L},{"ecut",22.9}}, row2={{"level",1L},{"ecut",11.45}};
+        AddUnit(row1, "ecut", {"Ha", 4}); AddUnit(row2, "ecut", {"Ha", 4});
+        Set("ladder", json::array({row1, row2}));
+    }
+    End();
+    ClearConsole();
+    const json& g=Filed("units@t1")["grids"];
+    ASSERT_TRUE(g.contains(kUnitsKey));
+    EXPECT_EQ(g[kUnitsKey]["densityEcut"]["unit"], "Ha");
+    EXPECT_EQ(g[kUnitsKey]["ramMB"]["precision"], 1);
+    EXPECT_TRUE(g[kUnitsKey]["ramMB"]["fixed"].get<bool>());
+    EXPECT_FALSE(g[kUnitsKey].contains("plain")) << "a value written without a unit carries none";
+    EXPECT_EQ(g["densityEcut"].get<double>(), 22.912345678) << "the json keeps the value whole; precision is the console's";
+    const std::string out=os.str();
+    EXPECT_NE(out.find("22.9123 Ha"), std::string::npos) << out;
+    EXPECT_NE(out.find("1234.6 MB"), std::string::npos) << out;
+    EXPECT_NE(out.find("0.123457"), std::string::npos) << "the generic default: 6 significant figures\n" << out;
+    EXPECT_NE(out.find("ecut (Ha)"), std::string::npos) << "a table column takes its rows' unit in its header\n" << out;
+    EXPECT_NE(out.find("11.45"), std::string::npos) << out;
+    EXPECT_EQ(out.find(kUnitsKey), std::string::npos) << "the sidecar is read, never printed\n" << out;
+}
+
+// A Scope renders only what it changed, and with it those members' units: the sidecar is an object, which the scope's "what changed"
+// skips, so it is carried for the members rendered (the conditioning summary printed lambdaMin unrounded until it was).
+TEST(Reporting, AScopeRendersTheUnitsOfWhatItChanged)
+{
+    std::ostringstream os;
+    SetConsole(os, Detail::Normal);
+    Begin("scopeunits", "t1");
+    {
+        Section s("basis");
+        { Scope c("conditioning"); Set("lambdaMin", 0.0269802, Unit{"", 3}); Set("ecut", 12.5, Unit{"Ha", 6}); }
+    }
+    End();
+    ClearConsole();
+    const std::string out=os.str();
+    EXPECT_NE(out.find("0.027"), std::string::npos) << out;
+    EXPECT_EQ(out.find("0.0269802"), std::string::npos) << "the scope dropped the unit's precision\n" << out;
+    EXPECT_NE(out.find("12.5 Ha"), std::string::npos) << out;
+    EXPECT_EQ(out.find(kUnitsKey), std::string::npos) << out;
+}
+
+// WithUnits is AddUnit over a json literal: the object a caller builds in one expression (a policy row's detail).
+TEST(Reporting, WithUnitsFilesEachUnitInTheObjectsSidecar)
+{
+    const json o=WithUnits({{"lambdaMin",1.5e-7},{"n",3L}}, {{"lambdaMin",{"",3}}});
+    EXPECT_EQ(o["lambdaMin"].get<double>(), 1.5e-7);
+    EXPECT_EQ(o[kUnitsKey]["lambdaMin"]["precision"], 3);
+    EXPECT_EQ(o[kUnitsKey]["lambdaMin"]["unit"], "");
+    EXPECT_FALSE(o[kUnitsKey].contains("n"));
 }
 
 TEST(Reporting, EmptySectionsAreSkipped)

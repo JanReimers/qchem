@@ -73,7 +73,7 @@ PairRoutingAction ActionFor(const PairRoutingNearNullInputs& in, bool canRemake)
 void ReportPairRoutingNearNull(const PairRoutingNearNullInputs& in, const PairRoutingNearNullVerdict& v, PairRoutingAction act)
 {
     const std::string route=NameOf(in.route);
-    qchem::report::json detail={{"route",route},{"epsRun",in.epsRun},{"lambdaMin",in.lambdaMin},{"pairMin",in.pairMin}};
+    qchem::report::json detail=qchem::report::WithUnits({{"route",route},{"epsRun",in.epsRun},{"lambdaMin",in.lambdaMin},{"pairMin",in.pairMin}}, {{"lambdaMin",{"",3}}});
     if (in.route==PairRoute::Stated)
     {
         Report("PairRoutingNearNull", std::format("route stated: pairRoutingEps {:.3g}, stated, not judged", in.epsRun), Verdict::Choose,
