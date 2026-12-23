@@ -377,6 +377,9 @@ class LocalPairSpectrum                       // reached like GridResolution (se
 - The Gaussian implementation lives in qcGaussian and calls the ONE home of each formula: lane H's `SpectralReach(p, L, eps)`, the
   harmonic rule, the e^{-G²/4p} tail.  The per-pair kernel calls the same functions, so the ladder and the routing cannot drift.
 - `Resolution` stays as it is (`cutoff` = `SpectralReach(Sharpest, ε)`, and so on), so its other clients do not move.
+  - The extreme-pair answers are the s-pair (L = 0) reach, as `Resolution` is today, so the (C) re-expressions below are exact.
+    Whether the ladder's floor should read the sharpest pair's TOP-degree reach (lane H's l-prefactor) is a model question for
+    after S6, measured, not folded in.
 - The field's β stays the GTH pseudopotential's number (`LocalPPSharpness`, ruled).  The face takes β as an argument and never asks a PP.
 - A B-spline family implements these four from its algebraic tail and touches neither the face nor its consumers (OCP, the ruling).
 
