@@ -391,6 +391,19 @@ Two landings, smallest-hub-surface first, because lane H's qeCompat step (b) wai
   panel vs the S3b panel log: 0 movers of 31; vs the density-mixing cloud panel log: one iteration count (TiO2 k222 Kerker Pulay
   41 -> 42, dE 0), absent against S3b, so not S4a's.
 
+**S4b RE-STAGED (user 2026-12-23, "Core split first (Recommended)"; lane S's code read on b32cfce0c).**  The ladder is read in ~25
+places of `GPW_Evaluator`, not only by the 3-centre fit calls: V_loc long and its pullback / virial, `PPMeshParams`, `FoldDomain`, the
+cache key `IDFragment`, the block's own fit factories, and `DensityGrid()` / `Levels()` that ~15 unit tests read.  Carrying the ladder on
+the fit in one step would also move the PP faces, the fit factories and the cache keys.  So it lands in two steps:
+- **S4b (now): `GPW_OrbitalCore` + a thin per-ladder block.**  One core per k-block per geometry point holds the molecular basis, cell, k,
+  images and tolerances, and caches ONLY tables over its own functions: S, T, nuclear, local-PP short, KB.  Nothing is keyed by an external
+  object (a table whose inputs differ from the cached one's is built, not served), and the lock is a member, never a static.  `tGPW_IBS`
+  keeps its ladder, wraps (core, ladder, screener, fold) and forwards its ladder-free tables to the core.  The GPW whole set becomes a
+  per-recipe view, and a reference, a raised round or the band path builds new thin blocks over the point's cores.  `SeparablePPStore` is
+  deleted (KB lives on the core).  Census target unchanged: B 72 → 4 cores, O and KB once per core, 0 movers.  No hub change.
+- **THE END STATE (S4c, or inside S6): the ladder moves onto the fit**, as the plan below describes.  The thin block then dissolves and
+  the core IS the per-point orbital basis; `DensityGrid()` goes.  Not dropped, only re-staged.
+
 *S4b: one orbital basis per point; the collocation per recipe.*  No protected-hub change.
 - THE CRUX: today a GPW Bloch block's `GPW_Evaluator` holds the ladder from its constructor (`Imp/GPW_Evaluator.C:105-211`: density
   grid, field sharpness, the XC feeds, V_long's levels), so a reference at another raster needs a NEW orbital block, and with it new
