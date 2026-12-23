@@ -8,6 +8,7 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 import qchem.Reporting;
+import qchem.Reporting.Render;   // RenderConsole, RenderJson, HintFor
 import qchem.Timing;      // the timing ledger
 
 using namespace qchem::report;

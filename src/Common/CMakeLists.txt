@@ -2,7 +2,7 @@
 #   clang++-20 -std=c++23 -stdlib=libc++     -Wno-reserved-identifier -Wno-reserved-module-identifier     --precompile -o std.pcm /usr/lib/llvm-20/share/libc++/v1/std.cppm
 # qcCommon: the non-math residue (pure utility/data).  All math lives in qcMath now (../Math).
 add_library(qcCommon)
-target_sources(qcCommon PRIVATE  Imp/FaceMissing.C Imp/PeriodicTable.C Imp/Reporting.C Imp/Timing.C Imp/Parallel.C Imp/Diagnostics.C Imp/HDF5.C Imp/Strings.C Imp/FPTrap.C)
+target_sources(qcCommon PRIVATE  Imp/FaceMissing.C Imp/PeriodicTable.C Imp/Reporting.C Imp/ReportingRender.C Imp/Timing.C Imp/Parallel.C Imp/Diagnostics.C Imp/HDF5.C Imp/Strings.C Imp/FPTrap.C)
 # The NaN trap is ARMED only in a QCHEM_FPTRAP tree: the macro reaches the one TU that decides it (root CMakeLists, QCHEM_FPTRAP).
 if(QCHEM_FPTRAP)
     set_source_files_properties(Imp/FPTrap.C PROPERTIES COMPILE_DEFINITIONS QCHEM_FPTRAP)
@@ -17,6 +17,7 @@ target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Strings.C
     Json.C                                # the ONE owner of nlohmann/json (BlazeCore.C pattern)
     Reporting.C
+    ReportingRender.C             # the console/json renderers and format hints (the Reporting split R3)
     Timing.C                      # the timing ledger and peak RSS (the Reporting split R2)
     FormatGuard.C                 # the stream-format RAII guard (the Reporting split R1)
     Parallel.C

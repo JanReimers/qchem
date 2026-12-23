@@ -266,26 +266,4 @@ private:
     double      itsT0;
 };
 
-//============================================================================
-// Renderers -- json -> representation.  The SINK (stdout, a file, a rolling log,
-// an HDF5 group) is just the caller's ostream; the renderer stays GENERIC.
-//============================================================================
-
-//! Generic console renderer: layout INFERRED from json structure -- an object of
-//! scalars renders as a two-column key/value table, an array of uniform objects as
-//! a multi-column table (>=2 rows), anything more nested as an indented tree.  NO
-//! per-section renderers; renders ANY subtree (that is what makes Emit incremental).
-void RenderConsole(const json& node, std::ostream& os, Detail = Detail::Normal);
-
-//! The trivial renderer: the model, verbatim (for the GUI/HDF5).
-std::string RenderJson(const json& node);
-
-//============================================================================
-// Format hints -- field name -> unit + precision, consulted by RenderConsole so
-// units live HERE (and in the schema doc), never baked into the data values.
-// Unknown fields fall back to a %g-ish default.
-//============================================================================
-struct FormatHint { std::string unit; int precision; bool fixed = false; };  //!< fixed => decimal places, not sig-figs
-FormatHint HintFor(const std::string& field);
-
 } // export namespace qchem::report
