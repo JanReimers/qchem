@@ -294,7 +294,7 @@ private:
     const Setup& GetSetup() const [[clang::lifetimebound]] override;
     //! One stage: its own SCF (\c IterateStage), the cold stage if the off-manifold watch stopped it, then the mesh pilot.
     bool RunStage(const SCFParams& params) override;
-    //! ONE STAGE'S OWN SCF, the part a cold stage repeats (ONE SHAPE FOR EVERY KIND, controller 2026-12-22, under the user's ruling (c) of
+    //! ONE STAGE'S OWN SCF, the part a cold stage and each mesh pilot re-convergence repeat (ONE SHAPE FOR EVERY KIND, controller 2026-12-22, under the user's ruling (c) of
     //! 2026-12-17): the recipe's report (as a \a kind stage), the graph (\c Prepare's, reused once, else built), \c IterateGraph, and THIS
     //! SCF's own result.  \c RunStage goes cold after it (\c GoColdIfOffManifold) and runs the pilot on the stage's answer.
     bool IterateStage(const SCFParams& params, SCFStageKind kind);
