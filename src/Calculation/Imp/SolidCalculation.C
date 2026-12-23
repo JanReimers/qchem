@@ -351,10 +351,6 @@ struct SolidCalculation::Imp
     SCFRecipe                                   stageRecipe = SCFRecipe::Auto;  //!< the CURRENT stage's recipe, as asked (qchem.SCFRecipe)
     SCFStageKind                                stageKind = SCFStageKind::Cold; //!< what the CURRENT stage starts from
     std::string                                 stageAskedBy;                   //!< who stated a non-Auto accelerator when it was not the caller ("" = the caller)
-    //! POLICY RestoredOffDirectMinManifold's boundary stop: the iteration at whose end a restored kT = 0 Ladder stage was ended because its
-    //! Ladder retreated off GDM (set by the stage's boundary hook, consumed by RunStage), and the iterations such stopped stages ran in this
-    //! RunStage (the run's cost counts them: the pilot's re-convergence total; the panel budgets count every Iterate already).
-    size_t                                      stoppedStageIterations=0;
     std::vector<std::string>                    stageDeviations;                //!< the stated knobs beside a named recipe (its report)
     bool                                        stageRestored = false;  //!< the CURRENT stage starts from a RESTORED state (Restart: same Hamiltonian)
     //! An EXACT RESUME's saved energy, until the first Converge reports the resumed one beside it (then cleared): the line
@@ -2025,7 +2021,6 @@ bool SolidCalculation::RunStage(const SCFParams& params)
     itsImp->stageDeviations=std::move(knobs.deviations);
     const SCFParams own=CapRestoredStep(itsImp->stageKind, AskedAccelerator(), knobs.params,
                                         SolidStageMixer(knobs.params, itsImp->stageAccel).Mixer==SCFParams::Mixing::Linear);
-    itsImp->stoppedStageIterations=0;
     (void)IterateStage(own);
     // POLICY RestoredOffDirectMinManifold (CalculationImp::WatchOffManifold, every kind): the watch IterateStage armed stopped a restored
     // kT = 0 stage whose Ladder retreated off GDM; a NEW stage starts here on the cold recipe (RunColdStage).
@@ -2106,7 +2101,6 @@ bool SolidCalculation::RunStage(const SCFParams& params)
 
 bool SolidCalculation::RunColdStage(const SCFParams& cold, std::vector<std::string> deviations, const std::string& why)
 {
-    itsImp->stoppedStageIterations+=Iterator()->GetIterationCount();   // a pilot round counts its stopped stage too (CalibrateRasters)
     BuildStage(why, SCFAccelerators::Type::Null, itsImp->stageRecipe, ReleaseStageDensity(), cold);
     itsImp->stageAskedBy="policy RestoredOffDirectMinManifold (the restored stage left GDM's integer-occupation manifold)";
     itsImp->stageDeviations=std::move(deviations);
@@ -2148,17 +2142,12 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
                        + " MOM="+(params.UseMOM?"on":"off")+" KerkerG0="+std::to_string(resolved.KerkerG0)
                        + " PulayDepth="+std::to_string(resolved.PulayDepth)+" NMaxIter="+std::to_string(params.NMaxIter);
     itsImp->samplingScfWorst=0.0; itsImp->samplingScfFirstOver=0;
-    // POLICY RestoredOffDirectMinManifold's WATCH (CalculationImp::WatchOffManifold, every kind): a restored kT = 0 stage ends at the
-    // boundary of the iteration whose Ladder retreated off GDM, and RunStage starts a NEW stage on the cold recipe.  Nothing is swapped
-    // inside Iterate: the stop is the run-control hook's (composed, so run control keeps working).
-    WatchOffManifold(itsImp->stageRestored, params.SmearingkT);
-    Iterator()->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy (here: only the kind holds these params)
-    CountStageIterations(Iterator()->GetIterationCount());   // the stage's own (IterateGraph's twin); CalibrateRasters adds the pilot's
+    // THE BASE'S STAGE ITERATE (CalculationImp::IterateGraph, every kind): the off-manifold watch on THIS stage's restored flag (policy
+    // RestoredOffDirectMinManifold: a restored kT = 0 stage ends at the boundary of the iteration whose Ladder retreated off GDM, and
+    // RunStage starts a NEW stage on the cold recipe after this one files its own result), the exact-resume Pulay policy, Iterate, the
+    // stage's own count (CalibrateRasters adds the pilot's) and the stage's policy rows.
+    (void)IterateGraph(params, resolved, itsImp->stageRestored);
     qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")
-    policy::ReportGDMEnergyFloor(Iterator()->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
-    policy::ReportFDFloor(Iterator()->FDFloorAtStop(), params.MinFD);   // a stop the [F,D] roundoff floor governed (OpenWork row 381)
-    policy::ReportFDFloorContraction(Iterator()->LastFDFloor(), params.MinFD);   // the J/K share: reported and warned (ruling (c))
-    ReportStageSymmetryHealth();   // a degenerate level split by integers (warn + advise), and a flat-direction stop
     DropStandingGraph();   // it iterated: a schedule's stage 0 no longer finds this graph standing
     if (itsImp->samplingScfWorst>1.0)   // never silent: reported here, acted on (once) at the next SCF boundary
     {
@@ -3896,7 +3885,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
             qchem::AuditSCF audit;   // the pilot's re-convergence: a panel budget prints it apart and does not gate on it (qchem.SCFCap)
             (void)ConvergeStage(params);
         }
-        itsImp->pilotCost.reconvergeIterations+=Iterator()->GetIterationCount()+itsImp->stoppedStageIterations;   // a stopped stage's too
+        itsImp->pilotCost.reconvergeIterations+=GraphIterations();   // this round's stage, a stopped stage before it included (GoColdIfOffManifold)
         if (!itsImp->converged)
         {
             std::cout<<tag<<"the re-convergence on the raised rasters "<<(Stopped() ? "was STOPPED by run control" : "FAILED")
@@ -5103,7 +5092,6 @@ const WaveFunction::cWaveFunction& SolidCalculation::ResponseWaveFunction() cons
 // attaching telemetry late cannot silently disarm the outcome detectors.
 void   SolidCalculation::OnIteration(Observer obs)      { CalculationImp::OnIteration(std::move(obs)); AttachProbes(); }
 bool   SolidCalculation::DidConverge()    const         { return itsImp->converged; }
-size_t SolidCalculation::StoppedStageIterations() const { return itsImp->stoppedStageIterations; }
 
 const RunDiagnostics& SolidCalculation::Diagnostics() const { return itsImp->diag; }
 

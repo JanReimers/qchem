@@ -1371,6 +1371,7 @@ TEST(CalculationFacade, AWarmRestoredSharedFillOffGDMsManifoldGoesCold)
     double Ecold=0.0;
     { auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, opts(70, 23))).TakeValue(); ASSERT_TRUE(calc->Converge()); Ecold=calc->Energy(); }
     std::optional<report::json> filed;
+    size_t stoppedAsked=0;   // the run's own answer (what rundeck's run summary files), beside the report's share below
     {
         report::Run run("off-manifold o2 shared restore");
         auto R=MoleculeCalculation::Restart(file, MoleculeSetup::Resolve(o2, opts(70, 23)));
@@ -1379,6 +1380,7 @@ TEST(CalculationFacade, AWarmRestoredSharedFillOffGDMsManifoldGoesCold)
         ASSERT_TRUE((*R)->RestartedFrom() && !(*R)->RestartedFrom()->exact && !(*R)->RestartedFrom()->moved) << "a same-geometry WARM restore";
         ASSERT_TRUE((*R)->IsConverged());
         EXPECT_NEAR((*R)->Energy(), Ecold, 1e-8) << "the cold answer at the restore's own mesh";
+        stoppedAsked=(*R)->StoppedStageIterations();
     }
     const auto& G=report::GlobalReport();
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind("off-manifold o2 shared restore",0)==0) filed=it.value();
@@ -1389,6 +1391,17 @@ TEST(CalculationFacade, AWarmRestoredSharedFillOffGDMsManifoldGoesCold)
     const auto cold=policy::Rows(*filed, "RestoredOffDirectMinManifold");
     ASSERT_EQ(cold.size(), 1u) << "the watch stopped the restored stage and started the cold recipe";
     EXPECT_NE(cold[0]["decided"].get<std::string>().find("COLD recipe"), std::string::npos);
+    // ONE SHAPE FOR EVERY KIND (controller 2026-12-22, under the user's ruling (c) of 2026-12-17, "scf.result is THIS SCF's own in every
+    // kind"): the stopped stage files its own result, then the cold stage, a full stage, files ITS own; the stopped stage's iterations are
+    // a share of the run's total, never folded into the cold stage's result (as the solid has always filed them).
+    ASSERT_TRUE(filed->contains("scfTotal") && filed->contains("scf") && (*filed)["scf"].contains("result"));
+    const auto& total=(*filed)["scfTotal"];
+    const long stopped=total.value("stoppedStageIterations", 0L);
+    EXPECT_GE(stopped, 1L) << "the stopped stage's iterations are the run's: " << total.dump();
+    EXPECT_TRUE((*filed)["scf"]["result"]["converged"].get<bool>()) << "the last result filed is the cold stage's";
+    EXPECT_EQ(total["iterations"].get<long>(), (*filed)["scf"]["result"]["iterations"].get<long>()+stopped)
+        << "the cold stage's result counts THIS SCF's own iterations: " << total.dump();
+    EXPECT_EQ((long)stoppedAsked, stopped) << "the run summary's stopped share is the run's own, every kind (it was the solid's alone)";
 }
 
 TEST(CalculationFacade, ASameGeometryWarmRestoreStartsTheLadderOnItsGDMRung)

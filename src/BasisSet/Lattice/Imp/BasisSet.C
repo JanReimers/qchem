@@ -38,10 +38,10 @@ public:
     PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, std::shared_ptr<qcMesh::RasterGridRegistry> rasterGrids,
                 const std::vector<int>& siteSpins={});
     //! The whole-set fit factories with the point's registry stated in the recipe (a recipe stating ANOTHER registry is refused).
-    FIT_CD_ABS<dcmplx>* CreateCDFitBasisSet (const Structure* cl, const FitRecipe& recipe) const override;
-    FIT_SF_ABS<dcmplx>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const override;
+    FIT_CD_ABS<dcmplx>* CreateCDFitBasisSet (const Structure* cl, const FitRecipe_CD& recipe) const override;
+    FIT_SF_ABS<dcmplx>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const override;
 private:
-    FitRecipe WithRasterGrids(const FitRecipe& recipe) const;
+    qcMesh::RasterRecipe WithRasterGrids(const qcMesh::RasterRecipe& raster) const;
     std::shared_ptr<qcMesh::RasterGridRegistry> itsRasterGrids;   //!< the point's (the facade's), shared with the run's other bases
     // The pair projection is \c Symmetry::ProjectSpinPair over the Γ block's \c MonomialRepresentation (V-BS-SYMMETRY S3); this set
     // only records the imposition it built the block under (\c GetImposition).
@@ -101,21 +101,25 @@ PW_BasisSet::PW_BasisSet(const ::qchem::Lattice_3D& lat, double Ecut, std::share
 // without each caller restating it.  A recipe stating a DIFFERENT registry is refused below; a bare plane-wave BLOCK's fit factories
 // (PlaneWave_IBS, RequireRasterGrids) refuse a null one.  So a caller that forgets the registry either gets the point's or an error,
 // never a private one.
-FitRecipe PW_BasisSet::WithRasterGrids(const FitRecipe& recipe) const
+qcMesh::RasterRecipe PW_BasisSet::WithRasterGrids(const qcMesh::RasterRecipe& raster) const
 {
-    if (recipe.rasterGrids && recipe.rasterGrids!=itsRasterGrids.get())
+    if (raster.grids && raster.grids!=itsRasterGrids.get())
         throw std::invalid_argument("PW_BasisSet: the fit recipe states another r-grid registry than the point's this basis was built with");
-    FitRecipe r=recipe;
-    r.rasterGrids=itsRasterGrids.get();
+    qcMesh::RasterRecipe r=raster;
+    r.grids=itsRasterGrids.get();
     return r;
 }
-FIT_CD_ABS<dcmplx>* PW_BasisSet::CreateCDFitBasisSet(const Structure* cl, const FitRecipe& recipe) const
+FIT_CD_ABS<dcmplx>* PW_BasisSet::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const
 {
-    return BasisSetImp<dcmplx>::CreateCDFitBasisSet(cl, WithRasterGrids(recipe));
+    FitRecipe_CD r=recipe;
+    r.raster=WithRasterGrids(recipe.raster);
+    return BasisSetImp<dcmplx>::CreateCDFitBasisSet(cl, r);
 }
-FIT_SF_ABS<dcmplx>* PW_BasisSet::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe& recipe) const
+FIT_SF_ABS<dcmplx>* PW_BasisSet::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const
 {
-    return BasisSetImp<dcmplx>::CreateVxcFitBasisSet(cl, fit, WithRasterGrids(recipe));
+    FitRecipe_Vxc r=recipe;
+    r.raster=WithRasterGrids(recipe.raster);
+    return BasisSetImp<dcmplx>::CreateVxcFitBasisSet(cl, fit, r);
 }
 
 Complex_BS* Factory(Type type, const ::qchem::Lattice_3D& lat, double Ecut, std::shared_ptr<qcMesh::RasterGridRegistry> rasterGrids,

@@ -15,6 +15,7 @@ import qchem.Math.Angular;    // Monomial/CartTerm/SphericalLMultiplet (the anal
 import qchem.Structure;       // Structure / Atom (the PP centres + Z)
 import qchem.UnitCell;        // UnitCell (the direct cell for CollocateDensity / IntegratePotential grid<->cell)
 import qchem.Reporting;       // the run report -- EmitGridsReport builds the `grids` section
+import qchem.BasisSet.FoldReport;   // EmitFold: the V_loc {G}-stars announce their fold
 import qchem.Timing;      // the timing ledger
 import qchem.Symmetry.Lattice_3D.BlochOperationRep;  // BlochPhase (exact ±1 at TRIM)
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
@@ -1255,7 +1256,7 @@ chmat_t GPW_Evaluator::MakeLocalPP(const Structure* cl, const SpeciesRadialField
         gRaw+=Levels().levels[L]->Gs().size(); gReps+=nr;
         V_L[L]=Levels().levels[L]->RhoOnGrid(vmapL);
     }
-    qchem::report::EmitFold("V_loc {G}-star", itsGroup->size(), gRaw, gReps);
+    qchem::BasisSet::EmitFold("V_loc {G}-star", itsGroup->size(), gRaw, gReps);
     // THE COLLOCATED FIELD's OWN SHARPNESS (doc/GPWPlan1.md 4b root-cause fix).  V_loc (long OR short) decays in
     // G as e^{-G^2 rloc^2/2}, so its effective Gaussian exponent is beta = 1/(2 rloc^2) -- exactly the short-
     // range Gaussian's alpha.  The integrand chi_i*V*chi_j is a product of Gaussians (exponents ADD), so the
@@ -1382,7 +1383,7 @@ std::vector<rvec_t> GPW_Evaluator::LongPPFields(const LongPPAssembly& a, const s
         else for (const ivec3_t& dm : gs) vmapL[dm]=Vt(dm);       // a derivative field breaks the group: the plain evaluation
         V_L[L]=a.lad.levels[L]->RhoOnGrid(vmapL);
     }
-    if (symmetric) qchem::report::EmitFold("V_loc-long {G}-star", itsGroup->size(), gRaw, gReps);
+    if (symmetric) qchem::BasisSet::EmitFold("V_loc-long {G}-star", itsGroup->size(), gRaw, gReps);
     return V_L;
 }
 

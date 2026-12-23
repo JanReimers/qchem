@@ -732,3 +732,71 @@ TEST(SCFAcceleratorGDM, LinearΔEFollowsTheTrustCap)
     // ...and the capped prediction is still the slope times the fraction actually moved: E(1) - E(0) to first order
     EXPECT_NEAR(capped.E(1.0)-capped.E(0.0), l1, 0.02*std::fabs(l1)) << "the second-order remainder of a 1e-3 rotation is ~0.1% of it";
 }
+
+// THE FIXED-POINT STEP CARRIES A SPANNING HISTORY (OpenWork "GDM direction chosen by data", lane A 2026-12-22).  The blocked step
+// (tBlocked_WF::DoSCFIteration) runs the manager's direction phase between every block's DiagonalisingFock and its SelfStep, so a
+// Joint run's fixed-point step is the JOINT model's and its history runs on into the next point.  Before, every lone step reset it:
+// a one-block LiCoO2 restart took 15 iterations under Joint against 9 per block.  The same step with no direction phase (a bare
+// SelfStep) still steps alone and breaks a Joint history; and under PerBlock the direction phase changes no bit of the step.
+namespace
+{
+qchem::SCFAccelerators::GDM_ModelFactory LBFGS8()
+{ return []{return std::unique_ptr<qchem::SCFAccelerators::GDM_DirectionModel>(new qchem::SCFAccelerators::LBFGS(8));}; }
+constexpr auto Joint=qchem::SCFAccelerators::GDMParams::Partition::Joint;
+
+//! Two GDM blocks of one manager, seeded on F1 and moved to F2 (the Rig's recipe per block).  Step() is one blocked fixed-point step:
+//! every block's DiagonalisingFock, the direction phase when \a direct, then every SelfStep; the blocks then read F2 at the new orbitals.
+struct TwoBlockRig
+{
+    GDMParams                    params{ .EngageBelowFD=1e30, .Trust=0.1, .TrustBackoff=0.25, .TrustMin=1e-4 };
+    std::unique_ptr<LASolver<double>> las{LASolver<double>::Factory(qchem::Cholesky)};
+    SCFAcceleratorGDM            acc;
+    std::vector<tSCFIrrepAccelerator<double>*> blocks;
+    std::vector<rmat_t>          Cp;
+    TwoBlockRig(GDMParams::Partition part, GDM_ModelFactory f) : acc{params, part, std::move(f)}
+    {
+        las->SetBasisOverlap(Identity(N));
+        for (int b=0;b<2;b++)
+        {
+            blocks.push_back(acc.Create(las.get(), UnitIrrep(), (int)NOCC));
+            blocks[b]->UseFD(MakeFock(), MakeDPrime(rmat_t(Identity(N))));
+            auto [U,Up,e]=blocks[b]->NextOrbitals();
+            blocks[b]->UseFD(MakeFock2(), MakeDPrime(Up));
+            Cp.push_back(Up);
+        }
+    }
+    void Step(bool direct)
+    {
+        for (auto* b:blocks) EXPECT_FALSE(b->DiagonalisingFock().has_value()) << "a seeded block on an open gate steps itself";
+        if (direct) acc.ComputeDirection();
+        for (size_t b=0;b<blocks.size();b++)
+        {
+            auto [U,Up,e]=blocks[b]->SelfStep();
+            Cp[b]=Up;
+            blocks[b]->UseFD(MakeFock2(), MakeDPrime(Up));
+        }
+    }
+    bool Continues() { bool all=true; for (auto* b:blocks) { (void)b->DiagonalisingFock(); all = all && dynamic_cast<GDM_Block&>(*b).Continues(); } return all; }
+};
+} //anon
+
+TEST(SCFAcceleratorGDM, AJointFixedPointStepWithItsDirectionPhaseKeepsTheHistory)
+{
+    TwoBlockRig directed(Joint, LBFGS8());
+    directed.Step(true);
+    EXPECT_TRUE(directed.Continues()) << "the joint model directed the step: its history must run on";
+
+    TwoBlockRig alone(Joint, LBFGS8());
+    alone.Step(false);
+    EXPECT_FALSE(alone.Continues()) << "a bare SelfStep under Joint steps alone and breaks the spanning history";
+}
+
+TEST(SCFAcceleratorGDM, APerBlockFixedPointStepIsTheSameWithOrWithoutTheDirectionPhase)
+{
+    TwoBlockRig directed(PerBlock, LBFGS8()), alone(PerBlock, LBFGS8());
+    for (int k=0;k<3;k++) { directed.Step(true); alone.Step(false); }
+    for (size_t b=0;b<2;b++)
+        for (size_t i=0;i<N;i++) for (size_t j=0;j<N;j++) EXPECT_EQ(directed.Cp[b](i,j), alone.Cp[b](i,j)) << "block " << b;
+    EXPECT_TRUE(directed.Continues());
+    EXPECT_TRUE(alone.Continues());
+}

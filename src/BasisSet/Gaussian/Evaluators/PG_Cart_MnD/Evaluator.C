@@ -39,6 +39,7 @@ import qchem.UnitCell;                                             // UnitCell (
 import qchem.Types;
 import qchem.Blaze;                                                // rsmat_t (the lattice-sum matrices)
 import qchem.Reporting;                                            // fold the task-list geometry into grids.boxTasks
+import qchem.BasisSet.FoldReport;                                  // EmitFold: the pair terms announce their fold
 import qchem.Timing;      // the timing ledger
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
@@ -3293,7 +3294,7 @@ public:
             nPairs++;
             if (!sf || (!sf->pairs[i*nn+j].dead && sf->pairs[i*nn+j].rep==int(i*nn+j))) nRepPairs++;
         }
-        qchem::report::EmitFold("collocation pair terms (T3)", sf ? sf->maps.size() : 0,
+        qchem::BasisSet::EmitFold("collocation pair terms (T3)", sf ? sf->maps.size() : 0,
                                 nPairs, nRepPairs,
                                 sf ? std::string() : std::string("free/multi-k run, or GPW_STREAM_FOLD=0"));
     }

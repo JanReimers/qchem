@@ -290,7 +290,7 @@ panel|periodic, because S3 and S4 change a grid's home.
 | S2 | the pair-loop tolerances leave `GaussianBasisRecipe::Make` (§6) | **S2 deferred, row V-PAIRLOOP-TOL-HOME** (controller 2026-12-22): no production reference remakes `mol`; the stages run S3 → S3b → S4 → S5 | `mol` remakes: already 0 in the census |
 | S3 | the raster registry, `CollocationRecipe`, the raster fit made from it, the engine on the orbital block keyed by recipe content; V_loc long by (recipe, β) | 0 movers; LONG builds = distinct ladders | **LONG 72 → 28**.  BUILT 2026-12-22 (lane-s-gridS3) AS THE LONG STORE ONLY, see "S3 as built" below |
 | S3b | the PW r-grid OBJECT leaves the PW classes: the registry builds one `PeriodicGridEvaluator` per (cell, dims) content from the ball's ANSWER (`FFTGrid()` stays as a value, renamed to say it answers, e.g. `RequiredRaster()`), and `PW_Grid_Evaluator` / `PlaneWaveFit_IBS` take it in their constructors (a fit built FROM a grid it is handed); `FitRecipe.raster` generalises to carry it for the PW family; the GPW ladder levels get theirs from the same registry. TOUCHES: `PlaneWave/Evaluators/Evaluator.C` (4 ctors), `PlaneWaveFit_IBS.C`, `PlaneWave/Imp/PlaneWave_IBS.C` (the two fit factories), `RasterLadder.C`; the PW integration tests that build a `PW_Grid_Evaluator` or `PlaneWaveFit_IBS` directly (`IntegrationTests/PW/{Model,NaF,Boxes,CsI}.C`) and the unit tests (`src/BasisSet/Lattice/tests/{PW_Fields,PlaneWave_FieldsUT,GPW_UT,RasterLadderUT}.C`, `src/Hamiltonian/tests/{PW_Terms,GGA_Raster}.C`) | 0 movers (same dims, same transforms); r-grid objects built = distinct (cell, dims) | PW route: one r-grid object per distinct ball instead of one per fit and per ladder level.  BUILT 2026-12-22 (lane-s-gridS3b), see "S3b as built" below |
-| S4 | one orbital basis per point: `BuildPoint` splits into "orbital basis per point" and "collocation per recipe"; `CompareAtFixedD` and raised rounds stop calling `GPWFactory`; the KB point store (`SeparablePPStore`, row 288) is deleted, because KB is a lazy `Get` on the one orbital block | 0 movers; a short-tier twin of the census tallies (a small +U cell with a 2-round pilot) | **B 72 → 4, O 72 → 1 (or 4), KB 16 → 4**, S/T/local-PP short once per block |
+| S4 | (PLAN below: **S4a** the raster recipe in qcMesh + a stated FFT raster, the one hub change; **S4b** the orbital basis per point) one orbital basis per point: `BuildPoint` splits into "orbital basis per point" and "collocation per recipe"; `CompareAtFixedD` and raised rounds stop calling `GPWFactory`; the KB point store (`SeparablePPStore`, row 288) is deleted, because KB is a lazy `Get` on the one orbital block | 0 movers; a short-tier twin of the census tallies (a small +U cell with a 2-round pilot) | **B 72 → 4, O 72 → 1 (or 4), KB 16 → 4**, S/T/local-PP short once per block |
 | S5 | the registry entry holds the built fit (δ and raster) per point set, so its ⟨ab|c⟩ / O3 tables survive across references (§2) | 0 movers; O3 builds per point set = blocks | δ-fit O3 builds per reference → per point set |
 
 **S3 as built (lane S, 2026-12-22): the V_loc long point store; the registry, `CollocationRecipe` and the raster fit move to S4.**
@@ -340,6 +340,104 @@ or a LONG cache there is never shared: S3 as specified would deliver none of its
   is OOD-SOLID V-NULL-THEN-BUILD, not fixed here.
 - LANDING SWEEP (merged with land140, 1d842435a): short 2663/2663, panel|periodic 33/33, RelChecked built; anchordiff against the land140
   logs 0 movers of 2629 (short) and 31 (panel).  The hub snapshot was regenerated for the one new `FitRecipe` member (`rasterGrids`).
+
+**S4 PLAN (lane S, 2026-12-22; for the controller to take to the user BEFORE code: it changes one protected-hub declaration).**
+Two landings, smallest-hub-surface first, because lane H's qeCompat step (b) waits on the first:
+
+*S4a: the raster recipe in qcMesh, with an optional STATED FFT raster.*
+- NEW in qcMesh (`qchem.Mesh.RasterGrid`, beside `RasterGrid` / `RasterGridRegistry`), plain numbers only (qcMesh cannot see a basis):
+  `struct RasterRecipe { RasterGridRegistry* grids=nullptr; double cover=1.0; std::optional<ivec3_t> statedFFT; };`
+  - `grids` = today's `FitRecipe::rasterGrids`; `cover` = today's `FitRecipe::cutoffFactor` (a G-set fit's cover multiplier, CP2K
+    REL_CUTOFF); `statedFFT` = lane H's stated divisions (N1, N2, N3), unstated = today's sizing.
+  - **HUB: `FitRecipe` (qchem.BasisSet.Fit_Types, re-exported by `qchem.BasisSet`, snapshot :890-904) loses `cutoffFactor` and
+    `rasterGrids` and gains `qcMesh::RasterRecipe raster`.**  The one protected-hub change in S4.  The `Orbital_DFT_IBS` and whole-set
+    factory SIGNATURES do not change (they already take a `FitRecipe`).  Snapshot regenerated in the commit citing the ruling.
+  - Not a fallback anywhere: `grids` stays REQUIRED where a raster is built (S3b's refusals carry over unchanged).
+  - **RULED (user 2026-12-22, "OK go with the two types."): `FitRecipe` SPLITS by family**, in the same hub-snapshot commit (citing
+    this ruling, "3. Yes" and "11 C"):
+    - `FitRecipe_CD { qcMesh::RasterRecipe raster; }` for `CreateCDFitBasisSet`, and `FitRecipe_Vxc { quad, raster, phiTables }` for
+      `CreateVxcFitBasisSet`, on `Orbital_DFT_IBS` and the whole-set twins (`qchem.BasisSet`).  A CD caller can no longer pass a `quad`
+      that is ignored.
+    - One instance per fit, built where the fit is requested.  The user rejected one shared instance: a run makes several Vxc-family
+      fits on different quadratures (the XC δ on `Quadrature()`, the Hartree-route δ on `XCQuadrature()`).
+    - Each family REFUSES, with a To-fix, a recipe lacking what it needs: a δ fit without `quad`, a plane-wave fit without a registry.
+    - SHAPE (user 2026-12-22, "Agree"): two INDEPENDENT aggregates, each holding its own `qcMesh::RasterRecipe raster`, with NO
+      inheritance.  A private base would break the designated-initializer call sites; a public one would let a Vxc recipe slice into
+      the CD factory.
+- THE STATED RASTER (lane H's note `laneH-qecompat-b-statedraster-NOTE.md`):
+  - The plane-wave block's two fit factories (`PlaneWave_IBS.C` ~466-482) build their `PW_Grid_Evaluator` on `StatedRaster{N}` from the
+    registry (`grids->Get(A, B, Ω, N)`) when `statedFFT` is set, on today's alias-free 4m+1 otherwise.
+  - The check moves PER AXIS: `AutoGridOfExtent`'s stated branch tests N_i ≥ 2·m_i + 1 with `SphereExtent` answering per-axis extents
+    (`PlaneWave/Evaluators/Imp/Evaluator.C:69, 107`), not the isotropic 2·max(m) + 1, so a non-cubic cell's pw.x grid is not refused;
+    and N_i must be 2-3-5-smooth.  A grid that fails is refused with the axis and the reason (a throw in the factory; the setup's
+    `PlaneWaveGrid` policy refuses it first, as an Outcome, from the deck).
+  - GPW refuses a stated raster: its density raster is the LADDER's answer (stated through densityEcut / the ε pilot), so a stated FFT
+    on the GPW block's fit factories is a refusal naming `basis.fftGrid` as plane-wave only.
+  - The deck side (`basis.fftGrid`, the `policy.qeCompat` resolution to pw.x's rule with `fft_fact`, the fingerprint string) is lane H's
+    step (b) on top of S4a; S4a supplies the face and the per-axis check, with a unit gate (a non-cubic cell's stated grid that holds
+    the ball per axis but not isotropically is accepted; one short on an axis is refused naming it).
+- Gate: 0 movers (unstated = today's dims); `HubInterfaceAudit` regenerated.
+
+**S4a as built (lane S, 2026-12-22, `lane-s-gridS4a`, code 149acd1bd, merged with land143 0bf0bd8c9).**
+- `qcMesh::RasterRecipe {grids, cover, statedFFT}` in `qchem.Mesh.RasterGrid`; `FitRecipe` split into `FitRecipe_CD {raster}` and
+  `FitRecipe_Vxc {quad, raster, phiTables}`, independent aggregates; call sites `.cutoffFactor=A, .rasterGrids=&B` became
+  `.raster={.grids=&B, .cover=A}`.  Hub snapshot diff = the two structs and the four factory signatures.
+- The PW fit factories build `PW_Evaluator(..., StatedRaster{N})` on the registry when `statedFFT` is set; `AutoGridOfExtent` checks per
+  axis (N_i >= 2m_i+1, 5-smooth), refusing with the axis named and the ball's own raster in the message.  GPW refuses any stated raster
+  (`RefuseStatedRaster`, naming `basis.fftGrid` as plane-wave only).  Null-`quad` refusals now carry a To-fix.
+- Gates: `PlaneWaveTests.StatedFFTRasterIsCheckedPerAxis` (5x5x10 cell: 12x12x24 / 12x12x25 accepted, z / x short and a non-5-smooth y
+  refused by axis), `GPW.FitFactoriesRefuseAStatedFFTRaster`.
+- LANDING SWEEP (merged tree): short 2721/2721, panel|periodic 33/33, RelChecked built.  anchordiff vs land143 short: 0 movers of 2687;
+  panel vs the S3b panel log: 0 movers of 31; vs the density-mixing cloud panel log: one iteration count (TiO2 k222 Kerker Pulay
+  41 -> 42, dE 0), absent against S3b, so not S4a's.
+
+*S4b: one orbital basis per point; the collocation per recipe.*  No protected-hub change.
+- THE CRUX: today a GPW Bloch block's `GPW_Evaluator` holds the ladder from its constructor (`Imp/GPW_Evaluator.C:105-211`: density
+  grid, field sharpness, the XC feeds, V_long's levels), so a reference at another raster needs a NEW orbital block, and with it new
+  S, T, KB, local-PP sums (the census's B 72, O 72, KB 16).  But the block meets the collocation only through calls that already take
+  the FIT: `Repulsion3C(fit)` / `Overlap3C(fit)` (Orbital_DFT_IBS hub, unchanged) build the pair projection against the fit handed in,
+  and `itsLadder->MakeLevels(grid)` is already per fit grid.
+- THE MOVE:
+  - The block takes NO ladder.  The ladder rides on the FIT: a GPW raster fit (`GpwRasterFit`, in the Gaussian lattice library:
+    `PlaneWaveFit_IBS` on the registry's r-grid object for the ladder's density grid) also implements a new data-free face
+    `CollocationRecipeSource` (`const GpwRasterLadder& Collocation() const`).  The block cross-casts the fit it is handed to that face
+    (abstract to abstract, the house rule) and builds its pair projection / XC feed / levels from that ladder, cached per ladder
+    content on the block (pure function of fixed inputs: the lazy `Get` rule allows it).
+  - The GPW WHOLE SET becomes a cheap per-recipe VIEW: `GPW_BasisSet(blocks, ladder)` holds the point's shared Bloch blocks
+    (`shared_ptr`) and ONE ladder; its fit factories make `GpwRasterFit`s from that ladder.  A reference or a raised round builds a new
+    view over the SAME blocks with its own ladder, never a new block.  So every cache keyed by block identity (DBCache, the HF caches,
+    S / T / KB / local-PP short) is shared across the pilot's references.  `CompareAtFixedD` (`SolidCalculation.C:4249`), the raised
+    rounds and the band path (`:5582`) call the view builder, not `GPWFactory`.
+  - V_long (`Orbital_PP_IBS::MakeSpeciesFieldMatrix(cl, f, FieldRange::Long)`, NOT a hub) needs the ladder too: it gains the CD fit
+    (or the ladder) as an argument; the PP terms already hold the fit.  `LocalPPLongStore` then keys inside the block by ladder content
+    (or stays as is until S5).
+  - The KB point store (`SeparablePPStore`, row 288) is DELETED: KB is a lazy `Get` on the one block.
+  - `BuildPoint` (`SolidCalculation.C:864-945`) splits into "the point's blocks" (once per geometry point) and "a view per recipe".
+- THE DENSITY-LESS TIER: a view with a densityEcut-0 ladder (the vet trim, the A1 block) makes no raster fit; asked for one it throws
+  (S3b's exception carries over).
+- Gate: 0 movers; the short census twin extends `GPW_Si.Γ_PilotBuildsEachRasterGridOnce` to blocks (block builds per point = the
+  k-blocks, whatever the reference count) and a +U twin for KB; census tally B 72 → 4, O 72 → 1 (or 4), KB 16 → 4.
+
+*What this plan does NOT do (decisions for the controller / user):*
+- `CollocationRecipe` (the ladder's inputs: densityEcut, the auto floor C·α_max, ladderFactor, rasterFields, the pair-loop
+  tolerances, the PP sharpness) does NOT move to qcMesh: every one of them is Gaussian-collocation knowledge, and qcMesh sits below
+  qcBasisSet in the library DAG.  "11 C" put the raster GRID and its registry in qcMesh (done in S3b) and S4a adds the raster RECIPE
+  there; the ladder stays the GPW lattice library's, carried by the fit.  If the user reads "11 C" as covering the ladder too, it
+  needs the GPW tolerances and the routing enum moved down first; I recommend against it.
+  **RULED (user 2026-12-22): "Keep it Gaussian for now, add the OOD row."**  The row is OOD-SOLID V-LOCAL-COLLOCATION-SEAM.  Inside
+  S4b, where it costs little, the ladder's level assignment, cube radius and screener are written in terms of three named per-pair
+  quantities (centre, spatial reach at ε, spectral reach at ε), with the Gaussian formulas in one place; what costs more goes in the row.
+- The ladder never becomes a `FitRecipe` member: a GPW whole set is a view over ONE recipe, so the hub recipe needs no Gaussian handle.
+- S2 (V-PAIRLOOP-TOL-HOME) stays deferred; S4b needs no tolerance argument on the pair loops (same tolerances, other rasters).
+
+*S6 (controller sequencing 2026-12-22): the local-basis collocation seam (OOD-SOLID V-LOCAL-COLLOCATION-SEAM), its own stage after S4b
+with its own 0-mover gate.*  Inside S4b only the free part: no new raw-exponent reads.  Design inputs for S6's plan:
+- The face answers reach as a FUNCTION of ε (spatial and spectral), plus the pair-with-field combination for V_loc long's top level.
+  This also fits a B-spline's algebraic spectral tail.
+- The moved ladder outputs qcMesh raster specs (`RasterGrid`s from the registry), and the plane-wave fit is built in its own library
+  (qcBasisSet sits below qcPlaneWave_BS).
+- The hub shape: a NON-hub qcBasisSet module, reached by an abstract-to-abstract cross-cast from a block.  The controller brings it to
+  the user with S6's plan, since the user may prefer it reachable from `BasisSet` (that would be a hub change).
 
 **S6 PLAN (lane S, 2026-12-23; design only, no code until S4b lands; Q1-Q3 RULED 2026-12-23, below).**
 
