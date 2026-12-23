@@ -889,6 +889,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                                g.eHomo, g.eLumo, g.gap, g.haveHomo, g.haveLumo, g.metallic, g.hole,
                                hasOrder, order };
             tr->energyIsTaylor=energyIsTaylor;
+            tr->lineOnFloor=geodesic && itsLineOnFloor;
             tr->FDmax=FDmax;
             if (NearNullColumn())
             {
@@ -1158,7 +1159,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // with a computed step TAKES it there (GDM: OrbitalsAt(1.0,true)).  Both call sites below satisfy that --
     // one because ComputeStep FAILED, the other because an exhausted RejectStep armed a forced diagonalize.
     itsGeodesicTaken=false;   // set only where a geodesic step is committed: every other exit is a mixed fixed-point step
-    itsLineT=std::numeric_limits<double>::quiet_NaN(); itsLineFallback=false;
+    itsLineT=std::numeric_limits<double>::quiet_NaN(); itsLineFallback=false; itsLineOnFloor=false;
     auto mixedStep=[&](const char* why)
     {
         // The FALLBACK is a whole fixed-point step taken inside a direct-min iteration, so it must be
@@ -1463,7 +1464,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         // SAFEGUARD: the halving step t is kept (the FALLBACK, reported) when the parabola is not convex, its t* falls outside the
         // bracket (0, 2t), or E(t*) is not below E(t).  k == 0 (the model step already descends) takes t = 1 as before: an
         // extension that doubles t while E falls was measured INERT on the dimer's plateau (the direction, not the step, limits it).
-        itsLineT=std::numeric_limits<double>::quiet_NaN(); itsLineFallback=false;
+        itsLineT=std::numeric_limits<double>::quiet_NaN(); itsLineFallback=false; itsLineOnFloor=false;
         if (found && onFD)
         {   // THE SWITCH, recorded for the facade's policy row and announced once per stage, with the bound, the calibration and the result.
             if (!itsEnergyFloor.fired)
@@ -1499,7 +1500,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             // while one block leads, and the commit at the lowest MEASURED value is what keeps a block change harmless.
             {
                 constexpr double MinModelGain=0.8;   // the vertex's predicted ||[F,D]||^2 must be below 0.8 of the best measured to be tried
-                constexpr double MaxFloorT=2.0;      // the scan's range: no floor step past twice the model's
+                constexpr double MaxFloorT=GDMMaxFloorT;   // the scan's range: no floor step past twice the model's
                 // TIES (lane B review): two trials whose [F,D] differ by roundoff only (another thread count re-orders the sums) must
                 // commit the same t, so a larger t wins only when it is lower by more than this relative margin.
                 constexpr double TieMargin=1e-8;
@@ -1586,7 +1587,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             }
             if (keep) { t=m.t; lineMinimum=true; } else itsLineFallback=true;
         }
-        if (found) itsLineT=t;
+        if (found) { itsLineT=t; itsLineOnFloor=onFD; }
         if (found)
         {   // the memory and the measured curvature for the NEXT search (a floor step measures no curvature: E had no vote)
             if (onFD) itsFloorMemoryT = t;   // the line minimum's t: the next floor step starts there
@@ -1941,7 +1942,8 @@ ColumnData SvCol()
 //! cfg: '*' when the occupied configuration changed since the previous iteration (1, else 0).
 //! t_ls: the committed geodesic step's t, as a fraction of the model (diagonal-Hessian) step -- 1.00 when the model step
 //! descended, the parabola's t* when halving bracketed a line minimum, and the halving t flagged 'h' when the line minimum's
-//! safeguard fired (not convex, outside the bracket, or not lower).  "----" on a row that took no geodesic.  Shown only on a
+//! safeguard fired (not convex, outside the bracket, or not lower); all in (0, 1].  A step [F,D] judged (GDM's floor path, below the
+//! energy floor) is flagged 'f' and lies in (0, GDMMaxFloorT].  "----" on a row that took no geodesic.  Shown only on a
 //! run whose accelerator may line-search (GDM, a ladder with a GDM rung).
 ColumnData LineCol()
 {
@@ -1950,7 +1952,7 @@ ColumnData LineCol()
             {
                 std::ostringstream c;
                 if (std::isnan(tr.lineT)) c << "----";
-                else                      c << std::fixed << setprecision(2) << tr.lineT << (tr.lineFallback ? "h" : "");
+                else                      c << std::fixed << setprecision(2) << tr.lineT << (tr.lineFallback ? "h" : tr.lineOnFloor ? "f" : "");
                 os << " " << PadL(c.str(),W_LS);
             },
             [](const IterationTrace& tr){return tr.lineT;}};

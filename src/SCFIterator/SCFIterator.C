@@ -47,6 +47,11 @@ struct LineMinimum
 //! accepted t has E0 > Et < E2t, which brackets a minimum.  Not \c ok when the three points are not convex (curvature <= 0) or the
 //! vertex falls outside (0, 2t); the caller then keeps t.  A pure function, exported for the unit test.
 LineMinimum ParabolicLineMinimum(double E0, double t, double Et, double E2t);
+//! \brief The longest step GDM's FLOOR PATH may commit, as a multiple of the model (diagonal-Hessian) step (OpenWork [G7], c9541f5d8).
+//! Below the energy floor the line search judges on ||[F,D]||^2, which it can extrapolate past the model step; the energy path never
+//! goes past t = 1 (its parabola is refused outside its bracket, and its start is the step memory, <= 1).  Exported so the trace test
+//! can state each path's bound.
+constexpr double GDMMaxFloorT=2.0;
 
 //! \brief THE RIGOROUS HALF of GDM's energy floor (OpenWork 3D, lane B 2026-12-02): the orbital gradient G = ||[F',D']||_F below which
 //! NO step on the occupied-virtual manifold can lower the energy by more than \a sigmaE, so an energy line search cannot judge it.
@@ -206,6 +211,7 @@ struct IterationTrace
     bool   hasOrder=false;           //!< this iteration's breakdown carried site moments
     double order=0;                  //!< the signed max-|μ| site moment
     bool   energyIsTaylor=false;     //!< eb's total is the first-order E_T, not E_KS[D_out] (\c IterationRow::energyIsTaylor)
+    bool   lineOnFloor=false;    //!< [F,D] judged the step (GDM's floor path, t in (0, GDMMaxFloorT]); else E did (t in (0, 1]) -- the t_ls cell's 'f'
     // The nnW column (TraceColumns::nearNull): the largest near-null weight of a frontier orbital (HOMO, LUMO, every hole orbital), NaN
     // when the column is off; nnHole = a hole orbital's weight is over kNearNullHoleWeight (the cell's 'n').
     double nnW=std::numeric_limits<double>::quiet_NaN();
@@ -655,6 +661,7 @@ private:
     bool itsContractionFloorSaid=false;                          //!< this Iterate printed the J/K indicative-floor line already
     double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
+    bool            itsLineOnFloor=false;     //!< ...and whether [F,D] judged it (the floor path), not E
     EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate
     DegenerateFillRecord itsDegenerateFills;   //!< \c DegenerateIntegerFills: reset by every Iterate, recorded at its first fill
     bool itsDegenerateFillsRead=false;          //!< this Iterate read them already (a fresh seed's iteration-0 orbitals)
