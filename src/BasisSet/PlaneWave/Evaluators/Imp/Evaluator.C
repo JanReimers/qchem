@@ -66,14 +66,20 @@ namespace {
 // THE ONE RULE from the sphere's extreme index m to the divisions, shared by the evaluator (m from its {G}) and the predictor (m
 // without a list), so the two cannot drift.  AliasFree: 4m+1 resolves the difference set {G-G'} exactly; BallOnly: 2m+1 resolves
 // the ball alone, product fold-back accepted as Ecut-controlled discretization error (doc/GPWPlan 0.5(a)).
-ivec3_t AutoGridOfExtent(int m, RasterPolicy policy, double nyquistG, const ivec3_t& statedN, const ReciprocalLattice& recip)
+ivec3_t AutoGridOfExtent(const ivec3_t& extent, RasterPolicy policy, double nyquistG, const ivec3_t& statedN, const ReciprocalLattice& recip)
 {
+    const int m=std::max({extent.x, extent.y, extent.z});
     int nn = policy==RasterPolicy::AliasFree ? 4*m+1 : 2*m+1;
-    if (statedN.x>0)    // a STATED raster: exactly N, which must hold the ball's own raster
+    if (statedN.x>0)    // a STATED raster: exactly N, which must hold the ball's own raster PER AXIS (2 m_i + 1; GridOwnershipDesign S4a)
     {
-        if (statedN.x<nn || statedN.y<nn || statedN.z<nn)
+        // Per axis, not the isotropic 2 max(m) + 1: a non-cubic cell's axes carry different extents, and pw.x's dense grid (nr_i = 2 nb_i + 1,
+        // lane H's qeCompat) is sized per axis.  A stated raster is a BallOnly one (the StatedRaster / CubeRaster constructors), so 2m+1.
+        const ivec3_t need(2*extent.x+1, 2*extent.y+1, 2*extent.z+1);
+        const char axis = statedN.x<need.x ? 'x' : statedN.y<need.y ? 'y' : statedN.z<need.z ? 'z' : 0;
+        if (axis)
             throw std::invalid_argument("PW_Evaluator: the stated raster "+std::to_string(statedN.x)+"x"+std::to_string(statedN.y)+"x"
-                                        +std::to_string(statedN.z)+" cannot hold the ball's own raster "+std::to_string(nn));
+                                        +std::to_string(statedN.z)+" cannot hold the ball's own raster "+std::to_string(need.x)+"x"
+                                        +std::to_string(need.y)+"x"+std::to_string(need.z)+" on axis "+axis);
         return statedN;
     }
     if (nyquistG>0.0)   // a STATED raster: raise N until pi N/|a_i| >= G_N on every axis (the direct cell: the reciprocal's reciprocal)
@@ -96,15 +102,22 @@ ivec3_t AutoGridOfExtent(int m, RasterPolicy policy, double nyquistG, const ivec
 ivec3_t FFTGridOfAuto(const ivec3_t& a, const ivec3_t& statedN)
 {
     const ivec3_t n(int(qchem::FFT::Next5Smooth(a.x)), int(qchem::FFT::Next5Smooth(a.y)), int(qchem::FFT::Next5Smooth(a.z)));
-    if (statedN.x>0 && !(n.x==statedN.x && n.y==statedN.y && n.z==statedN.z))
-        throw std::invalid_argument("PW_Evaluator: a stated raster must be 5-smooth (the FFT menu); "+std::to_string(statedN.x)+" is not");
+    if (statedN.x>0)
+    {
+        const char axis = n.x!=statedN.x ? 'x' : n.y!=statedN.y ? 'y' : n.z!=statedN.z ? 'z' : 0;
+        const int  bad  = axis=='x' ? statedN.x : axis=='y' ? statedN.y : statedN.z;
+        if (axis)
+            throw std::invalid_argument("PW_Evaluator: a stated raster must be 5-smooth (the FFT menu); "+std::to_string(bad)+" on axis "+axis
+                                        +" is not");
+    }
     return n;
 }
 
-// THE SPHERE'S EXTREME INDEX at k = 0, max over kept G of max_i |m_i|, by BuildGs' own predicate and arithmetic (see PredictFFTGrid).
+// THE SPHERE'S EXTREME INDEX PER AXIS at k = 0, max over kept G of |m_i| for each i, by BuildGs' own predicate and arithmetic (see
+// PredictFFTGrid; lane H's per-axis draft, GridOwnershipDesign S4a).
 // Kept: m in LatticePointBounds' box, GetDistance(m) <= Gmax (LatticePointsInSphere) and 0.5 |m|^2 < Ecut (BuildGs).  The sphere is
 // symmetric under m -> -m (GetDistance squares), so max |m_i| = max m_i.
-int SphereExtent(const ReciprocalLattice& recip, double Ecut)
+ivec3_t SphereExtent(const ReciprocalLattice& recip, double Ecut)
 {
     const CellGeometry B=recip.GetCell().SizingGeometry();
     const rvec3_t k0(0,0,0);
@@ -118,11 +131,11 @@ int SphereExtent(const ReciprocalLattice& recip, double Ecut)
     };
     auto comp=[](ivec3_t& v, int a) -> int& { return a==0 ? v.x : a==1 ? v.y : v.z; };
     const int bound[3]={nc.x, nc.y, nc.z};
-    int extent=0;
+    int extent[3]={0,0,0};
     for (int i=0;i<3;++i)
     {
         const int j=(i+1)%3, l=(i+2)%3;
-        for (int t=bound[i]; t>extent; --t)   // only an index above the extent found so far can raise it
+        for (int t=bound[i]; t>extent[i]; --t)   // from the box edge down: the first index any kept G reaches is this axis's extent
         {
             bool any=false;
             for (int nj=-bound[j]; nj<=bound[j] && !any; ++nj)
@@ -140,10 +153,10 @@ int SphereExtent(const ReciprocalLattice& recip, double Ecut)
                     any=kept(v);
                 }
             }
-            if (any) { extent=t; break; }
+            if (any) { extent[i]=t; break; }
         }
     }
-    return extent;
+    return ivec3_t(extent[0], extent[1], extent[2]);
 }
 } // namespace
 
@@ -152,12 +165,8 @@ ivec3_t PW_Evaluator::AutoGrid() const
 {
     if (itsAutoGrid.x==0)   // not yet computed
     {
-        int m=0;
-        for (const ivec3_t& g : itsG)
-        {
-            int ax=g.x<0?-g.x:g.x, ay=g.y<0?-g.y:g.y, az=g.z<0?-g.z:g.z;
-            m=std::max(m, std::max(ax, std::max(ay,az)));
-        }
+        ivec3_t m(0,0,0);   // the extent PER AXIS (a stated raster is checked per axis; the policy rasters take the max)
+        for (const ivec3_t& g : itsG) m=ivec3_t(std::max(m.x, std::abs(g.x)), std::max(m.y, std::abs(g.y)), std::max(m.z, std::abs(g.z)));
         itsAutoGrid=AutoGridOfExtent(m, itsRaster, itsNyquistG, itsStatedN, itsRecip);
     }
     return itsAutoGrid;

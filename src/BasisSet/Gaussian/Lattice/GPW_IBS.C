@@ -177,8 +177,8 @@ public:
     //! \brief The DFT factory seam (Orbital_DFT_IBS<dcmplx>): the auxiliary density/potential fit basis is a plane-wave grid
     //! over GPW's OWN density grid -- so the collocated \f$\tilde\rho\f$'s \f$\{G\}\f$ matches the fitter's.  A
     //! GPW density lives on a plane-wave grid whatever the orbitals are (never orbital==fit).
-    virtual cFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe& recipe) const override;
-    virtual cFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitRecipe& recipe) const override;
+    virtual cFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const override;
+    virtual cFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
 
     //! \brief The species-field integral service (Orbital_PP_IBS<T>): assemble \f$\langle i|v|j\rangle\f$ for a
     //! species radial field and \f$\langle i|V_{NL}|j\rangle\f$ for a projector set in REAL SPACE (cross-cast the

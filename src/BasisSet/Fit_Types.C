@@ -16,8 +16,8 @@ export import qchem.Mesh;                       // qcMesh::Mesh / MeshParams
 export import qchem.Mesh.Folded;                // qcMesh::FoldedMesh -- WHAT FitQuadrature now IS
 export import qchem.Symmetry.Lattice_3D.Fold;   // Fold -- re-exported: callers still build one to hand over
 import qchem.Symmetry.Group;                    // Frame / GroupPtr: what a fit family FORCES (Forces, Group face step 3b)
-export import qchem.BasisSet.PointImages;       // PhiTableInputs -- the δ fit's tables, a member of FitRecipe
-import qchem.Mesh.RasterGrid;                   // qcMesh::RasterGridRegistry -- FitRecipe::rasterGrids (S3b)
+export import qchem.BasisSet.PointImages;       // PhiTableInputs -- the δ fit's tables, a member of FitRecipe_Vxc
+import qchem.Mesh.RasterGrid;                   // qcMesh::RasterRecipe -- the raster part of both fit recipes (S4a)
 
 export namespace qchem::BasisSet
 {
@@ -64,25 +64,37 @@ using FitQuadrature = qcMesh::FoldedMesh;
 //! here.  \c qchem::Hamiltonian::VxcFit is an alias, so the user-facing spelling is unchanged.
 enum class VxcFit {Auto, PlaneWave, Delta, Auxiliary, Multipole};
 
-//! \brief WHAT A FIT BASIS IS BUILT FROM: the ONE argument of the fit factories (\c Orbital_DFT_IBS::CreateCDFitBasisSet /
-//! \c CreateVxcFitBasisSet and their \c tBasisSet twins; doc/Records/GridOwnershipDesign.md §5, the user's ruling "3. Yes", 2026-12-21).
-//! It replaced the loose \a quad / \a fitCutoffFactor / \a phiTables arguments, so a new input (a Gaussian fit sized from ε, the raster a
-//! GPW fit is built on) is a member, not a signature change on every family.  EACH FAMILY READS ONLY ITS PART:
-//!  - \c quad: the quadrature a δ, A1 or radial fit is built over (a quadrature fit THROWS when it is null);
-//!  - \c cutoffFactor: a G-set fit's cover multiplier (CP2K REL_CUTOFF; was \c fitCutoffFactor);
-//!  - \c phiTables: how a δ fit holds its per-k tables, and the run's store for them (empty = dense, the fit's own caches);
-//!  - \c rasterGrids: the point's r-grid registry, from which a PLANE-WAVE fit takes the r-grid object on the raster its ball requires
-//!    (GridOwnershipDesign S3b).  A plane-wave orbital block's fit THROWS when it is null; every other family ignores it.
-//! A family handed a part it cannot honour REFUSES, naming it; it never substitutes.  The recipe is read during the factory call and owns
-//! nothing: \c quad is the CALLER's quadrature, and a fit that keeps it copies it (\c DeltaFit_IBS holds its own \c FitQuadrature).
-//! The Coulomb fits read no member but \c rasterGrids (the plane-wave one: its exact-cover ball sits on a raster too).  The registry is
-//! the CALLER's as well; the fit holds the r-grid object it was given, never the registry.
-struct FitRecipe
+//! \brief WHAT A FIT BASIS IS BUILT FROM, one recipe per fit FAMILY (GridOwnershipDesign §5 and S4a).  ONE recipe argument on each fit
+//! factory (the user's ruling "3. Yes", 2026-12-21) replaced the loose \a quad / \a fitCutoffFactor / \a phiTables arguments, so a new
+//! input is a member, not a signature change on every family.  It SPLIT by family (user 2026-12-22, "OK go with the two types."): the
+//! Coulomb factory takes \c FitRecipe_CD and the Vxc factory \c FitRecipe_Vxc, so a Coulomb caller can no longer hand over a quadrature that
+//! is ignored.  The two are INDEPENDENT aggregates, each holding its own raster part, with no inheritance (user, "Agree"): a private base
+//! would break the designated-initializer call sites, and a public one would let a Vxc recipe slice into the Coulomb factory.
+//!
+//! One instance per fit, built where the fit is requested: a run makes several Vxc-family fits on different quadratures (the XC δ on the
+//! run's quadrature, the Hartree-route δ on the XC one), so a shared instance would be wrong.  A recipe is read during the factory call and
+//! owns nothing: \c quad and \c raster.grids are the CALLER's; a fit that keeps a quadrature copies it (\c DeltaFit_IBS holds its own
+//! \c FitQuadrature), and a fit holds the r-grid object it was given, never the registry.  A family handed a part it cannot honour REFUSES,
+//! naming it and how to fix it; it never substitutes.
+
+//! \brief THE COULOMB (CD) FIT'S RECIPE.  Every analytic family (Gaussian, radial, the GPW block's PW fit on its ladder) reads nothing; the
+//! plane-wave block's exact-cover ball sits on a raster, so it reads \c raster: the registry (REQUIRED, refused when null) and an optional
+//! stated FFT raster.  \c raster.cover is not read: the Coulomb ball is the exact difference-set cover, a property of the basis.
+struct FitRecipe_CD
+{
+    qcMesh::RasterRecipe raster = {};   //!< the raster a plane-wave fit is built on (qcMesh::RasterRecipe)
+};
+
+//! \brief THE Vxc FIT'S RECIPE.  EACH FAMILY READS ONLY ITS PART:
+//!  - \c quad: the quadrature a δ, A1 or radial fit is built over (a quadrature fit REFUSES a null one);
+//!  - \c raster: a plane-wave fit's raster -- the registry (REQUIRED by a plane-wave block, refused when null), the cover multiplier
+//!    (CP2K REL_CUTOFF; was \c cutoffFactor) and an optional stated FFT raster (a GPW fit REFUSES one: its raster is the ladder's);
+//!  - \c phiTables: how a δ fit holds its per-k tables, and the run's store for them (empty = dense, the fit's own caches).
+struct FitRecipe_Vxc
 {
     const FitQuadrature* quad = nullptr;   //!< the quadrature a δ / A1 / radial fit projects on (the caller's; not owned)
-    double cutoffFactor = 1.0;             //!< a G-set fit's cover multiplier (CP2K REL_CUTOFF)
+    qcMesh::RasterRecipe raster = {};      //!< the raster a plane-wave fit is built on (qcMesh::RasterRecipe)
     PhiTableInputs phiTables = {};         //!< the δ fit's table realization and the run's store (empty = dense)
-    qcMesh::RasterGridRegistry* rasterGrids = nullptr;   //!< the point's r-grid registry a plane-wave fit's raster comes from (the caller's; not owned)
 };
 
 //! \brief WHAT A Vxc FIT FAMILY FORCES on the potential it carries, as a Group in \a frame (doc/Pins.md pin 30; Group face step 3b).  The
