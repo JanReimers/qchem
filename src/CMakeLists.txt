@@ -16,6 +16,7 @@ add_subdirectory(ChargeDensity)
 add_subdirectory(Hamiltonian)
 add_subdirectory(Orbitals)
 add_subdirectory(SCFAccelerator)
+add_subdirectory(DensityMixing)     # qcDensityMixing: the SCF density mixers (D, rho-tilde(G), (rho,m)), above qcChargeDensity + qcSCFAccelerator
 add_subdirectory(WaveFunction)
 add_subdirectory(Response)         # linear response (LinearResponsePlan): above WaveFunction, below the facade
 add_subdirectory(SCFIterator)

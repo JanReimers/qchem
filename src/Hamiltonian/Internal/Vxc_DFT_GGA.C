@@ -84,6 +84,7 @@ public:
     virtual std::vector<Spin> BlockSpins() const override {return SpinIrreps(itsGroup);}
     virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return itsXc->Role();}   //!< the functional's own (PBE: {Exchange, Correlation})
+    virtual std::string_view Name() const override {return "Vxc_DFT";}   //!< my canonical name (CLAUDE.md term naming)
     //! \name THE FORCE AT FIXED D (GGA stage 5b).  \f$E_{xc}=\sum_g w_g\,e(\rho,\sigma)\f$, so at fixed D
     //! \f[ \frac{\partial E_{xc}}{\partial R}=\sum_g \frac{\partial w_g}{\partial R}e_g+\sum_{g,\sigma}w_g\left[v^\sigma_g\frac{\partial\rho_{\sigma g}}{\partial R}
     //!     +\mathbf w^\sigma_g\cdot\frac{\partial\nabla\rho_{\sigma g}}{\partial R}\right],\qquad

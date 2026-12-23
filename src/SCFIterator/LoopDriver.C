@@ -19,7 +19,7 @@ import std.compat;
 import qchem.Hamiltonian;
 import qchem.Reporting;   // report::Timed -- the mix/density-update buckets (ParallelAndOraclePlan 1.1)
 import qchem.WaveFunction.SCF;   // tSCFWaveFunction + OccupationPolicy (re-exported; the fill's policy arg)
-export import qchem.ChargeDensity.DensityMixer;   // tDensityMixer<T> (the density-face seam)
+export import qchem.DensityMixing.DensityMixer;   // tDensityMixer<T> (the density-face seam)
 import qchem.ChargeDensity;                        // tDM_CD<T>
 
 export namespace qchem::SCFIterator
@@ -34,7 +34,7 @@ template <class T> struct LoopContext
     qchem::Hamiltonian::tHamiltonian<T>*      H;
     qchem::WaveFunction::tSCFWaveFunction<T>* wf;
     qchem::OccupationPolicy<T>*               pol;    //!< the iterator's occupation slot (V1.11 inc 3)
-    qchem::ChargeDensity::tDensityMixer<T>*   mixer;
+    qchem::DensityMixing::tDensityMixer<T>*   mixer;
     cd_t*  cur;         //!< &itsCD   (reflects the newly installed working density)
     cd_t*  old;         //!< &itsOldCD
     double mergeTol;
@@ -68,7 +68,7 @@ public:
 //! face (V1.18: the mixer used to courier it).  A D-mixer's Fock density IS the DM density and has no sink,
 //! so this is a no-op there.  Must follow Mix (that is what allocates the new field) and go through
 //! FockDensity (a polarized view re-seats its channels in that call).
-template <class T> void SeatDMSource(const qchem::ChargeDensity::tDensityMixer<T>& mixer,
+template <class T> void SeatDMSource(const qchem::DensityMixing::tDensityMixer<T>& mixer,
                                      const std::shared_ptr<qchem::ChargeDensity::tDM_CD<T>>& cur)
 {
     if (auto* sink=dynamic_cast<const qchem::ChargeDensity::tDM_SourceSink<T>*>(mixer.FockDensity(*cur)))

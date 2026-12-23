@@ -43,23 +43,7 @@ public:
     virtual std::string Method() const          =0;   //!< what samples (the run report, and the gates that the right one answered)
 };
 
-//! \brief THE ACCURACY a point set's Fourier sampling is sized to (step 2, user rulings 2026-11-04): what its CONSUMER needs, stated by
-//! the run (\c SolidCalculation) through the XC mesh recipe.  Default-constructed = UNSET: the NUFFT then runs at the fixed step-1
-//! tolerance \c kNUFFTTolerance.
-struct SamplingAccuracy
-{
-    double target         = 0.0;    //!< Ha: eps x atoms (an energy run) or eps (per matrix element, a geometry run); 0 = unset
-    bool   perElement     = false;  //!< the run's client consumes matrix elements (a geometry), not only the energy
-    double residualGate   = 0.0;    //!< the SCF's density gate (MinΔρPerElectron) the sampled residual pair is judged on; 0 = none
-    double residualMargin = 0.1;    //!< kappa_R: the share of that gate the sampling error may use (GridAccuracy::samplerResidualMargin)
-    double eta            = 1.0;    //!< the calibration delivered/bound the width choice divides by (GridAccuracy::samplerEta); 1 = rigorous
-    //! The run's ONE tightening (<= 1): set by \c SolidCalculation at an SCF BOUNDARY after a previous SCF of the run measured the
-    //! sampling over its target (the samp/τ column > 1), never inside an SCF.  1 = untightened.
-    double tauScale       = 1.0;
-    bool operator==(const SamplingAccuracy&) const = default;   //!< exact: part of "is this the recipe a mesh was built from?" (MeshParams)
-};
-
-//! \brief A CONSUMER'S sampling SLOT: the accuracy it states, the ONE absolute target tau it derives from it (fixed from the seed density
+//! \brief A CONSUMER'S sampling SLOT: the ONE absolute target tau it derives from what it was stated (fixed from the seed density
 //! before its first sized use, and never changed inside the SCF), and what its samplers delivered.  OWNED BY THE CONSUMER (the XC
 //! sampler), never by the point set (controller ruling 2026-11-30, hub option B stage 1): it is run state -- a frozen tau, a load count, a
 //! per-iteration window -- and a mesh is a geometry value that two Hamiltonians may share.  Until then every copy of a mesh shared one,
@@ -69,9 +53,12 @@ struct SamplingAccuracy
 //! SCF boundary (user ruling 2026-11-04).
 struct SamplingTarget
 {
-    SamplingAccuracy accuracy;
+    //! The calibration delivered/bound the width choice divides by (\c GridAccuracy::samplerEta); 1 = rigorous.  The one number of the
+    //! run's stated accuracy the sampler itself reads: the rest (the targets, the residual gate, the tightening) is the consumer's, and
+    //! lives with the consumer's slot (\c qchem::SamplingSlot, qchem.Mesh.Recipe), so qcMath holds no run policy (qcMath review 2026-12-22).
+    double      eta     = 1.0;
     double      tau     = 0.0;     //!< the SIZING tolerance: the width meets eta Bound ||c||_1 <= tau; 0 = unset (the step-1 fixed tolerance)
-    //! The CONSUMER'S target max|delta rho| (before the run's one tightening, \c SamplingAccuracy::tauScale): what the delivered error is
+    //! The CONSUMER'S target max|delta rho| (before the run's one tightening, qchem.Mesh.Recipe's \c SamplingAccuracy::tauScale): what the delivered error is
     //! judged against.  The two differ only after a tightening -- which shrinks the sizing tau because the calibration proved optimistic,
     //! and cannot change what the consumer needs (judging against the tightened tau would read an over-optimistic eta as over target forever).
     double      tauTarget = 0.0;

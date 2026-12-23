@@ -7,11 +7,13 @@ target_sources(qcElConfig PRIVATE
     Imp/StatedIrrep_EC.C
     Imp/Crystal_EC.C
     Imp/OccupationPolicy.C
+    Imp/Smearing.C
     )
 target_sources(qcElConfig PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Internal/ElectronCounts.C
     ElectronConfiguration.C
     OrbitalView.C
+    Smearing.C                            # the occupation smearing functions (FD, MP, MV): f, delta, -TS share (from qcMath, 2026-12-22)
     OccupationPolicy.C
     Atom_EC.C
     AtomDirac_EC.C

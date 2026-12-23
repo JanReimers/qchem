@@ -61,7 +61,7 @@ target_include_directories(ITMain PRIVATE
     ${QCHEM_LIBXC_BUILD}
 )
 target_include_directories(ITMain SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
-target_link_libraries(ITMain PRIVATE qcRunControlOS qcGPW_Harness qcPW_Harness qchem qcMath qcCommon xc blas qcTesting gtest)
+target_link_libraries(ITMain PRIVATE qcOracle qcRunControlOS qcGPW_Harness qcPW_Harness qchem qcMath qcCommon xc blas qcTesting gtest)
 
 
 

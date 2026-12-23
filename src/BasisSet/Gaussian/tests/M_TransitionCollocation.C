@@ -301,19 +301,18 @@ TEST(M_TransitionCollocation, WalkAndContractionRoutesAgree)
 // ---- D-ENV step 5/6a: the typed GPW tolerances; the environment is NOT a way to set them ----
 #include <cstdlib>
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;
-import qchem.Environment;
-TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnoredAndReported)
+TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnored)
 {
     using namespace qchem::BasisSet::Gaussian;
     GPWTolerances t;
     EXPECT_EQ(t.vlocEps, 0.0) << "DERIVED (2026-11-02): the facade writes the accuracy target's";
     EXPECT_EQ(kVlocEpsNoTarget, 1e-5) << "and a run without a target keeps the old tolerance";
-    // (GridAccuracy derives from the facade-neutral AccuracyTarget, so its eps cannot be designated: a small builder.)
-    auto Accuracy=[](double eps, double vlocRoutingEta=GridAccuracy{}.vlocRoutingEta)
-    { GridAccuracy g; g.eps=eps; g.vlocRoutingEta=vlocRoutingEta; return g; };
+    // (GridAccuracy takes eps as a required argument beside its calibration: a small builder.)
+    auto Accuracy=[](double eps, double vlocRoutingEta=GridCalibration{}.vlocRoutingEta)
+    { GridCalibration c; c.vlocRoutingEta=vlocRoutingEta; return GridAccuracy(eps, c); };
     EXPECT_DOUBLE_EQ(Accuracy(1e-5).VlocEps(), 1e-6);
     EXPECT_EQ(Accuracy(1e-5).RigorousVlocEps(), 1e-5) << "the rigorous per-pair map is the identity";
-    EXPECT_EQ(GridAccuracy{}.vlocRoutingEta, 10.0) << "the measured calibration (delivered/bound <= 6, >= 1.5 x margin), an expert knob";
+    EXPECT_EQ(GridCalibration{}.vlocRoutingEta, 10.0) << "the measured calibration (delivered/bound <= 6, >= 1.5 x margin), an expert knob";
     EXPECT_EQ(Accuracy(1e-5).VlocEps(), 1e-5/10.0) << "the default is bit-identical to the old eps/10";
     EXPECT_DOUBLE_EQ((Accuracy(1e-5, 2.0)).VlocEps(), 5e-6) << "a non-default calibration reaches VlocEps";
     EXPECT_EQ(t.localPPRelCutoff, 30.0);
@@ -323,9 +322,9 @@ TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnoredA
     // THE alpha_max RULE (user ruling 2026-12-12): eps_route = eps / eta(alpha_max), the rigorous per-pair map the identity, eta the
     // measured envelope per client; a stated pairRoutingEps wins (PairRoutingEps(t) reads it as is).
     EXPECT_EQ(Accuracy(1e-5).RigorousPairRoutingEps(), 1e-5);
-    EXPECT_DOUBLE_EQ(Accuracy(1e-5).PairRoutingEta(ClientConsumes::Energy, 2.0), 0.072*std::pow(2.0, 0.83));
-    EXPECT_DOUBLE_EQ(Accuracy(1e-5).PairRoutingEta(ClientConsumes::MatrixElements, 36.0), 0.45*std::pow(36.0, 1.06));
-    EXPECT_DOUBLE_EQ(Accuracy(1e-5).PairRoutingEps(ClientConsumes::Energy, 2.0), 1e-5/(0.072*std::pow(2.0, 0.83)));
+    EXPECT_DOUBLE_EQ(Accuracy(1e-5).cal.PairRoutingEta(ErrorMeasure::Energy, 2.0), 0.072*std::pow(2.0, 0.83));
+    EXPECT_DOUBLE_EQ(Accuracy(1e-5).cal.PairRoutingEta(ErrorMeasure::MatrixElements, 36.0), 0.45*std::pow(36.0, 1.06));
+    EXPECT_DOUBLE_EQ(Accuracy(1e-5).PairRoutingEps(ErrorMeasure::Energy, 2.0), 1e-5/(0.072*std::pow(2.0, 0.83)));
     EXPECT_GE(kPairRoutingEtaEnergy.At(40.0), 1.517903) << "the envelope bounds LiF's measured eta_E/atom";
     EXPECT_GE(kPairRoutingEtaMatrix.At(36.0), 19.726)   << "the envelope bounds MnO2 dD's measured eta_H";
     { GPWTolerances s; s.pairRoutingEps=1e-9; EXPECT_EQ(PairRoutingEps(s), 1e-9) << "stated wins"; }
@@ -340,21 +339,11 @@ TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnoredA
     EXPECT_NE(t.Describe().find("mgridEcuts=53.33,17.78"), std::string::npos);
     EXPECT_FALSE(t == GPWTolerances{});
 
-    // 6a: the old variables are retired -- reported with the deck key that replaces them, and they change NOTHING (no ApplyEnvOverrides exists)
-    unsetenv("GPW_SCREEN_EPS"); unsetenv("QCHEM_BECKE_NR");
-    EXPECT_TRUE(qchem::RetiredEnvironmentSet().empty());
-    setenv("GPW_SCREEN_EPS","1e-6",1); setenv("QCHEM_BECKE_NR","12",1);
-    const auto set=qchem::RetiredEnvironmentSet();
-    ASSERT_EQ(set.size(),2u);
-    bool sawScreen=false, sawNR=false;
-    for (const auto& r : set)
-    {
-        if (r.name=="GPW_SCREEN_EPS")  { sawScreen=true; EXPECT_EQ(r.deckKey,"solid.tolerances.screenEps"); }
-        if (r.name=="QCHEM_BECKE_NR")  { sawNR=true;     EXPECT_EQ(r.deckKey,"mesh.nRadial"); }
-    }
-    EXPECT_TRUE(sawScreen && sawNR);
+    // 6a: the old variables are retired and change NOTHING here (no ApplyEnvOverrides exists).  That they are REPORTED with the deck key
+    // that replaces them is qchem.Environment's claim, tested beside it in UTCalculation (Environment moved up, qcCommon review 2026-12-22).
+    setenv("GPW_SCREEN_EPS","1e-6",1);
     EXPECT_EQ(GPWTolerances{}.screenEps, 1e-10) << "a retired variable must not reach the typed default";
-    unsetenv("GPW_SCREEN_EPS"); unsetenv("QCHEM_BECKE_NR");
+    unsetenv("GPW_SCREEN_EPS");
 }
 
 // A tolerance BOUND on the molecular basis (ToleranceBinding, the builder's door -- D-ENV-TOL option A) REACHES its pair loops (a looser

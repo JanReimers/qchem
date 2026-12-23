@@ -712,7 +712,7 @@ endif()
 #  CMAKE_CXX_FLAGS / add_compile_definitions / link_libraries -- truly global, not per-target vars.)
 
 target_compile_definitions(qchem PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
-target_link_libraries(qchem qcOptimize qcResponse qcWaveFunction qcSCFAccelerator qcOrbitals qcHamiltonian qcChargeDensity qcFitting qcFactory qcGaussian_BS qcRadial_BS qcLattice_BS qcPlaneWave_BS qcBasisSet qcLASolver qcStructure qcMesh qcSymmetry lapack blas)
+target_link_libraries(qchem qcOptimize qcResponse qcWaveFunction qcDensityMixing qcSCFAccelerator qcOrbitals qcHamiltonian qcChargeDensity qcFitting qcFactory qcGaussian_BS qcRadial_BS qcLattice_BS qcPlaneWave_BS qcBasisSet qcLASolver qcStructure qcMesh qcSymmetry lapack blas)
 # WARNINGS ARE ERRORS IN OUR OWN CODE (D-WARNINGS step 3; user 2026-12-15: "yes that is fine.  I suspect that if we simply disagree
 # with a certain warning, we can just disable it.").  -Werror rides the directory property for exactly src/, IntegrationTests/ and
 # CLIapps/ (a subdirectory copies its parent's options when it is added), then leaves it, so no third-party code gets it: the pinned
@@ -756,7 +756,7 @@ endif()
 add_custom_target(allTests
     COMMENT "Build all unit test executables"
 )
-add_dependencies(allTests allApps allBenches ITMain UTAD UTCommon UTMath UTOptimize UTCalculation UTHamiltonian UTChargeDensity UTPseudopotential UTMesh UTStructure UTSymmetry UTElConfig UTRadial_BS UTGaussian_BS UTLattice_BS UTLASolver UTSCFAccelerator UTSCFIterator UTResponse UTWaveFunction)   # add_dependencies, not DEPENDS: the executable audit below reads it
+add_dependencies(allTests allApps allBenches ITMain UTAD UTCommon UTMath UTOptimize UTCalculation UTHamiltonian UTChargeDensity UTDensityMixing UTPseudopotential UTMesh UTStructure UTSymmetry UTElConfig UTRadial_BS UTGaussian_BS UTLattice_BS UTLASolver UTSCFAccelerator UTSCFIterator UTResponse UTWaveFunction)   # add_dependencies, not DEPENDS: the executable audit below reads it
 if(QCHEM_DFTD3_FOUND)
     add_dependencies(allTests Dftd3Smoke)
 endif()

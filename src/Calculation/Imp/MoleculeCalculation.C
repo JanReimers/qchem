@@ -487,12 +487,14 @@ std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(con
     const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, BasisView()->GetOverlap());
     const bool polarized  = StateSpin()==SpinGroup::Polarized;
     const bool blocked    = ref.NumBlocks() > (polarized ? 2u : 1u);
+    const RunOptions& o=itsSetup->opts;
+    // Exact exchange (HF, a hybrid) sees the imaginary part of δD; J and a semilocal XC do not (M5 (b) R1).  E1 has no e-e term at all, and a
+    // molecule builds no +U (policy ForeignOption refuses solid.hubbard).
+    const bool aTermSeesAnImaginaryδD = *o.model==Hamiltonian::Model::HF || o.exactExchange.value_or(0.0)!=0.0;
     policy::RealBlockCheckContext ctx{.polarized=polarized,
-        // An XC term's spin-polarising response (f_up,up - f_up,down at zeta = 0) is not built: its kernel refuses a spin-resolved δ.
-        .everyTermAnswersASpinResolvedDelta = !qchem::Hamiltonian::IsDFT(*itsSetup->opts.model)};
+        .complexRotationsSeeOnlyTheirGap = !aTermSeesAnImaginaryδD};
     ctx.scope="the INTERNAL check (each block's rotations onto itself, real)";
     if (!polarized) ctx.scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are the external check (its own row)";
-    ctx.scope+="; real -> complex rotations are not checked (doc/MinimumCheckPlan.md M5 (b))";
     if (blocked)    ctx.scope+="; rotations that mix irreps (they would break the imposed symmetry) are not checked (M5 (c))";
     ctx.externalScope="the spin-polarising rotations (kappa_up = -kappa_down) of each block onto itself, real";
     if (blocked)    ctx.externalScope+="; rotations that also mix irreps are not checked (M5 (c))";

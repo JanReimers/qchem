@@ -750,16 +750,36 @@ TEST(OrbitalHessian, SpinPolarisingRotationsRefuseAPolarizedReference)
     try { Response::OrbitalHessian<double> H(*parts.ref, *parts.frame, *parts.K, Response::RotationKind::SpinPolarising); FAIL() << "accepted a Polarized reference"; }
     catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find("already resolves spin"), std::string::npos) << e.what(); }
 }
-//! An UnPolarized XC term refuses a spin-resolved δ (its f↑↑ - f↑↓ door is not built), never answering with the shared-spin response.
-TEST(OrbitalHessian, SpinPolarisingRotationsOfAnUnPolarizedDFTRunAreRefusedByTheXCTerm)
+//! RHF -> UKS ON THE UNPOLARIZED DFT RUN ITSELF (doc/MinimumCheckPlan.md M5 (a), lane A 2026-12-22): the UnPol XC term answers a spin-resolved
+//! δ with the spin-resolved kernel f^{σσ'} at ζ = 0, so the spin-polarising rotations see f↑↑ - f↑↓.  Against PySCF's triplet stability
+//! matrix (scripts/m5_external_stability.py, xc 'lda,vwn' / 'pbe' / 'pbe0', grid level 5).  Our energies and α agree with PySCF to ~1e-6
+//! relative (the mesh and fit, the PBE0 Real gate above), so the gate is 1e-5 relative.  The dense operator must be symmetric (pin 32a).
+void SpinPolarisingRootsArePySCFsTriplet(Hamiltonian::Model m, const char* label, const double pyscf[3])
 {
-    auto calc=ConvergedWater(Model::PBE0, SpinGroup::UnPolarized);
+    auto calc=ConvergedWater(m, SpinGroup::UnPolarized);
     auto parts=MakeHessianParts(*calc);
     Response::OrbitalHessian<double> H(*parts.ref, *parts.frame, *parts.K, Response::RotationKind::SpinPolarising);
-    vec_t<double> y(H.Dimension(), 0.0); y[0]=1.0;
-    try { (void)H.Apply(y, 0.0); FAIL() << "an UnPolarized XC term answered a spin-resolved δ"; }
-    catch (const std::logic_error& e) { EXPECT_NE(std::string(e.what()).find("spin-polarising response"), std::string::npos) << e.what(); }
+    const size_t n=H.Dimension();
+    rmat_t A(n, n);
+    for (size_t k=0;k<n;k++) {vec_t<double> e(n, 0.0); e[k]=1.0; const auto c=H.Apply(e, 0.0); for (size_t i=0;i<n;i++) A(i,k)=c[i];}
+    double asym=0.0, scale=0.0;
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {asym=qchem::NanMax(asym, std::abs(A(i,j)-A(j,i))); scale=qchem::NanMax(scale, std::abs(A(i,j)));}
+    std::cout << "[orbital hessian] " << label << " UnPol SPIN-POLARISING asym " << asym/scale;
+    EXPECT_LT(asym, 1e-9*scale) << "the spin-polarising operator is not symmetric (pin 32a)";
+    rsmat_t M(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) M(i,j)=0.5*(A(i,j)+A(j,i));
+    rvec_t w; rmat_t U;
+    blazem::eigen(M, w, U);
+    std::cout << " lowest"; for (size_t r=0;r<3;r++) std::cout << " " << std::setprecision(10) << w[r];
+    std::cout << std::endl;
+    for (size_t r=0;r<3;r++) EXPECT_NEAR(w[r], pyscf[r], 1e-5*pyscf[r]) << label << " dense root " << r;
 }
+TEST(OrbitalHessian, H2O_LDA_SpinPolarisingRotationsOfAnUnPolarizedRunArePySCFsTripletRoots)
+{const double p[3]={0.2628506665, 0.3308541809, 0.3450331527}; SpinPolarisingRootsArePySCFsTriplet(Model::LDA,  "LDA",  p);}
+TEST(OrbitalHessian, H2O_PBE_SpinPolarisingRotationsOfAnUnPolarizedRunArePySCFsTripletRoots)
+{const double p[3]={0.2566183479, 0.3233131872, 0.3350161349}; SpinPolarisingRootsArePySCFsTriplet(Model::PBE,  "PBE",  p);}
+TEST(OrbitalHessian, H2O_PBE0_SpinPolarisingRotationsOfAnUnPolarizedRunArePySCFsTripletRoots)
+{const double p[3]={0.2723085136, 0.3365664917, 0.3512695540}; SpinPolarisingRootsArePySCFsTriplet(Model::PBE0, "PBE0", p);}
 
 //! THE MOLECULAR XC-MESH TRANSITION PAIR THREADED (lane A 2026-12-22, OpenWork §4 "minimum check on a molecule: the transition sampler on one
 //! core"): the orbital Hessian of an UnPol H2O PBE run (dense Becke-mesh tables: the plain and gradient transition forward / adjoint) applied

@@ -15,7 +15,7 @@ import qchem.Symmetry.Factory;
 
 import qchem.ElectronConfiguration.AtomNR;
 import qchem.ElectronConfiguration.Molecule;   // Molecule_EC (spin-native molecular occupation, OpenWork B3)
-import qchem.Strings;
+import qchem.Symmetry.Labels;   // LLabel, Superscript
 using namespace qchem;
 
 using std::cout;
@@ -97,7 +97,7 @@ TEST_F(ElectronConfigurationTests, ElectronConfigurations)
         for (size_t i=0;i<4;i++)
         {
             if (v[i]>0)
-                os << SPDFG[i] << superscripts[v[i]];
+                os << LLabel(static_cast<int>(i)) << Superscript(static_cast<int>(v[i]));
         }
         rs << os.str();
 
@@ -118,10 +118,10 @@ TEST_F(ElectronConfigurationTests, ElectronConfigurations)
         
         BS_table.add_row(rs);
     }
-    BS_table.column(5).format().font_color(l_colors[0]);
-    BS_table.column(6).format().font_color(l_colors[1]);
-    BS_table.column(7).format().font_color(l_colors[2]);
-    BS_table.column(8).format().font_color(l_colors[3]);
+    BS_table.column(5).format().font_color(tabulate::Color::none);   // the level tables' per-l colours: s, p, d, f
+    BS_table.column(6).format().font_color(tabulate::Color::cyan);
+    BS_table.column(7).format().font_color(tabulate::Color::magenta);
+    BS_table.column(8).format().font_color(tabulate::Color::red);
     cout << BS_table << endl;  
 
 }

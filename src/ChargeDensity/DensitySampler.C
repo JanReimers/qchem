@@ -39,9 +39,9 @@ export import qchem.Mesh.SitePartition;     // qcMesh::SitePartition: MakeDensit
 export import qchem.Mesh.Integrator;        // qcMesh::MatrixAdjoint -- the ONE face this engine names
 export import qchem.BasisSet.IrrepFold;     // FoldPlan: the factories' which-blocks-fold argument (D-KFOLDABLE-CAST; molecular: D-IRREPFOLD-SALC)
 import qchem.Types;
-import qchem.RunPolicy;                      // XCSourceRoute: the XC-from-D route the singles strategy is handed
+import qchem.XCSourceRoute;                      // XCSourceRoute: the XC-from-D route the singles strategy is handed
 import qchem.Symmetry.Group;                 // Symmetry::GroupPtr: what a fit FORCES (Forces, Group face step 3a)
-import qchem.PointSampling;                  // SamplingTarget (FourierTarget's slot)
+import qchem.Mesh.Recipe;                    // SamplingSlot (FourierTarget's slot), SamplingAccuracy
 
 export namespace qchem::ChargeDensity
 {
@@ -175,7 +175,7 @@ public:
     //! tolerance tau a Fourier series sampled here is held to.  Client: the XC term, which derives tau from the seed density (it alone
     //! has v_xc and f_xc in hand) and reports what was delivered.  Default null: a quadrature that samples no Fourier series by NUFFT
     //! (the raster pair route) has no slot to size.
-    virtual SamplingTarget* FourierTarget() const {return nullptr;}
+    virtual SamplingSlot* FourierTarget() const {return nullptr;}
 };
 
 //! \brief The XC quadrature for densities and blocks of scalar type \a T -- the faces \c cVxc_DFT<T> drives.

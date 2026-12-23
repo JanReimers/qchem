@@ -582,6 +582,19 @@ Hamiltonian::XCFunctional SolidSetup::Functional() const
 // the way (the setup's own option checks, and the factories it calls) travels as a policy::Refused, which AdmitBy turns into a value.
 // THE SOLID'S VIEW OF THE ONE OPTIONS TREE: its per-kind defaults (each a `policy` row where it is a choice) and its refusals of what
 // it does not consume.  The grid calibrations' eps is the run's ONE accuracy target.
+BasisSet::Gaussian::GridAccuracy GridAccuracyOf(const RunOptions& o)
+{
+    const double eps=o.accuracy.eps;
+    if (!(eps>=0.0)) policy::RefuseAs("AccuracyTarget", "accuracy must be >= 0 (0 = no target: the stated rasters) -- To fix this, please state 0 or a positive target");
+    const bool noTarget = eps==0.0;
+    return noTarget ? BasisSet::Gaussian::GridAccuracy::NoTarget(o.solid.accuracyCalibration)
+                    : BasisSet::Gaussian::GridAccuracy(eps, o.solid.accuracyCalibration);
+}
+BasisSet::Gaussian::ErrorMeasure MeasureOf(ClientConsumes c)
+{
+    return c==ClientConsumes::MatrixElements ? BasisSet::Gaussian::ErrorMeasure::MatrixElements : BasisSet::Gaussian::ErrorMeasure::Energy;
+}
+
 RunOptions SolidOptions(const RunOptions& asked)
 {
     RunOptions o=asked;
@@ -595,8 +608,6 @@ RunOptions SolidOptions(const RunOptions& asked)
     if (!(asked.coulomb==def.coulomb))   refuse("coulomb", "a periodic run's Hartree route is its density ball, not a stated route");
     if (asked.lambdaMinColumn)           refuse("lambdaMinColumn", "the per-iteration λmin column reads a molecule's orbital Hessian; a periodic run's is not built (MinimumCheckPlan M6) -- drop it");
     if (!(asked.symmetryTol>0.0)) policy::RefuseAs("SymmetryTol", "symmetryTol must be > 0 (bohr) -- To fix this, please state a positive tolerance");
-    if (asked.solid.grid.eps!=def.solid.grid.eps)
-        refuse("solid.grid.eps", "the grid's eps is the run's ONE accuracy target -- state `accuracy`");
     std::vector<policy::KindDefault> filled;
     if (!o.model)
     {
@@ -649,7 +660,6 @@ RunOptions SolidOptions(const RunOptions& asked)
     }
     policy::ReportKindDefaults("solid", filled);
     o.coulomb.route=Hamiltonian::HartreeRoute::Fit;   // the density ball is a fit: resolved HERE, the library never sees HartreeRoute::Auto
-    o.solid.grid.eps=o.accuracy.eps;
     {   // POLICY CollocationTaskList (lane S 2026-12-08): the GPW collocation's task list is qchem's (the product-prefactor screen) or CP2K's
         // (per-primitive radii: policy.prefactorTaskList off, which cp2kCompat implies).  Resolved HERE, onto the tolerances every basis build
         // binds, so a regrid or a vet-stage rebuild carries the same list.
@@ -797,8 +807,9 @@ static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientCo
 {
     if (opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave) return false;
     BasisSet::Gaussian::GPWTolerances& t=opts.solid.tolerances;
-    const auto& a=opts.solid.grid;
+    const BasisSet::Gaussian::GridAccuracy a=GridAccuracyOf(opts);
     const bool onH = c==ClientConsumes::MatrixElements;
+    const BasisSet::Gaussian::ErrorMeasure m=MeasureOf(c);
     const char* client = onH ? "a client that consumes matrix elements (a geometry run: max|ΔH_ij| <= eps per element), so eta_tail,H"
                              : "an energy run (|ΔE| <= eps per atom), so eta_tail,E";
     if (derivedOnly && !(t.ImageTailEpsDerived() && recipeBuilds && a.eps>0.0)) return false;
@@ -809,15 +820,15 @@ static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientCo
                                 "a GaussianBasisRecipe can be bound to the eps-derived screen";
     else
     {
-        if (!(a.ImageTailEta(c, in)>0.0))
+        if (!(a.cal.ImageTailEta(m, in)>0.0))
             policy::RefuseAs("AccuracyTarget", std::string("solid.accuracyCalibration.")+(onH ? "imageTailMatrix" : "imageTailEnergy")
                                                +" (delivered / bound) must be > 0 -- To fix this, please state a positive calibration");
-        const double tau=a.ImageTailEps(c, in);
+        const double tau=a.ImageTailEps(m, in);
         if (derivedOnly && tau==t.imageTailEps) return false;
         t.imageTailEps=tau;
         t.imageTailEpsRigorous=a.RigorousImageTailEps();   // the two pieces, report-only
-        t.imageTailEta=a.ImageTailEta(c, in);
-        const bool stated = onH ? a.etaTailMatrix>0.0 : a.etaTailEnergy>0.0;
+        t.imageTailEta=a.cal.ImageTailEta(m, in);
+        const bool stated = onH ? a.cal.etaTailMatrix>0.0 : a.cal.etaTailEnergy>0.0;
         const bool vac = in.regime==BasisSet::Gaussian::ImageTailRegime::VacuumCell;
         const std::string regime = std::format("a {} cell (void radius {:.3g} bohr = {:.3g} nearest-neighbour distances, {} {:.3g}: {})",
             vac ? "VACUUM" : "FILLED", v.voidRadius, v.Ratio(), vac ? "above" : "within", kVacuumCellVoidRatio,
@@ -825,15 +836,15 @@ static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientCo
         const std::string calibration = stated ? std::format("{:.3g} (stated)", t.imageTailEta)
             : onH ? std::format("{:.3g} = max(eta_tail,H, eta_tail,E): eta_tail,H {:.3g} = {:.3g} max(x_delta, {:.3g})^-{:.3g} at x_delta = delta sqrt(alpha_min) "
                                 "= {:.4g} x sqrt({:.4g}) = {:.3g}, for {}; eta_tail,E {:.3g}{}",
-                                t.imageTailEta, a.EtaTailMatrix(in), vac ? a.etaTailMatrixVacuumCoef : a.etaTailMatrixCoef,
-                                vac ? a.etaTailMatrixVacuumXMin : a.etaTailMatrixXMin, vac ? a.etaTailMatrixVacuumPower : a.etaTailMatrixPower,
-                                in.cellRadius, in.alphaMin, in.XDelta(), regime, a.EtaTailEnergy(in.alphaMin, in.gammaOnly),
-                                a.EtaTailEnergy(in.alphaMin, in.gammaOnly)>a.EtaTailMatrix(in)
+                                t.imageTailEta, a.cal.EtaTailMatrix(in), vac ? a.cal.etaTailMatrixVacuumCoef : a.cal.etaTailMatrixCoef,
+                                vac ? a.cal.etaTailMatrixVacuumXMin : a.cal.etaTailMatrixXMin, vac ? a.cal.etaTailMatrixVacuumPower : a.cal.etaTailMatrixPower,
+                                in.cellRadius, in.alphaMin, in.XDelta(), regime, a.cal.EtaTailEnergy(in.alphaMin, in.gammaOnly),
+                                a.cal.EtaTailEnergy(in.alphaMin, in.gammaOnly)>a.cal.EtaTailMatrix(in)
                                     ? " -- the ENERGY calibration binds: a geometry run also consumes its energy, so its screen is never looser than an "
                                       "energy run's (the user's rule, 2026-12-14)" : "")
             : std::format("{:.3g} = {:.3g} alpha_min^-{:.3g}{} at the basis's most diffuse exponent alpha_min {:.4g}, {} (provisional{}; the same in either regime)",
-                          t.imageTailEta, a.etaTailEnergyCoef, a.etaTailEnergyPower,
-                          in.gammaOnly ? std::format(" x {:.3g}", a.etaTailEnergyGammaFactor) : std::string(),
+                          t.imageTailEta, a.cal.etaTailEnergyCoef, a.cal.etaTailEnergyPower,
+                          in.gammaOnly ? std::format(" x {:.3g}", a.cal.etaTailEnergyGammaFactor) : std::string(),
                           in.alphaMin, in.gammaOnly ? "a Gamma-only sampling" : "a k mesh",
                           in.gammaOnly ? "" : ": the k-mesh branch is a cover over unexplained scatter");
         why=std::format("derived for {}: rigorous {:.3g} (= eps) / calibration {} = {:.3g}; the images each orbital drops from the XC tables "
@@ -868,8 +879,9 @@ static bool ResolvePairRouting(RunOptions& opts, double alphaMax, ClientConsumes
     namespace G=BasisSet::Gaussian;
     if (opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave) return false;
     G::GPWTolerances& t=opts.solid.tolerances;
-    const G::GridAccuracy& a=opts.solid.grid;
+    const G::GridAccuracy a=GridAccuracyOf(opts);
     const bool onE = c==ClientConsumes::Energy;
+    const G::ErrorMeasure m=MeasureOf(c);
     if (derivedOnly && !(t.PairRoutingEpsDerived() && a.eps>0.0)) return false;
     std::string why;
     if (t.pairRoutingEps>0.0 && !derivedOnly) why="stated solid.tolerances.pairRoutingEps";
@@ -878,7 +890,7 @@ static bool ResolvePairRouting(RunOptions& opts, double alphaMax, ClientConsumes
                                              "the calibration kPairRoutingEps {:.3g}", G::kPairRoutingEps);
     else
     {
-        const double eta=a.PairRoutingEta(c, alphaMax), eps=a.PairRoutingEps(c, alphaMax);
+        const double eta=a.cal.PairRoutingEta(m, alphaMax), eps=a.PairRoutingEps(m, alphaMax);
         if (!(eta>0.0) || !(eps>0.0 && eps<1.0))
             policy::RefuseAs("PairRoutingEps", std::format("solid.accuracyCalibration.pairRouting{} gives eta {:.3g} and eps_route {:.3g} at alpha_max {:.4g}: "
                              "the route needs eta > 0 and eps_route in (0, 1) -- To fix this, please state a positive calibration coefficient, or "
@@ -888,7 +900,7 @@ static bool ResolvePairRouting(RunOptions& opts, double alphaMax, ClientConsumes
         t.pairRoutingEpsRigorous=a.RigorousPairRoutingEps();   // the pieces, report-only
         t.pairRoutingEta=eta;
         t.pairRoutingAlphaMax=alphaMax;
-        const G::PairRoutingEtaLaw& law=onE ? a.pairRoutingEtaE : a.pairRoutingEtaH;
+        const G::PairRoutingEtaLaw& law=onE ? a.cal.pairRoutingEtaE : a.cal.pairRoutingEtaH;
         why=std::format("derived for {}: rigorous {:.3g} (= eps; a pair's dropped spectral tail relative to its own G = 0 term, ecut >= 2 p ln(1/eps_route)) "
                         "/ calibration eta = {:.3g} alpha_max^{:.3g} = {:.3g} at the basis's steepest primitive alpha_max {:.4g} bohr^-2 "
                         "(the envelope of lane A's 13-case eps_route campaign, 2026-12-12) = {:.3g}",
@@ -961,7 +973,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     // POLICY ImageTailScreen, before the basis is built (the recipe binds it; a geometry client re-binds, ForClient).  Its calibration
     // reads alpha_min off a probe build of the file as written (ImageTailAlphaMin), only when the screen will be derived.
     {
-        const bool derives = opts.solid.tolerances.imageTailEps<=0.0 && opts.solid.grid.eps>0.0;
+        const bool derives = opts.solid.tolerances.imageTailEps<=0.0 && opts.accuracy.eps>0.0;
         GaussianBasisRecipe probe=recipe; probe.tolerances=opts.solid.tolerances;
         CellVoid v;
         const auto in = derives ? ReadImageTailInputs(probe, *cell, lat, pp, opts, v) : BasisSet::Gaussian::ImageTailInputs{};
@@ -973,7 +985,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     ResolvePairRouting(opts, PairRoutingAlphaMax(recipe, pp, *cell), ClientConsumes::Energy, /*derivedOnly=*/false);
     GaussianBasisRecipe rec=recipe;
     rec.tolerances=opts.solid.tolerances;   // the options are the one source of the run's tolerances; the recipe binds them on every build
-    rec.tolerances.relCutoffSafety=opts.solid.grid.relCutoffSafety;   // the pair rule's stiffness is a calibration: Decide writes the same value
+    rec.tolerances.relCutoffSafety=opts.solid.accuracyCalibration.relCutoffSafety;   // the pair rule's stiffness is a calibration: Decide writes the same value
     GaussianBasisRecipe frozen=rec;
     std::shared_ptr<const BasisSet::Real_BS> mol;
     if (recipe.autoTrim)
@@ -1244,30 +1256,29 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     // derives them here; otherwise the run's own pilot audit sizes them after its SCF (rastersResolved false: the pilot starts on the
     // ball's own rasters).  Stating a demand beside a target would be two answers to one question.
     {
-        const auto& a=opts.solid.grid;
+        const BasisSet::Gaussian::GridAccuracy a=GridAccuracyOf(opts);   // refuses a negative accuracy
         const auto& t=opts.solid.tolerances;
-        if (!(a.eps>=0.0)) policy::RefuseAs("AccuracyTarget", "accuracy must be >= 0 (0 = no target: the stated rasters) -- To fix this, please state 0 or a positive target");
         const bool stated = t.rasterX!=0.0 || t.vlocRasterX!=0.0 || t.xcRasterX!=0.0;
         if (stated && a.eps>0.0)
             policy::RefuseAs("AccuracyTarget", "solid.tolerances states a raster demand (rasterX / vlocRasterX / xcRasterX) beside an accuracy "
                                         "target, which derives them -- To fix this, please state accuracy 0 to give the rasters yourself, or drop them");
         if (!s->planeWave && a.eps>0.0)
         {
-            if (a.eta) {s->opts.solid.tolerances=a.Stated(t); s->rasterSource=SolidSetup::RasterSource::Calibration;}
+            if (a.cal.eta) {s->opts.solid.tolerances=a.Stated(t); s->rasterSource=SolidSetup::RasterSource::Calibration;}
             else       {s->rastersResolved=false;       s->rasterSource=SolidSetup::RasterSource::Pilot;}
             // V_loc long's routing tolerance from the same target (a STATED vlocEps is honoured, like a stated densityEcut)
             if (s->opts.solid.tolerances.vlocEps==0.0)
             {
-                if (!(a.vlocRoutingEta>0.0)) policy::RefuseAs("AccuracyTarget", "solid.accuracyCalibration.vlocRouting (delivered / bound) must be > 0 -- To fix this, please state a positive calibration");
+                if (!(a.cal.vlocRoutingEta>0.0)) policy::RefuseAs("AccuracyTarget", "solid.accuracyCalibration.vlocRouting (delivered / bound) must be > 0 -- To fix this, please state a positive calibration");
                 s->opts.solid.tolerances.vlocEps=a.VlocEps();
                 s->opts.solid.tolerances.vlocEpsRigorous=a.RigorousVlocEps();   // the two pieces, report-only
-                s->opts.solid.tolerances.vlocRoutingEta=a.vlocRoutingEta;
+                s->opts.solid.tolerances.vlocRoutingEta=a.cal.vlocRoutingEta;
             }
         }
-        if (!(a.rungGateC>=0.0)) policy::RefuseAs("AccuracyTarget", "solid.accuracyCalibration.rungGateC must be >= 0 (0 = no completion rung) -- To fix this, please state 0 or more");
-        s->opts.solid.tolerances.rungGateC=a.rungGateC;   // with or without a target: the ladder's gate is not derived from eps
-        if (!(a.relCutoffSafety>0.0)) policy::RefuseAs("AccuracyTarget", "solid.accuracyCalibration.relCutoffSafety (the pair->level rule's stiffness) must be > 0 -- To fix this, please state a positive value");
-        s->opts.solid.tolerances.relCutoffSafety=a.relCutoffSafety;   // nor is the pair rule's stiffness
+        if (!(a.cal.rungGateC>=0.0)) policy::RefuseAs("AccuracyTarget", "solid.accuracyCalibration.rungGateC must be >= 0 (0 = no completion rung) -- To fix this, please state 0 or more");
+        s->opts.solid.tolerances.rungGateC=a.cal.rungGateC;   // with or without a target: the ladder's gate is not derived from eps
+        if (!(a.cal.relCutoffSafety>0.0)) policy::RefuseAs("AccuracyTarget", "solid.accuracyCalibration.relCutoffSafety (the pair->level rule's stiffness) must be > 0 -- To fix this, please state a positive value");
+        s->opts.solid.tolerances.relCutoffSafety=a.cal.relCutoffSafety;   // nor is the pair rule's stiffness
     }
     if (s->planeWave)
     {
@@ -1321,7 +1332,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         const bool ggaBeckeSizedByEps = s->ggaChoseBecke || (gga && beckeKindOnly);
         if (ggaBeckeSizedByEps && !s->rastersResolved && opts.accuracy.eps>0.0 && s->quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke)
         {
-            s->quadratureMesh=qcMesh::BeckeEntryRung(s->quadratureMesh, opts.solid.grid.Target(BasisSet::Gaussian::ClientConsumes::MatrixElements, lat.GetUnitCell().GetNumAtoms()),
+            s->quadratureMesh=qcMesh::BeckeEntryRung(s->quadratureMesh, opts.accuracy.Target(ClientConsumes::MatrixElements, lat.GetUnitCell().GetNumAtoms()),
                                              opts.solid.beckeLadder);
             std::cout<<"[XC grid choice] a GGA on the chosen Becke mesh: it enters at nR="<<s->quadratureMesh.nRadial<<" L="<<s->quadratureMesh.angularDegree
                      <<" (the calibrated rung for eps "<<opts.accuracy.eps<<" per matrix element); the pilot's climb sizes it from there"<<std::endl;
