@@ -341,6 +341,97 @@ or a LONG cache there is never shared: S3 as specified would deliver none of its
 - LANDING SWEEP (merged with land140, 1d842435a): short 2663/2663, panel|periodic 33/33, RelChecked built; anchordiff against the land140
   logs 0 movers of 2629 (short) and 31 (panel).  The hub snapshot was regenerated for the one new `FitRecipe` member (`rasterGrids`).
 
+**S6 PLAN (lane S, 2026-12-23; design only, no code until S4b lands; for the controller to take to the user: Q1-Q3 below).**
+
+*What is Gaussian today, measured on origin/main 58026f6c9.*  Three places, each with a different cure:
+- THE LADDER (`Gaussian/Lattice/RasterLadder.C` + `Imp/`, ~920 lines).  It reads one basis answer, `MakeResolution(1e-10)` (already a
+  qcBasisSet face, `GridResolution`), then turns it back into α_max / α_min with `ExponentAtCutoff`.  Every rule after that is written
+  in exponents: ~40 sites.  They fall into three kinds:
+  - (R) RIGOROUS Gaussian shape: the pair caps (the inverse of `SpectralReach`, linear in p), the V_loc long harmonic top level
+    2Lpβ/(p+β), the sphere/cube tail e^{-G²/4p_h}, the raster's alias exponent G²/2α_max, the audit rows.
+  - (C) CALIBRATIONS measured in α units: the auto floor C·α_max, the rung gate `RungGateEcut(s, C, α_max)`, the field floor
+    s·e_ref·β/2α_max with β = fieldSharp·α_max or relFieldSharp·α_max.
+  - (P) PRINT/REPORT: `alphaMax` / `alphaMin` keys in `grids` and the `[GPW basis]` console line.
+- THE PER-PAIR KERNEL (`Evaluators/PG_Cart_MnD/Evaluator.C`).  It has three pieces:
+  - The level routing: `LevelForExponent`, `StaticLevelForExponent`, `RouteLevel`, `PrimitivePairLevel`, ~100 lines.  Each piece is
+    "compute the pair's required cutoff" followed by "the coarsest level holding it".
+  - The box: `MakeBoxGeomFor` takes a radius from `CP2K_ExpRadius`, then `MakeBoxGeomRadius` lays the box on the raster.
+  - The separable exp kernel.
+  Only the required cutoff, the radius and the kernel are Gaussian.  The level selection and the box-on-raster step are not.
+- THE SCREENER (`LatticeScreener.C`).  It is already family-free in shape.  Its one Gaussian word is `pf`, the product-theorem
+  prefactor exponent μR², which is ln(1/peak amplitude) of the pair at that offset.
+- THE POLICY LAYER reads `ExponentAtCutoff` four times: `SolidSetup.C:57, 720` and `SolidCalculation.C:988, 2968`.
+
+*THE FACE: `qchem.BasisSet.LocalCollocation`, a new non-hub qcBasisSet module.*  It answers about a basis's EXTREME pair products (the
+sharpest, the most diffuse), each as a FUNCTION of ε, because the ladder needs reach at several ε, not three numbers at one ε:
+```
+enum class PairEnd { Sharpest, MostDiffuse };
+class LocalPairSpectrum                       // reached like GridResolution (see Q1)
+{
+    virtual double SpectralReach(PairEnd, double eps) const = 0;               // ½G² beyond which the pair's spectrum < eps of its peak
+    virtual double ReachAgainstField(PairEnd, double beta, double eps) const=0; // the same for pair × a Gaussian field of exponent beta
+    virtual double SpectralTail(PairEnd, double beta, double G) const = 0;      // the relative tail beyond |G| (beta 0: no field)
+    virtual double SpatialReach(PairEnd, double eps) const = 0;                 // r beyond which the pair is < eps of its peak
+};
+```
+- The Gaussian implementation lives in qcGaussian and calls the ONE home of each formula: lane H's `SpectralReach(p, L, eps)`, the
+  harmonic rule, the e^{-G²/4p} tail.  The per-pair kernel calls the same functions, so the ladder and the routing cannot drift.
+- `Resolution` stays as it is (`cutoff` = `SpectralReach(Sharpest, ε)`, and so on), so its other clients do not move.
+- The field's β stays the GTH pseudopotential's number (`LocalPPSharpness`, ruled).  The face takes β as an argument and never asks a PP.
+- A B-spline family implements these four from its algebraic tail and touches neither the face nor its consumers (OCP, the ruling).
+
+*THE CONSUMERS MOVE, written only against the face.*  Two obstacles: qcBasisSet is BELOW qcPlaneWave_BS, and the (C) rules are in α units.
+- THE PLAN / BUILD SPLIT.  The ladder already separates its plan (`PlanL0`, `PlanLevels`, `PredictSizes`, `Decisions`, the audits, the
+  `grids` report) from the build (`BuildLevel`, which THROWS if a built level disagrees with its plan).
+  - `RasterLadderPlan` (qcBasisSet) holds the plan: numbers only, from the face, the cell and the tolerances.
+  - `RasterLadder` (qcPlaneWave_BS) builds the `PW_Grid_Evaluator` levels from a plan through the registry.
+  - The plan needs the divisions a raster radius gives, `PlaneWave::PredictFFTGrid`.  That moves to qcMesh beside `RasterGrid`, with the
+    sphere's extreme-index predicate `BuildGs` shares (Q3).
+  - The "Gpw" prefix goes: the ladder is a localized-basis ladder.
+- THE (C) RULES RE-EXPRESSED, exactly for a Gaussian (0 movers up to roundoff, doc/Pins.md pin 10):
+  - The floor: C·α_max = `SpectralReach(Sharpest, e^{-C/4})`, since 4α_max·ln(1/ε) = C·α_max at ε = e^{-C/4}.  It becomes "the
+    sharpest pair's reach at a calibrated ε", and the calibration stays a named constant (CLAUDE.md, rigorous vs empirical).
+  - The rung gate: the same substitution.
+  - The field floor: s·e_ref·β/2α_max with β = fieldSharp·α_max is s·e_ref·fieldSharp/2, so α_max CANCELS.  The relFieldSharp
+    (HartreeOnly) β is the same fraction.
+  - The ladder keeps no α member.
+- THE KERNEL keeps its Gaussian parts and calls two pieces moved down as plain functions:
+  - `CoarsestLevelHolding(required, ecut_L)` (qcMesh), the loop now copied in `LevelForExponent` and `StaticLevelForExponent`.
+  - `RasterBox(centre, radius, cell, N)` (qcMesh), today's `MakeBoxGeomRadius`.
+  Per primitive pair, the kernel computes its required cutoff with the same `SpectralReach` and its radius with `CP2K_ExpRadius`.  No
+  virtual call enters the hot loop.
+- THE SCREENER moves to qcBasisSet unchanged.  `pf` is renamed `lnAttenuation` (doc: "ln(1/peak) of the pair at this offset; a
+  Gaussian answers μR²").
+- THE POLICY LAYER asks the face, not `ExponentAtCutoff`.  `ExponentAtCutoff` then has callers only inside qcGaussian, or none.
+
+*STAGES, each with a 0-mover gate (short + panel|periodic: they touch routing and grid sizing).*
+- S6a, pure moves: `CoarsestLevelHolding`, `RasterBox`, `PredictFFTGrid` → qcMesh; the screener → qcBasisSet.  Gate: 0 movers
+  bit-for-bit (same arithmetic).
+- S6b, the face and its Gaussian implementation; the four policy readers switch.  Unit gates:
+  - the Gaussian answers equal the old α formulas to an ulp-sized tolerance;
+  - a fake non-Gaussian implementation (an algebraic tail) drives the face in a unit test, so nothing above it assumes e^{-G²}.
+- S6c, the plan / build split and the (C) rules re-expressed.  Gate: `PredictSizes` identical, divisions for divisions, on the census
+  decks (LiCoO₂ k222 DZVP, MnO, NaF, Si), and 0 movers above roundoff.
+- S6d, the reports (Q2).
+- Cost estimate: S6a half a day, S6b one day, S6c two days (most of it the ~40 α sites and their report rows).  No new physics.
+
+*QUESTIONS for the user (through the controller).*
+- Q1, where the face hangs.  The design input says a NON-hub module reached by an abstract-to-abstract cross-cast from a block,
+  like `GridResolution` today.  But `MakeResolution` is already on the `BasisSet` hub (`BasisSet.C:395`), reduced over blocks there.
+  The alternative is to grow that hub method into `MakeLocalPairSpectrum()` returning a value-type reducer: a hub change.
+  - Recommend: the cross-cast face, with the whole-basis reduction in a qcBasisSet free function over the blocks.  No hub change.
+- Q2, the report keys `alphaMax` / `alphaMin` (`grids`, policy rows, the `[GPW basis]` console line).
+  - Recommend: keep them, written by the Gaussian implementation into the caller's scope (the face gains
+    `virtual void ReportShape() const`), and add the family-free `reachSharpest` / `reachDiffuse` in Ha beside them.  The GUI reads
+    `grids`, so dropping a key is a binding-side change.
+- Q3, `PredictFFTGrid` and the sphere predicate move from qcPlaneWave_BS to qcMesh.  `BuildGs` then calls qcMesh's predicate (one home).
+  - Recommend: yes.  The alternative, the plan living in qcPlaneWave_BS, would put a localized-basis concept in the plane-wave library.
+
+*Not in S6.*
+- The separable kernel itself stays Gaussian: a B-spline family brings its own box walk.  The face makes the ladder, the routing rule,
+  the screener and the audits family-free, not the kernel.
+- S2 (V-PAIRLOOP-TOL-HOME) stays deferred.
+
 **What it buys, honestly.**  Before land130's threading, the census tallies were worth about 340 s of a 1674 s run (side note).
 After it, B is 26 s and LONG 23 s of a 490 s run, so the wall saving at 12 threads is about **40 s**.  The larger gains are:
 - RAM: 18 orbital bases and their caches alive across a pilot round become one.
