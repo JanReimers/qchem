@@ -5,7 +5,7 @@ module qchem.Hamiltonian.Internal.Vxc_DFT_GGA;
 import std.compat;
 import qchem.Energy;
 import qchem.ChargeDensity;
-import qchem.Reporting;   // Timed (the response's kernel build)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Blaze;       // the response arrays (complex vector algebra)
 
 namespace qchem::Hamiltonian

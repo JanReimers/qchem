@@ -6,7 +6,7 @@ import qchem.ChargeDensity.Factory;
 import qchem.ChargeDensity;
 import qchem.Hamiltonian.Types;
 import qchem.Diagnostics;                      // eh_trace (the first-order energy vs Tr(DV) A/B)
-import qchem.Reporting;                        // report::Timed
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.FormatGuard;   // FormatGuard
 import qchem.BasisSet.Orbital_DFT_IBS;          // the block's DFT face (what the fitter's physics round takes)
 import qchem.BasisSet.Transition_DFT_IBS;       // the (k+q, k) pair's adjoint gather (the response, R3)

@@ -14,6 +14,7 @@ import qchem.Symmetry.Molecule.SphericalRep;    // SphericalLMultipletRep -- the
 import qchem.Math.Angular;                      // Math::SphericalLMultiplet (the set's m convention)
 import qchem.BasisSet.AtomCentredSet;           // the pseudo-atomic projector functions + the block's overlaps with them
 import qchem.Reporting;                         // the term's own [+U] line (pin 17: contemporaneous)
+import qchem.Timing;      // the timing ledger
 import qchem.FormatGuard;   // FormatGuard
 import qchem.Vector3D;                          // norm(rvec3_t) -- the site match
 import qchem.Symmetry.Irrep;                    // Spin, SpinIrreps

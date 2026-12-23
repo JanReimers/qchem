@@ -14,7 +14,7 @@ import qchem.Streamable;
 import qchem.Blaze;
 import qchem.Constants;   // Pi: the Contraction's primitive norms
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
-import qchem.Reporting;       // report::Timed (the point-set pullback's bucket)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Parallel;        // InnerThreads (QCHEM_OPENMP_THREADS): the molecular point-set pullback is per-point-chunk parallel
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 

@@ -51,6 +51,7 @@ import qchem.Parallel;                         // WorkerThreads() -- half of the
 import qchem.LASolver.Blocked;                 // Blocked_LASolver, OrthoChoice: the run's frames on its basis, from one choice
 import qchem.SCFCap;                           // SetupSCF / AuditSCF -- the seed's atomic solves and the pilot's re-convergence are not the run's iterations
 import qchem.Reporting;                       // report::Timed -- the facade's own setup buckets (1.1, 2026-09-06)
+import qchem.Timing;      // the timing ledger
 import qchem.FormatGuard;   // FormatGuard
 import qchem.SCFRecipeReport;                        // ReportSCFRecipe: the `scf` header every facade files (V-FACADE-PARITY)
 import qchem.SCFRecipe;                              // ReportRecipe: the recipe policy's row

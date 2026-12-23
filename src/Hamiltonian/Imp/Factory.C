@@ -12,6 +12,7 @@ import qchem.Hamiltonian.Internal.Libxc_GGA;             // XC::LibXCGGA: the GG
 import qchem.Hamiltonian.Internal.SlaterExchange;        // the DiracVWN functional list
 import qchem.Hamiltonian.Internal.VWN_Correlation;
 import qchem.Reporting;                                   // MakeXCQuadrature times its build
+import qchem.Timing;      // the timing ledger
 import qchem.Symmetry.Group;                             // the pre-flight asks the structure's group (HasLattice, Contains O(3))
 import qchem.Hamiltonian.Internal.Hubbard;               // Hubbard_U::MakeSet / SetDiffers: the +U set a caller hands in (TermInputs)
 import qchem.Hamiltonian.Internal.Dispersion;            // Edisp_D3: the dispersion term the solid door adds (DispersionTerm)

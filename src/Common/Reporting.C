@@ -142,111 +142,6 @@ void Log(const std::string& message);
 void ClearConsole();
 
 //============================================================================
-// Timing ledger -- a process-global {label -> accumulated wall seconds} map, so ANY layer can charge
-// its cost to a named bucket with no plumbing (the same no-refs-threaded philosophy as the cursor).
-// The point is DISCOVERY: instrument every suspected setup/iteration site, emit once at run end sorted
-// by cost, and whatever dominates simply shows up (the "where did my 300 s go" report).
-//============================================================================
-
-//! Accumulate \a seconds of wall time under \a key (creates the bucket on first use), and COUNT the call.
-//! The count is what makes two buckets comparable: a total is only meaningful against another total when
-//! both fire at the same cadence, and a per-iteration bucket beside a once-per-run one reads as a win that
-//! is not there.  \c TimingWindow prints the per-call price for any bucket that fired more than once.
-//! \note Entries charging no time (a scope whose body delegated entirely to a nested \c Timed) are NOT
-//! counted -- the time is exclusive, so counting them would divide real work by inflated entries.
-void AddTime(const std::string& key, double seconds);
-
-//! CPU BESIDE WALL (lane S 2026-12-19, the threading census, OpenWork §4 G9: "a per-phase ledger (wall and CPU per bucket)"): a Timed
-//! opened on the MAIN thread also charges its exclusive PROCESS CPU (std::clock: every thread's CPU while it was open, its children's
-//! subtracted), so cpu / wall is the cores the bucket kept busy: ~1 is a serial phase.  Off the main thread (an outer-loop worker) no CPU
-//! is charged (the main thread's enclosing bucket already holds it).  OpenMP spin-waiting counts as CPU: read it under
-//! OMP_WAIT_POLICY=passive.  Diagnostic only: it changes no number.
-//! RAII stopwatch: charges the scope's EXCLUSIVE wall time -- elapsed MINUS any enclosed Timed scopes --
-//! to \a key on destruction (a thread-less stack tracks nesting).  So the emitted buckets are DISJOINT
-//! and sum to the instrumented wall time: an enclosing phase ("seed + ortho") whose cost is really its
-//! lazy children ("local-PP", "streams") shows only its own residue, and the sorted-by-cost table needs
-//! no indentation to read truthfully.
-class Timed
-{
-public:
-    explicit Timed(std::string key);
-    ~Timed();
-    Timed(const Timed&)            = delete;
-    Timed& operator=(const Timed&) = delete;
-private:
-    std::string itsKey;
-    long long   itsT0;   //!< steady_clock ns at construction (opaque here; <chrono> stays in the impl)
-    double      itsCpu0; //!< process CPU seconds (std::clock, every thread) at construction; < 0 off the main thread
-};
-
-
-//! \brief RAII: the SCF PHASE the ledger charges each call to while this scope is open (user 2026-12-05, the molecular cost census:
-//! "identify the top 10 time consumers ... Then we can spot unnecessary (extra) calls that don't make sense").  A bucket's total and
-//! count say how much and how often; the phase says WHO asked (setup, pilot, refresh, fock, energy, mix, residual, ...), which is what
-//! tells a necessary call from an extra one.  Phases NEST and the label is the path ("scf/fock", "pilot/linesearch"); a call charged
-//! with no phase open is "setup".  The caller opens the phase around the work it drives; the buckets underneath need no change.
-//! DIAGNOSTIC ONLY: it changes no number (CLAUDE.md's lighter standard for diagnostics).  The stack is per thread; a thread with none
-//! open (an outer-loop or OpenMP worker) charges the label the driving thread last set, which is exact for a serial run.
-class Phase
-{
-public:
-    explicit Phase(std::string name);
-    ~Phase();
-    Phase(const Phase&)            = delete;
-    Phase& operator=(const Phase&) = delete;
-};
-
-//! \brief ONE RUN'S SHARE of the ledger: the buckets charged since this window opened (or since its last \c Report), never the process's
-//! total (user 2026-11-22: "we used to have exactly this breakdown at end of every run").  The ledger is process-global, so a test, a
-//! session or a GUI that runs several calculations would otherwise read one merged total; a window snapshots it at open and reports
-//! the DIFFERENCE, so windows nest and overlap freely and nothing clears the ledger under another reader.
-//!
-//! WHO OPENS ONE.  Every \c Calculation holds one from its construction and reports at the end of each \c Converge -- unless a DRIVER
-//! window is open around it: a geometry point (\c SolidSession / \c MoleculeSession \c ConvergeAt: build + SCF + forces + stress), a
-//! geometry run's total, a deck run.  The driver's report then covers the calculation's, and the point is not printed twice.
-//!
-//! WHERE IT GOES (the report rules: the caller sets the context, the callee writes one level in).  \c Report writes the table
-//! cursor-relative as \a key when a run is open, so a point's breakdown sits in the row its caller opened; and it prints the table on
-//! the console ALWAYS, headed "[timing] <label>", because a facade run driven from a test or a session has no report run open and was
-//! silent (the breakdown went missing exactly there).  Rows: the buckets by cost, each KEYED BY ITS NAME with {seconds, calls, perCall} (the console
-//! label adds \c [xN, first F s, rest R s/call] when a bucket fired more than once, and the calls per phase when more than one phase
-//! asked; the record adds {first, restPerCall, min, max} and {phases: {label: {calls, seconds}}}: an AVERAGE hides a first build behind
-//! memo hits, as it hid the LiCoO₂ local PP's one build behind "[x2, 1048 s/call]" on 2026-12-05), peak RSS, SETUP TOTAL ("setup:" buckets), SCF TOTAL ("scf:" buckets), SCF s/ITERATION when \a nIterations > 0, the window's
-//! WALL and the UNBUCKETED remainder (wall minus every bucket: what nothing names).  Bucket seconds are wall seconds of the charging
-//! thread; a bucket filled by outer-loop workers sums THREAD-seconds (see the ledger note), so the remainder can be negative there.
-class TimingWindow
-{
-public:
-    //! \param label   what the window measures ("NaF twin point 1", "geometry run total"); heads the console table.
-    //! \param driver  true for a point / a run total / a deck: while one is open, a calculation's own window stays quiet.
-    explicit TimingWindow(std::string label, bool driver=true);
-    ~TimingWindow();
-    TimingWindow(const TimingWindow&)            = delete;
-    TimingWindow& operator=(const TimingWindow&) = delete;
-    //! The buckets charged since the window opened (or since the last \c Report / \c Restart), as the table described above.
-    //! \param nIterations  SCF iterations in the window.  >0 adds SCF s/ITERATION beside the SETUP total.  ⚠ WHY BOTH ARE MANDATORY FOR PERF
-    //! WORK (user, 2026-09-07): *"for performance work we always need to report pre-SCF startup time and then average seconds/iteration so
-    //! that #iterations does not muck up the interpretation."*  MEASURED CASE: on the Si supercell ladder the 8-atom rung came out FASTER
-    //! than the 4-atom one (3.57 s against 6.09 s) purely because it converged in 8 iterations against 12.
-    json Breakdown(size_t nIterations=0) const;
-    //! Write \c Breakdown as \a key at the cursor (when a run is open) and on the console, headed by \a label (the window's own when
-    //! empty: a calculation knows its name only after it is built); then restart the window.
-    void Report(size_t nIterations=0, const std::string& key="timing", const std::string& label="");
-    //! Start the window again from now, reporting nothing (what a quiet calculation does, so its next report is its own).
-    void Restart();
-    //! Is a DRIVER window open on any thread?  A calculation's window reports only when none is.
-    static bool DriverOpen();
-private:
-    std::string                   itsLabel;
-    bool                          itsDriver;
-    std::map<std::string,double>  itsTimes;   //!< the ledger at open (or at the last Report / Restart)
-    std::map<std::string,size_t>  itsCalls;   //!< also each bucket's first per-call sample in this window (the samples are indexed by count)
-    std::map<std::string,std::map<std::string,std::pair<size_t,double>>> itsPhases;   //!< per bucket, per phase label: {calls, seconds}
-    std::map<std::string,double>  itsCpu;     //!< the ledger's process-CPU seconds at open (main-thread buckets only; see \c Timed)
-    long long                     itsT0;      //!< steady_clock ns at open (or at the last Report / Restart)
-};
-
-//============================================================================
 // Emit -- append a COMPLETED section to the current run AND (at depth 1, if a
 // console is set) render THAT section immediately.  Incremental by design:
 // (1) bail-out resilience -- a crash mid-setup still shows completed sections;
@@ -288,14 +183,6 @@ void Accumulate(const std::string& object, const std::string& key, double delta,
 void Max(const std::string& object, const std::string& key, double value);
 
 
-//! \brief PEAK resident set size of this process, in MB (Linux \c VmHWM: the high-water mark, not the
-//! instantaneous \c VmRSS).  0 when unavailable.
-//!
-//! The HIGH-WATER mark is the number that matters for the CP2K comparison and for whether a cell fits the
-//! box at all: an instantaneous reading taken after the streams are released, or between two peaks, tells
-//! you nothing about what the run actually demanded (doc/OpenWork.md Step 1 — RAM is half that table, and
-//! neither code was reporting it).
-double PeakRSS_MB();
 
 //! \brief Announce ONE symmetry FOLD, in the one format every fold site uses.
 //!

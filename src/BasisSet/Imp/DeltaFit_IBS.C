@@ -25,6 +25,7 @@ import qchem.Diagnostics;                     // the ONE diagnostics registry (D
 import qchem.Blaze;
 import qchem.BlasProducts;   // blasm::AddAdjointProduct / AddSlabProduct: the mesh reductions go to BLAS explicitly
 import qchem.Reporting;   // report::Timed -- the setup timing bucket
+import qchem.Timing;      // the timing ledger
 import qchem.Parallel;    // WorkerThreads (QCHEM_OPENMP_THREADS): the table build is per-point-block parallel
 
 namespace qchem::BasisSet

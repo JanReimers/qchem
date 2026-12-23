@@ -66,6 +66,7 @@ import qchem.Outcome;                           // Outcome<Converged,SCFFailure>
 import qchem.SolidCalculation;                    // the NAMED periodic facade (Step 4 3/3)
 import qchem.Deck;                            // deck::Run -- the supercell gate below is run FROM A DECK (D-ENV step 6d.5)
 import qchem.Reporting;                       // the run report: the split's policy rows and run #2's adoption numbers
+import qchem.Timing;      // the timing ledger
 import qchem.FormatGuard;   // FormatGuard
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.Tests.GPW_Harness;                   // THE HARNESS (IntegrationTests/GPW/Harness.C): Materials cells, gates, recipes, the XC probes

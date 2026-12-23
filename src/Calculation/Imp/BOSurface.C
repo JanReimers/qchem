@@ -3,6 +3,7 @@
 module qchem.BOSurface;
 import std.compat;
 import qchem.Reporting;              // report::Set (the point's row), report::TimingWindow (its breakdown)
+import qchem.Timing;      // the timing ledger
 import qchem.FormatGuard;   // FormatGuard
 import qchem.SolidCalculation;       // SolidCalculation, SolidGeometryModel: the solid's instantiation
 import qchem.MoleculeCalculation;    // MoleculeCalculation, MoleculeGeometryModel: the molecule's

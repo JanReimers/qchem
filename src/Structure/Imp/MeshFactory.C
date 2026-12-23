@@ -15,6 +15,7 @@ import qchem.SymmetrizeMesh; // MakeInvariantAngularMesh + FoldPointsPeriodic + 
 import qchem.Mesh.XCPolicy;   // AngularRuleMissing: a site with no invariant rule at a degree (an Outcome the Becke climb acts on)
 import qchem.Symmetry.Group; // Symmetry::Frame, TrivialGroup, kAdmissionTolerance (what each mesh forces, pin 30)
 import qchem.Reporting;      // the meshes' fields, one level into the caller's report scope (inert when no run is open)
+import qchem.Timing;      // the timing ledger
 import qchem.FormatGuard;   // FormatGuard
 import qchem.Symmetry.Lattice_3D.Fold;   // FlipFixedPointsPeriodic (a Shubnikov fold's m = 0 points)
 import qchem.Matrix3D;                   // Invert (fractional mesh coordinates)

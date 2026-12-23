@@ -16,6 +16,7 @@ import qchem.Orbitals;            // TOrbitals<U>: AdoptConvergedOrbitals instal
 
 import qchem.Hamiltonian;
 import qchem.Reporting;             // report::Timed -- the SCF loop's own buckets (ParallelAndOraclePlan 1.1)
+import qchem.Timing;      // the timing ledger
 import qchem.FormatGuard;   // FormatGuard
 import qchem.SCFCap;                // ReportSCFCapHit: an SCF that ends at its cap (the test mains fail on it)
 import qchem.Energy;
