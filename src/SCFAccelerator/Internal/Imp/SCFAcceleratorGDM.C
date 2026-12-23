@@ -202,14 +202,19 @@ template <class T> void tSCFIrrepAcceleratorGDM<T>::AdoptDiagonalised(const type
     itsForceDiag = false;                        // the forced diagonalize has now HAPPENED: re-arm the geodesic
     itsTrust = itsParams.Trust;                  // and give the fresh direction the full trust radius back
 }
-// A step OUTSIDE the direct-min loop (a fixed-point step: another block not ready, or the mixing phase): no manager hands this
-// block a direction here, so it steps ALONE on its solo model.  Under PerBlock that is its partition model, and the history runs
-// on into the next direct-min step exactly as GDM's per-block CG always did; under Joint the lone step breaks it.
+// A step OUTSIDE the direct-min loop (a fixed-point step: another block not ready, or the mixing phase), taken at full length.
+// THE BLOCKED STEP runs the manager's direction phase between every block's ComputeStep and this call (tBlocked_WF::DoSCFIteration), so
+// the direction normally comes from the PARTITION's model: under Joint the joint model steps over every block that computed a step, and
+// the history runs on through the fixed-point step as it does under PerBlock (OpenWork "GDM direction chosen by data", lane A 2026-12-22:
+// Joint used to reset its history at every lone step, which cost a one-block run 9 -> 15 iterations on LiCoO2 and kept the polarized atoms
+// from ever continuing).  A block stepped with no direction phase (NextOrbitals called directly) steps ALONE on its solo model: under
+// PerBlock that is its partition model; under Joint the lone step breaks the history (the joint model cannot follow one block alone).
 template <class T> typename LASolver<T>::UUd_t tSCFIrrepAcceleratorGDM<T>::SelfStep()
 {
-    StepAlone();
+    const bool alone=!itsManagerDirected;
+    if (alone) StepAlone();
     auto r=OrbitalsAt(1.0,true);
-    if (!itsSoloKeepsHistory) { itsHavePrev=false; itsPrevPassive=false; }
+    if (alone && !itsSoloKeepsHistory) { itsHavePrev=false; itsPrevPassive=false; }
     return r;
 }
 
@@ -325,6 +330,7 @@ template <class T> bool tSCFIrrepAcceleratorGDM<T>::ComputeStep()
 
     itsScoccPC=CoccPC; itsScvirPC=CvirPC; itsSeo=eo; itsSev=ev; itsSRo=Ro; itsSg=g; itsSPG=PG;
     itsHaveDir=false;   // the direction comes from the manager (ComputeDirection) or StepAlone
+    itsManagerDirected=false;
     return true;
 }
 
@@ -382,6 +388,7 @@ template <class T> BlockTangent tSCFIrrepAcceleratorGDM<T>::LastStep() const
 // Take d (ambient, any components outside the virtual span drop out) as the line search's t = 1: project, SVD -> geodesic.
 template <class T> void tSCFIrrepAcceleratorGDM<T>::SetDirection(const BlockTangent& x)
 {
+    itsManagerDirected=true;   // a passive block is directed too: its step is its diagonalization, and the space's history holds
     if (!itsActive) return;
     const mat_t<T> d = blazem::ctrans(itsScvirPC)*x.As<T>();
     itsSH = itsScvirPC*d;
