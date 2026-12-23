@@ -82,20 +82,29 @@ public:
 //! silent (the breakdown went missing exactly there).  Rows: the buckets by cost, each KEYED BY ITS NAME with {seconds, calls, perCall} (the console
 //! label adds \c [xN, first F s, rest R s/call] when a bucket fired more than once, and the calls per phase when more than one phase
 //! asked; the record adds {first, restPerCall, min, max} and {phases: {label: {calls, seconds}}}: an AVERAGE hides a first build behind
-//! memo hits, as it hid the LiCoO₂ local PP's one build behind "[x2, 1048 s/call]" on 2026-12-05), peak RSS, SETUP TOTAL ("setup:" buckets), SCF TOTAL ("scf:" buckets), SCF s/ITERATION when \a nIterations > 0, the window's
+//! memo hits, as it hid the LiCoO₂ local PP's one build behind "[x2, 1048 s/call]" on 2026-12-05), peak RSS, each \c TimingGroup's total (the
+//! policy layer's: SETUP TOTAL of the "setup:" buckets, SCF TOTAL of the "scf:" ones) and its per-iteration share when \a nIterations > 0, the window's
 //! WALL and the UNBUCKETED remainder (wall minus every bucket: what nothing names).  Bucket seconds are wall seconds of the charging
 //! thread; a bucket filled by outer-loop workers sums THREAD-seconds (see the ledger note), so the remainder can be negative there.
+//! \brief A TOTAL a \c TimingWindow's table sums: every bucket whose name starts with \a prefix, filed under \a total; and, when
+//! \a perIteration is named and the window is told its iteration count, that total over the count under \a perIteration.
+//! The code that OPENS a window names its groups (the Reporting split R4, doc/ReportingSplitDesign.md: the ledger names no phase of
+//! anybody's run).  A calculation's are the policy layer's \c RunTimingGroups: "setup:" and "scf:".  The bucket WRITERS name their
+//! buckets by that convention; a bucket in no group is still in the table, and in the unbucketed remainder's complement.
+struct TimingGroup { std::string prefix, total, perIteration; };
+
 class TimingWindow
 {
 public:
     //! \param label   what the window measures ("NaF twin point 1", "geometry run total"); heads the console table.
     //! \param driver  true for a point / a run total / a deck: while one is open, a calculation's own window stays quiet.
-    explicit TimingWindow(std::string label, bool driver=true);
+    //! \param groups  the totals its table sums (\c TimingGroup), in the order they print; none = the buckets alone.
+    explicit TimingWindow(std::string label, bool driver=true, std::vector<TimingGroup> groups={});
     ~TimingWindow();
     TimingWindow(const TimingWindow&)            = delete;
     TimingWindow& operator=(const TimingWindow&) = delete;
     //! The buckets charged since the window opened (or since the last \c Report / \c Restart), as the table described above.
-    //! \param nIterations  SCF iterations in the window.  >0 adds SCF s/ITERATION beside the SETUP total.  ⚠ WHY BOTH ARE MANDATORY FOR PERF
+    //! \param nIterations  SCF iterations in the window.  >0 adds each group's per-iteration share (SCF s/ITERATION beside the SETUP total).  ⚠ WHY BOTH ARE MANDATORY FOR PERF
     //! WORK (user, 2026-09-07): *"for performance work we always need to report pre-SCF startup time and then average seconds/iteration so
     //! that #iterations does not muck up the interpretation."*  MEASURED CASE: on the Si supercell ladder the 8-atom rung came out FASTER
     //! than the 4-atom one (3.57 s against 6.09 s) purely because it converged in 8 iterations against 12.
@@ -110,6 +119,7 @@ public:
 private:
     std::string                   itsLabel;
     bool                          itsDriver;
+    std::vector<TimingGroup>      itsGroups;  //!< the totals the table sums (the opener's)
     std::map<std::string,double>  itsTimes;   //!< the ledger at open (or at the last Report / Restart)
     std::map<std::string,size_t>  itsCalls;   //!< also each bucket's first per-call sample in this window (the samples are indexed by count)
     std::map<std::string,std::map<std::string,std::pair<size_t,double>>> itsPhases;   //!< per bucket, per phase label: {calls, seconds}

@@ -205,7 +205,7 @@ Outcome<OptimizedGeometry, OptimizeFailure> GeometryOptimizer::Run()
         throw std::logic_error("GeometryOptimizer: the map's start has "+std::to_string(start.size())+" coordinates for its dimension "+std::to_string(itsMap.Dimension()));
     // THE RUN'S TOTAL beside each point's own breakdown (user 2026-11-22): every evaluation's point reports itself into its row; this is
     // the sum over them and the optimizer's own work, written at the run's level and printed, however the run ends.
-    struct RunTiming { report::TimingWindow w{"geometry run total"}; ~RunTiming() { w.Report(); } } timing;
+    struct RunTiming { report::TimingWindow w{"geometry run total", /*driver*/true, policy::RunTimingGroups()}; ~RunTiming() { w.Report(); } } timing;
     auto r=Optimize::Minimize(itsCost, *itsStepper, itsOpts.Rule(), start);
     if (!r) return O::Fail(r.Error());
     OptimizedGeometry g;

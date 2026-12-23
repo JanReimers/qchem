@@ -1,6 +1,7 @@
 // File: src/Common/tests/Reporting.C  Tests for qchem.Reporting (the schema-check +
 //   render tests that stand in for the compile-time key-safety we trade for json).
 #include "gtest/gtest.h"
+#include <algorithm>
 #include <sstream>
 #include <iostream>
 #include <stdexcept>
@@ -631,16 +632,20 @@ TEST(Reporting, AScopeDescendsOneLevelAndRendersOnlyWhatItChanged)
     EXPECT_EQ(n, 2u) << "the section once, its xcQuadrature block once; the outer scope changed nothing:\n" << out;
 }
 
+// The totals a window sums are its OPENER's (Reporting split R4): these mirror the policy layer's policy::RunTimingGroups, which this
+// qcCommon test cannot import.
+static const std::vector<TimingGroup> kRunGroups{{"setup:", "SETUP TOTAL (pre-SCF, s)", ""}, {"scf:", "SCF TOTAL (s)", "SCF s/ITERATION"}};
+
 // -- a TimingWindow reports ITS share of the process-global ledger (user 2026-11-22: the breakdown at the end of every run) ------------
 TEST(Reporting, ATimingWindowReportsItsOwnShareOfTheLedger)
 {
     ClearGlobal();
     AddTime("setup: before", 1.0);                        // charged before either window: in neither share
-    TimingWindow outer("outer");
+    TimingWindow outer("outer", /*driver*/true, kRunGroups);
     EXPECT_TRUE(TimingWindow::DriverOpen());
     AddTime("setup: a", 2.0);
     {
-        TimingWindow inner("inner", /*driver*/false);
+        TimingWindow inner("inner", /*driver*/false, kRunGroups);
         AddTime("scf: b", 0.5); AddTime("scf: b", 0.25);
         const json j=inner.Breakdown(3);
         EXPECT_FALSE(j.contains("setup: a"))              << "charged before the inner window opened";
@@ -671,6 +676,36 @@ TEST(Reporting, ATimingWindowReportsItsOwnShareOfTheLedger)
     EXPECT_DOUBLE_EQ(run.at("points")[0].at("timing").at("SETUP TOTAL (pre-SCF, s)").get<double>(), 2.0);
     EXPECT_DOUBLE_EQ(outer.Breakdown().at("SETUP TOTAL (pre-SCF, s)").get<double>(), 0.0);
     ClearGlobal();
+}
+
+// A window sums only the groups its opener names, in that order, and the per-iteration share only of a group that asks for one; with
+// none it is the buckets alone.  The ledger itself names no phase (Reporting split R4).
+TEST(Reporting, ATimingWindowTotalsTheGroupsItsOpenerNames)
+{
+    ClearGlobal();
+    {
+        TimingWindow w("groups", /*driver*/false, {{"build:", "BUILD (s)", ""}, {"loop:", "LOOP (s)", "LOOP s/STEP"}});
+        AddTime("build: a", 1.0); AddTime("build: b", 2.0); AddTime("loop: c", 0.5); AddTime("other", 4.0);
+        const json j=w.Breakdown(2);
+        EXPECT_DOUBLE_EQ(j.at("BUILD (s)").get<double>(), 3.0);
+        EXPECT_DOUBLE_EQ(j.at("LOOP (s)").get<double>(), 0.5);
+        EXPECT_DOUBLE_EQ(j.at("LOOP s/STEP").get<double>(), 0.25);
+        EXPECT_TRUE(j.contains("other")) << "a bucket in no group is still in the table";
+        EXPECT_FALSE(j.contains("SCF TOTAL (s)")) << "the ledger names no phase of its own";
+        std::vector<std::string> keys;
+        for (auto it=j.begin(); it!=j.end(); ++it) keys.push_back(it.key());
+        const auto at=[&](const std::string& k){return std::find(keys.begin(), keys.end(), k)-keys.begin();};
+        EXPECT_LT(at("BUILD (s)"), at("LOOP (s)")) << "the totals print in the opener's order";
+        EXPECT_LT(at("LOOP (s)"), at("LOOP s/STEP"));
+    }
+    {
+        TimingWindow bare("bare", /*driver*/false);
+        AddTime("setup: x", 1.0);
+        const json j=bare.Breakdown(3);
+        EXPECT_FALSE(j.contains("SETUP TOTAL (pre-SCF, s)"));
+        EXPECT_FALSE(j.contains("SCF s/ITERATION"));
+        EXPECT_TRUE(j.contains("setup: x"));
+    }
 }
 
 // -- the census fields: first call vs the rest, and WHO asked (user 2026-12-05: spot the extra calls) ---------------------------------
