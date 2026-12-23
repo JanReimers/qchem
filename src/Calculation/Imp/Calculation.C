@@ -1085,8 +1085,8 @@ void CalculationImp::ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams&
     const std::string why = restored
         ? "a restored stage starts at or next to the answer, where L-BFGS's curvature pairs cost the warm restores iterations (H2O moved "
           "restore 6 -> 8, O atom 4 -> 5) and PR-CG keeps them; user ruling 2026-12-23, option (c)"
-        : "a cold stage descends far, where L-BFGS x Joint saves iterations (short tier: 29 tests fewer, 6 more, summed 1175 -> 929; panel "
-          "33/33); user ruling 2026-12-23, option (c)";
+        : "a cold stage descends far, where L-BFGS x Joint saves iterations (short tier on main 635f2dd9b: 24 tests fewer, 5 more, summed "
+          "1008 -> 771; panel 33/33); user ruling 2026-12-23, option (c)";
     policy::Report("StageGDMDirection", decided, policy::Verdict::Choose,
                    why+(stated.direction || stated.partition ? "; a stated direction or partition always wins" : ""));
 }
