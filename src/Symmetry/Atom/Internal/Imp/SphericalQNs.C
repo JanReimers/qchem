@@ -13,7 +13,7 @@ module;
 #include <blaze/math/dense/DenseIterator.h> // so std::sort can see the Blaze iterator op==/op!=
 module qchem.Symmetry.Atom.Internal.SphericalQNs;
 import std.compat;
-import qchem.Strings;   // SPDFG / j2s label tables
+import qchem.Symmetry.Labels;   // LLabel / JLabel
 import qchem.Reporting; // FormatGuard
 
 using std::cout;
@@ -27,7 +27,7 @@ namespace qchem::Symmetry::Atom::Internal
 //================================================================================================
 std::ostream& Yl::Write(std::ostream& os) const
 {
-    return os << SPDFG[itsL];
+    return os << LLabel(static_cast<int>(itsL));
 }
 
 //================================================================================================
@@ -69,7 +69,7 @@ size_t Ylm::GetDegeneracy() const
 static inline size_t width(int ml) {return ml<0 ? 2 : 1;}
 std::ostream& Ylm::Write(std::ostream& os) const
 {
-    os << SPDFG[itsL] << " ";
+    os << LLabel(static_cast<int>(itsL)) << " ";
     if (mls.size()<2*(size_t)itsL+1)
     {
         os << "{";
@@ -105,8 +105,7 @@ size_t Ωκ::GetDegeneracy() const
 
 std::ostream& Ωκ::Write(std::ostream& os) const
 {
-    int jindex=Getj()-0.5;
-    os << SPDFG[Getl()] << j2s[jindex] << " κ=" << std::setw(2) << κ;
+    os << LLabel(static_cast<int>(Getl())) << JLabel(static_cast<int>(std::lround(2.0*Getj()))) << " κ=" << std::setw(2) << κ;
 
     return os;
 }
@@ -152,9 +151,8 @@ size_t Ωκmj::GetDegeneracy() const
 
 std::ostream& Ωκmj::Write(std::ostream& os) const
 {
-    int jindex=Getj()-0.5;
     report::FormatGuard keep(os);
-    os << SPDFG[Getl()] << j2s[jindex] << " κ=" << std::setw(2) << κ << " mj={";
+    os << LLabel(static_cast<int>(Getl())) << JLabel(static_cast<int>(std::lround(2.0*Getj()))) << " κ=" << std::setw(2) << κ << " mj={";
     for (double mj:mjs) os << std::fixed << std::setw(4) << std::setprecision(1) << mj << " ";
     os << "}";
     return os;

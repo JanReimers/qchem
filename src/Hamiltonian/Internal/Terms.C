@@ -34,6 +34,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
     virtual std::ostream& Write    (std::ostream&) const override;
     virtual TermRoles     Role() const override {return TermRole::Kinetic;}   //!< the Dirac kinetic operator c α·p
+    virtual std::string_view Name() const override {return "Kinetic_Dirac";}   //!< my canonical name (CLAUDE.md term naming)
     virtual bool          IsRelativistic() const override {return true;}
 private:
     virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const override;
@@ -45,6 +46,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
     virtual std::ostream& Write    (std::ostream&) const override;
     virtual TermRoles     Role() const override {return TermRole::RestMass;}   //!< its own role (user ruling 2026-12-20)
+    virtual std::string_view Name() const override {return "RestMass";}   //!< my canonical name (CLAUDE.md term naming)
     virtual bool          IsRelativistic() const override {return true;}
 private:
     virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const override;
@@ -66,6 +68,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd) const override;
     virtual std::ostream& Write    (std::ostream&) const override;
     virtual TermRoles     Role() const override {return TermRole::ElectronNuclear;}   //!< the nuclear attraction
+    virtual std::string_view Name() const override {return "Ven";}   //!< my canonical name (CLAUDE.md term naming)
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Ven_Forces.C.
     virtual std::string MissingdE_dR(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
@@ -119,6 +122,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd) const override;   // Een (PP local) = DM_Contract
     virtual std::ostream& Write    (std::ostream&) const override;
     virtual TermRoles     Role() const override {return TermRole::ElectronNuclear;}   //!< the local pseudopotential: electrons in the ions' field
+    virtual std::string_view Name() const override {return "Ven_PP_Local";}   //!< my canonical name (CLAUDE.md term naming)
 private:
     virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const override;
     st_t             theStructure;
@@ -165,6 +169,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd) const override;   // Een (PP nonlocal) = DM_Contract
     virtual std::ostream& Write    (std::ostream&) const override;
     virtual TermRoles     Role() const override {return TermRole::ElectronNuclear;}   //!< the non-local (KB) pseudopotential: electrons in the ions' field
+    virtual std::string_view Name() const override {return "Ven_PP_NonLocal";}   //!< my canonical name (CLAUDE.md term naming)
 private:
     virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const override;
     //! The ATOMIC (implicit-angular / radial) assembly -- see the body: a radial block's stored functions
@@ -276,6 +281,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
     virtual std::ostream& Write    (std::ostream&) const override;
     virtual TermRoles     Role() const override {return TermRole::Hartree;}   //!< exact J
+    virtual std::string_view Name() const override {return "Vee_Exact";}   //!< my canonical name (CLAUDE.md term naming)
 protected:
     virtual void          AccumulateAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override;
     virtual bool          AccumulateBoundAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override
@@ -306,6 +312,7 @@ public:
     virtual void           GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
     virtual std::ostream&  Write    (std::ostream&) const override;
     virtual TermRoles     Role() const override {return TermRole::Exchange;}   //!< exact exchange
+    virtual std::string_view Name() const override {return "Vxc_HF";}   //!< my canonical name (CLAUDE.md term naming)
 protected:
     virtual void          AccumulateAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override;
     virtual bool          AccumulateBoundAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override
@@ -363,6 +370,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd) const override;
     virtual std::ostream& Write    (std::ostream& os) const override {return os;}
     virtual TermRoles     Role() const override {return TermRole::Hartree;}   //!< the Dunlap-robust fitted Coulomb
+    virtual std::string_view Name() const override {return "Vee_Fit_Dunlap";}   //!< my canonical name (CLAUDE.md term naming)
     //! Hartree depends on the TOTAL density: one block for every spin channel.
     virtual Spin CacheSpin(const Spin&) const override {return Spin::None;}
     //! The ENERGY block GetEnergy contracts: BUILT from the fit the energy pass refreshed, with no memo -- the energy refresh has
@@ -508,6 +516,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&,const tDM_CD<T>* cd) const override;
     virtual std::ostream& Write    (std::ostream& os) const override;
     virtual TermRoles     Role() const override {return TermRole::Hartree;}   //!< the fitted (or G-space) Coulomb
+    virtual std::string_view Name() const override {return "Vee_Fit";}   //!< my canonical name (CLAUDE.md term naming)
     //! Hartree depends on the TOTAL density: one block for every spin channel.
     virtual Spin CacheSpin(const Spin&) const override {return Spin::None;}
     //! The ENERGY block (read only by a fitter whose energy needs Tr(DV), and by the eh_trace A/B): BUILT from the fit the energy pass

@@ -25,8 +25,9 @@ import qchem.ChargeDensity.Types;           // tobs_t/cobs_t/robs_t -- this libr
                                             // qcHamiltonian typedefs the engine used to borrow (R1.0e, 2026-09-10)
                                             // with no Hamiltonian dependency of its own; it moves with the engine
 import qchem.ChargeDensity;
-import qchem.RunPolicy;                      // XCSourceRoute (the singles strategy holds it)
+import qchem.XCSourceRoute;                      // XCSourceRoute (the singles strategy holds it)
 import qchem.Mesh;                          // qcMesh::Mesh/MeshParams (the quadrature the engine integrates on)
+import qchem.Mesh.Recipe;                   // SamplingAccuracy / SamplingSlot (my sampling slot)
 import qchem.Mesh.SiteMultipoles;           // MultipoleFitSpace: the site multipole transforms
 import qchem.Mesh.SitePartition;            // SitePartition / SiteShares: the raster's site integrals (no site blocks on a raster)
 import qchem.Symmetry.Lattice_3D.Fold;      // Fold + SymmetrizeValues (the Becke rho star-average, §6a W1)
@@ -137,7 +138,7 @@ public:
     mat_t<T> Matrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const vec_t<T>& v, const rvec3_t& q) const override;
     //! MY sampling slot (the δ basis samples a field ON my mesh: \c DeltaFit_IBS::Overlap -> \c SampleOn, through \c SizedField).  Mine,
     //! not the mesh's: the mesh is a shared geometry value, the slot is this run's state (controller ruling 2026-11-30).
-    SamplingTarget* FourierTarget() const override {return itsQuad.GetMesh() ? &itsTarget : nullptr;}
+    SamplingSlot* FourierTarget() const override {return itsQuad.GetMesh() ? &itsTarget : nullptr;}
     //! \f$\rho(r_g)\f$ for \a cd's current serial (cached across the pair; rebuilt on a new serial),
     //! STAR-AVERAGED over the fold's orbits when one was supplied (exact projector on the invariant
     //! mesh -- §6a W1.  The E/H pair needs nothing else: on orbit-symmetric weights the projector is
@@ -253,7 +254,7 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     BasisSet::FoldPlan itsFoldPlan;
     //! MY sampling slot (\c FourierTarget): written by my samplers (loads, the delivered window) and by the XC term on the seed (tau).
     //! Mutable: run state, like the caches below, behind the same const face.
-    mutable SamplingTarget itsTarget;
+    mutable SamplingSlot itsTarget;
     //! A non-DM field projected onto my points through my slot (\c SizedField): every matrix-free projection goes through here.
     rvec_t ProjectField(const ScalarFunction<double>& f) const;
     //! The δ SCALAR FITTER over that basis, from the same \c Fitting::Factory the molecular XC term uses

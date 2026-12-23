@@ -16,7 +16,7 @@ import qchem.StructureData;        // GetMolecule("H2O") -- the shared water geo
 import qchem.Structure;              // Molecule, Atom
 import qchem.Types;                  // Vector3D
 import qchem.ChargeDensity.Seed;     // SeedStrategy
-import qchem.PeriodicTable;          // RelativeError
+import qchem.Oracle;                 // RelativeError
 import qchem.Tests.MoleculeHarness;  // MakeN2
 using namespace qchem;
 using namespace qchem::tests;

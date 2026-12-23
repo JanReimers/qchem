@@ -62,6 +62,11 @@ chains, `--files`; the table's `files` counts direct importers).  The re-export 
 | M9 (7.10) | `qchem.Constants` constexpr, bit-identical (UTMath EXPECT_EQ vs the old initialisers); `Rad90` deleted; `c_light` value held for the user | 593d6e58b |
 | M10 (7.11) | `SymEigen3`: scale-free Jacobi stop, throws on a non-finite input or no convergence, eigenvalues ascending (ClassifyTop's sort moved in, same tie order); oblate-top test in UTSymmetry | 625cef85f |
 | M11 (7.13) | Matrix2D/3D `operator()` through a constexpr pointer-to-member table, no pointer stepping between members; index assert | 53b88882f |
+| M10b (7.11) | `SymEigen3`'s stop RELATIVE at roundoff (off-diagonal sum <= 1e-15 x sum abs(a_ii)): M10's exact-zero stop rotated an already-diagonal inertia tensor and failed nine H2O SALC / fold tests (OpenWork 3C row) | c5df42ac5 |
+| P4 (placement) | Smearing to qcElConfig; `DeckName` to DeckJson's `SmearingDeckName`; `kSqrt2` = `std::numbers::sqrt2`, `kSqrtPi` kept (the true root, one ulp from `Pi12`) | 244deb75b |
+| P5 (placement) | `SamplingAccuracy` (run policy) to qcMesh's Recipe.C; qcMath's `SamplingTarget` keeps `eta`; the consumer's slot is `SamplingSlot` | 7f1a625bf |
+| F3 (7.3) | Projections' three hand-written NaN-safe maxes become `qchem::NanMax`; UTMath test | 1d11cb3c3 |
+| C1 (7.10) | `c_light` to CODATA 2018, 137.035999084: 11 relativistic movers (Fm q99 Dirac level -1.1e-6 Ha, each equal to the analytic Dirac shift at the same c; Xe DHF -2.2e-7, Ne -2e-10 vs gates orders larger); M9's bit test pins it | 632eaf59d |
 
 ## Step 2: placement (2026-12-22)
 

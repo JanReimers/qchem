@@ -104,6 +104,13 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
 | G2 (face coverage) | UTCommon tests for Environment (3) and InstanceToken (4) | see git log |
 | S6 (step 6) | doxygen for Outcome, FaceMissing, SlotMap, InstanceToken, FPTrap, Diagnostics, Parallel: five plain-comment module headers become `\file`/`\brief`, undocumented faces get a line, history wording becomes present tense; doxygen 0 warnings over the seven (Accuracy waits for step 3; Reporting, Strings, PeriodicTable, Environment, HDF5, HandOff, RunPolicy wait for their rulings) | 624d5d880 |
 | F3 (step 7 #4) | Parallel's thread overrides module-private, justified at the declaration as a process resource's setting written only in a RAII scope (controller ruling 2026-12-21, a new accepted category); `SetRunThreads` throws outside a `ScopedWorkerThreads`; ITMain opens a process-long 0/0 scope | 20565d705 |
+| P1 (placement) | qchem.Environment up into the qchem library (src/Calculation); UTBasisSet's GPWTolerances test keeps its own claim, the report checks join Environment's tests in UTCalculation | cbe5fd239 |
+| P2 (placement) | the oracle printers leave PeriodicTable for qchem.Oracle in a small qcOracle library (CLIapps/Oracle) linked by scfrun and ITMain; PeriodicTable drops its Reporting import | b6d53bf81 |
+| P3 (placement) | the physics labels to qcSymmetry as checked `LLabel` / `JLabel` / `Superscript` (qchem.Symmetry.Labels) and `SpinLabel(Spin)`; the level colours to Blocked_WF; Strings declares `tabulate::Table` instead of including tabulate | d5ccbb51c |
+| Q1 (step 7 #3) | `PeriodicTable` into `qchem::` | 3d4999106 |
+| Q2 (step 7 #9) | HDF5's error printer off only inside our calls (`QuietErrors`, an RAII save/restore of `H5Eget_auto2`, at all 24 Group/File entry points; the process-wide `H5Eset_auto2` static is gone); Parallel's load-time `setenv` says at its site why it is acceptable (it sets no number, the runtimes read it once, it never overwrites, it runs before any thread) | 3444d3419 |
+| Q3 (step 3, V-RUNPOLICY-IN-LIBRARIES) | `qchem.RunPolicy` up to the qchem library (src/Calculation); `XCSourceRoute`, the one piece a library reads, becomes `qchem.XCSourceRoute` in qcChargeDensity; `Hamiltonian/Types.C` re-exports only that | 22a765553 |
+| Q4 (step 3, Accuracy) | `GridAccuracy` splits: `GridCalibration` (the named empirical calibrations) and `GridAccuracy(eps, calibration)` with eps REQUIRED (`NoTarget` explicit); `qchem.Accuracy` up beside `RunOptions`, its default the named `kDefaultAccuracyEps`; `RunOptions::solid.grid` → `solid.accuracyCalibration`, combined with `accuracy` in ONE policy function (`GridAccuracyOf`); qcGaussian_BS drops the import (no deck key changed) | f883ec5df |
 
 ## Placement questions put to the user (2026-12-21, through the controller)
 
@@ -126,6 +133,49 @@ changed NO exported declaration**: a comment, a body or a non-exported edit that
   value) and R5 (one console sink), landing in the design's order R1 → R2 → R3 → R6, then R4, then R5, each its own landing.
 - Order of work (controller): the placement moves (Environment, the oracle printers, Strings' labels, and qcMath's Smearing), then
   qcMath's `c_light`, then the Reporting split.
+
+## Step 3 rulings (user, 2026-12-22, in lane B's session)
+
+- **The step-7 plan**: "Yes, in that order" (the status column; a small qcCommon branch after `c_light`; the `setenv` justification; a
+  step-3 proposal before the Reporting split).  `stl_io`'s global `operator<<`: "I agree just leave it for now".  The HDF5 error scope and
+  Parallel's load-time `setenv` are lane B's to judge (the user: "I don't understand them well enough").
+- **RunPolicy** (V-RUNPOLICY-IN-LIBRARIES): "yes those sound like good sensible moves to me".  `RunPolicy`, `RunPolicySpec`, `Deviation`
+  and the banner move up to the qchem library; `XCSourceRoute` (the only library residue, 3 fields) moves to qcChargeDensity beside the
+  sampler that consumes it.  The user's diagnosis, confirmed: it sat in qcCommon for a DAG reason that a design flaw higher up created --
+  the process-wide `theRunPolicy()` global that library factories read -- and that flaw was removed 2026-11-24
+  (D-MUTABLE-STATICS-RUNPOLICY).  Sequencing (controller): start from a main that holds lane H's lane-h-libasis (`policy.qeCompat`).
+- **HandOff** (V-MIXER-HOME): the same pattern; its header says it sits in qcCommon because qcSCFAccelerator and qcChargeDensity both
+  report through it.  The flaw higher up is the mixers' home (SCF iteration machinery inside the density library).  A design note comes
+  to the user before any code (ChargeDensity is a tier-1 hub).
+- **Accuracy**: "Yes, add it".  The user's two objections: the `eps = 1.0e-5` default in a qcCommon type is a user knob's default
+  hidden in a library ("that default value smells off"), and "why just that one type of basis function needs it!?".  Finding: every
+  facade consumes eps in the POLICY layer (the atom pilot sizes an atom's meshes for any basis, Slater included; the molecule pilot sizes
+  the Becke mesh; the solid sizes the GPW rasters, V_loc routing, image tails and the Becke mesh); a pure-PW cutoff is a basis choice
+  (pin 31's exemption).  qcGaussian_BS is the only LIBRARY importer, and only because `GridAccuracy` INHERITS `AccuracyTarget`; its
+  GPW raster calibration (Gaussian pair-spectrum alias tails) is Gaussian-specific and stays, but needs eps only as a number.  The
+  module header's "it lives this LOW because the term libraries consume it" is the RunPolicy excuse again.  The move: `GridAccuracy`
+  takes eps as a plain double (no inheritance), so qcGaussian_BS drops the import; `qchem.Accuracy` (`AccuracyTarget`,
+  `ClientConsumes`) moves up beside `RunOptions`; 1e-5 becomes a named default at `RunOptions::accuracy` with its justification.  Where a
+  library takes eps there is NO default (controller 2026-12-22, after the user's remark on silent fallbacks, "too clever by half"): eps
+  is a required constructor argument, so a forgotten eps fails to compile instead of quietly meaning "no target".  Where "no target"
+  (stated grids, accuracy 0) is genuinely needed it is EXPLICIT (a named constant or its own factory), and every consumer that needs a
+  target refuses it with a To-fix.  Libraries then see a per-term tolerance in Ha, as qcMesh's
+  `SamplingAccuracy` already does.  Rides the small qcCommon branch with RunPolicy.
+- **Streamable**: "Yes, record it" (user asked who its clients are and whether it is still useful).  `qchem.Streamable` (file
+  `src/Common/stream.C`) is a data-free face: `Write(std::ostream&)` plus `operator<<`.  About 20 abstract faces derive from it --
+  the tier-1 hubs Hamiltonian (four faces), BasisSet and IrrepBasisSet; Orbitals, Structure, KMesh, ReciprocalLattice, Symmetry,
+  Irrep; the radial and Gaussian evaluators; the XC functionals -- so ~82 `Write` overrides exist, some test stubs `return os;`.
+  Readers (by grep): tests and debugging (`cout << *bs`, gtest messages, `[fd_measures] <irrep>`), which is its purpose and stays; a
+  few console lines straight to `std::cout` (step-7 #5's class, R5); and ONE production misuse: the Hamiltonian `Write`s a term into a
+  string to NAME it in a response-gap refusal (`HamiltonianImp.C` `CollectResponse`, `Mixed.C`'s missing-response list), a debug dump
+  used as a label (CLAUDE.md: name the query for what the client consumes).  First verdict (keep it as the debug printer) REVISED by
+  the user: "I think it has mostly been eclipsed by the Report concept", then "Yes, retire it as the last step".  RETIRE Streamable as
+  the Reporting split's final step, after R5: (1) the term-name query replaces the print-to-name use (V-TERM-NAME-FROM-WRITE); (2) R5
+  moves the production `Write(std::cout)` lines into report scopes; (3) then each face drops the base and its implementers drop
+  `Write`, delete-only, no numbers move; a test that wants to see an object reads the report or prints the facts it needs.  The face
+  list (three are tier-1 hubs: Hamiltonian, BasisSet, IrrepBasisSet) goes to the user before step 3.  The term-name query (`Name()`, the
+  `Vee_HF`-style names) is a hub face: it goes to the user with the HandOff design note (OOD V-TERM-NAME-FROM-WRITE).  Minor: the file
+  is `stream.C`, its header says `Common/Stream.C`, the module is `qchem.Streamable`.
 
 ## Step 1: the dependencies (2026-12-21)
 
@@ -160,17 +210,17 @@ Accuracy, HandOff (V-MIXER-HOME), RunPolicy (V-RUNPOLICY-IN-LIBRARIES).  New can
 A read-only agent was given the code and the house rules, not this review's conclusions.  Its findings, each checked against the tree
 (CONFIRMED = read in the code; PLAUSIBLE = consistent with the code, not demonstrated):
 
-| # | finding | verdict |
-|---|---|---|
-| 1 | **Reporting does seven jobs** (sink/cursor, tabulate renderer, field-format hints, the timing ledger, peak RSS, the symmetry `EmitFold`, `FormatGuard`); some is SCF vocabulary in the leaf (`HintFor` names `kerkerG0`, `smearingkT`, `minFD`; `LedgerTable` splits on "setup:"/"scf:"); about 10 importers use only `FormatGuard`.  The rebuild blast of 8a follows from it. | CONFIRMED |
-| 2 | **RunPolicy is policy inside a library**; libraries need only `XCSourceRoute`, but `Hamiltonian/Types.C` re-exports the whole module. | CONFIRMED; = OOD V-RUNPOLICY-IN-LIBRARIES |
-| 3 | **PeriodicTable guards a run-time index with asserts only**: `get(Z)` asserts its bounds, `GetZ` returns 0 for an unknown symbol, so in Release `GetSymbol(GetZ("Xx"))` reads `elements[-1]`; three data-file opens are `assert(file)`; `nobleGasZ` is a mutable namespace-scope set; the class sits in the global namespace. | CONFIRMED |
-| 4 | **Parallel exports two mutable globals** (`detail::g_workerOverride`, `g_blasOverride`, `inline int`, non-atomic) that carry a run's thread counts; any importer can write them. | CONFIRMED |
-| 5 | **Writers that bypass the pluggable console sink** and print to `std::cout`: `EmitFold`, `TimingWindow::Report`, `PrintHandOff`, `RelativeError`. | CONFIRMED (by reading) |
-| 6 | **`Accumulate`/`Max` lock only against each other**: a Scope opened on the main thread inside an `OuterFor` item races a worker's accumulate and moves its cursor. | PLAUSIBLE (threads step; check the TSan summary) |
-| 7 | HandOff is SCF vocabulary; `Imp/Environment.C` hard-codes deck keys. | CONFIRMED; already with the rows / the user |
-| 8 | `spins[]` indexed by a higher library's enum; tabulate leaks through Strings. | CONFIRMED (steps 1, 2 above) |
-| 9 | Small: `Outcome::TakeValue()` returns `T&&` (dangles on a temporary); `Settings.dox` cites the deleted `qchem::Env`; `Iterators.C` includes an unused `<cassert>`; process-wide `H5Eset_auto2`; a load-time `setenv` in Parallel; `stl_io` puts a generic `operator<<` in the global namespace. | CONFIRMED |
+| # | finding | verdict | status (2026-12-22; user: "Yes, in that order") |
+|---|---|---|---|
+| 1 | **Reporting does seven jobs** (sink/cursor, tabulate renderer, field-format hints, the timing ledger, peak RSS, the symmetry `EmitFold`, `FormatGuard`); some is SCF vocabulary in the leaf (`HintFor` names `kerkerG0`, `smearingkT`, `minFD`; `LedgerTable` splits on "setup:"/"scf:"); about 10 importers use only `FormatGuard`.  The rebuild blast of 8a follows from it. | CONFIRMED | PLANNED: the Reporting split (doc/ReportingSplitDesign.md), R1 → R2 → R3 → R6, then R4, then R5, each its own landing (controller 2026-12-22) |
+| 2 | **RunPolicy is policy inside a library**; libraries need only `XCSourceRoute`, but `Hamiltonian/Types.C` re-exports the whole module. | CONFIRMED; = OOD V-RUNPOLICY-IN-LIBRARIES | DONE: Q3 22a765553 (libraries import only `qchem.XCSourceRoute`; RunPolicy in the qchem library) |
+| 3 | **PeriodicTable guards a run-time index with asserts only**: `get(Z)` asserts its bounds, `GetZ` returns 0 for an unknown symbol, so in Release `GetSymbol(GetZ("Xx"))` reads `elements[-1]`; three data-file opens are `assert(file)`; `nobleGasZ` is a mutable namespace-scope set; the class sits in the global namespace. | CONFIRMED | DONE: F1 86326bbb7 (throws on a bad Z, Z=0, a missing file; `nobleGasZ` constexpr); Q1 3d4999106 (the class into `qchem::`) |
+| 4 | **Parallel exports two mutable globals** (`detail::g_workerOverride`, `g_blasOverride`, `inline int`, non-atomic) that carry a run's thread counts; any importer can write them. | CONFIRMED | DONE: F3 20565d705 (module-private, written only in a RAII scope; category ruled by the user 2026-12-22) |
+| 5 | **Writers that bypass the pluggable console sink** and print to `std::cout`: `EmitFold`, `TimingWindow::Report`, `PrintHandOff`, `RelativeError`. | CONFIRMED (by reading) | `RelativeError` moved to qcOracle (P2, b6d53bf81; still std::cout, tests and scfrun only).  `EmitFold`, `TimingWindow::Report`, `PrintHandOff`: R5 (one console sink) |
+| 6 | **`Accumulate`/`Max` lock only against each other**: a Scope opened on the main thread inside an `OuterFor` item races a worker's accumulate and moves its cursor. | PLAUSIBLE (threads step; check the TSan summary) | MEASURED, no live race (the Threads section: TSan 0, 0 writers in a parallel region).  Its two follow-ups (the wrong-lock comment, refusing a write inside a region) ride the Reporting split |
+| 7 | HandOff is SCF vocabulary; `Imp/Environment.C` hard-codes deck keys. | CONFIRMED; already with the rows / the user | HandOff: moved to qcSCFAccelerator with the mixers' move to qcDensityMixing (V-MIXER-HOME, a973d8935, awaiting its sweep).  Environment's deck keys: CLOSED by P1 cbe5fd239 (Environment now in the qchem library, beside the deck) |
+| 8 | `spins[]` indexed by a higher library's enum; tabulate leaks through Strings. | CONFIRMED (steps 1, 2 above) | DONE: P3 d5ccbb51c (`SpinLabel(Spin)` beside `Spin`; tabulate out of Strings' BMI) |
+| 9 | Small: `Outcome::TakeValue()` returns `T&&` (dangles on a temporary); `Settings.dox` cites the deleted `qchem::Env`; `Iterators.C` includes an unused `<cassert>`; process-wide `H5Eset_auto2`; a load-time `setenv` in Parallel; `stl_io` puts a generic `operator<<` in the global namespace. | CONFIRMED | DONE: F2 6a2a89b52 (`TakeValue`), F1 (`Settings.dox`, Iterators), Q2 3444d3419 (`H5Eset_auto2` scoped to our calls; the `setenv` justified at its site).  KEPT: `stl_io`'s global `operator<<` (moving it risks lookup for no gain) |
 
 Clean by its read: Outcome (bar 9), FaceMissing, InstanceToken, SlotMap, FPTrap, Json, Streamable, Accuracy, HDF5's interface,
 Iterators, Diagnostics' interface.  C-API `void*` (FaceMissing's free deleter, FPTrap's handler, HDF5 callbacks) is forced at the

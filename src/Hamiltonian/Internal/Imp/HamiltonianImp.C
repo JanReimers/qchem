@@ -22,8 +22,7 @@ namespace qchem::Hamiltonian
 template <class Term> static void RequireARole(const Term& t)
 {
     if (!t.Role().IsEmpty()) return;
-    std::ostringstream os; t.Write(os);
-    throw std::logic_error("tHamiltonianImp::Add: a term plays no TermRole (every term answers at least one): "+os.str());
+    throw std::logic_error("tHamiltonianImp::Add: a term plays no TermRole (every term answers at least one): "+std::string(t.Name()));
 }
 
 template <class T> tHamiltonianImp<T>::tHamiltonianImp(SpinGroup g)
@@ -115,11 +114,10 @@ private:
 //! Collect \a t's response capability, or its gap (its roles and its own description) into \a missing.
 template <class T> void CollectResponse(const TermView<T>& t, std::vector<const tResponse_HT<T>*>& out, TermGaps& missing)
 {
-    std::ostringstream name;
-    t.Write(name);
+    const std::string name(t.Name());
     auto* r=t.template As<tResponse_HT<T>>();
-    if (!r) {missing.push_back({t.Role(), name.str()+": no response (the term has no tResponse_HT capability yet)"}); return;}
-    if (std::string why=r->MissingδF_δD(); !why.empty()) {missing.push_back({t.Role(), name.str()+": "+why}); return;}
+    if (!r) {missing.push_back({t.Role(), name+": no response (the term has no tResponse_HT capability yet)"}); return;}
+    if (std::string why=r->MissingδF_δD(); !why.empty()) {missing.push_back({t.Role(), name+": "+why}); return;}
     out.push_back(r);
 }
 
@@ -343,8 +341,7 @@ template <class T> TermEnergy EnergyOfTerm(const TermView<T>& t, const tDM_CD<T>
     TermEnergy r;
     for (const auto& [name,term] : e.Terms()) r.entries += (r.entries.empty() ? "" : "+") + name;
     r.E=e.GetTotalEnergy();
-    r.label=t.Label();
-    if (r.label.empty()) r.label=r.entries;
+    r.label=std::string(t.Name());
     return r;
 }
 } //anon
@@ -425,12 +422,8 @@ template <class T> std::vector<hmat_t<T>> tHamiltonianImp<T>::MakeTermMatrices(c
 
 namespace
 {
-//! A term's label for the range audit: the walk's one label, "(unnamed term)" when it writes none.
-template <class T> std::string LabelOf(const TermView<T>& t)
-{
-    const std::string l=t.Label();
-    return l.empty() ? std::string("(unnamed term)") : l;
-}
+//! A term's label for the range audit: its canonical name.
+template <class T> std::string LabelOf(const TermView<T>& t) {return std::string(t.Name());}
 //! The real part of a TRIM block's weak directions, which are real by construction (a real S): a complex part is a wiring error.
 inline mat_t<double> RealDirections(const mat_t<dcmplx>& v)
 {
@@ -503,19 +496,17 @@ template <class T> std::ostream& tHamiltonianImp<T>::Write(std::ostream& os) con
 //====================================================================================================
 //  THE TERM VIEW (CleanCode D-TERMS-OMIT-HF step 1): one term, whichever family
 //====================================================================================================
-template <class T> std::string TermView<T>::Label() const
-{
-    std::ostringstream os; itsAny->Write(os);
-    std::istringstream in(os.str());
-    for (std::string line; std::getline(in, line); )
-        if (const auto b=line.find_first_not_of(" \t"); b!=std::string::npos) return line.substr(b);
-    return {};
-}
 template <class T> TermRoles TermView<T>::Role() const
 {
     if (itsStatic)  return itsStatic ->Role();
     if (itsDynamic) return itsDynamic->Role();
     return itsHF->Role();
+}
+template <class T> std::string_view TermView<T>::Name() const
+{
+    if (itsStatic)  return itsStatic ->Name();
+    if (itsDynamic) return itsDynamic->Name();
+    return itsHF->Name();
 }
 template <class T> void TermView<T>::GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const
 {

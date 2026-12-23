@@ -16,7 +16,7 @@ import qchem.Parallel;          // OuterFor (the Fock loop over basis blocks, KA
 import qchem.Reporting;         // the run report
 import qchem.Streamable;
 import qchem.WaveFunction.EigenRows;   // the pure row builders behind the level tables (D10)
-import qchem.Strings;           // l_colors -- the per-l row colouring of the level tables
+import qchem.Strings;           // MeasureDisplayWidth -- the level tables' display-width probe
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::WaveFunction
@@ -808,6 +808,17 @@ template <class T> void tBlocked_WF<T>::FillReservoirAtSharedMu(OccupationPolicy
 //
 using namespace tabulate;
 
+namespace
+{
+//! The level tables' row colour per l (s plain, p cyan, d magenta, f red; higher l plain).  Display only; it lived in qcCommon's
+//! qchem.Strings as \c l_colors and moved here, its one library client, with the other labels' move (qcCommon review 2026-12-22).
+Color LevelColour(size_t l)
+{
+    static constexpr Color kByL[]={Color::none,Color::cyan,Color::magenta,Color::red};
+    return l<std::size(kByL) ? kByL[l] : Color::none;
+}
+}
+
 template <class T> void tBlocked_WF<T>::DisplayEigen() const
 {
     if (itsSpinGroup==SpinGroup::Polarized) DisplayEigenPolarized();
@@ -825,7 +836,7 @@ template <class T> void tBlocked_WF<T>::DisplayEigenPolarized() const
         rs << r.occUp << r.eUp << r.label << r.occDn << r.eDn << r.dE;
         eigen_table.add_row(rs);
         size_t n=eigen_table.size()-1;
-        eigen_table[n].format().font_color(l_colors[r.l]);
+        eigen_table[n].format().font_color(LevelColour(r.l));
         if (r.dnDim)
             for (size_t i:{3,4,5})
             {
@@ -854,7 +865,7 @@ template <class T> void tBlocked_WF<T>::DisplayEigenUnPolarized() const
         rs << r.label;
         eigen_table.add_row(rs);
         size_t n=eigen_table.size()-1;
-        eigen_table[n].format().font_color(l_colors[r.l]);
+        eigen_table[n].format().font_color(LevelColour(r.l));
     }
     // Final table formatting.
     size_t N=eigen_table.size();

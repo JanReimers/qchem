@@ -6020,3 +6020,72 @@ Consoles: `~/Code/qchem6-runs/cloud/20261221-135403/gdmspin-licoo2-trace-cbc7ad6
 **The row, verbatim:**
 
 · **GDM ITERATES UNCHANGED: 70 iterations at a zero step** (lane S 2026-12-17, same run as the autoTrim row in 3J).  On a frontier of 0.37 mHa with an integer fill holding a −0.35 mHa hole, GDM's line search went to t = 0 ("0.00h" rows) and the run sat 70 iterations with ΔE ~1e-15, Δρ 5e-13 and [F,D] stuck at 8.4e-2 (earlier floors 2.3e-4, 2.5e-3): a "line search STALLED" hand-off took one mixed step, and GDM re-engaged on the same stall each time.  LOCALISATION (lane A 2026-12-19, lane-a-gdmspin): NOT reproduced locally -- the DZVP rung of the same deck has no hole (gap +9.7e-2, converges in 57); the vendored Si integer triplet on standalone GDM holds a hole (gap -2.5e-3, cross-spin under its fixed multiplicity) but CRAWLS at t = 1 instead (E -1e-11 per step, [F,D] 9e-7 -> 1.1e-6 in 60), exposing a separate defect: a first-trial descent at the model step never tries t > 1 (fix stacked on lane-a-gdmspin).  Ruled out by reading: the direction (PCFloor keeps P positive), a step-memory ratchet (the 2t probe), the degenerate merge (MergeTol 1e-4 < 3.5e-4).  GDM's AUFBAU RE-PICK compares levels only WITHIN one block (it fired 0 times), while the gap column pools every block and spin: a cross-block or cross-spin hole under a STATED fixed fill is BY DESIGN, so cause (A) -- the held fill is a saddle GDM cannot leave -- is a stated-fill question, not a GDM defect, unless the trace says otherwise; cause (B) -- the frontier sits in the trimmed basis's near-null space, where E cannot resolve the [F,D] it reads -- is the other candidate.  **NEXT, PARKED on one cloud run** (first queue after the threading fix lands): `job=gdmspin-licoo2-trace` at lane S's commit 89e03bc7c with `QCHEM_DIAGNOSTICS=gdm_trace`; the trace tells (A) from (B).  Then fix what it shows, keyed on the iterate (never on run history). · console ~/Code/qchem6-runs/cloud/20261217-122109/licoo2-tzv2p-trim
+
+## ✅ GGATerm thread identity red at 7 threads on the cloud's Genoa: thread-count-dependent forward partitions -- CLOSED 2026-12-22 (lane S, lane-s-ggathreads 90c142297)
+
+**Verdict.**  The diagnosis held.  `ForwardDenseT` and `ForwardFactoredT`'s dense branch (`src/BasisSet/Imp/DeltaFit_IBS.C`) cut their
+rows into ceil(npts/nthreads) blocks, so a row's place in its GEMM moved with the thread count.  Both now run on the fixed `kRowBatch`
+partition (`ForEachRowBatch` + `blasm::SlabProduct`), serial and threaded alike, and no partition in the file depends on the thread
+count.  Cloud short on the cpx62 Genoa against that box's land140 main: rc 0, every test passed including
+`GGATerm.ItsMatrixAndEnergyAreIdenticalAtAnyThreadCount`, and 0 movers of 2629 at 1e-10 (the serial ρ did not move either).
+Log: `~/Code/qchem6-runs/cloud/20261222-162235/lane-s-ggathreads-90c142297/`.
+
+**The tier-escape answer.**  Only an AVX-512 box sees this class: janr2's i7-10700 (AVX2) runs OpenBLAS's Haswell kernels, where a
+GEMM row's bits did not depend on its place, so every local tier passed at every thread count.  The cloud short, on the Genoa, is the
+gate.  The structural catch is the review rule the fix enforces: no partition of a threaded forward or reduction depends on the thread
+count.
+
+**The row, verbatim:**
+
+| **TIER ESCAPE (cloud only): `GGATerm.ItsMatrixAndEnergyAreIdenticalAtAnyThreadCount` is red at 7 threads on the cloud's AMD EPYC Genoa, green on janr2** (controller 2026-12-22, cloud main 1d842435a; lane S diagnosis; `src/Hamiltonian/tests/GGA_Term.C:154`, H(0,6) 0.0042225326979315981 differs from serial, E_xc equal) | WHEN: NOT a regression after a5443b80e: the test was born 2026-12-17 (843d83934, lane A, explicit BLAS for the Φ-table products), and the last cloud main before it was 12-14, so 1d842435a is its FIRST cloud run.  There is nothing to bisect; it has probably been red on AVX-512 since birth.  WHY JANR2 CANNOT SEE IT: not the thread count (the test scopes 3, 4 and 7 itself, `ScopedWorkerThreads`, and passes at each on janr2, 36 concurrent runs under 12-way oversubscription all identical); it is the CPU.  janr2 is an i7-10700 (AVX2), so the system OpenBLAS runs its Haswell kernels.  The cloud box is Genoa (AVX-512), so it runs the SkylakeX/Cooperlake kernels, which janr2 cannot run at all (`OPENBLAS_CORETYPE=SKYLAKEX` crashes here).  Both trees build `-march=native` with no vector math library, so our own per-row loops compute alike in vector body and scalar tail.  SUSPECT (read, not yet proven on the box): two forwards in `src/BasisSet/Imp/DeltaFit_IBS.C` cut their rows into a THREAD-COUNT-DEPENDENT partition, blk = ceil(npts/nthreads), one GEMM per block, against the file's own rule that every partition is fixed by npts: `ForwardDenseT` (ρ on the dense Φ table, line ~681) and the factored forward (line ~752).  Every other path (`GroupedAdjoint`, `GradForward`, `GradAdjoint`, `ForEachRowBatch`) is already fixed by npts.  The blocked forwards assume a row of Φ·D comes out with the same bits wherever it sits in the product.  BLAS does not promise that: edge tiles, a small-matrix path chosen from M·N·K (OpenBLAS has one on the AVX-512 kernels only) and Blaze's own size-based kernel choice all key on the block height.  It holds on janr2's kernels; it plausibly fails on Genoa at 7 threads (blk 1868; 3 and 4 threads give 4357 and 3268).  ρ moving by an ulp at some points leaves E_xc (ulp ~4e-16 Ha) bit-equal but moves an H element (ulp ~1e-18), which is the logged pattern.  FIX: cut both forwards on the fixed `kRowBatch` partition (`ForEachRowBatch` + `blasm::SlabProduct`, as `GradForward`'s dense branch), serial and threaded alike.  It moves the serial ρ by roundoff once (the serial path stops multiplying the whole table), so it needs a short sweep + anchordiff.  WHICH SHORT GATE CATCHES IT: none on janr2 can, since its kernels hide the defect; the cloud's threaded tiers are the detector (CLAUDE.md, thread rule), and this test is the gate there once green.  The structural catch is a review rule: no partition in a threaded reduction or forward may depend on the thread count (grep `/size_t(nthreads)`; after the fix there are none in `DeltaFit_IBS.C`) | lane S, after S3b's READY: make both forwards partition-fixed, short sweep + anchordiff, then a cloud run of this test (janr2 cannot confirm) · cloud log `~/Code/qchem6-runs/cloud/20261222-162235/main-1d842435a/LastTest.short.log` |
+## ✅ O₂ triplet (GTH q6, valence_lowq_vb) does not converge on the molecular facade -- CLOSED 2026-12-22 (lane A, lane-a-o2q6)
+
+**The row, verbatim:**
+
+| [G7] **O₂ triplet (GTH q6, valence_lowq) does not converge on the molecular facade** (lane G S4, 2026-10-30) | DIIS, GDM and Ladder all hit 100 iterations and end non-aufbau; GDM stalls at [F,D] ≈ 4e-4.  CP2K converges the same basis/PP to −31.698101 in 16 steps (200 Ry) | add it to the SCF panel (P4), then diagnose in C1 · lane A |
+
+**VERDICT: it does not reproduce on main 914700e1e (land141).**  The basis is `valence_lowq_vb`: plain `valence_lowq` has no O block (refused by
+name), and CP2K's oracle deck transcribes `valence_lowq_vb` (`~/Code/cp2k-runs/O2/O2.r001.basis`, "SOLID2-VALENCE_LOWQ_VB").  On the molecule
+facade, triplet, `.pp="gth-lda-valence"`, the SAD seed (the default; the core guess lands on an excited UHF state, M_DFT's note):
+
+| model | accelerator | E (Ha) | iterations | minimum check |
+|---|---|---|---|---|
+| LDA (Dirac + VWN5) | DIIS / GDM / Ladder | −31.69766608 (all three) | 7 (default) | minimum |
+| PADE | DIIS / GDM / Ladder | −31.69180986 (all three) | ~7 | minimum |
+
+CP2K's oracle is LDA_X + LDA_C_VWN (not PADE: `O2.r001.inp`), GTH-PADE-q6, UKS triplet, R = 2.283 bohr, 200 Ry, PERIODIC NONE + MT Poisson,
+converged in 16 steps to −31.698100634; ours at that geometry is −31.6977090, +0.39 mHa (CP2K's 200 Ry grid and MT box against our exact J
+and Becke mesh; the table's −31.69766608 is at M_DFT's R = 2.282), gated at 1 mHa.  THE TIGHT ROUTE is PySCF (`scripts/pyscf_lowq_o2_oracle.py`:
+UKS lda,vwn, exact J, gth-pade-q6, the same .bsd, (200, 590) grid): −31.69770836, 0.7 μHa from ours, gated at 1e-5.  `valence_lowq_sph` lands
+136 mHa LOWER (−31.83339758), and PySCF agrees to 0.8 μHa (−31.83339681), min eig S 2.58e-3 in both codes: its restored diffuse O s / p shells
+(42 functions against vb's 34).  Basis completeness, a model choice (pin 31), not a basis-file defect or a variational collapse.  WHAT FIXED IT is not bisected: between 2026-10-30 and today the SAD seed became the molecular default for open shells,
+GDM's first iterate from a SAD seed was repaired (lane-a-floorlinear, 2026-12-07), the fit bases gained their D shells and the Coulomb route
+moved to exact J (2026-11-27/28), and the minimum check steps off saddles (M3/M4, 2026-12-20).  No per-term FD gate was needed (pin 32a's
+symptom, an SCF that will not settle, is absent).  Gates (ITMain, the short tier: ~1 s each): `LOWQVB_O2.LDA_M3_CP2K` (CP2K at 1 mHa,
+iteration budget 15), `LOWQVB_O2.LDA_M3_MatchesPySCF` (1e-5), `LOWQVB_O2.LDA_M3_GDM_eqDefault` and `LOWQVB_O2.LDA_M3_Ladder_eqDefault` (each accelerator on the default's fixed point
+at 1e-7).  Not a panel case: it converges in 7 iterations from the default seed, so it pins a number and a budget, not robustness.
+
+## [G7] The RHF → UKS external check for DFT — ✅ CLOSED 2026-12-22 (lane A, lane-a-m5a-dft; MinimumCheckPlan M5 (a))
+
+The row, verbatim:
+
+| [G7] **The RHF → UKS external check is NOT run for DFT: the UnPolarized XC terms have no spin-polarising response** (lane A 2026-12-22, lane-a-m5 / land140; MinimumCheckPlan M5 (a)) | An UnPol molecule's `MinimumCheckExternal` row runs on HF only.  For a DFT model (PBE0 is the molecular default) it files "NOT checked" with the reason, because the UnPol LDA / GGA `ForDelta` (`PWTerms_XC.C`, `Vxc_DFT_GGA.C`) used to halve the total δ (silently dropping f↑↑ − f↑↓ for a triplet δ) and now THROW on a spin-resolved δ.  The operator, frame door and policy are built (`RotationKind::SpinPolarising`); only the XC kernel's spin channel is missing.  Oracle banked: H₂O dzvp PBE0 triplet 0.2723085136 (`scripts/m5_external_stability.py`). | Build the UnPol XC response to a spin-resolved δ (the spin kernel f↑↑ − f↑↓ at ζ = 0, LDA then GGA, its own FD gate), drop the throw, let `MoleculeCalculation::CheckMinimum` run CheckExternalSpin for DFT, gate H₂O PBE0 on 0.2723085136; the row then reads STABLE / UNSTABLE instead of NOT checked · `doc/MinimumCheckPlan.md` M5 · lane A |
+
+VERDICT.  The UnPol LDA and GGA kernels were already spin-resolved: `tVxc_DFT::Linearise` fills f↑↑, f↑↓, f↓↑, f↓↓ at the ζ = 0 rasters
+(VWN5 and libxc through their polarized forms, Slater by spin scaling), and `Libxc_GGA::EvaluateKernel` always calls libxc's POLARIZED fxc.
+Only `ForDelta` collapsed the δ: it halved the total.  So the fix is to sample a spin-resolved δ per channel, exactly as a Polarized term
+does (`PWTerms_XC.C`, `Vxc_DFT_GGA.C`), and the policy flag that filed "not checked" for DFT is deleted (every term now answers).
+
+| H₂O dzvp, triplet λ (Ha) | ours (dense, UnPol run) | PySCF (`scripts/m5_external_stability.py`, grid 5) | rel |
+|---|---|---|---|
+| LDA (VWN5) | 0.2628503357 | 0.2628506665 | 1.3e-6 |
+| PBE | 0.2566173118 | 0.2566183479 | 4.0e-6 |
+| PBE0 | 0.2723077993 | 0.2723085136 | 2.6e-6 |
+
+Second route (the atom, no PySCF basis twin): Ne LDA's UnPol external λ_min 0.520399722 equals the Polarized run's internal λ_min 0.5203996944
+(3e-8, both Davidsons residual-limited).
+
+Gates: UTResponse `OrbitalHessian.H2O_{LDA,PBE,PBE0}_SpinPolarisingRotationsOfAnUnPolarizedRunArePySCFsTripletRoots` (1e-5 relative, the
+dense operator symmetric to 1e-9; replaces the refusal test), ITMain `DZVP_H2O.TheExternalCheckFindsPySCFsTripletRoot` (PBE0, the molecular
+default; replaces `TheExternalCheckSaysItIsNotBuiltForAnUnPolarizedXCTerm`), `DZVP_H2O.PBE_RealToComplexIsStableByConstruction` (now also
+PBE's triplet root), `SL_Ne.LDA_TheExternalCheck_eqPolarizedInternal`, `SL_Ne.LDA_TheMinimumCheckFindsAMinimum` (row 0 now STABLE).

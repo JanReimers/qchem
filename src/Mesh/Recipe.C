@@ -7,8 +7,42 @@
 export module qchem.Mesh.Recipe;
 import std.compat;
 export import qchem.Types;
-export import qchem.PointSampling;   // SamplingAccuracy (MeshParams::sampling)
+export import qchem.PointSampling;   // SamplingTarget, the math half of SamplingSlot
 import qchem.Symmetry.Group;         // Symmetry::GroupPtr / Frame: what a stated point set FORCES (pin 30)
+
+export namespace qchem
+{
+//! \brief THE ACCURACY a point set's Fourier sampling is sized to (step 2, user rulings 2026-11-04): what its CONSUMER needs, stated by
+//! the run (\c SolidCalculation) through the XC mesh recipe (\c MeshParams::sampling).  Default-constructed = UNSET: the NUFFT then runs
+//! at the fixed step-1 tolerance \c kNUFFTTolerance.
+//!
+//! WHY THIS TYPE LIVES HERE (qcMath review, user 2026-12-22 "I agree with your pick for now"): it is run policy, and qcMath holds none.
+//! The SETTING was already in the policy layer (\c SolidCalculation fills every field); only the TYPE moved, out of qcMath, to the lowest
+//! library that carries it: qcMesh (this recipe), then qcChargeDensity (the sampler's slot) and qcHamiltonian (the XC term).  The
+//! tolerance tau is NOT computed up in setup and must not be hoisted there: \c Vxc_DFT::SizeFourierSampling derives it from SEED data
+//! only the XC term has (the seed's integrated |v_xc|, its F_xc diagonal, N and the mesh weight), on the first Fock build.
+struct SamplingAccuracy
+{
+    double target         = 0.0;    //!< Ha: eps x atoms (an energy run) or eps (per matrix element, a geometry run); 0 = unset
+    bool   perElement     = false;  //!< the run's client consumes matrix elements (a geometry), not only the energy
+    double residualGate   = 0.0;    //!< the SCF's density gate (MinΔρPerElectron) the sampled residual pair is judged on; 0 = none
+    double residualMargin = 0.1;    //!< kappa_R: the share of that gate the sampling error may use (GridAccuracy::samplerResidualMargin)
+    double eta            = 1.0;    //!< the calibration delivered/bound the width choice divides by (GridAccuracy::samplerEta); 1 = rigorous
+    //! The run's ONE tightening (<= 1): set by \c SolidCalculation at an SCF BOUNDARY after a previous SCF of the run measured the
+    //! sampling over its target (the samp/τ column > 1), never inside an SCF.  1 = untightened.
+    double tauScale       = 1.0;
+    bool operator==(const SamplingAccuracy&) const = default;   //!< exact: part of "is this the recipe a mesh was built from?" (MeshParams)
+};
+
+//! \brief A CONSUMER's sampling slot: the math half the sampler reads and writes (\c SamplingTarget, qcMath) plus the accuracy the
+//! consumer was stated (\c SamplingAccuracy), which only the consumer reads.  \c Stated sets both, copying the calibration eta into the
+//! math half, so the two never disagree.
+struct SamplingSlot : SamplingTarget
+{
+    SamplingAccuracy accuracy;
+    void Stated(const SamplingAccuracy& a) {accuracy=a; eta=a.eta;}
+};
+}
 
 export namespace qchem::qcMesh
 {

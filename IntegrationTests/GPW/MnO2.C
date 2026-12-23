@@ -223,7 +223,7 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_PilotSeesTheBallRasterMissAtFixed
     size_t judged=0;
     for (const auto& t : R.Value().terms)
     {
-        const bool rasterTerm = t.label.find("LONG-range")!=std::string::npos || t.entries=="Eee";
+        const bool rasterTerm = t.label=="Ven_PP_Long" || t.entries=="Eee";
         if (!rasterTerm) continue;
         ++judged;
         const auto v=qchem::SolidCalculation::JudgeRasterTerm(t, t.x, eps*nAtoms, /*onH*/false, minFD, /*xConditioning*/0.0);
@@ -296,7 +296,7 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_RefusesAnAliasedVlongAtSetup_Lon
     EXPECT_EQ(o.iterations, 0u) << "refused BEFORE iteration 1";
     const std::string& why=o.run.summary;
     EXPECT_NE(why.find("QuotientRange"), std::string::npos) << "a stated aliasing raster must be refused at setup: " << why;
-    EXPECT_NE(why.find("LONG-range local PP"), std::string::npos) << why;
+    EXPECT_NE(why.find("Ven_PP_Long"), std::string::npos) << "the refusal names the V_long term: " << why;
     EXPECT_NE(why.find("raise solid.tolerances.vlocRasterX"), std::string::npos) << why;
 }
 

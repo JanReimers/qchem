@@ -3,6 +3,7 @@ target_sources(qcSymmetry PRIVATE
     # --- root: shared sym_t spine ---
     Imp/Symmetry.C
     Imp/Irrep.C
+    Imp/Labels.C          # the angular labels (l letter, j, superscripts), moved from qcCommon's qchem.Strings
     Imp/BlockedMatrix.C   # BlockedMatrix's both-scalar questions (V-BLOCKED-MATRIX step A)
     Imp/Orbital_QNs.C
     Imp/Factory.C
@@ -35,6 +36,7 @@ target_sources(qcSymmetry PRIVATE
 target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     # --- root: shared sym_t spine ---
     Spin.C
+    Labels.C           # the angular labels: LLabel, JLabel, Superscript (moved from qcCommon's qchem.Strings, 2026-12-22)
     SymOp.C
     Representation.C   # Representation<T>: Image / AdjointImage, Identity / Dense / Monomial (V-BS-SYMMETRY S3)
     IsotypicDecomposition.C   # a rep's irreps, projectors and branching against a parent group (V1.40)

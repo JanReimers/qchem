@@ -8,7 +8,6 @@ add_library(qcMath)
 target_sources(qcMath PRIVATE
     Imp/PointSampling.C
     Imp/GaussianSlater.C
-    Imp/Smearing.C
     Imp/SpecialFunctions.C  # the spherical Bessel / Legendre bodies (qcMath review M5)
     Imp/NUFFT.C         # the type-2 NUFFT plan bodies (qcMath review M6)
     Imp/Angular.C       # the solid-harmonic generators (M6)
@@ -47,7 +46,6 @@ target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     DIIS.C
     Projections.C
     PositionJet.C
-    Smearing.C                            # the occupation smearing functions (FD, MP, MV): f, delta, -TS share
     NanMax.C                              # a max that propagates a NaN: every max-error gate (CleanCode D-NAN-SWALLOW-GATE; here since D-NANMAX-HOME)
 )
 

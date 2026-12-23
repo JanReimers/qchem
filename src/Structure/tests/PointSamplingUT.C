@@ -179,7 +179,7 @@ TEST(PointSampling, AnOverTargetIsReportedNotActedOn)
     const Series s=Ball(cell, 6);
     const qcMesh::Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11));
     SamplingTarget T;
-    T.tau=1e-8; T.accuracy.eta=1e-9;   // absurdly optimistic: the narrowest kernel
+    T.tau=1e-8; T.eta=1e-9;   // absurdly optimistic: the narrowest kernel
     for (int call=0; call<3; call++) {auto smp=m.MakeFourierSampler(s.box, &T); smp->Load(s.t);}
     EXPECT_GT(T.worstDeliveredOverTau, 1.0);
     EXPECT_EQ(T.tau, 1e-8);

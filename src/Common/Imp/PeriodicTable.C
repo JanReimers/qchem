@@ -7,6 +7,9 @@ import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.Reporting;   // FormatGuard
 
+namespace qchem
+{
+
 
 std::ostream& operator<<(std::ostream& os, const OrbitalRecordSaito& o)
 {
@@ -283,3 +286,5 @@ double PeriodicTableSaito::GetElectronegativity(size_t Z) const
     return (Z<nPaulingEN) ? thePaulingEN[Z] : 0.0;   // 0.0 = un-tabulated / noble gas (no ion)
 }
 
+
+} //namespace qchem

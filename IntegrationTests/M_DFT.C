@@ -526,6 +526,43 @@ TEST(LOWQVB_O2, HF_M3_MatchesPySCF)
 {
     EXPECT_NEAR(HFUnderPP(MakeO2(), {.multiplicity=3, .molecule={.basis="valence_lowq_vb"}}, "O2 triplet"), -31.3101801842, kHFPPvsPySCF);
 }
+// THE O2 TRIPLET UNDER THE GTH q6 PP, LDA (OpenWork row 401, opened 2026-10-30 by lane G S4: DIIS, GDM and Ladder all hit the cap, ending
+// non-aufbau, GDM at [F,D] ~4e-4).  CLOSED 2026-12-22 (lane A): today's default recipe converges it in ~7 iterations from the SAD seed, every
+// accelerator lands on the same energy, and the minimum check reads a minimum.  Oracle: CP2K GPW, `~/Code/cp2k-runs/O2/O2.r001.inp` (the
+// same basis transcribed, GTH-PADE-q6, LDA_X + LDA_C_VWN, UKS triplet, R = 2.283 bohr as here, 200 Ry, PERIODIC NONE + MT Poisson):
+// -31.698100634.  Ours (exact molecular J, the Becke XC mesh) -31.6977090, +0.39 mHa: CP2K's own 200 Ry grid and MT box against our
+// quadrature, a cross-code gate at 1 mHa.  The tight independent route is PySCF (scripts/pyscf_lowq_o2_oracle.py: UKS lda,vwn, exact J,
+// gth-pade-q6, the same .bsd, (200, 590) grid): -31.69770836, 0.7 μHa from ours.  The twins pin each accelerator to the default's fixed
+// point at the SCF's own convergence level.  (valence_lowq_sph lands 136 mHa lower, -31.83339758, and PySCF agrees to 0.8 μHa,
+// -31.83339681: its restored diffuse O s/p shells, 42 functions against 34 -- basis completeness, a model choice, not a defect.)
+namespace
+{
+Molecule MakeO2AsCP2K() { Molecule m; m.Insert(Site{8, Vector3D<double>(0,0,-1.1415)}); m.Insert(Site{8, Vector3D<double>(0,0,1.1415)}); return m; }
+double O2TripletLDAUnderPP(qchem::SCFAccelerators::Type acc)
+{
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeO2AsCP2K(), {.multiplicity=3, .model=Model::LDA, .pp="gth-lda-valence",
+                                                                                  .accelerator=acc, .molecule={.basis="valence_lowq_vb"}})).TakeValue();
+    EXPECT_TRUE(bool(calc->Converge()));
+    return calc->Energy();
+}
+}
+TEST(LOWQVB_O2, LDA_M3_CP2K)
+{
+    qchem::IterationBudget budget(15, "O2 triplet LDA under GTH q6 (7 measured 2026-12-22; the row-401 failure hit the cap of 100)");
+    EXPECT_NEAR(O2TripletLDAUnderPP(qchem::SCFAccelerators::Type::Auto), -31.698100634, 1e-3);
+}
+TEST(LOWQVB_O2, LDA_M3_MatchesPySCF)
+{
+    EXPECT_NEAR(O2TripletLDAUnderPP(qchem::SCFAccelerators::Type::Auto), -31.69770836, 1e-5);   // the Becke mesh vs PySCF's (200, 590): 0.7 μHa measured
+}
+TEST(LOWQVB_O2, LDA_M3_GDM_eqDefault)
+{
+    EXPECT_NEAR(O2TripletLDAUnderPP(qchem::SCFAccelerators::Type::GDM), O2TripletLDAUnderPP(qchem::SCFAccelerators::Type::Auto), 1e-7);
+}
+TEST(LOWQVB_O2, LDA_M3_Ladder_eqDefault)
+{
+    EXPECT_NEAR(O2TripletLDAUnderPP(qchem::SCFAccelerators::Type::Ladder), O2TripletLDAUnderPP(qchem::SCFAccelerators::Type::Auto), 1e-7);
+}
 TEST(MOLOPT_Hydroxide, HF_MatchesPySCF)
 {
     EXPECT_NEAR(HFUnderPP(MakeHydroxide(), {.molecule={.basis="dzvp_molopt_gth"}}, "OH-"), -16.3122690804, kHFPPvsPySCF);
