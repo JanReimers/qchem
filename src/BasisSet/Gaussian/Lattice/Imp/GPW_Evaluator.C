@@ -15,6 +15,7 @@ import qchem.Math.Angular;    // Monomial/CartTerm/SphericalLMultiplet (the anal
 import qchem.Structure;       // Structure / Atom (the PP centres + Z)
 import qchem.UnitCell;        // UnitCell (the direct cell for CollocateDensity / IntegratePotential grid<->cell)
 import qchem.Reporting;       // the run report -- EmitGridsReport builds the `grids` section
+import qchem.Timing;      // the timing ledger
 import qchem.Symmetry.Lattice_3D.BlochOperationRep;  // BlochPhase (exact ±1 at TRIM)
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
 import qchem.BasisSet.GMap;   // EvaluateSymmetricGMap

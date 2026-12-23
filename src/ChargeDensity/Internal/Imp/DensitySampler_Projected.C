@@ -15,7 +15,7 @@ import qchem.ChargeDensity;
 import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.BasisSet.G_FieldEvaluator;
 import qchem.Fitting.FunctionFitter;
-import qchem.Reporting;
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Blaze;
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 

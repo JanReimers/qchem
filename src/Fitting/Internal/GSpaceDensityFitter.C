@@ -18,7 +18,7 @@ import qchem.BasisSet.Orbital_DFT_IBS;          // Orbital_DFT_IBS<U,dcmplx>, cF
 import qchem.BasisSet.PairProjection;           // GSpacePairProjectionIntegrator
 import qchem.BasisSet.G_FieldEvaluator;         // G_PoissonKernel, G_RasterTransform (the PW fit basis's own faces)
 import qchem.Blaze;                             // blazem::NarrowExact
-import qchem.Reporting;                         // report::Timed
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Structure;                         // the pullbacks' atoms
 
 namespace qchem::Fitting

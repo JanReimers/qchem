@@ -7,6 +7,7 @@ import qchem.NanMax;   // NanMax: the error scale must not drop a NaN (D-NAN-SWA
 import qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;
 import qchem.Blaze;
 import qchem.Reporting;   // the accelerator files what it was BUILT with, one level into its builder's context
+import qchem.FormatGuard;   // FormatGuard
 import qchem.Math.DIIS;   // the shared Pulay bordered-solve (Bordered/MinSV/Coefficients) -- serves Fock-DIIS too
 
 namespace qchem::SCFAccelerators
@@ -250,7 +251,7 @@ void SCFAcceleratorDIIS::ShowLabels(std::ostream& os) const
 }
 void SCFAcceleratorDIIS::ShowConvergence(std::ostream& os) const
 {
-    report::FormatGuard keep(os);
+    qchem::FormatGuard keep(os);
     os << std::scientific << std::setw(7) << std::setprecision(1) << itsEn << " ";
     if (HasProjection())
     {

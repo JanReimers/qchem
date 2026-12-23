@@ -5,7 +5,7 @@ import qchem.BasisSet.Orbital_DFT_IBS;   // the per-block fit factories this who
 import qchem.BasisSet.DeltaFit_IBS;      // DeltaFit_IBS -- the delta representation this layer builds itself
 import qchem.Symmetry.Factory;           // BlochFactory (the delta basis's Gamma irrep)
 import qchem.Symmetry.Unit;              // UnitQN: the molecular fit lineage's trivial irrep (the real delta basis's)
-import qchem.Reporting;                  // report::Timed -- splitting the delta-fit build (ParallelAndOraclePlan 1.1(b))
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 
 namespace qchem::BasisSet
 {

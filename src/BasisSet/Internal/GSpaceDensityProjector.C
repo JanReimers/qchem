@@ -14,7 +14,7 @@ import qchem.BasisSet.GMap;                     // GMapStarField (ρ̃ as a fiel
 import qchem.Symmetry;                          // StarGroup
 import qchem.SlotMap;                           // InstanceSlotMap: the per-block views, by the block's instance
 import qchem.Parallel;                          // LazyLock
-import qchem.Reporting;                         // report::Timed
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 
 export namespace qchem::BasisSet
 {

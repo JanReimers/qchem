@@ -18,6 +18,7 @@ export import qchem.BasisSet.Gaussian.Point.Factory;     // Gaussian::Factory, B
 export import qchem.SCFParams;                           // SCFParams
 export import qchem.SCFIterator;                         // IterationRow, SolidSCFIterator::Observer
 export import qchem.Reporting;                           // report:: (the run bracket)
+import qchem.FormatGuard;   // FormatGuard
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.OrthoDropFloorPolicy;               // policy::kOrthoPrecisionFloor: the floor VetBasis counts redundant AOs under
 export import qchem.Mesh;                                // qcMesh::MeshParams / UnitCellKind
@@ -586,7 +587,7 @@ struct OracleForcesAndStress
 std::string ForceAndStressMisfit(const PESPoint& p, const OracleForcesAndStress& oracle, double tolF, double tolS, const std::string& label)
 {
     std::ostringstream bad;
-    report::FormatGuard keep(std::cout);
+    qchem::FormatGuard keep(std::cout);
     std::cout<<std::scientific<<std::setprecision(6);
     if (!p.forces || p.forces->size()!=oracle.F.size()) bad<<"forces: "<<(p.forces ? p.forces->size() : 0)<<" atoms, the oracle "<<oracle.F.size()<<"\n";
     else

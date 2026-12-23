@@ -17,7 +17,7 @@
 export module qchem.SCFIterator.LoopDriver;
 import std.compat;
 import qchem.Hamiltonian;
-import qchem.Reporting;   // report::Timed -- the mix/density-update buckets (ParallelAndOraclePlan 1.1)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.WaveFunction.SCF;   // tSCFWaveFunction + OccupationPolicy (re-exported; the fill's policy arg)
 export import qchem.DensityMixing.DensityMixer;   // tDensityMixer<T> (the density-face seam)
 import qchem.ChargeDensity;                        // tDM_CD<T>

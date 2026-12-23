@@ -18,6 +18,8 @@ import qchem.SCFAccelerator.Factory;                // SCFAccelerators::Type, Fa
 import qchem.WaveFunction;                           // WaveFunction (MakeChargeDensity/GetOrbitals/OrbitalBlocks)
 import qchem.Orbitals;                               // Orbital, Orbitals
 import qchem.Reporting;                              // report:: run sink + the scf-section writer
+import qchem.Timing;      // the timing ledger
+import qchem.FormatGuard;   // FormatGuard
 import qchem.SCFRecipeReport;                        // ReportSCFRecipe: the `scf` header every facade files (V-FACADE-PARITY)
 import qchem.SCFRecipe;                              // ReportRecipe: the recipe policy's row
 import qchem.DegenerateFillReport;                   // the `choose` row for a kT = 0 fill that shared a degenerate level
@@ -666,7 +668,7 @@ void MoleculeCalculation::RecordCarry(double displacement, CarryRule rule)
     moved<<"structure.positions: the atoms moved by up to "<<std::setprecision(6)<<displacement<<" bohr from the previous point";
     RecordRestart(RestartSummary{.path="(previous geometry point)", .exact=false, .warm={moved.str()},
                                  .maxDisplacement=displacement, .moved=true, .electrons=itsHandedStart->GetTotalCharge()});
-    report::FormatGuard keep(std::cout);
+    qchem::FormatGuard keep(std::cout);
     std::cout<<"[molecule session] the previous point's density is carried "<<CarryRuleName(rule)<<" (atoms moved up to "
              <<std::setprecision(6)<<displacement<<" bohr): "<<std::setprecision(12)<<RestartedFrom()->electrons
              <<" electrons on this basis"<<std::endl;
@@ -859,7 +861,7 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
             }
     }
     R.wallSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
-    report::FormatGuard keep(std::cout);
+    qchem::FormatGuard keep(std::cout);
     std::cout<<"[coulomb audit] run ("<<RouteName(itsSetup->opts.coulomb)<<") vs "<<R.reference<<" at the converged D: E_H "<<std::setprecision(12)
              <<R.EH_run<<" vs "<<R.EH_ref<<"  dE_H "<<std::scientific<<std::setprecision(3)<<R.ΔE_H<<"  max|dJ_ij| "<<R.maxAbsΔJ
              <<"  ("<<std::fixed<<std::setprecision(2)<<R.wallSeconds<<" s)"<<std::endl;
@@ -979,7 +981,7 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
     const double wall=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
     itsFitResidual=std::fabs(residual);
     const bool over=std::fabs(residual)>target;
-    report::FormatGuard keep(std::cout);
+    qchem::FormatGuard keep(std::cout);
     std::cout<<tag<<when<<" density: J("<<opts.coulomb.auxBasis<<" fit) "<<std::setprecision(10)<<Jfit<<"  J(delta) "<<Jdelta
              <<"  residual self-energy "<<std::scientific<<std::setprecision(3)<<residual<<" Ha against the target "<<target
              <<(over ? "  WARNING: over the target" : "  meets")<<"  ("<<std::fixed<<std::setprecision(2)<<wall<<" s)"<<std::endl;
@@ -1038,7 +1040,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     const qcMesh::MeshParams entry=itsSetup->quadratureMesh;
     const std::string tag="[mesh pilot] ";
     const std::streamsize prec0=std::cout.precision();
-    report::FormatGuard keep(std::cout);
+    qchem::FormatGuard keep(std::cout);
     // ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4, lane B 2026-12-03): the grid pilot is `gridPilot` in every facade (it was atomPilot /
     // xcMeshPilot / rasterPilot), with `sizes` saying which grid it sizes, so a reader finds it under one key.
     rpt::Section pilot("gridPilot");

@@ -21,7 +21,7 @@ import qchem.BasisSet.G_FieldEvaluator;    // G_RasterTransform: the fit basis's
 import qchem.Fitting.FunctionFitter;        // Fitting::Factory (both PW fitters) + ProjectedDensity_G / ProjectedScalar_R
 import qchem.BasisSet.Transition_DFT_IBS;    // the (k+q, k) pair faces the transition Sample/Matrix go through (R3)
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
-import qchem.Reporting;                       // Timed (the setup/scf timing ledger)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Blaze;
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 

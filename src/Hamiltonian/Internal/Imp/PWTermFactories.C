@@ -13,6 +13,7 @@ import qchem.Types;                                // dcmplx
 import qchem.Fitting.CoulombOperator;              // MakeGSpaceDensityFitter
 import qchem.Structure;
 import qchem.Reporting;                            // the nonlinearMesh route announcement, the setup buckets
+import qchem.Timing;      // the timing ledger
 import qchem.BasisSet.G_FieldEvaluator;            // G_OrbitalPairBall: does the plane-wave Vxc ball hold every orbital pair (the rho axis)
 import qchem.ChargeDensity.DensitySampler;         // MakeDensitySampler, MakeDensityGradientSampler, MakeAuxiliaryFitSampler
 

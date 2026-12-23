@@ -39,6 +39,7 @@ import qchem.UnitCell;                                             // UnitCell (
 import qchem.Types;
 import qchem.Blaze;                                                // rsmat_t (the lattice-sum matrices)
 import qchem.Reporting;                                            // fold the task-list geometry into grids.boxTasks
+import qchem.Timing;      // the timing ledger
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD;   // RNLM: PointCoulombPass's per-worker scratch (same family; never re-exported)

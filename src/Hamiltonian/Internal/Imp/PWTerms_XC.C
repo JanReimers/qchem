@@ -18,6 +18,7 @@ import qchem.Fitting.FunctionFitter;        // Fitting::Factory (both PW fitters
 import qchem.Blaze;                            // blazem::zeroH<dcmplx> (the null-PP V_long block)
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
 import qchem.Reporting;                       // Timed (the setup/scf timing ledger)
+import qchem.Timing;      // the timing ledger
 import qchem.Mesh.Recipe;                     // SamplingSlot / SamplingAccuracy (the rho-tilde sampler's tolerance, step 2)
 
 

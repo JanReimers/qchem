@@ -13,7 +13,7 @@ import qchem.ElectronConfiguration;
 import qchem.LASolver;
 import qchem.Orbitals;          // Orbital (eigen-energy, degeneracy) for the aufbau
 import qchem.Parallel;          // OuterFor (the Fock loop over basis blocks, KAxisPlan P2)
-import qchem.Reporting;         // the run report
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Streamable;
 import qchem.WaveFunction.EigenRows;   // the pure row builders behind the level tables (D10)
 import qchem.Strings;           // MeasureDisplayWidth -- the level tables' display-width probe

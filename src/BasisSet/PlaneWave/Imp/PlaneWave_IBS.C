@@ -17,7 +17,7 @@ import qchem.BasisSet.PlaneWave.Internal.KPlusG;     // KPlusG (Cartesian k+G, |
 import qchem.BasisSet.Internal.PairWeightTable;   // ComplexWeightTable: the one-electron sums' dense table
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs (the enlarged sphere of MakeSetOverlap)
 import qchem.Math.Angular;       // SphericalLMultiplet (the set's raw solid harmonics)
-import qchem.Reporting;          // report::Timed (the +U set-overlap bucket)
+import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.Blaze;
 import qchem.Vector3D;           // dot product (operator*) + vector arithmetic
 

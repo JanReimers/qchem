@@ -3,6 +3,7 @@ module qchem.Calculation;
 import qchem.NearNullTracePolicy;   // policy NearNullTrace: the nnW column's subspace, every kind's
 import std.compat;
 import qchem.Reporting;
+import qchem.Timing;      // the timing ledger
 import qchem.RunControl;         // RunCommand, ProcessRunControl (the poll)
 import qchem.Parallel;           // SetRunThreads, CurrentThreads (a SetThreads command)
 import qchem.SCFCap;             // ReportSCFStopped: a stop fails the running test (a test main's hook)
