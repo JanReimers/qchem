@@ -170,8 +170,12 @@ private:
     void RebuildSampling();
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{
-    //! One stage: the recipe's report, the graph (\c Prepare's, reused once, else rebuilt), the SCF, the grid pilot, the result line.
+    //! One stage: its own SCF (\c IterateStage), the cold stage if the off-manifold watch stopped it, then the grid pilot.
     bool RunStage(const SCFParams& params) override;
+    //! ONE STAGE'S OWN SCF, the part a cold stage repeats (ONE SHAPE FOR EVERY KIND, controller 2026-12-22, under the user's ruling (c) of
+    //! 2026-12-17): the recipe's report (as a \a kind stage), the graph (\c Prepare's, reused once, else built), \c IterateGraph, and THIS
+    //! SCF's own result.  \c RunStage goes cold after it (\c GoColdIfOffManifold) and runs the pilot on the stage's answer.
+    bool IterateStage(const SCFParams& params, SCFStageKind kind);
     //! POLICY MinimumCheck on an atom (doc/MinimumCheckPlan.md M7): ON by default, as a molecule's (user rulings 2026-12-20 and "no odd
     //! man out across kinds", 2026-12-17): the internal check within each l block, then the external RHF -> UHF check on a minimum.
     std::optional<policy::MinimumCheckReading> CheckMinimum(const SCFParams& params) override;
@@ -183,7 +187,7 @@ private:
     void EnterStage(const SCFStage& stage, size_t index) override;
     void RebuildFromGraphStart(const SCFStage& stage) override;   //!< a stage 0 the standing graph was not built for (CalculationImp::StandOrRebuild)
     //! THE COLD STAGE of policy RestoredOffDirectMinManifold (CalculationImp::GoColdIfOffManifold): a new graph on accelerator Null from the
-    //! stopped stage's density.
+    //! stopped stage's density, its own SCF through \c IterateStage.
     bool RunColdStage(const SCFParams& cold, std::vector<std::string> deviations, const std::string& why) override;
     //! \a p with its mixer resolved for this stage (policy StageMixer, qchem.SCFRecipe \c ResolveStageMixer): an atom's density matrix
     //! (no G space) beside the stage's admitted accelerator (\c AskedAccelerator).  Refuses what cannot run; never answers \c Auto.

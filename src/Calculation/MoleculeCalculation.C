@@ -292,8 +292,12 @@ private:
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{
     const Setup& GetSetup() const [[clang::lifetimebound]] override;
-    //! One stage: the recipe's report, the graph (\c Prepare's, reused once, else rebuilt), the SCF, the mesh pilot, the result line.
+    //! One stage: its own SCF (\c IterateStage), the cold stage if the off-manifold watch stopped it, then the mesh pilot.
     bool RunStage(const SCFParams& params) override;
+    //! ONE STAGE'S OWN SCF, the part a cold stage repeats (ONE SHAPE FOR EVERY KIND, controller 2026-12-22, under the user's ruling (c) of
+    //! 2026-12-17): the recipe's report (as a \a kind stage), the graph (\c Prepare's, reused once, else built), \c IterateGraph, and THIS
+    //! SCF's own result.  \c RunStage goes cold after it (\c GoColdIfOffManifold) and runs the pilot on the stage's answer.
+    bool IterateStage(const SCFParams& params, SCFStageKind kind);
     std::optional<policy::MinimumCheckReading> CheckMinimum(const SCFParams& params) override;   //!< policy MinimumCheck: λ_min of the converged state's orbital Hessian (M3)
     bool StepOffSaddle(const policy::MinimumCheckReading& r, const SCFParams& params, size_t kick) override;   //!< M4: rotate along the soft direction, hand the density on
     //! M3b: hand the iterator the λmin column's probe (\c RunOptions::lambdaMinColumn), which builds each iterate's orbital Hessian.
@@ -304,7 +308,7 @@ private:
     void EnterStage(const SCFStage& stage, size_t index) override;
     void RebuildFromGraphStart(const SCFStage& stage) override;   //!< a stage 0 the standing graph was not built for (CalculationImp::StandOrRebuild)
     //! THE COLD STAGE of policy RestoredOffDirectMinManifold (CalculationImp::GoColdIfOffManifold): a new graph on accelerator Null from the
-    //! stopped stage's density.
+    //! stopped stage's density, its own SCF through \c IterateStage.
     bool RunColdStage(const SCFParams& cold, std::vector<std::string> deviations, const std::string& why) override;
     //! \a p with its mixer resolved for this stage (policy StageMixer, qchem.SCFRecipe \c ResolveStageMixer): a molecule's density matrix
     //! (no G space) beside the stage's admitted accelerator (\c AskedAccelerator).  Refuses what cannot run; never answers \c Auto.

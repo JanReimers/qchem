@@ -349,9 +349,7 @@ bool MoleculeCalculation::RunColdStage(const SCFParams& cold, std::vector<std::s
     itsHandedStart=Iterator()->GetWaveFunction()->MakeChargeDensity();   // the stopped stage's density, on the same basis
     StartNotExact();
     AskAccelerator(SCFAccelerators::Type::Null);
-    BuildGraph();
-    WireIteratorToCaller();
-    const bool ok=IterateGraph(cold, StageMixer(cold));
+    const bool ok=IterateStage(cold, SCFStageKind::Carried);   // a full stage: its recipe and its own result (the solid's shape)
     AskAccelerator(asked);
     return ok;
 }
@@ -399,9 +397,6 @@ SCFParams MoleculeCalculation::StageMixer(const SCFParams& p) const
 
 bool MoleculeCalculation::RunStage(const SCFParams& asked)
 {
-    // The SCF writes into the CALLER'S report run: a facade never opens one (user ruling D, 2026-11-02 -- drivers own the
-    // runs, the caller sets the context one level up).  With no run open every write is a no-op.
-    namespace rpt = qchem::report;
     // THE DEGENERATE-LEVEL RULE (D-DEGEN-FILL, user 2026-11-08): a stated rule passes; Auto is THIS facade's policy, by model.
     //   * DFT (LDA, Xalpha, any PP run): Shared, the kT -> 0 Fermi limit (D invariant to the rotation inside the level);
     //   * HF and the one-electron models: OrbitalByOrbital (user ruling 2026-11-08, "if B gives the lower symmetry, lower energy, then
@@ -420,6 +415,28 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
         // A GDM run (user 2026-11-08: guide the user; GDM works only on integer occupations): a molecule mixes in D space.
         DegenerateFillContext{.directMin = AskedAccelerator()==SCFAccelerators::Type::GDM,
                               .fallback  = DescribeDeclinedFallback(StageMixer(asked))});
+    const SCFStageKind kind = !RestartedFrom() ? SCFStageKind::Cold : RestartedFrom()->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
+    bool ok=IterateStage(params, kind);
+    // POLICY RestoredOffDirectMinManifold (CalculationImp::WatchOffManifold, every kind): the watch IterateGraph armed stopped a restored
+    // kT = 0 stage whose Ladder retreated off GDM; it has filed its own result, and a NEW stage starts here on the cold recipe (RunColdStage).
+    if (auto cold=GoColdIfOffManifold(Options().recipe, params)) ok=*cold;
+    // The pilot builds a fresh iterator per raised mesh, so its re-convergences are counted here (OpenWork row, the atom's twin 00dcde5b0).
+    const size_t pilotBefore=itsPilotCost.reconvergeIterations;
+    // Accuracy 0 runs no pilot (policy MolecularMeshAtAccuracy0, MoleculeSetup): the mesh is stated and there is no eps to audit against.
+    const bool aPilotSizesThisMesh = HasQuadratureMesh() && !itsSetup->meshResolved && itsSetup->opts.accuracy.eps>0.0;
+    if (!itsPiloted && aPilotSizesThisMesh && ok) PilotMesh(params);
+    const size_t pilotIterations=itsPilotCost.reconvergeIterations-pilotBefore;
+    CountPilotIterations(pilotIterations);
+    if (!itsFitConfirmed && ok) { itsFitConfirmed=true; CheckCoulombFit(StageDensity(), "converged"); }   // the seed's estimate, confirmed
+    // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
+    return true;
+}
+
+bool MoleculeCalculation::IterateStage(const SCFParams& params, SCFStageKind kind)
+{
+    // The SCF writes into the CALLER'S report run: a facade never opens one (user ruling D, 2026-11-02 -- drivers own the
+    // runs, the caller sets the context one level up).  With no run open every write is a no-op.
+    namespace rpt = qchem::report;
     const SCFParams mixed=StageMixer(params);   // the mixer this stage runs: reported below and iterated (IterateGraph)
     {   // the "what recipe am I running" header; eps is consumed by the XC mesh wherever there is one (pin 31)
         rpt::Section scf("scf");
@@ -430,7 +447,6 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
         policy::ReportFDStopMeasure(params.MinFD);   // what the [F,D] stop gate reads, and where MinFD came from (OpenWork row 386)
         // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe): a molecule's Auto / Insulator is its own column -- the stated accelerator (DIIS by
         // default) beside linear D-mixing (no G space), as before B5.
-        const SCFStageKind kind = !RestartedFrom() ? SCFStageKind::Cold : RestartedFrom()->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
         ReportRecipe(Tag(), itsSetup->opts.recipe, kind, AskedAccelerator(), AskedAccelerator(), mixed,
                      {}, "accelerator (Auto = DIIS)", "the molecular column: the accelerator + linear D-mixing");
         ReportAccuracy(itsSetup->opts.accuracy, !HasQuadratureMesh()           ? std::string(kNoAccuracyConsumerYet)
@@ -442,7 +458,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     if (!TakeStandingGraph()) BuildGraph();   // the graph Prepare stood up (in its caller's run) for this stage: reuse it, once
     RecordSmearing(params.SmearingFunction());
     WireIteratorToCaller();
-    (void)IterateGraph(params, mixed);   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
+    (void)IterateGraph(params, mixed, GraphStartRestored());   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
     itsGraphStart.reset();   // the graph has iterated: no stage rebuilds from its start
     RebuildSampling();
     // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
@@ -450,16 +466,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     ReportResult(Tag(), Iterator()->Converged(), GraphIterations(), StageDensity()->GetTotalCharge(), Iterator()->GetEnergy(), LastRow(),
                  itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()));
     ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
-    // The pilot builds a fresh iterator per raised mesh, so its re-convergences are counted here (OpenWork row, the atom's twin 00dcde5b0).
-    const size_t pilotBefore=itsPilotCost.reconvergeIterations;
-    // Accuracy 0 runs no pilot (policy MolecularMeshAtAccuracy0, MoleculeSetup): the mesh is stated and there is no eps to audit against.
-    const bool aPilotSizesThisMesh = HasQuadratureMesh() && !itsSetup->meshResolved && itsSetup->opts.accuracy.eps>0.0;
-    if (!itsPiloted && aPilotSizesThisMesh && Iterator()->Converged()) PilotMesh(params);
-    const size_t pilotIterations=itsPilotCost.reconvergeIterations-pilotBefore;
-    CountPilotIterations(pilotIterations);
-    if (!itsFitConfirmed && Iterator()->Converged()) { itsFitConfirmed=true; CheckCoulombFit(StageDensity(), "converged"); }   // the seed's estimate, confirmed
-    // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
-    return true;
+    return Iterator()->Converged();
 }
 
 

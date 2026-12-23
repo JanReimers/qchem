@@ -1389,6 +1389,16 @@ TEST(CalculationFacade, AWarmRestoredSharedFillOffGDMsManifoldGoesCold)
     const auto cold=policy::Rows(*filed, "RestoredOffDirectMinManifold");
     ASSERT_EQ(cold.size(), 1u) << "the watch stopped the restored stage and started the cold recipe";
     EXPECT_NE(cold[0]["decided"].get<std::string>().find("COLD recipe"), std::string::npos);
+    // ONE SHAPE FOR EVERY KIND (controller 2026-12-22, under the user's ruling (c) of 2026-12-17, "scf.result is THIS SCF's own in every
+    // kind"): the stopped stage files its own result, then the cold stage, a full stage, files ITS own; the stopped stage's iterations are
+    // a share of the run's total, never folded into the cold stage's result (as the solid has always filed them).
+    ASSERT_TRUE(filed->contains("scfTotal") && filed->contains("scf") && (*filed)["scf"].contains("result"));
+    const auto& total=(*filed)["scfTotal"];
+    const long stopped=total.value("stoppedStageIterations", 0L);
+    EXPECT_GE(stopped, 1L) << "the stopped stage's iterations are the run's: " << total.dump();
+    EXPECT_TRUE((*filed)["scf"]["result"]["converged"].get<bool>()) << "the last result filed is the cold stage's";
+    EXPECT_EQ(total["iterations"].get<long>(), (*filed)["scf"]["result"]["iterations"].get<long>()+stopped)
+        << "the cold stage's result counts THIS SCF's own iterations: " << total.dump();
 }
 
 TEST(CalculationFacade, ASameGeometryWarmRestoreStartsTheLadderOnItsGDMRung)
