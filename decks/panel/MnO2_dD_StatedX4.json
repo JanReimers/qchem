@@ -3,7 +3,8 @@
   "beta-MnO2 A1AFM, U = 0, dense-d basis p5f3_dD, at a STATED raster x 4 (was lane H's 2026-10-31 'x 8 = AliasFree' deck)",
   "under the absolute pair routing (2026-11-24, ecut >= 2 p ln(1/eps)) the first iterate at x 8 no longer aliases (-80.75 Ha, converges in 25);",
   "at x 4 (and x 2) it is Etot +2080.3 Ha, 54.74 Ha per electron: refused at iteration 1 with Why::UnphysicalEnergy; a STATED raster is never overridden.",
-  "RE-MEASURED 2026-12-11 (lane A): the static V_long route's quadrature floor is now the absolute pair bound at pairRoutingEps, and at x 4 / 2 / 1 alone V_long is inside its range (-1.2 Ha in [-26.0, 26.0]); the deck also states vlocEps 1e-3 and pairRoutingEps 1e-2, where V_long reads +131.5 Ha (excess 6.26e-7 > eta 1e-7) and the stated raster is refused at setup.  ~/Code/qchem6-runs/MnO2/lanea_refusal/."
+  "RE-MEASURED 2026-12-11 (lane A): the static V_long route's quadrature floor is now the absolute pair bound at pairRoutingEps, and at x 4 / 2 / 1 alone V_long is inside its range (-1.2 Ha in [-26.0, 26.0]); the deck also states vlocEps 1e-3 and pairRoutingEps 1e-2, where V_long reads +131.5 Ha (excess 6.26e-7 > eta 1e-7) and the stated raster is refused at setup.  ~/Code/qchem6-runs/MnO2/lanea_refusal/.",
+  "RE-MEASURED 2026-12-23 (lane H, the land150 tier escape): the l-aware pair routing (SpectralReach) seats V_long's high-l pairs finer at any stated tolerance, so V_long is inside its range at pairRoutingEps 1e-2, 1e-1 and 3e-1 and at x 2 (-1.84 Ha in [-25.99, 25.99]); at 1e-2 the run converged in 25.  At pairRoutingEps 1e-1 (stated here) the FITTED HARTREE leaves its range at the seed audit, R +109.2 Ha in [-5.47, 5.47] (excess 1.89e-6): refused before iteration 1.  With solid.quotientAllowance 1e3 the first iterate (+21863 Ha) is refused by the conditioning verdict naming rasterX >= 14.  ~/Code/qchem6-runs/anchors/lane-h-overtrig/long/X4_p1e-1*.log."
  ],
  "structure": "MnO2_beta_A1AFM",
  "schema": 2,
@@ -146,7 +147,7 @@
    "vlocRasterX": 4.0,
    "xcRasterX": 4.0,
    "vlocEps": 0.001,
-   "pairRoutingEps": 0.01
+   "pairRoutingEps": 0.1
   }
  },
  "postSCF": [],
