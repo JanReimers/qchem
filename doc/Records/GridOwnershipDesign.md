@@ -452,7 +452,7 @@ controller has read it).**
    so the ladder half never separated anything (to verify in the step: `GSpaceDensityFitter.C:230`).  `IDFragment()` drops `dEcut`,
    `ladder=` and the raster part of `tol=` (the pair-loop tolerances stay: a block at other tolerances is another block).  The block's own
    `CreateCDFitBasisSet` / `CreateVxcFitBasisSet` (pure virtuals of the `Orbital_DFT_IBS` hub) throw, naming the whole set as the place a
-   GPW fit is made: no production caller reaches them once step 1's override exists (decision D1).  The ~20 test reads of a block's
+   GPW fit is made: no production caller reaches them once step 1's override exists (D1, ruled: stage 1).  The ~20 test reads of a block's
    `DensityGrid()` / `Levels()` (GPW_UT 11, GPW_ForceUT 3, GPW_XC_FD 4, DensityProjectionMemo 2) move to the ladder or the fit.
 4. **The view, and the block IS the core.**  The ladder-free block is (core tables, screener, stream fold, images, Bloch phase): all
    per-point, none per-raster.  So `GPW_OrbitalCore` merges into `tGPW_IBS` (its tables become the block's lazy `Get`s, the CLAUDE.md
@@ -464,10 +464,39 @@ controller has read it).**
    functions or other screens).
 
 *Hub faces.*  NO tier-1 hub declaration changes: the 3-centre calls already take the fit, the whole-set fit factories are existing
-`tBasisSet` virtuals (overridden, not added), and `CollocationRecipeSource` is a new non-hub face.  Two things the user may still want
-to see: (D1) a hub PURE VIRTUAL (`Orbital_DFT_IBS::CreateCDFitBasisSet` / `CreateVxcFitBasisSet`) implemented by a throw on the GPW block
--- the alternative is a hub change (move the fit factories off the block face onto the whole set only), which I do not recommend inside
-S4c; and (D2, below).  The one cross-library signature change is the non-hub `Orbital_PP_IBS` long-range face (step 2).
+`tBasisSet` virtuals (overridden, not added), and `CollocationRecipeSource` is a new non-hub face.  The one cross-library signature
+change is the non-hub `Orbital_PP_IBS` long-range face (step 2).
+
+*(D1) RULED 2026-12-24: stage 1, the sets keep forwarding.*  The question: once step 3 takes the ladder off the GPW block, the block
+still implements the hub pure virtuals `Orbital_DFT_IBS::CreateCDFitBasisSet` / `CreateVxcFitBasisSet`, and can only throw.  A first
+answer that day, "Whole set only" (the factories move off the block face onto the set), was withdrawn the same day.  The user re-examined it
+("For all those new classes: PG_Cart::BasisSet etc ... Why is this so much better then just function forwarding to the first IBS
+instance?") and then ruled, verbatim:
+> (1) "What happens when we decide to the 3 index integral functions (Overlap3C and Repulsion3C) onto the basis set tree (now returning a
+> 3 index version of BlockedMatrix)? I think then suddenly we DFT_BasisSet again. Create{CD,Vxc}FitBasisSet can then live there ... *but*
+> it also looks like they can (mostly) still just function foward those calls to the first IBS instance. If it helps GPW_BasisSet can
+> override Create{CD,Vxc}FitBasisSet and do the work, leaving the rest to forward."
+> (2) "Yes I agree we don't to scope creep. But it means we can do the DFT_BasisSet right now in anticipation that it will become
+> justified once step is implemented. SO go ahead with step 1. And if incorporating (partial) DFT_BasisSet (with only
+> Create{CD,Vxc}FitBasisSet) into step is useful you can do that as well."
+
+So:
+- **Stage 1 (REQUIRED, taken).**  The sets keep forwarding to the first block, and `GPW_BasisSet` overrides the set-level factories
+  (step 1, as built).  Once step 3 takes the ladder away, the GPW block's two factories throw and name the whole set as the place a GPW fit is
+  made.  No hub change.
+- **The partial `DFT_BasisSet<T>` face (OPTIONAL, NOT taken).**  The face would hold only the two factories:
+  - they would come off `Orbital_DFT_IBS` and `tBasisSet`;
+  - a `DFT_BasisSetImp<Block>` would forward to the first block through its concrete type;
+  - the SALC set would forward to its raw set;
+  - the 1E/HF, RKB and libcint sets would not inherit it;
+  - the cast from `tBasisSet` would happen once, in the setup factory.
+
+  Lane S skipped it: 41 caller files reach the factories through a `tBasisSet`.  That is six production paths (the Hamiltonian term
+  factories, the mixer factory, the seed, SolidCalculation, readonlybench) and about 35 test files, each needing the new face threaded
+  through or a cast.  That is the "many clients" case where the controller's brief said to skip it.  The face's one gain, removing the GPW
+  block's throw, does not pay for that.
+- **Later (an OpenWork row, not S4c).**  `Overlap3C` / `Repulsion3C` on the set tree, returning a 3-index blocked object.  That is when a
+  `DFT_BasisSet` face earns its place, and the two factories move onto it then.
 
 *(D2) The non-Gaussian mesh fallbacks* (`PPMeshParams`: the KB mesh quadrature and the short-range sweep, taken only by a PP with no closed
 Gaussian form) size their mesh as max(density Ecut, the rigorous floor `RequiredUniformCutoff(α_max, α_PP)·CutoffFactor`).  Without a
@@ -480,6 +509,32 @@ lists which tests take the fallback and what moved.
 raster, so such a cache was safe; after step 3 it must key by the fit as well.  Known: the V_long term cache (step 2), the transition
 ladders (keyed by a string the caller builds: check it names the grid), the XC feed (built per projection, per fit: safe).  The census
 twin `GPW_Si.Γ_PilotBuildsEachOrbitalCoreOnce` becomes "builds each block once"; a +U twin for KB.
+
+*S4c steps 1+2 as built (lane S, 2026-12-24, commit 453912c59).*
+- **Step 1.**  `GpwRasterFit` / `CollocationRecipeSource` live in `GpwRasterFit.C` (+ `Imp/`), with `MakeGpwDensityFit` / `MakeGpwVxcFit`
+  and the refusal of a stated raster that is not the point's.  `GPW_BasisSet` holds the ladder and overrides the two whole-set fit factories
+  (Delta / Auxiliary still go to the base), so Seed, DensityMixer, SolidCalculation and the Hamiltonian all get a fit that names its
+  ladder.  The block's tensors and transitions call `RequireOwnLadder`, which throws when the fit's ladder is not the block's.
+- **Step 2.**  `Orbital_PP_IBS::MakeSpeciesFieldMatrix` / `…Pullback` / `…Virial` take a `const IrrepBasisSet_IDs* raster` after the
+  `FieldRange`:
+  - The Short and Full calls pass nullptr, and so do the PG point and PlaneWave implementers, which ignore it.
+  - On the GPW block, a Long call without a raster throws.
+  - `Ven_PP_Long` holds the Coulomb fit, so its cache belongs to (term, fit).
+  - `BuildTerms` makes the Hartree term first and hands its fit to `MakePWPPTerms`.
+  - `MakeLongPPAssembly` checks the fit's density grid and tolerances against the block's.
+- **The gate.**  `GPW_Force.OneBlockAskedOnTwoRastersGivesEachRastersLocalPPLong` (UTLattice_BS) builds one block and two ladders
+  (6 and 12 Ha) on one registry.  It checks three things:
+  - the two V_long matrices differ;
+  - each is bitwise the one built from its own raster;
+  - a missing raster throws.
+- **Test twins.**  A pair of blocks compared in a test now shares ONE ladder (a new `tGPW_IBS` ctor takes the ladder), because
+  `RequireOwnLadder` refuses a fit from the twin's separate ladder.
+- **Finding (test-only).**  On a shared ladder, `DensityProjectionMemo`'s Γ rig failed at about 1e-8 relative, not at roundoff.  The
+  cause: the LevelFields stage collocates the FOLDED density with ONE D-aware screen, and the per-block direct route screens each block's
+  D, so the two differ at the screen floor.  Production blocks already shared a ladder, so no production number moves.  The rig now uses
+  a D-blind screen and keeps its 1e-13 bounds.
+- **Gates run.**  Short: 2745/2745 pass; anchordiff against land155 shows 0 movers at 1e-10.  The panel|periodic sweep and the 11 long
+  V_long-force gates are below.
 
 *S4b: one orbital basis per point; the collocation per recipe.*  No protected-hub change.
 - THE CRUX: today a GPW Bloch block's `GPW_Evaluator` holds the ladder from its constructor (`Imp/GPW_Evaluator.C:105-211`: density
