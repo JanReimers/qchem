@@ -46,7 +46,7 @@ inline constexpr double kRungGateC = 8.0;
 //! reference and \f$e^{-1/4}\f$ on NaF's Ecut-40 seed stage: -98 mHa there once the field floor stopped hiding it.)  No calibration is folded
 //! in: the EMPIRICAL part is the eps it is evaluated at (\c GridAccuracy::PairRoutingEps, eps / eta(alpha_max)).  A pair whose reach exceeds
 //! the finest level sits on the finest level: its tail is then the ladder's completeness, which the charge calibration and the grid audit
-//! own, not the routing.  THROWS for p <= 0 or eps outside (0,1).
+//! own, not the routing.  THROWS for p <= 0 or eps outside (0,1).  The whole story from eps and l to a cutoff: \ref grid_cutoff_from_epsilon.
 double SpectralReach(double p, int L, double eps);
 
 //! \brief RIGOROUS: the cutoff a UNIFORM lattice mesh needs to integrate a periodic Gaussian pair product of exponent \a p and degree \a L to
@@ -65,7 +65,8 @@ double SpectralReach(double p, int L, double eps);
 //! \f[ E\;=\;\frac{p\,t_L(\varepsilon)}{8}\;=\;\frac{\mathrm{SpectralReach}(p,L,\varepsilon)}{16} \f]
 //! (\f$L=0\f$: \f$E=(p/8)\ln(1/\varepsilon)\f$).  The 1/16 is derived, not fitted.  Like \c SpectralReach the bound is RELATIVE PER PAIR and per
 //! alias term (the first shell's multiplicity and the polynomial's coefficients are not in it).  MEASURED (GPW_UT, the analytic KB against this
-//! mesh, relative Frobenius): see \c GPW_Evaluator::PPMeshParams.  THROWS as \c SpectralReach does.
+//! mesh, relative Frobenius): see \c GPW_Evaluator::PPMeshParams.  THROWS as \c SpectralReach does.  The two cutoffs side by side:
+//! \ref grid_cutoff_from_epsilon.
 double UniformMeshPairCutoff(double p, int L, double eps);
 
 //! \brief CALIBRATION: the routing tolerance \c SpectralReach is evaluated at (\c GPWTolerances::pairRoutingEps, deck
