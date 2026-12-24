@@ -541,7 +541,44 @@ twin `GPW_Si.Γ_PilotBuildsEachOrbitalCoreOnce` becomes "builds each block once"
     `lane-h-lroute-b1c88df6d`) four move: `GPW_NaF.Γ_Imp_eqExactResume_Panel` and `…eqColdStart_Panel` +1.9e-7 Ha, 38 -> 37 iterations;
     `GPW_Si.Γ_U_LMult_Ladder_LinearResponseUIsAFixedPoint_Panel` 19 -> 21 iterations; one MnO2 panel case +1e-10 Ha.  Not attributed:
     the baseline differs from this run in box (`-march=native`), glibc and branch, while the short tier on this code moved nothing.
+    ATTRIBUTED (controller, 2026-12-24): against same-box panels without S4c this log moves 0 of 31 (lane A gdmhistory2 on main
+    2433b1f3e, after the glibc upgrade; lane B step 1 s1m, before it; gdmdefault3, 23 Dec) and 1 of 31 against lane B step 2 s2m (the
+    MnO2 refused-first-iterate case at 1e-10 Ha, lane B's own mover).  The four come from the cloud baseline, not from S4c.  Step 3's
+    panel is judged against a same-box log.
     Logs: `~/Code/qchem6-runs/sweeps/LastTest.{short.laneS-S4c,panel.laneS-S4c}.log`.
+
+*S4c step 3 as built (lane S, 2026-12-24, branch lane-s-gridS4c3 on steps 1+2).*
+- **The block holds no ladder.**  `itsLadder`, `itsFFT_R_G_Grids`, `DensityGrid()`, `Levels()`, `RasterLadder()` and the no-argument
+  `Repulsion3CTensor()` / `Overlap3CTensor()` are gone from `GPW_Evaluator`; so is the ctor's ladder and its tolerance check.  Every
+  collocation reads the ladder the fit carries (`CollocationOf(c)`), and `RequireCompatibleLadder` (tolerance equality) replaces
+  `RequireOwnLadder`.  The rules a level closure needs (`relFieldSharp`, `xcRungFeed`) ride on `RasterLevels`.
+- **The one raster a block owns** is `GpwFallbackRaster` (RasterLadder module: registry, cutoffFactor, ladderFactor, rasterFields), for a
+  pseudopotential with no closed-Gaussian form.  The short-range sweep builds a lazy fallback ladder at the AUTO floor (`densityEcut<0`);
+  the KB mesh is sized by the alias bound (next item).  Both are per point and never move with a run's stated density cutoff.
+- **D2 (c), the KB mesh (controller ruling 2026-12-24).**  `UniformMeshPairCutoff(p, L, eps) = SpectralReach(p, L, eps)/16` (GPWTolerances,
+  derivation at the declaration: `UniformDivisions` puts the first alias at |G| >= 4 sqrt(2E), so t = G^2/4p >= 8E/p), at p = alpha_max +
+  alpha_beta, L = l_chi + l_beta, eps = `PairRoutingEps` (the eps the same spectral bound carries for every density pair).  No calibration.
+  `RequiredUniformCutoff` (C alpha_max + alpha_beta, no eps) alone missed the analytic KB by 1.4e-7 on the Si gate; measured at floor x
+  {1, 1.5, 2, 3, 4}: Si 1.4e-7 / 4.4e-10 / 4.2e-10 / 4.3e-10 / 4.2e-10, Mn d 2.1e-8 / 3.4e-10 / 3.3e-10 / 3.4e-10 / 3.4e-10 (a ~4e-10
+  plateau, the two routes' screening floor).  The alias bound picks Si 12.1 Ha (L 2), Mn 116.9 Ha (L 4): 4.2e-10 and 3.4e-10.  The
+  d-channel gate tightened 1e-6 -> 1e-8.  L omits a projector's own r^2 powers: `SpeciesProjectorSet_R` does not say them, and only a
+  projector with no closed-Gaussian form reaches this mesh.  No production PP takes the path (every GTH projector is analytic).
+- **Not an `isLattice_DFT_Evaluator` any more**: with no raster there are no fit-free 3-centre tensors, so `tGPW_IBS` lists
+  `CachedFit3C<T,dcmplx>` and `Orbital_DFT_IBS<T,dcmplx>` directly instead of the `Lattice::Orbital_DFT_IBS` mixin (the hub's declarations
+  are untouched; the mixin's two pullback stubs move onto the block).
+- **The block's `CreateCDFitBasisSet` / `CreateVxcFitBasisSet` throw** (D1, stage 1), naming `GPW_BasisSet` / `MakeGpwDensityFit`.
+  A Full-range species field needs a raster fit too (it holds the long range); PP_Local, which passes none, is molecular.
+- **Keys.**  `FoldDomain()` is `{orbital serial, 0}`: `FoldedForward` groups projections against ONE fit, so the ladder half separated
+  nothing.  The transition-ladder cache key is the tag + the fit's BasisSetID + the fit ladder's instance serial.  `IDFragment()` drops
+  `dEcut` and `ladder=`; it keeps the whole `tol=` (conservative: the raster / pair-loop split waits for step 4).
+- **Tests.**  `qchem.Tests.GPW_TestBlock` (with the PW test fixtures) is a bare block WITH its point's ladder, answering the old
+  conveniences (density grid, levels, no-argument tensors, fits over the ladder); production-ctor tests pass `GpwFallbackRaster{}` and take
+  their fits from a ladder.  `GPW_Si.Γ_TranslationInvariant` passes its raster fit for the Full range (same traces).
+- **Gates.**  Short, final tree: 2745/2745, 0 movers of 2712 at 1e-10 against the steps 1+2 sweep (both after the 06:37 glibc
+  upgrade; `~/Code/qchem6-runs/sweeps/LastTest.short.laneS-S4c3b.log`).  UTLattice_BS 170/170, UTHamiltonian 160/160,
+  UTDensityMixing 25/25, UTGaussian_BS 225/225; RelChecked allTests builds.  Panel|periodic on tip 4acd47b68: 33/33 pass,
+  0 movers of 31 at 1e-10 against the steps 1+2 panel on this box and glibc (`LastTest.panel.laneS-S4c3.log` vs `…laneS-S4c.log`).
+  HubInterfaceAudit passes, snapshot unchanged.
 
 *S4b: one orbital basis per point; the collocation per recipe.*  No protected-hub change.
 - THE CRUX: today a GPW Bloch block's `GPW_Evaluator` holds the ladder from its constructor (`Imp/GPW_Evaluator.C:105-211`: density

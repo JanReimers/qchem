@@ -295,7 +295,9 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         auto build=[&]<class U>()
         {
             auto* b=new Gaussian::tGPW_IBS<U>(BlockCache(), lat.GetUnitCell(), meshMaker, irrep,
-                                    mol, ladder,          // mol and the ladder shared across k-blocks
+                                    mol,                  // mol shared across k-blocks; NO ladder on a block (S4c step 3): the fits carry it
+                                    Gaussian::GpwFallbackRaster{.grids=p.rasterGrids, .cutoffFactor=p.cutoffFactor, .ladderFactor=p.ladderFactor,
+                                                                .rasterFields=p.rasterFields},   // the one raster a block owns (D2 (a))
                                     screener,             // the run's collocation screener, shared across k-blocks too
                                     streamFold,           // the T3 stream fold (only the single Γ block of an imposed run has one)
                                     p.images,

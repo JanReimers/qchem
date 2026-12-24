@@ -34,6 +34,9 @@ import qchem.BasisSet;                          // Real_BS
 import qchem.BasisSet.Orbital_1E_IBS;           // Real_OIBS / Complex_OIBS + cached Overlap()/Kinetic(), MakeNuclear()
 import qchem.BasisSet.Gaussian.Point.Factory;         // Gaussian::Factory, BasisSetData/Engine/Angular
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;       // GPW_IBS (the basis under test)
+import qchem.Tests.GPW_TestBlock;   // a bare GPW block WITH the ladder its fits come from (S4c step 3: a block holds none)
+using qchem::tests::gpw::GpwTestBlock;
+using qchem::tests::gpw::tGpwTestBlock;
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator; // GPW_Evaluator (tests may cheat-import internals) -- DFT tier
 import qchem.Mesh.Quadrature;                // qcMesh::Mesh (the delta basis's quadrature)
 import qchem.Symmetry.Lattice_3D.SpaceGroup;     // SpaceGroup::Detect + DirectOp (the T3 stream-fold unit gates)
@@ -98,9 +101,9 @@ TEST(GPW_XC, PotentialConsistencyFD)
     cell.AddAtom(14,{0,0,0});
     cell.AddAtom(14,{0.25,0.25,0.25});
     std::shared_ptr<const Real_BS> mol=MakeBasis(cell);
-    GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0, BasisSet::Gaussian::CellImages::Periodic, 2.0,
+    GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0, BasisSet::Gaussian::CellImages::Periodic, 2.0,
                 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, DifferenceSetRasters());   // EXACT-QUADRATURE gate (production: sized from eps)
-    const GPW_Evaluator& ev=gpw;
+    const auto& ev=gpw;
     const auto& grid=ev.DensityGrid();
     const size_t n=static_cast<const Complex_OIBS&>(gpw).GetNumFunctions();
 
@@ -222,9 +225,9 @@ TEST(GPW_XC, RawConsistencyFD)
     cell.AddAtom(14,{0,0,0});
     cell.AddAtom(14,{0.25,0.25,0.25});
     std::shared_ptr<const Real_BS> mol=MakeBasis(cell);
-    GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0, BasisSet::Gaussian::CellImages::Periodic, 2.0,
+    GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0, BasisSet::Gaussian::CellImages::Periodic, 2.0,
                 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, DifferenceSetRasters());   // EXACT-QUADRATURE gate (production: sized from eps)
-    const GPW_Evaluator& ev=gpw;
+    const auto& ev=gpw;
     const auto& grid=ev.DensityGrid();
     const size_t n=static_cast<const Complex_OIBS&>(gpw).GetNumFunctions();
 
@@ -320,14 +323,14 @@ TEST(GPW_XC, RawRungFeedsAgree)
     cell.AddAtom(14,{0,0,0});
     cell.AddAtom(14,{0.25,0.25,0.25});
     std::shared_ptr<const Real_BS> mol=MakeBasis(cell);
-    auto make=[&](G::GPWTolerances t){ return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell),
+    auto make=[&](G::GPWTolerances t){ return std::make_unique<GpwTestBlock>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell),
                    ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0, G::CellImages::Periodic, 2.0, 4.0,
                    BasisSet::PlaneWave::RasterFields::HartreeXC, t); };
     G::GPWTolerances tB=DifferenceSetRasters(), tC=tB;
     tB.xcRungFeed=G::XCRungFeed::PairsOnL0;
     tC.xcRungFeed=G::XCRungFeed::RungMultiple;
     const auto gB=make(tB), gC=make(tC);
-    const GPW_Evaluator& eB=*gB; const GPW_Evaluator& eC=*gC;
+    const GpwTestBlock& eB=*gB; const GpwTestBlock& eC=*gC;
     // The rung's shape, off a ladder built from the blocks' own inputs (the public face; the evaluator's levels are private).
     auto shapeOf=[&](const G::GPWTolerances& t){ return G::MakeRasterLadder(cell, *mol, G::RasterLadderInputs{.densityEcut=6.0, .cutoffFactor=2.0,
                        .ladderFactor=4.0, .rasterFields=BasisSet::PlaneWave::RasterFields::HartreeXC, .tol=t}, std::make_shared<qcMesh::RasterGridRegistry>())->DensityRungShape(); };

@@ -258,7 +258,7 @@ public:
 };
 
 //! \brief The ONE body every auditor shares: \a A's quotients \f$R_j=\mathrm{Re}(v_j^\dagger A v_j)/\lambda_j\f$ along the columns of
-//! \a v, and the direction whose \c Excess against \f$[\,\a lower,\a upper\,]\f$ is largest, with its amplification
+//! \a v, and the direction whose \c Excess against [\a lower, \a upper] is largest, with its amplification
 //! \f$\|A\|_F/\lambda_j\f$ (\c TermRangeAudit says why that bounds the error's effect).  \a lambda must be positive (the caller keeps
 //! only directions the run keeps).  Cost \f$O(n^2 m)\f$.
 template <class U> TermRangeAudit AuditAlong(const hmat_t<U>& A, double lower, double upper, const mat_t<U>& v, const rvec_t& lambda)
