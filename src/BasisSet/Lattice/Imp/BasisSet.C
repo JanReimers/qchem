@@ -10,6 +10,7 @@ import qchem.BasisSet.Orbital_1E_IBS;         // Real_OIBS (the molecular orbita
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;  // StreamFoldable::MakeStreamFold (the T3 route (b) stream fold, §6b)
 import qchem.Reporting;                        // route the grid diagnostic into the run report when one is open
 import qchem.Symmetry.Factory;                // BlochFactory (the Bloch irrep per k)
+import qchem.Symmetry.Lattice_3D.BlochQN;       // Symmetry::Lattice_3D::Getk (the k of a Bloch irrep: the orbital core's key, S4b)
 import qchem.Symmetry;                         // Spin, Irrep (the Bloch block identity for the pre-flight)
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect + AtomSite (crystal ops from the cell)
 import qchem.Symmetry.Lattice_3D.BZReduction;  // ReduceToIBZ / IBZMesh (fold the MP mesh to the irreducible wedge)
@@ -269,6 +270,11 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         // (TRIM, exact integer arithmetic) ∧ every Hamiltonian term preserves realness (the composition
         // root's fact, threaded in as GPWParams::hamPreservesReal).  One scalar-generic build serves
         // both alternatives; the typed Insert (Step 3b) files each under its own child slot.
+        // THE BLOCK'S ORBITAL CORE (S4b): the point's, when the caller handed the point's cores in, so this basis shares the k-block's grid-free
+        // tables with every other basis over the same functions; else the block makes its own.
+        const bool homeOnly = p.images==Gaussian::CellImages::HomeCellOnly;
+        const std::shared_ptr<const Gaussian::GPW_OrbitalCore> core = p.cores
+            ? p.cores->Get(mol, lat.GetUnitCell(), Symmetry::Lattice_3D::Getk(irrep), irrep->IsReal(), homeOnly) : nullptr;
         auto build=[&]<class U>()
         {
             auto* b=new Gaussian::tGPW_IBS<U>(BlockCache(), lat.GetUnitCell(), meshMaker, irrep,
@@ -278,7 +284,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                                     p.images,
                                     ops.densityGroup,     // the imposed density group (null = {E}): the T1 {G}-star fold asks it
                                     p.tol,                // the typed GPW tolerances (D-ENV step 5)
-                                    p.kbStore,            // the run's shared KB matrices (null = each block's own)
+                                    core,                 // the point's orbital core for this k-block (null = the block's own)
                                     p.longStore);         // the point's shared V_loc long matrices (null = each block's own)
             Insert(b);
         };

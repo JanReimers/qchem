@@ -632,7 +632,9 @@ public:
                              size_t phiBuilds=0, gradBuilds=0, imageBuilds=0, retiredPhiStoresAlive=0;
                              size_t hubbardSetBuilds=0, a1SetBuilds=0;
                              size_t vlocLongBuilds=0, vlocLongAsks=0;     //!< the point's V_loc long store (GridOwnershipDesign S3): matrices built / asked
-                             size_t rasterGridBuilds=0, rasterGridAsks=0; };   //!< the point's r-grid registry (S3b): r-grid objects built / asked
+                             size_t rasterGridBuilds=0, rasterGridAsks=0;     //!< the point's r-grid registry (S3b): r-grid objects built / asked
+                             size_t orbitalCoreBuilds=0, orbitalCoreAsks=0;   //!< the point's orbital cores (S4b): cores built / asked
+                             size_t kbBuilds=0; };                            //!< KB channel sets built over the point's cores (S4b)
     RasterPilotCost PilotCost() const;
     //! \brief THE EGG-BOX GATE (doc/GridEpsilonPlan.md §5 verdict 5): every atom translated rigidly by \a shift (bohr), basis and Hamiltonian
     //! rebuilt there (the molecular basis remade from the setup's frozen recipe), the SAME AO density matrix restored (a rigid

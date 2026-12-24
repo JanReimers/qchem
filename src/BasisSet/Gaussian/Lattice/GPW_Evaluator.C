@@ -27,6 +27,7 @@ export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // the typed tole
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;    // GpwRasterLadder: the density grid + its levels, shared by every block (V-BS-RASTER)
 export import qchem.BasisSet.PlaneWave.Evaluators; // PlaneWave::PW_Grid_Evaluator + RasterFields
                                                        // (re-exported: RasterFields is a public knob; the raster itself is GPWTolerances::rasterX, C2 step 3)
+export import qchem.BasisSet.Gaussian.Lattice.GPW_OrbitalCore;   // the orbital half: the grid-free tables, shared per point (S4b)
 export import qchem.BasisSet.Gaussian.Lattice.LocalPPLongStore;   // the point's shared V_loc long matrices (MakeLocalPPLong's store)
 export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;   // LatticeScreener + MakeLatticeScreener: the ctor's injected screener (V-SCREENER-ON-BASIS)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;       // Gaussian::LatticeSum1E (the periodic-1E capability we call)
@@ -98,7 +99,11 @@ public:
                   std::shared_ptr<const Gaussian::LatticeScreener> screener,
                   //! the T3 stream fold this block collocates under: built by the factory for an imposed Γ-only run
                   //! (\c StreamFoldable::MakeStreamFold), null = a free run (OOD-SOLID V-SYMOPS-ON-BASIS: it was state armed onto the shared basis)
-                  std::shared_ptr<const Gaussian::StreamFold> streamFold);
+                  std::shared_ptr<const Gaussian::StreamFold> streamFold,
+                  //! the ORBITAL CORE these functions' grid-free tables live on (\c GPW_OrbitalCore, GridOwnershipDesign S4b): the point's,
+                  //! shared by every per-ladder block over the same k-block; null = this block makes its own.  A core over other functions
+                  //! (another molecular basis, cell, k or mode) THROWS.
+                  std::shared_ptr<const GPW_OrbitalCore> core = nullptr);
     //! Polymorphic (reached by the Lattice::*_IBS mixins' Cast() cross-cast); out of line as the key function.
     virtual ~GPW_Evaluator();
 
@@ -308,6 +313,9 @@ public:
     //! Its exact transpose for a periodic \a v on the raster.
     mat_t<dcmplx> TransitionRawAdjoint    (const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid,
                                            const cvec_t& v, const rvec3_t& q) const;
+    //! The orbital core my grid-free tables live on (S4b).  CLIENT: the block (\c tGPW_IBS::KBChannels hands its shared channels out without a
+    //! copy) and the census gates; the core is the point's, so a reference over the same k-block answers the SAME object.
+    const GPW_OrbitalCore& Core() const [[clang::lifetimebound]] {return *itsCore;}
 
 private:
     //! The fold's terms as the lattice face takes them (each D with its own block's phase, into \a phases); THROWS on a term outside my
@@ -363,6 +371,7 @@ private:
     GPWTolerances itsTol;          //!< vlocEps / localPPRelCutoff / relFieldSharp / mgridEcuts, injected at construction
     std::shared_ptr<const qcMesh::MeshMaker> itsMeshMaker;   //!< builds the PP fallback quadrature over itsCell (V-MESH-FACTORY §4.4)
     std::shared_ptr<const GpwRasterLadder> itsLadder;   //!< the point's ONE raster ladder, shared by every block (V-BS-RASTER)
+    std::shared_ptr<const GPW_OrbitalCore> itsCore;   //!< the grid-free tables (S, T, nuclear, local-PP short, KB), shared per point (S4b)
     //! The RELATIVE rule's field-sharpness floor handed to every density-path CollocateDensity /
     //! IntegratePotential / stream build: -1 = the historical \f$\tfrac23\alpha_{\max}\f$ rule
     //! (HartreeXC); 0 = pair-only routing (HartreeOnly -- the Becke-XC partner).  The ladder's (\c GpwRasterLadder::RelFieldSharp).
@@ -413,8 +422,7 @@ private:
     //! lattice-sum seam call per radial term (home term only in home-only mode).  THE shared projection of the
     //! KB assembly and of \c MakeAtomCentredOverlap.
     //! The function \f$R\,Y_{lm}(\cdot-C)\f$ as one \c GaussianFunction per radial term (their sum).
-    static std::vector<Gaussian::LatticeSum1E::GaussianFunction> GaussianYlmTerms(const rvec3_t& C, int l, int m,
-                                                                                 const std::vector<Math::Gaussian>& radial);
+    // (GaussianYlmTerms is the core module's free function, shared with the core's KB channels: GPW_OrbitalCore.C.)
     cvec_t ProjectOntoGaussianYlm(const rvec3_t& C, int l, int m, const std::vector<Math::Gaussian>& radial,
                                   const Gaussian::LatticeSum1E::cellphase_t& phase) const;
     //! The matrix-free density->\f$\tilde\rho\f$ (\a coulomb=false) or ->\f$V_H\f$ (\a coulomb=true,
