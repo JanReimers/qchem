@@ -576,7 +576,9 @@ twin `GPW_Si.Γ_PilotBuildsEachOrbitalCoreOnce` becomes "builds each block once"
   their fits from a ladder.  `GPW_Si.Γ_TranslationInvariant` passes its raster fit for the Full range (same traces).
 - **Gates.**  Short, final tree: 2745/2745, 0 movers of 2712 at 1e-10 against the steps 1+2 sweep (both after the 06:37 glibc
   upgrade; `~/Code/qchem6-runs/sweeps/LastTest.short.laneS-S4c3b.log`).  UTLattice_BS 170/170, UTHamiltonian 160/160,
-  UTDensityMixing 25/25, UTGaussian_BS 225/225; RelChecked allTests builds.  Panel|periodic for step 3: after steps 1+2's.
+  UTDensityMixing 25/25, UTGaussian_BS 225/225; RelChecked allTests builds.  Panel|periodic on tip 4acd47b68: 33/33 pass,
+  0 movers of 31 at 1e-10 against the steps 1+2 panel on this box and glibc (`LastTest.panel.laneS-S4c3.log` vs `…laneS-S4c.log`).
+  HubInterfaceAudit passes, snapshot unchanged.
 
 *S4b: one orbital basis per point; the collocation per recipe.*  No protected-hub change.
 - THE CRUX: today a GPW Bloch block's `GPW_Evaluator` holds the ladder from its constructor (`Imp/GPW_Evaluator.C:105-211`: density
