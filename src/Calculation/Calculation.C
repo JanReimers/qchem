@@ -642,6 +642,13 @@ protected:
     //! with no physics reason recorded; no test exercises a solid restore at moved atoms (short, long, panel, nightly), so the alignment moved
     //! no number.  (A restored D that then LEAVES GDM's manifold is policy \c RestoredOffDirectMinManifold's, SolidCalculation::RunStage.)
     static bool RestoredStartOnGDM(bool sameGeometry, double kT);
+    //! \brief THE STAGE'S GDM DIRECTION, ONE RULE FOR EVERY KIND (user ruling 2026-12-23, option (c) "L-BFGS cold, PR-CG warm", via the
+    //! controller; OpenWork row 413): a COLD or carried stage's GDM (standalone, and the Ladder's rung) searches with L-BFGS x Joint, a
+    //! RESTORED stage's with PR-CG x Joint.  A choice of the stage's KIND, never of the run's history.  A direction or partition the run
+    //! STATES (\a asked's \c gdm / \c ladder.gdm) always wins.  Sets them in \a p for the accelerator about to be built (type \a t) and
+    //! files policy row \c StageGDMDirection when that accelerator has a GDM (GDM, the Ladder).
+    static void ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, bool restored, const AcceleratorOptions& asked,
+                                        SCFAccelerators::Type t);
     //! A RESTORED start is set: \a exact = an exact resume, \a sameGeometry = no atom moved since the state was saved (an exact resume
     //! always).  A Ladder (\a t) built from it enters at its GDM rung when \c RestoredStartOnGDM says so.
     void ArmStart(bool exact, bool sameGeometry, double kT, SCFAccelerators::Type t);
@@ -664,10 +671,12 @@ protected:
     //! The accelerator about to be built (its params \a p): a Ladder starts on its GDM rung when the start armed one, ONCE.
     void ConsumeGDMStart(SCFAccelerators::AcceleratorParams& p) { if (itsStartOnGDM) { p.ladderStartOnGDM=true; itsStartOnGDM=false; } }
     //! \brief THE GRAPH'S ACCELERATOR, as the atom and the molecule build it (OOD-SOLID V-FACADE-HOIST (7)): \a params (the setup's
-    //! resolved block) with the start's GDM rung (\c ConsumeGDMStart), of the asked type (\c AskedAccelerator: the setup's, or the stage's),
+    //! resolved block) with the start's GDM rung (\c ConsumeGDMStart) and the stage's GDM direction (\c ChooseStageGDMDirection over the
+    //! block as \a asked), of the asked type (\c AskedAccelerator: the setup's, or the stage's),
     //! filed as one `accelerators` row (THE RUN REPORT: one row per accelerator built, its Ladder rungs one level further in).  Adopted
     //! with its iterator (\c tCalculation::AdoptIterator).
-    std::unique_ptr<SCFAccelerators::SCFAccelerator> MakeGraphAccelerator(SCFAccelerators::AcceleratorParams params);
+    std::unique_ptr<SCFAccelerators::SCFAccelerator> MakeGraphAccelerator(SCFAccelerators::AcceleratorParams params,
+                                                                           const AcceleratorOptions& asked);
     //! \brief THE RESTORE CORE (the atom's and the molecule's \c PrepareRestart): judge \a state against this run (\c JudgeRestart), check
     //! its D against this run's blocks (\c StateBlocks), record the restart and arm the start for the asked accelerator at \a params' kT.
     //! Answers the D the next \c BuildGraph starts from, or the refusal (printed under \a tag, naming \a path).

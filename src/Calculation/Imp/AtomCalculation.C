@@ -187,7 +187,7 @@ void AtomCalculation::BuildGraph()
     namespace H = qchem::Hamiltonian;
     // The accelerator the setup resolved (its type, its stated knobs over the molecular defaults at the atom's Z-scaled engage gate): the
     // TYPED door, as the molecule's and the solid's (V-JSON-AT-THE-EDGE).
-    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams);   // the asked type, the start's GDM rung, its report row
+    std::unique_ptr<accel_t> accel=MakeGraphAccelerator(itsSetup->accParams, itsSetup->acc);   // the asked type, the start's GDM rung, its report row
     const auto seed = itsSetup->opts.seed;   // resolved by the setup: the core guess unless stated
 
     namespace rpt = qchem::report;
