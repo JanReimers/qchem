@@ -48,8 +48,8 @@ struct RasterLadderInputs
 
 //! \brief THE ONE RASTER A GPW BLOCK OWNS (GridOwnershipDesign S4c step 3, decision D2 (a)).  A block holds no ladder: every collocation reads
 //! the ladder the fit it is handed carries.  The exception is a pseudopotential with no closed Gaussian form, whose short-range sweep and KB
-//! mesh quadrature have no fit to read.  Those are sized from the basis's own floor alone: the auto density floor \f$C\alpha_{\max}\f$
-//! for the sweep (a ladder built at \c densityEcut \f$<0\f$), and \c qcMesh::RequiredUniformCutoff \f$\cdot C\f$ for the KB mesh.  So
+//! mesh quadrature have no fit to read.  Those are sized from the basis alone: the auto density floor \f$C\alpha_{\max}\f$ for the sweep
+//! (a ladder built at \c densityEcut \f$<0\f$), and the alias bound \c UniformMeshPairCutoff for the KB mesh (D2 (c)).  So
 //! they are per point, as the Gaussian tables are, and never move with a run's stated density cutoff.
 struct GpwFallbackRaster
 {

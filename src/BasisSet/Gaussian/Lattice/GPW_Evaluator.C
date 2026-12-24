@@ -485,7 +485,7 @@ private:
     std::function<rvec3vec_t(const rvec_t&, const chmat_t&, const Structure*)> MakeRawIntegratorPullback(const RasterLevels& lad) const;
     std::function<rmat3d_t  (const rvec_t&, const chmat_t&, const Structure*)> MakeRawIntegratorVirial  (const RasterLevels& lad) const;
     //! The KB-quadrature integration mesh params (uniform): what the \f$\langle\chi|\beta\rangle\f$ integrand itself needs, the rigorous
-    //! floor \c qcMesh::RequiredUniformCutoff \f$(\alpha_{\max},\alpha_\beta)\cdot C\f$ (V2.5), alone (D2 (a), S4c step 3: no density grid).
+    //! alias bound \c UniformMeshPairCutoff at \f$p=\alpha_{\max}+\alpha_\beta\f$ and \c PairRoutingEps (D2 (c), S4c step 3: no density grid).
     qcMesh::MeshParams PPMeshParams(const Structure* cl, const SpeciesProjectorSet_R& sep) const;
 
     //! The fallback ladder's levels (\c GpwFallbackRaster: the auto density floor \f$C\alpha_{\max}\f$), built on first use.  Only a
