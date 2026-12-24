@@ -28,8 +28,9 @@ import qchem.Vector3D;
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.Symmetry.Factory;                         // BlochFactory (the shared-KB gate's blocks through the primary ctor)
+import qchem.Symmetry.Lattice_3D.BlochQN;              // Getk (the core gates key a core by k)
 import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // MakeRasterLadder (ditto: one ladder per block, different balls)
-import qchem.BasisSet.Gaussian.Lattice.SeparablePPStore; // the run's shared KB matrices (OpenWork row 288)
+import qchem.BasisSet.Gaussian.Lattice.GPW_OrbitalCore;  // the point's orbital cores (GridOwnershipDesign S4b)
 import qchem.BasisSet.Gaussian.Lattice.LocalPPLongStore; // the point's shared V_loc long matrices (GridOwnershipDesign S3)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 
@@ -291,45 +292,81 @@ TEST(GPW_Force, TheRawRasterGathersPullbackAndVirialAreItsFiniteDifference)
     EXPECT_LT(worst, 1e-6*big) << "the raw gather's pullback / virial at fixed v and D is not its finite difference";
 }
 
-// THE SHARED KB MATRICES (OpenWork row 288): a pilot reference keeps the run's molecular basis at the run's geometry, and only its rasters
-// and ball differ, so its separable PP is the run's.  Two blocks over one molecular basis with DIFFERENT balls share a store: the second
-// builds nothing, and both read exactly the matrices a block without a store builds (the lumped one and the channels).
-TEST(GPW_Force, ABlockOverTheRunsMolecularBasisReadsTheRunsKBMatricesFromTheStore)
+// THE POINT'S ORBITAL CORE (GridOwnershipDesign S4b; it replaced OpenWork row 288's KB store): a pilot reference keeps the run's molecular
+// basis at the run's geometry, and only its rasters and ball differ, so its grid-free tables are the run's.  Two blocks over one k-block with
+// DIFFERENT balls take ONE core from the point's set: the second builds no KB, S, T, nuclear or local-PP short table, and both read exactly
+// the tables a block with its own core builds.
+TEST(GPW_Force, ABlockOverTheRunsMolecularBasisReadsTheRunsTablesFromThePointsCore)
 {
     const auto gth=Pseudopotential::GetGTH("Si","LDA",4);
     const UnitCell cell=CellOf();
     const auto mol=Mol(cell);
-    const auto store=std::make_shared<BasisSet::Gaussian::SeparablePPStore>();
+    const auto cores=std::make_shared<BasisSet::Gaussian::GPW_OrbitalCores>();
     const auto irrep=Symmetry::BlochFactory(kMesh, kIndex);
-    auto block=[&](double ecut, std::shared_ptr<BasisSet::Gaussian::SeparablePPStore> s)
+    auto block=[&](double ecut, std::shared_ptr<const BasisSet::Gaussian::GPW_OrbitalCore> core)
     {
         return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol,
                                          BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=ecut}, std::make_shared<qcMesh::RasterGridRegistry>()),
                                          BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
-                                         nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{}, s);
+                                         nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{}, core);
     };
-    const auto run=block(6.0, store), ref=block(12.0, store), own=block(12.0, nullptr);
+    auto pointCore=[&]{return cores->Get(mol, cell, Symmetry::Lattice_3D::Getk(irrep), irrep->IsReal(), false);};
+    const auto run=block(6.0, pointCore()), ref=block(12.0, pointCore()), own=block(12.0, nullptr);
+    EXPECT_EQ(cores->Builds(), 1u) << "one core per k-block, whatever the ball";
+    EXPECT_EQ(cores->Asks(), 2u);
+    EXPECT_EQ(&run->Core(), &ref->Core()) << "the run and the reference share the point's core";
+    EXPECT_NE(&own->Core(), &run->Core()) << "a block given no core makes its own";
     const BasisSet::Orbital_PP_IBS<dcmplx>& runPP=*run;
     const BasisSet::Orbital_PP_IBS<dcmplx>& refPP=*ref;
     const BasisSet::Orbital_PP_IBS<dcmplx>& ownPP=*own;
     const chmat_t Hrun=runPP.MakeProjectorMatrix(&cell, gth.nonlocal);
-    EXPECT_EQ(store->Builds(), 1u) << "the run's block fills the store";
+    EXPECT_EQ(cores->KBBuilds(), 1u) << "the run's block fills its core";
     const chmat_t Href=refPP.MakeProjectorMatrix(&cell, gth.nonlocal);
     const auto byL=refPP.MakeProjectorMatrixByL(&cell, gth.nonlocal);
-    EXPECT_EQ(store->Builds(), 1u) << "the reference block, on another ball, builds no KB matrix of its own";
-    EXPECT_EQ(store->Asks(), 3u);
+    EXPECT_EQ(cores->KBBuilds(), 1u) << "the reference block, on another ball, builds no KB matrix of its own";
+    const size_t before=run->Core().TableBuilds();
+    const chmat_t Sref=ref->OverlapMatrix(), Srun=run->OverlapMatrix();
+    const chmat_t Vref=refPP.MakeSpeciesFieldMatrix(&cell, gth.local, BasisSet::FieldRange::Short), Vrun=runPP.MakeSpeciesFieldMatrix(&cell, gth.local, BasisSet::FieldRange::Short);
+    EXPECT_EQ(run->Core().TableBuilds(), before+2) << "S and the local-PP short matrix: built once for the two blocks";
     const chmat_t Hown=ownPP.MakeProjectorMatrix(&cell, gth.nonlocal);
+    const chmat_t Sown=own->OverlapMatrix(), Vown=ownPP.MakeSpeciesFieldMatrix(&cell, gth.local, BasisSet::FieldRange::Short);
     const size_t n=Hown.rows();
     ASSERT_EQ(Href.rows(), n);
     for (size_t i=0;i<n;i++)
         for (size_t j=i;j<n;j++)
         {
-            EXPECT_EQ(dcmplx(Href(i,j)), dcmplx(Hown(i,j))) << "the stored matrix is the one a block builds: bit-identical (" << i << "," << j << ")";
+            EXPECT_EQ(dcmplx(Href(i,j)), dcmplx(Hown(i,j))) << "the shared KB matrix is the one a block builds: bit-identical (" << i << "," << j << ")";
             EXPECT_EQ(dcmplx(Hrun(i,j)), dcmplx(Hown(i,j))) << "the KB matrices do not read the ball";
+            EXPECT_EQ(dcmplx(Sref(i,j)), dcmplx(Sown(i,j))) << "S";
+            EXPECT_EQ(dcmplx(Srun(i,j)), dcmplx(Sown(i,j))) << "S does not read the ball";
+            EXPECT_EQ(dcmplx(Vref(i,j)), dcmplx(Vown(i,j))) << "local-PP short";
+            EXPECT_EQ(dcmplx(Vrun(i,j)), dcmplx(Vown(i,j))) << "local-PP short does not read the ball";
         }
     chmat_t sum=blazem::zeroH<dcmplx>(n);
     for (const auto& [l,m] : byL) sum+=m;
-    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) EXPECT_EQ(dcmplx(sum(i,j)), dcmplx(Href(i,j))) << "lumped == the sum of the stored channels";
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) EXPECT_EQ(dcmplx(sum(i,j)), dcmplx(Href(i,j))) << "lumped == the sum of the shared channels";
+}
+
+// A CORE IS KEYED BY ITS FUNCTIONS: a block over another k, or a core handed to a block over other functions, never shares (S4b).
+TEST(GPW_Force, AnOrbitalCoreServesOnlyItsOwnFunctions)
+{
+    const UnitCell cell=CellOf();
+    const auto mol=Mol(cell);
+    BasisSet::Gaussian::GPW_OrbitalCores cores;
+    const auto a=cores.Get(mol, cell, rvec3_t(0,0,0), true, false);
+    const auto b=cores.Get(mol, cell, rvec3_t(0.5,0,0), true, false);
+    const auto c=cores.Get(mol, cell, rvec3_t(0,0,0), true, true);
+    EXPECT_EQ(cores.Builds(), 3u) << "another k and the home-only mode are other functions";
+    EXPECT_EQ(cores.Get(mol, cell, rvec3_t(0,0,0), true, false), a) << "the same functions: the same core";
+    EXPECT_NE(a, b); EXPECT_NE(a, c);
+    const auto irrep=Symmetry::BlochFactory(kMesh, kIndex);
+    const rvec3_t k=Symmetry::Lattice_3D::Getk(irrep);
+    const auto wrong=cores.Get(mol, cell, k+rvec3_t(0.25,0,0), false, false);
+    EXPECT_THROW(GPW_IBS(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol,
+                         BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=6.0}, std::make_shared<qcMesh::RasterGridRegistry>()),
+                         BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
+                         nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{}, wrong),
+                 std::invalid_argument) << "a core over another k is a wiring error";
 }
 
 // THE SHARED V_loc LONG MATRICES (GridOwnershipDesign S3): the point's store keys a V_long matrix by its assembly's CONTENT, so a basis whose

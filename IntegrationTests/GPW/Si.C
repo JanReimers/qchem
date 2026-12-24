@@ -2256,6 +2256,39 @@ TEST(GPW_Si, Γ_PilotBuildsEachRasterGridOnce)
     EXPECT_GT(cost.rasterGridAsks, cost.rasterGridBuilds) << "some ladder level reused an r-grid object another level or reference built";
 }
 
+// ONE ORBITAL CORE PER k-BLOCK AT A POINT (GridOwnershipDesign S4b, lane S 2026-12-23).  Every GPW basis the pilot builds (the run's, each
+// raised round, each fixed-D reference) built new blocks, and each block built its grid-free tables again: LiCoO2 k222 counted 72 block
+// builds for 4 k-blocks, and KB 128 times before the row-288 store.  The point's orbital cores now hold S, T, nuclear, local-PP short and KB
+// once per k-block, and every basis over the run's molecular basis takes them.  Si Gamma (ONE k-block), the pilot sizing the rasters from
+// eps.  THE COUNT IS THE LEDGER'S beside the cores': every KB assembly is a core's, one for the whole point.
+TEST(GPW_Si, Γ_PilotBuildsEachOrbitalCoreOnce)
+{
+    const Material si=qchem::Materials::Get("Si_diamond");
+    const Lattice_3D lat=LatticeOf(si);
+    RunOptions o=OptionsFor(si, "Si Gamma, pilot: one orbital core per k-block");
+    o.solid.densityEcut=20.0;
+    o.scf=ProductionGates();
+    auto calls=[](const report::json& table, const std::string& bucket)
+    {
+        return table.contains(bucket) ? table.at(bucket).at("calls").get<size_t>() : size_t(0);
+    };
+    report::TimingWindow window("Si orbital core gate", /*driver*/false);
+    auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
+    const report::json ledger=window.Breakdown();
+    auto R=calc->Result();
+    ASSERT_TRUE(R) << Why(R);
+    const auto cost=calc->PilotCost();
+    const size_t kb=calls(ledger, "setup: separable PP (KB)"), shortPP=calls(ledger, "setup: local-PP SHORT (analytic lattice sum)");
+    std::cout<<"[orbital cores] rounds "<<cost.rounds<<", asked "<<cost.orbitalCoreAsks<<", built "<<cost.orbitalCoreBuilds
+             <<"; KB built "<<cost.kbBuilds<<" (ledger "<<kb<<"), local-PP short (ledger "<<shortPP<<")"<<std::endl;
+    EXPECT_GE(cost.rounds, 1) << "the pilot ran (else there are no references to share with)";
+    EXPECT_EQ(cost.orbitalCoreBuilds, 1u) << "one k-block (Gamma): one core for the run and every reference";
+    EXPECT_GT(cost.orbitalCoreAsks, cost.orbitalCoreBuilds) << "some basis at this point took the run's core";
+    EXPECT_EQ(cost.kbBuilds, 1u) << "the KB channels: built once for the point";
+    EXPECT_EQ(kb, cost.kbBuilds) << "every KB assembly at this point is the core's";
+    EXPECT_EQ(shortPP, 1u) << "the local-PP short matrix: built once for the point";
+}
+
 // ONE COLLOCATION PER DENSITY ON A BECKE-XC RUN (lane S 2026-12-07, from the LiCoO2 CP2K attribution).  The raw XC raster (rho[D] at L0's
 // points) is read only by a uniform-XC run; its route B collocates the completion rung's pairs a SECOND time per density.  Since the level
 // stage became eager (D-COLLOCMEMO-DENSITY-STATE, 1c1a68834) a Becke run carrying B paid that collocation unread: LiCoO2 k222 U=0, 42
