@@ -10,8 +10,9 @@ bundle the SVG version.").
 
 - **Source**: https://registry.npmjs.org/mathjax/-/mathjax-3.2.2.tgz, integrity
   `sha512-Bt+SSVU8eBG27zChVewOicYs7Xsdt40qm4+UpHyX7k0/O9NliPc+x77k1/FEsPsjKPZGJvtRZM1vO+geW0OhGw==`.
-- **How it is used**: the `Doxyfile`'s `MATHJAX_RELPATH` points here from `build/doxygen/html`, and Doxygen appends `es5/tex-svg.js`.  So the
-  pages need the source tree around them: an `html` folder copied elsewhere draws no formulas.
+- **How it is used**: the `Doxyfile` copies `tex-svg.js` in beside the pages (`HTML_EXTRA_FILES`, which drops the `es5/` folder), so the
+  `html` folder stands alone: served as a site's root, opened from disk, or copied elsewhere.  Doxygen always appends `/es5/tex-svg.js` to
+  `MATHJAX_RELPATH`; the `#` ending `"tex-svg.js#"` turns that into a URL fragment, which a browser ignores.
 - **Commands that do NOT draw**: MathJax loads a few LaTeX commands from package files that are not bundled, so a formula in a doc comment
   must not use `\boldsymbol`, `\cancel`, `\color` / `\textcolor`, `\bbox`, `\enclose`, `\href`, `\ce`, `\bra` / `\ket` (write `\langle`,
   `\rangle`, `\mathbf`), or the `CD` and `prooftree` environments.  No formula used one on 2026-12-24 (2533 checked).
