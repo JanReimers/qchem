@@ -22,6 +22,7 @@ digraph libraries {
   "qcRadial_BS" [URL="\ref qcRadial_BS"];
   "qcResponse" [URL="\ref qcResponse"];
   "qcSCFAccelerator" [URL="\ref qcSCFAccelerator"];
+  "qcState" [URL="\ref qcState"];
   "qcStructure" [URL="\ref qcStructure"];
   "qcSymmetry" [URL="\ref qcSymmetry"];
   "qcWaveFunction" [URL="\ref qcWaveFunction"];
@@ -54,6 +55,8 @@ digraph libraries {
   "qcResponse" -> "qcWaveFunction";
   "qcSCFAccelerator" -> "qcLASolver";
   "qcSCFAccelerator" -> "qcStructure";
+  "qcState" -> "qcCommon";
+  "qcState" -> "qcMath";
   "qcStructure" -> "qcMesh";
   "qcSymmetry" -> "qcCommon";
   "qcSymmetry" -> "qcMath";
@@ -65,4 +68,5 @@ digraph libraries {
   "qchem" -> "qcLattice_BS";
   "qchem" -> "qcOptimize";
   "qchem" -> "qcResponse";
+  "qchem" -> "qcState";
 }

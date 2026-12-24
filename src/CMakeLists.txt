@@ -1,6 +1,7 @@
 add_subdirectory(Common)
 add_subdirectory(Testing)           # qcTesting: test-executable support only (the per-test scratch directory)
 add_subdirectory(Math)
+add_subdirectory(State)             # qcState: StateSink / StateSource and their drivers, HDF5 (doc/StateSinkDesign.md)
 add_subdirectory(Symmetry)
 add_subdirectory(ElectronConfigurations)
 add_subdirectory(AD)                # qchem.AD: the Enzyme AD wrapper and its kernels (Enzyme is required: the root CMakeLists.txt)
