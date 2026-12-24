@@ -76,7 +76,7 @@ PlaneWave_IBS::PlaneWave_IBS(const std::shared_ptr<BasisCache>& cache, const Rec
 // callback swap -- the CP2K split's efficiency payoff is GPW-side (it dodges the sharp-field local grid
 // sweep for the long, deep-well part), but the uniform face lets PW_Hartree/PW_Pseudo drive either basis
 // without a basis-type branch.
-chmat_t PlaneWave_IBS::MakeSpeciesFieldMatrix(const Structure* cl, const SpeciesRadialField& f, FieldRange rng) const
+chmat_t PlaneWave_IBS::MakeSpeciesFieldMatrix(const Structure* cl, const SpeciesRadialField& f, FieldRange rng, const IrrepBasisSet_IDs* /*raster: the G-space sum is exact on my ball*/) const
 {
     return LocalPotentialMatrix(cl, [&f,rng](int Z, double g2){ return f.ValueQ(Z,g2,rng); });
 }
@@ -158,7 +158,7 @@ chmat_t DensityTable(const PairWeights& w, size_t n, const char* who)
 }
 } //anon
 
-Outcome<rvec3vec_t,AD::NoGradient> PlaneWave_IBS::MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange rng,
+Outcome<rvec3vec_t,AD::NoGradient> PlaneWave_IBS::MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange rng, const IrrepBasisSet_IDs*,
                                                                           const PairWeights& w) const
 {
     const chmat_t D=DensityTable(w, GetNumFunctions(), "PlaneWave_IBS::MakeSpeciesFieldPullback");
@@ -235,7 +235,7 @@ Outcome<rmat3d_t,AD::NoGradient> PlaneWave_IBS::MakeKineticVirial(const PairWeig
     return Outcome<rmat3d_t,AD::NoGradient>::Ok(V);
 }
 
-Outcome<rmat3d_t,AD::NoGradient> PlaneWave_IBS::MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange rng,
+Outcome<rmat3d_t,AD::NoGradient> PlaneWave_IBS::MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange rng, const IrrepBasisSet_IDs*,
                                                                       const PairWeights& w) const
 {
     if (!cl) throw std::invalid_argument("PlaneWave_IBS: a strain derivative needs the structure");

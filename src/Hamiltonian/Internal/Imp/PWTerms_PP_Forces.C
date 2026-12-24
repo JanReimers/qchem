@@ -57,13 +57,13 @@ std::string Ven_PP_NonLocal::MissingdE_dR(const tbs_t<dcmplx>* bs, const Structu
 
 // Each Pullback overload (the Bloch block, and a real TRIM block inside a complex run) is the same body on its own scalar.
 rvec3vec_t Ven_PP_Short::Pullback(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, w), "Ven_PP_Short");}
+{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, nullptr, w), "Ven_PP_Short");}
 rvec3vec_t Ven_PP_Short::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, w), "Ven_PP_Short");}
+{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, nullptr, w), "Ven_PP_Short");}
 rvec3vec_t Ven_PP_Long::Pullback(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, w), "Ven_PP_Long");}
+{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, itsRaster.get(), w), "Ven_PP_Long");}
 rvec3vec_t Ven_PP_Long::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, w), "Ven_PP_Long");}
+{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldPullback(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, itsRaster.get(), w), "Ven_PP_Long");}
 rvec3vec_t Ven_PP_NonLocal::Pullback(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
 {return Value(Need(bs,"Ven_PP_NonLocal").MakeProjectorPullback(&*theStructure, *itsSep, LentMatrix<dcmplx>(w.Lend(), "Ven_PP_NonLocal")), "Ven_PP_NonLocal");}
 rvec3vec_t Ven_PP_NonLocal::Pullback(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const

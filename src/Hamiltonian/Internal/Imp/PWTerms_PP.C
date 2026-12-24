@@ -280,7 +280,7 @@ template <class U> hmat_t<U> Ven_PP_Short::MakeMatrixT(const tobs_t<U>* bs, cons
     auto pw=&RequireFace<BasisSet::Orbital_PP_IBS<U>>(bs, "Ven_PP_Short", "basis "+bs->GetID(), kNeedsPPBasis);
     // SHORT-range local only.  The LONG (softened-Coulomb) half is Ven_PP_Long and the KB projectors are
     // Ven_PP_NonLocal (the CP2K local-PP split, doc/GPWPlan.md 0e-PP).
-    return pw->MakeSpeciesFieldMatrix(&*theStructure, *itsLocal, BasisSet::FieldRange::Short);
+    return pw->MakeSpeciesFieldMatrix(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, nullptr);
 }
 chmat_t Ven_PP_Short::MakeMatrix (const cobs_t* bs, const Spin& s) const {return MakeMatrixT<dcmplx>(bs,s);}
 rsmat_t Ven_PP_Short::MakeMatrix(const robs_t* bs, const Spin& s) const {return MakeMatrixT<double>(bs,s);}
@@ -377,10 +377,12 @@ std::ostream& Ven_PP_NonLocal::Write(std::ostream& os) const
 // two are solved through the same G-space Poisson machinery; that is a COMPUTATIONAL kinship, not a
 // physical one, and it cost a nullable model, a second block cache, and a "Hartree" term that contributed
 // to E_een.  Assembled through the SAME Orbital_PP_IBS cross-cast Ven_PP_Short uses.
-Ven_PP_Long::Ven_PP_Long(const st_t& st, const Pseudopotential::LocalPotential* loc, double numElectrons)
+Ven_PP_Long::Ven_PP_Long(const st_t& st, const Pseudopotential::LocalPotential* loc, double numElectrons,
+                         std::shared_ptr<const BasisSet::cFIT_CD_ABS> raster)
     : cStatic_HT_Imp()
     , theStructure(st)
     , itsLocal(loc)
+    , itsRaster(std::move(raster))
     , itsNumElectrons(numElectrons)
 {
     assert(st && st->GetNumAtoms()>0);
@@ -412,7 +414,7 @@ TermRangeAudit Ven_PP_Long::AuditRange(const robs_t* bs, const Spin& s, const ma
 template <class U> hmat_t<U> Ven_PP_Long::MakeMatrixT(const tobs_t<U>* bs, const Spin&) const
 {
     auto pp=&RequireFace<BasisSet::Orbital_PP_IBS<U>>(bs, "Ven_PP_Long", "basis "+bs->GetID(), kNeedsPPBasis);
-    return pp->MakeSpeciesFieldMatrix(&*theStructure, *itsLocal, BasisSet::FieldRange::Long);
+    return pp->MakeSpeciesFieldMatrix(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, itsRaster.get());
 }
 chmat_t Ven_PP_Long::MakeMatrix (const cobs_t* bs, const Spin& s) const {return MakeMatrixT<dcmplx>(bs,s);}
 rsmat_t Ven_PP_Long::MakeMatrix(const robs_t* bs, const Spin& s) const {return MakeMatrixT<double>(bs,s);}

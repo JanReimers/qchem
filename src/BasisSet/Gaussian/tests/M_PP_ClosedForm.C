@@ -125,7 +125,7 @@ template <class IBS> void CheckAgainstMesh()
     const TestField field;
     ASSERT_TRUE(bs.CanAssembleField(field));
     for (FieldRange range : {FieldRange::Short, FieldRange::Long, FieldRange::Full})
-        EXPECT_LT(MaxDiff(bs.MakeSpeciesFieldMatrix(st.get(),field,range),
+        EXPECT_LT(MaxDiff(bs.MakeSpeciesFieldMatrix(st.get(),field,range,nullptr),
                           qcMesh::MatrixOverlap(mesh,bs,FieldOnMesh(*st,field,range))), 2e-6);
 
     const TestProjectors ps;
@@ -160,7 +160,7 @@ TEST(PP_ClosedForm, RefusesAFieldWithNoClosedForm)
     EXPECT_FALSE(bs.CanAssembleField(Plain()));
 }
 
-// THE PULLBACKS (GeometryOptimizationPlan §13.2; lane B 2026-11-08): PG_Cart's MakeSpeciesFieldPullback (each range) and
+// THE PULLBACKS (GeometryOptimizationPlan §13.2; lane B 2026-11-08): PG_Cart's MakeSpeciesFieldPullback (each range, nullptr) and
 // MakeProjectorPullback, libcint's derivative integrals with each field Gaussian an auxiliary LMultiplet, against the central difference of
 // Tr(D M) of the SAME closed-form matrices (our M&D engine) at displaced atoms, the block rebuilt on the moved sites.  Every term of the
 // test field is reached (r^0..r^6 short-range monomials, the erf long part, l = 0..2 projectors, a two-term radial), on a two-species
@@ -200,15 +200,15 @@ TEST(PP_ClosedForm, CartesianPullbacksAreTheFiniteDifferenceOfItsOwnMatricesAndT
     };
     for (FieldRange range : {FieldRange::Short, FieldRange::Long, FieldRange::Full})
     {
-        const auto F=bs.MakeSpeciesFieldPullback(st.get(), field, range, BasisSet::DensePairWeights<double>(D));   // a raw block: its own parent
+        const auto F=bs.MakeSpeciesFieldPullback(st.get(), field, range, nullptr, BasisSet::DensePairWeights<double>(D));   // a raw block: its own parent
         ASSERT_TRUE(F);
-        check(*F, [&](const IBS& b, const Structure* m){ return TrDM(b.MakeSpeciesFieldMatrix(m, field, range)); },
+        check(*F, [&](const IBS& b, const Structure* m){ return TrDM(b.MakeSpeciesFieldMatrix(m, field, range, nullptr)); },
               range==FieldRange::Short ? "local short" : range==FieldRange::Long ? "local long" : "local full");
     }
     const auto P=bs.MakeProjectorPullback(st.get(), ps, D);
     ASSERT_TRUE(P);
     check(*P, [&](const IBS& b, const Structure* m){ return TrDM(b.MakeProjectorMatrix(m, ps)); }, "projectors");
-    EXPECT_THROW((void)bs.MakeSpeciesFieldPullback(st.get(), field, FieldRange::Full, BasisSet::DensePairWeights<double>(hmat_t<double>(n+1))), std::invalid_argument) << "a mismatched D";
+    EXPECT_THROW((void)bs.MakeSpeciesFieldPullback(st.get(), field, FieldRange::Full, nullptr, BasisSet::DensePairWeights<double>(hmat_t<double>(n+1))), std::invalid_argument) << "a mismatched D";
     EXPECT_THROW((void)bs.MakeProjectorPullback(st.get(), ps, hmat_t<double>(n+1)), std::invalid_argument) << "a mismatched D";
 }
 
@@ -222,7 +222,7 @@ TEST(PP_ClosedForm, EachPullbackCanQueryAgreesWithWhetherItsMethodAnswers)
     for (const BasisSet::Orbital_PP_IBS<double>* b : {static_cast<const BasisSet::Orbital_PP_IBS<double>*>(&cart), static_cast<const BasisSet::Orbital_PP_IBS<double>*>(&sph)})
     {
         const size_t n=dynamic_cast<const BasisSet::Orbital_1E_IBS<double>&>(*b).GetNumFunctions();
-        const auto f=b->MakeSpeciesFieldPullback(st.get(), field, FieldRange::Full, BasisSet::DensePairWeights<double>(hmat_t<double>(n)));
+        const auto f=b->MakeSpeciesFieldPullback(st.get(), field, FieldRange::Full, nullptr, BasisSet::DensePairWeights<double>(hmat_t<double>(n)));
         const auto p=b->MakeProjectorPullback(st.get(), ps, hmat_t<double>(n));
         EXPECT_EQ(b->CanPullbackSpeciesField(field, FieldRange::Full), bool(f)); EXPECT_EQ(b->CanPullbackProjectors(ps), bool(p));
         if (!f) EXPECT_FALSE(f.Error().why.empty());

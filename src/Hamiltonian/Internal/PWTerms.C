@@ -113,6 +113,7 @@ private:
     template <class U> hmat_t<U> MakeMatrixT(const tobs_t<U>*, const Spin&) const;   // the ONE assembly body
     st_t theStructure;
     const Pseudopotential::LocalPotential* itsLocal;   //!< local pseudopotential model (non-owning).
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> itsRaster;   //!< the density fit the long range samples on (S4c step 2); null on a plane-wave basis
     //! The operator's rigorous range, Ha (the quotient range audit), or why there is none.
     struct { double lower=0.0, upper=0.0; std::string none; } itsRange;
     double itsAlphaZ=0.0;   //!< the SHORT G=0 alignment per electron, evaluated ONCE in the ctor (0 if finite)
@@ -249,7 +250,9 @@ public:
     typedef std::shared_ptr<const Structure> st_t;
     //! \a loc is REQUIRED (non-owning).  A run with no local PP does not construct this term at all.
     //! \a numElectrons: as \c Ven_PP_Short's.
-    Ven_PP_Long(const st_t& st, const Pseudopotential::LocalPotential* loc, double numElectrons);
+    //! \a raster: the run's density fit (REQUIRED on a collocating basis, GPW: the long range is sampled on the raster it carries; a plane-wave
+    //! basis ignores it, so null is fine there).  The term's static cache is per term instance, so one term samples one raster (S4c step 2).
+    Ven_PP_Long(const st_t& st, const Pseudopotential::LocalPotential* loc, double numElectrons, std::shared_ptr<const BasisSet::cFIT_CD_ABS> raster);
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
     virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return TermRole::ElectronNuclear;}   //!< the long-range local pseudopotential
@@ -260,6 +263,7 @@ private:
     template <class U> hmat_t<U> MakeMatrixT(const tobs_t<U>*, const Spin&) const;   // the ONE assembly body
     st_t theStructure;
     const Pseudopotential::LocalPotential* itsLocal;   //!< local pseudopotential model (non-owning).
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> itsRaster;   //!< the density fit the long range samples on (S4c step 2); null on a plane-wave basis
     double itsAlphaZ=0.0;   //!< the LONG G=0 alignment per electron, evaluated ONCE in the ctor (0 if finite)
     //! The operator's rigorous range, Ha (the quotient range audit), or why there is none.
     struct { double lower=0.0, upper=0.0; std::string none; } itsRange;
