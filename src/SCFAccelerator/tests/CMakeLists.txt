@@ -4,6 +4,7 @@ add_executable(UTSCFAccelerator ../../Common/tests/gtestmain.C
     SCFAccelerator.C
     GDMDirection.C
     FDFloor.C
+    GDMHistoryState.C   # the GDM history: a StateSink round trip (state format 2.1)
     HandOff.C
 )
 

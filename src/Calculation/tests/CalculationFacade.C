@@ -1567,6 +1567,102 @@ TEST(CalculationFacade, AStageGDMDirectionIsLBFGSColdAndPRCGRestoredAndAStatedOn
     EXPECT_EQ(filedRow("stage gdm direction stated"), "PR-CG x Joint (a cold stage), the stated part kept");
 }
 
+// THE SAVED GDM HISTORY (OpenWork [G7], user ruling 2026-12-23 "Grid + small moves"): the warm restores above, restored on L-BFGS
+// (stated: the restored stage's recipe direction is PR-CG).  The state file carries the producer's L-BFGS pairs (format 2.1) and policy
+// RestoredGDMHistory KEEPS them for a changed grid or a move inside GDMHistoryPolicy's bound, so the restored L-BFGS starts with that
+// curvature.  Without it L-BFGS took 8 (H2O moved) and 5 (the O atom) where PR-CG took 6 and 4 (lane A 2026-12-23, prototype).
+// A move past the bound DROPS them, and says so.
+TEST(CalculationFacade, AWarmRestoreOnLBFGSStartsFromTheSavedGDMHistory)
+{
+    using SCFAccelerators::Type;
+    using GDMP=SCFAccelerators::GDMParams;
+    qchem::testsupport::ScratchDir scratch;
+    auto water=[](double dz)
+    {
+        Molecule w;
+        w.Insert(Site{8, Vector3D<double>(0.0, 0.0, dz)});
+        w.Insert(Site{1, Vector3D<double>(0.0, 1.431, 1.107)});
+        w.Insert(Site{1, Vector3D<double>(0.0, -1.431, 1.107)});
+        return w;
+    };
+    auto molOpts=[](int mult, int nR, int L)
+    {
+        RunOptions o{.model=Model::LDA, .accelerator=Type::Ladder, .molecule={.basis="dzvp"}};
+        o.multiplicity=mult;
+        qcMesh::MeshParams m=kMolecularMeshDefault; m.nRadial=nR; m.angularDegree=L; o.quadratureMesh=m;
+        o.accuracy.eps=0.0;
+        return o;
+    };
+    AcceleratorOptions lbfgs; lbfgs.ladder.gdm.direction=GDMP::Direction::LBFGS;
+    auto historyRow=[](const std::string& runName) -> std::string
+    {
+        std::optional<report::json> filed;
+        const auto& G=report::GlobalReport();
+        for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(runName,0)==0) filed=it.value();
+        if (!filed) return "(no run filed)";
+        const auto rows=policy::Rows(*filed, "RestoredGDMHistory");
+        return rows.empty() ? "(no RestoredGDMHistory row)" : rows.front()["decided"].get<std::string>();
+    };
+    // Each case restores twice from one file: on the restored recipe's PR-CG (the comparison) and on L-BFGS (the claim); a kept history
+    // must come in at or under PR-CG.  O2 imposed is the open-shell MULTI-BLOCK case: D2h irreps x two spins in one Joint space.
+    struct MolCase { const char* name; Molecule save, restore; int mult; bool impose; bool sameGeometry; bool kept; };
+    const Molecule o2=StructureData::GetMolecule("O2");
+    for (const MolCase& c : std::vector<MolCase>{{"H2O warm (mesh)", water(0.0), water(0.0), 1, false, true, true},
+                                                 {"O2 triplet warm (mesh)", o2, o2, 3, false, true, true},
+                                                 {"O2 triplet imposed D2h warm (mesh)", o2, o2, 3, true, true, true},
+                                                 {"H2O moved O 0.02 bohr", water(0.0), water(0.02), 1, false, false, true},
+                                                 {"H2O moved O 0.3 bohr", water(0.0), water(0.3), 1, false, false, false}})
+    {
+        const std::string file=scratch.File("history_mol.h5");
+        RunOptions so=molOpts(c.mult, 50, 17); so.imposeSymmetry=c.impose;
+        { auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(c.save, so)).TakeValue(); ASSERT_TRUE(calc->Converge()) << c.name; calc->SaveState(file); }
+        auto saved=ReadState(file);
+        ASSERT_TRUE(saved) << c.name;
+        ASSERT_TRUE(saved->gdmHistory && saved->gdmHistory->Pairs()>0) << c.name << ": the cold L-BFGS run's state carries its pairs";
+        RunOptions ro = c.sameGeometry ? molOpts(c.mult, 70, 23) : molOpts(c.mult, 50, 17); ro.imposeSymmetry=c.impose;
+        auto restore=[&](const AcceleratorOptions& acc, const std::string& run) -> size_t
+        {
+            report::Run r(run);
+            auto R=MoleculeCalculation::Restart(file, MoleculeSetup::Resolve(c.restore, ro, acc));
+            EXPECT_TRUE(R) << c.name << ": " << (R ? std::string() : R.Error().details);
+            if (!R) return 0;
+            EXPECT_TRUE((*R)->IsConverged()) << c.name;
+            return (*R)->IterationCount();
+        };
+        const size_t prcg=restore({}, std::string("gdm history PR-CG ")+c.name);
+        const std::string run=std::string("gdm history ")+c.name;
+        const size_t iterations=restore(lbfgs, run);
+        std::filesystem::remove(file);
+        const std::string row=historyRow(run);
+        EXPECT_EQ(row.rfind(c.kept ? "KEEP" : "DROP", 0), 0u) << c.name << ": " << row;
+        if (c.kept) EXPECT_LE(iterations, prcg) << c.name << ": the carried history at or under the restored recipe's PR-CG";
+        std::cout << "[gdm history] " << c.name << ": PR-CG " << prcg << ", L-BFGS " << iterations << " iterations, " << row << std::endl;
+    }
+    // THE ATOM: O (open-shell triplet), LDA, Gaussian pool; warm by its radial mesh 30 -> 120.
+    auto atomOpts=[](int nR)
+    {
+        RunOptions o{.model=Model::LDA, .accelerator=Type::Ladder, .atom={.type=AtomType::Gaussian}};
+        qcMesh::MeshParams m=kAtomMeshDefault; m.nRadial=nR; o.quadratureMesh=m;
+        o.accuracy.eps=0.0;
+        return o;
+    };
+    const std::string file=scratch.File("history_atom.h5");
+    { auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(8, 0, atomOpts(30))).TakeValue(); ASSERT_TRUE(calc->Converge()); calc->SaveState(file); }
+    size_t iterations=0;
+    {
+        report::Run r("gdm history O atom");
+        auto R=AtomCalculation::Restart(file, AtomSetup::Resolve(8, 0, atomOpts(120), lbfgs));
+        ASSERT_TRUE(R) << R.Error().details;
+        ASSERT_TRUE((*R)->IsConverged());
+        iterations=(*R)->IterationCount();
+    }
+    std::filesystem::remove(file);
+    const std::string row=historyRow("gdm history O atom");
+    EXPECT_EQ(row.rfind("KEEP", 0), 0u) << row;
+    EXPECT_LE(iterations, 4u) << "the O atom, radial 30 -> 120: the carried history meets PR-CG's warm budget";
+    std::cout << "[gdm history] O atom radial 30->120: " << iterations << " iterations, " << row << std::endl;
+}
+
 // A PREPARED RESTART ARMED AT kT 0, THEN A SMEARED CONVERGE (OpenWork §3H, lane B 2026-12-16).  An atom's or a molecule's PrepareRestart
 // arms the Ladder's GDM rung at ITS params' kT (an exact resume at kT 0), and the first stage then runs on that prepared graph without
 // comparing kT: through the C++ facade, PrepareRestart's default params ({}: kT 0) under a smeared setup, or a schedule whose stage 0 is

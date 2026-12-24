@@ -54,6 +54,7 @@ digraph libraries {
   "qcRadial_BS" -> "qcBasisSet";
   "qcResponse" -> "qcWaveFunction";
   "qcSCFAccelerator" -> "qcLASolver";
+  "qcSCFAccelerator" -> "qcState";
   "qcSCFAccelerator" -> "qcStructure";
   "qcState" -> "qcCommon";
   "qcState" -> "qcMath";
@@ -68,5 +69,4 @@ digraph libraries {
   "qchem" -> "qcLattice_BS";
   "qchem" -> "qcOptimize";
   "qchem" -> "qcResponse";
-  "qchem" -> "qcState";
 }

@@ -22,29 +22,24 @@ import qchem.Blaze;
 export namespace qchem::SCFAccelerators
 {
 
-//! \brief ONE block's tangent vector: an ambient (n x nocc) matrix at the block's current point, real OR complex (the block's
-//! scalar).  A one-of-N record (CLAUDE.md V-ONE-OF-N): exactly one realization is populated -- an empty matrix of the populated
-//! kind is a PASSIVE block (no occupied-virtual pair).  Its own clients (the GDM block that made it) read it through \c As<T>(),
-//! which THROWS on a mismatch; everyone above them (the direction models) uses only the space's Dot / Axpy.
-struct BlockTangent
-{
-    mat_t<double> real;
-    mat_t<dcmplx> cplx;
-    bool          isComplex=false;
-    BlockTangent() {}
-    explicit BlockTangent(mat_t<double> m) : real(std::move(m)) {}
-    explicit BlockTangent(mat_t<dcmplx> m) : cplx(std::move(m)), isComplex(true) {}
-    template <class T> const mat_t<T>& As() const;
-};
-template <> inline const mat_t<double>& BlockTangent::As<double>() const
-{ if (isComplex)  throw std::logic_error("BlockTangent: a complex block's tangent read as real");  return real; }
-template <> inline const mat_t<dcmplx>& BlockTangent::As<dcmplx>() const
-{ if (!isComplex) throw std::logic_error("BlockTangent: a real block's tangent read as complex"); return cplx; }
+// BlockTangent (one block's tangent vector) lives in qchem.SCFAccelerator: the saved GDM history (GDMHistory) carries it.
 
 //! The Grassmann metric of one block, Re Tr(A^H B); 0 for a passive block (both empty).  Throws on a real/complex mismatch.
 double Dot (const BlockTangent&, const BlockTangent&);
 //! y += a x (the same realization; an empty y takes the shape of x).
 void   Axpy(BlockTangent& y, double a, const BlockTangent& x);
+
+//! \brief CARRY a tangent stored against occupied frame \a Yold to the frame \a Ynew AT THE SAME DENSITY (a restore: the run starts
+//! at the saved D, so span Ynew = span Yold up to the move or grid change the restore made).  Ambient tangents at a point are
+//! X = Cvir A with columns labelled by the frame's occupied orbitals, so a change of occupied frame Ynew = Yold U relabels them,
+//! X U with U = Yold^H Ynew, and what leaks into the new occupied span (a moved or re-gridded run's frames differ to first order)
+//! is projected out: (1 - Ynew Ynew^H) X Yold^H Ynew.  Exact for a pure rotation of the frame.  Every matrix is n x nocc.
+template <class T> mat_t<T> CarryToFrame(const mat_t<T>& X, const mat_t<T>& Yold, const mat_t<T>& Ynew)
+{
+    mat_t<T> r = X*mat_t<T>(blazem::ctrans(Yold)*Ynew);
+    r -= Ynew*mat_t<T>(blazem::ctrans(Ynew)*r);
+    return r;
+}
 
 //! A tangent vector of a SPACE: one BlockTangent per block the space covers, in the space's block order.
 using Tangent = std::vector<BlockTangent>;
@@ -69,6 +64,12 @@ public:
     virtual Tangent Transport(const Tangent&) const=0;           //!< carry a vector stored at the LAST point to this one
     virtual Tangent LastStep() const=0;                          //!< the step actually committed (trust cap applied), carried here
     virtual void    SetDirection(const Tangent& d)=0;            //!< hand each block its part of d; line-search t = 1 is d itself
+    //! This point's pseudo-canonical occupied orbitals per block (the orthonormal basis; EMPTY for a passive block): the frame a stored
+    //! tangent is expressed against, saved with the history (\c GDMHistory).
+    virtual Tangent OccupiedFrame() const=0;
+    //! \brief A tangent \a x stored at a point whose frame was \a frame, carried to THIS point at the same density (a restore):
+    //! \c CarryToFrame per block.  Not a parallel transport: no geodesic connects the two runs, only the shared density.
+    virtual Tangent CarryFrom(const Tangent& x, const Tangent& frame) const=0;
     //! The inner product of THIS space: the sum of its blocks' Grassmann metrics.  Virtual so a space may change the metric.
     virtual double  Dot (const Tangent&, const Tangent&) const;
     virtual void    Axpy(Tangent& y, double a, const Tangent& x) const;
@@ -86,6 +87,17 @@ public:
     //! Drop the history: the next Step is the preconditioned steepest-descent model step.
     virtual void        Reset()=0;
     virtual std::string Name() const=0;
+    //! What a model has LEARNED, for a state file: its stored pairs at the point it last stepped, with that point's frame.
+    struct History
+    {
+        std::vector<double>  rho;     //!< 1/<s,y> per pair, oldest first
+        std::vector<Tangent> s, y;
+        Tangent              frame;   //!< the space's \c OccupiedFrame where the pairs were last formed
+    };
+    //! EMPTY for a model that keeps no curvature (PR-CG), or holds no pair yet.
+    virtual std::optional<History> MakeHistory() const {return std::nullopt;}
+    //! Start the next FRESH step from \a h, carried onto that step's space (\c CarryFrom).  FALSE: this model keeps no such history.
+    virtual bool Adopt(History /*h*/) {return false;}
 };
 using GDM_ModelFactory = std::function<std::unique_ptr<GDM_DirectionModel>()>;
 
@@ -117,8 +129,12 @@ public:
     virtual void        Reset();
     virtual std::string Name() const;
     size_t              Pairs() const {return itsS.size();}   //!< stored (s,y) pairs (the unit tests read it)
+    virtual std::optional<History> MakeHistory() const;
+    virtual bool        Adopt(History h);
 private:
     size_t              itsDepth;
+    Tangent             itsFrame;                //the space's frame where the pairs were last formed (MakeHistory)
+    std::optional<History> itsAdopted;          //a saved history the next fresh Step carries in (Adopt)
     bool                itsHave=false;
     Tangent             itsGprev;                //the gradient at the last point
     std::deque<Tangent> itsS, itsY;              //newest at the back

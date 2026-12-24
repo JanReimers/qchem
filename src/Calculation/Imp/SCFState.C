@@ -4,6 +4,7 @@ module qchem.SCFState;
 import std.compat;
 
 import qchem.StateSink.HDF5;   // the saved-state file: the HDF5 driver of the StateSink faces (doc/StateSinkDesign.md step 1)
+import qchem.SCFAccelerator.GDMHistoryState;   // the GDM history saves and loads itself (the /gdmHistory scope, format 2.1)
 import qchem.BasisSet.AoLMultipletSource;    // the orbital LMultiplets (the basis half of the fingerprint)
 import qchem.Blaze;                     // blazem::eigen (the Löwdin carry's S^{±1/2})
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
@@ -11,7 +12,7 @@ import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-
 namespace qchem
 {
 
-static const char* kFormat          = "qchem-state 2.0";         //!< 2.0 (2026-11-09): every kind; + kind, irrep, S
+static const char* kFormat          = "qchem-state 2.1";         //!< 2.0 (2026-11-09): every kind; + kind, irrep, S.  2.1 (2026-12-23): + /gdmHistory (optional)
 static const char* kFormatMajor     = "qchem-state 2";           //!< every 2.x is read: a minor version only ADDS optional fields
 static const char* kSolidFormatMajor= "qchem-solid-state 1";     //!< the solid's 1.x (1.0, 1.1): read as kind "solid"
 
@@ -499,7 +500,7 @@ std::string UTCNow()
 } //anonymous namespace
 
 void WriteState(const std::string& path, const std::string& kind, const StateFingerprint& fp, const StateSummary& sum,
-                const std::vector<StateBlock>& blocks)
+                const std::vector<StateBlock>& blocks, const std::optional<SCFAccelerators::GDMHistory>& gdm)
 {
     const std::string tmp=path+".tmp";
     {
@@ -536,6 +537,7 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
             else if (const auto* co=Typed<dcmplx>(r); co && r.cplx) { WriteOrbitals(*g, *co, r.n()); WriteOverlap<dcmplx>(*g, r); }
             else throw std::logic_error("WriteState: block "+std::to_string(b)+"'s orbitals are not of its basis block's scalar");
         }
+        if (gdm && !gdm->spaces.empty()) SCFAccelerators::Save(*gdm, *f.Open("gdmHistory"));
     }   // every scope, then the file, closes here (the file flushes on close)
     std::filesystem::rename(tmp, path);   // atomic on one filesystem: the previous state survives a crash above
 }
@@ -588,6 +590,7 @@ void RecordOnlyLegacy(StateFingerprint& fp)
             if (auto it=fp.refuseStr.find(k); it!=fp.refuseStr.end()) { fp.recordStr[k]=std::move(it->second); fp.refuseStr.erase(it); }
 }
 bool IsVersionOf(const std::string& fmt, const std::string& major) {return fmt==major || fmt.rfind(major+".",0)==0;}
+
 } //anonymous namespace
 
 Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
@@ -665,6 +668,7 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
         }
         st.blocks.push_back(std::move(sb));
     }
+    if (f.Has("gdmHistory")) st.gdmHistory=SCFAccelerators::LoadGDMHistory(*f.Open("gdmHistory"));   // 2.1 on
     if (st.fingerprint.refuseNum.count("blocks.n") && st.fingerprint.refuseNum["blocks.n"].size()!=st.blocks.size())
         throw std::runtime_error("ReadState ("+path+"): the fingerprint lists "
                                  +std::to_string(st.fingerprint.refuseNum["blocks.n"].size())+" blocks, the file holds "
