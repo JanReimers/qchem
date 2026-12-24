@@ -404,6 +404,18 @@ the fit in one step would also move the PP faces, the fit factories and the cach
 - **THE END STATE (S4c, or inside S6): the ladder moves onto the fit**, as the plan below describes.  The thin block then dissolves and
   the core IS the per-point orbital basis; `DensityGrid()` goes.  Not dropped, only re-staged.
 
+**S4b AS BUILT (lane S, 6c2a5afc4 on b32cfce0c, 2026-12-23).**  `GPW_OrbitalCore` (module `qchem.BasisSet.Gaussian.Lattice.GPW_OrbitalCore`)
+holds (molecular basis, cell, k, home-only) and builds S and T once (`call_once`), nuclear / local-PP short / KB per content key (the
+sites' Z and positions, the closed-Gaussian numbers, V̄), each slot behind a member mutex; the KB analytic code moved over verbatim.
+`GPW_OrbitalCores` is the point's set (`Identity` = the molecular basis's serial + cell + k + mode), carried in `GPWParams::cores` and in
+`SolidCalculation::Imp::cores` (reset with `mol`, handed to CompareAtFixedD's references over the run's molecular basis and to the band
+path).  `GPW_Evaluator` takes the core (or makes its own) and REFUSES one that does not serve its functions; S / T / nuclear / short / KB
+forward to it.  The non-Gaussian fallbacks (the grid sweep for short, the KB mesh quadrature) read the ladder and stay on the block,
+uncached.  The ledger buckets keep their names.  `PilotCost` reports `orbitalCoreBuilds` / `orbitalCoreAsks` / `kbBuilds`.  Gates:
+`GPW_Force.ABlockOverTheRunsMolecularBasisReadsTheRunsTablesFromThePointsCore` (two balls, one core, S / KB / short bit-identical to an
+own core's), `GPW_Force.AnOrbitalCoreServesOnlyItsOwnFunctions`, `GPW_Si.Γ_PilotBuildsEachOrbitalCoreOnce` (Si Γ: 1 core for 4 asks, KB
+and short once each in the ledger).  Sweep: short 2739/2739, 0 movers vs land151; panel|periodic 33/33.
+
 *S4b: one orbital basis per point; the collocation per recipe.*  No protected-hub change.
 - THE CRUX: today a GPW Bloch block's `GPW_Evaluator` holds the ladder from its constructor (`Imp/GPW_Evaluator.C:105-211`: density
   grid, field sharpness, the XC feeds, V_long's levels), so a reference at another raster needs a NEW orbital block, and with it new
