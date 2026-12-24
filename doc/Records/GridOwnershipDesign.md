@@ -541,6 +541,10 @@ twin `GPW_Si.Γ_PilotBuildsEachOrbitalCoreOnce` becomes "builds each block once"
     `lane-h-lroute-b1c88df6d`) four move: `GPW_NaF.Γ_Imp_eqExactResume_Panel` and `…eqColdStart_Panel` +1.9e-7 Ha, 38 -> 37 iterations;
     `GPW_Si.Γ_U_LMult_Ladder_LinearResponseUIsAFixedPoint_Panel` 19 -> 21 iterations; one MnO2 panel case +1e-10 Ha.  Not attributed:
     the baseline differs from this run in box (`-march=native`), glibc and branch, while the short tier on this code moved nothing.
+    ATTRIBUTED (controller, 2026-12-24): against same-box panels without S4c this log moves 0 of 31 (lane A gdmhistory2 on main
+    2433b1f3e, after the glibc upgrade; lane B step 1 s1m, before it; gdmdefault3, 23 Dec) and 1 of 31 against lane B step 2 s2m (the
+    MnO2 refused-first-iterate case at 1e-10 Ha, lane B's own mover).  The four come from the cloud baseline, not from S4c.  Step 3's
+    panel is judged against a same-box log.
     Logs: `~/Code/qchem6-runs/sweeps/LastTest.{short.laneS-S4c,panel.laneS-S4c}.log`.
 
 *S4c step 3 as built (lane S, 2026-12-24, branch lane-s-gridS4c3 on steps 1+2).*
