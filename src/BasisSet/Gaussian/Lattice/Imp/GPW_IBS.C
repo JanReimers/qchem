@@ -21,13 +21,12 @@ namespace qchem::BasisSet::Gaussian
 template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
                  std::shared_ptr<const Real_BS> mol, std::shared_ptr<const GpwRasterLadder> ladder,
                  std::shared_ptr<const LatticeScreener> screener, std::shared_ptr<const StreamFold> streamFold, CellImages images,
-                 std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol, std::shared_ptr<SeparablePPStore> kbStore,
+                 std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol, std::shared_ptr<const GPW_OrbitalCore> core,
                  std::shared_ptr<LocalPPLongStore> longStore)
     : ::qchem::BasisSet::IrrepBasisSetImp<T>(irrep, cache)
     // irrep IS k; IsReal() = the exact TRIM fact (doc/RealComplexPlan.md Step 1); group = what the evaluator's T1 {G} fold asks
     , GPW_Evaluator(std::move(mol), cell, std::move(meshMaker), std::move(ladder), Symmetry::Lattice_3D::Getk(irrep), irrep->IsReal(),
-                    images==CellImages::HomeCellOnly, std::move(group), tol, std::move(screener), std::move(streamFold))
-    , itsKBStore(std::move(kbStore))
+                    images==CellImages::HomeCellOnly, std::move(group), tol, std::move(screener), std::move(streamFold), std::move(core))
     , itsLongStore(std::move(longStore))
 {}
 
@@ -156,11 +155,10 @@ template <class T> hmat_t<T> tGPW_IBS<T>::MakeSpeciesFieldMatrix(const Structure
     }
 }
 
-template <class T> std::shared_ptr<const SeparablePPStore::Channels> tGPW_IBS<T>::KBChannels(const Structure* cl, const SpeciesProjectorSet_R& sep) const
+template <class T> std::shared_ptr<const GPW_OrbitalCore::Channels> tGPW_IBS<T>::KBChannels(const Structure* cl, const SpeciesProjectorSet_R& sep) const
 {
-    auto build=[&]{return GPW_Evaluator::MakeSeparablePPByL(cl, sep);};
-    if (!itsKBStore) return std::make_shared<const SeparablePPStore::Channels>(build());
-    return itsKBStore->Get({ImageSource().Serial(), StoreLabel()}, this->GetNumFunctions(), build);
+    if (const auto* gsep=dynamic_cast<const SpeciesProjectorSet_Gaussian*>(&sep)) return GPW_Evaluator::Core().KBChannels(cl, sep, *gsep);   // shared, no copy
+    return std::make_shared<const GPW_OrbitalCore::Channels>(GPW_Evaluator::MakeSeparablePPByL(cl, sep));          // the mesh fallback
 }
 
 template <class T> std::string tGPW_IBS<T>::StoreLabel() const
