@@ -15,7 +15,7 @@
 // the field's sharpness, the routing tolerance, the screener and the sites.  Two bases on different density balls whose V_long levels
 // coincide share one matrix; any difference in what the gather reads gives another key.
 //
-// SCOPE IS THE CALLER'S CONTRACT, as for the orbital cores (\c GPW_OrbitalCores): the facade makes ONE store per geometry point (BuildPoint) and hands it to
+// SCOPE IS THE CALLER'S CONTRACT, as for the point's blocks (\c Lattice::GPW_PointBlocks): the facade makes ONE store per geometry point (BuildPoint) and hands it to
 // the run's basis and to the references that keep the run's molecular basis at the run's geometry, never to one that remade the molecular
 // basis or moved the atoms (the egg-box).  The key adds the molecular basis's serial, so a basis over another molecular basis can only MISS.
 module;

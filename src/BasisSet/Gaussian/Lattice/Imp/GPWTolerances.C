@@ -48,6 +48,16 @@ std::string GPWTolerances::KeyFragment() const
     return k;
 }
 
+GPWTolerances GPWTolerances::PairLoopPart() const
+{
+    GPWTolerances t=*this;
+    const GPWTolerances d{};
+    t.vlocEps=d.vlocEps; t.vlocEpsRigorous=d.vlocEpsRigorous; t.vlocRoutingEta=d.vlocRoutingEta;
+    t.rungGateC=d.rungGateC; t.relFieldSharp=d.relFieldSharp; t.mgridEcuts=d.mgridEcuts; t.levelCube=d.levelCube;
+    t.rasterX=d.rasterX; t.vlocRasterX=d.vlocRasterX; t.xcRasterX=d.xcRasterX; t.xcRungFeed=d.xcRungFeed;
+    return t;
+}
+
 double SpectralReach(double p, int L, double eps)
 {
     if (!(p>0.0)) throw std::invalid_argument("SpectralReach: the pair exponent must be > 0 (got "+std::to_string(p)+")");

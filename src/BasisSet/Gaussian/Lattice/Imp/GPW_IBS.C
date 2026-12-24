@@ -44,12 +44,11 @@ template <class F> std::string TransitionKey(const char* tag, const F& c)
 template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
                  std::shared_ptr<const Real_BS> mol, GpwFallbackRaster fallback,
                  std::shared_ptr<const LatticeScreener> screener, std::shared_ptr<const StreamFold> streamFold, CellImages images,
-                 std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol, std::shared_ptr<const GPW_OrbitalCore> core,
-                 std::shared_ptr<LocalPPLongStore> longStore)
+                 std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol, std::shared_ptr<LocalPPLongStore> longStore)
     : ::qchem::BasisSet::IrrepBasisSetImp<T>(irrep, cache)
     // irrep IS k; IsReal() = the exact TRIM fact (doc/RealComplexPlan.md Step 1); group = what the evaluator's T1 {G} fold asks
     , GPW_Evaluator(std::move(mol), cell, std::move(meshMaker), std::move(fallback), Symmetry::Lattice_3D::Getk(irrep), irrep->IsReal(),
-                    images==CellImages::HomeCellOnly, std::move(group), tol, std::move(screener), std::move(streamFold), std::move(core))
+                    images==CellImages::HomeCellOnly, std::move(group), tol, std::move(screener), std::move(streamFold))
     , itsLongStore(std::move(longStore))
 {}
 

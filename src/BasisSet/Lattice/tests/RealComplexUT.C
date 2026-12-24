@@ -67,9 +67,9 @@ TEST(RealComplexBasisSlot, MixedChildrenAggregateAndTypedViewsWork)
     EXPECT_FALSE(irreps[1].sym->IsReal());   // (1/4,0,0) is not
 
     // The typed child view exposes each block with its OWN scalar.
-    EXPECT_NE(std::get_if<std::unique_ptr<Orbital_1E_IBS<double>>>(&bs.GetChild(0)), nullptr);
-    EXPECT_NE(std::get_if<std::unique_ptr<Orbital_1E_IBS<dcmplx>>>(&bs.GetChild(1)), nullptr);
-    EXPECT_TRUE (std::get<std::unique_ptr<Orbital_1E_IBS<double>>>(bs.GetChild(0))->IsReal());
+    EXPECT_NE(std::get_if<std::shared_ptr<Orbital_1E_IBS<double>>>(&bs.GetChild(0)), nullptr);
+    EXPECT_NE(std::get_if<std::shared_ptr<Orbital_1E_IBS<dcmplx>>>(&bs.GetChild(1)), nullptr);
+    EXPECT_TRUE (std::get<std::shared_ptr<Orbital_1E_IBS<double>>>(bs.GetChild(0))->IsReal());
 
     // The face's SAME-SCALAR view: the complex child is reachable, the real child throws LOUDLY (the
     // 3c contract -- nothing on a shipped path builds a mixed set until the consumers are per-block).

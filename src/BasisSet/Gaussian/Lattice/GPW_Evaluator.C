@@ -27,7 +27,7 @@ export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // the typed tole
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;    // GpwRasterLadder: the density grid + its levels, shared by every block (V-BS-RASTER)
 export import qchem.BasisSet.PlaneWave.Evaluators; // PlaneWave::PW_Grid_Evaluator + RasterFields
                                                        // (re-exported: RasterFields is a public knob; the raster itself is GPWTolerances::rasterX, C2 step 3)
-export import qchem.BasisSet.Gaussian.Lattice.GPW_OrbitalCore;   // the orbital half: the grid-free tables, shared per point (S4b)
+export import qchem.BasisSet.Gaussian.Lattice.GPW_OrbitalCore;   // the block's grid-free tables (S4b; the block owns them since S4c step 4)
 export import qchem.BasisSet.Gaussian.Lattice.LocalPPLongStore;   // the point's shared V_loc long matrices (MakeLocalPPLong's store)
 export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;   // LatticeScreener + MakeLatticeScreener: the ctor's injected screener (V-SCREENER-ON-BASIS)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;       // Gaussian::LatticeSum1E (the periodic-1E capability we call)
@@ -98,11 +98,7 @@ public:
                   std::shared_ptr<const Gaussian::LatticeScreener> screener,
                   //! the T3 stream fold this block collocates under: built by the factory for an imposed Γ-only run
                   //! (\c StreamFoldable::MakeStreamFold), null = a free run (OOD-SOLID V-SYMOPS-ON-BASIS: it was state armed onto the shared basis)
-                  std::shared_ptr<const Gaussian::StreamFold> streamFold,
-                  //! the ORBITAL CORE these functions' grid-free tables live on (\c GPW_OrbitalCore, GridOwnershipDesign S4b): the point's,
-                  //! shared by every per-ladder block over the same k-block; null = this block makes its own.  A core over other functions
-                  //! (another molecular basis, cell, k or mode) THROWS.
-                  std::shared_ptr<const GPW_OrbitalCore> core = nullptr);
+                  std::shared_ptr<const Gaussian::StreamFold> streamFold);
     //! Polymorphic (reached by the Lattice::*_IBS mixins' Cast() cross-cast); out of line as the key function.
     virtual ~GPW_Evaluator();
 
@@ -298,8 +294,6 @@ public:
     //     memoised (every transition density is new).  \a dD is bra x ket; \a q fractional. ---
     //! The identity of the AO set these Bloch functions are built over (the molecular block + the cell).
     std::string TransitionID() const;
-    //! Was my ladder built for a raw XC feed (any \c XCRungFeed but \c None)?  The face \c RasterPairCollocation::XCReadsRawRaster.
-    bool FeedsRawXC() const {return itsTol.xcRungFeed!=XCRungFeed::None;}
     //! \f$\delta V_H(G+q)\f$ on \a grid's ball: collocate the periodic part per level, FFT, nested combine,
     //! \f$4\pi/|G+q|^2\f$ (G = 0 kept iff q != 0).
     ΔGq_Map       TransitionRepulsionField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid, const GpwRasterLadder& ladder,
@@ -313,8 +307,8 @@ public:
     //! Its exact transpose for a periodic \a v on the raster.
     mat_t<dcmplx> TransitionRawAdjoint    (const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid, const GpwRasterLadder& ladder,
                                            const cvec_t& v, const rvec3_t& q) const;
-    //! The orbital core my grid-free tables live on (S4b).  CLIENT: the block (\c tGPW_IBS::KBChannels hands its shared channels out without a
-    //! copy) and the census gates; the core is the point's, so a reference over the same k-block answers the SAME object.
+    //! My grid-free tables (S4b; owned by this block since S4c step 4).  CLIENT: the block (\c tGPW_IBS::KBChannels hands its shared channels
+    //! out without a copy) and the point's block set's census (\c Lattice::GPW_PointBlocks::KBBuilds).
     const GPW_OrbitalCore& Core() const [[clang::lifetimebound]] {return *itsCore;}
 
 private:
@@ -368,13 +362,13 @@ private:
                                                           //!< can re-orient a non-cubic (FCC) primitive cell and
                                                           //!< silently shift every collocation box)
     size_t                              itsN   = 0;       //!< number of Gaussian orbitals
-    GPWTolerances itsTol;          //!< vlocEps / localPPRelCutoff / relFieldSharp / mgridEcuts, injected at construction
+    GPWTolerances itsTol;          //!< the PAIR-LOOP part of the run's tolerances (\c GPWTolerances::PairLoopPart, S4c step 4): raster fields are the fit's ladder's
     std::shared_ptr<const qcMesh::MeshMaker> itsMeshMaker;   //!< builds the PP fallback quadrature over itsCell (V-MESH-FACTORY §4.4)
     GpwFallbackRaster itsFallback;   //!< the rules of the one raster I own (a non-Gaussian PP's fallbacks, D2 (a); S4c step 3)
     //! The fallback ladder, built on first use from fixed inputs (the cell, the basis, \c itsFallback): a pure function, so cached forever.
     mutable std::shared_ptr<const GpwRasterLadder> itsFallbackLadder;
     qchem::LazyLock                                itsFallbackLock;   //!< \c FallbackLevels is reached from k-block workers
-    std::shared_ptr<const GPW_OrbitalCore> itsCore;   //!< the grid-free tables (S, T, nuclear, local-PP short, KB), shared per point (S4b)
+    std::unique_ptr<const GPW_OrbitalCore> itsCore;   //!< my grid-free tables (S, T, nuclear, local-PP short, KB), built once each (S4b, S4c step 4)
     // (No field-sharpness floor or density grid here since S4c step 3: both are the fit's ladder's, read off the levels a closure is built on,
     //  \c RasterLevels::relFieldSharp.)
     // NO hand-rolled tensor cache: the collocation tensor is a stateless build; the FRAMEWORK caches it

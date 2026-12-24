@@ -95,7 +95,6 @@ public:
     //! the ground-state tensors; the evaluator is complex internally, so both block scalars answer.
     //!@{
     virtual std::string TransitionBasisID() const override {return GPW_Evaluator::TransitionID();}
-    virtual bool XCReadsRawRaster() const override {return GPW_Evaluator::FeedsRawXC();}   // RasterPairCollocation: the setup's feed decision
     virtual ΔGq_Map TransitionRepulsion(const cFIT_CD_ABS& c, const Transition_DFT_IBS& bra,
                                         const mat_t<dcmplx>& dD, const rvec3_t& q) const override;
     virtual mat_t<dcmplx> TransitionPotential(const cFIT_CD_ABS& c, const Transition_DFT_IBS& bra,
@@ -162,7 +161,6 @@ public:
             CellImages images = CellImages::Periodic,
             std::shared_ptr<const Symmetry::StarGroup> group = nullptr,   //!< the imposed density group the T1 {G}-star fold asks (null = {E})
             const GPWTolerances& tol = {},                                //!< the typed numerical tolerances (D-ENV step 5)
-            std::shared_ptr<const GPW_OrbitalCore> core = nullptr,        //!< the point's orbital core for this k-block (\c GPWParams::cores, S4b); null = own
             std::shared_ptr<LocalPPLongStore> longStore = nullptr);       //!< the point's shared V_loc long matrices (\c GPWParams::longStore); null = own
 
     //! \brief A block built BARE (the unit tests): its fallback raster rules from \a grids, \a cutoffFactor, \a ladderFactor and

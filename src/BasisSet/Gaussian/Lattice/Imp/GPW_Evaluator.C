@@ -108,15 +108,14 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
                              std::shared_ptr<const qcMesh::MeshMaker> meshMaker, GpwFallbackRaster fallback, const rvec3_t& kFrac, bool kIsReal, bool homeCellOnly,
                              std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol,
                              std::shared_ptr<const Gaussian::LatticeScreener> screener,
-                             std::shared_ptr<const Gaussian::StreamFold> streamFold,
-                             std::shared_ptr<const GPW_OrbitalCore> core)
+                             std::shared_ptr<const Gaussian::StreamFold> streamFold)
     : itsGroup(group ? std::move(group) : std::make_shared<const Symmetry::StarGroup>())
     , itsMol(std::move(mol))
     , itsHomeOnly(homeCellOnly)
     , itsk(kFrac)
     , itsTRIM(kIsReal)
     , itsCell(cell)
-    , itsTol(tol)
+    , itsTol(tol.PairLoopPart())   // the tol= split (S4c step 4): the raster fields are the fit's ladder's, never the block's
     , itsMeshMaker(std::move(meshMaker))
     , itsFallback(std::move(fallback))
 {
@@ -127,11 +126,8 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
     if (!only) throw std::runtime_error("GPW_Evaluator: no orbital block in the molecular basis");
     itsOrb=only;
     itsN  =itsOrb->GetNumFunctions();
-    // THE ORBITAL CORE (GridOwnershipDesign S4b): the point's, handed in by the factory and shared by every block over these functions, or
-    // this block's own.  A core over other functions is a wiring error.
-    itsCore = core ? std::move(core) : std::make_shared<const GPW_OrbitalCore>(itsMol, cell, kFrac, kIsReal, homeCellOnly);
-    if (!itsCore->Serves(*itsMol, cell, kFrac, homeCellOnly))
-        throw std::invalid_argument("GPW_Evaluator: the orbital core handed in serves other functions (another molecular basis, cell, k or mode)");
+    // MY GRID-FREE TABLES (GridOwnershipDesign S4b; S4c step 4: the block owns them, and the point's blocks are what is shared).
+    itsCore = std::make_unique<const GPW_OrbitalCore>(itsMol, cell, kFrac, kIsReal, homeCellOnly);
 
     // THE COLLOCATION TOLERANCE POLICY (doc/OldPlans/ScreeningPlan.md §7), chosen by the run's setup and injected (V-SCREENER-ON-BASIS).
     // It must sit at the molecular side's own collocation floor, which is also what the box task list is enumerated at -- both walks
@@ -246,9 +242,9 @@ Gaussian::LatticeSum1E::cellphase_t GPW_Evaluator::CellPhase() const
 // PairProjection<dcmplx>.
 void GPW_Evaluator::RequireCompatibleLadder(const GpwRasterLadder& ladder, const char* who) const
 {
-    if (!(ladder.Inputs().tol==itsTol))
-        throw std::invalid_argument(std::string(who)+": the fit's raster ladder was built with tolerances "+ladder.Inputs().tol.Describe()
-                                    +" but the block runs with "+itsTol.Describe()+" (a block at other tolerances is another block; S4c step 3)");
+    if (!(ladder.Inputs().tol.PairLoopPart()==itsTol))
+        throw std::invalid_argument(std::string(who)+": the fit's raster ladder was built with pair-loop tolerances "+ladder.Inputs().tol.PairLoopPart().Describe()
+                                    +" but the block runs with "+itsTol.Describe()+" (a block at other pair-loop tolerances is another block; S4c step 4)");
 }
 std::array<uint64_t,2> GPW_Evaluator::FoldDomain() const {return {itsOrb->Instance().Serial(), 0};}
 
@@ -1379,10 +1375,10 @@ GPW_Evaluator::LongPPAssembly GPW_Evaluator::MakeLongPPAssembly(double beta, con
 {
     if (!ladder.DensityGrid())
         throw std::invalid_argument("GPW_Evaluator: the long-range local PP is sampled on a density raster, and the fit's ladder has none (densityEcut 0)");
-    if (!(ladder.Inputs().tol==itsTol))
-        throw std::logic_error("GPW_Evaluator: the fit's raster ladder was built with tolerances "+ladder.Inputs().tol.Describe()
-                               +", this block's are "+itsTol.Describe()+" (a block at other pair-loop tolerances is another block, S4c)");
-    const double eps=itsTol.vlocEps>0.0 ? itsTol.vlocEps : kVlocEpsNoTarget;   // 0 = derived: the facade writes the target's (GridAccuracy::VlocEps)
+    RequireCompatibleLadder(ladder, "GPW_Evaluator::MakeLongPPAssembly");
+    // V_long's routing tolerance is a RASTER fact (S4c step 4, the tol= split): the fit's ladder's, never the block's.
+    const double stated=ladder.Inputs().tol.vlocEps;
+    const double eps=stated>0.0 ? stated : kVlocEpsNoTarget;   // 0 = derived: the facade writes the target's (GridAccuracy::VlocEps)
     const double lnE=-std::log(eps);
     // The custom ladder (the LADDER's arithmetic, GpwRasterLadder::MakeVlocLongLevels): the density levels + ONE top level at the
     // sharpest pair's harmonic requirement, every level re-sampled at V_long's own raster demand when it exceeds the density's.
@@ -1897,7 +1893,8 @@ std::string GPW_Evaluator::IDFragment() const
          +(itsHomeOnly?"|home":"")
          +(sfold?"|sfold="+std::to_string(sfold):"")
          // No grid or ladder fact (S4c step 3): the block holds none, and every grid-dependent value is keyed by the fit it was built against.
-         // The whole tolerance record stays in the key (its raster fields too): a block at other tolerances is another block.
+         // Only the PAIR-LOOP tolerances (S4c step 4, the tol= split): the block holds no raster field, so a block at other pair-loop
+         // tolerances is another block and one at other raster tolerances is the same block.
          +(itsTol==GPWTolerances{} ? std::string() : "|tol="+itsTol.KeyFragment());   // a non-default tolerance is a different basis for caching
 }
 
