@@ -20,10 +20,16 @@ bool KeepGDMHistory(const GDMHistoryInputs& in)
         why="the state file was saved by a run whose GDM held no L-BFGS pair (format 2.0, PR-CG, or no GDM step), so the restored GDM starts "
             "with no curvature";
     }
-    else if (!in.lbfgs)
+    else if (in.statedPRCG)
     {
-        decided="DROP: the restored stage's GDM runs PR-CG";
-        why="PR-CG keeps no curvature pairs to start from (the stage recipe's direction, or a stated one)";
+        decided="DROP: the restored stage's GDM is stated PR-CG";
+        why="PR-CG keeps no curvature pairs to start from, and a stated direction always wins";
+    }
+    else if (in.statedJoint && in.savedJoint && *in.statedJoint!=*in.savedJoint)
+    {
+        decided="DROP: the stated partition is not the saving run's";
+        why=std::string("the pairs were learned ")+(*in.savedJoint ? "over one space of every block (Joint)" : "block by block (PerBlock)")
+           +", and the run states "+(*in.statedJoint ? "Joint" : "PerBlock")+": the spaces do not map";
     }
     else if (in.kT>0.0)
     {
@@ -42,12 +48,14 @@ bool KeepGDMHistory(const GDMHistoryInputs& in)
         decided="KEEP: "+std::to_string(in.pairs)+" pair(s) of "+in.savedModel+(in.exact ? " (an exact resume)" : " (a warm start)");
         why=(in.maxDisplacement>0.0 ? moved.str()+"; " : std::string())+"same model and basis shape (the fingerprint refused anything else), "
             "so the pairs are carried onto this run's occupied frame and the L-BFGS starts with the saving run's curvature (user ruling 2026-12-23); "
-            "handed over at the first GDM step, and DROPPED there (line '[GDM] saved history DROPPED', report savedHistory) if a block's "
-            "occupied count has changed by then";
+            "so the stage runs L-BFGS (user ruling 2026-12-24, \"Yes, use L-BFGS\"; policy StageGDMDirection); handed over at the first GDM "
+            "step, and DROPPED there (line '[GDM] saved history DROPPED', report savedHistory) if a block's occupied count has changed by "
+            "then: the L-BFGS then starts cold, as a cold stage's does (an electron that moved between blocks puts the stage far from the "
+            "saved answer, the regime L-BFGS was ruled for)";
     }
     Report("RestoredGDMHistory", decided, Verdict::Choose, why, std::nullopt,
            {{"saved",in.saved},{"pairs",(long)in.pairs},{"maxDisplacement",in.maxDisplacement},{"bound",GDMHistoryMoveBound},{"kT",in.kT},
-            {"lbfgs",in.lbfgs},{"kept",keep}});
+            {"statedPRCG",in.statedPRCG},{"kept",keep}});
     return keep;
 }
 
