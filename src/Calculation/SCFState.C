@@ -119,9 +119,9 @@ struct StateBlock
 //! a snapshot's C).  A real block's D, S and C stay \c double from the file (or the snapshot) to the run's density: nothing promotes them
 //! on the way.
 //!
-//! Its OWN clients -- the reader, the snapshot, the carry and the restore checks of this module -- read a realization through \c Of<U>,
+//! Its OWN clients -- the reader, the snapshot, the carry and the restore checks of this module -- read a realization through `Of<U>`,
 //! which THROWS at the other scalar.  Every client above asks through the dispatchers and never tests which one is filled: the size, an
-//! element (\c operator(), exact at either scalar), \c As<U> (a real matrix promotes exactly; a complex one NEVER narrows here -- that
+//! element (\c operator(), exact at either scalar), `As<U>` (a real matrix promotes exactly; a complex one NEVER narrows here -- that
 //! is the restore's realness refusal, \c CheckedBlockDensities), \c Weighted, and the free \c ReTrace / \c BandDensity.
 class SavedMatrix
 {
