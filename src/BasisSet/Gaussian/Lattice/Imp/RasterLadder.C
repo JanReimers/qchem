@@ -151,6 +151,9 @@ RasterLadderSizes GpwRasterLadder::PredictSizes(const UnitCell& cell, const Reso
     size_t nBase=0;
     for (const LevelPlan& l : rules.PlanLevels(recip, L0.ecut, L0.N, nBase)) { z.N.push_back(l.N); z.ecut.push_back(l.ecut); }
     z.rung=rules.RungShapeOf(recip, L0.ecut, L0.N);
+    // The floor the router applies under this plan (the MnD evaluator's level rule, at the reference level and this ladder's field).
+    z.routingFloor=RoutingFieldFloor(z.ecut.front(), RoutingFieldBeta(rules.itsRelFieldSharp, tol.fieldSharp, rules.itsAlphaMax), rules.itsAlphaMax,
+                                     rules.itsRelCutoffSafety);
     return z;
 }
 
@@ -163,7 +166,7 @@ const RasterLevels& GpwRasterLadder::Levels() const
 double GpwRasterLadder::PairCap(double ecut, double ecutRef, bool finest) const
 {
     const double amax=itsAlphaMax;
-    const double beta=itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*amax;   // the relative rule's field floor
+    const double beta=RoutingFieldBeta(itsRelFieldSharp, itsTol.fieldSharp, amax);   // the relative rule's field floor
     const double pmax=std::max(2.0*amax, beta);                                              // the tightest p_eff of any pair
     if (finest) return pmax;
     // The tightest pair the routing can seat on a level of this cutoff: the inverse of its bound.  The ABSOLUTE rule (SpectralReach,
@@ -357,7 +360,7 @@ std::vector<GpwRasterLadder::Decision> GpwRasterLadder::Decisions() const
     // 3. THE PAIR CAPS: which pairs each level serves, as PairCap (the routing's raster rule) answers for each built level -- printed, not
     // restated, so the row stays true when the rule changes.
     {
-        const double beta=itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*amax, pmax=std::max(2.0*amax, beta);
+        const double beta=RoutingFieldBeta(itsRelFieldSharp, itsTol.fieldSharp, amax), pmax=std::max(2.0*amax, beta);
         std::ostringstream caps;
         for (size_t l=0;l<L.ecut.size();l++)
             caps<<(l ? ", " : "")<<num(L.ecut[l])<<" Ha: p <= "<<num(PairCap(L.ecut[l], L.ecut[0], l==Lf));
@@ -400,7 +403,7 @@ GpwRasterLadder::SphereTail GpwRasterLadder::DensitySphereTail(double tol) const
     if (!(tol>0.0 && tol<1.0)) throw std::invalid_argument("GpwRasterLadder::DensitySphereTail: tol must lie in (0,1)");
     const RasterLevels& L=Levels();
     const size_t Lf=FinestLevel(L);
-    const double beta = itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*itsAlphaMax;   // DensityRow's field
+    const double beta = RoutingFieldBeta(itsRelFieldSharp, itsTol.fieldSharp, itsAlphaMax);   // DensityRow's field
     SphereTail t;
     t.pPair    =2.0*itsAlphaMax;
     t.pHarmonic=beta>0.0 ? t.pPair*beta/(t.pPair+beta) : t.pPair;
@@ -532,7 +535,7 @@ qchem::report::json VlocLongRow(const RasterLevels& V, double p2, double beta, c
 qchem::report::json DensityRow(const RasterLevels& L, double relFieldSharp, double fieldSharp, double aMax, const UnitCell& cell, double rasterX)
 {
     const size_t Lf=FinestLevel(L);
-    const double beta = relFieldSharp>=0.0 ? relFieldSharp : fieldSharp*aMax;   // the routing field (PairCap's)
+    const double beta = RoutingFieldBeta(relFieldSharp, fieldSharp, aMax);   // the routing field (PairCap's)
     return GridAudit("density collocation (Hartree + XC raster)", 2.0*aMax, beta, L.ecut[Lf], L.N[Lf], cell, rasterX, /*judgeBall*/false);
 }
 }
@@ -568,7 +571,7 @@ void GpwRasterLadder::ReportGrids(const Symmetry::StarGroup* group) const
     // the finest level leaves on the tightest pair, 2 alpha_max -- the ladder's completeness, which the charge calibration owns.
     {
         const double eps=PairRoutingEps(itsTol);
-        const double beta=itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*itsAlphaMax;
+        const double beta=RoutingFieldBeta(itsRelFieldSharp, itsTol.fieldSharp, itsAlphaMax);
         rpt::json rule={ {"bound", "ecut >= SpectralReach(p, L, eps) = 2 p t_L(eps), t_0 = ln(1/eps)"}, {"eps", eps},
                          {"tLOverT0", {{"L2", SpectralReach(1.0, 2, eps)/SpectralReach(1.0, 0, eps)}, {"L4", SpectralReach(1.0, 4, eps)/SpectralReach(1.0, 0, eps)},
                                        {"L6", SpectralReach(1.0, 6, eps)/SpectralReach(1.0, 0, eps)}}},
@@ -588,7 +591,7 @@ void GpwRasterLadder::ReportGrids(const Symmetry::StarGroup* group) const
     rpt::Set("rungGate",     rpt::WithUnits({ {"relCutoffSafety", itsRelCutoffSafety}, {"C", itsTol.rungGateC}, {"ecut", RungGateEcut(itsRelCutoffSafety, itsTol.rungGateC, itsAlphaMax)} },
                                             {{"ecut",{"Ha",6}}}));
     rpt::Set("routing",      itsRelFieldSharp>=0.0 ? "HartreeOnly" : "HartreeXC");   // field-sharpness routing policy
-    rpt::Set("routingBeta",  itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*itsAlphaMax);
+    rpt::Set("routingBeta",  RoutingFieldBeta(itsRelFieldSharp, itsTol.fieldSharp, itsAlphaMax));
     if (!itsGrid) return;                                              // DFT tier off: no grids
     // The {G}-star column (see PrintGrids): star counts per level under the imposed ops, so the fold is VISIBLE in the grids table
     // (nG vs Gstars = the T1 reduction).  The trivial group = no column.
