@@ -7,6 +7,7 @@ module;
 module qchem.SolidCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import qchem.PairRoutingNearNullPolicy;   // policy PairRoutingNearNull: the routing tolerance against the near-null directions (switches a derived route)
+import qchem.QuotientLadderPolicy;        // policy QuotientRange's setup ladder: rebuild a rung finer or refuse, and the fix
 import qchem.ConditioningVerdictPolicy;   // policy ConditioningVerdict: the raster and ball against the near-null directions
 import std.compat;
 import qchem.NanMax;   // NanMax: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
@@ -208,15 +209,7 @@ std::optional<Hamiltonian::TermRangeAudit> AuditTermRanges(const BasisSet::Compl
     }
 }
 
-//! \brief THE SETUP LADDER's step (v2, user ruling 2026-11-27): one RUNG = 2 in the raster exponent x (the alias e^{-x} drops by e^{-2}
-//! = 0.14 per rebuild).  A POLICY step, not a calibration: it trades rebuilds against overshoot, and the ladder stops at the rigorous
-//! x = ln(1/lambda_min) whatever the step.  (beta-MnO2 dense-d, 2026-11-27: x 4 aliased V_long, x 8 was already clean: two rungs.)
-constexpr double kQuotientRasterRung=2.0;
-//! \brief EMPIRICAL: the ladder's STALL test, a named calibration -- a rung must cut the excess by at least this factor to earn the next.
-//! MEASUREMENT RECORD (lane H, 2026-11-27, beta-MnO2 dense-d at the default accuracy, stated vlocEps 1e-3): the first rung (x 4.0 -> 6.0)
-//! cut V_long's excess 48x (2.9e-5 -> 6.1e-7), the next three 1.03x, 1.00x, 1.00x (5.9e-7: the routing tolerance's floor, not the
-//! raster's).  So a rung that is still helping gains tens; one that has stopped gains ~1.  1/2 sits between with a wide margin either way.
-constexpr double kQuotientLadderStall=0.5;
+// The setup ladder's rung, stall calibration and rule live in qchem.QuotientLadderPolicy (lane H 2026-12-23).
 
 //! THE ROLE -> DECK KEY MAP (user ruling 2026-11-27 "Role enum": the library names a raster's role, only this policy layer names keys).
 const char* RasterKeyOf(Hamiltonian::RasterRole r)
@@ -1002,7 +995,8 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             const auto v=policy::JudgePairRoutingNearNull(in, [&](double eps)
             {
                 L3::GPWParams p=base; p.tol.pairRoutingEps=eps;
-                return L3::PredictRasterLadderSizes(lat, itsImp->mol, p).ecut;
+                const auto z=L3::PredictRasterLadderSizes(lat, itsImp->mol, p);
+                return policy::RoutingPlan{z.ecut, z.routingFloor};
             }, [](const policy::PrimitivePairClass& c, double eps){ return BasisSet::Gaussian::SpectralReach(c.p, c.L, eps); });
             const policy::PairRoutingAction act=policy::ActionFor(in, S.recipe.has_value());
             policy::ReportPairRoutingNearNull(in, v, act);
@@ -1066,7 +1060,7 @@ static ChargeDensity::LatticeSummedSet PeriodicA1Set(const RunOptions& o, const 
     // The block is summed over THIS cell's lattice, so a fit space over it forces what the A1 family forces in the cell's frame (T(cell),
     // BasisSet::Forces) -- issued here, where the cell is concrete.
     return {std::make_shared<const BasisSet::Gaussian::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1),
-                                                                          ivec3_t(0,0,0), a1mol, std::move(grids), 0.0),   // no density tier: no raster
+                                                                          ivec3_t(0,0,0), a1mol, std::move(grids)),   // no density tier: no raster
             BasisSet::Forces(Hamiltonian::VxcFit::Auxiliary, Symmetry::Frame{.lattice=cell.GetCellMatrix(), .centre={}}).Value()};
 }
 
@@ -1327,11 +1321,12 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
                                                     RasterDemandOf(stated, outside->raster)) : 0.0;
             const std::string key = onARaster ? RasterKeyOf(outside->raster) : "";
             const bool runChoseRasters = S.rasterSource==SolidSetup::RasterSource::Pilot || S.rasterSource==SolidSetup::RasterSource::Conditioning;
-            const bool stalled = itsImp->quotientLadderExcess && outside->Excess() > kQuotientLadderStall*(*itsImp->quotientLadderExcess);
-            if (onARaster && runChoseRasters && had<xRig && !stalled)
+            const policy::QuotientLadderVerdict step=policy::JudgeQuotientLadder({.excess=outside->Excess(), .onARaster=onARaster,
+                .runChoseRasters=runChoseRasters, .xHad=had, .xCap=xRig, .previousExcess=itsImp->quotientLadderExcess});
+            if (step.action==policy::QuotientLadderAction::Rebuild)
             {
                 itsImp->quotientLadderExcess=outside->Excess();
-                const double x=std::min(xRig, had+kQuotientRasterRung);
+                const double x=step.xNew;
                 std::ostringstream why;
                 why<<outside->label<<" is outside its rigorous range at x "<<had<<" (excess "<<outside->Excess()<<" > eta "
                    <<opts.solid.quotientAllowance<<"): rebuilt one rung finer, "<<key<<" x "<<x<<" (the ladder's cap is the conditioning cap x "
@@ -1351,19 +1346,9 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
                 BuildPoint(std::move(sized), latCopy, mol);
                 return BuildHamiltonian(params);   // the point rebuilt one rung finer: its Hamiltonian, audited again
             }
-            std::ostringstream fix;
-            if (onARaster && !runChoseRasters)
-                fix<<"raise "<<key<<" (stated x "<<had<<"; the ladder's cap is x "<<xRig<<"), or state an accuracy "
-                     "target and let the run choose the rasters";
-            else if (onARaster)
-                fix<<(stalled ? "(the last rung did not halve the excess: the raster is no longer the term's error) " : "")<<"tighten the term's routing tolerances (for V_long solid.tolerances.vlocEps, here "<<opts.solid.tolerances.vlocEps
-                   <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<BasisSet::Gaussian::PairRoutingEps(opts.solid.tolerances)
-                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them): the term is still outside at the ladder's cap x "
-                   <<xRig<<" (lambda_min "<<lmin<<"), so a finer raster does not cure it";
-            else
-                fix<<"trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them), or report the term: its matrix is wrong along the basis's "
-                     "weakest direction";
-            RefuseOutOfRange(*outside, opts.solid.quotientAllowance, fix.str());
+            const std::string fix=policy::QuotientLadderFix(step, {.key=key, .xHad=had, .xCap=xRig, .lambdaMin=lmin,
+                .vlocEps=opts.solid.tolerances.vlocEps, .pairRoutingEps=BasisSet::Gaussian::PairRoutingEps(opts.solid.tolerances)});
+            RefuseOutOfRange(*outside, opts.solid.quotientAllowance, fix);
         }
         itsImp->quotientLadderExcess.reset();   // every term inside: no ladder in progress
     }
@@ -4002,7 +3987,7 @@ SolidCalculation::RasterTermVerdict SolidCalculation::JudgeRasterTerm(const Grid
     // 8.1e-5 at x 8.5, 2.0e-5 at x 12, 2.8e-6 at x 14.2 = ln(1/6.75e-7) -- the first that meets 1e-5; one rung a round from x 4 would have
     // ended at the pilot's round cap short of it.
     v.unstationary = minFD && T.fdΔOcc>*minFD;
-    if (v.unstationary) v.need=std::max(v.need, std::max(xRun+kQuotientRasterRung, xConditioning));
+    if (v.unstationary) v.need=std::max(v.need, std::max(xRun+policy::kQuotientRasterRung, xConditioning));
     return v;
 }
 

@@ -8,6 +8,8 @@ What it holds:
 - exponent sets and the basis files;
 - the lattice route: GPW evaluators, cell images, the lattice screener, lattice sums, the raster ladder, separable PPs.
 
+How a grid cutoff follows from a tolerance and the angular momentum: \ref grid_cutoff_from_epsilon.
+
 What it links: its directory graph (the directory page), and the library graph on \ref libraries.
 
 \dir src/BasisSet/Gaussian

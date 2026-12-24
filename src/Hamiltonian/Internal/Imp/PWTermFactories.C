@@ -26,13 +26,14 @@ std::vector<std::shared_ptr<ExFunctional>> OrDefaultLDA(std::vector<std::shared_
     return xc;
 }
 
-std::vector<cTerm> MakePWPPTerms(const PWTermContext& ctx, const Pseudopotential::LocalPotential& loc, const Pseudopotential::SeparablePotential* nl)
+std::vector<cTerm> MakePWPPTerms(const PWTermContext& ctx, const Pseudopotential::LocalPotential& loc, const Pseudopotential::SeparablePotential* nl,
+                                 std::shared_ptr<const BasisSet::cFIT_CD_ABS> raster)
 {
     // The local-PP RANGE SPLIT is three separate terms, so the term list states the physics and no term has to re-ask at run time what the
     // model is (see the PWTerms.C header).  A future no-local-PP build would simply not call this factory's two Ven_PP_* lines.
     std::vector<cTerm> out;
     out.push_back(cTerm::Of(new Ven_PP_Short(ctx.St(), &loc, ctx.NumElectrons())));   // electron-ion SHORT-range local (+ short G=0, N fixed)
-    out.push_back(cTerm::Of(new Ven_PP_Long (ctx.St(), &loc, ctx.NumElectrons())));   // electron-ion LONG-range core charge (+ long G=0, N fixed)
+    out.push_back(cTerm::Of(new Ven_PP_Long (ctx.St(), &loc, ctx.NumElectrons(), std::move(raster))));   // electron-ion LONG-range core charge (+ long G=0, N fixed)
     if (nl) out.push_back(cTerm::Of(new Ven_PP_NonLocal(ctx.St(), nl)));              // KB projectors -- omitted for a local-only PP
     return out;
 }

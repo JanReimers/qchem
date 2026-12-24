@@ -13,38 +13,60 @@ import qchem.Symmetry.Lattice_3D.SpaceGroup; // DirectOp {W|τ} (the ctor's IBZ 
                                             // (qcMolecule_BS is BasisSet-family, so it may peek at qcBasisSet Internal)
 import qchem.BasisSet.PlaneWave.Evaluators;  // PlaneWave::PW_Grid_Evaluator (the fit basis IS-A one; cross-cast target)
 import qchem.BasisSet.PlaneWave.PlaneWaveFit_IBS;
+import qchem.BasisSet.Gaussian.Lattice.GpwRasterFit;   // GpwRasterFit + CollocationRecipeSource: the fit carries the ladder (S4c)
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::BasisSet::Gaussian
 {
+namespace
+{
+//! The ladder a fit carries (S4c): the block's collocation recipe for an integral against it.  A fit without the face is refused with context.
+template <class F> const GpwRasterLadder& CollocationOf(const F& c)
+{
+    return *RequireFace<CollocationRecipeSource>(c, "GPW_IBS (a collocation against a fit basis)",
+                                                 "the fit basis (a GPW raster fit carrying its ladder, GridOwnershipDesign S4c)").Collocation();
+}
+//! The raster ladder a long-range species-field ask samples on: the one the handed-in fit carries (S4c step 2).  None, or a fit without
+//! the face, is refused.
+const GpwRasterLadder& LongRaster(const IrrepBasisSet_IDs* raster)
+{
+    if (!raster) throw std::invalid_argument("tGPW_IBS: the LONG range of a species field is sampled on the run's density raster, and no raster fit "
+                                             "was handed in (Orbital_PP_IBS::MakeSpeciesFieldMatrix's raster argument; GridOwnershipDesign S4c)");
+    return CollocationOf(*raster);
+}
+//! The transition ladder's cache key: the fit grid's content AND its ladder's identity (one block serves several ladders since S4c step 3).
+template <class F> std::string TransitionKey(const char* tag, const F& c)
+{
+    return std::string(tag)+c.BasisSetID()+"|ladder="+std::to_string(CollocationOf(c).Instance().Serial());
+}
+} //anon
 
 template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
-                 std::shared_ptr<const Real_BS> mol, std::shared_ptr<const GpwRasterLadder> ladder,
+                 std::shared_ptr<const Real_BS> mol, GpwFallbackRaster fallback,
                  std::shared_ptr<const LatticeScreener> screener, std::shared_ptr<const StreamFold> streamFold, CellImages images,
                  std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol, std::shared_ptr<const GPW_OrbitalCore> core,
                  std::shared_ptr<LocalPPLongStore> longStore)
     : ::qchem::BasisSet::IrrepBasisSetImp<T>(irrep, cache)
     // irrep IS k; IsReal() = the exact TRIM fact (doc/RealComplexPlan.md Step 1); group = what the evaluator's T1 {G} fold asks
-    , GPW_Evaluator(std::move(mol), cell, std::move(meshMaker), std::move(ladder), Symmetry::Lattice_3D::Getk(irrep), irrep->IsReal(),
+    , GPW_Evaluator(std::move(mol), cell, std::move(meshMaker), std::move(fallback), Symmetry::Lattice_3D::Getk(irrep), irrep->IsReal(),
                     images==CellImages::HomeCellOnly, std::move(group), tol, std::move(screener), std::move(streamFold), std::move(core))
     , itsLongStore(std::move(longStore))
 {}
 
-// A bare block: its own ladder from the same builder the factory uses, the default screener, then the primary constructor.
+// A bare block: its fallback rules, the default screener, then the primary constructor (no ladder: S4c step 3).
 template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
-                 std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids, double densityEcut, CellImages images,
+                 std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids, CellImages images,
                  double cutoffFactor, double ladderFactor, RasterFields rasterFields, const GPWTolerances& tol)
-    : tGPW_IBS(cache, cell, std::move(meshMaker), irrep, mol,
-              MakeRasterLadder(cell, *mol, {.densityEcut=densityEcut, .cutoffFactor=cutoffFactor, .ladderFactor=ladderFactor,
-                                            .rasterFields=rasterFields, .tol=tol}, std::move(grids)),
+    : tGPW_IBS(cache, cell, std::move(meshMaker), irrep, std::move(mol),
+              GpwFallbackRaster{.grids=std::move(grids), .cutoffFactor=cutoffFactor, .ladderFactor=ladderFactor, .rasterFields=rasterFields},
               MakeLatticeScreener(true, tol.densityEps), nullptr, images, {}, tol)
 {}
 
 // Convenience: build the Bloch irrep from BZ-grid indices and delegate to the bare-block constructor.
 template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const ivec3_t& N, const ivec3_t& kIndex,
-                 std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids, double densityEcut, CellImages images,
+                 std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids, CellImages images,
                  double cutoffFactor, double ladderFactor, RasterFields rasterFields, const GPWTolerances& tol)
-    : tGPW_IBS(cache, cell, std::move(meshMaker), Symmetry::BlochFactory(N,kIndex), std::move(mol), std::move(grids), densityEcut, images, cutoffFactor, ladderFactor, rasterFields, tol)
+    : tGPW_IBS(cache, cell, std::move(meshMaker), Symmetry::BlochFactory(N,kIndex), std::move(mol), std::move(grids), images, cutoffFactor, ladderFactor, rasterFields, tol)
 {}
 
 template <class T> mat_t<T> tGPW_IBS<T>::MakeRepMatrix(const Symmetry::SymOp& g) const
@@ -70,14 +92,14 @@ template <class T> mat_t<dcmplx> tGPW_IBS<T>::OrbitalImage(const Symmetry::SymOp
 }
 
 // THE DFT FIT BASES -- the {G} sets the density (CD) and the XC potential (Vxc) are represented / quadratured on.
-// There is exactly ONE density FFT grid in GPW: GPW_Evaluator::DensityGrid() (== itsFFT_R_G_Grids), the {r}<->{G}
+// There is exactly ONE density FFT grid in GPW: the point's ladder's (GpwRasterLadder::DensityGrid; a block holds none since S4c step 3), the {r}<->{G}
 // FFT pair whose cutoff is densityEcut = cutoffFactor*alpha_max (the ctor's DENSITY-scale policy: cutoffFactor is
 // sized to resolve the orbital PRODUCT exp(-2*alpha_max r^2), NOT a single orbital -- GPW orbitals are analytic
 // Gaussians with no grid at all).  Both fit bases are built over that one grid:
 //
 //   CD  fit basis {G}_rho  (density representation): the density rho = Sum D_ij chi_i chi_j is expanded here, so
 //        {G}_rho must resolve the product 2*alpha_max -- which IS what cutoffFactor calibrates.  {G}_rho =
-//        DensityGrid().  (Under-resolving it aliases rho into large spurious negative lobes -> the XC collapse,
+//        the ladder's DensityGrid().  (Under-resolving it aliases rho into large spurious negative lobes -> the XC collapse,
 //        doc/GPWPlan §0e step 2: F needed ~8*alpha_max for negCharge -9 e -> -0.03 e.)
 //   Vxc fit basis {G}_vxc  (XC quadrature): v_xc(rho) is sampled here.  {G}_vxc = relCutoff * {G}_rho, since the
 //        nonlinearity rho^{4/3} carries more bandwidth than rho.  LDA: relCutoff == 1 (mild) -> {G}_vxc =
@@ -87,49 +109,18 @@ template <class T> mat_t<dcmplx> tGPW_IBS<T>::OrbitalImage(const Symmetry::SymOp
 // So a reader sees BOTH bases here, and for LDA both are the one density grid.  (History: a temporary
 // GPW_CDFIT_SCALE knob that forked a SECOND, denser grid is RETIRED -- resolving the product is cutoffFactor's
 // job, one grid.  doc/GPWPlan §0e step 2.)
-// A STATED FFT raster (S4a, FitRecipe_*::raster.statedFFT) is refused: a GPW fit's raster is its LADDER's answer, sized from the accuracy
-// target or the stated densityEcut, so a stated division count has nothing to state.  A refusal, never ignored.
-static void RefuseStatedRaster(const qcMesh::RasterRecipe& raster, const char* who)
+// The block's own fit factories THROW (GridOwnershipDesign S4c step 3; D1 ruled 2026-12-24, stage 1): a GPW fit is made over the point's
+// ladder, and only the whole set holds one (GPW_BasisSet's overrides of the set-level factories, MakeGpwDensityFit / MakeGpwVxcFit).
+// No production caller asks a block: the set-level factories are overridden, and the sets that forward to a block are other families'.
+template <class T> cFIT_CD_ABS* tGPW_IBS<T>::CreateCDFitBasisSet(const Structure*, const FitRecipe_CD&) const
 {
-    if (raster.statedFFT)
-        throw std::invalid_argument(std::string("tGPW_IBS::")+who+": a stated FFT raster ("+std::to_string(raster.statedFFT->x)+"x"
-                                    +std::to_string(raster.statedFFT->y)+"x"+std::to_string(raster.statedFFT->z)+") is plane-wave only: a GPW "
-                                    "fit's raster is its ladder's.  To fix: leave basis.fftGrid unstated on a Gaussian basis, and state "
-                                    "solid.densityEcut to size the GPW density raster");
+    throw std::logic_error("tGPW_IBS::CreateCDFitBasisSet: a GPW block holds no raster ladder (GridOwnershipDesign S4c step 3).  Ask the whole set "
+                           "(GPW_BasisSet::CreateCDFitBasisSet), or build the fit over the point's ladder (MakeGpwDensityFit)");
 }
-
-template <class T> cFIT_CD_ABS* tGPW_IBS<T>::CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const
+template <class T> cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc&) const
 {
-    RefuseStatedRaster(recipe.raster, "CreateCDFitBasisSet");
-    // {G}_rho = DensityGrid() (cutoffFactor*alpha_max, resolving the density product); no relCutoff on the CD grid.
-    return new PlaneWave::PlaneWaveFit_IBS(std::make_shared<BasisCache>(),   // a fit basis gets its OWN cache from its factory (S3a)
-                                GPW_Evaluator::DensityGrid(), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "densityFit");
-}
-template <class T> cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structure*, const FitRecipe_Vxc& recipe) const
-{
-    // A BLOCK builds only its OWN fitted representation -- here the plane-wave {G} one.  Choosing BETWEEN
-    // representations (delta vs fitted) is the WHOLE-SET factory's job, one level up in tBasisSet, since
-    // the delta basis is a property of the run's quadrature and not of any one Bloch block.
-    // {G}_vxc = relCutoff * {G}_rho.  LDA relCutoff==1 => == DensityGrid(); a GGA's denser grid is not wired yet.
-    // INTERNAL invariant, not a user choice (checked 2026-11-22): no functional returns GridCutoffFactor() > 1 (the base answers 1, a
-    // composite the max of its parts; the GGAs answer 1 too, and the raster GGA (lane S 2026-12-09) runs on this same density raster, as CP2K
-    // does without xc_smooth), so no deck or facade reaches this G-grid factory with a factor above 1.  A functional that raises it must
-    // wire the denser grid here first.  A REFUSAL, not an assert (GridOwnershipDesign S1, 2026-12-21): the factor arrives in the caller's
-    // recipe, and an assert is dead in Release, where a factor above 1 would be silently ignored.
-    RefuseStatedRaster(recipe.raster, "CreateVxcFitBasisSet");
-    if (recipe.raster.cover>1.0)
-        throw std::invalid_argument("tGPW_IBS::CreateVxcFitBasisSet: a GPW Vxc fit is the density ball, and a raster cover of "
-                                    +std::to_string(recipe.raster.cover)+" (a denser Vxc grid, relCutoff > 1) is not wired; state 1");
-    // The SAME basis as CreateCDFitBasisSet's (same {G} ball, same BasisSetID): since 2026-11-09 it stores no crystal ops -- the
-    // run's group star-averages the raster through G_RasterStarField -- so the two instances are identical.
-    // ROLE = "vxcFitGrid", NOT "xcQuadrature" (2026-08-20).  This object is the PLANE-WAVE Vxc fit grid;
-    // whether it is the run's XC QUADRATURE is the Hamiltonian's route decision, which a basis factory
-    // cannot see.  It used to announce itself as "xcQuadrature" unconditionally, so a Becke run printed
-    // `grids.xcQuadrature kind Becke` from the route and then `grids.xcQuadrature kind Uniform` from here
-    // -- the same report key answering the reader's question two different ways on one run.  The route now
-    // owns that key exclusively (Hamiltonians.C, both branches).
-    return new PlaneWave::PlaneWaveFit_IBS(std::make_shared<BasisCache>(),
-                                GPW_Evaluator::DensityGrid(), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "vxcFitGrid");
+    throw std::logic_error("tGPW_IBS::CreateVxcFitBasisSet: a GPW block holds no raster ladder (GridOwnershipDesign S4c step 3).  Ask the whole set "
+                           "(GPW_BasisSet::CreateVxcFitBasisSet), or build the fit over the point's ladder (MakeGpwVxcFit)");
 }
 
 // The species-field integral service: UNCACHED builds (doc/IntegralCacheOwnershipPlan.md S4).  Both matrices are STATIC across
@@ -145,13 +136,17 @@ template <class T> cFIT_SF_ABS* tGPW_IBS<T>::CreateVxcFitBasisSet(const Structur
 // fallback inside MakeLocalPPShort for a field without the closed-Gaussian face).  Full is the plain sweep over the whole field.
 // A basis rebuilt on new rasters rebuilds its SHORT block too; the R-resolved lattice series under it is memoised on the molecular
 // basis's evaluator, which the rebuilt GPW basis shares, so a rebuild costs the per-k phase sum.
-template <class T> hmat_t<T> tGPW_IBS<T>::MakeSpeciesFieldMatrix(const Structure* cl, const SpeciesRadialField& f, FieldRange rng) const
+// THE LONG RANGE READS THE FIT'S LADDER (GridOwnershipDesign S4c step 2): \a raster is the run's density fit, which carries the raster the long
+// range is sampled on.  A long-range ask without one is refused (a GPW block's long range has no analytic route).
+template <class T> hmat_t<T> tGPW_IBS<T>::MakeSpeciesFieldMatrix(const Structure* cl, const SpeciesRadialField& f, FieldRange rng,
+                                                                const IrrepBasisSet_IDs* raster) const
 {
     switch (rng)
     {
-    case FieldRange::Long:  return Lattice::ToScalar<T>(GPW_Evaluator::MakeLocalPPLong (cl, f, itsLongStore.get(), itsLongStore ? StoreLabel() : std::string()));
+    case FieldRange::Long:  return Lattice::ToScalar<T>(GPW_Evaluator::MakeLocalPPLong (cl, f, LongRaster(raster), itsLongStore.get(),
+                                                                                        itsLongStore ? StoreLabel() : std::string()));
     case FieldRange::Short: return Lattice::ToScalar<T>(GPW_Evaluator::MakeLocalPPShort(cl, f));
-    default:                return Lattice::ToScalar<T>(GPW_Evaluator::MakeLocalPP     (cl, f));
+    default:                return Lattice::ToScalar<T>(GPW_Evaluator::MakeLocalPP     (cl, f, LongRaster(raster).Levels()));   // Full holds the long range
     }
 }
 
@@ -200,13 +195,13 @@ template <class V> Outcome<V,AD::NoGradient> Part(const Outcome<Gaussian::Lattic
 } //anon
 
 template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r,
-                                                                                         const PairWeights& w) const
-{return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, w), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
+                                                                                         const IrrepBasisSet_IDs* raster, const PairWeights& w) const
+{return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, r==FieldRange::Long ? &LongRaster(raster) : nullptr, w), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
 template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
 {return Part(GPW_Evaluator::SeparablePPPullback(cl, ps, WidenD<T>(D)), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
 template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r,
-                                                                                     const PairWeights& w) const
-{return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, w, /*virial*/true), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
+                                                                                     const IrrepBasisSet_IDs* raster, const PairWeights& w) const
+{return Part(GPW_Evaluator::LocalPPPullback(cl, f, r, r==FieldRange::Long ? &LongRaster(raster) : nullptr, w, /*virial*/true), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
 {return Part(GPW_Evaluator::SeparablePPPullback(cl, ps, WidenD<T>(D)), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 
@@ -290,19 +285,19 @@ template <class T> hmat_t<T> tGPW_IBS<T>::MakeSetOverlap(const AtomCentredSet& s
 // Hartree/XC term hands us is the one CreateCD/VxcFitBasisSet produced -- a PlaneWave::PlaneWaveFit_IBS, which IS-A
 // PlaneWave::PW_Grid_Evaluator carrying the density-fit {G}/grid policy.  Cross-cast to that grid and build the tensor on
 // it, so we RETURN THE REQUESTED TABLE rather than overriding the caller's fit-grid choice with the block's own
-// (the shared Lattice::Orbital_DFT_IBS mixin dropped \a c).  Bit-identical while the factory wraps DensityGrid();
+// (the shared Lattice::Orbital_DFT_IBS mixin dropped \a c).  The fit carries its ladder (S4c), so the block reads the levels from it;
 // the seam is what lets the fit grid diverge (the deferred GGA Vxc densification) without touching these.
 template <class T> PairProjection<dcmplx> tGPW_IBS<T>::MakeRepulsion3C(const cFIT_CD_ABS& c) const
 {
     const auto& grid = RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");   // throws bad_cast on a non-grid fit basis (loud)
-    PairProjection<dcmplx> g=GPW_Evaluator::Repulsion3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
+    PairProjection<dcmplx> g=GPW_Evaluator::Repulsion3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid), CollocationOf(c));
     g.fold=this;   // my own fold record beside the folded closures (V-ONE-FOLD (i)): the k-fold groups and phases through it
     return g;
 }
 template <class T> PairProjection<dcmplx> tGPW_IBS<T>::MakeOverlap3C(const cFIT_SF_ABS& c) const
 {
     const auto& grid = RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
-    PairProjection<dcmplx> g=GPW_Evaluator::Overlap3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
+    PairProjection<dcmplx> g=GPW_Evaluator::Overlap3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid), CollocationOf(c));
     g.fold=this;   // as MakeRepulsion3C
     return g;
 }
@@ -323,34 +318,34 @@ template <class T> ΔGq_Map tGPW_IBS<T>::TransitionRepulsion(const cFIT_CD_ABS& 
                                                             const mat_t<dcmplx>& dD, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, dD.rows(), dD.columns());
-    const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");   // as MakeRepulsion3C (throws: loud)
-    return GPW_Evaluator::TransitionRepulsionField("R|"+c.BasisSetID(), grid, dD, q);
+    const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
+    return GPW_Evaluator::TransitionRepulsionField(TransitionKey("R|", c), grid, CollocationOf(c), dD, q);
 }
 template <class T> mat_t<dcmplx> tGPW_IBS<T>::TransitionPotential(const cFIT_CD_ABS& c, const Transition_DFT_IBS& bra,
                                                                   const ΔGq_Map& V) const
 {
     CheckTransitionPair(bra, this->GetNumFunctions(), this->GetNumFunctions());
     const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
-    return GPW_Evaluator::TransitionPotentialField("R|"+c.BasisSetID(), grid, V);
+    return GPW_Evaluator::TransitionPotentialField(TransitionKey("R|", c), grid, CollocationOf(c), V);
 }
 template <class T> cvec_t tGPW_IBS<T>::TransitionOnGrid(const cFIT_SF_ABS& c, const Transition_DFT_IBS& bra,
                                                         const mat_t<dcmplx>& dD, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, dD.rows(), dD.columns());
     const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
-    return GPW_Evaluator::TransitionRawField("O|"+c.BasisSetID(), grid, dD, q);
+    return GPW_Evaluator::TransitionRawField(TransitionKey("O|", c), grid, CollocationOf(c), dD, q);
 }
 template <class T> mat_t<dcmplx> tGPW_IBS<T>::TransitionGridAdjoint(const cFIT_SF_ABS& c, const Transition_DFT_IBS& bra,
                                                                     const cvec_t& v, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, this->GetNumFunctions(), this->GetNumFunctions());
     const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
-    return GPW_Evaluator::TransitionRawAdjoint("O|"+c.BasisSetID(), grid, v, q);
+    return GPW_Evaluator::TransitionRawAdjoint(TransitionKey("O|", c), grid, CollocationOf(c), v, q);
 }
 
 template <class T> std::string tGPW_IBS<T>::BasisSetID() const
 {
-    return Name()+GPW_Evaluator::IDFragment();   // Name + "|mol=..|k=..|cell=..|dEcut=.."
+    return Name()+GPW_Evaluator::IDFragment();   // Name + "|mol=..|k=..|cell=.." (no grid: S4c step 3)
 }
 
 template <class T> std::ostream& tGPW_IBS<T>::Write(std::ostream& os) const

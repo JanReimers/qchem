@@ -70,6 +70,20 @@ double SpectralReach(double p, int L, double eps)
     return 2.0*p*t;
 }
 
+double RoutingFieldBeta(double relFieldSharp, double fieldSharp, double alphaMax)
+{
+    return relFieldSharp>=0.0 ? relFieldSharp : fieldSharp*alphaMax;
+}
+
+double RoutingFieldFloor(double ecutRef, double beta, double alphaMax, double relCutoffSafety)
+{
+    if (!(beta>0.0)) return 0.0;
+    if (!(alphaMax>0.0)) throw std::invalid_argument("RoutingFieldFloor: alpha_max must be > 0 (got "+std::to_string(alphaMax)+")");
+    return relCutoffSafety*ecutRef*beta/(2.0*alphaMax);
+}
+
+double UniformMeshPairCutoff(double p, int L, double eps) {return SpectralReach(p, L, eps)/16.0;}   // derivation at the declaration
+
 double AliasTail::Bound(double x) const {return S*std::pow(x,n)*std::exp(-x);}
 
 double AliasTail::Exponent(double eps) const

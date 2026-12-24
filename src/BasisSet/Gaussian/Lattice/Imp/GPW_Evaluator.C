@@ -14,6 +14,7 @@ import qchem.Math.SolidHarmonics;   // RealYlm, YlmCartesian, MultiplyR2 (the an
 import qchem.Math.Angular;    // Monomial/CartTerm/SphericalLMultiplet (the analytic KB Cartesian expansion)
 import qchem.Structure;       // Structure / Atom (the PP centres + Z)
 import qchem.UnitCell;        // UnitCell (the direct cell for CollocateDensity / IntegratePotential grid<->cell)
+import qchem.FaceMissing;    // RequireFace: the KB mesh asks the molecular block for its LMultiplets
 import qchem.Reporting;       // the run report -- EmitGridsReport builds the `grids` section
 import qchem.BasisSet.FoldReport;   // EmitFold: the V_loc {G}-stars announce their fold
 import qchem.Timing;      // the timing ledger
@@ -104,7 +105,7 @@ double BetaSupportRadius(const SpeciesProjectorSet_R& sep, int Z, size_t p)
 } //anon
 
 GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell& cell,
-                             std::shared_ptr<const qcMesh::MeshMaker> meshMaker, std::shared_ptr<const GpwRasterLadder> ladder, const rvec3_t& kFrac, bool kIsReal, bool homeCellOnly,
+                             std::shared_ptr<const qcMesh::MeshMaker> meshMaker, GpwFallbackRaster fallback, const rvec3_t& kFrac, bool kIsReal, bool homeCellOnly,
                              std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol,
                              std::shared_ptr<const Gaussian::LatticeScreener> screener,
                              std::shared_ptr<const Gaussian::StreamFold> streamFold,
@@ -117,13 +118,9 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
     , itsCell(cell)
     , itsTol(tol)
     , itsMeshMaker(std::move(meshMaker))
-    , itsLadder(std::move(ladder))
+    , itsFallback(std::move(fallback))
 {
     if (!itsMeshMaker) throw std::invalid_argument("GPW_Evaluator: no mesh maker (the cell's StructureMeshMaker<UnitCell>, V-MESH-FACTORY §4.4)");
-    if (!itsLadder) throw std::invalid_argument("GPW_Evaluator: no raster ladder (build one with MakeRasterLadder)");
-    if (!(itsLadder->Inputs().tol==itsTol))
-        throw std::invalid_argument("GPW_Evaluator: the raster ladder was built with tolerances "+itsLadder->Inputs().tol.Describe()
-                                    +" but the block runs with "+itsTol.Describe());
     // The single orbital block of the (raw, no-SALC) molecular Gaussian basis.
     const Real_OIBS* only=nullptr;
     for (auto ibs : itsMol->Iterate<Real_OIBS>()) { assert(!only); only=ibs; }
@@ -177,9 +174,6 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
     // typed raster option (GPWParams::raster / SolidCalcOptions::raster) and could disagree with it on the banner;
     // removed, D-ENV.  State the policy in the options.)
 
-    // HartreeOnly routing beta: the LADDER's (it sizes the levels by it); GPWTolerances::relFieldSharp, 0 by default since the absolute
-    // pair bound (SpectralReach) explained the July 2026 beta = 0 divergence -- the record is at relFieldSharp.
-    itsRelFieldSharp=itsLadder->RelFieldSharp();
     // The image list covers the basis's own screen (lane S 2026-12-14): the pointwise floor's sqrt(-ln 1e-10/alpha) radii, widened to
     // the image-tail screen's reach when the builder bound one (ImageScreenReach, 0 otherwise -- so the floor's list is unchanged).
     const double screenReach=itsLat->ImageScreenReach();
@@ -213,10 +207,17 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
     double imageBound=0.0;
     for (size_t c=0;c<itsCentre.size();c++) imageBound=std::max(imageBound, norm(itsCentre[c]-itsCellCtr)+itsCentreReach[c]);
     BuildImages(cell, itsHomeOnly ? 0.0 : itsCellRad+imageBound, itsk, itsTRIM, itsRc, itsPhaseC);
+    // NO GRID HERE (GridOwnershipDesign S4c step 3): the density/collocation grid and its levels are the fit's (each integral reads the
+    // ladder the fit it is handed carries), so one block serves every recipe over the same functions.
+}
 
-    // The DFT tier's density/collocation grid: GPW's ONLY grid -- the LADDER's (built once per geometry point from k-independent
-    // inputs and shared by every block; its densityEcut auto/off/explicit rule and the under-resolution warning live there).
-    itsFFT_R_G_Grids=itsLadder->DensityGrid();
+const RasterLevels& GPW_Evaluator::FallbackLevels() const
+{
+    std::lock_guard<std::mutex> lock(itsFallbackLock.m);
+    if (!itsFallbackLadder)
+        itsFallbackLadder=MakeRasterLadder(itsCell, *itsMol, {.densityEcut=-1.0, .cutoffFactor=itsFallback.cutoffFactor, .ladderFactor=itsFallback.ladderFactor,
+                                                              .rasterFields=itsFallback.rasterFields, .tol=itsTol}, itsFallback.grids);
+    return itsFallbackLadder->Levels();
 }
 
 // Out of line (the class is polymorphic and the dtor is the key function).  It used to hand this block's
@@ -243,11 +244,16 @@ Gaussian::LatticeSum1E::cellphase_t GPW_Evaluator::CellPhase() const
 // Hartree fitter's physics round, never a projection (V-ONE-OF-N 3c retired the Coulomb-baked forward).  The closure
 // keeps the level grids + molecular basis alive (captured shared_ptrs) since it lives in the framework-cached
 // PairProjection<dcmplx>.
-std::array<uint64_t,2> GPW_Evaluator::FoldDomain() const {return {itsOrb->Instance().Serial(), itsLadder->Instance().Serial()};}
+void GPW_Evaluator::RequireCompatibleLadder(const GpwRasterLadder& ladder, const char* who) const
+{
+    if (!(ladder.Inputs().tol==itsTol))
+        throw std::invalid_argument(std::string(who)+": the fit's raster ladder was built with tolerances "+ladder.Inputs().tol.Describe()
+                                    +" but the block runs with "+itsTol.Describe()+" (a block at other tolerances is another block; S4c step 3)");
+}
+std::array<uint64_t,2> GPW_Evaluator::FoldDomain() const {return {itsOrb->Instance().Serial(), 0};}
 
 // Coulomb 3-centre tensor, ADJOINT ONLY (V-ONE-OF-N 3c): the integrate-back with the Poisson kernel applied, over the REQUESTED
 // fit grid.  No forward: a density projects through Overlap3C, and the kernel is the physics round's, never a projection's.
-// The no-arg overloads below are the block's-own-grid convenience (Repulsion3CTensor(itsFFT_R_G_Grids)).
 //
 // Both producers build the fit grid's ladder ONCE and every closure shares its levels (D-CACHE-BYTES-MATRIXFREE (2), lane G 2026-12-20:
 // each closure used to call MakeLevels itself, ten private copies of the coarse levels per Overlap3C and five per Repulsion3C, all of
@@ -263,9 +269,10 @@ double LadderHeldBytes(const RasterLevels& lad)
     return b+double(lad.levels.size())*(sizeof(ivec3_t)+sizeof(double));   // the per-level N and ecut lists
 }
 } //anon
-PairProjection<dcmplx> GPW_Evaluator::Repulsion3CTensor(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+PairProjection<dcmplx> GPW_Evaluator::Repulsion3CTensor(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid, const GpwRasterLadder& ladder) const
 {
-    const RasterLevels lad=itsLadder->MakeLevels(grid);   // the fit grid's ladder, shared by every closure below
+    RequireCompatibleLadder(ladder, "GPW_Evaluator::Repulsion3CTensor");
+    const RasterLevels lad=ladder.MakeLevels(grid);   // the fit grid's ladder, shared by every closure below
     PairProjection<dcmplx> g;
     g.volume=grid->Volume();
     g.heldBytes=LadderHeldBytes(lad);
@@ -291,9 +298,10 @@ PairProjection<dcmplx> GPW_Evaluator::Repulsion3CTensor(std::shared_ptr<const Pl
     return g;
 }
 // Overlap 3-centre tensor: the same analytic map, no kernel (the density's own rho-tilde).
-PairProjection<dcmplx> GPW_Evaluator::Overlap3CTensor(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+PairProjection<dcmplx> GPW_Evaluator::Overlap3CTensor(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid, const GpwRasterLadder& ladder) const
 {
-    const RasterLevels lad=itsLadder->MakeLevels(grid);   // the fit grid's ladder, shared by every closure below
+    RequireCompatibleLadder(ladder, "GPW_Evaluator::Overlap3CTensor");
+    const RasterLevels lad=ladder.MakeLevels(grid);   // the fit grid's ladder, shared by every closure below
     PairProjection<dcmplx> g;
     g.volume=grid->Volume();
     g.heldBytes=LadderHeldBytes(lad);
@@ -320,7 +328,7 @@ PairProjection<dcmplx> GPW_Evaluator::Overlap3CTensor(std::shared_ptr<const Plan
 // the fit \a grid's REL_CUTOFF ladder -- <i|f|j> = analytic per-pair gather of the field f (LatticeSum1E::
 // IntegratePotential), the exact adjoint of the collocation on the SAME grid.  So Overlap3C/Repulsion3C(fit)
 // carry BOTH directions on the fit grid; the KS matrix is built by ContractAdjoint (doc/GPWPlan §0e step2).
-// (OverlapMatrix below is the block's-own-itsFFT_R_G_Grids sibling that MakeLocalPP + the legacy MakeOverlap still use.)
+// (OverlapMatrix below is the same integrate-back over levels the caller hands in.)
 std::function<chmat_t(const std::function<dcmplx(const ivec3_t&)>&)>
 GPW_Evaluator::MakeIntegrator(const RasterLevels& lad) const
 {
@@ -333,7 +341,7 @@ GPW_Evaluator::MakeIntegrator(const RasterLevels& lad) const
     auto phase = CellPhase();
     auto screen= itsScreener;                               // the SAME policy the collocation got -- adjointness
                                                             // needs both directions truncating on one rule
-    return [A,levels,N_L,ecut_L,mol,lat,phase,screen,fold=itsFold,relFS=itsRelFieldSharp](const std::function<dcmplx(const ivec3_t&)>& Vtilde) -> chmat_t
+    return [A,levels,N_L,ecut_L,mol,lat,phase,screen,fold=itsFold,relFS=lad.relFieldSharp](const std::function<dcmplx(const ivec3_t&)>& Vtilde) -> chmat_t
     {
         qchem::report::Timed timer("scf: h ball closure (level restrict + inverse FFT)");
         const size_t K=levels.size();
@@ -386,7 +394,7 @@ GPW_Evaluator::MakeIntegratorPullback(const RasterLevels& lad) const
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto phase = CellPhase();
     auto screen= itsScreener;
-    return [A,levels,N_L,ecut_L,mol,lat,phase,screen,relFS=itsRelFieldSharp]
+    return [A,levels,N_L,ecut_L,mol,lat,phase,screen,relFS=lad.relFieldSharp]
         (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const chmat_t& D, const Structure* st) -> rvec3vec_t
     {
         const size_t K=levels.size();
@@ -412,7 +420,7 @@ GPW_Evaluator::MakeIntegratorVirial(const RasterLevels& lad) const
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto phase = CellPhase();
     auto screen= itsScreener;
-    return [A,levels,N_L,ecut_L,mol,lat,phase,screen,relFS=itsRelFieldSharp]
+    return [A,levels,N_L,ecut_L,mol,lat,phase,screen,relFS=lad.relFieldSharp]
         (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const chmat_t& D, const Structure*) -> rmat3d_t
     {
         const size_t K=levels.size();
@@ -447,7 +455,7 @@ std::function<rvec3vec_t(const std::function<dcmplx(const ivec3_t&)>&, const Fol
 GPW_Evaluator::MakeIntegratorPullbackFolded(const RasterLevels& lad) const
 {
     return [A=itsCell, levels=lad.levels, N_L=lad.N, ecut_L=lad.ecut, mol=itsMol, lat=itsLat,
-            domain=FoldDomain(), screen=itsScreener, relFS=itsRelFieldSharp]
+            domain=FoldDomain(), screen=itsScreener, relFS=lad.relFieldSharp]
         (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const FoldTerms& terms, const Structure* st) -> rvec3vec_t
     {
         std::vector<Gaussian::LatticeSum1E::cellphase_t> phases;   // the terms' phases, owned for the call
@@ -458,7 +466,7 @@ std::function<rmat3d_t(const std::function<dcmplx(const ivec3_t&)>&, const FoldT
 GPW_Evaluator::MakeIntegratorVirialFolded(const RasterLevels& lad) const
 {
     return [A=itsCell, levels=lad.levels, N_L=lad.N, ecut_L=lad.ecut, mol=itsMol, lat=itsLat,
-            domain=FoldDomain(), screen=itsScreener, relFS=itsRelFieldSharp]
+            domain=FoldDomain(), screen=itsScreener, relFS=lad.relFieldSharp]
         (const std::function<dcmplx(const ivec3_t&)>& Vtilde, const FoldTerms& terms, const Structure*) -> rmat3d_t
     {
         std::vector<Gaussian::LatticeSum1E::cellphase_t> phases;   // the terms' phases, owned for the call
@@ -767,14 +775,14 @@ std::shared_ptr<const LevelFinish> GPW_Evaluator::MakeLevelFinish(std::shared_pt
 // The closures capture the level grids + molecular basis (shared_ptrs) since they live in the framework-cached PairProjection<dcmplx>.
 std::function<LevelFields(const chmat_t&)> GPW_Evaluator::MakeLevelCollocator(const RasterLevels& lad) const
 {
-    auto feed=MakeXCFeed(lad, itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto feed=MakeXCFeed(lad, lad.xcRungFeed, itsLat, lad.relFieldSharp);   // THE XC FEED (above)
     auto fin =MakeLevelFinish(feed);
     const UnitCell A = itsCell;                             // the direct cell (stored; see the member note)
     auto mol   = itsMol;                                    // shared_ptr -> keep the molecular basis (lat) alive
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto phase = CellPhase();
     auto screen= itsScreener;                               // the tolerance POLICY: immutable, so the cached closure may capture it
-    return [A,feed,fin,mol,lat,phase,screen,fold=itsFold,relFS=itsRelFieldSharp](const chmat_t& D) -> LevelFields
+    return [A,feed,fin,mol,lat,phase,screen,fold=itsFold,relFS=lad.relFieldSharp](const chmat_t& D) -> LevelFields
     {
         LevelFields L;
         L.finish=fin;
@@ -789,14 +797,14 @@ std::function<LevelFields(const chmat_t&)> GPW_Evaluator::MakeLevelCollocator(co
 }
 std::function<LevelFields(const FoldTerms&)> GPW_Evaluator::MakeFoldedLevelCollocator(const RasterLevels& lad) const
 {
-    auto feed=MakeXCFeed(lad, itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto feed=MakeXCFeed(lad, lad.xcRungFeed, itsLat, lad.relFieldSharp);   // THE XC FEED (above)
     auto fin =MakeLevelFinish(feed);
     const UnitCell A = itsCell;
     auto mol    = itsMol;
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto screen = itsScreener;
     const std::array<uint64_t,2> domain=FoldDomain();
-    return [A,feed,fin,mol,lat,screen,fold=itsFold,domain,relFS=itsRelFieldSharp](const FoldTerms& terms) -> LevelFields
+    return [A,feed,fin,mol,lat,screen,fold=itsFold,domain,relFS=lad.relFieldSharp](const FoldTerms& terms) -> LevelFields
     {
         LevelFields L;
         L.finish=fin;
@@ -819,13 +827,13 @@ std::function<LevelFields(const FoldTerms&)> GPW_Evaluator::MakeFoldedLevelCollo
 // internal Omega/Npts(L) weight leaves NO stray factors (derivation in the interface doc).
 std::function<chmat_t(const rvec_t&)> GPW_Evaluator::MakeRawIntegrator(const RasterLevels& lad) const
 {
-    auto feed=MakeXCFeed(lad, itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto feed=MakeXCFeed(lad, lad.xcRungFeed, itsLat, lad.relFieldSharp);   // THE XC FEED (above)
     const UnitCell A = itsCell;
     auto mol   = itsMol;
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto phase = CellPhase();
     auto screen= itsScreener;
-    return [A,feed,mol,lat,phase,screen,fold=itsFold,relFS=itsRelFieldSharp](const rvec_t& v) -> chmat_t
+    return [A,feed,mol,lat,phase,screen,fold=itsFold,relFS=lad.relFieldSharp](const rvec_t& v) -> chmat_t
     {
         qchem::report::Timed timer("scf: h raw closure (spectral transfer)");
         const std::vector<rvec_t> V_L=feed->LevelFields(v);   // the exact transpose of the feed's Assemble
@@ -855,13 +863,13 @@ std::function<chmat_t(const rvec_t&)> GPW_Evaluator::MakeRawIntegrator(const Ras
 std::function<rvec3vec_t(const rvec_t&, const chmat_t&, const Structure*)>
 GPW_Evaluator::MakeRawIntegratorPullback(const RasterLevels& lad) const
 {
-    auto feed=MakeXCFeed(lad, itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto feed=MakeXCFeed(lad, lad.xcRungFeed, itsLat, lad.relFieldSharp);   // THE XC FEED (above)
     const UnitCell A = itsCell;
     auto mol   = itsMol;                                    // keep the molecular basis (lat) alive in the closure
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto phase = CellPhase();
     auto screen= itsScreener;
-    return [A,feed,mol,lat,phase,screen,relFS=itsRelFieldSharp](const rvec_t& v, const chmat_t& D, const Structure* st) -> rvec3vec_t
+    return [A,feed,mol,lat,phase,screen,relFS=lad.relFieldSharp](const rvec_t& v, const chmat_t& D, const Structure* st) -> rvec3vec_t
     {
         return lat->IntegratePotentialPullback(feed->LevelFields(v), D, phase, A, feed->NX, feed->ecut, *screen, relFS, st);
     };
@@ -869,13 +877,13 @@ GPW_Evaluator::MakeRawIntegratorPullback(const RasterLevels& lad) const
 std::function<rmat3d_t(const rvec_t&, const chmat_t&, const Structure*)>
 GPW_Evaluator::MakeRawIntegratorVirial(const RasterLevels& lad) const
 {
-    auto feed=MakeXCFeed(lad, itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto feed=MakeXCFeed(lad, lad.xcRungFeed, itsLat, lad.relFieldSharp);   // THE XC FEED (above)
     const UnitCell A = itsCell;
     auto mol   = itsMol;
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto phase = CellPhase();
     auto screen= itsScreener;
-    return [A,feed,mol,lat,phase,screen,relFS=itsRelFieldSharp](const rvec_t& v, const chmat_t& D, const Structure*) -> rmat3d_t
+    return [A,feed,mol,lat,phase,screen,relFS=lad.relFieldSharp](const rvec_t& v, const chmat_t& D, const Structure*) -> rmat3d_t
     {
         return lat->IntegratePotentialVirial(feed->LevelFields(v), D, phase, A, feed->NX, feed->ecut, *screen, relFS);
     };
@@ -903,26 +911,29 @@ const Gaussian::TransitionCollocation& GPW_Evaluator::Transition() const
     return *t;
 }
 
-const GPW_Evaluator::TransitionLadder& GPW_Evaluator::Ladder(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid) const
+const GPW_Evaluator::TransitionLadder& GPW_Evaluator::Ladder(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid,
+                                                             const GpwRasterLadder& ladder) const
 {
+    RequireCompatibleLadder(ladder, "GPW_Evaluator (a transition map)");
     std::lock_guard<std::mutex> lock(itsLadderLock.m);   // std::map references stay valid after the insert; the LOOKUP races
     auto it=itsTransitionLadders.find(key);
     if (it!=itsTransitionLadders.end()) return it->second;
     TransitionLadder L;
     {
-        RasterLevels lad=itsLadder->MakeLevels(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
-        L.feed=MakeXCFeed(lad, itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // the ground state's own XC feed
+        RasterLevels lad=ladder.MakeLevels(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
+        L.feed=MakeXCFeed(lad, lad.xcRungFeed, itsLat, lad.relFieldSharp);   // the ground state's own XC feed
+        L.relFieldSharp=lad.relFieldSharp;
         L.levels=std::move(lad.levels); L.N=std::move(lad.N); L.ecut=std::move(lad.ecut);
     }
     return itsTransitionLadders.emplace(key, std::move(L)).first->second;
 }
 
-ΔGq_Map GPW_Evaluator::TransitionRepulsionField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid,
+ΔGq_Map GPW_Evaluator::TransitionRepulsionField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid, const GpwRasterLadder& ladder,
                                                 const mat_t<dcmplx>& dD, const rvec3_t& q) const
 {
     qchem::report::Timed timer("response: transition V_H (collocate + FFT + G-combine)");
-    const TransitionLadder& L=Ladder(key, grid);
-    const std::vector<cvec_t> u=Transition().CollocateTransition(dD, CellPhase(), q, itsCell, L.N, L.ecut, itsRelFieldSharp);
+    const TransitionLadder& L=Ladder(key, grid, ladder);
+    const std::vector<cvec_t> u=Transition().CollocateTransition(dD, CellPhase(), q, itsCell, L.N, L.ecut, L.relFieldSharp);
     ΔGq_Map out;
     out.q=q;
     for (size_t l=0; l<L.levels.size(); l++)
@@ -936,11 +947,11 @@ const GPW_Evaluator::TransitionLadder& GPW_Evaluator::Ladder(const std::string& 
     return out;
 }
 
-mat_t<dcmplx> GPW_Evaluator::TransitionPotentialField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid,
+mat_t<dcmplx> GPW_Evaluator::TransitionPotentialField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid, const GpwRasterLadder& ladder,
                                                       const ΔGq_Map& V) const
 {
     qchem::report::Timed timer("response: transition V_H gather (restrict + inverse FFT + gather)");
-    const TransitionLadder& L=Ladder(key, grid);
+    const TransitionLadder& L=Ladder(key, grid, ladder);
     std::vector<cvec_t> V_L(L.levels.size());
     for (size_t l=0; l<L.levels.size(); l++)
     {
@@ -952,32 +963,30 @@ mat_t<dcmplx> GPW_Evaluator::TransitionPotentialField(const std::string& key, co
         }
         V_L[l]=L.levels[l]->ComplexFieldOnGrid(vmap);            // the PERIODIC part of V: complex at q != 0
     }
-    return Transition().IntegrateTransition(V_L, CellPhase(), V.q, itsCell, L.N, L.ecut, itsRelFieldSharp);
+    return Transition().IntegrateTransition(V_L, CellPhase(), V.q, itsCell, L.N, L.ecut, L.relFieldSharp);
 }
 
-cvec_t GPW_Evaluator::TransitionRawField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid,
+cvec_t GPW_Evaluator::TransitionRawField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid, const GpwRasterLadder& ladder,
                                          const mat_t<dcmplx>& dD, const rvec3_t& q) const
 {
     qchem::report::Timed timer("response: transition raw raster (collocate + spectral transfer)");
-    const TransitionLadder& L=Ladder(key, grid);
+    const TransitionLadder& L=Ladder(key, grid, ladder);
     const XCFeed& f=*L.feed;                                       // THE XC FEED: the ground state's raw raster, re-spoken for (k+q, k)
-    const std::vector<cvec_t> u=Transition().CollocateTransition(dD, CellPhase(), q, itsCell, f.N, f.ecut, itsRelFieldSharp);
+    const std::vector<cvec_t> u=Transition().CollocateTransition(dD, CellPhase(), q, itsCell, f.N, f.ecut, L.relFieldSharp);
     if (!f.B()) return f.Assemble(u, nullptr);
-    const std::vector<cvec_t> uR=Transition().CollocateTransition(f.RungPairs(dD), CellPhase(), q, itsCell, f.NX, f.ecut, itsRelFieldSharp);
+    const std::vector<cvec_t> uR=Transition().CollocateTransition(f.RungPairs(dD), CellPhase(), q, itsCell, f.NX, f.ecut, L.relFieldSharp);
     return f.Assemble(u, &uR);
 }
 
-mat_t<dcmplx> GPW_Evaluator::TransitionRawAdjoint(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid,
+mat_t<dcmplx> GPW_Evaluator::TransitionRawAdjoint(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid, const GpwRasterLadder& ladder,
                                                   const cvec_t& v, const rvec3_t& q) const
 {
     qchem::report::Timed timer("response: transition raw raster gather (spectral transfer + gather)");
-    const TransitionLadder& L=Ladder(key, grid);
+    const TransitionLadder& L=Ladder(key, grid, ladder);
     const XCFeed& f=*L.feed;                                      // the exact transpose of TransitionRawField's feed
-    return Transition().IntegrateTransition(f.LevelFields(v), CellPhase(), q, itsCell, f.NX, f.ecut, itsRelFieldSharp);
+    return Transition().IntegrateTransition(f.LevelFields(v), CellPhase(), q, itsCell, f.NX, f.ecut, L.relFieldSharp);
 }
 
-PairProjection<dcmplx> GPW_Evaluator::Repulsion3CTensor() const {return Repulsion3CTensor(itsFFT_R_G_Grids);}
-PairProjection<dcmplx> GPW_Evaluator::Overlap3CTensor  () const {return Overlap3CTensor  (itsFFT_R_G_Grids);}
 
 // The potential->KS bridge (the applyAdjoint realization) -- the ANALYTIC integrate-back,
 // the exact adjoint of MakeLevelCollocator's density collocation.  Restrict Vtilde to each REL_CUTOFF level's own
@@ -986,20 +995,20 @@ PairProjection<dcmplx> GPW_Evaluator::Overlap3CTensor  () const {return Overlap3
 // level assignment as the density side, so <collocate(D),V> == <D,integrate(V)> to machine precision).  Only V
 // is ever sampled, so even the SHARP local PP integrates accurately against a coarse-level diffuse pair (the
 // pair's own bandwidth bounds what it senses of V) -- MakeLocalPP routes through here too.
-chmat_t GPW_Evaluator::OverlapMatrix(const std::function<dcmplx(const ivec3_t&)>& Vtilde) const
+chmat_t GPW_Evaluator::OverlapMatrix(const std::function<dcmplx(const ivec3_t&)>& Vtilde, const RasterLevels& lev) const
 {
     const UnitCell& A=itsCell;                              // the direct cell (stored; see the member note)
-    const size_t K=Levels().levels.size();
+    const size_t K=lev.levels.size();
     std::vector<rvec_t> V_L(K);
     for (size_t L=0;L<K;L++)
     {
         ΔG_Map vmapL;
-        for (const ivec3_t& dm : Levels().levels[L]->Gs()) vmapL[dm]=Vtilde(dm);   // restrict to level L's {G} (low-pass)
-        V_L[L]=Levels().levels[L]->RhoOnGrid(vmapL);
+        for (const ivec3_t& dm : lev.levels[L]->Gs()) vmapL[dm]=Vtilde(dm);   // restrict to level L's {G} (low-pass)
+        V_L[L]=lev.levels[L]->RhoOnGrid(vmapL);
     }
     // Not D-screened -- see MakeIntegrator's note (self-fulfilling truncation, orbit-invariance, and the
     // k-independent memo whose bypass is screenD==nullptr).
-    return itsLat->IntegratePotential(V_L, CellPhase(), A, Levels().N, Levels().ecut, *itsScreener, 0.0, nullptr, 0.0, itsRelFieldSharp,
+    return itsLat->IntegratePotential(V_L, CellPhase(), A, lev.N, lev.ecut, *itsScreener, 0.0, nullptr, 0.0, lev.relFieldSharp,
                                       nullptr, itsFold.get());   // 0 = the relative rule (adjoint-paired with collocation)
 }
 
@@ -1171,29 +1180,37 @@ chmat_t GPW_Evaluator::NuclearMatrix(const Structure* cl) const {return itsCore-
 // cell's MeshMaker the evaluator holds (V-MESH-FACTORY §4.4).  The DFT tier (density grid) must be on: PP assembly only ever runs inside an SCF,
 // which needs the density collocation grid anyway.
 //
-// V2.5 (doc/CleanupCandidates.md, closed 2026-09-14): the cutoff is NOT simply the density grid's.  That grid
-// is sized for rho (exponent 2 alpha_max at the calibrated C), and an EXPLICIT densityEcut below the floor is
-// honoured with a warning -- but this mesh quadratures <chi_i|beta_p>, exponent alpha_max + alpha_beta, and an
-// oracle that inherits an under-resolved density grid is no oracle.  MEASURED on the Mn q7 d-channel gate
-// (GPW_UT.C, alpha_max=36, alpha_beta(d)=4.65): the mesh arm at the test's densityEcut=20 disagreed with the
-// analytic KB by 3.5e-2 -- which sat DISABLED for five weeks blaming the analytic l=2 expansion -- and by
-// 3.8e-4 / 7.2e-8 / 1.1e-8 at 40 / 72 / >=100 Ha (a plateau: the two routes' common screening floor).  So:
-// the density cutoff, floored at qcMesh::RequiredUniformCutoff's C alpha_max + alpha_pp form with the
-// projector's sharpness in the alpha_pp slot.  On the Si gate (SIPP_SR, explicit 20 Ha) the floor is ~7 and
-// nothing moves; on the Mn gate it lifts 20 -> 76.7 and the gate passes at 2.3e-8.
+// THE CUTOFF IS THE ALIAS BOUND (GridOwnershipDesign S4c step 3, controller ruling D2 (c) 2026-12-24): \c UniformMeshPairCutoff(p, L, eps),
+// the integrand <chi_i|beta_p>'s sharpest pair p = alpha_max + alpha_beta and its top degree L = l_chi + l_beta, at the run's per-pair
+// routing tolerance PairRoutingEps (the eps the same spectral bound already carries for every density pair; relative per pair).  No
+// calibration: the derivation is at the declaration.  It replaced the density cutoff floored at RequiredUniformCutoff's C alpha_max +
+// alpha_beta (V2.5, 2026-09-14), which has no eps in it: with no density grid on the block (step 3) that floor alone missed the analytic
+// KB by 1.4e-7 on the Si gate below.
+// L omits the projector's own r^2 powers (an HGH beta_i carries r^{l+2(i-1)}): the real-space face \c SpeciesProjectorSet_R does not say
+// them, and a projector with no closed-Gaussian form -- the only one that reaches this mesh -- has no polynomial degree to say.
+// MEASURED 2026-12-24 (GPW_UT, relative Frobenius |V_analytic - V_mesh| / |V_mesh|, eCut = floor x {1, 1.5, 2, 3, 4} of the old
+// C alpha_max + alpha_beta form):
+//   Si  SIPP_SR (alpha_max 2.0, alpha_beta 2.80; floor 6.80 Ha): 1.4e-7, 4.4e-10, 4.2e-10, 4.3e-10, 4.2e-10
+//   Mn  q7 d    (alpha_max 36,  alpha_beta 4.65; floor 76.7 Ha): 2.1e-8, 3.4e-10, 3.3e-10, 3.4e-10, 3.4e-10
+// a knee one step above the old floor and a ~4e-10 plateau past it (the two routes' common screening floor; the 2026-09-14 Mn sweep
+// read 3.5e-2 / 3.8e-4 / 7.2e-8 / 1.1e-8 at 20 / 40 / 72 / >=100 Ha).  The alias bound's cutoff and what it delivers: see the gates.
 qcMesh::MeshParams GPW_Evaluator::PPMeshParams(const Structure* cl, const SpeciesProjectorSet_R& sep) const
 {
-    assert(itsFFT_R_G_Grids && "GPW_Evaluator: the external PP requires the DFT density grid (densityEcut!=0: <0 auto, >0 explicit)");
-    double alphaBeta=0.0;                                    // the sharpest projector in the cell
+    double alphaBeta=0.0;                                    // the sharpest projector in the cell, and the projectors' top l
+    int    lBeta=0;
     for (size_t a=0; a<cl->GetNumAtoms(); a++)
     {
         const int Z=cl->Sites()[a].Z;
-        for (size_t p=0; p<sep.Count(Z); p++) alphaBeta=std::max(alphaBeta, sep.SharpnessR(Z,p));
+        for (size_t p=0; p<sep.Count(Z); p++) { alphaBeta=std::max(alphaBeta, sep.SharpnessR(Z,p)); lBeta=std::max(lBeta, sep.L(Z,p)); }
     }
-    const double floor=qcMesh::RequiredUniformCutoff({.alphaMax=itsLat->MaxExponent(), .alphaPP=alphaBeta},
-                                                     itsLadder->CutoffFactor());
+    int lChi=0;                                              // the orbitals' top l (every LMultiplet's degree)
+    const auto& src=RequireFace<AoLMultipletSource>(*itsOrb, "GPW_Evaluator::PPMeshParams (the KB mesh sizes from the orbitals' top l)", "the molecular block");
+    for (const auto& sh : src.GetAoLMultiplets()) lChi=std::max(lChi, sh.rep->L());
+    const double p=itsLat->MaxExponent()+alphaBeta, eps=PairRoutingEps(itsTol);
     qcMesh::MeshParams mp;
-    mp.eCut=std::max(itsFFT_R_G_Grids->Ecut(), floor);
+    mp.eCut=UniformMeshPairCutoff(p, lChi+lBeta, eps);
+    qchem::report::Set("kbMeshCutoff", {{"value", mp.eCut}, {"rule", "UniformMeshPairCutoff(p, L, eps) = SpectralReach(p, L, eps)/16"},
+                                        {"p", p}, {"L", lChi+lBeta}, {"eps", eps}});
     return mp;
 }
 
@@ -1203,14 +1220,15 @@ qcMesh::MeshParams GPW_Evaluator::PPMeshParams(const Structure* cl, const Specie
 // This inherits the PW G=0 / FormFactorG0-alignment convention EXACTLY, so the energy is box-independent (a
 // real-space quadrature of the raw -Zion/r-tailed V_loc has a cell-size-dependent mean -> box drift).  The KB
 // nonlocal (localized, no Coulomb tail, no G=0 issue) stays real-space (MakeSeparablePP).
-chmat_t GPW_Evaluator::MakeLocalPP(const Structure* cl, const SpeciesRadialField& loc, FieldRange part) const
+chmat_t GPW_Evaluator::MakeLocalPP(const Structure* cl, const SpeciesRadialField& loc, const RasterLevels& lev, FieldRange part) const
 {
     // In production this sweep runs for the LONG part only (PW_Hartree's V_long block; the short part is
     // analytic, MakeLocalPPShort below) -- the bucket name says so.  The full/short grid forms only run
     // for non-Gaussian PP models or the finite==lattice gates.
     qchem::report::Timed timed("setup: local-PP LONG integrate-back (grid sweep)");
-    assert(itsFFT_R_G_Grids && "GPW_Evaluator: the local PP needs the density grid (densityEcut!=0: <0 auto, >0 explicit)");
-    const CellGeometry& B=itsFFT_R_G_Grids->Recip().GetCell();
+    if (lev.levels.empty()) throw std::invalid_argument("GPW_Evaluator::MakeLocalPP: no levels to sweep on");
+    const PlaneWave::PW_Grid_Evaluator& grid0=*lev.levels.front();   // the reference level: its reciprocal cell and its volume
+    const CellGeometry& B=grid0.Recip().GetCell();
     // ANALYTIC integrate-back of the G-space local-PP form factor, on the FULL ladder with the ABSOLUTE
     // pair->level rule (kappa, below).  V_loc is spectrally BROAD (unlike the smooth V_H/V_xc): at the
     // smooth-field calibration the mid pairs' e^{-2.5} tails against the deep well were a Ha-scale term
@@ -1231,7 +1249,7 @@ chmat_t GPW_Evaluator::MakeLocalPP(const Structure* cl, const SpeciesRadialField
             double f = loc.ValueQ(a.Z,g2,part);
             acc += f*std::exp(dcmplx(0.0,-(dG*a.R)));
         }
-        return acc/itsFFT_R_G_Grids->Volume();
+        return acc/grid0.Volume();
     };
     // FULL ladder + the ABSOLUTE assignment rule (doc/GPWPlan.md 0e-PP step (a), 2026-07-22).  The old
     // relCutoffScale (a multiplier on the RELATIVE smooth-field rule) could not make this sweep
@@ -1245,7 +1263,7 @@ chmat_t GPW_Evaluator::MakeLocalPP(const Structure* cl, const SpeciesRadialField
     // the finest present (CP2K's gridlevel=1 default).  GPW_LOCALPP_RELCUTOFF overrides kappa (the
     // self-convergence verification: kappa=60 -> e^{-30} must match kappa=30 to tolerance).
     const double kappa=itsTol.localPPRelCutoff;
-    const size_t K = Levels().levels.size();
+    const size_t K = lev.levels.size();
     // T1 {G}-star fold (doc/SymmetryUpgradePlan.md §6): under the §3-imposed ops the static V_loc field is
     // exactly symmetric (the ops were detected from these very atoms), so the form-factor sum runs at star
     // representatives only, members filled by the glide identity.  The trivial group (free run) = the plain sweep.
@@ -1254,9 +1272,9 @@ chmat_t GPW_Evaluator::MakeLocalPP(const Structure* cl, const SpeciesRadialField
     for (size_t L=0;L<K;L++)
     {
         size_t nr=0;
-        ΔG_Map vmapL = EvaluateSymmetricGMap(Levels().levels[L]->Gs(), *itsGroup, Vt, &nr);   // restrict to level L's {G}
-        gRaw+=Levels().levels[L]->Gs().size(); gReps+=nr;
-        V_L[L]=Levels().levels[L]->RhoOnGrid(vmapL);
+        ΔG_Map vmapL = EvaluateSymmetricGMap(lev.levels[L]->Gs(), *itsGroup, Vt, &nr);   // restrict to level L's {G}
+        gRaw+=lev.levels[L]->Gs().size(); gReps+=nr;
+        V_L[L]=lev.levels[L]->RhoOnGrid(vmapL);
     }
     qchem::BasisSet::EmitFold("V_loc {G}-star", itsGroup->size(), gRaw, gReps);
     // THE COLLOCATED FIELD's OWN SHARPNESS (doc/GPWPlan1.md 4b root-cause fix).  V_loc (long OR short) decays in
@@ -1275,7 +1293,7 @@ chmat_t GPW_Evaluator::MakeLocalPP(const Structure* cl, const SpeciesRadialField
         }
     const bool timeIt=(qchem::Diagnostics::Enabled("localpp_timing"));
     auto t0=std::chrono::steady_clock::now();
-    chmat_t h=itsLat->IntegratePotential(V_L, CellPhase(), itsCell, Levels().N, Levels().ecut, *itsScreener, kappa, nullptr, beta);
+    chmat_t h=itsLat->IntegratePotential(V_L, CellPhase(), itsCell, lev.N, lev.ecut, *itsScreener, kappa, nullptr, beta);
     if (timeIt)
     {
         double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
@@ -1306,17 +1324,17 @@ chmat_t GPW_Evaluator::MakeLocalPP(const Structure* cl, const SpeciesRadialField
 // multi-k pays the assembly once.  eps defaults 1e-5 (the kappa-sweep-parity class: its rung-160 tails
 // were e^{-8.5}, measured sub-mHa vs CP2K); GPWTolerances::vlocEps (env override GPW_VLOC_EPS) for the self-convergence check.
 // Non-Gaussian local models (no closed beta) fall back to the kappa-sweep path (the old GPW_LONG_SWEEP A/B switch is retired).
-chmat_t GPW_Evaluator::MakeLocalPPLong(const Structure* cl, const SpeciesRadialField& loc, LocalPPLongStore* store,
+chmat_t GPW_Evaluator::MakeLocalPPLong(const Structure* cl, const SpeciesRadialField& loc, const GpwRasterLadder& ladder, LocalPPLongStore* store,
                                        const std::string& block) const
 {
     // beta = the long part's effective exponent = the SHARPEST species' 1/(2 rloc^2) (V_long sums over atoms): the ONE helper the
     // facade sized the ladder with, so a ladder that knows a sharpness must have been sized for THIS field.
     const double beta=LocalPPSharpness(*cl, loc);
-    if (itsLadder->PPSharpness()>0.0 && itsLadder->PPSharpness()!=beta)
+    if (ladder.PPSharpness()>0.0 && ladder.PPSharpness()!=beta)
         throw std::logic_error("GPW_Evaluator::MakeLocalPPLong: the raster ladder was sized for a local PP of sharpness "
-                               +std::to_string(itsLadder->PPSharpness())+", this field's is "+std::to_string(beta));
-    if (beta<=0.0) return MakeLocalPP(cl, loc, FieldRange::Long);   // no closed Gaussian beta: the kappa-sweep path (GPW_LONG_SWEEP A/B retired, D-ENV 6c)
-    const LongPPAssembly a=MakeLongPPAssembly(beta);
+                               +std::to_string(ladder.PPSharpness())+", this field's is "+std::to_string(beta));
+    if (beta<=0.0) { RequireCompatibleLadder(ladder, "GPW_Evaluator::MakeLocalPPLong"); return MakeLocalPP(cl, loc, ladder.Levels(), FieldRange::Long); }   // no closed Gaussian beta: the kappa-sweep path (GPW_LONG_SWEEP A/B retired, D-ENV 6c)
+    const LongPPAssembly a=MakeLongPPAssembly(beta, ladder);
     // THE POINT'S STORE (GridOwnershipDesign S3): a basis whose V_long assembly another basis over this molecular basis already gathered
     // reads that matrix.  The key is the assembly's content, so two bases on different density balls with the same V_long levels share it.
     if (store) return *store->Get({ImageSource().Serial(), block, LocalPPLongContent(a, cl)}, itsN, [&]{return BuildLocalPPLong(a, cl, loc);});
@@ -1330,7 +1348,7 @@ std::string GPW_Evaluator::LocalPPLongContent(const LongPPAssembly& a, const Str
     for (size_t L=0;L<a.lad.levels.size();L++)
         s+="|L"+std::to_string(L)+"="+std::to_string(a.lad.N[L].x)+"x"+std::to_string(a.lad.N[L].y)+"x"+std::to_string(a.lad.N[L].z)
           +"@"+KeyString(a.lad.ecut[L])+"#"+std::to_string(a.lad.levels[L]->Gs().size());
-    s+="|beta="+KeyString(a.route.beta)+"|lnE="+KeyString(a.route.lnEps)+"|relFS="+KeyString(itsRelFieldSharp)
+    s+="|beta="+KeyString(a.route.beta)+"|lnE="+KeyString(a.route.lnEps)+"|relFS="+KeyString(a.relFS)
       +"|screen="+std::string(typeid(screener).name())+"@"+KeyString(screener.Floor())
       +"|group="+std::to_string(itsGroup->size())+"|k="+KeyString(itsk);
     for (const Site& at : cl->Sites()) s+="|"+std::to_string(at.Z)+KeyString(at.R);
@@ -1344,7 +1362,7 @@ chmat_t GPW_Evaluator::BuildLocalPPLong(const LongPPAssembly& a, const Structure
     // PP sharpness it was sized with -- so nothing here depends on whether this sweep ran or a cached matrix stood in for it.)
     // Vtilde(dm) = (1/Omega) Sum_a f_long(Z_a,|dG|^2) e^{-i dG.tau_a}, dG=0 DROPPED (the E_alphaZ
     // alignment carries the mean -- the same convention as MakeLocalPP's form-factor closure).
-    const CellGeometry& B=itsFFT_R_G_Grids->Recip().GetCell();
+    const CellGeometry& B=a.grid->Recip().GetCell();
     auto Vt=[&](const ivec3_t& dm)->dcmplx
     {
         if (dm.x==0 && dm.y==0 && dm.z==0) return dcmplx(0.0);
@@ -1352,19 +1370,23 @@ chmat_t GPW_Evaluator::BuildLocalPPLong(const LongPPAssembly& a, const Structure
         double  g2=dG*dG;
         dcmplx  acc(0.0);                                            // form factor x structure factor
         for (const Site& a : cl->Sites()) acc += loc.ValueQ(a.Z,g2,FieldRange::Long)*std::exp(dcmplx(0.0,-(dG*a.R)));
-        return acc/itsFFT_R_G_Grids->Volume();
+        return acc/a.grid->Volume();
     };
     return GatherLongPP(a, LongPPFields(a, Vt, /*symmetric*/true));   // explicit harmonic routing; NO D screen
 }
 
-GPW_Evaluator::LongPPAssembly GPW_Evaluator::MakeLongPPAssembly(double beta) const
+GPW_Evaluator::LongPPAssembly GPW_Evaluator::MakeLongPPAssembly(double beta, const GpwRasterLadder& ladder) const
 {
-    assert(itsFFT_R_G_Grids && "GPW_Evaluator: the local PP needs the density grid (densityEcut!=0)");
+    if (!ladder.DensityGrid())
+        throw std::invalid_argument("GPW_Evaluator: the long-range local PP is sampled on a density raster, and the fit's ladder has none (densityEcut 0)");
+    if (!(ladder.Inputs().tol==itsTol))
+        throw std::logic_error("GPW_Evaluator: the fit's raster ladder was built with tolerances "+ladder.Inputs().tol.Describe()
+                               +", this block's are "+itsTol.Describe()+" (a block at other pair-loop tolerances is another block, S4c)");
     const double eps=itsTol.vlocEps>0.0 ? itsTol.vlocEps : kVlocEpsNoTarget;   // 0 = derived: the facade writes the target's (GridAccuracy::VlocEps)
     const double lnE=-std::log(eps);
     // The custom ladder (the LADDER's arithmetic, GpwRasterLadder::MakeVlocLongLevels): the density levels + ONE top level at the
     // sharpest pair's harmonic requirement, every level re-sampled at V_long's own raster demand when it exceeds the density's.
-    return LongPPAssembly{itsLadder->MakeVlocLongLevels(beta, lnE), StaticFieldRoute{beta, lnE}};   // each PrimitivePair routes by this rule
+    return LongPPAssembly{ladder.MakeVlocLongLevels(beta, lnE), StaticFieldRoute{beta, lnE}, ladder.DensityGrid(), ladder.RelFieldSharp()};   // each PrimitivePair routes by this rule
 }
 
 std::vector<rvec_t> GPW_Evaluator::LongPPFields(const LongPPAssembly& a, const std::function<dcmplx(const ivec3_t&)>& Vt, bool symmetric) const
@@ -1392,7 +1414,7 @@ std::vector<rvec_t> GPW_Evaluator::LongPPFields(const LongPPAssembly& a, const s
 chmat_t GPW_Evaluator::GatherLongPP(const LongPPAssembly& a, const std::vector<rvec_t>& V_L) const
 {
     return itsLat->IntegratePotential(V_L, CellPhase(), itsCell, a.lad.N, a.lad.ecut, *itsScreener,
-                                      0.0, nullptr, 0.0, itsRelFieldSharp, &a.route);   // the static field's harmonic routing; NO D screen
+                                      0.0, nullptr, 0.0, a.relFS, &a.route);   // the static field's harmonic routing; NO D screen
 }
 
 // THE LONG-RANGE PULLBACK AND VIRIAL (lane B 2026-11-19).  E = Re Tr(D h[V]), h = GatherLongPP (linear in the level fields V_L), V_L the
@@ -1403,17 +1425,17 @@ chmat_t GPW_Evaluator::GatherLongPP(const LongPPAssembly& a, const std::vector<r
 //    G.tau are held, so d/deps_ab Vt = -delta_ab Vt - (2/Omega) G_a G_b Sum_a f'(G^2) e^{-i G.tau_a} (f' = SlopeQ): its first part is -delta_ab E,
 //    its second one gather per symmetric component.
 // The level sets {G_m} and the routing are the ladder's, held fixed (integers), as the sizing cell holds them under a strain.
-Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(const Structure* cl, const SpeciesRadialField& loc, const PairWeights& w,
-                                                                           bool virial) const
+Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(const Structure* cl, const SpeciesRadialField& loc, const GpwRasterLadder& ladder,
+                                                                           const PairWeights& w, bool virial) const
 {
     qchem::report::Timed timed(virial ? "stress: local-PP LONG virial (gathers)" : "force: local-PP LONG pullback (gathers)");
     const double beta=LocalPPSharpness(*cl, loc);
-    const LongPPAssembly a=MakeLongPPAssembly(beta);
-    const CellGeometry& B=itsFFT_R_G_Grids->Recip().GetCell();
-    const double Omega=itsFFT_R_G_Grids->Volume();
+    const LongPPAssembly a=MakeLongPPAssembly(beta, ladder);
+    const CellGeometry& B=a.grid->Recip().GetCell();
+    const double Omega=a.grid->Volume();
     // Re Tr(D† h[W]) of the static gather at field W, as an image sum of the pair weights (one block, or a fold's sum: one gather either way).
     auto trace=[&](const std::vector<rvec_t>& W)
-    { return itsLat->IntegratePotentialTrace(W, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, &a.route); };
+    { return itsLat->IntegratePotentialTrace(W, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, a.relFS, &a.route); };
     auto field=[&](auto&& term)   // the level fields of (1/Omega) Sum_a term(a, dG, g2) e^{-i dG.tau_a}, dG = 0 dropped
     {
         return LongPPFields(a, [&](const ivec3_t& dm)->dcmplx
@@ -1434,7 +1456,7 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
     Gaussian::LatticeSum1E::GeometryPullback out{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
     if (!virial)
     {
-        out.gradient=itsLat->IntegratePotentialPullback(V_L, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, cl, &a.route);
+        out.gradient=itsLat->IntegratePotentialPullback(V_L, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, a.relFS, cl, &a.route);
         for (size_t A=0; A<cl->GetNumAtoms(); A++)
             for (int x=0;x<3;x++)
             {
@@ -1449,7 +1471,7 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
             }
         return out;
     }
-    out.virial=itsLat->IntegratePotentialVirial(V_L, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, &a.route);
+    out.virial=itsLat->IntegratePotentialVirial(V_L, w, itsCell, a.lad.N, a.lad.ecut, *itsScreener, a.relFS, &a.route);
     const double E=trace(V_L);
     for (size_t u=1;u<=3;u++) out.virial(u,u)-=E;
     for (int p=0;p<3;p++)
@@ -1483,7 +1505,7 @@ namespace
 chmat_t GPW_Evaluator::MakeLocalPPShort(const Structure* cl, const SpeciesRadialField& loc) const
 {
     const auto* gauss=dynamic_cast<const SpeciesRadialField_Gaussian*>(&loc);
-    if (!gauss) return MakeLocalPP(cl, loc, FieldRange::Short);   // grid fallback (non-Gaussian short part): reads the ladder, never cached
+    if (!gauss) return MakeLocalPP(cl, loc, FallbackLevels(), FieldRange::Short);   // grid fallback (non-Gaussian short part): the block's floor ladder (D2 (a))
     return itsCore->LocalShort(cl, loc, *gauss);                   // the analytic lattice sum, the core's (S4b)
 }
 
@@ -1543,7 +1565,8 @@ bool GPW_Evaluator::CanPullbackSeparablePP(const SpeciesProjectorSet& sep) const
 // The gradient is L's minus vbar times S's (vbar does not move with the atoms).  The virial: L's and -vbar S's image virials, and vbar's
 // own 1/Omega, d vbar/d eps_ab = -vbar delta_ab, which gives +vbar Re Tr(D S) on the diagonal.
 Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::LocalPPPullback(const Structure* cl, const SpeciesRadialField& loc,
-                                                                                              FieldRange r, const PairWeights& w, bool virial) const
+                                                                                              FieldRange r, const GpwRasterLadder* ladder, const PairWeights& w,
+                                                                                              bool virial) const
 {
     using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient>;
     if (itsHomeOnly) return R::Fail({"a home-only (molecule in a box) GPW block gives no lattice PP pullback: its matrices are the finite molecule's"});
@@ -1553,7 +1576,8 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
     if (r==FieldRange::Long)
     {
         if (virial && !loc.CanSlopeQ()) return R::Fail({"the long-range local PP's virial needs the field's q-slope, which this model does not give"});
-        return R::Ok(LocalPPLongPullback(cl, loc, w, virial));
+        if (!ladder) throw std::invalid_argument("GPW_Evaluator::LocalPPPullback: the long range is sampled on the fit's raster, and no raster fit was handed in");
+        return R::Ok(LocalPPLongPullback(cl, loc, *ladder, w, virial));
     }
     qchem::report::Timed timed("force: local-PP SHORT pullback (lattice Enzyme walk)");
     auto out=itsLat->MakeLatticeLocalGaussianPullback(w, itsCell, cl, LocalShortOperator(gauss));
@@ -1862,8 +1886,6 @@ std::map<int,chmat_t> GPW_Evaluator::MakeSeparablePPByL(const Structure* cl, con
 // home-only mode + the density-grid cutoff distinguish the periodic block.
 std::string GPW_Evaluator::IDFragment() const
 {
-    // Include the density-grid cutoff: the collocation tensor (Repulsion3C/Overlap3C) is built on that grid, so
-    // the framework cache (keyed by BasisSetID) must distinguish GPW bases that differ only in densityEcut.
     // The T3 stream-fold state (§6b/T3.2): a folded evaluator collocates REDUCED tensors (completed by the
     // caller-side group-average), so folded and unfolded runs over the same geometry must never share
     // framework-cached tensor closures (measured: the A/B gate's second run silently replayed the first
@@ -1874,11 +1896,8 @@ std::string GPW_Evaluator::IDFragment() const
          +"|cell="+itsCell.KeyFragment()
          +(itsHomeOnly?"|home":"")
          +(sfold?"|sfold="+std::to_string(sfold):"")
-         +"|dEcut="+(itsFFT_R_G_Grids?KeyString(itsFFT_R_G_Grids->Ecut()):std::string("0"))
-         // The RASTER and the LADDER are grid facts too: two bases differing only in raster sampled V_loc long (and every key-cached grid
-         // term) on different rasters, but shared one cache entry -- the grid audit's reference read the run's own V_long (2026-10-31).
-         // The raster demands are GPWTolerances (rasterX ...), so the tolerance fragment below carries them.
-         +(itsLadder->LadderFactor()==4.0 ? std::string() : "|ladder="+KeyString(itsLadder->LadderFactor()))
+         // No grid or ladder fact (S4c step 3): the block holds none, and every grid-dependent value is keyed by the fit it was built against.
+         // The whole tolerance record stays in the key (its raster fields too): a block at other tolerances is another block.
          +(itsTol==GPWTolerances{} ? std::string() : "|tol="+itsTol.KeyFragment());   // a non-default tolerance is a different basis for caching
 }
 

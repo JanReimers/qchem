@@ -55,13 +55,13 @@ std::string Ven_PP_NonLocal::MissingdE_dε(const tbs_t<dcmplx>* bs, const Struct
 {return Missing(bs, "Ven_PP_NonLocal", "projector virial", [&](const auto& pp){return pp.CanVirialProjectors(*itsSep);});}
 
 rmat3d_t Ven_PP_Short::Virial(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, w), "Ven_PP_Short");}
+{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, nullptr, w), "Ven_PP_Short");}
 rmat3d_t Ven_PP_Short::Virial(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, w), "Ven_PP_Short");}
+{return Value(Need(bs,"Ven_PP_Short").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Short, nullptr, w), "Ven_PP_Short");}
 rmat3d_t Ven_PP_Long::Virial(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, w), "Ven_PP_Long");}
+{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, itsRaster.get(), w), "Ven_PP_Long");}
 rmat3d_t Ven_PP_Long::Virial(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
-{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, w), "Ven_PP_Long");}
+{return Value(Need(bs,"Ven_PP_Long").MakeSpeciesFieldVirial(&*theStructure, *itsLocal, BasisSet::FieldRange::Long, itsRaster.get(), w), "Ven_PP_Long");}
 rmat3d_t Ven_PP_NonLocal::Virial(const cobs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const
 {return Value(Need(bs,"Ven_PP_NonLocal").MakeProjectorVirial(&*theStructure, *itsSep, LentMatrix<dcmplx>(w.Lend(), "Ven_PP_NonLocal")), "Ven_PP_NonLocal");}
 rmat3d_t Ven_PP_NonLocal::Virial(const robs_t* bs, const Spin&, const BasisSet::PairWeights& w, const Structure*) const

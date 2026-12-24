@@ -289,29 +289,33 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
 // RE-MEASURED 2026-11-24 (lane A, the absolute pair routing ecut >= 2 p ln(1/eps)): x 8 no longer aliases (first iterate -80.75, converges in
 // 25), so the refusal case states x 4, where the first iterate is still +2080.3 Ha (54.74 per electron; x 2 the same).
 
-// A STATED raster is the deck's choice: never overridden, refused AT SETUP with the raster to raise named (the quotient range audit v2).
-TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_RefusesAnAliasedVlongAtSetup_Long)
+// A matrix outside its rigorous range is refused AT SETUP, before iteration 1 (the quotient range audit v2): end to end on dense-d.
+// RE-STATED 2026-12-23 (lane H, OpenWork §3A, the land150 tier escape; was ..._RefusesAnAliasedVlongAtSetup_Long): the l-aware pair routing
+// (SpectralReach) seats V_long's high-l pairs finer at ANY stated tolerance, so V_long no longer leaves its range on this deck (pairRoutingEps
+// 1e-2, 1e-1, 3e-1, x 2: -1.84 Ha in [-25.99, 25.99]) and at the old 1e-2 the run converged in 25.  At pairRoutingEps 1e-1 the FITTED HARTREE
+// does: R +109.2 Ha in [-5.47, 5.47] at lambda 7.04e-7 (excess 1.89e-6 > eta 1e-7), refused at the seed audit.  What the old gate also
+// claimed -- a STATED raster refused naming its key, and the ladder's stall -- is the setup ladder's rule, now judged by the unit tests
+// QuotientLadder.* (UTCalculation) on the measured sequences.  ~/Code/qchem6-runs/anchors/lane-h-overtrig/long/X4_p1e-1.log.
+// History: 2026-11-27 (lane H) V_long at x 4 +167.7 Ha; 2026-12-11 (lane A) vlocEps 1e-3 + pairRoutingEps 1e-2, +131.5 Ha.
+TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_RefusesAnOutOfRangeHartreeAtSetup_Long)
 {
-    // The quotient range audit v2 (lane H 2026-11-27): at a STATED x 4 the V_long matrix's Rayleigh quotient along the weakest S direction
-    // is +167.7 Ha against its rigorous range [-26.0, 26.0] (excess 9.8e-7 > eta 1e-7), so the run is REFUSED before iteration 1, naming the
-    // raster to raise -- it used to spend iteration 1 reaching +2080 Ha and be refused there by the +1 Ha/electron scale.
-    // RE-MEASURED 2026-12-11 (lane A): the static V_long route's quadrature floor on the absolute pair bound cures x 4 (and x 2, x 1) at
-    // the default routing (-1.2 Ha, inside), so the deck also states vlocEps 1e-3 and pairRoutingEps 1e-2: +131.5 Ha, excess 6.26e-7,
-    // refused at setup naming vlocRasterX.  ~/Code/qchem6-runs/MnO2/lanea_refusal/r_x4_v3_p2.log.
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_StatedX4.json"), 0,
-                                   "beta-MnO2 dense-d at a stated x 4: refused at setup by the quotient range audit");
+                                   "beta-MnO2 dense-d at a stated x 4, pairRoutingEps 1e-1: refused at setup by the quotient range audit");
     EXPECT_FALSE(o.run.converged);
     EXPECT_EQ(o.iterations, 0u) << "refused BEFORE iteration 1";
     const std::string& why=o.run.summary;
-    EXPECT_NE(why.find("QuotientRange"), std::string::npos) << "a stated aliasing raster must be refused at setup: " << why;
-    EXPECT_NE(why.find("Ven_PP_Long"), std::string::npos) << "the refusal names the V_long term: " << why;
-    EXPECT_NE(why.find("raise solid.tolerances.vlocRasterX"), std::string::npos) << why;
+    EXPECT_NE(why.find("QuotientRange"), std::string::npos) << "a term outside its range must be refused at setup: " << why;
+    EXPECT_NE(why.find("Vee_Fit"), std::string::npos) << "the refusal names the fitted Hartree: " << why;
+    EXPECT_NE(why.find("To fix this, please"), std::string::npos) << why;
 }
 
 // A STATED raster JUDGED ON FAILURE (policy ConditioningVerdict; user ruling 2026-12-17, "(A) on failure"): the same stated x 4 with the
-// setup audit's allowance opened (solid.quotientAllowance 1e3, so the run reaches iteration 1) has its first iterate refused (+2.3e4 Ha), and the
-// refusal is the verdict's: the alias pair at that D against x + 5 / x + 10 (measured 1.35e3 / 1.23e3 Ha on the near-null direction, lambda 7.0e-7),
-// naming lambda_min and the keys to state.  Measured lane S 2026-12-17 (~/Code/qchem6-runs/MnO2/lane-s-verdict/dD_statedx4_q.log).
+// setup audit's allowance opened (solid.quotientAllowance 1e3, so the run reaches iteration 1) has its first iterate refused, and the
+// refusal is the verdict's, naming lambda_min and the keys to state.  Measured lane S 2026-12-17 (+2.3e4 Ha; the alias pair at x + 5 / x + 10,
+// 1.35e3 / 1.23e3 Ha on the near-null direction, lambda 7.0e-7; ~/Code/qchem6-runs/MnO2/lane-s-verdict/dD_statedx4_q.log).
+// RE-MEASURED 2026-12-23 (lane H, the land150 tier escape): at the deck's old pairRoutingEps 1e-2 the l-aware routing no longer aliases
+// (it converged in 25); at the deck's 1e-1 the first iterate is +21863 Ha and the verdict refuses it naming rasterX >= 14.
+// ~/Code/qchem6-runs/anchors/lane-h-overtrig/long/X4_p1e-1_open.log.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_StatedRasterIsJudgedOnFailure_Long)
 {
     auto deck=qchem::panel::LoadDeck("MnO2_dD_StatedX4.json");
@@ -325,23 +329,10 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_StatedRasterIsJudgedOnFailure_Lo
     EXPECT_NE(why.find("1e-6"), std::string::npos) << "cites the [basis trim] floor: " << why;
 }
 
-// The SETUP LADDER (quotient range audit v2, user ruling 2026-11-27 "Yes, at setup"): at the default accuracy the run chose the rasters, so a
-// V_long outside its range is rebuilt one rung finer and audited again; when a rung stops halving the excess (here the loose vlocEps 1e-3 sets the
-// floor: 2.9e-5 -> 6.1e-7 -> 5.9e-7), the ladder stops and the run is refused before iteration 1 with the routing tolerance named.
-// RE-MEASURED 2026-12-11 (lane A, the static V_long route's quadrature floor on the absolute pair bound at pairRoutingEps): vlocEps 1e-3
-// alone is now inside its range at the ball start (-1.4 Ha in [-26.0, 26.0]), so the deck also states pairRoutingEps 1e-2: excess
-// 6.26e-7 at x 4.0, 6.33e-7 at the next rung x 6.0 -- stalled, refused.  ~/Code/qchem6-runs/MnO2/lanea_refusal/r_loose_p{2,3}.log.
-TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_LadderStopsWhenARungStopsHelping_Long)
-{
-    const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_LooseVlocEps.json"), 0,
-                                   "beta-MnO2 dense-d, default accuracy, vlocEps 1e-3: the setup ladder stalls and refuses");
-    EXPECT_FALSE(o.run.converged);
-    EXPECT_EQ(o.iterations, 0u) << "refused BEFORE iteration 1";
-    const std::string& why=o.run.summary;
-    EXPECT_NE(why.find("QuotientRange"), std::string::npos) << "a V_long the ladder cannot cure must be refused at setup: " << why;
-    EXPECT_NE(why.find("did not halve the excess"), std::string::npos) << why;
-    EXPECT_NE(why.find("solid.tolerances.vlocEps"), std::string::npos) << why;
-}
+// THE SETUP LADDER (quotient range audit v2, user ruling 2026-11-27 "Yes, at setup") and its stall have no end-to-end case since land150
+// (lane H 2026-12-23): at the default accuracy the run's own rasters keep every term inside on dense-d even at pairRoutingEps 1e-1 / 3e-2 with
+// vlocEps 1e-3 (the old ..._LadderStopsWhenARungStopsHelping_Long deck, MnO2_dD_LooseVlocEps.json, now runs).  The rule is judged by the
+// unit tests QuotientLadder.* (UTCalculation) on the measured rungs (2.9e-5 -> 6.1e-7 -> 5.9e-7; 6.26e-7 -> 6.33e-7).
 
 // At the DEFAULT accuracy the first stage starts on the ball's own rasters (x 4: Etot +845 Ha), is refused, and the pilot restarts ONCE on
 // rasters whose alias does not exceed lambda_min(S) (x 14.2, 90^3).  With the density ball judged (2026-11-03) the pilot doubles the ball once

@@ -46,6 +46,19 @@ struct RasterLadderInputs
     bool operator==(const RasterLadderInputs&) const = default;
 };
 
+//! \brief THE ONE RASTER A GPW BLOCK OWNS (GridOwnershipDesign S4c step 3, decision D2 (a)).  A block holds no ladder: every collocation reads
+//! the ladder the fit it is handed carries.  The exception is a pseudopotential with no closed Gaussian form, whose short-range sweep and KB
+//! mesh quadrature have no fit to read.  Those are sized from the basis alone: the auto density floor \f$C\alpha_{\max}\f$ for the sweep
+//! (a ladder built at \c densityEcut \f$<0\f$), and the alias bound \c UniformMeshPairCutoff for the KB mesh (D2 (c)).  So
+//! they are per point, as the Gaussian tables are, and never move with a run's stated density cutoff.
+struct GpwFallbackRaster
+{
+    std::shared_ptr<qcMesh::RasterGridRegistry> grids;   //!< the point's r-grid registry: DEMANDED when a fallback ladder is built (null throws then)
+    double cutoffFactor = 2.0;                            //!< C in the floor \f$C\alpha_{\max}\f$ (the ladder's named calibration)
+    double ladderFactor = 4.0;                            //!< the coarse-level progression of the fallback ladder
+    PlaneWave::RasterFields rasterFields = PlaneWave::RasterFields::HartreeXC;  //!< the fallback ladder's routing rule
+};
+
 //! One ladder over a fine grid: level [0] is that grid (the resolution reference), coarser levels follow, the top completion rung LAST.
 struct RasterLevels
 {
@@ -53,6 +66,10 @@ struct RasterLevels
     std::vector<ivec3_t> N;          //!< each level's FFT grid divisions
     std::vector<double>  ecut;       //!< each level's cutoff (reference first)
     std::size_t          nBase = 0;  //!< levels before the top rung (the local-PP sub-ladder)
+    //! The rules the ladder that built these levels routes by (GridOwnershipDesign S4c step 3): the levels carry them, so a block that
+    //! collocates on a fit's levels reads the fit's ladder's rules, never a ladder of its own.
+    double     relFieldSharp = -1.0;                      //!< \c GpwRasterLadder::RelFieldSharp
+    XCRungFeed xcRungFeed    = XCRungFeed::PairsOnL0;     //!< the ladder's \c GPWTolerances::xcRungFeed
 };
 
 //! \brief The completion rung's raster against L0's (the uniform XC's \c XCRungFeed choice reads it; lane A 2026-11-26).
@@ -86,6 +103,9 @@ struct RasterLadderSizes
     std::vector<ivec3_t> N;      //!< each level's FFT grid divisions (reference first, the completion rung last)
     std::vector<double>  ecut;   //!< each level's cutoff
     RungShape            rung;   //!< \c DensityRungShape()'s answer
+    //! The routing's field floor under this plan (Ha; 0 = none, the HartreeOnly raster): no pair is seated on a level below it
+    //! (\c RoutingFieldFloor at the reference level \c ecut[0] and the ladder's field).
+    double               routingFloor = 0.0;
     //! \f$\sum_l N_x N_y N_z\f$: the raster points every level holds.
     double Points() const {double p=0.0; for (const ivec3_t& n : N) p+=double(n.x)*double(n.y)*double(n.z); return p;}
 };

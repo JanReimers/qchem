@@ -24,6 +24,7 @@ import qchem.BasisSet.Lattice_IBS;                // the G=T spec: isLattice_{1E
 import qchem.Symmetry.Lattice_3D.SpaceGroup;       // DirectOp {W|τ} -- the direct ops threaded to the Vxc fit basis
 export import qchem.Symmetry.StarGroup;            // StarGroup: the imposed density group (the primary ctor's group param)
 import qchem.BasisSet.Internal.IrrepBasisSetImp;  // IrrepBasisSetImp<T>: GetSymmetry/GetSymt/GetIrrep
+import qchem.BasisSet.Internal.CachedIntegrals;   // CachedFit3C: the DFT tier's 3-centre cache (D-BASISCACHE-FANIN)
 export import qchem.BasisSet.Orbital_DFT_IBS;          // Orbital_DFT_IBS<T,dcmplx> (the DFT capability; Create*FitBasisSet)
 export import qchem.BasisSet.Orbital_PP_IBS;          // the species-field integral service (V1.2)
 export import qchem.BasisSet;                      // Real_BS (the molecular Gaussian basis handed to the ctor)
@@ -37,7 +38,7 @@ export import qchem.BasisSet.Transition_DFT_IBS;     // the (k+q, k) transition 
 export import qchem.BasisSet.IrrepFold;              // the irrep fold: my lattice basis's other k-blocks share my real-space walks (D-KFOLDABLE-CAST)
 export import qchem.UnitCell;                      // UnitCell (the direct lattice handed to the ctor)
 export import qchem.Mesh.Maker;                    // qcMesh::MeshMaker (the PP fallback quadrature's maker handed to the ctor)
-export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // GpwRasterLadder (the point's shared ladder handed to the ctor)
+export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // GpwRasterLadder (the ladder a fit carries, which every collocation reads)
 import qchem.Symmetry;                            // sym_t (the Bloch irrep)
 import qchem.Structure;                           // Structure (Create*FitBasisSet arg)
 import qchem.Types;
@@ -49,7 +50,8 @@ export namespace qchem::BasisSet::Gaussian
 // The spec is checked where engine meets spec (TaxonomyPlan §1.7 / 1a0): GPW_Evaluator is a Gaussian engine
 // that satisfies the LATTICE spec structurally, without inheriting from the plane-wave engine.
 static_assert(Lattice::isLattice_1E_Evaluator <GPW_Evaluator>, "GPW_Evaluator must satisfy isLattice_1E_Evaluator");
-static_assert(Lattice::isLattice_DFT_Evaluator<GPW_Evaluator>, "GPW_Evaluator must satisfy isLattice_DFT_Evaluator");
+// NOT isLattice_DFT_Evaluator since GridOwnershipDesign S4c step 3: a GPW block holds no raster, so it has no fit-free 3-centre tensors; the
+// DFT tier below builds them on the requested fit's grid and ladder, and lists the face and its cache directly.
 
 //! \brief GPW basis for a single k-point: periodic Gaussians on a lattice.  Built from a molecular
 //! Gaussian basis (over the cell's atoms) + the cell.
@@ -63,7 +65,8 @@ static_assert(Lattice::isLattice_DFT_Evaluator<GPW_Evaluator>, "GPW_Evaluator mu
 //! performance increment.
 template <class T> class tGPW_IBS
     : public Lattice::Orbital_1E_IBS<GPW_Evaluator,T>   // op()/Gradient/GetNumFunctions/MakeOverlap/MakeKinetic/MakeNuclear
-    , public Lattice::Orbital_DFT_IBS<GPW_Evaluator,T>  // DFT tier (IS-A Orbital_DFT_IBS<T,dcmplx>): MakeRepulsion3C/MakeOverlap3C
+    , public virtual CachedFit3C<T,dcmplx>        // DFT tier: Overlap3C / Repulsion3C cached in the parent's cache (D-BASISCACHE-FANIN)
+    , public virtual Orbital_DFT_IBS<T,dcmplx>    // DFT tier: MakeRepulsion3C/MakeOverlap3C on the requested fit's own grid and ladder
     , public IrrepBasisSetImp<T>          // supplies GetSymmetry/GetSymt/GetIrrep + itsSymmetry
     , public Orbital_PP_IBS<T>                     // species-field assembly (real-space); PW_Pseudo casts ACROSS to this
     , public GPW_Evaluator                          // the shared Gaussian evaluator (Cast() target for the mixins)
@@ -148,11 +151,12 @@ public:
     //! \param cell  the direct lattice (its atoms carry the Gaussian centres; source of the cell geometry).
     //! \param irrep the Bloch irrep (a BlochQN); this increment requires \f$k=\Gamma\f$.
     //! \param mol   the molecular Gaussian orbital basis built over \a cell's atoms (kept alive by the evaluator).
-    //! \param ladder  the point's raster ladder (\c MakeRasterLadder), shared by every block: the density grid and its multigrid levels.
+    //! \param fallback the rules of the one raster the block owns (\c GpwFallbackRaster: a non-Gaussian PP's fallbacks).  The block holds NO
+    //!              ladder (GridOwnershipDesign S4c step 3): every collocation reads the ladder its fit carries.
     //! \param images  the lattice-image MODE (see \c CellImages; default \c Periodic).
     //! \param meshMaker  (every ctor) builds the separable PP's fallback quadrature over \a cell: DEMANDED, never null (V-MESH-FACTORY §4.4).
     tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
-            std::shared_ptr<const Real_BS> mol, std::shared_ptr<const GpwRasterLadder> ladder,
+            std::shared_ptr<const Real_BS> mol, GpwFallbackRaster fallback,
             std::shared_ptr<const LatticeScreener> screener,              //!< the run's collocation screener (\c GPWParams::screener): DEMANDED
             std::shared_ptr<const StreamFold> streamFold,                 //!< the T3 stream fold (an imposed Γ-only run's, from the factory); null = free
             CellImages images = CellImages::Periodic,
@@ -161,24 +165,25 @@ public:
             std::shared_ptr<const GPW_OrbitalCore> core = nullptr,        //!< the point's orbital core for this k-block (\c GPWParams::cores, S4b); null = own
             std::shared_ptr<LocalPPLongStore> longStore = nullptr);       //!< the point's shared V_loc long matrices (\c GPWParams::longStore); null = own
 
-    //! \brief A block built BARE (the unit tests): its OWN ladder from \a densityEcut (\f$<0\f$ AUTO floor
-    //! \a cutoffFactor\f$\cdot\alpha_{\max}\f$, \f$0\f$ DFT tier off, \f$>0\f$ explicit Ha) and the other grid settings, by the same
-    //! builder the factory uses, and the default (D-aware) collocation screener at \a tol's floor (\c MakeLatticeScreener).  No imposed ops.
-    //! \a grids: the r-grid registry of the caller's point (the block is its own point), DEMANDED: the ladder's levels come from it.
+    //! \brief A block built BARE (the unit tests): its fallback raster rules from \a grids, \a cutoffFactor, \a ladderFactor and
+    //! \a rasterFields, and the default (D-aware) collocation screener at \a tol's floor (\c MakeLatticeScreener).  No imposed ops.  The block
+    //! has no grid (S4c step 3): a caller that collocates builds the point's ladder (\c MakeRasterLadder, the same \a grids and settings) and
+    //! hands the block a fit over it (\c MakeGpwDensityFit / \c MakeGpwVxcFit).
+    //! \a grids: the r-grid registry of the caller's point (the block is its own point): the fallback ladder's levels come from it.
     tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
-            std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids, double densityEcut = 0.0,
+            std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids,
             CellImages images = CellImages::Periodic, double cutoffFactor = 2.0, double ladderFactor = 4.0,
             RasterFields rasterFields = RasterFields::HartreeXC, const GPWTolerances& tol = {});
 
     //! \brief The bare block in BZ-grid indices: builds the Bloch irrep \c BlochFactory(N,kIndex).
     tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const ivec3_t& N, const ivec3_t& kIndex,
-            std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids, double densityEcut = 0.0,
+            std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids,
             CellImages images = CellImages::Periodic, double cutoffFactor = 2.0, double ladderFactor = 4.0,
             RasterFields rasterFields = RasterFields::HartreeXC, const GPWTolerances& tol = {});
 
-    //! \brief The DFT factory seam (Orbital_DFT_IBS<dcmplx>): the auxiliary density/potential fit basis is a plane-wave grid
-    //! over GPW's OWN density grid -- so the collocated \f$\tilde\rho\f$'s \f$\{G\}\f$ matches the fitter's.  A
-    //! GPW density lives on a plane-wave grid whatever the orbitals are (never orbital==fit).
+    //! \brief The DFT factory seam (Orbital_DFT_IBS<dcmplx>): THROWS.  A GPW fit is made over the point's ladder, which only the whole set
+    //! holds (\c GPW_BasisSet's overrides, \c MakeGpwDensityFit / \c MakeGpwVxcFit); the block holds no ladder (GridOwnershipDesign S4c
+    //! step 3, D1 ruled 2026-12-24: the sets keep forwarding, GPW_BasisSet overrides, the block's two factories throw).
     virtual cFIT_CD_ABS* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const override;
     virtual cFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitRecipe_Vxc& recipe) const override;
 
@@ -191,7 +196,7 @@ public:
     //! (\c GPW_Evaluator::MakeLocalPPLong, folded into \c PW_Hartree); the SHORT (compact poly-Gaussian) part
     //! rides the analytic 3-centre lattice sum (or the sharp-field sweep for a non-Gaussian field); Full is the
     //! sweep over the whole field (a unit-test oracle == Long + Short).
-    virtual hmat_t<T> MakeSpeciesFieldMatrix(const Structure* cl, const SpeciesRadialField& f, FieldRange) const override;
+    virtual hmat_t<T> MakeSpeciesFieldMatrix(const Structure* cl, const SpeciesRadialField& f, FieldRange, const IrrepBasisSet_IDs* raster) const override;
     virtual hmat_t<T> MakeProjectorMatrix   (const Structure* cl, const SpeciesProjectorSet& nl) const override;
     //! \brief d/dR and d/dε of the two assemblies (GeometryOptimizationPlan §13.2; doc/Records/CellHalf_Design.md §5; lane B 2026-11-19):
     //! the evaluator's lattice Enzyme walks (\c GPW_Evaluator::LocalPPPullback / \c SeparablePPPullback), one walk giving both the gradient
@@ -199,11 +204,11 @@ public:
     //! home-only mode refuses by name.  A real TRIM block hands its D over widened (the Bloch sums at a TRIM k are real).
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField& f, FieldRange r) const override {return GPW_Evaluator::CanPullbackLocalPP(f, r);}
     virtual bool CanPullbackProjectors  (const SpeciesProjectorSet& ps)            const override {return GPW_Evaluator::CanPullbackSeparablePP(ps);}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const PairWeights& w) const override;
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
     virtual bool CanVirialSpeciesField(const SpeciesRadialField& f, FieldRange r) const override {return GPW_Evaluator::CanVirialLocalPP(f, r);}
     virtual bool CanVirialProjectors  (const SpeciesProjectorSet& ps)            const override {return GPW_Evaluator::CanPullbackSeparablePP(ps);}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const PairWeights& w) const override;
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
     virtual std::map<int,hmat_t<T>> MakeProjectorMatrixByL(const Structure* cl, const SpeciesProjectorSet& nl) const override;
 
@@ -257,11 +262,14 @@ protected:
     //! \brief The DFT 3-centre tables (Orbital_DFT_IBS<dcmplx>) built over the REQUESTED fit basis's OWN grid -- NOT the
     //! block's \c DensityGrid.  \a c is the fit basis \c CreateCD/VxcFitBasisSet produced (it IS-A
     //! PlaneWave::PW_Grid_Evaluator carrying the density-fit \f${G}\f$/grid policy), so we hand its grid to the evaluator:
-    //! the table returned is the one REQUESTED, honouring the factory's grid choice rather than silently
-    //! overriding it with the block's own (doc/GPWPlan §0e).  Overrides the shared \c Lattice::Orbital_DFT_IBS mixin
-    //! (which dropped \a c); the block's own no-arg tensors remain the convenience/test path.
+    //! the table returned is the one REQUESTED, on the ladder the fit carries (a block holds none since S4c step 3).
     virtual PairProjection<dcmplx> MakeRepulsion3C(const cFIT_CD_ABS& c) const override;
     virtual PairProjection<dcmplx> MakeOverlap3C  (const cFIT_SF_ABS& c) const override;
+    //! The reciprocal-space Hartree has no 3-centre pullback face here (its force goes through the fit's contraction pullback), as for every
+    //! lattice block (what the shared \c Lattice::Orbital_DFT_IBS mixin said before S4c step 3 left it).
+    virtual bool CanPullbackRepulsion3C(const cFIT_CD_ABS&) const override {return false;}
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsion3CPullback(const cFIT_CD_ABS&, const hmat_t<T>&, const cvec_t&, const Structure*) const override
+        {return NoGeometryDerivativeYet<rvec3vec_t>("a GPW block", "3-centre repulsion pullback");}
 
     // (The ctor-injected density group lives on GPW_Evaluator -- its group ctor argument: the T1 {G}-star fold asks it.  The
     //  raster star-average is the run's group's since 2026-11-09, not the basis's.)

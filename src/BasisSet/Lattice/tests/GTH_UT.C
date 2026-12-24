@@ -50,12 +50,12 @@ TEST(GTH_Table, ReproducesSilicon)
     si.Insert(Site{14, rvec3_t(0,0,0)});
     si.Insert(Site{14, rvec3_t(0.25*a,0.25*a,0.25*a)});
 
-    chmat_t Vref = pw.MakeSpeciesFieldMatrix(&si, ref_Si_local(), qchem::BasisSet::FieldRange::Full)
+    chmat_t Vref = pw.MakeSpeciesFieldMatrix(&si, ref_Si_local(), qchem::BasisSet::FieldRange::Full, nullptr)
                  + pw.MakeProjectorMatrix(&si, ref_Si_nonlocal());
 
     GTH_PP pp = GetGTH("Si","LDA",4);                            // q=0 would also work (Si default q4)
     EXPECT_EQ(pp.zion, 4);
-    chmat_t Vtab = pw.MakeSpeciesFieldMatrix(&si, pp.local, qchem::BasisSet::FieldRange::Full)
+    chmat_t Vtab = pw.MakeSpeciesFieldMatrix(&si, pp.local, qchem::BasisSet::FieldRange::Full, nullptr)
                  + pw.MakeProjectorMatrix(&si, pp.nonlocal);
 
     ASSERT_EQ(Vref.rows(), Vtab.rows());

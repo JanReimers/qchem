@@ -15,11 +15,17 @@
 #include <thread>
 #include <vector>
 
+import qchem.Tests.GPW_TestBlock;   // a bare GPW block WITH the ladder its fits come from (S4c step 3: a block holds none)
+using qchem::tests::gpw::GpwTestBlock;
+using qchem::tests::gpw::tGpwTestBlock;
 import qchem.Structure;
 import qchem.UnitCell;
 import qchem.BasisSet;
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;    // tGPW_IBS<T>
+import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;   // MakeLatticeScreener (the rig's D-blind screen)
+import qchem.BasisSet.Gaussian.Lattice.RasterLadder;      // MakeRasterLadder (the rig's one ladder)
+import qchem.BasisSet.Gaussian.Lattice.GpwRasterFit;      // MakeGpwVxcFit: the point's fit (a block holds no ladder, S4c step 3)
 import qchem.BasisSet.DeltaFit_IBS;
 import qchem.Fitting.FunctionFitter;               // MakeDeltaScalarFitter (a PairProjector<dcmplx> on the δ basis)
 import qchem.Symmetry.Factory;                     // BlochFactory
@@ -87,8 +93,8 @@ struct Rig
 {
     UnitCell cell;
     std::shared_ptr<const BasisSet::Real_BS> mol;
-    std::unique_ptr<BasisSet::Gaussian::tGPW_IBS<dcmplx>> cx;   // Bloch, k = (1/3, 0, 0)
-    std::unique_ptr<BasisSet::Gaussian::tGPW_IBS<double>> re;   // real TRIM, Gamma
+    std::unique_ptr<tGpwTestBlock<dcmplx>> cx;   // Bloch, k = (1/3, 0, 0)
+    std::unique_ptr<tGpwTestBlock<double>> re;   // real TRIM, Gamma
     BasisSet::FitQuadrature quad;
     std::shared_ptr<const BasisSet::FIT_SF_ABS<dcmplx>> fb;
     std::unique_ptr<Fitting::DeltaScalarFit<dcmplx>> fitter;
@@ -97,8 +103,8 @@ struct Rig
         cell.AddAtom(14, {0.5,0.5,0.5});
         namespace M = qchem::BasisSet::Gaussian;
         mol.reset(M::Factory(M::BasisSetData::SIPP, &cell, M::Engine::MnD, M::Angular::Cartesian));
-        cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(3,1,1), ivec3_t(1,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 20.0);
-        re=std::make_unique<M::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 20.0);
+        cx=std::make_unique<tGpwTestBlock<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(3,1,1), ivec3_t(1,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 20.0);
+        re=std::make_unique<tGpwTestBlock<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, cx->RasterLadder());   // the twin's ladder: one point, as a whole set's fits share
         quad=MakeMeshMaker(cell)->Make(qcMesh::BeckeXCParams(30, -1.0, 11), qcMesh::NoSymmetry());
         fb=std::make_shared<const BasisSet::DeltaFit_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), quad,
                                                                   Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)));
@@ -226,16 +232,24 @@ struct GammaRig
     UnitCell cell;
     std::shared_ptr<const Structure> st;
     std::shared_ptr<const BasisSet::Real_BS> mol;
-    std::unique_ptr<BasisSet::Gaussian::tGPW_IBS<dcmplx>> cx;   // a Bloch block at Gamma
-    std::unique_ptr<BasisSet::Gaussian::tGPW_IBS<double>> re;   // a real TRIM block at Gamma
+    std::shared_ptr<const qchem::BasisSet::Gaussian::GpwRasterLadder> ladder;   // the point's ladder: the fits carry it (S4c step 3)
+    std::unique_ptr<qchem::BasisSet::Gaussian::tGPW_IBS<dcmplx>> cx;   // a Bloch block at Gamma
+    std::unique_ptr<qchem::BasisSet::Gaussian::tGPW_IBS<double>> re;   // a real TRIM block at Gamma
     GammaRig() : cell(8.0)
     {
         cell.AddAtom(14, {0.5,0.5,0.5});
         st=cell.Clone();
         namespace M = qchem::BasisSet::Gaussian;
         mol.reset(M::Factory(M::BasisSetData::SIPP, &cell, M::Engine::MnD, M::Angular::Cartesian));
-        cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 20.0);
-        re=std::make_unique<M::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 20.0);
+        // ONE ladder for the fits, as the whole set makes them (the blocks hold none since S4c step 3), and a D-BLIND collocation
+        // screen: the stage collocates the two blocks' FOLDED density, and a D-aware screen decides on that sum where the direct route decides
+        // per block, so the two would differ at the screen's floor (measured 1e-8 of rho-tilde's max, 2026-12-24) and not only by roundoff.
+        // This rig gates the memo's mechanics, so it keeps the finish linear.
+        ladder=M::MakeRasterLadder(cell, *mol, {.densityEcut=20.0}, std::make_shared<qcMesh::RasterGridRegistry>());
+        const auto screen=M::MakeLatticeScreener(false, M::GPWTolerances{}.densityEps);
+        const auto gamma=Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0));
+        cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), gamma, mol, M::GpwFallbackRaster{}, screen, nullptr);
+        re=std::make_unique<M::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), gamma, mol, M::GpwFallbackRaster{}, screen, nullptr);
     }
 };
 } // namespace
@@ -246,8 +260,8 @@ TEST(DensityProjectionMemo, RhoTildeAndTheRawRasterFinishOneLevelCollocation)
     const GammaRig rig;
     // TWO fit-basis objects over ONE grid, as in production (the ρ̃ fitter and the XC raster each make their own; Si Γ: instances 7
     // and 8).  The stage is keyed by the grid's content, so the two finishes still share one collocation.
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf (rig.cx->CreateVxcFitBasisSet(rig.st.get(), {}));
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf2(rig.cx->CreateVxcFitBasisSet(rig.st.get(), {}));
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf (qchem::BasisSet::Gaussian::MakeGpwVxcFit(rig.ladder, {}, "the test"));
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> sf2(qchem::BasisSet::Gaussian::MakeGpwVxcFit(rig.ladder, {}, "the test"));
     ASSERT_NE(sf->Instance().Serial(), sf2->Instance().Serial()) << "the rig must hold two instances, or it cannot catch an instance key";
     const auto rhoP=BasisSet::MakeGSpaceDensityProjector(sf);
     const auto rawP=BasisSet::MakeRasterDensityProjector(sf2);
@@ -274,7 +288,7 @@ TEST(DensityProjectionMemo, RhoTildeAndTheRawRasterFinishOneLevelCollocation)
     ASSERT_NE(rawP->Stage(refs), nullptr) << "...and so does the raw raster";
     EXPECT_EQ(innerStage->ContentKey(), rawP->Stage(refs)->ContentKey()) << "the two stages are one projection (equal keys)";
 
-    // How many forwards ONE projection of the stage vends (a fresh density: two blocks of two ladders, so one per block).
+    // How many forwards ONE projection of the stage vends (a fresh density).
     Counting stage(*innerStage, nullptr);
     {
         const auto fresh=density();
@@ -291,9 +305,10 @@ TEST(DensityProjectionMemo, RhoTildeAndTheRawRasterFinishOneLevelCollocation)
     EXPECT_EQ(stage.forwards.load(), 2*perProjection) << "one level collocation for both finishes (the first count was the fresh density's)";
     EXPECT_EQ(rho.forwards.load(), 0) << "rho-tilde never projects directly when it has a stage";
     EXPECT_EQ(raw.forwards.load(), 0) << "...nor does the raw raster";
-    // Two blocks on two ladders: the stage sums their levels BEFORE the (linear) finish, the direct route after it -- equal to roundoff.
-    const ΔG_Map& w=wantRho.GMap();
+    // The stage sums the two blocks' levels BEFORE the (linear) finish, the direct route after it: equal to roundoff.  (With one ladder the
+    // stage really sums them; the rig's D-blind screen keeps that a reordering only.)
     const double scaleRho=wantRho.MaxAbs(), scaleRaw=wantRaw.MaxAbs();
+    const ΔG_Map& w=wantRho.GMap();
     ASSERT_EQ(gotRho.size(), w.size());
     for (const auto& [dm,v] : w) { auto it=gotRho.find(dm); ASSERT_NE(it, gotRho.end()); EXPECT_LE(std::abs(it->second-v), 1e-13*scaleRho); }
     const rvec_t& wr=wantRaw.Vector();

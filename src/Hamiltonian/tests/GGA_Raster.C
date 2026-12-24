@@ -16,6 +16,9 @@
 #include <functional>
 #include <utility>
 
+import qchem.Tests.GPW_TestBlock;   // a bare GPW block WITH the ladder its fits come from (S4c step 3: a block holds none)
+using qchem::tests::gpw::GpwTestBlock;
+using qchem::tests::gpw::tGpwTestBlock;
 import qchem.Hamiltonian.Internal.Vxc_DFT_GGA;      // the term under test (tests may cheat-import internals)
 import qchem.Hamiltonian.Internal.GGAFunctional;
 import qchem.Hamiltonian.Internal.Libxc_GGA;
@@ -70,8 +73,8 @@ struct Rig
 {
     UnitCell cell;
     std::shared_ptr<const BasisSet::Real_BS> mol;
-    std::unique_ptr<BasisSet::Gaussian::tGPW_IBS<dcmplx>> cx;   // Bloch, k = (1/3, 0, 0)
-    std::unique_ptr<BasisSet::Gaussian::tGPW_IBS<double>> re;   // real TRIM, Gamma
+    std::unique_ptr<tGpwTestBlock<dcmplx>> cx;   // Bloch, k = (1/3, 0, 0)
+    std::unique_ptr<tGpwTestBlock<double>> re;   // real TRIM, Gamma
     std::shared_ptr<const BasisSet::cFIT_SF_ABS> fb;             // the GPW raster (the uniform XC grid)
     std::shared_ptr<const ChargeDensity::DensityGradientSampler> sampler;
     explicit Rig(double ecut=20.0) : cell(8.0)
@@ -79,8 +82,8 @@ struct Rig
         cell.AddAtom(14, {0.5,0.5,0.5});
         namespace M = qchem::BasisSet::Gaussian;
         mol.reset(M::Factory(M::BasisSetData::SIPP, &cell, M::Engine::MnD, M::Angular::Cartesian));
-        cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(3,1,1), ivec3_t(1,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), ecut);
-        re=std::make_unique<M::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), ecut);
+        cx=std::make_unique<tGpwTestBlock<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(3,1,1), ivec3_t(1,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), ecut);
+        re=std::make_unique<tGpwTestBlock<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, cx->RasterLadder());   // the twin's ladder: one point, as a whole set's fits share
         fb.reset(cx->CreateVxcFitBasisSet(&cell, {}));
         sampler=ChargeDensity::MakeDensityGradientSampler(fb);
     }
