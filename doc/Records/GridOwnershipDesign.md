@@ -534,8 +534,14 @@ twin `GPW_Si.Γ_PilotBuildsEachOrbitalCoreOnce` becomes "builds each block once"
   cause: the LevelFields stage collocates the FOLDED density with ONE D-aware screen, and the per-block direct route screens each block's
   D, so the two differ at the screen floor.  Production blocks already shared a ladder, so no production number moves.  The rig now uses
   a D-blind screen and keeps its 1e-13 bounds.
-- **Gates run.**  Short: 2745/2745 pass; anchordiff against land155 shows 0 movers at 1e-10.  The panel|periodic sweep and the 11 long
-  V_long-force gates are below.
+- **Gates run** (the box's glibc moved 2.43-2ubuntu2.8 -> 2.9 at 06:37 on 2026-12-24, mid-campaign).
+  - Short (before 06:37): 2745/2745 pass; anchordiff against land155 shows 0 movers at 1e-10.
+  - The 11 long V_long-force gates (after 06:37, on binaries built before it): 11/11 pass.
+  - Panel|periodic (after 06:37, tree rebuilt on the new glibc): 33/33 pass.  Against the cloud panel baseline (pre-glibc, another box,
+    `lane-h-lroute-b1c88df6d`) four move: `GPW_NaF.Γ_Imp_eqExactResume_Panel` and `…eqColdStart_Panel` +1.9e-7 Ha, 38 -> 37 iterations;
+    `GPW_Si.Γ_U_LMult_Ladder_LinearResponseUIsAFixedPoint_Panel` 19 -> 21 iterations; one MnO2 panel case +1e-10 Ha.  Not attributed:
+    the baseline differs from this run in box (`-march=native`), glibc and branch, while the short tier on this code moved nothing.
+    Logs: `~/Code/qchem6-runs/sweeps/LastTest.{short.laneS-S4c,panel.laneS-S4c}.log`.
 
 *S4b: one orbital basis per point; the collocation per recipe.*  No protected-hub change.
 - THE CRUX: today a GPW Bloch block's `GPW_Evaluator` holds the ladder from its constructor (`Imp/GPW_Evaluator.C:105-211`: density
