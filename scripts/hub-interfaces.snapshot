@@ -349,6 +349,7 @@ namespace qchem::ChargeDensity {
         virtual void AddAODensity(hmat_t<T>& Dao) const;
         virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Real_BS& moved, CarryRule rule)=0;
         virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Complex_BS& moved, CarryRule rule)=0;
+        virtual void SaveBlock(const Irrep& irrep, StateSink& block) const=0;
     };
     using rDM_CD = tDM_CD<double>;
     using cDM_CD = tDM_CD<dcmplx>;

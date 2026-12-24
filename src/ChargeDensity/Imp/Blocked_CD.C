@@ -111,6 +111,17 @@ template <class T> Outcome<size_t,MoveRefusal> tBlocked_CD<T>::MoveOnto(const Ba
     return MoveOntoBasis(moved, rule);
 }
 
+template <class T> void tBlocked_CD<T>::SaveBlock(const Irrep& irrep, StateSink& block) const
+{
+    for (const Block& b:itsBlocks)
+        if (!(b.qns<irrep) && !(irrep<b.qns))
+        {
+            std::visit([&](const auto* c){ c->SaveBlock(irrep, block); }, b.cd);
+            return;
+        }
+    throw std::logic_error("tBlocked_CD::SaveBlock: this density holds no block "+irrep.Label());
+}
+
 template <class T> const ρ* tBlocked_CD<T>::GetChannel(const Spin& s) const
 {
     assert(IsPolarized(s) && "tBlocked_CD::GetChannel: ask for Up or Down, not the total");

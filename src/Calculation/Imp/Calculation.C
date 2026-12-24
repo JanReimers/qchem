@@ -156,7 +156,7 @@ void Calculation::SaveState(const std::string& path) const
     RecordState(r, std::nullopt);
     {
         qchem::report::Timed timed("state: save (HDF5)");
-        WriteState(path, StateKind(), r.fp, r.summary, r.blocks);
+        WriteState(path, StateKind(), r.fp, r.summary, r.blocks, MakeBlockSaver());
     }
     std::cout << "["<<r.summary.label<<"] state saved to "<<path
               << (r.summary.converged ? "" : "  (NOT converged -- a restart will say so)") << std::endl;
@@ -707,6 +707,14 @@ template <class T> std::vector<std::pair<double, const Orbitals::Orbital*>> tCal
             if (o->IsOccupied()) out.push_back({o->GetEigenEnergy(), o});
     std::sort(out.begin(), out.end(), [](const auto& a, const auto& b){ return a.first < b.first; });   // ascending energy
     return out;
+}
+
+template <class T> BlockSaver tCalculation<T>::MakeBlockSaver() const
+{
+    const auto* wf = Iterator() ? Iterator()->GetWaveFunction() : nullptr;
+    if (!wf) throw std::logic_error("["+Tag()+"] no wave function yet (a saved state needs a Converge)");
+    const std::shared_ptr<const cd_t> D=wf->MakeChargeDensity();
+    return [D](const Irrep& irrep, StateSink& block){ D->SaveBlock(irrep, block); };
 }
 
 template <class T> std::vector<StateBlock> tCalculation<T>::StateBlocks(bool withOrbitals) const

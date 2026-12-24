@@ -16,6 +16,7 @@ export import qchem.Fitting.FunctionFitter;   // the scalar fitter faces this hu
 export import qchem.Math.ReadOnly;    // ReadOnly<M>: the cached blocks' owning read-only return (V-CACHED-TABLE-RETURN batch 3)
 export import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix / its builder: the irrep-keyed blocks DM_ContractBlocks and the HF sweeps take (V-BLOCKED-MATRIX step B, user 2026-12-12)
 export import qchem.ChargeDensity.Carry;   // CarryRule, MoveRefusal: what tDM_CD::MoveOnto speaks (V-PES-ISP 5b, user 2026-12-18)
+import qchem.StateSink;                   // where a density saves itself (tDM_CD::SaveBlock)
 import qchem.BasisSet;                    // Real_BS / Complex_BS: the basis a density moves onto (MoveOnto)
 import qchem.Outcome;
 import qchem.ChargeDensity.Types;
@@ -499,6 +500,13 @@ public:
     //! never casts to find its own.
     virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Real_BS&    moved, CarryRule rule)=0;
     virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Complex_BS& moved, CarryRule rule)=0;
+
+    //! \brief THIS DENSITY SAVES ITS OWN BLOCK (user 2026-12-14: "don't try pry the D/W out of the CD"; hub change ruled 2026-12-23,
+    //! doc/StateSinkDesign.md §4): the block labelled \a irrep (spatial ⊗ spin) writes its dataset "D" into \a block, one level in, at
+    //! the BLOCK's own scalar.  What is written is \f$D=\sum_i f_i c_i c_i^\dagger\f$ WITHOUT the block's Brillouin-zone weight
+    //! (\c Symmetry::GetWeight, which a held block carries): the saved file's convention, for which the restore multiplies it back.
+    //! THROWS when this density holds no such block (the caller walks the run's own blocks: a broken invariant).
+    virtual void SaveBlock(const Irrep& irrep, StateSink& block) const=0;
 };
 
 using rDM_CD = tDM_CD<double>;

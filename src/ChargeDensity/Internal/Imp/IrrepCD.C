@@ -647,6 +647,17 @@ template <class T> Outcome<size_t,MoveRefusal> IrrepCD_Core<T>::MoveOnto(const B
     return MoveOntoBasis(moved, rule);
 }
 
+template <class T> void IrrepCD_Core<T>::SaveBlock(const Irrep& irrep, StateSink& block) const
+{
+    if (irrep<itsIrrep || itsIrrep<irrep)
+        throw std::logic_error("IrrepCD::SaveBlock: asked for block "+irrep.Label()+", this one is "+itsIrrep.Label());
+    mat_t<T> D(itsDensityMatrix);                      // whole and dense: the sink owns the disk order
+    const double w=itsIrrep.sym->GetWeight();          // the weight TOrbitals::MakeChargeDensity put on; 1 off a Bloch mesh
+    if (w!=1.0)
+        for (size_t i=0;i<D.rows();i++) for (size_t j=0;j<D.columns();j++) D(i,j)/=w;
+    block.Write("D", D);
+}
+
 template <class T> void IrrepCD_Core<T>::Axpy(double c, const tMixableDensity<T>& cd)
 {
     if (c==0.0) return;                // exact identity: no mutation, no version bump

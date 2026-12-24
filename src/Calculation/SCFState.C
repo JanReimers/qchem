@@ -38,6 +38,7 @@ export import qchem.Symmetry.BlockedMatrix;   // BlockedMatrix: a restored densi
 import qchem.Symmetry.Spin;              // SpinGroup
 import qchem.BasisSet.Orbital_1E_IBS;    // the per-block bases (real and complex)
 import qchem.Orbitals;                   // Orbitals (a block's C, ε, f)
+export import qchem.StateSink;           // StateSink: what a BlockSaver writes into
 export import qchem.ChargeDensity.Carry;  // CarryRule (re-exported: every client of the carry speaks it), LowdinFrame
 
 export namespace qchem
@@ -241,11 +242,14 @@ Outcome<std::vector<std::string>, RestartRefusal> CompareFingerprints(const Stat
 //! The largest atom displacement between the two fingerprints' positions (bohr), 0 when either has none.
 double MaxDisplacement(const StateFingerprint& saved, const StateFingerprint& now);
 
+//! \brief The run's objects saving their part of one block (its irrep, its open scope): \c Calculation::MakeBlockSaver.
+using BlockSaver = std::function<void(const Irrep&, StateSink&)>;
+
 //! \brief SAVE: the framing (format, kind, the summary), the fingerprint, and every block's D, C, ε, f, S (every \a blocks entry
-//! needs its orbitals).  Written to \a path + ".tmp", flushed, then RENAMED into place -- a crash mid-write never destroys the
+//! needs its orbitals).  \a saveBlock writes D: the density saves itself (\c tDM_CD::SaveBlock), nothing here rebuilds it.  Written to \a path + ".tmp", flushed, then RENAMED into place -- a crash mid-write never destroys the
 //! previous good state.  THROWS on an I/O failure.
 void WriteState(const std::string& path, const std::string& kind, const StateFingerprint&, const StateSummary&,
-                const std::vector<StateBlock>& blocks);
+                const std::vector<StateBlock>& blocks, const BlockSaver& saveBlock);
 
 //! \brief LOAD.  Reads every "qchem-state 2.x", and a "qchem-solid-state 1.x" as kind "solid" (its block k into \c extras, no
 //! irrep labels, no S).  FAILS on an absent/foreign file or an unreadable format; THROWS on a file that claims to be a qchem state

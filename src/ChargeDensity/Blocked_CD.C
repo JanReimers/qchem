@@ -13,6 +13,7 @@ export import qchem.Symmetry.StarGroup;             // StarGroup -- the IBZ dens
 export import qchem.Symmetry.Irrep;                 // the block label (spatial ⊗ ms)
 import qchem.BasisSet;                              // Real_BS / Complex_BS (MoveOnto)
 import qchem.Outcome;
+import qchem.StateSink;   // SaveBlock
 
 
 export namespace qchem::ChargeDensity
@@ -158,6 +159,9 @@ public:
     //! owns nothing -- move its total).  Ok = the blocks moved.
     virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Real_BS&    moved, CarryRule rule) override;
     virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Complex_BS& moved, CarryRule rule) override;
+    //! \copydoc tDM_CD::SaveBlock
+    //! THE COMPOSITE: the block of that label saves itself, whatever its scalar (a real TRIM block of a complex run writes a real D).
+    virtual void SaveBlock(const Irrep& irrep, StateSink& block) const override;
 
     virtual double operator()(const rvec3_t&) const override;
     //! Batch: the pointwise op() at every point, threaded over the points (bit-identical to it).

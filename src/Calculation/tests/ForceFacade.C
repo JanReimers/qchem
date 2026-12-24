@@ -46,6 +46,7 @@ import qchem.RasterPilotBall;          // BallClimb::RequireDistinct (the Li bcc
 import qchem.BasisSet.IrrepFoldRecord;  // MakePairWeights: W's block as its pair weights (the overlap pullback, user ruling 2026-12-19)
 import qchem.SCFCap;                   // BoundedSCF (a stopped run's saved density)
 import qchem.Testing.Scratch;          // ScratchDir (the saved-density gate's files)
+import qchem.RunControl;               // QueuedRunControl (a save inside a later stage)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 import qchem.Hamiltonian.Internal.Hamiltonian;   // the per-term lists (MakeTermEnergies/Matrices/Forces/Virials): internal since D-TERMS-OMIT-HF step 4
 
@@ -2700,4 +2701,94 @@ TEST(SavedDensity, ASolidsGivesBackItsReportedEnergy)
                                              {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o)).TakeValue();
         }, p, a.name);
     }
+}
+
+// A SAVE IN THE MIDDLE OF A LATER STAGE (controller review 2026-12-24).  A run-control checkpoint is served at an iteration's end, where the
+// density a facade keeps is the one an EARLIER stage ended with (the atom's), or none (the molecule and the solid hand theirs to the next
+// stage).  The file must hold the density of the orbitals beside it: D = sum_i f_i c_i c_i^dagger of the SAME file's C and f, per block.
+namespace {
+struct MidStageSave { SavedState midStage2, endOfStage1; };
+//! \a make builds the kind's run around an iteration observer.  One run of two stages, checkpointed at stage 2's iteration 2; and stage 1
+//! alone, saved at its end: the density a stale save would have written.
+template <class Make> MidStageSave SaveInStage2(const Make& make, const SCFParams& loose, const SCFParams& tight)
+{
+    using SCFAccelerators::Type;
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string mid=scratch.File("mid_stage2.h5"), end=scratch.File("end_stage1.h5");
+    {
+        auto control=std::make_shared<QueuedRunControl>();
+        size_t stage=0;   // counted here: each stage's iterator starts at iteration 1
+        auto c=make([&](const auto& row)
+        {
+            if (row.iteration==1) ++stage;
+            if (stage==2 && row.iteration==2) {RunCommand save; save.kind=RunCommand::Kind::Checkpoint; save.path=mid; control->Post(save);}
+        });
+        c->Control(control);
+        EXPECT_TRUE(c->Converge(std::vector<SCFStage>{SCFStage{loose, Type::Auto}, SCFStage{tight, Type::Auto}}));
+        EXPECT_EQ(stage, 2u) << "the schedule ran its two stages";
+    }
+    {
+        auto c=make([](const auto&){});
+        EXPECT_TRUE(c->Converge(std::vector<SCFStage>{SCFStage{loose, Type::Auto}}));
+        c->SaveState(end);
+    }
+    auto m=ReadState(mid), e=ReadState(end);
+    if (!m) throw std::runtime_error("the mid-stage checkpoint was not written: "+m.Error().details);
+    if (!e) throw std::runtime_error("the end of stage 1 was not saved: "+e.Error().details);
+    return {m.TakeValue(), e.TakeValue()};
+}
+double MaxAbsDifference(const SavedMatrix& a, const SavedMatrix& b)
+{
+    if (a.rows()!=b.rows() || a.columns()!=b.columns()) throw std::logic_error("MaxAbsDifference: the shapes differ");
+    double worst=0.0;
+    for (size_t i=0;i<a.rows();i++) for (size_t j=0;j<a.columns();j++) worst=qchem::NanMax(worst, std::abs(a(i,j)-b(i,j)));
+    return worst;
+}
+template <class Make> void ExpectAMidStageSaveHoldsItsOwnOrbitalsDensity(const Make& make, const SCFParams& loose, const SCFParams& tight,
+                                                                         const std::string& name)
+{
+    constexpr double kElementRoundoff=1e-12;   // elements of O(1), sums of < 20 occupied orbitals
+    const MidStageSave s=SaveInStage2(make, loose, tight);
+    ASSERT_EQ(s.midStage2.blocks.size(), s.endOfStage1.blocks.size()) << name;
+    double own=0.0, stale=0.0;
+    for (size_t b=0;b<s.midStage2.blocks.size();b++)
+    {
+        const SavedBlock& sb=s.midStage2.blocks[b];
+        rvec_t f(sb.f.size());
+        for (size_t i=0;i<f.size();i++) f[i]=sb.f[i];
+        const SavedMatrix D=BandDensity(sb.C, f);
+        own  =qchem::NanMax(own,   MaxAbsDifference(sb.D, D));
+        stale=qchem::NanMax(stale, MaxAbsDifference(s.endOfStage1.blocks[b].D, D));
+    }
+    std::printf("[mid-stage save] %-24s |D - sum f c c+| %.1e, with the end of stage 1's D %.1e\n", name.c_str(), own, stale);
+    EXPECT_LT(own, kElementRoundoff) << name << ": the file's D is not the density of the file's orbitals";
+    EXPECT_GT(stale, 1e6*kElementRoundoff) << name << ": the case must tell stage 1's density from stage 2's";
+}
+}
+
+TEST(SavedDensity, ASaveInsideALaterStageHoldsTheDensityOfItsOwnOrbitals)
+{
+    SCFParams loose;   // the density gate alone, wide: stage 1 ends early, so its D is far from stage 2's
+    loose.MinΔρPerElectron=1e-2; loose.MinΔE=std::nullopt; loose.MinΔFD=std::nullopt; loose.MinVirial=std::nullopt; loose.MinFD=std::nullopt;
+    ExpectAMidStageSaveHoldsItsOwnOrbitalsDensity([](auto onRow)
+    {
+        RunOptions o{.model=Model::HF, .scf=Tight()}; o.accuracy.eps=0.0;   // the stated grids: no pilot
+        return AtomCalculation::Prepare(AtomSetup::Resolve(8, 0, o), onRow).TakeValue();
+    }, loose, Tight(), "O atom HF");
+    ExpectAMidStageSaveHoldsItsOwnOrbitalsDensity([](auto onRow)
+    {
+        RunOptions o{.multiplicity=3, .model=Model::HF, .scf=Tight(), .molecule={.basis="dzvp"}}; o.accuracy.eps=0.0;
+        return MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("O2"), o), onRow).TakeValue();
+    }, loose, Tight(), "O2 triplet HF");
+    FCCUnitCell cell(10.26);
+    cell.AddAtom(14, {0,0,0});
+    cell.AddAtom(14, {0.25,0.25,0.25});
+    SCFParams p; p.NMaxIter=80; p.MinΔρPerElectron=1e-7; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinVirial=std::nullopt; p.MinFD=std::nullopt;
+    SCFParams first=p; first.MinΔρPerElectron=1e-2;
+    ExpectAMidStageSaveHoldsItsOwnOrbitalsDensity([&](auto onRow)
+    {
+        RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; o.accelerator=SCFAccelerators::Type::Null; o.scf=p; o.label="mid-stage";
+        return SolidCalculation::Prepare(SolidSetup::Resolve(Lattice_3D(UnitCell(cell), ivec3_t(3,1,1)),
+                                         {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o), onRow).TakeValue();
+    }, first, p, "Si k311 (complex blocks)");
 }

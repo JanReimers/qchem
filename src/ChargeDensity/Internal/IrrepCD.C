@@ -34,6 +34,7 @@ import qchem.ChargeDensity.Internal.FoldableBlock;   // the k-fold face a period
 import qchem.ChargeDensity.Types;
 import qchem.BasisSet;   // Real_BS / Complex_BS (MoveOnto)
 import qchem.Outcome;
+import qchem.StateSink;   // SaveBlock
 
 export namespace qchem::ChargeDensity
 {
@@ -130,6 +131,9 @@ public:
     //! (FactoredRho's factor memo keys on it).  Ok(1).
     virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Real_BS&    moved, CarryRule rule) override;
     virtual Outcome<size_t,MoveRefusal> MoveOnto(const BasisSet::Complex_BS& moved, CarryRule rule) override;
+    //! \copydoc tDM_CD::SaveBlock
+    //! THE LEAF: my D over my weight; \a irrep must be mine.
+    virtual void SaveBlock(const Irrep& irrep, StateSink& block) const override;
 
     virtual double operator()(const rvec3_t&) const override;
     //! \brief Batch: the pointwise \c op() above at every point, threaded over the points (bit-identical to it).  Who needs it: a caller
