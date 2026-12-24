@@ -1,0 +1,18 @@
+/*!
+\defgroup qcState qcState: saved states: the StateSink faces, their drivers, HDF5
+\ingroup libraries
+\brief What an object writes to keep its state (\c StateSink), where it reads it back (\c StateSource), and the drivers behind them.
+
+What it holds:
+- `qchem.StateSink`: the abstract faces; a format is a driver (user 2026-12-23: "when in compatible HDF6 comes out we just write a new
+  driver derived from StateSink");
+- `qchem.StateSink.HDF5` (the saved-state file) and `qchem.StateSink.Memory` (unit tests, a state kept in RAM);
+- `qchem.HDF5`, the thin carrier over the serial HDF5 C library (moved from \ref qcCommon "qcCommon" 2026-12-23).
+
+The design and its ruling: doc/StateSinkDesign.md.  What it links: its directory graph (the directory page), and the library graph on
+\ref libraries.
+
+\dir src/State
+\brief qcState: saved states: the StateSink faces, their drivers, HDF5 (library page: \ref qcState "qcState").
+
+*/
