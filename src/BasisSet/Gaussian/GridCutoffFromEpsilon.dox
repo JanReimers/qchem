@@ -1,0 +1,77 @@
+/*!
+\page grid_cutoff_from_epsilon How the tolerance, the angular momentum and the grid cutoff are related
+
+How the GPW code chooses a plane-wave cutoff \f$E\f$ for a Gaussian pair product from a tolerance \f$\varepsilon\f$ and the pair's angular
+momentum.  The full proofs live with the two functions that implement it: \ref qchem::BasisSet::Gaussian::SpectralReach "SpectralReach"
+(a grid that holds the spectrum) and \ref qchem::BasisSet::Gaussian::UniformMeshPairCutoff "UniformMeshPairCutoff" (a uniform mesh sum).
+This page tells the story once, from start to finish.
+
+\section gcfe_r 1. The pair in r space
+
+The product of two primitive Cartesian Gaussians with exponents \f$\alpha_a,\alpha_b\f$ and degrees \f$l_a,l_b\f$ is, about the product
+centre \f$\mathbf P\f$, a polynomial of degree at most \f$L=l_a+l_b\f$ in \f$\mathbf r-\mathbf P\f$, times one Gaussian:
+\f[ \chi_a\chi_b \;=\; \mathrm{poly}_{\le L}(\mathbf r-\mathbf P)\; e^{-p\,|\mathbf r-\mathbf P|^2},\qquad p=\alpha_a+\alpha_b . \f]
+The same holds for an orbital times a pseudopotential projector \f$\beta\f$ (exponent \f$\alpha_\beta\f$, degree \f$l_\beta\f$).
+
+\section gcfe_g 2. The pair in G space
+
+A degree-\f$n\f$ monomial transforms into an \f$n\f$-th derivative of the Gaussian, so the transform is a degree-\f$\le L\f$ polynomial in
+\f$\mathbf G\f$ times \f$e^{-G^2/4p}\f$.  At large \f$G\f$ its envelope is
+\f[ t^{L/2}\,e^{-t},\qquad t=\frac{G^2}{4p} . \f]
+Two things set how far out a grid must reach: \f$\varepsilon\f$ says how small the Gaussian factor \f$e^{-t}\f$ must get, and \f$L\f$ holds
+the tail up, since the factor \f$t^{L/2}\f$ grows.
+
+\section gcfe_t 3. The tail at eps of its own peak
+
+The envelope peaks at \f$t=L/2\f$.  Asking the tail to be \f$\varepsilon\f$ of that peak gives the root \f$t_L(\varepsilon)\ge L/2\f$ of
+\f[ t-\frac L2\ln\frac{2t}{L}-\frac L2 \;=\; \ln\frac1\varepsilon , \f]
+and \f$L=0\f$ gives \f$t_0=\ln(1/\varepsilon)\f$.  The top degree bounds every lower one, so a pair is sized by its largest \f$L\f$.
+At \f$\varepsilon=10^{-7}\f$ (\c kPairRoutingEps), from \c SpectralReach:
+
+| \f$L\f$ | \f$t_L\f$ | \f$t_L/t_0\f$ |
+|---|---|---|
+| 0 | 16.12 | 1.000 |
+| 2 | 20.12 | 1.248 |
+| 4 | 23.00 | 1.427 |
+| 6 | 25.54 | 1.585 |
+
+The growth with \f$L\f$ is not small, and it is not logarithmic: an f by d pair under the \f$L=0\f$ rule once kept a 1e-2 tail (OpenWork
+§3A, the routing row).
+
+\section gcfe_e 4. From t to a cutoff: two uses of the same t
+
+A grid of cutoff \f$E\f$ keeps the plane waves with \f$\tfrac12G^2\le E\f$.
+
+- <b>A density grid must HOLD the spectrum</b> (collocation, the Hartree and XC rasters, the pair-to-level routing).  Every component the
+  grid drops is lost, so the grid must reach the tail itself: \f$t=E/2p\f$ at the edge, and
+  \f[ E_{\rm hold}=2p\,t_L(\varepsilon) \qquad(\texttt{SpectralReach}). \f]
+- <b>A uniform mesh SUM only needs its first alias small</b> (the KB quadrature of a projector with no closed-Gaussian form).  A plain sum
+  over a periodic integrand is exact except for the transform at the alias vectors \f$n\mathbf g\f$, and with
+  \c qcMesh::UniformDivisions the first one sits at \f$|n\mathbf g|\ge4\sqrt{2E}\f$, so \f$t\ge8E/p\f$ there:
+  \f[ E_{\rm sum}=\frac{p\,t_L(\varepsilon)}{8}=\frac{E_{\rm hold}}{16} \qquad(\texttt{UniformMeshPairCutoff}). \f]
+
+Why they differ by 16: a grid that holds the spectrum must keep every \f$G\f$ up to the tail, but a mesh sum keeps nothing.  It samples the
+function, and components beyond the mesh's Nyquist wave number are not lost; they only matter where they fold back onto \f$G=0\f$, at
+the alias vectors.  \c qcMesh::UniformDivisions spaces the mesh so its Nyquist wave number is at least \f$2\sqrt{2E}\f$, twice the
+plane-wave cutoff \f$G_{\rm cut}=\sqrt{2E}\f$ (the density-grid convention), and the first alias sits at twice the Nyquist wave number.
+So \f$|G_{\rm alias}|\ge4G_{\rm cut}\f$: a factor 4 in \f$G\f$, 16 in \f$G^2\f$ and so in \f$t\f$.
+
+\section gcfe_x 5. A worked example
+
+The Mn q7 KB gate (\c GPW.AnalyticSeparablePPMatchesMesh_DChannel): the sharpest orbital exponent is \f$\alpha_{\max}=36\f$, the sharpest
+projector \f$\alpha_\beta=4.65\f$, so \f$p\approx40.7\f$; the d basis against the d projector gives \f$L=4\f$.  At
+\f$\varepsilon=10^{-7}\f$, \f$t_4=23.0\f$ and
+\f[ E_{\rm sum}=\frac{40.65\times23.0}{8}\approx117\ \mathrm{Ha}, \f]
+where the analytic and mesh KB matrices agree to 3.4e-10 (relative Frobenius, on the two routes' common screening plateau).  The old rule
+\f$2\alpha_{\max}+\alpha_\beta=76.7\f$ Ha, with no \f$\varepsilon\f$ in it, read 2.1e-8.  To hold the same pair's spectrum a density grid
+would need \f$E_{\rm hold}\approx1870\f$ Ha.
+
+\section gcfe_c 6. Caveats
+
+- \f$\varepsilon\f$ is relative to EACH PAIR's own spectral peak.  For the mesh sum it covers one alias term (the first shell's multiplicity
+  and the polynomial's coefficients are not in it).  It is a bound on a pair's dropped or aliased spectrum, NOT an energy error.
+- How a per-pair \f$\varepsilon\f$ turns into an error in the energy or in the matrix elements is MEASURED, and kept apart from the bound
+  (CLAUDE.md: rigorous formula and empirical correction never folded together): \ref qchem::BasisSet::Gaussian::GridCalibration::PairRoutingEta
+  "GridCalibration::PairRoutingEta" and the laws \c kPairRoutingEtaEnergy / \c kPairRoutingEtaMatrix.  A run with an accuracy target
+  derives the \f$\varepsilon\f$ it routes at from them (\c GridAccuracy::PairRoutingEps).
+*/
