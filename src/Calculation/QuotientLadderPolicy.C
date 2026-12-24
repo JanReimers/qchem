@@ -1,8 +1,8 @@
 // File: Calculation/QuotientLadderPolicy.C  POLICY QuotientRange's setup ladder: a static term outside its rigorous range -- rebuild it one
+// rung finer, or refuse it, and with which "To fix this"?  (Quotient range audit v2, user ruling 2026-11-27 "Yes, at setup".)
 //! \file Calculation/QuotientLadderPolicy.C
 //! \brief POLICY QuotientRange's setup ladder: a static term outside its rigorous range at setup -- rebuild it one raster rung finer, or refuse?
 //! \ingroup qchem
-// rung finer, or refuse it, and with which "To fix this"?  (Quotient range audit v2, user ruling 2026-11-27 "Yes, at setup".)
 //
 // WHY A MODULE OF ITS OWN (lane H 2026-12-23, OpenWork §3A, the land150 tier escape): the decision lived inline in
 // SolidCalculation::BuildHamiltonian, and its only gates were three beta-MnO2 dense-d _Long runs whose decks STATED loose routing tolerances
