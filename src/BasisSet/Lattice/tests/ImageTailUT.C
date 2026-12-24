@@ -17,6 +17,9 @@
 #include <algorithm>
 
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;            // tGPW_IBS<T>
+import qchem.Tests.GPW_TestBlock;   // a bare GPW block WITH the ladder its fits come from (S4c step 3: a block holds none)
+using qchem::tests::gpw::GpwTestBlock;
+using qchem::tests::gpw::tGpwTestBlock;
 import qchem.BasisSet.Gaussian.Point.Factory;              // the molecular Gaussian basis over the cell's atoms
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;       // ToleranceBinding
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;   // ImageTailBound / ImageTailReach
@@ -115,8 +118,8 @@ TEST(ImageTail, ABoundBasisMeetsItsTauAtEveryK)
     const rvec3vec_t pts=SomePoints(cell);
     auto gate=[&]<class T>(const ivec3_t& m, const char* what)
     {
-        const tGPW_IBS<T> a(std::make_shared<BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), m, loose, std::make_shared<qcMesh::RasterGridRegistry>(), 0.0);
-        const tGPW_IBS<T> b(std::make_shared<BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), m, tight, std::make_shared<qcMesh::RasterGridRegistry>(), 0.0);
+        const tGPW_IBS<T> a(std::make_shared<BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), m, loose, std::make_shared<qcMesh::RasterGridRegistry>());
+        const tGPW_IBS<T> b(std::make_shared<BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), m, tight, std::make_shared<qcMesh::RasterGridRegistry>());
         const mat_t<T> pa=a(pts), pb=b(pts);
         double worst=0.0, biggest=0.0;
         for (size_t i=0;i<pa.rows();i++) for (size_t j=0;j<pa.columns();j++)
@@ -137,8 +140,8 @@ TEST(ImageTail, TheImageRecordIsStillTheTableAndShrinksAtALooseTau)
     const UnitCell cell=MnOCell();
     const auto loose=Screened(cell, 1e-4), floor=Screened(cell, 0.0);   // 0 = the pointwise 1e-10 floor
     const rvec3vec_t pts=SomePoints(cell);
-    const tGPW_IBS<dcmplx> a(std::make_shared<BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,2,3), loose, std::make_shared<qcMesh::RasterGridRegistry>(), 0.0);
-    const tGPW_IBS<dcmplx> f(std::make_shared<BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,2,3), floor, std::make_shared<qcMesh::RasterGridRegistry>(), 0.0);
+    const tGpwTestBlock<dcmplx> a(std::make_shared<BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,2,3), loose, std::make_shared<qcMesh::RasterGridRegistry>());
+    const tGpwTestBlock<dcmplx> f(std::make_shared<BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,2,3), floor, std::make_shared<qcMesh::RasterGridRegistry>());
     const BlochImageSource& sa=a;
     const BlochImageSource& sf=f;
     const PointImages ia=sa.MakePointImages(pts), iff=sf.MakePointImages(pts);

@@ -49,6 +49,25 @@ inline constexpr double kRungGateC = 8.0;
 //! own, not the routing.  THROWS for p <= 0 or eps outside (0,1).
 double SpectralReach(double p, int L, double eps);
 
+//! \brief RIGOROUS: the cutoff a UNIFORM lattice mesh needs to integrate a periodic Gaussian pair product of exponent \a p and degree \a L to
+//! \a eps by the plain mesh sum (the KB quadrature of a projector with no closed-Gaussian form, \c GPW_Evaluator::PPMeshParams; GridOwnershipDesign
+//! S4c step 3, controller ruling D2 (c) 2026-12-24: it replaced \c qcMesh::RequiredUniformCutoff's \f$C\alpha_{\max}+\alpha_\beta\f$ there, which
+//! carries no eps).
+//!
+//! \c qcMesh::UniformDivisions gives every lattice vector \f$n=\lceil 2a\sqrt{2E}/\pi\rceil\f$ divisions, \f$a\f$ the LONGEST cell edge.  On a
+//! periodic integrand the mesh sum is exact up to ALIAS terms, the integrand's Fourier coefficients at \f$n\mathbf g\f$, \f$\mathbf g\neq0\f$ a
+//! reciprocal vector.  Some component \f$k_i=\mathbf g\cdot\mathbf a_i/2\pi\f$ is a nonzero integer, so \f$|\mathbf g|\,a\ge|\mathbf g\cdot\mathbf a_i|
+//! \ge2\pi\f$ and
+//! \f[ |n\mathbf g|\;\ge\;\frac{2a\sqrt{2E}}{\pi}\cdot\frac{2\pi}{a}\;=\;4\sqrt{2E}, \f]
+//! for a skew cell too.  The pair's transform is a degree-\f$\le L\f$ polynomial times \f$e^{-G^2/4p}\f$ (\c SpectralReach), so at the first alias
+//! \f$t=G^2/4p\ge8E/p\f$.  The alias is at most \a eps of the pair's own spectral peak when \f$8E/p\ge t_L(\varepsilon)\f$, \c SpectralReach's
+//! root, i.e.
+//! \f[ E\;=\;\frac{p\,t_L(\varepsilon)}{8}\;=\;\frac{\mathrm{SpectralReach}(p,L,\varepsilon)}{16} \f]
+//! (\f$L=0\f$: \f$E=(p/8)\ln(1/\varepsilon)\f$).  The 1/16 is derived, not fitted.  Like \c SpectralReach the bound is RELATIVE PER PAIR and per
+//! alias term (the first shell's multiplicity and the polynomial's coefficients are not in it).  MEASURED (GPW_UT, the analytic KB against this
+//! mesh, relative Frobenius): see \c GPW_Evaluator::PPMeshParams.  THROWS as \c SpectralReach does.
+double UniformMeshPairCutoff(double p, int L, double eps);
+
 //! \brief CALIBRATION: the routing tolerance \c SpectralReach is evaluated at (\c GPWTolerances::pairRoutingEps, deck
 //! `solid.tolerances.pairRoutingEps`).  The bound is per pair and relative; the cell energy sums many pairs whose truncations may add or
 //! cancel, so the eps that DELIVERS a given energy accuracy is measured, not derived (like \c GridAccuracy::vlocRoutingEta).

@@ -10,7 +10,10 @@
 # THE PLANE-WAVE TEST FIXTURES (qchem.Tests.PW_Fields): direct-grid oracles + PWFixture, Hamiltonian-free.  A
 # library so the PW term tests (UTHamiltonian) and the PW SCF grid (IntegrationTests/PW) share one copy.
 add_library(qcPW_TestFields)
-target_sources(qcPW_TestFields PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES PW_Fields.C)
+target_sources(qcPW_TestFields PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
+    PW_Fields.C
+    GPW_TestBlock.C   # a bare GPW block WITH the ladder its fits come from (GridOwnershipDesign S4c step 3: a block holds none)
+)
 target_compile_definitions(qcPW_TestFields PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 set_property(TARGET qcPW_TestFields PROPERTY CXX_STANDARD 23)
 target_include_directories(qcPW_TestFields PRIVATE  ${QCHEM_JSON_INCLUDE})

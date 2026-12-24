@@ -289,6 +289,8 @@ RasterLevels GpwRasterLadder::MakeLevels(std::shared_ptr<const PlaneWave::PW_Gri
     for (size_t i=1;i<P.size();++i) L.levels.push_back(BuildLevel(grid->Recip(), P[i]));
     L.nBase=nBase;
     for (const auto& g : L.levels) { L.N.push_back(g->FFTGrid()); L.ecut.push_back(g->Ecut()); }
+    L.relFieldSharp=itsRelFieldSharp;
+    L.xcRungFeed   =itsTol.xcRungFeed;
     return L;
 }
 

@@ -70,6 +70,8 @@ double SpectralReach(double p, int L, double eps)
     return 2.0*p*t;
 }
 
+double UniformMeshPairCutoff(double p, int L, double eps) {return SpectralReach(p, L, eps)/16.0;}   // derivation at the declaration
+
 double AliasTail::Bound(double x) const {return S*std::pow(x,n)*std::exp(-x);}
 
 double AliasTail::Exponent(double eps) const

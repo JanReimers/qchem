@@ -1066,7 +1066,7 @@ static ChargeDensity::LatticeSummedSet PeriodicA1Set(const RunOptions& o, const 
     // The block is summed over THIS cell's lattice, so a fit space over it forces what the A1 family forces in the cell's frame (T(cell),
     // BasisSet::Forces) -- issued here, where the cell is concrete.
     return {std::make_shared<const BasisSet::Gaussian::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1),
-                                                                          ivec3_t(0,0,0), a1mol, std::move(grids), 0.0),   // no density tier: no raster
+                                                                          ivec3_t(0,0,0), a1mol, std::move(grids)),   // no density tier: no raster
             BasisSet::Forces(Hamiltonian::VxcFit::Auxiliary, Symmetry::Frame{.lattice=cell.GetCellMatrix(), .centre={}}).Value()};
 }
 
