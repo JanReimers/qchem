@@ -1730,8 +1730,13 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
     itsImp->stageRestored   = restored;
     // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
     // accelerator built in this run (a solid rebuilds one per stage), its Ladder rungs one level further in.
-    qchem::report::Row built("accelerators");
-    return std::unique_ptr<SCFAccelerators::SCFAccelerator>(SCFAccelerators::Factory(t, ao));   // adopted WITH its iterator (AdoptIterator)
+    std::unique_ptr<SCFAccelerators::SCFAccelerator> a;
+    {
+        qchem::report::Row built("accelerators");
+        a.reset(SCFAccelerators::Factory(t, ao));   // adopted WITH its iterator (AdoptIterator)
+    }
+    if (restored) AdoptStartHistory(*a, ao, t, params.SmearingkT);   // policy RestoredGDMHistory: the saved L-BFGS pairs, or why not
+    return a;
 }
 
 // ONE STAGE: a FRESH accelerator (a kT change must not carry stale DIIS history across the re-seed) and iterator over the run's one
@@ -2423,6 +2428,7 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
             return cd.Error();
         }
         const bool exact=judged->exact;
+        c->ArmStartHistory(state, *judged);   // the saved GDM history, offered to every restored stage's accelerator (MakeAccelerator)
         c->RecordRestart(*judged);
         c->itsImp->restoredD=state;
         c->BuildRun(cd.TakeValue(), params, accel, recipe, /*restored*/true, exact, adopt);

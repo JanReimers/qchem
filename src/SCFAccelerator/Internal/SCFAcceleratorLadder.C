@@ -131,6 +131,12 @@ public:
     { for (const auto& r : itsRungs) if (r->MayLineSearch()) return true; return false; }
     virtual bool   ExtrapolatesFock() const //ANY rung: a ladder started on GDM can still retreat to DIIS
     { for (const auto& r : itsRungs) if (r->ExtrapolatesFock()) return true; return false; }
+    //! The ladder's history is its rungs': the first rung that has one answers (only a GDM rung keeps one).
+    virtual std::optional<GDMHistory> MakeGDMHistory() const
+    { for (const auto& r : itsRungs) if (auto h=r->MakeGDMHistory()) return h; return std::nullopt; }
+    //! Handed to every rung; TRUE when one took it (the GDM rung, whenever it engages).
+    virtual bool AdoptGDMHistory(const GDMHistory& h)
+    { bool took=false; for (auto& r : itsRungs) took = r->AdoptGDMHistory(h) || took; return took; }
     virtual bool   CanLineSearch() const;   //delegates to the active rung's readiness
     virtual bool   RetreatedOffDirectMin() const {return itsRetreatedOffDirectMin;}
     virtual double DirectMinEngageGate() const {return Active()->DirectMinEngageGate();}   //the live rung's gate

@@ -156,7 +156,7 @@ void Calculation::SaveState(const std::string& path) const
     RecordState(r, std::nullopt);
     {
         qchem::report::Timed timed("state: save (HDF5)");
-        WriteState(path, StateKind(), r.fp, r.summary, r.blocks);
+        WriteState(path, StateKind(), r.fp, r.summary, r.blocks, MakeGDMHistory());
     }
     std::cout << "["<<r.summary.label<<"] state saved to "<<path
               << (r.summary.converged ? "" : "  (NOT converged -- a restart will say so)") << std::endl;
@@ -268,9 +268,15 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> CalculationImp::MakeGraphAccele
                                                                                      const AcceleratorOptions& asked)
 {
     ChooseStageGDMDirection(params, itsStartRestored, asked, AskedAccelerator());   // before ConsumeGDMStart: it reads the start's restore bit
+    const bool restored=itsStartRestored;
     ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the start rule
-    report::Row built("accelerators");
-    return std::unique_ptr<SCFAccelerators::SCFAccelerator>(SCFAccelerators::Factory(AskedAccelerator(), params));
+    std::unique_ptr<SCFAccelerators::SCFAccelerator> a;
+    {
+        report::Row built("accelerators");
+        a.reset(SCFAccelerators::Factory(AskedAccelerator(), params));
+    }
+    if (restored) AdoptStartHistory(*a, params, AskedAccelerator(), itsStartHistoryIn.kT);
+    return a;
 }
 
 Outcome<RestartSummary, RestartRefusal> Calculation::JudgeView(const SavedState& saved) const
@@ -1041,8 +1047,36 @@ Outcome<BlockedMatrix, RestartRefusal> CalculationImp::RestoreStart(SavedState& 
         return O::Fail(D.Error());
     }
     ArmStart(judged->exact, !judged->moved, params.SmearingkT, AskedAccelerator());
+    ArmStartHistory(state, *judged);
+    itsStartHistoryIn.kT=params.SmearingkT;
     RecordRestart(*judged);
     return O::Ok(D.TakeValue());
+}
+
+void CalculationImp::ArmStartHistory(const SavedState& state, const RestartSummary& judged)
+{
+    itsStartHistory=state.gdmHistory;
+    itsStartHistoryArmed=true;
+    itsStartHistoryIn=policy::GDMHistoryInputs{};
+    itsStartHistoryIn.saved=state.gdmHistory.has_value();
+    if (state.gdmHistory) { itsStartHistoryIn.pairs=state.gdmHistory->Pairs(); itsStartHistoryIn.savedModel=state.gdmHistory->model; }
+    itsStartHistoryIn.exact=judged.exact;
+    itsStartHistoryIn.maxDisplacement=judged.maxDisplacement;
+}
+
+void CalculationImp::AdoptStartHistory(SCFAccelerators::SCFAccelerator& a, const SCFAccelerators::AcceleratorParams& p, SCFAccelerators::Type t,
+                                       double kT)
+{
+    if (!itsStartHistoryArmed) return;
+    using T=SCFAccelerators::Type;
+    using GDMP=SCFAccelerators::GDMParams;
+    policy::GDMHistoryInputs in=itsStartHistoryIn;
+    in.kT=kT;
+    const std::optional<GDMP>& g = t==T::GDM ? p.gdm : p.ladderGdm;
+    in.gdm  =(t==T::GDM || t==T::Ladder) && g.has_value();
+    in.lbfgs=in.gdm && g->DirectionModel==GDMP::Direction::LBFGS;
+    if (policy::KeepGDMHistory(in) && itsStartHistory && !a.AdoptGDMHistory(*itsStartHistory))
+        throw std::logic_error("AdoptStartHistory: policy kept the history for an L-BFGS GDM that did not take it");
 }
 
 bool CalculationImp::RestoredStartOnGDM(bool sameGeometry, double kT)

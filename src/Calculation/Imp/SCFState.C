@@ -4,6 +4,7 @@ module qchem.SCFState;
 import std.compat;
 
 import qchem.HDF5;
+import qchem.SCFAccelerator;   // GDMHistory, BlockTangent (the gdmHistory group)
 import qchem.BasisSet.AoLMultipletSource;    // the orbital LMultiplets (the basis half of the fingerprint)
 import qchem.Blaze;                     // blazem::eigen (the Löwdin carry's S^{±1/2})
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
@@ -11,7 +12,7 @@ import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-
 namespace qchem
 {
 
-static const char* kFormat          = "qchem-state 2.0";         //!< 2.0 (2026-11-09): every kind; + kind, irrep, S
+static const char* kFormat          = "qchem-state 2.1";         //!< 2.0 (2026-11-09): every kind; + kind, irrep, S.  2.1 (2026-12-23): + /gdmHistory (optional)
 static const char* kFormatMajor     = "qchem-state 2";           //!< every 2.x is read: a minor version only ADDS optional fields
 static const char* kSolidFormatMajor= "qchem-solid-state 1";     //!< the solid's 1.x (1.0, 1.1): read as kind "solid"
 
@@ -366,6 +367,59 @@ void WriteOverlap(H5::Group& g, const StateBlock& r)
     }
 }
 
+// THE GDM CURVATURE HISTORY (format 2.1; user ruling 2026-12-23).  One isolated writer / reader pair, shaped for StateSink
+// (doc/StateSinkDesign.md): when its faces land these become GDMHistory's own Save(StateSink&) / Load(const StateSource&), names unchanged.
+//   /gdmHistory                attrs model
+//     blocks/<k>               attrs irrep, n, nocc, real; dataset frame (n x nocc, the block's scalar; absent for a passive block)
+//     spaces/<j>               datasets blocks (int64), rho; pairs/<p>/s<i>, y<i> (the space's i-th block; absent when empty)
+void WriteTangent(H5::Group& g, const std::string& name, const SCFAccelerators::BlockTangent& t)
+{
+    auto put=[&](const auto& m)
+    {
+        using U=std::decay_t<decltype(m(0,0))>;
+        const size_t r=m.rows(), c=m.columns();
+        if (r==0) return;
+        std::vector<U> v(r*c);
+        for (size_t a=0;a<r;a++) for (size_t b=0;b<c;b++) v[a*c+b]=m(a,b);
+        g.Write(name, v, {r,c});
+    };
+    if (t.isComplex) put(t.cplx); else put(t.real);
+}
+void WriteGDMHistory(H5::Group h, const SCFAccelerators::GDMHistory& gdm)
+{
+    h.SetAttr("model", gdm.model);
+    H5::Group bg=h.CreateGroup("blocks");
+    for (size_t k=0;k<gdm.blocks.size();k++)
+    {
+        const auto& b=gdm.blocks[k];
+        H5::Group g=bg.CreateGroup(std::to_string(k));
+        g.SetAttr("irrep", b.irrep);
+        g.SetAttr("n",     std::int64_t(b.n));
+        g.SetAttr("nocc",  std::int64_t(b.nocc));
+        g.SetAttr("real",  std::int64_t(b.frame.isComplex ? 0 : 1));
+        WriteTangent(g, "frame", b.frame);
+    }
+    H5::Group sg=h.CreateGroup("spaces");
+    for (size_t j=0;j<gdm.spaces.size();j++)
+    {
+        const auto& sp=gdm.spaces[j];
+        H5::Group g=sg.CreateGroup(std::to_string(j));
+        std::vector<std::int64_t> blocks(sp.blocks.begin(), sp.blocks.end());
+        g.Write("blocks", blocks);
+        g.Write("rho", sp.rho);
+        H5::Group pg=g.CreateGroup("pairs");
+        for (size_t p=0;p<sp.rho.size();p++)
+        {
+            H5::Group q=pg.CreateGroup(std::to_string(p));
+            for (size_t i=0;i<sp.blocks.size();i++)
+            {
+                WriteTangent(q, "s"+std::to_string(i), sp.s.at(p).at(i));
+                WriteTangent(q, "y"+std::to_string(i), sp.y.at(p).at(i));
+            }
+        }
+    }
+}
+
 std::string UTCNow()
 {
     const std::time_t t=std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
@@ -376,7 +430,7 @@ std::string UTCNow()
 } //anonymous namespace
 
 void WriteState(const std::string& path, const std::string& kind, const StateFingerprint& fp, const StateSummary& sum,
-                const std::vector<StateBlock>& blocks)
+                const std::vector<StateBlock>& blocks, const std::optional<SCFAccelerators::GDMHistory>& gdm)
 {
     const std::string tmp=path+".tmp";
     {
@@ -413,6 +467,7 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
             else throw std::logic_error("WriteState: block "+std::to_string(b)+"'s orbitals are not of its basis block's scalar");
             WriteOverlap(g, r);
         }
+        if (gdm && !gdm->spaces.empty()) WriteGDMHistory(f.CreateGroup("gdmHistory"), *gdm);
         f.Flush();
     }
     std::filesystem::rename(tmp, path);   // atomic on one filesystem: the previous state survives a crash above
@@ -454,6 +509,63 @@ void RecordOnlyLegacy(StateFingerprint& fp)
             if (auto it=fp.refuseStr.find(k); it!=fp.refuseStr.end()) { fp.recordStr[k]=std::move(it->second); fp.refuseStr.erase(it); }
 }
 bool IsVersionOf(const std::string& fmt, const std::string& major) {return fmt==major || fmt.rfind(major+".",0)==0;}
+
+// The GDM history's reader (the writer's layout, above): a tangent at the block's scalar, EMPTY when absent (a passive block's).
+SCFAccelerators::BlockTangent ReadTangent(const H5::Group& g, const std::string& name, bool real)
+{
+    if (!g.Has(name)) return real ? SCFAccelerators::BlockTangent(mat_t<double>()) : SCFAccelerators::BlockTangent(mat_t<dcmplx>());
+    const std::vector<size_t> shape=g.Shape(name);
+    if (shape.size()!=2) throw std::runtime_error("ReadState: gdmHistory dataset '"+name+"' is not a matrix");
+    const size_t r=shape[0], c=shape[1];
+    if (real)
+    {
+        const std::vector<double> v=g.ReadReal(name);   // THROWS on a complex dataset: a real block's history never narrows
+        mat_t<double> m(r,c); for (size_t a=0;a<r;a++) for (size_t b=0;b<c;b++) m(a,b)=v[a*c+b];
+        return SCFAccelerators::BlockTangent(std::move(m));
+    }
+    const std::vector<dcmplx> v=g.ReadComplex(name);
+    mat_t<dcmplx> m(r,c); for (size_t a=0;a<r;a++) for (size_t b=0;b<c;b++) m(a,b)=v[a*c+b];
+    return SCFAccelerators::BlockTangent(std::move(m));
+}
+SCFAccelerators::GDMHistory ReadGDMHistory(const H5::Group& h)
+{
+    SCFAccelerators::GDMHistory gdm;
+    gdm.model=h.AttrString("model");
+    const H5::Group bg=h.OpenGroup("blocks");
+    for (size_t k=0; bg.Has(std::to_string(k)); ++k)
+    {
+        const H5::Group g=bg.OpenGroup(std::to_string(k));
+        const bool real=g.AttrInt("real")!=0;
+        gdm.blocks.push_back({g.AttrString("irrep"), size_t(g.AttrInt("n")), size_t(g.AttrInt("nocc")), ReadTangent(g, "frame", real)});
+    }
+    const H5::Group sg=h.OpenGroup("spaces");
+    for (size_t j=0; sg.Has(std::to_string(j)); ++j)
+    {
+        const H5::Group g=sg.OpenGroup(std::to_string(j));
+        SCFAccelerators::GDMHistory::Space sp;
+        for (std::int64_t b : g.ReadInt("blocks"))
+        {
+            if (b<0 || size_t(b)>=gdm.blocks.size()) throw std::runtime_error("ReadState: gdmHistory space "+std::to_string(j)+" names a block it does not hold");
+            sp.blocks.push_back(size_t(b));
+        }
+        sp.rho=g.ReadReal("rho");
+        const H5::Group pg=g.OpenGroup("pairs");
+        for (size_t p=0;p<sp.rho.size();p++)
+        {
+            const H5::Group q=pg.OpenGroup(std::to_string(p));
+            std::vector<SCFAccelerators::BlockTangent> s, y;
+            for (size_t i=0;i<sp.blocks.size();i++)
+            {
+                const bool real=!gdm.blocks[sp.blocks[i]].frame.isComplex;
+                s.push_back(ReadTangent(q, "s"+std::to_string(i), real));
+                y.push_back(ReadTangent(q, "y"+std::to_string(i), real));
+            }
+            sp.s.push_back(std::move(s)); sp.y.push_back(std::move(y));
+        }
+        gdm.spaces.push_back(std::move(sp));
+    }
+    return gdm;
+}
 } //anonymous namespace
 
 Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
@@ -534,6 +646,7 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
         }
         st.blocks.push_back(std::move(sb));
     }
+    if (f.Has("gdmHistory")) st.gdmHistory=ReadGDMHistory(f.OpenGroup("gdmHistory"));   // 2.1 on
     if (st.fingerprint.refuseNum.count("blocks.n") && st.fingerprint.refuseNum["blocks.n"].size()!=st.blocks.size())
         throw std::runtime_error("ReadState ("+path+"): the fingerprint lists "
                                  +std::to_string(st.fingerprint.refuseNum["blocks.n"].size())+" blocks, the file holds "

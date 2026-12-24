@@ -39,6 +39,9 @@ import qchem.RunControl;  // RunControl, RunCommand (the mid-SCF save-and-stop g
 import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
 import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
+import qchem.Policy;      // policy::Rows (the RestoredGDMHistory row)
+import qchem.Reporting;   // report::Run, GlobalReport
+import qchem.SCFState;    // ReadState (the saved GDM history)
 
 using namespace qchem;
 namespace {
@@ -368,7 +371,7 @@ TEST(SolidState, FileLayoutIsWhatTheDocSays)
     auto o=H5::File::Open(s.path);
     ASSERT_TRUE(o) << o.Error();
     H5::File f=o.TakeValue();
-    EXPECT_EQ(f.AttrString("format"), "qchem-state 2.0");
+    EXPECT_EQ(f.AttrString("format"), "qchem-state 2.1");   // 2.1 (2026-12-23): + the optional /gdmHistory
     EXPECT_EQ(f.AttrString("kind"),   "solid");
     EXPECT_EQ(f.AttrInt("converged"), 1);
     EXPECT_TRUE(std::isfinite(f.AttrReal("densityChange"))) << "1.1: the residual the state was saved at";
@@ -687,6 +690,52 @@ TEST(SolidState, WarmStart_OtherGrid_StartsAtTheAnswer)
     ASSERT_FALSE(E.empty());
     EXPECT_NEAR(r->Energy(), s.energy, 1e-3) << "a finer grid moves E a little, not a lot";
     EXPECT_NEAR(E.front(), r->Energy(), 1e-8) << "the first iterate on the new grid is already the answer";
+}
+
+// THE SAVED GDM HISTORY ON A SOLID (OpenWork [G7], user ruling 2026-12-23 "Grid + small moves"): Si k222 saved by a cold Ladder run
+// (its GDM rung on L-BFGS, the cold recipe) at densityEcut 20, restored at 30 on L-BFGS (stated: the restored recipe is PR-CG).  The
+// state carries the pairs (format 2.1), policy RestoredGDMHistory KEEPS them (a grid change), and the restored L-BFGS starts with that
+// curvature.  Measured (lane A 2026-12-23): unpolarized PR-CG 4, L-BFGS without the history 6, with it 3; polarized (16 blocks, one
+// Joint space) PR-CG 4, without 4, with 3.  The budgets are the measured runs, polarized held at PR-CG's 4.
+TEST(SolidState, AGridRestoreOnLBFGSStartsFromTheSavedGDMHistory)
+{
+    using GDMP=SCFAccelerators::GDMParams;
+    qchem::testsupport::ScratchDir scratch("GDMHistory");
+    SiRun si=Si(ivec3_t(2,2,2));
+    AcceleratorOptions lbfgs; lbfgs.ladder.gdm.direction=GDMP::Direction::LBFGS;
+    struct Case { const char* name; int multiplicity; size_t budget; };
+    for (const Case& c : {Case{"Si unpolarized", 0, 3u}, Case{"Si polarized", 1, 4u}})
+    {
+        const std::string file=scratch.File(std::string("si_m")+std::to_string(c.multiplicity)+".h5");
+        RunOptions o=Options(c.multiplicity, file);
+        o.accelerator=SCFAccelerators::Type::Ladder;
+        { auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, o)).TakeValue(); ASSERT_TRUE(calc->Converge()) << c.name; }
+        auto saved=ReadState(file);
+        ASSERT_TRUE(saved) << c.name;
+        ASSERT_TRUE(saved->gdmHistory && saved->gdmHistory->Pairs()>0) << c.name << ": the cold Ladder's state carries its L-BFGS pairs";
+        o.saveStateTo="";
+        o.solid.densityEcut=30.0;
+        const std::string run=std::string("solid gdm history ")+c.name;
+        size_t iterations=0;
+        {
+            report::Run r(run);
+            auto R=SolidCalculation::Restart(file, SolidSetup::Resolve(*si.lat, si.mol, o, lbfgs), Params());
+            ASSERT_TRUE(R) << c.name << ": " << R.Error().details;
+            auto res=(*R)->Result();
+            ASSERT_TRUE(res) << c.name;
+            iterations=res->IterationCount();
+        }
+        std::optional<report::json> filed;
+        const auto& G=report::GlobalReport();
+        for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(run,0)==0) filed=it.value();
+        ASSERT_TRUE(filed) << c.name;
+        const auto rows=policy::Rows(*filed, "RestoredGDMHistory");
+        ASSERT_FALSE(rows.empty()) << c.name << ": the restore files its RestoredGDMHistory row";
+        const std::string decided=rows.front()["decided"].get<std::string>();
+        EXPECT_EQ(decided.rfind("KEEP", 0), 0u) << c.name << ": " << decided;
+        EXPECT_LE(iterations, c.budget) << c.name << ": the carried history at or under the budget";
+        std::cout << "[gdm history] " << c.name << " Ecut 20->30: " << iterations << " iterations, " << decided << std::endl;
+    }
 }
 
 // A restart enters the Ladder at its GDM rung at kT = 0 only (user 2026-10-21; the NaF gates GPW_NaF.Γ_Imp_eq{ExactResume,

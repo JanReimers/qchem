@@ -94,6 +94,13 @@ public:
         double c=0.0; for (size_t k=0;k<d.size();k++) c+=itsBlocks[k]->ModelCurvature(d[k]); return c;
     }
     virtual void SetDirection(const Tangent& d) {for (size_t k=0;k<d.size();k++) itsBlocks[k]->SetDirection(d[k]);}
+    virtual Tangent OccupiedFrame() const {return Each([](const GDM_Block* k){return k->OccupiedFrame();});}
+    virtual Tangent CarryFrom(const Tangent& x, const Tangent& f) const
+    {
+        if (x.size()!=itsBlocks.size() || f.size()!=itsBlocks.size())
+            throw std::logic_error("BlockSpace::CarryFrom: a stored tangent or frame over another set of blocks");
+        Tangent r(x.size()); for (size_t k=0;k<x.size();k++) r[k]=itsBlocks[k]->CarryFrom(x[k], f[k]); return r;
+    }
 private:
     template <class F> Tangent Each(F f) const {Tangent r; r.reserve(itsBlocks.size()); for (auto k:itsBlocks) r.push_back(f(k)); return r;}
     std::vector<GDM_Block*> itsBlocks;
@@ -385,6 +392,24 @@ template <class T> BlockTangent tSCFIrrepAcceleratorGDM<T>::LastStep() const
     if (!itsHavePrev) throw std::logic_error("GDM LastStep: no committed geodesic");
     return BlockTangent(mat_t<T>(itsFracPrev*(itsSTr*itsHprev*itsSRo)));
 }
+// A stored tangent carried to this point at the same density (a restore).  A block that was passive then or is passive now has nothing
+// to carry: its component is empty (the L-BFGS pairs then hold nothing for it).  A frame of another shape is a broken invariant: the
+// restore matched the saved blocks to this run's, and the occupied count is read off the same D.
+template <class T> BlockTangent tSCFIrrepAcceleratorGDM<T>::CarryFrom(const BlockTangent& x, const BlockTangent& frame) const
+{
+    if (!itsActive) return BlockTangent(mat_t<T>());
+    const mat_t<T>& X=x.As<T>();
+    const mat_t<T>& Y=frame.As<T>();
+    if (X.rows()==0 || Y.rows()==0) return BlockTangent(mat_t<T>());
+    if (Y.rows()!=itsScoccPC.rows() || Y.columns()!=itsScoccPC.columns() || X.rows()!=Y.rows() || X.columns()!=Y.columns())
+        throw std::logic_error("GDM CarryFrom: a saved frame or tangent of another shape than this block's occupied orbitals");
+    return BlockTangent(CarryToFrame<T>(X, Y, itsScoccPC));
+}
+template <class T> GDMHistory::Block tSCFIrrepAcceleratorGDM<T>::Identity() const
+{
+    return GDMHistory::Block{itsIrrep.Label(), size_t(itsFp.rows()), itsNocc, OccupiedFrame()};
+}
+
 // Take d (ambient, any components outside the virtual span drop out) as the line search's t = 1: project, SVD -> geodesic.
 template <class T> void tSCFIrrepAcceleratorGDM<T>::SetDirection(const BlockTangent& x)
 {
@@ -571,8 +596,83 @@ double SCFAcceleratorGDM::GetErrorPerOccupied() const
 // The DIRECTION phase (every block has its gradient): each partition cell's model Steps over a view of its blocks.  A cell whose blocks
 // are all passive diagonalizes, so its model resets.
 void SCFAcceleratorGDM::ComputeDirection() {Directions();}
+
+std::optional<GDMHistory> SCFAcceleratorGDM::MakeGDMHistory() const
+{
+    GDMHistory h;
+    for (const auto* k : itsIrreps) h.blocks.push_back(k->Identity());
+    auto add=[&](const GDM_DirectionModel& m, std::vector<size_t> blocks)
+    {
+        auto mh=m.MakeHistory();
+        if (!mh) return;
+        if (h.model.empty()) h.model=m.Name();
+        // The frame the pairs live against is the model's own (where it last stepped), which may be one point behind the blocks'.
+        for (size_t j=0;j<blocks.size() && j<mh->frame.size();j++) h.blocks[blocks[j]].frame=mh->frame[j];
+        GDMHistory::Space sp{std::move(blocks), mh->rho, {}, {}};
+        for (auto& v:mh->s) sp.s.push_back(std::move(v));
+        for (auto& v:mh->y) sp.y.push_back(std::move(v));
+        h.spaces.push_back(std::move(sp));
+    };
+    if (itsPartition==GDMParams::Partition::Joint)
+    {
+        std::vector<size_t> all(itsIrreps.size()); for (size_t k=0;k<all.size();k++) all[k]=k;
+        if (itsJointModel) add(*itsJointModel, all);
+    }
+    else
+        for (size_t k=0;k<itsBlockModels.size();k++) add(*itsBlockModels[k], {k});
+    if (h.spaces.empty()) return std::nullopt;
+    return h;
+}
+
+bool SCFAcceleratorGDM::AdoptGDMHistory(const GDMHistory& h)
+{
+    if (itsParams.DirectionModel!=GDMParams::Direction::LBFGS) return false;   // PR-CG keeps no curvature to start from
+    itsAdopted=h;
+    return true;
+}
+
+// THE SAVED HISTORY'S HAND-OVER, at the first direction phase (the blocks exist and every block has read its first D'): each model takes
+// its space's pairs.  The saved blocks must be this run's, block for block (irrep, size); a space saved under another partition is
+// not this run's and is dropped with a line (a stated partition differs from the producer's).
+void SCFAcceleratorGDM::HandOverAdopted()
+{
+    if (!itsAdopted) return;
+    GDMHistory h=std::move(*itsAdopted);
+    itsAdopted.reset();
+    if (h.blocks.size()!=itsIrreps.size())
+        throw std::logic_error("GDM history: saved over "+std::to_string(h.blocks.size())+" blocks, this run has "+std::to_string(itsIrreps.size()));
+    for (size_t k=0;k<itsIrreps.size();k++)
+    {
+        const GDMHistory::Block now=itsIrreps[k]->Identity();
+        if (now.irrep!=h.blocks[k].irrep || now.n!=h.blocks[k].n)
+            throw std::logic_error("GDM history: saved block "+std::to_string(k)+" is "+h.blocks[k].irrep+" (n "+std::to_string(h.blocks[k].n)
+                                   +"), this run's is "+now.irrep+" (n "+std::to_string(now.n)+")");
+    }
+    auto modelHistory=[&](const GDMHistory::Space& sp)
+    {
+        GDM_DirectionModel::History mh;
+        mh.rho=sp.rho;
+        for (const auto& v:sp.s) mh.s.push_back(v);
+        for (const auto& v:sp.y) mh.y.push_back(v);
+        for (size_t b:sp.blocks) mh.frame.push_back(h.blocks.at(b).frame);
+        return mh;
+    };
+    size_t taken=0;
+    for (const auto& sp : h.spaces)
+    {
+        const bool joint=sp.blocks.size()==itsIrreps.size() && itsIrreps.size()>1;
+        if (itsPartition==GDMParams::Partition::Joint && (joint || itsIrreps.size()==1))
+            taken+=itsJointModel->Adopt(modelHistory(sp)) ? sp.rho.size() : 0;
+        else if (itsPartition==GDMParams::Partition::PerBlock && sp.blocks.size()==1)
+            taken+=itsBlockModels[sp.blocks[0]]->Adopt(modelHistory(sp)) ? sp.rho.size() : 0;
+    }
+    DiagLine() << "[GDM] saved history: " << taken << " of " << h.Pairs() << " pair(s) handed to the models"
+               << (taken<h.Pairs() ? " (a space saved under another partition is dropped)" : "") << std::endl;
+}
+
 void SCFAcceleratorGDM::Directions()
 {
+    HandOverAdopted();
     if (itsPartition==GDMParams::Partition::Joint)
     {
         BlockSpace sp(itsIrreps);

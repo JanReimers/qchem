@@ -106,11 +106,44 @@ LBFGS::LBFGS(size_t depth) : itsDepth(depth)
 void LBFGS::Reset() {itsHave=false; itsS.clear(); itsY.clear(); itsRho.clear();}
 std::string LBFGS::Name() const {return "L-BFGS("+std::to_string(itsDepth)+")";}
 
+std::optional<GDM_DirectionModel::History> LBFGS::MakeHistory() const
+{
+    if (itsS.empty()) return std::nullopt;
+    return History{std::vector<double>(itsRho.begin(), itsRho.end()), std::vector<Tangent>(itsS.begin(), itsS.end()),
+                   std::vector<Tangent>(itsY.begin(), itsY.end()), itsFrame};
+}
+bool LBFGS::Adopt(History h)
+{
+    if (h.rho.size()!=h.s.size() || h.s.size()!=h.y.size())
+        throw std::invalid_argument("LBFGS::Adopt: a history whose rho, s and y counts differ");
+    Reset();
+    itsAdopted=std::move(h);
+    return true;
+}
+
 void LBFGS::Step(GDM_TangentSpace& sp)
 {
     const Tangent G =sp.Gradient();
     const Tangent PG=sp.PreconditionedGradient();
-    if (itsHave && sp.Continues())
+    // A SAVED HISTORY (Adopt): the first step of this run carries it onto this point's frame, keeping at most the depth's newest pairs,
+    // and forms no new pair here (no step connects the saving run's last point to this one).
+    bool carried=false;
+    if (!itsHave && itsAdopted)
+    {
+        History h=std::move(*itsAdopted);
+        itsAdopted.reset();
+        const size_t m=h.s.size(), from=m>itsDepth ? m-itsDepth : 0;
+        for (size_t k=from;k<m;k++)   // rho again on the carried pair, under the same curvature condition a new pair meets
+        {
+            Tangent cs=sp.CarryFrom(h.s[k], h.frame), cy=sp.CarryFrom(h.y[k], h.frame);
+            const double sy=sp.Dot(cs,cy);
+            if (!(sy > 1e-12*std::sqrt(sp.Dot(cs,cs)*sp.Dot(cy,cy)))) continue;
+            itsS.push_back(std::move(cs)); itsY.push_back(std::move(cy)); itsRho.push_back(1.0/sy);
+        }
+        carried=!itsS.empty();
+    }
+    if (carried) {}
+    else if (itsHave && sp.Continues())
     {
         // Carry the stored pairs here, then add the newest: s = the committed step, y = g - T(g_prev).
         for (auto& s:itsS) s=sp.Transport(s);
@@ -130,6 +163,7 @@ void LBFGS::Step(GDM_TangentSpace& sp)
     else
         Reset();
     itsGprev=G; itsHave=true;
+    itsFrame=sp.OccupiedFrame();   // where the pairs now live (MakeHistory)
 
     if (itsS.empty())   // no curvature learned yet: the diagonal-model steepest-descent step (= PR-CG's first step)
     {
