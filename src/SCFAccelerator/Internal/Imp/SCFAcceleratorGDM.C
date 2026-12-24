@@ -392,15 +392,17 @@ template <class T> BlockTangent tSCFIrrepAcceleratorGDM<T>::LastStep() const
     if (!itsHavePrev) throw std::logic_error("GDM LastStep: no committed geodesic");
     return BlockTangent(mat_t<T>(itsFracPrev*(itsSTr*itsHprev*itsSRo)));
 }
-// A stored tangent carried to this point at the same density (a restore).  A block that was passive then or is passive now has nothing
-// to carry: its component is empty (the L-BFGS pairs then hold nothing for it).  A frame of another shape is a broken invariant: the
-// restore matched the saved blocks to this run's, and the occupied count is read off the same D.
+// A stored tangent carried to this point at the same density (a restore).  A block passive NOW has nothing to carry: its component is
+// empty, as every passive block's tangent is.  A block ACTIVE now whose saved frame or tangent is empty (the block was passive, or stepped
+// without a geodesic, when the history was saved) gets the ZERO tangent of its own shape: the saved pair holds nothing in it, and the
+// active-block algebra (Dot, Precondition, Transport) needs the n x nocc shape.  A frame of another shape is a broken invariant: the
+// manager's hand-over (HandOverAdopted) has already dropped a history whose irrep, n or occupied count differs from this run's.
 template <class T> BlockTangent tSCFIrrepAcceleratorGDM<T>::CarryFrom(const BlockTangent& x, const BlockTangent& frame) const
 {
     if (!itsActive) return BlockTangent(mat_t<T>());
     const mat_t<T>& X=x.As<T>();
     const mat_t<T>& Y=frame.As<T>();
-    if (X.rows()==0 || Y.rows()==0) return BlockTangent(mat_t<T>());
+    if (X.rows()==0 || Y.rows()==0) return BlockTangent(mat_t<T>(itsScoccPC.rows(), itsScoccPC.columns(), T(0)));
     if (Y.rows()!=itsScoccPC.rows() || Y.columns()!=itsScoccPC.columns() || X.rows()!=Y.rows() || X.columns()!=Y.columns())
         throw std::logic_error("GDM CarryFrom: a saved frame or tangent of another shape than this block's occupied orbitals");
     return BlockTangent(CarryToFrame<T>(X, Y, itsScoccPC));
@@ -632,8 +634,11 @@ bool SCFAcceleratorGDM::AdoptGDMHistory(const GDMHistory& h)
 }
 
 // THE SAVED HISTORY'S HAND-OVER, at the first direction phase (the blocks exist and every block has read its first D'): each model takes
-// its space's pairs.  The saved blocks must be this run's, block for block (irrep, size); a space saved under another partition is
-// not this run's and is dropped with a line (a stated partition differs from the producer's).
+// its space's pairs.  The saved blocks must be this run's, block for block (irrep, size): the restore's fingerprint refused anything else,
+// so a mismatch there throws.  The OCCUPIED COUNT can legitimately differ: a restored stage may run DIIS first (the Ladder's first rung)
+// and move an electron between irreps or k blocks before GDM engages.  Then the whole history is DROPPED, with a line and a report entry
+// (the policy row RestoredGDMHistory's KEEP says so), and the models start cold.  A space saved under another partition is not this run's
+// and is dropped with a line (a stated partition differs from the producer's).
 void SCFAcceleratorGDM::HandOverAdopted()
 {
     if (!itsAdopted) return;
@@ -647,6 +652,16 @@ void SCFAcceleratorGDM::HandOverAdopted()
         if (now.irrep!=h.blocks[k].irrep || now.n!=h.blocks[k].n)
             throw std::logic_error("GDM history: saved block "+std::to_string(k)+" is "+h.blocks[k].irrep+" (n "+std::to_string(h.blocks[k].n)
                                    +"), this run's is "+now.irrep+" (n "+std::to_string(now.n)+")");
+    }
+    for (size_t k=0;k<itsIrreps.size();k++)
+    {
+        const GDMHistory::Block now=itsIrreps[k]->Identity();
+        if (now.nocc==h.blocks[k].nocc) continue;
+        const std::string why="block "+std::to_string(k)+" ("+now.irrep+") held "+std::to_string(h.blocks[k].nocc)+" occupied when saved, "
+                              +std::to_string(now.nocc)+" now (an electron moved between blocks before GDM engaged)";
+        report::Set("savedHistory", "DROPPED: "+why);
+        DiagLine() << "[GDM] saved history DROPPED: " << why << "; the L-BFGS starts cold" << std::endl;
+        return;
     }
     auto modelHistory=[&](const GDMHistory::Space& sp)
     {

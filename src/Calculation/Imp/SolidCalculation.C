@@ -2429,7 +2429,7 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
             return cd.Error();
         }
         const bool exact=judged->exact;
-        c->ArmStartHistory(state, *judged);   // the saved GDM history, offered to every restored stage's accelerator (MakeAccelerator)
+        c->ArmStartHistory(state, *judged);   // the saved GDM history, offered to the first restored stage's accelerator (MakeAccelerator)
         c->RecordRestart(*judged);
         c->itsImp->restoredD=state;
         c->BuildRun(cd.TakeValue(), params, accel, recipe, /*restored*/true, exact, adopt);

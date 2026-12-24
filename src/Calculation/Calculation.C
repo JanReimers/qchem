@@ -647,7 +647,7 @@ protected:
     //! no number.  (A restored D that then LEAVES GDM's manifold is policy \c RestoredOffDirectMinManifold's, SolidCalculation::RunStage.)
     static bool RestoredStartOnGDM(bool sameGeometry, double kT);
     //! \brief A RESTORE'S SAVED GDM HISTORY (OpenWork [G7], user ruling 2026-12-23): kept beside the restored start, with what the
-    //! restore judged (\a judged: exact, the displacement).  Every restored graph's accelerator is offered it (\c AdoptStartHistory).
+    //! restore judged (\a judged: exact, the displacement).  The FIRST restored stage's accelerator is offered it, once (\c AdoptStartHistory).
     void ArmStartHistory(const SavedState& state, const RestartSummary& judged);
     //! \brief The accelerator \a a about to run a RESTORED stage at \a kT (its params \a p, type \a t): policy RestoredGDMHistory
     //! decides, and a kept history is handed to it.  Nothing without a restore.

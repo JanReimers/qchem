@@ -800,3 +800,90 @@ TEST(SCFAcceleratorGDM, APerBlockFixedPointStepIsTheSameWithOrWithoutTheDirectio
     EXPECT_TRUE(directed.Continues());
     EXPECT_TRUE(alone.Continues());
 }
+
+// THE SAVED GDM HISTORY'S HAND-OVER (OpenWork [G7]; controller review 2026-12-24).  A restore hands the history over at the first
+// direction phase, after the stage may have run DIIS; so (1) a block whose occupied count moved since the save DROPS the whole history
+// instead of throwing inside CarryFrom, and (2) a block active now whose saved frame is EMPTY (passive, or no geodesic, when saved) carries
+// the ZERO tangent of its own shape, so the active-block algebra (Dot, Precondition) runs.  Two blocks of N=4, NOCC=2, joint L-BFGS.
+namespace
+{
+struct HistoryRig
+{
+    GDMParams params;
+    std::unique_ptr<LASolver<double>> las0{LASolver<double>::Factory(qchem::Cholesky)}, las1{LASolver<double>::Factory(qchem::Cholesky)};
+    std::unique_ptr<SCFAcceleratorGDM> acc;
+    tSCFIrrepAccelerator<double> *b0=nullptr, *b1=nullptr;
+    HistoryRig()
+    {
+        params.EngageBelowFD=1e30; params.Trust=0.1; params.TrustBackoff=0.25; params.TrustMin=1e-4;
+        params.DirectionModel=GDMParams::Direction::LBFGS; params.BlockPartition=GDMParams::Partition::Joint;
+        const size_t depth=params.LBFGSDepth;
+        acc=std::make_unique<SCFAcceleratorGDM>(params, GDMParams::Partition::Joint,
+            [depth]{return std::unique_ptr<GDM_DirectionModel>(new LBFGS(depth));});
+        las0->SetBasisOverlap(Identity(N)); las1->SetBasisOverlap(Identity(N));
+        b0=acc->Create(las0.get(), UnitIrrep(), (int)NOCC);
+        b1=acc->Create(las1.get(), UnitIrrep(), (int)NOCC);
+    }
+    //! Seed both blocks (diagonalize F1), move them to F2, and run the first direction phase (the hand-over).
+    void FirstDirection()
+    {
+        for (auto* b : {b0,b1})
+        {
+            b->UseFD(MakeFock(), MakeDPrime(rmat_t(Identity(N))));
+            auto [U,Up,e]=b->NextOrbitals();
+            b->UseFD(MakeFock2(), MakeDPrime(Up));
+        }
+        ASSERT_TRUE(b0->ComputeStep());
+        ASSERT_TRUE(b1->ComputeStep());
+        acc->ComputeDirection();
+    }
+};
+//! The identity frame's leading NOCC columns, and a tangent in its virtual rows (so the carry keeps it nonzero).
+mat_t<double> Frame() { mat_t<double> Y(N,NOCC,0.0); for (size_t i=0;i<NOCC;i++) Y(i,i)=1.0; return Y; }
+mat_t<double> VirtualTangent(double a) { mat_t<double> X(N,NOCC,0.0); X(2,0)=a; X(3,1)=0.5*a; X(3,0)=0.2*a; return X; }
+//! One joint space over both blocks with one pair (y = 2 s, positive curvature); block 1's frame and tangents as given.
+GDMHistory TwoBlockHistory(size_t nocc1, BlockTangent frame1, BlockTangent s1, BlockTangent y1)
+{
+    GDMHistory h;
+    h.model="L-BFGS(8)";
+    const std::string label=UnitIrrep().Label();
+    h.blocks.push_back({label, N, NOCC,  BlockTangent(Frame())});
+    h.blocks.push_back({label, N, nocc1, std::move(frame1)});
+    GDMHistory::Space sp;
+    sp.blocks={0,1};
+    sp.rho={0.5};
+    sp.s.push_back({BlockTangent(VirtualTangent(0.1)), std::move(s1)});
+    sp.y.push_back({BlockTangent(VirtualTangent(0.2)), std::move(y1)});
+    h.spaces.push_back(std::move(sp));
+    return h;
+}
+} //anon
+
+TEST(SCFAcceleratorGDM, AnAdoptedHistoryWhoseOccupiedCountMovedIsDroppedNotThrown)
+{
+    HistoryRig r;
+    ASSERT_TRUE(r.acc->AdoptGDMHistory(TwoBlockHistory(NOCC-1, BlockTangent(Frame()), BlockTangent(VirtualTangent(0.1)), BlockTangent(VirtualTangent(0.2)))));
+    EXPECT_NO_THROW(r.FirstDirection());
+    EXPECT_FALSE(r.acc->MakeGDMHistory().has_value()) << "dropped: the first step forms no pair, so nothing is learned yet";
+
+    HistoryRig kept;   // the control: the same history with the counts matching is carried
+    ASSERT_TRUE(kept.acc->AdoptGDMHistory(TwoBlockHistory(NOCC, BlockTangent(Frame()), BlockTangent(VirtualTangent(0.1)), BlockTangent(VirtualTangent(0.2)))));
+    kept.FirstDirection();
+    const auto h=kept.acc->MakeGDMHistory();
+    ASSERT_TRUE(h.has_value());
+    EXPECT_EQ(h->Pairs(), 1u);
+}
+
+TEST(SCFAcceleratorGDM, AnAdoptedHistoryWithAnEmptyFrameForANowActiveBlockCarriesAZeroTangent)
+{
+    HistoryRig r;
+    ASSERT_TRUE(r.acc->AdoptGDMHistory(TwoBlockHistory(NOCC, BlockTangent(mat_t<double>()), BlockTangent(mat_t<double>()), BlockTangent(mat_t<double>()))));
+    EXPECT_NO_THROW(r.FirstDirection()) << "the two-loop's Dot and Precondition meet block 1's carried component";
+    const auto h=r.acc->MakeGDMHistory();
+    ASSERT_TRUE(h.has_value()) << "block 0's half of the pair has positive curvature: the pair is kept";
+    ASSERT_EQ(h->Pairs(), 1u);
+    const BlockTangent& s1=h->spaces.at(0).s.at(0).at(1);
+    ASSERT_EQ(s1.real.rows(), N);
+    ASSERT_EQ(s1.real.columns(), NOCC);
+    for (size_t i=0;i<N;i++) for (size_t j=0;j<NOCC;j++) EXPECT_EQ(s1.real(i,j), 0.0) << "block 1 holds nothing of the saved pair";
+}

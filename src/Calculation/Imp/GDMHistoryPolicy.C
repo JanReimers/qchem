@@ -41,7 +41,9 @@ bool KeepGDMHistory(const GDMHistoryInputs& in)
         keep=true;
         decided="KEEP: "+std::to_string(in.pairs)+" pair(s) of "+in.savedModel+(in.exact ? " (an exact resume)" : " (a warm start)");
         why=(in.maxDisplacement>0.0 ? moved.str()+"; " : std::string())+"same model and basis shape (the fingerprint refused anything else), "
-            "so the pairs are carried onto this run's occupied frame and the L-BFGS starts with the saving run's curvature (user ruling 2026-12-23)";
+            "so the pairs are carried onto this run's occupied frame and the L-BFGS starts with the saving run's curvature (user ruling 2026-12-23); "
+            "handed over at the first GDM step, and DROPPED there (line '[GDM] saved history DROPPED', report savedHistory) if a block's "
+            "occupied count has changed by then";
     }
     Report("RestoredGDMHistory", decided, Verdict::Choose, why, std::nullopt,
            {{"saved",in.saved},{"pairs",(long)in.pairs},{"maxDisplacement",in.maxDisplacement},{"bound",GDMHistoryMoveBound},{"kT",in.kT},

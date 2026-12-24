@@ -1067,7 +1067,13 @@ void CalculationImp::ArmStartHistory(const SavedState& state, const RestartSumma
 void CalculationImp::AdoptStartHistory(SCFAccelerators::SCFAccelerator& a, const SCFAccelerators::AcceleratorParams& p, SCFAccelerators::Type t,
                                        double kT)
 {
+    // CONSUMED AT THE FIRST OFFER (controller review 2026-12-24): the file's pairs describe the state as saved.  A LATER restored stage
+    // (the raster pilot's re-convergence on raised rasters, SolidCalculation::CalibrateRasters) runs after this run has learned newer
+    // pairs, so it is offered nothing (OpenWork [G7] remainder: hand it the standing accelerator's own MakeGDMHistory instead).
     if (!itsStartHistoryArmed) return;
+    itsStartHistoryArmed=false;
+    const std::optional<SCFAccelerators::GDMHistory> saved=std::move(itsStartHistory);
+    itsStartHistory.reset();
     using T=SCFAccelerators::Type;
     using GDMP=SCFAccelerators::GDMParams;
     policy::GDMHistoryInputs in=itsStartHistoryIn;
@@ -1075,7 +1081,7 @@ void CalculationImp::AdoptStartHistory(SCFAccelerators::SCFAccelerator& a, const
     const std::optional<GDMP>& g = t==T::GDM ? p.gdm : p.ladderGdm;
     in.gdm  =(t==T::GDM || t==T::Ladder) && g.has_value();
     in.lbfgs=in.gdm && g->DirectionModel==GDMP::Direction::LBFGS;
-    if (policy::KeepGDMHistory(in) && itsStartHistory && !a.AdoptGDMHistory(*itsStartHistory))
+    if (policy::KeepGDMHistory(in) && saved && !a.AdoptGDMHistory(*saved))
         throw std::logic_error("AdoptStartHistory: policy kept the history for an L-BFGS GDM that did not take it");
 }
 

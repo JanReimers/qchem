@@ -69,13 +69,6 @@ public:
     virtual bool RejectStep() {return false;}
 };
 
-//! \brief The RUN-LEVEL accelerator manager -- deliberately NON-template (doc/RealComplexPlan.md §6,
-//! settled 2026-08-17).  Every block-typed object (DIIS \f$F'\f$/\f$E\f$ history, GDM orbitals/CG
-//! tangents) lives in the per-irrep accelerator \c Create hands out, typed by the BLOCK's scalar;
-//! the manager's own cross-block state (the DIIS B matrix and coefficients, error norms, trust/rung
-//! counters) is REAL by construction.  So one manager serves real and complex blocks -- including,
-//! eventually, BOTH IN ONE RUN (a mixed TRIM/general-k mesh) -- through the two typed \c Create
-//! overloads, and a real block's history is stored real: the memory win needs no widening anywhere.
 //! \brief ONE block's tangent vector: an ambient (n x nocc) matrix at the block's current point, real OR complex (the block's
 //! scalar).  A one-of-N record (CLAUDE.md V-ONE-OF-N): exactly one realization is populated -- an empty matrix of the populated
 //! kind is a PASSIVE block (no occupied-virtual pair).  Its own clients (the GDM block that made it) read it through \c As<T>(),
@@ -124,6 +117,13 @@ struct GDMHistory
     size_t Pairs() const { size_t m=0; for (const auto& sp:spaces) m+=sp.rho.size(); return m; }
 };
 
+//! \brief The RUN-LEVEL accelerator manager -- deliberately NON-template (doc/RealComplexPlan.md §6,
+//! settled 2026-08-17).  Every block-typed object (DIIS \f$F'\f$/\f$E\f$ history, GDM orbitals/CG
+//! tangents) lives in the per-irrep accelerator \c Create hands out, typed by the BLOCK's scalar;
+//! the manager's own cross-block state (the DIIS B matrix and coefficients, error norms, trust/rung
+//! counters) is REAL by construction.  So one manager serves real and complex blocks -- including,
+//! eventually, BOTH IN ONE RUN (a mixed TRIM/general-k mesh) -- through the two typed \c Create
+//! overloads, and a real block's history is stored real: the memory win needs no widening anywhere.
 class SCFAccelerator
 {
 public:
