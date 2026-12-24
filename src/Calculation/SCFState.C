@@ -327,7 +327,7 @@ size_t SavedIndexFor(const SavedState& st, const std::vector<StateBlock>& blocks
 
 //! \brief THE RESTORE CHECKS every kind shares, on a state whose fingerprint has been compared: one saved block per run block, with
 //! its size and spin (a disagreement here is a fingerprint missing an entry: a THROW), and the REALNESS of a block restarting real
-//! from a complex save (a REFUSAL: |Im D| above 1e-12 of the block's largest |D|).  Hands back each run block's D, hermitised, AT THE
+//! from a complex save (a REFUSAL: |Im D| above 1e-12 x max(1, the block's largest |D|)).  Hands back each run block's D, hermitised, AT THE
 //! RUN BLOCK'S SCALAR: real on a real block (a complex save narrowed only past the realness check), complex on a complex one (a real save
 //! promoted exactly).  A real save restoring onto a real block is never promoted on the way.
 Outcome<std::vector<SavedMatrix>, RestartRefusal> CheckedBlockDensities(const SavedState&, const std::vector<StateBlock>& blocks);

@@ -783,6 +783,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         {   // the committed point was the line search's last evaluation: its refresh is this density's (DirectMinStep, itsCDRefreshed)
             eb=TotalEnergyRead(itsCD.get());
             itsCDRefreshed=false;
+            assert(EnergyDensityIsTheOutput() && "SCF: the committed line-search energy is on a density that is not this iteration's C f C† output");
         }
         else
         {
