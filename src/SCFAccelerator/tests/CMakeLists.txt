@@ -4,6 +4,7 @@ add_executable(UTSCFAccelerator ../../Common/tests/gtestmain.C
     SCFAccelerator.C
     GDMDirection.C
     FDFloor.C
+    HandOff.C
 )
 
 target_compile_definitions(UTSCFAccelerator PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})

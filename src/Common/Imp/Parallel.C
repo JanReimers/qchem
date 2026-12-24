@@ -1,5 +1,8 @@
 // File: Common/Imp/Parallel.C  The BLAS thread pin (rationale on the declaration).
 module;
+#ifdef QCHEM_OPENMP
+#include <omp.h>      // omp_in_parallel: InParallelRegion
+#endif
 #include <stdlib.h>   // setenv (the OpenMP wait policy -- see StopOmpThreadsBusyWaiting): POSIX, so not in std.compat
 #include <cblas.h>   // openblas_set_num_threads -- an OpenBLAS extension, declared here by the
                      // openblas alternative of cblas.h (netlib's has no such call, which is the
@@ -182,5 +185,12 @@ int OuterThreads(size_t width)
     return (n>1 && !InOuterLoop() && width>=size_t(n)) ? n : 1;
 }
 int InnerThreads() {return InOuterLoop() ? 1 : WorkerThreads();}
+bool InParallelRegion()
+{
+#ifdef QCHEM_OPENMP
+    if (omp_in_parallel()) return true;   // an active region (more than one thread)
+#endif
+    return InOuterLoop();                 // an OuterFor item: on a worker, or on the calling thread of a concurrent loop
+}
 
 } // namespace qchem

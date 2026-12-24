@@ -98,6 +98,10 @@ int OuterThreads(size_t width);
 
 export namespace qchem {
 
+//! \brief Is this thread inside a parallel region: an item of an \c OuterFor that runs concurrently, or an active OpenMP region of more
+//! than one thread?  For code that only the run's own thread may run (the run report's cursor writes and its console: an outer-loop
+//! worker writing there would race and land wherever the schedule put it).  False on a serial run, where \c OuterFor runs in order.
+bool InParallelRegion();
 //! The thread count for an INNER region (pairs, points): 1 inside an outer-loop item, else \c WorkerThreads().
 int InnerThreads();
 //! \brief Run \a f(i) for i in [0, n): concurrently when \a n is at least \c WorkerThreads() (and this is not already an outer-loop
