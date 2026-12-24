@@ -476,9 +476,10 @@ instance?") and then ruled, verbatim:
 > 3 index version of BlockedMatrix)? I think then suddenly we DFT_BasisSet again. Create{CD,Vxc}FitBasisSet can then live there ... *but*
 > it also looks like they can (mostly) still just function foward those calls to the first IBS instance. If it helps GPW_BasisSet can
 > override Create{CD,Vxc}FitBasisSet and do the work, leaving the rest to forward."
-> (2) "Yes I agree we don't to scope creep. But it means we can do the DFT_BasisSet right now in anticipation that it will become
-> justified once step is implemented. SO go ahead with step 1. And if incorporating (partial) DFT_BasisSet (with only
-> Create{CD,Vxc}FitBasisSet) into step is useful you can do that as well."
+> (2) "Yes I agree we don't want to scope creep. But it means we can do the DFT_BasisSet right now in anticipation that it will become
+> justified once step 2 is implemented. SO go ahead with step 1. And if incorporating (partial) DFT_BasisSet (with only
+> Create{CD,Vxc}FitBasisSet) into step 1 is useful you can do that as well."  (Re-sent without typos; "step 1" and "step 2" are the two
+> stages of the controller's proposal, not S4c's steps.)
 
 So:
 - **Stage 1 (REQUIRED, taken).**  The sets keep forwarding to the first block, and `GPW_BasisSet` overrides the set-level factories
@@ -496,7 +497,7 @@ So:
   through or a cast.  That is the "many clients" case where the controller's brief said to skip it.  The face's one gain, removing the GPW
   block's throw, does not pay for that.
 - **Later (an OpenWork row, not S4c).**  `Overlap3C` / `Repulsion3C` on the set tree, returning a 3-index blocked object.  That is when a
-  `DFT_BasisSet` face earns its place, and the two factories move onto it then.
+  `DFT_BasisSet` face earns its place, and the two factories move onto it then: `doc/OOD-SOLID-Cleanup.md` V-DFT-BASISSET.
 
 *(D2) The non-Gaussian mesh fallbacks* (`PPMeshParams`: the KB mesh quadrature and the short-range sweep, taken only by a PP with no closed
 Gaussian form) size their mesh as max(density Ecut, the rigorous floor `RequiredUniformCutoff(α_max, α_PP)·CutoffFactor`).  Without a
