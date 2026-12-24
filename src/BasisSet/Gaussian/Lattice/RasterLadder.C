@@ -48,8 +48,8 @@ struct RasterLadderInputs
 
 //! \brief THE ONE RASTER A GPW BLOCK OWNS (GridOwnershipDesign S4c step 3, decision D2 (a)).  A block holds no ladder: every collocation reads
 //! the ladder the fit it is handed carries.  The exception is a pseudopotential with no closed Gaussian form, whose short-range sweep and KB
-//! mesh quadrature have no fit to read.  Those are sized from the basis's own floor alone: the auto density floor \f$C\alpha_{\max}\f$
-//! for the sweep (a ladder built at \c densityEcut \f$<0\f$), and \c qcMesh::RequiredUniformCutoff \f$\cdot C\f$ for the KB mesh.  So
+//! mesh quadrature have no fit to read.  Those are sized from the basis alone: the auto density floor \f$C\alpha_{\max}\f$ for the sweep
+//! (a ladder built at \c densityEcut \f$<0\f$), and the alias bound \c UniformMeshPairCutoff for the KB mesh (D2 (c)).  So
 //! they are per point, as the Gaussian tables are, and never move with a run's stated density cutoff.
 struct GpwFallbackRaster
 {
@@ -103,6 +103,9 @@ struct RasterLadderSizes
     std::vector<ivec3_t> N;      //!< each level's FFT grid divisions (reference first, the completion rung last)
     std::vector<double>  ecut;   //!< each level's cutoff
     RungShape            rung;   //!< \c DensityRungShape()'s answer
+    //! The routing's field floor under this plan (Ha; 0 = none, the HartreeOnly raster): no pair is seated on a level below it
+    //! (\c RoutingFieldFloor at the reference level \c ecut[0] and the ladder's field).
+    double               routingFloor = 0.0;
     //! \f$\sum_l N_x N_y N_z\f$: the raster points every level holds.
     double Points() const {double p=0.0; for (const ivec3_t& n : N) p+=double(n.x)*double(n.y)*double(n.z); return p;}
 };

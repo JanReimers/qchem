@@ -2482,7 +2482,7 @@ TEST(HamiltonianForces, APolarizedGPWTripletsTermsHAreTheirEnergysDGradient_Unif
         for (double s : steps)
         {
             SavedState x=st;
-            for (size_t i=0;i<x.blocks.size();i++) x.blocks[i].D=st.blocks[i].D+s*dir[i];
+            for (size_t i=0;i<x.blocks.size();i++) x.blocks[i].D=SavedMatrix(mat_t<dcmplx>(st.blocks[i].D.As<dcmplx>()+s*dir[i]));
             const auto r=ForceFacadeTests::SolidTermsAt(*c, x);
             std::vector<double> e;
             for (const auto& t : r.E) e.push_back(t.E);
@@ -2569,7 +2569,7 @@ TEST(HamiltonianForces, AGPWHartreesEnergyIsAnExactQuadraticInD_k222)
     auto EH=[&](double s)
     {
         SavedState x=st;
-        for (size_t b=0;b<nB;b++) x.blocks[b].D=st.blocks[b].D+s*X[b];
+        for (size_t b=0;b<nB;b++) x.blocks[b].D=SavedMatrix(mat_t<dcmplx>(st.blocks[b].D.As<dcmplx>()+s*X[b]));
         return ForceFacadeTests::SolidTermsAt(*c, x).E[tH].E;
     };
     const double E0=EH(0.0);

@@ -1,10 +1,11 @@
-//! \file Common/HDF5.C
-//! \ingroup qcCommon
+//! \file State/HDF5.C
+//! \ingroup qcState
 //! \brief qchem.HDF5: \c H5::File and \c H5::Group over the serial HDF5 library (saved SCF states; h5py reads them).
 
 //! \brief qchem.HDF5: \c H5::File and \c H5::Group, a thin RAII carrier over the serial HDF5 library, the on-disk format of a saved
-//! SCF state (h5py reads what we write).
-//! \ingroup qcCommon
+//! SCF state (h5py reads what we write).  The HDF5 DRIVER of \c qchem.StateSink (\c H5StateSink / \c H5StateSource) is its one
+//! production client; code that saves an object writes through \c StateSink, never here.
+//! \ingroup qcState
 //!
 //! \par Usage: write a file
 //! \code
@@ -18,17 +19,10 @@
 //! \endcode
 //!
 //! \par Usage: write a Blaze matrix
-//! qcCommon knows no Blaze (it sits beside qcMath, not above it), so a dataset is a FLAT \c std::vector plus a shape, in C
-//! (row-major) order, h5py's order.  Flatten row by row; the caller knows the layout of its data:
-//! \code
-//! const size_t n = D.rows(), m = D.columns();          // D: an rmat_t (Blaze, column-major storage)
-//! std::vector<double> flat(n*m);
-//! for (size_t i = 0; i < n; i++)
-//!     for (size_t j = 0; j < m; j++) flat[i*m + j] = D(i, j);
-//! g.Write("D", flat, {n, m});                          // h5py: f["blocks/0/D"] is an n x m array
-//! \endcode
-//! A complex matrix (\c std::vector<std::complex<double>>) is stored as the {r,i} compound, which h5py reads as complex128.
-//! src/Calculation/Imp/SCFState.C is the production writer and reader.
+//! Write through \c qchem.StateSink, whose \c Write(name, rmat_t) / \c Write(name, mat_t<dcmplx>) take the matrix whole and put it on
+//! disk in C (row-major) order, h5py's (doc/StateSinkDesign.md; the HDF5 driver is \c qchem.StateSink.HDF5).  This carrier's own datasets
+//! are flat \c std::vectors plus a shape, in that order; a complex one (\c std::vector<std::complex<double>>) is stored as the {r,i}
+//! compound, which h5py reads as complex128.
 //!
 //! \par Usage: read it back
 //! \code
@@ -41,7 +35,8 @@
 //! \endcode
 //!
 //! \par What it is not
-//! It knows no Blaze type and no physics: datasets are flat buffers plus a shape, so qcCommon stays the pure-utility leaf it is.
+//! It knows no Blaze type and no physics: datasets are flat buffers plus a shape.  Moved from qcCommon to qcState 2026-12-23 (the
+//! StateSink ruling, placement (b)), so the file format and its one system dependency, libhdf5_serial, live in one library.
 //!
 //! \par Errors
 //! Every failure THROWS (the project's "throw is a marker" policy) with the path and the name, and HDF5's own stderr error stack is

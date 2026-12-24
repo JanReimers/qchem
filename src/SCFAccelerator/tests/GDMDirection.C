@@ -36,6 +36,9 @@ public:
     }
     virtual Tangent Transport(const Tangent& x) const {return x;}   // flat: the identity
     virtual Tangent LastStep() const {return Split(itsLastStep);}
+    virtual Tangent OccupiedFrame() const {return Tangent(itsDims.size());}                  // flat: no frame
+    virtual Tangent CarryFrom(const Tangent& x, const Tangent&) const {return x;}           // ...so a carry is the identity
+    void StartAt(const rvec_t& x) {itsX=x; itsCommitted=false;}                             // a "restore" at x
     virtual void    SetDirection(const Tangent& d)
     {
         const rvec_t dv=Join(d), g=Grad();
@@ -194,3 +197,65 @@ TEST(GDMDirection, PolakRibiereCGStaysFiniteFromAZeroGradient)
     for (const rvec_t& d : sp.Directions()) for (size_t i=0;i<d.size();i++) EXPECT_TRUE(std::isfinite(d[i])) << "a NaN/inf direction from g = 0";
     EXPECT_EQ(sp.GradNorm(), 0.0) << "nothing to move: the iterate stays at the answer";
 }
+
+// A SAVED HISTORY (OpenWork [G7], user ruling 2026-12-23): a model that adopts the pairs another run learned starts with that curvature.
+// The toy "restore": a second space started where the first left off (half-way to the answer), on the wrongly scaled diagonal model and
+// unit steps.  With the adopted pairs it converges in fewer steps than a fresh model; its first step forms no new pair.
+TEST(GDMDirection, AnLBFGSThatAdoptsASavedHistoryStartsWithItsCurvature)
+{
+    ToySpace first(TwoBlockA(), Rhs(), WrongDiagonal(), {3,3}, /*exact*/false);
+    LBFGS producer(8);
+    for (int k=0;k<12;k++) producer.Step(first);
+    const auto h=producer.MakeHistory();
+    ASSERT_TRUE(h) << "twelve unit steps stored pairs";
+    EXPECT_EQ(h->s.size(), producer.Pairs());
+    const rvec_t restart=[&]{ rvec_t x(6); for (size_t i=0;i<6;i++) x[i]=0.0; return x; }();   // the restore starts afresh at 0
+    auto stepsFrom=[&](bool adopt)
+    {
+        ToySpace sp(TwoBlockA(), Rhs(), WrongDiagonal(), {3,3}, /*exact*/false);
+        sp.StartAt(restart);
+        LBFGS m(8);
+        if (adopt) EXPECT_TRUE(m.Adopt(*h));
+        return Iterate(m,sp,200,1e-8);
+    };
+    const size_t fresh=stepsFrom(false), adopted=stepsFrom(true);
+    EXPECT_LT(adopted, fresh) << "the adopted pairs hold the curvature the diagonal model got wrong";
+    PolakRibiereCG cg;
+    EXPECT_FALSE(cg.MakeHistory()) << "PR-CG keeps no curvature to save";
+    EXPECT_FALSE(cg.Adopt(*h)) << "...nor takes one";
+}
+
+// THE CARRY (CarryToFrame): a restore's frame is the saved frame rotated within the same occupied span, Ynew = Yold U, so a tangent is
+// relabelled, X U, exactly; and what it returns lies in the new frame's virtual space.  Real and complex.
+template <class T> static void ExpectCarryRelabelsTheFrame()
+{
+    const size_t n=7, no=3;
+    auto rnd=[k=0.37](size_t r, size_t c) mutable { mat_t<T> m(r,c); for (size_t i=0;i<r;i++) for (size_t j=0;j<c;j++)
+        { k=std::fmod(k*7.13+0.29,1.0); if constexpr (std::is_same_v<T,double>) m(i,j)=k-0.5; else m(i,j)=T(k-0.5, std::fmod(k*3.7,1.0)-0.5); }
+        return m; };
+    auto orthonormal=[](mat_t<T> A)   // Gram-Schmidt on the columns
+    {
+        for (size_t j=0;j<A.columns();j++)
+        {
+            for (size_t i=0;i<j;i++) { const T c=blazem::dot(blazem::conj(blazem::column(A,i)), blazem::column(A,j)); blazem::column(A,j)-=c*blazem::column(A,i); }
+            const double nn=std::sqrt(std::real(blazem::dot(blazem::conj(blazem::column(A,j)), blazem::column(A,j))));
+            blazem::column(A,j)/=nn;
+        }
+        return A;
+    };
+    const mat_t<T> Yold=orthonormal(rnd(n,no));
+    const mat_t<T> U=orthonormal(rnd(no,no));
+    const mat_t<T> Ynew=Yold*U;
+    mat_t<T> X=rnd(n,no);
+    X-=Yold*mat_t<T>(blazem::ctrans(Yold)*X);   // a tangent at Yold: orthogonal to its occupied span
+    const mat_t<T> carried=CarryToFrame<T>(X, Yold, Ynew);
+    const mat_t<T> expect=X*U;
+    double err=0.0, leak=0.0;
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<no;j++) err=std::max(err, std::abs(carried(i,j)-expect(i,j)));
+    const mat_t<T> overlap=blazem::ctrans(Ynew)*carried;
+    for (size_t i=0;i<no;i++) for (size_t j=0;j<no;j++) leak=std::max(leak, std::abs(overlap(i,j)));
+    EXPECT_LT(err, 1e-13) << "a rotated frame relabels the tangent's columns exactly";
+    EXPECT_LT(leak, 1e-13) << "the carried tangent lies in the new frame's virtual space";
+}
+TEST(GDMDirection, ACarryToARotatedFrameRelabelsTheTangent_Real)    { ExpectCarryRelabelsTheFrame<double>(); }
+TEST(GDMDirection, ACarryToARotatedFrameRelabelsTheTangent_Complex) { ExpectCarryRelabelsTheFrame<dcmplx>(); }

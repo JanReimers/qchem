@@ -12,13 +12,13 @@ namespace
 {
 //! The ladder's coarsening law (RasterLadder PlanLevels): L0, then L0/4^k while the level holds the most diffuse pair product p, i.e. while
 //! ecut >= 2 p ln(1/eps).  L0 20.78 Ha and p 0.06522 bohr^-2 are LiCoO2 DZVP's round 0 (lane S's routing sweep, 2026-12-18).
-std::vector<double> DZVPLevels(double eps, int* calls=nullptr)
+RoutingPlan DZVPLevels(double eps, int* calls=nullptr)
 {
     if (calls) ++*calls;
     const double floor=2.0*0.06522*std::log(1.0/eps);
     std::vector<double> e{20.78};
     for (double x=20.78/4.0; x>=floor; x/=4.0) e.push_back(x);
-    return e;
+    return {e, 0.0};   // the Becke-XC ladder (HartreeOnly): no field floor
 }
 PairRoutingNearNullInputs DZVP(double eps)
 {
@@ -69,7 +69,7 @@ TEST(PairRoutingNearNull, APairThatChangesLevelInsideAnUnchangedPlanSwitches)
     // check kept eps_run, while a d-class pair (p 0.10, L 2: reach 2.83 Ha at 2.72e-5, past 3.565 at the bound ~3.8e-9) changes level.
     PairRoutingNearNullInputs in{.route=PairRoute::Derived, .epsRun=2.72e-5, .lambdaMin=2.45e-6, .pairMin=0.0764,
                                  .pairs={{0.0764, 0}, {0.10, 2}, {0.1652, 3}}};
-    const PairRoutingNearNullVerdict v=JudgePairRoutingNearNull(in, [](double){return std::vector<double>{14.26, 3.565};}, Reach);
+    const PairRoutingNearNullVerdict v=JudgePairRoutingNearNull(in, [](double){return RoutingPlan{{14.26, 3.565}, 0.0};}, Reach);
     ASSERT_TRUE(v.judged);
     EXPECT_TRUE(v.onlyRun.empty() && v.onlyRef.empty()) << "the plans agree: the old check would keep eps_run";
     EXPECT_TRUE(v.wouldSwitch);
@@ -98,7 +98,7 @@ TEST(PairRoutingNearNull, ATinyLambdaAloneDoesNotSwitch)
     {
         std::vector<double> e{20.78};
         for (double x=20.78/4.0; x>=2.0*5.0*std::log(1.0/eps); x/=4.0) e.push_back(x);
-        return e;
+        return RoutingPlan{e, 0.0};
     }, Reach);
     ASSERT_TRUE(v.judged);
     EXPECT_LT(v.epsRef, 1e-10);
@@ -141,4 +141,31 @@ TEST(PairRoutingNearNull, OnlyADerivedRouteOverABasisRecipeSwitches)
     EXPECT_EQ(ActionFor(in, true),  PairRoutingAction::NotApplied);
     in.route=PairRoute::Stated;
     EXPECT_EQ(ActionFor(in, true),  PairRoutingAction::NotApplied);
+}
+
+TEST(PairRoutingNearNull, TheRastersFieldFloorSeatsEveryPairWhereTheRouterDoes)
+{
+    // V_xc on the raster (HartreeXC) seats no pair below RoutingFieldFloor = s ecut_ref beta / (2 alpha_max) = 2/3 ecut_ref, so the
+    // diffuse pair that leaves a coarse level in the DZVP plan sits on the reference at both tolerances: no pair moves, the run keeps
+    // its tolerance (the router's own rule, which the policy's model omitted until 2026-12-23).
+    const double floor=qchem::BasisSet::Gaussian::RoutingFieldFloor(20.78, 2.0/3.0*36.0, 36.0, 2.0);
+    EXPECT_DOUBLE_EQ(floor, 20.78*2.0/3.0);
+    auto floored=[floor](double e){ RoutingPlan p=DZVPLevels(e); p.floor=floor; return p; };
+    const PairRoutingNearNullVerdict v=JudgePairRoutingNearNull(DZVP(1.99e-4), floored, Reach);
+    ASSERT_TRUE(v.judged);
+    EXPECT_FALSE(v.onlyRun.empty()) << "the plans still differ: the floor, not the plan, keeps the pair on the reference";
+    EXPECT_EQ(v.nMoved, 0u);
+    EXPECT_FALSE(v.wouldSwitch);
+    EXPECT_DOUBLE_EQ(v.floorRun, floor);
+    // The same plan without the floor (the Becke-XC ladder) still switches.
+    EXPECT_TRUE(JudgePairRoutingNearNull(DZVP(1.99e-4), [](double e){return DZVPLevels(e);}, Reach).wouldSwitch);
+}
+
+TEST(PairRoutingNearNull, TheFieldFloorIsZeroForASmoothField)
+{
+    using namespace qchem::BasisSet::Gaussian;
+    EXPECT_EQ(RoutingFieldFloor(20.0, 0.0, 36.0, 2.0), 0.0);
+    EXPECT_DOUBLE_EQ(RoutingFieldBeta(-1.0, 2.0/3.0, 36.0), 24.0) << "HartreeXC: the core sharpness of V_xc";
+    EXPECT_DOUBLE_EQ(RoutingFieldBeta(0.0, 2.0/3.0, 36.0), 0.0)   << "HartreeOnly: a smooth field, no floor";
+    EXPECT_THROW(RoutingFieldFloor(20.0, 1.0, 0.0, 2.0), std::invalid_argument);
 }

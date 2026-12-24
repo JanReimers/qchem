@@ -30,6 +30,7 @@ import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.BasisSet.PairProjection;          // DensePairProjectionIntegrator: one dispatching contraction of the 3-centre record
 import qchem.BasisSet.Internal.BasisSetImp;     // NuclearBuilds: the point's basis's count (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.Testing.Scratch;   // ScratchDir: the scalar gate's state file
 using namespace qchem;
 
 //! What one geometry point holds, read through the point (a friend: the facade hands none of it out).
@@ -160,8 +161,9 @@ TEST(SavedStateKeys, TwoSameSizeIrrepsSwappedInAStateRestoreOntoTheirOwnIrreps)
         sb.ms=int(blocks[b].irrep.ms);
         sb.irrep=blocks[b].Label();
         sb.real=true;
-        sb.D=mat_t<dcmplx>(n, n, dcmplx(0.0));
-        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) sb.D(i,j)=dcmplx(double(b+1)/(1.0+i+j), 0.0);
+        mat_t<double> D(n, n);
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) D(i,j)=double(b+1)/(1.0+i+j);
+        sb.D=SavedMatrix(std::move(D));
         ordered.blocks.push_back(std::move(sb));
     }
     // The first pair of same-spin, same-size blocks with different irreps.
@@ -191,4 +193,45 @@ TEST(SavedStateKeys, TwoSameSizeIrrepsSwappedInAStateRestoreOntoTheirOwnIrreps)
         EXPECT_EQ(movedSwapped.blocks[s].S, movedOrdered.blocks[b].S) << "run block " << b << "'s overlap went onto another irrep's D";
     }
     EXPECT_EQ(Electrons(swapped, blocks), Electrons(ordered, blocks));
+}
+
+// THE SCALAR PER BLOCK, A MOLECULE (doc/StateSinkDesign.md §5, step 2; structure and scalar are orthogonal, user 2026-12-14): a molecule's
+// blocks are real, and a save -> read -> restore keeps them real END TO END -- the file's D, S and C, and the D each run block gets back
+// (CheckedBlockDensities) -- with no complex matrix on the path.  (Before step 2 the record held only complex matrices: the reader
+// promoted every block and the restore check handed back complex D's.)  H2O in C2v (four irreps, so more than one block).
+TEST(SavedStateKeys, AMoleculesRealBlocksStayRealFromTheFileToTheRestoredDensity)
+{
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), {.model=Hamiltonian::Model::HF, .imposeSymmetry=true,
+                                                                                   .molecule={.basis="dzvp"}})).TakeValue();
+    ASSERT_TRUE(bool(c->Converge()));
+    qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
+    const std::string path=scratch.File("h2o_c2v_hf.h5");
+    c->SaveState(path);
+    const auto saved=ReadState(path);
+    ASSERT_TRUE(saved) << saved.Error().details;
+    const std::vector<StateBlock> blocks=GeometryCacheTests::Blocks(*c);
+    ASSERT_GT(blocks.size(), 1u) << "H2O in C2v should have more than one irrep block";
+    ASSERT_EQ(saved->blocks.size(), blocks.size());
+    for (const SavedBlock& b : saved->blocks)
+    {
+        EXPECT_TRUE(b.real);
+        EXPECT_TRUE(b.D.HoldsReal()) << "block " << b.irrep << "'s D was promoted on the way in";
+        EXPECT_TRUE(b.S.HoldsReal()) << "block " << b.irrep << "'s S was promoted on the way in";
+        EXPECT_TRUE(b.C.HoldsReal()) << "block " << b.irrep << "'s C was promoted on the way in";
+    }
+    const auto D=CheckedBlockDensities(*saved, blocks);
+    ASSERT_TRUE(bool(D)) << D.Error().details;
+    ASSERT_EQ(D->size(), blocks.size());
+    for (size_t b=0;b<blocks.size();b++)
+    {
+        EXPECT_TRUE((*D)[b].HoldsReal()) << "run block " << blocks[b].Label() << " got its D back complex";
+        // the D restored is the D saved, symmetrised: the saved one is symmetric to roundoff (f c_a c_b and f c_b c_a round apart), so
+        // they agree to a few ulps of the block's largest element
+        const SavedMatrix& s=saved->blocks[SavedIndexFor(*saved, blocks, b)].D;
+        const mat_t<double>& r=(*D)[b].Of<double>();
+        double worst=0.0, scale=0.0;
+        for (size_t i=0;i<r.rows();i++)
+            for (size_t j=0;j<r.columns();j++) {worst=qchem::NanMax(worst, std::fabs(r(i,j)-s(i,j).real())); scale=qchem::NanMax(scale, std::fabs(r(i,j)));}
+        EXPECT_LE(worst, 4*std::numeric_limits<double>::epsilon()*scale) << "run block " << blocks[b].Label();
+    }
 }

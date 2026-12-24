@@ -7,6 +7,7 @@ module;
 module qchem.SolidCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import qchem.PairRoutingNearNullPolicy;   // policy PairRoutingNearNull: the routing tolerance against the near-null directions (switches a derived route)
+import qchem.QuotientLadderPolicy;        // policy QuotientRange's setup ladder: rebuild a rung finer or refuse, and the fix
 import qchem.ConditioningVerdictPolicy;   // policy ConditioningVerdict: the raster and ball against the near-null directions
 import std.compat;
 import qchem.NanMax;   // NanMax: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
@@ -208,15 +209,7 @@ std::optional<Hamiltonian::TermRangeAudit> AuditTermRanges(const BasisSet::Compl
     }
 }
 
-//! \brief THE SETUP LADDER's step (v2, user ruling 2026-11-27): one RUNG = 2 in the raster exponent x (the alias e^{-x} drops by e^{-2}
-//! = 0.14 per rebuild).  A POLICY step, not a calibration: it trades rebuilds against overshoot, and the ladder stops at the rigorous
-//! x = ln(1/lambda_min) whatever the step.  (beta-MnO2 dense-d, 2026-11-27: x 4 aliased V_long, x 8 was already clean: two rungs.)
-constexpr double kQuotientRasterRung=2.0;
-//! \brief EMPIRICAL: the ladder's STALL test, a named calibration -- a rung must cut the excess by at least this factor to earn the next.
-//! MEASUREMENT RECORD (lane H, 2026-11-27, beta-MnO2 dense-d at the default accuracy, stated vlocEps 1e-3): the first rung (x 4.0 -> 6.0)
-//! cut V_long's excess 48x (2.9e-5 -> 6.1e-7), the next three 1.03x, 1.00x, 1.00x (5.9e-7: the routing tolerance's floor, not the
-//! raster's).  So a rung that is still helping gains tens; one that has stopped gains ~1.  1/2 sits between with a wide margin either way.
-constexpr double kQuotientLadderStall=0.5;
+// The setup ladder's rung, stall calibration and rule live in qchem.QuotientLadderPolicy (lane H 2026-12-23).
 
 //! THE ROLE -> DECK KEY MAP (user ruling 2026-11-27 "Role enum": the library names a raster's role, only this policy layer names keys).
 const char* RasterKeyOf(Hamiltonian::RasterRole r)
@@ -1003,7 +996,8 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             const auto v=policy::JudgePairRoutingNearNull(in, [&](double eps)
             {
                 L3::GPWParams p=base; p.tol.pairRoutingEps=eps;
-                return L3::PredictRasterLadderSizes(lat, itsImp->mol, p).ecut;
+                const auto z=L3::PredictRasterLadderSizes(lat, itsImp->mol, p);
+                return policy::RoutingPlan{z.ecut, z.routingFloor};
             }, [](const policy::PrimitivePairClass& c, double eps){ return BasisSet::Gaussian::SpectralReach(c.p, c.L, eps); });
             const policy::PairRoutingAction act=policy::ActionFor(in, S.recipe.has_value());
             policy::ReportPairRoutingNearNull(in, v, act);
@@ -1328,11 +1322,12 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
                                                     RasterDemandOf(stated, outside->raster)) : 0.0;
             const std::string key = onARaster ? RasterKeyOf(outside->raster) : "";
             const bool runChoseRasters = S.rasterSource==SolidSetup::RasterSource::Pilot || S.rasterSource==SolidSetup::RasterSource::Conditioning;
-            const bool stalled = itsImp->quotientLadderExcess && outside->Excess() > kQuotientLadderStall*(*itsImp->quotientLadderExcess);
-            if (onARaster && runChoseRasters && had<xRig && !stalled)
+            const policy::QuotientLadderVerdict step=policy::JudgeQuotientLadder({.excess=outside->Excess(), .onARaster=onARaster,
+                .runChoseRasters=runChoseRasters, .xHad=had, .xCap=xRig, .previousExcess=itsImp->quotientLadderExcess});
+            if (step.action==policy::QuotientLadderAction::Rebuild)
             {
                 itsImp->quotientLadderExcess=outside->Excess();
-                const double x=std::min(xRig, had+kQuotientRasterRung);
+                const double x=step.xNew;
                 std::ostringstream why;
                 why<<outside->label<<" is outside its rigorous range at x "<<had<<" (excess "<<outside->Excess()<<" > eta "
                    <<opts.solid.quotientAllowance<<"): rebuilt one rung finer, "<<key<<" x "<<x<<" (the ladder's cap is the conditioning cap x "
@@ -1352,19 +1347,9 @@ void SolidCalculation::BuildHamiltonian(const SCFParams& params)
                 BuildPoint(std::move(sized), latCopy, mol);
                 return BuildHamiltonian(params);   // the point rebuilt one rung finer: its Hamiltonian, audited again
             }
-            std::ostringstream fix;
-            if (onARaster && !runChoseRasters)
-                fix<<"raise "<<key<<" (stated x "<<had<<"; the ladder's cap is x "<<xRig<<"), or state an accuracy "
-                     "target and let the run choose the rasters";
-            else if (onARaster)
-                fix<<(stalled ? "(the last rung did not halve the excess: the raster is no longer the term's error) " : "")<<"tighten the term's routing tolerances (for V_long solid.tolerances.vlocEps, here "<<opts.solid.tolerances.vlocEps
-                   <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<BasisSet::Gaussian::PairRoutingEps(opts.solid.tolerances)
-                   <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them): the term is still outside at the ladder's cap x "
-                   <<xRig<<" (lambda_min "<<lmin<<"), so a finer raster does not cure it";
-            else
-                fix<<"trim the basis (basis.autoTrim true with an orthoTol > 0; or ortho Eigen with an orthoTol > 0, which drops the directions below it and the audit with them -- a pivoted Cholesky keeps directions below its tolerance, so the audit judges them), or report the term: its matrix is wrong along the basis's "
-                     "weakest direction";
-            RefuseOutOfRange(*outside, opts.solid.quotientAllowance, fix.str());
+            const std::string fix=policy::QuotientLadderFix(step, {.key=key, .xHad=had, .xCap=xRig, .lambdaMin=lmin,
+                .vlocEps=opts.solid.tolerances.vlocEps, .pairRoutingEps=BasisSet::Gaussian::PairRoutingEps(opts.solid.tolerances)});
+            RefuseOutOfRange(*outside, opts.solid.quotientAllowance, fix);
         }
         itsImp->quotientLadderExcess.reset();   // every term inside: no ladder in progress
     }
@@ -1732,8 +1717,13 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
     itsImp->stageRestored   = restored;
     // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
     // accelerator built in this run (a solid rebuilds one per stage), its Ladder rungs one level further in.
-    qchem::report::Row built("accelerators");
-    return std::unique_ptr<SCFAccelerators::SCFAccelerator>(SCFAccelerators::Factory(t, ao));   // adopted WITH its iterator (AdoptIterator)
+    std::unique_ptr<SCFAccelerators::SCFAccelerator> a;
+    {
+        qchem::report::Row built("accelerators");
+        a.reset(SCFAccelerators::Factory(t, ao));   // adopted WITH its iterator (AdoptIterator)
+    }
+    if (restored) AdoptStartHistory(*a, ao, t, params.SmearingkT);   // policy RestoredGDMHistory: the saved L-BFGS pairs, or why not
+    return a;
 }
 
 // ONE STAGE: a FRESH accelerator (a kT change must not carry stale DIIS history across the re-seed) and iterator over the run's one
@@ -2425,6 +2415,7 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
             return cd.Error();
         }
         const bool exact=judged->exact;
+        c->ArmStartHistory(state, *judged);   // the saved GDM history, offered to the first restored stage's accelerator (MakeAccelerator)
         c->RecordRestart(*judged);
         c->itsImp->restoredD=state;
         c->BuildRun(cd.TakeValue(), params, accel, recipe, /*restored*/true, exact, adopt);
@@ -2510,10 +2501,11 @@ double SolidCalculation::AdoptSavedOrbitals(const SavedState& state, const SCFPa
             throw std::logic_error("SolidCalculation::Adopt: saved block "+std::to_string(b)+" holds "+std::to_string(m)+" orbitals on an orthonormal "
                                    "frame of "+std::to_string(frame->GetOrthoDim()));
         const mat_t<dcmplx> V=frame->BackTransform(mat_t<dcmplx>(blazem::IdentityMatrix<dcmplx>(m)));
-        const mat_t<dcmplx> SC=mat_t<dcmplx>(S)*sb.C;
+        const mat_t<dcmplx> C=sb.C.As<dcmplx>();   // a crystal's adopted frame is complex (a TRIM block's real C promotes exactly)
+        const mat_t<dcmplx> SC=mat_t<dcmplx>(S)*C;
         rvec_t e(m), f(m);
         for (size_t i=0;i<m;i++) {e[i]=sb.eps.at(i); f[i]=sb.f.at(i);}
-        Block blk; blk.irrep=blocks[b].irrep; blk.C=sb.C; blk.Cprime=mat_t<dcmplx>(blazem::ctrans(V)*SC); blk.e=e; blk.f=f;
+        Block blk; blk.irrep=blocks[b].irrep; blk.C=C; blk.Cprime=mat_t<dcmplx>(blazem::ctrans(V)*SC); blk.e=e; blk.f=f;
         adopted.push_back(std::move(blk));
     }
     const double dfMax=Iterator()->AdoptConvergedOrbitals(adopted, params);
@@ -2701,7 +2693,7 @@ std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lM
 //! The channel's D in the run's orthonormal frame: V⁻¹ D V⁻† = V†(S D S)V (V†SV = 1), the D' the SCF's [F,D] reads.
 hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const LASolver<dcmplx>& frame)
 {
-    const mat_t<dcmplx> SDS(S*sb.D*S);
+    const mat_t<dcmplx> SDS(S*sb.D.As<dcmplx>()*S);
     hmat_t<dcmplx> h(SDS.rows());
     for (size_t i=0;i<h.rows();i++) for (size_t j=i;j<h.rows();j++) h(i,j)=SDS(i,j);
     return frame.Transform(h);
@@ -3993,7 +3985,7 @@ SolidCalculation::RasterTermVerdict SolidCalculation::JudgeRasterTerm(const Grid
     // 8.1e-5 at x 8.5, 2.0e-5 at x 12, 2.8e-6 at x 14.2 = ln(1/6.75e-7) -- the first that meets 1e-5; one rung a round from x 4 would have
     // ended at the pilot's round cap short of it.
     v.unstationary = minFD && T.fdΔOcc>*minFD;
-    if (v.unstationary) v.need=std::max(v.need, std::max(xRun+kQuotientRasterRung, xConditioning));
+    if (v.unstationary) v.need=std::max(v.need, std::max(xRun+policy::kQuotientRasterRung, xConditioning));
     return v;
 }
 
@@ -4375,7 +4367,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) S(a,b)=sb.S(a,b);
             frames.push_back(RunOrtho(opts).MakeSolver<dcmplx>());   // a saved block's S: no basis caches it
             frames.back()->SetBasisOverlap(S);
-            ctx.push_back({sb.D, sb.weight, frames.back().get(), FrameDensity(sb, S, *frames.back())});
+            ctx.push_back({sb.D.As<dcmplx>(), sb.weight, frames.back().get(), FrameDensity(sb, S, *frames.back())});
             occWeights.emplace_back(blk->GetIrrep(s), SCFAccelerators::TraceOf<dcmplx>(*ctx.back().Dframe));
             // THE NEAR-NULL DIRECTIONS (SolidCalculation::NearNullRow): the kNearNullDirections smallest eigenpairs of S ABOVE the run's
             // eigenvalue drop floor (policy::NearNullDirections, EigenDropFloor): a direction an Eigen / SVD ortho dropped carries no level.

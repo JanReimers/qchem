@@ -56,6 +56,12 @@ public:
     virtual BlockTangent Transport(const BlockTangent&) const=0;
     virtual BlockTangent LastStep() const=0;
     virtual void         SetDirection(const BlockTangent&)=0;
+    virtual BlockTangent OccupiedFrame() const=0;   //!< the pseudo-canonical occupied orbitals at this point (empty when passive)
+    //! A tangent stored against occupied frame \a frame, carried to this point (\c CarryToFrame); empty when passive or \a x is.
+    virtual BlockTangent CarryFrom(const BlockTangent& x, const BlockTangent& frame) const=0;
+    //! The block's identity, as a saved history records it (\c GDMHistory::Block): its irrep's label, its function count, the
+    //! occupied orbitals it last read off D'.
+    virtual GDMHistory::Block Identity() const=0;
     //! RejectStep's per-block half: break the history and shrink the trust radius; false = EXHAUSTED (a diagonalize is armed).
     virtual bool         ShrinkTrust()=0;
     //! \brief The FIRST-ORDER change in the energy of the trial at line-search fraction \a t: this block's dE/dt at t = 0 times the
@@ -137,6 +143,9 @@ private:
     virtual BlockTangent Transport(const BlockTangent&) const;
     virtual BlockTangent LastStep() const;
     virtual void         SetDirection(const BlockTangent&);
+    virtual BlockTangent OccupiedFrame() const {return itsActive ? BlockTangent(mat_t<T>(itsScoccPC)) : BlockTangent(mat_t<T>());}
+    virtual BlockTangent CarryFrom(const BlockTangent& x, const BlockTangent& frame) const;
+    virtual GDMHistory::Block Identity() const;
     virtual bool         ShrinkTrust();
     virtual double       LinearΔE(double t) const;
     //! The fraction of the direction the trial at line-search \a t moves: t, or Trust/max Σ once the largest principal angle
@@ -242,6 +251,11 @@ public:
     virtual void   ComputeDirection();
     //! Σ over the blocks of \c GDM_Block::LinearΔE (the derivation is there): the trial's first-order energy change.
     virtual std::optional<double> LinearΔE(double t) const;
+    //! The models' pairs with the blocks' identities (\c GDMHistory): one Space per model holding pairs (the Joint model, or each block's).
+    virtual std::optional<GDMHistory> MakeGDMHistory() const;
+    //! Kept until the first direction phase, which hands each model its space's pairs (\c GDM_DirectionModel::Adopt).  FALSE when the
+    //! models keep no history (PR-CG); THROWS there when \a h's blocks are not this run's.
+    virtual bool AdoptGDMHistory(const GDMHistory& h);
 private:
     template <class T> tSCFIrrepAccelerator<T>* CreateT(const LASolver<T>*,const Irrep&, int occ);
     void           Directions();          //every model Steps over its space (fresh after a reset)
@@ -255,6 +269,8 @@ private:
     // partition's models.  Under Joint one more model steps the space over every block.  Spaces are cheap views, built per use.
     std::vector<std::shared_ptr<GDM_DirectionModel>> itsBlockModels;   // parallel to itsIrreps
     std::unique_ptr<GDM_DirectionModel>              itsJointModel;    // Joint only
+    std::optional<GDMHistory>                        itsAdopted;       // a saved history, handed to the models at the first direction phase
+    void HandOverAdopted();                                            // ...that hand-over (Directions)
 };
 
 using SCFIrrepAcceleratorGDM  = tSCFIrrepAcceleratorGDM<double>;  using cSCFIrrepAcceleratorGDM = tSCFIrrepAcceleratorGDM<dcmplx>;

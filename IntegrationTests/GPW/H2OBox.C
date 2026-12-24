@@ -96,5 +96,10 @@ TEST(GPW_H2OBox, Γ_Becke_PrimitivePairsTakeTheirOwnLevel_Long)
     // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -17.1821786030 ->
     // -17.1821776625 (+0.94 uHa).  The same deck with vlocEps + pairRoutingEps 1e-12: -17.18217723, 0.43 uHa from the new value (the deck's
     // stated vlocEps 1e-6), 1.37 uHa from the old.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge2/h2o_tight.log.
-    EXPECT_NEAR(*out.energy, -17.1821776625, 1e-8) << "the banked anchor of this recipe (independent route: -17.1821449588 at 100 Ha / Becke 60, GL48)";
+    // RE-JUDGED 2026-12-23 (lane H, pin 10; land150's l-aware pair reach, GPWTolerances::SpectralReach, seats an L>0 pair on its
+    // largest degree): -17.1821776625 -> -17.1821776498 (+1.27e-8).  The same deck, routes stated one at a time:
+    //      pairRoutingEps 1e-12 -17.1821776498 (bit-identical to the default)   vlocEps 1e-12 -17.1821772330   both 1e-12 -17.1821772330
+    // so the move is V_long's static route, TOWARD its tight value: the gap goes 4.295e-7 -> 4.168e-7, all of it the deck's stated
+    // vlocEps 1e-6.  ~/Code/qchem6-runs/anchors/lane-h-overtrig/h2o/.
+    EXPECT_NEAR(*out.energy, -17.1821776498, 1e-8) << "the banked anchor of this recipe (independent route: -17.1821449588 at 100 Ha / Becke 60, GL48)";
 }

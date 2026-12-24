@@ -49,6 +49,18 @@ inline constexpr double kRungGateC = 8.0;
 //! own, not the routing.  THROWS for p <= 0 or eps outside (0,1).  The whole story from eps and l to a cutoff: \ref grid_cutoff_from_epsilon.
 double SpectralReach(double p, int L, double eps);
 
+//! \brief The core exponent \f$\beta\f$ (bohr^-2) of the FIELD a gathered pair integrand \f$\chi_i V \chi_j\f$ carries, which the routing's
+//! field floor (\c RoutingFieldFloor) resolves: \a relFieldSharp when >= 0 (the caller's explicit beta; 0 = a smooth field, no floor -- the
+//! HartreeOnly raster), else \a fieldSharp x \a alphaMax (V_xc ~ rho^{1/3} riding the raster carries the core sharpness, HartreeXC).
+double RoutingFieldBeta(double relFieldSharp, double fieldSharp, double alphaMax);
+//! \brief THE ROUTING'S FIELD FLOOR (Ha): the cutoff below which no pair is seated when its integrand carries a field of core exponent
+//! \a beta, \f$s\,e^{ref}_{cut}\,\beta/(2\alpha_{\max})\f$ -- the relative rule's resolution of that field, \a relCutoffSafety s the
+//! EMPIRICAL stiffness (\c kRelCutoffSafety), \a ecutRef the reference level.  MAX, not add, with the pair's own \c SpectralReach: a diffuse
+//! pair times a sharp field is as sharp as the field alone.  0 when \a beta is 0.  The ONE formula the router (the MnD evaluator's level
+//! rule), the ladder's prediction and the near-null routing policy read, so the policy routes a pair where the router will (lane H
+//! 2026-12-23: the policy's model omitted it).
+double RoutingFieldFloor(double ecutRef, double beta, double alphaMax, double relCutoffSafety);
+
 //! \brief RIGOROUS: the cutoff a UNIFORM lattice mesh needs to integrate a periodic Gaussian pair product of exponent \a p and degree \a L to
 //! \a eps by the plain mesh sum (the KB quadrature of a projector with no closed-Gaussian form, \c GPW_Evaluator::PPMeshParams; GridOwnershipDesign
 //! S4c step 3, controller ruling D2 (c) 2026-12-24: it replaced \c qcMesh::RequiredUniformCutoff's \f$C\alpha_{\max}+\alpha_\beta\f$ there, which

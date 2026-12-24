@@ -156,7 +156,7 @@ void Calculation::SaveState(const std::string& path) const
     RecordState(r, std::nullopt);
     {
         qchem::report::Timed timed("state: save (HDF5)");
-        WriteState(path, StateKind(), r.fp, r.summary, r.blocks);
+        WriteState(path, StateKind(), r.fp, r.summary, r.blocks, MakeGDMHistory());
     }
     std::cout << "["<<r.summary.label<<"] state saved to "<<path
               << (r.summary.converged ? "" : "  (NOT converged -- a restart will say so)") << std::endl;
@@ -268,9 +268,15 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> CalculationImp::MakeGraphAccele
                                                                                      const AcceleratorOptions& asked)
 {
     ChooseStageGDMDirection(params, itsStartRestored, asked, AskedAccelerator());   // before ConsumeGDMStart: it reads the start's restore bit
+    const bool restored=itsStartRestored;
     ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the start rule
-    report::Row built("accelerators");
-    return std::unique_ptr<SCFAccelerators::SCFAccelerator>(SCFAccelerators::Factory(AskedAccelerator(), params));
+    std::unique_ptr<SCFAccelerators::SCFAccelerator> a;
+    {
+        report::Row built("accelerators");
+        a.reset(SCFAccelerators::Factory(AskedAccelerator(), params));
+    }
+    if (restored) AdoptStartHistory(*a, params, AskedAccelerator(), itsStartHistoryIn.kT);
+    return a;
 }
 
 Outcome<RestartSummary, RestartRefusal> Calculation::JudgeView(const SavedState& saved) const
@@ -428,16 +434,13 @@ Outcome<std::string, RestartRefusal> Calculation::WidenSavedSpin(SavedState& sav
         const std::vector<size_t>& site=siteOf[b];
         const size_t n=r.n();
         SavedBlock u=sb, d=sb;
-        u.C=mat_t<dcmplx>(); d.C=mat_t<dcmplx>(); u.eps.clear(); u.f.clear(); d.eps.clear(); d.f.clear();   // the orbitals were the unpolarized run's
+        u.C=SavedMatrix(); d.C=SavedMatrix(); u.eps.clear(); u.f.clear(); d.eps.clear(); d.f.clear();   // the orbitals were the unpolarized run's
         u.ms=std::int64_t(now.blocks[b].irrep.ms);
         d.ms=std::int64_t(now.blocks[b+N].irrep.ms);
-        for (size_t a=0;a<n;a++)
-            for (size_t c=0;c<n;c++)
-            {
-                const double sz = site[a]==site[c] ? o.spins[site[a]]*zeta[site[a]] : 0.0;
-                u.D(a,c)=0.5*(1.0+sz)*sb.D(a,c);
-                d.D(a,c)=0.5*(1.0-sz)*sb.D(a,c);
-            }
+        // each spin's share of the saved D, at the saved block's own scalar
+        auto sz=[&](size_t a, size_t c){ return site[a]==site[c] ? o.spins[site[a]]*zeta[site[a]] : 0.0; };
+        u.D=sb.D.Weighted([&](size_t a, size_t c){ return 0.5*(1.0+sz(a,c)); });
+        d.D=sb.D.Weighted([&](size_t a, size_t c){ return 0.5*(1.0-sz(a,c)); });
         const mat_t<dcmplx> Sb = r.real ? mat_t<dcmplx>(r.Overlap<double>().Ref()) : mat_t<dcmplx>(r.Overlap<dcmplx>().Ref());   // read once per block
         for (size_t a=0;a<n;a++)
         {
@@ -1041,8 +1044,42 @@ Outcome<BlockedMatrix, RestartRefusal> CalculationImp::RestoreStart(SavedState& 
         return O::Fail(D.Error());
     }
     ArmStart(judged->exact, !judged->moved, params.SmearingkT, AskedAccelerator());
+    ArmStartHistory(state, *judged);
+    itsStartHistoryIn.kT=params.SmearingkT;
     RecordRestart(*judged);
     return O::Ok(D.TakeValue());
+}
+
+void CalculationImp::ArmStartHistory(const SavedState& state, const RestartSummary& judged)
+{
+    itsStartHistory=state.gdmHistory;
+    itsStartHistoryArmed=true;
+    itsStartHistoryIn=policy::GDMHistoryInputs{};
+    itsStartHistoryIn.saved=state.gdmHistory.has_value();
+    if (state.gdmHistory) { itsStartHistoryIn.pairs=state.gdmHistory->Pairs(); itsStartHistoryIn.savedModel=state.gdmHistory->model; }
+    itsStartHistoryIn.exact=judged.exact;
+    itsStartHistoryIn.maxDisplacement=judged.maxDisplacement;
+}
+
+void CalculationImp::AdoptStartHistory(SCFAccelerators::SCFAccelerator& a, const SCFAccelerators::AcceleratorParams& p, SCFAccelerators::Type t,
+                                       double kT)
+{
+    // CONSUMED AT THE FIRST OFFER (controller review 2026-12-24): the file's pairs describe the state as saved.  A LATER restored stage
+    // (the raster pilot's re-convergence on raised rasters, SolidCalculation::CalibrateRasters) runs after this run has learned newer
+    // pairs, so it is offered nothing (OpenWork [G7] remainder: hand it the standing accelerator's own MakeGDMHistory instead).
+    if (!itsStartHistoryArmed) return;
+    itsStartHistoryArmed=false;
+    const std::optional<SCFAccelerators::GDMHistory> saved=std::move(itsStartHistory);
+    itsStartHistory.reset();
+    using T=SCFAccelerators::Type;
+    using GDMP=SCFAccelerators::GDMParams;
+    policy::GDMHistoryInputs in=itsStartHistoryIn;
+    in.kT=kT;
+    const std::optional<GDMP>& g = t==T::GDM ? p.gdm : p.ladderGdm;
+    in.gdm  =(t==T::GDM || t==T::Ladder) && g.has_value();
+    in.lbfgs=in.gdm && g->DirectionModel==GDMP::Direction::LBFGS;
+    if (policy::KeepGDMHistory(in) && saved && !a.AdoptGDMHistory(*saved))
+        throw std::logic_error("AdoptStartHistory: policy kept the history for an L-BFGS GDM that did not take it");
 }
 
 bool CalculationImp::RestoredStartOnGDM(bool sameGeometry, double kT)
