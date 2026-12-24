@@ -1,4 +1,4 @@
-// File: Common/Imp/HDF5.C  The serial HDF5 C library behind qchem.HDF5.
+// File: State/Imp/HDF5.C  The serial HDF5 C library behind qchem.HDF5.
 module;
 #include <hdf5.h>
 module qchem.HDF5;

@@ -3,8 +3,8 @@
 module qchem.SCFState;
 import std.compat;
 
-import qchem.HDF5;
-import qchem.SCFAccelerator;   // GDMHistory, BlockTangent (the gdmHistory group)
+import qchem.StateSink.HDF5;   // the saved-state file: the HDF5 driver of the StateSink faces (doc/StateSinkDesign.md step 1)
+import qchem.SCFAccelerator.GDMHistoryState;   // the GDM history saves and loads itself (the /gdmHistory scope, format 2.1)
 import qchem.BasisSet.AoLMultipletSource;    // the orbital LMultiplets (the basis half of the fingerprint)
 import qchem.Blaze;                     // blazem::eigen (the Löwdin carry's S^{±1/2})
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
@@ -310,114 +310,64 @@ hmat_t<dcmplx> Hermitian(const mat_t<dcmplx>& S)
 //---------------------------------------------------------------------------------------------------
 namespace
 {
-void WriteMaps(H5::Group g, const std::map<std::string,std::vector<double>>& num, const std::map<std::string,std::string>& str)
+std::vector<double> StdVector(const rvec_t& v)
 {
-    for (const auto& [k,v] : num) g.Write(k, v);
+    std::vector<double> r(v.size());
+    for (size_t i=0;i<v.size();i++) r[i]=v[i];
+    return r;
+}
+rvec_t Rvec(const std::vector<double>& v)
+{
+    rvec_t r(v.size());
+    for (size_t i=0;i<v.size();i++) r[i]=v[i];
+    return r;
+}
+void WriteMaps(StateSink& g, const std::map<std::string,std::vector<double>>& num, const std::map<std::string,std::string>& str)
+{
+    for (const auto& [k,v] : num) g.Write(k, Rvec(v));
     for (const auto& [k,v] : str) g.SetAttr(k, v);
 }
 
-// One block's D, C, ε, f.  C and D in C order; D = Σ_i f_i c_i c_i^† exactly as TOrbital::AddDensityMatrix.
-template <class U> void WriteOrbitals(H5::Group& g, const Orbitals::TOrbitals<U>& os, size_t n)
+// One block's D, C, ε, f.  D = Σ_i f_i c_i c_i^† exactly as TOrbital::AddDensityMatrix; the sink puts C and D on disk in C order.
+template <class U> void WriteOrbitals(StateSink& g, const Orbitals::TOrbitals<U>& os, size_t n)
 {
     std::vector<const Orbitals::TOrbital<U>*> orbs;
     for (const auto* o : os.template Iterate<Orbitals::TOrbital<U>>()) orbs.push_back(o);
     const size_t nmo=orbs.size();
-    std::vector<U> C(n*nmo), D(n*n, U(0));
-    std::vector<double> eps(nmo), f(nmo);
+    mat_t<U> C(n, nmo), D(n, n);
+    for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) D(a,b)=U(0);
+    rvec_t eps(nmo), f(nmo);
     for (size_t i=0;i<nmo;i++)
     {
         const vec_t<U>& c=orbs[i]->GetCoeff();
         if (c.size()!=n) throw std::logic_error("WriteState: an orbital's coefficient count differs from its block's size");
         eps[i]=orbs[i]->GetEigenEnergy();
         f[i]  =orbs[i]->GetOccupation();
-        for (size_t a=0;a<n;a++) C[a*nmo+i]=c[a];
+        for (size_t a=0;a<n;a++) C(a,i)=c[a];
         if (f[i]==0.0) continue;
         for (size_t a=0;a<n;a++)
             for (size_t b=0;b<n;b++)
             {
-                if constexpr (std::is_same_v<U,double>) D[a*n+b]+=f[i]*c[a]*c[b];
-                else                                    D[a*n+b]+=f[i]*c[a]*std::conj(c[b]);
+                if constexpr (std::is_same_v<U,double>) D(a,b)+=f[i]*c[a]*c[b];
+                else                                    D(a,b)+=f[i]*c[a]*std::conj(c[b]);
             }
     }
     g.SetAttr("n",   std::int64_t(n));
     g.SetAttr("nmo", std::int64_t(nmo));
-    g.Write("D",   D, {n,n});
-    g.Write("C",   C, {n,nmo});
+    g.Write("D",   D);
+    g.Write("C",   C);
     g.Write("eps", eps);
     g.Write("f",   f);
 }
 
 // The block's overlap, in the block's own scalar (a real block's stays real on disk).
-void WriteOverlap(H5::Group& g, const StateBlock& r)
+template <class U> void WriteOverlap(StateSink& g, const StateBlock& r)
 {
     const size_t n=r.n();
-    if (r.real)
-    {
-        const auto sh=r.Overlap<double>(); const auto& s=sh.Ref();
-        std::vector<double> S(n*n);
-        for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S[a*n+b]=s(a,b);
-        g.Write("S", S, {n,n});
-    }
-    else
-    {
-        const auto sh=r.Overlap<dcmplx>(); const auto& s=sh.Ref();
-        std::vector<dcmplx> S(n*n);
-        for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S[a*n+b]=s(a,b);
-        g.Write("S", S, {n,n});
-    }
-}
-
-// THE GDM CURVATURE HISTORY (format 2.1; user ruling 2026-12-23).  One isolated writer / reader pair, shaped for StateSink
-// (doc/StateSinkDesign.md): when its faces land these become GDMHistory's own Save(StateSink&) / Load(const StateSource&), names unchanged.
-//   /gdmHistory                attrs model
-//     blocks/<k>               attrs irrep, n, nocc, real; dataset frame (n x nocc, the block's scalar; absent for a passive block)
-//     spaces/<j>               datasets blocks (int64), rho; pairs/<p>/s<i>, y<i> (the space's i-th block; absent when empty)
-void WriteTangent(H5::Group& g, const std::string& name, const SCFAccelerators::BlockTangent& t)
-{
-    auto put=[&](const auto& m)
-    {
-        using U=std::decay_t<decltype(m(0,0))>;
-        const size_t r=m.rows(), c=m.columns();
-        if (r==0) return;
-        std::vector<U> v(r*c);
-        for (size_t a=0;a<r;a++) for (size_t b=0;b<c;b++) v[a*c+b]=m(a,b);
-        g.Write(name, v, {r,c});
-    };
-    if (t.isComplex) put(t.cplx); else put(t.real);
-}
-void WriteGDMHistory(H5::Group h, const SCFAccelerators::GDMHistory& gdm)
-{
-    h.SetAttr("model", gdm.model);
-    H5::Group bg=h.CreateGroup("blocks");
-    for (size_t k=0;k<gdm.blocks.size();k++)
-    {
-        const auto& b=gdm.blocks[k];
-        H5::Group g=bg.CreateGroup(std::to_string(k));
-        g.SetAttr("irrep", b.irrep);
-        g.SetAttr("n",     std::int64_t(b.n));
-        g.SetAttr("nocc",  std::int64_t(b.nocc));
-        g.SetAttr("real",  std::int64_t(b.frame.isComplex ? 0 : 1));
-        WriteTangent(g, "frame", b.frame);
-    }
-    H5::Group sg=h.CreateGroup("spaces");
-    for (size_t j=0;j<gdm.spaces.size();j++)
-    {
-        const auto& sp=gdm.spaces[j];
-        H5::Group g=sg.CreateGroup(std::to_string(j));
-        std::vector<std::int64_t> blocks(sp.blocks.begin(), sp.blocks.end());
-        g.Write("blocks", blocks);
-        g.Write("rho", sp.rho);
-        H5::Group pg=g.CreateGroup("pairs");
-        for (size_t p=0;p<sp.rho.size();p++)
-        {
-            H5::Group q=pg.CreateGroup(std::to_string(p));
-            for (size_t i=0;i<sp.blocks.size();i++)
-            {
-                WriteTangent(q, "s"+std::to_string(i), sp.s.at(p).at(i));
-                WriteTangent(q, "y"+std::to_string(i), sp.y.at(p).at(i));
-            }
-        }
-    }
+    const auto sh=r.Overlap<U>(); const auto& s=sh.Ref();
+    mat_t<U> S(n, n);
+    for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S(a,b)=s(a,b);
+    g.Write("S", S);
 }
 
 std::string UTCNow()
@@ -434,7 +384,8 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
 {
     const std::string tmp=path+".tmp";
     {
-        H5::File f=H5::File::Create(tmp);
+        const auto file=H5StateSink::CreateFile(tmp);
+        StateSink& f=*file;
         f.SetAttr("format",     kFormat);
         f.SetAttr("kind",       kind);
         f.SetAttr("created",    UTCNow());
@@ -447,29 +398,27 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
         f.SetAttr("recipe",     sum.recipe);
         f.SetAttr("densityChange", sum.densityChange);
         {
-            H5::Group g=f.CreateGroup("fingerprint");
-            WriteMaps(g.CreateGroup("refuse"), fp.refuseNum, fp.refuseStr);
-            WriteMaps(g.CreateGroup("warm"),   fp.warmNum,   fp.warmStr);
-            WriteMaps(g.CreateGroup("record"), fp.recordNum, fp.recordStr);
+            const auto g=f.Open("fingerprint");
+            WriteMaps(*g->Open("refuse"), fp.refuseNum, fp.refuseStr);
+            WriteMaps(*g->Open("warm"),   fp.warmNum,   fp.warmStr);
+            WriteMaps(*g->Open("record"), fp.recordNum, fp.recordStr);
         }
-        H5::Group bg=f.CreateGroup("blocks");
+        const auto bg=f.Open("blocks");
         for (size_t b=0;b<blocks.size();b++)
         {
             const StateBlock& r=blocks[b];
-            H5::Group g=bg.CreateGroup(std::to_string(b));
-            g.SetAttr("ms",     std::int64_t(int(r.irrep.ms)));
-            g.SetAttr("irrep",  r.Label());
-            g.SetAttr("weight", r.weight);
-            g.SetAttr("real",   std::int64_t(r.real ? 1 : 0));
-            for (const auto& [k,v] : r.extras) g.Write(k, v);
-            if      (const auto* ro=Typed<double>(r); ro && r.real) WriteOrbitals(g, *ro, r.n());
-            else if (const auto* co=Typed<dcmplx>(r); co && r.cplx) WriteOrbitals(g, *co, r.n());
+            const auto g=bg->Open(std::to_string(b));
+            g->SetAttr("ms",     std::int64_t(int(r.irrep.ms)));
+            g->SetAttr("irrep",  r.Label());
+            g->SetAttr("weight", r.weight);
+            g->SetAttr("real",   std::int64_t(r.real ? 1 : 0));
+            for (const auto& [k,v] : r.extras) g->Write(k, Rvec(v));
+            if      (const auto* ro=Typed<double>(r); ro && r.real) { WriteOrbitals(*g, *ro, r.n()); WriteOverlap<double>(*g, r); }
+            else if (const auto* co=Typed<dcmplx>(r); co && r.cplx) { WriteOrbitals(*g, *co, r.n()); WriteOverlap<dcmplx>(*g, r); }
             else throw std::logic_error("WriteState: block "+std::to_string(b)+"'s orbitals are not of its basis block's scalar");
-            WriteOverlap(g, r);
         }
-        if (gdm && !gdm->spaces.empty()) WriteGDMHistory(f.CreateGroup("gdmHistory"), *gdm);
-        f.Flush();
-    }
+        if (gdm && !gdm->spaces.empty()) SCFAccelerators::Save(*gdm, *f.Open("gdmHistory"));
+    }   // every scope, then the file, closes here (the file flushes on close)
     std::filesystem::rename(tmp, path);   // atomic on one filesystem: the previous state survives a crash above
 }
 
@@ -478,9 +427,9 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
 //---------------------------------------------------------------------------------------------------
 namespace
 {
-void ReadMaps(const H5::Group& g, std::map<std::string,std::vector<double>>& num, std::map<std::string,std::string>& str)
+void ReadMaps(const StateSource& g, std::map<std::string,std::vector<double>>& num, std::map<std::string,std::string>& str)
 {
-    for (const std::string& k : g.Children())  num[k]=g.ReadReal(k);
+    for (const std::string& k : g.Children())  num[k]=StdVector(g.ReadRealVector(k));
     for (const std::string& k : g.AttrNames()) str[k]=g.AttrString(k);
 }
 //! A state written before 2026-12-03 filed its record-only entries in a compared class, and named the engine where the component
@@ -510,70 +459,15 @@ void RecordOnlyLegacy(StateFingerprint& fp)
 }
 bool IsVersionOf(const std::string& fmt, const std::string& major) {return fmt==major || fmt.rfind(major+".",0)==0;}
 
-// The GDM history's reader (the writer's layout, above): a tangent at the block's scalar, EMPTY when absent (a passive block's).
-SCFAccelerators::BlockTangent ReadTangent(const H5::Group& g, const std::string& name, bool real)
-{
-    if (!g.Has(name)) return real ? SCFAccelerators::BlockTangent(mat_t<double>()) : SCFAccelerators::BlockTangent(mat_t<dcmplx>());
-    const std::vector<size_t> shape=g.Shape(name);
-    if (shape.size()!=2) throw std::runtime_error("ReadState: gdmHistory dataset '"+name+"' is not a matrix");
-    const size_t r=shape[0], c=shape[1];
-    if (real)
-    {
-        const std::vector<double> v=g.ReadReal(name);   // THROWS on a complex dataset: a real block's history never narrows
-        mat_t<double> m(r,c); for (size_t a=0;a<r;a++) for (size_t b=0;b<c;b++) m(a,b)=v[a*c+b];
-        return SCFAccelerators::BlockTangent(std::move(m));
-    }
-    const std::vector<dcmplx> v=g.ReadComplex(name);
-    mat_t<dcmplx> m(r,c); for (size_t a=0;a<r;a++) for (size_t b=0;b<c;b++) m(a,b)=v[a*c+b];
-    return SCFAccelerators::BlockTangent(std::move(m));
-}
-SCFAccelerators::GDMHistory ReadGDMHistory(const H5::Group& h)
-{
-    SCFAccelerators::GDMHistory gdm;
-    gdm.model=h.AttrString("model");
-    const H5::Group bg=h.OpenGroup("blocks");
-    for (size_t k=0; bg.Has(std::to_string(k)); ++k)
-    {
-        const H5::Group g=bg.OpenGroup(std::to_string(k));
-        const bool real=g.AttrInt("real")!=0;
-        gdm.blocks.push_back({g.AttrString("irrep"), size_t(g.AttrInt("n")), size_t(g.AttrInt("nocc")), ReadTangent(g, "frame", real)});
-    }
-    const H5::Group sg=h.OpenGroup("spaces");
-    for (size_t j=0; sg.Has(std::to_string(j)); ++j)
-    {
-        const H5::Group g=sg.OpenGroup(std::to_string(j));
-        SCFAccelerators::GDMHistory::Space sp;
-        for (std::int64_t b : g.ReadInt("blocks"))
-        {
-            if (b<0 || size_t(b)>=gdm.blocks.size()) throw std::runtime_error("ReadState: gdmHistory space "+std::to_string(j)+" names a block it does not hold");
-            sp.blocks.push_back(size_t(b));
-        }
-        sp.rho=g.ReadReal("rho");
-        const H5::Group pg=g.OpenGroup("pairs");
-        for (size_t p=0;p<sp.rho.size();p++)
-        {
-            const H5::Group q=pg.OpenGroup(std::to_string(p));
-            std::vector<SCFAccelerators::BlockTangent> s, y;
-            for (size_t i=0;i<sp.blocks.size();i++)
-            {
-                const bool real=!gdm.blocks[sp.blocks[i]].frame.isComplex;
-                s.push_back(ReadTangent(q, "s"+std::to_string(i), real));
-                y.push_back(ReadTangent(q, "y"+std::to_string(i), real));
-            }
-            sp.s.push_back(std::move(s)); sp.y.push_back(std::move(y));
-        }
-        gdm.spaces.push_back(std::move(sp));
-    }
-    return gdm;
-}
 } //anonymous namespace
 
 Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
 {
     using O=Outcome<SavedState, RestartRefusal>;
-    auto opened=H5::File::Open(path);
+    auto opened=H5StateSource::OpenFile(path);
     if (!opened) return O::Fail({RestartRefusal::Why::Unreadable, opened.Error()});
-    H5::File f=opened.TakeValue();
+    const auto file=opened.TakeValue();
+    const StateSource& f=*file;
     if (!f.HasAttr("format") || !f.AttrIsString("format"))
         return O::Fail({RestartRefusal::Why::Unreadable, "'"+path+"' is HDF5 but not a qchem state (no format attribute)"});
     // Any 2.x, and the solid's 1.x: the major version is the one that may break a reader, a minor version only adds OPTIONAL
@@ -598,55 +492,51 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
     st.summary.recipe     =f.AttrString("recipe");
     if (f.HasAttr("densityChange")) st.summary.densityChange=f.AttrReal("densityChange");   // solid 1.1 on
     {
-        H5::Group g=f.OpenGroup("fingerprint");
-        ReadMaps(g.OpenGroup("refuse"), st.fingerprint.refuseNum, st.fingerprint.refuseStr);
-        ReadMaps(g.OpenGroup("warm"),   st.fingerprint.warmNum,   st.fingerprint.warmStr);
-        if (g.Has("record")) ReadMaps(g.OpenGroup("record"), st.fingerprint.recordNum, st.fingerprint.recordStr);   // 2026-12-03 on
+        const auto g=f.Open("fingerprint");
+        ReadMaps(*g->Open("refuse"), st.fingerprint.refuseNum, st.fingerprint.refuseStr);
+        ReadMaps(*g->Open("warm"),   st.fingerprint.warmNum,   st.fingerprint.warmStr);
+        if (g->Has("record")) ReadMaps(*g->Open("record"), st.fingerprint.recordNum, st.fingerprint.recordStr);   // 2026-12-03 on
         st.fingerprint.warmNum.erase("blocks.real");   // representation, not physics (see AddBlocks): a state written before 2026-11-18 carries it
         RecordOnlyLegacy(st.fingerprint);
     }
     static const std::set<std::string> payload={"D","C","eps","f","S"};
-    H5::Group blocks=f.OpenGroup("blocks");
-    for (size_t b=0; blocks.Has(std::to_string(b)); ++b)
+    const auto blocks=f.Open("blocks");
+    for (size_t b=0; blocks->Has(std::to_string(b)); ++b)
     {
-        H5::Group g=blocks.OpenGroup(std::to_string(b));
+        const auto blk=blocks->Open(std::to_string(b));
+        const StateSource& g=*blk;
         SavedBlock sb;
         sb.ms    =g.AttrInt("ms");
         sb.weight=g.AttrReal("weight");
         sb.real  =g.AttrInt("real")!=0;
         if (g.HasAttr("irrep")) sb.irrep=g.AttrString("irrep");
         for (const std::string& k : g.Children())
-            if (!payload.count(k)) sb.extras[k]=g.ReadReal(k);    // a solid's k (1.x and 2.x alike)
+            if (!payload.count(k)) sb.extras[k]=StdVector(g.ReadRealVector(k));    // a solid's k (1.x and 2.x alike)
         const size_t n=size_t(g.AttrInt("n"));
         auto square=[&](const char* name)
         {
             if (g.Shape(name)!=std::vector<size_t>{n,n})
                 throw std::runtime_error("ReadState ("+path+"): block "+std::to_string(b)+" "+name+" is not n x n");
-            const std::vector<dcmplx> v=g.ReadComplex(name);
-            mat_t<dcmplx> M(n,n);
-            for (size_t a=0;a<n;a++) for (size_t c=0;c<n;c++) M(a,c)=v[a*n+c];
-            return M;
+            return g.ReadComplexMatrix(name);
         };
         sb.D=square("D");
         if (g.Has("S")) sb.S=square("S");
-        if (g.Has("C"))   // the orbitals WriteOrbitals wrote: C (n x nmo, C order), eps, f -- read as written, nothing derived
+        if (g.Has("C"))   // the orbitals WriteOrbitals wrote: C (n x nmo), eps, f -- read as written, nothing derived
         {
             const std::vector<size_t> shape=g.Shape("C");
             if (shape.size()!=2 || shape[0]!=n)
                 throw std::runtime_error("ReadState ("+path+"): block "+std::to_string(b)+" C is not n x nmo");
             const size_t nmo=shape[1];
-            const std::vector<dcmplx> v=g.ReadComplex("C");
-            sb.C=mat_t<dcmplx>(n,nmo);
-            for (size_t a=0;a<n;a++) for (size_t i=0;i<nmo;i++) sb.C(a,i)=v[a*nmo+i];
-            sb.eps=g.ReadReal("eps");
-            sb.f  =g.ReadReal("f");
+            sb.C=g.ReadComplexMatrix("C");
+            sb.eps=StdVector(g.ReadRealVector("eps"));
+            sb.f  =StdVector(g.ReadRealVector("f"));
             if (sb.eps.size()!=nmo || sb.f.size()!=nmo)
                 throw std::runtime_error("ReadState ("+path+"): block "+std::to_string(b)+" holds "+std::to_string(nmo)
                                          +" orbitals but "+std::to_string(sb.eps.size())+" energies and "+std::to_string(sb.f.size())+" occupations");
         }
         st.blocks.push_back(std::move(sb));
     }
-    if (f.Has("gdmHistory")) st.gdmHistory=ReadGDMHistory(f.OpenGroup("gdmHistory"));   // 2.1 on
+    if (f.Has("gdmHistory")) st.gdmHistory=SCFAccelerators::LoadGDMHistory(*f.Open("gdmHistory"));   // 2.1 on
     if (st.fingerprint.refuseNum.count("blocks.n") && st.fingerprint.refuseNum["blocks.n"].size()!=st.blocks.size())
         throw std::runtime_error("ReadState ("+path+"): the fingerprint lists "
                                  +std::to_string(st.fingerprint.refuseNum["blocks.n"].size())+" blocks, the file holds "
