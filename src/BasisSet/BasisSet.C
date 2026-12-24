@@ -324,8 +324,9 @@ back the whole classification.
 - <b>\f$O(3)\f$</b> -- the full rotation-reflection group of three-space about a point; the free atom's \f$G\f$.
 - **Orbit** -- the set of images of a site (or function) under all operations of \f$G\f$.
 - **Role** -- orbital versus fit; the faces a basis implements.
-- \anchor bst_row <b>Row of an irrep</b> -- one member of a set of partner functions.  An irrep of dimension \f$d\f$ has \f$d\f$
-  partners that the group mixes among themselves, \f$g\,\phi_i=\sum_j\phi_j\,D_{ji}(g)\f$; a function that transforms like
+- \anchor bst_row <b>Row of an irrep</b> -- the label of one member of a set of partner functions, also called the basis vectors (or
+  basis functions) of the irrep: vectors of its carrier space, not the AOs of a basis set.  An irrep of dimension \f$d\f$ has
+  \f$d\f$ partners that the group mixes among themselves, \f$g\,\phi_i=\sum_j\phi_j\,D_{ji}(g)\f$; a function that transforms like
   \f$\phi_i\f$ belongs to row \f$i\f$.  For \f$l=1\f$ the rows are \f$p_x,p_y,p_z\f$ (or \f$m=-1,0,1\f$):
   \f$\langle 2p_x|\hat H|3p_y\rangle=0\f$, while \f$\langle 2p_x|\hat H|3p_x\rangle\f$ is in general not zero and is the same
   number for all three rows, so \f$\hat H\f$ has \f$d\f$ identical blocks and one of them is solved.  Both sets of partners must
