@@ -434,16 +434,13 @@ Outcome<std::string, RestartRefusal> Calculation::WidenSavedSpin(SavedState& sav
         const std::vector<size_t>& site=siteOf[b];
         const size_t n=r.n();
         SavedBlock u=sb, d=sb;
-        u.C=mat_t<dcmplx>(); d.C=mat_t<dcmplx>(); u.eps.clear(); u.f.clear(); d.eps.clear(); d.f.clear();   // the orbitals were the unpolarized run's
+        u.C=SavedMatrix(); d.C=SavedMatrix(); u.eps.clear(); u.f.clear(); d.eps.clear(); d.f.clear();   // the orbitals were the unpolarized run's
         u.ms=std::int64_t(now.blocks[b].irrep.ms);
         d.ms=std::int64_t(now.blocks[b+N].irrep.ms);
-        for (size_t a=0;a<n;a++)
-            for (size_t c=0;c<n;c++)
-            {
-                const double sz = site[a]==site[c] ? o.spins[site[a]]*zeta[site[a]] : 0.0;
-                u.D(a,c)=0.5*(1.0+sz)*sb.D(a,c);
-                d.D(a,c)=0.5*(1.0-sz)*sb.D(a,c);
-            }
+        // each spin's share of the saved D, at the saved block's own scalar
+        auto sz=[&](size_t a, size_t c){ return site[a]==site[c] ? o.spins[site[a]]*zeta[site[a]] : 0.0; };
+        u.D=sb.D.Weighted([&](size_t a, size_t c){ return 0.5*(1.0+sz(a,c)); });
+        d.D=sb.D.Weighted([&](size_t a, size_t c){ return 0.5*(1.0-sz(a,c)); });
         const mat_t<dcmplx> Sb = r.real ? mat_t<dcmplx>(r.Overlap<double>().Ref()) : mat_t<dcmplx>(r.Overlap<dcmplx>().Ref());   // read once per block
         for (size_t a=0;a<n;a++)
         {

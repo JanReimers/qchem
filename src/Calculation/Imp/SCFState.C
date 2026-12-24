@@ -241,18 +241,133 @@ Outcome<std::vector<std::string>, RestartRefusal> CompareFingerprints(const Stat
 }
 
 //---------------------------------------------------------------------------------------------------
+//  ONE SAVED MATRIX AT ITS BLOCK'S SCALAR (SavedMatrix)
+//---------------------------------------------------------------------------------------------------
+SavedMatrix::SavedMatrix(mat_t<double> m) : itsHeld(Held::Real),    itsReal(std::move(m)) {}
+SavedMatrix::SavedMatrix(mat_t<dcmplx> m) : itsHeld(Held::Complex), itsComplex(std::move(m)) {}
+
+size_t SavedMatrix::rows() const
+{
+    switch (itsHeld)
+    {
+        case Held::None:    return 0;
+        case Held::Real:    return itsReal.rows();
+        case Held::Complex: return itsComplex.rows();
+    }
+    throw std::logic_error("SavedMatrix: an unknown realization");
+}
+size_t SavedMatrix::columns() const
+{
+    switch (itsHeld)
+    {
+        case Held::None:    return 0;
+        case Held::Real:    return itsReal.columns();
+        case Held::Complex: return itsComplex.columns();
+    }
+    throw std::logic_error("SavedMatrix: an unknown realization");
+}
+dcmplx SavedMatrix::operator()(size_t i, size_t j) const
+{
+    switch (itsHeld)
+    {
+        case Held::None:    break;
+        case Held::Real:    return dcmplx(itsReal(i,j));
+        case Held::Complex: return itsComplex(i,j);
+    }
+    throw std::logic_error("SavedMatrix: an element of an empty matrix");
+}
+std::string SavedMatrix::HeldName() const
+{
+    switch (itsHeld)
+    {
+        case Held::None:    return "nothing";
+        case Held::Real:    return "a real one";
+        case Held::Complex: return "a complex one";
+    }
+    return "?";
+}
+SavedMatrix SavedMatrix::Weighted(const std::function<double(size_t,size_t)>& w) const
+{
+    auto scaled=[&w](auto m)
+    {
+        for (size_t a=0;a<m.rows();a++) for (size_t c=0;c<m.columns();c++) m(a,c)*=w(a,c);
+        return SavedMatrix(std::move(m));
+    };
+    switch (itsHeld)
+    {
+        case Held::None:    return SavedMatrix();
+        case Held::Real:    return scaled(itsReal);
+        case Held::Complex: return scaled(itsComplex);
+    }
+    throw std::logic_error("SavedMatrix: an unknown realization");
+}
+bool operator==(const SavedMatrix& a, const SavedMatrix& b)
+{
+    if (a.itsHeld!=b.itsHeld || a.rows()!=b.rows() || a.columns()!=b.columns()) return false;
+    for (size_t i=0;i<a.rows();i++)
+        for (size_t j=0;j<a.columns();j++)
+        {
+            if (a.itsHeld==SavedMatrix::Held::Real ? a.itsReal(i,j)!=b.itsReal(i,j) : a.itsComplex(i,j)!=b.itsComplex(i,j)) return false;
+        }
+    return true;
+}
+
+double ReTrace(const SavedMatrix& A, const SavedMatrix& B)
+{
+    const size_t n=A.rows(), m=A.columns();
+    if (B.rows()!=m || B.columns()!=n)
+        throw std::logic_error("ReTrace: a "+std::to_string(n)+" x "+std::to_string(m)+" times a "+std::to_string(B.rows())+" x "
+                               +std::to_string(B.columns()));
+    using H=SavedMatrix::Held;
+    double t=0.0;
+    if (A.itsHeld==H::Real && B.itsHeld==H::Real)   // real arithmetic: the same sum, term for term, as the complex one at zero imaginary part
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<m;j++) t+=A.itsReal(i,j)*B.itsReal(j,i);
+    else
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<m;j++) t+=(A(i,j)*B(j,i)).real();
+    return t;
+}
+
+SavedMatrix BandDensity(const SavedMatrix& C, const rvec_t& w)
+{
+    if (w.size()!=C.columns())
+        throw std::logic_error("BandDensity: "+std::to_string(w.size())+" weights for "+std::to_string(C.columns())+" orbitals");
+    auto band=[&w](const auto& c)
+    {
+        using U=std::remove_cvref_t<decltype(c(0,0))>;
+        const size_t n=c.rows();
+        mat_t<U> D(n,n);
+        for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) D(a,b)=U(0.0);
+        for (size_t i=0;i<c.columns();i++)
+        {
+            if (w[i]==0.0) continue;
+            for (size_t a=0;a<n;a++)
+                for (size_t b=0;b<n;b++)
+                {
+                    if constexpr (std::is_same_v<U,double>) D(a,b)+=w[i]*c(a,i)*c(b,i);
+                    else                                    D(a,b)+=w[i]*c(a,i)*std::conj(c(b,i));
+                }
+        }
+        return SavedMatrix(std::move(D));
+    };
+    switch (C.itsHeld)
+    {
+        case SavedMatrix::Held::None:    return SavedMatrix();
+        case SavedMatrix::Held::Real:    return band(C.itsReal);
+        case SavedMatrix::Held::Complex: return band(C.itsComplex);
+    }
+    throw std::logic_error("BandDensity: an unknown realization");
+}
+
+//---------------------------------------------------------------------------------------------------
 //  THE BLOCK MATRICES (shared by the writer, the snapshot and the carry)
 //---------------------------------------------------------------------------------------------------
 namespace
 {
-//! A block's overlap, promoted to complex (a real block's exactly).
-mat_t<dcmplx> BlockOverlap(const StateBlock& r)
+//! A block's overlap, at the block's own scalar.
+SavedMatrix BlockOverlap(const StateBlock& r)
 {
-    const size_t n=r.n();
-    mat_t<dcmplx> S(n, n);
-    if (r.real) { const auto sh=r.Overlap<double>(); const auto& s=sh.Ref(); for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S(a,b)=dcmplx(s(a,b)); }
-    else        { const auto sh=r.Overlap<dcmplx>(); const auto& s=sh.Ref(); for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S(a,b)=s(a,b); }
-    return S;
+    if (r.real) return SavedMatrix(mat_t<double>(r.Overlap<double>().Ref()));
+    return SavedMatrix(mat_t<dcmplx>(r.Overlap<dcmplx>().Ref()));
 }
 
 //! The orbitals of a block, of its basis's scalar.
@@ -262,12 +377,12 @@ template <class U> const Orbitals::TOrbitals<U>* Typed(const StateBlock& r)
     return dynamic_cast<const Orbitals::TOrbitals<U>*>(r.orbitals);
 }
 
-// One block's Σ_i w_i c_i c_i^†, held complex (a real block's promotes exactly), \a weight(i, orbital) giving w_i in the block's own
-// orbital order: the physical D (w = f, exactly as TOrbital::AddDensityMatrix) or a band-resolved D (w = the caller's).
-template <class U, class Weight> mat_t<dcmplx> BlockD(const Orbitals::TOrbitals<U>& os, size_t n, Weight weight)
+// One block's Σ_i w_i c_i c_i^†, at the block's own scalar, \a weight(i, orbital) giving w_i in the block's own orbital order: the
+// physical D (w = f, exactly as TOrbital::AddDensityMatrix) or a band-resolved D (w = the caller's).
+template <class U, class Weight> SavedMatrix BlockD(const Orbitals::TOrbitals<U>& os, size_t n, Weight weight)
 {
-    mat_t<dcmplx> D(n,n);
-    for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) D(a,b)=dcmplx(0.0);
+    mat_t<U> D(n,n);
+    for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) D(a,b)=U(0.0);
     size_t i=0;
     for (const auto* o : os.template Iterate<Orbitals::TOrbital<U>>())
     {
@@ -282,25 +397,30 @@ template <class U, class Weight> mat_t<dcmplx> BlockD(const Orbitals::TOrbitals<
                 else                                    D(a,b)+=f*c[a]*std::conj(c[b]);
             }
     }
-    return D;
+    return SavedMatrix(std::move(D));
 }
-template <class Weight> mat_t<dcmplx> BlockD(const StateBlock& r, Weight weight)
+template <class Weight> SavedMatrix BlockD(const StateBlock& r, Weight weight)
 {
     if (const auto* ro=Typed<double>(r); ro && r.real) return BlockD(*ro, r.n(), weight);
     if (const auto* co=Typed<dcmplx>(r); co && r.cplx) return BlockD(*co, r.n(), weight);
     throw std::logic_error("SCFState: a block's orbitals are not of its basis block's scalar");
 }
-mat_t<dcmplx> BlockD(const StateBlock& r)
+SavedMatrix BlockD(const StateBlock& r)
 {
     return BlockD(r, [](size_t, const Orbitals::Orbital& o){ return o.GetOccupation(); });
 }
 
 //! \a S hermitised, as the Löwdin step takes it: \f$\tfrac12(S_{ab}+S_{ba}^*)\f$ (a saved overlap is Hermitian to roundoff).
-hmat_t<dcmplx> Hermitian(const mat_t<dcmplx>& S)
+template <class U> hmat_t<U> Hermitian(const mat_t<U>& S)
 {
     const size_t n=S.rows();
-    hmat_t<dcmplx> H(n);
-    for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) H(a,b)=0.5*(S(a,b)+std::conj(S(b,a)));
+    hmat_t<U> H(n);
+    for (size_t a=0;a<n;a++)
+        for (size_t b=a;b<n;b++)
+        {
+            if constexpr (std::is_same_v<U,double>) H(a,b)=0.5*(S(a,b)+S(b,a));
+            else                                    H(a,b)=0.5*(S(a,b)+std::conj(S(b,a)));
+        }
     return H;
 }
 } //anonymous namespace
@@ -422,6 +542,18 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
     std::filesystem::rename(tmp, path);   // atomic on one filesystem: the previous state survives a crash above
 }
 
+namespace
+{
+//! A 2-D dataset at the scalar it was WRITTEN in: a real block's D, S and C stay real (no promotion on the way in, StateSinkDesign §5).  A
+//! state written before the writer kept each block's scalar holds a real block's datasets complex: those read complex, and the restore's
+//! realness check (\c CheckedBlockDensities) narrows them.
+SavedMatrix ReadAsWritten(const StateSource& g, const std::string& name)
+{
+    if (g.IsComplex(name)) return SavedMatrix(g.ReadComplexMatrix(name));
+    return SavedMatrix(mat_t<double>(g.ReadRealMatrix(name)));
+}
+} // anonymous namespace
+
 //---------------------------------------------------------------------------------------------------
 //  READ
 //---------------------------------------------------------------------------------------------------
@@ -517,7 +649,7 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
         {
             if (g.Shape(name)!=std::vector<size_t>{n,n})
                 throw std::runtime_error("ReadState ("+path+"): block "+std::to_string(b)+" "+name+" is not n x n");
-            return g.ReadComplexMatrix(name);
+            return ReadAsWritten(g, name);
         };
         sb.D=square("D");
         if (g.Has("S")) sb.S=square("S");
@@ -527,7 +659,7 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
             if (shape.size()!=2 || shape[0]!=n)
                 throw std::runtime_error("ReadState ("+path+"): block "+std::to_string(b)+" C is not n x nmo");
             const size_t nmo=shape[1];
-            sb.C=g.ReadComplexMatrix("C");
+            sb.C=ReadAsWritten(g, "C");
             sb.eps=StdVector(g.ReadRealVector("eps"));
             sb.f  =StdVector(g.ReadRealVector("f"));
             if (sb.eps.size()!=nmo || sb.f.size()!=nmo)
@@ -666,10 +798,18 @@ void LowdinCarry(SavedState& carry, const std::vector<StateBlock>& blocks)
         const size_t n=blocks[b].n();
         if (sb.S.rows()!=n || sb.D.rows()!=n)
             throw std::logic_error("LowdinCarry: block "+std::to_string(b)+" has no saved overlap of its size (a solid 1.x file has none)");
-        const mat_t<dcmplx> Snew=BlockOverlap(blocks[b]);
-        const mat_t<dcmplx> A=ChargeDensity::LowdinFrame<dcmplx>(Hermitian(sb.S), Hermitian(Snew));   // the one Löwdin step (the density's MoveOnto takes it too)
-        sb.D=A*sb.D*blazem::ctrans(A);
-        sb.S=Snew;   // the carry now lives on the new basis
+        SavedMatrix Snew=BlockOverlap(blocks[b]);
+        // The one Löwdin step (the density's MoveOnto takes it too), in real arithmetic when the saved D, the saved S and the new S are
+        // all real; else in complex (a real piece promotes exactly; a complex D bound for a real block is judged on restore).
+        auto move=[&]<class U>()
+        {
+            const mat_t<U> A=ChargeDensity::LowdinFrame<U>(Hermitian(sb.S.As<U>()), Hermitian(Snew.As<U>()));
+            if constexpr (std::is_same_v<U,double>) return SavedMatrix(mat_t<double>(A*sb.D.As<double>()*blaze::trans(A)));
+            else                                    return SavedMatrix(mat_t<dcmplx>(A*sb.D.As<dcmplx>()*blazem::ctrans(A)));
+        };
+        const bool allReal=sb.D.HoldsReal() && sb.S.HoldsReal() && Snew.HoldsReal();
+        sb.D=allReal ? move.template operator()<double>() : move.template operator()<dcmplx>();
+        sb.S=std::move(Snew);   // the carry now lives on the new basis
     }
 }
 
@@ -690,51 +830,60 @@ double Electrons(const SavedState& st, const std::vector<StateBlock>& blocks)
     double N=0.0;
     for (size_t b=0;b<blocks.size();b++)
     {
-        const mat_t<dcmplx> S=BlockOverlap(blocks[b]);
-        const mat_t<dcmplx>& D=st.blocks[SavedIndexFor(st, blocks, b)].D;
+        const SavedMatrix S=BlockOverlap(blocks[b]);
+        const SavedMatrix& D=st.blocks[SavedIndexFor(st, blocks, b)].D;
         if (D.rows()!=S.rows()) throw std::logic_error("SCFState::Electrons: block "+std::to_string(b)+"'s sizes differ");
-        double tr=0.0;
-        for (size_t a=0;a<D.rows();a++) for (size_t c=0;c<D.rows();c++) tr+=(D(a,c)*S(c,a)).real();
-        N+=blocks[b].weight*tr;
+        N+=blocks[b].weight*ReTrace(D, S);
     }
     return N;
 }
 
-Outcome<std::vector<mat_t<dcmplx>>, RestartRefusal> CheckedBlockDensities(const SavedState& st, const std::vector<StateBlock>& blocks)
+Outcome<std::vector<SavedMatrix>, RestartRefusal> CheckedBlockDensities(const SavedState& st, const std::vector<StateBlock>& blocks)
 {
-    using O=Outcome<std::vector<mat_t<dcmplx>>, RestartRefusal>;
+    using O=Outcome<std::vector<SavedMatrix>, RestartRefusal>;
     // The fingerprint comparison has already judged these; a disagreement HERE means the fingerprint is missing an entry that
     // matters -- a defect in the code, not the caller's input.
     if (blocks.size()!=st.blocks.size())
         throw std::logic_error("SCFState restore: "+std::to_string(st.blocks.size())+" saved blocks for "+std::to_string(blocks.size())
                                +" in this run -- the fingerprint should have refused");
-    std::vector<mat_t<dcmplx>> out;
+    std::vector<SavedMatrix> out;
     for (size_t b=0;b<blocks.size();b++)
     {
         const StateBlock& r=blocks[b];
         const SavedBlock& sb=st.blocks[SavedIndexFor(st, blocks, b)];
         const size_t n=r.n();
-        if (sb.D.rows()!=n || sb.ms!=int(r.irrep.ms))
+        if (sb.D.rows()!=n || sb.D.columns()!=n || sb.ms!=int(r.irrep.ms))
             throw std::logic_error("SCFState restore: block "+std::to_string(b)+" does not match this run's -- the fingerprint should have refused");
-        if (r.real)
+        if (!r.real)   // a complex run block: the saved D hermitised, a real save promoted exactly (widening is always exact)
         {
-            // NARROWING: a complex-saved TRIM block restarting REAL.  Exact only when Im D is zero to ROUND-OFF (a phase-invariant
-            // D = sum f c c^H of a real Hamiltonian's eigenvectors is real to that); anything larger is a state the real block cannot
-            // hold, REFUSED, never cast (user ruling 2026-11-18).  Widening (a real-saved block restarting complex) is always exact.
+            const mat_t<dcmplx> S=sb.D.As<dcmplx>();
+            mat_t<dcmplx> D(n,n);
+            for (size_t a=0;a<n;a++)
+            {
+                D(a,a)=dcmplx(S(a,a).real(), 0.0);
+                for (size_t c=a+1;c<n;c++) { D(a,c)=0.5*(S(a,c)+std::conj(S(c,a))); D(c,a)=std::conj(D(a,c)); }
+            }
+            out.push_back(SavedMatrix(std::move(D)));
+            continue;
+        }
+        // A REAL run block.  A real save stays real, never promoted.  A complex save (a TRIM block saved complex) NARROWS: exact only when
+        // Im D is zero to ROUND-OFF (a phase-invariant D = sum f c c^H of a real Hamiltonian's eigenvectors is real to that); anything
+        // larger is a state the real block cannot hold, REFUSED, never cast (user ruling 2026-11-18).
+        if (!sb.D.HoldsReal())
+        {
             double imax=0.0, scale=1.0;
             for (size_t a=0;a<n;a++) for (size_t c=0;c<n;c++) {imax=qchem::NanMax(imax, std::fabs(sb.D(a,c).imag())); scale=qchem::NanMax(scale, std::abs(sb.D(a,c)));}
             if (!(imax<=1e-12*scale))   // written so a NaN saved D is refused too (D-NAN-SWALLOW-PROD)
                 return O::Fail({RestartRefusal::Why::Realness, "block "+std::to_string(b)+" restarts REAL but its saved D has |Im D| up to "
                                 +std::to_string(imax)+" (a run that plans a response builds complex blocks; or resave)"});
         }
-        mat_t<dcmplx> D(n,n);
+        mat_t<double> D(n,n);
         for (size_t a=0;a<n;a++)
         {
-            D(a,a)=dcmplx(sb.D(a,a).real(), 0.0);
-            for (size_t c=a+1;c<n;c++) { D(a,c)=0.5*(sb.D(a,c)+std::conj(sb.D(c,a))); D(c,a)=std::conj(D(a,c)); }
+            D(a,a)=sb.D(a,a).real();
+            for (size_t c=a+1;c<n;c++) { D(a,c)=0.5*(sb.D(a,c).real()+sb.D(c,a).real()); D(c,a)=D(a,c); }
         }
-        if (r.real) for (size_t a=0;a<n;a++) for (size_t c=0;c<n;c++) D(a,c)=dcmplx(D(a,c).real(), 0.0);
-        out.push_back(std::move(D));
+        out.push_back(SavedMatrix(std::move(D)));
     }
     return O::Ok(std::move(out));
 }
@@ -748,7 +897,7 @@ Outcome<BlockedMatrix, RestartRefusal> CheckedBlockedDensity(const SavedState& s
     for (size_t b=0;b<blocks.size();b++)
     {
         const StateBlock& r=blocks[b];
-        const mat_t<dcmplx>& M=(*D)[b];   // run-block order: CheckedBlockDensities paired each run block with its saved one by key
+        const SavedMatrix& M=(*D)[b];   // run-block order: CheckedBlockDensities paired each run block with its saved one by key
         if (out.Has(r.irrep))   // two run blocks never share an irrep (the term caches key on it): a repeat is a broken invariant
             throw std::logic_error("CheckedBlockedDensity: two run blocks carry irrep "+r.irrep.Label());
         const double w=r.weight;
@@ -756,13 +905,15 @@ Outcome<BlockedMatrix, RestartRefusal> CheckedBlockedDensity(const SavedState& s
         if (r.real)
         {
             hmat_t<double> h(n);
-            for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) h(a,c)=w*M(a,c).real();
+            const mat_t<double>& m=M.Of<double>();   // CheckedBlockDensities hands a real run block its D real
+            for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) h(a,c)=w*m(a,c);
             out.Of<double>()[r.irrep]=std::move(h);
         }
         else
         {
             hmat_t<dcmplx> h(n);
-            for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) h(a,c)=w*M(a,c);
+            const mat_t<dcmplx>& m=M.Of<dcmplx>();
+            for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) h(a,c)=w*m(a,c);
             out.Of<dcmplx>()[r.irrep]=std::move(h);
         }
     }

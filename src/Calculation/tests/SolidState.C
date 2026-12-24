@@ -32,6 +32,7 @@ import qchem.SCFParams;
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type::Ladder (the restart-rung gate)
 import qchem.SCFIterator;   // IterationRow (the first-iterate probe)
 import qchem.HDF5;
+import qchem.StateSink.HDF5;   // H5StateSource: the vendored-scalar gate reads each dataset's written scalar
 import qchem.Types;
 import qchem.Mesh;   // qcMesh::UnitCellKind (the field-mixer restart gate's XC mesh)
 import qchem.RunPolicy;   // RunPolicy::Deviations (the policy-keys gate)
@@ -867,6 +868,63 @@ TEST(SolidState, RealnessCrossesBothWays)
         EXPECT_NEAR(r->Energy(), s.energy, 1e-8);
         EXPECT_LE(r->IterationCount(), 3u);
     }
+}
+
+// THE SCALAR PER BLOCK (doc/StateSinkDesign.md §5, step 2; structure and scalar are orthogonal, user 2026-12-14).  A saved block's D, S and
+// C read back at the scalar the block was SAVED in: a real-at-TRIM Si state (every k of a 2x2x2 mesh is a TRIM point) reads all-real, the
+// same state run complex reads all-complex, never promoted on the way in.  (Before step 2 the record held only complex matrices: the reader promoted every block.)
+// (The crossings -- complex save onto a real run, real save onto a complex one -- restore exactly: RealnessCrossesBothWays.)
+TEST(SolidState, EachBlockReadsBackAtTheScalarItWasSavedIn)
+{
+    for (bool complexBlocks : {false, true})
+    {
+        auto st=ReadState(SavedState(complexBlocks ? 1 : 0, complexBlocks).path);
+        ASSERT_TRUE(st) << st.Error().details;
+        ASSERT_FALSE(st->blocks.empty());
+        for (const SavedBlock& b : st->blocks)
+        {
+            EXPECT_EQ(b.real, !complexBlocks) << "the block's recorded working type";
+            for (const SavedMatrix* m : {&b.D, &b.S, &b.C})
+            {
+                ASSERT_FALSE(m->empty());
+                EXPECT_EQ(m->HoldsReal(), !complexBlocks) << (complexBlocks ? "a complex block read back real" : "a real TRIM block was promoted to complex");
+            }
+            if (!complexBlocks) EXPECT_NO_THROW((void)b.D.Of<double>());
+            else                EXPECT_NO_THROW((void)b.D.Of<dcmplx>());
+        }
+    }
+}
+
+// EVERY VENDORED STATE (decks/states/, written before step 2 and never rewritten) reads each block's D, S and C AT THE SCALAR ITS DATASET
+// WAS WRITTEN IN: no promotion, no narrowing on the way in (a state whose writer stored a real block complex reads complex, and the
+// restore's realness check narrows it).
+TEST(SolidState, EveryVendoredStateReadsEachMatrixAtItsWrittenScalar)
+{
+    size_t files=0, realBlocks=0, complexBlocks=0;
+    for (const auto& e : std::filesystem::directory_iterator(std::string(DECKS_DIR)+"/states"))
+    {
+        if (e.path().extension()!=".h5") continue;
+        files++;
+        auto st=ReadState(e.path().string());
+        ASSERT_TRUE(st) << e.path() << ": " << st.Error().details;
+        auto file=H5StateSource::OpenFile(e.path().string());
+        ASSERT_TRUE(file) << file.Error();
+        const auto blocks=(*file)->Open("blocks");
+        for (size_t b=0;b<st->blocks.size();b++)
+        {
+            const auto g=blocks->Open(std::to_string(b));
+            const SavedBlock& sb=st->blocks[b];
+            const std::pair<const char*, const SavedMatrix*> each[]={{"D",&sb.D},{"S",&sb.S},{"C",&sb.C}};
+            for (const auto& [name, m] : each)
+            {
+                if (!g->Has(name)) { EXPECT_TRUE(m->empty()) << e.path() << " block " << b << " " << name; continue; }
+                EXPECT_EQ(m->HoldsReal(), !g->IsComplex(name)) << e.path() << " block " << b << " " << name << ": read at another scalar than written";
+            }
+            (sb.D.HoldsReal() ? realBlocks : complexBlocks)++;
+        }
+    }
+    std::printf("  [vendored scalars] %zu files: %zu blocks read real, %zu complex\n", files, realBlocks, complexBlocks);
+    EXPECT_GT(files, 0u) << "no vendored state found under " << DECKS_DIR;
 }
 
 TEST(SolidState, RefusedOnAnotherKMesh_OrSpinGroup_OrMissingFile)
