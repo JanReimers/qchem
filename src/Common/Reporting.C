@@ -139,12 +139,48 @@ std::string NowIso();
 double RunElapsed();
 
 //============================================================================
-// Console configuration -- set ONCE at app startup, like a logging config.  Lets
-// providers Emit key-free with no ostream parameter (the console is implicit).
+// THE CONSOLE -- ONE sink for every line a run prints (ReportingSplitDesign R5; user 2026-12-23, "Yes, one sink", and: "at some point
+// GUI app will be adding a console log window.  That new sink will have to be Liskov substitutatble for std::cout.").  Lets providers
+// Emit key-free with no ostream parameter (the console is implicit).
+//
+// Three states, and what each means for the two kinds of writer:
+//   - DEFAULT (no SetConsole, or after ClearConsole): sections render nowhere; the always-on lines (\c Console(): the [timing] table,
+//     [fold], [handoff]) go to std::cout.  A facade run from a test or a session prints exactly what it always did.
+//   - ATTACHED (\c SetConsole(os) or a \c ConsoleScope): sections AND the always-on lines go to \a os.  Any std::ostream does: a GUI's
+//     log window is a streambuf behind an ostream, and it receives byte for byte what std::cout would (the unit test checks it).
+//   - SILENT (\c SilenceConsole): nothing prints; the json is recorded as ever.  For a host that shows no console.
+// WHICH THREAD may write: the run's own thread, outside any parallel region (sections, rows, Set, and Console() lines alike).  An
+// outer-loop worker may only Accumulate / Max (their own lock); a cursor write from inside a parallel region THROWS (it would
+// race, and its position in the console would depend on the schedule).  Each always-on writer composes its WHOLE line (or table)
+// first and hands it to the sink in one write, then flushes: a sink sees complete lines, never a half-written one.
 //============================================================================
 
-//! Point incremental console rendering at a stream + set the detail level.
+//! Point incremental console rendering, and the always-on lines, at \a os + set the detail level (ATTACHED, above).  \a os must
+//! outlive the attachment: a driver that attaches a local stream clears it (or uses a \c ConsoleScope) before the stream dies.
 void SetConsole(std::ostream& os, Detail = Detail::Normal);
+
+//! THE stream an always-on line goes to: the attached stream, std::cout when none is attached, or a discarding stream when the
+//! console is SILENT (above).  Write one composed line (or table) per call and flush it.
+std::ostream& Console();
+
+//! Nothing prints until the next \c SetConsole / \c ClearConsole (SILENT, above); the json is recorded as ever.
+void SilenceConsole();
+
+//! RAII: attach \a os for this scope, then put back whatever console was there before (attached stream, default or silent).
+//! What a run that attaches the console uses, so it hands a host's stream back instead of dropping it: \c deck::Run attaches
+//! \c Console(), which is the host's stream when one is attached and std::cout otherwise.
+class ConsoleScope
+{
+public:
+    explicit ConsoleScope(std::ostream& os, Detail = Detail::Normal);
+    ~ConsoleScope();
+    ConsoleScope(const ConsoleScope&)            = delete;
+    ConsoleScope& operator=(const ConsoleScope&) = delete;
+private:
+    std::ostream* itsOld;
+    Detail        itsOldDetail;
+    int           itsOldState;
+};
 
 //! A live PROGRESS heartbeat: flush a one-line "step starting" message to the console IMMEDIATELY (not stored
 //! in the report json -- it is a pulse, not a record).  The structured sections render only when COMPLETE, so a
@@ -153,7 +189,9 @@ void SetConsole(std::ostream& os, Detail = Detail::Normal);
 //! (First increment of the deferred "logger" sink; a rolling-file logger is the natural next home for these.)
 void Log(const std::string& message);
 
-//! Detach the console (Emit still records into the json, just renders nothing).
+//! Detach the console: back to DEFAULT (above).  Sections render nothing (the json is recorded as ever); the always-on lines go to
+//! std::cout again.  (Not SILENT: the deck runner and the test harnesses clear the console at every run's end, and a later run in
+//! the same process must keep its [timing] table.)
 void ClearConsole();
 
 //============================================================================
@@ -196,7 +234,7 @@ json WithUnits(json object, std::initializer_list<std::pair<std::string, Unit>> 
 //! ADD \a delta to the number \a object.key at the current cursor node (creating it at 0 first): for a provider that reports a quantity
 //! growing over several events in ONE scope -- an owner-held cache reporting each fill's bytes as it fills (IntegralCacheOwnershipPlan S6:
 //! the callee writes one level in, as it runs, never collected after the fact).  Safe to call from an outer-loop worker thread (a k-block
-//! fill): it takes the same lock as the timing ledger.  A no-op when no run is open.
+//! fill): it takes its own lock (not the timing ledger's), the one \c Max takes too.  A no-op when no run is open.
 //!
 //! How the tally reaches the console (\a console): \c JsonOnly (the default) leaves it to whatever renders the scope it is filed in
 //! (a \c Section renders its whole node); \c AtRunEnd is a run's HEALTH a reader must see wherever it was filed (OpenWork "the

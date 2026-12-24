@@ -1,6 +1,6 @@
 # Objects that save themselves: StateSink / StateSource (a design note)
 
-DESIGN NOTE for a user ruling (lane B, 2026-12-23).  No code is changed by it.  It generalizes OOD V-STATE-SELF-SAVE and replaces the
+DESIGN NOTE, RULED 2026-12-23 (see the end): now the plan, under execution by lane B.  No code is changed by the note itself.  It generalizes OOD V-STATE-SELF-SAVE and replaces the
 `qchem.HDF5.Blaze` helper of OpenWork 3J (held at the user's word, below).  If the ruling is "go", it becomes the plan and moves to
 `doc/Records/` when the last step lands.
 
@@ -194,7 +194,25 @@ the point; (d) breaks the leaf.  The decision is the user's.
 
 Each step: short tier + `ctest -L "panel|periodic"` (the restores are panel anchors) + RelChecked, the vendored-state reads unchanged.
 
-## Questions for the user
+## RULED 2026-12-23 (user, through the controller)
+
+Verbatim: *"1. looks good, what is the question? 2. b, 3) 3. Agree with those hub changes. 4. All I can say on this one  is whichever D
+ends being least confusing for the user.  I suspect that does not help you though.  Too vague!"*
+
+1. The faces of §2: approved.
+2. Placement: **(b)**, a new library `qcState` (src/State), and `qchem.HDF5` moves into it from qcCommon.
+3. The hub changes of §4 (`ChargeDensity`, `WaveFunction`, `BasisSet`), in §8's order: approved, the BasisSet one with the user aware it
+   meets the basis-has-three-faces rule.  The controller's reading for the basis step: keep its part to SELF-DESCRIPTION (n, identity,
+   fingerprint), and RECOMPUTE S on restore rather than save it, unless the measurement shows saving S matters.
+4. Which D: "whichever D ends being least confusing for the user".  The controller's reading, adopted as the density step's GATE: a
+   restore of a converged state reproduces the energy the saved run REPORTED, at its first iterate, to roundoff.  Step 3 measures both
+   candidates (the density's own D, the final orbitals' Σ f c c†) on the vendored states, reports the first-iterate E beside the
+   producer's printed Etot, and takes the one that matches; if neither matches for some kind, the numbers go back to the user.
+
+Execution: after R5, steps 1-5 of §8, each its own landing with a short + `panel|periodic` sweep and the vendored states read unchanged;
+the hub snapshot commit cites this ruling.
+
+## Questions for the user (answered above)
 
 1. The faces as sketched in §2 (typed Blaze writes, nested `Open` scopes, throw past the file's opening)?
 2. Placement (§6): (b) a new `qcState` library with HDF5 moved into it, (a) faces in qcMath with the HDF5 driver beside SCFState, or other?

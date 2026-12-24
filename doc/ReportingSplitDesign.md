@@ -47,7 +47,7 @@ Split by what a client NEEDS, keeping the name of the face most clients use, so 
 | R2 ✅ | **`qchem.Timing`** (qcCommon, imports Reporting for `TimingWindow::Report`'s cursor write) | D, E | ~43 files import it; ~15 timing-only drop Reporting | a timing edit rebuilds ~43, not ~166 (7 of 20 landings were timing).  **DONE** 2026-12-22, lane-b-reporting 77d29c47e: 42 users, 20 drop Reporting; the interface imports no Reporting (only its Imp does), names unchanged in `qchem::report` |
 | R3 ✅ | renderer **out of the interface** | C's `RenderConsole`/`RenderJson`/`FormatHint`/`HintFor` stay exported only for the ~6 that call them, in a `qchem.Reporting.Render` module; `SetConsole`/`ClearConsole`/`Detail` stay in Reporting | ~6 | a renderer edit (4 of 20 landings) rebuilds ~6.  **DONE** 2026-12-22, lane-b-reporting c1279f223: the module is `qchem.Reporting.Render`; 4 units import it (Reporting's and Timing's Imps, valgen, the Reporting tests) |
 | R4 ✅ | **units travel with the data** | `HintFor`'s field table | each writer of a listed field (about 20 keys) | qcCommon stops naming SCF fields; the GUI gets the units too.  **DONE** 2026-12-23, lane-b-solid-iterate 4c67e12e2 (option 1, user ruling 2026-12-23 "Carried with value (Recommended)"): `report::Unit`, `Set(key, v, Unit)`, `AddUnit`, `WithUnits`; the `"@units"` sidecar; `FormatHint`/`HintFor` deleted.  One console fix: the snap's lattice angle alpha printed "a.u." (the table read every "alpha" as an exponent), now deg; lengths bohr.  The timing table's groups landed as 739d723c4: the window's opener names them (`report::TimingGroup`; the policy layer's `policy::RunTimingGroups()`), so the ledger names no SCF phase |
-| R5 | **one console sink** | the four `std::cout` writers | the 4 sites | a detached console is silent; a hand-off is filed |
+| R5 ✅ | **one console sink** | the four `std::cout` writers | the 4 sites | a detached console is silent; a hand-off is filed.  **DONE** 2026-12-23, lane-b-solid-iterate d206ddeb2 (as built: below R5's section; `ClearConsole` returns to std::cout, silence is `SilenceConsole`; the `handoffs` row deferred) |
 | R6 ✅ | **`EmitFold` to its owner** | F | 3 sites in qcBasisSet | a fold edit rebuilds qcBasisSet only.  **DONE** 2026-12-22, lane-b-reporting e7b9cdf5d: `qchem.BasisSet.FoldReport` (`qchem::BasisSet::EmitFold`); its two reads of the sink's internals became two GENERIC report faces, `UpsertRow` (a keyed row at the cursor, deduplicated) and `ClockStamp` |
 | R7 | **retire `qchem.Streamable`** (user 2026-12-22: "eclipsed by the Report concept" ... "Yes, retire it as the last step") | the `Write`/`operator<<` face ~20 abstract faces derive from (~82 overrides) | after OOD V-TERM-NAME-FROM-WRITE (a term's `Name()` replaces print-to-name) and R5 (no production `Write(std::cout)` left): each face drops the base, its implementers drop `Write`; the face list goes to the user first (Hamiltonian, BasisSet, IrrepBasisSet are tier-1 hubs); the list names, for each `Write` some run prints today (basis tables, Hamiltonian term lists, the banner), the report key already carrying the same facts, or "lost" -- anything only `Write` shows moves into the report (caller sets the scope, callee `Set`s) before its `Write` goes, since "0 movers" covers numbers, not what a user reads (controller 2026-12-22); the hub snapshot commit cites "Yes, retire it as the last step" | every implementer stops maintaining a debug printer; an object shows itself through the report, one channel |
 
@@ -83,6 +83,31 @@ through ONE function, `report::Console()`, which answers the configured stream, 
 nothing after `ClearConsole()`.  A test or a session keeps printing exactly as now; a GUI that detached the console is silent.  The
 hand-off line also files a `handoffs` row at the cursor, so it reaches the json.  (`PrintHandOff` moves with OOD V-MIXER-HOME and
 `RelativeError` with the step-2 placement question; R5 applies wherever they land.)
+
+**AS BUILT 2026-12-23** (lane B; user ruling "Yes, one sink (Recommended)", and: *"For "one sink " at some point GUI app will be adding a
+console log window.  That new sink will have to be Liskov substitutatble for std::cout."*).  Three console states, documented at
+`SetConsole` in `qchem.Reporting`: DEFAULT (sections render nowhere, `Console()` = std::cout), ATTACHED (`SetConsole(os)` or a
+`ConsoleScope`: sections and `Console()` on `os`), SILENT (`SilenceConsole()`: nothing prints, the json as ever).  Two departures from
+the proposal above, each for the proposal's own invariant ("a test or a session keeps printing exactly as now"):
+- **`ClearConsole()` returns to DEFAULT, not to silence**, and silence is its own call.  The deck runner and the GPW harness clear the
+  console at every run's end, so "silent after `ClearConsole()`" would have muted the `[timing]` / `[fold]` / `[handoff]` lines of every
+  later run in the same process (a gtest binary run whole, as TestMate does).
+- **The `handoffs` json row is NOT filed yet.**  At the hand-off's cursor a new row renders with its enclosing section, so it would add
+  console text the golden traces and every deck log would show.  It waits for a json-only key in the renderer, or goes with
+  `PrintHandOff` when OOD V-MIXER-HOME moves it.
+What landed: `report::Console()`, `SilenceConsole()`, `ConsoleScope` (RAII, restores the previous state); the three always-on writers
+(`TimingWindow::Report`, `EmitFold`, `PrintHandOff`, its body now in `SCFAccelerator/Imp/HandOff.C`) compose their whole line or table
+and hand it to `Console()` in one write plus a flush (line granularity: a sink never sees half a line; the fold line's precision flags
+live on its local stream); `deck::Run` attaches `Console()` through a `ConsoleScope` instead of hard-wiring std::cout and clearing, so a
+host's stream survives a deck run, and its own `[stem]` lines go to `Console()`.  (`RelativeError`, the fourth writer, left the library
+with qcOracle, b6d53bf81: a test-oracle printer.)  WHICH THREAD writes: the run's own, outside any parallel region; a cursor write
+(`Set`, `UpsertRow`, `Section`, `Row`, `Scope`, `Begin`, `End`) or a `Console()` call from inside one THROWS (`qchem::InParallelRegion()`,
+new in `qchem.Parallel`: an active OpenMP team or a concurrent `OuterFor` item); `Accumulate` / `Max` stay open to workers under their own
+lock (their comment no longer says "the timing ledger's lock").  Gates: `Reporting.TheConsoleIsStdoutUntilAttachedAndSilentOnlyWhenSilenced`,
+`Reporting.TheTimingTableGoesToTheAttachedConsoleAndNowhereElse`, `Reporting.AReportWriteFromInsideAParallelRegionIsRefused` (UTCommon),
+`HandOff.ALogWindowSinkReceivesWhatStdoutWouldWholeLinesAtATime` (UTSCFAccelerator: a streambuf built as a GUI builds one receives
+byte for byte what std::cout does, one whole line per flush).  REMAINDER: 608 other direct `cout` lines in 92 production files still
+bypass the sink (OpenWork 3G row "608 direct `std::cout` writes").
 
 ## Risks and checks
 

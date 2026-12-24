@@ -148,7 +148,7 @@ template <class Calc, class SetupT> static void ConvergeNonPeriodic(const std::f
         if (out.stopped) pr.ok=false, pr.summary="SKIPPED: the run was stopped by run control";
         else
         {
-            std::cout<<"["<<stem<<"] postSCF: "<<pr.action<<(out.converged ? "" : "  (the SCF did NOT converge -- a diagnostic only)")<<std::endl;
+            qchem::report::Console()<<"["<<stem<<"] postSCF: "<<pr.action<<(out.converged ? "" : "  (the SCF did NOT converge -- a diagnostic only)")<<std::endl;
             if constexpr (std::is_same_v<Calc, MoleculeCalculation>)
             {
                 if (a.kind!=RunSpec::PostAction::Kind::CoulombAudit) throw std::logic_error("deck: a molecule's postSCF reached "+pr.action);
@@ -195,7 +195,13 @@ static void RunNonPeriodic(const RunSpec& spec, RunKind kind, const std::vector<
 RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDir, std::shared_ptr<RunControl> control)
 {
     namespace fs=std::filesystem;
-    struct Close { ~Close() { qchem::report::End(); qchem::report::ClearConsole(); } };   // End first: a run-end tally renders to the console
+    // A run's console: attach the host's (report::Console() -- a GUI's log window when one is attached, else std::cout) for the run, and
+    // hand it back at the end.  The members die after the body, so End runs first: a run-end tally renders to the console.
+    struct Close
+    {
+        qchem::report::ConsoleScope console{qchem::report::Console(), qchem::report::Detail::Normal};
+        ~Close() { qchem::report::End(); }
+    };
     // A run is OPEN before anything can refuse, so a refusal files its record (its policy rows) too.  The checks before the
     // revision is claimed (Resolve, the restart) run in "<structure> resolve"; the build and SCF in the revision's own run.
     const qchem::ScopedWorkerThreads threads(spec.threads);   // the run's thread counts, for the whole run (absent = the process's)
@@ -206,7 +212,6 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     if (kind!=RunKind::Solid) RefuseCellOnly(spec, kind, "Run");
     std::optional<Close> resolving;
     qchem::report::Begin(spec.StructureName()+" resolve");
-    qchem::report::SetConsole(std::cout, qchem::report::Detail::Normal);
     resolving.emplace();
     if (kind==RunKind::Solid) (void)Resolve(spec);   // the record states the derived Nelec / species; Prepare resolves its own copy
 
@@ -256,7 +261,6 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     const std::vector<SCFStage> stages=ScheduleToRun(spec);
 
     qchem::report::Begin(stem);
-    qchem::report::SetConsole(std::cout, qchem::report::Detail::Normal);
     const Close close;
     // A DRIVER timing window for the whole deck run: its calculations stay quiet (the deck emits ONE `timing` section at its end, below,
     // what scripts/bench greps); a displaced point or a geometry step still reports its own.
@@ -266,7 +270,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         RunNonPeriodic(spec, kind, stages, control, out);
         deckTiming.Report();   // the run's `timing`, at its root, as the solid's
         FileRunReport(out.revision);
-        if (out.run.is_object()) std::cout<<"["<<stem<<"] "<<RunSummaryLine(out)<<std::endl;
+        if (out.run.is_object()) qchem::report::Console()<<"["<<stem<<"] "<<RunSummaryLine(out)<<std::endl;
         return out;
     }
     // THE TWO-RUN SPLIT (SplitsAtResponse): run #1 is the ground state on a setup with no response planned (real TRIM blocks); the
@@ -310,12 +314,12 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         if (refused || out.stopped)
         {
             pr.ok=false; pr.summary=out.stopped ? "SKIPPED: the run was stopped by run control" : "SKIPPED: the run was refused on resources ("+refused->when+")";
-            std::cout<<"["<<stem<<"] postSCF: "<<pr.action<<"  "<<pr.summary<<std::endl;
+            qchem::report::Console()<<"["<<stem<<"] postSCF: "<<pr.action<<"  "<<pr.summary<<std::endl;
             rj["ok"]=pr.ok; rj["summary"]=pr.summary; results.push_back(rj);
             out.postSCF.push_back(pr);
             continue;
         }
-        std::cout<<"["<<stem<<"] postSCF: "<<pr.action<<(out.converged ? "" : "  (the SCF did NOT converge -- a diagnostic only)")<<std::endl;
+        qchem::report::Console()<<"["<<stem<<"] postSCF: "<<pr.action<<(out.converged ? "" : "  (the SCF did NOT converge -- a diagnostic only)")<<std::endl;
         using K=PostAction::Kind;
         // THE HAND-OVER (the two-run split, user ruling 2026-11-18): at the first linear response, run #1's converged state goes to
         // file, run #1 is DESTROYED (its real tables with it), and run #2 -- the response setup, every block complex -- adopts the state
@@ -509,7 +513,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
               <<nInt<<" Wyckoff + "<<nCell<<" strain coordinate(s) of a "<<ops.size()<<"-op group; off-group |F| "<<offF;
             if (a.cell) os<<", |sigma| "<<offS<<" Ha/bohr^3; P "<<std::fixed<<std::setprecision(4)<<rj["pressure_GPa"].get<double>()<<" GPa";
             pr.summary=os.str(); pr.ok=true;
-            std::cout<<"[gradient] "<<pr.summary<<std::endl;
+            qchem::report::Console()<<"[gradient] "<<pr.summary<<std::endl;
             break;
         }
         case K::CoulombAudit: throw std::logic_error("deck: coulombAudit reached a cell's run (Resolve's pre-flight refuses it)");
@@ -588,7 +592,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         out.postSCF.push_back(pr);
     }
     deckTiming.Report();   // the run's `timing`, at its root: sorted by cost + PEAK RSS + SETUP / SCF TOTAL (what scripts/retake5a greps)
-    std::cout<<"["<<stem<<"] "<<RunSummaryLine(out)<<std::endl;
+    qchem::report::Console()<<"["<<stem<<"] "<<RunSummaryLine(out)<<std::endl;
     {   // fold the results into the record (the revision written before the run keeps the deck; `results` is what the run produced)
         std::ifstream in(out.revision); json rec=json::parse(in); in.close();
         rec["results"]={{"converged",out.converged},{"postSCF",results},{"run",out.run}};

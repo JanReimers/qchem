@@ -10,6 +10,7 @@ module qchem.Reporting;
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.Reporting.Render;   // RenderConsole: a completed section renders on the attached console
+import qchem.Parallel;           // InParallelRegion: the run's own thread writes the cursor and the console (RequireRunThread)
 
 namespace qchem::report {
 
@@ -46,8 +47,8 @@ struct RunContext
 // THE RUN REPORT IS A PROCESS GLOBAL BY DESIGN (CLAUDE.md "THE RUN REPORT"; user 2026-09-11: the current report is a global, so
 // the callee writes one level in with no report object threaded through).  Per process is right: Begin/End bracket one run and NEST,
 // so a geometry series or a test binary files one report per run into g_global instead of leaking state between runs.  Thread
-// safety: the cursor and the run stack are written by the run's own thread (setup is serial; OMP parallelises pair loops, which
-// do not write sections); the calls that outer-loop workers may make take their own mutex (Accumulate below, the timing ledger).
+// safety: the cursor and the run stack are written by the run's own thread, outside any parallel region (RequireRunThread refuses
+// the rest); the calls that outer-loop workers may make take their own mutex (Accumulate and Max below, the timing ledger).
 std::vector<RunContext> g_stack;                 // the run-nesting stack (empty == no run)
 std::vector<PathSeg>    g_cursor;                // WHERE the next Set lands within the current run
 json                    g_global = json::object();
@@ -70,8 +71,34 @@ std::string RunKey(const std::string& name, const std::string& startTime, unsign
     ss << name << "@" << startTime << "#" << std::setw(6) << std::setfill('0') << seq;
     return ss.str();
 }
-std::ostream*           g_console = nullptr;      // set once at startup; null == silent
+// THE CONSOLE STATE (Reporting.C, "THE CONSOLE"): attached = g_console set; default = g_console null and !g_silent (the always-on
+// lines go to std::cout); silent = g_console null and g_silent.  Same justification as the run stack above: one console per process,
+// written only by the run's own thread outside a parallel region (RequireRunThread), saved and restored by a ConsoleScope.
+std::ostream*           g_console = nullptr;      // the attached stream; null == sections render nowhere
 Detail                  g_detail  = Detail::Normal;
+bool                    g_silent  = false;        // with g_console null: Console() discards instead of writing to std::cout
+
+// THE DISCARDING SINK a silent Console() answers.  A MUTABLE STATIC only in form: its streambuf accepts and drops every character
+// (overflow answers success, so the stream never enters a fail state), so it holds no state any write can change or any reader can
+// see; per process because it is the same nothing for everyone.  Thread-safe: nothing is written.
+struct DiscardBuf : std::streambuf
+{
+    int overflow(int c) override { return traits_type::not_eof(c); }
+    std::streamsize xsputn(const char*, std::streamsize n) override { return n; }
+};
+DiscardBuf   g_discardBuf;
+std::ostream g_discard(&g_discardBuf);
+
+// WHICH THREAD MAY WRITE (Reporting.C, "THE CONSOLE"; ReportingSplitDesign R5): the run's own thread, outside any parallel region.
+// A cursor write from an outer-loop worker would race on the json and land wherever the schedule put it, so it THROWS (a broken
+// invariant no caller can act on).  A no-op call (no run open) is not refused.  The cost is one thread-local read and one libomp
+// query per report write, never per point.
+void RequireRunThread(const char* what)
+{
+    if (InParallelRegion())
+        throw std::logic_error(std::string("report::")+what+" called inside a parallel region: only the run's own thread writes the "
+                               "run report and the console (an outer-loop worker may Accumulate or Max)");
+}
 
 // Resolve the current cursor node within the current run's doc (null if no run open).
 json* cursorNode()
@@ -172,6 +199,7 @@ void Begin(const std::string& name) { Begin(name, NowIso()); }
 
 void Begin(const std::string& name, const std::string& startTime)
 {
+    RequireRunThread("Begin");
     RunContext ctx;
     const unsigned long long seq = ++g_runSeq;    // unique in this process: the stamp alone collides within one second
     ctx.key         = RunKey(name, startTime, seq);
@@ -204,6 +232,7 @@ SubRun::SubRun(const std::string& name, const std::string& by, const json& about
 
 void End()
 {
+    RequireRunThread("End");
     assert(!g_stack.empty() && "End() with no matching Begin()");
     // THE RUN'S TALLIES (Accumulate ... AtRunEnd): a tally has no close of its own, so it renders at its run's, once, in its final count.
     // Only the outermost run reaches the console (renderSectionToConsole's Depth()==1), as for every other render.
@@ -244,8 +273,25 @@ std::string NowIso()
     return ss.str();
 }
 
-void SetConsole(std::ostream& os, Detail d) { g_console = &os; g_detail = d; }
-void ClearConsole()                          { g_console = nullptr; }
+void SetConsole(std::ostream& os, Detail d) { RequireRunThread("SetConsole");     g_console = &os;     g_detail = d; g_silent = false; }
+void ClearConsole()                          { RequireRunThread("ClearConsole");   g_console = nullptr;                g_silent = false; }
+void SilenceConsole()                        { RequireRunThread("SilenceConsole"); g_console = nullptr;                g_silent = true; }
+
+std::ostream& Console()
+{
+    RequireRunThread("Console");
+    if (g_console) return *g_console;
+    return g_silent ? g_discard : std::cout;
+}
+
+ConsoleScope::ConsoleScope(std::ostream& os, Detail d) : itsOld(g_console), itsOldDetail(g_detail), itsOldState(g_silent ? 1 : 0)
+{
+    SetConsole(os, d);
+}
+ConsoleScope::~ConsoleScope()
+{
+    g_console = itsOld; g_detail = itsOldDetail; g_silent = (itsOldState==1);
+}
 
 void Log(const std::string& message)
 {
@@ -280,6 +326,7 @@ static void renderSectionToConsole(const std::string& name, const json& section,
 
 void Set(const std::string& key, json value)
 {
+    if (!g_stack.empty()) RequireRunThread("Set");
     if (json* n = cursorNode()) (*n)[key] = std::move(value);
 }
 void AddUnit(json& object, const std::string& key, const Unit& unit)
@@ -293,6 +340,7 @@ json WithUnits(json object, std::initializer_list<std::pair<std::string, Unit>> 
 }
 void Set(const std::string& key, json value, const Unit& unit)
 {
+    if (!g_stack.empty()) RequireRunThread("Set");
     if (json* n = cursorNode()) { (*n)[key] = std::move(value); AddUnit(*n, key, unit); }
 }
 
@@ -327,6 +375,7 @@ void Max(const std::string& object, const std::string& key, double value)
 
 bool UpsertRow(const std::string& array, const std::string& keyField, json row)
 {
+    if (!g_stack.empty()) RequireRunThread("UpsertRow");
     json* n = cursorNode();
     if (!n) return true;
     json& rows = (*n)[array];
@@ -343,6 +392,7 @@ std::string ClockStamp() { return stampText(RunElapsed(), nullptr); }
 Section::Section(const std::string& name) : itsName(name), itsDepth(g_cursor.size()), itsT0(RunElapsed())
 {
     if (g_stack.empty()) return;                           // inert outside a run
+    RequireRunThread("Section");
     (*cursorNode())[name];                                 // ensure the member exists
     g_cursor.push_back(PathSeg::SectionKey(name));
 }
@@ -374,6 +424,7 @@ Section::~Section()
 Row::Row(const std::string& key, RowConsole console) : itsDepth(g_cursor.size()), itsConsole(console), itsT0(RunElapsed())
 {
     if (g_stack.empty()) return;                           // inert outside a run
+    RequireRunThread("Row");
     json& arr = (*cursorNode())[key];
     // A key is EITHER an array of rows OR an object scope, never both: silently re-typing it erased whatever was there (the setup's
     // `policy` rows were wiped by a Scope("policy") and its object by the next Row, OpenWork G5 2026-11-22).  A broken invariant: throw.
@@ -408,6 +459,7 @@ Row::~Row()
 Scope::Scope(const std::string& key) : itsDepth(g_cursor.size()), itsT0(RunElapsed())
 {
     if (g_stack.empty()) return;                           // inert outside a run
+    RequireRunThread("Scope");
     json& node = (*cursorNode())[key];
     if (!node.is_null() && !node.is_object())   // see Row: re-typing the key erased it
         throw std::logic_error("report::Scope(\""+key+"\"): the key already holds a "+std::string(node.type_name())+" here, not an object -- "
