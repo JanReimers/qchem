@@ -107,7 +107,8 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
                              std::shared_ptr<const qcMesh::MeshMaker> meshMaker, std::shared_ptr<const GpwRasterLadder> ladder, const rvec3_t& kFrac, bool kIsReal, bool homeCellOnly,
                              std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol,
                              std::shared_ptr<const Gaussian::LatticeScreener> screener,
-                             std::shared_ptr<const Gaussian::StreamFold> streamFold)
+                             std::shared_ptr<const Gaussian::StreamFold> streamFold,
+                             std::shared_ptr<const GPW_OrbitalCore> core)
     : itsGroup(group ? std::move(group) : std::make_shared<const Symmetry::StarGroup>())
     , itsMol(std::move(mol))
     , itsHomeOnly(homeCellOnly)
@@ -129,6 +130,11 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
     if (!only) throw std::runtime_error("GPW_Evaluator: no orbital block in the molecular basis");
     itsOrb=only;
     itsN  =itsOrb->GetNumFunctions();
+    // THE ORBITAL CORE (GridOwnershipDesign S4b): the point's, handed in by the factory and shared by every block over these functions, or
+    // this block's own.  A core over other functions is a wiring error.
+    itsCore = core ? std::move(core) : std::make_shared<const GPW_OrbitalCore>(itsMol, cell, kFrac, kIsReal, homeCellOnly);
+    if (!itsCore->Serves(*itsMol, cell, kFrac, homeCellOnly))
+        throw std::invalid_argument("GPW_Evaluator: the orbital core handed in serves other functions (another molecular basis, cell, k or mode)");
 
     // THE COLLOCATION TOLERANCE POLICY (doc/OldPlans/ScreeningPlan.md §7), chosen by the run's setup and injected (V-SCREENER-ON-BASIS).
     // It must sit at the molecular side's own collocation floor, which is also what the box task list is enumerated at -- both walks
@@ -1103,12 +1109,10 @@ template <class M> chmat_t Widen(const M& m)   // real symmetric -> complex Herm
     return c;
 }
 } //anon
-chmat_t GPW_Evaluator::OverlapMatrix()                 const
-{   qchem::report::Timed t("setup: analytic 1E lattice sums (S,T,V)");
-    return itsHomeOnly ? Widen(itsMol->GetOverlap().Of<double>()[SpatialIrrep(itsOrb->GetSymt())].Ref()) : itsLat->MakeOverlap(CellPhase(),itsCell); }
-chmat_t GPW_Evaluator::KineticMatrix()                 const
-{   qchem::report::Timed t("setup: analytic 1E lattice sums (S,T,V)");
-    return itsHomeOnly ? Widen(itsMol->GetKinetic().Of<double>()[SpatialIrrep(itsOrb->GetSymt())].Ref()) : itsLat->MakeKinetic(CellPhase(),itsCell); }
+// The grid-free tables are the CORE's (GridOwnershipDesign S4b): built once per k-block per geometry point and shared by every
+// per-ladder block over these functions.
+chmat_t GPW_Evaluator::OverlapMatrix() const {return itsCore->Overlap();}
+chmat_t GPW_Evaluator::KineticMatrix() const {return itsCore->Kinetic();}
 Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::OneElectronPullback(int which, const PairWeights& w,
                                                                                                    const Structure* st) const
 {
@@ -1160,9 +1164,7 @@ Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullbackGGAFo
     std::vector<Gaussian::LatticeSum1E::cellphase_t> phases;
     return itsLat->BlochPointPullbackGGAFolded(pts, c, b, LatticeFoldTerms(terms, phases, "PointSetPullbackGGAFolded"), itsCell, st);
 }
-chmat_t GPW_Evaluator::NuclearMatrix(const Structure* cl) const
-{   qchem::report::Timed t("setup: analytic 1E lattice sums (S,T,V)");
-    return itsHomeOnly ? Widen(itsOrb->MakeNuclear(cl))  : itsLat->MakeNuclear(CellPhase(),itsCell,cl); }
+chmat_t GPW_Evaluator::NuclearMatrix(const Structure* cl) const {return itsCore->Nuclear(cl);}
 
 // The KB-quadrature integration mesh (the mesh FALLBACK of MakeSeparablePPByL -- a projector model with no
 // closed-Gaussian face): a uniform lattice mesh whose Nyquist resolution follows a cutoff, built by the
@@ -1476,41 +1478,13 @@ namespace
 {
 //! The per-species SHORT operator g_Z = Sum_t c_t r^{2n_t} e^{-alpha r^2} of a closed-Gaussian field, one Cartesian-Gaussian function:
 //! MakeLocalPPShort's operator AND its pullback's, so the force differentiates the matrix the energy uses.
-std::function<Gaussian::LatticeSum1E::GaussianFunction(int)> ShortOperator(const SpeciesRadialField_Gaussian* gauss)
-{
-    return [gauss](int Z)->Gaussian::LatticeSum1E::GaussianFunction
-    {
-        Gaussian::LatticeSum1E::GaussianFunction g;
-        const auto terms=gauss->AsGaussians(Z,FieldRange::Short);
-        g.alpha = terms.empty() ? 1.0 : terms[0].alpha;
-        for (const auto& rt : terms)
-        {
-            assert(rt.alpha==g.alpha && "GPW short PP: a species' Gaussian terms must share one exponent (1/2 rloc^2)");
-            auto mono=MultiplyR2({ qchem::Math::CartTerm{ qchem::Math::Monomial{0,0,0}, 1.0 } }, rt.n);
-            for (auto& t : mono) { t.c*=rt.c; g.terms.push_back(t); }
-        }
-        return g;
-    };
-}
 } //anon
 
 chmat_t GPW_Evaluator::MakeLocalPPShort(const Structure* cl, const SpeciesRadialField& loc) const
 {
     const auto* gauss=dynamic_cast<const SpeciesRadialField_Gaussian*>(&loc);
-    if (!gauss) return MakeLocalPP(cl, loc, FieldRange::Short);   // grid fallback (non-Gaussian short part)
-    qchem::report::Timed timed("setup: local-PP SHORT (analytic lattice sum)");
-    const auto opForZ=ShortOperator(gauss);
-    chmat_t V = itsHomeOnly ? itsLat->MakeLocalGaussian(cl, opForZ)
-                            : itsLat->MakeLocalGaussian(CellPhase(), itsCell, cl, opForZ);
-    // PERIODIC G=0 CONVENTION (the 5.7% wiring bug, 2026-07-22): the grid sweep's form-factor closure DROPS
-    // dG=0 -- the cell mean of V_short is carried by the E_alphaZ term (PW_Pseudo, FormFactorG0Short), not the
-    // matrix.  The analytic lattice sum computes the FULL integral including that mean, so subtract it
-    // (V-bar * S, with S this block's own Bloch overlap) or the mean would be DOUBLE-counted against E_alphaZ.
-    // A genuinely finite Structure keeps the full integral (no neutralising background, no E_alphaZ): the
-    // structure answers its G=0 background 0, the same question PW_Pseudo asks (V-STRUCTURE-ISP F3).
-    const double vbar=cl->G0Background([&loc](int Z){return loc.CellMeanQ(Z,FieldRange::Short);});
-    if (vbar!=0.0) V -= vbar*OverlapMatrix();
-    return V;
+    if (!gauss) return MakeLocalPP(cl, loc, FieldRange::Short);   // grid fallback (non-Gaussian short part): reads the ladder, never cached
+    return itsCore->LocalShort(cl, loc, *gauss);                   // the analytic lattice sum, the core's (S4b)
 }
 
 // KB separable nonlocal PP: accumulate the rank-1 Hermitian D|b><b| over atoms/projectors/m, with the BLOCH
@@ -1534,22 +1508,6 @@ chmat_t GPW_Evaluator::MakeLocalPPShort(const Structure* cl, const SpeciesRadial
 // r^l Y_lm a degree-l Cartesian polynomial (YlmCartesian, pinned to this file's RealYlm convention) -- one
 // GaussianFunction per radial term, one lattice-sum seam call each.  Shared by the KB assembly and the
 // atom-centred overlap (+U projectors), so the two cannot drift.
-std::vector<Gaussian::LatticeSum1E::GaussianFunction> GPW_Evaluator::GaussianYlmTerms(const rvec3_t& C, int l, int m,
-                                                                                      const std::vector<Math::Gaussian>& radial)
-{
-    auto ylm=YlmCartesian(l,m);
-    std::vector<Gaussian::LatticeSum1E::GaussianFunction> gs;
-    for (const auto& rt : radial)               // one function per radial term c r^{2n} e^{-ar^2}
-    {
-        Gaussian::LatticeSum1E::GaussianFunction g;
-        g.center=C;
-        g.alpha =rt.alpha;
-        g.terms =MultiplyR2(ylm, rt.n);
-        for (auto& t : g.terms) t.c*=rt.c;
-        gs.push_back(std::move(g));
-    }
-    return gs;
-}
 
 cvec_t GPW_Evaluator::ProjectOntoGaussianYlm(const rvec3_t& C, int l, int m, const std::vector<Math::Gaussian>& radial,
                                              const Gaussian::LatticeSum1E::cellphase_t& phase) const
@@ -1598,7 +1556,7 @@ Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::
         return R::Ok(LocalPPLongPullback(cl, loc, w, virial));
     }
     qchem::report::Timed timed("force: local-PP SHORT pullback (lattice Enzyme walk)");
-    auto out=itsLat->MakeLatticeLocalGaussianPullback(w, itsCell, cl, ShortOperator(gauss));
+    auto out=itsLat->MakeLatticeLocalGaussianPullback(w, itsCell, cl, LocalShortOperator(gauss));
     const double vbar=cl->G0Background([&loc](int Z){return loc.CellMeanQ(Z,FieldRange::Short);});
     if (vbar!=0.0)
     {
@@ -1801,6 +1759,11 @@ chmat_t GPW_Evaluator::MakeSeparablePP(const Structure* cl, const SpeciesProject
 
 std::map<int,chmat_t> GPW_Evaluator::MakeSeparablePPByL(const Structure* cl, const SpeciesProjectorSet_R& sep) const
 {
+    // ANALYTIC (a closed-Gaussian projector set, GTH/HGH): the CORE's channels, built once per k-block per point (GridOwnershipDesign S4b;
+    // the assembly and its threading record live there).  The mesh quadrature below is the fallback for a model without that face: it reads
+    // the density grid's cutoff (PPMeshParams), so it stays here and is never shared.
+    if (const auto* gsep=dynamic_cast<const SpeciesProjectorSet_Gaussian*>(&sep))
+        return *itsCore->KBChannels(cl, sep, *gsep);
     qchem::report::Timed timed("setup: separable PP (KB)");
     const size_t n=itsN;
     std::map<int,mat_t<dcmplx>> Vl;                  // one raw accumulator per projector channel l
@@ -1826,80 +1789,7 @@ std::map<int,chmat_t> GPW_Evaluator::MakeSeparablePPByL(const Structure* cl, con
         }
         return out;
     };
-    // ANALYTIC path (2026-07-15): a GTH/HGH projector is polynomial x Gaussian, so when the model exposes its
-    // closed Gaussian form (SeparablePotential_Gaussian) the Bloch projection is an ANALYTIC lattice-summed
-    // overlap -- b_i = Sum_R e^{-ik.R} <chi_i | beta Y_lm at tau_a - R> maps onto the molecular seam's
-    // Sum_r phases[r] <chi_i | g(.-Rs[r])> with Rs = -itsRc, phases = conj(itsPhaseC) (the SAME conjugated
-    // image phase as the mesh path; the all-space tiling derivation in the block comment below).  beta Y_lm =
-    // Sum_t c_t r^{2n_t} e^{-alpha_t r^2} x [r^l Y_lm] with r^l Y_lm a degree-l Cartesian polynomial
-    // (YlmCartesian, pinned to this file's RealYlm convention) -- one GaussianFunction per radial term.
-    // EXACT (no mesh, no quadrature error) and ~O(n x images) 2-centre integrals instead of the mesh sweep
-    // (NaF: the 358k-point Eval quadrature was >20 min of setup; this is milliseconds).  Models without the
-    // closed-Gaussian face keep the mesh quadrature below.
-    if (const auto* gsep=dynamic_cast<const SpeciesProjectorSet_Gaussian*>(&sep))
-    {
-        // b_i = <chi_i^k | beta at tau> = Sum_n phase(n) <chi_i | g(.-tau-R_n)> -- the seam enumerates the
-        // series internally per (chi_i, g).  (The historical (-Rs, conj-phase) form was an artifact of the
-        // pre-built inversion-symmetric list: substituting m=-n gives conj(phase(-m))=phase(m), i.e. the
-        // PLAIN phase oracle with g imaged at +R_m.  Gate: AnalyticSeparablePPMatchesMesh == mesh.)
-        // Home-only mode: the single finite term <chi_i|g> (the raw home orbital -- the box configuration).
-        // THREADED (lane S 2026-12-21, the LiCoO2 census serial residue: 8.8 s at 1.00 cores): the independent unit is one (projector
-        // column (a,p,m), radial term t) lattice overlap, each task writing only its own slot; each column's b is then summed over its
-        // terms in TERM ORDER and the rank-1 updates folded in COLUMN ORDER, serially -- exactly the unthreaded loop's order
-        // (ProjectOntoGaussianYlm, then V += D b b^H), so the channels are bit-identical at any thread count (the gate:
-        // GPW.SeparablePPIsBitIdenticalAcrossThreads).  The same task shape as MakeAtomCentredOverlap.
-        auto phase=CellPhase();
-        struct Column { int l; double D; size_t first, count; };   // one projector column: its channel, weight and term tasks
-        std::vector<Column> cols;
-        std::vector<Gaussian::LatticeSum1E::GaussianFunction> terms;   // every column's radial terms, column by column, in order
-        for (size_t a=0; a<cl->GetNumAtoms(); a++)
-        {
-            const Site& at=cl->Sites()[a];
-            const int Z=at.Z;
-            for (size_t p=0; p<sep.Count(Z); p++)
-            {
-                const int    l=sep.L(Z,p);
-                const double D=sep.Weight(Z,p);
-                const auto   radial=gsep->AsGaussians(Z,p);
-                for (int m=-l; m<=l; m++)
-                {
-                    const size_t first=terms.size();
-                    for (auto& g : GaussianYlmTerms(at.R, l, m, radial)) terms.push_back(std::move(g));
-                    cols.push_back({l, D, first, terms.size()-first});
-                }
-            }
-        }
-        std::vector<cvec_t> bt(terms.size());
-        auto one=[&](size_t t) {bt[t] = itsHomeOnly ? itsLat->MakeOverlap(terms[t]) : itsLat->MakeOverlap(phase, itsCell, terms[t]);};
-#ifdef QCHEM_OPENMP
-        if (const int nthreads=qchem::InnerThreads(); nthreads>1 && terms.size()>1)
-        {
-            std::exception_ptr firstEx;
-            #pragma omp parallel for schedule(dynamic,1) num_threads(nthreads)
-            for (size_t t=0; t<terms.size(); t++)
-            {
-                try { one(t); }
-                catch (...)
-                {
-                    #pragma omp critical (gpw_separable_pp_throw)
-                    if (!firstEx) firstEx=std::current_exception();
-                }
-            }
-            if (firstEx) std::rethrow_exception(firstEx);
-        }
-        else
-#endif
-            for (size_t t=0; t<terms.size(); t++) one(t);
-        for (const Column& c : cols)                       // the in-order fold: column by column, term by term
-        {
-            cvec_t b(n, dcmplx(0.0));
-            for (size_t t=c.first; t<c.first+c.count; t++) for (size_t i=0;i<n;i++) b[i]+=bt[t][i];
-            mat_t<dcmplx>& V=Vof(c.l);
-            for (size_t i=0;i<n;i++)
-                for (size_t j=0;j<n;j++) V(i,j)+=c.D*b[i]*std::conj(b[j]);
-        }
-        return pack(Vl);
-    }
+    // THE MESH QUADRATURE (a projector model with no closed-Gaussian face).
 
     const qcMesh::Mesh mesh=[&]{ qchem::report::Scope here("ppNonLocal");   // the mesh builder reports one level in
                                  return itsMeshMaker->Make(PPMeshParams(cl, sep)); }();

@@ -10,7 +10,7 @@ target_sources(qcGaussian_BS PRIVATE
     Imp/GPW_IBS.C
     Imp/RasterLadder.C
     Imp/LatticeScreener.C
-    Imp/SeparablePPStore.C
+    Imp/GPW_OrbitalCore.C
     Imp/LocalPPLongStore.C
 )
 target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
@@ -22,7 +22,7 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     GPW_IBS.C
     CellImages.C         # the GPW lattice-image mode alone, so naming it does not import GPW_IBS (D-BUILD-BLAST)
     RasterLadder.C       # the GPW raster ladder as ONE object, shared by every block of a point (V-BS-RASTER)
-    SeparablePPStore.C   # the run's KB channel matrices, shared by every GPW basis over one molecular basis (OpenWork row 288)
+    GPW_OrbitalCore.C    # the orbital half of a GPW block: the grid-free tables, one per k-block per point (GridOwnershipDesign S4b)
     LocalPPLongStore.C   # the point's V_loc long matrices, one per distinct V_long assembly and block (GridOwnershipDesign S3)
 )
 target_include_directories(qcGaussian_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)

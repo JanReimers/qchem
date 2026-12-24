@@ -417,11 +417,12 @@ struct SolidCalculation::Imp
     //! of the cell.  Both are dropped by \c BuildPoint when the molecular basis (so the geometry) changes.
     std::shared_ptr<const BasisSet::GaussianAtomCentredSet> hubbardSet;
     std::optional<ChargeDensity::LatticeSummedSet>          a1Set;
-    //! THE POINT'S KB MATRICES (OpenWork row 288): carried across a pilot round's BuildPoint over the same molecular basis (its key is the
-    //! molecular basis's serial and the block label, so a block over anything else misses).
-    std::shared_ptr<BasisSet::Gaussian::SeparablePPStore> kbStore;
+    //! THE POINT'S ORBITAL CORES (GridOwnershipDesign S4b): one per k-block, carried across a pilot round's BuildPoint over the same molecular
+    //! basis and handed to every basis at this point over it (raised rounds, the pilot's references, the band path), so S, T, nuclear,
+    //! local-PP short and KB are built once per k-block.  Keyed by content (the molecular basis's serial, cell, k), so anything else misses.
+    std::shared_ptr<BasisSet::Gaussian::GPW_OrbitalCores> cores;
     //! THE POINT'S V_loc LONG MATRICES (GridOwnershipDesign S3): one per distinct V_long assembly and k-block, filled by the run's blocks and
-    //! read by every basis at this point over the run's molecular basis (raised rounds, the pilot's references).  Scoped like \c kbStore.
+    //! read by every basis at this point over the run's molecular basis (raised rounds, the pilot's references).  Scoped like \c cores.
     std::shared_ptr<BasisSet::Gaussian::LocalPPLongStore> longStore;
     //! THE POINT'S r-GRID REGISTRY (GridOwnershipDesign S3b): one r-grid object per distinct (cell, raster), handed to the run's ladder and to
     //! every pilot reference's (egg-box included: an r-grid reads only the cell, never the atoms), so a reference shares every raster it has
@@ -878,7 +879,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
     {
         itsImp->hubbardSet.reset();
         itsImp->a1Set.reset();
-        itsImp->kbStore.reset();
+        itsImp->cores.reset();
         itsImp->longStore.reset();
         itsImp->rasterGrids.reset();
     }
@@ -943,10 +944,10 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             }
         itsImp->meshMaker =MakeMeshMaker(lat.GetUnitCell());
         itsImp->symmetry  =p.imposition;
-        // THE POINT'S SHARED KB MATRICES (OpenWork row 288): one store per geometry point, filled by the run's blocks and read by every pilot
-        // reference that keeps the run's molecular basis here (CompareAtFixedD), so a reference builds no separable PP of its own.
-        if (!itsImp->kbStore) itsImp->kbStore=std::make_shared<BasisSet::Gaussian::SeparablePPStore>();   // a raised round over the same mol keeps it
-        p.kbStore=itsImp->kbStore;
+        // THE POINT'S ORBITAL CORES (GridOwnershipDesign S4b): one per k-block, filled by the run's blocks and shared by every basis that keeps
+        // the run's molecular basis here (raised rounds, CompareAtFixedD's references, the band path), so none rebuilds a grid-free table.
+        if (!itsImp->cores) itsImp->cores=std::make_shared<BasisSet::Gaussian::GPW_OrbitalCores>();   // a raised round over the same mol keeps it
+        p.cores=itsImp->cores;
         if (!itsImp->longStore) itsImp->longStore=std::make_shared<BasisSet::Gaussian::LocalPPLongStore>();   // likewise kept by a raised round
         p.longStore=itsImp->longStore;
         AdoptBasis(std::unique_ptr<BasisSet::Complex_BS>(L3::GPWFactory(lat, mol, itsImp->meshMaker, p)));
@@ -3018,6 +3019,7 @@ SolidCalculation::RasterPilotCost  SolidCalculation::PilotCost() const
     RasterPilotCost c=itsImp->pilotCost;
     c.phiBuilds=itsImp->retiredPhiBuilds; c.gradBuilds=itsImp->retiredGradBuilds; c.imageBuilds=itsImp->retiredImageBuilds;
     if (itsImp->longStore) {c.vlocLongBuilds=itsImp->longStore->Builds(); c.vlocLongAsks=itsImp->longStore->Asks();}
+    if (itsImp->cores) {c.orbitalCoreBuilds=itsImp->cores->Builds(); c.orbitalCoreAsks=itsImp->cores->Asks(); c.kbBuilds=itsImp->cores->KBBuilds();}
     if (itsImp->rasterGrids) {c.rasterGridBuilds=itsImp->rasterGrids->Builds(); c.rasterGridAsks=itsImp->rasterGrids->Asks();}
     for (const auto& e : itsImp->xcPoints)
     { c.phiBuilds+=e.store->PhiBuilds(); c.gradBuilds+=e.store->GradBuilds(); c.imageBuilds+=e.store->ImageBuilds(); }
@@ -4297,13 +4299,13 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         ResolveGpwPoint(latRef, molRef, *S.pp, p, S.opts.solid.xcRungFeed, S.xcFitOnRaster);   // the reference's own ladder (its rasters / ball differ), sized for the same PP
         ladderRef=p.ladder;
         const auto makerRef=MakeMeshMaker(latRef.GetUnitCell());
-        // The run's KB matrices (OpenWork row 288) and V_loc long matrices (GridOwnershipDesign S3) when this reference keeps the run's
-        // molecular basis at the run's geometry: KB does not read the rasters, the ball or the XC mesh, and a V_long matrix is keyed by its
+        // The point's orbital cores (S4b: S, T, nuclear, local-PP short, KB) and V_loc long matrices (S3) when this reference keeps the run's
+        // molecular basis at the run's geometry: the cores' tables read no raster, ball or XC mesh, and a V_long matrix is keyed by its
         // assembly's content.  Not at moved atoms (the egg-box), nor over a remade molecular basis (a tolerance audit at other pair-loop
         // tolerances takes the egg-box's remake path above).
         if (!eggBox && molRef==itsImp->mol && itsImp->gpwParams)
         {
-            p.kbStore  =itsImp->gpwParams->kbStore;
+            p.cores    =itsImp->gpwParams->cores;
             p.longStore=itsImp->gpwParams->longStore;
         }
         bsRef.reset(L3::GPWFactory(latRef, molRef, makerRef, p));

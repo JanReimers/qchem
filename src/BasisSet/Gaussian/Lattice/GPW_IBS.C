@@ -16,7 +16,6 @@
 export module qchem.BasisSet.Gaussian.Lattice.GPW_IBS;
 import std.compat;
 export import qchem.BasisSet.Gaussian.Lattice.CellImages;   // CellImages: the lattice-image mode the ctor takes (its own module, D-BUILD-BLAST)
-export import qchem.BasisSet.Gaussian.Lattice.SeparablePPStore;   // the run's shared KB channel matrices (the primary ctor's kbStore)
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.FunctionLabels;   // AoLMultipletLabels (the usage heat map's function labels)
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;  // GPW_Evaluator (base subobject) -- NOT re-exported (internal)
@@ -159,7 +158,7 @@ public:
             CellImages images = CellImages::Periodic,
             std::shared_ptr<const Symmetry::StarGroup> group = nullptr,   //!< the imposed density group the T1 {G}-star fold asks (null = {E})
             const GPWTolerances& tol = {},                                //!< the typed numerical tolerances (D-ENV step 5)
-            std::shared_ptr<SeparablePPStore> kbStore = nullptr,          //!< the run's shared KB matrices (\c GPWParams::kbStore); null = this block's own
+            std::shared_ptr<const GPW_OrbitalCore> core = nullptr,        //!< the point's orbital core for this k-block (\c GPWParams::cores, S4b); null = own
             std::shared_ptr<LocalPPLongStore> longStore = nullptr);       //!< the point's shared V_loc long matrices (\c GPWParams::longStore); null = own
 
     //! \brief A block built BARE (the unit tests): its OWN ladder from \a densityEcut (\f$<0\f$ AUTO floor
@@ -270,10 +269,9 @@ private:
     //! THROWS unless \a bra is built over my molecular AOs and \a rows x \a cols is bra x ket (finding 6).
     void CheckTransitionPair(const Transition_DFT_IBS& bra, size_t rows, size_t cols) const;
 private:
-    //! The separable PP's channel matrices, through the run's \c SeparablePPStore when one was handed in (a pilot reference over the run's
-    //! molecular basis builds none of its own; OpenWork row 288), else built here.  Complex, as the evaluator assembles them.
-    std::shared_ptr<const SeparablePPStore::Channels> KBChannels(const Structure* cl, const SpeciesProjectorSet_R& sep) const;
-    std::shared_ptr<SeparablePPStore> itsKBStore;
+    //! The separable PP's channel matrices: the orbital core's for a closed-Gaussian projector set (built once per k-block per point, S4b), else
+    //! the evaluator's mesh quadrature.  Complex, as the evaluator assembles them.
+    std::shared_ptr<const GPW_OrbitalCore::Channels> KBChannels(const Structure* cl, const SpeciesProjectorSet_R& sep) const;
     std::shared_ptr<LocalPPLongStore> itsLongStore;   //!< the point's V_loc long matrices (GridOwnershipDesign S3); null = build per block
     std::string StoreLabel() const;   //!< this block's key within the point stores: its symmetry ordering key and label (k and irrep)
 
