@@ -126,7 +126,7 @@ double HydrogenE0(double a, double Ecut, const LocalPotential& v, size_t* npw=nu
     PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(),N,ivec3_t(0,0,0),Ecut);
     if (npw) *npw=pw.GetNumFunctions();
     Atom H(1,rvec3_t(0,0,0));
-    chmat_t V=pw.MakeSpeciesFieldMatrix(&H, v, qchem::BasisSet::FieldRange::Full);
+    chmat_t V=pw.MakeSpeciesFieldMatrix(&H, v, qchem::BasisSet::FieldRange::Full, nullptr);
     std::vector<double> bands=SolveBands(pw,&V);
     return bands.front();
 }
@@ -302,8 +302,8 @@ TEST_F(PlaneWaveTests, SmearedZeroRecoversBareCoulomb)
     PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(),N,ivec3_t(0,0,0),6.0);
     Atom H(1,rvec3_t(0,0,0));
 
-    chmat_t Vbare    = pw.MakeSpeciesFieldMatrix(&H, BareCoulomb(), qchem::BasisSet::FieldRange::Full);
-    chmat_t Vtiny    = pw.MakeSpeciesFieldMatrix(&H, GaussianSmearedNucleus(1e-6), qchem::BasisSet::FieldRange::Full);
+    chmat_t Vbare    = pw.MakeSpeciesFieldMatrix(&H, BareCoulomb(), qchem::BasisSet::FieldRange::Full, nullptr);
+    chmat_t Vtiny    = pw.MakeSpeciesFieldMatrix(&H, GaussianSmearedNucleus(1e-6), qchem::BasisSet::FieldRange::Full, nullptr);
     size_t n=pw.GetNumFunctions();
     for (size_t i=0;i<n;i++)
         for (size_t j=0;j<n;j++)
@@ -443,7 +443,7 @@ TEST_F(PlaneWaveTests, LocalPlusNonlocalRaisesGroundState)
     PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(),N,ivec3_t(0,0,0),6.0);
     Atom H(1,rvec3_t(0,0,0));
 
-    chmat_t Vloc=pw.MakeSpeciesFieldMatrix(&H, GaussianSmearedNucleus(0.5), qchem::BasisSet::FieldRange::Full);
+    chmat_t Vloc=pw.MakeSpeciesFieldMatrix(&H, GaussianSmearedNucleus(0.5), qchem::BasisSet::FieldRange::Full, nullptr);
     chmat_t Vnl =pw.MakeProjectorMatrix(&H,GaussianProjector(1.0,0.5)); // repulsive
     chmat_t Vtot=Vloc+Vnl;
 
@@ -494,7 +494,7 @@ TEST_F(PlaneWaveTests, HGHSiliconHamiltonianWellFormed)
     Atom Si(14,rvec3_t(0,0,0));
 
     GTH_PP siPP=GetGTH("Si","LDA",4);
-    chmat_t Vloc=pw.MakeSpeciesFieldMatrix(&Si, siPP.local, qchem::BasisSet::FieldRange::Full);
+    chmat_t Vloc=pw.MakeSpeciesFieldMatrix(&Si, siPP.local, qchem::BasisSet::FieldRange::Full, nullptr);
     chmat_t Vnl =pw.MakeProjectorMatrix(&Si,siPP.nonlocal);
     size_t n=pw.GetNumFunctions();
 
@@ -754,7 +754,7 @@ TEST_F(PlaneWaveTests, ThePWStructureFactorPullbacksAreTheFiniteDifferenceOfItsO
     const BasisSet::DensePairWeights<dcmplx> w(D);   // a plane-wave block is its own parent: its weights are D
     check(*one.MakeNuclearPullback(w,&si), [&](const Structure* m){ return ReTr(one.MakeNuclear(m)); }, "nuclear");
     for (FieldRange range : {FieldRange::Short, FieldRange::Long, FieldRange::Full})
-        check(*face.MakeSpeciesFieldPullback(&si, loc, range, w), [&](const Structure* m){ return ReTr(face.MakeSpeciesFieldMatrix(m, loc, range)); },
+        check(*face.MakeSpeciesFieldPullback(&si, loc, range, nullptr, w), [&](const Structure* m){ return ReTr(face.MakeSpeciesFieldMatrix(m, loc, range, nullptr)); },
               range==FieldRange::Short ? "local short" : range==FieldRange::Long ? "local long" : "local full");
     check(*face.MakeProjectorPullback(&si, nl, D), [&](const Structure* m){ return ReTr(face.MakeProjectorMatrix(m, nl)); }, "projectors");
     EXPECT_THROW((void)face.MakeProjectorPullback(&si, nl, hmat_t<dcmplx>(n+1)), std::invalid_argument) << "a mismatched D";

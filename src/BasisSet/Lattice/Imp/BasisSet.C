@@ -6,6 +6,7 @@ import std.compat;
 import qchem.BasisSet.Internal.BasisSetImp;   // BasisSetImp<dcmplx> (the generic list-of-IBS container)
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS; // PlaneWave::PlaneWave_IBS: PW_BasisSet's per-k block (an implementation detail, NOT re-exported: V-RUNOPTIONS-BLAST (b))
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;     // Gaussian::GPW_IBS (the periodic-Gaussian block GPW_BasisSet owns)
+import qchem.BasisSet.Gaussian.Lattice.GpwRasterFit; // MakeGpwDensityFit / MakeGpwVxcFit: the run's fits carry the point's ladder (S4c)
 import qchem.BasisSet.Orbital_1E_IBS;         // Real_OIBS (the molecular orbital block -- the stream-fold cross-cast)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;  // StreamFoldable::MakeStreamFold (the T3 route (b) stream fold, §6b)
 import qchem.Reporting;                        // route the grid diagnostic into the run report when one is open
@@ -55,6 +56,12 @@ class GPW_BasisSet : public BasisSetImp<dcmplx>
 public:
     GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                  std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const GPWParams& p);
+    //! THE RUN'S GPW FITS (GridOwnershipDesign S4c step 1): made here over the point's ladder, carrying it (\c GpwRasterFit), so a block
+    //! reads its collocation recipe from the fit it is handed.  A Delta / Auxiliary Vxc fit is the base's representation choice, unchanged.
+    FIT_CD_ABS<dcmplx>* CreateCDFitBasisSet (const Structure* cl, const FitRecipe_CD& recipe) const override;
+    FIT_SF_ABS<dcmplx>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const override;
+private:
+    std::shared_ptr<const Gaussian::GpwRasterLadder> itsLadder;   //!< the point's raster ladder: every block's, and every fit this set makes
     // The density star ops and the Shubnikov pair group are the imposition's (\c GetImposition, V-BS-SYMMETRY S3); the pair
     // projection is \c Symmetry::ProjectSpinPair over each block's \c DenseRepresentation.
 };
@@ -109,6 +116,15 @@ qcMesh::RasterRecipe PW_BasisSet::WithRasterGrids(const qcMesh::RasterRecipe& ra
     qcMesh::RasterRecipe r=raster;
     r.grids=itsRasterGrids.get();
     return r;
+}
+FIT_CD_ABS<dcmplx>* GPW_BasisSet::CreateCDFitBasisSet(const Structure*, const FitRecipe_CD& recipe) const
+{
+    return Gaussian::MakeGpwDensityFit(itsLadder, recipe, "GPW_BasisSet::CreateCDFitBasisSet");
+}
+FIT_SF_ABS<dcmplx>* GPW_BasisSet::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const
+{
+    if (fit==VxcFit::Delta || fit==VxcFit::Auxiliary) return BasisSetImp<dcmplx>::CreateVxcFitBasisSet(cl, fit, recipe);   // the representation choice
+    return Gaussian::MakeGpwVxcFit(itsLadder, recipe, "GPW_BasisSet::CreateVxcFitBasisSet");   // PlaneWave, or an unresolved Auto (the lineage's own)
 }
 FIT_CD_ABS<dcmplx>* PW_BasisSet::CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const
 {
@@ -212,6 +228,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                                     "(densityEcut / cutoffFactor / ladderFactor / rasterFields / tol)");
     const std::shared_ptr<const Gaussian::GpwRasterLadder> ladder = p.ladder ? p.ladder
                                                                  : Gaussian::MakeRasterLadder(lat.GetUnitCell(), *mol, LadderInputs(p), p.rasterGrids);
+    itsLadder=ladder;
     // T3 route (b) STREAM FOLD (doc/SymmetryUpgradePlan.md §6b/T3.2): on an IMPOSED Γ-ONLY run, fold the
     // shared molecular evaluator's (pair, R) collocation streams under the crystal ops -- reduced build +
     // replay (demand and per-iteration scatter/gather ÷ ~orbit factor); the existing per-iteration

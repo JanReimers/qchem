@@ -428,7 +428,7 @@ TEST(GPW_Si, Γ_TranslationInvariant)   // RE-ENABLED 2026-09-15: 0.3 s, invaria
         GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), MakeBasisSR(cell), std::make_shared<qcMesh::RasterGridRegistry>(), dE);  // eps-complete enumeration
         const BasisSet::Complex_OIBS& g=gpw;
         kin =tr(g.MakeKinetic());
-        vloc=tr(gpw.MakeSpeciesFieldMatrix(st.get(), pp.local, qchem::BasisSet::FieldRange::Full));
+        vloc=tr(gpw.MakeSpeciesFieldMatrix(st.get(), pp.local, qchem::BasisSet::FieldRange::Full, nullptr));
         vnl =tr(gpw.MakeProjectorMatrix(st.get(), pp.nonlocal));
     };
     {

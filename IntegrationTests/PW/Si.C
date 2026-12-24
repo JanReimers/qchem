@@ -99,7 +99,7 @@ TEST(PW_Si, Γ_Prototype_Converges)
     GTH_PP                 siPP=GetGTH("Si","LDA",4);          // CP2K GTH-LDA q4, from the database
     const HGH_LocalPotential&     loc=siPP.local;
     const HGH_SeparablePotential& nl =siPP.nonlocal;
-    chmat_t Vext = pw.MakeSpeciesFieldMatrix(&si, loc, qchem::BasisSet::FieldRange::Full) + pw.MakeProjectorMatrix(&si,nl);
+    chmat_t Vext = pw.MakeSpeciesFieldMatrix(&si, loc, qchem::BasisSet::FieldRange::Full, nullptr) + pw.MakeProjectorMatrix(&si,nl);
 
     qchem::Hamiltonian::SlaterExchange  ex(2.0/3.0);
     qchem::Hamiltonian::VWN_Correlation vwn;
@@ -169,7 +169,7 @@ TEST(PW_Si, Γ_eqPrototype)
     ham.Add(new Ven_PP_NonLocal(si, &nl));                              // KB separable projectors
     // The LONG-range core-charge V_long is its OWN term (the CP2K local-PP split, doc/GPWPlan.md 0e-PP);
     // a manual Hamiltonian must add it explicitly or it drops V_long entirely.
-    ham.Add(new Ven_PP_Long(si, &loc, 8.0));                             // electron-ion LONG-range
+    ham.Add(new Ven_PP_Long(si, &loc, 8.0, nullptr));   // a plane-wave basis: no raster                             // electron-ion LONG-range
     {
         qcMesh::RasterGridRegistry ownGrids;   // the test is its own point: its fits' r-grid objects come from here (S3b)
         std::shared_ptr<const qchem::BasisSet::cFIT_CD_ABS> fb(pw.CreateCDFitBasisSet(nullptr, {.raster={.grids=&ownGrids}}));

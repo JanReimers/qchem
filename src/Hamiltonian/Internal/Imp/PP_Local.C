@@ -47,7 +47,7 @@ PP_Local::PP_Local(const st_t& st, vloc_t vloc, mesh_t mesh)
 rsmat_t PP_Local::MakeMatrix(const robs_t* bs, const Spin&) const
 {
     if (auto* pp=dynamic_cast<const BasisSet::Orbital_PP_IBS<double>*>(bs); pp && pp->CanAssembleField(*itsVloc))
-        return pp->MakeSpeciesFieldMatrix(theStructure.get(), *itsVloc, BasisSet::FieldRange::Full);
+        return pp->MakeSpeciesFieldMatrix(theStructure.get(), *itsVloc, BasisSet::FieldRange::Full, nullptr);
     if (!itsMesh) throw std::logic_error("PP_Local: this basis needs the PP quadrature, and the Hamiltonian built none");
     return qcMesh::MatrixOverlap(*itsMesh, *bs, VlocField(*theStructure, *itsVloc));
 }

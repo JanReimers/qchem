@@ -118,20 +118,20 @@ public:
     //! \brief Assemble any species local field \f$\langle G|V|G'\rangle=\frac1\Omega\sum_a
     //! \tilde v_{Z_a}(|\Delta G|^2)e^{-i\Delta G\cdot\tau_a}\f$, \f$\Delta G\ne 0\f$ (\f$\Delta G=0\f$ dropped),
     //! for the requested range of the field (the CP2K local-PP split rides the range, doc/GPWPlan.md 0e-PP).
-    virtual chmat_t MakeSpeciesFieldMatrix(const Structure* cl, const SpeciesRadialField& f, FieldRange) const override;
+    virtual chmat_t MakeSpeciesFieldMatrix(const Structure* cl, const SpeciesRadialField& f, FieldRange, const IrrepBasisSet_IDs* raster) const override;
     //! \brief Assemble the separable (Kleinman-Bylander) nonlocal potential (rank-1 per atom, projector, m).
     virtual chmat_t MakeProjectorMatrix(const Structure* cl, const SpeciesProjectorSet& v) const override;
     // d/dR (GeometryOptimizationPlan §13.2): THE STRUCTURE-FACTOR FORCE.  Every species matrix is Σ_a V^a_ij with V^a_ij ∝ e^{-iΔG_ij·τ_a}
     // (ΔG_ij = G_i − G_j) and the plane waves do not move, so ∂V_ij/∂τ_a = −iΔG_ij V^a_ij exactly: Imp/PlaneWave_IBS.C.
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField&, FieldRange) const override {return true;}
     virtual bool CanPullbackProjectors  (const SpeciesProjectorSet&) const override {return true;}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange, const PairWeights& w) const override;
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& v, const chmat_t& D) const override;
     // THE STRAIN DERIVATIVES of the two assemblies (CellHalf_Design §5): ΔG·τ is strain-invariant (fractional), so only Ω and the Cartesian
     // k+G move: ∂M/∂ε_ab = −δ_ab M + (1/Ω) Σ_a e^{−iΔG·τ_a} ∂f/∂ε_ab, with ∂f(q)/∂ε_ab = −q_a ∂f/∂q_b.  They need the model's q-slopes.
     virtual bool CanVirialSpeciesField(const SpeciesRadialField& f, FieldRange) const override {return f.CanSlopeQ();}
     virtual bool CanVirialProjectors  (const SpeciesProjectorSet& v) const override {return v.CanSlopeQ();}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange, const PairWeights& w) const override;
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& v, const chmat_t& D) const override;
 
     //! \brief \f$B_{G,a}=\langle k+G|\chi_a\rangle=\tilde\chi_a(k+G)/\sqrt\Omega\f$, the Bloch sum's Fourier transform: a

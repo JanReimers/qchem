@@ -165,9 +165,9 @@ bool SymmetryAdapted_IBS::CanAssembleProjectors(const SpeciesProjectorSet& ps) c
     const auto* pp=dynamic_cast<const Orbital_PP_IBS<double>*>(itsRaw);
     return pp && pp->CanAssembleProjectors(ps);
 }
-rsmat_t SymmetryAdapted_IBS::MakeSpeciesFieldMatrix(const Structure* st, const SpeciesRadialField& f, FieldRange r) const
+rsmat_t SymmetryAdapted_IBS::MakeSpeciesFieldMatrix(const Structure* st, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster) const
 {
-    return Transform(RequireFace<Orbital_PP_IBS<double>>(*itsRaw, "SymmetryAdapted_IBS", "the raw basis").MakeSpeciesFieldMatrix(st,f,r));
+    return Transform(RequireFace<Orbital_PP_IBS<double>>(*itsRaw, "SymmetryAdapted_IBS", "the raw basis").MakeSpeciesFieldMatrix(st,f,r,raster));
 }
 rsmat_t SymmetryAdapted_IBS::MakeProjectorMatrix(const Structure* st, const SpeciesProjectorSet& ps) const
 {
@@ -296,12 +296,12 @@ bool SymmetryAdapted_IBS::CanPullbackProjectors(const SpeciesProjectorSet& ps) c
     const auto* pp=RawPP(itsRaw);
     return pp && pp->CanPullbackProjectors(ps);
 }
-Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeSpeciesFieldPullback(const Structure* st, const SpeciesRadialField& f, FieldRange r,
+Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeSpeciesFieldPullback(const Structure* st, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster,
                                                                                 const PairWeights& w) const
 {
     const auto* pp=RawPP(itsRaw);
     if (!pp) return NoRaw("species-field face", "species-field pullback");
-    return pp->MakeSpeciesFieldPullback(st, f, r, OnRaw(w, "species-field pullback"));
+    return pp->MakeSpeciesFieldPullback(st, f, r, raster, OnRaw(w, "species-field pullback"));
 }
 Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeProjectorPullback(const Structure* st, const SpeciesProjectorSet& ps, const hmat_t<double>& D) const
 {

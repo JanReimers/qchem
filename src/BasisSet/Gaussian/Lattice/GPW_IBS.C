@@ -176,6 +176,11 @@ public:
             CellImages images = CellImages::Periodic, double cutoffFactor = 2.0, double ladderFactor = 4.0,
             RasterFields rasterFields = RasterFields::HartreeXC, const GPWTolerances& tol = {});
 
+    //! \brief The bare block over ANOTHER block's ladder (the unit tests' real / complex twins, which a whole set would build on one ladder; S4c
+    //! step 1 refuses a fit from another recipe).  The default collocation screener at the ladder's tolerance floor; no imposed ops.
+    tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const ivec3_t& N, const ivec3_t& kIndex,
+            std::shared_ptr<const Real_BS> mol, std::shared_ptr<const GpwRasterLadder> ladder);
+
     //! \brief The DFT factory seam (Orbital_DFT_IBS<dcmplx>): the auxiliary density/potential fit basis is a plane-wave grid
     //! over GPW's OWN density grid -- so the collocated \f$\tilde\rho\f$'s \f$\{G\}\f$ matches the fitter's.  A
     //! GPW density lives on a plane-wave grid whatever the orbitals are (never orbital==fit).
@@ -191,7 +196,7 @@ public:
     //! (\c GPW_Evaluator::MakeLocalPPLong, folded into \c PW_Hartree); the SHORT (compact poly-Gaussian) part
     //! rides the analytic 3-centre lattice sum (or the sharp-field sweep for a non-Gaussian field); Full is the
     //! sweep over the whole field (a unit-test oracle == Long + Short).
-    virtual hmat_t<T> MakeSpeciesFieldMatrix(const Structure* cl, const SpeciesRadialField& f, FieldRange) const override;
+    virtual hmat_t<T> MakeSpeciesFieldMatrix(const Structure* cl, const SpeciesRadialField& f, FieldRange, const IrrepBasisSet_IDs* raster) const override;
     virtual hmat_t<T> MakeProjectorMatrix   (const Structure* cl, const SpeciesProjectorSet& nl) const override;
     //! \brief d/dR and d/dε of the two assemblies (GeometryOptimizationPlan §13.2; doc/Records/CellHalf_Design.md §5; lane B 2026-11-19):
     //! the evaluator's lattice Enzyme walks (\c GPW_Evaluator::LocalPPPullback / \c SeparablePPPullback), one walk giving both the gradient
@@ -199,11 +204,11 @@ public:
     //! home-only mode refuses by name.  A real TRIM block hands its D over widened (the Bloch sums at a TRIM k are real).
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField& f, FieldRange r) const override {return GPW_Evaluator::CanPullbackLocalPP(f, r);}
     virtual bool CanPullbackProjectors  (const SpeciesProjectorSet& ps)            const override {return GPW_Evaluator::CanPullbackSeparablePP(ps);}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const PairWeights& w) const override;
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
     virtual bool CanVirialSpeciesField(const SpeciesRadialField& f, FieldRange r) const override {return GPW_Evaluator::CanVirialLocalPP(f, r);}
     virtual bool CanVirialProjectors  (const SpeciesProjectorSet& ps)            const override {return GPW_Evaluator::CanPullbackSeparablePP(ps);}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const PairWeights& w) const override;
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure* cl, const SpeciesRadialField& f, FieldRange r, const IrrepBasisSet_IDs* raster, const PairWeights& w) const override;
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
     virtual std::map<int,hmat_t<T>> MakeProjectorMatrixByL(const Structure* cl, const SpeciesProjectorSet& nl) const override;
 

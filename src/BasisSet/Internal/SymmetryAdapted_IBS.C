@@ -131,12 +131,12 @@ public:
     // Species fields (O^T M_raw O), when the raw basis can assemble them.
     virtual bool    CanAssembleField     (const SpeciesRadialField&)  const override;
     virtual bool    CanAssembleProjectors(const SpeciesProjectorSet&) const override;
-    virtual rsmat_t MakeSpeciesFieldMatrix(const Structure*, const SpeciesRadialField&, FieldRange) const override;
+    virtual rsmat_t MakeSpeciesFieldMatrix(const Structure*, const SpeciesRadialField&, FieldRange, const IrrepBasisSet_IDs* raster) const override;
     virtual rsmat_t MakeProjectorMatrix   (const Structure*, const SpeciesProjectorSet&) const override;
     // d/dR (GeometryOptimizationPlan §13.2): the raw basis's, on the AO-folded D (as the 1E pullbacks above).
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField&, FieldRange) const override;
     virtual bool CanPullbackProjectors  (const SpeciesProjectorSet&) const override;
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure*, const SpeciesRadialField&, FieldRange, const PairWeights&) const override;
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure*, const SpeciesRadialField&, FieldRange, const IrrepBasisSet_IDs* raster, const PairWeights&) const override;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure*, const SpeciesProjectorSet&, const hmat_t<double>&) const override;
 
     // 2-electron (HF): build the AO Coulomb/exchange from the cd-irrep's density block (linear

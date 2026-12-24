@@ -23,6 +23,7 @@ import std.compat;
 import qchem.Math.Gaussian;                   // Math::Gaussian -- one c r^{2n} e^{-alpha r^2} term (the _Gaussian faces answer in it)
 import qchem.Structure;                       // Structure -- the positions and species the lattice sums run over
 import qchem.Types;                           // hmat_t<T>
+import qchem.BasisSet.IrrepBasisSet;          // IrrepBasisSet_IDs: the raster fit a collocating basis samples the long range on (S4c)
 export import qchem.AD;                       // NoGradient: a family with no PP geometry derivative refuses (GeometryOptimizationPlan §13.2)
 export import qchem.Outcome;
 export import qchem.BasisSet.PairWeights;      // the species field's derivatives read the density's pair weights (user 2026-12-19)
@@ -167,7 +168,11 @@ public:
     virtual bool CanAssembleProjectors(const SpeciesProjectorSet&) const {return true;}
     //! \f$\langle i|\sum_a v_{Z_a}(|r-R_a|)|j\rangle\f$ for the given RANGE of \a field (Hermitian).  The
     //! \f$\Delta G=0\f$ term of a periodic assembly is the dropped uniform shift (\c CellMeanQ aligns it).
-    virtual hmat_t<T> MakeSpeciesFieldMatrix(const Structure*, const SpeciesRadialField& field, FieldRange) const=0;
+    //! \a raster (GridOwnershipDesign S4c step 2): the fit whose raster the LONG range is sampled on, on a basis that collocates it (GPW: the
+    //! run's density fit, which carries the collocation recipe).  The long range of a species field is by construction the part sampled
+    //! on the density raster, so the raster is an argument, as it is for the 3-centre calls.  Null for the short range; a basis whose long
+    //! range is analytic (molecular Gaussians, plane waves) ignores it.  A collocating basis asked for the long range with none REFUSES.
+    virtual hmat_t<T> MakeSpeciesFieldMatrix(const Structure*, const SpeciesRadialField& field, FieldRange, const IrrepBasisSet_IDs* raster) const=0;
     //! \f$\langle i|\sum_a\sum_p w_p|\beta^a_p\rangle\langle\beta^a_p|\,|j\rangle\f$ (Hermitian), the \f$m\f$
     //! sum done by the basis (a plane-wave basis via the \f$(2l+1)P_l(\cos\gamma)\f$ addition theorem).
     virtual hmat_t<T> MakeProjectorMatrix(const Structure*, const SpeciesProjectorSet&) const=0;
@@ -181,7 +186,7 @@ public:
     //! PairWeights hubs": D stays in the density).  The projectors keep a D: their derivative applies D to projector columns, not a pair
     //! walk, and rides the 12-17 sealed lend until it has its own bulk face (ruling 2026-12-19 (b)).
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure*, const SpeciesRadialField& field, FieldRange,
-                                                                        const PairWeights& w) const=0;
+                                                                        const IrrepBasisSet_IDs* raster, const PairWeights& w) const=0;   //!< \a raster as for \c MakeSpeciesFieldMatrix
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeProjectorPullback(const Structure*, const SpeciesProjectorSet&, const hmat_t<T>& D) const=0;
     //! THE STRAIN DERIVATIVES beside them (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10): \f$V_{ab}=\partial\,\mathrm{Re}
     //! \,\mathrm{Tr}(D^\dagger M)/\partial\varepsilon_{ab}\f$ under the homogeneous strain \f$R\to(1+\varepsilon)R\f$, \f$A\to(1+\varepsilon)A\f$ at
@@ -190,7 +195,8 @@ public:
     //! \c Can is false exactly when its \c Make refuses.
     virtual bool CanVirialSpeciesField(const SpeciesRadialField&, FieldRange) const {return false;}
     virtual bool CanVirialProjectors  (const SpeciesProjectorSet&) const {return false;}
-    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure*, const SpeciesRadialField&, FieldRange, const PairWeights&) const
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeSpeciesFieldVirial(const Structure*, const SpeciesRadialField&, FieldRange, const IrrepBasisSet_IDs* /*raster*/,
+                                                                    const PairWeights&) const
     {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"this basis gives no species-field virial"});}
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeProjectorVirial(const Structure*, const SpeciesProjectorSet&, const hmat_t<T>&) const
     {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"this basis gives no projector virial"});}
