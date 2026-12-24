@@ -416,6 +416,71 @@ uncached.  The ledger buckets keep their names.  `PilotCost` reports `orbitalCor
 own core's), `GPW_Force.AnOrbitalCoreServesOnlyItsOwnFunctions`, `GPW_Si.Γ_PilotBuildsEachOrbitalCoreOnce` (Si Γ: 1 core for 4 asks, KB
 and short once each in the ledger).  Sweep: short 2739/2739, 0 movers vs land151; panel|periodic 33/33.
 
+**S4c PLAN: the ladder onto the fit (lane S, 2026-12-24, read on origin/main 1d3661395 = land155; design only, no wide edits until the
+controller has read it).**
+
+*Every ladder read in the block today* (`Imp/GPW_Evaluator.C`, 22 sites; `GPW_IBS.C`, 2 factories), by what it feeds:
+| what | sites | needs from the ladder | where it goes |
+|---|---|---|---|
+| 3-centre maps `Repulsion3CTensor(grid)` / `Overlap3CTensor(grid)` | `:268`, `:296` | `MakeLevels(fitGrid)` (ladderFactor, tolerances) | the FIT's ladder (cross-cast, below); the hub calls already take the fit |
+| XC feed / level collocator | `:770` `:792` `:822` `:858` `:872`, `:182` | `tol.xcRungFeed`, `RelFieldSharp()` | the fit's ladder, read where the levels are made |
+| response transition ladders `Ladder(key, grid)` | `:913-914` | `MakeLevels(grid)`, feed | the fit's ladder (the grid already comes from the fit) |
+| V_loc long `MakeLongPPAssembly` + pullback / virial | `:1315-1317`, `:1367` | `PPSharpness()`, `MakeVlocLongLevels(β, lnε)` | the fit's ladder, handed in by the term (below: the one cross-library change) |
+| mesh fallbacks `PPMeshParams` (KB quadrature, short-range sweep for a NON-Gaussian PP) | `:1194` | `CutoffFactor()`, the density Ecut | decision D2 below |
+| the fold domain `FoldDomain()` | `:246` | `Instance().Serial()` | drops the ladder half (below) |
+| the cache key `IDFragment()` | `:1881`, + `dEcut` | `LadderFactor()`, density Ecut | drops the raster parts; fit-dependent values key by the fit |
+| the block's fit factories `CreateCDFitBasisSet` / `CreateVxcFitBasisSet` | `GPW_IBS.C:101-133` | `DensityGrid()` | the whole set's (the view's) override |
+| the ctor's tolerance check, `itsFFT_R_G_Grids`, `DensityGrid()`, `Levels()` | `:123-125`, `:219`, 16 uses | the density grid | gone; the asserts that the grid exists move to the fit |
+
+*THE MOVE, in four 0-mover steps* (each its own commit and landing sweep, short + panel|periodic):
+1. **The fit carries the ladder.**  `GpwRasterFit` (Gaussian lattice library: a `PlaneWaveFit_IBS` on the registry's r-grid for the ladder's
+   density grid) also implements a new data-free NON-hub face `CollocationRecipeSource { const GpwRasterLadder& Collocation() const; }`.
+   `GPW_BasisSet` holds the point's ladder and OVERRIDES the whole-set `CreateCDFitBasisSet` / `CreateVxcFitBasisSet` (existing `tBasisSet`
+   virtuals, as `PW_BasisSet` already does; today they forward to the first block) to make `GpwRasterFit`s.  The block's 3-centre, XC and
+   transition builders cross-cast the fit they are handed to `CollocationRecipeSource` (abstract to abstract; a fit without it is refused
+   by `RequireFace` with context) and read the ladder from it.  The block still holds its own ladder in this step and THROWS if the fit's
+   differs, so step 1 proves every path already receives the right fit.
+2. **V_loc long takes the fit.**  `Orbital_PP_IBS::MakeSpeciesFieldMatrix(cl, f, FieldRange::Long)` and its pullback / virial (NOT a hub;
+   callers `Ven_PP_Long` and the PP force / virial terms in `PWTerms_PP*.C`) gain the run's CD fit: the long range of a species field is
+   by construction the part sampled on the density raster, so the raster is an argument, like the 3-centre calls.  The PP terms are
+   built by the Hamiltonian factory, which already holds the CD fit for Hartree.  The `FieldRange::Short` and projector faces keep their
+   signatures (their tables are the core's).  `LocalPPLongStore` keys by assembly content as today; the `Ven_PP_Long` matrix cache must
+   key by the fit too (it is per block today, and a shared block over two ladders would otherwise read one V_long for both: the
+   2026-10-31 grid-audit bug).
+3. **The block drops the ladder.**  Delete `itsLadder`, `itsFFT_R_G_Grids`, `DensityGrid()`, `Levels()`, the ctor's ladder argument and
+   tolerance check.  `FoldDomain()` returns `{orbital serial, 0}`: a `GSpaceDensityFitter` folds only projections against its own fit,
+   so the ladder half never separated anything (to verify in the step: `GSpaceDensityFitter.C:230`).  `IDFragment()` drops `dEcut`,
+   `ladder=` and the raster part of `tol=` (the pair-loop tolerances stay: a block at other tolerances is another block).  The block's own
+   `CreateCDFitBasisSet` / `CreateVxcFitBasisSet` (pure virtuals of the `Orbital_DFT_IBS` hub) throw, naming the whole set as the place a
+   GPW fit is made: no production caller reaches them once step 1's override exists (decision D1).  The ~20 test reads of a block's
+   `DensityGrid()` / `Levels()` (GPW_UT 11, GPW_ForceUT 3, GPW_XC_FD 4, DensityProjectionMemo 2) move to the ladder or the fit.
+4. **The view, and the block IS the core.**  The ladder-free block is (core tables, screener, stream fold, images, Bloch phase): all
+   per-point, none per-raster.  So `GPW_OrbitalCore` merges into `tGPW_IBS` (its tables become the block's lazy `Get`s, the CLAUDE.md
+   rule for pure functions of fixed inputs), and `GPW_OrbitalCores` becomes THE POINT'S BLOCKS (one per k-block, the same content key).
+   `GPW_BasisSet(blocks, ladder)` is a cheap per-recipe view over the shared `shared_ptr` blocks.  `BuildPoint` splits into "the point's
+   blocks" (once per geometry point) and "a view per recipe"; `CompareAtFixedD`, the raised rounds and the band path build views, never
+   blocks.  `GPWParams::cores` goes.  Census: B 72 → 4 blocks; S, T, KB, short once per block; every block-keyed cache (DBCache, the HF
+   caches) is shared across the pilot.  The egg-box and a tolerance audit at other pair-loop tolerances still remake blocks (other
+   functions or other screens).
+
+*Hub faces.*  NO tier-1 hub declaration changes: the 3-centre calls already take the fit, the whole-set fit factories are existing
+`tBasisSet` virtuals (overridden, not added), and `CollocationRecipeSource` is a new non-hub face.  Two things the user may still want
+to see: (D1) a hub PURE VIRTUAL (`Orbital_DFT_IBS::CreateCDFitBasisSet` / `CreateVxcFitBasisSet`) implemented by a throw on the GPW block
+-- the alternative is a hub change (move the fit factories off the block face onto the whole set only), which I do not recommend inside
+S4c; and (D2, below).  The one cross-library signature change is the non-hub `Orbital_PP_IBS` long-range face (step 2).
+
+*(D2) The non-Gaussian mesh fallbacks* (`PPMeshParams`: the KB mesh quadrature and the short-range sweep, taken only by a PP with no closed
+Gaussian form) size their mesh as max(density Ecut, the rigorous floor `RequiredUniformCutoff(α_max, α_PP)·CutoffFactor`).  Without a
+ladder the block knows the floor but not the density Ecut.  Options: (a) size from the floor alone and move them into the core's cache
+(they become per point, as the Gaussian tables are; a mover on non-Gaussian-PP cases only, judged against ε, pin 10); (b) pass the fit
+to the short and projector faces too, only for the fallback (spreads step 2's change to two more faces).  Recommend (a); the step-3 commit
+lists which tests take the fallback and what moved.
+
+*Risks to check in the steps.*  Every cache keyed by BLOCK identity that holds a ladder-dependent value: today the block ID carried the
+raster, so such a cache was safe; after step 3 it must key by the fit as well.  Known: the V_long term cache (step 2), the transition
+ladders (keyed by a string the caller builds: check it names the grid), the XC feed (built per projection, per fit: safe).  The census
+twin `GPW_Si.Γ_PilotBuildsEachOrbitalCoreOnce` becomes "builds each block once"; a +U twin for KB.
+
 *S4b: one orbital basis per point; the collocation per recipe.*  No protected-hub change.
 - THE CRUX: today a GPW Bloch block's `GPW_Evaluator` holds the ladder from its constructor (`Imp/GPW_Evaluator.C:105-211`: density
   grid, field sharpness, the XC feeds, V_long's levels), so a reference at another raster needs a NEW orbital block, and with it new
