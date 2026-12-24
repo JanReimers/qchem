@@ -190,6 +190,13 @@ the point; (d) breaks the leaf.  The decision is the user's.
    `H5StateSink::CreateFile` / `H5StateSource::OpenFile`: a static `Open(path)` would hide the scope `Open(name)`), `qchem.StateSink.Memory`,
    and `qchem.HDF5` moved in from qcCommon; UTState 7 tests; every vendored state reads unchanged (short 0 moved of 2708).
 2. The scalar per block (§5): the typed reads, `SavedBlock` per scalar, the carry and the snapshot per block.  Gate §5.
+   ✅ BUILT 1cf6f352e (2026-12-24): `SavedMatrix`, a one-of-N record (real or complex, exactly one filled), holds a `SavedBlock`'s D, S and C;
+   `ReadState` reads each at the scalar it was written in, and `CheckedBlockDensities` answers at the RUN block's scalar (a complex save on a
+   real run must pass |Im D| <= 1e-12 of its largest element).  The file is unchanged (qchem-state 2.0, no format bump).  Gates:
+   `SolidState.EachBlockReadsBackAtTheScalarItWasSavedIn`, `SolidState.EveryVendoredStateReadsEachMatrixAtItsWrittenScalar` (9 files, 37 blocks
+   real, 0 complex), `SavedStateKeys.AMoleculesRealBlocksStayRealFromTheFileToTheRestoredDensity`.  Movers, all roundoff from the restored
+   blocks' real arithmetic: 3 short (|dE| <= 3e-10 Ha, iterations +-2), 1 panel (beta-MnO2 raster pilot, 1e-10 Ha: the cold stage is
+   identical, the first restored iterate differs by 9e-12).
 3. The density saves and loads itself (hub `ChargeDensity`, after the user's yes on §4): `WriteState`'s cast and Σ f c c† go; the
    "which D" measurement (§4) first.  Closes V-STATE-SELF-SAVE's pry.
 4. The orbitals and the wave function (hub `WaveFunction`); the basis block and its fingerprint (hub `BasisSet`); the structure.
