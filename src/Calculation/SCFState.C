@@ -113,7 +113,71 @@ struct StateBlock
     }
 };
 
-//! One saved block, as read back.  D is always held complex here (a real block's D promotes exactly).
+//! \brief ONE SAVED MATRIX AT ITS BLOCK'S OWN SCALAR (doc/StateSinkDesign.md §5, step 2; structure and scalar are orthogonal, user
+//! 2026-12-14): a one-of-N record, EXACTLY ONE of its real and complex realizations populated, or neither (nothing saved: a 1.x file's S,
+//! a snapshot's C).  A real block's D, S and C stay \c double from the file (or the snapshot) to the run's density: nothing promotes them
+//! on the way.
+//!
+//! Its OWN clients -- the reader, the snapshot, the carry and the restore checks of this module -- read a realization through \c Of<U>,
+//! which THROWS at the other scalar.  Every client above asks through the dispatchers and never tests which one is filled: the size, an
+//! element (\c operator(), exact at either scalar), \c As<U> (a real matrix promotes exactly; a complex one NEVER narrows here -- that
+//! is the restore's realness refusal, \c CheckedBlockDensities), \c Weighted, and the free \c ReTrace / \c BandDensity.
+class SavedMatrix
+{
+public:
+    SavedMatrix() = default;
+    explicit SavedMatrix(mat_t<double> m);
+    explicit SavedMatrix(mat_t<dcmplx> m);
+    bool   empty  () const {return itsHeld==Held::None;}
+    size_t rows   () const;
+    size_t columns() const;
+    //! Element (i, j), complex at either scalar (a real element widens exactly).  THROWS on an empty record.
+    dcmplx operator()(size_t i, size_t j) const;
+    //! TRUE when the real realization is populated.  For this record's OWN clients (the carry picks its arithmetic, the restore check
+    //! knows a complex save needs judging); a client above that branches on it is a defect (CLAUDE.md, V-ONE-OF-N).
+    bool   HoldsReal() const {return itsHeld==Held::Real;}
+    //! \brief The populated realization, for this record's own clients: THROWS when \a U is not the scalar it holds.
+    template <class U> const mat_t<U>& Of() const
+    {
+        constexpr Held want=std::is_same_v<U,double> ? Held::Real : Held::Complex;
+        if (itsHeld!=want) throw std::logic_error(std::string("SavedMatrix::Of: asked for the ")+(want==Held::Real ? "real" : "complex")
+                                                  +" realization of a matrix that holds "+HeldName());
+        if constexpr (std::is_same_v<U,double>) return itsReal; else return itsComplex;
+    }
+    //! \brief The matrix at scalar \a U, built: the same scalar copies, a real one promotes to complex exactly.  THROWS when asked to
+    //! narrow a complex matrix to real (the restore judges that, \c CheckedBlockDensities).  An empty record gives an empty matrix.
+    template <class U> mat_t<U> As() const
+    {
+        if (itsHeld==Held::None) return mat_t<U>();
+        if constexpr (std::is_same_v<U,double>) return Of<double>();
+        else
+        {
+            if (itsHeld==Held::Complex) return itsComplex;
+            mat_t<dcmplx> c(itsReal.rows(), itsReal.columns());
+            for (size_t i=0;i<c.rows();i++) for (size_t j=0;j<c.columns();j++) c(i,j)=dcmplx(itsReal(i,j));
+            return c;
+        }
+    }
+    //! Every element (a, c) times the real weight \a w(a, c), at the record's own scalar (a spin split of a density).
+    SavedMatrix Weighted(const std::function<double(size_t,size_t)>& w) const;
+    //! Equal: the same scalar, the same shape, every element equal (an empty record equals only an empty one).
+    friend bool operator==(const SavedMatrix&, const SavedMatrix&);
+    friend double      ReTrace    (const SavedMatrix& A, const SavedMatrix& B);
+    friend SavedMatrix BandDensity(const SavedMatrix& C, const rvec_t& w);
+private:
+    enum class Held { None, Real, Complex };
+    std::string HeldName() const;
+    Held          itsHeld = Held::None;
+    mat_t<double> itsReal;
+    mat_t<dcmplx> itsComplex;
+};
+//! \f$\mathrm{Re\,Tr}(AB)\f$, in real arithmetic when both are real.  THROWS on mismatched shapes.
+double ReTrace(const SavedMatrix& A, const SavedMatrix& B);
+//! \brief \f$\sum_i w_i\,c_i c_i^\dagger\f$ over the columns of \a C, at \a C's own scalar (a band-resolved D from saved orbitals).
+//! THROWS when \a w does not have one weight per column.
+SavedMatrix BandDensity(const SavedMatrix& C, const rvec_t& w);
+
+//! One saved block, as read back: D, S and C each at the scalar the file (or the snapshot) holds them in (\c SavedMatrix).
 struct SavedBlock
 {
     std::int64_t          ms = 0;         //!< the Spin, as its enum value
@@ -121,16 +185,16 @@ struct SavedBlock
     double                weight = 1.0;   //!< the block's BZ weight
     bool                  real = false;   //!< the SAVING run's working type for this block
     std::map<std::string, std::vector<double>> extras;   //!< a solid's "k" (fractional)
-    mat_t<dcmplx>         D;              //!< physical (unweighted) AO density matrix
+    SavedMatrix           D;              //!< physical (unweighted) AO density matrix
     //! The SAVING basis's overlap: in a 2.0 file, and in an in-memory snapshot.  EMPTY from a solid 1.x file -- \c LowdinCarry
     //! cannot move such a block (\c CarryToMovedAtoms can).
-    mat_t<dcmplx>         S;
+    SavedMatrix           S;
     //! \name THE ORBITALS AS SAVED (read back since lane G 2026-11-13, for \c StateView: a level's orbital and the levels list of a
     //! state with no live run).  Every orbital, occupied and virtual, in the saving block's order: C is n x nmo (AO coefficients,
-    //! column i = orbital i, promoted to complex as D is), \c eps and \c f its energies and PHYSICAL occupations.  ALL EMPTY when the
+    //! column i = orbital i, at the scalar it was saved in, as D), \c eps and \c f its energies and PHYSICAL occupations.  ALL EMPTY when the
     //! file holds none (an in-memory snapshot, which needs only D); nmo may be below n (a truncated orthonormal basis).
     //!@{
-    mat_t<dcmplx>         C;
+    SavedMatrix           C;
     std::vector<double>   eps, f;
     //!@}
 };
@@ -263,8 +327,10 @@ size_t SavedIndexFor(const SavedState& st, const std::vector<StateBlock>& blocks
 
 //! \brief THE RESTORE CHECKS every kind shares, on a state whose fingerprint has been compared: one saved block per run block, with
 //! its size and spin (a disagreement here is a fingerprint missing an entry: a THROW), and the REALNESS of a block restarting real
-//! from a complex save (a REFUSAL: |Im D| > 1e-8).  Hands back each block's D, hermitised and promoted to complex.
-Outcome<std::vector<mat_t<dcmplx>>, RestartRefusal> CheckedBlockDensities(const SavedState&, const std::vector<StateBlock>& blocks);
+//! from a complex save (a REFUSAL: |Im D| above 1e-12 of the block's largest |D|).  Hands back each run block's D, hermitised, AT THE
+//! RUN BLOCK'S SCALAR: real on a real block (a complex save narrowed only past the realness check), complex on a complex one (a real save
+//! promoted exactly).  A real save restoring onto a real block is never promoted on the way.
+Outcome<std::vector<SavedMatrix>, RestartRefusal> CheckedBlockDensities(const SavedState&, const std::vector<StateBlock>& blocks);
 //! \brief THE RESTORED DENSITY THE RUN USES: \c CheckedBlockDensities' blocks, each times its run block's BZ weight, as the Hermitian
 //! block its run block works in (real on a real block, complex otherwise), keyed by the run block's \c Irrep -- so every client finds a
 //! block by WHAT it is, never by where it sits (V-BLOCKED-MATRIX step A; the position-indexed carries it replaces trusted block order).

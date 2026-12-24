@@ -249,16 +249,8 @@ Outcome<std::unique_ptr<StateView::sf_t>, BandFields::FieldRefusal> StateView::M
     for (size_t b=0;b<band.blocks.size();b++)
     {
         SavedBlock& sb=band.blocks[b];
-        const size_t n=sb.C.rows();
-        mat_t<dcmplx> D(n,n);
-        for (size_t a=0;a<n;a++) for (size_t c=0;c<n;c++) D(a,c)=dcmplx(0.0);
-        for (size_t i=0;i<sb.C.columns();i++)
-        {
-            const double w=(*weights)[b][i];
-            if (w==0.0) continue;
-            for (size_t a=0;a<n;a++) for (size_t c=0;c<n;c++) D(a,c)+=w*sb.C(a,i)*std::conj(sb.C(c,i));
-        }
-        sb.D=std::move(D);
+        const rvec_t& w=(*weights)[b];
+        sb.D=BandDensity(sb.C, w);   // at the saved orbitals' own scalar
     }
     CrystalParts::Restored r=I.crystal->restore(band);
     return O::Ok(BandFields::MakeChannelField(std::move(r.rho), r.up, r.down, channel));

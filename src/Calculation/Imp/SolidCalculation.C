@@ -2508,10 +2508,11 @@ double SolidCalculation::AdoptSavedOrbitals(const SavedState& state, const SCFPa
             throw std::logic_error("SolidCalculation::Adopt: saved block "+std::to_string(b)+" holds "+std::to_string(m)+" orbitals on an orthonormal "
                                    "frame of "+std::to_string(frame->GetOrthoDim()));
         const mat_t<dcmplx> V=frame->BackTransform(mat_t<dcmplx>(blazem::IdentityMatrix<dcmplx>(m)));
-        const mat_t<dcmplx> SC=mat_t<dcmplx>(S)*sb.C;
+        const mat_t<dcmplx> C=sb.C.As<dcmplx>();   // a crystal's adopted frame is complex (a TRIM block's real C promotes exactly)
+        const mat_t<dcmplx> SC=mat_t<dcmplx>(S)*C;
         rvec_t e(m), f(m);
         for (size_t i=0;i<m;i++) {e[i]=sb.eps.at(i); f[i]=sb.f.at(i);}
-        Block blk; blk.irrep=blocks[b].irrep; blk.C=sb.C; blk.Cprime=mat_t<dcmplx>(blazem::ctrans(V)*SC); blk.e=e; blk.f=f;
+        Block blk; blk.irrep=blocks[b].irrep; blk.C=C; blk.Cprime=mat_t<dcmplx>(blazem::ctrans(V)*SC); blk.e=e; blk.f=f;
         adopted.push_back(std::move(blk));
     }
     const double dfMax=Iterator()->AdoptConvergedOrbitals(adopted, params);
@@ -2699,7 +2700,7 @@ std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lM
 //! The channel's D in the run's orthonormal frame: V⁻¹ D V⁻† = V†(S D S)V (V†SV = 1), the D' the SCF's [F,D] reads.
 hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const LASolver<dcmplx>& frame)
 {
-    const mat_t<dcmplx> SDS(S*sb.D*S);
+    const mat_t<dcmplx> SDS(S*sb.D.As<dcmplx>()*S);
     hmat_t<dcmplx> h(SDS.rows());
     for (size_t i=0;i<h.rows();i++) for (size_t j=i;j<h.rows();j++) h(i,j)=SDS(i,j);
     return frame.Transform(h);
@@ -4372,7 +4373,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) S(a,b)=sb.S(a,b);
             frames.push_back(RunOrtho(opts).MakeSolver<dcmplx>());   // a saved block's S: no basis caches it
             frames.back()->SetBasisOverlap(S);
-            ctx.push_back({sb.D, sb.weight, frames.back().get(), FrameDensity(sb, S, *frames.back())});
+            ctx.push_back({sb.D.As<dcmplx>(), sb.weight, frames.back().get(), FrameDensity(sb, S, *frames.back())});
             occWeights.emplace_back(blk->GetIrrep(s), SCFAccelerators::TraceOf<dcmplx>(*ctx.back().Dframe));
             // THE NEAR-NULL DIRECTIONS (SolidCalculation::NearNullRow): the kNearNullDirections smallest eigenpairs of S ABOVE the run's
             // eigenvalue drop floor (policy::NearNullDirections, EigenDropFloor): a direction an Eigen / SVD ortho dropped carries no level.
