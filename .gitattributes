@@ -20,3 +20,7 @@
 # merge (three times on 2026-11-12).  `union` keeps both sides' appended lines; it would only
 # interleave text if two branches edited the SAME existing lines, which a history file never sees.
 doc/Records/*History*.md merge=union
+
+# Bundled third-party files, byte for byte as published (third_party/*/README.md records their hashes).
+third_party/mathjax/es5/tex-svg.js -text -diff linguist-vendored
+third_party/mathjax/LICENSE        -text linguist-vendored
