@@ -28,7 +28,7 @@ operations \f$g\f$ that leave \f$\hat H\f$ unchanged, \f$g\hat H g^{-1}=\hat H\f
 \f$O(3)\f$; for water it is \f$C_{2v}\f$; for a crystal it is (at least) the group of lattice translations
 \f$T\f$.  Because \f$\hat H\f$ commutes with every \f$g\in G\f$, \f$\hat H\f$ is **block-diagonal** in a basis
 whose functions are sorted by irrep: a matrix element \f$\langle\phi|\hat H|\psi\rangle\f$ vanishes unless
-\f$\phi\f$ and \f$\psi\f$ transform as the same irrep \f$\Gamma\f$ (and the same row of it).  Written out,
+\f$\phi\f$ and \f$\psi\f$ transform as the same irrep \f$\Gamma\f$ (and the same \ref bst_row "row" of it).  Written out,
 
 \f[
    \hat H \;=\; \bigoplus_{\Gamma\in\hat G}\; \hat H_\Gamma ,
@@ -324,6 +324,12 @@ back the whole classification.
 - <b>\f$O(3)\f$</b> -- the full rotation-reflection group of three-space about a point; the free atom's \f$G\f$.
 - **Orbit** -- the set of images of a site (or function) under all operations of \f$G\f$.
 - **Role** -- orbital versus fit; the faces a basis implements.
+- \anchor bst_row <b>Row of an irrep</b> -- one member of a set of partner functions.  An irrep of dimension \f$d\f$ has \f$d\f$
+  partners that the group mixes among themselves, \f$g\,\phi_i=\sum_j\phi_j\,D_{ji}(g)\f$; a function that transforms like
+  \f$\phi_i\f$ belongs to row \f$i\f$.  For \f$l=1\f$ the rows are \f$p_x,p_y,p_z\f$ (or \f$m=-1,0,1\f$):
+  \f$\langle 2p_x|\hat H|3p_y\rangle=0\f$, while \f$\langle 2p_x|\hat H|3p_x\rangle\f$ is in general not zero and is the same
+  number for all three rows, so \f$\hat H\f$ has \f$d\f$ identical blocks and one of them is solved.  Both sets of partners must
+  use the same matrices \f$D(g)\f$ (the same axes).  A one-dimensional irrep has one row.
 - **SALC** -- symmetry-adapted linear combination; the result of inducing site-local AOs up to the point group.
 - **Seed / analytic seed** -- the elementary function type an engine integrates, before symmetry adaptation.
 - <b>Semidirect product \f$T\rtimes P\f$</b> -- the space group: translations (normal) with the point group
