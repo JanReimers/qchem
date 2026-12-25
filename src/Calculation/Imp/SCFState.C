@@ -33,6 +33,13 @@ std::vector<double> StdVector(const rvec_t& v)
     for (size_t i=0;i<v.size();i++) r[i]=v[i];
     return r;
 }
+//! A fingerprint entry is a flat list: \a M row by row.
+std::vector<double> RowMajor(const rmat_t& M)
+{
+    std::vector<double> r;
+    for (size_t i=0;i<M.rows();i++) for (size_t j=0;j<M.columns();j++) r.push_back(M(i,j));
+    return r;
+}
 } //anonymous namespace
 
 //---------------------------------------------------------------------------------------------------
@@ -43,12 +50,16 @@ std::string ComponentConvention(bool libcint, bool spherical)
     return !spherical ? "pg-cartesian" : libcint ? "libcint-spherical" : "pg-spherical";
 }
 
-void AddStructure(StateFingerprint& fp, const Structure& st)
+void AddStructure(StateFingerprint& fp, const StateSource& g)
 {
-    std::vector<double> Z, R;
-    st.ForEachSite([&](int z, const rvec3_t& r, bool){ Z.push_back(z); R.push_back(r.x); R.push_back(r.y); R.push_back(r.z); });
-    fp.refuseNum["structure.Z"]=Z;
-    fp.warmNum["structure.positions"]=R;      // WARM: a geometry step carries D (the basis centres follow)
+    fp.refuseNum["structure.Z"]=StdVector(g.ReadRealVector("Z"));
+    fp.warmNum["structure.positions"]=RowMajor(g.ReadRealMatrix("positions"));      // WARM: a geometry step carries D (the basis centres follow)
+    if (g.Has("cell")) fp.refuseNum["structure.cell"]=RowMajor(g.ReadRealMatrix("cell"));   // a_1, a_2, a_3: the saved D is a matrix over THIS cell's functions
+    if (g.Has("kMesh"))                                      // ...at the k of THIS mesh
+    {
+        const std::vector<std::int64_t> N=g.ReadInt("kMesh");
+        fp.refuseNum["lattice.kMesh"]=std::vector<double>(N.begin(), N.end());
+    }
 }
 
 static std::string SpinGroupName(SpinGroup g) {return g==SpinGroup::Polarized ? "Polarized" : "UnPolarized";}
@@ -368,7 +379,7 @@ SavedMatrix BandDensity(const SavedMatrix& C, const rvec_t& w)
 }
 
 //---------------------------------------------------------------------------------------------------
-//  THE BLOCK MATRICES (shared by the writer, the snapshot and the carry)
+//  THE BLOCK MATRICES (the electron count's and the snapshot's)
 //---------------------------------------------------------------------------------------------------
 namespace
 {
@@ -613,7 +624,7 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
 }
 
 //---------------------------------------------------------------------------------------------------
-//  SNAPSHOT, CARRY, RESTORE CHECKS
+//  SNAPSHOT, RESTORE CHECKS
 //---------------------------------------------------------------------------------------------------
 namespace
 {
@@ -633,7 +644,6 @@ template <class BlockDOf> SavedState Snapshot(const std::vector<StateBlock>& blo
         sb.real  =r.real!=nullptr;
         sb.extras=r.extras;
         sb.D     =blockD(b, r);
-        sb.S     =BlockOverlap(r);
         st.blocks.push_back(std::move(sb));
     }
     return st;
@@ -695,35 +705,6 @@ size_t SavedIndexFor(const SavedState& st, const std::vector<StateBlock>& blocks
                            +", irrep '"+blocks[b].Label()+"') -- the fingerprint should have refused");
 }
 
-SavedState WithOverlaps(SavedState st, const std::vector<StateBlock>& blocks)
-{
-    if (st.blocks.size()!=blocks.size())
-        throw std::logic_error("WithOverlaps: "+std::to_string(st.blocks.size())+" saved blocks for "+std::to_string(blocks.size())+" basis blocks");
-    for (size_t b=0;b<blocks.size();b++)
-    {
-        SavedBlock& sb=st.blocks[SavedIndexFor(st, blocks, b)];
-        if (sb.D.rows()!=blocks[b].n())
-            throw std::logic_error("WithOverlaps: saved block "+std::to_string(b)+" is "+std::to_string(sb.D.rows())
-                                   +" functions, the basis block "+std::to_string(blocks[b].n()));
-        sb.S=BlockOverlap(blocks[b]);
-    }
-    return st;
-}
-
-void CarryToMovedAtoms(SavedState& carry, const std::vector<StateBlock>& blocks)
-{
-    if (blocks.size()!=carry.blocks.size())
-        throw std::logic_error("CarryToMovedAtoms: the carry has "+std::to_string(carry.blocks.size())+" blocks, the basis "+std::to_string(blocks.size()));
-    for (size_t b=0;b<blocks.size();b++)
-    {
-        SavedBlock& sb=carry.blocks[SavedIndexFor(carry, blocks, b)];
-        if (sb.D.rows()!=blocks[b].n())
-            throw std::logic_error("CarryToMovedAtoms: block "+std::to_string(b)+" has "+std::to_string(sb.D.rows())+" functions, the basis "
-                                   +std::to_string(blocks[b].n()));
-        sb.S=BlockOverlap(blocks[b]);   // D stays: its AO coefficients follow their atoms
-    }
-}
-
 double Electrons(const SavedState& st, const std::vector<StateBlock>& blocks)
 {
     if (blocks.size()!=st.blocks.size()) throw std::logic_error("SCFState::Electrons: the block counts differ");
@@ -752,8 +733,8 @@ Outcome<std::vector<SavedMatrix>, RestartRefusal> CheckedBlockDensities(const Sa
         const StateBlock& r=blocks[b];
         const SavedBlock& sb=st.blocks[SavedIndexFor(st, blocks, b)];
         const size_t n=r.n();
-        if (sb.D.rows()!=n || sb.D.columns()!=n || sb.ms!=int(r.irrep.ms))
-            throw std::logic_error("SCFState restore: block "+std::to_string(b)+" does not match this run's -- the fingerprint should have refused");
+        if (sb.D.rows()!=n || sb.D.columns()!=n || sb.ms!=int(r.irrep.ms) || !SameK(sb.extras, r.extras))
+            throw std::logic_error("SCFState restore: block "+std::to_string(b)+" does not match this run's (its size, spin or k) -- the fingerprint should have refused");
         if (!r.real)   // a complex run block: the saved D hermitised, a real save promoted exactly (widening is always exact)
         {
             const mat_t<dcmplx> S=sb.D.As<dcmplx>();

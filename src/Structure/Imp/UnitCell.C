@@ -7,6 +7,7 @@ import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Structure;      // Atom (AddAtom inserts atoms given in fractional coordinates)
 import qchem.Vector3D;       // norm(rvec3_t)
+import qchem.Blaze;          // Save: the matrix it writes
 import qchem.Ewald;          // EwaldEnergy (IonIonEnergy: a periodic cell's ion-ion sum)
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect (MakeSymmetry)
 import qchem.Reporting;      // the uniform grid's fields, one level into the caller's report scope (inert when no run is open)
@@ -403,6 +404,15 @@ Symmetry::Lattice_3D::SpaceGroup UnitCell::DetectSpaceGroup(double tolLength) co
 {
     const double angle=tolLength/std::max(1.0, GetMaximumCellEdge());
     return DetectClosed(*this, Symmetry::GroupTolerance{.length=tolLength, .angle=angle}).first;
+}
+
+void UnitCell::Save(StateSink& s) const
+{
+    Structure::Save(s);
+    const Matrix3D<double> A=GetCellMatrix();   // 1-based; its COLUMNS are the lattice vectors
+    rmat_t rows(3,3);
+    for (size_t i=0;i<3;i++) for (size_t x=0;x<3;x++) rows(i,x)=A(x+1,i+1);
+    s.Write("cell", rows);
 }
 
 std::ostream& UnitCell::Write(std::ostream& os) const

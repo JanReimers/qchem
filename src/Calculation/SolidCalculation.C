@@ -868,8 +868,10 @@ private:
     void                    RecordState(StateRecord&, std::optional<Smearing> smearing) const override;   //!< the base's keys + the solid's (\c AddSolidKeys)
     std::string             StateKind() const override {return "solid";}
     const Structure&        StateStructure() const [[clang::lifetimebound]] override;
+    void                    SaveStructure(StateSink&) const override;   //!< the LATTICE: the atoms, the cell and the k divisions
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return RunOptions{}.label;}   //!< the solid's default label ("gpw") is its name
+    void ComposeRestored(BlockedMatrix& D) const override;   //!< the magnetic group's spin pairs projected (\c ProjectSpinPairs)
     void AddBlockIdentity(StateBlock& b) const override;   //!< its k and BZ weight (\c SolidBlockIdentity)
     StateSummary            MakeStateSummary() const override;
     FingerprintMigration    StateMigration() const override {return MigrateSolidFingerprint;}
@@ -947,7 +949,7 @@ private:
     //! moves (a pilot round's re-convergence rebuilds both: the next round makes its own).
     struct FixedDPoint
     {
-        SavedState state;                                     //!< the D and each block's overlap on the run's basis (\c FixedD)
+        SavedState state;                                     //!< the D (\c FixedD); its overlaps are the run's basis's
         std::unique_ptr<qchem::ChargeDensity::cDM_CD> run;    //!< its density on the run's basis (\c RestoreDensity), never null
         //! The run's Hamiltonian at this D, sampled ONCE (CleanCode D-TERMS-OMIT-HF step 3c): every comparison's first operand, so two
         //! comparisons' ΔH share it (the climbs' ΔH − ΔH) and the run's term blocks are built once per point, not once per comparison.

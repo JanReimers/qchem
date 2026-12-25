@@ -840,6 +840,7 @@ namespace qchem {
         SiteRange Sites() const;
         void ForEachSite(const std::function<void(int Z, const rvec3_t& R, bool spinFlip)>& f) const;
         virtual size_t GetAtomIndex(const rvec3_t&, double tol=0.0) const;
+        virtual void Save(StateSink& s) const;
         void MoveSites(const std::vector<rvec3_t>& R);
         void AddNetCharges(const std::function<double(int Z)>& extraChargeOf);
     protected:

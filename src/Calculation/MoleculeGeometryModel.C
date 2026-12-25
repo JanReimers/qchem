@@ -23,7 +23,7 @@ class MoleculeGeometryModel : public virtual GeometryModel
 {
 public:
     //! \a carry: how a carried density reaches each new point's basis (\c tDM_CD::MoveOnto; AO coefficients by default, the measured best
-    //! first iterate of a step, the table at \c CarryToMovedAtoms).
+    //! first iterate of a step, the table at \c CarryRule in qchem.SCFState).
     explicit MoleculeGeometryModel(std::shared_ptr<const MoleculeSetup> setup, CarryRule carry=CarryRule::AO);
     PESGeometry Reference()   const override;
     bool        FollowsCell() const override {return false;}

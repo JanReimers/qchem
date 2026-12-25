@@ -65,15 +65,10 @@ void ProjectPair(const Imp& imp, const Rep& rep, tBlockedMatrix<T>& D, const Irr
 } //anonymous namespace
 
 //---------------------------------------------------------------------------------------------------
-void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& M, const BasisSet::Complex_BS& bs, SpinGroup g, const RunIdentity& id)
+void AddSolidKeys(StateFingerprint& fp, const BasisSet::Complex_BS& bs, SpinGroup g, const RunIdentity& id)
 {
     const std::vector<StateBlock> blocks=SolidStateBlocks(bs, g);
-    // ---- REFUSE: the saved D is a matrix over these functions, at these k (the structure, electron and block keys are the base's) ----
-    {
-        std::vector<double> A;                                   // rows = a_1, a_2, a_3 (Matrix3D is 1-based)
-        for (size_t col=1;col<=3;col++) for (size_t row=1;row<=3;row++) A.push_back(M(row,col));
-        fp.refuseNum["structure.cell"]=A;
-    }
+    // ---- REFUSE: the saved D is a matrix over these functions, at these k (the structure -- its cell and k mesh included -- electron and block keys are the base's) ----
     {
         // Canonical (sorted) so listing the same species in another order is not a "different run".
         std::vector<std::pair<std::string,int>> sp=id.species;
@@ -153,6 +148,8 @@ StateFingerprint MigrateSolidFingerprint(StateFingerprint s, const StateFingerpr
 {
     // The block irrep labels (qchem-state 2.0, 2026-11-09): a 1.x state has none; its blocks are already identified by k, ms and n.
     if (!s.refuseStr.count("blocks.irrep") && now.refuseStr.count("blocks.irrep")) s.refuseStr["blocks.irrep"]=now.refuseStr.at("blocks.irrep");
+    // The k divisions (2026-12-25): a state without them was judged by its blocks' k and weights, which still are; the run's stand in.
+    if (!s.refuseNum.count("lattice.kMesh") && now.refuseNum.count("lattice.kMesh")) s.refuseNum["lattice.kMesh"]=now.refuseNum.at("lattice.kMesh");
     for (const char* k : {"structure.positions", "basis.shellCenters"})
         if (auto it=s.refuseNum.find(k); it!=s.refuseNum.end()) { s.warmNum[k]=std::move(it->second); s.refuseNum.erase(it); }
     if (auto it=s.refuseStr.find("functional"); it!=s.refuseStr.end()) { s.warmStr["functional"]=std::move(it->second); s.refuseStr.erase(it); }
@@ -238,30 +235,13 @@ Outcome<SavedState, RestartRefusal> ReadSolidState(const std::string& path)
 Outcome<std::unique_ptr<ChargeDensity::cDM_CD>, RestartRefusal>
 RestoreDensity(const SavedState& st, const BasisSet::Complex_BS& bs, SpinGroup g, const ChargeDensity::DensityMaker& maker)
 {
-    using O=Outcome<std::unique_ptr<ChargeDensity::cDM_CD>, RestartRefusal>;
-    using namespace ChargeDensity;
-    const std::vector<StateBlock> refs=SolidStateBlocks(bs, g);
-    // Pass 1: every block's weighted D, as saved -- the shared checks (counts, sizes, spins, realness), keyed by irrep; then the solid's k.
-    auto checked=CheckedBlockedDensity(st, refs);
-    if (!checked) return O::Fail(checked.Error());
-    BlockedMatrix D=checked.TakeValue();
-    for (size_t b=0;b<refs.size();b++)
-    {
-        const StateBlock& r=refs[b];
-        const SavedBlock& sb=st.blocks[SavedIndexFor(st, refs, b)];
-        const auto sk=sb.extras.find("k");
-        if (sk==sb.extras.end() || !Same3(sk->second, r.extras.at("k")))
-            throw std::logic_error("RestoreDensity: block "+std::to_string(b)+" is not at this run's k -- the fingerprint should have refused");
-    }
-    // Pass 2: THE DENSITY THE RUN USED.  A polarized run's density is the Shubnikov PAIR projection of each block's
+    // THE DENSITY THE RUN USED.  A polarized run's density is the Shubnikov PAIR projection of each block's
     // (D_up, D_dn) (tBlocked_WF::MakeChargeDensity, 3b2a163a), but the file holds the ORBITALS' D (Sigma f c c^dag).  At a
     // converged imposed state the two agree (beta-MnO2 A1AFM r015: E[D_saved] reproduced the saved E(internal) to 1e-10 with
     // and without this), so this is the contract, not a measured repair: the restored density is the projected one, as every
     // later density is.  A block's twin is the SAME spatial irrep at the other spin (found by key, not at b + N).  A no-op without
     // a magnetic group.
-    ProjectSpinPairs(D, bs, g);
-    return O::Ok(std::unique_ptr<cDM_CD>(DensityOnBlocks<dcmplx>(D, refs, bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr,
-                                                                 maker, "RestoreDensity")));
+    return RestoredDensity<dcmplx>(st, SolidStateBlocks(bs, g), bs, maker, "RestoreDensity", [&](BlockedMatrix& D){ ProjectSpinPairs(D, bs, g); });
 }
 
 } //namespace qchem

@@ -338,12 +338,8 @@ struct SolidCalculation::Imp
     // Cheap to build, so that is correct -- unlike the Hamiltonian, which was only ever rebuilt because of the old `delete`.
     // rho(r) and m(r) of the stage are the base's (tCalculation::KeepStageDensity in IterateStage; StageDensity, ReleaseStageDensity).
     SCFAccelerators::Type                       stageAccel = SCFAccelerators::Type::DIIS;  //!< the CURRENT stage's, RESOLVED (banner, [F,D]); as ASKED: the base's AskedAccelerator
-    //! The D \c PrepareRestart restored (after the judge's carry), kept for a fixed-D audit BEFORE the first iteration (\c ToleranceAudit):
-    //! no wave function exists yet to snapshot.  Read by \c FixedD, and by \c EnterStage's rebuild of a restored stage 0 (\c graphStartRestore);
-    //! empty for a fresh run.
-    std::optional<SavedState>                   restoredD;
     //! THE STANDING GRAPH'S START (\c RebuildFromGraphStart returns to it while nothing has iterated): the SEED; the RESTORED state
-    //! \c restoredD (\c PrepareRestart, or a stage 0 rebuilt from it), exact or warm (\c graphStartExact); or a CARRIED density, consumed
+    //! (\c RestoredState; \c PrepareRestart, or a stage 0 rebuilt from it), exact or warm (\c graphStartExact); or a CARRIED density, consumed
     //! by its iterator, so there is no start to return to.  (A restored stage 0 used to re-seed: OpenWork §3H, closed by this.)
     enum class GraphStart { Seed, Restored, Carried };
     GraphStart                                  graphStart = GraphStart::Seed;
@@ -1848,12 +1844,10 @@ void SolidCalculation::RebuildFromGraphStart(const SCFStage& stage)
         case Imp::GraphStart::Restored:
         {
             const bool exact=itsImp->graphStartExact;
-            auto cd=RestoreDensity(*itsImp->restoredD, *BasisView(), itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized,
-                                   itsImp->setup->densityMaker);
-            if (!cd) throw std::logic_error("SolidCalculation::RebuildFromGraphStart: the restored state no longer restores onto this run's basis: "+cd.Error().details);
+            ReturnToRestoredStart();
             itsImp->accOpts.ladderStartOnGDM = RestoredStartOnGDM(itsImp->graphStartSameGeometry, stage.params.SmearingkT);   // the restore's rule again
             BuildStage("schedule stage 0: the restored state again, on the stage's own settings", stage.accelerator, stage.recipe,
-                       cd.TakeValue(), stage.params, exact);
+                       TakeRestoredStart(), stage.params, exact);
             itsImp->accOpts.ladderStartOnGDM = itsImp->setup->accParams.ladderStartOnGDM;
             return;
         }
@@ -2270,11 +2264,12 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
     // The run's OWN policy table, resolved from its stated spec (not the process's installed one, which a later run may have replaced).
     for (const Deviation& d : RunPolicy(o.solid.policy).Deviations())
         if (d.movesState) id.policy[d.knob]=d.value;
-    AddSolidKeys(r.fp, itsImp->lat->GetUnitCell().GetCellMatrix(), *BasisView(), StateSpin(), id);
+    AddSolidKeys(r.fp, *BasisView(), StateSpin(), id);
     r.fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* / gpw.* entries judge its effect; SizedBySavedState reads it
 }
 
 const Structure& SolidCalculation::StateStructure() const {return *itsImp->st;}
+void SolidCalculation::SaveStructure(StateSink& s) const {itsImp->lat->Save(s);}
 
 std::string SolidCalculation::StateFunctional() const   // the model's name, plus a non-default LDA correlation (older states keep their string)
 {
@@ -2282,6 +2277,7 @@ std::string SolidCalculation::StateFunctional() const   // the model's name, plu
     const bool pz=o.ldaCorrelation==qchem::Hamiltonian::LDACorrelation::PZ81;
     return qchem::Hamiltonian::Name(*o.model)+(pz ? " ("+qchem::Hamiltonian::Name(*o.ldaCorrelation)+")" : std::string());
 }   // the model's name, LDA or PADE (it was the PP set's functional)
+void SolidCalculation::ComposeRestored(BlockedMatrix& D) const {ProjectSpinPairs(D, *BasisView(), StateSpin());}
 void SolidCalculation::AddBlockIdentity(StateBlock& b) const {SolidBlockIdentity(b);}   // the base's walk (StateBlocks), the solid's k and weight
 StateSummary SolidCalculation::MakeStateSummary() const
 {
@@ -2405,29 +2401,20 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
         const Lattice_3D& reference=setup->lattice;
         auto mol=setup->mol;
         c->BuildPoint(std::move(setup), reference, std::move(mol));
-        // Judged against the BUILT blocks (k, weight, size), not against a re-derivation of what they would be: the base's judgement
-        // (Calculation::JudgeRestart -- the comparison, the Löwdin carry at moved atoms, the EXACT RESUME / WARM START lines).
-        auto judged=c->JudgeRestart(state, params.SmearingFunction(), tag);
+        // Judged against the BUILT blocks (k, weight, size), not against a re-derivation of what they would be: the base's restore core
+        // (tCalculation::RestoreStart -- the comparison, the EXACT RESUME / WARM START lines, the density, the saved GDM history).
+        auto judged=c->RestoreStart(std::move(state), params, tag, path);
         if (!judged) return judged.Error();
         // THE RESTORED START'S RUNG (the one rule, CalculationImp::RestoredStartOnGDM): for THIS stage only -- reset after BuildRun below.
         c->itsImp->accOpts.ladderStartOnGDM = RestoredStartOnGDM(!judged->moved, params.SmearingkT);
-        auto cd=RestoreDensity(state, *c->BasisView(), c->itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized, c->itsImp->setup->densityMaker);
-        if (!cd)
-        {
-            std::cout<<tag<<"REFUSED ("<<path<<"): "<<cd.Error().details<<std::endl;
-            return cd.Error();
-        }
         const bool exact=judged->exact;
-        c->ArmStartHistory(state, *judged);   // the saved GDM history, offered to the first restored stage's accelerator (MakeAccelerator)
-        c->RecordRestart(*judged);
-        c->itsImp->restoredD=state;
-        c->BuildRun(cd.TakeValue(), params, accel, recipe, /*restored*/true, exact, adopt);
+        c->BuildRun(c->TakeRestoredStart(), params, accel, recipe, /*restored*/true, exact, adopt);
         c->itsImp->graphStart=Imp::GraphStart::Restored;   // the standing graph's start: a stage 0 it does not stand for rebuilds from this restore
         c->itsImp->graphStartExact=exact;
         c->itsImp->graphStartSameGeometry=!judged->moved;
         // The restored stage's accelerator is BUILT (BuildRun consumed the GDM-rung start); later stages on this calculation start as asked.
         c->itsImp->accOpts.ladderStartOnGDM=c->itsImp->setup->accParams.ladderStartOnGDM;
-        if (exact && !adopt) c->itsImp->resumedFrom=state.summary.energy;   // the first Converge reports the resumed energy beside it
+        if (exact && !adopt) c->itsImp->resumedFrom=c->RestoredState()->summary.energy;   // the first Converge reports the resumed energy beside it
         return std::nullopt;
     });
     using O=Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>;
@@ -2548,35 +2535,28 @@ SolidCalculation::ViewState(const std::string& path, std::shared_ptr<const Solid
         const Lattice_3D& reference=setup->lattice;
         auto mol=setup->mol;
         c->BuildPoint(std::move(setup), reference, std::move(mol));   // the basis the run used; BuildRun (the Hamiltonian) is never called
-        auto judged=c->JudgeView(saved);
-        if (!judged) return judged.Error();
-        auto cd=RestoreDensity(saved, *c->BasisView(), c->StateSpin(), c->itsImp->setup->densityMaker);
-        if (!cd) return cd.Error();
+        auto parts=c->MakeViewParts(saved);
+        if (!parts) return parts.Error();
+        ViewParts v=parts.TakeValue();
         // THE CRYSTAL PARTS (the view's level and band fields, qchem.BandFields): a density of any weighted D on this basis is rebuilt as rho
         // is, through the owner's density maker.  The owner lives as long as the view (it holds it), so the restorer may point at it.
-        using Restored=StateView::CrystalParts::Restored;
-        auto channels=[](std::unique_ptr<const qchem::ChargeDensity::cDM_CD> rho)
-        {
-            Restored r;
-            r.up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
-            r.down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
-            if (!r.up || !r.down) r.up=r.down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
-            r.rho=std::move(rho);
-            return r;
-        };
         const SolidCalculation* owner=c.get();
         StateView::CrystalParts crystal{
-            .restore=[owner, channels](const SavedState& st)
+            .restore=[owner](const SavedState& st)
             {
-                auto b=RestoreDensity(st, *owner->BasisView(), owner->StateSpin(), owner->itsImp->setup->densityMaker);
+                auto b=owner->RestoreDensity(st);
                 if (!b) throw std::logic_error("SolidCalculation::ViewState: a band D does not fit the view's own basis: "+b.Error().details);
-                return channels(b.TakeValue());
+                std::unique_ptr<const cd_t> rho=b.TakeValue();
+                StateView::CrystalParts::Restored r;
+                r.up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
+                r.down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
+                if (!r.up || !r.down) r.up=r.down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
+                r.rho=std::move(rho);
+                return r;
             },
             .probe=PhaseProbe(c->itsImp->lat->GetUnitCell()),
             .mergeTol=c->itsImp->setup->opts.scf.MergeTol};
-        Restored rho=channels(cd.TakeValue());
-        std::vector<StateBlock> blocks=c->StateBlocks(false);
-        view=std::make_unique<StateView>(std::move(c), std::move(saved), judged.TakeValue(), std::move(blocks), std::move(rho.rho), rho.up, rho.down,
+        view=std::make_unique<StateView>(std::move(c), std::move(saved), std::move(v.judged), std::move(v.blocks), std::move(v.rho), v.up, v.down,
                                          std::move(crystal));
         return std::nullopt;
     });
@@ -3889,8 +3869,7 @@ void SolidCalculation::RunRasterPilot(const SCFParams& params)
         TearDownGraph(); itsImp->hubbardHandle.reset(); itsImp->ec.reset();
         AdoptBasis(nullptr);
         BuildPoint(std::move(sized), lat, mol);
-        const SpinGroup g=itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
-        auto cd=RestoreDensity(st, *BasisView(), g, itsImp->setup->densityMaker);
+        auto cd=RestoreDensity(st);
         if (!cd) throw std::logic_error("SolidCalculation::CalibrateRasters: the audited D does not restore onto the raised rasters: "+cd.Error().details);
         itsImp->accOpts.ladderStartOnGDM = RestoredStartOnGDM(/*sameGeometry: the pilot raised rasters, no atom moved*/true, params.SmearingkT);
         const bool pilotStated = asked!=AskedAccelerator();   // the Ladder above is the pilot's, not the caller's (the recipe's report says so)
@@ -4018,10 +3997,9 @@ SolidCalculation::ToleranceAudit(const BasisSet::Gaussian::GPWTolerances& refere
 
 SavedState SolidCalculation::FixedD() const
 {
-    const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
     const bool iterated = Iterator() && Iterator()->GetIterationCount()>0;   // a built stage's wave function holds no orbitals before its first step
     if (const auto* wf=iterated ? Iterator()->GetWaveFunction() : nullptr) return SnapshotState(*BasisView(), *wf);
-    if (itsImp->restoredD) return WithOverlaps(*itsImp->restoredD, SolidStateBlocks(*BasisView(), g));
+    if (RestoredState()) return *RestoredState();
     throw std::logic_error("SolidCalculation: no D yet (a fixed-D audit runs on the last iterate, or on a state PrepareRestart restored)");
 }
 
@@ -4067,9 +4045,8 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     const auto* wf=Iterator() ? Iterator()->GetWaveFunction() : nullptr;
     if (!wf) throw std::logic_error("SolidCalculation::AuditXCSampler: no wave function yet (the audit runs on a converged D)");
     const bool pol=S.Polarized();
-    const SpinGroup g = pol ? SpinGroup::Polarized : SpinGroup::UnPolarized;
     const SavedState st=SnapshotState(*BasisView(), *wf);
-    auto cdo=RestoreDensity(st, *BasisView(), g, S.densityMaker);
+    auto cdo=RestoreDensity(st);
     if (!cdo) throw std::logic_error("SolidCalculation::AuditXCSampler: the converged D does not restore onto its own basis");
     const qchem::ChargeDensity::cDM_CD* d=cdo->get();
     // The run's own raster and the sampler the XC term builds on it (the plane-wave fit on L0, the raster pair route).
@@ -4195,7 +4172,7 @@ SolidCalculation::FixedDPoint SolidCalculation::MakeFixedDPoint() const
 {
     const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
     FixedDPoint p{FixedD(), nullptr, std::nullopt, {}};
-    auto cd=RestoreDensity(p.state, *BasisView(), g, itsImp->setup->densityMaker);
+    auto cd=RestoreDensity(p.state);
     if (!cd) throw std::logic_error("SolidCalculation: the fixed D does not restore onto the run's own basis: "+cd.Error().details);
     p.run=cd.TakeValue();
     // The run's side of every comparison at this point, sampled once: its terms (ΔH's first operand) and its whole H per channel.
@@ -4333,7 +4310,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
                                                  {.xcQuadrature = ptsRef.quadrature, .hubbardSet = eggBox ? nullptr : itsImp->HubbardSetFor(itsImp->hubbard)},
                                                  PointDispersion(S, latRef)).hamiltonian;   // a fixed-D reference reads no +U handle
     }
-    auto cdRef=RestoreDensity(st, *bsRef, g, itsImp->setup->densityMaker);
+    auto cdRef=qchem::RestoreDensity(st, *bsRef, g, itsImp->setup->densityMaker);
     if (!cdRef) throw std::logic_error("GridAudit: the converged D does not restore onto the reference basis: "+cdRef.Error().details);
     if (!at.run || !at.runTerms) throw std::logic_error("GridAudit: the fixed-D point carries no density (or no sample) on the run's basis");
     const qchem::ChargeDensity::cDM_CD* dRef=cdRef->get();
@@ -4353,7 +4330,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     bsRef->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>*) {refReal.push_back(std::is_same_v<U,double>);});
     if (refReal.size()!=BasisView()->GetNumIBS()) throw std::logic_error("GridAudit: the reference basis has another block count");
     // Each channel's context (the snapshot's canonical block order: spin irreps outer, basis blocks inner, as the samples'): the saved
-    // D and its BZ weight, the run's frame on the saved S, D in that frame, and S's near-null directions for the conditioning reading.
+    // D and its BZ weight, the run's frame on its S, D in that frame, and S's near-null directions for the conditioning reading.
     struct NearNullChannel { std::string spin; size_t block=0; std::vector<size_t> k; rvec_t lambda; mat_t<dcmplx> U; };
     std::vector<qchem::Hamiltonian::ΔH<dcmplx>::ChannelContext> ctx;
     std::vector<std::unique_ptr<LASolver<dcmplx>>> frames;
@@ -4361,16 +4338,18 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     std::vector<mat_t<dcmplx>> directions;
     std::vector<std::pair<Irrep,double>> occWeights;   // each channel's irrep and Tr D': the per-occupied reading's weights (BlockShare)
     size_t channel=0;
+    const std::vector<StateBlock> runBlocks=StateBlocks(false);   // the channels' own order: spin irreps outer, basis blocks inner
     for (Spin s : SpinIrreps(g))
         BasisView()->ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>* blk)
         {
             if (refReal[i]!=std::is_same_v<U,double>) throw std::logic_error("GridAudit: block "+std::to_string(i)+" is real on one basis and complex on the other");
             if (channel>=st.blocks.size() || st.blocks[channel].ms!=int(s)) throw std::logic_error("GridAudit: the snapshot's block order is not the audit's");
             const SavedBlock& sb=st.blocks[channel];
-            const size_t n=sb.S.rows();
+            const ReadOnly<hmat_t<U>> own=runBlocks[channel].template Overlap<U>();   // the run's basis's S, widened
+            const size_t n=own.Ref().rows();
             hmat_t<dcmplx> S(n);
-            for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) S(a,b)=sb.S(a,b);
-            frames.push_back(RunOrtho(opts).MakeSolver<dcmplx>());   // a saved block's S: no basis caches it
+            for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) S(a,b)=dcmplx(own.Ref()(a,b));
+            frames.push_back(RunOrtho(opts).MakeSolver<dcmplx>());
             frames.back()->SetBasisOverlap(S);
             ctx.push_back({sb.D.As<dcmplx>(), sb.weight, frames.back().get(), FrameDensity(sb, S, *frames.back())});
             occWeights.emplace_back(blk->GetIrrep(s), SCFAccelerators::TraceOf<dcmplx>(*ctx.back().Dframe));
@@ -5067,8 +5046,7 @@ rmat3d_t SolidCalculation::ForceVirial() const
 }
 std::unique_ptr<ChargeDensity::cDM_CD> SolidCalculation::ForceDensityAt(const SavedState& state) const
 {
-    const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
-    auto cd=RestoreDensity(state, *BasisView(), g, itsImp->setup->densityMaker);
+    auto cd=RestoreDensity(state);
     if (!cd) throw std::logic_error("SolidCalculation::ForceDensityAt: the stated D does not restore onto the run's basis: "+cd.Error().details);
     return cd.TakeValue();
 }
@@ -5088,11 +5066,10 @@ Hamiltonian::TermEnergyValues SolidCalculation::FrozenTermEnergiesAt(const UnitC
     }
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->BuildPoint(itsImp->setup, lat, mol);
-    const SpinGroup g=c->itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
-    auto seed=RestoreDensity(D, *c->BasisView(), g, c->itsImp->setup->densityMaker);
+    auto seed=c->RestoreDensity(D);
     if (!seed) throw std::logic_error("SolidCalculation::FrozenTermEnergiesAt: the density does not fit the point: "+seed.Error().details);
     c->BuildRun(seed.TakeValue(), SCFParams{}, SCFAccelerators::Type::Auto, SCFRecipe::Auto, /*restored*/false, /*exactResume*/false);   // the Hamiltonian
-    auto cd=RestoreDensity(D, *c->BasisView(), g, c->itsImp->setup->densityMaker);
+    auto cd=c->RestoreDensity(D);
     if (!cd) throw std::logic_error("SolidCalculation::FrozenTermEnergiesAt: the density does not fit the point: "+cd.Error().details);
     return c->Ham()->RefreshFor(c->BasisView(), cd->get()).MakeTermEnergyValues();
 }
@@ -5355,7 +5332,7 @@ Outcome<std::unique_ptr<SolidCalculation::sf_t>, SolidCalculation::FieldRefusal>
     if (!weights) return O::Fail(weights.Error());
     // THE DENSITY: every block's weighted D through the run's own density maker -- the same k weights, symmetry average and spin-pair
     // projection as rho, so the band density of every occupied band of an insulator IS rho.
-    auto cd=RestoreDensity(SnapshotState(blocks, "solid", *weights), *BasisView(), StateSpin(), itsImp->setup->densityMaker);
+    auto cd=RestoreDensity(SnapshotState(blocks, "solid", *weights));
     if (!cd) throw std::logic_error("SolidCalculation::MakeBandDensity: the band D does not fit this run's basis: "+cd.Error().details);
     std::unique_ptr<const ChargeDensity::cDM_CD> owned=cd.TakeValue();
     const ScalarFunction<double>* up  =ChargeDensity::ChannelOf(owned.get(), Spin::Up);

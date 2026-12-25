@@ -19,7 +19,7 @@ export namespace qchem::ChargeDensity
 //! \brief HOW A CARRIED DENSITY REACHES A MOVED BASIS: the ONE rule every kind's geometry model holds (V-PES-ISP step 5a; moved down here
 //! from \c qchem.SCFState in step 5b, so the density's own \c MoveOnto speaks it).
 //!  - \c AO: D unchanged, as AO coefficients that follow their atoms; only the overlap is the new basis's.  The measured best first
-//!    iterate of a Born-Oppenheimer step (lane A 2026-11-09, the table at \c qchem::CarryToMovedAtoms), so the default for every kind.
+//!    iterate of a Born-Oppenheimer step (lane A 2026-11-09, the table at \c CarryRule in qchem.SCFState), so the default for every kind.
 //!  - \c Lowdin: \f$D'=ADA^\dagger,\ A=S_{new}^{-1/2}S_{old}^{1/2}\f$ (\c LowdinFrame): N-exact and idempotent in the new metric for any
 //!    occupations, the rule a Car-Parrinello step needs (design note §9); opt-in.
 enum class CarryRule { AO, Lowdin };

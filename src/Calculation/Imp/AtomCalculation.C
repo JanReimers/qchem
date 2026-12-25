@@ -5,7 +5,6 @@ module qchem.AtomCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
 import qchem.NanMax;   // NanMax: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
-import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.SetupDecisions;   // DIISEngageGate: the engage gate every setup shares (V-FACADE-SETUP)
@@ -240,7 +239,7 @@ void AtomCalculation::BuildGraph()
         // accelerator it pointed at.
         AdoptHamiltonian(std::unique_ptr<ham_t>(ham));
         using SR=qchem::SCFIterator::SeedRole;
-        const bool restoring=!itsCarried && !itsRestored.empty();   // a pilot's carry is not a restore
+        const bool restoring=!itsCarried && HasRestoredStart();   // a pilot's carry is not a restore
         const SR role=StartIterator(itsCarried ? SR::WorkingDensity : restoring ? CarriedRole() : SR::Guess, restoring);
         AdoptIterator(std::move(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
@@ -257,9 +256,7 @@ void AtomCalculation::BuildGraph()
                                                  *itsSetup->opts.quadratureMesh, itsSetup->meshMaker, BasisView())));   // an HF SAD seed's sibling: the run's mesh
             // A RESTORED state (PrepareRestart), consumed here once: an exact resume drives the first Fock from the saved D.
             std::unique_ptr<scf_t> it(new SCFIter(BasisView(), itsEC, h, a, wf(),
-                                     RestoredDensity().release(), itsSetup->structure.get(), role));
-            itsGraphStart=std::move(itsRestored);   // kept until the graph iterates (EnterStage's rebuild from the same start)
-            itsRestored={};
+                                     TakeRestoredStart().release(), itsSetup->structure.get(), role));   // its state is kept until the graph iterates (EnterStage's rebuild)
             KeepGraphStart();
             return it;
         });
@@ -313,8 +310,7 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
 // stage's own kT; RunStage builds the graph.
 void AtomCalculation::RebuildFromGraphStart(const SCFStage& stage)
 {
-    itsRestored=std::move(itsGraphStart);
-    itsGraphStart={};
+    ReturnToRestoredStart();
     ReturnToGraphStart(stage.params.SmearingkT, AskedAccelerator());
     DropStandingGraph();
 }
@@ -373,7 +369,7 @@ bool AtomCalculation::IterateStage(const SCFParams& params, SCFStageKind kind)
 
     RecordSmearing(params.SmearingFunction());
     (void)IterateGraph(params, StageMixer(params), GraphStartRestored());   // the base's stage iterate: mixing resolved, the exact-resume Pulay policy, the GDM floor row
-    itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
+    DropRestoredStart();   // the graph has iterated: no stage rebuilds from its start
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
     // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
@@ -574,13 +570,6 @@ void AtomCalculation::RecordState(StateRecord& r, std::optional<Smearing> smeari
 }
 
 
-std::unique_ptr<qchem::ChargeDensity::rDM_CD> AtomCalculation::RestoredDensity() const
-{
-    BlockedMatrix D; D.Of<double>()=itsRestored;   // a share of every block, no element copied
-    return DensityOnBlocks<double>(D, StateBlocks(false), BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr,
-                                   itsSetup->densityMaker, "AtomCalculation: the restored density");
-}
-
 namespace
 {
 //! \brief A STATE SIZED FOR THIS TARGET (the molecule's and the solid's \c SizedBySavedState, for the atom's grids; V-FACADE-HOIST (b)):
@@ -622,17 +611,10 @@ AtomCalculation::ViewState(const std::string& path, std::shared_ptr<const AtomSe
             qchem::report::Scope basis("basis");
             c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC)));
         }
-        auto judged=c->JudgeView(saved);
-        if (!judged) return judged.Error();
-        std::vector<StateBlock> blocks=c->StateBlocks(false);
-        auto D=CheckedBlockedDensity(saved, blocks);
-        if (!D) return D.Error();
-        c->itsRestored=D->AllReal();
-        std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->RestoredDensity();
-        const auto* up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
-        const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
-        if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
-        view=std::make_unique<StateView>(std::move(c), std::move(saved), judged.TakeValue(), std::move(blocks), std::move(rho), up, down);
+        auto parts=c->MakeViewParts(saved);
+        if (!parts) return parts.Error();
+        ViewParts v=parts.TakeValue();
+        view=std::make_unique<StateView>(std::move(c), std::move(saved), std::move(v.judged), std::move(v.blocks), std::move(v.rho), v.up, v.down);
         return std::nullopt;
     });
     using O=Outcome<std::unique_ptr<StateView>, RestartRefusal>;
@@ -663,9 +645,9 @@ AtomCalculation::PrepareRestart(const std::string& path, std::shared_ptr<const A
             qchem::report::Scope basis("basis");
             c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC)));   // BuildGraph reuses it
         }
-        auto D=c->RestoreStart(state, params, tag, path);   // the base's restore core: judged, checked, recorded, the start armed
-        if (!D) return D.Error();
-        c->itsRestored=D->AllReal();
+        auto judged=c->RestoreStart(std::move(state), params, tag, path);   // the base's restore core: judged, its density built, recorded
+        if (!judged) return judged.Error();
+        c->ArmStart(judged->exact, !judged->moved, params.SmearingkT, c->AskedAccelerator());
         c->BuildGraph();
         c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, params.SmearingkT);   // the restore armed its start at this kT
         return std::nullopt;

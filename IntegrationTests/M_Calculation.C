@@ -906,8 +906,8 @@ TEST(DZVP_H2O, HF_ASymmetryBlockedStateIdentifiesItsBasisByItsLMultiplets)
 }
 
 // CLAIM (controller note 1, 2026-11-09, revised on the measurement the same day): POSITIONS ARE WARM.  A restart at a displaced H2O
-// carries the saved D onto the new basis as AO coefficients (CarryToMovedAtoms, the measured best first iterate: the N-exact
-// carries started further away, the table at its declaration), its FIRST iterate is within 1e-5 Ha of the converged energy, and it
+// carries the saved D onto the new basis as AO coefficients (CarryRule::AO, the measured best first iterate: the N-exact
+// carries started further away, the table at its declaration in qchem.SCFState), its FIRST iterate is within 1e-5 Ha of the converged energy, and it
 // converges to the fresh run's energy.  Tr(D S') is a diagnostic: 9.99506086599 at this 0.064 bohr step.  DISCRIMINATING: a run
 // seeded afresh at the displaced atoms starts 4.1 Ha out (MoleculeSession.EveryStepsFirstIterateStartsNearItsAnswer, carry off).
 TEST(DZVP_H2O, HF_ARestartAtMovedAtomsStartsNearItsAnswer)

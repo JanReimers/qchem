@@ -115,7 +115,7 @@ void tCalculation<T>::SaveState(const std::string& path) const        // the fac
 | the CHARGE DENSITY (`tBlocked_CD` → each `IrrepCD`) | D per block, at its scalar | `ChargeDensity` / `tDM_CD<T>`: `SaveBlock(Irrep, StateSink&) const` | **yes** |
 | the WAVE FUNCTION → its `Orbitals` | C, ε, f per block | `WaveFunction`: `SaveBlock(Irrep, StateSink&) const`; `Orbitals::Save(StateSink&) const` | **yes** (WaveFunction); Orbitals no |
 | the BASIS SET → its irrep block | n, the cached S, the block's identity (ms, irrep label, weight, a solid's k) | `BasisSet` / `IrrepBasisSet`: `SaveBlock(Irrep, StateSink&) const` | **yes** |
-| the STRUCTURE | Z, positions (today `AddStructure`) | `Structure::Save(StateSink&) const` | **yes** (corrected 2026-12-24; not yet ruled, §8 step 4) |
+| the STRUCTURE | Z, positions; a cell's matrix; a lattice's k divisions | `Structure::Save(StateSink&) const`, `Lattice_3D::Save` (not a hub) | **yes** (ruled 2026-12-25, "Yes, add it"; §8 step 4) |
 | the basis's fingerprint | shellL, exponents, coefficients, components (today `AddBlocks`, `AddLMultiplets`) | through the basis's `Save` (a `fingerprint` scope) | **yes** (same face) |
 
 - **The density first**: it is the restore's payload (every restore ends in `DensityOnBlocks`), it closes V-STATE-SELF-SAVE's "pry" (no
@@ -132,6 +132,8 @@ void tCalculation<T>::SaveState(const std::string& path) const        // the fac
 - **W is not saved** today and stays unsaved (forces recompute it).
 
 ## 5. The restore side, and the scalar per block
+
+(As proposed.  §8 step 5 says what was built, and why there is no `Load`.)
 
 - **A factory from a source**: `ChargeDensity::DensityMaker::Load(const StateSource& block, basis block, Irrep)` returns the
   `tDM_CD<U>` at the RUN block's scalar U (the factory owns the concrete wiring, CLAUDE.md "constructors pass concrete objects").  The
@@ -238,10 +240,34 @@ the point; (d) breaks the leaf.  The decision is the user's.
    `SolidState.EachBlockHoldsItsKItsDensityAndItsOrbitalsAndTheyAgree` (the saved C and f make the saved D to 1e-12: different objects wrote them).
    Sweeps, on the merge with land162: short 0 of 2747 compared tests moved against land162's own log; `panel|periodic` 33/33.  The layout gate
    `SolidState.FileLayoutIsWhatTheDocSays` still expected 2.1, the short tier's one failure; it now expects 2.2 and no S.
-   THE STRUCTURE IS NOT DONE: `qchem.Structure` is a protected face too (joined 2026-11-04), so §4's "tier-1 hub? no" was wrong and the
-   ruling's "those hub changes" did not name it.  `AddStructure` keeps reading the public site list, and
-   that is the recommendation: a site list is already public, so a `Save` member would hide nothing (put to the user 2026-12-24, no answer yet).
+   THE STRUCTURE, 2026-12-25 (its own commits after step 4).  `qchem.Structure` is a protected face (joined 2026-11-04), so §4's "tier-1 hub? no" was
+   wrong and it was asked separately; user 2026-12-25, "A Save member seems cleaner than external code iterating over atoms.  How does UnitCell get
+   saved?", then "Yes, add it".  `Structure::Save` writes `Z` and `positions`; `UnitCell` overrides it and adds `cell` (rows = a_i), which the solid's
+   `AddSolidKeys` used to pull out by hand.  "Also Lattice has Nx,Ny,Nz which decide the k grid.  SO these should also be saved.": `Lattice_3D::Save` =
+   its unit cell + `kMesh`.  The facade's hook `SaveStructure` writes the structure, a solid's its lattice; `AddStructure` files what was written by class.
+   One NEW key: `lattice.kMesh`, REFUSE.  Before it only the resulting `blocks.k` / `blocks.weight` were recorded, which already refused another mesh;
+   a file without the key is judged by those, as before.  Not saved per site, by either route: `Site::netCharge`, `Site::spinFlip` (OpenWork §3, the
+   restart-fingerprint row).
 5. The three restore tails collapse (§5).
+   BUILT 2026-12-25 (e8b549917).  ONE RESTORE for every kind, in the facade's typed base: `tCalculation<T>::RestoreStart` judges the state
+   (`JudgeRestart`), builds its density on the run's basis, records the restart, keeps the saved GDM history, and holds the state and the density
+   as the RESTORED START (`TakeRestoredStart` / `ReturnToRestoredStart` / `DropRestoredStart`).  It replaces the atom's blocked D, the
+   molecule's saved-state carry and the solid's `restoredD`.  A density from a saved state is one function, `RestoredDensity<T>`
+   (`qchem.StateDensity`): the shared checks, the kind's composition (`ComposeRestored`: the solid's Shubnikov pairs, nothing for the
+   others), then `DensityOnBlocks`.  The three `ViewState` bodies share `MakeViewParts`.
+   `DensityMaker::Load` AND `Orbitals::Load` ARE NOT BUILT, against §5's sketch.  Three things act on the D between the file and a density:
+   a spinless save widened onto a polarized run (`WidenSavedSpin`), the Shubnikov pair projection, and a band view's D, which comes from no file.  So
+   a matrix has to exist first, and `SavedMatrix` (step 2) already is that matrix at its own scalar; a `Load` would be a second path
+   beside it.  The realness refusal therefore stays in `CheckedBlockDensities`, the one place that knows both scalars.
+   THE k CHECK IS EVERY KIND'S: the solid's own match moved into `CheckedBlockDensities` (size, spin and k; a mismatch throws).  It matters
+   for a state without irrep labels (1.x), whose blocks pair by position.  Gate
+   `SavedStateKeys.AnUnlabelledBlockAtAnotherKIsABrokenInvariantNotARestore`.
+   `SavedBlock::S` IS GONE, with `CarryToMovedAtoms` and `WithOverlaps`, whose only work was to fill it: under `CarryRule::AO` a restart at moved
+   atoms leaves D as it is.  The fixed-D audit reads S from the run's basis.  The carry's measurement table moved to `CarryRule` (`qchem.SCFState`).
+   FULL TIERS (tested tree = e8b549917, on land163): short 2789/2789, 0 of 2752 compared tests moved against land163's log; `panel|periodic`
+   33/33, 0 of 31 moved against step 4's; RelChecked saved-state / density / GDM / restart / facade suites 537/537.  The state files of B atom,
+   H2O C2v, H2O molopt PP and Si k311 equal the previous writer's in everything but `created`.
+   REMAINDER: the in-memory snapshot (`SnapshotState`) still forms its D from the orbitals (`doc/OOD-SOLID-Cleanup.md` V-STATE-SELF-SAVE).
 
 Each step: short tier + `ctest -L "panel|periodic"` (the restores are panel anchors) + RelChecked, the vendored-state reads unchanged.
 

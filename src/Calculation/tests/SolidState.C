@@ -405,7 +405,10 @@ TEST(SolidState, FileLayoutIsWhatTheDocSays)
         wsum+=g.AttrReal("weight");
     }
     EXPECT_NEAR(wsum, 1.0, 1e-12);
-    EXPECT_TRUE(f.OpenGroup("fingerprint").OpenGroup("refuse").Has("basis.exponents"));
+    H5::Group refuse=f.OpenGroup("fingerprint").OpenGroup("refuse");
+    EXPECT_TRUE(refuse.Has("basis.exponents"));
+    EXPECT_EQ(refuse.ReadReal("structure.cell").size(), 9u);
+    EXPECT_EQ(refuse.ReadReal("lattice.kMesh"), (std::vector<double>{2,2,2})) << "the lattice's own Nx, Ny, Nz";
 }
 
 TEST(SolidState, WarmClassDifferencesRestartAndAreNamed)
@@ -459,6 +462,7 @@ TEST(SolidState, AStateFromBeforeStep5StillLoads)
     for (const char* k : {"structure.positions","basis.shellCenters"}) { old.refuseNum[k]=old.warmNum.at(k); old.warmNum.erase(k); }
     old.refuseStr["functional"]=old.warmStr.at("functional"); old.warmStr.erase("functional");
     old.refuseStr.erase("pp.set");
+    ASSERT_EQ(old.refuseNum.erase("lattice.kMesh"), 1u) << "written since 2026-12-25";
     auto same=CompareSolidFingerprints(old, st->fingerprint);
     ASSERT_TRUE(same) << same.Error().details;
     EXPECT_TRUE(same->empty()) << "an old file against the same run is an EXACT resume";
@@ -610,7 +614,6 @@ TEST(SolidState, AVendoredFormat1StateReadsThroughTheSharedReader)
         ASSERT_EQ(b.extras.count("k"), 1u);
         EXPECT_EQ(b.extras.at("k").size(), 3u);
         EXPECT_TRUE(b.irrep.empty()) << "1.x recorded no irrep labels";
-        EXPECT_EQ(b.S.rows(), 0u)    << "a file's overlap is never read";
         EXPECT_EQ(b.D.rows(), b.D.columns());
     }
     ASSERT_EQ(st->fingerprint.refuseNum.count("blocks.n"), 1u);
@@ -969,6 +972,7 @@ TEST(SolidState, RefusedOnAnotherKMesh_OrSpinGroup_OrMissingFile)
         ASSERT_FALSE(c);
         EXPECT_EQ(c.Error().why, RestartRefusal::Why::Mismatch);
         EXPECT_NE(c.Error().details.find("blocks.k"), std::string::npos);
+        EXPECT_NE(c.Error().details.find("lattice.kMesh: saved [2,2,2], now [1,1,1]"), std::string::npos) << c.Error().details;
     }
     {
         SiRun si=Si(ivec3_t(2,2,2));

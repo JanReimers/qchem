@@ -6,6 +6,7 @@ export module qchem.Lattice_3D;
 import std.compat;
 export import qchem.Structure;
 export import qchem.UnitCell;
+import qchem.StateSink;   // Save
 export import qchem.ReciprocalLattice;
 export import qchem.KMesh;
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;   // the crystal OWNS its space group (2026-08-01, plan §6a)
@@ -148,6 +149,10 @@ public:
     //! The direct translations \f$R=A\,n\f$ of this lattice with \f$|R|\le\f$ \a distance, as integer triples \a n -- the
     //! images an image sum visits (V-STRUCTURE-ISP F2: renamed from GetCellsInSphere; the cell no longer enumerates them).
     std::vector<ivec3_t>  TranslationsInSphere(double distance) const;
+
+    //! \brief WRITES ITSELF into the scope its caller opened (user 2026-12-25: "Lattice has Nx,Ny,Nz which decide the k grid.  SO these
+    //! should also be saved"): its unit cell (\c UnitCell::Save: \c Z, \c positions, \c cell) and the dataset \c kMesh[3], the k divisions.
+    void Save(StateSink& s) const;
 
     std::ostream& Write(std::ostream&) const;
 

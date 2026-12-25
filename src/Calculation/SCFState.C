@@ -118,8 +118,8 @@ struct StateBlock
 };
 
 //! \brief ONE SAVED MATRIX AT ITS BLOCK'S OWN SCALAR (doc/StateSinkDesign.md §5, step 2; structure and scalar are orthogonal, user
-//! 2026-12-14): a one-of-N record, EXACTLY ONE of its real and complex realizations populated, or neither (nothing saved: a file's S,
-//! a snapshot's C).  A real block's D, S and C stay \c double from the file (or the snapshot) to the run's density: nothing promotes them
+//! 2026-12-14): a one-of-N record, EXACTLY ONE of its real and complex realizations populated, or neither (nothing saved: a
+//! snapshot's C).  A real block's D and C stay \c double from the file (or the snapshot) to the run's density: nothing promotes them
 //! on the way.
 //!
 //! Its OWN clients -- the reader, the snapshot, the carry and the restore checks of this module -- read a realization through `Of<U>`,
@@ -181,7 +181,8 @@ double ReTrace(const SavedMatrix& A, const SavedMatrix& B);
 //! THROWS when \a w does not have one weight per column.
 SavedMatrix BandDensity(const SavedMatrix& C, const rvec_t& w);
 
-//! One saved block, as read back: D and C (and a snapshot's S) each at the scalar the file (or the snapshot) holds them in (\c SavedMatrix).
+//! One saved block, as read back: D and C each at the scalar the file (or the snapshot) holds them in (\c SavedMatrix).  No overlap: S is
+//! the run's own basis's, whoever needs it (\c StateBlock::Overlap).
 struct SavedBlock
 {
     std::int64_t          ms = 0;         //!< the Spin, as its enum value
@@ -190,9 +191,6 @@ struct SavedBlock
     bool                  real = false;   //!< the SAVING run's working type for this block
     std::map<std::string, std::vector<double>> extras;   //!< a solid's "k" (fractional)
     SavedMatrix           D;              //!< physical (unweighted) AO density matrix
-    //! The block's overlap in an in-memory snapshot, or after a carry (the new basis's).  EMPTY as read from a file, of any version: a
-    //! restore takes S from its own basis.
-    SavedMatrix           S;
     //! \name THE ORBITALS AS SAVED (read back since lane G 2026-11-13, for \c StateView: a level's orbital and the levels list of a
     //! state with no live run).  Every orbital, occupied and virtual, in the saving block's order: C is n x nmo (AO coefficients,
     //! column i = orbital i, at the scalar it was saved in, as D), \c eps and \c f its energies and PHYSICAL occupations.  ALL EMPTY when the
@@ -218,8 +216,9 @@ struct SavedState
 
 //! \name THE BASE FINGERPRINT: what every kind records the same way (the keys a solid state has always carried)
 //!@{
-//! REFUSE structure.Z; WARM structure.positions.
-void AddStructure(StateFingerprint&, const Structure&);
+//! What the run's structure or lattice wrote of itself (\c Structure::Save, \c Lattice_3D::Save), filed by class: REFUSE structure.Z, a
+//! cell's structure.cell (rows = a_i) and a lattice's lattice.kMesh (Nx, Ny, Nz); WARM structure.positions.
+void AddStructure(StateFingerprint&, const StateSource& said);
 //! REFUSE electrons.Nelec, spinGroup; WARM functional, spin.multiplicity.
 void AddElectrons(StateFingerprint&, int Nelec, SpinGroup, int multiplicity, const std::string& functional);
 //! REFUSE blocks.ms, blocks.n, blocks.irrep (the spatial labels, joined).  No entry for a block's working type: representation, not
@@ -264,7 +263,7 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
 //! and is internally inconsistent (a broken invariant: somebody edited it).
 Outcome<SavedState, RestartRefusal> ReadState(const std::string& path);
 
-//! \brief The IN-MEMORY state: every block's D, exactly as a restore reads it, and its S.  The fingerprint and summary
+//! \brief The IN-MEMORY state: every block's D, exactly as a restore reads it.  The fingerprint and summary
 //! are left empty (the caller built both points from one setup, which is the comparison a file's fingerprint stands in for).  (The
 //! energy-weighted W is the wave function's own, \c tWaveFunction::MakeEnergyWeightedDensity, since 2026-12-14.)
 SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind);
@@ -272,19 +271,16 @@ SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::strin
 //! order, \a weights[b][i] in place of the occupation (a crystal's band density, \c SolidCalculation::MakeBandDensity), so the restore
 //! path that builds ρ from a snapshot builds it too.  THROWS when \a weights does not match the blocks' orbital counts.
 SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind, const std::vector<rvec_t>& weights);
-//! \brief A RESTORED state's D with each block's overlap read off \a blocks' basis (a fixed-D probe of a saved state, which holds no
-//! wave function to snapshot): block b's S is \a blocks[b]'s (the same function for function, the fingerprint judged it), its D the state's.
-//! A state read from a file holds no S.  THROWS when the block counts or sizes differ.
-SavedState WithOverlaps(SavedState st, const std::vector<StateBlock>& blocks);
-
-//! \brief THE MOVED-ATOM CARRY, shared by a file restart at moved atoms and a geometry session's step: each block's D goes to
-//! \a blocks' basis (the SAME recipe at moved atoms) AS AO COEFFICIENTS, unchanged -- the AOs follow their atoms -- and the carry
-//! now holds the new overlap.  Tr D S' is then N only to first order in the move (H2O, one H moved 0.064 bohr: 9.99506 of 10): a
+//! \brief HOW A CARRIED DENSITY REACHES A MOVED BASIS: the ONE rule every kind's geometry model holds (V-PES-ISP step 5a), declared since
+//! step 5b in \c qchem.ChargeDensity.Carry, beside the density's own \c MoveOnto that speaks it.  \c AO, the default for every kind,
+//! is the only rule a file restart uses: each block's D goes to the moved basis (the SAME recipe at moved atoms) AS AO COEFFICIENTS,
+//! unchanged -- the AOs follow their atoms -- so a restart has nothing to do to it.  A geometry step moves its live density by either rule
+//! (\c tDM_CD::MoveOnto).  Under \c AO, Tr D S' is N only to first order in the move (H2O, one H moved 0.064 bohr: 9.99506 of 10): a
 //! DIAGNOSTIC (\c RestartSummary::electrons), not a defect -- the first diagonalisation fills exactly N.
 //!
 //! MEASURED (lane A, 2026-11-09; H2O dzvp, one step from the converged reference, first-iterate E1 - E_final in Ha):
 //! |            | LDA O 0.02 | LDA H 0.064 | LDA H 0.137 | HF O 0.02 | HF H 0.064 | HF H 0.137 |
-//! | verbatim AO (this) | 1.3e-5 | 4.6e-6 | 2.0e-5 | 5.8e-7 | 1.7e-6 | 1.6e-5 |
+//! | verbatim AO (\c CarryRule::AO) | 1.3e-5 | 4.6e-6 | 2.0e-5 | 5.8e-7 | 1.7e-6 | 1.6e-5 |
 //! | Löwdin frame (\c CarryRule::Lowdin) | 1.4e-4 | 9.0e-6 | 1.4e-4 | 3.2e-6 | 4.3e-6 | 4.5e-5 |
 //! | natural orbitals re-orthonormalised in S' (= McWeeny of the verbatim D) | 1.2e-4 | 2.4e-5 | 1.2e-4 | 2.1e-6 | 1.5e-6 | 1.3e-5 |
 //! | projection S'^{-1}<new|old>C, re-orthonormalised | 1.5e-4 | 1.9e-4 | 7.8e-4 | 6.3e-6 | 5.5e-6 | 3.3e-5 |
@@ -292,20 +288,13 @@ SavedState WithOverlaps(SavedState st, const std::vector<StateBlock>& blocks);
 //! the same, so the fit does not explain it.  The projection, which keeps the density where it WAS in space, is worst: the
 //! density follows its nuclei.  Iteration counts were measured too but are accelerator noise (a DIIS period-2 cycle; 11 to 85).
 //! Earlier, on solids (\c CarryRule on a \c SolidSession, 2026-10-30): AO vs Löwdin, Si 41 vs 42 iterations, NaF 110 vs 96 -- no lever.
-//! THROWS if a block's size differs.
-void CarryToMovedAtoms(SavedState& carry, const std::vector<StateBlock>& blocks);
-
-//! \brief HOW A CARRIED DENSITY REACHES A MOVED BASIS: the ONE rule every kind's geometry model holds (V-PES-ISP step 5a), declared since
-//! step 5b in \c qchem.ChargeDensity.Carry, beside the density's own \c MoveOnto that speaks it.  \c AO, the default for every
-//! kind, is what \c CarryToMovedAtoms does to a SAVED state (the only rule a file restart uses); a geometry step moves its live density by
-//! either rule (\c tDM_CD::MoveOnto).
 using ChargeDensity::CarryRule;
 using ChargeDensity::CarryRuleName;
 
 //! \brief WHAT A RESTART DID, for the run's clients (a GUI shows it; a gate checks it): where it came from, whether it resumed
 //! exactly, every warm difference (one line each, with what it means), how far the atoms moved, and the electrons the restored
 //! density holds on THIS run's basis, \f$\sum_b w_b\,\mathrm{Re\,Tr}(D_b S'_b)\f$ -- N at the saved geometry, N to first order in
-//! the move after \c CarryToMovedAtoms (a diagnostic).
+//! the move after atoms moved (\c CarryRule::AO; a diagnostic).
 struct RestartSummary
 {
     std::string              path;
@@ -328,7 +317,7 @@ double Electrons(const SavedState& st, const std::vector<StateBlock>& blocks);
 size_t SavedIndexFor(const SavedState& st, const std::vector<StateBlock>& blocks, size_t b);
 
 //! \brief THE RESTORE CHECKS every kind shares, on a state whose fingerprint has been compared: one saved block per run block, with
-//! its size and spin (a disagreement here is a fingerprint missing an entry: a THROW), and the REALNESS of a block restarting real
+//! its size, spin and k (a disagreement here is a fingerprint missing an entry: a THROW), and the REALNESS of a block restarting real
 //! from a complex save (a REFUSAL: |Im D| above 1e-12 x max(1, the block's largest |D|)).  Hands back each run block's D, hermitised, AT THE
 //! RUN BLOCK'S SCALAR: real on a real block (a complex save narrowed only past the realness check), complex on a complex one (a real save
 //! promoted exactly).  A real save restoring onto a real block is never promoted on the way.

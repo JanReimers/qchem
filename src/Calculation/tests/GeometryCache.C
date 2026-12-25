@@ -149,7 +149,7 @@ TEST(GeometryCache, AGeometryIterationBuildsANewCalculationAndNoCacheOutlivesIts
 // POSITION, checking only size and spin, so two same-spin, same-size irreps written in the other order passed every check and each
 // restored onto the other (a file restart is also shielded by its fingerprint's joined irrep labels; a session step's carry is not).  N2 in
 // D2h on dzvp has same-size irreps (the first pair found: Ag and B1u, 8 functions each): swap them in a state and each block must still
-// come back with its own D and its own overlap, and the electron count must not change.  RED on the positional pairing (2026-12-12):
+// come back with its own D, and the electron count must not change.  RED on the positional pairing (2026-12-12):
 // Ag and B1u each restored the other's D, and the count read 99.9995 for 76.5591.
 // The friend above is the one that can read a point's blocks; the gate needs no SCF (StateBlocks(false) walks the basis alone).
 TEST(SavedStateKeys, TwoSameSizeIrrepsSwappedInAStateRestoreOntoTheirOwnIrreps)
@@ -188,17 +188,35 @@ TEST(SavedStateKeys, TwoSameSizeIrrepsSwappedInAStateRestoreOntoTheirOwnIrreps)
     ASSERT_TRUE(bool(D));
     for (size_t b=0;b<blocks.size();b++)
         EXPECT_EQ((*D)[b](0,0).real(), double(b+1)) << "run block " << b << " ('" << blocks[b].Label() << "') restored another irrep's D";
-    // The carry onto the run's basis attaches each overlap to the block of its own irrep, and the electron count reads each D against it.
-    SavedState movedOrdered=ordered, movedSwapped=swapped;
-    CarryToMovedAtoms(movedOrdered, blocks);
-    CarryToMovedAtoms(movedSwapped, blocks);
-    for (size_t b=0;b<blocks.size();b++)
-    {
-        const size_t s=SavedIndexFor(movedSwapped, blocks, b);
-        EXPECT_EQ(movedSwapped.blocks[s].irrep, blocks[b].Label());
-        EXPECT_EQ(movedSwapped.blocks[s].S, movedOrdered.blocks[b].S) << "run block " << b << "'s overlap went onto another irrep's D";
-    }
+    // The electron count reads each D against its own irrep's overlap.
     EXPECT_EQ(Electrons(swapped, blocks), Electrons(ordered, blocks));
+}
+
+// A SAVED BLOCK AT ANOTHER k NEVER RESTORES (doc/StateSinkDesign.md §8 step 5: the solid's own k match became every kind's check).  Labelled
+// blocks pair by their k already; a state with NO irrep labels (a solid 1.x file) pairs by position, where the check is all that stands
+// between a block and another k's D once the fingerprint has passed.  A pure check on the blocks, so a molecule's serve, given a k.
+TEST(SavedStateKeys, AnUnlabelledBlockAtAnotherKIsABrokenInvariantNotARestore)
+{
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), {.model=Hamiltonian::Model::HF,
+                                                                                   .molecule={.basis="dzvp"}})).TakeValue();
+    std::vector<StateBlock> blocks=GeometryCacheTests::Blocks(*c);
+    SavedState st;
+    st.kind="solid";
+    for (StateBlock& b : blocks)
+    {
+        b.extras["k"]={0.5, 0.0, 0.0};
+        SavedBlock sb;
+        sb.ms=int(b.irrep.ms);   // no irrep label, as a 1.x file holds none
+        sb.real=true;
+        sb.extras=b.extras;
+        sb.D=SavedMatrix(mat_t<double>(b.n(), b.n(), 0.0));
+        st.blocks.push_back(std::move(sb));
+    }
+    EXPECT_TRUE(bool(CheckedBlockDensities(st, blocks))) << "the same k restores";
+    st.blocks.back().extras["k"]={0.0, 0.5, 0.0};
+    EXPECT_THROW((void)CheckedBlockDensities(st, blocks), std::logic_error) << "another k";
+    st.blocks.back().extras.clear();
+    EXPECT_THROW((void)CheckedBlockDensities(st, blocks), std::logic_error) << "no k at all";
 }
 
 // THE SCALAR PER BLOCK, A MOLECULE (doc/StateSinkDesign.md §5, step 2; structure and scalar are orthogonal, user 2026-12-14): a molecule's
@@ -222,7 +240,6 @@ TEST(SavedStateKeys, AMoleculesRealBlocksStayRealFromTheFileToTheRestoredDensity
     {
         EXPECT_TRUE(b.real);
         EXPECT_TRUE(b.D.HoldsReal()) << "block " << b.irrep << "'s D was promoted on the way in";
-        EXPECT_TRUE(b.S.empty())     << "block " << b.irrep << ": a file holds no S (a restore uses its own)";
         EXPECT_TRUE(b.C.HoldsReal()) << "block " << b.irrep << "'s C was promoted on the way in";
     }
     const auto D=CheckedBlockDensities(*saved, blocks);

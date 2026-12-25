@@ -86,7 +86,7 @@ public:
     //! throw: the caller decides on a fresh run); an EXACT RESUME when nothing differs -- the saved D drives the first Fock
     //! (\c SeedRole::ExactResume) and a Ladder starts on its GDM rung (kT = 0), so the run starts AT the saved answer -- else a WARM
     //! START (\c SeedRole::WorkingDensity), every difference named.  At MOVED atoms the density is carried as AO coefficients
-    //! (\c CarryToMovedAtoms, the measured best first iterate).  A setup whose XC mesh is neither stated nor sized ADOPTS the saved state's mesh when the
+    //! (\c CarryRule::AO, the measured best first iterate).  A setup whose XC mesh is neither stated nor sized ADOPTS the saved state's mesh when the
     //! state was made for the same accuracy eps (its pilot sized it for that eps): no second pilot, and the resume stays exact.
     //!@{
     static Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>
@@ -262,15 +262,6 @@ private:
     //! \brief A SESSION STEP's carry -- the previous point's density, moved onto THIS basis by the model's \a rule -- filed in
     //! \c RestartedFrom: a warm start from the previous point, the atoms moved up to \a displacement bohr, with the electrons it holds here.
     void RecordCarry(double displacement, CarryRule rule);
-    //! \a st's blocks as a density on THIS point's basis (THROWS when they do not fit it: both points come from one setup, or the
-    //! restore judged them): the start of a carried or restored graph.
-    std::unique_ptr<qchem::ChargeDensity::rDM_CD> MakeDensityFrom(const SavedState& st) const;
-    //! \a D (keyed by irrep, this point's blocks) as a density on THIS point's basis: \c MakeDensityFrom's last step, a saved state's
-    //! view, and the frozen D of a fixed-D finite difference (\c ForceFacadeTests, which DEFINES it as an AO matrix).
-    std::unique_ptr<qchem::ChargeDensity::rDM_CD> DensityOn(const BlockedMatrix& D) const;
-    //! \brief THE RESTORED START: a state saved to a file (or the frozen restart of a series) on THIS basis, judged and moved by
-    //! \c RestoreStart.  Consumed by the graph build that starts from it, and kept as the graph's start (\c itsGraphStart) until it iterates.
-    std::unique_ptr<const SavedState> itsCarry;
     //! \brief A HANDED START: a density INSTANCE handed on, never a snapshot of one (V-PES-ISP step 5b and its remainder, lane B 2026-12-18):
     //! the previous geometry point's, already MOVED onto this basis (\c tDM_CD::MoveOnto), or this point's own stage density
     //! (\c ReleaseStageDensity) when a later stage or a pilot round re-converges on the same basis -- as the solid hands its on.
@@ -288,10 +279,6 @@ private:
     std::string             KindTag() const override {return "molecule";}
     StateSummary            MakeStateSummary() const override;
     //!@}
-    //! THE GRAPH'S START, kept until the graph has iterated: the carry \c BuildGraph consumed (null: the setup's seed), so a first stage
-    //! whose accelerator differs from the one \c Prepare built on can rebuild from the same start (a restored state, exact or not: its
-    //! exactness is the base's \c KeepGraphStart).
-    std::unique_ptr<const SavedState> itsGraphStart;
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{
     const Setup& GetSetup() const [[clang::lifetimebound]] override;
