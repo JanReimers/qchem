@@ -115,7 +115,7 @@ void tCalculation<T>::SaveState(const std::string& path) const        // the fac
 | the CHARGE DENSITY (`tBlocked_CD` → each `IrrepCD`) | D per block, at its scalar | `ChargeDensity` / `tDM_CD<T>`: `SaveBlock(Irrep, StateSink&) const` | **yes** |
 | the WAVE FUNCTION → its `Orbitals` | C, ε, f per block | `WaveFunction`: `SaveBlock(Irrep, StateSink&) const`; `Orbitals::Save(StateSink&) const` | **yes** (WaveFunction); Orbitals no |
 | the BASIS SET → its irrep block | n, the cached S, the block's identity (ms, irrep label, weight, a solid's k) | `BasisSet` / `IrrepBasisSet`: `SaveBlock(Irrep, StateSink&) const` | **yes** |
-| the STRUCTURE | Z, positions (today `AddStructure`) | `Structure::Save(StateSink&) const` | **yes** (corrected 2026-12-24; not yet ruled, §8 step 4) |
+| the STRUCTURE | Z, positions; a cell's matrix; a lattice's k divisions | `Structure::Save(StateSink&) const`, `Lattice_3D::Save` (not a hub) | **yes** (ruled 2026-12-25, "Yes, add it"; §8 step 4) |
 | the basis's fingerprint | shellL, exponents, coefficients, components (today `AddBlocks`, `AddLMultiplets`) | through the basis's `Save` (a `fingerprint` scope) | **yes** (same face) |
 
 - **The density first**: it is the restore's payload (every restore ends in `DensityOnBlocks`), it closes V-STATE-SELF-SAVE's "pry" (no
@@ -238,9 +238,14 @@ the point; (d) breaks the leaf.  The decision is the user's.
    `SolidState.EachBlockHoldsItsKItsDensityAndItsOrbitalsAndTheyAgree` (the saved C and f make the saved D to 1e-12: different objects wrote them).
    Sweeps, on the merge with land162: short 0 of 2747 compared tests moved against land162's own log; `panel|periodic` 33/33.  The layout gate
    `SolidState.FileLayoutIsWhatTheDocSays` still expected 2.1, the short tier's one failure; it now expects 2.2 and no S.
-   THE STRUCTURE IS NOT DONE: `qchem.Structure` is a protected face too (joined 2026-11-04), so §4's "tier-1 hub? no" was wrong and the
-   ruling's "those hub changes" did not name it.  `AddStructure` keeps reading the public site list, and
-   that is the recommendation: a site list is already public, so a `Save` member would hide nothing (put to the user 2026-12-24, no answer yet).
+   THE STRUCTURE, 2026-12-25 (its own commits after step 4).  `qchem.Structure` is a protected face (joined 2026-11-04), so §4's "tier-1 hub? no" was
+   wrong and it was asked separately; user 2026-12-25, "A Save member seems cleaner than external code iterating over atoms.  How does UnitCell get
+   saved?", then "Yes, add it".  `Structure::Save` writes `Z` and `positions`; `UnitCell` overrides it and adds `cell` (rows = a_i), which the solid's
+   `AddSolidKeys` used to pull out by hand.  "Also Lattice has Nx,Ny,Nz which decide the k grid.  SO these should also be saved.": `Lattice_3D::Save` =
+   its unit cell + `kMesh`.  The facade's hook `SaveStructure` writes the structure, a solid's its lattice; `AddStructure` files what was written by class.
+   One NEW key: `lattice.kMesh`, REFUSE.  Before it only the resulting `blocks.k` / `blocks.weight` were recorded, which already refused another mesh;
+   a file without the key is judged by those, as before.  Not saved per site, by either route: `Site::netCharge`, `Site::spinFlip` (OpenWork §3, the
+   restart-fingerprint row).
 5. The three restore tails collapse (§5).
 
 Each step: short tier + `ctest -L "panel|periodic"` (the restores are panel anchors) + RelChecked, the vendored-state reads unchanged.
