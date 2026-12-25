@@ -217,6 +217,10 @@ the point; (d) breaks the leaf.  The decision is the user's.
    (O atom, O₂, Si k311: |D - Σ f c c†| <= 3e-16, stage 1's D is >= 3e-3 away), red on that version.
    THE LOAD HALF moves to step 5: `DensityMaker::Load` (§5; not a hub) has no caller until the three restore tails collapse onto it.
    Until then the realness refusal stays in `CheckedBlockDensities`.
+   FULL TIERS (bbf20af3e, merged with land159, whose file is qchem-state 2.1): short 2774/2774, panel|periodic 33/33.  Movers against
+   land159, both restarts from a file: `GPW_NaF.Γ_Imp_eqColdStart_Panel` 3e-10 Ha, `SolidState.GDMResumeReadsTheRowEnergyItsLineSearchJustBuilt`
+   12 -> 11 iterations.  Roundoff, by experiment: six nudges of the saved D by <= 1.5 units of 2.2e-16 per element (uncommitted code, step 3's own D as
+   the start) gave 12-17 iterations and up to 2.3e-8 Ha on the same two, every run passing.
 4. The orbitals and the wave function (hub `WaveFunction`); the basis block and its fingerprint (hub `BasisSet`); the structure.
 5. The three restore tails collapse (§5).
 
