@@ -2949,3 +2949,59 @@ Verdict (`doc/StateSinkDesign.md` §8 has each step's evidence):
 - one restore for every kind (`tCalculation<T>::RestoreStart`, `RestoredDensity<T>`); the atom's, the molecule's and the solid's copies are gone.
 - the geometry step moves its live density (`tDM_CD::MoveOnto`); forces take W as a `BlockedMatrix`.
 - left live: `SnapshotState`'s own Σ f c c† (the row that stays in `doc/OOD-SOLID-Cleanup.md`).
+
+## D-DOXYGEN-WARNINGS -- ✅ CLOSED 2026-12-25 (lane B, a8efd3e8a)
+
+The live row, verbatim:
+
+| [G9] **D-DOXYGEN-WARNINGS** (user 2026-12-24, from `dox.out`) | Doxygen 1.15 prints 2 errors and 135 warnings.  The 2 errors (light and dark formula runs) are ONE formula: `\f$[\,\a lower,\a upper\,]\f$` at `src/Hamiltonian/Internal/HamiltonianTerm.C:261`; inside math `\a` reaches LaTeX as its accent command ("Please use \mathaccent"), so no formula image is made.  texlive-full is installed (2026-07-22): nothing to install.  The warnings, largest groups: template arguments written bare in prose (`<double>` 10, `<dcmplx>` 7, `<Operator>` 3: read as HTML tags; put them in backticks), undocumented parameters (Gaussian / Lattice basis classes, 12), `\f` without `$` (5), recursive or unresolvable `\copydoc` (12, `PairProjector<double>` among them), unresolved `\ref` (~10). | FORMULAS ARE MATHJAX since 2026-12-24 (user: "Please switch to MathJax, good find."): no LaTeX run, no `form_*.png`; `doxygen Doxyfile` takes 12 s with 0 errors, and a bad formula shows red on its page (find one with MathJax's `tex2mml`: `mathcolor="red"`).  The pages draw offline: MathJax 3.2.2 is bundled in `third_party/mathjax` (user 2026-12-24: "Yes, go ahead and bundle the SVG version."; its README lists the commands that would need a file not bundled, e.g. `\boldsymbol`).  The one bad formula is FIXED on lane S's branch (90d45d717, "[\a lower, \a upper]" out of math mode) and reaches main with its landing; the warning sweep is comment-only in interface units, so it rides a landing that already rebuilds most of the tree (R7's `Symmetry::Label()`), never one of its own.  Done = `doxygen` with 0 errors and the warning count down to the deliberate ones, listed here. |
+
+Verdict: `doxygen Doxyfile` prints 0 errors and 9 warnings (134 before; 80 source files, comments only outside qcCommon's periodic table).
+The 9 left are deliberate, all in `Imp/` files, where Doxygen's parser cannot match a definition to its declaration and nothing is lost
+from the pages (the declaration carries the text):
+- `PG_Spherical_MnD/Imp/Evaluator.C:89,225`: a trailing return type naming a nested type (`auto X::f() const -> GroupPairΩ`);
+- `LASolver/Imp/Factory.C:49-52`: explicit instantiations of two free templates;
+- `SCFIterator/Imp/SCFIterator.C:223,227,2377`: constructor definitions, with template-dependent parameter types.
+Two rules learned: a function's parameters are documented EITHER by `\param` lines OR by inline `//!<`, never both (Doxygen keeps only the
+inline ones and warns about the rest); a template argument or a `<placeholder>` in prose goes in backticks, since `\c <X>` is still read as HTML.
+
+## D-DOXYGEN-CLASS-SAMPLES -- ✅ CLOSED 2026-12-25 (lane B, a8efd3e8a)
+
+The live row, verbatim:
+
+| [G9] **D-DOXYGEN-CLASS-SAMPLES** (user 2026-12-25: "Actually what I was missing is code samples for some classes: Iterators and SlotMap (and possibly others)") | Every qcCommon module has its `\code` sample, but in the MODULE's doc block, so Doxygen shows it on the module page only: no class page in `src/Common/*.C` has one (checked in the sources, and on the SlotMap family's built page).  `Iterators.C`'s four classes have no `//!` text at all, so their class pages are empty. | RULED by the user the same day: "maybe modules is the better place for code samples (typically more 'stuff' available to demo in a module).  IN most cases maybe just link to module demos from the class section?"  So the samples STAY in the module block, each under an `\anchor <module>_usage`, and every class a client uses directly gets one line, `\ref <module>_usage "Sample"`; a class gets a sample of its own only where the module's does not show it (check `OnceSlot`, `InstanceSlotMap`, `LazyLock`).  Tried with doxygen 1.15 on SlotMap: the anchor links to the sample on the module page; `\ref qchem.SlotMap` does NOT (it resolves to the CLASS qchem::SlotMap).  Turn the `Iterators.C` comments into `//!`.  Comments only, but in interfaces every library imports: do it WITH the Streamable removal and D-DOXYGEN-WARNINGS, one rebuild · owner lane B · `src/Common` |
+
+Verdict: every qcCommon and qcState module has an `\anchor <Module>_usage` at its sample, and each class a client uses directly links to it
+(`\ref <Module>_usage "Sample"`, 37 class pages).  Eight classes the module's sample does not show have a short one of their own, taken from a
+real call site: `OnceSlot`, `InstanceSlotMap`, `LazyLock`, `SubRun`, `ConsoleScope`, `Row`, `Scope`, and `Phase`.  `Iterators.C`'s four classes
+have descriptions.  Found on the way: `TimingWindow`'s description sat on `TimingGroup` (the struct had been inserted between the two); moved back.
+
+## D-PERIODICTABLE-NAMES -- ✅ CLOSED 2026-12-25 (lane B, a8efd3e8a)
+
+The live row, verbatim:
+
+| [G9] **D-PERIODICTABLE-NAMES** (user 2026-12-25, the second qcCommon review: "rename PeriodicTableSaito->PeriodicTable"; "OrbitalRecordSaito and ElementRecordSaito are internal, they don't need to be mentioned in the doxygen output"; "None of the member functions ... are showing up in the docs") | The class is exported as `PeriodicTableSaito`, though its data comes from six sources.  Its two record structs are exported, though only its private member, its Imp and two printers use them.  The member functions ARE in the docs, on the CLASS page; the module page, where a reader lands, lists only the class name (the same trap as D-DOXYGEN-CLASS-SAMPLES), and the class has no brief. | Rename the class (users outside `src/Common`: two atom-configuration tests, one comment in `src/Mesh/BeckePartition.C`; clients use `thePeriodicTable()`); stop exporting the two structs, their `operator<<` with them, and hide them from Doxygen; give the class a brief and `GetSymbol`, `GetNumUnpairedElectrons`, `GetMaxL` a line each; link the module page to the class's member list, as every one-class module page should.  WITH the Streamable removal, one rebuild · owner lane B · `src/Common/PeriodicTable.C` |
+
+Verdict: the class is `qchem::PeriodicTable`; the two record structs are no longer exported and do not appear in the docs; their two printers had
+no caller and are deleted.  The class has a brief, every member a line, and the module page links to the member list.  The GUI's
+`viz-demo/doc/NanobindBindingPlan.md:47` still names the old class: flagged to its owner, not edited.
+
+## D-DOXYGEN-FILES-TWICE -- ✅ CLOSED 2026-12-25 (lane B, a8efd3e8a)
+
+The live row, verbatim:
+
+| [G9] **D-DOXYGEN-FILES-TWICE** (user 2026-12-25: "I am navigating from group__qcCommon.html and not being careful about which list (Modules or FIles) I am navigating from.") | A library's page lists every module twice, under Modules and again under Files: each interface file holds one module, and both its `\file` block and its module block say `\ingroup`.  The file pages carry no sample and no class list a reader wants. | Drop the `\ingroup` line from the `\file` blocks and keep the module's, so a library page lists Modules only.  Tried on qcCommon in a scratch copy (doxygen 1.15): the Files section is gone and all 17 modules stay.  First move any text only the `\file` block has (e.g. `SlotMap.C`'s two disciplines and threading) into the module block.  Every library, comments only: WITH the Streamable removal, one rebuild · owner lane B · `src/*/` interface units |
+
+Verdict, with a correction: "every library" was wrong.  Only qcCommon (17 units) and qcState (4) have a doc block for the MODULE; the other 437
+units have only the `\file` block, so dropping its tag would have emptied their library pages.  In the 21, the text only the file block had moved
+into the module block under "Design", and the file block lost its `\ingroup`: the qcCommon and qcState pages list Modules only.
+`scripts/library-groups` (ctest LibraryGroupAudit) now asks for exactly one tag per unit: in the module's doc block when it has one, else in the
+`\file` block; so a library whose modules get doc blocks later moves over the same way.
+
+## V-TERM-NAME-FROM-WRITE -- ✅ CLOSED 2026-12-25 (lane B; the residual landed with StateSink step 3, land161)
+
+The live row, verbatim:
+
+| [G4] **V-TERM-NAME-FROM-WRITE: a Hamiltonian term is NAMED by printing it** (user 2026-12-22, lane B's session, "Yes, record it", from the qcCommon review's Streamable question) | `CollectResponse` (`src/Hamiltonian/Internal/Imp/HamiltonianImp.C`) and `Mixed.C`'s missing-response list stream a term through `Streamable::Write` into a string to name it in a refusal: a debug dump used as a label, so a reworded `Write` changes a user-facing message and the name is whatever the term chose to print.  The client wants the term's NAME (`<Operator>_<Theory>[_<Variant>]`, CLAUDE.md naming).  Streamable itself is RETIRED as the Reporting split's last step (user 2026-12-22, "I think it has mostly been eclipsed by the Report concept" ... "Yes, retire it as the last step"): after this row and R5, each face drops the base (face list to the user first; three are tier-1 hubs). | **RESIDUAL (2026-12-24)**: `CollectResponse` and `MissingδF_δD` use `Name()` now, but `Mixed.C:91` `NameOf(t)` still names a child by streaming it (its refusals :135-166 and its child listing :219): five calls become `t.Name()`, no hub change; lane B rides it in StateSink step 3's landing (no sweep of its own).  **RULED 2026-12-22** (user, "Yes for both"): a pure `Name()` on the three Hamiltonian term faces, the canonical `<Operator>_<Theory>[_<Variant>]` name; the snapshot commit cites the ruling.  (Was: design note with V-MIXER-HOME's, to the user first (a query on the Hamiltonian term face, tier-1 hub): a `Name()` returning the term's canonical name, its callers moved off `Write`.  Record: `doc/Records/ModuleReview_qcCommon.md`, Step 3 rulings (Streamable).) |
+
+Verdict: `Mixed.C`'s `NameOf` is gone and its refusals and child listing ask `t.Name()`.
