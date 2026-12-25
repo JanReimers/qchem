@@ -1,5 +1,4 @@
 //! \file State/HDF5.C
-//! \ingroup qcState
 //! \brief qchem.HDF5: \c H5::File and \c H5::Group over the serial HDF5 library (saved SCF states; h5py reads them).
 
 //! \brief qchem.HDF5: \c H5::File and \c H5::Group, a thin RAII carrier over the serial HDF5 library, the on-disk format of a saved
@@ -7,6 +6,7 @@
 //! production client; code that saves an object writes through \c StateSink, never here.
 //! \ingroup qcState
 //!
+//! \anchor HDF5_usage
 //! \par Usage: write a file
 //! \code
 //! import qchem.HDF5;
@@ -51,6 +51,8 @@ export namespace qchem::H5
 
 //! \brief A group: a directory of datasets, sub-groups and attributes, like a folder in the file.  Move-only; closes itself.
 //! A dataset is a flat \c std::vector (double, complex or int64) plus a shape in C order; an attribute is a scalar or a string.
+//!
+//! \ref HDF5_usage "Sample"
 class Group
 {
 public:
@@ -105,6 +107,8 @@ protected:
 };
 
 //! \brief A file, which IS its root group.
+//!
+//! \ref HDF5_usage "Sample"
 class File : public Group
 {
 public:

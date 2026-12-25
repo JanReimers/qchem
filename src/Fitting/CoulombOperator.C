@@ -79,7 +79,7 @@ public:
     virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&, const hmat_t<double>& D,
                                                                      const Structure* st) const=0;
-    //! \brief THE WHOLE DENSITY's orbital side (the irrep fold, D-IRREPFOLD-SALC, lane B 2026-12-05; the <dcmplx> face's k-fold twin): the SUM
+    //! \brief THE WHOLE DENSITY's orbital side (the irrep fold, D-IRREPFOLD-SALC, lane B 2026-12-05; the `<dcmplx>` face's k-fold twin): the SUM
     //! of \c MakeRepulsionPullback over \a blocks, each with its D in \a Ds (the same order), asked once.  A fit whose blocks share one raw
     //! walk (the δ fitter over a SALC basis, through the fold plan its factory hands it) overrides it to walk once.  DEFAULT: block by
     //! block, the first refusal the answer.  CLIENT: Vee_Fit's PullbackBlocks.

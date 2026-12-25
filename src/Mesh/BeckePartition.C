@@ -96,7 +96,7 @@ public:
 std::shared_ptr<const CellPartition> MakeBeckePartition(int k);
 //! \brief THE FACTORY: the partition \a recipe names, Becke order \a beckeOrder (read by the Becke cell only), over sites of atomic
 //! numbers \a Z (read by a size-adjusted shift only: its radii).  The one place the recipe's tags become classes.  THROWS
-//! \c std::invalid_argument when a shift needs a radius the table lacks (\c PeriodicTableSaito::GetBraggSlaterRadius): the policy
+//! \c std::invalid_argument when a shift needs a radius the table lacks (\c PeriodicTable::GetBraggSlaterRadius): the policy
 //! layer refuses that structure first (qchem.PartitionPolicy), so the throw is a broken invariant.
 std::shared_ptr<const CellPartition> MakeCellPartition(const PartitionRecipe& recipe, int beckeOrder, const std::vector<int>& Z);
 

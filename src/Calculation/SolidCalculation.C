@@ -681,15 +681,19 @@ public:
     //! \a res: how finely each manifold is split into channels (OpenWork §2 "Response: REPORT orbital-resolved channels"):
     //! \a perturbed still names MANIFOLDS, and every channel of a named manifold is perturbed; the result's \c group maps each
     //! channel back to its manifold, and the U lines add the 1x1 inversion (Macke 2024's pointwise) to hp.x's full one.
+    //! \param Nq the q-mesh; it must divide the k-mesh.
+    //! \param krylov the solver's controls.
+    //! \param perturbed the manifolds to perturb; empty as in the q = 0 call.
+    //! \param res the channel resolution, above.
+    //! \param qStars (doc/KAxisPlan.md P3, Q9): solve ONE q per star of the ground state's group and generate the rest; asserts
+    //!        the state has that group, so one member is solved directly as an audit (a disagreement FAILS).  Manifold only.
+    //! \param littleGroupK (doc/KAxisPlan.md P5, D5-a): solve each (q, perturbed channel) on one k-block per orbit of its little
+    //!        group -- the ops of the ground state's group that keep q and the perturbation, each MEASURED on the orbitals first
+    //!        (§5 ruling 1: a state that broke an op loses it; none kept = the full mesh).  Exact: χ equals the full-mesh χ.
     Outcome<Response::QMeshResponse,Response::ResponseFailure> HubbardLinearResponse(
         ivec3_t Nq, const KrylovParams& krylov={.tol=1e-8}, std::vector<size_t> perturbed={},
         Response::HubbardResolution res=Response::HubbardResolution::Manifold,
-        //! \a qStars (doc/KAxisPlan.md P3, Q9): solve ONE q per star of the ground state's group and generate the rest; asserts
-        //! the state has that group, so one member is solved directly as an audit (a disagreement FAILS).  Manifold only.
         bool qStars=false,
-        //! \a littleGroupK (doc/KAxisPlan.md P5, D5-a): solve each (q, perturbed channel) on one k-block per orbit of its little
-        //! group -- the ops of the ground state's group that keep q and the perturbation, each MEASURED on the orbitals first
-        //! (§5 ruling 1: a state that broke an op loses it; none kept = the full mesh).  Exact: χ equals the full-mesh χ.
         bool littleGroupK=false) const;
     //! \brief The INTER-SITE \f$V_{IJ}\f$ of a q-mesh response (doc/LinearResponsePlan.md §5 R4 row): every home-cell row of
     //! \c QMeshResponse::Interaction off its diagonal, with the PAIR's geometry -- what a reader of a V needs is "between which two

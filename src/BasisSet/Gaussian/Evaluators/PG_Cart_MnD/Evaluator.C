@@ -2438,7 +2438,8 @@ public:
         std::unordered_map<size_t,std::pair<size_t,double>> setBox;  // distinct set-pair cube -> (walked level, its box points)
         std::unordered_map<size_t,int> twinKeys;                     // the same, its Hermitian twin merged: (a at A, b at B+R) == (b at B, a at A-R)
         std::mutex m;
-        void Walked(size_t L, bool finer, double pts)   //!< \a finer: L is finer than the cube's own level
+        //! Count one walked cube of \a pts box points at level \a L; \a finer says L is finer than the cube's own level.
+        void Walked(size_t L, bool finer, double pts)
         {
             std::lock_guard<std::mutex> lock(m);
             walked[L].cubes++; walked[L].points+=pts;
@@ -2622,7 +2623,16 @@ public:
     //! walk is the REFERENCE implementation the unit oracle in \c M_PG_BoxWalk.C checks the kernel against.
     bool UseContractCube() const { return itsRoute.contractCube; }
 
+    //! \brief Walk the raster box of one pair of LMultiplets, handing each point's component values to \a f.
+    //! \param i0 first function of the bra LMultiplet.
+    //! \param nI its number of components.
+    //! \param j0 first function of the ket LMultiplet.
+    //! \param nJ its number of components.
+    //! \param Roff the lattice translation of the ket's image.
+    //! \param A the cell the raster divides.
+    //! \param N the raster's divisions.
     //! \param f called \c f(rasterIndex, fI, fJ) at each point surviving the ellipsoid pre-screen.
+    //! \param epsEff the screening floor; negative = the density's (\c kDensityEps).
     template <class F>
     void ForLMultipletPairBox(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff,
                          const UnitCell& A, const ivec3_t& N, F&& f, double epsEff=-1.0) const   // epsEff<0: the floor kDensityEps()

@@ -102,7 +102,7 @@ struct BeckeRungDifference
 };
 
 //! \brief RIGOROUS (statistical) roundoff of a mesh sum: an N-term floating-point sum of terms of size \a scale carries an error that
-//! grows as \f$\sqrt{N}\,u\,\mathrm{scale}\f$ for independent rounding errors (Higham, Accuracy and Stability, \S2.8; the worst case is
+//! grows as \f$\sqrt{N}\,u\,\mathrm{scale}\f$ for independent rounding errors (Higham, Accuracy and Stability, §2.8; the worst case is
 //! \f$N u\f$), u the unit roundoff (taken as machine epsilon, 2u: conservative).  A difference of two such sums carries the sum of their two roundoffs.  \a nPoints may be an upper
 //! bound: an over-estimate only calls more of the noise noise.
 inline double MeshSumRoundoff(double nPoints, double scale)
@@ -188,6 +188,12 @@ constexpr int BeckePilotMaxRaises(BeckePilotRole role, int round) {return (role=
 //! that other difference is kept and the ratio re-formed with THIS round's d1: the D moved by one re-convergence, the tail above a rung is
 //! the mesh's.  If the new d1 left it (the re-formed r >= 1) the axis looks past as before.  So a site with no invariant rung past the
 //! settled one (MnO's 12-op site at L53) is confirmed on the ratio round 0 measured, and a look-ahead reference is not built twice.
+//! \param start  the rung to begin at.
+//! \param target  what both axes' estimates must meet (Ha).
+//! \param cal  the ladder's calibration.
+//! \param distance  measures the difference between two rungs at the D being judged.
+//! \param ruleOn  says whether the mesh can be built at a degree; empty = always.
+//! \param carried  the previous round's steps; empty = none.
 //! \param maxRaises  0 = no cap (the ladder's ends bound it: 7 degrees + 5 counts above the bottom).  1 = the pilot's CONFIRMING audit after
 //!                   its one re-convergence: measure, and if over, raise once and stop (\c RaiseCap).  THROWS when negative.
 BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const BeckeLadderCalibration& cal,

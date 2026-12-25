@@ -32,7 +32,7 @@ export namespace qchem::BasisSet::Gaussian::PG_Spherical
 
 //! \brief Wrap a CARTESIAN-monomial molecular basis in its spherical (contaminant-free) lattice view.
 //! The returned Real_BS has one orbital block implementing Real_OIBS + LatticeSum1E in the spherical
-//! span (nSph = nCart - #contaminants); hand it to \c L3::GPWFactory exactly like the Cartesian one.
+//! span (nSph = nCart - number of contaminants); hand it to \c L3::GPWFactory exactly like the Cartesian one.
 //! Throws \c std::runtime_error if the wrapped basis's orbital block does not expose the faces the
 //! view composes (LatticeSum1E + GetAoLMultiplets with Cartesian-monomial LMultiplets).
 std::shared_ptr<const Real_BS> MakeSphericalLatticeView(std::shared_ptr<const Real_BS> cart);

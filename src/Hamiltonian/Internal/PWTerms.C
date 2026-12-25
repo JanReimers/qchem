@@ -281,7 +281,7 @@ private:
 
 //! \brief WHAT ONLY A BLOCH RUN HAS, on \c tVxc_DFT<dcmplx> (present on that instantiation only, like \c RealPullbackBase): the real
 //! TRIM block's cache (Step 3c).  (The ALDA response moved onto the term itself, both block scalars: lane A 2026-12-19.)  A virtual cannot carry a \c requires
-//! clause, so the term writes each body ONCE (\c BlockOn, \c RefreshResponse, \c ResponseMatrix, constrained to <dcmplx>) and this
+//! clause, so the term writes each body ONCE (\c BlockOn, \c RefreshResponse, \c ResponseMatrix, constrained to `<dcmplx>`) and this
 //! mixin's overrides route to them.  It replaced the derived class \c Vxc_Quadrature (2026-11-15): a periodic XC term is the same
 //! term as a molecular one, with two more faces, not a subclass of it.
 template <class D> class Vxc_DFT_BlochFaces
@@ -294,7 +294,7 @@ protected:
     //! The second irrep-keyed cache's build, for the term's own \c BuildBlocks (which owns both caches).
     void BuildRealBlocks(const cbs_t* bs, const ρ* cd) const {Dynamic_HT_RealBlock_Imp::BuildBlocks(bs, cd);}
 };
-//! The <double> instantiation's stand-in: a molecular run has one block cache and no response face.
+//! The `<double>` instantiation's stand-in: a molecular run has one block cache and no response face.
 struct NoBlochFaces { template <class B, class C> void BuildRealBlocks(const B*, const C*) const {} };
 template <class T, class D> using Vxc_DFT_BlochBase =
     std::conditional_t<std::is_same_v<T,dcmplx>, Vxc_DFT_BlochFaces<D>, NoBlochFaces>;
@@ -409,7 +409,7 @@ public:
     //! Pre-warm the channel raster(s) on the quadrature's points for \a cd (the EAGER REFRESH PHASE): all the energy pass needs.
     virtual void          RefreshForDensity(const ρ* cd) const override;
     //! \copydoc HT_BlockOwner::BuildBlocks
-    //! Builds v^sigma (\c BuildPotential) first: block-only state, so only a Fock refresh pays for it.  On <dcmplx> I OWN TWO
+    //! Builds v^sigma (\c BuildPotential) first: block-only state, so only a Fock refresh pays for it.  On `<dcmplx>` I OWN TWO
     //! IRREP-KEYED CACHES -- the Bloch one and the real TRIM one -- so I prepare both (the compiler DEMANDS this override: an
     //! ambiguous final overrider, rather than silently picking one mixin).
     virtual void          BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override;

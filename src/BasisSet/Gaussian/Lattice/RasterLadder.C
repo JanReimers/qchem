@@ -116,10 +116,16 @@ public:
     //! \param cell the direct lattice (its reciprocal cell spans every level's {G}).
     //! \param resolution the molecular basis's \c MakeResolution at \a resolutionEps: its density's finest and coarsest cutoffs, from
     //!        which the ladder reads the sharpest and the most diffuse pair product (\f$p=\tfrac12G^2/\ln(1/\epsilon)\f$).
+    //! \param resolutionEps the tolerance \a resolution was made at (\c kResolutionEps).
     //! \param densityEcut <0 AUTO (floor \a cutoffFactor * alpha_max), 0 no DFT tier (no grid), >0 explicit Ha (warned if under the floor).
     //! \param ppSharpness the local PP's \c LocalPPSharpness (0: none known -- a bare block's ladder; V_long then files no audit row
     //!        here).  STEP 1 states it as this one number; step 2 replaces it with the PP set's own resolution answer, combined with
     //!        the basis's (the PP sharper than the orbital basis is exactly what it must size).
+    //! \param cutoffFactor the AUTO floor's factor on alpha_max.
+    //! \param ladderFactor the cutoff ratio between two neighbouring levels.
+    //! \param rasterFields which fields the raster carries: the Hartree density only, or the XC potential too.
+    //! \param tol the run's typed numerical tolerances.
+    //! \param grids the point's r-grid registry, which every level's grid comes from.
     GpwRasterLadder(const UnitCell& cell, const Resolution& resolution, double resolutionEps, double densityEcut, double cutoffFactor,
                     double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol,
                     std::shared_ptr<qcMesh::RasterGridRegistry> grids, double ppSharpness=0.0);

@@ -1,16 +1,11 @@
 // File: Common/Timing.C  The timing ledger: where a run's wall (and CPU) seconds went, by named bucket and phase; and the peak RSS.
-//! \file
-//! \ingroup qcCommon
+//! \file Common/Timing.C
 //! \brief qchem.Timing: \c Timed, \c Phase, \c AddTime, \c TimingWindow and \c PeakRSS_MB, in namespace \c qchem::report.
-//!
-//! Its own module (the Reporting split R2, doc/ReportingSplitDesign.md; module review of qcCommon step 7 finding 1): about 43 files charge
-//! the ledger and 7 of 20 report-interface landings were timing-only, yet each rebuilt every report client.  The interface imports no
-//! Reporting: a file that only times its work does not rebuild when the report's interface changes.  The implementation writes the
-//! window's table through Reporting's public face.
 
 //! \brief qchem.Timing: the timing ledger (where a run's wall and CPU seconds went, by named bucket), its windows, and the peak RSS.
 //! \ingroup qcCommon
 //!
+//! \anchor Timing_usage
 //! \par Usage
 //! \code
 //! import qchem.Timing;
@@ -27,6 +22,12 @@
 //! auto table = window.Breakdown(nIterations);     // the buckets, then each group's total and s/iteration
 //! \endcode
 //! The production windows take their groups from the policy layer (\c qchem::policy::RunTimingGroups()).
+//!
+//! \par Design
+//! Its own module (the Reporting split R2, doc/ReportingSplitDesign.md; module review of qcCommon step 7 finding 1): about 43 files charge
+//! the ledger and 7 of 20 report-interface landings were timing-only, yet each rebuilt every report client.  The interface imports no
+//! Reporting: a file that only times its work does not rebuild when the report's interface changes.  The implementation writes the
+//! window's table through Reporting's public face.
 export module qchem.Timing;
 import std.compat;
 import qchem.Json;   // nlohmann::ordered_json, TimingWindow::Breakdown's record
@@ -48,16 +49,21 @@ export namespace qchem::report {
 //! counted -- the time is exclusive, so counting them would divide real work by inflated entries.
 void AddTime(const std::string& key, double seconds);
 
+//! \brief RAII stopwatch: charges the scope's EXCLUSIVE wall time -- elapsed MINUS any enclosed Timed scopes --
+//! to \a key on destruction (a thread-less stack tracks nesting).
+//!
+//! So the emitted buckets are DISJOINT
+//! and sum to the instrumented wall time: an enclosing phase ("seed + ortho") whose cost is really its
+//! lazy children ("local-PP", "streams") shows only its own residue, and the sorted-by-cost table needs
+//! no indentation to read truthfully.
+//!
 //! CPU BESIDE WALL (lane S 2026-12-19, the threading census, OpenWork §4 G9: "a per-phase ledger (wall and CPU per bucket)"): a Timed
 //! opened on the MAIN thread also charges its exclusive PROCESS CPU (std::clock: every thread's CPU while it was open, its children's
 //! subtracted), so cpu / wall is the cores the bucket kept busy: ~1 is a serial phase.  Off the main thread (an outer-loop worker) no CPU
 //! is charged (the main thread's enclosing bucket already holds it).  OpenMP spin-waiting counts as CPU: read it under
 //! OMP_WAIT_POLICY=passive.  Diagnostic only: it changes no number.
-//! RAII stopwatch: charges the scope's EXCLUSIVE wall time -- elapsed MINUS any enclosed Timed scopes --
-//! to \a key on destruction (a thread-less stack tracks nesting).  So the emitted buckets are DISJOINT
-//! and sum to the instrumented wall time: an enclosing phase ("seed + ortho") whose cost is really its
-//! lazy children ("local-PP", "streams") shows only its own residue, and the sorted-by-cost table needs
-//! no indentation to read truthfully.
+//!
+//! \ref Timing_usage "Sample"
 class Timed
 {
 public:
@@ -79,6 +85,16 @@ private:
 //! with no phase open is "setup".  The caller opens the phase around the work it drives; the buckets underneath need no change.
 //! DIAGNOSTIC ONLY: it changes no number (CLAUDE.md's lighter standard for diagnostics).  The stack is per thread; a thread with none
 //! open (an outer-loop or OpenMP worker) charges the label the driving thread last set, which is exact for a serial run.
+//!
+//! \par Usage
+//! \code
+//! {
+//!     const rpt::Phase phase("mix");           // who is asking; phases nest ("scf/mix")
+//!     const rpt::Timed t("scf: density mix");  // what it costs: charged to this bucket under that phase
+//!     Mix();
+//! }
+//! \endcode
+//! See also \ref Timing_usage "the module's sample".
 class Phase
 {
 public:
@@ -87,6 +103,15 @@ public:
     Phase(const Phase&)            = delete;
     Phase& operator=(const Phase&) = delete;
 };
+
+//! \brief A TOTAL a \c TimingWindow's table sums: every bucket whose name starts with \a prefix, filed under \a total; and, when
+//! \a perIteration is named and the window is told its iteration count, that total over the count under \a perIteration.
+//! The code that OPENS a window names its groups (the Reporting split R4, doc/ReportingSplitDesign.md: the ledger names no phase of
+//! anybody's run).  A calculation's are the policy layer's \c RunTimingGroups: "setup:" and "scf:".  The bucket WRITERS name their
+//! buckets by that convention; a bucket in no group is still in the table, and in the unbucketed remainder's complement.
+//!
+//! \ref Timing_usage "Sample"
+struct TimingGroup { std::string prefix, total, perIteration; };
 
 //! \brief ONE RUN'S SHARE of the ledger: the buckets charged since this window opened (or since its last \c Report), never the process's
 //! total (user 2026-11-22: "we used to have exactly this breakdown at end of every run").  The ledger is process-global, so a test, a
@@ -107,13 +132,8 @@ public:
 //! policy layer's: SETUP TOTAL of the "setup:" buckets, SCF TOTAL of the "scf:" ones) and its per-iteration share when \a nIterations > 0, the window's
 //! WALL and the UNBUCKETED remainder (wall minus every bucket: what nothing names).  Bucket seconds are wall seconds of the charging
 //! thread; a bucket filled by outer-loop workers sums THREAD-seconds (see the ledger note), so the remainder can be negative there.
-//! \brief A TOTAL a \c TimingWindow's table sums: every bucket whose name starts with \a prefix, filed under \a total; and, when
-//! \a perIteration is named and the window is told its iteration count, that total over the count under \a perIteration.
-//! The code that OPENS a window names its groups (the Reporting split R4, doc/ReportingSplitDesign.md: the ledger names no phase of
-//! anybody's run).  A calculation's are the policy layer's \c RunTimingGroups: "setup:" and "scf:".  The bucket WRITERS name their
-//! buckets by that convention; a bucket in no group is still in the table, and in the unbucketed remainder's complement.
-struct TimingGroup { std::string prefix, total, perIteration; };
-
+//!
+//! \ref Timing_usage "Sample"
 class TimingWindow
 {
 public:

@@ -75,7 +75,8 @@ inline std::unique_ptr<PairWeights> MakePairWeights(const hmat_t<double>& D, con
     if (!fold) return std::make_unique<DensePairWeights<double>>(D);
     return fold->FoldTransform().Weights(D);
 }
-inline std::unique_ptr<PairWeights> MakePairWeights(const hmat_t<dcmplx>& D, const IrrepFold* fold)   //!< \overload
+//! The same for a complex block.
+inline std::unique_ptr<PairWeights> MakePairWeights(const hmat_t<dcmplx>& D, const IrrepFold* fold)
 {
     if (!fold) return std::make_unique<DensePairWeights<dcmplx>>(D);
     return fold->FoldTransform().Weights(D);

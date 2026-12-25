@@ -64,7 +64,7 @@ bool LooserThan(const Gate& g, double t) {return !g || *g>t;}
 
 json GateJson(const Gate& g) {return g ? json(*g) : json("off");}   //!< a gate as a deck spells it: a number, or "off"
 
-//! An INLINE basis as a file the reader can open: written once to <temp>/qchem-inline-bases/<FNV-1a of the text>.bsd (content-
+//! An INLINE basis as a file the reader can open: written once to `<temp>/qchem-inline-bases/<FNV-1a of the text>.bsd` (content-
 //! addressed, so a second deck with the same text reuses it and the file's checksum IS the text's), via a temporary and a rename.
 std::string MaterializedBasis(const std::vector<std::string>& lines)
 {

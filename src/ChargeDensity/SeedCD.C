@@ -135,7 +135,7 @@ public:
 
     // ρ
     virtual double GetTotalCharge() const override;
-    double         GetTotalSpin  () const override;   //!< <up>-<down>: ~0 for an AFM staggering, 2S for FM/Hund
+    double         GetTotalSpin  () const override;   //!< up minus down: ~0 for an AFM staggering, 2S for FM/Hund
     virtual size_t Version       () const override {return itsVersion;}
     virtual void   ReScale(double factor) override;
 

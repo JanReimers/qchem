@@ -1,7 +1,21 @@
 //! \file Common/FaceMissing.C
-//! \ingroup qcCommon
 //! \brief THE checked cross-cast: `RequireFace<To>(from, who, context)`, and the typed exception it throws.
+
+//! \brief qchem.FaceMissing: \c RequireFace, the checked cross-cast to a REQUIRED face, and the exception it throws.
+//! \ingroup qcCommon
 //!
+//! \anchor FaceMissing_usage
+//! \par Usage
+//! \code
+//! import qchem.FaceMissing;
+//! // A term that NEEDS the pseudopotential face of the basis it was built on:
+//! const auto& pp = qchem::RequireFace<Orbital_PP_IBS>(*bs, "Ven_PP_Short", bs->Name());
+//! // From a pointer (a null one is reported as "a null pointer"), with the fix the user should apply (RestMass.C):
+//! auto* sbs = &qchem::RequireFace<orkbbs_t>(bs, "RestMass", "basis "+bs->GetID(), "state a Dirac (RKB) basis for a relativistic model");
+//! \endcode
+//! A failure throws \c qchem::FaceMissing, whose \c what() names the object's dynamic type, the face wanted, who asked and the context.
+//!
+//! \par Design
 //! WHY (V-INTERFACE-TIERS (c), lane G 2026-12-12; the user's TODO "throw custom exceptions full of relevant information in the event
 //! they fail").  The survey found 418 production dynamic_casts.  49 were checked by an assert alone (compiled out under NDEBUG, so a
 //! null deref in every sweep build) and 63 were reference casts whose failure is a bare std::bad_cast: neither says WHICH object
@@ -22,19 +36,6 @@
 //! A failure a user can reach from a deck is REFUSED with an Outcome where the caller can return one (CLAUDE.md: an Outcome for
 //! what can legitimately fail, a throw for a broken invariant no caller can act on).  FaceMissing is the throw: a broken wiring
 //! invariant, said loudly.
-
-//! \brief qchem.FaceMissing: \c RequireFace, the checked cross-cast to a REQUIRED face, and the exception it throws.
-//! \ingroup qcCommon
-//!
-//! \par Usage
-//! \code
-//! import qchem.FaceMissing;
-//! // A term that NEEDS the pseudopotential face of the basis it was built on:
-//! const auto& pp = qchem::RequireFace<Orbital_PP_IBS>(*bs, "Ven_PP_Short", bs->Name());
-//! // From a pointer (a null one is reported as "a null pointer"), with the fix the user should apply (RestMass.C):
-//! auto* sbs = &qchem::RequireFace<orkbbs_t>(bs, "RestMass", "basis "+bs->GetID(), "state a Dirac (RKB) basis for a relativistic model");
-//! \endcode
-//! A failure throws \c qchem::FaceMissing, whose \c what() names the object's dynamic type, the face wanted, who asked and the context.
 export module qchem.FaceMissing;
 import std.compat;
 
@@ -50,6 +51,8 @@ std::string DemangledName(const std::type_info& t);
 //! message: what was FOUND (the object's dynamic type, or "a null pointer"), the face WANTED, WHO asked, and the caller's CONTEXT
 //! (a basis name, a block or irrep index, an element).  An optional \a fix ends the message in the refusal wording
 //! ("-- To fix this, please ...").
+//!
+//! \ref FaceMissing_usage "Sample"
 class FaceMissing : public std::logic_error
 {
 public:
@@ -66,7 +69,9 @@ private:
 };
 
 //! \brief THE CHECKED CROSS-CAST: \a from as its face \a To, or a \c FaceMissing naming \a from's dynamic type, \a To, \a who and
-//! \a context (and \a fix, if given).  For a REQUIRED face only; a face that may be missing is a design smell (see the file's notes).
+//! \a context (and \a fix, if given).  For a REQUIRED face only; a face that may be missing is a design smell (the module page says why).
+//!
+//! \ref FaceMissing_usage "Sample"
 template <class To, class From> requires (!std::is_pointer_v<From>)
 const To& RequireFace(const From& from, std::string_view who, std::string_view context={}, std::string_view fix={})
 {

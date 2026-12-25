@@ -1,20 +1,10 @@
 //! \file Common/InstanceToken.C
-//! \ingroup qcCommon
 //! \brief An object's INSTANCE identity: a never-reused serial, and a weak handle that says whether it still lives.
-//!
-//! doc/IntegralCacheOwnershipPlan.md §3b.  A cache that keys a table by ANOTHER object (an orbital block's ⟨ab|c⟩ against a fit basis c)
-//! needs that object's identity.  Not its pointer: an address is reused after the object is freed, so a new partner at the old address
-//! would get the dead one's entries (the June 2026 density-pointer bug, M_DFT_Water diverging at iteration 5).  Not a content string:
-//! the key would be huge (a δ fit's point set) and two equal partners built apart are still two partners.  So a serial from a
-//! process-wide counter, stamped at construction and never reused, held in a shared_ptr the owner keeps: the cache holds a weak_ptr
-//! beside the serial and can tell on its own (expired()) that the partner is gone and its entries can never be hit again.
-//!
-//! A 64-bit serial, not a GUID: no cache key outlives its process (the stores are RAM only), so uniqueness inside one process is all a
-//! key needs, and a serial is cheap, ordered and readable in a report.
 
 //! \brief qchem.InstanceToken: an object's identity for a cache keyed by it, a never-reused serial plus a weak "still alive?" handle.
 //! \ingroup qcCommon
 //!
+//! \anchor InstanceToken_usage
 //! \par Usage
 //! \code
 //! import qchem.InstanceToken;
@@ -31,6 +21,17 @@
 //! // Later: an entry whose partner is gone can never be hit again.
 //! if (entry.alive.expired()) cache.erase(serial);
 //! \endcode
+//!
+//! \par Design
+//! doc/IntegralCacheOwnershipPlan.md §3b.  A cache that keys a table by ANOTHER object (an orbital block's ⟨ab|c⟩ against a fit basis c)
+//! needs that object's identity.  Not its pointer: an address is reused after the object is freed, so a new partner at the old address
+//! would get the dead one's entries (the June 2026 density-pointer bug, M_DFT_Water diverging at iteration 5).  Not a content string:
+//! the key would be huge (a δ fit's point set) and two equal partners built apart are still two partners.  So a serial from a
+//! process-wide counter, stamped at construction and never reused, held in a shared_ptr the owner keeps: the cache holds a weak_ptr
+//! beside the serial and can tell on its own (expired()) that the partner is gone and its entries can never be hit again.
+//!
+//! A 64-bit serial, not a GUID: no cache key outlives its process (the stores are RAM only), so uniqueness inside one process is all a
+//! key needs, and a serial is cheap, ordered and readable in a report.
 export module qchem.InstanceToken;
 import std.compat;
 
@@ -39,6 +40,8 @@ export namespace qchem
 
 //! \brief An object's identity for a cache keyed by it: a serial never reused in the process, and a weak handle that expires when the
 //! object dies.  The owner holds one as a member; a cache keys by \c Serial and keeps \c Alive beside it.  Thread-safe to construct.
+//!
+//! \ref InstanceToken_usage "Sample"
 class InstanceToken
 {
 public:

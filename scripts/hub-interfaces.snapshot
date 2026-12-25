@@ -444,9 +444,8 @@ namespace qchem::Hamiltonian {
         virtual ~HT_BlockOwner() = default;
         virtual void BuildBlocks(const tbs_t<TRun>* bs, const ρ* cd) const=0;
     };
-    template <class T> class tStatic_HT : public virtual Streamable , public virtual tStatic_CC<T> , public virtual HT_BlockOwner<T> {
+    template <class T> class tHamiltonianTerm : public virtual Streamable {
     public:
-        virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&) const=0;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
@@ -454,28 +453,20 @@ namespace qchem::Hamiltonian {
         virtual TermRoles Role() const=0;
         virtual std::string_view Name() const=0;
     };
-    template <class T> class tDynamic_HT : public virtual Streamable , public virtual tDynamic_CC<T> , public virtual HT_BlockOwner<T> {
+    template <class T> class tStatic_HT : public virtual tHamiltonianTerm<T> , public virtual tStatic_CC<T> , public virtual HT_BlockOwner<T> {
+    public:
+        virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&) const=0;
+    };
+    template <class T> class tDynamic_HT : public virtual tHamiltonianTerm<T> , public virtual tDynamic_CC<T> , public virtual HT_BlockOwner<T> {
     public:
         virtual void RefreshForDensity(const ρ*) const=0;
         virtual ReadOnly<hmat_t<T>> GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override;
-        virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
-        virtual bool IsRelativistic() const;
-        virtual bool IsVirialValid () const;
-        virtual bool PreservesReal () const;
-        virtual TermRoles Role() const=0;
-        virtual std::string_view Name() const=0;
     };
-    template <class T> class tDynamic_HF_HT : public virtual Streamable {
+    template <class T> class tDynamic_HF_HT : public virtual tHamiltonianTerm<T> {
     public:
         virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&,DensityID, const tbs_t<T>* wholeBasis) const=0;
         virtual void RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const=0;
         virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const;
-        virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
-        virtual bool IsRelativistic() const;
-        virtual bool IsVirialValid () const;
-        virtual bool PreservesReal () const;
-        virtual TermRoles Role() const=0;
-        virtual std::string_view Name() const=0;
     };
     template <class T> class TermResponse {
     public:
@@ -590,6 +581,8 @@ namespace qchem::Hamiltonian {
     template <class T> TermValues<T> tHamiltonianAt<T>::MakeTermValues() const;
     template <class T> TermEnergyValues tHamiltonianAt<T>::MakeTermEnergyValues() const;
     template <class T> EnergyBreakdown tHamiltonianAt<T>::GetTotalEnergy() const;
+    using rHamiltonianTerm = tHamiltonianTerm<double>;
+    using cHamiltonianTerm = tHamiltonianTerm<dcmplx>;
     using rStatic_HT = tStatic_HT<double>;
     using cStatic_HT = tStatic_HT<dcmplx>;
     using rDynamic_HT = tDynamic_HT<double>;

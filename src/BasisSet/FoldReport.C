@@ -27,7 +27,8 @@ export namespace qchem::BasisSet
 //! \param nOps  ops the DENSITY is averaged over by this fold (0 = none, or not reported: a magnetic fold's op count is known, others'
 //!               may not be).  NOT a mesh's own invariance: a FREE run's XC mesh is built invariant under the detected point group
 //!               (`pointGroupOps` N, symmetric numerics) but the density is NOT averaged, so its fold reads NONE with ops 0 beside it.
-//! \param raw   items before folding; \a reps items actually evaluated.  Factor = raw/reps.
+//! \param raw   items before folding.
+//! \param reps  items actually evaluated.  Factor = raw/reps.
 //! \param note  optional qualifier (e.g. "magnetic (Shubnikov)", "opt-in GPW_STREAM_FOLD").
 void EmitFold(const std::string& site, size_t nOps, size_t raw, size_t reps,
               const std::string& note = std::string());

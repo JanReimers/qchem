@@ -40,7 +40,12 @@ class APW_IBS
     , public         Symmetry::IdentityRepresentation<dcmplx>   // identity at E only: no imposition client (S3)
 {
 public:
-    //! \param Ecut plane-wave cutoff for the interstitial G-set; \param Rmt muffin-tin radius (Bohr);
+    //! \param cache the parent basis's integral cache, shared by its blocks.
+    //! \param recip the reciprocal lattice.
+    //! \param N Brillouin-zone grid divisions.
+    //! \param kIndex integer k-label: \f$k=kIndex/N\f$.
+    //! \param Ecut plane-wave cutoff for the interstitial G-set.
+    //! \param Rmt muffin-tin radius (Bohr).
     //! \param lmax angular-momentum cutoff for the augmentation.
     APW_IBS(const std::shared_ptr<BasisCache>& cache, const ReciprocalLattice& recip, const ivec3_t& N, const ivec3_t& kIndex,
             double Ecut, double Rmt, size_t lmax);

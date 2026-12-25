@@ -39,9 +39,7 @@ rsmat_t Vee_FitDunlap::MakeMatrix(const robs_t* bs,const Spin& s,DensityID id) c
     return itsFit->Repulsion(RequireFace<BasisSet::Orbital_DFT_IBS<double,double>>(*bs, "Vee_Fit", "basis "+bs->GetID()));
 }
 
-// THE EAGER PHASE (R1.0h): fit ONCE, before the block loop, instead of on whichever block asked first.
-// Same guard as MakeMatrix's -- newCD is the density-serial test, so driving it here simply moves WHEN the
-// one fit happens; a caller outside the phase still gets a correct (lazily fitted) answer.
+// Fit ONCE per density, here: MakeMatrix only reads the fit and throws when it is another density's (RequireFitFor).
 void Vee_FitDunlap::RefreshForDensity(const ρ* cd) const
 {
     if (cd && newCD(cd)) Fit(*cd);

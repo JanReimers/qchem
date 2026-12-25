@@ -1,5 +1,4 @@
 //! \file Common/Reporting.C
-//! \ingroup qcCommon
 //! \brief qchem.Reporting: the run report's writers, scopes, run bracket and console sink (overview: \ref run_report).
 
 //! \brief qchem.Reporting: the run report, json written by each piece of code as it runs and rendered to the console as it goes.
@@ -7,6 +6,7 @@
 //!
 //! The overview (intent, the globals production uses, the write rule) is \ref run_report "The run report".
 //!
+//! \anchor Reporting_usage
 //! \par Usage
 //! \code
 //! import qchem.Reporting;
@@ -87,6 +87,8 @@ void End();
 //! RAII: \c Begin(name) here, \c End() on scope exit -- even when a step throws, so a failed run never leaks the run-context /
 //! cursor stacks.  The DRIVER's bracket (user ruling D, 2026-11-02): a deck, a harness, a CLI, the GUI bridge or a test opens the
 //! run; the facades it drives never do, they write into it.
+//!
+//! \ref Reporting_usage "Sample"
 class Run
 {
 public:
@@ -104,6 +106,13 @@ public:
 //!               parent: <the starting run's key>, at: <the starting run's cursor, "a/b[2]/c">, ...\a about}
 //! so a reader tells a reference from an ordinary run by the scope it holds (\c reference), never by its ID string.  \c parent and
 //! \c at are absent when no run was open.  \a about: the call site's own facts (which reference), merged in.
+//!
+//! \par Usage
+//! \code
+//! rpt::SubRun reference("atom pilot reference", "gridPilot", {{"grids", key}});
+//! BuildAndEvaluate();                          // everything it reports files into the reference run, not into the run's own sections
+//! \endcode
+//! See also \ref Reporting_usage "the module's sample".
 class SubRun
 {
 public:
@@ -169,6 +178,16 @@ void SilenceConsole();
 //! RAII: attach \a os for this scope, then put back whatever console was there before (attached stream, default or silent).
 //! What a run that attaches the console uses, so it hands a host's stream back instead of dropping it: \c deck::Run attaches
 //! \c Console(), which is the host's stream when one is attached and std::cout otherwise.
+//!
+//! \par Usage
+//! \code
+//! std::ostringstream window;
+//! {
+//!     const rpt::ConsoleScope scope(window);   // sections and always-on lines go to window ...
+//!     Converge();
+//! }                                            // ... and back to whatever console was there before
+//! \endcode
+//! See also \ref Reporting_usage "the module's sample".
 class ConsoleScope
 {
 public:
@@ -221,6 +240,8 @@ void Set(const std::string& key, json value);
 //! leaf names no field.  \a unit is appended to a key/value line and put in a table column's header; \a precision is significant
 //! figures, or decimal places when \a fixed.  Stored beside the value as the node's \c kUnitsKey sidecar,
 //! `"@units": {key: {"unit", "precision", "fixed"}}`, so a json reader (the GUI, HDF5) gets the units too.
+//!
+//! \ref Reporting_usage "Sample"
 struct Unit { std::string unit; int precision = 6; bool fixed = false; };
 //! The sidecar's key in a node (\c Set with a \c Unit, \c AddUnit).  The console renderer reads it and never prints it.
 inline constexpr char kUnitsKey[] = "@units";
@@ -266,6 +287,8 @@ std::string ClockStamp();
 //! the console once, complete, when the scope closes (the incremental unit -- a crash
 //! mid-assembly still renders what completed).  Use for a section ASSEMBLED across
 //! code layers (basis), or filed whole by a caller that holds its values (one Set per key).
+//!
+//! \ref Reporting_usage "Sample"
 class Section
 {
 public:
@@ -289,6 +312,17 @@ enum class RowConsole { WithSection, OnClose };
 //! into it, so every Set(...) until this scope closes -- here AND in code this scope
 //! calls into -- lands in that row.  Pops the cursor on close, and renders the row then
 //! when \a console is \c RowConsole::OnClose (see there).
+//!
+//! \par Usage
+//! \code
+//! for (const auto& e : elements)
+//! {
+//!     const rpt::Row row("fitbasis");          // appends one object to the array "fitbasis" at the cursor
+//!     rpt::Set("element", e.symbol);
+//!     DescribeFit(e);                          // its own Set calls land in the same row
+//! }
+//! \endcode
+//! See also \ref Reporting_usage "the module's sample".
 class Row
 {
 public:
@@ -310,6 +344,15 @@ private:
 //! 1, the non-object members this scope ADDED OR CHANGED, headed by the cursor path ("grids ▸ xcQuadrature") -- so
 //! a builder's fields show when it finishes, and an outer scope whose inner scopes already rendered their own blocks
 //! stays quiet.  Inert outside a run.
+//!
+//! \par Usage
+//! \code
+//! {
+//!     const rpt::Scope here("nonlinearMesh");  // descends into the object "nonlinearMesh" at the cursor
+//!     BuildMesh();                             // the builder writes its fields one level in and chooses no key
+//! }
+//! \endcode
+//! See also \ref Reporting_usage "the module's sample".
 class Scope
 {
 public:

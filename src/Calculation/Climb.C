@@ -139,7 +139,7 @@ struct ClimbDifference
 };
 
 //! \brief RIGOROUS (statistical) roundoff of an N-term floating-point sum of terms of size \a scale: it grows as \f$\sqrt{N}\,u\,\mathrm{scale}\f$
-//! for independent rounding errors (Higham, Accuracy and Stability, \S2.8; the worst case is \f$N u\f$), u taken as machine epsilon (2u:
+//! for independent rounding errors (Higham, Accuracy and Stability, §2.8; the worst case is \f$N u\f$), u taken as machine epsilon (2u:
 //! conservative).  A difference of two such sums carries the sum of their two roundoffs.  \a nTerms may be an upper bound: an over-estimate
 //! only calls more of the noise noise.  (A mesh sum's, the Becke client's distances; was qcMesh::MeshSumRoundoff.)
 double SumRoundoff(double nTerms, double scale);

@@ -1,6 +1,5 @@
 // File: Common/Strings.C  The console tables' display-width probe.
-//! \file
-//! \ingroup qcCommon
+//! \file Common/Strings.C
 //! \brief qchem.Strings: \c MeasureDisplayWidth, which makes a tabulate table measure UTF-8 cells in display columns.
 //
 // (The physics labels -- l letters, j, superscripts, the spin arrow -- moved to qcSymmetry, beside the quantum numbers they label, and
@@ -13,6 +12,7 @@ namespace tabulate { class Table; }   // declared, not included: tabulate stays 
 //!
 //! tabulate counts bytes, so a cell holding "3d⁵ ↑" is measured too wide and the columns drift.  Call this on a table before printing it.
 //!
+//! \anchor Strings_usage
 //! \par Usage
 //! \code
 //! #include "tabulate/table.hpp"

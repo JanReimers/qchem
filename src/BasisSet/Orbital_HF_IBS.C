@@ -47,7 +47,7 @@ public:
     //! \f$J_j \mathrel{+}= J(j,i)\cdot D_i\f$ from ONE traversal of the pair.  Equivalent to the two
     //! independent AccumulateDirect calls; an implementation that exploits \f$J(j,i)=J(i,j)^\mathsf{T}\f$
     //! never builds the partner orientation (halving ERI RAM+build across the pair -- see
-    //! \c Orbital_ERI4_IBS and doc/ERI4Rework.md \S4).  \a Di / \a Dj may be zero (an empty irrep).
+    //! \c Orbital_ERI4_IBS and doc/ERI4Rework.md §4).  \a Di / \a Dj may be zero (an empty irrep).
     virtual void AccumulateDirectBoth(rsmat_t& Ji, rsmat_t& Jj, const smat_t<T>& Di, const smat_t<T>& Dj,
                                       const Orbital_HF_IBS<T>* cd) const=0;
     //! Exchange analogue of AccumulateDirectBoth (\f$K(i,j)=K(j,i)^\mathsf{T}\f$).  Same-spin densities

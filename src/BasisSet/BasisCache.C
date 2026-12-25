@@ -62,7 +62,7 @@ public:
     size_t Enrol() {return itsBlocks++;}
 
     //! A table cached ELSEWHERE but built from this cache's blocks: \a make runs once, here, reporting itself as every fill of this cache
-    //! does (\c cache.<kind>Bytes / Entries, and the primitive store's and Rk tables' growth during it).  CLIENT: the basis's whole-basis
+    //! does (two keys per kind, `<kind>Bytes` and `<kind>Entries`, and the primitive store's and Rk tables' growth during it).  CLIENT: the basis's whole-basis
     //! S and T (\c BasisSetImp::GetOverlap / GetKinetic, user ruling Q1 2026-12-13), whose blocks fill this cache's primitives.
     template <class F> auto ReportedFill(const char* kind, F&& make) const {return Reported(kind, std::forward<F>(make))();}
 

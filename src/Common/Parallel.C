@@ -1,7 +1,23 @@
 //! \file Common/Parallel.C
-//! \ingroup qcCommon
 //! \brief The ONE opt-in worker-thread count, shared by every parallel region.
+
+//! \brief qchem.Parallel: the one worker-thread count every parallel region reads, its RAII scope, and the outer/inner loop split.
+//! \ingroup qcCommon
 //!
+//! \anchor Parallel_usage
+//! \par Usage
+//! \code
+//! import qchem.Parallel;
+//! // An inner region (pairs, points): 1 thread inside an outer-loop item, else WorkerThreads().
+//! #pragma omp parallel for schedule(static) num_threads(qchem::InnerThreads())
+//! for (size_t i = 0; i < n; i++) out[i] = f(i);
+//! // An outer loop over independent items; each writes only its own slot, so the result is bit-identical to serial:
+//! qchem::OuterFor(pairs.size(), [&](size_t i) { slots[i] = Build(pairs[i]); });
+//! // A run's thread counts, for its lifetime (a deck's "threads"):
+//! const qchem::ScopedWorkerThreads threads(spec.threads);
+//! \endcode
+//!
+//! \par Design
 //! The GPW pair loops (PG_Cart_MnD::NR_Evaluator::PairThreads) established the project's threading
 //! policy: SERIAL BY DEFAULT, opted into with QCHEM_OPENMP_THREADS (the old name GPW_OMP_THREADS is a
 //! deprecated alias), or per run with a \c ScopedWorkerThreads (a deck's `threads`).  Serial-by-default is not
@@ -17,21 +33,6 @@
 //! A caller that partitions by OUTPUT ELEMENT (each element still accumulated in one thread, in the
 //! serial order) is bit-identical at any thread count; one that partitions a REDUCTION is not, and
 //! must say so where it does it.
-
-//! \brief qchem.Parallel: the one worker-thread count every parallel region reads, its RAII scope, and the outer/inner loop split.
-//! \ingroup qcCommon
-//!
-//! \par Usage
-//! \code
-//! import qchem.Parallel;
-//! // An inner region (pairs, points): 1 thread inside an outer-loop item, else WorkerThreads().
-//! #pragma omp parallel for schedule(static) num_threads(qchem::InnerThreads())
-//! for (size_t i = 0; i < n; i++) out[i] = f(i);
-//! // An outer loop over independent items; each writes only its own slot, so the result is bit-identical to serial:
-//! qchem::OuterFor(pairs.size(), [&](size_t i) { slots[i] = Build(pairs[i]); });
-//! // A run's thread counts, for its lifetime (a deck's "threads"):
-//! const qchem::ScopedWorkerThreads threads(spec.threads);
-//! \endcode
 export module qchem.Parallel;
 import std.compat;
 
@@ -129,6 +130,8 @@ template <class F> void OuterFor(size_t n, F&& f)
 //! "The user should have the ability to select thread count for a run").  0 = the PROCESS's own count (QCHEM_OPENMP_THREADS /
 //! QCHEM_BLAS_THREADS, read once), so an unstated count keeps today's behaviour.  Structure-neutral: a molecule, an atom and a crystal
 //! run all read the same two numbers.
+//!
+//! \ref Parallel_usage "Sample"
 struct ThreadCounts
 {
     int openmp = 0;   //!< the OpenMP worker regions (\c WorkerThreads()); 0 = the process's
@@ -140,6 +143,8 @@ struct ThreadCounts
 //! run the same computation serial and threaded in ONE process and compare the bits (KAxisPlan P1's gate).  Set and cleared on the
 //! calling thread, outside any parallel region, like \c Diagnostics::Scoped; the counts are process-global, so two runs in one
 //! process at once share them (the GUI runs one computation at a time).
+//!
+//! \ref Parallel_usage "Sample"
 struct ScopedWorkerThreads
 {
     explicit ScopedWorkerThreads(int openmp, int blas=0);
@@ -161,6 +166,18 @@ void SetRunThreads(const ThreadCounts& c);
 ThreadCounts CurrentThreads();
 //! \brief A mutex for a LAZY cache that an outer-loop worker may fill (\c std::lock_guard on \c m).  Copying the owner
 //! gives the copy a FRESH lock -- a copied cache is a different cache, so it never shares the original's mutex.
+//!
+//! \par Usage
+//! \code
+//! class Term
+//! {
+//!     mutable std::map<Key,Table> itsTables;     // filled on first ask, possibly by two outer-loop items at once
+//!     qchem::LazyLock             itsTablesLock;
+//! };
+//! std::lock_guard<std::mutex> lock(itsTablesLock.m);
+//! auto [it, isNew] = itsTables.try_emplace(key);
+//! \endcode
+//! See also \ref Parallel_usage "the module's sample".
 struct LazyLock
 {
     mutable std::mutex m;

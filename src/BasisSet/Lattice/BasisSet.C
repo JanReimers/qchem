@@ -68,6 +68,9 @@ enum class Type { PW };
 //!   (the pseudo-wall), which calls the basis's MakeSpeciesFieldMatrix/MakeProjectorMatrix assembly.
 //! \note Single-k for now: the returned basis holds ONE Bloch block at \f$\Gamma\f$.  Phase 2
 //!   generalises this to the full BZ k-list (intended to be the only k-loop in the framework).
+//! \param type  which basis family (plane waves).
+//! \param lat   the lattice: its cell and its k-mesh.
+//! \param Ecut  the plane-wave cutoff (Ha).
 //! \param siteSpins a MAGNETIC decoration (+1/-1/0 per site) to IMPOSE as a Shubnikov group on the Γ block, by the
 //!   (D↑, D↓) pair projection (\c Symmetry::ProjectSpinPair over the block's representation, OpenWork §2 PW-5); {} = a free run.  Γ-only.
 //! \param rasterGrids the point's r-grid registry (GridOwnershipDesign S3b), DEMANDED (null throws): the set's density and Vxc fits take
@@ -82,6 +85,9 @@ Complex_BS* Factory(Type type, const ::qchem::Lattice_3D& lat, double Ecut, std:
 //! reaches GPW's real-space \c Integrals_Pseudo<dcmplx> assembly -- so the same \c Ham_PW_DFT drives it.
 //! THERE IS NO CUT IN r SPACE -- Gibbs ringing is like a wrecking ball (doc/Pins.md pin 1): every lattice sum is an eps-converged series enumerated inside the
 //! molecular seam -- no radius parameter exists on this surface.
+//! \param lat     the lattice: its cell and its k-mesh.
+//! \param mol     the molecular Gaussian basis, built on the cell's atoms.
+//! \param meshMaker  builds the cell's atom-centred meshes; demanded, never null.
 //! \param kShift  fractional Monkhorst-Pack offset of the k-mesh (\f$0\f$ = Γ-centred; \f$½\f$ = the classic MP
 //!                offset, i.e. CP2K's default for even grids -- \f$k=\pm¼\f$ at \f$N=2\f$).
 //! \param densityEcut  \f$<0\f$ = AUTOMATIC density grid \a cutoffFactor\f$\cdot\alpha_{\max}\f$ (recommended);
@@ -276,7 +282,8 @@ public:
         std::vector<double> participation;
         bool Healthy() const {return aoDrops==0;}
     };
-    ContractionConditioning(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,   //!< \a meshMaker as VetStageTrim's
+    //! Measure the \a untrimmed molecular basis on \a lat, with the grid and tolerance choices of \a p; \a meshMaker as \c VetStageTrim's.
+    ContractionConditioning(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
                       std::shared_ptr<const Real_BS> untrimmed, const GPWParams& p);
     const std::vector<Contraction>& Contractions() const [[clang::lifetimebound]] {return itsContractions;}
     //! \a kept: one flag per \c Contractions() entry.  \a floor: the pivot floor (an orthoTol) and the near-null eigenvalue bound.

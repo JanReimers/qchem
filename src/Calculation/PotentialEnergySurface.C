@@ -88,6 +88,7 @@ public:
     //!               solid given none, is a broken invariant (throws); a solid's cell that moved is \c PESFailure::CellChange today.
     //! \param R     atom positions, CARTESIAN, in BOHR, \c Reference()'s atom order.  THROWS unless one per atom, and THROWS when an
 //!               imposed setup's group does not survive them (a lower group is a NEW setup, ruling Q4).
+    //! \param want  what the caller needs at this point beside the energy (\c PESRequest).
     virtual Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R,
                                                      const PESRequest& want = {}) = 0;
 };

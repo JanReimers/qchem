@@ -675,7 +675,7 @@ public:
     const rvec3vec_t& GradRhoPol(const ρ* cd, const Spin& s) const [[clang::lifetimebound]] override;
     //! The raster route does not star-average (\c GroupResidual answers nothing), so neither is the adjoint audited here.
     std::optional<double> AdjointGroupResidual(const rvec3vec_t&, const rvec3vec_t&) const override {return std::nullopt;}
-    //! \copydoc tDensityGradientSampler::Matrix -- the pair gather of \f$v-\nabla\!\cdot\mathbf w\f$.
+    //! \brief The potential matrix of one orbital block: the pair gather of \f$v-\nabla\!\cdot\mathbf w\f$.
     chmat_t Matrix(const cobs_t* bs, const rvec_t& v, const rvec3vec_t& w) const override;
     rsmat_t Matrix(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w) const override;
     //! REFUSED (named): the GGA response kernel on the raster.

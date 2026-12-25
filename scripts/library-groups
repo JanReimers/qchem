@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Every module interface unit carries `\\ingroup <its library>` in its `\\file` block, so the doxygen docs show the LIBRARY layer
-(main -> libraries -> modules and files).  The owner is read from the CMake `FILE_SET ... TYPE CXX_MODULES` lists, so a file moved
+"""Every module interface unit carries `\\ingroup <its library>` ONCE, so the doxygen docs show the LIBRARY layer (main -> libraries ->
+modules).  WHERE: in the doc block straight above `export module`, when the module has one (then its `\\file` block must have none: with
+both, the library page listed the unit twice, as a file and as a module, user 2026-12-25), else in the `\\file` block.  The owner is read from the CMake `FILE_SET ... TYPE CXX_MODULES` lists, so a file moved
 to another library is caught; an `Imp/` file is never tagged (it is the library's implementation, and doxygen lists it under the
 interface's module anyway).  User 2026-12-23: build the groups INTO THE SOURCES, not a doc-time filter.
 
 usage: library-groups ROOT            report each interface unit whose tag is missing or names the wrong library; exit 1 if any
                                       (ctest LibraryGroupAudit)
-       library-groups ROOT --apply    add or correct the tags: after the `//! \\file` line, or a new `//! \\file` block below the
-                                      file's `// File:` line (every original line kept)
+       library-groups ROOT --apply    add or correct the tags: after the first line of the module's doc block, else after the
+                                      `//! \\file` line, else in a new `//! \\file` block below the file's `// File:` line
        library-groups ROOT --owners   print 'path<TAB>library' for every interface unit"""
 import os, re, sys
 
@@ -67,39 +68,57 @@ def new_file_block(s, lib, rel):
     head.append(f'//! \\ingroup {lib}')
     return '\n'.join(lines[:1] + head + lines[1:])
 
-FILE = re.compile(r'^//!\s*\\file\b.*$', re.M)
-TAG = re.compile(r'^//!\s*\\ingroup\s+(\S+)\s*$', re.M)
+FILE   = re.compile(r'^//!\s*\\file\b.*$', re.M)
+TAG    = re.compile(r'^//!\s*\\ingroup\s+(\S+)\s*\n', re.M)
+MODULE = re.compile(r'^export module\b', re.M)
+
+def file_block(s):
+    """(start, end) of the `\\file` line and the //! lines straight after it, else None."""
+    f = FILE.search(s)
+    if not f: return None
+    end = f.end() + 1
+    while s.startswith('//!', end): end = s.find('\n', end) + 1 or len(s)
+    return f.start(), end
+
+def module_block(s):
+    """(start, end) of the //! lines straight above `export module`, when they are not the `\\file` block itself; else None."""
+    m = MODULE.search(s)
+    if not m: return None
+    start = m.start()
+    while start > 0:
+        prev = s.rfind('\n', 0, start - 1) + 1
+        if not s.startswith('//!', prev): break
+        start = prev
+    if start == m.start() or FILE.search(s[start:m.start()]): return None
+    return start, m.start()
+
 bad, created, fixed = [], [], []
 for p, lib in sorted(own.items()):
     path = os.path.join(root, p)
     s = open(path).read()
-    f = FILE.search(s)
-    # The \file block: its \file line and the //! lines straight after it.
-    if f:
-        end = f.end()
-        while s.startswith('//!', end + 1):
-            nl = s.find('\n', end + 1)
-            end = nl if nl >= 0 else len(s)
-        tags = TAG.findall(s[f.start():end])
-    else:
-        tags = []
-    if tags == [lib]: continue
-    bad.append(f'{p}: {"no \\file block" if not f else ("no \\ingroup" if not tags else "\\ingroup " + " ".join(tags))}; '
-               f'its library is {lib} (CMake)')
+    f, mod = file_block(s), module_block(s)
+    ftags = TAG.findall(s[f[0]:f[1]]) if f else []
+    mtags = TAG.findall(s[mod[0]:mod[1]]) if mod else []
+    if (mtags == [lib] and not ftags) if mod else ftags == [lib]: continue
+    said = ' '.join('\\ingroup ' + t for t in ftags + mtags) or 'no \\ingroup'
+    home = 'module doc block' if mod else '\\file block'
+    bad.append(f'{p}: {said}; its library is {lib} (CMake), tagged once, in its {home}')
     if mode != '--apply': continue
-    if not f:
+    if not f and not mod:
         s = new_file_block(s, lib, os.path.relpath(p, 'src'))
         created.append(p)
     else:
-        block = TAG.sub('', s[f.start():end]).replace('\n\n', '\n')
-        line_end = block.find('\n') if '\n' in block else len(block)
-        block = block[:line_end] + f'\n//! \\ingroup {lib}' + block[line_end:]
-        s = s[:f.start()] + block + s[end:]
+        def retag(b, tag):
+            text = TAG.sub('', s[b[0]:b[1]])
+            i = text.find('\n') + 1
+            return s[:b[0]] + text[:i] + (f'//! \\ingroup {lib}\n' if tag else '') + text[i:] + s[b[1]:]
+        if mod: s = retag(mod, True)      # the later block first, so the earlier one's offsets still hold
+        if f:   s = retag(f, not mod)
         fixed.append(p)
     open(path, 'w').write(s)
 
 if mode == '--apply':
-    print(f'tagged {len(fixed)} files in their \\file block; created a \\file block in {len(created)}:')
+    print(f'tagged {len(fixed)} files in an existing block; created a \\file block in {len(created)}:')
     for p in created: print('  ' + p)
     sys.exit(0)
 for b in bad: print(b)

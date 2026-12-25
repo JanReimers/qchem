@@ -1,6 +1,5 @@
 // File: Common/Iterators.C  Range-based iteration over a container with indexed read access.
-//! \file
-//! \ingroup qcCommon
+//! \file Common/Iterators.C
 //! \brief qchem.Iterators: a generic forward iterator over any container with \c operator[](size_t), and \c Iterate<D>, which
 //! walks the elements as their \c D face (\c RequireFace: an element that is not a \c D says which element).
 
@@ -11,6 +10,7 @@
 //! \c operator[] returns it; the \c D range casts each element to the face \c D, and an element without that face throws
 //! \c FaceMissing naming its index.  Both model \c std::forward_iterator, so they also drive the \c std::views adaptors.
 //!
+//! \anchor Iterators_usage
 //! \par Usage: a container exposing ranges
 //! \code
 //! import qchem.Iterators;
@@ -34,19 +34,13 @@ import qchem.FaceMissing;   // RequireFace: Iterate<D> over an element that is n
 
 namespace qchem {
 
-//----------------------------------------------------------------------------
-//
-//  Generic forward iterator over any container C that exposes random indexed
-//  read access:
-//      element_t  C::operator[](std::size_t) const     // element_t is usually a pointer
-//
-//  The container's storage stays completely private: this iterator only ever
-//  calls operator[], so a Structure/BasisSet/... can store its elements in a
-//  vector, a deque, or synthesize them on the fly.  It models
-//  std::forward_iterator, so it drives range-based for AND the C++20 <ranges>
-//  adaptors (views::filter, views::transform, ...).  Element access is by
-//  value (a prvalue pointer), hence iterator_category caps at input.
-//
+//! \brief The iterator \c IndexProxy hands out: position \a i in a container \a C, read through \c C::operator[](size_t).
+//!
+//! The container's storage stays private: this only ever calls \c operator[], so a Structure or a BasisSet can keep its elements in a
+//! vector, a deque, or make them on the fly.  It models \c std::forward_iterator, so it drives range-for and the C++20 range adaptors
+//! (\c views::filter, \c views::transform, ...).  An element comes back by value (usually a pointer), so \c iterator_category is input.
+//!
+//! \ref Iterators_usage "Sample"
 export template <class C> class IndexIterator
 {
 public:
@@ -69,8 +63,10 @@ private:
     std::size_t itsI=0;
 };
 
-//  Range wrapper for IndexIterator: a no-cast Iterate(), yielding each element
-//  exactly as operator[] returns it (constness carried by C).
+//! \brief A range over the \a n elements of a container, each exactly as its \c operator[] returns it: what a no-cast \c Iterate() returns.
+//! Constness is carried by \a C (\c IndexProxy<const BasisSet>).  It borrows the container: use it while the container lives.
+//!
+//! \ref Iterators_usage "Sample"
 export template <class C> class IndexProxy
 {
 public:
@@ -82,15 +78,12 @@ private:
     std::size_t itsN;
 };
 
-//----------------------------------------------------------------------------
-//
-//  Downcasting flavour of IndexIterator: indexes C via operator[] (which
-//  returns some base pointer) and yields it dynamic_cast to D*.  Index-based,
-//  so the container's storage type never leaks into its interface -- it only
-//  has to expose operator[] and a count.  Constness is carried by C, so the
-//  same template serves const iteration (C = const Foo, D = const Bar) and
-//  mutable iteration (C = Foo, D = Bar).
-//
+//! \brief The iterator \c D_IndexProxy hands out: \c IndexIterator, with each element cast to its face \a D.
+//!
+//! \c *it is \c RequireFace<D>, a checked cross-cast: an element without the face throws \c FaceMissing naming its index.  Constness is
+//! carried by \a C and \a D, so one template serves const iteration (C = const Foo, D = const Bar) and mutable (C = Foo, D = Bar).
+//!
+//! \ref Iterators_usage "Sample"
 export template <class D, class C> class D_IndexIterator
 {
 public:
@@ -116,6 +109,9 @@ private:
     std::size_t itsI=0;
 };
 
+//! \brief A range over the \a n elements of a container, each as its face \a D: what \c Iterate<D>() returns.  It borrows the container.
+//!
+//! \ref Iterators_usage "Sample"
 export template <class D, class C> class D_IndexProxy
 {
 public:

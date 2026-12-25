@@ -27,7 +27,7 @@ struct AoLMultiplet
 {
     int                             lMultipletType;
     rvec3_t                         center;
-    rvec_t                          norm;    //!< per-component normalization N_a (size = #components)
+    rvec_t                          norm;    //!< per-component normalization N_a (size = number of components)
     size_t                          offset;
     std::shared_ptr<const LMultipletRep> rep;     //!< the LMultiplet's angular operation rep (Cartesian or spherical)
     //! The LMultiplet's RADIAL function as a Gaussian contraction \f$\sum_k c_k\,r^l e^{-\alpha_k r^2}\f$ (raw

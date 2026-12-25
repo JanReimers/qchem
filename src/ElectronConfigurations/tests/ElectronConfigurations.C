@@ -46,7 +46,7 @@ public:
         return ac.GetN(qns);
     }
     ml_Breakdown GetBreadown(const Atom_EC& ec,size_t l) const;
-    PeriodicTableSaito pt;
+    PeriodicTable pt;
 };
 
 ml_Breakdown ElectronConfigurationTests::GetBreadown(const Atom_EC& ec,size_t l) const

@@ -70,12 +70,11 @@ public:
     //! keyed by the mesh in the cache after a coarse-mesh value leaked into a fine run (a 585 ppm drift); a norm is a
     //! property of the function, so it has no mesh to key on.
     const rvec_t& Norm   ()           const [[clang::lifetimebound]] override;
-    //! \copydoc BasisSet::FIT_SF_ABS::Overlap  (a mesh quadrature over the VXC fit's projection mesh, in the NORMALISED
+    //! \f$\langle f_a|f\rangle\f$ by quadrature over the VXC fit's projection mesh, in the NORMALISED
     //! convention, \f$\langle\hat f_a|f\rangle\f$ with \f$\hat f_a=f_a\,\mathrm{Norm}_a\f$, which \c InvOverlap()'s metric and
-    //! \c Charge() are also in).  THROWS on a Coulomb fit, which owns no mesh.
+    //! \c Charge() are also in.  THROWS on a Coulomb fit, which owns no mesh.
     rvec_t        Overlap(const Sf& f) const override; //!< projection <f_a|f> (Vxc fit RHS; NOT cached)
-    //! \copydoc BasisSet::FIT_SF_ABS::Charge
-    //! ONE override satisfying BOTH fit faces -- \f$\langle f_a|1\rangle\f$ is one quantity, so it is
+    //! \brief The integral of each fit function.  ONE override satisfying BOTH fit faces -- \f$\langle f_a|1\rangle\f$ is one quantity, so it is
     //! declared once per face with the same signature and answered once here.
     rvec_t        Charge() const override;
 

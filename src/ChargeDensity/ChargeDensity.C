@@ -75,7 +75,7 @@ template <class T> class tHF_System_CD
 public:
     virtual ~tHF_System_CD() = default;
     //! Whole-system HF Coulomb via the ERI4 bra-ket symmetry \f$J(i,j)=J(j,i)^\mathsf{T}\f$
-    //! (doc/ERI4Rework.md \S4/\S5.4): one loop over canonical pairs \f$k\le l\f$ feeds BOTH Fock blocks,
+    //! (doc/ERI4Rework.md §4/§5.4): one loop over canonical pairs \f$k\le l\f$ feeds BOTH Fock blocks,
     //! so \f$J(j,i)\f$ is never built or stored.  \a Jall holds one block per irrep, keyed by its SPATIAL irrep
     //! (\c GetIrrep(Spin::None)) and pre-zeroed by the caller: each density block scatters into ITS irrep's block, never a
     //! position (V-BLOCKED-MATRIX step B, user 2026-12-12).  A missing key THROWS.
