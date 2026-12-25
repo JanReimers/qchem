@@ -665,6 +665,10 @@ protected:
     //! built (type \a t) and files policy row \c StageGDMDirection, naming the branch, when that accelerator has a GDM (GDM, the Ladder).
     static void ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, bool restored, bool historyKept, const AcceleratorOptions& asked,
                                         SCFAccelerators::Type t);
+    //! The partition every stage's GDM runs unless the run states one (user ruling 2026-12-23, option (c): Joint in every branch).  ONE
+    //! constant read by \c ChooseStageGDMDirection (which sets it) and \c KeepStartHistory (which judges a saved history against the
+    //! partition the stage WILL run, so a PerBlock saver restored with nothing stated is dropped, not kept and then refused per space).
+    static constexpr SCFAccelerators::GDMParams::Partition StageGDMPartition=SCFAccelerators::GDMParams::Partition::Joint;
     //! A RESTORED start is set: \a exact = an exact resume, \a sameGeometry = no atom moved since the state was saved (an exact resume
     //! always).  A Ladder (\a t) built from it enters at its GDM rung when \c RestoredStartOnGDM says so.
     void ArmStart(bool exact, bool sameGeometry, double kT, SCFAccelerators::Type t);

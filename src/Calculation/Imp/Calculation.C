@@ -1089,7 +1089,8 @@ std::optional<SCFAccelerators::GDMHistory> CalculationImp::KeepStartHistory(cons
     in.gdm=t==T::GDM || t==T::Ladder;
     const AcceleratorOptions::GDM& stated=t==T::GDM ? asked.gdm : asked.ladder.gdm;
     in.statedPRCG=stated.direction && *stated.direction==GDMP::Direction::PolakRibiereCG;
-    if (stated.partition) in.statedJoint=*stated.partition==GDMP::Partition::Joint;
+    in.partitionStated=stated.partition.has_value();
+    in.runsJoint=stated.partition.value_or(StageGDMPartition)==GDMP::Partition::Joint;   // the partition the stage WILL run
     if (!policy::KeepGDMHistory(in) || !saved) return std::nullopt;
     return saved;
 }
@@ -1119,7 +1120,7 @@ void CalculationImp::ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams&
     using GDMP=SCFAccelerators::GDMParams;
     const bool lbfgs=!restored || historyKept;
     const GDMP::Direction direction=lbfgs ? GDMP::Direction::LBFGS : GDMP::Direction::PolakRibiereCG;
-    const GDMP::Partition partition=GDMP::Partition::Joint;
+    const GDMP::Partition partition=StageGDMPartition;
     auto apply=[&](std::optional<GDMP>& g, const AcceleratorOptions::GDM& stated)
     {
         if (!g) return;

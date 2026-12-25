@@ -1679,6 +1679,53 @@ TEST(CalculationFacade, AWarmRestoreOnLBFGSStartsFromTheSavedGDMHistory)
     std::cout << "[gdm history] O atom radial 30->120: " << iterations << " iterations, " << row << std::endl;
 }
 
+// A PERBLOCK SAVER RESTORED WITH NOTHING STATED (controller review 2026-12-24): the saved pairs live in one space per block, the restored
+// stage runs the rule's Joint, so the spaces do not map.  Policy RestoredGDMHistory DROPS them at the restart (it judges the partition the
+// stage WILL run, not only a stated one) and the stage runs PR-CG; before, it KEPT them, the stage ran L-BFGS and the hand-over refused every
+// PerBlock space, so L-BFGS started cold under rows that said it carried the saved curvature.  O2 triplet imposed D2h: irreps x two spins.
+TEST(CalculationFacade, APerBlockSavedGDMHistoryRestoredWithNothingStatedIsDroppedAndTheStageRunsPRCG)
+{
+    using SCFAccelerators::Type;
+    using GDMP=SCFAccelerators::GDMParams;
+    qchem::testsupport::ScratchDir scratch;
+    auto opts=[](int nR, int L)
+    {
+        RunOptions o{.model=Model::LDA, .accelerator=Type::Ladder, .molecule={.basis="dzvp"}};
+        o.multiplicity=3; o.imposeSymmetry=true;
+        qcMesh::MeshParams m=kMolecularMeshDefault; m.nRadial=nR; m.angularDegree=L; o.quadratureMesh=m;
+        o.accuracy.eps=0.0;
+        return o;
+    };
+    const Molecule o2=StructureData::GetMolecule("O2");
+    const std::string file=scratch.File("history_perblock.h5");
+    AcceleratorOptions perBlock; perBlock.ladder.gdm.partition=GDMP::Partition::PerBlock;
+    {
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, opts(50, 17), perBlock)).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+        calc->SaveState(file);
+    }
+    auto saved=ReadState(file);
+    ASSERT_TRUE(saved && saved->gdmHistory && saved->gdmHistory->Pairs()>0) << "the PerBlock L-BFGS saver carries its pairs";
+    const std::string run="gdm history PerBlock saver, nothing stated";
+    {
+        report::Run r(run);
+        auto R=MoleculeCalculation::Restart(file, MoleculeSetup::Resolve(o2, opts(70, 23)));
+        ASSERT_TRUE(R) << R.Error().details;
+        EXPECT_TRUE((*R)->IsConverged());
+    }
+    std::filesystem::remove(file);
+    std::optional<report::json> filed;
+    const auto& G=report::GlobalReport();
+    for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(run,0)==0) filed=it.value();
+    ASSERT_TRUE(filed);
+    const auto history=policy::Rows(*filed, "RestoredGDMHistory");
+    ASSERT_FALSE(history.empty());
+    EXPECT_EQ(history.front()["decided"].get<std::string>(), "DROP: this stage's partition is not the saving run's");
+    const auto direction=policy::Rows(*filed, "StageGDMDirection");
+    ASSERT_FALSE(direction.empty());
+    EXPECT_EQ(direction.front()["decided"].get<std::string>(), "PR-CG x Joint (a restored stage with no saved history kept)");
+}
+
 // A PREPARED RESTART ARMED AT kT 0, THEN A SMEARED CONVERGE (OpenWork §3H, lane B 2026-12-16).  An atom's or a molecule's PrepareRestart
 // arms the Ladder's GDM rung at ITS params' kT (an exact resume at kT 0), and the first stage then runs on that prepared graph without
 // comparing kT: through the C++ facade, PrepareRestart's default params ({}: kT 0) under a smeared setup, or a schedule whose stage 0 is

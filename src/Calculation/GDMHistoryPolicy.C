@@ -41,7 +41,9 @@ struct GDMHistoryInputs
     double      kT = 0.0;               //!< the restored stage's smearing width (Ha)
     bool        gdm = false;            //!< the accelerator about to be built has a GDM (standalone, or the Ladder's rung)
     bool        statedPRCG = false;     //!< the run STATES PR-CG for that GDM (a stated direction always wins, and PR-CG keeps no pairs)
-    std::optional<bool> statedJoint;    //!< the run STATES a partition for that GDM: Joint (true) or PerBlock (false)
+    bool        runsJoint = true;       //!< the partition the stage's GDM WILL run: the stated one, else the rule's
+                                        //!< (\c CalculationImp::StageGDMPartition): Joint (true) or PerBlock (false)
+    bool        partitionStated = false; //!< ...and whether the run stated it (only the DROP reason's wording)
 };
 
 //! \brief POLICY RestoredGDMHistory: KEEP or DROP the saved history for the restored stage's GDM, one row (verdict Choose) with the

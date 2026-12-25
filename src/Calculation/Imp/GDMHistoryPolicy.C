@@ -25,11 +25,12 @@ bool KeepGDMHistory(const GDMHistoryInputs& in)
         decided="DROP: the restored stage's GDM is stated PR-CG";
         why="PR-CG keeps no curvature pairs to start from, and a stated direction always wins";
     }
-    else if (in.statedJoint && in.savedJoint && *in.statedJoint!=*in.savedJoint)
+    else if (in.savedJoint && *in.savedJoint!=in.runsJoint)
     {
-        decided="DROP: the stated partition is not the saving run's";
+        decided="DROP: this stage's partition is not the saving run's";
         why=std::string("the pairs were learned ")+(*in.savedJoint ? "over one space of every block (Joint)" : "block by block (PerBlock)")
-           +", and the run states "+(*in.statedJoint ? "Joint" : "PerBlock")+": the spaces do not map";
+           +", and this stage runs "+(in.runsJoint ? "Joint" : "PerBlock")
+           +(in.partitionStated ? " (stated)" : " (the rule's partition, policy StageGDMDirection)")+": the spaces do not map";
     }
     else if (in.kT>0.0)
     {
@@ -55,7 +56,7 @@ bool KeepGDMHistory(const GDMHistoryInputs& in)
     }
     Report("RestoredGDMHistory", decided, Verdict::Choose, why, std::nullopt,
            {{"saved",in.saved},{"pairs",(long)in.pairs},{"maxDisplacement",in.maxDisplacement},{"bound",GDMHistoryMoveBound},{"kT",in.kT},
-            {"statedPRCG",in.statedPRCG},{"kept",keep}});
+            {"statedPRCG",in.statedPRCG},{"runsJoint",in.runsJoint},{"kept",keep}});
     return keep;
 }
 
