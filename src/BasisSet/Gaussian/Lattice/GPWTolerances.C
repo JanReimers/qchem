@@ -46,7 +46,7 @@ inline constexpr double kRungGateC = 8.0;
 //! reference and \f$e^{-1/4}\f$ on NaF's Ecut-40 seed stage: -98 mHa there once the field floor stopped hiding it.)  No calibration is folded
 //! in: the EMPIRICAL part is the eps it is evaluated at (\c GridAccuracy::PairRoutingEps, eps / eta(alpha_max)).  A pair whose reach exceeds
 //! the finest level sits on the finest level: its tail is then the ladder's completeness, which the charge calibration and the grid audit
-//! own, not the routing.  THROWS for p <= 0 or eps outside (0,1).
+//! own, not the routing.  THROWS for p <= 0 or eps outside (0,1).  The whole story from eps and l to a cutoff: \ref grid_cutoff_from_epsilon.
 double SpectralReach(double p, int L, double eps);
 
 //! \brief The core exponent \f$\beta\f$ (bohr^-2) of the FIELD a gathered pair integrand \f$\chi_i V \chi_j\f$ carries, which the routing's
@@ -60,6 +60,26 @@ double RoutingFieldBeta(double relFieldSharp, double fieldSharp, double alphaMax
 //! rule), the ladder's prediction and the near-null routing policy read, so the policy routes a pair where the router will (lane H
 //! 2026-12-23: the policy's model omitted it).
 double RoutingFieldFloor(double ecutRef, double beta, double alphaMax, double relCutoffSafety);
+
+//! \brief RIGOROUS: the cutoff a UNIFORM lattice mesh needs to integrate a periodic Gaussian pair product of exponent \a p and degree \a L to
+//! \a eps by the plain mesh sum (the KB quadrature of a projector with no closed-Gaussian form, \c GPW_Evaluator::PPMeshParams; GridOwnershipDesign
+//! S4c step 3, controller ruling D2 (c) 2026-12-24: it replaced \c qcMesh::RequiredUniformCutoff's \f$C\alpha_{\max}+\alpha_\beta\f$ there, which
+//! carries no eps).
+//!
+//! \c qcMesh::UniformDivisions gives every lattice vector \f$n=\lceil 2a\sqrt{2E}/\pi\rceil\f$ divisions, \f$a\f$ the LONGEST cell edge.  On a
+//! periodic integrand the mesh sum is exact up to ALIAS terms, the integrand's Fourier coefficients at \f$n\mathbf g\f$, \f$\mathbf g\neq0\f$ a
+//! reciprocal vector.  Some component \f$k_i=\mathbf g\cdot\mathbf a_i/2\pi\f$ is a nonzero integer, so \f$|\mathbf g|\,a\ge|\mathbf g\cdot\mathbf a_i|
+//! \ge2\pi\f$ and
+//! \f[ |n\mathbf g|\;\ge\;\frac{2a\sqrt{2E}}{\pi}\cdot\frac{2\pi}{a}\;=\;4\sqrt{2E}, \f]
+//! for a skew cell too.  The pair's transform is a degree-\f$\le L\f$ polynomial times \f$e^{-G^2/4p}\f$ (\c SpectralReach), so at the first alias
+//! \f$t=G^2/4p\ge8E/p\f$.  The alias is at most \a eps of the pair's own spectral peak when \f$8E/p\ge t_L(\varepsilon)\f$, \c SpectralReach's
+//! root, i.e.
+//! \f[ E\;=\;\frac{p\,t_L(\varepsilon)}{8}\;=\;\frac{\mathrm{SpectralReach}(p,L,\varepsilon)}{16} \f]
+//! (\f$L=0\f$: \f$E=(p/8)\ln(1/\varepsilon)\f$).  The 1/16 is derived, not fitted.  Like \c SpectralReach the bound is RELATIVE PER PAIR and per
+//! alias term (the first shell's multiplicity and the polynomial's coefficients are not in it).  MEASURED (GPW_UT, the analytic KB against this
+//! mesh, relative Frobenius): see \c GPW_Evaluator::PPMeshParams.  THROWS as \c SpectralReach does.  The two cutoffs side by side:
+//! \ref grid_cutoff_from_epsilon.
+double UniformMeshPairCutoff(double p, int L, double eps);
 
 //! \brief CALIBRATION: the routing tolerance \c SpectralReach is evaluated at (\c GPWTolerances::pairRoutingEps, deck
 //! `solid.tolerances.pairRoutingEps`).  The bound is per pair and relative; the cell energy sums many pairs whose truncations may add or

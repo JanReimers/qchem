@@ -82,6 +82,8 @@ double RoutingFieldFloor(double ecutRef, double beta, double alphaMax, double re
     return relCutoffSafety*ecutRef*beta/(2.0*alphaMax);
 }
 
+double UniformMeshPairCutoff(double p, int L, double eps) {return SpectralReach(p, L, eps)/16.0;}   // derivation at the declaration
+
 double AliasTail::Bound(double x) const {return S*std::pow(x,n)*std::exp(-x);}
 
 double AliasTail::Exponent(double eps) const

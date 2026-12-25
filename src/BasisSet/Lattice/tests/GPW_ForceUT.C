@@ -19,6 +19,9 @@ import qchem.BasisSet;                                // Real_BS
 import qchem.BasisSet.Orbital_1E_IBS;                 // Complex_OIBS
 import qchem.BasisSet.Gaussian.Point.Factory;         // Gaussian::Factory
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;       // GPW_IBS (the block under test)
+import qchem.Tests.GPW_TestBlock;   // a bare GPW block WITH the ladder its fits come from (S4c step 3: a block holds none)
+using qchem::tests::gpw::GpwTestBlock;
+using qchem::tests::gpw::tGpwTestBlock;
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator; // its tensors (tests may cheat-import internals)
 import qchem.BasisSet.GMap;                           // PairProjection<dcmplx>, ΔG_Map, Contract / ContractAdjoint(Pullback)
 import qchem.BasisSet.Orbital_PP_IBS;                 // the species-field / projector faces (the PP pullbacks and virials)
@@ -29,7 +32,7 @@ import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 import qchem.Symmetry.Factory;                         // BlochFactory (the shared-KB gate's blocks through the primary ctor)
 import qchem.Symmetry.Lattice_3D.BlochQN;              // Getk (the core gates key a core by k)
-import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // MakeRasterLadder (ditto: one ladder per block, different balls)
+import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // MakeRasterLadder (the rasters the fits carry)
 import qchem.BasisSet.Gaussian.Lattice.GPW_OrbitalCore;  // the point's orbital cores (GridOwnershipDesign S4b)
 import qchem.BasisSet.Gaussian.Lattice.GpwRasterFit;     // a raster fit over ANOTHER ladder (the V_long-per-raster gate, S4c)
 import qchem.BasisSet.Gaussian.Lattice.LocalPPLongStore; // the point's shared V_loc long matrices (GridOwnershipDesign S3)
@@ -45,9 +48,15 @@ using qchem::BasisSet::Gaussian::BasisSetData;
 namespace
 {
 const ivec3_t kMesh(4,4,4), kIndex(1,0,2);   // k = (1/4, 0, 1/2): not a TRIM point
-//! A block's own density fit: the raster its LONG-range species field samples on (GridOwnershipDesign S4c step 2).
-std::shared_ptr<const BasisSet::cFIT_CD_ABS> OwnFit(const GPW_IBS& b, const Structure* st)
+//! The test block's point's density fit: the raster its LONG-range species field samples on (GridOwnershipDesign S4c steps 2, 3).
+std::shared_ptr<const BasisSet::cFIT_CD_ABS> OwnFit(const GpwTestBlock& b, const Structure* st)
 {return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(b.CreateCDFitBasisSet(st, {}));}
+//! The density fit of a ladder at \a ecut (the fit carries the ladder; a production block holds none since S4c step 3).
+std::shared_ptr<const BasisSet::cFIT_CD_ABS> FitAt(const UnitCell& cell, const Real_BS& mol, double ecut)
+{
+    return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(BasisSet::Gaussian::MakeGpwDensityFit(
+        BasisSet::Gaussian::MakeRasterLadder(cell, mol, {.densityEcut=ecut}, std::make_shared<qcMesh::RasterGridRegistry>()), {}, "the test"));
+}
 
 struct Si2 { rvec3_t f0{0.1,0.05,0.12}, f1{0.35,0.3,0.37}; };   // off the origin: no corner atom to re-wrap under a displacement
 UnitCell CellOf(size_t moved=size_t(-1), const rvec3_t& dr=rvec3_t(0,0,0))
@@ -79,9 +88,9 @@ std::shared_ptr<const Real_BS> Mol(const Structure& st)
     return std::shared_ptr<const Real_BS>(BasisSet::Gaussian::Factory(BasisSetData::SIPP, &st, BasisSet::Gaussian::Engine::MnD,
                                                                       BasisSet::Gaussian::Angular::Cartesian));
 }
-std::unique_ptr<GPW_IBS> Block(const UnitCell& cell)
+std::unique_ptr<GpwTestBlock> Block(const UnitCell& cell)
 {
-    return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), kMesh, kIndex, Mol(cell), std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0);
+    return std::make_unique<GpwTestBlock>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), kMesh, kIndex, Mol(cell), std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/6.0);
 }
 chmat_t RandomHermitian(size_t n)
 {
@@ -92,9 +101,9 @@ chmat_t RandomHermitian(size_t n)
     return D;
 }
 //! The GSpaceDensityFitter's energy of D on this block: ½ Ω Σ k |ρ̃|², ρ̃ the overlap projection.
-double EH(const GPW_IBS& gpw, const chmat_t& D)
+double EH(const GpwTestBlock& gpw, const chmat_t& D)
 {
-    const GPW_Evaluator& ev=gpw;
+    const auto& ev=gpw;
     const auto& grid=ev.DensityGrid();
     const ΔG_Map rho=Contract(ev.Overlap3CTensor(), D);
     double e=0.0;
@@ -107,7 +116,7 @@ TEST(GPW_Force, TheHartreeForceAtFixedDIsTheCoulombTensorsPullback)
 {
     const UnitCell cell=CellOf();
     const auto gpw=Block(cell);
-    const GPW_Evaluator& ev=*gpw;
+    const auto& ev=*gpw;
     const size_t n=static_cast<const Complex_OIBS&>(*gpw).GetNumFunctions();
     const chmat_t D=RandomHermitian(n);
     const ΔG_Map rho=Contract(ev.Overlap3CTensor(), D);
@@ -248,7 +257,7 @@ TEST(GPW_Force, TheRawRasterGathersPullbackAndVirialAreItsFiniteDifference)
 {
     const UnitCell cell=CellOf();
     const auto gpw=Block(cell);
-    const GPW_Evaluator& ev=*gpw;
+    const auto& ev=*gpw;
     const size_t n=static_cast<const Complex_OIBS&>(*gpw).GetNumFunctions();
     const chmat_t D=RandomHermitian(n);
     const PairProjection<dcmplx> g=ev.Overlap3CTensor();
@@ -269,7 +278,7 @@ TEST(GPW_Force, TheRawRasterGathersPullbackAndVirialAreItsFiniteDifference)
     auto energy=[&](const UnitCell& c)
     {
         const auto b=Block(c);
-        const GPW_Evaluator& e=*b;
+        const auto& e=*b;
         EXPECT_EQ(e.DensityGrid().RasterSize(), NR) << "the sizing box holds the raster";
         return ReTr(e.Overlap3CTensor().applyRawAdjoint(v));
     };
@@ -299,9 +308,9 @@ TEST(GPW_Force, TheRawRasterGathersPullbackAndVirialAreItsFiniteDifference)
 }
 
 // THE POINT'S ORBITAL CORE (GridOwnershipDesign S4b; it replaced OpenWork row 288's KB store): a pilot reference keeps the run's molecular
-// basis at the run's geometry, and only its rasters and ball differ, so its grid-free tables are the run's.  Two blocks over one k-block with
-// DIFFERENT balls take ONE core from the point's set: the second builds no KB, S, T, nuclear or local-PP short table, and both read exactly
-// the tables a block with its own core builds.
+// basis at the run's geometry, and only its rasters and ball differ, so its grid-free tables are the run's.  Two blocks over one k-block
+// (since S4c step 3 a block holds no raster at all: the rasters ride the fits) take ONE core from the point's set: the second builds no KB,
+// S, T, nuclear or local-PP short table, and both read exactly the tables a block with its own core builds.
 TEST(GPW_Force, ABlockOverTheRunsMolecularBasisReadsTheRunsTablesFromThePointsCore)
 {
     const auto gth=Pseudopotential::GetGTH("Si","LDA",4);
@@ -309,15 +318,15 @@ TEST(GPW_Force, ABlockOverTheRunsMolecularBasisReadsTheRunsTablesFromThePointsCo
     const auto mol=Mol(cell);
     const auto cores=std::make_shared<BasisSet::Gaussian::GPW_OrbitalCores>();
     const auto irrep=Symmetry::BlochFactory(kMesh, kIndex);
-    auto block=[&](double ecut, std::shared_ptr<const BasisSet::Gaussian::GPW_OrbitalCore> core)
+    auto block=[&](std::shared_ptr<const BasisSet::Gaussian::GPW_OrbitalCore> core)
     {
         return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol,
-                                         BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=ecut}, std::make_shared<qcMesh::RasterGridRegistry>()),
+                                         BasisSet::Gaussian::GpwFallbackRaster{},
                                          BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
                                          nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{}, core);
     };
     auto pointCore=[&]{return cores->Get(mol, cell, Symmetry::Lattice_3D::Getk(irrep), irrep->IsReal(), false);};
-    const auto run=block(6.0, pointCore()), ref=block(12.0, pointCore()), own=block(12.0, nullptr);
+    const auto run=block(pointCore()), ref=block(pointCore()), own=block(nullptr);
     EXPECT_EQ(cores->Builds(), 1u) << "one core per k-block, whatever the ball";
     EXPECT_EQ(cores->Asks(), 2u);
     EXPECT_EQ(&run->Core(), &ref->Core()) << "the run and the reference share the point's core";
@@ -369,7 +378,7 @@ TEST(GPW_Force, AnOrbitalCoreServesOnlyItsOwnFunctions)
     const rvec3_t k=Symmetry::Lattice_3D::Getk(irrep);
     const auto wrong=cores.Get(mol, cell, k+rvec3_t(0.25,0,0), false, false);
     EXPECT_THROW(GPW_IBS(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol,
-                         BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=6.0}, std::make_shared<qcMesh::RasterGridRegistry>()),
+                         BasisSet::Gaussian::GpwFallbackRaster{},
                          BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
                          nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{}, wrong),
                  std::invalid_argument) << "a core over another k is a wiring error";
@@ -388,14 +397,14 @@ TEST(GPW_Force, OneBlockAskedOnTwoRastersGivesEachRastersLocalPPLong)
     const auto irrep=Symmetry::BlochFactory(kMesh, kIndex);
     const auto registry=std::make_shared<qcMesh::RasterGridRegistry>();
     auto ladder=[&](double ecut){return BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=ecut}, registry);};
-    auto block=[&](std::shared_ptr<const BasisSet::Gaussian::GpwRasterLadder> l)
+    auto block=[&]
     {
-        return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol, std::move(l),
+        return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol, BasisSet::Gaussian::GpwFallbackRaster{},
                                          BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
                                          nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{});
     };
     const auto lA=ladder(6.0), lB=ladder(12.0);
-    const auto shared=block(lA), ownB=block(lB);
+    const auto shared=block(), ownB=block();
     const BasisSet::Gaussian::GpwRasterFit fitA(lA, "densityFit"), fitB(lB, "densityFit");
     auto vLong=[&](const GPW_IBS& b, const BasisSet::IrrepBasisSet_IDs& fit)
     {const BasisSet::Orbital_PP_IBS<dcmplx>& pp=b; return pp.MakeSpeciesFieldMatrix(&cell, gth.local, BasisSet::FieldRange::Long, &fit);};
@@ -407,9 +416,9 @@ TEST(GPW_Force, OneBlockAskedOnTwoRastersGivesEachRastersLocalPPLong)
         for (size_t j=i;j<n;j++)
         {
             diff=std::max(diff, std::abs(dcmplx(VA(i,j))-dcmplx(VB(i,j))));
-            EXPECT_EQ(dcmplx(VB(i,j)), dcmplx(VBown(i,j))) << "the shared block on raster B answers what a block built on B answers (" << i << "," << j << ")";
+            EXPECT_EQ(dcmplx(VB(i,j)), dcmplx(VBown(i,j))) << "the shared block on raster B answers what another block asked on B answers (" << i << "," << j << ")";
         }
-    EXPECT_GT(diff, 0.0) << "two rasters: two V_long matrices (the block read the fit's ladder, not its own)";
+    EXPECT_GT(diff, 0.0) << "two rasters: two V_long matrices (the block read the fit's ladder; it holds none)";
     const BasisSet::Orbital_PP_IBS<dcmplx>& pp=*shared;
     EXPECT_THROW((void)pp.MakeSpeciesFieldMatrix(&cell, gth.local, BasisSet::FieldRange::Long, nullptr), std::invalid_argument)
         << "a GPW block's long range has no analytic route: an ask without a raster fit is refused";
@@ -425,24 +434,26 @@ TEST(GPW_Force, AStoredLocalPPLongMatrixIsSharedByContentAndIsTheOneABlockBuilds
     const auto mol=Mol(cell);
     const auto store=std::make_shared<BasisSet::Gaussian::LocalPPLongStore>();
     const auto irrep=Symmetry::BlochFactory(kMesh, kIndex);
-    auto block=[&](double ecut, std::shared_ptr<BasisSet::Gaussian::LocalPPLongStore> s)
+    auto block=[&](std::shared_ptr<BasisSet::Gaussian::LocalPPLongStore> s)
     {
         return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol,
-                                         BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=ecut}, std::make_shared<qcMesh::RasterGridRegistry>()),
+                                         BasisSet::Gaussian::GpwFallbackRaster{},
                                          BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
                                          nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{},
                                          nullptr, s);
     };
-    auto vLong=[&](const GPW_IBS& b) {const BasisSet::Orbital_PP_IBS<dcmplx>& pp=b; return pp.MakeSpeciesFieldMatrix(&cell, gth.local, BasisSet::FieldRange::Long, OwnFit(b, &cell).get());};
-    const auto run=block(6.0, store), twin=block(6.0, store), finer=block(12.0, store), own6=block(6.0, nullptr), own12=block(12.0, nullptr);
-    const chmat_t Hrun=vLong(*run);
+    const auto fit6=FitAt(cell, *mol, 6.0), fit12=FitAt(cell, *mol, 12.0);   // the rasters: each fit carries its ladder (S4c step 3)
+    auto vLong=[&](const GPW_IBS& b, const BasisSet::cFIT_CD_ABS& f)
+    {const BasisSet::Orbital_PP_IBS<dcmplx>& pp=b; return pp.MakeSpeciesFieldMatrix(&cell, gth.local, BasisSet::FieldRange::Long, &f);};
+    const auto run=block(store), twin=block(store), finer=block(store), own6=block(nullptr), own12=block(nullptr);
+    const chmat_t Hrun=vLong(*run, *fit6);
     EXPECT_EQ(store->Builds(), 1u) << "the run's block fills the store";
-    const chmat_t Htwin=vLong(*twin);
+    const chmat_t Htwin=vLong(*twin, *fit6);
     EXPECT_EQ(store->Builds(), 1u) << "a second basis on the same V_long levels builds no matrix of its own";
-    const chmat_t Hfiner=vLong(*finer);
+    const chmat_t Hfiner=vLong(*finer, *fit12);
     EXPECT_EQ(store->Builds(), 2u) << "a basis on another ball has other V_long levels: its own matrix";
     EXPECT_EQ(store->Asks(), 3u);
-    const chmat_t H6=vLong(*own6), H12=vLong(*own12);
+    const chmat_t H6=vLong(*own6, *fit6), H12=vLong(*own12, *fit12);
     const size_t n=H6.rows();
     ASSERT_EQ(Hrun.rows(), n);
     for (size_t i=0;i<n;i++)

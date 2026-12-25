@@ -64,10 +64,9 @@ public:
     //! \param mol   the molecular Gaussian orbital basis built over \a cell's atoms (kept alive here); its one
     //!              orbital block must realise \c Gaussian::LatticeSum1E (a PG Gaussian basis does).
     //! \param cell  the direct lattice (source of the cell geometry + the reciprocal cell).
-    //! \param ladder the point's raster ladder (\c MakeRasterLadder): the density/collocation grid -- GPW's ONLY grid (there is no
-    //!              orbital/wavefunction cutoff; Gaussians are analytic) -- and its multigrid levels, built ONCE from k-independent inputs
-    //!              and shared by every block (V-BS-RASTER).  Its densityEcut / cutoffFactor / rasterFields semantics are documented on
-    //!              \c GpwRasterLadder; a ladder with no grid (densityEcut 0) is the 1E-only tier.
+    //! \param fallback the rules of the ONE raster the block owns, for a pseudopotential with no closed Gaussian form (\c GpwFallbackRaster).
+    //!              The block holds NO ladder (GridOwnershipDesign S4c step 3): the density/collocation grid and its levels are the FIT's
+    //!              (\c CollocationRecipeSource), so one block serves every recipe over the same functions.
     //! \param kFrac fractional crystal momentum (fractional reciprocal coords; \f$\Gamma=0\f$).
     //! \param kIsReal is \a kFrac a TRIM point (Bloch phases exactly \f$\pm1\f$, block real)?  A FACT pried
     //!              out of the Bloch irrep (\c Symmetry::IsReal(), exact integer arithmetic) by the caller,
@@ -89,7 +88,7 @@ public:
     //! \param meshMaker  builds the separable PP's fallback quadrature over \a cell (a projector model with no closed-Gaussian face, at the
     //!              recipe only this evaluator knows, \c PPMeshParams).  DEMANDED, never null (V-MESH-FACTORY §4.4 (ii), user 2026-11-21).
     GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
-                  std::shared_ptr<const GpwRasterLadder> ladder, const rvec3_t& kFrac, bool kIsReal,
+                  GpwFallbackRaster fallback, const rvec3_t& kFrac, bool kIsReal,
                   bool homeCellOnly,
                   std::shared_ptr<const Symmetry::StarGroup> group,   // NO default: a forgotten one must not build a free evaluator
                   const GPWTolerances& tol,           //!< the typed numerical tolerances (D-ENV step 5; was env reads inside)
@@ -142,7 +141,8 @@ public:
     //! \c LatticeCollocation::BlochPointPullbackGGA at this block's phase and cell (the GGA δ XC quadrature's derivative; GGA stage 5c).
     Gaussian::LatticeCollocation::PointPullback PointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const chmat_t& D,
                                                                     const Structure* st) const;
-    //! The k-fold domain (BasisSet::IrrepFold / KFoldable, carried by PairProjection::fold): my lattice basis's and my ladder's instance serials.
+    //! The k-fold domain (BasisSet::IrrepFold / KFoldable, carried by PairProjection::fold): my lattice basis's instance serial, and 0.  The
+    //! block holds no ladder (S4c step 3), and every fold groups projections against ONE fit (\c MakeFoldedForward), so the fit pins the raster.
     std::array<uint64_t,2> FoldDomain() const;
     //! My Bloch phase on \a n (\c CellPhase's value): what a fold lead applies to my D (BasisSet::KFoldable::FoldPhase).
     dcmplx FoldPhase(const ivec3_t& n) const;
@@ -167,23 +167,18 @@ public:
     //! kernel \f$4\pi/|G_c|^2\f$ (the \f$r_2\f$ integral \f$\int e^{iG_c\cdot r_2}/r_{12}\f$ in reciprocal space).
     //! So the full two-electron Coulomb is \c weight\f$\times\f$\c kernel, factorised through G-space -- never a
     //! 2-\f$r\f$ integral.  Density contracts \f$D\f$ against this via \c Contract.
-    PairProjection<dcmplx>  Repulsion3CTensor() const;
     //! \brief Overlap 3-centre tensor: the same single-\f$r\f$ weight \f$W_c(i,j)\f$, EMPTY kernel -- the density's
     //! Fourier coefficient \f$\tilde\rho(G_c)=\sum_{ij}D_{ij}W_c(i,j)\f$ (no Poisson).
-    PairProjection<dcmplx>  Overlap3CTensor() const;
-    //! \brief The SAME two tables over an EXPLICIT fit grid \a grid (rather than the block's own \c DensityGrid).
+    //! \brief The two tables over the fit grid \a grid (the block has no grid of its own: S4c step 3).
     //! The tensor columns are \a grid's \f$\{G\}\f$ and the collocation multi-grid ladder derives from \a grid --
     //! so the fit-basis GRID/\f$\{G\}\f$ policy (set by \c CreateCD/VxcFitBasisSet) is HONOURED, not silently
     //! overridden by the block's own grid.  These are the seam \c GPW_IBS::MakeRepulsion3C/MakeOverlap3C call
-    //! with the requested fit basis's grid; the no-arg overloads above are \c Repulsion3CTensor(itsFFT_R_G_Grids)
-    //! convenience (tests + the block's own fit basis).  (doc/GPWPlan §0e -- "return the requested table".)
-    //! \a ladder is the FIT's (\c CollocationRecipeSource, GridOwnershipDesign S4c): the levels are made from it.  Until S4c step 3 the
-    //! block still holds its own ladder and REFUSES a fit whose ladder is another (\c RequireOwnLadder), so every path is proven to hand
-    //! the block the fit made from the block's own recipe.
+    //! with the requested fit basis's grid.  (doc/GPWPlan §0e -- "return the requested table".)
+    //! \a ladder is the FIT's (\c CollocationRecipeSource, GridOwnershipDesign S4c): the levels and their routing rules are made from it.
     PairProjection<dcmplx>  Repulsion3CTensor(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid, const GpwRasterLadder& ladder) const;
     PairProjection<dcmplx>  Overlap3CTensor  (std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid, const GpwRasterLadder& ladder) const;
-    //! \brief S4c step 1's CHECK: throws unless \a ladder is this block's own (the same object).  Goes with the block's ladder in step 3.
-    void RequireOwnLadder(const GpwRasterLadder& ladder, const char* who) const;
+    //! \brief THROWS unless \a ladder was built at this block's tolerances (a block at other pair-loop tolerances is another block; S4c step 3).
+    void RequireCompatibleLadder(const GpwRasterLadder& ladder, const char* who) const;
     //! \brief The potential->KS-matrix bridge (collocation's EXACT adjoint): \f$\langle\chi_i^k|V|\chi_j^k\rangle\f$
     //! by the ANALYTIC per-pair integrate-back (\c Gaussian::LatticeSum1E::IntegratePotential) on the REL_CUTOFF
     //! multi-grid ladder -- \a Vtilde is restricted to each level's own \f$\{G\}\f$ (a SPECTRAL low-pass, no
@@ -193,7 +188,8 @@ public:
     //! own bandwidth bounds what it can sense of \f$V\f$).  Reached by the PW-term applyAdjoint closures, NOT by
     //! the lattice spec (a G-lookup bridge is a fit-family fact, TaxonomyPlan §1.7).  (The CP2K analytic method, doc/GPWPlan.md \S0 -- replaces the
     //! sampled \c PhiOnGrid dense/patched/multigrid integrate-backs.)
-    chmat_t OverlapMatrix(const std::function<dcmplx(const ivec3_t&)>& Vtilde) const;
+    //! \a lev: the levels to integrate on (a fit ladder's \c Levels(); the block has none of its own, S4c step 3).
+    chmat_t OverlapMatrix(const std::function<dcmplx(const ivec3_t&)>& Vtilde, const RasterLevels& lev) const;
 
     // --- Real-space external (pseudo)potential assembly: the GPW external term.  Unlike the plane-wave
     //     basis (G-space form factors, which Gaussians cannot supply) GPW quadratures the pseudopotential in
@@ -218,7 +214,9 @@ public:
     //! FULL ladder with the ABSOLUTE pair->level rule \f$e_{cut}\ge\kappa(\alpha_i+\alpha_j)\f$
     //! (\f$\kappa=30\f$ Ha, \f$e^{-\kappa/2}\f$ pair tails -- CP2K's \c REL_CUTOFF), which makes each
     //! piece STANDALONE-exact (no long/short cancellation partner needed; doc/GPWPlan.md 0e-PP step (a)).
-    chmat_t MakeLocalPP    (const Structure* cl, const SpeciesRadialField& loc,
+    //! \a lev: the levels the sweep runs on -- the fit's ladder's for the LONG and FULL ranges (the long range is sampled on the run's
+    //! density raster), the block's fallback ladder for a non-Gaussian SHORT range (\c GpwFallbackRaster).
+    chmat_t MakeLocalPP    (const Structure* cl, const SpeciesRadialField& loc, const RasterLevels& lev,
                             FieldRange part=FieldRange::Full) const;
     //! \brief The LONG-range (softened-Coulomb) local-PP matrix \f$\langle i|V_{long}|j\rangle\f$, folded into
     //! the Hartree Poisson by \c PW_Hartree (doc/GPWPlan.md 0e-PP).  Convenience for \c MakeLocalPP(Long).
@@ -233,7 +231,7 @@ public:
     //! ANALYTIC when the model exposes its short part in closed Gaussian form (\c SpeciesRadialField_Gaussian): a
     //! lattice-summed 3-centre \c Overlap3C (\c LatticeSum1E::MakeLocalGaussian), NO grid sweep -- the
     //! increment-2 cost win (doc/GPWPlan.md 0e-PP).  Falls back to the grid sweep (\c MakeLocalPP(Short)) for a
-    //! model without the closed-Gaussian face.
+    //! model without the closed-Gaussian face, on the block's fallback ladder (sized from the basis's floor, D2 (a)).
     chmat_t MakeLocalPPShort(const Structure* cl, const SpeciesRadialField& loc) const;
     //! \brief KB separable nonlocal matrix \f$\sum_{a,p,m}D_p|b\rangle\langle b|\f$ with the projection vector
     //! \f$b_i=\langle\chi_i|\beta_p(|r-R_a|)Y_{lm}\rangle\f$ (mesh quadrature).  Real symmetric at \f$\Gamma\f$.
@@ -278,19 +276,12 @@ public:
                                                                                                 const std::vector<size_t>& centreAtom,
                                                                                                 const mat_t<dcmplx>& G) const;
 
-    //! \brief The density/collocation grid engine — ONE object carrying TWO layers (don't let the member
-    //! name mislead): it IS-A \c PlaneWave::PW_Evaluator = the Ecut BALL \f$\{G:\tfrac12|G|^2<E_{cut}\}\f$ (its
-    //! \c size()/\c Gs(), i.e. the FIT-BASIS dimension \f$n_G\f$), and it HOLDS the FFT raster \f$N\f$
-    //! (5-smooth-padded, alias-free) as that ball's \f$\{r\}\leftrightarrow\{G\}\f$ QUADRATURE engine.
-    //! \c CreateCDFitBasisSet wraps this, so \f$\{G\}_\rho\f$ == the BALL; the raster is scaffolding
-    //! (N is never a physics dial — the 5-smooth flip re-pinned nothing).
-    const PlaneWave::PW_Grid_Evaluator& DensityGrid() const [[clang::lifetimebound]] {return *itsFFT_R_G_Grids;}
 
     // (The grid diagnostics -- the console lines, the run report's `grids` facts and audits, the delivered alias exponents -- are the
     //  LADDER's: GpwRasterLadder::PrintGrids / ReportGrids / DeliveredRasterExponents / DeliveredRasterVerdicts, V-BS-RASTER.)
 
-    //! Cache-key fragment: the molecular basis's ID + \f$k\f$ + translation count + the density-grid cutoff
-    //! (the collocation tensor depends on the grid, so the framework cache key must pin it).
+    //! Cache-key fragment: the molecular basis's ID + \f$k\f$ + cell + mode + fold + tolerances.  No grid: the block holds none (S4c step 3),
+    //! and every grid-dependent value is keyed by the fit it was built against.
     std::string IDFragment() const;
 
     //! The direct cell (geometry accessor -- the XC-quadrature factory needs the cell matrix the
@@ -311,23 +302,20 @@ public:
     bool FeedsRawXC() const {return itsTol.xcRungFeed!=XCRungFeed::None;}
     //! \f$\delta V_H(G+q)\f$ on \a grid's ball: collocate the periodic part per level, FFT, nested combine,
     //! \f$4\pi/|G+q|^2\f$ (G = 0 kept iff q != 0).
-    ΔGq_Map       TransitionRepulsionField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid,
+    ΔGq_Map       TransitionRepulsionField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid, const GpwRasterLadder& ladder,
                                            const mat_t<dcmplx>& dD, const rvec3_t& q) const;
     //! Its exact adjoint: restrict \a V to each level's \f$\{G\}\f$, complex inverse FFT, analytic gather.
-    mat_t<dcmplx> TransitionPotentialField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid,
+    mat_t<dcmplx> TransitionPotentialField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid, const GpwRasterLadder& ladder,
                                            const ΔGq_Map& V) const;
     //! The periodic part \f$e^{-iq\cdot r}\delta\rho\f$ on \a grid's raster: level 0 raw, the rest spectrally transferred.
-    cvec_t        TransitionRawField      (const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid,
+    cvec_t        TransitionRawField      (const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid, const GpwRasterLadder& ladder,
                                            const mat_t<dcmplx>& dD, const rvec3_t& q) const;
     //! Its exact transpose for a periodic \a v on the raster.
-    mat_t<dcmplx> TransitionRawAdjoint    (const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid,
+    mat_t<dcmplx> TransitionRawAdjoint    (const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid, const GpwRasterLadder& ladder,
                                            const cvec_t& v, const rvec3_t& q) const;
     //! The orbital core my grid-free tables live on (S4b).  CLIENT: the block (\c tGPW_IBS::KBChannels hands its shared channels out without a
     //! copy) and the census gates; the core is the point's, so a reference over the same k-block answers the SAME object.
     const GPW_OrbitalCore& Core() const [[clang::lifetimebound]] {return *itsCore;}
-    //! The block's raster ladder, for its own fit factories (S4c step 1: the whole set's factories make the run's fits; the block's go in
-    //! step 3 with the ladder).  WHY public: the GPW block reaches it through this base; nothing else should.
-    const std::shared_ptr<const GpwRasterLadder>& RasterLadder() const [[clang::lifetimebound]] {return itsLadder;}
 
 private:
     //! The fold's terms as the lattice face takes them (each D with its own block's phase, into \a phases); THROWS on a term outside my
@@ -382,13 +370,13 @@ private:
     size_t                              itsN   = 0;       //!< number of Gaussian orbitals
     GPWTolerances itsTol;          //!< vlocEps / localPPRelCutoff / relFieldSharp / mgridEcuts, injected at construction
     std::shared_ptr<const qcMesh::MeshMaker> itsMeshMaker;   //!< builds the PP fallback quadrature over itsCell (V-MESH-FACTORY §4.4)
-    std::shared_ptr<const GpwRasterLadder> itsLadder;   //!< the point's ONE raster ladder, shared by every block (V-BS-RASTER)
+    GpwFallbackRaster itsFallback;   //!< the rules of the one raster I own (a non-Gaussian PP's fallbacks, D2 (a); S4c step 3)
+    //! The fallback ladder, built on first use from fixed inputs (the cell, the basis, \c itsFallback): a pure function, so cached forever.
+    mutable std::shared_ptr<const GpwRasterLadder> itsFallbackLadder;
+    qchem::LazyLock                                itsFallbackLock;   //!< \c FallbackLevels is reached from k-block workers
     std::shared_ptr<const GPW_OrbitalCore> itsCore;   //!< the grid-free tables (S, T, nuclear, local-PP short, KB), shared per point (S4b)
-    //! The RELATIVE rule's field-sharpness floor handed to every density-path CollocateDensity /
-    //! IntegratePotential / stream build: -1 = the historical \f$\tfrac23\alpha_{\max}\f$ rule
-    //! (HartreeXC); 0 = pair-only routing (HartreeOnly -- the Becke-XC partner).  The ladder's (\c GpwRasterLadder::RelFieldSharp).
-    double  itsRelFieldSharp=-1.0;
-    std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> itsFFT_R_G_Grids;     //!< the ladder's density/collocation grid (null if DFT tier off)
+    // (No field-sharpness floor or density grid here since S4c step 3: both are the fit's ladder's, read off the levels a closure is built on,
+    //  \c RasterLevels::relFieldSharp.)
     // NO hand-rolled tensor cache: the collocation tensor is a stateless build; the FRAMEWORK caches it
     // (BasisSet::Orbital_DFT_IBS<dcmplx>::Repulsion3C/Overlap3C, in the parent's BasisCache keyed by the fit's instance token: S3a).
     //! (No collocation memos since lane G's option A, user ruling 2026-12-05.  CollocMemo, FoldMemo and the rung memos replayed a
@@ -420,8 +408,10 @@ private:
         std::vector<ivec3_t> N;
         std::vector<double>  ecut;
         std::shared_ptr<const XCFeed> feed;   //!< the raw raster's XC feed over this ladder (the ground state's own)
+        double relFieldSharp = -1.0;          //!< the fit ladder's routing rule (\c RasterLevels::relFieldSharp)
     };
-    const TransitionLadder& Ladder(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid) const [[clang::lifetimebound]];
+    //! \a key names the fit grid AND its ladder (the caller appends the ladder's instance serial): one block serves several ladders.
+    const TransitionLadder& Ladder(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid, const GpwRasterLadder& ladder) const [[clang::lifetimebound]];
     mutable std::map<std::string,TransitionLadder> itsTransitionLadders;
     qchem::LazyLock                                itsLadderLock;   //!< Ladder() is called from k-block workers (KAxisPlan P1)
     //! The B1 kernel on the molecular block (abstract -> abstract cross-cast; THROWS if the block has none).
@@ -442,7 +432,7 @@ private:
     //! (\c LatticeSum1E::CollocateDensity), one FFT per level, \f$\tilde\rho\f$ combined NESTED in G-space --
     //! the \c PairProjection<dcmplx>::apply realization.
     //! The collocator over an EXPLICIT fit grid's ladder \a lad (\c GpwRasterLadder::MakeLevels of the tensor's requested \f$\{G\}\f$,
-    //! NOT the block's own \c itsFFT_R_G_Grids).  The 3-centre producer builds \a lad ONCE and every closure below SHARES its levels
+    //! the block holds no grid of its own, S4c step 3).  The 3-centre producer builds \a lad ONCE and every closure below SHARES its levels
     //! (D-CACHE-BYTES-MATRIXFREE (2), lane G 2026-12-20: each closure used to build its own copy), so the record can state them once.
     //!
     //! ★ ONE COLLOCATION, TWO FINISHES (lane G option A step 2, controller ruling 2026-12-06).  The closure is \c MakeLevelCollocator:
@@ -494,14 +484,13 @@ private:
     //! virial on the SAME screener and relative rule.  No memo: a force is asked once per geometry.
     std::function<rvec3vec_t(const rvec_t&, const chmat_t&, const Structure*)> MakeRawIntegratorPullback(const RasterLevels& lad) const;
     std::function<rmat3d_t  (const rvec_t&, const chmat_t&, const Structure*)> MakeRawIntegratorVirial  (const RasterLevels& lad) const;
-    //! The KB-quadrature integration mesh params (uniform): the density grid's cutoff FLOORED at what the
-    //! \f$\langle\chi|\beta\rangle\f$ integrand itself needs, \f$C\alpha_{\max}+\alpha_\beta\f$ (V2.5).
+    //! The KB-quadrature integration mesh params (uniform): what the \f$\langle\chi|\beta\rangle\f$ integrand itself needs, the rigorous
+    //! alias bound \c UniformMeshPairCutoff at \f$p=\alpha_{\max}+\alpha_\beta\f$ and \c PairRoutingEps (D2 (c), S4c step 3: no density grid).
     qcMesh::MeshParams PPMeshParams(const Structure* cl, const SpeciesProjectorSet_R& sep) const;
 
-    //! The ladder over the density grid (\c GpwRasterLadder::Levels): level [0] the density grid (resolution reference), coarser
-    //! levels following, the top completion rung LAST.  The density collocation (MakeLevelCollocator), the integrate-back (OverlapMatrix)
-    //! and the local-PP sweep (MakeLocalPP) all run per-pair on the FULL ladder; nBase only labels the top rung (diagnostics).
-    const RasterLevels& Levels() const {return itsLadder->Levels();}
+    //! The fallback ladder's levels (\c GpwFallbackRaster: the auto density floor \f$C\alpha_{\max}\f$), built on first use.  Only a
+    //! non-Gaussian short-range sweep reads them.
+    const RasterLevels& FallbackLevels() const;
 
     //! \brief THE LONG-RANGE LOCAL PP's ASSEMBLY, shared by its matrix and its derivatives (one construction, so the force differentiates the
     //! matrix the energy uses): the custom ladder (\c GpwRasterLadder::MakeVlocLongLevels at the field's sharpness \a beta), the explicit

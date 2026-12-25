@@ -11,6 +11,9 @@
 #include <cstdio>
 #include <memory>
 
+import qchem.Tests.GPW_TestBlock;   // a bare GPW block WITH the ladder its fits come from (S4c step 3: a block holds none)
+using qchem::tests::gpw::GpwTestBlock;
+using qchem::tests::gpw::tGpwTestBlock;
 import qchem.Structure;
 import qchem.UnitCell;
 import qchem.BasisSet;
@@ -57,8 +60,8 @@ struct Rig
     UnitCell cell;
     std::shared_ptr<const Structure> st;
     std::shared_ptr<const BasisSet::Real_BS> mol;
-    std::unique_ptr<BasisSet::Gaussian::tGPW_IBS<dcmplx>> cx;   // Bloch, k = (1/3, 0, 0)
-    std::unique_ptr<BasisSet::Gaussian::tGPW_IBS<double>> re;   // real TRIM, Gamma
+    std::unique_ptr<tGpwTestBlock<dcmplx>> cx;   // Bloch, k = (1/3, 0, 0)
+    std::unique_ptr<tGpwTestBlock<double>> re;   // real TRIM, Gamma
     BasisSet::FitQuadrature quad;
     std::shared_ptr<const BasisSet::cFIT_SF_ABS> fb;
     std::shared_ptr<const ChargeDensity::DensityGradientSampler> sampler;
@@ -68,8 +71,8 @@ struct Rig
         st=cell.Clone();
         namespace M = qchem::BasisSet::Gaussian;
         mol.reset(M::Factory(M::BasisSetData::SIPP, &cell, M::Engine::MnD, M::Angular::Cartesian));
-        cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(3,1,1), ivec3_t(1,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 20.0);
-        re=std::make_unique<M::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 20.0);
+        cx=std::make_unique<tGpwTestBlock<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(3,1,1), ivec3_t(1,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 20.0);
+        re=std::make_unique<tGpwTestBlock<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), 20.0);
         quad=MakeMeshMaker(cell)->Make(qcMesh::BeckeXCParams(30, -1.0, 11), qcMesh::NoSymmetry());
         fb=std::make_shared<const BasisSet::DeltaFit_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), quad,
                                                                   Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)));

@@ -91,6 +91,9 @@ import qchem.Symmetry.Spin;                      // Spin
 import qchem.GeometryOptimizer;                  // GeometryOptimizer, OptimizerOptions (the cell relaxation gate)
 import qchem.LASolver;                           // qchem::Ortho (Cholesky | Eigen | SVD -- basis orthogonalisation)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;         // GPW_IBS (build a concrete block for the collocation diagnostic)
+import qchem.Tests.GPW_TestBlock;   // a bare GPW block WITH the ladder its fits come from (S4c step 3: a block holds none)
+using qchem::tests::gpw::GpwTestBlock;
+using qchem::tests::gpw::tGpwTestBlock;
 import qchem.BasisSet.GMap;              // PairProjection<dcmplx> (the collocation weight tensor); SymmetryDefects (§3 diagnostic)
 import qchem.Pseudopotential.GTH_Potentials;      // GetGTH, GTH_PP (the PP model, for the matrix-trace probe)
 import qchem.Types;
@@ -414,7 +417,6 @@ TEST(GPW_Si, Γ_eqCplx)
 // 1600x below the ~1.7 Ha (pre-fix ~16 Ha) bug it protects against.
 TEST(GPW_Si, Γ_TranslationInvariant)   // RE-ENABLED 2026-09-15: 0.3 s, invariant to 1e-10 -- it had no live reason to be parked
 {
-    using BasisSet::Gaussian::GPW_IBS;
     auto tr=[](const chmat_t& M){ double s=0; for (size_t i=0;i<M.rows();i++) s+=std::real(dcmplx(M(i,i))); return s; };
     const double a=10.26, dE=30.0;   // N=64 (finer than CP2K's converged grid)
     auto traces=[&](double frac, double& kin, double& vloc, double& vnl)
@@ -425,10 +427,11 @@ TEST(GPW_Si, Γ_TranslationInvariant)   // RE-ENABLED 2026-09-15: 0.3 s, invaria
         Lattice_3D lat(cell, ivec3_t(1,1,1));
         auto st=lat.GetStructure();
         Pseudopotential::GTH_PP pp=Pseudopotential::GetGTH("Si","LDA",4);
-        GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), MakeBasisSR(cell), std::make_shared<qcMesh::RasterGridRegistry>(), dE);  // eps-complete enumeration
+        GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), MakeBasisSR(cell), std::make_shared<qcMesh::RasterGridRegistry>(), dE);  // eps-complete enumeration
         const BasisSet::Complex_OIBS& g=gpw;
         kin =tr(g.MakeKinetic());
-        vloc=tr(gpw.MakeSpeciesFieldMatrix(st.get(), pp.local, qchem::BasisSet::FieldRange::Full, nullptr));
+        const std::unique_ptr<const BasisSet::cFIT_CD_ABS> fit(gpw.CreateCDFitBasisSet(st.get(), {}));   // Full holds the long range: on this raster (S4c step 3)
+        vloc=tr(gpw.MakeSpeciesFieldMatrix(st.get(), pp.local, qchem::BasisSet::FieldRange::Full, fit.get()));
         vnl =tr(gpw.MakeProjectorMatrix(st.get(), pp.nonlocal));
     };
     {
