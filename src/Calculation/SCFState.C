@@ -38,6 +38,7 @@ export import qchem.Symmetry.BlockedMatrix;   // BlockedMatrix: a restored densi
 import qchem.Symmetry.Spin;              // SpinGroup
 import qchem.BasisSet.Orbital_1E_IBS;    // the per-block bases (real and complex)
 import qchem.Orbitals;                   // Orbitals (a block's C, ε, f)
+export import qchem.StateSink;           // StateSink: what a BlockSaver writes into
 import qchem.SCFAccelerator;             // GDMHistory: the GDM curvature history a state may carry (format 2.1)
 export import qchem.ChargeDensity.Carry;  // CarryRule (re-exported: every client of the carry speaks it), LowdinFrame
 
@@ -119,9 +120,9 @@ struct StateBlock
 //! a snapshot's C).  A real block's D, S and C stay \c double from the file (or the snapshot) to the run's density: nothing promotes them
 //! on the way.
 //!
-//! Its OWN clients -- the reader, the snapshot, the carry and the restore checks of this module -- read a realization through \c Of<U>,
+//! Its OWN clients -- the reader, the snapshot, the carry and the restore checks of this module -- read a realization through `Of<U>`,
 //! which THROWS at the other scalar.  Every client above asks through the dispatchers and never tests which one is filled: the size, an
-//! element (\c operator(), exact at either scalar), \c As<U> (a real matrix promotes exactly; a complex one NEVER narrows here -- that
+//! element (\c operator(), exact at either scalar), `As<U>` (a real matrix promotes exactly; a complex one NEVER narrows here -- that
 //! is the restore's realness refusal, \c CheckedBlockDensities), \c Weighted, and the free \c ReTrace / \c BandDensity.
 class SavedMatrix
 {
@@ -245,12 +246,16 @@ Outcome<std::vector<std::string>, RestartRefusal> CompareFingerprints(const Stat
 //! The largest atom displacement between the two fingerprints' positions (bohr), 0 when either has none.
 double MaxDisplacement(const StateFingerprint& saved, const StateFingerprint& now);
 
+//! \brief The run's objects saving their part of one block (its irrep, its open scope): \c Calculation::MakeBlockSaver.
+using BlockSaver = std::function<void(const Irrep&, StateSink&)>;
+
 //! \brief SAVE: the framing (format, kind, the summary), the fingerprint, and every block's D, C, ε, f, S (every \a blocks entry
-//! needs its orbitals).  Written to \a path + ".tmp", flushed, then RENAMED into place -- a crash mid-write never destroys the
+//! needs its orbitals).  \a saveBlock writes D: the density saves itself (\c tDM_CD::SaveBlock), nothing here rebuilds it.  Written to \a path + ".tmp", flushed, then RENAMED into place -- a crash mid-write never destroys the
 //! previous good state.  THROWS on an I/O failure.
 //! \a gdm, when given, is the run's GDM curvature history (\c SCFAccelerator::MakeGDMHistory), written under \c /gdmHistory.
 void WriteState(const std::string& path, const std::string& kind, const StateFingerprint&, const StateSummary&,
-                const std::vector<StateBlock>& blocks, const std::optional<SCFAccelerators::GDMHistory>& gdm = std::nullopt);
+                const std::vector<StateBlock>& blocks, const BlockSaver& saveBlock,
+                const std::optional<SCFAccelerators::GDMHistory>& gdm = std::nullopt);
 
 //! \brief LOAD.  Reads every "qchem-state 2.x", and a "qchem-solid-state 1.x" as kind "solid" (its block k into \c extras, no
 //! irrep labels, no S).  FAILS on an absent/foreign file or an unreadable format; THROWS on a file that claims to be a qchem state
@@ -332,7 +337,7 @@ size_t SavedIndexFor(const SavedState& st, const std::vector<StateBlock>& blocks
 
 //! \brief THE RESTORE CHECKS every kind shares, on a state whose fingerprint has been compared: one saved block per run block, with
 //! its size and spin (a disagreement here is a fingerprint missing an entry: a THROW), and the REALNESS of a block restarting real
-//! from a complex save (a REFUSAL: |Im D| above 1e-12 of the block's largest |D|).  Hands back each run block's D, hermitised, AT THE
+//! from a complex save (a REFUSAL: |Im D| above 1e-12 x max(1, the block's largest |D|)).  Hands back each run block's D, hermitised, AT THE
 //! RUN BLOCK'S SCALAR: real on a real block (a complex save narrowed only past the realness check), complex on a complex one (a real save
 //! promoted exactly).  A real save restoring onto a real block is never promoted on the way.
 Outcome<std::vector<SavedMatrix>, RestartRefusal> CheckedBlockDensities(const SavedState&, const std::vector<StateBlock>& blocks);

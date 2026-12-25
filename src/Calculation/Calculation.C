@@ -223,6 +223,10 @@ protected:
     //! The run's blocks in the canonical order (spin irreps outer, basis blocks inner), with their orbitals when \a withOrbitals.
     virtual std::vector<StateBlock> StateBlocks(bool withOrbitals) const = 0;
     virtual StateSummary            MakeStateSummary() const = 0;                  //!< THROWS before the first Converge
+    //! \brief The run's objects saving themselves, block by block (doc/StateSinkDesign.md §3; the density's D today, the orbitals and the
+    //! basis next).  The density is the one the CURRENT orbitals make, built here once: a save may come mid-SCF (a runctl checkpoint),
+    //! where the kept stage density is absent or an earlier stage's.  THROWS with no wave function yet.
+    virtual BlockSaver              MakeBlockSaver() const = 0;
     //! The run's GDM curvature history for its state file (\c SCFAccelerator::MakeGDMHistory); EMPTY when it holds none.
     virtual std::optional<SCFAccelerators::GDMHistory> MakeGDMHistory() const {return std::nullopt;}
     //! The kind's schema history, applied to a saved fingerprint before it is compared (none by default; the solid's has several).
@@ -1052,6 +1056,7 @@ protected:
     //! real one), with the run's overlap and, when \a withOrbitals, its orbitals.  A kind adds its own per-block identity in
     //! \c AddBlockIdentity.  THROWS with no basis, or no wave function when \a withOrbitals (a saved state needs the graph and a Converge).
     std::vector<StateBlock> StateBlocks(bool withOrbitals) const final;
+    BlockSaver MakeBlockSaver() const final;
     //! A kind's own per-block identity, written into each block \c StateBlocks hands out (the solid's k and BZ weight); none by default.
     virtual void AddBlockIdentity(StateBlock&) const {}
 private:

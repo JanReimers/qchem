@@ -88,7 +88,6 @@ void AddScaled(EnergyBreakdown& e, const EnergyBreakdown& c, double w)
     if (!e.charge.xcAdjointResidual) e.charge.xcAdjointResidual=c.charge.xcAdjointResidual;
     if (!e.charge.samplingOverTau) e.charge.samplingOverTau=c.charge.samplingOverTau;
 }
-template <class P> std::string NameOf(const P& t) {std::ostringstream os; os<<t; std::string l=os.str(); return l.substr(0,l.find('\n'));}
 } //anon
 
 template <class T> std::optional<tBlockedMatrix<double>> tMixedChildren<T>::RoundoffBound(const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const
@@ -132,7 +131,7 @@ template <class T> std::string tMixedChildren<T>::MissingdE_dR(const tbs_t<T>* b
     auto ask=[&](double, const tGeometryGradient_HT<T>* g, const auto& t)
     {
         if (!why.empty()) return;
-        why = g ? g->MissingdE_dR(bs,st) : "Hamiltonian mixer: its child '"+NameOf(t)+"' has no force (tGeometryGradient_HT)";
+        why = g ? g->MissingdE_dR(bs,st) : "Hamiltonian mixer: its child '"+std::string(t.Name())+"' has no force (tGeometryGradient_HT)";
     };
     ForEachChild<tGeometryGradient_HT<T>>(itsStatic,ask); ForEachChild<tGeometryGradient_HT<T>>(itsDynamic,ask); ForEachChild<tGeometryGradient_HT<T>>(itsHF,ask);
     return why;
@@ -141,7 +140,7 @@ template <class T> void tMixedChildren<T>::AddForces(rvec3vec_t& F, const tDM_CD
 {
     auto add=[&](double w, const tGeometryGradient_HT<T>* g, const auto& t)
     {
-        if (!g) throw std::logic_error("Hamiltonian mixer: its child '"+NameOf(t)+"' has no force (MissingdE_dR says so first)");
+        if (!g) throw std::logic_error("Hamiltonian mixer: its child '"+std::string(t.Name())+"' has no force (MissingdE_dR says so first)");
         rvec3vec_t f(F.size(), rvec3_t(0.0,0.0,0.0));
         g->AddForces(f,D,st);
         for (size_t a=0;a<F.size();a++) F[a]+=w*f[a];
@@ -154,7 +153,7 @@ template <class T> std::string tMixedChildren<T>::MissingdE_dε(const tbs_t<T>* 
     auto ask=[&](double, const tStrainGradient_HT<T>* g, const auto& t)
     {
         if (!why.empty()) return;
-        why = g ? g->MissingdE_dε(bs,st) : "Hamiltonian mixer: its child '"+NameOf(t)+"' has no virial (tStrainGradient_HT)";
+        why = g ? g->MissingdE_dε(bs,st) : "Hamiltonian mixer: its child '"+std::string(t.Name())+"' has no virial (tStrainGradient_HT)";
     };
     ForEachChild<tStrainGradient_HT<T>>(itsStatic,ask); ForEachChild<tStrainGradient_HT<T>>(itsDynamic,ask); ForEachChild<tStrainGradient_HT<T>>(itsHF,ask);
     return why;
@@ -163,7 +162,7 @@ template <class T> void tMixedChildren<T>::AddVirial(rmat3d_t& V, const tDM_CD<T
 {
     auto add=[&](double w, const tStrainGradient_HT<T>* g, const auto& t)
     {
-        if (!g) throw std::logic_error("Hamiltonian mixer: its child '"+NameOf(t)+"' has no virial (MissingdE_dε says so first)");
+        if (!g) throw std::logic_error("Hamiltonian mixer: its child '"+std::string(t.Name())+"' has no virial (MissingdE_dε says so first)");
         rmat3d_t v(0,0,0, 0,0,0, 0,0,0);   // NOT rmat3d_t(): Matrix3D default-constructs the IDENTITY
         g->AddVirial(v,D,st);
         V+=w*v;
@@ -216,7 +215,7 @@ template <class T> bool tMixedChildren<T>::IsRelativistic() const
 template <class T> std::ostream& tMixedChildren<T>::Write(std::ostream& os) const
 {
     os << "Linear mix of " << itsStatic.size()+itsDynamic.size()+itsHF.size() << " terms:";
-    auto one=[&](const auto& c) {os << "\n      " << c.w << " x " << NameOf(*c.t);};
+    auto one=[&](const auto& c) {os << "\n      " << c.w << " x " << c.t->Name();};
     for (const auto& c : itsStatic)  one(c);
     for (const auto& c : itsDynamic) one(c);
     for (const auto& c : itsHF)      one(c);

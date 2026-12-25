@@ -448,14 +448,13 @@ void WriteMaps(StateSink& g, const std::map<std::string,std::vector<double>>& nu
     for (const auto& [k,v] : str) g.SetAttr(k, v);
 }
 
-// One block's D, C, ε, f.  D = Σ_i f_i c_i c_i^† exactly as TOrbital::AddDensityMatrix; the sink puts C and D on disk in C order.
+// One block's C, ε, f (its D is the density's own: BlockSaver).
 template <class U> void WriteOrbitals(StateSink& g, const Orbitals::TOrbitals<U>& os, size_t n)
 {
     std::vector<const Orbitals::TOrbital<U>*> orbs;
     for (const auto* o : os.template Iterate<Orbitals::TOrbital<U>>()) orbs.push_back(o);
     const size_t nmo=orbs.size();
-    mat_t<U> C(n, nmo), D(n, n);
-    for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) D(a,b)=U(0);
+    mat_t<U> C(n, nmo);
     rvec_t eps(nmo), f(nmo);
     for (size_t i=0;i<nmo;i++)
     {
@@ -464,17 +463,9 @@ template <class U> void WriteOrbitals(StateSink& g, const Orbitals::TOrbitals<U>
         eps[i]=orbs[i]->GetEigenEnergy();
         f[i]  =orbs[i]->GetOccupation();
         for (size_t a=0;a<n;a++) C(a,i)=c[a];
-        if (f[i]==0.0) continue;
-        for (size_t a=0;a<n;a++)
-            for (size_t b=0;b<n;b++)
-            {
-                if constexpr (std::is_same_v<U,double>) D(a,b)+=f[i]*c[a]*c[b];
-                else                                    D(a,b)+=f[i]*c[a]*std::conj(c[b]);
-            }
     }
     g.SetAttr("n",   std::int64_t(n));
     g.SetAttr("nmo", std::int64_t(nmo));
-    g.Write("D",   D);
     g.Write("C",   C);
     g.Write("eps", eps);
     g.Write("f",   f);
@@ -500,7 +491,8 @@ std::string UTCNow()
 } //anonymous namespace
 
 void WriteState(const std::string& path, const std::string& kind, const StateFingerprint& fp, const StateSummary& sum,
-                const std::vector<StateBlock>& blocks, const std::optional<SCFAccelerators::GDMHistory>& gdm)
+                const std::vector<StateBlock>& blocks, const BlockSaver& saveBlock,
+                const std::optional<SCFAccelerators::GDMHistory>& gdm)
 {
     const std::string tmp=path+".tmp";
     {
@@ -533,6 +525,7 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
             g->SetAttr("weight", r.weight);
             g->SetAttr("real",   std::int64_t(r.real ? 1 : 0));
             for (const auto& [k,v] : r.extras) g->Write(k, Rvec(v));
+            saveBlock(r.irrep, *g);   // the density's D
             if      (const auto* ro=Typed<double>(r); ro && r.real) { WriteOrbitals(*g, *ro, r.n()); WriteOverlap<double>(*g, r); }
             else if (const auto* co=Typed<dcmplx>(r); co && r.cplx) { WriteOrbitals(*g, *co, r.n()); WriteOverlap<dcmplx>(*g, r); }
             else throw std::logic_error("WriteState: block "+std::to_string(b)+"'s orbitals are not of its basis block's scalar");

@@ -192,13 +192,35 @@ the point; (d) breaks the leaf.  The decision is the user's.
 2. The scalar per block (§5): the typed reads, `SavedBlock` per scalar, the carry and the snapshot per block.  Gate §5.
    ✅ BUILT 1cf6f352e (2026-12-24): `SavedMatrix`, a one-of-N record (real or complex, exactly one filled), holds a `SavedBlock`'s D, S and C;
    `ReadState` reads each at the scalar it was written in, and `CheckedBlockDensities` answers at the RUN block's scalar (a complex save on a
-   real run must pass |Im D| <= 1e-12 of its largest element).  The file is unchanged (qchem-state 2.0, no format bump).  Gates:
+   real run must pass |Im D| <= 1e-12 x max(1, largest |D|)).  The file is unchanged (qchem-state 2.0, no format bump).  Gates:
    `SolidState.EachBlockReadsBackAtTheScalarItWasSavedIn`, `SolidState.EveryVendoredStateReadsEachMatrixAtItsWrittenScalar` (9 files, 37 blocks
    real, 0 complex), `SavedStateKeys.AMoleculesRealBlocksStayRealFromTheFileToTheRestoredDensity`.  Movers, all roundoff from the restored
    blocks' real arithmetic: 3 short (|dE| <= 3e-10 Ha, iterations +-2), 1 panel (beta-MnO2 raster pilot, 1e-10 Ha: the cold stage is
    identical, the first restored iterate differs by 9e-12).
 3. The density saves and loads itself (hub `ChargeDensity`, after the user's yes on §4): `WriteState`'s cast and Σ f c c† go; the
    "which D" measurement (§4) first.  Closes V-STATE-SELF-SAVE's pry.
+   WHICH D (read 2026-12-24, before any code): the two candidates are ONE density.  Since 2026-11-09 the iterator's working density is the
+   diagonalisation's output C f C† on every driver (a D-mixer keeps its mixed D_in to itself), and the reported E is E_KS of that density
+   (`SCFIterator.C`, "THE ENERGY OF THE IDEMPOTENT D_out").  `EnergyDensityIsTheOutput` asserts held D = Σ f c c† to 1e-10 N where the energy
+   is evaluated; the RelChecked tier of 2026-12-24 (b005b302, asserts live) passes 2748/2748.  The GDM line-search row reads its energy without that
+   assert before 2026-12-24 (added with the gate below).
+   MEASURED 2026-12-24 (`SavedDensity.*`, UTCalculation; E at the D read back from the file, on the run's own Hamiltonian, against the
+   reported E): O atom HF / LDA, O₂ triplet PBE0 under DIIS / GDM / Ladder, Si k222 Null / GDM / kT 0.02, Si k311 (complex blocks), each
+   converged AND stopped after 4 iterations (where E is first order in dD): |dE| <= 6e-14 Ha, |saved D - held D| <= 5e-16 in all 18.
+   Control: a D 0.1% off in one block moves E by >= 1.5e-4 Ha.  So either is the state, and nothing about the file changes.
+   THE SAVE HALF (built 2026-12-24): `tDM_CD<T>::SaveBlock(const Irrep&, StateSink&) const` (hub, ruling below, point 3) writes the block's
+   "D" at its own scalar, without the Brillouin-zone weight a held block carries (the file's convention); the composite forwards to the
+   block of that label, whatever its scalar.  The facade hands `WriteState` a `BlockSaver` (`Calculation::MakeBlockSaver`), which builds the
+   density ONCE per save from the CURRENT orbitals (`WaveFunction::MakeChargeDensity`) and lets it save itself.  It must not be the kept
+   stage density: a runctl checkpoint comes mid-SCF, where an atom still keeps the PREVIOUS stage's (a file whose D is not its C's, written
+   with no error) and a molecule or solid keeps none.  Gate `SavedDensity.ASaveInsideALaterStageHoldsTheDensityOfItsOwnOrbitals`
+   (O atom, O₂, Si k311: |D - Σ f c c†| <= 3e-16, stage 1's D is >= 3e-3 away), red on that version.
+   THE LOAD HALF moves to step 5: `DensityMaker::Load` (§5; not a hub) has no caller until the three restore tails collapse onto it.
+   Until then the realness refusal stays in `CheckedBlockDensities`.
+   FULL TIERS (bbf20af3e, merged with land159, whose file is qchem-state 2.1): short 2774/2774, panel|periodic 33/33.  Movers against
+   land159, both restarts from a file: `GPW_NaF.Γ_Imp_eqColdStart_Panel` 3e-10 Ha, `SolidState.GDMResumeReadsTheRowEnergyItsLineSearchJustBuilt`
+   12 -> 11 iterations.  Roundoff, by experiment: six nudges of the saved D by <= 1.5 units of 2.2e-16 per element (uncommitted code, step 3's own D as
+   the start) gave 12-17 iterations and up to 2.3e-8 Ha on the same two, every run passing.
 4. The orbitals and the wave function (hub `WaveFunction`); the basis block and its fingerprint (hub `BasisSet`); the structure.
 5. The three restore tails collapse (§5).
 

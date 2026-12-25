@@ -28,7 +28,7 @@ operations \f$g\f$ that leave \f$\hat H\f$ unchanged, \f$g\hat H g^{-1}=\hat H\f
 \f$O(3)\f$; for water it is \f$C_{2v}\f$; for a crystal it is (at least) the group of lattice translations
 \f$T\f$.  Because \f$\hat H\f$ commutes with every \f$g\in G\f$, \f$\hat H\f$ is **block-diagonal** in a basis
 whose functions are sorted by irrep: a matrix element \f$\langle\phi|\hat H|\psi\rangle\f$ vanishes unless
-\f$\phi\f$ and \f$\psi\f$ transform as the same irrep \f$\Gamma\f$ (and the same row of it).  Written out,
+\f$\phi\f$ and \f$\psi\f$ transform as the same irrep \f$\Gamma\f$ (and the same \ref bst_row "row" of it).  Written out,
 
 \f[
    \hat H \;=\; \bigoplus_{\Gamma\in\hat G}\; \hat H_\Gamma ,
@@ -43,7 +43,7 @@ sub-spaces, one per irrep, with no matrix elements between them.  In the code th
 Each block is a **carrier space** for its irrep.  A representation of \f$G\f$ is a rule assigning a matrix
 \f$D(g)\f$ to every group element; the *carrier space* is the vector space those matrices act on -- the set
 of functions that get mixed among themselves, and only among themselves, by the operations of \f$G\f$.  An
-`IrrepBasisSet` is therefore not "a basis with symmetry \f$\Gamma\f$" in the loose sense; it is precisely a
+`IrrepBasisSet` is therefore not *a basis with symmetry* \f$\Gamma\f$ in the loose sense; it is precisely a
 set of functions spanning copies of the carrier space of \f$\Gamma\f$.
 
 Two consequences dissolve most of the historical confusion about what belongs where:
@@ -51,7 +51,7 @@ Two consequences dissolve most of the historical confusion about what belongs wh
 -# **Carriers are not invariants.**  \f$Y_{lm}\f$ is not spherically symmetric; \f$e^{i\mathbf k\cdot\mathbf r}\f$
    is not translation-invariant; a SALC is not point-group-invariant.  Each *transforms as* an irrep.
    Invariance was never the criterion for membership in a block -- transforming correctly is.
--# **\f$\mathbf k\f$ is an irrep label of the translation group \f$T\f$**, exactly as \f$l\f$ labels the
+-# <b>\f$\mathbf k\f$ is an irrep label of the translation group \f$T\f$</b>, exactly as \f$l\f$ labels the
    irreps of \f$O(3)\f$ and \f$a_1\f$ labels an irrep of \f$C_{2v}\f$.  \f$T\f$ is abelian, so all its irreps
    are one-dimensional; the irrep labelled \f$\mathbf k\f$ sends the translation by \f$\mathbf R\f$ to the
    phase \f$e^{-i\mathbf k\cdot\mathbf R}\f$, and its carriers are the Bloch functions.  Bloch's theorem is
@@ -84,7 +84,7 @@ it is used for.  The axes are orthogonal: fixing one says nothing about the othe
   improper rotations that fix a point.  The chemist's home ground.
 - \f$O(3)\f$ -- the **full rotation group of three-dimensional space** (all rotations about a point, proper
   and improper, i.e. including inversion): the symmetry of a free atom.  Its irreps are labelled by the
-  angular momentum \f$l=0,1,2,\dots\f$ (and parity), have dimension \f$2l+1\f$, and their carrier space is
+  angular momentum \f$l=0,1,2,\dots\f$ (and parity <sup>\ref bst_note_parity "[1]"</sup>), have dimension \f$2l+1\f$, and their carrier space is
   spanned by the spherical harmonics \f$Y_{lm}\f$, \f$m=-l\dots l\f$.  Note that \f$m\f$ labels the ROW
   within the irrep, not the irrep: for an \f$O(3)\f$-symmetric \f$\hat H\f$ Schur's lemma gives
   \f$\langle nlm|\hat H|n'l'm'\rangle=\delta_{ll'}\delta_{mm'}\,h^{(l)}_{nn'}\f$ with \f$h^{(l)}\f$ independent of
@@ -104,7 +104,7 @@ it is used for.  The axes are orthogonal: fixing one says nothing about the othe
   \f$\mathbf R\f$.  Abelian; irreps labelled by \f$\mathbf k\f$ in the Brillouin zone; carriers = Bloch
   functions.  \f$T^d\f$ with \f$d=1,2\f$ is the same thing for a polymer or a slab.
 - \f$T\rtimes P\f$ -- a **space group**.  The symbol \f$\rtimes\f$ is the **semidirect product**: the group
-  whose elements are pairs "rotation \f$R\in P\f$ followed by translation \f$\mathbf t\f$", written
+  whose elements are pairs (rotation \f$R\in P\f$ followed by translation \f$\mathbf t\f$), written
   \f$\{R|\mathbf t\}\f$, with \f$T\f$ a *normal* subgroup on which \f$P\f$ acts by rotating the translation
   vectors, \f$\{R|\mathbf 0\}\{E|\mathbf t\}\{R|\mathbf 0\}^{-1}=\{E|R\mathbf t\}\f$.  It is not the direct
   product \f$T\times P\f$ because rotations and translations do not commute.  Its irreps are labelled by a
@@ -182,7 +182,7 @@ Frobenius reciprocity; the practical recipe is the projection operator every gro
   \phi(\mathbf r-\mathbf R)\f$, which is \f$1\uparrow T\f$ evaluated with the projector of section 1.  This
   is what `Gaussian/Lattice/LatticeSum1E` and the GPW engine do.
 - Deltas on a uniform grid \f$\to\f$ Bloch sums of deltas, which are plane waves restricted to the grid.
-  **The uniform delta basis is the plane-wave basis's adjoint**: both carry \f$T\f$, one by induction, one
+  <b>The uniform delta basis is the plane-wave basis's adjoint</b>: both carry \f$T\f$, one by induction, one
   by subduction, and the discrete Fourier transform is the unitary between them.  This is why an FFT grid
   and a plane-wave cutoff are two faces of one fit basis, and why a non-uniform (Becke) grid on a periodic
   cell is still a \f$G=T\f$, delta-family, construction-B basis -- it merely has no \f$\mathbf G\f$-ball dual.
@@ -247,13 +247,13 @@ family-agnostic and becomes its own library only when it must see two or more en
 | `qcGaussian_BS` | `qchem.BasisSet.Gaussian.*` | `Gaussian.Evaluators.*` the engine (no G); `Gaussian.PG_Cart.*` the raw AO block (the seed, see below); `Gaussian.Point.*` \f$G=P\f$: PG_Spherical, PG_LibCint, the SALC container, factory, readers; `Gaussian.Lattice.*` \f$G=T\f$: `LatticeSum1E`, `LatticeScreener`, the spherical lattice view, GPW | `qcBasisSet qcPlaneWave_BS qcSymmetry cint` |
 | `qcLattice_BS` | `qchem.BasisSet.Lattice.*` | the \f$T\f$ container: the \f$\bigoplus_{\mathbf k}\f$ `BasisSet` + factories, `BandStructure`, `APW_IBS`, `LAPW_IBS` | `qcPlaneWave_BS qcGaussian_BS qcLASolver` |
 
-**Why `PG_Cart` carries no G tag.**  The Cartesian-Gaussian AO block is the family's raw seed: it answers
+<b>Why `PG_Cart` carries no G tag.</b>  The Cartesian-Gaussian AO block is the family's raw seed: it answers
 `GetAoLMultiplets` so that `Point/SymmetryAdaptedBasisSet` can induce it up to \f$P\f$, and it answers
 `LatticeSum1E` so that `Lattice/GPW` can Bloch-sum it up to \f$T\f$.  Both constructions act on it from
 outside; the block itself carries \f$G=1\f$.  It therefore sits beside `Evaluators/` with no tag, and the
 audit does not apply to it.
 
-**Naming.**  `Radial` rather than `Spherical` (which collides with `PG_Spherical`, spherical-harmonic
+<b>Naming.</b>  `Radial` rather than `Spherical` (which collides with `PG_Spherical`, spherical-harmonic
 Gaussians); `Lattice` rather than `Lattice_3D` because \f$T^d\f$ is a row.  `qcSymmetry/{Atom, Molecule,
 Lattice_3D}` keep their names: `Symmetry::Molecule` (point groups) versus `Symmetry::Lattice_3D` (space
 groups) is a real distinction on the G axis.
@@ -305,37 +305,56 @@ back the whole classification.
 - **Carrier space** -- the vector space on which the matrices of a representation act; for an irrep
   \f$\Gamma\f$, the functions that transform among themselves as \f$\Gamma\f$.  An `IrrepBasisSet` spans
   copies of one.
-- **Composition \f$X\circ Y\f$** -- do \f$Y\f$, then \f$X\f$ (right to left).
-- **Direct product \f$G_1\times G_2\f$** -- the group of pairs with commuting factors; irreps are pairs of
+- <b>Composition \f$X\circ Y\f$</b> -- do \f$Y\f$, then \f$X\f$ (right to left).
+- <b>Direct product \f$G_1\times G_2\f$</b> -- the group of pairs with commuting factors; irreps are pairs of
   irreps.  \f$G_{\rm spatial}\times SU(2)\f$ is the non-relativistic spin structure.
-- **Direct sum \f$\oplus\f$** -- concatenation of independent sub-spaces with no matrix elements between
+- <b>Direct sum \f$\oplus\f$</b> -- concatenation of independent sub-spaces with no matrix elements between
   them; \f$\mathrm{BasisSet}=\bigoplus_\Gamma\mathrm{IrrepBasisSet}_\Gamma\f$.
-- **Double group \f$G^*\f$** -- the group obtained by counting a \f$2\pi\f$ rotation as a distinct element,
+- <b>Double group \f$G^*\f$</b> -- the group obtained by counting a \f$2\pi\f$ rotation as a distinct element,
   needed for half-integer spin; adds the spinor irreps (\f$\Omega_{\kappa m_j}\f$ for the atom).
 - **Engine** -- the integral machinery of one family (McMurchie-Davidson, libcint, FFT, radial quadrature).
   A library is an engine.
 - **Family** -- a seed type and everything built from it; the axis that fixes the library.
 - **G** -- the symmetry group of the Hamiltonian, whose irreps label the blocks.
-- **Induction \f$H\uparrow G\f$** (construction B) -- building a representation of \f$G\f$ from a seed local
+- <b>Induction \f$H\uparrow G\f$</b> (construction B) -- building a representation of \f$G\f$ from a seed local
   to a site with symmetry \f$H\subset G\f$ by carrying it over its orbit and projecting; SALCs, Bloch sums.
 - **Irrep** -- an irreducible representation; assumed known.
-- **Little group of \f$\mathbf k\f$** -- the point operations that map \f$\mathbf k\f$ to itself (modulo a
+- <b>Little group of \f$\mathbf k\f$</b> -- the point operations that map \f$\mathbf k\f$ to itself (modulo a
   reciprocal-lattice vector); labels space-group irreps together with the star of \f$\mathbf k\f$.
-- **\f$O(3)\f$** -- the full rotation-reflection group of three-space about a point; the free atom's \f$G\f$.
+- <b>\f$O(3)\f$</b> -- the full rotation-reflection group of three-space about a point; the free atom's \f$G\f$.
 - **Orbit** -- the set of images of a site (or function) under all operations of \f$G\f$.
 - **Role** -- orbital versus fit; the faces a basis implements.
+- \anchor bst_row <b>Row of an irrep</b> -- the label of one member of a set of partner functions, also called the basis vectors (or
+  basis functions) of the irrep: vectors of its carrier space, not the AOs of a basis set.  An irrep of dimension \f$d\f$ has
+  \f$d\f$ partners that the group mixes among themselves, \f$g\,\phi_i=\sum_j\phi_j\,D_{ji}(g)\f$; a function that transforms like
+  \f$\phi_i\f$ belongs to row \f$i\f$.  For \f$l=1\f$ the rows are \f$p_x,p_y,p_z\f$ (or \f$m=-1,0,1\f$):
+  \f$\langle 2p_x|\hat H|3p_y\rangle=0\f$, while \f$\langle 2p_x|\hat H|3p_x\rangle\f$ is in general not zero and is the same
+  number for all three rows, so \f$\hat H\f$ has \f$d\f$ identical blocks and one of them is solved.  Both sets of partners must
+  use the same matrices \f$D(g)\f$ (the same axes).  A one-dimensional irrep has one row.
 - **SALC** -- symmetry-adapted linear combination; the result of inducing site-local AOs up to the point group.
 - **Seed / analytic seed** -- the elementary function type an engine integrates, before symmetry adaptation.
-- **Semidirect product \f$T\rtimes P\f$** -- the space group: translations (normal) with the point group
+- <b>Semidirect product \f$T\rtimes P\f$</b> -- the space group: translations (normal) with the point group
   acting on them; elements \f$\{R|\mathbf t\}\f$.
 - **Site group** -- the subgroup of \f$P\f$ (or of the space group) that leaves a given atom in place.
 - **Spec** -- the C++ concepts + mixins that say what an engine must answer to drive one G's blocks.
-- **Subduction \f$G_{\rm big}\downarrow G\f$** (construction A) -- restricting a representation of a bigger
+- <b>Subduction \f$G_{\rm big}\downarrow G\f$</b> (construction A) -- restricting a representation of a bigger
   group to a subgroup and re-sorting its carrier into the subgroup's irreps; crystal-field splitting,
   \f$\mathbf k+\mathbf G\f$.
-- **\f$T\f$, \f$T^d\f$** -- the lattice translation group in 3 (or \f$d\f$) dimensions; irreps labelled by
+- <b>\f$T\f$, \f$T^d\f$</b> -- the lattice translation group in 3 (or \f$d\f$) dimensions; irreps labelled by
   \f$\mathbf k\f$.
 - **TRIM** -- a time-reversal-invariant momentum, \f$\mathbf k\equiv-\mathbf k\f$; its Bloch block is real.
+
+\section bst_notes 9. Notes
+
+\anchor bst_note_parity
+<b>[1] \f$O(3)\f$ or \f$SO(3)\f$?</b>  \f$O(3)=SO(3)\times\{1,\hat\imath\}\f$ (\f$\hat\imath\f$ = inversion), so its irreps carry two
+labels, \f$l\f$ and a parity \f$\pm\f$.  For a spinless one-electron function the second adds nothing: inversion takes
+\f$Y_{lm}\f$ to \f$(-1)^l\,Y_{lm}\f$, only one of the two irreps for each \f$l\f$ ever occurs, and \f$O(3)\f$ and
+\f$SO(3)\f$ give the same blocks.  Parity is a label of its own where \f$l\f$ alone does not fix it:
+- **Dirac orbitals.**  \f$s_{1/2}\f$ and \f$p_{1/2}\f$ share \f$j=\tfrac12\f$, so rotations alone would let them mix; parity
+  keeps them apart.  \f$\kappa\f$ carries both \f$j\f$ and the parity, so it labels the blocks fully.
+- **Many-electron terms.**  The parity is \f$(-1)^{\sum_i l_i}\f$, not \f$(-1)^L\f$: the \f$^2D\f$ term of \f$p^3\f$ is odd.
+- **Subduction to a point group.**  Mirrors and inversion are not in \f$SO(3)\f$; the \f$g/u\f$ labels come from \f$O(3)\f$.
 
 Further reading: M. S. Dresselhaus, G. Dresselhaus and A. Jorio, *Group Theory: Application to the Physics
 of Condensed Matter* (Springer, 2008) for subduced and induced representations and space groups from a
