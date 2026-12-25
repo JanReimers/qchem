@@ -133,6 +133,8 @@ void tCalculation<T>::SaveState(const std::string& path) const        // the fac
 
 ## 5. The restore side, and the scalar per block
 
+(As proposed.  §8 step 5 says what was built, and why there is no `Load`.)
+
 - **A factory from a source**: `ChargeDensity::DensityMaker::Load(const StateSource& block, basis block, Irrep)` returns the
   `tDM_CD<U>` at the RUN block's scalar U (the factory owns the concrete wiring, CLAUDE.md "constructors pass concrete objects").  The
   orbitals likewise (`Orbitals::Load`).  The three per-kind restore tails collapse onto one: read, judge, load per block, and the kind adds
@@ -247,6 +249,25 @@ the point; (d) breaks the leaf.  The decision is the user's.
    a file without the key is judged by those, as before.  Not saved per site, by either route: `Site::netCharge`, `Site::spinFlip` (OpenWork §3, the
    restart-fingerprint row).
 5. The three restore tails collapse (§5).
+   BUILT 2026-12-25 (e8b549917).  ONE RESTORE for every kind, in the facade's typed base: `tCalculation<T>::RestoreStart` judges the state
+   (`JudgeRestart`), builds its density on the run's basis, records the restart, keeps the saved GDM history, and holds the state and the density
+   as the RESTORED START (`TakeRestoredStart` / `ReturnToRestoredStart` / `DropRestoredStart`).  It replaces the atom's blocked D, the
+   molecule's saved-state carry and the solid's `restoredD`.  A density from a saved state is one function, `RestoredDensity<T>`
+   (`qchem.StateDensity`): the shared checks, the kind's composition (`ComposeRestored`: the solid's Shubnikov pairs, nothing for the
+   others), then `DensityOnBlocks`.  The three `ViewState` bodies share `MakeViewParts`.
+   `DensityMaker::Load` AND `Orbitals::Load` ARE NOT BUILT, against §5's sketch.  Three things act on the D between the file and a density:
+   a spinless save widened onto a polarized run (`WidenSavedSpin`), the Shubnikov pair projection, and a band view's D, which comes from no file.  So
+   a matrix has to exist first, and `SavedMatrix` (step 2) already is that matrix at its own scalar; a `Load` would be a second path
+   beside it.  The realness refusal therefore stays in `CheckedBlockDensities`, the one place that knows both scalars.
+   THE k CHECK IS EVERY KIND'S: the solid's own match moved into `CheckedBlockDensities` (size, spin and k; a mismatch throws).  It matters
+   for a state without irrep labels (1.x), whose blocks pair by position.  Gate
+   `SavedStateKeys.AnUnlabelledBlockAtAnotherKIsABrokenInvariantNotARestore`.
+   `SavedBlock::S` IS GONE, with `CarryToMovedAtoms` and `WithOverlaps`, whose only work was to fill it: under `CarryRule::AO` a restart at moved
+   atoms leaves D as it is.  The fixed-D audit reads S from the run's basis.  The carry's measurement table moved to `CarryRule` (`qchem.SCFState`).
+   FULL TIERS (tested tree = e8b549917, on land163): short 2789/2789, 0 of 2752 compared tests moved against land163's log; `panel|periodic`
+   33/33, 0 of 31 moved against step 4's; RelChecked saved-state / density / GDM / restart / facade suites 537/537.  The state files of B atom,
+   H2O C2v, H2O molopt PP and Si k311 equal the previous writer's in everything but `created`.
+   REMAINDER: the in-memory snapshot (`SnapshotState`) still forms its D from the orbitals (`doc/OOD-SOLID-Cleanup.md` V-STATE-SELF-SAVE).
 
 Each step: short tier + `ctest -L "panel|periodic"` (the restores are panel anchors) + RelChecked, the vendored-state reads unchanged.
 
