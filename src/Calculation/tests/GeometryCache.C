@@ -13,10 +13,12 @@
 // directly keeps the claim independent of which terms have a force.  The iteration under test is the surface's step; the optimizer adds only the choice of R.
 // "Cold" is a fresh session at step 2's geometry after the first one is gone and the string-keyed global integral cache is EMPTY.
 #include "gtest/gtest.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 #include "forward.H"
 
@@ -30,6 +32,9 @@ import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.BasisSet.PairProjection;          // DensePairProjectionIntegrator: one dispatching contraction of the 3-centre record
 import qchem.BasisSet.Internal.BasisSetImp;     // NuclearBuilds: the point's basis's count (tests may cheat)
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
+import qchem.WaveFunction;       // tWaveFunction: the orbitals' own save
+import qchem.StateSink.HDF5;     // H5StateSource: the file's layout, block by block
+import qchem.StateSink.Memory;
 import qchem.Testing.Scratch;   // ScratchDir: the scalar gate's state file
 using namespace qchem;
 
@@ -45,6 +50,7 @@ public:
     };
     //! The point's run blocks, as its restores pair them (\c StateBlocks is private): the saved-state key gate below reads them.
     static std::vector<StateBlock> Blocks(const MoleculeCalculation& c) {return c.StateBlocks(false);}
+    static const WaveFunction::tWaveFunction<double>& WaveFunctionOf(const MoleculeCalculation& c) {return *c.Iterator()->GetWaveFunction();}
     //! How many times the point's basis built its nuclear matrix for the point's structure (user ruling Q2, 2026-12-13: once).
     static size_t NuclearBuilds(const MoleculeCalculation& c)
     {
@@ -216,7 +222,7 @@ TEST(SavedStateKeys, AMoleculesRealBlocksStayRealFromTheFileToTheRestoredDensity
     {
         EXPECT_TRUE(b.real);
         EXPECT_TRUE(b.D.HoldsReal()) << "block " << b.irrep << "'s D was promoted on the way in";
-        EXPECT_TRUE(b.S.HoldsReal()) << "block " << b.irrep << "'s S was promoted on the way in";
+        EXPECT_TRUE(b.S.empty())     << "block " << b.irrep << ": a file holds no S (a restore uses its own)";
         EXPECT_TRUE(b.C.HoldsReal()) << "block " << b.irrep << "'s C was promoted on the way in";
     }
     const auto D=CheckedBlockDensities(*saved, blocks);
@@ -234,4 +240,55 @@ TEST(SavedStateKeys, AMoleculesRealBlocksStayRealFromTheFileToTheRestoredDensity
             for (size_t j=0;j<r.columns();j++) {worst=qchem::NanMax(worst, std::fabs(r(i,j)-s(i,j).real())); scale=qchem::NanMax(scale, std::fabs(r(i,j)));}
         EXPECT_LE(worst, 4*std::numeric_limits<double>::epsilon()*scale) << "run block " << blocks[b].Label();
     }
+}
+
+// EVERY BLOCK OF THE FILE IS WHAT THE RUN'S OBJECTS WROTE (doc/StateSinkDesign.md step 4): the basis set's description, the density's D, the
+// wave function's orbitals, and nothing else (no overlap).  The parts come from different objects, so they are checked against each other:
+// Σ_i f_i c_i c_i^T of the saved orbitals is the saved D, block by block, and C^T S C = 1 in the run's own overlap.  H2O in C2v.
+TEST(SavedStateKeys, EveryBlockHoldsTheBasisTheDensityAndTheOrbitalsAndTheyAgree)
+{
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), {.model=Hamiltonian::Model::HF, .imposeSymmetry=true,
+                                                                                   .molecule={.basis="dzvp"}})).TakeValue();
+    ASSERT_TRUE(bool(c->Converge()));
+    qchem::testsupport::ScratchDir scratch;
+    const std::string path=scratch.File("h2o_c2v_blocks.h5");
+    c->SaveState(path);
+    const std::vector<StateBlock> blocks=GeometryCacheTests::Blocks(*c);
+    ASSERT_GT(blocks.size(), 1u);
+    {
+        auto file=H5StateSource::OpenFile(path);
+        ASSERT_TRUE(file) << file.Error();
+        const auto all=(*file)->Open("blocks");
+        ASSERT_EQ(all->Children().size(), blocks.size());
+        for (size_t b=0;b<blocks.size();b++)
+        {
+            const auto g=all->Open(std::to_string(b));
+            std::vector<std::string> data=g->Children(), attrs=g->AttrNames();
+            std::ranges::sort(data); std::ranges::sort(attrs);
+            EXPECT_EQ(data,  (std::vector<std::string>{"C", "D", "eps", "f"}));
+            EXPECT_EQ(attrs, (std::vector<std::string>{"irrep", "ms", "n", "nmo", "real", "weight"}));
+            EXPECT_EQ(g->AttrString("irrep"), blocks[b].Label()) << "the file keeps the run's block order";
+        }
+    }
+    const auto saved=ReadState(path);
+    ASSERT_TRUE(saved) << saved.Error().details;
+    for (size_t b=0;b<blocks.size();b++)
+    {
+        const SavedBlock& sb=saved->blocks[b];
+        rvec_t f(sb.f.size());
+        for (size_t i=0;i<f.size();i++) f[i]=sb.f[i];
+        const mat_t<double> D=BandDensity(sb.C, f).Of<double>(), &want=sb.D.Of<double>(), &C=sb.C.Of<double>();
+        const auto Sb=blocks[b].Overlap<double>();
+        const mat_t<double> one=blazem::trans(C)*mat_t<double>(mat_t<double>(Sb.Ref())*C);
+        double dD=0.0, dOne=0.0;
+        for (size_t i=0;i<D.rows();i++) for (size_t j=0;j<D.columns();j++) dD=qchem::NanMax(dD, std::fabs(D(i,j)-want(i,j)));
+        for (size_t i=0;i<one.rows();i++) for (size_t j=0;j<one.columns();j++) dOne=qchem::NanMax(dOne, std::fabs(one(i,j)-(i==j ? 1.0 : 0.0)));
+        EXPECT_LT(dD,   1e-12) << "block " << sb.irrep << ": the saved orbitals do not make the saved D";
+        EXPECT_LT(dOne, 1e-11) << "block " << sb.irrep << ": the saved orbitals are not orthonormal in the run's own S";
+    }
+    // a spin this unpolarized run does not hold: refused, and nothing written
+    MemoryStateSink sink;
+    const auto none=sink.Open("none");
+    EXPECT_THROW(GeometryCacheTests::WaveFunctionOf(*c).SaveBlock(Irrep(Spin::Up, blocks[0].irrep.sym), *none), std::logic_error);
+    EXPECT_TRUE(MemoryStateSource(sink).Open("none")->Children().empty());
 }

@@ -94,6 +94,27 @@ template <class T> SpatialBlockedMatrix BasisSetImp<T>::MakeNuclear(const Struct
     return Assemble(itsBasisSets, "MakeNuclear", *itsBlockCache, nullptr, [&](const auto& b){return b.MakeNuclear(&st);});
 }
 
+template <class T> void BasisSetImp<T>::SaveBlock(const Irrep& irrep, StateSink& block) const
+{
+    for (const auto& c : itsBasisSets)
+    {
+        const bool saved=std::visit([&](const auto& b)
+        {
+            using U=typename BlockScalar<std::remove_cvref_t<decltype(*b)>>::type;
+            const Irrep mine=b->GetIrrep(irrep.ms);
+            if (mine<irrep || irrep<mine) return false;
+            block.SetAttr("ms",     std::int64_t(int(irrep.ms)));
+            block.SetAttr("irrep",  irrep.sym->GetLabel());
+            block.SetAttr("weight", irrep.sym->GetWeight());
+            block.SetAttr("real",   std::int64_t(std::is_same_v<U,double> ? 1 : 0));
+            block.SetAttr("n",      std::int64_t(b->GetNumFunctions()));
+            return true;
+        }, c);
+        if (saved) return;
+    }
+    throw std::logic_error("BasisSet::SaveBlock: this basis holds no block "+irrep.Label());
+}
+
 template <class T> size_t BasisSetImp<T>::NuclearBuilds(const Structure& st) const
 {
     const auto sites=SitesOf(st);

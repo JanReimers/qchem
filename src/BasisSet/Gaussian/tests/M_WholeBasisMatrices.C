@@ -19,6 +19,9 @@ import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.Symmetry.Molecule.SALC;                            // BuildAbelianGroup, BuildSALCs
 import qchem.Structure;
 import qchem.Reporting;
+import qchem.StateSink.Memory;                                  // the self-description gates (StateSinkDesign step 4)
+import qchem.BasisSet.AoLMultipletSource;
+import qchem.Symmetry.Irrep;
 import qchem.Types;
 import qchem.Blaze;
 import qchem.NanMax;   // a max-error gate must not drop a NaN (CleanCode D-NAN-SWALLOW-GATE)
@@ -163,4 +166,61 @@ TEST(WholeBasisMatrices, ForEachBlockVisitsEveryBlockOnceInOrder)
     });
     ASSERT_EQ(seen.size(), bs.GetNumIBS());
     for (size_t i=0;i<seen.size();++i) EXPECT_EQ(seen[i], i);
+}
+
+// A BLOCK DESCRIBES ITSELF (BasisSet::SaveBlock, doc/StateSinkDesign.md step 4): each C2v block its own label and size, weight 1 and
+// real, with no dataset at all -- a finite system has no k, and no integral is ever written.  An irrep of another molecule's group
+// that this basis does not hold THROWS and writes nothing.
+TEST(BasisSaveBlock, EachSALCBlockWritesItsOwnLabelAndSizeAndNoIntegral)
+{
+    WaterSALC w;
+    const ::qchem::BasisSet::Real_BS& bs=*w.bs;
+    const auto irreps=bs.GetIrreps(Spin::Down);
+    ASSERT_GT(irreps.size(), 1u);
+    MemoryStateSink sink;
+    size_t total=0;
+    for (size_t b=0;b<irreps.size();b++)
+    {
+        bs.SaveBlock(irreps[b], *sink.Open(std::to_string(b)));
+        const auto g=MemoryStateSource(sink).Open(std::to_string(b));
+        EXPECT_TRUE(g->Children().empty()) << "a description, no integral";
+        EXPECT_EQ(g->AttrNames(), (std::vector<std::string>{"irrep", "ms", "n", "real", "weight"}));
+        EXPECT_EQ(g->AttrString("irrep"), irreps[b].sym->GetLabel());
+        EXPECT_EQ(g->AttrInt("ms"),   int(Spin(Spin::Down)));
+        EXPECT_EQ(g->AttrInt("real"), 1);
+        EXPECT_EQ(g->AttrReal("weight"), 1.0);
+        EXPECT_EQ(g->AttrInt("n"), std::int64_t(bs[b]->GetNumFunctions()));
+        total+=size_t(g->AttrInt("n"));
+    }
+    EXPECT_EQ(total, w.raw.GetNumFunctions()) << "the blocks share out the raw functions";
+    const auto none=sink.Open("none");
+    EXPECT_THROW(bs.SaveBlock(w.raw.GetIrrep(Spin::Down), *none), std::logic_error) << "the raw block's label is no C2v irrep";
+    EXPECT_TRUE(MemoryStateSource(sink).Open("none")->AttrNames().empty());
+}
+
+// THE LMULTIPLETS AS A SAVED STATE DESCRIBES THEM: one entry per LMultiplet, three centre coordinates each, every primitive in turn.
+TEST(BasisSaveBlock, TheLMultipletsWriteThemselvesFlatAndInOrder)
+{
+    WaterSALC w;
+    const auto lms=w.raw.GetAoLMultiplets();
+    ASSERT_GT(lms.size(), 1u);
+    MemoryStateSink sink;
+    static_cast<const ::qchem::BasisSet::AoLMultipletSource&>(w.raw).SaveLMultiplets(sink);
+    const MemoryStateSource g(sink);
+    const rvec_t L=g.ReadRealVector("shellL"), nc=g.ReadRealVector("shellComponents"), np=g.ReadRealVector("shellPrimitives"),
+                 R=g.ReadRealVector("shellCenters"), e=g.ReadRealVector("exponents"), c=g.ReadRealVector("coefficients");
+    ASSERT_EQ(L.size(), lms.size());
+    ASSERT_EQ(R.size(), 3*lms.size());
+    size_t p=0, pc=0;
+    for (size_t i=0;i<lms.size();i++)
+    {
+        EXPECT_EQ(L[i],  double(lms[i].rep->L()));
+        EXPECT_EQ(nc[i], double(lms[i].nComponents()));
+        EXPECT_EQ(np[i], double(lms[i].exponents.size()));
+        EXPECT_EQ(R[3*i], lms[i].center.x); EXPECT_EQ(R[3*i+1], lms[i].center.y); EXPECT_EQ(R[3*i+2], lms[i].center.z);
+        for (double x : lms[i].exponents)    EXPECT_EQ(e[p++],  x);
+        for (double x : lms[i].coefficients) EXPECT_EQ(c[pc++], x);
+    }
+    EXPECT_EQ(p, e.size());
+    EXPECT_EQ(pc, c.size());
 }

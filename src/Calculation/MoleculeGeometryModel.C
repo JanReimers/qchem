@@ -22,7 +22,7 @@ export namespace qchem
 class MoleculeGeometryModel : public virtual GeometryModel
 {
 public:
-    //! \a carry: how a carried density reaches each new point's basis (\c CarryOnto; AO coefficients by default, the measured best
+    //! \a carry: how a carried density reaches each new point's basis (\c tDM_CD::MoveOnto; AO coefficients by default, the measured best
     //! first iterate of a step, the table at \c CarryToMovedAtoms).
     explicit MoleculeGeometryModel(std::shared_ptr<const MoleculeSetup> setup, CarryRule carry=CarryRule::AO);
     PESGeometry Reference()   const override;
@@ -43,7 +43,7 @@ public:
     void AdoptSizing(std::shared_ptr<const MoleculeSetup> sized) {if (!SizingFrozen()) itsSetup=std::move(sized);}
     //! Whether every later point steps on a mesh a first point's pilot already settled.
     bool SizingFrozen() const {return itsSetup->meshResolved;}
-    //! How a carried density reaches a new point's basis (the point applies it, \c CarryOnto): one rule per model, as the solid's.
+    //! How a carried density reaches a new point's basis (the point applies it, \c tDM_CD::MoveOnto): one rule per model, as the solid's.
     CarryRule DensityCarry() const {return itsCarry;}
 private:
     std::shared_ptr<const MoleculeSetup> itsSetup;

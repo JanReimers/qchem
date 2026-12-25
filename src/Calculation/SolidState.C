@@ -42,7 +42,7 @@
 // layout is written out below the classes.
 export module qchem.SolidState;
 import std.compat;
-export import qchem.SCFState;            // the shared half: RestartRefusal, StateFingerprint, SavedState, ReadState, LowdinCarry...
+export import qchem.SCFState;            // the shared half: RestartRefusal, StateFingerprint, SavedState, ReadState, CarryToMovedAtoms...
 import qchem.Types;
 import qchem.BasisSet;                   // Complex_BS (the Bloch blocks)
 import qchem.WaveFunction;               // cWaveFunction (the orbitals a save reads)
@@ -117,8 +117,6 @@ SavedState SnapshotState(const BasisSet::Complex_BS& bs, const WaveFunction::cWa
 //! \c RestoreDensity applies it to a restored D (the density the run used, \c tBlocked_WF::MakeChargeDensity), and the facade to its W
 //! (composed as its D is).
 void ProjectSpinPairs(BlockedMatrix& D, const BasisSet::Complex_BS& bs, SpinGroup g);
-//! \c CarryOnto over the solid's blocks.
-void CarryOnto(SavedState& carry, const BasisSet::Complex_BS& bs, SpinGroup g, CarryRule rule);
 
 //! \brief LOAD a SOLID state: \c ReadState, refused (Kind) when the file holds another kind's state.
 Outcome<SavedState, RestartRefusal> ReadSolidState(const std::string& path);

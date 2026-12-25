@@ -22,14 +22,28 @@ import qchem.BasisSet.AoLMultipletSource;           // the LMultiplets a Bloch b
 import qchem.Blaze;                            // blazem::eigen (grid-free overlap conditioning)
 import qchem.Matrix3D;                          // Matrix3D (space-group cell matrix)
 import qchem.Types;
+import qchem.StateSink;                        // a Bloch block's self-description (SaveBlock)
 
 namespace qchem::BasisSet::Lattice
 {
 // THE CONCRETE BASES (V-RUNOPTIONS-BLAST, lane A 2026-12-16): declared HERE, behind Factory / GPWFactory, not in the interface.  In the
 // interface they pulled qchem.BasisSet.Internal.BasisSetImp (and through it BasisCache) into every importer of the factory, so a
 // BasisCache extension rebuilt SolidSetup / SolidCalculation / Deck and their tests.  Every client already holds the abstract Complex_BS.
+//! A set of BLOCH blocks: each describes itself with its k as well (\c BasisSet::SaveBlock).
+class BlochBasisSet : public BasisSetImp<dcmplx>
+{
+public:
+    //! The base's description, and the dataset "k": the block's k, fractional (reciprocal-cell coordinates).
+    void SaveBlock(const Irrep& irrep, StateSink& block) const override
+    {
+        BasisSetImp<dcmplx>::SaveBlock(irrep, block);
+        const rvec3_t k=Symmetry::Lattice_3D::Getk(*irrep.sym);
+        block.Write("k", rvec_t{k.x, k.y, k.z});
+    }
+};
+
 //! A tBasisSet<dcmplx> holding the plane-wave Bloch block(s); owns the IBS list (deleted with the basis).
-class PW_BasisSet : public BasisSetImp<dcmplx>
+class PW_BasisSet : public BlochBasisSet
 {
 public:
     //! Build one PlaneWave::PlaneWave_IBS per Brillouin-zone k-point of \a lat at cutoff \a Ecut (a single Gamma block
@@ -51,7 +65,7 @@ private:
 
 //! A tBasisSet<dcmplx> holding ONE \f$\Gamma\f$ GPW block (periodic Gaussians), built from a molecular
 //! Gaussian basis over the cell's atoms + a density-collocation cutoff.  The GPW sibling of PW_BasisSet.
-class GPW_BasisSet : public BasisSetImp<dcmplx>
+class GPW_BasisSet : public BlochBasisSet
 {
 public:
     GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,

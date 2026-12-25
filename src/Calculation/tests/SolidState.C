@@ -596,8 +596,7 @@ void CopyAsFormat10(const H5::Group& from, H5::Group& to, bool root)
 }
 
 // V-FACADE-STATE (2026-11-09): the VENDORED solid 1.x states (decks/states/, written by the old WriteSolidState) read through the
-// shared 2.0 reader as kind "solid": every block's k arrives as its "k" extra, a 1.x block has no irrep label and no overlap (so the
-// Löwdin carry cannot move it, and says so), and the fingerprint still lists one entry per block.
+// shared 2.0 reader as kind "solid": every block's k arrives as its "k" extra, a 1.x block has no irrep label, and the fingerprint still lists one entry per block.
 TEST(SolidState, AVendoredFormat1StateReadsThroughTheSharedReader)
 {
     const std::string path=std::string(DECKS_DIR)+"/states/MnO_AFM2_VA_sph_Shub_U0.h5";   // a 1.x file (r015 was, until its 2026-12-11 refresh)
@@ -610,7 +609,7 @@ TEST(SolidState, AVendoredFormat1StateReadsThroughTheSharedReader)
         ASSERT_EQ(b.extras.count("k"), 1u);
         EXPECT_EQ(b.extras.at("k").size(), 3u);
         EXPECT_TRUE(b.irrep.empty()) << "1.x recorded no irrep labels";
-        EXPECT_EQ(b.S.rows(), 0u)    << "1.x recorded no overlap";
+        EXPECT_EQ(b.S.rows(), 0u)    << "a file's overlap is never read";
         EXPECT_EQ(b.D.rows(), b.D.columns());
     }
     ASSERT_EQ(st->fingerprint.refuseNum.count("blocks.n"), 1u);
@@ -870,7 +869,7 @@ TEST(SolidState, RealnessCrossesBothWays)
     }
 }
 
-// THE SCALAR PER BLOCK (doc/StateSinkDesign.md §5, step 2; structure and scalar are orthogonal, user 2026-12-14).  A saved block's D, S and
+// THE SCALAR PER BLOCK (doc/StateSinkDesign.md §5, step 2; structure and scalar are orthogonal, user 2026-12-14).  A saved block's D and
 // C read back at the scalar the block was SAVED in: a real-at-TRIM Si state (every k of a 2x2x2 mesh is a TRIM point) reads all-real, the
 // same state run complex reads all-complex, never promoted on the way in.  (Before step 2 the record held only complex matrices: the reader promoted every block.)
 // (The crossings -- complex save onto a real run, real save onto a complex one -- restore exactly: RealnessCrossesBothWays.)
@@ -884,7 +883,7 @@ TEST(SolidState, EachBlockReadsBackAtTheScalarItWasSavedIn)
         for (const SavedBlock& b : st->blocks)
         {
             EXPECT_EQ(b.real, !complexBlocks) << "the block's recorded working type";
-            for (const SavedMatrix* m : {&b.D, &b.S, &b.C})
+            for (const SavedMatrix* m : {&b.D, &b.C})
             {
                 ASSERT_FALSE(m->empty());
                 EXPECT_EQ(m->HoldsReal(), !complexBlocks) << (complexBlocks ? "a complex block read back real" : "a real TRIM block was promoted to complex");
@@ -895,7 +894,39 @@ TEST(SolidState, EachBlockReadsBackAtTheScalarItWasSavedIn)
     }
 }
 
-// EVERY VENDORED STATE (decks/states/, written before step 2 and never rewritten) reads each block's D, S and C AT THE SCALAR ITS DATASET
+// A SOLID'S BLOCKS, as SavedStateKeys.EveryBlockHoldsTheBasisTheDensityAndTheOrbitalsAndTheyAgree checks a molecule's: the k beside D, C, eps
+// and f, no overlap, and the saved orbitals make the saved D.  Polarized and not, real TRIM blocks and complex ones.
+TEST(SolidState, EachBlockHoldsItsKItsDensityAndItsOrbitalsAndTheyAgree)
+{
+    for (const auto& [mult, complexBlocks] : {std::pair{0,false}, std::pair{1,false}, std::pair{1,true}})
+    {
+        const std::string path=SavedState(mult, complexBlocks).path;
+        {
+            auto file=H5StateSource::OpenFile(path);
+            ASSERT_TRUE(file) << file.Error();
+            const auto all=(*file)->Open("blocks");
+            for (const std::string& b : all->Children())
+            {
+                std::vector<std::string> data=all->Open(b)->Children();
+                std::ranges::sort(data);
+                EXPECT_EQ(data, (std::vector<std::string>{"C", "D", "eps", "f", "k"})) << "block " << b;
+            }
+        }
+        const auto st=ReadState(path);
+        ASSERT_TRUE(st) << st.Error().details;
+        for (const SavedBlock& sb : st->blocks)
+        {
+            rvec_t f(sb.f.size());
+            for (size_t i=0;i<f.size();i++) f[i]=sb.f[i];
+            const SavedMatrix D=BandDensity(sb.C, f);
+            double dD=0.0;
+            for (size_t i=0;i<D.rows();i++) for (size_t j=0;j<D.columns();j++) dD=qchem::NanMax(dD, std::abs(D(i,j)-sb.D(i,j)));
+            EXPECT_LT(dD, 1e-12) << "the saved orbitals do not make the saved D";
+        }
+    }
+}
+
+// EVERY VENDORED STATE (decks/states/, written before step 2 and never rewritten) reads each block's D and C AT THE SCALAR ITS DATASET
 // WAS WRITTEN IN: no promotion, no narrowing on the way in (a state whose writer stored a real block complex reads complex, and the
 // restore's realness check narrows it).
 TEST(SolidState, EveryVendoredStateReadsEachMatrixAtItsWrittenScalar)
@@ -914,7 +945,7 @@ TEST(SolidState, EveryVendoredStateReadsEachMatrixAtItsWrittenScalar)
         {
             const auto g=blocks->Open(std::to_string(b));
             const SavedBlock& sb=st->blocks[b];
-            const std::pair<const char*, const SavedMatrix*> each[]={{"D",&sb.D},{"S",&sb.S},{"C",&sb.C}};
+            const std::pair<const char*, const SavedMatrix*> each[]={{"D",&sb.D},{"C",&sb.C}};
             for (const auto& [name, m] : each)
             {
                 if (!g->Has(name)) { EXPECT_TRUE(m->empty()) << e.path() << " block " << b << " " << name; continue; }

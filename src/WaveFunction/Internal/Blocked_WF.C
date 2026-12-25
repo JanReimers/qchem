@@ -11,6 +11,7 @@ import qchem.ElectronConfiguration;
 import qchem.WaveFunction.Internal.IrrepWF;
 import qchem.ChargeDensity.Factory;   // DensityMaker
 import qchem.WaveFunction.Types;
+import qchem.StateSink;   // SaveBlock
 import qchem.LASolver.Blocked;   // Blocked_LASolver: the RUN's solvers, one per spatial block, borrowed (user ruling Q4 2026-12-14)
 
 export namespace qchem::WaveFunction
@@ -95,6 +96,8 @@ public:
     //! \copydoc tWaveFunction::MakeEnergyWeightedDensity
     //! Each child makes its own block (\c tIrrepWF::MakeEnergyWeightedDensity), filed under its irrep in its scalar's map.
     virtual BlockedMatrix MakeEnergyWeightedDensity() const;
+    //! \copydoc tWaveFunction::SaveBlock
+    virtual void SaveBlock(const Irrep& irrep, StateSink& block) const;
     //! \copydoc tWaveFunction::GetSpinDensity
     virtual std::unique_ptr<sf_t> GetSpinDensity() const;
     virtual EnergyLevels    GetEnergyLevels (Spin) const;

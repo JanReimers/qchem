@@ -376,6 +376,7 @@ export import qchem.Symmetry.BlockedMatrix;  // SpatialBlockedMatrix -- the whol
 export import qchem.LASolver.BlockedSpectrum;   // SpatialBlockedSpectrum -- each block's S eigendecomposition (ruling Q6 2026-12-13); in qcLASolver beside Blocked_LASolver (ruling Q3 2026-12-14)
 
 import qchem.Iterators;
+import qchem.StateSink;                    // where a block describes itself (SaveBlock)
 export import qchem.Streamable;
 
 export namespace qchem::BasisSet
@@ -439,6 +440,13 @@ public:
     //! one copy, ruling 5 of 2026-11-12).  Every call is counted against \a st's value; a repeat is reported (\c basisHealth).
     virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const=0;
     //!@}
+
+    //! \brief ONE BLOCK DESCRIBES ITSELF into \a block, a scope the caller opened for \a irrep (its spin included): the attributes "ms",
+    //! "irrep" (the spatial label), "weight" (its irrep's: 1, or a Bloch block's 1/N_mesh), "real" (1 when the block is real) and "n"; a
+    //! Bloch set adds the dataset "k" (fractional).  User ruling 2026-12-23 on doc/StateSinkDesign.md §4: "Agree with those hub changes",
+    //! kept to SELF-DESCRIPTION: no integral is written (a restore computes its own S), and nothing that depends on a raster.  THROWS on an
+    //! \a irrep this basis does not hold.  Implemented once, in \c BasisSetImp.
+    virtual void SaveBlock(const Irrep& irrep, StateSink& block) const=0;
 };
 
 //----------------------------------------------------------------------------

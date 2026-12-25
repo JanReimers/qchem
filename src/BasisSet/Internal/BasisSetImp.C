@@ -9,6 +9,7 @@ export module qchem.BasisSet.Internal.BasisSetImp;
 import std.compat;
 export import qchem.Types;
 export import qchem.BasisSet;
+import qchem.StateSink;   // SaveBlock
 export import qchem.BasisSet.BasisCache;   // the cache this set MAKES for its blocks (IntegralCacheOwnershipPlan S3a)
 
 export namespace qchem::BasisSet
@@ -109,6 +110,8 @@ public:
     //! Built per block, NOT cached (Q2), and COUNTED against \a st's value (\c NuclearBuilds).
     virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const override;
     //!@}
+    //! \copydoc BasisSet::SaveBlock
+    virtual void SaveBlock(const Irrep& irrep, StateSink& block) const override;
     //! How many times \c MakeNuclear was called for a structure with \a st's VALUE (its sites' Z and positions, compared exactly; never
     //! its address).  A run asks once per (basis, structure): its health gates read this (UTCalculation, UTBasisSet).
     size_t NuclearBuilds(const Structure& st) const;

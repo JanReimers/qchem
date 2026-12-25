@@ -200,11 +200,11 @@ protected:
         std::string functional;                //!< the model / XC functional, named (WARM: an LDA -> PBE restart is a continuation)
         Smearing    smearing;                  //!< the last stage's smearing, flavour and width (WARM: the occupations are re-filled)
     };
-    //! The record a save writes and a restart compares.  \c withOrbitals: the blocks carry their orbitals and the summary is filled
-    //! (a save); a restart's record needs neither (the fingerprint and the block walk only).
+    //! The record a save writes and a restart compares.  \c saving: the summary is filled (a save); a
+    //! restart's record needs only the fingerprint and the block walk.
     struct StateRecord
     {
-        bool                    withOrbitals = false;
+        bool                    saving = false;
         StateFingerprint        fp;
         StateSummary            summary;
         std::vector<StateBlock> blocks;
@@ -223,8 +223,8 @@ protected:
     //! The run's blocks in the canonical order (spin irreps outer, basis blocks inner), with their orbitals when \a withOrbitals.
     virtual std::vector<StateBlock> StateBlocks(bool withOrbitals) const = 0;
     virtual StateSummary            MakeStateSummary() const = 0;                  //!< THROWS before the first Converge
-    //! \brief The run's objects saving themselves, block by block (doc/StateSinkDesign.md §3; the density's D today, the orbitals and the
-    //! basis next).  The density is the one the CURRENT orbitals make, built here once: a save may come mid-SCF (a runctl checkpoint),
+    //! \brief The run's objects saving themselves, block by block (doc/StateSinkDesign.md §3): the basis set describes the block, the density
+    //! writes D, the wave function its orbitals.  The density is the one the CURRENT orbitals make, built here once: a save may come mid-SCF (a runctl checkpoint),
     //! where the kept stage density is absent or an earlier stage's.  THROWS with no wave function yet.
     virtual BlockSaver              MakeBlockSaver() const = 0;
     //! The run's GDM curvature history for its state file (\c SCFAccelerator::MakeGDMHistory); EMPTY when it holds none.

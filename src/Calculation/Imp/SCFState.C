@@ -1,19 +1,20 @@
 // File: Calculation/Imp/SCFState.C  The saved SCF state every kind shares: the base fingerprint, the comparison, the framing,
-// the writer and reader, the Löwdin carry and the restore checks.  (Moved out of Imp/SolidState.C, 2026-11-09, V-FACADE-STATE.)
+// the writer and reader, the moved-atom carry and the restore checks.  (Moved out of Imp/SolidState.C, 2026-11-09, V-FACADE-STATE.)
 module qchem.SCFState;
 import std.compat;
 
+import qchem.StateSink.Memory;  // the fingerprint reads what the basis's LMultiplets say of themselves
 import qchem.StateSink.HDF5;   // the saved-state file: the HDF5 driver of the StateSink faces (doc/StateSinkDesign.md step 1)
 import qchem.SCFAccelerator.GDMHistoryState;   // the GDM history saves and loads itself (the /gdmHistory scope, format 2.1)
 import qchem.BasisSet.AoLMultipletSource;    // the orbital LMultiplets (the basis half of the fingerprint)
-import qchem.Blaze;                     // blazem::eigen (the Löwdin carry's S^{±1/2})
+import qchem.Blaze;
 import qchem.NanMax;   // NanMax / NanMin: a max or min that keeps a NaN (D-NAN-SWALLOW-PROD)
 
 namespace qchem
 {
 
-static const char* kFormat          = "qchem-state 2.1";         //!< 2.0 (2026-11-09): every kind; + kind, irrep, S.  2.1 (2026-12-23): + /gdmHistory (optional)
-static const char* kFormatMajor     = "qchem-state 2";           //!< every 2.x is read: a minor version only ADDS optional fields
+static const char* kFormat          = "qchem-state 2.2";         //!< 2.0 (2026-11-09): every kind; + kind, irrep, S.  2.1 (2026-12-23): + /gdmHistory (optional).  2.2 (2026-12-24): no S
+static const char* kFormatMajor     = "qchem-state 2";           //!< every 2.x is read: a minor version only adds or drops OPTIONAL fields
 static const char* kSolidFormatMajor= "qchem-solid-state 1";     //!< the solid's 1.x (1.0, 1.1): read as kind "solid"
 
 size_t StateBlock::n() const
@@ -23,6 +24,16 @@ size_t StateBlock::n() const
     throw std::logic_error("StateBlock: a block with no basis");
 }
 std::string StateBlock::Label() const {return irrep.sym ? irrep.sym->GetLabel() : std::string();}
+
+namespace
+{
+std::vector<double> StdVector(const rvec_t& v)
+{
+    std::vector<double> r(v.size());
+    for (size_t i=0;i<v.size();i++) r[i]=v[i];
+    return r;
+}
+} //anonymous namespace
 
 //---------------------------------------------------------------------------------------------------
 //  THE BASE FINGERPRINT
@@ -72,43 +83,41 @@ void AddBlocks(StateFingerprint& fp, const std::vector<StateBlock>& blocks)
 
 namespace
 {
-void AddLMultipletList(StateFingerprint& fp, const std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>>& lists)
+//! What the blocks said of their LMultiplets, one scope each, joined in order and filed by CLASS: which of them must match is decided here.
+void AddLMultipletScopes(StateFingerprint& fp, const std::vector<const BasisSet::AoLMultipletSource*>& blocks)
 {
-    std::vector<double> L, nc, np, cen, ex, co;
-    for (const auto& lMultiplets : lists)
-        for (const auto& sh : lMultiplets)
-        {
-            L.push_back(sh.rep->L());
-            nc.push_back(sh.nComponents());
-            np.push_back(sh.exponents.size());
-            cen.push_back(sh.center.x); cen.push_back(sh.center.y); cen.push_back(sh.center.z);
-            for (size_t p=0;p<sh.exponents.size();p++)    ex.push_back(sh.exponents[p]);
-            for (size_t p=0;p<sh.coefficients.size();p++) co.push_back(sh.coefficients[p]);
-        }
-    fp.refuseNum["basis.shellL"]=L;
-    fp.refuseNum["basis.shellComponents"]=nc;
-    fp.refuseNum["basis.shellPrimitives"]=np;
-    fp.warmNum["basis.shellCenters"]=cen;
-    fp.refuseNum["basis.exponents"]=ex;
-    fp.refuseNum["basis.coefficients"]=co;
+    auto file=[&](std::map<std::string, std::vector<double>>& m, const StateSource& g, const char* name)
+    {
+        const std::vector<double> v=StdVector(g.ReadRealVector(name));
+        std::vector<double>& all=m[std::string("basis.")+name];
+        all.insert(all.end(), v.begin(), v.end());
+    };
+    for (const auto* b : blocks)
+    {
+        MemoryStateSink said;
+        b->SaveLMultiplets(said);
+        const MemoryStateSource g(said);
+        for (const char* k : {"shellL", "shellComponents", "shellPrimitives", "exponents", "coefficients"}) file(fp.refuseNum, g, k);
+        file(fp.warmNum, g, "shellCenters");   // WARM: they follow the atoms
+    }
 }
-template <class T> std::vector<Symmetry::Molecule::AoLMultiplet> LMultipletsOf(const BasisSet::Orbital_1E_IBS<T>& b)
+template <class T> const BasisSet::AoLMultipletSource* LMultipletsOf(const BasisSet::Orbital_1E_IBS<T>& b)
 {
     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(&b);
     if (!src) throw std::logic_error("SCFState: a basis block does not report its AO LMultiplets (AoLMultipletSource) -- a saved state "
                                      "cannot identify this basis");
-    return src->GetAoLMultiplets();
+    return src;
 }
 } //anonymous namespace
 
 void AddLMultiplets(StateFingerprint& fp, const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks)
 {
     if (blocks.empty()) throw std::logic_error("SCFState::AddLMultiplets: no blocks");
-    std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lists;
-    for (const auto* b : blocks) lists.push_back(LMultipletsOf(*b));
-    AddLMultipletList(fp, lists);
+    std::vector<const BasisSet::AoLMultipletSource*> sources;
+    for (const auto* b : blocks) sources.push_back(LMultipletsOf(*b));
+    AddLMultipletScopes(fp, sources);
 }
-void AddLMultiplets(StateFingerprint& fp, const BasisSet::Orbital_1E_IBS<dcmplx>& block) {AddLMultipletList(fp, {LMultipletsOf(block)});}
+void AddLMultiplets(StateFingerprint& fp, const BasisSet::Orbital_1E_IBS<dcmplx>& block) {AddLMultipletScopes(fp, {LMultipletsOf(block)});}
 
 //---------------------------------------------------------------------------------------------------
 //  THE COMPARISON
@@ -410,19 +419,6 @@ SavedMatrix BlockD(const StateBlock& r)
     return BlockD(r, [](size_t, const Orbitals::Orbital& o){ return o.GetOccupation(); });
 }
 
-//! \a S hermitised, as the Löwdin step takes it: \f$\tfrac12(S_{ab}+S_{ba}^*)\f$ (a saved overlap is Hermitian to roundoff).
-template <class U> hmat_t<U> Hermitian(const mat_t<U>& S)
-{
-    const size_t n=S.rows();
-    hmat_t<U> H(n);
-    for (size_t a=0;a<n;a++)
-        for (size_t b=a;b<n;b++)
-        {
-            if constexpr (std::is_same_v<U,double>) H(a,b)=0.5*(S(a,b)+S(b,a));
-            else                                    H(a,b)=0.5*(S(a,b)+std::conj(S(b,a)));
-        }
-    return H;
-}
 } //anonymous namespace
 
 //---------------------------------------------------------------------------------------------------
@@ -430,12 +426,6 @@ template <class U> hmat_t<U> Hermitian(const mat_t<U>& S)
 //---------------------------------------------------------------------------------------------------
 namespace
 {
-std::vector<double> StdVector(const rvec_t& v)
-{
-    std::vector<double> r(v.size());
-    for (size_t i=0;i<v.size();i++) r[i]=v[i];
-    return r;
-}
 rvec_t Rvec(const std::vector<double>& v)
 {
     rvec_t r(v.size());
@@ -448,39 +438,6 @@ void WriteMaps(StateSink& g, const std::map<std::string,std::vector<double>>& nu
     for (const auto& [k,v] : str) g.SetAttr(k, v);
 }
 
-// One block's C, ε, f (its D is the density's own: BlockSaver).
-template <class U> void WriteOrbitals(StateSink& g, const Orbitals::TOrbitals<U>& os, size_t n)
-{
-    std::vector<const Orbitals::TOrbital<U>*> orbs;
-    for (const auto* o : os.template Iterate<Orbitals::TOrbital<U>>()) orbs.push_back(o);
-    const size_t nmo=orbs.size();
-    mat_t<U> C(n, nmo);
-    rvec_t eps(nmo), f(nmo);
-    for (size_t i=0;i<nmo;i++)
-    {
-        const vec_t<U>& c=orbs[i]->GetCoeff();
-        if (c.size()!=n) throw std::logic_error("WriteState: an orbital's coefficient count differs from its block's size");
-        eps[i]=orbs[i]->GetEigenEnergy();
-        f[i]  =orbs[i]->GetOccupation();
-        for (size_t a=0;a<n;a++) C(a,i)=c[a];
-    }
-    g.SetAttr("n",   std::int64_t(n));
-    g.SetAttr("nmo", std::int64_t(nmo));
-    g.Write("C",   C);
-    g.Write("eps", eps);
-    g.Write("f",   f);
-}
-
-// The block's overlap, in the block's own scalar (a real block's stays real on disk).
-template <class U> void WriteOverlap(StateSink& g, const StateBlock& r)
-{
-    const size_t n=r.n();
-    const auto sh=r.Overlap<U>(); const auto& s=sh.Ref();
-    mat_t<U> S(n, n);
-    for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S(a,b)=s(a,b);
-    g.Write("S", S);
-}
-
 std::string UTCNow()
 {
     const std::time_t t=std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
@@ -491,7 +448,7 @@ std::string UTCNow()
 } //anonymous namespace
 
 void WriteState(const std::string& path, const std::string& kind, const StateFingerprint& fp, const StateSummary& sum,
-                const std::vector<StateBlock>& blocks, const BlockSaver& saveBlock,
+                const std::vector<Irrep>& blocks, const BlockSaver& saveBlock,
                 const std::optional<SCFAccelerators::GDMHistory>& gdm)
 {
     const std::string tmp=path+".tmp";
@@ -516,20 +473,7 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
             WriteMaps(*g->Open("record"), fp.recordNum, fp.recordStr);
         }
         const auto bg=f.Open("blocks");
-        for (size_t b=0;b<blocks.size();b++)
-        {
-            const StateBlock& r=blocks[b];
-            const auto g=bg->Open(std::to_string(b));
-            g->SetAttr("ms",     std::int64_t(int(r.irrep.ms)));
-            g->SetAttr("irrep",  r.Label());
-            g->SetAttr("weight", r.weight);
-            g->SetAttr("real",   std::int64_t(r.real ? 1 : 0));
-            for (const auto& [k,v] : r.extras) g->Write(k, Rvec(v));
-            saveBlock(r.irrep, *g);   // the density's D
-            if      (const auto* ro=Typed<double>(r); ro && r.real) { WriteOrbitals(*g, *ro, r.n()); WriteOverlap<double>(*g, r); }
-            else if (const auto* co=Typed<dcmplx>(r); co && r.cplx) { WriteOrbitals(*g, *co, r.n()); WriteOverlap<dcmplx>(*g, r); }
-            else throw std::logic_error("WriteState: block "+std::to_string(b)+"'s orbitals are not of its basis block's scalar");
-        }
+        for (size_t b=0;b<blocks.size();b++) saveBlock(blocks[b], *bg->Open(std::to_string(b)));   // the run's objects write their own part
         if (gdm && !gdm->spaces.empty()) SCFAccelerators::Save(*gdm, *f.Open("gdmHistory"));
     }   // every scope, then the file, closes here (the file flushes on close)
     std::filesystem::rename(tmp, path);   // atomic on one filesystem: the previous state survives a crash above
@@ -537,7 +481,7 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
 
 namespace
 {
-//! A 2-D dataset at the scalar it was WRITTEN in: a real block's D, S and C stay real (no promotion on the way in, StateSinkDesign §5).  A
+//! A 2-D dataset at the scalar it was WRITTEN in: a real block's D and C stay real (no promotion on the way in, StateSinkDesign §5).  A
 //! state written before the writer kept each block's scalar holds a real block's datasets complex: those read complex, and the restore's
 //! realness check (\c CheckedBlockDensities) narrows them.
 SavedMatrix ReadAsWritten(const StateSource& g, const std::string& name)
@@ -624,7 +568,7 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
         st.fingerprint.warmNum.erase("blocks.real");   // representation, not physics (see AddBlocks): a state written before 2026-11-18 carries it
         RecordOnlyLegacy(st.fingerprint);
     }
-    static const std::set<std::string> payload={"D","C","eps","f","S"};
+    static const std::set<std::string> payload={"D","C","eps","f","S"};   // S (2.0, 2.1): the saving basis's overlap, not read -- a restore uses its own
     const auto blocks=f.Open("blocks");
     for (size_t b=0; blocks->Has(std::to_string(b)); ++b)
     {
@@ -645,8 +589,7 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
             return ReadAsWritten(g, name);
         };
         sb.D=square("D");
-        if (g.Has("S")) sb.S=square("S");
-        if (g.Has("C"))   // the orbitals WriteOrbitals wrote: C (n x nmo), eps, f -- read as written, nothing derived
+        if (g.Has("C"))   // the orbitals as they saved themselves (Orbitals::Save): C (n x nmo), eps, f -- read as written, nothing derived
         {
             const std::vector<size_t> shape=g.Shape("C");
             if (shape.size()!=2 || shape[0]!=n)
@@ -780,42 +723,6 @@ void CarryToMovedAtoms(SavedState& carry, const std::vector<StateBlock>& blocks)
         sb.S=BlockOverlap(blocks[b]);   // D stays: its AO coefficients follow their atoms
     }
 }
-
-void LowdinCarry(SavedState& carry, const std::vector<StateBlock>& blocks)
-{
-    if (blocks.size()!=carry.blocks.size())
-        throw std::logic_error("LowdinCarry: the carry has "+std::to_string(carry.blocks.size())+" blocks, the basis "+std::to_string(blocks.size()));
-    for (size_t b=0;b<blocks.size();b++)
-    {
-        SavedBlock& sb=carry.blocks[SavedIndexFor(carry, blocks, b)];
-        const size_t n=blocks[b].n();
-        if (sb.S.rows()!=n || sb.D.rows()!=n)
-            throw std::logic_error("LowdinCarry: block "+std::to_string(b)+" has no saved overlap of its size (a solid 1.x file has none)");
-        SavedMatrix Snew=BlockOverlap(blocks[b]);
-        // The one Löwdin step (the density's MoveOnto takes it too), in real arithmetic when the saved D, the saved S and the new S are
-        // all real; else in complex (a real piece promotes exactly; a complex D bound for a real block is judged on restore).
-        auto move=[&]<class U>()
-        {
-            const mat_t<U> A=ChargeDensity::LowdinFrame<U>(Hermitian(sb.S.As<U>()), Hermitian(Snew.As<U>()));
-            if constexpr (std::is_same_v<U,double>) return SavedMatrix(mat_t<double>(A*sb.D.As<double>()*blaze::trans(A)));
-            else                                    return SavedMatrix(mat_t<dcmplx>(A*sb.D.As<dcmplx>()*blazem::ctrans(A)));
-        };
-        const bool allReal=sb.D.HoldsReal() && sb.S.HoldsReal() && Snew.HoldsReal();
-        sb.D=allReal ? move.template operator()<double>() : move.template operator()<dcmplx>();
-        sb.S=std::move(Snew);   // the carry now lives on the new basis
-    }
-}
-
-void CarryOnto(SavedState& carry, const std::vector<StateBlock>& blocks, CarryRule rule)
-{
-    switch (rule)
-    {
-        case CarryRule::AO:     CarryToMovedAtoms(carry, blocks); return;
-        case CarryRule::Lowdin: LowdinCarry(carry, blocks);       return;
-    }
-    throw std::logic_error("CarryOnto: an unknown CarryRule");
-}
-
 
 double Electrons(const SavedState& st, const std::vector<StateBlock>& blocks)
 {

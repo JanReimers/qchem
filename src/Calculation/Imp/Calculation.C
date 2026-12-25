@@ -137,8 +137,8 @@ std::vector<Calculation::Level> Calculation::MakeLevels() const
 void Calculation::RecordState(StateRecord& r, std::optional<Smearing> smearing) const
 {
     const StateIdentity id=MakeStateIdentity();
-    r.blocks=StateBlocks(r.withOrbitals);
-    if (r.withOrbitals) r.summary=MakeStateSummary();
+    r.blocks=StateBlocks(false);
+    if (r.saving) r.summary=MakeStateSummary();
     AddStructure(r.fp, StateStructure());
     AddElectrons(r.fp, id.Nelec, id.spin, id.multiplicity, id.functional);
     AddBlocks(r.fp, r.blocks);
@@ -152,17 +152,19 @@ void Calculation::RecordState(StateRecord& r, std::optional<Smearing> smearing) 
 void Calculation::SaveState(const std::string& path) const
 {
     StateRecord r;
-    r.withOrbitals=true;
+    r.saving=true;
     RecordState(r, std::nullopt);
     {
         qchem::report::Timed timed("state: save (HDF5)");
-        WriteState(path, StateKind(), r.fp, r.summary, r.blocks, MakeBlockSaver(), MakeGDMHistory());
+        std::vector<Irrep> irreps;
+        for (const StateBlock& b : r.blocks) irreps.push_back(b.irrep);
+        WriteState(path, StateKind(), r.fp, r.summary, irreps, MakeBlockSaver(), MakeGDMHistory());
     }
     std::cout << "["<<r.summary.label<<"] state saved to "<<path
               << (r.summary.converged ? "" : "  (NOT converged -- a restart will say so)") << std::endl;
     // The save reports itself one level into the caller's context (D-REPORT-TREE-REVIEW D1: a "<ID> state save" run used to file nothing).
     qchem::report::Set("stateSave", qchem::report::json{{"path",path},{"label",r.summary.label},{"converged",r.summary.converged},
-                                                         {"withOrbitals",r.withOrbitals}});
+                                                         {"withOrbitals",true}});
 }
 
 std::string Calculation::Checkpoint(const std::string& path, const std::string& label) const
@@ -720,7 +722,14 @@ template <class T> BlockSaver tCalculation<T>::MakeBlockSaver() const
     const auto* wf = Iterator() ? Iterator()->GetWaveFunction() : nullptr;
     if (!wf) throw std::logic_error("["+Tag()+"] no wave function yet (a saved state needs a Converge)");
     const std::shared_ptr<const cd_t> D=wf->MakeChargeDensity();
-    return [D](const Irrep& irrep, StateSink& block){ D->SaveBlock(irrep, block); };
+    const auto* basis=BasisView();
+    if (!basis) throw std::logic_error("["+Tag()+"] no basis yet (a saved state needs the graph)");
+    return [D, wf, basis](const Irrep& irrep, StateSink& block)
+    {
+        basis->SaveBlock(irrep, block);   // what the block is
+        D    ->SaveBlock(irrep, block);   // its D
+        wf   ->SaveBlock(irrep, block);   // its orbitals
+    };
 }
 
 template <class T> std::vector<StateBlock> tCalculation<T>::StateBlocks(bool withOrbitals) const
