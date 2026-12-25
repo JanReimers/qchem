@@ -614,7 +614,6 @@ TEST(SolidState, AVendoredFormat1StateReadsThroughTheSharedReader)
         ASSERT_EQ(b.extras.count("k"), 1u);
         EXPECT_EQ(b.extras.at("k").size(), 3u);
         EXPECT_TRUE(b.irrep.empty()) << "1.x recorded no irrep labels";
-        EXPECT_EQ(b.S.rows(), 0u)    << "a file's overlap is never read";
         EXPECT_EQ(b.D.rows(), b.D.columns());
     }
     ASSERT_EQ(st->fingerprint.refuseNum.count("blocks.n"), 1u);

@@ -42,7 +42,7 @@
 // layout is written out below the classes.
 export module qchem.SolidState;
 import std.compat;
-export import qchem.SCFState;            // the shared half: RestartRefusal, StateFingerprint, SavedState, ReadState, CarryToMovedAtoms...
+export import qchem.SCFState;            // the shared half: RestartRefusal, StateFingerprint, SavedState, ReadState...
 import qchem.Types;
 import qchem.BasisSet;                   // Complex_BS (the Bloch blocks)
 import qchem.WaveFunction;               // cWaveFunction (the orbitals a save reads)
@@ -114,7 +114,7 @@ Outcome<std::vector<std::string>, RestartRefusal> CompareSolidFingerprints(const
 SavedState SnapshotState(const BasisSet::Complex_BS& bs, const WaveFunction::cWaveFunction& wf);
 //! \brief THE SHUBNIKOV PAIR PROJECTION of every spin pair of \a D, in place: each Up block and its Down twin (the SAME spatial irrep,
 //! found by key) projected under \a bs's magnetic group.  A no-op unless \a g is \c Polarized and \a bs carries an imposition.
-//! \c RestoreDensity applies it to a restored D (the density the run used, \c tBlocked_WF::MakeChargeDensity), and the facade to its W
+//! A restore applies it to the saved D (the density the run used, \c tBlocked_WF::MakeChargeDensity), and the facade to its W
 //! (composed as its D is).
 void ProjectSpinPairs(BlockedMatrix& D, const BasisSet::Complex_BS& bs, SpinGroup g);
 
@@ -124,6 +124,8 @@ Outcome<SavedState, RestartRefusal> ReadSolidState(const std::string& path);
 //! \brief Rebuild the saved density over THIS run's basis \a bs under \a g: one \c IrrepCD per block (the BZ weight re-applied), the
 //! spin pairs projected (a magnetic group), composed exactly as the wave function composes its own.  The fingerprint must already
 //! have been compared (the block sizes and k are ASSERTED against it here, not re-judged).  FAILS only on the Realness case.
+//! For a basis that is NOT the run's own (a fixed-D audit's reference); on its own basis a calculation restores through its base's
+//! \c tCalculation::RestoreDensity, the same body.
 Outcome<std::unique_ptr<ChargeDensity::cDM_CD>, RestartRefusal>
     RestoreDensity(const SavedState&, const BasisSet::Complex_BS& bs, SpinGroup g, const ChargeDensity::DensityMaker& maker);   // maker: the run's (group E)
 

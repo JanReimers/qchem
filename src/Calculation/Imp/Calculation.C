@@ -12,6 +12,7 @@ import qchem.BasisSet.FunctionLabels; // FunctionSites: which site each function
 import qchem.PeriodicTable;      // GetSymbol: basis.functions names each label's sites by element; the spin widening's messages
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row IterateGraph files when a stage's line search reached E's floor
 import qchem.StatedOccupationPolicy;   // policies DegenerateIntegerFill / FlatDirection
+import qchem.StateDensity;           // DensityOnBlocks, RestoredDensity: a D, or a saved state, on the run's blocks
 import qchem.StateSink.Memory;        // the run's geometry writes itself into RAM, for the fingerprint to file (RecordState)
 import qchem.SCFRecipe;             // SCFRecipe: a stage's recipe against the setup's (AdmitStageRecipe)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
@@ -525,11 +526,10 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& sa
     if (widened) warm.insert(warm.begin(), *widened);   // the widening is the first thing that differs
 
     // MOVED ATOMS (a geometry step, or a state from a nearby geometry): the saved D is a matrix over the OLD centres' functions,
-    // carried onto the new ones as AO coefficients (CarryToMovedAtoms, whose declaration holds the measurement: the N-exact
+    // carried onto the new ones as AO coefficients, so it stays as it is (CarryRule::AO, whose table holds the measurement: the N-exact
     // carries all started further from the answer).  Its Tr(D S') is a diagnostic, printed below.
     const FingerprintMigration migrate=StateMigration();
     const double moved=MaxDisplacement(migrate ? migrate(saved.fingerprint, now.fp) : saved.fingerprint, now.fp);
-    if (moved>1e-10) CarryToMovedAtoms(saved, now.blocks);
     RestartSummary R{.path=saved.path, .exact=warm.empty(), .warm=std::move(warm), .maxDisplacement=std::max(0.0, moved),
                      .moved=moved>1e-10, .electrons=Electrons(saved, now.blocks)};
     std::ostringstream os;
@@ -1053,28 +1053,9 @@ std::shared_ptr<const NearNullSubspace> CalculationImp::NearNullTrace() const
 }
 
 //====================================================================================================
-//  THE START (V-CALC-IMP §C/§D): the restore core the atom and the molecule share
+//  THE START (V-CALC-IMP §C/§D)
 //====================================================================================================
-Outcome<BlockedMatrix, RestartRefusal> CalculationImp::RestoreStart(SavedState& state, const SCFParams& params, const std::string& tag,
-                                                                    const std::string& path)
-{
-    using O=Outcome<BlockedMatrix, RestartRefusal>;
-    auto judged=JudgeRestart(state, params.SmearingFunction(), tag);
-    if (!judged) return O::Fail(judged.Error());
-    auto D=CheckedBlockedDensity(state, StateBlocks(false));
-    if (!D)
-    {
-        std::cout<<tag<<"REFUSED ("<<path<<"): "<<D.Error().details<<std::endl;
-        return O::Fail(D.Error());
-    }
-    ArmStart(judged->exact, !judged->moved, params.SmearingkT, AskedAccelerator());
-    ArmStartHistory(state, *judged);
-    itsStartHistoryIn.kT=params.SmearingkT;
-    RecordRestart(*judged);
-    return O::Ok(D.TakeValue());
-}
-
-void CalculationImp::ArmStartHistory(const SavedState& state, const RestartSummary& judged)
+void CalculationImp::ArmStartHistory(const SavedState& state, const RestartSummary& judged, double kT)
 {
     itsStartHistory=state.gdmHistory;
     itsStartHistoryArmed=true;
@@ -1091,6 +1072,7 @@ void CalculationImp::ArmStartHistory(const SavedState& state, const RestartSumma
             itsStartHistoryIn.savedJoint=joint;
         }
     }
+    itsStartHistoryIn.kT=kT;
     itsStartHistoryIn.exact=judged.exact;
     itsStartHistoryIn.maxDisplacement=judged.maxDisplacement;
 }
@@ -1408,6 +1390,7 @@ template <class T> void tCalculation<T>::AdoptIterator(std::unique_ptr<accel_t> 
 }
 template <class T> void tCalculation<T>::AdoptBasis(std::unique_ptr<bs_t> b)
 {
+    itsRestoredDensity.reset();   // it reads the basis being replaced; its state rebuilds it on the new one (TakeRestoredStart)
     bs_t* const v=b.get();
     CalculationImp::AdoptBasis(std::move(b));   // throws before any change while a graph stands
     itsBasisView=v;
@@ -1451,6 +1434,72 @@ template <class T> void tCalculation<T>::ConvergeFrom(std::optional<GeometryCarr
 {
     throw std::logic_error("["+Tag()+"] ConvergeFrom: a "+StateKind()+" has no geometry point");
 }
+//====================================================================================================
+//  A SAVED STATE ON THIS POINT'S BASIS (doc/StateSinkDesign.md §5): one restore for every kind
+//====================================================================================================
+template <class T> auto tCalculation<T>::DensityOn(const BlockedMatrix& D) const -> std::unique_ptr<cd_t>
+{
+    const auto* imposed=BasisView()->GetImposition();
+    return DensityOnBlocks<T>(D, StateBlocks(false), imposed ? imposed->DensityGroup() : nullptr, GetSetup().densityMaker, "["+Tag()+"] a density on the run's blocks");
+}
+
+template <class T> auto tCalculation<T>::RestoreDensity(const SavedState& st) const -> Outcome<std::unique_ptr<cd_t>, RestartRefusal>
+{
+    return RestoredDensity<T>(st, StateBlocks(false), *BasisView(), GetSetup().densityMaker, "["+Tag()+"] the restored density",
+                              [this](BlockedMatrix& D){ ComposeRestored(D); });
+}
+
+template <class T> Outcome<RestartSummary, RestartRefusal> tCalculation<T>::RestoreStart(SavedState state, const SCFParams& params,
+                                                                                         const std::string& tag, const std::string& path)
+{
+    using O=Outcome<RestartSummary, RestartRefusal>;
+    auto judged=JudgeRestart(state, params.SmearingFunction(), tag);
+    if (!judged) return judged;
+    auto density=RestoreDensity(state);
+    if (!density)
+    {
+        std::cout<<tag<<"REFUSED ("<<path<<"): "<<density.Error().details<<std::endl;
+        return O::Fail(density.Error());
+    }
+    ArmStartHistory(state, *judged, params.SmearingkT);
+    RecordRestart(*judged);
+    itsRestoredState=std::move(state);
+    itsRestoredDensity=density.TakeValue();
+    itsRestoredWaits=true;
+    return judged;
+}
+
+template <class T> auto tCalculation<T>::TakeRestoredStart() -> std::unique_ptr<cd_t>
+{
+    if (!itsRestoredWaits) throw std::logic_error("["+Tag()+"] TakeRestoredStart: no restored start waits");
+    itsRestoredWaits=false;
+    if (itsRestoredDensity) return std::move(itsRestoredDensity);
+    auto again=RestoreDensity(*itsRestoredState);   // a first stage rebuilt from the same start
+    if (!again) throw std::logic_error("["+Tag()+"] the restored state no longer restores onto this run's basis: "+again.Error().details);
+    return again.TakeValue();
+}
+
+template <class T> void tCalculation<T>::DropRestoredStart()
+{
+    itsRestoredWaits=false;
+    itsRestoredDensity.reset();
+    itsRestoredState.reset();
+}
+
+template <class T> auto tCalculation<T>::MakeViewParts(const SavedState& saved) const -> Outcome<ViewParts, RestartRefusal>
+{
+    using O=Outcome<ViewParts, RestartRefusal>;
+    auto judged=JudgeView(saved);
+    if (!judged) return O::Fail(judged.Error());
+    auto rho=RestoreDensity(saved);
+    if (!rho) return O::Fail(rho.Error());
+    ViewParts v{.judged=judged.TakeValue(), .blocks=StateBlocks(false), .rho=rho.TakeValue()};
+    v.up  =ChargeDensity::ChannelOf(v.rho.get(), Spin::Up);
+    v.down=ChargeDensity::ChannelOf(v.rho.get(), Spin::Down);
+    if (!v.up || !v.down) v.up=v.down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
+    return O::Ok(std::move(v));
+}
+
 template <class T> auto tCalculation<T>::ProofDensity() const -> const cd_t&
 {
     if (!itsDensityView) throw std::logic_error(Tag()+": ProofDensity: no stage has kept a density (KeepStageDensity)");

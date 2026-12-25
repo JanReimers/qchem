@@ -246,8 +246,8 @@ protected:
     //!@}
 
     //! \brief A RESTART'S JUDGEMENT, shared by every facade's Restart once its basis is built: refuse another kind's state, compare
-    //! \a saved's fingerprint with this run's at \a kT (after \c StateMigration), carry every block across MOVED atoms as AO coefficients
-    //! (\c CarryToMovedAtoms: the measured best first iterate; Tr(D S') then N to first order, a diagnostic), and print the EXACT
+    //! \a saved's fingerprint with this run's at \a kT (after \c StateMigration), leave every block's D across MOVED atoms as AO coefficients
+    //! (\c CarryRule::AO: the measured best first iterate; Tr(D S') then N to first order, a diagnostic), and print the EXACT
     //! RESUME / WARM START lines under \a tag.  On success \a saved holds the densities to restore, and the summary says what the
     //! restart is (the facade keeps it for \c RestartedFrom).  A REFUSAL is printed too.
     Outcome<RestartSummary, RestartRefusal> JudgeRestart(SavedState& saved, const Smearing& smearing, const std::string& tag) const;
@@ -637,8 +637,8 @@ protected:
     //!@}
 
     //! \name THE START (OOD-SOLID V-CALC-IMP §C/§D, lane B 2026-12-15): what every kind that starts a graph from a D tracks beside it.
-    //! The D itself stays the kind's (a blocked D, a carry with its moved snapshot: the payload is typed until V-STATE-SELF-SAVE makes it
-    //! the density's); THIS is the T-free half: whether the start is an EXACT RESUME, the same bit kept with the graph's start (so a first
+    //! The D itself is typed, so a RESTORED one is \c tCalculation's (\c RestoreStart, \c TakeRestoredStart) and a handed-on density the
+    //! kind's; THIS is the T-free half: whether the start is an EXACT RESUME, the same bit kept with the graph's start (so a first
     //! stage that rebuilds on another accelerator returns to it), and the one-shot rule that starts a Ladder on its GDM rung.
     //!@{
     //! \brief THE RESTORED START'S RUNG, ONE RULE FOR EVERY KIND (OOD-SOLID V-FACADE-HOIST (3); controller 2026-12-19 from the user's
@@ -653,8 +653,8 @@ protected:
     //! no number.  (A restored D that then LEAVES GDM's manifold is policy \c RestoredOffDirectMinManifold's, SolidCalculation::RunStage.)
     static bool RestoredStartOnGDM(bool sameGeometry, double kT);
     //! \brief A RESTORE'S SAVED GDM HISTORY (OpenWork [G7], user ruling 2026-12-23): kept beside the restored start, with what the
-    //! restore judged (\a judged: exact, the displacement).  The FIRST restored stage's accelerator is offered it, once (\c AdoptStartHistory).
-    void ArmStartHistory(const SavedState& state, const RestartSummary& judged);
+    //! restore judged (\a judged: exact, the displacement) and the \a kT it was judged at.  The FIRST restored stage's accelerator is offered it, once (\c AdoptStartHistory).
+    void ArmStartHistory(const SavedState& state, const RestartSummary& judged, double kT);
     //! \brief A RESTORED stage at \a kT about to build an accelerator of type \a t (the run's stated options \a asked): policy
     //! RestoredGDMHistory judges the saved history on its own merits, BEFORE the stage's direction is chosen (the direction follows
     //! the answer, \c ChooseStageGDMDirection), and answers the KEPT history (nullopt: dropped, absent, or no restore armed).  Consumes
@@ -703,11 +703,6 @@ protected:
     //! with its iterator (\c tCalculation::AdoptIterator).
     std::unique_ptr<SCFAccelerators::SCFAccelerator> MakeGraphAccelerator(SCFAccelerators::AcceleratorParams params,
                                                                            const AcceleratorOptions& asked);
-    //! \brief THE RESTORE CORE (the atom's and the molecule's \c PrepareRestart): judge \a state against this run (\c JudgeRestart), check
-    //! its D against this run's blocks (\c StateBlocks), record the restart and arm the start for the asked accelerator at \a params' kT.
-    //! Answers the D the next \c BuildGraph starts from, or the refusal (printed under \a tag, naming \a path).
-    Outcome<BlockedMatrix, RestartRefusal> RestoreStart(SavedState& state, const SCFParams& params, const std::string& tag,
-                                                        const std::string& path);
     //! \brief THE RESTORE SKELETON's per-kind steps (OOD-SOLID V-FACADE-HOIST (3)): what a kind's \c PrepareRestart or \c ViewState
     //! hands \c RestoreSkeleton.  The kind keeps what is its own: how a state file is read (a solid refuses another kind's file), how its
     //! setup takes a saved state's sizing (its grids are its own: a mesh, the atom grids, the rasters), and the build itself.
@@ -1071,10 +1066,51 @@ protected:
     BlockSaver MakeBlockSaver() const final;
     //! A kind's own per-block identity, written into each block \c StateBlocks hands out (the solid's k and BZ weight); none by default.
     virtual void AddBlockIdentity(StateBlock&) const {}
+
+    //! \name A SAVED STATE ON THIS POINT'S BASIS, every kind (doc/StateSinkDesign.md §5: "The three per-kind restore tails collapse onto one")
+    //!@{
+    //! \a D (keyed by irrep, this point's blocks) as a density on THIS point's basis, by the run's density maker, under the basis's
+    //! density group.  THROWS when a block does not fit.
+    std::unique_ptr<cd_t> DensityOn(const BlockedMatrix& D) const;
+    //! \brief The density of \a st's D on this point's basis (\c RestoredDensity, qchem.StateDensity): judged already (its fingerprint, or
+    //! this run made it), so it FAILS only on the Realness case.
+    Outcome<std::unique_ptr<cd_t>, RestartRefusal> RestoreDensity(const SavedState& st) const;
+    //! How a kind composes a restored D beyond its blocks, as its wave function composes every later density (the solid projects its
+    //! magnetic group's spin pairs); nothing by default.
+    virtual void ComposeRestored(BlockedMatrix&) const {}
+    //! \brief THE RESTORE CORE of every \c PrepareRestart: judge \a state against this run (\c JudgeRestart), build its density on this
+    //! basis, record the restart, keep the saved GDM history for the first restored stage, and HOLD the two as the RESTORED START below.
+    //! Answers what the restart is (the kind arms its accelerator's rung by it), or the refusal (printed under \a tag, naming \a path).
+    Outcome<RestartSummary, RestartRefusal> RestoreStart(SavedState state, const SCFParams& params, const std::string& tag, const std::string& path);
+    //! \brief THE RESTORED START: held from \c RestoreStart until a graph is built from it (\c TakeRestoredStart, once), and its state kept
+    //! so a first stage that rebuilds starts from it again (\c ReturnToRestoredStart) until the kind drops it (\c DropRestoredStart: the graph
+    //! has iterated).  \c TakeRestoredStart THROWS when none waits.
+    bool                             HasRestoredStart() const {return itsRestoredWaits;}
+    std::unique_ptr<cd_t>            TakeRestoredStart();
+    void                             ReturnToRestoredStart() {itsRestoredWaits=itsRestoredState.has_value();}
+    void                             DropRestoredStart();
+    //! The restored state, empty for a fresh run or once dropped: the solid's fixed-D audit reads it before the first iteration, when no
+    //! wave function exists yet to snapshot.
+    const std::optional<SavedState>& RestoredState() const {return itsRestoredState;}
+    //! \brief WHAT A VIEW DRAWS of \a saved on this point's basis, every kind's \c ViewState: judged (\c JudgeView), the run's blocks, the
+    //! density of the saved D and its spin channels, NON-OWNING views into it, both null when it resolves no spin (m is then the zero field).
+    struct ViewParts
+    {
+        RestartSummary                       judged;
+        std::vector<StateBlock>              blocks;
+        std::unique_ptr<const cd_t>          rho;
+        const DifferentiableFunction<double>* up  =nullptr;
+        const DifferentiableFunction<double>* down=nullptr;
+    };
+    Outcome<ViewParts, RestartRefusal> MakeViewParts(const SavedState& saved) const;
+    //!@}
 private:
     bs_t*  itsBasisView=nullptr;   //!< see \c BasisView: the typed view of \c CalculationImp's basis, never an owner
     ham_t* itsHamView=nullptr;   //!< see \c Ham: the typed view of \c CalculationImp's Hamiltonian, never an owner
     scf_t* itsScfView=nullptr;   //!< see \c Iterator: the typed view of \c CalculationImp's iterator, never an owner
+    std::optional<SavedState> itsRestoredState;     //!< see \c RestoredState
+    std::unique_ptr<cd_t>     itsRestoredDensity;   //!< its density, until \c TakeRestoredStart (a second take rebuilds it from the state)
+    bool                      itsRestoredWaits=false;   //!< see \c HasRestoredStart
     cd_t*  itsDensityView=nullptr;   //!< see \c StageDensity: the typed view of \c CalculationImp's rho(r), never an owner
 };
 

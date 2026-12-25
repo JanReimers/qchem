@@ -5,7 +5,6 @@ module qchem.MoleculeCalculation;
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
 import qchem.NanMax;   // NanMax: a gate or pilot distance must not drop a NaN (D-NAN-SWALLOW-PROD)
-import qchem.StateDensity;   // DensityOnBlocks: the density on the run's blocks, every kind's one builder
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Gaussian.Point.Factory;             // BasisSet::Gaussian::Factory
@@ -295,7 +294,7 @@ void MoleculeCalculation::StartFrom()
         // The seed's role, filed one level in; a carry is a RESTORE when PrepareRestart judged one (a session's moved carry files its
         // move there too: RestartedFrom is the carry's own summary).
         const bool handed=itsHandedStart!=nullptr;
-        const bool fromSeed=!itsCarry && !handed;
+        const bool fromSeed=!HasRestoredStart() && !handed;
         const auto role=StartIterator(fromSeed ? qchem::SCFIterator::SeedRole::Guess : CarriedRole(), !fromSeed && RestartedFrom().has_value());
         AdoptIterator(std::move(accel), [&](ham_t* h, accel_t* a) -> std::unique_ptr<scf_t>
         {
@@ -316,9 +315,8 @@ void MoleculeCalculation::StartFrom()
             // A RESTORED state: the D, block for block, onto THIS point's basis -- an EXACT RESUME of a state saved by this very run, or a
             // warm restore, consumed here once.
             std::unique_ptr<scf_t> it(new SCFIter(BasisView(), itsEC, h, a, wf(),
-                                     MakeDensityFrom(*itsCarry).release(), itsStructure.get(), role));
+                                     TakeRestoredStart().release(), itsStructure.get(), role));   // its state is kept until the graph iterates (EnterStage's rebuild)
             itsStartedHanded=false;
-            itsGraphStart=std::move(itsCarry);   // kept until the graph iterates (EnterStage's rebuild from the same start)
             KeepGraphStart();
             return it;
         });
@@ -383,7 +381,7 @@ void MoleculeCalculation::RebuildFromGraphStart(const SCFStage& stage)
     if (itsStartedHanded)
         throw std::logic_error("MoleculeCalculation: a graph started from a handed density (a moved point's, or a stage's) is never a first "
                                "stage's: there is no saved start to rebuild it from");
-    itsCarry=std::move(itsGraphStart);
+    ReturnToRestoredStart();
     ReturnToGraphStart(stage.params.SmearingkT, AskedAccelerator());
     DropStandingGraph();
 }
@@ -459,7 +457,7 @@ bool MoleculeCalculation::IterateStage(const SCFParams& params, SCFStageKind kin
     RecordSmearing(params.SmearingFunction());
     WireIteratorToCaller();
     (void)IterateGraph(params, mixed, GraphStartRestored());   // the base's stage iterate; the outcome is the iterator's Converged(), minted below
-    itsGraphStart.reset();   // the graph has iterated: no stage rebuilds from its start
+    DropRestoredStart();   // the graph has iterated: no stage rebuilds from its start
     RebuildSampling();
     // THIS SCF's OWN RESULT, where it ended (user ruling 2026-12-17, option (c)): a pilot round files its own in its `rounds` row, and the
     // run's total is the base's `scfTotal` (ReportRunSCF).
@@ -677,20 +675,6 @@ void MoleculeCalculation::RecordCarry(double displacement, CarryRule rule)
     std::cout<<"[molecule session] the previous point's density is carried "<<CarryRuleName(rule)<<" (atoms moved up to "
              <<std::setprecision(6)<<displacement<<" bohr): "<<std::setprecision(12)<<RestartedFrom()->electrons
              <<" electrons on this basis"<<std::endl;
-}
-
-std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeDensityFrom(const SavedState& st) const
-{
-    // Both points come from ONE setup (same recipe, same blocks), or the restore judged the state: a refusal here is a broken invariant.
-    auto D=CheckedBlockedDensity(st, StateBlocks(false));
-    if (!D) throw std::logic_error("qchem::MoleculeCalculation: a carried density does not fit this point: "+D.Error().details);
-    return DensityOn(*D);
-}
-
-std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::DensityOn(const BlockedMatrix& D) const
-{
-    return DensityOnBlocks<double>(D, StateBlocks(false), BasisView()->GetImposition() ? BasisView()->GetImposition()->DensityGroup() : nullptr,
-                                   itsSetup->densityMaker, "qchem::MoleculeCalculation: the carried density");
 }
 
 GridAuditResult MoleculeCalculation::MeshAudit(const qcMesh::MeshParams& reference) const
@@ -1349,9 +1333,9 @@ MoleculeCalculation::PrepareRestart(const std::string& path, std::shared_ptr<con
             qchem::report::Scope basis("basis");
             c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));   // BuildGraph reuses it
         }
-        auto D=c->RestoreStart(state, scf, tag, path);   // the base's restore core: judged, checked, recorded, the start armed (its GDM rule)
-        if (!D) return D.Error();
-        c->itsCarry=std::make_unique<const SavedState>(std::move(state));   // judged and moved onto this basis by RestoreStart
+        auto judged=c->RestoreStart(std::move(state), scf, tag, path);   // the base's restore core: judged, its density built, recorded
+        if (!judged) return judged.Error();
+        c->ArmStart(judged->exact, !judged->moved, scf.SmearingkT, c->AskedAccelerator());   // its GDM rule
         c->BuildGraph();
         c->StandGraph(c->AskedAccelerator(), c->itsSetup->opts.recipe, scf.SmearingkT);   // the restore armed its start at this kT
         return std::nullopt;
@@ -1373,17 +1357,10 @@ MoleculeCalculation::ViewState(const std::string& path, std::shared_ptr<const Mo
             qchem::report::Scope basis("basis");
             c->AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis)));
         }
-        auto judged=c->JudgeView(saved);
-        if (!judged) return judged.Error();
-        std::vector<StateBlock> blocks=c->StateBlocks(false);
-        auto D=CheckedBlockedDensity(saved, blocks);
-        if (!D) return D.Error();
-        // the saved D as the real blocks it is (CheckedBlockDensities refused a complex one with an imaginary part)
-        std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->DensityOn(*D);
-        const auto* up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
-        const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
-        if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
-        view=std::make_unique<StateView>(std::move(c), std::move(saved), judged.TakeValue(), std::move(blocks), std::move(rho), up, down);
+        auto parts=c->MakeViewParts(saved);
+        if (!parts) return parts.Error();
+        ViewParts v=parts.TakeValue();
+        view=std::make_unique<StateView>(std::move(c), std::move(saved), std::move(v.judged), std::move(v.blocks), std::move(v.rho), v.up, v.down);
         return std::nullopt;
     });
     using O=Outcome<std::unique_ptr<StateView>, RestartRefusal>;

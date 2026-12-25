@@ -223,8 +223,7 @@ public:
     {
         const auto D=CheckedBlockedDensity(st, c.StateBlocks(false));
         if (!D) throw std::logic_error("OnTheRun: "+D.Error().details);
-        c.itsRestored=D->AllReal();
-        return c.RestoredDensity();
+        return c.DensityOn(*D);
     }
     static std::unique_ptr<qchem::ChargeDensity::rDM_CD> OnTheRun(MoleculeCalculation& c, const SavedState& st)
     {
@@ -351,7 +350,7 @@ public:
         }
         return E;
     }
-    //! AN ATOM'S converged per-block D (real), keyed by irrep (what \c RestoredDensity reads).
+    //! AN ATOM'S converged per-block D (real), keyed by irrep.
     static tBlockedMatrix<double> AtomD(const AtomCalculation& c)
     {
         const auto D=CheckedBlockedDensity(SnapshotState(c.StateBlocks(true), c.StateKind()), c.StateBlocks(false));
@@ -361,8 +360,8 @@ public:
     //! An atom's term \a entries' energy (\c "*": every term's) at the per-block \a D, on the converged atom's own basis and Hamiltonian.
     static double AtomTermEnergyAt(AtomCalculation& c, const tBlockedMatrix<double>& D, const std::string& entries)
     {
-        c.itsRestored=D;
-        const auto cd=c.RestoredDensity();
+        BlockedMatrix m; m.Of<double>()=D;
+        const auto cd=c.DensityOn(m);
         c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
         double e=0.0;
         for (const auto& t : Imp(*c.Ham()).MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) e+=t.E;
@@ -371,8 +370,8 @@ public:
     //! An atom's term \a entries' matrix on every block (the first spin: an unpolarized atom), at \a D.
     static tBlockedMatrix<double> AtomTermMatrices(AtomCalculation& c, const tBlockedMatrix<double>& D, const std::string& entries)
     {
-        c.itsRestored=D;
-        const auto cd=c.RestoredDensity();
+        BlockedMatrix m; m.Of<double>()=D;
+        const auto cd=c.DensityOn(m);
         c.Ham()->RefreshForDensity(c.BasisView(), cd.get());
         const auto es=Imp(*c.Ham()).MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(c.StateSpin()).front();

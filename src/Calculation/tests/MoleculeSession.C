@@ -151,8 +151,8 @@ TEST(MoleculeSession, ACarriedStepEqualsAFreshRunAtTheNewPositionsInFewerIterati
 }
 
 // THE STEP'S CARRY starts the step near its answer (lane A, 2026-11-09): every step's FIRST iterate is within 1e-5 Ha of the step's
-// converged energy (measured 1.7e-6 for the first step with the AO carry, CarryToMovedAtoms; the N-exact carries measured 1.5e-6 to
-// 5.5e-6 here and ten times worse under LDA -- the table is at CarryToMovedAtoms).  DISCRIMINATING: with the carry switched off (each
+// converged energy (measured 1.7e-6 for the first step with the AO carry; the N-exact carries measured 1.5e-6 to
+// 5.5e-6 here and ten times worse under LDA -- the table is at CarryRule, qchem.SCFState).  DISCRIMINATING: with the carry switched off (each
 // point seeded afresh) the first iterate is 4.1 Ha out and the gate fails.  Tr(D S') is a diagnostic: N to first order in the move.
 TEST(MoleculeSession, EveryStepsFirstIterateStartsNearItsAnswer)
 {
@@ -182,7 +182,7 @@ TEST(MoleculeSession, EveryStepsFirstIterateStartsNearItsAnswer)
 // THE CARRY RULE (V-PES-ISP step 5a: one rule per model, as the solid's SolidSession.TheLowdinCarryLandsOnTheSameSurface): a session that
 // carries D through the Löwdin frame lands on the SAME energies as one that carries the AO coefficients -- the carry is a start, never the
 // answer -- and its carried density holds EXACTLY N electrons on the moved basis, where the AO carry holds N only to first order in the move
-// (9.995 of 10 for one H moved 0.064 bohr, the table at CarryToMovedAtoms).  DISCRIMINATING both ways: the Löwdin step's Tr(D S') is N to
+// (9.995 of 10 for one H moved 0.064 bohr, the table at CarryRule, qchem.SCFState).  DISCRIMINATING both ways: the Löwdin step's Tr(D S') is N to
 // round-off, the AO step's is not; a rule that did not reach the point would fail one of the two.
 TEST(MoleculeSession, ALowdinCarryLandsOnTheSameSurfaceWithExactlyNElectrons)
 {

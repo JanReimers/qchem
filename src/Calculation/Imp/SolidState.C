@@ -235,30 +235,13 @@ Outcome<SavedState, RestartRefusal> ReadSolidState(const std::string& path)
 Outcome<std::unique_ptr<ChargeDensity::cDM_CD>, RestartRefusal>
 RestoreDensity(const SavedState& st, const BasisSet::Complex_BS& bs, SpinGroup g, const ChargeDensity::DensityMaker& maker)
 {
-    using O=Outcome<std::unique_ptr<ChargeDensity::cDM_CD>, RestartRefusal>;
-    using namespace ChargeDensity;
-    const std::vector<StateBlock> refs=SolidStateBlocks(bs, g);
-    // Pass 1: every block's weighted D, as saved -- the shared checks (counts, sizes, spins, realness), keyed by irrep; then the solid's k.
-    auto checked=CheckedBlockedDensity(st, refs);
-    if (!checked) return O::Fail(checked.Error());
-    BlockedMatrix D=checked.TakeValue();
-    for (size_t b=0;b<refs.size();b++)
-    {
-        const StateBlock& r=refs[b];
-        const SavedBlock& sb=st.blocks[SavedIndexFor(st, refs, b)];
-        const auto sk=sb.extras.find("k");
-        if (sk==sb.extras.end() || !Same3(sk->second, r.extras.at("k")))
-            throw std::logic_error("RestoreDensity: block "+std::to_string(b)+" is not at this run's k -- the fingerprint should have refused");
-    }
-    // Pass 2: THE DENSITY THE RUN USED.  A polarized run's density is the Shubnikov PAIR projection of each block's
+    // THE DENSITY THE RUN USED.  A polarized run's density is the Shubnikov PAIR projection of each block's
     // (D_up, D_dn) (tBlocked_WF::MakeChargeDensity, 3b2a163a), but the file holds the ORBITALS' D (Sigma f c c^dag).  At a
     // converged imposed state the two agree (beta-MnO2 A1AFM r015: E[D_saved] reproduced the saved E(internal) to 1e-10 with
     // and without this), so this is the contract, not a measured repair: the restored density is the projected one, as every
     // later density is.  A block's twin is the SAME spatial irrep at the other spin (found by key, not at b + N).  A no-op without
     // a magnetic group.
-    ProjectSpinPairs(D, bs, g);
-    return O::Ok(std::unique_ptr<cDM_CD>(DensityOnBlocks<dcmplx>(D, refs, bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr,
-                                                                 maker, "RestoreDensity")));
+    return RestoredDensity<dcmplx>(st, SolidStateBlocks(bs, g), bs, maker, "RestoreDensity", [&](BlockedMatrix& D){ ProjectSpinPairs(D, bs, g); });
 }
 
 } //namespace qchem
