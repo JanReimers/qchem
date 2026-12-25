@@ -6,12 +6,14 @@ import std.compat;
 import qchem.BasisSet.Internal.BasisSetImp;   // BasisSetImp<dcmplx> (the generic list-of-IBS container)
 import qchem.BasisSet.PlaneWave.PlaneWave_IBS; // PlaneWave::PlaneWave_IBS: PW_BasisSet's per-k block (an implementation detail, NOT re-exported: V-RUNOPTIONS-BLAST (b))
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;     // Gaussian::GPW_IBS (the periodic-Gaussian block GPW_BasisSet owns)
+import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;   // GPW_Evaluator::Core (the point's blocks' KB census, S4c step 4)
 import qchem.BasisSet.Gaussian.Lattice.GpwRasterFit; // MakeGpwDensityFit / MakeGpwVxcFit: the run's fits carry the point's ladder (S4c)
 import qchem.BasisSet.Orbital_1E_IBS;         // Real_OIBS (the molecular orbital block -- the stream-fold cross-cast)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;  // StreamFoldable::MakeStreamFold (the T3 route (b) stream fold, §6b)
 import qchem.Reporting;                        // route the grid diagnostic into the run report when one is open
 import qchem.Symmetry.Factory;                // BlochFactory (the Bloch irrep per k)
-import qchem.Symmetry.Lattice_3D.BlochQN;       // Symmetry::Lattice_3D::Getk (the k of a Bloch irrep: the orbital core's key, S4b)
+import qchem.Symmetry.Lattice_3D.BlochQN;       // Symmetry::Lattice_3D::Getk (the k of a Bloch irrep: part of the point's block key, S4c step 4)
+import qchem.Vector3D;                          // KeyString (the block key: exact, never a printed double)
 import qchem.Symmetry;                         // Spin, Irrep (the Bloch block identity for the pre-flight)
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup::Detect + AtomSite (crystal ops from the cell)
 import qchem.Symmetry.Lattice_3D.BZReduction;  // ReduceToIBZ / IBZMesh (fold the MP mesh to the irreducible wedge)
@@ -65,7 +67,7 @@ private:
 
 //! A tBasisSet<dcmplx> holding ONE \f$\Gamma\f$ GPW block (periodic Gaussians), built from a molecular
 //! Gaussian basis over the cell's atoms + a density-collocation cutoff.  The GPW sibling of PW_BasisSet.
-class GPW_BasisSet : public BlochBasisSet
+class GPW_BasisSet : public BlochBasisSet, public virtual RasterXCFeed
 {
 public:
     GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
@@ -74,8 +76,10 @@ public:
     //! reads its collocation recipe from the fit it is handed.  A Delta / Auxiliary Vxc fit is the base's representation choice, unchanged.
     FIT_CD_ABS<dcmplx>* CreateCDFitBasisSet (const Structure* cl, const FitRecipe_CD& recipe) const override;
     FIT_SF_ABS<dcmplx>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitRecipe_Vxc& recipe) const override;
+    //! The recipe's raw XC feed (its ladder's \c XCRungFeed, S4c step 4): the set's fact, since the blocks are shared by every recipe.
+    bool XCReadsRawRaster() const override {return itsLadder->Inputs().tol.xcRungFeed!=Gaussian::XCRungFeed::None;}
 private:
-    std::shared_ptr<const Gaussian::GpwRasterLadder> itsLadder;   //!< the point's raster ladder: every block's, and every fit this set makes
+    std::shared_ptr<const Gaussian::GpwRasterLadder> itsLadder;   //!< the point's raster ladder: every fit this set makes carries it
     // The density star ops and the Shubnikov pair group are the imposition's (\c GetImposition, V-BS-SYMMETRY S3); the pair
     // projection is \c Symmetry::ProjectSpinPair over each block's \c DenseRepresentation.
 };
@@ -217,6 +221,19 @@ static std::vector<KBlock> BuildKBlocks(const ::qchem::Lattice_3D& lat, const GP
     return blocks;
 }
 
+namespace
+{
+//! The stream fold's CONTENT for the block key: its source ops (each W and tau, in order, exact) and the k it was built for.  Its ORDER alone
+//! would let two different op sets of equal size share a block (the controller's 2026-12-24 review).  Empty: no fold.
+std::string FoldKey(const Gaussian::StreamFold* f)
+{
+    if (!f) return {};
+    std::string k=KeyString(f->kF);
+    for (const auto& op : f->srcOps) k+="{"+KeyString(op.W.GetRow(1))+KeyString(op.W.GetRow(2))+KeyString(op.W.GetRow(3))+"|"+KeyString(op.tau)+"}";
+    return k;
+}
+} //anon
+
 GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                            std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const GPWParams& p)
 {
@@ -291,6 +308,12 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     }
     // THE COLLOCATION SCREENER, one per point and shared by every k-block: the setup's (its RunPolicy's choice), or the qchem default.
     const std::shared_ptr<const Gaussian::LatticeScreener> screener = p.screener ? p.screener : Gaussian::MakeLatticeScreener(true, p.tol.densityEps);
+    // A VIEW over the point's blocks (S4c step 4) builds them with the point's cache, so this set's whole-basis tables report under it.
+    if (p.blocks) AdoptBlockCache(p.blocks->Cache());
+    const Gaussian::GpwFallbackRaster fallback{.grids=p.rasterGrids};   // the one raster a block owns (D2 (a)): no run-level factor
+    const Real_OIBS* molOrb=nullptr;
+    for (auto ibs : mol->Iterate<Real_OIBS>()) { molOrb=ibs; break; }
+    if (!molOrb) throw std::invalid_argument("GPW_BasisSet: the molecular basis has no orbital block");
     for (const auto& kb : blocks)                                // the k-fold uses the linear reciprocal ops (+TR)
     {
         // Build the Bloch irrep WITH its BZ weight (star weight under IBZ) and the primary sym_t ctor -- the
@@ -301,28 +324,34 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         // (TRIM, exact integer arithmetic) ∧ every Hamiltonian term preserves realness (the composition
         // root's fact, threaded in as GPWParams::hamPreservesReal).  One scalar-generic build serves
         // both alternatives; the typed Insert (Step 3b) files each under its own child slot.
-        // THE BLOCK'S ORBITAL CORE (S4b): the point's, when the caller handed the point's cores in, so this basis shares the k-block's grid-free
-        // tables with every other basis over the same functions; else the block makes its own.
-        const bool homeOnly = p.images==Gaussian::CellImages::HomeCellOnly;
-        const std::shared_ptr<const Gaussian::GPW_OrbitalCore> core = p.cores
-            ? p.cores->Get(mol, lat.GetUnitCell(), Symmetry::Lattice_3D::Getk(irrep), irrep->IsReal(), homeOnly) : nullptr;
-        auto build=[&]<class U>()
+        const bool real = p.hamPreservesReal && irrep->IsReal();
+        const std::shared_ptr<BasisCache>& cache = p.blocks ? p.blocks->Cache() : BlockCache();
+        auto build=[&]<class U>() -> GPW_PointBlocks::Built
         {
-            auto* b=new Gaussian::tGPW_IBS<U>(BlockCache(), lat.GetUnitCell(), meshMaker, irrep,
+            auto b=std::make_shared<Gaussian::tGPW_IBS<U>>(cache, lat.GetUnitCell(), meshMaker, irrep,
                                     mol,                  // mol shared across k-blocks; NO ladder on a block (S4c step 3): the fits carry it
-                                    Gaussian::GpwFallbackRaster{.grids=p.rasterGrids, .cutoffFactor=p.cutoffFactor, .ladderFactor=p.ladderFactor,
-                                                                .rasterFields=p.rasterFields},   // the one raster a block owns (D2 (a))
+                                    fallback,             // the one raster a block owns (D2 (a))
                                     screener,             // the run's collocation screener, shared across k-blocks too
                                     streamFold,           // the T3 stream fold (only the single Γ block of an imposed run has one)
                                     p.images,
                                     ops.densityGroup,     // the imposed density group (null = {E}): the T1 {G}-star fold asks it
-                                    p.tol,                // the typed GPW tolerances (D-ENV step 5)
-                                    core,                 // the point's orbital core for this k-block (null = the block's own)
+                                    p.tol,                // the typed GPW tolerances (D-ENV step 5); the block keeps their pair-loop part
                                     p.longStore);         // the point's shared V_loc long matrices (null = each block's own)
-            Insert(b);
+            const Gaussian::GPW_Evaluator* ev=b.get();
+            return {GPW_PointBlocks::Block(std::shared_ptr<Orbital_1E_IBS<U>>(b)), [ev]{return ev->Core().KBBuilds();}};
         };
-        if (p.hamPreservesReal && irrep->IsReal()) build.template operator()<double>();
-        else                                       build.template operator()<dcmplx>();
+        auto make=[&]{return real ? build.template operator()<double>() : build.template operator()<dcmplx>();};
+        if (!p.blocks) { Insert(make().block); continue; }
+        // THE POINT'S BLOCK (S4c step 4): keyed by the content of every input that makes it (GPW_PointBlocks: the point's policy objects --
+        // mesh maker, r-grid registry, V_loc long store, density group -- are the point's by the caller's contract and not in the key).
+        const Gaussian::LatticeScreener& screenerKind=*screener;   // its dynamic type: D-aware or CP2K's geometry-only (the floor is in tol)
+        const std::string key=std::string(real ? "d" : "z")
+            +"|mol="+std::to_string(molOrb->Instance().Serial())+"|cell="+lat.GetUnitCell().KeyFragment()
+            +"|k="+KeyString(Symmetry::Lattice_3D::Getk(irrep))+"|w="+KeyString(kb.weight)+(irrep->IsReal() ? "|trim" : "")
+            +"|images="+std::to_string(static_cast<int>(p.images))+"|sfold="+FoldKey(streamFold.get())
+            +"|group="+(ops.densityGroup ? ops.densityGroup->KeyFragment() : std::string())
+            +"|screen="+typeid(screenerKind).name()+"|tol="+p.tol.PairLoopPart().KeyFragment();   // no run-level factor: the fallback is sized by rigorous bounds
+        Insert(p.blocks->Get(key, make));
     }
     // GRID DIAGNOSTIC (doc/GPWPlan §0e): every stored grid, once per basis.  When a run report is open the orchestrator emits grids
     // EXPLICITLY (EmitGpwGrids) AFTER its conditioning pre-flight; only the legacy unbracketed console path stays here.
@@ -334,6 +363,23 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
 
 // Compact irrep label for the report (symmetry symbol + spin arrow), via the Streamable Write().
 
+
+GPW_PointBlocks::Block GPW_PointBlocks::Get(const std::string& key, const std::function<Built()>& make)
+{
+    ++itsAsks;
+    std::lock_guard<std::mutex> lock(itsMutex);
+    auto it=itsBlocks.find(key);
+    if (it==itsBlocks.end()) { it=itsBlocks.emplace(key, make()).first; ++itsBuilds; }
+    return it->second.block;
+}
+
+size_t GPW_PointBlocks::KBBuilds() const
+{
+    std::lock_guard<std::mutex> lock(itsMutex);
+    size_t n=0;
+    for (const auto& [key, b] : itsBlocks) n+=b.kbBuilds();
+    return n;
+}
 
 std::shared_ptr<const Gaussian::GpwRasterLadder> MakeRasterLadder(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                                                                   const GPWParams& p, double ppSharpness)

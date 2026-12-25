@@ -148,6 +148,10 @@ public:
 
     bool   IsTrivial() const {return itsOps.empty();}
     size_t size     () const {return itsOps.size();}                  //!< |G| (0 for the trivial group, which stores no E)
+    //! \brief My ops' CONTENT (each \f$W\f$, \f$\tau\f$ and spin action, in their order, exact to the last bit): a cache key that tells two
+    //! groups of equal order apart.  CLIENT: the GPW point's block key (\c GPW_PointBlocks, GridOwnershipDesign S4c step 4).  Empty for the
+    //! trivial group.
+    std::string KeyFragment() const;
 
     //! Star-average \a f over my ops, in place (a no-op for the trivial group): through \a f's star table when it names an index
     //! space I have one for, else the per-op protocol.

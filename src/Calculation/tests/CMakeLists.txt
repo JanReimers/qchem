@@ -33,6 +33,7 @@ add_executable(UTCalculation ../../SCFIterator/tests/gtestmainSCF.C   # the SCF-
     PhiTablesPolicy.C   # the δ fit's XC orbital tables: dense or shared images (lane S 2026-11-19)
     XCRungPolicy.C      # the uniform XC feed's rung route: B or C, the structural cost rule and Auto (lane A 2026-11-26)
     PairRoutingNearNullPolicy.C # the pair routing against the near-null directions: the bound and the ladder check (lane S 2026-12-18)
+    GDMHistoryPolicy.C  # policy RestoredGDMHistory: keep or drop a restore's saved L-BFGS pairs against the partition the stage runs (lane A 2026-12-24)
     QuotientLadderPolicy.C # the quotient range audit's setup ladder: rebuild or refuse, on the measured MnO2 sequences (lane H 2026-12-23)
     XCRoutePolicy.C     # selector A's switch rule: a stall of the uniform XC term, or its end over eps (lane B 2026-11-26)
     ERI4MemoryPolicy.C  # the ERI4 RAM cap at setup (IntegralCacheOwnershipPlan S6, ruling 6)

@@ -653,16 +653,26 @@ protected:
     //! \brief A RESTORE'S SAVED GDM HISTORY (OpenWork [G7], user ruling 2026-12-23): kept beside the restored start, with what the
     //! restore judged (\a judged: exact, the displacement).  The FIRST restored stage's accelerator is offered it, once (\c AdoptStartHistory).
     void ArmStartHistory(const SavedState& state, const RestartSummary& judged);
-    //! \brief The accelerator \a a about to run a RESTORED stage at \a kT (its params \a p, type \a t): policy RestoredGDMHistory
-    //! decides, and a kept history is handed to it.  Nothing without a restore.
-    void AdoptStartHistory(SCFAccelerators::SCFAccelerator& a, const SCFAccelerators::AcceleratorParams& p, SCFAccelerators::Type t, double kT);
-    //! \brief THE STAGE'S GDM DIRECTION, ONE RULE FOR EVERY KIND (user ruling 2026-12-23, option (c) "L-BFGS cold, PR-CG warm", via the
-    //! controller; OpenWork row 413): a COLD or carried stage's GDM (standalone, and the Ladder's rung) searches with L-BFGS x Joint, a
-    //! RESTORED stage's with PR-CG x Joint.  A choice of the stage's KIND, never of the run's history.  A direction or partition the run
-    //! STATES (\a asked's \c gdm / \c ladder.gdm) always wins.  Sets them in \a p for the accelerator about to be built (type \a t) and
-    //! files policy row \c StageGDMDirection when that accelerator has a GDM (GDM, the Ladder).
-    static void ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, bool restored, const AcceleratorOptions& asked,
+    //! \brief A RESTORED stage at \a kT about to build an accelerator of type \a t (the run's stated options \a asked): policy
+    //! RestoredGDMHistory judges the saved history on its own merits, BEFORE the stage's direction is chosen (the direction follows
+    //! the answer, \c ChooseStageGDMDirection), and answers the KEPT history (nullopt: dropped, absent, or no restore armed).  Consumes
+    //! the armed history: asked once per restore.
+    std::optional<SCFAccelerators::GDMHistory> KeepStartHistory(const AcceleratorOptions& asked, SCFAccelerators::Type t, double kT);
+    //! The accelerator \a a just built for that stage takes the \a kept history (\c KeepStartHistory); THROWS if it refuses one the
+    //! policy kept (the direction rule gave it L-BFGS, so it must take it).
+    static void AdoptStartHistory(SCFAccelerators::SCFAccelerator& a, const std::optional<SCFAccelerators::GDMHistory>& kept);
+    //! \brief THE STAGE'S GDM DIRECTION, ONE RULE FOR EVERY KIND (user rulings 2026-12-23, option (c) "L-BFGS cold, PR-CG warm", and
+    //! 2026-12-24, "Yes, use L-BFGS" for a restore that keeps its saved history; via the controller, OpenWork row 413 and [G7]): a COLD or
+    //! carried stage's GDM (standalone, and the Ladder's rung) searches with L-BFGS x Joint; a RESTORED stage whose saved GDM history
+    //! policy RestoredGDMHistory KEPT (\a historyKept) with L-BFGS x Joint; any other restored stage with PR-CG x Joint.  A direction or
+    //! partition the run STATES (\a asked's \c gdm / \c ladder.gdm) always wins.  Sets them in \a p for the accelerator about to be
+    //! built (type \a t) and files policy row \c StageGDMDirection, naming the branch, when that accelerator has a GDM (GDM, the Ladder).
+    static void ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, bool restored, bool historyKept, const AcceleratorOptions& asked,
                                         SCFAccelerators::Type t);
+    //! The partition every stage's GDM runs unless the run states one (user ruling 2026-12-23, option (c): Joint in every branch).  ONE
+    //! constant read by \c ChooseStageGDMDirection (which sets it) and \c KeepStartHistory (which judges a saved history against the
+    //! partition the stage WILL run, so a PerBlock saver restored with nothing stated is dropped, not kept and then refused per space).
+    static constexpr SCFAccelerators::GDMParams::Partition StageGDMPartition=SCFAccelerators::GDMParams::Partition::Joint;
     //! A RESTORED start is set: \a exact = an exact resume, \a sameGeometry = no atom moved since the state was saved (an exact resume
     //! always).  A Ladder (\a t) built from it enters at its GDM rung when \c RestoredStartOnGDM says so.
     void ArmStart(bool exact, bool sameGeometry, double kT, SCFAccelerators::Type t);

@@ -1,9 +1,14 @@
-// File: BasisSet/Gaussian/Lattice/GPW_OrbitalCore.C  THE ORBITAL HALF OF A GPW BLOCK: one per k-block per geometry point, shared by every
-// raster recipe (GridOwnershipDesign S4b, user 2026-12-23 "Core split first (Recommended)").
+// File: BasisSet/Gaussian/Lattice/GPW_OrbitalCore.C  THE GRID-FREE TABLES OF A GPW BLOCK: S, T, nuclear, local-PP short, KB, each built
+// once and owned by the one block over those functions (GridOwnershipDesign S4b, user 2026-12-23 "Core split first (Recommended)"; S4c step 4).
 //! \file BasisSet/Gaussian/Lattice/GPW_OrbitalCore.C
-//! \brief The orbital half of a GPW block: the tables over a k-block's own functions that read no grid (S, T, nuclear, local-PP short,
-//! KB), built once per geometry point and shared by every per-ladder block over it.
+//! \brief The grid-free tables of a GPW block (S, T, nuclear, local-PP short, KB): built once, owned by the block, and shared with every
+//! raster recipe through the block itself.
 //! \ingroup qcGaussian_BS
+//
+// S4c STEP 4 (the block IS the core).  S4b made this a per-point object shared by per-ladder blocks; once the ladder moved onto the fit
+// (S4c steps 1-3) the block holds nothing per raster, so the POINT'S BLOCKS (\c Lattice::GPW_PointBlocks) are shared instead and each block
+// owns its tables.  The class stays a separate member of the block (composition, not ~300 more lines in GPW_Evaluator): one owner, no
+// \c Serves check, no per-point set of its own.
 //
 // WHY.  A GPW block (\c tGPW_IBS) is the periodic Gaussian functions of one k-block PLUS the collocation engine (the raster ladder, the
 // screener, the stream fold).  The raster pilot builds REFERENCE bases at the run's geometry on other rasters, a bigger ball or a Becke rung
@@ -53,12 +58,6 @@ public:
     GPW_OrbitalCore(const GPW_OrbitalCore&)            = delete;   // shared through one shared_ptr, never copied (its slots hold locks)
     GPW_OrbitalCore& operator=(const GPW_OrbitalCore&) = delete;
 
-    //! Does this core hold the functions a block over (\a mol, \a cell, \a k, \a homeOnly) has?  By content: the molecular block's instance
-    //! serial, the cell's key fragment, k exactly, the mode.
-    bool Serves(const Real_BS& mol, const UnitCell& cell, const rvec3_t& k, bool homeOnly) const;
-    //! The identity \c Serves compares, as one string (the point's core set keys by it).
-    static std::string Identity(const Real_BS& mol, const UnitCell& cell, const rvec3_t& k, bool homeOnly);
-
     const chmat_t& Overlap() const [[clang::lifetimebound]];   //!< \f$\sum_R\langle i|j(\cdot-R)\rangle\f$ at k
     const chmat_t& Kinetic() const [[clang::lifetimebound]];   //!< \f$\sum_R\langle i|-\nabla^2|j(\cdot-R)\rangle\f$ (no 1/2)
     //! \f$\sum_R\langle i|\sum_c -Z_c/|r-R_c||j(\cdot-R)\rangle\f$ over \a cl's sites, keyed by their content.
@@ -88,7 +87,6 @@ private:
     rvec3_t  itsk;
     bool     itsTRIM=true, itsHomeOnly=false;
     size_t   itsN=0;
-    std::string itsIdentity;
 
     mutable std::once_flag itsSOnce, itsTOnce;
     mutable chmat_t        itsS, itsT;
@@ -98,23 +96,4 @@ private:
     mutable std::atomic<size_t> itsKBBuilds{0}, itsTableBuilds{0};
 };
 
-//! \brief THE POINT'S CORES: one \c GPW_OrbitalCore per (molecular basis, cell, k, mode), made on the first ask and handed to every GPW basis
-//! at that geometry point (the run's, a raised round's, each pilot reference's, the band path's).  The facade holds one per point and drops
-//! it with the point (a new molecular basis or geometry), as it did the KB store this replaces.
-class GPW_OrbitalCores
-{
-public:
-    GPW_OrbitalCores() = default;
-    GPW_OrbitalCores(const GPW_OrbitalCores&)            = delete;
-    GPW_OrbitalCores& operator=(const GPW_OrbitalCores&) = delete;
-    //! The core serving these functions, built on the first ask.  Thread-safe.
-    std::shared_ptr<const GPW_OrbitalCore> Get(std::shared_ptr<const Real_BS> mol, const UnitCell& cell, const rvec3_t& k, bool kIsReal, bool homeOnly);
-    size_t Builds() const {return itsBuilds.load();}   //!< cores built (one per distinct k-block), for the census gate and the report
-    size_t Asks  () const {return itsAsks.load();}     //!< every Get, hits included
-    size_t KBBuilds() const;                           //!< KB channel sets built over every core
-private:
-    mutable std::mutex itsMutex;
-    std::map<std::string, std::shared_ptr<const GPW_OrbitalCore>> itsCores;   //!< keyed by \c GPW_OrbitalCore::Identity (content)
-    std::atomic<size_t> itsBuilds{0}, itsAsks{0};
-};
 } // namespace qchem::BasisSet::Gaussian

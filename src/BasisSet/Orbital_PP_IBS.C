@@ -69,6 +69,16 @@ public:
     virtual double SlopeQ(int, double, FieldRange) const
     {throw std::logic_error("SpeciesRadialField::SlopeQ: this field gives no q-slope (CanSlopeQ() says so before a stress is asked)");}
     //!@}
+    //! \name THE FIELD'S G-SPACE SHARPNESS (GridOwnershipDesign S4c step 4; controller 2026-12-24): an exponent \f$\beta\f$ (bohr\f$^{-2}\f$) such that
+    //! \f$\tilde v_Z(q^2)\f$ for the given range decays at least as fast as a polynomial in \f$q\f$ times \f$e^{-q^2/4\beta}\f$: the Gaussian bound a raster
+    //! that SAMPLES the field is routed by (a pair \f$p\f$ against it is resolved at the harmonic \f$p\beta/(p+\beta)\f$, \c StaticFieldRoute).  CLIENT:
+    //! a periodic Gaussian block's grid fallback for a field with no closed-Gaussian face (\c SpeciesRadialField_Gaussian says its own
+    //! \f$\alpha\f$ and is not asked).  \c CanSharpnessQ is false exactly when \c SharpnessQ throws, and that client then REFUSES: no default guess.
+    //!@{
+    virtual bool   CanSharpnessQ() const {return false;}
+    virtual double SharpnessQ(int, FieldRange) const
+    {throw std::logic_error("SpeciesRadialField::SharpnessQ: this field states no G-space sharpness (CanSharpnessQ() says so before a grid is sized)");}
+    //!@}
 };
 
 //! \brief CAPABILITY: the field is a finite closed sum of Gaussians, \f$v_Z(r)=\sum_t c_t r^{2n_t}

@@ -277,6 +277,14 @@ struct GPWTolerances
     //! 6 significant digits for a person, so two derived vlocEps agreeing there would share every cached GPW tensor.
     std::string KeyFragment() const;
     bool operator==(const GPWTolerances&) const = default;
+    //! \brief THE BLOCK'S PART (GridOwnershipDesign S4c step 4, the tol= split): these tolerances with every RASTER field at its default.
+    //! The raster fields are read only where a ladder is built or a fit's levels are routed (the ladder's own record, \c RasterLadderInputs::tol):
+    //! \c vlocEps and its report pieces, \c rungGateC, \c relFieldSharp, \c mgridEcuts, \c levelCube, \c rasterX / \c vlocRasterX /
+    //! \c xcRasterX, \c xcRungFeed.  What stays is what a GPW block reads itself or what its molecular basis was bound with (the pair-loop
+    //! tolerances: \c screenEps, \c fieldSharp, \c relCutoff, \c relCutoffSafety, \c pairRoutingEps and its report pieces, \c densityEps,
+    //! the image-tail screen, \c cp2kTaskList, \c localPPRelCutoff of the short sweep).  CLIENT: the block, which holds and keys by this
+    //! part, so one block serves every raster recipe at the same pair-loop tolerances, and the checks that a fit's ladder agrees with it.
+    GPWTolerances PairLoopPart() const;
 };
 
 //! The pair->level routing tolerance a run USES: the stated or derived \c GPWTolerances::pairRoutingEps, else (accuracy 0, nothing

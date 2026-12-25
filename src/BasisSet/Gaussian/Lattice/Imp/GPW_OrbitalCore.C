@@ -93,19 +93,6 @@ GPW_OrbitalCore::GPW_OrbitalCore(std::shared_ptr<const Real_BS> mol, const UnitC
     itsLat=dynamic_cast<const Periodic_Gaussian_IBS*>(itsOrb);   // abstract -> abstract
     if (!itsLat) throw std::invalid_argument("GPW_OrbitalCore: the orbital basis is not a molecular Gaussian basis (no Gaussian::LatticeSum1E)");
     itsN=itsOrb->GetNumFunctions();
-    itsIdentity=Identity(*itsMol, itsCell, itsk, itsHomeOnly);
-}
-
-std::string GPW_OrbitalCore::Identity(const Real_BS& mol, const UnitCell& cell, const rvec3_t& k, bool homeOnly)
-{
-    uint64_t serial=0;
-    for (auto ibs : mol.Iterate<Real_OIBS>()) { serial=ibs->Instance().Serial(); break; }
-    return "mol="+std::to_string(serial)+"|cell="+cell.KeyFragment()+"|k="+KeyString(k)+(homeOnly?"|home":"");
-}
-
-bool GPW_OrbitalCore::Serves(const Real_BS& mol, const UnitCell& cell, const rvec3_t& k, bool homeOnly) const
-{
-    return Identity(mol, cell, k, homeOnly)==itsIdentity;
 }
 
 LatticeSum1E::cellphase_t GPW_OrbitalCore::CellPhase() const
@@ -277,25 +264,6 @@ GPW_OrbitalCore::Channels GPW_OrbitalCore::BuildKB(const Structure* cl, const Sp
         out.emplace(l, std::move(H));
     }
     return out;
-}
-
-std::shared_ptr<const GPW_OrbitalCore> GPW_OrbitalCores::Get(std::shared_ptr<const Real_BS> mol, const UnitCell& cell, const rvec3_t& k,
-                                                             bool kIsReal, bool homeOnly)
-{
-    ++itsAsks;
-    const std::string id=GPW_OrbitalCore::Identity(*mol, cell, k, homeOnly);
-    std::lock_guard<std::mutex> lock(itsMutex);
-    auto& c=itsCores[id];
-    if (!c) { c=std::make_shared<const GPW_OrbitalCore>(std::move(mol), cell, k, kIsReal, homeOnly); ++itsBuilds; }
-    return c;
-}
-
-size_t GPW_OrbitalCores::KBBuilds() const
-{
-    std::lock_guard<std::mutex> lock(itsMutex);
-    size_t n=0;
-    for (const auto& [id, c] : itsCores) n+=c->KBBuilds();
-    return n;
 }
 
 } // namespace qchem::BasisSet::Gaussian

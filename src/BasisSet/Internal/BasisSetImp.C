@@ -23,7 +23,9 @@ export namespace qchem::BasisSet
 //! scalar-independent visits with one generic lambda; the T-typed face (`GetIBS`, feeding `Iterate<D>`)
 //! sees only the same-scalar children, with the cross arm throwing until Step 3c re-threads the
 //! consumers (the Hamiltonian terms, MakeIrrepWFs) per block.
-using ibs_child_t = std::variant<std::unique_ptr<Orbital_1E_IBS<double>>, std::unique_ptr<Orbital_1E_IBS<dcmplx>>>;
+//! SHARED ownership (GridOwnershipDesign S4c step 4): a periodic Gaussian point's blocks are shared by every basis over them (one per raster
+//! recipe: the run's, a raised round's, each pilot reference's), so a set co-owns its blocks; a set that made its blocks is their only owner.
+using ibs_child_t = std::variant<std::shared_ptr<Orbital_1E_IBS<double>>, std::shared_ptr<Orbital_1E_IBS<dcmplx>>>;
 
 template <class T> class BasisSetImp
     : public virtual tBasisSet<T>
@@ -76,12 +78,27 @@ protected:
     void Insert(Orbital_1E_IBS<double>* bs)
     {
         assert(bs);
-        itsBasisSets.push_back(ibs_child_t(std::unique_ptr<Orbital_1E_IBS<double>>(bs)));
+        itsBasisSets.push_back(ibs_child_t(std::shared_ptr<Orbital_1E_IBS<double>>(bs)));
     }
     void Insert(Orbital_1E_IBS<dcmplx>* bs)
     {
         assert(bs);
-        itsBasisSets.push_back(ibs_child_t(std::unique_ptr<Orbital_1E_IBS<dcmplx>>(bs)));
+        itsBasisSets.push_back(ibs_child_t(std::shared_ptr<Orbital_1E_IBS<dcmplx>>(bs)));
+    }
+    //! A block SHARED with other sets (GridOwnershipDesign S4c step 4: a periodic point's blocks, one set per raster recipe over them).
+    //! THROWS on null.  The set's blocks must all have been built with ONE cache: a set inserting shared blocks adopts their cache first
+    //! (\c AdoptBlockCache), so its whole-basis tables report under the cache their blocks fill.
+    void Insert(ibs_child_t shared)
+    {
+        if (std::visit([](const auto& b){return !b;}, shared)) throw std::invalid_argument("BasisSetImp::Insert: a null shared block");
+        itsBasisSets.push_back(std::move(shared));
+    }
+    //! Use \a cache, the one the shared blocks this set will insert were built with, as this set's block cache.  THROWS once a block is in.
+    void AdoptBlockCache(std::shared_ptr<BasisCache> cache)
+    {
+        if (!itsBasisSets.empty()) throw std::logic_error("BasisSetImp::AdoptBlockCache: the set already holds blocks built with its own cache");
+        if (!cache) throw std::invalid_argument("BasisSetImp::AdoptBlockCache: a null cache");
+        itsBlockCache=std::move(cache);
     }
 
     virtual size_t      GetNumIBS()      const override {return itsBasisSets.size();}
@@ -90,7 +107,7 @@ protected:
     //! until then nothing builds a mixed set on a shipped path.
     virtual const obs_t* GetIBS(size_t i) const override
     {
-        if (auto* p=std::get_if<std::unique_ptr<Orbital_1E_IBS<T>>>(&itsBasisSets[i])) return p->get();
+        if (auto* p=std::get_if<std::shared_ptr<Orbital_1E_IBS<T>>>(&itsBasisSets[i])) return p->get();
         throw std::logic_error("tBasisSet: a basis block's scalar differs from the set's face -- the typed "
                                "Iterate view cannot reach it until RealComplexPlan Step 3c lands");
     }
@@ -123,7 +140,7 @@ protected:
     {
         if constexpr (std::is_same_v<T,dcmplx>)
         {
-            if (auto* p=std::get_if<std::unique_ptr<Orbital_1E_IBS<double>>>(&itsBasisSets[i])) return p->get();
+            if (auto* p=std::get_if<std::shared_ptr<Orbital_1E_IBS<double>>>(&itsBasisSets[i])) return p->get();
         }
         return nullptr;
     }

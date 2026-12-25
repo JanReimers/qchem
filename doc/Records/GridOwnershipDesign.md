@@ -580,6 +580,60 @@ twin `GPW_Si.Γ_PilotBuildsEachOrbitalCoreOnce` becomes "builds each block once"
   0 movers of 31 at 1e-10 against the steps 1+2 panel on this box and glibc (`LastTest.panel.laneS-S4c3.log` vs `…laneS-S4c.log`).
   HubInterfaceAudit passes, snapshot unchanged.
 
+*S4c step 4 as built (lane S, 2026-12-24, branch lane-s-gridS4c4 on step 3).*  No protected-hub change.
+- **The point's blocks.**  `GPW_PointBlocks` (in `qchem.BasisSet.Lattice.BasisSet`, beside `GPWParams`) holds every GPW block of a
+  geometry point, built on the first ask and keyed by the CONTENT of what makes it: the scalar, the molecular block's serial, the cell,
+  k and its weight, the TRIM fact, the image mode, the stream fold's order, the density group's size, the screener's kind, the pair-loop
+  tolerances and the fallback raster's rules.  The point's policy objects a block also holds (the mesh maker, the r-grid registry, the
+  V_loc long store, the density group itself) are the point's by the caller's contract and are the first asker's.  Every block is built
+  with ONE `BasisCache`, which a set over them adopts (`BasisSetImp::AdoptBlockCache`).  `GPWParams::cores` became `GPWParams::blocks`,
+  and `SolidCalculation` holds `blocks` where it held `cores` (reset with the molecular basis; handed to raised rounds, CompareAtFixedD's
+  references over the run's molecular basis and the band path).
+- **A view is a `GPW_BasisSet` over `p.blocks`.**  It resolves its own imposition, ladder and stream fold, adopts the point's cache, and
+  inserts the shared blocks.  So "BuildPoint splits into the point's blocks and a view per recipe" needed no new function: the facade
+  already makes the point's set once per point, and every basis built with it is a view.  A basis given no set builds its own blocks
+  (the unit tests, the vet-stage pre-flights).
+- **Shared children.**  `BasisSetImp`'s child slot holds `shared_ptr` (was `unique_ptr`), with `Insert(ibs_child_t)` for a shared block.
+  Internal, not a hub.
+- **The block owns its tables.**  `GPW_OrbitalCore` stays a class, now a block member (`unique_ptr`), built in the block's ctor;
+  `Serves`, `Identity`, `GPW_OrbitalCores` and the ctor's `core` argument are gone.  A separate class rather than ~300 more lines in
+  `GPW_Evaluator`: one owner either way, and no check that a core serves the block.
+- **The tol= split.**  `GPWTolerances::PairLoopPart()` is the tolerances with every raster field at its default (`vlocEps` and its
+  report pieces, `rungGateC`, `relFieldSharp`, `mgridEcuts`, `levelCube`, `rasterX` / `vlocRasterX` / `xcRasterX`, `xcRungFeed`).  The
+  block holds and keys by that part, so recipes at other raster tolerances share a block.  The fit-ladder checks compare pair-loop
+  parts; V_long's routing tolerance is read from the fit's ladder.  The one raster fact a block face still answered, the raw XC feed,
+  moved to the set: `RasterPairCollocation` (the block's capability) keeps no method, and a new data-free face `RasterXCFeed` (non-hub,
+  `qchem.BasisSet.RasterDensityProjector`) is implemented by `GPW_BasisSet` from its ladder; the mixer asks the set.
+  The non-Gaussian-PP fallback ladder (D2 (a)) is built from the block's part too, so a stated raster tolerance no longer reaches it.
+  It says so (controller 2026-12-24): its first build prints `[fallback raster]` and writes `fallbackRaster` (L0, levels, the bound's
+  p, L and eps, the pair-loop tolerances, `rasterTolerances: defaults` and the settings it does not apply) under the caller's report scope,
+  when the caller is the run's thread.
+- **The fallback sized by bounds** (controller review 2026-12-24).  The step-3 floor ladder (C alpha_max, densityEcut -1) missed a
+  non-Gaussian short field by rel 0.18 (Si GTH short with its Gaussian face hidden).  `FallbackLevels` now sizes its reference level by
+  `SpectralReach(2 alpha_max, 2 l_chi, PairRoutingEps)` and `MakeLocalPPShortFallback` routes each primitive pair by `StaticFieldRoute` at
+  the field's stated `SpeciesRadialField::SharpnessQ` (new, non-hub; a field that does not state it is refused with the fix): 1.3e-10, gated
+  at 1e-8 (`GPW.ANonGaussianShortFieldIsIntegratedToEpsAndReportsItsRaster`).  `GpwFallbackRaster` keeps only the r-grid registry, so the
+  run-level factors (cutoffFactor, ladderFactor, rasterFields) left the block, its bare ctor and its key: an AUTO ball's "density ball x 2"
+  reference doubles cutoffFactor, and that split the point's blocks.  The census gate now runs both balls (stated 20 Ha: 4 asks, 1 block;
+  AUTO: 3 rounds, 9 asks, 1 block; KB 1 each).  The key names the imposed group and the stream fold by their CONTENT (`StarGroup::KeyFragment`,
+  the fold's source ops and k), not their order.
+- **Gates.**  `GPW_Force.EveryBasisAtThePointIsAViewOverThePointsBlocks` replaces the two S4b core gates: five sets at one point (the
+  run, a reference on another ball, other raster tolerances, the home-only mode, no point's set) give 2 blocks for 4 asks; the shared
+  block builds KB once, S and short once, matches an own block's tables bit for bit, and answers each view's own raster for V_long; the
+  feed is the set's.  The census twin is `GPW_Si.Γ_PilotBuildsEachBlockOnce` (was `…OrbitalCoreOnce`): rounds 1, 4 asks, 1 block, KB 1
+  (ledger 1), short 1.  `PilotCost` reports `blockBuilds` / `blockAsks` (were `orbitalCoreBuilds` / `orbitalCoreAsks`).
+- **Side effects to know.**  A pilot reference's fits now die before the point's cache, so the BasisCache sweep prints
+  `[basis cache] evicted N 3-centre table(s) of M dead partner(s)` once per reference round (Si Γ: twice).  The BasisCache comment that a
+  non-zero count "is itself news" is out of date; it changes with the next edit of that interface (a comment-only edit rebuilds most of
+  the tree).  The transition ladders a block caches per fit (linear response only) now live as long as the point.
+- **Gates run** (code 306c37432).  Short: 2744/2744, 0 movers of 2709 at 1e-10 against step 3's short sweep, same box and glibc
+  (`~/Code/qchem6-runs/sweeps/LastTest.short.laneS-S4c4.log`); HubInterfaceAudit passes, snapshot unchanged.  UTLattice_BS 170/170,
+  UTHamiltonian 160/160, UTDensityMixing 25/25, UTGaussian_BS 225/225; RelChecked allTests builds.  Panel|periodic on 306c37432: 33/33, 0 movers of 31 against
+  step 3's same-box panel (`LastTest.panel.laneS-S4c4.log`).  Merged with main at land160 (a55db70b1, no conflict markers): short
+  2767/2767, 0 movers of 2732 against `LastTest.short.land160.log` (`LastTest.short.laneS-S4c4m.log`).  After the review fixes (the fallback by bounds,
+  content keys): short 2768/2768, 0 movers of 2732 against land160 (`LastTest.short.laneS-S4c4f.log`); RelChecked allTests builds.  No
+  panel: no production path moved (every GTH is closed Gaussian; the key change only merges blocks that were equal).
+
 *S4b: one orbital basis per point; the collocation per recipe.*  No protected-hub change.
 - THE CRUX: today a GPW Bloch block's `GPW_Evaluator` holds the ladder from its constructor (`Imp/GPW_Evaluator.C:105-211`: density
   grid, field sharpness, the XC feeds, V_long's levels), so a reference at another raster needs a NEW orbital block, and with it new
