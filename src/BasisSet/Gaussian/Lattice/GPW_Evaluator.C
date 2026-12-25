@@ -87,17 +87,18 @@ public:
     //!              factory gathers the group, so a caller that forgets it is a compile error, never a silently free evaluator.
     //! \param meshMaker  builds the separable PP's fallback quadrature over \a cell (a projector model with no closed-Gaussian face, at the
     //!              recipe only this evaluator knows, \c PPMeshParams).  DEMANDED, never null (V-MESH-FACTORY §4.4 (ii), user 2026-11-21).
+    //! \param tol  the typed numerical tolerances (D-ENV step 5; was env reads inside).
+    //! \param screener  the collocation screener, built by the run's setup (D-aware, or CP2K's geometry-only: policy.dAwareScreen) and
+    //!              shared by every k-block (OOD-SOLID V-SCREENER-ON-BASIS: the evaluator no longer CHOOSES it).  DEMANDED, never null;
+    //!              its \c Floor() must be \a tol's \c densityEps (the box task list is enumerated there), or this throws.
+    //! \param streamFold  the T3 stream fold this block collocates under: built by the factory for an imposed Γ-only run
+    //!              (\c StreamFoldable::MakeStreamFold), null = a free run (OOD-SOLID V-SYMOPS-ON-BASIS: it was state armed onto the shared basis).
     GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
                   GpwFallbackRaster fallback, const rvec3_t& kFrac, bool kIsReal,
                   bool homeCellOnly,
                   std::shared_ptr<const Symmetry::StarGroup> group,   // NO default: a forgotten one must not build a free evaluator
-                  const GPWTolerances& tol,           //!< the typed numerical tolerances (D-ENV step 5; was env reads inside)
-                  //! the collocation screener, built by the run's setup (D-aware, or CP2K's geometry-only: policy.dAwareScreen) and
-                  //! shared by every k-block (OOD-SOLID V-SCREENER-ON-BASIS: the evaluator no longer CHOOSES it).  DEMANDED, never null;
-                  //! its \c Floor() must be \a tol's \c densityEps (the box task list is enumerated there), or this throws.
+                  const GPWTolerances& tol,
                   std::shared_ptr<const Gaussian::LatticeScreener> screener,
-                  //! the T3 stream fold this block collocates under: built by the factory for an imposed Γ-only run
-                  //! (\c StreamFoldable::MakeStreamFold), null = a free run (OOD-SOLID V-SYMOPS-ON-BASIS: it was state armed onto the shared basis)
                   std::shared_ptr<const Gaussian::StreamFold> streamFold);
     //! Polymorphic (reached by the Lattice::*_IBS mixins' Cast() cross-cast); out of line as the key function.
     virtual ~GPW_Evaluator();
@@ -182,7 +183,7 @@ public:
     //! resolves its product exponent.  Only \f$V\f$ is ever sampled (weighted by the analytic Gaussians), so a
     //! diffuse pair on its matched coarse grid is accurate -- including against the SHARP local PP (the pair's
     //! own bandwidth bounds what it can sense of \f$V\f$).  Reached by the PW-term applyAdjoint closures, NOT by
-    //! the lattice spec (a G-lookup bridge is a fit-family fact, TaxonomyPlan §1.7).  (The CP2K analytic method, doc/GPWPlan.md \S0 -- replaces the
+    //! the lattice spec (a G-lookup bridge is a fit-family fact, TaxonomyPlan §1.7).  (The CP2K analytic method, doc/GPWPlan.md §0 -- replaces the
     //! sampled \c PhiOnGrid dense/patched/multigrid integrate-backs.)
     //! \a lev: the levels to integrate on (a fit ladder's \c Levels(); the block has none of its own, S4c step 3).
     chmat_t OverlapMatrix(const std::function<dcmplx(const ivec3_t&)>& Vtilde, const RasterLevels& lev) const;
@@ -216,6 +217,8 @@ public:
                             FieldRange part=FieldRange::Full) const;
     //! \brief The LONG-range (softened-Coulomb) local-PP matrix \f$\langle i|V_{long}|j\rangle\f$, folded into
     //! the Hartree Poisson by \c PW_Hartree (doc/GPWPlan.md 0e-PP).  Convenience for \c MakeLocalPP(Long).
+    //! \param cl     the structure: its atoms are the potential's sites.
+    //! \param loc    the per-species local pseudopotential.
     //! \param store  the point's shared V_loc long matrices (GridOwnershipDesign S3): when non-null the matrix is looked up by the
     //!               assembly's CONTENT (\c LocalPPLongContent) under \a block, and built only on a miss.  null = build here.
     //! \param block  the asking block's key within the store (its symmetry ordering key and label); unused without a store.

@@ -180,11 +180,13 @@ public:
     const PairProjection<T>& Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const override;
 
     // ---- the integrals over my own functions, one entry per FUNCTION (FIT_SF_ABS) ---------------------
-    //! \copydoc BasisSet::FIT_SF_ABS::OverlapDiagonal
+    //! \brief The diagonal metric: the mesh weights.
+    //!
     //! \f$\langle\delta_g|\delta_g\rangle=w_g\f$: orthogonal, NOT orthonormal -- so a general fit
     //! through this basis divides by these, giving \f$c_g=w_g f_g/w_g=f(r_g)\f$, the point values.
     vec_t<T> OverlapDiagonal() const override {return AsT(itsQuad.GetMesh()->Weights());}
-    //! \copydoc BasisSet::FIT_SF_ABS::Charge
+    //! \brief The integral of each \f$\delta\f$ function: its mesh weight.
+    //!
     //! \f$\langle\delta_g|1\rangle=\int\delta_g\,d^3r=w_g\f$.  Same numbers as \c OverlapDiagonal here
     //! and NOT the same question: that one is \f$\langle\delta_g|\delta_g\rangle\f$ (a metric), this is
     //! \f$\langle\delta_g|1\rangle\f$ (an integral).  They coincide because \f$\delta\f$ is idempotent

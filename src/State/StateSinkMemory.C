@@ -1,7 +1,6 @@
 // File: State/StateSinkMemory.C  The in-memory driver of qchem.StateSink: a tree in RAM.
 //! \file State/StateSinkMemory.C
 //! \brief qchem.StateSink.Memory: \c MemoryStateSink / \c MemoryStateSource, a tree in RAM behind the \c StateSink faces.
-//! \ingroup qcState
 
 //! \brief qchem.StateSink.Memory: the in-memory driver of \c StateSink / \c StateSource.  For a saver's unit test (a save -> load round
 //! trip with no file, and an assert on what was written, by name) and for a state kept in RAM.  It behaves as the HDF5 driver does: a
@@ -9,6 +8,7 @@
 //! attribute reads as either number.
 //! \ingroup qcState
 //!
+//! \anchor StateSinkMemory_usage
 //! \par Usage
 //! \code
 //! import qchem.StateSink.Memory;
@@ -29,6 +29,8 @@ export namespace qchem
 {
 
 //! \brief A scope of a tree in RAM, being written.  A default-constructed sink is a new root.
+//!
+//! \ref StateSinkMemory_usage "Sample"
 class MemoryStateSink : public virtual StateSink
 {
 public:
@@ -52,6 +54,8 @@ private:
 };
 
 //! \brief A scope of a tree in RAM, being read.  Built from a sink, it VIEWS that sink's tree.
+//!
+//! \ref StateSinkMemory_usage "Sample"
 class MemoryStateSource : public virtual StateSource
 {
 public:

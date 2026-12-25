@@ -134,7 +134,7 @@ public:
     size_t NuclearBuilds(const Structure& st) const;
 
 protected:
-    //! The cross-scalar view (Step 3c-2): the <double> alternative of a COMPLEX-faced set's child.  A
+    //! The cross-scalar view (Step 3c-2): the `<double>` alternative of a COMPLEX-faced set's child.  A
     //! real-faced set answers null (its double children are the same-scalar ones GetIBS already serves).
     virtual const Orbital_1E_IBS<double>* GetRealIBS(size_t i) const override
     {

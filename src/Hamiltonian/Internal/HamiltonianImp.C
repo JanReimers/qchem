@@ -27,11 +27,11 @@ struct TermForce { std::string label, missing; rvec3vec_t F; };
 struct TermVirial { std::string label, missing; rmat3d_t V; };
 
 //! \brief The REAL-BLOCK assembly (Step 3c-2) of a COMPLEX-run Hamiltonian: fold the terms' real block faces
-//! (tStatic_CC<double> / tDynamic_CC<double>) into one real Fock/KS block for a real TRIM basis block -- the
+//! (`tStatic_CC<double>` / `tDynamic_CC<double>`) into one real Fock/KS block for a real TRIM basis block -- the
 //! \c Ham_RealBlock face the real WF children drive.  CRTP on the implementation (\a Imp, whose term lists it reads),
 //! the shape of \c Blocked_HFSystem (ChargeDensity/Blocked_CD.C): the face exists on \c tHamiltonian<dcmplx> only,
-//! so its implementation is a base of \c tHamiltonianImp<dcmplx> only, and the real Hamiltonian declares nothing it
-//! cannot override (it once carried this member unconditionally, overriding nothing on <double>).
+//! so its implementation is a base of `tHamiltonianImp<dcmplx>` only, and the real Hamiltonian declares nothing it
+//! cannot override (it once carried this member unconditionally, overriding nothing on `<double>`).
 template <class Imp> class HamiltonianImp_RealBlock : public virtual tHamiltonian<dcmplx>
 {
 public:

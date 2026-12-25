@@ -186,8 +186,8 @@ struct RunSpec
     };
 
     std::string      structure;       //!< a name in materials.json or molecules.json (the file's `structure` as a STRING) ...
-    //! ... OR the entry itself (the file's `structure` as an OBJECT; null = a name): `{"lattice", "atoms", "name"?, "pp"?,
-    //! "comment"?}`; `pp` absent = the run's \c pp.  The magnetic decoration and charge order stay in \c solid (siteSpins,
+    //! ... OR the entry itself (the file's `structure` as an OBJECT; null = a name): keys `lattice`, `atoms`, and optionally
+    //! `name`, `pp`, `comment`; `pp` absent = the run's \c pp.  The magnetic decoration and charge order stay in \c solid (siteSpins,
     //! siteCharges), as for a named structure.  Never both (\c Resolve throws).
     json             inlineStructure;
     //! The structure's name: \c structure, or the inline entry's `name` ("inline" when it has none) -- what the revisions and

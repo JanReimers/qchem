@@ -1,7 +1,22 @@
 //! \file Common/Diagnostics.C
-//! \ingroup qcCommon
 //! \brief ONE place for every diagnostic switch (D-ENV step 2, ruled 2026-10-03).
+
+//! \brief qchem.Diagnostics: one registry of print-only switches, read from QCHEM_DIAGNOSTICS.
+//! \ingroup qcCommon
 //!
+//! \anchor Diagnostics_usage
+//! \par Usage
+//! \code
+//! import qchem.Diagnostics;
+//! // In a leaf: print a trace only when the user asked for it (QCHEM_DIAGNOSTICS=nl_per_l).
+//! if (qchem::Diagnostics::Enabled("nl_per_l")) std::cout << "  [nl] l=" << l << " E=" << e << "\n";
+//! // A diagnostic with an argument (QCHEM_DIAGNOSTICS=mesh_ortho=4):
+//! if (auto v = qchem::Diagnostics::Value("mesh_ortho")) depth = std::stoi(*v);
+//! // In a test: switch one on for this scope only.
+//! qchem::Diagnostics::Scoped on("group");
+//! \endcode
+//!
+//! \par Design
 //! A DIAGNOSTIC prints or records something and NEVER changes a number: a trace, a census, a dump.  Before this module
 //! each lived as its own `getenv("GPW_...")` in the leaf that used it -- 22 of them, with three different readings of
 //! "set" (presence, `!=0`, a numeric argument) and no list anywhere, so a mistyped name silently did nothing.  Now:
@@ -18,26 +33,12 @@
 //! usual case against globals (hidden coupling in BEHAVIOUR) does not apply: nothing computed may depend on a diagnostic.
 //! That is the rule that keeps it honest -- if a switch changes a number it is a TYPED OPTION or an A/B hatch, not a
 //! diagnostic.  Read once at first use; \c Scoped overrides one id for a test (single-threaded; restore on destruction).
-
-//! \brief qchem.Diagnostics: one registry of print-only switches, read from QCHEM_DIAGNOSTICS.
-//! \ingroup qcCommon
-//!
-//! \par Usage
-//! \code
-//! import qchem.Diagnostics;
-//! // In a leaf: print a trace only when the user asked for it (QCHEM_DIAGNOSTICS=nl_per_l).
-//! if (qchem::Diagnostics::Enabled("nl_per_l")) std::cout << "  [nl] l=" << l << " E=" << e << "\n";
-//! // A diagnostic with an argument (QCHEM_DIAGNOSTICS=mesh_ortho=4):
-//! if (auto v = qchem::Diagnostics::Value("mesh_ortho")) depth = std::stoi(*v);
-//! // In a test: switch one on for this scope only.
-//! qchem::Diagnostics::Scoped on("group");
-//! \endcode
 export module qchem.Diagnostics;
 import std.compat;
 
 //! \namespace qchem::Diagnostics
 //! \brief The one registry of diagnostic switches: `QCHEM_DIAGNOSTICS=id[=value],...`, legacy aliases, typo warning (D-ENV step 2).
-//! A diagnostic prints or records something and never changes a number; see the file description for the rules.
+//! A diagnostic prints or records something and never changes a number; the rules are on the module page (\ref Diagnostics_usage "qchem.Diagnostics").
 export namespace qchem::Diagnostics
 {
 
@@ -61,6 +62,8 @@ void Describe(std::ostream& os);
 std::map<std::string,std::string> ParseList(const std::string& list, std::vector<std::string>& unknown);
 
 //! \brief TEST ONLY: force \a id on (with \a value) for this object's lifetime, then restore.  Single-threaded.
+//!
+//! \ref Diagnostics_usage "Sample"
 class Scoped
 {
 public:

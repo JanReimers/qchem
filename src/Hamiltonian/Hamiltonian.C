@@ -41,7 +41,7 @@ using ChargeDensity::DensityID;   // moved down beside tDynamic_CC (V1.35); Hami
 //!   coupling every irrep block through the ERI \f$(ab|cd)\f$.
 //!
 //! Templated on the matrix element type \c T (\c double for atoms/molecules; \c dcmplx for the plane-wave
-//! lattice lineage).  \c hmat_t<double> IS \c rsmat_t and \c tobs_t<double> IS \c robs_t, so the \c <double>
+//! lattice lineage).  \c hmat_t<double> IS \c rsmat_t and \c tobs_t<double> IS \c robs_t, so the `<double>`
 //! aliases below leave all existing real code unchanged.
 
 //! \brief THE CAPABILITY OF OWNING IRREP-KEYED PER-BLOCK CACHES -- and therefore of having BLOCKS to
@@ -128,7 +128,7 @@ public:
     //! its parts).  What a client does with it: PAIR one Hamiltonian's terms with another's (the ΔH of two Hamiltonians at one D), and
     //! FILTER them (a climb leaving out the Hartree term asks \c Has(TermRole::Hartree)).  PURE: every term answers.
     virtual TermRoles        Role() const=0;
-    //! \brief My CANONICAL NAME, \c <Operator>_<Theory>[_<Variant>] (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
+    //! \brief My CANONICAL NAME, `<Operator>_<Theory>[_<Variant>]` (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
     //! refusal or a listing names the term by (user 2026-12-22, "Yes for both", doc/DensityMixingHomeDesign.md §2).  NOT its \c Write, which is prose
     //! for a console listing and goes with Streamable (Reporting R7).  A composite answers its own name ("Mixed"), not its children's.  PURE.
     virtual std::string_view Name() const=0;
@@ -207,7 +207,7 @@ public:
     virtual bool             PreservesReal () const {return true; }   //!< real basis block ⇒ real matrix?
     //! \copydoc tStatic_HT::Role
     virtual TermRoles        Role() const=0;
-    //! \brief My CANONICAL NAME, \c <Operator>_<Theory>[_<Variant>] (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
+    //! \brief My CANONICAL NAME, `<Operator>_<Theory>[_<Variant>]` (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
     //! refusal or a listing names the term by (user 2026-12-22, "Yes for both", doc/DensityMixingHomeDesign.md §2).  NOT its \c Write, which is prose
     //! for a console listing and goes with Streamable (Reporting R7).  A composite answers its own name ("Mixed"), not its children's.  PURE.
     virtual std::string_view Name() const=0;
@@ -225,7 +225,7 @@ public:
 //! \f$J(i,j)=J(j,i)^{\mathsf T}\f$ by scattering one canonical block into both Fock sub-blocks):
 //! \image html scf_hf_call_flow.svg "SCF iteration + HF Fock-build: Blocked_WF::DoSCFIteration inward" width=520
 //! (source: doc/diagrams/scf_hf_call_flow.svg; doc/diagrams is on the Doxyfile IMAGE_PATH.  Full rationale:
-//! doc/ERI4Rework.md \S5.4.)
+//! doc/ERI4Rework.md §5.4.)
 template <class T> class tDynamic_HF_HT
     : public virtual Streamable
 {
@@ -264,7 +264,7 @@ public:
     virtual bool             PreservesReal () const {return true; }   //!< real basis block ⇒ real matrix?
     //! \copydoc tStatic_HT::Role
     virtual TermRoles        Role() const=0;
-    //! \brief My CANONICAL NAME, \c <Operator>_<Theory>[_<Variant>] (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
+    //! \brief My CANONICAL NAME, `<Operator>_<Theory>[_<Variant>]` (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
     //! refusal or a listing names the term by (user 2026-12-22, "Yes for both", doc/DensityMixingHomeDesign.md §2).  NOT its \c Write, which is prose
     //! for a console listing and goes with Streamable (Reporting R7).  A composite answers its own name ("Mixed"), not its children's.  PURE.
     virtual std::string_view Name() const=0;
@@ -341,7 +341,7 @@ public:
 //====================================================================================================
 
 //! \brief The REAL-BLOCK ASSEMBLY face of a complex-run Hamiltonian (Step 3c-2): fold the term set's
-//! real block faces (tStatic_CC<double> / tDynamic_CC<double>) into one real Fock/KS block for a real TRIM basis block.
+//! real block faces (`tStatic_CC<double>` / `tDynamic_CC<double>`) into one real Fock/KS block for a real TRIM basis block.
 //! Attached (conditionally) to \c tHamiltonian<dcmplx> only; a real-faced Hamiltonian's native
 //! \c MakeMatrix already IS real.  The per-block WF child (\c tIrrepWF<double> inside a complex run)
 //! drives its Fock build through this face.
@@ -440,7 +440,7 @@ public:
     //! \brief THIS HAMILTONIAN'S TERMS FROZEN AT THIS DENSITY (CleanCode D-TERMS-OMIT-HF step 3b; user rulings 2026-12-20, "Yes to both:
     //! eight roles, and Outcome from operator-"): every term's roles, label, own energy and own block on every channel (the run's spin
     //! irreps outer, the composite basis's blocks inner), whole-system HF terms included.  OPAQUE: what a client does with it is subtract
-    //! another (\c operator-, an \c Outcome<ΔH>), which pairs the terms by role.  THE ONE HUB FACE ΔH needs: the walk stays internal.
+    //! another (\c operator-, an `Outcome<ΔH>`), which pairs the terms by role.  THE ONE HUB FACE ΔH needs: the walk stays internal.
     //! THROWS unless this view has a composite basis and a density-MATRIX density (a sample holds every block and every energy).
     TermValues<T> MakeTermValues() const;
     //! \brief THIS HAMILTONIAN'S TERM ENERGIES AT THIS DENSITY, NO BLOCK (user ruling 2026-12-21, option C: "For lane B: I agree with you

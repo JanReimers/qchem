@@ -280,7 +280,7 @@ inline double PairRepulsion2C(double ab, double p, const std::vector<Polarizatio
     return s * 2*Pi52*factor;
 }
 
-//! \brief THE THREE-CENTRE GAUSSIAN PRODUCT of primitives a@A, b@B, c@C: exponent sum, the shifts Q-A, Q-B, Q-C and the prefactor
+//! \brief THE THREE-CENTRE GAUSSIAN PRODUCT of primitives a at A, b at B, c at C: exponent sum, the shifts Q-A, Q-B, Q-C and the prefactor
 //! \f$E_{abc}=(\pi/\alpha_Q)^{3/2}e^{-(ab|AB|^2+ac|AC|^2+bc|BC|^2)/\alpha_Q}\f$.  ONE definition: PrimGaussian::GetH3 (the cached
 //! Hermite3) and the cache-free twin Enzyme differentiates (GaussianRF::ThreeCentreGradient) both build their Hermite3 from it.
 struct ThreeCentreProduct { double alphaQ; rvec3_t QA, QB, QC; double Eabc; };

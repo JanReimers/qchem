@@ -12,7 +12,7 @@ export
     //! The n>4 tail of \c uintpow: binary powering, RECURSIVE.  Split out so that \c uintpow itself is
     //! NON-recursive and therefore INLINABLE -- clang will not inline a self-recursive function, and
     //! uintpow sits three deep in the collocation kernel's innermost loop (perf 2026-08-26: 7.3% of the
-    //! uncached GPW box walk, half of it in the @plt stub, i.e. a cross-DSO call per Cartesian factor).
+    //! uncached GPW box walk, half of it in the \@plt stub, i.e. a cross-DSO call per Cartesian factor).
     //! Associations are UNCHANGED from the original single function, so every value is bit-identical.
     inline double uintpow_tail(double x, unsigned int n)
     {

@@ -28,7 +28,7 @@ export namespace qchem::BasisSet::Gaussian
     //! \brief WHAT A BASIS FILE IS FOR, as the file itself states it (OpenWork "A basis file states its KIND", lane G 2026-11-21).
     //! Every shipped file says it in its preamble (before the first lone `!`, which the Gaussian94 reader skips) on ONE line:
     //!     KIND all-electron                    an orbital basis for every electron
-    //!     KIND pp-valence <pseudopotential set> an orbital basis for the valence electrons of that set (pseudopotentials.json name)
+    //!     KIND pp-valence `<pseudopotential set>` an orbital basis for the valence electrons of that set (pseudopotentials.json name)
     //!     KIND fit-coulomb | fit-exchange      an auxiliary (fitting) basis, never an orbital menu entry
     //! The property is the FILE's, so a front end (qchem.BasisMenu) and a run judge the file it reads, never a list kept beside it.
     //! A pp-valence file may also declare each block's q (`PP-PROVENANCE`, \c CheckPPProvenance); the two lines say different

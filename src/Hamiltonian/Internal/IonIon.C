@@ -42,8 +42,8 @@ template <class T> class IonIon
 {
 public:
     //! \copydoc HT_BlockOwner::BuildBlocks
-    //! ⚠ THE CONDITIONAL-BASE CASE.  On \c <dcmplx> this term carries BOTH caches (its own and the
-    //! real-block mixin's) and must prepare both; on \c <double> \c StaticRealBlockBase is \c NoRealBlock,
+    //! ⚠ THE CONDITIONAL-BASE CASE.  On `<dcmplx>` this term carries BOTH caches (its own and the
+    //! real-block mixin's) and must prepare both; on `<double>` \c StaticRealBlockBase is \c NoRealBlock,
     //! which has no slots and no such method -- so the second call is compiled out rather than guarded at
     //! run time.  The ambiguity that forces this override on the complex instantiation is the shared
     //! \c HT_BlockOwner base doing its job (see it).

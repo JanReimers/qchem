@@ -1,7 +1,6 @@
 // File: State/StateSink.C  The abstract faces an object saves itself through, and reads itself back from.
 //! \file State/StateSink.C
 //! \brief qchem.StateSink: \c StateSink (write) and \c StateSource (read), the abstract faces of a saved state; a FORMAT is a driver.
-//! \ingroup qcState
 
 //! \brief qchem.StateSink: where an object writes what it must keep (\c StateSink), and where it reads it back (\c StateSource).
 //! \ingroup qcState
@@ -14,6 +13,7 @@
 //! THE PATTERN is the run report's: the CALLER opens the scope (\c Open), the object writes ONE LEVEL IN and never chooses a path above
 //! its own.  Unlike the report the sink is an explicit argument, not a process global: a state file is an object its caller owns.
 //!
+//! \anchor StateSink_usage
 //! \par Usage: save
 //! \code
 //! import qchem.StateSink;
@@ -46,6 +46,8 @@ export namespace qchem
 //! \brief Where an object writes what it must keep.  Abstract and data-free: a format is a driver.
 //!
 //! A matrix goes on disk in C (row-major) order whatever Blaze's storage order, a complex one as the {r,i} compound (h5py: complex128).
+//!
+//! \ref StateSink_usage "Sample"
 class StateSink
 {
 public:
@@ -70,6 +72,8 @@ public:
 };
 
 //! \brief The matching read face.  Abstract and data-free.
+//!
+//! \ref StateSink_usage "Sample"
 class StateSource
 {
 public:

@@ -6,7 +6,7 @@ export import qchem.CMath;
 
 
 //-----------------------------------------------------------------------------
-/*! \class Vector3D vector3d.h oml/vector3d.h
+/*! \class Vector3D
   \brief Very light weight 3D %Vector class with lots of overloaded operators.
 
   Structure for real space three vectors.  Most algeabraic operators have

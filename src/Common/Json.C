@@ -1,5 +1,4 @@
 //! \file Common/Json.C
-//! \ingroup qcCommon
 //! \brief qchem.Json: nlohmann/json's header in exactly one BMI, and the names the project uses exported.
 module;
 #include <nlohmann/json.hpp>
@@ -10,6 +9,7 @@ module;
 //! Import this instead of including \c <nlohmann/json.hpp>.  The run report's alias \c qchem::report::json is \c nlohmann::ordered_json
 //! (keys keep insertion order).
 //!
+//! \anchor Json_usage
 //! \par Usage
 //! \code
 //! import qchem.Json;

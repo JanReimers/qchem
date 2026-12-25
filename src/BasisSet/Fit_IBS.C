@@ -29,8 +29,8 @@ template <class T, class TFit> class Orbital_DFT_IBS;
 //!
 //! BOTH axes are template parameters, and that is not redundancy (2026-08-24): \a U is the ORBITAL block's
 //! scalar and \a TFit the scalar of the fit axis it was built on, and doc/RealComplexPlan.md 3c-3 makes
-//! them differ -- a real TRIM block on a periodic run is \c Orbital_DFT_IBS<double,dcmplx>.  Keying on
-//! \a U alone (via \c Orbital_DFT_IBS<U>, i.e. \c <U,U>) would silently exclude exactly that block, which
+//! them differ -- a real TRIM block on a periodic run is `Orbital_DFT_IBS<double,dcmplx>`.  Keying on
+//! \a U alone (via `Orbital_DFT_IBS<U>`, i.e. `<U,U>`) would silently exclude exactly that block, which
 //! is the one case this face exists to serve.
 //!
 //! The argument is the DFT face, not \c Orbital_1E_IBS: a 3-centre overlap against a fit basis is a
@@ -70,7 +70,7 @@ class FIT_CD_NonOrtho
 {
 public:
     
-    virtual rvec_t Charge() const=0; //!< \copydoc BasisSet::FIT_SF_ABS::Charge 
+    virtual rvec_t Charge() const=0; //!< \brief \f$\langle f_a|1\rangle\f$ -- the integral of each fit function (its charge), what the charge constraint sums.
     //! Coulomb metric <f_a|1/r12|f_b>, cached.  The cached tables on this face return an OWNING read-only value
     //! (V-CACHED-TABLE-RETURN): a caching realization shares its table (one refcount), a direct one hands over a fresh one.  It
     //! cannot dangle, so no lifetimebound; \c .Ref() is the \c const M& for a Blaze expression.
@@ -136,7 +136,7 @@ public:
     const PairProjection<T>& Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const override;
 
     
-    virtual vec_t<T> Charge() const=0; //!< \copydoc BasisSet::FIT_SF_ABS::Charge 
+    virtual vec_t<T> Charge() const=0; //!< \brief \f$\langle f_a|1\rangle\f$ -- the integral of each fit function over the box or cell.
 
     // GONE 2026-08-24 (user): Symmetrize / SymmetrizeSpin.  "These look like functions that need access to
     // Fit_IBS's internal (none of your business) integration mesh.  They do not belong in a fit basis set

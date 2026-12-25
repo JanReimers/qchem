@@ -147,6 +147,7 @@ public:
     //  <i|j> build exists now, and the 1E mixin's override dominates the shared virtual base's.)
 
     //! \brief Primary constructor: the Bloch symmetry IS the k-label (\f$k=\f$ Symmetry::Lattice_3D::Getk).
+    //! \param cache  the parent basis's integral cache, shared by its blocks.
     //! \param cell  the direct lattice (its atoms carry the Gaussian centres; source of the cell geometry).
     //! \param irrep the Bloch irrep (a BlochQN); this increment requires \f$k=\Gamma\f$.
     //! \param mol   the molecular Gaussian orbital basis built over \a cell's atoms (kept alive by the evaluator).
@@ -154,14 +155,19 @@ public:
     //!              ladder (GridOwnershipDesign S4c step 3): every collocation reads the ladder its fit carries.
     //! \param images  the lattice-image MODE (see \c CellImages; default \c Periodic).
     //! \param meshMaker  (every ctor) builds the separable PP's fallback quadrature over \a cell: DEMANDED, never null (V-MESH-FACTORY §4.4).
+    //! \param screener  the run's collocation screener (\c GPWParams::screener): DEMANDED.
+    //! \param streamFold  the T3 stream fold (an imposed Γ-only run's, from the factory); null = free.
+    //! \param group  the imposed density group the T1 {G}-star fold asks (null = {E}).
+    //! \param tol  the typed numerical tolerances (D-ENV step 5).
+    //! \param longStore  the point's shared V_loc long matrices (\c GPWParams::longStore); null = own.
     tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
             std::shared_ptr<const Real_BS> mol, GpwFallbackRaster fallback,
-            std::shared_ptr<const LatticeScreener> screener,              //!< the run's collocation screener (\c GPWParams::screener): DEMANDED
-            std::shared_ptr<const StreamFold> streamFold,                 //!< the T3 stream fold (an imposed Γ-only run's, from the factory); null = free
+            std::shared_ptr<const LatticeScreener> screener,
+            std::shared_ptr<const StreamFold> streamFold,
             CellImages images = CellImages::Periodic,
-            std::shared_ptr<const Symmetry::StarGroup> group = nullptr,   //!< the imposed density group the T1 {G}-star fold asks (null = {E})
-            const GPWTolerances& tol = {},                                //!< the typed numerical tolerances (D-ENV step 5)
-            std::shared_ptr<LocalPPLongStore> longStore = nullptr);       //!< the point's shared V_loc long matrices (\c GPWParams::longStore); null = own
+            std::shared_ptr<const Symmetry::StarGroup> group = nullptr,
+            const GPWTolerances& tol = {},
+            std::shared_ptr<LocalPPLongStore> longStore = nullptr);
 
     //! \brief A block built BARE (the unit tests): its fallback raster's registry \a grids, and the default (D-aware) collocation screener at \a tol's floor (\c MakeLatticeScreener).  No imposed ops.  The block
     //! has no grid (S4c step 3): a caller that collocates builds the point's ladder (\c MakeRasterLadder, the same \a grids and settings) and

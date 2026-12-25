@@ -41,9 +41,15 @@ class LAPW_IBS
     , public         Symmetry::IdentityRepresentation<dcmplx>   // identity at E only: no imposition client (S3)
 {
 public:
-    //! \param Ecut interstitial plane-wave cutoff; \param Rmt muffin-tin radius; \param lmax angular
-    //! cutoff; \param Elin linearization energy E_l for the radial functions u_l, udot_l; \param Znuc
-    //! nuclear charge of the (single, origin) atom -- muffin-tin potential V=-Znuc/r inside the sphere,
+    //! \param cache the parent basis's integral cache, shared by its blocks.
+    //! \param recip the reciprocal lattice.
+    //! \param N Brillouin-zone grid divisions.
+    //! \param kIndex integer k-label: \f$k=kIndex/N\f$.
+    //! \param Ecut interstitial plane-wave cutoff.
+    //! \param Rmt muffin-tin radius.
+    //! \param lmax angular cutoff.
+    //! \param Elin linearization energy E_l for the radial functions u_l, udot_l.
+    //! \param Znuc nuclear charge of the (single, origin) atom -- muffin-tin potential V=-Znuc/r inside the sphere,
     //! V=0 in the interstitial.  Znuc=0 is the empty lattice (free radial functions, analytic Bessel).
     //! In an augmented method the potential defines the basis, so Znuc is fixed at construction.
     LAPW_IBS(const std::shared_ptr<BasisCache>& cache, const ReciprocalLattice& recip, const ivec3_t& N, const ivec3_t& kIndex,

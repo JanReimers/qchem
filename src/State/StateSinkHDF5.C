@@ -1,12 +1,12 @@
 // File: State/StateSinkHDF5.C  The HDF5 driver of qchem.StateSink: the saved-state file.
 //! \file State/StateSinkHDF5.C
 //! \brief qchem.StateSink.HDF5: \c H5StateSink / \c H5StateSource, the HDF5 driver of the \c StateSink faces (the saved-state file).
-//! \ingroup qcState
 
 //! \brief qchem.StateSink.HDF5: the HDF5 driver of \c StateSink / \c StateSource.  A scope is an HDF5 group, a dataset a dataset, an
 //! attribute an attribute; a matrix goes on disk in C (row-major) order, a complex one as the {r,i} compound, so h5py reads it as written.
 //! \ingroup qcState
 //!
+//! \anchor StateSinkHDF5_usage
 //! \par Usage
 //! \code
 //! import qchem.StateSink.HDF5;
@@ -29,6 +29,8 @@ export namespace qchem
 {
 
 //! \brief A scope of an HDF5 file being written.  The file closes when the root sink and every scope opened from it are gone.
+//!
+//! \ref StateSinkHDF5_usage "Sample"
 class H5StateSink : public virtual StateSink
 {
 public:
@@ -54,6 +56,8 @@ private:
 };
 
 //! \brief A scope of an HDF5 file being read.
+//!
+//! \ref StateSinkHDF5_usage "Sample"
 class H5StateSource : public virtual StateSource
 {
 public:

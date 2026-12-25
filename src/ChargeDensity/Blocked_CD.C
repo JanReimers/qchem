@@ -123,7 +123,8 @@ public:
     virtual double DM_ContractBlocks(const tBlockedMatrix<T>&) const override;   // sum over irrep blocks
     virtual rvec3vec_t DM_Pullback(const tStatic_PC<T>*, const Structure* st) const override;   // sum over irrep blocks (§13.2)
     virtual rmat3d_t   DM_Virial  (const tStatic_VC<T>*, const Structure* st) const override;   // sum over irrep blocks (CellHalf_Design §5)
-    //! \copydoc tDM_CD::ProjectOnto
+    //! \brief The projection of the whole density onto a fit basis.
+    //!
     //! ALL BLOCKS SUMMED -- for a polarized composite \f$\rho=\rho_\uparrow+\rho_\downarrow\f$, the total a
     //! spin-agnostic consumer wants.  The SPIN-RESOLVED consumer does not come here: it asks each CHANNEL.
     virtual Projections Project(const BasisSet::PairProjector<double>&) const override;   //!< sum of the blocks' projections

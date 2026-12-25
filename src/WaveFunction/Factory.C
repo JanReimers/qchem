@@ -14,16 +14,20 @@ export import qchem.ChargeDensity.Factory;   // DensityMaker: the facade builds 
 
 export namespace qchem::WaveFunction
 {
-    // Templated on the matrix element type T (rX/cX); T is deduced from the arguments, so existing
-    // <double> callers are unchanged.  Builds an (un)polarized WF for double; the dcmplx plane-wave
-    // path is always unpolarized.  \a frames: the RUN's solvers on \a bs, one per spatial block, under the run's ortho choice: the
-    // caller builds and owns them (user ruling Q4 2026-12-14, "calculation builds it and owns it") and they must outlive the wave function.
+    //! \brief Build the wave function for a run, polarized or not as \a h's spin group says.  \a T, the matrix element type, is deduced.
+    //! \param h the Hamiltonian.
+    //! \param bs the orbital basis.
+    //! \param ec the electron configuration.
+    //! \param acc the SCF accelerator.
+    //! \param maker the run's density maker (its setup's resolved rho route; group E).
+    //! \param frames the RUN's solvers on \a bs, one per spatial block, under the run's ortho choice: the caller builds and owns them
+    //!        (user ruling Q4 2026-12-14, "calculation builds it and owns it") and they must outlive the wave function.
     template <class T> tSCFWaveFunction<T>* Factory(
             const qchem::Hamiltonian::tHamiltonian<T>*,
             const tbs_t<T>* bs,
             const ElectronConfiguration* ec,
             SCFAccelerators::SCFAccelerator* acc,
-            const ChargeDensity::DensityMaker& maker,   //!< the run's density maker (its setup's resolved rho route; group E)
+            const ChargeDensity::DensityMaker& maker,
             const Blocked_LASolver& frames
         );
 }

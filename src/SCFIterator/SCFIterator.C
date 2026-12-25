@@ -391,25 +391,32 @@ private:
     typedef qchem::WaveFunction::tSCFWaveFunction<T> scfwf_t;
     typedef qchem::SCFAccelerators::SCFAccelerator acc_t;   // NON-template manager (RealComplexPlan §6)
 public:
-    // The seed density is chosen by strategy (see ChargeDensity::SeedStrategy): Default resolves to the
-    // molecular CoreGuess.  \a st (the structure) is needed only by the SAD seed (atom Z + positions); null is
-    // fine otherwise.  MOLECULAR only: the solid lineage resolves its strategy against the cell it demands.
-    // \a wf: the wave function, BUILT BY THE CALLER (\c WaveFunction::Factory, on THIS iterator's \a bs, \a ec, Hamiltonian and
-    // accelerator, with the run's density maker and its orthogonalisation / band choices) and OWNED here from now on.  The iterator never
-    // holds the density maker (D-MUTABLE-STATICS-RUNPOLICY group E, controller 2026-11-23): only a strategy-seeded iterator is handed one,
-    // \a seedMaker, to make the seed's block density.
-    // \a seedMesh: the mesh a SAD seed integrates itself on (the RUN's resolved mesh, which the facade states, lane A 2026-11-10).
-    // \a seedMeshMaker: builds the SAD seed's mesh (at \a seedMesh) over \a st's geometry point (V-MESH-FACTORY §4.3); demanded, never null.
-    // \a seedSibling: the SAD bootstrap's density-model sibling (\c seed_sibling_t), the caller's, on the run's mesh too: a hidden
-    // default mesh here was the 12-direction Lebedev rule, an icosahedron with no C4 axis, which split O2's pi_g by 13 mHa at the seed,
-    // and a stated Shared fill then converged to the broken state 0.25 Ha below the shared one.  Called only when the seed needs it.
+    //! \brief A run seeded by STRATEGY (\c ChargeDensity::SeedStrategy; \c Default resolves to the molecular CoreGuess).  MOLECULAR only:
+    //! the solid lineage resolves its strategy against the cell it demands.
+    //! \param bs the orbital basis.
+    //! \param ec the electron configuration.
+    //! \param H the Hamiltonian.
+    //! \param acc the SCF accelerator.
+    //! \param wf the wave function, BUILT BY THE CALLER (\c WaveFunction::Factory, on THIS iterator's \a bs, \a ec, Hamiltonian and
+    //!        accelerator, with the run's density maker and its orthogonalisation / band choices) and OWNED here from now on.
+    //! \param seedMaker makes the seed's block density.  The iterator never holds a density maker (D-MUTABLE-STATICS-RUNPOLICY group E,
+    //!        controller 2026-11-23): only a strategy-seeded one is handed it.
+    //! \param seed the strategy.
+    //! \param st the structure, needed only by the SAD seed (atom Z + positions); null is fine otherwise.
+    //! \param seedMesh the mesh a SAD seed integrates itself on (the RUN's resolved mesh, which the facade states, lane A 2026-11-10).
+    //! \param seedMeshMaker builds that mesh over \a st's geometry point (V-MESH-FACTORY §4.3); demanded, never null.
+    //! \param seedKey the seed library's key: per Z, the pseudopotential q of the run's pseudo-atom (none all-electron).
+    //! \param seedSibling the SAD bootstrap's density-model sibling (\c seed_sibling_t), the caller's, on the run's mesh too: a hidden
+    //!        default mesh here was the 12-direction Lebedev rule, an icosahedron with no C4 axis, which split O2's pi_g by 13 mHa at the
+    //!        seed, and a stated Shared fill then converged to the broken state 0.25 Ha below the shared one.  Called only when the seed
+    //!        needs it.
     tSCFIterator(const tbs_t<T>*, const ElectronConfiguration*, ham_t*,acc_t*, std::unique_ptr<scfwf_t> wf,
                  const ChargeDensity::DensityMaker& seedMaker,
                  ChargeDensity::SeedStrategy seed,
                  const Structure* st,
                  const qcMesh::MeshParams& seedMesh,
                  std::shared_ptr<const qcMesh::MeshMaker> seedMeshMaker,
-                 const ChargeDensity::SeedKey& seedKey,   //!< the seed library's key: per Z, the pseudopotential q of the run's pseudo-atom (none all-electron)
+                 const ChargeDensity::SeedKey& seedKey,
                  seed_sibling_t seedSibling)
         requires std::is_same_v<T,double>;
     //! Grid-continuation / explicit-seed ctor (doc/GPWPlan §0e): seed the SCF from a PRE-BUILT density

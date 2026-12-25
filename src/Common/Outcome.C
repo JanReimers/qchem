@@ -1,7 +1,26 @@
 //! \file Common/Outcome.C
-//! \ingroup qcCommon
 //! \brief The project's vocabulary type for a call that can LEGITIMATELY fail.
+
+//! \brief qchem.Outcome: \c Outcome<T,E>, the value of a call that can legitimately fail, a T or the reason E.
+//! \ingroup qcCommon
 //!
+//! \anchor Outcome_usage
+//! \par Usage
+//! \code
+//! import qchem.Outcome;
+//! using R = qchem::Outcome<double, std::string>;
+//! R Dispersion(const Geometry& g)
+//! {
+//!     if (g.Z.empty()) return R::Fail("Dispersion: the geometry has no atoms");
+//!     return R::Ok(sum);
+//! }
+//! // The caller must act on it:
+//! auto e = Dispersion(g);
+//! if (!e) return Refuse(e.Error());        // operator bool == IsOk()
+//! double ed3 = e.Value();                  // Value() on a failed Outcome THROWS, in every build
+//! \endcode
+//!
+//! \par Design
 //! THE RULE THIS ENCODES (user, 2026-08-25; doc/OpenWork.md N1).  Two different things get confused under
 //! the word "error", and they want opposite treatments:
 //!
@@ -24,24 +43,6 @@
 //! forget, because the accessor is not reachable without the proof.  Outcome carries the WHY of the
 //! transition; the proof type carries the capability.  (CLAUDE.md: give capabilities only to types that
 //! have them.)
-
-//! \brief qchem.Outcome: \c Outcome<T,E>, the value of a call that can legitimately fail, a T or the reason E.
-//! \ingroup qcCommon
-//!
-//! \par Usage
-//! \code
-//! import qchem.Outcome;
-//! using R = qchem::Outcome<double, std::string>;
-//! R Dispersion(const Geometry& g)
-//! {
-//!     if (g.Z.empty()) return R::Fail("Dispersion: the geometry has no atoms");
-//!     return R::Ok(sum);
-//! }
-//! // The caller must act on it:
-//! auto e = Dispersion(g);
-//! if (!e) return Refuse(e.Error());        // operator bool == IsOk()
-//! double ed3 = e.Value();                  // Value() on a failed Outcome THROWS, in every build
-//! \endcode
 export module qchem.Outcome;
 import std.compat;
 
@@ -53,6 +54,8 @@ export namespace qchem
 //! Build with the named factories (never a converting constructor -- \c Outcome<double,double> would be
 //! ambiguous, and the ambiguity would be silent).  \c [[nodiscard]] on the type, so DROPPING an Outcome is
 //! a compile-time warning at every call site, which is the cheap half of "you must look at this".
+//!
+//! \ref Outcome_usage "Sample"
 template <class T, class E> class [[nodiscard]] Outcome
 {
 public:
@@ -67,7 +70,7 @@ public:
     //! Same as \c IsOk, for `if (auto r=Make())`.
     explicit operator bool() const {return IsOk();}
 
-    //! The value.  THROWS (not asserts -- see the header) when this Outcome is a failure, so the check
+    //! The value.  THROWS (not asserts -- the module page says why) when this Outcome is a failure, so the check
     //! cannot be skipped by building with NDEBUG.
     const T& Value() const
     {

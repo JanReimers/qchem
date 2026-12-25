@@ -5,34 +5,9 @@ module;
 module qchem.PeriodicTable;
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
-import qchem.FormatGuard;   // FormatGuard
 
 namespace qchem
 {
-
-
-std::ostream& operator<<(std::ostream& os, const OrbitalRecordSaito& o)
-{
-    qchem::FormatGuard keep(os);
-    os << std::fixed;
-    os << "    " << o.Symbol << " " << std::setw(14) << std::setprecision(11) << o.Energy_HF;
-    os << std::fixed;
-    for (auto r:o.r_moments)
-        os << " " << std::setw(11) << std::setprecision(6) << r;
-    return os;
-}
-
-std::ostream& operator<<(std::ostream& os, const ElementRecordSaito& e)
-{
-    qchem::FormatGuard keep(os);
-    os << e.Symbol << "(" << e.Z << ") " << e.ValConfigString << " " << e.Term
-    << " E_HF=" << std::setw(14) << std::setprecision(6) << e.Energy_HF
-    << " E_DHF=" << std::setw(14) << std::setprecision(6) << e.Energy_DHF
-    << " NUnpaired=" << e.NUnpaired << std::endl;
-    // for (auto o:e.Orbitals)
-    //     os << o << std::endl;
-    return os;
-}
 
 // THE FORMAT READERS (OOD-SOLID V-JSON-AT-THE-EDGE remainder, lane B 2026-12-03): the records are plain data in the interface; only this
 // file knows the json layout of saito.json, so the interface no longer imports qchem.Json (every importer paid its BMI).
@@ -111,7 +86,7 @@ static ElementRecordSaito ReadElement(nlohmann::json& j)
 }
 
 
-PeriodicTableSaito::PeriodicTableSaito()
+PeriodicTable::PeriodicTable()
 {
     // Read in Saito HF data.
     {
@@ -183,31 +158,31 @@ PeriodicTableSaito::PeriodicTableSaito()
 
 }
 
-const PeriodicTableSaito& thePeriodicTable()
+const PeriodicTable& thePeriodicTable()
 {
-    static const PeriodicTableSaito theTable;   // loaded once, on first use
+    static const PeriodicTable theTable;   // loaded once, on first use
     return theTable;
 }
 
 // THE ACCESSORS (bodies out of the interface, module review of qcCommon: a body edit rewrote the BMI every importer reads).
-const ElementRecordSaito& PeriodicTableSaito::get(size_t Z) const
+const ElementRecordSaito& PeriodicTable::get(size_t Z) const
 {
     if (Z<1 || Z>elements.size())
         throw std::out_of_range("PeriodicTable: Z="+std::to_string(Z)+" is not an element of the table (1.."
                                 +std::to_string(elements.size())+"; GetZ gives 0 for an unknown symbol)");
     return elements[Z-1];
 }
-std::string        PeriodicTableSaito::GetSymbol              (size_t Z) const {return get(Z).Symbol;}
-size_t             PeriodicTableSaito::GetNumElements         ()         const {return elements.size();}
-double             PeriodicTableSaito::GetEnergyHF            (size_t Z) const {return get(Z).Energy_HF;}
-double             PeriodicTableSaito::GetEnergyDFT           (size_t Z) const {return get(Z).Energy_DFT;}
-double             PeriodicTableSaito::GetEnergyDHF           (size_t Z) const {return get(Z).Energy_DHF;}
-double             PeriodicTableSaito::GetNumUnpairedElectrons(size_t Z) const {return get(Z).NUnpaired;}
-int                PeriodicTableSaito::GetMaxL                (size_t Z) const {return get(Z).MaxL;}
-const size_t*      PeriodicTableSaito::GetValanceConfiguration(size_t Z) const {return &(get(Z).ValConfig[0]);}
-const std::string& PeriodicTableSaito::GetFirstCationConfiguration(size_t Z) const {return get(Z).FirstCationConfig;}
+std::string        PeriodicTable::GetSymbol              (size_t Z) const {return get(Z).Symbol;}
+size_t             PeriodicTable::GetNumElements         ()         const {return elements.size();}
+double             PeriodicTable::GetEnergyHF            (size_t Z) const {return get(Z).Energy_HF;}
+double             PeriodicTable::GetEnergyDFT           (size_t Z) const {return get(Z).Energy_DFT;}
+double             PeriodicTable::GetEnergyDHF           (size_t Z) const {return get(Z).Energy_DHF;}
+double             PeriodicTable::GetNumUnpairedElectrons(size_t Z) const {return get(Z).NUnpaired;}
+int                PeriodicTable::GetMaxL                (size_t Z) const {return get(Z).MaxL;}
+const size_t*      PeriodicTable::GetValanceConfiguration(size_t Z) const {return &(get(Z).ValConfig[0]);}
+const std::string& PeriodicTable::GetFirstCationConfiguration(size_t Z) const {return get(Z).FirstCationConfig;}
 
-size_t PeriodicTableSaito::GetZ(const std::string& symbol) const
+size_t PeriodicTable::GetZ(const std::string& symbol) const
 {
     for (size_t i=0; i<elements.size(); i++)
         if (elements[i].Symbol==symbol) return i+1;   // Z = index+1
@@ -245,7 +220,7 @@ namespace
     const size_t nSlaterAlpha = sizeof(theSlaterAlpha)/sizeof(theSlaterAlpha[0]);
 }
 
-double PeriodicTableSaito::GetSlaterAlpha(size_t Z) const
+double PeriodicTable::GetSlaterAlpha(size_t Z) const
 {
     if (Z==0) throw std::out_of_range("PeriodicTable::GetSlaterAlpha: Z=0 is not an element (GetZ gives 0 for an unknown symbol)");
     double ret = (Z<nSlaterAlpha) ? theSlaterAlpha[Z] : 0.0;
@@ -277,13 +252,13 @@ namespace
     const size_t nPaulingEN = sizeof(thePaulingEN)/sizeof(thePaulingEN[0]);
 }
 
-std::optional<double> PeriodicTableSaito::GetBraggSlaterRadius(size_t Z) const
+std::optional<double> PeriodicTable::GetBraggSlaterRadius(size_t Z) const
 {
     if (Z==0 || Z>=braggSlater.size() || braggSlater[Z]==0.0) return std::nullopt;
     return braggSlater[Z];
 }
 
-double PeriodicTableSaito::GetElectronegativity(size_t Z) const
+double PeriodicTable::GetElectronegativity(size_t Z) const
 {
     if (Z==0) throw std::out_of_range("PeriodicTable::GetElectronegativity: Z=0 is not an element (GetZ gives 0 for an unknown symbol)");
     return (Z<nPaulingEN) ? thePaulingEN[Z] : 0.0;   // 0.0 = un-tabulated / noble gas (no ion)

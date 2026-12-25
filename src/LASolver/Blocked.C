@@ -101,7 +101,7 @@ private:
 //! block writes only its own slot and the record is filled in block order afterwards, so the answer is BIT-IDENTICAL for any thread
 //! count.  A block of the matrix with no spatial block here, a size that differs from it, or a scalar that differs from it THROWS.
 //!
-//! Its own per-block clients (a frame on one block) read a block's solver with \c Of<U>(Γ); a scalar mismatch THROWS.  Move-only: the
+//! Its own per-block clients (a frame on one block) read a block's solver with `Of<U>(Γ)`; a scalar mismatch THROWS.  Move-only: the
 //! run owns it (ruling Q4), and clients borrow it by reference.
 class Blocked_LASolver
 {

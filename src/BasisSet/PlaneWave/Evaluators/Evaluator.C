@@ -253,7 +253,7 @@ public:
     //! \c G_RasterTransform face's quadrature.  Algebraically \c qcMesh::Integrate over \c Mesh(); kept as
     //! this summation order because the periodic energies are pinned to 10 digits against it.
     double   Integral   (const rvec_t& f) const override        {return itsGrid->Integral(f);}
-    //! \brief Announce THIS grid into the run report as \c <role>, one level into the caller's context -- \f$N\f$, total points, and
+    //! \brief Announce THIS grid into the run report as `<role>`, one level into the caller's context -- \f$N\f$, total points, and
     //! the real-space spacing \f$\Delta r_i=|a_i|/N_i\f$ (a.u.).  Called by the OWNING fit basis at ITS construction with the role its
     //! factory knows ("vxcFitGrid" / "densityFit") -- providers self-report; no external trigger (user ruling 2026-08-16).  Non-virtual:
     //! reporting is the owning fit's own act, not a G_FieldEvaluator capability.  The cell does the formatting (UnitCell is the one owner).

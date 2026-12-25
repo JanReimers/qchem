@@ -88,6 +88,7 @@ public:
     //! \brief Primary constructor: the Bloch symmetry IS the k-label (mirrors the atom IBSs, which take
     //! an abstract \c sym_t and pry out their quantum number).  The crystal momentum is read from the
     //! irrep via Symmetry::Getk; the basis owns no copy of the BZ grid.
+    //! \param cache   the parent basis's integral cache, shared by its blocks.
     //! \param recip   the reciprocal lattice (its UnitCell matrix is \f$B=2\pi A^{-\top}\f$).
     //! \param irrep   the Bloch irrep (a BlochQN); \f$k\f$ = Symmetry::Lattice_3D::Getk(irrep).
     //! \param Ecut    plane-wave energy cutoff (Hartree): keep \f$G\f$ with \f$\tfrac12|k+G|^2<E_{cut}\f$.
@@ -95,8 +96,11 @@ public:
 
     //! \brief Convenience constructor for tests/callers that work directly in BZ-grid indices: builds
     //! the Bloch irrep \c BlochFactory(N,kIndex) and delegates to the primary constructor above.
+    //! \param cache   the parent basis's integral cache, shared by its blocks.
+    //! \param recip   the reciprocal lattice.
     //! \param N       Brillouin-zone grid divisions (context for the integer k-label).
     //! \param kIndex  integer k-label; the fractional crystal momentum is \f$k = kIndex/N\f$.
+    //! \param Ecut    plane-wave energy cutoff (Hartree).
     PlaneWave_IBS(const std::shared_ptr<BasisCache>& cache, const ReciprocalLattice& recip, const ivec3_t& N,
                   const ivec3_t& kIndex, double Ecut);
 

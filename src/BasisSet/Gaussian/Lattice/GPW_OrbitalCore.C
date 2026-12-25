@@ -51,7 +51,8 @@ public:
     using Channels=std::map<int,chmat_t>;   //!< one Hermitian matrix per KB projector channel l
     //! \param mol the molecular Gaussian basis (its single orbital block carries the functions; owned for lifetime).
     //! \param cell the direct cell (its geometry enters every lattice sum).
-    //! \param k the block's fractional k; \a kIsReal the irrep's exact TRIM fact (its Bloch phases are then exactly ±1).
+    //! \param k the block's fractional k.
+    //! \param kIsReal the irrep's exact TRIM fact (its Bloch phases are then exactly ±1).
     //! \param homeOnly the finite-molecule MODE (no images: the molecular basis's own tables).
     //! THROWS when \a mol has no single Gaussian orbital block with the periodic-1E capability.
     GPW_OrbitalCore(std::shared_ptr<const Real_BS> mol, const UnitCell& cell, const rvec3_t& k, bool kIsReal, bool homeOnly);

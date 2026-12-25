@@ -49,7 +49,7 @@ export import qchem.Types;
 export import qchem.Projections;  // ΔG_Map, its field algebra, and the one-of-N record (moved there, V-ONE-OF-N 2/4)
 export import qchem.Mesh.Integrator;   // MatrixForward<T>/MatrixAdjoint<T> -- the two halves the raw pair realises
 import qchem.Structure;   // applyAdjointPullback: the atoms a pullback is taken in
-export import qchem.BasisSet.IrrepFoldRecord;   // IrrepFold: the orbital block's fold record, carried by \ref fold
+export import qchem.BasisSet.IrrepFoldRecord;   // IrrepFold: the orbital block's fold record, carried by \c fold
 import qchem.Blaze;    // rvec_t, hmat_t<T> + complex/double arithmetic
 
 export namespace qchem {
@@ -106,30 +106,30 @@ template <class T> struct PairProjection
     std::function<ΔG_Map(const hmat_t<T>& D)> apply;
     //! \name THE k-FOLD (lane A 2026-11-22; user ruling "I agree A": the whole density collocates itself)
     //! Several Bloch blocks of ONE lattice basis on ONE raster ladder collocate the SAME pair products; only each block's coefficient
-    //! \f$\mathrm{Re}[D^k_{ij}e^{-ik\cdot R}]\f$ differs.  \ref applyFolded is \ref apply for the SUM of such blocks' densities in one box
-    //! walk; \ref fold is the orbital block's own fold RECORD (qchem.BasisSet.IrrepFoldRecord): its \c FoldDomain says which blocks may
+    //! \f$\mathrm{Re}[D^k_{ij}e^{-ik\cdot R}]\f$ differs.  \c applyFolded is \c apply for the SUM of such blocks' densities in one box
+    //! walk; \c fold is the orbital block's own fold RECORD (qchem.BasisSet.IrrepFoldRecord): its \c FoldDomain says which blocks may
     //! join one (equal and non-zero: the same lattice basis and ladder), its \c FoldTransform the block's Bloch phase, which the fold reads
-    //! per term.  The block that builds the projection sets \ref fold to itself, beside the folded closures (no cast; lane B 2026-12-19,
+    //! per term.  The block that builds the projection sets \c fold to itself, beside the folded closures (no cast; lane B 2026-12-19,
     //! V-ONE-FOLD (i): it replaced copies of the same two facts); null otherwise, and a projector then contracts block by block through
-    //! \ref apply.
+    //! \c apply.
     //!@{
     const BasisSet::IrrepFold* fold=nullptr;   //!< the orbital block's fold record (not owned; read only while its block is in use)
     //! My block's fold domain; {0,0} (folds with nothing) when no record is carried.
     std::array<uint64_t,2> FoldDomain() const {return fold ? fold->FoldDomain() : std::array<uint64_t,2>{0,0};}
     //! The forward of \f$\sum_b\rho[D_b]\f$ for terms (D_b, block b's projection), every block in MY fold domain (\ref FoldDomain): one collocation.
     std::function<ΔG_Map(const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms)> applyFolded;
-    //! The RAW-raster twin of \ref applyFolded (\ref applyRaw for the summed blocks).
+    //! The RAW-raster twin of \c applyFolded (\c applyRaw for the summed blocks).
     std::function<rvec_t(const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms)> applyRawFolded;
     //!@}
     //! \name THE SHARED COLLOCATION (lane G option A step 2, controller ruling 2026-12-06)
-    //! A ladder basis's \ref apply and \ref applyRaw are two finishes of ONE collocation of D on its rasters: \ref applyLevels returns it
+    //! A ladder basis's \c apply and \c applyRaw are two finishes of ONE collocation of D on its rasters: \c applyLevels returns it
     //! (\c LevelFields, which carries its own \c LevelFinish), so the level projector a density keeps (\c PairProjector::Stage) collocates
     //! once for both.  Set by a basis that collocates on a ladder (GPW); empty otherwise.
     //!@{
     std::function<LevelFields(const hmat_t<T>& D)> applyLevels;
     std::function<LevelFields(const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms)> applyLevelsFolded;
     //!@}
-    //! MATRIX-FREE BACKWARD -- the ADJOINT of \ref apply: assemble the KS matrix \f$\langle i|f|j\rangle=\sum_k
+    //! MATRIX-FREE BACKWARD -- the ADJOINT of \c apply: assemble the KS matrix \f$\langle i|f|j\rangle=\sum_k
     //! f(G_k)\,W_k(i,j)\f$ from a fitted G-space field \a f (\f$v_{xc}\f$ or \f$V_H\f$).  For a plane-wave basis
     //! this is the Fourier lookup \f$f(m_i-m_j)\f$; for GPW the analytic integrate-back on the fit grid's
     //! REL_CUTOFF ladder.  On \c Overlap3C the overlap-metric adjoint; on a periodic \c Repulsion3C the COULOMB one,
@@ -137,13 +137,13 @@ template <class T> struct PairProjection
     //! carries the fit grid -- so the KS matrix is 100% consistent with the density that fit basis collocated.
     //! Empty until a basis sets it (forward-only contexts leave it empty).
     std::function<hmat_t<T>(const std::function<T(const ivec3_t&)>& f)> applyAdjoint;
-    //! THE DERIVATIVE of \ref applyAdjoint, beside it (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval of derivative
+    //! THE DERIVATIVE of \c applyAdjoint, beside it (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval of derivative
     //! realizations): \f$G_A=\partial_{R_A}\mathrm{Re}\,\mathrm{Tr}(D\,\mathrm{applyAdjoint}(f))\f$ at FIXED \a f and FIXED Hermitian \a D,
     //! the orbitals' atoms moving (the fit functions do not: a plane wave has no centre), one entry per site of the structure.  So
     //! a Hartree or XC term whose matrix is \c applyAdjoint(f) with \f$f=\delta E/\delta\tilde\rho\f$ gets its fixed-D force from it.
-    //! Set with \ref applyAdjoint by a basis that can differentiate its own gather (GPW); empty otherwise.
+    //! Set with \c applyAdjoint by a basis that can differentiate its own gather (GPW); empty otherwise.
     std::function<rvec3vec_t(const std::function<T(const ivec3_t&)>& f, const hmat_t<T>& D, const Structure* st)> applyAdjointPullback;
-    //! THE STRAIN DERIVATIVE of \ref applyAdjoint, beside its pullback (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10):
+    //! THE STRAIN DERIVATIVE of \c applyAdjoint, beside its pullback (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10):
     //! its ORBITAL SIDE, \f$V_{ab}=\partial\,\mathrm{Re}\,\mathrm{Tr}(D^\dagger\,\mathrm{applyAdjoint}(f))/\partial\varepsilon_{ab}\f$ under the
     //! homogeneous strain at FIXED \a f and \a D with the fit functions, the tensor's kernel and \f$\Omega\f$ HELD -- only the orbital
     //! pair products' Fourier COUNTS \f$N_G=\Omega\,\langle G|\rho_D\rangle\f$ move, as the orbitals do (their centres strained, their
@@ -151,7 +151,7 @@ template <class T> struct PairProjection
     //! coefficients alone; the two add to the whole fixed-D strain derivative.  A plane-wave block's counts are fixed by its G
     //! indices (the frozen rule), so its realization is an EXACT ZERO; GPW's is the jet walk's channel A + B, not built (empty).
     std::function<rmat3d_t(const std::function<T(const ivec3_t&)>& f, const hmat_t<T>& D, const Structure* st)> applyAdjointVirial;
-    //! THE k-FOLDS of \ref applyAdjointPullback and \ref applyAdjointVirial (user ruling 2026-11-22 "yes"): their SUM over terms (D_b,
+    //! THE k-FOLDS of \c applyAdjointPullback and \c applyAdjointVirial (user ruling 2026-11-22 "yes"): their SUM over terms (D_b,
     //! block b's projection), every block in MY fold domain (\ref FoldDomain), in one real-space walk.  Set beside them by a basis that folds (GPW).
     std::function<rvec3vec_t(const std::function<T(const ivec3_t&)>& f, const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms,
                              const Structure* st)> applyAdjointPullbackFolded;
@@ -160,26 +160,26 @@ template <class T> struct PairProjection
     //! \brief RAW-RASTER forward (doc/GPWPlan 0.5(f2)): \f$\rho_{DM}(r)\f$ on the tensor's integration
     //! raster -- the D-weighted collocated level densities combined SPECTRALLY (zero-pad, no ball
     //! restriction anywhere), the finest level kept raw.  Because \f$D\f$ is PSD, \f$\rho_{DM}=\phi^T D\phi
-    //! \ge 0\f$ pointwise to screening precision -- unlike the ball-projected \ref apply whose Gibbs lobes go
+    //! \ge 0\f$ pointwise to screening precision -- unlike the ball-projected \c apply whose Gibbs lobes go
     //! negative on sharp products (the XC \f$\rho>0\f$-guard collapse; the C=8 grid-calibration driver).
     //! Empty unless the producing basis has a real-space collocation engine (GPW sets it; plane waves have no
-    //! raw representation and leave it empty -- consumers fall back to \ref apply + RhoOnGrid).
+    //! raw representation and leave it empty -- consumers fall back to \c apply + RhoOnGrid).
     std::function<rvec_t(const hmat_t<T>& D)> applyRaw;
-    //! The EXACT adjoint of \ref applyRaw: a real-space field \f$v(r)\f$ on the SAME integration raster ->
+    //! The EXACT adjoint of \c applyRaw: a real-space field \f$v(r)\f$ on the SAME integration raster ->
     //! the KS matrix \f$\langle i|v|j\rangle\f$ (per-level spectral box-TRUNCATION -- the transpose of the
     //! zero-pad -- then the analytic per-pair gather), so \f$H_{xc}=\partial E_{xc}[\rho_{DM}]/\partial D\f$
-    //! holds to machine precision.  Set/empty together with \ref applyRaw.
+    //! holds to machine precision.  Set/empty together with \c applyRaw.
     std::function<hmat_t<T>(const rvec_t& v)> applyRawAdjoint;
-    //! THE DERIVATIVES of \ref applyRawAdjoint beside it (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval; lane B
+    //! THE DERIVATIVES of \c applyRawAdjoint beside it (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval; lane B
     //! 2026-11-19): at FIXED \a v on the raster and FIXED Hermitian \a D, \f$\partial_{R_A}\mathrm{Re\,Tr}(D\,\mathrm{applyRawAdjoint}(v))\f$
     //! per site (the orbitals' atoms moving, the raster fixed), and its strain derivative with the raster, centres and images strained
     //! together and \a v held per raster index: the gather's moment PLUS its weight's dilation \f$\delta_{ab}\mathrm{Re\,Tr}(D\,h)\f$.  The
-    //! SAME level fields \ref applyRawAdjoint gathers (the spectral transfer of \a v), so each is the exact derivative of that gather.
-    //! CLIENT: the raw-raster XC route (PairDensitySampler).  Set/empty together with \ref applyRawAdjoint by a basis that can
+    //! SAME level fields \c applyRawAdjoint gathers (the spectral transfer of \a v), so each is the exact derivative of that gather.
+    //! CLIENT: the raw-raster XC route (PairDensitySampler).  Set/empty together with \c applyRawAdjoint by a basis that can
     //! differentiate its gather (GPW).
     std::function<rvec3vec_t(const rvec_t& v, const hmat_t<T>& D, const Structure* st)> applyRawAdjointPullback;
     std::function<rmat3d_t  (const rvec_t& v, const hmat_t<T>& D, const Structure* st)> applyRawAdjointVirial;
-    //! \brief The SAME forward as \ref applyRaw, for a caller holding \f$D\f$ in FACTORED form
+    //! \brief The SAME forward as \c applyRaw, for a caller holding \f$D\f$ in FACTORED form
     //! \f$D=LL^\dagger\f$ (a thin \f$n\times r\f$ pivoted-Cholesky / natural-orbital factor):
     //! \f$\rho_g=\sum_m\left|[\Phi L]_{gm}\right|^2\f$, i.e. \f$O(n_{pts}nr)\f$ instead of
     //! \f$O(n_{pts}n^2)\f$.

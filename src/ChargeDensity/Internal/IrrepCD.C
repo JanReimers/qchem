@@ -195,8 +195,8 @@ private:
 //! \brief The run-typed energy contraction (\c RealBlockEnergy_CD) of a REAL periodic block inside a complex run: this
 //! block's real D against the complex run's dynamic term, through the term's real block face for the run's density.
 //! CRTP on the leaf (\a Leaf, whose D and basis it reads), the shape of \c Blocked_HFSystem (Blocked_CD.C): only the
-//! \c <double> leaf carries the capability, so only it carries the implementation, and the complex leaf declares
-//! nothing it cannot override (it once declared this member unconditionally, overriding nothing and throwing on <dcmplx>).
+//! `<double>` leaf carries the capability, so only it carries the implementation, and the complex leaf declares
+//! nothing it cannot override (it once declared this member unconditionally, overriding nothing and throwing on `<dcmplx>`).
 //! The conditional keys on exactly what it means -- the SCALAR of a periodic leaf -- unlike the retired lineage-by-scalar ones.
 template <class Leaf> class PeriodicIrrepCD_RealEnergy : public RealBlockEnergy_CD
 {
@@ -211,7 +211,7 @@ template <class T, class Leaf> using PeriodicRealEnergyBase =
 
 //! \brief THE PERIODIC LEAF (Bloch blocks, both scalars -- Step 3c-2b): the core plus the reciprocal
 //! trio.  Carries NEITHER the AO projection NOR the HF faces (no periodic exact exchange, no auxiliary-
-//! Gaussian fit), so a cross-cast probe on it tells the truth.  The \c <double> instantiation is the
+//! Gaussian fit), so a cross-cast probe on it tells the truth.  The `<double>` instantiation is the
 //! real TRIM block's density -- real D, real DM-side GEMMs -- and additionally answers the composite's
 //! run-typed energy contraction (\c RealBlockEnergy_CD).
 template <class T> class PeriodicIrrepCD

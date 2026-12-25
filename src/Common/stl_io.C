@@ -1,15 +1,12 @@
 // File: Common/stl_io.C  Print a vector's or a set's elements.
-//! \file
-//! \ingroup qcCommon
+//! \file Common/stl_io.C
 //! \brief qchem.stl_io: \c operator<< for a \c std::vector or \c std::set, printing the elements space-separated, and the \c Write
 //! it calls.
-//!
-//! The \c operator<< sits in the GLOBAL namespace, so argument-dependent lookup reaches it from any namespace (kept there: moving it
-//! risks lookup for no gain, user 2026-12-22, module review of qcCommon step 7 #9).
 
 //! \brief qchem.stl_io: print a container's elements: \c operator<< for \c std::vector and \c std::set, and the \c Write it uses.
 //! \ingroup qcCommon
 //!
+//! \anchor stl_io_usage
 //! \par Usage
 //! \code
 //! import qchem.stl_io;
@@ -18,6 +15,10 @@
 //! qchem::Write(std::cout, owned);  // a vector of unique_ptr: prints each pointee
 //! \endcode
 //! For a test or a debug print; a run's output goes through the run report.
+//!
+//! \par Design
+//! The \c operator<< sits in the GLOBAL namespace, so argument-dependent lookup reaches it from any namespace (kept there: moving it
+//! risks lookup for no gain, user 2026-12-22, module review of qcCommon step 7 #9).
 export module qchem.stl_io;
 import std.compat;
 

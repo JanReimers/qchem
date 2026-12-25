@@ -31,7 +31,7 @@ public:
         Irrep qns(s,sym);
         return ac.GetN(qns);
     }
-    PeriodicTableSaito pt;
+    PeriodicTable pt;
 };
 
 

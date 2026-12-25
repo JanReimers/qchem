@@ -145,7 +145,7 @@ template <class T> Outcome<ΔH<T>,ΔHRefusal> operator-(const ΔH<T>& a, const �
 //! \brief A HAMILTONIAN'S TERM ENERGIES AT ONE DENSITY MATRIX, AND NOTHING ELSE (user ruling 2026-12-21, option C: "For lane B: I agree with
 //! you (C)"): each term's roles, label, energy entries and own energy, no block.  Built by \c tHamiltonianAt::MakeTermEnergyValues for a
 //! client that compares ENERGIES only (the Coulomb-fit check's Hartree, the atom grid pilot, a mesh climb on |ΔE|): it pays for no Fock
-//! block.  OPAQUE, as \c TermValues: a client subtracts another (\c operator-, an \c Outcome<ΔE>) and reads nothing else.
+//! block.  OPAQUE, as \c TermValues: a client subtracts another (\c operator-, an `Outcome<ΔE>`) and reads nothing else.
 class TermEnergyValues
 {
 public:

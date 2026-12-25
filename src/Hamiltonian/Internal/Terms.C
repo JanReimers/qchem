@@ -457,13 +457,13 @@ template <class T> class Vee_Fit
     , public         VeeFitCorners<T, Vee_Fit<T>>
     , public virtual tGeometryGradient_HT<T>            // its force (§13.2; lane B 2026-11-09): Imp/Vee_Fit_Forces.C
     , public virtual tStatic_PC<T>                      // the per-block pullback client DM_Pullback walks
-    , public         RealPullbackBase<T,Vee_Fit<T>>     // ... and on <dcmplx> the real TRIM block's
+    , public         RealPullbackBase<T,Vee_Fit<T>>     // ... and on `<dcmplx>` the real TRIM block's
     , public virtual tStrainGradient_HT<T>              // its virial (CellHalf_Design §5; lane H 2026-11-10): Imp/Vee_Fit_Virials.C
     , public virtual tStatic_VC<T>                      // the per-block virial client DM_Virial walks
-    , public         RealVirialBase<T,Vee_Fit<T>>       // ... and on <dcmplx> the real TRIM block's
+    , public         RealVirialBase<T,Vee_Fit<T>>       // ... and on `<dcmplx>` the real TRIM block's
     , public virtual DensityMatrixRequirement           // the analytic (ij|δ) fitter needs D (a SAD seed goes through the bootstrap)
     , public virtual tHT_RangeAuditor<T>                // the quotient range audit at the refreshed density (v2 §3, user ruling 2026-11-27)
-    , public         RealRangeAuditorBase<T,Vee_Fit<T>> // ... and on <dcmplx> the real TRIM block's
+    , public         RealRangeAuditorBase<T,Vee_Fit<T>> // ... and on `<dcmplx>` the real TRIM block's
 {
 public:
     //! \brief THE QUOTIENT RANGE AUDIT AT A DENSITY (v2 §3): the quotients of the blocks the last refresh BUILT (a pure read at the fit's
@@ -493,7 +493,7 @@ public:
     virtual void        AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const tobs_t<T>* bs, const Spin& s, const BasisSet::PairWeights& w, const Structure* st) const override
     {return PullbackBlock<T>(bs, s, w, st);}
-    //! ONE pullback body for both block scalars (the native block, and on <dcmplx> the real TRIM block): the fitter's.  Public for the mixin.
+    //! ONE pullback body for both block scalars (the native block, and on `<dcmplx>` the real TRIM block): the fitter's.  Public for the mixin.
     template <class U> rvec3vec_t PullbackBlock(const tobs_t<U>* bs, const Spin&, const BasisSet::PairWeights& w, const Structure* st) const;
     //! The whole density's orbital side at once (user ruling 2026-11-22 "yes"): the fitter's \c MakeRepulsionPullbackBlocks /
     //! \c MakeRepulsionVirialBlocks, which fold the k-blocks of one lattice basis into one jet walk; on a molecule the fitter's pullback

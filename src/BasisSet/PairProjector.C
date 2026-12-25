@@ -88,10 +88,10 @@ public:
     virtual ~PairProjector() = default;
     virtual const qcMesh::MatrixForward<double>& Forward(const Orbital_DFT_IBS<double,dcmplx>&) const=0;   //!< a real TRIM block
     virtual const qcMesh::MatrixForward<dcmplx>& Forward(const Orbital_DFT_IBS<dcmplx,dcmplx>&) const=0;   //!< a Bloch block
-    virtual Projections ProjectField(const DifferentiableFunction<double>&) const=0;   //!< \copydoc PairProjector<double>::ProjectField
-    virtual bool CanProjectField() const {return true;}                        //!< \copydoc PairProjector<double>::CanProjectField
+    virtual Projections ProjectField(const DifferentiableFunction<double>&) const=0;   //!< a density with no D projects its field, as in the molecular face
+    virtual bool CanProjectField() const {return true;}                        //!< false when \c ProjectField would throw for every field, as in the molecular face
     virtual size_t NumCoefficients() const=0;
-    //! \copydoc PairProjector<double>::Zero -- the default is the vector realization (δ points, occupations); a G-space projector
+    //! The projections of a ZERO density, in my own realization.  The default is the vector realization (δ points, occupations); a G-space projector
     //! overrides it with an empty map.
     virtual Projections Zero() const {return Projections(rvec_t(NumCoefficients(), 0.0));}
     //! \brief Star-average \a p over \a group, IN THIS BASIS'S OWN TERMS: a k-composite summing its IBZ blocks asks it,
