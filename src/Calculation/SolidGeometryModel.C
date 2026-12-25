@@ -41,14 +41,14 @@ class SolidGeometryModel : public virtual GeometryModel
 public:
     //! THROWS on a free Gaussian setup resolved with \c quadratureMeshSymmetric (the XC mesh would follow the group detected at each
     //! geometry and switch along a path).  The setup is re-bound for a GEOMETRY client (its points consume matrix elements).
-    //! \a carry: how a carried density reaches each new point's basis (\c CarryOnto; AO coefficients by default).
+    //! \a carry: how a carried density reaches each new point's basis (\c tDM_CD::MoveOnto; AO coefficients by default).
     explicit SolidGeometryModel(std::shared_ptr<const SolidSetup> setup, CarryRule carry=CarryRule::AO);
     using Point = SolidGeometryPoint;   //!< what \c At answers: the driver's typed point
     PESGeometry Reference()   const override;
     bool        FollowsCell() const override;
     std::string Kind()        const override {return "solid";}
     std::string SizingKey()   const override {return "rasters";}
-    //! How a carried density reaches a new point's basis (the point applies it, \c CarryOnto): one rule per model, as the molecule's.
+    //! How a carried density reaches a new point's basis (the point applies it, \c tDM_CD::MoveOnto): one rule per model, as the molecule's.
     CarryRule   DensityCarry() const {return itsCarry;}
     //! THROWS when \a R has not one position per atom, or \a cell is empty (a solid's geometry has a cell).  The driver checks these
     //! before it spends anything on a point (its own preflight, its held point); \c At checks them again.

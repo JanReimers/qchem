@@ -16,6 +16,7 @@
 export module qchem.BasisSet.AoLMultipletSource;
 import std.compat;
 export import qchem.Symmetry.Molecule.OperationRep;   // Symmetry::Molecule::AoLMultiplet (+ LMultipletRep::L)
+import qchem.StateSink;                               // where the LMultiplets describe themselves (SaveLMultiplets)
 
 export namespace qchem::BasisSet
 {
@@ -27,5 +28,10 @@ public:
     //! and the OFFSET of each LMultiplet's first component in this block's function ordering.  Deliveries that
     //! cannot honour a correct layout THROW (libcint-spherical, S3b).
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const = 0;
+    //! \brief THIS BLOCK'S LMULTIPLETS AS A SAVED STATE DESCRIBES THEM, flat and in order, one level into \a scope (doc/StateSinkDesign.md
+    //! §4): the datasets "shellL", "shellComponents", "shellPrimitives" (one entry per LMultiplet), "shellCenters" (x, y, z of each) and
+    //! "exponents", "coefficients" (every primitive in turn).  What a saved D is a matrix over; which of them must match on a restart is
+    //! the reader's policy (\c SCFState), not said here.
+    void SaveLMultiplets(StateSink& scope) const;
 };
 }

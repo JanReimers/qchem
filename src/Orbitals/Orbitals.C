@@ -12,6 +12,7 @@ import qchem.ChargeDensity.Types;   // tobs_t (GetBasisSet, the ACBN0 feed)
 import qchem.ScalarFunction;
 import qchem.VectorFunction;
 import qchem.Streamable;
+import qchem.StateSink;             // where a block of orbitals saves itself
 import qchem.Iterators;
 
 export namespace qchem::Orbitals
@@ -86,6 +87,10 @@ public:
     // orbital group yields a complex density, which the non-templated base cannot express).
     //! This will hold spin and symmetry QNs, without the principle QN.
     virtual Irrep      GetQNs() const=0;
+    //! \brief SAVE every orbital, occupied and virtual, one level into \a block (doc/StateSinkDesign.md §4): the attribute "nmo" and the
+    //! datasets "C" (n x nmo, column i = orbital i's coefficients in the block's own functions, at the orbitals' scalar), "eps" (hartree)
+    //! and "f" (occupations, without a Brillouin-zone weight).
+    virtual void       Save(StateSink& block) const=0;
 
     //  Iterate() with no type argument yields the base Orbital* directly (no
     //  cast); Iterate<D>() dynamic_cast's each to the requested derived type D.

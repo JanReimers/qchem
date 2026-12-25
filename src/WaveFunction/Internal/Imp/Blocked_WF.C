@@ -504,6 +504,13 @@ template <class T> std::vector<OrbitalBlock> tBlocked_WF<T>::OrbitalBlocks() con
     return out;
 }
 
+template <class T> void tBlocked_WF<T>::SaveBlock(const Irrep& irrep, StateSink& block) const
+{
+    const auto i=itsQNWFs.find(irrep);
+    if (i==itsQNWFs.end()) throw std::logic_error("tBlocked_WF::SaveBlock: this wave function holds no block "+irrep.Label());
+    OrbitalsOf(i->second)->Save(block);
+}
+
 template <class T> BlockedMatrix tBlocked_WF<T>::MakeEnergyWeightedDensity() const
 {
     BlockedMatrix W;

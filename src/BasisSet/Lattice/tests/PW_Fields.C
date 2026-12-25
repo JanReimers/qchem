@@ -6,6 +6,7 @@
 // PlaneWaveDFTUT.C on 2026-09-15, doc/TestSuitePlan.md phase 5.)
 export module qchem.Tests.PW_Fields;
 import std.compat;
+import qchem.StateSink;   // OneBlockBS::SaveBlock
 export import qchem.BasisSet.PlaneWave.PlaneWave_IBS;
 export import qchem.BasisSet.PlaneWave.Evaluators;   // PW_Grid_Evaluator -- a UNIT TEST may reach the internal
 export import qchem.BasisSet.Lattice.BasisSet;   // Factory(Type::PW, lat, Ecut, loc, nl) -> Complex_BS*
@@ -345,6 +346,8 @@ public:
         if (!g) throw std::logic_error("OneBlockBS::MakeResolution: the block has no GridResolution face");
         return g->MakeResolution(eps);
     }
+    //! A test fake for one term on one block: it is never saved.
+    virtual void SaveBlock(const Irrep&, StateSink&) const override {throw std::logic_error("OneBlockBS::SaveBlock: a test fake, never saved");}
 protected:
     virtual const qchem::BasisSet::Orbital_1E_IBS<T>* GetIBS(size_t) const override {return itsB;}
     virtual const qchem::BasisSet::Orbital_1E_IBS<double>* GetRealIBS(size_t) const override

@@ -38,7 +38,7 @@ struct MoveRefusal
 //! fixed, so \f$D'=ADA^\dagger\f$ keeps \f$\mathrm{Tr}\,D'S_{new}=\mathrm{Tr}\,DS_{old}\f$ for ANY occupations, and D' idempotent in the
 //! new metric where D was in the old.  The powers go through the eigenpairs; an eigenvalue below 1e-12 of the largest is a null direction
 //! and contributes NOTHING (the inverse root would amplify noise there; the ortho step drops those functions anyway).  THROWS when the
-//! two overlaps differ in size.  Callers: the density's own \c MoveOnto (\c CarryRule::Lowdin) and the file restart's \c LowdinCarry.
+//! two overlaps differ in size.  Callers: the density's own \c MoveOnto (\c CarryRule::Lowdin).
 template <class T> mat_t<T> LowdinFrame(const hmat_t<T>& Sold, const hmat_t<T>& Snew);
 
 //! \brief THE BLOCK A MOVING DENSITY BLOCK LANDS ON: \a moved's block of scalar \a T whose spatial irrep is \a irrep, or null when it

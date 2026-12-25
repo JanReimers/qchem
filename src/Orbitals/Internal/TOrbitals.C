@@ -7,6 +7,7 @@ export import qchem.Orbitals;
 export import qchem.Symmetry.Irrep;
 export import qchem.Types;
 
+import qchem.StateSink;               // Save
 import qchem.Orbitals.Types;
 import qchem.ChargeDensity.Factory;   // DensityMaker
 
@@ -38,6 +39,8 @@ public:
     virtual rvec_t    GetBasisPopulations(const hmat_t<T>& S) const override;
     virtual void      UpdateOrbitals     (const mat_t<T>& U, const mat_t<T>& UPrime, const rvec_t& e) override;
     virtual Irrep GetQNs() const override;
+    //! \copydoc Orbitals::Save
+    virtual void  Save(StateSink& block) const override;
 
     // OrbitalView<T> (the OccupationPolicy's DIP face -- V1.11 inc 3)
     virtual size_t   NumOrbitals()         const override {return itsOrbitals.size();}

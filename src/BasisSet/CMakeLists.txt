@@ -7,6 +7,7 @@ target_sources(qcBasisSet PRIVATE
   Imp/Conditioning.C
   Imp/BareCoulombSource.C
   Imp/AtomCentredSet.C
+  Imp/AoLMultipletSource.C              # a block's LMultiplets describe themselves into a saved state
   Imp/FunctionLabels.C
   Imp/PointImages.C
   Imp/IrrepFold.C
@@ -99,7 +100,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
 target_include_directories(qcBasisSet PRIVATE ${PROJECT_SOURCE_DIR}/src)
 set_property(TARGET qcBasisSet PROPERTY CXX_STANDARD 23)
 target_include_directories(qcBasisSet SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
-target_link_libraries(qcBasisSet PUBLIC qcElConfig qcStructure qcMesh qcLASolver qcAD)   # qcAD: NoGradient, the derivative faces' refusal
+target_link_libraries(qcBasisSet PUBLIC qcElConfig qcStructure qcMesh qcLASolver qcState qcAD)   # qcAD: NoGradient, the derivative faces' refusal
 target_compile_definitions(qcBasisSet PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 add_subdirectory(Radial)      # the O(3) engine (was Atom/; TaxonomyPlan step 2)
 add_subdirectory(PlaneWave)   # the plane-wave engine: a leaf over the core (TaxonomyPlan 1a)

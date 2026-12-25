@@ -32,9 +32,9 @@ digraph libraries {
   "qcBasisSet" -> "qcAD";
   "qcBasisSet" -> "qcElConfig";
   "qcBasisSet" -> "qcLASolver";
+  "qcBasisSet" -> "qcState";
   "qcBasisSet" -> "qcStructure";
   "qcChargeDensity" -> "qcFitting";
-  "qcChargeDensity" -> "qcState";
   "qcDensityMixing" -> "qcChargeDensity";
   "qcDensityMixing" -> "qcSCFAccelerator";
   "qcElConfig" -> "qcSymmetry";

@@ -2492,13 +2492,15 @@ double SolidCalculation::AdoptSavedOrbitals(const SavedState& state, const SCFPa
         const SavedBlock& sb=state.blocks[b];
         if (sb.C.columns()==0) return std::numeric_limits<double>::quiet_NaN();   // no orbitals saved: nothing to adopt
         const size_t n=blocks[b].n(), m=sb.C.columns();
-        if (sb.C.rows()!=n || sb.S.rows()!=n)
+        if (sb.C.rows()!=n)
             throw std::logic_error("SolidCalculation::Adopt: saved block "+std::to_string(b)+" does not match this run's block");
         // C' = V^H S C on the block's own LASolver (V^H S V = 1): the orthonormal-frame coefficients a diagonalisation would have
         // handed the orbitals with C.  V is read off the solver as its back-transform of the identity.
         hmat_t<dcmplx> S(n);
-        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) S(i,j)=sb.S(i,j);
-        const std::unique_ptr<LASolver<dcmplx>> frame=RunOrtho(opts).MakeSolver<dcmplx>();   // a saved block's S: no basis caches it
+        auto widen=[&](const auto& own){ for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) S(i,j)=dcmplx(own(i,j)); };   // a real TRIM block's S, exactly
+        if (blocks[b].real) { const auto own=blocks[b].Overlap<double>(); widen(own.Ref()); }
+        else                { const auto own=blocks[b].Overlap<dcmplx>(); widen(own.Ref()); }
+        const std::unique_ptr<LASolver<dcmplx>> frame=RunOrtho(opts).MakeSolver<dcmplx>();   // the run's own S, widened
         frame->SetBasisOverlap(S);
         if (frame->GetOrthoDim()!=m)
             throw std::logic_error("SolidCalculation::Adopt: saved block "+std::to_string(b)+" holds "+std::to_string(m)+" orbitals on an orthonormal "

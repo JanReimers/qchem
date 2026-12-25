@@ -66,6 +66,29 @@ template <class T> double TOrbitalsImp<T>::GetEigenValueChange(const Orbitals& o
     return sqrt(del);
 }
 
+template <class T> void TOrbitalsImp<T>::Save(StateSink& block) const
+{
+    const size_t n=itsBasisSet->GetNumFunctions(), nmo=itsOrbitals.size();
+    mat_t<T> C(n, nmo);
+    rvec_t eps(nmo), f(nmo);
+    size_t i=0;
+    for (const auto* o : this->template Iterate<TOrbital<T>>())
+    {
+        const vec_t<T>& c=o->GetCoeff();
+        if (c.size()!=n)
+            throw std::logic_error("TOrbitalsImp::Save: orbital "+std::to_string(i)+" of block "+itsQNs.Label()+" has "+std::to_string(c.size())
+                                   +" coefficients on "+std::to_string(n)+" functions");
+        for (size_t a=0;a<n;a++) C(a,i)=c[a];
+        eps[i]=o->GetEigenEnergy();
+        f[i]  =o->GetOccupation();
+        i++;
+    }
+    block.SetAttr("nmo", std::int64_t(nmo));
+    block.Write("C",   C);
+    block.Write("eps", eps);
+    block.Write("f",   f);
+}
+
 //
 //  This is where the real SCF work gets done.
 //

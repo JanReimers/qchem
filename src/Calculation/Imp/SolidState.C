@@ -222,8 +222,6 @@ void ProjectSpinPairs(BlockedMatrix& D, const BasisSet::Complex_BS& bs, SpinGrou
     }
 }
 
-void CarryOnto(SavedState& carry, const BasisSet::Complex_BS& bs, SpinGroup g, CarryRule rule) {CarryOnto(carry, SolidStateBlocks(bs, g), rule);}
-
 Outcome<SavedState, RestartRefusal> ReadSolidState(const std::string& path)
 {
     using O=Outcome<SavedState, RestartRefusal>;

@@ -27,6 +27,7 @@ namespace qchem::BasisSet {
         virtual const SpatialBlockedSpectrum& GetOverlapSpectrum() const=0;
         virtual const SpatialBlockedMatrix& GetKinetic() const=0;
         virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const=0;
+        virtual void SaveBlock(const Irrep& irrep, StateSink& block) const=0;
     };
     template <class T> class tBasisSet : public virtual BasisSet , public virtual Streamable {
     public:
@@ -623,6 +624,7 @@ namespace qchem::WaveFunction {
         virtual std::vector<OrbitalBlock> OrbitalBlocks() const=0;
         virtual std::unique_ptr<tDM_CD<T>> MakeChargeDensity() const=0;
         virtual BlockedMatrix MakeEnergyWeightedDensity() const=0;
+        virtual void SaveBlock(const Irrep& irrep, StateSink& block) const=0;
         virtual EnergyLevels GetEnergyLevels () const=0;
         virtual void DisplayEigen () const=0;
         virtual SpinGroup GetSpinGroup () const=0;

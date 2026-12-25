@@ -9,6 +9,7 @@ export import qchem.Hamiltonian;
 export import qchem.ChargeDensity;
 export import qchem.Symmetry.Irrep;   // Irrep + Spin + SpinGroup (the imposed spin subgroup)
 import qchem.ScalarFunction;
+import qchem.StateSink;                    // where a block's orbitals save themselves (SaveBlock)
 export import qchem.Orbitals;
 
 
@@ -57,6 +58,10 @@ public:
     //! holds does, and a real TRIM block of a complex run sits in the real map.  It is a MATRIX, not a density: it has no field, no
     //! charge and no mixing.
     virtual BlockedMatrix MakeEnergyWeightedDensity() const=0;
+    //! \brief SAVE ONE BLOCK'S ORBITALS into \a block, a scope the caller opened for \a irrep: \c Orbitals::Save (C, eps, f, nmo), each at
+    //! the block's own scalar.  User ruling 2026-12-23 on doc/StateSinkDesign.md §4: "Agree with those hub changes".  THROWS on an \a
+    //! irrep this wave function does not hold.
+    virtual void SaveBlock(const Irrep& irrep, StateSink& block) const=0;
     virtual EnergyLevels    GetEnergyLevels () const=0;
     virtual void            DisplayEigen    () const=0;
     //! \brief THE IMPOSED SPIN SUBGROUP this state was built under (V1.37) -- a property of the run, like
