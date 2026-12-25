@@ -6,62 +6,153 @@ json text).  The timing ledger, \c qchem.Timing, charges its buckets beside it a
 
 \section run_report_intent The intent
 
-- **The report IS json.**  There is no per-section C++ struct and no per-section renderer: one generic renderer infers the layout
-  (key/value lines, a table, a tree) from the json's shape.  A report is display, not physics, so it trades compile-time key safety
-  for an extensible schema.
-- **Each piece of code adds its own facts as it runs.**  Never "class A tells class B to EmitReport()", and never a facade
-  collecting facts after the fact.
-- **The caller sets the context, the callee writes one level in.**  A caller opens an RAII scope naming itself (\c Section at the top
-  level, \c Row for an array entry, \c Scope for a nested object) just before it calls in.  The code it calls, however many layers
-  down, writes cursor-relative \c Set(key, value) and never chooses a section path, a key prefix or a run ID.
-- **So the console is a trace of the run SEQUENCE.**  A section renders the moment it closes, in execution order, so an unexpected
-  nesting on the console shows a peculiar run sequence at once.  When a report nests oddly, fix the run sequence, never the path.
-- **A unit travels with its value** (user ruling 2026-12-23): \c Set(key, value, {unit, precision, fixed}) files the value and its
-  display unit together, in the node's \c "@units" sidecar; the renderer prints the unit and never prints the sidecar.
+- Handle 1) logging the internal steps in order, 2) console output during a run and 3) the data source for a GUI app, with one pair of
+  modules.
+- Hierarchical structure, stored in json.
+- Each piece of code adds its own records.
+- The caller sets the context, the callee writes one level in.  Each piece of code can decide whether or not to step deeper into the
+  hierarchy.
+- The json sequence reflects the run time sequence, as long as parent objects don't try to be too clever by half and tell child objects
+  when to emit content.
+- Code writes to one global instance, the current run's report.  This avoids threading a \c Report& through every function signature in
+  the project.
+- A dimensioned value can carry its unit: \c Set(key, value, {unit, precision, fixed}) files the value and how to display it together.
+  See \ref run_report_units.
+- Two rendering engines are supported right now: 1) none, so the json is the only output (a GUI uses this), and 2) the console, straight
+  text.  A third, HTML, is easy to imagine, and might be better than the console for the GUI's logger window.
 
-\section run_report_globals The globals production uses
+\section run_report_scopes Opening a level: the scope objects
 
-The report is a process global by design (the user, 2026-09-11): the callee writes with no report object threaded through it.
+A level of the hierarchy is opened by declaring a local object, and closed when that object goes out of scope, at the closing brace.
+C++ calls this pattern RAII ("resource acquisition is initialization"): the constructor opens, the destructor closes.  It closes on every
+way out of the block, an early \c return or an exception included, so a level is never left open by mistake.
 
-| what | where | who touches it |
+| object | opens | use it for |
 |---|---|---|
-| the run stack | \c Begin / \c End, or the RAII \c Run and \c SubRun | a driver: \c rundeck's deck runner (\c DeckRun.C), the facades' nested runs (a seed's bootstrap, a pilot's reference runs) |
-| the current run's document | \c CurrentRunReport() | a reader during the run (an observer's row callback); writers use \c Set |
-| the cursor (where the next \c Set lands) | \c Section, \c Row, \c Scope | every caller that names a context; restored when a nested run ends |
-| every filed run | \c GlobalReport(), keyed <tt>name\@startTime\#seq</tt>; \c NestedRuns(); \c ClearGlobal() | readers after \c End(): the GUI, a saved record, the tests |
-| the console sink | \c SetConsole(os, detail) / \c ClearConsole(); \c Log for a progress pulse | the deck runner (\c DeckRun.C) and the CLIs (\c rundeck, \c scfrun, \c valgen) point it at \c std::cout; a test opts in (the GPW harness when verbose), else it stays silent |
-| the running tallies | \c Accumulate, \c Max (their own mutex) | code that may run inside an outer-loop worker |
+| \c Run | a run | one calculation, opened by the program that drives it |
+| \c SubRun | a run inside the current run | a helper calculation, e.g. a grid test's reference (see \ref run_report_which) |
+| \c Section | a named object at the top level of the run | a major step: \c basis, \c scf |
+| \c Scope | a named object inside the current level | a part of a step |
+| \c Row | a new entry of a named array inside the current level | a repeated thing: one SCF iteration.  An array of rows prints as a table |
 
-\par Threads
-The run stack, the cursor and the console are written by the run's own thread: setup is serial, and OpenMP regions (the pair
-loops, the outer loops) do not open sections.  The calls a worker may make, \c Accumulate and \c Max and the timing ledger's
-\c AddTime, take their own locks.
+One more object works the same way on the console instead of the hierarchy: \c ConsoleScope sends the text to another stream until its block
+ends, then puts the previous one back.
+
+\section run_report_functions Global functions and the data behind them
+
+Apart from the scope objects above, everything a client calls is a FREE FUNCTION in the namespace \c qchem::report.  The data behind them
+is private to the module: one stack of open runs, one cursor (where the next \c Set lands), one collection of finished runs, one console.
+
+| function | what it does | who calls it |
+|---|---|---|
+| \c Set(key, value), \c Set(key, value, unit) | write a value at the cursor | any code, however deep |
+| \c Accumulate, \c Max | add to, or raise, a number at the cursor | any code; also safe from a worker thread |
+| \c CurrentRunReport() | the json of the run that is open now | a reader DURING a run |
+| \c GlobalReport() | the json of every run that has ended | a reader AFTER a run |
+| \c NestedRuns() | the ended runs that were nested in the current one | code that saves a run's record with its helpers |
+| \c ClearGlobal() | forget the ended runs | a test, or a program that lives long |
+| \c SetConsole(os, detail), \c ClearConsole(), \c SilenceConsole() | choose where the text goes, or that there is none | the program (\c rundeck, \c scfrun, a GUI), not a library |
+| \c Log(message) | print one progress line now; it is not kept in the json | a slow step |
+| \c Begin(name), \c End() | what \c Run calls for you | almost nobody: prefer \c Run |
+
+\subsection run_report_which CurrentRunReport(), GlobalReport() and SubRun
+
+While a run is open, its json is \c CurrentRunReport(); the moment it ends, that json moves into
+\c GlobalReport(), under the key <tt>name\@startTime\#number</tt>.  So a GUI polling a live calculation reads \c CurrentRunReport(), and code
+that wants the result of a finished one reads \c GlobalReport().  With no run open there is no current report to ask for.
+
+A \c SubRun is a run opened inside another, for a helper calculation whose facts must not be mixed with the main run's:
+
+| moment | \c CurrentRunReport() is | \c GlobalReport() holds |
+|---|---|---|
+| main run open | the main run | nothing yet |
+| \c SubRun open | the SUB-run | nothing yet |
+| \c SubRun ended | the main run again, as it was left | the sub-run |
+| main run ended | (none) | both, each under its own key |
+
+The sub-run's record names its parent, so the two can be matched up later.  Only the outermost run prints to the console.
+
+\section run_report_units Units, precision and fixed
+
+\c Set("E", E, {"Ha", 6, true}) says: this is in hartree; show 6 digits; count them after the decimal point.
+
+| | \a fixed = \c true | \a fixed = \c false (the default) |
+|---|---|---|
+| \a precision counts | decimal places | significant figures |
+| good for | energies, lengths: columns that line up | small or wide-ranging numbers: a residual, a tolerance |
+| <tt>{"Ha", 6, true}</tt> / <tt>{"Ha", 2}</tt> | <tt>-76.024176</tt> | <tt>2.4e-05</tt> |
+
+They change only what is printed.  The json keeps the full number, and beside it an entry <tt>"@units"</tt> that holds the three display
+settings for each value in that level, so a GUI can format the numbers the same way.  The console prints the unit and hides that entry.
 
 \section run_report_sample A run, end to end
+
+A complete program (it needs only the library qcCommon):
 \code
+import std;
 import qchem.Reporting;
 namespace rpt = qchem::report;
 
+// Stand-ins for real code.  They take no report argument: they write one level inside whatever scope their caller opened.
+void BuildBasis() {rpt::Set("functions", 24);}
+void Iterate(int i)
+{
+    const double E=-76.0-0.0242*(1.0-std::pow(0.1,i)), dE=0.0242*std::pow(0.1,i);
+    rpt::Set("E",  E,  {"Ha", 6, true});     // fixed: 6 decimal places, prints -76.024176
+    rpt::Set("dE", dE, {"Ha", 2});           // not fixed: 2 significant figures, prints 2.4e-05
+}
+
 int main()
 {
-    rpt::SetConsole(std::cout);                    // the console sink (the deck runner does this for rundeck)
-    rpt::Run run("H2O pbe0");                      // a run: filed into GlobalReport() when it ends
+    rpt::SetConsole(std::cout);               // print sections as they close
     {
-        rpt::Section basis("basis");               // renders "basis" on the console when it closes
-        BuildBasis();                              // inside: rpt::Set("functions", 24L);
-    }
-    {
-        rpt::Section scf("scf");
-        for (int i = 0; i < n; i++)
+        rpt::Run run("H2O pbe0");             // opens the run; its end files it in GlobalReport()
         {
-            rpt::Row row("iterations");            // one entry of the "iterations" array: a table row
-            Iterate();                             // inside: rpt::Set("dE", dE, {"Ha", 2});
+            rpt::Section basis("basis");      // prints when it closes
+            BuildBasis();
+        }
+        {
+            rpt::Section scf("scf");
+            for (int i=1; i<=3; i++)
+            {
+                rpt::Row row("iterations");   // one row of the "iterations" table
+                Iterate(i);
+            }
         }
     }
+    std::cout << rpt::GlobalReport().dump(2) << std::endl;   // the run has ended: its record, as json
 }
-// After the run: read the record, never rebuild it.
-const auto& all = rpt::GlobalReport();
 \endcode
+
+It prints this, each section as it closes:
+\verbatim
+basis  [t=0.00→0.00 s]
+ functions  24
+
+scf  [t=0.00→0.00 s]
+iterations:
+  +------------+---------+
+  | E (Ha)     | dE (Ha) |
+  +------------+---------+
+  | -76.021780 | 0.0024  |
+  | -76.023958 | 0.00024 |
+  | -76.024176 | 2.4e-05 |
+  +------------+---------+
+\endverbatim
+and then the json, here without its \c filed (name, time), \c timeline and <tt>"@units"</tt> entries and with the first row only:
+\verbatim
+{
+  "H2O pbe0@2026-12-25T09:31:43#000001": {
+    "basis": { "functions": 24 },
+    "scf": { "iterations": [ { "E": -76.02178, "dE": 0.0024200000000000003 }, ... ] }
+  }
+}
+\endverbatim
+
+\section run_report_threads Threads
+The run stack, the cursor and the console belong to the run's own thread: setup is serial, and OpenMP regions (the pair loops, the outer
+loops) do not open levels.  The calls a worker thread may make, \c Accumulate and \c Max and the timing ledger's \c AddTime, take their own
+locks.
 
 \section run_report_more Where to read more
 - The interfaces: src/Common/Reporting.C and src/Common/ReportingRender.C.
