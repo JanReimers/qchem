@@ -605,6 +605,10 @@ twin `GPW_Si.Γ_PilotBuildsEachOrbitalCoreOnce` becomes "builds each block once"
   moved to the set: `RasterPairCollocation` (the block's capability) keeps no method, and a new data-free face `RasterXCFeed` (non-hub,
   `qchem.BasisSet.RasterDensityProjector`) is implemented by `GPW_BasisSet` from its ladder; the mixer asks the set.
   The non-Gaussian-PP fallback ladder (D2 (a)) is built from the block's part too, so a stated raster tolerance no longer reaches it.
+  It says so (controller 2026-12-24): its first build prints `[fallback raster]` and writes `fallbackRaster` (L0, levels, factors, the
+  pair-loop tolerances, `rasterTolerances: defaults` and the settings it does not apply) under the caller's report scope, when the caller
+  is the run's thread.  Gate `GPW.ANonGaussianShortFieldReportsTheFallbackRastersTolerances` (a GTH with its Gaussian face hidden) found
+  that the floor ladder misses the field by rel 0.18: it is sized by the orbitals, not the field (OpenWork §3 row, pre-existing since step 3).
 - **Gates.**  `GPW_Force.EveryBasisAtThePointIsAViewOverThePointsBlocks` replaces the two S4b core gates: five sets at one point (the
   run, a reference on another ball, other raster tolerances, the home-only mode, no point's set) give 2 blocks for 4 asks; the shared
   block builds KB once, S and short once, matches an own block's tables bit for bit, and answers each view's own raster for V_long; the
@@ -615,8 +619,10 @@ twin `GPW_Si.Γ_PilotBuildsEachOrbitalCoreOnce` becomes "builds each block once"
   non-zero count "is itself news" is out of date; it changes with the next edit of that interface (a comment-only edit rebuilds most of
   the tree).  The transition ladders a block caches per fit (linear response only) now live as long as the point.
 - **Gates run** (code 306c37432).  Short: 2744/2744, 0 movers of 2709 at 1e-10 against step 3's short sweep, same box and glibc
-  (`~/Code/qchem6-runs/sweeps/LastTest.short.laneS-S4c4.log`); HubInterfaceAudit passes, snapshot unchanged.  UTLattice_BS 169/169,
-  UTHamiltonian 160/160, UTDensityMixing 25/25, UTGaussian_BS 225/225; RelChecked allTests builds.  Panel|periodic: after this commit.
+  (`~/Code/qchem6-runs/sweeps/LastTest.short.laneS-S4c4.log`); HubInterfaceAudit passes, snapshot unchanged.  UTLattice_BS 169/169 (170/170 with the fallback gate),
+  UTHamiltonian 160/160, UTDensityMixing 25/25, UTGaussian_BS 225/225; RelChecked allTests builds.  Panel|periodic on 306c37432: 33/33, 0 movers of 31 against
+  step 3's same-box panel (`LastTest.panel.laneS-S4c4.log`).  Merged with main at land160 (a55db70b1, no conflict markers): short
+  2767/2767, 0 movers of 2732 against `LastTest.short.land160.log` (`LastTest.short.laneS-S4c4m.log`).
 
 *S4b: one orbital basis per point; the collocation per recipe.*  No protected-hub change.
 - THE CRUX: today a GPW Bloch block's `GPW_Evaluator` holds the ladder from its constructor (`Imp/GPW_Evaluator.C:105-211`: density
