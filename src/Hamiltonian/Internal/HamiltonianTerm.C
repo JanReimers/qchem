@@ -155,8 +155,6 @@ protected:
         return true;
     }
 
-    //! A term whose PARAMETERS changed under the SAME density (DFT+U's U rewritten by the ACBN0 outer
-    //! loop) must say so: the density serial cannot know, so the next GetMatrix would serve the old matrix.
     //! The block path's check (V1.41 stage 2): the term's refresh fitted \a cd (\c newCD stamped it).  Throws otherwise.
     void RequireFitFor(DensityID id) const
     {

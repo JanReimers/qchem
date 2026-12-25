@@ -89,6 +89,14 @@ public:
 
 private:
     template <class P> struct W { double w; std::unique_ptr<P> t; };
+    //! \a visit(weight, term) for every child, static, then dynamic, then whole-system HF: what a question any term answers walks.
+    template <class F> void ForEachChild(F&& visit) const
+    {
+        auto one=[&](const auto& c) {visit(c.w, static_cast<const tHamiltonianTerm<T>&>(*c.t));};
+        for (const auto& c : itsStatic)  one(c);
+        for (const auto& c : itsDynamic) one(c);
+        for (const auto& c : itsHF)      one(c);
+    }
     std::vector<W<   tStatic_HT<T>>> itsStatic;
     std::vector<W<  tDynamic_HT<T>>> itsDynamic;
     std::vector<W<tDynamic_HF_HT<T>>> itsHF;

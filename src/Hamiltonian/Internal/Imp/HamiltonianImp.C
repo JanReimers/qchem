@@ -496,24 +496,6 @@ template <class T> std::ostream& tHamiltonianImp<T>::Write(std::ostream& os) con
 //====================================================================================================
 //  THE TERM VIEW (CleanCode D-TERMS-OMIT-HF step 1): one term, whichever family
 //====================================================================================================
-template <class T> TermRoles TermView<T>::Role() const
-{
-    if (itsStatic)  return itsStatic ->Role();
-    if (itsDynamic) return itsDynamic->Role();
-    return itsHF->Role();
-}
-template <class T> std::string_view TermView<T>::Name() const
-{
-    if (itsStatic)  return itsStatic ->Name();
-    if (itsDynamic) return itsDynamic->Name();
-    return itsHF->Name();
-}
-template <class T> void TermView<T>::GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const
-{
-    if      (itsStatic)  itsStatic ->GetEnergy(e,cd);
-    else if (itsDynamic) itsDynamic->GetEnergy(e,cd);
-    else                 itsHF     ->GetEnergy(e,cd);
-}
 template <class T> ReadOnly<hmat_t<T>> TermView<T>::GetMatrix(const tobs_t<T>* bs, const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const
 {
     if (itsStatic)  return itsStatic ->GetMatrix(bs,s);

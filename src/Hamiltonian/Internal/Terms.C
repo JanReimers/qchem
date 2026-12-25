@@ -364,8 +364,7 @@ public:
     Vee_FitDunlap(FitPtr fit, double numElectrons);
     ~Vee_FitDunlap();
     //! \copydoc tDynamic_HT::RefreshForDensity
-    //! The fitted charge density is k-INDEPENDENT and refit once per density serial, so it is exactly what
-    //! this phase is for.  It used to be fit LAZILY inside \c MakeMatrix, i.e. from inside the block loop.
+    //! The fitted charge density: k-INDEPENDENT, fitted once per density.
     virtual void RefreshForDensity(const ρ* cd) const override;
     //! \f$2E_{fit}-E_{fitfit}\f$, which needs \a cd's fit to be the Coulomb one.  A seed (\c NumericCD) is overlap-fitted, and the formula
     //! would be wrong for it: taking a density MATRIX here is the one thing keeping a seed out, so this argument type is load-bearing.

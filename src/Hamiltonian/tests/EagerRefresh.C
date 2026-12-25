@@ -1,16 +1,9 @@
 // File: Hamiltonian/tests/EagerRefresh.C  The eager refresh phase, pinned as a contract.
 //
-// doc/OpenWork.md item **KP** (2026-09-07).  A term's expensive density-derived state -- the Hartree
-// \f$V_H\f$ field, \f$\rho\f$ on the XC quadrature's points -- is k-INDEPENDENT: one object, correct for
-// every Bloch block of an SCF iteration.  It used to be filled LAZILY by whichever block asked first,
-// which makes a read-only shared resource into a WRITE-ON-FIRST-TOUCH and is the one thing standing
-// between `tBlocked_WF::DoSCFIteration`'s per-block loop and running its blocks concurrently.
-//
-// `tHamiltonian::RefreshForDensity` hoists that fill into an explicit phase before the loop.  THIS FILE
-// TESTS THE PLUMBING, which is the part that can silently rot: that the Hamiltonian folds the call over
-// every DYNAMIC term exactly once, that a STATIC term is never asked (it is density-independent by
-// definition, so it has nothing to warm), and and -- since 2026-09-10 -- that EVERY term answers, because both hooks are pure (a defaulted no-op
-// was letting terms that needed the phase silently skip it).
+// A term's density-dependent state is built at the refresh, never by the block that asks first (user ruling 2026-11-07, V1.41 option C).
+// THIS FILE TESTS THE PLUMBING, which is the part that can silently rot: that the Hamiltonian folds the call over every DYNAMIC term
+// exactly once, that a STATIC term is never asked (it has no density-dependent state), that every term answers (both hooks are pure),
+// and that a term which was not refreshed REFUSES a block instead of building one.
 //
 // ⚠ WHY A SPY AND NOT A REAL RUN.  The production terms warm real caches whose freshness is only
 // observable through a full GPW SCF; asserting "the second call was a cache hit" there needs an
@@ -23,6 +16,7 @@
 
 import qchem.Hamiltonian;
 import qchem.Hamiltonian.Internal.Hamiltonian;   // tHamiltonianImp -- the term-list fold under test
+import qchem.Hamiltonian.Internal.Term;          // tDynamic_HT_Imp -- the block cache under test
 import qchem.Hamiltonian.Types;
 import qchem.ChargeDensity;
 import qchem.Energy;
@@ -51,6 +45,20 @@ public:
     virtual std::string_view Name() const override {return "SpyDynamic";}   //!< my canonical name (CLAUDE.md term naming)
 private:
     rsmat_t itsM;
+};
+
+//! A dynamic term over the production block cache (\c tDynamic_HT_Imp), counting the blocks it builds.
+class CachedDynamic : private tDynamic_HT_Imp<double>, public virtual rDynamic_HT
+{
+public:
+    mutable int builds=0;
+    virtual void RefreshForDensity(const ρ*) const override {}
+    virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
+    virtual std::ostream& Write(std::ostream& os) const override {return os;}
+    virtual TermRoles     Role() const override {return TermRole::External;}
+    virtual std::string_view Name() const override {return "CachedDynamic";}
+private:
+    virtual rsmat_t MakeMatrix(const robs_t*, const Spin&, DensityID) const override {++builds; return rsmat_t();}
 };
 
 //! A dynamic term whose honest answer to BOTH phases is "nothing to do".
@@ -119,8 +127,7 @@ TEST(EagerRefresh, TheHamiltonianFoldsTheRefreshOverEveryDynamicTermExactlyOnce)
 }
 
 //---------------------------------------------------------------------------------------------------
-// The default is a no-op, and that is load-bearing: most terms have no density-dependent memo and must not
-// be forced to say so.  A term that does not override the hook must still be addable and callable.
+// A term whose answer to both hooks is "nothing to do" (it must write that answer: the hooks are pure) is addable and callable.
 TEST(EagerRefresh, ATermThatDoesNotOverrideTheHookIsUndisturbed)
 {
     tHamiltonianImp<double> H(SpinGroup::UnPolarized);
@@ -129,27 +136,22 @@ TEST(EagerRefresh, ATermThatDoesNotOverrideTheHookIsUndisturbed)
 }
 
 //---------------------------------------------------------------------------------------------------
-// ⚠ THE CONTRACT THE PHASE DOES **NOT** MAKE, pinned so nobody strengthens it by accident.
-// RefreshForDensity is a PRE-WARM, not a replacement for the lazy fill: every memo keeps its own
-// density-serial guard, and those guards remain the correctness mechanism.  A term reached with an
-// unrefreshed density still has to produce the right answer -- energy evaluation and the unit tests drive
-// terms outside any prologue -- so an assert of the form "the phase must have run first" would be false.
-TEST(EagerRefresh, AssemblyWithoutAPriorRefreshIsLegal)
+// THE CONTRACT OF A BLOCK QUERY (V1.41 option C): a pure read.  A term that was not refreshed throws; it does not build the block.
+// (This was AssemblyWithoutAPriorRefreshIsLegal until 2026-12-25: it stated the opposite, the lazy fill's contract, and asked only a spy
+// that answers anything, so it stayed green after the production terms began to throw.)
+TEST(EagerRefresh, ATermThatWasNotRefreshedRefusesABlock)
 {
-    tHamiltonianImp<double> H(SpinGroup::UnPolarized);
-    auto* a=new SpyDynamic;
-    H.Add(a);
-    EXPECT_NO_THROW(a->GetMatrix(nullptr, Spin::Up, DensityID(static_cast<const ρ*>(nullptr))));
-    EXPECT_EQ(a->refreshes, 0) << "assembly must not require -- nor silently trigger -- the phase";
+    const CachedDynamic t;
+    const robs_t* bs=reinterpret_cast<const robs_t*>(0x1);   // never dereferenced: the density check comes first
+    EXPECT_THROW((void)static_cast<const rDynamic_HT&>(t).GetMatrix(bs, Spin::Up, DensityID(static_cast<const ρ*>(nullptr))), std::logic_error);
+    EXPECT_EQ(t.builds, 0) << "the block query must not build the block";
 }
 
 //---------------------------------------------------------------------------------------
-//  THE SECOND DUTY (R1.0h, 2026-09-09): the phase also PRE-CREATES this iteration's cache slots.
+//  THE SECOND FOLD: the refresh also has every term build its blocks (BuildBlocks).
 //
-//  Same reasoning as the file header: this is PLUMBING, so pin CALL COUNTS.  What the slot pre-creation
-//  buys -- that the block loop performs no map INSERTION, hence no tree mutation, hence no race between
-//  blocks whose keys differ -- is not observable from outside the term (itsCache is protected, and rightly
-//  so).  What IS observable, and is what rots, is whether the fold reaches every term with the block list.
+//  Same reasoning as the file header: this is PLUMBING, so pin CALL COUNTS.  What is observable, and is what
+//  rots, is whether the fold reaches every term with the block list.
 TEST(EagerRefresh, ThePhasePreparesSlotsOnEveryTermIncludingStatics)
 {
     tHamiltonianImp<double> H(SpinGroup::UnPolarized);

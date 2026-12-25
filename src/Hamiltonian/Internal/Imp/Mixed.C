@@ -106,68 +106,53 @@ template <class T> std::optional<tBlockedMatrix<double>> tMixedChildren<T>::Roun
 
 template <class T> void tMixedChildren<T>::Energy(EnergyBreakdown& e, const tDM_CD<T>* cd) const
 {
-    auto one=[&](const auto& c) {EnergyBreakdown ec; c.t->GetEnergy(ec,cd); AddScaled(e,ec,c.w);};
-    for (const auto& c : itsStatic)  one(c);
-    for (const auto& c : itsDynamic) one(c);
-    for (const auto& c : itsHF)      one(c);
+    ForEachChild([&](double w, const tHamiltonianTerm<T>& t) {EnergyBreakdown ec; t.GetEnergy(ec,cd); AddScaled(e,ec,w);});
 }
 
 // The forces and virials: every child must carry the face (abstract -> abstract cross-cast); one that does not is NAMED, never a silent zero.
-namespace
-{
-template <class Face, class C, class F> void ForEachChild(const C& c, F&& f)
-{
-    for (const auto& x : c)
-    {
-        const auto* g=dynamic_cast<const Face*>(x.t.get());
-        f(x.w, g, *x.t);
-    }
-}
-} //anon
-
 template <class T> std::string tMixedChildren<T>::MissingdE_dR(const tbs_t<T>* bs, const Structure* st) const
 {
     std::string why;
-    auto ask=[&](double, const tGeometryGradient_HT<T>* g, const auto& t)
+    ForEachChild([&](double, const tHamiltonianTerm<T>& t)
     {
+        const auto* g=dynamic_cast<const tGeometryGradient_HT<T>*>(&t);   // abstract -> abstract
         if (!why.empty()) return;
         why = g ? g->MissingdE_dR(bs,st) : "Hamiltonian mixer: its child '"+std::string(t.Name())+"' has no force (tGeometryGradient_HT)";
-    };
-    ForEachChild<tGeometryGradient_HT<T>>(itsStatic,ask); ForEachChild<tGeometryGradient_HT<T>>(itsDynamic,ask); ForEachChild<tGeometryGradient_HT<T>>(itsHF,ask);
+    });
     return why;
 }
 template <class T> void tMixedChildren<T>::AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const
 {
-    auto add=[&](double w, const tGeometryGradient_HT<T>* g, const auto& t)
+    ForEachChild([&](double w, const tHamiltonianTerm<T>& t)
     {
+        const auto* g=dynamic_cast<const tGeometryGradient_HT<T>*>(&t);   // abstract -> abstract
         if (!g) throw std::logic_error("Hamiltonian mixer: its child '"+std::string(t.Name())+"' has no force (MissingdE_dR says so first)");
         rvec3vec_t f(F.size(), rvec3_t(0.0,0.0,0.0));
         g->AddForces(f,D,st);
         for (size_t a=0;a<F.size();a++) F[a]+=w*f[a];
-    };
-    ForEachChild<tGeometryGradient_HT<T>>(itsStatic,add); ForEachChild<tGeometryGradient_HT<T>>(itsDynamic,add); ForEachChild<tGeometryGradient_HT<T>>(itsHF,add);
+    });
 }
 template <class T> std::string tMixedChildren<T>::MissingdE_dε(const tbs_t<T>* bs, const Structure* st) const
 {
     std::string why;
-    auto ask=[&](double, const tStrainGradient_HT<T>* g, const auto& t)
+    ForEachChild([&](double, const tHamiltonianTerm<T>& t)
     {
+        const auto* g=dynamic_cast<const tStrainGradient_HT<T>*>(&t);   // abstract -> abstract
         if (!why.empty()) return;
         why = g ? g->MissingdE_dε(bs,st) : "Hamiltonian mixer: its child '"+std::string(t.Name())+"' has no virial (tStrainGradient_HT)";
-    };
-    ForEachChild<tStrainGradient_HT<T>>(itsStatic,ask); ForEachChild<tStrainGradient_HT<T>>(itsDynamic,ask); ForEachChild<tStrainGradient_HT<T>>(itsHF,ask);
+    });
     return why;
 }
 template <class T> void tMixedChildren<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const
 {
-    auto add=[&](double w, const tStrainGradient_HT<T>* g, const auto& t)
+    ForEachChild([&](double w, const tHamiltonianTerm<T>& t)
     {
+        const auto* g=dynamic_cast<const tStrainGradient_HT<T>*>(&t);   // abstract -> abstract
         if (!g) throw std::logic_error("Hamiltonian mixer: its child '"+std::string(t.Name())+"' has no virial (MissingdE_dε says so first)");
         rmat3d_t v(0,0,0, 0,0,0, 0,0,0);   // NOT rmat3d_t(): Matrix3D default-constructs the IDENTITY
         g->AddVirial(v,D,st);
         V+=w*v;
-    };
-    ForEachChild<tStrainGradient_HT<T>>(itsStatic,add); ForEachChild<tStrainGradient_HT<T>>(itsDynamic,add); ForEachChild<tStrainGradient_HT<T>>(itsHF,add);
+    });
 }
 
 template <class T> bool tMixedChildren<T>::RequiresDensityMatrix() const
@@ -183,42 +168,34 @@ template <class T> bool tMixedChildren<T>::RequiresDensityMatrix() const
 }
 template <class T> bool tMixedChildren<T>::IsVirialValid() const
 {
-    for (const auto& c : itsStatic)  if (!c.t->IsVirialValid()) return false;
-    for (const auto& c : itsDynamic) if (!c.t->IsVirialValid()) return false;
-    for (const auto& c : itsHF)      if (!c.t->IsVirialValid()) return false;
-    return true;
+    bool all=true;
+    ForEachChild([&](double, const tHamiltonianTerm<T>& t) {all = all && t.IsVirialValid();});
+    return all;
 }
 template <class T> bool tMixedChildren<T>::PreservesReal() const
 {
-    for (const auto& c : itsStatic)  if (!c.t->PreservesReal()) return false;
-    for (const auto& c : itsDynamic) if (!c.t->PreservesReal()) return false;
-    for (const auto& c : itsHF)      if (!c.t->PreservesReal()) return false;
-    return true;
+    bool all=true;
+    ForEachChild([&](double, const tHamiltonianTerm<T>& t) {all = all && t.PreservesReal();});
+    return all;
 }
 template <class T> TermRoles tMixedChildren<T>::Role() const
 {
     TermRoles r;
-    for (const auto& c : itsStatic)  r|=c.t->Role();
-    for (const auto& c : itsDynamic) r|=c.t->Role();
-    for (const auto& c : itsHF)      r|=c.t->Role();
+    ForEachChild([&](double, const tHamiltonianTerm<T>& t) {r|=t.Role();});
     return r;
 }
 
 template <class T> bool tMixedChildren<T>::IsRelativistic() const
 {
-    for (const auto& c : itsStatic)  if (c.t->IsRelativistic()) return true;
-    for (const auto& c : itsDynamic) if (c.t->IsRelativistic()) return true;
-    for (const auto& c : itsHF)      if (c.t->IsRelativistic()) return true;
-    return false;
+    bool any=false;
+    ForEachChild([&](double, const tHamiltonianTerm<T>& t) {any = any || t.IsRelativistic();});
+    return any;
 }
 
 template <class T> std::ostream& tMixedChildren<T>::Write(std::ostream& os) const
 {
     os << "Linear mix of " << itsStatic.size()+itsDynamic.size()+itsHF.size() << " terms:";
-    auto one=[&](const auto& c) {os << "\n      " << c.w << " x " << c.t->Name();};
-    for (const auto& c : itsStatic)  one(c);
-    for (const auto& c : itsDynamic) one(c);
-    for (const auto& c : itsHF)      one(c);
+    ForEachChild([&](double w, const tHamiltonianTerm<T>& t) {os << "\n      " << w << " x " << t.Name();});
     return os << std::endl;
 }
 

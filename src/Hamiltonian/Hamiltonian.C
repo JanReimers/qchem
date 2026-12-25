@@ -84,26 +84,23 @@ public:
     //! own \c RefreshForDensity(cd) first, so the blocks are built from state made for \a cd.  A dynamic term ALWAYS rebuilds
     //! (a parameter written under the same density is seen by the next refresh, so nothing is ever invalidated) and stamps
     //! \a cd's \c DensityID, against which \c GetMatrix checks and THROWS.  \a bs null (an energy evaluation): no blocks to
-    //! build.  \a cd null (no density yet): static slots only.  A STATIC term's blocks never change, so it creates the slots and
-    //! may fill each on first read.
+    //! build.  \a cd null (no density yet): static terms only.  A STATIC term's blocks never change, so it may
+    //! build each on first read instead.
     //!
     //! ⛔ PURE, never defaulted: a defaulted no-op is how a term silently skips a phase it needs, which is
     //! exactly what happened while \c RefreshForDensity had one (see there).
     virtual void BuildBlocks(const tbs_t<TRun>* bs, const ρ* cd) const=0;
 };
 
-//! \brief A density-INDEPENDENT Hamiltonian term (kinetic, nuclear attraction, ...): built once and reused
-//! unchanged every SCF iteration.
-template <class T> class tStatic_HT
+//! \brief WHAT EVERY HAMILTONIAN TERM ANSWERS, whichever family it belongs to (V-HAMILTONIAN-TERM-BASE; user 2026-12-24: "they should all
+//! derive from something like HamiltonianTerm"): its energy, what it is, its name, and three facts the Hamiltonian folds over its terms.
+//!
+//! Data-free, inherited virtually by the three families (\ref tStatic_HT, \ref tDynamic_HT, \ref tDynamic_HF_HT), which differ only in how a
+//! BLOCK is asked for.  A walk over every term holds this face; a capability (forces, virial, response, range) is cross-cast from it.
+template <class T> class tHamiltonianTerm
     : public virtual Streamable
-    , public virtual tStatic_CC<T>
-    , public virtual HT_BlockOwner<T>      //!< it owns an Irrep-keyed block cache, which BuildBlocks fills (R1.0h; V1.41 stage 3)
 {
 public:
-    //! One-irrep matrix block \f$\langle i|\hat h|j\rangle\f$ for basis \a bs and spin \a s.
-    virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&) const=0;
-    // BuildBlocks comes from HT_BlockOwner<T>.  ⚠ A static term's cache is NEVER cleared (its blocks are
-    // geometry-fixed): it creates each slot in the phase, so no block read ever inserts, and fills a slot on first read.
     //! Add this term's energy contribution (contracted against the density matrix \a cd) into the breakdown.
     virtual void             GetEnergy(EnergyBreakdown&,  const tDM_CD<T>*) const=0;
     virtual bool             IsRelativistic() const {return false;}   //!< relativistic (Dirac) term? (default no)
@@ -134,6 +131,20 @@ public:
     virtual std::string_view Name() const=0;
 };
 
+//! \brief A density-INDEPENDENT Hamiltonian term (kinetic, nuclear attraction, ...): built once and reused
+//! unchanged every SCF iteration.
+template <class T> class tStatic_HT
+    : public virtual tHamiltonianTerm<T>
+    , public virtual tStatic_CC<T>
+    , public virtual HT_BlockOwner<T>      //!< it owns an Irrep-keyed block cache, which BuildBlocks fills (R1.0h; V1.41 stage 3)
+{
+public:
+    //! One-irrep matrix block \f$\langle i|\hat h|j\rangle\f$ for basis \a bs and spin \a s.
+    virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&) const=0;
+    // BuildBlocks comes from HT_BlockOwner<T>.  A static term's blocks are geometry-fixed, so they may be built on first read (each once,
+    // whichever thread asks first) and are never cleared.
+};
+
 //! \brief A PER-IRREP density-dependent term (DFT/fitted Coulomb + \f$V_{xc}\f$): builds ONE irrep's block
 //! from the density (a fit, or \f$\rho(\mathbf r)\f$ on a mesh), with no cross-irrep coupling.
 //!
@@ -145,39 +156,24 @@ public:
 //! is the term's ENERGY (E).  \f$E=D\cdot V\f$ for every term except the xc family, so \c GetEMatrix
 //! defaults to \c GetMatrix here and only the xc terms override it.
 template <class T> class tDynamic_HT
-    : public virtual Streamable
+    : public virtual tHamiltonianTerm<T>
     , public virtual tDynamic_CC<T>
     , public virtual HT_BlockOwner<T>      //!< it owns an Irrep-keyed block cache, which BuildBlocks fills (R1.0h; V1.41 stage 3)
 {
 public:
     // GetMatrix(bs, s, DensityID), the block query, comes from tDynamic_CC<T> (V1.35, user ruling 2026-11-07): the block is a
     // read of what RefreshForDensity built, so it names the density and never receives it.
-    //! \brief PRE-WARM every density-dependent memo of this term for \a cd -- the EAGER REFRESH PHASE.
+    //! \brief BUILD this term's density-dependent state for \a cd: the fitted density, \f$\rho\f$ on the XC mesh, the +U occupations.
     //!
-    //! WHAT PROBLEM THIS SOLVES (doc/OpenWork.md item **KP**, 2026-09-07).  A term's expensive
-    //! density-derived state -- the Hartree \f$V_H\f$ field, \f$\rho\f$ on the XC quadrature's points --
-    //! is **k-INDEPENDENT**: one object, correct for every Bloch block of the iteration.  But it is filled
-    //! LAZILY, on whichever block asks first, which turns a read-only shared resource into a
-    //! **write-on-first-touch**.  That is the single thing standing between the per-block loop in
-    //! \c tBlocked_WF::DoSCFIteration and running its blocks concurrently -- the k-point / irrep parallel
-    //! axis every other code has (CP2K's \c PARALLEL_GROUP_SIZE, QE's pools, VASP's \c KPAR).
+    //! That state is k-INDEPENDENT (one object, right for every block of the iteration), so it is built once, here, and never by the block
+    //! that happens to ask first (user ruling 2026-11-07, V1.41 option C: density-dependent state is built at the refresh, never lazily).
+    //! \c tHamiltonian::RefreshForDensity(bs, cd) calls this on every dynamic term, and then \c BuildBlocks, which makes every block of the
+    //! run and stamps them with \a cd's \c DensityID.  \c GetMatrix is then a pure READ: it names its density, and THROWS when that is not the
+    //! one the refresh built for.  So the Fock loop builds no density state, and its blocks may be asked for concurrently.
+    //! State only the blocks need (\f$v_{xc}\f$ on the mesh) belongs in \c BuildBlocks: an energy evaluation builds no blocks and does not pay for it.
     //!
-    //! ⚠ **THIS DOES NOT REPLACE THE LAZY FILL, IT PRE-WARMS IT.**  Every memo keeps its own density-serial
-    //! guard, and those guards remain the correctness mechanism: a term reached with an unrefreshed density
-    //! still computes the right answer.  What the phase buys is that in the ORDINARY path nothing is
-    //! written during the block loop.  Claiming more -- asserting the lazy path unreachable -- would be
-    //! false: energy evaluation and the unit tests drive terms outside any prologue.
-    //!
-    //! ⛔ **PURE, NOT DEFAULTED (user, 2026-09-10).**  It used to default to a no-op "because a term with no
-    //! density-dependent memo has nothing to warm".  That set turned out to be EMPTY, and the sentence was
-    //! hiding real gaps -- anything deriving from \c tDynamic_HT is density-dependent BY DEFINITION, so the
-    //! question always has a real answer.  A census of all eight concrete derivations found: four override
-    //! it; \c FittedVee and \c FittedVxc have a k-independent fitted potential they were refitting LAZILY,
-    //! from inside the block loop, which is exactly what this phase exists to hoist out; \c FittedVxcPol is
-    //! a FORWARDING term whose two children were never reached by the fold at all.  A silent default let all
-    //! three opt out of a phase they needed.
-    //! ⇒ Every term ANSWERS, and a term with genuinely nothing to warm writes `{}` and says WHY -- which
-    //! ISOLATES the one such term (\c FittedVcorrPol) instead of hiding it in a default.
+    //! PURE, NOT DEFAULTED (user, 2026-09-10): a term of this family depends on the density by definition, so each one states what it builds.
+    //! The old no-op default let three terms skip the phase unnoticed.
     virtual void RefreshForDensity(const ρ*) const=0;
     // BuildBlocks comes from HT_BlockOwner<T> -- see it.  Hoisted there 2026-09-10 so that a term owning a
     // SECOND cache (the real-block one) overrides ONE function instead of two.
@@ -187,30 +183,8 @@ public:
     //! \f$v_{xc}\f$ (see \c tDynamic_CC::GetEMatrix).
     virtual ReadOnly<hmat_t<T>> GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override
     {return this->GetMatrix(bs,s,id);}
-    //! Add this term's energy contribution (density matrix \a cd) into the breakdown.
-    virtual void             GetEnergy(EnergyBreakdown&,  const tDM_CD<T>*) const=0;
     // No SiteMoments here since V-NONLINEAR-MESH (user ruling 2026-11-20 1(a)): the partition is the Hamiltonian's nonlinear mesh's,
     // so tHamiltonian::SiteMoments asks the mesh; no term owns or answers it.
-    virtual bool             IsRelativistic() const {return false;}   //!< relativistic (Dirac) term? (default no)
-    //! \brief Does the VIRIAL THEOREM still hold with this term in the Hamiltonian?  (default yes)
-    //!
-    //! \f$2\langle T\rangle=-\langle V\rangle\f$ needs a potential that is HOMOGENEOUS OF DEGREE -1,
-    //! i.e. genuinely Coulombic.  Pseudopotentials are not (an erf-screened local part plus KB projectors),
-    //! so any PP term answers false -- and so should any future term with the same property (an external
-    //! or model potential, a finite field, a cutoff Coulomb).  **Named for what the CLIENT consumes -- is
-    //! the virial meaningful? -- not for the CAUSE (\c IsPseudopotential), because PPs are not the only
-    //! thing in electronic structure that breaks it** (user, 2026-08-10; the same lesson as R1.7).
-    //! NOTE the RELATIVISTIC case is different and is NOT this flag: the Dirac virial is still valid, it
-    //! just has a different ideal ratio (1 rather than 2), which \c IsRelativistic already selects.
-    virtual bool             IsVirialValid () const {return true; }   //!< virial theorem still meaningful?
-    //! \copydoc tStatic_HT::PreservesReal
-    virtual bool             PreservesReal () const {return true; }   //!< real basis block ⇒ real matrix?
-    //! \copydoc tStatic_HT::Role
-    virtual TermRoles        Role() const=0;
-    //! \brief My CANONICAL NAME, `<Operator>_<Theory>[_<Variant>]` (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
-    //! refusal or a listing names the term by (user 2026-12-22, "Yes for both", doc/DensityMixingHomeDesign.md §2).  NOT its \c Write, which is prose
-    //! for a console listing and goes with Streamable (Reporting R7).  A composite answers its own name ("Mixed"), not its children's.  PURE.
-    virtual std::string_view Name() const=0;
 };
 
 //! \brief A WHOLE-SYSTEM Hartree-Fock term: exact 4-index Coulomb \f$J\f$ / exchange \f$K\f$.
@@ -227,7 +201,7 @@ public:
 //! (source: doc/diagrams/scf_hf_call_flow.svg; doc/diagrams is on the Doxyfile IMAGE_PATH.  Full rationale:
 //! doc/ERI4Rework.md §5.4.)
 template <class T> class tDynamic_HF_HT
-    : public virtual Streamable
+    : public virtual tHamiltonianTerm<T>
 {
 public:
     //! Whole-system Fock block for irrep \a bs / spin \a s for the density \a id names (a READ of what the refresh built), using \a wholeBasis (the
@@ -246,28 +220,6 @@ public:
     //! blocks on this basis (reported, never taken as zero).  DEFAULT: an empty blocked matrix -- no bound beyond the transform's.
     virtual std::optional<tBlockedMatrix<double>> MakeRoundoffBound(const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const
         {return tBlockedMatrix<double>();}
-    //! Add this term's energy (e.g. \f$E_{ee}=\tfrac12\,\mathrm{Tr}(D\,J)\f$) from \a cd into the breakdown.
-    virtual void             GetEnergy(EnergyBreakdown&,  const tDM_CD<T>*) const=0;
-    virtual bool             IsRelativistic() const {return false;}   //!< relativistic (Dirac) term? (default no)
-    //! \brief Does the VIRIAL THEOREM still hold with this term in the Hamiltonian?  (default yes)
-    //!
-    //! \f$2\langle T\rangle=-\langle V\rangle\f$ needs a potential that is HOMOGENEOUS OF DEGREE -1,
-    //! i.e. genuinely Coulombic.  Pseudopotentials are not (an erf-screened local part plus KB projectors),
-    //! so any PP term answers false -- and so should any future term with the same property (an external
-    //! or model potential, a finite field, a cutoff Coulomb).  **Named for what the CLIENT consumes -- is
-    //! the virial meaningful? -- not for the CAUSE (\c IsPseudopotential), because PPs are not the only
-    //! thing in electronic structure that breaks it** (user, 2026-08-10; the same lesson as R1.7).
-    //! NOTE the RELATIVISTIC case is different and is NOT this flag: the Dirac virial is still valid, it
-    //! just has a different ideal ratio (1 rather than 2), which \c IsRelativistic already selects.
-    virtual bool             IsVirialValid () const {return true; }   //!< virial theorem still meaningful?
-    //! \copydoc tStatic_HT::PreservesReal
-    virtual bool             PreservesReal () const {return true; }   //!< real basis block ⇒ real matrix?
-    //! \copydoc tStatic_HT::Role
-    virtual TermRoles        Role() const=0;
-    //! \brief My CANONICAL NAME, `<Operator>_<Theory>[_<Variant>]` (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
-    //! refusal or a listing names the term by (user 2026-12-22, "Yes for both", doc/DensityMixingHomeDesign.md §2).  NOT its \c Write, which is prose
-    //! for a console listing and goes with Streamable (Reporting R7).  A composite answers its own name ("Mixed"), not its children's.  PURE.
-    virtual std::string_view Name() const=0;
 };
 
 //! ONE δ's first-order Fock change from ONE term: built by \c TermLinearisation::ForDelta, immutable afterwards.
@@ -574,19 +526,14 @@ public:
     //!@}
     //! The virial sum behind tHamiltonianAt::Stress: Σ_terms ∂E_term/∂ε at \a D minus the overlap's virial at \a W, gradient sign, Ha.
     virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const BlockedMatrix& W, const Structure* st) const=0;
-    //! \brief Run the EAGER REFRESH PHASE over every term: fill the k-independent density-dependent memos
-    //! ONCE, before any Bloch block is assembled.
+    //! \brief THE REFRESH: build every term's density-dependent state for \a cd, then every block of \a wholeBasis from it.
     //!
-    //! Folded over the term lists exactly as \c IsVirialValid and \c SiteMoments are, so the caller never
-    //! sees the term list.  The SCF drives it from \c tBlocked_WF::DoSCFIteration immediately before the
-    //! per-block Fock loop.  See \c tDynamic_HT::RefreshForDensity for what it is for and -- importantly --
-    //! for what it does not promise.
-    //! ⚠ IT TAKES THE BASIS since 2026-09-09 (R1.0h): the second duty below -- pre-creating this
-    //! iteration's per-irrep cache slots -- needs the BLOCK LIST, and the driver has it in hand (it passes
-    //! the same object to the Fock loop on the very next line).  Two duties, ONE phase, because they are
-    //! one thing: everything that must happen before the block loop so the loop can be read-only.
+    //! After it the block queries are pure reads, checked against \a cd (see \c tDynamic_HT::RefreshForDensity and
+    //! \c HT_BlockOwner::BuildBlocks), which is why it takes the basis: the blocks are built here, so it needs their list.
+    //! The SCF runs it once per iteration, before the per-block Fock loop (\c tBlocked_WF::DoSCFIteration, through \c RefreshFor).
+    //! \a wholeBasis null = an energy evaluation: the density state only, no blocks.
     virtual void            RefreshForDensity(const tbs_t<T>*, const ρ*) const {}
-    //! \brief THE HAMILTONIAN AT \a cd (OOD V1.41): run the refresh over \a wholeBasis (null = no slots to pre-create,
+    //! \brief THE HAMILTONIAN AT \a cd (OOD V1.41): run the refresh over \a wholeBasis (null = no blocks to build,
     //! e.g. an energy evaluation) and hand back the value the SCF reads its Fock blocks and energy from.
     //! The preferred entry for every SCF caller; \c MakeMatrix / \c GetTotalEnergy above remain for the term-level tests.
     tHamiltonianAt<T>       RefreshFor(const tbs_t<T>* wholeBasis, const ρ* cd) const
@@ -669,6 +616,7 @@ template <class T> EnergyBreakdown tHamiltonianAt<T>::GetTotalEnergy() const
 
 // r* = <double>, c* = <dcmplx> (mirrors rsmat_t/chmat_t).  No bare (prefix-less) alias: the bare name is the scalar-free face
 // \c Hamiltonian above -- clients name the typed hub rHamiltonian / cHamiltonian / tHamiltonian<T>.
+using rHamiltonianTerm = tHamiltonianTerm<double>; using cHamiltonianTerm = tHamiltonianTerm<dcmplx>;
 using rStatic_HT    = tStatic_HT<double>;    using cStatic_HT    = tStatic_HT<dcmplx>;
 using rDynamic_HT   = tDynamic_HT<double>;   using cDynamic_HT   = tDynamic_HT<dcmplx>;
 using rDynamic_HF_HT= tDynamic_HF_HT<double>;using cDynamic_HF_HT= tDynamic_HF_HT<dcmplx>;

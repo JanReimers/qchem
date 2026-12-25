@@ -9,7 +9,6 @@ import qchem.Hamiltonian.Types;
 export import qchem.Hamiltonian.HubbardHandle;   // MakeHubbardHandle's record (the factory's, beside the Hamiltonian)
 import qchem.ChargeDensity.DensitySampler;   // the nonlinear integration mesh the Hamiltonian holds (V-NONLINEAR-MESH)
 import qchem.Structure;
-import qchem.Streamable;   // a TermView's term, whichever family (its Write and its capability cross-casts)
 
 export namespace qchem::Hamiltonian
 {
@@ -79,13 +78,12 @@ public:
     explicit TermView(const tDynamic_HF_HT<T>& t) : itsHF     (&t), itsAny(&t), itsFamily(Family::WholeSystem) {}
 
     Family GetFamily() const {return itsFamily;}
-    std::ostream& Write(std::ostream& os) const {return itsAny->Write(os);}
     //! What the term IS (its face's \c Role(): the closed physics list, user rulings 2026-12-20): what pairing and filters read.
-    TermRoles Role() const;
+    TermRoles Role() const {return itsAny->Role();}
     //! The term's canonical name (its face's \c Name()): what a refusal names it by.
-    std::string_view Name() const;
+    std::string_view Name() const {return itsAny->Name();}
     //! Add this term's own energy at \a cd into \a e (the refresh for \a cd has run).
-    void GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const;
+    void GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const {itsAny->GetEnergy(e,cd);}
     //! This term's block of \a bs / \a s at \a cd, a READ of what the refresh built: a static term ignores \a cd; a whole-system term reads
     //! against \a wholeBasis, the composite basis its refresh latched (it THROWS on another one, or on null).
     ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>* bs, const Spin& s, const ρ* cd, const tbs_t<T>* wholeBasis) const;
@@ -95,12 +93,12 @@ public:
     //! The term's capability face \a Face (a cross-cast between abstract faces: tGeometryGradient_HT, tResponse_HT, ...), or null.
     template <class Face> const Face* As() const {return dynamic_cast<const Face*>(itsAny);}
     //! The term itself, for a checked cross-cast (\c RequireFace) that must name what is missing.
-    const Streamable& Term() const {return *itsAny;}
+    const tHamiltonianTerm<T>& Term() const {return *itsAny;}
 private:
     const    tStatic_HT<T>* itsStatic =nullptr;
     const   tDynamic_HT<T>* itsDynamic=nullptr;
     const tDynamic_HF_HT<T>* itsHF     =nullptr;
-    const Streamable*        itsAny    =nullptr;
+    const tHamiltonianTerm<T>* itsAny  =nullptr;   //!< the same term as its common base: what every family-blind question goes to
     Family                   itsFamily;
 };
 
@@ -169,24 +167,16 @@ public:
     //! basis's, not a term's), for the gates that check each against the finite difference of the term's own energy at fixed D.
     std::vector<TermForce>  MakeTermForces (const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const;
     std::vector<TermVirial> MakeTermVirials(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const Structure* st) const;
-    //! THE EAGER REFRESH PHASE (doc/OpenWork.md item **KP**): pre-warm every term's k-independent,
-    //! density-dependent memo, once, before the caller's per-block Fock loop.  Folded over the DYNAMIC
-    //! terms only -- a static term is density-independent by definition, so it has nothing to warm.
+    //! THE REFRESH, in two folds: each dynamic and whole-system term builds its density-dependent state for \a cd, then every per-irrep term
+    //! builds its blocks on \a bs (a whole-system term builds both in its own refresh).  After it a block query is a pure read.
+    //! A STATIC term is asked for its blocks only, never refreshed for a density: it has no density-dependent state.
     //! Priced in its own report bucket by the caller, not here (this face is I/O-free).
-    //! ⚠ TWO DUTIES SINCE 2026-09-09 (R1.0h), and they are one phase: everything that must happen before
-    //! the block loop so the loop can be read-only.
-    //!  1. PRE-CREATE this iteration's per-irrep cache slots (needs \a bs -- the block list).
-    //!  2. PRE-WARM the k-independent density-derived memos (needs \a cd).
-    //! Duty 1 runs over STATIC terms too, and that does not breach the "the phase must never reach a static
-    //! term" rule: that rule is about refreshing FOR A DENSITY, which a static term has no business doing.
-    //! Creating its slots is density-INDEPENDENT -- and a static term's cache is never cleared, so after the
-    //! first iteration the calls are pure lookups.
     virtual void            RefreshForDensity(const tbs_t<T>* bs, const ρ* cd) const override
     {
         // ONE call per term, whatever caches it owns (R1.0h + V1.35, 2026-09-10).  This used to be four
         // calls with two cross-casts and an `if constexpr`, because the real-block cache sat behind a
         // SEPARATE hook on a SEPARATE face.  Both faces now inherit `HT_BlockOwner<T>` virtually, so a term
-        // with two caches presents ONE `BuildBlocks` that prepares both -- the fold stopped needing to know
+        // with two caches presents ONE `BuildBlocks` that builds both -- the fold stopped needing to know
         // that two caches are even possible.
         if (bs) itsWholeBasis=bs;   // the composite basis the HF terms latch too: what a per-term block read hands them (MakeTermMatrices)
         if (cd)
