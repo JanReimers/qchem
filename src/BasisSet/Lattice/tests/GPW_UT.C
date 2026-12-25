@@ -1629,6 +1629,63 @@ TEST(GPW, LocalPPShortAnalyticMatchesGrid_C3C4)
     }
 }
 
+// THE FALLBACK RASTER SAYS WHAT IT USED (S4c step 4, controller 2026-12-24).  A short local field with no closed Gaussian face is collocated
+// on the block's own floor ladder (D2 (a)), and since the tol= split the block holds only the pair-loop tolerances, so a raster tolerance the
+// run states does not reach that ladder.  The run report must then say so, under the caller's scope, rather than drop the setting silently.
+// The matrix's ACCURACY is printed, not gated: the floor ladder is sized by the orbitals alone (C alpha_max, 4 Ha here), not by the field's
+// sharpness, and misses the Si GTH short by rel 0.18 (OpenWork §3 row "the non-Gaussian fallback raster ignores the field's sharpness").
+namespace
+{
+//! The Si GTH local field WITHOUT its closed-Gaussian capability: the same v(r), v(q), so only the route differs.
+struct HiddenGaussianField : public virtual BasisSet::SpeciesRadialField
+{
+    explicit HiddenGaussianField(const BasisSet::SpeciesRadialField& f) : itsF(f) {}
+    double ValueR(int Z, double r, BasisSet::FieldRange fr) const override {return itsF.ValueR(Z,r,fr);}
+    double ValueQ(int Z, double q2, BasisSet::FieldRange fr) const override {return itsF.ValueQ(Z,q2,fr);}
+    double CellMeanQ(int Z, BasisSet::FieldRange fr) const override {return itsF.CellMeanQ(Z,fr);}
+    const BasisSet::SpeciesRadialField& itsF;
+};
+} //anon
+TEST(GPW, ANonGaussianShortFieldReportsTheFallbackRastersTolerances)
+{
+    namespace rpt=qchem::report;
+    UnitCell cell(10.0);
+    cell.AddAtom(14,{0.5,0.5,0.5});
+    std::shared_ptr<const Real_BS> mol(
+        BasisSet::Gaussian::Factory(BasisSetData::SIPP_SR, &cell,
+                                    BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
+    GPWTolerances stated; stated.rasterX=3.0;            // a stated raster tolerance: the run's fits read it, the fallback does not
+    const auto ladder=BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=-1.0, .tol=stated}, std::make_shared<qcMesh::RasterGridRegistry>());
+    GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), mol, ladder,
+                     BasisSet::Gaussian::MakeLatticeScreener(true, stated.densityEps), nullptr, BasisSet::Gaussian::CellImages::Periodic, {}, stated);
+    const auto& ev=gpw;
+    const auto si=Pseudopotential::GetGTH("Si","LDA",4).local;
+    const HiddenGaussianField hidden(si);
+    rpt::ClearGlobal();
+    rpt::Begin("FallbackRaster", "fixed");
+    chmat_t Vf;
+    {
+        rpt::Section pp("pp");
+        Vf=ev.MakeLocalPPShort(&cell, hidden);           // no Gaussian face -> the block's fallback ladder
+    }
+    const rpt::json pp=rpt::CurrentRunReport()["pp"];
+    rpt::End();
+    ASSERT_TRUE(pp.contains("fallbackRaster")) << "the fallback ladder was built without saying which tolerances it used";
+    const rpt::json& f=pp["fallbackRaster"];
+    EXPECT_EQ(f["rasterTolerances"].get<std::string>(), "defaults");
+    EXPECT_GT(f["ecutL0"].get<double>(), 0.0);
+    EXPECT_GE(f["levels"].get<long>(), 1);
+    EXPECT_NE(f["why"].get<std::string>().find("rasterX"), std::string::npos) << "the report must name the stated settings it does not apply";
+
+    const chmat_t Va=ev.MakeLocalPPShort(&cell, si);     // the analytic short of the same field (Overlap3C)
+    double num=0.0, den=0.0;
+    for (size_t i=0;i<Va.rows();i++)
+        for (size_t j=0;j<Va.columns();j++) { num+=std::norm(Va(i,j)-Vf(i,j)); den+=std::norm(Va(i,j)); }
+    const double rel=std::sqrt(num/den);
+    std::cout << "[fallback raster] ||fallback-analytic||/||analytic|| = " << rel << " (not gated: the floor ladder ignores the field's sharpness)" << std::endl;
+    EXPECT_TRUE(std::isfinite(rel));
+}
+
 // ============================ Shubnikov S2: the G-space channel-pair star-average ============================
 // doc/SymmetryUpgradePlan.md §7 step 7 S2.  The pair diagonalizes the spin action: the total is EVEN under
 // Flip, the magnetization m-tilde is ODD (character chi = -1 on sigma=Flip ops).  Fixture: the MnO AFM-II

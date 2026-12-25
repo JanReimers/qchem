@@ -211,8 +211,23 @@ const RasterLevels& GPW_Evaluator::FallbackLevels() const
 {
     std::lock_guard<std::mutex> lock(itsFallbackLock.m);
     if (!itsFallbackLadder)
+    {
         itsFallbackLadder=MakeRasterLadder(itsCell, *itsMol, {.densityEcut=-1.0, .cutoffFactor=itsFallback.cutoffFactor, .ladderFactor=itsFallback.ladderFactor,
                                                               .rasterFields=itsFallback.rasterFields, .tol=itsTol}, itsFallback.grids);
+        // SAY WHAT IT USED (controller 2026-12-24): the block holds only the pair-loop tolerances (S4c step 4, the tol= split), so a raster
+        // tolerance the run states (rasterX, mgridEcuts, ...) does not reach this ladder.  Built once per block, so said once: on the console
+        // always, and in the run report under the caller's scope when the caller is the run's thread (a k-block worker may not write the
+        // report, report::RequireRunThread).
+        const RasterLevels& L=itsFallbackLadder->Levels();
+        const std::string why="a pseudopotential with no closed Gaussian form: the block's own raster at the AUTO floor (densityEcut -1), "
+                              "its pair-loop tolerances, and DEFAULT raster tolerances (a stated rasterX / vlocRasterX / xcRasterX / mgridEcuts / "
+                              "levelCube / rungGateC / relFieldSharp / xcRungFeed / vlocEps belongs to the run's fits, not to this fallback)";
+        if (!InParallelRegion()) qchem::report::Set("fallbackRaster", qchem::report::json{
+            {"ecutL0", L.ecut.empty() ? 0.0 : L.ecut[0]}, {"levels", (long)L.ecut.size()},
+            {"cutoffFactor", itsFallback.cutoffFactor}, {"ladderFactor", itsFallback.ladderFactor},
+            {"pairLoopTolerances", itsTol.Describe()}, {"rasterTolerances", "defaults"}, {"why", why}});
+        std::cout << "[fallback raster] L0 " << (L.ecut.empty() ? 0.0 : L.ecut[0]) << " Ha, " << L.ecut.size() << " level(s): " << why << std::endl;
+    }
     return itsFallbackLadder->Levels();
 }
 
