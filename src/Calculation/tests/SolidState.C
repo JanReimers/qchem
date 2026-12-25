@@ -372,7 +372,7 @@ TEST(SolidState, FileLayoutIsWhatTheDocSays)
     auto o=H5::File::Open(s.path);
     ASSERT_TRUE(o) << o.Error();
     H5::File f=o.TakeValue();
-    EXPECT_EQ(f.AttrString("format"), "qchem-state 2.1");   // 2.1 (2026-12-23): + the optional /gdmHistory
+    EXPECT_EQ(f.AttrString("format"), "qchem-state 2.2");   // 2.1 (2026-12-23): + the optional /gdmHistory; 2.2 (2026-12-24): no S
     EXPECT_EQ(f.AttrString("kind"),   "solid");
     EXPECT_EQ(f.AttrInt("converged"), 1);
     EXPECT_TRUE(std::isfinite(f.AttrReal("densityChange"))) << "1.1: the residual the state was saved at";
@@ -386,6 +386,7 @@ TEST(SolidState, FileLayoutIsWhatTheDocSays)
         const size_t n=size_t(g.AttrInt("n")), nmo=size_t(g.AttrInt("nmo"));
         EXPECT_EQ(g.AttrInt("real"), 1) << "every 2x2x2 block is TRIM, so real by default";
         EXPECT_FALSE(g.IsComplex("D"));
+        EXPECT_FALSE(g.Has("S")) << "2.2: the overlap is the basis's own, recomputed by the restoring run, never saved";
         const std::vector<double> D=g.ReadReal("D"), C=g.ReadReal("C"), fv=g.ReadReal("f");
         ASSERT_EQ(C.size(), n*nmo);
         double ne=0.0;

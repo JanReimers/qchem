@@ -279,7 +279,7 @@ public:
     static Outcome<std::unique_ptr<StateView>, RestartRefusal> ViewState(const std::string& path, std::shared_ptr<const SolidSetup> setup);
 
     //! SaveState(path) and JudgeState(path) are the base's (\c Calculation, V-FACADE-STATE): the LAST ITERATE's state -- every (k,σ)
-    //! block's D, C, ε, f, S, the fingerprint and the run summary -- in "qchem-state 2.0", kind "solid".
+    //! block's D, C, ε, f, the fingerprint and the run summary -- in "qchem-state 2.x", kind "solid".
 
     SolidCalculation(const SolidCalculation&)            = delete;   // owns raw resources
     SolidCalculation& operator=(const SolidCalculation&) = delete;

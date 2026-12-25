@@ -339,16 +339,16 @@ Outcome<std::vector<SavedMatrix>, RestartRefusal> CheckedBlockDensities(const Sa
 //! A molecule's or an atom's blocks are all real (\c Of<double>()); a solid's mix TRIM-real and complex.
 Outcome<BlockedMatrix, RestartRefusal> CheckedBlockedDensity(const SavedState&, const std::vector<StateBlock>& blocks);
 
-//  THE FILE LAYOUT (format "qchem-state 2.1"; the reader takes any 2.x, and the solid's 1.x):
+//  THE FILE LAYOUT (format "qchem-state 2.2"; the reader takes any 2.x, and the solid's 1.x):
 //    /                     attrs format, kind, created (UTC), label, converged, iterations, energy, charge, commutator, recipe,
 //                                densityChange
 //    /fingerprint/refuse   one dataset per numeric entry; string entries as attributes
 //    /fingerprint/warm     the same
-//    /blocks/<b>           attrs ms, irrep, weight, real, n, nmo; datasets D[n,n], C[n,nmo], eps[nmo], f[nmo], S[n,n], and one per
+//    /blocks/<b>           attrs ms, irrep, weight, real, n, nmo; datasets D[n,n], C[n,nmo], eps[nmo], f[nmo], and one per
 //                          block extra (a solid block: k[3])
-//                          (C order; complex as the {r,i} compound; f physical occupations)
+//                          (C order; complex as the {r,i} compound; f physical occupations).  2.0 and 2.1 also held S[n,n]: not read
 //    /gdmHistory           (2.1, OPTIONAL) attrs model; blocks/<k> attrs irrep, n, nocc, real, dataset frame[n,nocc];
 //                          spaces/<j> datasets blocks, rho, pairs/<p>/s<i>[n,nocc], y<i>[n,nocc] -- the GDM's L-BFGS pairs
-//  The solid's 1.x layout is this one without kind, irrep and S (and format "qchem-solid-state 1.x").
+//  The solid's 1.x layout is this one without kind and irrep (and format "qchem-solid-state 1.x").
 
 } //export namespace qchem
