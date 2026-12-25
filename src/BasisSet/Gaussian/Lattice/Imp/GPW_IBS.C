@@ -55,17 +55,16 @@ template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cach
 // A bare block: its fallback rules, the default screener, then the primary constructor (no ladder: S4c step 3).
 template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
                  std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids, CellImages images,
-                 double cutoffFactor, double ladderFactor, RasterFields rasterFields, const GPWTolerances& tol)
-    : tGPW_IBS(cache, cell, std::move(meshMaker), irrep, std::move(mol),
-              GpwFallbackRaster{.grids=std::move(grids), .cutoffFactor=cutoffFactor, .ladderFactor=ladderFactor, .rasterFields=rasterFields},
+                 const GPWTolerances& tol)
+    : tGPW_IBS(cache, cell, std::move(meshMaker), irrep, std::move(mol), GpwFallbackRaster{.grids=std::move(grids)},
               MakeLatticeScreener(true, tol.densityEps), nullptr, images, {}, tol)
 {}
 
 // Convenience: build the Bloch irrep from BZ-grid indices and delegate to the bare-block constructor.
 template <class T> tGPW_IBS<T>::tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const ivec3_t& N, const ivec3_t& kIndex,
                  std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids, CellImages images,
-                 double cutoffFactor, double ladderFactor, RasterFields rasterFields, const GPWTolerances& tol)
-    : tGPW_IBS(cache, cell, std::move(meshMaker), Symmetry::BlochFactory(N,kIndex), std::move(mol), std::move(grids), images, cutoffFactor, ladderFactor, rasterFields, tol)
+                 const GPWTolerances& tol)
+    : tGPW_IBS(cache, cell, std::move(meshMaker), Symmetry::BlochFactory(N,kIndex), std::move(mol), std::move(grids), images, tol)
 {}
 
 template <class T> mat_t<T> tGPW_IBS<T>::MakeRepMatrix(const Symmetry::SymOp& g) const

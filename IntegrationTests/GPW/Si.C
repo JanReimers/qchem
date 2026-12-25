@@ -2269,28 +2269,35 @@ TEST(GPW_Si, Γ_PilotBuildsEachBlockOnce)
 {
     const Material si=qchem::Materials::Get("Si_diamond");
     const Lattice_3D lat=LatticeOf(si);
-    RunOptions o=OptionsFor(si, "Si Gamma, pilot: one block per k-block");
-    o.solid.densityEcut=20.0;
-    o.scf=ProductionGates();
     auto calls=[](const report::json& table, const std::string& bucket)
     {
         return table.contains(bucket) ? table.at(bucket).at("calls").get<size_t>() : size_t(0);
     };
-    report::TimingWindow window("Si point blocks gate", /*driver*/false);
-    auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
-    const report::json ledger=window.Breakdown();
-    auto R=calc->Result();
-    ASSERT_TRUE(R) << Why(R);
-    const auto cost=calc->PilotCost();
-    const size_t kb=calls(ledger, "setup: separable PP (KB)"), shortPP=calls(ledger, "setup: local-PP SHORT (analytic lattice sum)");
-    std::cout<<"[point blocks] rounds "<<cost.rounds<<", asked "<<cost.blockAsks<<", built "<<cost.blockBuilds
-             <<"; KB built "<<cost.kbBuilds<<" (ledger "<<kb<<"), local-PP short (ledger "<<shortPP<<")"<<std::endl;
-    EXPECT_GE(cost.rounds, 1) << "the pilot ran (else there are no references to share with)";
-    EXPECT_EQ(cost.blockBuilds, 1u) << "one k-block (Gamma): one block for the run and every reference";
-    EXPECT_GT(cost.blockAsks, cost.blockBuilds) << "some basis at this point is a view over the run's block";
-    EXPECT_EQ(cost.kbBuilds, 1u) << "the KB channels: built once for the point";
-    EXPECT_EQ(kb, cost.kbBuilds) << "every KB assembly at this point is the block's";
-    EXPECT_EQ(shortPP, 1u) << "the local-PP short matrix: built once for the point";
+    // Two balls: a STATED densityEcut, and the AUTO ball (densityEcut < 0), whose "density ball x 2" reference doubles cutoffFactor
+    // instead of densityEcut.  A run-level factor in the block key split the point's blocks there (the controller's 2026-12-24 review:
+    // the fallback raster's cutoffFactor was in it); the fallback is now sized by rigorous bounds, and the key holds no run-level factor.
+    for (const double densityEcut : {20.0, -1.0})
+    {
+        SCOPED_TRACE("densityEcut "+std::to_string(densityEcut));
+        RunOptions o=OptionsFor(si, "Si Gamma, pilot: one block per k-block");
+        o.solid.densityEcut=densityEcut;
+        o.scf=ProductionGates();
+        report::TimingWindow window("Si point blocks gate", /*driver*/false);
+        auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
+        const report::json ledger=window.Breakdown();
+        auto R=calc->Result();
+        ASSERT_TRUE(R) << Why(R);
+        const auto cost=calc->PilotCost();
+        const size_t kb=calls(ledger, "setup: separable PP (KB)"), shortPP=calls(ledger, "setup: local-PP SHORT (analytic lattice sum)");
+        std::cout<<"[point blocks] densityEcut "<<densityEcut<<": rounds "<<cost.rounds<<", asked "<<cost.blockAsks<<", built "<<cost.blockBuilds
+                 <<"; KB built "<<cost.kbBuilds<<" (ledger "<<kb<<"), local-PP short (ledger "<<shortPP<<")"<<std::endl;
+        EXPECT_GE(cost.rounds, 1) << "the pilot ran (else there are no references to share with)";
+        EXPECT_EQ(cost.blockBuilds, 1u) << "one k-block (Gamma): one block for the run and every reference over its molecular basis";
+        EXPECT_GT(cost.blockAsks, cost.blockBuilds) << "some basis at this point is a view over the run's block";
+        EXPECT_EQ(cost.kbBuilds, 1u) << "the KB channels: built once for the point";
+        EXPECT_EQ(kb, cost.kbBuilds) << "every KB assembly at this point is the block's";
+        EXPECT_EQ(shortPP, 1u) << "the local-PP short matrix: built once for the point";
+    }
 }
 
 // ONE COLLOCATION PER DENSITY ON A BECKE-XC RUN (lane S 2026-12-07, from the LiCoO2 CP2K attribution).  The raw XC raster (rho[D] at L0's

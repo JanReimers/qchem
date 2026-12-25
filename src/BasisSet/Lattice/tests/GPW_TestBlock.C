@@ -35,7 +35,7 @@ public:
                   const sym_t& irrep, std::shared_ptr<const BasisSet::Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids,
                   double densityEcut=0.0, CellImages images=CellImages::Periodic, double cutoffFactor=2.0, double ladderFactor=4.0,
                   RasterFields rasterFields=RasterFields::HartreeXC, const GPWTolerances& tol={})
-        : Base(cache, cell, std::move(meshMaker), irrep, mol, grids, images, cutoffFactor, ladderFactor, rasterFields, tol)
+        : Base(cache, cell, std::move(meshMaker), irrep, mol, grids, images, tol)
         , itsLadder(BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=densityEcut, .cutoffFactor=cutoffFactor, .ladderFactor=ladderFactor,
                                                                       .rasterFields=rasterFields, .tol=tol}, grids))
     {}
@@ -52,7 +52,7 @@ public:
                   const ivec3_t& N, const ivec3_t& kIndex, std::shared_ptr<const BasisSet::Real_BS> mol, std::shared_ptr<const GpwRasterLadder> ladder,
                   std::shared_ptr<qcMesh::RasterGridRegistry> grids=std::make_shared<qcMesh::RasterGridRegistry>())
         : Base(cache, cell, std::move(meshMaker), Symmetry::BlochFactory(N,kIndex), std::move(mol), std::move(grids), CellImages::Periodic,
-               ladder->Inputs().cutoffFactor, ladder->Inputs().ladderFactor, ladder->Inputs().rasterFields, ladder->Inputs().tol)
+               ladder->Inputs().tol)
         , itsLadder(std::move(ladder))
     {}
 
@@ -62,8 +62,7 @@ public:
                   std::shared_ptr<const BasisSet::Gaussian::LatticeScreener> screener, std::shared_ptr<const BasisSet::Gaussian::StreamFold> streamFold,
                   CellImages images=CellImages::Periodic, std::shared_ptr<const Symmetry::StarGroup> group=nullptr, const GPWTolerances& tol={})
         : Base(cache, cell, std::move(meshMaker), irrep, std::move(mol),
-               BasisSet::Gaussian::GpwFallbackRaster{.grids=std::make_shared<qcMesh::RasterGridRegistry>(), .cutoffFactor=ladder->Inputs().cutoffFactor,
-                                                     .ladderFactor=ladder->Inputs().ladderFactor, .rasterFields=ladder->Inputs().rasterFields},
+               BasisSet::Gaussian::GpwFallbackRaster{.grids=std::make_shared<qcMesh::RasterGridRegistry>()},
                std::move(screener), std::move(streamFold), images, std::move(group), tol)
         , itsLadder(std::move(ladder))
     {}

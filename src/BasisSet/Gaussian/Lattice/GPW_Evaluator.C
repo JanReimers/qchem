@@ -482,9 +482,20 @@ private:
     //! alias bound \c UniformMeshPairCutoff at \f$p=\alpha_{\max}+\alpha_\beta\f$ and \c PairRoutingEps (D2 (c), S4c step 3: no density grid).
     qcMesh::MeshParams PPMeshParams(const Structure* cl, const SpeciesProjectorSet_R& sep) const;
 
-    //! The fallback ladder's levels (\c GpwFallbackRaster: the auto density floor \f$C\alpha_{\max}\f$), built on first use.  Only a
-    //! non-Gaussian short-range sweep reads them.
+    //! \brief THE FALLBACK LADDER's levels (D2 (a)), built on first use; only a non-Gaussian short-range sweep reads them.  Sized by a
+    //! RIGOROUS bound from the orbitals and the run's eps alone (controller 2026-12-24, after the floor \f$C\alpha_{\max}\f$ missed the field
+    //! by rel 0.18): its reference level is \c SpectralReach\f$(2\alpha_{\max}, 2l_\chi, \varepsilon)\f$, \f$\varepsilon\f$ = \c PairRoutingEps of the
+    //! block's tolerances.  That is the larger of the two terms the static-field rule asks of the sharpest pair (its own reach, and the
+    //! harmonic \f$p\beta/(p+\beta)<p\f$ against ANY field), so every pair finds a level and the field's sharpness enters only the routing
+    //! (\c MakeLocalPPShortFallback).  So one ladder per block serves every field, and no run-level factor (cutoffFactor, ladderFactor,
+    //! rasterFields) enters it: the ladder's other inputs are its defaults.
     const RasterLevels& FallbackLevels() const;
+    //! \brief THE SHORT LOCAL PP of a field with NO closed-Gaussian face: its form factor on \c FallbackLevels, each primitive pair routed by
+    //! the static-field rule (\c StaticFieldRoute) at the field's stated \c SpeciesRadialField::SharpnessQ and the run's eps.  REFUSES
+    //! (throws, with the fix) a field that states no sharpness: the routing has no rigorous default.
+    chmat_t MakeLocalPPShortFallback(const Structure* cl, const SpeciesRadialField& loc) const;
+    //! The orbitals' top angular momentum (every LMultiplet's degree): a pair's degree is at most twice it.
+    int OrbitalTopL() const;
 
     //! \brief THE LONG-RANGE LOCAL PP's ASSEMBLY, shared by its matrix and its derivatives (one construction, so the force differentiates the
     //! matrix the energy uses): the custom ladder (\c GpwRasterLadder::MakeVlocLongLevels at the field's sharpness \a beta), the explicit

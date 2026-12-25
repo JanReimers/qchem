@@ -207,6 +207,19 @@ static std::vector<KBlock> BuildKBlocks(const ::qchem::Lattice_3D& lat, const GP
     return blocks;
 }
 
+namespace
+{
+//! The stream fold's CONTENT for the block key: its source ops (each W and tau, in order, exact) and the k it was built for.  Its ORDER alone
+//! would let two different op sets of equal size share a block (the controller's 2026-12-24 review).  Empty: no fold.
+std::string FoldKey(const Gaussian::StreamFold* f)
+{
+    if (!f) return {};
+    std::string k=KeyString(f->kF);
+    for (const auto& op : f->srcOps) k+="{"+KeyString(op.W.GetRow(1))+KeyString(op.W.GetRow(2))+KeyString(op.W.GetRow(3))+"|"+KeyString(op.tau)+"}";
+    return k;
+}
+} //anon
+
 GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
                            std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const GPWParams& p)
 {
@@ -283,8 +296,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     const std::shared_ptr<const Gaussian::LatticeScreener> screener = p.screener ? p.screener : Gaussian::MakeLatticeScreener(true, p.tol.densityEps);
     // A VIEW over the point's blocks (S4c step 4) builds them with the point's cache, so this set's whole-basis tables report under it.
     if (p.blocks) AdoptBlockCache(p.blocks->Cache());
-    const Gaussian::GpwFallbackRaster fallback{.grids=p.rasterGrids, .cutoffFactor=p.cutoffFactor, .ladderFactor=p.ladderFactor,
-                                               .rasterFields=p.rasterFields};   // the one raster a block owns (D2 (a))
+    const Gaussian::GpwFallbackRaster fallback{.grids=p.rasterGrids};   // the one raster a block owns (D2 (a)): no run-level factor
     const Real_OIBS* molOrb=nullptr;
     for (auto ibs : mol->Iterate<Real_OIBS>()) { molOrb=ibs; break; }
     if (!molOrb) throw std::invalid_argument("GPW_BasisSet: the molecular basis has no orbital block");
@@ -322,10 +334,9 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         const std::string key=std::string(real ? "d" : "z")
             +"|mol="+std::to_string(molOrb->Instance().Serial())+"|cell="+lat.GetUnitCell().KeyFragment()
             +"|k="+KeyString(Symmetry::Lattice_3D::Getk(irrep))+"|w="+KeyString(kb.weight)+(irrep->IsReal() ? "|trim" : "")
-            +"|images="+std::to_string(static_cast<int>(p.images))+"|sfold="+std::to_string(streamFold ? streamFold->Order() : 0)
-            +"|group="+std::to_string(ops.densityGroup ? ops.densityGroup->size() : 0)
-            +"|screen="+typeid(screenerKind).name()+"|tol="+p.tol.PairLoopPart().KeyFragment()
-            +"|fallback="+KeyString(p.cutoffFactor)+","+KeyString(p.ladderFactor)+","+std::to_string(static_cast<int>(p.rasterFields));
+            +"|images="+std::to_string(static_cast<int>(p.images))+"|sfold="+FoldKey(streamFold.get())
+            +"|group="+(ops.densityGroup ? ops.densityGroup->KeyFragment() : std::string())
+            +"|screen="+typeid(screenerKind).name()+"|tol="+p.tol.PairLoopPart().KeyFragment();   // no run-level factor: the fallback is sized by rigorous bounds
         Insert(p.blocks->Get(key, make));
     }
     // GRID DIAGNOSTIC (doc/GPWPlan §0e): every stored grid, once per basis.  When a run report is open the orchestrator emits grids

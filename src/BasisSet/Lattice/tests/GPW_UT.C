@@ -1629,24 +1629,37 @@ TEST(GPW, LocalPPShortAnalyticMatchesGrid_C3C4)
     }
 }
 
-// THE FALLBACK RASTER SAYS WHAT IT USED (S4c step 4, controller 2026-12-24).  A short local field with no closed Gaussian face is collocated
-// on the block's own floor ladder (D2 (a)), and since the tol= split the block holds only the pair-loop tolerances, so a raster tolerance the
-// run states does not reach that ladder.  The run report must then say so, under the caller's scope, rather than drop the setting silently.
-// The matrix's ACCURACY is printed, not gated: the floor ladder is sized by the orbitals alone (C alpha_max, 4 Ha here), not by the field's
-// sharpness, and misses the Si GTH short by rel 0.18 (OpenWork §3 row "the non-Gaussian fallback raster ignores the field's sharpness").
+// THE NON-GAUSSIAN SHORT FIELD'S FALLBACK (S4c step 4, controller 2026-12-24).  A short local field with no closed Gaussian face is integrated on
+// the block's own raster (D2 (a)): sized by the sharpest pair's SpectralReach at the run's routing eps, each primitive pair routed by the
+// static-field rule at the field's STATED sharpness (SpeciesRadialField::SharpnessQ).  Three claims:
+//  - ACCURACY: the Si GTH short with its Gaussian face hidden matches the analytic short (Overlap3C) to 1e-8, as the C3C4 gate holds the
+//    grid route to (the floor ladder C alpha_max it replaced, 4 Ha here, missed by rel 0.18);
+//  - THE REPORT: the block holds only the pair-loop tolerances (the tol= split), so a stated raster tolerance does not reach this ladder,
+//    and the run report says which tolerances it used rather than drop the setting silently;
+//  - THE REFUSAL: a field that states no sharpness is refused with the fix, never given a default.
 namespace
 {
-//! The Si GTH local field WITHOUT its closed-Gaussian capability: the same v(r), v(q), so only the route differs.
+//! The Si GTH local field WITHOUT its closed-Gaussian capability: the same v(r), v(q), and (when \a stateSharpness) the same G-space
+//! sharpness, so only the route differs.
 struct HiddenGaussianField : public virtual BasisSet::SpeciesRadialField
 {
-    explicit HiddenGaussianField(const BasisSet::SpeciesRadialField& f) : itsF(f) {}
+    HiddenGaussianField(const BasisSet::SpeciesRadialField_Gaussian& f, bool stateSharpness) : itsF(f), itsState(stateSharpness) {}
     double ValueR(int Z, double r, BasisSet::FieldRange fr) const override {return itsF.ValueR(Z,r,fr);}
     double ValueQ(int Z, double q2, BasisSet::FieldRange fr) const override {return itsF.ValueQ(Z,q2,fr);}
     double CellMeanQ(int Z, BasisSet::FieldRange fr) const override {return itsF.CellMeanQ(Z,fr);}
-    const BasisSet::SpeciesRadialField& itsF;
+    bool   CanSharpnessQ() const override {return itsState;}
+    double SharpnessQ(int Z, BasisSet::FieldRange fr) const override
+    {
+        if (!itsState) return BasisSet::SpeciesRadialField::SharpnessQ(Z,fr);   // throws, as a field that cannot say does
+        double beta=0.0;
+        for (const auto& g : itsF.AsGaussians(Z,fr)) beta=std::max(beta, g.alpha);   // the G envelope of a Gaussian sum: its largest alpha
+        return beta;
+    }
+    const BasisSet::SpeciesRadialField_Gaussian& itsF;
+    bool itsState;
 };
 } //anon
-TEST(GPW, ANonGaussianShortFieldReportsTheFallbackRastersTolerances)
+TEST(GPW, ANonGaussianShortFieldIsIntegratedToEpsAndReportsItsRaster)
 {
     namespace rpt=qchem::report;
     UnitCell cell(10.0);
@@ -1660,7 +1673,12 @@ TEST(GPW, ANonGaussianShortFieldReportsTheFallbackRastersTolerances)
                      BasisSet::Gaussian::MakeLatticeScreener(true, stated.densityEps), nullptr, BasisSet::Gaussian::CellImages::Periodic, {}, stated);
     const auto& ev=gpw;
     const auto si=Pseudopotential::GetGTH("Si","LDA",4).local;
-    const HiddenGaussianField hidden(si);
+    const HiddenGaussianField hidden(si, /*stateSharpness*/true), silent(si, /*stateSharpness*/false);
+
+    try { (void)ev.MakeLocalPPShort(&cell, silent); ADD_FAILURE() << "a field that states no sharpness must be refused"; }
+    catch (const std::invalid_argument& e)
+    { EXPECT_NE(std::string(e.what()).find("To fix this"), std::string::npos) << "the refusal must say how to fix it: " << e.what(); }
+
     rpt::ClearGlobal();
     rpt::Begin("FallbackRaster", "fixed");
     chmat_t Vf;
@@ -1673,17 +1691,21 @@ TEST(GPW, ANonGaussianShortFieldReportsTheFallbackRastersTolerances)
     ASSERT_TRUE(pp.contains("fallbackRaster")) << "the fallback ladder was built without saying which tolerances it used";
     const rpt::json& f=pp["fallbackRaster"];
     EXPECT_EQ(f["rasterTolerances"].get<std::string>(), "defaults");
-    EXPECT_GT(f["ecutL0"].get<double>(), 0.0);
     EXPECT_GE(f["levels"].get<long>(), 1);
     EXPECT_NE(f["why"].get<std::string>().find("rasterX"), std::string::npos) << "the report must name the stated settings it does not apply";
+    const double p2=f["p"].get<double>(), eps=f["eps"].get<double>();
+    const int    L=f["L"].get<int>();
+    EXPECT_GE(f["ecutL0"].get<double>(), BasisSet::Gaussian::SpectralReach(p2, L, eps)) << "the raster is below the sharpest pair's reach";
+    ASSERT_TRUE(pp.contains("fallbackFieldSharpness"));
+    EXPECT_EQ(pp["fallbackFieldSharpness"]["beta"].get<double>(), hidden.SharpnessQ(14, BasisSet::FieldRange::Short)) << "routed by the field's stated sharpness";
 
     const chmat_t Va=ev.MakeLocalPPShort(&cell, si);     // the analytic short of the same field (Overlap3C)
     double num=0.0, den=0.0;
     for (size_t i=0;i<Va.rows();i++)
         for (size_t j=0;j<Va.columns();j++) { num+=std::norm(Va(i,j)-Vf(i,j)); den+=std::norm(Va(i,j)); }
     const double rel=std::sqrt(num/den);
-    std::cout << "[fallback raster] ||fallback-analytic||/||analytic|| = " << rel << " (not gated: the floor ladder ignores the field's sharpness)" << std::endl;
-    EXPECT_TRUE(std::isfinite(rel));
+    std::cout << "[fallback raster] L0 " << f["ecutL0"].get<double>() << " Ha: ||fallback-analytic||/||analytic|| = " << rel << std::endl;
+    EXPECT_LT(rel, 1e-8) << "the fallback's short local PP is not the field's to eps";
 }
 
 // ============================ Shubnikov S2: the G-space channel-pair star-average ============================

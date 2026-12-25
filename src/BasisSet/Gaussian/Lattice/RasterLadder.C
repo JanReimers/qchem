@@ -48,15 +48,14 @@ struct RasterLadderInputs
 
 //! \brief THE ONE RASTER A GPW BLOCK OWNS (GridOwnershipDesign S4c step 3, decision D2 (a)).  A block holds no ladder: every collocation reads
 //! the ladder the fit it is handed carries.  The exception is a pseudopotential with no closed Gaussian form, whose short-range sweep and KB
-//! mesh quadrature have no fit to read.  Those are sized from the basis alone: the auto density floor \f$C\alpha_{\max}\f$ for the sweep
-//! (a ladder built at \c densityEcut \f$<0\f$), and the alias bound \c UniformMeshPairCutoff for the KB mesh (D2 (c)).  So
-//! they are per point, as the Gaussian tables are, and never move with a run's stated density cutoff.
+//! mesh quadrature have no fit to read.  Those are sized from the basis, the field and the run's eps by rigorous bounds: the sharpest pair's
+//! \c SpectralReach for the sweep's ladder, routed by the field's stated sharpness (\c GPW_Evaluator::FallbackLevels; S4c step 4 after the
+//! controller's 2026-12-24 review: the auto floor \f$C\alpha_{\max}\f$ it used missed the field by rel 0.18), and the alias bound
+//! \c UniformMeshPairCutoff for the KB mesh (D2 (c)).  So they are per point, as the Gaussian tables are, never move with a run's stated
+//! density cutoff, and carry no run-level factor (cutoffFactor, ladderFactor, rasterFields): only the registry their levels come from.
 struct GpwFallbackRaster
 {
     std::shared_ptr<qcMesh::RasterGridRegistry> grids;   //!< the point's r-grid registry: DEMANDED when a fallback ladder is built (null throws then)
-    double cutoffFactor = 2.0;                            //!< C in the floor \f$C\alpha_{\max}\f$ (the ladder's named calibration)
-    double ladderFactor = 4.0;                            //!< the coarse-level progression of the fallback ladder
-    PlaneWave::RasterFields rasterFields = PlaneWave::RasterFields::HartreeXC;  //!< the fallback ladder's routing rule
 };
 
 //! One ladder over a fine grid: level [0] is that grid (the resolution reference), coarser levels follow, the top completion rung LAST.
