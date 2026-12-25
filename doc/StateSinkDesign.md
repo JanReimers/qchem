@@ -115,7 +115,7 @@ void tCalculation<T>::SaveState(const std::string& path) const        // the fac
 | the CHARGE DENSITY (`tBlocked_CD` → each `IrrepCD`) | D per block, at its scalar | `ChargeDensity` / `tDM_CD<T>`: `SaveBlock(Irrep, StateSink&) const` | **yes** |
 | the WAVE FUNCTION → its `Orbitals` | C, ε, f per block | `WaveFunction`: `SaveBlock(Irrep, StateSink&) const`; `Orbitals::Save(StateSink&) const` | **yes** (WaveFunction); Orbitals no |
 | the BASIS SET → its irrep block | n, the cached S, the block's identity (ms, irrep label, weight, a solid's k) | `BasisSet` / `IrrepBasisSet`: `SaveBlock(Irrep, StateSink&) const` | **yes** |
-| the STRUCTURE | Z, positions (today `AddStructure`) | `Structure::Save(StateSink&) const` | no |
+| the STRUCTURE | Z, positions (today `AddStructure`) | `Structure::Save(StateSink&) const` | **yes** (corrected 2026-12-24; not yet ruled, §8 step 4) |
 | the basis's fingerprint | shellL, exponents, coefficients, components (today `AddBlocks`, `AddLMultiplets`) | through the basis's `Save` (a `fingerprint` scope) | **yes** (same face) |
 
 - **The density first**: it is the restore's payload (every restore ends in `DensityOnBlocks`), it closes V-STATE-SELF-SAVE's "pry" (no
@@ -222,6 +222,25 @@ the point; (d) breaks the leaf.  The decision is the user's.
    12 -> 11 iterations.  Roundoff, by experiment: six nudges of the saved D by <= 1.5 units of 2.2e-16 per element (uncommitted code, step 3's own D as
    the start) gave 12-17 iterations and up to 2.3e-8 Ha on the same two, every run passing.
 4. The orbitals and the wave function (hub `WaveFunction`); the basis block and its fingerprint (hub `BasisSet`); the structure.
+   BUILT 2026-12-24.  `WriteState` writes the framing and the fingerprint and opens one scope per irrep; the run's objects fill it
+   (`Calculation::MakeBlockSaver`): `BasisSet::SaveBlock` (ms, irrep, weight, real, n; a Bloch set's k), `tDM_CD::SaveBlock` (D),
+   `tWaveFunction::SaveBlock` → `Orbitals::Save` (nmo, C, eps, f).  The writer's cast to `TOrbitals<U>` is gone.  The basis's LMultiplets
+   write themselves (`AoLMultipletSource::SaveLMultiplets`); which of their keys must match on a restart stays in `SCFState`.
+   A block's description holds nothing that depends on a raster: one GPW block serves several basis sets.
+   S IS NO LONGER WRITTEN, NOR READ (format 2.2; §4's table had the basis save it).  MEASURED first: the saved S against the run's own at
+   the restore, max |dS| over every block: 0 on five of the seven vendored states that hold one, 4.0e-15 on MnO2 dD_U0, 2.0e-14 on NiO k222
+   (the other two are 1.x files, with none); 0 on every state UTCalculation writes and restores.  Its one reader in a live path,
+   `SolidCalculation::AdoptSavedOrbitals`, takes the run's own S.  `LowdinCarry` and `CarryOnto` on a SAVED state, the only code that
+   needed the OLD basis's S, had no caller and are deleted; a geometry step moves its live density (`tDM_CD::MoveOnto`, both rules).
+   THE FILE IS OTHERWISE UNCHANGED: B atom, H2O C2v, H2O molopt PP, Si k311 written by the old and the new writer agree in every
+   dataset and attribute bit for bit, but for `created`, `format` and the missing S.
+   Gates: `BasisSaveBlock.*` (UTGaussian_BS, UTLattice_BS), `SavedStateKeys.EveryBlockHoldsTheBasisTheDensityAndTheOrbitalsAndTheyAgree`,
+   `SolidState.EachBlockHoldsItsKItsDensityAndItsOrbitalsAndTheyAgree` (the saved C and f make the saved D to 1e-12: different objects wrote them).
+   Sweeps, on the merge with land162: short 0 of 2747 compared tests moved against land162's own log; `panel|periodic` 33/33.  The layout gate
+   `SolidState.FileLayoutIsWhatTheDocSays` still expected 2.1, the short tier's one failure; it now expects 2.2 and no S.
+   THE STRUCTURE IS NOT DONE: `qchem.Structure` is a protected face too (joined 2026-11-04), so §4's "tier-1 hub? no" was wrong and the
+   ruling's "those hub changes" did not name it.  `AddStructure` keeps reading the public site list, and
+   that is the recommendation: a site list is already public, so a `Save` member would hide nothing (put to the user 2026-12-24, no answer yet).
 5. The three restore tails collapse (§5).
 
 Each step: short tier + `ctest -L "panel|periodic"` (the restores are panel anchors) + RelChecked, the vendored-state reads unchanged.
