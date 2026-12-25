@@ -95,7 +95,6 @@ public:
     //! the ground-state tensors; the evaluator is complex internally, so both block scalars answer.
     //!@{
     virtual std::string TransitionBasisID() const override {return GPW_Evaluator::TransitionID();}
-    virtual bool XCReadsRawRaster() const override {return GPW_Evaluator::FeedsRawXC();}   // RasterPairCollocation: the setup's feed decision
     virtual ΔGq_Map TransitionRepulsion(const cFIT_CD_ABS& c, const Transition_DFT_IBS& bra,
                                         const mat_t<dcmplx>& dD, const rvec3_t& q) const override;
     virtual mat_t<dcmplx> TransitionPotential(const cFIT_CD_ABS& c, const Transition_DFT_IBS& bra,
@@ -162,24 +161,20 @@ public:
             CellImages images = CellImages::Periodic,
             std::shared_ptr<const Symmetry::StarGroup> group = nullptr,   //!< the imposed density group the T1 {G}-star fold asks (null = {E})
             const GPWTolerances& tol = {},                                //!< the typed numerical tolerances (D-ENV step 5)
-            std::shared_ptr<const GPW_OrbitalCore> core = nullptr,        //!< the point's orbital core for this k-block (\c GPWParams::cores, S4b); null = own
             std::shared_ptr<LocalPPLongStore> longStore = nullptr);       //!< the point's shared V_loc long matrices (\c GPWParams::longStore); null = own
 
-    //! \brief A block built BARE (the unit tests): its fallback raster rules from \a grids, \a cutoffFactor, \a ladderFactor and
-    //! \a rasterFields, and the default (D-aware) collocation screener at \a tol's floor (\c MakeLatticeScreener).  No imposed ops.  The block
+    //! \brief A block built BARE (the unit tests): its fallback raster's registry \a grids, and the default (D-aware) collocation screener at \a tol's floor (\c MakeLatticeScreener).  No imposed ops.  The block
     //! has no grid (S4c step 3): a caller that collocates builds the point's ladder (\c MakeRasterLadder, the same \a grids and settings) and
     //! hands the block a fit over it (\c MakeGpwDensityFit / \c MakeGpwVxcFit).
     //! \a grids: the r-grid registry of the caller's point (the block is its own point): the fallback ladder's levels come from it.
     tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
             std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids,
-            CellImages images = CellImages::Periodic, double cutoffFactor = 2.0, double ladderFactor = 4.0,
-            RasterFields rasterFields = RasterFields::HartreeXC, const GPWTolerances& tol = {});
+            CellImages images = CellImages::Periodic, const GPWTolerances& tol = {});
 
     //! \brief The bare block in BZ-grid indices: builds the Bloch irrep \c BlochFactory(N,kIndex).
     tGPW_IBS(const std::shared_ptr<BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const ivec3_t& N, const ivec3_t& kIndex,
             std::shared_ptr<const Real_BS> mol, std::shared_ptr<qcMesh::RasterGridRegistry> grids,
-            CellImages images = CellImages::Periodic, double cutoffFactor = 2.0, double ladderFactor = 4.0,
-            RasterFields rasterFields = RasterFields::HartreeXC, const GPWTolerances& tol = {});
+            CellImages images = CellImages::Periodic, const GPWTolerances& tol = {});
 
     //! \brief The DFT factory seam (Orbital_DFT_IBS<dcmplx>): THROWS.  A GPW fit is made over the point's ladder, which only the whole set
     //! holds (\c GPW_BasisSet's overrides, \c MakeGpwDensityFit / \c MakeGpwVxcFit); the block holds no ladder (GridOwnershipDesign S4c

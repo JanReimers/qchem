@@ -31,11 +31,13 @@ using ExtrapolatorBuilder = std::function<std::unique_ptr<FieldExtrapolator>(siz
 bool HasRawRasterRoute(const BasisSet::tBasisSet<dcmplx>& bs)
 {
     if (bs.GetNumIBS()==0) return false;
+    // The reader is the SET's recipe (its raster ladder), the raw route each block's (GridOwnershipDesign S4c step 4).
+    const auto* feed=dynamic_cast<const BasisSet::RasterXCFeed*>(&bs);   // abstract -> abstract
+    if (!feed || !feed->XCReadsRawRaster()) return false;
     bool all=true;
     bs.ForEachBlock([&](size_t, const auto* b)
     {
-        const auto* raw=dynamic_cast<const BasisSet::RasterPairCollocation*>(b);   // abstract -> abstract
-        all = all && raw && raw->XCReadsRawRaster();
+        all = all && dynamic_cast<const BasisSet::RasterPairCollocation*>(b);   // abstract -> abstract
     });
     return all;
 }

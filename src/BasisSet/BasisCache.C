@@ -17,9 +17,11 @@
 //     register into it as they are built, so their exponent indices are THIS parent's, and an atom run's tables die with its basis.
 // No key carries geometry: a new geometry is a new BasisSet, so a new cache (§6).
 //
-// A PARTNER can die before this cache (a fit basis rebuilt mid-run).  Its serial is never reused, so its entries can never be hit again:
-// every 3-centre insert sweeps them out (the weak handle beside each serial says when), and says so on the console and in the run report
-// under the caller's scope.  In a normal run the fits die WITH the orbital basis, so a non-zero count is itself news.
+// A PARTNER can die before this cache (a fit basis rebuilt mid-run, or a raster pilot reference's fit).  Its serial is never reused, so its
+// entries can never be hit again: every 3-centre insert sweeps them out (the weak handle beside each serial says when), and says so on the
+// console and in the run report under the caller's scope.  EXPECTED in a periodic Gaussian run with a raster pilot: the point's blocks, and
+// so this cache, outlive every reference basis over them (GridOwnershipDesign S4c step 4), so each reference round's fits are evicted at
+// the next insert.  A run with no pilot keeps its fits as long as its orbital basis, so there a non-zero count is news.
 //
 // THE REPORT (S6; the run-report rule, user 2026-11-02: the callee writes one level in, AS IT RUNS): every fill adds its own bytes and a count
 // under `cache` at the caller's cursor -- `<kind>Bytes` / `<kind>Entries`, plus `primitiveBytes` / `rkBytes` for what the fill's integrals put

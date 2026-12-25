@@ -108,15 +108,14 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
                              std::shared_ptr<const qcMesh::MeshMaker> meshMaker, GpwFallbackRaster fallback, const rvec3_t& kFrac, bool kIsReal, bool homeCellOnly,
                              std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol,
                              std::shared_ptr<const Gaussian::LatticeScreener> screener,
-                             std::shared_ptr<const Gaussian::StreamFold> streamFold,
-                             std::shared_ptr<const GPW_OrbitalCore> core)
+                             std::shared_ptr<const Gaussian::StreamFold> streamFold)
     : itsGroup(group ? std::move(group) : std::make_shared<const Symmetry::StarGroup>())
     , itsMol(std::move(mol))
     , itsHomeOnly(homeCellOnly)
     , itsk(kFrac)
     , itsTRIM(kIsReal)
     , itsCell(cell)
-    , itsTol(tol)
+    , itsTol(tol.PairLoopPart())   // the tol= split (S4c step 4): the raster fields are the fit's ladder's, never the block's
     , itsMeshMaker(std::move(meshMaker))
     , itsFallback(std::move(fallback))
 {
@@ -127,11 +126,8 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
     if (!only) throw std::runtime_error("GPW_Evaluator: no orbital block in the molecular basis");
     itsOrb=only;
     itsN  =itsOrb->GetNumFunctions();
-    // THE ORBITAL CORE (GridOwnershipDesign S4b): the point's, handed in by the factory and shared by every block over these functions, or
-    // this block's own.  A core over other functions is a wiring error.
-    itsCore = core ? std::move(core) : std::make_shared<const GPW_OrbitalCore>(itsMol, cell, kFrac, kIsReal, homeCellOnly);
-    if (!itsCore->Serves(*itsMol, cell, kFrac, homeCellOnly))
-        throw std::invalid_argument("GPW_Evaluator: the orbital core handed in serves other functions (another molecular basis, cell, k or mode)");
+    // MY GRID-FREE TABLES (GridOwnershipDesign S4b; S4c step 4: the block owns them, and the point's blocks are what is shared).
+    itsCore = std::make_unique<const GPW_OrbitalCore>(itsMol, cell, kFrac, kIsReal, homeCellOnly);
 
     // THE COLLOCATION TOLERANCE POLICY (doc/OldPlans/ScreeningPlan.md §7), chosen by the run's setup and injected (V-SCREENER-ON-BASIS).
     // It must sit at the molecular side's own collocation floor, which is also what the box task list is enumerated at -- both walks
@@ -215,9 +211,65 @@ const RasterLevels& GPW_Evaluator::FallbackLevels() const
 {
     std::lock_guard<std::mutex> lock(itsFallbackLock.m);
     if (!itsFallbackLadder)
-        itsFallbackLadder=MakeRasterLadder(itsCell, *itsMol, {.densityEcut=-1.0, .cutoffFactor=itsFallback.cutoffFactor, .ladderFactor=itsFallback.ladderFactor,
-                                                              .rasterFields=itsFallback.rasterFields, .tol=itsTol}, itsFallback.grids);
+    {
+        // THE RIGOROUS SIZE (the declaration has the argument): the sharpest pair's own reach at the run's routing eps.  Every other input
+        // is the ladder's default: no run-level factor enters a block (S4c step 4, the controller's 2026-12-24 review: a reference's
+        // cutoffFactor in the block key split the point's blocks).
+        const double p2=2.0*itsLat->MaxExponent(), eps=PairRoutingEps(itsTol);
+        const int    L=2*OrbitalTopL();
+        const double ecutTop=SpectralReach(p2, L, eps);
+        itsFallbackLadder=MakeRasterLadder(itsCell, *itsMol, {.densityEcut=ecutTop, .tol=itsTol}, itsFallback.grids);
+        // SAY WHAT IT USED: the block holds only the pair-loop tolerances (the tol= split), so a raster tolerance the run states does not reach
+        // this ladder.  Built once per block, so said once: on the console always, in the run report under the caller's scope when the
+        // caller is the run's thread (a k-block worker may not write the report, report::RequireRunThread).
+        const RasterLevels& R=itsFallbackLadder->Levels();
+        const std::string why="a pseudopotential with no closed Gaussian form: the block's own raster at the sharpest pair's reach "
+                              "SpectralReach(2 alpha_max, 2 l_chi, pairRoutingEps), routed by the field's stated sharpness, with DEFAULT raster "
+                              "tolerances (a stated rasterX / vlocRasterX / xcRasterX / mgridEcuts / levelCube / rungGateC / relFieldSharp / "
+                              "xcRungFeed / vlocEps belongs to the run's fits, not to this fallback)";
+        if (!InParallelRegion()) qchem::report::Set("fallbackRaster", qchem::report::json{
+            {"ecutL0", R.ecut.empty() ? 0.0 : R.ecut[0]}, {"levels", (long)R.ecut.size()},
+            {"rule", "SpectralReach(p, L, eps)"}, {"p", p2}, {"L", L}, {"eps", eps},
+            {"pairLoopTolerances", itsTol.Describe()}, {"rasterTolerances", "defaults"}, {"why", why}});
+        std::cout << "[fallback raster] L0 " << (R.ecut.empty() ? 0.0 : R.ecut[0]) << " Ha, " << R.ecut.size() << " level(s): " << why << std::endl;
+    }
     return itsFallbackLadder->Levels();
+}
+
+int GPW_Evaluator::OrbitalTopL() const
+{
+    int l=0;
+    const auto& src=RequireFace<AoLMultipletSource>(*itsOrb, "GPW_Evaluator::OrbitalTopL (a grid sized from the orbitals' top l)", "the molecular block");
+    for (const auto& sh : src.GetAoLMultiplets()) l=std::max(l, sh.rep->L());
+    return l;
+}
+
+chmat_t GPW_Evaluator::MakeLocalPPShortFallback(const Structure* cl, const SpeciesRadialField& loc) const
+{
+    qchem::report::Timed timed("setup: local-PP SHORT (grid fallback, non-Gaussian field)");
+    if (!loc.CanSharpnessQ())
+        throw std::invalid_argument("GPW_Evaluator: the local pseudopotential's short range has no closed Gaussian form and states no G-space "
+                                    "sharpness, so no grid can be sized to integrate it to the run's accuracy -- To fix this, please state "
+                                    "the field's sharpness (SpeciesRadialField::SharpnessQ), or give it a closed-Gaussian short range");
+    double beta=0.0;                                   // the SHARPEST species' (V_loc sums over the atoms)
+    for (const Site& a : cl->Sites()) beta=std::max(beta, loc.SharpnessQ(a.Z, FieldRange::Short));
+    if (!(beta>0.0)) throw std::invalid_argument("GPW_Evaluator: the local pseudopotential's short range states a G-space sharpness of "
+                                                 +std::to_string(beta)+" -- To fix this, please state a positive SharpnessQ");
+    const RasterLevels& lev=FallbackLevels();
+    const double lnE=-std::log(PairRoutingEps(itsTol));
+    if (!InParallelRegion()) qchem::report::Set("fallbackFieldSharpness", qchem::report::json{{"beta", beta}, {"lnEps", lnE}});
+    const LongPPAssembly a{lev, StaticFieldRoute{beta, lnE}, lev.levels.front(), 0.0};
+    const CellGeometry& B=a.grid->Recip().GetCell();
+    auto Vt=[&](const ivec3_t& dm)->dcmplx   // the short form factor x structure factor, dG = 0 dropped (the analytic short's convention)
+    {
+        if (dm.x==0 && dm.y==0 && dm.z==0) return dcmplx(0.0);
+        const rvec3_t dG=B.ToCartesian(rvec3_t(dm));
+        const double  g2=dG*dG;
+        dcmplx acc(0.0);
+        for (const Site& s : cl->Sites()) acc+=loc.ValueQ(s.Z,g2,FieldRange::Short)*std::exp(dcmplx(0.0,-(dG*s.R)));
+        return acc/a.grid->Volume();
+    };
+    return GatherLongPP(a, LongPPFields(a, Vt, /*symmetric*/true));
 }
 
 // Out of line (the class is polymorphic and the dtor is the key function).  It used to hand this block's
@@ -246,9 +298,9 @@ Gaussian::LatticeSum1E::cellphase_t GPW_Evaluator::CellPhase() const
 // PairProjection<dcmplx>.
 void GPW_Evaluator::RequireCompatibleLadder(const GpwRasterLadder& ladder, const char* who) const
 {
-    if (!(ladder.Inputs().tol==itsTol))
-        throw std::invalid_argument(std::string(who)+": the fit's raster ladder was built with tolerances "+ladder.Inputs().tol.Describe()
-                                    +" but the block runs with "+itsTol.Describe()+" (a block at other tolerances is another block; S4c step 3)");
+    if (!(ladder.Inputs().tol.PairLoopPart()==itsTol))
+        throw std::invalid_argument(std::string(who)+": the fit's raster ladder was built with pair-loop tolerances "+ladder.Inputs().tol.PairLoopPart().Describe()
+                                    +" but the block runs with "+itsTol.Describe()+" (a block at other pair-loop tolerances is another block; S4c step 4)");
 }
 std::array<uint64_t,2> GPW_Evaluator::FoldDomain() const {return {itsOrb->Instance().Serial(), 0};}
 
@@ -1203,9 +1255,7 @@ qcMesh::MeshParams GPW_Evaluator::PPMeshParams(const Structure* cl, const Specie
         const int Z=cl->Sites()[a].Z;
         for (size_t p=0; p<sep.Count(Z); p++) { alphaBeta=std::max(alphaBeta, sep.SharpnessR(Z,p)); lBeta=std::max(lBeta, sep.L(Z,p)); }
     }
-    int lChi=0;                                              // the orbitals' top l (every LMultiplet's degree)
-    const auto& src=RequireFace<AoLMultipletSource>(*itsOrb, "GPW_Evaluator::PPMeshParams (the KB mesh sizes from the orbitals' top l)", "the molecular block");
-    for (const auto& sh : src.GetAoLMultiplets()) lChi=std::max(lChi, sh.rep->L());
+    const int lChi=OrbitalTopL();                            // the orbitals' top l (every LMultiplet's degree)
     const double p=itsLat->MaxExponent()+alphaBeta, eps=PairRoutingEps(itsTol);
     qcMesh::MeshParams mp;
     mp.eCut=UniformMeshPairCutoff(p, lChi+lBeta, eps);
@@ -1379,10 +1429,10 @@ GPW_Evaluator::LongPPAssembly GPW_Evaluator::MakeLongPPAssembly(double beta, con
 {
     if (!ladder.DensityGrid())
         throw std::invalid_argument("GPW_Evaluator: the long-range local PP is sampled on a density raster, and the fit's ladder has none (densityEcut 0)");
-    if (!(ladder.Inputs().tol==itsTol))
-        throw std::logic_error("GPW_Evaluator: the fit's raster ladder was built with tolerances "+ladder.Inputs().tol.Describe()
-                               +", this block's are "+itsTol.Describe()+" (a block at other pair-loop tolerances is another block, S4c)");
-    const double eps=itsTol.vlocEps>0.0 ? itsTol.vlocEps : kVlocEpsNoTarget;   // 0 = derived: the facade writes the target's (GridAccuracy::VlocEps)
+    RequireCompatibleLadder(ladder, "GPW_Evaluator::MakeLongPPAssembly");
+    // V_long's routing tolerance is a RASTER fact (S4c step 4, the tol= split): the fit's ladder's, never the block's.
+    const double stated=ladder.Inputs().tol.vlocEps;
+    const double eps=stated>0.0 ? stated : kVlocEpsNoTarget;   // 0 = derived: the facade writes the target's (GridAccuracy::VlocEps)
     const double lnE=-std::log(eps);
     // The custom ladder (the LADDER's arithmetic, GpwRasterLadder::MakeVlocLongLevels): the density levels + ONE top level at the
     // sharpest pair's harmonic requirement, every level re-sampled at V_long's own raster demand when it exceeds the density's.
@@ -1505,7 +1555,7 @@ namespace
 chmat_t GPW_Evaluator::MakeLocalPPShort(const Structure* cl, const SpeciesRadialField& loc) const
 {
     const auto* gauss=dynamic_cast<const SpeciesRadialField_Gaussian*>(&loc);
-    if (!gauss) return MakeLocalPP(cl, loc, FallbackLevels(), FieldRange::Short);   // grid fallback (non-Gaussian short part): the block's floor ladder (D2 (a))
+    if (!gauss) return MakeLocalPPShortFallback(cl, loc);           // grid fallback (non-Gaussian short part): the block's own raster (D2 (a))
     return itsCore->LocalShort(cl, loc, *gauss);                   // the analytic lattice sum, the core's (S4b)
 }
 
@@ -1897,7 +1947,8 @@ std::string GPW_Evaluator::IDFragment() const
          +(itsHomeOnly?"|home":"")
          +(sfold?"|sfold="+std::to_string(sfold):"")
          // No grid or ladder fact (S4c step 3): the block holds none, and every grid-dependent value is keyed by the fit it was built against.
-         // The whole tolerance record stays in the key (its raster fields too): a block at other tolerances is another block.
+         // Only the PAIR-LOOP tolerances (S4c step 4, the tol= split): the block holds no raster field, so a block at other pair-loop
+         // tolerances is another block and one at other raster tolerances is the same block.
          +(itsTol==GPWTolerances{} ? std::string() : "|tol="+itsTol.KeyFragment());   // a non-default tolerance is a different basis for caching
 }
 

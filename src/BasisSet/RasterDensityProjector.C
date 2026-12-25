@@ -32,6 +32,15 @@ class RasterPairCollocation
 {
 public:
     virtual ~RasterPairCollocation() = default;
+};
+
+//! \brief "An XC term of my run reads the raw density on my raster": the WHOLE SET's answer, since the raster recipe is the set's (a periodic
+//! Gaussian set holds the point's ladder; GridOwnershipDesign S4c step 4 moved this off the blocks, which are shared by every recipe and hold
+//! no raster fact).  Data-free.
+class RasterXCFeed
+{
+public:
+    virtual ~RasterXCFeed() = default;
     //! Does an XC term of this run READ the raw \f$\rho_{DM}\f$ on the raster (the uniform-XC raster fit)?  CLIENT: the rho-tilde mixer, which
     //! keeps a raw-raster shadow of every mixed density only for such a reader.  The setup decides it once, up front (the XC route's rung
     //! feed, \c XCRungFeed::None for a Becke or delta run), so a run with no reader never collocates for one (lane S 2026-12-07: a Becke

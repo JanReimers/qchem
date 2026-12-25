@@ -17,7 +17,8 @@ export import qchem.BasisSet.Gaussian.Lattice.CellImages;    // Gaussian::CellIm
                                                               // basis stays behind the factory (D-BUILD-BLAST: it put GPW_IBS in 132 TUs' rebuild)
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // Gaussian::GpwRasterLadder (MakeRasterLadder, V-BS-RASTER)
 export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;  // GPWParams::screener + MakeLatticeScreener (V-SCREENER-ON-BASIS)
-export import qchem.BasisSet.Gaussian.Lattice.GPW_OrbitalCore;  // GPWParams::cores (GridOwnershipDesign S4b)
+export import qchem.BasisSet.Orbital_1E_IBS;                   // GPW_PointBlocks::Block (the point's shared blocks, S4c step 4)
+export import qchem.BasisSet.BasisCache;                       // GPW_PointBlocks::Cache (the one cache the point's blocks are built with)
 export import qchem.BasisSet.Gaussian.Lattice.LocalPPLongStore; // GPWParams::longStore (GridOwnershipDesign S3)
 export import qchem.BasisSet.PlaneWave.Evaluators; // PlaneWave::RasterFields (GPWParams::rasterFields)
 export import qchem.BasisSet.Gaussian.Point.LMultipletTrim;   // LMultipletTrim (VetStageTrim's decision, pin 22)
@@ -25,6 +26,38 @@ import qchem.Types;                                    // dcmplx
 
 export namespace qchem::BasisSet::Lattice
 {
+
+//! \brief THE POINT'S BLOCKS (GridOwnershipDesign S4c step 4): every GPW block at one geometry point, shared by every GPW basis over them --
+//! the run's, a raised round's, each raster pilot reference's, the band path's.  A block holds no raster fact since S4c step 3 (the fit
+//! carries the ladder), so a basis over the point's blocks is a cheap per-recipe VIEW: its own ladder, imposition and fits over shared blocks.
+//! Each block is built on the first ask and keyed by the CONTENT of what makes it (the molecular basis's serial, the cell, k and its weight,
+//! the scalar, the image mode, the stream fold, the pair-loop tolerances, the screener's kind, the fallback raster's rules; \c GPW_BasisSet
+//! writes the key), so a basis over other functions or other pair-loop tolerances gets blocks of its own.  The point's policy objects a
+//! block also holds -- the mesh maker, the r-grid registry, the V_loc long store, the imposed density group -- are the point's by the
+//! caller's contract (the facade makes one of each per point, as it makes this set) and are the first asker's.  All blocks are built with
+//! ONE cache (\c Cache), which a set over them adopts.  The facade drops the set with the point (a new molecular basis or geometry).
+class GPW_PointBlocks
+{
+public:
+    using Block=std::variant<std::shared_ptr<Orbital_1E_IBS<double>>, std::shared_ptr<Orbital_1E_IBS<dcmplx>>>;
+    //! What a builder hands back: the block, and how to read its KB build count (the census).
+    struct Built { Block block; std::function<size_t()> kbBuilds; };
+    GPW_PointBlocks() = default;
+    GPW_PointBlocks(const GPW_PointBlocks&)            = delete;
+    GPW_PointBlocks& operator=(const GPW_PointBlocks&) = delete;
+    //! The cache every block of this point is built with.
+    const std::shared_ptr<BasisCache>& Cache() const [[clang::lifetimebound]] {return itsCache;}
+    //! The block with content key \a key, made by \a make on the first ask.  Thread-safe (the build runs under the set's lock).
+    Block Get(const std::string& key, const std::function<Built()>& make);
+    size_t Builds() const {return itsBuilds.load();}   //!< blocks built (one per distinct content), for the census gate and the report
+    size_t Asks  () const {return itsAsks.load();}     //!< every Get, hits included
+    size_t KBBuilds() const;                           //!< KB channel sets built over every block
+private:
+    std::shared_ptr<BasisCache> itsCache=std::make_shared<BasisCache>();
+    mutable std::mutex itsMutex;
+    std::map<std::string, Built> itsBlocks;   //!< keyed by content (\c GPW_BasisSet's block key), never by an address
+    std::atomic<size_t> itsBuilds{0}, itsAsks{0};
+};
 
 //! \brief Which 3D-periodic basis to build.  PW = plane waves (lineage A); APW/LAPW (lineage B) follow.
 enum class Type { PW };
@@ -150,11 +183,12 @@ struct GPWParams
     //! pass, never an SCF.  Empty (the default): the lattice's Monkhorst-Pack mesh, as before.  Each label must lie in [-N, N].
     std::vector<ivec3_t> kList = {};
     ivec3_t              kListMesh = ivec3_t(1,1,1);   //!< the grid \c kList is labelled on
-    //! \brief THE POINT'S ORBITAL CORES (GridOwnershipDesign S4b): each block takes the core of its k-block from here, so every basis over the
-    //! same functions at this point -- a raised round, the raster pilot's references, the band path -- shares their grid-free tables (S, T,
-    //! nuclear, local-PP short, KB) instead of building its own.  Keyed by content (the molecular basis's serial, the cell, k, the mode), so a
-    //! basis over a remade molecular basis or moved atoms gets cores of its own.  Unset (the default): each block makes its own core.
-    std::shared_ptr<Gaussian::GPW_OrbitalCores> cores = {};
+    //! \brief THE POINT'S BLOCKS (GridOwnershipDesign S4c step 4; was the point's orbital cores, S4b): every block of this basis is taken
+    //! from here, so every basis over the same functions at this point -- a raised round, the raster pilot's references, the band path -- is a
+    //! view over shared blocks (their S, T, nuclear, local-PP short and KB tables, and every block-keyed cache) instead of building its own.
+    //! Keyed by content (\c GPW_PointBlocks), so a basis over a remade molecular basis, moved atoms or other pair-loop tolerances gets blocks
+    //! of its own.  Unset (the default): the basis builds its own blocks.
+    std::shared_ptr<GPW_PointBlocks> blocks = {};
     std::shared_ptr<Gaussian::LocalPPLongStore> longStore = {};
     //! The point's r-grid registry (GridOwnershipDesign S3b): the ladder's levels take their r-grid objects from it, so the references a
     //! raster pilot builds at this point share every raster they have in common.  REQUIRED whenever the factory builds a ladder with a density tier (no

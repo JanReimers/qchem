@@ -3,6 +3,7 @@ module qchem.Symmetry.StarGroup;
 import std.compat;
 import qchem.Symmetry.Lattice_3D.Fold;         // FoldGVectors (the general fold), IsClosedGroup
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // ImageOfGIndex: the one plane-wave rule (m -> W^T m, e^{+2πi m·τ})
+import qchem.Vector3D;    // KeyString (KeyFragment: exact, never a printed double)
 import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
 
 namespace qchem::Symmetry
@@ -135,6 +136,15 @@ int Find(std::vector<int>& parent, int i)
 }
 
 StarGroup::StarGroup(std::vector<SymOp> ops) : itsOps(std::move(ops)), itsTables(std::make_shared<TableCache>()) {}
+
+std::string StarGroup::KeyFragment() const
+{
+    std::string k;
+    for (const SymOp& g : itsOps)
+        k+="{"+KeyString(g.W.GetRow(1))+KeyString(g.W.GetRow(2))+KeyString(g.W.GetRow(3))+"|"+KeyString(g.tau)+"|"
+          +std::to_string(static_cast<int>(g.sigma))+"}";
+    return k;
+}
 
 void StarGroup::StarAverage(StarField& f) const
 {

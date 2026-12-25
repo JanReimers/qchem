@@ -1629,6 +1629,85 @@ TEST(GPW, LocalPPShortAnalyticMatchesGrid_C3C4)
     }
 }
 
+// THE NON-GAUSSIAN SHORT FIELD'S FALLBACK (S4c step 4, controller 2026-12-24).  A short local field with no closed Gaussian face is integrated on
+// the block's own raster (D2 (a)): sized by the sharpest pair's SpectralReach at the run's routing eps, each primitive pair routed by the
+// static-field rule at the field's STATED sharpness (SpeciesRadialField::SharpnessQ).  Three claims:
+//  - ACCURACY: the Si GTH short with its Gaussian face hidden matches the analytic short (Overlap3C) to 1e-8, as the C3C4 gate holds the
+//    grid route to (the floor ladder C alpha_max it replaced, 4 Ha here, missed by rel 0.18);
+//  - THE REPORT: the block holds only the pair-loop tolerances (the tol= split), so a stated raster tolerance does not reach this ladder,
+//    and the run report says which tolerances it used rather than drop the setting silently;
+//  - THE REFUSAL: a field that states no sharpness is refused with the fix, never given a default.
+namespace
+{
+//! The Si GTH local field WITHOUT its closed-Gaussian capability: the same v(r), v(q), and (when \a stateSharpness) the same G-space
+//! sharpness, so only the route differs.
+struct HiddenGaussianField : public virtual BasisSet::SpeciesRadialField
+{
+    HiddenGaussianField(const BasisSet::SpeciesRadialField_Gaussian& f, bool stateSharpness) : itsF(f), itsState(stateSharpness) {}
+    double ValueR(int Z, double r, BasisSet::FieldRange fr) const override {return itsF.ValueR(Z,r,fr);}
+    double ValueQ(int Z, double q2, BasisSet::FieldRange fr) const override {return itsF.ValueQ(Z,q2,fr);}
+    double CellMeanQ(int Z, BasisSet::FieldRange fr) const override {return itsF.CellMeanQ(Z,fr);}
+    bool   CanSharpnessQ() const override {return itsState;}
+    double SharpnessQ(int Z, BasisSet::FieldRange fr) const override
+    {
+        if (!itsState) return BasisSet::SpeciesRadialField::SharpnessQ(Z,fr);   // throws, as a field that cannot say does
+        double beta=0.0;
+        for (const auto& g : itsF.AsGaussians(Z,fr)) beta=std::max(beta, g.alpha);   // the G envelope of a Gaussian sum: its largest alpha
+        return beta;
+    }
+    const BasisSet::SpeciesRadialField_Gaussian& itsF;
+    bool itsState;
+};
+} //anon
+TEST(GPW, ANonGaussianShortFieldIsIntegratedToEpsAndReportsItsRaster)
+{
+    namespace rpt=qchem::report;
+    UnitCell cell(10.0);
+    cell.AddAtom(14,{0.5,0.5,0.5});
+    std::shared_ptr<const Real_BS> mol(
+        BasisSet::Gaussian::Factory(BasisSetData::SIPP_SR, &cell,
+                                    BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
+    GPWTolerances stated; stated.rasterX=3.0;            // a stated raster tolerance: the run's fits read it, the fallback does not
+    const auto ladder=BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=-1.0, .tol=stated}, std::make_shared<qcMesh::RasterGridRegistry>());
+    GpwTestBlock gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), mol, ladder,
+                     BasisSet::Gaussian::MakeLatticeScreener(true, stated.densityEps), nullptr, BasisSet::Gaussian::CellImages::Periodic, {}, stated);
+    const auto& ev=gpw;
+    const auto si=Pseudopotential::GetGTH("Si","LDA",4).local;
+    const HiddenGaussianField hidden(si, /*stateSharpness*/true), silent(si, /*stateSharpness*/false);
+
+    try { (void)ev.MakeLocalPPShort(&cell, silent); ADD_FAILURE() << "a field that states no sharpness must be refused"; }
+    catch (const std::invalid_argument& e)
+    { EXPECT_NE(std::string(e.what()).find("To fix this"), std::string::npos) << "the refusal must say how to fix it: " << e.what(); }
+
+    rpt::ClearGlobal();
+    rpt::Begin("FallbackRaster", "fixed");
+    chmat_t Vf;
+    {
+        rpt::Section pp("pp");
+        Vf=ev.MakeLocalPPShort(&cell, hidden);           // no Gaussian face -> the block's fallback ladder
+    }
+    const rpt::json pp=rpt::CurrentRunReport()["pp"];
+    rpt::End();
+    ASSERT_TRUE(pp.contains("fallbackRaster")) << "the fallback ladder was built without saying which tolerances it used";
+    const rpt::json& f=pp["fallbackRaster"];
+    EXPECT_EQ(f["rasterTolerances"].get<std::string>(), "defaults");
+    EXPECT_GE(f["levels"].get<long>(), 1);
+    EXPECT_NE(f["why"].get<std::string>().find("rasterX"), std::string::npos) << "the report must name the stated settings it does not apply";
+    const double p2=f["p"].get<double>(), eps=f["eps"].get<double>();
+    const int    L=f["L"].get<int>();
+    EXPECT_GE(f["ecutL0"].get<double>(), BasisSet::Gaussian::SpectralReach(p2, L, eps)) << "the raster is below the sharpest pair's reach";
+    ASSERT_TRUE(pp.contains("fallbackFieldSharpness"));
+    EXPECT_EQ(pp["fallbackFieldSharpness"]["beta"].get<double>(), hidden.SharpnessQ(14, BasisSet::FieldRange::Short)) << "routed by the field's stated sharpness";
+
+    const chmat_t Va=ev.MakeLocalPPShort(&cell, si);     // the analytic short of the same field (Overlap3C)
+    double num=0.0, den=0.0;
+    for (size_t i=0;i<Va.rows();i++)
+        for (size_t j=0;j<Va.columns();j++) { num+=std::norm(Va(i,j)-Vf(i,j)); den+=std::norm(Va(i,j)); }
+    const double rel=std::sqrt(num/den);
+    std::cout << "[fallback raster] L0 " << f["ecutL0"].get<double>() << " Ha: ||fallback-analytic||/||analytic|| = " << rel << std::endl;
+    EXPECT_LT(rel, 1e-8) << "the fallback's short local PP is not the field's to eps";
+}
+
 // ============================ Shubnikov S2: the G-space channel-pair star-average ============================
 // doc/SymmetryUpgradePlan.md §7 step 7 S2.  The pair diagonalizes the spin action: the total is EVEN under
 // Flip, the magnetization m-tilde is ODD (character chi = -1 on sigma=Flip ops).  Fixture: the MnO AFM-II
