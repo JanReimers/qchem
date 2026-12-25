@@ -33,6 +33,13 @@ std::vector<double> StdVector(const rvec_t& v)
     for (size_t i=0;i<v.size();i++) r[i]=v[i];
     return r;
 }
+//! A fingerprint entry is a flat list: \a M row by row.
+std::vector<double> RowMajor(const rmat_t& M)
+{
+    std::vector<double> r;
+    for (size_t i=0;i<M.rows();i++) for (size_t j=0;j<M.columns();j++) r.push_back(M(i,j));
+    return r;
+}
 } //anonymous namespace
 
 //---------------------------------------------------------------------------------------------------
@@ -43,12 +50,16 @@ std::string ComponentConvention(bool libcint, bool spherical)
     return !spherical ? "pg-cartesian" : libcint ? "libcint-spherical" : "pg-spherical";
 }
 
-void AddStructure(StateFingerprint& fp, const Structure& st)
+void AddStructure(StateFingerprint& fp, const StateSource& g)
 {
-    std::vector<double> Z, R;
-    st.ForEachSite([&](int z, const rvec3_t& r, bool){ Z.push_back(z); R.push_back(r.x); R.push_back(r.y); R.push_back(r.z); });
-    fp.refuseNum["structure.Z"]=Z;
-    fp.warmNum["structure.positions"]=R;      // WARM: a geometry step carries D (the basis centres follow)
+    fp.refuseNum["structure.Z"]=StdVector(g.ReadRealVector("Z"));
+    fp.warmNum["structure.positions"]=RowMajor(g.ReadRealMatrix("positions"));      // WARM: a geometry step carries D (the basis centres follow)
+    if (g.Has("cell")) fp.refuseNum["structure.cell"]=RowMajor(g.ReadRealMatrix("cell"));   // a_1, a_2, a_3: the saved D is a matrix over THIS cell's functions
+    if (g.Has("kMesh"))                                      // ...at the k of THIS mesh
+    {
+        const std::vector<std::int64_t> N=g.ReadInt("kMesh");
+        fp.refuseNum["lattice.kMesh"]=std::vector<double>(N.begin(), N.end());
+    }
 }
 
 static std::string SpinGroupName(SpinGroup g) {return g==SpinGroup::Polarized ? "Polarized" : "UnPolarized";}

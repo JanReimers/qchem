@@ -218,8 +218,9 @@ struct SavedState
 
 //! \name THE BASE FINGERPRINT: what every kind records the same way (the keys a solid state has always carried)
 //!@{
-//! REFUSE structure.Z; WARM structure.positions.
-void AddStructure(StateFingerprint&, const Structure&);
+//! What the run's structure or lattice wrote of itself (\c Structure::Save, \c Lattice_3D::Save), filed by class: REFUSE structure.Z, a
+//! cell's structure.cell (rows = a_i) and a lattice's lattice.kMesh (Nx, Ny, Nz); WARM structure.positions.
+void AddStructure(StateFingerprint&, const StateSource& said);
 //! REFUSE electrons.Nelec, spinGroup; WARM functional, spin.multiplicity.
 void AddElectrons(StateFingerprint&, int Nelec, SpinGroup, int multiplicity, const std::string& functional);
 //! REFUSE blocks.ms, blocks.n, blocks.irrep (the spatial labels, joined).  No entry for a block's working type: representation, not

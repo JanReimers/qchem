@@ -90,11 +90,11 @@ struct RunIdentity
     std::map<std::string, bool>                  policy;
 };
 
-//! The SOLID's own fingerprint keys, beside the shared ones \c Calculation::RecordState writes (structure, electrons, blocks, scf.kT):
-//! the cell matrix \a A (columns = lattice vectors), the species and PP set, the orbital basis of the built Bloch basis \a bs (the
+//! The SOLID's own fingerprint keys, beside the shared ones \c Calculation::RecordState writes (structure with its cell and k mesh, electrons, blocks, scf.kT):
+//! the species and PP set, the orbital basis of the built Bloch basis \a bs (the
 //! LMultiplets off the AoLMultipletSource face, or a plane-wave cutoff), each block's k and BZ weight under spin group \a g, and the facade's
 //! \a id (+U, grids, GPW tolerances, policy routes).
-void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& A, const BasisSet::Complex_BS& bs, SpinGroup g, const RunIdentity& id);
+void AddSolidKeys(StateFingerprint& fp, const BasisSet::Complex_BS& bs, SpinGroup g, const RunIdentity& id);
 
 //! \brief The solid's blocks in the canonical order (spin irreps outer, basis blocks inner -- the order tBlocked_WF builds its
 //! children in), each with its k as the block extra "k" and its BZ weight; with their orbitals from \a wf when given.

@@ -13,6 +13,7 @@ add_executable(UTStructure ../../Common/tests/gtestmain.C
     ImpositionUT.C      # ResolveImposition: the run's symmetry policy (V-BS-SYMMETRY S1)
     PointSamplingUT.C   # the point set chooses how a Fourier series is sampled on it (the rho-tilde sampler)
     CacheKeysUT.C       # a cache key is exact, never a printed double (KeyString, Structure::ID; 2026-11-12)
+    StructureSaveUT.C   # Structure::Save: each kind writes itself into a saved state (user ruling 2026-12-25)
     StructureSymmetryUT.C   # Structure::MakeSymmetry: each kind issues its own Group (Group face step 2)
     SymmetrySnapUT.C    # SnapToSpaceGroup: a cell moved onto its space group's exact geometry (user ruling 2026-11-30)
     SitePartitionUT.C   # the structure's site partition at any point: the uniform raster's site moments (2026-11-28)

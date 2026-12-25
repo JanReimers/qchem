@@ -6,6 +6,7 @@ export module qchem.UnitCell;
 import std.compat;
 export import qchem.Types;
 import qchem.Structure;
+import qchem.StateSink;                   // Save
 import qchem.Matrix3D;
 import qchem.Symmetry.Group;              // GroupPtr (MakeSymmetry)
 import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup (DetectSpaceGroup)
@@ -140,6 +141,9 @@ public:
     //! atom's collinear magnetic-configuration flip bit (Site::spinFlip -- the spin-SAD seed's -m
     //! sublattice, doc/SCFSeedingPlan.md §10), so an AFM cell is specified atom by atom.
     void AddAtom(int Z, const rvec3_t& f, bool spinFlip=false);
+
+    //! The sites (the base's), and the dataset \c cell[3,3]: ROW i is the lattice vector \f$a_i\f$ (a.u.).
+    void Save(StateSink& s) const override;
 
     std::ostream&  Write(std::ostream&) const override;
 };

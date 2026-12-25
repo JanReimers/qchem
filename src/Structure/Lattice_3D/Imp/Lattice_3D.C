@@ -444,6 +444,12 @@ using std::endl;
 //
 //  Streamable stuff.
 //
+void Lattice_3D::Save(StateSink& s) const
+{
+    itsUnitCell.Save(s);
+    s.Write("kMesh", std::vector<std::int64_t>{itsLimits.x, itsLimits.y, itsLimits.z});
+}
+
 std::ostream& Lattice_3D::Write(std::ostream& os) const
 {
     os << itsUnitCell << endl << itsLimits;

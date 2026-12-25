@@ -216,6 +216,8 @@ protected:
     virtual void RecordState(StateRecord&, std::optional<Smearing> smearing) const;
     virtual std::string             StateKind() const = 0;                         //!< "atom" | "molecule" | "solid"
     virtual const Structure&        StateStructure() const = 0;                    //!< the run's atoms (positions: the geometry)
+    //! The run's geometry writes itself: \c StateStructure(), or a solid's whole lattice (the cell and the k divisions too).
+    virtual void                    SaveStructure(StateSink&) const;
     //! The identity, built ONCE here from the setup (\c Ne, \c StateSpin, \c opts.multiplicity) and the two answers only a kind has.
     StateIdentity                   MakeStateIdentity() const;
     virtual std::string             StateFunctional() const = 0;                   //!< the model / XC functional as the fingerprint names it

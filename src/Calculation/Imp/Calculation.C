@@ -12,6 +12,7 @@ import qchem.BasisSet.FunctionLabels; // FunctionSites: which site each function
 import qchem.PeriodicTable;      // GetSymbol: basis.functions names each label's sites by element; the spin widening's messages
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row IterateGraph files when a stage's line search reached E's floor
 import qchem.StatedOccupationPolicy;   // policies DegenerateIntegerFill / FlatDirection
+import qchem.StateSink.Memory;        // the run's geometry writes itself into RAM, for the fingerprint to file (RecordState)
 import qchem.SCFRecipe;             // SCFRecipe: a stage's recipe against the setup's (AdmitStageRecipe)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
 import qchem.MinimumCheckPolicy;    // policy MinimumCheck: the base's "not checked" row (a kind with no check yet)
@@ -134,12 +135,16 @@ std::vector<Calculation::Level> Calculation::MakeLevels() const
 //====================================================================================================
 //  THE SAVED STATE (V-FACADE-STATE): the shared half of every facade's save and restart
 //====================================================================================================
+void Calculation::SaveStructure(StateSink& s) const {StateStructure().Save(s);}
+
 void Calculation::RecordState(StateRecord& r, std::optional<Smearing> smearing) const
 {
     const StateIdentity id=MakeStateIdentity();
     r.blocks=StateBlocks(false);
     if (r.saving) r.summary=MakeStateSummary();
-    AddStructure(r.fp, StateStructure());
+    MemoryStateSink geometry;
+    SaveStructure(geometry);
+    AddStructure(r.fp, MemoryStateSource(geometry));
     AddElectrons(r.fp, id.Nelec, id.spin, id.multiplicity, id.functional);
     AddBlocks(r.fp, r.blocks);
     // The smearing's WIDTH alone for Fermi-Dirac (or integer fills), as every state saved before 2026-12-10 recorded it; another flavour

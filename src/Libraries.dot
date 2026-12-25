@@ -32,7 +32,6 @@ digraph libraries {
   "qcBasisSet" -> "qcAD";
   "qcBasisSet" -> "qcElConfig";
   "qcBasisSet" -> "qcLASolver";
-  "qcBasisSet" -> "qcState";
   "qcBasisSet" -> "qcStructure";
   "qcChargeDensity" -> "qcFitting";
   "qcDensityMixing" -> "qcChargeDensity";
@@ -55,11 +54,11 @@ digraph libraries {
   "qcRadial_BS" -> "qcBasisSet";
   "qcResponse" -> "qcWaveFunction";
   "qcSCFAccelerator" -> "qcLASolver";
-  "qcSCFAccelerator" -> "qcState";
   "qcSCFAccelerator" -> "qcStructure";
   "qcState" -> "qcCommon";
   "qcState" -> "qcMath";
   "qcStructure" -> "qcMesh";
+  "qcStructure" -> "qcState";
   "qcSymmetry" -> "qcCommon";
   "qcSymmetry" -> "qcMath";
   "qcSymmetry" -> "qchem_spglib";

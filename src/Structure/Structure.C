@@ -6,6 +6,7 @@ export module qchem.Structure;
 import std.compat;
 import qchem.Types;
 import qchem.Streamable;
+import qchem.StateSink;        // Save: a structure writes itself into a saved state (doc/StateSinkDesign.md)
 import qchem.Symmetry.Group;   // Symmetry::GroupPtr / GroupTolerance (MakeSymmetry); a client that asks the group imports it itself
 
 namespace qchem {
@@ -138,6 +139,11 @@ public:
     void ForEachSite(const std::function<void(int Z, const rvec3_t& R, bool spinFlip)>& f) const;
 
     virtual size_t GetAtomIndex(const rvec3_t&, double tol=0.0) const;
+
+    //! \brief WRITES ITSELF into the scope its caller opened (user ruling 2026-12-25, "Yes, add it"; doc/StateSinkDesign.md §4): the
+    //! datasets \c Z[n] and \c positions[n,3] (Cartesian a.u.), in atom-index order.  A \c UnitCell adds its cell.  What a restart does
+    //! with a difference (refuse, or carry the density) is the reader's policy, never the structure's.
+    virtual void Save(StateSink& s) const;
 
     //=== Mutators on a NON-const structure (clone-and-mutate); they act on the stored Sites ==========
     //! \brief Move every site to \a R (Cartesian a.u., one per site, atom-index order) -- a geometry step or a

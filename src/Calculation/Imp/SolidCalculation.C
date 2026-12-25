@@ -2270,11 +2270,12 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
     // The run's OWN policy table, resolved from its stated spec (not the process's installed one, which a later run may have replaced).
     for (const Deviation& d : RunPolicy(o.solid.policy).Deviations())
         if (d.movesState) id.policy[d.knob]=d.value;
-    AddSolidKeys(r.fp, itsImp->lat->GetUnitCell().GetCellMatrix(), *BasisView(), StateSpin(), id);
+    AddSolidKeys(r.fp, *BasisView(), StateSpin(), id);
     r.fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* / gpw.* entries judge its effect; SizedBySavedState reads it
 }
 
 const Structure& SolidCalculation::StateStructure() const {return *itsImp->st;}
+void SolidCalculation::SaveStructure(StateSink& s) const {itsImp->lat->Save(s);}
 
 std::string SolidCalculation::StateFunctional() const   // the model's name, plus a non-default LDA correlation (older states keep their string)
 {

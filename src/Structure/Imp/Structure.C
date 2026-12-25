@@ -3,6 +3,7 @@ module;
 
 module qchem.Structure;
 import std.compat;
+import qchem.Blaze;   // Save: the element access of the vector and matrix it writes
 
 namespace qchem {
 
@@ -58,6 +59,20 @@ rvec3vec_t Structure::IonIonForces(const std::function<double(int)>& zionOf) con
 void Structure::ForEachSite(const std::function<void(int, const rvec3_t&, bool)>& f) const
 {
     for (const Site& a:Sites()) f(a.Z, a.R, a.spinFlip);
+}
+
+void Structure::Save(StateSink& s) const
+{
+    const size_t n=GetNumAtoms();
+    rvec_t Z(n);
+    rmat_t R(n,3);
+    for (const auto& [a,site] : std::views::enumerate(Sites()))
+    {
+        Z[a]=site.Z;
+        R(a,0)=site.R.x; R(a,1)=site.R.y; R(a,2)=site.R.z;
+    }
+    s.Write("Z",         Z);
+    s.Write("positions", R);
 }
 
 std::string Structure::ID() const

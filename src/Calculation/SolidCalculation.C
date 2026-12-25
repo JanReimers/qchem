@@ -868,6 +868,7 @@ private:
     void                    RecordState(StateRecord&, std::optional<Smearing> smearing) const override;   //!< the base's keys + the solid's (\c AddSolidKeys)
     std::string             StateKind() const override {return "solid";}
     const Structure&        StateStructure() const [[clang::lifetimebound]] override;
+    void                    SaveStructure(StateSink&) const override;   //!< the LATTICE: the atoms, the cell and the k divisions
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return RunOptions{}.label;}   //!< the solid's default label ("gpw") is its name
     void AddBlockIdentity(StateBlock& b) const override;   //!< its k and BZ weight (\c SolidBlockIdentity)

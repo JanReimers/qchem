@@ -37,6 +37,7 @@ target_compile_definitions(qcStructure PRIVATE ${StructureDataPath})
 # qcSymmetry (user decision 2026-08-01, doc/SymmetryUpgradePlan.md §6a): qcStructure is where Mesh
 # and Symmetry MEET without depending on each other -- the crystal owns its detected SpaceGroup
 # (Lattice_3D::GetSpaceGroup) and the mesh symmetry-fold helpers (SymmetrizeMesh.C) live here.
-target_link_libraries(qcStructure PUBLIC qcMesh qcSymmetry qcMath qcCommon)
+# qcState (user ruling 2026-12-25): a structure writes itself into a saved state (Structure::Save).
+target_link_libraries(qcStructure PUBLIC qcMesh qcSymmetry qcMath qcCommon qcState)
 
 add_subdirectory(tests)

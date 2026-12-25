@@ -65,15 +65,10 @@ void ProjectPair(const Imp& imp, const Rep& rep, tBlockedMatrix<T>& D, const Irr
 } //anonymous namespace
 
 //---------------------------------------------------------------------------------------------------
-void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& M, const BasisSet::Complex_BS& bs, SpinGroup g, const RunIdentity& id)
+void AddSolidKeys(StateFingerprint& fp, const BasisSet::Complex_BS& bs, SpinGroup g, const RunIdentity& id)
 {
     const std::vector<StateBlock> blocks=SolidStateBlocks(bs, g);
-    // ---- REFUSE: the saved D is a matrix over these functions, at these k (the structure, electron and block keys are the base's) ----
-    {
-        std::vector<double> A;                                   // rows = a_1, a_2, a_3 (Matrix3D is 1-based)
-        for (size_t col=1;col<=3;col++) for (size_t row=1;row<=3;row++) A.push_back(M(row,col));
-        fp.refuseNum["structure.cell"]=A;
-    }
+    // ---- REFUSE: the saved D is a matrix over these functions, at these k (the structure -- its cell and k mesh included -- electron and block keys are the base's) ----
     {
         // Canonical (sorted) so listing the same species in another order is not a "different run".
         std::vector<std::pair<std::string,int>> sp=id.species;
@@ -153,6 +148,8 @@ StateFingerprint MigrateSolidFingerprint(StateFingerprint s, const StateFingerpr
 {
     // The block irrep labels (qchem-state 2.0, 2026-11-09): a 1.x state has none; its blocks are already identified by k, ms and n.
     if (!s.refuseStr.count("blocks.irrep") && now.refuseStr.count("blocks.irrep")) s.refuseStr["blocks.irrep"]=now.refuseStr.at("blocks.irrep");
+    // The k divisions (2026-12-25): a state without them was judged by its blocks' k and weights, which still are; the run's stand in.
+    if (!s.refuseNum.count("lattice.kMesh") && now.refuseNum.count("lattice.kMesh")) s.refuseNum["lattice.kMesh"]=now.refuseNum.at("lattice.kMesh");
     for (const char* k : {"structure.positions", "basis.shellCenters"})
         if (auto it=s.refuseNum.find(k); it!=s.refuseNum.end()) { s.warmNum[k]=std::move(it->second); s.refuseNum.erase(it); }
     if (auto it=s.refuseStr.find("functional"); it!=s.refuseStr.end()) { s.warmStr["functional"]=std::move(it->second); s.refuseStr.erase(it); }
