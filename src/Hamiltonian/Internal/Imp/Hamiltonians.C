@@ -142,8 +142,11 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
     const PWTermContext ctx(st, bs, numElectrons, meshMaker, symmetry, quadratureMesh);
     qchem::report::Timed terms("setup: hamiltonian term ctors (kinetic, PP, Hartree, Ewald)");
     Add(new Kinetic<dcmplx>);
-    Add(MakePWPPTerms(ctx, *loc, nl));                                  // short + long local, the KB projectors
-    Add(MakePWCoulombTerm(ctx, coulombFit));                            // the Hartree term on the run's ONE density fit
+    // The Hartree term is BUILT first (it fills the run's density-fit slot inside its own report scope) and ADDED after the PP terms, as before:
+    // the long-range local PP samples on that fit's raster (GridOwnershipDesign S4c step 2), so it needs the fit at construction.
+    cTerm hartree=MakePWCoulombTerm(ctx, coulombFit);                   // the Hartree term on the run's ONE density fit
+    Add(MakePWPPTerms(ctx, *loc, nl, *coulombFit.Read()));              // short + long local, the KB projectors
+    Add(std::move(hartree));
     Add(MakePWXCTerm(ctx, {std::move(functional), std::move(gga)}, route, std::move(vxcAux), std::move(given.xcQuadrature), GetSpinGroup()));
     if (!hubbard.empty()) Add(new Hubbard_U(st, std::move(hubbard), GetSpinGroup(), std::move(given.hubbardSet)));   // DFT+U (programme step 5): the whole manifold list
     Add(MakePWIonIonTerm(ctx, *loc));                                   // the Ewald sum of the Zion cores

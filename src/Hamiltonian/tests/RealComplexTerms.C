@@ -83,7 +83,7 @@ struct Rig
         namespace M = qchem::BasisSet::Gaussian;
         mol.reset(M::Factory(M::BasisSetData::SIPP, &cell, M::Engine::MnD, M::Angular::Cartesian));
         re=std::make_unique<tGPW_IBS<double>>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/20.0);
-        cx=std::make_unique<tGPW_IBS<dcmplx>>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/20.0);
+        cx=std::make_unique<tGPW_IBS<dcmplx>>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, re->RasterLadder());   // the twin's ladder: one recipe, as a whole set's blocks share (S4c step 1)
     }
     //! A one-block complex density in the run's shape (tBlocked_CD<dcmplx>): D(0,0)=2 -- two electrons
     //! in the first orbital.  Enough to make V_H / rho genuinely nonzero; the terms never see past the
@@ -376,7 +376,8 @@ TEST(RealComplexTerms, StaticTermsServeTheRealBlockBitwise)
 
     Kinetic<dcmplx> kin;
     Ven_PP_Short    shrt(rig.st, &gth.local, 4.0*rig.st->GetNumAtoms());
-    Ven_PP_Long     lng (rig.st, &gth.local, 4.0*rig.st->GetNumAtoms());
+    const std::shared_ptr<const BasisSet::cFIT_CD_ABS> raster(rig.cx->CreateCDFitBasisSet(rig.st.get(), {}));   // V_long samples the density fit's raster (S4c)
+    Ven_PP_Long     lng (rig.st, &gth.local, 4.0*rig.st->GetNumAtoms(), raster);
     Ven_PP_NonLocal nl  (rig.st, &gth.nonlocal);
 
     const std::vector<std::pair<const cStatic_HT*,const char*>> terms =
@@ -447,7 +448,7 @@ struct FccRig
         namespace M = qchem::BasisSet::Gaussian;
         mol.reset(M::Factory(M::BasisSetData::SIPP_SR, &cell, M::Engine::MnD, M::Angular::Cartesian));
         re=std::make_unique<tGPW_IBS<double>>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/20.0);
-        cx=std::make_unique<tGPW_IBS<dcmplx>>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/20.0);
+        cx=std::make_unique<tGPW_IBS<dcmplx>>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, re->RasterLadder());   // the twin's ladder: one recipe, as a whole set's blocks share (S4c step 1)
     }
 };
 
@@ -458,7 +459,8 @@ TEST(RealComplexTerms, StaticTermsServeTheRealBlockBitwise_FccDiamond)
 
     Kinetic<dcmplx> kin;
     Ven_PP_Short    shrt(rig.st, &gth.local, 4.0*rig.st->GetNumAtoms());
-    Ven_PP_Long     lng (rig.st, &gth.local, 4.0*rig.st->GetNumAtoms());
+    const std::shared_ptr<const BasisSet::cFIT_CD_ABS> raster(rig.cx->CreateCDFitBasisSet(rig.st.get(), {}));   // V_long samples the density fit's raster (S4c)
+    Ven_PP_Long     lng (rig.st, &gth.local, 4.0*rig.st->GetNumAtoms(), raster);
     Ven_PP_NonLocal nl  (rig.st, &gth.nonlocal);
 
     const std::vector<std::pair<const cStatic_HT*,const char*>> terms =
@@ -584,14 +586,12 @@ TEST(RealComplexTerms, HamiltonianAssemblyServesTheRealBlockBitwise)
     const auto gth = Pseudopotential::GetGTH("Si","LDA",4);
 
     MixedHam ham;
+    const std::shared_ptr<const BasisSet::cFIT_CD_ABS> hfb(rig.cx->CreateCDFitBasisSet(rig.st.get(), {}));   // the density fit: V_long samples its raster (S4c)
     ham.Add(new Kinetic<dcmplx>);
     ham.Add(new Ven_PP_Short   (rig.st, &gth.local, 4.0*rig.st->GetNumAtoms()));
-    ham.Add(new Ven_PP_Long    (rig.st, &gth.local, 4.0*rig.st->GetNumAtoms()));
+    ham.Add(new Ven_PP_Long    (rig.st, &gth.local, 4.0*rig.st->GetNumAtoms(), hfb));
     ham.Add(new Ven_PP_NonLocal(rig.st, &gth.nonlocal));
-    {
-        std::shared_ptr<const BasisSet::cFIT_CD_ABS> hfb(rig.cx->CreateCDFitBasisSet(rig.st.get(), {}));
-        ham.Add(new Vee_Fit<dcmplx>(Fitting::MakeGSpaceDensityFitter(hfb), 0.0, hfb));
-    }
+    ham.Add(new Vee_Fit<dcmplx>(Fitting::MakeGSpaceDensityFitter(hfb), 0.0, hfb));
 
     const qchem::tests::pw::OneBlockBS<dcmplx> cxBS(rig.cx.get()), reBS(rig.re.get());   // the block each arm reads: BuildBlocks builds it (V1.41 stage 3)
     ham.RefreshForDensity(&cxBS, cd.get());    // the contract (KAxisPlan P2): each arm refreshed for ITS density
@@ -785,7 +785,7 @@ TEST(RealComplexTerms, TheForceWalksARealTRIMBlockThroughItsRealPullbackFace)
     EXPECT_TRUE(vs.MissingdE_dR(&mixedBS, st.get()).empty());
     EXPECT_TRUE(vn.MissingdE_dR(&mixedBS, st.get()).empty());
     ExpectSameForces(mixed->DM_Pullback(static_cast<const tStatic_PC<dcmplx>*>(&vs), st.get()),
-                     *pp->MakeSpeciesFieldPullback(st.get(), gth.local, BasisSet::FieldRange::Short,
+                     *pp->MakeSpeciesFieldPullback(st.get(), gth.local, BasisSet::FieldRange::Short, nullptr,
                                                     *BasisSet::MakePairWeights(rig.D, dynamic_cast<const BasisSet::IrrepFold*>(rig.blk))), "Ven_PP_Short");
     ExpectSameForces(mixed->DM_Pullback(static_cast<const tStatic_PC<dcmplx>*>(&vn), st.get()),
                      *pp->MakeProjectorPullback(st.get(), gth.nonlocal, rig.D), "Ven_PP_NonLocal");
@@ -806,7 +806,7 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     namespace M = qchem::BasisSet::Gaussian;
     std::shared_ptr<const Real_BS> mol(M::Factory(M::BasisSetData::SIPP, &cell, M::Engine::MnD, M::Angular::Cartesian));
     tGPW_IBS<double> re(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/20.0);
-    tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/20.0);
+    tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, re.RasterLadder());   // the twin's ladder: one recipe, as a whole set's blocks share (S4c step 1)
     const size_t n=cx.GetNumFunctions();
     rsmat_t Dr(n); chmat_t Dc(n);
     for (size_t i=0;i<n;i++) for (size_t j=0;j<=i;j++) { const double d=std::sin(1.0+i+2.0*j)/(1.0+i+j); Dr(i,j)=Dr(j,i)=d; Dc(j,i)=dcmplx(d,0.0); }
@@ -824,7 +824,7 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     const double N=4.0*st->GetNumAtoms();
     Kinetic<dcmplx> kin;
     Ven_PP_Short    vs(st, &gth.local, N);
-    Ven_PP_Long     vl(st, &gth.local, N);
+    Ven_PP_Long     vl(st, &gth.local, N, nullptr);   // asked only what it can differentiate (no matrix, no raster needed)
     Ven_PP_NonLocal vn(st, &gth.nonlocal);
     for (const auto* bs : {&cxBS, &reBS})
     {
@@ -837,7 +837,8 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
                               static_cast<const tStrainGradient_HT<dcmplx>*>(&vn)})
             EXPECT_EQ(t->MissingdE_dε(bs, st.get()), "") << "a GPW block has the PP virials";
     }
-    MixedHam ham; ham.Add(new Kinetic<dcmplx>); ham.Add(new Ven_PP_Short(st, &gth.local, N)); ham.Add(new Ven_PP_Long(st, &gth.local, N));
+    const std::shared_ptr<const BasisSet::cFIT_CD_ABS> raster(cx.CreateCDFitBasisSet(st.get(), {}));   // the long range's pullback samples this raster (S4c)
+    MixedHam ham; ham.Add(new Kinetic<dcmplx>); ham.Add(new Ven_PP_Short(st, &gth.local, N)); ham.Add(new Ven_PP_Long(st, &gth.local, N, raster));
     ham.Add(new Ven_PP_NonLocal(st, &gth.nonlocal));
     EXPECT_TRUE(ham.MissingdE_dR(&cxBS, st.get()).empty()) << "Kinetic + PP: no term missing on a Bloch GPW block";
     EXPECT_TRUE(ham.MissingdE_dR(&reBS, st.get()).empty()) << "Kinetic + PP: no term missing on a real TRIM GPW block";
@@ -921,7 +922,7 @@ TEST(RealComplexTerms, TheGPWHartreeForceWalksBothBlockScalarsAndSumsToTheEggBox
     namespace M = qchem::BasisSet::Gaussian;
     std::shared_ptr<const Real_BS> mol(M::Factory(M::BasisSetData::SIPP, &cell, M::Engine::MnD, M::Angular::Cartesian));
     tGPW_IBS<double> re(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/20.0);
-    tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/20.0);
+    tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(0,0,0), mol, re.RasterLadder());   // the twin's ladder: one recipe, as a whole set's blocks share (S4c step 1)
     const size_t n=cx.GetNumFunctions();
     rsmat_t Dr(n); chmat_t Dc(n);
     for (size_t i=0;i<n;i++) for (size_t j=0;j<=i;j++) { const double d=std::sin(1.0+i+2.0*j)/(1.0+i+j); Dr(i,j)=Dr(j,i)=d; Dc(j,i)=dcmplx(d,0.0); }

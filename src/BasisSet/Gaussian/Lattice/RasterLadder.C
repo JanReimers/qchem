@@ -86,6 +86,9 @@ struct RasterLadderSizes
     std::vector<ivec3_t> N;      //!< each level's FFT grid divisions (reference first, the completion rung last)
     std::vector<double>  ecut;   //!< each level's cutoff
     RungShape            rung;   //!< \c DensityRungShape()'s answer
+    //! The routing's field floor under this plan (Ha; 0 = none, the HartreeOnly raster): no pair is seated on a level below it
+    //! (\c RoutingFieldFloor at the reference level \c ecut[0] and the ladder's field).
+    double               routingFloor = 0.0;
     //! \f$\sum_l N_x N_y N_z\f$: the raster points every level holds.
     double Points() const {double p=0.0; for (const ivec3_t& n : N) p+=double(n.x)*double(n.y)*double(n.z); return p;}
 };

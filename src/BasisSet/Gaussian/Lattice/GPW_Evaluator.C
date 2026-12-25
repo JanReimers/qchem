@@ -177,8 +177,13 @@ public:
     //! overridden by the block's own grid.  These are the seam \c GPW_IBS::MakeRepulsion3C/MakeOverlap3C call
     //! with the requested fit basis's grid; the no-arg overloads above are \c Repulsion3CTensor(itsFFT_R_G_Grids)
     //! convenience (tests + the block's own fit basis).  (doc/GPWPlan §0e -- "return the requested table".)
-    PairProjection<dcmplx>  Repulsion3CTensor(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
-    PairProjection<dcmplx>  Overlap3CTensor  (std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+    //! \a ladder is the FIT's (\c CollocationRecipeSource, GridOwnershipDesign S4c): the levels are made from it.  Until S4c step 3 the
+    //! block still holds its own ladder and REFUSES a fit whose ladder is another (\c RequireOwnLadder), so every path is proven to hand
+    //! the block the fit made from the block's own recipe.
+    PairProjection<dcmplx>  Repulsion3CTensor(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid, const GpwRasterLadder& ladder) const;
+    PairProjection<dcmplx>  Overlap3CTensor  (std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid, const GpwRasterLadder& ladder) const;
+    //! \brief S4c step 1's CHECK: throws unless \a ladder is this block's own (the same object).  Goes with the block's ladder in step 3.
+    void RequireOwnLadder(const GpwRasterLadder& ladder, const char* who) const;
     //! \brief The potential->KS-matrix bridge (collocation's EXACT adjoint): \f$\langle\chi_i^k|V|\chi_j^k\rangle\f$
     //! by the ANALYTIC per-pair integrate-back (\c Gaussian::LatticeSum1E::IntegratePotential) on the REL_CUTOFF
     //! multi-grid ladder -- \a Vtilde is restricted to each level's own \f$\{G\}\f$ (a SPECTRAL low-pass, no
@@ -220,7 +225,9 @@ public:
     //! \param store  the point's shared V_loc long matrices (GridOwnershipDesign S3): when non-null the matrix is looked up by the
     //!               assembly's CONTENT (\c LocalPPLongContent) under \a block, and built only on a miss.  null = build here.
     //! \param block  the asking block's key within the store (its symmetry ordering key and label); unused without a store.
-    chmat_t MakeLocalPPLong(const Structure* cl, const SpeciesRadialField& loc, LocalPPLongStore* store=nullptr,
+    //! \param ladder the FIT's raster ladder (GridOwnershipDesign S4c step 2: the long range is sampled on the raster the caller's density fit
+    //!               carries, not on one the block holds).  Its tolerances must be this block's (a block at other pair-loop tolerances is another block).
+    chmat_t MakeLocalPPLong(const Structure* cl, const SpeciesRadialField& loc, const GpwRasterLadder& ladder, LocalPPLongStore* store=nullptr,
                             const std::string& block={}) const;
     //! \brief The SHORT-range (compact poly \f$\times\f$ Gaussian) local-PP matrix \f$\langle i|V_{short}|j\rangle\f$.
     //! ANALYTIC when the model exposes its short part in closed Gaussian form (\c SpeciesRadialField_Gaussian): a
@@ -249,8 +256,10 @@ public:
     //! \a virial: which half a LONG-range answer computes (its gradient and its virial are separate gathers; the short walk gives both).
     bool CanVirialLocalPP(const SpeciesRadialField& loc, FieldRange r) const;
     //! The local PP's density enters as its PAIR WEIGHTS \a w (user rulings 2026-12-19); the projectors keep a D (ruling (b)).
+    //! \a ladder: the fit's, for the LONG range (as \c MakeLocalPPLong); null for the short range.
     Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> LocalPPPullback(const Structure* cl, const SpeciesRadialField& loc,
-                                                                                    FieldRange r, const PairWeights& w, bool virial=false) const;
+                                                                                    FieldRange r, const GpwRasterLadder* ladder, const PairWeights& w,
+                                                                                    bool virial=false) const;
     Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> SeparablePPPullback(const Structure* cl, const SpeciesProjectorSet& sep,
                                                                                         const chmat_t& D) const;
     //! \brief The overlap of every Bloch orbital with every function of an atom-centred set (HubbardProjectorPlan
@@ -316,6 +325,9 @@ public:
     //! The orbital core my grid-free tables live on (S4b).  CLIENT: the block (\c tGPW_IBS::KBChannels hands its shared channels out without a
     //! copy) and the census gates; the core is the point's, so a reference over the same k-block answers the SAME object.
     const GPW_OrbitalCore& Core() const [[clang::lifetimebound]] {return *itsCore;}
+    //! The block's raster ladder, for its own fit factories (S4c step 1: the whole set's factories make the run's fits; the block's go in
+    //! step 3 with the ladder).  WHY public: the GPW block reaches it through this base; nothing else should.
+    const std::shared_ptr<const GpwRasterLadder>& RasterLadder() const [[clang::lifetimebound]] {return itsLadder;}
 
 private:
     //! The fold's terms as the lattice face takes them (each D with its own block's phase, into \a phases); THROWS on a term outside my
@@ -494,8 +506,10 @@ private:
     //! \brief THE LONG-RANGE LOCAL PP's ASSEMBLY, shared by its matrix and its derivatives (one construction, so the force differentiates the
     //! matrix the energy uses): the custom ladder (\c GpwRasterLadder::MakeVlocLongLevels at the field's sharpness \a beta), the explicit
     //! harmonic pair routing (\c StaticFieldRoute), a G-space field put on every level, and the gather on that routing.
-    struct LongPPAssembly { RasterLevels lad; StaticFieldRoute route; };
-    LongPPAssembly MakeLongPPAssembly(double beta) const;
+    //! \c grid and \c relFS are the FIT's ladder's (its density grid, its field-sharpness routing), so nothing in the assembly reads the
+    //! block's own ladder (S4c step 2).
+    struct LongPPAssembly { RasterLevels lad; StaticFieldRoute route; std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid; double relFS; };
+    LongPPAssembly MakeLongPPAssembly(double beta, const GpwRasterLadder& ladder) const;
     //! The CONTENT of a V_long assembly: everything \c GatherLongPP and \c LongPPFields read beyond the block (each level's raster, cutoff
     //! and G count, the routing, the screener, the fold group, the sites).  The \c LocalPPLongStore key (GridOwnershipDesign S3).
     std::string LocalPPLongContent(const LongPPAssembly& a, const Structure* cl) const;
@@ -505,7 +519,8 @@ private:
     std::vector<rvec_t> LongPPFields(const LongPPAssembly& a, const std::function<dcmplx(const ivec3_t&)>& Vt, bool symmetric) const;
     chmat_t GatherLongPP(const LongPPAssembly& a, const std::vector<rvec_t>& V_L) const;
     //! The derivatives of \c MakeLocalPPLong: the gradient (\a virial false) or the virial (\a virial true) of Re Tr(D M_long).
-    Gaussian::LatticeSum1E::GeometryPullback LocalPPLongPullback(const Structure* cl, const SpeciesRadialField& loc, const PairWeights& w, bool virial) const;
+    Gaussian::LatticeSum1E::GeometryPullback LocalPPLongPullback(const Structure* cl, const SpeciesRadialField& loc, const GpwRasterLadder& ladder,
+                                                                 const PairWeights& w, bool virial) const;
 };
 
 // (The spec checks -- static_assert(isLattice_{1E,DFT}_Evaluator<GPW_Evaluator>) -- sit beside GPW_IBS, where

@@ -69,6 +69,54 @@ public:
     virtual bool RejectStep() {return false;}
 };
 
+//! \brief ONE block's tangent vector: an ambient (n x nocc) matrix at the block's current point, real OR complex (the block's
+//! scalar).  A one-of-N record (CLAUDE.md V-ONE-OF-N): exactly one realization is populated -- an empty matrix of the populated
+//! kind is a PASSIVE block (no occupied-virtual pair).  Its own clients (the GDM block that made it) read it through \c As<T>(),
+//! which THROWS on a mismatch; everyone above them (the direction models) uses only the space's Dot / Axpy.
+struct BlockTangent
+{
+    mat_t<double> real;
+    mat_t<dcmplx> cplx;
+    bool          isComplex=false;
+    BlockTangent() {}
+    explicit BlockTangent(mat_t<double> m) : real(std::move(m)) {}
+    explicit BlockTangent(mat_t<dcmplx> m) : cplx(std::move(m)), isComplex(true) {}
+    template <class T> const mat_t<T>& As() const;
+};
+template <> inline const mat_t<double>& BlockTangent::As<double>() const
+{ if (isComplex)  throw std::logic_error("BlockTangent: a complex block's tangent read as real");  return real; }
+template <> inline const mat_t<dcmplx>& BlockTangent::As<dcmplx>() const
+{ if (!isComplex) throw std::logic_error("BlockTangent: a real block's tangent read as complex"); return cplx; }
+
+//! \brief THE GDM CURVATURE HISTORY, as a restore carries it (user ruling 2026-12-23, OpenWork [G7] "Save GDM's L-BFGS curvature
+//! history"): an L-BFGS direction model's stored (s, y) pairs, each tangent ambient (n x nocc) at the point the pairs were last formed,
+//! with that point's pseudo-canonical occupied orbitals (\c frame, the orthonormal basis), so a later run at the same density can carry
+//! them onto its own frame.  A value record: the accelerator makes one (\c SCFAccelerator::MakeGDMHistory) and adopts one
+//! (\c AdoptGDMHistory); the state file stores it.  EMPTY \c spaces = nothing learned.
+struct GDMHistory
+{
+    //! One GDM block, in the manager's block order: its identity (the irrep's label, n, the occupied count) and its frame (EMPTY for a
+    //! passive block, which holds no occupied-virtual pair).
+    struct Block
+    {
+        std::string  irrep;
+        size_t       n=0, nocc=0;
+        BlockTangent frame;
+    };
+    //! One direction model's history over its space: the blocks it covers (indices into \c blocks), 1/<s,y> per pair, and s and y per
+    //! pair, one \c BlockTangent per covered block.  Oldest pair first.
+    struct Space
+    {
+        std::vector<size_t>                    blocks;
+        std::vector<double>                    rho;
+        std::vector<std::vector<BlockTangent>> s, y;
+    };
+    std::string        model;   //!< the direction model's name ("L-BFGS(8)")
+    std::vector<Block> blocks;
+    std::vector<Space> spaces;
+    size_t Pairs() const { size_t m=0; for (const auto& sp:spaces) m+=sp.rho.size(); return m; }
+};
+
 //! \brief The RUN-LEVEL accelerator manager -- deliberately NON-template (doc/RealComplexPlan.md §6,
 //! settled 2026-08-17).  Every block-typed object (DIIS \f$F'\f$/\f$E\f$ history, GDM orbitals/CG
 //! tangents) lives in the per-irrep accelerator \c Create hands out, typed by the BLOCK's scalar;
@@ -141,6 +189,13 @@ public:
     //! Joint partition), which is why it is the manager's call, made once all the blocks' gradients exist.  Default: nothing (a
     //! non-minimizer never line-searches); the ladder forwards to its active rung.
     virtual void ComputeDirection() {}
+    //! \brief THE GDM CURVATURE HISTORY this accelerator has learned (\c GDMHistory), for a state file: EMPTY when it holds none (not a
+    //! GDM, a PR-CG model, no pair stored yet).  The ladder answers for its GDM rung.
+    virtual std::optional<GDMHistory> MakeGDMHistory() const {return std::nullopt;}
+    //! \brief START FROM a saved history: the GDM's first direction step carries \a h onto its own frame (the run starts at the density
+    //! the history was saved beside).  FALSE when this accelerator has no L-BFGS model to take it (DIIS, Null, a PR-CG GDM); THROWS
+    //! when \a h's blocks do not match this run's GDM blocks (the caller's restore already matched the state's blocks to the run's).
+    virtual bool AdoptGDMHistory(const GDMHistory& /*h*/) {return false;}
     //! \brief The FIRST-ORDER energy change of the direct-min trial at line-search fraction \a t, after \c ComputeDirection: the slope
     //! dE/dt at t = 0 along the trial path times the fraction each block moves (its trust cap applied).  The line search holds the energy
     //! it measures against it (an F that is not dE/dD shows as an energy that does not follow its own slope, doc/Pins.md pin 32a).

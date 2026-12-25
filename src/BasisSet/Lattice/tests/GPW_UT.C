@@ -959,8 +959,8 @@ TEST(GPW, TRIM_RealBlockMatchesComplexBitwise)
         const auto& Nr=gr.MakeNuclear(&cell);   const auto& Nc=gc.MakeNuclear(&cell);
         const hmat_t<double> Kr=re.MakeProjectorMatrix(&cell, gth.nonlocal);
         const chmat_t        Kc=cx.MakeProjectorMatrix(&cell, gth.nonlocal);
-        const hmat_t<double> Lr=re.MakeSpeciesFieldMatrix(&cell, gth.local, qchem::BasisSet::FieldRange::Short);
-        const chmat_t        Lc=cx.MakeSpeciesFieldMatrix(&cell, gth.local, qchem::BasisSet::FieldRange::Short);
+        const hmat_t<double> Lr=re.MakeSpeciesFieldMatrix(&cell, gth.local, qchem::BasisSet::FieldRange::Short, nullptr);
+        const chmat_t        Lc=cx.MakeSpeciesFieldMatrix(&cell, gth.local, qchem::BasisSet::FieldRange::Short, nullptr);
         for (size_t i=0;i<Sr.rows();i++)
             for (size_t j=0;j<Sr.columns();j++)
             {
@@ -1242,7 +1242,7 @@ TEST(GPW, GeneralK_OneElectronMatricesAreContinuousAtQuarterK)
         const Complex_OIBS& g = gpw;
         std::vector<chmat_t> m;
         m.push_back(g.MakeOverlap()); m.push_back(g.MakeKinetic());
-        m.push_back(ev.MakeLocalPPLong(&cell, gth0.local));
+        m.push_back(ev.MakeLocalPPLong(&cell, gth0.local, *ev.RasterLadder()));
         m.push_back(ev.MakeLocalPPShort(&cell, gth0.local));
         m.push_back(ev.MakeSeparablePP(&cell, gth0.nonlocal));
         // The potential-matrix path at G != 0.  GeneralK_ConstantFieldEqualsV0OverlapAtQuarterK tests this
@@ -1298,7 +1298,7 @@ TEST(GPW, GeneralK_OneElectronMatricesAreContinuousAtQuarterK)
         auto fro=[](const auto& M){ double t=0.0;
             for (size_t i=0;i<M.rows();i++) for (size_t j=0;j<M.columns();j++) t+=std::norm(M(i,j));
             return std::sqrt(t); };
-        nL =fro(ev.MakeLocalPPLong (&cell, gth.local));
+        nL =fro(ev.MakeLocalPPLong (&cell, gth.local, *ev.RasterLadder()));
         nSh=fro(ev.MakeLocalPPShort(&cell, gth.local));
         nKB=fro(ev.MakeSeparablePP (&cell, gth.nonlocal));
     };
@@ -1396,7 +1396,7 @@ TEST(GPW, GeneralK_OneElectronSpectrumIsContinuousAtQuarterK)
         const Complex_OIBS& g = gpw;
         hmat_t<dcmplx> H(g.MakeKinetic().rows());
         const auto T=g.MakeKinetic();
-        const auto L=ev.MakeLocalPPLong(&cell, gth.local), Sh=ev.MakeLocalPPShort(&cell, gth.local),
+        const auto L=ev.MakeLocalPPLong(&cell, gth.local, *ev.RasterLadder()), Sh=ev.MakeLocalPPShort(&cell, gth.local),
                    K=ev.MakeSeparablePP(&cell, gth.nonlocal);
         for (size_t i=0;i<H.rows();i++)
             for (size_t j=i;j<H.columns();j++)
@@ -1873,7 +1873,7 @@ TEST(GPW, DiffuseDPairVlongOracle)   // RE-ENABLED 2026-09-15 (TE phase 5): seco
     const GPW_Evaluator& ev=gpw;
     const auto gth=Pseudopotential::GetGTH("Mn","LDA",7);
 
-    const chmat_t Vl=ev.MakeLocalPPLong (&cell, gth.local);           // PRODUCTION (custom G-ball route)
+    const chmat_t Vl=ev.MakeLocalPPLong (&cell, gth.local, *ev.RasterLadder());           // PRODUCTION (custom G-ball route)
     const chmat_t Vs=ev.MakeLocalPPShort(&cell, gth.local);           // must be ~0 (c=[] -- pure erf)
     double snorm=0.0; for (size_t i=0;i<Vs.rows();i++) for (size_t j=0;j<Vs.columns();j++) snorm+=std::norm(Vs(i,j));
     EXPECT_LT(std::sqrt(snorm), 1e-10) << "Mn q7 has no short-range C terms; V_short must vanish";
@@ -2009,7 +2009,7 @@ TEST(GPW, DiffuseDVlongSharpFieldOracle)   // RE-ENABLED 2026-09-15 (TE phase 5)
     loc.Add(25, std::make_shared<const Pseudopotential::HGH_LocalPotential>(gthMn.local));
     loc.Add( 8, std::make_shared<const Pseudopotential::HGH_LocalPotential>(gthO.local));
 
-    const chmat_t Vl=ev.MakeLocalPPLong(&cell, loc);                  // field sums over BOTH atoms of cl
+    const chmat_t Vl=ev.MakeLocalPPLong(&cell, loc, *ev.RasterLadder());                  // field sums over BOTH atoms of cl
 
     const Real_OIBS* obs=nullptr;
     for (auto b : const_cast<Real_BS&>(*mol).Iterate<Real_OIBS>()) { obs=b; break; }
@@ -2290,7 +2290,7 @@ TEST(GPW, LatticeSumsAreTranslationEquivariant)
     };
     const std::pair<const char*, chmat_t> mats[5]={ {"S",       ev.OverlapMatrix()},
                                                    {"T",       ev.KineticMatrix()},
-                                                   {"V_long",  ev.MakeLocalPPLong(&cell, loc)},
+                                                   {"V_long",  ev.MakeLocalPPLong(&cell, loc, *ev.RasterLadder())},
                                                    {"V_short", ev.MakeLocalPPShort(&cell, loc)},
                                                    {"KB",      ev.MakeSeparablePP(&cell, sep)} };
     for (const auto& [name, M] : mats)
@@ -2829,12 +2829,12 @@ TEST(GPW, TightPrimitiveVlongOracle)
             // defect is the the ball's own raster + C = 2 pairing, not C -- OpenWork §3, a decision (anchor-moving).
             GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*densityEcut*/12.0*alpha);
             const GPW_Evaluator& ev=gpw;
-            const chmat_t Vl=ev.MakeLocalPPLong(&cell, gth.local);
+            const chmat_t Vl=ev.MakeLocalPPLong(&cell, gth.local, *ev.RasterLadder());
             // ...and the RIGHT PAIRING at the AUTO floor: C = 2 with the twice-ball raster (the ball raster's fold-back is
             // what the auto floor cannot afford; the ball's own raster + C = 2 = the +-1.5 Ha above).
             GPW_IBS gaf(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, std::make_shared<qcMesh::RasterGridRegistry>(), /*AUTO*/-1.0, BasisSet::Gaussian::CellImages::Periodic, 2.0,
                         4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, TwiceBallRasters());
-            const chmat_t Vaf=static_cast<const GPW_Evaluator&>(gaf).MakeLocalPPLong(&cell, gth.local);
+            const chmat_t Vaf=static_cast<const GPW_Evaluator&>(gaf).MakeLocalPPLong(&cell, gth.local, *static_cast<const GPW_Evaluator&>(gaf).RasterLadder());
             const Real_OIBS* obs=nullptr;
             for (auto b : const_cast<Real_BS&>(*mol).Iterate<Real_OIBS>()) { obs=b; break; }
             ASSERT_TRUE(obs);
@@ -2968,7 +2968,7 @@ TEST(GPW, RasterAliasCalibration)
                 rpt::Section grids("grids");
                 ladder->ReportGrids({});
             }
-            const chmat_t Vl=ev.MakeLocalPPLong(&cell, gth.local);
+            const chmat_t Vl=ev.MakeLocalPPLong(&cell, gth.local, *ev.RasterLadder());
             const qchem::report::json& g=rpt::CurrentRunReport()["grids"];
             ASSERT_TRUE(g.contains("auditDensity")) << "the grid audit did not run";
             const double GNr=g["auditDensity"]["rasterGhave"].get<double>(), pr=g["auditDensity"]["pPair"].get<double>();
@@ -3179,7 +3179,7 @@ TEST(GPW, OrbitalImage_SiDiamond_PPMatricesCarryOver)
     {
         GPW_IBS& bk=block(k);
         const mat_t<dcmplx> K(bk.MakeProjectorMatrix(&cell, gth.nonlocal));
-        const mat_t<dcmplx> L(bk.MakeSpeciesFieldMatrix(&cell, gth.local, qchem::BasisSet::FieldRange::Short));
+        const mat_t<dcmplx> L(bk.MakeSpeciesFieldMatrix(&cell, gth.local, qchem::BasisSet::FieldRange::Short, nullptr));
         double dK=0, dL=0;
         for (const auto& d : sg.DirectOps())
         {
@@ -3187,7 +3187,7 @@ TEST(GPW, OrbitalImage_SiDiamond_PPMatricesCarryOver)
             GPW_IBS& bp=block(SL3::ImageOfK(g, k));
             const mat_t<dcmplx> M=bk.OrbitalImage(g);
             const mat_t<dcmplx> Kp(bp.MakeProjectorMatrix(&cell, gth.nonlocal));
-            const mat_t<dcmplx> Lp(bp.MakeSpeciesFieldMatrix(&cell, gth.local, qchem::BasisSet::FieldRange::Short));
+            const mat_t<dcmplx> Lp(bp.MakeSpeciesFieldMatrix(&cell, gth.local, qchem::BasisSet::FieldRange::Short, nullptr));
             dK=std::max(dK, MaxAbs(mat_t<dcmplx>(blazem::ctrans(M)*Kp*M-K)));
             dL=std::max(dL, MaxAbs(mat_t<dcmplx>(blazem::ctrans(M)*Lp*M-L)));
         }
@@ -3275,7 +3275,7 @@ TEST(GPW, RasterDemandIsDelivered)
                                                                BasisSet::Gaussian::LocalPPSharpness(cell, gth.local));
         GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), mol, ladder, BasisSet::Gaussian::MakeLatticeScreener(true, t.densityEps), nullptr, BasisSet::Gaussian::CellImages::Periodic, {}, t);
         const GPW_Evaluator& ev=gpw;
-        (void)ev.MakeLocalPPLong(&cell, gth.local);   // the term runs on the ladder it was sized for (a mismatch throws)
+        (void)ev.MakeLocalPPLong(&cell, gth.local, *ev.RasterLadder());   // the term runs on the ladder it was sized for (a mismatch throws)
         const auto got=ladder->DeliveredRasterExponents();
         if (x==0.0)
         {

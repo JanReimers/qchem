@@ -180,7 +180,7 @@ public:
     {
         return dynamic_cast<const SpeciesProjectorSet_Gaussian*>(&ps);
     }
-    virtual rsmat_t MakeSpeciesFieldMatrix(const Structure* st, const SpeciesRadialField& f, FieldRange range) const override
+    virtual rsmat_t MakeSpeciesFieldMatrix(const Structure* st, const SpeciesRadialField& f, FieldRange range, const IrrepBasisSet_IDs* /*raster: analytic*/) const override
     {
         const E& e=dynamic_cast<const E&>(*this);
         const auto& gs=RequireFace<SpeciesRadialField_Gaussian>(f, "Gaussian IrrepBasisSet::MakeSpeciesFieldMatrix", "the species field", kNeedsGaussianPP);
@@ -238,7 +238,7 @@ public:
     // pullback weights by (b_i = <i|β Y_lm>) are this engine's, exactly as MakeProjectorMatrix forms them.
     virtual bool CanPullbackSpeciesField(const SpeciesRadialField& f, FieldRange) const override {return kMnD && CanAssembleField(f);}
     virtual bool CanPullbackProjectors(const SpeciesProjectorSet& ps) const override {return kMnD && CanAssembleProjectors(ps);}
-    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* st, const SpeciesRadialField& f, FieldRange range,
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeSpeciesFieldPullback(const Structure* st, const SpeciesRadialField& f, FieldRange range, const IrrepBasisSet_IDs* /*raster: analytic*/,
                                                                         const PairWeights& w) const override
     {
         if constexpr (kMnD)

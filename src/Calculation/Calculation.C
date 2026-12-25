@@ -38,6 +38,7 @@ export import qchem.SCFParams;  // SCFParams (Converge's edit argument)
 import qchem.LASolver.NearNullSubspace;  // NearNullSubspace: the nnW column's directions (NearNullTrace)
 import qchem.OrthoDropFloorPolicy;      // policy::OrthoFloorInputs: what each kind states about its frames' floor
 import qchem.MinimumCheckPolicy;        // policy::MinimumCheckReading: CheckMinimum's answer, StepOffSaddle's input (M3, M4)
+import qchem.GDMHistoryPolicy;          // policy::GDMHistoryInputs: what a restore knows about its saved GDM history
 export import qchem.LASolver.Blocked;  // Blocked_LASolver, OrthoChoice: CalculationImp's frames and the hook every kind answers
 export import qchem.Setup;      // Setup (a stage's optional setup) + RunOptions (Converge's settings, the checkpoint path) + SCFRecipe
 
@@ -226,6 +227,8 @@ protected:
     //! basis next).  The density is the one the CURRENT orbitals make, built here once: a save may come mid-SCF (a runctl checkpoint),
     //! where the kept stage density is absent or an earlier stage's.  THROWS with no wave function yet.
     virtual BlockSaver              MakeBlockSaver() const = 0;
+    //! The run's GDM curvature history for its state file (\c SCFAccelerator::MakeGDMHistory); EMPTY when it holds none.
+    virtual std::optional<SCFAccelerators::GDMHistory> MakeGDMHistory() const {return std::nullopt;}
     //! The kind's schema history, applied to a saved fingerprint before it is compared (none by default; the solid's has several).
     virtual FingerprintMigration    StateMigration() const {return nullptr;}
     //! \brief THE SPIN WIDENING: an UNPOLARIZED \a saved state restored into this POLARIZED run (OOD-SOLID G4 "fingerprint entries that
@@ -416,6 +419,7 @@ protected:
     //! raw \c SCFAccelerator*, and a base member is destroyed after the derived ones (the safe order without a \c delete FIRST).
     //! A kind ADOPTS one only with the iterator built on it (\c tCalculation::AdoptIterator), which keeps the order safe.
     SCFAccelerators::SCFAccelerator* Accelerator() const {return itsAccel.get();}
+    std::optional<SCFAccelerators::GDMHistory> MakeGDMHistory() const override {return itsAccel ? itsAccel->MakeGDMHistory() : std::nullopt;}
     //! \brief The accelerator type AS ASKED: the setup's until a schedule stage admits its own (\c EnterStage); \c Auto is resolved by the
     //! factory, and what a rebuild (an FD or +U stage, a conditioning restart) asks for again.
     SCFAccelerators::Type AskedAccelerator() const {return itsAccelAsked;}
@@ -646,6 +650,12 @@ protected:
     //! with no physics reason recorded; no test exercises a solid restore at moved atoms (short, long, panel, nightly), so the alignment moved
     //! no number.  (A restored D that then LEAVES GDM's manifold is policy \c RestoredOffDirectMinManifold's, SolidCalculation::RunStage.)
     static bool RestoredStartOnGDM(bool sameGeometry, double kT);
+    //! \brief A RESTORE'S SAVED GDM HISTORY (OpenWork [G7], user ruling 2026-12-23): kept beside the restored start, with what the
+    //! restore judged (\a judged: exact, the displacement).  The FIRST restored stage's accelerator is offered it, once (\c AdoptStartHistory).
+    void ArmStartHistory(const SavedState& state, const RestartSummary& judged);
+    //! \brief The accelerator \a a about to run a RESTORED stage at \a kT (its params \a p, type \a t): policy RestoredGDMHistory
+    //! decides, and a kept history is handed to it.  Nothing without a restore.
+    void AdoptStartHistory(SCFAccelerators::SCFAccelerator& a, const SCFAccelerators::AcceleratorParams& p, SCFAccelerators::Type t, double kT);
     //! \brief THE STAGE'S GDM DIRECTION, ONE RULE FOR EVERY KIND (user ruling 2026-12-23, option (c) "L-BFGS cold, PR-CG warm", via the
     //! controller; OpenWork row 413): a COLD or carried stage's GDM (standalone, and the Ladder's rung) searches with L-BFGS x Joint, a
     //! RESTORED stage's with PR-CG x Joint.  A choice of the stage's KIND, never of the run's history.  A direction or partition the run
@@ -805,6 +815,9 @@ private:
     bool itsStartOnGDM=false;           //!< see \c ArmStart / \c ConsumeGDMStart
     bool itsStartRestored=false;        //!< the start is a restored state (\c ArmStart), not a seed or a carry
     bool itsGraphStartRestored=false;   //!< see \c KeepGraphStart; cleared by every \c StartIterator (a new graph), set by its restore
+    std::optional<SCFAccelerators::GDMHistory> itsStartHistory;   //!< see \c ArmStartHistory
+    policy::GDMHistoryInputs                   itsStartHistoryIn;  //!< ...and what the restore judged
+    bool                                       itsStartHistoryArmed=false;   //!< a restore armed it (a cold run's stages are asked nothing)
     std::optional<size_t> itsRetreatStopAt;   //!< the iteration whose boundary the off-manifold watch stopped at (\c WatchOffManifold)
     //! What the standing graph was built for (see \c StandGraph); empty once it iterated or was dropped.
     struct StandingGraph { SCFAccelerators::Type accelerator; SCFRecipe recipe; std::optional<double> kT; };

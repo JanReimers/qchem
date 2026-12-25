@@ -11,6 +11,7 @@ target_sources(qcGaussian_BS PRIVATE
     Imp/RasterLadder.C
     Imp/LatticeScreener.C
     Imp/GPW_OrbitalCore.C
+    Imp/GpwRasterFit.C
     Imp/LocalPPLongStore.C
 )
 target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
@@ -22,6 +23,7 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     GPW_IBS.C
     CellImages.C         # the GPW lattice-image mode alone, so naming it does not import GPW_IBS (D-BUILD-BLAST)
     RasterLadder.C       # the GPW raster ladder as ONE object, shared by every block of a point (V-BS-RASTER)
+    GpwRasterFit.C       # the plane-wave fit on a ladder's density grid that carries the ladder (GridOwnershipDesign S4c)
     GPW_OrbitalCore.C    # the orbital half of a GPW block: the grid-free tables, one per k-block per point (GridOwnershipDesign S4b)
     LocalPPLongStore.C   # the point's V_loc long matrices, one per distinct V_long assembly and block (GridOwnershipDesign S3)
 )

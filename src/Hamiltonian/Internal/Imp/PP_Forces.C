@@ -42,7 +42,7 @@ rvec3vec_t PP_Local::Pullback(const robs_t* bs, const Spin&, const BasisSet::Pai
 {
     const auto* pp=ClosedForm(bs);
     if (!pp) throw std::logic_error("PP_Local::Pullback: the block has no closed-form PP face (MissingdE_dR() names it before a force is asked)");
-    const auto r=pp->MakeSpeciesFieldPullback(theStructure.get(), *itsVloc, BasisSet::FieldRange::Full, w);
+    const auto r=pp->MakeSpeciesFieldPullback(theStructure.get(), *itsVloc, BasisSet::FieldRange::Full, nullptr, w);
     if (!r) throw std::logic_error("PP_Local::Pullback: "+r.Error().why+" (MissingdE_dR() names it before a force is asked)");
     return *r;
 }

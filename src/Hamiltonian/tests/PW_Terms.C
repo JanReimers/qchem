@@ -149,7 +149,7 @@ TEST(PW_Terms, PWPseudoTermMatchesBasis)
     qchem::Hamiltonian::cStatic_HT*     termS=&extS;    // the public term interface (as the Hamiltonian holds it)
     qchem::Hamiltonian::cStatic_HT*     termN=&extN;
     chmat_t M  = termS->GetMatrix(&pw, Spin::None).Ref() + termN->GetMatrix(&pw, Spin::None).Ref();
-    chmat_t ref= pw.MakeSpeciesFieldMatrix(si.get(), loc, qchem::BasisSet::FieldRange::Short) + pw.MakeProjectorMatrix(si.get(),nl);
+    chmat_t ref= pw.MakeSpeciesFieldMatrix(si.get(), loc, qchem::BasisSet::FieldRange::Short, nullptr) + pw.MakeProjectorMatrix(si.get(),nl);
 
     size_t n=pw.GetNumFunctions();
     for (size_t i=0;i<n;i++)
@@ -175,8 +175,8 @@ TEST(PW_Terms, LocalPPLongPlusShortEqualsFull)
     si->Insert(Site{14, rvec3_t(0.25*a,0.25*a,0.25*a)});
     const HGH_LocalPotential& loc=GetGTH("Si","LDA",4).local;
 
-    chmat_t full =pw.MakeSpeciesFieldMatrix(si.get(), loc, qchem::BasisSet::FieldRange::Full);
-    chmat_t split=pw.MakeSpeciesFieldMatrix(si.get(), loc, qchem::BasisSet::FieldRange::Long) + pw.MakeSpeciesFieldMatrix(si.get(), loc, qchem::BasisSet::FieldRange::Short);
+    chmat_t full =pw.MakeSpeciesFieldMatrix(si.get(), loc, qchem::BasisSet::FieldRange::Full, nullptr);
+    chmat_t split=pw.MakeSpeciesFieldMatrix(si.get(), loc, qchem::BasisSet::FieldRange::Long, nullptr) + pw.MakeSpeciesFieldMatrix(si.get(), loc, qchem::BasisSet::FieldRange::Short, nullptr);
     size_t n=pw.GetNumFunctions();
     for (size_t i=0;i<n;i++)
         for (size_t j=i;j<n;j++)
@@ -378,7 +378,7 @@ TEST(PW_Terms, ThePPAndIonIonForcesAtFixedDAreTheirEnergysFiniteDifference)
     {
         std::vector<std::pair<std::string,Term>> t;
         t.emplace_back("Ven_PP_Short",    Term(new qchem::Hamiltonian::Ven_PP_Short(st, &siPP.local, 4.0*st->GetNumAtoms())));
-        t.emplace_back("Ven_PP_Long",     Term(new qchem::Hamiltonian::Ven_PP_Long(st, &siPP.local, 4.0*st->GetNumAtoms())));
+        t.emplace_back("Ven_PP_Long",     Term(new qchem::Hamiltonian::Ven_PP_Long(st, &siPP.local, 4.0*st->GetNumAtoms(), nullptr)));
         t.emplace_back("Ven_PP_NonLocal", Term(new qchem::Hamiltonian::Ven_PP_NonLocal(st, &siPP.nonlocal)));
         t.emplace_back("IonIon",          Term(new qchem::Hamiltonian::IonIon<dcmplx>(st, [](int){return 4.0;})));
         return t;

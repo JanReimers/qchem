@@ -55,6 +55,7 @@ digraph libraries {
   "qcRadial_BS" -> "qcBasisSet";
   "qcResponse" -> "qcWaveFunction";
   "qcSCFAccelerator" -> "qcLASolver";
+  "qcSCFAccelerator" -> "qcState";
   "qcSCFAccelerator" -> "qcStructure";
   "qcState" -> "qcCommon";
   "qcState" -> "qcMath";

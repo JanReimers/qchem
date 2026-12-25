@@ -39,6 +39,7 @@ import qchem.Symmetry.Spin;              // SpinGroup
 import qchem.BasisSet.Orbital_1E_IBS;    // the per-block bases (real and complex)
 import qchem.Orbitals;                   // Orbitals (a block's C, ε, f)
 export import qchem.StateSink;           // StateSink: what a BlockSaver writes into
+import qchem.SCFAccelerator;             // GDMHistory: the GDM curvature history a state may carry (format 2.1)
 export import qchem.ChargeDensity.Carry;  // CarryRule (re-exported: every client of the carry speaks it), LowdinFrame
 
 export namespace qchem
@@ -208,6 +209,9 @@ struct SavedState
     StateFingerprint        fingerprint;
     StateSummary            summary;
     std::vector<SavedBlock> blocks;       //!< in the canonical order (spin irreps outer, basis blocks inner)
+    //! The run's GDM curvature history (format 2.1, user ruling 2026-12-23): EMPTY in an older file, or when the run's GDM held no
+    //! L-BFGS pair.  Whether a restore USES it is the restore's policy (\c RestoredGDMHistory).
+    std::optional<SCFAccelerators::GDMHistory> gdmHistory;
 };
 
 //! \name THE BASE FINGERPRINT: what every kind records the same way (the keys a solid state has always carried)
@@ -248,8 +252,10 @@ using BlockSaver = std::function<void(const Irrep&, StateSink&)>;
 //! \brief SAVE: the framing (format, kind, the summary), the fingerprint, and every block's D, C, ε, f, S (every \a blocks entry
 //! needs its orbitals).  \a saveBlock writes D: the density saves itself (\c tDM_CD::SaveBlock), nothing here rebuilds it.  Written to \a path + ".tmp", flushed, then RENAMED into place -- a crash mid-write never destroys the
 //! previous good state.  THROWS on an I/O failure.
+//! \a gdm, when given, is the run's GDM curvature history (\c SCFAccelerator::MakeGDMHistory), written under \c /gdmHistory.
 void WriteState(const std::string& path, const std::string& kind, const StateFingerprint&, const StateSummary&,
-                const std::vector<StateBlock>& blocks, const BlockSaver& saveBlock);
+                const std::vector<StateBlock>& blocks, const BlockSaver& saveBlock,
+                const std::optional<SCFAccelerators::GDMHistory>& gdm = std::nullopt);
 
 //! \brief LOAD.  Reads every "qchem-state 2.x", and a "qchem-solid-state 1.x" as kind "solid" (its block k into \c extras, no
 //! irrep labels, no S).  FAILS on an absent/foreign file or an unreadable format; THROWS on a file that claims to be a qchem state
@@ -341,7 +347,7 @@ Outcome<std::vector<SavedMatrix>, RestartRefusal> CheckedBlockDensities(const Sa
 //! A molecule's or an atom's blocks are all real (\c Of<double>()); a solid's mix TRIM-real and complex.
 Outcome<BlockedMatrix, RestartRefusal> CheckedBlockedDensity(const SavedState&, const std::vector<StateBlock>& blocks);
 
-//  THE FILE LAYOUT (format "qchem-state 2.0"; the reader takes any 2.x, and the solid's 1.x):
+//  THE FILE LAYOUT (format "qchem-state 2.1"; the reader takes any 2.x, and the solid's 1.x):
 //    /                     attrs format, kind, created (UTC), label, converged, iterations, energy, charge, commutator, recipe,
 //                                densityChange
 //    /fingerprint/refuse   one dataset per numeric entry; string entries as attributes
@@ -349,6 +355,8 @@ Outcome<BlockedMatrix, RestartRefusal> CheckedBlockedDensity(const SavedState&, 
 //    /blocks/<b>           attrs ms, irrep, weight, real, n, nmo; datasets D[n,n], C[n,nmo], eps[nmo], f[nmo], S[n,n], and one per
 //                          block extra (a solid block: k[3])
 //                          (C order; complex as the {r,i} compound; f physical occupations)
+//    /gdmHistory           (2.1, OPTIONAL) attrs model; blocks/<k> attrs irrep, n, nocc, real, dataset frame[n,nocc];
+//                          spaces/<j> datasets blocks, rho, pairs/<p>/s<i>[n,nocc], y<i>[n,nocc] -- the GDM's L-BFGS pairs
 //  The solid's 1.x layout is this one without kind, irrep and S (and format "qchem-solid-state 1.x").
 
 } //export namespace qchem

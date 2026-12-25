@@ -8,7 +8,7 @@
 // \c Ham_PW_DFT::BuildTerms resolved its XC route inline (about 200 lines: the fit resolution, the quadrature build or hand-in, the A1 /
 // plane-wave rho-axis refusals, the LDA / GGA sampler).  That wiring moved here UNCHANGED (a pure move: no number moves), so the
 // constructor is an Add list, one line per axis:
-//   - MakePWPPTerms(ctx, loc, nl): the local PP's range split (short + long) and the KB projectors -- where PAW's D_ij terms join;
+//   - MakePWPPTerms(ctx, loc, nl, raster): the local PP's range split (short + long) and the KB projectors -- where PAW's D_ij terms join;
 //   - MakePWCoulombTerm(ctx, slot): the Hartree term on the run's ONE plane-wave density fit;
 //   - MakePWXCTerm(ctx, XCChoice, route, ...): the XC term (LDA parts summed, or a GGA) with the nonlinear mesh it brings;
 //   - MakePWIonIonTerm(ctx, loc): the Ewald ion-ion of the Zion cores.
@@ -57,7 +57,9 @@ private:
 //! \brief THE PSEUDIZED ELECTRON-ION TERMS: the local PP's RANGE SPLIT as two terms (\c Ven_PP_Short, \c Ven_PP_Long: the term list states
 //! the physics, no term re-asks the model at run time) and, when \a nl is given, the KB projectors (\c Ven_PP_NonLocal).  \a loc is
 //! required (the ion-ion reads its Zion too); \a nl null = a local-only PP.  The models must outlive the Hamiltonian.
-std::vector<cTerm> MakePWPPTerms(const PWTermContext& ctx, const Pseudopotential::LocalPotential& loc, const Pseudopotential::SeparablePotential* nl);
+//! \a raster: the run's density fit, which the long-range local PP samples on (GridOwnershipDesign S4c step 2; a plane-wave basis ignores it).
+std::vector<cTerm> MakePWPPTerms(const PWTermContext& ctx, const Pseudopotential::LocalPotential& loc, const Pseudopotential::SeparablePotential* nl,
+                                 std::shared_ptr<const BasisSet::cFIT_CD_ABS> raster);
 //! \brief THE HARTREE TERM: the first-order fitted \c Vee_Fit on the plane-wave density fitter (V-ONE-OF-N 3b).  Its fit basis is the
 //! run's ONE Coulomb fit (S2b), built from the basis's own factory on the first ask and read from \a coulombFit on every later one.
 cTerm MakePWCoulombTerm(const PWTermContext& ctx, const CoulombFitSlot<dcmplx>& coulombFit);
