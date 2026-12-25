@@ -1701,7 +1701,10 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
     }
     // A restored stage's GDM rung is armed in ao by the one rule (RestoredStartOnGDM) where the restore builds it.
     // ...and its GDM direction by the one rule every kind shares, on the stage's KIND (a carried stage is cold: it did not restore).
-    ChooseStageGDMDirection(ao, kind==SCFStageKind::Restored, itsImp->setup->acc, t);
+    // The saved history is judged FIRST, on its own merits (policy RestoredGDMHistory); the direction follows the answer (user ruling
+    // 2026-12-24, "Yes, use L-BFGS": a restored stage that keeps its history runs L-BFGS).
+    const auto kept=kind==SCFStageKind::Restored ? KeepStartHistory(itsImp->setup->acc, t, params.SmearingkT) : std::nullopt;
+    ChooseStageGDMDirection(ao, kind==SCFStageKind::Restored, kept.has_value(), itsImp->setup->acc, t);
     // A direct minimiser rotates the occupied block into the WHOLE virtual space, which a partial eigensolve never built.
     if (itsImp->setup->opts.solid.numBands>0 && (t==T::GDM || t==T::Ladder))
         throw std::invalid_argument("solid.numBands > 0 (a partial eigensolve) beside the GDM / Ladder accelerator: a direct minimiser needs "
@@ -1721,7 +1724,7 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> SolidCalculation::MakeAccelerat
         qchem::report::Row built("accelerators");
         a.reset(SCFAccelerators::Factory(t, ao));   // adopted WITH its iterator (AdoptIterator)
     }
-    if (restored) AdoptStartHistory(*a, ao, t, params.SmearingkT);   // policy RestoredGDMHistory: the saved L-BFGS pairs, or why not
+    AdoptStartHistory(*a, kept);   // the pairs policy RestoredGDMHistory kept (above), or nothing
     return a;
 }
 
