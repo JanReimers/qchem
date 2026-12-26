@@ -17,6 +17,7 @@
 #                primitive product exponents a_i+a_j <= CAP * their smallest, at every l up to L (above the element's own 2 l_max: its highest-l
 #                exponents), added worst-described first until the normalized Coulomb residual is <= TAUP.  Each L starts from the L-1 set: nested.
 #   ladder       OURS: one ladder nested in both axes, rungs LADDER = (tau, L); also with an l cap.
+#   parent       --parent: aCD of a polarized PARENT (the deck's basis + the higher-l shells of def2-TZVPP / -QZVPP), beside the ladder.
 #
 #     OMP_NUM_THREADS=2 ~/Code/pyscf-env/bin/python scripts/generated_fitbasis.py H2O_AE [H2O_PP CH4_PP SF6_AE TeF6_PP TeF6_AE]
 import os, sys, json, math, time, itertools, importlib.util, numpy as np, scipy.linalg as sl
@@ -95,8 +96,9 @@ def atom_mol(shs):
     return gto.M(atom=[['He', (0, 0, 0)]], basis={'He': [[l]+[[a, c] for a, c in zip(e, k)] for l, e, k in shs]}, cart=True, verbose=0, spin=None)
 
 class AtomCD:
-    """One pivoted Cholesky of an atom's (mu nu|la si), run once to the tightest tau: a looser tau is a PREFIX, so the rungs are nested."""
-    def __init__(self, shs, taumin):
+    """One pivoted Cholesky of an atom's (mu nu|la si), run once to the tightest tau: a looser tau is a PREFIX, so the rungs are nested.
+       lcap: products of a higher degree are never offered as pivots (cutting them AFTER the selection loses what they stood in for)."""
+    def __init__(self, shs, taumin, lcap=99):
         self.shs = shs; m = atom_mol(shs); n = m.nao
         order = [int(m.bas_atom(i)) for i in range(m.nbas)]
         # PySCF sorts shells by l: rebuild the shell list in its order
@@ -105,13 +107,14 @@ class AtomCD:
         ao2sh = np.repeat(np.arange(m.nbas), np.diff(m.ao_loc_nr()))
         s = 1/np.sqrt(np.diag(m.intor('int1e_ovlp'))); il = np.tril_indices(n); nrm = s[il[0]]*s[il[1]]
         V = m.intor('int2e', aosym='s4'); V *= nrm; V *= nrm[:, None]
-        d = np.diag(V).copy(); L = []; self.piv = []; self.il = il; self.nrm = nrm; self.res = {}; want = list(TAUS)
+        ang = np.array([self.shs[i][0] for i in ao2sh]); high = ang[il[0]]+ang[il[1]] > lcap
+        d = np.diag(V).copy(); d[high] = 0; L = []; self.piv = []; self.il = il; self.nrm = nrm; self.res = {}; want = list(TAUS)
         while d.max() > taumin and len(L) < len(d):
             while want and d.max() <= want[0]: self.res[want.pop(0)] = d.copy()
             p = int(np.argmax(d)); v = V[:, p].copy()
             if L: A = np.array(L); v -= A.T @ A[:, p]
             self.piv.append((float(d[p]), tuple(sorted((int(ao2sh[il[0][p]]), int(ao2sh[il[1][p]]))))))
-            v /= math.sqrt(d[p]); L.append(v); d -= v*v; d[p] = 0.0
+            v /= math.sqrt(d[p]); L.append(v); d -= v*v; d[p] = 0.0; d[high] = 0
         for t in want: self.res[t] = np.maximum(d, 0)
     def pairs(self, tau): return sorted({p for d, p in self.piv if d > tau})
 
@@ -208,6 +211,11 @@ def ladder(cd, basis, lcap=99):
         out.append(rung)
     return out
 
+def parent(basis, el, table):
+    """The deck's own basis + the shells of higher l that TABLE has for the element: polarization only, so the same rule serves AE and GTH decks,
+       and the deck's one-centre products stay in the span (the record's bound still holds)."""
+    lm = max(b[0] for b in basis); return list(basis)+[b for b in gto.basis.load(table, el) if b[0] > lm]
+
 def lval(el, pp):
     """The highest occupied l: the paper disregards the electrons a potential replaces (Te q6: 5s2 5p4 -> 1)."""
     Z = gto.charge(el)
@@ -236,7 +244,8 @@ def residual_bound(mol, D, cds, tau):
         t += float((np.abs(D[p0:p1, p0:p1][i, j])*np.where(i == j, 1, 2)/cd.nrm*np.sqrt(np.maximum(cd.res[tau], 0))).sum())
     return 0.5*t*t
 
-def study(case):
+def study(case, parents=False):
+    """parents: only the polarized-parent aCD sets beside our ladder, into <case>.parent.json"""
     t0 = time.time(); mol, bas, pp = build(case); D = density(case, mol); els = sorted(bas)
     D1 = one_centre(mol, D); D2 = D-D1; mol.direct_scf_tol = 1e-15
     J = scf.hf.get_jk(mol, np.array([D1, D2]), hermi=1, with_k=False)[0]
@@ -258,9 +267,22 @@ def study(case):
             fb = {e: [b for b in v if b[0] <= 3] for e, v in basis.items()}; fcut = float((rij(mol, (D1, D2), fb, not nativeCart)[0]-X).sum())
         r = dict(case=case, set=tag, tau=tau, n_sph=ns, n_cart=nc, lmax=lm, dE=float(dS.sum()), dE1=float(dS[0, 0]), dE2=float(dS[1, 1]), dEcart=float(dC.sum()),
                  cond_sph=float(ks), cond_cart=float(kc), drop=ds, dropc=dc, dE_fcut=fcut, S1=S1, bound1=(0.5*S1*S1*tau if tau else None), bound2=(residual_bound(mol, D, cds, tau) if tau else None), nao=mol.nao, EH=float(EH), t=time.time()-t)
-        rows.append(r); json.dump(rows, open(f'{OUT}/{case}.json', 'w'), indent=1)
+        rows.append(r); json.dump(rows, open(f'{OUT}/{case}{".parent" if parents else ""}.json', 'w'), indent=1)
         print(f'{tag:<20}{ns if not nativeCart else 0:>6}{nc:>7}{lm:>5} | {r["dE"]:10.2e}{r["dE1"]:10.2e}{r["dE2"]:10.2e} | {r["dEcart"]:10.2e}{ks:9.1e}{kc:9.1e} | {fcut:10.2e}'
               f'{r["bound1"] or float("nan"):9.1e}{r["bound2"] or float("nan"):9.1e}  drop {ds}/{dc}  {r["t"]:.0f}s', flush=True)
+    if parents:
+        cds = {e: AtomCD(shells(bas[e]), 1e-9) for e in els}
+        for cap in (99, 4):
+            rs = {e: ladder(cds[e], bas[e], cap) for e in els}
+            for r in (2, 3, 4): go(f'ladder l<={cap} r{r+1}', {e: rs[e][r] for e in els}, True)
+        for table in ('def2-TZVPP', 'def2-QZVPP'):
+            t1 = time.time(); par = {e: parent(bas[e], e, table) for e in els}
+            print(f'parent {table} adds', {e: [(b[0], [round(x[0], 3) for x in b[1:]]) for b in par[e][len(bas[e]):]] for e in els}, flush=True)
+            for cap in (99, 4):
+                cdp = {e: AtomCD(shells(par[e]), 5e-8, cap) for e in els}
+                for t in (1e-4, 1e-5, 1e-6, 1e-7): go(f'{table[5:]} l<={cap} {t:.0e}', {e: aCD(cdp[e], t) for e in els}, True)
+            print(f'  {time.time()-t1:.0f} s', flush=True)
+        return
     tab = 'A1_coul' if 'Te' in els else 'A2_coul'
     go(tab, {e: q2.g94(tab+'.bsd', e) for e in els}, False)
     go('jkfit', {e: gto.basis.load('def2-universal-jkfit', e) for e in els}, False)
@@ -286,4 +308,4 @@ def study(case):
         for t in (1e-3, 1e-4, 1e-5, 1e-6): go(f'aCD-unc {t:.0e}', {e: aCD(cdu[e], t) for e in els}, True)
 
 if __name__ == '__main__':
-    for c in sys.argv[1:] or ['H2O_AE']: study(c)
+    for c in [a for a in sys.argv[1:] if a != '--parent'] or ['H2O_AE']: study(c, '--parent' in sys.argv)
