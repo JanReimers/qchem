@@ -32,8 +32,25 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
 - **Tests** -- the library's UT exe tests ITS OWN modules (user 2026-12-21: *"UTMath is reaching outside it's purview"*), its faces are
   covered, no vacuous test (CleanCode D-VACUOUS-TEST), inside its time budget.
 - **Threads** -- its OpenMP regions checked against the weekly TSan summary (`~/Code/qchem6-runs/tsan-weekly.d/`).
+- **Docs** -- the Doxygen pages (user 2026-12-26):
+  1. *"Focus on modules rather than files."*  The overview is a `//!` block directly above `export module X;`, which Doxygen 1.15 puts on
+     the module's own page (checked), in place of a `\file` block.  Today 458 of the 460 interface units carry `\file`.
+  2. *"For each module provide one (or more if needed) compileable (self contained) code sample demonstrating how to use that module."*
+     Read as the 359 modules without `.Internal.` in their name.
+  3. *"Remove history and insider memos"* from what Doxygen captures, e.g. *"(V-SCALARFUNCTION-GRADIENT, user ruling 2026-12-09: ...)"*.
+     *"Useful history and insider memos are fine in non-doxygen comments"*: they move to a `//` comment beside the `//!` one.  At the start
+     about 2000 of the 23600 `//!` lines in interface units carry a date, a ruling, a lane or a tracker id (a grep, so approximate).
 
-Suggested order inside a library: 8a → 1 → 2 → 7 → 3/4/5 → Exp/Imp/Rules/Tests/Threads → 6 → 8b.
+  Keeping the samples from going stale (lane B's PROPOSAL, not yet ruled):
+  - A sample is a real source file, `src/<lib>/examples/<Module>.C`, never text typed into a comment.  The module's `//!` block shows it with
+    `\snippet <Module>.C use`, so the page always shows the file that compiled (tried on a toy module: the snippet renders).
+  - Each library's samples build in `allTests` under `-Werror` and run in the short tier, so an API change breaks the build of the lane that
+    makes it.  Each sample checks its own result, because a sample that compiles can still show wrong use.
+  - A sample imports only public modules: no `.Internal.`, no test fixture.  A module that cannot be shown that way is a Face finding.
+  - A ctest audit lists every public module with no sample, every `\snippet` whose file or marker is missing (Doxygen warns on it, checked),
+    and every hand-typed `\code` block.  It starts from a list of the modules still without one, and that list may only shrink.
+
+Suggested order inside a library: 8a → 1 → 2 → 7 → 3/4/5 → Exp/Imp/Rules/Tests/Threads → 6 → Docs → 8b.
 
 **Sweeps** (controller, 2026-12-21): a change that cannot move a number (moves, renames, links, docs, exports, bodies to Imp/) lands on
 the SHORT tier plus RelChecked and anchordiff at 0 movers.  Long or panel only when a change touches an SCF path, a grid or a routing
@@ -64,32 +81,32 @@ any order; a library is reviewed only after everything it links.
 
 `·` = not started, `→` = in progress, `✓` = done (the record says what changed), `–` = nothing applies.
 
-| library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Threads | 6 Face | 8b | record |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qcCommon | ✓ | ✓ | ✓ | ✓ | · | → | · | ✓ | → | ✓ | ✓ | ✓ | → | · | ModuleReview_qcCommon.md |
-| qcMath | ✓ | ✓ | ✓ | ✓ | · | · | · | · | → | · | · | · | · | · | ModuleReview_qcMath.md |
-| qcAD | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcStructure | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcBasisSet | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcSCFAccelerator | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcFitting | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcPlaneWave_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcPseudopotential | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcRadial_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcChargeDensity | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcGaussian_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcFactory | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcLattice_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcOrbitals | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcHamiltonian | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcWaveFunction | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qcResponse | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
-| qchem | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Threads | 6 Face | Docs | 8b | record |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qcCommon | ✓ | ✓ | ✓ | ✓ | · | → | · | ✓ | → | ✓ | ✓ | ✓ | · | → | · | ModuleReview_qcCommon.md |
+| qcMath | ✓ | ✓ | ✓ | ✓ | · | · | · | · | → | · | · | · | · | · | · | ModuleReview_qcMath.md |
+| qcAD | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcSymmetry | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcElConfig | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcLASolver | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcMesh | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcStructure | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcBasisSet | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcSCFAccelerator | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcFitting | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcPlaneWave_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcPseudopotential | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcRadial_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcChargeDensity | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcGaussian_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcFactory | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcLattice_BS | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcOrbitals | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcHamiltonian | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcWaveFunction | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qcResponse | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
+| qchem | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 
 ## qcCommon: what is already known at the start
 
