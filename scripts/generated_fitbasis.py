@@ -81,10 +81,10 @@ def rij(mol, Ds, basis, sph):
 TAUS = [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8]
 # ---------------------------------------------------------------- shells of an element
 def shells(basis):
-    """[(l, exponents, coefficients of NORMALIZED primitives, the contraction normalized)]"""
+    """[(l, exponents, coefficients of NORMALIZED primitives, the contraction normalized)]; a general contraction gives one shell per column"""
     out = []
-    for b in basis:
-        l = b[0]; e = np.array([p[0] for p in b[1:]]); c = np.array([p[1] for p in b[1:]])
+    for b, k in ((b, k) for b in basis for k in range(1, len(b[1]))):
+        l = b[0]; e = np.array([p[0] for p in b[1:]]); c = np.array([p[k] for p in b[1:]])
         n = gto.gto_norm(l, e); S = gto.gaussian_int(2*l+2, e[:, None]+e)*n*n[:, None]
         out.append((l, e, c/math.sqrt(c @ S @ c)))
     return out
