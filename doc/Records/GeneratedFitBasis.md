@@ -275,6 +275,52 @@ Our own ladder cut to l ≤ 3 and l ≤ 4, at r5:
 | l ≤ 3 | −2.0e-6 | −4.3e-6 | −3.8e-6 | −2.6e-4 | −2.9e-5 | −6.1e-5 |
 | l ≤ 4 | −4.0e-7 | −4.5e-7 | −1.3e-7 | −1.2e-5 | −5.4e-7 | −3.3e-6 |
 
+## 5a. The generator in the library
+
+`qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit` (`src/BasisSet/Gaussian/PG_Cart/AtomicCholeskyFit.C`), 2026-12-26.  Input: one element's
+orbital LMultiplets, τ and the l cap.  Output: fit LMultiplets, in the convention of a basis file.  It knows no molecule, density, SCF or deck, and nothing calls it yet.
+
+- **The integrals.**  The product of two contracted functions on one centre is itself a Cartesian contracted function, so the four-centre
+  (μν|λσ) of one atom IS our two-centre fit metric over the candidate products.  No four-centre code is involved.
+- **The memory.**  Our element-wise (k|l) keeps every primitive pair in a store.  Products carry many primitives (up to 28 each in molopt), so the
+  generator uses a new block of the same formula that keeps nothing, `GaussianRF::Repulsion2CBlock`.
+- **Nested rungs**: the set is returned in the order the Cholesky selects it, so a looser τ gives a prefix of a tighter one's.
+- **The cache** (`AtomicCholeskyFits`) is an object its owner will hold, keyed on the numbers: exponents, coefficients, τ, l cap.  No process-wide static.
+- **Refusals** (an `Outcome` with the reason): a product beyond l = 6 (naming the two LMultiplets), malformed input, and a τ below the Cholesky's own roundoff.
+- **Gates** (`M_AtomicCholeskyFit.C`, against `tools/oracle/generated_fitbasis.json`, written by `scripts/generated_fitbasis.py --gate`):
+  the sets of H, O, F, S, Te (all-electron) and H, C, O, F, Te (PP) at τ 1e-5 and 1e-6 are the script's, LMultiplet by LMultiplet; E_RI − E_H at the script's
+  densities agrees to 1e-9 Ha on H₂O AE (173 and 192 functions) and H₂O PP (224).
+- **Cost per element**, serial: under 0.1 s for the light all-electron ones, 0.2 to 1.4 s for the PP ones, 5.4 s for Te all-electron.
+
+## 5b. The metric solve: the explicit inverse is not good enough
+
+Our Coulomb fit solves G c = p as c = G⁻¹p with an explicit inverse (`Fit_IBS::MakeInvRepulsion`, `blazem::inv`), and takes E = ½cᵀGc.  That solve and three others were
+run on the same G and p and judged against an 80-bit Cholesky of the same matrix.  Error of ½cᵀGc in Ha, the worse of two runs (PySCF's G and ours, which differ by roundoff only):
+
+| set | functions | cond (our normalization) | **explicit inverse (today)** | Cholesky solve |
+|---|---|---|---|---|
+| tabulated A2, H₂O AE | 70 | 3.8e6 | 9e-10 | < 1e-13 |
+| tabulated A2, SF₆ AE | 309 | 1.5e7 | 2e-8 | 1e-13 |
+| tabulated A1, TeF₆ AE | 259 | 1.3e8 | 2e-8 | 6e-13 |
+| generated τ 1e-6, H₂O AE | 192 | 1.9e8 | 4e-8 | 1e-14 |
+| generated τ 1e-6, SF₆ AE | 981 | 1.2e10 | **1.7e-5** | 5e-14 |
+| generated τ 1e-6, TeF₆ PP | 895 | 1.5e10 | **9e-6** | 5e-14 |
+| generated τ 1e-6, TeF₆ AE | 1177 | 4.7e11 | **1.4e-3** | 2e-12 |
+| generated τ 1e-7, TeF₆ PP | 904 | 2.9e12 | **6e-3** | 2e-12 |
+| generated τ 1e-7, TeF₆ AE | 1259 | 2.2e14 | **0.50** | 6e-13 |
+
+- **Today's tabulated sets are safe** (2e-8 at worst).  **The generated sets are not**: at the τ we need, the inverse alone spends the whole ε = 1e-5 on SF₆ and TeF₆, with either sign.
+- **The matrix is fine; the inverse is the defect.**  A Cholesky solve of the same G is right to 2e-12 at every condition number met, and needs no dropped directions.  An inverse
+  made from the Cholesky factor (`dpotri`) is as bad as today's, so it is the act of inverting, not which routine does it.
+- **Our G is as good as PySCF's**: solved properly, the two energies agree to 1.4e-11 Ha.  Normalizing the functions in the Coulomb metric instead lowers cond by up to 17×, and changes nothing for the Cholesky solve.
+- **PySCF is not the better solver by default**: this study's own eigenvalue solve, cut at 1e-13, drops one direction on TeF₆ AE at τ 1e-7 and is then 2e-9 off (harmless here).
+- **Proposed change, not made**: `ConstrainedFF` keeps the Cholesky factor of `Repulsion()` and solves with it, in its three uses (the fit, the response fit and the charge
+  constraint).  `InvRepulsion` then has no production caller.  I see no hub change in that: the fitter already reads `Repulsion()`.  `InvOverlap` is built the same way and was not measured.
+- **A second thing the wiring meets**: the fit basis's own metric build (`MakeRepulsion2C`) uses the pair store.  For TeF₆ PP at τ 1e-6 that is 1875 primitives, 1.8 million pairs, about 3 GB (estimated
+  from the table sizes, not run).  `Repulsion2CBlock` built that matrix without the store, in 52 to 78 s serial on a busy machine; its rows are independent, so it can be threaded.
+
+Data and scripts: `~/Code/qchem6-runs/Q2/fitbasis/metric/` (`dump.py`, `judge.py`, `judge.log`, the scratch probe `ZZ_MetricProbe.C`).
+
 ## 6. The pilot cannot yet certify a rung
 
 Lane S's design has the pilot climb the ladder on the `CoulombFitResidual` measure (J on the δ mesh minus J of the fit).  Against the exact
