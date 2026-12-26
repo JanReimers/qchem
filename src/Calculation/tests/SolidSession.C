@@ -2,6 +2,7 @@
 // session over one setup, sampled at positions the caller chooses.  Si Γ (two atoms, eight electrons, ~1 s an SCF) carries
 // the gates: (a) ConvergeAt the reference == the single point, bit for bit; (b) a step from the carried density == a fresh run
 // at the new positions, in fewer iterations; and the refusals that are outcomes, not crashes (Q3 BasisConditioning included).
+#include <string>
 #include <gtest/gtest.h>
 #include <cmath>
 #include <iomanip>
@@ -11,6 +12,7 @@
 #include <optional>
 #include <stdexcept>
 #include <vector>
+import qchem.Policy;   // policy::Rows
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // ClientConsumes (what a run's client consumes, C2 step 3)
 import qchem.SolidCalculation;
 import qchem.Mesh.XCPolicy;   // BeckeXCParams / the Becke ladder's rungs
@@ -226,6 +228,51 @@ TEST(SolidSession, ThePilotsReconvergenceIsCountedApartFromTheRunsBudget)
     ASSERT_GT(cost.reconvergeIterations, 0u) << "the premise: the pilot raised a raster and re-converged";
     EXPECT_EQ(budget.Audit(), cost.reconvergeIterations) << "every re-convergence iteration is the audit's, counted apart";
     EXPECT_GT(budget.Used(), 0u) << "the run's own SCF is the budget's";
+}
+
+// A PILOT ROUND RUNS L-BFGS x Joint BY DEFAULT, A STATED DIRECTION WINS, AND MOM CHANGES NOTHING ON A CLOSED SHELL (user ruling 2026-12-26,
+// "Yes, L-BFGS").  Nothing is stated about the accelerator, so each round is a Ladder on its GDM rung; policy row StageGDMDirection names it.
+// The MOM twin is the gate of 01e4aa858's fix on this default: without it GDM stepped on a gradient of roundoff size and L-BFGS learned it.
+// At kT = 0 MOM picks Si's aufbau orbitals, so the twin takes the plain run's iterations.
+TEST(SolidSession, APilotRoundRunsLBFGSByDefaultWithAndWithoutMOM)
+{
+    using Direction=SCFAccelerators::GDMParams::Direction;
+    const auto mat=Materials::Get("Si_diamond");
+    struct Answer { size_t iterations=0; double E=0.0; std::vector<std::string> directions; };
+    auto pilot=[&](const std::string& name, bool mom, std::optional<Direction> stated)
+    {
+        RunOptions o=SiGamma(false, /*statedRasters*/false);
+        o.solid.densityEcut=-1.0;
+        o.scf=Tight(1e-7);
+        o.scf.UseMOM=mom;
+        AcceleratorOptions acc;
+        acc.ladder.gdm.direction=stated;
+        Answer a;
+        {
+            report::Run r(name);
+            auto c=SolidCalculation::Prepare(SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), kSiBasis, o, acc)).TakeValue();
+            const bool converged=bool(c->Converge());
+            EXPECT_TRUE(converged) << name;
+            a.iterations=c->PilotCost().reconvergeIterations;
+            if (converged) a.E=c->Result()->Energy();
+        }
+        std::optional<report::json> filed;
+        const auto& G=report::GlobalReport();
+        for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(name,0)==0) filed=it.value();
+        if (filed) for (const auto& row : policy::Rows(*filed, "StageGDMDirection")) a.directions.push_back(row["decided"].get<std::string>());
+        return a;
+    };
+    const Answer plain =pilot("pilot direction plain",  false, std::nullopt);
+    const Answer mom   =pilot("pilot direction MOM",    true,  std::nullopt);
+    const Answer stated=pilot("pilot direction stated", false, Direction::PolakRibiereCG);
+    ASSERT_GT(plain.iterations, 0u) << "the premise: the pilot raised a raster and re-converged";
+    for (const Answer* a : {&plain, &mom, &stated}) ASSERT_FALSE(a->directions.empty()) << "each round files its direction";
+    for (const Answer* a : {&plain, &mom})
+        for (const std::string& d : a->directions) EXPECT_EQ(d, "L-BFGS x Joint (a pilot round on changed grids)");
+    for (const std::string& d : stated.directions) EXPECT_EQ(d, "PR-CG x Joint (a pilot round on changed grids), the stated part kept");
+    EXPECT_EQ(mom.iterations, plain.iterations) << "re-convergence iterations over the pilot rounds";
+    EXPECT_NEAR(mom.E,    plain.E, 1e-9);   // runs at [F,D] 1e-7: the energy is quadratic in it
+    EXPECT_NEAR(stated.E, plain.E, 1e-9);
 }
 
 // THE XC ROUTE FOLLOWS THE CONSUMER (user ruling 2026-11-01, pin 31): with NO deck change -- XC Auto, which routes a Si energy run to the
