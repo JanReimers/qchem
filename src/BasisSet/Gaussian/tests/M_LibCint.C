@@ -306,7 +306,7 @@ TEST(M_LibCint, coulomb_fit_integrals_match_through_l6)
             largest3[l(c)]=qchem::NanMax(largest3[l(c)], std::fabs(R.dense[c](a,b)));
         }
     }
-    const rsmat_t M=lf.RepulsionTwoC_Matrix(), Mq=BasisSet::Gaussian::PG_Cart::MakeRepulsion2C(&dynamic_cast<const PGData&>(fit));
+    const rsmat_t M=lf.RepulsionTwoC_Matrix(), Mq=BasisSet::Gaussian::PG_Cart::MakeRepulsion2C(f);
     for (size_t k=0;k<f.size();k++) for (size_t m=k;m<f.size();m++)
     {
         const size_t top=std::max(l(k),l(m));

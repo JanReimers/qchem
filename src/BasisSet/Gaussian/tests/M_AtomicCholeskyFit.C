@@ -26,6 +26,8 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Internal.PrimitiveStore;
 import qchem.Structure;
+import qchem.Parallel;   // ScopedWorkerThreads
+import qchem.NanMax;
 import qchem.Types;
 import qchem.Blaze;
 using namespace qchem;
@@ -87,11 +89,12 @@ bool Same(const ElementLMultiplet& s, const json& r)
 const std::vector<ElementLMultiplet> theToy{{0,{2.0,0.5},{0.6,0.5}}, {1,{0.7},{1.0}}, {1,{0.2},{1.0}}};
 } //namespace
 
-// The kernel under the generator: one centre and two, equal to the per-element (k|l).
+// The kernel under the generator and the metric: one centre and two, equal to the per-element (k|l).  Each block mixes the l of its
+// components, as an SP block of a tabulated fit set does: one radial at L serves lower-l components too.
 TEST(AtomicCholeskyFit, TheTwoCentreBlockIsTheElementwiseIntegral)
 {
     const GaussianRF a(rvec_t{0.4,0.7}, rvec_t{1.9,0.6}, {0,0,0}, 3);
-    const std::vector<Polarization> pa{{3,0,0},{2,1,0},{1,1,1},{0,1,2}}, pb{{4,0,0},{2,2,0},{1,2,1},{0,1,3}};
+    const std::vector<Polarization> pa{{3,0,0},{2,1,0},{1,1,1},{0,1,2},{0,0,1},{0,0,0}}, pb{{4,0,0},{2,2,0},{1,2,1},{0,1,3},{0,2,1},{0,0,0}};
     for (const rvec3_t& B : {rvec3_t(0,0,0), rvec3_t(0.3,-0.8,0.5)}) for (int lb : {3,4})
     {
         const GaussianRF b(rvec_t{0.5,0.3,0.2}, rvec_t{2.5,1.1,0.3}, B, lb);
@@ -100,8 +103,41 @@ TEST(AtomicCholeskyFit, TheTwoCentreBlockIsTheElementwiseIntegral)
         a.Repulsion2CBlock(b, pa.data(), pa.size(), q.data(), q.size(), out.data());
         const qchem::BasisSet::PrimitiveStore store;
         for (size_t i=0;i<pa.size();i++) for (size_t j=0;j<q.size();j++)
-            EXPECT_DOUBLE_EQ(out[i*q.size()+j], a.Repulsion2C(store,b,pa[i],q[j])) << "l "<<lb<<" components "<<i<<","<<j;
+        {
+            // relative to sqrt((i|i)(j|j)), the largest the integral can be: a cancelling sum in another order keeps no more digits
+            const double scale=std::sqrt(a.Repulsion2C(store,a,pa[i],pa[i])*b.Repulsion2C(store,b,q[j],q[j]));
+            EXPECT_NEAR(out[i*q.size()+j], a.Repulsion2C(store,b,pa[i],q[j]), 1e-14*scale) << "l "<<lb<<" components "<<i<<","<<j;
+        }
     }
+}
+
+// The Coulomb metric of a fit block, built by LMultiplet blocks with no primitive-pair store, against the element-wise kernel through a
+// store (the route it replaced): contracted LMultiplets s..g on two centres, within the block and between two blocks, serial and threaded.
+TEST(CoulombMetric, TheBlockBuildIsTheStoreRoute)
+{
+    std::vector<ContractedLMultiplet> sa, sb;
+    for (int l=0;l<=4;l++) for (const rvec3_t& R : {rvec3_t(0,0,0), rvec3_t(0.3,-0.8,1.5)})
+    {
+        sa.push_back({R, l, rvec_t{9.0/(l+1),1.1,0.3}, rvec_t{0.5,-0.4,0.7}});
+        sb.push_back({R, l, rvec_t{0.8},               rvec_t{1.0}});
+    }
+    const Orbital_IBS A(std::make_shared<qchem::BasisSet::BasisCache>(), sa), B(std::make_shared<qchem::BasisSet::BasisCache>(), sb);
+    const auto& a=dynamic_cast<const MnDEval&>(A); const auto& b=dynamic_cast<const MnDEval&>(B);   // a test may cheat
+    const qchem::BasisSet::PrimitiveStore store;
+    auto elementwise=[&](const MnDEval& x, size_t i, const MnDEval& y, size_t j)
+        {return x.radials[i]->Repulsion2C(store, *y.radials[j], x.pols[i], y.pols[j])*x.ns[i]*y.ns[j];};
+    const rsmat_t G=MakeRepulsion2C(a);
+    const rmat_t  X=MakeRepulsion2C(a,b);
+    double worst=0.0;   // relative to sqrt(Gii Gjj), the largest an element can be
+    for (size_t i=0;i<a.size();i++) for (size_t j=0;j<a.size();j++)
+        worst=qchem::NanMax(worst, std::fabs(G(i,j)-elementwise(a,i,a,j))/std::sqrt(elementwise(a,i,a,i)*elementwise(a,j,a,j)));
+    for (size_t i=0;i<a.size();i++) for (size_t j=0;j<b.size();j++)
+        worst=qchem::NanMax(worst, std::fabs(X(i,j)-elementwise(a,i,b,j))/std::sqrt(elementwise(a,i,a,i)*elementwise(b,j,b,j)));
+    std::printf("  worst relative difference %.1e over %zu and %zu functions\n", worst, a.size(), b.size());
+    EXPECT_LE(worst, 1e-14);
+    const qchem::ScopedWorkerThreads four(4);
+    const rsmat_t G4=MakeRepulsion2C(a);
+    for (size_t i=0;i<a.size();i++) for (size_t j=i;j<a.size();j++) ASSERT_EQ(G4(i,j), G(i,j)) << "4 workers, element "<<i<<","<<j;
 }
 
 TEST(AtomicCholeskyFit, TheParentCopiesEveryHighestLMultipletOneLHigher)
