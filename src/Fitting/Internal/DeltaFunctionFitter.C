@@ -122,12 +122,10 @@ public:
 
     virtual void ReScale(double factor) override {itsC *= factor;}
 
-    //! \warning NO evaluatable fitted field, by design.  A \f$\delta\f$ expansion has no value BETWEEN its
-    //! points -- \f$\sum_g c_g\delta_g(r)\f$ is a distribution -- so this fitter does not derive the
-    //! \c ScalarFunction capability its two siblings do, and nothing asks it to.  (The AO fitter evaluates
-    //! its Gaussians, the plane-wave fitter inverse-transforms its coefficients; both are genuine fields.)
-    virtual std::ostream& Write(std::ostream& os) const override
-        {return os << "DeltaScalarFitter (delta basis: the fit coefficients ARE the sampled values)" << std::endl;}
+    // NO evaluatable fitted field, by design.  A delta expansion has no value BETWEEN its points --
+    // sum_g c_g delta_g(r) is a distribution -- so this fitter does not derive the ScalarFunction capability
+    // its two siblings do, and nothing asks it to.  (The AO fitter evaluates its Gaussians, the plane-wave
+    // fitter inverse-transforms its coefficients; both are genuine fields.)
 
 private:
     //! ONE body for both block scalars: the basis's \f$\langle\chi_i|\delta_g|\chi_j\rangle\f$, contracted

@@ -120,7 +120,6 @@ public:
     //! optimization behind \c ScalarFunction::operator()(rvec3vec_t).
     virtual void      DoFit        (const ProjectedScalar_R&)              =0;
     virtual void   ReScale         (double factor)                         =0;  //!< c *= factor
-    virtual std::ostream& Write    (std::ostream&) const                   =0;  //!< describe the fit
 };
 
 //! \brief "I can contract my fit against a \a U-scalar ORBITAL BLOCK built on a \a TFit fit axis":

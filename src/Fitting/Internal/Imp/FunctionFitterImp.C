@@ -20,15 +20,6 @@ template <class T, class Face, class FBS> void FitImpBase<T,Face,FBS>::ReScale(d
     itsFitCoeff*=factor;
 }
 
-template <class T, class Face, class FBS> std::ostream& FitImpBase<T,Face,FBS>::Write(std::ostream& os) const
-{
-    os << "Fit Function: " << std::endl;
-    os << itsBasisSet->Name();
-    os << std::endl;
-    os << "  Coeff=" << itsFitCoeff << std::endl;
-    return os;
-}
-
 //=========================================================================== FunctionFitterImp (Scalar)
 //
 //  Overlap-metric (potential) fit:  c = S^-1 <f_a|f>, contracted as Sum_a c_a <Oi|f_a|Oj>.

@@ -689,7 +689,6 @@ namespace qchem::Fitting {
         virtual ~FunctionFitter_Scalar() = default;
         virtual void DoFit (const ProjectedScalar_R&) =0;
         virtual void ReScale (double factor) =0;
-        virtual std::ostream& Write (std::ostream&) const =0;
     };
     template <class U, class TFit> class FitContraction {
     public:
