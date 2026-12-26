@@ -30,6 +30,10 @@ dE in Ha (Cartesian function count), parent aCD at l ≤ 4:
   of the deck's functions (at l ≤ 4: for decks with at most d functions).
 - **The cost of the choice**: at ε = 1e-5 the ladder of §1a needs fewer functions where it works (H₂O PP 151, CH₄ 224, TeF₆ PP 527).
 
+- **aCD is the only Cholesky variant to pursue** (user 2026-12-26, relayed by the controller, after comparing the variants to the RKB ones: *"I suspect
+  aCD is similar ... everything except aCD (full CD etc) is probably waste of time."*).  The controller's reading: no further work on acCD, pCD or
+  full CD; their rows in §3 stay as evidence.  The data agree for acCD (same errors as aCD) and pCD (2-7× the functions); full CD was not measured.
+
 **What qchem needs first** (no hub change as far as I can see):
 
 1. **Fit functions up to l = 4.**  Today's limit is 3 (§5).
