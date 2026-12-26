@@ -547,7 +547,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     itsStageCarried=bool(itsCarried);   // read before the carried seed is consumed below
     if (itsCarried)
     {
-        if (ipar.SmearingkT>0.0 || ipar.UseMOM)
+        if (ipar.SmearingkT>0.0)
         {
             SetWorkingCD(cd_t(itsWaveFunction->Init(*itsHamiltonian, itsCarried.get(), *itsOccPolicy, 0.0001)));
             RecordFockInput(itsCarried);
@@ -557,7 +557,10 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // integer one, 2.3 mHa lower (DZVP_B.LDA_M2_Shared_GDM_DeclinesAndMatchesTheLadder, lane S 2026-12-03).  Only the FILL is redone, as for a
         // fresh seed above: the orbitals are already the carried Fock's, and an Init here would rebuild that Fock into the accelerator's
         // history a second time (SolidSession's pilot re-convergence 5 -> 12 iterations on a closed shell, where the fill is unchanged).
-        else if (ipar.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared)
+        // MOM at kT = 0 is the same case (lane A 2026-12-26): a second Init handed GDM the carried Fock in its own eigenbasis, a gradient of
+        // zero by construction; it stepped on the roundoff, and L-BFGS stored that step (2e-14) with the next point's whole gradient (8e-4)
+        // as a curvature pair, so the next direction had length zero (a Si Γ grid restore: 11 iterations against 2).
+        else if (ipar.UseMOM || ipar.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared)
         {
             itsWaveFunction->FillOrbitals(*itsOccPolicy, ipar.MergeTol);
             SetWorkingCD(cd_t(itsWaveFunction->MakeChargeDensity()));
