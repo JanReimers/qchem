@@ -476,6 +476,30 @@ double GaussianRF::Repulsion2C(const PrimitiveStore& store, rf_t& rb, po_t& pa, 
                  * PrimGaussian::Repulsion2C(store, itsPrims[i].get(), rb.itsPrims[j].get(), pa, pb);
     return s;
 }
+void GaussianRF::Repulsion2CBlock(rf_t& rb, const Polarization* pa, size_t na, const Polarization* pb, size_t nb, double* out) const
+{
+    const rvec3_t AB=itsCenter-rb.itsCenter;
+    const bool oneCentre = AB.x==0.0 && AB.y==0.0 && AB.z==0.0;
+    const auto unlikeParity=[](const Polarization& a, const Polarization& b) {return (a.n+b.n)%2 || (a.l+b.l)%2 || (a.m+b.m)%2;};
+    for (size_t q=0;q<na*nb;++q) out[q]=0.0;
+    const std::vector<Polarization>& NLMs=Ω::GetNMLs(itsL);
+    RNLM R;   // scratch, rebuilt per primitive pair
+    for (size_t i=0;i<itsPrims.size();++i)
+        for (size_t j=0;j<rb.itsPrims.size();++j)
+        {
+            const Hermite1& Ha=itsPrims[i]->GetH1();
+            const Hermite1& Hb=rb.itsPrims[j]->GetH1();
+            const GaussProduct ab(itsPrims[i]->GetExponent(), itsCenter, rb.itsPrims[j]->GetExponent(), rb.itsCenter);
+            R.Build(itsL+rb.itsL, ab.ab/ab.p, AB);                       // as Ω::SelfRNLM
+            const double cc=itsCoeff[i]*rb.itsCoeff[j];
+            for (size_t a=0;a<na;++a) for (size_t b=0;b<nb;++b)
+            {
+                if (oneCentre && unlikeParity(pa[a],pb[b])) continue;
+                out[a*nb+b]+=cc*PairRepulsion2C(ab.ab, ab.p, NLMs, pa[a], pb[b], [&](const Polarization& n){return Ha(n,pa[a]);},
+                                                [&](const Polarization& n){return Hb(n,pb[b]);}, [&R](const Polarization& n){return R(n);});
+            }
+        }
+}
 double GaussianRF::Grad2(const PrimitiveStore& store, rf_t& rb, po_t& pa, po_t& pb) const
 {
     double s = 0.0;

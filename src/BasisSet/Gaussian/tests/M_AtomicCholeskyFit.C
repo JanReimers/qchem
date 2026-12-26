@@ -1,0 +1,302 @@
+// File: BasisSet/Gaussian/tests/M_AtomicCholeskyFit.C
+//
+// The atomic Cholesky fit generator (PG_Cart/AtomicCholeskyFit.C) against an independent implementation: scripts/generated_fitbasis.py
+// (PySCF / libcint four-centre integrals, its own Cholesky) wrote tools/oracle/generated_fitbasis.json with --gate -- every Q2 element's
+// sets, and two molecules' densities with the Coulomb-fit error of each set at that fixed density.
+#include "gtest/gtest.h"
+#include <nlohmann/json.hpp>
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+import qchem.BasisSet.Gaussian.PG_Cart;
+import qchem.BasisSet.Gaussian.PG_Cart.AtomicCholeskyFit;
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
+import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
+import qchem.BasisSet.Internal.PrimitiveStore;
+import qchem.Structure;
+import qchem.Types;
+import qchem.Blaze;
+using namespace qchem;
+using namespace qchem::BasisSet::Gaussian::PG_Cart;
+using MnDEval = qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD::NR_Evaluator;
+using json = nlohmann::json;
+
+namespace
+{
+json Reference()
+{
+    std::ifstream f(std::filesystem::path(ORACLE_DATA_PATH) / "generated_fitbasis.json");
+    if (!f) throw std::runtime_error("generated_fitbasis.json is missing: run scripts/generated_fitbasis.py --gate");
+    return json::parse(f);
+}
+
+//! The element's contractions as the basis file states them (an SP block gives two).
+std::vector<ElementLMultiplet> OrbitalLMultiplets(const std::string& file, int Z)
+{
+    const Site at{.Z=Z, .R={0,0,0}};
+    qchem::BasisSet::Gaussian::Gaussian94Reader reader(std::string(BASISSET_DATA_PATH)+"/"+file);
+    reader.FindAtom(at);
+    std::vector<ElementLMultiplet> out;
+    while (std::unique_ptr<GaussianRF> rf{reader.ReadNext(at)})
+        for (int l : reader.GetLs())
+        {
+            ElementLMultiplet s{l, rf->GetExponents(), rf->GetCoeffs()};
+            for (size_t i=0;i<s.exponents.size();i++)   // the reader folded each primitive's norm in, at the block's own L
+                s.coefficients[i]/=GaussianRF(s.exponents[i],{0,0,0},rf->GetL()).GetNormalization(Polarization(rf->GetL(),0,0));
+            out.push_back(std::move(s));
+        }
+    return out;
+}
+
+//! \a set placed at \a R, for the engine's code-built constructor (raw coefficients).
+void PlaceAt(const rvec3_t& R, const std::vector<ElementLMultiplet>& set, std::vector<ContractedLMultiplet>& out)
+{
+    for (const ElementLMultiplet& s : set)
+        out.push_back({R, s.l, s.exponents, GaussianRF(s.coefficients,s.exponents,{0,0,0},s.l).GetCoeffs()});
+}
+
+std::vector<ElementLMultiplet> MustMake(const std::vector<ElementLMultiplet>& orbital, AtomicCholeskyRecipe r)
+{
+    auto made=MakeAtomicCholeskyFit(orbital,r);
+    if (!made) throw std::runtime_error(made.Error());
+    return made.TakeValue();
+}
+
+//! \a s is the reference's shell \a r: the same l and the same exponents, in any order (1e-10: the two sides round a sum a_i+b_j apart).
+bool Same(const ElementLMultiplet& s, const json& r)
+{
+    std::vector<double> a(s.exponents.begin(),s.exponents.end()), b=r["exponents"].get<std::vector<double>>();
+    if (s.l!=r["l"].get<int>() || a.size()!=b.size()) return false;
+    std::sort(a.begin(),a.end()); std::sort(b.begin(),b.end());
+    for (size_t i=0;i<a.size();i++) if (std::fabs(a[i]-b[i])>1e-10*b[i]) return false;
+    return true;
+}
+
+const std::vector<ElementLMultiplet> theToy{{0,{2.0,0.5},{0.6,0.5}}, {1,{0.7},{1.0}}, {1,{0.2},{1.0}}};
+} //namespace
+
+// The kernel under the generator: one centre and two, equal to the per-element (k|l).
+TEST(AtomicCholeskyFit, TheTwoCentreBlockIsTheElementwiseIntegral)
+{
+    const GaussianRF a(rvec_t{0.4,0.7}, rvec_t{1.9,0.6}, {0,0,0}, 3);
+    const std::vector<Polarization> pa{{3,0,0},{2,1,0},{1,1,1},{0,1,2}}, pb{{4,0,0},{2,2,0},{1,2,1},{0,1,3}};
+    for (const rvec3_t& B : {rvec3_t(0,0,0), rvec3_t(0.3,-0.8,0.5)}) for (int lb : {3,4})
+    {
+        const GaussianRF b(rvec_t{0.5,0.3,0.2}, rvec_t{2.5,1.1,0.3}, B, lb);
+        const std::vector<Polarization>& q=lb==3 ? pa : pb;
+        std::vector<double> out(pa.size()*q.size());
+        a.Repulsion2CBlock(b, pa.data(), pa.size(), q.data(), q.size(), out.data());
+        const qchem::BasisSet::PrimitiveStore store;
+        for (size_t i=0;i<pa.size();i++) for (size_t j=0;j<q.size();j++)
+            EXPECT_DOUBLE_EQ(out[i*q.size()+j], a.Repulsion2C(store,b,pa[i],q[j])) << "l "<<lb<<" components "<<i<<","<<j;
+    }
+}
+
+TEST(AtomicCholeskyFit, TheParentCopiesEveryHighestLMultipletOneLHigher)
+{
+    const auto parent=PolarizedParent(theToy);
+    ASSERT_EQ(parent.size(), theToy.size()+2);
+    for (size_t k=0;k<2;k++)
+    {
+        const ElementLMultiplet &from=theToy[1+k], &copy=parent[theToy.size()+k];
+        EXPECT_EQ(copy.l, from.l+1);
+        EXPECT_TRUE(copy.exponents==from.exponents && copy.coefficients==from.coefficients);
+    }
+}
+
+// Every Q2 element, all-electron and PP: the same LMultiplets as the reference, by l and exponents.
+TEST(AtomicCholeskyFit, EveryElementsSetIsTheReferences)
+{
+    const json ref=Reference();
+    for (const json& e : ref["elements"])
+    {
+        const std::string what=e["basis"].get<std::string>()+" Z="+std::to_string(e["Z"].get<int>())+" tau="+std::to_string(e["tau"].get<double>());
+        const auto t0=std::chrono::steady_clock::now();
+        const auto ours=MustMake(OrbitalLMultiplets(e["basis"],e["Z"]), {.tau=e["tau"]});
+        std::printf("  [%s] %zu LMultiplets, %.2f s\n", what.c_str(), ours.size(), std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count());
+        std::vector<json> theirs=e["shells"].get<std::vector<json>>();
+        EXPECT_EQ(ours.size(), theirs.size()) << what;
+        for (const ElementLMultiplet& s : ours)
+        {
+            const auto it=std::find_if(theirs.begin(), theirs.end(), [&s](const json& r){return Same(s,r);});
+            if (it==theirs.end()) {ADD_FAILURE() << what << ": the reference has no l=" << s.l << " LMultiplet on these " << s.exponents.size() << " exponents"; continue;}
+            theirs.erase(it);
+        }
+    }
+}
+
+// E_RI - E_H at a fixed density: the reference's function count and error, on water all-electron and with pseudopotentials.
+//! 1/2 p J^-1 p = 1/2 |L^-1 p|^2, J = L L^T.  Not blazem::inv(J): the explicit inverse is off by 1e-8 Ha already at these condition numbers
+//! (6.8e7 on water; doc/Records/GeneratedFitBasis.md), ten times the gate.
+static double FitEnergy(const rsmat_t& J, const rvec_t& p)
+{
+    const size_t n=p.size();
+    rmat_t L(n,n,0.0);
+    rvec_t y(n);
+    double e=0.0;
+    for (size_t i=0;i<n;i++)
+    {
+        for (size_t j=0;j<=i;j++)
+        {
+            double s=J(i,j);
+            for (size_t k=0;k<j;k++) s-=L(i,k)*L(j,k);
+            if (i==j && !(s>0.0)) throw std::runtime_error("the Coulomb metric is not positive definite");
+            L(i,j)= i==j ? std::sqrt(s) : s/L(j,j);
+        }
+        double s=p[i];
+        for (size_t k=0;k<i;k++) s-=L(i,k)*y[k];
+        y[i]=s/L(i,i);
+        e+=0.5*y[i]*y[i];
+    }
+    return e;
+}
+
+static void CompareFixedDensityErrors(const std::string& name)
+{
+    const json ref=Reference();
+    for (const json& m : ref["molecules"])
+    {
+        if (m["case"]!=name) continue;
+        std::vector<ContractedLMultiplet> orbitals;
+        std::map<std::array<int,5>,size_t> index;   // (atom, contraction of that l, powers) -> our function
+        size_t n=0;
+        for (size_t a=0;a<m["atoms"].size();a++)
+        {
+            const json& at=m["atoms"][a];
+            PlaceAt(rvec3_t(at["R"][0],at["R"][1],at["R"][2]), OrbitalLMultiplets(at["basis"],at["Z"]), orbitals);
+        }
+        const Orbital_IBS orb(std::make_shared<qchem::BasisSet::BasisCache>(), orbitals);
+        const auto& e=static_cast<const MnDEval&>(orb);   // a test may cheat
+        for (size_t a=0;a<m["atoms"].size();a++)
+        {
+            const json& at=m["atoms"][a];
+            std::map<int,int> seen;
+            for (const ElementLMultiplet& s : OrbitalLMultiplets(at["basis"],at["Z"]))
+            {
+                const int k=seen[s.l]++;
+                const size_t nc=size_t((s.l+1)*(s.l+2)/2);
+                for (size_t c=0;c<nc;c++,n++) index[{int(a),k,e.pols[n].n,e.pols[n].l,e.pols[n].m}]=n;
+            }
+        }
+        const size_t N=e.size();
+        ASSERT_EQ(n,N); ASSERT_EQ(m["functions"].size(),N);
+        std::vector<size_t> at(N);
+        for (size_t i=0;i<N;i++) at[i]=index.at(m["functions"][i].get<std::array<int,5>>());
+        rmat_t D(N,N);
+        for (size_t i=0;i<N;i++) for (size_t j=0;j<N;j++) D(at[i],at[j])=m["D"][i][j].get<double>();
+
+        const auto& G=e.LContractionGroups(); const auto S=e.LMultipletRanges();
+        const auto pairs=e.MakeGroupPairΩ();
+        const auto functions=[&](const auto& T, const auto& g, size_t k, size_t c){return T[g.first+k].first+c;};
+        const auto width=[&](const auto& T, const auto& g){return T[g.first].second-T[g.first].first;};
+        const double EH=m["EH"];   // the reference's four-centre energy of the same density: both engines must agree on it to see dE at all
+        std::vector<double> out;
+        size_t before=0; double dE=0.0;   // the previous rung's: nested sets of one size are one set, and its error is not computed twice
+        for (const json& r : m["fits"])
+        {
+            std::vector<ContractedLMultiplet> placed;
+            for (const json& a : m["atoms"])
+                PlaceAt(rvec3_t(a["R"][0],a["R"][1],a["R"][2]), MustMake(OrbitalLMultiplets(a["basis"],a["Z"]), {.tau=r["tau"]}), placed);
+            const Orbital_IBS fit(std::make_shared<qchem::BasisSet::BasisCache>(), placed);
+            const auto& f=static_cast<const MnDEval&>(fit);
+            const size_t K=f.size();
+            EXPECT_EQ(K, r["n"].get<size_t>()) << name;
+
+            if (K==before) {EXPECT_NEAR(dE, r["dE"].get<double>(), 1e-9) << name; continue;}
+            before=K;
+            rvec_t p(K,0.0);   // (rho|k)
+            const auto& GF=f.LContractionGroups(); const auto SF=f.LMultipletRanges();
+            for (size_t gb=0;gb<G.size();gb++) for (size_t ga=0;ga<=gb;ga++) for (size_t gc=0;gc<GF.size();gc++)
+            {
+                const size_t ma=G[ga].second-G[ga].first, mb=G[gb].second-G[gb].first, mc=GF[gc].second-GF[gc].first;
+                const size_t na=width(S,G[ga]), nb=width(S,G[gb]), nc=width(SF,GF[gc]);
+                out.assign(ma*mb*mc*na*nb*nc,0.0);
+                e.RepulsionThreeCGroupBlock(pairs,ga,gb,f,gc,out.data());
+                const double w=ga==gb ? 1 : 2;
+                size_t q=0;
+                for (size_t ia=0;ia<ma;ia++) for (size_t ib=0;ib<mb;ib++) for (size_t ic=0;ic<mc;ic++)
+                    for (size_t a=0;a<na;a++) for (size_t b=0;b<nb;b++) for (size_t c=0;c<nc;c++,q++)
+                        p[functions(SF,GF[gc],ic,c)]+=w*D(functions(S,G[ga],ia,a),functions(S,G[gb],ib,b))*out[q];
+            }
+            rsmat_t J(K);      // (k|l), a block per LMultiplet pair
+            for (const auto& [a0,a1] : SF) for (const auto& [b0,b1] : SF)
+            {
+                if (b0<a0) continue;
+                out.assign((a1-a0)*(b1-b0),0.0);
+                f.radials[a0]->Repulsion2CBlock(*f.radials[b0], &f.pols[a0], a1-a0, &f.pols[b0], b1-b0, out.data());
+                for (size_t a=a0;a<a1;a++) for (size_t b=std::max(a,b0);b<b1;b++) J(a,b)=out[(a-a0)*(b1-b0)+b-b0]*f.ns[a]*f.ns[b];
+            }
+            dE=FitEnergy(J,p)-EH;
+            std::printf("  [%s tau %.0e] %zu functions, E_RI-E_H %.9e, reference %.9e\n", name.c_str(), r["tau"].get<double>(), K, dE, r["dE"].get<double>());
+            // A difference of two ~50 Ha numbers from two engines: roundoff alone.
+            EXPECT_NEAR(dE, r["dE"].get<double>(), 1e-9) << name;
+        }
+    }
+}
+
+TEST(AtomicCholeskyFit, TheFixedDensityErrorsAreTheReferencesOnWaterAllElectron) {CompareFixedDensityErrors("H2O_AE");}
+TEST(AtomicCholeskyFit, TheFixedDensityErrorsAreTheReferencesOnWaterPP)          {CompareFixedDensityErrors("H2O_PP");}
+
+TEST(AtomicCholeskyFit, ATighterTauOnlyAppends)
+{
+    const auto orbital=OrbitalLMultiplets("dzvp.bsd",8);
+    std::vector<ElementLMultiplet> looser;
+    for (double tau : {1e-2,1e-3,1e-4,1e-5,1e-6,1e-7})
+    {
+        const auto set=MustMake(orbital,{.tau=tau});
+        ASSERT_GE(set.size(), looser.size());
+        for (size_t k=0;k<looser.size();k++)
+            EXPECT_TRUE(set[k].l==looser[k].l && set[k].exponents==looser[k].exponents && set[k].coefficients==looser[k].coefficients) << "tau "<<tau;
+        looser=set;
+    }
+}
+
+TEST(AtomicCholeskyFit, TheLCapHoldsAndAProductPastTheIntegralsIsRefusedByName)
+{
+    for (int lMax : {1,2,4})
+        for (const ElementLMultiplet& s : MustMake(theToy,{.tau=1e-6,.lMax=lMax})) EXPECT_LE(s.l,lMax);
+    // f orbitals: the parent has g, and g x g is l = 8.
+    const std::vector<ElementLMultiplet> f{{0,{1.0},{1.0}}, {3,{0.75},{1.0}}};
+    EXPECT_TRUE(MakeAtomicCholeskyFit(f,{.tau=1e-5,.lMax=6}).IsOk());
+    const auto refused=MakeAtomicCholeskyFit(f,{.tau=1e-5,.lMax=8});
+    ASSERT_FALSE(refused.IsOk());
+    for (const char* says : {"l=4 {0.75}", "l=3 {0.75}", "l=7", "stop at l=6"})
+        EXPECT_NE(refused.Error().find(says), std::string::npos) << says << " in: " << refused.Error();
+}
+
+TEST(AtomicCholeskyFit, WhatCannotBeGeneratedIsRefused)
+{
+    EXPECT_FALSE(MakeAtomicCholeskyFit({},{.tau=1e-5}).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=0.0}).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=std::nan("")}).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-18}).IsOk()) << "below the Cholesky's roundoff";
+    EXPECT_FALSE(MakeAtomicCholeskyFit(theToy,{.tau=1e-5,.lMax=-1}).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit({{0,{1.0,2.0},{1.0}}},{.tau=1e-5}).IsOk());
+    EXPECT_FALSE(MakeAtomicCholeskyFit({{0,{-1.0},{1.0}}},{.tau=1e-5}).IsOk());
+}
+
+TEST(AtomicCholeskyFit, TheSetsAreKeptByValue)
+{
+    const AtomicCholeskyFits fits;
+    const auto set=fits.Get(theToy,{.tau=1e-5}).TakeValue();
+    const std::vector<ElementLMultiplet> copy=theToy;                                  // the same element at another address
+    EXPECT_EQ(fits.Get(copy,{.tau=1e-5}).TakeValue(), set);
+    EXPECT_NE(fits.Get(theToy,{.tau=1e-6}).TakeValue(), set);
+    EXPECT_NE(fits.Get(theToy,{.tau=1e-5,.lMax=3}).TakeValue(), set);
+    std::vector<ElementLMultiplet> other=theToy;
+    other[0].coefficients[1]=std::nextafter(other[0].coefficients[1],1.0);
+    EXPECT_NE(fits.Get(other,{.tau=1e-5}).TakeValue(), set) << "one ulp in one coefficient is another key";
+    EXPECT_FALSE(fits.Get(theToy,{.tau=-1.0}).IsOk());
+}

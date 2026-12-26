@@ -20,6 +20,9 @@
 #   parent       --parent: aCD of a polarized PARENT (the deck's basis + the higher-l shells of def2-TZVPP / -QZVPP), beside the ladder.
 #   copied       --copy: the same with the parent's extra shells COPIED from the deck's own highest-l exponents, no table (see copied()).
 #
+#   --gate: write tools/oracle/generated_fitbasis.json, what src/BasisSet/Gaussian/tests/M_AtomicCholeskyFit.C checks our C++ generator
+#   ("copy shells+1", l <= 4) against: every Q2 element's sets, and two molecules' D with the fixed-D errors.
+#
 #     OMP_NUM_THREADS=2 ~/Code/pyscf-env/bin/python scripts/generated_fitbasis.py H2O_AE [H2O_PP CH4_PP SF6_AE TeF6_PP TeF6_AE]
 import os, sys, json, math, time, itertools, importlib.util, numpy as np, scipy.linalg as sl
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -325,5 +328,36 @@ def study(case, parents=False, copies=False):
         cdu = {e: AtomCD(primitives(bas[e]), 1e-7) for e in els}
         for t in (1e-3, 1e-4, 1e-5, 1e-6): go(f'aCD-unc {t:.0e}', {e: aCD(cdu[e], t) for e in els}, True)
 
+GATE_TAUS = (1e-5, 1e-6)
+def gate():
+    out = dict(generator='scripts/generated_fitbasis.py --gate: aCD of "copy shells+1", l <= 4', elements=[], molecules=[])
+    sets = {}
+    def fits(el, f):
+        if (el, f) not in sets:
+            cd = AtomCD(shells(copied(q2.g94(f, el), 'copy shells+1')), 5e-8, 4); sets[el, f] = {t: aCD(cd, t) for t in GATE_TAUS}
+            for t in GATE_TAUS:
+                out['elements'].append(dict(Z=int(gto.charge(el)), basis=f, tau=t, shells=[dict(l=b[0], exponents=[x[0] for x in b[1:]]) for b in sets[el, f][t]]))
+        return sets[el, f]
+    for f, els in (('dzvp.bsd', 'H O F S Te'), *((q2.PPBASIS[e], e) for e in q2.PPBASIS)):
+        for el in els.split(): fits(el, f)
+    for case in ('H2O_AE', 'H2O_PP'):
+        mol, bas, pp = build(case); D = density(case, mol); mol.direct_scf_tol = 1e-15
+        n = np.sqrt(np.diag(mol.intor('int1e_ovlp'))); D = 0.5*(D+D.T); X = 0.5*np.vdot(scf.hf.get_jk(mol, D, with_k=False)[0], D)
+        lab, seen = [], {}         # each AO as (atom, which of the atom's contractions of that l in file order, powers): no AO order is assumed
+        for i in range(mol.nbas):
+            a, l = mol.bas_atom(i), mol.bas_angular(i)
+            for c in range(mol.bas_nctr(i)):
+                k = seen[a, l] = seen.get((a, l), -1)+1
+                lab += [[int(a), int(k), x, y, l-x-y] for x in range(l, -1, -1) for y in range(l-x, -1, -1)]
+        res = []
+        for t in GATE_TAUS:
+            b = {e: fits(e, q2.PPBASIS[e] if pp else 'dzvp.bsd')[t] for e in bas}; E, nf, drop, cond = rij(mol, [D], b, False); assert drop == 0
+            res.append(dict(tau=t, n=nf, dE=float(E[0, 0]-X))); print(case, res[-1], f'cond {cond:.1e}')
+        out['molecules'].append(dict(case=case, atoms=[dict(Z=int(mol.atom_charge(i)) if not pp else int(gto.charge(mol.atom_symbol(i))), R=[float(x) for x in mol.atom_coord(i)],
+                                     basis=q2.PPBASIS[mol.atom_symbol(i)] if pp else 'dzvp.bsd') for i in range(mol.natm)],
+                                     functions=lab, D=(D*n*n[:, None]).tolist(), EH=float(X), fits=res))     # D over functions of unit self-overlap
+    f = os.path.join(HERE, '..', 'tools', 'oracle', 'generated_fitbasis.json'); json.dump(out, open(f, 'w')); print('wrote', os.path.normpath(f), os.path.getsize(f))
+
 if __name__ == '__main__':
+    if '--gate' in sys.argv: gate(); sys.exit()
     for c in [a for a in sys.argv[1:] if a[0] != '-'] or ['H2O_AE']: study(c, '--parent' in sys.argv, '--copy' in sys.argv)
