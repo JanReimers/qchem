@@ -300,3 +300,17 @@ TEST(AtomicCholeskyFit, TheSetsAreKeptByValue)
     EXPECT_NE(fits.Get(other,{.tau=1e-5}).TakeValue(), set) << "one ulp in one coefficient is another key";
     EXPECT_FALSE(fits.Get(theToy,{.tau=-1.0}).IsOk());
 }
+
+// A NaN compares equivalent to every key in the map's order: it must fail, not find a stored set.
+TEST(AtomicCholeskyFit, ANaNNeverFindsAKeptSet)
+{
+    const double nan=std::nan("");
+    const AtomicCholeskyFits fits;
+    ASSERT_TRUE(fits.Get(theToy,{.tau=1e-5}).IsOk());
+    EXPECT_FALSE(fits.Get(theToy,{.tau=nan}).IsOk());
+    auto exponent=theToy, coefficient=theToy;
+    exponent   [0].exponents   [1]=nan;
+    coefficient[0].coefficients[1]=nan;
+    EXPECT_FALSE(fits.Get(exponent,   {.tau=1e-5}).IsOk());
+    EXPECT_FALSE(fits.Get(coefficient,{.tau=1e-5}).IsOk());
+}

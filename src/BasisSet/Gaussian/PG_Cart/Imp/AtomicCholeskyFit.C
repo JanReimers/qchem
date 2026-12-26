@@ -14,6 +14,7 @@ using Evaluators::PG_Cart_MnD::Polarization;
 
 namespace
 {
+const std::string theName="Atomic Cholesky fit set: ";   // opens every refusal
 constexpr int theIntegralLMax=Evaluators::PG_Cart_MnD::Hermite1::LMax;
 
 std::vector<Polarization> ComponentsOf(int l)
@@ -90,6 +91,7 @@ std::string Malformed(const std::vector<ElementLMultiplet>& orbital, const Atomi
         if (s.exponents.size()==0 || s.exponents.size()!=s.coefficients.size())
             return "the orbital LMultiplet "+Name(s)+" has "+std::to_string(s.coefficients.size())+" coefficients";
         for (double a : s.exponents) if (!(a>0.0) || !std::isfinite(a)) return "the orbital LMultiplet "+Name(s)+" has an exponent that is not positive";
+        for (double c : s.coefficients) if (!std::isfinite(c)) return "the orbital LMultiplet "+Name(s)+" has a coefficient that is not finite";
     }
     return {};
 }
@@ -125,7 +127,7 @@ std::vector<ElementLMultiplet> PolarizedParent(const std::vector<ElementLMultipl
 Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe& recipe)
 {
     using R=Outcome<std::vector<ElementLMultiplet>,std::string>;
-    const std::string who="Atomic Cholesky fit set: ";
+    const std::string who=theName;
     if (const std::string why=Malformed(orbital,recipe); !why.empty()) return R::Fail(who+why);
 
     const std::vector<ElementLMultiplet> parent=PolarizedParent(orbital);
@@ -199,6 +201,8 @@ Outcome<std::vector<ElementLMultiplet>,std::string> MakeAtomicCholeskyFit(const 
 Outcome<AtomicCholeskyFits::Set,std::string> AtomicCholeskyFits::Get(const std::vector<ElementLMultiplet>& orbital, const AtomicCholeskyRecipe& recipe) const
 {
     using R=Outcome<Set,std::string>;
+    // BEFORE the lookup: a NaN compares equivalent to anything in the map's order, so an unchecked key could find another recipe's set.
+    if (const std::string why=Malformed(orbital,recipe); !why.empty()) return R::Fail(theName+why);
     Key key{recipe.tau, double(recipe.lMax)};
     for (const ElementLMultiplet& s : orbital)
     {
@@ -210,7 +214,7 @@ Outcome<AtomicCholeskyFits::Set,std::string> AtomicCholeskyFits::Get(const std::
     }
     const std::lock_guard<std::mutex> lock(itsLock);
     if (const auto it=itsSets.find(key); it!=itsSets.end()) return R::Ok(it->second);
-    auto made=MakeAtomicCholeskyFit(orbital,recipe);   // before the key is stored: a NaN tau or exponent fails here, so no NaN enters the map
+    auto made=MakeAtomicCholeskyFit(orbital,recipe);
     if (!made) return R::Fail(made.Error());
     return R::Ok(itsSets.emplace(std::move(key), std::make_shared<const std::vector<ElementLMultiplet>>(made.TakeValue())).first->second);
 }
