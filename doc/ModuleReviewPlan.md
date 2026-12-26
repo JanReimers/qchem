@@ -43,6 +43,8 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
 
   Keeping the samples from going stale (lane B's scheme; user 2026-12-26: *"Adopt it"*).  The first library to reach this step, qcCommon,
   also builds the machinery: the examples target in `allTests`, `EXAMPLE_PATH` in the `Doxyfile`, and the audit with its starting list.
+  Its 16 modules already carry samples (2026-12-23), but typed into `\code` blocks: they become files.  One is already stale: `stl_io`'s
+  calls `qchem::Write` on a vector of pointers, whose printer went with Streamable (bfb27ebde).
   - A sample is a real source file, `src/<lib>/examples/<Module>.C`, never text typed into a comment.  The module's `//!` block shows it with
     `\snippet <Module>.C use`, so the page always shows the file that compiled (tried on a toy module: the snippet renders).
   - Each library's samples build in `allTests` under `-Werror` and run in the short tier, so an API change breaks the build of the lane that
@@ -84,7 +86,7 @@ any order; a library is reviewed only after everything it links.
 
 | library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Threads | 6 Face | Docs | 8b | record |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qcCommon | ✓ | ✓ | ✓ | ✓ | · | → | · | ✓ | → | ✓ | ✓ | ✓ | → | · | · | ModuleReview_qcCommon.md |
+| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | → | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | → | · | ModuleReview_qcCommon.md |
 | qcMath | ✓ | ✓ | ✓ | ✓ | · | · | · | · | → | · | · | · | · | · | · | ModuleReview_qcMath.md |
 | qcAD | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
