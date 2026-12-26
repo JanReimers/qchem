@@ -208,6 +208,8 @@ shells, uncontracted.  **+n** = copied to l+1 ... l+n.
 
 - **last+1 is too thin**: H₂O AE stops at 1.8e-5 and TeF₆ AE is at 1.1e-5 at τ = 1e-6.
 - **shells+1 is the simplest rule that meets 1e-5 on all six.**
+- **These are fixed rules; no exponent is fitted, scaled or tuned** (user 2026-12-26, relayed by the controller: *"So far we have steered clear of
+  optimizing exponents in the project! I think with good reason."*).  Between rules that meet ε the simpler one is taken, not the one with the smaller error.
 - **all** costs up to 4.5 times the functions (CH₄) for accuracy below any ε we ask.
 - **+2** pays off only for ε near 1e-6, and on H₂O AE its metric is numerically singular (7e18).  The errors stayed smooth there, but an
   ordinary Cholesky solve could not be trusted with it.
