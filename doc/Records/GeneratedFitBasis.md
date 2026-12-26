@@ -314,8 +314,9 @@ run on the same G and p and judged against an 80-bit Cholesky of the same matrix
   made from the Cholesky factor (`dpotri`) is as bad as today's, so it is the act of inverting, not which routine does it.
 - **Our G is as good as PySCF's**: solved properly, the two energies agree to 1.4e-11 Ha.  Normalizing the functions in the Coulomb metric instead lowers cond by up to 17×, and changes nothing for the Cholesky solve.
 - **PySCF is not the better solver by default**: this study's own eigenvalue solve, cut at 1e-13, drops one direction on TeF₆ AE at τ 1e-7 and is then 2e-9 off (harmless here).
-- **Proposed change, not made**: `ConstrainedFF` keeps the Cholesky factor of `Repulsion()` and solves with it, in its three uses (the fit, the response fit and the charge
-  constraint).  `InvRepulsion` then has no production caller.  I see no hub change in that: the fitter already reads `Repulsion()`.  `InvOverlap` is built the same way and was not measured.
+- **Proposed change, not made, and it needs a hub ruling**: replace `FIT_CD_NonOrtho::InvRepulsion()` by a solve, `SolveRepulsion(p)`.  It cannot live in `ConstrainedFF` alone:
+  atoms use the same fitter, and `Radial::IrrepBasisSet::MakeInvRepulsion` drops the modes of a near-singular metric (floor 1e-12, bracketed), which a Cholesky of the bare
+  `Repulsion()` would lose.  Each family keeps its own solve: Cholesky for Gaussians, the truncated spectrum for atoms.  `InvOverlap` is built the same way as today's inverse and was not measured.
 - **A second thing the wiring meets**: the fit basis's own metric build (`MakeRepulsion2C`) uses the pair store.  For TeF₆ PP at τ 1e-6 that is 1875 primitives, 1.8 million pairs, about 3 GB (estimated
   from the table sizes, not run).  `Repulsion2CBlock` built that matrix without the store, in 52 to 78 s serial on a busy machine; its rows are independent, so it can be threaded.
 
