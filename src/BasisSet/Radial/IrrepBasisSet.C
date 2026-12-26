@@ -282,10 +282,6 @@ public:
             c[i]=e.Charge(i);
         return c;
     }
-    virtual std::ostream&  Write(std::ostream& os) const override
-    {
-        return os << "Atom fit IBS " << Name() << " " << GetSymmetry();
-    }
 
 };
 
@@ -299,10 +295,6 @@ template <is1E_Evaluator E> class Orbital_1E_IBS
     , public Integrals_Nuclear<E>
 {
 public:
-    virtual std::ostream&  Write(std::ostream& os) const
-    {
-        return os << Name() << " " << GetSymmetry();
-    }
 };
 
 
@@ -398,10 +390,6 @@ public:
         assert(ea.size()==eb.size());
         return Integrals_Kinetic<E>::MakeKinetic()/(2*c_light);
     }
-    virtual std::ostream&  Write(std::ostream& os) const
-    {
-        return os << Name() << " " << GetSymmetry();
-    }
 };
 
 template <is1E_Evaluator E> class Orbital_RKBS_IBS
@@ -423,10 +411,6 @@ public:
     virtual rsmat_t MakeOverlap() const override
     {
         return Integrals_Kinetic<E>::MakeKinetic();
-    }
-    virtual std::ostream&  Write(std::ostream& os) const override
-    {
-        return os << Name() << " " << GetSymmetry();
     }
 
 };

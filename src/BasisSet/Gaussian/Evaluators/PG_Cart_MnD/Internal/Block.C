@@ -6,7 +6,6 @@ export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
-import qchem.Streamable;
 import qchem.Types;
 
 export namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
@@ -18,7 +17,6 @@ export namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
 //  with differing polarizations and the same radial part.
 //
 class Block
-    : public virtual Streamable
 {
 public:
     Block(                         );
@@ -36,7 +34,6 @@ public:
     }
     size_t LMax() const;
 
-    virtual std::ostream&       Write  (std::ostream&) const;
     virtual Block* Clone  (             ) const;
     virtual Block* Clone  (const rvec3_t& ) const;
 

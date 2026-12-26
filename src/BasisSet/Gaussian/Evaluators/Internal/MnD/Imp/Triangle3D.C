@@ -61,21 +61,6 @@ void Triangle3D::Check(int i,int j,int k) const
     }
 }
 
-std::ostream&  Triangle3D::Write(std::ostream& os) const
-{
-    os << "Triangle N=" << N << "data size=" << itsData.size() << std::endl;
-    for (int i=0; i<=N; i++)
-    {
-        os << "i = " << i << " layer:" << std::endl;
-        for (int j=0; j<=N-i; j++)
-        {
-            for (int k=0; k<=N-j-i; k++) os << (*this)(i,j,k) << " ";
-            os << std::endl;
-        }
-    }
-    return os;
-}
-
 } //namespace
 
 

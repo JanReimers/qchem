@@ -377,7 +377,6 @@ export import qchem.LASolver.BlockedSpectrum;   // SpatialBlockedSpectrum -- eac
 
 import qchem.Iterators;
 import qchem.StateSink;                    // where a block describes itself (SaveBlock)
-export import qchem.Streamable;
 
 export namespace qchem::BasisSet
 {
@@ -458,7 +457,6 @@ public:
 //! engine this framework combines, and the definitions behind that sentence.
 template <class T> class tBasisSet
     : public virtual BasisSet
-    , public virtual Streamable
 {
 public:
     typedef Orbital_1E_IBS<T> obs_t;

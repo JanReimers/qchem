@@ -36,7 +36,6 @@ public:
     //! \f$\partial^2e\f$ for the whole batch (\c xc_gga_fxc), clamped as \c Evaluate.  THROWS if libxc has no second derivative for this id.
     virtual void EvaluateKernel(const GGAInput& in, GGAKernel& out) const override;
 
-    virtual std::ostream& Write(std::ostream&) const override;
     //! libxc's own KIND for this id: XC_EXCHANGE {Exchange}, XC_CORRELATION {Correlation}, XC_EXCHANGE_CORRELATION both; THROWS on a kind
     //! that is none of these (a kinetic functional has no business in an XC term).
     virtual TermRoles Role() const override;

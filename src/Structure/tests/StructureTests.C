@@ -38,9 +38,6 @@ TEST_F(StructureTests, Atom)
     EXPECT_EQ(B.GetNumElectrons(),5);
     EXPECT_EQ(F_minus.GetNumElectrons(),10);
     EXPECT_EQ(Na_plus.GetNumElectrons(),10);
-    cout << "           B=" << B << endl;
-    cout << "          F-=" << F_minus << endl;
-    cout << "         Na+=" << Na_plus << endl;
   
 }
 
@@ -89,7 +86,6 @@ TEST_F(StructureTests, UnitCell)
     EXPECT_EQ(LatticePointBounds(cubic, 9),Vector3D<int>(3,3,3));
     rvec3_t rc=cubic.ToCartesian({0.5,0.5,0.5}); // r = A f
     EXPECT_NEAR(rc.x,2,1e-12); EXPECT_NEAR(rc.y,2,1e-12); EXPECT_NEAR(rc.z,2,1e-12);
-    cout << "       cubic = " << cubic << endl;
 
     UnitCell ortho(4,5,6,90,90,90);
     EXPECT_NEAR(ortho.GetCellVolume(),120,1e-9);
@@ -98,14 +94,12 @@ TEST_F(StructureTests, UnitCell)
     EXPECT_EQ(LatticePointBounds(ortho, 9),Vector3D<int>(3,2,2));
     rvec3_t ro=ortho.ToCartesian({1,1,1});
     EXPECT_NEAR(ro.x,4,1e-12); EXPECT_NEAR(ro.y,5,1e-12); EXPECT_NEAR(ro.z,6,1e-12);
-    cout << "orthorhombic = " << ortho << endl;
 
     UnitCell tri(4,5,6,80,95,75);
     EXPECT_NEAR(tri.GetCellVolume(),113.04412274615466,1e-9);
     EXPECT_NEAR(tri.GetMinimumCellEdge(),4,1e-9);
     EXPECT_NEAR(tri.GetDistance(rvec3_t{1,1,1}),9.6740982428456377,1e-9);
     EXPECT_EQ(LatticePointBounds(tri, 12),Vector3D<int>(4,3,3)); //interplanar spacing, not edge length
-    cout << "   triclinic = " << tri << endl;
 
     //  Reciprocal cell B = 2π A⁻ᵀ: volume is (2π)³/V, and reciprocal-of-
     //  reciprocal returns the original cell (the 2π convention round-trips).
@@ -159,7 +153,6 @@ TEST_F(StructureTests, Lattice_3D)
     EXPECT_EQ(ks.size(),8u);
     double wsum=0; for (auto& kp:ks) wsum+=kp.weight;
     EXPECT_NEAR(wsum,1.0,1e-12);
-    cout << "BZ " << ks;
 }
 
 //================================ Ewald ion-ion sum ====================================================

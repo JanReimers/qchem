@@ -154,8 +154,6 @@ public:
     //! should also be saved"): its unit cell (\c UnitCell::Save: \c Z, \c positions, \c cell) and the dataset \c kMesh[3], the k divisions.
     void Save(StateSink& s) const;
 
-    std::ostream& Write(std::ostream&) const;
-
 private:
     size_t      Find(const rvec3_t&               ) const; //Search unit cell.
     size_t      Find(double,const std::vector<double>&) const;

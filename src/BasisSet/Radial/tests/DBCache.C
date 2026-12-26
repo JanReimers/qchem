@@ -134,7 +134,6 @@ public:
     // the non-canonical request is forbidden, and (4) a pair across two parents is refused (it has no single owner).
     void TestDirect(double eps) const
     {
-        cout << *bs1 << endl;
         using BasisSet::Real_ERI4_OIBS;
         auto ibs21=bs2->Iterate<Real_ERI4_OIBS>().begin();
         size_t i=0;

@@ -114,10 +114,4 @@ std::string APW_IBS::BasisSetID() const
                  +"|lmax="+std::to_string(itsLmax);
 }
 
-std::ostream& APW_IBS::Write(std::ostream& os) const
-{
-    return os << Name() << " IBS: " << GetNumFunctions() << " plane waves, Rmt=" << itsRmt
-              << " lmax=" << itsLmax << ", " << GetSymmetry();
-}
-
 } //namespace

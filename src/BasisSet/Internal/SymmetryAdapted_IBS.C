@@ -199,8 +199,6 @@ public:
         {return ::qchem::BasisSet::NoGeometryDerivativeYet<size_t>("a symmetry-adapted (SALC) block", "function jets");}
     virtual rvec3vec_t Gradient  (const rvec3_t&) const override;
 
-    virtual std::ostream& Write(std::ostream&) const override;
-
 private:
     //! A block's rows from the raw basis's rows, \f$P\,O_\Gamma\f$.  THROWS on a raw width that is not mine.
     mat_t<double> FromRaw(const mat_t<double>& rawRows) const;

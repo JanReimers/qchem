@@ -161,11 +161,6 @@ template <class T> void Vee_Fit<T>::GetEnergy(EnergyBreakdown& te,const tDM_CD<T
     }
 }
 
-template <class T> std::ostream& Vee_Fit<T>::Write(std::ostream& os) const
-{
-    return os << "    Fitted Hartree V_H[rho] (first order, the fit basis's Coulomb integrals)." << std::endl;
-}
-
 template <class T> std::unique_ptr<const TermLinearisation<double>> Vee_Fit<T>::LineariseFit() const requires std::is_same_v<T,double>
 {
     if (std::string why=MissingFitResponse(); !why.empty()) throw std::logic_error("Vee_Fit: "+why);

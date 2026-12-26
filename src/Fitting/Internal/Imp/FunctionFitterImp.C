@@ -23,7 +23,7 @@ template <class T, class Face, class FBS> void FitImpBase<T,Face,FBS>::ReScale(d
 template <class T, class Face, class FBS> std::ostream& FitImpBase<T,Face,FBS>::Write(std::ostream& os) const
 {
     os << "Fit Function: " << std::endl;
-    os << *itsBasisSet;
+    os << itsBasisSet->Name();
     os << std::endl;
     os << "  Coeff=" << itsFitCoeff << std::endl;
     return os;

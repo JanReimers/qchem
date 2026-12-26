@@ -108,9 +108,4 @@ double Libxc_LDA::GetFxc(double up, double dn, const Spin& s, const Spin& t) con
     return s==Spin::Down ? f[2] : f[0];
 }
 
-std::ostream& Libxc_LDA::Write(std::ostream& os) const
-{
-    return os << itsFunc.info->name;
-}
-
 } //namespace

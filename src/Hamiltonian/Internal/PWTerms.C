@@ -104,7 +104,6 @@ public:
     virtual TermRangeAudit AuditRange(const cobs_t* bs, const Spin& s, const mat_t<dcmplx>& v, const rvec_t& l) const override;
     virtual TermRangeAudit AuditRange(const robs_t* bs, const Spin& s, const mat_t<double>& v, const rvec_t& l) const override;
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
-    virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return TermRole::ElectronNuclear;}   //!< the short-range local pseudopotential
     virtual std::string_view Name() const override {return "Ven_PP_Short";}   //!< my canonical name (CLAUDE.md term naming)
 private:
@@ -179,7 +178,6 @@ public:
     virtual TermRangeAudit AuditRange(const cobs_t* bs, const Spin& s, const mat_t<dcmplx>& v, const rvec_t& l) const override;
     virtual TermRangeAudit AuditRange(const robs_t* bs, const Spin& s, const mat_t<double>& v, const rvec_t& l) const override;
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
-    virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return TermRole::ElectronNuclear;}   //!< the KB projectors
     virtual std::string_view Name() const override {return "Ven_PP_NonLocal";}   //!< my canonical name (CLAUDE.md term naming)
 private:
@@ -254,7 +252,6 @@ public:
     //! basis ignores it, so null is fine there).  The term's static cache is per term instance, so one term samples one raster (S4c step 2).
     Ven_PP_Long(const st_t& st, const Pseudopotential::LocalPotential* loc, double numElectrons, std::shared_ptr<const BasisSet::cFIT_CD_ABS> raster);
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
-    virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return TermRole::ElectronNuclear;}   //!< the long-range local pseudopotential
     virtual std::string_view Name() const override {return "Ven_PP_Long";}   //!< my canonical name (CLAUDE.md term naming)
 private:
@@ -416,7 +413,6 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const override;
     //! The spins the Fock loop asks for: the imposed subgroup's (V1.41 stage 3: BuildBlocks builds exactly these).
     virtual std::vector<Spin> BlockSpins() const override {return SpinIrreps(itsGroup);}
-    virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return itsXc->Role();}   //!< the functional's own: Slater alone is {Exchange}
     virtual std::string_view Name() const override {return "Vxc_DFT";}   //!< my canonical name (CLAUDE.md term naming)
     //! \brief THE RESPONSE (doc/LinearResponsePlan.md R2/H3): \f$\delta v^\sigma(r_g)=\sum_{\sigma'}f_{xc}^{\sigma\sigma'}(\rho_{0\uparrow},

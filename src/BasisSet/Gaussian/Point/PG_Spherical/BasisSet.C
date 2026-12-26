@@ -54,7 +54,6 @@ class IrrepBasisSet
 
         virtual std::string BasisSetID() const override {return SphData::BasisSetID();} // geometry-aware cache identity (molecular: no RadialID/AngularID)
         virtual std::string Name     () const override {return "Sph. Gaussian ";}
-        virtual std::ostream &Write(std::ostream&) const override;
 
     private:
         std::vector<std::unique_ptr<Cart::GaussianRF>> itsRadials;  // owns the radials comps point into

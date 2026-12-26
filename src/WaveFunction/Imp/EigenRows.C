@@ -22,7 +22,7 @@ std::string OccupationCell(double occ, int degen)
 
 static std::string Fixed8(double x) { std::ostringstream os; os << std::fixed << std::setprecision(8) << x; return os.str(); }
 
-static std::string LabelOf(const EnergyLevel& el) { std::ostringstream os; os << el.qns.n << *el.qns.sym; return os.str(); }
+static std::string LabelOf(const EnergyLevel& el) { return std::to_string(el.qns.n)+el.qns.sym->GetLabel(); }
 
 std::vector<EigenRow> UnpolarizedEigenRows(const EnergyLevels& els)
 {
@@ -63,7 +63,7 @@ std::vector<PolarizedEigenRow> PolarizedEigenRows(const EnergyLevels& up, const 
     // degenerate and the other splits has no partner and prints "--" opposite; within one (label, degeneracy) class a
     // crossing still pairs by rank.
     struct Slot {const EnergyLevel* u=nullptr; const EnergyLevel* d=nullptr; double e=0.0;};
-    auto classOf=[](const EnergyLevel& el) {std::ostringstream os; os << *el.qns.sym << "|" << el.degen; return os.str();};
+    auto classOf=[](const EnergyLevel& el) {return el.qns.sym->GetLabel()+"|"+std::to_string(el.degen);};
     std::map<std::string, std::map<int, Slot>> byClass;   // (symmetry label, degeneracy) -> rank in energy -> the pair
     for (const auto& [ch, isUp] : {std::pair{&up, true}, std::pair{&dn, false}})
     {

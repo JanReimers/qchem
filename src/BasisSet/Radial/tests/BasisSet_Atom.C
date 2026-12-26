@@ -203,7 +203,7 @@ public:
         for (auto ir:ec.GetIrreps())
             Insert(new Slater::NR_Evaluator(es,ir)); 
         bs=N3Basis(Type::Slater,86);
-        cout << es << endl << *bs << endl;
+        cout << es << endl;
     }
     
     static double R0(double a, double b, int la, int lb);
@@ -490,7 +490,7 @@ TEST_F(BasisSet_BS,IDs)
     size_t index=0;
     for (auto ibs:bs->Iterate<RadialAngularID>())
     {
-        // cout << "index=" << index << " ibs=" << *ibs << endl;
+        // cout << "index=" << index << " ibs=" << ibs->GetSymmetry().GetLabel() << endl;
         EXPECT_EQ(ibs->Name(),"BSpline<6>");
         EXPECT_EQ(ibs->RadialID(),"BSpline<6> grid: N=6 {0,0.25,0.5,1,2,4,}");   // EXACT since 2026-11-12: the whole knot vector (a cache key)
         EXPECT_EQ(ibs->AngularID(),angularIDs[index++]);

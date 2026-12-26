@@ -85,7 +85,6 @@ public:
     bool      IsRelativistic() const;          //!< any child
     TermRoles Role() const;                    //!< the union of the children's roles
     static DensityID NoDensity() {return DensityID(static_cast<const ρ*>(nullptr));}
-    std::ostream& Write(std::ostream&) const;
 
 private:
     template <class P> struct W { double w; std::unique_ptr<P> t; };
@@ -122,7 +121,6 @@ public:
     virtual void          AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::string_view Name() const override {return "Mixed";}   //!< my canonical name (CLAUDE.md term naming)
-    virtual std::ostream& Write(std::ostream& os) const override {return itsChildren.Write(os);}
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs, const Spin& s) const override {return itsChildren.Sum(bs,s,tMixedChildren<T>::NoDensity(),nullptr,false);}
     tMixedChildren<T> itsChildren;
@@ -159,7 +157,6 @@ public:
     virtual void              AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::string_view Name() const override {return "Mixed";}   //!< my canonical name (CLAUDE.md term naming)
-    virtual std::ostream&     Write(std::ostream& os) const override {return itsChildren.Write(os);}
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id) const override {return itsChildren.Sum(bs,s,id,nullptr,false);}
     tMixedChildren<T> itsChildren;
@@ -194,7 +191,6 @@ public:
     virtual void              AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override {itsChildren.AddVirial(V,D,st);}
     virtual TermRoles         Role() const override {return itsChildren.Role();}
     virtual std::string_view Name() const override {return "Mixed";}   //!< my canonical name (CLAUDE.md term naming)
-    virtual std::ostream&     Write(std::ostream& os) const override {return itsChildren.Write(os);}
 private:
     tMixedChildren<T> itsChildren;
     mutable SlotMap<Irrep,std::shared_ptr<const hmat_t<T>>,SlotDiscipline::Refresh> itsCache;

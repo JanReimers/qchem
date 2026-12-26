@@ -24,11 +24,5 @@ void DiracKinetic::GetEnergy(EnergyBreakdown& te,const rDM_CD* cd) const
     te.Add("Kinetic", t, EnergyRole::Kinetic, t);   // linear
 }
 
-std::ostream& DiracKinetic::Write(std::ostream& os) const
-{
-    os << "    Dirac kinetic energy c*sigma*p" << std::endl;
-    return os;
-}
-
 } //namespace
 

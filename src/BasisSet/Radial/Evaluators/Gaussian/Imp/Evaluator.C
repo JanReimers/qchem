@@ -64,10 +64,5 @@ rvec3vec_t Radial::Gradient(const rvec3_t& r) const
     return ret;
 }
 
-std::ostream&  Radial::Write(std::ostream& os) const
-{
-    return os << " N=" << es.size() << " α={" << es[0] << " ... " << es[size()-1] << "}";
-}
-
 
 } //namespace

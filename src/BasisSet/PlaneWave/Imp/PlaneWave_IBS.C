@@ -514,10 +514,4 @@ std::string PlaneWave_IBS::BasisSetID() const
     return Name()+PW_Evaluator::IDFragment();   // Name + "|k=..|Ecut=..|nG=.."
 }
 
-std::ostream& PlaneWave_IBS::Write(std::ostream& os) const
-{
-    return os << Name() << " IBS: " << GetNumFunctions() << " plane waves, "
-              << GetSymmetry();
-}
-
 } //namespace

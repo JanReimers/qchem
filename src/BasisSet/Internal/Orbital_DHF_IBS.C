@@ -119,11 +119,6 @@ public:
     virtual std::string BasisSetID() const override {return itsRKBL->BasisSetID()+"+"+itsRKBS->BasisSetID();}
     virtual std::string Name      () const override {return itsRKBL->Name();}
 
-    virtual std::ostream& Write(std::ostream& os) const override
-    {
-        return os << "Orbital RKB IBS " << *itsRKBL;
-    }
-
 protected:
     friend class ::DiracIntegralTests; //Unit tests can use these
     Orbital_RKB_IBS_Imp(Orbital_RKBL_IBS<T>* rkbl,Orbital_RKBS_IBS<T>* rkbs);

@@ -118,8 +118,6 @@ rvec3vec_t IrrepBasisSet::Gradient (const rvec3_t& r) const
     return ret;
 }
 
-std::ostream& IrrepBasisSet::Write(std::ostream& os) const {return os << BasisSetID();}
-
 //----------------------------------------------------------------
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, Reader* bsr, const Structure* cl, bool sph)                : IrrepBasisSet(cache,bsr,cl,sph) {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, size_t L, const Structure* cl, bool sph) : IrrepBasisSet(cache,es,L,cl,sph) {};

@@ -11,7 +11,6 @@ export import qchem.ElectronConfiguration.OrbitalView;  // the OccupationPolicy'
 import qchem.ChargeDensity.Types;   // tobs_t (GetBasisSet, the ACBN0 feed)
 import qchem.ScalarFunction;
 import qchem.VectorFunction;
-import qchem.Streamable;
 import qchem.StateSink;             // where a block of orbitals saves itself
 import qchem.Iterators;
 
@@ -29,7 +28,6 @@ using qchem::ChargeDensity::tDM_CD;
 //  or complex valued.
 //
 class Orbital
-    : public virtual Streamable
 {
 public:
     virtual ~Orbital() {};
@@ -76,7 +74,7 @@ public:
 //  templated portion is independant of whether the orbitals are real
 //  or complex valued.
 //
-class Orbitals : public virtual Streamable
+class Orbitals
 {
 public:
     virtual ~Orbitals() {};

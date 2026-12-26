@@ -30,9 +30,9 @@ template <class T> hmat_t<T> HermitianAO(const cmat_t& M, const Irrep& ir)
         }
     const double tol=1e-8*scale+1e-300;
     std::ostringstream os;
-    if (!(antiH<=tol)) os << "OrbitalFrame::ToAO: block " << ir << " -- δD is not Hermitian (" << antiH << " vs " << scale << ")";
+    if (!(antiH<=tol)) os << "OrbitalFrame::ToAO: block " << ir.Label() << " -- δD is not Hermitian (" << antiH << " vs " << scale << ")";
     if constexpr (std::is_floating_point_v<T>)
-        if (!(imag<=tol)) os << "OrbitalFrame::ToAO: block " << ir << " is REAL but δD has an imaginary part (" << imag << ")";
+        if (!(imag<=tol)) os << "OrbitalFrame::ToAO: block " << ir.Label() << " is REAL but δD has an imaginary part (" << imag << ")";
     if (!os.str().empty()) throw std::logic_error(os.str());
     const size_t n=M.rows();
     hmat_t<T> H(n);
@@ -112,7 +112,7 @@ OrbitalFrame<T>::ToAO(const BlockPairs& up, const BlockPairs& dn, std::shared_pt
         if (f.irrep.ms!=Spin::None)
         {
             std::ostringstream os;
-            os << "OrbitalFrame::ToAO (spin-resolved): block " << f.irrep << " already resolves spin -- a Polarized frame's own blocks carry "
+            os << "OrbitalFrame::ToAO (spin-resolved): block " << f.irrep.Label() << " already resolves spin -- a Polarized frame's own blocks carry "
                   "the spin-polarising rotations";
             throw std::logic_error(os.str());
         }

@@ -131,9 +131,4 @@ void Libxc_GGA::EvaluateKernel(const GGAInput& in, GGAKernel& out) const
     });
 }
 
-std::ostream& Libxc_GGA::Write(std::ostream& os) const
-{
-    return os << itsPol.info->name << " (libxc thresholds: density " << itsPol.dens_threshold << ", sigma " << itsPol.sigma_threshold << ")";
-}
-
 } //namespace

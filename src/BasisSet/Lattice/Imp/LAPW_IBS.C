@@ -291,10 +291,4 @@ std::string LAPW_IBS::BasisSetID() const
                  +"|Z="+KeyString(itsZnuc);
 }
 
-std::ostream& LAPW_IBS::Write(std::ostream& os) const
-{
-    return os << Name() << " IBS: " << GetNumFunctions() << " plane waves, Rmt=" << itsRmt
-              << " lmax=" << itsLmax << " Elin=" << itsElin << " Z=" << itsZnuc << ", " << GetSymmetry();
-}
-
 } //namespace

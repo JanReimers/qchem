@@ -6,7 +6,6 @@ module;
 export module qchem.BasisSet.Radial.Evaluators;
 import std.compat;
 export import qchem.VectorFunction;
-export import qchem.Streamable;
 import qchem.BasisSet.Radial.Evaluators.Internal.Grouper;
 import qchem.BasisSet.Internal.Cache4;
 import qchem.Types;
@@ -32,8 +31,7 @@ export namespace qchem::BasisSet::Radial::Evaluators
 //  This mixture of OOD methodolgies obviously adds complexity, but is required for efficiency and good design.
 //
 class Evaluator
-    : public virtual Streamable
-    , public VectorFunction<double> //Try virtual and get: virtual function 'VectorFunction<double>::GetVectorSize' has more than one final overrider in ...
+    : public VectorFunction<double> //Try virtual and get: virtual function 'VectorFunction<double>::GetVectorSize' has more than one final overrider in ...
 {
 public:
     virtual size_t  GetVectorSize() const {return size();}
@@ -42,7 +40,6 @@ public:
     virtual size_t  size    () const = 0;
     virtual size_t  maxSpan () const {return size();}  //assume no overlap for indices separated by > maxSpan
     virtual rvec_t  Norm    () const = 0; //Normalization constants.
-    virtual std::ostream& Write    (std::ostream&) const=0;
     virtual std::string   RadialID () const=0; // For creating keys into cache database.
     virtual std::string   Name     () const=0;
     // (No EmitRadialReport here -- V1.14: an ExponentSet ANNOUNCES its exponents at its own construction;

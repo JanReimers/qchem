@@ -63,23 +63,23 @@ public:
     //! up the star through the degeneracy-driven fill (\c Crystal_EC::GetN scales with it), the weight drops to
     //! \f$1/N\f$, and an unfolded mesh (star = 1) is bit-identical to the old convention.
     BlochQN(ivec3_t _N, ivec3_t _ik, double _weight=1.0, rvec3_t _shift={0,0,0});
-    virtual size_t SequenceIndex() const;
-    virtual IndexSpaceKey Space() const;     //!< the mesh N and its shift: \c Family::Bloch
+    virtual size_t SequenceIndex() const override;
+    virtual IndexSpaceKey Space() const override;     //!< the mesh N and its shift: \c Family::Bloch
     //! Spatial degeneracy = the k-star multiplicity of this block (1 on an unfolded mesh; the star size on
     //! an IBZ wedge).  Spin rides on top via \c Irrep, so a wedge band level holds \f$2\cdot\f$star electrons.
-    virtual size_t GetDegeneracy() const {return star;}
-    virtual size_t GetPrincipleOffset() const  {return 1;}
-    virtual double GetWeight() const; // the UNIFORM per-point sampling weight 1/N_mesh (star lives in GetDegeneracy)
+    virtual size_t GetDegeneracy() const override {return star;}
+    virtual size_t GetPrincipleOffset() const override  {return 1;}
+    virtual double GetWeight() const override; // the UNIFORM per-point sampling weight 1/N_mesh (star lives in GetDegeneracy)
     //! A k-STAR of band levels is one symmetry-degenerate multiplet of the crystal group -- let the
     //! EnergyLevels reporting layer merge equal-eigenvalue levels across k-blocks (Symmetry doc).
-    virtual bool   MergeAcrossIrreps() const {return true;}
+    virtual bool   MergeAcrossIrreps() const override {return true;}
     //! \brief TRIM test: real iff \f$2k\equiv 0\pmod{\mathrm{recip.\ lattice}}\f$, i.e.
     //! \f$N_i\,|\,2(ik_i+\mathrm{shift}_i)\f$ per component -- EXACT integer arithmetic on the ctor's
     //! integer grid data, no float-k tolerance (doc/RealComplexPlan.md Step 1; the phases themselves are
     //! exactly \f$\pm1\f$ there by Step 0).  \f$\Gamma\f$ and zone-boundary half-integer k answer yes; a
     //! shifted (MP \f$\mathrm{shift}=\tfrac12\f$, even N) mesh point does not.
-    virtual bool   IsReal() const {return isReal;}
-    virtual std::ostream&  Write(std::ostream&) const;
+    virtual bool   IsReal() const override {return isReal;}
+    virtual std::string GetLabel() const override;   //!< k in fractional reciprocal coordinates, "(0.5,0,0)"
 
     rvec3_t   Getk() const {return k;}
     //! \brief The q-mesh of \a Nq divisions ON THIS k-mesh: every \f$q=iq/N_q\f$, as MeshShifts.  Its

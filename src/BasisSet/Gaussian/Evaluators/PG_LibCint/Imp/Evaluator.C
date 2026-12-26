@@ -272,11 +272,6 @@ rvec3vec_t NR_Evaluator::SphericalGradient(const rvec3_t& r) const
 size_t NR_Evaluator::size() const {return itsImp ? itsImp->N     : PGData::size();}
 rvec_t NR_Evaluator::Norm() const {return itsImp ? itsImp->scale : ns;}
 
-std::ostream& NR_Evaluator::Write(std::ostream& os) const
-{
-    return os << "PG_LibCint::NR_Evaluator[" << size() << "]";
-}
-
 // --- 1E: loop LMultiplet pairs, scatter each block into the symmetric PG-ordered matrix ----------------
 rsmat_t NR_Evaluator::Build1(int which) const
 {

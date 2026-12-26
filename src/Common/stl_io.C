@@ -33,11 +33,6 @@ template <template<class> class V,class T> std::ostream& Write(std::ostream& os,
     for (auto i:v) os << i << " ";
     return os;
 }
-template <template<class> class V,class T> std::ostream& Write(std::ostream& os,const V<std::unique_ptr<T>>& v)
-{
-    for (auto& i:v) os << *i.get() << " ";
-    return os;
-}
 
 //
 //  Generic streaming operators.

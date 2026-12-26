@@ -152,11 +152,6 @@ public:
     virtual const sym_t& GetSymt  () const override {return itsObs->GetSymt();}
     virtual Irrep GetIrrep(const Spin& s) const override {return itsObs->GetIrrep(s);}
     virtual size_t GetNumFunctions() const override {return itsT.columns();}
-    virtual std::ostream& Write(std::ostream& os) const override
-    {
-        os << "Spherical lattice view ("<<GetNumFunctions()<<" of "<<itsT.rows()<<" Cartesian) over: ";
-        return itsObs->Write(os);
-    }
     //! SALC over the view is doc/SphericalLatticePlan.md I4 (needs spherical AoLMultiplets); loud until then.
     //! The view's OWN LMultiplet table (2026-09-19 -- it used to throw "plan I4"): one LMultiplet per inner LMultiplet, same
     //! centre and lMultipletType, offset in the VIEW's column order (the order BuildCartToSphere assigns), and the

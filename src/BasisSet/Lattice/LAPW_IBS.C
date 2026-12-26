@@ -82,7 +82,6 @@ public:
 
     virtual std::string Name      () const override {return "LAPW";}
     virtual std::string BasisSetID() const override;
-    virtual std::ostream& Write(std::ostream&) const override;
 
 private:
     //! One angular channel l, expressed in the two-function radial basis {u_l, udot_l}.  The three

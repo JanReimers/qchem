@@ -139,8 +139,6 @@ public:
 
     virtual std::string   Name      () const override {return "PlaneWaveFit";}
     virtual std::string   BasisSetID() const override {return Name()+PW_Evaluator::IDFragment();}
-    virtual std::ostream& Write     (std::ostream& os) const override
-        {return os << Name() << " fit IBS: " << PW_Evaluator::size() << " plane waves";}
 
 private:
     //! The raster as a star field: StartStar zeroes the accumulator, AddImage gathers \f$\rho(W\cdot x+\tau)\f$ voxel by voxel

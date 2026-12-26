@@ -47,7 +47,6 @@ public:
     std::string   Name           () const override {return itsDelta->Name();}
     //! The SAME basis as the δ one (the integrals do not change its functions), so the same ID and the same cached tables.
     std::string   BasisSetID     () const override {return itsDelta->BasisSetID();}
-    std::ostream& Write          (std::ostream& os) const override {return itsDelta->Write(os);}
     // --- its Coulomb integrals
     rvec_t Potential    (const rvec_t& q) const override                               {return itsOp->Potential(q);}
     double SelfRepulsion(const rvec_t& q, const rvec_t& v) const override              {return itsOp->SelfRepulsion(q,v);}

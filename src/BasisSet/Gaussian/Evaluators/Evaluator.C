@@ -17,14 +17,13 @@
 //    separate centrifugal \f$l(l+1)\langle r^{-2}\rangle\f$ term (that is an atom radial/angular split).
 //  - NOT (yet) a VectorFunction<double>:  the atom Evaluator is one so it can be evaluated on the DFT
 //    mesh via operator()(r).  Molecular Cartesian grid-eval belongs with the DFT (3-centre) increment,
-//    so for the 1E-first cut the base is just Streamable; VectorFunction + operator()(r) come back then.
+//    so for the 1E-first cut there is no base; VectorFunction + operator()(r) come back then.
 //
 // As in the atom design: virtual functions for the cold paths, C++20 concepts for the inline hot-loop
 // kernels.  Start with 1E (Overlap/Kinetic/Nuclear); DFT (3-centre) and HF (4-centre) concepts come
 // later and will diverge further (no Cache4/Grouper -- molecular caching is Cache2/Cache3).
 export module qchem.BasisSet.Gaussian.Evaluators;
 import std.compat;
-export import qchem.Streamable;
 import qchem.Types;
 import qchem.Structure;  // Structure* threaded through the Nuclear kernel
 import qchem.BasisSet.PairProjection; // PairProjection<double> -- return type of the isM_DFT concept
@@ -36,13 +35,12 @@ export namespace qchem::BasisSet::Gaussian::Evaluators
 // Abstract interface common to all molecular evaluators.  The virtuals here are only touched outside
 // hot loops (sizing, identity, streaming); the per-element integral kernels are the concepts below.
 class Evaluator
-    : public virtual Streamable
 {
 public:
+    virtual ~Evaluator() = default;
     virtual size_t  size    () const = 0;                  // number of basis functions (components)
     virtual size_t  maxSpan () const {return size();}      // assume no overlap for |i-j| > maxSpan
     virtual rvec_t  Norm    () const = 0;                  // per-component normalization constants
-    virtual std::ostream& Write    (std::ostream&) const=0;
     virtual std::string   Name     () const=0;
     // Helpers for range-based loops over the i,j matrix indices.
     iv_t indices(             ) const {return iv_t(size_t(0),size());}

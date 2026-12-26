@@ -147,13 +147,6 @@ public:
         rFIT_CD_ABS* MakeCoulombFitOver(const rvec_t& es, const std::vector<int>& ms) const {return new EFit_IBS(std::make_shared<BasisCache>(), Evaluator(es, ms, this->GetSymt()));}
         int BlockL() const {return Evaluator::Getl();}
 
-        virtual std::ostream&  Write(std::ostream& os) const override
-        {
-            Orbital_1E_IBS<Evaluator>::Write(os);
-            Evaluator::Write(os);
-            return os << std::endl;
-        }
-
     };
 
     BasisSet_HF(size_t N, double remin, double remax, const ElectronConfiguration& ec)
@@ -275,12 +268,6 @@ public:
         {
             this->Cache().Register4(this);   // the parent's Rk table (S5a)
         };
-         virtual std::ostream&  Write(std::ostream& os) const override
-        {
-            Orbital_1E_IBS<Evaluator>::Write(os);
-            Evaluator::Write(os);
-            return os << std::endl;
-        }
     };
 
     BasisSet_1E_HF(size_t N, double remin, double remax, const ElectronConfiguration& ec)
@@ -323,12 +310,6 @@ public:
             this->Cache().Register4(this);   // the parent's Rk table (S5a)
         };
 
-        virtual std::ostream&  Write(std::ostream& os) const
-        {
-            Orbital_RKBL_IBS<LEvaluator>::Write(os);
-            LEvaluator::Write(os);
-            return os << std::endl;
-        }
     };
     class EOrbital_RKBS_IBS 
         : public Orbital_RKBS_IBS<SEvaluator>
@@ -349,13 +330,6 @@ public:
             this->Cache().Register4(this);   // the parent's Rk table (S5a)
         };
 
-        virtual std::ostream&  Write(std::ostream& os) const
-        {
-            Orbital_RKBS_IBS<SEvaluator>::Write(os);
-            SEvaluator::Write(os);
-            return os << std::endl;
-
-        }
     };
     class EOrbital_RKB_IBS 
         : public virtual Orbital_RKB_IBS<double>

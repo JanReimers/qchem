@@ -313,7 +313,6 @@ public:
     virtual qchem::BasisSet::irrepv_t GetIrreps(const Spin& s) const override {return {itsB ? itsB->GetIrrep(s) : itsR->GetIrrep(s)};}
     virtual const qchem::Symmetry::SymmetryImposition* GetImposition() const override {return nullptr;}
     virtual size_t GetNumIBS() const override {return 1;}
-    virtual std::ostream& Write(std::ostream& os) const override {return os;}
     //! The whole-basis S, T and V of a one-block basis are its block's own (keyed by its spatial symmetry, in its scalar's map).  A
     //! test fake: S and T cache unguarded (one test thread), and V is not counted.
     virtual const SpatialBlockedMatrix& GetOverlap() const override

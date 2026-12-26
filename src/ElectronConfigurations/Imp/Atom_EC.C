@@ -516,7 +516,7 @@ int Atom_EC::GetN(const Irrep& qns) const
     auto i=itsOccupations.find(qns);
     if (i==itsOccupations.end())
     {
-        std::cout << "Cannot find irrep=" <<  qns << " seqn=" 
+        std::cout << "Cannot find irrep=" <<  qns.Label() << " seqn=" 
         << qns.SequenceIndex() << endl;
         Display();
         
@@ -558,7 +558,7 @@ void Atom_EC::Display() const
     for (auto o:itsOccupations)
     {
         if (o.second!=0)
-            cout << "N(" << o.first << ")=" << o.second << endl;
+            cout << "N(" << o.first.Label() << ")=" << o.second << endl;
     }
     cout << "-------------------------------------------" << endl;
 }

@@ -282,9 +282,8 @@ template <class T> template <class U> std::optional<PhiTableStore::Key> DeltaFit
     if (!itsStore || !itsImageSourceOf) return std::nullopt;
     const BlochImageSource* src=itsImageSourceOf(orb);
     if (!src) return std::nullopt;
-    std::ostringstream label;
-    label<<orb.GetSymmetry().SequenceIndex()<<"|"<<orb.GetSymmetry();
-    return PhiTableStore::Key{src->ImageSource().Serial(), label.str(), std::is_same_v<U,double>};
+    const auto& s=orb.GetSymmetry();
+    return PhiTableStore::Key{src->ImageSource().Serial(), std::to_string(s.SequenceIndex())+"|"+s.GetLabel(), std::is_same_v<U,double>};
 }
 
 // The two Collocation::Values overloads: same body, own cache per scalar.  ONE OF TWO REALIZATIONS per block: the images (on the images

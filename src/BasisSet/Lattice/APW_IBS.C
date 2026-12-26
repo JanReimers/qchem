@@ -64,7 +64,6 @@ public:
 
     virtual std::string Name      () const {return "APW";}
     virtual std::string BasisSetID() const;
-    virtual std::ostream& Write(std::ostream&) const;
 
 private:
     ReciprocalLattice    itsRecip;  //!< Reciprocal cell (matrix B).

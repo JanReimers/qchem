@@ -140,8 +140,6 @@ public:
     //! sampling a whole box (the GUI's 80³ crystal field, lane G 2026-12-01), which pointwise paid one SERIAL basis evaluation per point.
     virtual rvec_t operator()(const rvec3vec_t&) const override;
 
-    virtual std::ostream&       Write(std::ostream&) const;
-
 protected:
     bool IsZero() const;
     //! My D's pair weights on my block's parent pairs (V-BLOCK-DENSITY-SEAL): holds a reference to my D, valid for one derivative call.

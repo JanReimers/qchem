@@ -124,10 +124,4 @@ void PP_NonLocal::GetEnergy(EnergyBreakdown& te, const rDM_CD* cd) const
     te.AddDiagnostic("EenNL", eNL);                    // the diagnostic V_loc/V_NL split (Een keeps the total)
 }
 
-std::ostream& PP_NonLocal::Write(std::ostream& os) const
-{
-    return os << "    Separable (KB) non-local pseudopotential (" << (itsMesh ? "mesh quadrature" : "closed form") << "), " << theStructure->GetNumAtoms()
-              << " atom(s)." << std::endl;
-}
-
 } //namespace

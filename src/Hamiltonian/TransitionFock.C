@@ -48,7 +48,7 @@ public:
         if (i==itsPairs.end())
         {
             std::ostringstream os;
-            os << "AO_TransitionFock::Matrix: no block pair " << bra << " <- " << ket;
+            os << "AO_TransitionFock::Matrix: no block pair " << bra.Label() << " <- " << ket.Label();
             throw std::out_of_range(os.str());
         }
         return i->second;
@@ -59,7 +59,7 @@ public:
         if (!itsRule->Couples(*bra.sym, *ket.sym))
         {
             std::ostringstream os;
-            os << "AO_TransitionFock::Add: the selection rule does not couple " << bra << " <- " << ket;
+            os << "AO_TransitionFock::Add: the selection rule does not couple " << bra.Label() << " <- " << ket.Label();
             throw std::invalid_argument(os.str());
         }
         auto [i,fresh]=itsPairs.try_emplace({bra,ket}, m);

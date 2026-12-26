@@ -156,9 +156,8 @@ template <class T> std::shared_ptr<const GPW_OrbitalCore::Channels> tGPW_IBS<T>:
 
 template <class T> std::string tGPW_IBS<T>::StoreLabel() const
 {
-    std::ostringstream label;
-    label<<this->GetSymmetry().SequenceIndex()<<"|"<<this->GetSymmetry();
-    return label.str();
+    const auto& s=this->GetSymmetry();
+    return std::to_string(s.SequenceIndex())+"|"+s.GetLabel();
 }
 
 template <class T> hmat_t<T> tGPW_IBS<T>::MakeProjectorMatrix(const Structure* cl, const SpeciesProjectorSet& nl) const
@@ -344,11 +343,6 @@ template <class T> mat_t<dcmplx> tGPW_IBS<T>::TransitionGridAdjoint(const cFIT_S
 template <class T> std::string tGPW_IBS<T>::BasisSetID() const
 {
     return Name()+GPW_Evaluator::IDFragment();   // Name + "|mol=..|k=..|cell=.." (no grid: S4c step 3)
-}
-
-template <class T> std::ostream& tGPW_IBS<T>::Write(std::ostream& os) const
-{
-    return os << Name() << " IBS: " << this->GetNumFunctions() << " periodic Gaussians, " << this->GetSymmetry();
 }
 
 template <class T> std::array<FoldParentRows,3> tGPW_IBS<T>::ParentRows(const rvec3vec_t& pts, bool gradient) const

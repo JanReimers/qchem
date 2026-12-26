@@ -40,7 +40,6 @@ public:
     virtual void RefreshForDensity(const ρ*) const override {++refreshes;}
     virtual void BuildBlocks(const rbs_t*, const ρ*) const override {++slotPreps;}
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
-    virtual std::ostream& Write(std::ostream& os) const override {return os;}
     virtual TermRoles     Role() const override {return TermRole::External;}   // a spy plays no physical role
     virtual std::string_view Name() const override {return "SpyDynamic";}   //!< my canonical name (CLAUDE.md term naming)
 private:
@@ -54,7 +53,6 @@ public:
     mutable int builds=0;
     virtual void RefreshForDensity(const ρ*) const override {}
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
-    virtual std::ostream& Write(std::ostream& os) const override {return os;}
     virtual TermRoles     Role() const override {return TermRole::External;}
     virtual std::string_view Name() const override {return "CachedDynamic";}
 private:
@@ -76,7 +74,6 @@ public:
     virtual void RefreshForDensity(const ρ*) const override {}   // no memo: nothing to warm
     virtual void BuildBlocks(const rbs_t*, const ρ*) const override {}                 // no cache: no slots
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
-    virtual std::ostream& Write(std::ostream& os) const override {return os;}
     virtual TermRoles     Role() const override {return TermRole::External;}   // a spy plays no physical role
     virtual std::string_view Name() const override {return "SilentDynamic";}   //!< my canonical name (CLAUDE.md term naming)
 private:
@@ -92,7 +89,6 @@ public:
     virtual ReadOnly<rsmat_t> GetMatrix(const robs_t*, const Spin&) const override {++touched; return ReadOnly<rsmat_t>(rsmat_t(itsM));}
     virtual void BuildBlocks(const rbs_t*, const ρ*) const override {++slotPreps;}
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
-    virtual std::ostream& Write(std::ostream& os) const override {return os;}
     virtual TermRoles     Role() const override {return TermRole::External;}   // a spy plays no physical role
     virtual std::string_view Name() const override {return "SpyStatic";}   //!< my canonical name (CLAUDE.md term naming)
 private:

@@ -36,7 +36,7 @@ void EnergyLevel::Report(std::ostream& os) const
     os << std::setw(14) << std::setprecision(8) << e 
        << " (" << std::setw(2) << std::setprecision(0) << occ 
        << "/"  << std::setw(2) << degen 
-       << ") " << qns;
+       << ") " << qns.Label();
 }
 
 const EnergyLevel& EnergyLevels::find(const Orbital_QNs& oqns) const
@@ -44,9 +44,9 @@ const EnergyLevel& EnergyLevels::find(const Orbital_QNs& oqns) const
     auto i=itsQNLevels.find(oqns);
     if (i==itsQNLevels.end())
     {
-        std::cout << "EnergyLevels cannot find:" << oqns << " int this list:" << std::endl;
+        std::cout << "EnergyLevels cannot find:" << oqns.Label() << " int this list:" << std::endl;
         for (auto o:itsQNLevels)
-            std::cout << "   " << o.first << std::endl;
+            std::cout << "   " << o.first.Label() << std::endl;
     }
     assert(i!=itsQNLevels.end());
     return i->second;

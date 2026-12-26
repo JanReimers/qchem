@@ -149,7 +149,7 @@ public:
     //! each strategy answers differs accordingly -- the \f$\delta\f$ one dots the coefficients with its
     //! functions' integrals (\c FIT_SF_ABS::Integrals), the raster one uses the raster's uniform rule.
     virtual double Integrate(const rvec_t& f) const=0;
-    //! How many points I sample at -- for reporting only (a term's \c Write line).
+    //! How many points I sample at.
     virtual size_t NumPoints() const=0;
     //! The source of the \f$\rho\f$ I have CACHED -- i.e. what the last \c Rho / \c RhoPol call served, hit or miss.
     //! Client: the XC term, right after it sampled for a \f$V_{xc}\f$ build, so the SCF trace can show what the

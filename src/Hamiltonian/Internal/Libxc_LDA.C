@@ -50,7 +50,6 @@ public:
     //! \c GetVxc, so the derivative along it is 0; an empty density answers 0, and below that libxc's own threshold rules both calls alike.
     virtual double  GetFxc  (double up, double dn, const Spin& s, const Spin& t) const override;
 
-    virtual std::ostream& Write(std::ostream&) const override;
     //! libxc's own KIND for this id: XC_EXCHANGE {Exchange}, XC_CORRELATION {Correlation}, XC_EXCHANGE_CORRELATION both; THROWS on a kind
     //! that is none of these (a kinetic functional has no business in an XC term).
     virtual TermRoles Role() const override;

@@ -46,7 +46,6 @@ public:
     }
     virtual void BuildBlocks(const rbs_t*, const ρ*) const override {}
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}   // THE DEFECT: the energy does not see the matrix
-    virtual std::ostream& Write(std::ostream& os) const override {return os << "ShadowKinetic(" << itsLambda << ")";}
     virtual TermRoles Role() const override {return TermRole::External;}
     virtual std::string_view Name() const override {return "ShadowKinetic";}   //!< my canonical name (CLAUDE.md term naming)
 private:

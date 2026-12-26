@@ -187,7 +187,6 @@ public:
         for (const auto& t : itsSHTs) t->BuildBlocks(bs, cd);
         for (const auto& t : itsDHTs) t->BuildBlocks(bs, cd);   // ...then every block from it, STAMPED: GetMatrix only reads
     }
-    virtual std::ostream&   Write(std::ostream&) const override;
     //! \brief THE TERM WALK (CleanCode D-TERMS-OMIT-HF step 1): \a visit(TermView) for every term, static, then dynamic, then
     //! whole-system HF -- the one order every per-term loop here uses (energies, matrices, forces, virials, the range audit, the response
     //! kernel).  INTERNAL: this class is the Hamiltonian library's own (tests may import it).

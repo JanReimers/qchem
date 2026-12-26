@@ -37,8 +37,6 @@ public:
         , l(Symmetry::Atom::Getl(ir))
         {ns=norms();}
 
-    virtual std::ostream& Write   (std::ostream&) const;
-
     double Overlap(size_t i,size_t j) const
     {
         return ::qchem::Gaussian::Integral(es[i]+es[j],2*l)*ns[i]*ns[j]; //Already has 4*Pi and r^2 from dr.

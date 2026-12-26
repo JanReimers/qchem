@@ -8,8 +8,6 @@ import qchem.Hamiltonian.Internal.ACBN0;    // ACBN0 + HubbardProjection (MakeHu
 import qchem.Energy;
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.DensityMatrixDistance;   // DeltaRho without a quadrature
-import qchem.stl_io;
-import qchem.Streamable;
 import qchem.Blaze;
 import qchem.Parallel;   // OuterFor (InducedFock's coupled pairs, KAxisPlan P1)
 import qchem.Hamiltonian.Internal.Term;   // tHT_RangeAuditor: the quotient range audit's term face (asked by cross-cast)
@@ -478,19 +476,6 @@ template <class T> std::vector<TermRangeAudit> tHamiltonianImp<T>::MakeTermRange
         else if (t.GetFamily()==TermView<T>::Family::Dynamic) auditTerm(t, "density-dependent: the term answers no range");
     });
     return out;
-}
-
-template <class T> std::ostream& tHamiltonianImp<T>::Write(std::ostream& os) const
-{
-    if (itsSpinGroup==SpinGroup::Polarized) os << "Polarized ";
-    if (itsIsRelativistic) os << "Relativistic ";
-    os << "Hamiltonian with " << itsSHTs.size() << " static terms:" << std::endl;
-    os << itsSHTs;
-    os << "and " << itsDHTs.size() << " dynamic terms:" << std::endl;
-    for (const auto& t : itsDHTs) os << *t << " ";   // shared_ptr terms (a HubbardHandle co-owns +U): stl_io dereferences only unique_ptr
-    os << "and " << itsHF_HTs.size() << " Hartree-Fock terms:" << std::endl;
-    os << itsHF_HTs;
-    return os;
 }
 
 //====================================================================================================

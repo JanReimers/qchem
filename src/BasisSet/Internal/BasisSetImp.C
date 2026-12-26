@@ -53,15 +53,6 @@ public:
             irrepv.push_back(std::visit([&](const auto& b){return b->GetIrrep(ms);}, c));
         return irrepv;
     }
-//
-//  StreamableObject stuff.
-//
-    virtual std::ostream&  Write(std::ostream& os) const override
-    {
-        for (auto& c:itsBasisSets) std::visit([&](const auto& b){os << *b;}, c);
-        return os;
-    }
-
     //! Typed child view for MIXED-AWARE consumers (Step 3c) and the unit tests: the raw slot, both
     //! alternatives.  The tBasisSet<T> face's GetIBS below stays the same-scalar view.
     const ibs_child_t& GetChild(size_t i) const {return itsBasisSets[i];}

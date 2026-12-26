@@ -74,7 +74,6 @@ public:
     }
     virtual void RefreshForDensity(const rbs_t*, const ρ*) const override {++refreshes;}
     virtual void GetEnergy(EnergyBreakdown& e, const rDM_CD*) const override {e.Add("Eee", 1.25, EnergyRole::Potential, 2.5);}
-    virtual std::ostream& Write(std::ostream& os) const override {return os << "StubHF";}
     virtual TermRoles     Role() const override {return TermRole::Hartree;}   // it writes Eee
     virtual std::string_view Name() const override {return "StubHF";}   //!< my canonical name (CLAUDE.md term naming)
     mutable int refreshes=0;
@@ -165,8 +164,7 @@ TEST(Mixed, AWeightedSumOfATermWithItselfIsTheTerm)
     EXPECT_NEAR(y.e["Exc"], x.e["Exc"], 1e-14*std::fabs(x.e["Exc"]));
     EXPECT_LT(MaxAbsDiff(x.V, y.V), 1e-14);
     EXPECT_LT(MaxAbsDiff(x.E, y.E), 1e-14);
-    std::ostringstream os; os << *mixed.dynamic;
-    EXPECT_NE(os.str().find("Linear mix of 2 terms"), std::string::npos) << os.str();
+    EXPECT_EQ(mixed.dynamic->Name(), "Mixed") << "a mixer answers its own name, not its children's";
 }
 
 // THE FAMILY: an HF child makes the mixer whole-system; its block is the weighted sum (the dynamic child's block + w * the HF matrix);

@@ -43,6 +43,7 @@ import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.BasisSet.Radial.Factory;
 import qchem.BasisSet.Lattice.BasisSet;      // GPWFactory -- the solid's Bloch basis; Factory(Type::PW): plane-wave orbitals
 import qchem.Hamiltonian.Factory;
+import qchem.Hamiltonian.Internal.Hamiltonian;   // the walk over the terms (HoldsTheOneTerm)
 import qchem.Pseudopotential.Set;
 import qchem.Mesh;
 import qchem.Mesh.XCPolicy;                       // BeckeXCParams (the I3 gate's Becke recipe)
@@ -57,7 +58,6 @@ import qchem.ChargeDensity.DensitySampler;        // MakeDensitySampler: the str
 import qchem.Symmetry.Group;                       // Forces / TranslationGroup (Group face step 3a)
 import qchem.ChargeDensity.Imp.IrrepCD;           // PeriodicIrrepCD
 import qchem.Blocked_CD;                         // tBlocked_CD<dcmplx>
-import qchem.Streamable;
 import qchem.Types;
 import qchem.Blaze;                                // D + s*Delta, rvec_t *= (the A1 Pρ derivative gate)
 import qchem.Reporting;                            // the I3 cell's health entry (xcFitAtPoints)
@@ -133,10 +133,13 @@ H3 FitForces(VxcFit f, Kind k) {return f==VxcFit::PlaneWave ? H3::T : f==VxcFit:
 H3 PointsForce(Points p) {return p==Points::Uniform ? H3::T : p==Points::Radial ? H3::O3 : H3::E;}
 Symmetry::GroupPtr GroupOf(const Structure& st) {return st.MakeSymmetry(Symmetry::kAdmissionTolerance);}
 
-bool HoldsTheOneTerm(const Streamable& ham)
+//! The one XC term: exactly one term plays the exchange role, and it is \c Vxc_DFT.
+template <class T> bool HoldsTheOneTerm(const Hamiltonian::tHamiltonian<T>& ham)
 {
-    std::ostringstream os; ham.Write(os);
-    return os.str().find("XC-mesh")!=std::string::npos;   // the one XC term's Write line
+    std::vector<std::string> names;
+    dynamic_cast<const Hamiltonian::tHamiltonianImp<T>&>(ham).ForEachTerm([&](const Hamiltonian::TermView<T>& t)
+        { if (t.Role().Has(Hamiltonian::TermRole::Exchange)) names.push_back(std::string(t.Name())); });
+    return names==std::vector<std::string>{"Vxc_DFT"};
 }
 } //namespace
 

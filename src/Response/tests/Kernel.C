@@ -233,8 +233,8 @@ void AnalyticHF_EqualsFD(SpinGroup g)
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
             for (size_t j=0;j<f.columns();j++) {diff=qchem::NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=qchem::NanMax(scale, std::fabs(f(i,j)));}
-        EXPECT_GT(scale, 1e-2) << b.irrep;      // not a vacuous comparison of two zeros
-        EXPECT_LT(diff/scale, 1e-9) << b.irrep << ": analytic J/K kernel vs finite difference";
+        EXPECT_GT(scale, 1e-2) << b.irrep.Label();      // not a vacuous comparison of two zeros
+        EXPECT_LT(diff/scale, 1e-9) << b.irrep.Label() << ": analytic J/K kernel vs finite difference";
     }
 }
 
@@ -283,9 +283,9 @@ TEST(ResponseKernel, TwoDeltasInFlightEqualTheSerialPair)
                     d2max=qchem::NanMax(d2max, std::fabs(c2(i,j)-s2(i,j)));
                     sep  =qchem::NanMax(sep,   std::fabs(s1(i,j)-s2(i,j)));
                 }
-            EXPECT_EQ(d1max, 0.0) << b.irrep << ": δ1 answered beside δ2 differs from δ1 alone";
-            EXPECT_EQ(d2max, 0.0) << b.irrep << ": δ2 answered beside δ1 differs from δ2 alone";
-            EXPECT_GT(sep, 1e-3) << b.irrep << ": the two δ must give different δF, or the comparison is vacuous";
+            EXPECT_EQ(d1max, 0.0) << b.irrep.Label() << ": δ1 answered beside δ2 differs from δ1 alone";
+            EXPECT_EQ(d2max, 0.0) << b.irrep.Label() << ": δ2 answered beside δ1 differs from δ2 alone";
+            EXPECT_GT(sep, 1e-3) << b.irrep.Label() << ": the two δ must give different δF, or the comparison is vacuous";
         }
 
         // One TERM, one linearisation: δ1's response is unchanged by building δ2's after it (no shared slot).
@@ -486,9 +486,9 @@ void MolecularKernelEqualsFD(Hamiltonian::Model m, SpinGroup g, double h, double
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
             for (size_t j=0;j<f.columns();j++) {diff=qchem::NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=qchem::NanMax(scale, std::fabs(f(i,j)));}
-        std::cout << "[molecular kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
-        EXPECT_GT(scale, 1e-3) << b.irrep;
-        EXPECT_LT(diff/scale, tol) << b.irrep << ": analytic fitted Hartree + XC kernel vs finite difference";
+        std::cout << "[molecular kernel] " << b.irrep.Label() << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
+        EXPECT_GT(scale, 1e-3) << b.irrep.Label();
+        EXPECT_LT(diff/scale, tol) << b.irrep.Label() << ": analytic fitted Hartree + XC kernel vs finite difference";
     }
 }
 //! The ANALYTIC hybrid and GGA kernels in the facade's solve against PySCF's CPKS (scripts/r1_h2o_polarizability.py's mol and
@@ -628,7 +628,7 @@ rvec_t CheckOrbitalHessian(MoleculeCalculation& calc, const char* name, size_t n
     const auto dom=H.Dominant(s.vectors[0]);
     std::cout << "[orbital hessian] " << name << " dim " << H.Dimension() << " applications " << s.iterations << " asym(subspace) " << s.asymmetry
               << " lowest"; for (double v : s.values) std::cout << " " << std::setprecision(10) << v;
-    std::cout << "  soft direction " << dom.irrep << " " << dom.i << "->" << dom.a << " share " << dom.share << std::endl;
+    std::cout << "  soft direction " << dom.irrep.Label() << " " << dom.i << "->" << dom.a << " share " << dom.share << std::endl;
 
     // The dense H, column by column: symmetric to roundoff where every term's F = dE/dD.  The bound: each column is one Fock build,
     // whose roundoff is ~1e3 eps relative to its largest entry (a sum over ~n^4 integrals is far smaller than that in practice).
@@ -897,9 +897,9 @@ void AtomKernelEqualsFD(Hamiltonian::Model m, SpinGroup g, double h, double tol)
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
             for (size_t j=0;j<f.columns();j++) {diff=qchem::NanMax(diff, std::fabs(a(i,j)-f(i,j))); scale=qchem::NanMax(scale, std::fabs(f(i,j)));}
-        std::cout << "[atom kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
-        EXPECT_GT(scale, 1e-3) << b.irrep;
-        EXPECT_LT(diff/scale, tol) << b.irrep << ": the atom door's kernel vs finite difference";
+        std::cout << "[atom kernel] " << b.irrep.Label() << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
+        EXPECT_GT(scale, 1e-3) << b.irrep.Label();
+        EXPECT_LT(diff/scale, tol) << b.irrep.Label() << ": the atom door's kernel vs finite difference";
     }
 }
 } // namespace
@@ -1047,16 +1047,16 @@ void PeriodicAnalyticEqualsFD(SpinGroup g)
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
             for (size_t j=0;j<f.columns();j++) {diff=qchem::NanMax(diff, std::abs(a(i,j)-f(i,j))); scale=qchem::NanMax(scale, std::abs(f(i,j)));}
-        std::cout << "[R2 kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff
+        std::cout << "[R2 kernel] " << b.irrep.Label() << "  max|FD| " << scale << "  max|analytic-FD| " << diff
                   << "  rel " << diff/scale << std::endl;
-        EXPECT_GT(scale, 1e-3) << b.irrep;
+        EXPECT_GT(scale, 1e-3) << b.irrep.Label();
         // MEASURED 2026-09-28 (4-point FD, h=1e-3, uniform XC raster): UnPol 7.2e-7; Pol ~4e-6 in the perturbed-
         // spin block -- a floor flat in h (1e-4..1e-3), in the dD amplitude, and in every knob tried (+U off, D0
         // route, D-aware screen, screen eps 1e-14); the functional's own kernel passes XCKernel.* to 1e-7.  OPEN,
         // doc/LinearResponsePlan.md §5d; 1000x below what chi or U can resolve.  ⚠ Do NOT move this gate to the
         // Becke mesh with a RANDOM dD: its far-tail points put h*drho >> rho0 and the FD saturates on the rho>0
         // guards (measured 5e-3 at h*amp=5e-5, 3e-5 at 5e-7) -- an ORACLE limit, not a kernel error.
-        EXPECT_LT(diff/scale, 1e-5) << b.irrep << ": analytic Hartree + ALDA kernel vs finite difference";
+        EXPECT_LT(diff/scale, 1e-5) << b.irrep.Label() << ": analytic Hartree + ALDA kernel vs finite difference";
     }
 }
 
@@ -1163,7 +1163,7 @@ void CheckComplexOrbitalHessian(const SolidCalculation& calc, const char* name)
     ASSERT_TRUE(out.IsOk()) << (out ? "" : out.Error().detail);
     const auto dom=H.Dominant(out->vectors[0]);
     std::cout << "[complex orbital hessian] " << name << " dim " << n << " lowest " << std::setprecision(10) << out->values[0]
-              << " soft " << dom.irrep << " " << dom.i << "->" << dom.a << " share " << dom.share
+              << " soft " << dom.irrep.Label() << " " << dom.i << "->" << dom.a << " share " << dom.share
               << "  max asymmetry " << asym << "  max|H| " << scale << std::endl;
     // The bound: a column is one induced-Fock build on the GPW grids; its roundoff is far below 1e3 eps of its largest entry (the
     // molecular gate's derivation; the grids' sums are of the same size).
@@ -1254,9 +1254,9 @@ void PBEAnalyticEqualsFD(SpinGroup g)
         double diff=0, scale=0;
         for (size_t i=0;i<f.rows();i++)
             for (size_t j=0;j<f.columns();j++) {diff=qchem::NanMax(diff, std::abs(a(i,j)-f(i,j))); scale=qchem::NanMax(scale, std::abs(f(i,j)));}
-        std::cout << "[GGA6 kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
-        EXPECT_GT(scale, 1e-3) << b.irrep;
-        EXPECT_LT(diff/scale, 1e-5) << b.irrep << ": analytic Hartree + PBE kernel vs finite difference";
+        std::cout << "[GGA6 kernel] " << b.irrep.Label() << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
+        EXPECT_GT(scale, 1e-3) << b.irrep.Label();
+        EXPECT_LT(diff/scale, 1e-5) << b.irrep.Label() << ": analytic Hartree + PBE kernel vs finite difference";
     }
 }
 } // namespace

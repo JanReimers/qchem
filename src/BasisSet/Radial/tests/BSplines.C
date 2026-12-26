@@ -294,7 +294,6 @@ TEST_F(BSplineTests, Overlap)
     Init(4+K,.1,40.);
     for (auto ibs:bs->Iterate<Real_OIBS >())
     {
-        cout << *ibs << endl;
         rsmat_t S=ibs->MakeOverlap();
         for (auto d:blazem::diagonal(S)) EXPECT_NEAR(d,1.0,1e-15);
         for (auto i:iv_t(0,S.rows()-K-1)) //Check banded
@@ -341,7 +340,7 @@ TEST_F(BSplineTests, Nuclear)
     Init(4+K,.1,40.);
     for (auto ibs:bs->Iterate<const Real_OIBS>())
     {
-        cout << ibs->GetSymmetry();
+        cout << ibs->GetSymmetry().GetLabel();
         // const Real_OIBS* ibs1=ibs;
         rsmat_t Ven=ibs->MakeNuclear(cl);
         for (auto i:iv_t(0,Ven.rows()-K-1)) //Check banded
@@ -362,7 +361,7 @@ TEST_F(BSplineTests, Kinetic)
     Init(4+K,.1,40.);
     for (auto ibs:bs->Iterate<const Real_OIBS>())
     {
-        cout << ibs->GetSymmetry();
+        cout << ibs->GetSymmetry().GetLabel();
         rsmat_t T=ibs->MakeKinetic();   // the <p^2>=<-nabla^2> block (no 1/2) = Grad2 + l(l+1)<r^-2>; see Orbital_1E_IBS.C
         for (auto i:iv_t(0,T.rows()-K-1)) //Check banded
             for (auto j:iv_t(i+K+1,T.rows())) EXPECT_EQ(T(i,j),0.0);

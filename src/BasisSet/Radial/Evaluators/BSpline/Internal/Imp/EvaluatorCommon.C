@@ -85,11 +85,6 @@ template <size_t K> std::string EvaluatorCommon<K>::RadialType() const
     return Name();
 }
 
-template <size_t K> std::ostream&  EvaluatorCommon<K>::Write(std::ostream& os) const
-{
-    return os << " N=" << size() << " α={" << rmin << " ... " << rmax << "}";
-}
-
 template <size_t K> Cache4<K>::Cache4(const func_t& _wp, const func_t& _wm, size_t _Kp)
     : wp(_wp), wm(_wm), Kp(_Kp), itsMaxl(0)
     {

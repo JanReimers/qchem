@@ -293,12 +293,6 @@ void Ven_PP_Short::GetEnergy(EnergyBreakdown& te, const cDM_CD* cd) const
     te.Add("E_alphaZ", itsNumElectrons*itsAlphaZ, EnergyRole::Constant, 0.0);   // SHORT G=0 alignment (0 for a finite structure); not in any eigenvalue
 }
 
-std::ostream& Ven_PP_Short::Write(std::ostream& os) const
-{
-    return os << "    PW electron-ion: SHORT-range local PP, "
-              << theStructure->GetNumAtoms() << " atoms." << std::endl;
-}
-
 //--------------------------------------------------------------- Ven_PP_NonLocal (the KB projectors)
 Ven_PP_NonLocal::Ven_PP_NonLocal(const st_t& st, const Pseudopotential::SeparablePotential* nl)
     : cStatic_HT_Imp()
@@ -360,12 +354,6 @@ void Ven_PP_NonLocal::GetEnergy(EnergyBreakdown& te, const cDM_CD* cd) const
     }
 }
 
-std::ostream& Ven_PP_NonLocal::Write(std::ostream& os) const
-{
-    return os << "    PW electron-ion: KB separable nonlocal projectors, "
-              << theStructure->GetNumAtoms() << " atoms." << std::endl;
-}
-
 // Kinetic is now the shared Kinetic<dcmplx> term (qchem.Hamiltonian.Internal.Kinetic).
 // Ion-ion (Ewald) is now the shared IonIon<dcmplx> term (qchem.Hamiltonian.Internal.IonIon).
 
@@ -425,12 +413,6 @@ void Ven_PP_Long::GetEnergy(EnergyBreakdown& te, const cDM_CD* cd) const
     const double e=cd->DM_Contract(this);                                  // Tr(D V_long) = E_een,long
     te.Add("Een",      e, EnergyRole::Potential, e);                        // linear
     te.Add("E_alphaZ", itsNumElectrons*itsAlphaZ, EnergyRole::Constant, 0.0);   // LONG G=0 alignment (0 for a finite structure)
-}
-
-std::ostream& Ven_PP_Long::Write(std::ostream& os) const
-{
-    return os << "    PW electron-ion: LONG-range local PP (Gaussian core charge, G-space), "
-              << theStructure->GetNumAtoms() << " atoms." << std::endl;
 }
 
 //----------------------------------------------------------------------------------- Hartree

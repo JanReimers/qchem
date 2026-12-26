@@ -55,7 +55,6 @@ public:
         const ::qchem::BSpline::RkEngine<K>& cd = qchem::RequireEngine<::qchem::BSpline::RkEngine<K>>(c, "BSpline::EvaluatorCommon::exchange");
         return cd.ExchangeRk(la,lc,Ak); // contract over k Rk*Ak, exchange version is more complicated
     }
-    virtual std::ostream& Write(std::ostream&) const override;
     virtual std::string   RadialID  () const override;
     virtual std::string   RadialType() const override;
 

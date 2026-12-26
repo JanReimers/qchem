@@ -73,13 +73,6 @@ template <class T> vec3_t<T> TOrbitalImp<T>::Gradient(const rvec3_t& r) const
 //
 //  Streamabel stuff.
 //
-template <class T> std::ostream& TOrbitalImp<T>::Write(std::ostream& os) const
-{
-    OrbitalImp::Write(os);
-    os << "              " << GetOccupation() << "/" << GetDegeneracy() << "       " << std::setw(12) << GetEigenEnergy() << "      ";
-    os << itsCoeff << std::endl;
-    return os;
-}
 
 
 template class TOrbitalImp<double>;

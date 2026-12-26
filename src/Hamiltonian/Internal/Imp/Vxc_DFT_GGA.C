@@ -258,15 +258,6 @@ template <class T> void tVxc_DFT_GGA<T>::GetEnergy(EnergyBreakdown& te, const tD
     te.charge.xcAdjointResidual=itsRefreshed.adjointResidual;         // and the GGA adjoint w vs its vector star average (health)
 }
 
-template <class T> std::ostream& tVxc_DFT_GGA<T>::Write(std::ostream& os) const
-{
-    os << "    XC-mesh GGA e(rho_up,rho_dn,sigma) "
-       << (itsGroup==SpinGroup::Polarized ? "SPIN-NATIVE" : "(unpolarized: the zeta=0 collapse of the spin-native call)")
-       << ", v and w in ONE gather (" << itsSampler->NumPoints() << " points): ";
-    itsXc->Write(os);
-    return os << std::endl;
-}
-
 // THE FORCE AT FIXED D (stage 5b; the physics at the declarations).  Both lineages (stage 5c): a block of the run's own scalar through the
 // sampler, a periodic run's real TRIM block through its periodic face.
 template <class T> template <class U> bool tVxc_DFT_GGA<T>::CanBlock(const tobs_t<U>* b) const

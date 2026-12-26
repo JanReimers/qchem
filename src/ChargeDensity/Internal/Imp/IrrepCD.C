@@ -283,7 +283,7 @@ template <class T> void ReportDMRank(const hmat_t<T>& D, const Irrep& ir, size_t
     // ~ -1.8e-15 against wmax 13.2, i.e. ~1 ulp).  Below the floor = roundoff; a REAL negative eigenvalue
     // from an extrapolated D would sit orders of magnitude above it.
     const double psdFloor=-1e-12*wmax;
-    std::cout<<"[DM rank] irrep="<<ir<<" n="<<n<<" Tr(D)="<<tr        // NB Tr(D), not Tr(DS)=N_elec
+    std::cout<<"[DM rank] irrep="<<ir.Label()<<" n="<<n<<" Tr(D)="<<tr        // NB Tr(D), not Tr(DS)=N_elec
              <<" lambda: min="<<w[0]<<" ("<<w[0]/wmax<<" rel) max="<<wmax
              <<(w[0]<psdFloor ? "  ** NOT PSD **" : "  PSD(to roundoff)");
     for (double rel : {1e-4, 1e-6, 1e-8, 1e-10, 1e-12, 1e-14})
@@ -746,15 +746,6 @@ rvec3_t FiniteIrrepCD::Gradient(const rvec3_t& r) const
     rvec_t phir=(*this->itsBasisSet)(r);
     vec_t<rvec3_t > gphir=this->itsBasisSet->Gradient(r);
     return GradientContraction(gphir,phir,this->itsDensityMatrix);
-}
-
-//-----------------------------------------------------------------------
-//
-//  Streamable stuff.
-//
-template <class T> std::ostream& IrrepCD_Core<T>::Write(std::ostream& os) const
-{
-    return os << itsDensityMatrix;
 }
 
 template class IrrepCD_Core<double>;

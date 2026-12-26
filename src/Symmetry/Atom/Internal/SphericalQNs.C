@@ -20,7 +20,7 @@ public:
     virtual size_t GetDegeneracy() const override {return 2*itsL+1;}
     virtual size_t Getl         () const override {return itsL;}
     virtual ivec_t Getmls       () const override {return {};}
-    virtual std::ostream&  Write(std::ostream&) const override;
+    virtual std::string GetLabel() const override;
 protected:
     size_t itsL;
 };
@@ -36,7 +36,7 @@ public:
     virtual size_t Getl() const override {return itsL;}
     virtual ivec_t Getmls() const override {return mls;}
 
-    virtual std::ostream&  Write(std::ostream&) const override;
+    virtual std::string GetLabel() const override;
    
 protected:
     size_t itsL;
@@ -53,7 +53,7 @@ public:
     virtual int    Getκ  () const override {return κ;}
     virtual rvec_t Getmjs() const override {return {};}
  
-    virtual std::ostream&  Write(std::ostream&) const override;
+    virtual std::string GetLabel() const override;
 
     
 protected:
@@ -71,7 +71,7 @@ public:
     virtual int    Getκ() const override {return κ;}
     virtual rvec_t Getmjs() const override {return mjs;}
 
-    virtual std::ostream&  Write(std::ostream&) const override;
+    virtual std::string GetLabel() const override;
    
 
 protected:

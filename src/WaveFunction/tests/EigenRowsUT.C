@@ -156,15 +156,15 @@ TEST(EnergyLevels, AToleranceMergeLeavesEveryMembersLookupOnTheMergedLevel)
     {
         const EnergyLevel* found=els.FindOrNull(level.qns);
         ASSERT_NE(found, nullptr) << "a level's own QNs find it";
-        EXPECT_EQ(found->degen, level.degen) << level.qns;
-        EXPECT_EQ(found->occ,   level.occ)   << level.qns;
+        EXPECT_EQ(found->degen, level.degen) << level.qns.Label();
+        EXPECT_EQ(found->occ,   level.occ)   << level.qns.Label();
     }
     for (const Orbital_QNs& member : {p1, p2, p3})
     {
         const EnergyLevel* found=els.FindOrNull(member);
-        ASSERT_NE(found, nullptr) << "a merged partner's QNs find the level holding it: " << member;
-        EXPECT_EQ(found->degen, 3) << member;
-        EXPECT_EQ(found->occ,   2.0) << member;
+        ASSERT_NE(found, nullptr) << "a merged partner's QNs find the level holding it: " << member.Label();
+        EXPECT_EQ(found->degen, 3) << member.Label();
+        EXPECT_EQ(found->occ,   2.0) << member.Label();
     }
     const EnergyLevel* lone=els.FindOrNull(s);
     ASSERT_NE(lone, nullptr);
