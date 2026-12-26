@@ -11,24 +11,24 @@ struct RealBlock : virtual Block                 // a more special face
 {
     virtual double Trace() const = 0;
 };
-struct Shell : virtual RealBlock
+struct LMultiplet : virtual RealBlock
 {
-    explicit Shell(int n) : itsN(n) {}
-    int    Functions () const override {return itsN;}
-    double Trace() const override {return 0.5*itsN;}
+    explicit LMultiplet(int n) : itsN(n) {}
+    int    Functions() const override {return itsN;}
+    double Trace    () const override {return 0.5*itsN;}
     int itsN;
 };
 
 class Basis
 {
 public:
-    Basis() : itsShells{Shell(1), Shell(3)} {}
-    const Block* operator[](std::size_t i) const {return &itsShells[i];}
+    Basis() : itsMultiplets{LMultiplet(1), LMultiplet(3)} {}
+    const Block* operator[](std::size_t i) const {return &itsMultiplets[i];}
 
-    auto Iterate() const {return qchem::IndexProxy<const Basis>(this, itsShells.size());}
-    template <class D> auto Iterate() const {return qchem::D_IndexProxy<const D, const Basis>(this, itsShells.size());}
+    auto Iterate() const {return qchem::IndexProxy<const Basis>(this, itsMultiplets.size());}
+    template <class D> auto Iterate() const {return qchem::D_IndexProxy<const D, const Basis>(this, itsMultiplets.size());}
 private:
-    std::vector<Shell> itsShells;                // private: clients see only the ranges
+    std::vector<LMultiplet> itsMultiplets;           // private: clients see only the ranges
 };
 
 int main()
