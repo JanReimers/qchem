@@ -6,12 +6,44 @@ Papers (`~/Code/reprints/AutoAux/`, cited, never copied here): Stoychev 2017 (Au
 
 ## 1. Recommendation
 
-**Build the fit ladder from the atomic Cholesky (aCD) of the orbital products, and add polarization shells of rising l on top.  Do not use
-AutoAux.**  The two axes do two different jobs, and neither alone reaches ε = 1e-6:
+**Build the fit basis as the atomic Cholesky (aCD) of a polarized PARENT, with fit functions up to l = 4, and let the threshold τ be the ladder.
+Do not use AutoAux.**
 
-- **τ (Cholesky threshold)** controls the one-centre part of ρ.  Rungs are nested, so the error falls monotonically, and a bound exists (§4).
-- **l (polarization)** controls the two-centre part.  No set made from one-centre products spans it, whatever τ is: aCD stops at 3e-6 to
-  6e-5 Ha (§3).
+- **The parent** is the deck's own orbital basis plus the def2-TZVPP shells of higher l than the deck has.  Those are one to three single
+  valence exponents per element (F: one f; Te: two f; H: two p, one d), so the same rule serves all-electron and GTH decks
+  (Te's come from an ECP basis, which is fine for valence shells).
+- **Why a parent**: products of the deck's own functions on one atom cannot describe the density between two atoms, whatever τ is (§3).
+  The added shells supply the missing l; the Cholesky then picks what is needed.
+
+dE in Ha (Cartesian function count), parent aCD at l ≤ 4:
+
+| τ | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
+|---|---|---|---|---|---|---|
+| 1e-4 | −2.2e-5 (214) | −1.2e-6 (219) | −8.2e-6 (314) | −2.1e-4 (694) | −8.6e-7 (851) | −3.9e-4 (812) |
+| 1e-5 | −1.4e-6 (239) | −1.2e-6 (222) | −2.2e-6 (318) | −3.7e-6 (851) | −7.0e-7 (875) | −1.2e-4 (974) |
+| 1e-6 | −1.4e-7 (269) | −6.8e-7 (224) | −1.9e-7 (334) | −2.5e-6 (1030) | −6.3e-7 (917) | −1.6e-6 (1168) |
+| 1e-7 | −9.3e-8 (308) | −5.7e-7 (227) | −1.9e-7 (338) | −2.5e-6 (1034) | −6.3e-7 (918) | −3.3e-7 (1215) |
+
+- **ε = 1e-5** is met by all six at τ = 1e-6 (five at 1e-5).  **ε = 1e-6** is met by five at τ = 1e-7; SF₆ stops at 2.5e-6.
+- With l ≤ 6 instead, all six reach 2.4e-7 or better at τ = 1e-7 (§3a).  That is the upgrade path, not the first step.
+- **Nested in τ**, so the error falls monotonically, and the bound of §4 still holds: the parent contains every product
+  of the deck's functions (at l ≤ 4: for decks with at most d functions).
+- **The cost of the choice**: at ε = 1e-5 the ladder of §1a needs fewer functions where it works (H₂O PP 151, CH₄ 224, TeF₆ PP 527).
+
+**What qchem needs first** (no hub change as far as I can see):
+
+1. **Fit functions up to l = 4.**  Today's limit is 3 (§5).
+2. **A table of the parent's polarization exponents.**  def2 as tabulated in PySCF covers H to La and Hf to Rn.  **It has no lanthanides Ce-Lu and no
+   actinides.**
+3. **A metric solve that tolerates condition numbers to about 1e12** (l ≤ 4).  Nothing had to be dropped there, so an ordinary Cholesky solve may do; not
+   tested in our code.
+4. **A sharper error measure for the pilot** (§6).
+
+**UF₆ is not covered by this.**  def2 has no U.  cc-pVTZ-DK and ANO-RCC do, and cc-pVTZ-DK's g and h shells are single exponents that would fit the same
+rule.  But uranium's 5f shell is occupied, and f·f products reach degree 6, so l ≤ 4 cannot hold even its one-centre density.  UF₆ therefore needs
+l = 6 fit functions, and an orbital basis for U, which we do not ship.
+
+### 1a. The alternative: our own polarization shells on the deck's aCD
 
 One ladder of five nested rungs, the same for all six molecules (function counts are Cartesian):
 
@@ -27,14 +59,8 @@ One ladder of five nested rungs, the same for all six molecules (function counts
   missed by TeF₆ AE (1.6e-6).
 - The ladder is OURS, not from a paper: the rung positions, and the polarization step's two constants (exponents up to 40× the smallest,
   normalized residual above 0.1), were chosen on the four smaller molecules.  Treat them as calibrations to re-measure.
-- **Alternative for the l axis**: take the Cholesky of a better-polarized PARENT basis (§3).  On water it needs fewer functions; it was not run on the others.
-
-**Three things must exist before it can work in qchem** (none is a hub change as far as I can see):
-
-1. **Fit functions above f.**  Today's limit is l = 3 (§5).  With it, SF₆ stops at 2.6e-4 and TeF₆ AE at 6.1e-5, worse than useful.
-   l = 4 is enough for ε = 1e-5 except on SF₆ (1.2e-5); r5 needs l = 6.
-2. **A rank-revealing solve of the metric.**  Condition numbers reach 1e10-1e13 routinely and 1e15-1e19 at r4-r5 on the PP bases (§3).
-3. **A sharper error measure for the pilot to climb on.**  `CoulombFitResidual` is not good enough at 1e-5 (§6).
+- **Why the parent is preferred**: at l ≤ 4 this ladder stops at 1.2e-5 on SF₆ and never meets ε = 1e-5 there; from r4 it needs up to twice the functions
+  on the light molecules; its metric is far worse conditioned (1e15 to 1e19 on CH₄ and H₂O PP, against 1e9); and its two constants are ours.
 
 ## 2. What was measured
 
@@ -113,8 +139,37 @@ evaluated by our instrument: **J only, one fixed D** (the RHF density).  Functio
 | polarized parent: aCD of cc-pVQZ, τ 1e-6 (l ≤ 8) | 939 | −5.2e-8 |
 | `dzvp` H₂O AE: parent = `dzvp` + cc-pVTZ's higher-l shells, τ 1e-6 | 301 | −3.5e-7 |
 
-**The polarized parent is a real alternative to our added shells.**  On `dzvp` H₂O it takes 301 functions where ladder r4 takes 392 for −4.1e-7, and it has
-no constants of ours in it.  Its costs: a tabulated parent per element, which GTH bases would need too, and l up to 6 or 8.  Tested on water only.
+The polarized parent was then run on all six molecules (§3a) and became the recommendation.
+
+## 3a. The parent against the ladder
+
+`scripts/generated_fitbasis.py --parent`; logs `<case>.parent.log`.  dE (function count, l_max, condition number).  The l ≤ 4 cut never offers higher products
+to the Cholesky.  Cutting them afterwards was tried on water and CH₄: it keeps fewer functions, but loses the bound, and with QZVPP it was up to 2000× worse.
+
+| set | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
+|---|---|---|---|---|---|---|
+| ladder r3, uncut | −2.4e-6 (162, 4, 2e9) | −7.4e-6 (151, 4, 8e6) | −7.7e-6 (224, 4, 3e8) | −1.4e-5 (575, 4, 6e9) | −8.2e-6 (527, 4, 2e8) | −1.1e-4 (699, 4, 2e10) |
+| ladder r4, uncut | −4.1e-7 (392, 4, 3e10) | −4.6e-7 (421, 4, 8e12) | −1.3e-7 (717, 4, 2e15) | −1.2e-5 (777, 4, 1e10) | −6.2e-7 (1035, 4, 2e11) | −1.4e-5 (888, 4, 4e10) |
+| ladder r5, uncut | −6.2e-8 (626, 6, 2e12) | −9.4e-8 (728, 6, 1e19) | −5.0e-8 (1200, 6, 2e19) | −6.9e-7 (1142, 6, 5e10) | −6.7e-8 (1660, 6, 2e13) | −1.6e-6 (1312, 6, 7e11) |
+| ladder r3, l ≤ 4 | −2.4e-6 (162, 4, 2e9) | −7.4e-6 (151, 4, 8e6) | −7.7e-6 (224, 4, 3e8) | −1.4e-5 (575, 4, 6e9) | −8.2e-6 (527, 4, 2e8) | −1.1e-4 (699, 4, 2e10) |
+| ladder r4, l ≤ 4 | −4.1e-7 (392, 4, 3e10) | −4.6e-7 (421, 4, 8e12) | −1.3e-7 (717, 4, 2e15) | −1.2e-5 (777, 4, 1e10) | −6.2e-7 (1035, 4, 2e11) | −1.4e-5 (888, 4, 4e10) |
+| ladder r5, l ≤ 4 | −4.0e-7 (395, 4, 3e10) | −4.5e-7 (427, 4, 8e12) | −1.3e-7 (717, 4, 2e15) | −1.2e-5 (799, 4, 1e10) | −5.4e-7 (1044, 4, 3e12) | −3.3e-6 (955, 4, 6e10) |
+| TZVPP parent, uncut, τ 1e-5 | −9.8e-7 (278, 6, 4e9) | −4.9e-7 (271, 6, 6e8) | −1.2e-6 (373, 6, 2e8) | −4.1e-6 (1116, 6, 1e10) | −4.7e-6 (1203, 6, 3e8) | −4.7e-6 (1395, 6, 1e12) |
+| TZVPP parent, uncut, τ 1e-6 | −3.5e-7 (301, 6, 4e9) | −2.3e-7 (273, 6, 7e8) | −1.6e-7 (383, 6, 3e9) | −1.8e-6 (1250, 6, 2e10) | −1.5e-7 (1285, 6, 9e9) | −3.7e-6 (1534, 6, 3e12) |
+| TZVPP parent, uncut, τ 1e-7 | −5.1e-8 (332, 6, 5e9) | −2.3e-7 (273, 6, 7e8) | −1.6e-7 (387, 6, 4e9) | −2.0e-7 (1324, 6, 2e11) | −8.2e-8 (1331, 6, 3e11) | −1.4e-7 (1608, 6, 1e14) |
+| TZVPP parent, l ≤ 4, τ 1e-5 | −1.4e-6 (239, 4, 1e9) | −1.2e-6 (222, 4, 4e7) | −2.2e-6 (318, 4, 3e7) | −3.7e-6 (851, 4, 6e9) | −7.0e-7 (875, 4, 8e8) | −1.2e-4 (974, 4, 6e9) |
+| TZVPP parent, l ≤ 4, τ 1e-6 | −1.4e-7 (269, 4, 3e9) | −6.8e-7 (224, 4, 4e7) | −1.9e-7 (334, 4, 3e8) | −2.5e-6 (1030, 4, 4e10) | −6.3e-7 (917, 4, 2e10) | −1.6e-6 (1168, 4, 4e11) |
+| TZVPP parent, l ≤ 4, τ 1e-7 | −9.3e-8 (308, 4, 1e11) | −5.7e-7 (227, 4, 8e7) | −1.9e-7 (338, 4, 6e8) | −2.5e-6 (1034, 4, 4e10) | −6.3e-7 (918, 4, 2e10) | −3.3e-7 (1215, 4, 1e12) |
+| QZVPP parent, uncut, τ 1e-5 | −3.1e-7 (696, 8, 4e9) | −8.1e-7 (703, 8, 4e10) | −8.0e-8 (1013, 8, 1e9) | −2.2e-6 (2456, 8, 9e9) | −7.0e-6 (2553, 8, 4e9) | −3.1e-4 (2706, 8, 9e10) |
+| QZVPP parent, uncut, τ 1e-6 | −2.6e-8 (787, 8, 3e10) | −3.6e-7 (802, 8, 2e11) | −1.8e-8 (1181, 8, 2e10) | −3.4e-7 (2658, 8, 3e10) | −2.4e-6 (2964, 8, 9e10) | −3.8e-6 (2957, 8, 1e11) |
+| QZVPP parent, uncut, τ 1e-7 | −8.2e-9 (877, 8, 1e11) | −3.0e-9 (810, 8, 2e11) | −5.3e-10 (1231, 8, 1e11) | −4.2e-8 (2958, 8, 2e11) | −8.4e-9 (3059, 8, 2e12) | −2.1e-7 (3298, 8, 5e13) |
+| QZVPP parent, l ≤ 4, τ 1e-5 | −1.4e-7 (459, 4, 2e9) | −3.0e-8 (431, 4, 2e10) | −4.1e-8 (703, 4, 3e9) | −4.0e-6 (1127, 4, 2e10) | −2.2e-7 (1216, 4, 1e10) | −3.1e-5 (1246, 4, 5e10) |
+| QZVPP parent, l ≤ 4, τ 1e-6 | −6.8e-8 (533, 4, 3e10) | −2.8e-8 (437, 4, 6e10) | −2.5e-8 (704, 4, 6e9) | −1.7e-6 (1248, 4, 3e11) | −2.0e-7 (1341, 4, 2e11) | −4.1e-6 (1402, 4, 1e11) |
+| QZVPP parent, l ≤ 4, τ 1e-7 | −2.3e-8 (556, 4, 2e11) | −2.6e-8 (439, 4, 6e10) | −1.2e-8 (708, 4, 6e9) | −1.3e-6 (1356, 4, 4e11) | −1.6e-7 (1395, 4, 6e12) | −5.1e-7 (1514, 4, 6e11) |
+
+- **A bigger parent does not pay.**  def2-QZVPP costs more functions at every τ, and at l ≤ 4 still leaves SF₆ at 1.3e-6.  Uncut it has l = 8.
+- **A larger parent at a loose τ can be worse than a smaller one** (TeF₆ AE, τ = 1e-5, uncut: −4.7e-6 with TZVPP, −3.0e-4 with QZVPP).  Rungs are nested in τ, not across parents, so fix the parent first.
+- **For H, C, O, F, S** the def2-TZVPP and cc-pVTZ shells of higher l are the same exponents, so §3's water test is this same rule.
 
 ## 4. ε → τ: the bound, and separately the calibration
 
