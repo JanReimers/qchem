@@ -1,6 +1,7 @@
 # RECORD: Coulomb fit bases generated from the orbital basis, AutoAux against atomic Cholesky (lane H, 2026-12-26)
 
-Step (2) of the OpenWork §3 row "The Gaussian RI-J fit misses ε".  A measurement and one recommendation; **no qchem code changed**.
+Step (2) of the OpenWork §3 row "The Gaussian RI-J fit misses ε".  A measurement and one recommendation, then the user's ruling (§1).  The first code it needed, integrals for
+fit functions to l = 6, is §5.
 Instrument: `scripts/generated_fitbasis.py` (PySCF 2.14 integrals; logs, JSON and densities in `~/Code/qchem6-runs/Q2/fitbasis/`).
 Papers (`~/Code/reprints/AutoAux/`, cited, never copied here): Stoychev 2017 (AutoAux), Aquilante 2009 (aCD, acCD), Lehtola 2021 (pCD).
 
@@ -9,9 +10,12 @@ Papers (`~/Code/reprints/AutoAux/`, cited, never copied here): Stoychev 2017 (Au
 **Build the fit basis as the atomic Cholesky (aCD) of a polarized PARENT, with fit functions up to l = 4, and let the threshold τ be the ladder.
 Do not use AutoAux.**
 
-- **The parent** is the deck's own orbital basis plus the def2-TZVPP shells of higher l than the deck has.  Those are one to three single
-  valence exponents per element (F: one f; Te: two f; H: two p, one d), so the same rule serves all-electron and GTH decks
-  (Te's come from an ECP basis, which is fine for valence shells).
+- **The parent** (user ruling 2026-12-26: *"What exponents to use? For 2 maybe just keep it simple for now ... copy the highest l exponents we know.
+  Yes let's proceed."*) is the deck's own orbital basis plus **a copy of every shell of the element's highest l, one l higher**, with the same
+  exponents and the same contraction.  No table, so it covers every element we have a basis for.
+  - "Highest l" is per element, in the deck's own basis: O and F in `dzvp` copy d to f.  H in `dzvp` has s only, so its two s shells are copied to p;
+    H in the molopt basis has a p, copied to d.
+  - One l is added, not two.  All primitives of those shells are copied, not only the most diffuse one (§3b has the variants).
 - **Why a parent**: products of the deck's own functions on one atom cannot describe the density between two atoms, whatever τ is (§3).
   The added shells supply the missing l; the Cholesky then picks what is needed.
 
@@ -19,13 +23,16 @@ dE in Ha (Cartesian function count), parent aCD at l ≤ 4:
 
 | τ | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
 |---|---|---|---|---|---|---|
-| 1e-4 | −2.2e-5 (214) | −1.2e-6 (219) | −8.2e-6 (314) | −2.1e-4 (694) | −8.6e-7 (851) | −3.9e-4 (812) |
-| 1e-5 | −1.4e-6 (239) | −1.2e-6 (222) | −2.2e-6 (318) | −3.7e-6 (851) | −7.0e-7 (875) | −1.2e-4 (974) |
-| 1e-6 | −1.4e-7 (269) | −6.8e-7 (224) | −1.9e-7 (334) | −2.5e-6 (1030) | −6.3e-7 (917) | −1.6e-6 (1168) |
-| 1e-7 | −9.3e-8 (308) | −5.7e-7 (227) | −1.9e-7 (338) | −2.5e-6 (1034) | −6.3e-7 (918) | −3.3e-7 (1215) |
+| 1e-5 | −2.7e-6 (173) | −6.4e-7 (224) | −1.8e-7 (329) | −4.5e-6 (845) | −1.1e-6 (841) | −3.8e-4 (1017) |
+| 1e-6 | −2.6e-6 (192) | −6.4e-7 (224) | −1.7e-7 (335) | −3.6e-6 (981) | −6.9e-7 (895) | −1.5e-6 (1177) |
+| 1e-7 | −2.1e-6 (202) | −6.4e-7 (227) | −1.7e-7 (338) | −3.4e-6 (997) | −6.3e-7 (904) | −3.8e-7 (1259) |
 
-- **ε = 1e-5** is met by all six at τ = 1e-6 (five at 1e-5).  **ε = 1e-6** is met by five at τ = 1e-7; SF₆ stops at 2.5e-6.
-- With l ≤ 6 instead, all six reach 2.4e-7 or better at τ = 1e-7 (§3a).  That is the upgrade path, not the first step.
+- **ε = 1e-5** is met by all six at τ = 1e-6 (five at 1e-5: TeF₆ AE needs the tighter τ).  **ε = 1e-6** is met by four at τ = 1e-7; H₂O AE stops
+  at 2.1e-6 and SF₆ at 3.4e-6.
+- **Against the def2-TZVPP parent** (the earlier recommendation, §3a): the same verdict at ε = 1e-5 with 0.7 to 1.01 times its functions.  At ε = 1e-6 def2
+  is better on H₂O AE (9e-8); SF₆ misses with both.
+- **The upgrade path to ε = 1e-6** is not settled.  Copying two l higher brings H₂O AE to 1.3e-7 and leaves SF₆ at 1.3e-6; def2 with l ≤ 6 gets all six to
+  2.4e-7 or better (§3a).  The copied parent with l ≤ 6 was not measured.
 - **Nested in τ**, so the error falls monotonically, and the bound of §4 still holds: the parent contains every product
   of the deck's functions (at l ≤ 4: for decks with at most d functions).
 - **The cost of the choice**: at ε = 1e-5 the ladder of §1a needs fewer functions where it works (H₂O PP 151, CH₄ 224, TeF₆ PP 527).
@@ -36,16 +43,13 @@ dE in Ha (Cartesian function count), parent aCD at l ≤ 4:
 
 **What qchem needs first** (no hub change as far as I can see):
 
-1. **Fit functions up to l = 4.**  Today's limit is 3 (§5).
-2. **A table of the parent's polarization exponents.**  def2 as tabulated in PySCF covers H to La and Hf to Rn.  **It has no lanthanides Ce-Lu and no
-   actinides.**
-3. **A metric solve that tolerates condition numbers to about 1e12** (l ≤ 4).  Nothing had to be dropped there, so an ordinary Cholesky solve may do; not
-   tested in our code.
-4. **A sharper error measure for the pilot** (§6).
+1. **Fit functions up to l = 4: DONE**, to l = 6 (§5).
+2. **A metric solve that tolerates condition numbers to about 1e13** (l ≤ 4; the largest is TeF₆ AE at τ 1e-7, 3e10 at τ 1e-6).  Nothing had to be
+   dropped there, so an ordinary Cholesky solve may do; not tested in our code.
+3. **A sharper error measure for the pilot** (§6).
 
-**UF₆ is not covered by this.**  def2 has no U.  cc-pVTZ-DK and ANO-RCC do, and cc-pVTZ-DK's g and h shells are single exponents that would fit the same
-rule.  But uranium's 5f shell is occupied, and f·f products reach degree 6, so l ≤ 4 cannot hold even its one-centre density.  UF₆ therefore needs
-l = 6 fit functions, and an orbital basis for U, which we do not ship.
+**UF₆ is not covered yet.**  Uranium's 5f shell is occupied and f·f products reach degree 6, so l ≤ 4 cannot hold even its one-centre density.
+The integrals now reach l = 6, and the copying rule needs no U exponents beyond the deck's.  What is missing is an orbital basis for U, which we do not ship.
 
 ### 1a. The alternative: our own polarization shells on the deck's aCD
 
@@ -63,7 +67,7 @@ One ladder of five nested rungs, the same for all six molecules (function counts
   missed by TeF₆ AE (1.6e-6).
 - The ladder is OURS, not from a paper: the rung positions, and the polarization step's two constants (exponents up to 40× the smallest,
   normalized residual above 0.1), were chosen on the four smaller molecules.  Treat them as calibrations to re-measure.
-- **Why the parent is preferred**: at l ≤ 4 this ladder stops at 1.2e-5 on SF₆ and never meets ε = 1e-5 there; from r4 it needs up to twice the functions
+- **Why a parent is preferred** (written for the def2 one; the copied one has the same sizes): at l ≤ 4 this ladder stops at 1.2e-5 on SF₆ and never meets ε = 1e-5 there; from r4 it needs up to twice the functions
   on the light molecules; its metric is far worse conditioned (1e15 to 1e19 on CH₄ and H₂O PP, against 1e9); and its two constants are ours.
 
 ## 2. What was measured
@@ -175,6 +179,40 @@ to the Cholesky.  Cutting them afterwards was tried on water and CH₄: it keeps
 - **A larger parent at a loose τ can be worse than a smaller one** (TeF₆ AE, τ = 1e-5, uncut: −4.7e-6 with TZVPP, −3.0e-4 with QZVPP).  Rungs are nested in τ, not across parents, so fix the parent first.
 - **For H, C, O, F, S** the def2-TZVPP and cc-pVTZ shells of higher l are the same exponents, so §3's water test is this same rule.
 
+## 3b. Which exponents to copy, and how many l
+
+`scripts/generated_fitbasis.py --copy`; logs `<case>.copy.log`, l ≤ 4 throughout.  dE (function count, condition number).  **last** = only the most diffuse
+exponent of the highest-l shells, as one primitive.  **shells** = every highest-l shell as it stands.  **all** = every distinct exponent of those
+shells, uncontracted.  **+n** = copied to l+1 ... l+n.
+
+| parent, τ | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
+|---|---|---|---|---|---|---|
+| last+1, τ 1e-5 | −2.0e-5 (145, 1e7) | −7.4e-6 (187, 5e6) | −7.5e-6 (285, 3e8) | −4.5e-6 (845, 6e9) | −9.2e-7 (807, 2e10) | −1.0e-4 (950, 3e10) |
+| last+1, τ 1e-6 | −1.9e-5 (164, 6e7) | −6.8e-6 (202, 4e7) | −5.3e-6 (325, 8e9) | −3.6e-6 (981, 1e10) | −9.2e-7 (807, 2e10) | −1.1e-5 (1088, 8e11) |
+| last+1, τ 1e-7 | −1.8e-5 (166, 2e8) | −3.7e-6 (233, 4e9) | −3.4e-6 (338, 8e9) | −3.4e-6 (997, 1e10) | −6.9e-7 (904, 3e12) | −7.7e-7 (1136, 8e11) |
+| last+2, τ 1e-5 | −2.4e-6 (234, 5e18) | −6.4e-6 (237, 2e7) | −3.1e-6 (400, 2e9) | −2.1e-6 (950, 2e11) | −9.2e-7 (807, 2e10) | −1.0e-4 (1040, 3e10) |
+| last+2, τ 1e-6 | −2.4e-6 (247, 5e18) | −6.4e-6 (240, 4e7) | −2.4e-6 (416, 2e10) | −1.6e-6 (1065, 4e11) | −9.2e-7 (807, 2e10) | −1.1e-5 (1148, 6e11) |
+| last+2, τ 1e-7 | −2.3e-6 (270, 6e18) | −2.8e-6 (318, 8e9) | −1.4e-6 (493, 3e10) | −1.3e-6 (1202, 8e12) | −6.9e-7 (904, 3e12) | −4.8e-7 (1325, 2e12) |
+| shells+1, τ 1e-5 | −2.7e-6 (173, 2e7) | −6.4e-7 (224, 5e8) | −1.8e-7 (329, 1e9) | −4.5e-6 (845, 6e9) | −1.1e-6 (841, 8e9) | −3.8e-4 (1017, 2e9) |
+| shells+1, τ 1e-6 | −2.6e-6 (192, 7e7) | −6.4e-7 (224, 5e8) | −1.7e-7 (335, 5e9) | −3.6e-6 (981, 1e10) | −6.9e-7 (895, 9e9) | −1.5e-6 (1177, 3e10) |
+| shells+1, τ 1e-7 | −2.1e-6 (202, 3e8) | −6.4e-7 (227, 9e8) | −1.7e-7 (338, 5e9) | −3.4e-6 (997, 1e10) | −6.3e-7 (904, 4e12) | −3.8e-7 (1259, 3e13) |
+| shells+2, τ 1e-5 | −5.2e-7 (342, 7e18) | −2.2e-7 (324, 3e9) | −3.0e-8 (478, 2e9) | −2.1e-6 (950, 2e11) | −5.8e-7 (961, 6e11) | −1.2e-5 (1152, 3e9) |
+| shells+2, τ 1e-6 | −3.8e-7 (373, 8e18) | −2.2e-7 (324, 3e9) | −2.7e-8 (505, 2e10) | −1.6e-6 (1065, 4e11) | −2.9e-7 (1105, 7e11) | −7.6e-7 (1311, 1e12) |
+| shells+2, τ 1e-7 | −1.3e-7 (430, 9e18) | −1.8e-7 (327, 4e9) | −2.7e-8 (508, 2e10) | −1.3e-6 (1202, 8e12) | −2.9e-7 (1114, 1e15) | −1.9e-7 (1521, 7e13) |
+| all+1, τ 1e-5 | −7.4e-7 (267, 5e7) | −1.0e-7 (782, 1e12) | −8.4e-9 (1300, 6e10) | −4.5e-6 (845, 6e9) | −1.3e-6 (1510, 1e11) | −1.4e-5 (1158, 6e10) |
+| all+1, τ 1e-6 | −5.4e-7 (300, 1e8) | −1.9e-8 (851, 2e12) | −3.4e-9 (1422, 8e12) | −3.6e-6 (981, 1e10) | −2.6e-7 (1797, 2e12) | −4.3e-6 (1328, 2e11) |
+| all+1, τ 1e-7 | −5.1e-7 (326, 4e8) | −1.1e-8 (918, 2e12) | −3.4e-9 (1521, 2e13) | −3.4e-6 (997, 1e10) | −2.6e-7 (1807, 2e12) | −9.9e-7 (1361, 5e11) |
+| all+2, τ 1e-5 | −4.9e-7 (652, 9e18) | −3.2e-8 (971, 9e13) | −9.2e-9 (1603, 9e13) | −2.1e-6 (950, 2e11) | −1.2e-7 (2005, 6e17) | −1.2e-6 (1398, 1e15) |
+| all+2, τ 1e-6 | −1.1e-7 (723, 1e19) | −8.7e-9 (1080, 1e18) | −2.1e-9 (1790, 4e16) | −1.6e-6 (1065, 4e11) | −1.2e-7 (2186, 2e19) | −7.2e-7 (1502, 1e15) |
+| all+2, τ 1e-7 | −1.8e-8 (822, 1e19) | −8.5e-9 (1212, 2e19) | −1.8e-9 (1974, 7e16) | −1.3e-6 (1202, 8e12) | −1.1e-7 (2392, 2e19) | −1.9e-7 (1709, 2e19) |
+
+- **last+1 is too thin**: H₂O AE stops at 1.8e-5 and TeF₆ AE is at 1.1e-5 at τ = 1e-6.
+- **shells+1 is the simplest rule that meets 1e-5 on all six.**
+- **all** costs up to 4.5 times the functions (CH₄) for accuracy below any ε we ask.
+- **+2** pays off only for ε near 1e-6, and on H₂O AE its metric is numerically singular (7e18).  The errors stayed smooth there, but an
+  ordinary Cholesky solve could not be trusted with it.
+- On SF₆ the three choices coincide, because the d shells of S and F are single primitives.
+
 ## 4. ε → τ: the bound, and separately the calibration
 
 **The bound (rigorous, one-centre part only).**  Let P be the Coulomb-metric projector on the fit space, and Δ_μν = ((1−P)μν|(1−P)μν).
@@ -204,20 +242,35 @@ says the same).
 
 ## 5. What l do our integrals support?
 
-**Fit functions up to f (Cartesian degree 3).**  Read from the source, not tested beyond it:
+**Fit functions up to l = 6, since 2026-12-26 (lane H, 83b77cdc5).**  Before that: l = 3.
 
-- `Hermite1` holds a fixed table, `#define LMAX 3` (`PG_Cart_MnD/Internal/Hermite.C`), and its constructor throws above that.  Both the
-  2-centre and the 3-centre Coulomb integrals go through it for the fit function.
-- Nothing else on that path is that tight: the Boys table serves a total L of 16, and the other Hermite tables are sized per call.  So
-  g and higher looks like a change of one constant plus tests, with d orbitals needing at most 2 + 2 + 6 = 10.
-- The libcint evaluator has the integrals, but the Coulomb fit route refuses that engine today.
-- An orbital basis with d needs degree-4 products (d·d); one with f would need 6.
+- The one tight limit was `Hermite1`'s fixed table, which both Coulomb integrals use for the fit function.  It now holds l ≤ 6 (392 bytes
+  a primitive instead of 128).  l = 6 needs 2 + 2 + 6 = 10 of the Boys table's 16 with d orbitals, 12 with f.
+- Two other tables on the path were guarded by an `assert` only, which is dead in Release: the Hermite index lists (`Ω::GetNMLs`, held to 10, now 12)
+  and the double factorials of the normalization and the charge (l ≤ 6).  Both now throw.  Everything else is sized per call, the derivative
+  code included.
+- **Gates** (`M_LibCint.C`): ⟨ab|k⟩ with s to f orbitals and (k|l), fit l = 0 to 6, equal libcint's to 1e-13 of the largest entry.  Their geometry
+  pullbacks at l = 4, 5, 6 equal libcint's to 1e-12.  They run in the asserts-live tier too.
+- **Spherical decks** use the same Cartesian integrals through the solid-harmonic transform, which is generated for l ≥ 4.  Not gated at l = 6 here.
+- An orbital basis with d needs degree-4 products (d·d); one with f needs 6.
+
+**Why the Coulomb fit refuses the libcint engine.**  `CoulombFitFromFile` throws because `PG_LibCint` was built for Hartree-Fock only: its orbital block does
+not derive the DFT face, and there is no libcint fit block.  The integrals are not the obstacle.  Lifting it takes:
+
+1. `PG_LibCint::Orbital_IBS` derives `Gaussian::Orbital_DFT_IBS<evaluator>`.  That mixin already has the branch for an evaluator that
+   delivers whole matrices, and libcint's `RepulsionThreeC_Matrix` / `OverlapThreeC_Matrix` exist.
+2. A libcint `EFit_IBS`: (k|l) exists (`RepulsionTwoC_Matrix`); the charges and the cross metric (k|l') between two fits are missing.
+3. Spherical mode: the 2- and 3-centre builders are Cartesian only, and the 3-centre one guards that with an assert.
+4. Forces, if wanted: the gradients exist (Cartesian) but are not wired to the pullback faces.
+
+It implements existing faces, so I expect no hub change.  It belongs to the open libcint-engine sprint (OpenWork §3), not to this fit basis: as an
+independent check libcint already serves at the evaluator level.
 
 Our own ladder cut to l ≤ 3 and l ≤ 4, at r5:
 
 | | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
 |---|---|---|---|---|---|---|
-| l ≤ 3 (today) | −2.0e-6 | −4.3e-6 | −3.8e-6 | −2.6e-4 | −2.9e-5 | −6.1e-5 |
+| l ≤ 3 | −2.0e-6 | −4.3e-6 | −3.8e-6 | −2.6e-4 | −2.9e-5 | −6.1e-5 |
 | l ≤ 4 | −4.0e-7 | −4.5e-7 | −1.3e-7 | −1.2e-5 | −5.4e-7 | −3.3e-6 |
 
 ## 6. The pilot cannot yet certify a rung
@@ -238,7 +291,7 @@ because S needs l > 4.  One exact J at the converged D (`coulombAudit`) does set
 ## 7. Limits of this record, and flags
 
 - Fixed densities of six closed-shell molecules, two orbital bases, energies only.  No forces, no SCF, no timings, no open shells.
-- **Hub change**: none met.  The ladder face is not a tier-1 hub and the l limit is internal.
+- **Hub change**: none met.  The ladder face is not a tier-1 hub and the l limit was internal.
 - **Overlap with `doc/DFT_BasisSetDesign.md`**: its open questions decide where `CreateCDFitBasisSet` lives, and this ladder would be built
   behind that factory.  Its generator needs only the orbital shells per element, so it fits either answer.
 - **The Q2 all-electron F rows are on an old basis.**  They ran 2026-11-26, before `c07ef6cc3` corrected fluorine's P exponent in `dzvp.bsd`
