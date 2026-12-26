@@ -27,6 +27,7 @@ One ladder of five nested rungs, the same for all six molecules (function counts
   missed by TeF₆ AE (1.6e-6).
 - The ladder is OURS, not from a paper: the rung positions, and the polarization step's two constants (exponents up to 40× the smallest,
   normalized residual above 0.1), were chosen on the four smaller molecules.  Treat them as calibrations to re-measure.
+- **Alternative for the l axis**: take the Cholesky of a better-polarized PARENT basis (§3).  On water it needs fewer functions; it was not run on the others.
 
 **Three things must exist before it can work in qchem** (none is a hub change as far as I can see):
 
@@ -85,18 +86,35 @@ dE in Ha, then (Cartesian function count, l_max, condition number of the normali
   - **Contraction and exponent variety, on the PP bases.**  There aCD on primitives, still at l ≤ 4, goes from −1.1e-5 to −4.3e-7 (H₂O)
     and −1.0e-5 to −1.9e-7 (CH₄), at about 5× the functions.  The ladder gets there with fewer.
 
-**Against OpenMolcas** (built 2026-12-26; its runs in `~/Code/openmolcas-runs/H2O`, water, cc-pVDZ, RHF, so RI-J and RI-K together; our side
-`~/Code/qchem6-runs/Q2/fitbasis/openmolcas_check.py`).  Both codes agree on the exact energy to 1e-8.  RI error of the aCD set, Ha:
+**The generator checked against OpenMolcas** (built 2026-12-26; its runs in `~/Code/openmolcas-runs/H2O`; scripts in
+`~/Code/qchem6-runs/Q2/fitbasis/openmolcas_check/`).  Water, cc-pVDZ.  OpenMolcas's own aCD sets were read from its `RICDLib` files and
+evaluated by our instrument: **J only, one fixed D** (the RHF density).  Function count, then dE in Ha:
 
 | threshold | 1e-3 | 1e-5 | 1e-6 | 1e-8 |
 |---|---|---|---|---|
-| OpenMolcas aCD | +2.4e-5 | +1.7e-5 | +1.6e-5 | +1.6e-5 |
-| our script's aCD | +1.6e-3 | +2.8e-5 | +2.8e-5 | +2.2e-5 |
+| OpenMolcas aCD | 92, −1.8e-5 | 103, −8.93e-6 | 109, −8.75e-6 | 124, −7.84e-6 |
+| our aCD | 86, −5.8e-4 | 102, −8.88e-6 | 111, −8.71e-6 | 124, −7.87e-6 |
 
-- **The floor is confirmed by an independent code**: OpenMolcas's aCD also stops at 1.6e-5, whatever its threshold.
-- **The threshold's meaning is not the same.**  Both reach g on O and d on H, but at one nominal value OpenMolcas keeps a richer set, very
-  visibly at 1e-3.  I did not trace its selection rule.  Our rungs and the bound in §4 use the definition stated there (largest residual
-  of a product of two normalized AOs); do not carry a `CDTH` value over to our τ.
+- **They agree** at 1e-5 and tighter, to 0.5% in the error.  At 1e-3 OpenMolcas keeps a few more functions (its Cholesky is weighted, which I
+  did not trace) and is 30× better, so a loose `CDTH` is not our τ.
+- **The floor is real, and it is J**: −7.8e-6, all of it two-centre (the one-centre error is 3e-12 for theirs, 4e-10 for ours).  OpenMolcas's RHF
+  floor of about 15 μHa is J and K together.  So on this basis aCD meets ε = 1e-5 and never 1e-6.
+- **AutoAux floors there too**: −1.7e-5 (169 Cartesian functions).
+- **A script defect this check caught, fixed**: the shell reader kept only the first column of a general contraction.  cc-pVDZ has one;
+  no basis in this record does, so §1 and §3 are unaffected (H₂O AE re-run, same table).
+
+**What climbs past the floor** (same D; cc-pVDZ starts from −8.7e-6 with 111 functions at τ = 1e-6):
+
+| route | functions | dE |
+|---|---|---|
+| uncontracted parent, τ 1e-6 (l ≤ 4) | 206 | −2.7e-6 |
+| added l ≤ 4 / 5 / 6 on aCD(1e-8) | 190 / 253 / 337 | −2.7e-6 / −9.6e-7 / −4.2e-7 |
+| polarized parent: aCD of cc-pVTZ, τ 1e-6 (l ≤ 6) | 410 | −2.7e-7 |
+| polarized parent: aCD of cc-pVQZ, τ 1e-6 (l ≤ 8) | 939 | −5.2e-8 |
+| `dzvp` H₂O AE: parent = `dzvp` + cc-pVTZ's higher-l shells, τ 1e-6 | 301 | −3.5e-7 |
+
+**The polarized parent is a real alternative to our added shells.**  On `dzvp` H₂O it takes 301 functions where ladder r4 takes 392 for −4.1e-7, and it has
+no constants of ours in it.  Its costs: a tabulated parent per element, which GTH bases would need too, and l up to 6 or 8.  Tested on water only.
 
 ## 4. ε → τ: the bound, and separately the calibration
 
