@@ -22,7 +22,7 @@ export namespace qchem::Fitting
 //! Parametrised on the public face it implements (Face = FunctionFitter_Scalar<T> [the scalar CORE, since its
 //! _NonOrtho collapsed] / FunctionFitter_Density_NonOrtho<T>) and the narrow fit-basis face it holds
 //! (FBS = FIT_SF_NonOrtho / FIT_CD_NonOrtho).  Carries the fit coefficients and the shared ScalarFunction
-//! (operator()/Gradient -- the AO real-space eval, now inherited from the core), ReScale and Write; the
+//! (operator()/Gradient -- the AO real-space eval, now inherited from the core) and ReScale; the
 //! metric-specific DoFit + contraction live in the leaf impls below.
 template <class T, class Face, class FBS> class FitImpBase
     : public virtual Face
@@ -34,8 +34,6 @@ public:
     FitImpBase(fbs_t& fbs) : itsBasisSet(fbs), itsFitCoeff(fbs->GetNumFunctions(),0.0) {}
 
     virtual void   ReScale         (double factor)            override; // Fit *= factor
-
-    virtual std::ostream& Write(std::ostream&) const          override;
 
 public: // Client code needs read access to this data.
     fbs_t     itsBasisSet;

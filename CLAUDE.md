@@ -379,7 +379,7 @@ do not "fix" pybind/ yourself. (Built only under `-DQCHEM_PYBIND=ON`.)
 
 **Reprints** of papers a lane needs live in `~/Code/reprints/<topic>/` (e.g. `AutoAux`), outside the repo (copyrighted): cite the path, never copy a PDF into the repo.
 
-## Oracle codes — all four are BUILT and ready in `~/Code`
+## Oracle codes — all five are BUILT and ready in `~/Code`
 
 Not just CP2K.  ABINIT, VASP and Quantum Espresso are built here too, with their own confirmation suites,
 so a second opinion on a number is available without a build first.  **Verified present 2026-09-09** (paths
@@ -391,8 +391,9 @@ checked, not remembered — a path that names a tree rots silently, see the bran
 | **ABINIT** | `~/Code/abinit/build/src/98_main/abinit` | test suite in `~/Code/abinit/tests` |
 | **Quantum Espresso** | `~/Code/q-e/PW/src/pw.x` | test suite in `~/Code/q-e/test-suite` |
 | **VASP** | `~/Code/vasp.6.3.0/vasp.6.3.0/bin/vasp_std` | licensed — do not redistribute inputs/outputs |
+| **OpenMolcas** (added 2026-12-26, molecules only) | `python3 ~/Code/OpenMolcas-build/pymolcas job.input` with `MOLCAS=~/Code/OpenMolcas-build` and `MOLCAS_WORKDIR` set | the reference for GENERATED Coulomb fit sets (GATEWAY `RICD`, `acCD basis` / `aCD basis`, `CDTH`; the set is written to `<job>.RICDLib` in the work dir) and all-electron molecules; no solids, no GTH. SERIAL build, so no `mpirun`; source `~/Code/OpenMolcas` 2a67300, our libxc 7.0.0, ILP64 reference LAPACK. Water examples: `~/Code/openmolcas-runs/H2O` |
 
-⛔ **THEY ARE ALL MPI BUILDS: NEVER RUN ONE DIRECTLY — IT HANGS.**  `./pw.x`, `./abinit`, `cp2k.psmp` invoked
+⛔ **ALL BUT OPENMOLCAS ARE MPI BUILDS: NEVER RUN ONE DIRECTLY — IT HANGS.**  `./pw.x`, `./abinit`, `cp2k.psmp` invoked
 as a bare executable will sit there forever (the OpenMPI singleton-init hang on this box).  **Always
 `mpirun`**, even for one rank; ABINIT additionally needs `--force-mpirun`:
 ```
