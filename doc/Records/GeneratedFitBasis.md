@@ -85,6 +85,19 @@ dE in Ha, then (Cartesian function count, l_max, condition number of the normali
   - **Contraction and exponent variety, on the PP bases.**  There aCD on primitives, still at l ≤ 4, goes from −1.1e-5 to −4.3e-7 (H₂O)
     and −1.0e-5 to −1.9e-7 (CH₄), at about 5× the functions.  The ladder gets there with fewer.
 
+**Against OpenMolcas** (built 2026-12-26; its runs in `~/Code/openmolcas-runs/H2O`, water, cc-pVDZ, RHF, so RI-J and RI-K together; our side
+`~/Code/qchem6-runs/Q2/fitbasis/openmolcas_check.py`).  Both codes agree on the exact energy to 1e-8.  RI error of the aCD set, Ha:
+
+| threshold | 1e-3 | 1e-5 | 1e-6 | 1e-8 |
+|---|---|---|---|---|
+| OpenMolcas aCD | +2.4e-5 | +1.7e-5 | +1.6e-5 | +1.6e-5 |
+| our script's aCD | +1.6e-3 | +2.8e-5 | +2.8e-5 | +2.2e-5 |
+
+- **The floor is confirmed by an independent code**: OpenMolcas's aCD also stops at 1.6e-5, whatever its threshold.
+- **The threshold's meaning is not the same.**  Both reach g on O and d on H, but at one nominal value OpenMolcas keeps a richer set, very
+  visibly at 1e-3.  I did not trace its selection rule.  Our rungs and the bound in §4 use the definition stated there (largest residual
+  of a product of two normalized AOs); do not carry a `CDTH` value over to our τ.
+
 ## 4. ε → τ: the bound, and separately the calibration
 
 **The bound (rigorous, one-centre part only).**  Let P be the Coulomb-metric projector on the fit space, and Δ_μν = ((1−P)μν|(1−P)μν).
