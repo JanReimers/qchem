@@ -247,6 +247,7 @@ public:
                                            const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                            double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override;
     virtual std::vector<size_t> DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const override;
+    virtual DroppedSeries DroppedSeriesBound(SeriesKernel K, const UnitCell& A, double eps) const override;   // rigorous: what S and T drop at a screen
     virtual void EmitLatticeSumReport(const UnitCell& A) const override;             // lattice-sum economy readout
     virtual std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops, const UnitCell& A,
                                                              const rvec3_t& kFrac=rvec3_t(0,0,0)) const override;  // T3 stream fold (§6b)

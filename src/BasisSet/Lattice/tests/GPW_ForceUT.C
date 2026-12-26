@@ -392,7 +392,7 @@ TEST(GPW_Force, OneBlockAskedOnTwoRastersGivesEachRastersLocalPPLong)
     auto block=[&]
     {
         return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol, BasisSet::Gaussian::GpwFallbackRaster{},
-                                         BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
+                                         BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::DensityEps({})),
                                          nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{});
     };
     const auto lA=ladder(6.0), lB=ladder(12.0);
@@ -430,7 +430,7 @@ TEST(GPW_Force, AStoredLocalPPLongMatrixIsSharedByContentAndIsTheOneABlockBuilds
     {
         return std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol,
                                          BasisSet::Gaussian::GpwFallbackRaster{},
-                                         BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::GPWTolerances{}.densityEps),
+                                         BasisSet::Gaussian::MakeLatticeScreener(true, BasisSet::Gaussian::DensityEps({})),
                                          nullptr, BasisSet::Gaussian::CellImages::Periodic, nullptr, BasisSet::Gaussian::GPWTolerances{}, s);
     };
     const auto fit6=FitAt(cell, *mol, 6.0), fit12=FitAt(cell, *mol, 12.0);   // the rasters: each fit carries its ladder (S4c step 3)

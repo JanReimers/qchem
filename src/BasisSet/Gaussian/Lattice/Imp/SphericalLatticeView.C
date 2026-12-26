@@ -473,6 +473,16 @@ public:
             }
         return lv;
     }
+    //! Through T: |dS_sph| <= |T|^T B |T| elementwise, so an element is within (max column 1-norm)^2 of the Cartesian one and the norm within
+    //! ||T||_1 ||T||_inf of the Cartesian norm.
+    virtual DroppedSeries DroppedSeriesBound(SeriesKernel K, const UnitCell& A, double eps) const override
+    {
+        double col=0.0, row=0.0;
+        for (size_t s=0;s<itsT.columns();s++) {double x=0.0; for (size_t c=0;c<itsT.rows();c++)    x+=std::abs(itsT(c,s)); col=std::max(col,x);}
+        for (size_t c=0;c<itsT.rows();c++)    {double x=0.0; for (size_t s=0;s<itsT.columns();s++) x+=std::abs(itsT(c,s)); row=std::max(row,x);}
+        const DroppedSeries b=itsLat->DroppedSeriesBound(K,A,eps);
+        return {.element=col*col*b.element, .norm=col*row*b.norm};
+    }
     virtual void EmitLatticeSumReport(const UnitCell& A) const override {itsLat->EmitLatticeSumReport(A);}
     virtual std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops,
                                                              const UnitCell& A, const rvec3_t& kFrac=rvec3_t(0,0,0)) const override

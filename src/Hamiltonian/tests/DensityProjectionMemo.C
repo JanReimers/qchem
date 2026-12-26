@@ -246,7 +246,7 @@ struct GammaRig
         // per block, so the two would differ at the screen's floor (measured 1e-8 of rho-tilde's max, 2026-12-24) and not only by roundoff.
         // This rig gates the memo's mechanics, so it keeps the finish linear.
         ladder=M::MakeRasterLadder(cell, *mol, {.densityEcut=20.0}, std::make_shared<qcMesh::RasterGridRegistry>());
-        const auto screen=M::MakeLatticeScreener(false, M::GPWTolerances{}.densityEps);
+        const auto screen=M::MakeLatticeScreener(false, M::DensityEps({}));
         const auto gamma=Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0));
         cx=std::make_unique<M::tGPW_IBS<dcmplx>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), gamma, mol, M::GpwFallbackRaster{}, screen, nullptr);
         re=std::make_unique<M::tGPW_IBS<double>>(std::make_shared<BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), gamma, mol, M::GpwFallbackRaster{}, screen, nullptr);

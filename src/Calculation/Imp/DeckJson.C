@@ -172,6 +172,7 @@ static void FromJsonUnfiled(const json& j, BasisSet::Gaussian::GPWTolerances& t)
 {
     Fields f(j,"tolerances");
     f.Get("vlocEps",t.vlocEps); f.Get("localPPRelCutoff",t.localPPRelCutoff); f.Get("relFieldSharp",t.relFieldSharp);
+    // screenEps / densityEps: > 0 STATED; 0 = derived from the target, or kScreenEpsNoTarget
     f.Get("mgridEcuts",t.mgridEcuts); f.Get("screenEps",t.screenEps); f.Get("fieldSharp",t.fieldSharp);
     f.Get("relCutoff",t.relCutoff); f.Get("densityEps",t.densityEps); f.Get("pairRoutingEps",t.pairRoutingEps);
     f.Get("rasterX",t.rasterX); f.Get("vlocRasterX",t.vlocRasterX); f.Get("xcRasterX",t.xcRasterX);
@@ -557,6 +558,8 @@ json ToJson(const RunOptions& o)
     if (o.solid.accuracyCalibration.vlocRoutingEta!=BasisSet::Gaussian::GridCalibration{}.vlocRoutingEta) solid["accuracyCalibration"]["vlocRouting"]=o.solid.accuracyCalibration.vlocRoutingEta;
     if (o.solid.accuracyCalibration.etaTailEnergy!=BasisSet::Gaussian::GridCalibration{}.etaTailEnergy) solid["accuracyCalibration"]["imageTailEnergy"]=o.solid.accuracyCalibration.etaTailEnergy;
     if (o.solid.accuracyCalibration.etaTailMatrix!=BasisSet::Gaussian::GridCalibration{}.etaTailMatrix) solid["accuracyCalibration"]["imageTailMatrix"]=o.solid.accuracyCalibration.etaTailMatrix;
+    if (o.solid.accuracyCalibration.screenEta!=BasisSet::Gaussian::GridCalibration{}.screenEta) solid["accuracyCalibration"]["screens"]=o.solid.accuracyCalibration.screenEta;
+    if (o.solid.accuracyCalibration.screenOverlapShare!=BasisSet::Gaussian::GridCalibration{}.screenOverlapShare) solid["accuracyCalibration"]["screenOverlapShare"]=o.solid.accuracyCalibration.screenOverlapShare;
     if (o.solid.accuracyCalibration.rungGateC!=BasisSet::Gaussian::GridCalibration{}.rungGateC) solid["accuracyCalibration"]["rungGateC"]=o.solid.accuracyCalibration.rungGateC;
     if (o.solid.accuracyCalibration.pairRoutingEtaE.coefficient!=BasisSet::Gaussian::kPairRoutingEtaEnergy.coefficient)
         solid["accuracyCalibration"]["pairRoutingE"]=o.solid.accuracyCalibration.pairRoutingEtaE.coefficient;
@@ -648,7 +651,7 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         const json& cj=j.at("accuracyCalibration");
         bool onlyNonRaster=cj.is_object() && !cj.empty();
         if (cj.is_object()) for (auto it=cj.begin(); it!=cj.end(); ++it)
-            if (it.key()!="vlocRouting" && it.key()!="imageTail" && it.key()!="imageTailEnergy" && it.key()!="imageTailMatrix" && it.key()!="rungGateC" && it.key()!="relCutoffSafety" && it.key()!="samplerEta" && it.key()!="samplerResidualMargin"
+            if (it.key()!="vlocRouting" && it.key()!="screens" && it.key()!="screenOverlapShare" && it.key()!="imageTail" && it.key()!="imageTailEnergy" && it.key()!="imageTailMatrix" && it.key()!="rungGateC" && it.key()!="relCutoffSafety" && it.key()!="samplerEta" && it.key()!="samplerResidualMargin"
                 && it.key()!="pairRoutingE" && it.key()!="pairRoutingH") onlyNonRaster=false;
         const bool etaStated=!onlyNonRaster;
         BasisSet::Gaussian::AccuracyCalibration eta;
@@ -661,6 +664,7 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         c.Get("imageTail",o.solid.accuracyCalibration.etaTailEnergy);   // the alias (the η_tail,E / η_tail,H split, user 2026-12-14)
         c.Get("imageTailEnergy",o.solid.accuracyCalibration.etaTailEnergy);
         c.Get("imageTailMatrix",o.solid.accuracyCalibration.etaTailMatrix);
+        c.Get("screens",o.solid.accuracyCalibration.screenEta); c.Get("screenOverlapShare",o.solid.accuracyCalibration.screenOverlapShare);
         c.Get("rungGateC",o.solid.accuracyCalibration.rungGateC);
         c.Get("relCutoffSafety",o.solid.accuracyCalibration.relCutoffSafety);
         c.Get("samplerEta",o.solid.accuracyCalibration.samplerEta);
@@ -671,6 +675,11 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         if (!(o.solid.accuracyCalibration.pairRoutingEtaE.coefficient>0.0 && o.solid.accuracyCalibration.pairRoutingEtaH.coefficient>0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.pairRoutingE' / 'pairRoutingH' are the pair routing's eta = coefficient x alpha_max^b "
                                      "coefficients (delivered / bound), > 0 (a stated 'solid.tolerances.pairRoutingEps' wins over them)");
+        if (!(o.solid.accuracyCalibration.screenEta>0.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.screens' is the magnitude screens' EMPIRICAL calibration, max|dH_ij| delivered per unit "
+                                     "of screen, > 0 (a stated 'solid.tolerances.screenEps' / 'densityEps' wins over it)");
+        if (!(o.solid.accuracyCalibration.screenOverlapShare>0.0 && o.solid.accuracyCalibration.screenOverlapShare<1.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.screenOverlapShare' is the share of orthoTol the dropped overlap images may reach, in (0, 1)");
         if (!(o.solid.accuracyCalibration.rungGateC>=0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.rungGateC' is the C of the ladder's rung gate, >= 0 (0 = no completion rung)");
         if (!(o.solid.accuracyCalibration.relCutoffSafety>0.0))

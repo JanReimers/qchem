@@ -330,7 +330,7 @@ TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnored)
     { GPWTolerances s; s.pairRoutingEps=1e-9; EXPECT_EQ(PairRoutingEps(s), 1e-9) << "stated wins"; }
     EXPECT_DOUBLE_EQ(SpectralReach(1.0, 0, 1e-7), 2.0*std::log(1e7)) << "the rigorous bound: ecut >= 2 p ln(1/eps)";
     EXPECT_TRUE(t.mgridEcuts.empty());
-    EXPECT_EQ(t.screenEps, 1e-10);  EXPECT_EQ(t.densityEps, 1e-10);  EXPECT_EQ(t.relCutoff, 0.0);
+    EXPECT_EQ(ScreenEps(t), kScreenEpsNoTarget);  EXPECT_EQ(DensityEps(t), kScreenEpsNoTarget);  EXPECT_EQ(t.relCutoff, 0.0);
     EXPECT_NEAR(t.fieldSharp, 2.0/3.0, 1e-15);
     EXPECT_TRUE(t.Describe().empty()) << "defaults print nothing on the banner";
     EXPECT_TRUE(t == GPWTolerances{});
@@ -342,7 +342,7 @@ TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnored)
     // 6a: the old variables are retired and change NOTHING here (no ApplyEnvOverrides exists).  That they are REPORTED with the deck key
     // that replaces them is qchem.Environment's claim, tested beside it in UTCalculation (Environment moved up, qcCommon review 2026-12-22).
     setenv("GPW_SCREEN_EPS","1e-6",1);
-    EXPECT_EQ(GPWTolerances{}.screenEps, 1e-10) << "a retired variable must not reach the typed default";
+    EXPECT_EQ(ScreenEps(GPWTolerances{}), kScreenEpsNoTarget) << "a retired variable must not reach the typed default";
     unsetenv("GPW_SCREEN_EPS");
 }
 
@@ -386,7 +386,7 @@ TEST(GPWTolerances, BindTolerancesThrowsIfChangedAfterCollocationWork)
     const Ladder L=One();
     chmat_t D(p.n);
     for (size_t i=0;i<p.n;i++) for (size_t j=i;j<p.n;j++) D(i,j)=(i==j);
-    const GeometryOnlyScreener screen(loose.densityEps);
+    const GeometryOnlyScreener screen(DensityEps(loose));
     (void)p.lc->CollocateDensity(D, PhaseOf(rvec3_t(0,0,0)), cell, L.N, L.ecut, screen);   // builds the task list
     EXPECT_NO_THROW(bind->BindTolerances(loose));   // equal: no-op
     EXPECT_THROW(bind->BindTolerances(GPWTolerances{}), std::runtime_error);
@@ -565,10 +565,10 @@ void KernelBoundHolds(BasisSetData data, const UnitCell& cell, const char* what)
     const SeriesFixture f=MakeSeries(data, cell);
     ASSERT_NE(f.ev, nullptr) << what;
     const NR& ev=*f.ev;
-    const double eps=ev.Tolerances().screenEps;
-    for (NR::SeriesKernel K : {NR::SeriesKernel::Overlap, NR::SeriesKernel::Kinetic})
+    const double eps=ScreenEps(ev.Tolerances());
+    for (SeriesKernel K : {SeriesKernel::Overlap, SeriesKernel::Kinetic})
     {
-        const char* kn= K==NR::SeriesKernel::Overlap ? "overlap" : "kinetic";
+        const char* kn= K==SeriesKernel::Overlap ? "overlap" : "kinetic";
         double worst=0.0;      // max |K| / bound (must be <= 1)
         double maxOut=0.0;     // max |K| beyond the reach (must be < eps)
         size_t checked=0;
@@ -586,7 +586,7 @@ void KernelBoundHolds(BasisSetData data, const UnitCell& cell, const char* what)
                     if (r>rTest) continue;
                     const auto img=ev.radials[j]->AtCenter(cj+Roff);
                     const BasisSet::PrimitiveStore scratch;   // the image clone's lookups die with the term, as the evaluator's own (S5)
-                    const double k=ev.ns[i]*ev.ns[j]*(K==NR::SeriesKernel::Overlap ? ev.radials[i]->Overlap2C(scratch,img,ev.pols[i],ev.pols[j])
+                    const double k=ev.ns[i]*ev.ns[j]*(K==SeriesKernel::Overlap ? ev.radials[i]->Overlap2C(scratch,img,ev.pols[i],ev.pols[j])
                                                                                     : ev.radials[i]->Grad2   (scratch,img,ev.pols[i],ev.pols[j]));
                     const double b=ev.KernelBound(K,i,j,r);
                     if (std::abs(k)>1e-300) worst=qchem::NanMax(worst,std::abs(k)/b);
@@ -609,7 +609,7 @@ void ScreenedSeriesConverges(BasisSetData data, const UnitCell& cell, const char
     ASSERT_NE(bind, nullptr);
     GPWTolerances tight; tight.screenEps=1e-16;
     bind->BindTolerances(tight);
-    const double eps=prod.ev->Tolerances().screenEps;
+    const double eps=ScreenEps(prod.ev->Tolerances());
     const size_t n=prod.ev->size();
     for (const rvec3_t& k : {rvec3_t(0,0,0), rvec3_t(0.25,0.0,0.125)})
     {
@@ -636,6 +636,79 @@ TEST(LatticeSeries, KernelBoundHolds_MnO)   { KernelBoundHolds(BasisSetData::VAL
 TEST(LatticeSeries, KernelBoundHolds_Water) { KernelBoundHolds(BasisSetData::DZVP, WaterBox(), "water dzvp (contracted)"); }
 TEST(LatticeSeries, ScreenedSeriesConverges_Si)  { ScreenedSeriesConverges(BasisSetData::SIPP_SR, SiCell(), "Si SIPP_SR"); }
 TEST(LatticeSeries, ScreenedSeriesConverges_MnO) { ScreenedSeriesConverges(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), "MnO valence (d LMultiplets)"); }
+
+// THE SUMMED DROP (lane S 2026-12-26; DroppedSeries, the rigorous piece the setup sizes screenEps's overlap check with): at a loose screen the
+// delivered dS and dT against the 1e-16 series are within the summed bound -- each element, and S's infinity norm -- at Gamma, where the
+// dropped images add coherently, and at a general k; and the bound is not vacuous (delivered at least 1% of it at Gamma).
+static void DroppedSeriesBoundHolds(BasisSetData data, const UnitCell& cell, Angular angular, const char* what)
+{
+    auto make=[&](double eps)
+    {
+        std::shared_ptr<BasisSet::Real_BS> b(Factory(data, &cell, Engine::MnD, Angular::Cartesian));
+        auto* bind=dynamic_cast<ToleranceBinding*>(b.get());
+        if (!bind) throw std::logic_error("no builder's door");
+        GPWTolerances t; t.screenEps=eps; bind->BindTolerances(t);
+        return angular==Angular::Spherical ? PG_Spherical::MakeSphericalLatticeView(b) : std::shared_ptr<const BasisSet::Real_BS>(b);
+    };
+    auto lattice=[](const BasisSet::Real_BS& b)
+    { const LatticeSum1E* l=nullptr; for (auto i : b.Iterate<BasisSet::Real_OIBS>()) if ((l=dynamic_cast<const LatticeSum1E*>(i))) break; return l; };
+    const auto exact=make(1e-16);
+    for (const double eps : {1e-9, 1e-6})
+    {
+        const auto loose=make(eps);
+        const LatticeSum1E *a=lattice(*loose), *b=lattice(*exact);
+        ASSERT_TRUE(a && b) << what;
+        const DroppedSeries B=b->DroppedSeriesBound(SeriesKernel::Overlap, cell, eps), BT=b->DroppedSeriesBound(SeriesKernel::Kinetic, cell, eps);
+        EXPECT_EQ(B.norm, a->DroppedSeriesBound(SeriesKernel::Overlap, cell, eps).norm) << "the argument decides, not the bound screen";
+        EXPECT_GE(B.norm, B.element);
+        for (const rvec3_t& k : {rvec3_t(0,0,0), rvec3_t(0.25,0.0,0.125)})
+        {
+            const auto ph=PhaseOf(k);
+            const chmat_t Sa=a->MakeOverlap(ph,cell), Sb=b->MakeOverlap(ph,cell), Ta=a->MakeKinetic(ph,cell), Tb=b->MakeKinetic(ph,cell);
+            double s=0, row=0, t=0;
+            for (size_t i=0;i<Sa.rows();i++)
+            {
+                double r=0;
+                for (size_t j=0;j<Sa.rows();j++)
+                {
+                    const double d=std::abs(dcmplx(Sa(i,j))-dcmplx(Sb(i,j)));
+                    r+=d; s=qchem::NanMax(s,d); t=qchem::NanMax(t, 0.5*std::abs(dcmplx(Ta(i,j))-dcmplx(Tb(i,j))));
+                }
+                row=qchem::NanMax(row,r);
+            }
+            const double roundoff=1e-13;   // the reference's own drop (1e-16 class) and the sums' roundoff, S and T of order 1..100
+            EXPECT_LE(s,   B.element+roundoff) << what << " eps " << eps;
+            EXPECT_LE(row, B.norm   +roundoff) << what << " eps " << eps;
+            EXPECT_LE(t,   BT.element+roundoff) << what << " eps " << eps;
+            if (k==rvec3_t(0,0,0)) EXPECT_GE(s, 0.01*B.element) << what << " eps " << eps << ": the bound is vacuous";
+            std::printf("[DroppedSeries] %s eps %.0e k.x %.2f: dS %.3g / %.3g, norm %.3g / %.3g, dT %.3g / %.3g\n", what, eps, k.x, s, B.element,
+                        row, B.norm, t, BT.element);
+        }
+    }
+}
+TEST(LatticeSeries, DroppedSeriesBoundHolds_Si)           { DroppedSeriesBoundHolds(BasisSetData::SIPP_SR, SiCell(), Angular::Cartesian, "Si SIPP_SR"); }
+TEST(LatticeSeries, DroppedSeriesBoundHolds_MnO)          { DroppedSeriesBoundHolds(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), Angular::Cartesian, "MnO valence"); }
+TEST(LatticeSeries, DroppedSeriesBoundHolds_MnOSpherical) { DroppedSeriesBoundHolds(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), Angular::Spherical, "MnO valence, spherical"); }
+
+// The two pieces and where they meet: the matrix-element screen is the target over the EMPIRICAL calibration; the overlap limit is the target, or the
+// share of orthoTol when that is smaller; the tightening returns a screen that was itself checked, and the start when it already passes.
+TEST(GPWTolerances, TheMagnitudeScreensAreTheTargetOverTheirCalibrationAndTheOverlapCheckTightens)
+{
+    const GridAccuracy a(1e-5, GridCalibration{});
+    EXPECT_DOUBLE_EQ(a.MatrixScreenEps(), 1e-5/a.cal.screenEta);
+    EXPECT_GE(a.cal.screenEta, 3355.0) << "the cover holds the worst measured max|dH|/screen (dense-d beta-MnO2)";
+    EXPECT_EQ(a.ScreenBeforeOverlapCheck(0.0), kScreenEpsNoTarget) << "no stated threshold: never looser than the old floor";
+    EXPECT_EQ(a.ScreenBeforeOverlapCheck(1e-7), a.MatrixScreenEps());
+    EXPECT_DOUBLE_EQ(a.OverlapDropLimit(1e-7), a.cal.screenOverlapShare*1e-7);
+    EXPECT_EQ(a.OverlapDropLimit(1e-2), 1e-5) << "a loose orthoTol does not loosen past the matrix-element target";
+    const auto norm=[](double e){ return 200.0*std::pow(e, 0.97); };
+    EXPECT_EQ(TightenScreenForOverlap(1e-9, 1e-5, norm), 1e-9);
+    const double e=TightenScreenForOverlap(1e-9, 5e-8, norm);
+    EXPECT_LE(norm(e), 5e-8);
+    EXPECT_GE(norm(e), 0.8*5e-8) << "tightened no further than the limit asks";
+    EXPECT_THROW((void)TightenScreenForOverlap(1e-9, 5e-8, [](double){ return 1.0; }), std::runtime_error);
+    EXPECT_THROW((void)TightenScreenForOverlap(1e-9, 0.0, norm), std::invalid_argument);
+}
 
 // THE PRIMITIVE-PAIR LEVEL GATES (lane S 2026-12-07; user ruling that day: "I would think there should be no code path leads to diffuse
 // pairs being cached in the finest grid").  A CONTRACTED LMultiplet pair is a sum of primitive pairs; each is collocated and gathered on the

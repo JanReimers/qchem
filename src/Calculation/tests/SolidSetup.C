@@ -437,6 +437,42 @@ TEST(SolidSetup, ARecipeBindsTheRunsGPWTolerancesAndAPreBuiltBasisCannotTakeOthe
         << "the run asks for tolerances its pre-built basis was not built with";
 }
 
+// THE MAGNITUDE SCREENS follow the accuracy target (policy MagnitudeScreens, lane S 2026-12-26): eps over the empirical calibration for both, screenEps
+// tightened further only where the rigorous overlap check at the run's orthoTol binds; a stated screen wins on its own; without a target, or on a
+// pre-built basis, the no-target value.
+TEST(SolidSetup, TheMagnitudeScreensFollowTheTargetAndTheOverlapCheck)
+{
+    namespace G=BasisSet::Gaussian;
+    UnitCell cell=TwoNa(20.0);
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    const GaussianBasisRecipe recipe{.data=BasisSetData::VALENCE_LOWQ_VA};
+    auto tolerances=[&](const RunOptions& o){ return SolidSetup::Resolve(lat, recipe, o)->recipe->tolerances; };
+    RunOptions o=kNa2; o.accuracy.eps=1e-5; o.orthoTol=1e-3;
+    const double matrix=GridAccuracyOf(o).MatrixScreenEps();
+    const G::GPWTolerances t=tolerances(o);
+    EXPECT_EQ(t.densityEps, matrix); EXPECT_EQ(t.screenEps, matrix);
+    EXPECT_TRUE(t.ScreensDerived());
+    EXPECT_EQ(t.overlapDropLimit, 1e-5); EXPECT_LE(t.overlapDropBound, t.overlapDropLimit);
+
+    RunOptions tight=o; tight.orthoTol=1e-9;   // a threshold the matrix-element screen's overlap drop would cross
+    const G::GPWTolerances b=tolerances(tight);
+    EXPECT_EQ(b.densityEps, matrix) << "the overlap check is screenEps's alone";
+    EXPECT_LT(b.screenEps, matrix);
+    EXPECT_LE(b.overlapDropBound, b.overlapDropLimit); EXPECT_DOUBLE_EQ(b.overlapDropLimit, GridAccuracyOf(tight).OverlapDropLimit(1e-9));
+
+    RunOptions keepsAll=o; keepsAll.orthoTol=0.0;
+    EXPECT_EQ(tolerances(keepsAll).screenEps, G::kScreenEpsNoTarget) << "no orthoTol: never looser than the old floor";
+    EXPECT_EQ(tolerances(keepsAll).densityEps, matrix);
+
+    RunOptions stated=o; stated.solid.tolerances.screenEps=1e-10;
+    EXPECT_EQ(tolerances(stated).screenEps, 1e-10); EXPECT_EQ(tolerances(stated).densityEps, matrix);
+
+    RunOptions none=o; none.accuracy.eps=0.0; none.solid.cutoffFactor=2.0;
+    EXPECT_EQ(G::ScreenEps(tolerances(none)), G::kScreenEpsNoTarget); EXPECT_EQ(G::DensityEps(tolerances(none)), G::kScreenEpsNoTarget);
+    std::shared_ptr<const BasisSet::Real_BS> mol(G::Factory(BasisSetData::VALENCE_LOWQ_VA, &cell));
+    EXPECT_EQ(G::ScreenEps(SolidSetup::Resolve(lat, mol, o)->opts.solid.tolerances), G::kScreenEpsNoTarget) << "a pre-built basis keeps what it was built with";
+}
+
 TEST(SolidSetup, ARecipeChecksTheBasisProvenanceWithNoDeck)
 {
     qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
