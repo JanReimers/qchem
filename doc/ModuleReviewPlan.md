@@ -41,7 +41,8 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
      *"Useful history and insider memos are fine in non-doxygen comments"*: they move to a `//` comment beside the `//!` one.  At the start
      about 2000 of the 23600 `//!` lines in interface units carry a date, a ruling, a lane or a tracker id (a grep, so approximate).
 
-  Keeping the samples from going stale (lane B's PROPOSAL, not yet ruled):
+  Keeping the samples from going stale (lane B's scheme; user 2026-12-26: *"Adopt it"*).  The first library to reach this step, qcCommon,
+  also builds the machinery: the examples target in `allTests`, `EXAMPLE_PATH` in the `Doxyfile`, and the audit with its starting list.
   - A sample is a real source file, `src/<lib>/examples/<Module>.C`, never text typed into a comment.  The module's `//!` block shows it with
     `\snippet <Module>.C use`, so the page always shows the file that compiled (tried on a toy module: the snippet renders).
   - Each library's samples build in `allTests` under `-Werror` and run in the short tier, so an API change breaks the build of the lane that
