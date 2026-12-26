@@ -43,8 +43,8 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
 
   Keeping the samples from going stale (lane B's scheme; user 2026-12-26: *"Adopt it"*).  The first library to reach this step, qcCommon,
   also builds the machinery: the examples target in `allTests`, `EXAMPLE_PATH` in the `Doxyfile`, and the audit with its starting list.
-  Its 16 modules already carry samples (2026-12-23), but typed into `\code` blocks: they become files.  One is already stale: `stl_io`'s
-  calls `qchem::Write` on a vector of pointers, whose printer went with Streamable (bfb27ebde).
+  Its 15 modules already carry samples (2026-12-23), but typed into `\code` blocks: they become files.  One had already gone stale by
+  2026-12-26: `stl_io`'s printed a vector of pointers, whose printer went with Streamable (the module had no importer left and is deleted).
   - A sample is a real source file, `src/<lib>/examples/<Module>.C`, never text typed into a comment.  The module's `//!` block shows it with
     `\snippet <Module>.C use`, so the page always shows the file that compiled (tried on a toy module: the snippet renders).
   - Each library's samples build in `allTests` under `-Werror` and run in the short tier, so an API change breaks the build of the lane that

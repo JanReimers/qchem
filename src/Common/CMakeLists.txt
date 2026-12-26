@@ -12,7 +12,6 @@ target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Iterators.C
     Outcome.C
     FaceMissing.C                         # RequireFace<To>(from, who, context): the checked cross-cast and its typed exception
-    stl_io.C
     Strings.C
     Json.C                                # the ONE owner of nlohmann/json (BlazeCore.C pattern)
     Reporting.C
