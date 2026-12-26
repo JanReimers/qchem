@@ -4,7 +4,7 @@ module;
 module qchem.Strings;
 import std.compat;
 
-void MeasureDisplayWidth(tabulate::Table& t)
+void qchem::MeasureDisplayWidth(tabulate::Table& t)
 {
     t.format().multi_byte_characters(true);
     for (auto& row : t)

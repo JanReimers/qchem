@@ -1,33 +1,20 @@
 // File: Common/Timing.C  The timing ledger: where a run's wall (and CPU) seconds went, by named bucket and phase; and the peak RSS.
-//! \file Common/Timing.C
-//! \brief qchem.Timing: \c Timed, \c Phase, \c AddTime, \c TimingWindow and \c PeakRSS_MB, in namespace \c qchem::report.
+//
+// HISTORY.  Its own module since the Reporting split R2 (doc/ReportingSplitDesign.md; module review of qcCommon step 7 finding 1): about 43
+// files charge the ledger and 7 of 20 report-interface landings were timing-only, yet each rebuilt every report client.  So this
+// interface imports no Reporting; the implementation writes the window's table through Reporting's public face.
 
-//! \brief qchem.Timing: the timing ledger (where a run's wall and CPU seconds went, by named bucket), its windows, and the peak RSS.
+//! \brief qchem.Timing: where a run's wall and CPU seconds went, by named bucket; and its peak memory.
 //! \ingroup qcCommon
+//!
+//! Any code can charge its cost to a named bucket: there is one ledger per process, and no object to pass around.  A window reports the
+//! buckets charged while it was open, most expensive first.
 //!
 //! \anchor Timing_usage
 //! \par Usage
-//! \code
-//! import qchem.Timing;
-//! namespace rpt = qchem::report;
-//! {
-//!     rpt::Timed t("scf: Fock build");            // charges this scope's wall time to the bucket
-//!     BuildFock();
-//! }
-//! rpt::AddTime("setup: grid", seconds);           // or charge a measured time directly
-//! // A driver opens a window; at its end Breakdown() tabulates the buckets charged inside it:
-//! rpt::TimingWindow window("calculation", true,
-//!                          {{"setup:", "SETUP TOTAL (pre-SCF, s)", ""}, {"scf:", "SCF TOTAL (s)", "SCF s/ITERATION"}});
-//! ...
-//! auto table = window.Breakdown(nIterations);     // the buckets, then each group's total and s/iteration
-//! \endcode
-//! The production windows take their groups from the policy layer (\c qchem::policy::RunTimingGroups()).
+//! \include Common/examples/Timing.C
 //!
-//! \par Design
-//! Its own module (the Reporting split R2, doc/ReportingSplitDesign.md; module review of qcCommon step 7 finding 1): about 43 files charge
-//! the ledger and 7 of 20 report-interface landings were timing-only, yet each rebuilt every report client.  The interface imports no
-//! Reporting: a file that only times its work does not rebuild when the report's interface changes.  The implementation writes the
-//! window's table through Reporting's public face.
+//! A calculation's own windows take their groups from the policy layer (\c qchem::policy::RunTimingGroups()).
 export module qchem.Timing;
 import std.compat;
 import qchem.Json;   // nlohmann::ordered_json, TimingWindow::Breakdown's record
@@ -49,19 +36,16 @@ export namespace qchem::report {
 //! counted -- the time is exclusive, so counting them would divide real work by inflated entries.
 void AddTime(const std::string& key, double seconds);
 
-//! \brief RAII stopwatch: charges the scope's EXCLUSIVE wall time -- elapsed MINUS any enclosed Timed scopes --
-//! to \a key on destruction (a thread-less stack tracks nesting).
+//! \brief A stopwatch for one scope: on destruction it charges the scope's EXCLUSIVE wall time to the bucket \a key.
 //!
-//! So the emitted buckets are DISJOINT
-//! and sum to the instrumented wall time: an enclosing phase ("seed + ortho") whose cost is really its
-//! lazy children ("local-PP", "streams") shows only its own residue, and the sorted-by-cost table needs
-//! no indentation to read truthfully.
+//! Exclusive means minus any \c Timed scopes inside it, so the buckets do not overlap and add up to the time that was measured.  An
+//! enclosing phase whose cost is really in the work it calls shows only its own share.
 //!
-//! CPU BESIDE WALL (lane S 2026-12-19, the threading census, OpenWork §4 G9: "a per-phase ledger (wall and CPU per bucket)"): a Timed
-//! opened on the MAIN thread also charges its exclusive PROCESS CPU (std::clock: every thread's CPU while it was open, its children's
-//! subtracted), so cpu / wall is the cores the bucket kept busy: ~1 is a serial phase.  Off the main thread (an outer-loop worker) no CPU
-//! is charged (the main thread's enclosing bucket already holds it).  OpenMP spin-waiting counts as CPU: read it under
-//! OMP_WAIT_POLICY=passive.  Diagnostic only: it changes no number.
+//! \par CPU time beside wall time
+//! A \c Timed opened on the main thread also charges the CPU time of the whole process while it was open, again minus the scopes inside it.
+//! So cpu / wall is the number of cores the bucket kept busy: about 1 is a serial phase.  A \c Timed on a worker thread charges no CPU,
+//! because the main thread's enclosing bucket already holds it.  OpenMP threads that wait by spinning count as CPU: set
+//! OMP_WAIT_POLICY=passive before you read these numbers.
 //!
 //! \ref Timing_usage "Sample"
 class Timed
@@ -78,23 +62,19 @@ private:
 };
 
 
-//! \brief RAII: the SCF PHASE the ledger charges each call to while this scope is open (user 2026-12-05, the molecular cost census:
-//! "identify the top 10 time consumers ... Then we can spot unnecessary (extra) calls that don't make sense").  A bucket's total and
-//! count say how much and how often; the phase says WHO asked (setup, pilot, refresh, fock, energy, mix, residual, ...), which is what
-//! tells a necessary call from an extra one.  Phases NEST and the label is the path ("scf/fock", "pilot/linesearch"); a call charged
-//! with no phase open is "setup".  The caller opens the phase around the work it drives; the buckets underneath need no change.
-//! DIAGNOSTIC ONLY: it changes no number (CLAUDE.md's lighter standard for diagnostics).  The stack is per thread; a thread with none
-//! open (an outer-loop or OpenMP worker) charges the label the driving thread last set, which is exact for a serial run.
+// WHY (user 2026-12-05, the molecular cost census): "identify the top 10 time consumers ... Then we can spot unnecessary (extra) calls that
+// don't make sense".  Diagnostic only (CLAUDE.md's lighter standard for diagnostics).
+//! \brief Names WHO is asking while this scope is open: the phase each charge to the ledger is counted under.
+//!
+//! A bucket's total and call count say how much and how often.  The phase says for whom (setup, fock, energy, mix, ...), which is what
+//! tells a necessary call from an extra one.  Phases nest, and the label is the path: "scf/fock".  A charge with no phase open counts as
+//! "setup".  The caller opens the phase around the work it drives; the buckets underneath need no change.
+//!
+//! The phases are per thread.  A thread that has none open (an OpenMP worker) uses the label the driving thread last set.
 //!
 //! \par Usage
-//! \code
-//! {
-//!     const rpt::Phase phase("mix");           // who is asking; phases nest ("scf/mix")
-//!     const rpt::Timed t("scf: density mix");  // what it costs: charged to this bucket under that phase
-//!     Mix();
-//! }
-//! \endcode
-//! See also \ref Timing_usage "the module's sample".
+//! \snippet Common/examples/Timing.C phase
+//! From \ref Timing_usage "the module's sample".
 class Phase
 {
 public:
@@ -104,34 +84,37 @@ public:
     Phase& operator=(const Phase&) = delete;
 };
 
-//! \brief A TOTAL a \c TimingWindow's table sums: every bucket whose name starts with \a prefix, filed under \a total; and, when
-//! \a perIteration is named and the window is told its iteration count, that total over the count under \a perIteration.
-//! The code that OPENS a window names its groups (the Reporting split R4, doc/ReportingSplitDesign.md: the ledger names no phase of
-//! anybody's run).  A calculation's are the policy layer's \c RunTimingGroups: "setup:" and "scf:".  The bucket WRITERS name their
-//! buckets by that convention; a bucket in no group is still in the table, and in the unbucketed remainder's complement.
+// The code that OPENS a window names its groups (the Reporting split R4, doc/ReportingSplitDesign.md): the ledger names no phase of
+// anybody's run.
+//! \brief A total for a \c TimingWindow's table: the sum of every bucket whose name starts with \a prefix, shown as \a total.
+//!
+//! When \a perIteration is not empty and the window is told its number of iterations, the total divided by that number is shown as
+//! \a perIteration.  A calculation's groups are "setup:" and "scf:".  A bucket in no group is still in the table.
 //!
 //! \ref Timing_usage "Sample"
 struct TimingGroup { std::string prefix, total, perIteration; };
 
-//! \brief ONE RUN'S SHARE of the ledger: the buckets charged since this window opened (or since its last \c Report), never the process's
-//! total (user 2026-11-22: "we used to have exactly this breakdown at end of every run").  The ledger is process-global, so a test, a
-//! session or a GUI that runs several calculations would otherwise read one merged total; a window snapshots it at open and reports
-//! the DIFFERENCE, so windows nest and overlap freely and nothing clears the ledger under another reader.
+// WHY (user 2026-11-22: "we used to have exactly this breakdown at end of every run").  The ledger is process-global, so a test, a session or
+// a GUI that runs several calculations would otherwise read one merged total.  The console table is printed ALWAYS, because a facade run
+// driven from a test or a session has no report run open, and the breakdown went missing exactly there.  The record keeps the first call
+// apart from the rest because an AVERAGE hides a first build behind memo hits, as it hid the LiCoO₂ local PP's one build behind
+// "[x2, 1048 s/call]" on 2026-12-05.
+//! \brief One run's share of the ledger: the buckets charged since this window opened, or since its last \c Report.
 //!
-//! WHO OPENS ONE.  Every \c Calculation holds one from its construction and reports at the end of each \c Converge -- unless a DRIVER
-//! window is open around it: a geometry point (\c SolidSession / \c MoleculeSession \c ConvergeAt: build + SCF + forces + stress), a
-//! geometry run's total, a deck run.  The driver's report then covers the calculation's, and the point is not printed twice.
+//! The ledger belongs to the whole process and is never cleared.  A window remembers it at open and reports the difference, so windows can
+//! nest and overlap.
 //!
-//! WHERE IT GOES (the report rules: the caller sets the context, the callee writes one level in).  \c Report writes the table
-//! cursor-relative as \a key when a run is open, so a point's breakdown sits in the row its caller opened; and it prints the table on
-//! the console ALWAYS, headed "[timing] <label>", because a facade run driven from a test or a session has no report run open and was
-//! silent (the breakdown went missing exactly there).  Rows: the buckets by cost, each KEYED BY ITS NAME with {seconds, calls, perCall} (the console
-//! label adds \c [xN, first F s, rest R s/call] when a bucket fired more than once, and the calls per phase when more than one phase
-//! asked; the record adds {first, restPerCall, min, max} and {phases: {label: {calls, seconds}}}: an AVERAGE hides a first build behind
-//! memo hits, as it hid the LiCoO₂ local PP's one build behind "[x2, 1048 s/call]" on 2026-12-05), peak RSS, each \c TimingGroup's total (the
-//! policy layer's: SETUP TOTAL of the "setup:" buckets, SCF TOTAL of the "scf:" ones) and its per-iteration share when \a nIterations > 0, the window's
-//! WALL and the UNBUCKETED remainder (wall minus every bucket: what nothing names).  Bucket seconds are wall seconds of the charging
-//! thread; a bucket filled by outer-loop workers sums THREAD-seconds (see the ledger note), so the remainder can be negative there.
+//! \par Who opens one
+//! Every \c Calculation holds a window and reports at the end of each \c Converge, unless a DRIVER window is open around it: a point of a
+//! geometry series, a whole geometry run, a deck run.  The driver's report then covers the calculation, and nothing is printed twice.
+//!
+//! \par What the table holds
+//!   - The buckets by cost, each with its seconds, its number of calls and its seconds per call.  A bucket called more than once also
+//!     shows its first call apart from the rest, and the calls per phase when more than one phase asked.
+//!   - The peak memory.
+//!   - Each \c TimingGroup's total, and its share per iteration.
+//!   - The window's wall time, and the part of it no bucket covers.  A bucket filled by worker threads adds up THREAD seconds, so that
+//!     remainder can be negative.
 //!
 //! \ref Timing_usage "Sample"
 class TimingWindow
@@ -145,10 +128,11 @@ public:
     TimingWindow(const TimingWindow&)            = delete;
     TimingWindow& operator=(const TimingWindow&) = delete;
     //! The buckets charged since the window opened (or since the last \c Report / \c Restart), as the table described above.
-    //! \param nIterations  SCF iterations in the window.  >0 adds each group's per-iteration share (SCF s/ITERATION beside the SETUP total).  ⚠ WHY BOTH ARE MANDATORY FOR PERF
-    //! WORK (user, 2026-09-07): *"for performance work we always need to report pre-SCF startup time and then average seconds/iteration so
-    //! that #iterations does not muck up the interpretation."*  MEASURED CASE: on the Si supercell ladder the 8-atom rung came out FASTER
-    //! than the 4-atom one (3.57 s against 6.09 s) purely because it converged in 8 iterations against 12.
+    // WHY BOTH NUMBERS (user, 2026-09-07): "for performance work we always need to report pre-SCF startup time and then average
+    // seconds/iteration so that #iterations does not muck up the interpretation."  MEASURED CASE: on the Si supercell ladder the 8-atom
+    // rung came out FASTER than the 4-atom one (3.57 s against 6.09 s) purely because it converged in 8 iterations against 12.
+    //! \param nIterations  SCF iterations in the window.  Above 0 it adds each group's share per iteration.  Compare two runs by their setup
+    //! time and their seconds per iteration, never by their totals: a run can look faster only because it took fewer iterations.
     nlohmann::ordered_json Breakdown(size_t nIterations=0) const;   // = report::json (qchem.Reporting's alias)
     //! Write \c Breakdown as \a key at the cursor (when a run is open) and on the console, headed by \a label (the window's own when
     //! empty: a calculation knows its name only after it is built); then restart the window.
@@ -168,13 +152,8 @@ private:
     long long                     itsT0;      //!< steady_clock ns at open (or at the last Report / Restart)
 };
 
-//! \brief PEAK resident set size of this process, in MB (Linux \c VmHWM: the high-water mark, not the
-//! instantaneous \c VmRSS).  0 when unavailable.
-//!
-//! The HIGH-WATER mark is the number that matters for the CP2K comparison and for whether a cell fits the
-//! box at all: an instantaneous reading taken after the streams are released, or between two peaks, tells
-//! you nothing about what the run actually demanded (doc/OpenWork.md Step 1 — RAM is half that table, and
-//! neither code was reporting it).
+//! \brief The most memory this process has held so far, in MB (Linux \c VmHWM, the high-water mark of its resident memory).  0 when
+//! unavailable.  This, not the memory held now, says whether a run fits a machine.
 double PeakRSS_MB();
 
 } // export namespace qchem::report

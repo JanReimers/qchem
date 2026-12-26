@@ -238,6 +238,9 @@ add_test(NAME InternalReexportAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-
 # library>`, read from the CMake FILE_SET lists (LibraryGroupAudit), and src/Libraries.dot is the CMake link graph, reduced (LibraryGraphCurrent).
 add_test(NAME LibraryGroupAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/library-groups ${PROJECT_SOURCE_DIR})
 add_test(NAME LibraryGraphCurrent COMMAND ${PROJECT_SOURCE_DIR}/scripts/library-graph ${PROJECT_SOURCE_DIR} --check)
+# A public module's Doxygen page shows a sample that is compiled and run (qchem_add_examples), and holds no project history.  The modules without a sample
+# yet are listed in scripts/doc-samples.todo, which only shrinks (user 2026-12-26; doc/ModuleReviewPlan.md, step Docs).
+add_test(NAME DocSampleAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-doc-samples ${PROJECT_SOURCE_DIR})
 # The tier-1 abstract hubs are PROTECTED faces (V-INTERFACE-TIERS step 3): each one's exported declarations and re-exports against
 # the checked-in snapshot; a change fails until the snapshot is regenerated (--update) in a commit citing the design ruling.
 add_test(NAME HubInterfaceAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-hub-interfaces ${PROJECT_SOURCE_DIR}/src
@@ -425,6 +428,21 @@ function(qchem_discover_tests target)
             DISCOVERY_EXTRA_ARGS --gtest_output=
             PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;nightly\;knownRed\;periodicAndNightly" TIMEOUT 14400 ${_sig})
     endif()
+endfunction()
+# THE DOCUMENTATION SAMPLES (doc/ModuleReviewPlan.md, step Docs; user 2026-12-26: "Adopt it").  src/<dir>/examples/<name>.C is a complete program, shown on
+# its module's Doxygen page by \include, so the page always shows a file that compiled.  Each one checks its own result and returns non-zero when it is
+# wrong: ctest runs it as Example.<library>.<name>, in the short tier.  allTests builds them all, through allExamples.
+add_custom_target(allExamples COMMENT "Build all documentation samples")
+function(qchem_add_examples library)
+    foreach(name IN LISTS ARGN)
+        set(exe EX_${library}_${name})
+        add_executable(${exe} ${name}.C)
+        set_property(TARGET ${exe} PROPERTY CXX_STANDARD 23)
+        target_link_libraries(${exe} PRIVATE ${library})
+        target_compile_options(${exe} PRIVATE $<$<CONFIG:Release>:-O1>)   # as the test executables' own TUs
+        add_test(NAME Example.${library}.${name} COMMAND ${exe})
+        add_dependencies(allExamples ${exe})
+    endforeach()
 endfunction()
 # THE SOURCE DEPENDENCIES: one pin table (cmake/Dependencies.cmake, doc/SharedDependenciesPlan.md); the submodules were retired in step 3 (2026-12-01).
 include(${PROJECT_SOURCE_DIR}/cmake/Dependencies.cmake)
@@ -760,7 +778,7 @@ endif()
 add_custom_target(allTests
     COMMENT "Build all unit test executables"
 )
-add_dependencies(allTests allApps allBenches ITMain UTAD UTCommon UTMath UTState UTOptimize UTCalculation UTHamiltonian UTChargeDensity UTDensityMixing UTPseudopotential UTMesh UTStructure UTSymmetry UTElConfig UTRadial_BS UTGaussian_BS UTLattice_BS UTLASolver UTSCFAccelerator UTSCFIterator UTResponse UTWaveFunction)   # add_dependencies, not DEPENDS: the executable audit below reads it
+add_dependencies(allTests allApps allBenches allExamples ITMain UTAD UTCommon UTMath UTState UTOptimize UTCalculation UTHamiltonian UTChargeDensity UTDensityMixing UTPseudopotential UTMesh UTStructure UTSymmetry UTElConfig UTRadial_BS UTGaussian_BS UTLattice_BS UTLASolver UTSCFAccelerator UTSCFIterator UTResponse UTWaveFunction)   # add_dependencies, not DEPENDS: the executable audit below reads it
 if(QCHEM_DFTD3_FOUND)
     add_dependencies(allTests Dftd3Smoke)
 endif()

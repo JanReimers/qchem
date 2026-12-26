@@ -41,3 +41,4 @@ target_include_directories(qcCommon PRIVATE
 target_link_libraries(qcCommon PRIVATE openblas)
 
 add_subdirectory(tests)
+add_subdirectory(examples)
