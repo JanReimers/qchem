@@ -1159,6 +1159,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         // graph, iterate (IterateGraph: the policy rows and the stage's symmetry health), and its OWN result in its round's row.  The run's
         // count is the stage the pilot started from plus the rounds (RunStage's CountPilotIterations), so the stage's shares are put back.
         const SCFIterationShares stage=IterationShares();
+        StartPilotRound();
         (void)IterateStage(params, SCFStageKind::Carried);
         RestoreIterationShares(stage);
         itsPilotCost.reconvergeIterations+=Iterator()->GetIterationCount();
