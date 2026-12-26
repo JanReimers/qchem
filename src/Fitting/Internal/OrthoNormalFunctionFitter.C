@@ -117,9 +117,6 @@ public:
     virtual double  operator()(const rvec3_t& r) const override {return FieldEval().EvalField(itsMap, r);}
     virtual rvec3_t Gradient  (const rvec3_t& r) const override {return FieldEval().EvalFieldGradient(itsMap, r);}
 
-    virtual std::ostream& Write(std::ostream& os) const override
-        {return os << "OrthoNormalScalarFitter (orthonormal {G}: the projection IS the fit)" << std::endl;}
-
 private:
     //! The fit basis's RASTER TRANSFORMS -- the FFT half, which only a raster-backed basis can answer.
     const BasisSet::G_RasterTransform& FitRaster() const

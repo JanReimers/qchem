@@ -125,8 +125,8 @@ report entries (my recommendation), or do the removal only?"): *"Yes, add both"*
 - `structure`: `qchem.Structure.Report` (`ReportStructure`), one level in to the section `Calculation::ReportRunStructure` opens in the build run, before the basis.
   `netCharge` is the ion the user stated: the core charge a pseudopotential run adds to an atom's or molecule's sites is taken off again.  A cell's
   sites state no charge, so a solid's read 0.
-- Left out on purpose: libxc's thresholds and the k weights (not asked for; no row reads them).  `FunctionFitter::Write` STAYS: it is on a hub and was not among
-  the five named to the user (OOD row V-FITTER-WRITE).  `stl_io` keeps its container printer (user 2026-12-22, "I agree just leave it for now") and loses
+- Left out on purpose: libxc's thresholds and the k weights (not asked for; no row reads them).  `FunctionFitter::Write` was left too, on
+  a hub not among the five named to the user; it went on 2026-12-26 (75d3b5de4, user "Yes, remove it").  `stl_io` keeps its container printer (user 2026-12-22, "I agree just leave it for now") and loses
   the one for vectors of pointers; nothing imports it now.
 
 **How it was read.**  In a throwaway copy of main 7faa9da58, `Streamable`'s `operator<<` was marked `[[deprecated]]` and everything built (libraries, tests,
