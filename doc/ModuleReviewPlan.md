@@ -86,7 +86,7 @@ any order; a library is reviewed only after everything it links.
 
 | library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Threads | 6 Face | Docs | 8b | record |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | → | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | → | · | ModuleReview_qcCommon.md |
+| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | → | · | ModuleReview_qcCommon.md |
 | qcMath | ✓ | ✓ | ✓ | ✓ | · | · | · | · | → | · | · | · | · | · | · | ModuleReview_qcMath.md |
 | qcAD | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
