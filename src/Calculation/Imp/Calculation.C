@@ -285,10 +285,10 @@ SCFIterator::SeedRole CalculationImp::StartIterator(SCFIterator::SeedRole role, 
 std::unique_ptr<SCFAccelerators::SCFAccelerator> CalculationImp::MakeGraphAccelerator(SCFAccelerators::AcceleratorParams params,
                                                                                      const AcceleratorOptions& asked)
 {
-    const bool restored=itsStartRestored;
+    const bool restored=itsStart==StageStart::Restored;   // a pilot round takes no history
     // The saved history is judged FIRST, on its own merits; the stage's direction follows the answer (user ruling 2026-12-24).
     const auto kept=restored ? KeepStartHistory(asked, AskedAccelerator(), itsStartHistoryIn.kT) : std::nullopt;
-    ChooseStageGDMDirection(params, restored ? StageStart::Restored : StageStart::Fresh, kept.has_value(), asked, AskedAccelerator());   // before ConsumeGDMStart: it reads the restore bit
+    ChooseStageGDMDirection(params, itsStart, kept.has_value(), asked, AskedAccelerator());   // before ConsumeGDMStart: it reads the restore bit
     ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the start rule
     std::unique_ptr<SCFAccelerators::SCFAccelerator> a;
     {
@@ -1159,7 +1159,7 @@ void CalculationImp::ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams&
         ? "a cold stage descends far, where L-BFGS x Joint saves iterations (short tier on main 635f2dd9b: 24 tests fewer, 5 more, summed "
           "1008 -> 771; panel 33/33); user ruling 2026-12-23, option (c)"
         : pilotRound
-        ? "the pilot changed the grids, so H moved and the stage re-converges: on ten kT = 0 solids L-BFGS without history took fewer "
+        ? "the pilot changed the grids, so H moved and the stage re-converges.  Measured on solids only: on ten at kT = 0 L-BFGS without history took fewer "
           "iterations than PR-CG on three (O2 triplet 159 -> 14, LiCoO2 PBE+U Gamma 32 -> 24, Si k222 15 -> 10), as many on seven, more on "
           "none (single rounds: 9 fewer, 8 equal, 3 more by 1-2); user ruling 2026-12-26, \"Yes, L-BFGS\""
         : historyKept
@@ -1178,7 +1178,7 @@ void CalculationImp::ArmStart(bool exact, bool sameGeometry, double kT, SCFAccel
 {
     itsStartExact=exact;
     itsStartSameGeometry=sameGeometry;
-    itsStartRestored=true;
+    itsStart=StageStart::Restored;
     itsStartOnGDM=RestoredStartOnGDM(sameGeometry, kT) && t==SCFAccelerators::Type::Ladder;   // the rung is a Ladder's: another accelerator has none
 }
 
