@@ -1,0 +1,159 @@
+# RECORD: Coulomb fit bases generated from the orbital basis, AutoAux against atomic Cholesky (lane H, 2026-12-26)
+
+Step (2) of the OpenWork §3 row "The Gaussian RI-J fit misses ε".  A measurement and one recommendation; **no qchem code changed**.
+Instrument: `scripts/generated_fitbasis.py` (PySCF 2.14 integrals; logs, JSON and densities in `~/Code/qchem6-runs/Q2/fitbasis/`).
+Papers (`~/Code/reprints/AutoAux/`, cited, never copied here): Stoychev 2017 (AutoAux), Aquilante 2009 (aCD, acCD), Lehtola 2021 (pCD).
+
+## 1. Recommendation
+
+**Build the fit ladder from the atomic Cholesky (aCD) of the orbital products, and add polarization shells of rising l on top.  Do not use
+AutoAux.**  The two axes do two different jobs, and neither alone reaches ε = 1e-6:
+
+- **τ (Cholesky threshold)** controls the one-centre part of ρ.  Rungs are nested, so the error falls monotonically, and a bound exists (§4).
+- **l (polarization)** controls the two-centre part.  No set made from one-centre products spans it, whatever τ is: aCD stops at 3e-6 to
+  6e-5 Ha (§3).
+
+One ladder of five nested rungs, the same for all six molecules (function counts are Cartesian):
+
+| rung | τ, added l | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
+|---|---|---|---|---|---|---|---|
+| r1 | 1e-3 | −4.3e-4 (70) | −7.9e-5 (93) | −2.1e-5 (120) | −1.1e-3 (452) | −3.2e-4 (457) | −2.2e-3 (565) |
+| r2 | 1e-4 | −7.9e-5 (71) | −1.3e-5 (100) | −1.4e-5 (127) | −3.1e-4 (487) | −1.1e-5 (487) | −3.3e-4 (603) |
+| r3 | 1e-5, l ≤ 2 | −2.4e-6 (162) | −7.4e-6 (151) | −7.7e-6 (224) | −1.4e-5 (575) | −8.2e-6 (527) | −1.1e-4 (699) |
+| r4 | 1e-6, l ≤ 4 | −4.1e-7 (392) | −4.6e-7 (421) | −1.3e-7 (717) | −1.2e-5 (777) | −6.2e-7 (1035) | −1.4e-5 (888) |
+| r5 | 1e-7, l ≤ 6 | −6.2e-8 (626) | −9.4e-8 (728) | −5.0e-8 (1200) | −6.9e-7 (1142) | −6.7e-8 (1660) | −1.6e-6 (1312) |
+
+- **ε = 1e-5** is met at r3 by four molecules and at r5 by SF₆ and TeF₆ AE.  **ε = 1e-6** is met at r4 by four, at r5 by SF₆, and is just
+  missed by TeF₆ AE (1.6e-6).
+- The ladder is OURS, not from a paper: the rung positions, and the polarization step's two constants (exponents up to 40× the smallest,
+  normalized residual above 0.1), were chosen on the four smaller molecules.  Treat them as calibrations to re-measure.
+
+**Three things must exist before it can work in qchem** (none is a hub change as far as I can see):
+
+1. **Fit functions above f.**  Today's limit is l = 3 (§5).  With it, SF₆ stops at 2.6e-4 and TeF₆ AE at 6.1e-5, worse than useful.
+   l = 4 is enough for ε = 1e-5 except on SF₆ (1.2e-5); r5 needs l = 6.
+2. **A rank-revealing solve of the metric.**  Condition numbers reach 1e10-1e13 routinely and 1e15-1e19 at r4-r5 on the PP bases (§3).
+3. **A sharper error measure for the pilot to climb on.**  `CoulombFitResidual` is not good enough at 1e-5 (§6).
+
+## 2. What was measured
+
+- **Error**: E_RI − E_H(exact), Coulomb metric, unconstrained, at one fixed density.  It equals −½(Δρ|Δρ), so it is ≤ 0, and it can only
+  shrink when functions are added to a set.  Hence nested rungs are monotone by theorem, others only by luck.
+- **Molecules**: the Q2 decks' structures and bases (`dzvp` AE, `dzvp_molopt_sr_gth` PP).  H₂O AE uses OUR converged D; the others a PySCF LDA D.
+- **References**: A2_coul (A1_coul for TeF₆, as A2 has no Te) and def2-universal-jkfit.  The latter's Te set belongs to a 28-electron ECP
+  and has no core functions, so its TeF₆ AE number is not a fair reference and is left out.
+- **Checks**: A2 on H₂O AE gives −9.40e-5 (step 1's number); our AutoAux equals PySCF's at the paper's settings; E_H matches our Q2 exact
+  runs to 2e-5 on H₂O and CH₄ PP, and TeF₆ PP's total energy to 3.3 mHa (its SCF is spherical, ours Cartesian).
+
+## 3. The sets compared
+
+dE in Ha, then (Cartesian function count, l_max, condition number of the normalized metric).
+
+| set | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
+|---|---|---|---|---|---|---|
+| A2 / A1 | −9.4e-5 (70, 2, 4e5) | −1.2e-4 (70, 2, 4e5) | −3.6e-4 (96, 2, 5e5) | −1.8e-3 (309, 2, 6e6) | −1.1e-3 (259, 2, 2e5) | −9.8e-3 (259, 2, 2e5) |
+| jkfit | −2.7e-5 (133, 4, 2e11) | −1.6e-5 (133, 4, 2e11) | −1.9e-5 (169, 4, 3e13) | −1.0e-4 (713, 4, 2e15) | −3.5e-6 (867, 5, 1e19) | not fair |
+| **AutoAux**, paper | −2.5e-4 (145, 3, 6e12) | −2.8e-5 (262, 3, 8e12) | −3.0e-5 (382, 3, 1e13) | −2.6e-4 (949, 3, 4e13) | −2.9e-5 (705, 4, 3e14) | −1.1e-5 (1264, 4, 1e19) |
+| ln β × 0.75 | −2.4e-4 (195) | −5.1e-5 (322) | −5.3e-5 (468) | −2.4e-4 (1264) | −1.0e-5 (901) | −1.1e-5 (1683) |
+| ln β × 0.5 | −2.3e-4 (268) | −3.1e-5 (449) | −2.9e-5 (651) | −2.2e-4 (1748) | −9.1e-6 (1220) | −5.9e-6 (2363) |
+| ln β × 0.35 | −2.3e-4 (374) | −2.1e-5 (610) | −2.4e-5 (877) | −1.9e-4 (2460) | −6.5e-6 (1707) | −5.2e-6 (3325) |
+| ln β × 0.5, primitives, l+2 | −3.2e-7 (820, 5) | −1.5e-9 (2135, 5) | −1.7e-9 (3309, 5) | −4.2e-6 (3536, 5) | −2.2e-9 (4862, 6) | −3.0e-8 (5025, 6) |
+| **aCD** 1e-2 | −6.7e-4 (59, 4, 1e4) | −1.6e-4 (90, 4, 4e5) | −1.7e-4 (113, 4, 5e5) | −2.5e-3 (378, 4, 3e5) | −1.8e-2 (371, 4, 4e6) | −1.2e-1 (448, 4, 3e6) |
+| aCD 1e-3 | −4.3e-4 (70, 4, 7e4) | −7.9e-5 (93, 4, 5e5) | −2.1e-5 (120, 4, 5e5) | −1.1e-3 (452, 4, 8e5) | −3.2e-4 (457, 4, 4e7) | −2.2e-3 (565, 4, 3e8) |
+| aCD 1e-4 | −7.9e-5 (71, 4, 1e5) | −1.3e-5 (100, 4, 9e5) | −1.4e-5 (127, 4, 3e7) | −3.1e-4 (487, 4, 3e8) | −1.1e-5 (487, 4, 2e8) | −3.3e-4 (603, 4, 2e10) |
+| aCD 1e-5 | −5.9e-5 (84, 4, 6e8) | −1.1e-5 (103, 4, 2e6) | −1.0e-5 (137, 4, 6e7) | −1.4e-5 (575, 4, 6e9) | −8.2e-6 (527, 4, 2e8) | −1.1e-4 (699, 4, 3e10) |
+| aCD 1e-6 | −5.8e-5 (94, 4, 1e9) | −1.1e-5 (103, 4, 2e6) | −1.0e-5 (140, 4, 6e7) | −1.3e-5 (647, 4, 1e10) | −7.9e-6 (545, 4, 2e8) | −1.5e-5 (768, 4, 4e10) |
+| aCD 1e-8 | −5.7e-5 (100, 4, 1e9) | −1.1e-5 (109, 4, 1e8) | −1.0e-5 (140, 4, 6e7) | −1.2e-5 (691, 4, 2e10) | −6.7e-6 (560, 4, 6e10) | −3.0e-6 (911, 4, 1e15) |
+| acCD 1e-5 | −5.9e-5 (84) | −1.1e-5 (103) | −1.0e-5 (137) | −1.4e-5 (575) | −8.1e-6 (527) | −9.2e-5 (699) |
+| pCD 1e-5 | −4.6e-5 (230) | −3.5e-7 (713) | −1.9e-7 (966) | −9.4e-6 (1551) | −1.6e-7 (2439) | −5.1e-7 (2010) |
+| aCD on primitives, 1e-6 | −4.6e-5 (181) | −4.3e-7 (576) | −1.9e-7 (775) | −1.1e-5 (1196) | −2.2e-6 (1787) | not run |
+| ladder r4 (cond.) | 3e10 | 8e12 | 2e15 | 1e10 | 2e11 | 4e10 |
+| ladder r5 (cond.) | 2e12 | 1e19 | 2e19 | 5e10 | 2e13 | 7e11 |
+
+(A condition number near 1e19 only means "singular in double precision"; directions below 1e-13 relative were dropped in the solve.)
+
+- **AutoAux has no ε knob, and is not a ladder.**  Its one natural knob, the density of the even-tempered progression, is not nested: on
+  both small PP molecules a denser set is WORSE (−2.8e-5 → −5.1e-5; −3.0e-5 → −5.3e-5).  It barely moves H₂O AE and SF₆, because their
+  floor is AutoAux's l cut.  Only primitives plus two more l get past the floor (below 1e-6, SF₆ 4.2e-6), at 5-20× aCD's function count.
+- **aCD is a ladder**: monotone on every molecule over six decades.  It matches or beats jkfit's error with fewer functions on H₂O PP,
+  CH₄ and SF₆; it does not on H₂O AE and TeF₆ PP.
+- **acCD changes nothing but the contraction.**  Same sets, same errors to within 30%.  On these segmented bases it does not even save
+  primitives (TeF₆ AE at 1e-5: 430 distinct contraction entries for aCD, 1079 for acCD), so it is not worth its extra code here.
+- **What sets the floor?**
+  - **The l cut, mainly, on the all-electron bases.**  Uncontracting leaves H₂O AE at −4.6e-5 and SF₆ at −1.1e-5; adding l removes it.
+    H in `dzvp` has only s functions, so its one-centre products hold no p or d at all.  S needs l = 6 for 1e-6.
+  - **Contraction and exponent variety, on the PP bases.**  There aCD on primitives, still at l ≤ 4, goes from −1.1e-5 to −4.3e-7 (H₂O)
+    and −1.0e-5 to −1.9e-7 (CH₄), at about 5× the functions.  The ladder gets there with fewer.
+
+## 4. ε → τ: the bound, and separately the calibration
+
+**The bound (rigorous, one-centre part only).**  Let P be the Coulomb-metric projector on the fit space, and Δ_μν = ((1−P)μν|(1−P)μν).
+Pivoted Cholesky stops when the largest residual diagonal is ≤ τ, so Δ_μν ≤ τ for every product of two normalized AOs on one atom.
+Fit functions on the other atoms can only lower Δ_μν.  With ρ₁ = Σ D_μν μν over one-centre pairs, the triangle inequality in the Coulomb norm gives
+
+    ‖(1−P)ρ₁‖ ≤ Σ |D_μν| √Δ_μν                                      (1)
+    δE₁ = ½‖(1−P)ρ₁‖² ≤ ½ S₁² τ,   S₁ = Σ_one-centre |D_μν|          (2)     hence  τ(ε) = 2ε / S₁²
+    δE₁ ≤ ½ (Σ |D_μν| √Δ_μν)²      with the Cholesky's own Δ_μν      (3)     sharper: needs D, not only S₁
+
+For the whole density, √δE ≤ √δE₁ + √δE₂.  **δE₂ has no such bound**: the atomic Cholesky never sees a two-centre product (Aquilante 2009
+says the same).
+
+**The calibration (empirical), η = delivered δE₁ / bound**, over τ = 1e-2 … 1e-7 (33 points; errors under 1e-10 left out as roundoff):
+
+| | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
+|---|---|---|---|---|---|---|
+| S₁ | 13.8 | 9.1 | 6.4 | 98.5 | 57.4 | 222.1 |
+| η(2), τ = 1e-3 | 2.5e-3 | 3.3e-3 | 2.2e-5 | 2.2e-4 | 1.9e-4 | 8.1e-5 |
+| η(2), τ = 1e-5 | 3.0e-4 | 1.6e-5 | < 1e-9 | 2.1e-5 | 9.5e-5 | 4.2e-4 |
+| η(2), τ = 1e-7 | 4.0e-4 | 1.4e-3 | < 1e-8 | 6.4e-5 | 4.8e-3 | 7.7e-5 |
+
+- **η(2)**: largest 4.8e-3, geometric mean 1.7e-4, spread a factor 6 either way (0.79 in log10).
+- **η(3)**: largest 1.0 (H₂O PP, where one pair carries the whole residual), geometric mean 1.8e-2, spread a factor 8.  **So (3) cannot be calibrated down.**
+- **The map**: τ(ε) = 2ε / (η S₁²) with η = 5e-3, the largest seen.  At ε = 1e-5 that is 2e-5 (H₂O AE), 4e-7 (SF₆), 1e-6 (TeF₆ PP), 8e-8 (TeF₆ AE).
+  Uncalibrated it is 200× smaller.  With this spread the map is good for choosing the pilot's STARTING rung, not for certifying the answer.
+
+## 5. What l do our integrals support?
+
+**Fit functions up to f (Cartesian degree 3).**  Read from the source, not tested beyond it:
+
+- `Hermite1` holds a fixed table, `#define LMAX 3` (`PG_Cart_MnD/Internal/Hermite.C`), and its constructor throws above that.  Both the
+  2-centre and the 3-centre Coulomb integrals go through it for the fit function.
+- Nothing else on that path is that tight: the Boys table serves a total L of 16, and the other Hermite tables are sized per call.  So
+  g and higher looks like a change of one constant plus tests, with d orbitals needing at most 2 + 2 + 6 = 10.
+- The libcint evaluator has the integrals, but the Coulomb fit route refuses that engine today.
+- An orbital basis with d needs degree-4 products (d·d); one with f would need 6.
+
+Our own ladder cut to l ≤ 3 and l ≤ 4, at r5:
+
+| | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
+|---|---|---|---|---|---|---|
+| l ≤ 3 (today) | −2.0e-6 | −4.3e-6 | −3.8e-6 | −2.6e-4 | −2.9e-5 | −6.1e-5 |
+| l ≤ 4 | −4.0e-7 | −4.5e-7 | −1.3e-7 | −1.2e-5 | −5.4e-7 | −3.3e-6 |
+
+## 6. The pilot cannot yet certify a rung
+
+Lane S's design has the pilot climb the ladder on the `CoulombFitResidual` measure (J on the δ mesh minus J of the fit).  Against the exact
+fixed-D error in the Q2 logs, that measure is off by more than the target:
+
+| fixed-D error of the A2 / A1 fit, Ha | H₂O AE | H₂O PP | CH₄ PP | SF₆ AE | TeF₆ PP | TeF₆ AE |
+|---|---|---|---|---|---|---|
+| exact audit | 9.5e-5 | 1.20e-4 | 3.63e-4 | 2.92e-3 | 1.22e-3 | 9.97e-3 |
+| `CoulombFitResidual`, ε 1e-5 runs | 1.26e-4 | 1.37e-4 | 3.66e-4 | 4.25e-3 | 1.77e-3 | 1.01e-2 |
+| same, ε 1e-6 runs | 1.26e-4 | 1.37e-4 | 3.66e-4 | 2.89e-3 | 1.40e-3 | 1.01e-2 |
+
+It mostly over-reads (by 3e-6 to 1.3e-3), so the pilot would keep climbing past the target; on SF₆ at 1e-6 it reads slightly LOW.  It is fine for its present job, a warning
+about millihartree misses.  The step between two rungs is not a safe substitute: on SF₆ r3 → r4 moves 1.8e-6 while 1.2e-5 is still missing,
+because S needs l > 4.  One exact J at the converged D (`coulombAudit`) does settle it, at its cost.
+
+## 7. Limits of this record, and flags
+
+- Fixed densities of six closed-shell molecules, two orbital bases, energies only.  No forces, no SCF, no timings, no open shells.
+- **Hub change**: none met.  The ladder face is not a tier-1 hub and the l limit is internal.
+- **Overlap with `doc/DFT_BasisSetDesign.md`**: its open questions decide where `CreateCDFitBasisSet` lives, and this ladder would be built
+  behind that factory.  Its generator needs only the orbital shells per element, so it fits either answer.
+- **The Q2 all-electron F rows are on an old basis.**  They ran 2026-11-26, before `c07ef6cc3` corrected fluorine's P exponent in `dzvp.bsd`
+  (0.286 → 2.864).  PySCF with the old exponent reproduces the Q2 SF₆ (E_H 1016.4062); with today's it is 1033.1107.  The A2 / A1 errors on
+  today's basis are −1.8e-3 (SF₆; Q2 said −2.9e-3) and −9.8e-3 (TeF₆ AE; Q2 said −1.0e-2).  Q2's conclusions stand; its F numbers do not.
+- **PySCF trap**: for a GTH channel with two or more projectors PySCF has no Cartesian integrals.  It only warns, and TeF₆ PP then converges
+  5 Ha off.  The script runs such an SCF over spherical functions.  `scripts/q2_hartree_pyscf.py` also builds
+  a Cartesian molecule, so its `TeF6 --pp` energies are suspect (not re-run; no record quotes one).

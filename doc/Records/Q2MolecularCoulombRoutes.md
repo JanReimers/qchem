@@ -2,6 +2,8 @@
 
 What the user decides from: which Coulomb route a molecular DFT run gets by default.  **No default has changed.**
 
+⚠ **The SF6_AE and TeF6_AE rows are on an old basis** (lane H 2026-12-26): they predate c07ef6cc3's fix of fluorine's P exponent in `dzvp.bsd`; see `GeneratedFitBasis.md` §7.
+
 - **Runs.** LDA, free (no imposed symmetry), converged SCF, `accuracy` ε = 1e-5 (e5) or 1e-6 (e6) Ha, 4 threads on a shared box (so timings are loose: re-time on a quiet box before quoting).
 - **Columns.**
   - `E−E_exact`: the converged energy minus the exact-J converged energy at the same ε (same mesh).
