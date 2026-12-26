@@ -317,10 +317,29 @@ run on the same G and p and judged against an 80-bit Cholesky of the same matrix
 - **Proposed change, not made, and it needs a hub ruling**: replace `FIT_CD_NonOrtho::InvRepulsion()` by a solve, `SolveRepulsion(p)`.  It cannot live in `ConstrainedFF` alone:
   atoms use the same fitter, and `Radial::IrrepBasisSet::MakeInvRepulsion` drops the modes of a near-singular metric (floor 1e-12, bracketed), which a Cholesky of the bare
   `Repulsion()` would lose.  Each family keeps its own solve: Cholesky for Gaussians, the truncated spectrum for atoms.  `InvOverlap` is built the same way as today's inverse and was not measured.
-- **A second thing the wiring meets**: the fit basis's own metric build (`MakeRepulsion2C`) uses the pair store.  For TeF₆ PP at τ 1e-6 that is 1875 primitives, 1.8 million pairs, about 3 GB (estimated
-  from the table sizes, not run).  `Repulsion2CBlock` built that matrix without the store, in 52 to 78 s serial on a busy machine; its rows are independent, so it can be threaded.
 
 Data and scripts: `~/Code/qchem6-runs/Q2/fitbasis/metric/` (`dump.py`, `judge.py`, `judge.log`, the scratch probe `ZZ_MetricProbe.C`).
+
+## 5c. The metric's build: no primitive-pair store
+
+2026-12-26.  `PG_Cart::MakeRepulsion2C` now builds the metric by LMultiplet blocks (`GaussianRF::Repulsion2CBlock`), keeping no primitive-pair table, threaded by rows
+(the same bits at any thread count).  TeF₆ PP at τ 1e-6, 895 functions:
+
+| route | wall, serial | wall, 4 threads | memory kept |
+|---|---|---|---|
+| element by element through the store (before) | 65 to 68 s | not threaded | 0.50 GB |
+| blocks | 9.5 s | 4.3 s | 7 MB (the matrix) |
+
+- The two matrices agree to 7e-15 relative to √(G_ii G_jj).  The box was shared, so the times are good to perhaps 20 %.
+- **An earlier estimate here, about 3 GB, was wrong.**  It counted 1875 primitives, but the store shares equal ones and holds 525.
+- The block does the ket's Hermite sum once for all bra components and skips the coefficients that parity makes zero; before that it took 47 s.
+- `MakeRepulsion(b)` with the basis itself, which the self-energy asks for, repeated the whole build in a second store.  It now copies the cached metric.
+- **Tabulated sets have SP blocks**: one radial of L = 1 also carries an s component, so a block's components may mix l.  The first version took the ket's sign from the
+  radial's L and flipped those elements; the libcint gate caught it, and the block gate now mixes l too.
+- **Short tier against land168**: no energy moved by 1e-10 Ha; five iteration counts moved (40→39, 20→19, 22→21, 13→15, 26→25), all molecules with a Coulomb fit, four of them O₂.
+  Judged roundoff: random nudges of 1e-15 (relative) on the new metric's elements, four seeds, move the same five counts by as much or more, at the same energies to 1e-10 Ha.
+- **Still on the store**: the overlap metric of the same block (`MakeOverlap2C`), which a Coulomb fit builds when a field is projected (`InvOverlap` in `ConstrainedFF::ProjectField`):
+  0.44 GB and 22 s on this set.  The spherical fit block keeps no store but rebuilds its tables per element; not measured.
 
 ## 6. The pilot cannot yet certify a rung
 
