@@ -65,7 +65,6 @@ public:
     virtual size_t        size    () const {return PGData::size();}
     virtual rvec_t        Norm    () const {return ns;}
     virtual std::string   Name    () const {return "PolarizedGaussian";}
-    virtual std::ostream& Write   (std::ostream& os) const {return os << "PG_Cart_MnD::NR_Evaluator[" << size() << "]";}
 
     // --- 1E inline kernels (hot loops) ---
     // Grad2 is the FULL Cartesian \f$\langle p^2\rangle=\langle-\nabla^2\rangle\f$ block: NO 1/2 (that is

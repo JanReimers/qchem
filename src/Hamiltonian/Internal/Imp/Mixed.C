@@ -3,7 +3,6 @@ module qchem.Hamiltonian.Internal.Mixed;
 import std.compat;
 import qchem.ChargeDensity;   // SpinIrrepsOf
 import qchem.ChargeDensity.DensitySampler;   // the mesh a child record carries
-import qchem.Streamable;
 import qchem.Blaze;
 
 namespace qchem::Hamiltonian
@@ -190,13 +189,6 @@ template <class T> bool tMixedChildren<T>::IsRelativistic() const
     bool any=false;
     ForEachChild([&](double, const tHamiltonianTerm<T>& t) {any = any || t.IsRelativistic();});
     return any;
-}
-
-template <class T> std::ostream& tMixedChildren<T>::Write(std::ostream& os) const
-{
-    os << "Linear mix of " << itsStatic.size()+itsDynamic.size()+itsHF.size() << " terms:";
-    ForEachChild([&](double w, const tHamiltonianTerm<T>& t) {os << "\n      " << w << " x " << t.Name();});
-    return os << std::endl;
 }
 
 // ---- the dynamic mixer: the children's blocks, then the two sums, stamped ------------------------------------------------------------

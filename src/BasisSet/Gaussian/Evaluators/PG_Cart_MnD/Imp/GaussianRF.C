@@ -910,17 +910,4 @@ size_t GaussianRF::Overlap3CSetBlock(const GaussianRF* const* ra, const Polariza
     return builds;
 }
 
-std::ostream& GaussianRF::Write(std::ostream& os) const
-{
-    if (itsPrims.size()==1)
-        os << "Primative  " << std::setw(8) << itsPrims[0]->GetExponent();
-    else
-    {
-        os << "Contracted {";
-        for (auto& g:itsPrims) os << g->GetExponent() << " ";
-        os << "}";
-    }
-    return os;
-}
-
 } //namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD

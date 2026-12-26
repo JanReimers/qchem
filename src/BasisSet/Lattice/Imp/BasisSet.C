@@ -361,9 +361,6 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     // Symmetry::ProjectSpinPair over the block's own DenseRepresentation (V-BS-SYMMETRY S3).
 }
 
-// Compact irrep label for the report (symmetry symbol + spin arrow), via the Streamable Write().
-
-
 GPW_PointBlocks::Block GPW_PointBlocks::Get(const std::string& key, const std::function<Built()>& make)
 {
     ++itsAsks;
@@ -450,7 +447,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                 const auto& S=Sh.Ref();
                 {
                     rvec_t w; mat_t<U> Uw; blazem::eigen(S, w, Uw);          // ascending
-                    if (w[0]<lmin.value) {lmin.value=w[0]; std::ostringstream os; os << b->GetSymmetry(); lmin.k=os.str();}
+                    if (w[0]<lmin.value) {lmin.value=w[0]; lmin.k=b->GetSymmetry().GetLabel();}
                 }
                 const std::vector<size_t> drops=qchem::PivotedCholeskyDrops<U>(S, orthoTol);
                 if (drops.empty()) return;
@@ -563,8 +560,7 @@ ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat,
     for (size_t i=0;i<cbs.GetNumIBS();++i)
         std::visit([&](const auto& b)
         {
-            std::ostringstream os; os << b->GetSymmetry();
-            itsK.push_back(os.str());
+            itsK.push_back(b->GetSymmetry().GetLabel());
             using U=typename decltype(b->MakeOverlap())::ElementType;   // the block scalar (unevaluated)
             itsS.push_back(cbs.GetOverlap().template Of<U>()[SpatialIrrep(b->GetSymt())].Ref());   // the block's own scalar, as the vet stage factorizes it
             const auto* src=dynamic_cast<const AoLMultipletSource*>(b.get());   // abstract -> abstract

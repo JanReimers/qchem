@@ -61,7 +61,6 @@ public:
     virtual size_t        size() const;
     virtual rvec_t        Norm() const;
     virtual std::string   Name() const {return "PolarizedGaussian(libcint)";}
-    virtual std::ostream& Write(std::ostream&) const;
 
     // --- isM_1E (whole 1E matrices, PG order, unit-self-overlap normalized) ---
     rsmat_t OverlapMatrix()                  const;

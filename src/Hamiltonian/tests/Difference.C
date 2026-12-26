@@ -177,7 +177,6 @@ public:
     }
     virtual void RefreshForDensity(const rbs_t*, const ρ*) const override {}
     virtual void GetEnergy(EnergyBreakdown& e, const rDM_CD*) const override {e.Add("Eee", 1.25, EnergyRole::Potential, 2.5);}
-    virtual std::ostream& Write(std::ostream& os) const override {return os << "StubJ";}
     virtual TermRoles     Role() const override {return TermRole::Hartree;}
     virtual std::string_view Name() const override {return "StubJ";}   //!< my canonical name (CLAUDE.md term naming)
 private:

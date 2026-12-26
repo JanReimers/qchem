@@ -28,8 +28,6 @@ public:
     virtual Orbital_QNs GetQNs         () const;
     virtual std::string GetLabel       () const; //A text version of the QNs.
 
-    virtual std::ostream& Write(std::ostream&) const;
-
 private:
     double itsEigenEnergy;
     double itsOccupation;
@@ -51,7 +49,6 @@ public:
     virtual T         operator()(const rvec3_t&) const;
     virtual vec3_t<T> Gradient  (const rvec3_t&) const;
 
-    virtual std::ostream& Write(std::ostream&) const;
    
 private:
     vec_t<T>         itsCoeff;  //C=V*CPrime

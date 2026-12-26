@@ -68,7 +68,6 @@ public:
     virtual size_t        size    () const {return SphData::size();}
     virtual rvec_t        Norm    () const {return ns;}
     virtual std::string   Name    () const {return "SphericalGaussian";}
-    virtual std::ostream& Write   (std::ostream& os) const {return os << "PG_Spherical_MnD::NR_Evaluator[" << size() << "]";}
 
     double Norm   (size_t i) const {return ns[i];}
     double Overlap(size_t i,size_t j) const

@@ -281,13 +281,6 @@ template <class T> std::unique_ptr<const TermLinearisation<T>> tVxc_DFT<T>::Line
     return std::make_unique<LDALinearisation<T>>(std::move(ts), itsGroup, std::move(f));
 }
 
-template <class T> std::ostream& tVxc_DFT<T>::Write(std::ostream& os) const
-{
-    return os << "    XC-mesh " << (itsGroup==SpinGroup::Polarized ? "SPIN-NATIVE v_xc^sigma(rho_up,rho_down)"
-                                                                   : "v_xc(rho(r))")
-              << ", exchange+correlation in ONE gather (" << itsSampler->NumPoints() << " points)." << std::endl;
-}
-
 // ---- THE EAGER REFRESH PHASE (doc/OpenWork.md item KP) -------------------------------------------------
 // rho on the quadrature's points is k-INDEPENDENT -- one array (or one pair), correct for every Bloch block
 // -- but it was filled by whichever block asked first.  Warming it here makes the block loop read-only in

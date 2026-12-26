@@ -9,8 +9,6 @@ import qchem.Structure;
 import qchem.UnitCell;   // UnitCell (CollocateDensity grid<->cell map)
 import qchem.Symmetry.Unit;
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoLMultiplets(const PGData&) -- for GetAoLMultiplets()
-import qchem.stl_io;
-import qchem.Streamable;
 import qchem.Blaze;
 import qchem.Constants;   // Pi: the Contraction's primitive norms
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
@@ -257,12 +255,6 @@ Outcome<size_t,AD::NoGradient> IrrepBasisSet::Forward(const rvec3vec_t& pts, siz
         for (size_t i=0;i<n;i++) { t.phi(q,i)=v[i]; t.grad[0](q,i)=g[i].x; t.grad[1](q,i)=g[i].y; t.grad[2](q,i)=g[i].z; }
     }
     return Outcome<size_t,AD::NoGradient>::Ok(pts.size());
-}
-
-std::ostream& IrrepBasisSet::Write(std::ostream& os) const
-{
-    // No UT coverage
-    return os << itsBlocks;
 }
 
 std::string IrrepBasisSet::Name() const 

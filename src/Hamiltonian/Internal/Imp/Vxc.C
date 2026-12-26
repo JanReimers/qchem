@@ -33,10 +33,4 @@ void Vxc_HF::GetEnergy(EnergyBreakdown& te,const rDM_CD* cd) const
     te.AddXC(0.5*trDK, trDK, "", true);   // quadratic: E = 1/2 Tr(D K), Tr(D V) = Tr(D K); exact exchange is a functional of D itself (pin 28 holds)
 }
 
-std::ostream& Vxc_HF::Write(std::ostream& os) const
-{
-    os << "    Hartree-Fock exchange potential phi(r_1)*phi(r_2)/r_12 (same-spin: -K[D_sigma])" << std::endl;
-    return os;
-}
-
 } //namespace

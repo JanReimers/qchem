@@ -9,6 +9,7 @@ import qchem.Parallel;           // SetRunThreads, CurrentThreads (a SetThreads 
 import qchem.SCFCap;             // ReportSCFStopped: a stop fails the running test (a test main's hook)
 import qchem.Policy;             // policy::Refuse: a schedule stage a kind cannot run as stated
 import qchem.BasisSet.FunctionLabels; // FunctionSites: which site each function sits on (the spin widening)
+import qchem.Structure.Report;     // ReportStructure (the structure section)
 import qchem.PeriodicTable;      // GetSymbol: basis.functions names each label's sites by element; the spin widening's messages
 import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row IterateGraph files when a stage's line search reached E's floor
 import qchem.StatedOccupationPolicy;   // policies DegenerateIntegerFill / FlatDirection
@@ -207,6 +208,15 @@ void Calculation::CheckPPFunctional(const Structure& run) const
     const Setup& S=GetSetup();
     if (!S.pp) return;
     policy::PPFittedFunctional(Hamiltonian::PPFunctionalChecks(*S.pp, run, *S.opts.model, S.opts.xalpha));   // HF: no functional, every fit a mismatch
+}
+
+void Calculation::ReportRunStructure(const Structure& run, const Pseudopotential::PseudopotentialSet* addedCores)
+{
+    const report::Section here("structure");
+    if (addedCores)
+        ReportStructure(run, [addedCores](int Z) {return double(Z-addedCores->Valence(thePeriodicTable().GetSymbol(Z)));});
+    else
+        ReportStructure(run);
 }
 
 Calculation::StateIdentity Calculation::MakeStateIdentity() const

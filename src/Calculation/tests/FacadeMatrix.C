@@ -188,6 +188,7 @@ std::string SetupFiled(const rjson* build, const std::string& prefix, size_t row
                 if (!c->is_number() || c->get<double>()<0.0) return "hamiltonian.cache."+c.key()+" is not a byte count or entry count";
             continue;
         }
+        if (it.key()=="terms") continue;   // the term list, read below
         if (!it->is_object()) return "hamiltonian."+it.key()+" is neither a mesh nor a term";
         if (it->contains("coulombRoute") && !it->contains("fitbasis"))   // the exact four-centre J (the route policy's pick): a term that fits nothing
         {
@@ -206,6 +207,16 @@ std::string SetupFiled(const rjson* build, const std::string& prefix, size_t row
     }
     for (const char* op : {"Vee", "Vxc"}) if (!terms.count(op)) return std::string("no hamiltonian term with operator ")+op+" (its fitbasis, or an exact J's coulombRoute)";
     if (b.contains("scf") && b["scf"].contains("standard")) return "the build run holds an SCF header";
+    // THE TERM LIST (Reporting R7): the Hamiltonian's terms by canonical name, one XC term and one kinetic term among them.
+    if (!ham.contains("terms") || !ham["terms"].is_array()) return "no hamiltonian.terms in the build run";
+    for (const char* name : {"Vxc_DFT", "Kinetic"})
+        if (std::ranges::count(ham["terms"], rjson(name))!=1) return std::string("hamiltonian.terms does not name one ")+name+": "+ham["terms"].dump();
+    // THE STRUCTURE: one row an atom, its element and position (the ion charge is checked beside each kind's structure).
+    if (!b.contains("structure") || !b["structure"].contains("atoms")) return "no structure.atoms in the build run";
+    if (b["structure"]["atoms"].size()!=b["structure"].value("nAtoms",size_t(0)) || b["structure"]["atoms"].empty()) return "structure.nAtoms does not count its rows";
+    for (const rjson& a : b["structure"]["atoms"])
+        for (const char* k : {"element", "x", "y", "z", "netCharge"})
+            if (!a.contains(k)) return std::string("a structure.atoms row has no ")+k;
     return "";
 }
 template <class Calc> std::string ScfHeaderFiled(const rjson* run, const std::string& prefix, const Calc& calc)

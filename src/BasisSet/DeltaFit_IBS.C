@@ -251,8 +251,6 @@ public:
     std::string   BasisSetID() const override
         {return Name()+"|npts="+std::to_string(itsQuad.GetMesh()->size())
                       +"|orbits="+std::to_string(itsQuad.NumOrbits());}
-    std::ostream& Write     (std::ostream& os) const override
-        {return os << Name() << " fit IBS: " << itsQuad.GetMesh()->size() << " delta functions on the XC mesh";}
 
 private:
     //! The face is templated on the scalar of the ORBITAL blocks I contract against (Bloch => dcmplx), not

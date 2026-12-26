@@ -6,7 +6,6 @@ module;
 #include <cassert>
 export module qchem.Hamiltonian.Internal.ExFunctional;
 import std.compat;
-import qchem.Streamable;
 export import qchem.Symmetry.Spin;   // Spin -- the channel argument of the spin-native face
 export import qchem.Types;           // rvec_t -- the batch records
 export import qchem.Hamiltonian.TermRole;   // TermRoles: what Role() answers
@@ -52,9 +51,9 @@ struct LDAOutput
 //! is not a property of a functional at all; the TERM supplies per-channel densities to the spin-native
 //! face below, and the imposed subgroup decides what those densities are.)
 class ExFunctional
-    : public virtual Streamable
 {
 public:
+    virtual ~ExFunctional() = default;
     //! \brief WHICH PHYSICAL ROLES this functional plays: {Exchange}, {Correlation}, or both for a jointly-coded one (user rulings
     //! 2026-12-20; "[exchange and correlation as one role] this is not true!!").  The XC term that carries it answers this as its own
     //! \c Role(), so an exchange-only Xα run's term is not labelled a correlation term.  PURE: every functional knows what it is.
@@ -191,8 +190,6 @@ public:
     virtual double GridCutoffFactor() const
     {double f=1.0; for (const auto& p : itsParts) f=max(f,p->GridCutoffFactor()); return f;}
 
-    std::ostream& Write(std::ostream& os) const
-    {for (const auto& p : itsParts) p->Write(os); return os;}
     //! The union of the parts' roles (Dirac exchange + VWN: {Exchange, Correlation}).
     virtual TermRoles Role() const {TermRoles r; for (const auto& p : itsParts) r|=p->Role(); return r;}
 
@@ -227,7 +224,6 @@ public:
     }
     virtual double GridCutoffFactor() const {return itsPart->GridCutoffFactor();}   //!< a weight adds no bandwidth
     virtual TermRoles Role() const {return itsPart->Role();}                       //!< a weight changes no role
-    std::ostream& Write(std::ostream& os) const {os << itsW << " x "; return itsPart->Write(os);}
 private:
     double                        itsW;
     std::shared_ptr<ExFunctional> itsPart;

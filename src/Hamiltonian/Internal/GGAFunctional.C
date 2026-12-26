@@ -4,7 +4,6 @@
 //! \ingroup qcHamiltonian
 export module qchem.Hamiltonian.Internal.GGAFunctional;
 import std.compat;
-import qchem.Streamable;
 export import qchem.Types;   // rvec_t -- the batch records
 export import qchem.Hamiltonian.TermRole;   // TermRoles: what Role() answers
 
@@ -74,9 +73,9 @@ struct GGAKernel
 //! face a class can only throw from is a run-time trap.  So no \f$\rho\f$-only call compiles on a GGA, and an XC term that takes
 //! a \c GGAFunctional must also be handed something that produces \f$\nabla\rho\f$ (the term's constructor, stage 2).  Data-free.
 class GGAFunctional
-    : public virtual Streamable
 {
 public:
+    virtual ~GGAFunctional() = default;
     //! ADDS this functional's \f$e\f$, \f$v_\rho\f$, \f$v_\sigma\f$ to \a out (one entry per point of \a in), so a composite is a loop.
     virtual void Evaluate(const GGAInput& in, GGAOutput& out) const=0;
     //! ADDS this functional's second derivatives (\c GGAKernel) to \a out: the response kernel's input (GGA stage 6).
@@ -110,7 +109,6 @@ public:
     }
     virtual void Evaluate(const GGAInput& in, GGAOutput& out) const {for (const auto& p : itsParts) p->Evaluate(in,out);}
     virtual void EvaluateKernel(const GGAInput& in, GGAKernel& out) const {for (const auto& p : itsParts) p->EvaluateKernel(in,out);}
-    virtual std::ostream& Write(std::ostream& os) const {for (const auto& p : itsParts) p->Write(os); return os;}
     //! The union of the parts' roles (GGA_X_PBE + GGA_C_PBE: {Exchange, Correlation}).
     virtual TermRoles Role() const {TermRoles r; for (const auto& p : itsParts) r|=p->Role(); return r;}
 
@@ -155,7 +153,6 @@ public:
         }
     }
     virtual TermRoles Role() const {return itsPart->Role();}   //!< a weight changes no role
-    virtual std::ostream& Write(std::ostream& os) const {os << itsW << " x "; return itsPart->Write(os);}
 
 private:
     double                               itsW;

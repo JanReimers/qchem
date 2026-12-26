@@ -7,6 +7,7 @@ target_sources(qcStructure PRIVATE
     Imp/MeshFactory.C
     Imp/StructureData.C
     Imp/CrystalFiles.C
+    Imp/StructureReport.C
     Lattice_3D/Imp/Lattice_3D.C
     Lattice_3D/Imp/Imposition.C
     Lattice_3D/Imp/SymmetrizeMesh.C
@@ -19,6 +20,7 @@ target_sources(qcStructure PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Ewald.C
     StructureData.C   # qchem.StructureData: molecules/cells from Data/{molecules,materials}.json (D-STRUCTDATA)
     CrystalFiles.C    # qchem.CrystalFiles: CIF / POSCAR / extended xyz <-> one materials.json entry (OpenWork §2, ruled 2026-11-09)
+    StructureReport.C   # qchem.Structure.Report: a structure's atoms and cell in the run report (Reporting R7)
     Lattice_3D/ReciprocalLattice.C
     Lattice_3D/KMesh.C
     Lattice_3D/Lattice_3D.C

@@ -1063,23 +1063,6 @@ void Hubbard_U::GetEnergy(EnergyBreakdown& te, const cDM_CD* cd) const
     te.Add("E_U", E, EnergyRole::Potential);
 }
 
-std::ostream& Hubbard_U::Write(std::ostream& os) const
-{
-    os<<"Hubbard +U (Lowdin):";
-    for (size_t M=0;M<itsManifolds.size();M++)
-    {
-        const HubbardManifold& man=itsManifolds[M];
-        os<<" site "<<man.site<<" l="<<man.l;
-        if (man.Uirrep.empty()) os<<" U="<<man.U*27.211386245988<<" eV (manifold-averaged)";
-        else { os<<" Uirrep="; for (size_t k=0;k<man.Uirrep.size();k++) os<<(k?",":"")<<man.Uirrep[k]*27.211386245988; os<<" eV"; }
-        if (man.alpha!=0.0) os<<" alpha="<<man.alpha<<" Ha (static shift)";
-        if (M<itsSym.size() && itsSym[M]) { os<<" slots:"; WriteSlots(os, *itsSym[M], man.U, man.Uirrep); }
-        os<<";";
-    }
-    os<<(itsEigenForm ? "  [eigenvalue form]" : "  [DIAGONAL populations, CP2K's form]");
-    return os<<std::endl;
-}
-
 // THE RESPONSE (R2 / H4): zero when frozen or U = 0 -- the only two cases a linear response asks for today.  Any other case REFUSES at
 // Linearise, i.e. when the kernel is built (V-RESPONSE-STATE stage 2): it used to refuse at the first δ.
 namespace

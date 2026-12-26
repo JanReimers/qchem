@@ -147,11 +147,11 @@ public:
             if (!b.braBs || !b.ketBs) throw std::invalid_argument("AO_TransitionDensity: a block pair with no basis");
             std::ostringstream os;
             if (!itsRule->Couples(*b.bra.sym, *b.ket.sym))
-                os << "AO_TransitionDensity: this selection rule does not couple ket block " << b.ket << " to bra block " << b.bra;
+                os << "AO_TransitionDensity: this selection rule does not couple ket block " << b.ket.Label() << " to bra block " << b.bra.Label();
             else if (b.bra.ms!=b.ket.ms)
-                os << "AO_TransitionDensity: a spin-flip pair " << b.ket << " -> " << b.bra << " (not built)";
+                os << "AO_TransitionDensity: a spin-flip pair " << b.ket.Label() << " -> " << b.bra.Label() << " (not built)";
             else if (b.dD.rows()!=b.braBs->GetNumFunctions() || b.dD.columns()!=b.ketBs->GetNumFunctions())
-                os << "AO_TransitionDensity: δD on " << b.ket << " -> " << b.bra << " is not bra x ket";
+                os << "AO_TransitionDensity: δD on " << b.ket.Label() << " -> " << b.bra.Label() << " is not bra x ket";
             if (!os.str().empty()) throw std::invalid_argument(os.str());
         }
         itsBlocks=std::move(blocks);

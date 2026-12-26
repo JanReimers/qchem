@@ -85,7 +85,6 @@ public:
     virtual void          BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override;
     virtual void          GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const override;
     virtual std::vector<Spin> BlockSpins() const override {return SpinIrreps(itsGroup);}
-    virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return itsXc->Role();}   //!< the functional's own (PBE: {Exchange, Correlation})
     virtual std::string_view Name() const override {return "Vxc_DFT";}   //!< my canonical name (CLAUDE.md term naming)
     //! \name THE FORCE AT FIXED D (GGA stage 5b).  \f$E_{xc}=\sum_g w_g\,e(\rho,\sigma)\f$, so at fixed D

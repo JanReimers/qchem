@@ -54,9 +54,10 @@ IndexSpaceKey BlochQN::Space() const
             .shift={ExactShift(shift.x),ExactShift(shift.y),ExactShift(shift.z)}};
 }
 
-std::ostream& BlochQN::Write(std::ostream& os) const
+std::string BlochQN::GetLabel() const
 {
-    return os << k;
+    std::ostringstream os; os << k;
+    return os.str();
 }
 
 // ------------------------------------------------------------------ MeshShift (doc/LinearResponsePlan.md S1)

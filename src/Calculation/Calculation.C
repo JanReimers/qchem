@@ -283,6 +283,11 @@ protected:
     //! pseudopotential set fitted with another functional than the run's model files a \c PPFittedFunctional row; no set, no check.
     //! \a run: the structure the run is built on (its valence charges).  The radial atom's pseudo-atom is not a set yet and checks its own.
     void CheckPPFunctional(const Structure& run) const;
+    //! \brief THE \c structure SECTION of the run report: the atoms and the cell \a run is built on (\c qchem::ReportStructure).  A kind calls it once, in the
+    //! build run, just before its basis (Reporting R7; user 2026-12-25: "Yes, add both").
+    //! \a addedCores: the pseudopotential set whose cores the kind's setup ADDED to the sites' net charges (the atom's and the
+    //! molecule's valence ions), so the section states the ions the user stated; null when it added none (a solid, all-electron).
+    static void ReportRunStructure(const Structure& run, const Pseudopotential::PseudopotentialSet* addedCores);
     //! The kind's own name for an unlabelled run: "atom O", "molecule", the solid's default label.
     virtual std::string KindTag() const = 0;
     //! Saves the state to \a path (nothing when it is empty).  Returns "" on success (or no path), else why the save failed: the

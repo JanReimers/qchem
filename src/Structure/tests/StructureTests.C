@@ -14,6 +14,8 @@ using std::endl;
 import qchem.Structure;
 import qchem.Symmetry.Group;   // HasLattice, kAdmissionTolerance (is the structure periodic?)
 import qchem.UnitCell;
+import qchem.Structure.Report;   // ReportStructure
+import qchem.Reporting;
 import qchem.Lattice_3D;
 import qchem.Ewald;
 import qchem.Matrix3D;   // Matrix3D (the rhombohedral MnO AFM-II cell, EwaldFarApartHomeAtoms)
@@ -38,9 +40,6 @@ TEST_F(StructureTests, Atom)
     EXPECT_EQ(B.GetNumElectrons(),5);
     EXPECT_EQ(F_minus.GetNumElectrons(),10);
     EXPECT_EQ(Na_plus.GetNumElectrons(),10);
-    cout << "           B=" << B << endl;
-    cout << "          F-=" << F_minus << endl;
-    cout << "         Na+=" << Na_plus << endl;
   
 }
 
@@ -89,7 +88,6 @@ TEST_F(StructureTests, UnitCell)
     EXPECT_EQ(LatticePointBounds(cubic, 9),Vector3D<int>(3,3,3));
     rvec3_t rc=cubic.ToCartesian({0.5,0.5,0.5}); // r = A f
     EXPECT_NEAR(rc.x,2,1e-12); EXPECT_NEAR(rc.y,2,1e-12); EXPECT_NEAR(rc.z,2,1e-12);
-    cout << "       cubic = " << cubic << endl;
 
     UnitCell ortho(4,5,6,90,90,90);
     EXPECT_NEAR(ortho.GetCellVolume(),120,1e-9);
@@ -98,14 +96,12 @@ TEST_F(StructureTests, UnitCell)
     EXPECT_EQ(LatticePointBounds(ortho, 9),Vector3D<int>(3,2,2));
     rvec3_t ro=ortho.ToCartesian({1,1,1});
     EXPECT_NEAR(ro.x,4,1e-12); EXPECT_NEAR(ro.y,5,1e-12); EXPECT_NEAR(ro.z,6,1e-12);
-    cout << "orthorhombic = " << ortho << endl;
 
     UnitCell tri(4,5,6,80,95,75);
     EXPECT_NEAR(tri.GetCellVolume(),113.04412274615466,1e-9);
     EXPECT_NEAR(tri.GetMinimumCellEdge(),4,1e-9);
     EXPECT_NEAR(tri.GetDistance(rvec3_t{1,1,1}),9.6740982428456377,1e-9);
     EXPECT_EQ(LatticePointBounds(tri, 12),Vector3D<int>(4,3,3)); //interplanar spacing, not edge length
-    cout << "   triclinic = " << tri << endl;
 
     //  Reciprocal cell B = 2π A⁻ᵀ: volume is (2π)³/V, and reciprocal-of-
     //  reciprocal returns the original cell (the 2π convention round-trips).
@@ -159,7 +155,6 @@ TEST_F(StructureTests, Lattice_3D)
     EXPECT_EQ(ks.size(),8u);
     double wsum=0; for (auto& kp:ks) wsum+=kp.weight;
     EXPECT_NEAR(wsum,1.0,1e-12);
-    cout << "BZ " << ks;
 }
 
 //================================ Ewald ion-ion sum ====================================================
@@ -453,4 +448,46 @@ TEST(Supercell, SpinFlipDecorationRidesAlong)
     size_t flipped=0;
     for (const Site& a : sup.Sites()) if (a.spinFlip) flipped++;
     EXPECT_EQ(flipped, 2u);                            // one per replica, not lost and not smeared
+}
+
+//! THE STRUCTURE IN THE RUN REPORT (Reporting R7), one level in to the caller's section: a monoclinic cell's edges, angle and volume against their
+//! closed forms, each site in atom-index order in Cartesian bohr, and the ion charge with the core a pseudopotential run added taken off.
+TEST_F(StructureTests, TheReportStatesTheAtomsTheIonsAndTheCell)
+{
+    const double a=6.0, b=7.0, c=8.0, β=100.0;
+    UnitCell cell(a,b,c,90.0,β,90.0);
+    cell.AddAtom(11, {0,0,0});
+    cell.AddAtom( 9, {0.5,0.5,0});
+    const auto core=[](int Z){return Z==11 ? 10.0 : 2.0;};
+    cell.AddNetCharges([](int Z){return Z==11 ? 1.0 : -1.0;});   // the ions as stated: Na+, F-
+    cell.AddNetCharges(core);                                    // then as a pseudopotential run holds them: Z - Zion added
+    report::Run run("structure report");
+    {
+        const report::Section here("structure");
+        ReportStructure(cell, core);
+    }
+    const report::json r=report::CurrentRunReport();
+    ASSERT_TRUE(r.contains("structure")) << r.dump(1);
+    const report::json& s=r["structure"];
+    EXPECT_EQ(s["nAtoms"], 2);
+    const report::json& box=s["cell"];
+    const double tol=1e-12;
+    EXPECT_NEAR(box["vectors"][0]["length"].get<double>(), a, tol*a);
+    EXPECT_NEAR(box["vectors"][1]["length"].get<double>(), b, tol*b);
+    EXPECT_NEAR(box["vectors"][2]["length"].get<double>(), c, tol*c);
+    EXPECT_NEAR(box["alpha"].get<double>(), 90.0, tol*180);
+    EXPECT_NEAR(box["beta" ].get<double>(), β,    tol*180);
+    EXPECT_NEAR(box["gamma"].get<double>(), 90.0, tol*180);
+    EXPECT_NEAR(box["volume"].get<double>(), a*b*c*std::sin(β*std::acos(-1.0)/180), tol*a*b*c);
+    ASSERT_EQ(s["atoms"].size(), 2u);
+    const char*  elements[]={"Na","F"};
+    const double charges []={1.0,-1.0};
+    for (size_t i=0;i<2;i++)
+    {
+        const report::json& row=s["atoms"][i];
+        EXPECT_EQ(row["element"], elements[i]);
+        EXPECT_EQ(row["netCharge"].get<double>(), charges[i]);
+        const rvec3_t R=cell.Sites()[i].R;
+        EXPECT_EQ(row["x"].get<double>(), R.x); EXPECT_EQ(row["y"].get<double>(), R.y); EXPECT_EQ(row["z"].get<double>(), R.z);
+    }
 }

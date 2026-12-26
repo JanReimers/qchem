@@ -392,7 +392,7 @@ void DiracLevel_SLRKB(int Z)
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, Z-1, {.spin=SpinGroup::Polarized, .model=Model::DE1, .scf={.NMaxIter = 5, .MinΔρPerElectron = Z*1e-5, .MinVirial = 3e-5, .MinFD = Z*1e-6/kAtomFDMeasureRatio, .StartingRelaxRo = Z<40 ? 0.5 : 0.3, .MergeTol = 1e-7, .Verbose = false}, .atom={.type=AtomType::Slater_RKB, .N=N, .emin=alpha, .emax=alpha*pow(beta,N-1)}})).TakeValue(); (void)calc->Converge();
 
     auto qns=calc->GetIrreps(Spin::Up);
-    cout << qns[0] << endl;
+    cout << qns[0].Label() << endl;
     const auto* orb0=calc->GetOrbital(0,qns[0]);
     double e0=orb0->GetEigenEnergy();
     double e0_expected=Enk(1,-1,Z,1.0/c_light);

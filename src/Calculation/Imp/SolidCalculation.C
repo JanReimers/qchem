@@ -730,6 +730,7 @@ void SolidCalculation::BuildFirstStage(std::shared_ptr<const SolidSetup> setup, 
 {
     const Lattice_3D& reference=setup->lattice;   // held by the setup, which the point keeps alive
     auto mol=setup->mol;
+    ReportRunStructure(*reference.GetStructure(), nullptr);   // a solid's sites carry the charges the user stated: no core was added
     BuildPoint(std::move(setup), reference, std::move(mol));
     // POLICY RunRastersAndTablesMemory: the run's own rasters, before the Hamiltonian is built (Prepare answers the throw with a BuildRefusal).
     if (auto r=AdmitRunRasters(SizesOf(itsImp->ladder), /*beforeTheLadder*/false))

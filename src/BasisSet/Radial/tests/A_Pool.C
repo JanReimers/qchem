@@ -32,12 +32,12 @@ public:
                 BasisSet::Real_BS* bs=Factory(acc,type,Z);
                 for (auto ibs:bs->Iterate<Real_OIBS>())
                 {
-                    // cout << BasisSetAccuracyStrs[static_cast<size_t>(acc)] << " " << *ibs;
+                    // cout << BasisSetAccuracyStrs[static_cast<size_t>(acc)] << " " << ibs->GetSymmetry().GetLabel();
                     LASolver<double>* las=LASolver<double>::Factory(qchem::Cholesky);
                     las->SetBasisOverlap(ibs->MakeOverlap());
                     double smin=blazem::min(las->Get_BS_Diagonal());
                     cout << BasisSetAccuracyStrs[static_cast<size_t>(acc)] << " " 
-                        << std::setprecision(2) << std::setw(6) << smin << "  " << *ibs;
+                        << std::setprecision(2) << std::setw(6) << smin << "  " << ibs->GetSymmetry().GetLabel();
                     EXPECT_GE(smin,1e-13);
                     delete las;
                 }
@@ -74,7 +74,7 @@ TEST(RadialFactory, ProvidesDFTIntegralsAgreesWithTheBlocksTheFactoryBuilds)
         {
             ++blocks;
             const bool face=dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>*>(ibs)!=nullptr;
-            EXPECT_EQ(face, ProvidesDFTIntegrals(t)) << "type " << int(t) << ", block " << *ibs;
+            EXPECT_EQ(face, ProvidesDFTIntegrals(t)) << "type " << int(t) << ", block " << ibs->GetSymmetry().GetLabel();
         }
         EXPECT_GT(blocks, 0u) << "type " << int(t);
     }

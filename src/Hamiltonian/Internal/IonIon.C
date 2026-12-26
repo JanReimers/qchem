@@ -110,12 +110,6 @@ public:
     }
     virtual TermRoles Role() const override {return TermRole::NuclearNuclear;}   //!< the nuclei's repulsion (Ewald in a cell)
     virtual std::string_view Name() const override {return "IonIon";}   //!< my canonical name (CLAUDE.md term naming)
-    virtual std::ostream& Write(std::ostream& os) const override
-    {
-        os << "    Ion-Ion energy E_nn = " << itsEnn << " Ha over " << theStructure->GetNumAtoms()
-           << " ions (the structure's own sum: direct pairs, or Ewald for a cell)." << std::endl;
-        return os;
-    }
 
 private:
     // No matrix contribution: a constant energy term, so the block is zero.

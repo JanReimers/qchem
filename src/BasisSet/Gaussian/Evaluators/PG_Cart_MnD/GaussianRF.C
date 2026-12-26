@@ -20,7 +20,6 @@ import qchem.BasisSet.Internal.PrimitiveStore;                            // the
 import qchem.CMath;                                                        // Pi (the 2-centre kernels below)
 
 import qchem.ScalarFunction;
-import qchem.Streamable;
 import qchem.Structure;
 
 //
@@ -452,7 +451,6 @@ struct SetPointInput
 
 class GaussianRF
     : public virtual DifferentiableFunction<double>
-    , public virtual Streamable
 {
 public:
     typedef const GaussianRF    rf_t;
@@ -612,8 +610,6 @@ public:
     //! \a dout: 3 N.
     static void SetPointGradients(const SetPointInput& s, const rvec3_t& r, double* out, double* gx, double* gy, double* gz,
                                   double* e, double* de, double* dout);
-
-    virtual std::ostream& Write(std::ostream&  ) const;
 
     //! \f$g(r)=\sum_k c_k e^{-\alpha_k|r-C|^2}\f$.  A VALUE LEAF of the gradients below, so inline (after the class).
     virtual double  operator()(const rvec3_t&) const;

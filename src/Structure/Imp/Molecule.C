@@ -3,7 +3,6 @@ module;
 
 module qchem.Structure;
 import std.compat;
-import qchem.Streamable;
 import qchem.Symmetry.Molecule.AbelianGroup;   // BuildAbelianGroup, Centroid (MakeSymmetry)
 
 namespace qchem {
@@ -17,19 +16,6 @@ void Molecule::Insert(const Site& a)
 {
     assert(a.Z>0 && a.Z<150);   // the Atom ctor's range check, now that a Site needs no Atom to be stored
     itsSites.push_back(a);
-}
-
-std::ostream& Molecule::Write(std::ostream& os) const
-{
-    os << "Molecule with " << GetNumAtoms() << " atoms"
-    << ", nuclear charge " << GetNuclearCharge() << "(e)"
-    << ", net charge "<< GetNetCharge() << "(e)" << std::endl;
-    os << "Atom #  Element  Position vector" << std::endl;
-    int i=1;
-    for (const Site& b:Sites()) {os << std::setw(5) << i++ << "   "; WriteSite(os,b) << std::endl;}
-    // os << std::endl;
-
-    return os;
 }
 
 

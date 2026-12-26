@@ -6,10 +6,9 @@ import std.compat;
 import qchem.Hamiltonian.Internal.Term;     // DensityMatrixRequirement (folded at Add)
 import qchem.Hamiltonian.Internal.ACBN0;    // ACBN0 + HubbardProjection (MakeHubbardHandle)
 import qchem.Energy;
+import qchem.Reporting;   // hamiltonian.terms (ReportTerms)
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.DensityMatrixDistance;   // DeltaRho without a quadrature
-import qchem.stl_io;
-import qchem.Streamable;
 import qchem.Blaze;
 import qchem.Parallel;   // OuterFor (InducedFock's coupled pairs, KAxisPlan P1)
 import qchem.Hamiltonian.Internal.Term;   // tHT_RangeAuditor: the quotient range audit's term face (asked by cross-cast)
@@ -38,6 +37,7 @@ template <class T> void tHamiltonianImp<T>::Add(tStatic_HT<T>* p)
     itsIsVirialValid  = itsIsVirialValid  && p->IsVirialValid();
     itsIsRelativistic = itsIsRelativistic || p->IsRelativistic();
     itsPreservesReal  = itsPreservesReal  && p->PreservesReal();   // AND: one SOC/A-field term flips all blocks complex
+    ReportTerms();
 }
 // THE +U HANDLE (user ruling 2026-12-12): abstract -> abstract cross-casts onto the one +U term, wrapped as ALIASING shared_ptrs of its
 // owning pointer, so every face -- and every ACBN0 estimator the handle makes -- co-owns the term.  Nothing here names Hubbard_U.
@@ -160,6 +160,7 @@ template <class T> void tHamiltonianImp<T>::Add(tDynamic_HT<T>* p)
     itsPreservesReal  = itsPreservesReal  && p->PreservesReal();   // AND: one SOC/A-field term flips all blocks complex
     // OR: one term that needs D (the analytic (ij|δ) Hartree) makes the whole Hamiltonian need it.  Abstract -> abstract.
     if (auto* r=dynamic_cast<const DensityMatrixRequirement*>(p)) itsTermNeedsDensityMatrix = itsTermNeedsDensityMatrix || r->RequiresDensityMatrix();
+    ReportTerms();
 }
 template <class T> void tHamiltonianImp<T>::HoldNonlinearMesh(mesh_t m)
 {
@@ -232,6 +233,15 @@ template <class T> void tHamiltonianImp<T>::Add(tDynamic_HF_HT<T>* p)
     // A whole-system J/K term contracts D itself, so it needs D unless it says otherwise (DensityMatrixRequirement).  Abstract -> abstract.
     const auto* r=dynamic_cast<const DensityMatrixRequirement*>(p);
     itsTermNeedsDensityMatrix = itsTermNeedsDensityMatrix || (r ? r->RequiresDensityMatrix() : true);
+    ReportTerms();
+}
+
+template <class T> void tHamiltonianImp<T>::ReportTerms() const
+{
+    if (!report::InSection("hamiltonian")) return;
+    report::json names=report::json::array();
+    ForEachTerm([&](const TermView<T>& t) {names.push_back(std::string(t.Name()));});
+    report::Set("terms", names);
 }
 
 template <class T> void tHamiltonianImp<T>::Add(tTerm<T>&& t)
@@ -478,19 +488,6 @@ template <class T> std::vector<TermRangeAudit> tHamiltonianImp<T>::MakeTermRange
         else if (t.GetFamily()==TermView<T>::Family::Dynamic) auditTerm(t, "density-dependent: the term answers no range");
     });
     return out;
-}
-
-template <class T> std::ostream& tHamiltonianImp<T>::Write(std::ostream& os) const
-{
-    if (itsSpinGroup==SpinGroup::Polarized) os << "Polarized ";
-    if (itsIsRelativistic) os << "Relativistic ";
-    os << "Hamiltonian with " << itsSHTs.size() << " static terms:" << std::endl;
-    os << itsSHTs;
-    os << "and " << itsDHTs.size() << " dynamic terms:" << std::endl;
-    for (const auto& t : itsDHTs) os << *t << " ";   // shared_ptr terms (a HubbardHandle co-owns +U): stl_io dereferences only unique_ptr
-    os << "and " << itsHF_HTs.size() << " Hartree-Fock terms:" << std::endl;
-    os << itsHF_HTs;
-    return os;
 }
 
 //====================================================================================================

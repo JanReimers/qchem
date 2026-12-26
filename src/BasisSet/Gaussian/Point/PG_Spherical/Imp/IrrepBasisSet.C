@@ -95,11 +95,6 @@ rvec3vec_t IrrepBasisSet::Gradient (const rvec3_t& r) const
     return ret;
 }
 
-std::ostream& IrrepBasisSet::Write(std::ostream& os) const
-{
-    return os << BasisSetID();
-}
-
 //----------------------------------------------------------------
 //
 // Orbital spherical-Gaussian basis set (1E + HF + DFT 3-centre fit).

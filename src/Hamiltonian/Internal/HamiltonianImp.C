@@ -16,7 +16,7 @@ export namespace qchem::Hamiltonian
 //! \brief THE PER-TERM LISTS of a term-list Hamiltonian, in its one walk order (static, dynamic, then whole-system HF), for the tests that
 //! check each term's own derivative against the finite difference of its own energy (CleanCode D-TERMS-OMIT-HF step 4: they left the hub,
 //! whose clients compare terms through \c TermValues / \c TermEnergyValues and their differences; tests may import internals).
-//! One term's identity and OWN energy at a density: \c label = its own description (its Write's first line); \c entries = the
+//! One term's identity and OWN energy at a density: \c label = its \c Name(); \c entries = the
 //! \c EnergyBreakdown names it reports (two terms may share one, e.g. the local-PP halves both report Een); \c E = its own sum.
 struct TermEnergy { std::string label, entries; double E=0.0; };
 //! One term's force at fixed D (GeometryOptimizationPlan §13.2), MakeTermEnergies' derivative twin, index for index (HF terms included): \c label as there;
@@ -187,7 +187,6 @@ public:
         for (const auto& t : itsSHTs) t->BuildBlocks(bs, cd);
         for (const auto& t : itsDHTs) t->BuildBlocks(bs, cd);   // ...then every block from it, STAMPED: GetMatrix only reads
     }
-    virtual std::ostream&   Write(std::ostream&) const override;
     //! \brief THE TERM WALK (CleanCode D-TERMS-OMIT-HF step 1): \a visit(TermView) for every term, static, then dynamic, then
     //! whole-system HF -- the one order every per-term loop here uses (energies, matrices, forces, virials, the range audit, the response
     //! kernel).  INTERNAL: this class is the Hamiltonian library's own (tests may import it).
@@ -199,6 +198,10 @@ public:
     }
 
 protected:
+    //! \brief MY TERM LIST in the run report: \c terms, each term's \c Name() in the walk's order (\c ForEachTerm), rewritten by every \c Add and so
+    //! complete when the build ends (Reporting R7; user 2026-12-25: "Yes, add both").  Written only inside a caller's open \c hamiltonian
+    //! scope; a Hamiltonian built anywhere else files nothing.  A mixer (a hybrid's exchange) is ONE term, named "Mixed".
+    void ReportTerms() const;
     typedef std::shared_ptr<const Structure> st_t;
     typedef std::vector<std::unique_ptr<   tStatic_HT<T>>> shtv_t;
     typedef std::vector<std::shared_ptr<  tDynamic_HT<T>>> dhtv_t;   // shared: a HubbardHandle co-owns the +U term

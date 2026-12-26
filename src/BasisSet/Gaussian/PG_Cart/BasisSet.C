@@ -74,7 +74,6 @@ class IrrepBasisSet
 
         virtual std::string BasisSetID() const override {return PGData::BasisSetID();} // geometry-aware cache identity (molecular: no RadialID/AngularID)
         virtual std::string Name     () const override;
-        virtual std::ostream &Write(std::ostream &) const override;
 
     private:
         

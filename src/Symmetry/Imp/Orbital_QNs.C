@@ -14,11 +14,6 @@ Orbital_QNs::Orbital_QNs(size_t _n, const Irrep& irr)
 Orbital_QNs::~Orbital_QNs()
 {
 }
-std::ostream& Orbital_QNs::Write(std::ostream& os) const
-{
-    os << n;
-    return  Irrep::Write(os);
-}
-    
+std::string Orbital_QNs::Label() const {return std::to_string(n)+Irrep::Label();}
 
 } // namespace qchem

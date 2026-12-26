@@ -5,7 +5,6 @@
 export module qchem.Structure;
 import std.compat;
 import qchem.Types;
-import qchem.Streamable;
 import qchem.StateSink;        // Save: a structure writes itself into a saved state (doc/StateSinkDesign.md)
 import qchem.Symmetry.Group;   // Symmetry::GroupPtr / GroupTolerance (MakeSymmetry); a client that asks the group imports it itself
 
@@ -68,7 +67,6 @@ private:
 //! MOVE the sites or SET their net charges (the clone-and-mutate pattern of the facades and setups).  Periodicity is
 //! not here: the box is the UnitCell's, the translations the Lattice's (F2).
 export class Structure
-    : public virtual Streamable
 {
 public:
     virtual ~Structure();
@@ -183,7 +181,6 @@ public:
     virtual Symmetry::GroupPtr MakeSymmetry(const Symmetry::GroupTolerance& tol) const override;
 
     virtual std::string   ID     () const override;
-    virtual std::ostream& Write  (std::ostream&) const override;
 
 protected:
     virtual const Site& GetSite(size_t) const override;
@@ -209,8 +206,6 @@ public:
     //! whose group would be every isometry: there is no finite group to issue.
     virtual Symmetry::GroupPtr MakeSymmetry(const Symmetry::GroupTolerance& tol) const override;
 
-    virtual std::ostream& Write(std::ostream&) const override;
-
 protected:
     virtual const Site& GetSite(size_t i) const override;
     virtual       Site& GetSite(size_t i)       override;
@@ -219,9 +214,8 @@ private:
     std::vector<Site> itsSites;
 };
 
-// One site's ID / console line -- the old Atom::ID / Atom::Write, shared by Atom and the multi-site Write/ID.
+// One site's ID, shared by Atom and the multi-site ID.
 // Module-INTERNAL (not exported).
-std::string   SiteID   (const Site&);
-std::ostream& WriteSite(std::ostream&, const Site&);
+std::string SiteID(const Site&);
 
 } // namespace qchem

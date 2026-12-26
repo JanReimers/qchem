@@ -6,7 +6,6 @@
 // see CarriesSpin().
 export module qchem.Symmetry;
 import std.compat;
-import qchem.Streamable;
 export import qchem.Types;
 
 
@@ -55,7 +54,6 @@ static_assert(std::is_same_v<decltype(IndexSpaceKey{}<=>IndexSpaceKey{}), std::s
 //! provides an ORDERING key (\c SequenceIndex, for sorting/caching irreps) plus block metadata (degeneracy,
 //! BZ weight).  Passed around polymorphically as \c sym_t.
 class Symmetry
-    : public virtual Streamable
 {
 public:
     virtual ~Symmetry() {};
@@ -98,7 +96,10 @@ public:
     //! \c EnergyLevels reporting layer merges them so an equal-eigenvalue star displays as one level (and
     //! the SCF cfg change-flag stops flapping on the ULP ordering of exact cross-k ties).
     virtual bool   MergeAcrossIrreps  () const {return false;}
-    std::string    GetLabel          () const;      //!< human-readable label (streams \c Write to a string)
+    //! \brief This block's label ("s", "A1", "(0.5,0,0)"), for messages, console tables and the run report.  ⚠ ITS TEXT IS ALSO A KEY: a state
+    //! file finds its blocks by it, the orbital-table store and the up/down pairing of the level table build theirs from it.  So changing a
+    //! family's text orphans the saved states that hold it; the test SymmetryLabels.EachFamilysTextIsPinned holds every one.
+    virtual std::string GetLabel     () const=0;
 };
 
 //! \brief THE STRONG ORDER of two symmetries (CleanCode D-IRREP-INDEX-COLLIDE, user ruling 2026-12-16): \c SequenceIndex, then the

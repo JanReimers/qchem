@@ -56,7 +56,6 @@ public:
     //! floored at a stated \f$\zeta\f$ threshold first (Imp/VWN_Correlation.C, \c kZetaThreshold).
     virtual double GetFxc(double rup, double rdn, const Spin& s, const Spin& t) const override;
 
-    virtual std::ostream& Write(std::ostream& os) const override { return os << "VWN5"; }
     virtual TermRoles Role() const override {return TermRole::Correlation;}   //!< VWN: correlation only
 };
 

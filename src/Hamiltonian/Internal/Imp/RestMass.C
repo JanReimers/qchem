@@ -27,11 +27,5 @@ void RestMass::GetEnergy(EnergyBreakdown& te,const rDM_CD* cd) const
     te.Add("RestMass", e, EnergyRole::RestMass, e);   // linear
 }
 
-std::ostream& RestMass::Write(std::ostream& os) const
-{
-    os << "   Rest mass (beta-alpha)*c^2" << std::endl;
-    return os;
-}
-
 
 } //namespace

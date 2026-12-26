@@ -151,7 +151,6 @@ TEST(PW_Si, Γ_eqPrototype)
     Matrix3D<double> Amat(0.0,h,h,  h,0.0,h,  h,h,0.0);
     UnitCell          cell(Amat);
     Lattice_3D        lat(cell, ivec3_t(1,1,1));
-    ReciprocalLattice recip(lat.Reciprocal());
     PlaneWave_IBS     pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
 
     auto si=std::make_shared<Molecule>();

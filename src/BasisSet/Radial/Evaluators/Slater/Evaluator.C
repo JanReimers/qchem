@@ -51,7 +51,6 @@ public:
             ns=norms();
         }
 
-    virtual std::ostream& Write   (std::ostream&) const override;
     double Overlap(size_t i,size_t j) const
     {
         if (!ms.empty()) return ::qchem::Slater::Integral(es[i]+es[j],2*ms[i]+2*ms[j])*ns[i]*ns[j];   // two power-m fit functions

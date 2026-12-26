@@ -85,11 +85,6 @@ public:
     virtual TermRoles Role() const override {return TermRole::Correlation;}   //!< dispersion is correlation (user rulings 2026-12-20)
     virtual std::string_view Name() const override {return "Edisp_D3";}   //!< my canonical name (CLAUDE.md term naming)
     //! One line (the audit tables label the term with it); the parameters and the radius are the policy row's and the run report's.
-    virtual std::ostream& Write(std::ostream& os) const override
-    {
-        os << "    Dispersion D3(BJ)" << (itsParams.s9!=0.0 ? "-ATM" : "") << " (" << itsParams.functional << " fit): E_disp = " << itsResult.energy << " Ha";
-        return os;
-    }
 
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs, const Spin& s) const override {return MakeBlock<T>(bs,s);}

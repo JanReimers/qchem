@@ -49,7 +49,7 @@ Split by what a client NEEDS, keeping the name of the face most clients use, so 
 | R4 ✅ | **units travel with the data** | `HintFor`'s field table | each writer of a listed field (about 20 keys) | qcCommon stops naming SCF fields; the GUI gets the units too.  **DONE** 2026-12-23, lane-b-solid-iterate 4c67e12e2 (option 1, user ruling 2026-12-23 "Carried with value (Recommended)"): `report::Unit`, `Set(key, v, Unit)`, `AddUnit`, `WithUnits`; the `"@units"` sidecar; `FormatHint`/`HintFor` deleted.  One console fix: the snap's lattice angle alpha printed "a.u." (the table read every "alpha" as an exponent), now deg; lengths bohr.  The timing table's groups landed as 739d723c4: the window's opener names them (`report::TimingGroup`; the policy layer's `policy::RunTimingGroups()`), so the ledger names no SCF phase |
 | R5 ✅ | **one console sink** | the four `std::cout` writers | the 4 sites | a detached console is silent; a hand-off is filed.  **DONE** 2026-12-23, lane-b-solid-iterate d206ddeb2 (as built: below R5's section; `ClearConsole` returns to std::cout, silence is `SilenceConsole`; the `handoffs` row deferred) |
 | R6 ✅ | **`EmitFold` to its owner** | F | 3 sites in qcBasisSet | a fold edit rebuilds qcBasisSet only.  **DONE** 2026-12-22, lane-b-reporting e7b9cdf5d: `qchem.BasisSet.FoldReport` (`qchem::BasisSet::EmitFold`); its two reads of the sink's internals became two GENERIC report faces, `UpsertRow` (a keyed row at the cursor, deduplicated) and `ClockStamp` |
-| R7 | **retire `qchem.Streamable`** (user 2026-12-22: "eclipsed by the Report concept" ... "Yes, retire it as the last step") | the `Write`/`operator<<` face ~20 abstract faces derive from (~82 overrides) | **OPEN since 2026-12-25** (StateSink step 5 is on main, land164).  Its first step, the common base of the Hamiltonian terms, LANDED 2026-12-25 (1dcdd7b36, `doc/Records/CleanupHistory3.md` §"V-HAMILTONIAN-TERM-BASE"): `Streamable` is one line on `tHamiltonianTerm<T>`.  User 2026-12-25: "I think the plan is to eliminate Streamable and add a Name() function."  NEXT: the face list below, to the user, before any face drops the base.  CORRECTION to the `Symmetry::Label()` step below: it changes no hub (`qchem.Symmetry` is not in the hub snapshot; the hub is `qchem.Symmetry.Representation`, which does not use it), and `Symmetry::GetLabel()` already exists, non-virtual, printing through `Write`: make it the virtual.  Was: PARKED until StateSink step 5 lands (user 2026-12-24, "After saved-state", answering "When should we retire Streamable?"; the other choice was starting the preparation now): no prep steps before then either (the term base with `Name()`, `Symmetry::Label()`, the `Mixed.C:91` site); they open R7 once step 5 is on main, and a `Label()` that touches the `Symmetry.Representation` hub goes to the user as a diff first.  Then: after OOD V-TERM-NAME-FROM-WRITE (a term's `Name()` replaces print-to-name) and R5 (no production `Write(std::cout)` left): each face drops the base, its implementers drop `Write`; the face list goes to the user first (Hamiltonian, BasisSet, IrrepBasisSet are tier-1 hubs); the list names, for each `Write` some run prints today (basis tables, Hamiltonian term lists, the banner), the report key already carrying the same facts, or "lost" -- anything only `Write` shows moves into the report (caller sets the scope, callee `Set`s) before its `Write` goes, since "0 movers" covers numbers, not what a user reads (controller 2026-12-22); the hub snapshot commit cites "Yes, retire it as the last step" | every implementer stops maintaining a debug printer; an object shows itself through the report, one channel |
+| R7 ✅ | **`qchem.Streamable` retired** (user 2026-12-22: "Yes, retire it as the last step"; 2026-12-25: "Yes, add both") | the `Write`/`operator<<` face 18 abstract faces derived from (79 `Write`s) | -- | an object shows itself through the run report, one channel.  **DONE** 2026-12-25, lane-b-solid-iterate bfb27ebde (labels, the faces, the hubs) and bf6949fd9 (`hamiltonian.terms`, the `structure` section); as built: section "R7: the face list".  The row as it stood: `doc/Records/CleanupHistory3.md` §"Reporting R7" |
 
 After R1-R3 and R6 (all DONE 2026-12-22) the face `qchem.Reporting` is A + B + the console switch: the run bracket and the cursor writers, which is what
 "the run report" means in CLAUDE.md, and what ~110 clients use.
@@ -109,6 +109,78 @@ lock (their comment no longer says "the timing ledger's lock").  Gates: `Reporti
 `HandOff.ALogWindowSinkReceivesWhatStdoutWouldWholeLinesAtATime` (UTSCFAccelerator: a streambuf built as a GUI builds one receives
 byte for byte what std::cout does, one whole line per flush).  REMAINDER: 608 other direct `cout` lines in 92 production files still
 bypass the sink (OpenWork 3G row "608 direct `std::cout` writes").
+
+## R7: the face list (lane B, 2026-12-25) -- ✅ EXECUTED 2026-12-25
+
+**The ruling** (user 2026-12-25, relayed by the controller; asked "Should lane B remove `Streamable` from all 18 classes, hubs included, and add both
+report entries (my recommendation), or do the removal only?"): *"Yes, add both"*.  The table and the two gaps below describe main BEFORE the change.
+
+**As built.**
+- `Symmetry::GetLabel()` is the virtual each family implements; `Irrep` and `Orbital_QNs` answer `Label()`.  Every family's text is pinned by
+  `SymmetryLabels.*` (UTSymmetry), written against the old printing code first.  The keys that hold a label (state file `irrep`, the orbital-table store, the
+  pairing of up and down levels) hold the SPATIAL label, which never had the trailing blank, so none changed.  `Orbital::GetLabel()` lost it: `Level::label`
+  reads `1A1`, not `1A1 `, for an unpolarized run.
+- `hamiltonian.terms`: `tHamiltonianImp::ReportTerms`, called by every `Add`, inside the caller's `hamiltonian` scope only.  A hybrid's exchange mixer is one
+  term, "Mixed".
+- `structure`: `qchem.Structure.Report` (`ReportStructure`), one level in to the section `Calculation::ReportRunStructure` opens in the build run, before the basis.
+  `netCharge` is the ion the user stated: the core charge a pseudopotential run adds to an atom's or molecule's sites is taken off again.  A cell's
+  sites state no charge, so a solid's read 0.
+- Left out on purpose: libxc's thresholds and the k weights (not asked for; no row reads them).  `FunctionFitter::Write` STAYS: it is on a hub and was not among
+  the five named to the user (OOD row V-FITTER-WRITE).  `stl_io` keeps its container printer (user 2026-12-22, "I agree just leave it for now") and loses
+  the one for vectors of pointers; nothing imports it now.
+
+**How it was read.**  In a throwaway copy of main 7faa9da58, `Streamable`'s `operator<<` was marked `[[deprecated]]` and everything built (libraries, tests,
+CLIs), so the compiler named every use: 94 sites.  Direct `->Write(os)` calls were searched for.  The report column was read off real runs (Ne
+HF, H2O DFT in C2v, Si at k = Γ through `rundeck`) and off the code that files each key.
+
+**The finding.**  Outside the tests, everything printed through `Streamable` is a LABEL (a symmetry, an irrep, an orbital's quantum numbers).
+No run prints a basis, a Hamiltonian, a structure, an orbital group, an evaluator or a functional this way: their `Write`s are reached only by
+tests, or by another `Write` that nothing calls.  So no run loses any output when they go.
+
+| face (**bold** = tier-1 hub) | classes with a `Write` | what it prints | who prints it today | the same fact in the run report |
+|---|---|---|---|---|
+| `Symmetry` | 7 | the block's label (`s`, `A1`, `(0,0,0)`) | runs, through `GetLabel()` / `Irrep` and directly | yes, wherever a block is named |
+| `Irrep` (and `Orbital_QNs`, derived) | 2 | the label, the spin arrow, the principal number | runs: console lines, refusal messages | yes, through `Irrep::Label()` |
+| **`tHamiltonianTerm`** | 21 | one line of prose per term | one unit test | PARTLY: see gap A |
+| **`tHamiltonian`** | 1 | all its terms' lines | one unit test | PARTLY: see gap A |
+| `ExFunctional` (LDA) | 5 | the functional's name or weights | nobody | the model's name (`scf.standard.model`) |
+| `GGAFunctional` | 3 | the name and libxc's thresholds | only the GGA term's `Write` | the model's name; NOT the thresholds |
+| **`tBasisSet`** | 1 | its blocks, one after the other | unit tests | yes: `basis.*` |
+| **`IrrepBasisSet`** | 21 | family, size, symmetry; some exponents | unit tests | yes: `basis.perIrrep`, `basis.functions` (each function's centre, l, exponents) |
+| radial `Evaluator` | 3 | N and the exponent range | only a basis's `Write` | yes: `basis.functions` |
+| Gaussian `Evaluator` | 3 | class name and size | nobody | size: `basis.perIrrep` |
+| `Block`, `GaussianRF` | 1 + 1 | one contraction's exponents and polarizations | only a basis's `Write` | yes: `basis.functions` |
+| `Triangle3D` | 1 | a table of recursion coefficients | nobody | no (a debugging dump) |
+| `Orbital` | 2 | label, occupation, energy, coefficients | only an orbital group's `Write` | no; the console's level table and the state file have them |
+| `Orbitals` | 1 | the group's orbitals | nobody | as above |
+| **`Structure`** | 4 | atoms, charges, positions, cell | unit tests | NO: see gap B |
+| `ReciprocalLattice` | 1 | the reciprocal cell | nobody | no; it follows from the cell |
+| `KMesh` | 1 | k points and weights | one unit test | the points as block labels; the mesh in the deck record; NOT the weights |
+
+18 faces, 79 `Write`s, five of the faces in the hub snapshot.
+
+**Two gaps in the report itself.**  They exist today and dropping `Streamable` does not make them worse.
+- **A: no list of the Hamiltonian's terms.**  `hamiltonian.*` names only the terms with a mesh, a fit or a Coulomb route.  Kinetic, nuclear attraction,
+  ion-ion, the pseudopotential terms and exact exchange do not appear.  (A solid that ran the grid audit lists them there.)  Fix: one key,
+  `hamiltonian.terms`, each term's `Name()`.
+- **B: no structure.**  A deck run's record holds it beside the report (`run.structure`); an atom or molecule driven through the facade has it nowhere.
+  Fix: a `structure` section (elements, positions, net charges, the cell when there is one).
+
+**`Name()`** (user 2026-12-25: "I think the plan is to eliminate Streamable and add a Name() function.").  Where a client asks for a name today: Hamiltonian terms
+(have `Name()`), basis blocks (have `Name()`), symmetries (`GetLabel()`), irreps (`Label()`), orbitals (`GetLabel()`).  Nobody asks the other faces for one, so
+none is proposed for them; a new `Name()` waits for its first reader.
+
+**Proposed steps, after the user's answer.**
+1. Labels first.  `Symmetry::GetLabel()` becomes the virtual each symmetry implements; `Orbital_QNs` gets a `Label()`; every `<< symmetry` and `<< irrep`
+   asks for the label.  THE TEXT MUST NOT CHANGE: it is also a KEY (the orbital-table store, the pairing of up and down levels, the
+   state file's `irrep`), so a test pins each family's text first.  One visible change: `Irrep`'s `Write` puts a blank where an unpolarized block has no
+   spin arrow and `Label()` does not, so some console lines and `Orbital::GetLabel()` lose a trailing blank.
+2. The 13 faces outside the hubs drop the base and their `Write`s.
+3. The five hub faces drop it, one snapshot commit citing the user; `qchem.Streamable` and `stl_io`'s printer for vectors of pointers go.
+4. Tests: two assert on `Write` text (`VxcProductSpace`, `Mixed`) and ask term names instead; the others only print, and drop the line.
+
+Same kind, but not through `Streamable`: `FunctionFitter::Write` (**a hub**) and `IrrepCD::Write` have no caller and could go in step 3.  The `Write`s
+of the Response results, the U estimators and the basis trim are printed by runs on purpose and stay.
 
 ## Risks and checks
 

@@ -93,19 +93,6 @@ public:
     qcMesh::Mesh itsMesh;
 };
 
-TEST_F(DiracIntegralTests, SlaterBasisSet)
-{
-    
-    cout << *sbs << endl;
-}
-
-TEST_F(DiracIntegralTests, GaussianBasisSet)
-{
-    
-    cout << *gbs << endl;
-}
-
-
 TEST_F(DiracIntegralTests, SlaterOverlap)
 {
     

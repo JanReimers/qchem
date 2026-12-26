@@ -196,7 +196,7 @@ TEST_F(SymQNTests, Orbital_QNs_set)
         qns.insert(Orbital_QNs(n1,s1,yl1));
         // delete yl1;
     }
-    for (auto qn:qns) cout << qn << " ";
+    for (auto qn:qns) cout << qn.Label() << " ";
     cout << endl;
 }
 
@@ -400,5 +400,42 @@ TEST(IrrepKey, EqualIndicesInTwoSpacesAreTwoKeys)
     const std::vector<Irrep> one{Irrep(Spin::Down,YFactory(0)), Irrep(Spin::Up,YFactory(1)), Irrep(Spin::Up,YFactory(0)),
                                  Irrep(Spin::None,YFactory(2)), Irrep(Spin::Down,YFactory(1,{0}))};
     for (const Irrep& x : one) for (const Irrep& y : one)
-        EXPECT_EQ(x<y, x.SequenceIndex()<y.SequenceIndex()) << x << " vs " << y;
+        EXPECT_EQ(x<y, x.SequenceIndex()<y.SequenceIndex()) << x.Label() << " vs " << y.Label();
+}
+
+// A LABEL IS ALSO A KEY: a state file finds its block by it (SavedBlock::irrep), the orbital-table store and the up/down pairing of the level
+// table build theirs from it, and the run report joins its tables on it.  So each family's text is pinned here, character by character
+// (pinned on the old Write-based labels first, 2026-12-25).
+TEST(SymmetryLabels, EachFamilysTextIsPinned)
+{
+    using Lattice_3D::BlochQN;
+    EXPECT_EQ(UnitQN().GetLabel(), "No Symmetry");
+    EXPECT_EQ(Molecule::Irrep("B1g",1,"D2h").GetLabel(), "B1g");
+
+    const char* l[]={"s","p","d","f","g"};
+    for (int i=0;i<5;i++) EXPECT_EQ(YFactory(i)->GetLabel(), l[i]);
+    EXPECT_EQ(YFactory(1,{-1,0,1})->GetLabel(), "p ")         << "every m: the l letter and a blank";
+    EXPECT_EQ(YFactory(1,{-1,0}  )->GetLabel(), "p {-1 0 }");
+    EXPECT_EQ(YFactory(2,{2}     )->GetLabel(), "d {2 }");
+
+    EXPECT_EQ(ΩFactory(-1)->GetLabel(), "s1/2 κ=-1");
+    EXPECT_EQ(ΩFactory( 1)->GetLabel(), "p1/2 κ= 1");
+    EXPECT_EQ(ΩFactory(-2)->GetLabel(), "p3/2 κ=-2");
+    EXPECT_EQ(ΩFactory(-2,{-1.5,0.5})->GetLabel(), "p3/2 κ=-2 mj={-1.5  0.5 }");
+
+    EXPECT_EQ(BlochQN({1,1,1},{0,0,0}).GetLabel(), "(0,0,0)");
+    EXPECT_EQ(BlochQN({3,3,4},{1,2,1}).GetLabel(), "(0.333333,0.666667,0.25)");
+    EXPECT_EQ(BlochQN({2,2,2},{0,1,0},1.0,{0.5,0.5,0.5}).GetLabel(), "(0.25,0.75,0.25)");
+}
+
+TEST(SymmetryLabels, AnIrrepAddsItsArrowOnlyWhenItHasASpin)
+{
+    EXPECT_EQ(Irrep(Spin::Up,  YFactory(1)).Label(), "p↑");
+    EXPECT_EQ(Irrep(Spin::Down,YFactory(1)).Label(), "p↓");
+    EXPECT_EQ(Irrep(Spin::None,YFactory(1)).Label(), "p");
+    EXPECT_EQ(SpatialIrrep(YFactory(1)).Label(),     "p");
+    EXPECT_EQ(Orbital_QNs(2,Spin::Up,  YFactory(1)).Label(), "2p↑");
+    EXPECT_EQ(Orbital_QNs(2,Spin::None,YFactory(1)).Label(), "2p") << "no trailing blank";
+    const Orbital_QNs q(3,Spin::Down,YFactory(2));
+    EXPECT_EQ(static_cast<const Irrep&>(q).Label(), "3d↓") << "an orbital's label keeps its n through an Irrep reference";
 }

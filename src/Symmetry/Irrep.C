@@ -6,7 +6,6 @@ export module qchem.Symmetry.Irrep;
 import std.compat;
 export import qchem.Symmetry;
 export import qchem.Symmetry.Spin;
-import qchem.Streamable;
 
 namespace qchem {
 
@@ -16,11 +15,10 @@ namespace qchem {
 //! space) so irreps sort/deduplicate; degeneracy folds the
 //! spatial degeneracy with the spin degeneracy.
 export struct Irrep
-    : public virtual Streamable
 {
     Irrep() : ms(Spin::None), sym(0) {};
     Irrep(Spin _ms,const sym_t& _sym);
-    ~Irrep();
+    virtual ~Irrep();
 
     virtual size_t  SequenceIndex() const;      //!< combined (spatial, spin) ordering key
 
@@ -38,10 +36,9 @@ export struct Irrep
     friend bool operator<(const Irrep& a, const Irrep& b) {return Compare(a,b)<0;}
     virtual size_t GetDegeneracy() const;       //!< spatial degeneracy times the spin degeneracy
 
-    std::ostream& Write(std::ostream&) const;   //!< the CONSOLE form: an unpolarized block prints a blank where the spin arrow goes (column alignment)
-    //! The REPORT form: the spatial label, plus the spin arrow when there is a spin -- never padded (lane G 2026-12-03: "No Symmetry "
+    //! The one text form: the spatial label, plus the spin arrow when there is a spin -- never padded (lane G 2026-12-03: "No Symmetry "
     //! reached basis.usage, now scf.basisUsage.usage, with its console blank).  What a reader joins on (scf.basisUsage.usage to basis.functions).
-    std::string   Label() const;
+    virtual std::string Label() const;
 
     Spin  ms;                                   //!< spin channel (Up/Down/None)
     sym_t sym;                                  //!< spatial symmetry (polymorphic \c Symmetry handle)

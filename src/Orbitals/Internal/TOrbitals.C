@@ -56,8 +56,6 @@ public:
     virtual       Orbital* GetOrbital(size_t i) override       {return itsOrbitals[i].get();}
 
 
-    virtual std::ostream&          Write(std::ostream&) const override;
-
 private:
     // The five ex-TakeElectrons* bodies, now Fill's private realizations (one per meaningful point of the
     // BlockFill product -- V1.11 inc 4; they stopped being face members, not being code).

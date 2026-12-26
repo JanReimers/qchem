@@ -42,14 +42,14 @@ std::vector<size_t> Reference::Partners(const SelectionRule& rule) const
         if (n==1 && out[b]!=b && (itsBlocks[b].irrep.sym->GetDegeneracy()!=1 || itsBlocks[out[b]].irrep.sym->GetDegeneracy()!=1))
         {
             std::ostringstream os;
-            os << "Response::Reference::Partners: block " << itsBlocks[b].irrep << " couples to " << itsBlocks[out[b]].irrep
+            os << "Response::Reference::Partners: block " << itsBlocks[b].irrep.Label() << " couples to " << itsBlocks[out[b]].irrep.Label()
                << ", and one of them stands for folded copies (FoldedBlocks::SelfPaired): a folded block may couple only to itself";
             throw std::logic_error(os.str());
         }
         if (n!=1)
         {
             std::ostringstream os;
-            os << "Response::Reference::Partners: block " << itsBlocks[b].irrep << " has " << n
+            os << "Response::Reference::Partners: block " << itsBlocks[b].irrep.Label() << " has " << n
                << " stored partners under this selection rule (exactly 1 needed; for a lattice, a full, unreduced"
                   " k-mesh, D5)";
             throw std::logic_error(os.str());
@@ -77,7 +77,7 @@ Outcome<ResponseGap,ResponseFailure> Reference::Gap(const SelectionRule& rule) c
             const ReferenceBlock& kq=itsBlocks[p[b]];
             if (k.reservoir==kq.reservoir || (!partial(k) && !partial(kq))) continue;
             std::ostringstream os;
-            os << "a SMEARED response couples block " << k.irrep << " and block " << kq.irrep << ", which were filled to DIFFERENT "
+            os << "a SMEARED response couples block " << k.irrep.Label() << " and block " << kq.irrep.Label() << ", which were filled to DIFFERENT "
                   "chemical potentials (reservoirs " << k.reservoir << " and " << kq.reservoir << ") -- a metal at q != 0 needs ONE "
                   "Fermi level across the k-mesh: run the ground state WITHOUT solid.perKFermiLevels (and with spinsShareFermi on a polarized metal)";
             return O::Fail({ResponseFailure::Why::Configuration, os.str()});
@@ -105,8 +105,8 @@ Outcome<ResponseGap,ResponseFailure> Reference::Gap(const SelectionRule& rule) c
         std::ostringstream os;
         os << std::setprecision(6)
            << (r.gap<=0.0 ? "INVERTED coupled pair" : "UNRESOLVED coupled pair")
-           << ": ket block " << k.irrep << " orbital " << nw << " (e=" << k.e[nw] << ", f=" << k.f[nw] << ")"
-           << " -> bra block " << kq.irrep << " orbital " << mw << " (e=" << kq.e[mw] << ", f=" << kq.f[mw] << ")"
+           << ": ket block " << k.irrep.Label() << " orbital " << nw << " (e=" << k.e[nw] << ", f=" << k.f[nw] << ")"
+           << " -> bra block " << kq.irrep.Label() << " orbital " << mw << " (e=" << kq.e[mw] << ", f=" << kq.f[mw] << ")"
            << ", gap " << r.gap << " Ha against eigenvalue noise ";
         if (isfinite(itsNoise)) os << itsNoise << " Ha.";
         else                    os << "UNMEASURED (this recipe computes no [F,D]; only the gap's sign was gated).";

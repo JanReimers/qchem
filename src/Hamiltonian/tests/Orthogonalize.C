@@ -114,7 +114,7 @@ TEST_F(OrthogonalizeTests, Blaze)
                 bUnit I1(I.rows());
                 
                 double eps=1.2e-15*pow(N,3);
-                cout << OrthStrs[ortho] << " " << ibs->GetSymmetry() << " " << N << " " << blazem::norm(I-I1) << " " << eps << endl;
+                cout << OrthStrs[ortho] << " " << ibs->GetSymmetry().GetLabel() << " " << N << " " << blazem::norm(I-I1) << " " << eps << endl;
                 if (N<9)
                 {
                     EXPECT_NEAR(blazem::norm(I-I1),0.0,eps);
@@ -149,7 +149,7 @@ TEST_F(OrthogonalizeTests, BlazeHydrogen)
             las->SetBasisOverlap(ibs->MakeOverlap());
             auto [U,e]=las->Solve(Ham->MakeMatrix(ibs,Spin::Down,0));
             cout << "s=" << las->Get_BS_Diagonal() << endl;
-            cout << OrthStrs[ortho] << " " << ibs->GetSymmetry() << " " << e[0]+0.5 << " " << e[1]+0.125 << endl;
+            cout << OrthStrs[ortho] << " " << ibs->GetSymmetry().GetLabel() << " " << e[0]+0.5 << " " << e[1]+0.125 << endl;
             EXPECT_NEAR(e[0],-0.5  ,1e-12);   // ~machine-eps; 1e-12 tolerates BLAS-impl roundoff (OpenBLAS vs netlib)
             EXPECT_NEAR(e[1],-0.125,8e-13);
         }

@@ -24,7 +24,7 @@ template <class T> OrbitalHessian<T>::OrbitalHessian(const Reference& ref, const
             {
                 std::ostringstream os;
                 os << "Response::OrbitalHessian: the spin-polarising rotations are the external check of an UNPOLARIZED reference; block "
-                   << itsRef.BlockIrrep(b) << " already resolves spin (its internal check holds them)";
+                   << itsRef.BlockIrrep(b).Label() << " already resolves spin (its internal check holds them)";
                 throw std::invalid_argument(os.str());
             }
     if (itsRot.empty()) throw std::invalid_argument("Response::OrbitalHessian: the reference has no orbital rotation that moves charge");

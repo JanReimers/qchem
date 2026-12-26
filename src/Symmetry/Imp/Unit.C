@@ -13,10 +13,7 @@ size_t UnitQN::GetDegeneracy() const
 }
 
 
-std::ostream& UnitQN::Write(std::ostream& os) const
-{
-    return os << "No Symmetry";
-}
+std::string UnitQN::GetLabel() const {return "No Symmetry";}
 
 
 } // namespace qchem

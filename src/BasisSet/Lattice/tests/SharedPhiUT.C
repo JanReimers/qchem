@@ -317,9 +317,7 @@ namespace
 {
 template <class U> PhiTableStore::Key KeyOf(const Orbital_1E_IBS<U>& b)
 {
-    std::ostringstream label;
-    label<<b.GetSymmetry().SequenceIndex()<<"|"<<b.GetSymmetry();
-    return PhiTableStore::Key{dynamic_cast<const BlochImageSource&>(b).ImageSource().Serial(), label.str(), std::is_same_v<U,double>};
+    return PhiTableStore::Key{dynamic_cast<const BlochImageSource&>(b).ImageSource().Serial(), std::to_string(b.GetSymmetry().SequenceIndex())+"|"+b.GetSymmetry().GetLabel(), std::is_same_v<U,double>};
 }
 void ChunkPhasedFillIsThePerKBuild(bool spherical)
 {

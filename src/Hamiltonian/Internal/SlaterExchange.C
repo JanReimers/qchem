@@ -32,7 +32,6 @@ public:
     virtual double GetFxc(double up, double dn, const Spin& s, const Spin& t) const override;
 
 
-    virtual std::ostream& Write(std::ostream&) const override;
     virtual TermRoles Role() const override {return TermRole::Exchange;}   //!< Slater / Xα: exchange only
 
 private:

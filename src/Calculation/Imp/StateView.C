@@ -121,9 +121,7 @@ StateView::StateView(std::unique_ptr<const Calculation> owner, SavedState saved,
         const size_t offset=blk.irrep.sym ? blk.irrep.sym->GetPrincipleOffset() : 0;
         for (size_t i=0;i<sb.C.columns();i++)
         {
-            std::ostringstream label;
-            label<<Orbital_QNs(offset+i+1, blk.irrep);
-            Entry e{.level={.e=sb.eps[i], .occupation=sb.f[i], .spin=blk.irrep.ms, .k=k, .weight=blk.weight, .label=label.str()}, .at={b, i}};
+            Entry e{.level={.e=sb.eps[i], .occupation=sb.f[i], .spin=blk.irrep.ms, .k=k, .weight=blk.weight, .label=Orbital_QNs(offset+i+1, blk.irrep).Label()}, .at={b, i}};
             if (blk.real)
             {
                 rvec_t c(sb.C.rows());

@@ -5,7 +5,6 @@
 export module qchem.ReciprocalLattice;
 import std.compat;
 export import qchem.UnitCell;
-import qchem.Streamable;
 import qchem.Vector3D;    // rvec3_t + its dot product (G*G)
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
 
@@ -18,7 +17,6 @@ namespace qchem {
 //! lattice vectors \f$G = B m\f$ within a cutoff.  Symbol/units conventions are
 //! documented in Lattice.C.  Obtain one from Lattice::Reciprocal().
 export class ReciprocalLattice
-    : public virtual Streamable
 {
 public:
     explicit ReciprocalLattice(const CellGeometry& reciprocalCell) : itsCell(reciprocalCell) {}
@@ -65,8 +63,6 @@ public:
         rvec3_t G=itsCell.ToCartesian(mq);
         return FourPi/(G*G);
     }
-
-    std::ostream& Write(std::ostream& os) const {return itsCell.WriteCell(os);}
 
 private:
     CellGeometry itsCell; //!< Reciprocal box: its lattice matrix is \f$B = 2\pi A^{-\top}\f$.

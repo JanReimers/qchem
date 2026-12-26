@@ -49,11 +49,5 @@ void Ven::GetEnergy(EnergyBreakdown& te,const rDM_CD* cd) const
     te.Add("Een", e, EnergyRole::Potential, e);   // linear
 }
 
-std::ostream& Ven::Write(std::ostream& os) const
-{
-    os << "    Nuclear-electron potential Zi/|Ri-r| with " << theStructure->GetNumAtoms() << " atoms." << std::endl;
-    return os;
-}
-
 
 } //namespace

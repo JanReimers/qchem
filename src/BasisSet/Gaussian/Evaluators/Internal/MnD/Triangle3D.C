@@ -4,7 +4,6 @@
 //! \ingroup qcGaussian_BS
 export module qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Triangle3D;
 import std.compat;
-import qchem.Streamable;
 
 #if DEBUG
 #define CHECK(i,j,k) Check(i,j,k)
@@ -18,7 +17,6 @@ export namespace qchem::BasisSet::Gaussian::Evaluators::Internal::MnD
 //  Implements an triangle data structure, where N+L+M is always < MaxSum.
 //
 class Triangle3D
-    : public virtual Streamable
 {
 public:
     Triangle3D(   );
@@ -49,8 +47,6 @@ public:
         itsData.clear();
         N=-1;
     }
-
-    virtual std::ostream&  Write(std::ostream&) const;
 
     //! Heap bytes owned by the backing store -- for the RNLM/Cache2 RAM accounting.
     size_t HeapBytes() const {return itsData.size()*sizeof(double);}

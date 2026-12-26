@@ -3,7 +3,6 @@ module;
 #include <cassert>
 module qchem.Symmetry.Irrep;
 import std.compat;
-import qchem.Streamable;
 
 namespace qchem {
 
@@ -33,26 +32,17 @@ size_t Irrep::GetDegeneracy() const
     return sym->GetDegeneracy()*qchem::GetDegeneracy(ms);
 }
 
-std::ostream& Irrep::Write(std::ostream& os) const
-{
-    return os  << (*sym) << SpinLabel(ms);
-}
-
 SpatialIrrep::SpatialIrrep(sym_t s) : sym(std::move(s))
 {
     if (!sym) throw std::logic_error("SpatialIrrep: a null spatial symmetry");
 }
-std::string SpatialIrrep::Label() const
-{
-    std::ostringstream os; os << (*sym);
-    return os.str();
-}
+std::string SpatialIrrep::Label() const {return sym->GetLabel();}
 
 std::string Irrep::Label() const
 {
-    std::ostringstream os; os << (*sym);
-    if (ms!=Spin::None) os << SpinLabel(ms);
-    return os.str();
+    std::string s=sym->GetLabel();
+    if (IsPolarized(ms)) s+=SpinLabel(ms);
+    return s;
 }
 
     

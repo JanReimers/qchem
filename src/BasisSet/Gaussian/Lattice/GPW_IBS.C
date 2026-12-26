@@ -257,8 +257,6 @@ public:
     //  wide cache carrying one run's converged D-screen into the next.  The parent's cache dies with the basis, which is the run's, so
     //  every run still replays fresh-process behaviour; this class's own instance memo (keyed by the fit's content ID) is retired.)
 
-    virtual std::ostream& Write(std::ostream&) const override;
-
 protected:
     //! \brief The DFT 3-centre tables (Orbital_DFT_IBS<dcmplx>) built over the REQUESTED fit basis's OWN grid -- NOT the
     //! block's \c DensityGrid.  \a c is the fit basis \c CreateCD/VxcFitBasisSet produced (it IS-A

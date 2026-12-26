@@ -14,7 +14,6 @@ import qchem.LASolver;
 import qchem.Orbitals;          // Orbital (eigen-energy, degeneracy) for the aufbau
 import qchem.Parallel;          // OuterFor (the Fock loop over basis blocks, KAxisPlan P2)
 import qchem.Timing;      // report::Timed / TimingWindow (the timing ledger)
-import qchem.Streamable;
 import qchem.WaveFunction.EigenRows;   // the pure row builders behind the level tables (D10)
 import qchem.Strings;           // MeasureDisplayWidth -- the level tables' display-width probe
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
@@ -479,9 +478,9 @@ template <class T> Orbitals* tBlocked_WF<T>::GetOrbitals(const Irrep& qns)
     auto i=itsQNWFs.find(qns);
     if (i==itsQNWFs.end())
     {
-        cerr << "Blocked_WF::GetOrbitals cannot find orbital: " << qns << endl;
+        cerr << "Blocked_WF::GetOrbitals cannot find orbital: " << qns.Label() << endl;
         cerr << "  Known orbitals are:" << endl;
-        for (auto i:itsQNWFs ) cerr << "    " << i.first << endl;
+        for (auto i:itsQNWFs ) cerr << "    " << i.first.Label() << endl;
         assert(false);
     }
     // assert(i!=itsQNWFs.end());
@@ -527,8 +526,7 @@ template <class T> BasisLabels tBlocked_WF<T>::MakeBasisLabels() const
     for (const auto& w : itsIWFs)
     {
         const Irrep& irr=IrrepOf(RefOf(w));
-        std::ostringstream sp; sp << *irr.sym;
-        const std::string key = irr.sym->MergeAcrossIrreps() ? std::string("Σk") : sp.str();
+        const std::string key = irr.sym->MergeAcrossIrreps() ? std::string("Σk") : irr.sym->GetLabel();
         if (!seen.insert(key).second) continue;
         labels.push_back({key, std::visit([](const auto& p){return p->MakeFunctionLabels();}, w)});
     }
@@ -543,15 +541,14 @@ template <class T> BasisUsage tBlocked_WF<T>::MakeBasisUsage() const
     {
         const rvec_t P = std::visit([](const auto& p){return p->GetBasisPopulations();}, w);
         const Irrep& irr=IrrepOf(RefOf(w));
-        const std::string label=irr.Label();         // "s"/"p"/... (+ spin arrow when polarized): the REPORT form, never the console's padding
+        const std::string label=irr.Label();         // "s"/"p"/... (+ spin arrow when polarized)
         if (!irr.sym->MergeAcrossIrreps()) { usage.push_back({label, P}); continue; }
-        std::ostringstream sp; sp << *irr.sym;       // the spatial part alone: what follows it in the label is the spin
         const auto key=std::make_pair(irr.ms, P.size());
         auto at=kSum.find(key);
         if (at==kSum.end())
         {
             at=kSum.emplace(key, usage.size()).first;
-            usage.push_back({"Σk"+label.substr(sp.str().size()), rvec_t(P.size(), 0.0)});
+            usage.push_back({"Σk"+label.substr(irr.sym->GetLabel().size()), rvec_t(P.size(), 0.0)});   // what follows the spatial label is the spin
         }
         const double wk=irr.sym->GetWeight();   // the uniform 1/N_mesh: a wedge block's occupations already carry its star (BlochQN)
         rvec_t& sum=usage[at->second].pop;
@@ -659,7 +656,7 @@ template <class T> void tBlocked_WF<T>::FillOrbitals(OccupationPolicy<T>& pol, d
             if (degrade) N+=(double)itsEC->PrescribedBlockN(IrrepOf(w));
             else if (counted.insert(IrrepOf(w).ms).second) N+=(double)itsEC->GetN(IrrepOf(w));
         }
-        std::ostringstream where; where<<"block "<<IrrepOf(wfs.front())<<", "<<wfs.size()<<" block(s) in the reservoir";
+        std::ostringstream where; where<<"block "<<IrrepOf(wfs.front()).Label()<<", "<<wfs.size()<<" block(s) in the reservoir";
         RequireReservoirCharge(n, N, where.str());
     }
     if (!pol.HoldsStoredBlocks())   // what a held fill will re-apply (see above): each block's count as THIS fill left it
@@ -798,7 +795,7 @@ template <class T> void tBlocked_WF<T>::FillReservoirAtSharedMu(OccupationPolicy
             double nk=0.0; for (auto o:OrbitalsOf(w)->Iterate()) nk+=o->GetOccupation();
             const double wk=itsPartition.spansSpatial ? IrrepOf(w).sym->GetWeight() : 1.0;
             wsum+=wk*nk;
-            std::cout<<"[metal]   block="<<IrrepOf(w)<<" w="<<wk<<" n="<<nk<<" (w·n="<<wk*nk<<")";
+            std::cout<<"[metal]   block="<<IrrepOf(w).Label()<<" w="<<wk<<" n="<<nk<<" (w·n="<<wk*nk<<")";
             size_t i=0;   // the block's lowest levels: μ measured from the band bottom is the code-vs-code comparison (absolute μ carries the G=0 convention)
             for (auto o:OrbitalsOf(w)->Iterate()) { if (i++>=3) break; std::cout<<" e"<<i-1<<"="<<o->GetEigenEnergy(); }
             std::cout<<"\n";

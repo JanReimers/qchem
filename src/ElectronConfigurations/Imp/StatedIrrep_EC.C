@@ -50,7 +50,7 @@ ElectronConfiguration::syms_t StatedBlocks_EC::GetIrreps() const
 void StatedBlocks_EC::Display() const
 {
     std::cout << "stated per block:";
-    for (const auto& b : itsBlocks) std::cout << " " << *b.sym << " " << b.up << "/" << b.down;
+    for (const auto& b : itsBlocks) std::cout << " " << b.sym->GetLabel() << " " << b.up << "/" << b.down;
     std::cout << std::endl;
 }
 

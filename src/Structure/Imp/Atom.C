@@ -2,7 +2,6 @@ module;
 #include <cassert>
 module qchem.Structure;
 import std.compat;
-import qchem.FormatGuard;   // FormatGuard
 import qchem.Vector3D;
 
 namespace qchem {
@@ -33,26 +32,11 @@ std::string Atom::ID() const
     return SiteID(itsSite);
 }
 
-std::ostream& Atom::Write  (std::ostream& os) const
-{
-    return WriteSite(os,itsSite);
-}
-
 std::string SiteID(const Site& s)
 {
     // EXACT (2026-11-12): this is the Nuclear / PP integral-cache key (Structure::ID); a streamed R printed 6 significant digits, so
     // geometries 3e-6 bohr apart shared their nuclear-attraction and PP matrices.
     return "Z="+std::to_string(s.Z)+" R="+KeyString(s.R);
-}
-
-std::ostream& WriteSite(std::ostream& os, const Site& s)
-{
-    qchem::FormatGuard keep(os);
-    os.setf(std::ios::fixed,std::ios::floatfield);
-    os << std::setw(4) << s.Z << "    "
-    << std::setw(5) << std::setprecision(2) << s.R << "     ";
-    // os << std::endl; let the caller decide
-    return os;
 }
 
 // Moved from the interface (D-BUILD-BLAST, lane B 2026-11-18): an edit here recompiles this TU, not the ~450 importers of qchem.Structure.

@@ -58,10 +58,4 @@ void PP_Local::GetEnergy(EnergyBreakdown& te, const rDM_CD* cd) const
     te.Add("Een", e, EnergyRole::Potential, e);   // linear
 }
 
-std::ostream& PP_Local::Write(std::ostream& os) const
-{
-    return os << "    Local pseudopotential V_loc(r) (" << (itsMesh ? "mesh quadrature" : "closed form") << "), " << theStructure->GetNumAtoms()
-              << " atom(s)." << std::endl;
-}
-
 } //namespace

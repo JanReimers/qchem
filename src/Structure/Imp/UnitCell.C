@@ -415,24 +415,6 @@ void UnitCell::Save(StateSink& s) const
     s.Write("cell", rows);
 }
 
-std::ostream& UnitCell::Write(std::ostream& os) const
-{
-    WriteCell(os);
-    Molecule::Write(os);
-    return os;
-}
-
-std::ostream& CellGeometry::WriteCell(std::ostream& os) const
-{
-    double a=sqrt(itsM(1,1)), b=sqrt(itsM(2,2)), c=sqrt(itsM(3,3));
-    double α=acos(itsM(2,3)/(b*c))/Pi*180;
-    double β=acos(itsM(1,3)/(a*c))/Pi*180;
-    double γ=acos(itsM(1,2)/(a*b))/Pi*180;
-    os << "(a,b,c)=(" << a << "," << b << "," << c << "), "
-       << "(α,β,γ)=(" << α << "," << β << "," << γ << ")°  ";
-    return os;
-}
-
 //---------------------------------------------------------------------------------------------------
 //  SUPERCELL (rationale on the declaration).  Reads prim through its PUBLIC face and builds the result
 //  through AddAtom, so UnitCell itself is untouched.

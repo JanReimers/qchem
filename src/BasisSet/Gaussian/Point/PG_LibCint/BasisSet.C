@@ -62,7 +62,6 @@ class IrrepBasisSet
         virtual std::string BasisSetID() const override
         { return (itsSpherical ? "LibCintSph " : "LibCint ") + PGData::BasisSetID(); }
         virtual std::string Name     () const override {return "Pol. Gaussian (libcint) ";}
-        virtual std::ostream &Write(std::ostream&) const override;
 
         //! libcint serves both angular kinds from one class; spherical mode delivers 2l+1 real-harmonic
         //! components while the PGData base still holds the Cartesian layout (so the extractor must NOT read

@@ -397,11 +397,6 @@ rvec3vec_t SymmetryAdapted_IBS::Gradient(const rvec3_t& r) const
     return out;
 }
 
-std::ostream& SymmetryAdapted_IBS::Write(std::ostream& os) const
-{
-    return os << "SymmetryAdapted_IBS[" << itsLabel << "] dim=" << GetNumFunctions();
-}
-
 std::vector<FunctionLabel> SymmetryAdapted_IBS::MakeFunctionLabels() const
 {
     const auto* rawLabels=dynamic_cast<const FunctionLabels_IBS*>(itsRaw);

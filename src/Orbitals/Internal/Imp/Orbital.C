@@ -28,13 +28,7 @@ Orbital_QNs OrbitalImp::GetQNs() const
     return itsQNs;
 }
 
-std::string OrbitalImp::GetLabel() const
-{
-    std::ostringstream oss;
-    oss << GetQNs();
-    std::string s(oss.str());
-    return s;
-}
+std::string OrbitalImp::GetLabel() const {return itsQNs.Label();}
 
 int OrbitalImp::GetDegeneracy() const
 {
@@ -74,10 +68,5 @@ void OrbitalImp::SetOccupation(double occ)
     itsOccupation=occ;
 }
 
-
-std::ostream& OrbitalImp::Write(std::ostream& os) const
-{
-    return os << itsQNs;
-}
 
 } //namespace

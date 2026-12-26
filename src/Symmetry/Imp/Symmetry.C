@@ -27,11 +27,4 @@ std::string Symmetry::IndexSpace() const
     throw std::logic_error("Symmetry::IndexSpace: an IndexSpaceKey with an unknown family");
 }
 
-std::string Symmetry::GetLabel() const
-{
-    std::ostringstream os;
-    Write(os);
-    return os.str();
-}
-
 } //namespace

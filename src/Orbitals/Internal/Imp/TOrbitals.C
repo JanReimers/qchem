@@ -6,7 +6,6 @@ import std.compat;
 import qchem.Orbitals.Internal.OrbitalImp;
 import qchem.ChargeDensity.Factory;
 import qchem.Symmetry;
-import qchem.stl_io;
 import qchem.Blaze;
 import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
@@ -280,18 +279,6 @@ template <class T> vec3vec_t<T> TOrbitalsImp<T>::Gradient(const rvec3_t& r) cons
         i++;
     } 
     return ret;
-}
-
-//-----------------------------------------------------------------
-//
-//  Streamable stuff.
-//
-template <class T> std::ostream& TOrbitalsImp<T>::Write(std::ostream& os) const
-{
-    os << "        Orbital group with " << GetNumOrbitals() << " " << itsBasisSet->GetSymmetry() << "orbitals:" << std::endl;
-    os << "            Occupation      Energy      Eigenvector" << std::endl;
-    os << itsOrbitals;
-    return os;
 }
 
 template class TOrbitalsImp<double>;

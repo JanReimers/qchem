@@ -73,10 +73,6 @@ public:
 
     virtual TermRoles Role() const override {return TermRole::Kinetic;}
     virtual std::string_view Name() const override {return "Kinetic";}   //!< my canonical name (CLAUDE.md term naming)
-    virtual std::ostream& Write(std::ostream& os) const override
-    {
-        return os << "    Kinetic energy 1/2<p^2>." << std::endl;
-    }
 
     // --- the force (GeometryOptimizationPlan §13.2): E = ½ Tr(D K) at fixed D, so ∂E/∂R = ½ Tr(D ∂K/∂R), each block's from its basis face ---
     virtual std::string MissingdE_dR(const tbs_t<T>* bs, const Structure*) const override

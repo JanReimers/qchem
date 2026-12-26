@@ -14,12 +14,12 @@ export class UnitQN
 {
 public:
     UnitQN();
-    virtual size_t SequenceIndex() const {return 1;} //Used for op<
-    virtual ::qchem::Symmetry::IndexSpaceKey Space() const {return {.family=::qchem::Symmetry::Family::Unit};}
-    virtual size_t GetDegeneracy() const;
-    virtual size_t GetPrincipleOffset() const {return 0;}
+    virtual size_t SequenceIndex() const override {return 1;} //Used for op<
+    virtual ::qchem::Symmetry::IndexSpaceKey Space() const override {return {.family=::qchem::Symmetry::Family::Unit};}
+    virtual size_t GetDegeneracy() const override;
+    virtual size_t GetPrincipleOffset() const override {return 0;}
 
-    virtual std::ostream& Write(std::ostream&) const;
+    virtual std::string GetLabel() const override;
 };
 
 

@@ -37,7 +37,7 @@ export struct Orbital_QNs
     }
     //size_t GetDegeneracy() const; //inherited from Irrep unchanged
 
-    std::ostream& Write(std::ostream&) const;
+    virtual std::string Label() const override;   //!< the principal number, then the irrep's label: "2p↑"
 
     size_t  n;                                  //!< principal quantum number of this symmetry block
 };

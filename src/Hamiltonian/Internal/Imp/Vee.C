@@ -34,10 +34,5 @@ void Vee_HF::GetEnergy(EnergyBreakdown& te,const rDM_CD* cd) const
     const double trDJ=cd->DM_ContractBlocks(RefreshedBlocks(DensityID(cd), CacheSpin(Spin::None)));
     te.Add("Eee", 0.5*trDJ, EnergyRole::Potential, trDJ);   // quadratic: E = 1/2 Tr(D J), Tr(D V) = Tr(D J)
 }
-std::ostream& Vee_HF::Write(std::ostream& os) const
-{
-    os << "    Coulomb potential ro(r_2)/r_12" << std::endl;
-    return os;
-}
 
 } //namespace

@@ -12,7 +12,6 @@ export import qchem.Symmetry;
 export import qchem.Symmetry.Imposition;
 export import qchem.Symmetry.BlockedMatrix;
 export import qchem.LASolver.BlockedSpectrum;
-export import qchem.Streamable;
 namespace qchem::BasisSet {
     typedef std::vector<Irrep> irrepv_t;
     class BasisSet {
@@ -29,7 +28,7 @@ namespace qchem::BasisSet {
         virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const=0;
         virtual void SaveBlock(const Irrep& irrep, StateSink& block) const=0;
     };
-    template <class T> class tBasisSet : public virtual BasisSet , public virtual Streamable {
+    template <class T> class tBasisSet : public virtual BasisSet {
     public:
         typedef Orbital_1E_IBS<T> obs_t;
         virtual FIT_CD_ABS<T>* CreateCDFitBasisSet(const Structure* cl, const FitRecipe_CD& recipe) const;
@@ -444,8 +443,9 @@ namespace qchem::Hamiltonian {
         virtual ~HT_BlockOwner() = default;
         virtual void BuildBlocks(const tbs_t<TRun>* bs, const ρ* cd) const=0;
     };
-    template <class T> class tHamiltonianTerm : public virtual Streamable {
+    template <class T> class tHamiltonianTerm {
     public:
+        virtual ~tHamiltonianTerm() = default;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
@@ -547,7 +547,7 @@ namespace qchem::Hamiltonian {
         virtual bool RequiresDensityMatrix() const;
         virtual std::string DeltaRhoLabel() const=0;
     };
-    template <class T> class tHamiltonian : public virtual Hamiltonian , public virtual Streamable , public HamRealBlockBase<T> {
+    template <class T> class tHamiltonian : public virtual Hamiltonian , public HamRealBlockBase<T> {
     public:
         virtual void Add ( tStatic_HT<T>*)=0;
         virtual void Add ( tDynamic_HT<T>*)=0;
@@ -814,7 +814,7 @@ namespace qchem {
         static const Site& At(const Structure* s, size_t i);
         const Structure* itsS;
     };
-    class Structure : public virtual Streamable {
+    class Structure {
     public:
         virtual ~Structure();
         virtual std::shared_ptr<Structure> Clone() const=0;
@@ -852,7 +852,6 @@ namespace qchem {
         virtual size_t GetNumAtoms () const override;
         virtual Symmetry::GroupPtr MakeSymmetry(const Symmetry::GroupTolerance& tol) const override;
         virtual std::string ID () const override;
-        virtual std::ostream& Write (std::ostream&) const override;
     protected:
         virtual const Site& GetSite(size_t) const override;
         virtual Site& GetSite(size_t) override;
@@ -867,7 +866,6 @@ namespace qchem {
         virtual void Insert (const Site& s);
         virtual size_t GetNumAtoms() const override;
         virtual Symmetry::GroupPtr MakeSymmetry(const Symmetry::GroupTolerance& tol) const override;
-        virtual std::ostream& Write(std::ostream&) const override;
     protected:
         virtual const Site& GetSite(size_t i) const override;
         virtual Site& GetSite(size_t i) override;
@@ -951,7 +949,7 @@ namespace qchem::BasisSet {
         virtual bool CanVirialOverlap() const;
         virtual Outcome<rmat3d_t,AD::NoGradient> MakeOverlapVirial(const PairWeights&, const Structure*) const;
     };
-    template <class T> class IrrepBasisSet : public virtual IrrepBasisSet_IDs , public virtual Streamable , public virtual Symmetry::Representation<T> {
+    template <class T> class IrrepBasisSet : public virtual IrrepBasisSet_IDs , public virtual Symmetry::Representation<T> {
     public:
         virtual const Symmetry::Symmetry& GetSymmetry() const=0;
         virtual const sym_t & GetSymt () const=0;

@@ -52,11 +52,5 @@ double SlaterExchange::GetFxc(double up, double dn, const Spin& s, const Spin& t
     return 2.0*__enzyme_fwddiff<double>(reinterpret_cast<void*>(SlaterV), enzyme_dup, 2.0*rs, 1.0, enzyme_const, itsAlpha);
 }
 
-std::ostream& SlaterExchange::Write(std::ostream& os) const
-{
-    os << itsAlpha << " ";
-    return os;
-}
-
 
 } //namespace

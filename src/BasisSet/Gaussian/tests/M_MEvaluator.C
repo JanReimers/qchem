@@ -61,7 +61,6 @@ public:
     virtual size_t        size() const {return its.size();}
     virtual rvec_t        Norm() const {return its.Norm();}
     virtual std::string   Name() const {return "Matrix_Adapter";}
-    virtual std::ostream& Write(std::ostream& os) const {return os << "Matrix_Adapter[" << size() << "]";}
 
     // --- isM_1E ---
     rsmat_t OverlapMatrix()                  const {return Build1([&](size_t i,size_t j){return its.Overlap(i,j);});}

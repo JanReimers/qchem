@@ -5,7 +5,6 @@
 export module qchem.KMesh;
 import std.compat;
 export import qchem.Types;
-import qchem.Streamable;
 
 namespace qchem {
 
@@ -16,7 +15,6 @@ namespace qchem {
 //! (folding equivalent k-points and re-weighting) comes later via the crystal
 //! point group.  Symbol/units conventions are documented in Lattice.C.
 export class KMesh
-    : public virtual Streamable
 {
 public:
     struct KPoint
@@ -33,8 +31,6 @@ public:
     std::vector<KPoint>::const_iterator begin() const {return itsKPoints.begin();}
     std::vector<KPoint>::const_iterator end  () const {return itsKPoints.end  ();}
 
-    std::ostream& Write(std::ostream&) const;
-
 private:
     std::vector<KPoint> itsKPoints;
 };
@@ -46,13 +42,6 @@ KMesh::KMesh(const ivec3_t& n, const rvec3_t& shift)
         for (int iy=0; iy<n.y; iy++)
             for (int iz=0; iz<n.z; iz++)
                 itsKPoints.push_back({rvec3_t((ix+shift.x)/n.x,(iy+shift.y)/n.y,(iz+shift.z)/n.z), w});
-}
-
-std::ostream& KMesh::Write(std::ostream& os) const
-{
-    os << itsKPoints.size() << " k-points:" << std::endl;
-    for (auto& p:itsKPoints) os << "   " << p.k << "  w=" << p.weight << std::endl;
-    return os;
 }
 
 } // namespace qchem

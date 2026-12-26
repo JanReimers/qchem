@@ -15,7 +15,6 @@ export import qchem.Symmetry.Representation;   // every block IS a representatio
 export import qchem.InstanceToken;    // a block's identity as a cache PARTNER (IntegralCacheOwnershipPlan §3b)
 export import qchem.BasisSet.PairWeights;   // what the overlap derivatives read (user rulings 2026-12-19: PairWeights, "same ruling for the overlap pullback")
 export import qchem.Math.ReadOnly;    // ReadOnly<M>: the cached tables' owning read-only return (V-CACHED-TABLE-RETURN)
-import qchem.Streamable;
 
 export namespace qchem::BasisSet
 {
@@ -114,7 +113,6 @@ public:
 //  Nothing about symmetry images is solid-only: a molecule's SALC block answers as a crystal's Bloch block does.
 template <class T> class IrrepBasisSet
     : public virtual IrrepBasisSet_IDs
-    , public virtual Streamable
     , public virtual Symmetry::Representation<T>
 {
 public:

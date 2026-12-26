@@ -3,7 +3,7 @@
 //! \brief A 1-D molecular point-group irrep (carries its Mulliken label).
 //! \ingroup qcSymmetry
 //
-// The Symmetry object a SymmetryAdapted_IBS carries: GetLabel() (= Write()) returns the
+// The Symmetry object a SymmetryAdapted_IBS carries: GetLabel() returns the
 // Mulliken symbol ("A1", "B2", "Ag", ...), which is what decorates the orbital eigenvalue /
 // occupation tables.  Abelian groups only, so the degeneracy is 1.  SequenceIndex orders the
 // irreps (their column order in the character table).
@@ -27,12 +27,12 @@ public:
     Irrep(const std::string& label, size_t index, const std::string& group)
         : itsLabel(label), itsIndex(index), itsGroup(group), itsGroupId(PointGroupId(group)) {}
 
-    virtual size_t SequenceIndex    () const {return itsIndex;}
-    virtual IndexSpaceKey Space     () const {return {.family=Family::PointGroup, .group=itsGroupId};}
-    virtual std::string IndexSpace  () const {return "PointGroup "+itsGroup;}
-    virtual size_t GetDegeneracy    () const {return 1;}      // abelian: 1-D irreps
-    virtual size_t GetPrincipleOffset() const {return 0;}
-    virtual std::ostream& Write(std::ostream&) const;         // prints the Mulliken label
+    virtual size_t SequenceIndex    () const override {return itsIndex;}
+    virtual IndexSpaceKey Space     () const override {return {.family=Family::PointGroup, .group=itsGroupId};}
+    virtual std::string IndexSpace  () const override {return "PointGroup "+itsGroup;}
+    virtual size_t GetDegeneracy    () const override {return 1;}      // abelian: 1-D irreps
+    virtual size_t GetPrincipleOffset() const override {return 0;}
+    virtual std::string GetLabel() const override {return itsLabel;}   //!< the Mulliken label
 
 private:
     std::string itsLabel;

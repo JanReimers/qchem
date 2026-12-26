@@ -84,9 +84,6 @@ public:
     //! mesh factory's uniform raster files them where the caller (the XC quadrature, a PP term ...) opened its scope.
     void SetUniformGridFields(const vec3_t<int>& N, double eCut=-1.0) const;
 
-    //! \brief The box as "(a,b,c)=(...), (α,β,γ)=(...)°  " (the head of UnitCell::Write).
-    std::ostream& WriteCell(std::ostream&) const;
-
 private:
     Matrix3D<double> itsA; //!< Cell matrix; columns are the lattice vectors \f$a_i\f$ (a.u.).
     Matrix3D<double> itsM; //!< Metric tensor \f$M = A^\top A\f$ (a.u.\f$^2\f$), cached.
@@ -145,7 +142,6 @@ public:
     //! The sites (the base's), and the dataset \c cell[3,3]: ROW i is the lattice vector \f$a_i\f$ (a.u.).
     void Save(StateSink& s) const override;
 
-    std::ostream&  Write(std::ostream&) const override;
 };
 
 //! \brief Face-centred-cubic primitive cell of conventional cubic lattice constant \a a: the primitive

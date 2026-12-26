@@ -5,7 +5,6 @@
 export module qchem.Hamiltonian;
 import std.compat;
 export import qchem.ChargeDensity;
-import qchem.Streamable;
 import qchem.Structure;   // the atoms a force is taken in (GeometryOptimizationPlan §13)
 import qchem.UnitCell;    // the cell a stress is taken in (its volume; CellHalf_Design §5)
 export import qchem.Energy;
@@ -98,9 +97,9 @@ public:
 //! Data-free, inherited virtually by the three families (\ref tStatic_HT, \ref tDynamic_HT, \ref tDynamic_HF_HT), which differ only in how a
 //! BLOCK is asked for.  A walk over every term holds this face; a capability (forces, virial, response, range) is cross-cast from it.
 template <class T> class tHamiltonianTerm
-    : public virtual Streamable
 {
 public:
+    virtual ~tHamiltonianTerm() = default;
     //! Add this term's energy contribution (contracted against the density matrix \a cd) into the breakdown.
     virtual void             GetEnergy(EnergyBreakdown&,  const tDM_CD<T>*) const=0;
     virtual bool             IsRelativistic() const {return false;}   //!< relativistic (Dirac) term? (default no)
@@ -126,8 +125,8 @@ public:
     //! FILTER them (a climb leaving out the Hartree term asks \c Has(TermRole::Hartree)).  PURE: every term answers.
     virtual TermRoles        Role() const=0;
     //! \brief My CANONICAL NAME, `<Operator>_<Theory>[_<Variant>]` (CLAUDE.md term naming: \c Vee_Exact, \c Vxc_DFT, \c Ven_PP_Local, ...): what a
-    //! refusal or a listing names the term by (user 2026-12-22, "Yes for both", doc/DensityMixingHomeDesign.md §2).  NOT its \c Write, which is prose
-    //! for a console listing and goes with Streamable (Reporting R7).  A composite answers its own name ("Mixed"), not its children's.  PURE.
+    //! refusal, or the run report's \c hamiltonian.terms, names the term by (user 2026-12-22, "Yes for both", doc/DensityMixingHomeDesign.md §2).
+    //! A composite answers its own name ("Mixed"), not its children's.  PURE.
     virtual std::string_view Name() const=0;
 };
 
@@ -454,7 +453,6 @@ public:
 //! call-flow diagram).
 template <class T> class tHamiltonian
     : public virtual Hamiltonian   // the scalar-free face (the six run-wide queries)
-    , public virtual Streamable
     , public HamRealBlockBase<T>   // the real-block assembly face, dcmplx instantiation only (Step 3c-2)
 {
 public:

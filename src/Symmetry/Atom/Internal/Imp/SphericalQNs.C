@@ -6,7 +6,7 @@
 //   Ylm   -- m-resolved spherical harmonics                                    (l + a set of m_l)
 //   Omega-kappa      -- non-magnetic Dirac spinor                              (kappa)
 //   Omega-kappa-mj   -- m_j-resolved Dirac spinor                              (kappa + a set of m_j)
-// Each is pure quantum-number storage: SequenceIndex() is just an ordering/caching key, Write() the label.
+// Each is pure quantum-number storage: SequenceIndex() is just an ordering/caching key, GetLabel() the label.
 // (Merged from the former Yl.C / Ylm.C / Okmj.C -- three impl units of one module.)
 module;
 #include <cassert>
@@ -14,10 +14,6 @@ module;
 module qchem.Symmetry.Atom.Internal.SphericalQNs;
 import std.compat;
 import qchem.Symmetry.Labels;   // LLabel / JLabel
-import qchem.FormatGuard; // FormatGuard
-
-using std::cout;
-using std::endl;
 
 namespace qchem::Symmetry::Atom::Internal
 {
@@ -25,10 +21,7 @@ namespace qchem::Symmetry::Atom::Internal
 //================================================================================================
 // Yl -- m-degenerate spherical harmonic symmetry (l only).
 //================================================================================================
-std::ostream& Yl::Write(std::ostream& os) const
-{
-    return os << LLabel(static_cast<int>(itsL));
-}
+std::string Yl::GetLabel() const {return std::string(LLabel(static_cast<int>(itsL)));}
 
 //================================================================================================
 // Ylm -- m-resolved spherical harmonics (l + a set of m_l).
@@ -66,22 +59,13 @@ size_t Ylm::GetDegeneracy() const
     return mls.size();
 }
 
-static inline size_t width(int ml) {return ml<0 ? 2 : 1;}
-std::ostream& Ylm::Write(std::ostream& os) const
+std::string Ylm::GetLabel() const
 {
-    os << LLabel(static_cast<int>(itsL)) << " ";
-    if (mls.size()<2*(size_t)itsL+1)
-    {
-        os << "{";
-        for (auto ml:mls)
-        {
-            size_t w=width(ml);
-            os << std::setw(w) << ml << " ";
-        }
-        os << "}";
-    }
-
-    return os;
+    std::string s=std::format("{} ", LLabel(static_cast<int>(itsL)));
+    if (mls.size()==2*itsL+1) return s;   // every m: the l letter alone
+    s+="{";
+    for (int ml:mls) s+=std::format("{} ", ml);
+    return s+"}";
 }
 
 //================================================================================================
@@ -103,12 +87,9 @@ size_t Ωκ::GetDegeneracy() const
     return Getj()+0.5; //!< \f$(2j+1)/2\f$ -- the degeneracy of one spin state of the NLManifold.
 }
 
-std::ostream& Ωκ::Write(std::ostream& os) const
-{
-    os << LLabel(static_cast<int>(Getl())) << JLabel(static_cast<int>(std::lround(2.0*Getj()))) << " κ=" << std::setw(2) << κ;
+static std::string SpinorLabel(int l, double j, int κ) {return std::format("{}{} κ={:>2}", LLabel(l), JLabel(static_cast<int>(std::lround(2.0*j))), κ);}
 
-    return os;
-}
+std::string Ωκ::GetLabel() const {return SpinorLabel(static_cast<int>(Getl()), Getj(), κ);}
 
 //================================================================================================
 // Omega-kappa-mj -- m_j-resolved Dirac spinor (kappa + a set of m_j).
@@ -149,13 +130,11 @@ size_t Ωκmj::GetDegeneracy() const
     return mjs.size();
 }
 
-std::ostream& Ωκmj::Write(std::ostream& os) const
+std::string Ωκmj::GetLabel() const
 {
-    qchem::FormatGuard keep(os);
-    os << LLabel(static_cast<int>(Getl())) << JLabel(static_cast<int>(std::lround(2.0*Getj()))) << " κ=" << std::setw(2) << κ << " mj={";
-    for (double mj:mjs) os << std::fixed << std::setw(4) << std::setprecision(1) << mj << " ";
-    os << "}";
-    return os;
+    std::string s=SpinorLabel(static_cast<int>(Getl()), Getj(), κ)+" mj={";
+    for (double mj:mjs) s+=std::format("{:4.1f} ", mj);
+    return s+"}";
 }
 
 } // namespace

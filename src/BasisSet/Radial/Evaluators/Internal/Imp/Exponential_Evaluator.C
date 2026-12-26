@@ -23,9 +23,8 @@ void ExponentialEvaluator::Announce(const sym_t& ir) const
     if (!rpt::InSection("basis")) return;
     rpt::json values = rpt::json::array();
     for (auto e : es) values.push_back(double(e));
-    std::ostringstream os; os << *ir;
     rpt::Row r("exponents");
-    rpt::Set("irrep",  os.str());
+    rpt::Set("irrep",  ir->GetLabel());
     rpt::Set("values", values);
 }
 

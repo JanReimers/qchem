@@ -109,7 +109,7 @@ template <class T> static void FDMeasures(const hmat_t<T>& Fp, const hmat_t<T>& 
     size_t no=0; for (double x : occ) if (x>0.5*nmax) no++;
     const double comm=SCFAccelerators::GradientNorm<T>(SCFAccelerators::OrbitalGradient<T>(Fp, Dp));
     qchem::FormatGuard keep(cout);
-    cout << std::scientific << std::setprecision(4) << "[fd_measures] " << irrep << " n=" << n << " nocc=" << no << " g=" << nmax << " comm=" << comm;
+    cout << std::scientific << std::setprecision(4) << "[fd_measures] " << irrep.Label() << " n=" << n << " nocc=" << no << " g=" << nmax << " comm=" << comm;
     if (no==0 || no==n || nmax<1e-12) {cout << " fro=0 max=0 newton=0" << endl; return;}
     const size_t nv=n-no;
     const mat_t<T> Ft=blazem::ctrans(U)*Fp*U;                    // columns 0..nv-1 virtual, nv..n-1 occupied
@@ -278,7 +278,7 @@ template <class T> const EnergyLevels& tIrrepWF<T>::FillOrbitals(OccupationPolic
         // spectra unitarily equivalent.  NB only sharp under FRACTIONAL occupations; with integer fills μ is
         // pinned no better than the channel's HOMO-LUMO gap.
         if (pol.SmearingkT()>0.0 && qchem::Diagnostics::Enabled("metal_trace"))
-            std::cout<<"[fill]   block="<<itsIrrep<<" ne="<<ne<<" kT="<<pol.SmearingkT()
+            std::cout<<"[fill]   block="<<itsIrrep.Label()<<" ne="<<ne<<" kT="<<pol.SmearingkT()
                      <<" OWN μ="<<itsOrbitals->GetChemicalPotential()<<std::endl;
     }
 

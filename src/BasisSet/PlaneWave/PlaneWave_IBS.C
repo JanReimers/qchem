@@ -159,7 +159,6 @@ public:
     virtual std::string Name      () const override {return "PlaneWave";}
     virtual std::string BasisSetID() const override; // geometry-aware cache key (Name + k, Ecut, nG)
 
-    virtual std::ostream& Write(std::ostream&) const override;
 };
 
 } //namespace
