@@ -4335,6 +4335,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     struct NearNullChannel { std::string spin; size_t block=0; std::vector<size_t> k; rvec_t lambda; mat_t<dcmplx> U; };
     std::vector<qchem::Hamiltonian::ΔH<dcmplx>::ChannelContext> ctx;
     std::vector<std::unique_ptr<LASolver<dcmplx>>> frames;
+    std::vector<hmat_t<dcmplx>> channelS;   // the run's S per channel, held only where the reference's differs (ΔS below)
     std::vector<NearNullChannel> nn;
     std::vector<mat_t<dcmplx>> directions;
     std::vector<std::pair<Irrep,double>> occWeights;   // each channel's irrep and Tr D': the per-occupied reading's weights (BlockShare)
@@ -4350,6 +4351,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             const size_t n=own.Ref().rows();
             hmat_t<dcmplx> S(n);
             for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) S(a,b)=dcmplx(own.Ref()(a,b));
+            if (referencePairLoopDiffers) channelS.push_back(S);
             frames.push_back(RunOrtho(opts).MakeSolver<dcmplx>());
             frames.back()->SetBasisOverlap(S);
             ctx.push_back({sb.D.As<dcmplx>(), sb.weight, frames.back().get(), FrameDensity(sb, S, *frames.back())});
@@ -4373,6 +4375,39 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             nn.push_back(std::move(c));
             ++channel;
         });
+    if (referencePairLoopDiffers)   // only a remade molecular basis at other pair-loop tolerances has another S (GridAuditResult::maxAbsΔS)
+    {
+        std::vector<hmat_t<dcmplx>> refS;
+        for (const StateBlock& b : SolidStateBlocks(*bsRef, g))
+        {
+            auto widen=[&]<class U>()
+            {
+                const ReadOnly<hmat_t<U>> own=b.template Overlap<U>();
+                hmat_t<dcmplx> W(own.Ref().rows());
+                for (size_t i=0;i<W.rows();i++) for (size_t j=i;j<W.rows();j++) W(i,j)=dcmplx(own.Ref()(i,j));
+                refS.push_back(std::move(W));
+            };
+            if (b.real) widen.template operator()<double>(); else widen.template operator()<dcmplx>();
+        }
+        if (refS.size()!=channelS.size() || at.runH.size()!=channelS.size()) throw std::logic_error("GridAudit: the reference's overlap has another channel count");
+        const double fullOccupation = g==SpinGroup::Polarized ? 1.0 : 2.0;
+        for (size_t c=0;c<refS.size();c++)
+        {
+            const size_t n=refS[c].rows();
+            mat_t<dcmplx> dS(n,n), D(n,n), H(n,n);
+            for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
+            {
+                dS(i,j)=dcmplx(channelS[c](i,j))-dcmplx(refS[c](i,j)); D(i,j)=dcmplx(ctx[c].D(i,j)); H(i,j)=dcmplx(at.runH[c](i,j));
+                R.maxAbsΔS=std::max(R.maxAbsΔS, std::abs(dS(i,j)));
+            }
+            const mat_t<dcmplx> DdS=D*dS, DH=D*H;
+            for (size_t i=0;i<n;i++)
+            {
+                R.trDΔS+=ctx[c].weight*std::real(DdS(i,i));
+                for (size_t j=0;j<n;j++) R.ΔEofS-=ctx[c].weight/fullOccupation*std::real(DH(i,j)*DdS(j,i));   // Tr(DH·DΔS)
+            }
+        }
+    }
     const auto F=dh->MakeFold(ctx);
     // THE PER-OCCUPIED READING (OpenWork row 386): each channel's ‖[ΔH',D']‖_F weighted as the SCF's stop gate weights its [F,D], so the
     // pilot's stationarity verdict reads the measure the run stopped on (an analytic term adds its orbitals with a zero norm).
@@ -4494,6 +4529,8 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         }
     }
     std::cout<<"[grid audit]   max|ΔH_ij| "<<std::setw(10)<<R.maxAbsΔH<<"  ΔE "<<std::setw(11)<<R.ΔE<<" Ha  [ΔH,D] "<<R.fdΔ<<" worst block, "<<R.fdΔOcc<<" per occupied  TOTAL"<<std::endl;
+    if (R.maxAbsΔS>0.0)
+        std::cout<<"[grid audit]   max|ΔS_ij| "<<std::setw(10)<<R.maxAbsΔS<<"  Tr(D ΔS) "<<R.trDΔS<<" e  -Tr(W ΔS) "<<R.ΔEofS<<" Ha  the overlap (in no term above)"<<std::endl;
     for (const auto& [who,vs] : {std::pair<const char*,const rpt::json*>{"the run's own",&verdicts},{"the reference's",&refVerdicts}})
         for (auto it=vs->begin(); it!=vs->end(); ++it)
             std::cout<<"[grid audit]   "<<who<<" "<<it.key()<<": "<<it.value().value("status",std::string())
@@ -4505,6 +4542,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         rpt::Scope audit(eggBox ? "eggBox" : "gridAudit");
         rpt::Row   cmp("comparisons");
         rpt::Set("run",RasterName(opts.solid.tolerances)); rpt::Set("reference",R.reference); rpt::Set("terms",rows);
+        if (referencePairLoopDiffers) rpt::Set("overlap",{{"maxAbsDS",R.maxAbsΔS},{"trDdS",R.trDΔS},{"dE",R.ΔEofS}});
         rpt::Set("maxAbsDH",R.maxAbsΔH); rpt::Set("dE",R.ΔE); rpt::Set("verdicts",verdicts); rpt::Set("referenceVerdicts",refVerdicts);
         rpt::json nn=rpt::json::array();   // per block: the near-null directions' λ_u, n_u, δε_u (whole and by term), the rigorous bound
         for (const auto& r : R.nearNull)

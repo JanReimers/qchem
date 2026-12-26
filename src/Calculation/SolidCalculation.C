@@ -547,6 +547,11 @@ public:
         double maxAbsΔH=0.0, ΔE=0.0;           //!< the whole Hamiltonian's (ΔE = E_run - E_reference)
         double fdΔ=0.0, fdΔOcc=0.0;            //!< the whole Hamiltonian's stationarity reading (\c GridAuditTerm::fdΔ / fdΔOcc of ΣΔH)
         std::vector<NearNullRow> nearNull;     //!< every block's near-null directions, canonical channel order then k (\c NearNullRow)
+        //! \brief The OVERLAP's own difference \f$\Delta S=S_{\rm run}-S_{\rm ref}\f$, which no term of \f$\Delta H\f$ carries: nonzero only when the
+        //! reference remade the molecular basis at another \c screenEps (the 1E lattice screen).  First order at a stationary D its energy is
+        //! \f$\Delta E_S=-\mathrm{Tr}\,W\Delta S\f$, W the energy-weighted density, read here as \f$W=DHD/g\f$ (g = 2 unpolarized, 1 polarized:
+        //! exact for full occupation, an estimate for a smeared run).
+        double maxAbsΔS=0.0, trDΔS=0.0, ΔEofS=0.0;
     };
     static constexpr double kReferenceMargin=8.0;   //!< EMPIRICAL: the audit's default x_ref - x_run, chosen for the tail ratio \c GridAudit derives
     static constexpr int    kPilotRounds=4;         //!< the pilot's cap on audit + re-convergence rounds (\c CalibrateRasters)
