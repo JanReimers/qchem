@@ -288,7 +288,7 @@ std::unique_ptr<SCFAccelerators::SCFAccelerator> CalculationImp::MakeGraphAccele
     const bool restored=itsStartRestored;
     // The saved history is judged FIRST, on its own merits; the stage's direction follows the answer (user ruling 2026-12-24).
     const auto kept=restored ? KeepStartHistory(asked, AskedAccelerator(), itsStartHistoryIn.kT) : std::nullopt;
-    ChooseStageGDMDirection(params, restored, kept.has_value(), asked, AskedAccelerator());   // before ConsumeGDMStart: it reads the restore bit
+    ChooseStageGDMDirection(params, restored ? StageStart::Restored : StageStart::Fresh, kept.has_value(), asked, AskedAccelerator());   // before ConsumeGDMStart: it reads the restore bit
     ConsumeGDMStart(params);   // the restored stage only (PrepareRestart): the start rule
     std::unique_ptr<SCFAccelerators::SCFAccelerator> a;
     {
@@ -1089,9 +1089,8 @@ void CalculationImp::ArmStartHistory(const SavedState& state, const RestartSumma
 
 std::optional<SCFAccelerators::GDMHistory> CalculationImp::KeepStartHistory(const AcceleratorOptions& asked, SCFAccelerators::Type t, double kT)
 {
-    // CONSUMED AT THE FIRST OFFER (controller review 2026-12-24): the file's pairs describe the state as saved.  A LATER restored stage
-    // (the raster pilot's re-convergence on raised rasters, SolidCalculation::CalibrateRasters) runs after this run has learned newer
-    // pairs, so it is offered nothing (OpenWork [G7] remainder: hand it the standing accelerator's own MakeGDMHistory instead).
+    // CONSUMED AT THE FIRST OFFER (controller review 2026-12-24): the file's pairs describe the state as saved, and this run has learned
+    // newer curvature by any later stage.
     if (!itsStartHistoryArmed) return std::nullopt;
     itsStartHistoryArmed=false;
     std::optional<SCFAccelerators::GDMHistory> saved=std::move(itsStartHistory);
@@ -1128,11 +1127,12 @@ bool CalculationImp::RestoredStartOnGDM(bool sameGeometry, double kT)
     return gdm;
 }
 
-void CalculationImp::ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, bool restored, bool historyKept,
+void CalculationImp::ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, StageStart start, bool historyKept,
                                              const AcceleratorOptions& asked, SCFAccelerators::Type t)
 {
     using GDMP=SCFAccelerators::GDMParams;
-    const bool lbfgs=!restored || historyKept;
+    const bool fresh=start==StageStart::Fresh, pilotRound=start==StageStart::PilotRound;
+    const bool lbfgs=fresh || pilotRound || historyKept;
     const GDMP::Direction direction=lbfgs ? GDMP::Direction::LBFGS : GDMP::Direction::PolakRibiereCG;
     const GDMP::Partition partition=StageGDMPartition;
     auto apply=[&](std::optional<GDMP>& g, const AcceleratorOptions::GDM& stated)
@@ -1151,12 +1151,17 @@ void CalculationImp::ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams&
     auto name=[](GDMP::Direction d){ return d==GDMP::Direction::LBFGS ? "L-BFGS" : "PR-CG"; };
     auto part=[](GDMP::Partition q){ return q==GDMP::Partition::Joint ? "Joint" : "PerBlock"; };
     const std::string decided=std::string(name(g->DirectionModel))+" x "+part(g->BlockPartition)
-                             +(!restored ? " (a cold stage)" : historyKept ? " (a restored stage that keeps its saved history)"
-                                                                           : " (a restored stage with no saved history kept)")
+                             +(fresh ? " (a cold stage)" : pilotRound  ? " (a pilot round on changed grids)"
+                                                          : historyKept ? " (a restored stage that keeps its saved history)"
+                                                                        : " (a restored stage with no saved history kept)")
                              +(stated.direction || stated.partition ? ", the stated part kept" : "");
-    const std::string why = !restored
+    const std::string why = fresh
         ? "a cold stage descends far, where L-BFGS x Joint saves iterations (short tier on main 635f2dd9b: 24 tests fewer, 5 more, summed "
           "1008 -> 771; panel 33/33); user ruling 2026-12-23, option (c)"
+        : pilotRound
+        ? "the pilot changed the grids, so H moved and the stage re-converges: on ten kT = 0 solids L-BFGS without history took fewer "
+          "iterations than PR-CG on three (O2 triplet 159 -> 14, LiCoO2 PBE+U Gamma 32 -> 24, Si k222 15 -> 10), as many on seven, more on "
+          "none (single rounds: 9 fewer, 8 equal, 3 more by 1-2); user ruling 2026-12-26, \"Yes, L-BFGS\""
         : historyKept
         ? "policy RestoredGDMHistory kept the saved L-BFGS pairs, so the L-BFGS starts with the saving run's curvature: never more "
           "iterations than PR-CG on the kept restores measured (H2O, O2, O2 D2h mesh change 3 -> 2; Si k222 Ecut 20 -> 30 unpol and pol "

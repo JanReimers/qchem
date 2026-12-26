@@ -668,13 +668,21 @@ protected:
     //! The accelerator \a a just built for that stage takes the \a kept history (\c KeepStartHistory); THROWS if it refuses one the
     //! policy kept (the direction rule gave it L-BFGS, so it must take it).
     static void AdoptStartHistory(SCFAccelerators::SCFAccelerator& a, const std::optional<SCFAccelerators::GDMHistory>& kept);
+    //! What a stage starts from, as the direction rule reads it: known when the stage is built, never from its iterations.
+    enum class StageStart
+    {
+        Fresh,      //!< a seed, or a density carried on the same run
+        Restored,   //!< a saved state
+        PilotRound  //!< the raster pilot rebuilt the point on the grids it changed and re-converges the D it audited
+    };
     //! \brief THE STAGE'S GDM DIRECTION, ONE RULE FOR EVERY KIND (user rulings 2026-12-23, option (c) "L-BFGS cold, PR-CG warm", and
-    //! 2026-12-24, "Yes, use L-BFGS" for a restore that keeps its saved history; via the controller, OpenWork row 413 and [G7]): a COLD or
-    //! carried stage's GDM (standalone, and the Ladder's rung) searches with L-BFGS x Joint; a RESTORED stage whose saved GDM history
-    //! policy RestoredGDMHistory KEPT (\a historyKept) with L-BFGS x Joint; any other restored stage with PR-CG x Joint.  A direction or
+    //! 2026-12-24, "Yes, use L-BFGS" for a restore that keeps its saved history; 2026-12-26, "Yes, L-BFGS" for a pilot round; via the
+    //! controller, OpenWork row 413 and [G7]): a COLD or carried stage's GDM (standalone, and the Ladder's rung) searches with L-BFGS x
+    //! Joint; so does a grid PILOT'S ROUND, which starts with no history; a RESTORED stage (a state file, on any grid) whose saved GDM
+    //! history policy RestoredGDMHistory KEPT (\a historyKept) with L-BFGS x Joint; any other restored stage with PR-CG x Joint.  A direction or
     //! partition the run STATES (\a asked's \c gdm / \c ladder.gdm) always wins.  Sets them in \a p for the accelerator about to be
     //! built (type \a t) and files policy row \c StageGDMDirection, naming the branch, when that accelerator has a GDM (GDM, the Ladder).
-    static void ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, bool restored, bool historyKept, const AcceleratorOptions& asked,
+    static void ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, StageStart start, bool historyKept, const AcceleratorOptions& asked,
                                         SCFAccelerators::Type t);
     //! The partition every stage's GDM runs unless the run states one (user ruling 2026-12-23, option (c): Joint in every branch).  ONE
     //! constant read by \c ChooseStageGDMDirection (which sets it) and \c KeepStartHistory (which judges a saved history against the

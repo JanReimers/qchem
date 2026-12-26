@@ -819,11 +819,12 @@ private:
     //! The +U manifolds' groups and radials, the Hamiltonian, the accelerator, the seed (\a seed, or
     //! \c opts.seed when null), the iterator and the run banner.  \a exactResume: \a seed is a restored state with no
     //! WARM difference (SeedRole::ExactResume -- it becomes the first working density, not just the first Fock's).
-    //! \a accel: the first stage's accelerator, as asked.  \a restored: \a seed is a SAVED state of this same Hamiltonian (Restart);
-    //! false for a carried one (a geometry step: the Hamiltonian moved with the atoms) -- the Auto accelerator policy reads it.
+    //! \a accel: the first stage's accelerator, as asked.  \a start: Restored = \a seed is a SAVED state (Restart); PilotRound = the
+    //! D the raster pilot audited, on the grids it changed; Fresh = a seed, or a carried D (a geometry step: the Hamiltonian moved with the
+    //! atoms).  The Auto accelerator policy reads the first two as a restored stage; the GDM direction policy tells them apart.
     //! \a adopt: \a seed is a converged state whose orbitals \c Adopt installs (SeedRole::Adopted: the iterator builds nothing from it).
     void BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
-                  SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt=false);
+                  SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool exactResume, bool adopt=false);
     //! \brief BuildRun's FIRST HALF (V-PES-ISP step 3.1): the point's static Hamiltonian -- the +U manifolds' groups and radials, the
     //! Hamiltonian over this point's basis and meshes, and the quotient range audit of its static terms, whose setup ladder rebuilds the
     //! point one raster rung finer (\c BuildPoint) and builds again.  Reads \a params only for the XC sampler's density gate.  Nothing
@@ -833,7 +834,7 @@ private:
     //! accelerator, the seed (\a seed, or \c opts.seed when null), the iterator, the seed's range audit, the probes and the run banner.
     //! The arguments are \c BuildRun's.
     void StartFrom(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
-                   SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt);
+                   SCFAccelerators::Type accel, SCFRecipe recipe, StageStart start, bool exactResume, bool adopt);
     //! \c PrepareRestart's body; \a adopt builds the iterator to ADOPT the restored state (\c Adopt) instead of iterating from it.
     static Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
         PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params, Observer onIteration,
@@ -891,7 +892,7 @@ private:
     //! and the stage \a kind (qchem.SCFRecipe: \c ChooseAccelerator), and record them for the banner, the recipe's report and for the
     //! stages that re-resolve it.  RETURNS it: the caller adopts it WITH the iterator built on it (\c AdoptIterator).  THROWS (policy::Refuse)
     //! on a recipe that refuses the stage's kT.
-    std::unique_ptr<SCFAccelerators::SCFAccelerator> MakeAccelerator(SCFAccelerators::Type asked, SCFRecipe recipe, const SCFParams& params, SCFStageKind kind);
+    std::unique_ptr<SCFAccelerators::SCFAccelerator> MakeAccelerator(SCFAccelerators::Type asked, SCFRecipe recipe, const SCFParams& params, SCFStageKind kind, StageStart start);
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{
     const Setup& GetSetup() const [[clang::lifetimebound]] override;
