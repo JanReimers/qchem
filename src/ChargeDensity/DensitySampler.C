@@ -5,7 +5,7 @@
 // the ABSTRACT face and its factory.  Nothing else.
 //
 // ★★ WHY IT LIVES IN qcChargeDensity (R1.0e, settled 2026-09-10).  Its whole interface takes a
-// `const ρ*` -- Rho, RhoPol, WarmForDensity -- so the DAG decides the question
+// `const ρ*` -- RefreshForDensity, Rho, RhoPol -- so the DAG decides the question
 // before taste gets a vote: qcChargeDensity sits ABOVE qcFitting, which means qcFitting could not host this
 // even if it wanted to (it cannot import qchem.ChargeDensity).  And it does not want to: every reference to
 // this engine in qcFitting is a COMMENT citing it as precedent.  qcChargeDensity, by contrast, already
@@ -151,7 +151,7 @@ public:
     virtual double Integrate(const rvec_t& f) const=0;
     //! How many points I sample at.
     virtual size_t NumPoints() const=0;
-    //! The source of the \f$\rho\f$ I have CACHED -- i.e. what the last \c Rho / \c RhoPol call served, hit or miss.
+    //! The source of the \f$\rho\f$ I HOLD -- i.e. what the last \c RefreshForDensity sampled.
     //! Client: the XC term, right after it sampled for a \f$V_{xc}\f$ build, so the SCF trace can show what the
     //! Fock matrix's XC saw each iteration (pin 28).  Asked of the term's own build rather than logged here, because
     //! this engine also samples for the energy pass and the residual, which would bury the one sampling that matters.
@@ -179,6 +179,19 @@ public:
     //! has v_xc and f_xc in hand) and reports what was delivered.  Default null: a quadrature that samples no Fourier series by NUFFT
     //! (the raster pair route) has no slot to size.
     virtual SamplingSlot* FourierTarget() const {return nullptr;}
+protected:
+    //! The read's check: THROWS unless \a cd is the density whose serial is \a sampled (the one the last refresh sampled for this face).
+    static void RequireSampled(const ρ* cd, size_t sampled, const char* face);
+    //! The refresh's bookkeeping, one place for every cache: run \a fill unless \a sampled already names \a cd, and stamp it only when
+    //! \a fill RETURNS -- a sampling that throws leaves the cache naming no density, so the next read refuses.
+    template <class F> static void SampleOnce(const ρ* cd, size_t& sampled, F fill)
+    {
+        if (!cd) throw std::invalid_argument("DensitySampler: a refresh needs a density");
+        if (cd->Version()==sampled) return;
+        sampled=size_t(-1);
+        fill();
+        sampled=cd->Version();
+    }
 };
 
 //! \brief The XC quadrature for densities and blocks of scalar type \a T -- the faces \c cVxc_DFT<T> drives.
@@ -218,11 +231,17 @@ template <class T> class tDensitySampler
     : public virtual DensitySamplerBase
 {
 public:
-    //! \brief \f$\rho(r_g)\f$ for \a cd's current serial, cached across the XC pair.
-    //! (No "ensure this block is tabled first" hint any more: the density now asks the QUADRATURE for each
-    //! of its own blocks' tables, so there is no first-pass gap for a caller to plug -- 2026-08-22.)
+    //! \brief SAMPLE \a cd: the one call that computes \f$\rho\f$ at my points (V-ENERGY-LAZY-FIT, 2026-12-26; CLAUDE.md "Lazy caching only
+    //! for what never changes").  \a polarized picks the shape the reads then answer: \c RhoPol when true, \c Rho when false.  I hold ONE
+    //! density per shape, the last one sampled; a second refresh for the same density does nothing.
+    //! CLIENTS: a term's own \c RefreshForDensity, and a caller that measures a density of its own choosing (the Hamiltonian's \c DeltaRho and
+    //! \c SiteMoments, a kernel's linearisation point) -- each says so by this call.
+    virtual void RefreshForDensity(const ρ* cd, bool polarized) const=0;
+    //! \brief \f$\rho(r_g)\f$ of the density \c RefreshForDensity(cd, false) sampled: a pure READ.  THROWS (\c std::logic_error) for any other
+    //! density: it never samples on demand, so a skipped refresh cannot pass unnoticed.
     virtual const rvec_t& Rho(const ρ* cd) const=0;
-    //! Spin channel \f$\rho_\sigma(r_g)\f$ -- the SPIN-NATIVE sibling of \c Rho (§4 tier 4b).  Not every
+    //! Spin channel \f$\rho_\sigma(r_g)\f$ of the density \c RefreshForDensity(cd, true) sampled, a pure read that THROWS as \c Rho does --
+    //! the SPIN-NATIVE sibling of \c Rho (§4 tier 4b).  Not every
     //! quadrature can answer it (the pair route has no per-spin collocation): those THROW, and the
     //! Hamiltonian's Auto rule keeps a polarized run off them.
     virtual const rvec_t& RhoPol(const ρ* cd, const Spin& s) const=0;
@@ -271,19 +290,6 @@ public:
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const;
     virtual Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocks  (const SampledBlocks<T>& b, const Structure* st) const;
     //!@}
-    //! \brief Pre-warm this engine's per-density caches for \a cd -- the EAGER REFRESH PHASE
-    //! (doc/OpenWork.md item **KP**).  \a polarized picks which shape to warm, because the two are
-    //! mutually exclusive on one engine (see the cross-invalidation warning on both implementations: an
-    //! engine answers \c Rho or \c RhoPol for a run, never both).
-    //!
-    //! It is expressed as ONE call rather than "the term calls Rho/RhoPol itself" so that the WARMING and
-    //! the SHAPE RULE stay in the engine that owns the caches; a term that reached in by name would have
-    //! to know the exclusivity rule too.
-    virtual void WarmForDensity(const ρ* cd, bool polarized) const
-    {
-        if (polarized) { RhoPol(cd, Spin::Up); RhoPol(cd, Spin::Down); }
-        else           { Rho(cd); }
-    }
 };
 
 //! \brief THE TRANSITION FACES of a sampler (doc/LinearResponsePlan.md R2; templated on the block scalar, lane A 2026-12-19, the user's
@@ -342,8 +348,12 @@ template <class T> class tDensityGradientSampler
 {
 public:
     using tDensitySampler<T>::Matrix;
-    //! \f$\nabla\rho_\sigma(r_g)\f$ for \a cd's current serial, cached beside \c RhoPol.  A spin-agnostic density answers \f$\nabla\rho/2\f$ per
-    //! channel.  THROWS for a density whose gradient this strategy cannot give exactly (a mixed field: GGA stage 4).
+    //! \brief SAMPLE \a cd AND ITS GRADIENT: \c RefreshForDensity(cd, true), then \f$\nabla\rho_\sigma\f$ beside it (the sampler's collapse makes an
+    //! unpolarized density its ζ = 0 case).  Its own call, because a client that wants \f$\rho\f$ alone (\f$\Delta\rho\f$, the site moments) must not
+    //! pay for the gradient.  THROWS for a density whose gradient this strategy cannot give exactly (a mixed field: GGA stage 4).
+    virtual void RefreshGradientForDensity(const ρ* cd) const=0;
+    //! \f$\nabla\rho_\sigma(r_g)\f$ of the density \c RefreshGradientForDensity sampled: a pure READ that THROWS for any other density.  A
+    //! spin-agnostic density answers \f$\nabla\rho/2\f$ per channel.
     virtual const rvec3vec_t& GradRhoPol(const ρ* cd, const Spin& s) const=0;
     //! \brief HEALTH beside \c GroupResidual (the imposed GGA, lane S 2026-12-02): how far the GGA adjoint \f$(\mathbf w_\uparrow,\mathbf w_\downarrow)\f$ the
     //! term built sits from its vector star average, \f$\max|Q\mathbf w-\mathbf w|/\max|\mathbf w|\f$.  The {v, w} gather never applies \f$Q\f$ (it is

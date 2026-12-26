@@ -223,14 +223,17 @@ void ReportNegativeRho(const DensitySamplerBase& q, const rvec_t& rho, const cha
 // pass only).  A non-DM density (no DM face) falls back to the pointwise ScalarFunction sweep.
 template <class T> const rvec_t& tSinglesDensitySampler<T>::Rho(const ρ* cd) const
 {
+    this->RequireSampled(cd, itsRhoVersion, "SinglesDensitySampler::Rho");
+    return itsRho;
+}
+template <class T> void tSinglesDensitySampler<T>::SampleTotal(const ρ* cd) const
+{
     assert(cd);
     // R2.9(i): the scalar and spin-resolved caches do not cross-invalidate (see the \warning on the
     // members).  An engine belongs to ONE xc/correlation pair, and a pair is either polarized or not, so
     // only one of the two routes is ever driven.  Pin it here rather than trusting the comment.
     assert(itsPolVersion==size_t(-1) && "SinglesDensitySampler: this engine already served RhoPol -- the scalar "
            "and spin-resolved rho caches have no cross-invalidation, so one of them would go stale");
-    if (cd->Version()==itsRhoVersion) return itsRho;
-    itsRhoVersion=cd->Version();
     qchem::report::Timed timed("scf: XC-mesh rho sampling (all iterations)");
     if (auto dm=dynamic_cast<const tDM_CD<T>*>(cd))
     {
@@ -242,7 +245,7 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::Rho(const ρ* cd) co
     {   // THE REPAIR, unpolarized sibling of the RhoPol branch below: the field retains the D it was mixed
         // from, so XC samples that instead of inverse-transforming a truncated series.
         if (ex.cd->Version()==itsSrcVersion)
-            std::cerr<<"[XC DM-source] ** STALE: the mixed field advanced to serial "<<itsRhoVersion
+            std::cerr<<"[XC DM-source] ** STALE: the mixed field advanced to serial "<<cd->Version()
                      <<" but its retained density matrix did NOT (still "<<itsSrcVersion
                      <<") -- V_xc is being built from the PREVIOUS iteration's D."<<std::endl;
         itsSrcVersion=ex.cd->Version();
@@ -275,7 +278,6 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::Rho(const ρ* cd) co
                                       // (no-op on a free run, so no caller asks whether symmetry was imposed)
         itsGroupResidual=GroupResidualOf(raw, itsRho, {}, {}, itsRho);
     }
-    return itsRho;
 }
 
 // δρ of a transition density at my points (R2; pair-shaped since R3 step 3): each block pair through the δ basis's
@@ -345,118 +347,118 @@ template <class T> mat_t<T> tSinglesDensitySampler<T>::Matrix(const tobs_t<T>* b
 // iterations run the exact unpolarized collapse (v^sigma(rho/2,rho/2)=v^P(rho)).
 template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const ρ* cd, const Spin& s) const
 {
+    assert(s!=Spin::None && "SinglesDensitySampler::RhoPol: ask for a channel, not the total");
+    this->RequireSampled(cd, itsPolVersion, "SinglesDensitySampler::RhoPol");
+    return s==Spin::Up ? itsRhoUp : itsRhoDn;
+}
+template <class T> void tSinglesDensitySampler<T>::SampleChannels(const ρ* cd) const
+{
     assert(cd);
     assert(itsRhoVersion==size_t(-1) && "SinglesDensitySampler: this engine already served the scalar Rho -- the "
            "two rho caches have no cross-invalidation, so one of them would go stale");
-    assert(s!=Spin::None && "SinglesDensitySampler::RhoPol: ask for a channel, not the total");
-    if (cd->Version()!=itsPolVersion)
+    qchem::report::Timed timed("scf: XC-mesh rho sampling (all iterations)");
+    // THE CHANNELS THROUGH THE FACE (V1.37): a polarized composite answers its Up/Down VIEWS, each a
+    // tDM_CD<T> that GEMMs its own D against the SHARED Phi tables; the matrix-free pair below answers its
+    // channel objects; a spin-agnostic density answers null and collapses to rho/2 per channel.
+    const ρ* up=ChannelOf(cd, Spin::Up  );
+    const ρ* dn=ChannelOf(cd, Spin::Down);
+    if (auto* dmUp=dynamic_cast<const tDM_CD<T>*>(up))
     {
-        itsPolVersion=cd->Version();
-        qchem::report::Timed timed("scf: XC-mesh rho sampling (all iterations)");
-        // THE CHANNELS THROUGH THE FACE (V1.37): a polarized composite answers its Up/Down VIEWS, each a
-        // tDM_CD<T> that GEMMs its own D against the SHARED Phi tables; the matrix-free pair below answers its
-        // channel objects; a spin-agnostic density answers null and collapses to rho/2 per channel.
-        const ρ* up=ChannelOf(cd, Spin::Up  );
-        const ρ* dn=ChannelOf(cd, Spin::Down);
-        if (auto* dmUp=dynamic_cast<const tDM_CD<T>*>(up))
+        auto* dmDn=&RequireFace<tDM_CD<T>>(dn, "SinglesDensitySampler", "the Down channel beside a D-backed Up channel");
+        itsRhoUp=ProjectDM(*dmUp);
+        itsRhoDn=ProjectDM(*dmDn);
+        NoteRoute("DM(up)", XCRhoSource::DM);
+        ReportNegativeRho(*this, itsRhoUp, "DM(up)");
+        NoteRoute("DM(dn)", XCRhoSource::DM);
+        ReportNegativeRho(*this, itsRhoDn, "DM(dn)");
+    }
+    else if (up && dn)
+    {   // MATRIX-FREE spin-resolved density: the seed (PolarizedSeedCD, SCFSeedingPlan §10) at
+        // iteration 0, and -- the expensive case -- the ρ̃-MIXED density (PolarizedMixCD over
+        // FourierMixCD) on EVERY Kerker/Pulay iteration.  Neither carries a D, so both batch through
+        // the plain ρ face instead of the Phi GEMM: an image-summed atomic sum for the
+        // seed, a batched inverse FT over the whole {G} for the mixer.  Its OWN bucket because it is
+        // a different algorithm at a different cadence -- lumping it into the GEMM hid the fact that
+        // the mixed-density sampling, not the GEMM, was the iteration's largest XC cost.
+        // THE REPAIR: each channel of a rho-tilde-mixed density retains the DM-backed channel it was
+        // mixed from, so ask for the exact one FIRST and fall back per CHANNEL -- the seed has no source
+        // on either while a mixed density has one on both, so a pair-level test would be right today and
+        // wrong the first time they differ.
+        const ExactSource<T> exUp=ExactSourceOf<T>(up, itsXCSource.fromDM);
+        const ExactSource<T> exDn=ExactSourceOf<T>(dn, itsXCSource.fromDM);
+        if (exUp && exDn)
         {
-            auto* dmDn=&RequireFace<tDM_CD<T>>(dn, "SinglesDensitySampler", "the Down channel beside a D-backed Up channel");
-            itsRhoUp=ProjectDM(*dmUp);
-            itsRhoDn=ProjectDM(*dmDn);
-            NoteRoute("DM(up)", XCRhoSource::DM);
-            ReportNegativeRho(*this, itsRhoUp, "DM(up)");
-            NoteRoute("DM(dn)", XCRhoSource::DM);
-            ReportNegativeRho(*this, itsRhoDn, "DM(dn)");
-        }
-        else if (up && dn)
-        {   // MATRIX-FREE spin-resolved density: the seed (PolarizedSeedCD, SCFSeedingPlan §10) at
-            // iteration 0, and -- the expensive case -- the ρ̃-MIXED density (PolarizedMixCD over
-            // FourierMixCD) on EVERY Kerker/Pulay iteration.  Neither carries a D, so both batch through
-            // the plain ρ face instead of the Phi GEMM: an image-summed atomic sum for the
-            // seed, a batched inverse FT over the whole {G} for the mixer.  Its OWN bucket because it is
-            // a different algorithm at a different cadence -- lumping it into the GEMM hid the fact that
-            // the mixed-density sampling, not the GEMM, was the iteration's largest XC cost.
-            // THE REPAIR: each channel of a rho-tilde-mixed density retains the DM-backed channel it was
-            // mixed from, so ask for the exact one FIRST and fall back per CHANNEL -- the seed has no source
-            // on either while a mixed density has one on both, so a pair-level test would be right today and
-            // wrong the first time they differ.
-            const ExactSource<T> exUp=ExactSourceOf<T>(up, itsXCSource.fromDM);
-            const ExactSource<T> exDn=ExactSourceOf<T>(dn, itsXCSource.fromDM);
-            if (exUp && exDn)
-            {
-                // STALENESS GUARD (see itsSrcVersion): the field's serial just advanced, so the SOURCE's
-                // must have too, or XC gets last iteration's D under a cache that believes it is fresh.
-                if (exUp.cd->Version()==itsSrcVersion)
-                    std::cerr<<"[XC DM-source] ** STALE: the mixed field advanced to serial "<<itsPolVersion
-                             <<" but its retained density matrix did NOT (still "<<itsSrcVersion
-                             <<") -- V_xc is being built from the PREVIOUS iteration's D."<<std::endl;
-                itsSrcVersion=exUp.cd->Version();
-                rvec_t up=ProjectDM(*exUp.cd);
-                rvec_t dn=ProjectDM(*exDn.cd);
-                if (exUp.corr && exDn.corr)
-                {   // N4, per channel: each channel's own rho_mix - rho[D] (the polarized split gives the
-                    // mixer one FourierMixCD per spin, so the corrections are already channel-private).
-                    const rvec_t cu=ProjectField(*exUp.corr), cd_=ProjectField(*exDn.corr);
-                    assert(cu.size()==up.size() && cd_.size()==dn.size());
-                    for (size_t g=0; g<up.size(); ++g) {up[g]+=cu[g]; dn[g]+=cd_[g];}
-                    itsRhoUp=up; itsRhoDn=dn;
-                    NoteRoute("cusp-deficit(up)", XCRhoSource::CuspDeficit);
-                    ReportNegativeRho(*this, itsRhoUp, "cusp-deficit(up)");
-                    NoteRoute("cusp-deficit(dn)", XCRhoSource::CuspDeficit);
-                    ReportNegativeRho(*this, itsRhoDn, "cusp-deficit(dn)");
-                }
-                else
-                {
-                    DampXCChannel(itsXCMixUp, up, exUp.alpha, itsXCSource);   // match the damping Hartree gets, so the map
-                    DampXCChannel(itsXCMixDn, dn, exDn.alpha, itsXCSource);   //   is not half-damped
-                    itsRhoUp=itsXCMixUp; itsRhoDn=itsXCMixDn;
-                    NoteRoute("DM-source(up)", XCRhoSource::DMSource);
-                    ReportNegativeRho(*this, itsRhoUp, "DM-source(up)");
-                    NoteRoute("DM-source(dn)", XCRhoSource::DMSource);
-                    ReportNegativeRho(*this, itsRhoDn, "DM-source(dn)");
-                }
+            // STALENESS GUARD (see itsSrcVersion): the field's serial just advanced, so the SOURCE's
+            // must have too, or XC gets last iteration's D under a cache that believes it is fresh.
+            if (exUp.cd->Version()==itsSrcVersion)
+                std::cerr<<"[XC DM-source] ** STALE: the mixed field advanced to serial "<<cd->Version()
+                         <<" but its retained density matrix did NOT (still "<<itsSrcVersion
+                         <<") -- V_xc is being built from the PREVIOUS iteration's D."<<std::endl;
+            itsSrcVersion=exUp.cd->Version();
+            rvec_t up=ProjectDM(*exUp.cd);
+            rvec_t dn=ProjectDM(*exDn.cd);
+            if (exUp.corr && exDn.corr)
+            {   // N4, per channel: each channel's own rho_mix - rho[D] (the polarized split gives the
+                // mixer one FourierMixCD per spin, so the corrections are already channel-private).
+                const rvec_t cu=ProjectField(*exUp.corr), cd_=ProjectField(*exDn.corr);
+                assert(cu.size()==up.size() && cd_.size()==dn.size());
+                for (size_t g=0; g<up.size(); ++g) {up[g]+=cu[g]; dn[g]+=cd_[g];}
+                itsRhoUp=up; itsRhoDn=dn;
+                NoteRoute("cusp-deficit(up)", XCRhoSource::CuspDeficit);
+                ReportNegativeRho(*this, itsRhoUp, "cusp-deficit(up)");
+                NoteRoute("cusp-deficit(dn)", XCRhoSource::CuspDeficit);
+                ReportNegativeRho(*this, itsRhoDn, "cusp-deficit(dn)");
             }
             else
             {
-            qchem::report::Timed seed("scf: XC-mesh rho sampling (matrix-free density)");
-            itsRhoUp=ProjectField(*up);
-            itsRhoDn=ProjectField(*dn);
-            NoteRoute("matrix-free(up)", XCRhoSource::Fitted);
-            ReportNegativeRho(*this, itsRhoUp, "matrix-free(up)");
-            NoteRoute("matrix-free(dn)", XCRhoSource::Fitted);
-            ReportNegativeRho(*this, itsRhoDn, "matrix-free(dn)");
+                DampXCChannel(itsXCMixUp, up, exUp.alpha, itsXCSource);   // match the damping Hartree gets, so the map
+                DampXCChannel(itsXCMixDn, dn, exDn.alpha, itsXCSource);   //   is not half-damped
+                itsRhoUp=itsXCMixUp; itsRhoDn=itsXCMixDn;
+                NoteRoute("DM-source(up)", XCRhoSource::DMSource);
+                ReportNegativeRho(*this, itsRhoUp, "DM-source(up)");
+                NoteRoute("DM-source(dn)", XCRhoSource::DMSource);
+                ReportNegativeRho(*this, itsRhoDn, "DM-source(dn)");
             }
         }
         else
-        {   // spin-agnostic seed: rho_up=rho_down=rho/2 (the molecular HalfDensity rule, cd85d13c)
-            if (auto dm=dynamic_cast<const tDM_CD<T>*>(cd))
-            {
-                itsRhoUp=ProjectDM(*dm);
-                itsSource=XCRhoSource::DM;
-            }
-            else
-            {
-                itsRhoUp=ProjectField(*cd);
-                itsSource=XCRhoSource::Fitted;
-            }
-            itsRhoUp*=0.5;
-            itsRhoDn=itsRhoUp;
-        }
         {
-            // Project the (ρ,m) PAIR over the injected quadrature: magnetic (σ tags -> ρ even, m odd with
-            // the flip-fixed zeros), grey (each argument averaged independently) or free (a no-op).  The
-            // three-way decision belongs to the FoldedMesh, which owns the fold, the σ tags and the
-            // flip-fixed audit -- this class only knows WHICH pair to hand it.
-            rvec_t rho = itsRhoUp + itsRhoDn;
-            rvec_t m   = itsRhoUp - itsRhoDn;
-            const rvec_t rho0=rho, m0=m;   // R2.1: the pair XC was handed, measured against the projector it is about to apply
-            itsQuad.SymmetrizeSpin(rho, m);
-            itsGroupResidual=GroupResidualOf(rho0, rho, m0, m, rho);
-            itsRhoUp = 0.5*(rho + m);
-            itsRhoDn = 0.5*(rho - m);
+        qchem::report::Timed seed("scf: XC-mesh rho sampling (matrix-free density)");
+        itsRhoUp=ProjectField(*up);
+        itsRhoDn=ProjectField(*dn);
+        NoteRoute("matrix-free(up)", XCRhoSource::Fitted);
+        ReportNegativeRho(*this, itsRhoUp, "matrix-free(up)");
+        NoteRoute("matrix-free(dn)", XCRhoSource::Fitted);
+        ReportNegativeRho(*this, itsRhoDn, "matrix-free(dn)");
         }
     }
-    return s==Spin::Up ? itsRhoUp : itsRhoDn;
+    else
+    {   // spin-agnostic seed: rho_up=rho_down=rho/2 (the molecular HalfDensity rule, cd85d13c)
+        if (auto dm=dynamic_cast<const tDM_CD<T>*>(cd))
+        {
+            itsRhoUp=ProjectDM(*dm);
+            itsSource=XCRhoSource::DM;
+        }
+        else
+        {
+            itsRhoUp=ProjectField(*cd);
+            itsSource=XCRhoSource::Fitted;
+        }
+        itsRhoUp*=0.5;
+        itsRhoDn=itsRhoUp;
+    }
+    {
+        // Project the (ρ,m) PAIR over the injected quadrature: magnetic (σ tags -> ρ even, m odd with
+        // the flip-fixed zeros), grey (each argument averaged independently) or free (a no-op).  The
+        // three-way decision belongs to the FoldedMesh, which owns the fold, the σ tags and the
+        // flip-fixed audit -- this class only knows WHICH pair to hand it.
+        rvec_t rho = itsRhoUp + itsRhoDn;
+        rvec_t m   = itsRhoUp - itsRhoDn;
+        const rvec_t rho0=rho, m0=m;   // R2.1: the pair XC was handed, measured against the projector it is about to apply
+        itsQuad.SymmetrizeSpin(rho, m);
+        itsGroupResidual=GroupResidualOf(rho0, rho, m0, m, rho);
+        itsRhoUp = 0.5*(rho + m);
+        itsRhoDn = 0.5*(rho - m);
+    }
 }
 
 // The ONE place the injected partition is read: Integral w_A f over each site block.  Not a fit-basis
@@ -848,9 +850,15 @@ template <class T, class Base> rvec3vec_t tSinglesGradientSampler<T,Base>::Proje
 
 template <class T, class Base> const rvec3vec_t& tSinglesGradientSampler<T,Base>::GradRhoPol(const ρ* cd, const Spin& s) const
 {
-    assert(cd);
     if (s==Spin::None) throw std::logic_error("tSinglesGradientSampler::GradRhoPol: ask for a channel, not the total");
-    if (cd->Version()!=itsGradVersion)
+    this->RequireSampled(cd, itsGradVersion, "tSinglesGradientSampler::GradRhoPol");
+    return s==Spin::Up ? itsGradUp : itsGradDn;
+}
+
+template <class T, class Base> void tSinglesGradientSampler<T,Base>::RefreshGradientForDensity(const ρ* cd) const
+{
+    RefreshForDensity(cd, true);
+    this->SampleOnce(cd, itsGradVersion, [&]
     {
         qchem::report::Timed timed("scf: XC-mesh grad-rho sampling (all iterations)");
         const ρ* up=ChannelOf(cd, Spin::Up  );
@@ -885,26 +893,19 @@ template <class T, class Base> const rvec3vec_t& tSinglesGradientSampler<T,Base>
         // THE VECTOR STAR AVERAGE beside RhoPol's scalar one, over the same fold in the same refresh (a no-op on a free run): grad rho even,
         // grad m odd under a magnetic fold, each channel under a grey one.
         this->itsQuad.SymmetrizeGradSpin(itsGradUp, itsGradDn);
-        itsGradVersion=cd->Version();
-    }
-    return s==Spin::Up ? itsGradUp : itsGradDn;
+    });
 }
 
 template <class T, class Base> const rvec_t& tSinglesGradientSampler<T,Base>::Rho(const ρ* cd) const
 {
-    assert(cd);
-    if (cd->Version()!=itsRhoSumVersion)
-    {
-        itsRhoSum=this->RhoPol(cd, Spin::Up)+this->RhoPol(cd, Spin::Down);
-        itsRhoSumVersion=cd->Version();
-    }
+    this->RequireSampled(cd, itsRhoSumVersion, "tSinglesGradientSampler::Rho");
     return itsRhoSum;
 }
 
-template <class T, class Base> void tSinglesGradientSampler<T,Base>::WarmForDensity(const ρ* cd, bool) const
+template <class T, class Base> void tSinglesGradientSampler<T,Base>::RefreshForDensity(const ρ* cd, bool polarized) const
 {
-    this->RhoPol(cd, Spin::Up); this->RhoPol(cd, Spin::Down);
-    GradRhoPol(cd, Spin::Up);   GradRhoPol(cd, Spin::Down);
+    Base::RefreshForDensity(cd, true);
+    if (!polarized) this->SampleOnce(cd, itsRhoSumVersion, [&]{itsRhoSum=this->RhoPol(cd, Spin::Up)+this->RhoPol(cd, Spin::Down);});
 }
 
 template <class T, class Base> template <class U>

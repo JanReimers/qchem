@@ -93,8 +93,10 @@ struct Rig
 //! ∇ρ through the gradient tensor vs a Richardson central difference of the density's own pointwise ρ, on a sample of the mesh.
 void ExpectGradientIsTheDensitysOwn(const Rig& rig, const ChargeDensity::cDM_CD& cd, const char* what)
 {
+    rig.sampler->RefreshGradientForDensity(&cd);
     const rvec3vec_t& gu=rig.sampler->GradRhoPol(&cd, Spin::Up);
     const rvec3vec_t& gd=rig.sampler->GradRhoPol(&cd, Spin::Down);
+    rig.sampler->RefreshForDensity(&cd, false);
     const rvec_t rho=rig.sampler->Rho(&cd);
     const rvec3vec_t& pts=rig.quad.GetMesh()->Points();
     const double h=1e-5;
@@ -125,6 +127,7 @@ template <class U, class H> void ExpectWGatherIsTheAdjoint(const Rig& rig, const
                                                              const char* what)
 {
     const size_t N=rig.sampler->NumPoints();
+    rig.sampler->RefreshGradientForDensity(&cd);
     const rvec3vec_t& gu=rig.sampler->GradRhoPol(&cd, Spin::Up);
     const rvec3vec_t& gd=rig.sampler->GradRhoPol(&cd, Spin::Down);
     rvec3vec_t w(N);

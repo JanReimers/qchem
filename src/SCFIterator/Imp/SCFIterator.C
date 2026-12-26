@@ -769,8 +769,8 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             // THE SITE MOMENTS ARE THE ITERATE'S (D_out), on every driver.  E_T's breakdown is E[D_in]'s, so its moments were the
             // MIXED D_in's while a field mixer's row carried D_out's: the same NiO iteration 1 read m_site 2.48 under D-Pulay and
             // 0.076 under Kerker, with the identical D_out (0.0761) on both -- a reporting split misread as "Kerker erases the
-            // magnetization" (OpenWork §3, 2026-11-12).  FREE: the residual just sampled D_out on the XC mesh, so the sampler's
-            // cache answers it.  An observable, so it is not E_T's to approximate.
+            // magnetization" (OpenWork §3, 2026-11-12).  FREE: the residual just sampled D_out on the XC mesh, so SiteMoments'
+            // own refresh of the mesh finds it done.  An observable, so it is not E_T's to approximate.
             eb.charge.siteMoments=itsHamiltonian->SiteMoments(itsCD.get());
             if (!energyIsTaylor)
             {

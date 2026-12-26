@@ -411,6 +411,7 @@ XCProbe UniformXCProbe(const GpwHandles& h, const std::shared_ptr<const Structur
     ChargeDensity::fitbasis_t vfb(h.bs->CreateVxcFitBasisSet(st.get(), BasisSet::VxcFit::Auto, {.raster={.cover=mp.relCutoff}}));
     auto pair=ChargeDensity::MakeDensitySampler(vfb);   // raster fit basis -> the pair/collocation strategy
     Hamiltonian::cVxc_DFT x(exch,pair,SpinGroup::UnPolarized), c(corr,pair,SpinGroup::UnPolarized);
+    x.RefreshForDensity(h.cd); c.RefreshForDensity(h.cd);   // THE CONTRACT: an energy reads its refresh
     EnergyBreakdown e; x.GetEnergy(e,h.cd); c.GetEnergy(e,h.cd);
     XCProbe p=ProbeXC("uniform", h, x, c, e);
     // Its own raster's size -- the same face the Hartree energy asks for its quadrature rule.
@@ -427,6 +428,7 @@ XCProbe BeckeXCProbe(const GpwHandles& h, const std::shared_ptr<const Structure>
     auto mesh=std::make_shared<const qcMesh::Mesh>(MakeMesh(dynamic_cast<const UnitCell&>(*st), mpB));
     auto engine=SinglesEngineOver({mesh, {}});      // ONE quadrature, shared by the pair; free probe: no fold
     Hamiltonian::cVxc_DFT x(exch,engine,SpinGroup::UnPolarized), c(corr,engine,SpinGroup::UnPolarized);
+    x.RefreshForDensity(h.cd); c.RefreshForDensity(h.cd);   // THE CONTRACT: an energy reads its refresh
     EnergyBreakdown e; x.GetEnergy(e,h.cd); c.GetEnergy(e,h.cd);
     XCProbe p=ProbeXC(label, h, x, c, e);
     p.nPts=mesh->size();                            // the mesh's own count, not a (nR x degree) rule

@@ -326,8 +326,10 @@ private:
     template <class U> const LowdinProjector<U>& Projector(const BasisSet::Orbital_DFT_IBS<U,dcmplx>&) const;
     template <class U> InstanceSlotMap<LowdinProjector<U>>& Cache() const;
     bool NoBlockSeen() const {return itsProj.Filled()==0 && itsProjR.Filled()==0;}   //!< before the first projector (the seed)
-    //! Bring the occupations up to \a cd (a no-op when frozen or already at this serial).
+    //! Bring the occupations up to \a cd (a no-op when frozen or already at this serial).  THE REFRESH's, and no other caller's.
     void EnsureOccupations(const ρ* cd) const;
+    //! The block's and the energy's check: the refresh saw the density \a id names, and no U / alpha write since.  THROWS otherwise.
+    void RequireRefreshedFor(DensityID id) const;
     void BuildGeometry(const cbs_t* bs) const;   //!< the Lowdin pairs and manifold symmetry of \a bs's blocks (geometry-fixed)
     //! Per channel: eigen-decompose \a n (flattened, all manifolds), fill the channel's occupations, slot
     //! sums, labelling and \f$W\f$, return its \f$E_U\f$.
@@ -388,7 +390,7 @@ private:
     mutable std::vector<std::vector<std::string>> itsComponents;          //!< per manifold: its functions' names (BuildSymmetry)
     mutable std::map<Spin,Channel> itsChannels;   //!< one per spin irrep of the subgroup
     mutable size_t itsOccVersion = size_t(-1);
-    mutable DensityID itsRefreshedID=DensityID(static_cast<const ρ*>(nullptr));   //!< the density the last refresh saw: the block path's check (V1.41 stage 2)
+    mutable DensityID itsRefreshedID=DensityID(static_cast<const ρ*>(nullptr));   //!< the density the last refresh saw (RequireRefreshedFor)
     mutable double itsEU = 0.0;
     mutable InstanceSlotMap<LowdinProjector<dcmplx>> itsProj;    //!< per Bloch block, by the block's instance (not its symmetry: lane H 2026-11-15)
     mutable InstanceSlotMap<LowdinProjector<double>> itsProjR;   //!< per real TRIM block

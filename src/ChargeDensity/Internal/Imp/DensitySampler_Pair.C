@@ -160,15 +160,13 @@ void PairDensitySampler::LatchRoute(const ρ* cd, bool isRaw) const
               "orbital basis and must not change once the SCF is running.");
 }
 
-// THE SPIN-NATIVE SIBLING (2026-08-28).  Structurally the mirror of Refresh, once per channel -- and it
+// THE SPIN-NATIVE SIBLING (2026-08-28).  Structurally the mirror of SampleTotal, once per channel -- and it
 // walks the SAME two density shapes the singles route walks: a D-backed polarized composite (its channel
 // VIEWS), and a matrix-free SpinResolved_CD (the polarized seed, and the rho-tilde-mixed density on every
 // Kerker/Pulay iteration) -- both through the one face (V1.37).
-void PairDensitySampler::RefreshPol(const ρ* cd) const
+void PairDensitySampler::SampleChannels(const ρ* cd) const
 {
     assert(cd);
-    if (cd->Version()==itsPolVersion) return;
-    itsPolVersion=cd->Version();
     const ρ* up=nullptr;
     const ρ* dn=nullptr;
     up=ChannelOf(cd, Spin::Up);   // through the face (V1.37): composite views or the seed's channel objects
@@ -213,11 +211,9 @@ void PairDensitySampler::RefreshPol(const ρ* cd) const
     ReportNegativeRho(*this, itsRhoDn, "raw(dn)");
 }
 
-void PairDensitySampler::Refresh(const ρ* cd) const
+void PairDensitySampler::SampleTotal(const ρ* cd) const
 {
     assert(cd);
-    if (cd->Version()==itsRhoVersion) return;
-    itsRhoVersion=cd->Version();
     // RAW-FIRST (doc/GPWPlan 0.5(f2)): a collocation-backed density answers with rho_DM(r) directly --
     // pointwise >= 0 for an aufbau D, so the rho>0 guard never bites and the grid calibration can relax
     // (the C=8 driver was the BALL path's Gibbs lobes).  A plane-wave density (or a matrix-free seed)
@@ -225,7 +221,7 @@ void PairDensitySampler::Refresh(const ρ* cd) const
     // in SampleOne, shared with the spin-resolved sibling.
     bool raw=false;
     itsRho=SampleOne(cd, raw);
-    // THE SEED EXEMPTION, stated once for both shapes (see RefreshPol): a density with no D IS the seed,
+    // THE SEED EXEMPTION, stated once for both shapes (see SampleChannels): a density with no D IS the seed,
     // it can only answer BALL, and it takes the RAW adjoint because the ball fit has no real contraction
     // face.  Iteration 0's energy is discarded and the latch below never fires on it, so the pairing is
     // exact from the first matrix-backed density onward.
@@ -327,12 +323,21 @@ rvec_t RasterSiteIntegrals::operator()(const BasisSet::G_RasterTransform& raster
 
 rvec_t PairDensitySampler::SiteIntegrals(const rvec_t& f) const {return itsSiteIntegrals(Raster(), f);}
 
-const rvec_t& PairDensitySampler::Rho(const ρ* cd) const {Refresh(cd); return itsRho;}
+void PairDensitySampler::RefreshForDensity(const ρ* cd, bool polarized) const
+{
+    if (polarized) SampleOnce(cd, itsPolVersion, [&]{SampleChannels(cd);});
+    else           SampleOnce(cd, itsRhoVersion, [&]{SampleTotal(cd);});
+}
+const rvec_t& PairDensitySampler::Rho(const ρ* cd) const
+{
+    RequireSampled(cd, itsRhoVersion, "PairDensitySampler::Rho");
+    return itsRho;
+}
 
 const rvec_t& PairDensitySampler::RhoPol(const ρ* cd, const Spin& s) const
 {
     assert(s!=Spin::None && "PairDensitySampler::RhoPol: ask for a channel, not the total");
-    RefreshPol(cd);
+    RequireSampled(cd, itsPolVersion, "PairDensitySampler::RhoPol");
     return s==Spin::Up ? itsRhoUp : itsRhoDn;
 }
 
@@ -345,7 +350,7 @@ const rvec_t& PairDensitySampler::RhoPol(const ρ* cd, const Spin& s) const
 template <class U> hmat_t<U> PairDensitySampler::MatrixT(const tobs_t<U>* bs, const rvec_t& v) const
 {
     assert((itsRhoVersion!=size_t(-1) || itsPolVersion!=size_t(-1))
-           && "PairDensitySampler::Matrix before Rho/RhoPol: the adjoint must follow the collocation that "
+           && "PairDensitySampler::Matrix before RefreshForDensity: the adjoint must follow the collocation that "
               "fixed the route");
     const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<U,dcmplx>>(*bs, "PairDensitySampler", "basis "+bs->GetID());   // genuine "is it?" cross-cast (throws)
     // ★ THE ADJOINT FOLLOWS THE LINEAGE'S CAPABILITY; rho follows the DENSITY's.  They differ on exactly
@@ -493,28 +498,31 @@ rvec3vec_t Interleave(const std::array<rvec_t,3>& g)
 
 const rvec3vec_t& PairGradientSampler::GradRhoPol(const ρ* cd, const Spin& s) const
 {
-    if (!cd) throw std::invalid_argument("PairGradientSampler::GradRhoPol: no density");
-    std::lock_guard<std::mutex> lock(itsGradLock.m);
-    if (cd->Version()!=itsGradVersion)
+    RequireSampled(cd, itsGradVersion, "PairGradientSampler::GradRhoPol");
+    return s==Spin::Down ? itsGradDn : itsGradUp;
+}
+
+void PairGradientSampler::RefreshGradientForDensity(const ρ* cd) const
+{
+    RefreshForDensity(cd, true);
+    SampleOnce(cd, itsGradVersion, [&]
     {
         qchem::report::Timed timed("scf: XC raster grad-rho (spectral, per channel)");
         itsGradUp=Interleave(Spectral().SpectralGradient(RhoPol(cd, Spin::Up)));
         itsGradDn=Interleave(Spectral().SpectralGradient(RhoPol(cd, Spin::Down)));
-        itsGradVersion=cd->Version();
-    }
-    return s==Spin::Down ? itsGradDn : itsGradUp;
+    });
 }
 
 const rvec_t& PairGradientSampler::Rho(const ρ* cd) const
 {
-    if (!cd) throw std::invalid_argument("PairGradientSampler::Rho: no density");
-    std::lock_guard<std::mutex> lock(itsGradLock.m);
-    if (cd->Version()!=itsRhoSumVersion)
-    {
-        itsRhoSum=RhoPol(cd, Spin::Up)+RhoPol(cd, Spin::Down);
-        itsRhoSumVersion=cd->Version();
-    }
+    RequireSampled(cd, itsRhoSumVersion, "PairGradientSampler::Rho");
     return itsRhoSum;
+}
+
+void PairGradientSampler::RefreshForDensity(const ρ* cd, bool polarized) const
+{
+    PairDensitySampler::RefreshForDensity(cd, true);
+    if (!polarized) SampleOnce(cd, itsRhoSumVersion, [&]{itsRhoSum=RhoPol(cd, Spin::Up)+RhoPol(cd, Spin::Down);});
 }
 
 rvec_t PairGradientSampler::EffectivePotential(const rvec_t& v, const rvec3vec_t& w) const
