@@ -170,7 +170,7 @@ struct Ω : public Cacheable2
     double   Eij;          // scale factor
     HeapHermite2 H2;       // Hermite coefficients (the block owns its storage: Ω keeps it)
 
-    //! All (n,l,m) with n+l+m <= LMax, for LMax 0..10: a FIXED table, built once on first use (thread-safe) and const after.
+    //! All (n,l,m) with n+l+m <= LMax, for LMax 0..2*Hermite1::LMax: a FIXED table, built once on first use (thread-safe), const after; throws past it.
     static const std::vector<Polarization>& GetNMLs(int LMax);
 private:
     //! The 2-centre self-auxiliary, built on first use and PUBLISHED ONCE (lane B 2026-12-12): a cache of a pure function of this Ω's fixed
