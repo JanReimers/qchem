@@ -323,6 +323,20 @@ TEST(CalculationFacade, PrepareFilesTheWholeSetupInItsCallersBuildRunBeforeAnySC
     ASSERT_TRUE(build->contains("hamiltonian")) << build->dump(1);
     const auto& ham=(*build)["hamiltonian"];
     EXPECT_TRUE(ham.contains("nonlinearMesh") && ham["nonlinearMesh"]["points"].get<long>()>0) << "hamiltonian.nonlinearMesh missing from the build run";
+    // THE TERM LIST AND THE STRUCTURE (Reporting R7): the pseudopotential terms by name, and the ions the USER stated -- the valence ions this
+    // PP run is built on carry the core Z - Zion in their net charge, which the section takes off again.
+    ASSERT_TRUE(ham.contains("terms")) << ham.dump(1);
+    for (const char* name : {"Kinetic", "Ven_PP_Local", "Ven_PP_NonLocal", "IonIon", "Vxc_DFT"})
+        EXPECT_EQ(std::ranges::count(ham["terms"], qchem::report::json(name)), 1) << name << ": " << ham["terms"].dump();
+    ASSERT_TRUE(build->contains("structure")) << build->dump(1);
+    EXPECT_FALSE((*build)["structure"].contains("cell")) << "a molecule has no cell";
+    std::string elements;
+    for (const auto& a : (*build)["structure"]["atoms"])
+    {
+        elements+=a["element"].get<std::string>();
+        EXPECT_EQ(a["netCharge"].get<double>(), 0.0) << a.dump();
+    }
+    EXPECT_EQ(elements, "OHH");
     // V-NONLINEAR-MESH (user ruling 2026-11-20 1(a)): the HAMILTONIAN holds the mesh and lists what uses it; the XC term is one client.
     if (ham.contains("nonlinearMesh"))
     {

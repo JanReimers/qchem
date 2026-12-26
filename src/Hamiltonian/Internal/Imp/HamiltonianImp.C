@@ -6,6 +6,7 @@ import std.compat;
 import qchem.Hamiltonian.Internal.Term;     // DensityMatrixRequirement (folded at Add)
 import qchem.Hamiltonian.Internal.ACBN0;    // ACBN0 + HubbardProjection (MakeHubbardHandle)
 import qchem.Energy;
+import qchem.Reporting;   // hamiltonian.terms (ReportTerms)
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.DensityMatrixDistance;   // DeltaRho without a quadrature
 import qchem.Blaze;
@@ -36,6 +37,7 @@ template <class T> void tHamiltonianImp<T>::Add(tStatic_HT<T>* p)
     itsIsVirialValid  = itsIsVirialValid  && p->IsVirialValid();
     itsIsRelativistic = itsIsRelativistic || p->IsRelativistic();
     itsPreservesReal  = itsPreservesReal  && p->PreservesReal();   // AND: one SOC/A-field term flips all blocks complex
+    ReportTerms();
 }
 // THE +U HANDLE (user ruling 2026-12-12): abstract -> abstract cross-casts onto the one +U term, wrapped as ALIASING shared_ptrs of its
 // owning pointer, so every face -- and every ACBN0 estimator the handle makes -- co-owns the term.  Nothing here names Hubbard_U.
@@ -158,6 +160,7 @@ template <class T> void tHamiltonianImp<T>::Add(tDynamic_HT<T>* p)
     itsPreservesReal  = itsPreservesReal  && p->PreservesReal();   // AND: one SOC/A-field term flips all blocks complex
     // OR: one term that needs D (the analytic (ij|δ) Hartree) makes the whole Hamiltonian need it.  Abstract -> abstract.
     if (auto* r=dynamic_cast<const DensityMatrixRequirement*>(p)) itsTermNeedsDensityMatrix = itsTermNeedsDensityMatrix || r->RequiresDensityMatrix();
+    ReportTerms();
 }
 template <class T> void tHamiltonianImp<T>::HoldNonlinearMesh(mesh_t m)
 {
@@ -230,6 +233,15 @@ template <class T> void tHamiltonianImp<T>::Add(tDynamic_HF_HT<T>* p)
     // A whole-system J/K term contracts D itself, so it needs D unless it says otherwise (DensityMatrixRequirement).  Abstract -> abstract.
     const auto* r=dynamic_cast<const DensityMatrixRequirement*>(p);
     itsTermNeedsDensityMatrix = itsTermNeedsDensityMatrix || (r ? r->RequiresDensityMatrix() : true);
+    ReportTerms();
+}
+
+template <class T> void tHamiltonianImp<T>::ReportTerms() const
+{
+    if (!report::InSection("hamiltonian")) return;
+    report::json names=report::json::array();
+    ForEachTerm([&](const TermView<T>& t) {names.push_back(std::string(t.Name()));});
+    report::Set("terms", names);
 }
 
 template <class T> void tHamiltonianImp<T>::Add(tTerm<T>&& t)

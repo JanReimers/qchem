@@ -200,6 +200,7 @@ void AtomCalculation::BuildGraph()
     // SILENTLY for the build (a Scope renders only the scalars it added; the build adds rows), then as the rendering
     // Section, which renders the whole basis once, complete, on close.  A later Converge reuses the basis and truthfully
     // carries no exponents rows.
+    if (!BasisView()) ReportRunStructure(*itsSetup->structure, itsSetup->pp ? &*itsSetup->pp : nullptr);
     {
         rpt::Scope basis("basis");
         if (!BasisView()) AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(itsSetup->opts, itsSetup->Z, *itsEC)));

@@ -222,6 +222,7 @@ void MoleculeCalculation::BuildHamiltonian()
     // molecule and a solid file the same paths.  So the basis context is entered twice: SILENTLY for the build (a Scope renders only the
     // scalars it added, and the build adds rows), then as the rendering Section for the rest -- which renders the
     // whole basis once, complete, on close.  A later Converge reuses the basis.
+    if (!BasisView()) ReportRunStructure(*itsStructure, itsSetup->pp ? &*itsSetup->pp : nullptr);
     {
         rpt::Scope basis("basis");
         if (!BasisView()) AdoptBasis(std::unique_ptr<BasisSet::Real_BS>(BuildBasis(opts, itsSetup->imposed, itsStructure, itsAoBasis)));   // raw, or SALC-blocked if .symmetry
