@@ -41,17 +41,19 @@ The user's eight, verbatim, then the controller's additions (accepted by the use
      *"Useful history and insider memos are fine in non-doxygen comments"*: they move to a `//` comment beside the `//!` one.  At the start
      about 2000 of the 23600 `//!` lines in interface units carry a date, a ruling, a lane or a tracker id (a grep, so approximate).
 
-  Keeping the samples from going stale (lane B's scheme; user 2026-12-26: *"Adopt it"*).  The first library to reach this step, qcCommon,
-  also builds the machinery: the examples target in `allTests`, `EXAMPLE_PATH` in the `Doxyfile`, and the audit with its starting list.
-  Its 15 modules already carry samples (2026-12-23), but typed into `\code` blocks: they become files.  One had already gone stale by
-  2026-12-26: `stl_io`'s printed a vector of pointers, whose printer went with Streamable (the module had no importer left and is deleted).
-  - A sample is a real source file, `src/<lib>/examples/<Module>.C`, never text typed into a comment.  The module's `//!` block shows it with
-    `\snippet <Module>.C use`, so the page always shows the file that compiled (tried on a toy module: the snippet renders).
-  - Each library's samples build in `allTests` under `-Werror` and run in the short tier, so an API change breaks the build of the lane that
-    makes it.  Each sample checks its own result, because a sample that compiles can still show wrong use.
+  Keeping the samples from going stale (lane B's scheme; user 2026-12-26: *"Adopt it"*).  qcCommon, the first library through this step,
+  built the machinery; the next library only writes samples.
+  - A sample is a complete program, `src/<dir>/examples/<name>.C`, never text typed into a comment.  The module's `//!` block shows it whole
+    with `\include <dir>/examples/<name>.C`; a member's block shows a part with `\snippet <file> <marker>`, a region between two
+    `//! [marker]` lines.  So a page always shows a file that compiled.  (Doxygen's `EXAMPLE_PATH` is `src`; it links the names in the
+    sample to their pages, so check that no local name, such as `E` or `Matrix`, links to something unrelated.)
+  - `qchem_add_examples(<library> <name>...)` in `src/<dir>/examples/CMakeLists.txt` builds each one under `-Werror` in `allTests` and runs it
+    in the short tier as `Example.<library>.<name>`.  An API change therefore breaks the build of the lane that makes it.
+  - A sample checks its own result and returns non-zero when it is wrong, because a sample that compiles can still show wrong use.
   - A sample imports only public modules: no `.Internal.`, no test fixture.  A module that cannot be shown that way is a Face finding.
-  - A ctest audit lists every public module with no sample, every `\snippet` whose file or marker is missing (Doxygen warns on it, checked),
-    and every hand-typed `\code` block.  It starts from a list of the modules still without one, and that list may only shrink.
+  - The ctest `DocSampleAudit` (`scripts/audit-doc-samples`) fails on: a public module with no sample, a `\snippet` whose file or marker is
+    missing, a sample that is not built, a hand-typed `\code` or a `\file` block, and a date, ruling, lane or tracker id in a `//!` line.  The
+    modules not done yet are listed in `scripts/doc-samples.todo` (340 of 355 at the start); a review deletes its lines, and none is ever added.
 
 Suggested order inside a library: 8a → 1 → 2 → 7 → 3/4/5 → Exp/Imp/Rules/Tests/Threads → 6 → Docs → 8b.
 
@@ -86,7 +88,7 @@ any order; a library is reviewed only after everything it links.
 
 | library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Threads | 6 Face | Docs | 8b | record |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | → | · | ModuleReview_qcCommon.md |
+| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ✓ | · | ModuleReview_qcCommon.md |
 | qcMath | ✓ | ✓ | ✓ | ✓ | · | · | · | · | → | · | · | · | · | · | · | ModuleReview_qcMath.md |
 | qcAD | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
