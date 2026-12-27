@@ -220,6 +220,7 @@ So for the user's question: the history is free and it is sound where it looked,
 - **The first negative θ₁ is a sound verdict but can be a poor step direction.**  N₂ HF at 2.30 bohr, polarized, stops at θ₁ = -0.0014 with ‖r‖ = 0.12 (true
   λ = -0.058).  Its one trial (t = 0.1) raises E by 4.5 μHa, so the stage takes no step and stays at -108.896458 Ha.  The GDM run of the same molecule got a better direction
   (θ₁ = -0.013) and reached -108.905346 Ha, 8.9 mHa lower.  Resolving the direction to ‖r‖ ≤ 0.3 |θ₁| before the step costs 0 to 8 more applications, only on saddles.
+  ✅ BUILT (1621ee1f7, `kSaddleDirectionRatio`): the run now ends at -108.905346 Ha.
 - **A zero mode is called a saddle.**  B, C and O (polarized HF, the open p shell free to turn) have λ_min = 0 by symmetry; the check says "saddle" at -6e-7, -9e-10 and
   -5e-10 Ha, because `signMargin` is 0.  The step then finds nothing lower.  The same zero gives "undecided" on O₂ singlet from one start and "saddle" from another.
 
@@ -239,3 +240,36 @@ runs by default.
 Limits: small molecules in one basis, mostly HF; the DFT cases are all minima.  No solid was run.
 
 Data, scripts, driver and the instrument patch: `~/Code/qchem6-runs/MinimumCheck/lane-a-stop` (`run.sh`, `fresh.sh`, `study.py`, `danger.py`, `alt.py`, `confirm.py`, `pairs.py`, `hist.py`).
+
+### 8.7 The zero mode: the margin derived (PROPOSED, lane A 2026-12-27; not built, the verdict's wording is the user's)
+
+**Where a zero mode comes from.**  Turning an open p shell in space leaves E unchanged: E(R(φ)x) = E(x) for every φ and every state x.  In the check's variables
+E = E₀ + g·y + yᵀHy, and the turn is a curve y(φ) = φv + ½φ²a.  The φ² terms must cancel:
+
+    vᵀHv + ½ g·a = 0,   so   |λ₀| ≤ ½‖g‖ ‖a‖/‖v‖² .
+
+At the exact stationary point g = 0 and λ₀ = 0.  At a CONVERGED one g is what the SCF left over, and λ₀ is of that size, with either sign.
+- ½‖g‖ ≤ ‖[F,D]‖_F / √2 (all blocks together; equality for singly occupied orbitals).
+- ‖a‖/‖v‖² is geometry only: the turn's generator over its occupied-virtual part, of order one for an open p shell.
+
+**The margin: m = ‖[F,D]‖_F at the stop.**  No fitted constant: it takes the geometric factor as up to √2.
+MEASURED on 68 zero modes (B, C, O, F, singlet O₂, N₂ after its step; gates 1e-2 to 1e-7, GDM and Ladder): |λ₀| ≤ 0.34 m, over five decades of m, both signs.
+d and f shells are not measured; their generator is larger (l instead of 1), so the factor is to be re-read on the first one.
+
+**The rule.**
+- θ₁ < -m: SADDLE, at once, as today.  The residual does NOT enter here: a Ritz value is an upper bound on λ_min whatever its residual.
+- converged (‖r‖ ≤ 1e-4 Ha, unchanged) and θ₁ - ‖r‖ > m: MINIMUM, as today.
+- converged and neither: go on to ‖r‖ ≤ m, then FLAT, the new verdict.  Only a state this close to zero pays for the extra applications.
+
+**What it would do**, replayed on the 283 archived checks (223 of §8.2, 60 of the gate sweep):
+
+| true state | count | today | with the margin |
+|---|---|---|---|
+| minimum | 131 | all minimum | all minimum, the same applications |
+| saddle | 82 | all saddle | all saddle, the same applications |
+| zero mode | 68 | 31 "saddle", 37 "minimum" or "undecided": the sign of the SCF's leftover | 67 flat, 1 "minimum" (C₂: Davidson missed the root, as today) |
+
+(The other two checks are F at a gate of 1e-2 and 1e-3, zero modes too, |λ₀| = 0.009 m: flat.)  Applications on the zero modes: 727 against 667 today.
+
+**A weak true saddle is not hidden.**  The weakest found, water stretched to 1.37 × (λ = -1.3e-4 Ha), sits at 42 m; the next at 197 m and more.  On the
+runs of §8.2 the worst block's [F,D] was 6e-10 to 5e-5.  A saddle weaker than m cannot be told from a zero mode at that convergence by ANY rule; a tighter gate shrinks m, and the verdict says so.

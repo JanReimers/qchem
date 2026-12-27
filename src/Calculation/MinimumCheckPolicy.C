@@ -41,6 +41,7 @@ struct MinimumCheckReading
     double      asymmetry=std::numeric_limits<double>::quiet_NaN();  //!< ‖(G - G†)/2‖_F on Davidson's last subspace
     size_t      dimension=0;      //!< the number of rotations checked
     size_t      applications=0;   //!< Hessian applications (one induced-Fock build each)
+    size_t      verdictApplications=0;   //!< of those, the ones the verdict took; the rest resolved a saddle's direction (0: no verdict)
     size_t      blocks=0;         //!< the stored blocks the rotations live in
     Response::RotationShare soft; //!< the lowest eigenvector's dominant rotation (meaningful for every verdict but Unreliable)
     vec_t<double> lowest;         //!< the lowest Ritz vector (empty when Davidson failed)
@@ -53,15 +54,29 @@ struct MinimumCheckReading
 //!  * \c unreliableRatio: asymmetry / |λ_min| above which no verdict is given.  A symmetric operator plus an antisymmetric part A moves an
 //!    eigenvalue by at most ‖A‖ (Bauer-Fike), so at 0.1 the sign cannot flip; M2 measured 6e-15 relative on H₂O, so a working H is 13 decades below it.
 //!  * \c maxApplications: the cap on Hessian applications (each one an induced-Fock build, an SCF iteration's cost).
+//!  * \c directionRatio: on a saddle, go on after the verdict until residual <= this * |λ|, so the DIRECTION is fit to step along
+//!    (\c kSaddleDirectionRatio).  Infinite (the default): stop at the verdict, for a check that no step follows (the external one, a solid's).
 struct MinimumCheckParams
 {
     double residualTol    =1e-4;
     double unreliableRatio=0.1;
     size_t maxApplications=60;
+    double directionRatio =std::numeric_limits<double>::infinity();
     //! M4's SAFETY cap (user ruling 2026-12-20: "2 kicks per stage", like NMaxIter a net, never the recipe): steps off an internal saddle
     //! per stage.  A run that is still on a saddle after them says so (\c ReportSaddleKickCap).
     size_t maxKicks       =2;
 };
+
+//! \brief THE CALIBRATION of a saddle's direction: it is RESOLVED, fit to step along, when its residual ‖r‖ <= this * |θ|, θ its curvature.
+//! RIGOROUS PART: an eigenvalue lies within ‖r‖ of θ, so at the ratio c the direction has at least 1/(1+c) of that eigenvalue's curvature
+//! (77% at 0.3), and what it mixes in from the stiff rotations, which raises E at the line search's first trial, is bounded by ‖r‖.
+//! MEASURED (lane A 2026-12-27, doc/Records/MinimumCheckDesign.md §8.4; 80 saddles, 12 molecules, HF/DZVP): the FIRST negative θ comes with
+//! ‖r‖ / |θ| up to 480 and as little as 0.6% of the curvature.  N₂ at 2.30 bohr (Polarized): θ = -0.0014, ‖r‖ = 0.12, true λ_min = -0.058; the first
+//! trial rose and the stage stayed on the saddle, 8.9 mHa too high.  At 0.3 the curvature is 99% or more of an eigenvalue's on all 80, for 0 to 8 more
+//! applications (17 at most in all); 0.1 costs up to 8 more again for that last 1%.
+//! NOT RESOLVED within \c maxApplications (the cap covers verdict and direction together): the verdict stands, the step is tried along the best
+//! direction reached, and if no trial lowers E the MinimumCheckStep row says the direction was poor.
+inline constexpr double kSaddleDirectionRatio=0.3;
 
 //! \brief One step off a saddle (M4), as the line search found it: the angle along the soft direction and the energies it saw.
 struct SaddleStep
@@ -164,7 +179,8 @@ std::optional<Response::OrbitalRotation> SmallestGapRotation(const Response::Ref
 SaddleStep SearchAlongSoftDirection(const std::function<double(double)>& energyAt, size_t kick);
 
 //! \brief POLICY MinimumCheckStep (M4): the stage stepped off the saddle \a r along its soft rotation by \a step and runs again (verdict
-//! Choose), or -- \a step.e not below \a step.e0 -- found no lower energy along it and stops on the saddle (Warn).
+//! Choose), or -- \a step.e not below \a step.e0 -- found no lower energy along it and stops on the saddle (Warn); the reason tells a
+//! direction that was not resolved (\c kSaddleDirectionRatio) from a resolved one, where the curvature itself is in question (pin 32a).
 void ReportSaddleStep(const MinimumCheckReading& r, const SaddleStep& step);
 //! \brief POLICY MinimumCheckStep: the stage is still on a saddle after \a cap steps (the safety cap bit; Warn).
 void ReportSaddleKickCap(const MinimumCheckReading& r, size_t cap);

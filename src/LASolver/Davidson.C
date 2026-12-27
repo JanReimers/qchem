@@ -64,6 +64,11 @@ struct DavidsonParams
     size_t maxSubspace=40;     //!< restart on the Ritz vectors past this dimension (>= 2 nRoots)
     Stop   stop       =Stop::Converged;
     double signMargin =0.0;    //!< Stop::Sign: |λ| below this is not told from zero (the caller derives it from its own accuracy)
+    //! Stop::Sign, once the sign is Negative: go on, in the same subspace, until ‖r_1‖ <= negativeResolution |θ_1|, so that the VECTOR is
+    //! usable as well as the sign.  The sign cannot change on the way (θ_1 only falls as the subspace grows).  Infinite (the default): stop at
+    //! the first negative θ_1.  When maxIter or a stagnation ends it first, the solve still SUCCEEDS with the sign it proved: the caller
+    //! reads the residual to see how good the vector is.
+    double negativeResolution=std::numeric_limits<double>::infinity();
     std::function<void(const DavidsonStep&)> observer = nullptr;
 };
 
@@ -79,6 +84,7 @@ template <class T> struct DavidsonSolution
     std::vector<vec_t<T>> vectors;           //!< their unit Ritz vectors
     rvec_t                residuals;         //!< ‖Ax - θx‖ per root
     size_t                iterations=0;      //!< operator applications spent
+    size_t                signIterations=0;  //!< the applications spent when \c sign was settled (0: it never was)
     double                asymmetry=0.0;     //!< ‖(G - G†)/2‖_F on the final subspace: how far A was from Hermitian there
     Sign                  sign=Sign::Undecided;
 };

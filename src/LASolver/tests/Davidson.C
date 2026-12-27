@@ -149,6 +149,39 @@ TEST(Davidson, TheSignStopSettlesASaddleAndAMinimumEarly)
     }
 }
 
+//! Stop::Sign with a finite negativeResolution: the sign is proven at the same application as without it, then the solve goes on until the
+//! vector is resolved; a cap that bites on the way keeps the proven sign (a success with the residual it reached), never a failure.
+TEST(Davidson, AProvenSaddleGoesOnUntilItsVectorIsResolvedAndACapKeepsTheSign)
+{
+    using S=DavidsonSolution<double>::Sign;
+    const mat_t<double> A=MakeHermitian<double>(120, 5, -0.05, 0.4);
+    rvec_t w; mat_t<double> U; DenseEigen(A, w, U);
+    ASSERT_LT(w[0], 0.0);
+    const rvec_t d=Diagonal(A);
+    const auto solve=[&](double ratio, size_t cap)
+    {
+        DavidsonParams p; p.tol=1e-10; p.stop=DavidsonParams::Stop::Sign; p.negativeResolution=ratio; p.maxIter=cap;
+        DenseOperator<double> op(A);
+        auto r=SolveDavidson<double>(op, &d, {}, p);
+        EXPECT_TRUE(r.IsOk()) << r.Error().detail;
+        return r.Value();
+    };
+    const auto first=solve(std::numeric_limits<double>::infinity(), 200), resolved=solve(0.1, 200);
+    EXPECT_EQ(first.sign, S::Negative);
+    EXPECT_EQ(first.signIterations, first.iterations);
+    ASSERT_GT(first.residuals[0], 0.1*std::abs(first.values[0])) << "the model must start unresolved, or this test shows nothing";
+    EXPECT_EQ(resolved.sign, S::Negative);
+    EXPECT_EQ(resolved.signIterations, first.iterations) << "the verdict does not wait for the vector";
+    EXPECT_GT(resolved.iterations, first.iterations);
+    EXPECT_LE(resolved.residuals[0], 0.1*std::abs(resolved.values[0]));
+    EXPECT_LT(resolved.values[0], first.values[0]) << "a Ritz value only falls as the subspace grows";
+    const auto capped=solve(1e-9, first.iterations+1);
+    EXPECT_EQ(capped.sign, S::Negative);
+    EXPECT_EQ(capped.iterations, first.iterations+1);
+    EXPECT_GT(capped.residuals[0], 1e-9*std::abs(capped.values[0]));
+    EXPECT_EQ(capped.vectors.size(), 1u);
+}
+
 //! The asymmetry reading: a non-Hermitian perturbation of size eps shows up at that size; the verdict is still returned
 //! (the caller, not the solver, decides whether it is reliable).  The residual floors near the asymmetry (it is measured
 //! with the true A), so the tolerance sits above that floor.
