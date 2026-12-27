@@ -173,6 +173,11 @@ Removed because nothing called it: `blasm::AddSlabProduct`, `FFT::IsPow2`, `FFT:
 - **Threads**: qcMath has no OpenMP region of its own.  The weekly thread-sanitizer run of 2026-12-23 reports 0 races in 2742 tests.
 - **6 Face**: the user's read above.
 
+**The short tier on the finished library** (7ab545c35, 2026-12-27, against land171's): 2897 tests, 0 failed, the 5 usual skips.  Of 2788 compared, no energy moved by more
+than 1e-10 Ha, and one iteration count changed: `ResponsePolarizability.GPW_Si_k222_Imposed_RefusesByName`, 29 → 28.  It did not move in the run before the new FFT, so it is
+the FFT's roundoff: in the raster pilot's re-convergence the GDM line search weighs an energy difference of 1.8e-15 Ha, below the energy's noise, and so changes to the
+[F,D] rule one step earlier.  Both runs meet the gate at the same energy.
+
 ## Step 8b: the end (2026-12-27)
 
 ![qcMath main sequence, end](../diagrams/ModuleReview_qcMath_8b_main_sequence.svg)
