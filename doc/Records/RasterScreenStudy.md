@@ -120,3 +120,27 @@ It is not monotone: the held reach is a distance, so whole image shells cross it
 the 2 × in hand.  A compression well beyond 10 % could use up the factor of 2 (nothing re-checks it); the actual error is a further 3 × or more under the bound (section 5).  Gate:
 `SolidSetup.TheHeldScreensKeepTheDroppedOverlapUnderOrthoTolOnACompressedCell`.  The same shell crossings are steps in E(cell), as they were at 1e-10;
 their size was not measured at the new screens.
+
+## 9. The panel and periodic tiers
+
+Run 2026-12-27 on `601fa2073` (4 threads, `-j2`) against main at `55acbc9ec`, the merged base: 33 of 33 pass.  Five tests move by more than 1e-10 Ha; no
+iteration count changes.  Each of the five has an accuracy target of 1e-5 and builds its own basis, so it runs at the derived screens.
+
+| test | densityEps, screenEps | largest ΔE per cell (Ha) | per atom |
+|---|---|---|---|
+| `GPW_MnO2.Γ_U_…_ConvergesThroughARefusedFirstIterate_Panel_Long` | 2e-9, 1.2e-11 | -7.5e-7 (first stage); -3.5e-9 at the final, audited energy | -1.2e-7 |
+| `GPW_MnO.Γ_Pol_Smear_Kerker_Pulay_Converges_Panel_Long` | 2e-9, 2e-9 | +6.3e-7 | +1.6e-7 |
+| `GPW_Si.Γ_U_LMult_Ladder_LinearResponseUIsAFixedPoint_Panel` | 2e-9, 1e-10 | -2.0e-7 | -1.0e-7 |
+| `GPW_Si.Γ_U_LMult_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel` | 2e-9, 1e-10 | -2.0e-7 | -1.0e-7 |
+| `GPW_Si.k333_RelaxesToCP2KsCell_Long` | 2e-9, 1e-10 | -1.3e-9 | -6.5e-10 |
+
+The worst is 60 × under ε per atom.  The other 28 tests stay at 1e-10 / 1e-10 or use no lattice screen (no target, or a basis built before the run), so this
+tier says little about the new screens beyond those five.
+
+No restore turned warm: NiO k222 and β-MnO₂ r015 restore WARM on main too, for their stated reasons, and the exact resumes stay exact.
+
+One gate had gone empty.  The fixed-D probe's screening route scaled the STATED `densityEps`, which is 0 when unstated, so on NiO k222, MnO k222 and
+β-MnO₂ r015 its reference was the run itself and it read exactly 0.  It now scales the value used and throws when the reference is no tighter; the three
+read main's values again (3.6e-10, 1.1e-9, -8.8e-10 Ha).  The pass count did not show it; the line-by-line log diff did.
+
+Logs: `~/Code/qchem6-runs/anchors/lane-s-screens/LastTest.{panel4t,fixedD}.lane-s.log`; baseline `~/Code/qchem6-runs/anchors/main-55acbc9e_panel4t.log`.
