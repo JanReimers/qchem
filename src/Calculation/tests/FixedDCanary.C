@@ -225,7 +225,8 @@ TEST(FixedDCanary, NaF_k333_becke_eps) { Check("NaF_k333_becke_eps"); }
 //! The same point as a GEOMETRY client sizes it: the energy run's canary cannot see a change to the matrix-element calibrations.
 TEST(FixedDCanary, NaF_k333_becke_eps_geometry) { Check("NaF_k333_becke_eps", qchem::ClientConsumes::MatrixElements, "_geometry"); }
 TEST(FixedDCanary, MnO_raster)      { Check("MnO_raster"); }
-TEST(FixedDCanary, MnO_k222_raster) { Check("MnO_k222_raster"); }
+//! +U on a FOLDED k mesh: n is a k-sum over the irreducible blocks that the fold group must complete (Hubbard_U::CompleteKSum).
+TEST(FixedDCanary, MnO_k222_raster_U) { Check("MnO_k222_raster_U"); }
 TEST(FixedDCanary, MnO_raster_U)    { Check("MnO_raster_U"); }
 TEST(FixedDCanary, MnO_becke)       { Check("MnO_becke"); }
 TEST(FixedDCanary, MnO_becke_PBE)   { Check("MnO_becke_PBE"); }

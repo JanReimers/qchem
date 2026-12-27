@@ -38,7 +38,19 @@
   "smearingkT": 0.005
  },
  "solid": {
-  "cutoffFactor": 2.0
+  "cutoffFactor": 2.0,
+  "hubbard": [
+   {
+    "site": 0,
+    "l": 2,
+    "U_eV": 4.0
+   },
+   {
+    "site": 1,
+    "l": 2,
+    "U_eV": 4.0
+   }
+  ]
  },
  "accuracy": 0,
  "mesh": {
