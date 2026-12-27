@@ -185,6 +185,27 @@ TEST(Davidson, AProvenSaddleGoesOnUntilItsVectorIsResolvedAndACapKeepsTheSign)
     EXPECT_EQ(capped.vectors.size(), 1u);
 }
 
+//! Stop::Sign on the WHOLE space: Rayleigh-Ritz has every root, none can be missed, so theta_1 - ||r_1|| > margin proves a positive lambda_min even
+//! where the operator's own roundoff keeps the residual above tol (a one-electron ion: lambda 150 Ha, gaps to 2e7, residual 1e-3 at best).
+TEST(Davidson, OnTheWholeSpaceTheSignNeedsNoConvergedResidual)
+{
+    const size_t n=8;
+    mat_t<double> A=MakeHermitian<double>(n, 9, 150.0, 0.8);
+    std::mt19937 g(17);
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) A(i,j)+=1e-2*Random<double>(g);   // an asymmetry that no subspace can remove from the residual
+    const rvec_t d=Diagonal(A);
+    using S=DavidsonSolution<double>::Sign;
+    for (const double margin : {0.0, 200.0})
+    {
+        DenseOperator<double> op(A);
+        DavidsonParams p; p.tol=1e-4; p.stop=DavidsonParams::Stop::Sign; p.signMargin=margin;
+        auto out=SolveDavidson<double>(op, &d, {}, p);
+        ASSERT_TRUE(out.IsOk()) << out.Error().detail;
+        EXPECT_GT(out.Value().residuals[0], p.tol) << "the model must floor above tol, or this test shows nothing";
+        EXPECT_EQ(out.Value().sign, margin==0.0 ? S::Positive : S::Undecided) << "a root inside the margin stays undecided";
+    }
+}
+
 //! The asymmetry reading: a non-Hermitian perturbation of size eps shows up at that size; the verdict is still returned
 //! (the caller, not the solver, decides whether it is reliable).  The residual floors near the asymmetry (it is measured
 //! with the true A), so the tolerance sits above that floor.
