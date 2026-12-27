@@ -133,9 +133,9 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
     // It must sit at the molecular side's own collocation floor, which is also what the box task list is enumerated at -- both walks
     // assert the two agree, because a screener below the floor would want boxes the list never built.  A mismatch is a wiring error.
     if (!screener) throw std::invalid_argument("GPW_Evaluator: no collocation screener (the setup builds one; MakeLatticeScreener)");
-    if (screener->Floor()!=itsTol.densityEps)
+    if (screener->Floor()!=DensityEps(itsTol))
         throw std::invalid_argument("GPW_Evaluator: the collocation screener's floor "+std::to_string(screener->Floor())
-                                    +" is not the block's densityEps "+std::to_string(itsTol.densityEps));
+                                    +" is not the block's densityEps "+std::to_string(DensityEps(itsTol)));
     itsScreener = std::move(screener);
     itsFold     = std::move(streamFold);   // the T3 stream fold this block collocates under (null = a free run; V-SYMOPS-ON-BASIS)
 
@@ -148,7 +148,7 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const Real_BS> mol, const UnitCell&
     // this evaluator only CHECKS them.  A pre-built basis carries the defaults, so a run asking for others must build it from a recipe.
     {
         const GPWTolerances& b=itsLat->Tolerances();
-        if (b.screenEps!=itsTol.screenEps || b.fieldSharp!=itsTol.fieldSharp || b.relCutoff!=itsTol.relCutoff || b.densityEps!=itsTol.densityEps
+        if (ScreenEps(b)!=ScreenEps(itsTol) || b.fieldSharp!=itsTol.fieldSharp || b.relCutoff!=itsTol.relCutoff || DensityEps(b)!=DensityEps(itsTol)
          || b.relCutoffSafety!=itsTol.relCutoffSafety || b.pairRoutingEps!=itsTol.pairRoutingEps)
             throw std::invalid_argument("GPW_Evaluator: the molecular basis was built with pair-loop tolerances "+b.Describe()+" but the run asks "
                                         +itsTol.Describe()+" -- build the basis through a GaussianBasisRecipe (it binds the run's), not pre-built");

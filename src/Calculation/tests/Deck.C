@@ -529,8 +529,8 @@ TEST(Deck, TheDeckAndTheByHandRouteResolveTheSameInputsBitForBit_Si_Gamma)
     // ...and a pre-built basis is a DIFFERENT input: the stated (unsnapped) geometry, and nothing else
     std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, mat.cell.get()));
     const json prebuilt=deck::ToJson(*SolidSetup::Resolve(lat, mol, o));
-    // ... and keeps the pointwise image screen and the pair routing it was built with: only a recipe's basis is bound to the eps-derived
-    // ones (policies ImageTailScreen, lane S 2026-12-14, and PairRoutingEps, 2026-12-12), so the options differ in those two tolerances only.
+    // ... and keeps the pointwise image screen, the pair routing and the magnitude screens it was built with: only a recipe's basis is bound to the eps-derived
+    // ones (policies ImageTailScreen, lane S 2026-12-14, PairRoutingEps, 2026-12-12, and MagnitudeScreens, 2026-12-26), so the options differ in those tolerances only.
     std::set<std::string> differ, options;
     for (const auto& op : json::diff(viaDeck, prebuilt))
     {
@@ -541,8 +541,8 @@ TEST(Deck, TheDeckAndTheByHandRouteResolveTheSameInputsBitForBit_Si_Gamma)
     EXPECT_EQ(differ, (std::set<std::string>{"/basis","/lattice","/options","/recipe","/structure"}))
         << "a pre-built basis keeps the stated atoms (no snap), carries no recipe and keeps its image screen; any other difference is a route defect";
     for (const std::string& path : options)
-        EXPECT_TRUE(path.ends_with("/imageTailEps") || path.ends_with("/pairRoutingEps"))
-            << path << ": a pre-built basis's options differ from the recipe's only in its image screen and pair routing";
+        EXPECT_TRUE(path.ends_with("/imageTailEps") || path.ends_with("/pairRoutingEps") || path.ends_with("/screenEps") || path.ends_with("/densityEps"))
+            << path << ": a pre-built basis's options differ from the recipe's only in the tolerances a recipe binds";
     EXPECT_FALSE(options.empty()) << "the recipe route derives the image screen from eps; the pre-built route cannot bind it";
 }
 

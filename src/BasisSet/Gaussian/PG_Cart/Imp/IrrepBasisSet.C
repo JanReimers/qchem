@@ -1022,6 +1022,8 @@ mat_t<dcmplx> Orbital_IBS::IntegrateTransition(const std::vector<cvec_t>& v_L, c
 {   return NR_Evaluator::IntegrateTransition(v_L,ketPhase,q,A,N_L,ecut_L,relFieldSharp); }
 std::vector<size_t> Orbital_IBS::DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const
 {   return NR_Evaluator::DensityPairLevels(ecut_L,relFieldSharp); }
+DroppedSeries Orbital_IBS::DroppedSeriesBound(SeriesKernel K, const UnitCell& A, double eps) const
+{   return NR_Evaluator::DroppedSeriesBound(K,A,eps); }
 void Orbital_IBS::EmitLatticeSumReport(const UnitCell& A) const
 {   NR_Evaluator::EmitLatticeSumReport(A); }
 std::shared_ptr<const StreamFold> Orbital_IBS::MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops,

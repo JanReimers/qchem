@@ -913,7 +913,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             .densityEcut = opts.solid.densityEcut, .cutoffFactor = opts.solid.cutoffFactor.value(),
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
             .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroupW = S.subgroupW, .subgroupName = S.subgroupName, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = tol,
-            .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), tol.densityEps), .streamFold = S.policy.StreamFold()};
+            .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), BasisSet::Gaussian::DensityEps(tol)), .streamFold = S.policy.StreamFold()};
         p.rasterGrids=itsImp->rasterGrids;
         // POLICY RunRastersAndTablesMemory before the ladder (a lower bound: no blocks yet), so its G spheres are never built for a run that cannot fit.
         ResolveGpwPoint(lat, mol, *S.pp, p, opts.solid.xcRungFeed, S.xcFitOnRaster, [&](const BasisSet::Gaussian::RasterLadderSizes& z)
@@ -2260,8 +2260,8 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
         }
         id.ladderFactor=o.solid.ladderFactor;
         id.gpwTolerances={{"vlocEps",{t.vlocEps}}, {"localPPRelCutoff",{t.localPPRelCutoff}}, {"relFieldSharp",{t.relFieldSharp}},
-                          {"screenEps",{t.screenEps}}, {"fieldSharp",{t.fieldSharp}}, {"relCutoff",{t.relCutoff}},
-                          {"densityEps",{t.densityEps}}, {"mgridEcuts",t.mgridEcuts}, {"rungGateC",{t.rungGateC}}, {"relCutoffSafety",{t.relCutoffSafety}}, {"pairRoutingEps",{BasisSet::Gaussian::PairRoutingEps(t)}},   // the value the pairs are ROUTED at (0 reads the calibration)
+                          {"screenEps",{BasisSet::Gaussian::ScreenEps(t)}}, {"fieldSharp",{t.fieldSharp}}, {"relCutoff",{t.relCutoff}},
+                          {"densityEps",{BasisSet::Gaussian::DensityEps(t)}}, {"mgridEcuts",t.mgridEcuts}, {"rungGateC",{t.rungGateC}}, {"relCutoffSafety",{t.relCutoffSafety}}, {"pairRoutingEps",{BasisSet::Gaussian::PairRoutingEps(t)}},   // the value the pairs are ROUTED at (0 reads the calibration)
                           {"rasterX",{t.rasterX}}, {"vlocRasterX",{t.vlocRasterX}}, {"xcRasterX",{t.xcRasterX}}};
         if (t.imageTailEps>0.0) id.gpwTolerances["imageTailEps"]={t.imageTailEps};   // only when set: a pointwise-floor state stays EXACT
     }
@@ -2642,7 +2642,8 @@ std::string RasterName(const BasisSet::Gaussian::GPWTolerances& t)
 //! AND EVERY TOLERANCE THE TARGET DERIVED THAT MOVES E (lane S 2026-12-17, OpenWork §3 "the restate line drops the derived eps"): under
 //! accuracy 0 nothing is derived, so a derived value left out falls back to its no-target default.  \c imageTailEps (the image-tail screen,
 //! 0 = the pointwise floor) and \c pairRoutingEps (the alpha_max rule; written as the value USED, the calibration's when none was derived)
-//! cost 7.4 uHa on dense-d beta-MnO2 and 13 uHa on Si Gamma SIPP_SR when dropped; \c vlocEps was the first (above).
+//! cost 7.4 uHa on dense-d beta-MnO2 and 13 uHa on Si Gamma SIPP_SR when dropped; \c vlocEps was the first (above).  The two magnitude
+//! screens (\c screenEps, \c densityEps; lane S 2026-12-26) are written as the values USED too.
 //! A restated run converges COLD where the pilot re-converged from its own D, so the two energies agree only to the SCF's stopping
 //! gate: ~6e-8 Ha on Si Gamma at the default gate, 1e-10 at MaxDeltaD 1e-10 (lane A, 2026-11-07).  A difference at the gate's size is
 //! the SCF, not a grid: compare the grids report, which is identical.
@@ -2650,7 +2651,7 @@ qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, doub
 {
     qchem::report::json j={{"accuracy",0},{"solid",{{"cutoffFactor",cutoffFactor},
                  {"tolerances",{{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},{"vlocEps",t.vlocEps},
-                                {"imageTailEps",t.imageTailEps},{"pairRoutingEps",BasisSet::Gaussian::PairRoutingEps(t)}}}}}};
+                                {"imageTailEps",t.imageTailEps},{"screenEps",BasisSet::Gaussian::ScreenEps(t)},{"densityEps",BasisSet::Gaussian::DensityEps(t)},{"pairRoutingEps",BasisSet::Gaussian::PairRoutingEps(t)}}}}}};
     if (m.cellKind==qcMesh::UnitCellKind::Becke)
         j["mesh"]={{"cellKind","Becke"},{"nRadial",m.nRadial},{"angularDegree",m.angularDegree},
                               {"angular",m.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre"},{"angRot",m.angRot},
@@ -2801,7 +2802,7 @@ AuditReferenceSize SolidCalculation::SizeReference(const std::string& name, cons
         .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor.value() : opts.solid.cutoffFactor.value(),
         .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
         .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroupW = S.subgroupW, .subgroupName = S.subgroupName, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
-        .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), raster.densityEps), .streamFold = S.policy.StreamFold()};
+        .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), BasisSet::Gaussian::DensityEps(raster)), .streamFold = S.policy.StreamFold()};
     const std::shared_ptr<const Structure> held=itsImp->lat->GetStructure();
     const double ppSharpness=BasisSet::Gaussian::LocalPPSharpness(*held, *Pseudopotential::MakeMultiSpeciesLocal(S.pp->Species(*held), S.pp->Functional()));
     (void)ppSharpness;   // the PP sharpness sizes V_long's private levels only; the density levels below do not read it
@@ -4242,8 +4243,8 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     // so a reference that moves one of them (the fixed-D probe's every-pair routing, its tighter collocation floor) needs its own basis
     // remade from the frozen recipe at the reference's tolerances -- the same remake the egg-box does at moved atoms.
     const BasisSet::Gaussian::GPWTolerances& runTol=opts.solid.tolerances;
-    const bool referencePairLoopDiffers = raster.screenEps!=runTol.screenEps || raster.fieldSharp!=runTol.fieldSharp
-                                       || raster.relCutoff!=runTol.relCutoff || raster.densityEps!=runTol.densityEps
+    const bool referencePairLoopDiffers = BasisSet::Gaussian::ScreenEps(raster)!=BasisSet::Gaussian::ScreenEps(runTol) || raster.fieldSharp!=runTol.fieldSharp
+                                       || raster.relCutoff!=runTol.relCutoff || BasisSet::Gaussian::DensityEps(raster)!=BasisSet::Gaussian::DensityEps(runTol)
                                        || raster.relCutoffSafety!=runTol.relCutoffSafety || raster.pairRoutingEps!=runTol.pairRoutingEps
                                        || raster.imageTailEps!=runTol.imageTailEps;   // the image-tail screen is bound at the build too (lane S 2026-12-14)
     if ((eggBox || referencePairLoopDiffers) && !S.recipe)
@@ -4273,7 +4274,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor.value() : opts.solid.cutoffFactor.value(),
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
             .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .subgroupW = S.subgroupW, .subgroupName = S.subgroupName, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
-            .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), raster.densityEps), .streamFold = S.policy.StreamFold()};
+            .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), BasisSet::Gaussian::DensityEps(raster)), .streamFold = S.policy.StreamFold()};
         p.rasterGrids=itsImp->rasterGrids;   // the point's r-grid objects (S3b): any reference, the egg-box included, on the run's cell
         ResolveGpwPoint(latRef, molRef, *S.pp, p, S.opts.solid.xcRungFeed, S.xcFitOnRaster);   // the reference's own ladder (its rasters / ball differ), sized for the same PP
         ladderRef=p.ladder;
@@ -4339,6 +4340,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     struct NearNullChannel { std::string spin; size_t block=0; std::vector<size_t> k; rvec_t lambda; mat_t<dcmplx> U; };
     std::vector<qchem::Hamiltonian::ΔH<dcmplx>::ChannelContext> ctx;
     std::vector<std::unique_ptr<LASolver<dcmplx>>> frames;
+    std::vector<hmat_t<dcmplx>> channelS;   // the run's S per channel, held only where the reference's differs (ΔS below)
     std::vector<NearNullChannel> nn;
     std::vector<mat_t<dcmplx>> directions;
     std::vector<std::pair<Irrep,double>> occWeights;   // each channel's irrep and Tr D': the per-occupied reading's weights (BlockShare)
@@ -4354,6 +4356,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             const size_t n=own.Ref().rows();
             hmat_t<dcmplx> S(n);
             for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) S(a,b)=dcmplx(own.Ref()(a,b));
+            if (referencePairLoopDiffers) channelS.push_back(S);
             frames.push_back(RunOrtho(opts).MakeSolver<dcmplx>());
             frames.back()->SetBasisOverlap(S);
             ctx.push_back({sb.D.As<dcmplx>(), sb.weight, frames.back().get(), FrameDensity(sb, S, *frames.back())});
@@ -4377,6 +4380,39 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             nn.push_back(std::move(c));
             ++channel;
         });
+    if (referencePairLoopDiffers)   // only a remade molecular basis at other pair-loop tolerances has another S (GridAuditResult::maxAbsΔS)
+    {
+        std::vector<hmat_t<dcmplx>> refS;
+        for (const StateBlock& b : SolidStateBlocks(*bsRef, g))
+        {
+            auto widen=[&]<class U>()
+            {
+                const ReadOnly<hmat_t<U>> own=b.template Overlap<U>();
+                hmat_t<dcmplx> W(own.Ref().rows());
+                for (size_t i=0;i<W.rows();i++) for (size_t j=i;j<W.rows();j++) W(i,j)=dcmplx(own.Ref()(i,j));
+                refS.push_back(std::move(W));
+            };
+            if (b.real) widen.template operator()<double>(); else widen.template operator()<dcmplx>();
+        }
+        if (refS.size()!=channelS.size() || at.runH.size()!=channelS.size()) throw std::logic_error("GridAudit: the reference's overlap has another channel count");
+        const double fullOccupation = g==SpinGroup::Polarized ? 1.0 : 2.0;
+        for (size_t c=0;c<refS.size();c++)
+        {
+            const size_t n=refS[c].rows();
+            mat_t<dcmplx> dS(n,n), D(n,n), H(n,n);
+            for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
+            {
+                dS(i,j)=dcmplx(channelS[c](i,j))-dcmplx(refS[c](i,j)); D(i,j)=dcmplx(ctx[c].D(i,j)); H(i,j)=dcmplx(at.runH[c](i,j));
+                R.maxAbsΔS=std::max(R.maxAbsΔS, std::abs(dS(i,j)));
+            }
+            const mat_t<dcmplx> DdS=D*dS, DH=D*H;
+            for (size_t i=0;i<n;i++)
+            {
+                R.trDΔS+=ctx[c].weight*std::real(DdS(i,i));
+                for (size_t j=0;j<n;j++) R.ΔEofS-=ctx[c].weight/fullOccupation*std::real(DH(i,j)*DdS(j,i));   // Tr(DH·DΔS)
+            }
+        }
+    }
     const auto F=dh->MakeFold(ctx);
     // THE PER-OCCUPIED READING (OpenWork row 386): each channel's ‖[ΔH',D']‖_F weighted as the SCF's stop gate weights its [F,D], so the
     // pilot's stationarity verdict reads the measure the run stopped on (an analytic term adds its orbitals with a zero norm).
@@ -4498,6 +4534,8 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         }
     }
     std::cout<<"[grid audit]   max|ΔH_ij| "<<std::setw(10)<<R.maxAbsΔH<<"  ΔE "<<std::setw(11)<<R.ΔE<<" Ha  [ΔH,D] "<<R.fdΔ<<" worst block, "<<R.fdΔOcc<<" per occupied  TOTAL"<<std::endl;
+    if (R.maxAbsΔS>0.0)
+        std::cout<<"[grid audit]   max|ΔS_ij| "<<std::setw(10)<<R.maxAbsΔS<<"  Tr(D ΔS) "<<R.trDΔS<<" e  -Tr(W ΔS) "<<R.ΔEofS<<" Ha  the overlap (in no term above)"<<std::endl;
     for (const auto& [who,vs] : {std::pair<const char*,const rpt::json*>{"the run's own",&verdicts},{"the reference's",&refVerdicts}})
         for (auto it=vs->begin(); it!=vs->end(); ++it)
             std::cout<<"[grid audit]   "<<who<<" "<<it.key()<<": "<<it.value().value("status",std::string())
@@ -4509,6 +4547,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         rpt::Scope audit(eggBox ? "eggBox" : "gridAudit");
         rpt::Row   cmp("comparisons");
         rpt::Set("run",RasterName(opts.solid.tolerances)); rpt::Set("reference",R.reference); rpt::Set("terms",rows);
+        if (referencePairLoopDiffers) rpt::Set("overlap",{{"maxAbsDS",R.maxAbsΔS},{"trDdS",R.trDΔS},{"dE",R.ΔEofS}});
         rpt::Set("maxAbsDH",R.maxAbsΔH); rpt::Set("dE",R.ΔE); rpt::Set("verdicts",verdicts); rpt::Set("referenceVerdicts",refVerdicts);
         rpt::json nn=rpt::json::array();   // per block: the near-null directions' λ_u, n_u, δε_u (whole and by term), the rigorous bound
         for (const auto& r : R.nearNull)

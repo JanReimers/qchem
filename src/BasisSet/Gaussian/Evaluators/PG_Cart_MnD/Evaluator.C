@@ -104,10 +104,10 @@ public:
     // reach this evaluator through \c BindTolerances (the builder's, D-ENV-TOL option A), never through the environment.  Defaults = the historical values
     // (screenEps 1e-10 numerically exact for GPW; densityEps 1e-10, DECOUPLED from it -- a collocated density and an
     // analytic lattice sum are not converged by one tolerance; fieldSharp 2/3; relCutoff 0 = the evaluator's own rule).
-    double kScreenEps () const {return itsPGTol.screenEps;}
+    double kScreenEps () const {return ScreenEps(itsPGTol);}
     //! \brief The collocation tolerance FLOOR: what sizes the (LMultiplet pair, offset) task list, and the
     //! lower bound no screener may answer below (asserted at both walks).
-    double kDensityEps() const {return itsPGTol.densityEps;}
+    double kDensityEps() const {return DensityEps(itsPGTol);}
     //! \brief The pair-loop tolerances, BOUND by the basis's builder (D-ENV-TOL option A, 2026-10-31: \c GaussianBasisRecipe::Make,
     //! through \c ToleranceBinding, before any integral) and only READ after -- the GPW evaluator checks them against the run's.
     //! (Option B, 2026-10-03, had the evaluator set them on the caller's basis through a const face.)  Binding drops every cache
@@ -117,8 +117,8 @@ public:
     const GPWTolerances& Tolerances() const [[clang::lifetimebound]] {return itsPGTol;}
     void BindTolerances(const GPWTolerances& t)
     {
-        if (t.screenEps==itsPGTol.screenEps && t.fieldSharp==itsPGTol.fieldSharp
-         && t.relCutoff==itsPGTol.relCutoff && t.densityEps==itsPGTol.densityEps && t.relCutoffSafety==itsPGTol.relCutoffSafety
+        if (ScreenEps(t)==ScreenEps(itsPGTol) && t.fieldSharp==itsPGTol.fieldSharp
+         && t.relCutoff==itsPGTol.relCutoff && DensityEps(t)==DensityEps(itsPGTol) && t.relCutoffSafety==itsPGTol.relCutoffSafety
          && t.pairRoutingEps==itsPGTol.pairRoutingEps && t.cp2kTaskList==itsPGTol.cp2kTaskList) return;
         // GUARD: two GPW_Evaluators sharing this basis with DIFFERENT tolerances would silently invalidate each other's caches.
         // A built task list / memo means integrals were already computed at the old values: that is a broken invariant, not an input.
@@ -172,7 +172,7 @@ public:
     //! std::function type; the k-CONVENTION stays with the lattice-side caller, Gamma = the constant 1).
     using cellphase_t = std::function<dcmplx(const ivec3_t& n)>;
     //! The 1E series whose image list is screened on its own kernel's bound (ForSeriesImages; the screen's doc at KernelBound).
-    enum class SeriesKernel {Overlap, Kinetic};
+    using SeriesKernel = Gaussian::SeriesKernel;
     // The series is summed to eps INTERNALLY per LMultiplet pair (ForImageOffsets -- the SAME exact-threshold
     // magnitude screen the collocation kernels use): THERE IS NO CUT in r SPACE (doc/Pins.md pin 1).  The caller supplies only the phase oracle + the cell; no radius or translation list exists.
     // Hermitian: fill the upper triangle (the (i,j) Bloch element); the (i,i) enumeration is inversion-
@@ -1399,6 +1399,108 @@ public:
             const rvec3_t d=dij-Roff;
             if (d.x*d.x+d.y*d.y+d.z*d.z <= rr*rr) cb(n, Roff);
         }
+    }
+    //! \c KernelBound of every component pair of the LMultiplets [bi,ei) x [bj,ej) at one separation, into \a out (row-major), the primitives'
+    //! axis bounds shared between the components.  Equal to KernelBound to roundoff.
+    void LMultipletKernelBounds(SeriesKernel K, size_t bi, size_t ei, size_t bj, size_t ej, double r, std::vector<double>& out) const
+    {
+        out.assign((ei-bi)*(ej-bj), 0.0);
+        const int la=pols[bi].GetTotalL()+1, lb=pols[bj].GetTotalL()+1;   // an LMultiplet's components share one total degree
+        const rvec_t ea=radials[bi]->GetExponents(), eb=radials[bj]->GetExponents();
+        const rvec_t& ca=radials[bi]->GetCoeffs(); const rvec_t& cb=radials[bj]->GetCoeffs();
+        std::vector<double> I(size_t(la*lb)), J(size_t(la*lb));
+        for (size_t p=0;p<ea.size();p++)
+            for (size_t q=0;q<eb.size();q++)
+            {
+                const double a=ea[p], b=eb[q], w=std::abs(ca[p]*cb[q])*std::exp(-a*b/(a+b)*r*r);
+                for (int l=0;l<la;l++)
+                    for (int m=0;m<lb;m++)
+                    {
+                        I[size_t(l*lb+m)]=AxisBound(l,m,a,b,r);
+                        if (K==SeriesKernel::Kinetic) J[size_t(l*lb+m)]=AxisGradBound(l,m,a,b,r);
+                    }
+                size_t n=0;
+                for (size_t i=bi;i<ei;i++)
+                    for (size_t j=bj;j<ej;j++,n++)
+                    {
+                        const size_t x=size_t(pols[i].n*lb+pols[j].n), y=size_t(pols[i].l*lb+pols[j].l), z=size_t(pols[i].m*lb+pols[j].m);
+                        out[n]+=w*ns[i]*ns[j]*(K==SeriesKernel::Overlap ? I[x]*I[y]*I[z] : J[x]*I[y]*I[z]+I[x]*J[y]*I[z]+I[x]*I[y]*J[z]);
+                    }
+            }
+    }
+    //! \brief RIGOROUS: the summed kernel bound of the images the \a K series drops at \a eps (derivation at \c DroppedSeries).  The bound falls
+    //! monotonically past the reach, so the dropped images are counted in radial bins and each bin is charged at its INNER edge: still an upper
+    //! bound, at most \f$e^{0.2}\f$ loose, and one table per LMultiplet type pair serves every pair of sites.
+    DroppedSeries DroppedSeriesBound(SeriesKernel K, const UnitCell& A, double eps) const
+    {
+        struct Table { double reach=0.0, h=0.0; size_t nComp=0; std::vector<double> b; double End() const {return reach+h*double(b.size()/nComp);} };
+        struct Pair  { size_t bi, ei, bj, ej; const Table* t; };
+        std::map<std::string,Table> tables;   // content-keyed (RadialKey); node-stable, so a Pair may point into it
+        std::vector<Pair> pairs;
+        double rMax=0.0;
+        for (size_t bi=0,ei=0;bi<size();bi=ei)
+        {
+            ei=LMultipletRange(bi).second;
+            const std::string ki=RadialKey(bi,ei);
+            for (size_t bj=bi,ej=0;bj<size();bj=ej)   // B is symmetric
+            {
+                ej=LMultipletRange(bj).second;
+                const auto [it,isNew]=tables.try_emplace(ki+"#"+RadialKey(bj,ej));
+                Table& t=it->second;
+                if (isNew)
+                {
+                    std::vector<double> c;
+                    auto f=[&](double r){ LMultipletKernelBounds(K,bi,ei,bj,ej,r,c); return *std::max_element(c.begin(),c.end()); };
+                    const double a=MinExponent(bi), b=MinExponent(bj), mu=a*b/(a+b);
+                    // The series' own reach (SeriesReach), a hair shorter: an image on the edge counts as dropped.
+                    t.reach=ReachOf(f, std::sqrt(double(pols[bi].GetTotalL()+pols[bj].GetTotalL()+2)/(2.0*mu)), eps)*(1.0-1e-7);
+                    t.h=0.1/(mu*t.reach);   // e^{-mu r^2} falls by about e^{-0.2} across a bin at the reach
+                    t.nComp=(ei-bi)*(ej-bj);
+                    for (double r=t.reach; f(r)>=1e-8*eps; r+=t.h) t.b.insert(t.b.end(), c.begin(), c.end());
+                    if (t.b.empty()) t.b.assign(t.nComp,0.0);
+                }
+                rMax=std::max(rMax,t.End());
+                pairs.push_back({bi,ei,bj,ej,&t});
+            }
+        }
+        std::map<std::array<double,3>,std::vector<double>> separations;   // per centre difference (by value), every image's |d| <= rMax, sorted
+        const double half = K==SeriesKernel::Kinetic ? 0.5 : 1.0;         // Grad2 carries no 1/2
+        std::vector<double> row(size(),0.0), count;
+        DroppedSeries out;
+        for (const Pair& p : pairs)
+        {
+            const rvec3_t dij=radials[p.bi]->GetCenter()-radials[p.bj]->GetCenter();
+            const auto [it,isNew]=separations.try_emplace({dij.x,dij.y,dij.z});
+            std::vector<double>& ds=it->second;
+            if (isNew)
+            {
+                for (const auto& c : LatticePointsInSphere(A, rMax+norm(dij)))
+                    if (const double r=norm(dij-A.ToCartesian(rvec3_t(double(c.x),double(c.y),double(c.z)))); r<=rMax) ds.push_back(r);
+                std::sort(ds.begin(), ds.end());
+            }
+            const Table& t=*p.t;
+            const size_t nBins=t.b.size()/t.nComp;
+            count.assign(nBins,0.0);
+            for (auto r=std::lower_bound(ds.begin(),ds.end(),t.reach); r!=ds.end(); ++r)
+            {
+                const size_t k=size_t((*r-t.reach)/t.h);
+                if (k>=nBins) break;
+                count[k]+=1.0;
+            }
+            size_t n=0;
+            for (size_t i=p.bi;i<p.ei;i++)
+                for (size_t j=p.bj;j<p.ej;j++,n++)
+                {
+                    double B=0.0;
+                    for (size_t k=0;k<nBins;k++) B+=count[k]*t.b[k*t.nComp+n];
+                    B*=half;
+                    out.element=std::max(out.element,B);
+                    row[i]+=B;
+                    if (p.bi!=p.bj) row[j]+=B;
+                }
+        }
+        for (double x : row) out.norm=std::max(out.norm,x);
+        return out;
     }
 private:
     //! The contiguous component run sharing radials[i] (an LMultiplet; PGData::Init flattens block by block).
