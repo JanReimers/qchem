@@ -1,0 +1,169 @@
+{
+ "structure": "MnO2_beta_A1AFM",
+ "schema": 2,
+ "multiplicity": 1,
+ "spin": "Polarized",
+ "seed": "IonicSAD",
+ "ortho": "CholeskyPivoted",
+ "orthoTol": 1e-07,
+ "imposeSymmetry": true,
+ "spins": [
+  1,
+  -1,
+  0,
+  0,
+  0,
+  0
+ ],
+ "kmesh": [
+  1,
+  1,
+  1
+ ],
+ "basis": {
+  "data": "VALENCE_LOWQ_VA",
+  "file": "MnO2_p5f3_dD.bsd",
+  "angular": "spherical",
+  "autoTrim": false
+ },
+ "solid": {
+  "hubbard": [
+   {
+    "site": 0,
+    "l": 2,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 1,
+    "l": 2,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 0,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 1,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 2,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 2,
+    "l": 1,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "Uirrep_eV": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 3,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 3,
+    "l": 1,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "Uirrep_eV": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 4,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 4,
+    "l": 1,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "Uirrep_eV": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 5,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 5,
+    "l": 1,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "Uirrep_eV": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "projector": "pseudoAtomic"
+   }
+  ],
+  "cutoffFactor": 2.0,
+  "tolerances": {
+   "rasterX": 0.0,
+   "vlocRasterX": 0.0,
+   "xcRasterX": 0.0,
+   "vlocEps": 1e-07
+  }
+ },
+ "postSCF": [],
+ "schedule": [
+  {
+   "accelerator": "Null",
+   "scf": {
+    "NMaxIter": 1,
+    "minDeltaRhoPerElectron": 3e-05,
+    "pulayDepth": 8,
+    "kerkerG0": 1.0,
+    "startingRelaxRo": 0.45,
+    "useMOM": false,
+    "smearingkT": 0.001,
+    "pulayStart": 5
+   }
+  }
+ ],
+ "accuracy": 0,
+ "mesh": {
+  "cellKind": "Becke",
+  "nRadial": 40,
+  "angularDegree": 29
+ },
+ "state": {
+  "restartFrom": "MnO2_beta_A1AFM_dD_U0.h5"
+ }
+}

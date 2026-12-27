@@ -1,0 +1,52 @@
+{
+ "structure": "MnO_AFM2",
+ "basis": {
+  "data": "VALENCE_LOWQ_SR"
+ },
+ "multiplicity": 1,
+ "spin": "Polarized",
+ "seed": "IonicSAD",
+ "spins": [
+  1,
+  -1,
+  0,
+  0
+ ],
+ "ortho": "CholeskyPivoted",
+ "orthoTol": 0.0001,
+ "accelerator": "Null",
+ "imposeSymmetry": true,
+ "kmesh": [
+  1,
+  1,
+  1
+ ],
+ "scf": {
+  "NMaxIter": 200,
+  "minDeltaRhoPerElectron": 1e-06,
+  "deltaRhoMeasure": "MaxDeltaD",
+  "minDeltaE": "off",
+  "minDeltaFD": "off",
+  "minVirial": "off",
+  "minFD": "off",
+  "startingRelaxRo": 0.45,
+  "mergeTol": 0.0001,
+  "pulayDepth": 8,
+  "pulayStart": 5,
+  "kerkerG0": 1.0,
+  "useMOM": false,
+  "smearingkT": 0.005
+ },
+ "solid": {
+  "cutoffFactor": 2.0
+ },
+ "accuracy": 0,
+ "mesh": {
+  "cellKind": "Becke",
+  "nRadial": 40,
+  "angularDegree": 29
+ },
+ "state": {
+  "restartFrom": "MnO_AFM2_G_Shub_IonicSAD.h5"
+ }
+}

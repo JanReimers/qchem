@@ -868,6 +868,7 @@ private:
     //!@}
     //! Point + run, no SCF: \c Prepare's whole body.
     void BuildFirstStage(std::shared_ptr<const SolidSetup> setup, const SCFParams& params, SCFAccelerators::Type accel, SCFRecipe recipe);
+    friend class ::FixedDCanaryTests;   //!< tests/FixedDCanary.C: the point and its Hamiltonian at a restored D, no iterator
     friend class ::DeckTests;   //!< tests/Deck.C: an inline deck and its named twin build the same fingerprint
     //! The rest of an annealed schedule after its stage 0 (\c AtGeometry's cold first point).
     void RunRestOf(const std::vector<SCFStage>& schedule);
