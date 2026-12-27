@@ -473,6 +473,59 @@ TEST(SolidSetup, TheMagnitudeScreensFollowTheTargetAndTheOverlapCheck)
     EXPECT_EQ(G::ScreenEps(SolidSetup::Resolve(lat, mol, o)->opts.solid.tolerances), G::kScreenEpsNoTarget) << "a pre-built basis keeps what it was built with";
 }
 
+// The screens are decided ONCE, at the reference geometry, and frozen with the recipe, so E, the force and the stress of a geometry series share
+// one surface (pin 22's rule for the trim).  The RIGOROUS overlap bound is then met at the reference cell only: a compressed cell brings more
+// images past the held reach.  The share of orthoTol the policy keeps in hand (screenOverlapShare) is what covers it.
+TEST(SolidSetup, TheHeldScreensKeepTheDroppedOverlapUnderOrthoTolOnACompressedCell)
+{
+    namespace G=BasisSet::Gaussian;
+    struct Case {const char* name; std::function<UnitCell(double)> cell; GaussianBasisRecipe recipe; RunOptions opts;};
+    auto li=[](double x)
+    {
+        const double h=3.260725*x;
+        UnitCell c(Matrix3D<double>(-h,h,h, h,-h,h, h,h,-h));
+        c.AddAtom(3,{0,0,0});
+        return c;
+    };
+    auto mno2=[](double x)   // beta-MnO2, the experimental cell of materials.json
+    {
+        UnitCell c(Matrix3D<double>(8.322543*x,0,0, 0,8.322543*x,0, 0,0,5.435797*x));
+        for (const rvec3_t& f : {rvec3_t(0,0,0), rvec3_t(0.5,0.5,0.5)}) c.AddAtom(25,f);
+        for (const rvec3_t& f : {rvec3_t(0.3046,0.3046,0), rvec3_t(0.8046,0.1954,0.5), rvec3_t(0.1954,0.8046,0.5), rvec3_t(0.6954,0.6954,0)}) c.AddAtom(8,f);
+        return c;
+    };
+    const RunOptions liOpts{.Nelec=1, .pp="gth-lda-valence", .orthoTol=1e-7};
+    RunOptions mnOpts{.Nelec=38, .pp="gth-lda-valence", .orthoTol=1e-7};
+    const Case cases[]={{"Li bcc", li, {.data=BasisSetData::VALENCE_LOWQ_VA}, liOpts},
+                        {"beta-MnO2 dense d", mno2, {.file=std::string(DECKS_DIR)+"/panel/MnO2_p5f3_dD.bsd", .angular=G::Angular::Spherical}, mnOpts}};
+    for (const Case& c : cases)
+    {
+        SCOPED_TRACE(c.name);
+        const UnitCell reference=c.cell(1.0);
+        const Lattice_3D lat(reference, ivec3_t(1,1,1));
+        const auto setup=SolidSetup::Resolve(lat, c.recipe, c.opts);
+        const G::GPWTolerances& t=setup->recipe->tolerances;
+        ASSERT_LT(t.screenEps, t.densityEps) << "the overlap check must bind, or this tests nothing";
+        auto bound=[&](double x)
+        {
+            const UnitCell cell=c.cell(x);
+            const auto basis=setup->recipe->Make(cell, cell, *setup->pp);   // what a geometry step builds: the frozen recipe on the new cell
+            for (auto ibs : basis->Iterate<BasisSet::Real_OIBS>())
+                if (const auto* l=dynamic_cast<const G::LatticeSum1E*>(ibs)) return l->DroppedSeriesBound(G::SeriesKernel::Overlap, cell, t.screenEps).norm;
+            throw std::logic_error("no lattice sums");
+        };
+        const double b0=bound(1.0);
+        EXPECT_DOUBLE_EQ(b0, t.overlapDropBound);
+        for (const double x : {0.97, 0.95, 0.90, 1.05})
+        {
+            const double b=bound(x);
+            std::printf("[held screens] %s: screenEps %.3g, linear strain %+.0f%%: ||dS|| <= %.3g = %.3f of the reference's, %.3f orthoTol (1/V %.3f)\n", c.name,
+                        t.screenEps, 100*(x-1), b, b/b0, b/c.opts.orthoTol, 1/(x*x*x));
+            EXPECT_LE(b, c.opts.orthoTol) << "linear strain " << x-1;
+        }
+    }
+}
+
 TEST(SolidSetup, ARecipeChecksTheBasisProvenanceWithNoDeck)
 {
     qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
