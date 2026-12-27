@@ -37,6 +37,6 @@
   "useMOM": false
  },
  "state": {
-  "restartFrom": "NaF_k333_Uni_SR2.h5"
+  "restartFrom": "../states/NaF_k333_Uni_SR2.h5"
  }
 }

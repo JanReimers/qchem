@@ -47,6 +47,6 @@
   "angularDegree": 29
  },
  "state": {
-  "restartFrom": "MnO_AFM2_G_Shub_IonicSAD.h5"
+  "restartFrom": "../states/MnO_AFM2_G_Shub_IonicSAD.h5"
  }
 }

@@ -60,6 +60,6 @@
   "cellKind": "Uniform"
  },
  "state": {
-  "restartFrom": "MnO_AFM2_VA_sph_Shub_U4.h5"
+  "restartFrom": "../states/MnO_AFM2_VA_sph_Shub_U4.h5"
  }
 }

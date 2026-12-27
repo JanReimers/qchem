@@ -22,7 +22,7 @@
  ],
  "basis": {
   "data": "VALENCE_LOWQ_VA",
-  "file": "MnO2_p5f3_dD.bsd",
+  "file": "../panel/MnO2_p5f3_dD.bsd",
   "angular": "spherical",
   "autoTrim": false
  },
@@ -164,6 +164,6 @@
   "angularDegree": 29
  },
  "state": {
-  "restartFrom": "MnO2_beta_A1AFM_dD_U0.h5"
+  "restartFrom": "../states/MnO2_beta_A1AFM_dD_U0.h5"
  }
 }

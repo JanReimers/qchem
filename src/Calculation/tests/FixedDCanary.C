@@ -36,6 +36,7 @@
 import qchem.Deck;
 import qchem.SolidCalculation;
 import qchem.SolidState;
+import qchem.Accuracy;   // ClientConsumes
 import qchem.ChargeDensity;
 import qchem.Hamiltonian;
 import qchem.Hamiltonian.Internal.Hamiltonian;   // the per-term lists (MakeTermEnergies / MakeTermMatrices): a test may read internals
@@ -95,11 +96,12 @@ std::vector<double> Probe(size_t n, size_t block, size_t p)
 class FixedDCanaryTests
 {
 public:
-    static Reading Evaluate(const qchem::deck::RunSpec& spec)
+    static Reading Evaluate(const qchem::deck::RunSpec& spec, qchem::ClientConsumes client)
     {
         using namespace qchem;
         Stopwatch watch;
-        const auto setup=deck::Setup(spec);
+        auto setup=deck::Setup(spec);
+        if (auto h=setup->ForClient(client)) setup=h;   // a geometry client's image-tail screen and pair routing; null for an energy run
         const SCFParams params=deck::ScheduleToRun(spec).back().params;
         std::unique_ptr<SolidCalculation> c(new SolidCalculation(SolidCalculation::BuildOnly{}));
         c->BuildPoint(setup, setup->lattice, setup->mol);
@@ -173,17 +175,14 @@ json ToJson(const Reading& r)
     return j;
 }
 
-void Check(const std::string& name)
+//! Evaluate decks/canary/<name>.json for \a client against its pins (decks/canary/<name><suffix>.pins).
+void Check(const std::string& name, qchem::ClientConsumes client=qchem::ClientConsumes::Energy, const std::string& suffix="")
 {
     namespace fs=std::filesystem;
-    const fs::path decks=DECKS_DIR, deckPath=decks/"canary"/(name+".json"), pinPath=decks/"canary"/(name+".pins.json");
-    std::ifstream in(deckPath);
-    ASSERT_TRUE(in) << deckPath;
-    json deck=json::parse(in);
-    deck["state"]["restartFrom"]=(decks/"states"/deck["state"]["restartFrom"].get<std::string>()).string();
-    if (deck["basis"].contains("file")) deck["basis"]["file"]=(decks/"panel"/deck["basis"]["file"].get<std::string>()).string();
+    const fs::path decks=DECKS_DIR, deckPath=decks/"canary"/(name+".json"), pinPath=decks/"canary"/(name+suffix+".pins");
+    const json deck=qchem::deck::LoadDeck(deckPath, "canary");   // the basis file and the state are named relative to the deck
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
-    const Reading r=FixedDCanaryTests::Evaluate(spec);
+    const Reading r=FixedDCanaryTests::Evaluate(spec, client);
 
     double E=0.0;
     for (const auto& [term,v] : r.terms) E+=v.E;
@@ -213,7 +212,7 @@ void Check(const std::string& name)
     if (::testing::Test::HasFailure())
     {
         qchem::testsupport::ScratchDir scratch;   // kept when the test fails, which is the only way here
-        const fs::path out=scratch.Path()/(name+".pins.json");
+        const fs::path out=scratch.Path()/(name+suffix+".pins");
         std::ofstream(out)<<ToJson(r).dump(1)<<"\n";
         std::printf("[canary] to install the new numbers AFTER judging them (pin 10): cp %s %s\n", out.c_str(), pinPath.c_str());
     }
@@ -223,6 +222,8 @@ void Check(const std::string& name)
 TEST(FixedDCanary, NaF_k333_raster)    { Check("NaF_k333_raster"); }
 TEST(FixedDCanary, NaF_k333_default)   { Check("NaF_k333_default"); }
 TEST(FixedDCanary, NaF_k333_becke_eps) { Check("NaF_k333_becke_eps"); }
+//! The same point as a GEOMETRY client sizes it: the energy run's canary cannot see a change to the matrix-element calibrations.
+TEST(FixedDCanary, NaF_k333_becke_eps_geometry) { Check("NaF_k333_becke_eps", qchem::ClientConsumes::MatrixElements, "_geometry"); }
 TEST(FixedDCanary, MnO_raster)      { Check("MnO_raster"); }
 TEST(FixedDCanary, MnO_k222_raster) { Check("MnO_k222_raster"); }
 TEST(FixedDCanary, MnO_raster_U)    { Check("MnO_raster_U"); }

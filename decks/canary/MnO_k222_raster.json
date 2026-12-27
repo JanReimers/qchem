@@ -45,6 +45,6 @@
   "cellKind": "Uniform"
  },
  "state": {
-  "restartFrom": "MnO_AFM2_k222_Uni_SR.h5"
+  "restartFrom": "../states/MnO_AFM2_k222_Uni_SR.h5"
  }
 }

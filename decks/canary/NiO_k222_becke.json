@@ -54,7 +54,7 @@
   "smearingkT": 0.005
  },
  "state": {
-  "restartFrom": "NiO_AFM2_k222_MagneticInsulator.h5"
+  "restartFrom": "../states/NiO_AFM2_k222_MagneticInsulator.h5"
  },
  "accuracy": 0
 }
