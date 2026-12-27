@@ -16,7 +16,8 @@
 #include <nlohmann/json.hpp>
 import qchem.Deck;
 import qchem.Parallel;     // ScopedWorkerThreads -- one process runs the same deck at two thread counts
-import qchem.Tests.Panel;  // panel::BasisDataDir (the in-tree VALENCE_LOWQ_VA file)
+import qchem.Tests.Panel;  // panel::BasisDataDir (the in-tree VALENCE_LOWQ_VA file); VendoredState / RefreshPath (decks/states/)
+import qchem.Tests.FixedD; // the fixed-D probe: a vendored state's energy with no SCF (IntegrationTests/GPW/FixedD.C)
 import qchem.Reporting;    // the PP / functional policy rows the Li box runs file
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.Testing.Scratch;   // ScratchDir: every file a test writes (CleanCode D-TEST-TMP-LEAK)
@@ -114,16 +115,23 @@ size_t PPFunctionalRows(const std::string& prefix)
     if (!last) throw std::logic_error("no filed run "+prefix);
     return qchem::policy::Rows(*last, "PPFittedFunctional").size();
 }
-//! Run the Li q3 box under \a model; returns its outcome and how many PP / functional warnings its run filed.
+//! The vendored state of the box under \a model (decks/states/<name>.h5), written by that model's cold gate below.
+std::string LiBoxState(const std::string& model) {return "Li_q3_box12_"+model;}
+//! Run the Li q3 box COLD under \a model; returns its outcome and how many PP / functional warnings its run filed.  It writes the state its
+//! fixed-D twin restores, and prints the cp that refreshes it.
 std::pair<qchem::deck::RunOutcome,size_t> RunLiBox(const std::string& model)
 {
-    qchem::deck::RunSpec spec; qchem::deck::FromJson(LiBoxDeck(model), spec);
+    nlohmann::json deck=LiBoxDeck(model);
+    const std::string written=qchem::panel::RefreshPath(LiBoxState(model));
+    deck["state"]={{"save",written}};
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
     qchem::testsupport::ScratchDir scratch;   // the files this test writes, removed after it (kept on failure)
     const fs::path dir=scratch.Path()/("qchem_it_libox_q3_"+model);
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
     auto out=qchem::deck::Run(spec, pv, dir);
     fs::remove_all(dir);
+    qchem::panel::PrintRefresh(LiBoxState(model), written);
     return {out, PPFunctionalRows("Li_atom")};
 }
 } // namespace
@@ -152,6 +160,59 @@ TEST(GPW_LiBox, Γ_PADE_M2_CP2K_Long)
     std::printf("  [Li q3 PADE] E %.10f  CP2K PADE -7.2850821  diff %+.2e Ha\n", e, e+7.2850821);
     EXPECT_GT(e, -7.3007906) << "below CP2K ATOM's complete-basis PADE energy: non-variational";
     EXPECT_NEAR(e, -7.2850821, 5e-5) << "CP2K QS GPW, XC_FUNCTIONAL PADE, on the same basis + box";
+    EXPECT_EQ(warned, 0u) << "a GTH-PADE PP under PADE matches: no PPFittedFunctional row";
+}
+
+// THE SHORT FIXED-D TWINS of the two gates above (lane A 2026-12-27; OpenWork "The two LiBox M2 CP2K long gates").  The cold gates take 13 min
+// each, nearly all of it the grid pilot's audits and re-convergences.  Their CLAIM is an operator's: with a C3/C4 local PP, our Hamiltonian gives
+// CP2K's energy on this basis, box and functional.  So it is read at the cold gate's converged D (decks/states/Li_q3_box12_<model>.h5) in ONE step.
+//
+// ONE DIFFERENCE from the producer, stated: raster x 10.55, the pilot's FIRST raise, where the producer ended on x 22 (45 s and 4.2 GB for this
+// step; 20 s and 2.1 GB here).  The cold run says what that costs: its energy converged on x 10.55 is 1.33 uHa below the one on x 22, against the
+// 5e-5 gate.  Every other tolerance is restated as the pilot settled it, so any OTHER difference refuses the restore by name.
+//
+// WHAT THE TWINS CANNOT SEE, and the cold gates (long tier, nightly) keep:
+//   - the SCF PATH: the seed, the trim's effect on convergence, the Ladder, the basin, iteration counts.  An SCF that no longer reaches this D
+//     leaves the twins green.
+//   - the GRID PILOT: its raises 4.6 -> 10.55 -> 16.8 -> 22, the conditioning verdict behind the last two, its audits; and the policies that derive
+//     vlocEps, the image tail, the pair routing and the screens from eps.  The twins STATE all of these.
+//   - an error that x 22 would show and x 10.55 hides, or the reverse, below the 1.33 uHa between them.
+// THE COLD GATES OWN THE STATES: refresh one only by the cp its gate prints, after a pin-10 re-judge.
+namespace
+{
+//! One fixed-D step on the box under \a model: the probe, and how many PP / functional warnings its run filed.
+std::pair<qchem::fixedD::Probe,size_t> ProbeLiBox(const std::string& model)
+{
+    nlohmann::json deck=LiBoxDeck(model);
+    deck["accuracy"]=0;   // the grids are stated: no pilot
+    deck["solid"]={{"cutoffFactor",2.0},{"tolerances",{{"rasterX",10.55},{"vlocRasterX",10.55},                                      // the difference
+                   {"xcRasterX",8.22467033424113},{"vlocEps",1.0000000000000002e-06},{"imageTailEps",1.9681064954446942e-05},        // the producer's
+                   {"pairRoutingEps",4.643035088574339e-06},{"densityEps",2e-9},{"screenEps",2e-9}}}};
+    deck["mesh"]={{"cellKind","Uniform"},{"eCut",123.125}};
+    deck["state"]={{"restartFrom",qchem::panel::VendoredState(LiBoxState(model))}};
+    const std::string name="Li_q3_box12_fixed_D_"+model;
+    qchem::fixedD::Probe p;
+    {
+        const qchem::report::Run run(name);
+        p=qchem::fixedD::MeasureDeck(deck, {"gpw.rasterX", "gpw.vlocRasterX", "grids.raster"}, /*withRoutes*/false);
+    }
+    return {p, PPFunctionalRows(name)};
+}
+} // namespace
+
+TEST(GPW_LiBox, Γ_Uni_M2_Saved_FixedDMatchesCP2K)
+{
+    const auto [p, warned]=ProbeLiBox("LDA");
+    EXPECT_NEAR(p.E1, -7.2857130, 5e-5) << "CP2K QS GPW on the same basis + box + functional (Dirac + VWN5): the cold gate's claim, at its D";
+    EXPECT_NEAR(p.E1, -7.2857144028, 1e-8) << "the Hamiltonian at the vendored D moved: re-judge by pin 10, never refresh";
+    EXPECT_GE(warned, 1u) << "a GTH-PADE PP under LDA (Dirac + VWN5) files a PPFittedFunctional warn row";
+}
+
+TEST(GPW_LiBox, Γ_Uni_PADE_M2_Saved_FixedDMatchesCP2K)
+{
+    const auto [p, warned]=ProbeLiBox("PADE");
+    EXPECT_NEAR(p.E1, -7.2850821, 5e-5) << "CP2K QS GPW, XC_FUNCTIONAL PADE, on the same basis + box: the cold gate's claim, at its D";
+    EXPECT_NEAR(p.E1, -7.2850834408, 1e-8) << "the Hamiltonian at the vendored D moved: re-judge by pin 10, never refresh";
     EXPECT_EQ(warned, 0u) << "a GTH-PADE PP under PADE matches: no PPFittedFunctional row";
 }
 
