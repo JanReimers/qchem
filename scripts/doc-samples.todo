@@ -1,7 +1,5 @@
 # The public modules whose Doxygen page has no compiled sample yet (scripts/audit-doc-samples; doc/ModuleReviewPlan.md, step Docs).
 # THIS LIST ONLY SHRINKS: a review deletes lines as it writes samples.  A new module gets a sample, never a line here.
-qchem.AD
-qchem.AD.XCKernel
 qchem.Accuracy
 qchem.AtomCalculation
 qchem.AtomSetup

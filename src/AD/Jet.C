@@ -19,7 +19,7 @@
 //! A jet stores a derivative only for the variables it depends on.  A function of two positions in a cluster of a thousand keeps two 3-vectors, not a thousand.
 //!
 //! \par Jet or Enzyme?
-//! Enzyme, the compiler plugin behind \c qchem.AD.XCKernel, differentiates code that is written for plain numbers, and is fast when one result depends on very many
+//! Enzyme, the compiler plugin behind \ref ADEnzyme_usage "qchem.AD.Enzyme", differentiates code that is written for plain numbers, and is fast when one result depends on very many
 //! variables.  A jet needs no plugin.  It suits many results that each depend on a few variables, such as basis functions as functions of their atoms' positions.
 //!
 //! \tparam T the number type, \c double or \c dcmplx.

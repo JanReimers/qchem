@@ -1,16 +1,16 @@
 /*!
-\defgroup qcAD qcAD: automatic differentiation through Enzyme
+\defgroup qcAD qcAD: automatic differentiation
 \ingroup libraries
-\brief Derivatives by Enzyme (the clang plugin is required: CLAUDE.md), and the XC kernel built on it.
+\brief Exact derivatives without writing them by hand: by arithmetic (Jet), or by the compiler (Enzyme).
 
 What it holds:
 - \ref ADJet_usage "qchem.AD.Jet": a value that carries its first derivatives through arithmetic; it needs no plugin;
-- `qchem.AD.XCKernel`: the exchange-correlation energy on a mesh and its derivatives, by Enzyme;
-- `qchem.AD`: \c NoGradient, the answer of a function that has no derivative to give.
+- \ref ADEnzyme_usage "qchem.AD.Enzyme": derivatives of ordinary functions, made by the compiler plugin Enzyme;
+- \ref AD_usage "qchem.AD": \c NoGradient, the reason a function gives when it has no derivative.
 
 What it links: its directory graph (the directory page), and the library graph on \ref libraries.
 
 \dir src/AD
-\brief qcAD: automatic differentiation through Enzyme (library page: \ref qcAD "qcAD").
+\brief qcAD: automatic differentiation (library page: \ref qcAD "qcAD").
 
 */
