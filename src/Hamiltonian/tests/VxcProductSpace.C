@@ -482,6 +482,7 @@ SamplerPair SampleBoth(double densityEcut, double rasterX)
 
     auto observables=[&](const DensitySampler& s)
     {
+        s.RefreshForDensity(cd.get(), false);
         const rvec_t& rho=s.Rho(cd.get());
         rvec_t f(rho.size());
         for (size_t g=0;g<rho.size();g++) f[g]=std::pow(std::max(rho[g],0.0), 4.0/3.0);
@@ -568,6 +569,11 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
     std::vector<CertCase> cases;
     auto add=[&](const std::string& name, const auto& sampler, const auto* cd, const rvec_t& ref)
     {
+        // every strategy refuses to sample on demand (V-ENERGY-LAZY-FIT): the read before the refresh throws
+        EXPECT_THROW((void)sampler.Rho(cd), std::logic_error) << name;
+        EXPECT_THROW((void)sampler.RhoPol(cd, Spin::Up), std::logic_error) << name;
+        sampler.RefreshForDensity(cd, false);
+        EXPECT_THROW((void)sampler.RhoPol(cd, Spin::Up), std::logic_error) << name << ": the refresh sampled the other shape";
         const rvec_t& rho=sampler.Rho(cd);
         cases.push_back({name, sampler.RhoSource(), cd->HasNoFitComponent(), RelDistance(rho, ref)});
     };
@@ -706,7 +712,9 @@ TEST(VxcProductSpace, ThePairRastersInterpolationPumpedThroughVxcIsBoundedAndCon
         cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &bs, ReadOnly<hmat_t<dcmplx>>(bs.MakeOverlap()), irr)), irr);
         std::shared_ptr<const BasisSet::cFIT_SF_ABS> pw(bs.CreateVxcFitBasisSet(st.get(), {}));
         const auto& raster=dynamic_cast<const BasisSet::G_RasterTransform&>(*pw);
-        const rvec_t rhoI=MakeDensitySampler(pw, {})->Rho(cd.get());
+        const auto sampler=MakeDensitySampler(pw, {});
+        sampler->RefreshForDensity(cd.get(), false);
+        const rvec_t rhoI=sampler->Rho(cd.get());
         const rvec_t rhoD=raster.Sample(*cd);
         const size_t N=raster.RasterSize();
         ASSERT_EQ(rhoI.size(), N);
@@ -743,11 +751,13 @@ void ExpectHIsDEdD(const std::string& key, const Sampler& s, const OBS* orb, con
     auto energy=[&](double t)
     {
         const auto cd=make(M(D+t*Delta));
+        s.RefreshForDensity(&cd, false);
         rvec_t e=s.Rho(&cd);
         for (auto& x : e) x*=x;
         return s.Integrate(e);
     };
     const auto cd0=make(D);
+    s.RefreshForDensity(&cd0, false);
     rvec_t v=s.Rho(&cd0);
     v*=2.0;
     const auto H=s.Matrix(orb, v);

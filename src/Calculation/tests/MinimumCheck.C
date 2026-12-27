@@ -10,6 +10,8 @@ import qchem.Policy;
 import qchem.Reporting;
 import qchem.Response;
 import qchem.LASolver.Krylov;
+import qchem.Symmetry;
+import qchem.Symmetry.Unit;   // UnitQN: a block label for a reading the policy prints
 import qchem.Blaze;
 import qchem.Types;
 
@@ -80,6 +82,37 @@ TEST(MinimumCheck, OneNegativeEigenvalueIsASaddle)
     EXPECT_LT(r.lambda, 0.0);
     EXPECT_GE(r.lambda, -0.4-1e-12) << "a Ritz value never lies below the lowest eigenvalue (Courant-Fischer)";
     EXPECT_EQ(r.lowest.size(), 60u);
+}
+
+// THE DIRECTION OF A SADDLE (kSaddleDirectionRatio): the verdict comes at the same application with or without it; with it the vector is
+// resolved.  When a step then finds nothing lower, the row's reason names a poor direction only when it was one (pin 32a otherwise).
+TEST(MinimumCheck, ASaddlesDirectionIsResolvedAfterItsVerdictAndAFailedStepNamesTheRightCause)
+{
+    std::vector<double> l=Spectrum(60, 0.3); l[17]=-0.05;
+    const rmat_t A=WithSpectrum(l, 12);
+    const DenseOperator H(A);
+    const double c=policy::kSaddleDirectionRatio;
+    const auto first   =policy::JudgeMinimum(H, Diagonal(A));
+    const auto resolved=policy::JudgeMinimum(H, Diagonal(A), {.directionRatio=c});
+    ASSERT_EQ(first.verdict, V::Saddle);
+    ASSERT_EQ(resolved.verdict, V::Saddle);
+    ASSERT_GT(first.residual, c*std::abs(first.lambda)) << "the model must start unresolved, or this test shows nothing";
+    EXPECT_LE(resolved.residual, c*std::abs(resolved.lambda));
+    EXPECT_EQ(resolved.verdictApplications, first.applications);
+    EXPECT_GT(resolved.applications, first.applications);
+
+    const auto reasonOfAFailedStep=[](policy::MinimumCheckReading r)
+    {
+        r.soft.irrep=Irrep(Spin::None, sym_t(new UnitQN()));   // JudgeMinimum knows no blocks; CheckMinimum would name one
+        report::ClearGlobal();
+        report::Run run("a step that finds nothing lower");
+        policy::ReportSaddleStep(r, policy::SearchAlongSoftDirection([](double t){return t*t;}, 1));
+        return policy::Rows(report::CurrentRunReport(), "MinimumCheckStep").at(0)["reason"].get<std::string>();
+    };
+    const std::string poor=reasonOfAFailedStep(first), sound=reasonOfAFailedStep(resolved);
+    EXPECT_NE(poor.find("direction is POOR"), std::string::npos) << poor;
+    EXPECT_EQ(poor.find("pin 32a"), std::string::npos) << poor;
+    EXPECT_NE(sound.find("pin 32a"), std::string::npos) << sound;
 }
 
 TEST(MinimumCheck, AnAsymmetryComparableToLambdaMinIsUnreliable)

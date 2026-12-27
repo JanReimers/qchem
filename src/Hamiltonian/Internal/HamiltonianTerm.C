@@ -155,11 +155,11 @@ protected:
         return true;
     }
 
-    //! The block path's check (V1.41 stage 2): the term's refresh fitted \a cd (\c newCD stamped it).  Throws otherwise.
+    //! The block's and the energy's check (V1.41 stage 2, V-ENERGY-LAZY-FIT): the term's refresh fitted \a cd (\c newCD stamped it).  Throws otherwise.
     void RequireFitFor(DensityID id) const
     {
         if (id.IsNone() || !(id==itsFitID))
-            throw std::logic_error("Hamiltonian term: block asked for a density its refresh did not fit (RefreshForDensity first)");
+            throw std::logic_error("Hamiltonian term: a block or an energy asked for a density its refresh did not fit (RefreshForDensity first)");
     }
 
     static DensityID NoDensity() {return DensityID(static_cast<const ρ*>(nullptr));}

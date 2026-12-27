@@ -35,7 +35,7 @@ TEST(ConsoleWidth, ATableIsAlignedUnderThePOSIXLocaleAndLeavesTheLocaleAlone)
     t.add_row({"ΔE/E", "1.0e-06"});
     t.add_row({"Δρ",   "2.5e-07"});
     t.add_row({"Etot", "-76.0241"});
-    MeasureDisplayWidth(t);
+    qchem::MeasureDisplayWidth(t);
     const std::string out=t.str();
     EXPECT_EQ(std::locale().name(), std::locale::classic().name());
     std::istringstream in(out);

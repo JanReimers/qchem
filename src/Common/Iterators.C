@@ -1,7 +1,4 @@
 // File: Common/Iterators.C  Range-based iteration over a container with indexed read access.
-//! \file Common/Iterators.C
-//! \brief qchem.Iterators: a generic forward iterator over any container with \c operator[](size_t), and \c Iterate<D>, which
-//! walks the elements as their \c D face (\c RequireFace: an element that is not a \c D says which element).
 
 //! \brief qchem.Iterators: range-for over a container that offers only \c operator[](size_t), as its elements or as one of their faces.
 //! \ingroup qcCommon
@@ -11,23 +8,8 @@
 //! \c FaceMissing naming its index.  Both model \c std::forward_iterator, so they also drive the \c std::views adaptors.
 //!
 //! \anchor Iterators_usage
-//! \par Usage: a container exposing ranges
-//! \code
-//! import qchem.Iterators;
-//! class BasisSet
-//! {
-//! public:
-//!     const IrrepBasisSet* operator[](size_t i) const;
-//!     size_t GetNumIBS() const;
-//!     auto Iterate() const {return qchem::IndexProxy<const BasisSet>(this, GetNumIBS());}
-//!     template <class D> auto Iterate() const {return qchem::D_IndexProxy<const D, const BasisSet>(this, GetNumIBS());}
-//! };
-//! \endcode
-//! \par Usage: a client
-//! \code
-//! for (const IrrepBasisSet* b : bs.Iterate()) n += b->GetNumFunctions();                 // as stored
-//! for (const auto* b : bs.Iterate<BasisSet::Real_IBS>()) blocks.push_back(b->GetNumFunctions());   // as a face
-//! \endcode
+//! \par Usage
+//! \include Common/examples/Iterators.C
 export module qchem.Iterators;
 import std.compat;
 import qchem.FaceMissing;   // RequireFace: Iterate<D> over an element that is not a D says which element

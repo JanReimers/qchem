@@ -79,7 +79,7 @@ public:
     //! The Bloch (periodic) term: the same sampler, through its periodic face for the real TRIM blocks (GGA stage 3).
     tVxc_DFT_GGA(gga_t xc, std::shared_ptr<const ChargeDensity::DensityGradientSampler> sampler, SpinGroup g) requires std::is_same_v<T,dcmplx>;
 
-    //! Warms ρ and ∇ρ for \a cd, and runs the forgotten-gradient detector on them (\c RequireGradientSampled): once per refresh, live.
+    //! Samples ρ and ∇ρ for \a cd, and runs the forgotten-gradient detector on them (\c RequireGradientSampled): once per refresh, live.
     virtual void          RefreshForDensity(const ρ* cd) const override;
     //! Builds the field {v, w} per channel for \a cd, then the blocks (which only read it).
     virtual void          BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override;

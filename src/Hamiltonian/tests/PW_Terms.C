@@ -496,11 +496,13 @@ TEST(PW_Terms, TheBallAtBeckePointsIsItsEnergysDerivative)
     auto energy=[&](double t)
     {
         const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(hmat_t<dcmplx>(D+t*Delta), &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);
+        s->RefreshForDensity(&cd, false);
         rvec_t e=s->Rho(&cd);
         for (auto& x : e) x*=x;
         return s->Integrate(e);
     };
     const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd0(D, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);
+    s->RefreshForDensity(&cd0, false);
     rvec_t v=s->Rho(&cd0);
     v*=2.0;
     const chmat_t H=s->Matrix(&pw, v);

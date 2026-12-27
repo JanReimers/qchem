@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Every public module's Doxygen page shows a sample that is COMPILED AND RUN, and holds no project history (doc/ModuleReviewPlan.md, step Docs;
+user 2026-12-26, "Adopt it").
+
+usage: audit-doc-samples ROOT             report every defect, exit 1 if any (ctest DocSampleAudit)
+       audit-doc-samples ROOT --todo      print the modules without a sample, in the format of scripts/doc-samples.todo
+
+A PUBLIC module is an interface unit of the library build whose name has no `.Internal.`.  For each one NOT on the list scripts/doc-samples.todo:
+  1. the `//!` block straight above `export module` has `\\include <dir>/examples/<name>.C` (paths are relative to src/, Doxygen's EXAMPLE_PATH);
+  2. the file holds no hand-typed `\\code` block and no `\\file` block;
+  3. no `//!` line holds history: a date, a ruling, a lane, a tracker id.  That belongs in a plain `//` comment.
+And for EVERY file under src/, listed or not:
+  4. a `\\include` or `\\snippet` of an examples/ file names a file that exists, and a snippet's marker is in it exactly twice;
+  5. an examples/<name>.C is built and run (named in that directory's CMakeLists.txt), and imports no `.Internal.` module.
+
+THE LIST ONLY SHRINKS.  A listed module that has its sample, or that no longer exists, is a defect too: delete its line.  A new module gets a
+sample, never a line."""
+import os, re, sys
+
+root = sys.argv[1]
+src  = os.path.join(root, 'src')
+todo_path = os.path.join(root, 'scripts', 'doc-samples.todo')
+
+MODULE  = re.compile(r'^export module ([\w.]+);', re.M)
+SHOWN   = re.compile(r'\\(include|snippet)(?:\{[^}]*\})?[ \t]+(\S*examples/\S+\.C)(?:[ \t]+(\S+))?')
+HISTORY = re.compile(r'\b20\d\d-\d\d-\d\d\b|\bruling\b|\blane [A-Z]\b|\b[VD]-[A-Z]+(?:-[A-Z]+)*\b|\b[VR]\d\.\d+|\(user\b|\buser \d')
+
+def read(path):
+    with open(path) as f: return f.read()
+
+public, texts, examples = {}, {}, []            # module -> path;  path -> text;  the sample files
+for d, dirs, files in os.walk(src):
+    dirs[:] = sorted(x for x in dirs if x not in ('tests', 'bench', 'Data'))
+    for name in sorted(files):
+        path = os.path.join(d, name)
+        rel  = os.path.relpath(path, src)
+        if os.path.basename(d) == 'examples':
+            if name.endswith('.C'): examples.append(rel)
+            continue
+        if not name.endswith(('.C', '.dox')): continue
+        texts[rel] = s = read(path)
+        m = MODULE.search(s)
+        if m and '.Internal.' not in m.group(1) + '.' and not m.group(1).startswith('qchem.Testing'): public[m.group(1)] = rel
+
+def doc_block(s):
+    """The //! lines straight above `export module`."""
+    lines = s[:MODULE.search(s).start()].split('\n')[:-1]
+    out = []
+    while lines and lines[-1].startswith('//!'): out.insert(0, lines.pop())
+    return '\n'.join(out)
+
+def has_sample(mod):
+    return any(k == 'include' for k, _, _ in SHOWN.findall(doc_block(texts[public[mod]])))
+
+if '--todo' in sys.argv[2:]:
+    for mod in sorted(public):
+        if not has_sample(mod): print(mod)
+    sys.exit(0)
+
+todo = [l.split('#')[0].strip() for l in read(todo_path).split('\n')]
+todo = {l for l in todo if l}
+bad = []
+
+for mod in sorted(todo):
+    if mod not in public: bad.append(f'scripts/doc-samples.todo: {mod} is no public module (renamed or deleted?): delete its line')
+    elif has_sample(mod): bad.append(f'scripts/doc-samples.todo: {mod} has its sample now: delete its line')
+
+for mod, rel in sorted(public.items()):
+    if mod in todo: continue
+    if not has_sample(mod): bad.append(f'src/{rel}: {mod} has no sample.  Write src/<dir>/examples/<name>.C and \\include it above `export module`')
+    for n, line in enumerate(texts[rel].split('\n'), 1):
+        if '//!' not in line: continue
+        doc = line[line.index('//!'):]
+        if re.search(r'\\code\b', doc): bad.append(f'src/{rel}:{n}: a hand-typed \\code block: nothing compiles it.  Use \\snippet from an examples/ file')
+        if re.search(r'\\file\b', doc): bad.append(f'src/{rel}:{n}: a \\file block: the module page is the overview (use a plain `// File:` line)')
+        h = HISTORY.search(doc)
+        if h: bad.append(f'src/{rel}:{n}: "{h.group(0)}" is history: move it to a plain // comment')
+
+for rel, s in sorted(texts.items()):
+    for kind, path, marker in SHOWN.findall(s):
+        if path not in examples: bad.append(f'src/{rel}: \\{kind} {path}: no such file under src/')
+        elif kind == 'snippet':
+            n = len(re.findall(r'^\s*//! \[' + re.escape(marker) + r'\]\s*$', read(os.path.join(src, path)), re.M))
+            if n != 2: bad.append(f'src/{rel}: \\snippet {path} {marker}: the marker `//! [{marker}]` is there {n} times, not 2')
+
+for rel in examples:
+    s, name = read(os.path.join(src, rel)), os.path.basename(rel)[:-2]
+    cmake = os.path.join(src, os.path.dirname(rel), 'CMakeLists.txt')
+    listed = os.path.exists(cmake) and any(name in m.split() for m in
+             re.findall(r'qchem_add_examples\(([^)]*)\)', re.sub(r'#[^\n]*', '', read(cmake))))
+    if not listed: bad.append(f'src/{rel}: not built: add {name} to qchem_add_examples in {os.path.dirname(rel)}/CMakeLists.txt')
+    i = re.search(r'^\s*import [\w.]*\.Internal\b.*$', s, re.M)
+    if i: bad.append(f'src/{rel}: a sample uses public modules only: `{i.group(0).strip()}`')
+
+for b in bad: print(b)
+if bad:
+    print(f'{len(bad)} defects')
+    sys.exit(1)
+print(f'{len(public) - len(todo)} of {len(public)} public modules show a compiled sample; {len(todo)} still to do (scripts/doc-samples.todo); {len(examples)} sample programs')

@@ -1,28 +1,17 @@
-//! \file Common/Reporting.C
-//! \brief qchem.Reporting: the run report's writers, scopes, run bracket and console sink (overview: \ref run_report).
+// File: Common/Reporting.C  The run report's writers, scopes, run bracket and console sink.  Design: doc/ReportingSplitDesign.md.
 
-//! \brief qchem.Reporting: the run report, json written by each piece of code as it runs and rendered to the console as it goes.
+//! \brief qchem.Reporting: the run report, json written by each piece of code as it runs and printed to the console as it goes.
 //! \ingroup qcCommon
 //!
-//! The overview (intent, the globals production uses, the write rule) is \ref run_report "The run report".
+//! The overview (the intent, the scope objects, the functions, units) is \ref run_report "The run report".
 //!
 //! \anchor Reporting_usage
-//! \par Usage
-//! \code
-//! import qchem.Reporting;
-//! namespace rpt = qchem::report;
-//! rpt::SetConsole(std::cout);                  // once (the deck runner does this for rundeck)
-//! {
-//!     rpt::Run run("H2O pbe0");                // brackets one run; filed into GlobalReport() at scope exit
-//!     {
-//!         rpt::Section scf("scf");             // the CALLER names the context ...
-//!         Converge();                          // ... and code inside, however deep, writes one level in:
-//!     }
-//! }
-//! // Somewhere inside Converge(), five layers down, with no report parameter:
-//! rpt::Set("iterations", 12L);
-//! rpt::Set("Etot", -76.0242, {"Ha", 8, true});  // a unit travels with the value
-//! \endcode
+//! \par Usage: a whole run
+//! \include Common/examples/Reporting.C
+//!
+//! \anchor ReportingScopes_usage
+//! \par Usage: the other scopes
+//! \include Common/examples/ReportingScopes.C
 export module qchem.Reporting;
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
@@ -85,8 +74,8 @@ void Begin(const std::string& name, const std::string& startTime);
 void End();
 
 //! RAII: \c Begin(name) here, \c End() on scope exit -- even when a step throws, so a failed run never leaks the run-context /
-//! cursor stacks.  The DRIVER's bracket (user ruling D, 2026-11-02): a deck, a harness, a CLI, the GUI bridge or a test opens the
-//! run; the facades it drives never do, they write into it.
+//! cursor stacks.  The program that drives a calculation opens it (a deck runner, a command-line program, a GUI, a test); a library never
+//! does, it writes into the run that is open.
 //!
 //! \ref Reporting_usage "Sample"
 class Run
@@ -98,21 +87,19 @@ public:
     Run& operator=(const Run&) = delete;
 };
 
-//! \brief RAII: a REFERENCE run that a run starts for its own purposes -- a grid pilot's or an audit's reference Hamiltonian, a forces
-//! probe (D-REPORT-TREE-REVIEW item 1, controller 2026-12-03).  The one place a FACADE opens a run (\c Run is the driver's): what the
-//! reference builds and evaluates files into a nested run of its own (its own \c GlobalReport key), so the run's own sections keep
-//! describing what the run USED.  Unlike a hand-rolled Begin/End, it says what it is, ONE LEVEL IN at its own root:
+// D-REPORT-TREE-REVIEW item 1 (controller 2026-12-03): the one place a FACADE opens a run (Run is the driver's).
+//! \brief RAII: a helper run that a run starts for its own purposes, such as the reference calculation of a grid test.
+//!
+//! What the helper builds and evaluates goes into a nested run with its own \c GlobalReport key, so the main run's sections keep describing
+//! what the main run used.  It says what it is, one level in at its own root:
 //!   reference: {by: <the operation that started it, e.g. "gridPilot" | "gridAudit" | "coulombAudit" | "forcesProbe">,
 //!               parent: <the starting run's key>, at: <the starting run's cursor, "a/b[2]/c">, ...\a about}
 //! so a reader tells a reference from an ordinary run by the scope it holds (\c reference), never by its ID string.  \c parent and
 //! \c at are absent when no run was open.  \a about: the call site's own facts (which reference), merged in.
 //!
 //! \par Usage
-//! \code
-//! rpt::SubRun reference("atom pilot reference", "gridPilot", {{"grids", key}});
-//! BuildAndEvaluate();                          // everything it reports files into the reference run, not into the run's own sections
-//! \endcode
-//! See also \ref Reporting_usage "the module's sample".
+//! \snippet Common/examples/ReportingScopes.C subrun
+//! From \ref ReportingScopes_usage "the module's sample".
 class SubRun
 {
 public:
@@ -138,13 +125,8 @@ std::string NowIso();
 //! \brief Seconds since the current run's \c Begin (0.0 when no run is open) -- the run's own monotonic
 //! clock, and the one number that makes the report say WHEN as well as WHAT.
 //!
-//! WHY (doc/OpenWork.md item 5 / Step 0c, user 2026-08-20): the console is the user's view into a run, and
-//! a section's POSITION in it is not its construction time -- a Section renders when its ENCLOSING section
-//! closes, which once cost the better part of an hour chasing a "late" grid that was built early.  Every
-//! emitted item now carries this stamp, on the console and in the record, so ORDER is READ rather than
-//! inferred.  It is also an instrument in its own right: the GAPS BETWEEN CONSECUTIVE STAMPS are exactly
-//! the time no \c Timed bucket is charging, so unbucketed cost can be LOCALISED without adding a bucket
-//! (doc/ParallelAndOraclePlan.md 1.1).
+//! Every item carries this stamp, on the console and in the record.  A section prints when it closes, so its place on the console does not
+//! say when it was built: the stamp does.  A gap between two stamps is time that no \c Timed bucket covers.
 double RunElapsed();
 
 //============================================================================
@@ -180,14 +162,8 @@ void SilenceConsole();
 //! \c Console(), which is the host's stream when one is attached and std::cout otherwise.
 //!
 //! \par Usage
-//! \code
-//! std::ostringstream window;
-//! {
-//!     const rpt::ConsoleScope scope(window);   // sections and always-on lines go to window ...
-//!     Converge();
-//! }                                            // ... and back to whatever console was there before
-//! \endcode
-//! See also \ref Reporting_usage "the module's sample".
+//! \snippet Common/examples/ReportingScopes.C console
+//! From \ref ReportingScopes_usage "the module's sample".
 class ConsoleScope
 {
 public:
@@ -205,7 +181,6 @@ private:
 //! in the report json -- it is a pulse, not a record).  The structured sections render only when COMPLETE, so a
 //! slow step (grid build, basis construction) is silent meanwhile; Log lets a long run show what it is doing
 //! RIGHT NOW so the user can judge whether to let it run or kill + retune.  No-op when no console is attached.
-//! (First increment of the deferred "logger" sink; a rolling-file logger is the natural next home for these.)
 void Log(const std::string& message);
 
 //! Detach the console: back to DEFAULT (above).  Sections render nothing (the json is recorded as ever); the always-on lines go to
@@ -235,9 +210,10 @@ void ClearConsole();
 //! is any json-convertible primitive (number/bool/string); stringify domain types at
 //! the call site (the leaf carries no domain types).
 void Set(const std::string& key, json value);
-//! \brief THE UNIT A VALUE IS SHOWN IN, carried with the value (the Reporting split R4, user ruling 2026-12-23: "Carried with value
-//! (Recommended)"; doc/ReportingSplitDesign.md).  The WRITER knows its quantity's unit and display precision, so it states them; the
-//! leaf names no field.  \a unit is appended to a key/value line and put in a table column's header; \a precision is significant
+// The Reporting split R4 (user ruling 2026-12-23, "Carried with value"; doc/ReportingSplitDesign.md): the report names no field of its own.
+//! \brief The unit a value is shown in, and how many digits: stated by the code that writes the value, and carried with it.
+//!
+//! \a unit is appended to a key/value line and put in a table column's header; \a precision is significant
 //! figures, or decimal places when \a fixed.  Stored beside the value as the node's \c kUnitsKey sidecar,
 //! `"@units": {key: {"unit", "precision", "fixed"}}`, so a json reader (the GUI, HDF5) gets the units too.
 //!
@@ -253,22 +229,20 @@ void AddUnit(json& object, const std::string& key, const Unit& unit);
 //! \a object with \a units filed in its sidecar (\c AddUnit for each): for a json literal written in one expression.
 json WithUnits(json object, std::initializer_list<std::pair<std::string, Unit>> units);
 //! ADD \a delta to the number \a object.key at the current cursor node (creating it at 0 first): for a provider that reports a quantity
-//! growing over several events in ONE scope -- an owner-held cache reporting each fill's bytes as it fills (IntegralCacheOwnershipPlan S6:
-//! the callee writes one level in, as it runs, never collected after the fact).  Safe to call from an outer-loop worker thread (a k-block
-//! fill): it takes its own lock (not the timing ledger's), the one \c Max takes too.  A no-op when no run is open.
+//! growing over several events in ONE scope, such as the bytes a cache holds, reported at each fill.  Safe to call from a worker thread of
+//! an outer loop: it takes its own lock, the one \c Max takes too.  A no-op when no run is open.
 //!
 //! How the tally reaches the console (\a console): \c JsonOnly (the default) leaves it to whatever renders the scope it is filed in
-//! (a \c Section renders its whole node); \c AtRunEnd is a run's HEALTH a reader must see wherever it was filed (OpenWork "the
-//! densityFactor health counters are json-only": the SCF files at the run root, which nothing renders).  An accumulated tally has no
+//! (a \c Section renders its whole node); \c AtRunEnd is for a health number a reader must see wherever it was filed.  An accumulated tally has no
 //! close of its own, so its close is the run's: it renders ONCE when the outermost run ends, headed by its path, unless an open
 //! \c Section on that path renders it (as \c RowConsole::OnClose does for a row).
 enum class TallyConsole { JsonOnly, AtRunEnd };
 void Accumulate(const std::string& object, const std::string& key, double delta, TallyConsole console=TallyConsole::JsonOnly);
+// CleanCode D-CACHE-BYTES-MATRIXFREE (controller ruling 2026-12-15 option B): filed by the holder at STORE time, never at destruction, so
+// there is no side channel into whatever scope happens to be open when the holder dies.
 //! RAISE the number \a object.key at the current cursor node to \a value if \a value is larger (creating it first): a PEAK, for a
-//! quantity that comes and goes and so cannot be a running total -- a density's projection memo, which dies with its density
-//! (CleanCode D-CACHE-BYTES-MATRIXFREE, controller ruling 2026-12-15 option B).  Filed by the holder at STORE time, in the scope
-//! open then: nothing is ever filed at destruction, so there is no side channel into whatever scope happens to be open when the
-//! holder dies.  Same lock and thread-safety as \c Accumulate; a no-op when no run is open.  JSON only.
+//! quantity that comes and goes, so that a running total means nothing.  Call it when the quantity grows, not from a destructor.  Same lock
+//! and thread-safety as \c Accumulate; a no-op when no run is open.  JSON only.
 void Max(const std::string& object, const std::string& key, double value);
 
 
@@ -304,8 +278,7 @@ private:
 
 //! How a \c Row reaches the console.  \c WithSection (the default): only as part of an enclosing \c Section's render, where a run of
 //! rows reads as one table (iterations, elements, rounds).  \c OnClose: the row is a DECISION a reader must see wherever it was filed
-//! (a policy row, OpenWork "setup-time policy rows ... the console does not render them"), so it renders itself when it closes, unless an
-//! open \c Section will render it with its siblings.
+//! (a policy row), so it renders itself when it closes, unless an open \c Section will render it with its siblings.
 enum class RowConsole { WithSection, OnClose };
 
 //! RAII: append a fresh row object to array `key` under the current cursor and descend
@@ -314,15 +287,8 @@ enum class RowConsole { WithSection, OnClose };
 //! when \a console is \c RowConsole::OnClose (see there).
 //!
 //! \par Usage
-//! \code
-//! for (const auto& e : elements)
-//! {
-//!     const rpt::Row row("fitbasis");          // appends one object to the array "fitbasis" at the cursor
-//!     rpt::Set("element", e.symbol);
-//!     DescribeFit(e);                          // its own Set calls land in the same row
-//! }
-//! \endcode
-//! See also \ref Reporting_usage "the module's sample".
+//! \snippet Common/examples/ReportingScopes.C row
+//! From \ref ReportingScopes_usage "the module's sample".
 class Row
 {
 public:
@@ -339,20 +305,14 @@ private:
 //! RAII: descend into the OBJECT `key` under the current cursor (created if absent), so every Set(...) until this
 //! scope closes -- here AND in code this scope calls into -- lands ONE LEVEL IN.  The nested-object twin of \c Row,
 //! and like it purely RELATIVE: a caller names ITSELF where it stands and never an absolute path, so the callee it
-//! hands the context to (a mesh builder, say) writes cursor-relative fields and chooses no key (user, 2026-11-02:
-//! "the caller sets the context, the callee reports one level in").  Pops the cursor on close and renders, at depth
+//! hands the context to (a mesh builder, say) writes cursor-relative fields and chooses no key.  Pops the cursor on close and renders, at depth
 //! 1, the non-object members this scope ADDED OR CHANGED, headed by the cursor path ("grids ▸ xcQuadrature") -- so
 //! a builder's fields show when it finishes, and an outer scope whose inner scopes already rendered their own blocks
 //! stays quiet.  Inert outside a run.
 //!
 //! \par Usage
-//! \code
-//! {
-//!     const rpt::Scope here("nonlinearMesh");  // descends into the object "nonlinearMesh" at the cursor
-//!     BuildMesh();                             // the builder writes its fields one level in and chooses no key
-//! }
-//! \endcode
-//! See also \ref Reporting_usage "the module's sample".
+//! \snippet Common/examples/ReportingScopes.C scope
+//! From \ref ReportingScopes_usage "the module's sample".
 class Scope
 {
 public:

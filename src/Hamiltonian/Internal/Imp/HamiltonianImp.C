@@ -171,13 +171,15 @@ template <class T> void tHamiltonianImp<T>::HoldNonlinearMesh(mesh_t m)
 }
 
 // THE OBSERVABLE (doc/OpenWork.md N1/T2; R1.0h): mu_A = Integral w_A (rho_up - rho_dn), in electrons, over the mesh's atom-centred
-// partition.  FREE -- both channel rasters are cached for this density serial.  Empty when the run resolves no spin (m == 0
+// partition.  It measures the density it is HANDED (a raw seed included), so it refreshes the mesh for it: free after an energy pass or a
+// residual at the same density, both rasters otherwise.  Empty when the run resolves no spin (m == 0
 // identically), when the mesh has no site blocks, or when there is no mesh: the caller treats empty as "this run cannot answer",
 // never as "zero".  It moved here from the XC term (V-NONLINEAR-MESH): the partition is the mesh's, not the functional's.
 template <class T> rvec_t tHamiltonianImp<T>::SiteMoments(const ρ* cd) const
 {
     if (!itsNonlinearMesh || itsSpinGroup!=SpinGroup::Polarized) return rvec_t();
     const auto& m=*itsNonlinearMesh;
+    m.RefreshForDensity(cd, true);
     return m.SiteIntegrals(rvec_t(m.RhoPol(cd,Spin::Up)-m.RhoPol(cd,Spin::Down)));
 }
 
@@ -198,15 +200,19 @@ template <class T> double tHamiltonianImp<T>::DeltaRho(const ρ* in, const ρ* o
             for (size_t g=0; g<x.size(); g++) x[g]=std::fabs(fa[g]-fb[g]);
             return m.Integrate(x);
         };
-        if (itsSpinGroup!=SpinGroup::Polarized)
+        const bool pol=itsSpinGroup==SpinGroup::Polarized;
+        m.RefreshForDensity(in, pol);
+        if (!pol)
         {
             const rvec_t fa=m.Rho(in);
+            m.RefreshForDensity(out, pol);
             d=l1(fa, m.Rho(out));
         }
         else
         {
             const rvec_t au=m.RhoPol(in,Spin::Up), ad=m.RhoPol(in,Spin::Down);
-            const rvec_t bu=m.RhoPol(out,Spin::Up), bd=m.RhoPol(out,Spin::Down);
+            m.RefreshForDensity(out, pol);
+            const rvec_t &bu=m.RhoPol(out,Spin::Up), &bd=m.RhoPol(out,Spin::Down);
             d=l1(au,bu)+l1(ad,bd);
         }
     }

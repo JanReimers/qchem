@@ -173,7 +173,7 @@ template <class T> void tVxc_DFT<T>::ReportFourierSampling() const
 template <class T> void tVxc_DFT<T>::GetEnergy(EnergyBreakdown& te, const tDM_CD<T>* cd) const
 {
     rvec_t half;
-    const Rasters r=ChannelRasters(cd, half);   // reuses the iteration's rasters (same density serial)
+    const Rasters r=ChannelRasters(cd, half);   // a READ of what the refresh sampled: throws for any other density
     rvec_t exc(r.up.size()), rho(r.up.size());
     // E_xc = Integral e(rho_up,rho_dn), the PER-VOLUME energy density, because that is the form that
     // COMPOSES: exchange contributes Sum_sigma eps_x(rho_sigma) rho_sigma and correlation eps_c rho_tot, and
@@ -266,6 +266,7 @@ template <class T> std::unique_ptr<const TermLinearisation<T>> tVxc_DFT<T>::Line
     if (std::string why=MissingδF_δD(); !why.empty()) throw std::logic_error("tVxc_DFT: "+why);
     auto ts=std::dynamic_pointer_cast<const ChargeDensity::tTransitionSampler<T>>(itsSampler);   // abstract -> abstract: the capability
     qchem::report::Timed timed("response: f_xc at rho0");
+    itsSampler->RefreshForDensity(D0, itsGroup==SpinGroup::Polarized);   // the kernel samples the density it linearises about
     rvec_t half;
     const Rasters r=ChannelRasters(D0, half);
     const size_t n=r.up.size();
@@ -293,7 +294,7 @@ template <class T> std::unique_ptr<const TermLinearisation<T>> tVxc_DFT<T>::Line
 template <class T> void tVxc_DFT<T>::RefreshForDensity(const ρ* cd) const
 {
     assert(cd);
-    itsSampler->WarmForDensity(cd, itsGroup==SpinGroup::Polarized);
+    itsSampler->RefreshForDensity(cd, itsGroup==SpinGroup::Polarized);
 }
 
 template <class T> void tVxc_DFT<T>::BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const

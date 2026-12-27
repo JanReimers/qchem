@@ -242,6 +242,7 @@ TEST(GPW_MnO, Γ_Becke_Pol_SeedVxcMirror)
 
     // The channel rasters EXACTLY as the Fock build gets them (RhoPol's SpinResolved_CD seed branch).
     auto engine=SinglesEngineOver({mesh, {}});
+    engine->RefreshForDensity(&seedCD, true);
     const rvec_t ru=engine->RhoPol(&seedCD, Spin::Up);
     const rvec_t rd=engine->RhoPol(&seedCD, Spin::Down);
 
@@ -377,6 +378,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     PolarizedSeedCD seedCD(fb, cell, kMnQ7, ionic);
 
     auto engine=SinglesEngineOver(q);
+    engine->RefreshForDensity(&seedCD, true);
     const rvec_t up=engine->RhoPol(&seedCD, Spin::Up);
     const rvec_t dn=engine->RhoPol(&seedCD, Spin::Down);
 
@@ -403,6 +405,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
     // per-channel spatial average, which maps +m sites onto -m sites and ERASES the order.  This is the
     // unit-level half of the S4 negative control ("imposing the grey group kills the staggered order").
     auto grey=SinglesEngineOver(qcMesh::FoldedMesh(q.GetMesh(), q.GetFold()));
+    grey->RefreshForDensity(&seedCD, true);
     const rvec_t gup=grey->RhoPol(&seedCD, Spin::Up);
     const rvec_t gdn=grey->RhoPol(&seedCD, Spin::Down);
     double maxGrey=0; for (size_t g=0; g<gup.size(); g++) maxGrey=qchem::NanMax(maxGrey, std::abs(gup[g]-gdn[g]));
@@ -448,6 +451,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedReadsTheStatedOrdering)
     auto engine=SinglesEngineOver(q);
     auto maxM=[&](const ρ& seed)
     {
+        engine->RefreshForDensity(&seed, true);
         const rvec_t up=engine->RhoPol(&seed, Spin::Up), dn=engine->RhoPol(&seed, Spin::Down);
         double m=0; for (size_t g=0; g<up.size(); g++) m=qchem::NanMax(m, std::abs(up[g]-dn[g]));
         return m;

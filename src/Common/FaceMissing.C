@@ -1,41 +1,29 @@
-//! \file Common/FaceMissing.C
-//! \brief THE checked cross-cast: `RequireFace<To>(from, who, context)`, and the typed exception it throws.
+// File: Common/FaceMissing.C  THE checked cross-cast: RequireFace<To>(from, who, context), and the typed exception it throws.
+//
+// HISTORY (V-INTERFACE-TIERS (c), lane G 2026-12-12; the user's TODO "throw custom exceptions full of relevant information in the event
+// they fail").  The survey found 418 production dynamic_casts: 49 checked by an assert alone (gone under NDEBUG, so a null dereference in
+// every sweep build) and 63 reference casts whose failure is a bare std::bad_cast.  Neither says WHICH object lacked WHICH face, or who
+// asked.  The house rules behind the page: CLAUDE.md "name a capability query for what the CLIENT consumes", "constructors pass concrete
+// objects", and the getl / Getk exception.
 
-//! \brief qchem.FaceMissing: \c RequireFace, the checked cross-cast to a REQUIRED face, and the exception it throws.
+//! \brief qchem.FaceMissing: \c RequireFace, the checked cast to a face an object MUST have, and the exception it throws.
 //! \ingroup qcCommon
+//!
+//! A "face" is an abstract base class.  \c RequireFace returns the object as that face, or throws \c qchem::FaceMissing, whose message
+//! names the object's actual type, the face that was wanted, who asked, and the context.
 //!
 //! \anchor FaceMissing_usage
 //! \par Usage
-//! \code
-//! import qchem.FaceMissing;
-//! // A term that NEEDS the pseudopotential face of the basis it was built on:
-//! const auto& pp = qchem::RequireFace<Orbital_PP_IBS>(*bs, "Ven_PP_Short", bs->Name());
-//! // From a pointer (a null one is reported as "a null pointer"), with the fix the user should apply (RestMass.C):
-//! auto* sbs = &qchem::RequireFace<orkbbs_t>(bs, "RestMass", "basis "+bs->GetID(), "state a Dirac (RKB) basis for a relativistic model");
-//! \endcode
-//! A failure throws \c qchem::FaceMissing, whose \c what() names the object's dynamic type, the face wanted, who asked and the context.
-//!
-//! \par Design
-//! WHY (V-INTERFACE-TIERS (c), lane G 2026-12-12; the user's TODO "throw custom exceptions full of relevant information in the event
-//! they fail").  The survey found 418 production dynamic_casts.  49 were checked by an assert alone (compiled out under NDEBUG, so a
-//! null deref in every sweep build) and 63 were reference casts whose failure is a bare std::bad_cast: neither says WHICH object
-//! lacked WHICH face, or who asked.  This is the one idiom that replaces both:
-//!     const auto& pp = RequireFace<Orbital_PP_IBS>(*bs, "Ven_PP_Short", bs->Name());
-//! returns the face, or throws FaceMissing naming the object's DYNAMIC type, the face wanted, the caller and its context.
+//! \include Common/examples/FaceMissing.C
 //!
 //! \par A cast that MAY fail is a design smell, not a use for this
-//! Asking an object "what type are you?" and branching on the answer (`if (auto* f = dynamic_cast<...>)`) breaks Liskov
-//! substitution: the caller then depends on which concrete kinds exist, and a new kind silently takes the wrong branch.  The
-//! cure is in the design, not in a better cast: a question the FACE answers (a virtual named for what the caller will do with
-//! the answer, CLAUDE.md "name a capability query for what the CLIENT consumes"), or a constructor that DEMANDS the specific
-//! object, gathered by a factory (CLAUDE.md "constructors pass concrete objects").  \c RequireFace is for the cast that can
-//! fail only through a wiring bug; the one other sanctioned cast is a symmetry family's single quantum-number accessor
-//! (CLAUDE.md, the \c getl / \c Getk exception), which uses it too.
+//! Asking an object "what type are you?" and branching on the answer (`if (auto* f = dynamic_cast<...>)`) breaks Liskov substitution: the
+//! caller then depends on which concrete kinds exist, and a new kind silently takes the wrong branch.  The cure is in the design: a
+//! question the face itself answers (a virtual function named for what the caller will do with the answer), or a constructor that takes the
+//! specific object it needs.  \c RequireFace is for a cast that can fail only because the program was put together wrongly.
 //!
 //! \par Not for a user's mistake
-//! A failure a user can reach from a deck is REFUSED with an Outcome where the caller can return one (CLAUDE.md: an Outcome for
-//! what can legitimately fail, a throw for a broken invariant no caller can act on).  FaceMissing is the throw: a broken wiring
-//! invariant, said loudly.
+//! Something a user can cause from an input deck is refused with a \ref Outcome_usage "qchem::Outcome", where the caller can return one.
 export module qchem.FaceMissing;
 import std.compat;
 
