@@ -1,6 +1,4 @@
 // File: Math/Imp/SolidHarmonics.C  Real spherical harmonics and their Cartesian forms: the bodies (qcMath review M6).
-module;
-#include <cassert>
 module qchem.Math.SolidHarmonics;
 import std.compat;
 import qchem.Constants;   // Pi
@@ -10,7 +8,7 @@ namespace qchem::Math
 
 HarmonicC2S GenerateSolidHarmonics(int l)
 {
-    assert(l>=0);
+    if (l<0) throw std::invalid_argument("GenerateSolidHarmonics: l="+std::to_string(l)+" < 0");
     auto fact=[](int n){ double f=1.0; for (int i=2;i<=n;i++) f*=i; return f; };
     auto binom=[&](int n,int k){ return fact(n)/(fact(k)*fact(n-k)); };
     HarmonicC2S out;
@@ -123,6 +121,7 @@ double RealYlm(int l, int m, const rvec3_t& unit)
 
 std::vector<CartTerm> YlmCartesian(int l, int m)
 {
+    if (l<0 || l>3 || std::abs(m)>l) throw std::runtime_error("YlmCartesian: unsupported (l,m)=("+std::to_string(l)+","+std::to_string(m)+")");
     std::vector<CartTerm> terms=SphericalLMultiplet(l)[size_t(l+m)];
     auto poly=[&terms](const rvec3_t& d)
     {
@@ -145,6 +144,7 @@ std::vector<CartTerm> YlmCartesian(int l, int m)
 
 std::vector<CartTerm> MultiplyR2(std::vector<CartTerm> terms, int n)
 {
+    if (n<0) throw std::invalid_argument("MultiplyR2: n="+std::to_string(n)+" < 0");
     for (int k=0;k<n;k++)
     {
         std::map<Monomial,double> acc;

@@ -187,3 +187,17 @@ TEST(PointSet, AnOverTargetIsReportedNotActedOn)
     EXPECT_LT(T.wMax, 5) << "the optimistic calibration takes a narrow kernel";
 }
 
+// A NaN coefficient must not read as "delivered error 0": std::max(0, NaN) is 0, so the audit once reported a perfect run.
+TEST(PointSet, ANaNSeriesReadsAsANaNError)
+{
+    const UnitCell cell=SiPrimitive();
+    Series s=Ball(cell, 6);
+    s.t.front().second=std::numeric_limits<double>::quiet_NaN();
+    const qcMesh::Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11));
+    SamplingTarget T;
+    T.tau=1e-6;
+    auto smp=m.MakeFourierSampler(s.box, &T);
+    smp->Load(s.t);
+    EXPECT_TRUE(std::isnan(T.worstDeliveredOverTau));
+    EXPECT_TRUE(std::isnan(T.TakeWindow()));
+}

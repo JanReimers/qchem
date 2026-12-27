@@ -6,6 +6,10 @@ add_executable(UTMath ../../Common/tests/gtestmain.C
     BlasProducts.C   # qchem.BlasProducts: the explicit BLAS products against the plain Blaze product
     FFT.C
     NUFFT.C
+    SolidHarmonics.C   # qchem.Math.SolidHarmonics: orthonormality, value against expansion, tables against the generator
+    SmallVectors.C   # qchem.Vector3D, Vector2D, Matrix2D
+    IntPow.C   # qchem.IntPow against exact powers of two and std::pow
+    DIIS.C   # qchem.Math.DIIS: closed-form weights, the minimum property, a dependent pair
     NanMax.C   # qchem.NanMax: the NaN-propagating max of every max-error gate
     SpecialFunctions.C   # qchem.SpecialFunctions: SphericalBessel against a hard-coded reference table
     Constants.C   # qchem.Constants: constexpr, bit-identical to the old runtime initialisers (qcMath review M9)

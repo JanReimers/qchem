@@ -44,8 +44,8 @@ struct Monomial
     int l = 0;   //!< \f$l_y\f$
     int m = 0;   //!< \f$l_z\f$
 
-    int  operator[](int i) const {return (&n)[i];}   //!< the power along axis \a i: 0, 1, 2 for x, y, z
-    int& operator[](int i)       {return (&n)[i];}
+    int  operator[](int i) const {return i==0 ? n : i==1 ? l : m;}   //!< the power along axis \a i: 0, 1, 2 for x, y, z
+    int& operator[](int i)       {return i==0 ? n : i==1 ? l : m;}
 
     bool operator==(const Monomial& p) const {return n==p.n && l==p.l && m==p.m;}
     bool operator!=(const Monomial& p) const {return !(*this==p);}
@@ -78,7 +78,8 @@ using HarmonicC2S = std::vector<std::vector<CartTerm>>;
 //!
 //! \f[ \left.\begin{matrix}\mathrm{Re}\\\mathrm{Im}\end{matrix}\right\}(x+iy)^{|m|}\;\sum_k a_k\,z^{\,l-|m|-2k}\,r^{2k},
 //!     \qquad a_k=\frac{(-1)^k\,(2l-2k)!}{k!\,(l-k)!\,(l-|m|-2k)!}, \f]
-//! real part for \f$m\ge0\f$, imaginary part for \f$m<0\f$.  Each is \f$r^lY_{lm}\f$ times a positive number that depends on \f$l\f$ and \f$m\f$.
+//! real part for \f$m\ge0\f$, imaginary part for \f$m<0\f$.  Each is \f$r^lY_{lm}\f$ times a positive number that depends on \f$l\f$ and \f$m\f$.  Throws
+//! \c std::invalid_argument for \f$l<0\f$.
 HarmonicC2S GenerateSolidHarmonics(int l);
 
 //! The same set for any \a l, from a table of small integers for \f$l\le3\f$.  Its harmonics are not normalised either, and their positive factors differ from
@@ -100,10 +101,10 @@ struct CartGaussian
 double RealYlm(int l, int m, const rvec3_t& unit);
 
 //! The expansion of \f$r^lY_{lm}\f$ with the size of \c RealYlm, for \f$l\le3\f$.  Its sign is that of \c SphericalLMultiplet; an expression with
-//! \f$|Y_{lm}|^2\f$ does not depend on it.
+//! \f$|Y_{lm}|^2\f$ does not depend on it.  Throws \c std::runtime_error for the \a l and \a m that \c RealYlm refuses.
 std::vector<CartTerm> YlmCartesian(int l, int m);
 
-//! The polynomial \a terms multiplied by \f$r^{2n}=(x^2+y^2+z^2)^n\f$, with equal monomials added up.
+//! The polynomial \a terms multiplied by \f$r^{2n}=(x^2+y^2+z^2)^n\f$, \f$n\ge0\f$, with equal monomials added up.
 std::vector<CartTerm> MultiplyR2(std::vector<CartTerm> terms, int n);
 
 } //namespace

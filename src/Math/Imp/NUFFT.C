@@ -5,6 +5,7 @@ module;
 module qchem.NUFFT;
 import std.compat;
 import qchem.Constants;   // Pi
+import qchem.NanMax;      // an error maximum keeps a NaN
 
 namespace qchem::NUFFT
 {
@@ -46,7 +47,7 @@ double Type2::AxisErrorMax(int a) const
                 const int j=j0+t;
                 s+=Kernel(y-j)*std::exp(dcmplx(0.0, xi*(j-y)));
             }
-            E=std::max(E, std::abs(inv*s-1.0));
+            E=NanMax(E, std::abs(inv*s-1.0));
         }
     }
     return E;

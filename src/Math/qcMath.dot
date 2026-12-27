@@ -42,13 +42,15 @@ digraph qcMath {
   "qchem.Matrix3D" -> "qchem.Vector3D";
   "qchem.NUFFT" -> "qchem.Constants" [style=dashed];
   "qchem.NUFFT" -> "qchem.FFT";
+  "qchem.NUFFT" -> "qchem.NanMax" [style=dashed];
   "qchem.NUFFT" -> "qchem.Types";
   "qchem.PointSet" -> "qchem.Constants" [style=dashed];
   "qchem.PointSet" -> "qchem.FFT" [style=dashed];
   "qchem.PointSet" -> "qchem.NUFFT" [style=dashed];
+  "qchem.PointSet" -> "qchem.NanMax" [style=dashed];
   "qchem.PointSet" -> "qchem.Types";
   "qchem.Projections" -> "qchem.Blaze";
-  "qchem.Projections" -> "qchem.NanMax";
+  "qchem.Projections" -> "qchem.NanMax" [style=dashed];
   "qchem.Projections" -> "qchem.Types";
   "qchem.ScalarFunction" -> "qchem.PointSet";
   "qchem.ScalarFunction" -> "qchem.Types";

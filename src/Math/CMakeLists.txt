@@ -12,7 +12,7 @@ target_sources(qcMath PRIVATE
     Imp/DIIS.C          # the DIIS bordered-system solve (M6)
     Imp/Matrix3D.C      # SymEigen3 (M6)
     Imp/FFT.C           # the FFT bodies: PocketFFT stays out of the qchem.FFT BMI
-    Imp/Projections.C   # the projections record's out-of-line bodies (HeldBytes)
+    Imp/Projections.C   # the projections record and the arithmetic on ΔG_Map
     Imp/BlasProducts.C  # the explicit BLAS products (cblas_*)
     )
 target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES

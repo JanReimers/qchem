@@ -23,7 +23,7 @@ import std.compat;
 // The n>4 tail of uintpow: binary powering, RECURSIVE.  Split out so that uintpow itself is NON-recursive and therefore INLINABLE -- clang
 // will not inline a self-recursive function, and uintpow sits three deep in the collocation kernel's innermost loop (perf 2026-08-26: 7.3% of
 // the uncached GPW box walk, half of it in the @plt stub).  Associations are those of the original single function, so every value is bit-identical.
-export inline double uintpow_tail(double x, unsigned int n)
+inline double uintpow_tail(double x, unsigned int n)
 {
     if (n==1) return x;
     if (n==2) return x*x;

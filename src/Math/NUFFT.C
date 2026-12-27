@@ -66,15 +66,8 @@ public:
     // Gauss-Legendre error is inside the bound.  The one sampled quantity is the max over y: epsilon(k, .) is 1-periodic and smooth except where
     // the w-node window shifts (y mod 1 in {0, 1/2}); the scan takes 512 phases plus both sides of each shift.
     double Bound() const;
-    double AxisErrorMax(int a) const;   //!< \f$E_a\f$ for axis \a a (0, 1, 2): see \c Bound
 
-private:
-    Type2(const ivec3_t& lo, const ivec3_t& hi, int w, int);
-
-public:
-
-    int      Width() const {return itsW;}      //!< \f$w\f$
-    ivec3_t  GridSize() const {return itsN;}   //!< \f$n\f$ along each axis
+    int Width() const {return itsW;}   //!< \f$w\f$
 
     //! \brief Steps 1 and 2: the grid for one set of coefficients.
     //!
@@ -99,6 +92,8 @@ public:
     dcmplx Interpolate(const cvec_t& g, const rvec3_t& s) const;
 
 private:
+    Type2(const ivec3_t& lo, const ivec3_t& hi, int w, int);
+    double AxisErrorMax(int a) const;   // E_a of Bound, for axis a (0, 1, 2)
     static size_t Wrap(int j, int n) {const int m=j%n; return size_t(m<0 ? m+n : m);}
     // psi(x), x in grid units: the ES kernel on |x| <= w/2, zero outside.
     double Kernel(double x) const;

@@ -4,6 +4,7 @@ module;
 module qchem.PointSet;
 import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
 import qchem.Constants;   // Pi
+import qchem.NanMax;      // an error maximum keeps a NaN
 import qchem.NUFFT;
 import qchem.FFT;
 
@@ -60,8 +61,8 @@ public:
         itsDelivered=Audit(t);
         const double r=itsDelivered/(T.tauTarget>0.0 ? T.tauTarget : T.tau);   // judged against what the consumer needs
         T.loads++; T.wMin=std::min(T.wMin,w); T.wMax=std::max(T.wMax,w);
-        T.worstDeliveredOverTau=std::max(T.worstDeliveredOverTau, r);
-        T.windowWorst=std::max(T.windowWorst, r);
+        T.worstDeliveredOverTau=NanMax(T.worstDeliveredOverTau, r);   // a NaN series reads NaN, never "error 0"
+        T.windowWorst=NanMax(T.windowWorst, r);
     }
     double ValueAt(size_t p) const override {return std::real(itsPlan->Interpolate(itsGrid, itsS[p]));}
     std::string Method() const override
@@ -88,7 +89,7 @@ private:
             for (int m=lo.z; m<=hi.z; m++) tz[m-lo.z]=std::exp(dcmplx(0.0,2.0*Pi*m*s.z));
             dcmplx f(0.0);
             for (const auto& [dm, c] : t) f+=c*tx[dm.x-lo.x]*ty[dm.y-lo.y]*tz[dm.z-lo.z];
-            e=std::max(e, std::abs(std::real(itsPlan->Interpolate(itsGrid, s))-std::real(f)));
+            e=NanMax(e, std::abs(std::real(itsPlan->Interpolate(itsGrid, s))-std::real(f)));
         }
         return e;
     }

@@ -149,7 +149,6 @@ public:
     MidpointRasterSampling(const ivec3_t& n, const rvec3_t& a1, const rvec3_t& a2, const rvec3_t& a3) : itsN(n), itsA{a1,a2,a3} {}
     //! Throws \c std::logic_error when the series belongs to another cell, or when \a points are not \f$n_1n_2n_3\f$ in number.
     std::unique_ptr<FourierSampler> Make(const rvec3vec_t& points, const FourierBox&) const override;
-    ivec3_t  Divisions() const {return itsN;}
 private:
     ivec3_t itsN;
     rvec3_t itsA[3];
