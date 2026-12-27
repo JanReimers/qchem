@@ -3057,3 +3057,19 @@ Verdict: all five modules the user named have left, and RunPolicy with them.  Cl
 RunPolicy (22a765553) are in the qchem library; HandOff is in qcSCFAccelerator (V-MIXER-HOME, a973d8935).  The closing re-read of the 16 modules left (lane B,
 2026-12-26, a grep for SCF and Calculation): the words appear in comments and usage samples only.  Timing's setup / SCF grouping comes from the window's
 opener in the policy layer (739d723c4).  Closing it was lane B's proposal, accepted by the controller.
+
+## V-ENERGY-LAZY-FIT: the energy pass can still build density state on demand -- ✅ CLOSED 2026-12-27 (lane B, 3e5946032)
+
+The live row, verbatim:
+
+| [G4] **V-ENERGY-LAZY-FIT: the energy pass can still build density state on demand** (lane B 2026-12-25, reading every term for the refresh comment the user asked to have fixed) | V1.41 option C (user 2026-11-07) builds density-dependent state at the refresh, never lazily.  Every BLOCK query obeys: it reads, and throws on another density.  The ENERGY query does not: `Vee_FitDunlap::GetEnergy` and `Vee_Fit::GetEnergy` (`Internal/Imp/Vee_Fit.C`) refit when `newCD(cd)`, `Hubbard_U::GetEnergy` (`Internal/Imp/Hubbard.C`) calls `EnsureOccupations(cd)`, and the XC terms ask the sampler's `Rho` / `RhoPol`, which samples when its stored density is another one.  No run reaches these fills: `tHamiltonianImp::GetTotalEnergy` refreshes for `cd` first (`RefreshForDensity(nullptr, cd)`), so each finds its state built.  Only a caller that asks a term directly does (`Hamiltonian/tests/PW_Terms.C`, `GGA_Term.C`, `GGA_Raster.C`, `Mixed.C`).  So no number is wrong; a skipped refresh would go unnoticed, and the fill is a hidden write. | Make each `GetEnergy` check as `GetMatrix` does (`RequireFitFor(DensityID(cd))` and its likes) and THROW, and let the term tests refresh first.  Hubbard needs care: its occupations wait for the first `BuildBlocks`, since the Löwdin pairs do not exist before it.  The sampler's memo may stay a memo if the terms check.  0 movers expected.  Record: this row. |
+
+Verdict: `GetEnergy` of `Vee_FitDunlap`, `Vee_Fit` and `Hubbard_U`, and the XC samplers' `Rho` / `RhoPol` / `GradRhoPol`, are pure reads of what
+`RefreshForDensity` built, and throw `std::logic_error` for any other density, as the block query did already.  The sampler's memo did not stay a memo:
+`tDensitySampler::RefreshForDensity` is the only call that samples.  The callers that relied on the on-demand build refresh first now
+(`tVxc_DFT::Linearise`, `tVxc_DFT_GGA::Linearise`, `tHamiltonianImp::SiteMoments` and `DeltaRho`, `SolidCalculation::AuditXCSampler`, and the term tests).
+One behaviour changed: `Hubbard_U` refreshed with a density that has no occupation source (a seed) gives E_U = 0; it kept the previous density's E_U
+before.  No swept run shows it.
+Gates: `EnergyIsARead.*` (one per term), `SinglesGradientSampler.TheReadsRefuseWhatNoRefreshSampled`, `SinglesSampler.ASamplingThatThrowsLeavesNothingToRead`.
+0 movers, on the branch merged with main 55acbc9ec: short tier 2832/2832 (2774 compared with land169's), panel|periodic 33/33 at 4 threads (31 compared with
+that main's weekly panel).
