@@ -117,6 +117,6 @@ The overlap limit is therefore met at the starting cell only.  What keeps ‖ΔS
 | β-MnO₂, dense d | 1.3e-11 | 0.63 | 0.46 | 0.43 | 0.49 | 0.42 |
 
 It is not monotone: the held reach is a distance, so whole image shells cross it as the cell strains.  The worst growth is 1.57 × (Li, -10 %) against
-the 2 × in hand.  A larger compression can use the share up; the actual error is a further 3 × or more under the bound (section 5).  Gate:
+the 2 × in hand.  A compression well beyond 10 % could use up the factor of 2 (nothing re-checks it); the actual error is a further 3 × or more under the bound (section 5).  Gate:
 `SolidSetup.TheHeldScreensKeepTheDroppedOverlapUnderOrthoTolOnACompressedCell`.  The same shell crossings are steps in E(cell), as they were at 1e-10;
 their size was not measured at the new screens.
