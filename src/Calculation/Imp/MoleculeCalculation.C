@@ -499,7 +499,7 @@ std::optional<policy::MinimumCheckReading> MoleculeCalculation::CheckMinimum(con
     // molecule builds no +U (policy ForeignOption refuses solid.hubbard).
     const bool aTermSeesAnImaginaryδD = *o.model==Hamiltonian::Model::HF || o.exactExchange.value_or(0.0)!=0.0;
     policy::RealBlockCheckContext ctx{.polarized=polarized,
-        .complexRotationsSeeOnlyTheirGap = !aTermSeesAnImaginaryδD};
+        .complexRotationsSeeOnlyTheirGap = !aTermSeesAnImaginaryδD, .zeroMargin=policy::ZeroModeMargin(Iterator()->FDAllBlocks())};
     ctx.scope="the INTERNAL check (each block's rotations onto itself, real)";
     if (!polarized) ctx.scope+="; an UnPolarized run's spin-polarizing (RHF -> UHF) rotations are the external check (its own row)";
     if (blocked)    ctx.scope+="; rotations that mix irreps (they would break the imposed symmetry) are not checked (M5 (c))";

@@ -11,6 +11,7 @@ import qchem.Reporting;
 import qchem.Response;
 import qchem.LASolver.Krylov;
 import qchem.Symmetry;
+import qchem.Symmetry.Atom.Internal.SphericalQNs;   // Yl: an atom block label
 import qchem.Symmetry.Unit;   // UnitQN: a block label for a reading the policy prints
 import qchem.Blaze;
 import qchem.Types;
@@ -168,7 +169,7 @@ TEST(MinimumCheck, TheSolidScreenChecksASmallGapOrAHeldFrontierAndClearsAWideGap
 // never called stable: it warns, and the internal check owns it.
 TEST(MinimumCheck, ComplexStabilityByConstructionNeedsAPositiveSmallestGap)
 {
-    auto row=[](std::optional<qchem::Response::OrbitalRotation> soft)
+    auto row=[](std::optional<policy::SmallestGap> soft)
     {
         qchem::report::Run run("R1 row");
         policy::ReportComplexByConstruction(soft, 7);
@@ -176,15 +177,91 @@ TEST(MinimumCheck, ComplexStabilityByConstructionNeedsAPositiveSmallestGap)
         EXPECT_EQ(rows.size(), 1u);
         return rows.empty() ? qchem::report::json{} : rows[0];
     };
-    const auto stable=row(qchem::Response::OrbitalRotation{.block=1, .a=5, .i=4, .weight=2.0, .gap=0.3});
+    auto pair=[](size_t block, size_t i, size_t a, double gap)
+    {
+        return policy::SmallestGap{.rotation={.irrep=Irrep(Spin::None, sym_t(new UnitQN())), .a=a, .i=i, .share=1.0, .fa=0.0, .fi=1.0}, .block=block, .gap=gap};
+    };
+    const auto stable=row(pair(1, 4, 5, 0.3));
+    EXPECT_NE(stable["decided"].get<std::string>().find("mixing occupied orbital 5 with empty orbital 6)"), std::string::npos) << stable.dump();
     EXPECT_EQ(stable["verdict"], "choose");
     EXPECT_EQ(stable["detail"]["verdict"], "stable by construction");
     EXPECT_EQ(stable["detail"]["minGap"].get<double>(), 0.3);
     for (double gap : {0.0, -0.01})
     {
-        const auto r=row(qchem::Response::OrbitalRotation{.block=0, .a=3, .i=2, .weight=1.0, .gap=gap});
+        const auto r=row(pair(0, 2, 3, gap));
         EXPECT_EQ(r["verdict"], "warn") << "gap " << gap;
         EXPECT_EQ(r["detail"]["verdict"], "not claimed") << "gap " << gap;
     }
     EXPECT_EQ(row(std::nullopt)["detail"]["verdict"], "not checked") << "no rotation moves charge: nothing to judge";
+}
+
+// THE ZERO MODE (doc/Records/MinimumCheckDesign.md §8.7): |λ_min| within the margin m of zero is FLAT, resolved to m, never a minimum or a
+// saddle by the sign of the SCF's leftover; outside it the verdicts are what they were.  A weak saddle just past the margin is still one.
+TEST(MinimumCheck, AnEigenvalueWithinTheMarginIsFlatAndOneOutsideItKeepsItsVerdict)
+{
+    constexpr double m=1e-6;
+    auto judge=[](double lowest, double margin)
+    {
+        auto l=Spectrum(40, 0.3); l[0]=lowest;
+        const DenseOperator H(WithSpectrum(l, 11));
+        return policy::JudgeMinimum(H, Diagonal(WithSpectrum(l, 11)), {.zeroMargin=margin});
+    };
+    for (double lambda : {0.3*m, -0.3*m, 0.0})
+    {
+        const auto r=judge(lambda, m);
+        EXPECT_EQ(r.verdict, V::Flat) << "lambda " << lambda << " read " << r.lambda;
+        EXPECT_LE(r.residual, m) << "zero to within the margin is a statement about a RESOLVED root";
+        EXPECT_NEAR(r.lambda, lambda, m);
+        EXPECT_EQ(r.margin, m);
+    }
+    EXPECT_EQ(judge(-3.0*m, m).verdict, V::Saddle);
+    EXPECT_EQ(judge( 5.0*m, m).verdict, V::Minimum);
+    const auto unmeasured=judge(-0.3*m, std::numeric_limits<double>::quiet_NaN());
+    EXPECT_NE(unmeasured.verdict, V::Flat) << "an unmeasured [F,D] gives no margin, so nothing can be called flat";
+    EXPECT_EQ(unmeasured.margin, 0.0);
+}
+
+// THE FLAT ROW, and a rotation IN WORDS (user 2026-12-27): information, not a warning; the orbital table's numbers (from 1; an atom's l block
+// from l+1), the occupations as they are, and the detail's stored indices unchanged.
+TEST(MinimumCheck, TheFlatRowIsInformationAndSpellsOutItsRotation)
+{
+    auto rowOf=[](policy::MinimumCheckReading r)
+    {
+        qchem::report::Run run("flat row");
+        policy::ReportMinimumCheck(r, "a model");
+        const auto rows=policy::Rows(qchem::report::CurrentRunReport(), "MinimumCheck");
+        EXPECT_EQ(rows.size(), 1u);
+        return rows.empty() ? qchem::report::json{} : rows[0];
+    };
+    policy::MinimumCheckReading r;
+    r.verdict=V::Flat; r.lambda=-6e-7; r.margin=6.2e-6; r.residual=1e-6; r.dimension=20;
+    r.soft={.irrep=Irrep(Spin::Up, sym_t(new UnitQN())), .a=2, .i=1, .share=0.93, .fa=0.0, .fi=1.0};
+    const auto flat=rowOf(r);
+    EXPECT_EQ(flat["verdict"], "choose");
+    EXPECT_EQ(flat["detail"]["verdict"], "flat");
+    EXPECT_EQ(flat["detail"]["soft"]["i"], 1);
+    EXPECT_EQ(flat["detail"]["soft"]["a"], 2);
+    const std::string text=flat["decided"].get<std::string>();
+    EXPECT_NE(text.find("-6.0e-07 Ha, is zero to the accuracy this SCF reached (margin 6.2e-06 Ha)"), std::string::npos) << text;
+    EXPECT_NE(text.find("mixing occupied orbital 2 with empty orbital 3 (spin up, 93% of the soft direction)"), std::string::npos) << text;
+    r.soft.irrep=Irrep(Spin::Down, std::make_shared<const qchem::Symmetry::Atom::Internal::Yl>(1)); r.soft.i=0; r.soft.a=1; r.soft.fi=1.0/3.0; r.soft.share=1.0;
+    const std::string shell=rowOf(r)["decided"].get<std::string>();
+    EXPECT_NE(shell.find("mixing partly filled orbital 2p with empty orbital 3p (spin down)"), std::string::npos) << shell;
+}
+
+// THE STEP'S SIGN: y and -y are one eigenvector, but E's odd terms are not even in t.  E(t) = -a t^2 + c t^3 + q t^4 with c large rises at the first
+// trial one way and falls the other; the search must take the way that falls, whichever sign Davidson handed it.
+TEST(MinimumCheck, TheLineSearchTakesTheOtherWayWhenTheFirstTrialRises)
+{
+    for (double c : {4e-3, -4e-3})
+    {
+        auto E=[c](double t) {return -1.0-4e-5*t*t+c*t*t*t+4e-3*t*t*t*t;};
+        const auto s=policy::SearchAlongSoftDirection(E, 1);
+        EXPECT_LT(s.e, s.e0) << "c " << c;
+        EXPECT_EQ(s.t<0.0, c>0.0) << "c " << c;
+        EXPECT_EQ(s.e, E(s.t));
+    }
+    const auto none=policy::SearchAlongSoftDirection([](double t) {return t*t;}, 1);
+    EXPECT_EQ(none.t, 0.0); EXPECT_EQ(none.e, none.e0);
+    EXPECT_EQ(none.trials.size(), 3u) << "the start and one trial each way";
 }

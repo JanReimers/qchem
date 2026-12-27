@@ -2003,7 +2003,7 @@ std::optional<policy::MinimumCheckReading> SolidCalculation::CheckMinimum(const 
     }
     const auto D0=wf->MakeChargeDensity();
     const auto kernel=Ham()->MakeResponseKernel(BasisView(), D0.get());
-    auto r=policy::CheckMinimum(ref, *frame, *kernel);
+    auto r=policy::CheckMinimum(ref, *frame, *kernel, {.zeroMargin=policy::ZeroModeMargin(Iterator()->FDAllBlocks())});
     const std::string scope=std::format("the INTERNAL check at q = 0 (each Bloch block's rotations onto itself, complex; smallest gap {:.4f} Ha, "
         "screen level {:.2f} Ha{}); rotations k -> k+q (a supercell's instabilities) and spin-polarising rotations are not checked; "
         "a solid does not step off a saddle (warn only)", minGap, screen.level, held ? ", held degenerate frontier" : "");

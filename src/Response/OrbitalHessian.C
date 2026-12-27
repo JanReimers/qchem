@@ -36,6 +36,7 @@ struct RotationShare
     Irrep  irrep;          //!< its block
     size_t a=0, i=0;       //!< the pair (orbital indices within the block, stored order)
     double share=0.0;      //!< |y_ai|^2 / |y|^2
+    double fa=0.0, fi=0.0; //!< the pair's fractional occupations
 };
 
 //! \brief WHICH ROTATIONS the operator acts on (doc/MinimumCheckPlan.md M5).

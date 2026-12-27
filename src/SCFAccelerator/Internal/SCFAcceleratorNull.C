@@ -64,12 +64,12 @@ public:
         return e;
     }
     //! [F,D]_occ: every block's share folded (\c OccupiedNorm); 0 when the worst block reads 0.
-    virtual double GetErrorPerOccupied() const
+    virtual OccupiedNorm GetOccupiedNorm() const
     {
-        if (GetError()==0.0) return 0.0;
+        if (GetError()==0.0) return {};
         OccupiedNorm s;
         for (const NullBlock* k : itsIrreps) s+=k->GetOccupiedShare();
-        return s.Value();
+        return s;
     }
     virtual const char* Tag       ()              const {return "Null";}
 private:

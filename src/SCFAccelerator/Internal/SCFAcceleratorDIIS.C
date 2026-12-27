@@ -93,7 +93,7 @@ public:
     virtual void   ShowLabels     (std::ostream&) const;
     virtual void   ShowConvergence(std::ostream&) const;
     virtual double GetError() const;
-    virtual double GetErrorPerOccupied() const;
+    virtual OccupiedNorm GetOccupiedNorm() const;
     virtual const char* Tag  () const {return "DIIS";}
     virtual bool ExtrapolatesFock() const {return true;}
     virtual int         Count() const {return (int)GetNProj();}   // projection depth = the accel column's number

@@ -99,6 +99,7 @@ struct OrbitalRotation
     size_t block=0, a=0, i=0;
     double weight=0.0;
     double gap=0.0;
+    double fa=0.0, fi=0.0;   //!< the two orbitals' fractional occupations (in [0,1] at an integer or shared fill)
 };
 
 class Reference
