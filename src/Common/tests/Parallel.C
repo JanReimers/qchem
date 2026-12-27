@@ -1,8 +1,10 @@
 // File: Common/tests/Parallel.C  qchem.Parallel: how many threads each loop gets, and what an outer loop promises.
 #include "gtest/gtest.h"
 #include <atomic>
-#include <memory>
+#include <chrono>
+#include <omp.h>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 import qchem.Parallel;
 
@@ -67,6 +69,21 @@ TEST(Parallel, AnOuterLoopRunsEveryItemOnce)
     }
 }
 
+// Every item waits for the other three, so the loop ends only if all four run at once (a serial loop would give up after ten seconds).
+TEST(Parallel, AWideEnoughOuterLoopRunsItsItemsAtOnce)
+{
+    const ScopedWorkerThreads scope(4);
+    std::atomic<int> here{0}, alone{0};
+    const auto giveUp=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+    OuterFor(4, [&](size_t)
+    {
+        here++;
+        while (here.load()<4 && std::chrono::steady_clock::now()<giveUp) std::this_thread::yield();
+        if (here.load()<4) alone++;
+    });
+    EXPECT_EQ(alone.load(), 0);
+}
+
 // Either the outer loop or the loops inside it get the threads, never both.
 TEST(Parallel, LoopsInsideAConcurrentOuterLoopAreSerial)
 {
@@ -104,4 +121,24 @@ TEST(Parallel, AnExceptionLeavesAnOuterLoop)
         EXPECT_THROW(OuterFor(16, [](size_t i){if (i==5) throw std::runtime_error("item 5");}), std::runtime_error) << threads << " threads";
         EXPECT_EQ(InnerThreads(), threads) << "and the loop is closed";
     }
+}
+
+// Also when OpenMP itself would allow a second level of threads (OMP_MAX_ACTIVE_LEVELS, a user's setting): the rule is ours, not the default's.
+TEST(Parallel, ALoopInsideAnOuterItemStaysOnThatItemsThread)
+{
+    const ScopedWorkerThreads scope(4);
+    const int levels=omp_get_max_active_levels();
+    omp_set_max_active_levels(2);
+    std::atomic<int> elsewhere{0};
+    OuterFor(4, [&](size_t)
+    {
+        const auto mine=std::this_thread::get_id();
+        OuterFor(8, [&](size_t)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));   // long enough for a second thread to take an item
+            if (std::this_thread::get_id()!=mine) elsewhere++;
+        });
+    });
+    omp_set_max_active_levels(levels);
+    EXPECT_EQ(elsewhere.load(), 0);
 }

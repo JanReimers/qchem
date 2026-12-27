@@ -8,6 +8,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <sys/resource.h>
 #include <thread>
 #include <vector>
 #include <nlohmann/json.hpp>
@@ -1044,8 +1045,6 @@ TEST(Reporting, TheLedgerListsTheDearestFirstAndCountsNoEmptyEntry)
     EXPECT_EQ(names, (std::vector<std::string>{"order: b","order: c","order: a"}));
     EXPECT_EQ(j.at("order: b").at("calls").get<size_t>(), 1u);
     EXPECT_DOUBLE_EQ(j.at("UNBUCKETED (wall - buckets, s)").get<double>(), j.at("WALL (s)").get<double>()-6.0);
-    EXPECT_GT(PeakRSS_MB(), 1.0);
-    EXPECT_LT(PeakRSS_MB(), 1e5) << "megabytes, not kilobytes";
 }
 
 TEST(Reporting, AfterAPhaseClosesACallIsSetupAgain)
@@ -1059,7 +1058,100 @@ TEST(Reporting, AfterAPhaseClosesACallIsSetupAgain)
 
 TEST(Reporting, ADriverWindowIsOpenOnlyWhileItLives)
 {
-    const bool before=TimingWindow::DriverOpen();
+    EXPECT_FALSE(TimingWindow::DriverOpen()) << "an earlier window is still counted";
     {const TimingWindow w("driver", /*driver*/true); EXPECT_TRUE(TimingWindow::DriverOpen());}
-    EXPECT_EQ(TimingWindow::DriverOpen(), before);
+    EXPECT_FALSE(TimingWindow::DriverOpen());
+}
+
+TEST(Reporting, ThePeakMemoryIsInMegabytes)
+{
+    const std::vector<char> block(size_t(64)<<20, 1);           // 64 MB, every page written
+    rusage u{};
+    ASSERT_EQ(getrusage(RUSAGE_SELF, &u), 0);
+    EXPECT_GE(PeakRSS_MB(), 64.0) << int(block.back());
+    EXPECT_NEAR(PeakRSS_MB(), u.ru_maxrss/1024.0, 0.1*PeakRSS_MB()) << "the kernel's own count, in kilobytes there";
+}
+
+// What a reader sees in a table: the unit once, in the heading; "-" where a row has no such entry; a list's items apart.
+TEST(Reporting, ATableShowsTheUnitInItsHeadingAndADashForAMissingEntry)
+{
+    json rows=json::array();
+    rows.push_back(WithUnits(json{{"irrep","A1"},{"gap",1.25}}, {{"gap",Unit{"eV",3,false}}}));
+    rows.push_back(json{{"irrep","B2"},{"note","x"}});
+    std::ostringstream os;
+    RenderConsole(rows, os, Detail::Normal);
+    const std::string out=os.str();
+    EXPECT_NE(out.find("gap (eV)"), std::string::npos) << out;
+    EXPECT_EQ(out.find("1.25 eV"), std::string::npos) << out;
+    std::istringstream in(out);
+    bool dashed=false;
+    for (std::string line; std::getline(in,line); )
+        if (line.find("B2")!=std::string::npos) dashed=line.find(" - ")!=std::string::npos;
+    EXPECT_TRUE(dashed) << out;
+
+    std::ostringstream list;
+    RenderConsole(json{{"moments",json::array({1,2,3})}}, list, Detail::Normal);
+    EXPECT_NE(list.str().find("1, 2, 3"), std::string::npos) << list.str();
+}
+
+// Rows that share their first entry read as one block: a rule stands between the blocks and nowhere else.
+TEST(Reporting, ATableRulesOffItsGroups)
+{
+    const auto lines=[](std::vector<std::string> lead)
+    {
+        json rows=json::array();
+        for (const auto& l : lead) rows.push_back(json{{"l",l},{"n",1}});
+        std::ostringstream os;
+        RenderConsole(rows, os, Detail::Normal);
+        const std::string out=os.str();
+        return std::count(out.begin(), out.end(), '\n');
+    };
+    EXPECT_EQ(lines({"s","s","p","p"}), lines({"s","p","d","f"})+1) << "one boundary, one rule more than a table without groups";
+}
+
+TEST(Reporting, TheRawBlocksPrintOnlyWhenAskedForInFull)
+{
+    for (const char* key : {"exponents","usage","result"})
+    {
+        const json node{{key,json{{"inside",7}}},{"shown",1}};
+        std::ostringstream normal, full;
+        RenderConsole(node, normal, Detail::Normal);
+        RenderConsole(node, full,   Detail::Verbose);
+        EXPECT_EQ(normal.str().find("inside"), std::string::npos) << key;
+        EXPECT_NE(full  .str().find("inside"), std::string::npos) << key;
+    }
+}
+
+TEST(Reporting, AConsoleScopeRestoresTheDetailToo)
+{
+    ClearGlobal();
+    std::ostringstream outer, inner;
+    const ConsoleScope quiet(outer, Detail::Normal);
+    {const ConsoleScope full(inner, Detail::Verbose);}
+    Begin("detail", "t0");
+    {const Section s("basis"); Set("shown", 1); Set("usage", json{{"inside",7}});}
+    End();
+    EXPECT_NE(outer.str().find("shown"),  std::string::npos);
+    EXPECT_EQ(outer.str().find("inside"), std::string::npos) << "the inner scope's detail stayed";
+    ClearGlobal();
+}
+
+// Tallies in two rows of one array are two tallies, and each prints once however often it was added to.
+TEST(Reporting, EachRowsTallyPrintsOnceAtTheEndOfTheRun)
+{
+    ClearGlobal();
+    std::ostringstream os;
+    const ConsoleScope console(os, Detail::Normal);
+    Begin("tallies", "t0");
+    for (int row=0; row<2; row++)
+    {
+        const Row r("points");
+        for (int i=0; i<3; i++) Accumulate("calls", row==0 ? "first" : "second", 1.0, TallyConsole::AtRunEnd);
+    }
+    End();
+    const std::string out=os.str();
+    const auto count=[&out](const std::string& what) {size_t n=0; for (size_t at=out.find(what); at!=std::string::npos; at=out.find(what,at+1)) n++; return n;};
+    EXPECT_EQ(count("first"),  1u) << out;
+    EXPECT_EQ(count("second"), 1u) << out;
+    ClearGlobal();
 }
