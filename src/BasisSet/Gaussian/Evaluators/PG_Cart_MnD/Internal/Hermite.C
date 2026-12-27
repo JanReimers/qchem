@@ -14,13 +14,10 @@
 module;
 #include <cassert>
 
-#define LMAX 3
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Types;
-
-typedef double Array2D[LMAX+1][LMAX+1];   // Hermite1 storage (module-internal, not exported)
 
 export namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
 {
@@ -31,7 +28,9 @@ export namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
 class Hermite1
 {
 public:
-    static constexpr int LMax=LMAX;   //!< the largest L the fixed table holds; the constructor refuses a larger one
+    //! The largest L the fixed table holds; the constructor refuses a larger one.  6, not the orbitals' 3: a Coulomb-fit function reaches
+    //! the l of an orbital PRODUCT, 4 for d x d and 6 for f x f (doc/Records/GeneratedFitBasis.md §5).
+    static constexpr int LMax=6;
     Hermite1();
     Hermite1(double αₚ, int L);
 
@@ -43,7 +42,7 @@ public:
 private:
     double Getdef(int N,int n) const;
     int     itsL;
-    Array2D def;
+    double  def[LMax+1][LMax+1];
 };
 
 //   __  __  __
@@ -220,8 +219,8 @@ public:
 private:
     friend std::ostream& operator<<(std::ostream&,const Hermite3&);
 
-    // Storage is sized from (LA,LB,LC) like Hermite2's, NOT a fixed LMAX: the operator slot (C) carries a local
-    // PP's r^{2n} monomials (x^6 for a GTH C4 term), and the old fixed [3*LMAX+1][LMAX+1]^3 arrays (LMAX 3) were
+    // Storage is sized from (LA,LB,LC) like Hermite2's, NOT a fixed table: the operator slot (C) carries a local
+    // PP's r^{2n} monomials (x^6 for a GTH C4 term), and the old fixed [10][4]^3 arrays (L <= 3) were
     // silently overrun by them in Release -- Li GTH-PADE-q3 went 9-30 mHa non-variational (OpenWork §3, 2026-11-04).
     inline size_t Index(int N, int na, int nb, int nc) const
     {

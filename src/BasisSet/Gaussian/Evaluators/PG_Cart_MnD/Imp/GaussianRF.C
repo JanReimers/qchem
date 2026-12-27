@@ -126,6 +126,8 @@ static std::vector<Polarization> MakeAllPolarizations(int Lmax)
     return list;
 }
 
+static constexpr int theNMLMax=2*Hermite1::LMax;   // the pair of two functions at the Hermite1 table's largest L
+
 const std::vector<Polarization>& Ω::GetNMLs(int LMax)
 {
     // A cache of a pure function of fixed inputs (CLAUDE.md, mutable statics): const, and built by a C++11 thread-safe static
@@ -134,10 +136,13 @@ const std::vector<Polarization>& Ω::GetNMLs(int LMax)
     static const std::vector<std::vector<Polarization>> theNMLs=[]
     {
         std::vector<std::vector<Polarization>> t;
-        for (int L=0; L<=10; L++) t.push_back(MakeAllPolarizations(L));
+        for (int L=0; L<=theNMLMax; L++) t.push_back(MakeAllPolarizations(L));
         return t;
     }();
-    assert(LMax>=0 && size_t(LMax)<theNMLs.size());
+    // Asked once per primitive pair or fill, never per element of a Hermite loop, so the bound is checked here and THROWS (an assert is
+    // dead in Release: two L=6 orbitals read past the old 10-entry table).
+    if (LMax<0 || LMax>theNMLMax)
+        throw std::out_of_range("Ω::GetNMLs: L="+std::to_string(LMax)+" is outside the table [0,"+std::to_string(theNMLMax)+"]");
     return theNMLs[LMax];
 }
 
@@ -193,8 +198,8 @@ PrimGaussian::PrimGaussian(double theExponent, const rvec3_t& theCenter, int the
             "exp(-alpha r^2) with alpha<0 DIVERGES, so every integral over this primitive is infinite; "
             "the usual source is a mis-parsed basis file or a sign lost in a contraction.");
     }
-    // Only an L the fixed Hermite1 table holds: g/h primitives are built here too (spherical families, PP fits) and never ask for
-    // H1, so an unconditional build would refuse them all.  GetH1 refuses such a primitive by name, as the lazy build did.
+    // Only an L the fixed Hermite1 table holds: a primitive past it may still be used where H1 is not asked for (an overlap), so an
+    // unconditional build would refuse it.  GetH1 refuses such a primitive by name, as the lazy build did.
     if (itsL<=Hermite1::LMax) itsH1.reset(new Hermite1(itsExponent, itsL));
 }
 
@@ -203,7 +208,7 @@ PrimGaussian::~PrimGaussian() = default;
 const Hermite1& PrimGaussian::GetH1() const
 {
     if (!itsH1)
-        throw std::out_of_range("PrimGaussian::GetH1: L="+std::to_string(itsL)+" exceeds the fixed Hermite1 table (LMAX="
+        throw std::out_of_range("PrimGaussian::GetH1: L="+std::to_string(itsL)+" exceeds the fixed Hermite1 table (LMax="
                                 +std::to_string(Hermite1::LMax)+")");
     return *itsH1;
 }
@@ -309,13 +314,16 @@ Hermite3* PrimGaussian::GetH3(const PrimGaussian& g1, const PrimGaussian& g2) co
 // double factorial table, starts at -1, so you have to add 1 to the index.
 //
 static constexpr double DoubleFactData[14] = {1,1,1,2,3,8,15,48,105,384,945,3840,10395,46080};
-static constexpr double DoubleFact(int i) {return DoubleFactData[i+1];}
+// Checked: L=7 reads past the table (2L-1 = 13).  Asked at construction time only (a contraction's normalization, a fit's charge).
+static double DoubleFact(int i)
+{
+    if (i<-1 || i>12)
+        throw std::out_of_range("PrimGaussian: the double factorial of "+std::to_string(i)+" is outside the table [-1,12] (L <= 6)");
+    return DoubleFactData[i+1];
+}
 
 double PrimGaussian::GetNormalization(const Polarization& p) const
 {
-    assert(2*p.n-1 <= 12);
-    assert(2*p.l-1 <= 12);
-    assert(2*p.m-1 <= 12);
     double s = pow(Pi/(2*itsExponent),1.5);
     double t = intpow(4*itsExponent,p.GetTotalL());
     double f = DoubleFact(2*p.n-1) * DoubleFact(2*p.l-1) * DoubleFact(2*p.m-1);
@@ -324,9 +332,6 @@ double PrimGaussian::GetNormalization(const Polarization& p) const
 
 double PrimGaussian::GetCharge(const Polarization& p) const
 {
-    assert(2*p.n-1 <= 12);
-    assert(2*p.l-1 <= 12);
-    assert(2*p.m-1 <= 12);
     if ((p.n%2) || (p.l%2) || (p.m%2)) return 0;
     double s = pow(Pi/itsExponent,1.5);
     double t = intpow(2*itsExponent,p.GetTotalL()/2);
@@ -470,6 +475,30 @@ double GaussianRF::Repulsion2C(const PrimitiveStore& store, rf_t& rb, po_t& pa, 
             s += itsCoeff[i]*rb.itsCoeff[j]
                  * PrimGaussian::Repulsion2C(store, itsPrims[i].get(), rb.itsPrims[j].get(), pa, pb);
     return s;
+}
+void GaussianRF::Repulsion2CBlock(rf_t& rb, const Polarization* pa, size_t na, const Polarization* pb, size_t nb, double* out) const
+{
+    const rvec3_t AB=itsCenter-rb.itsCenter;
+    const bool oneCentre = AB.x==0.0 && AB.y==0.0 && AB.z==0.0;
+    const auto unlikeParity=[](const Polarization& a, const Polarization& b) {return (a.n+b.n)%2 || (a.l+b.l)%2 || (a.m+b.m)%2;};
+    for (size_t q=0;q<na*nb;++q) out[q]=0.0;
+    const std::vector<Polarization>& NLMs=Ω::GetNMLs(itsL);
+    RNLM R;   // scratch, rebuilt per primitive pair
+    for (size_t i=0;i<itsPrims.size();++i)
+        for (size_t j=0;j<rb.itsPrims.size();++j)
+        {
+            const Hermite1& Ha=itsPrims[i]->GetH1();
+            const Hermite1& Hb=rb.itsPrims[j]->GetH1();
+            const GaussProduct ab(itsPrims[i]->GetExponent(), itsCenter, rb.itsPrims[j]->GetExponent(), rb.itsCenter);
+            R.Build(itsL+rb.itsL, ab.ab/ab.p, AB);                       // as Ω::SelfRNLM
+            const double cc=itsCoeff[i]*rb.itsCoeff[j];
+            for (size_t a=0;a<na;++a) for (size_t b=0;b<nb;++b)
+            {
+                if (oneCentre && unlikeParity(pa[a],pb[b])) continue;
+                out[a*nb+b]+=cc*PairRepulsion2C(ab.ab, ab.p, NLMs, pa[a], pb[b], [&](const Polarization& n){return Ha(n,pa[a]);},
+                                                [&](const Polarization& n){return Hb(n,pb[b]);}, [&R](const Polarization& n){return R(n);});
+            }
+        }
 }
 double GaussianRF::Grad2(const PrimitiveStore& store, rf_t& rb, po_t& pa, po_t& pb) const
 {

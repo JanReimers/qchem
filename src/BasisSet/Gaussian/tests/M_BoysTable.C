@@ -11,6 +11,9 @@
 import qchem.BasisSet.Gaussian.Evaluators.Internal.Boys.AuxillaryFJ;
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.RNLM;
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Index3;
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Parallel;   // OuterFor + ScopedWorkerThreads (the serial-vs-threaded bit gate)
 import qchem.Types;
 using namespace qchem;
@@ -26,6 +29,18 @@ TEST(M_BoysTable, RefusesJBeyondTheTable)
     EXPECT_THROW   (AuxillaryFJ{-1}    , std::out_of_range);
     // The evaluator's entry: an RNLM with Ltotal beyond the table is refused before the static Rj table is indexed.
     EXPECT_THROW   (RNLM(jMax+1, 1.0, rvec3_t(0.1,0.2,0.3)), std::out_of_range);
+}
+
+// The Coulomb fit's other fixed tables, sized for l = 6 (2026-12-26): each serves its bound and throws one past it, in Release too.
+TEST(M_BoysTable, TheFitPathsTablesThrowPastTheirBound)
+{
+    using namespace BasisSet::Gaussian::Evaluators::PG_Cart_MnD;
+    const int L=Hermite1::LMax;
+    EXPECT_NO_THROW(Hermite1(0.7, L));
+    EXPECT_THROW   (Hermite1(0.7, L+1), std::out_of_range);
+    const rvec_t one{1.0}, alpha{0.7};
+    EXPECT_NO_THROW(GaussianRF(one, alpha, rvec3_t(0,0,0), L));     // the contraction's normalization: (2L-1)!!
+    EXPECT_THROW   (GaussianRF(one, alpha, rvec3_t(0,0,0), L+1), std::out_of_range);
 }
 
 TEST(M_BoysTable, ValuesAtTheBound)

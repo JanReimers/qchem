@@ -668,13 +668,21 @@ protected:
     //! The accelerator \a a just built for that stage takes the \a kept history (\c KeepStartHistory); THROWS if it refuses one the
     //! policy kept (the direction rule gave it L-BFGS, so it must take it).
     static void AdoptStartHistory(SCFAccelerators::SCFAccelerator& a, const std::optional<SCFAccelerators::GDMHistory>& kept);
+    //! What a stage starts from, as the direction rule reads it: known when the stage is built, never from its iterations.
+    enum class StageStart
+    {
+        Fresh,      //!< a seed, or a density carried on the same run
+        Restored,   //!< a saved state
+        PilotRound  //!< the kind's grid pilot rebuilt the point on the grids it changed and re-converges the D it audited
+    };
     //! \brief THE STAGE'S GDM DIRECTION, ONE RULE FOR EVERY KIND (user rulings 2026-12-23, option (c) "L-BFGS cold, PR-CG warm", and
-    //! 2026-12-24, "Yes, use L-BFGS" for a restore that keeps its saved history; via the controller, OpenWork row 413 and [G7]): a COLD or
-    //! carried stage's GDM (standalone, and the Ladder's rung) searches with L-BFGS x Joint; a RESTORED stage whose saved GDM history
-    //! policy RestoredGDMHistory KEPT (\a historyKept) with L-BFGS x Joint; any other restored stage with PR-CG x Joint.  A direction or
+    //! 2026-12-24, "Yes, use L-BFGS" for a restore that keeps its saved history; 2026-12-26, "Yes, L-BFGS" for a pilot round; via the
+    //! controller, OpenWork row 413 and [G7]): a COLD or carried stage's GDM (standalone, and the Ladder's rung) searches with L-BFGS x
+    //! Joint; so does a grid PILOT'S ROUND, which starts with no history; a RESTORED stage (a state file, on any grid) whose saved GDM
+    //! history policy RestoredGDMHistory KEPT (\a historyKept) with L-BFGS x Joint; any other restored stage with PR-CG x Joint.  A direction or
     //! partition the run STATES (\a asked's \c gdm / \c ladder.gdm) always wins.  Sets them in \a p for the accelerator about to be
     //! built (type \a t) and files policy row \c StageGDMDirection, naming the branch, when that accelerator has a GDM (GDM, the Ladder).
-    static void ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, bool restored, bool historyKept, const AcceleratorOptions& asked,
+    static void ChooseStageGDMDirection(SCFAccelerators::AcceleratorParams& p, StageStart start, bool historyKept, const AcceleratorOptions& asked,
                                         SCFAccelerators::Type t);
     //! The partition every stage's GDM runs unless the run states one (user ruling 2026-12-23, option (c): Joint in every branch).  ONE
     //! constant read by \c ChooseStageGDMDirection (which sets it) and \c KeepStartHistory (which judges a saved history against the
@@ -685,12 +693,14 @@ protected:
     void ArmStart(bool exact, bool sameGeometry, double kT, SCFAccelerators::Type t);
     bool StartExact() const {return itsStartExact;}   //!< the start the next \c BuildGraph consumes is an exact resume
     //! A new start that is not a resume (a stage's carried density).
-    void StartNotExact() {itsStartExact=false; itsStartSameGeometry=false; itsStartRestored=false;}
+    void StartNotExact() {itsStartExact=false; itsStartSameGeometry=false; itsStart=StageStart::Fresh;}
+    //! A new start that is a pilot's round (\c StageStart::PilotRound): the audited density on the grids the pilot changed.
+    void StartPilotRound() {StartNotExact(); itsStart=StageStart::PilotRound;}
     //! The iterator was built from the start: its exactness is kept with the graph's start until the graph iterates.
     void KeepGraphStart()
     {
-        itsGraphStartExact=itsStartExact; itsGraphStartSameGeometry=itsStartSameGeometry; itsGraphStartRestored=itsStartRestored;
-        itsStartExact=false; itsStartSameGeometry=false; itsStartRestored=false;
+        itsGraphStartExact=itsStartExact; itsGraphStartSameGeometry=itsStartSameGeometry; itsGraphStartRestored=itsStart==StageStart::Restored;
+        itsStartExact=false; itsStartSameGeometry=false; itsStart=StageStart::Fresh;
     }
     //! A first stage rebuilds on another accelerator \a t from the graph's start: the start again, exact as it was, the rule re-armed for a
     //! restored start (a seed's start has no rung to choose).
@@ -825,7 +835,7 @@ private:
     bool itsStartSameGeometry=false;    //!< see \c ArmStart: no atom moved since the state was saved
     bool itsGraphStartSameGeometry=false;   //!< see \c KeepGraphStart
     bool itsStartOnGDM=false;           //!< see \c ArmStart / \c ConsumeGDMStart
-    bool itsStartRestored=false;        //!< the start is a restored state (\c ArmStart), not a seed or a carry
+    StageStart itsStart=StageStart::Fresh;   //!< what the next graph starts from: \c ArmStart, \c StartPilotRound or \c StartNotExact
     bool itsGraphStartRestored=false;   //!< see \c KeepGraphStart; cleared by every \c StartIterator (a new graph), set by its restore
     std::optional<SCFAccelerators::GDMHistory> itsStartHistory;   //!< see \c ArmStartHistory
     policy::GDMHistoryInputs                   itsStartHistoryIn;  //!< ...and what the restore judged
