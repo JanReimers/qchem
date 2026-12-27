@@ -6178,3 +6178,24 @@ the magnitude screens derived from the target (35d46bef7, 1e-10 -> 2e-9); at 1e-
 The file's other `std::max` / `std::min` on measured values: the minimum-check screen's smallest gap and the grid audit's max|ΔS| dropped a NaN and are fixed; the raster pilot's maxima read audits whose `MakeFold` and energy guard already throw on a NaN.  Left: `RunDiagnostics::HartreeFloor` (an energy trace, not an error) keeps a NaN only when it is the first row.  The row as it stood:
 
 | **A solid drops a NaN sampling error when it keeps the SCF's worst one** (lane B 2026-12-27, qcMath review; controller: read, not run) | `SolidCalculation.C` keeps `samplingScfWorst=std::max(samplingScfWorst, *r)`, and `std::max(a, NaN)` returns a, so a broken ρ̃ sampler reading looks like no error.  `*r>1.0` just below is false for a NaN too, so "OVER TARGET" does not fire and the next stage does not tighten.  Matters more once lane B's qcMath stage lands: its Fourier error check then reports NaN where it gave 0 | `qchem::NanMax` for the worst, and write the over-target tests so a NaN counts as over; a unit test that a NaN row is reported · `src/Calculation/Imp/SolidCalculation.C` (`samplingScfWorst`, `samplingPending`) |
+
+## autoTrim REMOVES AN OCCUPIED CHANNEL: refused at setup (lane S, 2026-12-27, `188eccc06`)
+
+The row as it stood:
+
+| **autoTrim REMOVES AN OCCUPIED CHANNEL, silently: a 4 Ha model change** (lane S 2026-12-17, the LiCoO₂ PBE+U k222 TZV2P trim run on the cloud box, licoo2-tzv2p-trim) | `basis.autoTrim` (pin 22's vet-stage trim) drops whole LMultiplets, and a MOLOPT contraction's s LMultiplet carries ALL its exponents: it removed Li l=0 {7.13, 1.98, 0.61, 0.105, 0.038} from every site, i.e. EVERY Li s function, under a q3 pseudopotential whose pseudo-atom occupies 1s² 2s¹.  min eig S rose 1.4e-6 -> 2.5e-5, and the answer moved 4.08 Ha (cold stage -180.9377 vs -185.0211 untrimmed; gap 94 -> 0.37 mHa; first iterate -57.96 vs -173.6), with NO refusal -- a user who follows CLAUDE.md's "trim the basis" advice gets a wrong number.  A stated `basis.trim` cannot help: it names a Contraction's l (LMultipletTrim::Removes matches the whole exponent set), never one primitive inside it. | Ranked ABOVE the GDM-freeze row.  TZV2P-MOLOPT is GENERALLY contracted (Li: 4 s contractions over ONE shared set of 5 exponents, 2 p over 5, 1 d; Co: 4 s over 6), so every primitive is in every contraction and a primitive trim can never work on this family.  The NATURAL fix shape: trim by CONTRACTION within an LMultiplet, not by exponent set -- drop the contraction(s) carrying the small-eigenvalue directions of S (the vet already holds those eigenvectors, so it can rank contractions by their weight in them), keep at least one contraction in any channel the pseudo-atom occupies, and otherwise REFUSE with the reason.  Other shapes still open (a ruling may be needed): uncontract before trimming, or REFUSE a trim that empties an l the site's pseudo-atom occupies (the reason named, pin 31: a model choice the code must not make silently).  Gate: the LiCoO₂ TZV2P deck's trim, or any cell whose trim would empty an occupied l · console ~/Code/qchem6-runs/cloud/20261217-122109/licoo2-tzv2p-trim |
+
+**CLOSED in its first half: refused.**  Policy `BasisTrim` (`qchem.BasisTrimPolicy`): the vet loop's trim, judged pass by pass before the
+trimmed basis is built, and a stated `basis.trim` may not take an atom's last function of an l that the pseudo-atom occupies at the run's q.
+The radial atom's `atom.ltrim` that uses up its exponent list is refused too: it was an assert, dead in Release.  A molecule has no trim.
+An l the atom does not occupy may still go whole, and an occupied l the file never held is not the trim's doing.
+
+- Gates, all three failing on the code before: `SolidSetup.AnAutoTrimThatEmptiesAnOccupiedChannelIsRefused` (one Li, bcc, TZV2P-MOLOPT,
+  k222, orthoTol 1e-3; the old code went from min eig S 2.56e-6 to 1.06e-2 by removing every s), `SolidSetup.AStatedTrimMayEmptyOnlyAnUnoccupiedChannel`,
+  `AtomSetup.AnLtrimThatUsesUpTheExponentListIsRefused`.
+- Decks: `rundeck --check` on the 16 decks that trim.  14 pass with a trim; two are now refused, both this row's own LiCoO2 case:
+  `decks/campaigns/Voltage/LiCoO2_U332_k222_TZV2P_trim.json` and `..._trim_eps147.json`.  The first one's energy effect is the 4.08 Ha above.
+  They are left as they were: their numbers were never a model anyone wanted.
+- Known consequence: the GUI's Contraction what-if resolves the deck's setup, so a deck whose autoTrim is refused shows the refusal, not the table.
+
+The second half, trimming by contraction, stays in `doc/OpenWork.md` with its measurement and waits for a ruling.
