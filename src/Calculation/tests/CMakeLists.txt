@@ -35,6 +35,7 @@ add_executable(UTCalculation ../../SCFIterator/tests/gtestmainSCF.C   # the SCF-
     PairRoutingNearNullPolicy.C # the pair routing against the near-null directions: the bound and the ladder check (lane S 2026-12-18)
     GDMHistoryPolicy.C  # policy RestoredGDMHistory: keep or drop a restore's saved L-BFGS pairs against the partition the stage runs (lane A 2026-12-24)
     QuotientLadderPolicy.C # the quotient range audit's setup ladder: rebuild or refuse, on the measured MnO2 sequences (lane H 2026-12-23)
+    SamplerTightening.C # the rho-tilde sampler's one tightening; a NaN row is a failed measurement (lane S 2026-12-27)
     XCRoutePolicy.C     # selector A's switch rule: a stall of the uniform XC term, or its end over eps (lane B 2026-11-26)
     ERI4MemoryPolicy.C  # the ERI4 RAM cap at setup (IntegralCacheOwnershipPlan S6, ruling 6)
     AuditFootprint.C    # the audit RSS policy: the byte count, the calibration against its record, the refusal doors (OpenWork (e))

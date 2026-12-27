@@ -373,6 +373,7 @@ list(JOIN _qchemNightlyOnlyList ":" _qchemNightlyOnly)
 list(JOIN QCHEM_KNOWNRED_SHORT ":" _qchemKnownRedShort)
 # SLOW LONG gates: in the plain long tier but with TIMEOUT 7200, not 3600.  The two LiBox CP2K gates take ~3060-3130 s ALONE
 # (land124 / land131 re-runs) and timed out at 3600 s under a full long sweep's load three times (OpenWork 3J, controller 2026-12-20).
+# Since 2026-12-27 (no competitor gather for a one-atom cell) they take ~765-870 s; their claim's short twins are GPW_LiBox.*_Saved_FixedDMatchesCP2K.
 set(QCHEM_SLOW_LONG
     "GPW_LiBox.Γ_M2_CP2K_Long"
     "GPW_LiBox.Γ_PADE_M2_CP2K_Long"
