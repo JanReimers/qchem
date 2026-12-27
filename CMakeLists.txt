@@ -471,7 +471,7 @@ set(CXX_SCAN_FOR_MODULES on)
 option(QCHEM_RELCHECKED "Release codegen with asserts live + blaze bounds checks (no NDEBUG)" OFF)
 
 # ENZYME IS REQUIRED (user ruling 2026-11-09: "Yes I think we make it required. Seems like a small burden for a lot of
-# functionality.").  Enzyme (an LLVM plugin) differentiates the IR of the TUs that ask for a derivative (src/AD, and the per-file
+# functionality.").  Enzyme (an LLVM plugin) differentiates the IR of the TUs that ask for a derivative (the per-file
 # registrations below; doc/GeometryOptimizationPlan.md, the AD spike; doc/Records/EnzymeSpike.md).  There is no build without it:
 # configure STOPS with a reason when the plugin is missing, built against another LLVM, older than the pin, or does not differentiate.
 #   QCHEM_ENZYME_PLUGIN   ClangEnzyme-<LLVM major>.so, built against THIS clang (found under ~/Code/Enzyme-<pin>/build/Enzyme or
@@ -553,7 +553,7 @@ message(STATUS "Enzyme: ${_qchemEnzymeRev} (pin ${QCHEM_ENZYME_PIN}), plugin ${Q
 # flags: the per-file -O2 -mprefer-vector-width=128 they carried until 2026-11-13 dodged EnzymeAD/Enzyme#3747 (a wrong adjoint at -O3) and
 # #3748 (an AVX2 segfault), both fixed at the pin.  Per FILE, so no other TU of the target changes.
 # OBJECT_DEPENDS on the plugin: ninja does not see a -fplugin= .so as an input, so without it a rebuilt plugin at the same path left these
-# objects as the OLD plugin compiled them (controller ruling 2026-11-13).  src/AD registers all of qcAD's TUs through it.
+# objects as the OLD plugin compiled them (controller ruling 2026-11-13).  A registered file asks for its derivatives through qchem.AD.Enzyme.
 function(qchem_enzyme_sources target)
     set_source_files_properties(${ARGN} TARGET_DIRECTORY ${target} PROPERTIES
         COMPILE_OPTIONS "-fplugin=${QCHEM_ENZYME_PLUGIN}"

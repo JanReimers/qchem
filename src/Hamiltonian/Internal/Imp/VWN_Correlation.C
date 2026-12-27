@@ -7,11 +7,10 @@
 // a silently wrong reverse-mode gradient, was fixed only at the cdd0d1c2 pin) (tests/LDA_XC.C: v against the FD of e, f against the FD of v, f^ud = f^du, the zeta = 0
 // collapse, libxc pointwise).  #3747's trigger, a loop-local array filled through an inner loop with a data-dependent trip
 // count, is absent: the value is straight-line scalar code.
-module;
-#include <enzyme/enzyme>
 module qchem.Hamiltonian.Internal.VWN_Correlation;
 import std.compat;
 import qchem.Constants;   // FourPi
+import qchem.AD.Enzyme;
 
 namespace qchem::Hamiltonian
 {
@@ -93,14 +92,9 @@ inline VWN_Point VWN_KernelPoint(double up, double dn)
 }
 
 // ---- the derivatives (Enzyme) ------------------------------------------------------------------------------------------
-double VWN_VP(double rho) { return __enzyme_autodiff<double>(reinterpret_cast<void*>(VWN_EP), rho); }
-double VWN_V (double up, double dn, int s)
-{
-    auto g=__enzyme_autodiff<enzyme::tuple<double,double>>(reinterpret_cast<void*>(VWN_E), enzyme_out, up, enzyme_out, dn);
-    return s==0 ? enzyme::get<0>(g) : enzyme::get<1>(g);
-}
-double VWN_Vup(double up, double dn) { return VWN_V(up,dn,0); }
-double VWN_Vdn(double up, double dn) { return VWN_V(up,dn,1); }
+double VWN_VP(double rho) { return AD::Derivative<VWN_EP>(rho); }
+double VWN_Vup(double up, double dn) { return AD::Gradient2<VWN_E>(up,dn)[0]; }
+double VWN_Vdn(double up, double dn) { return AD::Gradient2<VWN_E>(up,dn)[1]; }
 
 // ---- the faces -----------------------------------------------------------------------------------------------------------
 //! ONE vanishing-density floor for EVERY face (energy, potential, kernel), so the kernel is exactly the derivative of the potential the SCF
@@ -127,16 +121,15 @@ double VWN_Correlation::GetVxc(double rup, double rdn, const Spin& s) const
     if (rup==rdn) return GetVxc(rup+rdn);                 // exact zeta = 0: the scalar path
     if (!(rup+rdn>kVWN_DensityFloor)) return 0.0;
     const VWN_Point p=VWN_Physical(rup,rdn);
-    return VWN_V(p.up,p.dn,s==Spin::Down ? 1 : 0);
+    return s==Spin::Down ? VWN_Vdn(p.up,p.dn) : VWN_Vup(p.up,p.dn);
 }
 
 double VWN_Correlation::GetFxc(double rup, double rdn, const Spin& s, const Spin& t) const
 {
     if (!(rup+rdn>kVWN_DensityFloor)) return 0.0;         // the potential's own floor, no stricter (the base class's rule)
     const VWN_Point p=VWN_KernelPoint(rup,rdn);
-    void* v=reinterpret_cast<void*>(s==Spin::Down ? VWN_Vdn : VWN_Vup);
-    return t==Spin::Down ? __enzyme_fwddiff<double>(v, enzyme_const, p.up, enzyme_dup, p.dn, 1.0)
-                         : __enzyme_fwddiff<double>(v, enzyme_dup, p.up, 1.0, enzyme_const, p.dn);
+    if (s==Spin::Down) return t==Spin::Down ? AD::ForwardPartial<VWN_Vdn,1>(p.up,p.dn) : AD::ForwardPartial<VWN_Vdn,0>(p.up,p.dn);
+    return                    t==Spin::Down ? AD::ForwardPartial<VWN_Vup,1>(p.up,p.dn) : AD::ForwardPartial<VWN_Vup,0>(p.up,p.dn);
 }
 
 } //namespace qchem::Hamiltonian

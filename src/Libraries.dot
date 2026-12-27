@@ -29,7 +29,6 @@ digraph libraries {
   "qchem" [URL="\ref qchem"];
   "qchem_spglib" [shape=ellipse, style=dashed, fillcolor=white, tooltip="external library"];
   "qcAD" -> "qcMath";
-  "qcBasisSet" -> "qcAD";
   "qcBasisSet" -> "qcElConfig";
   "qcBasisSet" -> "qcLASolver";
   "qcBasisSet" -> "qcStructure";
@@ -45,6 +44,7 @@ digraph libraries {
   "qcHamiltonian" -> "qcPseudopotential";
   "qcLASolver" -> "qcSymmetry";
   "qcLattice_BS" -> "qcGaussian_BS";
+  "qcMesh" -> "qcAD";
   "qcMesh" -> "qcSymmetry";
   "qcOptimize" -> "qcCommon";
   "qcOptimize" -> "qcMath";

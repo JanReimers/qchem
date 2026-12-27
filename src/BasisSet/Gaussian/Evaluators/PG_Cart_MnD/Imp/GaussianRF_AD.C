@@ -12,12 +12,9 @@
 // reverse-mode gradient, was fixed only at the cdd0d1c2 pin): tests/M_GeometryDerivatives.C, every LMultiplet type, near and far, on and off
 // the axes through the centre.  #3747's trigger, a callee
 // filling a loop-local array through an inner loop with a data-dependent trip count, is absent here: both loops accumulate a scalar.
-module;
-#include <enzyme/enzyme>   // LAST: enzyme/tuple #undef's libc++'s _NOEXCEPT, which breaks any libc++ header included after it
-extern int enzyme_width;   // the vector-mode markers (the header declares enzyme_dup & co. but not these); global, as Enzyme reads them by name
-extern int enzyme_dupv;
 module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import std.compat;
+import qchem.AD.Enzyme;
 import qchem.BasisSet.Gaussian.Evaluators.Internal.Boys.AuxillaryFJ;   // F_j (the nuclear twin)
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.RNLM;          // HermiteCoulomb
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Triangle3D;    // the layer/row index of a Hermite-Coulomb triangle
@@ -39,7 +36,7 @@ rvec3_t GaussianRF::Gradient(const Polarization& p, const rvec3_t& r) const
 {
     double x[3]={r.x,r.y,r.z}, g[3]={0.0,0.0,0.0};
     const PolarizedRadialCtx c{this, p};
-    __enzyme_autodiff<void>(reinterpret_cast<void*>(PolarizedRadialAt), enzyme_dup, x, g, enzyme_const, &c);
+    AD::ReverseInto<PolarizedRadialAt>(AD::Active{x,g}, c);
     return rvec3_t(g[0],g[1],g[2]);
 }
 
@@ -53,14 +50,14 @@ rvec3_t GaussianRF::Gradient(const rvec3_t& r) const
 void PolarizedGradientAt(const double* x, double* g, const PolarizedRadialCtx* c)
 {
     g[0]=0.0; g[1]=0.0; g[2]=0.0;
-    __enzyme_autodiff<void>(reinterpret_cast<void*>(PolarizedRadialAt), enzyme_dup, x, g, enzyme_const, c);
+    AD::ReverseInto<PolarizedRadialAt>(AD::Active{x,g}, *c);
 }
 
 rvec3_t GaussianRF::HessianTimes(const Polarization& p, const rvec3_t& r, const rvec3_t& v) const
 {
     double x[3]={r.x,r.y,r.z}, dx[3]={v.x,v.y,v.z}, g[3]={0.0,0.0,0.0}, dg[3]={0.0,0.0,0.0};
     const PolarizedRadialCtx c{this, p};
-    __enzyme_fwddiff<void>(reinterpret_cast<void*>(PolarizedGradientAt), enzyme_dup, x, dx, enzyme_dup, g, dg, enzyme_const, &c);
+    AD::ForwardInto<PolarizedGradientAt>(AD::Active{x,dx}, AD::Active{g,dg}, c);
     return rvec3_t(dg[0],dg[1],dg[2]);
 }
 
@@ -92,7 +89,7 @@ void GaussianRF::SetPointValues(const SetPointInput& s, const rvec3_t& r, double
 }
 
 // ONE forward pass of width 3 (Enzyme's vector mode): the three Cartesian tangents ride together, so the exponentials are evaluated once
-// per call, not once per direction.  enzyme_dupv's integer is the BYTE offset between consecutive shadow copies.
+// per call, not once per direction.
 void GaussianRF::SetPointGradients(const SetPointInput& s, const rvec3_t& r, double* out, double* gx, double* gy, double* gz,
                                    double* e, double* de, double* dout)
 {
@@ -100,11 +97,7 @@ void GaussianRF::SetPointGradients(const SetPointInput& s, const rvec3_t& r, dou
     double dx[9]={1.0,0.0,0.0, 0.0,1.0,0.0, 0.0,0.0,1.0};   // the three seeds, one 3-vector each
     for (size_t q=0;q<3*s.np;q++) de[q]=0.0;
     for (size_t k=0;k<3*s.N;k++)  dout[k]=0.0;
-    __enzyme_fwddiff<void>(reinterpret_cast<void*>(SetPointValuesAt), enzyme_width, size_t(3),
-                           enzyme_dupv, size_t(3*sizeof(double)),   x,   dx,
-                           enzyme_dupv, size_t(s.N*sizeof(double)), out, dout,
-                           enzyme_dupv, size_t(s.np*sizeof(double)), e, de,
-                           enzyme_const, &s);
+    AD::ForwardInto3<SetPointValuesAt>(AD::Active{x,dx}, 3, AD::Active{out,dout}, s.N, AD::Active{e,de}, s.np, s);
     for (size_t k=0;k<s.N;k++) { gx[k]=dout[k]; gy[k]=dout[s.N+k]; gz[k]=dout[2*s.N+k]; }
 }
 
@@ -229,12 +222,12 @@ rvec3_t GaussianRF::KetGradient(TwoCentre K, rf_t& rb, const rvec3_t& B, const P
         const Internal::Boys::AuxillaryFJ Fj(itsL+rb.itsL);   // throws past the Boys table, before the AD call
         const KetCoulombCtx c{ea.data(), itsCoeff.data(), ea.size(), itsL, A, eb.data(), rb.itsCoeff.data(), eb.size(), rb.itsL,
                               pa, na, pb, nb, W, &Ω::GetNMLs(itsL), &Fj, h.data(), hOff.data()};
-        __enzyme_autodiff<void>(reinterpret_cast<void*>(KetCoulombAt), enzyme_dup, x, g, enzyme_const, &c);
+        AD::ReverseInto<KetCoulombAt>(AD::Active{x,g}, c);
         return rvec3_t(g[0],g[1],g[2]);
     }
     const KetPairCtx c{K, ea.data(), itsCoeff.data(), ea.size(), itsL, A, eb.data(), rb.itsCoeff.data(), eb.size(), rb.itsL,
                        pa, na, pb, nb, W};
-    __enzyme_autodiff<void>(reinterpret_cast<void*>(KetPairAt), enzyme_dup, x, g, enzyme_const, &c);
+    AD::ReverseInto<KetPairAt>(AD::Active{x,g}, c);
     return rvec3_t(g[0],g[1],g[2]);
 }
 
@@ -307,7 +300,7 @@ void GaussianRF::NuclearGradient(rf_t& rb, const Polarization* pa, size_t na, co
     std::vector<double> x(6+3*C.size()), g(x.size(),0.0);
     x[0]=itsCenter.x; x[1]=itsCenter.y; x[2]=itsCenter.z; x[3]=rb.itsCenter.x; x[4]=rb.itsCenter.y; x[5]=rb.itsCenter.z;
     for (size_t k=0;k<C.size();k++) { x[6+3*k]=C[k].x; x[7+3*k]=C[k].y; x[8+3*k]=C[k].z; }
-    __enzyme_autodiff<void>(reinterpret_cast<void*>(NucPairAt), enzyme_dup, x.data(), g.data(), enzyme_const, &c);
+    AD::ReverseInto<NucPairAt>(AD::Active{x.data(),g.data()}, c);
     gA=rvec3_t(g[0],g[1],g[2]); gB=rvec3_t(g[3],g[4],g[5]);
     gC.assign(C.size(), rvec3_t(0,0,0));
     for (size_t k=0;k<C.size();k++) gC[k]=rvec3_t(g[6+3*k],g[7+3*k],g[8+3*k]);
@@ -422,7 +415,7 @@ void GaussianRF::ThreeCentreGradient(ThreeCentre K, rf_t& ra, rf_t& rb, const Po
                       &Ω::GetNMLs(ra.itsL+rb.itsL), Fj.get(), hc.data(), hcOff.data()};
     double x[9]={ra.itsCenter.x,ra.itsCenter.y,ra.itsCenter.z, rb.itsCenter.x,rb.itsCenter.y,rb.itsCenter.z, itsCenter.x,itsCenter.y,itsCenter.z};
     double g[9]={0,0,0,0,0,0,0,0,0};
-    __enzyme_autodiff<void>(reinterpret_cast<void*>(ThreeCAt), enzyme_dup, x, g, enzyme_const, &c);
+    AD::ReverseInto<ThreeCAt>(AD::Active{x,g}, c);
     gA=rvec3_t(g[0],g[1],g[2]); gB=rvec3_t(g[3],g[4],g[5]); gC=rvec3_t(g[6],g[7],g[8]);
 }
 
@@ -540,21 +533,20 @@ void GaussianRF::FourCentreGradient(rf_t& ra, rf_t& rb, rf_t& rc, const Polariza
                     c.coef=r[0]->itsCoeff[i]*r[1]->itsCoeff[j]*r[2]->itsCoeff[k]*r[3]->itsCoeff[l];
                     std::fill(ds.begin(), ds.end(), 0.0);
                     const size_t ab=(i*np[1]+j)*nab, cd=(k*np[3]+l)*ncd;
-                    __enzyme_autodiff<void>(reinterpret_cast<void*>(FourCAt), enzyme_dup, x, g, enzyme_dup, s.data(), ds.data(),
-                                            enzyme_dup, &Hab[ab], &dHab[ab], enzyme_dup, &Hcd[cd], &dHcd[cd], enzyme_const, &c);
+                    AD::ReverseInto<FourCAt>(AD::Active{x,g}, AD::Active{s.data(),ds.data()}, AD::Active{&Hab[ab],&dHab[ab]}, AD::Active{&Hcd[cd],&dHcd[cd]}, c);
                 }
     // STAGE 2: per primitive pair, the summed adjoint of its block back to its two centres.
     for (size_t i=0;i<np[0];i++) for (size_t j=0;j<np[1];j++)
     {
         const HermiteCtx h{e(0,i),e(1,j),abCtx.LA,abCtx.LB};
         const size_t ab=(i*np[1]+j)*nab;
-        __enzyme_autodiff<void>(reinterpret_cast<void*>(HermiteAt), enzyme_dup, x, g, enzyme_dup, &Hab[ab], &dHab[ab], enzyme_const, &h);
+        AD::ReverseInto<HermiteAt>(AD::Active{x,g}, AD::Active{&Hab[ab],&dHab[ab]}, h);
     }
     for (size_t k=0;k<np[2];k++) for (size_t l=0;l<np[3];l++)
     {
         const HermiteCtx h{e(2,k),e(3,l),cdCtx.LA,cdCtx.LB};
         const size_t cd=(k*np[3]+l)*ncd;
-        __enzyme_autodiff<void>(reinterpret_cast<void*>(HermiteAt), enzyme_dup, x+6, g+6, enzyme_dup, &Hcd[cd], &dHcd[cd], enzyme_const, &h);
+        AD::ReverseInto<HermiteAt>(AD::Active{x+6,g+6}, AD::Active{&Hcd[cd],&dHcd[cd]}, h);
     }
     gA=rvec3_t(g[0],g[1],g[2]); gB=rvec3_t(g[3],g[4],g[5]); gC=rvec3_t(g[6],g[7],g[8]); gD=rvec3_t(g[9],g[10],g[11]);
 }

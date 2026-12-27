@@ -4,11 +4,10 @@
 // forward mode over that (the OpenWork "Enzyme REQUIRED" row, family 2, 2026-11-09).  This unit carries the plugin
 // (qchem_enzyme_sources in ../../CMakeLists.txt).  The FD gates stay, as for every Enzyme derivative (tests/LDA_XC.C);
 // EnzymeAD/Enzyme#3747's trigger (a loop-local array filled through an inner loop) is absent from this straight-line code.
-module;
-#include <enzyme/enzyme>
 module qchem.Hamiltonian.Internal.SlaterExchange;
 import std.compat;
 import qchem.Constants;   // FourPi
+import qchem.AD.Enzyme;
 
 namespace qchem::Hamiltonian
 {
@@ -31,7 +30,7 @@ inline double SlaterEps(double rho, double alpha) { return -2.25*alpha*kSlaterC*
 double SlaterE(double rho, double alpha) { return -2.25*alpha*kSlaterC*std::pow(rho,4.0/3.0); }
 double SlaterV(double rho, double alpha)
 {
-    return __enzyme_autodiff<double>(reinterpret_cast<void*>(SlaterE), rho, enzyme_const, alpha);
+    return AD::Derivative<SlaterE>(rho, alpha);
 }
 
 double SlaterExchange::GetVxc(double ro) const
@@ -50,7 +49,7 @@ double SlaterExchange::GetFxc(double up, double dn, const Spin& s, const Spin& t
     const double rs=(s==Spin::Down ? dn : up);
     if (!(rs>0.0)) return 0.0;
     // f = d/drho_s [ v_x(2 rho_s) ] = 2 v_x'(2 rho_s)
-    return 2.0*__enzyme_fwddiff<double>(reinterpret_cast<void*>(SlaterV), enzyme_dup, 2.0*rs, 1.0, enzyme_const, itsAlpha);
+    return 2.0*AD::ForwardDerivative<SlaterV>(2.0*rs, itsAlpha);
 }
 
 

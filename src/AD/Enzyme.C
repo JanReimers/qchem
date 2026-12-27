@@ -55,29 +55,32 @@ template <class T> struct Active
 };
 template <class T> Active(T*, double*) -> Active<T>;
 
+// Enzyme sees only an address, so a function with other arguments would compile and read garbage.  Each template checks the signature first.
+template <auto F, class R, class... Args> concept Takes = std::is_invocable_r_v<R, decltype(F), Args...>;
+
 //! \f$f'(x)\f$ for \c double \a F(double, A...).  The other arguments, \a c, are held constant.
-template <auto F, class... A> double Derivative(double x, A... c)
+template <auto F, class... A> requires Takes<F,double,double,A...> double Derivative(double x, A... c)
 {
     static_assert(sizeof...(A)<=1, "Derivative: at most one constant argument");
     if constexpr (sizeof...(A)==0) return __enzyme_autodiff<double>(reinterpret_cast<void*>(F), x);
     else                           return __enzyme_autodiff<double>(reinterpret_cast<void*>(F), x, enzyme_const, c...);
 }
 //! \f$(\partial f/\partial a,\;\partial f/\partial b)\f$ for \c double \a F(double a, double b).
-template <auto F> std::array<double,2> Gradient2(double a, double b)
+template <auto F> requires Takes<F,double,double,double> std::array<double,2> Gradient2(double a, double b)
 {
     const auto g=__enzyme_autodiff<enzyme::tuple<double,double>>(reinterpret_cast<void*>(F), enzyme_out, a, enzyme_out, b);
     return {enzyme::get<0>(g), enzyme::get<1>(g)};
 }
 
 //! \f$f'(x)\f$ by forward mode, for \c double \a F(double, A...).  \a F may itself call \c Derivative.
-template <auto F, class... A> double ForwardDerivative(double x, A... c)
+template <auto F, class... A> requires Takes<F,double,double,A...> double ForwardDerivative(double x, A... c)
 {
     static_assert(sizeof...(A)<=1, "ForwardDerivative: at most one constant argument");
     if constexpr (sizeof...(A)==0) return __enzyme_fwddiff<double>(reinterpret_cast<void*>(F), enzyme_dup, x, 1.0);
     else                           return __enzyme_fwddiff<double>(reinterpret_cast<void*>(F), enzyme_dup, x, 1.0, enzyme_const, c...);
 }
 //! \f$\partial f/\partial a\f$ (\a I = 0) or \f$\partial f/\partial b\f$ (\a I = 1) by forward mode, for \c double \a F(double a, double b).  \a F may itself call \c Gradient2.
-template <auto F, int I> double ForwardPartial(double a, double b)
+template <auto F, int I> requires Takes<F,double,double,double> double ForwardPartial(double a, double b)
 {
     static_assert(I==0 || I==1, "ForwardPartial: the argument is 0 or 1");
     if constexpr (I==0) return __enzyme_fwddiff<double>(reinterpret_cast<void*>(F), enzyme_dup, a, 1.0, enzyme_const, b);
@@ -88,17 +91,20 @@ template <auto F, int I> double ForwardPartial(double a, double b)
 //! The function takes the \c value of each active array in turn, then a pointer to its constant context \a c.
 //!@{
 //! For \c double \a F(const double* x, const C* c).
-template <auto F, class X, class C> void ReverseInto(Active<X> x, const C& c)
+template <auto F, class X, class C> requires Takes<F,double,X*,const C*>
+void ReverseInto(Active<X> x, const C& c)
 {
     __enzyme_autodiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_const, &c);
 }
 //! For \c void \a F(const double* x, double* y, const C* c).
-template <auto F, class X, class Y, class C> void ReverseInto(Active<X> x, Active<Y> y, const C& c)
+template <auto F, class X, class Y, class C> requires Takes<F,void,X*,Y*,const C*>
+void ReverseInto(Active<X> x, Active<Y> y, const C& c)
 {
     __enzyme_autodiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_dup, y.value, y.d, enzyme_const, &c);
 }
-//! For a function of four active arrays.
-template <auto F, class X, class Y, class Z, class U, class C> void ReverseInto(Active<X> x, Active<Y> y, Active<Z> z, Active<U> u, const C& c)
+//! For \c void \a F(const double* x, double* y, const double* z, const double* u, const C* c): four active arrays, any of which may be written.
+template <auto F, class X, class Y, class Z, class U, class C> requires Takes<F,void,X*,Y*,Z*,U*,const C*>
+void ReverseInto(Active<X> x, Active<Y> y, Active<Z> z, Active<U> u, const C& c)
 {
     __enzyme_autodiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_dup, y.value, y.d, enzyme_dup, z.value, z.d, enzyme_dup, u.value, u.d,
                             enzyme_const, &c);
@@ -106,13 +112,14 @@ template <auto F, class X, class Y, class Z, class U, class C> void ReverseInto(
 //!@}
 
 //! Forward mode, for \c void \a F(const double* x, double* y, const C* c): the outputs \a y and their change along \a x.d.  \a F may itself call \c ReverseInto.
-template <auto F, class X, class Y, class C> void ForwardInto(Active<X> x, Active<Y> y, const C& c)
+template <auto F, class X, class Y, class C> requires Takes<F,void,X*,Y*,const C*>
+void ForwardInto(Active<X> x, Active<Y> y, const C& c)
 {
     __enzyme_fwddiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_dup, y.value, y.d, enzyme_const, &c);
 }
 //! Forward mode along three directions in one pass, for \c void \a F(const double* x, double* y, double* z, const C* c) with array lengths \a nx, \a ny, \a nz.
 //! Each \c d holds three arrays of its length, one direction after another.
-template <auto F, class X, class Y, class Z, class C>
+template <auto F, class X, class Y, class Z, class C> requires Takes<F,void,X*,Y*,Z*,const C*>
 void ForwardInto3(Active<X> x, size_t nx, Active<Y> y, size_t ny, Active<Z> z, size_t nz, const C& c)
 {
     __enzyme_fwddiff<void>(reinterpret_cast<void*>(F), enzyme_width, size_t(3),   // enzyme_dupv's integer: the bytes from one direction's array to the next

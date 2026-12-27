@@ -279,7 +279,7 @@ Verbatim; its section numbers are the first version's (§1's FD layer is now §6
       a formula.
   - The spike's `qchem.AD.XCKernel`, a separate library restating the formulas, was the DEMONSTRATION only.  Under this architecture
     `qcAD` keeps the typed wrapper (`ReverseInto` on Enzyme's marker entry, `NoGradient`), and the restated kernel retires once the leaves
-    land.
+    land.  *(Done 2026-12-27: the kernel is gone, and the wrapper is the module `qchem.AD.Enzyme`, which every registered file uses.)*
   - What the model COSTS (measured 2026-11-08, scratch probes; record §4 items 1 and 9):
     - **Visibility.** Imported `inline` and template code IS visible to Enzyme, instantiated into the TU's IR.  A non-inline function
       defined in another unit is NOT ("No reverse pass found"), and neither is an in-class member of an exported class: in a module that

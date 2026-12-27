@@ -54,6 +54,12 @@ constexpr double h=1e-5;   // central differences below: h^2 f'''/6 ~ 1e-10 and 
 Vec Moved(size_t i, double s) {Vec x=x0; x[i]+=s; return x;}
 }
 
+// A function with other arguments than the template hands it is refused by the compiler.
+template <auto F> concept ReversesOneArray = requires(AD::Active<const double> x, Ctx c) {AD::ReverseInto<F>(x,c);};
+template <auto F> concept HasDerivative    = requires {AD::Derivative<F>(1.0);};
+static_assert( ReversesOneArray<Coupled> &&  HasDerivative<Cube>);
+static_assert(!ReversesOneArray<Products> && !ReversesOneArray<Cube> && !HasDerivative<Power> && !HasDerivative<Coupled>);
+
 TEST(EnzymeWrapper, DerivativesOfOneNumber)
 {
     EXPECT_NEAR(AD::Derivative<Cube>(2.0), 12.0, 1e-14);
