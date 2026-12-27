@@ -59,6 +59,10 @@ Vec Moved(size_t i, double s) {Vec x=x0; x[i]+=s; return x;}
 template <auto F> concept ReversesOneArray = requires(AD::Active<const double> x, Ctx c) {AD::ReverseInto<F>(x,c);};
 template <auto F> concept HasDerivative    = requires {AD::Derivative<F>(1.0);};
 static_assert( ReversesOneArray<Coupled> &&  HasDerivative<Cube>);
+// Enzyme converts nothing, so an int for a double or an array of float is refused too.
+template <auto F> concept HasDerivativeWithAnInt = requires {AD::Derivative<F>(1.0,2);};
+template <class T> concept CanBeActive = requires(T* v, double* d) {AD::Active{v,d};};
+static_assert(!HasDerivativeWithAnInt<Power> && !CanBeActive<float> && CanBeActive<double> && CanBeActive<const double>);
 static_assert(!ReversesOneArray<Products> && !ReversesOneArray<Cube> && !HasDerivative<Power> && !HasDerivative<Coupled>);
 
 TEST(EnzymeWrapper, DerivativesOfOneNumber)
@@ -67,6 +71,19 @@ TEST(EnzymeWrapper, DerivativesOfOneNumber)
     EXPECT_NEAR(AD::ForwardDerivative<Cube>(2.0), 12.0, 1e-14);
     EXPECT_NEAR(AD::Derivative<Power>(2.0,2.5), 2.5*std::pow(2.0,1.5), 1e-14);
     EXPECT_NEAR(AD::ForwardDerivative<DPower>(2.0,2.5), 2.5*1.5*std::pow(2.0,0.5), 1e-14);   // forward over reverse
+}
+
+// The function takes a pointer to one base of the context, which does not stand at the context's own address.
+TEST(EnzymeWrapper, AContextIsConvertedToWhatTheFunctionTakes)
+{
+    struct Other {double b=99.0;};
+    struct Both : Other, Ctx {};
+    Both both; static_cast<Ctx&>(both)=ctx;
+    ASSERT_NE(static_cast<const void*>(&both), static_cast<const void*>(static_cast<const Ctx*>(&both)));
+    Vec g{}, want{};
+    AD::ReverseInto<Coupled>(AD::Active{x0.data(),g.data()}, both);
+    AD::ReverseInto<Coupled>(AD::Active{x0.data(),want.data()}, ctx);
+    EXPECT_EQ(g, want);
 }
 
 TEST(EnzymeWrapper, DerivativesOfTwoNumbers)

@@ -79,6 +79,7 @@ TEST(Jet, ThePullbackAccumulatesAWeightedDifferential)
     for (size_t A=0;A<kR.size();A++) EXPECT_LT(norm(F[A]-sum.D(A)), 1e-15) << "point " << A;
     std::vector<V3> small(2);
     EXPECT_THROW(g.AddWeightedTo(small, 1.0), std::out_of_range) << "point 2 is one past a two-point array";
+    EXPECT_EQ(norm(small[1]), 0.0) << "and nothing was added before it threw";
 }
 
 TEST(Jet, ArithmeticWithAPlainNumber)
@@ -93,6 +94,16 @@ TEST(Jet, ArithmeticWithAPlainNumber)
     EXPECT_TRUE(is(7.0-x,   4.0, -1.0*d));
     EXPECT_TRUE(is(4.0*x,  12.0, 4.0*d));
     EXPECT_TRUE(is(x/4.0,  0.75, 0.25*d));
+}
+
+TEST(Jet, AJetCombinesWithItself)
+{
+    const Jet x(3.0, 5, V3(1,2,-4));
+    Jet sum=x, square=x, zero=x;
+    sum+=sum; square*=square; zero-=zero;
+    EXPECT_TRUE(sum.Value()==6.0    && sum.D(5)==V3(2,4,-8));
+    EXPECT_TRUE(square.Value()==9.0 && square.D(5)==V3(6,12,-24));
+    EXPECT_TRUE(zero.Value()==0.0   && zero.D(5)==V3(0,0,0));
 }
 
 TEST(Jet, MergingKeepsTheListSortedWithNoDuplicates)

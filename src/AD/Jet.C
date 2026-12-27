@@ -66,11 +66,9 @@ public:
     //! \f$\mathbf{F}_i\mathrel{+}=a\,\partial f/\partial\mathbf{x}_i\f$ for every variable the jet depends on.  Throws when \a F is too short for one of them.
     void AddWeightedTo(std::vector<Vector3D<T>>& F, T a) const
     {
-        for (const Entry& e : itsD)
-        {
-            if (e.i>=F.size()) throw std::out_of_range("Jet::AddWeightedTo: variable "+std::to_string(e.i)+" is past an array of "+std::to_string(F.size()));
-            F[e.i]+=a*e.d;
-        }
+        if (!itsD.empty() && itsD.back().i>=F.size())   // sorted, so the last is the largest: checked first, and F is untouched when this throws
+            throw std::out_of_range("Jet::AddWeightedTo: variable "+std::to_string(itsD.back().i)+" is past an array of "+std::to_string(F.size()));
+        for (const Entry& e : itsD) F[e.i]+=a*e.d;
     }
 
     Jet& operator+=(const Jet& b) {Merge(b, T(1), T(1)); itsValue+=b.itsValue; return *this;}

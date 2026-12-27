@@ -2,7 +2,8 @@
 //
 // WHY A MODULE CAN HOLD THIS (checked 2026-12-27).  Enzyme works on the code of the file that asks for the derivative.  These are templates, so that file is the one
 // that instantiates them, and only it needs the plugin; this unit is compiled without it.  A file that forgets the plugin leaves __enzyme_autodiff and the markers
-// undefined, so it does not link: there is no way to a silent wrong number.
+// undefined, so it does not link.  What no compiler can catch is on the page below: active data read through the constant context gives a derivative without that term, and
+// only a finite-difference test sees it.
 //
 // THE MARKERS (enzyme_dup, enzyme_const, ...) are global ints that Enzyme recognises by name, so each must stand in the call itself: they cannot be passed along as values.
 module;
@@ -48,18 +49,21 @@ export namespace qchem::AD
 //!
 //! In reverse mode \c d is \f$\partial f/\partial(\mathtt{value})\f$, and the derivative is ADDED to what is there.  For an array that the function writes, \c d goes in as
 //! the derivative of the final result with respect to those entries, and comes back changed.  In forward mode \c d is the change of \c value along the direction.
-template <class T> struct Active
+template <class T> requires std::same_as<std::remove_const_t<T>,double> struct Active
 {
     T*      value;
     double* d;
 };
 template <class T> Active(T*, double*) -> Active<T>;
 
-// Enzyme sees only an address, so a function with other arguments would compile and read garbage.  Each template checks the signature first.
+// Enzyme sees only an address, so a function with other arguments would compile and read garbage.  Each template checks the signature first.  Enzyme also converts nothing:
+// so an argument is exactly a double or a pointer to double (Active, and the constraint on A), and the context is converted here to the pointer the function takes.
 template <auto F, class R, class... Args> concept Takes = std::is_invocable_r_v<R, decltype(F), Args...>;
+template <class R, class... Args> auto LastParameter(R(*)(Args...)) -> std::tuple_element_t<sizeof...(Args)-1, std::tuple<Args...>>;
+template <auto F> using ContextPointer = decltype(LastParameter(F));   // of F(..., const C* c)
 
 //! \f$f'(x)\f$ for \c double \a F(double, A...).  The other arguments, \a c, are held constant.
-template <auto F, class... A> requires Takes<F,double,double,A...> double Derivative(double x, A... c)
+template <auto F, class... A> requires (std::same_as<A,double> && ...) && Takes<F,double,double,A...> double Derivative(double x, A... c)
 {
     static_assert(sizeof...(A)<=1, "Derivative: at most one constant argument");
     if constexpr (sizeof...(A)==0) return __enzyme_autodiff<double>(reinterpret_cast<void*>(F), x);
@@ -73,7 +77,7 @@ template <auto F> requires Takes<F,double,double,double> std::array<double,2> Gr
 }
 
 //! \f$f'(x)\f$ by forward mode, for \c double \a F(double, A...).  \a F may itself call \c Derivative.
-template <auto F, class... A> requires Takes<F,double,double,A...> double ForwardDerivative(double x, A... c)
+template <auto F, class... A> requires (std::same_as<A,double> && ...) && Takes<F,double,double,A...> double ForwardDerivative(double x, A... c)
 {
     static_assert(sizeof...(A)<=1, "ForwardDerivative: at most one constant argument");
     if constexpr (sizeof...(A)==0) return __enzyme_fwddiff<double>(reinterpret_cast<void*>(F), enzyme_dup, x, 1.0);
@@ -94,20 +98,20 @@ template <auto F, int I> requires Takes<F,double,double,double> double ForwardPa
 template <auto F, class X, class C> requires Takes<F,double,X*,const C*>
 void ReverseInto(Active<X> x, const C& c)
 {
-    __enzyme_autodiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_const, &c);
+    __enzyme_autodiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_const, ContextPointer<F>(&c));
 }
 //! For \c void \a F(const double* x, double* y, const C* c).
 template <auto F, class X, class Y, class C> requires Takes<F,void,X*,Y*,const C*>
 void ReverseInto(Active<X> x, Active<Y> y, const C& c)
 {
-    __enzyme_autodiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_dup, y.value, y.d, enzyme_const, &c);
+    __enzyme_autodiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_dup, y.value, y.d, enzyme_const, ContextPointer<F>(&c));
 }
 //! For \c void \a F(const double* x, double* y, const double* z, const double* u, const C* c): four active arrays, any of which may be written.
 template <auto F, class X, class Y, class Z, class U, class C> requires Takes<F,void,X*,Y*,Z*,U*,const C*>
 void ReverseInto(Active<X> x, Active<Y> y, Active<Z> z, Active<U> u, const C& c)
 {
     __enzyme_autodiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_dup, y.value, y.d, enzyme_dup, z.value, z.d, enzyme_dup, u.value, u.d,
-                            enzyme_const, &c);
+                            enzyme_const, ContextPointer<F>(&c));
 }
 //!@}
 
@@ -115,7 +119,7 @@ void ReverseInto(Active<X> x, Active<Y> y, Active<Z> z, Active<U> u, const C& c)
 template <auto F, class X, class Y, class C> requires Takes<F,void,X*,Y*,const C*>
 void ForwardInto(Active<X> x, Active<Y> y, const C& c)
 {
-    __enzyme_fwddiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_dup, y.value, y.d, enzyme_const, &c);
+    __enzyme_fwddiff<void>(reinterpret_cast<void*>(F), enzyme_dup, x.value, x.d, enzyme_dup, y.value, y.d, enzyme_const, ContextPointer<F>(&c));
 }
 //! Forward mode along three directions in one pass, for \c void \a F(const double* x, double* y, double* z, const C* c) with array lengths \a nx, \a ny, \a nz.
 //! Each \c d holds three arrays of its length, one direction after another.
@@ -126,7 +130,7 @@ void ForwardInto3(Active<X> x, size_t nx, Active<Y> y, size_t ny, Active<Z> z, s
                            enzyme_dupv, nx*sizeof(double), x.value, x.d,
                            enzyme_dupv, ny*sizeof(double), y.value, y.d,
                            enzyme_dupv, nz*sizeof(double), z.value, z.d,
-                           enzyme_const, &c);
+                           enzyme_const, ContextPointer<F>(&c));
 }
 
 } // namespace qchem::AD
