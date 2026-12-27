@@ -128,3 +128,29 @@ kernel that is not a Hessian can report a phantom λ < 0, or hide a real one.  M
 
 Then: the H₂O seed-rung test's claim is restated as "a rung entered at the seed ends at a MINIMUM, the DIIS answer", and the GDM line-search extension
 (lane A, reverted on lane-a-gdmspin 6064cdaa9) comes back on top.
+
+## 8. How early can the check stop, and does the L-BFGS history warn? (lane A, 2026-12-27; measurement only, no default moves)
+
+The user, 2026-12-27, on the check being always on: "This makes me think of those (magic to me) algo's that gradually build up info on the Hessian
+without ever explicitly calculating it directly.  Is that an option here?  It would at least help us decide if the expensive direct calculation is
+warranted."  And on the two measurements below: "Yes, measure it".  Why it matters: `DZVP_H2O.DeltaFit_Analytic_LDA_MatchesPySCF_Long` spends 348 s
+of 487 s in 39 Hessian applications, while the verdict needs only the sign of λ_min.
+
+### 8.1 Stated before any run
+
+**Method.**  (1) Per check (internal and external apart): the FULL Hessian, one application per unit vector, gives the true λ_min (a Davidson solve,
+however tight, can miss a root and is no reference for this question).  Davidson from the production start vector, recording θ_1 and ‖r_1‖ at every
+application, then every looser stop is read off that trace.  The same with other random parts in the start vector, because one lucky start proves
+little.  (2) On GDM runs: the raw curvature s·y / s·s of every step, before the positivity guard, against the true λ_min; and the saved steps as
+Davidson start vectors.
+
+**Hypothesis.**  H1: a saddle costs the same under any stop (the check already ends at the first negative θ_1).  H2: on a minimum, an absolute
+residual of 1e-3 to 1e-2 Ha, or a stop relative to θ_1, saves a third to a half of the applications.  H3: a wrong "minimum" comes from a WEAK saddle
+whose soft direction the start vector barely contains; it appears first at the loosest stops, and more often in the external check.  H4: a raw
+negative curvature near the answer is a sound warning; its absence clears nothing, and it cannot see a spin- or symmetry-breaking direction.  H5:
+the saved steps are poor start vectors (they follow the gradient's descent, not the softest mode).
+
+**States.**  Internal saddles: the H₂O HF seed saddle (-75.2124 Ha), and any other a cheap run finds.  External saddles: H₂ HF at 2.5 and 4.0 bohr,
+stretched N₂ and H₂O, O₂ singlet.  Weak ones: H₂ HF just either side of its RHF -> UHF point (~2.3 bohr).  Minima: H₂O HF / PBE0 / PBE, H₂ at 1.4
+bohr, N₂, CH₄.  Small gaps: the atoms B, C, O (polarized), stretched LiH.  Imposed symmetry: H₂O HF C2v from the seed, where the known saddle is
+hidden from the internal check.
