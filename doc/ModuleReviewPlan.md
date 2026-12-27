@@ -88,7 +88,7 @@ any order; a library is reviewed only after everything it links.
 
 | library | 8a | 1 DAG | 2 Place | 7 SOLID | 3 OOD | 4 Clean | 5 Work | Exp | Imp | Rules | Tests | Threads | 6 Face | Docs | 8b | record |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | → | ✓ | · | ModuleReview_qcCommon.md |
+| qcCommon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ModuleReview_qcCommon.md |
 | qcMath | ✓ | ✓ | ✓ | ✓ | · | · | · | · | → | · | · | · | · | · | · | ModuleReview_qcMath.md |
 | qcAD | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
 | qcOptimize | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | |
@@ -129,3 +129,8 @@ any order; a library is reviewed only after everything it links.
   converged states"): restore a vendored D from `decks/states/` instead of converging one.
 - **qcRadial_BS, Tests** (lane B, 2026-12-21): `src/BasisSet/Radial/tests` carries its own copy of `gtestmain.C`, which UTLattice_BS and
   UTGaussian_BS use too; every other plain unit exe uses `src/Common/tests/gtestmain.C`.  One main, or say why not.
+- **qcSymmetry, DAG** (lane B, 2026-12-27, qcCommon 8b): a change to `qchem.Outcome` recompiles 734 of 1175 files, 664 of them because `qchem.Symmetry.Group`'s interface
+  imports it.  Can that import move to an `Imp/` unit or to a narrower module?  (`scripts/import-blast --module qchem.Outcome`)
+- **qcBasisSet, DAG** (the same): `qchem.InstanceToken` has 8 importing files and recompiles 530, 517 of them through `qchem.BasisSet.IrrepBasisSet`.
+- **qcCommon, stability** (the same): run `scripts/interface-stability . src/Common 2026-12-28` about the end of February 2027 and compare with the 8 breaking changes a month
+  of `doc/Records/ModuleReview_qcCommon.md` 8a.
